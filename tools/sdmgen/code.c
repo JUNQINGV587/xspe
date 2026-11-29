@@ -195,6 +195,7 @@ typedef struct {
     unsigned char* signs;
     unsigned max_line;
     unsigned last_line; /* the line of the statement before */
+    unsigned else_line, else_col; /* the ELSE else_part reads */
     int failed;
 } P;
 
@@ -664,6 +665,7 @@ static void condition(P* p, const char* kw, size_t* from, size_t* to) {
 }
 
 static unsigned if_stmt(P* p, unsigned col);
+static unsigned statement(P* p, const char* const* stops);
 
 /* the statements under an ELSE IF chain's head: what follows THEN, then ELSE ... FI */
 static void else_part(P* p, unsigned x, unsigned col) {
@@ -676,7 +678,10 @@ static void else_part(P* p, unsigned x, unsigned col) {
     }
     if (!at_kw(p, "ELSE")) return; /* no FI: the block ended at its enclosing construct's end */
     {
-        unsigned else_col = take(p)->col;
+        const Tok* et0 = take(p);
+        unsigned else_col = et0->col;
+        p->else_line = et0->line;
+        p->else_col = et0->col;
         if (at_kw(p, "IF")) {
             /* an ELSE IF sits at its ELSE's column */
             unsigned inner = if_stmt(p, else_col);
@@ -707,6 +712,30 @@ static void else_part(P* p, unsigned x, unsigned col) {
             return;
         }
         }
+    }
+    if (peek(p, 0)->kind != T_NL && peek(p, 0)->line == p->else_line && !at_kw(p, "IF")) {
+        /* 'ELSE DEST[7:0] := DEST[7:0];' on its line, without FI (PBLENDVB's): the ELSE takes that statement, and
+           the lines after it only where they are indented past the ELSE */
+        unsigned ecol = p->else_col, first = statement(p, stop_ef), last = first;
+        size_t j = p->i;
+        while (p->t[j].kind == T_NL || (p->t[j].kind == T_OP && !strcmp(p->t[j].text, ";"))) ++j;
+        if (p->t[j].kind == T_KW && !strcmp(p->t[j].text, "FI")) {
+            p->i = j + 1;
+            end_stmt(p);
+        } else if (p->t[j].col > ecol && p->t[j].kind != T_EOF && !(p->t[j].kind == T_KW && !strcmp(p->t[j].text, "ELSE"))) {
+            unsigned more = block(p, stop_ef);
+            if (last) {
+                while (p->code->nodes[last].next) last = p->code->nodes[last].next;
+                p->code->nodes[last].next = more;
+            } else
+                first = more;
+            if (at_kw(p, "FI")) {
+                take(p);
+                end_stmt(p);
+            }
+        }
+        p->code->nodes[x].c = first ? first : node(p, X_DO, NULL, node(p, X_PROSE, "", 0, 0, 0, 0), 0, 0, 0);
+        return;
     }
     p->code->nodes[x].c = block(p, stop_ef);
     if (!p->code->nodes[x].c) p->code->nodes[x].c = node(p, X_DO, NULL, node(p, X_PROSE, "", 0, 0, 0, 0), 0, 0, 0);
@@ -774,12 +803,13 @@ static unsigned for_stmt(P* p) {
     return x;
 }
 
-static unsigned statement(P* p, const char* const* stops);
-
 static unsigned case_stmt(P* p) {
     static const char* const stop_esac[] = {"ESAC", NULL};
     unsigned line = take(p)->line, subj, first = 0, last = 0;
-    size_t from, to;
+    size_t from, to, k;
+    /* VPERM2I128's 'CASE IMM8[1:0] of': the keyword in lower case */
+    for (k = p->i; p->t[k].kind != T_NL && p->t[k].kind != T_EOF; ++k)
+        if (p->t[k].kind == T_ID && !strcmp(p->t[k].text, "of")) p->t[k].kind = T_KW, p->t[k].text[0] = 'O', p->t[k].text[1] = 'F';
     condition(p, "OF", &from, &to);
     subj = expr_or_prose(p, from, to);
     for (;;) {

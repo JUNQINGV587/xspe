@@ -64,6 +64,7 @@ typedef struct {
     char* operation;
     char* flags;
     int overridden; /* the page has an override's section */
+    int sig;        /* its override says '@signed': lanes of 8 bits and more read as signed integers */
 } Page;
 
 typedef struct {

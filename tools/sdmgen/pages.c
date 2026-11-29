@@ -581,6 +581,7 @@ typedef struct {
     char* section[4]; /* opcodes, encoding, operation, flags: the text that replaces the page's, or NULL */
     const char* path;
     int used;
+    int sig; /* '@signed': the page's lanes are signed integers (the notation has no types) */
 } Override;
 
 static const char* const k_sections[4] = {"opcodes", "encoding", "operation", "flags"};
@@ -608,6 +609,11 @@ static Override read_override(const char* path) {
         ++i;
         if (line[0] == '#' && sec < 0) {
             if (!ov.name && line[1] == ' ') ov.name = name_of(line + 2);
+        } else if (!strcmp(line, "@signed")) {
+            if (sec >= 0) ov.section[sec] = cur.s ? cur.s : dup_s("");
+            cur = (Buf){0};
+            sec = -1;
+            ov.sig = 1;
         } else if (line[0] == '@') {
             int k, found = -1;
             for (k = 0; k < 4; ++k)
@@ -723,6 +729,7 @@ int sd_pages(const char* text_path, const char* const* override_paths, int overr
             buf_str(&o, "@override ");
             buf_str(&o, base ? base + 1 : ov->path);
             buf_str(&o, "\n");
+            if (ov->sig) buf_str(&o, "@signed\n");
         }
         buf_str(&o, "@opcodes\n");
         if (ov && ov->section[0]) {
@@ -877,6 +884,8 @@ void sd_read_pages(const char* text, Pages* out) {
         }
         if (line[0] == '@') {
             if (starts(line, "@override")) cur->overridden = 1;
+            else if (!strcmp(line, "@signed"))
+                cur->sig = 1;
             else
                 sec = !strcmp(line, "@opcodes")     ? 0
                       : !strcmp(line, "@encoding")  ? 1

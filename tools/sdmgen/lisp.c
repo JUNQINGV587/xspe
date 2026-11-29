@@ -62,6 +62,8 @@ typedef struct {
     int rt;          /* inside a choice or loop decided at run time */
     int signed_ctx;  /* bits read as signed (a SaturateToSigned* argument) */
     int fp;          /* the page's arithmetic on 32- and 64-bit lanes is floating point */
+    int sig;         /* the page's vector slices are signed integers (its override's '@signed') */
+    int used_float;  /* the body has floating-point arithmetic */
     /* the lane a VMAP's body is read for: its slices of the operands are the lambda's parameters */
     int lane_on, lane_lo, lane_w;
     char lane_ops[4][16];
@@ -245,6 +247,9 @@ static int operand_of(Cx* c, const char* n) {
         if (ieq(n, "SRC2")) return nops >= 3 ? 2 : -1;
         if (ieq(n, "SRC1") || ieq(n, "DEST")) return -1;
     }
+    if (ieq(n, "XMM0"))
+        for (k = 0; k < nops; ++k)
+            if (f->op[k].cls == CL_VEC && f->op[k].role == R_FIXED) return k; /* PBLENDVB's <XMM0> */
     if (ieq(n, "DEST") || ieq(n, "BitBase")) return nops ? 0 : -1;
     if (nops == 1) return ieq(n, "SRC") || ieq(n, "SRC1") ? 0 : -1;
     if (nops == 2) {
@@ -368,7 +373,7 @@ static V float_op(Cx* c, const char* op, V a, V b) {
     int w = a.k == K_BITS ? a.w : b.w;
     const char* to = w == 32 ? "f32-bits" : "f64-bits";
     const char* from = w == 32 ? "bits-f32" : "bits-f64";
-    (void)c;
+    c->used_float = 1;
     return vbits(w, fmt("(%s (%s (%s %s) (%s %s)))", to, op, from, a.s, from, b.s));
 }
 
@@ -583,10 +588,16 @@ static V slice(Cx* c, unsigned base, unsigned hi_x, unsigned lo_x, int index) {
             operand_of(c, bn->text) >= 0) {
             const char* p = lane_param(c, c->f->op[operand_of(c, bn->text)].name);
             if (!p) return unreadable(c, "a lane of too many operands"), vnone();
-            if (c->signed_ctx) return vint(fmt("(sext %d %s)", c->lane_w, p));
+            if (c->signed_ctx || (c->sig && c->lane_w >= 8)) return vint(fmt("(sext %d %s)", c->lane_w, p));
             return vbits(c->lane_w, (char*)p);
         }
-        v = eval(c, base);
+        {
+            /* the base read as it is; the slice's bits are what is signed */
+            int sc = c->signed_ctx;
+            c->signed_ctx = 0;
+            v = eval(c, base);
+            c->signed_ctx = sc;
+        }
         if (v.k == K_NONE) return v;
         if (v.k == K_CONST) return vconst((v.c >> l) & (h - l + 1 >= 63 ? -1ll : (1ll << (h - l + 1)) - 1));
         {
@@ -598,6 +609,9 @@ static V slice(Cx* c, unsigned base, unsigned hi_x, unsigned lo_x, int index) {
             else
                 s = fmt("(bit-field %s %lld %d)", as_int(v), l, w);
             if (c->signed_ctx && w > 1) return vint(fmt("(sext %d %s)", w, s));
+            if (c->sig && w >= 8 && bn->kind == X_NAME && operand_of(c, bn->text) >= 0 &&
+                c->f->op[operand_of(c, bn->text)].cls == CL_VEC)
+                return vint(fmt("(sext %d %s)", w, s));
             return vbits(w, s);
         }
     }
@@ -1024,7 +1038,7 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
             else
                 return unreadable(c, "a slice assignment of a width known at run time"), 0;
         }
-        if (cur.k == K_BITS) v.k = K_INT;
+        if (cur.k == K_BITS) v.k = K_BITS, v.w = cur.w; /* the deposit keeps the base's width */
         if (!target_store(c, base, v, &bs, 1)) {
             if (!c->why) unreadable(c, "a slice of %s", c->code->nodes[base].text);
             return 0;
@@ -1107,11 +1121,29 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
     }
 }
 
+/* a lane statement: an assignment, or an IF whose THEN and ELSE are one assignment each to the same slice (PMAXSB's
+   'IF DEST[7:0] > SRC[7:0] THEN DEST[7:0] := DEST[7:0]; ELSE DEST[7:0] := SRC[7:0]; FI;'): the (first) assignment, or 0 */
+static unsigned lane_assign(const XCode* code, unsigned s) {
+    const XNode* x = &code->nodes[s];
+    if (x->kind == X_ASSIGN) return s;
+    if (x->kind == X_IF && x->b && x->c && !code->nodes[x->b].next && !code->nodes[x->c].next &&
+        code->nodes[x->b].kind == X_ASSIGN && code->nodes[x->c].kind == X_ASSIGN) {
+        const XNode* ta = &code->nodes[code->nodes[x->b].a];
+        const XNode* tb = &code->nodes[code->nodes[x->c].a];
+        if (ta->kind == X_SLICE && tb->kind == X_SLICE && code->nodes[ta->a].kind == X_NAME &&
+            code->nodes[tb->a].kind == X_NAME && !strcmp(code->nodes[ta->a].text, code->nodes[tb->a].text) &&
+            code->nodes[ta->b].kind == X_NUM && code->nodes[tb->b].kind == X_NUM &&
+            code->nodes[ta->b].value == code->nodes[tb->b].value && code->nodes[ta->c].kind == X_NUM &&
+            code->nodes[tb->c].kind == X_NUM && code->nodes[ta->c].value == code->nodes[tb->c].value)
+            return x->b;
+    }
+    return 0;
+}
+
 /* a run of lane assignments DEST[(k+1)w-1:kw] := f(lanes k) over the whole vector, as one VMAP: the number of
    statements it takes, 0 when the run is not one */
 static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
     const XCode* code = c->code;
-    const XNode* x = &code->nodes[s];
     const XNode* t;
     const char* base;
     int opk, w = 0, count = 0, gap = 0, vlen;
@@ -1120,8 +1152,8 @@ static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
     char* first = NULL;
     char params[4][16];
     int nparams = 0, i;
-    if (x->kind != X_ASSIGN) return 0;
-    t = &code->nodes[x->a];
+    if (!lane_assign(code, s)) return 0;
+    t = &code->nodes[code->nodes[lane_assign(code, s)].a];
     if (t->kind != X_SLICE || code->nodes[t->a].kind != X_NAME) return 0;
     base = code->nodes[t->a].text;
     opk = operand_of(c, base);
@@ -1131,12 +1163,17 @@ static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
         const XNode* y = &code->nodes[u];
         const XNode* ty;
         long long h, l;
-        if (y->kind != X_ASSIGN) break;
-        ty = &code->nodes[y->a];
+        unsigned as = lane_assign(code, u);
+        if (!as) break;
+        y = &code->nodes[u];
+        ty = &code->nodes[code->nodes[as].a];
         if (ty->kind != X_SLICE || code->nodes[ty->a].kind != X_NAME || strcmp(code->nodes[ty->a].text, base)) break;
         if (code->nodes[ty->b].kind != X_NUM || code->nodes[ty->c].kind != X_NUM) break;
         h = (long long)code->nodes[ty->b].value, l = (long long)code->nodes[ty->c].value;
-        if (!count) w = (int)(h - l + 1);
+        if (!count) {
+            w = (int)(h - l + 1);
+            if (l != 0) return 0; /* a run starts at lane 0 */
+        }
         if (h - l + 1 != w || w <= 0) break;
         if (l != expect) {
             if (y->repeat && !gap && l > expect && (l - expect) % w == 0) gap = 1;
@@ -1150,11 +1187,19 @@ static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
     if (w != 8 && w != 16 && w != 32 && w != 64) return 0;
     /* each lane's value, its slices of the operands the lambda's parameters */
     for (i = 0; i < count; ++i) {
-        const XNode* ty = &code->nodes[code->nodes[stmts[i]].a];
+        const XNode* ty = &code->nodes[code->nodes[lane_assign(code, stmts[i])].a];
+        const XNode* st = &code->nodes[stmts[i]];
         V v;
         const char* saved = c->why;
         c->lane_on = 1, c->lane_lo = (int)code->nodes[ty->c].value, c->lane_w = w, c->nlane_ops = 0;
-        v = eval(c, code->nodes[stmts[i]].b);
+        if (st->kind == X_IF) {
+            /* IF lane-cond THEN DEST[lane] := a ELSE DEST[lane] := b FI: (if cond a b) */
+            V g = eval(c, st->a), a = eval(c, code->nodes[st->b].b), b = eval(c, code->nodes[st->c].b);
+            if (g.k == K_NONE || a.k == K_NONE || b.k == K_NONE) v = vnone();
+            else
+                v = vint(fmt("(if %s %s %s)", as_bool(c, g), as_int(a), as_int(b)));
+        } else
+            v = eval(c, st->b);
         c->lane_on = 0;
         if (c->why != saved || v.k == K_NONE) {
             c->why = saved;
@@ -1207,8 +1252,8 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             char* cond = as_bool(c, g);
             materialize(c, out, ind, s);
             c->rt++;
-            exec_list(c, &a, ind + 4, x->b);
-            exec_list(c, &b, ind + 4, x->c);
+            exec_list(c, &a, ind + 2, x->b);
+            exec_list(c, &b, ind + 2, x->c);
             c->rt--;
             if (!a.n && !b.n) return;
             if (!b.n) emit(out, ind, fmt("(when %s%s)", cond, a.s));
@@ -1217,10 +1262,10 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             else {
                 /* (if c x y) of one statement each, else a progn of each */
                 int one = !strchr(a.s + 1, '\n') && !strchr(b.s + 1, '\n');
-                if (one) emit(out, ind, fmt("(if %s%s%s)", cond, a.s, b.s));
+                if (one) emit(out, ind, fmt("(if %s%s%s)", cond, indent2(a.s), indent2(b.s)));
                 else
-                    emit(out, ind, fmt("(if %s\n%*s(progn%s)\n%*s(progn%s))", cond, ind + 4, "", indent2(a.s), ind + 4,
-                                       "", indent2(b.s)));
+                    emit(out, ind, fmt("(if %s\n%*s(progn%s)\n%*s(progn%s))", cond, ind + 4, "", indent2(indent2(a.s)),
+                                       ind + 4, "", indent2(indent2(b.s))));
             }
             free(a.s);
             free(b.s);
@@ -1242,9 +1287,9 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             if (g.c) unreadable(c, "a loop that doesn't end");
             return;
         }
-        exec_list(c, &b, ind + 4, x->b);
+        exec_list(c, &b, ind + 2, x->b);
         c->rt--;
-        emit(out, ind, fmt("(loop while %s\n%*sdo%s)", as_bool(c, g), ind + 6, "", b.s ? b.s : ""));
+        emit(out, ind, fmt("(loop while %s do%s)", as_bool(c, g), b.s ? b.s : ""));
         free(b.s);
         return;
     }
@@ -1262,10 +1307,10 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             materialize(c, out, ind, s);
             l->k = K_INT, l->declared = 1;
             c->rt++;
-            exec_list(c, &bd, ind + 4, x->c);
+            exec_list(c, &bd, ind + 2, x->c);
             c->rt--;
-            emit(out, ind, fmt("(loop for %s from %s %s %s\n%*sdo%s)", l->lisp, as_int(lo), x->down ? "downto" : "to",
-                               as_int(hi), ind + 6, "", bd.s ? bd.s : ""));
+            emit(out, ind, fmt("(loop for %s from %s %s %s do%s)", l->lisp, as_int(lo), x->down ? "downto" : "to",
+                               as_int(hi), bd.s ? bd.s : ""));
             free(bd.s);
             return;
         }
@@ -1283,6 +1328,12 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
     }
     case X_RAISE: {
         char* e = fmt("%s", x->text);
+        if (!c->rt) {
+            /* a fault whatever the operands: the page (or its override, IDIV's 8- and 16-bit forms) has no
+               semantics for this form */
+            unreadable(c, "a fault whatever the operands (#%s)", x->text);
+            return;
+        }
         char* p;
         for (p = e; *p; ++p)
             if (*p >= 'A' && *p <= 'Z') *p = (char)(*p - 'A' + 'a');
@@ -1332,17 +1383,15 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
     }
     case X_CASE: {
         unsigned arm, subj = x->a;
-        int words = c->code->nodes[subj].kind == X_PROSE;
+        int words = c->code->nodes[subj].kind == X_PROSE, runtime = 0;
         V sv = words ? vnone() : eval(c, subj);
+        Buf cl = {0};
         if (!words && sv.k == K_NONE) return;
         for (arm = x->b; arm && !c->why; arm = c->code->nodes[arm].next) {
             unsigned label = c->code->nodes[arm].a;
             V g;
-            if (!label) {
-                exec_list(c, out, ind, c->code->nodes[arm].b);
-                return;
-            }
-            if (c->code->nodes[label].kind == X_PROSE && strstr(c->code->nodes[label].text, ":=")) {
+            if (!label) g = vconst(1);
+            else if (c->code->nodes[label].kind == X_PROSE && strstr(c->code->nodes[label].text, ":=")) {
                 char buf[128];
                 const char* tt = c->code->nodes[label].text;
                 const char* q = strstr(tt, ":=");
@@ -1356,12 +1405,34 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             else
                 g = binop(c, "=", 0, sv, eval(c, label));
             if (g.k == K_NONE) return;
-            if (g.k != K_CONST) return unreadable(c, "a CASE on a run-time value");
-            if (g.c) {
-                exec_list(c, out, ind, c->code->nodes[arm].b);
-                return;
+            if (g.k == K_CONST && !runtime) {
+                if (g.c) {
+                    exec_list(c, out, ind, c->code->nodes[arm].b);
+                    return;
+                }
+                continue;
+            }
+            /* a choice at run time (VPERM2I128's CASE IMM8[1:0]): a COND of the arms */
+            if (!runtime) {
+                materialize(c, out, ind, s);
+                runtime = 1;
+                buf_str(&cl, "(cond");
+            }
+            {
+                Buf a = {0};
+                c->rt++;
+                exec_list(c, &a, ind + 4, c->code->nodes[arm].b);
+                c->rt--;
+                buf_fmt(&cl, "\n%*s(%s%s)", ind + 2, "", g.k == K_CONST ? (g.c ? "t" : "nil") : as_bool(c, g),
+                        a.s ? a.s : "");
+                free(a.s);
             }
         }
+        if (runtime) {
+            buf_str(&cl, ")");
+            emit(out, ind, cl.s);
+        }
+        free(cl.s);
         return;
     }
     default: unreadable(c, "a statement of kind %d", x->kind); return;
@@ -1375,12 +1446,29 @@ static void exec_list(Cx* c, Buf* out, int ind, unsigned s) {
             while (n-- && s) s = c->code->nodes[s].next;
             continue;
         }
+        if (c->code->nodes[s].repeat) {
+            /* '(* Repeat ... *)' before a statement no lane run takes: the elided steps can't be read */
+            unreadable(c, "an elided repetition ('Repeat ...') it can't expand");
+            return;
+        }
         exec(c, out, ind, s);
         s = c->code->nodes[s].next;
     }
 }
 
 /* ---- the flags' prose ---- */
+
+/* s, past spaces, starts with the word p (any case) */
+static int ihas_prefix(const char* s, const char* p) {
+    size_t n = strlen(p), i;
+    while (*s == ' ') ++s;
+    for (i = 0; i < n; ++i) {
+        char x = s[i];
+        if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
+        if (x != p[i]) return 0;
+    }
+    return 1;
+}
 
 static void read_flags(Cx* c, const char* prose) {
     char text[4096];
@@ -1399,7 +1487,10 @@ static void read_flags(Cx* c, const char* prose) {
         char sent[600];
         int flags[NFLAG] = {0}, any = 0;
         char cls;
-        while (text[i] && !(text[i] == '.' && (text[i + 1] == ' ' || !text[i + 1] || (text[i + 1] >= '0' && text[i + 1] <= '9'))))
+        /* sentences, and the clauses of one apart by ';' (AND's 'The OF and CF flags are cleared; the SF, ZF, and
+           PF flags are set according to the result') */
+        while (text[i] && !(text[i] == ';' && !ihas_prefix(text + i + 1, "otherwise")) &&
+               !(text[i] == '.' && (text[i + 1] == ' ' || !text[i + 1] || (text[i + 1] >= '0' && text[i + 1] <= '9'))))
             ++i;
         if (i - s >= sizeof sent) {
             unsure = 1;
@@ -1445,6 +1536,8 @@ static void read_flags(Cx* c, const char* prose) {
             cls = 'Z'; /* set when the source is 0 (BSF's ZF, TZCNT's CF) */
         else if (ihas(sent, "is set if the source is not zero"))
             cls = 'N'; /* BLSI's CF */
+        else if (ihas(sent, "number of bits set in the source operand is even"))
+            cls = 'P'; /* BSF's PF: the parity of the whole source */
         else
             cls = '?', unsure = 1;
         for (j = 0; j < NFLAG; ++j) {
@@ -1627,6 +1720,7 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
     c->f = f;
     c->operation = f->page->operation;
     c->fp = fp_page(f->page);
+    c->sig = f->page->sig;
     if (!f->page->operation[0] || !strcmp(f->page->operation, "\n")) {
         free(c);
         return "no Operation section";
@@ -1688,6 +1782,11 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
             if (c->cls[k] == '0' || c->cls[k] == '1') {
                 buf_fmt(&f2, "%s %s %c", any ? "" : "(setq", k_lflags[k], c->cls[k]);
                 any = 1;
+            } else if (c->cls[k] == 'P') {
+                V src = read_name(c, "SRC");
+                if (src.k != K_BITS) break;
+                buf_fmt(&f2, "%s %s (x86-even-parity %d %s)", any ? "" : "(setq", k_lflags[k], src.w, src.s);
+                any = 1;
             } else if (c->cls[k] == 'Z' || c->cls[k] == 'N') {
                 V src = read_name(c, "SRC");
                 if (src.k == K_NONE) break;
@@ -1732,6 +1831,8 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
             any = 1;
         }
     if (any) buf_str(attrs, ")");
+    /* floating point: CL's arithmetic on floats, which is not IEEE-exact in every case (src/target/x86/README.md) */
+    if (c->used_float) buf_str(attrs, "\n  (:float)");
     /* the temporaries */
     any = 0;
     for (k = 0; k < c->nloc; ++k)

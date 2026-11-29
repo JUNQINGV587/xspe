@@ -56,6 +56,8 @@ static const char* parse_opcode(Form* f, const char* s0) {
         if (buf[i] >= 'a' && buf[i] <= 'f' && (i == 0 || buf[i - 1] == ' ' || (buf[i - 1] >= '0' && buf[i - 1] <= '9')) &&
             (buf[i + 1] == ' ' || !buf[i + 1] || (buf[i + 1] >= '0' && buf[i + 1] <= '9')) && (i == 0 || buf[i - 1] != '/'))
             buf[i] = (char)(buf[i] - 'a' + 'A');
+    for (i = 0; buf[i]; ++i)
+        if (buf[i] == ' ' && buf[i + 1] == ' ') memmove(buf + i, buf + i + 1, strlen(buf + i + 1) + 1), --i;
     /* the column as the description keeps it: pdftotext's spaces and commas mended */
     snprintf(f->opcode, sizeof f->opcode, "%s", buf);
     {
@@ -354,6 +356,18 @@ static void forms_of(const Page* p, Forms* out) {
         f.page = p;
         f.row = row;
         f.cc = -1;
+        /* SHLD's 'MRC Valid | N.E.': pdftotext ran the Op/En and the 64-bit mode's cell together, so the modes are
+           one cell to the left (S-13) */
+        {
+            const char* sp = strchr(row->c[2], ' ');
+            if (sp && (!strcmp(sp + 1, "Valid") || !strcmp(sp + 1, "Invalid") || !strcmp(sp + 1, "N.E."))) {
+                PRow* w = (PRow*)row;
+                free(w->c[4]);
+                w->c[4] = w->c[3];
+                w->c[3] = sd_dup(sp + 1);
+                w->c[2][sp - row->c[2]] = 0;
+            }
+        }
         /* BSWAP r32's 'Valid*' (a footnote's mark), CMOVG r64's 'V/N.E.' (erratum E-7) */
         if (strcmp(row->c[3], "Valid") && strcmp(row->c[3], "Valid*") && strcmp(row->c[3], "V/N.E.")) continue;
         if (strlen(row->c[1]) >= sizeof ins) {
@@ -449,6 +463,12 @@ static void forms_of(const Page* p, Forms* out) {
                 why = "an operand whose encoding the opcode column doesn't have";
             if (o->role == R_RM && o->cls == CL_IMM) why = "an operand whose encoding the opcode column doesn't have";
         }
+        {
+            /* two operands in one field: the encoding table's error, which an override mends */
+            int rm = 0, rg = 0, vv = 0;
+            for (k = 0; k < n; ++k) rm += f.op[k].role == R_RM, rg += f.op[k].role == R_REG, vv += f.op[k].role == R_VVVV;
+            if (rm > 1 || rg > 1 || vv > 1) why = "two operands in one encoding field (the Op/En table's error)";
+        }
         if (why) {
             skip(out, p, row, why);
             continue;
@@ -470,6 +490,8 @@ static void forms_of(const Page* p, Forms* out) {
             int vec = 0;
             for (k = 0; k < n; ++k) vec |= f.op[k].cls == CL_VEC;
             if (!vec) f.opsize = word_form(f.mnem) ? 16 : f.rex_w || (f.vex && f.vex_w) ? 64 : 32;
+            /* PUSH imm16: the operand size is the immediate's */
+            if (!vec && !strcmp(f.mnem, "PUSH") && n == 1 && f.op[0].cls == CL_IMM && f.op[0].width == 16) f.opsize = 16;
         }
         for (k = 0; k < n; ++k)
             if (f.op[k].cls == CL_VEC && f.op[k].width > f.vlen) f.vlen = f.op[k].width;

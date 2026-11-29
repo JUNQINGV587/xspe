@@ -1,0 +1,10 @@
+# MOVLPD—Move Low Packed Double Precision Floating-Point Value -- override
+# Erratum L-6: the Instruction Operand Encoding table's row B (VMOVLPD xmm2, xmm1, m64) gives its first operand, the
+# destination, as 'ModRM:r/m (r)', which puts two operands in ModRM.r/m; it is ModRM:reg (w), as the VEX forms of
+# MOVHPD, MOVLPS and MOVHPS have it. Only that cell is changed.
+@encoding
+A | N/A | ModRM:reg (r, w) | ModRM:r/m (r) | N/A | N/A
+B | N/A | ModRM:reg (w) | VEX.vvvv (r) | ModRM:r/m (r) | N/A
+C | N/A | ModRM:r/m (w) | ModRM:reg (r) | N/A | N/A
+D | Tuple1 Scalar | ModRM:reg (w) | EVEX.vvvv (r) | ModRM:r/m (r) | N/A
+E | Tuple1 Scalar | ModRM:r/m (w) | ModRM:reg (r) | N/A | N/A

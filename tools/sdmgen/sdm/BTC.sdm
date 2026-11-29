@@ -1,0 +1,7 @@
+# BTC—Bit Test and Complement -- override
+# Erratum L-7: the Operation reads Bit(BitBase, BitOffset) with the offset as it is; the Description says that
+# with a register bit base the offset is taken modulo the operand size (16, 32 or 64), and the description models
+# the register forms only (a memory bit base's offset reaches other bytes). Here the offset MOD OperandSize.
+@operation
+CF := Bit(BitBase, BitOffset MOD OperandSize);
+Bit(BitBase, BitOffset MOD OperandSize) := NOT Bit(BitBase, BitOffset MOD OperandSize);

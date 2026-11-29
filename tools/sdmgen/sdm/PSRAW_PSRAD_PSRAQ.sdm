@@ -1,0 +1,5 @@
+# PSRAW/PSRAD/PSRAQ—Shift Packed Data Right Arithmetic -- override
+# Erratum L-5: the Operation's notation has no types, and this page's lanes are signed integers (its title, its
+# Description): its comparisons, products and shifts of vector slices are of their signed values. Nothing of the text
+# is changed.
+@signed
