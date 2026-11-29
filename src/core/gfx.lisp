@@ -137,7 +137,7 @@
   point-list line-list line-strip triangle-list triangle-strip triangle-fan
   line-list-with-adjacency line-strip-with-adjacency triangle-list-with-adjacency
   triangle-strip-with-adjacency patch-list
-  quad-list quad-strip polygon)                         ; the RSX's, not Vulkan's
+  quad-list quad-strip polygon line-loop)               ; the RSX's, not Vulkan's
 (defgfxenum cull-mode none front back front-and-back)  ; bit 0 front, bit 1 back
 (defgfxenum front-face counter-clockwise clockwise)
 (defgfxenum polygon-mode fill line point)
@@ -149,7 +149,9 @@
   src-alpha one-minus-src-alpha dst-alpha one-minus-dst-alpha constant-color
   one-minus-constant-color constant-alpha one-minus-constant-alpha src-alpha-saturate
   src1-color one-minus-src1-color src1-alpha one-minus-src1-alpha)
-(defgfxenum blend-op add subtract reverse-subtract min max)
+(defgfxenum blend-op add subtract reverse-subtract min max
+  add-signed reverse-add-signed reverse-subtract-signed) ; the RSX's: (x - 0.5) terms, see src/rsx
+(defgfxenum shade-model smooth flat)                    ; RSX; Vulkan: flat interpolation in the shader
 (defgfxenum logic-op clear and and-reverse copy and-inverted no-op xor or nor equivalent invert
   or-reverse copy-inverted or-inverted nand set)
 (defgfxenum index-type uint16 uint32 uint8)
@@ -176,7 +178,8 @@
     (cull-mode (enum cull-mode)) (front-face (enum front-face))
     (polygon-mode-front (enum polygon-mode)) (polygon-mode-back (enum polygon-mode))
     (line-width f32 1.0) (provoking-vertex (enum provoking-vertex))
-    (line-stipple u1) (line-stipple-factor u32 1) (line-stipple-pattern u16 #xFFFF))
+    (line-stipple u1) (line-stipple-factor u32 1) (line-stipple-pattern u16 #xFFFF)
+    (shade-model (enum shade-model)) (point-size f32 1.0)) ; Vulkan: both in the shaders
   (depth-bias (:part :pre-rasterization)
     (enable u1) (constant f32) (clamp f32) (slope f32))
   ;; per-fragment tests
@@ -184,6 +187,8 @@
     (test u1) (write u1) (compare (enum compare-op)) (bounds-test u1) (bounds-min f32) (bounds-max f32 1.0))
   (stencil (:part :fragment-shader)
     (test u1))
+  (alpha-test (:part :fragment-shader)                  ; RSX; Vulkan: a discard in the fragment shader
+    (enable u1) (compare (enum compare-op) 7) (reference f32))
   (stencil-face (:index 2 :part :fragment-shader)      ; element 0 front, 1 back
     (fail-op (enum stencil-op)) (pass-op (enum stencil-op)) (depth-fail-op (enum stencil-op))
     (compare (enum compare-op)) (compare-mask u32 #xFF) (write-mask u32 #xFF) (reference u32))
@@ -199,24 +204,27 @@
     (r f32) (g f32) (b f32) (a f32))
   (logic-op (:part :fragment-output)
     (enable u1) (op (enum logic-op) 3))
-  ;; render targets: formats belong to the pipeline, views and area to the pass
+  ;; render targets: formats belong to the pipeline, views and area to the pass.
+  ;; ADDRESS fields are guest memory (an RSX surface or buffer lives at an
+  ;; effective address; 0 for none); views and buffers are host identities.
+  ;; A run-time cache relates the two.
   (color-target (:index 8 :count t :part :fragment-output)
     (format u32))
   (depth-target (:part :fragment-output)
     (format u32) (stencil-format u32))
   (attachment (:index 8 :binding t)
-    (view u64))
+    (view u64) (address u64) (pitch u32))
   (depth-attachment (:binding t)
-    (view u64) (stencil-view u64))
+    (view u64) (stencil-view u64) (address u64) (pitch u32))
   (pass (:binding t)
     (active u1) (x s32) (y s32) (width u32) (height u32) (layers u32 1))
   ;; bindings
   (pipeline (:binding t)
     (handle u64))
   (vertex-buffer (:index 16 :binding t)
-    (buffer u64) (offset u64) (size u64))
+    (buffer u64) (offset u64) (size u64) (address u64))
   (index (:binding t)
-    (buffer u64) (offset u64) (size u64) (type (enum index-type)))
+    (buffer u64) (offset u64) (size u64) (type (enum index-type)) (address u64))
   (descriptor-set (:index 8 :binding t)
     (handle u64))
   ;; events
@@ -225,6 +233,7 @@
     (first-instance u32) (buffer u64) (offset u64) (draw-count u32) (stride u32))
   (clear (:event t)
     (serial u32) (aspects u4)                           ; bit 0 colour, 1 depth, 2 stencil
+    (write-mask u4 #xF)                                 ; colour channels written (RSX), bits R G B A
     (attachment u8) (r f32) (g f32) (b f32) (a f32) (depth f32) (stencil u32)
     (x s32) (y s32) (width u32) (height u32)))
 
@@ -255,8 +264,36 @@
         (gs clear r) r (gs clear g) g (gs clear b) b (gs clear a) a
         (gs clear depth) depth (gs clear stencil) stencil
         (gs clear x) x (gs clear y) y (gs clear width) width (gs clear height) height)
+  (setf (gs clear write-mask) #xF)
   (setf (gs clear serial) (wrap 32 (+ (gs clear serial) 1)))
   nil)
+
+(defun gfx-clear-masked (gfx aspects attachment mask r g b a depth stencil x y width height)
+  "GFX-CLEAR that writes only the colour channels in MASK (bits R G B A)"
+  (declare (type gfx gfx) (type u4 aspects mask) (type u8 attachment) (type single-float r g b a depth)
+           (type u32 stencil width height) (type s32 x y))
+  (gfx-clear gfx aspects attachment r g b a depth stencil x y width height)
+  (setf (gs clear write-mask) mask)
+  nil)
+
+;;; ---- for matchers ----------------------------------------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun gfx-collect-writes (body)
+    "the (group field) pairs that BODY assigns with (setf (gs ...) ...), (incf (gs ...)) or
+     (decf (gs ...)), in order of first appearance"
+    (let ((out nil))
+      (labels ((note (place)
+                 (when (and (consp place) (eq (car place) 'gs))
+                   (pushnew (list (second place) (car (last place))) out :test #'equal)))
+               (walk (x)
+                 (when (consp x)
+                   (case (car x)
+                     (setf (do ((places (cdr x) (cddr places))) ((null places)) (note (car places))))
+                     ((incf decf) (note (second x))))
+                   (mapc #'walk x))))
+        (walk body))
+      (nreverse out))))
 
 ;; the accessors DEFGFXSTATE made (gfx-<group>-<field>) are part of the vocabulary
 (eval-when (:compile-toplevel :load-toplevel :execute)
