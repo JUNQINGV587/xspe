@@ -1,0 +1,57 @@
+;;;; cost.lisp - the selected SPIR-V cost model: sample operations, coverage.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(in-package :lps3.spirv)
+
+(defun show-op (op type &rest keys)
+  (multiple-value-bind (e class how) (apply #'spv-op-cost op type keys)
+    (format t "~a ~(~a~)~@[ ~(~s~)~]: ~(~a~) ~(~a~), " (if (consp op) (format nil "~(~a~)/~a" (first op) (second op)) op)
+            type keys (or class "-") how)
+    (if e
+        (format t "cost ~a lat ~a ~(~a~) units ~d~%" (cost-rtp e) (cost-lat e) (cost-src e) (cost-units e))
+        (format t "unavailable~%"))))
+
+(format t "gpu model: ~(~a~) (~a)~%" *cost-gpu* (costm-doc (find-cost-model *cost-gpu*)))
+(let ((props (costm-props (find-cost-model *cost-gpu*))))
+  (loop for (key value) on props by #'cddr
+        do (if (listp value)
+               (format t "~(~a~):~{ ~a~^;~}~%" key value)
+               (format t "~(~a~): ~a~%" key value))))
+
+(show-op "OpIAdd" 'i32)
+(show-op "OpIMul" 'i32)
+(show-op "OpBitwiseAnd" 'i32)
+(show-op "OpShiftLeftLogical" 'i32)
+(show-op "OpIAdd" 'i64)
+(show-op "OpIAdd" 'v4i32)
+(show-op "OpUDiv" 'u32)
+(show-op "OpUDiv" 'u32 :const t)
+(show-op "OpSRem" 'i32)
+(show-op "OpFAdd" 'f32)
+(show-op "OpFAdd" 'f64)
+(show-op "OpFMul" 'v4f32)
+(show-op "OpFDiv" 'f32)
+(show-op "OpFOrdLessThan" 'bool)
+(show-op "OpSelect" 'i32)
+(show-op "OpConvertFToU" 'u32)
+(show-op "OpBitFieldUExtract" 'u32)
+(show-op "OpBitReverse" 'u32)
+(show-op "OpUMulExtended" '(:struct (:int 32) (:int 32)))
+(show-op '(glsl Sqrt) 'f32)
+(show-op '(glsl InverseSqrt) 'f32)
+(show-op '(glsl FClamp) 'v4f32)
+(show-op '(glsl FindUMsb) 'u32)
+(show-op "OpLoad" 'i32)
+(show-op "OpCompositeExtract" 'i32)
+(show-op "OpBitcast" 'f32)
+(show-op "OpGroupNonUniformShuffle" 'i32)
+(show-op "OpGroupNonUniformIAdd" 'i32)
+
+(multiple-value-bind (priced total sem-priced sem added) (spv-cost-coverage)
+  (format t "coverage: ucas prices ~d of ~d core instructions, ~d of ~d with semantics; ~d by an added class~%"
+          priced total sem-priced sem added))
+(let ((unpriced nil))
+  (dolist (i (reverse *spv-inst-list*))
+    (when (and (spvi-sem i) (not (spv-op-class (spvi-name i) 'i32)))
+      (push (spvi-name i) unpriced)))
+  (format t "with semantics, no ucas class: ~{~a~^ ~}~%" (reverse unpriced)))

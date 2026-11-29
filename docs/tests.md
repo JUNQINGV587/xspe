@@ -14,6 +14,7 @@
   `-Wall -Wextra -Werror` against the unix resolute, run it, and require
   identical output. The test file ends with `#-ctil (main)` so that ECL runs
   the entry.
-* **Generated Lisp** (`src/*/gen/`) is checked against its generator when
+* **Generated Lisp** (`src/*/gen/`, and the cost models in `src/target/*/cost/`,
+  `cost_regen`, which also needs `-DLPS3_UCAS_DIR`) is checked against its generator when
   the inputs are available (`-DLPS3_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).

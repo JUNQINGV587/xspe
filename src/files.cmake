@@ -11,7 +11,8 @@ set(LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/console.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/isa.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/gfx.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/core/gfx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/cost.lisp)
 set(LPS3_CORE ${LPS3_LISP})
 # LPS3_<AREA>: the files one area adds (tests load core + their area + its
 # dependencies only, see tests/<area>/tests.cmake)

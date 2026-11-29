@@ -26,6 +26,9 @@ operation, the cheapest sequence of host operations with the same meaning.
    matching with costs), with algebraic rewrites as needed. The result is an
    emitter per guest instruction: C code that, at run time, writes the host
    instructions for one decoded guest instruction into the code cache.
+   Each host form's price comes from the build's cost model
+   ([cost.md](cost.md)): `x86-form-cost`, `spv-op-cost`, summed as
+   `cost-units`.
 4. A guest operation that no tiling covers falls back to a call to its
    lowered semantics function. That is always correct, only slower.
 

@@ -8,6 +8,11 @@
     #:defgfxenum #:defgfxstate #:gfx #:make-gfx #:copy-gfx #:gs #:gfx-ref #:gfx-code #:gfx-draw
     #:gfx-draw-indirect #:gfx-clear #:gfx-clear-masked #:gfx-collect-writes #:*gfx-fields* #:*gfx-enums* #:gfx-enum-names #:gfx-enum-code
     #:gfx-find-field
+    ;; cost models (cost.lisp): one per host ISA, chosen at build time
+    #:defcostmodel #:cost-entry #:make-cost-entry #:cost-entry-p #:cost-lat #:cost-rtp #:cost-uops
+    #:cost-ports #:cost-src #:cost-model #:cost-model-p #:costm-name #:costm-isa #:costm-unit
+    #:costm-doc #:costm-props #:*cost-models* #:*cost-cpu* #:*cost-gpu* #:find-cost-model
+    #:cost-class-entry #:cost-model-classes #:cost-units
     #:copy-gfx-field #:gff-group #:gff-name #:gff-slot #:gff-type #:gff-index #:gff-count #:gff-binding #:gff-event #:gff-part #:gff-default #:gfx-field #:gfx-field-p #:gfx-lisp-type #:gfx-slot-spec #:gfx-sym #:make-gfx-field
     #:u1 #:u2 #:u3 #:u4 #:u5 #:u6 #:u7 #:u8 #:u16 #:u24 #:u32 #:u64 #:u128 #:s8 #:s16 #:s32 #:s64 #:f32 #:f64 #:v128
     #:*ctil-entries* #:*ctil-hosts* #:*guest-memory* #:*isas* #:add-overflow #:b2i #:bit-at

@@ -27,3 +27,6 @@ if(LPS3_ECL)
             "-DINPUT=${LPS3_CORE};${LPS3_SPIRV};${spv_dir}/module.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv
             -P ${spv_dir}/modval.cmake)
 endif()
+
+# the cost model the build selected (LPS3_COST_GPU)
+lps3_ecl_test(spirv_cost ${LPS3_CORE} ${LPS3_SPIRV} ${spv_dir}/cost.lisp)

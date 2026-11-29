@@ -21,3 +21,18 @@ if(LPS3_REGEN AND TARGET sdmgen)
             -DSHA=${LPS3_SDM_SHA256} "-DOVERRIDES=${LPS3_SDM_OVERRIDES}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/x86_regen
             -DREF=${PROJECT_SOURCE_DIR}/src/target/x86/gen -P ${x86_t}/regen.cmake)
 endif()
+
+# the cost model the build selected (LPS3_COST_CPU), and every committed one
+lps3_ecl_test(x86_cost ${LPS3_CORE} ${LPS3_X86} ${x86_t}/cost.lisp)
+file(GLOB x86_cost_models ${PROJECT_SOURCE_DIR}/src/target/x86/cost/*.lisp)
+list(REMOVE_ITEM x86_cost_models ${PROJECT_SOURCE_DIR}/src/target/x86/cost/xclass.lisp)
+list(SORT x86_cost_models)
+lps3_ecl_test(x86_costall ${LPS3_CORE} ${LPS3_X86} ${x86_cost_models} ${x86_t}/costall.lisp)
+
+# the cost models against their generator (ucas's sources, -DLPS3_REGEN=ON -DLPS3_UCAS_DIR=...)
+if(LPS3_REGEN AND TARGET costgen)
+    add_test(NAME cost_regen
+        COMMAND ${CMAKE_COMMAND} -DCOSTGEN=$<TARGET_FILE:costgen> "-DARGS=${LPS3_COSTGEN_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_regen -DX86=${PROJECT_SOURCE_DIR}/src/target/x86/cost
+            -DSPIRV=${PROJECT_SOURCE_DIR}/src/target/spirv/cost -P ${x86_t}/costgen.cmake)
+endif()
