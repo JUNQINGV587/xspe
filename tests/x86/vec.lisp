@@ -78,6 +78,23 @@
 (x86-run pslldq.xmm.imm8 0 2)
 (check "pslldq" (xmm 0) (lanes 8 0 0 1 2 3))
 
+;;; shifts by a count (the pages' procedures, inlined)
+(fresh (lanes 16 1 #x8000 3) 4)
+(x86-run psllw.xmm.xmm/m128 0 1)
+(check "psllw by xmm" (xmm 0) (lanes 16 16 0 48))
+(fresh (lanes 16 1 2 3))
+(x86-run psllw.xmm.imm8 0 16)
+(check "psllw by 16 clears" (xmm 0) 0)
+(fresh (lanes 32 -64 64))
+(x86-run psrad.xmm.imm8 0 3)
+(check "psrad" (xmm 0) (lanes 32 -8 8))
+(fresh (lanes 32 -64 64))
+(x86-run psrad.xmm.imm8 0 40)
+(check "psrad by 40 is by 31" (xmm 0) (lanes 32 -1 0))
+(fresh (lanes 64 -1 2))
+(x86-run psrlq.xmm.imm8 0 60)
+(check "psrlq" (xmm 0) (lanes 64 15 0))
+
 ;;; VEX: three operands, ymm, and the upper bits
 (fresh (splat 32 8 -1) (splat 32 8 1) (lanes 32 1 2 3 4 5 6 7 8))
 (x86-run vpaddd.ymm.ymm.ymm/m256 0 1 2)

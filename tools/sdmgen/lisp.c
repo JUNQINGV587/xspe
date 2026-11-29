@@ -40,6 +40,7 @@ typedef struct {
     int k, w;      /* K_CONST (c), K_BITS (w), K_INT, K_BOOL */
     long long c;
     int declared;  /* a Lisp variable exists (bound in the body's LET) */
+    char* lisp_alias; /* read as this text instead (a loop's closed form) */
 } Local;
 
 #define NFLAG 6
@@ -64,6 +65,18 @@ typedef struct {
     int fp;          /* the page's arithmetic on 32- and 64-bit lanes is floating point */
     int sig;         /* the page's vector slices are signed integers (its override's '@signed') */
     int used_float;  /* the body has floating-point arithmetic */
+    unsigned prev;   /* the statement before the one being read, in its list */
+    unsigned first;  /* the section's first statement */
+    /* the page's procedures (PSLLW's LOGICAL_LEFT_SHIFT_WORDS(SRC, COUNT_SRC)), inlined where they are called */
+    struct Proc {
+        char name[64];
+        char params[4][32];
+        int nparams;
+        char* body;
+    } procs[32];
+    int nprocs, inlining;
+    Buf* out;  /* where the statement being read emits (the inlined bodies go before it) */
+    int ind;
     /* the lane a VMAP's body is read for: its slices of the operands are the lambda's parameters */
     int lane_on, lane_lo, lane_w;
     char lane_ops[4][16];
@@ -325,6 +338,7 @@ static V read_name(Cx* c, const char* n) {
     int k, w, lo;
     if (l) {
         if (l->k == K_CONST && !l->declared) return vconst(l->c);
+        if (l->lisp_alias) return vbits(l->w, l->lisp_alias);
         if (l->k == K_BITS) return vbits(l->w, l->lisp);
         if (l->k == K_BOOL) return vbool(l->lisp);
         if (l->k == K_NONE) {
@@ -491,6 +505,7 @@ static V binop(Cx* c, const char* op, int sign, V a, V b) {
     return vnone();
 }
 
+static V inline_proc(Cx* c, struct Proc* p, V* a, int n);
 static V call(Cx* c, const char* fn, unsigned args) {
     V a[4];
     unsigned x, arg0 = args;
@@ -520,8 +535,10 @@ static V call(Cx* c, const char* fn, unsigned args) {
     for (x = args; x && n < 4; x = c->code->nodes[x].next) a[n++] = eval(c, x);
     for (k = 0; k < n; ++k)
         if (a[k].k == K_NONE) return vnone();
+    for (k = 0; k < c->nprocs; ++k)
+        if (!strcmp(c->procs[k].name, fn)) return inline_proc(c, &c->procs[k], a, n);
     if ((ieq(fn, "ZeroExtend") || ieq(fn, "ZERO_EXTEND") || ieq(fn, "ZERO_EXTEND_TO_512")) && n >= 1) {
-        int w = c->f->opsize ? c->f->opsize : c->f->vlen;
+        int w = c->lane_on ? c->lane_w : c->f->opsize ? c->f->opsize : c->f->vlen;
         if (n == 2 && const_of(a[1], &k)) w = (int)k;
         if (a[0].k == K_BITS) return vbits(a[0].w > w ? a[0].w : w, a[0].s);
         if (a[0].k == K_CONST) return a[0];
@@ -585,8 +602,10 @@ static V slice(Cx* c, unsigned base, unsigned hi_x, unsigned lo_x, int index) {
         if (h - l + 1 > 512 || l < 0) return unreadable(c, "a slice it can't place"), vnone();
         /* a lane of an operand, inside a VMAP's body */
         if (c->lane_on && bn->kind == X_NAME && l == c->lane_lo && h - l + 1 == c->lane_w &&
-            operand_of(c, bn->text) >= 0) {
-            const char* p = lane_param(c, c->f->op[operand_of(c, bn->text)].name);
+            ((local(c, bn->text) && local(c, bn->text)->k == K_BITS && local(c, bn->text)->declared) ||
+             (!local(c, bn->text) && operand_of(c, bn->text) >= 0))) {
+            const char* p = lane_param(c, local(c, bn->text) ? local(c, bn->text)->lisp
+                                                             : c->f->op[operand_of(c, bn->text)].name);
             if (!p) return unreadable(c, "a lane of too many operands"), vnone();
             if (c->signed_ctx || (c->sig && c->lane_w >= 8)) return vint(fmt("(sext %d %s)", c->lane_w, p));
             return vbits(c->lane_w, (char*)p);
@@ -789,6 +808,8 @@ static void emit(Buf* out, int ind, const char* text) {
 }
 
 static void exec_list(Cx* c, Buf* out, int ind, unsigned s);
+static void assign(Cx* c, Buf* out, int ind, unsigned s);
+static void materialize(Cx* c, Buf* out, int ind, unsigned s);
 
 /* the lines of s two columns further in */
 static char* indent2(const char* s) {
@@ -1157,8 +1178,15 @@ static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
     if (t->kind != X_SLICE || code->nodes[t->a].kind != X_NAME) return 0;
     base = code->nodes[t->a].text;
     opk = operand_of(c, base);
-    if (opk < 0 || local(c, base) || c->f->op[opk].cls != CL_VEC) return 0;
-    vlen = c->f->op[opk].width;
+    if (local(c, base)) {
+        /* a procedure's DEST */
+        if (local(c, base)->k != K_BITS || local(c, base)->w < 128) return 0;
+        vlen = local(c, base)->w;
+        opk = -1;
+    } else if (opk < 0 || c->f->op[opk].cls != CL_VEC)
+        return 0;
+    else
+        vlen = c->f->op[opk].width;
     for (u = s; u && count < 64; u = code->nodes[u].next) {
         const XNode* y = &code->nodes[u];
         const XNode* ty;
@@ -1221,7 +1249,8 @@ static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
     {
         Buf l = {0};
         static const char* const names[4] = {"a", "b", "c", "d"};
-        buf_fmt(&l, "(setq %s (%s %d (lambda (", c->f->op[opk].name, vlen == 256 ? "x86-vmap256" : "vmap", w);
+        buf_fmt(&l, "(setq %s (%s %d (lambda (", opk >= 0 ? c->f->op[opk].name : local(c, base)->lisp,
+                vlen == 256 ? "x86-vmap256" : "vmap", w);
         for (i = 0; i < nparams; ++i) buf_fmt(&l, "%s%s", i ? " " : "", names[i]);
         buf_fmt(&l, ") %s)", first);
         for (i = 0; i < nparams; ++i) buf_fmt(&l, " %s", params[i]);
@@ -1236,10 +1265,256 @@ static int lanes(Cx* c, Buf* out, int ind, unsigned s) {
     return count;
 }
 
+
+/* ---- loops in closed form ---- */
+
+/* the statements of a loop body with the IFs the form decides taken: into list; 0 when one is decided at run time */
+static int flat_body(Cx* c, unsigned s, unsigned* list, int* n, int max) {
+    for (; s; s = c->code->nodes[s].next) {
+        const XNode* x = &c->code->nodes[s];
+        if (x->kind == X_ASSIGN) {
+            if (*n == max) return 0;
+            list[(*n)++] = s;
+        } else if (x->kind == X_IF) {
+            const char* saved = c->why;
+            V g = eval(c, x->a);
+            c->why = saved;
+            if (g.k != K_CONST) return 0;
+            if (!flat_body(c, g.c ? x->b : x->c, list, n, max)) return 0;
+        } else
+            return 0;
+    }
+    return 1;
+}
+
+/* x is NAME op NUM: the name, else NULL */
+static const char* name_op_num(const XCode* code, unsigned x, const char* op, XU64 num) {
+    const XNode* n = &code->nodes[x];
+    if (n->kind != X_BIN || strcmp(n->text, op) || code->nodes[n->a].kind != X_NAME || code->nodes[n->b].kind != X_NUM ||
+        code->nodes[n->b].value != num)
+        return NULL;
+    return code->nodes[n->a].text;
+}
+
+/* SAL's, SHR's, SAR's, ROL's, ROR's 'WHILE (tempCOUNT != 0) DO ... tempDEST := tempDEST * 2 ... tempCOUNT :=
+   tempCOUNT - 1 OD': the shift or rotation by the count in one step (ASH, ROTL, ROTR); what the body sets from the
+   value (CF := MSB(tempDEST)) is what it sets on the last step, from the value one step short. 1 when it is one */
+static int closed_shift(Cx* c, Buf* out, int ind, unsigned s) {
+    const XCode* code = c->code;
+    const XNode* x = &code->nodes[s];
+    unsigned list[16];
+    int n = 0, i, kind = 0, w0, lo0; /* kind: 1 shl, 2 shr, 3 sar, 4 rol, 5 ror */
+    const char *cnt, *val = NULL, *tmp = NULL;
+    Local *lc, *lv;
+    V nv;
+    if (!(cnt = name_op_num(code, x->a, "!=", 0))) return 0;
+    if (!flat_body(c, x->b, list, &n, 16)) return 0;
+    lc = local(c, cnt);
+    if (!lc) return 0;
+    /* the counter's step, the value's step, a temporary of the value's top or bottom bit (ROL's tempCF) */
+    for (i = 0; i < n; ++i) {
+        const XNode* a = &code->nodes[list[i]];
+        const XNode* t = &code->nodes[a->a];
+        const XNode* v = &code->nodes[a->b];
+        if (t->kind != X_NAME) return 0;
+        if (!strcmp(t->text, cnt)) {
+            if (!name_op_num(code, a->b, "-", 1) || strcmp(name_op_num(code, a->b, "-", 1), cnt)) return 0;
+            continue;
+        }
+        if (name_op_num(code, a->b, "*", 2) && !strcmp(name_op_num(code, a->b, "*", 2), t->text)) {
+            kind = 1, val = t->text;
+            continue;
+        }
+        if (name_op_num(code, a->b, "/", 2) && !strcmp(name_op_num(code, a->b, "/", 2), t->text)) {
+            kind = v->sign == 1 ? 3 : 2, val = t->text;
+            continue;
+        }
+        if (v->kind == X_BIN && !strcmp(v->text, "+") && name_op_num(code, v->a, "*", 2) &&
+            code->nodes[v->b].kind == X_NAME && tmp && !strcmp(code->nodes[v->b].text, tmp)) {
+            kind = 4, val = t->text; /* (tempDEST * 2) + tempCF */
+            continue;
+        }
+        if (v->kind == X_BIN && !strcmp(v->text, "+") && name_op_num(code, v->a, "/", 2) && tmp &&
+            code->nodes[v->b].kind == X_BIN && !strcmp(code->nodes[v->b].text, "<<")) {
+            /* (tempDEST / 2) + (ZeroExtend(tempCF) << (SIZE - 1)): ROR's, not RCR's (whose bit is CF's) */
+            const XNode* in = &code->nodes[code->nodes[v->b].a];
+            if (in->kind == X_CALL && in->a) in = &code->nodes[in->a];
+            if (in->kind != X_NAME || strcmp(in->text, tmp)) return 0;
+            kind = 5, val = t->text;
+            continue;
+        }
+        if (flag_of(t->text) >= 0) {
+            /* a value of the last step (CF := MSB(tempDEST)); not RCL's CF := tempCF, carried from step to step */
+            if (tmp && code->nodes[a->b].kind == X_NAME && !strcmp(code->nodes[a->b].text, tmp)) return 0;
+            continue;
+        }
+        if (!local(c, t->text) && operand_of(c, t->text) < 0 && gpr_of(t->text, &w0, &lo0) < 0) {
+            tmp = t->text; /* ROL's tempCF: the step's own */
+            continue;
+        }
+        if (local(c, t->text)) continue;
+        return 0;
+    }
+    if (!kind || !val) return 0;
+    lv = local(c, val);
+    if (!lv || lv->k != K_BITS) return 0;
+    /* every other assignment must come before the value's step and read only the value */
+    nv = read_name(c, cnt);
+    if (nv.k == K_NONE) return 0;
+    {
+        int w = lv->w;
+        char* by = as_int(nv);
+        char* old = lv->lisp;
+        char* last;
+        char* closed;
+        Buf b = {0};
+        switch (kind) {
+        case 1: closed = fmt("(wrap %d (ash %s %s))", w, old, by); break;
+        case 2: closed = fmt("(ash %s (- %s))", old, by); break;
+        case 3: closed = fmt("(wrap %d (ash (sext %d %s) (- %s)))", w, w, old, by); break;
+        case 4: closed = fmt("(rotl %d %s %s)", w, old, by); break;
+        default: closed = fmt("(rotr %d %s %s)", w, old, by); break;
+        }
+        switch (kind) {
+        case 1: last = fmt("(wrap %d (ash %s (- %s 1)))", w, old, by); break;
+        case 2: last = fmt("(ash %s (- 1 %s))", old, by); break;
+        case 3: last = fmt("(wrap %d (ash (sext %d %s) (- 1 %s)))", w, w, old, by); break;
+        case 4: last = fmt("(rotl %d %s (- %s 1))", w, old, by); break;
+        default: last = fmt("(rotr %d %s (- %s 1))", w, old, by); break;
+        }
+        /* the last step's other values, from the value one step short */
+        lv->lisp_alias = last;
+        for (i = 0; i < n && !c->why; ++i) {
+            const XNode* a = &code->nodes[list[i]];
+            const XNode* t = &code->nodes[a->a];
+            if (!strcmp(t->text, cnt) || !strcmp(t->text, val) || (tmp && !strcmp(t->text, tmp))) continue;
+            c->rt++;
+            assign(c, &b, ind + 2, list[i]);
+            c->rt--;
+        }
+        lv->lisp_alias = NULL;
+        if (c->why) return 1;
+        if (b.n) emit(out, ind, fmt("(unless (= %s 0)%s)", by, b.s));
+        free(b.s);
+        materialize(c, out, ind, s);
+        emit(out, ind, fmt("(setq %s %s)", lv->lisp, closed));
+        if (lc->declared) emit(out, ind, fmt("(setq %s 0)", lc->lisp));
+        else
+            lc->c = 0;
+    }
+    return 1;
+}
+
+/* BSF's 'WHILE Bit(SRC, temp) = 0 DO temp := temp + 1 OD', LZCNT's 'WHILE (temp >= 0) AND (Bit(SRC, temp) = 0) DO
+   temp := temp - 1; DEST := DEST + 1 OD': the steps are CTZ (counting up from 0) or CLZ (down from the top) of the
+   source, and each name the body steps by one moves by that many. 1 when it is one */
+static int closed_scan(Cx* c, Buf* out, int ind, unsigned s) {
+    const XCode* code = c->code;
+    const XNode* x = &code->nodes[s];
+    unsigned conj[4], list[8];
+    int nc = 0, n = 0, i, w = 0, up = 0;
+    const char* t = NULL;
+    V src = vnone();
+    /* the conjuncts */
+    conj[nc++] = x->a;
+    for (i = 0; i < nc; ++i) {
+        const XNode* b = &code->nodes[conj[i]];
+        if (b->kind == X_BIN && !strcmp(b->text, "AND") && nc < 3) {
+            conj[i] = b->a;
+            conj[nc++] = b->b;
+            --i;
+        }
+    }
+    for (i = 0; i < nc; ++i) {
+        const XNode* b = &code->nodes[conj[i]];
+        const XNode* l;
+        if (b->kind == X_BIN && !strcmp(b->text, "=") && code->nodes[b->b].kind == X_NUM && !code->nodes[b->b].value) {
+            l = &code->nodes[b->a];
+            if (l->kind == X_CALL && ieq(l->text, "Bit") && l->a && code->nodes[l->a].next &&
+                code->nodes[code->nodes[l->a].next].kind == X_NAME) {
+                t = code->nodes[code->nodes[l->a].next].text;
+                src = eval(c, l->a);
+                continue;
+            }
+            if (l->kind == X_INDEX && code->nodes[l->b].kind == X_NAME) {
+                t = code->nodes[l->b].text;
+                src = eval(c, l->a);
+                continue;
+            }
+        }
+    }
+    if (!t || src.k != K_BITS) return 0;
+    w = src.w;
+    {
+        /* where the counter starts: a constant, or the statement before the loop's (BSF's 'temp := 0' inside
+           its IF) */
+        Local* lt = local(c, t);
+        long long start;
+        if (!lt) return 0;
+        if (lt->k == K_CONST && !lt->declared) start = lt->c;
+        else {
+            const XNode* p = c->prev ? &code->nodes[c->prev] : NULL;
+            V v;
+            const char* saved = c->why;
+            if (!p || p->kind != X_ASSIGN || code->nodes[p->a].kind != X_NAME || strcmp(code->nodes[p->a].text, t))
+                return 0;
+            v = eval(c, p->b);
+            c->why = saved;
+            if (v.k != K_CONST) return 0;
+            start = v.c;
+        }
+        if (start == 0) up = 1;
+        else if (start != w - 1)
+            return 0;
+    }
+    /* the other conjuncts: the counter's bounds */
+    for (i = 0; i < nc; ++i) {
+        const XNode* b = &code->nodes[conj[i]];
+        if (b->kind == X_BIN && (!strcmp(b->text, "<") || !strcmp(b->text, ">=")) && code->nodes[b->a].kind == X_NAME &&
+            !strcmp(code->nodes[b->a].text, t))
+            continue;
+        if (b->kind == X_BIN && !strcmp(b->text, "=")) continue; /* the bit's */
+        return 0;
+    }
+    if (!flat_body(c, x->b, list, &n, 8)) return 0;
+    for (i = 0; i < n; ++i) {
+        const XNode* a = &code->nodes[list[i]];
+        const XNode* tg = &code->nodes[a->a];
+        const char* nm;
+        if (tg->kind != X_NAME) return 0;
+        nm = name_op_num(code, a->b, "+", 1);
+        if (!nm) nm = name_op_num(code, a->b, "-", 1);
+        if (!nm || strcmp(nm, tg->text)) return 0;
+        if (!strcmp(tg->text, t) && (code->nodes[a->b].text[0] == '+') != up) return 0;
+    }
+    {
+        char* k = fmt("(%s %d %s)", up ? "ctz" : "clz", w, src.s);
+        for (i = 0; i < n && !c->why; ++i) {
+            const XNode* a = &code->nodes[list[i]];
+            const XNode* tg = &code->nodes[a->a];
+            V cur = read_name(c, tg->text);
+            Store st;
+            V nv;
+            if (cur.k == K_NONE) return 1;
+            nv = cur.k == K_CONST && !cur.c ? (code->nodes[a->b].text[0] == '+' ? vint(k) : vint(fmt("(- %s)", k)))
+                                            : vint(fmt("(%s %s %s)", code->nodes[a->b].text[0] == '+' ? "+" : "-",
+                                                       as_int(cur), k));
+            c->rt++;
+            if (!target_store(c, a->a, nv, &st, 1)) {
+                c->rt--;
+                return 1;
+            }
+            c->rt--;
+            if (st.n) emit(out, ind, fmt("(setq %s %s)", st.var[0], st.val[0]));
+        }
+    }
+    return 1;
+}
+
 static void exec(Cx* c, Buf* out, int ind, unsigned s) {
     const XNode* x = &c->code->nodes[s];
     switch (x->kind) {
-    case X_ASSIGN: assign(c, out, ind, s); return;
+    case X_ASSIGN: c->out = out, c->ind = ind; assign(c, out, ind, s); return;
     case X_IF: {
         V g = eval(c, x->a);
         if (g.k == K_NONE) return;
@@ -1275,6 +1550,7 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
     case X_WHILE: {
         Buf b = {0};
         V g;
+        if (closed_scan(c, out, ind, s) || closed_shift(c, out, ind, s)) return;
         materialize(c, out, ind, s);
         c->rt++;
         g = eval(c, x->a);
@@ -1328,7 +1604,7 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
     }
     case X_RAISE: {
         char* e = fmt("%s", x->text);
-        if (!c->rt) {
+        if (!c->rt && !(s == c->first && !x->next)) { /* UD2's '#UD' alone is its semantics */
             /* a fault whatever the operands: the page (or its override, IDIV's 8- and 16-bit forms) has no
                semantics for this form */
             unreadable(c, "a fault whatever the operands (#%s)", x->text);
@@ -1452,8 +1728,109 @@ static void exec_list(Cx* c, Buf* out, int ind, unsigned s) {
             return;
         }
         exec(c, out, ind, s);
+        c->prev = s;
         s = c->code->nodes[s].next;
     }
+}
+
+
+/* ---- the page's procedures ---- */
+
+static void exec_list(Cx* c, Buf* out, int ind, unsigned s);
+
+/* a call of a procedure of the page: its body read with its parameters bound to the arguments and its own DEST (the
+   value it returns) as temporaries, emitted before the statement that calls it */
+static V inline_proc(Cx* c, struct Proc* p, V* a, int n) {
+    XCode code = {0};
+    const XCode* saved = c->code;
+    unsigned first, saved_first = c->first, saved_prev = c->prev;
+    int base = c->nloc, i, w = c->f->vlen >= 256 ? 256 : 128;
+    Local* d;
+    V r;
+    if (n != p->nparams) return unreadable(c, "%s of %d arguments, not %d", p->name, n, p->nparams), vnone();
+    if (c->inlining > 4 || !c->out) return unreadable(c, "a procedure call it can't place"), vnone();
+    /* the parameters, then DEST */
+    for (i = 0; i < n; ++i) {
+        Local* l = new_local(c, p->params[i]);
+        if (!l) return vnone();
+        l->declared = 1;
+        l->k = a[i].k == K_CONST ? K_INT : a[i].k == K_BOOL ? K_INT : a[i].k;
+        l->w = a[i].w;
+        emit(c->out, c->ind, fmt("(setq %s %s)", l->lisp, as_int(a[i])));
+    }
+    d = new_local(c, "DEST");
+    if (!d) return vnone();
+    d->declared = 1, d->k = K_BITS, d->w = w;
+    emit(c->out, c->ind, fmt("(setq %s 0)", d->lisp));
+    first = x_parse(&code, p->body);
+    c->code = &code;
+    c->first = first;
+    c->prev = 0;
+    c->inlining++;
+    exec_list(c, c->out, c->ind, first);
+    c->inlining--;
+    c->code = saved;
+    c->first = saved_first;
+    c->prev = saved_prev;
+    r = vbits(c->loc[base + n].w, c->loc[base + n].lisp);
+    /* the procedure's names go out of scope: its temporaries stay variables, under names no one reads */
+    for (i = base; i < c->nloc; ++i) c->loc[i].sdm[0] = '\001';
+    x_code_free(&code);
+    return c->why ? vnone() : r;
+}
+
+/* the procedure definitions of an Operation section ('NAME(A, B)' on a line of its own, its body up to a blank line),
+   into c->procs; the text without them */
+static char* take_procs(Cx* c, const char* op) {
+    Buf rest = {0};
+    const char* q = op;
+    while (*q) {
+        const char* e = strchr(q, '\n');
+        size_t len = e ? (size_t)(e - q) : strlen(q);
+        const char* s = q;
+        size_t k = 0;
+        while (s < q + len && *s == ' ') ++s;
+        while (s + k < q + len && ((s[k] >= 'A' && s[k] <= 'Z') || (s[k] >= '0' && s[k] <= '9') || s[k] == '_' ||
+                                   (s[k] >= 'a' && s[k] <= 'z')))
+            ++k;
+        if (k > 3 && memchr(s, '_', k) && s[k] == '(' && q[len - 1] == ')' && !memchr(s, '=', len - (size_t)(s - q)) &&
+            c->nprocs < 32) {
+            /* NAME(PARAMS) */
+            struct Proc* p = &c->procs[c->nprocs++];
+            const char* a = s + k + 1;
+            Buf body = {0};
+            memset(p, 0, sizeof *p);
+            snprintf(p->name, sizeof p->name, "%.*s", (int)k, s);
+            while (a < q + len - 1 && p->nparams < 4) {
+                size_t l = 0;
+                while (*a == ' ') ++a;
+                while (a + l < q + len - 1 && a[l] != ',') ++l;
+                snprintf(p->params[p->nparams], sizeof p->params[0], "%.*s", (int)l, a);
+                while (l && p->params[p->nparams][l - 1] == ' ') p->params[p->nparams][--l] = 0;
+                p->nparams++;
+                a += l;
+                if (*a == ',') ++a;
+            }
+            /* the body: up to a blank line */
+            q = e ? e + 1 : q + len;
+            while (*q) {
+                const char* e2 = strchr(q, '\n');
+                size_t l2 = e2 ? (size_t)(e2 - q) : strlen(q);
+                size_t j = 0;
+                while (j < l2 && q[j] == ' ') ++j;
+                if (j == l2) break;
+                buf_add(&body, q, l2);
+                buf_str(&body, "\n");
+                q = e2 ? e2 + 1 : q + l2;
+            }
+            p->body = body.s ? body.s : sd_dup("");
+            continue;
+        }
+        buf_add(&rest, q, len);
+        buf_str(&rest, "\n");
+        q = e ? e + 1 : q + len;
+    }
+    return rest.s ? rest.s : sd_dup("");
 }
 
 /* ---- the flags' prose ---- */
@@ -1652,6 +2029,15 @@ static char* section_for(Cx* c, const char* op) {
             int evex = ihas(qual, "evex"), vex = ihas(qual, "vex") && !evex, mmx = ihas(qual, "64-bit operand");
             int legacy = ihas(qual, "legacy") || ihas(qual, "sse");
             if (evex || (mmx && c->f->vlen)) continue;
+            /* PSLLW's 'PSLLW (xmm, imm8)' and 'PSLLW (xmm, xmm, xmm/m128)': the operands' shape */
+            if (strchr(qual, '(') && (ihas(qual, "xmm") || ihas(qual, "ymm") || ihas(qual, "imm8"))) {
+                int fimm = 0, k2;
+                for (k2 = 0; k2 < c->f->nops; ++k2) fimm |= c->f->op[k2].cls == CL_IMM;
+                if (fimm != (ihas(qual, "imm8") != 0)) continue;
+                if (ihas(qual, "ymm") && c->f->vlen != 256) continue;
+                if (!ihas(qual, "ymm") && ihas(qual, "xmm") && c->f->vlen == 256) continue;
+                score += 1;
+            }
             if (c->f->vex) {
                 if (legacy && !vex) continue;
                 if (vex) score += 2;
@@ -1730,7 +2116,11 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
             free(c);
             return "a branch (control flow is not modelled)";
         }
-    text = section_for(c, f->page->operation);
+    {
+        char* body = take_procs(c, f->page->operation);
+        text = section_for(c, body);
+        free(body);
+    }
     if (!text) {
         why = sd_dup(c->why);
         free(c);
@@ -1738,6 +2128,7 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
     }
     first = x_parse(&code, text);
     c->code = &code;
+    c->first = first;
     if (!first) unreadable(c, "an empty section");
     read_flags(c, f->page->flags);
     if (!c->why) scan_flags(c, first);

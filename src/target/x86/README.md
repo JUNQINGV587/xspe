@@ -110,8 +110,14 @@ mnemonic and encoding: `VPADDB (VEX.256 Encoded Instruction)`) is parsed
 what the form fixes (OperandSize, the mnemonic, REX.W, VEX.L, 64-bit mode) is
 decided, so `IF OperandSize = 64` keeps one branch and a FOR of constant
 bounds is unrolled; what depends on operand values becomes Lisp. Values are
-exact integers; an assignment wraps to its destination's width. A loop the
-values decide is a `loop`. Nothing is guessed: a name, function, statement or
+exact integers; an assignment wraps to its destination's width. A procedure
+the page defines (`LOGICAL_LEFT_SHIFT_WORDS(SRC, COUNT_SRC)`) is inlined where
+it is called. Two loop shapes are put in closed form, in the canonical
+spellings: the shift and rotate loops (SAL/SHR/SAR/ROL/ROR, SARX/SHLX/SHRX:
+`while count != 0 ... value * 2 ... count - 1`) become `ash`/`rotl`/`rotr` by the
+count, with what the last step sets (CF) taken from the value one step short;
+the bit-scan loops (BSF, BSR, LZCNT, TZCNT) become `ctz`/`clz`. Any other loop
+the values decide is a `loop`. Nothing is guessed: a name, function, statement or
 condition the reader doesn't know makes the form `:unread` with why, and so
 does an elided repetition (`(* Repeat ... *)`) it can't expand.
 
@@ -165,11 +171,11 @@ without `FI` (PBLENDVB), `DOWN TO` (SHLD), `m := 0, k := 0;` (PDEP),
 branches (`rel`: control flow is the recompiler's, not a semantics) are rows
 not read as forms. Next:
 
-* procedure definitions in the Operation (`LOGICAL_LEFT_SHIFT_WORDS(SRC,
-  COUNT_SRC)` ... and calls of them): PSLL*, PSRL*, PSRA*, VPERMIL*, the
-  FMA pages' `VEX.128` conditions;
-* idioms to canonical forms: the shift and rotate loops to `ash`/`rotl`,
-  the bit-scan loops to `ctz`/`clz`, the PDEP/PEXT loops kept;
+* the procedures some pages call but define under another name
+  (`LOGICAL_RIGHT_SHIFT_QWORDS_256b`), the FMA pages (`VEX.128` conditions,
+  `For ... { }` loops, a fused rounding CL floats don't have);
+* RCL/RCR's loops (CF carried from step to step) in closed form; PDEP/PEXT
+  stay loops;
 * LEA (`EffectiveAddress`), MOVS/STOS and other memory forms;
 * MUL's and IMUL's flags prose ('set to 0 if the upper half of the result is
   0'), SHLD's 1-bit OF;

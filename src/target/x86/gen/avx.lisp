@@ -412,12 +412,12 @@
 (defx86 vcvtdq2pd.xmm.xmm/m64 "VEX.128.F3.0F.WIG E6 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VCVTDQ2PD xmm1, xmm2/m64") (:page "CVTDQ2PD") (:vlen 128) (:cpuid :avx)
-  (:unread "the function Convert_Integer_To_Double_Precision_Floating_Point"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvtdq2pd.ymm.xmm/m128 "VEX.256.F3.0F.WIG E6 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTDQ2PD ymm1, xmm2/m128") (:page "CVTDQ2PD") (:vlen 256) (:cpuid :avx)
-  (:unread "the function Convert_Integer_To_Double_Precision_Floating_Point"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvtpd2ps.xmm.xmm/m128 "VEX.128.66.0F.WIG 5A /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
@@ -432,22 +432,22 @@
 (defx86 vcvtps2dq.xmm.xmm/m128 "VEX.128.66.0F.WIG 5B /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTPS2DQ xmm1, xmm2/m128") (:page "CVTPS2DQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function Convert_Single_Precision_Floating_Point_To_Integer"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvtps2dq.ymm.ymm/m256 "VEX.256.66.0F.WIG 5B /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VCVTPS2DQ ymm1, ymm2/m256") (:page "CVTPS2DQ") (:vlen 256) (:cpuid :avx)
-  (:unread "the function Convert_Single_Precision_Floating_Point_To_Integer"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvtps2pd.xmm.xmm/m64 "VEX.128.0F.WIG 5A /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VCVTPS2PD xmm1, xmm2/m64") (:page "CVTPS2PD") (:vlen 128) (:cpuid :avx)
-  (:unread "the function Convert_Single_Precision_To_Double_Precision_Floating_Point"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvtps2pd.ymm.xmm/m128 "VEX.256.0F.WIG 5A /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTPS2PD ymm1, xmm2/m128") (:page "CVTPS2PD") (:vlen 256) (:cpuid :avx)
-  (:unread "the function Convert_Single_Precision_To_Double_Precision_Floating_Point"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvtsd2ss.xmm.xmm.xmm/m64 "VEX.LIG.F2.0F.WIG 5A /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 64))
@@ -462,22 +462,22 @@
 (defx86 vcvttpd2dq.xmm.xmm/m128 "VEX.128.66.0F.WIG E6 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTTPD2DQ xmm1, xmm2/m128") (:page "CVTTPD2DQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function Convert_Double_Precision_Floating_Point_To_Integer_Truncate"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvttpd2dq.xmm.ymm/m256 "VEX.256.66.0F.WIG E6 /r"
   ((dest :reg vec 128 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VCVTTPD2DQ xmm1, ymm2/m256") (:page "CVTTPD2DQ") (:vlen 256) (:cpuid :avx)
-  (:unread "the function Convert_Double_Precision_Floating_Point_To_Integer_Truncate"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvttps2dq.xmm.xmm/m128 "VEX.128.F3.0F.WIG 5B /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTTPS2DQ xmm1, xmm2/m128") (:page "CVTTPS2DQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function Convert_Single_Precision_Floating_Point_To_Integer_Truncate"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vcvttps2dq.ymm.ymm/m256 "VEX.256.F3.0F.WIG 5B /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VCVTTPS2DQ ymm1, ymm2/m256") (:page "CVTTPS2DQ") (:vlen 256) (:cpuid :avx)
-  (:unread "the function Convert_Single_Precision_Floating_Point_To_Integer_Truncate"))
+  (:unread "a condition in words: * merging - masking *"))
 
 (defx86 vdivpd.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 5E /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -2000,117 +2000,117 @@
 (defx86 vpmovsxbw.xmm.xmm/m64 "VEX.128.66.0F38.WIG 20 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVSXBW xmm1, xmm2/m64") (:page "PMOVSX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_WORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxbd.xmm.xmm/m32 "VEX.128.66.0F38.WIG 21 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "VPMOVSXBD xmm1, xmm2/m32") (:page "PMOVSX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxbq.xmm.xmm/m16 "VEX.128.66.0F38.WIG 22 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 16))
   (:asm "VPMOVSXBQ xmm1, xmm2/m16") (:page "PMOVSX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxwd.xmm.xmm/m64 "VEX.128.66.0F38.WIG 23 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVSXWD xmm1, xmm2/m64") (:page "PMOVSX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Sign_Extend_WORD_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxwq.xmm.xmm/m32 "VEX.128.66.0F38.WIG 24 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "VPMOVSXWQ xmm1, xmm2/m32") (:page "PMOVSX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Sign_Extend_WORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxdq.xmm.xmm/m64 "VEX.128.66.0F38.WIG 25 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVSXDQ xmm1, xmm2/m64") (:page "PMOVSX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Sign_Extend_DWORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxbw.ymm.xmm/m128 "VEX.256.66.0F38.WIG 20 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVSXBW ymm1, xmm2/m128") (:page "PMOVSX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_WORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxbd.ymm.xmm/m64 "VEX.256.66.0F38.WIG 21 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVSXBD ymm1, xmm2/m64") (:page "PMOVSX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxbq.ymm.xmm/m32 "VEX.256.66.0F38.WIG 22 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 32))
   (:asm "VPMOVSXBQ ymm1, xmm2/m32") (:page "PMOVSX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxwd.ymm.xmm/m128 "VEX.256.66.0F38.WIG 23 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVSXWD ymm1, xmm2/m128") (:page "PMOVSX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Sign_Extend_WORD_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxwq.ymm.xmm/m64 "VEX.256.66.0F38.WIG 24 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVSXWQ ymm1, xmm2/m64") (:page "PMOVSX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Sign_Extend_WORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovsxdq.ymm.xmm/m128 "VEX.256.66.0F38.WIG 25 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVSXDQ ymm1, xmm2/m128") (:page "PMOVSX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Sign_Extend_DWORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxbw.xmm.xmm/m64 "VEX.128.66.0F38.WIG 30 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVZXBW xmm1, xmm2/m64") (:page "PMOVZX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_WORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxbd.xmm.xmm/m32 "VEX.128.66.0F38.WIG 31 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "VPMOVZXBD xmm1, xmm2/m32") (:page "PMOVZX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxbq.xmm.xmm/m16 "VEX.128.66.0F38.WIG 32 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 16))
   (:asm "VPMOVZXBQ xmm1, xmm2/m16") (:page "PMOVZX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxwd.xmm.xmm/m64 "VEX.128.66.0F38.WIG 33 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVZXWD xmm1, xmm2/m64") (:page "PMOVZX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Zero_Extend_WORD_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxwq.xmm.xmm/m32 "VEX.128.66.0F38.WIG 34 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "VPMOVZXWQ xmm1, xmm2/m32") (:page "PMOVZX") (:vlen 128) (:cpuid :avx)
-  (:unread "a statement: Packed_Zero_Extend_WORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxbw.ymm.xmm/m128 "VEX.256.66.0F38.WIG 30 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVZXBW ymm1, xmm2/m128") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_WORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxbd.ymm.xmm/m64 "VEX.256.66.0F38.WIG 31 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVZXBD ymm1, xmm2/m64") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxbq.ymm.xmm/m32 "VEX.256.66.0F38.WIG 32 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 32))
   (:asm "VPMOVZXBQ ymm1, xmm2/m32") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxwd.ymm.xmm/m128 "VEX.256.66.0F38.WIG 33 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVZXWD ymm1, xmm2/m128") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Zero_Extend_WORD_to_DWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxwq.ymm.xmm/m64 "VEX.256.66.0F38.WIG 34 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VPMOVZXWQ ymm1, xmm2/m64") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Zero_Extend_WORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmovzxdq.ymm.xmm/m128 "VEX.256.66.0F38.WIG 35 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVZXDQ ymm1, xmm2/m128") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
-  (:unread "a statement: Packed_Zero_Extend_DWORD_to_QWORD"))
+  (:unread "an empty section"))
 
 (defx86 vpmuldq.xmm.xmm.xmm/m128 "VEX.128.66.0F38.WIG 28 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -2312,102 +2312,226 @@
 (defx86 vpsllw.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG F1 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSLLW xmm1, xmm2, xmm3/m128") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 15)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 16 (lambda (a) (wrap 16 (ash a count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsllw.xmm.xmm.imm8 "VEX.128.66.0F.WIG 71 /6 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSLLW xmm1, xmm2, imm8") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 15)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 16 (lambda (a) (wrap 16 (ash a count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpslld.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG F2 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSLLD xmm1, xmm2, xmm3/m128") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 31)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 32 (lambda (a) (wrap 32 (ash a count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpslld.xmm.xmm.imm8 "VEX.128.66.0F.WIG 72 /6 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSLLD xmm1, xmm2, imm8") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 31)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 32 (lambda (a) (wrap 32 (ash a count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsllq.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG F3 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSLLQ xmm1, xmm2, xmm3/m128") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (:unread "a statement: LOGICAL_LEFT_SHIFT_WORDS_256b"))
 
 (defx86 vpsllq.xmm.xmm.imm8 "VEX.128.66.0F.WIG 73 /6 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSLLQ xmm1, xmm2, imm8") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (:unread "a statement: LOGICAL_LEFT_SHIFT_WORDS_256b"))
 
 (defx86 vpsllw.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG F1 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSLLW ymm1, ymm2, xmm3/m128") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "the function LOGICAL_LEFT_SHIFT_WORDS_256b"))
 
 (defx86 vpsllw.ymm.ymm.imm8 "VEX.256.66.0F.WIG 71 /6 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSLLW ymm1, ymm2, imm8") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "the function LOGICAL_LEFT_SHIFT_WORD_256b"))
 
 (defx86 vpslld.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG F2 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSLLD ymm1, ymm2, xmm3/m128") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 31)
+        (progn
+          (setq dest% (dpb 0 (byte 128 0) dest%))
+          (setq dest% (dpb 0 (byte 128 128) dest%)))
+        (progn
+          (setq dest% (x86-vmap256 32 (lambda (a) (wrap 32 (ash a count))) src%))))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpslld.ymm.ymm.imm8 "VEX.256.66.0F.WIG 72 /6 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSLLD ymm1, ymm2, imm8") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 31)
+        (progn
+          (setq dest% (dpb 0 (byte 128 0) dest%))
+          (setq dest% (dpb 0 (byte 128 128) dest%)))
+        (progn
+          (setq dest% (x86-vmap256 32 (lambda (a) (wrap 32 (ash a count))) src%))))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsllq.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG F3 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSLLQ ymm1, ymm2, xmm3/m128") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 63)
+        (progn
+          (setq dest% (dpb 0 (byte 128 0) dest%))
+          (setq dest% (dpb 0 (byte 128 128) dest%)))
+        (progn
+          (setq dest% (x86-vmap256 64 (lambda (a) (wrap 64 (ash a count))) src%))))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsllq.ymm.ymm.imm8 "VEX.256.66.0F.WIG 73 /6 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSLLQ ymm1, ymm2, imm8") (:page "PSLLW/PSLLD/PSLLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 63)
+        (progn
+          (setq dest% (dpb 0 (byte 128 0) dest%))
+          (setq dest% (dpb 0 (byte 128 128) dest%)))
+        (progn
+          (setq dest% (x86-vmap256 64 (lambda (a) (wrap 64 (ash a count))) src%))))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsraw.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG E1 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRAW xmm1, xmm2, xmm3/m128") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (when (> count 15)
+      (setq count 16))
+    (setq dest% (vmap 16 (lambda (a) (ash (sext 16 a) (- count))) src%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsraw.xmm.xmm.imm8 "VEX.128.66.0F.WIG 71 /4 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRAW xmm1, xmm2, imm8") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (when (> count 15)
+      (setq count 16))
+    (setq dest% (vmap 16 (lambda (a) (ash (sext 16 a) (- count))) src%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsrad.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG E2 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRAD xmm1, xmm2, xmm3/m128") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (when (> count 31)
+      (setq count 32))
+    (setq dest% (vmap 32 (lambda (a) (ash (sext 32 a) (- count))) src%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsrad.xmm.xmm.imm8 "VEX.128.66.0F.WIG 72 /4 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRAD xmm1, xmm2, imm8") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (when (> count 31)
+      (setq count 32))
+    (setq dest% (vmap 32 (lambda (a) (ash (sext 32 a) (- count))) src%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsraw.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG E1 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRAW ymm1, ymm2, xmm3/m128") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "no Operation section for this form"))
 
 (defx86 vpsraw.ymm.ymm.imm8 "VEX.256.66.0F.WIG 71 /4 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRAW ymm1, ymm2, imm8") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (when (> count 15)
+      (setq count 16))
+    (setq dest% (x86-vmap256 16 (lambda (a) (ash (sext 16 a) (- count))) src%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsrad.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG E2 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRAD ymm1, ymm2, xmm3/m128") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "no Operation section for this form"))
 
 (defx86 vpsrad.ymm.ymm.imm8 "VEX.256.66.0F.WIG 72 /4 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRAD ymm1, ymm2, imm8") (:page "PSRAW/PSRAD/PSRAQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (when (> count 31)
+      (setq count 32))
+    (setq dest% (x86-vmap256 32 (lambda (a) (ash (sext 32 a) (- count))) src%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsrldq.xmm.xmm.imm8 "VEX.128.66.0F.WIG 73 /3 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
@@ -2422,62 +2546,110 @@
 (defx86 vpsrlw.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG D1 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLW xmm1, xmm2, xmm3/m128") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 15)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 16 (lambda (a) (ash a (- count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsrlw.xmm.xmm.imm8 "VEX.128.66.0F.WIG 71 /2 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRLW xmm1, xmm2, imm8") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 15)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 16 (lambda (a) (ash a (- count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsrld.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG D2 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLD xmm1, xmm2, xmm3/m128") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (:unread "an elided repetition ('Repeat ...') it can't expand"))
 
 (defx86 vpsrld.xmm.xmm.imm8 "VEX.128.66.0F.WIG 72 /2 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRLD xmm1, xmm2, imm8") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (:unread "an elided repetition ('Repeat ...') it can't expand"))
 
 (defx86 vpsrlq.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG D3 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLQ xmm1, xmm2, xmm3/m128") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 63)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 64 (lambda (a) (ash a (- count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsrlq.xmm.xmm.imm8 "VEX.128.66.0F.WIG 73 /2 ib"
   ((dest :vvvv vec 128 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRLQ xmm1, xmm2, imm8") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 63)
+        (setq dest% (dpb 0 (byte 128 0) dest%))
+        (setq dest% (vmap 64 (lambda (a) (ash a (- count))) src%)))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpsrlw.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG D1 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLW ymm1, ymm2, xmm3/m128") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "the function LOGICAL_RIGHT_SHIFT_WORDS_256b"))
 
 (defx86 vpsrlw.ymm.ymm.imm8 "VEX.256.66.0F.WIG 71 /2 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRLW ymm1, ymm2, imm8") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "the function LOGICAL_RIGHT_SHIFT_WORDS_256b"))
 
 (defx86 vpsrld.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG D2 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLD ymm1, ymm2, xmm3/m128") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count (wrap 64 count-src))
+    (if (> count 31)
+        (setq dest% (dpb 0 (byte 256 0) dest%))
+        (setq dest% (x86-vmap256 32 (lambda (a) (ash a (- count))) src%)))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsrld.ymm.ymm.imm8 "VEX.256.66.0F.WIG 72 /2 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRLD ymm1, ymm2, imm8") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (let ((src% 0) (count-src 0) (dest% 0) (count 0))
+    (setq src% src1)
+    (setq count-src src2)
+    (setq dest% 0)
+    (setq count count-src)
+    (if (> count 31)
+        (setq dest% (dpb 0 (byte 256 0) dest%))
+        (setq dest% (x86-vmap256 32 (lambda (a) (ash a (- count))) src%)))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpsrlq.ymm.ymm.xmm/m128 "VEX.256.66.0F.WIG D3 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPSRLQ ymm1, ymm2, xmm3/m128") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "the function LOGICAL_RIGHT_SHIFT_QWORDS_256b"))
 
 (defx86 vpsrlq.ymm.ymm.imm8 "VEX.256.66.0F.WIG 73 /2 ib"
   ((dest :vvvv vec 256 :w) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VPSRLQ ymm1, ymm2, imm8") (:page "PSRLW/PSRLD/PSRLQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "two Operation sections for this form"))
+  (:unread "the function LOGICAL_RIGHT_SHIFT_QWORDS_256b"))
 
 (defx86 vpsubb.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG F8 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -2582,12 +2754,26 @@
 (defx86 vpunpckhdq.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 6A/r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPUNPCKHDQ xmm1, xmm2, xmm3/m128") (:page "PUNPCKHBW/PUNPCKHWD/PUNPCKHDQ/PUNPCKHQDQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function INTERLEAVE_HIGH_DWORDS"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (bit-field src1% 64 32) (byte 32 0) dest%))
+    (setq dest% (dpb (bit-field src2% 64 32) (byte 32 32) dest%))
+    (setq dest% (dpb (bit-field src1% 96 32) (byte 32 64) dest%))
+    (setq dest% (dpb (bit-field src2% 96 32) (byte 32 96) dest%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpunpckhqdq.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 6D/r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPUNPCKHQDQ xmm1, xmm2, xmm3/m128") (:page "PUNPCKHBW/PUNPCKHWD/PUNPCKHDQ/PUNPCKHQDQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function INTERLEAVE_HIGH_QWORDS"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (bit-field src1% 64 64) (byte 64 0) dest%))
+    (setq dest% (dpb (bit-field src2% 64 64) (byte 64 64) dest%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpunpckhbw.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 68 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
@@ -2597,17 +2783,57 @@
 (defx86 vpunpckhwd.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 69 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPUNPCKHWD ymm1, ymm2, ymm3/m256") (:page "PUNPCKHBW/PUNPCKHWD/PUNPCKHDQ/PUNPCKHQDQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function INTERLEAVE_HIGH_WORDS_256b"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (bit-field src1% 64 16) (byte 16 0) dest%))
+    (setq dest% (dpb (bit-field src2% 64 16) (byte 16 16) dest%))
+    (setq dest% (dpb (bit-field src1% 80 16) (byte 16 32) dest%))
+    (setq dest% (dpb (bit-field src2% 80 16) (byte 16 48) dest%))
+    (setq dest% (dpb (bit-field src1% 96 16) (byte 16 64) dest%))
+    (setq dest% (dpb (bit-field src2% 96 16) (byte 16 80) dest%))
+    (setq dest% (dpb (bit-field src1% 112 16) (byte 16 96) dest%))
+    (setq dest% (dpb (bit-field src2% 112 16) (byte 16 112) dest%))
+    (setq dest% (dpb (bit-field src1% 192 16) (byte 16 128) dest%))
+    (setq dest% (dpb (bit-field src2% 192 16) (byte 16 144) dest%))
+    (setq dest% (dpb (bit-field src1% 208 16) (byte 16 160) dest%))
+    (setq dest% (dpb (bit-field src2% 208 16) (byte 16 176) dest%))
+    (setq dest% (dpb (bit-field src1% 224 16) (byte 16 192) dest%))
+    (setq dest% (dpb (bit-field src2% 224 16) (byte 16 208) dest%))
+    (setq dest% (dpb (bit-field src1% 240 16) (byte 16 224) dest%))
+    (setq dest% (dpb (bit-field src2% 240 16) (byte 16 240) dest%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpunpckhdq.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 6A /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPUNPCKHDQ ymm1, ymm2, ymm3/m256") (:page "PUNPCKHBW/PUNPCKHWD/PUNPCKHDQ/PUNPCKHQDQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function INTERLEAVE_HIGH_DWORDS_256b"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (bit-field src1% 64 32) (byte 32 0) dest%))
+    (setq dest% (dpb (bit-field src2% 64 32) (byte 32 32) dest%))
+    (setq dest% (dpb (bit-field src1% 96 32) (byte 32 64) dest%))
+    (setq dest% (dpb (bit-field src2% 96 32) (byte 32 96) dest%))
+    (setq dest% (dpb (bit-field src1% 192 32) (byte 32 128) dest%))
+    (setq dest% (dpb (bit-field src2% 192 32) (byte 32 160) dest%))
+    (setq dest% (dpb (bit-field src1% 224 32) (byte 32 192) dest%))
+    (setq dest% (dpb (bit-field src2% 224 32) (byte 32 224) dest%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpunpckhqdq.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 6D /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPUNPCKHQDQ ymm1, ymm2, ymm3/m256") (:page "PUNPCKHBW/PUNPCKHWD/PUNPCKHDQ/PUNPCKHQDQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function INTERLEAVE_HIGH_QWORDS_256b"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (bit-field src1% 64 64) (byte 64 0) dest%))
+    (setq dest% (dpb (bit-field src2% 64 64) (byte 64 64) dest%))
+    (setq dest% (dpb (bit-field src1% 192 64) (byte 64 128) dest%))
+    (setq dest% (dpb (bit-field src2% 192 64) (byte 64 192) dest%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpunpcklbw.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 60/r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -2622,12 +2848,18 @@
 (defx86 vpunpckldq.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 62/r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPUNPCKLDQ xmm1, xmm2, xmm3/m128") (:page "PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function INTERLEAVE_DWORDS"))
+  (:unread "a statement: INTERLEAVE_QWORDS_512b"))
 
 (defx86 vpunpcklqdq.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 6C/r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPUNPCKLQDQ xmm1, xmm2, xmm3/m128") (:page "PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function INTERLEAVE_QWORDS"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (wrap 64 src1%) (byte 64 0) dest%))
+    (setq dest% (dpb (wrap 64 src2%) (byte 64 64) dest%))
+    (setq dest (dpb dest% (byte 128 0) dest))))
 
 (defx86 vpunpcklbw.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 60 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
@@ -2637,17 +2869,57 @@
 (defx86 vpunpcklwd.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 61 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPUNPCKLWD ymm1, ymm2, ymm3/m256") (:page "PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function INTERLEAVE_WORDS_256b"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (wrap 16 src1%) (byte 16 0) dest%))
+    (setq dest% (dpb (wrap 16 src2%) (byte 16 16) dest%))
+    (setq dest% (dpb (bit-field src1% 16 16) (byte 16 32) dest%))
+    (setq dest% (dpb (bit-field src2% 16 16) (byte 16 48) dest%))
+    (setq dest% (dpb (bit-field src1% 32 16) (byte 16 64) dest%))
+    (setq dest% (dpb (bit-field src2% 32 16) (byte 16 80) dest%))
+    (setq dest% (dpb (bit-field src1% 48 16) (byte 16 96) dest%))
+    (setq dest% (dpb (bit-field src2% 48 16) (byte 16 112) dest%))
+    (setq dest% (dpb (bit-field src1% 128 16) (byte 16 128) dest%))
+    (setq dest% (dpb (bit-field src2% 128 16) (byte 16 144) dest%))
+    (setq dest% (dpb (bit-field src1% 144 16) (byte 16 160) dest%))
+    (setq dest% (dpb (bit-field src2% 144 16) (byte 16 176) dest%))
+    (setq dest% (dpb (bit-field src1% 160 16) (byte 16 192) dest%))
+    (setq dest% (dpb (bit-field src2% 160 16) (byte 16 208) dest%))
+    (setq dest% (dpb (bit-field src1% 176 16) (byte 16 224) dest%))
+    (setq dest% (dpb (bit-field src2% 176 16) (byte 16 240) dest%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpunpckldq.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 62 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPUNPCKLDQ ymm1, ymm2, ymm3/m256") (:page "PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function INTERLEAVE_DWORDS_256b"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (wrap 32 src1%) (byte 32 0) dest%))
+    (setq dest% (dpb (wrap 32 src2%) (byte 32 32) dest%))
+    (setq dest% (dpb (bit-field src1% 32 32) (byte 32 64) dest%))
+    (setq dest% (dpb (bit-field src2% 32 32) (byte 32 96) dest%))
+    (setq dest% (dpb (bit-field src1% 128 32) (byte 32 128) dest%))
+    (setq dest% (dpb (bit-field src2% 128 32) (byte 32 160) dest%))
+    (setq dest% (dpb (bit-field src1% 160 32) (byte 32 192) dest%))
+    (setq dest% (dpb (bit-field src2% 160 32) (byte 32 224) dest%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpunpcklqdq.ymm.ymm.ymm/m256 "VEX.256.66.0F.WIG 6C /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPUNPCKLQDQ ymm1, ymm2, ymm3/m256") (:page "PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function INTERLEAVE_QWORDS_256b"))
+  (let ((src1% 0) (src2% 0) (dest% 0))
+    (setq src1% src1)
+    (setq src2% src2)
+    (setq dest% 0)
+    (setq dest% (dpb (wrap 64 src1%) (byte 64 0) dest%))
+    (setq dest% (dpb (wrap 64 src2%) (byte 64 64) dest%))
+    (setq dest% (dpb (bit-field src1% 128 64) (byte 64 128) dest%))
+    (setq dest% (dpb (bit-field src2% 128 64) (byte 64 192) dest%))
+    (setq dest (dpb dest% (byte 256 0) dest))))
 
 (defx86 vpxor.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG EF /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -2729,9 +3001,8 @@
   (let ((temp 0) (count 0))
     (setq temp src1)
     (setq count (logand src2 31))
-    (loop while (/= count 0) do
-      (setq temp (wrap 32 (floor (sext 32 temp) 2)))
-      (setq count (wrap 32 (- count 1))))
+    (setq temp (wrap 32 (ash (sext 32 temp) (- count))))
+    (setq count 0)
     (setq dest temp)))
 
 (defx86 shlx.r32a.r/m32.r32b "VEX.LZ.66.0F38.W0 F7 /r"
@@ -2740,9 +3011,8 @@
   (let ((temp 0) (count 0))
     (setq temp src1)
     (setq count (logand src2 31))
-    (loop while (/= count 0) do
-      (setq temp (wrap 32 (* temp 2)))
-      (setq count (wrap 32 (- count 1))))
+    (setq temp (wrap 32 (ash temp count)))
+    (setq count 0)
     (setq dest temp)))
 
 (defx86 shrx.r32a.r/m32.r32b "VEX.LZ.F2.0F38.W0 F7 /r"
@@ -2751,9 +3021,8 @@
   (let ((temp 0) (count 0))
     (setq temp src1)
     (setq count (logand src2 31))
-    (loop while (/= count 0) do
-      (setq temp (wrap 32 (floor temp 2)))
-      (setq count (wrap 32 (- count 1))))
+    (setq temp (ash temp (- count)))
+    (setq count 0)
     (setq dest temp)))
 
 (defx86 sarx.r64a.r/m64.r64b "VEX.LZ.F3.0F38.W1 F7 /r"
@@ -2762,9 +3031,8 @@
   (let ((temp 0) (count 0))
     (setq temp src1)
     (setq count (logand src2 63))
-    (loop while (/= count 0) do
-      (setq temp (wrap 64 (floor (sext 64 temp) 2)))
-      (setq count (wrap 64 (- count 1))))
+    (setq temp (wrap 64 (ash (sext 64 temp) (- count))))
+    (setq count 0)
     (setq dest temp)))
 
 (defx86 shlx.r64a.r/m64.r64b "VEX.LZ.66.0F38.W1 F7 /r"
@@ -2773,9 +3041,8 @@
   (let ((temp 0) (count 0))
     (setq temp src1)
     (setq count (logand src2 63))
-    (loop while (/= count 0) do
-      (setq temp (wrap 64 (* temp 2)))
-      (setq count (wrap 64 (- count 1))))
+    (setq temp (wrap 64 (ash temp count)))
+    (setq count 0)
     (setq dest temp)))
 
 (defx86 shrx.r64a.r/m64.r64b "VEX.LZ.F2.0F38.W1 F7 /r"
@@ -2784,9 +3051,8 @@
   (let ((temp 0) (count 0))
     (setq temp src1)
     (setq count (logand src2 63))
-    (loop while (/= count 0) do
-      (setq temp (wrap 64 (floor temp 2)))
-      (setq count (wrap 64 (- count 1))))
+    (setq temp (ash temp (- count)))
+    (setq count 0)
     (setq dest temp)))
 
 (defx86 vshufpd.xmm.xmm.xmm/m128.imm8 "VEX.128.66.0F.WIG C6 /r ib"
@@ -3041,22 +3307,22 @@
 (defx86 vcvtph2ps.xmm.xmm/m64 "VEX.128.66.0F38.W0 13 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VCVTPH2PS xmm1, xmm2/m64") (:page "VCVTPH2PS/VCVTPH2PSX") (:vlen 128) (:cpuid :f16c)
-  (:unread "the function vCvt_h2s"))
+  (:unread "a statement: {"))
 
 (defx86 vcvtph2ps.ymm.xmm/m128 "VEX.256.66.0F38.W0 13 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTPH2PS ymm1, xmm2/m128") (:page "VCVTPH2PS/VCVTPH2PSX") (:vlen 256) (:cpuid :f16c)
-  (:unread "the function vCvt_h2s"))
+  (:unread "a statement: {"))
 
 (defx86 vcvtps2ph.xmm/m64.xmm.imm8 "VEX.128.66.0F3A.W0 1D /r ib"
   ((dest :rm vec 128 :w :mem 64) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VCVTPS2PH xmm1/m64, xmm2, imm8") (:page "VCVTPS2PH") (:vlen 128) (:cpuid :f16c)
-  (:unread "the function vCvt_s2h"))
+  (:unread "a statement: {"))
 
 (defx86 vcvtps2ph.xmm/m128.ymm.imm8 "VEX.256.66.0F3A.W0 1D /r ib"
   ((dest :rm vec 128 :w :mem 128) (src1 :reg vec 256 :r) (src2 :imm imm 8 :r))
   (:asm "VCVTPS2PH xmm1/m128, ymm2, imm8") (:page "VCVTPS2PH") (:vlen 256) (:cpuid :f16c)
-  (:unread "the function vCvt_s2h"))
+  (:unread "a statement: {"))
 
 (defx86 vextractf128.xmm/m128.ymm.imm8 "VEX.256.66.0F3A.W0 19 /r ib"
   ((dest :reg vec 128 :w :mem 128) (src1 :rm vec 256 :r) (src2 :imm imm 8 :r))
@@ -4059,4 +4325,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (:unread "a condition in words: SRC1 [ 31 : 0 ] BITWISE XOR SRC2 [ 31 : 0 ]"))
 
-;;; 655 forms: 198 with semantics, 457 unread
+;;; 655 forms: 227 with semantics, 428 unread
