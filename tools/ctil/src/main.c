@@ -33,6 +33,7 @@ int main(int argc, char **argv)
 	jmp_buf top;
 	if (argc < 2)
 		usage();
+	gc_init(&top);
 	lisp_init_symbols();
 	add_feature(":CTIL");
 	add_feature(":LISP-PS3");

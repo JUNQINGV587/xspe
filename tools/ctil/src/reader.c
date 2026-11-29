@@ -11,8 +11,10 @@ static L features = NULL;
 
 void add_feature(const char *kw)
 {
-	if (!features)
+	if (!features) {
 		features = NIL;
+		gc_root(&features);
+	}
 	features = cons(intern(kw), features);
 }
 
@@ -254,7 +256,7 @@ static L token_to_obj(reader *r, char *buf, size_t n, int escaped)
 		if (k == 1)
 			return mk_int(v);
 		if (k == -1)
-			rerr(r, "integer literal exceeds 255 bits");
+			rerr(r, "integer literal exceeds 511 bits");
 		if (parse_float(buf, n, &f))
 			return f;
 		if (n == 1 && buf[0] == '.')
@@ -412,7 +414,7 @@ static int read_dispatch(reader *r, L *out, unsigned line)
 		n = read_token(r, buf, sizeof buf, &esc);
 		k = parse_int(buf, n, radix, &v);
 		if (k != 1 || esc)
-			rerr(r, k == -1 ? "integer literal exceeds 255 bits" : "bad digits for radix");
+			rerr(r, k == -1 ? "integer literal exceeds 511 bits" : "bad digits for radix");
 		*out = mk_int(v);
 		return 1;
 	}
@@ -559,7 +561,7 @@ L read_file(const char *path)
 	fseek(f, 0, SEEK_END);
 	sz = ftell(f);
 	fseek(f, 0, SEEK_SET);
-	buf = ctil_alloc((size_t)sz + 1);
+	buf = malloc((size_t)sz + 1);
 	if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
 		fclose(f);
 		ctil_error(NULL, "cannot read %s", path);
@@ -575,5 +577,6 @@ L read_file(const char *path)
 			CDR(tail) = cell;
 		tail = cell;
 	}
+	free(buf);
 	return head;
 }

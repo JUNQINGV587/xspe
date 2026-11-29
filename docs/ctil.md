@@ -5,8 +5,9 @@ into C99. It is C99 itself (`tools/ctil/src`).
 
 | File | Role |
 |---|---|
-| `lisp.h` | Object model (conses, symbols, 256-bit integers, floats, strings, vectors, structs, hash tables, streams) |
-| `ival.c` | Exact 256-bit integer arithmetic for transpile-time constants |
+| `lisp.h` | Object model (conses, symbols, 512-bit integers, floats, strings, vectors, structs, hash tables, streams) and the GC interface |
+| `ival.c` | Exact 512-bit integer arithmetic for transpile-time constants |
+| `obj.c` | Cells, symbols, lists, errors, and the mark-and-sweep garbage collector |
 | `reader.c` | The standard CL reader: `#+`/`#-` (features `:ctil`, `:lisp-ps3`), radix integers, backquote |
 | `print.c` | `prin1` / `princ` |
 | `eval.c` | The evaluator: special operators, non-local exits, lambda lists, multiple values |
@@ -14,6 +15,18 @@ into C99. It is C99 itself (`tools/ctil/src`).
 | `lower.c` | Lowering of the static subset to C99 |
 | `../lisp/prelude.lisp` | The standard CL macros and functions written in Lisp (`setf`, `loop`, `defstruct`, ...) |
 | `../resolute/` | C99 implementations of the host interfaces, per platform |
+
+## Memory
+
+Every Lisp object is a cell of a mark-and-sweep heap. The roots are the
+symbol table, registered static variables, and a conservative scan of the C
+stack and registers. Strings, vectors, struct slots and hash arrays are
+malloc'd and freed with their cell. The small integers -256..1023 are shared.
+The evaluator caches macro expansions per form, and the cache is cleared at
+each collection.
+
+* `CTIL_GC_STATS=1` prints each collection.
+* `CTIL_GC_STRESS=N` collects every N allocations (to test the GC).
 
 ## Usage
 

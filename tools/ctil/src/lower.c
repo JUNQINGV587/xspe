@@ -578,7 +578,7 @@ static void store_join(fctx *c, L key, L v, lt *t)
 
 static cv int_lit(iv v)
 {
-	char buf[300];
+	char buf[600];
 	if (!iv_negp(v)) {
 		if (!iv_fits_u64(v)) {
 			if (iv_length(v) <= 128)
@@ -642,8 +642,10 @@ static L memo_get(L form, int tag)
 {
 	int found;
 	L v;
-	if (!memo_tab)
+	if (!memo_tab) {
 		memo_tab = mk_hash(0);
+		gc_root(&memo_tab);
+	}
 	v = hash_get(memo_tab, form, &found);
 	for (; found && CONSP(v); v = CDR(v))
 		if (iv_to_i64(CAR(CAR(v))->u.i) == tag)
@@ -655,8 +657,10 @@ static void memo_put(L form, int tag, L val)
 {
 	int found;
 	L old;
-	if (!memo_tab)
+	if (!memo_tab) {
 		memo_tab = mk_hash(0);
+		gc_root(&memo_tab);
+	}
 	old = hash_get(memo_tab, form, &found);
 	hash_put(memo_tab, form, cons(cons(mk_int64(tag), val), found ? old : NIL));
 }
@@ -2773,9 +2777,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			/* lower via a positional twin of the function */
 			L twin_name = getprop(fsym, "%POSITIONAL-TWIN");
 			if (twin_name == NIL) {
-				L clo = ctil_alloc(sizeof *clo);
+				L clo = obj_clone(fn);
 				char buf[600];
-				*clo = *fn;
 				clo->u.fn.params = req;
 				snprintf(buf, sizeof buf, "%s/POS", fsym->u.s.name);
 				twin_name = make_symbol(buf);
