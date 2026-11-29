@@ -25,3 +25,7 @@ if(LPS3_VULKAN_INCLUDE)
             -DVKINC=${LPS3_VULKAN_INCLUDE} "-DINPUT=${LPS3_CORE};${LPS3_VK};${vk_dir}/layout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklayout -P ${vk_dir}/layout.cmake)
 endif()
+
+# semantics applied to the reference model, pipeline bake and bind, costs
+lps3_ecl_test(vk_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/sem.lisp)
+lps3_ecl_test(vk_cost ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/cost.lisp)
