@@ -25,6 +25,7 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> lisp-ps3
 | AOT | One generic emulator. At first launch its recompiler translates guest code into an on-disk cache of host code. |
 | Host helpers | x86-64 and SPIR-V are modelled extensively in Lisp, with encodings and semantics in the same vocabulary as the guest ISAs. ctil uses them to find the most efficient guest-to-host translation by itself, without hand-written selectors. See [isel.md](isel.md). PPU code goes to x86-64; SPU code goes to SPIR-V. |
 | x86-64 source | Scraped from the Intel SDM (Vol. 2) and transliterated to Lisp at build time. The generated Lisp is committed. |
+| Costs | One cost model per host ISA, chosen at build time (`LPS3_COST_CPU`, `LPS3_COST_GPU`), generated from ucas and committed. See [cost.md](cost.md). |
 | GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
 | Firmware | Entirely HLE. No PUP is needed. |
 | Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. |
@@ -43,6 +44,7 @@ src/target/vk     host target Vulkan as an ISA: commands, structs, the abstract
                   graphics state the RSX is matched against (gen/ from vk.xml)
 src/hle      the HLE firmware: LV2 syscalls and the sce libraries, by NID
 tools/ctil   the transpiler (C99): src/, lisp/prelude.lisp, resolute/
+tools/*gen   the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
 tests        ctest: reader, evaluator and description checked against ECL
 cmake        cpmutil and the dependency glue
 ```
