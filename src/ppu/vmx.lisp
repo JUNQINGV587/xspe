@@ -1,0 +1,547 @@
+;;;; vmx.lisp - the PPU's VMX (AltiVec) unit.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Lane-wise operations are written with vmap/vlanes (src/core/vec.lisp),
+;;;; lanes numbered big-endian as in the VMX manual. Whole-register bitwise
+;;;; operations are plain 128-bit logand/logior/... on the v128 value.
+;;;;
+;;;; VSCR: SAT (bit 31, MSB-0) is set by every saturating instruction that
+;;;; clamps a lane; NJ (bit 15) selects non-Java mode, where denormal float
+;;;; operands and results are flushed to zero of the same sign. Float lanes
+;;;; are single precision, rounded to nearest even, with no exception flags;
+;;;; a NaN result is the first NaN operand (vA, vB, vC) made quiet, an invalid
+;;;; operation gives 0x7FC00000. The float arithmetic is sfp.lisp's.
+;;;;
+;;;; TODO: vrefp/vrsqrtefp return the correctly rounded value where the Cell
+;;;; gives its estimate; vexptefp and vlogefp are not defined yet (illegal).
+
+(defmacro vscr-nj () `(bit-at (ppu-vscr cpu) 16))
+(defmacro set-sat () `(setf (ppu-vscr cpu) (logior (ppu-vscr cpu) 1)))
+
+;; (vmap-sat w lo hi (lambda (args) expr) v...): lanes of expr clamped to
+;; [lo, hi]; SAT is set when any lane was out of range
+(defmacro vmap-sat (w lo hi fn &rest vectors)
+  (let ((args (cadr fn)) (expr (caddr fn)))
+    `(let ((r (vmap ,w (lambda ,args (saturate ,lo ,hi ,expr)) ,@vectors))
+           (o (vmap ,w (lambda ,args (b2i (or (< ,expr ,lo) (> ,expr ,hi)))) ,@vectors)))
+       (when (/= o 0) (set-sat))
+       r)))
+
+(defmacro defvx (name xo fields asm-ops doc &body body)
+  `(defppu ,name ((4 6) ,fields (,xo 11)) (:asm ,(ppu-mnemonic name) ,@asm-ops) (:doc ,doc) ,@body))
+(defmacro defva (name xo doc &body body)
+  `(defppu ,name ((4 6) "vd:5 va:5 vb:5 vc:5" (,xo 6)) (:asm ,(ppu-mnemonic name) vd va vb vc)
+     (:doc ,doc) ,@body))
+;; the float multiply-adds are written vD, vA, vC, vB in assembler
+(defmacro defva-acb (name xo doc &body body)
+  `(defppu ,name ((4 6) "vd:5 va:5 vb:5 vc:5" (,xo 6)) (:asm ,(ppu-mnemonic name) vd va vc vb)
+     (:doc ,doc) ,@body))
+
+;; the common VX shape: vd <- f(va, vb)
+(defmacro defvx3 (name xo doc expr)
+  `(defvx ,name ,xo "vd:5 va:5 vb:5" (vd va vb) ,doc
+     (let ((a (vr va)) (b (vr vb))) (declare (ignorable a b)) (setf (vr vd) ,expr))))
+(defmacro defvx2 (name xo doc expr)
+  `(defvx ,name ,xo "vd:5 00000 vb:5" (vd vb) ,doc
+     (let ((b (vr vb))) (setf (vr vd) ,expr))))
+
+;;; integer add and subtract
+
+(defvx3 vaddubm 0 "Vector Add Unsigned Byte Modulo" (vmap 8 (lambda (x y) (wrap 8 (+ x y))) a b))
+(defvx3 vadduhm 64 "Vector Add Unsigned Halfword Modulo" (vmap 16 (lambda (x y) (wrap 16 (+ x y))) a b))
+(defvx3 vadduwm 128 "Vector Add Unsigned Word Modulo" (vmap 32 (lambda (x y) (wrap 32 (+ x y))) a b))
+(defvx3 vsububm 1024 "Vector Subtract Unsigned Byte Modulo" (vmap 8 (lambda (x y) (wrap 8 (- x y))) a b))
+(defvx3 vsubuhm 1088 "Vector Subtract Unsigned Halfword Modulo" (vmap 16 (lambda (x y) (wrap 16 (- x y))) a b))
+(defvx3 vsubuwm 1152 "Vector Subtract Unsigned Word Modulo" (vmap 32 (lambda (x y) (wrap 32 (- x y))) a b))
+(defvx3 vaddcuw 384 "Vector Add and Write Carry-Out Unsigned Word"
+  (vmap 32 (lambda (x y) (carry-out 32 x y)) a b))
+(defvx3 vsubcuw 1408 "Vector Subtract and Write Carry-Out Unsigned Word"
+  (vmap 32 (lambda (x y) (carry-out 32 x (wrap 32 (lognot y)) 1)) a b))
+
+(defvx3 vaddubs 512 "Vector Add Unsigned Byte Saturate" (vmap-sat 8 0 255 (lambda (x y) (+ x y)) a b))
+(defvx3 vadduhs 576 "Vector Add Unsigned Halfword Saturate" (vmap-sat 16 0 #xFFFF (lambda (x y) (+ x y)) a b))
+(defvx3 vadduws 640 "Vector Add Unsigned Word Saturate" (vmap-sat 32 0 #xFFFFFFFF (lambda (x y) (+ x y)) a b))
+(defvx3 vaddsbs 768 "Vector Add Signed Byte Saturate"
+  (vmap-sat 8 -128 127 (lambda (x y) (+ (sext 8 x) (sext 8 y))) a b))
+(defvx3 vaddshs 832 "Vector Add Signed Halfword Saturate"
+  (vmap-sat 16 -32768 32767 (lambda (x y) (+ (sext 16 x) (sext 16 y))) a b))
+(defvx3 vaddsws 896 "Vector Add Signed Word Saturate"
+  (vmap-sat 32 #x-80000000 #x7FFFFFFF (lambda (x y) (+ (sext 32 x) (sext 32 y))) a b))
+(defvx3 vsububs 1536 "Vector Subtract Unsigned Byte Saturate" (vmap-sat 8 0 255 (lambda (x y) (- x y)) a b))
+(defvx3 vsubuhs 1600 "Vector Subtract Unsigned Halfword Saturate"
+  (vmap-sat 16 0 #xFFFF (lambda (x y) (- x y)) a b))
+(defvx3 vsubuws 1664 "Vector Subtract Unsigned Word Saturate"
+  (vmap-sat 32 0 #xFFFFFFFF (lambda (x y) (- x y)) a b))
+(defvx3 vsubsbs 1792 "Vector Subtract Signed Byte Saturate"
+  (vmap-sat 8 -128 127 (lambda (x y) (- (sext 8 x) (sext 8 y))) a b))
+(defvx3 vsubshs 1856 "Vector Subtract Signed Halfword Saturate"
+  (vmap-sat 16 -32768 32767 (lambda (x y) (- (sext 16 x) (sext 16 y))) a b))
+(defvx3 vsubsws 1920 "Vector Subtract Signed Word Saturate"
+  (vmap-sat 32 #x-80000000 #x7FFFFFFF (lambda (x y) (- (sext 32 x) (sext 32 y))) a b))
+
+;;; max, min, average
+
+(defmacro defminmax (specs)
+  `(progn
+     ,@(mapcar (lambda (s)
+                 (destructuring-bind (name xo w signed op doc) s
+                   `(defvx3 ,name ,xo ,doc
+                      (vmap ,w (lambda (x y)
+                                 ,(if signed
+                                      `(if (,op (sext ,w x) (sext ,w y)) x y)
+                                      `(if (,op x y) x y)))
+                            a b))))
+               specs)))
+(defminmax ((vmaxub 2 8 nil > "Vector Maximum Unsigned Byte")
+            (vmaxuh 66 16 nil > "Vector Maximum Unsigned Halfword")
+            (vmaxuw 130 32 nil > "Vector Maximum Unsigned Word")
+            (vmaxsb 258 8 t > "Vector Maximum Signed Byte")
+            (vmaxsh 322 16 t > "Vector Maximum Signed Halfword")
+            (vmaxsw 386 32 t > "Vector Maximum Signed Word")
+            (vminub 514 8 nil < "Vector Minimum Unsigned Byte")
+            (vminuh 578 16 nil < "Vector Minimum Unsigned Halfword")
+            (vminuw 642 32 nil < "Vector Minimum Unsigned Word")
+            (vminsb 770 8 t < "Vector Minimum Signed Byte")
+            (vminsh 834 16 t < "Vector Minimum Signed Halfword")
+            (vminsw 898 32 t < "Vector Minimum Signed Word")))
+
+(defvx3 vavgub 1026 "Vector Average Unsigned Byte" (vmap 8 (lambda (x y) (ash (+ x y 1) -1)) a b))
+(defvx3 vavguh 1090 "Vector Average Unsigned Halfword" (vmap 16 (lambda (x y) (ash (+ x y 1) -1)) a b))
+(defvx3 vavguw 1154 "Vector Average Unsigned Word" (vmap 32 (lambda (x y) (ash (+ x y 1) -1)) a b))
+(defvx3 vavgsb 1282 "Vector Average Signed Byte"
+  (vmap 8 (lambda (x y) (ash (+ (sext 8 x) (sext 8 y) 1) -1)) a b))
+(defvx3 vavgsh 1346 "Vector Average Signed Halfword"
+  (vmap 16 (lambda (x y) (ash (+ (sext 16 x) (sext 16 y) 1) -1)) a b))
+(defvx3 vavgsw 1410 "Vector Average Signed Word"
+  (vmap 32 (lambda (x y) (ash (+ (sext 32 x) (sext 32 y) 1) -1)) a b))
+
+;;; logical (whole register)
+
+(defvx3 vand 1028 "Vector Logical AND" (logand a b))
+(defvx3 vandc 1092 "Vector Logical AND with Complement" (logand a (wrap 128 (lognot b))))
+(defvx3 vor 1156 "Vector Logical OR" (logior a b))
+(defvx3 vxor 1220 "Vector Logical XOR" (logxor a b))
+(defvx3 vnor 1284 "Vector Logical NOR" (wrap 128 (lognot (logior a b))))
+(defva vsel 42 "Vector Select"
+  (let ((c (vr vc))) (setf (vr vd) (logior (logand (vr vb) c) (logand (vr va) (wrap 128 (lognot c)))))))
+
+;;; rotate and shift (lane counts are the low log2(w) bits of vB's lane)
+
+(defvx3 vrlb 4 "Vector Rotate Left Byte" (vmap 8 (lambda (x y) (rotl 8 x y)) a b))
+(defvx3 vrlh 68 "Vector Rotate Left Halfword" (vmap 16 (lambda (x y) (rotl 16 x y)) a b))
+(defvx3 vrlw 132 "Vector Rotate Left Word" (vmap 32 (lambda (x y) (rotl 32 x y)) a b))
+(defvx3 vslb 260 "Vector Shift Left Byte" (vmap 8 (lambda (x y) (wrap 8 (ash x (bit-field y 0 3)))) a b))
+(defvx3 vslh 324 "Vector Shift Left Halfword" (vmap 16 (lambda (x y) (wrap 16 (ash x (bit-field y 0 4)))) a b))
+(defvx3 vslw 388 "Vector Shift Left Word" (vmap 32 (lambda (x y) (wrap 32 (ash x (bit-field y 0 5)))) a b))
+(defvx3 vsrb 516 "Vector Shift Right Byte" (vmap 8 (lambda (x y) (ash x (- (bit-field y 0 3)))) a b))
+(defvx3 vsrh 580 "Vector Shift Right Halfword" (vmap 16 (lambda (x y) (ash x (- (bit-field y 0 4)))) a b))
+(defvx3 vsrw 644 "Vector Shift Right Word" (vmap 32 (lambda (x y) (ash x (- (bit-field y 0 5)))) a b))
+(defvx3 vsrab 772 "Vector Shift Right Algebraic Byte"
+  (vmap 8 (lambda (x y) (ash (sext 8 x) (- (bit-field y 0 3)))) a b))
+(defvx3 vsrah 836 "Vector Shift Right Algebraic Halfword"
+  (vmap 16 (lambda (x y) (ash (sext 16 x) (- (bit-field y 0 4)))) a b))
+(defvx3 vsraw 900 "Vector Shift Right Algebraic Word"
+  (vmap 32 (lambda (x y) (ash (sext 32 x) (- (bit-field y 0 5)))) a b))
+
+;; whole-register shifts by bits (count in the low 3 bits of vB's last byte)
+;; and by octets (bits 1..4 of vB's last byte, MSB-0 121..124)
+(defvx3 vsl 452 "Vector Shift Left" (wrap 128 (ash a (bit-field b 0 3))))
+(defvx3 vsr 708 "Vector Shift Right" (ash a (- (bit-field b 0 3))))
+(defvx3 vslo 1036 "Vector Shift Left by Octet" (wrap 128 (ash a (* 8 (bit-field b 3 4)))))
+(defvx3 vsro 1100 "Vector Shift Right by Octet" (ash a (- (* 8 (bit-field b 3 4)))))
+
+(defppu vsldoi ((4 6) "vd:5 va:5 vb:5 . shb:4" (44 6)) (:asm "vsldoi" vd va vb shb)
+  (:doc "Vector Shift Left Double by Octet Immediate")
+  (setf (vr vd) (wrap 128 (ash (logior (ash (vr va) 128) (vr vb)) (- (* 8 shb) 128)))))
+
+;;; compare (Rc = 1: CR6 <- all true, 0, all false, 0)
+
+(defmacro defvcmp (name xo doc w test)
+  `(defppu ,name ((4 6) "vd:5 va:5 vb:5 rc:1" (,xo 10)) (:asm ,(ppu-mnemonic name) vd va vb) (:doc ,doc)
+     (let ((r (vmap ,w (lambda (x y) (if ,test (ones ,w) 0)) (vr va) (vr vb))))
+       (setf (vr vd) r)
+       (when (= rc 1)
+         (set-cr-field 6 (logior (ash (b2i (= r (ones 128))) 3) (ash (b2i (= r 0)) 1)))))))
+
+(defvcmp vcmpequb 6 "Vector Compare Equal-to Unsigned Byte" 8 (= x y))
+(defvcmp vcmpequh 70 "Vector Compare Equal-to Unsigned Halfword" 16 (= x y))
+(defvcmp vcmpequw 134 "Vector Compare Equal-to Unsigned Word" 32 (= x y))
+(defvcmp vcmpgtub 518 "Vector Compare Greater-Than Unsigned Byte" 8 (> x y))
+(defvcmp vcmpgtuh 582 "Vector Compare Greater-Than Unsigned Halfword" 16 (> x y))
+(defvcmp vcmpgtuw 646 "Vector Compare Greater-Than Unsigned Word" 32 (> x y))
+(defvcmp vcmpgtsb 774 "Vector Compare Greater-Than Signed Byte" 8 (> (sext 8 x) (sext 8 y)))
+(defvcmp vcmpgtsh 838 "Vector Compare Greater-Than Signed Halfword" 16 (> (sext 16 x) (sext 16 y)))
+(defvcmp vcmpgtsw 902 "Vector Compare Greater-Than Signed Word" 32 (> (sext 32 x) (sext 32 y)))
+
+;;; permute, merge, splat
+
+(defva vperm 43 "Vector Permute"
+  (let ((a (vr va)) (b (vr vb)) (c (vr vc)))
+    (setf (vr vd) (vlanes 8 (i) (let ((k (bit-field (lane 8 c i) 0 5)))
+                                  (if (< k 16) (lane 8 a k) (lane 8 b (- k 16))))))))
+
+(defmacro defmerge (name xo w base doc)
+  `(defvx3 ,name ,xo ,doc
+     (vlanes ,w (i) (if (evenp i) (lane ,w a (+ ,base (ash i -1))) (lane ,w b (+ ,base (ash i -1)))))))
+(defmerge vmrghb 12 8 0 "Vector Merge High Byte")
+(defmerge vmrghh 76 16 0 "Vector Merge High Halfword")
+(defmerge vmrghw 140 32 0 "Vector Merge High Word")
+(defmerge vmrglb 268 8 8 "Vector Merge Low Byte")
+(defmerge vmrglh 332 16 4 "Vector Merge Low Halfword")
+(defmerge vmrglw 396 32 2 "Vector Merge Low Word")
+
+(defvx vspltb 524 "vd:5 . uimm:4 vb:5" (vd vb uimm) "Vector Splat Byte"
+  (setf (vr vd) (vsplat 8 (lane 8 (vr vb) uimm))))
+(defvx vsplth 588 "vd:5 .. uimm:3 vb:5" (vd vb uimm) "Vector Splat Halfword"
+  (setf (vr vd) (vsplat 16 (lane 16 (vr vb) uimm))))
+(defvx vspltw 652 "vd:5 ... uimm:2 vb:5" (vd vb uimm) "Vector Splat Word"
+  (setf (vr vd) (vsplat 32 (lane 32 (vr vb) uimm))))
+(defvx vspltisb 780 "vd:5 simm:5 00000" (vd simm) "Vector Splat Immediate Signed Byte"
+  (setf (vr vd) (vsplat 8 (sext 5 simm))))
+(defvx vspltish 844 "vd:5 simm:5 00000" (vd simm) "Vector Splat Immediate Signed Halfword"
+  (setf (vr vd) (vsplat 16 (sext 5 simm))))
+(defvx vspltisw 908 "vd:5 simm:5 00000" (vd simm) "Vector Splat Immediate Signed Word"
+  (setf (vr vd) (vsplat 32 (sext 5 simm))))
+
+;;; pack and unpack
+;;; a pack's lane i of width w comes from lane i of (vA || vB) of width 2w
+
+(defmacro pack-src (w i)
+  (let ((n (floor 64 w)))                       ; source lanes per register
+    `(if (< ,i ,n) (lane ,(* 2 w) a ,i) (lane ,(* 2 w) b (- ,i ,n)))))
+
+(defvx3 vpkuhum 14 "Vector Pack Unsigned Halfword Unsigned Modulo" (vlanes 8 (i) (pack-src 8 i)))
+(defvx3 vpkuwum 78 "Vector Pack Unsigned Word Unsigned Modulo" (vlanes 16 (i) (pack-src 16 i)))
+
+(defmacro defpack-sat (name xo w signed-src lo hi doc)
+  `(defvx3 ,name ,xo ,doc
+     (let ((r (vlanes ,w (i) (saturate ,lo ,hi ,(if signed-src `(sext ,(* 2 w) (pack-src ,w i)) `(pack-src ,w i)))))
+           (o (vlanes ,w (i) (let ((x ,(if signed-src `(sext ,(* 2 w) (pack-src ,w i)) `(pack-src ,w i))))
+                               (b2i (or (< x ,lo) (> x ,hi)))))))
+       (when (/= o 0) (set-sat))
+       r)))
+(defpack-sat vpkuhus 142 8 nil 0 255 "Vector Pack Unsigned Halfword Unsigned Saturate")
+(defpack-sat vpkuwus 206 16 nil 0 #xFFFF "Vector Pack Unsigned Word Unsigned Saturate")
+(defpack-sat vpkshus 270 8 t 0 255 "Vector Pack Signed Halfword Unsigned Saturate")
+(defpack-sat vpkswus 334 16 t 0 #xFFFF "Vector Pack Signed Word Unsigned Saturate")
+(defpack-sat vpkshss 398 8 t -128 127 "Vector Pack Signed Halfword Signed Saturate")
+(defpack-sat vpkswss 462 16 t -32768 32767 "Vector Pack Signed Word Signed Saturate")
+
+;; 8:8:8:8 pixels to 1:5:5:5
+(defvx3 vpkpx 782 "Vector Pack Pixel"
+  (vlanes 16 (i) (let ((p (pack-src 16 i)))
+                   (logior (ash (bit-at p 24) 15) (ash (bit-field p 19 5) 10)
+                           (ash (bit-field p 11 5) 5) (bit-field p 3 5)))))
+
+(defvx2 vupkhsb 526 "Vector Unpack High Signed Byte" (vlanes 16 (i) (sext 8 (lane 8 b i))))
+(defvx2 vupkhsh 590 "Vector Unpack High Signed Halfword" (vlanes 32 (i) (sext 16 (lane 16 b i))))
+(defvx2 vupklsb 654 "Vector Unpack Low Signed Byte" (vlanes 16 (i) (sext 8 (lane 8 b (+ i 8)))))
+(defvx2 vupklsh 718 "Vector Unpack Low Signed Halfword" (vlanes 32 (i) (sext 16 (lane 16 b (+ i 4)))))
+;; 1:5:5:5 pixels to 8:8:8:8 (the 1 bit sign-extended to a byte)
+(defmacro unpack-pixel (p)
+  `(let ((x ,p))
+     (logior (ash (wrap 8 (sext 1 (bit-at x 15))) 24) (ash (bit-field x 10 5) 16)
+             (ash (bit-field x 5 5) 8) (bit-field x 0 5))))
+(defvx2 vupkhpx 846 "Vector Unpack High Pixel" (vlanes 32 (i) (unpack-pixel (lane 16 b i))))
+(defvx2 vupklpx 974 "Vector Unpack Low Pixel" (vlanes 32 (i) (unpack-pixel (lane 16 b (+ i 4)))))
+
+;;; multiply
+
+;; even (odd = 0) or odd (odd = 1) lanes of width w, product in 2w
+(defmacro defvmul (name xo w odd signed doc)
+  (let ((x `(lane ,w a (+ (* 2 i) ,odd))) (y `(lane ,w b (+ (* 2 i) ,odd))))
+    `(defvx3 ,name ,xo ,doc
+       (vlanes ,(* 2 w) (i) ,(if signed `(* (sext ,w ,x) (sext ,w ,y)) `(* ,x ,y))))))
+(defvmul vmuleub 520 8 0 nil "Vector Multiply Even Unsigned Byte")
+(defvmul vmuleuh 584 16 0 nil "Vector Multiply Even Unsigned Halfword")
+(defvmul vmulesb 776 8 0 t "Vector Multiply Even Signed Byte")
+(defvmul vmulesh 840 16 0 t "Vector Multiply Even Signed Halfword")
+(defvmul vmuloub 8 8 1 nil "Vector Multiply Odd Unsigned Byte")
+(defvmul vmulouh 72 16 1 nil "Vector Multiply Odd Unsigned Halfword")
+(defvmul vmulosb 264 8 1 t "Vector Multiply Odd Signed Byte")
+(defvmul vmulosh 328 16 1 t "Vector Multiply Odd Signed Halfword")
+
+(defva vmhaddshs 32 "Vector Multiply-High-Add Signed Halfword Saturate"
+  (setf (vr vd) (vmap-sat 16 -32768 32767
+                          (lambda (x y z) (+ (ash (* (sext 16 x) (sext 16 y)) -15) (sext 16 z)))
+                          (vr va) (vr vb) (vr vc))))
+(defva vmhraddshs 33 "Vector Multiply-High Round-Add Signed Halfword Saturate"
+  (setf (vr vd) (vmap-sat 16 -32768 32767
+                          (lambda (x y z) (+ (ash (+ (* (sext 16 x) (sext 16 y)) #x4000) -15) (sext 16 z)))
+                          (vr va) (vr vb) (vr vc))))
+(defva vmladduhm 34 "Vector Multiply-Low-Add Unsigned Halfword Modulo"
+  (setf (vr vd) (vmap 16 (lambda (x y z) (wrap 16 (+ (* x y) z))) (vr va) (vr vb) (vr vc))))
+
+;; sum over the n lanes of width w inside word i of f(a lane, b lane)
+(defmacro word-sum (w i expr)
+  (let ((n (floor 32 w)))
+    `(+ ,@(loop for j below n
+                collect `(let ((x (lane ,w a (+ (* ,n ,i) ,j))) (y (lane ,w b (+ (* ,n ,i) ,j))))
+                           (declare (ignorable x y))
+                           ,expr)))))
+
+(defmacro defvmsum (name xo w doc term &optional sat signed)
+  `(defva ,name ,xo ,doc
+     (let ((a (vr va)) (b (vr vb)) (c (vr vc)))
+       (setf (vr vd)
+             ,(if sat
+                  `(let ((r (vlanes 32 (i) (saturate ,@sat (+ (word-sum ,w i ,term) ,(if signed '(sext 32 (lane 32 c i)) '(lane 32 c i))))))
+                         (o (vlanes 32 (i) (let ((s (+ (word-sum ,w i ,term) ,(if signed '(sext 32 (lane 32 c i)) '(lane 32 c i)))))
+                                             (b2i (or (< s ,(first sat)) (> s ,(second sat))))))))
+                     (when (/= o 0) (set-sat))
+                     r)
+                  `(vlanes 32 (i) (+ (word-sum ,w i ,term) (lane 32 c i))))))))
+
+(defvmsum vmsumubm 36 8 "Vector Multiply-Sum Unsigned Byte Modulo" (* x y))
+(defvmsum vmsummbm 37 8 "Vector Multiply-Sum Mixed Byte Modulo" (* (sext 8 x) y))
+(defvmsum vmsumuhm 38 16 "Vector Multiply-Sum Unsigned Halfword Modulo" (* x y))
+(defvmsum vmsumuhs 39 16 "Vector Multiply-Sum Unsigned Halfword Saturate" (* x y) (0 #xFFFFFFFF))
+(defvmsum vmsumshm 40 16 "Vector Multiply-Sum Signed Halfword Modulo" (* (sext 16 x) (sext 16 y)))
+(defvmsum vmsumshs 41 16 "Vector Multiply-Sum Signed Halfword Saturate" (* (sext 16 x) (sext 16 y))
+  (#x-80000000 #x7FFFFFFF) t)
+
+;;; sum across
+
+(defmacro sum-sat (lo hi make)
+  `(let ((r (vlanes 32 (i) (saturate ,lo ,hi ,make)))
+         (o (vlanes 32 (i) (let ((s ,make)) (b2i (or (< s ,lo) (> s ,hi)))))))
+     (when (/= o 0) (set-sat))
+     r))
+
+(defvx3 vsum4ubs 1544 "Vector Sum across Quarter Unsigned Byte Saturate"
+  (sum-sat 0 #xFFFFFFFF (+ (word-sum 8 i x) (lane 32 b i))))
+(defvx3 vsum4sbs 1800 "Vector Sum across Quarter Signed Byte Saturate"
+  (sum-sat #x-80000000 #x7FFFFFFF (+ (word-sum 8 i (sext 8 x)) (sext 32 (lane 32 b i)))))
+(defvx3 vsum4shs 1608 "Vector Sum across Quarter Signed Halfword Saturate"
+  (sum-sat #x-80000000 #x7FFFFFFF (+ (word-sum 16 i (sext 16 x)) (sext 32 (lane 32 b i)))))
+(defvx3 vsum2sws 1672 "Vector Sum across Half Signed Word Saturate"
+  (sum-sat #x-80000000 #x7FFFFFFF
+           (if (evenp i) 0
+               (+ (sext 32 (lane 32 a (- i 1))) (sext 32 (lane 32 a i)) (sext 32 (lane 32 b i))))))
+(defvx3 vsumsws 1928 "Vector Sum across Signed Word Saturate"
+  (sum-sat #x-80000000 #x7FFFFFFF
+           (if (/= i 3) 0
+               (+ (sext 32 (lane 32 a 0)) (sext 32 (lane 32 a 1)) (sext 32 (lane 32 a 2))
+                  (sext 32 (lane 32 a 3)) (sext 32 (lane 32 b 3))))))
+
+;;; VSCR
+
+(defvx mfvscr 1540 "vd:5 00000 00000" (vd) "Move From Vector Status and Control Register"
+  (setf (vr vd) (ppu-vscr cpu)))
+(defvx mtvscr 1604 "00000 00000 vb:5" (vb) "Move To Vector Status and Control Register"
+  (setf (ppu-vscr cpu) (logand (lane 32 (vr vb) 3) #x10001)))
+
+;;; single-precision lanes
+
+(defmacro f32-nan-p (s) `(and (= (bit-field ,s 23 8) 255) (/= (bit-field ,s 0 23) 0)))
+(defmacro f32-inf-p (s) `(= (wrap 31 ,s) #x7F800000))
+(defmacro f32-zero-p (s) `(= (wrap 31 ,s) 0))
+
+;; a lane operand, flushed to a signed zero when denormal and NJ = 1
+(defun vf-in (cpu s)
+  (declare (type ppu cpu) (type (unsigned-byte 32) s))
+  (if (and (= (vscr-nj) 1) (= (bit-field s 23 8) 0)) (logand s #x80000000) s))
+
+;; a lane result from the double d (single-representable): flushed when
+;; denormal and NJ = 1
+(defun vf-out (cpu d)
+  (declare (type ppu cpu) (type (unsigned-byte 64) d))
+  (vf-in cpu (double->single-store d)))
+
+;; the first NaN of a, b, c (lane bits), quiet
+(defmacro vf-nan (a b c)
+  `(logior (cond ((f32-nan-p ,a) ,a) ((f32-nan-p ,b) ,b) (t ,c)) #x400000))
+
+(defmacro vf-wide (s) `(single->double ,s))   ; lane bits as double bits
+
+(defun vf-add (cpu a b)
+  (declare (type ppu cpu) (type (unsigned-byte 32) a b))
+  (let ((x (vf-in cpu a)) (y (vf-in cpu b)))
+    (cond ((or (f32-nan-p x) (f32-nan-p y)) (vf-nan x y y))
+          ((and (f32-inf-p x) (f32-inf-p y)) (if (= x y) x +f32-qnan+))
+          ((f32-inf-p x) x)
+          ((f32-inf-p y) y)
+          (t (vf-out cpu (sf-add cpu 1 0 (vf-wide x) (vf-wide y)))))))
+
+;; a * c + b, one rounding
+(defun vf-fma (cpu a c b)
+  (declare (type ppu cpu) (type (unsigned-byte 32) a c b))
+  (let ((x (vf-in cpu a)) (z (vf-in cpu c)) (y (vf-in cpu b)))
+    (cond ((or (f32-nan-p x) (f32-nan-p y) (f32-nan-p z)) (vf-nan x y z))
+          ((or (and (f32-inf-p x) (f32-zero-p z)) (and (f32-zero-p x) (f32-inf-p z))) +f32-qnan+)
+          ((or (f32-inf-p x) (f32-inf-p z))
+           (let ((ps (logxor (bit-at x 31) (bit-at z 31))))
+             (if (and (f32-inf-p y) (/= ps (bit-at y 31))) +f32-qnan+ (logior #x7F800000 (ash ps 31)))))
+          ((f32-inf-p y) y)
+          (t (vf-out cpu (sf-fma cpu 1 0 (vf-wide x) (vf-wide z) (vf-wide y)))))))
+
+;; max (max = 1) or min of a and b; +0 > -0
+(defun vf-max (cpu a b max)
+  (declare (type ppu cpu) (type (unsigned-byte 32) a b) (type (unsigned-byte 1) max))
+  (let ((x (vf-in cpu a)) (y (vf-in cpu b)))
+    (if (or (f32-nan-p x) (f32-nan-p y))
+        (vf-nan x y y)
+        (let ((kx (if (= (bit-at x 31) 1) (- -1 (wrap 31 x)) (wrap 31 x)))
+              (ky (if (= (bit-at y 31) 1) (- -1 (wrap 31 y)) (wrap 31 y))))
+          (if (eq (> kx ky) (= max 1)) x y)))))
+
+;; the order key of a non-NaN lane (zeros equal)
+(defmacro vf-key (s) `(let ((v (vf-in cpu ,s))) (if (= (bit-at v 31) 1) (- (wrap 31 v)) (wrap 31 v))))
+
+;; round to an integral value: mode 0 nearest even, 1 toward 0, 2 +inf, 3 -inf
+(defun vf-rint (cpu a mode)
+  (declare (type ppu cpu) (type (unsigned-byte 32) a) (type (unsigned-byte 2) mode))
+  (let* ((x (vf-in cpu a)) (e (- (bit-field x 23 8) 150)))
+    (cond ((f32-nan-p x) (logior x #x400000))
+          ((or (f32-inf-p x) (f32-zero-p x) (>= e 0)) x)
+          (t (let ((v (sf-to-int cpu (vf-wide x) mode 32 1)))
+               (if (= (sext 32 v) 0)
+                   (logand x #x80000000)                  ; keeps the sign of zero
+                   (double->single-store (sf-from-int cpu 1 0 (sext 32 v)))))))))
+
+(defmacro defvf3 (name xo doc expr)
+  `(defvx3 ,name ,xo ,doc (vmap 32 (lambda (x y) ,expr) a b)))
+
+(defvf3 vaddfp 10 "Vector Add Floating-Point" (vf-add cpu x y))
+(defvf3 vsubfp 74 "Vector Subtract Floating-Point"
+  (vf-add cpu x (if (f32-nan-p y) y (logxor y #x80000000))))
+(defvf3 vmaxfp 1034 "Vector Maximum Floating-Point" (vf-max cpu x y 1))
+(defvf3 vminfp 1098 "Vector Minimum Floating-Point" (vf-max cpu x y 0))
+
+(defva-acb vmaddfp 46 "Vector Multiply-Add Floating-Point"
+  (setf (vr vd) (vmap 32 (lambda (x z y) (vf-fma cpu x z y)) (vr va) (vr vc) (vr vb))))
+(defva-acb vnmsubfp 47 "Vector Negative Multiply-Subtract Floating-Point"
+  (setf (vr vd) (vmap 32 (lambda (x z y)
+                           (let ((r (vf-fma cpu x z (if (f32-nan-p y) y (logxor y #x80000000)))))
+                             (if (f32-nan-p r) r (logxor r #x80000000))))
+                      (vr va) (vr vc) (vr vb))))
+
+;; reciprocal and reciprocal square root: correctly rounded (TODO: estimates)
+(defvx2 vrefp 266 "Vector Reciprocal Estimate Floating-Point"
+  (vmap 32 (lambda (y)
+             (let ((x (vf-in cpu y)))
+               (cond ((f32-nan-p x) (logior x #x400000))
+                     ((f32-zero-p x) (logior #x7F800000 (logand x #x80000000)))
+                     ((f32-inf-p x) (logand x #x80000000))
+                     (t (vf-out cpu (sf-div cpu 1 0 #x3FF0000000000000 (vf-wide x)))))))
+        b))
+(defvx2 vrsqrtefp 330 "Vector Reciprocal Square Root Estimate Floating-Point"
+  (vmap 32 (lambda (y)
+             (let ((x (vf-in cpu y)))
+               (cond ((f32-nan-p x) (logior x #x400000))
+                     ((f32-zero-p x) (logior #x7F800000 (logand x #x80000000)))
+                     ((= (bit-at x 31) 1) +f32-qnan+)
+                     ((f32-inf-p x) 0)
+                     (t (vf-out cpu (sf-div cpu 1 0 #x3FF0000000000000 (sf-sqrt cpu 0 0 (vf-wide x))))))))
+        b))
+
+(defvx2 vrfin 522 "Vector Round to Floating-Point Integer Nearest" (vmap 32 (lambda (x) (vf-rint cpu x 0)) b))
+(defvx2 vrfiz 586 "Vector Round to Floating-Point Integer toward Zero" (vmap 32 (lambda (x) (vf-rint cpu x 1)) b))
+(defvx2 vrfip 650 "Vector Round to Floating-Point Integer toward +Infinity" (vmap 32 (lambda (x) (vf-rint cpu x 2)) b))
+(defvx2 vrfim 714 "Vector Round to Floating-Point Integer toward -Infinity" (vmap 32 (lambda (x) (vf-rint cpu x 3)) b))
+
+;; integer lanes / 2^uimm to float, rounded to nearest
+(defvx vcfux 778 "vd:5 uimm:5 vb:5" (vd vb uimm) "Vector Convert From Unsigned Fixed-Point Word"
+  (setf (vr vd) (vmap 32 (lambda (x) (if (= x 0) 0 (double->single-store (sf-pack cpu 1 0 (- uimm) x 0))))
+                      (vr vb))))
+(defvx vcfsx 842 "vd:5 uimm:5 vb:5" (vd vb uimm) "Vector Convert From Signed Fixed-Point Word"
+  (setf (vr vd) (vmap 32 (lambda (x) (if (= x 0) 0
+                                         (double->single-store
+                                          (sf-pack cpu 1 (bit-at x 31) (- uimm) (abs (sext 32 x)) 0))))
+                      (vr vb))))
+
+;; float lanes * 2^uimm to integers, truncated, saturated (SAT); NaN -> 0
+(defmacro vf-to-int (sgn)
+  `(let* ((o 0)
+          (r (vmap 32 (lambda (y)
+                        (let ((x (vf-in cpu y)))
+                          (if (f32-nan-p x) 0
+                              (let ((v (if (f32-zero-p x) 0
+                                           (sf-to-int cpu (logior (ash (bit-at x 31) 63)
+                                                                  (wrap 63 (+ (vf-wide x) (if (f32-inf-p x) 0 (ash uimm 52)))))
+                                                      1 32 ,sgn))))
+                                (when (/= (logand (ppu-fpx cpu) +fpx-cvi+) 0) (setq o 1))
+                                v))))
+                   (vr vb))))
+     (when (= o 1) (set-sat))
+     (setf (vr vd) r)))
+(defvx vctuxs 906 "vd:5 uimm:5 vb:5" (vd vb uimm) "Vector Convert To Unsigned Fixed-Point Word Saturate"
+  (vf-to-int 0))
+(defvx vctsxs 970 "vd:5 uimm:5 vb:5" (vd vb uimm) "Vector Convert To Signed Fixed-Point Word Saturate"
+  (vf-to-int 1))
+
+(defvcmp vcmpeqfp 198 "Vector Compare Equal-to Floating-Point" 32
+  (and (not (f32-nan-p x)) (not (f32-nan-p y)) (= (vf-key x) (vf-key y))))
+(defvcmp vcmpgefp 454 "Vector Compare Greater-Than-or-Equal-to Floating-Point" 32
+  (and (not (f32-nan-p x)) (not (f32-nan-p y)) (>= (vf-key x) (vf-key y))))
+(defvcmp vcmpgtfp 710 "Vector Compare Greater-Than Floating-Point" 32
+  (and (not (f32-nan-p x)) (not (f32-nan-p y)) (> (vf-key x) (vf-key y))))
+
+;; bounds: bit 0 <- not (a <= b), bit 1 <- not (a >= -b); NaN -> both;
+;; Rc = 1: CR6 <- 0 0 (all within bounds) 0
+(defppu vcmpbfp ((4 6) "vd:5 va:5 vb:5 rc:1" (966 10)) (:asm "vcmpbfp" vd va vb)
+  (:doc "Vector Compare Bounds Floating-Point")
+  (let ((r (vmap 32 (lambda (x y)
+                      (if (or (f32-nan-p x) (f32-nan-p y))
+                          #xC0000000
+                          (logior (ash (b2i (not (<= (vf-key x) (vf-key y)))) 31)
+                                  (ash (b2i (not (>= (vf-key x) (- (vf-key y))))) 30))))
+                 (vr va) (vr vb))))
+    (setf (vr vd) r)
+    (when (= rc 1) (set-cr-field 6 (ash (b2i (= r 0)) 1)))))
+
+;;; loads and stores (vector EAs are X-form; lvx/stvx ignore the low 4 bits)
+
+(defmacro vea () `(ea-x ra rb))
+
+(defmacro defvls (name xo doc &body body)
+  `(defppu ,name ((31 6) "vd:5 ra:5 rb:5" (,xo 10) ".") (:asm ,(ppu-mnemonic name) vd ra rb) (:doc ,doc)
+     (let ((ea (vea))) ,@body)))
+
+(defvls lvx 103 "Load Vector Indexed" (setf (vr vd) (mem-read 128 (logand ea (wrap 64 (lognot 15))))))
+(defvls lvxl 359 "Load Vector Indexed LRU" (setf (vr vd) (mem-read 128 (logand ea (wrap 64 (lognot 15))))))
+(defvls stvx 231 "Store Vector Indexed" (mem-write 128 (logand ea (wrap 64 (lognot 15))) (vr vd)))
+(defvls stvxl 487 "Store Vector Indexed LRU" (mem-write 128 (logand ea (wrap 64 (lognot 15))) (vr vd)))
+
+;; element loads leave the other elements of vD unchanged
+(defvls lvebx 7 "Load Vector Element Byte Indexed"
+  (setf (vr vd) (set-lane 8 (vr vd) (bit-field ea 0 4) (mem-read 8 ea))))
+(defvls lvehx 39 "Load Vector Element Halfword Indexed"
+  (let ((a (logand ea (wrap 64 (lognot 1)))))
+    (setf (vr vd) (set-lane 16 (vr vd) (bit-field a 1 3) (mem-read 16 a)))))
+(defvls lvewx 71 "Load Vector Element Word Indexed"
+  (let ((a (logand ea (wrap 64 (lognot 3)))))
+    (setf (vr vd) (set-lane 32 (vr vd) (bit-field a 2 2) (mem-read 32 a)))))
+(defvls stvebx 135 "Store Vector Element Byte Indexed"
+  (mem-write 8 ea (lane 8 (vr vd) (bit-field ea 0 4))))
+(defvls stvehx 167 "Store Vector Element Halfword Indexed"
+  (let ((a (logand ea (wrap 64 (lognot 1))))) (mem-write 16 a (lane 16 (vr vd) (bit-field a 1 3)))))
+(defvls stvewx 199 "Store Vector Element Word Indexed"
+  (let ((a (logand ea (wrap 64 (lognot 3))))) (mem-write 32 a (lane 32 (vr vd) (bit-field a 2 2)))))
+
+(defvls lvsl 6 "Load Vector for Shift Left"
+  (setf (vr vd) (vlanes 8 (i) (+ (bit-field ea 0 4) i))))
+(defvls lvsr 38 "Load Vector for Shift Right"
+  (setf (vr vd) (vlanes 8 (i) (+ (- 16 (bit-field ea 0 4)) i))))
+
+;; Cell: the bytes from ea to the end of its quadword, left justified, zero filled
+(defmacro load-left () `(wrap 128 (ash (mem-read 128 (logand ea (wrap 64 (lognot 15)))) (* 8 (bit-field ea 0 4)))))
+;; the bytes of ea's quadword before ea, right justified
+(defmacro load-right () `(ash (mem-read 128 (logand ea (wrap 64 (lognot 15)))) (- (* 8 (- 16 (bit-field ea 0 4))))))
+(defvls lvlx 519 "Load Vector Left Indexed" (setf (vr vd) (load-left)))
+(defvls lvlxl 775 "Load Vector Left Indexed LRU" (setf (vr vd) (load-left)))
+(defvls lvrx 551 "Load Vector Right Indexed" (setf (vr vd) (load-right)))
+(defvls lvrxl 807 "Load Vector Right Indexed LRU" (setf (vr vd) (load-right)))
+
+;; the leftmost 16 - (ea & 15) bytes of vS to ea...
+(defmacro store-left ()
+  `(let ((v (vr vd)) (sh (bit-field ea 0 4)))
+     (dotimes (i (- 16 sh)) (mem-write 8 (+ ea i) (lane 8 v i)))))
+;; ...and the rightmost (ea & 15) bytes to the start of ea's quadword
+(defmacro store-right ()
+  `(let ((v (vr vd)) (sh (bit-field ea 0 4)) (base (logand ea (wrap 64 (lognot 15)))))
+     (dotimes (i sh) (mem-write 8 (+ base i) (lane 8 v (+ (- 16 sh) i))))))
+(defvls stvlx 647 "Store Vector Left Indexed" (store-left))
+(defvls stvlxl 903 "Store Vector Left Indexed LRU" (store-left))
+(defvls stvrx 679 "Store Vector Right Indexed" (store-right))
+(defvls stvrxl 935 "Store Vector Right Indexed LRU" (store-right))
