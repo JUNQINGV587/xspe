@@ -156,9 +156,12 @@ static L fenv_lookup(L fenv, L name)
 
 /* ---- closures ------------------------------------------------------------- */
 
+L code_pkg;
+
 static L mk_closure(L name, L params, L body, L env, L fenv)
 {
 	L o = obj_new(K_FN);
+	o->u.fn.pkg = code_pkg ? code_pkg : cur_pkg()->obj;
 	o->u.fn.name = name;
 	o->u.fn.params = params;
 	o->u.fn.body = body;
@@ -398,12 +401,18 @@ L apply_fn(L fn, L args)
 	}
 	if (fn->kind == K_FN) {
 		size_t save_sp = sp;
-		L env = bind_ll(fn->u.fn.params, args, fn->u.fn.env, fn->u.fn.fenv, 0, NIL,
-				cur_call_form ? cur_call_form : fn);
-		L r = eval_body(parse_body(fn->u.fn.body, NULL, NULL), env, fn->u.fn.fenv);
-		int ms = mv_set;
-		L ml = mv_list;
+		L save_pkg = code_pkg;
+		L env, r;
+		int ms;
+		L ml;
+		code_pkg = fn->u.fn.pkg;
+		env = bind_ll(fn->u.fn.params, args, fn->u.fn.env, fn->u.fn.fenv, 0, NIL,
+			      cur_call_form ? cur_call_form : fn);
+		r = eval_body(parse_body(fn->u.fn.body, NULL, NULL), env, fn->u.fn.fenv);
+		ms = mv_set;
+		ml = mv_list;
 		unbind_to(save_sp);
+		code_pkg = save_pkg;
 		mv_set = ms;
 		mv_list = ml;
 		return r;
@@ -454,9 +463,14 @@ L macroexpand_1(L form, L fenv, int *expanded)
 	{
 		L save = ctil_cur_form;
 		L r;
+		L pk = intern("*PACKAGE*"), save_pk = pk->u.s.value;
 		if (form->line)
 			ctil_cur_form = form;
+		/* expand in the package of the code the form belongs to */
+		if (code_pkg)
+			pk->u.s.value = code_pkg;
 		r = call_macro(m, form, fenv);
+		pk->u.s.value = save_pk;
 		/* keep the source position on the expansion */
 		if (CONSP(r) && !r->line) {
 			r->file = form->file;
@@ -1140,6 +1154,7 @@ void eval_prims_init(void)
 	gc_root(&S_MACRO_MARK);
 	gc_root_fn(eval_roots);
 	gc_root(&exp_cache);
+	gc_root(&code_pkg);
 	gc_pre_fn(exp_cache_clear);
 }
 

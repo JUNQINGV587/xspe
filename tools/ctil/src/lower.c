@@ -716,6 +716,10 @@ static char *to128(cv v)
 	return fmt("lps3_from64((uint64_t)(%s))", v.e);
 }
 
+/* an integer used as a count or position (shift, bit index): a wide value
+ * is narrowed to 64 bits, checked */
+static char *cnt64(cv v, L form);
+
 /* the low 64 bits of an integer value, as uint64_t */
 static char *lo64(cv v)
 {
@@ -739,6 +743,15 @@ static cv need_int(cv v, L form)
 static const char *dom(int sgn) { return sgn ? "int64_t" : "uint64_t"; }
 
 /* convert integer value v into the 64-bit domain of signedness sgn, checked */
+static char *to_dom(cv v, int sgn, L form);
+
+static char *cnt64(cv v, L form)
+{
+	if (is_wide(v))
+		return to_dom(v, v.t->sgn, form);
+	return v.e;
+}
+
 static char *to_dom(cv v, int sgn, L form)
 {
 	if (is_wide(v)) {
@@ -1238,6 +1251,7 @@ static char *lw_mod(fctx *c, L form, int n)
 		}
 		{
 			cv kv = need_int(lw(c, kf, 1), form);
+			kv.e = cnt64(kv, form);
 			if (!kv.t->sgn)
 				return fmt("lps3_shl(%s, (uint64_t)(%s))", lw_mod(c, x, n), kv.e);
 			{
@@ -1383,6 +1397,7 @@ static char *lw_mod128(fctx *c, L form, int n)
 			/* variable count: left shifts are modular, right shifts need x exact */
 			cv kv = need_int(lw(c, car(CDR(CDR(form))), 1), form);
 			cv xv = need_int(lw(c, x, 1), form);
+			kv.e = cnt64(kv, form);
 			char *t = newtmp(c, "k");
 			if (xv.t->sgn)
 				goto fallback;
@@ -2601,11 +2616,15 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			return CV(e, lt_int(sg, bits));
 		}
 		if (is_wide(x)) {
+			/* a 128-bit value shifted by a variable count: right shifts are
+			 * exact, left shifts checked to stay within 128 bits */
 			cv kv = need_int(lw(c, car(CDR(a)), 1), form);
-			return CV(fmt("((int64_t)(%s) <= 0 ? lps3_shr128(%s, (uint64_t)-(int64_t)(%s)) : lps3_shl128(%s, "
-				      "lps3_s2u(0, 0, %s)))",
-				      kv.e, x.e, kv.e, x.e, where(form)),
-				  x.t);
+			char *t = newtmp(c, "k");
+			x = materialise(c, x);
+			emit(c, "int64_t %s = (int64_t)(%s);", t, kv.t->sgn ? cnt64(kv, form) : to_dom(kv, 1, form));
+			return CV(fmt("(%s <= 0 ? %s(%s, (uint64_t)-%s) : lps3_shl128_chk(%s, (uint64_t)%s, %d, %s))", t,
+				      x.t->sgn ? "lps3_sar128" : "lps3_shr128", x.e, t, x.e, t, x.t->bits, where(form)),
+				  lt_int(x.t->sgn, 128));
 		}
 		if (const_small(c, car(CDR(a)), &k)) {
 			if (k >= 0) {
@@ -2622,6 +2641,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		}
 		{
 			cv kv = need_int(lw(c, car(CDR(a)), 1), form);
+			kv.e = cnt64(kv, form);
 			return CV(fmt("%s((%s)(%s), (int64_t)(%s), %s)", x.t->sgn ? "lps3_ash_s" : "lps3_ash_u", dom(x.t->sgn),
 				      x.e, kv.e, where(form)),
 				  lt_int(x.t->sgn, 64));
@@ -2643,6 +2663,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			if (CONSP(bs) && sym_is(CAR(bs), "BYTE") && const_small(c, car(CDR(bs)), &s) && s <= 64) {
 				cv pv = need_int(lw(c, car(CDR(CDR(bs))), 1), form);
 				cv xv = need_int(lw(c, car(CDR(a)), 1), form);
+				pv.e = cnt64(pv, form);
 				char *sh = is_wide(xv) ? fmt("lps3_lo64(lps3_shr128(%s, (uint64_t)(%s)))", xv.e, pv.e)
 					   : xv.t->sgn ? fmt("(uint64_t)lps3_sar((int64_t)(%s), (uint64_t)(%s))", xv.e, pv.e)
 						     : fmt("lps3_shr((uint64_t)(%s), (uint64_t)(%s))", xv.e, pv.e);
@@ -2691,6 +2712,10 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		{
 			cv kv = need_int(lw(c, car(a), 1), form);
 			x = need_int(lw(c, car(CDR(a)), 1), form);
+			kv.e = cnt64(kv, form);
+			if (is_wide(x))
+				return CV(fmt("(lps3_lo64(%s(%s, (uint64_t)(%s))) & 1)", x.t->sgn ? "lps3_sar128" : "lps3_shr128", x.e, kv.e),
+					  lt_k(LT_BOOL));
 			return CV(fmt("((%s ? (uint64_t)lps3_sar((int64_t)(%s), (uint64_t)(%s)) : lps3_shr((uint64_t)(%s), "
 				      "(uint64_t)(%s))) & 1)",
 				      x.t->sgn ? "1" : "0", x.e, kv.e, x.e, kv.e),
@@ -2994,7 +3019,9 @@ static void lower_spec(spec *s)
 {
 	int iter;
 	L params = s->fn->u.fn.params, body;
+	L save_pkg = code_pkg;
 	s->state = 1;
+	code_pkg = s->fn->u.fn.pkg;
 	for (iter = 0; iter < 32; iter++) {
 		fctx c;
 		sbuf out = {0, 0, 0}, proto = {0, 0, 0};
@@ -3042,6 +3069,7 @@ static void lower_spec(spec *s)
 	if (s->ret->k == LT_BOT)
 		s->ret = lt_k(LT_NONE);
 	s->state = 2;
+	code_pkg = save_pkg;
 }
 
 /* ---- globals and data ------------------------------------------------------------- */

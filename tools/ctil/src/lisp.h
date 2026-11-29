@@ -122,6 +122,8 @@ struct obj {
 			L body;
 			L env;   /* lexical environment, see eval.c */
 			L fenv;  /* lexical function environment */
+			L pkg;   /* *PACKAGE* where it was defined: macros in the body
+				  * expand there, as if compiled with its file */
 		} fn;
 		struct {
 			L *p;
@@ -303,6 +305,7 @@ L macroexpand(L form, L fenv);
 void load_file(const char *path);
 L parse_body(L body, L *decls, L *doc);
 L fn_name_sym(L name); /* NAME or (SETF NAME) -> symbol */
+extern L code_pkg;     /* package of the code being run or lowered (NULL: *PACKAGE*) */
 L call_values(L list); /* set multiple values, return primary */
 extern int mv_set;
 extern L mv_list;

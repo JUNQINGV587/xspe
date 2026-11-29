@@ -184,6 +184,7 @@ static void trace(L o)
 		gc_mark(o->u.fn.body);
 		gc_mark(o->u.fn.env);
 		gc_mark(o->u.fn.fenv);
+		gc_mark(o->u.fn.pkg);
 		break;
 	case K_VEC:
 		for (i = 0; i < o->u.vec.n; i++)
