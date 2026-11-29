@@ -29,7 +29,10 @@
 
 (defun ref-octets (seq)
   (let ((v (make-array (length seq) :element-type '(unsigned-byte 8))))
-    (dotimes (i (length seq) v) (setf (aref v i) (elt seq i)))))
+    (if (listp seq)
+        (loop for b in seq for i from 0 do (setf (aref v i) b))
+        (dotimes (i (length seq)) (setf (aref v i) (aref seq i))))
+    v))
 
 (defun ref-host-file-put (path octets)
   "Reference only (tests): the host file PATH holds OCTETS (a sequence)."

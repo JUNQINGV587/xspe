@@ -5,4 +5,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/util.lisp
     ${CMAKE_CURRENT_LIST_DIR}/aes.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/inflate.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/inflate.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/keys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/self.lisp)
