@@ -7,4 +7,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ls.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ctl.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mfc.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/chan.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/chan.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)
