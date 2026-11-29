@@ -1,0 +1,568 @@
+/* The Common Lisp reader (standard syntax, no read tables).
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "lisp.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+static L features = NULL;
+
+void add_feature(const char *kw)
+{
+	if (!features)
+		features = NIL;
+	features = cons(intern(kw), features);
+}
+
+void reader_init(reader *r, const char *text, size_t n, int file)
+{
+	r->p = r->base = text;
+	r->end = text + n;
+	r->file = file;
+	r->line = 1;
+}
+
+static void rerr(reader *r, const char *msg)
+{
+	static struct obj where;
+	where.kind = K_CONS;
+	where.file = (unsigned short)r->file;
+	where.line = r->line;
+	where.u.c.car = where.u.c.cdr = NIL;
+	lpc_error(&where, "read error: %s", msg);
+}
+
+static int peekc(reader *r) { return r->p < r->end ? (unsigned char)*r->p : -1; }
+
+static int getc_(reader *r)
+{
+	int c;
+	if (r->p >= r->end)
+		return -1;
+	c = (unsigned char)*r->p++;
+	if (c == '\n')
+		r->line++;
+	return c;
+}
+
+static int is_terminating(int c)
+{
+	return c == -1 || isspace(c) || c == '(' || c == ')' || c == '\'' || c == '"' || c == ';' ||
+	       c == '`' || c == ',';
+}
+
+static void skip_ws(reader *r)
+{
+	for (;;) {
+		int c = peekc(r);
+		if (c == -1)
+			return;
+		if (isspace(c)) {
+			getc_(r);
+			continue;
+		}
+		if (c == ';') {
+			while ((c = getc_(r)) != -1 && c != '\n')
+				;
+			continue;
+		}
+		if (c == '#' && r->p + 1 < r->end && r->p[1] == '|') {
+			int depth = 1;
+			getc_(r);
+			getc_(r);
+			while (depth) {
+				c = getc_(r);
+				if (c == -1)
+					rerr(r, "unterminated #| comment");
+				if (c == '|' && peekc(r) == '#') {
+					getc_(r);
+					depth--;
+				} else if (c == '#' && peekc(r) == '|') {
+					getc_(r);
+					depth++;
+				}
+			}
+			continue;
+		}
+		return;
+	}
+}
+
+static L located(reader *r, L x, unsigned line)
+{
+	if (CONSP(x)) {
+		x->file = (unsigned short)r->file;
+		x->line = line;
+	}
+	return x;
+}
+
+static int read1(reader *r, L *out);
+
+static L read_req(reader *r, const char *what)
+{
+	L x;
+	if (!read1(r, &x))
+		rerr(r, what);
+	return x;
+}
+
+/* collects a token into buf; escaped = token had | or \ (forces symbol) */
+static size_t read_token(reader *r, char *buf, size_t cap, int *escaped)
+{
+	size_t n = 0;
+	*escaped = 0;
+	for (;;) {
+		int c = peekc(r);
+		if (c == '|') {
+			getc_(r);
+			*escaped = 1;
+			for (;;) {
+				c = getc_(r);
+				if (c == -1)
+					rerr(r, "unterminated |symbol|");
+				if (c == '|')
+					break;
+				if (c == '\\')
+					c = getc_(r);
+				if (n + 1 < cap)
+					buf[n++] = (char)c;
+			}
+			continue;
+		}
+		if (c == '\\') {
+			getc_(r);
+			*escaped = 1;
+			c = getc_(r);
+			if (c == -1)
+				rerr(r, "\\ at end of input");
+			if (n + 1 < cap)
+				buf[n++] = (char)c;
+			continue;
+		}
+		if (is_terminating(c))
+			break;
+		getc_(r);
+		if (n + 1 < cap)
+			buf[n++] = (char)toupper(c);
+	}
+	buf[n] = 0;
+	return n;
+}
+
+static int digit_val(int c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	c = toupper(c);
+	if (c >= 'A' && c <= 'Z')
+		return c - 'A' + 10;
+	return 99;
+}
+
+/* parse integer in radix; 1 on success */
+static int parse_int(const char *s, size_t n, int radix, i128 *out)
+{
+	size_t i = 0;
+	int neg = 0, ovf = 0;
+	i128 v = i128_from_i64(0), R = i128_from_i64(radix);
+	if (n && (s[0] == '+' || s[0] == '-')) {
+		neg = s[0] == '-';
+		i = 1;
+	}
+	if (i < n && s[n - 1] == '.' && radix == 10)
+		n--; /* trailing decimal point: integer */
+	if (i >= n)
+		return 0;
+	for (; i < n; i++) {
+		int d = digit_val((unsigned char)s[i]);
+		if (d >= radix)
+			return 0;
+		v = i128_mul(v, R, &ovf);
+		v = i128_add(v, i128_from_i64(d), &ovf);
+	}
+	if (ovf)
+		return -1;
+	if (neg)
+		v = i128_neg(v, &ovf);
+	*out = v;
+	return 1;
+}
+
+/* float: [sign] digits [. digits] [exp-marker [sign] digits], with a digit
+ * somewhere and either a '.' followed by digits or an exponent. */
+static int parse_float(const char *s, size_t n, L *out)
+{
+	char tmp[128];
+	size_t i = 0, j = 0;
+	int digits = 0, dot = 0, exp = 0, dbl = 0;
+	if (n >= sizeof tmp)
+		return 0;
+	if (i < n && (s[i] == '+' || s[i] == '-'))
+		tmp[j++] = s[i++];
+	while (i < n && isdigit((unsigned char)s[i])) {
+		tmp[j++] = s[i++];
+		digits++;
+	}
+	if (i < n && s[i] == '.') {
+		int fd = 0;
+		tmp[j++] = s[i++];
+		while (i < n && isdigit((unsigned char)s[i])) {
+			tmp[j++] = s[i++];
+			fd++;
+		}
+		digits += fd;
+		dot = fd > 0;
+	}
+	if (!digits)
+		return 0;
+	if (i < n && strchr("ESFDL", s[i])) {
+		dbl = s[i] == 'D' || s[i] == 'L';
+		i++;
+		tmp[j++] = 'e';
+		if (i < n && (s[i] == '+' || s[i] == '-'))
+			tmp[j++] = s[i++];
+		if (i >= n || !isdigit((unsigned char)s[i]))
+			return 0;
+		while (i < n && isdigit((unsigned char)s[i]))
+			tmp[j++] = s[i++];
+		exp = 1;
+	}
+	if (i != n || (!dot && !exp))
+		return 0;
+	tmp[j] = 0;
+	*out = mk_flt(dbl ? strtod(tmp, NULL) : (double)strtof(tmp, NULL), dbl);
+	return 1;
+}
+
+static L token_to_obj(reader *r, char *buf, size_t n, int escaped)
+{
+	i128 v;
+	L f;
+	char *colon;
+	if (!escaped) {
+		int k = parse_int(buf, n, 10, &v);
+		if (k == 1)
+			return mk_int(v);
+		if (k == -1)
+			rerr(r, "integer literal exceeds 128 bits");
+		if (parse_float(buf, n, &f))
+			return f;
+		if (n == 1 && buf[0] == '.')
+			rerr(r, "dot context error");
+		if (strchr(buf, '/') && buf[0] && isdigit((unsigned char)buf[0]))
+			rerr(r, "ratios are not supported");
+	}
+	/* packages: CL:, COMMON-LISP: and KEYWORD: prefixes are stripped;
+	 * other prefixes stay part of the name */
+	colon = strchr(buf, ':');
+	if (colon && colon != buf) {
+		size_t pl = (size_t)(colon - buf);
+		const char *rest = colon + 1;
+		if (*rest == ':')
+			rest++;
+		if ((pl == 2 && !memcmp(buf, "CL", 2)) || (pl == 11 && !memcmp(buf, "COMMON-LISP", 11)))
+			return intern(rest);
+	}
+	return intern_n(buf, n);
+}
+
+static int feature_true(L e)
+{
+	if (SYMBOLP(e)) {
+		L f;
+		const char *nm = e->u.s.name;
+		L kw = nm[0] == ':' ? e : NULL;
+		if (!kw) {
+			char tmp[256];
+			snprintf(tmp, sizeof tmp, ":%s", nm);
+			kw = intern(tmp);
+		}
+		for (f = features ? features : NIL; CONSP(f); f = CDR(f))
+			if (CAR(f) == kw)
+				return 1;
+		return 0;
+	}
+	if (CONSP(e)) {
+		L op = CAR(e), a;
+		const char *nm = SYMBOLP(op) ? op->u.s.name : "";
+		if (nm[0] == ':')
+			nm++;
+		if (!strcmp(nm, "NOT"))
+			return !feature_true(car(CDR(e)));
+		if (!strcmp(nm, "AND")) {
+			for (a = CDR(e); CONSP(a); a = CDR(a))
+				if (!feature_true(CAR(a)))
+					return 0;
+			return 1;
+		}
+		if (!strcmp(nm, "OR")) {
+			for (a = CDR(e); CONSP(a); a = CDR(a))
+				if (feature_true(CAR(a)))
+					return 1;
+			return 0;
+		}
+	}
+	lpc_error(e, "bad feature expression");
+}
+
+static const struct {
+	const char *name;
+	int c;
+} char_names[] = {{"SPACE", ' '},   {"NEWLINE", '\n'}, {"TAB", '\t'},    {"RETURN", '\r'},
+		  {"LINEFEED", '\n'}, {"PAGE", '\f'},    {"BACKSPACE", 8}, {"RUBOUT", 127},
+		  {"NUL", 0},         {"NULL", 0},       {"ESCAPE", 27},   {"BELL", 7}};
+
+static L read_list(reader *r, int close)
+{
+	L head = NIL, tail = NIL;
+	for (;;) {
+		int c;
+		L x;
+		skip_ws(r);
+		c = peekc(r);
+		if (c == -1)
+			rerr(r, "unterminated list");
+		if (c == close) {
+			getc_(r);
+			return head;
+		}
+		if (c == '.' && r->p + 1 < r->end && is_terminating((unsigned char)r->p[1])) {
+			getc_(r);
+			if (tail == NIL)
+				rerr(r, "dot at start of list");
+			CDR(tail) = read_req(r, "missing object after dot");
+			skip_ws(r);
+			if (getc_(r) != close)
+				rerr(r, "more than one object after dot");
+			return head;
+		}
+		if (!read1(r, &x))
+			continue; /* #+ that skipped, or #| |# */
+		{
+			L cell = cons(x, NIL);
+			cell->file = (unsigned short)r->file;
+			cell->line = r->line;
+			if (tail == NIL)
+				head = cell;
+			else
+				CDR(tail) = cell;
+			tail = cell;
+		}
+	}
+}
+
+static int read_dispatch(reader *r, L *out, unsigned line)
+{
+	int c = getc_(r), arg = -1;
+	while (c >= '0' && c <= '9') {
+		arg = (arg < 0 ? 0 : arg * 10) + (c - '0');
+		c = getc_(r);
+	}
+	switch (toupper(c)) {
+	case '\'':
+		*out = located(r, list2(S_FUNCTION, read_req(r, "missing object after #'")), line);
+		return 1;
+	case '\\': {
+		char buf[64];
+		size_t n = 0;
+		int first = getc_(r);
+		if (first == -1)
+			rerr(r, "#\\ at end of input");
+		buf[n++] = (char)first;
+		while (!is_terminating(peekc(r)) && n + 1 < sizeof buf)
+			buf[n++] = (char)getc_(r);
+		buf[n] = 0;
+		if (n == 1) {
+			*out = mk_chr((unsigned char)buf[0]);
+			return 1;
+		} else {
+			size_t i;
+			for (i = 0; i < n; i++)
+				buf[i] = (char)toupper((unsigned char)buf[i]);
+			for (i = 0; i < sizeof char_names / sizeof char_names[0]; i++)
+				if (!strcmp(buf, char_names[i].name)) {
+					*out = mk_chr(char_names[i].c);
+					return 1;
+				}
+			rerr(r, "unknown character name");
+		}
+	}
+	/* fallthrough not reached */
+	case 'X':
+	case 'B':
+	case 'O':
+	case 'R': {
+		char buf[256];
+		int esc, radix = toupper(c) == 'X' ? 16 : toupper(c) == 'B' ? 2 : toupper(c) == 'O' ? 8 : arg;
+		size_t n;
+		i128 v;
+		int k;
+		if (radix < 2 || radix > 36)
+			rerr(r, "bad radix");
+		n = read_token(r, buf, sizeof buf, &esc);
+		k = parse_int(buf, n, radix, &v);
+		if (k != 1 || esc)
+			rerr(r, k == -1 ? "integer literal exceeds 128 bits" : "bad digits for radix");
+		*out = mk_int(v);
+		return 1;
+	}
+	case '(': {
+		L l = read_list(r, ')');
+		int n = list_length(l), i;
+		L v = mk_vec((size_t)n, NIL);
+		for (i = 0; i < n; i++, l = CDR(l))
+			v->u.vec.p[i] = CAR(l);
+		*out = v;
+		return 1;
+	}
+	case ':': {
+		char buf[256];
+		int esc;
+		size_t n = read_token(r, buf, sizeof buf, &esc);
+		(void)n;
+		*out = make_symbol(buf);
+		return 1;
+	}
+	case '+':
+	case '-': {
+		L fe = read_req(r, "missing feature expression");
+		L x;
+		int want = c == '+';
+		if (!read1(r, &x))
+			rerr(r, "missing object after feature expression");
+		if (feature_true(fe) == want) {
+			*out = x;
+			return 1;
+		}
+		return 0;
+	}
+	case '.':
+		rerr(r, "#. read-time evaluation is not supported");
+	default:
+		rerr(r, "unknown # dispatch");
+	}
+	return 0;
+}
+
+static int read1(reader *r, L *out)
+{
+	int c;
+	unsigned line;
+	skip_ws(r);
+	c = peekc(r);
+	line = r->line;
+	if (c == -1)
+		return 0;
+	switch (c) {
+	case '(':
+		getc_(r);
+		*out = located(r, read_list(r, ')'), line);
+		return 1;
+	case ')':
+		getc_(r);
+		rerr(r, "unexpected )");
+	/* fallthrough not reached */
+	case '\'':
+		getc_(r);
+		*out = located(r, list2(S_QUOTE, read_req(r, "missing object after '")), line);
+		return 1;
+	case '`':
+		getc_(r);
+		*out = located(r, list2(S_QUASI, read_req(r, "missing object after `")), line);
+		return 1;
+	case ',':
+		getc_(r);
+		if (peekc(r) == '@' || peekc(r) == '.') {
+			getc_(r);
+			*out = located(r, list2(S_UNQUOTE_SPLICING, read_req(r, "missing object after ,@")),
+				       line);
+		} else
+			*out = located(r, list2(S_UNQUOTE, read_req(r, "missing object after ,")), line);
+		return 1;
+	case '"': {
+		size_t cap = 64, n = 0;
+		char *buf = malloc(cap);
+		getc_(r);
+		for (;;) {
+			c = getc_(r);
+			if (c == -1)
+				rerr(r, "unterminated string");
+			if (c == '"')
+				break;
+			if (c == '\\')
+				c = getc_(r);
+			if (n + 1 >= cap)
+				buf = realloc(buf, cap *= 2);
+			buf[n++] = (char)c;
+		}
+		*out = mk_str(buf, n);
+		free(buf);
+		return 1;
+	}
+	case '#':
+		getc_(r);
+		return read_dispatch(r, out, line) ? 1 : (read1(r, out));
+	default: {
+		char buf[1024];
+		int esc;
+		size_t n = read_token(r, buf, sizeof buf, &esc);
+		*out = token_to_obj(r, buf, n, esc);
+		return 1;
+	}
+	}
+}
+
+int read_form(reader *r, L *out)
+{
+	skip_ws(r);
+	if (r->p >= r->end)
+		return 0;
+	return read1(r, out);
+}
+
+L read_from_string(const char *s, size_t n, size_t *consumed)
+{
+	reader r;
+	L x = NIL;
+	reader_init(&r, s, n, 0);
+	if (!read_form(&r, &x))
+		lpc_error(NULL, "end of string while reading");
+	if (consumed)
+		*consumed = (size_t)(r.p - s);
+	return x;
+}
+
+L read_file(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+	char *buf;
+	long sz;
+	reader r;
+	L head = NIL, tail = NIL, x;
+	int id;
+	if (!f)
+		lpc_error(NULL, "cannot open %s", path);
+	fseek(f, 0, SEEK_END);
+	sz = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	buf = lpc_alloc((size_t)sz + 1);
+	if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
+		fclose(f);
+		lpc_error(NULL, "cannot read %s", path);
+	}
+	fclose(f);
+	id = lpc_add_file(path);
+	reader_init(&r, buf, (size_t)sz, id);
+	while (read_form(&r, &x)) {
+		L cell = cons(x, NIL);
+		if (tail == NIL)
+			head = cell;
+		else
+			CDR(tail) = cell;
+		tail = cell;
+	}
+	return head;
+}
