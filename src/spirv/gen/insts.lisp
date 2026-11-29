@@ -6,2635 +6,1760 @@
 ;;;; The grammar is Copyright 2014-2024 The Khronos Group Inc., MIT licence.
 ;;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).
 
-;; (spv-inst "OpName" opcode "Class" (("Kind" "name" :quantifier) ...) options...)
+;; (spv-insts ("OpName" opcode "Class" (("Kind" "name" :quantifier) ...) options...) ...)
 
-(spv-inst "OpNop" 0 "Miscellaneous"
+(spv-insts
+ ("OpNop" 0 "Miscellaneous"
   () :version "1.0")
-
-(spv-inst "OpUndef" 1 "Miscellaneous"
+ ("OpUndef" 1 "Miscellaneous"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpSourceContinued" 2 "Debug"
+ ("OpSourceContinued" 2 "Debug"
   (("LiteralString" "Continued Source")) :version "1.0")
-
-(spv-inst "OpSource" 3 "Debug"
+ ("OpSource" 3 "Debug"
   (("SourceLanguage") ("LiteralInteger" "Version") ("IdRef" "File" :?) ("LiteralString" "Source" :?)) :version "1.0")
-
-(spv-inst "OpSourceExtension" 4 "Debug"
+ ("OpSourceExtension" 4 "Debug"
   (("LiteralString" "Extension")) :version "1.0")
-
-(spv-inst "OpName" 5 "Debug"
+ ("OpName" 5 "Debug"
   (("IdRef" "Target") ("LiteralString" "Name")) :version "1.0")
-
-(spv-inst "OpMemberName" 6 "Debug"
+ ("OpMemberName" 6 "Debug"
   (("IdRef" "Type") ("LiteralInteger" "Member") ("LiteralString" "Name")) :version "1.0")
-
-(spv-inst "OpString" 7 "Debug"
+ ("OpString" 7 "Debug"
   (("IdResult") ("LiteralString" "String")) :version "1.0")
-
-(spv-inst "OpLine" 8 "Debug"
+ ("OpLine" 8 "Debug"
   (("IdRef" "File") ("LiteralInteger" "Line") ("LiteralInteger" "Column")) :version "1.0")
-
-(spv-inst "OpExtension" 10 "Extension"
+ ("OpExtension" 10 "Extension"
   (("LiteralString" "Name")) :version "1.0")
-
-(spv-inst "OpExtInstImport" 11 "Extension"
+ ("OpExtInstImport" 11 "Extension"
   (("IdResult") ("LiteralString" "Name")) :version "1.0")
-
-(spv-inst "OpExtInst" 12 "Extension"
+ ("OpExtInst" 12 "Extension"
   (("IdResultType") ("IdResult") ("IdRef" "Set") ("LiteralExtInstInteger" "Instruction") ("IdRef" "Operand 1, Operand 2, ..." :*)) :version "1.0")
-
-(spv-inst "OpMemoryModel" 14 "Mode-Setting"
+ ("OpMemoryModel" 14 "Mode-Setting"
   (("AddressingModel") ("MemoryModel")) :version "1.0")
-
-(spv-inst "OpEntryPoint" 15 "Mode-Setting"
+ ("OpEntryPoint" 15 "Mode-Setting"
   (("ExecutionModel") ("IdRef" "Entry Point") ("LiteralString" "Name") ("IdRef" "Interface" :*)) :version "1.0")
-
-(spv-inst "OpExecutionMode" 16 "Mode-Setting"
+ ("OpExecutionMode" 16 "Mode-Setting"
   (("IdRef" "Entry Point") ("ExecutionMode" "Mode")) :version "1.0")
-
-(spv-inst "OpCapability" 17 "Mode-Setting"
+ ("OpCapability" 17 "Mode-Setting"
   (("Capability" "Capability")) :version "1.0")
-
-(spv-inst "OpTypeVoid" 19 "Type-Declaration"
+ ("OpTypeVoid" 19 "Type-Declaration"
   (("IdResult")) :version "1.0")
-
-(spv-inst "OpTypeBool" 20 "Type-Declaration"
+ ("OpTypeBool" 20 "Type-Declaration"
   (("IdResult")) :version "1.0")
-
-(spv-inst "OpTypeInt" 21 "Type-Declaration"
+ ("OpTypeInt" 21 "Type-Declaration"
   (("IdResult") ("LiteralInteger" "Width") ("LiteralInteger" "Signedness")) :version "1.0")
-
-(spv-inst "OpTypeFloat" 22 "Type-Declaration"
+ ("OpTypeFloat" 22 "Type-Declaration"
   (("IdResult") ("LiteralInteger" "Width") ("FPEncoding" "Floating Point Encoding" :?)) :version "1.0")
-
-(spv-inst "OpTypeVector" 23 "Type-Declaration"
+ ("OpTypeVector" 23 "Type-Declaration"
   (("IdResult") ("IdRef" "Component Type") ("LiteralInteger" "Component Count")) :version "1.0")
-
-(spv-inst "OpTypeMatrix" 24 "Type-Declaration"
+ ("OpTypeMatrix" 24 "Type-Declaration"
   (("IdResult") ("IdRef" "Column Type") ("LiteralInteger" "Column Count")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpTypeImage" 25 "Type-Declaration"
+ ("OpTypeImage" 25 "Type-Declaration"
   (("IdResult") ("IdRef" "Sampled Type") ("Dim") ("LiteralInteger" "Depth") ("LiteralInteger" "Arrayed") ("LiteralInteger" "MS") ("LiteralInteger" "Sampled") ("ImageFormat") ("AccessQualifier" nil :?)) :version "1.0")
-
-(spv-inst "OpTypeSampler" 26 "Type-Declaration"
+ ("OpTypeSampler" 26 "Type-Declaration"
   (("IdResult")) :version "1.0")
-
-(spv-inst "OpTypeSampledImage" 27 "Type-Declaration"
+ ("OpTypeSampledImage" 27 "Type-Declaration"
   (("IdResult") ("IdRef" "Image Type")) :version "1.0")
-
-(spv-inst "OpTypeArray" 28 "Type-Declaration"
+ ("OpTypeArray" 28 "Type-Declaration"
   (("IdResult") ("IdRef" "Element Type") ("IdRef" "Length")) :version "1.0")
-
-(spv-inst "OpTypeRuntimeArray" 29 "Type-Declaration"
+ ("OpTypeRuntimeArray" 29 "Type-Declaration"
   (("IdResult") ("IdRef" "Element Type")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpTypeStruct" 30 "Type-Declaration"
+ ("OpTypeStruct" 30 "Type-Declaration"
   (("IdResult") ("IdRef" "Member 0 type, member 1 type, ..." :*)) :version "1.0")
-
-(spv-inst "OpTypeOpaque" 31 "Type-Declaration"
+ ("OpTypeOpaque" 31 "Type-Declaration"
   (("IdResult") ("LiteralString" "The name of the opaque type.")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpTypePointer" 32 "Type-Declaration"
+ ("OpTypePointer" 32 "Type-Declaration"
   (("IdResult") ("StorageClass") ("IdRef" "Type")) :version "1.0")
-
-(spv-inst "OpTypeFunction" 33 "Type-Declaration"
+ ("OpTypeFunction" 33 "Type-Declaration"
   (("IdResult") ("IdRef" "Return Type") ("IdRef" "Parameter 0 Type, Parameter 1 Type, ..." :*)) :version "1.0")
-
-(spv-inst "OpTypeEvent" 34 "Type-Declaration"
+ ("OpTypeEvent" 34 "Type-Declaration"
   (("IdResult")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpTypeDeviceEvent" 35 "Type-Declaration"
+ ("OpTypeDeviceEvent" 35 "Type-Declaration"
   (("IdResult")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpTypeReserveId" 36 "Type-Declaration"
+ ("OpTypeReserveId" 36 "Type-Declaration"
   (("IdResult")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpTypeQueue" 37 "Type-Declaration"
+ ("OpTypeQueue" 37 "Type-Declaration"
   (("IdResult")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpTypePipe" 38 "Type-Declaration"
+ ("OpTypePipe" 38 "Type-Declaration"
   (("IdResult") ("AccessQualifier" "Qualifier")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpTypeForwardPointer" 39 "Type-Declaration"
+ ("OpTypeForwardPointer" 39 "Type-Declaration"
   (("IdRef" "Pointer Type") ("StorageClass")) :caps ("Addresses" "PhysicalStorageBufferAddresses") :version "1.0")
-
-(spv-inst "OpConstantTrue" 41 "Constant-Creation"
+ ("OpConstantTrue" 41 "Constant-Creation"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpConstantFalse" 42 "Constant-Creation"
+ ("OpConstantFalse" 42 "Constant-Creation"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpConstant" 43 "Constant-Creation"
+ ("OpConstant" 43 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralContextDependentNumber" "Value")) :version "1.0")
-
-(spv-inst "OpConstantComposite" 44 "Constant-Creation"
+ ("OpConstantComposite" 44 "Constant-Creation"
   (("IdResultType") ("IdResult") ("IdRef" "Constituents" :*)) :version "1.0")
-
-(spv-inst "OpConstantSampler" 45 "Constant-Creation"
+ ("OpConstantSampler" 45 "Constant-Creation"
   (("IdResultType") ("IdResult") ("SamplerAddressingMode") ("LiteralInteger" "Param") ("SamplerFilterMode")) :caps ("LiteralSampler") :version "1.0")
-
-(spv-inst "OpConstantNull" 46 "Constant-Creation"
+ ("OpConstantNull" 46 "Constant-Creation"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpSpecConstantTrue" 48 "Constant-Creation"
+ ("OpSpecConstantTrue" 48 "Constant-Creation"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpSpecConstantFalse" 49 "Constant-Creation"
+ ("OpSpecConstantFalse" 49 "Constant-Creation"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpSpecConstant" 50 "Constant-Creation"
+ ("OpSpecConstant" 50 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralContextDependentNumber" "Value")) :version "1.0")
-
-(spv-inst "OpSpecConstantComposite" 51 "Constant-Creation"
+ ("OpSpecConstantComposite" 51 "Constant-Creation"
   (("IdResultType") ("IdResult") ("IdRef" "Constituents" :*)) :version "1.0")
-
-(spv-inst "OpSpecConstantOp" 52 "Constant-Creation"
+ ("OpSpecConstantOp" 52 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralSpecConstantOpInteger" "Opcode")) :version "1.0")
-
-(spv-inst "OpFunction" 54 "Function"
+ ("OpFunction" 54 "Function"
   (("IdResultType") ("IdResult") ("FunctionControl") ("IdRef" "Function Type")) :version "1.0")
-
-(spv-inst "OpFunctionParameter" 55 "Function"
+ ("OpFunctionParameter" 55 "Function"
   (("IdResultType") ("IdResult")) :version "1.0")
-
-(spv-inst "OpFunctionEnd" 56 "Function"
+ ("OpFunctionEnd" 56 "Function"
   () :version "1.0")
-
-(spv-inst "OpFunctionCall" 57 "Function"
+ ("OpFunctionCall" 57 "Function"
   (("IdResultType") ("IdResult") ("IdRef" "Function") ("IdRef" "Argument 0, Argument 1, ..." :*)) :version "1.0")
-
-(spv-inst "OpVariable" 59 "Memory"
+ ("OpVariable" 59 "Memory"
   (("IdResultType") ("IdResult") ("StorageClass") ("IdRef" "Initializer" :?)) :version "1.0")
-
-(spv-inst "OpImageTexelPointer" 60 "Memory"
+ ("OpImageTexelPointer" 60 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Sample")) :version "1.0")
-
-(spv-inst "OpLoad" 61 "Memory"
+ ("OpLoad" 61 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("MemoryAccess" nil :?)) :version "1.0")
-
-(spv-inst "OpStore" 62 "Memory"
+ ("OpStore" 62 "Memory"
   (("IdRef" "Pointer") ("IdRef" "Object") ("MemoryAccess" nil :?)) :version "1.0")
-
-(spv-inst "OpCopyMemory" 63 "Memory"
+ ("OpCopyMemory" 63 "Memory"
   (("IdRef" "Target") ("IdRef" "Source") ("MemoryAccess" nil :?) ("MemoryAccess" nil :?)) :version "1.0")
-
-(spv-inst "OpCopyMemorySized" 64 "Memory"
+ ("OpCopyMemorySized" 64 "Memory"
   (("IdRef" "Target") ("IdRef" "Source") ("IdRef" "Size") ("MemoryAccess" nil :?) ("MemoryAccess" nil :?)) :caps ("Addresses" "UntypedPointersKHR") :version "1.0")
-
-(spv-inst "OpAccessChain" 65 "Memory"
+ ("OpAccessChain" 65 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Indexes" :*)) :version "1.0")
-
-(spv-inst "OpInBoundsAccessChain" 66 "Memory"
+ ("OpInBoundsAccessChain" 66 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Indexes" :*)) :version "1.0")
-
-(spv-inst "OpPtrAccessChain" 67 "Memory"
+ ("OpPtrAccessChain" 67 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Element") ("IdRef" "Indexes" :*)) :caps ("Addresses" "VariablePointers" "VariablePointersStorageBuffer" "PhysicalStorageBufferAddresses") :version "1.0")
-
-(spv-inst "OpArrayLength" 68 "Memory"
+ ("OpArrayLength" 68 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Structure") ("LiteralInteger" "Array member")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpGenericPtrMemSemantics" 69 "Memory"
+ ("OpGenericPtrMemSemantics" 69 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpInBoundsPtrAccessChain" 70 "Memory"
+ ("OpInBoundsPtrAccessChain" 70 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Element") ("IdRef" "Indexes" :*)) :caps ("Addresses") :version "1.0")
-
-(spv-inst "OpDecorate" 71 "Annotation"
+ ("OpDecorate" 71 "Annotation"
   (("IdRef" "Target") ("Decoration")) :version "1.0")
-
-(spv-inst "OpMemberDecorate" 72 "Annotation"
+ ("OpMemberDecorate" 72 "Annotation"
   (("IdRef" "Structure Type") ("LiteralInteger" "Member") ("Decoration")) :version "1.0")
-
-(spv-inst "OpDecorationGroup" 73 "Annotation"
+ ("OpDecorationGroup" 73 "Annotation"
   (("IdResult")) :version "1.0")
-
-(spv-inst "OpGroupDecorate" 74 "Annotation"
+ ("OpGroupDecorate" 74 "Annotation"
   (("IdRef" "Decoration Group") ("IdRef" "Targets" :*)) :version "1.0")
-
-(spv-inst "OpGroupMemberDecorate" 75 "Annotation"
+ ("OpGroupMemberDecorate" 75 "Annotation"
   (("IdRef" "Decoration Group") ("PairIdRefLiteralInteger" "Targets" :*)) :version "1.0")
-
-(spv-inst "OpVectorExtractDynamic" 77 "Composite"
+ ("OpVectorExtractDynamic" 77 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Vector") ("IdRef" "Index")) :version "1.0")
-
-(spv-inst "OpVectorInsertDynamic" 78 "Composite"
+ ("OpVectorInsertDynamic" 78 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Vector") ("IdRef" "Component") ("IdRef" "Index")) :version "1.0")
-
-(spv-inst "OpVectorShuffle" 79 "Composite"
+ ("OpVectorShuffle" 79 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("LiteralInteger" "Components" :*)) :version "1.0")
-
-(spv-inst "OpCompositeConstruct" 80 "Composite"
+ ("OpCompositeConstruct" 80 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Constituents" :*)) :version "1.0")
-
-(spv-inst "OpCompositeExtract" 81 "Composite"
+ ("OpCompositeExtract" 81 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Composite") ("LiteralInteger" "Indexes" :*)) :version "1.0")
-
-(spv-inst "OpCompositeInsert" 82 "Composite"
+ ("OpCompositeInsert" 82 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Object") ("IdRef" "Composite") ("LiteralInteger" "Indexes" :*)) :version "1.0")
-
-(spv-inst "OpCopyObject" 83 "Composite"
+ ("OpCopyObject" 83 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.0")
-
-(spv-inst "OpTranspose" 84 "Composite"
+ ("OpTranspose" 84 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpSampledImage" 86 "Image"
+ ("OpSampledImage" 86 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Sampler")) :version "1.0")
-
-(spv-inst "OpImageSampleImplicitLod" 87 "Image"
+ ("OpImageSampleImplicitLod" 87 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageSampleExplicitLod" 88 "Image"
+ ("OpImageSampleExplicitLod" 88 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands")) :version "1.0")
-
-(spv-inst "OpImageSampleDrefImplicitLod" 89 "Image"
+ ("OpImageSampleDrefImplicitLod" 89 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands" nil :?)) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageSampleDrefExplicitLod" 90 "Image"
+ ("OpImageSampleDrefExplicitLod" 90 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageSampleProjImplicitLod" 91 "Image"
+ ("OpImageSampleProjImplicitLod" 91 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageSampleProjExplicitLod" 92 "Image"
+ ("OpImageSampleProjExplicitLod" 92 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageSampleProjDrefImplicitLod" 93 "Image"
+ ("OpImageSampleProjDrefImplicitLod" 93 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands" nil :?)) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageSampleProjDrefExplicitLod" 94 "Image"
+ ("OpImageSampleProjDrefExplicitLod" 94 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageFetch" 95 "Image"
+ ("OpImageFetch" 95 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :version "1.0")
-
-(spv-inst "OpImageGather" 96 "Image"
+ ("OpImageGather" 96 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "Component") ("ImageOperands" nil :?)) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageDrefGather" 97 "Image"
+ ("OpImageDrefGather" 97 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands" nil :?)) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpImageRead" 98 "Image"
+ ("OpImageRead" 98 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :version "1.0")
-
-(spv-inst "OpImageWrite" 99 "Image"
+ ("OpImageWrite" 99 "Image"
   (("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Texel") ("ImageOperands" nil :?)) :version "1.0")
-
-(spv-inst "OpImage" 100 "Image"
+ ("OpImage" 100 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image")) :version "1.0")
-
-(spv-inst "OpImageQueryFormat" 101 "Image"
+ ("OpImageQueryFormat" 101 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpImageQueryOrder" 102 "Image"
+ ("OpImageQueryOrder" 102 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpImageQuerySizeLod" 103 "Image"
+ ("OpImageQuerySizeLod" 103 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Level of Detail")) :caps ("Kernel" "ImageQuery") :version "1.0")
-
-(spv-inst "OpImageQuerySize" 104 "Image"
+ ("OpImageQuerySize" 104 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image")) :caps ("Kernel" "ImageQuery") :version "1.0")
-
-(spv-inst "OpImageQueryLod" 105 "Image"
+ ("OpImageQueryLod" 105 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate")) :caps ("ImageQuery") :version "1.0")
-
-(spv-inst "OpImageQueryLevels" 106 "Image"
+ ("OpImageQueryLevels" 106 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image")) :caps ("Kernel" "ImageQuery") :version "1.0")
-
-(spv-inst "OpImageQuerySamples" 107 "Image"
+ ("OpImageQuerySamples" 107 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image")) :caps ("Kernel" "ImageQuery") :version "1.0")
-
-(spv-inst "OpConvertFToU" 109 "Conversion"
+ ("OpConvertFToU" 109 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Float Value")) :version "1.0")
-
-(spv-inst "OpConvertFToS" 110 "Conversion"
+ ("OpConvertFToS" 110 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Float Value")) :version "1.0")
-
-(spv-inst "OpConvertSToF" 111 "Conversion"
+ ("OpConvertSToF" 111 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Signed Value")) :version "1.0")
-
-(spv-inst "OpConvertUToF" 112 "Conversion"
+ ("OpConvertUToF" 112 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Unsigned Value")) :version "1.0")
-
-(spv-inst "OpUConvert" 113 "Conversion"
+ ("OpUConvert" 113 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Unsigned Value")) :version "1.0")
-
-(spv-inst "OpSConvert" 114 "Conversion"
+ ("OpSConvert" 114 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Signed Value")) :version "1.0")
-
-(spv-inst "OpFConvert" 115 "Conversion"
+ ("OpFConvert" 115 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Float Value")) :version "1.0")
-
-(spv-inst "OpQuantizeToF16" 116 "Conversion"
+ ("OpQuantizeToF16" 116 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpConvertPtrToU" 117 "Conversion"
+ ("OpConvertPtrToU" 117 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("Addresses" "PhysicalStorageBufferAddresses") :version "1.0")
-
-(spv-inst "OpSatConvertSToU" 118 "Conversion"
+ ("OpSatConvertSToU" 118 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Signed Value")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpSatConvertUToS" 119 "Conversion"
+ ("OpSatConvertUToS" 119 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Unsigned Value")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpConvertUToPtr" 120 "Conversion"
+ ("OpConvertUToPtr" 120 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Integer Value")) :caps ("Addresses" "PhysicalStorageBufferAddresses") :version "1.0")
-
-(spv-inst "OpPtrCastToGeneric" 121 "Conversion"
+ ("OpPtrCastToGeneric" 121 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpGenericCastToPtr" 122 "Conversion"
+ ("OpGenericCastToPtr" 122 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpGenericCastToPtrExplicit" 123 "Conversion"
+ ("OpGenericCastToPtrExplicit" 123 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("StorageClass" "Storage")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpBitcast" 124 "Conversion"
+ ("OpBitcast" 124 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.0")
-
-(spv-inst "OpSNegate" 126 "Arithmetic"
+ ("OpSNegate" 126 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.0")
-
-(spv-inst "OpFNegate" 127 "Arithmetic"
+ ("OpFNegate" 127 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.0")
-
-(spv-inst "OpIAdd" 128 "Arithmetic"
+ ("OpIAdd" 128 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFAdd" 129 "Arithmetic"
+ ("OpFAdd" 129 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpISub" 130 "Arithmetic"
+ ("OpISub" 130 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFSub" 131 "Arithmetic"
+ ("OpFSub" 131 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpIMul" 132 "Arithmetic"
+ ("OpIMul" 132 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFMul" 133 "Arithmetic"
+ ("OpFMul" 133 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpUDiv" 134 "Arithmetic"
+ ("OpUDiv" 134 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSDiv" 135 "Arithmetic"
+ ("OpSDiv" 135 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFDiv" 136 "Arithmetic"
+ ("OpFDiv" 136 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpUMod" 137 "Arithmetic"
+ ("OpUMod" 137 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSRem" 138 "Arithmetic"
+ ("OpSRem" 138 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSMod" 139 "Arithmetic"
+ ("OpSMod" 139 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFRem" 140 "Arithmetic"
+ ("OpFRem" 140 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFMod" 141 "Arithmetic"
+ ("OpFMod" 141 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpVectorTimesScalar" 142 "Arithmetic"
+ ("OpVectorTimesScalar" 142 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector") ("IdRef" "Scalar")) :version "1.0")
-
-(spv-inst "OpMatrixTimesScalar" 143 "Arithmetic"
+ ("OpMatrixTimesScalar" 143 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix") ("IdRef" "Scalar")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpVectorTimesMatrix" 144 "Arithmetic"
+ ("OpVectorTimesMatrix" 144 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector") ("IdRef" "Matrix")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpMatrixTimesVector" 145 "Arithmetic"
+ ("OpMatrixTimesVector" 145 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix") ("IdRef" "Vector")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpMatrixTimesMatrix" 146 "Arithmetic"
+ ("OpMatrixTimesMatrix" 146 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "LeftMatrix") ("IdRef" "RightMatrix")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpOuterProduct" 147 "Arithmetic"
+ ("OpOuterProduct" 147 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2")) :caps ("Matrix") :version "1.0")
-
-(spv-inst "OpDot" 148 "Arithmetic"
+ ("OpDot" 148 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2")) :version "1.0")
-
-(spv-inst "OpIAddCarry" 149 "Arithmetic"
+ ("OpIAddCarry" 149 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpISubBorrow" 150 "Arithmetic"
+ ("OpISubBorrow" 150 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpUMulExtended" 151 "Arithmetic"
+ ("OpUMulExtended" 151 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSMulExtended" 152 "Arithmetic"
+ ("OpSMulExtended" 152 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpAny" 154 "Relational_and_Logical"
+ ("OpAny" 154 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Vector")) :version "1.0")
-
-(spv-inst "OpAll" 155 "Relational_and_Logical"
+ ("OpAll" 155 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Vector")) :version "1.0")
-
-(spv-inst "OpIsNan" 156 "Relational_and_Logical"
+ ("OpIsNan" 156 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x")) :version "1.0")
-
-(spv-inst "OpIsInf" 157 "Relational_and_Logical"
+ ("OpIsInf" 157 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x")) :version "1.0")
-
-(spv-inst "OpIsFinite" 158 "Relational_and_Logical"
+ ("OpIsFinite" 158 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpIsNormal" 159 "Relational_and_Logical"
+ ("OpIsNormal" 159 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpSignBitSet" 160 "Relational_and_Logical"
+ ("OpSignBitSet" 160 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpLessOrGreater" 161 "Relational_and_Logical"
+ ("OpLessOrGreater" 161 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x") ("IdRef" "y")) :caps ("Kernel") :version "1.0" :last-version "1.5")
-
-(spv-inst "OpOrdered" 162 "Relational_and_Logical"
+ ("OpOrdered" 162 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x") ("IdRef" "y")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpUnordered" 163 "Relational_and_Logical"
+ ("OpUnordered" 163 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "x") ("IdRef" "y")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpLogicalEqual" 164 "Relational_and_Logical"
+ ("OpLogicalEqual" 164 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpLogicalNotEqual" 165 "Relational_and_Logical"
+ ("OpLogicalNotEqual" 165 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpLogicalOr" 166 "Relational_and_Logical"
+ ("OpLogicalOr" 166 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpLogicalAnd" 167 "Relational_and_Logical"
+ ("OpLogicalAnd" 167 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpLogicalNot" 168 "Relational_and_Logical"
+ ("OpLogicalNot" 168 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.0")
-
-(spv-inst "OpSelect" 169 "Relational_and_Logical"
+ ("OpSelect" 169 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Condition") ("IdRef" "Object 1") ("IdRef" "Object 2")) :version "1.0")
-
-(spv-inst "OpIEqual" 170 "Relational_and_Logical"
+ ("OpIEqual" 170 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpINotEqual" 171 "Relational_and_Logical"
+ ("OpINotEqual" 171 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpUGreaterThan" 172 "Relational_and_Logical"
+ ("OpUGreaterThan" 172 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSGreaterThan" 173 "Relational_and_Logical"
+ ("OpSGreaterThan" 173 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpUGreaterThanEqual" 174 "Relational_and_Logical"
+ ("OpUGreaterThanEqual" 174 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSGreaterThanEqual" 175 "Relational_and_Logical"
+ ("OpSGreaterThanEqual" 175 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpULessThan" 176 "Relational_and_Logical"
+ ("OpULessThan" 176 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSLessThan" 177 "Relational_and_Logical"
+ ("OpSLessThan" 177 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpULessThanEqual" 178 "Relational_and_Logical"
+ ("OpULessThanEqual" 178 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpSLessThanEqual" 179 "Relational_and_Logical"
+ ("OpSLessThanEqual" 179 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFOrdEqual" 180 "Relational_and_Logical"
+ ("OpFOrdEqual" 180 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFUnordEqual" 181 "Relational_and_Logical"
+ ("OpFUnordEqual" 181 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFOrdNotEqual" 182 "Relational_and_Logical"
+ ("OpFOrdNotEqual" 182 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFUnordNotEqual" 183 "Relational_and_Logical"
+ ("OpFUnordNotEqual" 183 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFOrdLessThan" 184 "Relational_and_Logical"
+ ("OpFOrdLessThan" 184 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFUnordLessThan" 185 "Relational_and_Logical"
+ ("OpFUnordLessThan" 185 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFOrdGreaterThan" 186 "Relational_and_Logical"
+ ("OpFOrdGreaterThan" 186 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFUnordGreaterThan" 187 "Relational_and_Logical"
+ ("OpFUnordGreaterThan" 187 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFOrdLessThanEqual" 188 "Relational_and_Logical"
+ ("OpFOrdLessThanEqual" 188 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFUnordLessThanEqual" 189 "Relational_and_Logical"
+ ("OpFUnordLessThanEqual" 189 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFOrdGreaterThanEqual" 190 "Relational_and_Logical"
+ ("OpFOrdGreaterThanEqual" 190 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpFUnordGreaterThanEqual" 191 "Relational_and_Logical"
+ ("OpFUnordGreaterThanEqual" 191 "Relational_and_Logical"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpShiftRightLogical" 194 "Bit"
+ ("OpShiftRightLogical" 194 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Shift")) :version "1.0")
-
-(spv-inst "OpShiftRightArithmetic" 195 "Bit"
+ ("OpShiftRightArithmetic" 195 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Shift")) :version "1.0")
-
-(spv-inst "OpShiftLeftLogical" 196 "Bit"
+ ("OpShiftLeftLogical" 196 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Shift")) :version "1.0")
-
-(spv-inst "OpBitwiseOr" 197 "Bit"
+ ("OpBitwiseOr" 197 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpBitwiseXor" 198 "Bit"
+ ("OpBitwiseXor" 198 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpBitwiseAnd" 199 "Bit"
+ ("OpBitwiseAnd" 199 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.0")
-
-(spv-inst "OpNot" 200 "Bit"
+ ("OpNot" 200 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.0")
-
-(spv-inst "OpBitFieldInsert" 201 "Bit"
+ ("OpBitFieldInsert" 201 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Insert") ("IdRef" "Offset") ("IdRef" "Count")) :caps ("Shader" "BitInstructions") :version "1.0")
-
-(spv-inst "OpBitFieldSExtract" 202 "Bit"
+ ("OpBitFieldSExtract" 202 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Offset") ("IdRef" "Count")) :caps ("Shader" "BitInstructions") :version "1.0")
-
-(spv-inst "OpBitFieldUExtract" 203 "Bit"
+ ("OpBitFieldUExtract" 203 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Offset") ("IdRef" "Count")) :caps ("Shader" "BitInstructions") :version "1.0")
-
-(spv-inst "OpBitReverse" 204 "Bit"
+ ("OpBitReverse" 204 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base")) :caps ("Shader" "BitInstructions") :version "1.0")
-
-(spv-inst "OpBitCount" 205 "Bit"
+ ("OpBitCount" 205 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "Base")) :version "1.0")
-
-(spv-inst "OpDPdx" 207 "Derivative"
+ ("OpDPdx" 207 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpDPdy" 208 "Derivative"
+ ("OpDPdy" 208 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpFwidth" 209 "Derivative"
+ ("OpFwidth" 209 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("Shader") :version "1.0")
-
-(spv-inst "OpDPdxFine" 210 "Derivative"
+ ("OpDPdxFine" 210 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("DerivativeControl") :version "1.0")
-
-(spv-inst "OpDPdyFine" 211 "Derivative"
+ ("OpDPdyFine" 211 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("DerivativeControl") :version "1.0")
-
-(spv-inst "OpFwidthFine" 212 "Derivative"
+ ("OpFwidthFine" 212 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("DerivativeControl") :version "1.0")
-
-(spv-inst "OpDPdxCoarse" 213 "Derivative"
+ ("OpDPdxCoarse" 213 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("DerivativeControl") :version "1.0")
-
-(spv-inst "OpDPdyCoarse" 214 "Derivative"
+ ("OpDPdyCoarse" 214 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("DerivativeControl") :version "1.0")
-
-(spv-inst "OpFwidthCoarse" 215 "Derivative"
+ ("OpFwidthCoarse" 215 "Derivative"
   (("IdResultType") ("IdResult") ("IdRef" "P")) :caps ("DerivativeControl") :version "1.0")
-
-(spv-inst "OpEmitVertex" 218 "Primitive"
+ ("OpEmitVertex" 218 "Primitive"
   () :caps ("Geometry") :version "1.0")
-
-(spv-inst "OpEndPrimitive" 219 "Primitive"
+ ("OpEndPrimitive" 219 "Primitive"
   () :caps ("Geometry") :version "1.0")
-
-(spv-inst "OpEmitStreamVertex" 220 "Primitive"
+ ("OpEmitStreamVertex" 220 "Primitive"
   (("IdRef" "Stream")) :caps ("GeometryStreams") :version "1.0")
-
-(spv-inst "OpEndStreamPrimitive" 221 "Primitive"
+ ("OpEndStreamPrimitive" 221 "Primitive"
   (("IdRef" "Stream")) :caps ("GeometryStreams") :version "1.0")
-
-(spv-inst "OpControlBarrier" 224 "Barrier"
+ ("OpControlBarrier" 224 "Barrier"
   (("IdScope" "Execution") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :version "1.0")
-
-(spv-inst "OpMemoryBarrier" 225 "Barrier"
+ ("OpMemoryBarrier" 225 "Barrier"
   (("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :version "1.0")
-
-(spv-inst "OpAtomicLoad" 227 "Atomic"
+ ("OpAtomicLoad" 227 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :version "1.0")
-
-(spv-inst "OpAtomicStore" 228 "Atomic"
+ ("OpAtomicStore" 228 "Atomic"
   (("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicExchange" 229 "Atomic"
+ ("OpAtomicExchange" 229 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicCompareExchange" 230 "Atomic"
+ ("OpAtomicCompareExchange" 230 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Equal") ("IdMemorySemantics" "Unequal") ("IdRef" "Value") ("IdRef" "Comparator")) :version "1.0")
-
-(spv-inst "OpAtomicCompareExchangeWeak" 231 "Atomic"
+ ("OpAtomicCompareExchangeWeak" 231 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Equal") ("IdMemorySemantics" "Unequal") ("IdRef" "Value") ("IdRef" "Comparator")) :caps ("Kernel") :version "1.0" :last-version "1.3")
-
-(spv-inst "OpAtomicIIncrement" 232 "Atomic"
+ ("OpAtomicIIncrement" 232 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :version "1.0")
-
-(spv-inst "OpAtomicIDecrement" 233 "Atomic"
+ ("OpAtomicIDecrement" 233 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :version "1.0")
-
-(spv-inst "OpAtomicIAdd" 234 "Atomic"
+ ("OpAtomicIAdd" 234 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicISub" 235 "Atomic"
+ ("OpAtomicISub" 235 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicSMin" 236 "Atomic"
+ ("OpAtomicSMin" 236 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicUMin" 237 "Atomic"
+ ("OpAtomicUMin" 237 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicSMax" 238 "Atomic"
+ ("OpAtomicSMax" 238 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicUMax" 239 "Atomic"
+ ("OpAtomicUMax" 239 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicAnd" 240 "Atomic"
+ ("OpAtomicAnd" 240 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicOr" 241 "Atomic"
+ ("OpAtomicOr" 241 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpAtomicXor" 242 "Atomic"
+ ("OpAtomicXor" 242 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpPhi" 245 "Control-Flow"
+ ("OpPhi" 245 "Control-Flow"
   (("IdResultType") ("IdResult") ("PairIdRefIdRef" "Variable, Parent, ..." :*)) :version "1.0")
-
-(spv-inst "OpLoopMerge" 246 "Control-Flow"
+ ("OpLoopMerge" 246 "Control-Flow"
   (("IdRef" "Merge Block") ("IdRef" "Continue Target") ("LoopControl")) :version "1.0")
-
-(spv-inst "OpSelectionMerge" 247 "Control-Flow"
+ ("OpSelectionMerge" 247 "Control-Flow"
   (("IdRef" "Merge Block") ("SelectionControl")) :version "1.0")
-
-(spv-inst "OpLabel" 248 "Control-Flow"
+ ("OpLabel" 248 "Control-Flow"
   (("IdResult")) :version "1.0")
-
-(spv-inst "OpBranch" 249 "Control-Flow"
+ ("OpBranch" 249 "Control-Flow"
   (("IdRef" "Target Label")) :version "1.0")
-
-(spv-inst "OpBranchConditional" 250 "Control-Flow"
+ ("OpBranchConditional" 250 "Control-Flow"
   (("IdRef" "Condition") ("IdRef" "True Label") ("IdRef" "False Label") ("LiteralInteger" "Branch weights" :*)) :version "1.0")
-
-(spv-inst "OpSwitch" 251 "Control-Flow"
+ ("OpSwitch" 251 "Control-Flow"
   (("IdRef" "Selector") ("IdRef" "Default") ("PairLiteralIntegerIdRef" "Target" :*)) :version "1.0")
-
-(spv-inst "OpKill" 252 "Control-Flow"
+ ("OpKill" 252 "Control-Flow"
   () :caps ("Shader") :version "1.0")
-
-(spv-inst "OpReturn" 253 "Control-Flow"
+ ("OpReturn" 253 "Control-Flow"
   () :version "1.0")
-
-(spv-inst "OpReturnValue" 254 "Control-Flow"
+ ("OpReturnValue" 254 "Control-Flow"
   (("IdRef" "Value")) :version "1.0")
-
-(spv-inst "OpUnreachable" 255 "Control-Flow"
+ ("OpUnreachable" 255 "Control-Flow"
   () :version "1.0")
-
-(spv-inst "OpLifetimeStart" 256 "Control-Flow"
+ ("OpLifetimeStart" 256 "Control-Flow"
   (("IdRef" "Pointer") ("LiteralInteger" "Size")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpLifetimeStop" 257 "Control-Flow"
+ ("OpLifetimeStop" 257 "Control-Flow"
   (("IdRef" "Pointer") ("LiteralInteger" "Size")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpGroupAsyncCopy" 259 "Group"
+ ("OpGroupAsyncCopy" 259 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Destination") ("IdRef" "Source") ("IdRef" "Num Elements") ("IdRef" "Stride") ("IdRef" "Event")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpGroupWaitEvents" 260 "Group"
+ ("OpGroupWaitEvents" 260 "Group"
   (("IdScope" "Execution") ("IdRef" "Num Events") ("IdRef" "Events List")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpGroupAll" 261 "Group"
+ ("OpGroupAll" 261 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Predicate")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupAny" 262 "Group"
+ ("OpGroupAny" 262 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Predicate")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupBroadcast" 263 "Group"
+ ("OpGroupBroadcast" 263 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "LocalId")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupIAdd" 264 "Group"
+ ("OpGroupIAdd" 264 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupFAdd" 265 "Group"
+ ("OpGroupFAdd" 265 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupFMin" 266 "Group"
+ ("OpGroupFMin" 266 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupUMin" 267 "Group"
+ ("OpGroupUMin" 267 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupSMin" 268 "Group"
+ ("OpGroupSMin" 268 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupFMax" 269 "Group"
+ ("OpGroupFMax" 269 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupUMax" 270 "Group"
+ ("OpGroupUMax" 270 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpGroupSMax" 271 "Group"
+ ("OpGroupSMax" 271 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :version "1.0")
-
-(spv-inst "OpReadPipe" 274 "Pipe"
+ ("OpReadPipe" 274 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Pointer") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpWritePipe" 275 "Pipe"
+ ("OpWritePipe" 275 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Pointer") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpReservedReadPipe" 276 "Pipe"
+ ("OpReservedReadPipe" 276 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Reserve Id") ("IdRef" "Index") ("IdRef" "Pointer") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpReservedWritePipe" 277 "Pipe"
+ ("OpReservedWritePipe" 277 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Reserve Id") ("IdRef" "Index") ("IdRef" "Pointer") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpReserveReadPipePackets" 278 "Pipe"
+ ("OpReserveReadPipePackets" 278 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Num Packets") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpReserveWritePipePackets" 279 "Pipe"
+ ("OpReserveWritePipePackets" 279 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Num Packets") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpCommitReadPipe" 280 "Pipe"
+ ("OpCommitReadPipe" 280 "Pipe"
   (("IdRef" "Pipe") ("IdRef" "Reserve Id") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpCommitWritePipe" 281 "Pipe"
+ ("OpCommitWritePipe" 281 "Pipe"
   (("IdRef" "Pipe") ("IdRef" "Reserve Id") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpIsValidReserveId" 282 "Pipe"
+ ("OpIsValidReserveId" 282 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Reserve Id")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpGetNumPipePackets" 283 "Pipe"
+ ("OpGetNumPipePackets" 283 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpGetMaxPipePackets" 284 "Pipe"
+ ("OpGetMaxPipePackets" 284 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpGroupReserveReadPipePackets" 285 "Pipe"
+ ("OpGroupReserveReadPipePackets" 285 "Pipe"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Pipe") ("IdRef" "Num Packets") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpGroupReserveWritePipePackets" 286 "Pipe"
+ ("OpGroupReserveWritePipePackets" 286 "Pipe"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Pipe") ("IdRef" "Num Packets") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpGroupCommitReadPipe" 287 "Pipe"
+ ("OpGroupCommitReadPipe" 287 "Pipe"
   (("IdScope" "Execution") ("IdRef" "Pipe") ("IdRef" "Reserve Id") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpGroupCommitWritePipe" 288 "Pipe"
+ ("OpGroupCommitWritePipe" 288 "Pipe"
   (("IdScope" "Execution") ("IdRef" "Pipe") ("IdRef" "Reserve Id") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("Pipes") :version "1.0")
-
-(spv-inst "OpEnqueueMarker" 291 "Device-Side_Enqueue"
+ ("OpEnqueueMarker" 291 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Queue") ("IdRef" "Num Events") ("IdRef" "Wait Events") ("IdRef" "Ret Event")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpEnqueueKernel" 292 "Device-Side_Enqueue"
+ ("OpEnqueueKernel" 292 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Queue") ("IdRef" "Flags") ("IdRef" "ND Range") ("IdRef" "Num Events") ("IdRef" "Wait Events") ("IdRef" "Ret Event") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align") ("IdRef" "Local Size" :*)) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpGetKernelNDrangeSubGroupCount" 293 "Device-Side_Enqueue"
+ ("OpGetKernelNDrangeSubGroupCount" 293 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "ND Range") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpGetKernelNDrangeMaxSubGroupSize" 294 "Device-Side_Enqueue"
+ ("OpGetKernelNDrangeMaxSubGroupSize" 294 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "ND Range") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpGetKernelWorkGroupSize" 295 "Device-Side_Enqueue"
+ ("OpGetKernelWorkGroupSize" 295 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpGetKernelPreferredWorkGroupSizeMultiple" 296 "Device-Side_Enqueue"
+ ("OpGetKernelPreferredWorkGroupSizeMultiple" 296 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpRetainEvent" 297 "Device-Side_Enqueue"
+ ("OpRetainEvent" 297 "Device-Side_Enqueue"
   (("IdRef" "Event")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpReleaseEvent" 298 "Device-Side_Enqueue"
+ ("OpReleaseEvent" 298 "Device-Side_Enqueue"
   (("IdRef" "Event")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpCreateUserEvent" 299 "Device-Side_Enqueue"
+ ("OpCreateUserEvent" 299 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpIsValidEvent" 300 "Device-Side_Enqueue"
+ ("OpIsValidEvent" 300 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Event")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpSetUserEventStatus" 301 "Device-Side_Enqueue"
+ ("OpSetUserEventStatus" 301 "Device-Side_Enqueue"
   (("IdRef" "Event") ("IdRef" "Status")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpCaptureEventProfilingInfo" 302 "Device-Side_Enqueue"
+ ("OpCaptureEventProfilingInfo" 302 "Device-Side_Enqueue"
   (("IdRef" "Event") ("IdRef" "Profiling Info") ("IdRef" "Value")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpGetDefaultQueue" 303 "Device-Side_Enqueue"
+ ("OpGetDefaultQueue" 303 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpBuildNDRange" 304 "Device-Side_Enqueue"
+ ("OpBuildNDRange" 304 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "GlobalWorkSize") ("IdRef" "LocalWorkSize") ("IdRef" "GlobalWorkOffset")) :caps ("DeviceEnqueue") :version "1.0")
-
-(spv-inst "OpImageSparseSampleImplicitLod" 305 "Image"
+ ("OpImageSparseSampleImplicitLod" 305 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseSampleExplicitLod" 306 "Image"
+ ("OpImageSparseSampleExplicitLod" 306 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands")) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseSampleDrefImplicitLod" 307 "Image"
+ ("OpImageSparseSampleDrefImplicitLod" 307 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseSampleDrefExplicitLod" 308 "Image"
+ ("OpImageSparseSampleDrefExplicitLod" 308 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands")) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseSampleProjImplicitLod" 309 "Image"
+ ("OpImageSparseSampleProjImplicitLod" 309 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "None")
-
-(spv-inst "OpImageSparseSampleProjExplicitLod" 310 "Image"
+ ("OpImageSparseSampleProjExplicitLod" 310 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("ImageOperands")) :caps ("SparseResidency") :version "None")
-
-(spv-inst "OpImageSparseSampleProjDrefImplicitLod" 311 "Image"
+ ("OpImageSparseSampleProjDrefImplicitLod" 311 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "None")
-
-(spv-inst "OpImageSparseSampleProjDrefExplicitLod" 312 "Image"
+ ("OpImageSparseSampleProjDrefExplicitLod" 312 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands")) :caps ("SparseResidency") :version "None")
-
-(spv-inst "OpImageSparseFetch" 313 "Image"
+ ("OpImageSparseFetch" 313 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseGather" 314 "Image"
+ ("OpImageSparseGather" 314 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "Component") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseDrefGather" 315 "Image"
+ ("OpImageSparseDrefGather" 315 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "D~ref~") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpImageSparseTexelsResident" 316 "Image"
+ ("OpImageSparseTexelsResident" 316 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Resident Code")) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpNoLine" 317 "Debug"
+ ("OpNoLine" 317 "Debug"
   () :version "1.0")
-
-(spv-inst "OpAtomicFlagTestAndSet" 318 "Atomic"
+ ("OpAtomicFlagTestAndSet" 318 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpAtomicFlagClear" 319 "Atomic"
+ ("OpAtomicFlagClear" 319 "Atomic"
   (("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :caps ("Kernel") :version "1.0")
-
-(spv-inst "OpImageSparseRead" 320 "Image"
+ ("OpImageSparseRead" 320 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("ImageOperands" nil :?)) :caps ("SparseResidency") :version "1.0")
-
-(spv-inst "OpSizeOf" 321 "Miscellaneous"
+ ("OpSizeOf" 321 "Miscellaneous"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("Addresses") :version "1.1")
-
-(spv-inst "OpTypePipeStorage" 322 "Type-Declaration"
+ ("OpTypePipeStorage" 322 "Type-Declaration"
   (("IdResult")) :caps ("PipeStorage") :version "1.1")
-
-(spv-inst "OpConstantPipeStorage" 323 "Pipe"
+ ("OpConstantPipeStorage" 323 "Pipe"
   (("IdResultType") ("IdResult") ("LiteralInteger" "Packet Size") ("LiteralInteger" "Packet Alignment") ("LiteralInteger" "Capacity")) :caps ("PipeStorage") :version "1.1")
-
-(spv-inst "OpCreatePipeFromPipeStorage" 324 "Pipe"
+ ("OpCreatePipeFromPipeStorage" 324 "Pipe"
   (("IdResultType") ("IdResult") ("IdRef" "Pipe Storage")) :caps ("PipeStorage") :version "1.1")
-
-(spv-inst "OpGetKernelLocalSizeForSubgroupCount" 325 "Device-Side_Enqueue"
+ ("OpGetKernelLocalSizeForSubgroupCount" 325 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Subgroup Count") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align")) :caps ("SubgroupDispatch") :version "1.1")
-
-(spv-inst "OpGetKernelMaxNumSubgroups" 326 "Device-Side_Enqueue"
+ ("OpGetKernelMaxNumSubgroups" 326 "Device-Side_Enqueue"
   (("IdResultType") ("IdResult") ("IdRef" "Invoke") ("IdRef" "Param") ("IdRef" "Param Size") ("IdRef" "Param Align")) :caps ("SubgroupDispatch") :version "1.1")
-
-(spv-inst "OpTypeNamedBarrier" 327 "Type-Declaration"
+ ("OpTypeNamedBarrier" 327 "Type-Declaration"
   (("IdResult")) :caps ("NamedBarrier") :version "1.1")
-
-(spv-inst "OpNamedBarrierInitialize" 328 "Barrier"
+ ("OpNamedBarrierInitialize" 328 "Barrier"
   (("IdResultType") ("IdResult") ("IdRef" "Subgroup Count")) :caps ("NamedBarrier") :version "1.1")
-
-(spv-inst "OpMemoryNamedBarrier" 329 "Barrier"
+ ("OpMemoryNamedBarrier" 329 "Barrier"
   (("IdRef" "Named Barrier") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :caps ("NamedBarrier") :version "1.1")
-
-(spv-inst "OpModuleProcessed" 330 "Debug"
+ ("OpModuleProcessed" 330 "Debug"
   (("LiteralString" "Process")) :version "1.1")
-
-(spv-inst "OpExecutionModeId" 331 "Mode-Setting"
+ ("OpExecutionModeId" 331 "Mode-Setting"
   (("IdRef" "Entry Point") ("ExecutionMode" "Mode")) :version "1.2")
-
-(spv-inst "OpDecorateId" 332 "Annotation"
+ ("OpDecorateId" 332 "Annotation"
   (("IdRef" "Target") ("Decoration")) :exts ("SPV_GOOGLE_hlsl_functionality1") :version "1.2")
-
-(spv-inst "OpGroupNonUniformElect" 333 "Non-Uniform"
+ ("OpGroupNonUniformElect" 333 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution")) :caps ("GroupNonUniform") :version "1.3")
-
-(spv-inst "OpGroupNonUniformAll" 334 "Non-Uniform"
+ ("OpGroupNonUniformAll" 334 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Predicate")) :caps ("GroupNonUniformVote") :version "1.3")
-
-(spv-inst "OpGroupNonUniformAny" 335 "Non-Uniform"
+ ("OpGroupNonUniformAny" 335 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Predicate")) :caps ("GroupNonUniformVote") :version "1.3")
-
-(spv-inst "OpGroupNonUniformAllEqual" 336 "Non-Uniform"
+ ("OpGroupNonUniformAllEqual" 336 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value")) :caps ("GroupNonUniformVote") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBroadcast" 337 "Non-Uniform"
+ ("OpGroupNonUniformBroadcast" 337 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Invocation Id")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBroadcastFirst" 338 "Non-Uniform"
+ ("OpGroupNonUniformBroadcastFirst" 338 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBallot" 339 "Non-Uniform"
+ ("OpGroupNonUniformBallot" 339 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Predicate")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformInverseBallot" 340 "Non-Uniform"
+ ("OpGroupNonUniformInverseBallot" 340 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBallotBitExtract" 341 "Non-Uniform"
+ ("OpGroupNonUniformBallotBitExtract" 341 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Index")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBallotBitCount" 342 "Non-Uniform"
+ ("OpGroupNonUniformBallotBitCount" 342 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBallotFindLSB" 343 "Non-Uniform"
+ ("OpGroupNonUniformBallotFindLSB" 343 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBallotFindMSB" 344 "Non-Uniform"
+ ("OpGroupNonUniformBallotFindMSB" 344 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value")) :caps ("GroupNonUniformBallot") :version "1.3")
-
-(spv-inst "OpGroupNonUniformShuffle" 345 "Non-Uniform"
+ ("OpGroupNonUniformShuffle" 345 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Invocation Id")) :caps ("GroupNonUniformShuffle") :version "1.3")
-
-(spv-inst "OpGroupNonUniformShuffleXor" 346 "Non-Uniform"
+ ("OpGroupNonUniformShuffleXor" 346 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Mask")) :caps ("GroupNonUniformShuffle") :version "1.3")
-
-(spv-inst "OpGroupNonUniformShuffleUp" 347 "Non-Uniform"
+ ("OpGroupNonUniformShuffleUp" 347 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Delta")) :caps ("GroupNonUniformShuffleRelative") :version "1.3")
-
-(spv-inst "OpGroupNonUniformShuffleDown" 348 "Non-Uniform"
+ ("OpGroupNonUniformShuffleDown" 348 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Delta")) :caps ("GroupNonUniformShuffleRelative") :version "1.3")
-
-(spv-inst "OpGroupNonUniformIAdd" 349 "Non-Uniform"
+ ("OpGroupNonUniformIAdd" 349 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformFAdd" 350 "Non-Uniform"
+ ("OpGroupNonUniformFAdd" 350 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformIMul" 351 "Non-Uniform"
+ ("OpGroupNonUniformIMul" 351 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformFMul" 352 "Non-Uniform"
+ ("OpGroupNonUniformFMul" 352 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformSMin" 353 "Non-Uniform"
+ ("OpGroupNonUniformSMin" 353 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformUMin" 354 "Non-Uniform"
+ ("OpGroupNonUniformUMin" 354 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformFMin" 355 "Non-Uniform"
+ ("OpGroupNonUniformFMin" 355 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformSMax" 356 "Non-Uniform"
+ ("OpGroupNonUniformSMax" 356 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformUMax" 357 "Non-Uniform"
+ ("OpGroupNonUniformUMax" 357 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformFMax" 358 "Non-Uniform"
+ ("OpGroupNonUniformFMax" 358 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBitwiseAnd" 359 "Non-Uniform"
+ ("OpGroupNonUniformBitwiseAnd" 359 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBitwiseOr" 360 "Non-Uniform"
+ ("OpGroupNonUniformBitwiseOr" 360 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformBitwiseXor" 361 "Non-Uniform"
+ ("OpGroupNonUniformBitwiseXor" 361 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformLogicalAnd" 362 "Non-Uniform"
+ ("OpGroupNonUniformLogicalAnd" 362 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformLogicalOr" 363 "Non-Uniform"
+ ("OpGroupNonUniformLogicalOr" 363 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformLogicalXor" 364 "Non-Uniform"
+ ("OpGroupNonUniformLogicalXor" 364 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "Value") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformArithmetic" "GroupNonUniformClustered" "GroupNonUniformPartitionedEXT") :version "1.3")
-
-(spv-inst "OpGroupNonUniformQuadBroadcast" 365 "Non-Uniform"
+ ("OpGroupNonUniformQuadBroadcast" 365 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Index")) :caps ("GroupNonUniformQuad") :version "1.3")
-
-(spv-inst "OpGroupNonUniformQuadSwap" 366 "Non-Uniform"
+ ("OpGroupNonUniformQuadSwap" 366 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Direction")) :caps ("GroupNonUniformQuad") :version "1.3")
-
-(spv-inst "OpCopyLogical" 400 "Composite"
+ ("OpCopyLogical" 400 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :version "1.4")
-
-(spv-inst "OpPtrEqual" 401 "Memory"
+ ("OpPtrEqual" 401 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.4")
-
-(spv-inst "OpPtrNotEqual" 402 "Memory"
+ ("OpPtrNotEqual" 402 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :version "1.4")
-
-(spv-inst "OpPtrDiff" 403 "Memory"
+ ("OpPtrDiff" 403 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("Addresses" "VariablePointers" "VariablePointersStorageBuffer") :version "1.4")
-
-(spv-inst "OpColorAttachmentReadEXT" 4160 "Image"
+ ("OpColorAttachmentReadEXT" 4160 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Attachment") ("IdRef" "Sample" :?)) :caps ("TileImageColorReadAccessEXT") :version "None")
-
-(spv-inst "OpDepthAttachmentReadEXT" 4161 "Image"
+ ("OpDepthAttachmentReadEXT" 4161 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sample" :?)) :caps ("TileImageDepthReadAccessEXT") :version "None")
-
-(spv-inst "OpStencilAttachmentReadEXT" 4162 "Image"
+ ("OpStencilAttachmentReadEXT" 4162 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sample" :?)) :caps ("TileImageStencilReadAccessEXT") :version "None")
-
-(spv-inst "OpTypeTensorARM" 4163 "Type-Declaration"
+ ("OpTypeTensorARM" 4163 "Type-Declaration"
   (("IdResult") ("IdRef" "Element Type") ("IdRef" "Rank" :?) ("IdRef" "Shape" :?)) :caps ("TensorsARM") :version "None")
-
-(spv-inst "OpTensorReadARM" 4164 "Tensor"
+ ("OpTensorReadARM" 4164 "Tensor"
   (("IdResultType") ("IdResult") ("IdRef" "Tensor") ("IdRef" "Coordinates") ("TensorOperands" nil :?)) :caps ("TensorsARM") :version "None")
-
-(spv-inst "OpTensorWriteARM" 4165 "Tensor"
+ ("OpTensorWriteARM" 4165 "Tensor"
   (("IdRef" "Tensor") ("IdRef" "Coordinates") ("IdRef" "Object") ("TensorOperands" nil :?)) :caps ("TensorsARM") :version "None")
-
-(spv-inst "OpTensorQuerySizeARM" 4166 "Tensor"
+ ("OpTensorQuerySizeARM" 4166 "Tensor"
   (("IdResultType") ("IdResult") ("IdRef" "Tensor") ("IdRef" "Dimension")) :caps ("TensorsARM") :version "None")
-
-(spv-inst "OpGraphConstantARM" 4181 "Graph"
+ ("OpGraphConstantARM" 4181 "Graph"
   (("IdResultType") ("IdResult") ("LiteralInteger" "GraphConstantID")) :caps ("GraphARM") :version "None")
-
-(spv-inst "OpGraphEntryPointARM" 4182 "Graph"
+ ("OpGraphEntryPointARM" 4182 "Graph"
   (("IdRef" "Graph") ("LiteralString" "Name") ("IdRef" "Interface" :*)) :caps ("GraphARM") :version "None")
-
-(spv-inst "OpGraphARM" 4183 "Graph"
+ ("OpGraphARM" 4183 "Graph"
   (("IdResultType") ("IdResult")) :caps ("GraphARM") :version "None")
-
-(spv-inst "OpGraphInputARM" 4184 "Graph"
+ ("OpGraphInputARM" 4184 "Graph"
   (("IdResultType") ("IdResult") ("IdRef" "InputIndex") ("IdRef" "ElementIndex" :*)) :caps ("GraphARM") :version "None")
-
-(spv-inst "OpGraphSetOutputARM" 4185 "Graph"
+ ("OpGraphSetOutputARM" 4185 "Graph"
   (("IdRef" "Value") ("IdRef" "OutputIndex") ("IdRef" "ElementIndex" :*)) :caps ("GraphARM") :version "None")
-
-(spv-inst "OpGraphEndARM" 4186 "Graph"
+ ("OpGraphEndARM" 4186 "Graph"
   () :caps ("GraphARM") :version "None")
-
-(spv-inst "OpTypeGraphARM" 4190 "Type-Declaration"
+ ("OpTypeGraphARM" 4190 "Type-Declaration"
   (("IdResult") ("LiteralInteger" "NumInputs") ("IdRef" "InOutTypes" :*)) :caps ("GraphARM") :version "None")
-
-(spv-inst "OpBitcastExtractEXT" 4195 "Conversion"
+ ("OpBitcastExtractEXT" 4195 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Offset")) :caps ("BitcastExtractEXT") :version "None")
-
-(spv-inst "OpTerminateInvocation" 4416 "Control-Flow"
+ ("OpTerminateInvocation" 4416 "Control-Flow"
   () :caps ("Shader") :exts ("SPV_KHR_terminate_invocation") :version "1.6")
-
-(spv-inst "OpTypeUntypedPointerKHR" 4417 "Type-Declaration"
+ ("OpTypeUntypedPointerKHR" 4417 "Type-Declaration"
   (("IdResult") ("StorageClass")) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpUntypedVariableKHR" 4418 "Memory"
+ ("OpUntypedVariableKHR" 4418 "Memory"
   (("IdResultType") ("IdResult") ("StorageClass") ("IdRef" "Data Type" :?) ("IdRef" "Initializer" :?)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpUntypedAccessChainKHR" 4419 "Memory"
+ ("OpUntypedAccessChainKHR" 4419 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base Type") ("IdRef" "Base") ("IdRef" "Indexes" :*)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpUntypedInBoundsAccessChainKHR" 4420 "Memory"
+ ("OpUntypedInBoundsAccessChainKHR" 4420 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base Type") ("IdRef" "Base") ("IdRef" "Indexes" :*)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpSubgroupBallotKHR" 4421 "Group"
+ ("OpSubgroupBallotKHR" 4421 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Predicate")) :caps ("SubgroupBallotKHR") :exts ("SPV_KHR_shader_ballot") :version "None")
-
-(spv-inst "OpSubgroupFirstInvocationKHR" 4422 "Group"
+ ("OpSubgroupFirstInvocationKHR" 4422 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("SubgroupBallotKHR") :exts ("SPV_KHR_shader_ballot") :version "None")
-
-(spv-inst "OpUntypedPtrAccessChainKHR" 4423 "Memory"
+ ("OpUntypedPtrAccessChainKHR" 4423 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base Type") ("IdRef" "Base") ("IdRef" "Element") ("IdRef" "Indexes" :*)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpUntypedInBoundsPtrAccessChainKHR" 4424 "Memory"
+ ("OpUntypedInBoundsPtrAccessChainKHR" 4424 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base Type") ("IdRef" "Base") ("IdRef" "Element") ("IdRef" "Indexes" :*)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpUntypedArrayLengthKHR" 4425 "Memory"
+ ("OpUntypedArrayLengthKHR" 4425 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Structure") ("IdRef" "Pointer") ("LiteralInteger" "Array member")) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpUntypedPrefetchKHR" 4426 "Memory"
+ ("OpUntypedPrefetchKHR" 4426 "Memory"
   (("IdRef" "Pointer Type") ("IdRef" "Num Bytes") ("IdRef" "RW" :?) ("IdRef" "Locality" :?) ("IdRef" "Cache Type" :?)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpFmaKHR" 4427 "Arithmetic"
+ ("OpFmaKHR" 4427 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2") ("IdRef" "Operand 3")) :caps ("FMAKHR") :version "None")
-
-(spv-inst "OpSubgroupAllKHR" 4428 "Group"
+ ("OpSubgroupAllKHR" 4428 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Predicate")) :caps ("SubgroupVoteKHR") :exts ("SPV_KHR_subgroup_vote") :version "None")
-
-(spv-inst "OpSubgroupAnyKHR" 4429 "Group"
+ ("OpSubgroupAnyKHR" 4429 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Predicate")) :caps ("SubgroupVoteKHR") :exts ("SPV_KHR_subgroup_vote") :version "None")
-
-(spv-inst "OpSubgroupAllEqualKHR" 4430 "Group"
+ ("OpSubgroupAllEqualKHR" 4430 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Predicate")) :caps ("SubgroupVoteKHR") :exts ("SPV_KHR_subgroup_vote") :version "None")
-
-(spv-inst "OpGroupNonUniformRotateKHR" 4431 "Group"
+ ("OpGroupNonUniformRotateKHR" 4431 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("IdRef" "Value") ("IdRef" "Delta") ("IdRef" "ClusterSize" :?)) :caps ("GroupNonUniformRotateKHR") :version "None")
-
-(spv-inst "OpSubgroupReadInvocationKHR" 4432 "Group"
+ ("OpSubgroupReadInvocationKHR" 4432 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Value") ("IdRef" "Index")) :caps ("SubgroupBallotKHR") :exts ("SPV_KHR_shader_ballot") :version "None")
-
-(spv-inst "OpExtInstWithForwardRefsKHR" 4433 "Extension"
+ ("OpExtInstWithForwardRefsKHR" 4433 "Extension"
   (("IdResultType") ("IdResult") ("IdRef" "Set") ("LiteralExtInstInteger" "Instruction") ("IdRef" "Operand 1, Operand 2, ..." :*)) :exts ("SPV_KHR_relaxed_extended_instruction") :version "None")
-
-(spv-inst "OpUntypedGroupAsyncCopyKHR" 4434 "Group"
+ ("OpUntypedGroupAsyncCopyKHR" 4434 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Execution") ("IdRef" "Destination") ("IdRef" "Source") ("IdRef" "Element Num Bytes") ("IdRef" "Num Elements") ("IdRef" "Stride") ("IdRef" "Event") ("MemoryAccess" "Destination Memory Operands" :?) ("MemoryAccess" "Source Memory Operands" :?)) :caps ("UntypedPointersKHR") :version "None")
-
-(spv-inst "OpTraceRayKHR" 4445 "Reserved"
+ ("OpTraceRayKHR" 4445 "Reserved"
   (("IdRef" "Accel") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Payload")) :caps ("RayTracingKHR") :exts ("SPV_KHR_ray_tracing") :version "None")
-
-(spv-inst "OpExecuteCallableKHR" 4446 "Reserved"
+ ("OpExecuteCallableKHR" 4446 "Reserved"
   (("IdRef" "SBT Index") ("IdRef" "Callable Data")) :caps ("RayTracingKHR") :exts ("SPV_KHR_ray_tracing") :version "None")
-
-(spv-inst "OpConvertUToAccelerationStructureKHR" 4447 "Reserved"
+ ("OpConvertUToAccelerationStructureKHR" 4447 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Accel")) :caps ("RayTracingKHR" "RayQueryKHR") :exts ("SPV_KHR_ray_tracing" "SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpIgnoreIntersectionKHR" 4448 "Reserved"
+ ("OpIgnoreIntersectionKHR" 4448 "Reserved"
   () :caps ("RayTracingKHR") :exts ("SPV_KHR_ray_tracing") :version "None")
-
-(spv-inst "OpTerminateRayKHR" 4449 "Reserved"
+ ("OpTerminateRayKHR" 4449 "Reserved"
   () :caps ("RayTracingKHR") :exts ("SPV_KHR_ray_tracing") :version "None")
-
-(spv-inst "OpSDot" 4450 "Arithmetic"
+ ("OpSDot" 4450 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("PackedVectorFormat" "Packed Vector Format" :?)) :caps ("DotProduct") :exts ("SPV_KHR_integer_dot_product") :aliases ("OpSDotKHR") :version "1.6")
-
-(spv-inst "OpUDot" 4451 "Arithmetic"
+ ("OpUDot" 4451 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("PackedVectorFormat" "Packed Vector Format" :?)) :caps ("DotProduct") :exts ("SPV_KHR_integer_dot_product") :aliases ("OpUDotKHR") :version "1.6")
-
-(spv-inst "OpSUDot" 4452 "Arithmetic"
+ ("OpSUDot" 4452 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("PackedVectorFormat" "Packed Vector Format" :?)) :caps ("DotProduct") :exts ("SPV_KHR_integer_dot_product") :aliases ("OpSUDotKHR") :version "1.6")
-
-(spv-inst "OpSDotAccSat" 4453 "Arithmetic"
+ ("OpSDotAccSat" 4453 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator") ("PackedVectorFormat" "Packed Vector Format" :?)) :caps ("DotProduct") :exts ("SPV_KHR_integer_dot_product") :aliases ("OpSDotAccSatKHR") :version "1.6")
-
-(spv-inst "OpUDotAccSat" 4454 "Arithmetic"
+ ("OpUDotAccSat" 4454 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator") ("PackedVectorFormat" "Packed Vector Format" :?)) :caps ("DotProduct") :exts ("SPV_KHR_integer_dot_product") :aliases ("OpUDotAccSatKHR") :version "1.6")
-
-(spv-inst "OpSUDotAccSat" 4455 "Arithmetic"
+ ("OpSUDotAccSat" 4455 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator") ("PackedVectorFormat" "Packed Vector Format" :?)) :caps ("DotProduct") :exts ("SPV_KHR_integer_dot_product") :aliases ("OpSUDotAccSatKHR") :version "1.6")
-
-(spv-inst "OpTypeCooperativeMatrixKHR" 4456 "Type-Declaration"
+ ("OpTypeCooperativeMatrixKHR" 4456 "Type-Declaration"
   (("IdResult") ("IdRef" "Component Type") ("IdScope" "Scope") ("IdRef" "Rows") ("IdRef" "Columns") ("IdRef" "Use")) :caps ("CooperativeMatrixKHR") :version "None")
-
-(spv-inst "OpCooperativeMatrixLoadKHR" 4457 "Memory"
+ ("OpCooperativeMatrixLoadKHR" 4457 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdRef" "MemoryLayout") ("IdRef" "Stride" :?) ("MemoryAccess" "Memory Operand" :?)) :caps ("CooperativeMatrixKHR") :version "None")
-
-(spv-inst "OpCooperativeMatrixStoreKHR" 4458 "Memory"
+ ("OpCooperativeMatrixStoreKHR" 4458 "Memory"
   (("IdRef" "Pointer") ("IdRef" "Object") ("IdRef" "MemoryLayout") ("IdRef" "Stride" :?) ("MemoryAccess" "Memory Operand" :?)) :caps ("CooperativeMatrixKHR") :version "None")
-
-(spv-inst "OpCooperativeMatrixMulAddKHR" 4459 "Arithmetic"
+ ("OpCooperativeMatrixMulAddKHR" 4459 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("IdRef" "B") ("IdRef" "C") ("CooperativeMatrixOperands" "Cooperative Matrix Operands" :?)) :caps ("CooperativeMatrixKHR") :version "None")
-
-(spv-inst "OpCooperativeMatrixLengthKHR" 4460 "Miscellaneous"
+ ("OpCooperativeMatrixLengthKHR" 4460 "Miscellaneous"
   (("IdResultType") ("IdResult") ("IdRef" "Type")) :caps ("CooperativeMatrixKHR") :version "None")
-
-(spv-inst "OpConstantCompositeReplicateEXT" 4461 "Constant-Creation"
+ ("OpConstantCompositeReplicateEXT" 4461 "Constant-Creation"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("ReplicatedCompositesEXT") :version "None")
-
-(spv-inst "OpSpecConstantCompositeReplicateEXT" 4462 "Constant-Creation"
+ ("OpSpecConstantCompositeReplicateEXT" 4462 "Constant-Creation"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("ReplicatedCompositesEXT") :version "None")
-
-(spv-inst "OpCompositeConstructReplicateEXT" 4463 "Composite"
+ ("OpCompositeConstructReplicateEXT" 4463 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("ReplicatedCompositesEXT") :version "None")
-
-(spv-inst "OpTypeRayQueryKHR" 4472 "Type-Declaration"
+ ("OpTypeRayQueryKHR" 4472 "Type-Declaration"
   (("IdResult")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryInitializeKHR" 4473 "Reserved"
+ ("OpRayQueryInitializeKHR" 4473 "Reserved"
   (("IdRef" "RayQuery") ("IdRef" "Accel") ("IdRef" "RayFlags") ("IdRef" "CullMask") ("IdRef" "RayOrigin") ("IdRef" "RayTMin") ("IdRef" "RayDirection") ("IdRef" "RayTMax")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryTerminateKHR" 4474 "Reserved"
+ ("OpRayQueryTerminateKHR" 4474 "Reserved"
   (("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGenerateIntersectionKHR" 4475 "Reserved"
+ ("OpRayQueryGenerateIntersectionKHR" 4475 "Reserved"
   (("IdRef" "RayQuery") ("IdRef" "HitT")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryConfirmIntersectionKHR" 4476 "Reserved"
+ ("OpRayQueryConfirmIntersectionKHR" 4476 "Reserved"
   (("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryProceedKHR" 4477 "Reserved"
+ ("OpRayQueryProceedKHR" 4477 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionTypeKHR" 4479 "Reserved"
+ ("OpRayQueryGetIntersectionTypeKHR" 4479 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpImageSampleWeightedQCOM" 4480 "Image"
+ ("OpImageSampleWeightedQCOM" 4480 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Texture") ("IdRef" "Coordinates") ("IdRef" "Weights")) :caps ("TextureSampleWeightedQCOM") :version "None")
-
-(spv-inst "OpImageBoxFilterQCOM" 4481 "Image"
+ ("OpImageBoxFilterQCOM" 4481 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Texture") ("IdRef" "Coordinates") ("IdRef" "Box Size")) :caps ("TextureBoxFilterQCOM") :version "None")
-
-(spv-inst "OpImageBlockMatchSSDQCOM" 4482 "Image"
+ ("OpImageBlockMatchSSDQCOM" 4482 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Target") ("IdRef" "Target Coordinates") ("IdRef" "Reference") ("IdRef" "Reference Coordinates") ("IdRef" "Block Size")) :caps ("TextureBlockMatchQCOM") :version "None")
-
-(spv-inst "OpImageBlockMatchSADQCOM" 4483 "Image"
+ ("OpImageBlockMatchSADQCOM" 4483 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Target") ("IdRef" "Target Coordinates") ("IdRef" "Reference") ("IdRef" "Reference Coordinates") ("IdRef" "Block Size")) :caps ("TextureBlockMatchQCOM") :version "None")
-
-(spv-inst "OpBitCastArrayQCOM" 4497 "Conversion"
+ ("OpBitCastArrayQCOM" 4497 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Source Array")) :caps ("CooperativeMatrixConversionQCOM") :version "None")
-
-(spv-inst "OpImageBlockMatchWindowSSDQCOM" 4500 "Image"
+ ("OpImageBlockMatchWindowSSDQCOM" 4500 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Target Sampled Image") ("IdRef" "Target Coordinates") ("IdRef" "Reference Sampled Image") ("IdRef" "Reference Coordinates") ("IdRef" "Block Size")) :caps ("TextureBlockMatch2QCOM") :version "None")
-
-(spv-inst "OpImageBlockMatchWindowSADQCOM" 4501 "Image"
+ ("OpImageBlockMatchWindowSADQCOM" 4501 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Target Sampled Image") ("IdRef" "Target Coordinates") ("IdRef" "Reference Sampled Image") ("IdRef" "Reference Coordinates") ("IdRef" "Block Size")) :caps ("TextureBlockMatch2QCOM") :version "None")
-
-(spv-inst "OpImageBlockMatchGatherSSDQCOM" 4502 "Image"
+ ("OpImageBlockMatchGatherSSDQCOM" 4502 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Target Sampled Image") ("IdRef" "Target Coordinates") ("IdRef" "Reference Sampled Image") ("IdRef" "Reference Coordinates") ("IdRef" "Block Size")) :caps ("TextureBlockMatch2QCOM") :version "None")
-
-(spv-inst "OpImageBlockMatchGatherSADQCOM" 4503 "Image"
+ ("OpImageBlockMatchGatherSADQCOM" 4503 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Target Sampled Image") ("IdRef" "Target Coordinates") ("IdRef" "Reference Sampled Image") ("IdRef" "Reference Coordinates") ("IdRef" "Block Size")) :caps ("TextureBlockMatch2QCOM") :version "None")
-
-(spv-inst "OpBFloat16MulAddQCOM" 4505 "Arithmetic"
+ ("OpBFloat16MulAddQCOM" 4505 "Arithmetic"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2") ("IdRef" "Operand 3")) :caps ("BFloat16MulAddQCOM") :version "None")
-
-(spv-inst "OpCompositeConstructCoopMatQCOM" 4540 "Composite"
+ ("OpCompositeConstructCoopMatQCOM" 4540 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Source Array")) :caps ("CooperativeMatrixConversionQCOM") :version "None")
-
-(spv-inst "OpCompositeExtractCoopMatQCOM" 4541 "Composite"
+ ("OpCompositeExtractCoopMatQCOM" 4541 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Source Cooperative Matrix")) :caps ("CooperativeMatrixConversionQCOM") :version "None")
-
-(spv-inst "OpExtractSubArrayQCOM" 4542 "Composite"
+ ("OpExtractSubArrayQCOM" 4542 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Source Array") ("IdRef" "index")) :caps ("CooperativeMatrixConversionQCOM") :version "None")
-
-(spv-inst "OpImageGatherQCOM" 4545 "Image"
+ ("OpImageGatherQCOM" 4545 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "Component") ("IdRef" "Mode") ("ImageOperands" nil :?)) :caps ("ImageGatherLinearQCOM" "ImageGatherExtendedModesQCOM") :version "None")
-
-(spv-inst "OpGroupIAddNonUniformAMD" 5000 "Group"
+ ("OpGroupIAddNonUniformAMD" 5000 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupFAddNonUniformAMD" 5001 "Group"
+ ("OpGroupFAddNonUniformAMD" 5001 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupFMinNonUniformAMD" 5002 "Group"
+ ("OpGroupFMinNonUniformAMD" 5002 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupUMinNonUniformAMD" 5003 "Group"
+ ("OpGroupUMinNonUniformAMD" 5003 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupSMinNonUniformAMD" 5004 "Group"
+ ("OpGroupSMinNonUniformAMD" 5004 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupFMaxNonUniformAMD" 5005 "Group"
+ ("OpGroupFMaxNonUniformAMD" 5005 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupUMaxNonUniformAMD" 5006 "Group"
+ ("OpGroupUMaxNonUniformAMD" 5006 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpGroupSMaxNonUniformAMD" 5007 "Group"
+ ("OpGroupSMaxNonUniformAMD" 5007 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("Groups") :exts ("SPV_AMD_shader_ballot") :version "None")
-
-(spv-inst "OpFragmentMaskFetchAMD" 5011 "Reserved"
+ ("OpFragmentMaskFetchAMD" 5011 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate")) :caps ("FragmentMaskAMD") :exts ("SPV_AMD_shader_fragment_mask") :version "None")
-
-(spv-inst "OpFragmentFetchAMD" 5012 "Reserved"
+ ("OpFragmentFetchAMD" 5012 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Fragment Index")) :caps ("FragmentMaskAMD") :exts ("SPV_AMD_shader_fragment_mask") :version "None")
-
-(spv-inst "OpReadClockKHR" 5056 "Reserved"
+ ("OpReadClockKHR" 5056 "Reserved"
   (("IdResultType") ("IdResult") ("IdScope" "Scope")) :caps ("ShaderClockKHR") :version "None")
-
-(spv-inst "OpAllocateNodePayloadsAMDX" 5074 "Reserved"
+ ("OpAllocateNodePayloadsAMDX" 5074 "Reserved"
   (("IdResultType") ("IdResult") ("IdScope" "Visibility") ("IdRef" "Payload Count") ("IdRef" "Node Index")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpEnqueueNodePayloadsAMDX" 5075 "Reserved"
+ ("OpEnqueueNodePayloadsAMDX" 5075 "Reserved"
   (("IdRef" "Payload Array")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpTypeNodePayloadArrayAMDX" 5076 "Reserved"
+ ("OpTypeNodePayloadArrayAMDX" 5076 "Reserved"
   (("IdResult") ("IdRef" "Payload Type")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpFinishWritingNodePayloadAMDX" 5078 "Reserved"
+ ("OpFinishWritingNodePayloadAMDX" 5078 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpNodePayloadArrayLengthAMDX" 5090 "Reserved"
+ ("OpNodePayloadArrayLengthAMDX" 5090 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Payload Array")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpIsNodePayloadValidAMDX" 5101 "Reserved"
+ ("OpIsNodePayloadValidAMDX" 5101 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Payload Type") ("IdRef" "Node Index")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpConstantStringAMDX" 5103 "Reserved"
+ ("OpConstantStringAMDX" 5103 "Reserved"
   (("IdResult") ("LiteralString" "Literal String")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpSpecConstantStringAMDX" 5104 "Reserved"
+ ("OpSpecConstantStringAMDX" 5104 "Reserved"
   (("IdResult") ("LiteralString" "Literal String")) :caps ("ShaderEnqueueAMDX") :version "None" :provisional t)
-
-(spv-inst "OpGroupNonUniformQuadAllKHR" 5110 "Non-Uniform"
+ ("OpGroupNonUniformQuadAllKHR" 5110 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdRef" "Predicate")) :caps ("QuadControlKHR") :version "None")
-
-(spv-inst "OpGroupNonUniformQuadAnyKHR" 5111 "Non-Uniform"
+ ("OpGroupNonUniformQuadAnyKHR" 5111 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdRef" "Predicate")) :caps ("QuadControlKHR") :version "None")
-
-(spv-inst "OpTypeBufferEXT" 5115 "Type-Declaration"
+ ("OpTypeBufferEXT" 5115 "Type-Declaration"
   (("IdResult") ("StorageClass")) :caps ("DescriptorHeapEXT") :version "None")
-
-(spv-inst "OpBufferPointerEXT" 5119 "Memory"
+ ("OpBufferPointerEXT" 5119 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Buffer")) :caps ("DescriptorHeapEXT") :version "None")
-
-(spv-inst "OpAbortKHR" 5121 "Control-Flow"
+ ("OpAbortKHR" 5121 "Control-Flow"
   (("IdRef" "Message Type") ("IdRef" "Message'")) :caps ("AbortKHR") :version "None")
-
-(spv-inst "OpUntypedImageTexelPointerEXT" 5126 "Memory"
+ ("OpUntypedImageTexelPointerEXT" 5126 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "ImageType") ("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Sample")) :caps ("DescriptorHeapEXT") :version "None")
-
-(spv-inst "OpMemberDecorateIdEXT" 5127 "Annotation"
+ ("OpMemberDecorateIdEXT" 5127 "Annotation"
   (("IdRef" "Structure Type") ("LiteralInteger" "Member") ("Decoration")) :caps ("DescriptorHeapEXT") :version "None")
-
-(spv-inst "OpConstantSizeOfEXT" 5129 "Constant-Creation"
+ ("OpConstantSizeOfEXT" 5129 "Constant-Creation"
   (("IdResultType") ("IdResult") ("IdRef" "Type")) :caps ("DescriptorHeapEXT") :version "None")
-
-(spv-inst "OpConstantDataKHR" 5147 "Constant-Creation"
+ ("OpConstantDataKHR" 5147 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralInteger" "Data" :*)) :caps ("ConstantDataKHR") :version "None")
-
-(spv-inst "OpSpecConstantDataKHR" 5148 "Constant-Creation"
+ ("OpSpecConstantDataKHR" 5148 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralInteger" "Data" :*)) :caps ("ConstantDataKHR") :version "None")
-
-(spv-inst "OpPoisonKHR" 5158 "Miscellaneous"
+ ("OpPoisonKHR" 5158 "Miscellaneous"
   (("IdResultType") ("IdResult")) :caps ("PoisonFreezeKHR") :version "None" :provisional t)
-
-(spv-inst "OpFreezeKHR" 5159 "Miscellaneous"
+ ("OpFreezeKHR" 5159 "Miscellaneous"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("PoisonFreezeKHR") :version "None" :provisional t)
-
-(spv-inst "OpHitObjectRecordHitMotionNV" 5249 "Reserved"
+ ("OpHitObjectRecordHitMotionNV" 5249 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "InstanceId") ("IdRef" "PrimitiveId") ("IdRef" "GeometryIndex") ("IdRef" "Hit Kind") ("IdRef" "SBT Record Offset") ("IdRef" "SBT Record Stride") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "Current Time") ("IdRef" "HitObject Attributes")) :caps ("ShaderInvocationReorderNV" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectRecordHitWithIndexMotionNV" 5250 "Reserved"
+ ("OpHitObjectRecordHitWithIndexMotionNV" 5250 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "InstanceId") ("IdRef" "PrimitiveId") ("IdRef" "GeometryIndex") ("IdRef" "Hit Kind") ("IdRef" "SBT Record Index") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "Current Time") ("IdRef" "HitObject Attributes")) :caps ("ShaderInvocationReorderNV" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectRecordMissMotionNV" 5251 "Reserved"
+ ("OpHitObjectRecordMissMotionNV" 5251 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "SBT Index") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "Current Time")) :caps ("ShaderInvocationReorderNV" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectGetWorldToObjectNV" 5252 "Reserved"
+ ("OpHitObjectGetWorldToObjectNV" 5252 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetObjectToWorldNV" 5253 "Reserved"
+ ("OpHitObjectGetObjectToWorldNV" 5253 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetObjectRayDirectionNV" 5254 "Reserved"
+ ("OpHitObjectGetObjectRayDirectionNV" 5254 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetObjectRayOriginNV" 5255 "Reserved"
+ ("OpHitObjectGetObjectRayOriginNV" 5255 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectTraceRayMotionNV" 5256 "Reserved"
+ ("OpHitObjectTraceRayMotionNV" 5256 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "RayFlags") ("IdRef" "Cullmask") ("IdRef" "SBT Record Offset") ("IdRef" "SBT Record Stride") ("IdRef" "Miss Index") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "Time") ("IdRef" "Payload")) :caps ("ShaderInvocationReorderNV" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectGetShaderRecordBufferHandleNV" 5257 "Reserved"
+ ("OpHitObjectGetShaderRecordBufferHandleNV" 5257 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetShaderBindingTableRecordIndexNV" 5258 "Reserved"
+ ("OpHitObjectGetShaderBindingTableRecordIndexNV" 5258 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectRecordEmptyNV" 5259 "Reserved"
+ ("OpHitObjectRecordEmptyNV" 5259 "Reserved"
   (("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectTraceRayNV" 5260 "Reserved"
+ ("OpHitObjectTraceRayNV" 5260 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "RayFlags") ("IdRef" "Cullmask") ("IdRef" "SBT Record Offset") ("IdRef" "SBT Record Stride") ("IdRef" "Miss Index") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "Payload")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectRecordHitNV" 5261 "Reserved"
+ ("OpHitObjectRecordHitNV" 5261 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "InstanceId") ("IdRef" "PrimitiveId") ("IdRef" "GeometryIndex") ("IdRef" "Hit Kind") ("IdRef" "SBT Record Offset") ("IdRef" "SBT Record Stride") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "HitObject Attributes")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectRecordHitWithIndexNV" 5262 "Reserved"
+ ("OpHitObjectRecordHitWithIndexNV" 5262 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "InstanceId") ("IdRef" "PrimitiveId") ("IdRef" "GeometryIndex") ("IdRef" "Hit Kind") ("IdRef" "SBT Record Index") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax") ("IdRef" "HitObject Attributes")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectRecordMissNV" 5263 "Reserved"
+ ("OpHitObjectRecordMissNV" 5263 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "SBT Index") ("IdRef" "Origin") ("IdRef" "TMin") ("IdRef" "Direction") ("IdRef" "TMax")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectExecuteShaderNV" 5264 "Reserved"
+ ("OpHitObjectExecuteShaderNV" 5264 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Payload")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetCurrentTimeNV" 5265 "Reserved"
+ ("OpHitObjectGetCurrentTimeNV" 5265 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetAttributesNV" 5266 "Reserved"
+ ("OpHitObjectGetAttributesNV" 5266 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Hit Object Attribute")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetHitKindNV" 5267 "Reserved"
+ ("OpHitObjectGetHitKindNV" 5267 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetPrimitiveIndexNV" 5268 "Reserved"
+ ("OpHitObjectGetPrimitiveIndexNV" 5268 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetGeometryIndexNV" 5269 "Reserved"
+ ("OpHitObjectGetGeometryIndexNV" 5269 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetInstanceIdNV" 5270 "Reserved"
+ ("OpHitObjectGetInstanceIdNV" 5270 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetInstanceCustomIndexNV" 5271 "Reserved"
+ ("OpHitObjectGetInstanceCustomIndexNV" 5271 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetWorldRayDirectionNV" 5272 "Reserved"
+ ("OpHitObjectGetWorldRayDirectionNV" 5272 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetWorldRayOriginNV" 5273 "Reserved"
+ ("OpHitObjectGetWorldRayOriginNV" 5273 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetRayTMaxNV" 5274 "Reserved"
+ ("OpHitObjectGetRayTMaxNV" 5274 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectGetRayTMinNV" 5275 "Reserved"
+ ("OpHitObjectGetRayTMinNV" 5275 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectIsEmptyNV" 5276 "Reserved"
+ ("OpHitObjectIsEmptyNV" 5276 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectIsHitNV" 5277 "Reserved"
+ ("OpHitObjectIsHitNV" 5277 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpHitObjectIsMissNV" 5278 "Reserved"
+ ("OpHitObjectIsMissNV" 5278 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpReorderThreadWithHitObjectNV" 5279 "Reserved"
+ ("OpReorderThreadWithHitObjectNV" 5279 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Hint" :?) ("IdRef" "Bits" :?)) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpReorderThreadWithHintNV" 5280 "Reserved"
+ ("OpReorderThreadWithHintNV" 5280 "Reserved"
   (("IdRef" "Hint") ("IdRef" "Bits")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpTypeHitObjectNV" 5281 "Type-Declaration"
+ ("OpTypeHitObjectNV" 5281 "Type-Declaration"
   (("IdResult")) :caps ("ShaderInvocationReorderNV") :version "None")
-
-(spv-inst "OpImageSampleFootprintNV" 5283 "Image"
+ ("OpImageSampleFootprintNV" 5283 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Sampled Image") ("IdRef" "Coordinate") ("IdRef" "Granularity") ("IdRef" "Coarse") ("ImageOperands" nil :?)) :caps ("ImageFootprintNV") :exts ("SPV_NV_shader_image_footprint") :version "None")
-
-(spv-inst "OpTypeVectorIdEXT" 5288 "Type-Declaration"
+ ("OpTypeVectorIdEXT" 5288 "Type-Declaration"
   (("IdResult") ("IdRef" "Component Type") ("IdRef" "Component Count")) :caps ("CooperativeVectorNV" "LongVectorEXT") :aliases ("OpTypeCooperativeVectorNV") :version "None")
-
-(spv-inst "OpCooperativeVectorMatrixMulNV" 5289 "Reserved"
+ ("OpCooperativeVectorMatrixMulNV" 5289 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("IdRef" "InputInterpretation") ("IdRef" "Matrix") ("IdRef" "MatrixOffset") ("IdRef" "MatrixInterpretation") ("IdRef" "M") ("IdRef" "K") ("IdRef" "MemoryLayout") ("IdRef" "Transpose") ("IdRef" "MatrixStride" :?) ("CooperativeMatrixOperands" nil :?)) :caps ("CooperativeVectorNV") :version "None")
-
-(spv-inst "OpCooperativeVectorOuterProductAccumulateNV" 5290 "Reserved"
+ ("OpCooperativeVectorOuterProductAccumulateNV" 5290 "Reserved"
   (("IdRef" "Pointer") ("IdRef" "Offset") ("IdRef" "A") ("IdRef" "B") ("IdRef" "MemoryLayout") ("IdRef" "MatrixInterpretation") ("IdRef" "MatrixStride" :?)) :caps ("CooperativeVectorTrainingNV") :version "None")
-
-(spv-inst "OpCooperativeVectorReduceSumAccumulateNV" 5291 "Reserved"
+ ("OpCooperativeVectorReduceSumAccumulateNV" 5291 "Reserved"
   (("IdRef" "Pointer") ("IdRef" "Offset") ("IdRef" "V")) :caps ("CooperativeVectorTrainingNV") :version "None")
-
-(spv-inst "OpCooperativeVectorMatrixMulAddNV" 5292 "Reserved"
+ ("OpCooperativeVectorMatrixMulAddNV" 5292 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("IdRef" "InputInterpretation") ("IdRef" "Matrix") ("IdRef" "MatrixOffset") ("IdRef" "MatrixInterpretation") ("IdRef" "Bias") ("IdRef" "BiasOffset") ("IdRef" "BiasInterpretation") ("IdRef" "M") ("IdRef" "K") ("IdRef" "MemoryLayout") ("IdRef" "Transpose") ("IdRef" "MatrixStride" :?) ("CooperativeMatrixOperands" nil :?)) :caps ("CooperativeVectorNV") :version "None")
-
-(spv-inst "OpCooperativeMatrixConvertUseEXT" 5293 "Conversion"
+ ("OpCooperativeMatrixConvertUseEXT" 5293 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix")) :caps ("CooperativeMatrixConversionsEXT" "CooperativeMatrixConversionsNV") :aliases ("OpCooperativeMatrixConvertNV") :version "None")
-
-(spv-inst "OpEmitMeshTasksEXT" 5294 "Reserved"
+ ("OpEmitMeshTasksEXT" 5294 "Reserved"
   (("IdRef" "Group Count X") ("IdRef" "Group Count Y") ("IdRef" "Group Count Z") ("IdRef" "Payload" :?)) :caps ("MeshShadingEXT") :version "None")
-
-(spv-inst "OpSetMeshOutputsEXT" 5295 "Reserved"
+ ("OpSetMeshOutputsEXT" 5295 "Reserved"
   (("IdRef" "Vertex Count") ("IdRef" "Primitive Count")) :caps ("MeshShadingEXT") :version "None")
-
-(spv-inst "OpGroupNonUniformPartitionEXT" 5296 "Non-Uniform"
+ ("OpGroupNonUniformPartitionEXT" 5296 "Non-Uniform"
   (("IdResultType") ("IdResult") ("IdRef" "Value")) :caps ("GroupNonUniformPartitionedEXT") :aliases ("OpGroupNonUniformPartitionNV") :version "None")
-
-(spv-inst "OpWritePackedPrimitiveIndices4x8NV" 5299 "Reserved"
+ ("OpWritePackedPrimitiveIndices4x8NV" 5299 "Reserved"
   (("IdRef" "Index Offset") ("IdRef" "Packed Indices")) :caps ("MeshShadingNV") :exts ("SPV_NV_mesh_shader") :version "None")
-
-(spv-inst "OpFetchMicroTriangleVertexPositionNV" 5300 "Reserved"
+ ("OpFetchMicroTriangleVertexPositionNV" 5300 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Accel") ("IdRef" "Instance Id") ("IdRef" "Geometry Index") ("IdRef" "Primitive Index") ("IdRef" "Barycentric")) :caps ("DisplacementMicromapNV") :version "None")
-
-(spv-inst "OpFetchMicroTriangleVertexBarycentricNV" 5301 "Reserved"
+ ("OpFetchMicroTriangleVertexBarycentricNV" 5301 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Accel") ("IdRef" "Instance Id") ("IdRef" "Geometry Index") ("IdRef" "Primitive Index") ("IdRef" "Barycentric")) :caps ("DisplacementMicromapNV") :version "None")
-
-(spv-inst "OpCooperativeVectorLoadNV" 5302 "Memory"
+ ("OpCooperativeVectorLoadNV" 5302 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdRef" "Offset") ("MemoryAccess" nil :?)) :caps ("CooperativeVectorNV") :version "None")
-
-(spv-inst "OpCooperativeVectorStoreNV" 5303 "Memory"
+ ("OpCooperativeVectorStoreNV" 5303 "Memory"
   (("IdRef" "Pointer") ("IdRef" "Offset") ("IdRef" "Object") ("MemoryAccess" nil :?)) :caps ("CooperativeVectorNV") :version "None")
-
-(spv-inst "OpHitObjectRecordFromQueryEXT" 5304 "Reserved"
+ ("OpHitObjectRecordFromQueryEXT" 5304 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Ray Query") ("IdRef" "SBT Record Index") ("IdRef" "Hit Object Attributes") ("IdRef" "Hit Kind" :?)) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectRecordMissEXT" 5305 "Reserved"
+ ("OpHitObjectRecordMissEXT" 5305 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Ray Flags") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectRecordMissMotionEXT" 5306 "Reserved"
+ ("OpHitObjectRecordMissMotionEXT" 5306 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Ray Flags") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Current Time")) :caps ("ShaderInvocationReorderEXT" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectGetIntersectionTriangleVertexPositionsEXT" 5307 "Reserved"
+ ("OpHitObjectGetIntersectionTriangleVertexPositionsEXT" 5307 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetRayFlagsEXT" 5308 "Reserved"
+ ("OpHitObjectGetRayFlagsEXT" 5308 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectSetShaderBindingTableRecordIndexEXT" 5309 "Reserved"
+ ("OpHitObjectSetShaderBindingTableRecordIndexEXT" 5309 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "SBT Record Index")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectReorderExecuteShaderEXT" 5310 "Reserved"
+ ("OpHitObjectReorderExecuteShaderEXT" 5310 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Payload") ("IdRef" "Hint" :?) ("IdRef" "Bits" :?)) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectTraceReorderExecuteEXT" 5311 "Reserved"
+ ("OpHitObjectTraceReorderExecuteEXT" 5311 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Payload") ("IdRef" "Hint" :?) ("IdRef" "Bits" :?)) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectTraceMotionReorderExecuteEXT" 5312 "Reserved"
+ ("OpHitObjectTraceMotionReorderExecuteEXT" 5312 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Current Time") ("IdRef" "Payload") ("IdRef" "Hint" :?) ("IdRef" "Bits" :?)) :caps ("ShaderInvocationReorderEXT" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpTypeHitObjectEXT" 5313 "Type-Declaration"
+ ("OpTypeHitObjectEXT" 5313 "Type-Declaration"
   (("IdResult")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpReorderThreadWithHintEXT" 5314 "Reserved"
+ ("OpReorderThreadWithHintEXT" 5314 "Reserved"
   (("IdRef" "Hint") ("IdRef" "Bits")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpReorderThreadWithHitObjectEXT" 5315 "Reserved"
+ ("OpReorderThreadWithHitObjectEXT" 5315 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Hint" :?) ("IdRef" "Bits" :?)) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectTraceRayEXT" 5316 "Reserved"
+ ("OpHitObjectTraceRayEXT" 5316 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Payload")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectTraceRayMotionEXT" 5317 "Reserved"
+ ("OpHitObjectTraceRayMotionEXT" 5317 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Acceleration Structure") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Current Time") ("IdRef" "Payload")) :caps ("ShaderInvocationReorderEXT" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectRecordEmptyEXT" 5318 "Reserved"
+ ("OpHitObjectRecordEmptyEXT" 5318 "Reserved"
   (("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectExecuteShaderEXT" 5319 "Reserved"
+ ("OpHitObjectExecuteShaderEXT" 5319 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Payload")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetCurrentTimeEXT" 5320 "Reserved"
+ ("OpHitObjectGetCurrentTimeEXT" 5320 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT" "RayTracingMotionBlurNV") :version "None")
-
-(spv-inst "OpHitObjectGetAttributesEXT" 5321 "Reserved"
+ ("OpHitObjectGetAttributesEXT" 5321 "Reserved"
   (("IdRef" "Hit Object") ("IdRef" "Hit Object Attribute")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetHitKindEXT" 5322 "Reserved"
+ ("OpHitObjectGetHitKindEXT" 5322 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetPrimitiveIndexEXT" 5323 "Reserved"
+ ("OpHitObjectGetPrimitiveIndexEXT" 5323 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetGeometryIndexEXT" 5324 "Reserved"
+ ("OpHitObjectGetGeometryIndexEXT" 5324 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetInstanceIdEXT" 5325 "Reserved"
+ ("OpHitObjectGetInstanceIdEXT" 5325 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetInstanceCustomIndexEXT" 5326 "Reserved"
+ ("OpHitObjectGetInstanceCustomIndexEXT" 5326 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetObjectRayOriginEXT" 5327 "Reserved"
+ ("OpHitObjectGetObjectRayOriginEXT" 5327 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetObjectRayDirectionEXT" 5328 "Reserved"
+ ("OpHitObjectGetObjectRayDirectionEXT" 5328 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetWorldRayDirectionEXT" 5329 "Reserved"
+ ("OpHitObjectGetWorldRayDirectionEXT" 5329 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetWorldRayOriginEXT" 5330 "Reserved"
+ ("OpHitObjectGetWorldRayOriginEXT" 5330 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetObjectToWorldEXT" 5331 "Reserved"
+ ("OpHitObjectGetObjectToWorldEXT" 5331 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetWorldToObjectEXT" 5332 "Reserved"
+ ("OpHitObjectGetWorldToObjectEXT" 5332 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetRayTMaxEXT" 5333 "Reserved"
+ ("OpHitObjectGetRayTMaxEXT" 5333 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpReportIntersectionKHR" 5334 "Reserved"
+ ("OpReportIntersectionKHR" 5334 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit") ("IdRef" "HitKind")) :caps ("RayTracingNV" "RayTracingKHR") :exts ("SPV_NV_ray_tracing" "SPV_KHR_ray_tracing") :aliases ("OpReportIntersectionNV") :version "None")
-
-(spv-inst "OpIgnoreIntersectionNV" 5335 "Reserved"
+ ("OpIgnoreIntersectionNV" 5335 "Reserved"
   () :caps ("RayTracingNV") :exts ("SPV_NV_ray_tracing") :version "None")
-
-(spv-inst "OpTerminateRayNV" 5336 "Reserved"
+ ("OpTerminateRayNV" 5336 "Reserved"
   () :caps ("RayTracingNV") :exts ("SPV_NV_ray_tracing") :version "None")
-
-(spv-inst "OpTraceNV" 5337 "Reserved"
+ ("OpTraceNV" 5337 "Reserved"
   (("IdRef" "Accel") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "PayloadId")) :caps ("RayTracingNV") :exts ("SPV_NV_ray_tracing") :version "None")
-
-(spv-inst "OpTraceMotionNV" 5338 "Reserved"
+ ("OpTraceMotionNV" 5338 "Reserved"
   (("IdRef" "Accel") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Time") ("IdRef" "PayloadId")) :caps ("RayTracingMotionBlurNV") :exts ("SPV_NV_ray_tracing_motion_blur") :version "None")
-
-(spv-inst "OpTraceRayMotionNV" 5339 "Reserved"
+ ("OpTraceRayMotionNV" 5339 "Reserved"
   (("IdRef" "Accel") ("IdRef" "Ray Flags") ("IdRef" "Cull Mask") ("IdRef" "SBT Offset") ("IdRef" "SBT Stride") ("IdRef" "Miss Index") ("IdRef" "Ray Origin") ("IdRef" "Ray Tmin") ("IdRef" "Ray Direction") ("IdRef" "Ray Tmax") ("IdRef" "Time") ("IdRef" "Payload")) :caps ("RayTracingMotionBlurNV") :exts ("SPV_NV_ray_tracing_motion_blur") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionTriangleVertexPositionsKHR" 5340 "Reserved"
+ ("OpRayQueryGetIntersectionTriangleVertexPositionsKHR" 5340 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryPositionFetchKHR") :version "None")
-
-(spv-inst "OpTypeAccelerationStructureKHR" 5341 "Type-Declaration"
+ ("OpTypeAccelerationStructureKHR" 5341 "Type-Declaration"
   (("IdResult")) :caps ("RayTracingNV" "RayTracingKHR" "RayQueryKHR" "DisplacementMicromapNV") :exts ("SPV_NV_ray_tracing" "SPV_KHR_ray_tracing" "SPV_KHR_ray_query" "SPV_NV_displacement_micromap") :aliases ("OpTypeAccelerationStructureNV") :version "None")
-
-(spv-inst "OpExecuteCallableNV" 5344 "Reserved"
+ ("OpExecuteCallableNV" 5344 "Reserved"
   (("IdRef" "SBT Index") ("IdRef" "Callable DataId")) :caps ("RayTracingNV") :exts ("SPV_NV_ray_tracing") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionClusterIdNV" 5345 "Reserved"
+ ("OpRayQueryGetIntersectionClusterIdNV" 5345 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingClusterAccelerationStructureNV") :aliases ("OpRayQueryGetClusterIdNV") :version "None")
-
-(spv-inst "OpHitObjectGetClusterIdNV" 5346 "Reserved"
+ ("OpHitObjectGetClusterIdNV" 5346 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingClusterAccelerationStructureNV") :version "None")
-
-(spv-inst "OpHitObjectGetRayTMinEXT" 5347 "Reserved"
+ ("OpHitObjectGetRayTMinEXT" 5347 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetShaderBindingTableRecordIndexEXT" 5348 "Reserved"
+ ("OpHitObjectGetShaderBindingTableRecordIndexEXT" 5348 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectGetShaderRecordBufferHandleEXT" 5349 "Reserved"
+ ("OpHitObjectGetShaderRecordBufferHandleEXT" 5349 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectIsEmptyEXT" 5350 "Reserved"
+ ("OpHitObjectIsEmptyEXT" 5350 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectIsHitEXT" 5351 "Reserved"
+ ("OpHitObjectIsHitEXT" 5351 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpHitObjectIsMissEXT" 5352 "Reserved"
+ ("OpHitObjectIsMissEXT" 5352 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("ShaderInvocationReorderEXT") :version "None")
-
-(spv-inst "OpTypeCooperativeMatrixNV" 5358 "Type-Declaration"
+ ("OpTypeCooperativeMatrixNV" 5358 "Type-Declaration"
   (("IdResult") ("IdRef" "Component Type") ("IdScope" "Execution") ("IdRef" "Rows") ("IdRef" "Columns")) :caps ("CooperativeMatrixNV") :exts ("SPV_NV_cooperative_matrix") :version "None")
-
-(spv-inst "OpCooperativeMatrixLoadNV" 5359 "Reserved"
+ ("OpCooperativeMatrixLoadNV" 5359 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdRef" "Stride") ("IdRef" "Column Major") ("MemoryAccess" nil :?)) :caps ("CooperativeMatrixNV") :exts ("SPV_NV_cooperative_matrix") :version "None")
-
-(spv-inst "OpCooperativeMatrixStoreNV" 5360 "Reserved"
+ ("OpCooperativeMatrixStoreNV" 5360 "Reserved"
   (("IdRef" "Pointer") ("IdRef" "Object") ("IdRef" "Stride") ("IdRef" "Column Major") ("MemoryAccess" nil :?)) :caps ("CooperativeMatrixNV") :exts ("SPV_NV_cooperative_matrix") :version "None")
-
-(spv-inst "OpCooperativeMatrixMulAddNV" 5361 "Reserved"
+ ("OpCooperativeMatrixMulAddNV" 5361 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("IdRef" "B") ("IdRef" "C")) :caps ("CooperativeMatrixNV") :exts ("SPV_NV_cooperative_matrix") :version "None")
-
-(spv-inst "OpCooperativeMatrixLengthNV" 5362 "Reserved"
+ ("OpCooperativeMatrixLengthNV" 5362 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Type")) :caps ("CooperativeMatrixNV") :exts ("SPV_NV_cooperative_matrix") :version "None")
-
-(spv-inst "OpCooperativeMatrixGetCoordinateEXT" 5363 "Miscellaneous"
+ ("OpCooperativeMatrixGetCoordinateEXT" 5363 "Miscellaneous"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix") ("IdRef" "Index")) :caps ("CooperativeMatrixGetCoordinateEXT") :version "None")
-
-(spv-inst "OpBeginInvocationInterlockEXT" 5364 "Reserved"
+ ("OpBeginInvocationInterlockEXT" 5364 "Reserved"
   () :caps ("FragmentShaderSampleInterlockEXT" "FragmentShaderPixelInterlockEXT" "FragmentShaderShadingRateInterlockEXT") :exts ("SPV_EXT_fragment_shader_interlock") :version "None")
-
-(spv-inst "OpEndInvocationInterlockEXT" 5365 "Reserved"
+ ("OpEndInvocationInterlockEXT" 5365 "Reserved"
   () :caps ("FragmentShaderSampleInterlockEXT" "FragmentShaderPixelInterlockEXT" "FragmentShaderShadingRateInterlockEXT") :exts ("SPV_EXT_fragment_shader_interlock") :version "None")
-
-(spv-inst "OpCooperativeMatrixReduceEXT" 5366 "Function"
+ ("OpCooperativeMatrixReduceEXT" 5366 "Function"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix") ("CooperativeMatrixReduce" "Reduce") ("IdRef" "CombineFunc")) :caps ("CooperativeMatrixReductionsEXT") :aliases ("OpCooperativeMatrixReduceNV") :version "None")
-
-(spv-inst "OpCooperativeMatrixLoadTensorNV" 5367 "Memory"
+ ("OpCooperativeMatrixLoadTensorNV" 5367 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdRef" "Object") ("IdRef" "TensorLayout") ("MemoryAccess" "Memory Operand") ("TensorAddressingOperands" "Tensor Addressing Operands")) :caps ("CooperativeMatrixTensorAddressingNV") :version "None")
-
-(spv-inst "OpCooperativeMatrixStoreTensorNV" 5368 "Memory"
+ ("OpCooperativeMatrixStoreTensorNV" 5368 "Memory"
   (("IdRef" "Pointer") ("IdRef" "Object") ("IdRef" "TensorLayout") ("MemoryAccess" "Memory Operand") ("TensorAddressingOperands" "Tensor Addressing Operands")) :caps ("CooperativeMatrixTensorAddressingNV") :version "None")
-
-(spv-inst "OpCooperativeMatrixPerElementOpEXT" 5369 "Function"
+ ("OpCooperativeMatrixPerElementOpEXT" 5369 "Function"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix") ("IdRef" "Func") ("IdRef" "Operands" :*)) :caps ("CooperativeMatrixPerElementOperationsEXT") :aliases ("OpCooperativeMatrixPerElementOpNV") :version "None")
-
-(spv-inst "OpTypeTensorLayoutNV" 5370 "Type-Declaration"
+ ("OpTypeTensorLayoutNV" 5370 "Type-Declaration"
   (("IdResult") ("IdRef" "Dim") ("IdRef" "ClampMode")) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTypeTensorViewNV" 5371 "Type-Declaration"
+ ("OpTypeTensorViewNV" 5371 "Type-Declaration"
   (("IdResult") ("IdRef" "Dim") ("IdRef" "HasDimensions") ("IdRef" "p" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpCreateTensorLayoutNV" 5372 "Reserved"
+ ("OpCreateTensorLayoutNV" 5372 "Reserved"
   (("IdResultType") ("IdResult")) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorLayoutSetDimensionNV" 5373 "Reserved"
+ ("OpTensorLayoutSetDimensionNV" 5373 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorLayout") ("IdRef" "Dim" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorLayoutSetStrideNV" 5374 "Reserved"
+ ("OpTensorLayoutSetStrideNV" 5374 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorLayout") ("IdRef" "Stride" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorLayoutSliceNV" 5375 "Reserved"
+ ("OpTensorLayoutSliceNV" 5375 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorLayout") ("IdRef" "Operands" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorLayoutSetClampValueNV" 5376 "Reserved"
+ ("OpTensorLayoutSetClampValueNV" 5376 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorLayout") ("IdRef" "Value")) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpCreateTensorViewNV" 5377 "Reserved"
+ ("OpCreateTensorViewNV" 5377 "Reserved"
   (("IdResultType") ("IdResult")) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorViewSetDimensionNV" 5378 "Reserved"
+ ("OpTensorViewSetDimensionNV" 5378 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorView") ("IdRef" "Dim" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorViewSetStrideNV" 5379 "Reserved"
+ ("OpTensorViewSetStrideNV" 5379 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorView") ("IdRef" "Stride" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpDemoteToHelperInvocation" 5380 "Control-Flow"
+ ("OpDemoteToHelperInvocation" 5380 "Control-Flow"
   () :caps ("DemoteToHelperInvocation") :aliases ("OpDemoteToHelperInvocationEXT") :version "1.6")
-
-(spv-inst "OpIsHelperInvocationEXT" 5381 "Reserved"
+ ("OpIsHelperInvocationEXT" 5381 "Reserved"
   (("IdResultType") ("IdResult")) :caps ("DemoteToHelperInvocation") :exts ("SPV_EXT_demote_to_helper_invocation") :version "None")
-
-(spv-inst "OpTensorViewSetClipNV" 5382 "Reserved"
+ ("OpTensorViewSetClipNV" 5382 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorView") ("IdRef" "ClipRowOffset") ("IdRef" "ClipRowSpan") ("IdRef" "ClipColOffset") ("IdRef" "ClipColSpan")) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpTensorLayoutSetBlockSizeNV" 5384 "Reserved"
+ ("OpTensorLayoutSetBlockSizeNV" 5384 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "TensorLayout") ("IdRef" "BlockSize" :*)) :caps ("TensorAddressingNV") :version "None")
-
-(spv-inst "OpCooperativeMatrixTransposeNV" 5390 "Conversion"
+ ("OpCooperativeMatrixTransposeNV" 5390 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Matrix")) :caps ("CooperativeMatrixConversionsNV") :version "None")
-
-(spv-inst "OpConvertUToImageNV" 5391 "Reserved"
+ ("OpConvertUToImageNV" 5391 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpConvertUToSamplerNV" 5392 "Reserved"
+ ("OpConvertUToSamplerNV" 5392 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpConvertImageToUNV" 5393 "Reserved"
+ ("OpConvertImageToUNV" 5393 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpConvertSamplerToUNV" 5394 "Reserved"
+ ("OpConvertSamplerToUNV" 5394 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpConvertUToSampledImageNV" 5395 "Reserved"
+ ("OpConvertUToSampledImageNV" 5395 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpConvertSampledImageToUNV" 5396 "Reserved"
+ ("OpConvertSampledImageToUNV" 5396 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpSamplerImageAddressingModeNV" 5397 "Reserved"
+ ("OpSamplerImageAddressingModeNV" 5397 "Reserved"
   (("LiteralInteger" "Bit Width")) :caps ("BindlessTextureNV") :version "None")
-
-(spv-inst "OpRawAccessChainNV" 5398 "Memory"
+ ("OpRawAccessChainNV" 5398 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Base") ("IdRef" "Byte stride") ("IdRef" "Element index") ("IdRef" "Byte offset") ("RawAccessChainOperands" nil :?)) :caps ("RawAccessChainsNV") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionSpherePositionNV" 5427 "Reserved"
+ ("OpRayQueryGetIntersectionSpherePositionNV" 5427 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingSpheresGeometryNV") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionSphereRadiusNV" 5428 "Reserved"
+ ("OpRayQueryGetIntersectionSphereRadiusNV" 5428 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingSpheresGeometryNV") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionLSSPositionsNV" 5429 "Reserved"
+ ("OpRayQueryGetIntersectionLSSPositionsNV" 5429 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionLSSRadiiNV" 5430 "Reserved"
+ ("OpRayQueryGetIntersectionLSSRadiiNV" 5430 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionLSSHitValueNV" 5431 "Reserved"
+ ("OpRayQueryGetIntersectionLSSHitValueNV" 5431 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpHitObjectGetSpherePositionNV" 5432 "Reserved"
+ ("OpHitObjectGetSpherePositionNV" 5432 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingSpheresGeometryNV") :version "None")
-
-(spv-inst "OpHitObjectGetSphereRadiusNV" 5433 "Reserved"
+ ("OpHitObjectGetSphereRadiusNV" 5433 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingSpheresGeometryNV") :version "None")
-
-(spv-inst "OpHitObjectGetLSSPositionsNV" 5434 "Reserved"
+ ("OpHitObjectGetLSSPositionsNV" 5434 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpHitObjectGetLSSRadiiNV" 5435 "Reserved"
+ ("OpHitObjectGetLSSRadiiNV" 5435 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpHitObjectIsSphereHitNV" 5436 "Reserved"
+ ("OpHitObjectIsSphereHitNV" 5436 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingSpheresGeometryNV") :version "None")
-
-(spv-inst "OpHitObjectIsLSSHitNV" 5437 "Reserved"
+ ("OpHitObjectIsLSSHitNV" 5437 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Hit Object")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpRayQueryIsSphereHitNV" 5438 "Reserved"
+ ("OpRayQueryIsSphereHitNV" 5438 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingSpheresGeometryNV") :version "None")
-
-(spv-inst "OpRayQueryIsLSSHitNV" 5439 "Reserved"
+ ("OpRayQueryIsLSSHitNV" 5439 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayTracingLinearSweptSpheresGeometryNV") :version "None")
-
-(spv-inst "OpSubgroupShuffleINTEL" 5571 "Group"
+ ("OpSubgroupShuffleINTEL" 5571 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Data") ("IdRef" "InvocationId")) :caps ("SubgroupShuffleINTEL") :version "None")
-
-(spv-inst "OpSubgroupShuffleDownINTEL" 5572 "Group"
+ ("OpSubgroupShuffleDownINTEL" 5572 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Current") ("IdRef" "Next") ("IdRef" "Delta")) :caps ("SubgroupShuffleINTEL") :version "None")
-
-(spv-inst "OpSubgroupShuffleUpINTEL" 5573 "Group"
+ ("OpSubgroupShuffleUpINTEL" 5573 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Previous") ("IdRef" "Current") ("IdRef" "Delta")) :caps ("SubgroupShuffleINTEL") :version "None")
-
-(spv-inst "OpSubgroupShuffleXorINTEL" 5574 "Group"
+ ("OpSubgroupShuffleXorINTEL" 5574 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Data") ("IdRef" "Value")) :caps ("SubgroupShuffleINTEL") :version "None")
-
-(spv-inst "OpSubgroupBlockReadINTEL" 5575 "Group"
+ ("OpSubgroupBlockReadINTEL" 5575 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Ptr")) :caps ("SubgroupBufferBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroupBlockWriteINTEL" 5576 "Group"
+ ("OpSubgroupBlockWriteINTEL" 5576 "Group"
   (("IdRef" "Ptr") ("IdRef" "Data")) :caps ("SubgroupBufferBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroupImageBlockReadINTEL" 5577 "Group"
+ ("OpSubgroupImageBlockReadINTEL" 5577 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate")) :caps ("SubgroupImageBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroupImageBlockWriteINTEL" 5578 "Group"
+ ("OpSubgroupImageBlockWriteINTEL" 5578 "Group"
   (("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Data")) :caps ("SubgroupImageBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroupImageMediaBlockReadINTEL" 5580 "Group"
+ ("OpSubgroupImageMediaBlockReadINTEL" 5580 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Width") ("IdRef" "Height")) :caps ("SubgroupImageMediaBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroupImageMediaBlockWriteINTEL" 5581 "Group"
+ ("OpSubgroupImageMediaBlockWriteINTEL" 5581 "Group"
   (("IdRef" "Image") ("IdRef" "Coordinate") ("IdRef" "Width") ("IdRef" "Height") ("IdRef" "Data")) :caps ("SubgroupImageMediaBlockIOINTEL") :version "None")
-
-(spv-inst "OpUCountLeadingZerosINTEL" 5585 "Reserved"
+ ("OpUCountLeadingZerosINTEL" 5585 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpUCountTrailingZerosINTEL" 5586 "Reserved"
+ ("OpUCountTrailingZerosINTEL" 5586 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpAbsISubINTEL" 5587 "Reserved"
+ ("OpAbsISubINTEL" 5587 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpAbsUSubINTEL" 5588 "Reserved"
+ ("OpAbsUSubINTEL" 5588 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpIAddSatINTEL" 5589 "Reserved"
+ ("OpIAddSatINTEL" 5589 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpUAddSatINTEL" 5590 "Reserved"
+ ("OpUAddSatINTEL" 5590 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpIAverageINTEL" 5591 "Reserved"
+ ("OpIAverageINTEL" 5591 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpUAverageINTEL" 5592 "Reserved"
+ ("OpUAverageINTEL" 5592 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpIAverageRoundedINTEL" 5593 "Reserved"
+ ("OpIAverageRoundedINTEL" 5593 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpUAverageRoundedINTEL" 5594 "Reserved"
+ ("OpUAverageRoundedINTEL" 5594 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpISubSatINTEL" 5595 "Reserved"
+ ("OpISubSatINTEL" 5595 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpUSubSatINTEL" 5596 "Reserved"
+ ("OpUSubSatINTEL" 5596 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpIMul32x16INTEL" 5597 "Reserved"
+ ("OpIMul32x16INTEL" 5597 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpUMul32x16INTEL" 5598 "Reserved"
+ ("OpUMul32x16INTEL" 5598 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1") ("IdRef" "Operand 2")) :caps ("IntegerFunctions2INTEL") :version "None")
-
-(spv-inst "OpConstantFunctionPointerINTEL" 5600 "@exclude"
+ ("OpConstantFunctionPointerINTEL" 5600 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Function")) :caps ("FunctionPointersINTEL") :exts ("SPV_INTEL_function_pointers") :version "None")
-
-(spv-inst "OpFunctionPointerCallINTEL" 5601 "@exclude"
+ ("OpFunctionPointerCallINTEL" 5601 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Operand 1" :*)) :caps ("FunctionPointersINTEL") :exts ("SPV_INTEL_function_pointers") :version "None")
-
-(spv-inst "OpAsmTargetINTEL" 5609 "@exclude"
+ ("OpAsmTargetINTEL" 5609 "@exclude"
   (("IdResult") ("LiteralString" "Asm target")) :caps ("AsmINTEL") :version "None")
-
-(spv-inst "OpAsmINTEL" 5610 "@exclude"
+ ("OpAsmINTEL" 5610 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Asm type") ("IdRef" "Target") ("LiteralString" "Asm instructions") ("LiteralString" "Constraints")) :caps ("AsmINTEL") :version "None")
-
-(spv-inst "OpAsmCallINTEL" 5611 "@exclude"
+ ("OpAsmCallINTEL" 5611 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Asm") ("IdRef" "Argument" :*)) :caps ("AsmINTEL") :version "None")
-
-(spv-inst "OpAtomicFMinEXT" 5614 "Atomic"
+ ("OpAtomicFMinEXT" 5614 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :caps ("AtomicFloat16MinMaxEXT" "AtomicFloat32MinMaxEXT" "AtomicFloat64MinMaxEXT" "AtomicFloat16VectorNV") :version "None")
-
-(spv-inst "OpAtomicFMaxEXT" 5615 "Atomic"
+ ("OpAtomicFMaxEXT" 5615 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :caps ("AtomicFloat16MinMaxEXT" "AtomicFloat32MinMaxEXT" "AtomicFloat64MinMaxEXT" "AtomicFloat16VectorNV") :version "None")
-
-(spv-inst "OpAssumeTrueKHR" 5630 "Miscellaneous"
+ ("OpAssumeTrueKHR" 5630 "Miscellaneous"
   (("IdRef" "Condition")) :caps ("ExpectAssumeKHR") :exts ("SPV_KHR_expect_assume") :version "None")
-
-(spv-inst "OpExpectKHR" 5631 "Miscellaneous"
+ ("OpExpectKHR" 5631 "Miscellaneous"
   (("IdResultType") ("IdResult") ("IdRef" "Value") ("IdRef" "ExpectedValue")) :caps ("ExpectAssumeKHR") :exts ("SPV_KHR_expect_assume") :version "None")
-
-(spv-inst "OpDecorateString" 5632 "Annotation"
+ ("OpDecorateString" 5632 "Annotation"
   (("IdRef" "Target") ("Decoration")) :exts ("SPV_GOOGLE_decorate_string" "SPV_GOOGLE_hlsl_functionality1") :aliases ("OpDecorateStringGOOGLE") :version "1.4")
-
-(spv-inst "OpMemberDecorateString" 5633 "Annotation"
+ ("OpMemberDecorateString" 5633 "Annotation"
   (("IdRef" "Struct Type") ("LiteralInteger" "Member") ("Decoration")) :exts ("SPV_GOOGLE_decorate_string" "SPV_GOOGLE_hlsl_functionality1") :aliases ("OpMemberDecorateStringGOOGLE") :version "1.4")
-
-(spv-inst "OpVmeImageINTEL" 5699 "@exclude"
+ ("OpVmeImageINTEL" 5699 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Image Type") ("IdRef" "Sampler")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeVmeImageINTEL" 5700 "@exclude"
+ ("OpTypeVmeImageINTEL" 5700 "@exclude"
   (("IdResult") ("IdRef" "Image Type")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcImePayloadINTEL" 5701 "@exclude"
+ ("OpTypeAvcImePayloadINTEL" 5701 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcRefPayloadINTEL" 5702 "@exclude"
+ ("OpTypeAvcRefPayloadINTEL" 5702 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcSicPayloadINTEL" 5703 "@exclude"
+ ("OpTypeAvcSicPayloadINTEL" 5703 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcMcePayloadINTEL" 5704 "@exclude"
+ ("OpTypeAvcMcePayloadINTEL" 5704 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcMceResultINTEL" 5705 "@exclude"
+ ("OpTypeAvcMceResultINTEL" 5705 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcImeResultINTEL" 5706 "@exclude"
+ ("OpTypeAvcImeResultINTEL" 5706 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcImeResultSingleReferenceStreamoutINTEL" 5707 "@exclude"
+ ("OpTypeAvcImeResultSingleReferenceStreamoutINTEL" 5707 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcImeResultDualReferenceStreamoutINTEL" 5708 "@exclude"
+ ("OpTypeAvcImeResultDualReferenceStreamoutINTEL" 5708 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcImeSingleReferenceStreaminINTEL" 5709 "@exclude"
+ ("OpTypeAvcImeSingleReferenceStreaminINTEL" 5709 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcImeDualReferenceStreaminINTEL" 5710 "@exclude"
+ ("OpTypeAvcImeDualReferenceStreaminINTEL" 5710 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcRefResultINTEL" 5711 "@exclude"
+ ("OpTypeAvcRefResultINTEL" 5711 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpTypeAvcSicResultINTEL" 5712 "@exclude"
+ ("OpTypeAvcSicResultINTEL" 5712 "@exclude"
   (("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultInterBaseMultiReferencePenaltyINTEL" 5713 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultInterBaseMultiReferencePenaltyINTEL" 5713 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Slice Type") ("IdRef" "Qp")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetInterBaseMultiReferencePenaltyINTEL" 5714 "@exclude"
+ ("OpSubgroupAvcMceSetInterBaseMultiReferencePenaltyINTEL" 5714 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Reference Base Penalty") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultInterShapePenaltyINTEL" 5715 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultInterShapePenaltyINTEL" 5715 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Slice Type") ("IdRef" "Qp")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetInterShapePenaltyINTEL" 5716 "@exclude"
+ ("OpSubgroupAvcMceSetInterShapePenaltyINTEL" 5716 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Packed Shape Penalty") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultInterDirectionPenaltyINTEL" 5717 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultInterDirectionPenaltyINTEL" 5717 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Slice Type") ("IdRef" "Qp")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetInterDirectionPenaltyINTEL" 5718 "@exclude"
+ ("OpSubgroupAvcMceSetInterDirectionPenaltyINTEL" 5718 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Direction Cost") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultIntraLumaShapePenaltyINTEL" 5719 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultIntraLumaShapePenaltyINTEL" 5719 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Slice Type") ("IdRef" "Qp")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultInterMotionVectorCostTableINTEL" 5720 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultInterMotionVectorCostTableINTEL" 5720 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Slice Type") ("IdRef" "Qp")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultHighPenaltyCostTableINTEL" 5721 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultHighPenaltyCostTableINTEL" 5721 "@exclude"
   (("IdResultType") ("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultMediumPenaltyCostTableINTEL" 5722 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultMediumPenaltyCostTableINTEL" 5722 "@exclude"
   (("IdResultType") ("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultLowPenaltyCostTableINTEL" 5723 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultLowPenaltyCostTableINTEL" 5723 "@exclude"
   (("IdResultType") ("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetMotionVectorCostFunctionINTEL" 5724 "@exclude"
+ ("OpSubgroupAvcMceSetMotionVectorCostFunctionINTEL" 5724 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Packed Cost Center Delta") ("IdRef" "Packed Cost Table") ("IdRef" "Cost Precision") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultIntraLumaModePenaltyINTEL" 5725 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultIntraLumaModePenaltyINTEL" 5725 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Slice Type") ("IdRef" "Qp")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultNonDcLumaIntraPenaltyINTEL" 5726 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultNonDcLumaIntraPenaltyINTEL" 5726 "@exclude"
   (("IdResultType") ("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetDefaultIntraChromaModeBasePenaltyINTEL" 5727 "@exclude"
+ ("OpSubgroupAvcMceGetDefaultIntraChromaModeBasePenaltyINTEL" 5727 "@exclude"
   (("IdResultType") ("IdResult")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationChromaINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetAcOnlyHaarINTEL" 5728 "@exclude"
+ ("OpSubgroupAvcMceSetAcOnlyHaarINTEL" 5728 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetSourceInterlacedFieldPolarityINTEL" 5729 "@exclude"
+ ("OpSubgroupAvcMceSetSourceInterlacedFieldPolarityINTEL" 5729 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Source Field Polarity") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetSingleReferenceInterlacedFieldPolarityINTEL" 5730 "@exclude"
+ ("OpSubgroupAvcMceSetSingleReferenceInterlacedFieldPolarityINTEL" 5730 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Reference Field Polarity") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceSetDualReferenceInterlacedFieldPolaritiesINTEL" 5731 "@exclude"
+ ("OpSubgroupAvcMceSetDualReferenceInterlacedFieldPolaritiesINTEL" 5731 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Forward Reference Field Polarity") ("IdRef" "Backward Reference Field Polarity") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceConvertToImePayloadINTEL" 5732 "@exclude"
+ ("OpSubgroupAvcMceConvertToImePayloadINTEL" 5732 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceConvertToImeResultINTEL" 5733 "@exclude"
+ ("OpSubgroupAvcMceConvertToImeResultINTEL" 5733 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceConvertToRefPayloadINTEL" 5734 "@exclude"
+ ("OpSubgroupAvcMceConvertToRefPayloadINTEL" 5734 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceConvertToRefResultINTEL" 5735 "@exclude"
+ ("OpSubgroupAvcMceConvertToRefResultINTEL" 5735 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceConvertToSicPayloadINTEL" 5736 "@exclude"
+ ("OpSubgroupAvcMceConvertToSicPayloadINTEL" 5736 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceConvertToSicResultINTEL" 5737 "@exclude"
+ ("OpSubgroupAvcMceConvertToSicResultINTEL" 5737 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetMotionVectorsINTEL" 5738 "@exclude"
+ ("OpSubgroupAvcMceGetMotionVectorsINTEL" 5738 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterDistortionsINTEL" 5739 "@exclude"
+ ("OpSubgroupAvcMceGetInterDistortionsINTEL" 5739 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetBestInterDistortionsINTEL" 5740 "@exclude"
+ ("OpSubgroupAvcMceGetBestInterDistortionsINTEL" 5740 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterMajorShapeINTEL" 5741 "@exclude"
+ ("OpSubgroupAvcMceGetInterMajorShapeINTEL" 5741 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterMinorShapeINTEL" 5742 "@exclude"
+ ("OpSubgroupAvcMceGetInterMinorShapeINTEL" 5742 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterDirectionsINTEL" 5743 "@exclude"
+ ("OpSubgroupAvcMceGetInterDirectionsINTEL" 5743 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterMotionVectorCountINTEL" 5744 "@exclude"
+ ("OpSubgroupAvcMceGetInterMotionVectorCountINTEL" 5744 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterReferenceIdsINTEL" 5745 "@exclude"
+ ("OpSubgroupAvcMceGetInterReferenceIdsINTEL" 5745 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcMceGetInterReferenceInterlacedFieldPolaritiesINTEL" 5746 "@exclude"
+ ("OpSubgroupAvcMceGetInterReferenceInterlacedFieldPolaritiesINTEL" 5746 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Packed Reference Ids") ("IdRef" "Packed Reference Parameter Field Polarities") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeInitializeINTEL" 5747 "@exclude"
+ ("OpSubgroupAvcImeInitializeINTEL" 5747 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Coord") ("IdRef" "Partition Mask") ("IdRef" "SAD Adjustment")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeSetSingleReferenceINTEL" 5748 "@exclude"
+ ("OpSubgroupAvcImeSetSingleReferenceINTEL" 5748 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Ref Offset") ("IdRef" "Search Window Config") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeSetDualReferenceINTEL" 5749 "@exclude"
+ ("OpSubgroupAvcImeSetDualReferenceINTEL" 5749 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Fwd Ref Offset") ("IdRef" "Bwd Ref Offset") ("IdRef" "Search Window Config") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeRefWindowSizeINTEL" 5750 "@exclude"
+ ("OpSubgroupAvcImeRefWindowSizeINTEL" 5750 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Search Window Config") ("IdRef" "Dual Ref")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeAdjustRefOffsetINTEL" 5751 "@exclude"
+ ("OpSubgroupAvcImeAdjustRefOffsetINTEL" 5751 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Ref Offset") ("IdRef" "Src Coord") ("IdRef" "Ref Window Size") ("IdRef" "Image Size")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeConvertToMcePayloadINTEL" 5752 "@exclude"
+ ("OpSubgroupAvcImeConvertToMcePayloadINTEL" 5752 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeSetMaxMotionVectorCountINTEL" 5753 "@exclude"
+ ("OpSubgroupAvcImeSetMaxMotionVectorCountINTEL" 5753 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Max Motion Vector Count") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeSetUnidirectionalMixDisableINTEL" 5754 "@exclude"
+ ("OpSubgroupAvcImeSetUnidirectionalMixDisableINTEL" 5754 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeSetEarlySearchTerminationThresholdINTEL" 5755 "@exclude"
+ ("OpSubgroupAvcImeSetEarlySearchTerminationThresholdINTEL" 5755 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Threshold") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeSetWeightedSadINTEL" 5756 "@exclude"
+ ("OpSubgroupAvcImeSetWeightedSadINTEL" 5756 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Packed Sad Weights") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithSingleReferenceINTEL" 5757 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithSingleReferenceINTEL" 5757 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithDualReferenceINTEL" 5758 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithDualReferenceINTEL" 5758 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Fwd Ref Image") ("IdRef" "Bwd Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithSingleReferenceStreaminINTEL" 5759 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithSingleReferenceStreaminINTEL" 5759 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Ref Image") ("IdRef" "Payload") ("IdRef" "Streamin Components")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithDualReferenceStreaminINTEL" 5760 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithDualReferenceStreaminINTEL" 5760 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Fwd Ref Image") ("IdRef" "Bwd Ref Image") ("IdRef" "Payload") ("IdRef" "Streamin Components")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithSingleReferenceStreamoutINTEL" 5761 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithSingleReferenceStreamoutINTEL" 5761 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithDualReferenceStreamoutINTEL" 5762 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithDualReferenceStreamoutINTEL" 5762 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Fwd Ref Image") ("IdRef" "Bwd Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithSingleReferenceStreaminoutINTEL" 5763 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithSingleReferenceStreaminoutINTEL" 5763 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Ref Image") ("IdRef" "Payload") ("IdRef" "Streamin Components")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeEvaluateWithDualReferenceStreaminoutINTEL" 5764 "@exclude"
+ ("OpSubgroupAvcImeEvaluateWithDualReferenceStreaminoutINTEL" 5764 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Fwd Ref Image") ("IdRef" "Bwd Ref Image") ("IdRef" "Payload") ("IdRef" "Streamin Components")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeConvertToMceResultINTEL" 5765 "@exclude"
+ ("OpSubgroupAvcImeConvertToMceResultINTEL" 5765 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetSingleReferenceStreaminINTEL" 5766 "@exclude"
+ ("OpSubgroupAvcImeGetSingleReferenceStreaminINTEL" 5766 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetDualReferenceStreaminINTEL" 5767 "@exclude"
+ ("OpSubgroupAvcImeGetDualReferenceStreaminINTEL" 5767 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeStripSingleReferenceStreamoutINTEL" 5768 "@exclude"
+ ("OpSubgroupAvcImeStripSingleReferenceStreamoutINTEL" 5768 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeStripDualReferenceStreamoutINTEL" 5769 "@exclude"
+ ("OpSubgroupAvcImeStripDualReferenceStreamoutINTEL" 5769 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetStreamoutSingleReferenceMajorShapeMotionVectorsINTEL" 5770 "@exclude"
+ ("OpSubgroupAvcImeGetStreamoutSingleReferenceMajorShapeMotionVectorsINTEL" 5770 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload") ("IdRef" "Major Shape")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetStreamoutSingleReferenceMajorShapeDistortionsINTEL" 5771 "@exclude"
+ ("OpSubgroupAvcImeGetStreamoutSingleReferenceMajorShapeDistortionsINTEL" 5771 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload") ("IdRef" "Major Shape")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetStreamoutSingleReferenceMajorShapeReferenceIdsINTEL" 5772 "@exclude"
+ ("OpSubgroupAvcImeGetStreamoutSingleReferenceMajorShapeReferenceIdsINTEL" 5772 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload") ("IdRef" "Major Shape")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetStreamoutDualReferenceMajorShapeMotionVectorsINTEL" 5773 "@exclude"
+ ("OpSubgroupAvcImeGetStreamoutDualReferenceMajorShapeMotionVectorsINTEL" 5773 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload") ("IdRef" "Major Shape") ("IdRef" "Direction")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetStreamoutDualReferenceMajorShapeDistortionsINTEL" 5774 "@exclude"
+ ("OpSubgroupAvcImeGetStreamoutDualReferenceMajorShapeDistortionsINTEL" 5774 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload") ("IdRef" "Major Shape") ("IdRef" "Direction")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetStreamoutDualReferenceMajorShapeReferenceIdsINTEL" 5775 "@exclude"
+ ("OpSubgroupAvcImeGetStreamoutDualReferenceMajorShapeReferenceIdsINTEL" 5775 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload") ("IdRef" "Major Shape") ("IdRef" "Direction")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetBorderReachedINTEL" 5776 "@exclude"
+ ("OpSubgroupAvcImeGetBorderReachedINTEL" 5776 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Image Select") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetTruncatedSearchIndicationINTEL" 5777 "@exclude"
+ ("OpSubgroupAvcImeGetTruncatedSearchIndicationINTEL" 5777 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetUnidirectionalEarlySearchTerminationINTEL" 5778 "@exclude"
+ ("OpSubgroupAvcImeGetUnidirectionalEarlySearchTerminationINTEL" 5778 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetWeightingPatternMinimumMotionVectorINTEL" 5779 "@exclude"
+ ("OpSubgroupAvcImeGetWeightingPatternMinimumMotionVectorINTEL" 5779 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcImeGetWeightingPatternMinimumDistortionINTEL" 5780 "@exclude"
+ ("OpSubgroupAvcImeGetWeightingPatternMinimumDistortionINTEL" 5780 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcFmeInitializeINTEL" 5781 "@exclude"
+ ("OpSubgroupAvcFmeInitializeINTEL" 5781 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Coord") ("IdRef" "Motion Vectors") ("IdRef" "Major Shapes") ("IdRef" "Minor Shapes") ("IdRef" "Direction") ("IdRef" "Pixel Resolution") ("IdRef" "Sad Adjustment")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcBmeInitializeINTEL" 5782 "@exclude"
+ ("OpSubgroupAvcBmeInitializeINTEL" 5782 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Coord") ("IdRef" "Motion Vectors") ("IdRef" "Major Shapes") ("IdRef" "Minor Shapes") ("IdRef" "Direction") ("IdRef" "Pixel Resolution") ("IdRef" "Bidirectional Weight") ("IdRef" "Sad Adjustment")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefConvertToMcePayloadINTEL" 5783 "@exclude"
+ ("OpSubgroupAvcRefConvertToMcePayloadINTEL" 5783 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefSetBidirectionalMixDisableINTEL" 5784 "@exclude"
+ ("OpSubgroupAvcRefSetBidirectionalMixDisableINTEL" 5784 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefSetBilinearFilterEnableINTEL" 5785 "@exclude"
+ ("OpSubgroupAvcRefSetBilinearFilterEnableINTEL" 5785 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefEvaluateWithSingleReferenceINTEL" 5786 "@exclude"
+ ("OpSubgroupAvcRefEvaluateWithSingleReferenceINTEL" 5786 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefEvaluateWithDualReferenceINTEL" 5787 "@exclude"
+ ("OpSubgroupAvcRefEvaluateWithDualReferenceINTEL" 5787 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Fwd Ref Image") ("IdRef" "Bwd Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefEvaluateWithMultiReferenceINTEL" 5788 "@exclude"
+ ("OpSubgroupAvcRefEvaluateWithMultiReferenceINTEL" 5788 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Packed Reference Ids") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefEvaluateWithMultiReferenceInterlacedINTEL" 5789 "@exclude"
+ ("OpSubgroupAvcRefEvaluateWithMultiReferenceInterlacedINTEL" 5789 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Packed Reference Ids") ("IdRef" "Packed Reference Field Polarities") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcRefConvertToMceResultINTEL" 5790 "@exclude"
+ ("OpSubgroupAvcRefConvertToMceResultINTEL" 5790 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicInitializeINTEL" 5791 "@exclude"
+ ("OpSubgroupAvcSicInitializeINTEL" 5791 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Coord")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicConfigureSkcINTEL" 5792 "@exclude"
+ ("OpSubgroupAvcSicConfigureSkcINTEL" 5792 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Skip Block Partition Type") ("IdRef" "Skip Motion Vector Mask") ("IdRef" "Motion Vectors") ("IdRef" "Bidirectional Weight") ("IdRef" "Sad Adjustment") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicConfigureIpeLumaINTEL" 5793 "@exclude"
+ ("OpSubgroupAvcSicConfigureIpeLumaINTEL" 5793 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Luma Intra Partition Mask") ("IdRef" "Intra Neighbour Availabilty") ("IdRef" "Left Edge Luma Pixels") ("IdRef" "Upper Left Corner Luma Pixel") ("IdRef" "Upper Edge Luma Pixels") ("IdRef" "Upper Right Edge Luma Pixels") ("IdRef" "Sad Adjustment") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicConfigureIpeLumaChromaINTEL" 5794 "@exclude"
+ ("OpSubgroupAvcSicConfigureIpeLumaChromaINTEL" 5794 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Luma Intra Partition Mask") ("IdRef" "Intra Neighbour Availabilty") ("IdRef" "Left Edge Luma Pixels") ("IdRef" "Upper Left Corner Luma Pixel") ("IdRef" "Upper Edge Luma Pixels") ("IdRef" "Upper Right Edge Luma Pixels") ("IdRef" "Left Edge Chroma Pixels") ("IdRef" "Upper Left Corner Chroma Pixel") ("IdRef" "Upper Edge Chroma Pixels") ("IdRef" "Sad Adjustment") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationChromaINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetMotionVectorMaskINTEL" 5795 "@exclude"
+ ("OpSubgroupAvcSicGetMotionVectorMaskINTEL" 5795 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Skip Block Partition Type") ("IdRef" "Direction")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicConvertToMcePayloadINTEL" 5796 "@exclude"
+ ("OpSubgroupAvcSicConvertToMcePayloadINTEL" 5796 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicSetIntraLumaShapePenaltyINTEL" 5797 "@exclude"
+ ("OpSubgroupAvcSicSetIntraLumaShapePenaltyINTEL" 5797 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Packed Shape Penalty") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicSetIntraLumaModeCostFunctionINTEL" 5798 "@exclude"
+ ("OpSubgroupAvcSicSetIntraLumaModeCostFunctionINTEL" 5798 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Luma Mode Penalty") ("IdRef" "Luma Packed Neighbor Modes") ("IdRef" "Luma Packed Non Dc Penalty") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicSetIntraChromaModeCostFunctionINTEL" 5799 "@exclude"
+ ("OpSubgroupAvcSicSetIntraChromaModeCostFunctionINTEL" 5799 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Chroma Mode Base Penalty") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationChromaINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicSetBilinearFilterEnableINTEL" 5800 "@exclude"
+ ("OpSubgroupAvcSicSetBilinearFilterEnableINTEL" 5800 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicSetSkcForwardTransformEnableINTEL" 5801 "@exclude"
+ ("OpSubgroupAvcSicSetSkcForwardTransformEnableINTEL" 5801 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Packed Sad Coefficients") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicSetBlockBasedRawSkipSadINTEL" 5802 "@exclude"
+ ("OpSubgroupAvcSicSetBlockBasedRawSkipSadINTEL" 5802 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Block Based Skip Type") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicEvaluateIpeINTEL" 5803 "@exclude"
+ ("OpSubgroupAvcSicEvaluateIpeINTEL" 5803 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicEvaluateWithSingleReferenceINTEL" 5804 "@exclude"
+ ("OpSubgroupAvcSicEvaluateWithSingleReferenceINTEL" 5804 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicEvaluateWithDualReferenceINTEL" 5805 "@exclude"
+ ("OpSubgroupAvcSicEvaluateWithDualReferenceINTEL" 5805 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Fwd Ref Image") ("IdRef" "Bwd Ref Image") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicEvaluateWithMultiReferenceINTEL" 5806 "@exclude"
+ ("OpSubgroupAvcSicEvaluateWithMultiReferenceINTEL" 5806 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Packed Reference Ids") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicEvaluateWithMultiReferenceInterlacedINTEL" 5807 "@exclude"
+ ("OpSubgroupAvcSicEvaluateWithMultiReferenceInterlacedINTEL" 5807 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Src Image") ("IdRef" "Packed Reference Ids") ("IdRef" "Packed Reference Field Polarities") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicConvertToMceResultINTEL" 5808 "@exclude"
+ ("OpSubgroupAvcSicConvertToMceResultINTEL" 5808 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetIpeLumaShapeINTEL" 5809 "@exclude"
+ ("OpSubgroupAvcSicGetIpeLumaShapeINTEL" 5809 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetBestIpeLumaDistortionINTEL" 5810 "@exclude"
+ ("OpSubgroupAvcSicGetBestIpeLumaDistortionINTEL" 5810 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetBestIpeChromaDistortionINTEL" 5811 "@exclude"
+ ("OpSubgroupAvcSicGetBestIpeChromaDistortionINTEL" 5811 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetPackedIpeLumaModesINTEL" 5812 "@exclude"
+ ("OpSubgroupAvcSicGetPackedIpeLumaModesINTEL" 5812 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetIpeChromaModeINTEL" 5813 "@exclude"
+ ("OpSubgroupAvcSicGetIpeChromaModeINTEL" 5813 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationChromaINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetPackedSkcLumaCountThresholdINTEL" 5814 "@exclude"
+ ("OpSubgroupAvcSicGetPackedSkcLumaCountThresholdINTEL" 5814 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetPackedSkcLumaSumThresholdINTEL" 5815 "@exclude"
+ ("OpSubgroupAvcSicGetPackedSkcLumaSumThresholdINTEL" 5815 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL" "SubgroupAvcMotionEstimationIntraINTEL") :version "None")
-
-(spv-inst "OpSubgroupAvcSicGetInterRawSadsINTEL" 5816 "@exclude"
+ ("OpSubgroupAvcSicGetInterRawSadsINTEL" 5816 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Payload")) :caps ("SubgroupAvcMotionEstimationINTEL") :version "None")
-
-(spv-inst "OpVariableLengthArrayINTEL" 5818 "Memory"
+ ("OpVariableLengthArrayINTEL" 5818 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Length")) :caps ("VariableLengthArrayINTEL") :version "None")
-
-(spv-inst "OpSaveMemoryINTEL" 5819 "Memory"
+ ("OpSaveMemoryINTEL" 5819 "Memory"
   (("IdResultType") ("IdResult")) :caps ("VariableLengthArrayINTEL") :version "None")
-
-(spv-inst "OpRestoreMemoryINTEL" 5820 "Memory"
+ ("OpRestoreMemoryINTEL" 5820 "Memory"
   (("IdRef" "Ptr")) :caps ("VariableLengthArrayINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatSinCosPiALTERA" 5840 "@exclude"
+ ("OpArbitraryFloatSinCosPiALTERA" 5840 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "MResult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "RoundingAccuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatSinCosPiINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatCastALTERA" 5841 "@exclude"
+ ("OpArbitraryFloatCastALTERA" 5841 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatCastINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatCastFromIntALTERA" 5842 "@exclude"
+ ("OpArbitraryFloatCastFromIntALTERA" 5842 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Mresult") ("LiteralInteger" "FromSign") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatCastFromIntINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatCastToIntALTERA" 5843 "@exclude"
+ ("OpArbitraryFloatCastToIntALTERA" 5843 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "ToSign") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatCastToIntINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatAddALTERA" 5846 "@exclude"
+ ("OpArbitraryFloatAddALTERA" 5846 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "MResult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatAddINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatSubALTERA" 5847 "@exclude"
+ ("OpArbitraryFloatSubALTERA" 5847 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatSubINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatMulALTERA" 5848 "@exclude"
+ ("OpArbitraryFloatMulALTERA" 5848 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatMulINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatDivALTERA" 5849 "@exclude"
+ ("OpArbitraryFloatDivALTERA" 5849 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatDivINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatGTALTERA" 5850 "@exclude"
+ ("OpArbitraryFloatGTALTERA" 5850 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatGTINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatGEALTERA" 5851 "@exclude"
+ ("OpArbitraryFloatGEALTERA" 5851 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatGEINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatLTALTERA" 5852 "@exclude"
+ ("OpArbitraryFloatLTALTERA" 5852 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatLTINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatLEALTERA" 5853 "@exclude"
+ ("OpArbitraryFloatLEALTERA" 5853 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatLEINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatEQALTERA" 5854 "@exclude"
+ ("OpArbitraryFloatEQALTERA" 5854 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatEQINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatRecipALTERA" 5855 "@exclude"
+ ("OpArbitraryFloatRecipALTERA" 5855 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatRecipINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatRSqrtALTERA" 5856 "@exclude"
+ ("OpArbitraryFloatRSqrtALTERA" 5856 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatRSqrtINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatCbrtALTERA" 5857 "@exclude"
+ ("OpArbitraryFloatCbrtALTERA" 5857 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatCbrtINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatHypotALTERA" 5858 "@exclude"
+ ("OpArbitraryFloatHypotALTERA" 5858 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatHypotINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatSqrtALTERA" 5859 "@exclude"
+ ("OpArbitraryFloatSqrtALTERA" 5859 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :aliases ("OpArbitraryFloatSqrtINTEL") :version "None")
-
-(spv-inst "OpArbitraryFloatLogINTEL" 5860 "@exclude"
+ ("OpArbitraryFloatLogINTEL" 5860 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatLog2INTEL" 5861 "@exclude"
+ ("OpArbitraryFloatLog2INTEL" 5861 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatLog10INTEL" 5862 "@exclude"
+ ("OpArbitraryFloatLog10INTEL" 5862 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatLog1pINTEL" 5863 "@exclude"
+ ("OpArbitraryFloatLog1pINTEL" 5863 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatExpINTEL" 5864 "@exclude"
+ ("OpArbitraryFloatExpINTEL" 5864 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatExp2INTEL" 5865 "@exclude"
+ ("OpArbitraryFloatExp2INTEL" 5865 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatExp10INTEL" 5866 "@exclude"
+ ("OpArbitraryFloatExp10INTEL" 5866 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatExpm1INTEL" 5867 "@exclude"
+ ("OpArbitraryFloatExpm1INTEL" 5867 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatSinINTEL" 5868 "@exclude"
+ ("OpArbitraryFloatSinINTEL" 5868 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatCosINTEL" 5869 "@exclude"
+ ("OpArbitraryFloatCosINTEL" 5869 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatSinCosINTEL" 5870 "@exclude"
+ ("OpArbitraryFloatSinCosINTEL" 5870 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatSinPiINTEL" 5871 "@exclude"
+ ("OpArbitraryFloatSinPiINTEL" 5871 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatCosPiINTEL" 5872 "@exclude"
+ ("OpArbitraryFloatCosPiINTEL" 5872 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatASinINTEL" 5873 "@exclude"
+ ("OpArbitraryFloatASinINTEL" 5873 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatASinPiINTEL" 5874 "@exclude"
+ ("OpArbitraryFloatASinPiINTEL" 5874 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatACosINTEL" 5875 "@exclude"
+ ("OpArbitraryFloatACosINTEL" 5875 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "M1") ("LiteralInteger" "Mout") ("LiteralInteger" "EnableSubnormals") ("LiteralInteger" "RoundingMode") ("LiteralInteger" "RoundingAccuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatACosPiINTEL" 5876 "@exclude"
+ ("OpArbitraryFloatACosPiINTEL" 5876 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatATanINTEL" 5877 "@exclude"
+ ("OpArbitraryFloatATanINTEL" 5877 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatATanPiINTEL" 5878 "@exclude"
+ ("OpArbitraryFloatATanPiINTEL" 5878 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatATan2INTEL" 5879 "@exclude"
+ ("OpArbitraryFloatATan2INTEL" 5879 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatPowINTEL" 5880 "@exclude"
+ ("OpArbitraryFloatPowINTEL" 5880 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatPowRINTEL" 5881 "@exclude"
+ ("OpArbitraryFloatPowRINTEL" 5881 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "Mb") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpArbitraryFloatPowNINTEL" 5882 "@exclude"
+ ("OpArbitraryFloatPowNINTEL" 5882 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("LiteralInteger" "Ma") ("IdRef" "B") ("LiteralInteger" "SignOfB") ("LiteralInteger" "Mresult") ("LiteralInteger" "Subnormal") ("LiteralInteger" "Rounding") ("LiteralInteger" "Accuracy")) :caps ("ArbitraryPrecisionFloatingPointALTERA") :version "None")
-
-(spv-inst "OpLoopControlINTEL" 5887 "Reserved"
+ ("OpLoopControlINTEL" 5887 "Reserved"
   (("LiteralInteger" "Loop Control Parameters" :*)) :caps ("UnstructuredLoopControlsINTEL") :exts ("SPV_INTEL_unstructured_loop_controls") :version "None")
-
-(spv-inst "OpAliasDomainDeclINTEL" 5911 "@exclude"
+ ("OpAliasDomainDeclINTEL" 5911 "@exclude"
   (("IdResult") ("IdRef" "Name" :?)) :caps ("MemoryAccessAliasingINTEL") :exts ("SPV_INTEL_memory_access_aliasing") :version "None")
-
-(spv-inst "OpAliasScopeDeclINTEL" 5912 "@exclude"
+ ("OpAliasScopeDeclINTEL" 5912 "@exclude"
   (("IdResult") ("IdRef" "Alias Domain") ("IdRef" "Name" :?)) :caps ("MemoryAccessAliasingINTEL") :exts ("SPV_INTEL_memory_access_aliasing") :version "None")
-
-(spv-inst "OpAliasScopeListDeclINTEL" 5913 "@exclude"
+ ("OpAliasScopeListDeclINTEL" 5913 "@exclude"
   (("IdResult") ("IdRef" "AliasScope 1, AliasScope 2, ..." :*)) :caps ("MemoryAccessAliasingINTEL") :exts ("SPV_INTEL_memory_access_aliasing") :version "None")
-
-(spv-inst "OpFixedSqrtALTERA" 5923 "@exclude"
+ ("OpFixedSqrtALTERA" 5923 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedSqrtINTEL") :version "None")
-
-(spv-inst "OpFixedRecipALTERA" 5924 "@exclude"
+ ("OpFixedRecipALTERA" 5924 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedRecipINTEL") :version "None")
-
-(spv-inst "OpFixedRsqrtALTERA" 5925 "@exclude"
+ ("OpFixedRsqrtALTERA" 5925 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedRsqrtINTEL") :version "None")
-
-(spv-inst "OpFixedSinALTERA" 5926 "@exclude"
+ ("OpFixedSinALTERA" 5926 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedSinINTEL") :version "None")
-
-(spv-inst "OpFixedCosALTERA" 5927 "@exclude"
+ ("OpFixedCosALTERA" 5927 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedCosINTEL") :version "None")
-
-(spv-inst "OpFixedSinCosALTERA" 5928 "@exclude"
+ ("OpFixedSinCosALTERA" 5928 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedSinCosINTEL") :version "None")
-
-(spv-inst "OpFixedSinPiALTERA" 5929 "@exclude"
+ ("OpFixedSinPiALTERA" 5929 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedSinPiINTEL") :version "None")
-
-(spv-inst "OpFixedCosPiALTERA" 5930 "@exclude"
+ ("OpFixedCosPiALTERA" 5930 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedCosPiINTEL") :version "None")
-
-(spv-inst "OpFixedSinCosPiALTERA" 5931 "@exclude"
+ ("OpFixedSinCosPiALTERA" 5931 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedSinCosPiINTEL") :version "None")
-
-(spv-inst "OpFixedLogALTERA" 5932 "@exclude"
+ ("OpFixedLogALTERA" 5932 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedLogINTEL") :version "None")
-
-(spv-inst "OpFixedExpALTERA" 5933 "@exclude"
+ ("OpFixedExpALTERA" 5933 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input") ("LiteralInteger" "S") ("LiteralInteger" "I") ("LiteralInteger" "rI") ("LiteralInteger" "Q") ("LiteralInteger" "O")) :caps ("ArbitraryPrecisionFixedPointALTERA") :aliases ("OpFixedExpINTEL") :version "None")
-
-(spv-inst "OpPtrCastToCrossWorkgroupALTERA" 5934 "@exclude"
+ ("OpPtrCastToCrossWorkgroupALTERA" 5934 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("USMStorageClassesALTERA") :aliases ("OpPtrCastToCrossWorkgroupINTEL") :version "None")
-
-(spv-inst "OpCrossWorkgroupCastToPtrALTERA" 5938 "@exclude"
+ ("OpCrossWorkgroupCastToPtrALTERA" 5938 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer")) :caps ("USMStorageClassesALTERA") :aliases ("OpCrossWorkgroupCastToPtrINTEL") :version "None")
-
-(spv-inst "OpReadPipeBlockingALTERA" 5946 "@exclude"
+ ("OpReadPipeBlockingALTERA" 5946 "@exclude"
   (("IdRef" "Pipe") ("IdRef" "Pointer") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("BlockingPipesALTERA") :aliases ("OpReadPipeBlockingINTEL") :version "None")
-
-(spv-inst "OpWritePipeBlockingALTERA" 5947 "@exclude"
+ ("OpWritePipeBlockingALTERA" 5947 "@exclude"
   (("IdRef" "Pipe") ("IdRef" "Pointer") ("IdRef" "Packet Size") ("IdRef" "Packet Alignment")) :caps ("BlockingPipesALTERA") :aliases ("OpWritePipeBlockingINTEL") :version "None")
-
-(spv-inst "OpFPGARegALTERA" 5949 "@exclude"
+ ("OpFPGARegALTERA" 5949 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Input")) :caps ("FPGARegALTERA") :aliases ("OpFPGARegINTEL") :version "None")
-
-(spv-inst "OpRayQueryGetRayTMinKHR" 6016 "Reserved"
+ ("OpRayQueryGetRayTMinKHR" 6016 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetRayFlagsKHR" 6017 "Reserved"
+ ("OpRayQueryGetRayFlagsKHR" 6017 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionTKHR" 6018 "Reserved"
+ ("OpRayQueryGetIntersectionTKHR" 6018 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionInstanceCustomIndexKHR" 6019 "Reserved"
+ ("OpRayQueryGetIntersectionInstanceCustomIndexKHR" 6019 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionInstanceIdKHR" 6020 "Reserved"
+ ("OpRayQueryGetIntersectionInstanceIdKHR" 6020 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetKHR" 6021 "Reserved"
+ ("OpRayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetKHR" 6021 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionGeometryIndexKHR" 6022 "Reserved"
+ ("OpRayQueryGetIntersectionGeometryIndexKHR" 6022 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionPrimitiveIndexKHR" 6023 "Reserved"
+ ("OpRayQueryGetIntersectionPrimitiveIndexKHR" 6023 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionBarycentricsKHR" 6024 "Reserved"
+ ("OpRayQueryGetIntersectionBarycentricsKHR" 6024 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionFrontFaceKHR" 6025 "Reserved"
+ ("OpRayQueryGetIntersectionFrontFaceKHR" 6025 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionCandidateAABBOpaqueKHR" 6026 "Reserved"
+ ("OpRayQueryGetIntersectionCandidateAABBOpaqueKHR" 6026 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionObjectRayDirectionKHR" 6027 "Reserved"
+ ("OpRayQueryGetIntersectionObjectRayDirectionKHR" 6027 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionObjectRayOriginKHR" 6028 "Reserved"
+ ("OpRayQueryGetIntersectionObjectRayOriginKHR" 6028 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetWorldRayDirectionKHR" 6029 "Reserved"
+ ("OpRayQueryGetWorldRayDirectionKHR" 6029 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetWorldRayOriginKHR" 6030 "Reserved"
+ ("OpRayQueryGetWorldRayOriginKHR" 6030 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionObjectToWorldKHR" 6031 "Reserved"
+ ("OpRayQueryGetIntersectionObjectToWorldKHR" 6031 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpRayQueryGetIntersectionWorldToObjectKHR" 6032 "Reserved"
+ ("OpRayQueryGetIntersectionWorldToObjectKHR" 6032 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "RayQuery") ("IdRef" "Intersection")) :caps ("RayQueryKHR") :exts ("SPV_KHR_ray_query") :version "None")
-
-(spv-inst "OpAtomicFAddEXT" 6035 "Atomic"
+ ("OpAtomicFAddEXT" 6035 "Atomic"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics") ("IdRef" "Value")) :caps ("AtomicFloat16AddEXT" "AtomicFloat32AddEXT" "AtomicFloat64AddEXT" "AtomicFloat16VectorNV") :exts ("SPV_EXT_shader_atomic_float_add") :version "None")
-
-(spv-inst "OpTypeBufferSurfaceINTEL" 6086 "Type-Declaration"
+ ("OpTypeBufferSurfaceINTEL" 6086 "Type-Declaration"
   (("IdResult") ("AccessQualifier" "AccessQualifier")) :caps ("VectorComputeINTEL") :version "None")
-
-(spv-inst "OpTypeStructContinuedINTEL" 6090 "Type-Declaration"
+ ("OpTypeStructContinuedINTEL" 6090 "Type-Declaration"
   (("IdRef" "Member 0 type, member 1 type, ..." :*)) :caps ("LongCompositesINTEL") :version "None")
-
-(spv-inst "OpConstantCompositeContinuedINTEL" 6091 "Constant-Creation"
+ ("OpConstantCompositeContinuedINTEL" 6091 "Constant-Creation"
   (("IdRef" "Constituents" :*)) :caps ("LongCompositesINTEL") :version "None")
-
-(spv-inst "OpSpecConstantCompositeContinuedINTEL" 6092 "Constant-Creation"
+ ("OpSpecConstantCompositeContinuedINTEL" 6092 "Constant-Creation"
   (("IdRef" "Constituents" :*)) :caps ("LongCompositesINTEL") :version "None")
-
-(spv-inst "OpCompositeConstructContinuedINTEL" 6096 "Composite"
+ ("OpCompositeConstructContinuedINTEL" 6096 "Composite"
   (("IdRef" "Constituents" :*)) :caps ("LongCompositesINTEL") :version "None")
-
-(spv-inst "OpConvertFToBF16INTEL" 6116 "Conversion"
+ ("OpConvertFToBF16INTEL" 6116 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Float Value")) :caps ("BFloat16ConversionINTEL") :version "None")
-
-(spv-inst "OpConvertBF16ToFINTEL" 6117 "Conversion"
+ ("OpConvertBF16ToFINTEL" 6117 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "BFloat16 Value")) :caps ("BFloat16ConversionINTEL") :version "None")
-
-(spv-inst "OpControlBarrierArriveEXT" 6142 "Barrier"
+ ("OpControlBarrierArriveEXT" 6142 "Barrier"
   (("IdScope" "Execution") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :caps ("SplitBarrierEXT") :aliases ("OpControlBarrierArriveINTEL") :version "None")
-
-(spv-inst "OpControlBarrierWaitEXT" 6143 "Barrier"
+ ("OpControlBarrierWaitEXT" 6143 "Barrier"
   (("IdScope" "Execution") ("IdScope" "Memory") ("IdMemorySemantics" "Semantics")) :caps ("SplitBarrierEXT") :aliases ("OpControlBarrierWaitINTEL") :version "None")
-
-(spv-inst "OpArithmeticFenceEXT" 6145 "Miscellaneous"
+ ("OpArithmeticFenceEXT" 6145 "Miscellaneous"
   (("IdResultType") ("IdResult") ("IdRef" "Target")) :caps ("ArithmeticFenceEXT") :version "None")
-
-(spv-inst "OpTaskSequenceCreateALTERA" 6163 "@exclude"
+ ("OpTaskSequenceCreateALTERA" 6163 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Function") ("LiteralInteger" "Pipelined") ("LiteralInteger" "UseStallEnableClusters") ("LiteralInteger" "GetCapacity") ("LiteralInteger" "AsyncCapacity")) :caps ("TaskSequenceALTERA") :aliases ("OpTaskSequenceCreateINTEL") :version "None")
-
-(spv-inst "OpTaskSequenceAsyncALTERA" 6164 "@exclude"
+ ("OpTaskSequenceAsyncALTERA" 6164 "@exclude"
   (("IdRef" "Sequence") ("IdRef" "Arguments" :*)) :caps ("TaskSequenceALTERA") :aliases ("OpTaskSequenceAsyncINTEL") :version "None")
-
-(spv-inst "OpTaskSequenceGetALTERA" 6165 "@exclude"
+ ("OpTaskSequenceGetALTERA" 6165 "@exclude"
   (("IdResultType") ("IdResult") ("IdRef" "Sequence")) :caps ("TaskSequenceALTERA") :aliases ("OpTaskSequenceGetINTEL") :version "None")
-
-(spv-inst "OpTaskSequenceReleaseALTERA" 6166 "@exclude"
+ ("OpTaskSequenceReleaseALTERA" 6166 "@exclude"
   (("IdRef" "Sequence")) :caps ("TaskSequenceALTERA") :aliases ("OpTaskSequenceReleaseINTEL") :version "None")
-
-(spv-inst "OpTypeTaskSequenceALTERA" 6199 "@exclude"
+ ("OpTypeTaskSequenceALTERA" 6199 "@exclude"
   (("IdResult")) :caps ("TaskSequenceALTERA") :aliases ("OpTypeTaskSequenceINTEL") :version "None")
-
-(spv-inst "OpSubgroupBlockPrefetchINTEL" 6221 "Group"
+ ("OpSubgroupBlockPrefetchINTEL" 6221 "Group"
   (("IdRef" "Ptr") ("IdRef" "NumBytes") ("MemoryAccess" nil :?)) :caps ("SubgroupBufferPrefetchINTEL") :version "None")
-
-(spv-inst "OpSubgroup2DBlockLoadINTEL" 6231 "Group"
+ ("OpSubgroup2DBlockLoadINTEL" 6231 "Group"
   (("IdRef" "Element Size") ("IdRef" "Block Width") ("IdRef" "Block Height") ("IdRef" "Block Count") ("IdRef" "Src Base Pointer") ("IdRef" "Memory Width") ("IdRef" "Memory Height") ("IdRef" "Memory Pitch") ("IdRef" "Coordinate") ("IdRef" "Dst Pointer")) :caps ("Subgroup2DBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroup2DBlockLoadTransformINTEL" 6232 "Group"
+ ("OpSubgroup2DBlockLoadTransformINTEL" 6232 "Group"
   (("IdRef" "Element Size") ("IdRef" "Block Width") ("IdRef" "Block Height") ("IdRef" "Block Count") ("IdRef" "Src Base Pointer") ("IdRef" "Memory Width") ("IdRef" "Memory Height") ("IdRef" "Memory Pitch") ("IdRef" "Coordinate") ("IdRef" "Dst Pointer")) :caps ("Subgroup2DBlockTransformINTEL") :version "None")
-
-(spv-inst "OpSubgroup2DBlockLoadTransposeINTEL" 6233 "Group"
+ ("OpSubgroup2DBlockLoadTransposeINTEL" 6233 "Group"
   (("IdRef" "Element Size") ("IdRef" "Block Width") ("IdRef" "Block Height") ("IdRef" "Block Count") ("IdRef" "Src Base Pointer") ("IdRef" "Memory Width") ("IdRef" "Memory Height") ("IdRef" "Memory Pitch") ("IdRef" "Coordinate") ("IdRef" "Dst Pointer")) :caps ("Subgroup2DBlockTransposeINTEL") :version "None")
-
-(spv-inst "OpSubgroup2DBlockPrefetchINTEL" 6234 "Group"
+ ("OpSubgroup2DBlockPrefetchINTEL" 6234 "Group"
   (("IdRef" "Element Size") ("IdRef" "Block Width") ("IdRef" "Block Height") ("IdRef" "Block Count") ("IdRef" "Src Base Pointer") ("IdRef" "Memory Width") ("IdRef" "Memory Height") ("IdRef" "Memory Pitch") ("IdRef" "Coordinate")) :caps ("Subgroup2DBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroup2DBlockStoreINTEL" 6235 "Group"
+ ("OpSubgroup2DBlockStoreINTEL" 6235 "Group"
   (("IdRef" "Element Size") ("IdRef" "Block Width") ("IdRef" "Block Height") ("IdRef" "Block Count") ("IdRef" "Src Pointer") ("IdRef" "Dst Base Pointer") ("IdRef" "Memory Width") ("IdRef" "Memory Height") ("IdRef" "Memory Pitch") ("IdRef" "Coordinate")) :caps ("Subgroup2DBlockIOINTEL") :version "None")
-
-(spv-inst "OpSubgroupMatrixMultiplyAccumulateINTEL" 6237 "Group"
+ ("OpSubgroupMatrixMultiplyAccumulateINTEL" 6237 "Group"
   (("IdResultType") ("IdResult") ("IdRef" "K Dim") ("IdRef" "Matrix A") ("IdRef" "Matrix B") ("IdRef" "Matrix C") ("MatrixMultiplyAccumulateOperands" nil :?)) :caps ("SubgroupMatrixMultiplyAccumulateINTEL") :version "None")
-
-(spv-inst "OpBitwiseFunctionINTEL" 6242 "Bit"
+ ("OpBitwiseFunctionINTEL" 6242 "Bit"
   (("IdResultType") ("IdResult") ("IdRef" "A") ("IdRef" "B") ("IdRef" "C") ("IdRef" "LUTIndex")) :caps ("TernaryBitwiseFunctionINTEL") :version "None")
-
-(spv-inst "OpUntypedVariableLengthArrayINTEL" 6244 "Memory"
+ ("OpUntypedVariableLengthArrayINTEL" 6244 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Element Type") ("IdRef" "Length")) :caps ("UntypedVariableLengthArrayINTEL") :version "None")
-
-(spv-inst "OpConditionalExtensionINTEL" 6248 "Extension"
+ ("OpConditionalExtensionINTEL" 6248 "Extension"
   (("IdRef" "Condition") ("LiteralString" "Name")) :caps ("SpecConditionalINTEL") :version "None" :provisional t)
-
-(spv-inst "OpConditionalEntryPointINTEL" 6249 "Mode-Setting"
+ ("OpConditionalEntryPointINTEL" 6249 "Mode-Setting"
   (("IdRef" "Condition") ("ExecutionModel") ("IdRef" "Entry Point") ("LiteralString" "Name") ("IdRef" "Interface" :*)) :caps ("SpecConditionalINTEL") :version "None" :provisional t)
-
-(spv-inst "OpConditionalCapabilityINTEL" 6250 "Mode-Setting"
+ ("OpConditionalCapabilityINTEL" 6250 "Mode-Setting"
   (("IdRef" "Condition") ("Capability" "Capability")) :caps ("SpecConditionalINTEL") :version "None" :provisional t)
-
-(spv-inst "OpSpecConstantTargetINTEL" 6251 "Constant-Creation"
+ ("OpSpecConstantTargetINTEL" 6251 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralInteger" "Target") ("LiteralInteger" "Features" :*)) :caps ("FunctionVariantsINTEL") :version "None" :provisional t)
-
-(spv-inst "OpSpecConstantArchitectureINTEL" 6252 "Constant-Creation"
+ ("OpSpecConstantArchitectureINTEL" 6252 "Constant-Creation"
   (("IdResultType") ("IdResult") ("LiteralInteger" "Category") ("LiteralInteger" "Family") ("LiteralInteger" "Opcode") ("LiteralInteger" "Architecture")) :caps ("FunctionVariantsINTEL") :version "None" :provisional t)
-
-(spv-inst "OpSpecConstantCapabilitiesINTEL" 6253 "Constant-Creation"
+ ("OpSpecConstantCapabilitiesINTEL" 6253 "Constant-Creation"
   (("IdResultType") ("IdResult") ("Capability" "Capabilities" :*)) :caps ("FunctionVariantsINTEL") :version "None" :provisional t)
-
-(spv-inst "OpConditionalCopyObjectINTEL" 6254 "Composite"
+ ("OpConditionalCopyObjectINTEL" 6254 "Composite"
   (("IdResultType") ("IdResult") ("IdRef" "Condition 0, Operand 0, + Condition 1, Operand 1, + ..." :*)) :caps ("SpecConditionalINTEL") :version "None" :provisional t)
-
-(spv-inst "OpPredicatedLoadINTEL" 6258 "Memory"
+ ("OpPredicatedLoadINTEL" 6258 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "Pointer") ("IdRef" "Predicate") ("IdRef" "Default Value") ("MemoryAccess" nil :?)) :caps ("PredicatedIOINTEL") :version "None")
-
-(spv-inst "OpPredicatedStoreINTEL" 6259 "Memory"
+ ("OpPredicatedStoreINTEL" 6259 "Memory"
   (("IdRef" "Pointer") ("IdRef" "Object") ("IdRef" "Predicate") ("MemoryAccess" nil :?)) :caps ("PredicatedIOINTEL") :version "None")
-
-(spv-inst "OpGroupIMulKHR" 6401 "Group"
+ ("OpGroupIMulKHR" 6401 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupFMulKHR" 6402 "Group"
+ ("OpGroupFMulKHR" 6402 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupBitwiseAndKHR" 6403 "Group"
+ ("OpGroupBitwiseAndKHR" 6403 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupBitwiseOrKHR" 6404 "Group"
+ ("OpGroupBitwiseOrKHR" 6404 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupBitwiseXorKHR" 6405 "Group"
+ ("OpGroupBitwiseXorKHR" 6405 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupLogicalAndKHR" 6406 "Group"
+ ("OpGroupLogicalAndKHR" 6406 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupLogicalOrKHR" 6407 "Group"
+ ("OpGroupLogicalOrKHR" 6407 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpGroupLogicalXorKHR" 6408 "Group"
+ ("OpGroupLogicalXorKHR" 6408 "Group"
   (("IdResultType") ("IdResult") ("IdScope" "Execution") ("GroupOperation" "Operation") ("IdRef" "X")) :caps ("GroupUniformArithmeticKHR") :version "None")
-
-(spv-inst "OpRoundFToTF32INTEL" 6426 "Conversion"
+ ("OpRoundFToTF32INTEL" 6426 "Conversion"
   (("IdResultType") ("IdResult") ("IdRef" "Float Value")) :caps ("TensorFloat32RoundingINTEL") :version "None")
-
-(spv-inst "OpMaskedGatherINTEL" 6428 "Memory"
+ ("OpMaskedGatherINTEL" 6428 "Memory"
   (("IdResultType") ("IdResult") ("IdRef" "PtrVector") ("LiteralInteger" "Alignment") ("IdRef" "Mask") ("IdRef" "FillEmpty")) :caps ("MaskedGatherScatterINTEL") :version "None")
-
-(spv-inst "OpMaskedScatterINTEL" 6429 "Memory"
+ ("OpMaskedScatterINTEL" 6429 "Memory"
   (("IdRef" "InputVector") ("IdRef" "PtrVector") ("LiteralInteger" "Alignment") ("IdRef" "Mask")) :caps ("MaskedGatherScatterINTEL") :version "None")
-
-(spv-inst "OpConvertHandleToImageINTEL" 6529 "Image"
+ ("OpConvertHandleToImageINTEL" 6529 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessImagesINTEL") :version "None" :provisional t)
-
-(spv-inst "OpConvertHandleToSamplerINTEL" 6530 "Image"
+ ("OpConvertHandleToSamplerINTEL" 6530 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessImagesINTEL") :version "None" :provisional t)
-
-(spv-inst "OpConvertHandleToSampledImageINTEL" 6531 "Image"
+ ("OpConvertHandleToSampledImageINTEL" 6531 "Image"
   (("IdResultType") ("IdResult") ("IdRef" "Operand")) :caps ("BindlessImagesINTEL") :version "None" :provisional t)
-
-(spv-inst "OpFDot2MixAcc32VALVE" 6916 "Reserved"
+ ("OpFDot2MixAcc32VALVE" 6916 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator")) :caps ("DotProductFloat16AccFloat32VALVE" "DotProductBFloat16AccVALVE") :version "None")
-
-(spv-inst "OpFDot2MixAcc16VALVE" 6917 "Reserved"
+ ("OpFDot2MixAcc16VALVE" 6917 "Reserved"
   (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator")) :caps ("DotProductFloat16AccFloat16VALVE" "DotProductBFloat16AccVALVE") :version "None")
-
-(spv-inst "OpFDot4MixAcc32VALVE" 6918 "Reserved"
-  (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator")) :caps ("DotProductFloat8AccFloat32VALVE") :version "None")
+ ("OpFDot4MixAcc32VALVE" 6918 "Reserved"
+  (("IdResultType") ("IdResult") ("IdRef" "Vector 1") ("IdRef" "Vector 2") ("IdRef" "Accumulator")) :caps ("DotProductFloat8AccFloat32VALVE") :version "None"))
