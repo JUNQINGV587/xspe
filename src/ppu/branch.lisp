@@ -147,6 +147,12 @@
 (defppu sc ((17 6) "..... ..... .... lev:7 ... 1 .") (:asm "sc" lev) (:doc "System Call")
   (lv2-syscall cpu))
 
+;; Primary opcode 1 is not a PowerPC instruction. The HLE writes it into the
+;; thunks that stand for firmware functions (src/hle/abi.lisp): the low 26
+;; bits number the function, and hle-trap, which src/hle defines, runs it.
+(defppu hletrap ((1 6) "index:26") (:asm "hletrap" index) (:doc "HLE function trap (emulator)")
+  (hle-trap cpu index))
+
 ;;; synchronization and cache hints: no architectural effect on one thread
 ;;; with coherent memory (dcbz, which zeroes a line, is in ldst.lisp)
 

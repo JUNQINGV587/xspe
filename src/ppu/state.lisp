@@ -33,4 +33,5 @@
 
 ;; The PPU's sc instruction calls (lv2-syscall cpu), which src/hle defines:
 ;; it reads the syscall number from r11 and arguments from r3..r10, and
-;; writes the result to r3.
+;; writes the result to r3. Opcode 1 (an HLE thunk, see branch.lisp) calls
+;; (hle-trap cpu index), which src/hle defines too.

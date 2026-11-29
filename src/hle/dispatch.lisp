@@ -154,3 +154,9 @@
   (sysutil-reset)
   (gcm-reset)
   (fs-reset))
+
+;; the PPU's opcode-1 trap (lps3.ppu:hle-trap) lands here
+(defun hle-trap (cpu index)
+  (declare (type ppu cpu) (type (unsigned-byte 26) index))
+  (hle-call-index cpu index)
+  nil)
