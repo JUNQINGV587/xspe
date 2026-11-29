@@ -11,4 +11,7 @@ include(cmake/deps.cmake)
 
 # ctil (Clisp TranspILer): the build-time transpiler (Common Lisp machine description -> C99)
 add_subdirectory(tools/ctil)
+if(LPS3_REGEN)
+    add_subdirectory(tools/spvgen)
+endif()
 add_subdirectory(tests)
