@@ -1,0 +1,1074 @@
+/* The transpile-time evaluator: macros, eval-when and helper functions of the
+ * machine description run here with full Common Lisp semantics.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "lisp.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- special operators ---------------------------------------------------- */
+
+static L S_IF, S_PROGN, S_LET, S_LETX, S_SETQ, S_FLET, S_LABELS, S_MACROLET,
+    S_BLOCK, S_RETURN_FROM, S_TAGBODY, S_GO, S_CATCH, S_THROW, S_UNWIND_PROTECT,
+    S_THE, S_LOCALLY, S_EVAL_WHEN, S_MVB, S_MVL, S_MVPROG1, S_MVCALL,
+    S_LOAD_TIME_VALUE, S_DEFUN_, S_DEFMACRO_, S_SYMBOL_MACROLET, S_SETF,
+    S_BLOCK_MARK, S_TAG_MARK, S_MACRO_MARK, S_SPECIAL;
+
+int mv_set;
+L mv_list;
+
+int truthy(L x) { return x != NIL; }
+
+L call_values(L list)
+{
+	mv_set = 1;
+	mv_list = list;
+	return list == NIL ? NIL : CAR(list);
+}
+
+/* ---- dynamic bindings ------------------------------------------------------ */
+
+typedef struct {
+	L sym, old;
+	unsigned oldflags;
+} spbind;
+
+static spbind *spstack;
+static size_t sp, spcap;
+
+static void bind_special(L sym, L val)
+{
+	if (sp == spcap) {
+		spcap = spcap ? spcap * 2 : 256;
+		spstack = realloc(spstack, spcap * sizeof *spstack);
+	}
+	spstack[sp].sym = sym;
+	spstack[sp].old = sym->u.s.value;
+	spstack[sp].oldflags = sym->u.s.flags;
+	sp++;
+	sym->u.s.value = val;
+	sym->u.s.flags |= SF_BOUND;
+}
+
+static void unbind_to(size_t to)
+{
+	while (sp > to) {
+		sp--;
+		spstack[sp].sym->u.s.value = spstack[sp].old;
+		spstack[sp].sym->u.s.flags = spstack[sp].oldflags;
+	}
+}
+
+/* ---- non-local exits -------------------------------------------------------- */
+
+enum { FR_BLOCK, FR_TAGBODY, FR_CATCH, FR_UNWIND };
+
+typedef struct frame {
+	jmp_buf jb;
+	int kind;
+	L tag;          /* block/tagbody: liveness cell; catch: catch tag */
+	struct frame *prev;
+	size_t sp;
+	L *err_restore; /* unused */
+} frame;
+
+static frame *top_frame;
+static frame *pending_target;
+static L pending_val;
+static int pending_go; /* tagbody: index of tag to go to */
+
+static void throw_to(frame *f, L val)
+{
+	pending_target = f;
+	pending_val = val;
+	longjmp(top_frame->jb, 1);
+}
+
+static void continue_unwind(void)
+{
+	if (!top_frame)
+		lpc_error(NULL, "internal: non-local exit with no frame");
+	longjmp(top_frame->jb, 1);
+}
+
+/* a liveness cell for lexical exit points: an integer object holding a
+ * frame pointer while the frame is live, 0 after */
+static L mk_exit_cell(frame *f)
+{
+	L c = mk_int64(0);
+	c->u.i.lo = (uint64_t)(uintptr_t)f;
+	return c;
+}
+
+static frame *cell_frame(L c, L form)
+{
+	frame *f = (frame *)(uintptr_t)c->u.i.lo;
+	if (!f)
+		lpc_error(form, "exit point is no longer active");
+	return f;
+}
+
+/* ---- environment helpers ------------------------------------------------- */
+
+static L env_lookup_cell(L env, L sym)
+{
+	for (; env != NIL; env = CDR(env)) {
+		L b = CAR(env);
+		if (CAR(b) == sym)
+			return b;
+	}
+	return NULL;
+}
+
+static L marked_lookup(L env, L mark, L name)
+{
+	for (; env != NIL; env = CDR(env)) {
+		L k = CAR(CAR(env));
+		if (CONSP(k) && CAR(k) == mark && CDR(k) == name)
+			return CDR(CAR(env));
+	}
+	return NULL;
+}
+
+L fn_name_sym(L name)
+{
+	if (SYMBOLP(name))
+		return name;
+	if (CONSP(name) && CAR(name) == S_SETF && CONSP(CDR(name)) && SYMBOLP(CAR(CDR(name)))) {
+		char buf[512];
+		snprintf(buf, sizeof buf, "(SETF %s)", CAR(CDR(name))->u.s.name);
+		return intern(buf);
+	}
+	lpc_error(name, "invalid function name");
+}
+
+static L fenv_lookup(L fenv, L name)
+{
+	L c = env_lookup_cell(fenv, name);
+	return c ? CDR(c) : NULL;
+}
+
+/* ---- closures ------------------------------------------------------------- */
+
+static L mk_closure(L name, L params, L body, L env, L fenv)
+{
+	L o = lpc_alloc(sizeof *o);
+	memset(o, 0, sizeof *o);
+	o->kind = K_FN;
+	o->u.fn.name = name;
+	o->u.fn.params = params;
+	o->u.fn.body = body;
+	o->u.fn.env = env;
+	o->u.fn.fenv = fenv;
+	if (lpc_cur_form) {
+		o->file = lpc_cur_form->file;
+		o->line = lpc_cur_form->line;
+	}
+	return o;
+}
+
+L parse_body(L body, L *decls, L *doc)
+{
+	L d = NIL;
+	if (doc)
+		*doc = NIL;
+	for (;;) {
+		if (CONSP(body) && CONSP(CAR(body)) && CAR(CAR(body)) == S_DECLARE) {
+			d = cons(CAR(body), d);
+			body = CDR(body);
+			continue;
+		}
+		if (doc && CONSP(body) && STRP(CAR(body)) && CDR(body) != NIL && *doc == NIL) {
+			*doc = CAR(body);
+			body = CDR(body);
+			continue;
+		}
+		break;
+	}
+	if (decls)
+		*decls = nreverse(d);
+	return body;
+}
+
+static L eval_body(L body, L env, L fenv)
+{
+	L r = NIL;
+	mv_set = 0;
+	for (; CONSP(body); body = CDR(body))
+		r = eval(CAR(body), env, fenv);
+	return r;
+}
+
+/* ---- lambda lists ----------------------------------------------------------- */
+
+static L bind_var(L var, L val, L env)
+{
+	if (!SYMBOLP(var))
+		lpc_error(var, "variable name is not a symbol");
+	if (var->u.s.flags & SF_CONST)
+		lpc_error(var, "cannot bind a constant");
+	if (var->u.s.flags & SF_SPECIAL) {
+		bind_special(var, val);
+		return env;
+	}
+	return cons(cons(var, val), env);
+}
+
+static L bind_ll(L ll, L args, L env, L fenv, int macro, L whole, L form);
+
+/* destructure a sub-pattern (macro lambda lists only) */
+static L bind_pattern(L pat, L val, L env, L fenv, L form)
+{
+	if (CONSP(pat))
+		return bind_ll(pat, val, env, fenv, 1, val, form);
+	return bind_var(pat, val, env);
+}
+
+static L find_key(L args, L kw, int *found)
+{
+	for (; CONSP(args) && CONSP(CDR(args)); args = CDR(CDR(args)))
+		if (CAR(args) == kw) {
+			*found = 1;
+			return CAR(CDR(args));
+		}
+	*found = 0;
+	return NIL;
+}
+
+static L keyword_of(L sym)
+{
+	char buf[512];
+	snprintf(buf, sizeof buf, ":%s", sym->u.s.name);
+	return intern(buf);
+}
+
+static L bind_ll(L ll, L args, L env, L fenv, int macro, L whole, L form)
+{
+	enum { REQ, OPT, REST, KEY, AUX } state = REQ;
+	L rest_args = NIL;
+	int have_key = 0, allow_other = 0, have_rest = 0;
+	L keys_seen = NIL;
+	L p = ll;
+	if (macro && CONSP(p) && CAR(p) == S_WHOLE) {
+		env = bind_var(CAR(CDR(p)), whole, env);
+		p = CDR(CDR(p));
+	}
+	for (; CONSP(p); p = CDR(p)) {
+		L x = CAR(p);
+		if (x == S_OPTIONAL) {
+			state = OPT;
+			continue;
+		}
+		if (x == S_REST || x == S_BODY) {
+			p = CDR(p);
+			env = bind_pattern(CAR(p), args, env, fenv, form);
+			rest_args = args;
+			have_rest = 1;
+			state = REST;
+			continue;
+		}
+		if (x == S_KEY) {
+			state = KEY;
+			have_key = 1;
+			rest_args = args;
+			continue;
+		}
+		if (x == S_ALLOW_OTHER_KEYS) {
+			allow_other = 1;
+			continue;
+		}
+		if (x == S_AUX) {
+			state = AUX;
+			continue;
+		}
+		if (x == S_ENVIRONMENT) {
+			p = CDR(p);
+			env = bind_var(CAR(p), fenv, env);
+			continue;
+		}
+		switch (state) {
+		case REQ:
+			if (!CONSP(args))
+				lpc_error(form, "too few arguments");
+			env = bind_pattern(x, CAR(args), env, fenv, form);
+			args = CDR(args);
+			break;
+		case OPT: {
+			L var = x, init = NIL, svar = NULL;
+			int supplied = CONSP(args);
+			if (CONSP(x)) {
+				var = CAR(x);
+				init = car(CDR(x));
+				if (CONSP(CDR(x)) && CONSP(CDR(CDR(x))))
+					svar = CAR(CDR(CDR(x)));
+			}
+			env = bind_pattern(var, supplied ? CAR(args) : eval(init, env, fenv), env, fenv, form);
+			if (svar)
+				env = bind_var(svar, BOOL(supplied), env);
+			if (supplied)
+				args = CDR(args);
+			break;
+		}
+		case REST:
+			lpc_error(form, "variable after &rest");
+		case KEY: {
+			L var = x, kw, init = NIL, svar = NULL, v;
+			int found;
+			if (CONSP(x)) {
+				var = CAR(x);
+				init = car(CDR(x));
+				if (CONSP(CDR(x)) && CONSP(CDR(CDR(x))))
+					svar = CAR(CDR(CDR(x)));
+			}
+			if (CONSP(var)) {
+				kw = CAR(var);
+				var = car(CDR(var));
+			} else
+				kw = keyword_of(var);
+			keys_seen = cons(kw, keys_seen);
+			v = find_key(rest_args, kw, &found);
+			env = bind_pattern(var, found ? v : eval(init, env, fenv), env, fenv, form);
+			if (svar)
+				env = bind_var(svar, BOOL(found), env);
+			break;
+		}
+		case AUX: {
+			L var = x, init = NIL;
+			if (CONSP(x)) {
+				var = CAR(x);
+				init = car(CDR(x));
+			}
+			env = bind_var(var, eval(init, env, fenv), env);
+			break;
+		}
+		}
+	}
+	if (p != NIL) { /* dotted lambda list: (a b . rest) */
+		env = bind_var(p, args, env);
+		have_rest = 1;
+	}
+	if (have_key) {
+		L a;
+		int found;
+		if (!allow_other) {
+			find_key(rest_args, intern(":ALLOW-OTHER-KEYS"), &found);
+			if (!found)
+				for (a = rest_args; CONSP(a); a = CDR(cdr(a))) {
+					L k = CAR(a), s;
+					int ok = 0;
+					for (s = keys_seen; CONSP(s); s = CDR(s))
+						if (CAR(s) == k)
+							ok = 1;
+					if (!ok)
+						lpc_error(form, "unknown keyword argument %s",
+							  SYMBOLP(k) ? k->u.s.name : "?");
+				}
+		}
+		if (list_length(rest_args) % 2)
+			lpc_error(form, "odd number of keyword arguments");
+	} else if (!have_rest && args != NIL && state != AUX)
+		lpc_error(form, "too many arguments");
+	else if (!have_rest && args != NIL)
+		lpc_error(form, "too many arguments");
+	return env;
+}
+
+/* ---- apply ---------------------------------------------------------------- */
+
+static L cur_call_form;
+
+L apply_fn(L fn, L args)
+{
+	if (SYMBOLP(fn)) {
+		L s = fn;
+		if (!(s->u.s.flags & SF_FBOUND) || (s->u.s.flags & SF_MACRO))
+			lpc_error(s, "undefined function");
+		fn = s->u.s.fn;
+	}
+	if (fn->kind == K_PRIM) {
+		int n = list_length(args);
+		if (n < fn->u.prim.min || (fn->u.prim.max >= 0 && n > fn->u.prim.max))
+			lpc_error(cur_call_form, "%s: wrong number of arguments (%d)", fn->u.prim.name, n);
+		mv_set = 0;
+		return fn->u.prim.fn(args, cur_call_form);
+	}
+	if (fn->kind == K_FN) {
+		size_t save_sp = sp;
+		L env = bind_ll(fn->u.fn.params, args, fn->u.fn.env, fn->u.fn.fenv, 0, NIL,
+				cur_call_form ? cur_call_form : fn);
+		L r = eval_body(parse_body(fn->u.fn.body, NULL, NULL), env, fn->u.fn.fenv);
+		int ms = mv_set;
+		L ml = mv_list;
+		unbind_to(save_sp);
+		mv_set = ms;
+		mv_list = ml;
+		return r;
+	}
+	lpc_error(fn, "not a function");
+}
+
+/* ---- macros -------------------------------------------------------------- */
+
+static L macro_fn_of(L op, L fenv)
+{
+	L local;
+	if (!SYMBOLP(op))
+		return NULL;
+	local = fenv_lookup(fenv, op);
+	if (local) {
+		if (CONSP(local) && CAR(local) == S_MACRO_MARK)
+			return CDR(local);
+		return NULL; /* local function shadows a global macro */
+	}
+	if (op->u.s.flags & SF_MACRO)
+		return op->u.s.fn;
+	return NULL;
+}
+
+static L call_macro(L mfn, L form, L fenv)
+{
+	/* a macro function is a closure over a macro lambda list */
+	size_t save_sp = sp;
+	L env = bind_ll(mfn->u.fn.params, CDR(form), mfn->u.fn.env, mfn->u.fn.fenv, 1, form, form);
+	L r;
+	(void)fenv;
+	r = eval_body(parse_body(mfn->u.fn.body, NULL, NULL), env, mfn->u.fn.fenv);
+	unbind_to(save_sp);
+	return r;
+}
+
+L macroexpand_1(L form, L fenv, int *expanded)
+{
+	L m;
+	*expanded = 0;
+	if (!CONSP(form))
+		return form;
+	m = macro_fn_of(CAR(form), fenv);
+	if (!m)
+		return form;
+	*expanded = 1;
+	{
+		L save = lpc_cur_form;
+		L r;
+		if (form->line)
+			lpc_cur_form = form;
+		r = call_macro(m, form, fenv);
+		/* keep the source position on the expansion */
+		if (CONSP(r) && !r->line) {
+			r->file = form->file;
+			r->line = form->line;
+		}
+		lpc_cur_form = save;
+		return r;
+	}
+}
+
+L macroexpand(L form, L fenv)
+{
+	int e;
+	do
+		form = macroexpand_1(form, fenv, &e);
+	while (e);
+	return form;
+}
+
+/* ---- backquote ------------------------------------------------------------- */
+
+L qq_expand_eval(L x, L env, L fenv, int depth)
+{
+	if (x->kind == K_VEC) {
+		L l = NIL, r;
+		size_t i;
+		for (i = x->u.vec.n; i-- > 0;)
+			l = cons(x->u.vec.p[i], l);
+		l = qq_expand_eval(l, env, fenv, depth);
+		r = mk_vec((size_t)list_length(l), NIL);
+		for (i = 0; CONSP(l); l = CDR(l), i++)
+			r->u.vec.p[i] = CAR(l);
+		return r;
+	}
+	if (!CONSP(x))
+		return x;
+	if (CAR(x) == S_UNQUOTE) {
+		if (depth == 1)
+			return eval(car(CDR(x)), env, fenv);
+		return list2(S_UNQUOTE, qq_expand_eval(car(CDR(x)), env, fenv, depth - 1));
+	}
+	if (CAR(x) == S_QUASI)
+		return list2(S_QUASI, qq_expand_eval(car(CDR(x)), env, fenv, depth + 1));
+	{
+		L head = NIL, tail = NIL;
+		while (CONSP(x)) {
+			L e = CAR(x), piece;
+			if (CAR(x) == S_UNQUOTE || CAR(x) == S_QUASI) {
+				/* dotted tail: `(a . ,b) */
+				piece = qq_expand_eval(x, env, fenv, depth);
+				if (tail == NIL)
+					return piece;
+				CDR(tail) = piece;
+				return head;
+			}
+			if (CONSP(e) && CAR(e) == S_UNQUOTE_SPLICING && depth == 1) {
+				L spl = eval(car(CDR(e)), env, fenv);
+				for (; CONSP(spl); spl = CDR(spl)) {
+					L c = cons(CAR(spl), NIL);
+					if (tail == NIL)
+						head = c;
+					else
+						CDR(tail) = c;
+					tail = c;
+				}
+			} else {
+				L c;
+				if (CONSP(e) && CAR(e) == S_UNQUOTE_SPLICING)
+					piece = list2(S_UNQUOTE_SPLICING,
+						      qq_expand_eval(car(CDR(e)), env, fenv, depth - 1));
+				else
+					piece = qq_expand_eval(e, env, fenv, depth);
+				c = cons(piece, NIL);
+				if (tail == NIL)
+					head = c;
+				else
+					CDR(tail) = c;
+				tail = c;
+			}
+			x = CDR(x);
+		}
+		if (x != NIL) {
+			if (tail == NIL)
+				return x;
+			CDR(tail) = qq_expand_eval(x, env, fenv, depth);
+		}
+		return head;
+	}
+}
+
+/* ---- eval ------------------------------------------------------------------ */
+
+static L eval_args(L args, L env, L fenv)
+{
+	L head = NIL, tail = NIL;
+	for (; CONSP(args); args = CDR(args)) {
+		L c = cons(eval(CAR(args), env, fenv), NIL);
+		if (tail == NIL)
+			head = c;
+		else
+			CDR(tail) = c;
+		tail = c;
+	}
+	return head;
+}
+
+static L function_of(L name, L env, L fenv, L form)
+{
+	if (CONSP(name) && CAR(name) == S_LAMBDA)
+		return mk_closure(NIL, car(CDR(name)), CDR(CDR(name)), env, fenv);
+	{
+		L sym = fn_name_sym(name), local = fenv_lookup(fenv, sym);
+		if (local && !(CONSP(local) && CAR(local) == S_MACRO_MARK))
+			return local;
+		if ((sym->u.s.flags & SF_FBOUND) && !(sym->u.s.flags & SF_MACRO))
+			return sym->u.s.fn;
+		lpc_error(form, "undefined function %s", sym->u.s.name);
+	}
+}
+
+static void set_var(L sym, L val, L env, L form)
+{
+	L c;
+	if (!SYMBOLP(sym))
+		lpc_error(sym, "SETQ of non-symbol");
+	c = env_lookup_cell(env, sym);
+	if (c) {
+		CDR(c) = val;
+		return;
+	}
+	if (sym->u.s.flags & SF_CONST)
+		lpc_error(form, "cannot set constant %s", sym->u.s.name);
+	sym->u.s.value = val;
+	sym->u.s.flags |= SF_BOUND;
+}
+
+static L eval_let(L form, L env, L fenv, int seq)
+{
+	L bindings = car(CDR(form)), body = CDR(CDR(form));
+	L newenv = env;
+	size_t save_sp = sp;
+	L r;
+	L pending = NIL; /* parallel let: evaluate all, then bind */
+	L b;
+	body = parse_body(body, NULL, NULL);
+	for (b = bindings; CONSP(b); b = CDR(b)) {
+		L x = CAR(b), var, val;
+		if (CONSP(x)) {
+			var = CAR(x);
+			val = CONSP(CDR(x)) ? eval(CAR(CDR(x)), seq ? newenv : env, fenv) : NIL;
+		} else {
+			var = x;
+			val = NIL;
+		}
+		if (seq)
+			newenv = bind_var(var, val, newenv);
+		else
+			pending = cons(cons(var, val), pending);
+	}
+	if (!seq)
+		for (pending = nreverse(pending); CONSP(pending); pending = CDR(pending))
+			newenv = bind_var(CAR(CAR(pending)), CDR(CAR(pending)), newenv);
+	r = eval_body(body, newenv, fenv);
+	{
+		int ms = mv_set;
+		L ml = mv_list;
+		unbind_to(save_sp);
+		mv_set = ms;
+		mv_list = ml;
+	}
+	return r;
+}
+
+static L eval_block(L form, L env, L fenv)
+{
+	frame fr;
+	L name = car(CDR(form)), cell;
+	volatile L r = NIL;
+	fr.kind = FR_BLOCK;
+	fr.prev = top_frame;
+	fr.sp = sp;
+	cell = mk_exit_cell(&fr);
+	fr.tag = cell;
+	top_frame = &fr;
+	if (setjmp(fr.jb)) {
+		top_frame = fr.prev;
+		unbind_to(fr.sp);
+		cell->u.i.lo = 0;
+		if (pending_target != &fr)
+			continue_unwind();
+		return pending_val;
+	}
+	r = eval_body(CDR(CDR(form)), cons(cons(cons(S_BLOCK_MARK, name), cell), env), fenv);
+	top_frame = fr.prev;
+	cell->u.i.lo = 0;
+	return r;
+}
+
+static L eval_tagbody(L form, L env, L fenv)
+{
+	frame fr;
+	L body = CDR(form), p, cell;
+	L newenv = env;
+	volatile L start;
+	int idx = 0;
+	fr.kind = FR_TAGBODY;
+	fr.prev = top_frame;
+	fr.sp = sp;
+	cell = mk_exit_cell(&fr);
+	fr.tag = cell;
+	for (p = body; CONSP(p); p = CDR(p), idx++)
+		if (!CONSP(CAR(p)))
+			newenv = cons(cons(cons(S_TAG_MARK, CAR(p)), cons(cell, p)), newenv);
+	start = body;
+	top_frame = &fr;
+	if (setjmp(fr.jb)) {
+		top_frame = fr.prev;
+		unbind_to(fr.sp);
+		if (pending_target != &fr) {
+			cell->u.i.lo = 0;
+			continue_unwind();
+		}
+		start = CDR(pending_val); /* the body tail after the tag */
+		top_frame = &fr;
+	}
+	for (p = start; CONSP(p); p = CDR(p))
+		if (CONSP(CAR(p)))
+			eval(CAR(p), newenv, fenv);
+	top_frame = fr.prev;
+	cell->u.i.lo = 0;
+	(void)pending_go;
+	mv_set = 0;
+	return NIL;
+}
+
+static L eval_catch(L form, L env, L fenv)
+{
+	frame fr;
+	volatile L r;
+	fr.kind = FR_CATCH;
+	fr.prev = top_frame;
+	fr.sp = sp;
+	fr.tag = eval(car(CDR(form)), env, fenv);
+	top_frame = &fr;
+	if (setjmp(fr.jb)) {
+		top_frame = fr.prev;
+		unbind_to(fr.sp);
+		if (pending_target != &fr)
+			continue_unwind();
+		return pending_val;
+	}
+	r = eval_body(CDR(CDR(form)), env, fenv);
+	top_frame = fr.prev;
+	return r;
+}
+
+static L eval_throw(L form, L env, L fenv)
+{
+	L tag = eval(car(CDR(form)), env, fenv);
+	L val = eval(car(CDR(CDR(form))), env, fenv);
+	frame *f;
+	for (f = top_frame; f; f = f->prev)
+		if (f->kind == FR_CATCH && eql(f->tag, tag))
+			throw_to(f, val);
+	lpc_error(form, "THROW to a tag with no CATCH");
+}
+
+static L eval_unwind_protect(L form, L env, L fenv)
+{
+	frame fr;
+	volatile L r;
+	fr.kind = FR_UNWIND;
+	fr.prev = top_frame;
+	fr.sp = sp;
+	fr.tag = NIL;
+	top_frame = &fr;
+	if (setjmp(fr.jb)) {
+		frame *target = pending_target;
+		L val = pending_val;
+		int ms = mv_set;
+		L ml = mv_list;
+		top_frame = fr.prev;
+		unbind_to(fr.sp);
+		eval_body(CDR(CDR(form)), env, fenv);
+		pending_target = target;
+		pending_val = val;
+		mv_set = ms;
+		mv_list = ml;
+		continue_unwind();
+	}
+	r = eval(car(CDR(form)), env, fenv);
+	top_frame = fr.prev;
+	{
+		int ms = mv_set;
+		L ml = mv_list;
+		eval_body(CDR(CDR(form)), env, fenv);
+		mv_set = ms;
+		mv_list = ml;
+	}
+	return r;
+}
+
+static L eval_flet(L form, L env, L fenv, int labels)
+{
+	L defs = car(CDR(form)), body = CDR(CDR(form)), d;
+	L newfenv = fenv;
+	L cells = NIL;
+	for (d = defs; CONSP(d); d = CDR(d)) {
+		L def = CAR(d);
+		L name = fn_name_sym(CAR(def));
+		/* the function's implicit block, as with defun */
+		L fbody = parse_body(CDR(CDR(def)), NULL, NULL);
+		L decls;
+		L b;
+		parse_body(CDR(CDR(def)), &decls, NULL);
+		b = append2(decls, list1(cons(S_BLOCK, cons(SYMBOLP(CAR(def)) ? name : car(CDR(CAR(def))), fbody))));
+		{
+			L clo = mk_closure(name, car(CDR(def)), b, env, labels ? NIL : fenv);
+			L cell = cons(name, clo);
+			newfenv = cons(cell, newfenv);
+			cells = cons(clo, cells);
+		}
+	}
+	if (labels)
+		for (; CONSP(cells); cells = CDR(cells))
+			CAR(cells)->u.fn.fenv = newfenv;
+	return eval_body(parse_body(body, NULL, NULL), env, newfenv);
+}
+
+static L eval_macrolet(L form, L env, L fenv)
+{
+	L defs = car(CDR(form)), d;
+	L newfenv = fenv;
+	for (d = defs; CONSP(d); d = CDR(d)) {
+		L def = CAR(d);
+		L clo = mk_closure(CAR(def), car(CDR(def)), CDR(CDR(def)), NIL, fenv);
+		newfenv = cons(cons(CAR(def), cons(S_MACRO_MARK, clo)), newfenv);
+	}
+	return eval_body(parse_body(CDR(CDR(form)), NULL, NULL), env, newfenv);
+}
+
+static L eval_mvb(L form, L env, L fenv)
+{
+	L vars = car(CDR(form)), vals, v;
+	L newenv = env;
+	size_t save_sp = sp;
+	L r;
+	mv_set = 0;
+	r = eval(car(CDR(CDR(form))), env, fenv);
+	vals = mv_set ? mv_list : list1(r);
+	for (v = vars; CONSP(v); v = CDR(v)) {
+		newenv = bind_var(CAR(v), CONSP(vals) ? CAR(vals) : NIL, newenv);
+		vals = CONSP(vals) ? CDR(vals) : NIL;
+	}
+	r = eval_body(parse_body(CDR(CDR(CDR(form))), NULL, NULL), newenv, fenv);
+	{
+		int ms = mv_set;
+		L ml = mv_list;
+		unbind_to(save_sp);
+		mv_set = ms;
+		mv_list = ml;
+	}
+	return r;
+}
+
+static L values_of(L form, L env, L fenv)
+{
+	L r;
+	mv_set = 0;
+	r = eval(form, env, fenv);
+	return mv_set ? mv_list : list1(r);
+}
+
+L eval(L form, L env, L fenv)
+{
+	L op, save;
+	if (form->kind == K_SYM) {
+		L c;
+		mv_set = 0;
+		if (form->u.s.name[0] == ':' || form == NIL || form == T)
+			return form->u.s.value;
+		c = env_lookup_cell(env, form);
+		if (c)
+			return CDR(c);
+		if (form->u.s.flags & SF_BOUND)
+			return form->u.s.value;
+		lpc_error(form, "unbound variable");
+	}
+	if (form->kind != K_CONS) {
+		mv_set = 0;
+		return form;
+	}
+	save = lpc_cur_form;
+	if (form->line)
+		lpc_cur_form = form;
+	op = CAR(form);
+	mv_set = 0;
+	if (SYMBOLP(op) && (op->u.s.flags & SF_SPECOP)) {
+		L r = NIL;
+		if (op == S_QUOTE)
+			r = car(CDR(form));
+		else if (op == S_IF) {
+			L test = eval(car(CDR(form)), env, fenv);
+			r = eval(test != NIL ? car(CDR(CDR(form))) : car(CDR(CDR(CDR(form)))), env, fenv);
+		} else if (op == S_PROGN)
+			r = eval_body(CDR(form), env, fenv);
+		else if (op == S_LET)
+			r = eval_let(form, env, fenv, 0);
+		else if (op == S_LETX)
+			r = eval_let(form, env, fenv, 1);
+		else if (op == S_SETQ) {
+			L p;
+			for (p = CDR(form); CONSP(p); p = CDR(CDR(p))) {
+				if (!CONSP(CDR(p)))
+					lpc_error(form, "odd number of arguments to SETQ");
+				r = eval(CAR(CDR(p)), env, fenv);
+				set_var(CAR(p), r, env, form);
+			}
+			mv_set = 0;
+		} else if (op == S_FUNCTION)
+			r = function_of(car(CDR(form)), env, fenv, form);
+		else if (op == S_LAMBDA)
+			r = mk_closure(NIL, car(CDR(form)), CDR(CDR(form)), env, fenv);
+		else if (op == S_FLET)
+			r = eval_flet(form, env, fenv, 0);
+		else if (op == S_LABELS)
+			r = eval_flet(form, env, fenv, 1);
+		else if (op == S_MACROLET)
+			r = eval_macrolet(form, env, fenv);
+		else if (op == S_BLOCK)
+			r = eval_block(form, env, fenv);
+		else if (op == S_RETURN_FROM) {
+			L cell = marked_lookup(env, S_BLOCK_MARK, car(CDR(form)));
+			L v;
+			if (!cell)
+				lpc_error(form, "RETURN-FROM unknown block");
+			v = CONSP(CDR(CDR(form))) ? eval(CAR(CDR(CDR(form))), env, fenv) : NIL;
+			throw_to(cell_frame(cell, form), v);
+		} else if (op == S_TAGBODY)
+			r = eval_tagbody(form, env, fenv);
+		else if (op == S_GO) {
+			L t = marked_lookup(env, S_TAG_MARK, car(CDR(form)));
+			if (!t)
+				lpc_error(form, "GO to unknown tag");
+			throw_to(cell_frame(CAR(t), form), CDR(t));
+		} else if (op == S_CATCH)
+			r = eval_catch(form, env, fenv);
+		else if (op == S_THROW)
+			r = eval_throw(form, env, fenv);
+		else if (op == S_UNWIND_PROTECT)
+			r = eval_unwind_protect(form, env, fenv);
+		else if (op == S_THE)
+			r = eval(car(CDR(CDR(form))), env, fenv);
+		else if (op == S_LOCALLY)
+			r = eval_body(parse_body(CDR(form), NULL, NULL), env, fenv);
+		else if (op == S_EVAL_WHEN)
+			r = eval_body(CDR(CDR(form)), env, fenv);
+		else if (op == S_MVB)
+			r = eval_mvb(form, env, fenv);
+		else if (op == S_MVL) {
+			r = values_of(car(CDR(form)), env, fenv);
+			mv_set = 0;
+		} else if (op == S_MVPROG1) {
+			L vals = values_of(car(CDR(form)), env, fenv);
+			eval_body(CDR(CDR(form)), env, fenv);
+			r = call_values(vals);
+		} else if (op == S_MVCALL) {
+			L fn = eval(car(CDR(form)), env, fenv), args = NIL, p;
+			for (p = CDR(CDR(form)); CONSP(p); p = CDR(p))
+				args = append2(args, values_of(CAR(p), env, fenv));
+			cur_call_form = form;
+			r = apply_fn(fn, args);
+		} else if (op == S_LOAD_TIME_VALUE)
+			r = eval(car(CDR(form)), NIL, NIL);
+		else if (op == S_QUASI)
+			r = qq_expand_eval(car(CDR(form)), env, fenv, 1);
+		else if (op == S_DEFUN_) {
+			/* (%defun name lambda-list body...) */
+			L name = fn_name_sym(car(CDR(form)));
+			L clo = mk_closure(name, car(CDR(CDR(form))), CDR(CDR(CDR(form))), env, fenv);
+			name->u.s.fn = clo;
+			name->u.s.flags = (name->u.s.flags | SF_FBOUND) & ~SF_MACRO;
+			r = name;
+		} else if (op == S_DEFMACRO_) {
+			L name = car(CDR(form));
+			L clo = mk_closure(name, car(CDR(CDR(form))), CDR(CDR(CDR(form))), env, fenv);
+			name->u.s.fn = clo;
+			name->u.s.flags |= SF_FBOUND | SF_MACRO;
+			r = name;
+		} else if (op == S_SYMBOL_MACROLET)
+			lpc_error(form, "SYMBOL-MACROLET is not supported");
+		lpc_cur_form = save;
+		return r;
+	}
+	{
+		L m = macro_fn_of(op, fenv);
+		L r;
+		if (m) {
+			int e;
+			L exp = macroexpand_1(form, fenv, &e);
+			r = eval(exp, env, fenv);
+			lpc_cur_form = save;
+			return r;
+		}
+	}
+	{
+		L fn, args, r;
+		if (SYMBOLP(op)) {
+			L local = fenv_lookup(fenv, op);
+			if (local)
+				fn = local;
+			else if (op->u.s.flags & SF_FBOUND)
+				fn = op->u.s.fn;
+			else
+				lpc_error(form, "undefined function %s", op->u.s.name);
+		} else if (CONSP(op) && CAR(op) == S_LAMBDA)
+			fn = mk_closure(NIL, car(CDR(op)), CDR(CDR(op)), env, fenv);
+		else
+			lpc_error(form, "illegal function call");
+		args = eval_args(CDR(form), env, fenv);
+		cur_call_form = form;
+		r = apply_fn(fn, args);
+		lpc_cur_form = save;
+		return r;
+	}
+}
+
+L eval_toplevel(L form)
+{
+	L r;
+	top_frame = NULL;
+	sp = 0;
+	lower_note_toplevel(form);
+	r = eval(form, NIL, NIL);
+	return r;
+}
+
+void load_file(const char *path)
+{
+	L forms = read_file(path);
+	for (; CONSP(forms); forms = CDR(forms))
+		eval_toplevel(CAR(forms));
+}
+
+static L specop(const char *name)
+{
+	L s = intern(name);
+	s->u.s.flags |= SF_SPECOP;
+	return s;
+}
+
+void eval_init(void)
+{
+	S_QUOTE->u.s.flags |= SF_SPECOP;
+	S_FUNCTION->u.s.flags |= SF_SPECOP;
+	S_LAMBDA->u.s.flags |= SF_SPECOP;
+	S_QUASI->u.s.flags |= SF_SPECOP;
+	S_IF = specop("IF");
+	S_PROGN = specop("PROGN");
+	S_LET = specop("LET");
+	S_LETX = specop("LET*");
+	S_SETQ = specop("SETQ");
+	S_FLET = specop("FLET");
+	S_LABELS = specop("LABELS");
+	S_MACROLET = specop("MACROLET");
+	S_BLOCK = specop("BLOCK");
+	S_RETURN_FROM = specop("RETURN-FROM");
+	S_TAGBODY = specop("TAGBODY");
+	S_GO = specop("GO");
+	S_CATCH = specop("CATCH");
+	S_THROW = specop("THROW");
+	S_UNWIND_PROTECT = specop("UNWIND-PROTECT");
+	S_THE = specop("THE");
+	S_LOCALLY = specop("LOCALLY");
+	S_EVAL_WHEN = specop("EVAL-WHEN");
+	S_MVB = specop("MULTIPLE-VALUE-BIND");
+	S_MVL = specop("MULTIPLE-VALUE-LIST");
+	S_MVPROG1 = specop("MULTIPLE-VALUE-PROG1");
+	S_MVCALL = specop("MULTIPLE-VALUE-CALL");
+	S_LOAD_TIME_VALUE = specop("LOAD-TIME-VALUE");
+	S_DEFUN_ = specop("%DEFUN");
+	S_DEFMACRO_ = specop("%DEFMACRO");
+	S_SYMBOL_MACROLET = specop("SYMBOL-MACROLET");
+	S_SETF = intern("SETF");
+	S_SPECIAL = intern("SPECIAL");
+	S_BLOCK_MARK = make_symbol("BLOCK-MARK");
+	S_TAG_MARK = make_symbol("TAG-MARK");
+	S_MACRO_MARK = make_symbol("MACRO-MARK");
+}
+
+/* used by builtins: mark a symbol special (defvar) */
+void mark_special(L sym);
+void mark_special(L sym) { sym->u.s.flags |= SF_SPECIAL; }
+
+/* (%destructure-values lambda-list value vars) -> list of the vars' values
+ * after binding value against a macro lambda list */
+static L p_destructure_values(L args, L form)
+{
+	L ll = car(args), val = car(cdr(args)), vars = car(cdr(cdr(args)));
+	size_t save_sp = sp;
+	L env = bind_ll(ll, val, NIL, NIL, 1, val, form);
+	L out = NIL, tail = NIL;
+	for (; CONSP(vars); vars = CDR(vars)) {
+		L c = env_lookup_cell(env, CAR(vars));
+		L v = c ? CDR(c) : CAR(vars)->u.s.value;
+		L cell = cons(v, NIL);
+		if (tail == NIL)
+			out = cell;
+		else
+			CDR(tail) = cell;
+		tail = cell;
+	}
+	unbind_to(save_sp);
+	return out;
+}
+
+void eval_prims_init(void);
+void eval_prims_init(void) { defprim("%DESTRUCTURE-VALUES", p_destructure_values, 3, 3); }

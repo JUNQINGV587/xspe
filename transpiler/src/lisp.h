@@ -60,7 +60,9 @@ enum kind {
 	K_PRIM, /* builtin function */
 	K_FN,   /* interpreted closure or macro */
 	K_VEC,  /* simple-vector */
-	K_STRUCT /* compile-time defstruct instance */
+	K_STRUCT, /* compile-time defstruct instance */
+	K_HASH,   /* hash table (eq/eql/equal) */
+	K_STREAM  /* string or file stream */
 };
 
 typedef struct obj *L;
@@ -121,6 +123,17 @@ struct obj {
 			L *slots;
 			size_t n;
 		} st;
+		struct {
+			L *keys, *vals;
+			size_t cap, count;
+			int test; /* 0 eq, 1 eql, 2 equal, 3 equalp */
+		} h;
+		struct {
+			FILE *f;      /* NULL: string stream */
+			char *buf;    /* string stream contents */
+			size_t n, cap, pos;
+			int input;
+		} sm;
 	} u;
 };
 
@@ -207,6 +220,20 @@ void princ(FILE *f, L x);
 /* to an allocated string */
 char *print_to_string(L x, int escape);
 
+/* ---- hash tables, equality, streams (builtins.c) ------------------------- */
+
+L mk_hash(int test);
+L hash_get(L h, L key, int *found);
+void hash_put(L h, L key, L val);
+int hash_rem(L h, L key);
+int eql(L a, L b);
+int equal(L a, L b);
+L mk_string_stream(int input, const char *s, size_t n);
+void stream_write(L s, const char *p, size_t n);
+L stream_string(L s); /* string output stream contents */
+void builtins_init(void);
+L std_output(void);
+
 /* ---- evaluator ----------------------------------------------------------- */
 
 void eval_init(void);
@@ -216,6 +243,12 @@ L apply_fn(L fn, L args);
 L macroexpand_1(L form, L fenv, int *expanded);
 L macroexpand(L form, L fenv);
 void load_file(const char *path);
+L parse_body(L body, L *decls, L *doc);
+L fn_name_sym(L name); /* NAME or (SETF NAME) -> symbol */
+L call_values(L list); /* set multiple values, return primary */
+extern int mv_set;
+extern L mv_list;
+L qq_expand_eval(L x, L env, L fenv, int depth);
 int truthy(L x);
 #define BOOL(c) ((c) ? T : NIL)
 
