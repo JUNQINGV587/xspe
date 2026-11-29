@@ -1,0 +1,5 @@
+# POPCNT—Return the Count of Number of Bits Set to 1 -- override
+# Erratum L-1: the Operation is a C loop, "For (i=0; i < OperandSize; i++) { IF (SRC[ i] = 1) THEN Count++; FI; }",
+# which the notation (Vol. 2A, 3.1.1.9) does not have. It counts the bits of SRC that are 1: the notation's BitCount.
+@operation
+DEST := BitCount(SRC);

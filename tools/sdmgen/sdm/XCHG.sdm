@@ -1,0 +1,9 @@
+# XCHG—Exchange Register/Memory With Register -- override
+# Erratum L-4: the Instruction Operand Encoding table gives the MR form's ModRM:reg operand as (r) and the RM form's
+# ModRM:reg as (w), ModRM:r/m as (r); both operands of an exchange are read and written, as the Operation
+# ('DEST := SRC; SRC := TEMP;') says. Only the access marks are changed.
+@encoding
+O | AX/EAX/RAX (r, w) | opcode + rd (r, w) | N/A | N/A
+O | opcode + rd (r, w) | AX/EAX/RAX (r, w) | N/A | N/A
+MR | ModRM:r/m (r, w) | ModRM:reg (r, w) | N/A | N/A
+RM | ModRM:reg (r, w) | ModRM:r/m (r, w) | N/A | N/A
