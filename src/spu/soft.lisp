@@ -18,6 +18,8 @@
 ;;;; and +sf-ieee-d+ (IEEE double). RM is the FPSCR rounding mode encoding:
 ;;;; 0 nearest even, 1 toward zero, 2 toward +inf, 3 toward -inf.
 
+(in-package :lps3.spu)
+
 (defconstant +sf-spu+ 0)
 (defconstant +sf-ieee-s+ 1)
 (defconstant +sf-ieee-d+ 2)

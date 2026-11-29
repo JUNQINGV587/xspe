@@ -57,3 +57,6 @@ endfunction()
 lps3_lower_test(basic ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
 lps3_lower_test(toy ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/toy.lisp)
 lps3_lower_test(vec ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/vec.lisp)
+
+# Everything at once (the packages keep the areas apart).
+lps3_ecl_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)

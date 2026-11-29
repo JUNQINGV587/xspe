@@ -11,6 +11,9 @@
 ;;;; Every width argument N must be a constant.
 
 ;; x modulo 2^n: the result of an n-bit register operation
+
+(in-package :lps3)
+
 (defmacro wrap (n x) `(ldb (byte ,n 0) ,x))
 
 ;; the low n bits of x read as a two's complement signed integer

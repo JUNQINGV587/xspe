@@ -26,6 +26,8 @@
 ;;;;   LiteralContextDependentNumber      a form (one word), or (:u64 form)
 ;;;; SPV-OP returns the instruction's result id, or 0 if it has none.
 
+(in-package :lps3.spirv)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; (key capacity-in-words), in module order
   (defparameter *spv-sections*

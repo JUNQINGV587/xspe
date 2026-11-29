@@ -21,6 +21,8 @@
 ;;;; (define-decoder ppu-decode ppu) defines (ppu-decode insn) -> the insn's
 ;;;; index in definition order, or -1. Both are generated decision trees.
 
+(in-package :lps3)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defstruct (isa-info (:conc-name isa-))

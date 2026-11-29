@@ -1,5 +1,8 @@
 ;; SHA-1 (FIPS 180-4 vectors and padding edges) and NIDs of well-known
 ;; functions, checked against the NIDs RPCS3's tables list for them.
+
+(in-package :lps3.hle)
+
 (check "sha1 empty" (sha1-hex "") "da39a3ee5e6b4b0d3255bfef95601890afd80709")
 (check "sha1 abc" (sha1-hex "abc") "a9993e364706816aba3e25717850c26c9cd0d89d")
 (check "sha1 448 bits" (sha1-hex "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")

@@ -1,4 +1,7 @@
 ;; vectors, floats and guest memory
+
+(in-package :lps3)
+
 (let ((a (vlanes 32 (i) (+ i 1)))
       (b (vsplat 32 #xFFFFFFFF)))
   (format t "a ~32,'0X~%" a)

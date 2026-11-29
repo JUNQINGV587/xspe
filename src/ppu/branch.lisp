@@ -8,6 +8,9 @@
 ;;;; LR to pc + 4 whether or not the branch is taken.
 
 ;; the address after this instruction
+
+(in-package :lps3.ppu)
+
 (defmacro next-pc () `(wrap 64 (+ (ppu-pc cpu) 4)))
 
 ;; BO, MSB-0: 0 ignore CR, 1 the CR value wanted, 2 do not decrement CTR,

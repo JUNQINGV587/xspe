@@ -1,6 +1,9 @@
 ;; Every componentwise SPIR-V semantics instantiated for many types and float
 ;; environments, each vector instance checked lane by lane against the
 ;; scalar instance on pseudo-random values. Ends with an error on a mismatch.
+
+(in-package :lps3.spirv)
+
 (setq *print-pretty* nil)
 ;; IEEE results (infinities, NaNs) rather than ECL's floating-point traps, as ctil
 #+ecl (ext:trap-fpe t nil)

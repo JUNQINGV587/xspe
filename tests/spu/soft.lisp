@@ -1,4 +1,7 @@
 ;; the exact float engine on its own (no instruction set loaded)
+
+(in-package :lps3.spu)
+
 (dolist (c '((#x3F800000 #x40000000) (#x3DCCCCCD #x40400000) (#x7F800000 #x7F800000)
              (#x00800000 #x3F000000) (#xBF800000 #x3F800000) (#x00400000 #x3F800000)
              (#x4B800000 #xB3800000) (#x7F7FFFFF #x00800000)))

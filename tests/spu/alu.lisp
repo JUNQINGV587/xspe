@@ -1,5 +1,8 @@
 ;; SPU integer instructions: lanes, carries, multiplies, shuffles, quadword
 ;; shifts and rotates, compares, constants
+
+(in-package :lps3.spu)
+
 (let ((cpu (run-spu
             '((lqr 1 va) (lqr 2 vb) (lqr 3 vctl)
               (a 4 1 2) (ah 5 1 2) (sf 6 1 2) (cg 7 1 2) (bg 8 1 2)

@@ -1,5 +1,7 @@
 ;; PPU VMX: integer lanes, saturation, permutes, floats, loads/stores
 
+(in-package :lps3.ppu)
+
 (defun vinit (cpu)
   (setf (vr 1) (vlanes 8 (i) i)                                    ; 00 01 .. 0F
         (vr 2) (vlanes 8 (i) (+ #xF0 i))                           ; F0 F1 .. FF

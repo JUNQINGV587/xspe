@@ -12,6 +12,8 @@
 ;;;; SPU's NPC register does), so a resumed SPU continues there. A halt
 ;;;; (heq, hgt, hlgt and immediates) sets the halted flag instead.
 
+(in-package :lps3.spu)
+
 (defconstant +spu-bmask+ #x3FFFC)
 
 (defmacro branch-to (addr) `(setf (spu-npc cpu) (logand ,addr +spu-bmask+)))

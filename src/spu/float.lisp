@@ -8,6 +8,9 @@
 ;;;; flags are not tracked yet (TODO).
 
 ;; the rounding mode of double lane i: FPSCR bits 20:21 (lane 0) and 22:23 (lane 1)
+
+(in-package :lps3.spu)
+
 (defmacro dp-rm (i)
   `(bit-field (lane 32 (spu-fpscr cpu) 0) (- 10 (* 2 ,i)) 2))
 

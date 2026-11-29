@@ -2,6 +2,9 @@
 ;;   buf[gid.x] = FindUMsb(buf[gid.x]) + gid.x
 ;; printed as words (ctil and ECL must agree) and, when *SPV-OUT* is bound,
 ;; written to that file for spirv-val
+
+(in-package :lps3.spirv)
+
 (defun build-module (m)
   (declare (type spv-module m))
   (spv-op m OpCapability 'Shader)

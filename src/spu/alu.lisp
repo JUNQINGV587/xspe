@@ -9,6 +9,8 @@
 
 ;;; ---- add, subtract, carry, borrow ---------------------------------------------
 
+(in-package :lps3.spu)
+
 (defspu a :rr #x0c0 (rt ra rb)
   (setf (gpr rt) (vmap 32 (lambda (x y) (wrap 32 (+ x y))) (gpr ra) (gpr rb))))
 (defspu ah :rr #x0c8 (rt ra rb)

@@ -3,6 +3,8 @@
 ;;;;
 ;;;; Scaffold: one primary output, enabled, at the configured resolution.
 
+(in-package :lps3.hle)
+
 (defconstant cell_video_out_error_not_implemented #x8002B220)
 (defconstant cell_video_out_error_illegal_configuration #x8002B221)
 (defconstant cell_video_out_error_illegal_parameter #x8002B222)

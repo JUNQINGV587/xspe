@@ -8,6 +8,8 @@
 ;;;; vector operations (x86 SSE/AVX, SPIR-V vector ops), so write a lane-wise
 ;;;; operation with them rather than with hand-made shifts.
 
+(in-package :lps3)
+
 (deftype v128 () '(unsigned-byte 128))
 
 ;; lane i (0 = most significant) of width w of the v128 v

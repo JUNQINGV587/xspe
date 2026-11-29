@@ -84,10 +84,27 @@ A `defhost` is the only way to reach the platform. ctil resolves each call to
 the selected resolute's C. The Lisp body is the reference that ECL runs and
 that every resolute must match.
 
+## Packages
+
+Each area is a Common Lisp package. `src/core` is `LPS3`, which exports the
+whole vocabulary, including `cpu` and `insn`, the variables of every
+`definsn` body. Guest areas are `LPS3.PPU`, `LPS3.SPU` and `LPS3.HLE`. Host
+targets are `LPS3.SPIRV`, `LPS3.X86` and `LPS3.VK`. Every package uses `CL`
+and `LPS3`. An area that needs another uses it: `LPS3.HLE` uses `LPS3.PPU`
+for the PPU state contract.
+
+* Each area's first file is `package.lisp`, with its `defpackage` and
+  `:export` list. Export only what other areas use, plus the public entry
+  points.
+* Every other file, tests included, starts with `(in-package :lps3.<area>)`.
+* ctil gives C names of description symbols their package:
+  `LPS3.PPU::GPR` becomes `ppu__gpr`.
+
 ## File conventions
 
-* One area per directory under `src/`. Each area has a `files.cmake` that
-  appends its files, in load order, to `LPS3_LISP`.
+* Guest areas live in `src/<area>`; host targets in `src/target/<area>`.
+  Each area has a `files.cmake` that appends its files, in load order,
+  to `LPS3_LISP` (`package.lisp` first).
 * Generated Lisp lives in `<area>/gen/` with a header naming its generator
   and input (with version). It is committed.
 * Each file starts with `;;;; name.lisp - one line` and the SPDX line.

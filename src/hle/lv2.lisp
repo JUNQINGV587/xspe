@@ -8,6 +8,8 @@
 
 ;;; ---- run-loop requests ---------------------------------------------------------
 
+(in-package :lps3.hle)
+
 (defconstant hle-stop-none 0)
 (defconstant hle-stop-thread 1)    ; the current PPU thread exited
 (defconstant hle-stop-process 2)   ; the process exited

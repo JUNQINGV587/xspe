@@ -6,6 +6,8 @@
 ;;;; The grammar is Copyright 2014-2024 The Khronos Group Inc., MIT licence.
 ;;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).
 
+(in-package :lps3.spirv)
+
 (spv-ext-set "GLSL.std.450" :version 100 :revision 2)
 
 (spv-ext-inst "GLSL.std.450" "Round" 1 (("IdRef" "x")))

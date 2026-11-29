@@ -11,6 +11,8 @@
 ;;;; finished tables into the runtime dispatchers. Indices are given in
 ;;;; definition order and kept when a definition is repeated.
 
+(in-package :lps3.hle)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defparameter *nid-suffix*

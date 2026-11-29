@@ -15,6 +15,8 @@
 ;;;; The addresses inside the user and stack regions follow LV2's layout; the
 ;;;; HLE system region is this implementation's choice.
 
+(in-package :lps3.hle)
+
 (defconstant arena-max-granules 4096)
 
 (defstruct (arena (:conc-name arena-))

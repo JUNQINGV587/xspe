@@ -7,6 +7,8 @@
 ;;;; literal operands LITS, returns the form over the operand names. A
 ;;;; 128-bit vector of equal lanes uses the core's LANE / SET-LANE.
 
+(in-package :lps3.spirv)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun spv-v128-lanes (ty)
     "the lane width when TY is a vector of exactly 128 bits, else nil"

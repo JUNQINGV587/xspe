@@ -1,5 +1,8 @@
 ;; SPU branches, calls, loops, stores, halts, stop and the decoder
 ;; sum 1..10 in a loop; a call through brsl / bi; stores and loads
+
+(in-package :lps3.spu)
+
 (let ((cpu (run-spu
             '((il 3 10) (il 4 0)
               loop (a 4 4 3) (ai 3 3 -1) (brnz 3 loop)

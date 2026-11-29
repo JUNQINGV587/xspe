@@ -19,6 +19,9 @@
 ;;;; are not modelled); fctiw/mffs write 0 to the undefined high word.
 
 ;;; FPSCR bits, MSB-0 within the 32-bit FPSCR
+
+(in-package :lps3.ppu)
+
 (defconstant +fx+ 0) (defconstant +fex+ 1) (defconstant +vx+ 2) (defconstant +ox+ 3)
 (defconstant +ux+ 4) (defconstant +zx+ 5) (defconstant +xx+ 6) (defconstant +vxsnan+ 7)
 (defconstant +vxisi+ 8) (defconstant +vxidi+ 9) (defconstant +vxzdz+ 10) (defconstant +vximz+ 11)

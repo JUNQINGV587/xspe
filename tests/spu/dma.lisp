@@ -1,5 +1,8 @@
 ;; MFC: DMA get / put round trip with tag status, mailboxes (with a channel
 ;; stall and resume), a list get, getllar / putllc
+
+(in-package :lps3.spu)
+
 (dotimes (i 8) (mem-write 32 (+ #x10000 (* 4 i)) (* #x01010101 (1+ i))))
 (let ((cpu (run-spu
             '((ila 1 #x1000) (wrch 16 1)          ; MFC_LSA

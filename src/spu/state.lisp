@@ -8,6 +8,8 @@
 ;;;; the MFC) read and write this struct, so slot names are fixed: slots may
 ;;;; be added, not renamed.
 
+(in-package :lps3.spu)
+
 (defconstant +spu-lslr+ #x3FFFF)
 
 ;; status flags (the low bits of the SPU_Status register; stop code apart)

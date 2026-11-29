@@ -1,4 +1,7 @@
 ;; cellSysutil, cellFs, cellGcmSys, cellVideoOut, cellPad.
+
+(in-package :lps3.hle)
+
 (hle-reset)
 (ref-fs-reset)
 (defparameter *m* #x00200000)

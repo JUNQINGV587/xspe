@@ -1,5 +1,7 @@
 ;; PPU branches, CR logic, SPRs, sc, loads and stores
 
+(in-package :lps3.ppu)
+
 (format t "loop: sum 1..10 with bdnz~%")
 (let ((cpu (run-prog '((li 3 0) (li 4 10) (mtctr 4)
                        top (add 3 3 4) (addi 4 4 -1) (bdnz top)

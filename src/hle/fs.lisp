@@ -7,6 +7,8 @@
 ;;;; its sandbox root. Descriptors are 3.. (as LV2 numbers them), each
 ;;;; standing for a host handle.
 
+(in-package :lps3.hle)
+
 (defconstant cell_fs_o_rdonly 0)
 (defconstant cell_fs_o_wronly 1)
 (defconstant cell_fs_o_rdwr 2)

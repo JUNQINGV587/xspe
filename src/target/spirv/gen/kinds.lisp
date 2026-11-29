@@ -6,6 +6,8 @@
 ;;;; The grammar is Copyright 2014-2024 The Khronos Group Inc., MIT licence.
 ;;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).
 
+(in-package :lps3.spirv)
+
 (spv-grammar :magic #x07230203 :version (1 6) :revision 7)
 
 (spv-kind "ImageOperands" :bit-enum

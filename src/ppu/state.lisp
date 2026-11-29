@@ -6,6 +6,8 @@
 ;;;; Register files are indexed by register number; FPRs hold IEEE double
 ;;;; bits; VRs are v128 with big-endian lanes (src/core/vec.lisp).
 
+(in-package :lps3.ppu)
+
 (defstruct (ppu (:conc-name ppu-))
   (gpr (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (32)))

@@ -1,5 +1,8 @@
 ;; test helpers for the HLE tests: (check label got want) prints "ok label"
 ;; or signals an error (so both ctil and ECL fail).
+
+(in-package :lps3.hle)
+
 (defun check (label got want)
   (if (equal got want)
       (format t "ok ~A~%" label)

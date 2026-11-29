@@ -38,6 +38,8 @@
 ;;;; a body: calling one logs it and returns *HLE-UNIMPLEMENTED-RESULT*. An
 ;;;; entry (#x12345678 "label") registers a NID whose name is unknown.
 
+(in-package :lps3.hle)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defparameter *hle-int-types*

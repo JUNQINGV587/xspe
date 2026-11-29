@@ -1,0 +1,8 @@
+;;;; package.lisp - the LPS3.HLE package: the HLE firmware: LV2 syscalls and the sce libraries.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :lps3.hle
+  (:use :cl :lps3 :lps3.ppu)
+  (:export
+    #:defhle #:defhle-todo #:deflv2 #:deflv2-todo #:call-hle #:call-lv2 #:hle-call #:hle-call-index
+    #:nid #:hle-module #:hle-index #:hle-trap-word #:hle-trap-index))

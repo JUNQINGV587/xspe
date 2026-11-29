@@ -14,6 +14,9 @@
 ;;;; store of the same value is not seen (the usual emulator trade-off).
 
 ;; EA of the D, DS and X forms
+
+(in-package :lps3.ppu)
+
 (defmacro ea-d (ra d) `(wrap 64 (+ (gpr0 ,ra) (sext 16 ,d))))
 (defmacro ea-du (ra d) `(wrap 64 (+ (gpr ,ra) (sext 16 ,d))))
 (defmacro ea-ds (ra ds) `(wrap 64 (+ (gpr0 ,ra) (sext 16 (ash ,ds 2)))))

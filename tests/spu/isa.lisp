@@ -1,4 +1,7 @@
 ;; every SPU instruction decodes to itself, with zero and with all-ones fields
+
+(in-package :lps3.spu)
+
 (let ((bad 0) (n 0))
   (dolist (i (isa-insn-list 'spu))
     (dolist (w (list (insn-match i) (logior (insn-match i) (logand #xFFFFFFFF (lognot (insn-mask i))))))

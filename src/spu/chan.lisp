@@ -8,6 +8,8 @@
 ;;;; the channel's count is nonzero, e.g. after the PPU side wrote the inbound
 ;;;; mailbox). Channels not modelled have count 1, read 0 and ignore writes.
 
+(in-package :lps3.spu)
+
 (defconstant +spu-rdeventstat+ 0)
 (defconstant +spu-wreventmask+ 1)
 (defconstant +spu-wreventack+ 2)

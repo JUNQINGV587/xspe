@@ -8,6 +8,8 @@
 
 ;; (spv-inst "OpName" opcode "Class" (("Kind" "name" :quantifier) ...) options...)
 
+(in-package :lps3.spirv)
+
 (spv-inst "OpNop" 0 "Miscellaneous"
   () :version "1.0")
 

@@ -1,0 +1,20 @@
+;;;; package.lisp - the LPS3 package: the shared vocabulary of every guest and host description.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :lps3
+  (:use :cl)
+  (:export
+    #:u1 #:u2 #:u3 #:u4 #:u5 #:u6 #:u7 #:u8 #:u16 #:u24 #:u32 #:u64 #:u128 #:s8 #:s16 #:s32 #:s64 #:f32 #:f64 #:v128
+    #:*ctil-entries* #:*ctil-hosts* #:*guest-memory* #:*isas* #:add-overflow #:b2i #:bit-at
+    #:bit-field #:bits-f32 #:bits-f64 #:bswap #:carry-out #:clz #:copy-insn-info #:copy-isa-info
+    #:cpu #:ctz #:decode-tree #:defhost #:define-decoder #:define-entry #:define-executor #:definsn
+    #:defisa #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
+    #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
+    #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
+    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm
+    #:insn-doc #:insn-encoding #:insn-fields #:insn-fn #:insn-fn-name #:insn-index #:insn-info
+    #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:isa-doc #:isa-encode
+    #:isa-endian #:isa-fields-of #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
+    #:isa-state #:isa-width #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
+    #:mem-write #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
+    #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap))

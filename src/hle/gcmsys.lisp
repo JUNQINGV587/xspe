@@ -6,6 +6,8 @@
 ;;;; the IO region (main memory the RSX sees) starts at the ioAddress given
 ;;;; to _cellGcmInitBody and is mapped at IO offset 0.
 
+(in-package :lps3.hle)
+
 (defconstant cell_gcm_error_failure #x802100FF)
 (defconstant cell_gcm_error_no_io_page_table #x80210001)
 (defconstant cell_gcm_error_invalid_enum #x80210002)

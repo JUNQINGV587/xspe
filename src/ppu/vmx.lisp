@@ -15,6 +15,8 @@
 ;;;; TODO: vrefp/vrsqrtefp return the correctly rounded value where the Cell
 ;;;; gives its estimate; vexptefp and vlogefp are not defined yet (illegal).
 
+(in-package :lps3.ppu)
+
 (defmacro vscr-nj () `(bit-at (ppu-vscr cpu) 16))
 (defmacro set-sat () `(setf (ppu-vscr cpu) (logior (ppu-vscr cpu) 1)))
 

@@ -10,6 +10,8 @@
 
 ;;; ---- arithmetic
 
+(in-package :lps3.spirv)
+
 (defspv OpIAdd (a b) (:int (w) (wrap w (+ a b))))
 (defspv OpISub (a b) (:int (w) (wrap w (- a b))))
 (defspv OpIMul (a b) (:int (w) (wrap w (* a b))))

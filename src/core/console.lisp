@@ -1,6 +1,8 @@
 ;;;; console.lisp - text output for diagnostics and tests.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
+(in-package :lps3)
+
 (defhost host-write-string ((s string)) nil
   (write-string s) nil)
 

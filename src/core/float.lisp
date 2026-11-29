@@ -5,6 +5,8 @@
 ;;;; single precision with its flush-to-zero and no infinities) are written on
 ;;;; the bit patterns; these convert between a float and its bits.
 
+(in-package :lps3)
+
 (defun f32-bits (x)
   "the IEEE single bits of X, as (unsigned-byte 32)"
   #+ctil (%float-bits (float x 1.0))

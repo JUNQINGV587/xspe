@@ -20,6 +20,8 @@
 ;;;;
 ;;;; All of this is compile-time code (full CL); tests call it at load time.
 
+(in-package :lps3.ppu)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defvar *ppu-asm-table* nil "mnemonic string -> (insn-name spec preset-plist)")

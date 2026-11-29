@@ -26,6 +26,8 @@
 ;;; instantiated tree, so that the matcher sees them. The reference evaluator
 ;;; (ECL, ctil --eval) picks one allowed outcome, deterministically.
 
+(in-package :lps3.spirv)
+
 (declaim (type (unsigned-byte 2) *spv-undefined*))
 (defvar *spv-undefined* 0
   "Reference evaluation only: set to 1 when an undefined value was produced

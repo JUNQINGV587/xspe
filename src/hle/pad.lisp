@@ -4,6 +4,8 @@
 ;;;; Scaffold: pads come from host-pad-state (hosts.lisp); a connected pad
 ;;;; reports its digital buttons, centred sticks and no pressure data.
 
+(in-package :lps3.hle)
+
 (defconstant cell_pad_error_fatal #x80121101)
 (defconstant cell_pad_error_invalid_parameter #x80121102)
 (defconstant cell_pad_error_already_initialized #x80121103)

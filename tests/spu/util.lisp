@@ -1,4 +1,7 @@
 ;; shared helpers for the SPU tests: assemble, run, print registers
+
+(in-package :lps3.spu)
+
 (defun run-spu (program &key (limit 10000) (cpu (make-spu)))
   "assemble PROGRAM at 0, run it, report how it ended; returns the cpu"
   (spu-load-program cpu program 0)

@@ -7,6 +7,8 @@
 ;;;; its reference implementation in Common Lisp: what ECL runs, and the
 ;;;; behaviour every resolute must reproduce.
 
+(in-package :lps3)
+
 (defvar *ctil-entries* nil
   "Functions ctil exports to C, with the C name of each: ((lisp-name . c-name) ...).")
 

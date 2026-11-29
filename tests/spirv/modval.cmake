@@ -3,8 +3,8 @@
 # same bytes, then validate it with spirv-val (when found).
 # cmake -DCTIL=... -DECL=... -DVAL=... -DINPUT="files" -DOUT=dir -P modval.cmake
 file(MAKE_DIRECTORY ${OUT})
-file(WRITE ${OUT}/out-ctil.lisp "(defvar *spv-out* \"${OUT}/module-ctil.spv\")\n")
-file(WRITE ${OUT}/out-ecl.lisp "(defvar *spv-out* \"${OUT}/module-ecl.spv\")\n")
+file(WRITE ${OUT}/out-ctil.lisp "(defvar lps3.spirv::*spv-out* \"${OUT}/module-ctil.spv\")\n")
+file(WRITE ${OUT}/out-ecl.lisp "(defvar lps3.spirv::*spv-out* \"${OUT}/module-ecl.spv\")\n")
 file(REMOVE ${OUT}/module-ctil.spv ${OUT}/module-ecl.spv)
 list(POP_BACK INPUT test)
 execute_process(COMMAND ${CTIL} --eval ${INPUT} ${OUT}/out-ctil.lisp ${test}

@@ -29,6 +29,9 @@
 ;;;; helper, as Common Lisp has no half floats.
 
 ;; +infinity and the default quiet NaN of the W-bit format
+
+(in-package :lps3.spirv)
+
 (defmacro spv-finf (w)
   (multiple-value-bind (e f) (spv-float-format w) (ash (1- (ash 1 e)) f)))
 (defmacro spv-fqnan (w)

@@ -14,6 +14,9 @@
 ;;;; Cell does in 64-bit mode.
 
 ;; the tail of an XO-form arithmetic instruction: rt <- v, OV, CR0
+
+(in-package :lps3.ppu)
+
 (defmacro xo-finish (v ov)
   (let ((r (gensym "R")) (o (gensym "O")))
     `(let ((,r ,v) (,o ,ov))

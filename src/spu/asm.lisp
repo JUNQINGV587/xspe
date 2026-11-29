@@ -18,6 +18,8 @@
 ;;;;   (rsub n f)   encoded as n - value (cflts and friends take the scale)
 ;;;;   (ch f)       a channel number
 
+(in-package :lps3.spu)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defun spu-asm-size (item)

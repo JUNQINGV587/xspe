@@ -1,6 +1,9 @@
 ;; shared helpers of the PPU tests: run assembled programs, print state
 
 ;; stub of the HLE's system call entry (src/hle defines the real one)
+
+(in-package :lps3.ppu)
+
 (defun lv2-syscall (cpu)
   (format t "syscall ~D r3=~X~%" (gpr 11) (gpr 3))
   (setf (gpr 3) (wrap 64 (+ (gpr 3) 1000))))

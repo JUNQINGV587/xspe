@@ -16,6 +16,9 @@
 ;;;; completion; sndsig to another SPU's signal registers; PPU proxy queue.
 
 ;; command opcodes (b = barrier +1, f = fence +2, s = start +8 on the base)
+
+(in-package :lps3.spu)
+
 (defconstant +mfc-put+ #x20)
 (defconstant +mfc-putl+ #x24)
 (defconstant +mfc-putr+ #x30)

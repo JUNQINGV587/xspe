@@ -7,6 +7,9 @@
 ;;;; to 32-bit width components".
 
 ;; the float of the integer I, a zero taking the sign of X (trunc(-0.5) is -0)
+
+(in-package :lps3.spirv)
+
 (defmacro spv-fint (w x i)
   (let ((r (gensym "R")))
     `(let ((,r (,(if (= w 32) 'f32-bits 'f64-bits) (float ,i ,(spv-float-proto w)))))

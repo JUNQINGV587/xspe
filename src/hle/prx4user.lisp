@@ -11,6 +11,8 @@
 ;;;; 0x7000 bytes past the start of the image. Blocks come from one 256 KiB
 ;;;; area (up to 64 of them) or, beyond it, from the HLE arena.
 
+(in-package :lps3.hle)
+
 (defconstant tls-system-area #x30)
 (defconstant tls-r13-bias #x7000)
 (defconstant tls-area-size #x40000)

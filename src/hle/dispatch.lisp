@@ -15,6 +15,8 @@
 ;;;; Unknown and TODO calls log through host-hle-log and leave
 ;;;; *HLE-UNIMPLEMENTED-RESULT* in r3.
 
+(in-package :lps3.hle)
+
 (defun hle-fail (cpu)
   (declare (type ppu cpu))
   (setf (aref (ppu-gpr cpu) 3) (wrap 64 (sext 32 *hle-unimplemented-result*)))

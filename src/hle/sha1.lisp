@@ -4,6 +4,8 @@
 ;;;; Compile-time only (full CL): the PS3 names every exported function by a
 ;;;; NID derived from SHA-1 (see nid.lisp). Nothing here runs in the emulator.
 
+(in-package :lps3.hle)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defun sha1-rotl (x k)

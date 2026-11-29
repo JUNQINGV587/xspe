@@ -1,6 +1,8 @@
 ;;;; sysutil.lisp - cellSysutil (callbacks, system parameters) and cellSysmodule.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
+(in-package :lps3.hle)
+
 (defconstant cell_sysutil_error_type #x8002B101)
 (defconstant cell_sysutil_error_value #x8002B102)
 (defconstant cell_sysutil_error_size #x8002B103)

@@ -2,6 +2,7 @@
 # The machine description's files in load order. Each area lists its own
 # files in <area>/files.cmake (appending to LPS3_LISP); core comes first.
 set(LPS3_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/core/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/types.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/bits.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/float.lisp
