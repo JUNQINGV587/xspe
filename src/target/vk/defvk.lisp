@@ -212,6 +212,10 @@
     (or (position (string state) (vk-dynamic-list) :key #'car :test #'string-equal)
         (error "~A is not a dynamic state of the selection" state))))
 
+(defmacro vk-dynamic-bit-of (state)
+  "the bit number of the VkDynamicState named STATE"
+  (vk-dynamic-bit state))
+
 (defmacro vk-dynamic-mask (value)
   "the bit (as a mask) of the VkDynamicState VALUE, 0 for one outside the model"
   `(case ,value

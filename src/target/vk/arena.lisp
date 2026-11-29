@@ -73,7 +73,7 @@
   `(progn
      ,@(mapcan
         (lambda (w)
-          (let ((get (intern (format nil "VKA-GET~D" w))) (put (intern (format nil "VKA-PUT~D" w))))
+          (let ((get (intern (format nil "VKA-GET~D" w) :lps3.vk)) (put (intern (format nil "VKA-PUT~D" w) :lps3.vk)))
             `((defun ,get (a off)
                 (declare (type vk-arena a) (type (unsigned-byte 32) off))
                 (let ((b (vka-bytes a)))
@@ -179,7 +179,7 @@
               ((eq class :struct) `(+ (vka-base ,aa) ,off))
               ((eq class :float) `(bits-f32 (vka-get32 ,aa ,off)))
               (t (destructuring-bind (bytes signed) (cdr class)
-                   (let ((get `(,(intern (format nil "VKA-GET~D" (* 8 bytes))) ,aa ,off)))
+                   (let ((get `(,(intern (format nil "VKA-GET~D" (* 8 bytes)) :lps3.vk) ,aa ,off)))
                      (if signed `(sext ,(* 8 bytes) ,get) get)))))))))
 
 (defmacro vk-set (a type addr &rest keys-and-values)
@@ -193,7 +193,7 @@
                (cond ((eq class :ptr) `(vka-put64 ,aa ,off ,v))
                      ((eq class :float) `(vka-put32 ,aa ,off (f32-bits ,v)))
                      (t (let ((w (* 8 (second class))))
-                          `(,(intern (format nil "VKA-PUT~D" w)) ,aa ,off (ldb (byte ,w 0) ,v))))))))
+                          `(,(intern (format nil "VKA-PUT~D" w) :lps3.vk) ,aa ,off (ldb (byte ,w 0) ,v))))))))
       `(let ((,aa ,a) (,p ,addr))
          ,@(if (and keys-and-values (null (cdr keys-and-values)))
                (list (store `(vka-off ,aa ,p) (vkt-name* type) 0 nil (car keys-and-values)))

@@ -13,4 +13,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defvk.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pipe.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/host.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/emit.lisp)

@@ -29,3 +29,23 @@ endif()
 # semantics applied to the reference model, pipeline bake and bind, costs
 lps3_ecl_test(vk_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/sem.lisp)
 lps3_ecl_test(vk_cost ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/cost.lisp)
+
+# the emitter against the reference Vulkan (DEFVK semantics): state ->
+# pipeline -> state, dynamic commands, events
+lps3_ecl_test(vk_emit_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/state.lisp ${vk_dir}/emitsem.lisp)
+
+if(LPS3_ECL AND LPS3_VULKAN_INCLUDE)
+    # the emitter lowered to C, against a trace resolute built from vulkan.h
+    add_test(NAME vk_trace
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${LPS3_VULKAN_INCLUDE}
+            "-DLISP=${LPS3_CORE};${LPS3_VK};${vk_dir}/state.lisp" -DTRACEC=${vk_dir}/tracec.lisp
+            -DEMIT=${vk_dir}/emit.lisp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace -P ${vk_dir}/trace.cmake)
+endif()
+if(LPS3_VULKAN_INCLUDE)
+    # the vulkan resolute compiles against vulkan.h
+    add_test(NAME vk_resolute
+        COMMAND ${CMAKE_C_COMPILER} -std=c99 -Wall -Wextra -Werror -c
+            -I${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan -I${LPS3_VULKAN_INCLUDE}
+            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan/vulkan.c -o ${CMAKE_CURRENT_BINARY_DIR}/vulkan.o)
+endif()
