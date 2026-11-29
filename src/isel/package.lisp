@@ -4,4 +4,4 @@
 (defpackage :lps3.isel
   (:use :cl :lps3)
   (:export
-    #:canon #:lift-immediates #:unify #:spu-matches #:print-spu-matches))
+    #:canon #:lift-immediates #:unify #:spu-matches #:print-spu-matches #:spu-tilings #:print-spu-tilings #:*tile-cost*))

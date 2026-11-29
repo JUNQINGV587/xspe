@@ -32,8 +32,11 @@
   (defun declare-form-p (x) (and (consp x) (eq (car x) 'declare)))
 
   (defun area-macro-p (sym)
-    "a macro of a description area: neither CL nor the core vocabulary"
+    "a macro of a description area: neither CL nor the core vocabulary
+     (SPIR-V's spv-vmap, a vmap of any lane count and widths, counts as
+     vocabulary: it is a core candidate)"
     (and (symbolp sym) (macro-function sym)
+         (not (string= (symbol-name sym) "SPV-VMAP"))
          (let ((p (symbol-package sym)))
            (and p (not (member (package-name p) '("COMMON-LISP" "LPS3") :test #'string=))))))
 
@@ -54,27 +57,47 @@
                              (some (lambda (x) (mentions-p x syms)) form)))
           (t nil)))
 
-  (defun lift-immediates (vmap fields)
-    "VMAP is (vmap w (lambda params body) args...): subforms of the body that
-     use a field but no lane variable become extra splatted operands"
+  (defun lift-immediates (vmap fields &optional (widths nil))
+    "VMAP is (vmap w (lambda params body) args...): immediates in the body (subforms
+     that use a field but no lane variable) become extra splatted operands. A
+     lane holds an immediate modulo 2^w, so an immediate is lifted only where
+     that is exact: in a modular context (under (wrap w ...) through + - *
+     and the logic operations), when it is already (wrap w ...), or when it is
+     an unsigned field of at most w bits. A signed immediate (sext n ...)
+     (n <= w) elsewhere is read as (sext w K) with K = (wrap w imm). WIDTHS
+     gives the fields' widths (an alist)."
     (destructuring-bind (w (lam params &rest body) &rest args) (cdr vmap)
       (declare (ignore lam))
       (let ((lifted nil) (n 0))
-        (labels ((lift (x)
-                   (cond ((and (consp x) (not (eq (car x) 'quote))
-                               (not (mentions-p x params)) (mentions-p x fields))
-                          (let ((k (intern (format nil "K~D" n) :lps3.isel)))
-                            (incf n)
-                            (push (cons k x) lifted)
-                            k))
-                         ((and (symbolp x) (member x fields) (not (member x params)))
-                          (let ((k (intern (format nil "K~D" n) :lps3.isel)))
-                            (incf n)
-                            (push (cons k x) lifted)
-                            k))
-                         ((consp x) (if (eq (car x) 'quote) x (mapcar #'lift x)))
-                         (t x))))
-          (let ((new-body (mapcar #'lift body)))
+        (labels ((fresh (value)
+                   (let ((k (intern (format nil "K~D" n) :lps3.isel)))
+                     (incf n)
+                     (push (cons k value) lifted)
+                     k))
+                 (immediate-p (x)
+                   (and (not (mentions-p x params)) (mentions-p x fields)))
+                 (narrow-sext-p (x)
+                   (and (consp x) (eq (car x) 'sext) (integerp (second x)) (<= (second x) w)))
+                 (lift (x modular)
+                   (cond
+                     ((and (immediate-p x) (consp x) (eq (car x) 'sext) (eql (second x) w)
+                           (narrow-sext-p (third x)))
+                      `(sext ,w ,(fresh `(wrap ,w ,(third x)))))
+                     ((and (immediate-p x)
+                           (or modular
+                               (and (consp x) (eq (car x) 'wrap) (eql (second x) w))
+                               (and (symbolp x) (<= (or (cdr (assoc x widths)) 999) w))))
+                      (fresh x))
+                     ((and (immediate-p x) (narrow-sext-p x))
+                      `(sext ,w ,(fresh `(wrap ,w ,x))))
+                     ((atom x) x)
+                     ((eq (car x) 'quote) x)
+                     ((and (eq (car x) 'wrap) (eql (second x) w))
+                      (list 'wrap w (lift (third x) t)))
+                     ((member (car x) '(+ - * logand logior logxor lognot))
+                      (cons (car x) (mapcar (lambda (y) (lift y modular)) (cdr x))))
+                     (t (cons (car x) (mapcar (lambda (y) (lift y nil)) (cdr x)))))))
+          (let ((new-body (mapcar (lambda (x) (lift x nil)) body)))
             (setq lifted (nreverse lifted))
             `(vmap ,w (lambda (,@params ,@(mapcar #'car lifted)) ,@new-body)
                    ,@args ,@(mapcar (lambda (l) `(vsplat ,w ,(cdr l))) lifted)))))))
@@ -186,7 +209,8 @@
                         (vmap-parts (third form))
                         (= (first (vmap-parts (third form))) 32)))
               (push (list (insn-name insn) :skip nil) out)
-              (let* ((subject (lift-immediates (third form) fields))
+              (let* ((subject (lift-immediates (third form) fields
+                                               (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
                      (hit (loop for (name . pat) in ops
                                 for m = (match-vmap pat subject)
                                 unless (eq m :fail) return (cons name m))))

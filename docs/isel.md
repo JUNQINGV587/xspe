@@ -34,18 +34,43 @@ That is why `src/core` is small and why its forms are canonical.
 
 ## Status
 
-`src/isel/match.lisp` (package `LPS3.ISEL`) is a first cut. For SPU → SPIR-V
-it matches one SPU instruction to one SPIR-V operation on 32-bit lanes, by
-unifying semantics; `tests/isel/spu.lisp` prints the table. Today 11 SPU
-instructions are found this way (`a`, `ai`, `sf`, `sfi`, `and`, `or`, `xor`,
-`andi`, `ori`, `xori`, `iohl`). Nothing is hand-written: an immediate becomes
-a splatted constant operand, and operand order (`sf` is `rb - ra`) comes out
-of the unification.
+`src/isel` (package `LPS3.ISEL`) has two stages.
+
+* `match.lisp` finds a single SPIR-V operation with the same meaning as an
+  SPU instruction.
+* `tile.lisp` covers an SPU lane map with several SPIR-V operations,
+  cheapest first. A tile is one SPIR-V operation instance on uvec4 or bvec4.
+  A pattern variable binds any subtree, which is covered in turn, and the
+  memoised cover with the lowest cost wins.
+
+Neither contains hand-written translations. Immediates become splatted
+constant operands, but only where a lane value modulo 2^32 is exact (a
+modular context, an unsigned field, or `(sext 32 (wrap 32 imm))`). Operand
+order and signedness come out of the unification. A test is read as an
+explicit boolean lane for `OpSelect`. Vocabulary identities that change a
+form's shape are `defrewrite` rules, such as `carry-out` as a wrapped sum
+compared with an operand.
+
+Every covering is **verified**. `tests/isel/tile.lisp` runs the SPU
+instruction and the SPIR-V plan (through the SPIR-V semantics) on
+pseudo-random registers and immediates, half of them with equal operands,
+in ECL and ctil. Today 24 of the 62 32-bit SPU lane maps are covered and
+verified:
+
+| SPU | SPIR-V |
+|---|---|
+| a, ai, sf, sfi | OpIAdd, OpISub (immediate splatted, operands swapped for sf) |
+| and, or, xor, andi, ori, xori, iohl | OpBitwise* |
+| andc, orc, nand, nor, eqv | OpNot + OpBitwise* |
+| ceq, ceqi, cgt, cgti, clgt, clgti | OpIEqual / OpSGreaterThan / OpUGreaterThan + OpSelect |
+| bg | OpUGreaterThanEqual + OpSelect |
+| cg | OpIAdd + OpULessThan + OpSelect (carry-out rewrite) |
 
 Next:
 
-* tiling: covering one guest operation with several host operations
-  (`andc` = OpBitwiseAnd + OpNot, compares = OpIEqual + OpSelect), priced by
-  the build-time cost model (`docs/cost.md`);
-* 8- and 16-bit lanes, which a uvec4 does not have directly;
-* the same matcher for PPU → x86-64 and RSX → Vulkan.
+* costs from the build-time cost model (`docs/cost.md`) in place of 1 per
+  operation;
+* more rewrites (multiplies of 16-bit halves, rotates, shifts whose counts
+  reach the width, clz through FindUMsb), and 8- and 16-bit lanes;
+* emitters generated from the plans (C that writes SPIR-V at run time);
+* the same for PPU → x86-64 and RSX → Vulkan.
