@@ -1,0 +1,62 @@
+;; AES (FIPS-197, SP 800-38A vectors) and inflate (zlib streams made by
+;; Python's zlib: stored, fixed and dynamic blocks) over guest memory
+(in-package :lps3.loader)
+
+(defconstant buf #x10000)
+
+;; FIPS-197 C.1 and C.3: one block, AES-128 and AES-256
+(poke-hex buf "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+(aes-set-key buf 128)
+(poke-hex (+ buf 64) "00112233445566778899aabbccddeeff")
+(aes-ecb-encrypt (+ buf 64) 16)
+(check "aes128 encrypt" (peek-hex (+ buf 64) 16) "69c4e0d86a7b0430d8cdb78070b4c55a")
+(aes-ecb-decrypt (+ buf 64) 16)
+(check "aes128 decrypt" (peek-hex (+ buf 64) 16) "00112233445566778899aabbccddeeff")
+(aes-set-key buf 256)
+(aes-ecb-encrypt (+ buf 64) 16)
+(check "aes256 encrypt" (peek-hex (+ buf 64) 16) "8ea2b7ca516745bfeafc49904b496089")
+(aes-ecb-decrypt (+ buf 64) 16)
+(check "aes256 decrypt" (peek-hex (+ buf 64) 16) "00112233445566778899aabbccddeeff")
+
+;; SP 800-38A F.2.1 / F.2.2 (CBC-AES128) and F.5.1 (CTR-AES128), two blocks
+(defparameter *plain* "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51")
+(poke-hex buf "2b7e151628aed2a6abf7158809cf4f3c")
+(poke-hex (+ buf 16) "000102030405060708090a0b0c0d0e0f")
+(aes-set-key buf 128)
+(aes-set-iv (+ buf 16))
+(poke-hex (+ buf 64) *plain*)
+(aes-cbc-encrypt (+ buf 64) 32)
+(check "cbc encrypt" (peek-hex (+ buf 64) 32)
+       "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2")
+(aes-set-iv (+ buf 16))
+(aes-cbc-decrypt (+ buf 64) 32)
+(check "cbc decrypt" (peek-hex (+ buf 64) 32) *plain*)
+(poke-hex (+ buf 16) "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")
+(aes-set-iv (+ buf 16))
+(aes-ctr (+ buf 64) 30)                 ; a partial last block
+(check "ctr" (peek-hex (+ buf 64) 32)
+       "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9ff8e51")
+(aes-set-iv (+ buf 16))
+(aes-ctr (+ buf 64) 30)
+(check "ctr again" (peek-hex (+ buf 64) 32) *plain*)
+(aes-set-iv-sector #x1C0)
+(check "sector iv" (coerce *aes-iv* 'list) '(0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 #xC0))
+
+;; zlib streams
+(defparameter *hello* "hello, hello, hello PS3!")
+(defun inflate-hex (hex max)
+  (let ((n (poke-hex #x20000 hex)))
+    (zlib-inflate #x20000 n #x40000 max)))
+(check "stored" (inflate-hex "7801011800e7ff68656c6c6f2c2068656c6c6f2c2068656c6c6f205053332169b107ec" 100) 24)
+(check "stored data" (peek-string #x40000 24) *hello*)
+(check "fixed" (inflate-hex "78dacb48cdc9c9d751c840a21402828d150169b107ec" 100) 24)
+(check "fixed data" (peek-string #x40000 24) *hello*)
+(check "no room" (inflate-hex "78dacb48cdc9c9d751c840a21402828d150169b107ec" 10) ldr-e-space)
+(check "bad adler" (inflate-hex "78dacb48cdc9c9d751c840a21402828d150169b107ed" 100) ldr-e-inflate)
+(check "dynamic" (inflate-hex "78da2596d97224310804bf15210e095dffffe4ecf146d811e39d560ba8ca226e5b6be9b2386fef96edb51bfa3223678d3d2bfa526f639bbfbcbe4ae7d8bde2be39df7b71fb38a76e94c5ddf3dc174d64bd365c7cee7e6a8da95d4fbc728dce8776b78eb635bcc5cb98276a988f9dbbadd3ee93996dbd7e9a1c3f67f573efbb312caaf5de86e52a91d6df94d4eed25abafa78f7ce654fcebcb54284a37738152c59398d2b0cf148cfdc62ab1b77d9ddf9727539abf1f4ced97a5dafbe478bb63cad2831544e734dba70df89b1f9bab5bdd2b21fed4619ad8d91afd9f125afbbd121da503d7da96adf122dec68ed136d766d6f556c3a30d631e95e1a15e3ece6d755fae35e7d75f173435a486f6f8e3b69f76d6d2e1af2de75779af5be53acde886c71699ebe6eb969d49e33479db14bda59559c10c6f5f6f5de4edb39baa48c33676f5a798e8dacae3a239fdd7a42095a5355f4361b31dfa9d116af6b7a929bf6b55bcf76d2b995df78fe8d9247b7db6d3e64be8d0e684fed6967df089ee54befb5f366e6a10b3b8f5398cba28aab869078eb5a1e26cfa33adf2d7b9bbfe64cc9bdcebabc78a5f73198a54c7f9ddb69975ad70c1df3151fdae75399a2cb3961c53e8346ea412e28a39970d7f9461ef1446bcf328c2ed3faf2d7f698b1a653ce404f7e72e381fd52ac5dfa5677d9ce25e3de8500fb658a9c50a6adb221ffe7757c8bfa617eb6c77bce672f13192fe71ed2edd2a559075d4db3188b8bd3f4ca79bf0bc698d556dfeb8a28cf3187d07d947ef3ff57cf67d29aab1d06ab23e859f5ea713a06f25d8ca571ae8c58272cdedc3e7160c59388d9b4b5d0a3a78fbe13f1f6bcf68d60f45a6f17fe9f53b1cec2fe6786af3d11227d397b4a29257a8e574189928c9802dd5158dbc7748c1d0bf71d9cba4befa2091389b5ae3bdd3695038a9643ad23d7f2f546933751204fbd40df53f9028614a517abd1134033b1874d6c7f86df695fb3d6a5d4afb27b35861e73ea3d8bb362bf6d9bfe4197bad693465124f54dbc7ece78fdb65b82df6094057fd4354e70437ff484aa62057e5d672c9cd20fcff409410a4632b52e340733c56ab475a63e355e7251eb469cdb47a8318172ef8f0e232870c813e8a8d956c927bc50ae1d20188de19ca518ba54d6290c76e0a057a1560acdecbb16ece80d00e17df01c6de488c7fdec5ebf238c1f467eaea50a7f7e363fb883888989a3601cb41c12dcc6a80cfce0c286b0dbb373680822cc928b79564aec2db010adbf86068114446faf33249eb5dee1f699c5bff97cf94cf3bedfd8bb363492b54fd16cd262244672ca4b68c358df2c0cc5582758af6f0ce32c86b99a21aff33ee42ff469e44dc3db79f0715f8570bea612117e6ce60bd9c2b0269cc57c4ccc4683896bae9872215942d19508b654b754f1825fddb415cc9b6debebad2db88d9b5c5010e0f870e43804e2fd5c245f80dd3d2e44b8f3d22bb3518b3041774f07b118a35dc9e57b8e8833c66af4971943e17b49caab780a188335cafd8c0b35b82160810b6de2b0e832776c6f5fde020145958901d2aec07b0304f1c5585c4347a3b848ebb4dfbac33ad2edd12fce9fc4b7cb85f9c45465ed056cd0fe878550b8d8079db6f513e5440a2acd9de0b7c747f36d5ff4935010530820b443961350600b0c5122fccd1b8034369c37fafa2e0045aa0fa02dc6274313eac09ff25120eb9f7adf2d115b10dfbe6610cc43eeed75c468ee17e2b74319c09652d44660af7cf48556022abc524903dee408eeab70edf78ef9d9c3e3b622d861eb2621111d7b0d31c81a61cc0df23ceea48082e81d37a978663d9e83eddc857846f02480b86cfc8fa1e303be66bfd1013efb46256b4ca4b67c07226ae91b4a3062846f1f3227def04337dc44747d66bd47c727ec272c171f1e0a579d7ef1eb6e875f8bbd0a8331f38f2cb4b92bc030009c2c16dc8be5e72b0ec58bd123dee4ba10508ec116a4ec5afb33b57f04e2121b71f34e7831e4b3452c1685891108d516399c54bb62ef93898622632648be6b67b9a2c1e4247bc70407fd732209f850118982830e13063ed6f4fb0d8fe912840deb57d8752ad9400a2c10678025c90f8c0375d0ce42a53efb66c7fcd04e98a26c769620b127296fa377d2ec538032456351f33834d39cb1e07e53042cac2fd05c0e2e751c0b76734e64ceedc762230580607c9d57f482e5e33acec25fc80db60aaf1e20e1dbecae265b0e8b049bed3c72f061a9f3890c612d9945e20851d7fda33538380c8e1e6367454240e1824f7219a8c8234abf55e68b0dd29e3d4567a778d69a0d898250cc6f5d71d4e98b7000a179d90b391973de8ba6d6a66bd08c7e3e427a5fcec61290f13208ce6519c3c1d727e33fa3fd01c69dc904" 4000) 3000)
+(check "dynamic data"
+       (let ((x 1) (bad 0))
+         (dotimes (i 3000 bad)
+           (setq x (mod (+ (* x 1103515245) 12345) (ash 1 31)))
+           (unless (= (mem-read 8 (+ #x40000 i)) (+ 97 (mod (ash x -16) 16))) (incf bad))))
+       0)

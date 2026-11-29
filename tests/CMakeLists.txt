@@ -39,7 +39,7 @@ lps3_ecl_test(core_vecmem ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/core/vecmem.l
 
 # Each description area adds its own tests in tests/<area>/tests.cmake, using
 # lps3_ecl_test(name files...) with ${LPS3_CORE} or ${LPS3_LISP} first.
-foreach(area ppu spu spirv x86 hle)
+foreach(area ppu spu spirv x86 hle loader)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
         include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
     endif()
@@ -62,3 +62,4 @@ lps3_lower_test(vec ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/vec.lisp)
 lps3_ecl_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
 lps3_lower_test(spu ${LPS3_CORE} ${LPS3_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spu.lisp)
 lps3_lower_test(ppu ${LPS3_CORE} ${LPS3_PPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ppu.lisp)
+lps3_lower_test(loader ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
