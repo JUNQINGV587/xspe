@@ -16,7 +16,7 @@
     #:defisa #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
     #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
     #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
-    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm
+    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm #:insn-body
     #:insn-doc #:insn-encoding #:insn-fields #:insn-fn #:insn-fn-name #:insn-index #:insn-info
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:isa-doc #:isa-encode
     #:isa-endian #:isa-fields-of #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name

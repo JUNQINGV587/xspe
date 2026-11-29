@@ -31,3 +31,21 @@ operation, the cheapest sequence of host operations with the same meaning.
 
 For the match to work, guest and host must spell one meaning the same way.
 That is why `src/core` is small and why its forms are canonical.
+
+## Status
+
+`src/isel/match.lisp` (package `LPS3.ISEL`) is a first cut. For SPU → SPIR-V
+it matches one SPU instruction to one SPIR-V operation on 32-bit lanes, by
+unifying semantics; `tests/isel/spu.lisp` prints the table. Today 11 SPU
+instructions are found this way (`a`, `ai`, `sf`, `sfi`, `and`, `or`, `xor`,
+`andi`, `ori`, `xori`, `iohl`). Nothing is hand-written: an immediate becomes
+a splatted constant operand, and operand order (`sf` is `rb - ra`) comes out
+of the unification.
+
+Next:
+
+* tiling: covering one guest operation with several host operations
+  (`andc` = OpBitwiseAnd + OpNot, compares = OpIEqual + OpSelect), priced by
+  the build-time cost model (`docs/cost.md`);
+* 8- and 16-bit lanes, which a uvec4 does not have directly;
+* the same matcher for PPU → x86-64 and RSX → Vulkan.

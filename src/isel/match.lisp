@@ -1,0 +1,205 @@
+;;;; match.lisp - matching guest semantics against host semantics (first cut: SPU -> SPIR-V).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Nobody writes SPU-to-SPIR-V rules. Both sides describe their operations
+;;;; in the core vocabulary (docs/isel.md); this file finds, for each SPU
+;;;; instruction, the SPIR-V operation with the same meaning, and how its
+;;;; operands map. This first cut covers one SPU instruction to one SPIR-V
+;;;; operation on 32-bit lanes (a v128 register is a uvec4).
+;;;;
+;;;; 1. CANON: the semantics with the area's own macros expanded (the core
+;;;;    vocabulary and CL forms stay as written: they are the common
+;;;;    language), (gpr r) as the operand (:reg r), declarations dropped.
+;;;; 2. LIFT-IMMEDIATES: inside a VMAP, a subform that uses an instruction
+;;;;    field but no lane variable (an immediate, such as (sext 10 i10)) is
+;;;;    made an extra lane operand, splatted: an SPU immediate becomes a
+;;;;    SPIR-V constant vector operand.
+;;;; 3. UNIFY: the SPIR-V operation's lane body is a pattern whose variables
+;;;;    are its operands; they must bind to the SPU lane variables. Operand
+;;;;    order falls out of the binding (sf is rb - ra: OpISub b a).
+;;;;
+;;;; Whole-register logic, (logand (gpr ra) (gpr rb)), is the same lane-wise
+;;;; at any lane width: BITWISE-AS-LANES writes it as a 32-bit vmap.
+;;;;
+;;;; A SPIR-V result that is undefined for some input (spv-undef, spv-ub)
+;;;; never matches: a defined SPU result cannot be translated into an
+;;;; undefined one.
+
+(in-package :lps3.isel)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+
+  (defun declare-form-p (x) (and (consp x) (eq (car x) 'declare)))
+
+  (defun area-macro-p (sym)
+    "a macro of a description area: neither CL nor the core vocabulary"
+    (and (symbolp sym) (macro-function sym)
+         (let ((p (symbol-package sym)))
+           (and p (not (member (package-name p) '("COMMON-LISP" "LPS3") :test #'string=))))))
+
+  (defun canon (form)
+    (cond ((atom form) form)
+          ((eq (car form) 'quote) form)
+          ((and (symbolp (car form)) (string= (symbol-name (car form)) "GPR"))
+           (list :reg (canon (second form))))
+          ((area-macro-p (car form)) (canon (macroexpand-1 form)))
+          ((eq (car form) 'lambda)
+           (list* 'lambda (second form)
+                  (mapcar #'canon (remove-if #'declare-form-p (cddr form)))))
+          (t (cons (car form) (mapcar #'canon (cdr form))))))
+
+  (defun mentions-p (form syms)
+    (cond ((symbolp form) (member form syms))
+          ((consp form) (and (not (eq (car form) 'quote))
+                             (some (lambda (x) (mentions-p x syms)) form)))
+          (t nil)))
+
+  (defun lift-immediates (vmap fields)
+    "VMAP is (vmap w (lambda params body) args...): subforms of the body that
+     use a field but no lane variable become extra splatted operands"
+    (destructuring-bind (w (lam params &rest body) &rest args) (cdr vmap)
+      (declare (ignore lam))
+      (let ((lifted nil) (n 0))
+        (labels ((lift (x)
+                   (cond ((and (consp x) (not (eq (car x) 'quote))
+                               (not (mentions-p x params)) (mentions-p x fields))
+                          (let ((k (intern (format nil "K~D" n) :lps3.isel)))
+                            (incf n)
+                            (push (cons k x) lifted)
+                            k))
+                         ((and (symbolp x) (member x fields) (not (member x params)))
+                          (let ((k (intern (format nil "K~D" n) :lps3.isel)))
+                            (incf n)
+                            (push (cons k x) lifted)
+                            k))
+                         ((consp x) (if (eq (car x) 'quote) x (mapcar #'lift x)))
+                         (t x))))
+          (let ((new-body (mapcar #'lift body)))
+            (setq lifted (nreverse lifted))
+            `(vmap ,w (lambda (,@params ,@(mapcar #'car lifted)) ,@new-body)
+                   ,@args ,@(mapcar (lambda (l) `(vsplat ,w ,(cdr l))) lifted)))))))
+
+  (defun bitwise-as-lanes (form)
+    "a whole-register bitwise expression over registers and 32-bit splats as
+     a 32-bit vmap, or nil"
+    (let ((vars nil) (args nil) (n 0))
+      (labels ((leaf (x)
+                 (let ((v (intern (format nil "L~D" n) :lps3.isel)))
+                   (incf n)
+                   (push v vars)
+                   (push x args)
+                   v))
+               (lanes (x)
+                 (cond ((and (consp x) (eq (car x) :reg)) (leaf x))
+                       ((and (consp x) (eq (car x) 'vsplat) (eql (second x) 32)) (leaf x))
+                       ((and (consp x) (member (car x) '(logand logior logxor)))
+                        (let ((parts (mapcar #'lanes (cdr x))))
+                          (and (every #'identity parts) (cons (car x) parts))))
+                       ((and (consp x) (eq (car x) 'wrap) (eql (second x) 128)
+                             (consp (third x)) (eq (car (third x)) 'lognot))
+                        (let ((y (lanes (second (third x)))))
+                          (and y `(wrap 32 (lognot ,y)))))
+                       (t nil))))
+        (let ((body (and (consp form) (member (car form) '(logand logior logxor wrap)) (lanes form))))
+          (and body `(vmap 32 (lambda ,(reverse vars) ,body) ,@(reverse args)))))))
+
+  (defun unify (pattern subject vars bindings)
+    "bindings (alist) under which PATTERN, with variables VARS, equals SUBJECT,
+     or :FAIL"
+    (cond ((eq bindings :fail) :fail)
+          ((member pattern vars)
+           (let ((b (assoc pattern bindings)))
+             (cond ((null b) (acons pattern subject bindings))
+                   ((equal (cdr b) subject) bindings)
+                   (t :fail))))
+          ((and (consp pattern) (consp subject))
+           (if (/= (length pattern) (length subject))
+               :fail
+               (let ((b bindings))
+                 (loop for p in pattern for s in subject
+                       do (setq b (unify p s vars b)))
+                 b)))
+          ((equal pattern subject) bindings)
+          (t :fail)))
+
+  (defun vmap-parts (form)
+    "-> width, lane params, lane body (one form), operands; or nil"
+    (when (and (consp form) (eq (car form) 'vmap))
+      (destructuring-bind (w (lam params &rest body) &rest args) (cdr form)
+        (when (and (eq lam 'lambda) (integerp w) (= (length body) 1))
+          (list w params (car body) args)))))
+
+  (defun match-vmap (pattern subject)
+    "operands of the SPIR-V op PATTERN, (lambda ops (vmap w (lambda ops body)
+     ops...)), that compute the SPU vmap SUBJECT, or :FAIL"
+    (let ((p (vmap-parts (car (last (cddr pattern)))))
+          (s (vmap-parts subject)))
+      (if (not (and p s (= (first p) (first s))))
+          :fail
+          (destructuring-bind (pw pparams pbody pargs) p
+            (declare (ignore pw pargs))
+            (destructuring-bind (sw sparams sbody sargs) s
+              (declare (ignore sw))
+              (let ((b (unify pbody sbody pparams nil)))
+                (if (or (eq b :fail)
+                        (some (lambda (pp) (not (member (cdr (assoc pp b)) sparams))) pparams))
+                    :fail
+                    (mapcar (lambda (pp) (nth (position (cdr (assoc pp b)) sparams) sargs))
+                            pparams))))))))
+
+  (defun spirv-int-ops ()
+    "(name . lambda) of the SPIR-V operations with integer lane semantics on a
+     uvec4, sorted by name"
+    (let ((r nil))
+      (dolist (i lps3.spirv::*spv-inst-list*)
+        (let ((sem (lps3.spirv::spvi-sem i)))
+          (when (and sem (null (lps3.spirv::spvi-set i))
+                     (assoc :int (lps3.spirv::spvs-clauses sem))
+                     (null (lps3.spirv::spvs-expander sem))
+                     ;; comparisons yield bool vectors, not a uvec4
+                     (not (search "Relational" (lps3.spirv::spvi-class i)))
+                     ;; one type for operands and result (conversions need two)
+                     (not (eq (third (assoc :int (lps3.spirv::spvs-clauses sem))) :require))
+                     (not (mentions-p (lps3.spirv::spvs-clauses sem)
+                                      (list (find-symbol "SPV-MEMBERS" :lps3.spirv))))
+                     (every (lambda (p) (and (not (lps3.spirv::spv-literal-kind-p (second p)))
+                                             (not (eq (third p) :rest))))
+                            (lps3.spirv::spvs-params sem)))
+            (push (cons (lps3.spirv::spvi-name i)
+                        (canon (lps3.spirv:spv-sem-lambda (lps3.spirv::spvi-name i) 'lps3.spirv::v4i32)))
+                  r))))
+      (sort r #'string< :key #'car)))
+
+  (defun spu-matches ()
+    "for each SPU instruction: (name kind detail): :match with (op operands...),
+     :none when no single operation fits, :skip when not a 32-bit lane map"
+    (let ((ops (spirv-int-ops)) (out nil))
+      (dolist (insn (isa-insn-list 'lps3.spu::spu))
+        (let* ((body (mapcar #'canon (insn-body insn)))
+               (fields (mapcar #'first (insn-fields insn)))
+               (form (and (= (length body) 1) (car body))))
+          (when (and (consp form) (eq (car form) 'setf) (equal (car (second form)) :reg)
+                     (bitwise-as-lanes (third form)))
+            (setq form (list 'setf (second form) (bitwise-as-lanes (third form)))))
+          (if (not (and (consp form) (eq (car form) 'setf)
+                        (equal (car (second form)) :reg)
+                        (vmap-parts (third form))
+                        (= (first (vmap-parts (third form))) 32)))
+              (push (list (insn-name insn) :skip nil) out)
+              (let* ((subject (lift-immediates (third form) fields))
+                     (hit (loop for (name . pat) in ops
+                                for m = (match-vmap pat subject)
+                                unless (eq m :fail) return (cons name m))))
+                (push (list (insn-name insn) (if hit :match :none) hit) out)))))
+      (nreverse out)))
+
+  (defun print-spu-matches ()
+    (let ((m (spu-matches)) (*print-pretty* nil))
+      (dolist (x m)
+        (when (eq (second x) :match)
+          (format t "~(~A~) -> ~A~{ ~S~}~%" (first x) (car (third x)) (cdr (third x)))))
+      (format t "spu: ~D instructions, ~D 32-bit lane maps, ~D matched to one SPIR-V operation~%"
+              (length m) (count-if-not (lambda (x) (eq (second x) :skip)) m)
+              (count :match m :key #'second))
+      (format t "unmatched lane maps:~{ ~(~A~)~}~%"
+              (mapcar #'first (remove :none m :key #'second :test-not #'eq))))))
