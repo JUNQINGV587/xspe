@@ -16,7 +16,7 @@ set(LPS3_CORE ${LPS3_LISP})
 # LPS3_<AREA>: the files one area adds (tests load core + their area + its
 # dependencies only, see tests/<area>/tests.cmake)
 # Guest areas live in src/<area>; host (target) areas in src/target/<area>.
-foreach(area ppu spu target/spirv target/x86 target/vk hle)
+foreach(area ppu spu rsx target/spirv target/x86 target/vk hle)
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(before ${LPS3_LISP})
         include(${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)

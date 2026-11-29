@@ -1,0 +1,19 @@
+;;;; package.lisp - the LPS3.RSX package: the RSX (the PS3's GPU), described as an ISA.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :lps3.rsx
+  (:use :cl :lps3)
+  (:export
+    ;; the method form and its table (defrsx.lisp)
+    #:defmethod-rsx #:defmethods-rsx #:define-rsx-registers #:defrsx-derive #:define-rsx-enum
+    #:rsx->gfx #:reg
+    #:*rsx-methods* #:rsx-find-method #:rsx-method-at #:rsx-method-name-at #:rsx-sem-body #:rsx-writes
+    #:rmi-name #:rmi-class #:rmi-base #:rmi-count #:rmi-stride #:rmi-fn #:rmi-doc
+    #:*rsx-vk-formats* #:*rsx-memory-fields* #:rsx-host-fields
+    ;; the machine (state.lisp)
+    #:rsx #:make-rsx #:rsx-gfx #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
+    #:rsx-label-base #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
+    #:rsx-transfers #:rsx-call-return #:rsx-address #:rsx-io
+    #:+rsx-running+ #:+rsx-idle+ #:+rsx-spin+ #:+rsx-blocked+ #:+rsx-limit+ #:+rsx-error+
+    ;; the command processor (fifo.lisp, dispatch.lisp)
+    #:rsx-method #:rsx-command #:rsx-run #:rsx-assemble #:rsx-assemble-labels))
