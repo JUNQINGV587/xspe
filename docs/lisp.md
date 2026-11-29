@@ -49,6 +49,7 @@ operations. One meaning gets one spelling.
 | `host.lisp` | `defhost`, `define-entry` |
 | `isa.lisp` | `defisa`, `definsn`, `define-executor`, `define-decoder`, `isa-encode`, `isa-fields-of` |
 | `gfx.lisp` | the abstract graphics state: `defgfxstate`, `defgfxenum`, `gs`, `gfx-draw`, `gfx-clear` (RSX and Vulkan) |
+| `cost.lisp` | cost models (compile time, not semantics): `defcostmodel`, `cost-class-entry`, `cost-units`, `*cost-cpu*`, `*cost-gpu*` ([cost.md](cost.md)) |
 
 Bit positions in the core are LSB-0. An ISA whose manuals number bits MSB-0
 (PowerPC, SPU) converts inside its own helpers, and its encoding strings are
