@@ -23,16 +23,10 @@
 ;;;   (defppu add ((31 6) "rt:5 ra:5 rb:5 oe:1" (266 9) "rc:1") ...)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun ppu-enc (pieces)
-    (let ((parts nil))
-      (dolist (p pieces)
-        (push (if (stringp p)
-                  p
-                  (let ((s ""))
-                    (dotimes (i (second p) s)
-                      (setq s (concatenate 'string s
-                                           (if (logbitp (- (second p) 1 i) (first p)) "1" "0"))))))
-              parts))
-      (let ((out "")) (dolist (p (nreverse parts) out) (setq out (concatenate 'string out " " p)))))))
+    (format nil "~{~A~^ ~}"
+            (mapcar (lambda (p)
+                      (if (stringp p) p (format nil "~v,'0B" (second p) (first p))))
+                    pieces))))
 
 (defmacro defppu (name pieces &rest options-and-body)
   `(definsn ppu ,name ,(ppu-enc pieces) ,@options-and-body))
