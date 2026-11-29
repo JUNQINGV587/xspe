@@ -2032,6 +2032,130 @@ static cv lw_if(fctx *c, L form, int want)
 	}
 }
 
+/* (case key (keys body...) ... [(otherwise body...)]) with integer keys as a
+ * C switch: CL's first matching clause wins, so a key seen before is
+ * dropped; keys the key's type cannot hold are unreachable */
+static int case_lowerable(L form)
+{
+	L cl;
+	for (cl = CDR(CDR(form)); CONSP(cl); cl = CDR(cl)) {
+		L keys = car(CAR(cl));
+		if (sym_is(keys, "OTHERWISE") || keys == T) {
+			if (CDR(cl) != NIL)
+				return 0;
+			continue;
+		}
+		if (INTP(keys))
+			continue;
+		if (!LISTP(keys))
+			return 0;
+		for (; CONSP(keys); keys = CDR(keys))
+			if (!INTP(CAR(keys)))
+				return 0;
+	}
+	return 1;
+}
+
+static int key_fits(cv k, iv v)
+{
+	if (!k.t->sgn)
+		return !iv_negp(v) && iv_fits_u64(v) && iv_length(v) <= k.t->bits;
+	return iv_fits_i64(v) && iv_length(v) + 1 <= k.t->bits;
+}
+
+static cv lw_case(fctx *c, L form, int want)
+{
+	cv key = need_int(lw(c, car(CDR(form)), 1), form);
+	L cl, seen = NIL;
+	if (is_wide(key))
+		ctil_error(form, "CASE on a 128-bit key");
+	int n = 0, i, has_default = 0;
+	sbuf *save = c->out;
+	sbuf *bufs;
+	cv *vals;
+	char **labels;
+	lt *rt = NULL;
+	char *res = NULL;
+	for (cl = CDR(CDR(form)); CONSP(cl); cl = CDR(cl))
+		n++;
+	bufs = ctil_alloc(sizeof(sbuf) * (size_t)(n + 1));
+	vals = ctil_alloc(sizeof(cv) * (size_t)(n + 1));
+	labels = ctil_alloc(sizeof(char *) * (size_t)(n + 1));
+	memset(bufs, 0, sizeof(sbuf) * (size_t)(n + 1));
+	key = materialise(c, key);
+	for (i = 0, cl = CDR(CDR(form)); CONSP(cl); cl = CDR(cl), i++) {
+		L keys = car(CAR(cl)), k;
+		sbuf lb = {0, 0, 0};
+		int any = 0;
+		if (sym_is(keys, "OTHERWISE") || keys == T) {
+			sb_add(&lb, "default:");
+			has_default = 1;
+			any = 1;
+		} else {
+			if (INTP(keys))
+				keys = list1(keys);
+			for (k = keys; CONSP(k); k = CDR(k)) {
+				L s2;
+				int dup = 0;
+				for (s2 = seen; CONSP(s2); s2 = CDR(s2))
+					if (iv_eq(CAR(s2)->u.i, CAR(k)->u.i))
+						dup = 1;
+				if (dup || !key_fits(key, CAR(k)->u.i))
+					continue;
+				seen = cons(CAR(k), seen);
+				sb_printf(&lb, "%scase %s:", any ? " " : "", int_lit(CAR(k)->u.i).e);
+				any = 1;
+			}
+		}
+		labels[i] = any ? sb_take(&lb) : NULL;
+		c->out = &bufs[i];
+		c->ind += 2;
+		vals[i] = lw_progn(c, CDR(CAR(cl)), want);
+		c->ind -= 2;
+		c->out = save;
+		if (labels[i] && want && vals[i].t && vals[i].t->k != LT_BOT)
+			rt = rt ? lt_join(rt, vals[i].t) : vals[i].t;
+	}
+	if (want && !has_default)
+		rt = rt ? lt_join(rt, lt_k(LT_NIL)) : lt_k(LT_NIL);
+	if (want && rt)
+		rt = lt_clamp(rt);
+	if (want && rt && (rt->k == LT_NONE || rt->k == LT_BOT))
+		rt = NULL;
+	if (want && rt && rt->k == LT_NIL)
+		rt = lt_k(LT_BOOL);
+	for (i = 0; want && rt && i < n; i++)
+		if (labels[i] && vals[i].t && vals[i].t->k != LT_BOT && (!vals[i].e || vals[i].t->k == LT_NONE))
+			rt = NULL; /* a clause without a usable value */
+	if (want && rt) {
+		res = newtmp(c, "r");
+		emit(c, "%s %s;", lt_ctype(rt), res);
+	}
+	emit(c, "switch ((%s)(%s)) {", dom(key.t->sgn), key.e);
+	for (i = 0; i < n; i++) {
+		if (!labels[i])
+			continue;
+		emit(c, "%s {", labels[i]);
+		sb_add(c->out, bufs[i].p ? bufs[i].p : "");
+		if (res && vals[i].t && vals[i].t->k != LT_BOT)
+			emit(c, "\t\t%s = %s;", res, conv(c, vals[i], rt, form));
+		emit(c, "\t\tbreak;");
+		emit(c, "\t}");
+	}
+	if (!has_default) {
+		emit(c, "default:");
+		if (res)
+			emit(c, "\t%s = 0;", res);
+		emit(c, "\tbreak;");
+	}
+	emit(c, "}");
+	for (i = 0; i < n; i++)
+		free(bufs[i].p);
+	if (res)
+		return CV(res, rt);
+	return CV(NULL, lt_k(LT_NONE));
+}
+
 static cv lw_block(fctx *c, L form, int want)
 {
 	blk bl;
@@ -2559,6 +2683,9 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		ctil_error(form, "%s is not supported at run time", n);
 	}
 	if (op->u.s.flags & SF_MACRO) {
+		/* integer CASE becomes a C switch */
+		if (!strcmp(n, "CASE") && op->u.s.home == pkg_cl && case_lowerable(form))
+			return lw_case(c, form, want);
 		/* a macro that is also one of our primitives is never expanded: the
 		 * primitive table below lists functions only */
 		*handled = 0;

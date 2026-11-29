@@ -1,0 +1,8 @@
+;; integer CASE lowered to a C switch (duplicate and out-of-range keys)
+(in-package :lps3)
+(defun sq (x) (declare (type (unsigned-byte 16) x)) (case x (1 1) (2 4) ((3 1) 9) (70000 5) (otherwise 0)))
+(defun kind (x) (declare (type (signed-byte 8) x)) (case x (-1 100) (0 200) (t 300)))
+(define-entry main "lps3_main" ()
+  (dotimes (i 5) (host-write-dec (sq i)) (host-write-string " "))
+  (host-write-dec (kind -1)) (host-write-dec (kind 0)) (host-write-dec (kind 5)) (host-newline))
+#-ctil (main)
