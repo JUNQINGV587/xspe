@@ -17,6 +17,9 @@ static L S_IF, S_PROGN, S_LET, S_LETX, S_SETQ, S_FLET, S_LABELS, S_MACROLET,
 
 int mv_set;
 L mv_list;
+static L exp_cache; /* form -> macro expansion */
+
+static void exp_cache_clear(void) { exp_cache = NULL; }
 
 int truthy(L x) { return x != NIL; }
 
@@ -96,7 +99,7 @@ static void continue_unwind(void)
  * frame pointer while the frame is live, 0 after */
 static L mk_exit_cell(frame *f)
 {
-	L c = mk_int64(0);
+	L c = obj_new(K_INT); /* a fresh cell: small integers are shared */
 	c->u.i.w[0] = (uint64_t)(uintptr_t)f;
 	return c;
 }
@@ -153,9 +156,7 @@ static L fenv_lookup(L fenv, L name)
 
 static L mk_closure(L name, L params, L body, L env, L fenv)
 {
-	L o = ctil_alloc(sizeof *o);
-	memset(o, 0, sizeof *o);
-	o->kind = K_FN;
+	L o = obj_new(K_FN);
 	o->u.fn.name = name;
 	o->u.fn.params = params;
 	o->u.fn.body = body;
@@ -952,8 +953,20 @@ L eval(L form, L env, L fenv)
 		L m = macro_fn_of(op, fenv);
 		L r;
 		if (m) {
-			int e;
-			L exp = macroexpand_1(form, fenv, &e);
+			int e, found = 0;
+			L exp = NULL;
+			/* expansions are cached per form (cleared at each collection,
+			 * since freed cells are reused); a form always expands in the
+			 * same lexical environment */
+			if (exp_cache)
+				exp = hash_get(exp_cache, form, &found);
+			if (!found) {
+				exp = macroexpand_1(form, fenv, &e);
+				if (!exp_cache) {
+					exp_cache = mk_hash(0);
+				}
+				hash_put(exp_cache, form, exp);
+			}
 			r = eval(exp, env, fenv);
 			ctil_cur_form = save;
 			return r;
@@ -1070,5 +1083,39 @@ static L p_destructure_values(L args, L form)
 	return out;
 }
 
+static void eval_roots(void)
+{
+	size_t i;
+	for (i = 0; i < sp; i++) {
+		gc_mark(spstack[i].sym);
+		gc_mark(spstack[i].old);
+	}
+}
+
 void eval_prims_init(void);
-void eval_prims_init(void) { defprim("%DESTRUCTURE-VALUES", p_destructure_values, 3, 3); }
+void eval_prims_init(void)
+{
+	defprim("%DESTRUCTURE-VALUES", p_destructure_values, 3, 3);
+	gc_root(&mv_list);
+	gc_root(&pending_val);
+	gc_root(&cur_call_form);
+	gc_root(&S_BLOCK_MARK);
+	gc_root(&S_TAG_MARK);
+	gc_root(&S_MACRO_MARK);
+	gc_root_fn(eval_roots);
+	gc_root(&exp_cache);
+	gc_pre_fn(exp_cache_clear);
+}
+
+/* a function environment with MACROLET definitions added (for lower.c) */
+L fenv_add_macrolet(L defs, L fenv);
+L fenv_add_macrolet(L defs, L fenv)
+{
+	L d;
+	for (d = defs; CONSP(d); d = CDR(d)) {
+		L def = CAR(d);
+		L clo = mk_closure(CAR(def), car(CDR(def)), CDR(CDR(def)), NIL, fenv);
+		fenv = cons(cons(CAR(def), cons(S_MACRO_MARK, clo)), fenv);
+	}
+	return fenv;
+}
