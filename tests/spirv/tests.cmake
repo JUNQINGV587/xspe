@@ -26,3 +26,14 @@ if(LPS3_ECL)
             --eval "(setq *debugger-hook* (lambda (c h) (declare (ignore h)) (format *error-output* \"~A~%\" c) (ext:quit 1)))"
             ${spv_ecl_loads} --eval "(ext:quit 0)")
 endif()
+
+# the run-time encoder: a compute module's words (ctil = ECL), then the
+# same module written by both, compared byte for byte and validated
+lps3_ecl_test(spirv_module ${LPS3_LISP} ${spv_dir}/module.lisp)
+find_program(LPS3_SPIRV_VAL spirv-val)
+if(LPS3_ECL)
+    add_test(NAME spirv_module_val
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DVAL=${LPS3_SPIRV_VAL}
+            "-DINPUT=${LPS3_LISP};${spv_dir}/module.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv
+            -P ${spv_dir}/modval.cmake)
+endif()
