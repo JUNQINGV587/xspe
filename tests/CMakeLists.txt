@@ -36,3 +36,11 @@ function(lps3_ecl_test name)
 endfunction()
 lps3_ecl_test(core_isa ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/core/isa.lisp)
 lps3_ecl_test(core_vecmem ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/core/vecmem.lisp)
+
+# Each description area adds its own tests in tests/<area>/tests.cmake, using
+# lps3_ecl_test(name files...) with ${LPS3_CORE} or ${LPS3_LISP} first.
+foreach(area ppu spu spirv x86 hle)
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
+        include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
+    endif()
+endforeach()
