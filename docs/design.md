@@ -37,6 +37,7 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> lisp-ps3
 src/core     the shared vocabulary: types, bits, floats, vectors, memory, ISAs, host
 src/ppu      the PPU (PowerPC 64 + VMX) description
 src/spu      the SPU and MFC description
+src/rsx      the RSX (GPU): methods on the abstract graphics state, the FIFO
 src/target/spirv  host target SPIR-V: encodings and semantics (gen/ from the grammar)
 src/target/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
 src/target/vk     host target Vulkan as an ISA: commands, structs, the abstract

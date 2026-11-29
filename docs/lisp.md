@@ -89,7 +89,7 @@ that every resolute must match.
 
 Each area is a Common Lisp package. `src/core` is `LPS3`, which exports the
 whole vocabulary, including `cpu` and `insn`, the variables of every
-`definsn` body. Guest areas are `LPS3.PPU`, `LPS3.SPU` and `LPS3.HLE`. Host
+`definsn` body. Guest areas are `LPS3.PPU`, `LPS3.SPU`, `LPS3.RSX` and `LPS3.HLE`. Host
 targets are `LPS3.SPIRV`, `LPS3.X86` and `LPS3.VK`. Every package uses `CL`
 and `LPS3`. An area that needs another uses it: `LPS3.HLE` uses `LPS3.PPU`
 for the PPU state contract.

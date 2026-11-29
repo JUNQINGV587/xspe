@@ -8,7 +8,7 @@ described in the same Lisp vocabulary, and ctil derives the selection.
 |---|---|---|
 | PPU (PowerPC 64, VMX) | x86-64 | `src/target/x86`, scraped from the Intel SDM, Vol. 2 |
 | SPU | SPIR-V (compute) | `src/target/spirv`, from the SPIR-V grammar plus semantics |
-| RSX | Vulkan | `src/target/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) |
+| RSX (`src/rsx`: methods as effects on the same state) | Vulkan | `src/target/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) |
 
 The two pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body
