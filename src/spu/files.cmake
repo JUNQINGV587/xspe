@@ -3,4 +3,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/soft.lisp
     ${CMAKE_CURRENT_LIST_DIR}/alu.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/float.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/float.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ls.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ctl.lisp)
