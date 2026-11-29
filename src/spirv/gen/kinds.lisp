@@ -8,8 +8,7 @@
 
 (spv-grammar :magic #x07230203 :version (1 6) :revision 7)
 
-(spv-kinds
- ("ImageOperands" :bit-enum nil
+(spv-kind "ImageOperands" :bit-enum
   ("None" #x0)
   ("Bias" #x1 :params (("IdRef")) :caps ("Shader") :version "1.0")
   ("Lod" #x2 :params (("IdRef")) :version "1.0")
@@ -28,7 +27,7 @@
   ("Nontemporal" #x4000 :version "1.6")
   ("Offsets" #x10000 :params (("IdRef")) :version "1.0"))
 
- ("FPFastMathMode" :bit-enum nil
+(spv-kind "FPFastMathMode" :bit-enum
   ("None" #x0 :version "1.0")
   ("NotNaN" #x1 :version "1.0")
   ("NotInf" #x2 :version "1.0")
@@ -39,12 +38,12 @@
   ("AllowReassoc" #x20000 :caps ("FloatControls2" "FPFastMathModeINTEL") :aliases ("AllowReassocINTEL") :version "None")
   ("AllowTransform" #x40000 :caps ("FloatControls2") :version "None"))
 
- ("SelectionControl" :bit-enum nil
+(spv-kind "SelectionControl" :bit-enum
   ("None" #x0 :version "1.0")
   ("Flatten" #x1 :version "1.0")
   ("DontFlatten" #x2 :version "1.0"))
 
- ("LoopControl" :bit-enum nil
+(spv-kind "LoopControl" :bit-enum
   ("None" #x0 :version "1.0")
   ("Unroll" #x1 :version "1.0")
   ("DontUnroll" #x2 :version "1.0")
@@ -67,7 +66,7 @@
   ("MaxReinvocationDelayALTERA" #x2000000 :params (("LiteralInteger")) :caps ("FPGALoopControlsALTERA") :aliases ("MaxReinvocationDelayINTEL") :version "None")
   ("MultipleWaitQueuesQCOM" #x10000000 :params (("LiteralInteger")) :version "1.0"))
 
- ("FunctionControl" :bit-enum nil
+(spv-kind "FunctionControl" :bit-enum
   ("None" #x0 :version "1.0")
   ("Inline" #x1 :version "1.0")
   ("DontInline" #x2 :version "1.0")
@@ -75,7 +74,7 @@
   ("Const" #x8 :version "1.0")
   ("OptNoneEXT" #x10000 :caps ("OptNoneEXT") :aliases ("OptNoneINTEL") :version "None"))
 
- ("MemorySemantics" :bit-enum nil
+(spv-kind "MemorySemantics" :bit-enum
   ("Relaxed" #x0 :aliases ("None") :version "1.0")
   ("Acquire" #x2 :version "1.0")
   ("Release" #x4 :version "1.0")
@@ -92,7 +91,7 @@
   ("MakeVisible" #x4000 :caps ("VulkanMemoryModel") :exts ("SPV_KHR_vulkan_memory_model") :aliases ("MakeVisibleKHR") :version "1.5")
   ("Volatile" #x8000 :caps ("VulkanMemoryModel") :exts ("SPV_KHR_vulkan_memory_model") :version "1.5"))
 
- ("MemoryAccess" :bit-enum nil
+(spv-kind "MemoryAccess" :bit-enum
   ("None" #x0 :version "1.0")
   ("Volatile" #x1 :version "1.0")
   ("Aligned" #x2 :params (("LiteralInteger")) :version "1.0")
@@ -103,11 +102,11 @@
   ("AliasScopeINTELMask" #x10000 :params (("IdRef")) :caps ("MemoryAccessAliasingINTEL") :exts ("SPV_INTEL_memory_access_aliasing") :version "None")
   ("NoAliasINTELMask" #x20000 :params (("IdRef")) :caps ("MemoryAccessAliasingINTEL") :exts ("SPV_INTEL_memory_access_aliasing") :version "None"))
 
- ("KernelProfilingInfo" :bit-enum nil
+(spv-kind "KernelProfilingInfo" :bit-enum
   ("None" #x0 :version "1.0")
   ("CmdExecTime" #x1 :caps ("Kernel") :version "1.0"))
 
- ("RayFlags" :bit-enum nil
+(spv-kind "RayFlags" :bit-enum
   ("NoneKHR" #x0 :caps ("RayQueryKHR" "RayTracingKHR") :version "None")
   ("OpaqueKHR" #x1 :caps ("RayQueryKHR" "RayTracingKHR") :version "None")
   ("NoOpaqueKHR" #x2 :caps ("RayQueryKHR" "RayTracingKHR") :version "None")
@@ -121,18 +120,18 @@
   ("SkipAABBsKHR" #x200 :caps ("RayTraversalPrimitiveCullingKHR") :version "None")
   ("ForceOpacityMicromap2StateKHR" #x400 :caps ("RayTracingOpacityMicromapKHR") :aliases ("ForceOpacityMicromap2StateEXT") :version "None"))
 
- ("FragmentShadingRate" :bit-enum nil
+(spv-kind "FragmentShadingRate" :bit-enum
   ("Vertical2Pixels" #x1 :caps ("FragmentShadingRateKHR") :version "None")
   ("Vertical4Pixels" #x2 :caps ("FragmentShadingRateKHR") :version "None")
   ("Horizontal2Pixels" #x4 :caps ("FragmentShadingRateKHR") :version "None")
   ("Horizontal4Pixels" #x8 :caps ("FragmentShadingRateKHR") :version "None"))
 
- ("RawAccessChainOperands" :bit-enum nil
+(spv-kind "RawAccessChainOperands" :bit-enum
   ("None" #x0)
   ("RobustnessPerComponentNV" #x1 :caps ("RawAccessChainsNV") :version "None")
   ("RobustnessPerElementNV" #x2 :caps ("RawAccessChainsNV") :version "None"))
 
- ("SourceLanguage" :value-enum nil
+(spv-kind "SourceLanguage" :value-enum
   ("Unknown" 0 :version "1.0")
   ("ESSL" 1 :version "1.0")
   ("GLSL" 2 :version "1.0")
@@ -150,7 +149,7 @@
   ("Pred" 14 :version "1.0")
   ("ApilaJai" 15 :version "1.0"))
 
- ("ExecutionModel" :value-enum nil
+(spv-kind "ExecutionModel" :value-enum
   ("Vertex" 0 :caps ("Shader") :version "1.0")
   ("TessellationControl" 1 :caps ("Tessellation") :version "1.0")
   ("TessellationEvaluation" 2 :caps ("Tessellation") :version "1.0")
@@ -169,19 +168,19 @@
   ("TaskEXT" 5364 :caps ("MeshShadingEXT") :version "None")
   ("MeshEXT" 5365 :caps ("MeshShadingEXT") :version "None"))
 
- ("AddressingModel" :value-enum nil
+(spv-kind "AddressingModel" :value-enum
   ("Logical" 0 :version "1.0")
   ("Physical32" 1 :caps ("Addresses") :version "1.0")
   ("Physical64" 2 :caps ("Addresses") :version "1.0")
   ("PhysicalStorageBuffer64" 5348 :caps ("PhysicalStorageBufferAddresses") :exts ("SPV_EXT_physical_storage_buffer" "SPV_KHR_physical_storage_buffer") :aliases ("PhysicalStorageBuffer64EXT") :version "1.5"))
 
- ("MemoryModel" :value-enum nil
+(spv-kind "MemoryModel" :value-enum
   ("Simple" 0 :caps ("Shader") :version "1.0")
   ("GLSL450" 1 :caps ("Shader") :version "1.0")
   ("OpenCL" 2 :caps ("Kernel") :version "1.0")
   ("Vulkan" 3 :caps ("VulkanMemoryModel") :exts ("SPV_KHR_vulkan_memory_model") :aliases ("VulkanKHR") :version "1.5"))
 
- ("ExecutionMode" :value-enum nil
+(spv-kind "ExecutionMode" :value-enum
   ("Invocations" 0 :params (("LiteralInteger" "Number of <<Invocation,invocations>>")) :caps ("Geometry") :version "1.0")
   ("SpacingEqual" 1 :caps ("Tessellation") :version "1.0")
   ("SpacingFractionalEven" 2 :caps ("Tessellation") :version "1.0")
@@ -284,7 +283,7 @@
   ("MaximumRegistersIdINTEL" 6462 :params (("IdRef" "Number of Registers")) :caps ("RegisterLimitsINTEL") :version "None")
   ("NamedMaximumRegistersINTEL" 6463 :params (("NamedMaximumNumberOfRegisters" "Named Maximum Number of Registers")) :caps ("RegisterLimitsINTEL") :version "None"))
 
- ("StorageClass" :value-enum nil
+(spv-kind "StorageClass" :value-enum
   ("UniformConstant" 0 :version "1.0")
   ("Input" 1 :version "1.0")
   ("Uniform" 2 :caps ("Shader") :version "1.0")
@@ -315,7 +314,7 @@
   ("DeviceOnlyALTERA" 5936 :caps ("USMStorageClassesALTERA") :aliases ("DeviceOnlyINTEL") :version "None")
   ("HostOnlyALTERA" 5937 :caps ("USMStorageClassesALTERA") :aliases ("HostOnlyINTEL") :version "None"))
 
- ("Dim" :value-enum nil
+(spv-kind "Dim" :value-enum
   ("1D" 0 :caps ("Sampled1D") :version "1.0")
   ("2D" 1 :version "1.0")
   ("3D" 2 :version "1.0")
@@ -325,18 +324,18 @@
   ("SubpassData" 6 :caps ("InputAttachment") :version "1.0")
   ("TileImageDataEXT" 4173 :caps ("TileImageColorReadAccessEXT") :version "None"))
 
- ("SamplerAddressingMode" :value-enum nil
+(spv-kind "SamplerAddressingMode" :value-enum
   ("None" 0 :version "1.0")
   ("ClampToEdge" 1 :version "1.0")
   ("Clamp" 2 :version "1.0")
   ("Repeat" 3 :version "1.0")
   ("RepeatMirrored" 4 :version "1.0"))
 
- ("SamplerFilterMode" :value-enum nil
+(spv-kind "SamplerFilterMode" :value-enum
   ("Nearest" 0 :version "1.0")
   ("Linear" 1 :version "1.0"))
 
- ("ImageFormat" :value-enum nil
+(spv-kind "ImageFormat" :value-enum
   ("Unknown" 0 :version "1.0")
   ("Rgba32f" 1 :caps ("Shader") :version "1.0")
   ("Rgba16f" 2 :caps ("Shader") :version "1.0")
@@ -380,7 +379,7 @@
   ("R64ui" 40 :caps ("Int64ImageEXT") :version "1.0")
   ("R64i" 41 :caps ("Int64ImageEXT") :version "1.0"))
 
- ("ImageChannelOrder" :value-enum nil
+(spv-kind "ImageChannelOrder" :value-enum
   ("R" 0 :version "1.0")
   ("A" 1 :version "1.0")
   ("RG" 2 :version "1.0")
@@ -402,7 +401,7 @@
   ("sBGRA" 18 :version "1.0")
   ("ABGR" 19 :version "1.0"))
 
- ("ImageChannelDataType" :value-enum nil
+(spv-kind "ImageChannelDataType" :value-enum
   ("SnormInt8" 0 :version "1.0")
   ("SnormInt16" 1 :version "1.0")
   ("UnormInt8" 2 :version "1.0")
@@ -430,17 +429,17 @@
   ("UnormInt12X4EXT" 25 :version "1.0")
   ("UnormInt14X2EXT" 26 :version "1.0"))
 
- ("FPRoundingMode" :value-enum nil
+(spv-kind "FPRoundingMode" :value-enum
   ("RTE" 0 :version "1.0")
   ("RTZ" 1 :version "1.0")
   ("RTP" 2 :version "1.0")
   ("RTN" 3 :version "1.0"))
 
- ("FPDenormMode" :value-enum nil
+(spv-kind "FPDenormMode" :value-enum
   ("Preserve" 0 :caps ("FunctionFloatControlINTEL") :version "None")
   ("FlushToZero" 1 :caps ("FunctionFloatControlINTEL") :version "None"))
 
- ("QuantizationModes" :value-enum nil
+(spv-kind "QuantizationModes" :value-enum
   ("TRN" 0 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
   ("TRN_ZERO" 1 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
   ("RND" 2 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
@@ -450,34 +449,34 @@
   ("RND_CONV" 6 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
   ("RND_CONV_ODD" 7 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None"))
 
- ("FPOperationMode" :value-enum nil
+(spv-kind "FPOperationMode" :value-enum
   ("IEEE" 0 :caps ("FunctionFloatControlINTEL") :version "None")
   ("ALT" 1 :caps ("FunctionFloatControlINTEL") :version "None"))
 
- ("OverflowModes" :value-enum nil
+(spv-kind "OverflowModes" :value-enum
   ("WRAP" 0 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
   ("SAT" 1 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
   ("SAT_ZERO" 2 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None")
   ("SAT_SYM" 3 :caps ("ArbitraryPrecisionFixedPointALTERA") :version "None"))
 
- ("LinkageType" :value-enum nil
+(spv-kind "LinkageType" :value-enum
   ("Export" 0 :caps ("Linkage") :version "1.0")
   ("Import" 1 :caps ("Linkage") :version "1.0")
   ("LinkOnceODR" 2 :caps ("Linkage") :exts ("SPV_KHR_linkonce_odr") :version "None")
   ("WeakAMD" 3 :caps ("WeakLinkageAMD") :version "None"))
 
- ("AccessQualifier" :value-enum nil
+(spv-kind "AccessQualifier" :value-enum
   ("ReadOnly" 0 :caps ("Kernel") :version "1.0")
   ("WriteOnly" 1 :caps ("Kernel") :version "1.0")
   ("ReadWrite" 2 :caps ("Kernel") :version "1.0"))
 
- ("HostAccessQualifier" :value-enum nil
+(spv-kind "HostAccessQualifier" :value-enum
   ("NoneINTEL" 0 :caps ("GlobalVariableHostAccessINTEL") :version "None")
   ("ReadINTEL" 1 :caps ("GlobalVariableHostAccessINTEL") :version "None")
   ("WriteINTEL" 2 :caps ("GlobalVariableHostAccessINTEL") :version "None")
   ("ReadWriteINTEL" 3 :caps ("GlobalVariableHostAccessINTEL") :version "None"))
 
- ("FunctionParameterAttribute" :value-enum nil
+(spv-kind "FunctionParameterAttribute" :value-enum
   ("Zext" 0 :caps ("Kernel") :version "1.0")
   ("Sext" 1 :caps ("Kernel") :version "1.0")
   ("ByVal" 2 :caps ("Kernel") :version "1.0")
@@ -488,7 +487,7 @@
   ("NoReadWrite" 7 :caps ("Kernel") :version "1.0")
   ("RuntimeAlignedALTERA" 5940 :caps ("RuntimeAlignedAttributeALTERA") :aliases ("RuntimeAlignedINTEL") :version "1.0"))
 
- ("Decoration" :value-enum nil
+(spv-kind "Decoration" :value-enum
   ("RelaxedPrecision" 0 :caps ("Shader") :version "1.0")
   ("SpecId" 1 :params (("LiteralInteger" "Specialization Constant ID")) :caps ("Shader" "Kernel") :version "1.0")
   ("Block" 2 :caps ("Shader") :version "1.0")
@@ -642,7 +641,7 @@
   ("CacheControlStoreINTEL" 6443 :params (("LiteralInteger" "Cache Level") ("StoreCacheControl" "Cache Control")) :caps ("CacheControlsINTEL") :version "None")
   ("IntrinsicSAMSUNG" 7040 :params (("LiteralInteger" "Intrinsic ID")) :caps ("IntrinsicSAMSUNG") :version "None"))
 
- ("BuiltIn" :value-enum nil
+(spv-kind "BuiltIn" :value-enum
   ("Position" 0 :caps ("Shader") :version "1.0")
   ("PointSize" 1 :caps ("Shader") :version "1.0")
   ("ClipDistance" 3 :caps ("ClipDistance") :version "1.0")
@@ -772,7 +771,7 @@
   ("ClusterIDNV" 5436 :caps ("RayTracingClusterAccelerationStructureNV") :exts ("SPV_NV_cluster_acceleration_structure") :version "None")
   ("CullMaskKHR" 6021 :caps ("RayCullMaskKHR") :exts ("SPV_KHR_ray_cull_mask") :version "None"))
 
- ("Scope" :value-enum nil
+(spv-kind "Scope" :value-enum
   ("CrossDevice" 0 :version "1.0")
   ("Device" 1 :version "1.0")
   ("Workgroup" 2 :version "1.0")
@@ -781,7 +780,7 @@
   ("QueueFamily" 5 :caps ("VulkanMemoryModel") :aliases ("QueueFamilyKHR") :version "1.5")
   ("ShaderCallKHR" 6 :caps ("RayTracingKHR") :version "None"))
 
- ("GroupOperation" :value-enum nil
+(spv-kind "GroupOperation" :value-enum
   ("Reduce" 0 :caps ("Kernel" "GroupNonUniformArithmetic" "GroupNonUniformBallot") :version "1.0")
   ("InclusiveScan" 1 :caps ("Kernel" "GroupNonUniformArithmetic" "GroupNonUniformBallot") :version "1.0")
   ("ExclusiveScan" 2 :caps ("Kernel" "GroupNonUniformArithmetic" "GroupNonUniformBallot") :version "1.0")
@@ -790,12 +789,12 @@
   ("PartitionedInclusiveScanEXT" 7 :caps ("GroupNonUniformPartitionedEXT") :aliases ("PartitionedInclusiveScanNV") :version "None")
   ("PartitionedExclusiveScanEXT" 8 :caps ("GroupNonUniformPartitionedEXT") :aliases ("PartitionedExclusiveScanNV") :version "None"))
 
- ("KernelEnqueueFlags" :value-enum nil
+(spv-kind "KernelEnqueueFlags" :value-enum
   ("NoWait" 0 :caps ("Kernel") :version "1.0")
   ("WaitKernel" 1 :caps ("Kernel") :version "1.0")
   ("WaitWorkGroup" 2 :caps ("Kernel") :version "1.0"))
 
- ("Capability" :value-enum nil
+(spv-kind "Capability" :value-enum
   ("Matrix" 0 :version "1.0")
   ("Shader" 1 :caps ("Matrix") :version "1.0")
   ("Geometry" 2 :caps ("Shader") :version "1.0")
@@ -1102,23 +1101,23 @@
   ("DotProductFloat8AccFloat32VALVE" 6915 :caps ("Float8EXT") :exts ("SPV_VALVE_mixed_float_dot_product") :version "None")
   ("IntrinsicSAMSUNG" 7041 :exts ("SPV_SAMSUNG_intrinsic") :version "None"))
 
- ("RayQueryIntersection" :value-enum nil
+(spv-kind "RayQueryIntersection" :value-enum
   ("RayQueryCandidateIntersectionKHR" 0 :caps ("RayQueryKHR") :version "None")
   ("RayQueryCommittedIntersectionKHR" 1 :caps ("RayQueryKHR") :version "None"))
 
- ("RayQueryCommittedIntersectionType" :value-enum nil
+(spv-kind "RayQueryCommittedIntersectionType" :value-enum
   ("RayQueryCommittedIntersectionNoneKHR" 0 :caps ("RayQueryKHR") :version "None")
   ("RayQueryCommittedIntersectionTriangleKHR" 1 :caps ("RayQueryKHR") :version "None")
   ("RayQueryCommittedIntersectionGeneratedKHR" 2 :caps ("RayQueryKHR") :version "None"))
 
- ("RayQueryCandidateIntersectionType" :value-enum nil
+(spv-kind "RayQueryCandidateIntersectionType" :value-enum
   ("RayQueryCandidateIntersectionTriangleKHR" 0 :caps ("RayQueryKHR") :version "None")
   ("RayQueryCandidateIntersectionAABBKHR" 1 :caps ("RayQueryKHR") :version "None"))
 
- ("PackedVectorFormat" :value-enum nil
+(spv-kind "PackedVectorFormat" :value-enum
   ("PackedVectorFormat4x8Bit" 0 :exts ("SPV_KHR_integer_dot_product") :aliases ("PackedVectorFormat4x8BitKHR") :version "1.6"))
 
- ("CooperativeMatrixOperands" :bit-enum nil
+(spv-kind "CooperativeMatrixOperands" :bit-enum
   ("NoneKHR" #x0 :version "None")
   ("MatrixASignedComponentsKHR" #x1 :version "None")
   ("MatrixBSignedComponentsKHR" #x2 :version "None")
@@ -1126,56 +1125,56 @@
   ("MatrixResultSignedComponentsKHR" #x8 :version "None")
   ("SaturatingAccumulationKHR" #x10 :version "None"))
 
- ("CooperativeMatrixLayout" :value-enum nil
+(spv-kind "CooperativeMatrixLayout" :value-enum
   ("RowMajorKHR" 0 :version "None")
   ("ColumnMajorKHR" 1 :version "None")
   ("RowBlockedInterleavedARM" 4202 :caps ("CooperativeMatrixLayoutsARM") :version "None")
   ("ColumnBlockedInterleavedARM" 4203 :caps ("CooperativeMatrixLayoutsARM") :version "None"))
 
- ("CooperativeMatrixUse" :value-enum nil
+(spv-kind "CooperativeMatrixUse" :value-enum
   ("MatrixAKHR" 0 :version "None")
   ("MatrixBKHR" 1 :version "None")
   ("MatrixAccumulatorKHR" 2 :version "None"))
 
- ("CooperativeMatrixReduce" :bit-enum nil
+(spv-kind "CooperativeMatrixReduce" :bit-enum
   ("Row" #x1 :version "None")
   ("Column" #x2 :version "None")
   ("2x2" #x4 :version "None"))
 
- ("TensorClampMode" :value-enum nil
+(spv-kind "TensorClampMode" :value-enum
   ("Undefined" 0 :version "None")
   ("Constant" 1 :version "None")
   ("ClampToEdge" 2 :version "None")
   ("Repeat" 3 :version "None")
   ("RepeatMirrored" 4 :version "None"))
 
- ("TensorAddressingOperands" :bit-enum nil
+(spv-kind "TensorAddressingOperands" :bit-enum
   ("None" #x0 :version "None")
   ("TensorView" #x1 :params (("IdRef")) :caps ("CooperativeMatrixTensorAddressingNV") :version "None")
   ("DecodeFunc" #x2 :params (("IdRef")) :caps ("CooperativeMatrixBlockLoadsNV") :version "None")
   ("DecodeVectorFunc" #x4 :params (("IdRef")) :caps ("CooperativeMatrixDecodeVectorNV") :version "None"))
 
- ("InitializationModeQualifier" :value-enum nil
+(spv-kind "InitializationModeQualifier" :value-enum
   ("InitOnDeviceReprogramALTERA" 0 :caps ("GlobalVariableFPGADecorationsALTERA") :aliases ("InitOnDeviceReprogramINTEL") :version "None")
   ("InitOnDeviceResetALTERA" 1 :caps ("GlobalVariableFPGADecorationsALTERA") :aliases ("InitOnDeviceResetINTEL") :version "None"))
 
- ("LoadCacheControl" :value-enum nil
+(spv-kind "LoadCacheControl" :value-enum
   ("UncachedINTEL" 0 :caps ("CacheControlsINTEL") :version "None")
   ("CachedINTEL" 1 :caps ("CacheControlsINTEL") :version "None")
   ("StreamingINTEL" 2 :caps ("CacheControlsINTEL") :version "None")
   ("InvalidateAfterReadINTEL" 3 :caps ("CacheControlsINTEL") :version "None")
   ("ConstCachedINTEL" 4 :caps ("CacheControlsINTEL") :version "None"))
 
- ("StoreCacheControl" :value-enum nil
+(spv-kind "StoreCacheControl" :value-enum
   ("UncachedINTEL" 0 :caps ("CacheControlsINTEL") :version "None")
   ("WriteThroughINTEL" 1 :caps ("CacheControlsINTEL") :version "None")
   ("WriteBackINTEL" 2 :caps ("CacheControlsINTEL") :version "None")
   ("StreamingINTEL" 3 :caps ("CacheControlsINTEL") :version "None"))
 
- ("NamedMaximumNumberOfRegisters" :value-enum nil
+(spv-kind "NamedMaximumNumberOfRegisters" :value-enum
   ("AutoINTEL" 0 :caps ("RegisterLimitsINTEL") :version "None"))
 
- ("MatrixMultiplyAccumulateOperands" :bit-enum nil
+(spv-kind "MatrixMultiplyAccumulateOperands" :bit-enum
   ("None" #x0 :version "None")
   ("MatrixASignedComponentsINTEL" #x1 :version "None")
   ("MatrixBSignedComponentsINTEL" #x2 :version "None")
@@ -1192,7 +1191,7 @@
   ("MatrixAPackedBFloat16INTEL" #x1000 :version "None")
   ("MatrixBPackedBFloat16INTEL" #x2000 :version "None"))
 
- ("FPEncoding" :value-enum nil
+(spv-kind "FPEncoding" :value-enum
   ("BFloat16KHR" 0 :caps ("BFloat16TypeKHR") :version "None")
   ("Float8E4M3EXT" 4214 :caps ("Float8EXT") :version "None")
   ("Float8E5M2EXT" 4215 :caps ("Float8EXT") :version "None")
@@ -1202,13 +1201,13 @@
   ("Float8UnsignedE8M0EXT" 4226 :caps ("Float8UnsignedE8M0EXT") :version "None")
   ("MXInt8EXT" 4227 :caps ("MXInt8EXT") :version "None"))
 
- ("CooperativeVectorMatrixLayout" :value-enum nil
+(spv-kind "CooperativeVectorMatrixLayout" :value-enum
   ("RowMajorNV" 0 :version "None")
   ("ColumnMajorNV" 1 :version "None")
   ("InferencingOptimalNV" 2 :version "None")
   ("TrainingOptimalNV" 3 :version "None"))
 
- ("ComponentType" :value-enum nil
+(spv-kind "ComponentType" :value-enum
   ("Float16NV" 0 :version "None")
   ("Float32NV" 1 :version "None")
   ("Float64NV" 2 :version "None")
@@ -1225,44 +1224,44 @@
   ("FloatE4M3NV" 1000491002 :version "None")
   ("FloatE5M2NV" 1000491003 :version "None"))
 
- ("GatherModes" :value-enum nil
+(spv-kind "GatherModes" :value-enum
   ("Gather4x1QCOM" 0 :version "None")
   ("GatherDQCOM" 1 :version "None")
   ("GatherH2QCOM" 2 :version "None")
   ("GatherV2QCOM" 3 :version "None"))
 
- ("IdResultType" :id nil)
+(spv-kind "IdResultType" :id)
 
- ("IdResult" :id nil)
+(spv-kind "IdResult" :id)
 
- ("IdMemorySemantics" :id nil)
+(spv-kind "IdMemorySemantics" :id)
 
- ("IdScope" :id nil)
+(spv-kind "IdScope" :id)
 
- ("IdRef" :id nil)
+(spv-kind "IdRef" :id)
 
- ("LiteralInteger" :literal nil)
+(spv-kind "LiteralInteger" :literal)
 
- ("LiteralString" :literal nil)
+(spv-kind "LiteralString" :literal)
 
- ("LiteralFloat" :literal nil)
+(spv-kind "LiteralFloat" :literal)
 
- ("LiteralContextDependentNumber" :literal nil)
+(spv-kind "LiteralContextDependentNumber" :literal)
 
- ("LiteralExtInstInteger" :literal nil)
+(spv-kind "LiteralExtInstInteger" :literal)
 
- ("LiteralSpecConstantOpInteger" :literal nil)
+(spv-kind "LiteralSpecConstantOpInteger" :literal)
 
- ("PairLiteralIntegerIdRef" :composite ("LiteralInteger" "IdRef"))
+(spv-kind "PairLiteralIntegerIdRef" :composite :bases ("LiteralInteger" "IdRef"))
 
- ("PairIdRefLiteralInteger" :composite ("IdRef" "LiteralInteger"))
+(spv-kind "PairIdRefLiteralInteger" :composite :bases ("IdRef" "LiteralInteger"))
 
- ("PairIdRefIdRef" :composite ("IdRef" "IdRef"))
+(spv-kind "PairIdRefIdRef" :composite :bases ("IdRef" "IdRef"))
 
- ("TensorOperands" :bit-enum nil
+(spv-kind "TensorOperands" :bit-enum
   ("NoneARM" #x0 :caps ("TensorsARM") :version "None")
   ("NontemporalARM" #x1 :caps ("TensorsARM") :version "None")
   ("OutOfBoundsValueARM" #x2 :params (("IdRef")) :caps ("TensorsARM") :version "None")
   ("MakeElementAvailableARM" #x4 :params (("IdRef")) :caps ("TensorsARM") :version "None")
   ("MakeElementVisibleARM" #x8 :params (("IdRef")) :caps ("TensorsARM") :version "None")
-  ("NonPrivateElementARM" #x10 :caps ("TensorsARM") :version "None")))
+  ("NonPrivateElementARM" #x10 :caps ("TensorsARM") :version "None"))

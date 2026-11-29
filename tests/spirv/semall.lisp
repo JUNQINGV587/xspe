@@ -53,7 +53,7 @@
          (list bool tv tv))
         ((member name '("OPISNAN" "OPISINF") :test #'string=) (list bool tv))
         (t (let ((k (count-if-not (lambda (p) (spv-literal-kind-p (second p)))
-                                  (spvs-params (gethash (spv-inst-key nil name) *spv-sems*)))))
+                                  (spvs-params (spv-find-sem op)))))
              (same k)))))))
 
 (defun lanes (ty v)
@@ -123,7 +123,8 @@
 (defvar *fenvs* '((:denorm :preserve :nan :preserve) (:denorm :flush :nan :preserve) (:denorm :any :nan :fast)))
 
 (let ((ops nil))
-  (maphash (lambda (k s) (declare (ignore s)) (unless (find #\/ k) (push k ops))) *spv-sems*)
+  (dolist (i *spv-inst-list*)
+    (when (spvi-sem i) (push (string-upcase (spvi-name i)) ops)))
   (setq ops (sort ops #'string<))
   (dolist (k ops)
     (let ((op (intern k)))
@@ -164,14 +165,14 @@
 
 ;; coverage: computational instructions without semantics
 (let ((missing nil))
-  (dolist (e *spv-inst-list*)
-    (when (and (member (third e) '("Arithmetic" "Bit" "Relational_and_Logical" "Conversion" "Composite")
+  (dolist (i (reverse *spv-inst-list*))
+    (when (and (member (spvi-class i) '("Arithmetic" "Bit" "Relational_and_Logical" "Conversion" "Composite")
                        :test #'string=)
-               (not (spvi-sem (cons nil e)))
-               (null (spv-getf (nthcdr 4 e) :exts))
-               (not (equal (spv-getf (nthcdr 4 e) :version) "None")))
-      (push (first e) missing)))
-  (format t "semantics: ~D instructions; ~D instances, ~D lane checks, ~D mismatches~%"
-          (hash-table-count *spv-sems*) *instances* *checks* *fails*)
+               (not (spvi-sem i))
+               (null (spvi-exts i))
+               (not (equal (spvi-version i) "None")))
+      (push (spvi-name i) missing)))
+  (format t "semantics: ~D core instructions (and GLSL.std.450); ~D instances, ~D lane checks, ~D mismatches~%"
+          (count-if #'spvi-sem *spv-inst-list*) *instances* *checks* *fails*)
   (format t "core computational instructions without semantics (TODO): ~{~A~^ ~}~%" (reverse missing)))
 (when (> *fails* 0) (error "~D mismatches" *fails*))

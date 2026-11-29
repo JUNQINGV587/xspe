@@ -8,9 +8,8 @@
    the second argument, DIR/glsl450.lisp (the GLSL.std.450 extended
    instructions). VERSION names the SPIRV-Headers revision in the headers.
 
-   Each file is one or two large forms (spv-grammar, spv-kinds, spv-insts,
-   spv-ext-insts; see src/spirv/grammar.lisp) holding the grammar as data
-   that is registered at compile time. It
+   The output is a list of macro calls (spv-kind, spv-inst, spv-ext-inst; see
+   src/spirv/grammar.lisp) that register the grammar at compile time. It
    depends only on the input, so a rerun gives identical bytes. Names are kept
    as strings: the grammar spells some as Lisp potential numbers ("1D"). */
 #include <ctype.h>
@@ -374,7 +373,7 @@ static void gen_kinds(const char *dir, const char *input, const char *version, c
 		const char *cat = jstr(k, "category");
 		int hex = !strcmp(cat, "BitEnum");
 		const char **names = xmalloc((en ? en->n : 0) * sizeof *names);
-		fputs(i ? "\n (" : "\n(spv-kinds\n (", out);
+		fputs("\n(spv-kind ", out);
 		lstr(jstr(k, "kind"));
 		fprintf(out, " :%s", !strcmp(cat, "BitEnum")     ? "bit-enum"
 				     : !strcmp(cat, "ValueEnum") ? "value-enum"
@@ -382,11 +381,8 @@ static void gen_kinds(const char *dir, const char *input, const char *version, c
 				     : !strcmp(cat, "Literal")   ? "literal"
 				     : !strcmp(cat, "Composite") ? "composite"
 								 : (die("unknown category %s", cat), ""));
-		fputc(' ', out);
 		if (bases)
-			lstrs(bases);
-		else
-			fputs("nil", out);
+			fputs(" :bases ", out), lstrs(bases);
 		for (j = 0; en && j < en->n; j++) {
 			const J *e = en->v[j], *params = jget(e, "parameters");
 			names[j] = jstr(e, "enumerant");
@@ -399,7 +395,7 @@ static void gen_kinds(const char *dir, const char *input, const char *version, c
 			options(e);
 			fputc(')', out);
 		}
-		fputs(i + 1 < kinds->n ? ")\n" : "))\n", out);
+		fputs(")\n", out);
 		if (en)
 			check_case(jstr(k, "kind"), names, en->n);
 		free(names);
@@ -417,11 +413,11 @@ static void gen_insts(const char *dir, const char *input, const char *version, c
 	names = xmalloc(insts->n * sizeof *names);
 	out = open_out(dir, "insts.lisp");
 	header("insts.lisp", "every SPIR-V instruction: opcode, operands, requirements", input, version, g);
-	fputs(";; (spv-insts (\"OpName\" opcode \"Class\" ((\"Kind\" \"name\" :quantifier) ...) options...) ...)\n", out);
+	fputs(";; (spv-inst \"OpName\" opcode \"Class\" ((\"Kind\" \"name\" :quantifier) ...) options...)\n", out);
 	for (i = 0; i < insts->n; i++) {
 		const J *in = insts->v[i];
 		names[i] = jstr(in, "opname");
-		fputs(i ? "\n (" : "\n(spv-insts\n (", out);
+		fputs("\n(spv-inst ", out);
 		lstr(names[i]);
 		fputc(' ', out);
 		lint(jget(in, "opcode"), 0);
@@ -430,7 +426,7 @@ static void gen_insts(const char *dir, const char *input, const char *version, c
 		fputs("\n  ", out);
 		operands(jget(in, "operands"));
 		options(in);
-		fputs(i + 1 < insts->n ? ")" : "))\n", out);
+		fputs(")\n", out);
 	}
 	check_case("instructions", names, insts->n);
 	free(names);
@@ -445,20 +441,19 @@ static void gen_ext(const char *dir, const char *input, const char *version, con
 		die("%s: no instructions", input);
 	out = open_out(dir, "glsl450.lisp");
 	header("glsl450.lisp", "the GLSL.std.450 extended instruction set", input, version, g);
-	fprintf(out, "(spv-ext-insts \"GLSL.std.450\" (:version %s :revision %s)", jstr(g, "version"),
+	fprintf(out, "(spv-ext-set \"GLSL.std.450\" :version %s :revision %s)\n", jstr(g, "version"),
 		jstr(g, "revision"));
 	for (i = 0; i < insts->n; i++) {
 		const J *in = insts->v[i];
-		fputs("\n (", out);
+		fputs("\n(spv-ext-inst \"GLSL.std.450\" ", out);
 		lstr(jstr(in, "opname"));
 		fputc(' ', out);
 		lint(jget(in, "opcode"), 0);
 		fputc(' ', out);
 		operands(jget(in, "operands"));
 		options(in);
-		fputc(')', out);
+		fputs(")\n", out);
 	}
-	fputs(")\n", out);
 	fclose(out);
 }
 

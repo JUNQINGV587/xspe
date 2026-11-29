@@ -6,85 +6,166 @@
 ;;;; The grammar is Copyright 2014-2024 The Khronos Group Inc., MIT licence.
 ;;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).
 
-(spv-ext-insts "GLSL.std.450" (:version 100 :revision 2)
- ("Round" 1 (("IdRef" "x")))
- ("RoundEven" 2 (("IdRef" "x")))
- ("Trunc" 3 (("IdRef" "x")))
- ("FAbs" 4 (("IdRef" "x")))
- ("SAbs" 5 (("IdRef" "x")))
- ("FSign" 6 (("IdRef" "x")))
- ("SSign" 7 (("IdRef" "x")))
- ("Floor" 8 (("IdRef" "x")))
- ("Ceil" 9 (("IdRef" "x")))
- ("Fract" 10 (("IdRef" "x")))
- ("Radians" 11 (("IdRef" "degrees")))
- ("Degrees" 12 (("IdRef" "radians")))
- ("Sin" 13 (("IdRef" "x")))
- ("Cos" 14 (("IdRef" "x")))
- ("Tan" 15 (("IdRef" "x")))
- ("Asin" 16 (("IdRef" "x")))
- ("Acos" 17 (("IdRef" "x")))
- ("Atan" 18 (("IdRef" "y_over_x")))
- ("Sinh" 19 (("IdRef" "x")))
- ("Cosh" 20 (("IdRef" "x")))
- ("Tanh" 21 (("IdRef" "x")))
- ("Asinh" 22 (("IdRef" "x")))
- ("Acosh" 23 (("IdRef" "x")))
- ("Atanh" 24 (("IdRef" "x")))
- ("Atan2" 25 (("IdRef" "y") ("IdRef" "x")))
- ("Pow" 26 (("IdRef" "x") ("IdRef" "y")))
- ("Exp" 27 (("IdRef" "x")))
- ("Log" 28 (("IdRef" "x")))
- ("Exp2" 29 (("IdRef" "x")))
- ("Log2" 30 (("IdRef" "x")))
- ("Sqrt" 31 (("IdRef" "x")))
- ("InverseSqrt" 32 (("IdRef" "x")))
- ("Determinant" 33 (("IdRef" "x")))
- ("MatrixInverse" 34 (("IdRef" "x")))
- ("Modf" 35 (("IdRef" "x") ("IdRef" "i")))
- ("ModfStruct" 36 (("IdRef" "x")))
- ("FMin" 37 (("IdRef" "x") ("IdRef" "y")))
- ("UMin" 38 (("IdRef" "x") ("IdRef" "y")))
- ("SMin" 39 (("IdRef" "x") ("IdRef" "y")))
- ("FMax" 40 (("IdRef" "x") ("IdRef" "y")))
- ("UMax" 41 (("IdRef" "x") ("IdRef" "y")))
- ("SMax" 42 (("IdRef" "x") ("IdRef" "y")))
- ("FClamp" 43 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))
- ("UClamp" 44 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))
- ("SClamp" 45 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))
- ("FMix" 46 (("IdRef" "x") ("IdRef" "y") ("IdRef" "a")))
- ("IMix" 47 (("IdRef" "x") ("IdRef" "y") ("IdRef" "a")))
- ("Step" 48 (("IdRef" "edge") ("IdRef" "x")))
- ("SmoothStep" 49 (("IdRef" "edge0") ("IdRef" "edge1") ("IdRef" "x")))
- ("Fma" 50 (("IdRef" "a") ("IdRef" "b") ("IdRef" "c")))
- ("Frexp" 51 (("IdRef" "x") ("IdRef" "exp")))
- ("FrexpStruct" 52 (("IdRef" "x")))
- ("Ldexp" 53 (("IdRef" "x") ("IdRef" "exp")))
- ("PackSnorm4x8" 54 (("IdRef" "v")))
- ("PackUnorm4x8" 55 (("IdRef" "v")))
- ("PackSnorm2x16" 56 (("IdRef" "v")))
- ("PackUnorm2x16" 57 (("IdRef" "v")))
- ("PackHalf2x16" 58 (("IdRef" "v")))
- ("PackDouble2x32" 59 (("IdRef" "v")) :caps ("Float64"))
- ("UnpackSnorm2x16" 60 (("IdRef" "p")))
- ("UnpackUnorm2x16" 61 (("IdRef" "p")))
- ("UnpackHalf2x16" 62 (("IdRef" "v")))
- ("UnpackSnorm4x8" 63 (("IdRef" "p")))
- ("UnpackUnorm4x8" 64 (("IdRef" "p")))
- ("UnpackDouble2x32" 65 (("IdRef" "v")) :caps ("Float64"))
- ("Length" 66 (("IdRef" "x")))
- ("Distance" 67 (("IdRef" "p0") ("IdRef" "p1")))
- ("Cross" 68 (("IdRef" "x") ("IdRef" "y")))
- ("Normalize" 69 (("IdRef" "x")))
- ("FaceForward" 70 (("IdRef" "N") ("IdRef" "I") ("IdRef" "Nref")))
- ("Reflect" 71 (("IdRef" "I") ("IdRef" "N")))
- ("Refract" 72 (("IdRef" "I") ("IdRef" "N") ("IdRef" "eta")))
- ("FindILsb" 73 (("IdRef" "Value")))
- ("FindSMsb" 74 (("IdRef" "Value")))
- ("FindUMsb" 75 (("IdRef" "Value")))
- ("InterpolateAtCentroid" 76 (("IdRef" "interpolant")) :caps ("InterpolationFunction"))
- ("InterpolateAtSample" 77 (("IdRef" "interpolant") ("IdRef" "sample")) :caps ("InterpolationFunction"))
- ("InterpolateAtOffset" 78 (("IdRef" "interpolant") ("IdRef" "offset")) :caps ("InterpolationFunction"))
- ("NMin" 79 (("IdRef" "x") ("IdRef" "y")))
- ("NMax" 80 (("IdRef" "x") ("IdRef" "y")))
- ("NClamp" 81 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal"))))
+(spv-ext-set "GLSL.std.450" :version 100 :revision 2)
+
+(spv-ext-inst "GLSL.std.450" "Round" 1 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "RoundEven" 2 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Trunc" 3 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "FAbs" 4 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "SAbs" 5 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "FSign" 6 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "SSign" 7 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Floor" 8 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Ceil" 9 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Fract" 10 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Radians" 11 (("IdRef" "degrees")))
+
+(spv-ext-inst "GLSL.std.450" "Degrees" 12 (("IdRef" "radians")))
+
+(spv-ext-inst "GLSL.std.450" "Sin" 13 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Cos" 14 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Tan" 15 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Asin" 16 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Acos" 17 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Atan" 18 (("IdRef" "y_over_x")))
+
+(spv-ext-inst "GLSL.std.450" "Sinh" 19 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Cosh" 20 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Tanh" 21 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Asinh" 22 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Acosh" 23 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Atanh" 24 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Atan2" 25 (("IdRef" "y") ("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Pow" 26 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "Exp" 27 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Log" 28 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Exp2" 29 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Log2" 30 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Sqrt" 31 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "InverseSqrt" 32 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Determinant" 33 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "MatrixInverse" 34 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Modf" 35 (("IdRef" "x") ("IdRef" "i")))
+
+(spv-ext-inst "GLSL.std.450" "ModfStruct" 36 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "FMin" 37 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "UMin" 38 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "SMin" 39 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "FMax" 40 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "UMax" 41 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "SMax" 42 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "FClamp" 43 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))
+
+(spv-ext-inst "GLSL.std.450" "UClamp" 44 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))
+
+(spv-ext-inst "GLSL.std.450" "SClamp" 45 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))
+
+(spv-ext-inst "GLSL.std.450" "FMix" 46 (("IdRef" "x") ("IdRef" "y") ("IdRef" "a")))
+
+(spv-ext-inst "GLSL.std.450" "IMix" 47 (("IdRef" "x") ("IdRef" "y") ("IdRef" "a")))
+
+(spv-ext-inst "GLSL.std.450" "Step" 48 (("IdRef" "edge") ("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "SmoothStep" 49 (("IdRef" "edge0") ("IdRef" "edge1") ("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Fma" 50 (("IdRef" "a") ("IdRef" "b") ("IdRef" "c")))
+
+(spv-ext-inst "GLSL.std.450" "Frexp" 51 (("IdRef" "x") ("IdRef" "exp")))
+
+(spv-ext-inst "GLSL.std.450" "FrexpStruct" 52 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Ldexp" 53 (("IdRef" "x") ("IdRef" "exp")))
+
+(spv-ext-inst "GLSL.std.450" "PackSnorm4x8" 54 (("IdRef" "v")))
+
+(spv-ext-inst "GLSL.std.450" "PackUnorm4x8" 55 (("IdRef" "v")))
+
+(spv-ext-inst "GLSL.std.450" "PackSnorm2x16" 56 (("IdRef" "v")))
+
+(spv-ext-inst "GLSL.std.450" "PackUnorm2x16" 57 (("IdRef" "v")))
+
+(spv-ext-inst "GLSL.std.450" "PackHalf2x16" 58 (("IdRef" "v")))
+
+(spv-ext-inst "GLSL.std.450" "PackDouble2x32" 59 (("IdRef" "v")) :caps ("Float64"))
+
+(spv-ext-inst "GLSL.std.450" "UnpackSnorm2x16" 60 (("IdRef" "p")))
+
+(spv-ext-inst "GLSL.std.450" "UnpackUnorm2x16" 61 (("IdRef" "p")))
+
+(spv-ext-inst "GLSL.std.450" "UnpackHalf2x16" 62 (("IdRef" "v")))
+
+(spv-ext-inst "GLSL.std.450" "UnpackSnorm4x8" 63 (("IdRef" "p")))
+
+(spv-ext-inst "GLSL.std.450" "UnpackUnorm4x8" 64 (("IdRef" "p")))
+
+(spv-ext-inst "GLSL.std.450" "UnpackDouble2x32" 65 (("IdRef" "v")) :caps ("Float64"))
+
+(spv-ext-inst "GLSL.std.450" "Length" 66 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "Distance" 67 (("IdRef" "p0") ("IdRef" "p1")))
+
+(spv-ext-inst "GLSL.std.450" "Cross" 68 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "Normalize" 69 (("IdRef" "x")))
+
+(spv-ext-inst "GLSL.std.450" "FaceForward" 70 (("IdRef" "N") ("IdRef" "I") ("IdRef" "Nref")))
+
+(spv-ext-inst "GLSL.std.450" "Reflect" 71 (("IdRef" "I") ("IdRef" "N")))
+
+(spv-ext-inst "GLSL.std.450" "Refract" 72 (("IdRef" "I") ("IdRef" "N") ("IdRef" "eta")))
+
+(spv-ext-inst "GLSL.std.450" "FindILsb" 73 (("IdRef" "Value")))
+
+(spv-ext-inst "GLSL.std.450" "FindSMsb" 74 (("IdRef" "Value")))
+
+(spv-ext-inst "GLSL.std.450" "FindUMsb" 75 (("IdRef" "Value")))
+
+(spv-ext-inst "GLSL.std.450" "InterpolateAtCentroid" 76 (("IdRef" "interpolant")) :caps ("InterpolationFunction"))
+
+(spv-ext-inst "GLSL.std.450" "InterpolateAtSample" 77 (("IdRef" "interpolant") ("IdRef" "sample")) :caps ("InterpolationFunction"))
+
+(spv-ext-inst "GLSL.std.450" "InterpolateAtOffset" 78 (("IdRef" "interpolant") ("IdRef" "offset")) :caps ("InterpolationFunction"))
+
+(spv-ext-inst "GLSL.std.450" "NMin" 79 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "NMax" 80 (("IdRef" "x") ("IdRef" "y")))
+
+(spv-ext-inst "GLSL.std.450" "NClamp" 81 (("IdRef" "x") ("IdRef" "minVal") ("IdRef" "maxVal")))

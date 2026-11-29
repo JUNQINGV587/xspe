@@ -217,26 +217,11 @@
   ;; ---- templates: a DEFSPV clause body is a template over its width
   ;; parameters; instantiation substitutes them and expands the float forms.
 
-  ;; The walkers below run on every node of every instantiated tree, so they
-  ;; use only special forms and built-ins: ctil's evaluator keeps each macro
-  ;; expansion it makes (no GC yet), and a COND per node adds up.
-  (defun spv-map (f l)
-    (if (null l) nil (cons (funcall f (car l)) (spv-map f (cdr l)))))
-
-  (defun spv-assq (k al)
-    (if (null al) nil (if (eq (car (car al)) k) (car al) (spv-assq k (cdr al)))))
-
-  (defun spv-all-integers (l)
-    (if (null l) t (if (integerp (car l)) (spv-all-integers (cdr l)) nil)))
-
   (defun spv-fold (form)
     "Fold integer arithmetic on constants left by substitution"
-    (if (if (consp form)
-            (if (spv-assq (car form) '((+) (-) (*) (1+) (1-) (ash) (expt) (floor) (min) (max)
-                                       (logior) (logand)))
-                (spv-all-integers (cdr form))
-                nil)
-            nil)
+    (if (and (consp form)
+             (member (car form) '(+ - * 1+ 1- ash expt floor min max logior logand))
+             (every #'integerp (cdr form)))
         (apply (symbol-function (car form)) (cdr form))
         form))
 
@@ -304,37 +289,32 @@
       (spv-tmpl body subst)))
 
   (defun spv-flatten (x)
-    (if (consp x) (append (spv-flatten (car x)) (spv-flatten (cdr x))) (if x (list x) nil)))
+    (cond ((consp x) (append (spv-flatten (car x)) (spv-flatten (cdr x))))
+          (x (list x))))
 
   (defun spv-tmpl (form subst)
     "Instantiate a template: substitute SUBST ((symbol . value) ...) and
      expand the float forms (fval w x) (fbits w f) (ffloat w x)
      (fop w (vars) expr options...) (fnonfinite w form)."
-    (if (symbolp form)
-        (let ((a (spv-assq form subst))) (if a (cdr a) form))
-        (if (atom form)
-            form
-            (if (eq (car form) 'quote)
-                form
-                (if (eq (car form) 'fop)
-                    ;; the vars stay unsubstituted (they name operands)
-                    (spv-fop-form (spv-tmpl (second form) subst) (third form)
-                                  (spv-tmpl (fourth form) subst)
-                                  (spv-map (lambda (f) (spv-tmpl f subst)) (nthcdr 4 form)) subst)
-                    (spv-tmpl-call (if (consp (car form)) (spv-tmpl (car form) subst) (car form))
-                                   (spv-map (lambda (f) (spv-tmpl f subst)) (cdr form))))))))
-
-  (defun spv-tmpl-call (head args)
-    (if (eq head 'fval)
-        (list (if (eql (first args) 32) 'bits-f32 'bits-f64) (second args))
-        (if (eq head 'fbits)
-            (list (if (eql (first args) 32) 'f32-bits 'f64-bits) (second args))
-            (if (eq head 'ffloat)
-                (list 'float (second args) (spv-float-proto (first args)))
-                (if (eq head 'fnonfinite)
-                    ;; an infinity or a NaN made on purpose: undefined in the fast env
-                    (if (eq (getf *spv-fenv* :nan) :fast) (list 'spv-undef (first args)) (second args))
-                    (spv-fold (cons head args)))))))
+    (cond
+      ((symbolp form) (let ((a (assoc form subst))) (if a (cdr a) form)))
+      ((atom form) form)
+      ((eq (car form) 'quote) form)
+      ((eq (car form) 'fop)
+       ;; the vars stay unsubstituted (they name operands)
+       (destructuring-bind (w vars expr &rest options) (cdr form)
+         (spv-fop-form (spv-tmpl w subst) vars (spv-tmpl expr subst)
+                       (mapcar (lambda (f) (spv-tmpl f subst)) options) subst)))
+      (t
+       (let ((head (if (consp (car form)) (spv-tmpl (car form) subst) (car form)))
+             (args (mapcar (lambda (f) (spv-tmpl f subst)) (cdr form))))
+         (case head
+           (fval `(,(ecase (first args) (32 'bits-f32) (64 'bits-f64)) ,(second args)))
+           (fbits `(,(ecase (first args) (32 'f32-bits) (64 'f64-bits)) ,(second args)))
+           (ffloat `(float ,(second args) ,(spv-float-proto (first args))))
+           ;; an infinity or a NaN made on purpose: undefined in the fast env
+           (fnonfinite (if (eq (getf *spv-fenv* :nan) :fast) `(spv-undef ,(first args)) (second args)))
+           (t (spv-fold (cons head args))))))))
 
   ;; ---- DEFSPV
   (defun spv-op-designator (op)
@@ -407,10 +387,8 @@
 
   (defun spv-find-sem (op)
     (multiple-value-bind (name set) (spv-op-designator op)
-      (or (gethash (spv-inst-key set (spv-name-string name)) *spv-sems*)
-          ;; an alias
-          (let ((i (spv-find-inst name set)))
-            (or (spvi-sem i) (error "no semantics for ~A" (spvi-name i)))))))
+      (let ((i (spv-find-inst name set)))
+        (or (spvi-sem i) (error "no semantics for ~A" (spvi-name i))))))
 
   (defun spv-sem-lambda (op rtype &key ops lits (fenv *spv-fenv*))
     "The semantics of OP producing RTYPE from value operands of types OPS
@@ -474,7 +452,7 @@
            (doc (and (stringp (car clauses)) (pop clauses)))
            (expand (assoc :expand clauses)))
       `(eval-when (:compile-toplevel :load-toplevel :execute)
-         (setf (gethash ,(spv-inst-key set (spvi-name inst)) *spv-sems*)
+         (setf (spvi-sem (spv-find-inst ',name ,set))
                (make-spv-sem :name ,(spvi-name inst) :params ',named :doc ,doc
                              :clauses ',(remove :expand clauses :key #'car)
                              :expander ,(and expand `(lambda ,@(cdr expand)))))
