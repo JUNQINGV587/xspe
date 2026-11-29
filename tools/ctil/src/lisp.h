@@ -13,9 +13,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
-/* ---- fixed-width (256-bit) two's complement integers (portable C99) ---- */
+/* ---- fixed-width (512-bit) two's complement integers (portable C99) ---- */
 
-#define IV_WORDS 4
+#define IV_WORDS 8
 typedef struct {
 	uint64_t w[IV_WORDS]; /* little-endian words */
 } iv;
@@ -64,7 +64,8 @@ enum kind {
 	K_VEC,  /* simple-vector */
 	K_STRUCT, /* compile-time defstruct instance */
 	K_HASH,   /* hash table (eq/eql/equal) */
-	K_STREAM  /* string or file stream */
+	K_STREAM, /* string or file stream */
+	K_FREE = 255 /* a free GC cell */
 };
 
 typedef struct obj *L;
@@ -77,9 +78,11 @@ typedef L (*prim_fn)(L args, L form);
 #define SF_FBOUND 8u
 #define SF_MACRO 16u   /* fn is a macro function */
 #define SF_SPECOP 32u  /* special operator handled by eval */
+#define SF_UNINTERNED 64u /* name is malloc'd, freed with the symbol */
 
 struct obj {
 	unsigned char kind;
+	unsigned char gcmark;
 	unsigned short file; /* source position of conses made by the reader */
 	unsigned line;
 	union {
@@ -145,7 +148,23 @@ extern L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION,
     S_LAMBDA, S_OPTIONAL, S_REST, S_BODY, S_KEY, S_AUX, S_ALLOW_OTHER_KEYS,
     S_WHOLE, S_ENVIRONMENT, S_DECLARE;
 
-/* ---- allocation ---------------------------------------------------------- */
+/* ---- allocation and garbage collection ------------------------------------ */
+
+/* Every Lisp object is a cell of a garbage-collected heap. Roots: the symbol
+ * table, registered static variables and root functions, and a conservative
+ * scan of the C stack and registers (the evaluator keeps objects in C
+ * locals). Variable-size parts (strings, vectors, slots, hash arrays) are
+ * malloc'd and freed with their cell. ctil_alloc is a never-freed arena for
+ * C-side data (lowering) and must not hold the only reference to a cell. */
+L obj_new(int kind);
+L obj_clone(L o);                 /* shallow copy of a cell (K_FN only) */
+void gc_init(void *stack_bottom);
+void gc_root(L *p);               /* a static variable holding an object */
+void gc_root_fn(void (*fn)(void)); /* called at mark time; uses gc_mark */
+void gc_pre_fn(void (*fn)(void));  /* called before each collection (caches) */
+void gc_mark(L o);
+void gc_collect(void);
+extern int gc_enabled;
 
 void *ctil_alloc(size_t n);
 char *ctil_strdup(const char *s, size_t n);

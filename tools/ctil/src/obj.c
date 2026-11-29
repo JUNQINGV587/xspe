@@ -37,13 +37,308 @@ char *ctil_strdup(const char *s, size_t n)
 	return r;
 }
 
-static L new_obj(int kind)
+/* ---- the garbage-collected heap ------------------------------------------- */
+
+#define CHUNK_CELLS 65536
+
+typedef struct chunk {
+	struct obj *cells;
+	size_t n;
+} chunk;
+
+static chunk *chunks;
+static size_t nchunks, chunks_cap;
+static L free_list;
+static size_t cells_total, cells_free, alloc_since_gc, live_after_gc;
+static char *stack_bottom;
+int gc_enabled;
+static L **roots;
+static size_t nroots, roots_cap;
+static void (**root_fns)(void);
+static size_t nroot_fns, root_fns_cap;
+static void (**pre_fns)(void);
+static size_t npre_fns, pre_fns_cap;
+
+void gc_pre_fn(void (*fn)(void))
 {
-	L o = ctil_alloc(sizeof *o);
+	if (npre_fns == pre_fns_cap) {
+		pre_fns_cap = pre_fns_cap ? pre_fns_cap * 2 : 8;
+		pre_fns = realloc(pre_fns, pre_fns_cap * sizeof *pre_fns);
+	}
+	pre_fns[npre_fns++] = fn;
+}
+static L *mark_stack;
+static size_t mark_sp, mark_cap;
+static int gc_stats = -1;
+static unsigned long gc_count;
+
+void gc_init(void *bottom)
+{
+	stack_bottom = bottom;
+	gc_enabled = 1;
+}
+
+void gc_root(L *p)
+{
+	if (nroots == roots_cap) {
+		roots_cap = roots_cap ? roots_cap * 2 : 64;
+		roots = realloc(roots, roots_cap * sizeof *roots);
+	}
+	roots[nroots++] = p;
+}
+
+void gc_root_fn(void (*fn)(void))
+{
+	if (nroot_fns == root_fns_cap) {
+		root_fns_cap = root_fns_cap ? root_fns_cap * 2 : 16;
+		root_fns = realloc(root_fns, root_fns_cap * sizeof *root_fns);
+	}
+	root_fns[nroot_fns++] = fn;
+}
+
+static void add_chunk(void)
+{
+	chunk c;
+	size_t i, j;
+	c.n = CHUNK_CELLS;
+	c.cells = malloc(c.n * sizeof(struct obj));
+	if (!c.cells) {
+		fputs("ctil: out of memory\n", stderr);
+		exit(2);
+	}
+	for (i = 0; i < c.n; i++) {
+		c.cells[i].kind = K_FREE;
+		c.cells[i].u.c.car = free_list;
+		free_list = &c.cells[i];
+	}
+	if (nchunks == chunks_cap) {
+		chunks_cap = chunks_cap ? chunks_cap * 2 : 64;
+		chunks = realloc(chunks, chunks_cap * sizeof *chunks);
+	}
+	/* keep chunks sorted by address for the conservative lookup */
+	for (i = 0; i < nchunks && chunks[i].cells < c.cells; i++)
+		;
+	for (j = nchunks; j > i; j--)
+		chunks[j] = chunks[j - 1];
+	chunks[i] = c;
+	nchunks++;
+	cells_total += c.n;
+	cells_free += c.n;
+}
+
+/* the cell containing address p, or NULL */
+static L cell_of(const void *p)
+{
+	size_t lo = 0, hi = nchunks;
+	const char *a = p;
+	while (lo < hi) {
+		size_t mid = (lo + hi) / 2;
+		const char *base = (const char *)chunks[mid].cells;
+		if (a < base)
+			hi = mid;
+		else if (a >= base + chunks[mid].n * sizeof(struct obj))
+			lo = mid + 1;
+		else {
+			L c = &chunks[mid].cells[(size_t)(a - base) / sizeof(struct obj)];
+			return c->kind == K_FREE ? NULL : c;
+		}
+	}
+	return NULL;
+}
+
+static void push_mark(L o)
+{
+	if (mark_sp == mark_cap) {
+		mark_cap = mark_cap ? mark_cap * 2 : 4096;
+		mark_stack = realloc(mark_stack, mark_cap * sizeof *mark_stack);
+	}
+	mark_stack[mark_sp++] = o;
+}
+
+void gc_mark(L o)
+{
+	if (!o || o->gcmark || o->kind == K_FREE)
+		return;
+	if (!cell_of(o))
+		return; /* not a heap cell (static or arena object) */
+	o->gcmark = 1;
+	push_mark(o);
+}
+
+static void trace(L o)
+{
+	size_t i;
+	switch (o->kind) {
+	case K_CONS:
+		gc_mark(o->u.c.car);
+		gc_mark(o->u.c.cdr);
+		break;
+	case K_SYM:
+		gc_mark(o->u.s.value);
+		gc_mark(o->u.s.fn);
+		gc_mark(o->u.s.plist);
+		break;
+	case K_FN:
+		gc_mark(o->u.fn.name);
+		gc_mark(o->u.fn.params);
+		gc_mark(o->u.fn.body);
+		gc_mark(o->u.fn.env);
+		gc_mark(o->u.fn.fenv);
+		break;
+	case K_VEC:
+		for (i = 0; i < o->u.vec.n; i++)
+			gc_mark(o->u.vec.p[i]);
+		break;
+	case K_STRUCT:
+		gc_mark(o->u.st.type);
+		for (i = 0; i < o->u.st.n; i++)
+			gc_mark(o->u.st.slots[i]);
+		break;
+	case K_HASH:
+		for (i = 0; i < o->u.h.cap; i++)
+			if (o->u.h.keys[i]) {
+				gc_mark(o->u.h.keys[i]);
+				gc_mark(o->u.h.vals[i]);
+			}
+		break;
+	default:
+		break;
+	}
+}
+
+static void scan_range(const void *from, const void *to)
+{
+	const char *p = from, *e = to;
+	uintptr_t a = ((uintptr_t)p + sizeof(void *) - 1) & ~(uintptr_t)(sizeof(void *) - 1);
+	for (p = (const char *)a; p + sizeof(void *) <= e; p += sizeof(void *)) {
+		void *w;
+		memcpy(&w, p, sizeof w);
+		gc_mark(cell_of(w));
+	}
+}
+
+static L symtab_mark_all(void);
+
+static void finalize(L o)
+{
+	switch (o->kind) {
+	case K_STR:
+		free(o->u.str.p);
+		break;
+	case K_VEC:
+		free(o->u.vec.p);
+		break;
+	case K_STRUCT:
+		free(o->u.st.slots);
+		break;
+	case K_HASH:
+		free(o->u.h.keys);
+		free(o->u.h.vals);
+		break;
+	case K_STREAM:
+		free(o->u.sm.buf);
+		break;
+	case K_SYM:
+		if (o->u.s.flags & SF_UNINTERNED)
+			free((char *)o->u.s.name);
+		break;
+	default:
+		break;
+	}
+}
+
+static void gc_collect_inner(void)
+{
+	size_t i, j, freed = 0;
+	char here;
+	for (i = 0; i < npre_fns; i++)
+		pre_fns[i]();
+	/* roots */
+	symtab_mark_all();
+	for (i = 0; i < nroots; i++)
+		gc_mark(*roots[i]);
+	for (i = 0; i < nroot_fns; i++)
+		root_fns[i]();
+	if (stack_bottom) {
+		char *lo = &here < stack_bottom ? &here : stack_bottom;
+		char *hi = &here < stack_bottom ? stack_bottom : &here;
+		scan_range(lo, hi);
+	}
+	while (mark_sp)
+		trace(mark_stack[--mark_sp]);
+	/* sweep */
+	free_list = NULL;
+	for (i = 0; i < nchunks; i++)
+		for (j = 0; j < chunks[i].n; j++) {
+			L c = &chunks[i].cells[j];
+			if (c->kind == K_FREE) {
+				c->u.c.car = free_list;
+				free_list = c;
+				freed++;
+			} else if (!c->gcmark) {
+				finalize(c);
+				c->kind = K_FREE;
+				c->u.c.car = free_list;
+				free_list = c;
+				freed++;
+			} else
+				c->gcmark = 0;
+		}
+	cells_free = freed;
+	live_after_gc = cells_total - freed;
+	alloc_since_gc = 0;
+	gc_count++;
+	if (gc_stats < 0)
+		gc_stats = getenv("CTIL_GC_STATS") != NULL;
+	if (gc_stats)
+		fprintf(stderr, "ctil: gc %lu: %zu live cells of %zu (%zu MiB)\n", gc_count, live_after_gc, cells_total,
+			cells_total * sizeof(struct obj) >> 20);
+}
+
+void gc_collect(void)
+{
+	jmp_buf regs; /* spill callee-saved registers onto the stack */
+	if (setjmp(regs) == 0)
+		gc_collect_inner();
+}
+
+static long gc_stress = -1; /* CTIL_GC_STRESS=N: collect every N allocations */
+
+L obj_new(int kind)
+{
+	L o;
+	if (gc_stress < 0) {
+		const char *e = getenv("CTIL_GC_STRESS");
+		gc_stress = e ? atol(e) : 0;
+	}
+	if (gc_stress > 0 && gc_enabled && alloc_since_gc >= (size_t)gc_stress)
+		gc_collect();
+	if (!free_list || (gc_enabled && alloc_since_gc > 1000000 && alloc_since_gc > live_after_gc)) {
+		if (gc_enabled && alloc_since_gc > 100000)
+			gc_collect();
+		if (!free_list || cells_free < cells_total / 4)
+			add_chunk();
+	}
+	o = free_list;
+	free_list = o->u.c.car;
+	cells_free--;
+	alloc_since_gc++;
 	memset(o, 0, sizeof *o);
 	o->kind = (unsigned char)kind;
 	return o;
 }
+
+L obj_clone(L o)
+{
+	L c = obj_new(o->kind);
+	unsigned char k = c->kind;
+	*c = *o;
+	c->kind = k;
+	c->gcmark = 0;
+	return c;
+}
+
+static L new_obj(int kind) { return obj_new(kind); }
 
 L NIL, T;
 L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION, S_LAMBDA,
@@ -62,9 +357,34 @@ L cons(L a, L d)
 	return o;
 }
 
+#define SMALL_MIN (-256)
+#define SMALL_MAX 1023
+static L small_ints[SMALL_MAX - SMALL_MIN + 1];
+
+static void mark_small_ints(void)
+{
+	int i;
+	for (i = 0; i <= SMALL_MAX - SMALL_MIN; i++)
+		gc_mark(small_ints[i]);
+}
+
 L mk_int(iv v)
 {
-	L o = new_obj(K_INT);
+	L o;
+	if (iv_fits_i64(v) && iv_to_i64(v) >= SMALL_MIN && iv_to_i64(v) <= SMALL_MAX) {
+		int k = (int)iv_to_i64(v) - SMALL_MIN;
+		if (!small_ints[k]) {
+			static int rooted;
+			if (!rooted) {
+				rooted = 1;
+				gc_root_fn(mark_small_ints);
+			}
+			small_ints[k] = new_obj(K_INT);
+			small_ints[k]->u.i = v;
+		}
+		return small_ints[k];
+	}
+	o = new_obj(K_INT);
 	o->u.i = v;
 	return o;
 }
@@ -82,7 +402,9 @@ L mk_flt(double v, int dbl)
 L mk_str(const char *p, size_t n)
 {
 	L o = new_obj(K_STR);
-	o->u.str.p = ctil_strdup(p, n);
+	o->u.str.p = malloc(n + 1);
+	memcpy(o->u.str.p, p, n);
+	o->u.str.p[n] = 0;
 	o->u.str.n = n;
 	return o;
 }
@@ -98,7 +420,7 @@ L mk_vec(size_t n, L init)
 {
 	L o = new_obj(K_VEC);
 	size_t i;
-	o->u.vec.p = ctil_alloc((n ? n : 1) * sizeof(L));
+	o->u.vec.p = malloc((n ? n : 1) * sizeof(L));
 	o->u.vec.n = n;
 	for (i = 0; i < n; i++)
 		o->u.vec.p[i] = init;
@@ -178,9 +500,24 @@ L intern_n(const char *name, size_t n)
 
 L intern(const char *name) { return intern_n(name, strlen(name)); }
 
+static L symtab_mark_all(void)
+{
+	size_t i;
+	for (i = 0; i < symtab_cap; i++)
+		if (symtab[i])
+			gc_mark(symtab[i]);
+	gc_mark(ctil_cur_form);
+	return NIL;
+}
+
 L make_symbol(const char *name)
 {
-	L s = new_symbol(ctil_strdup(name, strlen(name)));
+	size_t n = strlen(name);
+	char *copy = malloc(n + 1);
+	L s;
+	memcpy(copy, name, n + 1);
+	s = new_symbol(copy);
+	s->u.s.flags |= SF_UNINTERNED;
 	s->u.s.plist = NIL;
 	return s;
 }
@@ -305,10 +642,10 @@ void ctil_error(L form, const char *fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(ctil_err_msg + n, sizeof ctil_err_msg - (size_t)n, fmt, ap);
 	va_end(ap);
-	if (form && form->kind != K_CONS) {
+	if (form && (form->kind != K_CONS || form->u.c.car)) {
 		char *s = print_to_string(form, 1);
 		size_t len = strlen(ctil_err_msg);
-		snprintf(ctil_err_msg + len, sizeof ctil_err_msg - len, ": %.200s", s);
+		snprintf(ctil_err_msg + len, sizeof ctil_err_msg - len, ": %.300s", s);
 	}
 	if (ctil_err_jmp)
 		longjmp(*ctil_err_jmp, 1);

@@ -124,7 +124,7 @@ static void fmt_float(sbuf *b, double v, int dbl)
 
 static void pr(sbuf *b, L x, int esc)
 {
-	char tmp[300];
+	char tmp[600];
 	switch (x->kind) {
 	case K_SYM:
 		if (!esc) {
@@ -255,15 +255,16 @@ static void pr(sbuf *b, L x, int esc)
 	}
 }
 
+/* the result is valid until the second next call (two rotating buffers) */
 char *print_to_string(L x, int escape)
 {
-	sbuf b = {0, 0, 0};
-	char *r;
-	sb_puts(&b, "");
-	pr(&b, x, escape);
-	r = ctil_strdup(b.p, b.n);
-	free(b.p);
-	return r;
+	static sbuf bufs[2];
+	static int which;
+	sbuf *b = &bufs[which ^= 1];
+	b->n = 0;
+	sb_puts(b, "");
+	pr(b, x, escape);
+	return b->p;
 }
 
 void prin1(FILE *f, L x) { fputs(print_to_string(x, 1), f); }
