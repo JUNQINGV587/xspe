@@ -1,0 +1,70 @@
+/* Lowering of the static runtime subset to C99: shared declarations.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef CTIL_LOWER_H
+#define CTIL_LOWER_H
+
+#include "lisp.h"
+
+/* ---- growable strings ---------------------------------------------------- */
+
+typedef struct {
+	char *p;
+	size_t n, cap;
+} sbuf;
+
+void sb_add(sbuf *b, const char *s);
+void sb_addn(sbuf *b, const char *s, size_t n);
+void sb_printf(sbuf *b, const char *fmt, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 2, 3)))
+#endif
+    ;
+char *sb_take(sbuf *b); /* arena copy; resets b */
+char *fmt(const char *f, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
+
+/* ---- runtime types ----------------------------------------------------------- */
+
+enum {
+	LT_BOT,    /* unknown yet (fixpoint) */
+	LT_INT,    /* exact integer of sgn/bits */
+	LT_BOOL,   /* generalized boolean known to be t or nil */
+	LT_NIL,    /* the constant nil */
+	LT_F32,
+	LT_F64,
+	LT_STRUCT, /* pointer to struct sname */
+	LT_ARRAY,  /* pointer to elem[n] */
+	LT_STR,    /* string literal (host calls only) */
+	LT_NONE    /* no usable value (void, or incompatible join) */
+};
+
+typedef struct lt {
+	int k;
+	int sgn;   /* LT_INT: signed */
+	int bits;  /* LT_INT: width (1..256); signed includes the sign bit */
+	L sname;   /* LT_STRUCT */
+	struct lt *elem; /* LT_ARRAY */
+	long n;          /* LT_ARRAY */
+} lt;
+
+lt *lt_int(int sgn, int bits);
+lt *lt_k(int k);
+int lt_same(const lt *a, const lt *b);
+lt *lt_join(lt *a, lt *b);
+lt *lt_parse(L spec, L form);        /* Lisp type specifier -> lt (NULL for T) */
+const char *lt_ctype(const lt *t);   /* storage C type */
+char *lt_str(const lt *t);           /* for messages */
+
+/* ---- entry ----------------------------------------------------------------- */
+
+/* lower every function reachable from *CTIL-ENTRIES* into out */
+void lower_program(FILE *out, const char *resolutes);
+
+/* eval.c: a function environment with macrolet's local macros added */
+L fenv_add_macrolet(L defs, L fenv);
+
+#endif

@@ -4,8 +4,14 @@
  *   ctil --read FILE...            print every form read (reader tests)
  *   ctil --eval [-P PRELUDE] FILE...  load the CL prelude, then evaluate the
  *                                    files (evaluator tests, compared with ECL)
+ *   ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] FILE...
+ *                                    evaluate the files, then lower every
+ *                                    function reachable from the entries
+ *                                    (define-entry) to C99; RESOLUTES is a
+ *                                    comma-separated list (default unix)
  */
 #include "lisp.h"
+#include "lower.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +22,8 @@ void eval_prims_init(void);
 static void usage(void)
 {
 	fputs("usage: ctil --read FILE...\n"
-	      "       ctil --eval [-P PRELUDE] FILE...\n", stderr);
+	      "       ctil --eval [-P PRELUDE] FILE...\n"
+	      "       ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] FILE...\n", stderr);
 	exit(2);
 }
 
@@ -26,6 +33,7 @@ int main(int argc, char **argv)
 	jmp_buf top;
 	if (argc < 2)
 		usage();
+	gc_init(&top);
 	lisp_init_symbols();
 	add_feature(":CTIL");
 	add_feature(":LISP-PS3");
@@ -59,6 +67,40 @@ int main(int argc, char **argv)
 		for (; i < argc; i++)
 			load_file(argv[i]);
 		fflush(stdout);
+		return 0;
+	}
+	if (!strcmp(argv[1], "--emit") && argc >= 3) {
+		const char *prelude = CTIL_PRELUDE, *res = "unix", *outp = argv[2];
+		FILE *out;
+		i = 3;
+		for (;;) {
+			if (i + 1 < argc && !strcmp(argv[i], "-P")) {
+				prelude = argv[i + 1];
+				i += 2;
+			} else if (i + 1 < argc && !strcmp(argv[i], "-R")) {
+				res = argv[i + 1];
+				i += 2;
+			} else
+				break;
+		}
+		eval_init();
+		builtins_init();
+		eval_prims_init();
+		lower_init();
+		load_file(prelude);
+		for (; i < argc; i++)
+			load_file(argv[i]);
+		fflush(stdout);
+		out = fopen(outp, "w");
+		if (!out) {
+			fprintf(stderr, "ctil: cannot write %s\n", outp);
+			return 1;
+		}
+		lower_program(out, res);
+		if (fclose(out) != 0) {
+			fprintf(stderr, "ctil: cannot write %s\n", outp);
+			return 1;
+		}
 		return 0;
 	}
 	usage();

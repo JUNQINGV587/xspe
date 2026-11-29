@@ -43,7 +43,7 @@ static int small_int(L x, L form)
 static L chk_ovf(iv v, int ovf, L form)
 {
 	if (ovf)
-		ctil_error(form, "integer arithmetic exceeds 255 bits at transpile time");
+		ctil_error(form, "integer arithmetic exceeds 511 bits at transpile time");
 	return mk_int(v);
 }
 
@@ -389,7 +389,7 @@ DEF(p_integer_length) { return mk_int64(iv_length(int_arg(A0, form))); }
 static iv low_mask(int size, L form)
 {
 	int ovf = 0;
-	if (size < 0 || size > 254)
+	if (size < 0 || size > 510)
 		ctil_error(form, "byte size %d out of range", size);
 	return iv_sub(iv_shl(iv_from_i64(1), size, &ovf), iv_from_i64(1), &ovf);
 }
@@ -1241,14 +1241,11 @@ static int hash_test(L a, L b, int test)
 
 L mk_hash(int test)
 {
-	L h = ctil_alloc(sizeof *h);
-	memset(h, 0, sizeof *h);
-	h->kind = K_HASH;
+	L h = obj_new(K_HASH);
 	h->u.h.test = test;
 	h->u.h.cap = 16;
-	h->u.h.keys = ctil_alloc(16 * sizeof(L));
-	h->u.h.vals = ctil_alloc(16 * sizeof(L));
-	memset(h->u.h.keys, 0, 16 * sizeof(L));
+	h->u.h.keys = calloc(16, sizeof(L));
+	h->u.h.vals = calloc(16, sizeof(L));
 	return h;
 }
 
@@ -1288,13 +1285,14 @@ void hash_put(L h, L key, L val)
 		L *ok = h->u.h.keys, *ov = h->u.h.vals;
 		size_t oc = h->u.h.cap, j;
 		h->u.h.cap *= 2;
-		h->u.h.keys = ctil_alloc(h->u.h.cap * sizeof(L));
-		h->u.h.vals = ctil_alloc(h->u.h.cap * sizeof(L));
-		memset(h->u.h.keys, 0, h->u.h.cap * sizeof(L));
+		h->u.h.keys = calloc(h->u.h.cap, sizeof(L));
+		h->u.h.vals = calloc(h->u.h.cap, sizeof(L));
 		h->u.h.count = 0;
 		for (j = 0; j < oc; j++)
 			if (ok[j] && ok[j] != TOMB)
 				hash_put(h, ok[j], ov[j]);
+		free(ok);
+		free(ov);
 	}
 	i = hash_slot(h, key, &found);
 	if (!found)
@@ -1372,13 +1370,11 @@ DEF(p_make_struct)
 {
 	/* (%make-struct type slot-values...) */
 	int n = list_length(CDR(args)), i;
-	L o = ctil_alloc(sizeof *o);
+	L o = obj_new(K_STRUCT);
 	L a = CDR(args);
-	memset(o, 0, sizeof *o);
-	o->kind = K_STRUCT;
 	o->u.st.type = A0;
 	o->u.st.n = (size_t)n;
-	o->u.st.slots = ctil_alloc((size_t)(n ? n : 1) * sizeof(L));
+	o->u.st.slots = malloc((size_t)(n ? n : 1) * sizeof(L));
 	for (i = 0; i < n; i++, a = CDR(a))
 		o->u.st.slots[i] = CAR(a);
 	return o;
@@ -1445,9 +1441,8 @@ DEF(p_struct_type) { return A0->kind == K_STRUCT ? A0->u.st.type : NIL; }
 
 DEF(p_copy_struct)
 {
-	L o = struct_check(A0, NIL, form), c = ctil_alloc(sizeof *c);
-	*c = *o;
-	c->u.st.slots = ctil_alloc(o->u.st.n * sizeof(L) + 1);
+	L o = struct_check(A0, NIL, form), c = obj_clone(o);
+	c->u.st.slots = malloc(o->u.st.n * sizeof(L) + 1);
 	memcpy(c->u.st.slots, o->u.st.slots, o->u.st.n * sizeof(L));
 	return c;
 }
@@ -1458,9 +1453,7 @@ static L stdout_stream;
 
 L mk_string_stream(int input, const char *s, size_t n)
 {
-	L o = ctil_alloc(sizeof *o);
-	memset(o, 0, sizeof *o);
-	o->kind = K_STREAM;
+	L o = obj_new(K_STREAM);
 	o->u.sm.input = input;
 	if (s) {
 		o->u.sm.buf = malloc(n + 1);
@@ -1796,7 +1789,7 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 			int radix = d == 'D' ? 10 : d == 'X' ? 16 : d == 'B' ? 2 : d == 'O' ? 8 : params[0];
 			int mincol = d == 'R' ? params[1] : params[0];
 			char pc = (d == 'R' ? params[2] : params[1]) >= 0 ? padc : ' ';
-			char buf[300];
+			char buf[600];
 			if (INTP(a)) {
 				iv_to_str(a->u.i, radix, buf);
 				if (at && !iv_negp(a->u.i)) {
@@ -2059,6 +2052,8 @@ DEF(p_load) {
 void builtins_init(void)
 {
 	TOMB = make_symbol("TOMBSTONE");
+	gc_root(&TOMB);
+	gc_root(&stdout_stream);
 	defprim("+", p_add, 0, -1);
 	defprim("-", p_sub, 1, -1);
 	defprim("*", p_mul, 0, -1);
