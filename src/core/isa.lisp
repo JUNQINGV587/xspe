@@ -29,7 +29,8 @@
     name (width 32) (endian :big) state doc (insns nil))
 
   (defstruct (insn-info (:conc-name insn-))
-    name isa encoding (mask 0) (match 0) fields asm doc index fn)
+    name isa encoding (mask 0) (match 0) fields asm doc index fn
+    body) ; the semantics forms, unexpanded (for instruction selection)
 
   (defvar *isas* (make-hash-table :test 'eq))
 
@@ -76,12 +77,12 @@
   (defun insn-fn-name (isa name)
     (intern (concatenate 'string (symbol-name isa) "/" (symbol-name name))))
 
-  (defun register-insn (isa name encoding asm doc)
+  (defun register-insn (isa name encoding asm doc &optional body)
     (let ((info (find-isa isa)))
       (multiple-value-bind (mask match fields) (parse-encoding encoding (isa-width info))
         (let ((old (find name (isa-insns info) :key #'insn-name))
               (new (make-insn-info :name name :isa isa :encoding encoding :mask mask
-                                   :match match :fields fields :asm asm :doc doc
+                                   :match match :fields fields :asm asm :doc doc :body body
                                    :fn (insn-fn-name isa name))))
           (if old
               (progn (setf (insn-index new) (insn-index old))
@@ -169,7 +170,7 @@
            (fn (insn-fn-name isa name)))
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
-           (register-insn ',isa ',name ,encoding ',asm ,doc))
+           (register-insn ',isa ',name ,encoding ',asm ,doc ',body))
          (defun ,fn (cpu insn)
            (declare (type ,(isa-state info) cpu)
                     (type (unsigned-byte ,(isa-width info)) insn)
