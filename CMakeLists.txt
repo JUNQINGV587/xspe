@@ -7,7 +7,8 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 enable_testing()
+include(cmake/deps.cmake)
 
-# lpc: the build-time transpiler (Common Lisp machine description -> C99)
-add_subdirectory(transpiler)
+# ctil (Clisp TranspILer): the build-time transpiler (Common Lisp machine description -> C99)
+add_subdirectory(tools/ctil)
 add_subdirectory(tests)

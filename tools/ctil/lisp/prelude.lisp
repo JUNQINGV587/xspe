@@ -1,5 +1,5 @@
 ;;;; prelude.lisp - the standard Common Lisp macros and library functions that
-;;;; lpc's evaluator does not implement in C. Loaded by lpc only: a real CL
+;;;; ctil's evaluator does not implement in C. Loaded by ctil only: a real CL
 ;;;; (ECL) already has all of this.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 

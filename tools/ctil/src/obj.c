@@ -11,7 +11,7 @@
 
 static char *arena_p, *arena_end;
 
-void *lpc_alloc(size_t n)
+void *ctil_alloc(size_t n)
 {
 	void *r;
 	n = (n + 15) & ~(size_t)15;
@@ -19,7 +19,7 @@ void *lpc_alloc(size_t n)
 		size_t sz = n > (1u << 22) ? n : (1u << 22);
 		arena_p = malloc(sz);
 		if (!arena_p) {
-			fputs("lpc: out of memory\n", stderr);
+			fputs("ctil: out of memory\n", stderr);
 			exit(2);
 		}
 		arena_end = arena_p + sz;
@@ -29,9 +29,9 @@ void *lpc_alloc(size_t n)
 	return r;
 }
 
-char *lpc_strdup(const char *s, size_t n)
+char *ctil_strdup(const char *s, size_t n)
 {
-	char *r = lpc_alloc(n + 1);
+	char *r = ctil_alloc(n + 1);
 	memcpy(r, s, n);
 	r[n] = 0;
 	return r;
@@ -39,7 +39,7 @@ char *lpc_strdup(const char *s, size_t n)
 
 static L new_obj(int kind)
 {
-	L o = lpc_alloc(sizeof *o);
+	L o = ctil_alloc(sizeof *o);
 	memset(o, 0, sizeof *o);
 	o->kind = (unsigned char)kind;
 	return o;
@@ -55,21 +55,21 @@ L cons(L a, L d)
 	L o = new_obj(K_CONS);
 	o->u.c.car = a;
 	o->u.c.cdr = d;
-	if (lpc_cur_form) {
-		o->file = lpc_cur_form->file;
-		o->line = lpc_cur_form->line;
+	if (ctil_cur_form) {
+		o->file = ctil_cur_form->file;
+		o->line = ctil_cur_form->line;
 	}
 	return o;
 }
 
-L mk_int(i128 v)
+L mk_int(iv v)
 {
 	L o = new_obj(K_INT);
 	o->u.i = v;
 	return o;
 }
 
-L mk_int64(int64_t v) { return mk_int(i128_from_i64(v)); }
+L mk_int64(int64_t v) { return mk_int(iv_from_i64(v)); }
 
 L mk_flt(double v, int dbl)
 {
@@ -82,7 +82,7 @@ L mk_flt(double v, int dbl)
 L mk_str(const char *p, size_t n)
 {
 	L o = new_obj(K_STR);
-	o->u.str.p = lpc_strdup(p, n);
+	o->u.str.p = ctil_strdup(p, n);
 	o->u.str.n = n;
 	return o;
 }
@@ -98,7 +98,7 @@ L mk_vec(size_t n, L init)
 {
 	L o = new_obj(K_VEC);
 	size_t i;
-	o->u.vec.p = lpc_alloc((n ? n : 1) * sizeof(L));
+	o->u.vec.p = ctil_alloc((n ? n : 1) * sizeof(L));
 	o->u.vec.n = n;
 	for (i = 0; i < n; i++)
 		o->u.vec.p[i] = init;
@@ -107,9 +107,9 @@ L mk_vec(size_t n, L init)
 
 /* ---- symbols -------------------------------------------------------------- */
 
-#define SYMTAB_BITS 14
-static L symtab[1u << SYMTAB_BITS];
-static unsigned sym_count;
+static L *symtab;
+static size_t symtab_cap, sym_interned;
+static unsigned sym_count; /* every symbol, interned or not: stable ids */
 
 static unsigned hash_name(const char *s, size_t n)
 {
@@ -131,10 +131,34 @@ static L new_symbol(const char *name)
 	return s;
 }
 
+static void symtab_grow(void)
+{
+	L *old = symtab;
+	size_t oldcap = symtab_cap, i;
+	symtab_cap = symtab_cap ? symtab_cap * 2 : 16384;
+	symtab = calloc(symtab_cap, sizeof(L));
+	if (!symtab) {
+		fputs("ctil: out of memory\n", stderr);
+		exit(2);
+	}
+	for (i = 0; i < oldcap; i++)
+		if (old[i]) {
+			const char *nm = old[i]->u.s.name;
+			size_t j = hash_name(nm, strlen(nm)) & (symtab_cap - 1);
+			while (symtab[j])
+				j = (j + 1) & (symtab_cap - 1);
+			symtab[j] = old[i];
+		}
+	free(old);
+}
+
 L intern_n(const char *name, size_t n)
 {
-	unsigned h = hash_name(name, n), mask = (1u << SYMTAB_BITS) - 1;
-	unsigned i = h & mask;
+	size_t mask, i;
+	if ((sym_interned + 1) * 2 > symtab_cap)
+		symtab_grow();
+	mask = symtab_cap - 1;
+	i = hash_name(name, n) & mask;
 	for (;;) {
 		L s = symtab[i];
 		if (!s)
@@ -143,11 +167,8 @@ L intern_n(const char *name, size_t n)
 			return s;
 		i = (i + 1) & mask;
 	}
-	if (sym_count >= mask - (mask >> 3)) {
-		fputs("lpc: symbol table full\n", stderr);
-		exit(2);
-	}
-	symtab[i] = new_symbol(lpc_strdup(name, n));
+	symtab[i] = new_symbol(ctil_strdup(name, n));
+	sym_interned++;
 	if (name[0] == ':') {
 		symtab[i]->u.s.value = symtab[i];
 		symtab[i]->u.s.flags |= SF_CONST | SF_BOUND;
@@ -159,7 +180,7 @@ L intern(const char *name) { return intern_n(name, strlen(name)); }
 
 L make_symbol(const char *name)
 {
-	L s = new_symbol(lpc_strdup(name, strlen(name)));
+	L s = new_symbol(ctil_strdup(name, strlen(name)));
 	s->u.s.plist = NIL;
 	return s;
 }
@@ -190,7 +211,7 @@ L car(L x)
 	if (x == NIL)
 		return NIL;
 	if (!CONSP(x))
-		lpc_error(x, "CAR of non-list");
+		ctil_error(x, "CAR of non-list");
 	return CAR(x);
 }
 
@@ -199,7 +220,7 @@ L cdr(L x)
 	if (x == NIL)
 		return NIL;
 	if (!CONSP(x))
-		lpc_error(x, "CDR of non-list");
+		ctil_error(x, "CDR of non-list");
 	return CDR(x);
 }
 
@@ -259,39 +280,39 @@ L append2(L a, L b)
 static const char *files[4096];
 static int nfiles = 1; /* 0 = unknown */
 
-int lpc_add_file(const char *path)
+int ctil_add_file(const char *path)
 {
 	if (nfiles >= 4096)
 		return 0;
-	files[nfiles] = lpc_strdup(path, strlen(path));
+	files[nfiles] = ctil_strdup(path, strlen(path));
 	return nfiles++;
 }
 
-const char *lpc_file_name(int id) { return id > 0 && id < nfiles ? files[id] : "?"; }
+const char *ctil_file_name(int id) { return id > 0 && id < nfiles ? files[id] : "?"; }
 
-jmp_buf *lpc_err_jmp;
-char lpc_err_msg[1024];
-L lpc_cur_form;
+jmp_buf *ctil_err_jmp;
+char ctil_err_msg[1024];
+L ctil_cur_form;
 
-void lpc_error(L form, const char *fmt, ...)
+void ctil_error(L form, const char *fmt, ...)
 {
 	va_list ap;
 	int n = 0;
-	L where = form && form->line ? form : lpc_cur_form;
+	L where = form && form->line ? form : ctil_cur_form;
 	if (where && where->line)
-		n = snprintf(lpc_err_msg, sizeof lpc_err_msg, "%s:%u: ", lpc_file_name(where->file),
+		n = snprintf(ctil_err_msg, sizeof ctil_err_msg, "%s:%u: ", ctil_file_name(where->file),
 			     where->line);
 	va_start(ap, fmt);
-	vsnprintf(lpc_err_msg + n, sizeof lpc_err_msg - (size_t)n, fmt, ap);
+	vsnprintf(ctil_err_msg + n, sizeof ctil_err_msg - (size_t)n, fmt, ap);
 	va_end(ap);
 	if (form && form->kind != K_CONS) {
 		char *s = print_to_string(form, 1);
-		size_t len = strlen(lpc_err_msg);
-		snprintf(lpc_err_msg + len, sizeof lpc_err_msg - len, ": %.200s", s);
+		size_t len = strlen(ctil_err_msg);
+		snprintf(ctil_err_msg + len, sizeof ctil_err_msg - len, ": %.200s", s);
 	}
-	if (lpc_err_jmp)
-		longjmp(*lpc_err_jmp, 1);
-	fprintf(stderr, "lpc: %s\n", lpc_err_msg);
+	if (ctil_err_jmp)
+		longjmp(*ctil_err_jmp, 1);
+	fprintf(stderr, "ctil: %s\n", ctil_err_msg);
 	exit(1);
 }
 

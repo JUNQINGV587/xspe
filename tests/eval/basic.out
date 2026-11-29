@@ -79,3 +79,4 @@ intersection (2 4)
 vector #(0 5 0) 3
 char A 7
 the end
+keywords FOO :FOO BAR BAZ QUX

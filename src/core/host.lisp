@@ -1,0 +1,33 @@
+;;;; host.lisp - entry points and host interfaces.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The description never touches the platform directly. A DEFHOST declares a
+;;;; function the platform provides; ctil resolves each call to the C of the
+;;;; selected resolute (tools/ctil/resolute/<name>/). The body of a DEFHOST is
+;;;; its reference implementation in Common Lisp: what ECL runs, and the
+;;;; behaviour every resolute must reproduce.
+
+(defvar *ctil-entries* nil
+  "Functions ctil exports to C, with the C name of each: ((lisp-name . c-name) ...).")
+
+(defvar *ctil-hosts* nil
+  "Host interfaces: ((name ((param type) ...) result-type) ...).")
+
+;; (define-entry name c-name lambda-list body...): a function the platform
+;; calls; ctil emits it as an extern C function named c-name.
+(defmacro define-entry (name c-name lambda-list &body body)
+  `(progn
+     (setq *ctil-entries* (cons (cons ',name ,c-name)
+                                (remove ',name *ctil-entries* :key #'car)))
+     (defun ,name ,lambda-list ,@body)))
+
+;; (defhost name ((param type) ...) result-type body...)
+;; result-type NIL: the host function returns nothing.
+(defmacro defhost (name params result &body reference)
+  `(progn
+     (setq *ctil-hosts* (cons (list ',name ',params ',result)
+                              (remove ',name *ctil-hosts* :key #'car)))
+     (defun ,name ,(mapcar #'car params)
+       (declare (ignorable ,@(mapcar #'car params)))
+       ,@(or reference
+             `((error "host function ~S has no reference implementation" ',name))))))

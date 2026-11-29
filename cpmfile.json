@@ -1,0 +1,14 @@
+{
+    "intel-sdm-vol2": {
+        "hash": "39f17472f89512683cf1fa5c04a5790e56b8ee049878741833aa671f92fb825d11e7723a3cb5fd1817c07679dbafb4aec7323006f649691203bbea7d6e4aeb56",
+        "package": "IntelSDM",
+        "url": "https://cdrdv2.intel.com/v1/dl/getContent/671110",
+        "version": "325383-093US"
+    },
+    "spirv-headers": {
+        "hash": "97271ca47dd397af9a87ee050d88ab81566214e36a4c4f42f95aa61969bf6393dc9a94e5143a07b0b4c1414ccf61ec03884b5ce27ee80e216371733d70dc52bd",
+        "package": "SPIRV-Headers",
+        "repo": "KhronosGroup/SPIRV-Headers",
+        "version": "496543121ce6419f23d6fa5d7194ba66c36212d2"
+    }
+}

@@ -16,8 +16,8 @@
 foo\ bar
 :keyword
 cl:car
-#+lpc yes-lpc
-#-lpc no-lpc
-#+(and lpc (not ecl)) both
+#+ctil yes-ctil
+#-ctil no-ctil
+#+(and ctil (not ecl)) both
 #| block #| nested |# comment |# after
 (nil t ())

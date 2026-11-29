@@ -1,52 +1,54 @@
-/* lpc - lisp-ps3 compiler: Common Lisp machine description -> C99.
+/* ctil - lisp-ps3 compiler: Common Lisp machine description -> C99.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Compile-time object model. Everything here exists only while lpc runs;
+ * Compile-time object model. Everything here exists only while ctil runs;
  * nothing of it reaches the emulator binary. Memory is an arena that is
- * never freed (lpc is a short-lived build tool).
+ * never freed (ctil is a short-lived build tool).
  */
-#ifndef LPC_LISP_H
-#define LPC_LISP_H
+#ifndef CTIL_LISP_H
+#define CTIL_LISP_H
 
 #include <setjmp.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
-/* ---- 128-bit two's complement integers (portable C99) ---------------- */
+/* ---- fixed-width (256-bit) two's complement integers (portable C99) ---- */
 
+#define IV_WORDS 4
 typedef struct {
-	uint64_t lo;
-	int64_t hi;
-} i128;
+	uint64_t w[IV_WORDS]; /* little-endian words */
+} iv;
 
-i128 i128_from_i64(int64_t v);
-i128 i128_from_u64(uint64_t v);
-int i128_sign(i128 a); /* -1, 0, 1 */
-int i128_cmp(i128 a, i128 b);
-int i128_eq(i128 a, i128 b);
-int i128_fits_i64(i128 a);
-int i128_fits_u64(i128 a);
-int64_t i128_to_i64(i128 a);
-i128 i128_neg(i128 a, int *ovf);
-i128 i128_add(i128 a, i128 b, int *ovf);
-i128 i128_sub(i128 a, i128 b, int *ovf);
-i128 i128_mul(i128 a, i128 b, int *ovf);
+iv iv_from_i64(int64_t v);
+iv iv_from_u64(uint64_t v);
+int iv_sign(iv a); /* -1, 0, 1 */
+int iv_negp(iv a);
+int iv_cmp(iv a, iv b);
+int iv_eq(iv a, iv b);
+int iv_fits_i64(iv a);
+int iv_fits_u64(iv a);
+int64_t iv_to_i64(iv a);
+uint64_t iv_lo(iv a); /* low 64 bits */
+iv iv_neg(iv a, int *ovf);
+iv iv_add(iv a, iv b, int *ovf);
+iv iv_sub(iv a, iv b, int *ovf);
+iv iv_mul(iv a, iv b, int *ovf);
 /* floor = 0: truncate toward zero; floor = 1: toward -inf (CL floor) */
-i128 i128_div(i128 a, i128 b, int floor, i128 *rem, int *ovf);
-i128 i128_and(i128 a, i128 b);
-i128 i128_or(i128 a, i128 b);
-i128 i128_xor(i128 a, i128 b);
-i128 i128_not(i128 a);
-i128 i128_shl(i128 a, int n, int *ovf); /* n in [0, 127] */
-i128 i128_sar(i128 a, int n);           /* n >= 0 */
-int i128_bit(i128 a, int n);
+iv iv_div(iv a, iv b, int floor, iv *rem, int *ovf);
+iv iv_and(iv a, iv b);
+iv iv_or(iv a, iv b);
+iv iv_xor(iv a, iv b);
+iv iv_not(iv a);
+iv iv_shl(iv a, int n, int *ovf); /* n >= 0 */
+iv iv_sar(iv a, int n);           /* n >= 0 */
+int iv_bit(iv a, int n);
 /* CL integer-length: bits needed excluding sign */
-int i128_length(i128 a);
-int i128_logcount(i128 a);
-/* write in radix 2..36 into buf (>= 132 bytes) */
-char *i128_to_str(i128 a, int radix, char *buf);
-double i128_to_double(i128 a);
+int iv_length(iv a);
+int iv_logcount(iv a);
+/* write in radix 2..36 into buf (>= 270 bytes) */
+char *iv_to_str(iv a, int radix, char *buf);
+double iv_to_double(iv a);
 
 /* ---- objects ---------------------------------------------------------- */
 
@@ -92,7 +94,7 @@ struct obj {
 			unsigned flags;
 			unsigned id; /* stable order for emission */
 		} s;
-		i128 i;
+		iv i;
 		struct {
 			double v;
 			int dbl;
@@ -145,11 +147,11 @@ extern L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION,
 
 /* ---- allocation ---------------------------------------------------------- */
 
-void *lpc_alloc(size_t n);
-char *lpc_strdup(const char *s, size_t n);
+void *ctil_alloc(size_t n);
+char *ctil_strdup(const char *s, size_t n);
 
 L cons(L a, L d);
-L mk_int(i128 v);
+L mk_int(iv v);
 L mk_int64(int64_t v);
 L mk_flt(double v, int dbl);
 L mk_str(const char *p, size_t n);
@@ -183,18 +185,18 @@ int is_keyword(L x);
 
 /* ---- source files & errors ---------------------------------------------- */
 
-int lpc_add_file(const char *path);
-const char *lpc_file_name(int id);
+int ctil_add_file(const char *path);
+const char *ctil_file_name(int id);
 
-extern jmp_buf *lpc_err_jmp;
-extern char lpc_err_msg[1024];
+extern jmp_buf *ctil_err_jmp;
+extern char ctil_err_msg[1024];
 /* raise an error with a position taken from form (may be NULL) */
-void lpc_error(L form, const char *fmt, ...)
+void ctil_error(L form, const char *fmt, ...)
 #if defined(__GNUC__)
     __attribute__((noreturn, format(printf, 2, 3)))
 #endif
     ;
-extern L lpc_cur_form; /* innermost form with a source position */
+extern L ctil_cur_form; /* innermost form with a source position */
 
 /* ---- reader / printer --------------------------------------------------- */
 
@@ -220,7 +222,7 @@ void princ(FILE *f, L x);
 /* to an allocated string */
 char *print_to_string(L x, int escape);
 
-/* ---- hash tables, equality, streams (builtins.c) ------------------------- */
+/* ---- hash tables, equality, streams (builtin.c) ------------------------- */
 
 L mk_hash(int test);
 L hash_get(L h, L key, int *found);

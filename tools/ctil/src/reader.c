@@ -31,7 +31,7 @@ static void rerr(reader *r, const char *msg)
 	where.file = (unsigned short)r->file;
 	where.line = r->line;
 	where.u.c.car = where.u.c.cdr = NIL;
-	lpc_error(&where, "read error: %s", msg);
+	ctil_error(&where, "read error: %s", msg);
 }
 
 static int peekc(reader *r) { return r->p < r->end ? (unsigned char)*r->p : -1; }
@@ -104,7 +104,13 @@ static int read1(reader *r, L *out);
 static L read_req(reader *r, const char *what)
 {
 	L x;
-	if (!read1(r, &x))
+	int k;
+	while ((k = read1(r, &x)) == 2) {
+		skip_ws(r);
+		if (peekc(r) == ')')
+			rerr(r, what);
+	}
+	if (!k)
 		rerr(r, what);
 	return x;
 }
@@ -163,11 +169,11 @@ static int digit_val(int c)
 }
 
 /* parse integer in radix; 1 on success */
-static int parse_int(const char *s, size_t n, int radix, i128 *out)
+static int parse_int(const char *s, size_t n, int radix, iv *out)
 {
 	size_t i = 0;
 	int neg = 0, ovf = 0;
-	i128 v = i128_from_i64(0), R = i128_from_i64(radix);
+	iv v = iv_from_i64(0), R = iv_from_i64(radix);
 	if (n && (s[0] == '+' || s[0] == '-')) {
 		neg = s[0] == '-';
 		i = 1;
@@ -180,13 +186,13 @@ static int parse_int(const char *s, size_t n, int radix, i128 *out)
 		int d = digit_val((unsigned char)s[i]);
 		if (d >= radix)
 			return 0;
-		v = i128_mul(v, R, &ovf);
-		v = i128_add(v, i128_from_i64(d), &ovf);
+		v = iv_mul(v, R, &ovf);
+		v = iv_add(v, iv_from_i64(d), &ovf);
 	}
 	if (ovf)
 		return -1;
 	if (neg)
-		v = i128_neg(v, &ovf);
+		v = iv_neg(v, &ovf);
 	*out = v;
 	return 1;
 }
@@ -239,7 +245,7 @@ static int parse_float(const char *s, size_t n, L *out)
 
 static L token_to_obj(reader *r, char *buf, size_t n, int escaped)
 {
-	i128 v;
+	iv v;
 	L f;
 	char *colon;
 	if (!escaped) {
@@ -247,7 +253,7 @@ static L token_to_obj(reader *r, char *buf, size_t n, int escaped)
 		if (k == 1)
 			return mk_int(v);
 		if (k == -1)
-			rerr(r, "integer literal exceeds 128 bits");
+			rerr(r, "integer literal exceeds 255 bits");
 		if (parse_float(buf, n, &f))
 			return f;
 		if (n == 1 && buf[0] == '.')
@@ -305,7 +311,7 @@ static int feature_true(L e)
 			return 0;
 		}
 	}
-	lpc_error(e, "bad feature expression");
+	ctil_error(e, "bad feature expression");
 }
 
 static const struct {
@@ -339,8 +345,8 @@ static L read_list(reader *r, int close)
 				rerr(r, "more than one object after dot");
 			return head;
 		}
-		if (!read1(r, &x))
-			continue; /* #+ that skipped, or #| |# */
+		if (read1(r, &x) != 1)
+			continue; /* a #+/#- that skipped its form */
 		{
 			L cell = cons(x, NIL);
 			cell->file = (unsigned short)r->file;
@@ -398,14 +404,14 @@ static int read_dispatch(reader *r, L *out, unsigned line)
 		char buf[256];
 		int esc, radix = toupper(c) == 'X' ? 16 : toupper(c) == 'B' ? 2 : toupper(c) == 'O' ? 8 : arg;
 		size_t n;
-		i128 v;
+		iv v;
 		int k;
 		if (radix < 2 || radix > 36)
 			rerr(r, "bad radix");
 		n = read_token(r, buf, sizeof buf, &esc);
 		k = parse_int(buf, n, radix, &v);
 		if (k != 1 || esc)
-			rerr(r, k == -1 ? "integer literal exceeds 128 bits" : "bad digits for radix");
+			rerr(r, k == -1 ? "integer literal exceeds 255 bits" : "bad digits for radix");
 		*out = mk_int(v);
 		return 1;
 	}
@@ -431,8 +437,7 @@ static int read_dispatch(reader *r, L *out, unsigned line)
 		L fe = read_req(r, "missing feature expression");
 		L x;
 		int want = c == '+';
-		if (!read1(r, &x))
-			rerr(r, "missing object after feature expression");
+		x = read_req(r, "missing object after feature expression");
 		if (feature_true(fe) == want) {
 			*out = x;
 			return 1;
@@ -504,7 +509,7 @@ static int read1(reader *r, L *out)
 	}
 	case '#':
 		getc_(r);
-		return read_dispatch(r, out, line) ? 1 : (read1(r, out));
+		return read_dispatch(r, out, line) ? 1 : 2; /* 2: skipped (#+/#-) */
 	default: {
 		char buf[1024];
 		int esc;
@@ -517,10 +522,15 @@ static int read1(reader *r, L *out)
 
 int read_form(reader *r, L *out)
 {
-	skip_ws(r);
-	if (r->p >= r->end)
-		return 0;
-	return read1(r, out);
+	for (;;) {
+		int k;
+		skip_ws(r);
+		if (r->p >= r->end)
+			return 0;
+		k = read1(r, out);
+		if (k != 2)
+			return k;
+	}
 }
 
 L read_from_string(const char *s, size_t n, size_t *consumed)
@@ -529,7 +539,7 @@ L read_from_string(const char *s, size_t n, size_t *consumed)
 	L x = NIL;
 	reader_init(&r, s, n, 0);
 	if (!read_form(&r, &x))
-		lpc_error(NULL, "end of string while reading");
+		ctil_error(NULL, "end of string while reading");
 	if (consumed)
 		*consumed = (size_t)(r.p - s);
 	return x;
@@ -544,17 +554,17 @@ L read_file(const char *path)
 	L head = NIL, tail = NIL, x;
 	int id;
 	if (!f)
-		lpc_error(NULL, "cannot open %s", path);
+		ctil_error(NULL, "cannot open %s", path);
 	fseek(f, 0, SEEK_END);
 	sz = ftell(f);
 	fseek(f, 0, SEEK_SET);
-	buf = lpc_alloc((size_t)sz + 1);
+	buf = ctil_alloc((size_t)sz + 1);
 	if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
 		fclose(f);
-		lpc_error(NULL, "cannot read %s", path);
+		ctil_error(NULL, "cannot read %s", path);
 	}
 	fclose(f);
-	id = lpc_add_file(path);
+	id = ctil_add_file(path);
 	reader_init(&r, buf, (size_t)sz, id);
 	while (read_form(&r, &x)) {
 		L cell = cons(x, NIL);

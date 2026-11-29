@@ -98,3 +98,4 @@
 (format t "vector ~A ~A~%" (let ((v (make-array 3 :initial-element 0))) (setf (aref v 1) 5) v) (length #(1 2 3)))
 (format t "char ~A ~A~%" (char-upcase #\a) (digit-char-p #\7))
 (format t "the end~%")
+(format t "keywords ~A ~S ~A ~A ~A~%" :foo :foo (symbol-name :bar) (string :baz) (intern "QUX" :keyword))

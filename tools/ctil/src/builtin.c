@@ -22,10 +22,10 @@ __attribute__((noreturn))
 static L type_err(L x, const char *want, L form);
 static L type_err(L x, const char *want, L form)
 {
-	lpc_error(form, "%s is not %s", print_to_string(x, 1), want);
+	ctil_error(form, "%s is not %s", print_to_string(x, 1), want);
 }
 
-static i128 int_arg(L x, L form)
+static iv int_arg(L x, L form)
 {
 	if (!INTP(x))
 		type_err(x, "an integer", form);
@@ -34,16 +34,16 @@ static i128 int_arg(L x, L form)
 
 static int small_int(L x, L form)
 {
-	i128 v = int_arg(x, form);
-	if (!i128_fits_i64(v) || i128_to_i64(v) < -2147483647 || i128_to_i64(v) > 2147483647)
-		lpc_error(form, "integer out of range");
-	return (int)i128_to_i64(v);
+	iv v = int_arg(x, form);
+	if (!iv_fits_i64(v) || iv_to_i64(v) < -2147483647 || iv_to_i64(v) > 2147483647)
+		ctil_error(form, "integer out of range");
+	return (int)iv_to_i64(v);
 }
 
-static L chk_ovf(i128 v, int ovf, L form)
+static L chk_ovf(iv v, int ovf, L form)
 {
 	if (ovf)
-		lpc_error(form, "integer arithmetic exceeds 128 bits at transpile time");
+		ctil_error(form, "integer arithmetic exceeds 255 bits at transpile time");
 	return mk_int(v);
 }
 
@@ -52,7 +52,7 @@ static double flt_val(L x, L form)
 	if (x->kind == K_FLT)
 		return x->u.f.v;
 	if (INTP(x))
-		return i128_to_double(x->u.i);
+		return iv_to_double(x->u.i);
 	type_err(x, "a number", form);
 }
 
@@ -63,7 +63,7 @@ static const char *str_arg(L x, L form)
 	if (STRP(x))
 		return x->u.str.p;
 	if (SYMBOLP(x))
-		return x->u.s.name;
+		return x->u.s.name[0] == ':' && x->u.s.name[1] ? x->u.s.name + 1 : x->u.s.name;
 	if (x->kind == K_CHR) {
 		static char b[2];
 		b[0] = (char)x->u.ch;
@@ -81,9 +81,9 @@ static L arith2(int op, L a, L b, L form)
 {
 	if (INTP(a) && INTP(b)) {
 		int ovf = 0;
-		i128 r = op == OP_ADD ? i128_add(a->u.i, b->u.i, &ovf)
-			 : op == OP_SUB ? i128_sub(a->u.i, b->u.i, &ovf)
-					: i128_mul(a->u.i, b->u.i, &ovf);
+		iv r = op == OP_ADD ? iv_add(a->u.i, b->u.i, &ovf)
+			 : op == OP_SUB ? iv_sub(a->u.i, b->u.i, &ovf)
+					: iv_mul(a->u.i, b->u.i, &ovf);
 		return chk_ovf(r, ovf, form);
 	}
 	{
@@ -130,13 +130,13 @@ DEF(p_div)
 	for (args = CDR(args); CONSP(args); args = CDR(args)) {
 		L b = CAR(args);
 		if (INTP(r) && INTP(b)) {
-			i128 rem;
+			iv rem;
 			int ovf = 0;
-			i128 q = i128_div(r->u.i, b->u.i, 0, &rem, &ovf);
+			iv q = iv_div(r->u.i, b->u.i, 0, &rem, &ovf);
 			if (ovf)
-				lpc_error(form, "division by zero");
-			if (i128_sign(rem))
-				lpc_error(form, "/ would make a ratio (not supported); use FLOOR or TRUNCATE");
+				ctil_error(form, "division by zero");
+			if (iv_sign(rem))
+				ctil_error(form, "/ would make a ratio (not supported); use FLOOR or TRUNCATE");
 			r = mk_int(q);
 		} else {
 			int dbl = (r->kind == K_FLT && r->u.f.dbl) || (b->kind == K_FLT && b->u.f.dbl);
@@ -150,7 +150,7 @@ DEF(p_div)
 static int num_cmp(L a, L b, L form)
 {
 	if (INTP(a) && INTP(b))
-		return i128_cmp(a->u.i, b->u.i);
+		return iv_cmp(a->u.i, b->u.i);
 	{
 		double x = flt_val(a, form), y = flt_val(b, form);
 		return x < y ? -1 : x > y ? 1 : 0;
@@ -209,24 +209,24 @@ static L divide(L args, L form, int mode)
 	L a = A0, b = CDR(args) != NIL ? A1 : mk_int64(1);
 	if (INTP(a) && INTP(b)) {
 		int ovf = 0;
-		i128 rem, q = i128_div(a->u.i, b->u.i, mode == 0, &rem, &ovf);
-		if (i128_sign(b->u.i) == 0)
-			lpc_error(form, "division by zero");
-		if (mode == 2 && i128_sign(rem) && (rem.hi < 0) == (b->u.i.hi < 0)) {
+		iv rem, q = iv_div(a->u.i, b->u.i, mode == 0, &rem, &ovf);
+		if (iv_sign(b->u.i) == 0)
+			ctil_error(form, "division by zero");
+		if (mode == 2 && iv_sign(rem) && iv_negp(rem) == iv_negp(b->u.i)) {
 			/* ceiling from truncate */
-			q = i128_add(q, i128_from_i64(1), &ovf);
-			rem = i128_sub(rem, b->u.i, &ovf);
+			q = iv_add(q, iv_from_i64(1), &ovf);
+			rem = iv_sub(rem, b->u.i, &ovf);
 		}
 		if (mode == 3) { /* round to even */
-			i128 r2, babs, rabs;
+			iv r2, babs, rabs;
 			int o2 = 0;
-			q = i128_div(a->u.i, b->u.i, 1, &rem, &ovf);
-			r2 = i128_shl(rem, 1, &o2);
-			babs = b->u.i.hi < 0 ? i128_neg(b->u.i, &o2) : b->u.i;
-			rabs = r2.hi < 0 ? i128_neg(r2, &o2) : r2;
-			if (i128_cmp(rabs, babs) > 0 || (i128_cmp(rabs, babs) == 0 && (q.lo & 1))) {
-				q = i128_add(q, i128_from_i64(1), &ovf);
-				rem = i128_sub(rem, b->u.i, &ovf);
+			q = iv_div(a->u.i, b->u.i, 1, &rem, &ovf);
+			r2 = iv_shl(rem, 1, &o2);
+			babs = iv_negp(b->u.i) ? iv_neg(b->u.i, &o2) : b->u.i;
+			rabs = iv_negp(r2) ? iv_neg(r2, &o2) : r2;
+			if (iv_cmp(rabs, babs) > 0 || (iv_cmp(rabs, babs) == 0 && (iv_lo(q) & 1))) {
+				q = iv_add(q, iv_from_i64(1), &ovf);
+				rem = iv_sub(rem, b->u.i, &ovf);
 			}
 		}
 		return call_values(list2(chk_ovf(q, ovf, form), mk_int(rem)));
@@ -237,11 +237,11 @@ static L divide(L args, L form, int mode)
 		q = mode == 0 ? floor(qq) : mode == 1 ? trunc(qq) : mode == 2 ? ceil(qq) : nearbyint(qq);
 		{
 			int dbl = (a->kind == K_FLT && a->u.f.dbl) || (b->kind == K_FLT && b->u.f.dbl);
-			i128 qi;
+			iv qi;
 			if (fabs(q) < 9.2e18)
-				qi = i128_from_i64((int64_t)q);
+				qi = iv_from_i64((int64_t)q);
 			else
-				lpc_error(form, "float too large to convert to integer");
+				ctil_error(form, "float too large to convert to integer");
 			return call_values(list2(mk_int(qi), mk_flt(x - q * y, dbl)));
 		}
 	}
@@ -268,7 +268,7 @@ DEF(p_abs)
 {
 	if (INTP(A0)) {
 		int ovf = 0;
-		return A0->u.i.hi < 0 ? chk_ovf(i128_neg(A0->u.i, &ovf), ovf, form) : A0;
+		return iv_negp(A0->u.i) ? chk_ovf(iv_neg(A0->u.i, &ovf), ovf, form) : A0;
 	}
 	return mk_flt(fabs(flt_val(A0, form)), A0->u.f.dbl);
 }
@@ -276,8 +276,8 @@ DEF(p_abs)
 DEF(p_expt)
 {
 	L b = A0, e = A1;
-	if (INTP(b) && INTP(e) && i128_sign(e->u.i) >= 0) {
-		int64_t n = i128_to_i64(e->u.i);
+	if (INTP(b) && INTP(e) && iv_sign(e->u.i) >= 0) {
+		int64_t n = iv_to_i64(e->u.i);
 		L r = mk_int64(1);
 		while (n-- > 0)
 			r = arith2(OP_MUL, r, b, form);
@@ -319,19 +319,19 @@ DEF(p_float_bits)
 	if (x->u.f.dbl) {
 		uint64_t u;
 		memcpy(&u, &x->u.f.v, 8);
-		return mk_int(i128_from_u64(u));
+		return mk_int(iv_from_u64(u));
 	} else {
 		float f = (float)x->u.f.v;
 		uint32_t u;
 		memcpy(&u, &f, 4);
-		return mk_int(i128_from_u64(u));
+		return mk_int(iv_from_u64(u));
 	}
 }
 
 DEF(p_bits_float)
 {
 	/* (%bits-float bits double-p) */
-	uint64_t u = int_arg(A0, form).lo;
+	uint64_t u = iv_lo(int_arg(A0, form));
 	if (A1 != NIL) {
 		double d;
 		memcpy(&d, &u, 8);
@@ -347,8 +347,8 @@ DEF(p_bits_float)
 DEF(p_zerop) { return BOOL(num_cmp(A0, mk_int64(0), form) == 0); }
 DEF(p_plusp) { return BOOL(num_cmp(A0, mk_int64(0), form) > 0); }
 DEF(p_minusp) { return BOOL(num_cmp(A0, mk_int64(0), form) < 0); }
-DEF(p_oddp) { return BOOL(int_arg(A0, form).lo & 1); }
-DEF(p_evenp) { return BOOL(!(int_arg(A0, form).lo & 1)); }
+DEF(p_oddp) { return BOOL(iv_lo(int_arg(A0, form)) & 1); }
+DEF(p_evenp) { return BOOL(!(iv_lo(int_arg(A0, form)) & 1)); }
 DEF(p_1p) { return arith2(OP_ADD, A0, mk_int64(1), form); }
 DEF(p_1m) { return arith2(OP_SUB, A0, mk_int64(1), form); }
 
@@ -357,41 +357,41 @@ DEF(p_1m) { return arith2(OP_SUB, A0, mk_int64(1), form); }
 #define LOGDEF(name, fn, init)                                                 \
 	DEF(name)                                                              \
 	{                                                                      \
-		i128 r = init;                                                 \
+		iv r = init;                                                 \
 		for (; CONSP(args); args = CDR(args))                          \
 			r = fn(r, int_arg(CAR(args), form));                   \
 		return mk_int(r);                                              \
 	}
-LOGDEF(p_logand, i128_and, i128_from_i64(-1))
-LOGDEF(p_logior, i128_or, i128_from_i64(0))
-LOGDEF(p_logxor, i128_xor, i128_from_i64(0))
+LOGDEF(p_logand, iv_and, iv_from_i64(-1))
+LOGDEF(p_logior, iv_or, iv_from_i64(0))
+LOGDEF(p_logxor, iv_xor, iv_from_i64(0))
 
-DEF(p_lognot) { return mk_int(i128_not(int_arg(A0, form))); }
+DEF(p_lognot) { return mk_int(iv_not(int_arg(A0, form))); }
 
 DEF(p_ash)
 {
-	i128 v = int_arg(A0, form);
+	iv v = int_arg(A0, form);
 	int n = small_int(A1, form), ovf = 0;
 	if (n >= 0)
-		return chk_ovf(i128_shl(v, n, &ovf), ovf, form);
-	return mk_int(i128_sar(v, -n));
+		return chk_ovf(iv_shl(v, n, &ovf), ovf, form);
+	return mk_int(iv_sar(v, -n));
 }
 
 DEF(p_logbitp)
 {
 	int n = small_int(A0, form);
-	return BOOL(i128_bit(int_arg(A1, form), n < 0 ? 0 : n));
+	return BOOL(iv_bit(int_arg(A1, form), n < 0 ? 0 : n));
 }
 
-DEF(p_logcount) { return mk_int64(i128_logcount(int_arg(A0, form))); }
-DEF(p_integer_length) { return mk_int64(i128_length(int_arg(A0, form))); }
+DEF(p_logcount) { return mk_int64(iv_logcount(int_arg(A0, form))); }
+DEF(p_integer_length) { return mk_int64(iv_length(int_arg(A0, form))); }
 
-static i128 low_mask(int size, L form)
+static iv low_mask(int size, L form)
 {
 	int ovf = 0;
-	if (size < 0 || size > 127)
-		lpc_error(form, "byte size %d out of range", size);
-	return i128_sub(i128_shl(i128_from_i64(1), size, &ovf), i128_from_i64(1), &ovf);
+	if (size < 0 || size > 254)
+		ctil_error(form, "byte size %d out of range", size);
+	return iv_sub(iv_shl(iv_from_i64(1), size, &ovf), iv_from_i64(1), &ovf);
 }
 
 /* byte specifiers are (size . position) conses */
@@ -403,16 +403,16 @@ DEF(p_ldb)
 {
 	L bs = A0;
 	int size = small_int(car(bs), form), pos = small_int(cdr(bs), form);
-	return mk_int(i128_and(i128_sar(int_arg(A1, form), pos), low_mask(size, form)));
+	return mk_int(iv_and(iv_sar(int_arg(A1, form), pos), low_mask(size, form)));
 }
 
 DEF(p_dpb)
 {
 	L bs = A1;
 	int size = small_int(car(bs), form), pos = small_int(cdr(bs), form), ovf = 0;
-	i128 m = i128_shl(low_mask(size, form), pos, &ovf);
-	i128 nv = i128_shl(int_arg(A0, form), pos, &ovf);
-	return mk_int(i128_or(i128_and(int_arg(A2, form), i128_not(m)), i128_and(nv, m)));
+	iv m = iv_shl(low_mask(size, form), pos, &ovf);
+	iv nv = iv_shl(int_arg(A0, form), pos, &ovf);
+	return mk_int(iv_or(iv_and(int_arg(A2, form), iv_not(m)), iv_and(nv, m)));
 }
 
 /* ---- equality ----------------------------------------------------------- */
@@ -424,7 +424,7 @@ int eql(L a, L b)
 	if (a->kind != b->kind)
 		return 0;
 	if (a->kind == K_INT)
-		return i128_eq(a->u.i, b->u.i);
+		return iv_eq(a->u.i, b->u.i);
 	if (a->kind == K_FLT)
 		return a->u.f.dbl == b->u.f.dbl && a->u.f.v == b->u.f.v;
 	if (a->kind == K_CHR)
@@ -472,7 +472,7 @@ static int equalp(L a, L b)
 	return eql(a, b);
 }
 
-DEF(p_eq) { return BOOL(A0 == A1 || (INTP(A0) && INTP(A1) && i128_eq(A0->u.i, A1->u.i)) ||
+DEF(p_eq) { return BOOL(A0 == A1 || (INTP(A0) && INTP(A1) && iv_eq(A0->u.i, A1->u.i)) ||
 		       (A0->kind == K_CHR && A1->kind == K_CHR && A0->u.ch == A1->u.ch)); }
 DEF(p_eql) { return BOOL(eql(A0, A1)); }
 DEF(p_equal) { return BOOL(equal(A0, A1)); }
@@ -650,7 +650,7 @@ static L to_fn(L f, L form)
 {
 	if (SYMBOLP(f)) {
 		if (!(f->u.s.flags & SF_FBOUND) || (f->u.s.flags & SF_MACRO))
-			lpc_error(form, "undefined function %s", f->u.s.name);
+			ctil_error(form, "undefined function %s", f->u.s.name);
 		return f->u.s.fn;
 	}
 	if (f->kind != K_FN && f->kind != K_PRIM)
@@ -726,13 +726,16 @@ DEF(p_symbol_name)
 {
 	if (!SYMBOLP(A0))
 		type_err(A0, "a symbol", form);
-	return mk_str(A0->u.s.name, strlen(A0->u.s.name));
+	{
+		const char *n = str_arg(A0, form);
+		return mk_str(n, strlen(n));
+	}
 }
 
 DEF(p_symbol_value)
 {
 	if (!SYMBOLP(A0) || !(A0->u.s.flags & SF_BOUND))
-		lpc_error(form, "unbound variable %s", print_to_string(A0, 1));
+		ctil_error(form, "unbound variable %s", print_to_string(A0, 1));
 	return A0->u.s.value;
 }
 
@@ -755,8 +758,20 @@ DEF(p_makunbound)
 
 DEF(p_intern)
 {
+	/* packages: only KEYWORD is distinguished (by the leading colon) */
 	const char *s = str_arg(A0, form);
-	L sym = intern(s);
+	L sym;
+	if (CDR(args) != NIL) {
+		const char *pk = str_arg(A1, form);
+		if (pk[0] == ':')
+			pk++;
+		if (!strcmp(pk, "KEYWORD") && s[0] != ':') {
+			char buf[1024];
+			snprintf(buf, sizeof buf, ":%s", s);
+			return call_values(list2(intern(buf), NIL));
+		}
+	}
+	sym = intern(s);
 	return call_values(list2(sym, NIL));
 }
 
@@ -854,7 +869,7 @@ DEF(p_char)
 	L s = A0;
 	int i = small_int(A1, form);
 	if (!STRP(s) || i < 0 || (size_t)i >= s->u.str.n)
-		lpc_error(form, "CHAR index out of range");
+		ctil_error(form, "CHAR index out of range");
 	return mk_chr((unsigned char)s->u.str.p[i]);
 }
 
@@ -864,7 +879,7 @@ DEF(p_set_char)
 	L s = A0;
 	int i = small_int(A1, form);
 	if (!STRP(s) || i < 0 || (size_t)i >= s->u.str.n)
-		lpc_error(form, "CHAR index out of range");
+		ctil_error(form, "CHAR index out of range");
 	s->u.str.p[i] = (char)A2->u.ch;
 	return A2;
 }
@@ -934,7 +949,7 @@ DEF(p_parse_integer)
 	int junk = car(cdr(cdr(cdr(cdr(args))))) != NIL;
 	size_t i = start;
 	int neg = 0, any = 0, ovf = 0;
-	i128 v = i128_from_i64(0);
+	iv v = iv_from_i64(0);
 	while (i < end && isspace((unsigned char)s[i]))
 		i++;
 	if (i < end && (s[i] == '+' || s[i] == '-'))
@@ -944,15 +959,15 @@ DEF(p_parse_integer)
 		int d = isdigit(c) ? c - '0' : isalpha(c) ? c - 'A' + 10 : 99;
 		if (d >= radix)
 			break;
-		v = i128_add(i128_mul(v, i128_from_i64(radix), &ovf), i128_from_i64(d), &ovf);
+		v = iv_add(iv_mul(v, iv_from_i64(radix), &ovf), iv_from_i64(d), &ovf);
 		any = 1;
 	}
 	while (i < end && isspace((unsigned char)s[i]) && !junk)
 		i++;
 	if ((!any || i < end) && !junk)
-		lpc_error(form, "PARSE-INTEGER: junk in string \"%s\"", s);
+		ctil_error(form, "PARSE-INTEGER: junk in string \"%s\"", s);
 	if (neg)
-		v = i128_neg(v, &ovf);
+		v = iv_neg(v, &ovf);
 	return call_values(list2(any ? chk_ovf(v, ovf, form) : NIL, mk_int64((int64_t)i)));
 }
 
@@ -985,7 +1000,7 @@ DEF(p_subseq)
 	if (STRP(x)) {
 		int end = CDR(CDR(args)) != NIL && A2 != NIL ? small_int(A2, form) : (int)x->u.str.n;
 		if (start < 0 || end > (int)x->u.str.n || start > end)
-			lpc_error(form, "SUBSEQ bounds");
+			ctil_error(form, "SUBSEQ bounds");
 		return mk_str(x->u.str.p + start, (size_t)(end - start));
 	}
 	if (x->kind == K_VEC) {
@@ -993,7 +1008,7 @@ DEF(p_subseq)
 		L v;
 		int i;
 		if (start < 0 || end > (int)x->u.vec.n || start > end)
-			lpc_error(form, "SUBSEQ bounds");
+			ctil_error(form, "SUBSEQ bounds");
 		v = mk_vec((size_t)(end - start), NIL);
 		for (i = start; i < end; i++)
 			v->u.vec.p[i - start] = x->u.vec.p[i];
@@ -1024,7 +1039,7 @@ DEF(p_elt)
 		return p_char(args, form);
 	if (x->kind == K_VEC) {
 		if (i < 0 || (size_t)i >= x->u.vec.n)
-			lpc_error(form, "index %d out of range", i);
+			ctil_error(form, "index %d out of range", i);
 		return x->u.vec.p[i];
 	}
 	return nth(i, x);
@@ -1054,7 +1069,7 @@ DEF(p_svref)
 	if (v->kind != K_VEC)
 		type_err(v, "a vector", form);
 	if (i < 0 || (size_t)i >= v->u.vec.n)
-		lpc_error(form, "index %d out of range for vector of length %zu", i, v->u.vec.n);
+		ctil_error(form, "index %d out of range for vector of length %zu", i, v->u.vec.n);
 	return v->u.vec.p[i];
 }
 
@@ -1068,7 +1083,7 @@ DEF(p_set_svref)
 	if (v->kind != K_VEC)
 		type_err(v, "a vector", form);
 	if (i < 0 || (size_t)i >= v->u.vec.n)
-		lpc_error(form, "index %d out of range", i);
+		ctil_error(form, "index %d out of range", i);
 	v->u.vec.p[i] = A2;
 	return A2;
 }
@@ -1186,7 +1201,7 @@ static unsigned long hash_obj(L x, int test)
 {
 	switch (x->kind) {
 	case K_INT:
-		return (unsigned long)(x->u.i.lo * 0x9E3779B97F4A7C15ull ^ (uint64_t)x->u.i.hi);
+		return (unsigned long)(x->u.i.w[0] * 0x9E3779B97F4A7C15ull ^ x->u.i.w[1] ^ x->u.i.w[3]);
 	case K_CHR:
 		return (unsigned long)x->u.ch * 31u;
 	case K_FLT: {
@@ -1226,13 +1241,13 @@ static int hash_test(L a, L b, int test)
 
 L mk_hash(int test)
 {
-	L h = lpc_alloc(sizeof *h);
+	L h = ctil_alloc(sizeof *h);
 	memset(h, 0, sizeof *h);
 	h->kind = K_HASH;
 	h->u.h.test = test;
 	h->u.h.cap = 16;
-	h->u.h.keys = lpc_alloc(16 * sizeof(L));
-	h->u.h.vals = lpc_alloc(16 * sizeof(L));
+	h->u.h.keys = ctil_alloc(16 * sizeof(L));
+	h->u.h.vals = ctil_alloc(16 * sizeof(L));
 	memset(h->u.h.keys, 0, 16 * sizeof(L));
 	return h;
 }
@@ -1273,8 +1288,8 @@ void hash_put(L h, L key, L val)
 		L *ok = h->u.h.keys, *ov = h->u.h.vals;
 		size_t oc = h->u.h.cap, j;
 		h->u.h.cap *= 2;
-		h->u.h.keys = lpc_alloc(h->u.h.cap * sizeof(L));
-		h->u.h.vals = lpc_alloc(h->u.h.cap * sizeof(L));
+		h->u.h.keys = ctil_alloc(h->u.h.cap * sizeof(L));
+		h->u.h.vals = ctil_alloc(h->u.h.cap * sizeof(L));
 		memset(h->u.h.keys, 0, h->u.h.cap * sizeof(L));
 		h->u.h.count = 0;
 		for (j = 0; j < oc; j++)
@@ -1357,13 +1372,13 @@ DEF(p_make_struct)
 {
 	/* (%make-struct type slot-values...) */
 	int n = list_length(CDR(args)), i;
-	L o = lpc_alloc(sizeof *o);
+	L o = ctil_alloc(sizeof *o);
 	L a = CDR(args);
 	memset(o, 0, sizeof *o);
 	o->kind = K_STRUCT;
 	o->u.st.type = A0;
 	o->u.st.n = (size_t)n;
-	o->u.st.slots = lpc_alloc((size_t)(n ? n : 1) * sizeof(L));
+	o->u.st.slots = ctil_alloc((size_t)(n ? n : 1) * sizeof(L));
 	for (i = 0; i < n; i++, a = CDR(a))
 		o->u.st.slots[i] = CAR(a);
 	return o;
@@ -1386,7 +1401,7 @@ static L struct_check(L o, L type, L form)
 			t = next;
 		}
 		if (t == NIL)
-			lpc_error(form, "%s is not a %s", print_to_string(o, 1), type->u.s.name);
+			ctil_error(form, "%s is not a %s", print_to_string(o, 1), type->u.s.name);
 	}
 	return o;
 }
@@ -1430,9 +1445,9 @@ DEF(p_struct_type) { return A0->kind == K_STRUCT ? A0->u.st.type : NIL; }
 
 DEF(p_copy_struct)
 {
-	L o = struct_check(A0, NIL, form), c = lpc_alloc(sizeof *c);
+	L o = struct_check(A0, NIL, form), c = ctil_alloc(sizeof *c);
 	*c = *o;
-	c->u.st.slots = lpc_alloc(o->u.st.n * sizeof(L) + 1);
+	c->u.st.slots = ctil_alloc(o->u.st.n * sizeof(L) + 1);
 	memcpy(c->u.st.slots, o->u.st.slots, o->u.st.n * sizeof(L));
 	return c;
 }
@@ -1443,7 +1458,7 @@ static L stdout_stream;
 
 L mk_string_stream(int input, const char *s, size_t n)
 {
-	L o = lpc_alloc(sizeof *o);
+	L o = ctil_alloc(sizeof *o);
 	memset(o, 0, sizeof *o);
 	o->kind = K_STREAM;
 	o->u.sm.input = input;
@@ -1602,7 +1617,7 @@ DEF(p_open)
 	FILE *f = fopen(path, A1 != NIL ? "wb" : "rb");
 	L o;
 	if (!f)
-		lpc_error(form, "cannot open %s", path);
+		ctil_error(form, "cannot open %s", path);
 	o = mk_string_stream(A1 == NIL, NULL, 0);
 	o->u.sm.f = f;
 	return o;
@@ -1620,7 +1635,7 @@ DEF(p_close)
 DEF(p_write_byte)
 {
 	L s = A1;
-	unsigned char b = (unsigned char)int_arg(A0, form).lo;
+	unsigned char b = (unsigned char)iv_lo(int_arg(A0, form));
 	if (s->kind != K_STREAM || !s->u.sm.f)
 		type_err(s, "an open file stream", form);
 	fputc(b, s->u.sm.f);
@@ -1711,7 +1726,7 @@ static L next_arg(L *argsp, L form)
 {
 	L a;
 	if (!CONSP(*argsp))
-		lpc_error(form, "FORMAT: not enough arguments");
+		ctil_error(form, "FORMAT: not enough arguments");
 	a = CAR(*argsp);
 	*argsp = CDR(*argsp);
 	return a;
@@ -1762,7 +1777,7 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 			f++;
 		}
 		if (f >= end)
-			lpc_error(form, "FORMAT: directive at end of string");
+			ctil_error(form, "FORMAT: directive at end of string");
 		d = (char)toupper((unsigned char)*f++);
 		switch (d) {
 		case 'A':
@@ -1781,10 +1796,10 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 			int radix = d == 'D' ? 10 : d == 'X' ? 16 : d == 'B' ? 2 : d == 'O' ? 8 : params[0];
 			int mincol = d == 'R' ? params[1] : params[0];
 			char pc = (d == 'R' ? params[2] : params[1]) >= 0 ? padc : ' ';
-			char buf[200];
+			char buf[300];
 			if (INTP(a)) {
-				i128_to_str(a->u.i, radix, buf);
-				if (at && a->u.i.hi >= 0) {
+				iv_to_str(a->u.i, radix, buf);
+				if (at && !iv_negp(a->u.i)) {
 					memmove(buf + 1, buf, strlen(buf) + 1);
 					buf[0] = '+';
 				}
@@ -1975,7 +1990,7 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 			break;
 		}
 		default:
-			lpc_error(form, "FORMAT: unsupported directive ~%c", d);
+			ctil_error(form, "FORMAT: unsupported directive ~%c", d);
 		}
 	}
 	return f;
@@ -1999,16 +2014,16 @@ DEF(p_error)
 	L x = A0;
 	if (STRP(x)) {
 		L msg = p_format(cons(NIL, args), form);
-		lpc_error(form, "%s", msg->u.str.p);
+		ctil_error(form, "%s", msg->u.str.p);
 	}
-	lpc_error(form, "error: %s", print_to_string(args, 0));
+	ctil_error(form, "error: %s", print_to_string(args, 0));
 }
 
 DEF(p_warn)
 {
 	L msg = p_format(cons(NIL, args), form);
 	if (form && form->line)
-		fprintf(stderr, "%s:%u: warning: %s\n", lpc_file_name(form->file), form->line, msg->u.str.p);
+		fprintf(stderr, "%s:%u: warning: %s\n", ctil_file_name(form->file), form->line, msg->u.str.p);
 	else
 		fprintf(stderr, "warning: %s\n", msg->u.str.p);
 	return NIL;

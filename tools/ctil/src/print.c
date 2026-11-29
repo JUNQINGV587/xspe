@@ -124,11 +124,12 @@ static void fmt_float(sbuf *b, double v, int dbl)
 
 static void pr(sbuf *b, L x, int esc)
 {
-	char tmp[160];
+	char tmp[300];
 	switch (x->kind) {
 	case K_SYM:
 		if (!esc) {
-			sb_puts(b, x->u.s.name);
+			const char *n = x->u.s.name;
+			sb_puts(b, n[0] == ':' && n[1] ? n + 1 : n);
 			break;
 		}
 		if (x->u.s.plist == NIL && x != NIL && x != T && x->u.s.name[0] != ':' &&
@@ -151,7 +152,7 @@ static void pr(sbuf *b, L x, int esc)
 			sb_puts(b, x->u.s.name);
 		break;
 	case K_INT:
-		sb_puts(b, i128_to_str(x->u.i, 10, tmp));
+		sb_puts(b, iv_to_str(x->u.i, 10, tmp));
 		break;
 	case K_FLT:
 		fmt_float(b, x->u.f.v, x->u.f.dbl);
@@ -260,7 +261,7 @@ char *print_to_string(L x, int escape)
 	char *r;
 	sb_puts(&b, "");
 	pr(&b, x, escape);
-	r = lpc_strdup(b.p, b.n);
+	r = ctil_strdup(b.p, b.n);
 	free(b.p);
 	return r;
 }

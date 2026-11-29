@@ -88,7 +88,7 @@ static void throw_to(frame *f, L val)
 static void continue_unwind(void)
 {
 	if (!top_frame)
-		lpc_error(NULL, "internal: non-local exit with no frame");
+		ctil_error(NULL, "internal: non-local exit with no frame");
 	longjmp(top_frame->jb, 1);
 }
 
@@ -97,15 +97,15 @@ static void continue_unwind(void)
 static L mk_exit_cell(frame *f)
 {
 	L c = mk_int64(0);
-	c->u.i.lo = (uint64_t)(uintptr_t)f;
+	c->u.i.w[0] = (uint64_t)(uintptr_t)f;
 	return c;
 }
 
 static frame *cell_frame(L c, L form)
 {
-	frame *f = (frame *)(uintptr_t)c->u.i.lo;
+	frame *f = (frame *)(uintptr_t)c->u.i.w[0];
 	if (!f)
-		lpc_error(form, "exit point is no longer active");
+		ctil_error(form, "exit point is no longer active");
 	return f;
 }
 
@@ -140,7 +140,7 @@ L fn_name_sym(L name)
 		snprintf(buf, sizeof buf, "(SETF %s)", CAR(CDR(name))->u.s.name);
 		return intern(buf);
 	}
-	lpc_error(name, "invalid function name");
+	ctil_error(name, "invalid function name");
 }
 
 static L fenv_lookup(L fenv, L name)
@@ -153,7 +153,7 @@ static L fenv_lookup(L fenv, L name)
 
 static L mk_closure(L name, L params, L body, L env, L fenv)
 {
-	L o = lpc_alloc(sizeof *o);
+	L o = ctil_alloc(sizeof *o);
 	memset(o, 0, sizeof *o);
 	o->kind = K_FN;
 	o->u.fn.name = name;
@@ -161,9 +161,9 @@ static L mk_closure(L name, L params, L body, L env, L fenv)
 	o->u.fn.body = body;
 	o->u.fn.env = env;
 	o->u.fn.fenv = fenv;
-	if (lpc_cur_form) {
-		o->file = lpc_cur_form->file;
-		o->line = lpc_cur_form->line;
+	if (ctil_cur_form) {
+		o->file = ctil_cur_form->file;
+		o->line = ctil_cur_form->line;
 	}
 	return o;
 }
@@ -205,9 +205,9 @@ static L eval_body(L body, L env, L fenv)
 static L bind_var(L var, L val, L env)
 {
 	if (!SYMBOLP(var))
-		lpc_error(var, "variable name is not a symbol");
+		ctil_error(var, "variable name is not a symbol");
 	if (var->u.s.flags & SF_CONST)
-		lpc_error(var, "cannot bind a constant");
+		ctil_error(var, "cannot bind a constant");
 	if (var->u.s.flags & SF_SPECIAL) {
 		bind_special(var, val);
 		return env;
@@ -290,7 +290,7 @@ static L bind_ll(L ll, L args, L env, L fenv, int macro, L whole, L form)
 		switch (state) {
 		case REQ:
 			if (!CONSP(args))
-				lpc_error(form, "too few arguments");
+				ctil_error(form, "too few arguments");
 			env = bind_pattern(x, CAR(args), env, fenv, form);
 			args = CDR(args);
 			break;
@@ -311,7 +311,7 @@ static L bind_ll(L ll, L args, L env, L fenv, int macro, L whole, L form)
 			break;
 		}
 		case REST:
-			lpc_error(form, "variable after &rest");
+			ctil_error(form, "variable after &rest");
 		case KEY: {
 			L var = x, kw, init = NIL, svar = NULL, v;
 			int found;
@@ -361,16 +361,16 @@ static L bind_ll(L ll, L args, L env, L fenv, int macro, L whole, L form)
 						if (CAR(s) == k)
 							ok = 1;
 					if (!ok)
-						lpc_error(form, "unknown keyword argument %s",
+						ctil_error(form, "unknown keyword argument %s",
 							  SYMBOLP(k) ? k->u.s.name : "?");
 				}
 		}
 		if (list_length(rest_args) % 2)
-			lpc_error(form, "odd number of keyword arguments");
+			ctil_error(form, "odd number of keyword arguments");
 	} else if (!have_rest && args != NIL && state != AUX)
-		lpc_error(form, "too many arguments");
+		ctil_error(form, "too many arguments");
 	else if (!have_rest && args != NIL)
-		lpc_error(form, "too many arguments");
+		ctil_error(form, "too many arguments");
 	return env;
 }
 
@@ -383,13 +383,13 @@ L apply_fn(L fn, L args)
 	if (SYMBOLP(fn)) {
 		L s = fn;
 		if (!(s->u.s.flags & SF_FBOUND) || (s->u.s.flags & SF_MACRO))
-			lpc_error(s, "undefined function");
+			ctil_error(s, "undefined function");
 		fn = s->u.s.fn;
 	}
 	if (fn->kind == K_PRIM) {
 		int n = list_length(args);
 		if (n < fn->u.prim.min || (fn->u.prim.max >= 0 && n > fn->u.prim.max))
-			lpc_error(cur_call_form, "%s: wrong number of arguments (%d)", fn->u.prim.name, n);
+			ctil_error(cur_call_form, "%s: wrong number of arguments (%d)", fn->u.prim.name, n);
 		mv_set = 0;
 		return fn->u.prim.fn(args, cur_call_form);
 	}
@@ -405,7 +405,7 @@ L apply_fn(L fn, L args)
 		mv_list = ml;
 		return r;
 	}
-	lpc_error(fn, "not a function");
+	ctil_error(fn, "not a function");
 }
 
 /* ---- macros -------------------------------------------------------------- */
@@ -449,17 +449,17 @@ L macroexpand_1(L form, L fenv, int *expanded)
 		return form;
 	*expanded = 1;
 	{
-		L save = lpc_cur_form;
+		L save = ctil_cur_form;
 		L r;
 		if (form->line)
-			lpc_cur_form = form;
+			ctil_cur_form = form;
 		r = call_macro(m, form, fenv);
 		/* keep the source position on the expansion */
 		if (CONSP(r) && !r->line) {
 			r->file = form->file;
 			r->line = form->line;
 		}
-		lpc_cur_form = save;
+		ctil_cur_form = save;
 		return r;
 	}
 }
@@ -570,7 +570,7 @@ static L function_of(L name, L env, L fenv, L form)
 			return local;
 		if ((sym->u.s.flags & SF_FBOUND) && !(sym->u.s.flags & SF_MACRO))
 			return sym->u.s.fn;
-		lpc_error(form, "undefined function %s", sym->u.s.name);
+		ctil_error(form, "undefined function %s", sym->u.s.name);
 	}
 }
 
@@ -578,14 +578,14 @@ static void set_var(L sym, L val, L env, L form)
 {
 	L c;
 	if (!SYMBOLP(sym))
-		lpc_error(sym, "SETQ of non-symbol");
+		ctil_error(sym, "SETQ of non-symbol");
 	c = env_lookup_cell(env, sym);
 	if (c) {
 		CDR(c) = val;
 		return;
 	}
 	if (sym->u.s.flags & SF_CONST)
-		lpc_error(form, "cannot set constant %s", sym->u.s.name);
+		ctil_error(form, "cannot set constant %s", sym->u.s.name);
 	sym->u.s.value = val;
 	sym->u.s.flags |= SF_BOUND;
 }
@@ -641,14 +641,14 @@ static L eval_block(L form, L env, L fenv)
 	if (setjmp(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
-		cell->u.i.lo = 0;
+		cell->u.i.w[0] = 0;
 		if (pending_target != &fr)
 			continue_unwind();
 		return pending_val;
 	}
 	r = eval_body(CDR(CDR(form)), cons(cons(cons(S_BLOCK_MARK, name), cell), env), fenv);
 	top_frame = fr.prev;
-	cell->u.i.lo = 0;
+	cell->u.i.w[0] = 0;
 	return r;
 }
 
@@ -673,7 +673,7 @@ static L eval_tagbody(L form, L env, L fenv)
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
 		if (pending_target != &fr) {
-			cell->u.i.lo = 0;
+			cell->u.i.w[0] = 0;
 			continue_unwind();
 		}
 		start = CDR(pending_val); /* the body tail after the tag */
@@ -683,7 +683,7 @@ static L eval_tagbody(L form, L env, L fenv)
 		if (CONSP(CAR(p)))
 			eval(CAR(p), newenv, fenv);
 	top_frame = fr.prev;
-	cell->u.i.lo = 0;
+	cell->u.i.w[0] = 0;
 	(void)pending_go;
 	mv_set = 0;
 	return NIL;
@@ -718,7 +718,7 @@ static L eval_throw(L form, L env, L fenv)
 	for (f = top_frame; f; f = f->prev)
 		if (f->kind == FR_CATCH && eql(f->tag, tag))
 			throw_to(f, val);
-	lpc_error(form, "THROW to a tag with no CATCH");
+	ctil_error(form, "THROW to a tag with no CATCH");
 }
 
 static L eval_unwind_protect(L form, L env, L fenv)
@@ -840,15 +840,15 @@ L eval(L form, L env, L fenv)
 			return CDR(c);
 		if (form->u.s.flags & SF_BOUND)
 			return form->u.s.value;
-		lpc_error(form, "unbound variable");
+		ctil_error(form, "unbound variable");
 	}
 	if (form->kind != K_CONS) {
 		mv_set = 0;
 		return form;
 	}
-	save = lpc_cur_form;
+	save = ctil_cur_form;
 	if (form->line)
-		lpc_cur_form = form;
+		ctil_cur_form = form;
 	op = CAR(form);
 	mv_set = 0;
 	if (SYMBOLP(op) && (op->u.s.flags & SF_SPECOP)) {
@@ -868,7 +868,7 @@ L eval(L form, L env, L fenv)
 			L p;
 			for (p = CDR(form); CONSP(p); p = CDR(CDR(p))) {
 				if (!CONSP(CDR(p)))
-					lpc_error(form, "odd number of arguments to SETQ");
+					ctil_error(form, "odd number of arguments to SETQ");
 				r = eval(CAR(CDR(p)), env, fenv);
 				set_var(CAR(p), r, env, form);
 			}
@@ -889,7 +889,7 @@ L eval(L form, L env, L fenv)
 			L cell = marked_lookup(env, S_BLOCK_MARK, car(CDR(form)));
 			L v;
 			if (!cell)
-				lpc_error(form, "RETURN-FROM unknown block");
+				ctil_error(form, "RETURN-FROM unknown block");
 			v = CONSP(CDR(CDR(form))) ? eval(CAR(CDR(CDR(form))), env, fenv) : NIL;
 			throw_to(cell_frame(cell, form), v);
 		} else if (op == S_TAGBODY)
@@ -897,7 +897,7 @@ L eval(L form, L env, L fenv)
 		else if (op == S_GO) {
 			L t = marked_lookup(env, S_TAG_MARK, car(CDR(form)));
 			if (!t)
-				lpc_error(form, "GO to unknown tag");
+				ctil_error(form, "GO to unknown tag");
 			throw_to(cell_frame(CAR(t), form), CDR(t));
 		} else if (op == S_CATCH)
 			r = eval_catch(form, env, fenv);
@@ -944,8 +944,8 @@ L eval(L form, L env, L fenv)
 			name->u.s.flags |= SF_FBOUND | SF_MACRO;
 			r = name;
 		} else if (op == S_SYMBOL_MACROLET)
-			lpc_error(form, "SYMBOL-MACROLET is not supported");
-		lpc_cur_form = save;
+			ctil_error(form, "SYMBOL-MACROLET is not supported");
+		ctil_cur_form = save;
 		return r;
 	}
 	{
@@ -955,7 +955,7 @@ L eval(L form, L env, L fenv)
 			int e;
 			L exp = macroexpand_1(form, fenv, &e);
 			r = eval(exp, env, fenv);
-			lpc_cur_form = save;
+			ctil_cur_form = save;
 			return r;
 		}
 	}
@@ -968,15 +968,15 @@ L eval(L form, L env, L fenv)
 			else if (op->u.s.flags & SF_FBOUND)
 				fn = op->u.s.fn;
 			else
-				lpc_error(form, "undefined function %s", op->u.s.name);
+				ctil_error(form, "undefined function %s", op->u.s.name);
 		} else if (CONSP(op) && CAR(op) == S_LAMBDA)
 			fn = mk_closure(NIL, car(CDR(op)), CDR(CDR(op)), env, fenv);
 		else
-			lpc_error(form, "illegal function call");
+			ctil_error(form, "illegal function call");
 		args = eval_args(CDR(form), env, fenv);
 		cur_call_form = form;
 		r = apply_fn(fn, args);
-		lpc_cur_form = save;
+		ctil_cur_form = save;
 		return r;
 	}
 }
