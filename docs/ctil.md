@@ -46,7 +46,11 @@ ctil --emit OUT.c [-P PRELUDE] [-R unix,...] FILE...
   modulo 2^N: the assertion is trusted, as SBCL trusts it at safety 0. This
   is how `sext` stays cheap.
 * A function whose value is always `nil` becomes a C `void` function.
-* Not yet: 65 to 128-bit values (v128), multiple values, closures, `flet`
+* Unsigned values of 65 to 128 bits (v128 and exact wide results such as
+  `(+ u64 u64)`) are `lps3_u128`; `wrap 128` and `ldb` over them are modular.
+* Integer variables bound to constants and never assigned are propagated,
+  and arithmetic on constants is folded (so `lane` positions are constant).
+* Not yet: multiple values, closures, `flet`
   and `labels`, special bindings, `catch`/`throw`/`unwind-protect`.
 
 ### Resolutes

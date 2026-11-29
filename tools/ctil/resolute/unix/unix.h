@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 
+#include "ps3rt.h"
+
 /* console (src/core/console.lisp) */
 void ctil_host_write_string(const char *s);
 void ctil_host_write_dec(int64_t x);
@@ -53,6 +55,17 @@ static inline void ctil_host_mem_write64(uint32_t ea, uint64_t v)
 {
 	ctil_host_mem_write32(ea, (uint32_t)(v >> 32));
 	ctil_host_mem_write32((uint32_t)(ea + 4), (uint32_t)v);
+}
+
+static inline lps3_u128 ctil_host_mem_read128(uint32_t ea)
+{
+	return lps3_mk128(ctil_host_mem_read64(ea), ctil_host_mem_read64((uint32_t)(ea + 8)));
+}
+
+static inline void ctil_host_mem_write128(uint32_t ea, lps3_u128 v)
+{
+	ctil_host_mem_write64(ea, v.hi);
+	ctil_host_mem_write64((uint32_t)(ea + 8), v.lo);
 }
 
 #endif

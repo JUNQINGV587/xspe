@@ -264,6 +264,144 @@ LPS3_INLINE double lps3_bits_f64(uint64_t u)
 	return d;
 }
 
+/* ---- 128-bit unsigned values (v128 and wide exact results) ------------ */
+
+typedef struct {
+	uint64_t lo, hi;
+} lps3_u128;
+
+LPS3_INLINE lps3_u128 lps3_mk128(uint64_t hi, uint64_t lo)
+{
+	lps3_u128 r;
+	r.lo = lo;
+	r.hi = hi;
+	return r;
+}
+
+LPS3_INLINE lps3_u128 lps3_from64(uint64_t v) { return lps3_mk128(0, v); }
+
+/* a signed value modulo 2^128 (modular contexts only) */
+LPS3_INLINE lps3_u128 lps3_from_s64(int64_t v) { return lps3_mk128(v < 0 ? UINT64_MAX : 0, (uint64_t)v); }
+
+LPS3_INLINE uint64_t lps3_lo64(lps3_u128 v) { return v.lo; }
+
+/* checked narrowing to n <= 64 bits */
+LPS3_INLINE uint64_t lps3_128to64(lps3_u128 v, unsigned n, const char *w)
+{
+	LPS3_CHECK(v.hi == 0 && (n >= 64 || v.lo >> n == 0), "value out of unsigned range", w);
+	return v.lo;
+}
+
+LPS3_INLINE lps3_u128 lps3_or128(lps3_u128 a, lps3_u128 b) { return lps3_mk128(a.hi | b.hi, a.lo | b.lo); }
+LPS3_INLINE lps3_u128 lps3_and128(lps3_u128 a, lps3_u128 b) { return lps3_mk128(a.hi & b.hi, a.lo & b.lo); }
+LPS3_INLINE lps3_u128 lps3_xor128(lps3_u128 a, lps3_u128 b) { return lps3_mk128(a.hi ^ b.hi, a.lo ^ b.lo); }
+LPS3_INLINE lps3_u128 lps3_not128(lps3_u128 a) { return lps3_mk128(~a.hi, ~a.lo); }
+
+LPS3_INLINE lps3_u128 lps3_shl128(lps3_u128 a, uint64_t n)
+{
+	if (n >= 128)
+		return lps3_mk128(0, 0);
+	if (n >= 64)
+		return lps3_mk128(a.lo << (n - 64), 0);
+	if (n == 0)
+		return a;
+	return lps3_mk128(a.hi << n | a.lo >> (64 - n), a.lo << n);
+}
+
+/* an exact left shift of an n-bit value that must stay within 128 bits */
+LPS3_INLINE lps3_u128 lps3_shl128_chk(lps3_u128 a, uint64_t s, unsigned n, const char *w);
+
+LPS3_INLINE lps3_u128 lps3_shr128(lps3_u128 a, uint64_t n)
+{
+	if (n >= 128)
+		return lps3_mk128(0, 0);
+	if (n >= 64)
+		return lps3_mk128(0, a.hi >> (n - 64));
+	if (n == 0)
+		return a;
+	return lps3_mk128(a.hi >> n, a.lo >> n | a.hi << (64 - n));
+}
+
+LPS3_INLINE lps3_u128 lps3_shl128_chk(lps3_u128 a, uint64_t s, unsigned n, const char *w)
+{
+	(void)n;
+	LPS3_CHECK(s == 0 || (s < 128 && lps3_shr128(lps3_shl128(a, s), s).hi == a.hi &&
+			      lps3_shr128(lps3_shl128(a, s), s).lo == a.lo),
+		   "integer overflow", w);
+	return lps3_shl128(a, s);
+}
+
+LPS3_INLINE lps3_u128 lps3_add128(lps3_u128 a, lps3_u128 b)
+{
+	uint64_t lo = a.lo + b.lo;
+	return lps3_mk128(a.hi + b.hi + (lo < a.lo), lo);
+}
+
+LPS3_INLINE lps3_u128 lps3_sub128(lps3_u128 a, lps3_u128 b)
+{
+	return lps3_mk128(a.hi - b.hi - (a.lo < b.lo), a.lo - b.lo);
+}
+
+/* the exact 128-bit product of two 64-bit values */
+LPS3_INLINE lps3_u128 lps3_mul64x64(uint64_t a, uint64_t b)
+{
+	uint64_t a0 = a & 0xffffffffu, a1 = a >> 32, b0 = b & 0xffffffffu, b1 = b >> 32;
+	uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
+	uint64_t mid = (p00 >> 32) + (p01 & 0xffffffffu) + (p10 & 0xffffffffu);
+	return lps3_mk128(p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32), (p00 & 0xffffffffu) | (mid << 32));
+}
+
+/* the product modulo 2^128 */
+LPS3_INLINE lps3_u128 lps3_mul128(lps3_u128 a, lps3_u128 b)
+{
+	lps3_u128 r = lps3_mul64x64(a.lo, b.lo);
+	r.hi += a.lo * b.hi + a.hi * b.lo;
+	return r;
+}
+
+LPS3_INLINE int lps3_eq128(lps3_u128 a, lps3_u128 b) { return a.hi == b.hi && a.lo == b.lo; }
+LPS3_INLINE int lps3_lt128(lps3_u128 a, lps3_u128 b) { return a.hi < b.hi || (a.hi == b.hi && a.lo < b.lo); }
+
+/* low n bits (n <= 128) */
+LPS3_INLINE lps3_u128 lps3_low128(lps3_u128 a, unsigned n)
+{
+	if (n >= 128)
+		return a;
+	if (n >= 64)
+		return lps3_mk128(n == 64 ? 0 : a.hi & (((uint64_t)1 << (n - 64)) - 1), a.lo);
+	return lps3_mk128(0, n ? a.lo & (UINT64_MAX >> (64 - n)) : 0);
+}
+
+/* (dpb v (byte s p) x) on 128-bit values */
+LPS3_INLINE lps3_u128 lps3_dpb128(lps3_u128 x, lps3_u128 v, unsigned s, unsigned p)
+{
+	lps3_u128 m = lps3_shl128(lps3_low128(lps3_mk128(UINT64_MAX, UINT64_MAX), s), p);
+	return lps3_or128(lps3_and128(x, lps3_not128(m)), lps3_and128(lps3_shl128(v, p), m));
+}
+
+LPS3_INLINE uint64_t lps3_logcount128(lps3_u128 a)
+{
+	uint64_t c = 0, v;
+	for (v = a.lo; v; v &= v - 1)
+		c++;
+	for (v = a.hi; v; v &= v - 1)
+		c++;
+	return c;
+}
+
+LPS3_INLINE uint64_t lps3_integer_length128(lps3_u128 a)
+{
+	uint64_t n = 0, v;
+	if (a.hi) {
+		for (v = a.hi; v; v >>= 1)
+			n++;
+		return n + 64;
+	}
+	for (v = a.lo; v; v >>= 1)
+		n++;
+	return n;
+}
+
 /* ---- bounds ------------------------------------------------------------------ */
 
 LPS3_INLINE uint64_t lps3_index(int64_t i, uint64_t n, const char *w)
