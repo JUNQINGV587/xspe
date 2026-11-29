@@ -3,7 +3,7 @@
 ;;;;
 ;;;; A Vulkan command is an instruction; its operands are its parameters and
 ;;;; the structs they point to. DEFVK gives a command's semantics as effects
-;;;; on the abstract graphics state (gfxstate.lisp):
+;;;; on the abstract graphics state (src/core/gfx.lisp):
 ;;;;
 ;;;;   (defvk vkCmdSetViewport (first count viewports)
 ;;;;     (dotimes (i count)

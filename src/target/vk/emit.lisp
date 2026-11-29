@@ -5,7 +5,7 @@
 ;;;; (cost.lisp): fill the structs a command takes in an arena (arena.lisp)
 ;;;; and call it through its host interface (host.lisp). Each function takes
 ;;;; the arena, the command buffer (or device) and canonical values or a
-;;;; graphics state (gfxstate.lisp), and converts to Vulkan's values with
+;;;; graphics state (src/core/gfx.lisp), and converts to Vulkan's values with
 ;;;; GFX->VK. Static Lisp only; the arena is reset by the caller once the
 ;;;; recorded commands no longer need it (Vulkan copies what it is given
 ;;;; during the call).

@@ -4,6 +4,11 @@
 (defpackage :lps3
   (:use :cl)
   (:export
+    ;; the abstract graphics state (gfx.lisp), shared by the RSX and Vulkan
+    #:defgfxenum #:defgfxstate #:gfx #:make-gfx #:copy-gfx #:gs #:gfx-ref #:gfx-code #:gfx-draw
+    #:gfx-draw-indirect #:gfx-clear #:*gfx-fields* #:*gfx-enums* #:gfx-enum-names #:gfx-enum-code
+    #:gfx-find-field
+    #:copy-gfx-field #:gff-group #:gff-name #:gff-slot #:gff-type #:gff-index #:gff-count #:gff-binding #:gff-event #:gff-part #:gff-default #:gfx-field #:gfx-field-p #:gfx-lisp-type #:gfx-slot-spec #:gfx-sym #:make-gfx-field
     #:u1 #:u2 #:u3 #:u4 #:u5 #:u6 #:u7 #:u8 #:u16 #:u24 #:u32 #:u64 #:u128 #:s8 #:s16 #:s32 #:s64 #:f32 #:f64 #:v128
     #:*ctil-entries* #:*ctil-hosts* #:*guest-memory* #:*isas* #:add-overflow #:b2i #:bit-at
     #:bit-field #:bits-f32 #:bits-f64 #:bswap #:carry-out #:clz #:copy-insn-info #:copy-isa-info

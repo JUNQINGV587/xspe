@@ -65,6 +65,7 @@ int main(int argc, char **argv)
 		eval_prims_init();
 		lower_init();
 		load_file(prelude);
+		load_file(CTIL_CLSYMS);
 		intern("*PACKAGE*")->u.s.value = pkg_user->obj;
 		for (; i < argc; i++)
 			load_file(argv[i]);
@@ -90,6 +91,7 @@ int main(int argc, char **argv)
 		eval_prims_init();
 		lower_init();
 		load_file(prelude);
+		load_file(CTIL_CLSYMS);
 		intern("*PACKAGE*")->u.s.value = pkg_user->obj;
 		for (; i < argc; i++)
 			load_file(argv[i]);

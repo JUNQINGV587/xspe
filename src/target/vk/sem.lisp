@@ -3,7 +3,7 @@
 ;;;;
 ;;;; One DEFVK per command (defvk.lisp). Dynamic-state commands set the fields
 ;;;; their VkDynamicState names; binds set bindings; draws and clears are
-;;;; events (gfxstate.lisp). Pipeline creation and binding are in pipe.lisp.
+;;;; events (src/core/gfx.lisp). Pipeline creation and binding are in pipe.lisp.
 
 (in-package :lps3.vk)
 

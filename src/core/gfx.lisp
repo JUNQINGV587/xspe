@@ -1,4 +1,4 @@
-;;;; gfxstate.lisp - the abstract graphics state: one vocabulary for RSX methods and Vulkan commands.
+;;;; gfx.lisp - the abstract graphics state: one vocabulary for RSX methods and Vulkan commands.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A GPU command stream, the RSX's (NV4097 methods) or Vulkan's (vkCmd*),
@@ -7,7 +7,7 @@
 ;;;; (draws, clears). Both sides spell an effect the same way, so ctil can
 ;;;; match an RSX state change against the Vulkan commands that make it and
 ;;;; pick the cheapest (cost.lisp): a dynamic-state command, or a pipeline
-;;;; switch. This file is not Vulkan specific; it is a candidate for src/core.
+;;;; switch. It is in the core because guest (RSX) and host (Vulkan) share it.
 ;;;;
 ;;;;   (setf (gs depth test) 1)                 ; a field of a group
 ;;;;   (setf (gs viewport 0 min-depth) 0.0)     ; a field of element i of an indexed group
@@ -34,7 +34,7 @@
 ;;;;              :pre-rasterization, :fragment-shader, :fragment-output or
 ;;;;              :shaders (Vulkan's graphics pipeline library split)
 
-(in-package :lps3.vk)
+(in-package :lps3)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -49,8 +49,11 @@
   (defvar *gfx-enums* nil "((kind name ...) ...): canonical enumerations, codes by position")
   (defvar *gfx-fields* nil "every gfx-field, in definition order")
 
+  ;; kinds, groups and fields are matched by name: the RSX and Vulkan areas
+  ;; spell them in their own packages
   (defun gfx-enum-names (kind)
-    (or (cdr (assoc kind *gfx-enums*)) (error "unknown graphics enumeration ~S" kind)))
+    (or (cdr (assoc (symbol-name kind) *gfx-enums* :key #'symbol-name :test #'string=))
+        (error "unknown graphics enumeration ~S" kind)))
 
   (defun gfx-enum-code (kind name)
     (or (position name (gfx-enum-names kind) :test #'string= :key #'symbol-name)
@@ -58,7 +61,7 @@
 
   (defun gfx-sym (&rest parts)
     (intern (format nil "~{~A~^-~}" (mapcar (lambda (p) (if (symbolp p) (symbol-name p) p)) parts))
-            :lps3.vk))
+            :lps3))
 
   (defun gfx-find-field (group name)
     (or (find-if (lambda (f) (and (string= (symbol-name (gff-group f)) (symbol-name group))
@@ -254,3 +257,7 @@
         (gs clear x) x (gs clear y) y (gs clear width) width (gs clear height) height)
   (setf (gs clear serial) (wrap 32 (+ (gs clear serial) 1)))
   nil)
+
+;; the accessors DEFGFXSTATE made (gfx-<group>-<field>) are part of the vocabulary
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export (mapcar (lambda (f) (gfx-sym 'gfx (gff-slot f))) *gfx-fields*) :lps3))

@@ -836,6 +836,12 @@ DEF(p_use_package)
 	return T;
 }
 
+DEF(p_cl_seal)
+{
+	pkg_seal_cl(args);
+	return T;
+}
+
 DEF(p_package_use_list)
 {
 	pkg *p = pkg_designator(A0, form);
@@ -2306,6 +2312,7 @@ void builtins_init(void)
 	defprim("USE-PACKAGE", p_use_package, 1, 2);
 	defprim("PACKAGE-USE-LIST", p_package_use_list, 1, 1);
 	defprim("%DEFPACKAGE", p_defpackage, 6, 6);
+	defprim("%CL-SEAL", p_cl_seal, 0, -1);
 	defprim("MAKE-SYMBOL", p_make_symbol, 1, 1);
 	defprim("GENSYM", p_gensym, 0, 1);
 	defprim("GET", p_get, 2, 3);

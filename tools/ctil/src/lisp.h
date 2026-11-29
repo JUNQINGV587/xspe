@@ -215,6 +215,7 @@ void pkg_import(pkg *p, L sym);
 void pkg_export(pkg *p, L sym);
 void pkg_use(pkg *p, pkg *u);
 L pkg_all(void);                        /* list of package objects */
+void pkg_seal_cl(L names);             /* strings: COMMON-LISP's external names */
 L sym_in(const char *pkgname, const char *name); /* existing symbol or NULL */
 L make_symbol(const char *name);     /* uninterned (gensym) */
 L mk_prim(const char *name, prim_fn fn, int min, int max);

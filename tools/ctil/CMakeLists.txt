@@ -10,4 +10,5 @@ add_executable(ctil
     src/lower.c)
 target_compile_options(ctil PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(ctil PRIVATE m)
-target_compile_definitions(ctil PRIVATE CTIL_PRELUDE="${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp")
+target_compile_definitions(ctil PRIVATE CTIL_PRELUDE="${CMAKE_CURRENT_SOURCE_DIR}/lisp/prelude.lisp"
+    CTIL_CLSYMS="${CMAKE_CURRENT_SOURCE_DIR}/lisp/clsyms.lisp")

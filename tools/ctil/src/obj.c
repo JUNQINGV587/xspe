@@ -462,6 +462,7 @@ static L new_symbol(const char *name)
 
 pkg *pkg_cl, *pkg_user, *pkg_kw;
 static pkg *packages;
+static int cl_sealed;
 
 pkg *pkg_make(const char *name)
 {
@@ -569,9 +570,28 @@ L pkg_intern(pkg *p, const char *name, size_t n)
 		s->u.s.value = s;
 		s->u.s.flags |= SF_CONST | SF_BOUND | SF_EXTERNAL;
 	}
-	if (p == pkg_cl)
-		s->u.s.flags |= SF_EXTERNAL; /* ctil exports all of COMMON-LISP */
+	/* COMMON-LISP: until it is sealed (after the prelude) everything is
+	 * external; afterwards only ctil's %-prefixed builtins become so */
+	if (p == pkg_cl && (!cl_sealed || name[0] == '%'))
+		s->u.s.flags |= SF_EXTERNAL;
 	return s;
+}
+
+/* keep exactly the standard names (and %-prefixed builtins) external */
+void pkg_seal_cl(L names)
+{
+	size_t i;
+	L n;
+	for (i = 0; i < pkg_cl->cap; i++) {
+		L sym = pkg_cl->tab[i];
+		if (sym && sym->u.s.home == pkg_cl && sym->u.s.name[0] != '%')
+			sym->u.s.flags &= ~SF_EXTERNAL;
+	}
+	for (n = names; CONSP(n); n = CDR(n)) {
+		const char *nm = CAR(n)->u.str.p;
+		pkg_intern(pkg_cl, nm, strlen(nm))->u.s.flags |= SF_EXTERNAL;
+	}
+	cl_sealed = 1;
 }
 
 void pkg_import(pkg *p, L sym)
