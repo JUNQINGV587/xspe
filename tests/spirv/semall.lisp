@@ -1,9 +1,9 @@
-;; ECL only: every SPIR-V semantics instantiated for many types and float
+;; Every componentwise SPIR-V semantics instantiated for many types and float
 ;; environments, each vector instance checked lane by lane against the
 ;; scalar instance on pseudo-random values. Ends with an error on a mismatch.
 (setq *print-pretty* nil)
 ;; IEEE results (infinities, NaNs) rather than ECL's floating-point traps, as ctil
-(ext:trap-fpe t nil)
+#+ecl (ext:trap-fpe t nil)
 (defvar *seed* 12345)
 (defun rnd (bits)
   (let ((v 0))
@@ -52,7 +52,7 @@
                         "OPFUNORDNOTEQUAL" "OPLOGICALEQUAL" "OPLOGICALNOTEQUAL") :test #'string=)
          (list bool tv tv))
         ((member name '("OPISNAN" "OPISINF") :test #'string=) (list bool tv))
-        (t (let ((k (count-if-not (lambda (p) (spv-literal-kind-p (second p)))
+        (t (let ((k (count-if (lambda (p) (not (spv-literal-kind-p (second p))))
                                   (spvs-params (spv-find-sem op)))))
              (same k)))))))
 
@@ -79,7 +79,7 @@
 
 (defun instance (op rtype ops fenv)
   (incf *instances*)
-  (coerce (spv-sem-lambda op rtype :ops ops :fenv fenv) 'function))
+  (eval (spv-sem-lambda op rtype :ops ops :fenv fenv)))
 
 (defun member-lanes (rtype v)
   "struct of vectors -> per member the lanes; vector -> its lanes"
@@ -97,10 +97,12 @@
 (defun check-op (op class w n fenv)
   (let* ((sem (spv-find-sem op))
          (sig (and (assoc class (spvs-clauses sem)) (signature op class w n))))
-    (when sig
+    ;; ctil's transpile-time integers stop at 511 bits: a struct of two
+    ;; v4i64 (512 bits) is left out
+    (when (and sig (<= (spv-type-bits (car sig)) 256))
       (let* ((rtype (spv-type (car sig))) (ops (mapcar #'spv-type (cdr sig)))
-             (vf (handler-case (instance op rtype ops fenv) (error () nil)))
-             (sf (and vf (instance op (scalarize rtype) (mapcar #'scalarize ops) fenv))))
+             (vf (instance op rtype ops fenv))
+             (sf (instance op (scalarize rtype) (mapcar #'scalarize ops) fenv)))
         (when vf
           (dotimes (trial 6)
             (let* ((args (mapcar #'rand-value ops))
@@ -147,7 +149,8 @@
                  (sem (spv-find-sem op))
                  (k (length (spvs-params sem)))
                  (tv (if (= n 1) (list class w) (list :vec n (list class w))))
-                 (vf (handler-case (instance op tv (make-list k :initial-element tv) fenv) (error () nil))))
+                 (vf (and (assoc class (spvs-clauses sem))
+                          (instance op tv (make-list k :initial-element tv) fenv))))
             (when vf
               (dotimes (trial 6)
                 (let* ((args (loop repeat k collect (rand-value tv)))

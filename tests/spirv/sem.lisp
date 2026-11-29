@@ -1,5 +1,5 @@
-;; SPIR-V semantics on sample values, the same in ctil and ECL (kept small:
-;; the broad sweep is semall.lisp, ECL only)
+;; SPIR-V semantics on sample values and their canonical trees (the broad
+;; sweep is semall.lisp)
 (setq *print-pretty* nil)
 (defvar *strict* '(:denorm :preserve :nan :preserve))
 
