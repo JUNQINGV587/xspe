@@ -6,8 +6,8 @@ described in the same Lisp vocabulary, and ctil derives the selection.
 
 | Guest | Host | Host description |
 |---|---|---|
-| PPU (PowerPC 64, VMX) | x86-64 | `src/x86`, scraped from the Intel SDM, Vol. 2 |
-| SPU | SPIR-V (compute) | `src/spirv`, from the SPIR-V grammar plus semantics |
+| PPU (PowerPC 64, VMX) | x86-64 | `src/target/x86`, scraped from the Intel SDM, Vol. 2 |
+| SPU | SPIR-V (compute) | `src/target/spirv`, from the SPIR-V grammar plus semantics |
 
 The two pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body

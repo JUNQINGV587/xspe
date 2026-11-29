@@ -1,4 +1,4 @@
-# src/spirv: SPIR-V encodings and semantics
+# src/target/spirv: SPIR-V encodings and semantics
 
 SPU code becomes SPIR-V compute work. SPIR-V is never emulated here. Its
 description lets ctil find, for each SPU operation, the cheapest SPIR-V

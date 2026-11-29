@@ -13,13 +13,15 @@ set(LPS3_LISP
 set(LPS3_CORE ${LPS3_LISP})
 # LPS3_<AREA>: the files one area adds (tests load core + their area + its
 # dependencies only, see tests/<area>/tests.cmake)
-foreach(area ppu spu spirv x86 hle)
+# Guest areas live in src/<area>; host (target) areas in src/target/<area>.
+foreach(area ppu spu target/spirv target/x86 hle)
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(before ${LPS3_LISP})
         include(${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(added ${LPS3_LISP})
         list(REMOVE_ITEM added ${before})
-        string(TOUPPER ${area} AREA)
+        get_filename_component(name ${area} NAME)
+        string(TOUPPER ${name} AREA)
         set(LPS3_${AREA} ${added})
     endif()
 endforeach()

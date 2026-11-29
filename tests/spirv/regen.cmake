@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Regenerate src/spirv/gen into the build tree and require identical files.
+# Regenerate src/target/spirv/gen into the build tree and require identical files.
 # cmake -DSPVGEN=... -DARGS=... -DCORE=... -DGLSL=... -DOUT=... -DREF=... -P regen.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -15,6 +15,6 @@ endif()
 foreach(f ${generated})
     execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/${f} ${REF}/${f} RESULT_VARIABLE d)
     if(NOT d EQUAL 0)
-        message(FATAL_ERROR "src/spirv/gen/${f} is stale: diff ${OUT}/${f} ${REF}/${f}")
+        message(FATAL_ERROR "src/target/spirv/gen/${f} is stale: diff ${OUT}/${f} ${REF}/${f}")
     endif()
 endforeach()

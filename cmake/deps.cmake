@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
-# src/spirv/gen, src/x86/gen) is in the tree. LPS3_REGEN fetches the inputs so
+# src/target/spirv/gen, src/target/x86/gen) is in the tree. LPS3_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
 option(LPS3_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM) and test the generated Lisp" OFF)

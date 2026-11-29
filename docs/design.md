@@ -37,12 +37,18 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> lisp-ps3
 src/core     the shared vocabulary: types, bits, floats, vectors, memory, ISAs, host
 src/ppu      the PPU (PowerPC 64 + VMX) description
 src/spu      the SPU and MFC description
-src/spirv    SPIR-V: encodings and semantics (gen/ is generated from the grammar)
-src/x86      x86-64: encodings and semantics (gen/ is generated from the SDM)
+src/target/spirv  host target SPIR-V: encodings and semantics (gen/ from the grammar)
+src/target/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
 src/hle      the HLE firmware: LV2 syscalls and the sce libraries, by NID
 tools/ctil   the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tests        ctest: reader, evaluator and description checked against ECL
 cmake        cpmutil and the dependency glue
+```
+
+Guest areas (what the PS3 is) live in `src/<area>`. Host targets (what the
+emulator translates to) live in `src/target/<area>`.
+
+```
 docs         this documentation
 ```
 
