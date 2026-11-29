@@ -1,0 +1,27 @@
+# MOVBE—Move Data After Swapping Bytes -- override
+# Errata L-2 and L-3: "ELES IF ( OperandSize = 32)" is ELSE IF (the THEN the other branches have, put back), and the
+# 32-bit branch's last line "DEST[31:23] := TEMP[7:0]" is DEST[31:24], a byte as each of the others. Nothing else
+# changed.
+@operation
+TEMP := SRC
+IF ( OperandSize = 16)
+     THEN
+         DEST[7:0] := TEMP[15:8];
+         DEST[15:8] := TEMP[7:0];
+     ELSE IF ( OperandSize = 32)
+     THEN
+         DEST[7:0] := TEMP[31:24];
+         DEST[15:8] := TEMP[23:16];
+         DEST[23:16] := TEMP[15:8];
+         DEST[31:24] := TEMP[7:0];
+     ELSE IF ( OperandSize = 64)
+     THEN
+         DEST[7:0] := TEMP[63:56];
+         DEST[15:8] := TEMP[55:48];
+         DEST[23:16] := TEMP[47:40];
+         DEST[31:24] := TEMP[39:32];
+         DEST[39:32] := TEMP[31:24];
+         DEST[47:40] := TEMP[23:16];
+         DEST[55:48] := TEMP[15:8];
+         DEST[63:56] := TEMP[7:0];
+FI;
