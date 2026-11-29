@@ -1,0 +1,229 @@
+;;;; ldst.lisp - PPU fixed-point and floating-point loads and stores.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Effective addresses are computed in 64 bits; mem-read/mem-write take them
+;;;; modulo 2^32 (big-endian main memory, src/core/mem.lisp). Update forms
+;;;; write the EA to RA after the access; the invalid forms (RA = 0, or RA =
+;;;; RT for loads) are not trapped: they do what the formula says.
+;;;;
+;;;; lwarx/ldarx and stwcx./stdcx.: the reservation holds the address and the
+;;;; value loaded. A store conditional succeeds when a reservation exists, its
+;;;; 128-byte granule (the Cell's reservation size) is the one addressed, and
+;;;; memory still holds the loaded value. Comparing the value lets other
+;;;; threads and SPUs break a reservation simply by changing the data; a
+;;;; store of the same value is not seen (the usual emulator trade-off).
+
+;; EA of the D, DS and X forms
+(defmacro ea-d (ra d) `(wrap 64 (+ (gpr0 ,ra) (sext 16 ,d))))
+(defmacro ea-du (ra d) `(wrap 64 (+ (gpr ,ra) (sext 16 ,d))))
+(defmacro ea-ds (ra ds) `(wrap 64 (+ (gpr0 ,ra) (sext 16 (ash ,ds 2)))))
+(defmacro ea-dsu (ra ds) `(wrap 64 (+ (gpr ,ra) (sext 16 (ash ,ds 2)))))
+(defmacro ea-x (ra rb) `(wrap 64 (+ (gpr0 ,ra) (gpr ,rb))))
+(defmacro ea-xu (ra rb) `(wrap 64 (+ (gpr ,ra) (gpr ,rb))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppu-mnemonic (sym) (string-downcase (symbol-name sym))))
+
+;; (def-int-loads (lbz lbzu lbzx lbzux) 34 87 8 nil): the D, D-update, X and
+;; X-update forms of a zero (sign = nil) or sign (t) extending load
+(defmacro def-int-loads ((d du x xu) dop xop width sign doc)
+  (let ((val (if sign `(wrap 64 (sext ,width (mem-read ,width ea))) `(mem-read ,width ea))))
+    `(progn
+       ,@(when d
+           `((defppu ,d ((,dop 6) "rt:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) rt d ra) (:doc ,doc)
+               (let ((ea (ea-d ra d))) (setf (gpr rt) ,val)))))
+       ,@(when du
+           `((defppu ,du ((,(1+ dop) 6) "rt:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) rt d ra)
+               (:doc ,(concatenate 'string doc " with Update"))
+               (let ((ea (ea-du ra d))) (setf (gpr rt) ,val) (setf (gpr ra) ea)))))
+       (defppu ,x ((31 6) "rt:5 ra:5 rb:5" (,xop 10) ".") (:asm ,(ppu-mnemonic x) rt ra rb)
+         (:doc ,(concatenate 'string doc " Indexed"))
+         (let ((ea (ea-x ra rb))) (setf (gpr rt) ,val)))
+       ,@(when xu
+           `((defppu ,xu ((31 6) "rt:5 ra:5 rb:5" (,(+ xop 32) 10) ".") (:asm ,(ppu-mnemonic xu) rt ra rb)
+               (:doc ,(concatenate 'string doc " with Update Indexed"))
+               (let ((ea (ea-xu ra rb))) (setf (gpr rt) ,val) (setf (gpr ra) ea))))))))
+
+(defmacro def-int-stores ((d du x xu) dop xop width doc)
+  `(progn
+     (defppu ,d ((,dop 6) "rs:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) rs d ra) (:doc ,doc)
+       (mem-write ,width (ea-d ra d) (gpr rs)))
+     (defppu ,du ((,(1+ dop) 6) "rs:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) rs d ra)
+       (:doc ,(concatenate 'string doc " with Update"))
+       (let ((ea (ea-du ra d))) (mem-write ,width ea (gpr rs)) (setf (gpr ra) ea)))
+     (defppu ,x ((31 6) "rs:5 ra:5 rb:5" (,xop 10) ".") (:asm ,(ppu-mnemonic x) rs ra rb)
+       (:doc ,(concatenate 'string doc " Indexed"))
+       (mem-write ,width (ea-x ra rb) (gpr rs)))
+     (defppu ,xu ((31 6) "rs:5 ra:5 rb:5" (,(+ xop 32) 10) ".") (:asm ,(ppu-mnemonic xu) rs ra rb)
+       (:doc ,(concatenate 'string doc " with Update Indexed"))
+       (let ((ea (ea-xu ra rb))) (mem-write ,width ea (gpr rs)) (setf (gpr ra) ea)))))
+
+(def-int-loads (lbz lbzu lbzx lbzux) 34 87 8 nil "Load Byte and Zero")
+(def-int-loads (lhz lhzu lhzx lhzux) 40 279 16 nil "Load Halfword and Zero")
+(def-int-loads (lha lhau lhax lhaux) 42 343 16 t "Load Halfword Algebraic")
+(def-int-loads (lwz lwzu lwzx lwzux) 32 23 32 nil "Load Word and Zero")
+(def-int-loads (nil nil lwax lwaux) 0 341 32 t "Load Word Algebraic")
+(def-int-loads (nil nil ldx ldux) 0 21 64 nil "Load Doubleword")
+(def-int-stores (stb stbu stbx stbux) 38 215 8 "Store Byte")
+(def-int-stores (sth sthu sthx sthux) 44 407 16 "Store Halfword")
+(def-int-stores (stw stwu stwx stwux) 36 151 32 "Store Word")
+
+;;; DS forms
+
+(defppu ld ((58 6) "rt:5 ra:5 ds:14" (0 2)) (:asm "ld" rt (ds ds) ra) (:doc "Load Doubleword")
+  (setf (gpr rt) (mem-read 64 (ea-ds ra ds))))
+(defppu ldu ((58 6) "rt:5 ra:5 ds:14" (1 2)) (:asm "ldu" rt (ds ds) ra)
+  (:doc "Load Doubleword with Update")
+  (let ((ea (ea-dsu ra ds))) (setf (gpr rt) (mem-read 64 ea)) (setf (gpr ra) ea)))
+(defppu lwa ((58 6) "rt:5 ra:5 ds:14" (2 2)) (:asm "lwa" rt (ds ds) ra) (:doc "Load Word Algebraic")
+  (setf (gpr rt) (wrap 64 (sext 32 (mem-read 32 (ea-ds ra ds))))))
+(defppu std ((62 6) "rs:5 ra:5 ds:14" (0 2)) (:asm "std" rs (ds ds) ra) (:doc "Store Doubleword")
+  (mem-write 64 (ea-ds ra ds) (gpr rs)))
+(defppu stdu ((62 6) "rs:5 ra:5 ds:14" (1 2)) (:asm "stdu" rs (ds ds) ra)
+  (:doc "Store Doubleword with Update")
+  (let ((ea (ea-dsu ra ds))) (mem-write 64 ea (gpr rs)) (setf (gpr ra) ea)))
+(defppu stdx ((31 6) "rs:5 ra:5 rb:5" (149 10) ".") (:asm "stdx" rs ra rb) (:doc "Store Doubleword Indexed")
+  (mem-write 64 (ea-x ra rb) (gpr rs)))
+(defppu stdux ((31 6) "rs:5 ra:5 rb:5" (181 10) ".") (:asm "stdux" rs ra rb)
+  (:doc "Store Doubleword with Update Indexed")
+  (let ((ea (ea-xu ra rb))) (mem-write 64 ea (gpr rs)) (setf (gpr ra) ea)))
+
+;;; byte-reversed
+
+(defppu lhbrx ((31 6) "rt:5 ra:5 rb:5" (790 10) ".") (:asm "lhbrx" rt ra rb)
+  (:doc "Load Halfword Byte-Reverse Indexed")
+  (setf (gpr rt) (bswap 16 (mem-read 16 (ea-x ra rb)))))
+(defppu lwbrx ((31 6) "rt:5 ra:5 rb:5" (534 10) ".") (:asm "lwbrx" rt ra rb)
+  (:doc "Load Word Byte-Reverse Indexed")
+  (setf (gpr rt) (bswap 32 (mem-read 32 (ea-x ra rb)))))
+(defppu ldbrx ((31 6) "rt:5 ra:5 rb:5" (532 10) ".") (:asm "ldbrx" rt ra rb)
+  (:doc "Load Doubleword Byte-Reverse Indexed")
+  (setf (gpr rt) (bswap 64 (mem-read 64 (ea-x ra rb)))))
+(defppu sthbrx ((31 6) "rs:5 ra:5 rb:5" (918 10) ".") (:asm "sthbrx" rs ra rb)
+  (:doc "Store Halfword Byte-Reverse Indexed")
+  (mem-write 16 (ea-x ra rb) (bswap 16 (wrap 16 (gpr rs)))))
+(defppu stwbrx ((31 6) "rs:5 ra:5 rb:5" (662 10) ".") (:asm "stwbrx" rs ra rb)
+  (:doc "Store Word Byte-Reverse Indexed")
+  (mem-write 32 (ea-x ra rb) (bswap 32 (wrap 32 (gpr rs)))))
+(defppu stdbrx ((31 6) "rs:5 ra:5 rb:5" (660 10) ".") (:asm "stdbrx" rs ra rb)
+  (:doc "Store Doubleword Byte-Reverse Indexed")
+  (mem-write 64 (ea-x ra rb) (bswap 64 (gpr rs))))
+
+;;; multiple and string
+
+(defppu lmw ((46 6) "rt:5 ra:5 d:16") (:asm "lmw" rt d ra) (:doc "Load Multiple Word")
+  (let ((ea (ea-d ra d)) (r rt))
+    (loop
+      (setf (gpr r) (mem-read 32 ea))
+      (when (= r 31) (return))
+      (setq r (+ r 1) ea (wrap 64 (+ ea 4))))))
+
+(defppu stmw ((47 6) "rs:5 ra:5 d:16") (:asm "stmw" rs d ra) (:doc "Store Multiple Word")
+  (let ((ea (ea-d ra d)) (r rs))
+    (loop
+      (mem-write 32 ea (gpr r))
+      (when (= r 31) (return))
+      (setq r (+ r 1) ea (wrap 64 (+ ea 4))))))
+
+;; n bytes from ea into rt, rt+1, ... (wrapping after r31), four per
+;; register, filling bits 32..63 from the most significant end; bits 0..31
+;; and the unfilled bytes of the last register become 0
+(defmacro load-string (rt ea n)
+  `(let ((r (wrap 5 (- ,rt 1))) (a ,ea) (k 0))
+     (dotimes (i ,n)
+       (when (= k 0) (setq r (wrap 5 (+ r 1))) (setf (gpr r) 0))
+       (setf (gpr r) (logior (gpr r) (ash (mem-read 8 a) (- 24 (* 8 k)))))
+       (setq a (wrap 64 (+ a 1)) k (wrap 2 (+ k 1))))))
+
+(defmacro store-string (rs ea n)
+  `(let ((r (wrap 5 (- ,rs 1))) (a ,ea) (k 0))
+     (dotimes (i ,n)
+       (when (= k 0) (setq r (wrap 5 (+ r 1))))
+       (mem-write 8 a (bit-field (gpr r) (- 24 (* 8 k)) 8))
+       (setq a (wrap 64 (+ a 1)) k (wrap 2 (+ k 1))))))
+
+(defppu lswi ((31 6) "rt:5 ra:5 nb:5" (597 10) ".") (:asm "lswi" rt ra nb)
+  (:doc "Load String Word Immediate")
+  (load-string rt (gpr0 ra) (if (= nb 0) 32 nb)))
+(defppu lswx ((31 6) "rt:5 ra:5 rb:5" (533 10) ".") (:asm "lswx" rt ra rb)
+  (:doc "Load String Word Indexed")
+  (load-string rt (ea-x ra rb) (xer-count)))
+(defppu stswi ((31 6) "rs:5 ra:5 nb:5" (725 10) ".") (:asm "stswi" rs ra nb)
+  (:doc "Store String Word Immediate")
+  (store-string rs (gpr0 ra) (if (= nb 0) 32 nb)))
+(defppu stswx ((31 6) "rs:5 ra:5 rb:5" (661 10) ".") (:asm "stswx" rs ra rb)
+  (:doc "Store String Word Indexed")
+  (store-string rs (ea-x ra rb) (xer-count)))
+
+;;; reservations
+
+(defmacro reserve (ea value)
+  `(progn (setf (ppu-reserve-addr cpu) ,ea (ppu-reserve-data cpu) ,value (ppu-reserve-valid cpu) 1)
+          (ppu-reserve-data cpu)))
+
+;; the store conditional of n bits: store if the reservation holds, CR0 <-
+;; 0 0 success SO, and the reservation is gone either way
+(defmacro store-conditional (n ea value)
+  (let ((a (gensym "EA")) (ok (gensym "OK")))
+    `(let* ((,a ,ea)
+            (,ok (and (= (ppu-reserve-valid cpu) 1)
+                      (= (ash ,a -7) (ash (ppu-reserve-addr cpu) -7))
+                      (= (mem-read ,n ,a) (wrap ,n (ppu-reserve-data cpu))))))
+       (when ,ok (mem-write ,n ,a ,value))
+       (setf (ppu-reserve-valid cpu) 0)
+       (set-cr-field 0 (logior (ash (b2i ,ok) 1) (xer-so))))))
+
+(defppu lwarx ((31 6) "rt:5 ra:5 rb:5" (20 10) ".") (:asm "lwarx" rt ra rb)
+  (:doc "Load Word And Reserve Indexed")
+  (let ((ea (ea-x ra rb))) (setf (gpr rt) (reserve ea (mem-read 32 ea)))))
+(defppu ldarx ((31 6) "rt:5 ra:5 rb:5" (84 10) ".") (:asm "ldarx" rt ra rb)
+  (:doc "Load Doubleword And Reserve Indexed")
+  (let ((ea (ea-x ra rb))) (setf (gpr rt) (reserve ea (mem-read 64 ea)))))
+(defppu stwcx. ((31 6) "rs:5 ra:5 rb:5" (150 10) "1") (:asm "stwcx." rs ra rb)
+  (:doc "Store Word Conditional Indexed")
+  (store-conditional 32 (ea-x ra rb) (gpr rs)))
+(defppu stdcx. ((31 6) "rs:5 ra:5 rb:5" (214 10) "1") (:asm "stdcx." rs ra rb)
+  (:doc "Store Doubleword Conditional Indexed")
+  (store-conditional 64 (ea-x ra rb) (gpr rs)))
+
+;; zeroes the 128-byte cache line (the Cell's) holding the EA
+(defppu dcbz ((31 6) "..... ra:5 rb:5" (1014 10) ".") (:asm "dcbz" ra rb)
+  (:doc "Data Cache Block set to Zero")
+  (let ((base (logand (ea-x ra rb) (wrap 64 (lognot 127)))))
+    (dotimes (i 16) (mem-write 64 (+ base (* 8 i)) 0))))
+
+;;; floating point: lfs/stfs convert between single and double formats
+;;; (single->double / double->single-store, sfp.lisp); lfd/stfd move bits
+
+(defmacro def-fp-ldst ((d du x xu) dop xop doc load-p width)
+  (flet ((body (ea-form update)
+           `(let ((ea ,ea-form))
+              ,(if load-p
+                   (if (= width 32)
+                       `(setf (fpr frt) (single->double (mem-read 32 ea)))
+                       `(setf (fpr frt) (mem-read 64 ea)))
+                   (if (= width 32)
+                       `(mem-write 32 ea (double->single-store (fpr frt)))
+                       `(mem-write 64 ea (fpr frt))))
+              ,@(when update `((setf (gpr ra) ea))))))
+    `(progn
+       (defppu ,d ((,dop 6) "frt:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) frt d ra) (:doc ,doc)
+         ,(body '(ea-d ra d) nil))
+       (defppu ,du ((,(1+ dop) 6) "frt:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) frt d ra)
+         (:doc ,(concatenate 'string doc " with Update"))
+         ,(body '(ea-du ra d) t))
+       (defppu ,x ((31 6) "frt:5 ra:5 rb:5" (,xop 10) ".") (:asm ,(ppu-mnemonic x) frt ra rb)
+         (:doc ,(concatenate 'string doc " Indexed"))
+         ,(body '(ea-x ra rb) nil))
+       (defppu ,xu ((31 6) "frt:5 ra:5 rb:5" (,(+ xop 32) 10) ".") (:asm ,(ppu-mnemonic xu) frt ra rb)
+         (:doc ,(concatenate 'string doc " with Update Indexed"))
+         ,(body '(ea-xu ra rb) t)))))
+
+(def-fp-ldst (lfs lfsu lfsx lfsux) 48 535 "Load Floating-Point Single" t 32)
+(def-fp-ldst (lfd lfdu lfdx lfdux) 50 599 "Load Floating-Point Double" t 64)
+(def-fp-ldst (stfs stfsu stfsx stfsux) 52 663 "Store Floating-Point Single" nil 32)
+(def-fp-ldst (stfd stfdu stfdx stfdux) 54 727 "Store Floating-Point Double" nil 64)
+
+(defppu stfiwx ((31 6) "frs:5 ra:5 rb:5" (983 10) ".") (:asm "stfiwx" frs ra rb)
+  (:doc "Store Floating-Point as Integer Word Indexed")
+  (mem-write 32 (ea-x ra rb) (fpr frs)))

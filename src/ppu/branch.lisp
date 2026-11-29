@@ -1,0 +1,163 @@
+;;;; branch.lisp - PPU branches, CR logical ops, SPR moves, system call, sync.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Next-instruction convention: the step function (exec.lisp) sets
+;;;; (ppu-npc cpu) to pc + 4 before it runs an instruction and moves npc to
+;;;; pc afterwards. Only a taken branch writes npc (branch-to, util.lisp);
+;;;; every other instruction leaves it as pc + 4. Link forms (LK = 1) set
+;;;; LR to pc + 4 whether or not the branch is taken.
+
+;; the address after this instruction
+(defmacro next-pc () `(wrap 64 (+ (ppu-pc cpu) 4)))
+
+;; BO, MSB-0: 0 ignore CR, 1 the CR value wanted, 2 do not decrement CTR,
+;; 3 branch when CTR = 0 (else when CTR /= 0), 4 a prediction hint.
+;; Decrements CTR when BO2 = 0 and yields the "condition met" test.
+(defmacro bo-cond (bo bi)
+  `(progn
+     (when (= (msb-bit 5 ,bo 2) 0)
+       (setf (ppu-ctr cpu) (wrap 64 (- (ppu-ctr cpu) 1))))
+     (and (or (= (msb-bit 5 ,bo 2) 1)
+              (/= (b2i (/= (ppu-ctr cpu) 0)) (msb-bit 5 ,bo 3)))
+          (or (= (msb-bit 5 ,bo 0) 1)
+              (= (cr-bit ,bi) (msb-bit 5 ,bo 1))))))
+
+(defppu b ((18 6) "li:24 aa:1 lk:1") (:asm "b" (rel li)) (:doc "Branch")
+  (let ((off (sext 26 (ash li 2))))
+    (when (= lk 1) (setf (ppu-lr cpu) (next-pc)))
+    (branch-to (if (= aa 1) off (+ (ppu-pc cpu) off)))))
+
+(defppu bc ((16 6) "bo:5 bi:5 bd:14 aa:1 lk:1") (:asm "bc" bo bi (rel bd))
+  (:doc "Branch Conditional")
+  (let ((off (sext 16 (ash bd 2))) (taken (bo-cond bo bi)))
+    (when (= lk 1) (setf (ppu-lr cpu) (next-pc)))
+    (when taken (branch-to (if (= aa 1) off (+ (ppu-pc cpu) off))))))
+
+(defppu bclr ((19 6) "bo:5 bi:5 000 bh:2" (16 10) "lk:1") (:asm "bclr" bo bi bh)
+  (:doc "Branch Conditional to Link Register")
+  (let ((target (logand (ppu-lr cpu) (wrap 64 (lognot 3)))) (taken (bo-cond bo bi)))
+    (when (= lk 1) (setf (ppu-lr cpu) (next-pc)))
+    (when taken (branch-to target))))
+
+;; BO2 = 0 is an invalid form for bcctr: CTR is never decremented here
+(defppu bcctr ((19 6) "bo:5 bi:5 000 bh:2" (528 10) "lk:1") (:asm "bcctr" bo bi bh)
+  (:doc "Branch Conditional to Count Register")
+  (let ((target (logand (ppu-ctr cpu) (wrap 64 (lognot 3)))))
+    (when (= lk 1) (setf (ppu-lr cpu) (next-pc)))
+    (when (or (= (msb-bit 5 bo 0) 1) (= (cr-bit bi) (msb-bit 5 bo 1)))
+      (branch-to target))))
+
+;;; CR logical
+
+(defmacro defcrop (name xo doc expr)
+  `(defppu ,name ((19 6) "bt:5 ba:5 bb:5" (,xo 10) ".") (:asm ,(string-downcase (symbol-name name)) bt ba bb)
+     (:doc ,doc)
+     (let ((a (cr-bit ba)) (b (cr-bit bb)))
+       (declare (ignorable b))
+       (set-cr-bit bt ,expr))))
+
+(defcrop crand 257 "Condition Register AND" (logand a b))
+(defcrop cror 449 "Condition Register OR" (logior a b))
+(defcrop crxor 193 "Condition Register XOR" (logxor a b))
+(defcrop crnand 225 "Condition Register NAND" (- 1 (logand a b)))
+(defcrop crnor 33 "Condition Register NOR" (- 1 (logior a b)))
+(defcrop creqv 289 "Condition Register Equivalent" (- 1 (logxor a b)))
+(defcrop crandc 129 "Condition Register AND with Complement" (logand a (- 1 b)))
+(defcrop crorc 417 "Condition Register OR with Complement" (logior a (- 1 b)))
+
+(defppu mcrf ((19 6) "bf:3 .. bfa:3 .. ....." (0 10) ".") (:asm "mcrf" bf bfa)
+  (:doc "Move Condition Register Field")
+  (set-cr-field bf (cr-field bfa)))
+
+;;; CR and SPR moves
+
+;; one = 0: mfcr, the whole CR. one = 1: mfocrf, the one field FXM selects;
+;; the other fields read as 0.
+(defppu mfocrf ((31 6) "rt:5 one:1 fxm:8 ." (19 10) ".") (:asm "mfocrf" rt fxm (const one 1))
+  (:doc "Move From (One) Condition Register Field")
+  (if (= one 0)
+      (setf (gpr rt) (ppu-cr cpu))
+      (let ((m 0))
+        (dotimes (i 8)
+          (when (= (msb-bit 8 fxm i) 1)
+            (setq m (logior m (ones 4 (* 4 (- 7 i)))))))
+        (setf (gpr rt) (logand (ppu-cr cpu) m)))))
+
+;; mtcrf and mtocrf (one = 1, a single FXM bit): the fields FXM selects
+(defppu mtocrf ((31 6) "rs:5 one:1 fxm:8 ." (144 10) ".") (:asm "mtocrf" fxm rs (const one 1))
+  (:doc "Move To (One) Condition Register Field(s)")
+  (let ((m 0))
+    (dotimes (i 8)
+      (when (= (msb-bit 8 fxm i) 1)
+        (setq m (logior m (ones 4 (* 4 (- 7 i)))))))
+    (setf (ppu-cr cpu) (logior (logand (wrap 32 (gpr rs)) m)
+                               (logand (ppu-cr cpu) (wrap 32 (lognot m)))))))
+
+;; the SPR number of an mfspr/mtspr/mftb field: its two 5-bit halves swapped
+(defmacro spr-number (f) `(logior (ash (bit-field ,f 0 5) 5) (bit-field ,f 5 5)))
+
+(defconstant +spr-xer+ 1)
+(defconstant +spr-lr+ 8)
+(defconstant +spr-ctr+ 9)
+(defconstant +spr-vrsave+ 256)
+(defconstant +spr-tb+ 268)
+(defconstant +spr-tbu+ 269)
+
+;; The time base: a 64-bit counter at 79.8 MHz on the PS3. The reference
+;; returns a deterministic counter that advances by one per read, so tests
+;; give the same results everywhere; a resolute returns the real time base.
+(defvar *reference-timebase* 0)
+(defhost host-timebase () (unsigned-byte 64)
+  (setq *reference-timebase* (wrap 64 (+ *reference-timebase* 1))))
+
+(defppu mfspr ((31 6) "rt:5 spr:10" (339 10) ".") (:asm "mfspr" rt (spr spr))
+  (:doc "Move From Special Purpose Register")
+  (let ((n (spr-number spr)))
+    (cond ((= n +spr-xer+) (setf (gpr rt) (ppu-xer cpu)))
+          ((= n +spr-lr+) (setf (gpr rt) (ppu-lr cpu)))
+          ((= n +spr-ctr+) (setf (gpr rt) (ppu-ctr cpu)))
+          ((= n +spr-vrsave+) (setf (gpr rt) (ppu-vrsave cpu)))
+          ((= n +spr-tb+) (setf (gpr rt) (host-timebase)))
+          ((= n +spr-tbu+) (setf (gpr rt) (ash (host-timebase) -32)))
+          (t (raise +exc-spr+)))))
+
+(defppu mtspr ((31 6) "rs:5 spr:10" (467 10) ".") (:asm "mtspr" (spr spr) rs)
+  (:doc "Move To Special Purpose Register")
+  (let ((n (spr-number spr)) (v (gpr rs)))
+    (cond ((= n +spr-xer+) (setf (ppu-xer cpu) (logand v #xE000007F)))
+          ((= n +spr-lr+) (setf (ppu-lr cpu) v))
+          ((= n +spr-ctr+) (setf (ppu-ctr cpu) v))
+          ((= n +spr-vrsave+) (setf (ppu-vrsave cpu) (wrap 32 v)))
+          (t (raise +exc-spr+)))))
+
+(defppu mftb ((31 6) "rt:5 tbr:10" (371 10) ".") (:asm "mftb" rt (spr tbr))
+  (:doc "Move From Time Base")
+  (let ((n (spr-number tbr)))
+    (cond ((= n +spr-tb+) (setf (gpr rt) (host-timebase)))
+          ((= n +spr-tbu+) (setf (gpr rt) (ash (host-timebase) -32)))
+          (t (raise +exc-spr+)))))
+
+;;; system call, traps elsewhere (alu.lisp)
+
+;; lv2-syscall is defined by src/hle: syscall number in r11, arguments in
+;; r3..r10, result in r3
+(defppu sc ((17 6) "..... ..... .... lev:7 ... 1 .") (:asm "sc" lev) (:doc "System Call")
+  (lv2-syscall cpu))
+
+;;; synchronization and cache hints: no architectural effect on one thread
+;;; with coherent memory (dcbz, which zeroes a line, is in ldst.lisp)
+
+(defppu sync ((31 6) "..... ..... ....." (598 10) ".") (:asm "sync") (:doc "Synchronize"))
+(defppu eieio ((31 6) "..... ..... ....." (854 10) ".") (:asm "eieio")
+  (:doc "Enforce In-order Execution of I/O"))
+(defppu isync ((19 6) "..... ..... ....." (150 10) ".") (:asm "isync") (:doc "Instruction Synchronize"))
+(defppu dcbt ((31 6) "..... ra:5 rb:5" (278 10) ".") (:asm "dcbt" ra rb) (:doc "Data Cache Block Touch"))
+(defppu dcbtst ((31 6) "..... ra:5 rb:5" (246 10) ".") (:asm "dcbtst" ra rb)
+  (:doc "Data Cache Block Touch for Store"))
+(defppu dcbf ((31 6) "..... ra:5 rb:5" (86 10) ".") (:asm "dcbf" ra rb) (:doc "Data Cache Block Flush"))
+(defppu dcbst ((31 6) "..... ra:5 rb:5" (54 10) ".") (:asm "dcbst" ra rb) (:doc "Data Cache Block Store"))
+(defppu icbi ((31 6) "..... ra:5 rb:5" (982 10) ".") (:asm "icbi" ra rb)
+  (:doc "Instruction Cache Block Invalidate"))
+(defppu dst ((31 6) "..... ..... ....." (342 10) ".") (:asm "dst") (:doc "Data Stream Touch"))
+(defppu dstst ((31 6) "..... ..... ....." (374 10) ".") (:asm "dstst") (:doc "Data Stream Touch for Store"))
+(defppu dss ((31 6) "..... ..... ....." (822 10) ".") (:asm "dss") (:doc "Data Stream Stop"))
