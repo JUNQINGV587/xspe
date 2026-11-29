@@ -1,0 +1,30 @@
+;; the generated registry tables: values, aliases, types, commands, layouts
+
+(in-package :lps3.vk)
+
+(setq *print-pretty* nil) ; ECL pretty-prints long ~S output, ctil never does
+(format t "LESS_OR_EQUAL ~A RENDERING_INFO_KHR ~A FRONT|BACK ~A~%" (vk-value VK_COMPARE_OP_LESS_OR_EQUAL)
+        (vk-value VK_STRUCTURE_TYPE_RENDERING_INFO_KHR) (vk-value VK_CULL_MODE_FRONT_BIT VK_CULL_MODE_BACK_BIT))
+(format t "UINT8_KHR ~A ERROR_DEVICE_LOST ~A UUID_SIZE ~A LOD_CLAMP_NONE ~A~%" (vk-value VK_INDEX_TYPE_UINT8_KHR)
+        (vk-value VK_ERROR_DEVICE_LOST) (vk-value VK_UUID_SIZE) (vk-value VK_LOD_CLAMP_NONE))
+(format t "PIPELINE_STAGE_2_COPY_BIT ~X~%" (vk-value VK_PIPELINE_STAGE_2_COPY_BIT))
+(dolist (n '("VkViewport" "VkRenderingInfoKHR" "VkCullModeFlags" "VkBuffer" "VkBool32" "VkClearValue"
+             "VkPipelineStageFlagBits2"))
+  (let ((ty (vk-find-type n)))
+    (format t "~A: ~A ~S ~S~@[ stype ~A~]~%" n (vkt-name ty) (vkt-kind ty) (vkt-base ty) (vkt-stype ty))))
+(format t "VkViewport ~D, minDepth at ~D; VkRenderingInfo ~D~%" (vk-sizeof VkViewport)
+        (vk-offsetof VkViewport :min-depth) (vk-sizeof VkRenderingInfo))
+(format t "~S~%" (vk-layout "VkPipelineColorBlendStateCreateInfo"))
+(let ((c (vk-find-command 'vkCmdSetViewport)))
+  (format t "~A ~A ~A ~A~%" (vkc-name c) (vkc-result c) (vkc-tasks c) (vkc-pass c))
+  (dolist (p (vkc-params c))
+    (format t "  ~A ~A ptr ~D~@[ len ~A~]~@[ const~]~%" (vkm-name p) (vkm-type p) (vkm-ptr p) (vkm-len p)
+            (vkm-const p))))
+(format t "alias ~A~%" (vkc-name (vk-find-command "vkCmdSetCullModeEXT")))
+(format t "~S~%" (assoc "depthTestEnable" *vk-dynamic-states* :test #'string=))
+(format t "extends ~S~%" (vkt-extends (vk-find-type 'VkPipelineRenderingCreateInfo)))
+(let ((s 0) (u 0) (e 0))
+  (dolist (ty *vk-type-list*)
+    (case (vkt-kind ty) (:struct (incf s)) (:union (incf u)) ((:enum :bitmask) (incf e))))
+  (format t "~D structs ~D unions ~D enums ~D commands ~D dynamic states~%" s u e (length *vk-command-list*)
+          (length *vk-dynamic-states*)))

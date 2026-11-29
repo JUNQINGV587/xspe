@@ -1,0 +1,256 @@
+;;;; gfxstate.lisp - the abstract graphics state: one vocabulary for RSX methods and Vulkan commands.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A GPU command stream, the RSX's (NV4097 methods) or Vulkan's (vkCmd*),
+;;;; is described by its effect on one abstract graphics state: the fixed-
+;;;; function configuration a draw sees, plus the bindings and the events
+;;;; (draws, clears). Both sides spell an effect the same way, so ctil can
+;;;; match an RSX state change against the Vulkan commands that make it and
+;;;; pick the cheapest (cost.lisp): a dynamic-state command, or a pipeline
+;;;; switch. This file is not Vulkan specific; it is a candidate for src/core.
+;;;;
+;;;;   (setf (gs depth test) 1)                 ; a field of a group
+;;;;   (setf (gs viewport 0 min-depth) 0.0)     ; a field of element i of an indexed group
+;;;;   (setf (gs viewport count) 1)             ; the element count of a counted group
+;;;;   (gfx-ref state depth compare)            ; the same, on an explicit state
+;;;;   (gfx-code compare-op less-or-equal)      ; a canonical enumerant: 3
+;;;;
+;;;; GS reads the variable GFX, which the bodies of DEFVK (and of the RSX
+;;;; methods) bind to the state they change.
+;;;;
+;;;; Enumerations are canonical, not any API's: DEFGFXENUM numbers its names
+;;;; from 0. Where Vulkan has the concept the names are Vulkan's (suffix of
+;;;; the enumerant, hyphenated) in Vulkan's order, so Vulkan values map by
+;;;; identity; concepts only the RSX has (quads, polygons) come after.
+;;;; Formats are VkFormat values for now. Floats are single-floats, booleans
+;;;; u1, objects (buffers, views, pipelines, programs) u64 identities.
+;;;;
+;;;; Group options:
+;;;;   :index n   n elements, (gs group i field)
+;;;;   :count t   also (gs group count): how many elements are in use
+;;;;   :binding t bound by commands (buffers, views, sets), never by a pipeline
+;;;;   :event t   the last event of its kind and a serial number, not state
+;;;;   :part p    the pipeline part that holds it: :vertex-input,
+;;;;              :pre-rasterization, :fragment-shader, :fragment-output or
+;;;;              :shaders (Vulkan's graphics pipeline library split)
+
+(in-package :lps3.vk)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+
+  (defstruct (gfx-field (:conc-name gff-))
+    group name     ; symbols: (gs group name)
+    slot           ; the GFX struct slot: GROUP-NAME
+    type           ; u1 u4 u8 u16 u32 u64 s32 f32 or (enum kind)
+    index          ; the group's element count, or nil
+    count          ; t for a group's count field
+    binding event part default)
+
+  (defvar *gfx-enums* nil "((kind name ...) ...): canonical enumerations, codes by position")
+  (defvar *gfx-fields* nil "every gfx-field, in definition order")
+
+  (defun gfx-enum-names (kind)
+    (or (cdr (assoc kind *gfx-enums*)) (error "unknown graphics enumeration ~S" kind)))
+
+  (defun gfx-enum-code (kind name)
+    (or (position name (gfx-enum-names kind) :test #'string= :key #'symbol-name)
+        (error "~S is not a ~S" name kind)))
+
+  (defun gfx-sym (&rest parts)
+    (intern (format nil "~{~A~^-~}" (mapcar (lambda (p) (if (symbolp p) (symbol-name p) p)) parts))
+            :lps3.vk))
+
+  (defun gfx-find-field (group name)
+    (or (find-if (lambda (f) (and (string= (symbol-name (gff-group f)) (symbol-name group))
+                                  (string= (symbol-name (gff-name f)) (symbol-name name))))
+                 *gfx-fields*)
+        (error "the graphics state has no field ~A ~A" group name)))
+
+  (defun gfx-lisp-type (type)
+    (cond ((consp type) 'u8)
+          ((eq type 'f32) 'single-float)
+          (t type)))
+
+  (defun gfx-slot-spec (f)
+    (let* ((elt (gfx-lisp-type (gff-type f)))
+           (init (or (gff-default f) (if (eq elt 'single-float) 0.0 0))))
+      (if (and (gff-index f) (not (gff-count f)))
+          `(,(gff-slot f) (make-array ,(gff-index f) :element-type ',elt :initial-element ,init)
+            :type (simple-array ,elt (,(gff-index f))))
+          `(,(gff-slot f) ,init :type ,elt)))))
+
+(defmacro defgfxenum (kind &rest names)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *gfx-enums* (append (remove ',kind *gfx-enums* :key #'car) (list '(,kind ,@names))))
+     ',kind))
+
+(defmacro gfx-code (kind name)
+  "the canonical code of enumerant NAME of KIND"
+  (gfx-enum-code kind name))
+
+;; (defgfxstate (group (options...) (field type [default]) ...) ...)
+(defmacro defgfxstate (&rest groups)
+  (let ((fields nil))
+    (dolist (g groups)
+      (destructuring-bind (group options &rest specs) g
+        (let ((index (getf options :index)))
+          (dolist (s specs)
+            (push (make-gfx-field :group group :name (first s) :slot (gfx-sym group (first s))
+                                  :type (second s) :index index :default (third s)
+                                  :binding (getf options :binding) :event (getf options :event)
+                                  :part (getf options :part))
+                  fields))
+          (when (getf options :count)
+            (push (make-gfx-field :group group :name 'count :slot (gfx-sym group 'count) :type 'u8
+                                  :index index :count t :binding (getf options :binding)
+                                  :part (getf options :part))
+                  fields)))))
+    (setq fields (nreverse fields))
+    `(progn
+       (eval-when (:compile-toplevel :load-toplevel :execute)
+         (setq *gfx-fields* ',fields))
+       (defstruct (gfx (:conc-name gfx-))
+         ,@(mapcar #'gfx-slot-spec fields)))))
+
+;; (gfx-ref state group field), (gfx-ref state group i field), (gfx-ref state group count)
+(defmacro gfx-ref (state group &rest index-and-field)
+  (let* ((field (car (last index-and-field)))
+         (index (butlast index-and-field))
+         (f (gfx-find-field group field)))
+    (cond ((or (gff-count f) (null (gff-index f)))
+           (when index (error "~A ~A is not indexed" group field))
+           `(,(gfx-sym 'gfx (gff-slot f)) ,state))
+          (t
+           (unless index (error "~A ~A wants an element index" group field))
+           `(aref (,(gfx-sym 'gfx (gff-slot f)) ,state) ,(car index))))))
+
+(defmacro gs (group &rest index-and-field)
+  "a field of the graphics state GFX: (gs depth test), (gs viewport i x), (gs viewport count)"
+  `(gfx-ref gfx ,group ,@index-and-field))
+
+;;; ---- the vocabulary --------------------------------------------------------------------------------
+
+(defgfxenum topology
+  point-list line-list line-strip triangle-list triangle-strip triangle-fan
+  line-list-with-adjacency line-strip-with-adjacency triangle-list-with-adjacency
+  triangle-strip-with-adjacency patch-list
+  quad-list quad-strip polygon)                         ; the RSX's, not Vulkan's
+(defgfxenum cull-mode none front back front-and-back)  ; bit 0 front, bit 1 back
+(defgfxenum front-face counter-clockwise clockwise)
+(defgfxenum polygon-mode fill line point)
+(defgfxenum provoking-vertex first-vertex last-vertex)
+(defgfxenum compare-op never less equal less-or-equal greater not-equal greater-or-equal always)
+(defgfxenum stencil-op keep zero replace increment-and-clamp decrement-and-clamp invert
+  increment-and-wrap decrement-and-wrap)
+(defgfxenum blend-factor zero one src-color one-minus-src-color dst-color one-minus-dst-color
+  src-alpha one-minus-src-alpha dst-alpha one-minus-dst-alpha constant-color
+  one-minus-constant-color constant-alpha one-minus-constant-alpha src-alpha-saturate
+  src1-color one-minus-src1-color src1-alpha one-minus-src1-alpha)
+(defgfxenum blend-op add subtract reverse-subtract min max)
+(defgfxenum logic-op clear and and-reverse copy and-inverted no-op xor or nor equivalent invert
+  or-reverse copy-inverted or-inverted nand set)
+(defgfxenum index-type uint16 uint32 uint8)
+(defgfxenum input-rate vertex instance)
+(defgfxenum draw-kind direct indexed indirect indexed-indirect)
+
+(defgfxstate
+  ;; what is drawn
+  (primitive (:part :vertex-input)
+    (topology (enum topology)) (restart u1) (restart-index u32 #xFFFFFFFF) (patch-points u8))
+  (program (:part :shaders)                             ; shader identities
+    (vertex u64) (fragment u64))
+  (vertex-binding (:index 16 :count t :part :vertex-input)
+    (stride u32) (input-rate (enum input-rate)) (divisor u32 1))
+  (vertex-attribute (:index 16 :part :vertex-input)     ; element i = shader location i
+    (enable u1) (binding u8) (format u32) (offset u32))
+  ;; where it lands
+  (viewport (:index 16 :count t :part :pre-rasterization)
+    (x f32) (y f32) (width f32) (height f32) (min-depth f32) (max-depth f32 1.0))
+  (scissor (:index 16 :count t :part :pre-rasterization)
+    (x s32) (y s32) (width u32) (height u32))
+  (raster (:part :pre-rasterization)
+    (discard u1) (depth-clamp u1) (depth-clip u1 1)
+    (cull-mode (enum cull-mode)) (front-face (enum front-face))
+    (polygon-mode-front (enum polygon-mode)) (polygon-mode-back (enum polygon-mode))
+    (line-width f32 1.0) (provoking-vertex (enum provoking-vertex))
+    (line-stipple u1) (line-stipple-factor u32 1) (line-stipple-pattern u16 #xFFFF))
+  (depth-bias (:part :pre-rasterization)
+    (enable u1) (constant f32) (clamp f32) (slope f32))
+  ;; per-fragment tests
+  (depth (:part :fragment-shader)
+    (test u1) (write u1) (compare (enum compare-op)) (bounds-test u1) (bounds-min f32) (bounds-max f32 1.0))
+  (stencil (:part :fragment-shader)
+    (test u1))
+  (stencil-face (:index 2 :part :fragment-shader)      ; element 0 front, 1 back
+    (fail-op (enum stencil-op)) (pass-op (enum stencil-op)) (depth-fail-op (enum stencil-op))
+    (compare (enum compare-op)) (compare-mask u32 #xFF) (write-mask u32 #xFF) (reference u32))
+  (multisample (:part :fragment-output)
+    (samples u8 1) (sample-mask u32 #xFFFFFFFF) (alpha-to-coverage u1) (alpha-to-one u1))
+  ;; colour output
+  (blend (:index 8 :count t :part :fragment-output)    ; element i = colour attachment i
+    (enable u1)
+    (src-color (enum blend-factor) 1) (dst-color (enum blend-factor)) (color-op (enum blend-op))
+    (src-alpha (enum blend-factor) 1) (dst-alpha (enum blend-factor)) (alpha-op (enum blend-op))
+    (write-mask u4 #xF) (write-enable u1 1))             ; mask bits: 0 R, 1 G, 2 B, 3 A
+  (blend-constant (:part :fragment-output)
+    (r f32) (g f32) (b f32) (a f32))
+  (logic-op (:part :fragment-output)
+    (enable u1) (op (enum logic-op) 3))
+  ;; render targets: formats belong to the pipeline, views and area to the pass
+  (color-target (:index 8 :count t :part :fragment-output)
+    (format u32))
+  (depth-target (:part :fragment-output)
+    (format u32) (stencil-format u32))
+  (attachment (:index 8 :binding t)
+    (view u64))
+  (depth-attachment (:binding t)
+    (view u64) (stencil-view u64))
+  (pass (:binding t)
+    (active u1) (x s32) (y s32) (width u32) (height u32) (layers u32 1))
+  ;; bindings
+  (pipeline (:binding t)
+    (handle u64))
+  (vertex-buffer (:index 16 :binding t)
+    (buffer u64) (offset u64) (size u64))
+  (index (:binding t)
+    (buffer u64) (offset u64) (size u64) (type (enum index-type)))
+  (descriptor-set (:index 8 :binding t)
+    (handle u64))
+  ;; events
+  (draw (:event t)
+    (serial u32) (kind (enum draw-kind)) (count u32) (instances u32) (first u32) (vertex-offset s32)
+    (first-instance u32) (buffer u64) (offset u64) (draw-count u32) (stride u32))
+  (clear (:event t)
+    (serial u32) (aspects u4)                           ; bit 0 colour, 1 depth, 2 stencil
+    (attachment u8) (r f32) (g f32) (b f32) (a f32) (depth f32) (stencil u32)
+    (x s32) (y s32) (width u32) (height u32)))
+
+;;; ---- events ----------------------------------------------------------------------------------------
+
+(defun gfx-draw (gfx kind count instances first vertex-offset first-instance)
+  "A draw of COUNT vertices (or indices) and INSTANCES instances with the current state"
+  (declare (type gfx gfx) (type u8 kind) (type u32 count instances first first-instance)
+           (type s32 vertex-offset))
+  (setf (gs draw kind) kind (gs draw count) count (gs draw instances) instances (gs draw first) first
+        (gs draw vertex-offset) vertex-offset (gs draw first-instance) first-instance)
+  (setf (gs draw serial) (wrap 32 (+ (gs draw serial) 1)))
+  nil)
+
+(defun gfx-draw-indirect (gfx kind buffer offset draw-count stride)
+  "DRAW-COUNT draws whose parameters are read from BUFFER at OFFSET, STRIDE apart"
+  (declare (type gfx gfx) (type u8 kind) (type u64 buffer offset) (type u32 draw-count stride))
+  (setf (gs draw kind) kind (gs draw buffer) buffer (gs draw offset) offset
+        (gs draw draw-count) draw-count (gs draw stride) stride)
+  (setf (gs draw serial) (wrap 32 (+ (gs draw serial) 1)))
+  nil)
+
+(defun gfx-clear (gfx aspects attachment r g b a depth stencil x y width height)
+  "A clear of ASPECTS of the rectangle: colour attachment ATTACHMENT to (r g b a), depth, stencil"
+  (declare (type gfx gfx) (type u4 aspects) (type u8 attachment) (type single-float r g b a depth)
+           (type u32 stencil width height) (type s32 x y))
+  (setf (gs clear aspects) aspects (gs clear attachment) attachment
+        (gs clear r) r (gs clear g) g (gs clear b) b (gs clear a) a
+        (gs clear depth) depth (gs clear stencil) stencil
+        (gs clear x) x (gs clear y) y (gs clear width) width (gs clear height) height)
+  (setf (gs clear serial) (wrap 32 (+ (gs clear serial) 1)))
+  nil)

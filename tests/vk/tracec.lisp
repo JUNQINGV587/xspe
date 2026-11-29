@@ -1,0 +1,114 @@
+;; C for tests/vk/trace.cmake: every host function of the vulkan resolute
+;; that the description declares, printing its call as the reference
+;; (vk-trace-call in src/target/vk/host.lisp) does, but reading the structs
+;; through the real vulkan.h. Struct dumps that agree mean the Lisp layouts,
+;; the arena and the host calling convention agree with C.
+
+(in-package :lps3.vk)
+
+(defun c-type (lisp-type)
+  (cond ((null lisp-type) "void")
+        ((eq lisp-type 'single-float) "float")
+        ((equal lisp-type '(signed-byte 32)) "int32_t")
+        ((and (consp lisp-type) (eq (car lisp-type) 'unsigned-byte))
+         (format nil "uint~D_t" (second lisp-type)))
+        (t (error "no C type for ~S" lisp-type))))
+
+(defun c-name (sym)
+  (substitute #\_ #\- (string-downcase (subseq (symbol-name sym) 5))))  ; drop HOST-
+
+(defun c-value (class access)
+  "C printing the scalar ACCESS of CLASS as vk-trace-value does"
+  (cond ((eq class :float) (format nil "pf(~A);" access))
+        ((eq class :ptr) (format nil "pp((const void *)~A);" access))
+        ((third class) (format nil "ps((long long)~A);" access))
+        (t (format nil "pu((unsigned long long)~A);" access))))
+
+(defvar *dumped* nil)
+
+(defun c-struct-dumps (type)
+  "the names of TYPE and every struct a dump of it reaches, dependencies first"
+  (let ((ty (vk-find-type type)))
+    (unless (member (vkt-name ty) *dumped* :test #'string=)
+      (push (vkt-name ty) *dumped*)
+      (dolist (m (vkt-members ty))
+        (when (or (eq (vk-scalar-class (vkm-type m) (vkm-ptr m)) :struct) (vk-trace-follow-p m))
+          (c-struct-dumps (vkm-type m)))))))
+
+(defun c-dump-function (name)
+  (let* ((ty (vk-find-type name)) (members (vkt-members ty)) (first t))
+    (when (eq (vkt-kind ty) :union) (setq members (list (car members))))
+    (format t "static void d_~A(const ~A *s, int depth)~%{~%	(void)depth;~%	printf(\"{\");~%" name name)
+    (dolist (m members)
+      (let* ((class (vk-scalar-class (vkm-type m) (vkm-ptr m)))
+             (n (reduce #'* (mapcar #'vk-dim (vkm-array m)) :initial-value 1)))
+        (unless first (format t "	printf(\" \");~%"))
+        (setq first nil)
+        (dotimes (i n)
+          (let ((access (if (vkm-array m) (format nil "s->~A[~D]" (vkm-name m) i) (format nil "s->~A" (vkm-name m)))))
+            (when (> i 0) (format t "	printf(\",\");~%"))
+            (if (eq class :struct)
+                (format t "	d_~A(&~A, depth);~%" (vkt-name (vk-find-type (vkm-type m))) access)
+                (format t "	~A~%" (c-value class access)))))
+        (when (vk-trace-follow-p m)
+          (format t "	if (depth < 2 && s->~A) {~%		unsigned k, n = ~A;~%		printf(\"[\");~%"
+                  (vkm-name m) (if (vkm-len m) (format nil "s->~A" (vkm-len m)) "1"))
+          (format t "		for (k = 0; k < n; k++)~%			d_~A(&s->~A[k], depth + 1);~%		printf(\"]\");~%	}~%"
+                  (vkt-name (vk-find-type (vkm-type m))) (vkm-name m)))))
+    (format t "	printf(\"}\");~%}~%~%")))
+
+(defun c-host-function (host cname)
+  (let* ((cmd (vk-find-command cname))
+         (entry (assoc host *ctil-hosts*))
+         (params (second entry)) (result (third entry)))
+    (format t "~A ctil_host_~A(~{~A~^, ~})~%{~%" (c-type result) (c-name host)
+            (loop for (p type) in params for i from 0 collect (format nil "~A a~D" (c-type type) i)))
+    (format t "	printf(\"~A\");~%" (vkc-name cmd))
+    (loop for m in (vkc-params cmd) for i from 0
+          for type = (second (nth i params))
+          do (format t "	printf(\" \");~%")
+             (cond ((vkm-array m)
+                    (dotimes (k (vk-dim (car (vkm-array m))))
+                      (when (> k 0) (format t "	printf(\",\");~%"))
+                      (format t "	~A~%" (c-value (vk-scalar-class (vkm-type m) 0)
+                                                  (format nil "((const ~A *)(uintptr_t)a~D)[~D]" (vkm-type m) i k)))))
+                   ((> (vkm-ptr m) 0)
+                    (let* ((lenp (and (vkm-len m) (position (vkm-len m) (vkc-params cmd) :key #'vkm-name :test #'string=)))
+                           (ty (vk-find-type (vkm-type m) nil))
+                           (ctype (if ty (vkt-name ty) (vkm-type m))))
+                      (format t "	if (!a~D) printf(\"null\"); else {~%		unsigned k, n = ~A;~%" i
+                              (if lenp (format nil "a~D" lenp) "1"))
+                      (format t "		const ~A *q = (const ~A *)(uintptr_t)a~D;~%" ctype ctype i)
+                      (format t "		printf(\"@%llu=\", (unsigned long long)(a~D - base));~%		for (k = 0; k < n; k++) {~%" i)
+                      (if (and ty (member (vkt-kind ty) '(:struct :union)))
+                          (format t "			d_~A(&q[k], 0);~%" ctype)
+                          (format t "			if (k) printf(\",\");~%			~A~%"
+                                  (c-value (vk-scalar-class (vkm-type m) 0) "q[k]")))
+                      (format t "		}~%	}~%")))
+                   ((eq type 'single-float) (format t "	pf(a~D);~%" i))
+                   ((equal type '(signed-byte 32)) (format t "	ps((long long)a~D);~%" i))
+                   (t (format t "	pu((unsigned long long)a~D);~%" i))))
+    (format t "	printf(\"\\n\");~%	fflush(stdout);~%")
+    (when result (format t "	return 0;~%"))
+    (format t "}~%~%")))
+
+(format t "/* generated by tests/vk/tracec.lisp: the vulkan resolute as a call trace */~%")
+(format t "#include <stdint.h>~%#include <stdio.h>~%#include <string.h>~%#include <vulkan/vulkan.h>~%")
+(format t "#include \"ps3rt.h\"~%#include \"vulkan.h\"~%~%static uint64_t base;~%~%")
+(format t "static void pu(unsigned long long v) { printf(\"%llu\", v); }~%")
+(format t "static void ps(long long v) { printf(\"%lld\", v); }~%")
+(format t "static void pf(float f) { uint32_t u; memcpy(&u, &f, 4); printf(\"%08X\", u); }~%")
+(format t "static void pp(const void *p) { printf(\"@%llu\", p ? (unsigned long long)((uintptr_t)p - base) : 0ULL); }~%~%")
+(format t "uint64_t ctil_host_vk_arena_base(uint8_t *bytes)~%{~%	base = (uint64_t)(uintptr_t)bytes;~%	return base;~%}~%~%")
+(dolist (h *vk-hosts*)
+  (dolist (m (vkc-params (vk-find-command (cdr h))))
+    (let ((ty (vk-find-type (vkm-type m) nil)))
+      (when (and ty (> (vkm-ptr m) 0) (member (vkt-kind ty) '(:struct :union)))
+        (c-struct-dumps (vkt-name ty))))))
+(dolist (name (reverse *dumped*))
+  (format t "static void d_~A(const ~A *s, int depth);~%" name name))
+(terpri)
+(dolist (name (reverse *dumped*))
+  (c-dump-function name))
+(dolist (h *vk-hosts*)
+  (c-host-function (car h) (cdr h)))
