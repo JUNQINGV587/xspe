@@ -22,6 +22,11 @@
 (defun peek-octets (ea n)
   (loop for i below n collect (mem-read 8 (+ ea i))))
 
+;; a vector, for large ranges (ctil's LOOP COLLECT is quadratic)
+(defun peek-vector (ea n)
+  (let ((v (make-array n :element-type '(unsigned-byte 8))))
+    (dotimes (i n v) (setf (aref v i) (mem-read 8 (+ ea i))))))
+
 (defun peek-hex (ea n)
   (format nil "~(~{~2,'0X~}~)" (peek-octets ea n)))
 
