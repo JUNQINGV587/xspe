@@ -1,0 +1,66 @@
+# src/spu — the SPU and its MFC
+
+| File | Contents |
+|---|---|
+| `state.lisp` | `spu` struct, `gpr`/`ls-read`/`ls-write`/`slot32`/`pref32`/`lane-mask`, `(defisa spu)`, `defspu` (instruction forms) |
+| `soft.lisp` | exact float engine on integers: SPU single, IEEE single/double |
+| `alu.lisp` | integer, logical, constants, shifts/rotates (lane and quadword), compares, selb/shufb, gather/fsm, insertion controls |
+| `float.lisp` | single and double precision, conversions, FPSCR |
+| `ls.lisp` | lqd/lqx/lqa/lqr, stqd/stqx/stqa/stqr |
+| `ctl.lisp` | branches, hints, stop/stopd, halts, nop/lnop/sync/dsync, mfspr/mtspr |
+| `mfc.lisp` | MFC command queue, DMA get/put/list, getllar/putllc/putlluc, tag groups |
+| `chan.lisp` | rdch/wrch/rchcnt, channel counts and logic, PPU-side mailbox/signal helpers |
+| `exec.lisp` | `spu-execute`, `spu-decode`, `spu-step`, `spu-start`, `spu-run` |
+| `asm.lisp` | compile-time assembler `spu-assemble`, `spu-load-program` |
+
+## Coverage
+
+All 199 SPU ISA 1.2 instructions (every opcode the SPU decoder knows) have a
+`definsn`. `tests/spu/isa.lisp` checks that each decodes to itself.
+
+## Conventions
+
+* **Lanes** are big-endian (`src/core/vec.lisp`): word lane 0 is the
+  preferred slot; the halfword preferred slot is halfword lane 1 (bytes 2-3).
+  Semantics use `vmap`/`vlanes`/`lane`/`vsplat` and the `bits.lisp` forms.
+  Results that go only to the preferred slot are `(pref32 x)` (0 elsewhere).
+* **Shifts** are exact integer shifts cut to the lane width
+  (`(wrap 32 (ash x n))`, `(ash x (- n))`): counts that reach the width give
+  0 (or the sign fill), whatever a host does with oversized shifts.
+* **Local store**: every address wraps modulo 256 KiB; quadword accesses mask
+  with `0x3FFF0`, branch targets with `0x3FFFC`.
+* **Single precision** (`soft.lisp`): exponent 255 is ordinary (no inf/NaN),
+  denormal operands are 0, results below 2^-126 are +0, every result is
+  truncated, zero results are +0, overflow saturates to `sign|0x7FFFFFFF`.
+  fma/fms/fnms round once (fused). Compares use the same extended range.
+* **Double precision**: IEEE 754, rounding mode per lane from the FPSCR
+  (lane 0 bits 20:21, lane 1 bits 22:23; 0 RN, 1 RZ, 2 RP, 3 RM), denormal
+  operands read as signed zero, denormal results are produced, any NaN
+  result is the default NaN `0x7FF8000000000000`.
+* **Execution**: `spu-step` sets `npc = pc + 4`, runs the instruction, then
+  `pc = npc`. Status flags: `+spu-running+` 1, `+spu-stopped+` 2,
+  `+spu-halted+` 4, `+spu-waiting+` 8, `+spu-invalid+` 0x40.
+  `stop`/`stopd` clear running, set stopped and store the 14-bit code in
+  `stop-code` (stopd: 0x3FFF); `npc` points after the stop.
+* **Channels**: a read from (write to) a channel whose count is 0 stalls:
+  status `+spu-waiting+`, `wait-ch` = channel, `npc = pc`. `spu-run`
+  resumes it when the channel's count is nonzero, and the rdch/wrch runs
+  again. The PPU side uses `spu-write-in-mbox`, `spu-read-out-mbox`,
+  `spu-write-signal`.
+* **MFC**: writing MFC_Cmd enqueues and drains at once (synchronous DMA, in
+  order). Main memory only through `mem-read`/`mem-write`, EA = EAL.
+  A bad size/alignment sets `mfc-error` (0x100 | cmd) and halts the SPU.
+* **Assembler**: `(spu-assemble '(lbl (il 3 10) (brnz 3 lbl) (stop 0)))`.
+  Operand order is each definsn's `:asm`; `lqd rt off ra` takes a byte
+  offset, `cflts rt ra scale` the scale, branch operands labels.
+
+## TODO
+
+* frest/frsqest/fi: the hardware's table estimates (now the exact result,
+  with fi passing it through).
+* FPSCR exception flags (single and double), interrupts (D/E bits, iret
+  with real SRR0 flows), the decrementer counting, SPU_RdMachStat.
+* MFC: asynchronous completion and real queue occupancy, list
+  stall-and-notify suspension and MFC_WrListStallAck, sndsig to other SPUs,
+  the PPU proxy command queue, barrier/fence ordering once asynchronous,
+  lock-line reservation loss events from other writers.
