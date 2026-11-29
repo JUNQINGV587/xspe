@@ -626,17 +626,11 @@ static void value(const char *v, const char *ctype)
 		die("cannot read value %s", v);
 }
 
-/* the value of an <enum> inside <enums>, or added by a <require>; an alias
-   of a value outside the selection (a value promoted to a later version) is
-   that value */
+/* the value of an <enum> inside <enums>, or added by a <require> */
 static void enum_value(const X *e, const char *extnumber)
 {
 	const char *v = attr(e, "value"), *b = attr(e, "bitpos"), *o = attr(e, "offset");
-	if (attr(e, "alias") && !set_has(&extseen, attr(e, "alias")) && !set_has(&coreval, attr(e, "alias")) &&
-	    set_has(&allext, attr(e, "alias"))) {
-		const Ext *t = set_get(&allext, attr(e, "alias"));
-		enum_value(t->e, t->extnumber);
-	} else if (attr(e, "alias")) {
+	if (attr(e, "alias")) {
 		fprintf(out, ":alias ");
 		str(attr(e, "alias"));
 	} else if (v)
@@ -707,6 +701,18 @@ static void write_enums(const X *reg)
 		}
 		for (k = 0; k < nexts; k++)
 			if (!strcmp(exts[k].type, name)) {
+				/* an alias of a value outside the selection (promoted to a
+				   later version): that value first, under its own name */
+				const char *al = attr(exts[k].e, "alias");
+				if (al && !set_has(&extseen, al) && !set_has(&coreval, al) && set_has(&allext, al)) {
+					const Ext *t = set_get(&allext, al);
+					fprintf(out, "\n  (");
+					str(al);
+					fputc(' ', out);
+					enum_value(t->e, t->extnumber);
+					fputc(')', out);
+					set_put(&extseen, al, (void *)t);
+				}
 				fprintf(out, "\n  (");
 				str(attr(exts[k].e, "name"));
 				fputc(' ', out);
