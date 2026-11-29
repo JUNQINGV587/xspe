@@ -344,7 +344,7 @@
                     (t x)))
             ll)))
 
-(defvar *declaims* nil)
+(defvar *%declaims* nil)
 
 (defmacro declaim (&rest specs)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
@@ -352,11 +352,11 @@
 
 (%defun %declaim-specs (specs)
   (mapc (lambda (spec)
-          (setq *declaims* (cons spec *declaims*))
+          (setq *%declaims* (cons spec *%declaims*))
           (case (car spec)
-            ((inline) (mapc (lambda (f) (%put (fn-name-sym f) '%inline t)) (cdr spec)))
-            ((notinline) (mapc (lambda (f) (%put (fn-name-sym f) '%inline nil)) (cdr spec)))
-            ((ftype) (mapc (lambda (f) (%put (fn-name-sym f) '%ftype (car (cdr spec))))
+            ((inline) (mapc (lambda (f) (%put (%fn-name-sym f) '%inline t)) (cdr spec)))
+            ((notinline) (mapc (lambda (f) (%put (%fn-name-sym f) '%inline nil)) (cdr spec)))
+            ((ftype) (mapc (lambda (f) (%put (%fn-name-sym f) '%ftype (car (cdr spec))))
                            (cdr (cdr spec))))
             ((type) (mapc (lambda (v) (%put v '%type (car (cdr spec)))) (cdr (cdr spec))))
             ((special) (mapc #'%mark-special (cdr spec)))
@@ -366,13 +366,22 @@
 
 (defmacro proclaim (spec) `(%declaim-specs (list ,spec)))
 
-(%defun fn-name-sym (name)
-  (if (consp name)
-      (intern (format nil "(SETF ~A)" (symbol-name (car (cdr name)))))
-      name))
+(defmacro in-package (name)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *package* (or (find-package ',name) (error "there is no package named ~A" ',name)))))
 
-(defmacro in-package (name) (declare (ignore name)) nil)
-(defmacro defpackage (name &rest options) (declare (ignore options)) `',name)
+(defmacro defpackage (name &rest options)
+  (let ((nicknames nil) (uses nil) (exports nil) (shadows nil) (imports nil))
+    (dolist (o options)
+      (case (car o)
+        (:nicknames (setq nicknames (append nicknames (mapcar #'string (cdr o)))))
+        (:use (setq uses (append uses (cdr o))))
+        (:export (setq exports (append exports (mapcar #'string (cdr o)))))
+        (:shadow (setq shadows (append shadows (mapcar #'string (cdr o)))))
+        (:import-from (setq imports (append imports (list (cons (cadr o) (mapcar #'string (cddr o)))))))
+        (t nil)))
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (%defpackage ,(string name) ',nicknames ',uses ',exports ',shadows ',imports))))
 
 ;;; ---- case / typecase -------------------------------------------------------------
 
@@ -730,7 +739,6 @@
   (let ((len (length x)))
     (if (<= len n) nil (subseq x 0 (- len n)))))
 (%defun nbutlast (x &optional (n 1)) (butlast x n))
-(%defun last-n (x n) (nthcdr (max 0 (- (length x) n)) x))
 
 (%defun %test-fn (test test-not)
   (cond (test-not (lambda (a b) (not (funcall test-not a b))))

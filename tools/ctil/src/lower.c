@@ -336,6 +336,15 @@ static char *mangle(const char *prefix, L sym)
 	sbuf b = {0, 0, 0};
 	const char *p = sym->u.s.name;
 	sb_add(&b, prefix);
+	/* symbols of the description's packages carry the last component of the
+	 * package name: LPS3.PPU::GPR -> ppu__gpr */
+	if (strncmp(prefix, "ctil_host_", 10) && sym->u.s.home && sym->u.s.home != pkg_cl &&
+	    sym->u.s.home != pkg_user && sym->u.s.home != pkg_kw) {
+		const char *pn = sym->u.s.home->name, *dot = strrchr(pn, '.');
+		for (pn = dot ? dot + 1 : pn; *pn; pn++)
+			sb_printf(&b, "%c", isalnum((unsigned char)*pn) ? tolower((unsigned char)*pn) : '_');
+		sb_add(&b, "__");
+	}
 	for (; *p; p++) {
 		unsigned char c = (unsigned char)*p;
 		if (isalnum(c))
@@ -2110,8 +2119,10 @@ static cv lw_go(fctx *c, L form)
 
 static L host_entry(L sym)
 {
-	L hosts = intern("*CTIL-HOSTS*"), h;
-	if (!(hosts->u.s.flags & SF_BOUND))
+	L hosts = sym_in("LPS3", "*CTIL-HOSTS*"), h;
+	if (!hosts)
+		hosts = sym_in("COMMON-LISP-USER", "*CTIL-HOSTS*");
+	if (!hosts || !(hosts->u.s.flags & SF_BOUND))
 		return NULL;
 	for (h = hosts->u.s.value; CONSP(h); h = CDR(h))
 		if (car(CAR(h)) == sym)
@@ -2130,7 +2141,7 @@ static cv lw_host_call(fctx *c, L h, L form)
 	{
 		const char *hn = CAR(h)->u.s.name;
 		if (!strncmp(hn, "HOST-", 5))
-			sb_printf(&b, "%s(", mangle("ctil_host_", intern(hn + 5)));
+			sb_printf(&b, "%s(", mangle("ctil_host_", make_symbol(hn + 5)));
 		else
 			sb_printf(&b, "%s(", mangle("ctil_host_", CAR(h)));
 	}
@@ -3212,7 +3223,11 @@ void lower_note_toplevel(L form) { (void)form; }
 
 void lower_program(FILE *out, const char *resolutes)
 {
-	L entries = intern("*CTIL-ENTRIES*"), e;
+	L entries = sym_in("LPS3", "*CTIL-ENTRIES*"), e;
+	if (!entries)
+		entries = sym_in("COMMON-LISP-USER", "*CTIL-ENTRIES*");
+	if (!entries)
+		ctil_error(NULL, "no entry points (define-entry)");
 	sbuf wrappers = {0, 0, 0};
 	spec *s;
 	gvar *g;

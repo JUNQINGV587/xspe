@@ -132,9 +132,18 @@ static void pr(sbuf *b, L x, int esc)
 			sb_puts(b, n[0] == ':' && n[1] ? n + 1 : n);
 			break;
 		}
-		if (x->u.s.plist == NIL && x != NIL && x != T && x->u.s.name[0] != ':' &&
-		    intern(x->u.s.name) != x)
+		if (!x->u.s.home)
 			sb_puts(b, "#:");
+		else if (x->u.s.name[0] != ':') {
+			/* a package prefix unless the symbol is accessible here */
+			int st;
+			pkg *cp = cur_pkg();
+			const char *nm = x->u.s.name;
+			if (pkg_find_symbol(cp, nm, strlen(nm), &st) != x) {
+				sb_puts(b, x->u.s.home->name);
+				sb_puts(b, (x->u.s.flags & SF_EXTERNAL) ? ":" : "::");
+			}
+		}
 		if (sym_needs_bars(x->u.s.name)) {
 			const char *p = x->u.s.name;
 			if (*p == ':') {
@@ -230,6 +239,11 @@ static void pr(sbuf *b, L x, int esc)
 		sb_putc(b, ')');
 		break;
 	}
+	case K_PKG:
+		sb_puts(b, "#<PACKAGE ");
+		sb_puts(b, x->u.pk.p->name);
+		sb_puts(b, ">");
+		break;
 	case K_PRIM:
 		snprintf(tmp, sizeof tmp, "#<FUNCTION %s>", x->u.prim.name);
 		sb_puts(b, tmp);

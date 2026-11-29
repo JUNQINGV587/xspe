@@ -24,6 +24,7 @@ void reader_init(reader *r, const char *text, size_t n, int file)
 	r->end = text + n;
 	r->file = file;
 	r->line = 1;
+	r->suppress = 0;
 }
 
 static void rerr(reader *r, const char *msg)
@@ -251,6 +252,8 @@ static L token_to_obj(reader *r, char *buf, size_t n, int escaped)
 	iv v;
 	L f;
 	char *colon;
+	if (r->suppress)
+		return NIL; /* a skipped form's tokens mean nothing */
 	if (!escaped) {
 		int k = parse_int(buf, n, 10, &v);
 		if (k == 1)
@@ -264,18 +267,41 @@ static L token_to_obj(reader *r, char *buf, size_t n, int escaped)
 		if (strchr(buf, '/') && buf[0] && isdigit((unsigned char)buf[0]))
 			rerr(r, "ratios are not supported");
 	}
-	/* packages: CL:, COMMON-LISP: and KEYWORD: prefixes are stripped;
-	 * other prefixes stay part of the name */
-	colon = strchr(buf, ':');
+	/* package prefixes: pkg:name (external) and pkg::name */
+	colon = escaped ? NULL : strchr(buf, ':');
 	if (colon && colon != buf) {
 		size_t pl = (size_t)(colon - buf);
-		const char *rest = colon + 1;
-		if (*rest == ':')
-			rest++;
-		if ((pl == 2 && !memcmp(buf, "CL", 2)) || (pl == 11 && !memcmp(buf, "COMMON-LISP", 11)))
-			return intern(rest);
+		int dbl = colon[1] == ':';
+		const char *rest = colon + (dbl ? 2 : 1);
+		char pname[256];
+		pkg *p;
+		L sym;
+		int st;
+		if (pl >= sizeof pname)
+			rerr(r, "package name too long");
+		memcpy(pname, buf, pl);
+		pname[pl] = 0;
+		p = pkg_find(pname);
+		if (!p) {
+			char msg[300];
+			snprintf(msg, sizeof msg, "there is no package named %s", pname);
+			rerr(r, msg);
+		}
+		if (p == pkg_kw)
+			return pkg_intern(pkg_kw, rest, strlen(rest));
+		if (dbl || p == pkg_cl) /* every COMMON-LISP symbol is external */
+			return pkg_intern(p, rest, strlen(rest));
+		sym = pkg_find_symbol(p, rest, strlen(rest), &st);
+		if (!sym || (st != 2 && !(sym->u.s.flags & SF_EXTERNAL))) {
+			char msg[600];
+			snprintf(msg, sizeof msg, "symbol %s is not external in package %s", rest, p->name);
+			rerr(r, msg);
+		}
+		return sym;
 	}
-	return intern_n(buf, n);
+	if (n && buf[0] == ':')
+		return pkg_intern(pkg_kw, buf, n);
+	return pkg_intern(cur_pkg(), buf, n);
 }
 
 static int feature_true(L e)
@@ -437,11 +463,15 @@ static int read_dispatch(reader *r, L *out, unsigned line)
 	}
 	case '+':
 	case '-': {
-		L fe = read_req(r, "missing feature expression");
-		L x;
-		int want = c == '+';
+		L fe, x;
+		int want = c == '+', take, save = r->suppress;
+		fe = read_req(r, "missing feature expression");
+		take = r->suppress ? 0 : feature_true(fe) == want;
+		if (!take)
+			r->suppress = 1;
 		x = read_req(r, "missing object after feature expression");
-		if (feature_true(fe) == want) {
+		r->suppress = save;
+		if (take) {
 			*out = x;
 			return 1;
 		}

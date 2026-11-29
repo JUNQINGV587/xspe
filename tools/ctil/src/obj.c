@@ -429,8 +429,6 @@ L mk_vec(size_t n, L init)
 
 /* ---- symbols -------------------------------------------------------------- */
 
-static L *symtab;
-static size_t symtab_cap, sym_interned;
 static unsigned sym_count; /* every symbol, interned or not: stable ids */
 
 static unsigned hash_name(const char *s, size_t n)
@@ -450,62 +448,228 @@ static L new_symbol(const char *name)
 	s->u.s.fn = NULL;
 	s->u.s.plist = NIL ? NIL : s;
 	s->u.s.id = sym_count++;
+	s->u.s.home = NULL;
 	return s;
 }
 
-static void symtab_grow(void)
+/* ---- packages ------------------------------------------------------------ */
+
+pkg *pkg_cl, *pkg_user, *pkg_kw;
+static pkg *packages;
+
+pkg *pkg_make(const char *name)
 {
-	L *old = symtab;
-	size_t oldcap = symtab_cap, i;
-	symtab_cap = symtab_cap ? symtab_cap * 2 : 16384;
-	symtab = calloc(symtab_cap, sizeof(L));
-	if (!symtab) {
-		fputs("ctil: out of memory\n", stderr);
-		exit(2);
+	pkg *p = calloc(1, sizeof *p);
+	p->name = ctil_strdup(name, strlen(name));
+	p->nicknames = NIL ? NIL : NULL;
+	p->obj = new_obj(K_PKG);
+	p->obj->u.pk.p = p;
+	p->next = packages;
+	packages = p;
+	return p;
+}
+
+pkg *pkg_find(const char *name)
+{
+	pkg *p;
+	for (p = packages; p; p = p->next) {
+		L n;
+		if (!strcmp(p->name, name))
+			return p;
+		for (n = p->nicknames; n && CONSP(n); n = CDR(n))
+			if (!strcmp(CAR(n)->u.str.p, name))
+				return p;
 	}
-	for (i = 0; i < oldcap; i++)
-		if (old[i]) {
-			const char *nm = old[i]->u.s.name;
-			size_t j = hash_name(nm, strlen(nm)) & (symtab_cap - 1);
-			while (symtab[j])
-				j = (j + 1) & (symtab_cap - 1);
-			symtab[j] = old[i];
+	return NULL;
+}
+
+static L tab_get(pkg *p, const char *name, size_t n)
+{
+	size_t mask, i;
+	if (!p->cap)
+		return NULL;
+	mask = p->cap - 1;
+	for (i = hash_name(name, n) & mask; p->tab[i]; i = (i + 1) & mask) {
+		L s = p->tab[i];
+		if (strlen(s->u.s.name) == n && memcmp(s->u.s.name, name, n) == 0)
+			return s;
+	}
+	return NULL;
+}
+
+static void tab_put(pkg *p, L sym)
+{
+	size_t mask, i;
+	const char *nm = sym->u.s.name;
+	if ((p->count + 1) * 2 > p->cap) {
+		L *old = p->tab;
+		size_t oc = p->cap, j;
+		p->cap = p->cap ? p->cap * 2 : 1024;
+		p->tab = calloc(p->cap, sizeof(L));
+		p->count = 0;
+		for (j = 0; j < oc; j++)
+			if (old[j])
+				tab_put(p, old[j]);
+		free(old);
+	}
+	mask = p->cap - 1;
+	for (i = hash_name(nm, strlen(nm)) & mask; p->tab[i]; i = (i + 1) & mask)
+		if (p->tab[i] == sym)
+			return;
+	p->tab[i] = sym;
+	p->count++;
+}
+
+L pkg_find_symbol(pkg *p, const char *name, size_t n, int *status)
+{
+	L s = tab_get(p, name, n);
+	int i;
+	if (s) {
+		*status = (s->u.s.flags & SF_EXTERNAL) && s->u.s.home == p ? 2 : 1;
+		if ((s->u.s.flags & SF_EXTERNAL) && s->u.s.home != p)
+			*status = 1; /* imported */
+		return s;
+	}
+	for (i = 0; i < p->nuse; i++) {
+		s = tab_get(p->use[i], name, n);
+		if (s && (s->u.s.flags & SF_EXTERNAL)) {
+			*status = 3;
+			return s;
 		}
-	free(old);
+	}
+	*status = 0;
+	return NULL;
+}
+
+L pkg_intern(pkg *p, const char *name, size_t n)
+{
+	int st;
+	L s = pkg_find_symbol(p, name, n, &st);
+	if (s)
+		return s;
+	if (p == pkg_kw && name[0] != ':') {
+		char *buf = malloc(n + 2);
+		L r;
+		buf[0] = ':';
+		memcpy(buf + 1, name, n);
+		r = pkg_intern(p, buf, n + 1);
+		free(buf);
+		return r;
+	}
+	s = new_symbol(ctil_strdup(name, n));
+	s->u.s.home = p;
+	tab_put(p, s);
+	if (p == pkg_kw) {
+		s->u.s.value = s;
+		s->u.s.flags |= SF_CONST | SF_BOUND | SF_EXTERNAL;
+	}
+	if (p == pkg_cl)
+		s->u.s.flags |= SF_EXTERNAL; /* ctil exports all of COMMON-LISP */
+	return s;
+}
+
+void pkg_import(pkg *p, L sym)
+{
+	if (!sym->u.s.home)
+		sym->u.s.home = p;
+	tab_put(p, sym);
+}
+
+void pkg_export(pkg *p, L sym)
+{
+	int st;
+	const char *nm = sym->u.s.name;
+	L present = pkg_find_symbol(p, nm, strlen(nm), &st);
+	if (!present || st == 3)
+		pkg_import(p, sym);
+	if (sym->u.s.home == p || !sym->u.s.home)
+		sym->u.s.flags |= SF_EXTERNAL;
+	else {
+		/* re-exporting an imported symbol: its external status lives on
+		 * the symbol, which is shared */
+		sym->u.s.flags |= SF_EXTERNAL;
+	}
+}
+
+void pkg_use(pkg *p, pkg *u)
+{
+	int i;
+	for (i = 0; i < p->nuse; i++)
+		if (p->use[i] == u)
+			return;
+	if (p->nuse == p->usecap) {
+		p->usecap = p->usecap ? p->usecap * 2 : 4;
+		p->use = realloc(p->use, (size_t)p->usecap * sizeof *p->use);
+	}
+	p->use[p->nuse++] = u;
+}
+
+L pkg_all(void)
+{
+	L r = NIL;
+	pkg *p;
+	for (p = packages; p; p = p->next)
+		r = cons(p->obj, r);
+	return r;
+}
+
+static L S_PACKAGE;
+
+pkg *cur_pkg(void)
+{
+	if (S_PACKAGE && (S_PACKAGE->u.s.flags & SF_BOUND) && S_PACKAGE->u.s.value &&
+	    S_PACKAGE->u.s.value->kind == K_PKG)
+		return S_PACKAGE->u.s.value->u.pk.p;
+	return pkg_user ? pkg_user : pkg_cl;
+}
+
+pkg *pkg_designator(L x, L form)
+{
+	pkg *p;
+	const char *n;
+	if (x->kind == K_PKG)
+		return x->u.pk.p;
+	if (STRP(x))
+		n = x->u.str.p;
+	else if (SYMBOLP(x))
+		n = x->u.s.name[0] == ':' ? x->u.s.name + 1 : x->u.s.name;
+	else
+		ctil_error(form, "not a package designator");
+	p = pkg_find(n);
+	if (!p)
+		ctil_error(form, "no package named %s", n);
+	return p;
+}
+
+L sym_in(const char *pkgname, const char *name)
+{
+	pkg *p = pkg_find(pkgname);
+	int st;
+	if (!p)
+		return NULL;
+	return pkg_find_symbol(p, name, strlen(name), &st);
 }
 
 L intern_n(const char *name, size_t n)
 {
-	size_t mask, i;
-	if ((sym_interned + 1) * 2 > symtab_cap)
-		symtab_grow();
-	mask = symtab_cap - 1;
-	i = hash_name(name, n) & mask;
-	for (;;) {
-		L s = symtab[i];
-		if (!s)
-			break;
-		if (strlen(s->u.s.name) == n && memcmp(s->u.s.name, name, n) == 0)
-			return s;
-		i = (i + 1) & mask;
-	}
-	symtab[i] = new_symbol(ctil_strdup(name, n));
-	sym_interned++;
-	if (name[0] == ':') {
-		symtab[i]->u.s.value = symtab[i];
-		symtab[i]->u.s.flags |= SF_CONST | SF_BOUND;
-	}
-	return symtab[i];
+	if (n && name[0] == ':')
+		return pkg_intern(pkg_kw, name, n);
+	return pkg_intern(pkg_cl, name, n);
 }
 
 L intern(const char *name) { return intern_n(name, strlen(name)); }
 
 static L symtab_mark_all(void)
 {
+	pkg *p;
 	size_t i;
-	for (i = 0; i < symtab_cap; i++)
-		if (symtab[i])
-			gc_mark(symtab[i]);
+	for (p = packages; p; p = p->next) {
+		gc_mark(p->obj);
+		gc_mark(p->nicknames);
+		for (i = 0; i < p->cap; i++)
+			if (p->tab[i])
+				gc_mark(p->tab[i]);
+	}
 	gc_mark(ctil_cur_form);
 	return NIL;
 }
@@ -658,6 +822,8 @@ void ctil_error(L form, const char *fmt, ...)
 void lisp_init_symbols(void);
 void lisp_init_symbols(void)
 {
+	pkg_cl = pkg_make("COMMON-LISP");
+	pkg_kw = pkg_make("KEYWORD");
 	NIL = intern("NIL");
 	NIL->u.s.plist = NIL;
 	NIL->u.s.value = NIL;
@@ -681,4 +847,12 @@ void lisp_init_symbols(void)
 	S_WHOLE = intern("&WHOLE");
 	S_ENVIRONMENT = intern("&ENVIRONMENT");
 	S_DECLARE = intern("DECLARE");
+	pkg_cl->nicknames = cons(mk_str("CL", 2), NIL);
+	pkg_kw->nicknames = NIL;
+	pkg_user = pkg_make("COMMON-LISP-USER");
+	pkg_user->nicknames = cons(mk_str("CL-USER", 7), NIL);
+	pkg_use(pkg_user, pkg_cl);
+	S_PACKAGE = intern("*PACKAGE*");
+	S_PACKAGE->u.s.flags |= SF_SPECIAL | SF_BOUND;
+	S_PACKAGE->u.s.value = pkg_cl->obj; /* the prelude loads into CL */
 }

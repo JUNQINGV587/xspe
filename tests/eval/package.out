@@ -1,0 +1,13 @@
+twice 42 scale 3
+own 9 core 110
+struct 7
+pkg DEMO.CORE DEMO.APP
+print TWICE DEMO.CORE::HIDDEN :KW
+find (TWICE EXTERNAL)
+twice 42 scale 3
+own 9 core 110
+struct 7
+pkg DEMO.CORE DEMO.APP
+print DEMO.CORE:TWICE DEMO.CORE::HIDDEN :KW
+find (TWICE EXTERNAL)
+outside DEMO.CORE:TWICE DEMO.APP::HIDDEN

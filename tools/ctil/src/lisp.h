@@ -65,11 +65,13 @@ enum kind {
 	K_STRUCT, /* compile-time defstruct instance */
 	K_HASH,   /* hash table (eq/eql/equal) */
 	K_STREAM, /* string or file stream */
+	K_PKG,    /* package */
 	K_FREE = 255 /* a free GC cell */
 };
 
 typedef struct obj *L;
 typedef L (*prim_fn)(L args, L form);
+typedef struct pkg pkg;
 
 /* symbol flags */
 #define SF_SPECIAL 1u  /* defvar / defparameter */
@@ -79,6 +81,7 @@ typedef L (*prim_fn)(L args, L form);
 #define SF_MACRO 16u   /* fn is a macro function */
 #define SF_SPECOP 32u  /* special operator handled by eval */
 #define SF_UNINTERNED 64u /* name is malloc'd, freed with the symbol */
+#define SF_EXTERNAL 128u  /* external in its home package */
 
 struct obj {
 	unsigned char kind;
@@ -96,6 +99,7 @@ struct obj {
 			L plist;
 			unsigned flags;
 			unsigned id; /* stable order for emission */
+			pkg *home;   /* NULL: uninterned */
 		} s;
 		iv i;
 		struct {
@@ -133,6 +137,9 @@ struct obj {
 			size_t cap, count;
 			int test; /* 0 eq, 1 eql, 2 equal, 3 equalp */
 		} h;
+		struct {
+			pkg *p;
+		} pk;
 		struct {
 			FILE *f;      /* NULL: string stream */
 			char *buf;    /* string stream contents */
@@ -176,8 +183,37 @@ L mk_flt(double v, int dbl);
 L mk_str(const char *p, size_t n);
 L mk_chr(int c);
 L mk_vec(size_t n, L init);
+/* C-side interning: a name starting with ':' is a keyword, any other name a
+ * COMMON-LISP symbol (ctil's own builtins live there) */
 L intern(const char *name);          /* name is already in canonical case */
 L intern_n(const char *name, size_t n);
+
+/* ---- packages ---------------------------------------------------------- */
+
+struct pkg {
+	L obj;        /* the K_PKG object */
+	char *name;
+	L nicknames;  /* list of strings */
+	L *tab;       /* present symbols, by name */
+	size_t cap, count;
+	pkg **use;
+	int nuse, usecap;
+	pkg *next;
+};
+
+extern pkg *pkg_cl, *pkg_user, *pkg_kw;
+pkg *pkg_make(const char *name);
+pkg *pkg_find(const char *name);       /* by name or nickname */
+pkg *pkg_designator(L x, L form);      /* package, string or symbol */
+pkg *cur_pkg(void);                    /* the value of *PACKAGE* */
+/* status: 0 none, 1 internal, 2 external, 3 inherited */
+L pkg_find_symbol(pkg *p, const char *name, size_t n, int *status);
+L pkg_intern(pkg *p, const char *name, size_t n);
+void pkg_import(pkg *p, L sym);
+void pkg_export(pkg *p, L sym);
+void pkg_use(pkg *p, pkg *u);
+L pkg_all(void);                        /* list of package objects */
+L sym_in(const char *pkgname, const char *name); /* existing symbol or NULL */
 L make_symbol(const char *name);     /* uninterned (gensym) */
 L mk_prim(const char *name, prim_fn fn, int min, int max);
 void defprim(const char *name, prim_fn fn, int min, int max);
@@ -224,6 +260,7 @@ typedef struct reader {
 	const char *base;
 	int file;
 	unsigned line;
+	int suppress; /* *READ-SUPPRESS*: skipping a #+/#- form */
 } reader;
 
 void reader_init(reader *r, const char *text, size_t n, int file);

@@ -756,23 +756,143 @@ DEF(p_makunbound)
 	return A0;
 }
 
+static L status_kw(int st)
+{
+	return st == 0 ? NIL : st == 1 ? intern(":INTERNAL") : st == 2 ? intern(":EXTERNAL") : intern(":INHERITED");
+}
+
 DEF(p_intern)
 {
-	/* packages: only KEYWORD is distinguished (by the leading colon) */
-	const char *s = str_arg(A0, form);
+	const char *s = STRP(A0) ? A0->u.str.p : str_arg(A0, form);
+	pkg *p = CDR(args) != NIL ? pkg_designator(A1, form) : cur_pkg();
+	int st;
+	L sym = pkg_find_symbol(p, s, strlen(s), &st);
+	if (sym)
+		return call_values(list2(sym, status_kw(st)));
+	return call_values(list2(pkg_intern(p, s, strlen(s)), NIL));
+}
+
+DEF(p_find_symbol)
+{
+	const char *s = STRP(A0) ? A0->u.str.p : str_arg(A0, form);
+	pkg *p = CDR(args) != NIL ? pkg_designator(A1, form) : cur_pkg();
+	int st;
 	L sym;
-	if (CDR(args) != NIL) {
-		const char *pk = str_arg(A1, form);
-		if (pk[0] == ':')
-			pk++;
-		if (!strcmp(pk, "KEYWORD") && s[0] != ':') {
-			char buf[1024];
-			snprintf(buf, sizeof buf, ":%s", s);
-			return call_values(list2(intern(buf), NIL));
+	if (p == pkg_kw && s[0] != ':') {
+		char buf[1024];
+		snprintf(buf, sizeof buf, ":%s", s);
+		sym = pkg_find_symbol(p, buf, strlen(buf), &st);
+	} else
+		sym = pkg_find_symbol(p, s, strlen(s), &st);
+	return call_values(list2(sym ? sym : NIL, status_kw(st)));
+}
+
+DEF(p_find_package)
+{
+	pkg *p;
+	if (A0->kind == K_PKG)
+		return A0;
+	p = pkg_find(STRP(A0) ? A0->u.str.p : str_arg(A0, form));
+	return p ? p->obj : NIL;
+}
+
+DEF(p_package_name) { return mk_str(pkg_designator(A0, form)->name, strlen(pkg_designator(A0, form)->name)); }
+DEF(p_packagep) { return BOOL(A0->kind == K_PKG); }
+DEF(p_list_all_packages) { (void)args; return pkg_all(); }
+
+DEF(p_symbol_package)
+{
+	if (!SYMBOLP(A0))
+		type_err(A0, "a symbol", form);
+	return A0->u.s.home ? A0->u.s.home->obj : NIL;
+}
+
+static L sym_list(L x) { return LISTP(x) ? x : list1(x); }
+
+DEF(p_export)
+{
+	pkg *p = CDR(args) != NIL ? pkg_designator(A1, form) : cur_pkg();
+	L l;
+	for (l = sym_list(A0); CONSP(l); l = CDR(l))
+		pkg_export(p, CAR(l));
+	return T;
+}
+
+DEF(p_import)
+{
+	pkg *p = CDR(args) != NIL ? pkg_designator(A1, form) : cur_pkg();
+	L l;
+	for (l = sym_list(A0); CONSP(l); l = CDR(l))
+		pkg_import(p, CAR(l));
+	return T;
+}
+
+DEF(p_use_package)
+{
+	pkg *p = CDR(args) != NIL ? pkg_designator(A1, form) : cur_pkg();
+	L l;
+	for (l = sym_list(A0); CONSP(l); l = CDR(l))
+		pkg_use(p, pkg_designator(CAR(l), form));
+	return T;
+}
+
+DEF(p_package_use_list)
+{
+	pkg *p = pkg_designator(A0, form);
+	L r = NIL;
+	int i;
+	for (i = p->nuse - 1; i >= 0; i--)
+		r = cons(p->use[i]->obj, r);
+	return r;
+}
+
+/* (%defpackage name nicknames uses exports shadows imports): imports is a
+ * list of (package-designator symbol-name...) */
+DEF(p_defpackage)
+{
+	const char *n = STRP(A0) ? A0->u.str.p : str_arg(A0, form);
+	pkg *p = pkg_find(n);
+	L l, rest = CDR(CDR(CDR(args)));
+	L exports = car(rest), shadows = car(cdr(rest)), imports = car(cdr(cdr(rest)));
+	if (!p)
+		p = pkg_make(n);
+	for (l = A1; CONSP(l); l = CDR(l)) {
+		const char *nn = STRP(CAR(l)) ? CAR(l)->u.str.p : str_arg(CAR(l), form);
+		p->nicknames = cons(mk_str(nn, strlen(nn)), p->nicknames ? p->nicknames : NIL);
+	}
+	if (!p->nicknames)
+		p->nicknames = NIL;
+	for (l = shadows; CONSP(l); l = CDR(l)) {
+		const char *sn = str_arg(CAR(l), form);
+		int st;
+		L s = pkg_find_symbol(p, sn, strlen(sn), &st);
+		if (!s || st == 3) {
+			L ns = make_symbol(sn);
+			ns->u.s.flags &= ~SF_UNINTERNED;
+			ns->u.s.name = ctil_strdup(sn, strlen(sn));
+			ns->u.s.home = p;
+			pkg_import(p, ns);
 		}
 	}
-	sym = intern(s);
-	return call_values(list2(sym, NIL));
+	for (l = imports; CONSP(l); l = CDR(l)) {
+		pkg *from = pkg_designator(car(CAR(l)), form);
+		L sn;
+		for (sn = cdr(CAR(l)); CONSP(sn); sn = CDR(sn)) {
+			const char *nm = str_arg(CAR(sn), form);
+			int st;
+			L s = pkg_find_symbol(from, nm, strlen(nm), &st);
+			if (!s)
+				ctil_error(form, "symbol %s not found in %s", nm, from->name);
+			pkg_import(p, s);
+		}
+	}
+	for (l = car(CDR(CDR(args))); CONSP(l); l = CDR(l))
+		pkg_use(p, pkg_designator(CAR(l), form));
+	for (l = exports; CONSP(l); l = CDR(l)) {
+		const char *en = str_arg(CAR(l), form);
+		pkg_export(p, pkg_intern(p, en, strlen(en)));
+	}
+	return p->obj;
 }
 
 DEF(p_make_symbol) { return make_symbol(str_arg(A0, form)); }
@@ -2029,7 +2149,7 @@ DEF(p_type_of_kind)
 	/* (%kind x) -> keyword naming the object kind */
 	static const char *names[] = {":CONS", ":SYMBOL", ":INTEGER", ":FLOAT", ":STRING",
 				      ":CHARACTER", ":FUNCTION", ":FUNCTION", ":VECTOR", ":STRUCT",
-				      ":HASH-TABLE", ":STREAM"};
+				      ":HASH-TABLE", ":STREAM", ":PACKAGE"};
 	L x = A0;
 	if (x == NIL)
 		return intern(":NULL");
@@ -2154,6 +2274,17 @@ void builtins_init(void)
 	defprim("BOUNDP", p_boundp, 1, 1);
 	defprim("MAKUNBOUND", p_makunbound, 1, 1);
 	defprim("INTERN", p_intern, 1, 2);
+	defprim("FIND-SYMBOL", p_find_symbol, 1, 2);
+	defprim("FIND-PACKAGE", p_find_package, 1, 1);
+	defprim("PACKAGE-NAME", p_package_name, 1, 1);
+	defprim("PACKAGEP", p_packagep, 1, 1);
+	defprim("LIST-ALL-PACKAGES", p_list_all_packages, 0, 0);
+	defprim("SYMBOL-PACKAGE", p_symbol_package, 1, 1);
+	defprim("EXPORT", p_export, 1, 2);
+	defprim("IMPORT", p_import, 1, 2);
+	defprim("USE-PACKAGE", p_use_package, 1, 2);
+	defprim("PACKAGE-USE-LIST", p_package_use_list, 1, 1);
+	defprim("%DEFPACKAGE", p_defpackage, 6, 6);
 	defprim("MAKE-SYMBOL", p_make_symbol, 1, 1);
 	defprim("GENSYM", p_gensym, 0, 1);
 	defprim("GET", p_get, 2, 3);

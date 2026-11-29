@@ -14,7 +14,7 @@ ctil_golden(reader_basic --read ${CMAKE_CURRENT_SOURCE_DIR}/reader/basic.lisp
 # Evaluator tests: golden output, plus the same file run through ECL when it
 # is installed (ECL is the reference Common Lisp; ctil must agree with it).
 find_program(LPS3_ECL ecl)
-foreach(t basic)
+foreach(t basic package)
     ctil_golden(eval_${t} --eval ${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.lisp
         ${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.out)
     if(LPS3_ECL)

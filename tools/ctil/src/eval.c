@@ -139,9 +139,11 @@ L fn_name_sym(L name)
 	if (SYMBOLP(name))
 		return name;
 	if (CONSP(name) && CAR(name) == S_SETF && CONSP(CDR(name)) && SYMBOLP(CAR(CDR(name)))) {
+		/* (setf x) names a symbol in x's own package */
 		char buf[512];
-		snprintf(buf, sizeof buf, "(SETF %s)", CAR(CDR(name))->u.s.name);
-		return intern(buf);
+		L x = CAR(CDR(name));
+		snprintf(buf, sizeof buf, "(SETF %s)", x->u.s.name);
+		return pkg_intern(x->u.s.home ? x->u.s.home : pkg_cl, buf, strlen(buf));
 	}
 	ctil_error(name, "invalid function name");
 }
@@ -1004,11 +1006,34 @@ L eval_toplevel(L form)
 	return r;
 }
 
+/* LOAD binds *PACKAGE*: an IN-PACKAGE stays within its file. Forms are read
+ * one at a time, so IN-PACKAGE affects how the rest of the file reads. */
 void load_file(const char *path)
 {
-	L forms = read_file(path);
-	for (; CONSP(forms); forms = CDR(forms))
-		eval_toplevel(CAR(forms));
+	L pk = intern("*PACKAGE*"), saved = pk->u.s.value;
+	FILE *f = fopen(path, "rb");
+	char *buf;
+	long sz;
+	reader r;
+	L x;
+	int id;
+	if (!f)
+		ctil_error(NULL, "cannot open %s", path);
+	fseek(f, 0, SEEK_END);
+	sz = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	buf = malloc((size_t)sz + 1);
+	if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
+		fclose(f);
+		ctil_error(NULL, "cannot read %s", path);
+	}
+	fclose(f);
+	id = ctil_add_file(path);
+	reader_init(&r, buf, (size_t)sz, id);
+	while (read_form(&r, &x))
+		eval_toplevel(x);
+	free(buf);
+	pk->u.s.value = saved;
 }
 
 static L specop(const char *name)
@@ -1083,6 +1108,12 @@ static L p_destructure_values(L args, L form)
 	return out;
 }
 
+static L p_fn_name_sym(L args, L form)
+{
+	(void)form;
+	return fn_name_sym(car(args));
+}
+
 static void eval_roots(void)
 {
 	size_t i;
@@ -1096,6 +1127,7 @@ void eval_prims_init(void);
 void eval_prims_init(void)
 {
 	defprim("%DESTRUCTURE-VALUES", p_destructure_values, 3, 3);
+	defprim("%FN-NAME-SYM", p_fn_name_sym, 1, 1);
 	gc_root(&mv_list);
 	gc_root(&pending_val);
 	gc_root(&cur_call_form);
