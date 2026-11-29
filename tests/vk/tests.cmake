@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Vulkan as an ISA: registry tables, layouts, the abstract graphics state,
+# command semantics and the run-time emitter, through ctil and ECL.
+set(vk_dir ${CMAKE_CURRENT_LIST_DIR})
+lps3_ecl_test(vk_registry ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/registry.lisp)
+
+# the committed src/target/vk/gen against a fresh run of the generator
+if(LPS3_REGEN AND TARGET vkgen)
+    add_test(NAME vk_gen_fresh
+        COMMAND ${CMAKE_COMMAND} -DVKGEN=$<TARGET_FILE:vkgen> "-DARGS=${LPS3_VKGEN_ARGS}"
+            -DXML=${LPS3_VK_REGISTRY} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vkgen
+            -DREF=${PROJECT_SOURCE_DIR}/src/target/vk/gen -P ${vk_dir}/regen.cmake)
+endif()
+
+# struct layouts against the C compiler: the registry's own headers under
+# LPS3_REGEN, else an installed vulkan/vulkan.h
+if(LPS3_VK_INCLUDE)
+    set(LPS3_VULKAN_INCLUDE ${LPS3_VK_INCLUDE})
+else()
+    find_path(LPS3_VULKAN_INCLUDE vulkan/vulkan.h)
+endif()
+if(LPS3_VULKAN_INCLUDE)
+    add_test(NAME vk_layout
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER}
+            -DVKINC=${LPS3_VULKAN_INCLUDE} "-DINPUT=${LPS3_CORE};${LPS3_VK};${vk_dir}/layout.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklayout -P ${vk_dir}/layout.cmake)
+endif()

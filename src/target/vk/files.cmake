@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+list(APPEND LPS3_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/registry.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/enums.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/types.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/structs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/cmds.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/dynstate.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/layout.lisp)

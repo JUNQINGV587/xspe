@@ -10,5 +10,14 @@
         "package": "SPIRV-Headers",
         "repo": "KhronosGroup/SPIRV-Headers",
         "version": "496543121ce6419f23d6fa5d7194ba66c36212d2"
+    },
+    "vulkan-headers": {
+        "bundled": true,
+        "find_args": "NAMES VulkanHeaders CONFIG",
+        "hash": "8298006f8c926bf6f662c6eaddd14d5fcba5f192e6a3fdd1543449a971b50c74c05ca714ff50b12047bd274527c477f004114239de9da061c2964afa977616ae",
+        "min_version": "1.4.367",
+        "package": "Vulkan-Headers",
+        "repo": "KhronosGroup/Vulkan-Headers",
+        "version": "v1.4.367"
     }
 }
