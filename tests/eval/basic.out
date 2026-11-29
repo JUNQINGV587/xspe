@@ -85,3 +85,4 @@ make-string "aaa" 1
 probe NIL open NIL
 coerce 42
 return-from POS NEG
+((A 1) (B 2) (C 3))

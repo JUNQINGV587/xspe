@@ -105,3 +105,4 @@
 (format t "coerce ~A~%" (funcall (coerce '(lambda (x) (* x 2)) 'function) 21))
 (defun early (x) (when (> x 0) (return-from early :pos)) :neg)
 (format t "return-from ~A ~A~%" (early 1) (early -1))
+(format t "~A~%" (loop for (k v) on (list :a 1 :b 2 :c 3) by (function cddr) collect (list k v)))
