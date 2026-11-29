@@ -22,7 +22,12 @@
   (pc 0 :type (unsigned-byte 64))       ; address of the instruction being executed
   (npc 0 :type (unsigned-byte 64))      ; address of the next instruction
   (reserve-addr 0 :type (unsigned-byte 64))   ; lwarx/ldarx reservation
-  (reserve-valid 0 :type (unsigned-byte 1)))
+  (reserve-valid 0 :type (unsigned-byte 1))
+  ;; added by src/ppu (not part of the HLE contract above)
+  (reserve-data 0 :type (unsigned-byte 64))   ; value loaded by lwarx/ldarx
+  (vrsave 0 :type (unsigned-byte 32))
+  (exc 0 :type (unsigned-byte 8))       ; pending exception, see util.lisp
+  (fpx 0 :type (unsigned-byte 8)))      ; scratch: flags of the last soft-float op
 
 ;; The PPU's sc instruction calls (lv2-syscall cpu), which src/hle defines:
 ;; it reads the syscall number from r11 and arguments from r3..r10, and
