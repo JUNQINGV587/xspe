@@ -725,6 +725,10 @@
 (%defun cddr (x) (cdr (cdr x)))
 (%defun caddr (x) (car (cdr (cdr x))))
 (%defun cdddr (x) (cdr (cdr (cdr x))))
+(%defun cddddr (x) (cdr (cdr (cdr (cdr x)))))
+(%defun caaar (x) (car (car (car x))))
+(%defun cdaar (x) (cdr (car (car x))))
+(%defun cddadr (x) (cdr (cdr (car (cdr x)))))
 (%defun cadddr (x) (car (cdr (cdr (cdr x)))))
 (%defun caadr (x) (car (car (cdr x))))
 (%defun cddar (x) (cdr (cdr (car x))))
@@ -930,6 +934,13 @@
   (let ((tf (%test-fn test test-not)))
     (position-if (lambda (x) (funcall tf item x)) seq :key key :start start :end end :from-end from-end)))
 
+(%defun count-if-not (pred seq &rest keys)
+  (apply #'count-if (lambda (x) (not (funcall pred x))) seq keys))
+
+(%defun make-string (n &key initial-element element-type)
+  (declare (ignore element-type))
+  (%make-string n initial-element))
+
 (%defun count-if (pred seq &key key (start 0) end)
   (let ((n 0) (kf (%key-fn key)))
     (dolist (x (%subrange seq start end) n) (when (funcall pred (funcall kf x)) (incf n)))))
@@ -1100,9 +1111,12 @@
      ,@body
      (get-output-stream-string ,var)))
 
-(defmacro with-open-file ((var path &key (direction :input) element-type if-exists if-does-not-exist) &body body)
-  (declare (ignore if-exists if-does-not-exist))
-  `(let ((,var (%open ,path ,(eq direction :output) ',element-type)))
+(defmacro with-open-file ((var path &key (direction :input) element-type if-exists
+                                (if-does-not-exist nil idne-p))
+                          &body body)
+  (declare (ignore if-exists))
+  `(let ((,var (%open ,path ,(eq direction :output) ',element-type
+                      ,(and idne-p (null if-does-not-exist)))))
      (unwind-protect (progn ,@body) (close ,var))))
 
 ;;; ---- numbers -------------------------------------------------------------------------------
@@ -1207,7 +1221,9 @@
 
 (%defun coerce (x type)
   (let ((type (%expand-type type)))
-    (cond ((typep x type) x)
+    (cond ((and (eq type 'function) (consp x) (eq (car x) 'lambda)) (eval (list 'function x)))
+          ((and (eq type 'function) (symbolp x)) (symbol-function x))
+          ((typep x type) x)
           ((member type '(list cons)) (%seq-list x))
           ((member type '(string simple-string)) (%chars-to-string (%seq-list x)))
           ((member type '(vector simple-vector)) (%list-to-vector (%seq-list x)))

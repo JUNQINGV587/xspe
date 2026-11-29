@@ -934,9 +934,13 @@ L eval(L form, L env, L fenv)
 		else if (op == S_QUASI)
 			r = qq_expand_eval(car(CDR(form)), env, fenv, 1);
 		else if (op == S_DEFUN_) {
-			/* (%defun name lambda-list body...) */
+			/* (%defun name lambda-list body...): the body is in an implicit
+			 * block named by the function (as with defun) */
 			L name = fn_name_sym(car(CDR(form)));
-			L clo = mk_closure(name, car(CDR(CDR(form))), CDR(CDR(CDR(form))), env, fenv);
+			L decls, doc, body = parse_body(CDR(CDR(CDR(form))), &decls, &doc);
+			L bname = SYMBOLP(car(CDR(form))) ? car(CDR(form)) : car(CDR(car(CDR(form))));
+			L clo = mk_closure(name, car(CDR(CDR(form))),
+					   append2(decls, list1(cons(S_BLOCK, cons(bname, body)))), env, fenv);
 			name->u.s.fn = clo;
 			name->u.s.flags = (name->u.s.flags | SF_FBOUND) & ~SF_MACRO;
 			r = name;

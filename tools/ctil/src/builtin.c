@@ -1006,9 +1006,14 @@ DEF(p_set_char)
 
 DEF(p_string)
 {
-	const char *s = str_arg(A0, form);
+	const char *s;
 	if (STRP(A0))
 		return A0;
+	if (A0->kind == K_CHR) {
+		char c = (char)A0->u.ch;
+		return mk_str(&c, 1);
+	}
+	s = str_arg(A0, form);
 	return mk_str(s, strlen(s));
 }
 
@@ -1049,10 +1054,11 @@ DEF(p_string_lt)
 
 DEF(p_make_string)
 {
+	/* (%make-string n initial-char) */
 	int n = small_int(A0, form);
 	char *buf = malloc((size_t)n + 1);
 	L r;
-	memset(buf, ' ', (size_t)n);
+	memset(buf, CDR(args) != NIL && A1 != NIL ? A1->u.ch : ' ', (size_t)n);
 	r = mk_str(buf, (size_t)n);
 	free(buf);
 	return r;
@@ -1723,12 +1729,15 @@ DEF(p_finish_output)
 	return NIL;
 }
 
-/* binary/text files: (%open path output-p binary-p) */
+/* binary/text files: (%open path output-p binary-p &optional missing-ok);
+ * with missing-ok a missing input file gives NIL */
 DEF(p_open)
 {
 	const char *path = str_arg(A0, form);
 	FILE *f = fopen(path, A1 != NIL ? "wb" : "rb");
 	L o;
+	if (!f && A1 == NIL && car(cdr(cdr(cdr(args)))) != NIL)
+		return NIL;
 	if (!f)
 		ctil_error(form, "cannot open %s", path);
 	o = mk_string_stream(A1 == NIL, NULL, 0);
@@ -1736,8 +1745,20 @@ DEF(p_open)
 	return o;
 }
 
+DEF(p_probe_file)
+{
+	const char *path = str_arg(A0, form);
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return NIL;
+	fclose(f);
+	return A0;
+}
+
 DEF(p_close)
 {
+	if (A0 == NIL)
+		return NIL;
 	if (A0->kind == K_STREAM && A0->u.sm.f && A0->u.sm.f != stdout) {
 		fclose(A0->u.sm.f);
 		A0->u.sm.f = NULL;
@@ -2314,7 +2335,7 @@ void builtins_init(void)
 	defprim("STRING=", p_string_eq, 2, 2);
 	defprim("STRING-EQUAL", p_string_equal, 2, 2);
 	defprim("STRING<", p_string_lt, 2, 2);
-	defprim("MAKE-STRING", p_make_string, 1, 1);
+	defprim("%MAKE-STRING", p_make_string, 1, 2);
 	defprim("%PARSE-INTEGER", p_parse_integer, 5, 5);
 	defprim("PRIN1-TO-STRING", p_prin1_to_string, 1, 1);
 	defprim("PRINC-TO-STRING", p_princ_to_string, 1, 1);
@@ -2354,7 +2375,8 @@ void builtins_init(void)
 	defprim("PRINT", p_print, 1, 2);
 	defprim("FINISH-OUTPUT", p_finish_output, 0, 1);
 	defprim("FORCE-OUTPUT", p_finish_output, 0, 1);
-	defprim("%OPEN", p_open, 3, 3);
+	defprim("%OPEN", p_open, 3, 4);
+	defprim("PROBE-FILE", p_probe_file, 1, 1);
 	defprim("CLOSE", p_close, 1, 1);
 	defprim("WRITE-BYTE", p_write_byte, 2, 2);
 	defprim("READ-BYTE", p_read_byte, 1, 3);

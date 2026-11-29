@@ -80,3 +80,8 @@ vector #(0 5 0) 3
 char A 7
 the end
 keywords FOO :FOO BAR BAZ QUX
+reduce empty 0 count-if-not 2 cddddr (5)
+make-string "aaa" 1
+probe NIL open NIL
+coerce 42
+return-from POS NEG

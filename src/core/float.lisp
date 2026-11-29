@@ -7,6 +7,10 @@
 
 (in-package :lps3)
 
+;; IEEE 754 without traps, as ctil and the C it emits compute: overflow gives
+;; an infinity, invalid operations a NaN (ECL traps by default)
+#+ecl (eval-when (:compile-toplevel :load-toplevel :execute) (ext:trap-fpe t nil))
+
 (defun f32-bits (x)
   "the IEEE single bits of X, as (unsigned-byte 32)"
   #+ctil (%float-bits (float x 1.0))
