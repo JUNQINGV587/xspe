@@ -13,6 +13,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#if defined(__GNUC__)
+__attribute__((noreturn))
+#endif
 void lps3_trap(const char *what, const char *where);
 
 #ifdef LPS3_UNCHECKED
@@ -563,6 +566,56 @@ LPS3_INLINE lps3_u128 lps3_div128(lps3_u128 a, lps3_u128 b, int sgn, int kind, c
 		}
 	}
 	return kind >= 3 ? r : q;
+}
+
+/* (ldb (byte s p) x) of a signed 64-bit x with a run-time size: exact for
+ * s <= 64 (a larger size of a negative x needs more than 64 bits) */
+LPS3_INLINE uint64_t lps3_ldb_s(int64_t x, uint64_t s, uint64_t p, const char *w)
+{
+	LPS3_CHECK(s <= 64 || lps3_sar(x, p) >= 0, "LDB result exceeds 64 bits", w);
+	return (uint64_t)lps3_sar(x, p) & lps3_mask(s >= 64 ? 64 : (unsigned)s);
+}
+
+/* the same for a signed 128-bit x */
+LPS3_INLINE lps3_u128 lps3_ldb_s128(lps3_u128 x, uint64_t s, uint64_t p, const char *w)
+{
+	lps3_u128 v = lps3_sar128(x, p);
+	LPS3_CHECK(s <= 128 || !lps3_neg128p(v), "LDB result exceeds 128 bits", w);
+	return lps3_low128(v, s >= 128 ? 128 : (unsigned)s);
+}
+
+/* a 128-bit value (signed or not) converted to a 128-bit type of the given
+ * signedness and width: checked to be representable */
+LPS3_INLINE lps3_u128 lps3_fit128(lps3_u128 v, int src_signed, int tgt_signed, unsigned bits, const char *w)
+{
+	int neg = src_signed && lps3_neg128p(v);
+	if (neg) {
+		LPS3_CHECK(tgt_signed && lps3_eq128(lps3_sext128(v, bits), v), "value out of range", w);
+	} else {
+		unsigned room = bits - (tgt_signed ? 1u : 0u);
+		LPS3_CHECK(!lps3_neg128p(v) || !src_signed, "value out of range", w);
+		LPS3_CHECK(room >= 128 || lps3_eq128(lps3_low128(v, room), v), "value out of range", w);
+	}
+	return v;
+}
+
+/* (dpb v (byte s p) x) with a run-time position, in 64 bits: checked that
+ * the field (when v is not 0) lies within them */
+LPS3_INLINE uint64_t lps3_dpb_var(uint64_t x, uint64_t v, unsigned s, uint64_t p, const char *w)
+{
+	uint64_t m = lps3_mask(s);
+	LPS3_CHECK(p + s <= 64 || (v & m) == 0, "DPB beyond 64 bits", w);
+	if (p >= 64)
+		return x;
+	return (x & ~(m << p)) | ((v & m) << p);
+}
+
+LPS3_INLINE lps3_u128 lps3_dpb128_var(lps3_u128 x, uint64_t v, unsigned s, uint64_t p, const char *w)
+{
+	LPS3_CHECK(p + s <= 128 || (v & lps3_mask(s)) == 0, "DPB beyond 128 bits", w);
+	if (p >= 128)
+		return x;
+	return lps3_dpb128(x, lps3_from64(v), s, (unsigned)p);
 }
 
 /* ---- bounds ------------------------------------------------------------------ */

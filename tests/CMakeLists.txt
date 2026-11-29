@@ -61,3 +61,4 @@ lps3_lower_test(vec ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/vec.lisp)
 # Everything at once (the packages keep the areas apart).
 lps3_ecl_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
 lps3_lower_test(spu ${LPS3_CORE} ${LPS3_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spu.lisp)
+lps3_lower_test(ppu ${LPS3_CORE} ${LPS3_PPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ppu.lisp)

@@ -781,11 +781,9 @@ static char *conv(fctx *c, cv v, lt *t, L form)
 		need_int(v, form);
 		if (is_wide_t(t)) {
 			int fits = t->sgn == v.t->sgn ? v.t->bits <= t->bits : (!v.t->sgn && v.t->bits < t->bits);
-			if (!fits && v.t->sgn && !t->sgn)
-				ctil_error(form, "a signed value stored as unsigned 128-bit: wrap it");
-			if (is_wide(v))
-				return fits ? v.e : fmt("lps3_low128(%s, %d)", v.e, t->bits);
-			return to128(v);
+			if (fits)
+				return to128(v);
+			return fmt("lps3_fit128(%s, %d, %d, %d, %s)", to128(v), v.t->sgn, t->sgn, t->bits, where(form));
 		}
 		if (is_wide(v)) {
 			if (v.t->sgn)
@@ -1244,6 +1242,8 @@ static char *lw_mod(fctx *c, L form, int n)
 				return fmt("(%s >> %d)", lw_mod(c, x, n - sh), -sh);
 			{
 				cv xv = need_int(lw(c, x, 1), form);
+				if (is_wide(xv))
+					return fmt("lps3_lo64(%s(%s, %d))", xv.t->sgn ? "lps3_sar128" : "lps3_shr128", xv.e, -sh);
 				if (xv.t->sgn)
 					return fmt("((uint64_t)lps3_sar((int64_t)(%s), %d))", xv.e, -sh);
 				return fmt("((uint64_t)lps3_shr((uint64_t)(%s), %d))", xv.e, -sh);
@@ -1267,6 +1267,8 @@ static char *lw_mod(fctx *c, L form, int n)
 	if (sym_is(op, "LDB")) {
 		int s, p;
 		L x = car(CDR(CDR(form)));
+		if (const_bytespec(c, car(CDR(form)), &s, &p) && (p < 0 || s < 0))
+			return fmt("(lps3_trap(\"negative byte specifier\", %s), UINT64_C(0))", where(form));
 		if (const_bytespec(c, car(CDR(form)), &s, &p)) {
 			int keep = s < n ? s : n, m = p + keep;
 			char *e;
@@ -1297,6 +1299,8 @@ static char *lw_mod(fctx *c, L form, int n)
 	}
 	if (sym_is(op, "DPB")) {
 		int s, p;
+		if (const_bytespec(c, car(CDR(CDR(form))), &s, &p) && (p < 0 || s < 0))
+			return fmt("(lps3_trap(\"negative byte specifier\", %s), UINT64_C(0))", where(form));
 		if (const_bytespec(c, car(CDR(CDR(form))), &s, &p) && p < 64) {
 			char *nw = lw_mod(c, car(CDR(form)), n);
 			char *x = lw_mod(c, car(CDR(CDR(CDR(form)))), n);
@@ -1408,6 +1412,8 @@ static char *lw_mod128(fctx *c, L form, int n)
 	}
 	if (sym_is(op, "LDB")) {
 		int sz, p;
+		if (const_bytespec(c, car(CDR(form)), &sz, &p) && (p < 0 || sz < 0))
+			return fmt("(lps3_trap(\"negative byte specifier\", %s), lps3_mk128(0, 0))", where(form));
 		if (const_bytespec(c, car(CDR(form)), &sz, &p)) {
 			int keep = sz < n ? sz : n, m = p + keep;
 			char *e;
@@ -1467,10 +1473,28 @@ static char *cmp2(cv a, cv b, const char *op, L form)
 		char *x, *y;
 		int sg = a.t->sgn || b.t->sgn;
 		const char *lt = sg ? "lps3_lts128" : "lps3_lt128";
-		if (sg && ((!a.t->sgn && a.t->bits >= 128) || (!b.t->sgn && b.t->bits >= 128)))
-			ctil_error(form, "comparing a signed value with a 128-bit unsigned value is not supported");
 		x = to128(a);
 		y = to128(b);
+		if (sg && ((!a.t->sgn && a.t->bits >= 128) || (!b.t->sgn && b.t->bits >= 128))) {
+			/* a signed value against an unsigned one that may have bit 127
+			 * set: a negative value is below it, else compare unsigned */
+			int a_signed = a.t->sgn;
+			const char *s = a_signed ? x : y, *u = a_signed ? y : x;
+			const char *rel = op;
+			if (!a_signed) /* rewrite u OP s as s OP' u */
+				rel = !strcmp(op, "<") ? ">" : !strcmp(op, ">") ? "<" : !strcmp(op, "<=") ? ">=" : !strcmp(op, ">=") ? "<=" : op;
+			if (!strcmp(rel, "=="))
+				return fmt("(!lps3_neg128p(%s) && lps3_eq128(%s, %s))", s, s, u);
+			if (!strcmp(rel, "!="))
+				return fmt("(lps3_neg128p(%s) || !lps3_eq128(%s, %s))", s, s, u);
+			if (!strcmp(rel, "<"))
+				return fmt("(lps3_neg128p(%s) || lps3_lt128(%s, %s))", s, s, u);
+			if (!strcmp(rel, "<="))
+				return fmt("(lps3_neg128p(%s) || !lps3_lt128(%s, %s))", s, u, s);
+			if (!strcmp(rel, ">"))
+				return fmt("(!lps3_neg128p(%s) && lps3_lt128(%s, %s))", s, u, s);
+			return fmt("(!lps3_neg128p(%s) && !lps3_lt128(%s, %s))", s, s, u);
+		}
 		if (!strcmp(op, "=="))
 			return fmt("lps3_eq128(%s, %s)", x, y);
 		if (!strcmp(op, "!="))
@@ -2585,8 +2609,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	if (!strcmp(n, "LOGNOT")) {
 		cv v = need_int(lw(c, car(a), 1), form);
 		if (is_wide(v) || (!v.t->sgn && v.t->bits >= 64)) {
-			if (!v.t->sgn && v.t->bits >= 128)
-				ctil_error(form, "LOGNOT of a 128-bit unsigned value needs a modular context (wrap 128 ...)");
+			if (!v.t->sgn && v.t->bits >= 128) /* exact when below 2^127 */
+				return CV(fmt("lps3_not128(lps3_u2s128(%s, %s))", v.e, where(form)), lt_int(1, 128));
 			return CV(fmt("lps3_not128(%s)", to128(v)), lt_int(1, v.t->sgn ? v.t->bits : v.t->bits + 1));
 		}
 		if (v.t->sgn)
@@ -2640,6 +2664,28 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			return CV(fmt("lps3_shr((uint64_t)(%s), %d)", x.e, -k), lt_int(0, x.t->bits + k < 1 ? 1 : x.t->bits + k));
 		}
 		{
+			/* a run-time count of known unsigned width b shifts left by at
+			 * most 2^b - 1: the result width is bounded */
+			cv kv = need_int(lw(c, car(CDR(a)), 1), form);
+			char *t;
+			if (!kv.t->sgn && kv.t->bits <= 7 && !is_wide(x)) {
+				int maxsh = (1 << kv.t->bits) - 1, bits = x.t->bits + maxsh;
+				if (bits <= 64 && !x.t->sgn)
+					return CV(fmt("((uint64_t)(%s) << (uint64_t)(%s))", x.e, kv.e), lt_int(0, bits));
+				if (bits <= 64)
+					return CV(fmt("((int64_t)((uint64_t)(int64_t)(%s) << (uint64_t)(%s)))", x.e, kv.e), lt_int(1, bits));
+				if (bits <= 128)
+					return CV(fmt("lps3_shl128(%s, (uint64_t)(%s))", to128(x), kv.e), lt_int(x.t->sgn, bits));
+			}
+			/* otherwise the exact result may need up to 128 bits */
+			t = newtmp(c, "k");
+			x = materialise(c, x);
+			emit(c, "int64_t %s = (int64_t)(%s);", t, kv.t->sgn ? cnt64(kv, form) : to_dom(kv, 1, form));
+			return CV(fmt("(%s <= 0 ? %s(%s, (uint64_t)-%s) : lps3_shl128_chk(%s, (uint64_t)%s, 128, %s))", t,
+				      x.t->sgn ? "lps3_sar128" : "lps3_shr128", to128(x), t, to128(x), t, where(form)),
+				  lt_int(x.t->sgn, 128));
+		}
+		{
 			cv kv = need_int(lw(c, car(CDR(a)), 1), form);
 			kv.e = cnt64(kv, form);
 			return CV(fmt("%s((%s)(%s), (int64_t)(%s), %s)", x.t->sgn ? "lps3_ash_s" : "lps3_ash_u", dom(x.t->sgn),
@@ -2649,6 +2695,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	}
 	if (!strcmp(n, "LDB")) {
 		int s, p;
+		if (const_bytespec(c, car(a), &s, &p) && (p < 0 || s < 0))
+			return CV(fmt("(lps3_trap(\"negative byte specifier\", %s), UINT64_C(0))", where(form)), lt_int(0, 1));
 		if (const_bytespec(c, car(a), &s, &p) && s <= 64) {
 			char *e = lw_mod(c, form, s);
 			return CV(s < 64 ? fmt("(%s & %s)", e, mask_lit(s)) : e, lt_int(0, s));
@@ -2670,10 +2718,39 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				return CV(fmt("(%s & %s)", sh, mask_lit(s)), lt_int(0, s));
 			}
 		}
-		ctil_error(form, "LDB needs a constant byte size of at most 64 bits");
+		{
+			/* (ldb (byte s p) x) with a run-time size */
+			L bs = mexpand(car(a), c->fenv);
+			if (CONSP(bs) && sym_is(CAR(bs), "BYTE")) {
+				cv sv = need_int(lw(c, car(CDR(bs)), 1), form);
+				cv pv, xv;
+				sv = materialise(c, sv);
+				pv = need_int(lw(c, car(CDR(CDR(bs))), 1), form);
+				pv = materialise(c, pv);
+				xv = need_int(lw(c, car(CDR(a)), 1), form);
+				sv.e = cnt64(sv, form);
+				pv.e = cnt64(pv, form);
+				if (is_wide(xv) && !xv.t->sgn)
+					return CV(fmt("lps3_low128(lps3_shr128(%s, (uint64_t)(%s)), (unsigned)((uint64_t)(%s) > 128 ? 128 : (uint64_t)(%s)))",
+						      xv.e, pv.e, sv.e, sv.e),
+						  lt_int(0, xv.t->bits));
+				if (is_wide(xv))
+					return CV(fmt("lps3_ldb_s128(%s, (uint64_t)(%s), (uint64_t)(%s), %s)", xv.e, sv.e, pv.e, where(form)),
+						  lt_int(0, 128));
+				if (!xv.t->sgn)
+					return CV(fmt("(lps3_shr((uint64_t)(%s), (uint64_t)(%s)) & lps3_mask((uint64_t)(%s) > 64 ? 64 : (unsigned)(%s)))",
+						      xv.e, pv.e, sv.e, sv.e),
+						  lt_int(0, xv.t->bits));
+				return CV(fmt("lps3_ldb_s((int64_t)(%s), (uint64_t)(%s), (uint64_t)(%s), %s)", xv.e, sv.e, pv.e, where(form)),
+					  lt_int(0, 64));
+			}
+		}
+		ctil_error(form, "LDB needs a byte specifier");
 	}
 	if (!strcmp(n, "DPB")) {
 		int s, p;
+		if (const_bytespec(c, car(CDR(a)), &s, &p) && (p < 0 || s < 0))
+			return CV(fmt("(lps3_trap(\"negative byte specifier\", %s), UINT64_C(0))", where(form)), lt_int(0, 1));
 		if (const_bytespec(c, car(CDR(a)), &s, &p) && p + s <= 128) {
 			cv x0 = need_int(lw(c, car(CDR(CDR(a))), 1), form);
 			if (!x0.t->sgn && (is_wide(x0) || p + s > 64)) {
@@ -2695,7 +2772,29 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				e = fmt("((int64_t)%s)", e);
 			return CV(e, lt_int(x.t->sgn, bits));
 		}
-		ctil_error(form, "DPB needs a constant byte specifier within 64 bits");
+		{
+			/* constant size, run-time position */
+			L bs = mexpand(car(CDR(a)), c->fenv);
+			if (CONSP(bs) && sym_is(CAR(bs), "BYTE") && const_small(c, car(CDR(bs)), &s) && s <= 64) {
+				char *nw = lw_mod(c, car(a), s);
+				cv pv, x;
+				char *t = newtmp(c, "m");
+				emit(c, "uint64_t %s = %s;", t, nw);
+				pv = need_int(lw(c, car(CDR(CDR(bs))), 1), form);
+				pv = materialise(c, pv);
+				x = need_int(lw(c, car(CDR(CDR(a))), 1), form);
+				if (is_wide(x) && !x.t->sgn)
+					return CV(fmt("lps3_dpb128_var(%s, %s, %d, (uint64_t)(%s), %s)", x.e, t, s, cnt64(pv, form),
+						      where(form)),
+						  lt_int(0, 128));
+				if (is_wide(x) || x.t->sgn)
+					ctil_error(form, "DPB with a run-time position into a signed value");
+				return CV(fmt("lps3_dpb_var((uint64_t)(%s), %s, %d, (uint64_t)(%s), %s)", x.e, t, s, cnt64(pv, form),
+					      where(form)),
+					  lt_int(0, 64));
+			}
+		}
+		ctil_error(form, "DPB needs a byte specifier of constant size");
 	}
 	if (!strcmp(n, "LOGBITP")) {
 		int k;

@@ -18,6 +18,9 @@ void ctil_host_write_udec(uint64_t x);
 void ctil_host_write_hex(uint64_t x, uint8_t digits);
 void ctil_host_newline(void);
 
+/* the PPU timebase (src/ppu/branch.lisp): 79.8 MHz, monotonic */
+uint64_t ctil_host_timebase(void);
+
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *lps3_mem;
 

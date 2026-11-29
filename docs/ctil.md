@@ -40,31 +40,52 @@ ctil --emit OUT.c [-P PRELUDE] [-R unix,...] FILE...
 
 ## Lowering
 
-* Integer typing is exact. Each expression gets `(unsigned-byte N)` or
-  `(signed-byte N)`. Arithmetic under `(ldb (byte N P) ...)` or
-  `(logand mask ...)` is lowered as wrapping C arithmetic. Other arithmetic
-  that may exceed 64 bits becomes a checked operation that traps
-  (`ps3rt.h`).
-* Functions are specialized for the argument types at their call sites.
-* Values computed at compile time (`defvar` initial values, constants) are
-  emitted as static C data.
-* Struct and array values are pointers to their storage; struct and array
+Every function reachable from the `define-entry` entries is lowered to C99,
+specialised for the types of its arguments.
+
+### Integers: exact, or trap
+
+* Each integer expression has an exact type `(unsigned-byte N)` or
+  `(signed-byte N)`.
+* Up to 64 bits a value is a C integer. From 65 to 128 bits (either sign) it
+  is an `lps3_u128`, two's complement for signed types. That covers v128
+  registers, `(+ u64 u64)`, 64x64 products and soft-float mantissas.
+* Under `(ldb (byte N P) ...)`, `(logand MASK ...)`, `wrap` and
+  `(the (unsigned-byte N) ...)`, the operands of `+ - * logand logior logxor
+  lognot ash` are computed modulo 2^N, in 64 or 128 bits.
+* An exact result whose inferred width exceeds 128 bits is computed with
+  checked 128-bit operations. Narrowing a value into a smaller variable,
+  slot or parameter is checked too. Checks trap only on a real overflow,
+  where a safe CL signals an error; `LPS3_UNCHECKED` removes them.
+* `(the (signed-byte N) x)` and `(the (unsigned-byte N) x)` are trusted, as
+  SBCL trusts them at safety 0. This is how `sext` stays cheap.
+* Shifts by a run-time count whose type is small (a 5-bit field, say) get
+  a bounded result width. `ldb`/`dpb` accept run-time positions and sizes,
+  checked to stay within 64 or 128 bits.
+
+### Partial evaluation
+
+* Constant arguments specialise the callee (at most 8 specialisations per
+  function). Variables bound to constants and never assigned are
+  propagated. Arithmetic on constants is folded. A test known at compile
+  time lowers only its live branch.
+* Closures remember the package they were defined in, and macros in their
+  bodies expand with `*package*` bound to it, as if compiled with their file.
+
+### Data and control
+
+* Struct and array values are pointers to their storage. Struct and array
   slots are embedded, so they cannot be replaced at run time. A struct with
   `:include` embeds its parent as the first member `base`.
-* Types of `let` variables and `block` results grow until a fixpoint. An
-  integer variable that keeps growing is widened to 64 bits. Expansions are
-  memoised per form so that each pass sees the same forms.
-* `&optional` and `&key` arguments are resolved at the call site.
-* `(the (unsigned-byte N) x)` and `(the (signed-byte N) x)` compute `x`
-  modulo 2^N: the assertion is trusted, as SBCL trusts it at safety 0. This
-  is how `sext` stays cheap.
-* A function whose value is always `nil` becomes a C `void` function.
-* Unsigned values of 65 to 128 bits (v128 and exact wide results such as
-  `(+ u64 u64)`) are `lps3_u128`; `wrap 128` and `ldb` over them are modular.
-* Integer variables bound to constants and never assigned are propagated,
-  and arithmetic on constants is folded (so `lane` positions are constant).
-* Not yet: multiple values, closures, `flet`
-  and `labels`, special bindings, `catch`/`throw`/`unwind-protect`.
+* Globals (`defvar`/`defparameter`) become C data initialised from their
+  compile-time values (trailing zeros left implicit).
+* The types of `let` variables and `block` results grow to a fixpoint. A
+  variable that keeps growing is widened to 64 (or 128) bits and frozen.
+  Expansions are memoised per form, so each pass sees the same forms.
+* `&optional`/`&key` are resolved at the call site. A function whose value
+  is always `nil` becomes `void`.
+* Not yet: multiple values, closures as values, `flet`/`labels`, special
+  bindings, `catch`/`throw`/`unwind-protect`.
 
 ### Resolutes
 
