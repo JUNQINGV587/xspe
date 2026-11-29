@@ -24,8 +24,9 @@ All 199 SPU ISA 1.2 instructions (every opcode the SPU decoder knows) have a
   preferred slot; the halfword preferred slot is halfword lane 1 (bytes 2-3).
   Semantics use `vmap`/`vlanes`/`lane`/`vsplat` and the `bits.lisp` forms.
   Results that go only to the preferred slot are `(pref32 x)` (0 elsewhere).
-* **Shift counts** that reach the lane width are an explicit test
-  (`(if (< n 32) (wrap 32 (ash x n)) 0)`), never left to host behaviour.
+* **Shifts** are exact integer shifts cut to the lane width
+  (`(wrap 32 (ash x n))`, `(ash x (- n))`): counts that reach the width give
+  0 (or the sign fill), whatever a host does with oversized shifts.
 * **Local store**: every address wraps modulo 256 KiB; quadword accesses mask
   with `0x3FFF0`, branch targets with `0x3FFFC`.
 * **Single precision** (`soft.lisp`): exponent 255 is ordinary (no inf/NaN),
@@ -63,4 +64,3 @@ All 199 SPU ISA 1.2 instructions (every opcode the SPU decoder knows) have a
   stall-and-notify suspension and MFC_WrListStallAck, sndsig to other SPUs,
   the PPU proxy command queue, barrier/fence ordering once asynchronous,
   lock-line reservation loss events from other writers.
-* Whole-ISA tests in ctil wait for ctil's GC (`LPS3_SPU_FULL_TESTS`).

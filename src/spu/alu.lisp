@@ -4,9 +4,8 @@
 ;;;; Lanes are big-endian (lane 0 = the preferred slot side), as the SPU ISA
 ;;;; numbers them. Immediates: I10 is sign-extended (byte forms use its low 8
 ;;;; bits), I16 and I18 as each instruction says, I7 is a shift/rotate count.
-;;;; Shift counts that reach the lane width produce 0 (or the sign fill),
-;;;; written as an explicit test so the meaning never depends on how a host
-;;;; treats oversized shifts.
+;;;; Shifts are exact integer shifts cut to the lane width, so counts that
+;;;; reach the width give 0 (or the sign fill for the algebraic forms).
 
 ;;; ---- add, subtract, carry, borrow ---------------------------------------------
 
@@ -214,17 +213,17 @@
 ;;; ---- lane shifts and rotates -----------------------------------------------------
 
 (defspu shl :rr #x05b (rt ra rb)
-  (setf (gpr rt) (vmap 32 (lambda (x y) (let ((n (bit-field y 0 6))) (if (< n 32) (wrap 32 (ash x n)) 0)))
+  (setf (gpr rt) (vmap 32 (lambda (x y) (wrap 32 (ash x (bit-field y 0 6))))
                        (gpr ra) (gpr rb))))
 (defspu shlh :rr #x05f (rt ra rb)
-  (setf (gpr rt) (vmap 16 (lambda (x y) (let ((n (bit-field y 0 5))) (if (< n 16) (wrap 16 (ash x n)) 0)))
+  (setf (gpr rt) (vmap 16 (lambda (x y) (wrap 16 (ash x (bit-field y 0 5))))
                        (gpr ra) (gpr rb))))
 (defspu shli :ri7 #x07b (rt ra i7)
   (let ((n (bit-field i7 0 6)))
-    (setf (gpr rt) (vmap 32 (lambda (x) (if (< n 32) (wrap 32 (ash x n)) 0)) (gpr ra)))))
+    (setf (gpr rt) (vmap 32 (lambda (x) (wrap 32 (ash x n))) (gpr ra)))))
 (defspu shlhi :ri7 #x07f (rt ra i7)
   (let ((n (bit-field i7 0 5)))
-    (setf (gpr rt) (vmap 16 (lambda (x) (if (< n 16) (wrap 16 (ash x n)) 0)) (gpr ra)))))
+    (setf (gpr rt) (vmap 16 (lambda (x) (wrap 16 (ash x n))) (gpr ra)))))
 
 (defspu rot :rr #x058 (rt ra rb)
   (setf (gpr rt) (vmap 32 (lambda (x y) (rotl 32 x (bit-field y 0 5))) (gpr ra) (gpr rb))))
@@ -237,30 +236,30 @@
 
 ;; rotate and mask: a logical right shift by (-count) mod 64 (mod 32 for halfwords)
 (defspu rotm :rr #x059 (rt ra rb)
-  (setf (gpr rt) (vmap 32 (lambda (x y) (let ((n (wrap 6 (- y)))) (if (< n 32) (ash x (- n)) 0)))
+  (setf (gpr rt) (vmap 32 (lambda (x y) (ash x (- (wrap 6 (- y)))))
                        (gpr ra) (gpr rb))))
 (defspu rothm :rr #x05d (rt ra rb)
-  (setf (gpr rt) (vmap 16 (lambda (x y) (let ((n (wrap 5 (- y)))) (if (< n 16) (ash x (- n)) 0)))
+  (setf (gpr rt) (vmap 16 (lambda (x y) (ash x (- (wrap 5 (- y)))))
                        (gpr ra) (gpr rb))))
 (defspu rotmi :ri7 #x079 (rt ra i7)
   (let ((n (wrap 6 (- i7))))
-    (setf (gpr rt) (vmap 32 (lambda (x) (if (< n 32) (ash x (- n)) 0)) (gpr ra)))))
+    (setf (gpr rt) (vmap 32 (lambda (x) (ash x (- n))) (gpr ra)))))
 (defspu rothmi :ri7 #x07d (rt ra i7)
   (let ((n (wrap 5 (- i7))))
-    (setf (gpr rt) (vmap 16 (lambda (x) (if (< n 16) (ash x (- n)) 0)) (gpr ra)))))
+    (setf (gpr rt) (vmap 16 (lambda (x) (ash x (- n))) (gpr ra)))))
 
-;; rotate and mask algebraic: an arithmetic right shift, counts >= width fill with the sign
+;; rotate and mask algebraic: an arithmetic right shift, counts >= width give the sign fill
 (defspu rotma :rr #x05a (rt ra rb)
-  (setf (gpr rt) (vmap 32 (lambda (x y) (wrap 32 (ash (sext 32 x) (- (min 31 (wrap 6 (- y)))))))
+  (setf (gpr rt) (vmap 32 (lambda (x y) (wrap 32 (ash (sext 32 x) (- (wrap 6 (- y))))))
                        (gpr ra) (gpr rb))))
 (defspu rotmah :rr #x05e (rt ra rb)
-  (setf (gpr rt) (vmap 16 (lambda (x y) (wrap 16 (ash (sext 16 x) (- (min 15 (wrap 5 (- y)))))))
+  (setf (gpr rt) (vmap 16 (lambda (x y) (wrap 16 (ash (sext 16 x) (- (wrap 5 (- y))))))
                        (gpr ra) (gpr rb))))
 (defspu rotmai :ri7 #x07a (rt ra i7)
-  (let ((n (min 31 (wrap 6 (- i7)))))
+  (let ((n (wrap 6 (- i7))))
     (setf (gpr rt) (vmap 32 (lambda (x) (wrap 32 (ash (sext 32 x) (- n)))) (gpr ra)))))
 (defspu rotmahi :ri7 #x07e (rt ra i7)
-  (let ((n (min 15 (wrap 5 (- i7)))))
+  (let ((n (wrap 5 (- i7))))
     (setf (gpr rt) (vmap 16 (lambda (x) (wrap 16 (ash (sext 16 x) (- n)))) (gpr ra)))))
 
 ;;; ---- quadword shifts and rotates ---------------------------------------------
@@ -268,13 +267,6 @@
 ;;; forms count bytes, "bi" forms count bits (0..7), "bybi" forms take a
 ;;; byte count from bits 3..7 of the slot. rotqm* shift right by the
 ;;; negated count; shl* shift left; counts of 16 bytes or more give 0.
-
-(defmacro qshl (v nbits)
-  (let ((n (gensym "N")))
-    `(let ((,n ,nbits)) (if (< ,n 128) (wrap 128 (ash ,v ,n)) 0))))
-(defmacro qshr (v nbits)
-  (let ((n (gensym "N")))
-    `(let ((,n ,nbits)) (if (< ,n 128) (ash ,v (- ,n)) 0))))
 
 (defspu rotqby :rr #x1dc (rt ra rb)
   (setf (gpr rt) (rotl 128 (gpr ra) (* 8 (bit-field (slot32 rb) 0 4)))))
@@ -288,26 +280,26 @@
   (setf (gpr rt) (rotl 128 (gpr ra) (bit-field i7 0 3))))
 
 (defspu rotqmby :rr #x1dd (rt ra rb)
-  (setf (gpr rt) (qshr (gpr ra) (* 8 (wrap 5 (- (slot32 rb)))))))
+  (setf (gpr rt) (ash (gpr ra) (- (* 8 (wrap 5 (- (slot32 rb))))))))
 (defspu rotqmbybi :rr #x1cd (rt ra rb)
-  (setf (gpr rt) (qshr (gpr ra) (* 8 (wrap 5 (- (bit-field (slot32 rb) 3 5)))))))
+  (setf (gpr rt) (ash (gpr ra) (- (* 8 (wrap 5 (- (bit-field (slot32 rb) 3 5))))))))
 (defspu rotqmbyi :ri7 #x1fd (rt ra i7)
-  (setf (gpr rt) (qshr (gpr ra) (* 8 (wrap 5 (- i7))))))
+  (setf (gpr rt) (ash (gpr ra) (- (* 8 (wrap 5 (- i7)))))))
 (defspu rotqmbi :rr #x1d9 (rt ra rb)
-  (setf (gpr rt) (qshr (gpr ra) (wrap 3 (- (slot32 rb))))))
+  (setf (gpr rt) (ash (gpr ra) (- (wrap 3 (- (slot32 rb)))))))
 (defspu rotqmbii :ri7 #x1f9 (rt ra i7)
-  (setf (gpr rt) (qshr (gpr ra) (wrap 3 (- i7)))))
+  (setf (gpr rt) (ash (gpr ra) (- (wrap 3 (- i7))))))
 
 (defspu shlqby :rr #x1df (rt ra rb)
-  (setf (gpr rt) (qshl (gpr ra) (* 8 (bit-field (slot32 rb) 0 5)))))
+  (setf (gpr rt) (wrap 128 (ash (gpr ra) (* 8 (bit-field (slot32 rb) 0 5))))))
 (defspu shlqbybi :rr #x1cf (rt ra rb)
-  (setf (gpr rt) (qshl (gpr ra) (* 8 (bit-field (slot32 rb) 3 5)))))
+  (setf (gpr rt) (wrap 128 (ash (gpr ra) (* 8 (bit-field (slot32 rb) 3 5))))))
 (defspu shlqbyi :ri7 #x1ff (rt ra i7)
-  (setf (gpr rt) (qshl (gpr ra) (* 8 (bit-field i7 0 5)))))
+  (setf (gpr rt) (wrap 128 (ash (gpr ra) (* 8 (bit-field i7 0 5))))))
 (defspu shlqbi :rr #x1db (rt ra rb)
-  (setf (gpr rt) (qshl (gpr ra) (bit-field (slot32 rb) 0 3))))
+  (setf (gpr rt) (wrap 128 (ash (gpr ra) (bit-field (slot32 rb) 0 3)))))
 (defspu shlqbii :ri7 #x1fb (rt ra i7)
-  (setf (gpr rt) (qshl (gpr ra) (bit-field i7 0 3))))
+  (setf (gpr rt) (wrap 128 (ash (gpr ra) (bit-field i7 0 3)))))
 
 ;;; ---- compares (all-ones lanes where true) ------------------------------------------
 

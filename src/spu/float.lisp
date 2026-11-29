@@ -62,9 +62,7 @@
   (let* ((m (sf-mant +sf-spu+ x))
          (e (+ (sf-exp +sf-spu+ x) scale))
          (s (sf-sign +sf-spu+ x))
-         (mag (cond ((= m 0) 0)
-                    ((< e -24) 0)
-                    (t (ash m (min e 40))))))    ; >= 2^63 saturates anyway
+         (mag (ash m e)))
     (if signed
         (wrap 32 (saturate (- (ash 1 31)) (1- (ash 1 31)) (if (= s 1) (- mag) mag)))
         (if (= s 1) 0 (min mag #xFFFFFFFF)))))
