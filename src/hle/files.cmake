@@ -2,4 +2,11 @@
 # The HLE firmware, in load order; dispatch.lisp must stay last.
 list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sha1.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/nid.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/nid.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/abi.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/error.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/alloc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/lv2.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/prx4user.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)
