@@ -324,7 +324,7 @@ static void header(const char *file, const char *what, const char *input, const 
 	else
 		fprintf(out, ", version %s revision %s", jstr(g, "version"), jstr(g, "revision"));
 	fprintf(out, ").\n;;;; The grammar is Copyright 2014-2024 The Khronos Group Inc., MIT licence.\n");
-	fprintf(out, ";;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).\n\n");
+	fprintf(out, ";;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).\n\n(in-package :lps3.spirv)\n\n");
 }
 
 static FILE *open_out(const char *dir, const char *name)

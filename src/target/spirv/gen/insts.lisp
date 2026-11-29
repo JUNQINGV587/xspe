@@ -6,9 +6,9 @@
 ;;;; The grammar is Copyright 2014-2024 The Khronos Group Inc., MIT licence.
 ;;;; Regenerate with cmake -DLPS3_REGEN=ON (target spirv_gen).
 
-;; (spv-inst "OpName" opcode "Class" (("Kind" "name" :quantifier) ...) options...)
-
 (in-package :lps3.spirv)
+
+;; (spv-inst "OpName" opcode "Class" (("Kind" "name" :quantifier) ...) options...)
 
 (spv-inst "OpNop" 0 "Miscellaneous"
   () :version "1.0")

@@ -39,6 +39,8 @@ src/ppu      the PPU (PowerPC 64 + VMX) description
 src/spu      the SPU and MFC description
 src/target/spirv  host target SPIR-V: encodings and semantics (gen/ from the grammar)
 src/target/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
+src/target/vk     host target Vulkan as an ISA: commands, structs, the abstract
+                  graphics state the RSX is matched against (gen/ from vk.xml)
 src/hle      the HLE firmware: LV2 syscalls and the sce libraries, by NID
 tools/ctil   the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tests        ctest: reader, evaluator and description checked against ECL
