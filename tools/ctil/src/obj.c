@@ -314,10 +314,15 @@ L obj_new(int kind)
 	}
 	if (gc_stress > 0 && gc_enabled && alloc_since_gc >= (size_t)gc_stress)
 		gc_collect();
-	if (!free_list || (gc_enabled && alloc_since_gc > 1000000 && alloc_since_gc > live_after_gc)) {
-		if (gc_enabled && alloc_since_gc > 100000)
+	/* when the free cells run out, collect only once twice the live data
+	 * (and at least 2M cells) has been allocated since the last collection;
+	 * otherwise grow the heap. The cost of a collection is then spread over
+	 * that many allocations. */
+	if (!free_list) {
+		size_t due = 2 * live_after_gc > 2000000 ? 2 * live_after_gc : 2000000;
+		if (gc_enabled && alloc_since_gc >= due)
 			gc_collect();
-		if (!free_list || cells_free < cells_total / 4)
+		while (!free_list || cells_free < cells_total / 2)
 			add_chunk();
 	}
 	o = free_list;

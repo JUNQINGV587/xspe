@@ -2,3 +2,4 @@ build/
 .cache/
 *.got
 build-regen/
+build-rel/
