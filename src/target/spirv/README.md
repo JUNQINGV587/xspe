@@ -15,6 +15,8 @@ same grammar also drives the run-time encoder that writes modules.
 | `comp.lisp` | Composite and vector operations, `OpBitcast` |
 | `ext450.lisp` | GLSL.std.450: `FindUMsb`, `SAbs`, `FClamp`, `Fma`, rounding, ... |
 | `emit.lisp` | The run-time module builder and encoder |
+| `cost/gt1030.lisp` | The GT 1030 cost model, transliterated from ucas's prelude by `tools/costgen`; the build loads `LPS3_COST_GPU` (default `gt1030`) |
+| `cost.lisp` | `spv-op-cost`: ucas's class of each operation (from its `spirv.c`) and price ([docs/cost.md](../../../docs/cost.md)) |
 
 ## Grammar (generated)
 
