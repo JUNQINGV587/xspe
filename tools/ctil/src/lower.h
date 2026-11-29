@@ -49,6 +49,8 @@ typedef struct lt {
 	L sname;   /* LT_STRUCT */
 	struct lt *elem; /* LT_ARRAY */
 	long n;          /* LT_ARRAY */
+	int isconst;     /* LT_INT parameter: the specialisation's constant value */
+	iv cval;
 } lt;
 
 lt *lt_int(int sgn, int bits);

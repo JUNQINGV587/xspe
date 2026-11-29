@@ -402,6 +402,169 @@ LPS3_INLINE uint64_t lps3_integer_length128(lps3_u128 a)
 	return n;
 }
 
+/* ---- the same representation read as a signed (two's complement) value -- */
+
+LPS3_INLINE int lps3_neg128p(lps3_u128 a) { return (int)(a.hi >> 63); }
+
+LPS3_INLINE lps3_u128 lps3_sar128(lps3_u128 a, uint64_t n)
+{
+	uint64_t ext = lps3_neg128p(a) ? UINT64_MAX : 0;
+	if (n >= 128)
+		return lps3_mk128(ext, ext);
+	if (n >= 64)
+		return lps3_mk128(ext, n == 64 ? a.hi : (uint64_t)((int64_t)a.hi >> (n - 64)));
+	if (n == 0)
+		return a;
+	return lps3_mk128((uint64_t)((int64_t)a.hi >> n), a.lo >> n | a.hi << (64 - n));
+}
+
+LPS3_INLINE int lps3_lts128(lps3_u128 a, lps3_u128 b)
+{
+	return (int64_t)a.hi < (int64_t)b.hi || (a.hi == b.hi && a.lo < b.lo);
+}
+
+/* checked narrowing of a signed 128-bit value to n <= 64 signed bits */
+LPS3_INLINE int64_t lps3_s128to64(lps3_u128 v, unsigned n, const char *w)
+{
+	int64_t lo = (int64_t)v.lo;
+	LPS3_CHECK(v.hi == (lo < 0 ? UINT64_MAX : 0) &&
+		       (n >= 64 || (lo >= -((int64_t)1 << (n - 1)) && lo < ((int64_t)1 << (n - 1)))),
+		   "value out of signed range", w);
+	return lo;
+}
+
+/* checked narrowing of a signed 128-bit value to n <= 64 unsigned bits */
+LPS3_INLINE uint64_t lps3_s128tou64(lps3_u128 v, unsigned n, const char *w)
+{
+	LPS3_CHECK(v.hi == 0 && (n >= 64 || v.lo >> n == 0), "value out of unsigned range", w);
+	return v.lo;
+}
+
+/* sign-extend the low n bits (64 < n <= 128) */
+LPS3_INLINE lps3_u128 lps3_sext128(lps3_u128 a, unsigned n)
+{
+	return n >= 128 ? a : lps3_sar128(lps3_shl128(a, 128 - n), 128 - n);
+}
+
+LPS3_INLINE uint64_t lps3_integer_length_s128(lps3_u128 a)
+{
+	return lps3_integer_length128(lps3_neg128p(a) ? lps3_not128(a) : a);
+}
+
+LPS3_INLINE uint64_t lps3_logcount_s128(lps3_u128 a)
+{
+	return lps3_logcount128(lps3_neg128p(a) ? lps3_not128(a) : a);
+}
+
+/* ---- checked 128-bit arithmetic (exact results whose width is not known
+ * to fit 128 bits): trap on overflow ------------------------------------- */
+
+/* an unsigned 128-bit value read as signed: it must be below 2^127 */
+LPS3_INLINE lps3_u128 lps3_u2s128(lps3_u128 v, const char *w)
+{
+	LPS3_CHECK(!lps3_neg128p(v), "value out of signed range", w);
+	return v;
+}
+
+LPS3_INLINE lps3_u128 lps3_adds128(lps3_u128 a, lps3_u128 b, const char *w)
+{
+	lps3_u128 r = lps3_add128(a, b);
+	LPS3_CHECK(!(lps3_neg128p(a) == lps3_neg128p(b) && lps3_neg128p(r) != lps3_neg128p(a)), "integer overflow", w);
+	return r;
+}
+
+LPS3_INLINE lps3_u128 lps3_subs128(lps3_u128 a, lps3_u128 b, const char *w)
+{
+	lps3_u128 r = lps3_sub128(a, b);
+	LPS3_CHECK(!(lps3_neg128p(a) != lps3_neg128p(b) && lps3_neg128p(r) != lps3_neg128p(a)), "integer overflow", w);
+	return r;
+}
+
+LPS3_INLINE lps3_u128 lps3_addu128(lps3_u128 a, lps3_u128 b, const char *w)
+{
+	lps3_u128 r = lps3_add128(a, b);
+	LPS3_CHECK(!lps3_lt128(r, a), "integer overflow", w);
+	return r;
+}
+
+/* the magnitude product must fit: a 128x128 -> 256 product with the top
+ * half zero (and, signed, the sign bit of the low half clear) */
+LPS3_INLINE lps3_u128 lps3_mulu128_full(lps3_u128 a, lps3_u128 b, int *ovf)
+{
+	lps3_u128 ll = lps3_mul64x64(a.lo, b.lo), lh = lps3_mul64x64(a.lo, b.hi), hl = lps3_mul64x64(a.hi, b.lo);
+	lps3_u128 r;
+	*ovf = (a.hi && b.hi) || lh.hi || hl.hi;
+	r = ll;
+	r.hi += lh.lo;
+	if (r.hi < lh.lo)
+		*ovf = 1;
+	r.hi += hl.lo;
+	if (r.hi < hl.lo)
+		*ovf = 1;
+	return r;
+}
+
+LPS3_INLINE lps3_u128 lps3_mulu128(lps3_u128 a, lps3_u128 b, const char *w)
+{
+	int ovf;
+	lps3_u128 r = lps3_mulu128_full(a, b, &ovf);
+	LPS3_CHECK(!ovf, "integer overflow", w);
+	return r;
+}
+
+LPS3_INLINE lps3_u128 lps3_muls128(lps3_u128 a, lps3_u128 b, const char *w)
+{
+	int na = lps3_neg128p(a), nb = lps3_neg128p(b), ovf;
+	lps3_u128 zero = lps3_mk128(0, 0);
+	lps3_u128 ma = na ? lps3_sub128(zero, a) : a, mb = nb ? lps3_sub128(zero, b) : b;
+	lps3_u128 r = lps3_mulu128_full(ma, mb, &ovf);
+	LPS3_CHECK(!ovf && (!lps3_neg128p(r) || (na != nb && r.hi == (uint64_t)1 << 63 && r.lo == 0)), "integer overflow", w);
+	return na != nb ? lps3_sub128(zero, r) : r;
+}
+
+/* ---- 128-bit division (Lisp semantics) ------------------------------- */
+
+LPS3_INLINE lps3_u128 lps3_divmodu128(lps3_u128 n, lps3_u128 d, lps3_u128 *rem)
+{
+	lps3_u128 q = lps3_mk128(0, 0), r = lps3_mk128(0, 0);
+	int i;
+	for (i = 127; i >= 0; i--) {
+		uint64_t bit = i >= 64 ? (n.hi >> (i - 64)) & 1 : (n.lo >> i) & 1;
+		r = lps3_shl128(r, 1);
+		r.lo |= bit;
+		q = lps3_shl128(q, 1);
+		if (!lps3_lt128(r, d)) {
+			r = lps3_sub128(r, d);
+			q.lo |= 1;
+		}
+	}
+	*rem = r;
+	return q;
+}
+
+/* kind: 0 floor, 1 truncate, 2 ceiling, 3 mod, 4 rem; sgn: operands signed */
+LPS3_INLINE lps3_u128 lps3_div128(lps3_u128 a, lps3_u128 b, int sgn, int kind, const char *w)
+{
+	lps3_u128 zero = lps3_mk128(0, 0), q, r;
+	int na = sgn && lps3_neg128p(a), nb = sgn && lps3_neg128p(b);
+	LPS3_CHECK(!lps3_eq128(b, zero), "division by zero", w);
+	q = lps3_divmodu128(na ? lps3_sub128(zero, a) : a, nb ? lps3_sub128(zero, b) : b, &r);
+	if (na != nb)
+		q = lps3_sub128(zero, q);
+	if (na)
+		r = lps3_sub128(zero, r);
+	if (!lps3_eq128(r, zero)) {
+		if ((kind == 0 || kind == 3) && na != nb) {
+			q = lps3_sub128(q, lps3_mk128(0, 1));
+			r = lps3_add128(r, b);
+		} else if (kind == 2 && na == nb) {
+			q = lps3_add128(q, lps3_mk128(0, 1));
+			r = lps3_sub128(r, b);
+		}
+	}
+	return kind >= 3 ? r : q;
+}
+
 /* ---- bounds ------------------------------------------------------------------ */
 
 LPS3_INLINE uint64_t lps3_index(int64_t i, uint64_t n, const char *w)

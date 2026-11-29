@@ -133,7 +133,8 @@ int lt_same(const lt *a, const lt *b)
 		return 0;
 	switch (a->k) {
 	case LT_INT:
-		return a->sgn == b->sgn && a->bits == b->bits;
+		return a->sgn == b->sgn && a->bits == b->bits && a->isconst == b->isconst &&
+		       (!a->isconst || iv_eq(a->cval, b->cval));
 	case LT_STRUCT:
 		return a->sname == b->sname;
 	case LT_ARRAY:
@@ -163,6 +164,10 @@ lt *lt_join(lt *a, lt *b)
 		return b;
 	if (!b || b->k == LT_BOT)
 		return a;
+	if (a->k == LT_INT && b->k == LT_INT && (a->isconst || b->isconst)) {
+		lt *x = lt_int(a->sgn, a->bits), *y = lt_int(b->sgn, b->bits);
+		return lt_join(x, y);
+	}
 	if (lt_same(a, b))
 		return a;
 	if (a->k == LT_INT && b->k == LT_INT) {
@@ -184,10 +189,8 @@ lt *lt_join(lt *a, lt *b)
 /* clamp an exact integer type to what storage holds (64 bits) */
 static lt *lt_clamp(lt *t)
 {
-	if (t && t->k == LT_INT && t->sgn && t->bits > 64)
-		return lt_int(1, 64);
 	if (t && t->k == LT_INT && t->bits > 128)
-		return lt_int(0, 128);
+		return lt_int(t->sgn, 128);
 	return t;
 }
 
@@ -366,7 +369,7 @@ const char *lt_ctype(const lt *t)
 {
 	switch (t->k) {
 	case LT_INT:
-		if (t->bits > 128 || (t->sgn && t->bits > 64))
+		if (t->bits > 128)
 			ctil_error(NULL, "%s has no runtime storage", lt_str(t));
 		if (t->bits > 64)
 			return "lps3_u128";
@@ -590,8 +593,13 @@ static cv int_lit(iv v)
 		iv_to_str(v, 16, buf);
 		return CV(fmt("UINT64_C(0x%s)", buf), lt_int(0, iv_length(v)));
 	}
-	if (!iv_fits_i64(v))
+	if (!iv_fits_i64(v)) {
+		if (iv_length(v) + 1 <= 128)
+			return CV(fmt("lps3_mk128(UINT64_C(0x%llx), UINT64_C(0x%llx))", (unsigned long long)v.w[1],
+				      (unsigned long long)v.w[0]),
+				  lt_int(1, iv_length(v) + 1));
 		return CV(NULL, lt_int(1, iv_length(v) + 1));
+	}
 	if (iv_to_i64(v) == INT64_MIN)
 		return CV("INT64_MIN", lt_int(1, 64));
 	return CV(fmt("INT64_C(%lld)", (long long)iv_to_i64(v)), lt_int(1, iv_length(v) + 1));
@@ -686,14 +694,14 @@ static spec *get_spec(L sym, L fn, lt **plt, int n, L form);
 static void lower_spec(spec *s);
 static gvar *get_gvar(L sym, L form);
 static int is_int(cv v) { return v.t && v.t->k == LT_INT; }
-static int is_wide_t(const lt *t) { return t && t->k == LT_INT && !t->sgn && t->bits > 64; }
+static int is_wide_t(const lt *t) { return t && t->k == LT_INT && t->bits > 64; }
 static int is_wide(cv v) { return is_wide_t(v.t); }
 
 /* an integer value as lps3_u128; a signed value is taken modulo 2^128 */
 static char *to128(cv v)
 {
 	if (is_wide(v))
-		return v.e;
+		return v.e; /* signed wide values are two's complement already */
 	if (v.t->sgn)
 		return fmt("lps3_from_s64((int64_t)(%s))", v.e);
 	return fmt("lps3_from64((uint64_t)(%s))", v.e);
@@ -724,9 +732,13 @@ static const char *dom(int sgn) { return sgn ? "int64_t" : "uint64_t"; }
 /* convert integer value v into the 64-bit domain of signedness sgn, checked */
 static char *to_dom(cv v, int sgn, L form)
 {
-	if (is_wide(v))
+	if (is_wide(v)) {
+		if (v.t->sgn)
+			return sgn ? fmt("lps3_s128to64(%s, 64, %s)", v.e, where(form))
+				   : fmt("lps3_s128tou64(%s, 64, %s)", v.e, where(form));
 		return sgn ? fmt("((int64_t)lps3_128to64(%s, 63, %s))", v.e, where(form))
 			   : fmt("lps3_128to64(%s, 64, %s)", v.e, where(form));
+	}
 	if (v.t->sgn == sgn)
 		return fmt("((%s)(%s))", dom(sgn), v.e);
 	if (sgn) /* unsigned -> signed: fits unless 64 bits wide */
@@ -746,13 +758,17 @@ static char *conv(fctx *c, cv v, lt *t, L form)
 	case LT_INT:
 		need_int(v, form);
 		if (is_wide_t(t)) {
+			int fits = t->sgn == v.t->sgn ? v.t->bits <= t->bits : (!v.t->sgn && v.t->bits < t->bits);
+			if (!fits && v.t->sgn && !t->sgn)
+				ctil_error(form, "a signed value stored as unsigned 128-bit: wrap it");
 			if (is_wide(v))
-				return v.t->bits <= t->bits ? v.e : fmt("lps3_low128(%s, %d)", v.e, t->bits);
-			if (v.t->sgn)
-				return fmt("lps3_from64(lps3_s2u((int64_t)(%s), 64, %s))", v.e, where(form));
-			return fmt("lps3_from64((uint64_t)(%s))", v.e);
+				return fits ? v.e : fmt("lps3_low128(%s, %d)", v.e, t->bits);
+			return to128(v);
 		}
 		if (is_wide(v)) {
+			if (v.t->sgn)
+				return t->sgn ? fmt("((%s)lps3_s128to64(%s, %d, %s))", lt_ctype(t), v.e, t->bits, where(form))
+					      : fmt("((%s)lps3_s128tou64(%s, %d, %s))", lt_ctype(t), v.e, t->bits, where(form));
 			if (t->sgn)
 				return fmt("((%s)(int64_t)lps3_128to64(%s, %d, %s))", lt_ctype(t), v.e, t->bits - 1, where(form));
 			return fmt("((%s)lps3_128to64(%s, %d, %s))", lt_ctype(t), v.e, t->bits, where(form));
@@ -887,18 +903,36 @@ static cv arith2(fctx *c, int op, cv a, cv b, L form)
 		sgn = a.t->sgn || b.t->sgn;
 		bits = sgn ? sbits(a.t) + sbits(b.t) : a.t->bits + b.t->bits;
 	}
-	/* unsigned results up to 128 bits are exact in lps3_u128 */
-	if (!sgn && (bits > 64 || is_wide(a) || is_wide(b))) {
-		if (bits > 128)
-			ctil_error(form, "an exact result of %d bits exceeds 128 bits; wrap it", bits);
+	/* results up to 128 bits are exact in lps3_u128 (two's complement) */
+	if ((bits > 64 || is_wide(a) || is_wide(b)) && bits <= 128) {
 		if (op == AR_ADD)
-			return CV(fmt("lps3_add128(%s, %s)", to128(a), to128(b)), lt_int(0, bits));
-		if (!is_wide(a) && !is_wide(b))
+			return CV(fmt("lps3_add128(%s, %s)", to128(a), to128(b)), lt_int(sgn, bits));
+		if (op == AR_SUB)
+			return CV(fmt("lps3_sub128(%s, %s)", to128(a), to128(b)), lt_int(1, bits));
+		if (!sgn && !is_wide(a) && !is_wide(b))
 			return CV(fmt("lps3_mul64x64((uint64_t)(%s), (uint64_t)(%s))", a.e, b.e), lt_int(0, bits));
-		return CV(fmt("lps3_mul128(%s, %s)", to128(a), to128(b)), lt_int(0, bits));
+		return CV(fmt("lps3_mul128(%s, %s)", to128(a), to128(b)), lt_int(sgn, bits));
 	}
-	if (is_wide(a) || is_wide(b))
-		ctil_error(form, "signed arithmetic on 128-bit values needs a modular context (wrap 128 ...)");
+	if (is_wide(a) || is_wide(b) || bits > 128) {
+		/* the exact result may exceed 128 bits: checked 128-bit arithmetic */
+		char *x, *y;
+		if (op == AR_SUB)
+			sgn = 1;
+		x = to128(a);
+		y = to128(b);
+		if (sgn) {
+			if (!a.t->sgn && a.t->bits >= 128)
+				x = fmt("lps3_u2s128(%s, %s)", x, where(form));
+			if (!b.t->sgn && b.t->bits >= 128)
+				y = fmt("lps3_u2s128(%s, %s)", y, where(form));
+		}
+		return CV(fmt("%s(%s, %s, %s)",
+			      op == AR_ADD ? (sgn ? "lps3_adds128" : "lps3_addu128")
+			      : op == AR_SUB ? "lps3_subs128"
+					     : (sgn ? "lps3_muls128" : "lps3_mulu128"),
+			      x, y, where(form)),
+			  lt_int(sgn, 128));
+	}
 	if (bits <= 64) {
 		const char *o = op == AR_ADD ? "+" : op == AR_SUB ? "-" : "*";
 		if (op == AR_MUL && sgn) /* avoid signed overflow UB in the product's C type */
@@ -906,10 +940,14 @@ static cv arith2(fctx *c, int op, cv a, cv b, L form)
 				  lt_int(1, bits));
 		return CV(fmt("(%s %s %s)", to_dom(a, sgn, form), o, to_dom(b, sgn, form)), lt_int(sgn, bits));
 	}
-	/* exact signed result may exceed 64 bits: checked */
+	/* beyond 128 bits: checked 64-bit arithmetic that traps on overflow */
 	{
-		const char *h = op == AR_ADD ? "lps3_adds" : op == AR_SUB ? "lps3_subs" : "lps3_muls";
-		return CV(fmt("%s(%s, %s, %s)", h, to_dom(a, 1, form), to_dom(b, 1, form), where(form)), lt_int(1, 64));
+		const char *h = op == AR_ADD ? (sgn ? "lps3_adds" : "lps3_addu")
+				: op == AR_SUB ? "lps3_subs"
+					       : (sgn ? "lps3_muls" : "lps3_mulu");
+		if (op == AR_SUB)
+			sgn = 1;
+		return CV(fmt("%s(%s, %s, %s)", h, to_dom(a, sgn, form), to_dom(b, sgn, form), where(form)), lt_int(sgn, 64));
 	}
 }
 
@@ -940,12 +978,10 @@ static cv logop(int op, cv a, cv b, L form)
 		sgn = 1;
 		bits = sbits(a.t) > sbits(b.t) ? sbits(a.t) : sbits(b.t);
 	}
-	if (!sgn && bits > 64) {
+	if (bits > 64 || (sgn && (is_wide(a) || is_wide(b)))) {
 		const char *h = op == '&' ? "lps3_and128" : op == '|' ? "lps3_or128" : "lps3_xor128";
-		return CV(fmt("%s(%s, %s)", h, to128(a), to128(b)), lt_int(0, bits));
+		return CV(fmt("%s(%s, %s)", h, to128(a), to128(b)), lt_int(sgn, bits > 128 ? 128 : bits));
 	}
-	if (sgn && (is_wide(a) || is_wide(b)))
-		ctil_error(form, "a signed operand with a 128-bit value needs a modular context (wrap 128 ...)");
 	/* both in uint64_t: bitwise ops are exact on two's complement */
 	{
 		char *e = fmt("(%s %c %s)", lo64(a), op, lo64(b));
@@ -956,6 +992,8 @@ static cv logop(int op, cv a, cv b, L form)
 }
 
 /* constant integer value of a form, if it is one */
+static int const_bool_d(fctx *c, L form, int depth);
+
 static int const_int_d(fctx *c, L form, iv *out, int depth)
 {
 	if (INTP(form)) {
@@ -983,6 +1021,12 @@ static int const_int_d(fctx *c, L form, iv *out, int depth)
 	if (CAR(form) == S_QUOTE && INTP(car(CDR(form)))) {
 		*out = car(CDR(form))->u.i;
 		return 1;
+	}
+	if (CAR(form) == intern("IF")) {
+		int t = const_bool_d(c, car(CDR(form)), depth + 1);
+		if (t < 0)
+			return 0;
+		return const_int_d(c, t ? car(CDR(CDR(form))) : car(CDR(CDR(CDR(form)))), out, depth + 1);
 	}
 	if (SYMBOLP(CAR(form))) {
 		static const char *foldable[] = {"+", "-", "*", "ASH", "LOGAND", "LOGIOR", "LOGXOR", "LOGNOT",
@@ -1017,6 +1061,51 @@ static int const_int_d(fctx *c, L form, iv *out, int depth)
 }
 
 static int const_int(fctx *c, L form, iv *out) { return const_int_d(c, form, out, 0); }
+
+/* a test whose truth is known at compile time: 1 true, 0 false, -1 unknown */
+static int const_bool_d(fctx *c, L form, int depth)
+{
+	static const char *cmps[] = {"=", "/=", "<", ">", "<=", ">=", NULL};
+	int i;
+	if (depth > 30)
+		return -1;
+	if (form == T)
+		return 1;
+	if (form == NIL)
+		return 0;
+	if (INTP(form))
+		return 1;
+	if (!CONSP(form) || !SYMBOLP(CAR(form)))
+		return -1;
+	if (sym_is(CAR(form), "NOT") || sym_is(CAR(form), "NULL")) {
+		int r = const_bool_d(c, car(CDR(form)), depth + 1);
+		return r < 0 ? -1 : !r;
+	}
+	if (CAR(form) == intern("IF")) {
+		int t = const_bool_d(c, car(CDR(form)), depth + 1);
+		if (t < 0)
+			return -1;
+		return const_bool_d(c, t ? car(CDR(CDR(form))) : car(CDR(CDR(CDR(form)))), depth + 1);
+	}
+	for (i = 0; cmps[i]; i++)
+		if (sym_is(CAR(form), cmps[i])) {
+			L a, vals = NIL;
+			for (a = CDR(form); CONSP(a); a = CDR(a)) {
+				iv v;
+				if (!const_int_d(c, CAR(a), &v, depth + 1))
+					return -1;
+				vals = cons(mk_int(v), vals);
+			}
+			return apply_fn(CAR(form)->u.s.fn, nreverse(vals)) != NIL;
+		}
+	if (CAR(form)->u.s.flags & SF_MACRO) {
+		L e = mexpand(form, c->fenv);
+		return e != form ? const_bool_d(c, e, depth + 1) : -1;
+	}
+	return -1;
+}
+
+static int const_bool(fctx *c, L form) { return const_bool_d(c, form, 0); }
 
 static int const_small(fctx *c, L form, int *out)
 {
@@ -1325,9 +1414,11 @@ fallback: {
 static cv lw_the_int(fctx *c, lt *t, L x)
 {
 	int n = t->bits > 64 ? 64 : t->bits;
-	if (!t->sgn && t->bits > 64) {
+	if (t->bits > 64) {
 		int w = t->bits > 128 ? 128 : t->bits;
 		char *e = lw_mod128(c, x, w);
+		if (t->sgn)
+			return CV(w < 128 ? fmt("lps3_sext128(%s, %d)", e, w) : e, lt_int(1, w));
 		return CV(w < 128 ? fmt("lps3_low128(%s, %d)", e, w) : e, lt_int(0, w));
 	}
 	char *e = lw_mod(c, x, n);
@@ -1350,8 +1441,10 @@ static char *cmp2(cv a, cv b, const char *op, L form)
 	need_int(b, form);
 	if (is_wide(a) || is_wide(b)) {
 		char *x, *y;
-		if (a.t->sgn || b.t->sgn)
-			ctil_error(form, "comparing a signed value with a 128-bit value is not supported");
+		int sg = a.t->sgn || b.t->sgn;
+		const char *lt = sg ? "lps3_lts128" : "lps3_lt128";
+		if (sg && ((!a.t->sgn && a.t->bits >= 128) || (!b.t->sgn && b.t->bits >= 128)))
+			ctil_error(form, "comparing a signed value with a 128-bit unsigned value is not supported");
 		x = to128(a);
 		y = to128(b);
 		if (!strcmp(op, "=="))
@@ -1359,12 +1452,12 @@ static char *cmp2(cv a, cv b, const char *op, L form)
 		if (!strcmp(op, "!="))
 			return fmt("(!lps3_eq128(%s, %s))", x, y);
 		if (!strcmp(op, "<"))
-			return fmt("lps3_lt128(%s, %s)", x, y);
+			return fmt("%s(%s, %s)", lt, x, y);
 		if (!strcmp(op, ">"))
-			return fmt("lps3_lt128(%s, %s)", y, x);
+			return fmt("%s(%s, %s)", lt, y, x);
 		if (!strcmp(op, "<="))
-			return fmt("(!lps3_lt128(%s, %s))", y, x);
-		return fmt("(!lps3_lt128(%s, %s))", x, y);
+			return fmt("(!%s(%s, %s))", lt, y, x);
+		return fmt("(!%s(%s, %s))", lt, x, y);
 	}
 	if (a.t->sgn == b.t->sgn)
 		return fmt("((%s)(%s) %s (%s)(%s))", dom(a.t->sgn), a.e, op, dom(a.t->sgn), b.e);
@@ -1816,8 +1909,12 @@ static int test_kind(cv t)
 
 static cv lw_if(fctx *c, L form, int want)
 {
-	cv test = lw(c, car(CDR(form)), 1);
 	L thenf = car(CDR(CDR(form))), elsef = car(CDR(CDR(CDR(form))));
+	int kb = const_bool(c, car(CDR(form)));
+	cv test;
+	if (kb >= 0) /* a test known at compile time: only the live branch */
+		return lw(c, kb ? thenf : elsef, want);
+	test = lw(c, car(CDR(form)), 1);
 	sbuf ba = {0, 0, 0}, bb = {0, 0, 0}, *save = c->out;
 	cv a, b;
 	int k = test_kind(test);
@@ -1963,6 +2060,7 @@ static cv lw_tagbody(fctx *c, L form)
 {
 	tag *saved = c->tags;
 	L p;
+	int last_bot = 0; /* the last form never returns (go, return-from) */
 	for (p = CDR(form); CONSP(p); p = CDR(p))
 		if (!CONSP(CAR(p))) {
 			tag *t = ctil_alloc(sizeof *t);
@@ -1974,9 +2072,11 @@ static cv lw_tagbody(fctx *c, L form)
 	emit(c, "{");
 	c->ind++;
 	for (p = CDR(form); CONSP(p); p = CDR(p)) {
-		if (CONSP(CAR(p)))
-			lw(c, CAR(p), 0);
-		else {
+		if (CONSP(CAR(p))) {
+			cv r = lw(c, CAR(p), 0);
+			last_bot = r.t && r.t->k == LT_BOT;
+		} else {
+			last_bot = 0;
 			tag *t;
 			for (t = c->tags; t; t = t->next)
 				if (eql(t->name, CAR(p)))
@@ -1989,6 +2089,8 @@ static cv lw_tagbody(fctx *c, L form)
 	c->ind--;
 	emit(c, "}");
 	c->tags = saved;
+	if (last_bot)
+		return CV("0", lt_k(LT_BOT)); /* control never leaves through the end */
 	return CV("0", lt_k(LT_NIL));
 }
 
@@ -2151,14 +2253,35 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 	parse_body(fn->u.fn.body, &decls, NULL);
 	decl_types(decls, &types);
 	plt = ctil_alloc(sizeof(lt *) * (size_t)(n ? n : 1));
-	for (i = 0, p = params; i < n; i++, p = CDR(p)) {
-		L dt = decl_type_of(types, CAR(p));
-		if (dt)
-			plt[i] = lt_parse(dt, form);
-		else {
-			if (!v[i].t || v[i].t->k == LT_NONE || v[i].t->k == LT_BOT)
-				ctil_error(form, "argument %d of %s has no runtime value", i + 1, fsym->u.s.name);
-			plt[i] = lt_storage(lt_clamp(v[i].t->k == LT_NIL ? lt_k(LT_BOOL) : v[i].t));
+	{
+		/* constant arguments specialise the callee (partial evaluation),
+		 * up to CONST_SPECS specialisations per function */
+		int nconst = 0;
+		spec *q;
+		L a2 = argforms;
+		for (q = specs; q; q = q->next)
+			if (q->sym == fsym)
+				for (i = 0; i < q->nargs; i++)
+					if (q->plt[i]->k == LT_INT && q->plt[i]->isconst) {
+						nconst++;
+						break;
+					}
+		for (i = 0, p = params; i < n; i++, p = CDR(p), a2 = CDR(a2)) {
+			L dt = decl_type_of(types, CAR(p));
+			iv k;
+			if (dt)
+				plt[i] = lt_parse(dt, form);
+			else {
+				if (!v[i].t || v[i].t->k == LT_NONE || v[i].t->k == LT_BOT)
+					ctil_error(form, "argument %d of %s has no runtime value", i + 1, fsym->u.s.name);
+				plt[i] = lt_storage(lt_clamp(v[i].t->k == LT_NIL ? lt_k(LT_BOOL) : v[i].t));
+			}
+			if (plt[i] && plt[i]->k == LT_INT && nconst < 8 && const_int(c, CAR(a2), &k) && iv_fits_i64(k)) {
+				lt *ct = lt_int(plt[i]->sgn, plt[i]->bits);
+				ct->isconst = 1;
+				ct->cval = k;
+				plt[i] = ct;
+			}
 		}
 	}
 	s = get_spec(fsym, fn, plt, n, form);
@@ -2435,8 +2558,11 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	}
 	if (!strcmp(n, "LOGNOT")) {
 		cv v = need_int(lw(c, car(a), 1), form);
-		if (is_wide(v))
-			ctil_error(form, "LOGNOT of a 128-bit value needs a modular context (wrap 128 ...)");
+		if (is_wide(v) || (!v.t->sgn && v.t->bits >= 64)) {
+			if (!v.t->sgn && v.t->bits >= 128)
+				ctil_error(form, "LOGNOT of a 128-bit unsigned value needs a modular context (wrap 128 ...)");
+			return CV(fmt("lps3_not128(%s)", to128(v)), lt_int(1, v.t->sgn ? v.t->bits : v.t->bits + 1));
+		}
 		if (v.t->sgn)
 			return CV(fmt("(~(int64_t)(%s))", v.e), v.t);
 		return CV(fmt("((int64_t)~(uint64_t)(%s))", v.e), lt_int(1, v.t->bits + 1));
@@ -2444,17 +2570,24 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	if (!strcmp(n, "ASH")) {
 		cv x = need_int(lw(c, car(a), 1), form);
 		int k;
-		if (const_small(c, car(CDR(a)), &k) && !x.t->sgn && (is_wide(x) || x.t->bits + k > 64)) {
-			int bits = x.t->bits + k;
+		if (const_small(c, car(CDR(a)), &k) && (is_wide(x) || x.t->bits + k > 64) && k >= 0 && x.t->bits + k > 128) {
+			/* the exact result may not fit 128 bits: checked */
+			if (x.t->sgn)
+				return CV(fmt("lps3_sar128(lps3_shl128_chk(lps3_shl128(%s, 0), %d, 128, %s), 0)", to128(x), k,
+					      where(form)),
+					  lt_int(1, 128));
+			return CV(fmt("lps3_shl128_chk(%s, %d, 128, %s)", to128(x), k, where(form)), lt_int(0, 128));
+		}
+		if (const_small(c, car(CDR(a)), &k) && (is_wide(x) || (x.t->bits + k > 64 && x.t->bits + k <= 128))) {
+			int bits = x.t->bits + k, sg = x.t->sgn;
 			char *e;
-			if (bits > 128)
-				ctil_error(form, "an exact shift of %d bits exceeds 128 bits; wrap it", bits);
 			if (bits < 1)
-				return CV("UINT64_C(0)", lt_int(0, 1));
-			e = k >= 0 ? fmt("lps3_shl128(%s, %d)", to128(x), k) : fmt("lps3_shr128(%s, %d)", to128(x), -k);
+				bits = 1;
+			e = k >= 0 ? fmt("lps3_shl128(%s, %d)", to128(x), k)
+			    : fmt("%s(%s, %d)", sg ? "lps3_sar128" : "lps3_shr128", to128(x), -k);
 			if (bits <= 64)
-				return CV(fmt("lps3_lo64(%s)", e), lt_int(0, bits));
-			return CV(e, lt_int(0, bits));
+				return CV(sg ? fmt("((int64_t)lps3_lo64(%s))", e) : fmt("lps3_lo64(%s)", e), lt_int(sg, bits));
+			return CV(e, lt_int(sg, bits));
 		}
 		if (is_wide(x)) {
 			cv kv = need_int(lw(c, car(CDR(a)), 1), form);
@@ -2538,7 +2671,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		if (const_small(c, car(a), &k) && k >= 0) {
 			x = need_int(lw(c, car(CDR(a)), 1), form);
 			if (is_wide(x))
-				return CV(k >= 128 ? "0" : k >= 64 ? fmt("((%s.hi >> %d) & 1)", x.e, k - 64) : fmt("((%s.lo >> %d) & 1)", x.e, k),
+				return CV(k >= 128 ? (x.t->sgn ? fmt("lps3_neg128p(%s)", x.e) : "0") : k >= 64 ? fmt("((%s.hi >> %d) & 1)", x.e, k - 64) : fmt("((%s.lo >> %d) & 1)", x.e, k),
 					  lt_k(LT_BOOL));
 			if (k >= 64)
 				return CV(x.t->sgn ? fmt("((int64_t)(%s) < 0)", x.e) : "0", lt_k(LT_BOOL));
@@ -2556,13 +2689,13 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	if (!strcmp(n, "INTEGER-LENGTH")) {
 		cv x = need_int(lw(c, car(a), 1), form);
 		if (is_wide(x))
-			return CV(fmt("lps3_integer_length128(%s)", x.e), lt_int(0, 8));
+			return CV(fmt("%s(%s)", x.t->sgn ? "lps3_integer_length_s128" : "lps3_integer_length128", x.e), lt_int(0, 8));
 		return CV(fmt("%s(%s)", x.t->sgn ? "lps3_integer_length_s" : "lps3_integer_length_u", x.e), lt_int(0, 7));
 	}
 	if (!strcmp(n, "LOGCOUNT")) {
 		cv x = need_int(lw(c, car(a), 1), form);
 		if (is_wide(x))
-			return CV(fmt("lps3_logcount128(%s)", x.e), lt_int(0, 8));
+			return CV(fmt("%s(%s)", x.t->sgn ? "lps3_logcount_s128" : "lps3_logcount128", x.e), lt_int(0, 8));
 		if (x.t->sgn)
 			return CV(fmt("lps3_logcount((int64_t)(%s) < 0 ? ~(uint64_t)(%s) : (uint64_t)(%s))", x.e, x.e, x.e),
 				  lt_int(0, 7));
@@ -2652,6 +2785,18 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		y = lw(c, car(CDR(a)), 1);
 		need_int(x, form);
 		need_int(y, form);
+		if (is_wide(x) || is_wide(y)) {
+			int sgn = x.t->sgn || y.t->sgn;
+			int kind = n[0] == 'F' ? 0 : n[0] == 'T' ? 1 : n[0] == 'C' ? 2 : n[0] == 'M' ? 3 : 4;
+			int bits = (x.t->bits > y.t->bits ? x.t->bits : y.t->bits) + (sgn ? 1 : 0);
+			char *xe = to128(x), *ye = to128(y);
+			if (sgn && !x.t->sgn && x.t->bits >= 128)
+				xe = fmt("lps3_u2s128(%s, %s)", xe, where(form));
+			if (sgn && !y.t->sgn && y.t->bits >= 128)
+				ye = fmt("lps3_u2s128(%s, %s)", ye, where(form));
+			return CV(fmt("lps3_div128(%s, %s, %d, %d, %s)", xe, ye, sgn, kind, where(form)),
+				  lt_int(sgn, bits > 128 ? 128 : bits));
+		}
 		{
 			iv d;
 			int sgn = x.t->sgn || y.t->sgn;
@@ -2855,6 +3000,10 @@ static void lower_spec(spec *s)
 		for (i = 0, p = params; i < s->nargs; i++, p = CDR(p)) {
 			var *v = bind_local(&c, CAR(p), s->plt[i], 1, NULL);
 			v->c = mangle("p_", CAR(p));
+			if (s->plt[i]->k == LT_INT && s->plt[i]->isconst) {
+				v->has_const = 1;
+				v->cval = s->plt[i]->cval;
+			}
 		}
 		body = parse_body(s->fn->u.fn.body, NULL, NULL);
 		r = lw_progn(&c, body, 1);
@@ -3032,6 +3181,11 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 		n = v->kind == K_VEC ? v->u.vec.n : v->u.str.n;
 		if ((long)n != t->n)
 			ctil_error(form, "array initialiser has %zu elements, type says %ld", n, t->n);
+		/* trailing zeros are implicit in C */
+		if (v->kind == K_VEC && (t->elem->k == LT_INT || t->elem->k == LT_BOOL))
+			while (n > 0 && (v->u.vec.p[n - 1] == NIL ||
+					 (INTP(v->u.vec.p[n - 1]) && iv_sign(v->u.vec.p[n - 1]->u.i) == 0)))
+				n--;
 		sb_add(b, "{");
 		for (i = 0; i < n; i++) {
 			if (i)
