@@ -1,4 +1,8 @@
 # lisp-ps3
+<p align="center">
+  <img src="./dist/mascot.svg" alt="The lisp-ps3 mascot" width="200"><br>
+  <b>The lisp-ps3 mascot</b>
+</p>
 
 A PlayStation 3 emulator whose whole machine is written down as one large
 behaviour description in Common Lisp (`src/`), and lowered to C99 at build
