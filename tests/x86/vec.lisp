@@ -1,0 +1,113 @@
+;;;; vec.lisp - x86-64 SSE and AVX semantics on sample values.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Vectors are written as their lanes, lane 0 first (x86's order: lane 0 is
+;;;; the least significant). A mismatch is an error in ctil and ECL alike.
+
+(in-package :lps3.x86)
+
+(defvar *cpu* (make-x86))
+(defvar *checks* 0)
+(defvar *failed* 0)
+
+(defmacro x86-run (form &rest args)
+  `(,(x86f-fn (find-x86-form form)) *cpu* ,@args))
+
+(defun check (what got want)
+  (setq *checks* (+ *checks* 1))
+  (unless (equal got want)
+    (setq *failed* (+ *failed* 1))
+    (format t "FAIL ~A: got ~X, want ~X~%" what got want)))
+
+(defun lanes (w &rest values)
+  "the vector whose W-bit lanes, from lane 0, are VALUES (each wrapped)"
+  (let ((v 0) (i 0))
+    (dolist (x values)
+      (setq v (logior v (ash (ldb (byte w 0) x) (* w i))))
+      (setq i (+ i 1)))
+    v))
+
+(defun splat (w n x) (let ((v 0)) (dotimes (i n) (setq v (logior v (ash (ldb (byte w 0) x) (* w i))))) v))
+
+(defun xmm (n) (aref (x86-xmm *cpu*) n))
+(defun ymm (n) (x86-vreg *cpu* n 256))
+(defun set-xmm (n v) (setf (aref (x86-xmm *cpu*) n) (ldb (byte 128 0) v) (aref (x86-ymmh *cpu*) n) (ldb (byte 128 128) v)))
+
+(defun fresh (&rest regs)
+  (setq *cpu* (make-x86))
+  (let ((n 0))
+    (dolist (v regs)
+      (set-xmm n v)
+      (setq n (+ n 1)))))
+
+;;; integer lanes
+(fresh (splat 8 16 #xFF) (splat 8 16 1))
+(x86-run paddb.xmm.xmm/m128 0 1)
+(check "paddb wraps" (xmm 0) 0)
+(fresh (lanes 8 10 200 0) (lanes 8 20 100 1))
+(x86-run psubusb.xmm.xmm/m128 0 1)
+(check "psubusb saturates at 0" (xmm 0) (lanes 8 0 100 0))
+(fresh (lanes 16 #x7FFF #x8000 5) (lanes 16 1 #xFFFF 6))
+(x86-run paddsw.xmm.xmm/m128 0 1)
+(check "paddsw saturates" (xmm 0) (lanes 16 #x7FFF #x8000 11))
+(fresh (lanes 32 -5 7 0 1) (lanes 32 3 -9 0 2))
+(x86-run pmaxsd.xmm.xmm/m128 0 1)
+(check "pmaxsd signed" (xmm 0) (lanes 32 3 7 0 2))
+(fresh 0 (lanes 8 1 255) (lanes 8 2 0))
+(x86-run vpminub.xmm.xmm.xmm/m128 0 1 2)
+(check "vpminub unsigned" (xmm 0) (lanes 8 1 0))
+(fresh (lanes 8 -1 5) (lanes 8 1 -7))
+(x86-run pmaxsb.xmm.xmm/m128 0 1)
+(check "pmaxsb signed" (xmm 0) (lanes 8 1 5))
+(fresh (lanes 8 1 255 3) (lanes 8 2 255 3))
+(x86-run pavgb.xmm.xmm/m128 0 1)
+(check "pavgb rounds up" (xmm 0) (lanes 8 2 255 3))
+(fresh (lanes 16 300 -300 5 0 0 0 0 0) (lanes 16 -1 0 0 0 0 0 0 127))
+(x86-run packsswb.xmm.xmm/m128 0 1)
+(check "packsswb" (xmm 0) (lanes 8 127 -128 5 0 0 0 0 0 -1 0 0 0 0 0 0 127))
+(fresh 0 (lanes 16 0 1 2 3 4 5 6 7))
+(x86-run pshufhw.xmm.xmm/m128.imm8 0 1 #b00011011)
+(check "pshufhw" (xmm 0) (lanes 16 0 1 2 3 7 6 5 4))
+(fresh (lanes 8 0 0 #x80) (splat 8 16 #xAA) (splat 8 16 #x55))
+(x86-run pblendvb.xmm.xmm/m128.xmm0 1 2)
+(check "pblendvb by xmm0" (xmm 1) (logior (logand (splat 8 16 #xAA) (lognot (lanes 8 0 0 #xFF))) (lanes 8 0 0 #x55)))
+(fresh (lanes 16 1 2 3 4 5 6 7 8) (lanes 16 1 1 1 1 -1 -1 -1 -1))
+(x86-run pmaddwd.xmm.xmm/m128 0 1)
+(check "pmaddwd signed" (xmm 0) (lanes 32 3 7 -11 -15))
+(fresh (lanes 8 1 2 3))
+(x86-run pslldq.xmm.imm8 0 2)
+(check "pslldq" (xmm 0) (lanes 8 0 0 1 2 3))
+
+;;; VEX: three operands, ymm, and the upper bits
+(fresh (splat 32 8 -1) (splat 32 8 1) (lanes 32 1 2 3 4 5 6 7 8))
+(x86-run vpaddd.ymm.ymm.ymm/m256 0 1 2)
+(check "vpaddd ymm" (ymm 0) (lanes 32 2 3 4 5 6 7 8 9))
+(fresh (splat 32 8 -1) (splat 32 8 1) (lanes 32 1 2 3 4 5 6 7 8))
+(x86-run vpaddd.xmm.xmm.xmm/m128 0 1 2)
+(check "vpaddd xmm zeroes the upper half" (ymm 0) (lanes 32 2 3 4 5))
+(fresh (splat 32 8 -1) (splat 32 4 1))
+(x86-run paddd.xmm.xmm/m128 0 1)
+(check "paddd keeps the upper half" (ymm 0) (lanes 32 0 0 0 0 -1 -1 -1 -1))
+(fresh 0 (lanes 32 7 6 5 4 3 2 1 0) (lanes 32 10 11 12 13 14 15 16 17))
+(x86-run vpermd.ymm.ymm.ymm/m256 0 1 2)
+(check "vpermd" (ymm 0) (lanes 32 17 16 15 14 13 12 11 10))
+(fresh 0 (lanes 64 1 2 3 4) (lanes 64 5 6 7 8))
+(x86-run vperm2i128.ymm.ymm.ymm/m256.imm8 0 1 2 #x21)
+(check "vperm2i128" (ymm 0) (lanes 64 3 4 5 6))
+
+;;; floating point lanes
+(fresh (lanes 32 (f32-bits 1.5) (f32-bits -2.0) 0 (f32-bits 1e10)) (lanes 32 (f32-bits 2.25) (f32-bits 0.5) 0 (f32-bits 1.0)))
+(x86-run addps.xmm.xmm/m128 0 1)
+(check "addps" (xmm 0) (lanes 32 (f32-bits 3.75) (f32-bits -1.5) 0 (f32-bits 1e10)))
+(fresh (lanes 32 (f32-bits 3.0) 7 8 9) (lanes 32 (f32-bits 0.5) 1 1 1))
+(x86-run mulss.xmm.xmm/m32 0 1)
+(check "mulss keeps lanes 1-3" (xmm 0) (lanes 32 (f32-bits 1.5) 7 8 9))
+(fresh (lanes 64 (f64-bits 1d0) (f64-bits 9d0)) (lanes 64 (f64-bits 4d0) (f64-bits 3d0)))
+(x86-run divpd.xmm.xmm/m128 0 1)
+(check "divpd" (xmm 0) (lanes 64 (f64-bits 0.25d0) (f64-bits 3d0)))
+(fresh 0 (lanes 32 (f32-bits 1.0) (f32-bits 2.0) (f32-bits 3.0) (f32-bits 4.0)) (lanes 32 (f32-bits 10.0) (f32-bits 20.0) (f32-bits 30.0) (f32-bits 40.0)))
+(x86-run vhaddps.xmm.xmm.xmm/m128 0 1 2)
+(check "vhaddps" (xmm 0) (lanes 32 (f32-bits 3.0) (f32-bits 7.0) (f32-bits 30.0) (f32-bits 70.0)))
+
+(format t "~D checks, ~D failed~%" *checks* *failed*)
+(unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))
