@@ -6,6 +6,14 @@ lps3_ecl_test(x86_vec ${LPS3_CORE} ${LPS3_X86} ${x86_t}/vec.lisp)
 lps3_ecl_test(x86_enc ${LPS3_CORE} ${LPS3_X86} ${x86_t}/enc.lisp)
 lps3_ecl_test(x86_semall ${LPS3_CORE} ${LPS3_X86} ${x86_t}/semall.lisp)
 
+# the emitter and decoder lowered to C (as the recompiler uses them), against ECL
+if(LPS3_ECL)
+    add_test(NAME lower_x86
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=x86
+            "-DINPUT=${LPS3_CORE};${LPS3_X86};${x86_t}/lower.lisp" -P ${CMAKE_CURRENT_LIST_DIR}/../lowcmp.cmake)
+endif()
+
 # the generated Lisp against its generator (the SDM's PDF and pdftotext, -DLPS3_REGEN=ON)
 if(LPS3_REGEN AND TARGET sdmgen)
     add_test(NAME x86_regen

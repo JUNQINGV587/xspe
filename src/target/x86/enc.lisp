@@ -9,7 +9,8 @@
 ;;;;   (x86-emit-mem buf pos form reg base index scale disp vvvv imm)
 ;;;;   (x86-decode buf pos insn)                     -> the form, or -1
 ;;;;
-;;;; FORM is a form's index ((x86-form-index 'add.r/m64.r64), a constant at
+;;;; BUF is a (simple-array (unsigned-byte 8) (N)); ctil specializes these
+;;;; functions for each N they are called with. FORM is a form's index ((x86-form-index 'add.r/m64.r64), a constant at
 ;;;; compile time). REG, RM, VVVV are register numbers for the operands of
 ;;;; those roles (a +r opcode's register goes in RM, an is4 register in IMM);
 ;;;; IMM the immediate (a second one, ENTER's, in its bits 32 and up).
@@ -46,16 +47,18 @@
 
 (defun x86-put (buf pos n v)
   "writes the N low bytes of V at POS, little-endian; the position after"
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf))
+  (declare (type u32 pos) (type u8 n) (type u64 v))
   (dotimes (i n)
+    (declare (type u8 i))
     (setf (aref buf (+ pos i)) (ldb (byte 8 (* 8 i)) v)))
   (+ pos n))
 
 ;; the prefixes and opcode of form E: REX's R X B and the register numbers
 ;; given; BYTEREG a byte register 4-7 (SPL..DIL) that needs a REX
 (defun x86-emit-head (buf pos e r x b vvvv bytereg)
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf) (type u64 e))
+  (declare (type u64 e) (type u32 pos) (type u1 r x b) (type u4 vvvv))
   (let ((p pos) (map (x86e map e)))
+    (declare (type u32 p))
     (if (= (x86e vex e) 1)
         (if (and (= x b 0) (= (x86e vexw e) 0) (= map 1))
             (progn
@@ -91,8 +94,9 @@
   (if (= (x86e modrm e) 9) (logand reg 7) (- (x86e modrm e) 1)))
 
 (defun x86-emit-tail (buf pos e imm)
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf) (type u64 e))
+  (declare (type u64 e) (type u32 pos) (type u64 imm))
   (let ((p (x86-put buf pos (x86e imm e) imm)))
+    (declare (type u32 p))
     (x86-put buf p (x86e imm2 e) (ash imm -32))))
 
 (defun x86-byte-reg-p (e n)
@@ -100,13 +104,14 @@
 
 (defun x86-emit (buf pos form reg rm vvvv imm)
   "form FORM with a register r/m: the position after its bytes"
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf))
+  (declare (type u32 pos form) (type u4 reg rm vvvv) (type u64 imm))
   (let* ((e (aref *x86-enc* form))
          (regbit (if (= (x86e modrm e) 9) (ash reg -3) 0))
          ;; an r/m (or +r) register only where the form has one
          (rmp (or (= (x86e plusr e) 1) (and (/= (x86e modrm e) 0) (< (x86e extra e) 256))))
          (byteregs (or (and (= (x86e modrm e) 9) (x86-byte-reg-p e reg)) (and rmp (x86-byte-reg-p e rm))))
          (p (x86-emit-head buf pos e regbit 0 (if rmp (ash rm -3) 0) (if (= (x86e vex e) 1) vvvv 0) byteregs)))
+    (declare (type u32 p))
     (if (= (x86e plusr e) 1)
         (progn (setf (aref buf p) (logior (x86e opc e) (logand rm 7))) (setq p (+ p 1)))
         (progn (setf (aref buf p) (x86e opc e)) (setq p (+ p 1))))
@@ -120,7 +125,8 @@
 
 (defun x86-emit-mem (buf pos form reg base index scale disp vvvv imm)
   "form FORM with a memory r/m [base + index * scale + disp]: the position after"
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf))
+  (declare (type u32 pos form) (type u4 reg vvvv) (type u5 base index) (type u4 scale) (type (signed-byte 32) disp)
+           (type u64 imm))
   (let* ((e (aref *x86-enc* form))
          (regbit (if (= (x86e modrm e) 9) (ash reg -3) 0))
          (rip (= base 16))
@@ -134,6 +140,7 @@
                          (t 4)))
          (mod (cond (rip 0) ((= dispsize 0) 0) ((= dispsize 1) 1) (t 2)))
          (sib (and (not rip) (or (not noindex) (= (logand base 7) 4)))))
+    (declare (type u32 p))
     (setf (aref buf p) (x86e opc e))
     (setq p (+ p 1))
     (setf (aref buf p) (logior (ash mod 6) (ash r 3) (cond (rip 5) (sib 4) (t (logand base 7)))))
@@ -148,9 +155,11 @@
 
 (defun x86-read (buf pos n)
   "the N bytes at POS, little-endian"
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf))
+  (declare (type u32 pos) (type u8 n))
   (let ((v 0))
+    (declare (type u64 v))
     (dotimes (i n)
+      (declare (type u8 i))
       (setq v (logior v (ash (aref buf (+ pos i)) (* 8 i)))))
     v))
 
@@ -173,11 +182,12 @@
 
 (defun x86-decode (buf pos insn)
   "the form of the instruction at POS (-1 for none); its operands into INSN"
-  (declare (type (simple-array (unsigned-byte 8) (*)) buf) (type x86-insn insn))
+  (declare (type x86-insn insn) (type u32 pos))
   (let ((p pos) (p66 0) (rep 0) (rex 0) (vex 0) (w 0) (l 0) (pp 0) (map 0) (vvvv 0)
         (r 0) (x 0) (b 0) (form -1))
+    (declare (type u32 p) (type (signed-byte 32) form))
     ;; legacy prefixes, REX
-    (loop while (member (aref buf p) '(#x66 #xF2 #xF3))
+    (loop while (let ((b (aref buf p))) (or (= b #x66) (= b #xF2) (= b #xF3)))
           do (case (aref buf p) (#x66 (setq p66 1)) (#xF3 (setq rep 1)) (t (setq rep 2)))
              (setq p (+ p 1)))
     (when (= (logand (aref buf p) #xF0) #x40)
@@ -194,7 +204,7 @@
                    l (ldb (byte 1 2) v2) pp (ldb (byte 2 0) v2) p (+ p 3))))
           ((= (aref buf p) #x0F)
            (setq map 1 p (+ p 1))
-           (when (member (aref buf p) '(#x38 #x3A))
+           (when (or (= (aref buf p) #x38) (= (aref buf p) #x3A))
              (setq map (if (= (aref buf p) #x38) 2 3) p (+ p 1)))))
     (let ((opc (aref buf p)) (modrm (aref buf (+ p 1))))
       (dotimes (i +x86-forms+)
