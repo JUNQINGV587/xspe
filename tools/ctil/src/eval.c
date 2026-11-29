@@ -1072,3 +1072,16 @@ static L p_destructure_values(L args, L form)
 
 void eval_prims_init(void);
 void eval_prims_init(void) { defprim("%DESTRUCTURE-VALUES", p_destructure_values, 3, 3); }
+
+/* a function environment with MACROLET definitions added (for lower.c) */
+L fenv_add_macrolet(L defs, L fenv);
+L fenv_add_macrolet(L defs, L fenv)
+{
+	L d;
+	for (d = defs; CONSP(d); d = CDR(d)) {
+		L def = CAR(d);
+		L clo = mk_closure(CAR(def), car(CDR(def)), CDR(CDR(def)), NIL, fenv);
+		fenv = cons(cons(CAR(def), cons(S_MACRO_MARK, clo)), fenv);
+	}
+	return fenv;
+}

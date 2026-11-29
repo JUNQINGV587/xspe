@@ -1,7 +1,2813 @@
-/* Lowering of the static runtime subset to C99 (filled in by later steps).
+/* Lowering of the static runtime subset to C99.
  * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Every function reachable from *CTIL-ENTRIES* is specialised for the types
+ * of its arguments and emitted as a C function. The rules (docs/ctil.md):
+ *
+ *  - Integer expressions have exact types (unsigned-byte N) / (signed-byte N).
+ *    Inside (ldb (byte N P) e), (logand MASK e) and (the (unsigned-byte N) e)
+ *    the operands of + - * logand logior logxor lognot ash are computed
+ *    modulo 2^64 (uint64_t), which is exact for the bits kept.
+ *  - Elsewhere arithmetic is exact: plain C when the result fits 64 bits,
+ *    else a checked helper (ps3rt.h) that traps. Values held by variables,
+ *    slots, parameters and returns are at most 64 bits wide.
+ *  - Types of let variables and block results that are assigned wider
+ *    values are found by iterating the function to a fixpoint.
+ *  - Global variables become C data initialised from their compile-time
+ *    values; struct and array values are pointers to that storage.
  */
-#include "lisp.h"
+#include "lower.h"
+
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- strings ----------------------------------------------------------------- */
+
+void sb_addn(sbuf *b, const char *s, size_t n)
+{
+	if (b->n + n + 1 > b->cap) {
+		b->cap = (b->n + n + 1) * 2 + 64;
+		b->p = realloc(b->p, b->cap);
+	}
+	memcpy(b->p + b->n, s, n);
+	b->n += n;
+	b->p[b->n] = 0;
+}
+
+void sb_add(sbuf *b, const char *s) { sb_addn(b, s, strlen(s)); }
+
+void sb_printf(sbuf *b, const char *f, ...)
+{
+	char tmp[4096];
+	va_list ap;
+	int n;
+	va_start(ap, f);
+	n = vsnprintf(tmp, sizeof tmp, f, ap);
+	va_end(ap);
+	if (n < (int)sizeof tmp) {
+		sb_addn(b, tmp, (size_t)n);
+		return;
+	}
+	{
+		char *big = malloc((size_t)n + 1);
+		va_start(ap, f);
+		vsnprintf(big, (size_t)n + 1, f, ap);
+		va_end(ap);
+		sb_addn(b, big, (size_t)n);
+		free(big);
+	}
+}
+
+char *sb_take(sbuf *b)
+{
+	char *r = ctil_strdup(b->p ? b->p : "", b->n);
+	free(b->p);
+	b->p = NULL;
+	b->n = b->cap = 0;
+	return r;
+}
+
+char *fmt(const char *f, ...)
+{
+	char tmp[8192];
+	va_list ap;
+	int n;
+	va_start(ap, f);
+	n = vsnprintf(tmp, sizeof tmp, f, ap);
+	va_end(ap);
+	if (n >= (int)sizeof tmp) {
+		char *big = malloc((size_t)n + 1);
+		char *r;
+		va_start(ap, f);
+		vsnprintf(big, (size_t)n + 1, f, ap);
+		va_end(ap);
+		r = ctil_strdup(big, (size_t)n);
+		free(big);
+		return r;
+	}
+	return ctil_strdup(tmp, (size_t)n);
+}
+
+/* ---- symbols used here --------------------------------------------------------- */
+
+static L getprop(L sym, const char *ind)
+{
+	L pl, k = intern(ind);
+	if (!SYMBOLP(sym))
+		return NIL;
+	for (pl = sym->u.s.plist; CONSP(pl) && CONSP(CDR(pl)); pl = CDR(CDR(pl)))
+		if (CAR(pl) == k)
+			return CAR(CDR(pl));
+	return NIL;
+}
+
+static int sym_is(L x, const char *name) { return SYMBOLP(x) && !strcmp(x->u.s.name, name); }
+
+/* ---- types --------------------------------------------------------------------- */
+
+static lt *lt_new(int k)
+{
+	lt *t = ctil_alloc(sizeof *t);
+	memset(t, 0, sizeof *t);
+	t->k = k;
+	return t;
+}
+
+lt *lt_k(int k) { return lt_new(k); }
+
+lt *lt_int(int sgn, int bits)
+{
+	lt *t = lt_new(LT_INT);
+	t->sgn = sgn;
+	t->bits = bits < 1 ? 1 : bits;
+	return t;
+}
+
+int lt_same(const lt *a, const lt *b)
+{
+	if (a == b)
+		return 1;
+	if (!a || !b || a->k != b->k)
+		return 0;
+	switch (a->k) {
+	case LT_INT:
+		return a->sgn == b->sgn && a->bits == b->bits;
+	case LT_STRUCT:
+		return a->sname == b->sname;
+	case LT_ARRAY:
+		return a->n == b->n && lt_same(a->elem, b->elem);
+	default:
+		return 1;
+	}
+}
+
+static int sbits(const lt *t) { return t->sgn ? t->bits : t->bits + 1; }
+
+static L struct_parent(L s) { return getprop(s, "%STRUCT-INCLUDE"); }
+
+static int struct_isa(L child, L parent)
+{
+	while (child != NIL) {
+		if (child == parent)
+			return 1;
+		child = struct_parent(child);
+	}
+	return 0;
+}
+
+lt *lt_join(lt *a, lt *b)
+{
+	if (!a || a->k == LT_BOT)
+		return b;
+	if (!b || b->k == LT_BOT)
+		return a;
+	if (lt_same(a, b))
+		return a;
+	if (a->k == LT_INT && b->k == LT_INT) {
+		if (!a->sgn && !b->sgn)
+			return lt_int(0, a->bits > b->bits ? a->bits : b->bits);
+		return lt_int(1, sbits(a) > sbits(b) ? sbits(a) : sbits(b));
+	}
+	if ((a->k == LT_BOOL || a->k == LT_NIL) && (b->k == LT_BOOL || b->k == LT_NIL))
+		return lt_k(LT_BOOL);
+	if (a->k == LT_STRUCT && b->k == LT_STRUCT) {
+		if (struct_isa(a->sname, b->sname))
+			return b;
+		if (struct_isa(b->sname, a->sname))
+			return a;
+	}
+	return lt_k(LT_NONE);
+}
+
+/* clamp an exact integer type to what storage holds (64 bits) */
+static lt *lt_clamp(lt *t)
+{
+	if (t && t->k == LT_INT && t->bits > 64)
+		return lt_int(t->sgn, 64);
+	return t;
+}
+
+/* widen an integer type to its C storage class (fewer specialisations) */
+static lt *lt_storage(lt *t)
+{
+	if (t && t->k == LT_INT) {
+		int b = t->bits <= 8 ? 8 : t->bits <= 16 ? 16 : t->bits <= 32 ? 32 : 64;
+		return lt_int(t->sgn, b);
+	}
+	return t;
+}
+
+static void need_struct(L name);
+
+static int is_struct_name(L s) { return SYMBOLP(s) && getprop(s, "%STRUCT-SLOTS") != NIL; }
+
+static L expand_deftype(L spec)
+{
+	for (;;) {
+		L name = CONSP(spec) ? CAR(spec) : spec;
+		L fn = getprop(name, "%DEFTYPE");
+		if (fn == NIL)
+			return spec;
+		spec = apply_fn(fn, CONSP(spec) ? CDR(spec) : NIL);
+	}
+}
+
+static int int_of(L x, L form)
+{
+	if (!INTP(x) || !iv_fits_i64(x->u.i))
+		ctil_error(form, "integer expected in type specifier");
+	return (int)iv_to_i64(x->u.i);
+}
+
+static int len_of_iv(iv v) { return iv_length(v); }
+
+lt *lt_parse(L spec, L form)
+{
+	spec = expand_deftype(spec);
+	if (spec == T)
+		return NULL;
+	if (SYMBOLP(spec)) {
+		const char *n = spec->u.s.name;
+		if (!strcmp(n, "BIT"))
+			return lt_int(0, 1);
+		if (!strcmp(n, "FIXNUM"))
+			return lt_int(1, 64);
+		if (!strcmp(n, "BOOLEAN"))
+			return lt_k(LT_BOOL);
+		if (!strcmp(n, "NULL"))
+			return lt_k(LT_NIL);
+		if (!strcmp(n, "SINGLE-FLOAT") || !strcmp(n, "SHORT-FLOAT"))
+			return lt_k(LT_F32);
+		if (!strcmp(n, "DOUBLE-FLOAT") || !strcmp(n, "LONG-FLOAT"))
+			return lt_k(LT_F64);
+		if (!strcmp(n, "STRING") || !strcmp(n, "SIMPLE-STRING"))
+			return lt_k(LT_STR);
+		if (is_struct_name(spec)) {
+			lt *t = lt_new(LT_STRUCT);
+			t->sname = spec;
+			need_struct(spec);
+			return t;
+		}
+		ctil_error(form, "type %s has no fixed-width runtime representation", n);
+	}
+	if (CONSP(spec)) {
+		L h = CAR(spec), a = CDR(spec);
+		if (sym_is(h, "UNSIGNED-BYTE"))
+			return lt_int(0, int_of(car(a), form));
+		if (sym_is(h, "SIGNED-BYTE"))
+			return lt_int(1, int_of(car(a), form));
+		if (sym_is(h, "MOD")) {
+			int o = 0;
+			return lt_int(0, len_of_iv(iv_sub(car(a)->u.i, iv_from_i64(1), &o)));
+		}
+		if (sym_is(h, "INTEGER")) {
+			L lo = car(a), hi = car(cdr(a));
+			if (!INTP(lo) || !INTP(hi))
+				ctil_error(form, "unbounded INTEGER type has no runtime representation");
+			if (iv_sign(lo->u.i) >= 0)
+				return lt_int(0, len_of_iv(hi->u.i));
+			{
+				int l1 = len_of_iv(lo->u.i), l2 = len_of_iv(hi->u.i);
+				return lt_int(1, (l1 > l2 ? l1 : l2) + 1);
+			}
+		}
+		if (sym_is(h, "SIMPLE-ARRAY") || sym_is(h, "ARRAY") || sym_is(h, "VECTOR")) {
+			lt *t = lt_new(LT_ARRAY);
+			L dims = car(cdr(a));
+			t->elem = lt_parse(car(a), form);
+			if (!t->elem)
+				ctil_error(form, "array element type T has no runtime representation");
+			if (sym_is(h, "VECTOR"))
+				t->n = int_of(dims, form);
+			else if (CONSP(dims) && CDR(dims) == NIL)
+				t->n = int_of(CAR(dims), form);
+			else
+				ctil_error(form, "only one-dimensional arrays of constant size are supported");
+			return t;
+		}
+		if (sym_is(h, "MEMBER") && list_length(a) == 2 &&
+		    ((car(a) == T && car(cdr(a)) == NIL) || (car(a) == NIL && car(cdr(a)) == T)))
+			return lt_k(LT_BOOL);
+		if (sym_is(h, "EQL") && INTP(car(a))) {
+			iv v = car(a)->u.i;
+			return iv_negp(v) ? lt_int(1, len_of_iv(v) + 1) : lt_int(0, len_of_iv(v));
+		}
+	}
+	ctil_error(form, "unsupported runtime type %s", print_to_string(spec, 1));
+}
+
+char *lt_str(const lt *t)
+{
+	if (!t)
+		return "T";
+	switch (t->k) {
+	case LT_BOT:
+		return "<unknown>";
+	case LT_INT:
+		return fmt("(%s %d)", t->sgn ? "signed-byte" : "unsigned-byte", t->bits);
+	case LT_BOOL:
+		return "boolean";
+	case LT_NIL:
+		return "null";
+	case LT_F32:
+		return "single-float";
+	case LT_F64:
+		return "double-float";
+	case LT_STRUCT:
+		return fmt("%s", t->sname->u.s.name);
+	case LT_ARRAY:
+		return fmt("(simple-array %s (%ld))", lt_str(t->elem), t->n);
+	case LT_STR:
+		return "string";
+	default:
+		return "<no value>";
+	}
+}
+
+static char *mangle(const char *prefix, L sym)
+{
+	sbuf b = {0, 0, 0};
+	const char *p = sym->u.s.name;
+	sb_add(&b, prefix);
+	for (; *p; p++) {
+		unsigned char c = (unsigned char)*p;
+		if (isalnum(c))
+			sb_printf(&b, "%c", tolower(c));
+		else if (c == '-')
+			sb_add(&b, "_");
+		else if (c == '*')
+			sb_add(&b, "S");
+		else if (c == '+')
+			sb_add(&b, "P");
+		else if (c == '%')
+			sb_add(&b, "Q");
+		else if (c == '/')
+			sb_add(&b, "__");
+		else
+			sb_printf(&b, "X%02x", c);
+	}
+	return sb_take(&b);
+}
+
+static const char *int_ctype(int sgn, int bits)
+{
+	if (bits > 64)
+		return sgn ? "int64_t" : "uint64_t";
+	if (sgn)
+		return bits <= 8 ? "int8_t" : bits <= 16 ? "int16_t" : bits <= 32 ? "int32_t" : "int64_t";
+	return bits <= 8 ? "uint8_t" : bits <= 16 ? "uint16_t" : bits <= 32 ? "uint32_t" : "uint64_t";
+}
+
+const char *lt_ctype(const lt *t)
+{
+	switch (t->k) {
+	case LT_INT:
+		if (t->bits > 64)
+			ctil_error(NULL, "%d-bit integers have no runtime storage yet", t->bits);
+		return int_ctype(t->sgn, t->bits);
+	case LT_BOOL:
+	case LT_NIL:
+		return "int";
+	case LT_F32:
+		return "float";
+	case LT_F64:
+		return "double";
+	case LT_STRUCT:
+		return fmt("struct %s *", mangle("s_", t->sname));
+	case LT_ARRAY:
+		return fmt("%s *", t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", t->elem->sname))
+							  : lt_ctype(t->elem));
+	case LT_STR:
+		return "const char *";
+	default:
+		return "void";
+	}
+}
+
+/* ---- program state --------------------------------------------------------------- */
+
+typedef struct tstore {
+	L key;
+	L var;
+	lt *t;
+	int nchg; /* times the type grew: widen after a few (loop counters) */
+	struct tstore *next;
+} tstore;
+
+typedef struct spec {
+	L sym;     /* function name symbol */
+	L fn;      /* closure */
+	int nargs;
+	lt **plt;  /* parameter types */
+	lt *ret;
+	char *cname;
+	int state; /* 0 new, 1 lowering, 2 done */
+	int ret_used_while_lowering;
+	tstore *store;
+	char *code;
+	char *proto;
+	struct spec *next;
+} spec;
+
+typedef struct gvar {
+	L sym;
+	char *cname;
+	lt *t;
+	struct gvar *next;
+} gvar;
+
+typedef struct sdef {
+	L name;
+	int emitted;
+	struct sdef *next;
+} sdef;
+
+static spec *specs;
+static gvar *gvars;
+static sdef *sdefs;
+static sbuf structs_out;
+static int spec_counter;
+
+/* ---- function context ----------------------------------------------------------- */
+
+typedef struct var {
+	L sym;
+	char *c;
+	lt *t;
+	int declared;
+	L key; /* binding form, for the type store */
+	struct var *next;
+} var;
+
+typedef struct blk {
+	L name;
+	char *label;
+	char *res;
+	L key;
+	int want;
+	struct blk *next;
+} blk;
+
+typedef struct tag {
+	L name;
+	char *label;
+	struct tag *next;
+} tag;
+
+typedef struct fctx {
+	sbuf *out;
+	int ind;
+	var *vars;
+	blk *blks;
+	tag *tags;
+	spec *sp;
+	int changed;
+	int tmp;
+	L fenv; /* macrolet environment for macroexpansion */
+} fctx;
+
+typedef struct {
+	char *e;
+	lt *t;
+} cv;
+
+static cv CV(char *e, lt *t)
+{
+	cv r;
+	r.e = e;
+	r.t = t;
+	return r;
+}
+
+static void emit(fctx *c, const char *f, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 2, 3)))
+#endif
+    ;
+
+static void emit(fctx *c, const char *f, ...)
+{
+	va_list ap;
+	int i, n;
+	char *tmp;
+	for (i = 0; i < c->ind; i++)
+		sb_add(c->out, "\t");
+	va_start(ap, f);
+	n = vsnprintf(NULL, 0, f, ap);
+	va_end(ap);
+	tmp = malloc((size_t)n + 1);
+	va_start(ap, f);
+	vsnprintf(tmp, (size_t)n + 1, f, ap);
+	va_end(ap);
+	sb_addn(c->out, tmp, (size_t)n);
+	free(tmp);
+	sb_add(c->out, "\n");
+}
+
+static char *newtmp(fctx *c, const char *base) { return fmt("%s%d", base, ++c->tmp); }
+
+static char *where(L form)
+{
+	L w = form && form->line ? form : ctil_cur_form;
+	if (w && w->line) {
+		const char *f = ctil_file_name(w->file), *s = strrchr(f, '/');
+		return fmt("\"%s:%u\"", s ? s + 1 : f, w->line);
+	}
+	return "\"?\"";
+}
+
+static lt *store_get(fctx *c, L key, L v)
+{
+	tstore *s;
+	for (s = c->sp->store; s; s = s->next)
+		if (s->key == key && s->var == v)
+			return s->t;
+	return NULL;
+}
+
+static void store_join(fctx *c, L key, L v, lt *t)
+{
+	tstore *s;
+	for (s = c->sp->store; s; s = s->next)
+		if (s->key == key && s->var == v) {
+			lt *j = lt_join(s->t, t);
+			if (!lt_same(j, s->t)) {
+				if (++s->nchg > 2 && j->k == LT_INT)
+					j = lt_int(j->sgn, 64);
+				s->t = j;
+				c->changed = 1;
+			}
+			return;
+		}
+	s = ctil_alloc(sizeof *s);
+	s->key = key;
+	s->var = v;
+	s->t = t;
+	s->nchg = 0;
+	s->next = c->sp->store;
+	c->sp->store = s;
+	c->changed = 1;
+}
+
+/* ---- literals ---------------------------------------------------------------------- */
+
+static cv int_lit(iv v)
+{
+	char buf[300];
+	if (!iv_negp(v)) {
+		if (!iv_fits_u64(v))
+			return CV(NULL, lt_int(0, iv_length(v)));
+		iv_to_str(v, 16, buf);
+		return CV(fmt("UINT64_C(0x%s)", buf), lt_int(0, iv_length(v)));
+	}
+	if (!iv_fits_i64(v))
+		return CV(NULL, lt_int(1, iv_length(v) + 1));
+	if (iv_to_i64(v) == INT64_MIN)
+		return CV("INT64_MIN", lt_int(1, 64));
+	return CV(fmt("INT64_C(%lld)", (long long)iv_to_i64(v)), lt_int(1, iv_length(v) + 1));
+}
+
+static char *u64_lit(uint64_t v) { return fmt("UINT64_C(0x%llx)", (unsigned long long)v); }
+
+static char *mask_lit(int n)
+{
+	return n >= 64 ? "UINT64_MAX" : u64_lit(((uint64_t)1 << n) - 1);
+}
+
+static char *flt_lit(double v, int dbl)
+{
+	char b[64];
+	snprintf(b, sizeof b, dbl ? "%.17g" : "%.9g", v);
+	if (!strchr(b, '.') && !strchr(b, 'e') && !strchr(b, 'n') && !strchr(b, 'i'))
+		strcat(b, ".0");
+	return dbl ? fmt("%s", b) : fmt("%sf", b);
+}
+
+static char *c_string(L s)
+{
+	sbuf b = {0, 0, 0};
+	size_t i;
+	sb_add(&b, "\"");
+	for (i = 0; i < s->u.str.n; i++) {
+		unsigned char ch = (unsigned char)s->u.str.p[i];
+		if (ch == '"' || ch == '\\')
+			sb_printf(&b, "\\%c", ch);
+		else if (ch == '\n')
+			sb_add(&b, "\\n");
+		else if (ch < 32 || ch > 126)
+			sb_printf(&b, "\\%03o", ch);
+		else
+			sb_printf(&b, "%c", ch);
+	}
+	sb_add(&b, "\"");
+	return sb_take(&b);
+}
+
+/* ---- memoised expansions: the fixpoint keys types by form identity, so a
+ * form must expand to the same forms (and gensyms) on every pass ---------- */
+
+static L memo_tab;
+
+static L memo_get(L form, int tag)
+{
+	int found;
+	L v;
+	if (!memo_tab)
+		memo_tab = mk_hash(0);
+	v = hash_get(memo_tab, form, &found);
+	for (; found && CONSP(v); v = CDR(v))
+		if (iv_to_i64(CAR(CAR(v))->u.i) == tag)
+			return CDR(CAR(v));
+	return NULL;
+}
+
+static void memo_put(L form, int tag, L val)
+{
+	int found;
+	L old;
+	if (!memo_tab)
+		memo_tab = mk_hash(0);
+	old = hash_get(memo_tab, form, &found);
+	hash_put(memo_tab, form, cons(cons(mk_int64(tag), val), found ? old : NIL));
+}
+
+static L mexpand(L form, L fenv)
+{
+	L r;
+	if (!CONSP(form))
+		return form;
+	r = memo_get(form, 0);
+	if (r)
+		return r;
+	r = macroexpand(form, fenv);
+	memo_put(form, 0, r);
+	return r;
+}
+
+/* ---- forward declarations -------------------------------------------------- */
+
+static cv lw(fctx *c, L form, int want);
+static char *lw_mod(fctx *c, L form, int n);
+static spec *get_spec(L sym, L fn, lt **plt, int n, L form);
+static void lower_spec(spec *s);
+static gvar *get_gvar(L sym, L form);
+static int is_int(cv v) { return v.t && v.t->k == LT_INT; }
+
+static cv need_int(cv v, L form)
+{
+	/* an unknown (recursive) value during the fixpoint: a placeholder; the
+	 * function is lowered again once the type is known */
+	if (v.t && v.t->k == LT_BOT)
+		return CV("0", lt_int(1, 64));
+	if (!is_int(v))
+		ctil_error(form, "integer expected, got a value of type %s", lt_str(v.t));
+	return v;
+}
+
+/* the C domain (int64_t/uint64_t) an integer of type t is computed in */
+static const char *dom(int sgn) { return sgn ? "int64_t" : "uint64_t"; }
+
+/* convert integer value v into the 64-bit domain of signedness sgn, checked */
+static char *to_dom(cv v, int sgn, L form)
+{
+	if (v.t->sgn == sgn)
+		return fmt("((%s)(%s))", dom(sgn), v.e);
+	if (sgn) /* unsigned -> signed: fits unless 64 bits wide */
+		return v.t->bits < 64 ? fmt("((int64_t)(%s))", v.e) : fmt("lps3_u2s((%s), 64, %s)", v.e, where(form));
+	return fmt("lps3_s2u((%s), 64, %s)", v.e, where(form));
+}
+
+/* convert v to the storage of type t (assignment, parameter, return) */
+static char *conv(fctx *c, cv v, lt *t, L form)
+{
+	(void)c;
+	if (!t)
+		ctil_error(form, "no runtime type");
+	if (v.t && v.t->k == LT_BOT)
+		return fmt("((%s)0)", lt_ctype(t));
+	switch (t->k) {
+	case LT_INT:
+		need_int(v, form);
+		if (t->sgn == v.t->sgn ? v.t->bits <= t->bits : (!v.t->sgn && v.t->bits < t->bits))
+			return fmt("((%s)(%s))", lt_ctype(t), v.e);
+		if (t->sgn)
+			return fmt("((%s)%s((%s)(%s), %d, %s))", lt_ctype(t), v.t->sgn ? "lps3_s2s" : "lps3_u2s",
+				   dom(v.t->sgn), v.e, t->bits, where(form));
+		return fmt("((%s)%s((%s)(%s), %d, %s))", lt_ctype(t), v.t->sgn ? "lps3_s2u" : "lps3_u2u",
+			   dom(v.t->sgn), v.e, t->bits, where(form));
+	case LT_BOOL:
+		if (v.t->k == LT_BOOL || v.t->k == LT_NIL)
+			return v.e;
+		ctil_error(form, "boolean expected, got %s", lt_str(v.t));
+	case LT_NIL:
+		if (v.t->k == LT_NIL)
+			return v.e;
+		ctil_error(form, "NIL expected, got %s", lt_str(v.t));
+	case LT_F32:
+	case LT_F64:
+		if (v.t->k == t->k)
+			return v.e;
+		ctil_error(form, "%s expected, got %s", lt_str(t), lt_str(v.t));
+	case LT_STRUCT:
+		if (v.t->k == LT_STRUCT && struct_isa(v.t->sname, t->sname)) {
+			char *e = v.e;
+			L s = v.t->sname;
+			while (s != t->sname) {
+				e = fmt("(&(%s)->base)", e);
+				s = struct_parent(s);
+			}
+			return e;
+		}
+		ctil_error(form, "%s expected, got %s", lt_str(t), lt_str(v.t));
+	case LT_ARRAY:
+		if (lt_same(v.t, t))
+			return v.e;
+		ctil_error(form, "%s expected, got %s", lt_str(t), lt_str(v.t));
+	case LT_STR:
+		if (v.t->k == LT_STR)
+			return v.e;
+		ctil_error(form, "string literal expected");
+	default:
+		ctil_error(form, "value of type %s cannot be stored", lt_str(t));
+	}
+}
+
+/* materialise v into a temporary (when a later operand has side effects) */
+static cv materialise(fctx *c, cv v)
+{
+	char *t;
+	if (!v.e || v.t->k == LT_NONE || v.t->k == LT_BOT || v.t->k == LT_STR)
+		return v;
+	t = newtmp(c, "t");
+	emit(c, "%s %s = %s;", lt_ctype(lt_clamp(v.t)), t, v.e);
+	return CV(t, lt_clamp(v.t));
+}
+
+/* ---- purity (does lowering this form have side effects?) ------------------------- */
+
+static int pure_form(fctx *c, L form, int depth)
+{
+	L op;
+	if (depth > 40)
+		return 0;
+	if (!CONSP(form))
+		return 1;
+	op = CAR(form);
+	if (op == S_QUOTE)
+		return 1;
+	if (SYMBOLP(op)) {
+		static const char *pure[] = {
+		    "+", "-", "*", "LOGAND", "LOGIOR", "LOGXOR", "LOGNOT", "ASH", "LDB", "BYTE", "DPB",
+		    "LOGBITP", "=", "/=", "<", ">", "<=", ">=", "NOT", "NULL", "THE", "IF", "1+", "1-",
+		    "MIN", "MAX", "ABS", "INTEGER-LENGTH", "LOGCOUNT", "ZEROP", "PLUSP", "MINUSP", "EQ",
+		    "EQL", "%STRUCT-REF", "AREF", "SVREF", "PROGN", "LET", "LET*", "FLOAT", NULL};
+		int i;
+		for (i = 0; pure[i]; i++)
+			if (!strcmp(op->u.s.name, pure[i])) {
+				L a;
+				for (a = CDR(form); CONSP(a); a = CDR(a))
+					if (!pure_form(c, CAR(a), depth + 1))
+						return 0;
+				return 1;
+			}
+		if (op->u.s.flags & SF_MACRO) {
+			L e = mexpand(form, c->fenv);
+			return pure_form(c, e, depth + 1);
+		}
+	}
+	return 0;
+}
+
+/* lower a list of argument forms in order, keeping CL's left-to-right order
+ * when a later argument has side effects */
+static cv *lw_args(fctx *c, L args, int *n)
+{
+	int cnt = list_length(args), i, j;
+	cv *v = ctil_alloc(sizeof(cv) * (size_t)(cnt ? cnt : 1));
+	L a = args;
+	for (i = 0; i < cnt; i++, a = CDR(a)) {
+		if (i > 0 && !pure_form(c, CAR(a), 0))
+			for (j = 0; j < i; j++)
+				if (v[j].e && strncmp(v[j].e, "UINT64_C(", 9) && strncmp(v[j].e, "INT64_C(", 8) &&
+				    strncmp(v[j].e, "t", 1))
+					v[j] = materialise(c, v[j]);
+		v[i] = lw(c, CAR(a), 1);
+	}
+	*n = cnt;
+	return v;
+}
+
+/* ---- integer arithmetic ---------------------------------------------------- */
+
+enum { AR_ADD, AR_SUB, AR_MUL };
+
+static cv arith2(fctx *c, int op, cv a, cv b, L form)
+{
+	int sgn, bits;
+	need_int(a, form);
+	need_int(b, form);
+	(void)c;
+	if (op == AR_ADD) {
+		sgn = a.t->sgn || b.t->sgn;
+		bits = (sgn ? (sbits(a.t) > sbits(b.t) ? sbits(a.t) : sbits(b.t))
+			    : (a.t->bits > b.t->bits ? a.t->bits : b.t->bits)) + 1;
+	} else if (op == AR_SUB) {
+		sgn = 1;
+		bits = (sbits(a.t) > sbits(b.t) ? sbits(a.t) : sbits(b.t)) + 1;
+	} else {
+		sgn = a.t->sgn || b.t->sgn;
+		bits = sgn ? sbits(a.t) + sbits(b.t) : a.t->bits + b.t->bits;
+	}
+	if (bits <= 64) {
+		const char *o = op == AR_ADD ? "+" : op == AR_SUB ? "-" : "*";
+		if (op == AR_MUL && sgn) /* avoid signed overflow UB in the product's C type */
+			return CV(fmt("((int64_t)((uint64_t)%s * (uint64_t)%s))", to_dom(a, 1, form), to_dom(b, 1, form)),
+				  lt_int(1, bits));
+		return CV(fmt("(%s %s %s)", to_dom(a, sgn, form), o, to_dom(b, sgn, form)), lt_int(sgn, bits));
+	}
+	/* exact result may exceed 64 bits: checked */
+	if (op == AR_SUB && !a.t->sgn && !b.t->sgn && b.t->bits <= 63 && a.t->bits <= 63)
+		sgn = 1;
+	{
+		const char *h = op == AR_ADD ? (sgn ? "lps3_adds" : "lps3_addu")
+				: op == AR_SUB ? (sgn ? "lps3_subs" : "lps3_subu")
+					       : (sgn ? "lps3_muls" : "lps3_mulu");
+		return CV(fmt("%s(%s, %s, %s)", h, to_dom(a, sgn, form), to_dom(b, sgn, form), where(form)),
+			  lt_int(sgn, 64));
+	}
+}
+
+static cv logop(int op, cv a, cv b, L form)
+{
+	/* op: '&', '|', '^' */
+	int sgn, bits;
+	need_int(a, form);
+	need_int(b, form);
+	if (op == '&') {
+		if (!a.t->sgn && !b.t->sgn) {
+			sgn = 0;
+			bits = a.t->bits < b.t->bits ? a.t->bits : b.t->bits;
+		} else if (!a.t->sgn) {
+			sgn = 0;
+			bits = a.t->bits;
+		} else if (!b.t->sgn) {
+			sgn = 0;
+			bits = b.t->bits;
+		} else {
+			sgn = 1;
+			bits = a.t->bits > b.t->bits ? a.t->bits : b.t->bits;
+		}
+	} else if (!a.t->sgn && !b.t->sgn) {
+		sgn = 0;
+		bits = a.t->bits > b.t->bits ? a.t->bits : b.t->bits;
+	} else {
+		sgn = 1;
+		bits = sbits(a.t) > sbits(b.t) ? sbits(a.t) : sbits(b.t);
+	}
+	/* both in uint64_t: bitwise ops are exact on two's complement */
+	{
+		char *e = fmt("((uint64_t)(%s) %c (uint64_t)(%s))", a.e, op, b.e);
+		if (sgn)
+			e = fmt("((int64_t)%s)", e);
+		return CV(e, lt_int(sgn, bits));
+	}
+}
+
+/* constant integer value of a form, if it is one */
+static int const_int(fctx *c, L form, iv *out)
+{
+	if (INTP(form)) {
+		*out = form->u.i;
+		return 1;
+	}
+	if (SYMBOLP(form) && (form->u.s.flags & SF_CONST) && (form->u.s.flags & SF_BOUND) &&
+	    INTP(form->u.s.value)) {
+		/* a lexical variable of the same name shadows the constant */
+		var *v;
+		for (v = c->vars; v; v = v->next)
+			if (v->sym == form)
+				return 0;
+		*out = form->u.s.value->u.i;
+		return 1;
+	}
+	if (CONSP(form) && CAR(form) == S_QUOTE && INTP(car(CDR(form)))) {
+		*out = car(CDR(form))->u.i;
+		return 1;
+	}
+	return 0;
+}
+
+static int const_small(fctx *c, L form, int *out)
+{
+	iv v;
+	if (!const_int(c, form, &v) || !iv_fits_i64(v) || iv_to_i64(v) > 100000 || iv_to_i64(v) < -100000)
+		return 0;
+	*out = (int)iv_to_i64(v);
+	return 1;
+}
+
+/* (byte s p) with constant s and p */
+static int const_bytespec(fctx *c, L bs, int *s, int *p)
+{
+	bs = mexpand(bs, c->fenv);
+	if (CONSP(bs) && sym_is(CAR(bs), "BYTE") && const_small(c, car(CDR(bs)), s) &&
+	    const_small(c, car(CDR(CDR(bs))), p))
+		return 1;
+	return 0;
+}
+
+/* ---- modular lowering: an expression of type uint64_t equal to the exact
+ * value modulo 2^n (n <= 64) ------------------------------------------------- */
+
+static char *mod_fallback(fctx *c, L form, int n)
+{
+	cv v = lw(c, form, 1);
+	need_int(v, form);
+	(void)n;
+	return fmt("((uint64_t)(%s))", v.e);
+}
+
+static char *lw_mod(fctx *c, L form, int n)
+{
+	iv k;
+	L op;
+	form = mexpand(form, c->fenv);
+	if (const_int(c, form, &k)) {
+		uint64_t m = iv_lo(k);
+		if (n < 64)
+			m &= ((uint64_t)1 << n) - 1;
+		return u64_lit(m);
+	}
+	if (!CONSP(form) || !SYMBOLP(CAR(form)))
+		return mod_fallback(c, form, n);
+	op = CAR(form);
+	if (sym_is(op, "+") || sym_is(op, "*") || sym_is(op, "LOGAND") || sym_is(op, "LOGIOR") ||
+	    sym_is(op, "LOGXOR")) {
+		const char *o = sym_is(op, "+") ? " + " : sym_is(op, "*") ? " * " : sym_is(op, "LOGAND") ? " & "
+						     : sym_is(op, "LOGIOR")                       ? " | "
+												  : " ^ ";
+		L a = CDR(form);
+		sbuf b = {0, 0, 0};
+		int first = 1;
+		if (a == NIL)
+			return sym_is(op, "*") ? "UINT64_C(1)" : sym_is(op, "LOGAND") ? "UINT64_MAX" : "UINT64_C(0)";
+		/* operands with side effects keep their order: materialise first */
+		for (; CONSP(a); a = CDR(a)) {
+			char *e = lw_mod(c, CAR(a), n);
+			if (CONSP(CDR(a)) && !pure_form(c, CAR(CDR(a)), 0)) {
+				char *t = newtmp(c, "m");
+				emit(c, "uint64_t %s = %s;", t, e);
+				e = t;
+			}
+			sb_add(&b, first ? "(" : o);
+			sb_add(&b, e);
+			first = 0;
+		}
+		sb_add(&b, ")");
+		return sb_take(&b);
+	}
+	if (sym_is(op, "-")) {
+		L a = CDR(form);
+		if (CDR(a) == NIL)
+			return fmt("((uint64_t)0 - %s)", lw_mod(c, CAR(a), n));
+		{
+			sbuf b = {0, 0, 0};
+			int first = 1;
+			for (; CONSP(a); a = CDR(a)) {
+				char *e = lw_mod(c, CAR(a), n);
+				if (CONSP(CDR(a)) && !pure_form(c, CAR(CDR(a)), 0)) {
+					char *t = newtmp(c, "m");
+					emit(c, "uint64_t %s = %s;", t, e);
+					e = t;
+				}
+				sb_add(&b, first ? "(" : " - ");
+				sb_add(&b, e);
+				first = 0;
+			}
+			sb_add(&b, ")");
+			return sb_take(&b);
+		}
+	}
+	if (sym_is(op, "LOGNOT"))
+		return fmt("(~%s)", lw_mod(c, car(CDR(form)), n));
+	if (sym_is(op, "1+"))
+		return fmt("(%s + 1u)", lw_mod(c, car(CDR(form)), n));
+	if (sym_is(op, "1-"))
+		return fmt("(%s - 1u)", lw_mod(c, car(CDR(form)), n));
+	if (sym_is(op, "ASH")) {
+		L x = car(CDR(form)), kf = car(CDR(CDR(form)));
+		int sh;
+		if (const_small(c, kf, &sh)) {
+			if (sh >= 0) {
+				if (sh >= n) {
+					if (!pure_form(c, x, 0))
+						lw(c, x, 0);
+					return "UINT64_C(0)";
+				}
+				return fmt("(%s << %d)", lw_mod(c, x, n - sh), sh);
+			}
+			if (n - sh <= 64)
+				return fmt("(%s >> %d)", lw_mod(c, x, n - sh), -sh);
+			{
+				cv xv = need_int(lw(c, x, 1), form);
+				if (xv.t->sgn)
+					return fmt("((uint64_t)lps3_sar((int64_t)(%s), %d))", xv.e, -sh);
+				return fmt("((uint64_t)lps3_shr((uint64_t)(%s), %d))", xv.e, -sh);
+			}
+		}
+		{
+			cv kv = need_int(lw(c, kf, 1), form);
+			if (!kv.t->sgn)
+				return fmt("lps3_shl(%s, (uint64_t)(%s))", lw_mod(c, x, n), kv.e);
+			{
+				cv xv = need_int(lw(c, x, 1), form);
+				if (xv.t->sgn)
+					return fmt("lps3_ash_mod((uint64_t)(%s), (int64_t)(%s))", xv.e, kv.e);
+				return fmt("((int64_t)(%s) >= 0 ? lps3_shl((uint64_t)(%s), (uint64_t)(%s)) : "
+					   "lps3_shr((uint64_t)(%s), (uint64_t)-(int64_t)(%s)))",
+					   kv.e, xv.e, kv.e, xv.e, kv.e);
+			}
+		}
+	}
+	if (sym_is(op, "LDB")) {
+		int s, p;
+		L x = car(CDR(CDR(form)));
+		if (const_bytespec(c, car(CDR(form)), &s, &p)) {
+			int keep = s < n ? s : n, m = p + keep;
+			char *e;
+			if (m <= 64)
+				e = lw_mod(c, x, m);
+			else {
+				cv xv = need_int(lw(c, x, 1), form);
+				e = fmt("((uint64_t)(%s))", xv.e);
+				if (xv.t->sgn && p >= 64)
+					return fmt("((uint64_t)(-(int64_t)((int64_t)(%s) < 0)) & %s)", xv.e, mask_lit(keep));
+				if (p >= 64)
+					return "UINT64_C(0)";
+			}
+			if (p)
+				e = fmt("(%s >> %d)", e, p);
+			if (s < n)
+				e = fmt("(%s & %s)", e, mask_lit(s));
+			return e;
+		}
+		return mod_fallback(c, form, n);
+	}
+	if (sym_is(op, "DPB")) {
+		int s, p;
+		if (const_bytespec(c, car(CDR(CDR(form))), &s, &p) && p < 64) {
+			char *nw = lw_mod(c, car(CDR(form)), n);
+			char *x = lw_mod(c, car(CDR(CDR(CDR(form)))), n);
+			char *m = fmt("(%s << %d)", mask_lit(s), p);
+			return fmt("((%s & ~%s) | ((%s << %d) & %s))", x, m, nw, p, m);
+		}
+		return mod_fallback(c, form, n);
+	}
+	if (sym_is(op, "IF")) {
+		/* ternary when both branches lower without statements */
+		sbuf *save = c->out, ba = {0, 0, 0}, bb = {0, 0, 0};
+		cv test = lw(c, car(CDR(form)), 1);
+		char *ea, *eb;
+		if (test.t->k != LT_BOOL && test.t->k != LT_NIL) {
+			c->out = save;
+			return mod_fallback(c, form, n);
+		}
+		c->out = &ba;
+		ea = lw_mod(c, car(CDR(CDR(form))), n);
+		c->out = &bb;
+		eb = lw_mod(c, car(CDR(CDR(CDR(form)))), n);
+		c->out = save;
+		if (ba.n == 0 && bb.n == 0)
+			return fmt("(%s ? %s : %s)", test.e, ea, eb);
+		{
+			char *t = newtmp(c, "m");
+			emit(c, "uint64_t %s;", t);
+			emit(c, "if (%s) {", test.e);
+			if (ba.n)
+				sb_add(c->out, ba.p);
+			emit(c, "\t%s = %s;", t, ea);
+			emit(c, "} else {");
+			if (bb.n)
+				sb_add(c->out, bb.p);
+			emit(c, "\t%s = %s;", t, eb);
+			emit(c, "}");
+			free(ba.p);
+			free(bb.p);
+			return t;
+		}
+	}
+	return mod_fallback(c, form, n);
+}
+
+/* (the (unsigned-byte n) x) / (signed-byte n): the value is asserted to fit,
+ * so it is computed modulo 2^n (like SBCL at safety 0) */
+static cv lw_the_int(fctx *c, lt *t, L x)
+{
+	int n = t->bits > 64 ? 64 : t->bits;
+	char *e = lw_mod(c, x, n);
+	if (!t->sgn)
+		return CV(n < 64 ? fmt("(%s & %s)", e, mask_lit(n)) : e, lt_int(0, t->bits));
+	if (n == 64)
+		return CV(fmt("((int64_t)%s)", e), lt_int(1, 64));
+	return CV(fmt("((int64_t)((%s ^ %s) & %s) - (int64_t)%s)", e, u64_lit((uint64_t)1 << (n - 1)), mask_lit(n),
+		      u64_lit((uint64_t)1 << (n - 1))),
+		  lt_int(1, n));
+}
+
+/* ---- comparisons ------------------------------------------------------------------ */
+
+static char *cmp2(cv a, cv b, const char *op, L form)
+{
+	if (a.t->k == LT_F32 || a.t->k == LT_F64 || b.t->k == LT_F32 || b.t->k == LT_F64)
+		return fmt("(%s %s %s)", a.e, op, b.e);
+	need_int(a, form);
+	need_int(b, form);
+	if (a.t->sgn == b.t->sgn)
+		return fmt("((%s)(%s) %s (%s)(%s))", dom(a.t->sgn), a.e, op, dom(a.t->sgn), b.e);
+	/* mixed: if the unsigned one fits int64, compare signed */
+	if ((!a.t->sgn && a.t->bits < 64) || (!b.t->sgn && b.t->bits < 64))
+		return fmt("((int64_t)(%s) %s (int64_t)(%s))", a.e, op, b.e);
+	{
+		const char *sa = a.e, *sb = b.e;
+		int a_signed = a.t->sgn;
+		if (!strcmp(op, "=="))
+			return a_signed ? fmt("lps3_eq_su(%s, %s)", sa, sb) : fmt("lps3_eq_su(%s, %s)", sb, sa);
+		if (!strcmp(op, "!="))
+			return a_signed ? fmt("(!lps3_eq_su(%s, %s))", sa, sb) : fmt("(!lps3_eq_su(%s, %s))", sb, sa);
+		if (!strcmp(op, "<"))
+			return a_signed ? fmt("lps3_lt_su(%s, %s)", sa, sb) : fmt("lps3_lt_us(%s, %s)", sa, sb);
+		if (!strcmp(op, ">"))
+			return a_signed ? fmt("lps3_lt_us(%s, %s)", sb, sa) : fmt("lps3_lt_su(%s, %s)", sb, sa);
+		if (!strcmp(op, "<="))
+			return a_signed ? fmt("(!lps3_lt_us(%s, %s))", sb, sa) : fmt("(!lps3_lt_su(%s, %s))", sb, sa);
+		return a_signed ? fmt("(!lps3_lt_su(%s, %s))", sa, sb) : fmt("(!lps3_lt_us(%s, %s))", sa, sb);
+	}
+}
+
+static cv lw_compare(fctx *c, L form, const char *op)
+{
+	int n, i;
+	cv *v = lw_args(c, CDR(form), &n);
+	sbuf b = {0, 0, 0};
+	if (n < 1)
+		ctil_error(form, "comparison needs arguments");
+	if (n == 1)
+		return CV("1", lt_k(LT_BOOL));
+	if (n > 2)
+		for (i = 1; i < n - 1; i++)
+			v[i] = materialise(c, v[i]);
+	for (i = 0; i + 1 < n; i++) {
+		if (i)
+			sb_add(&b, " && ");
+		sb_add(&b, cmp2(v[i], v[i + 1], op, form));
+	}
+	return CV(fmt("(%s)", sb_take(&b)), lt_k(LT_BOOL));
+}
+
+/* ---- struct access ------------------------------------------------------------ */
+
+static L struct_slots(L s) { return getprop(s, "%STRUCT-SLOTS"); }
+
+static char *slot_path(L s, int idx)
+{
+	L parent = struct_parent(s);
+	int np = parent != NIL ? list_length(struct_slots(parent)) : 0;
+	if (idx < np)
+		return fmt("base.%s", slot_path(parent, idx));
+	return mangle("f_", car(nth(idx, struct_slots(s))));
+}
+
+static lt *slot_type(L s, int idx, L form)
+{
+	L slot = nth(idx, struct_slots(s));
+	lt *t = lt_parse(car(CDR(CDR(slot))), form);
+	if (!t)
+		ctil_error(form, "slot %s of %s needs a :type for run time", car(slot)->u.s.name, s->u.s.name);
+	return t;
+}
+
+/* value of a storage location of type t named by the C lvalue lv */
+static cv place_value(char *lv, lt *t)
+{
+	if (t->k == LT_STRUCT)
+		return CV(fmt("(&%s)", lv), t);
+	return CV(lv, t); /* arrays decay to pointers */
+}
+
+static cv lw_struct_ref(fctx *c, L form, int set)
+{
+	L a = CDR(form);
+	cv obj = lw(c, car(a), 1);
+	L tsym = car(CDR(a));
+	int idx;
+	lt *st;
+	if (CONSP(tsym) && CAR(tsym) == S_QUOTE)
+		tsym = car(CDR(tsym));
+	if (!const_small(c, car(CDR(CDR(a))), &idx))
+		ctil_error(form, "%%STRUCT-REF needs a constant index");
+	if (obj.t->k != LT_STRUCT)
+		ctil_error(form, "struct accessor on %s", lt_str(obj.t));
+	need_struct(obj.t->sname);
+	{
+		cv base = CV(obj.e, obj.t);
+		lt want;
+		memset(&want, 0, sizeof want);
+		want.k = LT_STRUCT;
+		want.sname = tsym;
+		obj = CV(conv(c, base, &want, form), &want);
+	}
+	st = slot_type(tsym, idx, form);
+	{
+		char *lv = fmt("(%s)->%s", obj.e, slot_path(tsym, idx));
+		if (!set)
+			return place_value(lv, st);
+		if (st->k == LT_STRUCT || st->k == LT_ARRAY)
+			ctil_error(form, "a struct or array slot cannot be replaced at run time");
+		{
+			cv v = lw(c, car(CDR(CDR(CDR(a)))), 1);
+			char *t = newtmp(c, "t");
+			emit(c, "%s %s = %s;", lt_ctype(st), t, conv(c, v, st, form));
+			emit(c, "%s = %s;", lv, t);
+			return CV(t, st);
+		}
+	}
+}
+
+/* ---- arrays ------------------------------------------------------------------- */
+
+static cv lw_aref(fctx *c, L form, int set)
+{
+	/* (aref a i) / (svref a i) / set: (%set-svref a i v) or (funcall #'(setf aref) v a i) */
+	L a = CDR(form);
+	L af, idxf, vf = NULL;
+	cv arr, idx;
+	char *lv;
+	if (set == 1) { /* %set-svref a i v */
+		af = car(a);
+		idxf = car(CDR(a));
+		vf = car(CDR(CDR(a)));
+	} else if (set == 2) { /* (setf aref) v a i */
+		vf = car(a);
+		af = car(CDR(a));
+		idxf = car(CDR(CDR(a)));
+	} else {
+		af = car(a);
+		idxf = car(CDR(a));
+	}
+	if (set == 2) {
+		cv v;
+		a = CDR(a); /* skip the function designator of the FUNCALL */
+		vf = car(a);
+		af = car(CDR(a));
+		idxf = car(CDR(CDR(a)));
+		v = lw(c, vf, 1);
+		v = materialise(c, v);
+		arr = lw(c, af, 1);
+		idx = lw(c, idxf, 1);
+		if (arr.t->k != LT_ARRAY)
+			ctil_error(form, "AREF of %s", lt_str(arr.t));
+		need_int(idx, form);
+		lv = fmt("(%s)[lps3_index((int64_t)%s, %ld, %s)]", arr.e, to_dom(idx, 1, form), arr.t->n, where(form));
+		if (arr.t->elem->k == LT_STRUCT || arr.t->elem->k == LT_ARRAY)
+			ctil_error(form, "struct or array elements cannot be replaced at run time");
+		emit(c, "%s = %s;", lv, conv(c, v, arr.t->elem, form));
+		return v;
+	}
+	arr = lw(c, af, 1);
+	idx = lw(c, idxf, 1);
+	if (arr.t->k != LT_ARRAY)
+		ctil_error(form, "AREF of %s", lt_str(arr.t));
+	need_int(idx, form);
+	{
+		char *ie;
+		iv k;
+		if (const_int(c, idxf, &k) && !iv_negp(k) && iv_fits_u64(k) && iv_lo(k) < (uint64_t)arr.t->n)
+			ie = fmt("%llu", (unsigned long long)iv_lo(k));
+		else
+			ie = fmt("lps3_index(%s, %ld, %s)", to_dom(idx, 1, form), arr.t->n, where(form));
+		lv = fmt("(%s)[%s]", arr.e, ie);
+	}
+	if (!set)
+		return place_value(lv, arr.t->elem);
+	{
+		cv v = lw(c, vf, 1);
+		char *t = newtmp(c, "t");
+		if (arr.t->elem->k == LT_STRUCT || arr.t->elem->k == LT_ARRAY)
+			ctil_error(form, "struct or array elements cannot be replaced at run time");
+		emit(c, "%s %s = %s;", lt_ctype(arr.t->elem), t, conv(c, v, arr.t->elem, form));
+		emit(c, "%s = %s;", lv, t);
+		return CV(t, arr.t->elem);
+	}
+}
+
+/* ---- variables ------------------------------------------------------------------- */
+
+static var *find_var(fctx *c, L sym)
+{
+	var *v;
+	for (v = c->vars; v; v = v->next)
+		if (v->sym == sym)
+			return v;
+	return NULL;
+}
+
+static cv lw_symbol(fctx *c, L sym, L form)
+{
+	var *v;
+	if (sym == T)
+		return CV("1", lt_k(LT_BOOL));
+	if (sym == NIL)
+		return CV("0", lt_k(LT_NIL));
+	if (is_keyword(sym))
+		ctil_error(sym, "keywords have no runtime representation");
+	v = find_var(c, sym);
+	if (v)
+		return CV(v->c, v->t);
+	if ((sym->u.s.flags & SF_CONST) && (sym->u.s.flags & SF_BOUND)) {
+		L val = sym->u.s.value;
+		if (INTP(val)) {
+			cv r = int_lit(val->u.i);
+			if (!r.e)
+				ctil_error(form, "constant %s exceeds 64 bits", sym->u.s.name);
+			return r;
+		}
+		if (val->kind == K_FLT)
+			return CV(flt_lit(val->u.f.v, val->u.f.dbl), lt_k(val->u.f.dbl ? LT_F64 : LT_F32));
+		if (val == T)
+			return CV("1", lt_k(LT_BOOL));
+		if (val == NIL)
+			return CV("0", lt_k(LT_NIL));
+		ctil_error(sym, "constant has no runtime representation");
+	}
+	if (sym->u.s.flags & SF_SPECIAL) {
+		gvar *g = get_gvar(sym, form);
+		return place_value(g->cname, g->t);
+	}
+	ctil_error(sym, "unbound variable at run time");
+}
+
+static void decl_types(L decls, L *types)
+{
+	/* collect (var . typespec) from (declare (type T v...)) and (declare (T v...)) */
+	L d, s;
+	for (d = decls; CONSP(d); d = CDR(d))
+		for (s = CDR(CAR(d)); CONSP(s); s = CDR(s)) {
+			L spec = CAR(s), vs, ty;
+			if (!CONSP(spec))
+				continue;
+			if (sym_is(CAR(spec), "TYPE")) {
+				ty = car(CDR(spec));
+				vs = CDR(CDR(spec));
+			} else if (sym_is(CAR(spec), "IGNORE") || sym_is(CAR(spec), "IGNORABLE") ||
+				   sym_is(CAR(spec), "OPTIMIZE") || sym_is(CAR(spec), "INLINE") ||
+				   sym_is(CAR(spec), "NOTINLINE") || sym_is(CAR(spec), "DYNAMIC-EXTENT") ||
+				   sym_is(CAR(spec), "FTYPE") || sym_is(CAR(spec), "SPECIAL")) {
+				continue;
+			} else {
+				ty = CAR(spec);
+				vs = CDR(spec);
+			}
+			for (; CONSP(vs); vs = CDR(vs))
+				*types = cons(cons(CAR(vs), ty), *types);
+		}
+}
+
+static L decl_type_of(L types, L sym)
+{
+	for (; CONSP(types); types = CDR(types))
+		if (CAR(CAR(types)) == sym)
+			return CDR(CAR(types));
+	return NULL;
+}
+
+static var *bind_local(fctx *c, L sym, lt *t, int declared, L key)
+{
+	var *v = ctil_alloc(sizeof *v);
+	if (sym->u.s.flags & SF_SPECIAL)
+		ctil_error(sym, "binding the special variable %s at run time is not supported", sym->u.s.name);
+	v->sym = sym;
+	v->c = fmt("%s_%d", mangle("v_", sym), ++c->tmp);
+	v->t = t;
+	v->declared = declared;
+	v->key = key;
+	v->next = c->vars;
+	c->vars = v;
+	return v;
+}
+
+/* ---- control forms ---------------------------------------------------------------- */
+
+/* lower body forms; the last one's value if want */
+static cv lw_progn(fctx *c, L body, int want)
+{
+	cv r = CV("0", lt_k(LT_NIL));
+	if (body == NIL)
+		return want ? r : CV(NULL, lt_k(LT_NONE));
+	for (; CONSP(body); body = CDR(body)) {
+		int last = CDR(body) == NIL;
+		r = lw(c, CAR(body), last ? want : 0);
+	}
+	return r;
+}
+
+/* emit "<type> res;" + captured statements + "res = value;" for a value that
+ * must escape a C scope */
+static cv lw_let(fctx *c, L form, int seq)
+{
+	L bindings = car(CDR(form)), decls = NIL, types = NIL, body, b;
+	var *saved = c->vars;
+	sbuf inner = {0, 0, 0}, *save_out = c->out;
+	cv r;
+	int want = 1;
+	body = parse_body(CDR(CDR(form)), &decls, NULL);
+	decl_types(decls, &types);
+	c->out = &inner;
+	c->ind++;
+	{
+		/* parallel let: evaluate all inits before binding */
+		int n = list_length(bindings), i;
+		cv *vals = ctil_alloc(sizeof(cv) * (size_t)(n ? n : 1));
+		L *syms = ctil_alloc(sizeof(L) * (size_t)(n ? n : 1));
+		for (i = 0, b = bindings; CONSP(b); b = CDR(b), i++) {
+			L x = CAR(b);
+			L init = CONSP(x) ? car(CDR(x)) : NIL;
+			syms[i] = CONSP(x) ? CAR(x) : x;
+			vals[i] = lw(c, init, 1);
+			if (!seq && n > 1)
+				vals[i] = materialise(c, vals[i]);
+			if (seq) {
+				L dt = decl_type_of(types, syms[i]);
+				lt *t = dt ? lt_parse(dt, form) : NULL;
+				var *v;
+				if (!t) {
+					lt *st = store_get(c, form, syms[i]);
+					t = lt_clamp(vals[i].t);
+					if (st)
+						t = lt_join(st, t);
+					if (!st || !lt_same(st, t))
+						store_join(c, form, syms[i], t);
+					t = lt_clamp(t);
+				}
+				if (t->k == LT_NONE || t->k == LT_BOT)
+					ctil_error(form, "cannot infer a runtime type for %s", syms[i]->u.s.name);
+				v = bind_local(c, syms[i], t, dt != NULL, form);
+				if (t->k == LT_NIL)
+					t = lt_k(LT_BOOL), v->t = t;
+				emit(c, "%s %s = %s;", lt_ctype(t), v->c, conv(c, vals[i], t, form));
+			}
+		}
+		if (!seq)
+			for (i = 0; i < n; i++) {
+				L dt = decl_type_of(types, syms[i]);
+				lt *t = dt ? lt_parse(dt, form) : NULL;
+				var *v;
+				if (!t) {
+					lt *st = store_get(c, form, syms[i]);
+					t = lt_clamp(vals[i].t);
+					if (st)
+						t = lt_join(st, t);
+					if (!st || !lt_same(st, t))
+						store_join(c, form, syms[i], t);
+					t = lt_clamp(t);
+				}
+				if (t->k == LT_NIL)
+					t = lt_k(LT_BOOL);
+				if (t->k == LT_NONE || t->k == LT_BOT)
+					ctil_error(form, "cannot infer a runtime type for %s", syms[i]->u.s.name);
+				v = bind_local(c, syms[i], t, dt != NULL, form);
+				emit(c, "%s %s = %s;", lt_ctype(t), v->c, conv(c, vals[i], t, form));
+			}
+	}
+	r = lw_progn(c, body, want);
+	c->ind--;
+	c->out = save_out;
+	c->vars = saved;
+	if (r.e && r.t->k != LT_NONE && r.t->k != LT_BOT) {
+		lt *rt = lt_clamp(r.t);
+		char *res = newtmp(c, "r");
+		emit(c, "%s %s;", lt_ctype(rt), res);
+		emit(c, "{");
+		sb_add(c->out, inner.p ? inner.p : "");
+		emit(c, "\t%s = %s;", res, conv(c, r, rt, form));
+		emit(c, "}");
+		free(inner.p);
+		return CV(res, rt);
+	}
+	emit(c, "{");
+	sb_add(c->out, inner.p ? inner.p : "");
+	emit(c, "}");
+	free(inner.p);
+	return CV(NULL, r.t ? r.t : lt_k(LT_NONE));
+}
+
+static cv lw_setq(fctx *c, L form)
+{
+	L p;
+	cv r = CV("0", lt_k(LT_NIL));
+	for (p = CDR(form); CONSP(p); p = CDR(CDR(p))) {
+		L sym = CAR(p);
+		cv v = lw(c, car(CDR(p)), 1);
+		var *lv = find_var(c, sym);
+		if (lv) {
+			if (!lv->declared && lv->key) {
+				lt *j = lt_clamp(lt_join(lv->t, lt_clamp(v.t)));
+				if (!lt_same(j, lv->t))
+					store_join(c, lv->key, sym, j);
+			}
+			emit(c, "%s = %s;", lv->c, conv(c, v, lv->t, form));
+			r = CV(lv->c, lv->t);
+		} else if (SYMBOLP(sym) && (sym->u.s.flags & SF_SPECIAL) && !(sym->u.s.flags & SF_CONST)) {
+			gvar *g = get_gvar(sym, form);
+			if (g->t->k == LT_STRUCT || g->t->k == LT_ARRAY)
+				ctil_error(form, "a struct or array global cannot be replaced at run time");
+			emit(c, "%s = %s;", g->cname, conv(c, v, g->t, form));
+			r = CV(g->cname, g->t);
+		} else
+			ctil_error(form, "SETQ of %s at run time", SYMBOLP(sym) ? sym->u.s.name : "?");
+	}
+	return r;
+}
+
+static int test_kind(cv t)
+{
+	/* 1 always true, 0 always false, -1 depends */
+	if (t.t->k == LT_NIL)
+		return 0;
+	if (t.t->k == LT_BOOL)
+		return t.e && !strcmp(t.e, "1") ? 1 : t.e && !strcmp(t.e, "0") ? 0 : -1;
+	return 1; /* any non-nil value is true */
+}
+
+static cv lw_if(fctx *c, L form, int want)
+{
+	cv test = lw(c, car(CDR(form)), 1);
+	L thenf = car(CDR(CDR(form))), elsef = car(CDR(CDR(CDR(form))));
+	sbuf ba = {0, 0, 0}, bb = {0, 0, 0}, *save = c->out;
+	cv a, b;
+	int k = test_kind(test);
+	if (k >= 0) {
+		/* the test is constant; it was evaluated for its effects */
+		return lw(c, k ? thenf : elsef, want);
+	}
+	c->out = &ba;
+	c->ind++;
+	a = lw(c, thenf, want);
+	c->ind--;
+	c->out = &bb;
+	c->ind++;
+	b = lw(c, elsef, want);
+	c->ind--;
+	c->out = save;
+	if (!want) {
+		emit(c, "if (%s) {", test.e);
+		if (ba.n)
+			sb_add(c->out, ba.p);
+		if (bb.n) {
+			emit(c, "} else {");
+			sb_add(c->out, bb.p);
+		}
+		emit(c, "}");
+		free(ba.p);
+		free(bb.p);
+		return CV(NULL, lt_k(LT_NONE));
+	}
+	{
+		lt *rt = lt_clamp(lt_join(a.t, b.t));
+		if (rt->k == LT_NONE || !a.e || !b.e || a.t->k == LT_NONE || b.t->k == LT_NONE) {
+			/* no usable value: still lower both branches */
+			emit(c, "if (%s) {", test.e);
+			if (ba.n)
+				sb_add(c->out, ba.p);
+			emit(c, "} else {");
+			if (bb.n)
+				sb_add(c->out, bb.p);
+			emit(c, "}");
+			free(ba.p);
+			free(bb.p);
+			return CV(NULL, lt_k(LT_NONE));
+		}
+		if (rt->k == LT_NIL)
+			rt = lt_k(LT_BOOL);
+		if (ba.n == 0 && bb.n == 0 && a.t->k != LT_BOT && b.t->k != LT_BOT)
+			return CV(fmt("(%s ? %s : %s)", test.e, conv(c, a, rt, form), conv(c, b, rt, form)), rt);
+		{
+			char *res = newtmp(c, "r");
+			emit(c, "%s %s;", lt_ctype(rt), res);
+			emit(c, "if (%s) {", test.e);
+			if (ba.n)
+				sb_add(c->out, ba.p);
+			if (a.t->k != LT_BOT)
+				emit(c, "\t%s = %s;", res, conv(c, a, rt, form));
+			emit(c, "} else {");
+			if (bb.n)
+				sb_add(c->out, bb.p);
+			if (b.t->k != LT_BOT)
+				emit(c, "\t%s = %s;", res, conv(c, b, rt, form));
+			emit(c, "}");
+			free(ba.p);
+			free(bb.p);
+			return CV(res, rt);
+		}
+	}
+}
+
+static cv lw_block(fctx *c, L form, int want)
+{
+	blk bl;
+	cv r;
+	lt *st;
+	sbuf inner = {0, 0, 0}, *save = c->out;
+	bl.name = car(CDR(form));
+	bl.label = newtmp(c, "B");
+	bl.res = newtmp(c, "b");
+	bl.key = form;
+	bl.want = want;
+	bl.next = c->blks;
+	c->blks = &bl;
+	c->out = &inner;
+	r = lw_progn(c, CDR(CDR(form)), want);
+	c->out = save;
+	c->blks = bl.next;
+	if (!want) {
+		sb_add(c->out, inner.p ? inner.p : "");
+		emit(c, "%s:;", bl.label);
+		free(inner.p);
+		return CV(NULL, lt_k(LT_NONE));
+	}
+	if (r.e && r.t->k != LT_NONE)
+		store_join(c, form, NIL, lt_clamp(r.t->k == LT_NIL ? lt_k(LT_NIL) : r.t));
+	else if (r.t && r.t->k != LT_BOT)
+		store_join(c, form, NIL, lt_k(LT_NONE));
+	st = store_get(c, form, NIL);
+	if (!st || st->k == LT_NONE || st->k == LT_BOT || st->k == LT_NIL) {
+		sb_add(c->out, inner.p ? inner.p : "");
+		emit(c, "%s:;", bl.label);
+		free(inner.p);
+		if (st && st->k == LT_NIL)
+			return CV("0", st);
+		return CV(NULL, st ? st : lt_k(LT_BOT));
+	}
+	emit(c, "%s %s;", lt_ctype(st), bl.res);
+	sb_add(c->out, inner.p ? inner.p : "");
+	if (r.e && r.t->k != LT_BOT)
+		emit(c, "%s = %s;", bl.res, conv(c, r, st, form));
+	emit(c, "%s:;", bl.label);
+	free(inner.p);
+	return CV(bl.res, st);
+}
+
+static cv lw_return_from(fctx *c, L form)
+{
+	L name = car(CDR(form));
+	blk *b;
+	for (b = c->blks; b; b = b->next)
+		if (b->name == name)
+			break;
+	if (!b)
+		ctil_error(form, "RETURN-FROM %s outside its block (at run time, blocks are lexical in one function)",
+			  SYMBOLP(name) ? name->u.s.name : "?");
+	{
+		cv v = lw(c, car(CDR(CDR(form))), b->want);
+		if (b->want) {
+			lt *st;
+			if (v.e && v.t->k != LT_NONE)
+				store_join(c, b->key, NIL, lt_clamp(v.t));
+			else
+				store_join(c, b->key, NIL, lt_k(LT_NONE));
+			st = store_get(c, b->key, NIL);
+			if (st && st->k != LT_NONE && st->k != LT_BOT && st->k != LT_NIL && v.e && v.t->k != LT_BOT)
+				emit(c, "%s = %s;", b->res, conv(c, v, st, form));
+		}
+		emit(c, "goto %s;", b->label);
+	}
+	return CV("0", lt_k(LT_BOT));
+}
+
+static cv lw_tagbody(fctx *c, L form)
+{
+	tag *saved = c->tags;
+	L p;
+	for (p = CDR(form); CONSP(p); p = CDR(p))
+		if (!CONSP(CAR(p))) {
+			tag *t = ctil_alloc(sizeof *t);
+			t->name = CAR(p);
+			t->label = newtmp(c, "T");
+			t->next = c->tags;
+			c->tags = t;
+		}
+	emit(c, "{");
+	c->ind++;
+	for (p = CDR(form); CONSP(p); p = CDR(p)) {
+		if (CONSP(CAR(p)))
+			lw(c, CAR(p), 0);
+		else {
+			tag *t;
+			for (t = c->tags; t; t = t->next)
+				if (eql(t->name, CAR(p)))
+					break;
+			c->ind--;
+			emit(c, "%s:;", t->label);
+			c->ind++;
+		}
+	}
+	c->ind--;
+	emit(c, "}");
+	c->tags = saved;
+	return CV("0", lt_k(LT_NIL));
+}
+
+static cv lw_go(fctx *c, L form)
+{
+	tag *t;
+	for (t = c->tags; t; t = t->next)
+		if (eql(t->name, car(CDR(form))))
+			break;
+	if (!t)
+		ctil_error(form, "GO to an unknown tag");
+	emit(c, "goto %s;", t->label);
+	return CV("0", lt_k(LT_BOT));
+}
+
+/* ---- calls ------------------------------------------------------------------------ */
+
+static L host_entry(L sym)
+{
+	L hosts = intern("*CTIL-HOSTS*"), h;
+	if (!(hosts->u.s.flags & SF_BOUND))
+		return NULL;
+	for (h = hosts->u.s.value; CONSP(h); h = CDR(h))
+		if (car(CAR(h)) == sym)
+			return CAR(h);
+	return NULL;
+}
+
+static cv lw_host_call(fctx *c, L h, L form)
+{
+	L params = car(CDR(h)), rt = car(CDR(CDR(h))), p;
+	int n, i;
+	cv *v = lw_args(c, CDR(form), &n);
+	sbuf b = {0, 0, 0};
+	if (n != list_length(params))
+		ctil_error(form, "host function %s takes %d arguments", CAR(h)->u.s.name, list_length(params));
+	{
+		const char *hn = CAR(h)->u.s.name;
+		if (!strncmp(hn, "HOST-", 5))
+			sb_printf(&b, "%s(", mangle("ctil_host_", intern(hn + 5)));
+		else
+			sb_printf(&b, "%s(", mangle("ctil_host_", CAR(h)));
+	}
+	for (i = 0, p = params; i < n; i++, p = CDR(p)) {
+		lt *t = lt_parse(car(CDR(CAR(p))), form);
+		if (i)
+			sb_add(&b, ", ");
+		if (!t)
+			ctil_error(form, "host parameter without a type");
+		sb_add(&b, conv(c, v[i], t, form));
+	}
+	sb_add(&b, ")");
+	if (rt == NIL) {
+		emit(c, "%s;", sb_take(&b));
+		return CV(NULL, lt_k(LT_NONE));
+	}
+	return CV(sb_take(&b), lt_parse(rt, form));
+}
+
+static cv lw_call(fctx *c, L fsym, L argforms, L form)
+{
+	L fn;
+	L params, p;
+	int n, i, np = 0;
+	cv *v;
+	lt **plt;
+	spec *s;
+	L decls = NIL, types = NIL;
+	if (!(fsym->u.s.flags & SF_FBOUND) || fsym->u.s.fn->kind != K_FN)
+		ctil_error(form, "%s has no runtime definition", fsym->u.s.name);
+	fn = fsym->u.s.fn;
+	if (fn->u.fn.env != NIL)
+		ctil_error(form, "%s is a closure; closures have no runtime representation", fsym->u.s.name);
+	params = fn->u.fn.params;
+	/* &optional / &key are resolved here: rebuild the call with all arguments */
+	{
+		int has_opt = 0;
+		for (p = params; CONSP(p); p = CDR(p))
+			if (CAR(p) == S_OPTIONAL || CAR(p) == S_KEY || CAR(p) == S_REST || CAR(p) == S_AUX)
+				has_opt = 1;
+		if (has_opt && memo_get(form, 1))
+			return lw(c, memo_get(form, 1), 1);
+		if (has_opt) {
+			/* (let* ((g1 a1)...) (let* ((p1 g1) ... (pk default)) (f p1..pk))) */
+			L outer = NIL, inner = NIL, callargs = NIL, a = argforms;
+			int state = 0; /* 0 req 1 opt 2 key */
+			L supplied_keys = NIL;
+			for (p = params; CONSP(p); p = CDR(p)) {
+				L x = CAR(p), var, init = NIL;
+				if (x == S_OPTIONAL) {
+					state = 1;
+					continue;
+				}
+				if (x == S_KEY) {
+					state = 2;
+					supplied_keys = a;
+					continue;
+				}
+				if (x == S_REST || x == S_AUX || x == S_ALLOW_OTHER_KEYS)
+					ctil_error(form, "&rest/&aux parameters are not supported at run time (%s)",
+						  fsym->u.s.name);
+				var = CONSP(x) ? CAR(x) : x;
+				if (CONSP(var))
+					var = car(CDR(var));
+				if (CONSP(x))
+					init = car(CDR(x));
+				if (state == 0) {
+					L g = make_symbol("A");
+					if (!CONSP(a))
+						ctil_error(form, "too few arguments to %s", fsym->u.s.name);
+					outer = cons(list2(g, CAR(a)), outer);
+					inner = cons(list2(var, g), inner);
+					a = CDR(a);
+				} else if (state == 1) {
+					if (CONSP(a)) {
+						L g = make_symbol("A");
+						outer = cons(list2(g, CAR(a)), outer);
+						inner = cons(list2(var, g), inner);
+						a = CDR(a);
+					} else
+						inner = cons(list2(var, init), inner);
+				} else {
+					L kw = CONSP(x) && CONSP(CAR(x)) ? CAR(CAR(x)) : NULL, q, found = NULL;
+					if (!kw) {
+						char buf[512];
+						snprintf(buf, sizeof buf, ":%s", var->u.s.name);
+						kw = intern(buf);
+					}
+					for (q = supplied_keys; CONSP(q) && CONSP(CDR(q)); q = CDR(CDR(q)))
+						if (CAR(q) == kw) {
+							found = CAR(CDR(q));
+							break;
+						}
+					if (found) {
+						L g = make_symbol("A");
+						outer = cons(list2(g, found), outer);
+						inner = cons(list2(var, g), inner);
+					} else
+						inner = cons(list2(var, init), inner);
+				}
+				callargs = cons(var, callargs);
+			}
+			if (state != 2 && a != NIL)
+				ctil_error(form, "too many arguments to %s", fsym->u.s.name);
+			{
+				L call = cons(intern("%CALL-REQUIRED"), cons(fsym, nreverse(callargs)));
+				L f2 = list3(intern("LET*"), nreverse(outer),
+					     list3(intern("LET*"), nreverse(inner), call));
+				f2->file = form->file;
+				f2->line = form->line;
+				memo_put(form, 1, f2);
+				return lw(c, f2, 1);
+			}
+		}
+	}
+	v = lw_args(c, argforms, &n);
+	np = list_length(params);
+	if (np != n)
+		ctil_error(form, "%s takes %d arguments, got %d", fsym->u.s.name, np, n);
+	parse_body(fn->u.fn.body, &decls, NULL);
+	decl_types(decls, &types);
+	plt = ctil_alloc(sizeof(lt *) * (size_t)(n ? n : 1));
+	for (i = 0, p = params; i < n; i++, p = CDR(p)) {
+		L dt = decl_type_of(types, CAR(p));
+		if (dt)
+			plt[i] = lt_parse(dt, form);
+		else {
+			if (!v[i].t || v[i].t->k == LT_NONE || v[i].t->k == LT_BOT)
+				ctil_error(form, "argument %d of %s has no runtime value", i + 1, fsym->u.s.name);
+			plt[i] = lt_storage(lt_clamp(v[i].t->k == LT_NIL ? lt_k(LT_BOOL) : v[i].t));
+		}
+	}
+	s = get_spec(fsym, fn, plt, n, form);
+	if (s->state == 0)
+		lower_spec(s);
+	{
+		sbuf b = {0, 0, 0};
+		sb_printf(&b, "%s(", s->cname);
+		for (i = 0; i < n; i++) {
+			if (i)
+				sb_add(&b, ", ");
+			sb_add(&b, conv(c, v[i], plt[i], form));
+		}
+		sb_add(&b, ")");
+		if (s->state == 1) {
+			s->ret_used_while_lowering = 1;
+			if (!s->ret || s->ret->k == LT_BOT) {
+				c->changed = 1;
+				emit(c, "%s;", sb_take(&b));
+				return CV("0", lt_k(LT_BOT));
+			}
+		}
+		if (!s->ret || s->ret->k == LT_NONE || s->ret->k == LT_BOT || s->ret->k == LT_NIL) {
+			emit(c, "%s;", sb_take(&b));
+			if (s->ret && s->ret->k == LT_NIL)
+				return CV("0", s->ret);
+			return CV(NULL, lt_k(LT_NONE));
+		}
+		{
+			char *e = sb_take(&b);
+			/* calls have effects: evaluate now, keep order */
+			char *t = newtmp(c, "c");
+			emit(c, "%s %s = %s;", lt_ctype(s->ret), t, e);
+			return CV(t, s->ret);
+		}
+	}
+}
+
+/* ---- floats ------------------------------------------------------------------------ */
+
+static int is_flt(cv v) { return v.t && (v.t->k == LT_F32 || v.t->k == LT_F64); }
+
+static cv to_flt(cv v, int k)
+{
+	if (v.t->k == k)
+		return v;
+	return CV(fmt("((%s)(%s))", k == LT_F64 ? "double" : "float", v.e), lt_k(k));
+}
+
+static cv flt_arith(cv *v, int n, char op, L form)
+{
+	int k = LT_F32, i;
+	sbuf b = {0, 0, 0};
+	for (i = 0; i < n; i++) {
+		if (v[i].t->k == LT_F64)
+			k = LT_F64;
+		else if (!is_flt(v[i]) && !is_int(v[i]))
+			ctil_error(form, "number expected");
+	}
+	if (n == 1 && op == '-')
+		return CV(fmt("(-%s)", to_flt(v[0], k).e), lt_k(k));
+	if (n == 1 && op == '/')
+		return CV(fmt("(%s / %s)", k == LT_F64 ? "1.0" : "1.0f", to_flt(v[0], k).e), lt_k(k));
+	sb_add(&b, "(");
+	for (i = 0; i < n; i++) {
+		if (i)
+			sb_printf(&b, " %c ", op);
+		sb_add(&b, fmt("(%s)", to_flt(v[i], k).e));
+	}
+	sb_add(&b, ")");
+	return CV(sb_take(&b), lt_k(k));
+}
+
+/* ---- the dispatcher -------------------------------------------------------------- */
+
+static cv lw_prim(fctx *c, L form, int want, int *handled);
+
+static cv lw(fctx *c, L form, int want)
+{
+	L save = ctil_cur_form;
+	cv r;
+	if (form->line)
+		ctil_cur_form = form;
+	if (form->kind == K_SYM)
+		r = lw_symbol(c, form, form);
+	else if (form->kind == K_INT) {
+		r = int_lit(form->u.i);
+		if (!r.e)
+			ctil_error(form, "integer literal exceeds 64 bits outside a modular context");
+	} else if (form->kind == K_FLT)
+		r = CV(flt_lit(form->u.f.v, form->u.f.dbl), lt_k(form->u.f.dbl ? LT_F64 : LT_F32));
+	else if (form->kind == K_STR)
+		r = CV(c_string(form), lt_k(LT_STR));
+	else if (form->kind != K_CONS)
+		ctil_error(form, "this object has no runtime representation");
+	else {
+		int handled = 0;
+		r = lw_prim(c, form, want, &handled);
+		if (!handled) {
+			L op = CAR(form);
+			L m = mexpand(form, c->fenv);
+			if (m != form)
+				r = lw(c, m, want);
+			else if (SYMBOLP(op)) {
+				L h = host_entry(op);
+				if (h)
+					r = lw_host_call(c, h, form);
+				else
+					r = lw_call(c, op, CDR(form), form);
+			} else
+				ctil_error(form, "illegal function call at run time");
+		}
+	}
+	ctil_cur_form = save;
+	if (!want && r.e && r.t && r.t->k != LT_NONE && r.t->k != LT_BOT) {
+		/* a discarded value: emit it only if it may have effects */
+		if (!pure_form(c, form, 0))
+			emit(c, "(void)(%s);", r.e);
+		return CV(NULL, lt_k(LT_NONE));
+	}
+	return r;
+}
+
+static cv lw_int_nary(fctx *c, L form, int op)
+{
+	int n, i;
+	cv *v = lw_args(c, CDR(form), &n);
+	cv r;
+	for (i = 0; i < n; i++)
+		if (is_flt(v[i]))
+			return flt_arith(v, n, op == AR_ADD ? '+' : op == AR_SUB ? '-' : '*', form);
+	if (n == 0)
+		return op == AR_MUL ? CV("UINT64_C(1)", lt_int(0, 1)) : CV("UINT64_C(0)", lt_int(0, 1));
+	if (n == 1) {
+		if (op == AR_SUB)
+			return arith2(c, AR_SUB, CV("UINT64_C(0)", lt_int(0, 1)), v[0], form);
+		return need_int(v[0], form);
+	}
+	r = v[0];
+	for (i = 1; i < n; i++) {
+		r = arith2(c, op, r, v[i], form);
+		if (i + 1 < n && r.t->bits > 64)
+			r = materialise(c, r);
+	}
+	return r;
+}
+
+static cv lw_prim(fctx *c, L form, int want, int *handled)
+{
+	L op = CAR(form), a = CDR(form);
+	const char *n;
+	*handled = 1;
+	if (!SYMBOLP(op)) {
+		*handled = 0;
+		return CV(NULL, NULL);
+	}
+	n = op->u.s.name;
+	/* local macros (macrolet) shadow everything below */
+	if (op->u.s.flags & SF_SPECOP) {
+		if (op == S_QUOTE) {
+			L x = car(a);
+			if (INTP(x) || x->kind == K_FLT)
+				return lw(c, x, want);
+			if (x == NIL)
+				return CV("0", lt_k(LT_NIL));
+			if (x == T)
+				return CV("1", lt_k(LT_BOOL));
+			ctil_error(form, "quoted %s has no runtime representation", print_to_string(x, 1));
+		}
+		if (!strcmp(n, "IF"))
+			return lw_if(c, form, want);
+		if (!strcmp(n, "PROGN"))
+			return lw_progn(c, a, want);
+		if (!strcmp(n, "LET"))
+			return lw_let(c, form, 0);
+		if (!strcmp(n, "LET*"))
+			return lw_let(c, form, 1);
+		if (!strcmp(n, "SETQ"))
+			return lw_setq(c, form);
+		if (!strcmp(n, "BLOCK"))
+			return lw_block(c, form, want);
+		if (!strcmp(n, "RETURN-FROM"))
+			return lw_return_from(c, form);
+		if (!strcmp(n, "TAGBODY"))
+			return lw_tagbody(c, form);
+		if (!strcmp(n, "GO"))
+			return lw_go(c, form);
+		if (!strcmp(n, "LOCALLY"))
+			return lw_progn(c, parse_body(a, NULL, NULL), want);
+		if (!strcmp(n, "EVAL-WHEN"))
+			return lw_progn(c, CDR(a), want);
+		if (!strcmp(n, "THE")) {
+			lt *t = lt_parse(car(a), form);
+			if (t && t->k == LT_INT)
+				return lw_the_int(c, t, car(CDR(a)));
+			return lw(c, car(CDR(a)), want);
+		}
+		if (!strcmp(n, "LOAD-TIME-VALUE"))
+			return lw(c, eval(car(a), NIL, NIL), want);
+		if (!strcmp(n, "MACROLET")) {
+			L saved = c->fenv;
+			cv r;
+			c->fenv = fenv_add_macrolet(car(a), c->fenv);
+			r = lw_progn(c, parse_body(CDR(a), NULL, NULL), want);
+			c->fenv = saved;
+			return r;
+		}
+		if (!strcmp(n, "MULTIPLE-VALUE-BIND")) {
+			/* single-valued forms only: the first variable gets the value */
+			L vars = car(a);
+			if (memo_get(form, 2))
+				return lw(c, memo_get(form, 2), want);
+			L f2 = list3(intern("LET"), list1(list2(car(vars), car(CDR(a)))), NIL);
+			L rest = NIL, v;
+			for (v = cdr(vars); CONSP(v); v = CDR(v))
+				rest = cons(list2(CAR(v), NIL), rest);
+			if (rest != NIL)
+				ctil_error(form, "MULTIPLE-VALUE-BIND of more than one value is not supported at run time yet");
+			CDR(CDR(f2)) = CDR(CDR(a));
+			f2->file = form->file;
+			f2->line = form->line;
+			memo_put(form, 2, f2);
+			return lw(c, f2, want);
+		}
+		ctil_error(form, "%s is not supported at run time", n);
+	}
+	if (op->u.s.flags & SF_MACRO) {
+		/* a macro that is also one of our primitives is never expanded: the
+		 * primitive table below lists functions only */
+		*handled = 0;
+		return CV(NULL, NULL);
+	}
+	if (!strcmp(n, "+"))
+		return lw_int_nary(c, form, AR_ADD);
+	if (!strcmp(n, "-"))
+		return lw_int_nary(c, form, AR_SUB);
+	if (!strcmp(n, "*"))
+		return lw_int_nary(c, form, AR_MUL);
+	if (!strcmp(n, "/")) {
+		int cnt;
+		cv *v = lw_args(c, a, &cnt);
+		return flt_arith(v, cnt, '/', form);
+	}
+	if (!strcmp(n, "1+"))
+		return lw(c, list3(intern("+"), car(a), mk_int64(1)), want);
+	if (!strcmp(n, "1-"))
+		return lw(c, list3(intern("-"), car(a), mk_int64(1)), want);
+	if (!strcmp(n, "LOGAND") || !strcmp(n, "LOGIOR") || !strcmp(n, "LOGXOR")) {
+		int cnt, i;
+		cv *v;
+		char o = n[3] == 'A' ? '&' : n[3] == 'I' ? '|' : '^';
+		cv r;
+		/* (logand MASK e): e is needed modulo 2^(integer-length MASK) */
+		if (o == '&' && list_length(a) == 2) {
+			iv m;
+			L other = NULL;
+			if (const_int(c, car(a), &m))
+				other = car(CDR(a));
+			else if (const_int(c, car(CDR(a)), &m))
+				other = car(a);
+			if (other && !iv_negp(m) && iv_length(m) <= 64) {
+				int len = iv_length(m);
+				char *e = lw_mod(c, other, len ? len : 1);
+				return CV(fmt("(%s & %s)", e, u64_lit(iv_lo(m))), lt_int(0, len));
+			}
+		}
+		v = lw_args(c, a, &cnt);
+		if (cnt == 0)
+			return o == '&' ? CV("INT64_C(-1)", lt_int(1, 1)) : CV("UINT64_C(0)", lt_int(0, 1));
+		r = need_int(v[0], form);
+		for (i = 1; i < cnt; i++)
+			r = logop(o, r, v[i], form);
+		return r;
+	}
+	if (!strcmp(n, "LOGNOT")) {
+		cv v = need_int(lw(c, car(a), 1), form);
+		if (v.t->sgn)
+			return CV(fmt("(~(int64_t)(%s))", v.e), v.t);
+		return CV(fmt("((int64_t)~(uint64_t)(%s))", v.e), lt_int(1, v.t->bits + 1));
+	}
+	if (!strcmp(n, "ASH")) {
+		cv x = need_int(lw(c, car(a), 1), form);
+		int k;
+		if (const_small(c, car(CDR(a)), &k)) {
+			if (k >= 0) {
+				int bits = x.t->bits + k;
+				if (bits <= 64 || (!x.t->sgn && bits <= 64))
+					return CV(fmt("((%s)((uint64_t)(%s) << %d))", dom(x.t->sgn), x.e, k), lt_int(x.t->sgn, bits));
+				return CV(fmt("%s((%s)(%s), %d, %s)", x.t->sgn ? "lps3_ash_s" : "lps3_ash_u", dom(x.t->sgn), x.e, k,
+					      where(form)),
+					  lt_int(x.t->sgn, 64));
+			}
+			if (x.t->sgn)
+				return CV(fmt("lps3_sar((int64_t)(%s), %d)", x.e, -k), lt_int(1, x.t->bits + k < 1 ? 1 : x.t->bits + k));
+			return CV(fmt("lps3_shr((uint64_t)(%s), %d)", x.e, -k), lt_int(0, x.t->bits + k < 1 ? 1 : x.t->bits + k));
+		}
+		{
+			cv kv = need_int(lw(c, car(CDR(a)), 1), form);
+			return CV(fmt("%s((%s)(%s), (int64_t)(%s), %s)", x.t->sgn ? "lps3_ash_s" : "lps3_ash_u", dom(x.t->sgn),
+				      x.e, kv.e, where(form)),
+				  lt_int(x.t->sgn, 64));
+		}
+	}
+	if (!strcmp(n, "LDB")) {
+		int s, p;
+		if (const_bytespec(c, car(a), &s, &p) && s <= 64) {
+			char *e = lw_mod(c, form, s);
+			return CV(s < 64 ? fmt("(%s & %s)", e, mask_lit(s)) : e, lt_int(0, s));
+		}
+		{
+			/* (ldb (byte s p) x) with a variable position */
+			L bs = mexpand(car(a), c->fenv);
+			if (CONSP(bs) && sym_is(CAR(bs), "BYTE") && const_small(c, car(CDR(bs)), &s) && s <= 64) {
+				cv pv = need_int(lw(c, car(CDR(CDR(bs))), 1), form);
+				cv xv = need_int(lw(c, car(CDR(a)), 1), form);
+				char *sh = xv.t->sgn ? fmt("(uint64_t)lps3_sar((int64_t)(%s), (uint64_t)(%s))", xv.e, pv.e)
+						     : fmt("lps3_shr((uint64_t)(%s), (uint64_t)(%s))", xv.e, pv.e);
+				return CV(fmt("(%s & %s)", sh, mask_lit(s)), lt_int(0, s));
+			}
+		}
+		ctil_error(form, "LDB needs a constant byte size of at most 64 bits");
+	}
+	if (!strcmp(n, "DPB")) {
+		int s, p;
+		if (const_bytespec(c, car(CDR(a)), &s, &p) && p + s <= 64) {
+			cv x = need_int(lw(c, car(CDR(CDR(a))), 1), form);
+			int bits = x.t->sgn ? (sbits(x.t) > p + s + 1 ? sbits(x.t) : p + s + 1)
+					    : (x.t->bits > p + s ? x.t->bits : p + s);
+			char *nw = lw_mod(c, car(a), s);
+			char *m = fmt("(%s << %d)", mask_lit(s), p);
+			char *e = fmt("(((uint64_t)(%s) & ~%s) | ((%s << %d) & %s))", x.e, m, nw, p, m);
+			if (x.t->sgn)
+				e = fmt("((int64_t)%s)", e);
+			return CV(e, lt_int(x.t->sgn, bits));
+		}
+		ctil_error(form, "DPB needs a constant byte specifier within 64 bits");
+	}
+	if (!strcmp(n, "LOGBITP")) {
+		int k;
+		cv x;
+		if (const_small(c, car(a), &k) && k >= 0) {
+			x = need_int(lw(c, car(CDR(a)), 1), form);
+			if (k >= 64)
+				return CV(x.t->sgn ? fmt("((int64_t)(%s) < 0)", x.e) : "0", lt_k(LT_BOOL));
+			return CV(fmt("((((uint64_t)(%s)) >> %d) & 1)", x.e, k), lt_k(LT_BOOL));
+		}
+		{
+			cv kv = need_int(lw(c, car(a), 1), form);
+			x = need_int(lw(c, car(CDR(a)), 1), form);
+			return CV(fmt("((%s ? (uint64_t)lps3_sar((int64_t)(%s), (uint64_t)(%s)) : lps3_shr((uint64_t)(%s), "
+				      "(uint64_t)(%s))) & 1)",
+				      x.t->sgn ? "1" : "0", x.e, kv.e, x.e, kv.e),
+				  lt_k(LT_BOOL));
+		}
+	}
+	if (!strcmp(n, "INTEGER-LENGTH")) {
+		cv x = need_int(lw(c, car(a), 1), form);
+		return CV(fmt("%s(%s)", x.t->sgn ? "lps3_integer_length_s" : "lps3_integer_length_u", x.e), lt_int(0, 7));
+	}
+	if (!strcmp(n, "LOGCOUNT")) {
+		cv x = need_int(lw(c, car(a), 1), form);
+		if (x.t->sgn)
+			return CV(fmt("lps3_logcount((int64_t)(%s) < 0 ? ~(uint64_t)(%s) : (uint64_t)(%s))", x.e, x.e, x.e),
+				  lt_int(0, 7));
+		return CV(fmt("lps3_logcount(%s)", x.e), lt_int(0, 7));
+	}
+	if (!strcmp(n, "=") || !strcmp(n, "EQL") || !strcmp(n, "EQ")) {
+		if (n[0] != '=') {
+			cv x = lw(c, car(a), 1), y;
+			x = materialise(c, x);
+			y = lw(c, car(CDR(a)), 1);
+			if ((x.t->k == LT_BOOL || x.t->k == LT_NIL) && (y.t->k == LT_BOOL || y.t->k == LT_NIL))
+				return CV(fmt("(!(%s) == !(%s))", x.e, y.e), lt_k(LT_BOOL));
+			if (x.t->k == LT_STRUCT && y.t->k == LT_STRUCT)
+				return CV(fmt("((void *)(%s) == (void *)(%s))", x.e, y.e), lt_k(LT_BOOL));
+			if (is_int(x) && is_int(y))
+				return CV(cmp2(x, y, "==", form), lt_k(LT_BOOL));
+			if (x.t->k == y.t->k && is_flt(x))
+				return CV(fmt("(%s == %s)", x.e, y.e), lt_k(LT_BOOL));
+			return CV("0", lt_k(LT_BOOL));
+		}
+		return lw_compare(c, form, "==");
+	}
+	if (!strcmp(n, "/="))
+		return lw_compare(c, form, "!=");
+	if (!strcmp(n, "<"))
+		return lw_compare(c, form, "<");
+	if (!strcmp(n, ">"))
+		return lw_compare(c, form, ">");
+	if (!strcmp(n, "<="))
+		return lw_compare(c, form, "<=");
+	if (!strcmp(n, ">="))
+		return lw_compare(c, form, ">=");
+	if (!strcmp(n, "ZEROP"))
+		return lw(c, list3(intern("="), car(a), mk_int64(0)), want);
+	if (!strcmp(n, "PLUSP"))
+		return lw(c, list3(intern(">"), car(a), mk_int64(0)), want);
+	if (!strcmp(n, "MINUSP"))
+		return lw(c, list3(intern("<"), car(a), mk_int64(0)), want);
+	if (!strcmp(n, "ODDP"))
+		return lw(c, list3(intern("LOGBITP"), mk_int64(0), car(a)), want);
+	if (!strcmp(n, "EVENP"))
+		return lw(c, list2(intern("NOT"), list3(intern("LOGBITP"), mk_int64(0), car(a))), want);
+	if (!strcmp(n, "NOT") || !strcmp(n, "NULL")) {
+		cv x = lw(c, car(a), 1);
+		if (x.t->k == LT_BOOL || x.t->k == LT_NIL)
+			return CV(fmt("(!(%s))", x.e), lt_k(LT_BOOL));
+		return CV("0", lt_k(LT_BOOL)); /* any other value is non-nil */
+	}
+	if (!strcmp(n, "MIN") || !strcmp(n, "MAX")) {
+		int cnt, i;
+		cv *v = lw_args(c, a, &cnt);
+		cv r = materialise(c, v[0]);
+		for (i = 1; i < cnt; i++) {
+			cv y = materialise(c, v[i]);
+			lt *jt = lt_clamp(lt_join(r.t, y.t));
+			char *t = newtmp(c, "t");
+			emit(c, "%s %s = %s ? %s : %s;", lt_ctype(jt), t,
+			     cmp2(y, r, n[1] == 'I' ? "<" : ">", form), conv(c, y, jt, form), conv(c, r, jt, form));
+			r = CV(t, jt);
+		}
+		return r;
+	}
+	if (!strcmp(n, "ABS")) {
+		cv x = lw(c, car(a), 1);
+		if (x.t->k == LT_F32)
+			return CV(fmt("fabsf(%s)", x.e), x.t);
+		if (x.t->k == LT_F64)
+			return CV(fmt("fabs(%s)", x.e), x.t);
+		need_int(x, form);
+		if (!x.t->sgn)
+			return x;
+		x = materialise(c, x);
+		return CV(fmt("((int64_t)(%s) < 0 ? (uint64_t)0 - (uint64_t)(%s) : (uint64_t)(%s))", x.e, x.e, x.e),
+			  lt_int(0, x.t->bits));
+	}
+	if (!strcmp(n, "FLOOR") || !strcmp(n, "TRUNCATE") || !strcmp(n, "CEILING") || !strcmp(n, "MOD") ||
+	    !strcmp(n, "REM")) {
+		cv x = lw(c, car(a), 1), y;
+		if (CDR(a) == NIL) {
+			if (is_flt(x)) {
+				const char *f = n[0] == 'F' ? "floor" : n[0] == 'T' ? "trunc" : "ceil";
+				return CV(fmt("((int64_t)%s%s(%s))", f, x.t->k == LT_F32 ? "f" : "", x.e), lt_int(1, 64));
+			}
+			return need_int(x, form);
+		}
+		x = materialise(c, x);
+		y = lw(c, car(CDR(a)), 1);
+		need_int(x, form);
+		need_int(y, form);
+		{
+			iv d;
+			int sgn = x.t->sgn || y.t->sgn;
+			int bits = x.t->bits + (sgn && !x.t->sgn);
+			if (!strcmp(n, "MOD") && const_int(c, car(CDR(a)), &d) && iv_sign(d) > 0) {
+				int o = 0;
+				int rb = iv_length(iv_sub(d, iv_from_i64(1), &o));
+				if (!x.t->sgn)
+					return CV(fmt("lps3_rem_u((uint64_t)(%s), %s, %s)", x.e, y.e, where(form)), lt_int(0, rb));
+				return CV(fmt("((uint64_t)lps3_mod_s((int64_t)(%s), (int64_t)(%s), %s))", x.e, y.e, where(form)),
+					  lt_int(0, rb));
+			}
+			if (!sgn) {
+				if (n[0] == 'M' || n[0] == 'R')
+					return CV(fmt("lps3_rem_u(%s, %s, %s)", x.e, y.e, where(form)), lt_int(0, y.t->bits));
+				if (n[0] == 'C')
+					return CV(fmt("(lps3_div_u(%s, %s, %s) + (%s %% %s != 0))", x.e, y.e, where(form), x.e,
+						      y.e),
+						  lt_int(0, x.t->bits + 1));
+				return CV(fmt("lps3_div_u(%s, %s, %s)", x.e, y.e, where(form)), lt_int(0, x.t->bits));
+			}
+			{
+				const char *h = n[0] == 'F' ? "lps3_floor_s" : n[0] == 'T' ? "lps3_trunc_s"
+							  : n[0] == 'C'                  ? "lps3_ceil_s"
+							  : n[0] == 'M'                  ? "lps3_mod_s"
+											 : "lps3_rem_s";
+				return CV(fmt("%s(%s, %s, %s)", h, to_dom(x, 1, form), to_dom(y, 1, form), where(form)),
+					  lt_int(1, bits + 1 > 64 ? 64 : bits + 1));
+			}
+		}
+	}
+	if (!strcmp(n, "FLOAT")) {
+		cv x = lw(c, car(a), 1);
+		int k = LT_F32;
+		if (CDR(a) != NIL) {
+			L proto = car(CDR(a));
+			if (proto->kind == K_FLT)
+				k = proto->u.f.dbl ? LT_F64 : LT_F32;
+			else {
+				cv pv = lw(c, proto, 1);
+				k = pv.t->k;
+			}
+		} else if (is_flt(x))
+			return x;
+		return to_flt(x, k);
+	}
+	if (!strcmp(n, "SQRT")) {
+		cv x = lw(c, car(a), 1);
+		if (x.t->k == LT_F64)
+			return CV(fmt("sqrt(%s)", x.e), x.t);
+		return CV(fmt("sqrtf(%s)", to_flt(x, LT_F32).e), lt_k(LT_F32));
+	}
+	if (!strcmp(n, "%FLOAT-BITS")) {
+		cv x = lw(c, car(a), 1);
+		if (x.t->k == LT_F64)
+			return CV(fmt("lps3_f64_bits(%s)", x.e), lt_int(0, 64));
+		if (x.t->k == LT_F32)
+			return CV(fmt("lps3_f32_bits(%s)", x.e), lt_int(0, 32));
+		ctil_error(form, "%%FLOAT-BITS of a non-float");
+	}
+	if (!strcmp(n, "%BITS-FLOAT")) {
+		cv x = need_int(lw(c, car(a), 1), form);
+		if (car(CDR(a)) != NIL)
+			return CV(fmt("lps3_bits_f64((uint64_t)(%s))", x.e), lt_k(LT_F64));
+		return CV(fmt("lps3_bits_f32((uint32_t)(%s))", x.e), lt_k(LT_F32));
+	}
+	if (!strcmp(n, "%STRUCT-REF"))
+		return lw_struct_ref(c, form, 0);
+	if (!strcmp(n, "%STRUCT-SET"))
+		return lw_struct_ref(c, form, 1);
+	if (!strcmp(n, "AREF") || !strcmp(n, "SVREF") || !strcmp(n, "ELT") || !strcmp(n, "ROW-MAJOR-AREF"))
+		return lw_aref(c, form, 0);
+	if (!strcmp(n, "%SET-SVREF"))
+		return lw_aref(c, form, 1);
+	if (!strcmp(n, "LENGTH") || !strcmp(n, "ARRAY-TOTAL-SIZE")) {
+		cv x = lw(c, car(a), 1);
+		if (x.t->k != LT_ARRAY)
+			ctil_error(form, "LENGTH at run time needs an array");
+		return int_lit(iv_from_i64(x.t->n));
+	}
+	if (!strcmp(n, "VALUES")) {
+		if (a == NIL)
+			return CV("0", lt_k(LT_NIL));
+		if (CDR(a) != NIL)
+			ctil_error(form, "multiple values are not supported at run time yet");
+		return lw(c, car(a), want);
+	}
+	if (!strcmp(n, "FUNCALL")) {
+		L f = car(a);
+		L name = NULL;
+		if (CONSP(f) && (CAR(f) == S_FUNCTION || CAR(f) == S_QUOTE))
+			name = fn_name_sym(car(CDR(f)));
+		if (!name)
+			ctil_error(form, "FUNCALL at run time needs a constant function name");
+		if (!strcmp(name->u.s.name, "(SETF AREF)") || !strcmp(name->u.s.name, "(SETF SVREF)") ||
+		    !strcmp(name->u.s.name, "(SETF ELT)"))
+			return lw_aref(c, form, 2);
+		{
+			L h = host_entry(name);
+			L f2 = cons(name, CDR(a));
+			f2->file = form->file;
+			f2->line = form->line;
+			if (h)
+				return lw_host_call(c, h, f2);
+			return lw_call(c, name, CDR(a), f2);
+		}
+	}
+	if (!strcmp(n, "%CALL-REQUIRED")) {
+		/* a call whose &optional/&key arguments are all supplied positionally */
+		L fsym = car(a);
+		L fn = fsym->u.s.fn, p, req = NIL;
+		/* strip lambda-list keywords into a positional list */
+		for (p = fn->u.fn.params; CONSP(p); p = CDR(p))
+			if (CAR(p) != S_OPTIONAL && CAR(p) != S_KEY && CAR(p) != S_ALLOW_OTHER_KEYS) {
+				L x = CAR(p);
+				L var = CONSP(x) ? CAR(x) : x;
+				if (CONSP(var))
+					var = car(CDR(var));
+				req = cons(var, req);
+			}
+		req = nreverse(req);
+		{
+			/* lower via a positional twin of the function */
+			L twin_name = getprop(fsym, "%POSITIONAL-TWIN");
+			if (twin_name == NIL) {
+				L clo = ctil_alloc(sizeof *clo);
+				char buf[600];
+				*clo = *fn;
+				clo->u.fn.params = req;
+				snprintf(buf, sizeof buf, "%s/POS", fsym->u.s.name);
+				twin_name = make_symbol(buf);
+				twin_name->u.s.fn = clo;
+				twin_name->u.s.flags |= SF_FBOUND;
+				{
+					L pl = fsym->u.s.plist;
+					fsym->u.s.plist = cons(intern("%POSITIONAL-TWIN"), cons(twin_name, pl));
+				}
+			}
+			return lw_call(c, twin_name, CDR(a), form);
+		}
+	}
+	if (!strcmp(n, "%STRUCT-TYPEP")) {
+		cv x = lw(c, car(a), 1);
+		L ts = car(CDR(a));
+		if (CONSP(ts))
+			ts = car(CDR(ts));
+		return CV(x.t->k == LT_STRUCT && struct_isa(x.t->sname, ts) ? "1" : "0", lt_k(LT_BOOL));
+	}
+	if (!strcmp(n, "ERROR"))
+		ctil_error(form, "ERROR has no runtime representation (use a host trap)");
+	*handled = 0;
+	return CV(NULL, NULL);
+}
+
+/* ---- specialisations ---------------------------------------------------------------- */
+
+static spec *get_spec(L sym, L fn, lt **plt, int n, L form)
+{
+	spec *s;
+	int i;
+	(void)form;
+	for (s = specs; s; s = s->next) {
+		if (s->sym != sym || s->nargs != n)
+			continue;
+		for (i = 0; i < n; i++)
+			if (!lt_same(s->plt[i], plt[i]))
+				break;
+		if (i == n)
+			return s;
+	}
+	s = ctil_alloc(sizeof *s);
+	memset(s, 0, sizeof *s);
+	s->sym = sym;
+	s->fn = fn;
+	s->nargs = n;
+	s->plt = plt;
+	s->ret = lt_k(LT_BOT);
+	s->cname = fmt("%s_%d", mangle("f_", sym), ++spec_counter);
+	s->next = specs;
+	specs = s;
+	return s;
+}
+
+static void lower_spec(spec *s)
+{
+	int iter;
+	L params = s->fn->u.fn.params, body;
+	s->state = 1;
+	for (iter = 0; iter < 32; iter++) {
+		fctx c;
+		sbuf out = {0, 0, 0}, proto = {0, 0, 0};
+		L p;
+		int i;
+		cv r;
+		lt *ret;
+		memset(&c, 0, sizeof c);
+		c.out = &out;
+		c.ind = 1;
+		c.sp = s;
+		c.fenv = s->fn->u.fn.fenv;
+		s->ret_used_while_lowering = 0;
+		for (i = 0, p = params; i < s->nargs; i++, p = CDR(p)) {
+			var *v = bind_local(&c, CAR(p), s->plt[i], 1, NULL);
+			v->c = mangle("p_", CAR(p));
+		}
+		body = parse_body(s->fn->u.fn.body, NULL, NULL);
+		r = lw_progn(&c, body, 1);
+		ret = (r.e && r.t->k != LT_NONE) ? lt_clamp(r.t) : (r.t && r.t->k == LT_BOT ? lt_k(LT_BOT) : lt_k(LT_NONE));
+		if (r.e && r.t->k != LT_NONE && r.t->k != LT_BOT && ret->k != LT_NONE && ret->k != LT_NIL)
+			emit(&c, "return %s;", conv(&c, r, ret, s->fn));
+		{
+			int changed = c.changed || !lt_same(ret, s->ret);
+			s->ret = ret;
+			sb_printf(&proto, "static %s %s(", ret->k == LT_NONE || ret->k == LT_BOT || ret->k == LT_NIL ? "void" : lt_ctype(ret),
+				  s->cname);
+			for (i = 0, p = params; i < s->nargs; i++, p = CDR(p))
+				sb_printf(&proto, "%s%s %s", i ? ", " : "", lt_ctype(s->plt[i]), mangle("p_", CAR(p)));
+			if (!s->nargs)
+				sb_add(&proto, "void");
+			sb_add(&proto, ")");
+			s->proto = sb_take(&proto);
+			s->code = sb_take(&out);
+			if (!changed)
+				break;
+		}
+	}
+	if (iter == 32)
+		ctil_error(s->fn, "types of %s do not settle", s->sym->u.s.name);
+	if (s->ret->k == LT_BOT)
+		s->ret = lt_k(LT_NONE);
+	s->state = 2;
+}
+
+/* ---- globals and data ------------------------------------------------------------- */
+
+static lt *type_of_value(L v, L form)
+{
+	if (v->kind == K_STRUCT) {
+		lt *t = lt_new(LT_STRUCT);
+		t->sname = v->u.st.type;
+		return t;
+	}
+	if (v->kind == K_FLT)
+		return lt_k(v->u.f.dbl ? LT_F64 : LT_F32);
+	if (v == T || v == NIL)
+		return lt_k(LT_BOOL);
+	if (INTP(v))
+		return iv_negp(v->u.i) ? lt_int(1, 64) : lt_int(0, 64);
+	ctil_error(form, "declaim the type of this global: its value has no default runtime type");
+}
+
+static gvar *get_gvar(L sym, L form)
+{
+	gvar *g;
+	L ty;
+	for (g = gvars; g; g = g->next)
+		if (g->sym == sym)
+			return g;
+	if (!(sym->u.s.flags & SF_BOUND))
+		ctil_error(form, "global %s has no value", sym->u.s.name);
+	g = ctil_alloc(sizeof *g);
+	g->sym = sym;
+	g->cname = mangle("g_", sym);
+	ty = getprop(sym, "%TYPE");
+	g->t = ty != NIL ? lt_parse(ty, form) : type_of_value(sym->u.s.value, form);
+	if (g->t->k == LT_STRUCT)
+		need_struct(g->t->sname);
+	if (g->t->k == LT_ARRAY && g->t->elem->k == LT_STRUCT)
+		need_struct(g->t->elem->sname);
+	g->next = gvars;
+	gvars = g;
+	return g;
+}
+
+static void need_struct(L name)
+{
+	sdef *d;
+	L slots, s;
+	int i;
+	for (d = sdefs; d; d = d->next)
+		if (d->name == name)
+			return;
+	d = ctil_alloc(sizeof *d);
+	d->name = name;
+	d->next = sdefs;
+	sdefs = d;
+	/* dependencies first: parent and embedded structs */
+	if (struct_parent(name) != NIL)
+		need_struct(struct_parent(name));
+	slots = getprop(name, "%STRUCT-OWN-SLOTS");
+	for (s = slots; CONSP(s); s = CDR(s)) {
+		lt *t = lt_parse(car(CDR(CDR(CAR(s)))), CAR(s));
+		if (t && t->k == LT_STRUCT)
+			need_struct(t->sname);
+		if (t && t->k == LT_ARRAY && t->elem->k == LT_STRUCT)
+			need_struct(t->elem->sname);
+	}
+	sb_printf(&structs_out, "struct %s {\n", mangle("s_", name));
+	if (struct_parent(name) != NIL)
+		sb_printf(&structs_out, "\tstruct %s base;\n", mangle("s_", struct_parent(name)));
+	for (i = 0, s = slots; CONSP(s); s = CDR(s), i++) {
+		lt *t = lt_parse(car(CDR(CDR(CAR(s)))), CAR(s));
+		char *f = mangle("f_", car(CAR(s)));
+		if (!t)
+			ctil_error(CAR(s), "slot %s of %s needs a :type for run time", car(CAR(s))->u.s.name, name->u.s.name);
+		if (t->k == LT_STRUCT)
+			sb_printf(&structs_out, "\tstruct %s %s;\n", mangle("s_", t->sname), f);
+		else if (t->k == LT_ARRAY)
+			sb_printf(&structs_out, "\t%s %s[%ld];\n",
+				  t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", t->elem->sname)) : lt_ctype(t->elem),
+				  f, t->n);
+		else
+			sb_printf(&structs_out, "\t%s %s;\n", lt_ctype(t), f);
+	}
+	if (i == 0 && struct_parent(name) == NIL)
+		sb_add(&structs_out, "\tchar empty_;\n");
+	sb_add(&structs_out, "};\n\n");
+}
+
+static void emit_init(sbuf *b, L v, lt *t, L form);
+
+static void emit_struct_init(sbuf *b, L v, L sname, L form)
+{
+	L slots = struct_slots(sname), parent = struct_parent(sname);
+	int np = parent != NIL ? list_length(struct_slots(parent)) : 0, i;
+	L s;
+	if (v->kind != K_STRUCT)
+		ctil_error(form, "struct value expected in global initialiser");
+	sb_add(b, "{");
+	if (parent != NIL) {
+		/* the parent's part, from the first np slots */
+		struct obj pv = *v;
+		pv.u.st.type = parent;
+		emit_struct_init(b, &pv, parent, form);
+		sb_add(b, ", ");
+	}
+	for (i = 0, s = slots; CONSP(s); s = CDR(s), i++) {
+		if (i < np)
+			continue;
+		if (i > np)
+			sb_add(b, ", ");
+		emit_init(b, v->u.st.slots[i], lt_parse(car(CDR(CDR(CAR(s)))), CAR(s)), form);
+	}
+	if (i == 0 && parent == NIL)
+		sb_add(b, "0");
+	sb_add(b, "}");
+}
+
+static void emit_init(sbuf *b, L v, lt *t, L form)
+{
+	switch (t->k) {
+	case LT_INT:
+		if (!INTP(v))
+			ctil_error(form, "integer expected in initialiser, got %s", print_to_string(v, 1));
+		{
+			cv lit = int_lit(v->u.i);
+			if (!lit.e)
+				ctil_error(form, "initial value exceeds 64 bits");
+			sb_add(b, lit.e);
+		}
+		break;
+	case LT_BOOL:
+		sb_add(b, v == NIL ? "0" : "1");
+		break;
+	case LT_F32:
+	case LT_F64:
+		sb_add(b, flt_lit(v->kind == K_FLT ? v->u.f.v : iv_to_double(v->u.i), t->k == LT_F64));
+		break;
+	case LT_STRUCT:
+		emit_struct_init(b, v, t->sname, form);
+		break;
+	case LT_ARRAY: {
+		size_t i, n;
+		if (v->kind != K_VEC && v->kind != K_STR)
+			ctil_error(form, "vector expected in array initialiser");
+		n = v->kind == K_VEC ? v->u.vec.n : v->u.str.n;
+		if ((long)n != t->n)
+			ctil_error(form, "array initialiser has %zu elements, type says %ld", n, t->n);
+		sb_add(b, "{");
+		for (i = 0; i < n; i++) {
+			if (i)
+				sb_add(b, i % 16 ? ", " : ",\n\t");
+			if (v->kind == K_STR)
+				sb_printf(b, "%u", (unsigned char)v->u.str.p[i]);
+			else
+				emit_init(b, v->u.vec.p[i], t->elem, form);
+		}
+		if (!n)
+			sb_add(b, "0");
+		sb_add(b, "}");
+		break;
+	}
+	default:
+		ctil_error(form, "unsupported global initialiser type %s", lt_str(t));
+	}
+}
+
+/* ---- program ------------------------------------------------------------------------ */
 
 void lower_init(void) {}
 void lower_note_toplevel(L form) { (void)form; }
+
+void lower_program(FILE *out, const char *resolutes)
+{
+	L entries = intern("*CTIL-ENTRIES*"), e;
+	sbuf wrappers = {0, 0, 0};
+	spec *s;
+	gvar *g;
+	if (!(entries->u.s.flags & SF_BOUND) || entries->u.s.value == NIL)
+		ctil_error(NULL, "no entry points (define-entry)");
+	for (e = entries->u.s.value; CONSP(e); e = CDR(e)) {
+		L sym = car(CAR(e)), cname = cdr(CAR(e)), p, decls = NIL, types = NIL;
+		L fn;
+		int n, i;
+		lt **plt;
+		spec *sp;
+		if (!(sym->u.s.flags & SF_FBOUND) || sym->u.s.fn->kind != K_FN)
+			ctil_error(sym, "entry %s is not a function", sym->u.s.name);
+		fn = sym->u.s.fn;
+		n = list_length(fn->u.fn.params);
+		if (n < 0)
+			ctil_error(fn, "entry with a non-simple lambda list");
+		parse_body(fn->u.fn.body, &decls, NULL);
+		decl_types(decls, &types);
+		plt = ctil_alloc(sizeof(lt *) * (size_t)(n ? n : 1));
+		for (i = 0, p = fn->u.fn.params; i < n; i++, p = CDR(p)) {
+			L dt = decl_type_of(types, CAR(p));
+			if (!dt)
+				ctil_error(fn, "entry parameter %s needs a declared type", CAR(p)->u.s.name);
+			plt[i] = lt_parse(dt, fn);
+		}
+		sp = get_spec(sym, fn, plt, n, fn);
+		if (sp->state == 0)
+			lower_spec(sp);
+		int vd = sp->ret->k == LT_NONE || sp->ret->k == LT_NIL;
+		sb_printf(&wrappers, "%s %s(", vd ? "void" : lt_ctype(sp->ret), cname->u.str.p);
+		for (i = 0; i < n; i++)
+			sb_printf(&wrappers, "%s%s a%d", i ? ", " : "", lt_ctype(plt[i]), i);
+		sb_printf(&wrappers, "%s)\n{\n\t%s%s(", n ? "" : "void", vd ? "" : "return ", sp->cname);
+		for (i = 0; i < n; i++)
+			sb_printf(&wrappers, "%sa%d", i ? ", " : "", i);
+		sb_add(&wrappers, ");\n}\n\n");
+	}
+	fprintf(out, "/* Generated by ctil from the lisp-ps3 description. Do not edit. */\n");
+	fprintf(out, "#include <stdint.h>\n#include <math.h>\n#include \"ps3rt.h\"\n");
+	{
+		char buf[256], *tok;
+		snprintf(buf, sizeof buf, "%s", resolutes);
+		for (tok = strtok(buf, ","); tok; tok = strtok(NULL, ","))
+			fprintf(out, "#include \"%s.h\"\n", tok);
+	}
+	fprintf(out, "\n");
+	fputs(structs_out.p ? structs_out.p : "", out);
+	for (s = specs; s; s = s->next)
+		fprintf(out, "%s;\n", s->proto);
+	fprintf(out, "\n");
+	for (g = gvars; g; g = g->next) {
+		sbuf b = {0, 0, 0};
+		emit_init(&b, g->sym->u.s.value, g->t, g->sym);
+		if (g->t->k == LT_STRUCT)
+			fprintf(out, "static struct %s %s = %s;\n", mangle("s_", g->t->sname), g->cname, b.p);
+		else if (g->t->k == LT_ARRAY)
+			fprintf(out, "static %s %s[%ld] = %s;\n",
+				g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+							   : lt_ctype(g->t->elem),
+				g->cname, g->t->n, b.p);
+		else
+			fprintf(out, "static %s %s = %s;\n", lt_ctype(g->t), g->cname, b.p);
+		free(b.p);
+	}
+	fprintf(out, "\n");
+	for (s = specs; s; s = s->next)
+		fprintf(out, "%s\n{\n%s}\n\n", s->proto, s->code);
+	fputs(wrappers.p ? wrappers.p : "", out);
+	free(wrappers.p);
+}

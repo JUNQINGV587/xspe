@@ -44,3 +44,15 @@ foreach(area ppu spu spirv x86 hle)
         include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
     endif()
 endforeach()
+
+# Lowering tests: ECL vs the C that ctil emits, compiled and run (unix resolute).
+function(lps3_lower_test name)
+    if(LPS3_ECL)
+        add_test(NAME lower_${name}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+                -DNAME=${name} "-DINPUT=${ARGN}" -P ${CMAKE_CURRENT_SOURCE_DIR}/lowcmp.cmake)
+    endif()
+endfunction()
+lps3_lower_test(basic ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
+lps3_lower_test(toy ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/toy.lisp)

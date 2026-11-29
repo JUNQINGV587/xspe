@@ -1,0 +1,58 @@
+/* unix.h - the unix resolute: host interfaces on POSIX (FreeBSD, Linux).
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Every defhost of the description that this resolute provides is defined
+ * here, inline where it is on a hot path (guest memory).
+ */
+#ifndef CTIL_UNIX_H
+#define CTIL_UNIX_H
+
+#include <stdint.h>
+
+/* console (src/core/console.lisp) */
+void ctil_host_write_string(const char *s);
+void ctil_host_write_dec(int64_t x);
+void ctil_host_write_udec(uint64_t x);
+void ctil_host_write_hex(uint64_t x, uint8_t digits);
+void ctil_host_newline(void);
+
+/* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
+extern uint8_t *lps3_mem;
+
+static inline uint8_t ctil_host_mem_read8(uint32_t ea) { return lps3_mem[ea]; }
+static inline void ctil_host_mem_write8(uint32_t ea, uint8_t v) { lps3_mem[ea] = v; }
+
+static inline uint16_t ctil_host_mem_read16(uint32_t ea)
+{
+	return (uint16_t)((unsigned)lps3_mem[ea] << 8 | lps3_mem[(uint32_t)(ea + 1)]);
+}
+
+static inline uint32_t ctil_host_mem_read32(uint32_t ea)
+{
+	return (uint32_t)ctil_host_mem_read16(ea) << 16 | ctil_host_mem_read16((uint32_t)(ea + 2));
+}
+
+static inline uint64_t ctil_host_mem_read64(uint32_t ea)
+{
+	return (uint64_t)ctil_host_mem_read32(ea) << 32 | ctil_host_mem_read32((uint32_t)(ea + 4));
+}
+
+static inline void ctil_host_mem_write16(uint32_t ea, uint16_t v)
+{
+	lps3_mem[ea] = (uint8_t)(v >> 8);
+	lps3_mem[(uint32_t)(ea + 1)] = (uint8_t)v;
+}
+
+static inline void ctil_host_mem_write32(uint32_t ea, uint32_t v)
+{
+	ctil_host_mem_write16(ea, (uint16_t)(v >> 16));
+	ctil_host_mem_write16((uint32_t)(ea + 2), (uint16_t)v);
+}
+
+static inline void ctil_host_mem_write64(uint32_t ea, uint64_t v)
+{
+	ctil_host_mem_write32(ea, (uint32_t)(v >> 32));
+	ctil_host_mem_write32((uint32_t)(ea + 4), (uint32_t)v);
+}
+
+#endif

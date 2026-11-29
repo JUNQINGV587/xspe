@@ -7,6 +7,7 @@ set(LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/float.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/vec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/host.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/console.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/isa.lisp)
 set(LPS3_CORE ${LPS3_LISP})

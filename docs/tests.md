@@ -9,8 +9,11 @@
   `tests/CMakeLists.txt`) load the same files in ctil and in ECL and require
   identical output. ECL is the reference Common Lisp: whenever they differ,
   ctil is wrong. These tests run only where `ecl` is installed.
-* **Lowering tests** (planned) run a description through ECL and through
-  ctil to C, compile the C, run it, and compare the output.
+* **Lowering tests** (`tests/lowcmp.cmake`, `lps3_lower_test`) run a
+  description through ECL and through `ctil --emit`, compile the C with
+  `-Wall -Wextra -Werror` against the unix resolute, run it, and require
+  identical output. The test file ends with `#-ctil (main)` so that ECL runs
+  the entry.
 * **Generated Lisp** (`src/*/gen/`) is checked against its generator when
   the inputs are available (`-DLPS3_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).

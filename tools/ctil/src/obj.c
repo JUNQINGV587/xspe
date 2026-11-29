@@ -305,10 +305,10 @@ void ctil_error(L form, const char *fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(ctil_err_msg + n, sizeof ctil_err_msg - (size_t)n, fmt, ap);
 	va_end(ap);
-	if (form && form->kind != K_CONS) {
+	if (form && (form->kind != K_CONS || form->u.c.car)) {
 		char *s = print_to_string(form, 1);
 		size_t len = strlen(ctil_err_msg);
-		snprintf(ctil_err_msg + len, sizeof ctil_err_msg - len, ": %.200s", s);
+		snprintf(ctil_err_msg + len, sizeof ctil_err_msg - len, ": %.300s", s);
 	}
 	if (ctil_err_jmp)
 		longjmp(*ctil_err_jmp, 1);

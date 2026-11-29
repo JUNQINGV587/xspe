@@ -30,7 +30,8 @@ static void rerr(reader *r, const char *msg)
 	where.kind = K_CONS;
 	where.file = (unsigned short)r->file;
 	where.line = r->line;
-	where.u.c.car = where.u.c.cdr = NIL;
+	where.u.c.car = NULL;
+	where.u.c.cdr = NIL;
 	ctil_error(&where, "read error: %s", msg);
 }
 
