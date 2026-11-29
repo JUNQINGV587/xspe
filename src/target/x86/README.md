@@ -1,0 +1,176 @@
+# x86-64: the host description
+
+x86-64 is the host the PPU's code is translated to (docs/isel.md). It is never
+emulated: each instruction form is described, with its encoding and its
+semantics in the core vocabulary (docs/lisp.md), so that ctil can match guest
+semantics against host semantics and emit the bytes.
+
+The forms are not written by hand. `tools/sdmgen` (C99, run only with
+`-DLPS3_REGEN=ON`) reads the Intel SDM, Volume 2 (325383-093US, pinned in
+`cpmfile.json`) and writes `gen/*.lisp`, which is committed:
+
+| File | What |
+|---|---|
+| `package.lisp` | `LPS3.X86` |
+| `state.lisp` | `x86`: the state a semantics body reads and writes (16 GPRs, 16 xmm/ymm, the six flags, a fault, `mval`) |
+| `flags.lisp` | spellings core doesn't have yet: `x86-borrow-out`, `x86-sub-overflow`, `x86-even-parity`, `x86-lane`, `x86-vmap256` |
+| `defx86.lisp` | the `defx86` form, its registry, the opcode column read into an encoding word |
+| `gen/gp.lisp` | the general-purpose forms (generated) |
+| `gen/sse.lisp` | the legacy-encoded vector forms (generated) |
+| `gen/avx.lisp` | the VEX forms: AVX, AVX2, BMI1/2, FMA (generated) |
+| `gen/unread.lisp` | `*x86-unread*`: every form or row not read, with why (generated) |
+| `enc.lisp` | `x86-emit`, `x86-emit-mem`, `x86-decode` over the encoding words |
+| `tables.lisp` | `*x86-enc*`: the encoding word of every form, by index |
+
+Regenerate with `cmake -S . -B build -DLPS3_REGEN=ON && cmake --build build
+--target x86-regen` (`CPM_SOURCE_CACHE` may point at a cache that already holds
+the PDF). The test `x86_regen` (REGEN mode only) regenerates into the build
+tree and requires the committed files to be identical.
+
+## The form
+
+```lisp
+(defx86 add.r/m64.r64 "REX.W + 01 /r"
+  ((dest :rm gpr 64 :rw :mem 64) (src :reg gpr 64 :r))
+  (:asm "ADD r/m64, r64") (:page "ADD") (:opsize 64)
+  (psetq dest (wrap 64 (+ dest src))
+        cf (carry-out 64 dest src)
+        af (carry-out 4 dest src)
+        of (add-overflow 64 dest src))
+  (setq pf (x86-even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63)))
+```
+
+* **Name**: the mnemonic and the operands of the SDM's instruction column,
+  lower case, joined by `.` (`xmm2/m128` is `xmm/m128`); a second form of the
+  same spelling gets `~2`.
+* **Opcode**: the SDM's opcode column, as it is (pdftotext's stray spaces and
+  commas mended). `defx86.lisp` reads it at compile time into one encoding word
+  (prefixes 66/F2/F3, REX.W, VEX L/pp/map/W/WIG/LIG, opcode, `/r` or `/digit`,
+  `+r`, immediates, a fixed byte after the opcode, whether the r/m is memory or
+  register only, whether an 8-bit register operand needs a REX). The emitter and
+  the decoder both read that word: one datum, both directions. A 16-bit form's
+  66 prefix, which the column leaves out, comes from `:opsize 16`.
+* **Operands**: `(name role class width access . options)`. Role: `:reg`
+  (ModRM.reg), `:rm` (ModRM.r/m), `:vvvv`, `:imm`, `:is4` (a register in
+  imm8[7:4]), `:opreg` (+r), `:fixed` (an implicit register, `:fixed n`, or the
+  constant 1). Class: `gpr`, `vec` (128 xmm, 256 ymm), `imm`, `rel`, `mem`
+  (memory only), `one`. `:mem w`: the r/m may be w bits of memory. `:sext w`:
+  an immediate sign extended to the operand size (Vol. 2A, 2.2.1.5). Names
+  follow the SDM's: `dest`, `src` (two operands), `src1`, `src2`, `src3`.
+* **Options**: `(:asm ...)`, `(:page ...)`, `(:opsize n)`, `(:vlen n)`,
+  `(:cpuid :avx2 ...)`, `(:undefined f...)` (flags, or values, the SDM leaves
+  undefined in some case at least: the body keeps their old value),
+  `(:flags-unread f...)` (flags whose Flags Affected prose isn't read: the body
+  doesn't set them), `(:float)` (floating-point arithmetic, see below),
+  `(:unread "why")` (no semantics: the Operation isn't read; there is no
+  function).
+* **Body**: the semantics, the function `(x86/<name> cpu dest-n src-n ...)` of
+  the register numbers or immediates of the operands that are encoded. Each
+  operand's name is bound to its value at its width, each register the body
+  names (`rax` ... `r15`) to its 64 bits, each flag it names (`cf pf af zf sf
+  of`) to its bit; what the body sets is written back at the end: a 32-bit GPR
+  write zero extends, an 8- or 16-bit one keeps the rest (Vol. 1, 3.4.1.1); a
+  VEX vector write zeroes the bits above its width, a legacy SSE one keeps them.
+  `(x86-raise de)` faults: nothing is written back.
+
+### Conventions
+
+* **Flags are explicit results.** CF, OF and AF of a sum are `carry-out`,
+  `add-overflow`, `(carry-out 4 ...)`; of a difference `x86-borrow-out`,
+  `x86-sub-overflow`, `(x86-borrow-out 4 ...)`; computed in the same `psetq` as
+  the result, from the operands. SF, ZF, PF are read from the result at the end
+  of the body (`x86-even-parity 8` is PF). Flags the prose clears or sets are
+  set at the end.
+* **Lanes.** x86 numbers lanes little-endian: lane 0 is `DEST[31:0]`. Core's
+  `lane` is big-endian (lane 0 most significant). `x86-lane` takes x86's
+  numbering: for a 128-bit vector `(x86-lane w v i)` = `(lane w v (- (/ 128 w)
+  1 i))`. A statement list that applies the same function to every lane of a
+  whole vector is written `vmap` (`x86-vmap256` for a ymm, core's `vmap` on
+  each half), which doesn't depend on lane numbering. Other lane statements
+  are `dpb`s at x86's (LSB-0) bit positions.
+* **Memory** isn't modelled: an r/m operand is read as a register (mod = 11);
+  a memory-only operand (`m64`, `m128`) is the state's `mval`. The emitter
+  does encode memory operands (`x86-emit-mem`).
+* **8-bit registers**: register n of an 8-bit operand is the low byte of GPR
+  n (SPL..DIL with a REX); AH..BH are not modelled.
+* **Floating point** uses CL's `single-float`/`double-float` arithmetic through
+  `bits-f32`/`f32-bits`. That is IEEE round-to-nearest on ordinary values; the
+  MXCSR (rounding control, DAZ/FTZ), NaN propagation and the exception flags
+  are not modelled, and ECL traps on overflow where x86 gives an infinity.
+  These bodies carry `(:float)`.
+* **Signedness**: the SDM's notation has no types. Saturation functions say
+  theirs; IMUL's and SAR's comments say theirs (E-9, S-5); a page whose lanes
+  are signed integers says so with `@signed` in its override (L-5).
+
+## How the pseudocode is read (tools/sdmgen/lisp.c)
+
+Per form, the Operation section (the part of it whose header names the form's
+mnemonic and encoding: `VPADDB (VEX.256 Encoded Instruction)`) is parsed
+(`code.c`, ported from ScarletNX's `sdm_code.c`) and partially evaluated:
+what the form fixes (OperandSize, the mnemonic, REX.W, VEX.L, 64-bit mode) is
+decided, so `IF OperandSize = 64` keeps one branch and a FOR of constant
+bounds is unrolled; what depends on operand values becomes Lisp. Values are
+exact integers; an assignment wraps to its destination's width. A loop the
+values decide is a `loop`. Nothing is guessed: a name, function, statement or
+condition the reader doesn't know makes the form `:unread` with why, and so
+does an elided repetition (`(* Repeat ... *)`) it can't expand.
+
+## Errata
+
+The overrides are `tools/sdmgen/sdm/*.sdm`: a page of only the sections it
+replaces (`@opcodes`, `@encoding`, `@operation`, `@flags`, or `@signed`), each
+saying which erratum it is. E-*n* are vibe86's numbers, S-*n* ScarletNX's (its
+`tools/sailgen/sdm/README.md`; the overrides marked so are ported from it),
+L-*n* found here.
+
+| # | Page | What the text says | What is meant | Handled by |
+|---|---|---|---|---|
+| E-1 | DIV | the remainder `AH := AX MOD SRC` after AL has changed AX | the remainder of the original dividend | `DIV.sdm` |
+| E-2 | IDIV | as E-1, and a range check on constants read as unsigned | signed comparisons; the 8- and 16-bit forms left unread | `IDIV.sdm` |
+| E-4, E-18 | CMPXCHG | flags 'according to the comparison', none made; `accumulator` a word | CMP's flags; AL/AX/EAX/RAX | `CMPXCHG.sdm` |
+| E-7 | CMOVcc | `CMOVG r64`'s modes `V/N.E.` | valid in 64-bit mode | `forms.c` |
+| E-9 | IMUL | the product's signedness in a comment | a signed product | `code.c` reads the comment |
+| E-10 | MOV | prose (segment loads) after `DEST := SRC;` | the GPR rows' first line | `MOV.sdm` |
+| E-13 | CMC | `EFLAGS.CF[bit 0] := NOT EFLAGS.CF[bit 0]` | `CF := NOT CF` | `CMC.sdm` |
+| E-16 | SETcc | rows without `/r` or `/0` | a ModRM byte, /0 | `forms.c`, `defx86.lisp` |
+| E-17 | CWD/CDQ/CQO | `DX := SignExtend(AX)` | the sign half of the extension | `CWD_CDQ_CQO.sdm` |
+| S-0 | (3.1) | the notation chapter's example CMC page | not a page | `pages.c` |
+| S-1..S-4 | RCL/RCR/ROL/ROR | four instructions' code run together; `LSB(SRC)`; a lost superscript; `MSB − 1` | each under its instruction | `RCL_RCR_ROL_ROR.sdm` |
+| S-5 | SAL/SAR/SHL/SHR, SARX | a division's signedness in a comment | signed for SAR | `code.c`, `lisp.c` |
+| S-7 | PINSRB/D/Q, PEXTRB/D/Q, PINSRW | (pdftotext) rows run together | one row each | the three `.sdm` |
+| S-8 | CVTDQ2PS, ROUNDPS | (pdftotext) rows misread | the legacy rows | `CVTDQ2PS.sdm`, `ROUNDPS.sdm` |
+| S-9 | PAVGB | `66 0F E0, /r` | no comma | `forms.c` |
+| S-10 | PMOVSX/ZX | `66 0f 38 20` | capitals | `forms.c` |
+| S-11 | GF2P8AFFINEQB | `66 0F3A CE /r /ib` | `66 0F 3A CE /r ib` | `GF2P8AFFINEQB.sdm`; `forms.c`, `defx86.lisp` read `0F38` too |
+| S-12 | GF2P8AFFINEQB, VSM4* | a CPUID cell of two lines | both | the `.sdm` |
+| S-13 | SHLD/SHRD | (pdftotext) `MRC Valid` in one cell | Op/En, then the mode | `forms.c` |
+| L-1 | POPCNT | a C `For (...) { ... }` loop | `DEST := BitCount(SRC)` | `POPCNT.sdm` |
+| L-2, L-3 | MOVBE | `ELES IF`; `DEST[31:23] := TEMP[7:0]` | `ELSE IF`; `DEST[31:24]` | `MOVBE.sdm` |
+| L-4 | XCHG | the MR form's ModRM:reg `(r)`, the RM form's `(w)`/`(r)` | both operands read and written | `XCHG.sdm` |
+| L-5 | PMAXS*, PMINS*, PCMPGT*, PMADDWD, PMULHW, PMULDQ, PSRA*, PABS*, PSIGN* | untyped lanes | signed integers | `@signed` overrides |
+| L-6 | MOVLPD | VEX row B's destination `ModRM:r/m (r)` | `ModRM:reg (w)` | `MOVLPD.sdm` |
+| L-7 | BT/BTS/BTR/BTC | `Bit(BitBase, BitOffset)` | the offset MOD OperandSize (the Description; register bit bases) | `BT*.sdm` |
+| L-8 | PMINUB | the 128-bit section's `DEST[15:0] := SRC[7:0]` | `DEST[7:0]` | not mended: the form stays unread (the lane run differs) |
+| L-9 | VMASKMOVPS/PD, VPERM2F128 | two operands in one Op/En field | | rows unread |
+
+Found while reading but handled in the generator: one-line `ELSE x;`
+without `FI` (PBLENDVB), `DOWN TO` (SHLD), `m := 0, k := 0;` (PDEP),
+`CASE ... of` in lower case (VPERM2I128), `ELSEIF` (RORX), `CF:DEST` pairs
+(ADCX).
+
+## Coverage and TODO
+
+`gen/*.lisp` ends with its counts; `*x86-unread*` lists the rest. EVEX
+(AVX-512), MMX, x87, system and segment operands, VSIB, far pointers and
+branches (`rel`: control flow is the recompiler's, not a semantics) are rows
+not read as forms. Next:
+
+* procedure definitions in the Operation (`LOGICAL_LEFT_SHIFT_WORDS(SRC,
+  COUNT_SRC)` ... and calls of them): PSLL*, PSRL*, PSRA*, VPERMIL*, the
+  FMA pages' `VEX.128` conditions;
+* idioms to canonical forms: the shift and rotate loops to `ash`/`rotl`,
+  the bit-scan loops to `ctz`/`clz`, the PDEP/PEXT loops kept;
+* LEA (`EffectiveAddress`), MOVS/STOS and other memory forms;
+* MUL's and IMUL's flags prose ('set to 0 if the upper half of the result is
+  0'), SHLD's 1-bit OF;
+* IEEE-exact float semantics (MXCSR, NaN, FTZ/DAZ) as core helpers.
