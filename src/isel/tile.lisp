@@ -13,8 +13,8 @@
 ;;;;    with the operand's lane kind;
 ;;;;  - the guest's lane variables (registers) and immediates are free leaves of
 ;;;;    kind :u32 (an immediate becomes a constant operand);
-;;;;  - the cheapest cover wins (TILE-COST; one per operation until the cost
-;;;;    model prices them), memoised per subtree.
+;;;;  - the cheapest cover wins (*TILE-COST*: the build-time GPU cost model,
+;;;;    docs/cost.md, in cost units), memoised per subtree.
 ;;;;
 ;;;; Rewrites (DEFREWRITE) are identities of the core vocabulary that let a
 ;;;; guest form be covered by operations of a different shape, such as
@@ -30,8 +30,15 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
-  (defvar *tile-cost* (lambda (op) (declare (ignore op)) 1)
-    "the cost of one host operation (the cost model replaces it)")
+  (defvar *tile-cost*
+    (lambda (op kind)
+      ;; the build-time GPU cost model (docs/cost.md), in cost units; an
+      ;; operation the model cannot run is priced out
+      (let ((f (find-symbol "SPV-OP-COST-UNITS" :lps3.spirv)))
+        (if (and f (fboundp f))
+            (or (funcall f op (if (eq kind :bool) 'lps3.spirv::v4bool 'lps3.spirv::v4i32)) 1000000)
+            1)))
+    "the cost of one host operation of result lane KIND")
 
   (defun lane-lambda (form)
     "-> params and the single body form of the lane lambda of a VMAP or
@@ -127,7 +134,7 @@
             (when (eq (getf tile :rkind) kind)
               (let ((b (unify (getf tile :body) expr (getf tile :params) nil)))
                 (unless (eq b :fail)
-                  (let ((total (funcall *tile-cost* (getf tile :op))) (plans nil) (ok t))
+                  (let ((total (funcall *tile-cost* (getf tile :op) (getf tile :rkind))) (plans nil) (ok t))
                     (loop for p in (getf tile :params) for k in (getf tile :okinds)
                           while ok
                           do (let ((sub (assoc p b)))

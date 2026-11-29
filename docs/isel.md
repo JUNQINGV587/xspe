@@ -71,8 +71,8 @@ verified:
 
 Next:
 
-* costs from the build-time cost model (`docs/cost.md`) in place of 1 per
-  operation;
+* (done) covers are priced by the build-time GPU cost model (`docs/cost.md`,
+  gt1030 by default), in cost units;
 * more rewrites (multiplies of 16-bit halves, rotates, shifts whose counts
   reach the width, clz through FindUMsb), and 8- and 16-bit lanes;
 * emitters generated from the plans (C that writes SPIR-V at run time);
