@@ -1,0 +1,188 @@
+;;;; fs.lisp - cellFs (the sys_fs library): files through the host, sandboxed.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The guest sees the PS3's mount points; a path is accepted only when it
+;;;; is absolute, at most 1023 bytes, under one of the mounts below and free
+;;;; of ".." components. The host (hosts.lisp host-fs-*) then maps it below
+;;;; its sandbox root. Descriptors are 3.. (as LV2 numbers them), each
+;;;; standing for a host handle.
+
+(defconstant cell_fs_o_rdonly 0)
+(defconstant cell_fs_o_wronly 1)
+(defconstant cell_fs_o_rdwr 2)
+(defconstant cell_fs_o_accmode 3)
+(defconstant cell_fs_o_creat #o100)
+(defconstant cell_fs_o_excl #o200)
+(defconstant cell_fs_o_trunc #o1000)
+(defconstant cell_fs_o_append #o2000)
+(defconstant cell_fs_o_mself #o10000)
+
+(defconstant cell_fs_seek_set 0)
+(defconstant cell_fs_seek_cur 1)
+(defconstant cell_fs_seek_end 2)
+
+(defconstant cell_fs_s_ifdir #o040000)
+(defconstant cell_fs_s_ifreg #o100000)
+
+(defconstant cell_fs_max_fs_path_length 1024)
+(defconstant ascii-slash 47)
+(defconstant ascii-dot 46)
+
+(define-guest-struct cell-fs-stat (:pack 4)
+  (mode s32) (uid s32) (gid s32) (atime s64) (mtime s64) (ctime s64) (size u64) (blksize u64))
+
+;;; ---- descriptors -----------------------------------------------------------------
+
+(defconstant fs-fd-base 3)
+(defconstant fs-fd-max 64)
+
+(declaim (type (simple-array (signed-byte 32) (64)) *fs-fd-host*))
+(defparameter *fs-fd-host* (make-array 64 :element-type '(signed-byte 32) :initial-element -1))
+
+(defun fs-reset ()
+  (dotimes (i fs-fd-max) (setf (aref *fs-fd-host* i) -1)))
+
+(defun fs-host (fd)
+  "the host handle of descriptor FD, or -1"
+  (declare (type (unsigned-byte 32) fd))
+  (if (and (>= fd fs-fd-base) (< (- fd fs-fd-base) fs-fd-max))
+      (aref *fs-fd-host* (- fd fs-fd-base))
+      -1))
+
+(defun fs-host-error (e)
+  "the CELL error for a negative host result"
+  (declare (type (signed-byte 64) e))
+  (case e
+    (-1 cell_enoent)
+    (-2 cell_eexist)
+    (-3 cell_eisdir)
+    (-4 cell_ebadf)
+    (-6 cell_emfile)
+    (-7 cell_einval)
+    (-8 cell_enotdir)
+    (t cell_eio)))
+
+;;; ---- paths -----------------------------------------------------------------------
+
+;; T when the LEN-byte path at EA is the mount M or lies below it
+(defmacro fs-under-mount (ea len m)
+  (let ((n (length m)))
+    `(and (>= ,len ,n) (guest-bytes= ,ea ,m)
+          (or (= ,len ,n) (= (mem-read 8 (+ ,ea ,n)) ascii-slash)))))
+
+(defun fs-path-error (ea len)
+  "CELL_OK when the LEN-byte guest path at EA may be passed to the host"
+  (declare (type (unsigned-byte 32) ea len))
+  (cond ((= len 0) cell_enoent)
+        ((>= len cell_fs_max_fs_path_length) cell_enametoolong)
+        ((/= (mem-read 8 ea) ascii-slash) cell_enoent)
+        ((not (or (fs-under-mount ea len "/dev_hdd0")
+                  (fs-under-mount ea len "/dev_hdd1")
+                  (fs-under-mount ea len "/dev_bdvd")
+                  (fs-under-mount ea len "/app_home")
+                  (fs-under-mount ea len "/dev_usb000")))
+         cell_enotmounted)
+        (t
+         ;; no ".." component: the sandbox must not be left
+         (let ((bad 0))
+           (declare (type (unsigned-byte 1) bad))
+           (dotimes (i len)
+             (when (and (= (mem-read 8 (+ ea i)) ascii-slash)
+                        (<= (+ i 3) len)
+                        (= (mem-read 8 (+ ea i 1)) ascii-dot)
+                        (= (mem-read 8 (+ ea i 2)) ascii-dot)
+                        (or (= (+ i 3) len) (= (mem-read 8 (+ ea i 3)) ascii-slash)))
+               (setq bad 1)))
+           (if (= bad 1) cell_enoent cell_ok)))))
+
+;;; ---- functions -------------------------------------------------------------------
+
+(defhle "sys_fs" "cellFsOpen" ((path u32) (flags s32) (fd u32) (arg u32) (size u64))
+  ;; TODO: ARG/SIZE (SDATA and MSELF options)
+  (when (or (= fd 0) (= path 0)) (return-from hle cell_efault))
+  (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
+         (err (fs-path-error path len)))
+    (when (/= err cell_ok) (return-from hle err))
+    (let ((slot fs-fd-max))
+      (dotimes (i fs-fd-max)
+        (when (and (= slot fs-fd-max) (< (aref *fs-fd-host* i) 0)) (setq slot i)))
+      (when (= slot fs-fd-max) (return-from hle cell_emfile))
+      (let ((h (host-fs-open path len (wrap 32 flags))))
+        (when (< h 0) (return-from hle (fs-host-error h)))
+        (setf (aref *fs-fd-host* slot) h)
+        (mem-write 32 fd (+ fs-fd-base slot))
+        cell_ok))))
+
+(defhle "sys_fs" "cellFsClose" ((fd u32))
+  (let ((h (fs-host fd)))
+    (if (< h 0)
+        cell_ebadf
+        (progn (host-fs-close h)
+               (setf (aref *fs-fd-host* (- fd fs-fd-base)) -1)
+               cell_ok))))
+
+(defhle "sys_fs" "cellFsRead" ((fd u32) (buf u32) (nbytes u64) (nread u32))
+  (let ((h (fs-host fd)))
+    (cond ((< h 0) cell_ebadf)
+          ((and (= buf 0) (/= nbytes 0)) cell_efault)
+          (t (let ((n (host-fs-read h buf (min nbytes #xFFFFFFFF))))
+               (cond ((< n 0) (fs-host-error n))
+                     (t (when (/= nread 0) (mem-write 64 nread n)) cell_ok)))))))
+
+(defhle "sys_fs" "cellFsWrite" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
+  (let ((h (fs-host fd)))
+    (cond ((< h 0) cell_ebadf)
+          ((and (= buf 0) (/= nbytes 0)) cell_efault)
+          (t (let ((n (host-fs-write h buf (min nbytes #xFFFFFFFF))))
+               (cond ((< n 0) (fs-host-error n))
+                     (t (when (/= nwrite 0) (mem-write 64 nwrite n)) cell_ok)))))))
+
+(defhle "sys_fs" "cellFsLseek" ((fd u32) (offset s64) (whence u32) (pos u32))
+  (let ((h (fs-host fd)))
+    (cond ((< h 0) cell_ebadf)
+          ((> whence cell_fs_seek_end) cell_einval)
+          ((= pos 0) cell_efault)
+          (t (let ((p (host-fs-seek h offset whence)))
+               (cond ((< p 0) (fs-host-error p))
+                     (t (mem-write 64 pos p) cell_ok)))))))
+
+(defun fs-write-stat (sb mode size)
+  (declare (type (unsigned-byte 32) sb mode) (type (unsigned-byte 64) size))
+  (guest-fill sb (guest-sizeof cell-fs-stat) 0)
+  ;; TODO: owner and times from the host
+  (guest-set cell-fs-stat mode sb mode)
+  (guest-set cell-fs-stat size sb size)
+  (guest-set cell-fs-stat blksize sb 4096))
+
+(defhle "sys_fs" "cellFsStat" ((path u32) (sb u32))
+  (when (or (= path 0) (= sb 0)) (return-from hle cell_efault))
+  (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
+         (err (fs-path-error path len)))
+    (when (/= err cell_ok) (return-from hle err))
+    (let ((r (host-fs-stat path len)))
+      (cond ((= r host-fs-eisdir) (fs-write-stat sb (logior cell_fs_s_ifdir #o777) 0) cell_ok)
+            ((< r 0) (fs-host-error r))
+            (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))
+
+(defhle "sys_fs" "cellFsFstat" ((fd u32) (sb u32))
+  (let ((h (fs-host fd)))
+    (cond ((< h 0) cell_ebadf)
+          ((= sb 0) cell_efault)
+          (t (let ((r (host-fs-size h)))
+               (cond ((< r 0) (fs-host-error r))
+                     (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))))
+
+(defhle "sys_fs" "cellFsMkdir" ((path u32) (mode s32))
+  (when (= path 0) (return-from hle cell_efault))
+  (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
+         (err (fs-path-error path len)))
+    (when (/= err cell_ok) (return-from hle err))
+    (let ((r (host-fs-mkdir path len)))
+      (if (< r 0) (fs-host-error r) cell_ok))))
+
+(defhle-todo "sys_fs"
+  "cellFsOpendir" "cellFsReaddir" "cellFsClosedir" "cellFsRename" "cellFsRmdir" "cellFsUnlink"
+  "cellFsFsync" "cellFsTruncate" "cellFsFtruncate" "cellFsUtime" "cellFsChmod"
+  "cellFsGetFreeSize" "cellFsGetBlockSize" "cellFsFGetBlockSize" "cellFsSdataOpen"
+  "cellFsReadWithOffset" "cellFsWriteWithOffset" "cellFsGetDirectoryEntries"
+  "cellFsAioInit" "cellFsAioFinish" "cellFsAioRead" "cellFsAioWrite" "cellFsAioCancel")
