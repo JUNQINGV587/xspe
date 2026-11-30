@@ -733,6 +733,46 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 	return fn(cpu, CTIL_N(mem));
 }
 
+/* ---- dumping RSX programs (src/sys/ps3/present.lisp): $KIT_RSX_DUMP/vp-NNNN.txt, fp-NNNN.txt ---- */
+
+static FILE *dump_file;
+static unsigned dump_words, dump_count[2];
+
+int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id)
+{
+	const char *dir = getenv(CTIL_ENV("RSX_DUMP"));
+	char path[4096];
+	if (!dir || !*dir)
+		return -1;
+	if (kind > 1)
+		return 0;
+	mkdir(dir, 0777);
+	snprintf(path, sizeof path, "%s/%s-%04u.txt", dir, kind ? "fp" : "vp", dump_count[kind]++);
+	dump_file = fopen(path, "w");
+	if (!dump_file)
+		return -1;
+	if (kind)
+		fprintf(dump_file, "fp address %08" PRIX64 "\n", id);
+	else
+		fprintf(dump_file, "vp id %016" PRIX64 " start %u uploads %u\n", id, (unsigned)(id & 0xFFFF),
+			(unsigned)(id >> 16));
+	dump_words = 0;
+	return 0;
+}
+
+void CTIL_N(host_rsx_dump_word)(uint32_t w)
+{
+	if (dump_file)
+		fprintf(dump_file, "%08" PRIX32 "%c", w, ++dump_words % 4 ? ' ' : '\n');
+}
+
+void CTIL_N(host_rsx_dump_close)(void)
+{
+	if (dump_file)
+		fclose(dump_file);
+	dump_file = NULL;
+}
+
 /* ---- an emulator binary's host interfaces (src/run/hosts.lisp) ---- */
 
 static int exit_status;

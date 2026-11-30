@@ -80,6 +80,11 @@ uint64_t CTIL_N(host_real_usec)(void);
 void CTIL_N(host_sleep_usec)(uint64_t us);
 void CTIL_N(host_exit_status)(int32_t status);
 
+/* RSX programs dumped (src/sys/ps3/present.lisp; $KIT_RSX_DUMP) */
+int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id);
+void CTIL_N(host_rsx_dump_word)(uint32_t w);
+void CTIL_N(host_rsx_dump_close)(void);
+
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *CTIL_N(mem);
 

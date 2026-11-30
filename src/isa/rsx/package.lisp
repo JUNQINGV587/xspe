@@ -11,7 +11,7 @@
     #:rmi-name #:rmi-class #:rmi-base #:rmi-count #:rmi-stride #:rmi-fn #:rmi-doc
     #:*rsx-memory-fields* #:rsx-host-fields
     ;; the machine (state.lisp)
-    #:rsx #:make-rsx #:rsx-gfx #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
+    #:rsx #:make-rsx #:rsx-gfx #:rsx-program #:rsx-program-uploads #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
     #:rsx-label-base #:rsx-driver-info #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
     #:rsx-transfers #:rsx-call-return #:rsx-address #:rsx-io
     #:rsx-io-map #:rsx-io-mapped #:rsx-map-io #:rsx-unmap-io
