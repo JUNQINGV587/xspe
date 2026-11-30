@@ -1,0 +1,11 @@
+addi: proved
+add: proved
+sub: proved
+and: proved
+or: proved
+xor: proved
+sll: proved
+ld: proved
+sd: proved
+rv64 -> rv64: 9 coverings, 9 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]

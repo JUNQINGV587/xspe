@@ -1,0 +1,86 @@
+operations: 164 of 164 checks agree with CL
+a + b = b + a (64): proved
+~a + b + 1 = b - a: proved
+~a + b = b - a (false): refuted (((:REG A) . 0) ((:REG B) . 0))
+carry-out = wrapped sum below an operand: proved
+x * 9 = (x << 3) + x: proved
+mulhw (signed) = mulhwu (false): refuted (((:REG A) . 3489660928) ((:REG B) . 2684355210))
+rotl 32 by k = rotr 32 by 32 - k: proved
+bswap twice: proved
+a load is a function of its address: proved
+big-endian = byte-swapped little-endian: proved
+two loads at different addresses (false): refuted (((:REG A) . 0) (:MEMORY (0 . 0) (1 . 128)))
+a store, either byte order: proved
+under an assumption: x << k = x * 2^k for k < 8: proved
+addi: proved
+addis: proved
+add: proved
+subf: proved
+neg: proved
+mulli: proved
+mullw: proved
+mulld: proved
+ori: proved
+oris: proved
+xori: proved
+xoris: proved
+and: proved
+or: proved
+xor: proved
+nand: proved
+nor: proved
+eqv: proved
+andc: proved
+orc: proved
+extsb: proved
+extsh: proved
+extsw: proved
+lbz: proved
+lbzx: proved
+lwz: proved
+lwzx: proved
+lwax: proved
+ldx: proved
+stb: proved
+stbx: proved
+sth: proved
+sthx: proved
+stw: proved
+stwx: proved
+ld: proved
+lwa: proved
+std: proved
+stdx: proved
+lhbrx: proved
+lwbrx: proved
+ldbrx: proved
+sthbrx: proved
+stwbrx: proved
+stdbrx: proved
+ppu -> x86-64: 45 coverings, 45 proved, 0 refuted, 0 unknown, 0 unsupported
+a: proved
+ai: proved
+sf: proved
+sfi: proved
+cg: proved
+bg: proved
+and: proved
+or: proved
+xor: proved
+andc: proved
+orc: proved
+nand: proved
+nor: proved
+eqv: proved
+andi: proved
+ori: proved
+xori: proved
+iohl: proved
+ceq: proved
+ceqi: proved
+cgt: proved
+cgti: proved
+clgt: proved
+clgti: proved
+spu -> spir-v: 24 coverings, 24 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]
