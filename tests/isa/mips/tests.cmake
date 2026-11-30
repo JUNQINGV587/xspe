@@ -83,3 +83,6 @@ endif()
 lps3_eval_test(mips_mmi ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/mmi.lisp)
 lps3_eval_test(mips_fpu ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/fpu.lisp)
 lps3_eval_test(mips_vu0 ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/vu0.lisp)
+# an R5900 program (MIPS III, MMI, FPU, VU0) evaluated and lowered to C
+lps3_eval_test(mips_eeprog ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/eeprog.lisp ${mips_t}/run.lisp)
+lps3_lower_test(mips_ee ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/eeprog.lisp)
