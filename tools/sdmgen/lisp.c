@@ -993,8 +993,12 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
         st->var[0] = l->lisp, st->n = 1, st->readback = l->lisp;
         if (l->k == K_BITS) st->val[0] = as_bits(v, l->w), st->w = l->w;
         else if (l->k == K_BOOL) st->val[0] = as_bool(c, v);
-        else
+        else {
             st->val[0] = as_int(v), st->w = c->f->opsize;
+            /* a sum kept in a temporary (CMP's) has the operand size: its
+               flags are read from the value at that width (L-10) */
+            if (st->w) st->readback = fmt("(wrap %d %s)", st->w, l->lisp);
+        }
         return 1;
     }
     if (whole_only) return 0;

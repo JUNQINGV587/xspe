@@ -178,6 +178,7 @@ L-*n* found here.
 | L-7 | BT/BTS/BTR/BTC | `Bit(BitBase, BitOffset)` | the offset MOD OperandSize (the Description; register bit bases) | `BT*.sdm` |
 | L-8 | PMINUB | the 128-bit section's `DEST[15:0] := SRC[7:0]` | `DEST[7:0]` | not mended: the form stays unread (the lane run differs) |
 | L-9 | VMASKMOVPS/PD, VPERM2F128 | two operands in one Op/En field | | rows unread |
+| L-10 | CMP | `temp := SRC1 − SignExtend(SRC2)`, a variable of no width, then flags "as SUB" | the difference at the operand size: ZF, SF, PF of `temp` wrapped to it | `lisp.c` (a sum's temporary is read back wrapped) |
 
 Found while reading but handled in the generator: one-line `ELSE x;`
 without `FI` (PBLENDVB), `DOWN TO` (SHLD), `m := 0, k := 0;` (PDEP),
