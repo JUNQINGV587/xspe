@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Vulkan as an ISA: registry tables, layouts, the abstract graphics state,
-# command semantics and the run-time emitter, through ctil and ECL.
+# command semantics and the run-time emitter (ctil --eval, golden output).
 set(vk_dir ${CMAKE_CURRENT_LIST_DIR})
-lps3_ecl_test(vk_registry ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/registry.lisp)
+lps3_eval_test(vk_registry ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/registry.lisp)
 
 # the committed src/isa/vk/gen against a fresh run of the generator
 if(LPS3_REGEN AND TARGET vkgen)
@@ -27,20 +27,31 @@ if(LPS3_VULKAN_INCLUDE)
 endif()
 
 # semantics applied to the reference model, pipeline bake and bind, costs
-lps3_ecl_test(vk_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/sem.lisp)
-lps3_ecl_test(vk_cost ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/cost.lisp)
+lps3_eval_test(vk_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/sem.lisp)
+lps3_eval_test(vk_cost ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/cost.lisp)
 
 # the emitter against the reference Vulkan (DEFVK semantics): state ->
 # pipeline -> state, dynamic commands, events
-lps3_ecl_test(vk_emit_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/state.lisp ${vk_dir}/emitsem.lisp)
+lps3_eval_test(vk_emit_sem ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/state.lisp ${vk_dir}/emitsem.lisp)
 
-if(LPS3_ECL AND LPS3_VULKAN_INCLUDE)
-    # the emitter lowered to C, against a trace resolute built from vulkan.h
+if(LPS3_VULKAN_INCLUDE)
+    # the emitter lowered to C, against a trace resolute built from vulkan.h:
+    # the calls it makes against tests/golden/vk_trace.out (and, under
+    # LPS3_ECL_ORACLE, against the reference trace ECL prints)
+    set(trace_args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${LPS3_VULKAN_INCLUDE}
+        -DTRACEC=${vk_dir}/tracec.lisp -DEMIT=${vk_dir}/emit.lisp)
+    set(trace_lisp ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/state.lisp)
     add_test(NAME vk_trace
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
-            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${LPS3_VULKAN_INCLUDE}
-            "-DLISP=${LPS3_CORE};${LPS3_VK};${vk_dir}/state.lisp" -DTRACEC=${vk_dir}/tracec.lisp
-            -DEMIT=${vk_dir}/emit.lisp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace -P ${vk_dir}/trace.cmake)
+        COMMAND ${CMAKE_COMMAND} ${trace_args} "-DLISP=${trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace
+            -DEXPECTED=${LPS3_GOLDEN_DIR}/vk_trace.out ${lps3_golden_args} -P ${vk_dir}/trace.cmake)
+    set_tests_properties(vk_trace PROPERTIES LABELS golden)
+    if(LPS3_ECL_ORACLE)
+        add_test(NAME vk_trace_ecl
+            COMMAND ${CMAKE_COMMAND} ${trace_args} "-DLISP=${trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace_ecl -DECL=${LPS3_ECL}
+                -P ${vk_dir}/trace.cmake)
+        set_tests_properties(vk_trace_ecl PROPERTIES LABELS oracle)
+    endif()
 endif()
 if(LPS3_VULKAN_INCLUDE)
     # the vulkan resolute compiles against vulkan.h

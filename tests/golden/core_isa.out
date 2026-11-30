@@ -1,0 +1,16 @@
+152C 0
+1BE8 0
+2D81 2
+2180 1
+3744 4
+3A80 5
+3081 6
+3F00 3
+F000 -1
+illegal F000
+regs 1405 D44F FFE8 02BC
+fields (:RD 3 :RA 1 :RB 0)
+sext -128 127 clz 31 ctz 3 pop 8
+carry 1 ovf 1 0
+rotr 78123456 sat 127
+[exit 0]

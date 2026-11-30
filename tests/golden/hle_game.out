@@ -1,0 +1,42 @@
+ok sfo set
+ok not a psf
+ok param before a check
+ok boot check
+ok boot check twice
+ok title id
+ok title, truncated
+ok english title
+ok absent french title
+ok app version
+ok bad string id
+ok parental level
+ok resolution
+ok content permit
+ok permit without a check
+ok not a patch
+ok no game data
+ok permit: no data
+ok game data
+ok game data title id
+ok permit: game data
+ok bad data type
+ok clear before mount
+ok mount: fresh cache
+ok mount again: kept
+ok opendir
+ok readdir
+ok closedir
+ok closedir twice
+ok game is a directory
+ok opendir on a file
+ok rename
+ok rmdir: not empty
+ok rename a directory
+ok truncate longer
+ok truncate shorter
+ok unlink
+ok unlink again
+ok unlink a directory
+ok rmdir
+ok unlink outside
+[exit 0]

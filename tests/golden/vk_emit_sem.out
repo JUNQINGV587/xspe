@@ -1,0 +1,9 @@
+pipeline 1
+differ after bind: NIL
+snapshot differs: NIL
+dynamic kept: test 0 cull 0; baked: write 1 face 1
+differ: ((CORE::RASTER CORE::CULL-MODE) (CORE::DEPTH CORE::TEST))
+viewport2 40400000 3F400000; blend0 6 7; index 1B 32 2
+pass 0 clears 3 (aspects 2) draws 1 count 12 offset -3; views A0 A1 D0
+arena top 5264 overflow 0
+[exit 0]

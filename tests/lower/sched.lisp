@@ -1,5 +1,6 @@
 ;; the scheduler lowered to C: the multi-thread programs of
-;; tests/sys/ps3/lv2/schedprg.lisp run by the generated program and by ECL, printing the same
+;; tests/sys/ps3/lv2/schedprg.lisp run by the generated program, against
+;; golden output
 (in-package :sys.ps3.lv2)
 
 (defvar *cpu* (make-ppu))

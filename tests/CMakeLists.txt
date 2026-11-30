@@ -3,67 +3,124 @@
 set(LPS3_PREFIX kit CACHE STRING "the C prefix of the generated code and the resolutes")
 string(TOUPPER ${LPS3_PREFIX} LPS3_ENV_PREFIX)
 
-# Golden-output tests: run ctil, compare stdout with a .out file.
-# Regenerate a golden file with: cmake -DACCEPT=1 -P tests/golden.cmake ...
-function(ctil_golden name mode input expected)
+# Golden tests: what ctil prints against checked-in files (tests/goldcmp.cmake).
+# -DLPS3_ACCEPT=ON makes them write the files instead (then
+# ctest -L golden; see docs/tests.md). The golden files hold the output of
+# the default build selection (src/files.cmake); a build that selects other
+# models points LPS3_GOLDEN_DIR at its own directory and accepts there.
+option(LPS3_ACCEPT "golden tests write their golden files instead of comparing" OFF)
+set(LPS3_GOLDEN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/golden CACHE PATH "the golden files of the lps3_eval_test / lps3_lower_test tests")
+set(lps3_golden_args -DACCEPT=${LPS3_ACCEPT} -DSRC=${PROJECT_SOURCE_DIR} -DBIN=${PROJECT_BINARY_DIR})
+file(MAKE_DIRECTORY ${PROJECT_BINARY_DIR}/tests/golden)
+
+# The ECL oracle (off by default): every lps3_eval_test and lps3_lower_test
+# also runs as <name>_ecl, the same files loaded in ECL, which must print the
+# same; plus the tests that only exist in ECL (loader_disc, the autotests).
+# ECL is the reference Common Lisp: where it and ctil differ, ctil is wrong.
+option(LPS3_ECL_ORACLE "also cross-check ctil against ECL (*_ecl tests, loader_disc, auto_*)" OFF)
+if(LPS3_ECL_ORACLE)
+    find_program(LPS3_ECL ecl)
+    if(NOT LPS3_ECL)
+        message(FATAL_ERROR "LPS3_ECL_ORACLE=ON needs ecl (LPS3_ECL)")
+    endif()
+endif()
+
+# ctil_golden(name mode expected input...): ctil MODE over the inputs, its
+# output and exit status against EXPECTED (ctil's own reader, evaluator and
+# rejection tests, whose golden files sit beside their inputs).
+function(ctil_golden name mode expected)
     add_test(NAME ${name}
-        COMMAND ${CMAKE_COMMAND}
-            -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DMODE=${mode} -DINPUT=${input} -DEXPECTED=${expected}
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/golden.cmake)
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DMODE=${mode}" "-DINPUT=${ARGN}"
+            -DEXPECTED=${expected} ${lps3_golden_args} -P ${lps3_tests}/golden.cmake)
+    set_tests_properties(${name} PROPERTIES LABELS golden)
 endfunction()
+set(lps3_tests ${CMAKE_CURRENT_SOURCE_DIR})
 
-ctil_golden(reader_basic --read ${CMAKE_CURRENT_SOURCE_DIR}/reader/basic.lisp
-    ${CMAKE_CURRENT_SOURCE_DIR}/reader/basic.out)
-
-# Evaluator tests: golden output, plus the same file run through ECL when it
-# is installed (ECL is the reference Common Lisp; ctil must agree with it).
-find_program(LPS3_ECL ecl)
+# ctil's reader and evaluator: what they accept (small programs and their
+# output) and what they reject (the error and exit status).
+foreach(t basic)
+    ctil_golden(reader_${t} --read ${lps3_tests}/reader/${t}.out ${lps3_tests}/reader/${t}.lisp)
+endforeach()
+file(GLOB reader_rejects RELATIVE ${lps3_tests}/reader ${lps3_tests}/reader/err_*.lisp)
+foreach(f ${reader_rejects})
+    get_filename_component(t ${f} NAME_WE)
+    ctil_golden(reader_${t} --read ${lps3_tests}/reader/${t}.out ${lps3_tests}/reader/${f})
+endforeach()
 foreach(t basic package)
-    ctil_golden(eval_${t} --eval ${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.lisp
-        ${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.out)
-    if(LPS3_ECL)
-        add_test(NAME eval_${t}_vs_ecl
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL}
-                -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.lisp
-                -P ${CMAKE_CURRENT_SOURCE_DIR}/eclcmp.cmake)
+    ctil_golden(eval_${t} --eval ${lps3_tests}/eval/${t}.out ${lps3_tests}/eval/${t}.lisp)
+    if(LPS3_ECL_ORACLE)
+        add_test(NAME eval_${t}_ecl
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL}
+                -DINPUT=${lps3_tests}/eval/${t}.lisp -P ${lps3_tests}/eclcmp.cmake)
+        set_tests_properties(eval_${t}_ecl PROPERTIES LABELS oracle)
     endif()
 endforeach()
+file(GLOB eval_rejects RELATIVE ${lps3_tests}/eval ${lps3_tests}/eval/err_*.lisp)
+foreach(f ${eval_rejects})
+    get_filename_component(t ${f} NAME_WE)
+    ctil_golden(eval_${t} --eval ${lps3_tests}/eval/${t}.out ${lps3_tests}/eval/${f})
+endforeach()
 
-# Machine-description core: the same files through ctil and ECL.
+# Machine-description files: ctil --eval against tests/golden/<name>.out,
+# and against ECL under LPS3_ECL_ORACLE (<name>_ecl).
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
-function(lps3_ecl_test name)
-    if(LPS3_ECL)
-        add_test(NAME ${name}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL}
-                "-DINPUT=${ARGN}" -P ${CMAKE_CURRENT_SOURCE_DIR}/eclcmp.cmake)
+function(lps3_eval_test name)
+    ctil_golden(${name} --eval ${LPS3_GOLDEN_DIR}/${name}.out ${ARGN})
+    if(LPS3_ECL_ORACLE)
+        add_test(NAME ${name}_ecl
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL}
+                "-DINPUT=${ARGN}" -P ${lps3_tests}/eclcmp.cmake)
+        set_tests_properties(${name}_ecl PROPERTIES LABELS oracle)
     endif()
 endfunction()
-lps3_ecl_test(core_isa ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/core/isa.lisp)
-lps3_ecl_test(core_vecmem ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/core/vecmem.lisp)
+lps3_eval_test(core_isa ${LPS3_CORE} ${lps3_tests}/core/isa.lisp)
+lps3_eval_test(core_vecmem ${LPS3_CORE} ${lps3_tests}/core/vecmem.lisp)
+
+# Lowering: ctil --emit, compiled and run with the unix resolute, against
+# tests/golden/lower_<name>.out, and against ECL under LPS3_ECL_ORACLE
+# (lower_<name>_ecl). lps3_lower_run(test golden-name files...) is the
+# general form, for tests named otherwise.
+function(lps3_lower_run test name)
+    set(args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower)
+    add_test(NAME ${test}
+        COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${ARGN}" -DNAME=${name} -DEXPECTED=${LPS3_GOLDEN_DIR}/${test}.out
+            ${lps3_golden_args} -P ${lps3_tests}/lowcmp.cmake)
+    set_tests_properties(${test} PROPERTIES LABELS golden)
+    if(LPS3_ECL_ORACLE)
+        add_test(NAME ${test}_ecl
+            COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${ARGN}" -DNAME=${name}_ecl -DECL=${LPS3_ECL} -P ${lps3_tests}/lowcmp.cmake)
+        set_tests_properties(${test}_ecl PROPERTIES LABELS oracle)
+    endif()
+endfunction()
+function(lps3_lower_test name)
+    lps3_lower_run(lower_${name} ${name} ${ARGN})
+endfunction()
+
+# Lowering rejections: programs ctil must refuse to lower, each with the
+# error and exit status it gives (tests/reject/<name>.out).
+file(GLOB lower_rejects RELATIVE ${lps3_tests}/reject ${lps3_tests}/reject/*.lisp)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/reject)
+foreach(f ${lower_rejects})
+    get_filename_component(t ${f} NAME_WE)
+    ctil_golden(reject_${t} "--emit ${CMAKE_CURRENT_BINARY_DIR}/reject/${t}.c"
+        ${lps3_tests}/reject/${t}.out ${LPS3_CORE} ${lps3_tests}/reject/${f})
+endforeach()
 
 # Each description area adds its own tests in tests/<area>/tests.cmake, using
-# lps3_ecl_test(name files...) with ${LPS3_CORE} or ${LPS3_LISP} first.
+# lps3_eval_test(name files...) with ${LPS3_CORE} or ${LPS3_LISP} first.
 foreach(area isa/ppc isa/spu isa/rsx isa/spirv isa/x86 isa/vk present sys/ps3/lv2 sys/ps3/loader isel rec sys/ps3/auto)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
         include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
     endif()
 endforeach()
 
-# Lowering tests: ECL vs the C that ctil emits, compiled and run (unix resolute).
-function(lps3_lower_test name)
-    if(LPS3_ECL)
-        add_test(NAME lower_${name}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
-                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-                -DNAME=${name} "-DINPUT=${ARGN}" -P ${CMAKE_CURRENT_SOURCE_DIR}/lowcmp.cmake)
-    endif()
-endfunction()
 lps3_lower_test(basic ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
 lps3_lower_test(toy ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/toy.lisp)
 lps3_lower_test(vec ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/vec.lisp)
 
 # Everything at once (the packages keep the areas apart).
-lps3_ecl_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
+lps3_eval_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
 lps3_lower_test(spu ${LPS3_CORE} ${LPS3_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spu.lisp)
 lps3_lower_test(ppu ${LPS3_CORE} ${LPS3_PPC} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ppu.lisp)
 lps3_lower_test(rsx ${LPS3_CORE} ${LPS3_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rsx.lisp)
@@ -72,8 +129,9 @@ lps3_lower_test(case ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 lps3_lower_test(loader ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
 # the HLE's host interfaces in the unix resolute: real files below a sandbox root
 lps3_lower_test(hle ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)
-if(LPS3_ECL)
-    set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "${LPS3_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
+set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "${LPS3_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
+if(LPS3_ECL_ORACLE)
+    set_tests_properties(lower_hle_ecl PROPERTIES ENVIRONMENT "${LPS3_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs_ecl")
 endif()
 lps3_lower_test(sched ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/sched.lisp)

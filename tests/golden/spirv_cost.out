@@ -1,0 +1,39 @@
+gpu model: gt1030 (NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost per SPIR-V operation relative to fadd)
+ucas: gt1030
+banks: 32
+bank-bytes: 4
+warp: 32
+subtexel: 8
+folds: f32 -> f16 -> f32
+fuse: lop3 = lut 3 : logic; imad(a: int, b: int, c: int) = a * b + c : imul; shl_add(a: int, k: const, b: int) = (a << k) + b : shift; shr_add(a: int, k: const, b: int) = (a >> k) + b : shift; ffma(a: float, b: float, c: float) = a * b + c : fmul contract; ffms(a: float, b: float, c: float) = a * b - c : fmul contract; ffmr(a: float, b: float, c: float) = c - a * b : fmul contract; fneg(a: float) = -a : 0 in fadd fmul; fabs(a: float) = abs(a) : 0 in fadd fmul
+OpIAdd i32: iadd ucas, cost 1 lat 6.1 listed units 1006
+OpIMul i32: imul ucas, cost 3 lat 13.6 listed units 3014
+OpBitwiseAnd i32: logic ucas, cost 1 lat NIL listed units 1000
+OpShiftLeftLogical i32: shift ucas, cost 2 lat 6.1 listed units 2006
+OpIAdd i64: iadd ucas, cost 1 lat 6.1 listed units 1006
+OpIAdd v4i32: iadd ucas, cost 4 lat 6.1 listed units 4006
+OpUDiv u32: idiv ucas, cost 28.5 lat NIL listed units 28500
+OpUDiv u32 (:const t): idivk ucas, cost 8.75 lat NIL listed units 8750
+OpSRem i32: srem ucas, cost 39.75 lat NIL derived units 39750
+OpFAdd f32: fadd ucas, cost 1 lat 6.1 listed units 1006
+OpFAdd f64: fadd ucas, cost 32.375 lat 6.1 listed units 32381
+OpFMul v4f32: fmul ucas, cost 4 lat 6.1 listed units 4006
+OpFDiv f32: fdiv ucas, cost 3 lat NIL listed units 3000
+OpFOrdLessThan bool: cmp ucas, cost 2.375 lat NIL listed units 2375
+OpSelect i32: select ucas, cost 1.625 lat NIL listed units 1625
+OpConvertFToU u32: conv ucas, cost 3 lat NIL listed units 3000
+OpBitFieldUExtract u32: shift ucas, cost 2 lat 6.1 listed units 2006
+OpBitReverse u32: bitcnt ucas, cost 3 lat NIL listed units 3000
+OpUMulExtended (struct (int 32) (int 32)): imul ucas, cost 3 lat 13.6 listed units 3014
+glsl/SQRT f32: fsqrt ucas, cost 4 lat 13.2 listed units 4013
+glsl/INVERSESQRT f32: ftrans ucas, cost 4 lat 15.2 listed units 4015
+glsl/FCLAMP v4f32: minmax ucas, cost 8 lat NIL listed units 8000
+glsl/FINDUMSB u32: minmax ucas, cost 1 lat NIL listed units 1000
+OpLoad i32: load added, cost 6.875 lat NIL listed units 6875
+OpCompositeExtract i32: - free, cost 0 lat 0 free units 0
+OpBitcast f32: bitcast added, cost 0 lat NIL listed units 0
+OpGroupNonUniformShuffle i32: sg-shuffle added, cost 4 lat NIL listed units 4000
+OpGroupNonUniformIAdd i32: idiv unpriced, cost 28.5 lat NIL listed units 28500
+coverage: ucas prices 89 of 877 core instructions, 68 of 80 with semantics; 25 by an added class
+with semantics, no ucas class: OpVectorExtractDynamic OpVectorInsertDynamic OpVectorShuffle OpCompositeConstruct OpCompositeExtract OpCompositeInsert OpCopyObject OpBitcast OpIAddCarry OpISubBorrow OpAny OpAll
+[exit 0]

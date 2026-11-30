@@ -1,0 +1,64 @@
+tty: hi
+hle: TODO cellTest::cellTestFn (0x00001234)
+lv2: unknown syscall 999
+clock monotonic 00000001
+epoch after 2023 00000001
+pad 0 00000001
+pad 1 00000000
+mkdir 00000000
+mkdir again 80010014
+mkdir sub 00000000
+open missing 80010006
+create 00000000
+fd 00000003
+write 00000000
+written 0000000C
+close 00000000
+stat 00000000
+size 0000000C
+open 00000000
+seek 00000000
+read 00000000
+got 00000005
+world
+fstat 00000000
+ftruncate read-only 8001002A
+truncate 00000000
+truncated 00000005
+opendir 00000000
+entry type 00000001
+.
+entry type 00000001
+..
+entry type 00000002
+f.txt
+entry type 00000001
+sub
+closedir 00000000
+rename 00000000
+stat old 80010006
+rmdir full 80010036
+unlink 00000000
+unlink dir 80010012
+rmdir sub 00000000
+rmdir 00000000
+outside 80010006
+sfo 00000001
+boot check 00000000
+title id 00000000
+BLES99999
+parental 00000000
+level 00000003
+permit 00000000
+/dev_bdvd/PS3_GAME/USRDIR
+mutex init 00000000
+lock 00000000
+trylock 80410C08
+unlock 00000000
+audio init 00000000
+port open 00000000
+port start 00000000
+add 00000000
+port close 00000000
+quit 00000000
+process exit 0

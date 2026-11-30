@@ -1,0 +1,48 @@
+ok register
+ok register bad slot
+ok nothing pending
+ok post
+ok callback called
+ok callback returns to the checker
+ok checker done
+ok unregister
+ok lang
+ok enter button
+ok unknown param
+ok nickname
+ok nickname size
+ok open
+ok read
+ok seek
+ok read rest
+ok fstat
+ok close
+ok close again
+ok write
+ok written
+ok stat
+ok stat dir
+ok missing
+ok dotdot
+ok not mounted
+ok mount prefix
+ok null fd
+ok mkdir
+ok mkdir again
+ok gcm init
+ok gcm context
+ok gcm config
+ok offset local
+ok offset io
+ok offset none
+ok display buffer
+ok display buffer id
+ok video state
+ok resolution
+ok pad uninit
+ok pad init
+ok pad init twice
+ok pad data
+ok pad 1 absent
+ok pad info
+[exit 0]

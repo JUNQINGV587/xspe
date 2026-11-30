@@ -1,0 +1,22 @@
+LESS_OR_EQUAL 3 RENDERING_INFO_KHR 1000044000 FRONT|BACK 3
+UINT8_KHR 1000265000 ERROR_DEVICE_LOST -4 UUID_SIZE 16 LOD_CLAMP_NONE 1000.0
+PIPELINE_STAGE_2_COPY_BIT 100000000
+VkViewport: VkViewport :STRUCT NIL
+VkRenderingInfoKHR: VkRenderingInfo :STRUCT NIL stype VK_STRUCTURE_TYPE_RENDERING_INFO
+VkCullModeFlags: VkCullModeFlags :FLAGS 32
+VkBuffer: VkBuffer :HANDLE :NON-DISPATCHABLE
+VkBool32: VkBool32 :BASETYPE "uint32_t"
+VkClearValue: VkClearValue :UNION NIL
+VkPipelineStageFlagBits2: VkPipelineStageFlagBits2 :BITMASK 64
+VkViewport 24, minDepth at 16; VkRenderingInfo 72
+(56 8 (("sType" 0 4) ("pNext" 8 8) ("flags" 16 4) ("logicOpEnable" 20 4) ("logicOp" 24 4) ("attachmentCount" 28 4) ("pAttachments" 32 8) ("blendConstants" 40 16)))
+vkCmdSetViewport void state both
+  commandBuffer VkCommandBuffer ptr 0
+  firstViewport uint32_t ptr 0
+  viewportCount uint32_t ptr 0
+  pViewports VkViewport ptr 1 len viewportCount const
+alias vkCmdSetCullMode
+("depthTestEnable" :SUBSTATE "Fragment Shader" :RASTERIZATION T :CONDITIONS NIL :COMMANDS (("vkCmdSetDepthTestEnable" "VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE" NIL)))
+extends ("VkGraphicsPipelineCreateInfo")
+339 structs 3 unions 128 enums 277 commands 41 dynamic states
+[exit 0]

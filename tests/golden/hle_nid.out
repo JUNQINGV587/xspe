@@ -1,0 +1,29 @@
+ok sha1 empty
+ok sha1 abc
+ok sha1 448 bits
+ok sha1 55a
+ok sha1 56a
+ok sha1 64a
+ok sha1 1000a
+ok sys_initialize_tls
+ok sys_process_exit
+ok sys_lwmutex_create
+ok sys_lwmutex_lock
+ok sys_lwmutex_unlock
+ok sys_lwmutex_trylock
+ok sys_lwmutex_destroy
+ok sys_ppu_thread_create
+ok sys_ppu_thread_exit
+ok sys_ppu_thread_get_id
+ok sys_time_get_system_time
+ok sys_process_is_stack
+ok sys_spinlock_lock
+ok __tls_get_addr
+ok _sys_printf
+ok _sys_memset
+ok _sys_strlen
+ok memcpy
+ok printf
+ok malloc
+ok nid macro
+[exit 0]

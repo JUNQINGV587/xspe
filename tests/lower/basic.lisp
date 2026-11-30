@@ -1,4 +1,5 @@
-;; lowering: the same program through ECL and through ctil -> C -> cc
+;; lowering: a program through ctil -> C -> cc, its output against
+;; tests/golden/lower_basic.out (and against ECL under LPS3_ECL_ORACLE)
 
 (in-package :core)
 

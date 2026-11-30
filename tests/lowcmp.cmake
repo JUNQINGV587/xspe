@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run a description through ECL (the reference) and through ctil -> C -> cc,
-# and require identical output.
-# cmake -DCTIL=... -DECL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -P lowcmp.cmake
+# Lower a description with ctil --emit, compile the C against the unix
+# resolute, run it, and compare what it prints (stdout, then stderr) with
+# the golden file EXPECTED (-DACCEPT=ON writes it; tests/goldcmp.cmake).
+# With -DECL=<ecl> (the LPS3_ECL_ORACLE tests) the reference is instead
+# the same files loaded in ECL, which must print the same as the program.
+# cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b"
+#       (-DEXPECTED=<golden> [-DSRC=...] [-DBIN=...] [-DACCEPT=ON] | -DECL=...) -P lowcmp.cmake
 # INPUT entries ending in .c are compiled with the generated C, those ending
 # in .h force-included into it (test-only host functions); the rest is Lisp.
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})
 set(ecl_args)
 set(lisp)
@@ -34,6 +39,10 @@ endif()
 execute_process(COMMAND ${OUT}/${NAME} OUTPUT_VARIABLE c_out ERROR_VARIABLE c_err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "generated program failed (${rc}): ${c_err}")
+endif()
+if(NOT ECL)
+    golden_check("${c_out}${c_err}" "${EXPECTED}")
+    return()
 endif()
 execute_process(COMMAND ${ECL} --norc -q
         --eval "(setq *debugger-hook* (lambda (c h) (declare (ignore h)) (format *error-output* \"~A~%\" c) (ext:quit 1)))"

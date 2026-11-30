@@ -1,0 +1,12 @@
+model cell: features estimate-tables fctiw-sext vmx-left-right, line 128, reservation 128, timebase 79800000 Hz
+(PROGN 1)
+(PROGN 2)
+NIL
+(PROGN 1)
+(PROGN 2)
+(PROGN 3)
+(PROGN 2)
+(PROGN 1)
+32
+lvlx defined, fres defined
+[exit 0]

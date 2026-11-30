@@ -1,0 +1,22 @@
+ok mutex attribute
+ok mutex buffer size
+ok mutex without buffer
+ok mutex init
+ok lock
+ok trylock by the owner
+ok lock by the owner
+ok trylock held
+ok unlock by another
+ok finalize held
+ok unlock
+ok unlock free
+ok finalize
+ok lock finalized
+ok semaphore attribute
+ok semaphore init
+ok acquire
+ok tryacquire short
+ok count
+ok acquire waits
+ok semaphore finalize
+[exit 0]

@@ -1,0 +1,27 @@
+a [4006] (%1 "OpIAdd" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) verified 16/16
+ai [4006] (%1 "OpIAdd" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))) verified 16/16
+sf [4006] (%1 "OpISub" (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) verified 16/16
+sfi [4006] (%1 "OpISub" (VSPLAT 32 (SEXT 10 ISA.SPU::I10)) (:REG ISA.SPU::RA)) verified 16/16
+cg [20006] (%1 "OpIAdd" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpULessThan" %1 (:REG ISA.SPU::RA)) (%3 "OpSelect" %2 1 0) verified 16/16
+bg [16000] (%1 "OpUGreaterThanEqual" (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) (%2 "OpSelect" %1 1 0) verified 16/16
+and [4000] (%1 "OpBitwiseAnd" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) verified 16/16
+or [4000] (%1 "OpBitwiseOr" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) verified 16/16
+xor [4000] (%1 "OpBitwiseXor" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) verified 16/16
+andc [8000] (%1 "OpNot" (:REG ISA.SPU::RB)) (%2 "OpBitwiseAnd" (:REG ISA.SPU::RA) %1) verified 16/16
+orc [8000] (%1 "OpNot" (:REG ISA.SPU::RB)) (%2 "OpBitwiseOr" (:REG ISA.SPU::RA) %1) verified 16/16
+nand [8000] (%1 "OpBitwiseAnd" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpNot" %1) verified 16/16
+nor [8000] (%1 "OpBitwiseOr" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpNot" %1) verified 16/16
+eqv [8000] (%1 "OpBitwiseXor" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpNot" %1) verified 16/16
+andi [4000] (%1 "OpBitwiseAnd" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))) verified 16/16
+ori [4000] (%1 "OpBitwiseOr" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))) verified 16/16
+xori [4000] (%1 "OpBitwiseXor" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))) verified 16/16
+iohl [4000] (%1 "OpBitwiseOr" (:REG ISA.SPU::RT) (VSPLAT 32 ISA.SPU::I16)) verified 16/16
+ceq [16000] (%1 "OpIEqual" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpSelect" %1 4294967295 0) verified 16/16
+ceqi [16000] (%1 "OpIEqual" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
+cgt [16000] (%1 "OpSGreaterThan" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpSelect" %1 4294967295 0) verified 16/16
+cgti [16000] (%1 "OpSGreaterThan" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
+clgt [16000] (%1 "OpUGreaterThan" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpSelect" %1 4294967295 0) verified 16/16
+clgti [16000] (%1 "OpUGreaterThan" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
+spu: 62 32-bit lane maps, 24 covered by SPIR-V operations
+not covered: addx sfx cgx bgx mpy mpyu mpyi mpyui mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau clz xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+[exit 0]

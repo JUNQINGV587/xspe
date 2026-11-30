@@ -1,0 +1,10 @@
+IAdd 128 IAddCarry 149 Shuffle 79 ExtInst 12
+FindUMsb 75 Fma 50
+StorageBuffer 12 GLCompute 5 Dim1D 0
+Bias|Lod 3 ArrayStride 6 Block 2 GlobalInvocationId 28
+alias 5632 256
+OpEntryPoint 15 Mode-Setting (("ExecutionModel") ("IdRef" "Entry Point") ("LiteralString" "Name") ("IdRef" "Interface" :*))
+params (("LiteralInteger" "Array Stride"))
+grammar (:MAGIC 119734787 :VERSION (1 6) :REVISION 7)
+core instructions 877
+[exit 0]

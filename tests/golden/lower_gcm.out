@@ -1,0 +1,18 @@
+init 00000000
+begin 30101000
+map 00000000
+  at 00100000
+offset 00223456
+flip status before 00000001
+service 00000001
+flip status 00000000
+flips 00000001
+ref 00000007
+clear r 3E008081
+handler 00012340
+  arg 00000001
+label 1 00000000
+callback 00000000
+next begin 30108000
+jump 20008000
+commands 00001BF3

@@ -1,0 +1,73 @@
+ok abi result
+ok abi return to lr
+ok float result
+ok call getsystime
+ok systime is the virtual clock
+ok resolve
+ok resolve unknown
+hle: unknown NID sysPrxForUser 0x12345678
+ok unknown nid
+ok unknown nid r3
+ok unknown nid returns
+hle: TODO sysPrxForUser::_sys_printf (0x9F04F7AF)
+ok todo stub
+ok todo stub r3
+hle: unknown NID ? 0x00000001
+ok unknown module
+ok find module
+ok find module length
+ok trap decodes
+ok not a trap
+ok call by index
+ok is stack
+ok bind unknown
+ok bind unknown again
+hle: unknown NID sysPrxForUser 0xCAFEBABE
+ok call unbound
+hello from the guest
+ok tty write
+ok tty r3
+ok tty written
+ok tty bad channel
+lv2: unknown syscall 1000
+ok unknown syscall
+ok unknown syscall r3
+lv2: TODO syscall 402 sys_tty_read
+ok todo syscall
+ok getpid
+ok timebase
+ok current time
+process exit 3
+ok exit
+ok exit stops
+ok alloc 1M
+ok alloc 64K
+ok alloc misaligned
+ok alloc bad flags
+ok alloc too big
+ok user memory
+ok free
+ok double free
+ok reuse
+ok tls r13 set
+ok tls image
+ok tls zero
+ok tls once
+ok lwmutex create
+ok lwmutex free
+ok lwmutex id
+ok lock
+ok recursive
+ok destroy busy
+ok unlocked
+ok unlock unowned
+ok trylock busy
+ok destroy
+ok thread create
+ok thread started
+ok thread regs
+ok join self
+ok join none
+ok join running blocks
+ok joined
+[exit 0]

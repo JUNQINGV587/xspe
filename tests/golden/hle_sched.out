@@ -1,0 +1,88 @@
+ran 1405 stop 6 clock 14 threads 2
+join 00000000
+sum 000000D2
+ok A exits
+ok A join
+ok A sum
+ok A threads
+ok A consumer gone
+ran 141 stop 6 clock 7001 threads 2
+sum 00000042
+last receive 8001000B
+sources 00000003
+elapsed 00001B59
+ok B exits
+ok B sum
+ok B timeout
+ok B sources
+ok B slept: 3 sends 1 ms apart, then the 5 ms receive timeout
+ran 120 stop 6 clock 101 threads 3
+count 00000002
+worker 1 0000000B
+worker 2 00000016
+ok C exits
+ok C count
+ok C priority order
+ok mutex create
+ok mutex recursive
+ok mutex contended
+ok mutex unlock not owner
+ok mutex still held
+ok mutex to the higher priority
+ok mutex destroy busy
+ok mutex to the next
+ok mutex timed wait
+ok mutex timeout
+ok mutex destroy
+ok mutex gone
+ok mutex with a cond
+ok cond wait unowned
+ok cond wait frees the mutex
+ok signal_to a non-waiter
+ok signalled waits for the mutex
+ok back with its count
+ok cond timeout waits for the mutex
+ok cond timeout result
+ok sema bad initial
+ok sema trywait empty
+ok sema post 0
+ok sema post over max
+ok sema FIFO wake
+ok sema value
+ok two readers
+ok writer waits
+ok reader kept out
+ok writer gets it
+ok readers after the writer
+ok wunlock not owner
+ok eflag bad mode
+ok eflag trywait
+ok AND satisfied, cleared
+ok OR still waits
+ok cancel
+ok clear and get
+ok send unconnected
+ok connect twice
+ok queue full
+ok tryreceive
+ok receive waits
+ok destroy busy
+ok destroy force
+ok port disconnected
+ok timer start unconnected
+ok next deadline
+ok timer event
+ok destroy connected
+ok join detached
+ok joinable interrupt
+ok bad priority
+ok start twice
+ok zombie
+ok detach a zombie frees it
+ok priority
+ok stack info
+ok pick best
+ok pick other than the last
+ok pick lower when the best waits
+ok pick the last when alone
+[exit 0]

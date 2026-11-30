@@ -1,0 +1,45 @@
+ok init
+ok context
+ok callback
+ok control
+ok control register
+ok rsx windows
+ok initial semaphore dma
+ok bad alignment
+ok map main
+ok map another
+ok map unaligned
+ok address to offset
+ok offset to address
+ok offset table
+ok map at
+ok rsx sees it
+ok unmap
+ok unmapped
+ok unmap by ea
+ok max io
+ok label 3
+ok report local
+ok flip waiting
+ok nothing ran yet
+ok set flip
+ok flipped
+ok caught up
+ok clear colour
+ok no handler
+ok flip handler
+ok vblank handler
+ok nothing more
+ok blocked on label 5
+ok label released, flipped, flip waited
+ok callback
+ok next segment
+ok jump written
+ok after the jump
+ok back to the first
+ok tile
+ok tile info
+ok tile bad
+ok tiled pitches
+gcm: 15339 commands, 3 flips
+[exit 0]

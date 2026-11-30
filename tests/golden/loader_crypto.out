@@ -1,0 +1,18 @@
+ok aes128 encrypt
+ok aes128 decrypt
+ok aes256 encrypt
+ok aes256 decrypt
+ok cbc encrypt
+ok cbc decrypt
+ok ctr
+ok ctr again
+ok sector iv
+ok stored
+ok stored data
+ok fixed
+ok fixed data
+ok no room
+ok bad adler
+ok dynamic
+ok dynamic data
+[exit 0]

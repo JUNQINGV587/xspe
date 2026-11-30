@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# cmake -DCTIL=... -DMODE=... -DINPUT=... -DEXPECTED=... [-DACCEPT=1] -P golden.cmake
+# Run ctil and compare what it prints (stdout, then stderr, then the exit
+# status as "[exit N]") with a golden file; -DACCEPT=ON writes the file.
+# cmake -DCTIL=... -DMODE="--eval" -DINPUT="a.lisp;b.lisp" -DEXPECTED=f.out
+#       [-DSRC=<source tree>] [-DBIN=<build tree>] [-DACCEPT=ON] -P golden.cmake
+# MODE is split as a shell command line ("--emit <file>.c" for lowering
+# rejections); INPUT is a CMake list.
+include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 separate_arguments(mode_args UNIX_COMMAND "${MODE}")
-separate_arguments(input_args UNIX_COMMAND "${INPUT}")
-execute_process(COMMAND ${CTIL} ${mode_args} ${input_args}
+execute_process(COMMAND ${CTIL} ${mode_args} ${INPUT}
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
-set(out "${out}${err}")
-if(ACCEPT)
-    file(WRITE "${EXPECTED}" "${out}")
-    return()
-endif()
-file(READ "${EXPECTED}" want)
-if(NOT out STREQUAL want)
-    file(WRITE "${EXPECTED}.got" "${out}")
-    message(FATAL_ERROR "output differs from ${EXPECTED} (got: ${EXPECTED}.got, rc=${rc})")
-endif()
+golden_check("${out}${err}[exit ${rc}]\n" "${EXPECTED}")

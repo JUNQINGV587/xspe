@@ -1,0 +1,33 @@
+ran 37 status 3 get 11A0
+ran 9 status 2 get 1218
+depth 116
+cull face 11
+line width 3FC00000
+blend 0 1 1167
+masks F3
+stencil 17280
+viewport 44A00000C4340000
+depth range 3F0000003F800000
+scissor 000804F800000064
+targets 0202
+formats 002C002C0081
+attachment 1 C0000000
+depth attachment C0400000
+pass 050002D0
+attributes 006A0025004C0004
+strides 180C
+buffers C010004010000050
+index 1030000000
+programs 1020000000080000
+draws 0002010000640307
+topology 04
+clears 0306
+clear depth 3F800000
+program words 0000000100000008
+label 10 00000000
+ref 00000077
+copy A0A1A2A3A4A50000
+copy line 2 B0B1B2B3B4B50000
+image CAFEF00D12345678
+flips 0101
+commands 002E

@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The emitter through ctil --emit, linked against a C trace of the vulkan
-# resolute that tests/isa/vk/tracec.lisp writes from the registry, against the
-# reference trace ECL prints: the same calls with the same struct contents.
-# cmake -DCTIL=... -DECL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DLISP="files"
-#       -DTRACEC=tracec.lisp -DEMIT=emit.lisp -DOUT=dir -P trace.cmake
+# resolute that tests/isa/vk/tracec.lisp writes from the registry: the calls
+# and struct contents it prints against the golden trace EXPECTED (-DACCEPT=ON
+# writes it), or, with -DECL=<ecl> (LPS3_ECL_ORACLE), against the reference
+# trace ECL prints when it loads the same files.
+# cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DLISP="files"
+#       -DTRACEC=tracec.lisp -DEMIT=emit.lisp -DOUT=dir
+#       (-DEXPECTED=<golden> [-DSRC=...] [-DBIN=...] [-DACCEPT=ON] | -DECL=...) -P trace.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../../prefix.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --eval ${LISP} ${TRACEC}
     OUTPUT_FILE ${OUT}/trace.c ERROR_VARIABLE err RESULT_VARIABLE rc)
@@ -27,6 +31,10 @@ endif()
 execute_process(COMMAND ${OUT}/emit OUTPUT_VARIABLE c_out ERROR_VARIABLE c_err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "the emitter failed (${rc}): ${c_err}")
+endif()
+if(NOT ECL)
+    golden_check("${c_out}${c_err}" "${EXPECTED}")
+    return()
 endif()
 set(loads)
 foreach(f ${LISP} ${EMIT})

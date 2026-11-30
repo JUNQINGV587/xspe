@@ -1,5 +1,5 @@
 ;; the loader's AES and inflate lowered to C: the vectors of crypto.lisp,
-;; run by the generated program and by ECL, printing the same
+;; run by the generated program, against golden output
 (in-package :sys.ps3.loader)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)

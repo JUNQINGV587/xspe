@@ -1,5 +1,5 @@
 ;; the RSX's command processor and methods lowered to C: a command buffer
-;; assembled at compile time, run in C, against ECL
+;; assembled at compile time, run in C, against golden output
 (in-package :isa.rsx)
 
 (defconstant +io+ #x10000000)

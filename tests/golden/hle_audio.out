@@ -1,0 +1,43 @@
+ok open before init
+ok init
+ok init twice
+ok port open
+ok port open: bad block count
+ok config
+ok stop before start
+ok start
+ok start twice
+ok status run
+ok add data
+ok add data: not a block
+ok periods ran
+ok read index advances
+ok block consumed and cleared
+ok block tag
+ok first tag
+ok timestamp of a future tag
+ok timestamp
+ok level
+ok stop
+ok close
+ok close twice
+ok status closed
+ok eighth port
+ok ports full
+ok quit
+ok quit twice
+ok sound availability
+ok no AC3
+ok state: 2 channels
+ok configure 8ch
+ok state: 8 channels
+ok configuration
+ok configure secondary
+ok device info
+ok devices
+ok gamma default
+ok set gamma
+ok gamma
+ok gamma out of range
+ok screen size not set
+[exit 0]

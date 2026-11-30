@@ -1,0 +1,92 @@
+GCM: 5 methods, 13 addresses, 3 with semantics
+NV0039: 12 methods, 12 addresses, 1 with semantics
+NV3062: 8 methods, 8 addresses, 0 with semantics
+NV3089: 21 methods, 21 addresses, 1 with semantics
+NV308A: 16 methods, 1807 addresses, 1 with semantics
+NV309E: 5 methods, 5 addresses, 0 with semantics
+NV406E: 5 methods, 5 addresses, 3 with semantics
+NV4097: 210 methods, 815 addresses, 93 with semantics
+at #xA6C: NV4097_SET_DEPTH_FUNC; at #x1744: (NV4097_SET_VERTEX_DATA_ARRAY_FORMAT 1); at #x1A24: (NV4097_SET_TEXTURE_FORMAT 1)
+((VALUE) (SETF (GS DEPTH COMPARE) (RSX->GFX COMPARE-OP VALUE)))
+NV4097_SET_DEPTH_FUNC writes ((depth compare))
+NV4097_SET_CULL_FACE writes ((raster cull-mode))
+NV4097_SET_STENCIL_FUNC_REF writes ((stencil-face reference))
+NV4097_SET_BACK_STENCIL_FUNC_REF writes ((stencil-face reference))
+NV4097_SET_VIEWPORT_SCALE writes ((viewport count) (viewport x) (viewport width) (viewport y) (viewport height) (viewport min-depth) (viewport max-depth))
+NV4097_SET_VERTEX_DATA_ARRAY_OFFSET writes ((vertex-buffer address))
+NV4097_SET_SHADER_PROGRAM writes ((program fragment))
+NV4097_CLEAR_SURFACE writes nil
+rsx-vertex-vk-format: 24 rows, 0 wrong
+rsx-depth-vk-format: 4 rows, 0 wrong
+rsx-color-vk-format: 14 rows, 0 wrong
+per method:
+  NV4097_SET_DEPTH_FUNC
+    1.3:  (:COST 1 :COMMANDS ("vkCmdSetDepthCompareOp") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetDepthCompareOp") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_CULL_FACE
+    1.3:  (:COST 1 :COMMANDS ("vkCmdSetCullMode") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetCullMode") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_FRONT_POLYGON_MODE
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetPolygonModeEXT") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_BLEND_FUNC_SFACTOR
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetColorBlendEquationEXT") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_COLOR_MASK
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetColorWriteMaskEXT") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_VIEWPORT_SCALE
+    1.3:  (:COST 1 :COMMANDS ("vkCmdSetViewportWithCount") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetViewportWithCount") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_SCISSOR_HORIZONTAL
+    1.3:  (:COST 1 :COMMANDS ("vkCmdSetScissorWithCount") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetScissorWithCount") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_STENCIL_FUNC_REF
+    1.3:  (:COST 1 :COMMANDS ("vkCmdSetStencilReference") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetStencilReference") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_LINE_WIDTH
+    1.3:  (:COST 1 :COMMANDS ("vkCmdSetLineWidth") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 1 :COMMANDS ("vkCmdSetLineWidth") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_RESTART_INDEX
+    1.3:  (:COST 0 :COMMANDS NIL :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA ((PRIMITIVE RESTART-INDEX)))
+    eds3: (:COST 4 :COMMANDS ("vkCmdSetPrimitiveRestartIndexEXT") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_VERTEX_DATA_ARRAY_FORMAT
+    1.3:  (:COST 27 :COMMANDS ("vkCmdBindVertexBuffers2") :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 27 :COMMANDS ("vkCmdBindVertexBuffers2") :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_VERTEX_DATA_ARRAY_OFFSET
+    1.3:  (:COST 2 :COMMANDS ("vkCmdBindVertexBuffers2") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 2 :COMMANDS ("vkCmdBindVertexBuffers2") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_INDEX_ARRAY_DMA
+    1.3:  (:COST 2 :COMMANDS ("vkCmdBindIndexBuffer2") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 2 :COMMANDS ("vkCmdBindIndexBuffer2") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_SHADER_PROGRAM
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  NV4097_SET_ALPHA_FUNC
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((ALPHA-TEST COMPARE)) :DATA NIL)
+    eds3: (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((ALPHA-TEST COMPARE)) :DATA NIL)
+a frame:
+  draw 1: the first, a new pipeline
+  draw 2 changes ((raster cull-mode) (raster front-face) (depth compare))
+    1.3:  (:COST 3 :COMMANDS ("vkCmdSetCullMode" "vkCmdSetFrontFace" "vkCmdSetDepthCompareOp") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 3 :COMMANDS ("vkCmdSetCullMode" "vkCmdSetFrontFace" "vkCmdSetDepthCompareOp") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  draw 3 changes ((blend enable) (blend src-color) (blend dst-color) (blend src-alpha) (blend dst-alpha) (blend write-mask))
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 3 :COMMANDS ("vkCmdSetColorBlendEnableEXT" "vkCmdSetColorBlendEquationEXT" "vkCmdSetColorWriteMaskEXT") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  draw 4 changes ((viewport y) (viewport width) (viewport height) (scissor width) (scissor height))
+    1.3:  (:COST 2 :COMMANDS ("vkCmdSetViewportWithCount" "vkCmdSetScissorWithCount") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 2 :COMMANDS ("vkCmdSetViewportWithCount" "vkCmdSetScissorWithCount") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  draw 5 changes ((primitive topology) (vertex-buffer address) (index address))
+    1.3:  (:COST 5 :COMMANDS ("vkCmdSetPrimitiveTopology" "vkCmdBindVertexBuffers2" "vkCmdBindIndexBuffer2") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 5 :COMMANDS ("vkCmdSetPrimitiveTopology" "vkCmdBindVertexBuffers2" "vkCmdBindIndexBuffer2") :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  draw 6 changes ((alpha-test enable) (alpha-test compare) (alpha-test reference))
+    1.3:  (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((CORE::ALPHA-TEST CORE::ENABLE) (CORE::ALPHA-TEST CORE::COMPARE) (CORE::ALPHA-TEST CORE::REFERENCE)) :DATA NIL)
+    eds3: (:COST 25 :COMMANDS NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((CORE::ALPHA-TEST CORE::ENABLE) (CORE::ALPHA-TEST CORE::COMPARE) (CORE::ALPHA-TEST CORE::REFERENCE)) :DATA NIL)
+  draw 7 changes ((program fragment) (stencil-face reference))
+    1.3:  (:COST 26 :COMMANDS ("vkCmdSetStencilReference") :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+    eds3: (:COST 26 :COMMANDS ("vkCmdSetStencilReference") :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+  draw 8 changes ((primitive restart) (primitive restart-index) (attachment address))
+    1.3:  (:COST 121 :COMMANDS ("vkCmdSetPrimitiveRestartEnable") :PIPELINE NIL :PASS :RESTART :SHADER-KEY NIL :DATA ((CORE::PRIMITIVE CORE::RESTART-INDEX)))
+    eds3: (:COST 125 :COMMANDS ("vkCmdSetPrimitiveRestartEnable" "vkCmdSetPrimitiveRestartIndexEXT") :PIPELINE NIL :PASS :RESTART :SHADER-KEY NIL :DATA NIL)
+ran 0 commands: idle, get 120C put 120C
+[exit 0]

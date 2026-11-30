@@ -1,0 +1,110 @@
+151 words
+to p1 (109C):
+  clear 2 (last of this command): aspects 6 attachment 0 mask F rgba 0.0 0.0 0.0 0.0 depth 1.0 stencil 0 rect 0 0 1280 720
+  clear 3 (last of this command): aspects 1 attachment 0 mask 7 rgba 0.1254902 0.2509804 0.5019608 1.0 depth 0.0 stencil 0 rect 0 0 1280 720
+  11 steps: idle, get 109C
+state after the surface setup:
+  viewport 0 y 720.0
+  viewport 0 width 1280.0
+  viewport 0 height -720.0
+  viewport 0 min-depth 0.5
+  viewport count #x1
+  scissor 0 x #x10
+  scissor 0 width #x4F0
+  scissor 0 height #x2D0
+  scissor count #x1
+  blend count #x1
+  color-target 0 format #x2C
+  color-target count #x1
+  depth-target format #x81
+  depth-target stencil-format #x81
+  attachment 0 address #xC0000000
+  attachment 0 pitch #x1400
+  depth-attachment address #xC0400000
+  depth-attachment pitch #x1400
+  pass width #x500
+  pass height #x2D0
+  clear serial #x3
+  clear aspects #x1
+  clear write-mask #x7
+  clear r 0.1254902
+  clear g 0.2509804
+  clear b 0.5019608
+  clear a 1.0
+  clear width #x500
+  clear height #x2D0
+to p2 (117C):
+  15 steps: idle, get 117C
+changed by depth/blend/cull/stencil/arrays/programs:
+  program vertex #x80000
+  program fragment #xC0200000
+  vertex-binding 0 stride #x18
+  vertex-binding 1 stride #x18
+  vertex-binding count #x2
+  vertex-attribute 0 enable #x1
+  vertex-attribute 1 enable #x1
+  vertex-attribute 1 binding #x1
+  vertex-attribute 0 format #x6A
+  vertex-attribute 1 format #x25
+  raster cull-mode #x2
+  depth test #x1
+  depth write #x1
+  depth compare #x3
+  stencil test #x1
+  stencil-face 1 fail-op #x1
+  stencil-face 0 pass-op #x2
+  stencil-face 1 pass-op #x6
+  stencil-face 1 depth-fail-op #x1
+  stencil-face 0 compare #x7
+  stencil-face 1 compare-mask #x0
+  stencil-face 1 write-mask #x0
+  stencil-face 0 reference #x80
+  blend 0 enable #x1
+  blend 0 src-color #x6
+  blend 1 src-color #x6
+  blend 2 src-color #x6
+  blend 3 src-color #x6
+  blend 0 dst-color #x7
+  blend 1 dst-color #x7
+  blend 2 dst-color #x7
+  blend 3 dst-color #x7
+  blend 0 src-alpha #x6
+  blend 1 src-alpha #x6
+  blend 2 src-alpha #x6
+  blend 3 src-alpha #x6
+  blend 0 dst-alpha #x7
+  blend 1 dst-alpha #x7
+  blend 2 dst-alpha #x7
+  blend 3 dst-alpha #x7
+  blend 0 write-mask #xB
+  vertex-buffer 0 address #xC0100000
+  vertex-buffer 1 address #xC0100010
+transform program: uploads 8, words 401F9C6C 6041FF9D; constant 4: 3F800000 3F800000
+to p3 (11E0), through a call:
+  draw 1: kind 0 count 300 first 0 vertex-offset 0 topology 3
+  draw 2: kind 0 count 10 first 400 vertex-offset 0 topology 3
+  draw 3: kind 1 count 100 first 0 vertex-offset 7 topology 4
+  12 steps: idle, get 11E0
+changed by the draws:
+  primitive topology #x4
+  primitive restart #x1
+  primitive restart-index #xFFFF
+  index address #xC0300000
+  draw serial #x3
+  draw kind #x1
+  draw count #x64
+  draw instances #x1
+  draw vertex-offset #x7
+to done (1258):
+ran 6 commands: blocked, get 1214 put 1258
+label 10 11443322 label 20 7 ref 55
+ran 5 commands: idle, get 1258 put 1258
+flips 1 buffer 1 transfers 1; copied A0A1A2A3 A4A5 B0B1B2B3
+flip status 0, handler calls owed 1, label 10 after the flip 0
+ran 0 commands: spin, get 1258 put 125C
+ran 0 commands: error, get 2000 put 2004
+commands 49
+linear: io 123456 at 10123456
+mapped: io 123456 at 30023456, io 2FFFFC at 301FFFFC, io 3 at 0 (unmapped)
+after unmapping 200000: io 2FFFFC at 0, page 1 300
+[exit 0]
