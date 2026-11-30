@@ -18,7 +18,7 @@
     ;; the disc (/dev_bdvd), defined over the boot image by the loader
     #:disc-lookup #:disc-read #:*disc-lba* #:*disc-size* #:*disc-dir* #:disc-none #:disc-not-found
     ;; the scheduler
-    #:sched-run #:sched-current-cpu #:ppu-copy-state #:sched-report #:*sched-stop* #:*sched-insn* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*
+    #:sched-run #:sched-current-cpu #:ppu-copy-state #:sched-report #:*sched-until* #:clock-now #:*sched-stop* #:*sched-insn* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*
     #:sched-stop-max-steps #:sched-stop-exception #:sched-stop-hle-todo #:sched-stop-hle-unknown
     #:sched-stop-syscall-todo #:sched-stop-syscall-unknown #:sched-stop-exit #:sched-stop-deadlock
     #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof

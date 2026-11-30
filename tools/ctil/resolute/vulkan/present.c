@@ -143,7 +143,11 @@ static int make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer *bu
 	if (vkCreateBuffer(P.dev, &bi, NULL, buf) != VK_SUCCESS)
 		return -1;
 	vkGetBufferMemoryRequirements(P.dev, *buf, &req);
-	if (alloc_bind(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, mem))
+	/* what the host reads back is best cached (uncached reads are slow) */
+	if (!((usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT) &&
+		    alloc_bind(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
+			    VK_MEMORY_PROPERTY_HOST_CACHED_BIT, mem) == 0) &&
+	    alloc_bind(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, mem))
 		return -1;
 	vkBindBufferMemory(P.dev, *buf, *mem, 0);
 	if (vkMapMemory(P.dev, *mem, 0, size, 0, &p) != VK_SUCCESS)
@@ -953,15 +957,26 @@ uint32_t CTIL_N(host_vkp_pixel)(uint32_t x, uint32_t y)
 int32_t CTIL_N(host_vkp_dump)(const char *path)
 {
 	FILE *f;
-	uint32_t i;
+	uint8_t *row;
+	uint32_t x, y;
 	if (!P.read_ptr)
 		return -1;
 	f = fopen(path, "wb");
 	if (!f)
 		return -1;
+	row = malloc((size_t)P.width * 3);
+	if (!row) {
+		fclose(f);
+		return -1;
+	}
 	fprintf(f, "P6\n%u %u\n255\n", P.width, P.height);
-	for (i = 0; i < P.width * P.height; i++)
-		fwrite(P.read_ptr + (size_t)i * 4, 1, 3, f);
+	for (y = 0; y < P.height; y++) {
+		const uint8_t *p = P.read_ptr + (size_t)y * P.width * 4;
+		for (x = 0; x < P.width; x++)
+			memcpy(row + 3 * x, p + 4 * x, 3);
+		fwrite(row, 3, P.width, f);
+	}
+	free(row);
 	fclose(f);
 	return 0;
 }

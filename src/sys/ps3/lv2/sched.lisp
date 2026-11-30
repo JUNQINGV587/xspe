@@ -50,6 +50,12 @@
 (defparameter *sched-insn* 0)            ; the last instruction word
 (defparameter *sched-idle* 0)
 
+;; a run loop pacing the machine to real time (src/run/pace.lisp) stops each
+;; sched-run at this virtual time: the run returns (SCHED-STOP-MAX-STEPS) once
+;; the clock reaches it, and an idle clock jumps no further than it
+(declaim (type (unsigned-byte 64) *sched-until*))
+(defparameter *sched-until* #xFFFFFFFFFFFFFFFF)
+
 (defun sched-reset ()
   (setq *sched-stop* 0 *sched-ran* 0 *sched-stamp* 0 *sched-last* ppu-thread-max *sched-insn* 0
         *sched-idle* 0))
@@ -237,7 +243,9 @@
       (thread-kill-all)
       (setq *sched-stop* sched-stop-exit))
     (when (/= *sched-stop* sched-stop-running) (return))
-    (when (>= *sched-ran* max) (setq *sched-stop* sched-stop-max-steps) (return))
+    (when (or (>= *sched-ran* max) (>= (clock-now) *sched-until*))
+      (setq *sched-stop* sched-stop-max-steps)
+      (return))
     (plat-tick)                         ; the RSX, vblanks, audio, handlers
     (sched-expire (clock-now))
     (let ((slot (sched-pick)))
@@ -247,7 +255,8 @@
             (setq *sched-ran* (+ *sched-ran* (sched-slice slot (sched-budget (- max *sched-ran*))))))
           (let ((next (sched-next-deadline)))
             (setq *sched-idle* (+ *sched-idle* 1))
-            (cond ((and (/= next no-deadline) (< *sched-idle* sched-idle-max)) (clock-advance-to next))
+            (cond ((and (/= next no-deadline) (< *sched-idle* sched-idle-max))
+                   (clock-advance-to (min next *sched-until*)))
                   ((sched-waiting-p) (setq *sched-stop* sched-stop-deadlock))
                   (t (setq *sched-stop* sched-stop-exit)))))))
   (when (/= *sched-log* 0) (sched-report))

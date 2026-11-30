@@ -68,6 +68,16 @@ void CTIL_N(host_code_reset)(void);
 uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len);
 uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu);
 
+/* an emulator binary (src/run/hosts.lisp): the command line byte by byte,
+ * options that are settings (environment variables <PREFIX>_<NAME>), real
+ * time, sleeping, the exit status main returns */
+int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k);
+int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i);
+void CTIL_N(host_write_char)(uint32_t c);
+uint64_t CTIL_N(host_real_usec)(void);
+void CTIL_N(host_sleep_usec)(uint64_t us);
+void CTIL_N(host_exit_status)(int32_t status);
+
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *CTIL_N(mem);
 

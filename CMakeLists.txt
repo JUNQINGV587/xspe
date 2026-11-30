@@ -39,6 +39,7 @@ set(LPS3_CC_ARG "-DCC=${lps3_cc_escaped}")
 
 # ctil (Clisp TranspILer): the build-time transpiler (Common Lisp machine description -> C99)
 add_subdirectory(tools/ctil)
+include(cmake/kit.cmake)
 if(LPS3_REGEN)
     add_subdirectory(tools/spvgen)
     add_subdirectory(tools/sdmgen)

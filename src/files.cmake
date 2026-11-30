@@ -45,7 +45,7 @@ foreach(isa ${LPS3_GUESTS} ${LPS3_HOST} ${LPS3_GPU_ISAS})
     list(APPEND lps3_areas isa/${isa})
 endforeach()
 list(REMOVE_DUPLICATES lps3_areas)
-list(APPEND lps3_areas present sys/${LPS3_MACHINE} ${LPS3_MACHINE_AREAS} isel rec)
+list(APPEND lps3_areas present sys/${LPS3_MACHINE} ${LPS3_MACHINE_AREAS} isel rec run)
 foreach(area ${lps3_areas})
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(before ${LPS3_LISP})
@@ -57,3 +57,7 @@ foreach(area ${lps3_areas})
         set(LPS3_${AREA} ${added})
     endif()
 endforeach()
+
+# the machine's entry for the emulator binary (src/CMakeLists.txt): loaded
+# after everything else, and only by the binary
+set(LPS3_MAIN ${LPS3_MACHINE_MAIN})

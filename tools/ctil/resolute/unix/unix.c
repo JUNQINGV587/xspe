@@ -47,6 +47,7 @@ uint64_t CTIL_N(host_timebase)(void)
 static int host_fd[HOST_FILE_MAX] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 static int CTIL_N(argc);
 static char **CTIL_N(argv);
+static char last_opened[4096]; /* the host file opened last: the image a disc key is for */
 
 /* the LEN guest bytes at EA as a NUL-terminated string in BUF; 0 if too long */
 static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
@@ -74,6 +75,7 @@ int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 	if (fd < 0)
 		return -1;
 	host_fd[h] = fd;
+	snprintf(last_opened, sizeof last_opened, "%s", name);
 	return h;
 }
 
@@ -155,8 +157,46 @@ static int32_t put_hex_key(const char *s, uint32_t ea)
 
 /* ---- the PS3 loader's host interfaces (src/sys/ps3/loader/hosts.lisp) ---- */
 
-/* the disc key: $KIT_DISC_KEY, 32 hex digits (the contents of a .dkey) */
-int32_t CTIL_N(host_disc_key)(uint32_t ea) { return put_hex_key(getenv(CTIL_ENV("DISC_KEY")), ea); }
+/* the first 32 characters of the file PATH (a .dkey holds the key as hex) */
+static int read_key_file(const char *path, char *hex)
+{
+	FILE *f = fopen(path, "rb");
+	size_t k;
+	if (!f)
+		return -1;
+	k = fread(hex, 1, 32, f);
+	fclose(f);
+	hex[k] = 0;
+	return k == 32 ? 0 : -1;
+}
+
+/* the disc key, in this order: $KIT_DISC_KEY as 32 hex digits, or the name of
+ * a .dkey file; else <dir>/<image name>.dkey, the image being the host file
+ * opened last (the loader asks right after opening it), <dir> $KIT_KEYS_DIR
+ * or else the directory "keys" beside the image. The key is never printed. */
+int32_t CTIL_N(host_disc_key)(uint32_t ea)
+{
+	const char *k = getenv(CTIL_ENV("DISC_KEY")), *dir = getenv(CTIL_ENV("KEYS_DIR"));
+	char hex[33], path[8192], image[4096], *base, *dot;
+	if (k && *k)
+		return put_hex_key(k, ea) == 0 || (read_key_file(k, hex) == 0 && put_hex_key(hex, ea) == 0) ? 0 : -1;
+	if (!last_opened[0])
+		return -1;
+	snprintf(image, sizeof image, "%s", last_opened);
+	base = strrchr(image, '/');
+	if (base)
+		*base++ = 0;
+	else
+		base = image;
+	dot = strrchr(base, '.');
+	if (dot)
+		*dot = 0;
+	if (dir && *dir)
+		snprintf(path, sizeof path, "%s/%s.dkey", dir, base);
+	else
+		snprintf(path, sizeof path, "%s/keys/%s.dkey", base == image ? "." : image, base);
+	return read_key_file(path, hex) == 0 && put_hex_key(hex, ea) == 0 ? 0 : -1;
+}
 
 /* an NPDRM license: $KIT_RAP_DIR/<content id>.rap, else $KIT_KLICENSEE
  * (32 hex digits) */
@@ -657,6 +697,54 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 	return fn(cpu, CTIL_N(mem));
 }
 
+/* ---- an emulator binary's host interfaces (src/run/hosts.lisp) ---- */
+
+static int exit_status;
+
+int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
+{
+	const char *a;
+	if ((int64_t)i + 1 >= CTIL_N(argc))
+		return -2;
+	a = CTIL_N(argv)[i + 1];
+	return k < strlen(a) ? (unsigned char)a[k] : -1;
+}
+
+/* NAME becomes the environment variable <PREFIX>_NAME, which the resolutes read */
+int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
+{
+	char var[256];
+	if ((int64_t)i + 1 >= CTIL_N(argc))
+		return -1;
+	snprintf(var, sizeof var, CTIL_ENV("%s"), name);
+	return setenv(var, CTIL_N(argv)[i + 1], 1) == 0 ? 0 : -1;
+}
+
+void CTIL_N(host_write_char)(uint32_t c) { putchar((int)c); }
+
+uint64_t CTIL_N(host_real_usec)(void)
+{
+	static uint64_t start;
+	struct timespec ts;
+	uint64_t us;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	us = (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+	if (!start)
+		start = us - 1;
+	return us - start;
+}
+
+void CTIL_N(host_sleep_usec)(uint64_t us)
+{
+	struct timespec ts;
+	fflush(stdout);
+	ts.tv_sec = (time_t)(us / 1000000u);
+	ts.tv_nsec = (long)(us % 1000000u) * 1000;
+	nanosleep(&ts, NULL);
+}
+
+void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
+
 /* the entry the description defines with (define-entry ... "main" ...) */
 void CTIL_N(main)(void);
 
@@ -672,7 +760,7 @@ int main(int argc, char **argv)
 	CTIL_N(argv) = argv;
 	CTIL_N(main)();
 	fflush(stdout);
-	return 0;
+	return exit_status;
 }
 
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
