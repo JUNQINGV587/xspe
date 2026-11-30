@@ -499,6 +499,11 @@ CMake Warning at src/files.cmake:105 (message):
 -- LPS3_HOST=rv64 is incomplete: the emulator binary is not built
 ```
 
+A machine whose guests run only in their interpreters (a new machine
+before its pairs and recompiler exist) sets `LPS3_MACHINE_INTERP` in its
+`machine.cmake`; its binary then needs no isel pair and no recompiler onto
+the CPU host, only the cost model.
+
 Such a build registers 116 tests instead of 139: no rec tests, no binary.
 The ISA tests, including x86's and the PPU → x86 isel tests, still pass
 against the default golden files. Tests that load `${LPS3_LISP}`

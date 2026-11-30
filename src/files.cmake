@@ -89,12 +89,16 @@ file(GLOB lps3_host_costs ${CMAKE_CURRENT_LIST_DIR}/isa/${LPS3_HOST}/cost/*.lisp
 if(NOT lps3_host_costs)
     list(APPEND LPS3_HOST_MISSING "a cost model (src/isa/${LPS3_HOST}/cost/<model>.lisp, docs/cost.md)")
 endif()
-if(NOT lps3_isel_host_pairs)
+# A machine whose guests the build runs in their interpreters only sets
+# LPS3_MACHINE_INTERP in its machine.cmake (a new machine, before its pairs
+# and recompiler exist: the PS1, the PS2): its binary needs no isel pair and
+# no recompiler onto the CPU host.
+if(NOT lps3_isel_host_pairs AND NOT LPS3_MACHINE_INTERP)
     string(REPLACE ";" " " lps3_guest_names "${LPS3_GUESTS}")
     list(APPEND LPS3_HOST_MISSING
         "an isel pair for a guest of ${LPS3_MACHINE} (src/isel/<guest>${LPS3_HOST}.lisp, guests: ${lps3_guest_names}, docs/isel.md)")
 endif()
-if(NOT LPS3_REC)
+if(NOT LPS3_REC AND NOT LPS3_MACHINE_INTERP)
     list(APPEND LPS3_HOST_MISSING
         "a recompiler (its host layer, and src/rec/<guest>${LPS3_HOST}m.lisp and <guest>${LPS3_HOST}.lisp, docs/rec.md)")
 endif()
