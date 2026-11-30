@@ -133,6 +133,8 @@
   (cond ((= exc +exc-interrupt+) 0)
         ((= exc +exc-adel+) 4)
         ((= exc +exc-ades+) 5)
+        ((= exc +exc-ibe+) 6)
+        ((= exc +exc-dbe+) 7)
         ((= exc +exc-syscall+) 8)
         ((= exc +exc-break+) 9)
         ((= exc +exc-cpu+) 11)

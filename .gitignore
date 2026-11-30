@@ -3,3 +3,4 @@ build/
 *.got
 build-regen/
 build-rel/
+build-ps1/

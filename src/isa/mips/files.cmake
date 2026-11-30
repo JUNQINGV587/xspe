@@ -17,6 +17,12 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
+# a machine with a memory map (devices, mirrors) sets LPS3_MIPS_BUS in its
+# machine.cmake: every load, store and fetch then goes through functions it
+# defines again (bus.lisp)
+if(LPS3_MIPS_BUS)
+    list(APPEND LPS3_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
+endif()
 foreach(m ${LPS3_MIPS_MODELS})
     list(APPEND LPS3_LISP ${CMAKE_CURRENT_LIST_DIR}/model/${m}.lisp)
 endforeach()

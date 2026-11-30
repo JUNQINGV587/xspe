@@ -63,8 +63,16 @@ foreach(isa ${LPS3_GUESTS} ${LPS3_HOST} ${LPS3_GPU_ISAS})
     list(APPEND lps3_areas isa/${isa})
 endforeach()
 list(REMOVE_DUPLICATES lps3_areas)
-# isel before the presenter: the presenter runs the shader translator (isel/rsxspvt.lisp)
-list(APPEND lps3_areas isel present sys/${LPS3_MACHINE} ${LPS3_MACHINE_AREAS} rec run)
+# isel before the presenter: the presenter runs the shader translator (isel/rsxspvt.lisp).
+# src/present presents the RSX; a machine whose GPU it does not present sets
+# LPS3_MACHINE_PRESENTER OFF in its machine.cmake and shows its frames with
+# its own glue (the PS1: src/sys/ps1/present.lisp)
+if(NOT DEFINED LPS3_MACHINE_PRESENTER OR LPS3_MACHINE_PRESENTER)
+    set(lps3_presenter present)
+else()
+    set(lps3_presenter)
+endif()
+list(APPEND lps3_areas isel ${lps3_presenter} sys/${LPS3_MACHINE} ${LPS3_MACHINE_AREAS} rec run)
 foreach(area ${lps3_areas})
     get_filename_component(name ${area} NAME)
     string(TOUPPER ${name} AREA)

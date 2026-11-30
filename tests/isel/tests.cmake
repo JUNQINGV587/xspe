@@ -38,5 +38,9 @@ lps3_eval_test(isel_prove_rv64 ${LPS3_CORE} ${LPS3_RV64} ${LPS3_ISEL_CORE} ${LPS
     ${CMAKE_CURRENT_LIST_DIR}/proverv.lisp)
 # MIPS -> MIPS: the R5900 as its own host and as the R3000A's (src/isel/mips.lisp,
 # mipsmips.lisp), every covering against the guest instruction on random inputs
-lps3_eval_test(isel_mips ${LPS3_CORE} ${LPS3_MIPS} ${LPS3_ISEL_CORE} ${LPS3_ISEL_MIPS} ${LPS3_ISEL_MIPSMIPS}
-    ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)
+# (not in a build whose machine maps MIPS memory, LPS3_MIPS_BUS: the loads and
+# stores are then calls of its bus, src/isa/mips/bus.lisp, which no tile covers)
+if(NOT LPS3_MIPS_BUS)
+    lps3_eval_test(isel_mips ${LPS3_CORE} ${LPS3_MIPS} ${LPS3_ISEL_CORE} ${LPS3_ISEL_MIPS} ${LPS3_ISEL_MIPSMIPS}
+        ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)
+endif()

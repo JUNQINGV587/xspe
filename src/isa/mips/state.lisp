@@ -116,6 +116,8 @@
 (defconstant +exc-trap+ 7)              ; Tr, 13 (MIPS II on)
 (defconstant +exc-cpu+ 8)               ; CpU, 11: a coprocessor unusable
 (defconstant +exc-interrupt+ 9)         ; Int, 0: taken by a model's interrupt check
+(defconstant +exc-ibe+ 10)              ; IBE, 6: a bus error on a fetch (raised by a machine's bus, bus.lisp)
+(defconstant +exc-dbe+ 11)              ; DBE, 7: a bus error on a load or store (the same)
 
 ;;; ---- registers -------------------------------------------------------------------
 
