@@ -4,8 +4,8 @@
 ;; shown frame are printed as R G B A.
 ;;
 ;;   formats   every RSX texture format, 4 x 4 texels, linear, sampled
-;;             (nearest) by a test fragment shader at the fragment's
-;;             position: texel i has channel R (or the format's first
+;;             (nearest) by a translated fragment program at the fragment's
+;;             position (TEX at WPOS / 16): texel i has channel R (or the format's first
 ;;             field) at its maximum when bit 0 of i is set, G bit 1, B
 ;;             bit 2, A bit 3, else 0. The texels are built from the
 ;;             formats' own descriptions; what this checks is the derived
@@ -14,8 +14,8 @@
 ;;   remap     A8R8G8B8 with CONTROL1 = A one, R from B, G, B from R
 ;;   rtt       a surface cleared on the GPU, then sampled at its address
 ;;   writeback the shown surface's first pixel in guest memory after the flip
-;;   vertex    the placeholder shaders' colour (array 3) in F, SF, S1, UB and
-;;             CMP formats
+;;   vertex    the colour (array 3, through the vertex program) in F, SF, S1,
+;;             UB and CMP formats
 
 (in-package :present)
 
@@ -100,57 +100,53 @@
 (declaim (type rsx *rsx*))
 (defvar *rsx* (make-rsx))
 
-;;; ---- the sampling fragment shader ------------------------------------------------------------------
+;;; ---- the programs --------------------------------------------------------------------------------
+;;; The vertex program passes the position (array 0) and the colour (array 3);
+;;; the sampling fragment program reads texture unit 0 at WPOS / 16, the
+;;; plain one writes the colour. Both are translated (src/isel/rsxspvt.lisp).
 
-(defun texgpu-fragment-shader (m)
-  "texture unit 0 (a 2D combined image sampler, set 0 binding 0) at FragCoord / 16 to attachment 0"
-  (declare (type isa.spirv::spv-module m))
-  (present-spv-clear m)
-  (isa.spirv:spv-op m OpCapability 'Shader)
-  (isa.spirv:spv-op m OpMemoryModel 'Logical 'GLSL450)
-  (let* ((main (isa.spirv::spv-id m))
-         (void (isa.spirv:spv-op m OpTypeVoid :new))
-         (fn (isa.spirv:spv-op m OpTypeFunction :new void))
-         (f32 (isa.spirv:spv-op m OpTypeFloat :new 32))
-         (v2 (isa.spirv:spv-op m OpTypeVector :new f32 2))
-         (v4 (isa.spirv:spv-op m OpTypeVector :new f32 4))
-         (image (isa.spirv:spv-op m OpTypeImage :new f32 '|2D| 0 0 0 1 'Unknown))
-         (sampled (isa.spirv:spv-op m OpTypeSampledImage :new image))
-         (sp (isa.spirv:spv-op m OpTypePointer :new 'UniformConstant sampled))
-         (in (isa.spirv:spv-op m OpTypePointer :new 'Input v4))
-         (out (isa.spirv:spv-op m OpTypePointer :new 'Output v4))
-         (k (isa.spirv:spv-op m OpConstant f32 :new #x3D800000))               ; 1/16
-         (tex (isa.spirv:spv-op-in m :types OpVariable sp :new 'UniformConstant))
-         (frag (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
-         (target (isa.spirv:spv-op-in m :types OpVariable out :new 'Output)))
-    (isa.spirv:spv-op m OpEntryPoint 'Fragment main "main" frag target)
-    (isa.spirv:spv-op m OpExecutionMode main 'OriginUpperLeft)
-    (isa.spirv:spv-op m OpDecorate tex 'DescriptorSet 0)
-    (isa.spirv:spv-op m OpDecorate tex 'Binding 0)
-    (isa.spirv:spv-op m OpDecorate frag 'BuiltIn 'FragCoord)
-    (isa.spirv:spv-op m OpDecorate target 'Location 0)
-    (isa.spirv:spv-op m OpFunction void main 'None fn)
-    (isa.spirv:spv-op m OpLabel :new)
-    (let* ((fc (isa.spirv:spv-op m OpLoad v4 :new frag))
-           (xy (isa.spirv:spv-op m OpVectorShuffle v2 :new fc fc 0 1))
-           (uv (isa.spirv:spv-op m OpVectorTimesScalar v2 :new xy k))
-           (s (isa.spirv:spv-op m OpLoad sampled :new tex))
-           (c (isa.spirv:spv-op m OpImageSampleImplicitLod v4 :new s uv)))
-      (isa.spirv:spv-op m OpStore target c))
-    (isa.spirv:spv-op m OpReturn)
-    (isa.spirv:spv-op m OpFunctionEnd))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun texgpu-vp-words ()
+    (loop for i in (list (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :vres t :dst 0 :isrc 0
+                                               :src0 (isa.rsx::vp-src-bits :input 0))
+                         (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :vres t :dst 1 :isrc 3
+                                               :src0 (isa.rsx::vp-src-bits :input 0) :end t))
+          append (loop for k below 4 collect (ldb (byte 32 (* 32 (- 3 k))) i))))
+  (defun texgpu-fp-words ()
+    "the sampling program at local #x60000 (3 slots), the plain one at #x60100"
+    (append (isa.rsx::fp-memory-words
+             (list (isa.rsx::fp-assemble 'isa.rsx::mul :dst 1 :attr 0 :src0 (isa.rsx::fp-src-bits :input 0)
+                                         :src1 (isa.rsx::fp-src-bits :const 0))
+                   (isa.rsx::fp-constant 0.0625 0.0625 0.0 0.0)
+                   (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :src0 (isa.rsx::fp-src-bits :temp 1) :end t)))
+            (make-list 52 :initial-element 0)
+            (isa.rsx::fp-memory-words
+             (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1 :src0 (isa.rsx::fp-src-bits :input 0)
+                                         :end t))))))
+
+(defmacro texgpu-words (form)
+  (let ((w (eval form)))
+    `(make-array ,(length w) :element-type '(unsigned-byte 32) :initial-contents ',w)))
+
+(declaim (type (simple-array (unsigned-byte 32) (8)) *texgpu-vp*)
+         (type (simple-array (unsigned-byte 32) (68)) *texgpu-fp*))
+(defvar *texgpu-vp* (texgpu-words (texgpu-vp-words)))
+(defvar *texgpu-fp* (texgpu-words (texgpu-fp-words)))
+
+(defun texgpu-programs ()
+  "the vertex program uploaded, the fragment programs in local memory"
+  (m NV4097_SET_TRANSFORM_PROGRAM_LOAD 0)
+  (dotimes (i 8) (m NV4097_SET_TRANSFORM_PROGRAM i (aref *texgpu-vp* i)))
+  (m NV4097_SET_TRANSFORM_PROGRAM_START 0)
+  (m NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK 3)
+  (m NV4097_SET_SHADER_CONTROL #x40)
+  (dotimes (i 68) (mem-write 32 (+ +local+ #x60000 (* 4 i)) (aref *texgpu-fp* i)))
   nil)
 
-(defun texgpu-module (p)
-  "the sampling fragment shader as a module"
-  (declare (type present p))
-  (let ((sm *present-spv*) (words *present-spv-words*) (a *present-arena*))
-    (texgpu-fragment-shader sm)
-    (let* ((n (isa.spirv:spv-finish sm words #x00010000)) (code (vk-alloc a "uint32_t" n)))
-      (dotimes (i n)
-        (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i)))
-      (prog1 (vk-emit-shader-module a (pr-device p) code (* 4 n))
-        (vka-reset a)))))
+(defun texgpu-sampling (on)
+  "the fragment program: 1 sampling, 0 plain"
+  (declare (type u1 on))
+  (m NV4097_SET_SHADER_PROGRAM (if (= on 1) #x60001 #x60101)))
 
 ;;; ---- frames ----------------------------------------------------------------------------------------
 
@@ -237,10 +233,11 @@
       (host-write-string "SKIP: no Vulkan device")
       (host-newline)
       (return-from main nil))
-    (let* ((p *present*) (plain (pr-fs p)) (sampling (texgpu-module p)))
+    (let* ((p *present*))
       (texgpu-setup)
+      (texgpu-programs)
       ;; every texture format
-      (setf (pr-fs p) sampling)
+      (texgpu-sampling 1)
       (dotimes (k (length *texgpu-codes*))
         (let ((code (aref *texgpu-codes* k)))
           (texgpu-texture code (+ #x100000 (* 256 k)) 4 4 0 #xAAE4)
@@ -291,7 +288,7 @@
       (host-write-hex (mem-read 32 +local+) 8)
       (host-newline)
       ;; vertex formats: array 3 (the placeholder colour) in F, SF, S1, UB, CMP, stride 0
-      (setf (pr-fs p) plain)
+      (texgpu-sampling 0)
       (m NV4097_SET_TEXTURE_CONTROL0 0 0)
       (mem-write 32 (+ +local+ #x90000) (f32-bits 1.0)) (mem-write 32 (+ +local+ #x90004) 0)
       (mem-write 32 (+ +local+ #x90008) (f32-bits 1.0)) (mem-write 32 (+ +local+ #x9000C) (f32-bits 1.0))
@@ -320,5 +317,4 @@
       (host-write-string " uploads ") (host-write-udec (tc-uploads *texcache*))
       (host-newline)
       (host-vkp-dump "texgpu.ppm")
-      (host-vk-destroy-shader-module (pr-device p) sampling 0)
       (present-close))))

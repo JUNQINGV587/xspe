@@ -18,10 +18,10 @@
 ;;;;           read from guest memory, written to the upload buffer and bound
 ;;;;           as set 1's dynamic offsets (host-vkp-bind-programs)
 ;;;;
-;;;; Textures: until the texture layer binds real images, every unit the
-;;;; programs sample is the device layer's stub texture, and every unit is
-;;;; taken to be 2D. PRESENT-PROGRAM-TEXTURE-MASK says which bindings the
-;;;; bound programs sample.
+;;;; Textures: the key holds each unit's kind and format work from the
+;;;; texture layer (texture.lisp: PRESENT-TEXTURE-KIND, -CONTROL);
+;;;; PRESENT-PROGRAM-TEXTURE-MASK says which bindings the bound programs
+;;;; sample, so that only those are prepared and pushed.
 
 (in-package :present)
 
@@ -54,9 +54,6 @@
   ;; the pair bound by the last PRESENT-PROGRAMS
   (vs 0 :type u64) (fs 0 :type u64) (vs-entry 0 :type u32) (fs-entry 0 :type u32)
   (mask 0 :type u32)
-  ;; the vertex arrays' offsets in the upload buffer, this draw
-  (offsets (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (16)))
   ;; counters: modules made, translations that failed, instructions not translated
   (made 0 :type u32) (failed 0 :type u32) (untranslated 0 :type u32))
 
@@ -93,9 +90,11 @@
           (isel:rsk-window-origin key) (ldb (byte 4 12) (reg NV4097_SET_SHADER_WINDOW)))
     (when (> (isel:rsk-window-origin key) 1) (setf (isel:rsk-window-origin key) 1))
     (dotimes (i 10) (setf (aref (isel:rsk-texcoord-control key) i) (reg NV4097_SET_TEX_COORD_CONTROL i)))
-    ;; textures: 2D, no format work, until the texture layer decides
-    (dotimes (i 16) (setf (aref (isel:rsk-tex-kind key) i) 1 (aref (isel:rsk-tex-control key) i) 0))
-    (dotimes (i 4) (setf (aref (isel:rsk-vtex-kind key) i) 1))
+    ;; textures: each unit's kind and the shader's share of its format (texture.lisp)
+    (dotimes (i 16)
+      (setf (aref (isel:rsk-tex-kind key) i) (present-texture-kind rsx i)
+            (aref (isel:rsk-tex-control key) i) (present-texture-control rsx i)))
+    (dotimes (i 4) (setf (aref (isel:rsk-vtex-kind key) i) (present-texture-kind rsx (+ 16 i))))
     nil))
 
 (defun present-module (device rs)
@@ -225,14 +224,3 @@
                1)
         0)))
 
-(defun present-default-attribute (p)
-  "a vec4 (0 0 0 1) in the upload buffer, for an input whose array is off -> its offset"
-  (declare (type present p))
-  (let ((at (present-align p)))
-    (if (> (+ at 16) (pr-upload-size p))
-        #xFFFFFFFF
-        (progn
-          (dotimes (k 3) (host-vkp-put32 (+ at (* 4 k)) 0))
-          (host-vkp-put32 (+ at 12) #x3F800000)
-          (setf (pr-upload p) (+ at 16))
-          at))))
