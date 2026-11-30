@@ -1,7 +1,7 @@
 ;;;; block.lisp - translating blocks, and the block table.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; What the guest provides (ppu.lisp): (rec-fetch addr) its instruction
+;;;; What the guest provides (its pair glue, ppcx86.lisp): (rec-fetch addr) its instruction
 ;;;; word at ADDR, (rec-native insn emit) its emitters (gen.lisp),
 ;;;; (rec-ends-block-p insn), (rec-hook-p insn) (an instruction its run loop
 ;;;; dispatches itself, which only starts a block), and the hooks emit.lisp

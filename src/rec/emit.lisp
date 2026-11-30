@@ -7,7 +7,7 @@
 ;;;; guest instructions that have no plan. Every byte goes through x86-emit
 ;;;; or x86-emit-mem (src/isa/x86/enc.lisp), from the forms' encodings.
 ;;;;
-;;;; What the guest provides (ppu.lisp): (rec-gpr-off g), (rec-pc-off),
+;;;; What the guest provides (its pair glue, ppcx86.lisp): (rec-gpr-off g), (rec-pc-off),
 ;;;; (rec-npc-off): offsets in its state struct; (rec-step-address): its
 ;;;; one-instruction interpreter entry, which takes the state and returns
 ;;;; true when the block must be left.

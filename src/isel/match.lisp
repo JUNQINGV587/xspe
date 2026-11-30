@@ -1,29 +1,28 @@
-;;;; match.lisp - matching guest semantics against host semantics (first cut: SPU -> SPIR-V).
+;;;; match.lisp - matching guest semantics against host semantics: canonical forms, unification.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Nobody writes SPU-to-SPIR-V rules. Both sides describe their operations
-;;;; in the core vocabulary (docs/isel.md); this file finds, for each SPU
-;;;; instruction, the SPIR-V operation with the same meaning, and how its
-;;;; operands map. This first cut covers one SPU instruction to one SPIR-V
-;;;; operation on 32-bit lanes (a v128 register is a uvec4).
+;;;; Nobody writes guest-to-host rules. Both sides describe their operations
+;;;; in the core vocabulary (docs/isel.md); this file has what every pair of
+;;;; ISAs uses to find, for a guest instruction, a host operation with the
+;;;; same meaning, and how its operands map. A pair's front-end
+;;;; (src/isel/<guest><host>.lisp) applies it to its two ISAs.
 ;;;;
 ;;;; 1. CANON: the semantics with the area's own macros expanded (the core
 ;;;;    vocabulary and CL forms stay as written: they are the common
 ;;;;    language), (gpr r) as the operand (:reg r), declarations dropped.
 ;;;; 2. LIFT-IMMEDIATES: inside a VMAP, a subform that uses an instruction
 ;;;;    field but no lane variable (an immediate, such as (sext 10 i10)) is
-;;;;    made an extra lane operand, splatted: an SPU immediate becomes a
-;;;;    SPIR-V constant vector operand.
-;;;; 3. UNIFY: the SPIR-V operation's lane body is a pattern whose variables
-;;;;    are its operands; they must bind to the SPU lane variables. Operand
-;;;;    order falls out of the binding (sf is rb - ra: OpISub b a).
+;;;;    made an extra lane operand, splatted: a guest immediate becomes a
+;;;;    host constant vector operand.
+;;;; 3. UNIFY: the host operation's lane body is a pattern whose variables
+;;;;    are its operands; they must bind to the guest lane variables. Operand
+;;;;    order falls out of the binding (rb - ra is (sub b a)).
 ;;;;
 ;;;; Whole-register logic, (logand (gpr ra) (gpr rb)), is the same lane-wise
 ;;;; at any lane width: BITWISE-AS-LANES writes it as a 32-bit vmap.
 ;;;;
-;;;; A SPIR-V result that is undefined for some input (spv-undef, spv-ub)
-;;;; never matches: a defined SPU result cannot be translated into an
-;;;; undefined one.
+;;;; A host result that is undefined for some input never matches: a defined
+;;;; guest result cannot be translated into an undefined one.
 
 (in-package :isel)
 
@@ -31,12 +30,14 @@
 
   (defun declare-form-p (x) (and (consp x) (eq (car x) 'declare)))
 
+  (defvar *vocabulary-macros* nil
+    "names of area macros that count as core vocabulary (core candidates a
+     pair's front-end adds): CANON keeps them as written")
+
   (defun area-macro-p (sym)
-    "a macro of a description area: neither CL nor the core vocabulary
-     (SPIR-V's spv-vmap, a vmap of any lane count and widths, counts as
-     vocabulary: it is a core candidate)"
+    "a macro of a description area: neither CL nor the core vocabulary"
     (and (symbolp sym) (macro-function sym)
-         (not (string= (symbol-name sym) "SPV-VMAP"))
+         (not (member (symbol-name sym) *vocabulary-macros* :test #'string=))
          (let ((p (symbol-package sym)))
            (and p (not (member (package-name p) '("COMMON-LISP" "CORE") :test #'string=))))))
 
@@ -73,8 +74,12 @@
           (t x)))
 
   (defvar *uwidth-leaf* nil
-    "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (for
-     the PPU, a register (:reg r) is 64 bits), or nil")
+    "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (a
+     64-bit guest register (:reg r), say), or nil")
+
+  (defvar *sized-forms* (list 'bswap 'mem-read)
+    "forms (f n ...) whose value is an N-bit unsigned value; a pair's
+     front-end adds its host's memory reads")
 
   (defun uwidth (x)
     "n when X is provably in [0, 2^n), else nil"
@@ -84,7 +89,7 @@
           ((and (member (car x) '(wrap)) (integerp (second x))) (second x))
           ((and (eq (car x) 'ldb) (consp (second x)) (integerp (second (second x)))) (second (second x)))
           ((member (car x) '(b2i bit-at)) 1)
-          ((and (member (car x) '(bswap x86-mem mem-read)) (integerp (second x))) (second x))
+          ((and (member (car x) *sized-forms*) (integerp (second x))) (second x))
           ((and (eq (car x) 'clz) (integerp (second x))) (integer-length (second x)))
           ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
           ((eq (car x) 'logand)
@@ -96,8 +101,9 @@
           (t nil)))
 
   ;; ---- bit permutations: one spelling for a value made of another's bits ----
-  ;; Host and guest write byte swaps and plain copies in different ways: the
-  ;; SDM's MOVBE is four DPBs of BIT-FIELDs into the destination. BIT-MAP
+  ;; Host and guest write byte swaps and plain copies in different ways: a
+  ;; host manual may write a byte-swapping load as four DPBs of BIT-FIELDs
+  ;; into the destination. BIT-MAP
   ;; reads such a form as where each of its low N bits comes from: a leaf's
   ;; bit (leaf . i) or a constant 0 or 1; any form that is not a bit
   ;; operation is a leaf. BIT-CANON names the map: the leaf itself (wrapped)
@@ -272,8 +278,8 @@
           (list w params (car body) args)))))
 
   (defun match-vmap (pattern subject)
-    "operands of the SPIR-V op PATTERN, (lambda ops (vmap w (lambda ops body)
-     ops...)), that compute the SPU vmap SUBJECT, or :FAIL"
+    "operands of the host operation PATTERN, (lambda ops (vmap w (lambda ops
+     body) ops...)), that compute the guest vmap SUBJECT, or :FAIL"
     (let ((p (vmap-parts (car (last (cddr pattern)))))
           (s (vmap-parts subject)))
       (if (not (and p s (= (first p) (first s))))
@@ -287,62 +293,4 @@
                         (some (lambda (pp) (not (member (cdr (assoc pp b)) sparams))) pparams))
                     :fail
                     (mapcar (lambda (pp) (nth (position (cdr (assoc pp b)) sparams) sargs))
-                            pparams))))))))
-
-  (defun spirv-int-ops ()
-    "(name . lambda) of the SPIR-V operations with integer lane semantics on a
-     uvec4, sorted by name"
-    (let ((r nil))
-      (dolist (i isa.spirv::*spv-inst-list*)
-        (let ((sem (isa.spirv::spvi-sem i)))
-          (when (and sem (null (isa.spirv::spvi-set i))
-                     (assoc :int (isa.spirv::spvs-clauses sem))
-                     (null (isa.spirv::spvs-expander sem))
-                     ;; comparisons yield bool vectors, not a uvec4
-                     (not (search "Relational" (isa.spirv::spvi-class i)))
-                     ;; one type for operands and result (conversions need two)
-                     (not (eq (third (assoc :int (isa.spirv::spvs-clauses sem))) :require))
-                     (not (mentions-p (isa.spirv::spvs-clauses sem)
-                                      (list (find-symbol "SPV-MEMBERS" :isa.spirv))))
-                     (every (lambda (p) (and (not (isa.spirv::spv-literal-kind-p (second p)))
-                                             (not (eq (third p) :rest))))
-                            (isa.spirv::spvs-params sem)))
-            (push (cons (isa.spirv::spvi-name i)
-                        (canon (isa.spirv:spv-sem-lambda (isa.spirv::spvi-name i) 'isa.spirv::v4i32)))
-                  r))))
-      (sort r #'string< :key #'car)))
-
-  (defun spu-matches ()
-    "for each SPU instruction: (name kind detail): :match with (op operands...),
-     :none when no single operation fits, :skip when not a 32-bit lane map"
-    (let ((ops (spirv-int-ops)) (out nil))
-      (dolist (insn (isa-insn-list 'isa.spu::spu))
-        (let* ((body (mapcar #'canon (insn-body insn)))
-               (fields (mapcar #'first (insn-fields insn)))
-               (form (and (= (length body) 1) (car body))))
-          (when (and (consp form) (eq (car form) 'setf) (equal (car (second form)) :reg)
-                     (bitwise-as-lanes (third form)))
-            (setq form (list 'setf (second form) (bitwise-as-lanes (third form)))))
-          (if (not (and (consp form) (eq (car form) 'setf)
-                        (equal (car (second form)) :reg)
-                        (vmap-parts (third form))
-                        (= (first (vmap-parts (third form))) 32)))
-              (push (list (insn-name insn) :skip nil) out)
-              (let* ((subject (lift-immediates (third form) fields
-                                               (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
-                     (hit (loop for (name . pat) in ops
-                                for m = (match-vmap pat subject)
-                                unless (eq m :fail) return (cons name m))))
-                (push (list (insn-name insn) (if hit :match :none) hit) out)))))
-      (nreverse out)))
-
-  (defun print-spu-matches ()
-    (let ((m (spu-matches)) (*print-pretty* nil))
-      (dolist (x m)
-        (when (eq (second x) :match)
-          (format t "~(~A~) -> ~A~{ ~S~}~%" (first x) (car (third x)) (cdr (third x)))))
-      (format t "spu: ~D instructions, ~D 32-bit lane maps, ~D matched to one SPIR-V operation~%"
-              (length m) (count-if-not (lambda (x) (eq (second x) :skip)) m)
-              (count :match m :key #'second))
-      (format t "unmatched lane maps:~{ ~(~A~)~}~%"
-              (mapcar #'first (remove :none m :key #'second :test-not #'eq))))))
+                            pparams)))))))))

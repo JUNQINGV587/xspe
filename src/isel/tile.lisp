@@ -2,19 +2,21 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; MATCH.LISP finds a single host operation with the same meaning. Most guest
-;;;; operations need several: SPU ceq is "compare, then select all-ones or
-;;;; zero", andc is "not, then and". TILE covers the lane body of a guest
-;;;; operation with host operation tiles:
+;;;; operations need several ("compare, then select all-ones or zero", "not,
+;;;; then and"). COVER covers the body of a guest operation with host
+;;;; operation tiles, which a pair's front-end (src/isel/<guest><host>.lisp)
+;;;; supplies:
 ;;;;
-;;;;  - a tile is one SPIR-V operation instance on uvec4/bvec4 (its lane body
-;;;;    from SPV-SEM-LAMBDA), with a lane kind for its result and each operand:
-;;;;    :u32 (a 32-bit lane) or :bool (a boolean lane, 0 or 1);
+;;;;  - a tile is one host operation instance: its body (an expression over
+;;;;    its operands, in the core vocabulary), a kind for its result and for
+;;;;    each operand (a lane kind such as :u32 or :bool, a register kind such
+;;;;    as :i64, an immediate's range);
 ;;;;  - a pattern variable may bind any subtree, which is then covered in turn
-;;;;    with the operand's lane kind;
-;;;;  - the guest's lane variables (registers) and immediates are free leaves of
-;;;;    kind :u32 (an immediate becomes a constant operand);
-;;;;  - the cheapest cover wins (*TILE-COST*: the build-time GPU cost model,
-;;;;    docs/cost.md, in cost units), memoised per subtree.
+;;;;    with the operand's kind;
+;;;;  - the guest's registers and immediates are free leaves (an immediate
+;;;;    becomes a constant operand);
+;;;;  - the cheapest cover wins (*TILE-COST*: the build-time cost model of the
+;;;;    host, docs/cost.md, in cost units), memoised per subtree.
 ;;;;
 ;;;; Rewrites (DEFREWRITE) are identities of the core vocabulary that let a
 ;;;; guest form be covered by operations of a different shape, such as
@@ -23,62 +25,16 @@
 ;;;; cannot hide: COVER tries a node as written, then each rewrite of it.
 ;;;;
 ;;;; One rewrite makes conditions explicit: a guest (if TEST a b) is read as
-;;;; (if (= (b2i TEST) 1) a b), the shape of SPIR-V's OpSelect on a boolean
-;;;; lane, so that TEST is covered by a comparison returning a boolean lane.
+;;;; (if (= (b2i TEST) 1) a b), the shape of a select on a boolean lane, so
+;;;; that TEST is covered by a comparison returning a boolean lane.
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
-  (defvar *tile-cost*
-    (lambda (op kind)
-      ;; the build-time GPU cost model (docs/cost.md), in cost units; an
-      ;; operation the model cannot run is priced out
-      (let ((f (find-symbol "SPV-OP-COST-UNITS" :isa.spirv)))
-        (if (and f (fboundp f))
-            (or (funcall f op (if (eq kind :bool) 'isa.spirv::v4bool 'isa.spirv::v4i32)) 1000000)
-            1)))
-    "the cost of one host operation of result lane KIND")
-
-  (defun lane-lambda (form)
-    "-> params and the single body form of the lane lambda of a VMAP or
-     SPV-VMAP form, or nil"
-    (when (consp form)
-      (let ((lam (cond ((eq (car form) 'vmap) (third form))
-                       ((string= (symbol-name (car form)) "SPV-VMAP") (fifth form)))))
-        (when (and (consp lam) (eq (car lam) 'lambda) (= (length (cddr lam)) 1))
-          (values (second lam) (third lam))))))
-
-  (defun make-tile (op rtype ops rkind okinds)
-    (let ((l (canon (isa.spirv:spv-sem-lambda op rtype :ops ops))))
-      (multiple-value-bind (params body) (lane-lambda (car (last (cddr l))))
-        (and params (list :op op :rkind rkind :params params :okinds okinds :body body)))))
-
-  (defvar *tiles* nil)
-
-  (defun tiles ()
-    "the tile set: integer operations on uvec4, comparisons to bvec4, selects
-     and logical operations on bvec4"
-    (or *tiles*
-        (setq *tiles*
-              (remove nil
-                      (append
-                       (mapcar (lambda (o)
-                                 (multiple-value-bind (params body) (lane-lambda (car (last (cddr (cdr o)))))
-                                   (and params (list :op (car o) :rkind :u32 :params params
-                                                     :okinds (mapcar (constantly :u32) params) :body body))))
-                               (spirv-int-ops))
-                       (mapcar (lambda (op) (make-tile op 'isa.spirv::v4bool '(isa.spirv::v4i32 isa.spirv::v4i32)
-                                                       :bool '(:u32 :u32)))
-                               '("OpIEqual" "OpINotEqual" "OpUGreaterThan" "OpUGreaterThanEqual"
-                                 "OpULessThan" "OpULessThanEqual" "OpSGreaterThan" "OpSGreaterThanEqual"
-                                 "OpSLessThan" "OpSLessThanEqual"))
-                       (list (make-tile "OpSelect" 'isa.spirv::v4i32
-                                        '(isa.spirv::v4bool isa.spirv::v4i32 isa.spirv::v4i32)
-                                        :u32 '(:bool :u32 :u32))
-                             (make-tile "OpLogicalNot" 'isa.spirv::v4bool nil :bool '(:bool))
-                             (make-tile "OpLogicalAnd" 'isa.spirv::v4bool nil :bool '(:bool :bool))
-                             (make-tile "OpLogicalOr" 'isa.spirv::v4bool nil :bool '(:bool :bool))))))))
+  (defvar *tile-cost* (lambda (op kind) (declare (ignore op kind)) 1)
+    "the cost of one host operation of result KIND (a pair binds its host's
+     cost model)")
 
   (defvar *rewrites* nil "((name pattern-vars pattern replacement) ...)")
 
@@ -107,13 +63,13 @@
                  (explicit-conditions (third form)) (explicit-conditions (fourth form))))
           (t (mapcar #'explicit-conditions form))))
 
-  (defvar *tile-source* 'tiles "a function returning the tile set")
+  (defvar *tile-source* (lambda () nil) "a function returning the tile set (a pair binds its own)")
   (defvar *bind-target* nil
     "a function (tile var kind subtree) -> the expression to cover for an
      operand bound to SUBTREE, or :reject; nil: the subtree itself")
   (defvar *leaf-p* nil
     "a function (expr kind leaves) -> true when EXPR is a free operand of
-     KIND; nil: the SPU rule (registers and immediates of kind :u32)")
+     KIND; nil: lane leaves and immediates of kind :u32")
   (defvar *alternatives* nil
     "a function (expr kind) -> other spellings of EXPR with the same value as
      an operand of KIND (a 64-bit value is its own (wrap 64 ...)); nil: none")
@@ -189,32 +145,6 @@
         (emit plan)
         (nreverse out))))
 
-  (defun spu-tilings ()
-    "for each SPU 32-bit lane map: (name cost ssa) or (name nil nil)"
-    (let ((out nil))
-      (dolist (insn (isa-insn-list 'isa.spu::spu))
-        (let* ((body (mapcar #'canon (insn-body insn)))
-               (fields (mapcar #'first (insn-fields insn)))
-               (form (and (= (length body) 1) (car body))))
-          (when (and (consp form) (eq (car form) 'setf) (equal (car (second form)) :reg)
-                     (bitwise-as-lanes (third form)))
-            (setq form (list 'setf (second form) (bitwise-as-lanes (third form)))))
-          (when (and (consp form) (eq (car form) 'setf) (equal (car (second form)) :reg)
-                     (vmap-parts (third form)) (= (first (vmap-parts (third form))) 32))
-            (destructuring-bind (w params body args)
-                (vmap-parts (lift-immediates (third form) fields
-                                             (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
-              (declare (ignore w))
-              (multiple-value-bind (cost plan)
-                  (cover (explicit-conditions body) :u32 params (make-hash-table :test 'equal))
-                (let ((ssa (and cost (plan-ssa plan))))
-                  ;; lane variables back to the guest operands
-                  (push (list (insn-name insn) cost
-                              (sublis (mapcar #'cons params args) ssa)
-                              (and cost (sublis-leaves (mapcar #'cons params args) plan)))
-                        out)))))))
-      (nreverse out)))
-
   (defun sublis-leaves (alist plan)
     (if (eq (car plan) :leaf)
         (list :leaf (sublis alist (second plan)))
@@ -230,67 +160,7 @@
       (loop for i below (ceiling bits 31)
             do (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648)
                      r (logior (ash r 31) *seed*)))
-      (ldb (byte bits 0) r)))
-
-  (defun kind-type (k) (if (eq k :bool) 'isa.spirv::v4bool 'isa.spirv::v4i32))
-
-  (defvar *op-fns* nil)
-  (defun op-fn (op rkind okinds)
-    (let ((key (list op rkind okinds)))
-      (or (cdr (assoc key *op-fns* :test #'equal))
-          (let ((f (eval (list 'function
-                               (isa.spirv:spv-sem-lambda op (kind-type rkind)
-                                                          :ops (mapcar #'kind-type okinds))))))
-            (push (cons key f) *op-fns*)
-            f))))
-
-  (defun eval-leaf (x regs fields)
-    (cond ((integerp x) (vsplat 32 x))
-          ((and (consp x) (eq (car x) :reg)) (cdr (assoc (cdr (assoc (second x) fields)) regs)))
-          (t (eval `(let ,(mapcar (lambda (f) (list (car f) (cdr f))) fields) ,x)))))
-
-  (defun eval-plan (plan regs fields)
-    (if (eq (car plan) :leaf)
-        (eval-leaf (second plan) regs fields)
-        (apply (op-fn (second plan) (third plan) (fourth plan))
-               (mapcar (lambda (p) (eval-plan p regs fields)) (cddddr plan)))))
-
-  (defun verify-spu (name plan samples)
-    "the number of SAMPLES on which PLAN computes what SPU instruction NAME does"
-    (let* ((insn (find-insn 'isa.spu::spu name)) (ok 0))
-      (dotimes (s samples ok)
-        (let* ((fields (mapcar (lambda (f)
-                                 (cons (first f)
-                                       (let ((nm (symbol-name (first f))))
-                                         (cond ((string= nm "RT") 3) ((string= nm "RA") 1)
-                                               ((string= nm "RB") 2) ((string= nm "RC") 4)
-                                               (t (rnd (third f)))))))
-                               (insn-fields insn)))
-               (regs (loop for r from 1 to 4 collect (cons r (rnd 128))))
-               ;; every other sample, rb = ra: equal operands (compares, carries)
-               (regs (if (oddp s)
-                         (mapcar (lambda (r) (if (= (car r) 2) (cons 2 (cdr (assoc 1 regs))) r)) regs)
-                         regs))
-               (cpu (isa.spu:make-spu)))
-          (dolist (r regs) (setf (aref (isa.spu:spu-gpr cpu) (car r)) (cdr r)))
-          (funcall (insn-fn insn) cpu
-                   (apply #'isa-encode 'isa.spu::spu name
-                          (loop for f in fields
-                                append (list (intern (symbol-name (car f)) :keyword) (cdr f)))))
-          (when (= (aref (isa.spu:spu-gpr cpu) 3) (eval-plan plan regs fields))
-            (incf ok))))))
-
-  (defun print-spu-tilings (&optional (samples 0))
-    "the coverings; with SAMPLES, each is also checked against the SPU on
-     that many random inputs"
-    (let ((ts (spu-tilings)) (*print-pretty* nil))
-      (dolist (x ts)
-        (when (second x)
-          (format t "~(~A~) [~D]~{ ~S~}~@[ verified ~A~]~%" (first x) (second x) (third x)
-                  (and (> samples 0) (format nil "~D/~D" (verify-spu (first x) (fourth x) samples) samples)))))
-      (format t "spu: ~D 32-bit lane maps, ~D covered by SPIR-V operations~%"
-              (length ts) (count-if #'second ts))
-      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts))))))
+      (ldb (byte bits 0) r))))
 
 ;;; ---- the rewrites --------------------------------------------------------------
 
@@ -299,7 +169,7 @@
   (carry-out w a b)
   (b2i (< (wrap w (+ a b)) a)))
 
-;; PowerPC's subtract-from: ~a + b + 1 = b - a (modulo 2^w, for any a)
+;; subtract-from: ~a + b + 1 = b - a (modulo 2^w, for any a)
 (defrewrite complement-add-is-sub (w a b)
   (wrap w (+ (lognot a) b 1))
   (wrap w (- b a)))

@@ -1,12 +1,12 @@
 ;;;; gen.lisp - emitters made from isel plans, at build time.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Nobody writes a guest -> x86-64 translation here. The isel (for the
-;;;; PPU, (ppu-x86-tilings) in src/isel/x86sel.lisp) finds, for each guest
+;;;; Nobody writes a guest -> x86-64 translation here. The isel (a pair's
+;;;; front-end, src/isel/<guest>x86.lisp) finds, for each guest
 ;;;; instruction it can cover, the cheapest plan of x86-64 forms with the
 ;;;; same meaning, checked against the guest semantics, and the field tests
 ;;;; (guards) under which it holds. GEN-EMITTER turns a plan into a run-time
-;;;; function (a guest's glue, ppu.lisp, defines one per plan)
+;;;; function (a guest's pair glue, src/rec/<guest>x86.lisp, defines one per plan)
 ;;;;
 ;;;;   (rec-native/NAME insn emit) -> t, or nil when a guard fails
 ;;;;

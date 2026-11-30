@@ -4,6 +4,6 @@
 (defpackage :isel
   (:use :cl :core)
   (:export
-    #:canon #:lift-immediates #:unify #:spu-matches #:print-spu-matches #:spu-tilings #:print-spu-tilings #:*tile-cost*
-    ;; PPU -> x86-64 (x86sel.lisp), for the recompiler (src/rec)
-    #:ppu-x86-tilings #:ppu-writes #:ppu-guards #:print-ppu-x86 #:plan-ssa))
+    ;; the generic matcher; each pair front-end (<guest><host>.lisp)
+    ;; exports its own entry points
+    #:canon #:lift-immediates #:unify #:*tile-cost* #:plan-ssa))

@@ -11,7 +11,7 @@
 ;;;;                                +code-full+ when the region is full
 ;;;;
 ;;;; Running a block, host-code-run, takes the guest's state, so each guest
-;;;; declares it (ppu.lisp); the C is the same for all (a void *).
+;;;; declares it (the pair glue, ppcx86.lisp); the C is the same for all (a void *).
 
 (in-package :rec)
 

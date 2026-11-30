@@ -1,7 +1,9 @@
-;;;; x86sel.lisp - PPU -> x86-64: covering what a PPU instruction writes with x86-64 forms.
+;;;; ppcx86.lisp - PowerPC -> x86-64: covering what a PPC instruction writes with x86-64 forms.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The same method as SPU -> SPIR-V (tile.lisp), on scalar 64-bit values:
+;;;; The pair front-end of the PowerPC ISA (src/isa/ppc) as a guest and
+;;;; x86-64 (src/isa/x86) as a host, over the generic matcher (match.lisp,
+;;;; tile.lisp, symexec.lisp), on scalar 64-bit values:
 ;;;;
 ;;;;  - a PPU instruction is run symbolically (symexec.lisp) with rc = oe = 0
 ;;;;    and nonzero, distinct register fields; it must write exactly one GPR,
@@ -21,6 +23,11 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; for the recompiler (src/rec/ppcx86.lisp)
+  (export '(ppu-x86-tilings ppu-writes ppu-guards print-ppu-x86))
+
+  ;; the host's memory read is an N-bit value (UWIDTH)
+  (pushnew 'x86-mem *sized-forms*)
 
   (defparameter *x86-flag-names* '("CF" "OF" "SF" "ZF" "PF" "AF" "MVAL"))
 

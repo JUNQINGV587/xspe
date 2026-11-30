@@ -1,5 +1,8 @@
-;;;; ppumap.lisp - the PPU's host register map.
+;;;; ppcx86m.lisp - PowerPC on x86-64: the host register map.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The first half of the PowerPC -> x86-64 pair (the glue is ppcx86.lisp):
+;;;; the register map must be known before emit.lisp loads.
 ;;;;
 ;;;; The fixed map the user asked for (docs/rec.md); a role is a one-line
 ;;;; change here. r9 is the base of guest memory (the unix resolute maps the

@@ -3,14 +3,15 @@
 ;;;;
 ;;;; Matching needs "the new value of rt" as one expression over the inputs,
 ;;;; but semantics are written as programs: local variables (let, setq,
-;;;; psetq), helper macros that write several places (PPU xo-finish writes rt,
-;;;; and XER and CR0 depending on oe and rc), tests on fields. SYMEXEC runs
-;;;; such a program symbolically:
+;;;; psetq), helper macros that write several places (a result register,
+;;;; and flags depending on instruction fields), tests on fields. SYMEXEC
+;;;; runs such a program symbolically:
 ;;;;
 ;;;;  - variables hold expressions; a let binds new cells, setq/psetq update
 ;;;;    them; (setf (:reg x) e) and other places are recorded as writes;
 ;;;;  - a test is folded when it is constant under the ISA's field
-;;;;    assumptions (PPU: rc = oe = 0, register fields nonzero and distinct);
+;;;;    assumptions (*ASSUME*: say, flag fields 0 and register fields nonzero
+;;;;    and distinct);
 ;;;;    otherwise both branches run and a place or variable they leave
 ;;;;    different becomes :unknown (fine for flags the guest never reads);
 ;;;;  - CL macros (when, cond, case, and, or ...) are expanded as they come;

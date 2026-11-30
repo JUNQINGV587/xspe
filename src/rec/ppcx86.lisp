@@ -1,9 +1,10 @@
-;;;; ppu.lisp - the PPU's glue: its emitters, state, step entry and run loops.
+;;;; ppcx86.lisp - PowerPC on x86-64: the emitters, state, step entry and run loops.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Everything here is the PowerPC guest's; the rest of src/rec (the code
-;;;; cache, emission from plans, trampolines, the register map mechanism,
-;;;; blocks) is guest-neutral.
+;;;; The glue of the PowerPC guest (src/isa/ppc) on the x86-64 host, with
+;;;; its register map (ppcx86m.lisp); the rest of src/rec (the code cache,
+;;;; emission from plans, trampolines, the register map mechanism, blocks)
+;;;; is guest-neutral.
 ;;;;
 ;;;; (rec-run cpu stop max) is a drop-in for (ppu-run cpu stop max)
 ;;;; (src/isa/ppc/exec.lisp), with the same contract: run until pc = STOP, an
@@ -13,6 +14,10 @@
 ;;;; interpreter otherwise.
 
 (in-package :rec)
+
+;; the guest's names (its state, decoder and interpreter) in REC
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (use-package :isa.ppc :rec))
 
 ;;; ---- the emitters, from (ppu-x86-tilings) ------------------------------------------
 
