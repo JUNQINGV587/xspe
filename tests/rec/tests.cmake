@@ -3,7 +3,7 @@
 # recompiled runs (the C ctil emits, whose blocks are real x86-64) against
 # golden output (under LPS3_ECL_ORACLE also against ECL, which interprets).
 set(rec_t ${CMAKE_CURRENT_LIST_DIR})
-set(rec_lisp ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL} ${LPS3_REC})
+set(rec_lisp ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${LPS3_REC})
 lps3_eval_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
 lps3_lower_run(rec_diff rec_diff ${rec_lisp} ${rec_t}/diff.lisp)
 
@@ -13,7 +13,7 @@ add_test(NAME rec_disc
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
         "-DDISC=${LPS3_TEST_DISC}"
-        "-DINPUT=${LPS3_CORE};${LPS3_LIB};${LPS3_PPC};${LPS3_SPU};${LPS3_SPIRV};${LPS3_X86};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${LPS3_ISEL};${LPS3_REC};${rec_t}/disc.lisp"
+        "-DINPUT=${LPS3_CORE};${LPS3_LIB};${LPS3_PPC};${LPS3_SPU};${LPS3_SPIRV};${LPS3_X86};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${LPS3_ISEL_CORE};${LPS3_ISEL_SPUSPV};${LPS3_ISEL_PPCX86};${LPS3_REC};${rec_t}/disc.lisp"
         -P ${rec_t}/disc.cmake)
 set_tests_properties(rec_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 600)
 
