@@ -46,7 +46,7 @@
             rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-two-side rsk-flat rsk-targets rsk-alpha-test
             rsk-alpha-func rsk-window-origin rsx-shade-key-hash
             rsx-shade make-rsx-shade rss-sh rss-words rss-key rss-count rss-const-slot rss-const-count
-            rss-sampler-mask rss-failures rss-length
+            rss-sampler-mask rss-failures rss-length rss-harness
             rsx-vp-translate rsx-fp-translate rsx-vp-hash rsx-fp-hash +rsx-vp-params+ +rsx-fp-params+)))
 
 (defconstant +rsx-vp-params+ 512)       ; the vertex parameters' index in the constant bank
@@ -142,7 +142,8 @@
      (loop-index (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
       :type (simple-array (unsigned-byte 32) (4)))
      (loops 0 :type u8)
-     (body-fn 0 :type u32)))
+     (body-fn 0 :type u32)
+     (harness 0 :type u1)))             ; translate for the test harness (a compute shader on buffers)
 (define-rsx-shade)
 
 ;; (rsx-case isa index (name-or-names body...) ... (otherwise ...)): CASE on an
@@ -691,6 +692,7 @@
   (let* ((sh (rss-sh rs)) (f (isa.spirv::sps-iface sh)))
     (setf (rss-failures rs) 0 (rss-sampler-mask rs) 0)
     (isa.spirv::sps-begin sh (gfx-code shade-stage vertex))
+    (setf (isa.spirv::sps-harness sh) (rss-harness rs))
     (dotimes (i 16) (shade-iface-input f i (gfx-code shade-slot attribute) i 0))
     (shade-iface-output f 0 (gfx-code shade-slot position) 0)
     (dotimes (k 15) (shade-iface-output f (+ k 1) (gfx-code shade-slot varying) (+ k 1)))
@@ -826,9 +828,9 @@
            (let ((front (isa.spirv::sps-input sh index)))
              (isa.spirv::sps-sat sh
                                  (if (= (rsk-two-side key) 1)
-                                     (let ((b (isa.spirv:spv-op m OpLoad (isa.spirv::sps-t-bool sh) :new (isa.spirv::sps-input-var sh 14))))
-                                       (isa.spirv::sps-select sh (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4bool sh) :new b b b b)
-                                                              front (isa.spirv::sps-input sh (+ index 14))))
+                                     (isa.spirv::sps-select sh (isa.spirv:spv-op m OpFOrdGreaterThan (isa.spirv::sps-t-v4bool sh) :new
+                                                                                 (isa.spirv::sps-input sh 14) (isa.spirv::sps-splat sh 0.0))
+                                                            front (isa.spirv::sps-input sh (+ index 14)))
                                      front))))
           ((and (>= index 4) (<= index 13))
            (let ((v (isa.spirv::sps-input sh index)))
@@ -1198,6 +1200,7 @@
     (setf (rss-failures rs) 0 (rss-sampler-mask rs) 0 (rss-address rs) address (rss-loops rs) 0)
     (dotimes (d 4) (setf (aref (rss-loop-count rs) d) 0 (aref (rss-loop-index rs) d) 0))
     (isa.spirv::sps-begin sh (gfx-code shade-stage fragment))
+    (setf (isa.spirv::sps-harness sh) (rss-harness rs))
     (shade-iface-input f 0 (gfx-code shade-slot frag-coord) 0 0)
     (shade-iface-input f 1 (gfx-code shade-slot varying) 1 col)
     (shade-iface-input f 2 (gfx-code shade-slot varying) 2 col)

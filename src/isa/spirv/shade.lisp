@@ -40,7 +40,7 @@
   ;; types
   (t-void 0 :type u32) (t-fn 0 :type u32) (t-bool 0 :type u32) (t-f32 0 :type u32) (t-i32 0 :type u32)
   (t-u32 0 :type u32) (t-v2f32 0 :type u32) (t-v3f32 0 :type u32) (t-v4f32 0 :type u32)
-  (t-v4bool 0 :type u32) (t-v4i32 0 :type u32) (t-v2u32 0 :type u32) (t-v2i32 0 :type u32)
+  (t-v4bool 0 :type u32) (t-v4i32 0 :type u32) (t-v2u32 0 :type u32) (t-v2i32 0 :type u32) (t-v3u32 0 :type u32)
   (p-priv-v4f32 0 :type u32) (p-priv-v4i32 0 :type u32) (p-priv-i32 0 :type u32) (p-priv-bool 0 :type u32)
   (p-in-v4f32 0 :type u32) (p-out-v4f32 0 :type u32) (p-in-bool 0 :type u32) (p-out-f32 0 :type u32)
   (p-uni-v4f32 0 :type u32) (p-func-v4f32 0 :type u32)
@@ -86,6 +86,14 @@
   (closed 0 :type u1)
   (fn-open 0 :type u1)
   (clip-capability 0 :type u1)
+  ;; a test harness: the stage runs as a compute shader whose invocation g
+  ;; reads input slot s from d[64 g + s] and writes output slot s to
+  ;; d[64 g + 32 + s] of a storage buffer (set 2, binding 0); a kill sets
+  ;; d[64 g + 63] to 1 and returns. Fragment stages without derivatives or
+  ;; implicit levels can then be compared with a reference interpreter.
+  (harness 0 :type u1)
+  (ssbo 0 :type u32)
+  (gid 0 :type u32)
   (failed 0 :type u1))                  ; something the guest asked for cannot be expressed
 
 (defun sps-clear-module (m)
@@ -112,7 +120,8 @@
   (let ((m (sps-m sh)))
     (sps-clear-module m)
     (shade-iface-reset (sps-iface sh) stage)
-    (setf (sps-stage sh) stage (sps-const-n sh) 0 (sps-closed sh) 0 (sps-clip-capability sh) 0 (sps-failed sh) 0)
+    (setf (sps-stage sh) stage (sps-const-n sh) 0 (sps-closed sh) 0 (sps-clip-capability sh) 0 (sps-failed sh) 0
+          (sps-ssbo sh) 0 (sps-gid sh) 0)
     (dotimes (i 64) (setf (aref (sps-temp sh) i) 0 (aref (sps-temp-mixed sh) i) 0))
     (dotimes (i 2) (setf (aref (sps-cc sh) i) 0 (aref (sps-addr sh) i) 0 (aref (sps-bank-var sh) i) 0))
     (dotimes (i 16) (setf (aref (sps-out sh) i) 0))
@@ -357,6 +366,32 @@
                               (spv-op (sps-m sh) OpConstantComposite (sps-t-v4i32 sh) :new z z z z)))))
   (aref (sps-addr sh) i))
 
+;;; ---- the test harness's storage buffer ------------------------------------------------------------
+
+(defun sps-harness-at (sh offset)
+  "a pointer to vec4 64 g + OFFSET of the harness's storage buffer (g: this invocation)"
+  (declare (type spv-shader sh) (type u32 offset))
+  (let ((m (sps-m sh)))
+    (when (= (sps-ssbo sh) 0)
+      (let* ((rt (spv-op m OpTypeRuntimeArray :new (sps-t-v4f32 sh)))
+             (st (spv-op m OpTypeStruct :new rt))
+             (ptr (spv-op m OpTypePointer :new 'Uniform st))
+             (v3 (spv-op m OpTypeVector :new (sps-t-u32 sh) 3))
+             (pg (spv-op m OpTypePointer :new 'Input v3)))
+        (spv-op m OpDecorate rt 'ArrayStride 16)
+        (spv-op m OpMemberDecorate st 0 'Offset 0)
+        (spv-op m OpDecorate st 'BufferBlock)
+        (setf (sps-ssbo sh) (spv-op-in m :types OpVariable ptr :new 'Uniform)
+              (sps-gid sh) (spv-op-in m :types OpVariable pg :new 'Input))
+        (spv-op m OpDecorate (sps-ssbo sh) 'DescriptorSet 2)
+        (spv-op m OpDecorate (sps-ssbo sh) 'Binding 0)
+        (spv-op m OpDecorate (sps-gid sh) 'BuiltIn 'GlobalInvocationId)
+        (setf (sps-t-v3u32 sh) v3)))
+    (let* ((g (spv-op m OpCompositeExtract (sps-t-u32 sh) :new (spv-op m OpLoad (sps-t-v3u32 sh) :new (sps-gid sh)) 0))
+           (i (spv-op m OpIAdd (sps-t-u32 sh) :new (spv-op m OpIMul (sps-t-u32 sh) :new g (sps-u32 sh 64))
+                      (sps-u32 sh offset))))
+      (spv-op m OpAccessChain (sps-p-uni-v4f32 sh) :new (sps-ssbo sh) (sps-u32 sh 0) i))))
+
 ;;; ---- the interface -------------------------------------------------------------------------------
 
 (defun sps-decorate-slot (sh var kind index interp)
@@ -387,6 +422,10 @@
 (defun sps-input (sh slot)
   "interface input SLOT as a vec4 id (front-facing: 1.0 or -1.0 in every component)"
   (declare (type spv-shader sh) (type u8 slot))
+  (when (= (sps-harness sh) 1)
+    (let ((f (sps-iface sh)))
+      (setf (sif-in-used f) (logior (sif-in-used f) (ash 1 slot))))
+    (return-from sps-input (spv-op (sps-m sh) OpLoad (sps-t-v4f32 sh) :new (sps-harness-at sh slot))))
   (let ((var (sps-input-var sh slot)) (m (sps-m sh)))
     (if (= (aref (sif-in-kind (sps-iface sh)) slot) (gfx-code shade-slot front-facing))
         (let ((b (spv-op m OpLoad (sps-t-bool sh) :new var)))
@@ -429,6 +468,11 @@
 (defun sps-output (sh slot v)
   "interface output SLOT := V (a vec4 id; a scalar slot takes x)"
   (declare (type spv-shader sh) (type u8 slot) (type u32 v))
+  (when (= (sps-harness sh) 1)
+    (let ((f (sps-iface sh)))
+      (setf (sif-out-used f) (logior (sif-out-used f) (ash 1 slot))))
+    (spv-op (sps-m sh) OpStore (sps-harness-at sh (+ 32 slot)) v)
+    (return-from sps-output nil))
   (let* ((kind (aref (sif-out-kind (sps-iface sh)) slot)) (var (sps-output-var sh slot)) (m (sps-m sh)))
     (cond ((= kind (gfx-code shade-slot clip-distance))
            (let ((p (spv-op m OpAccessChain (spv-op m OpTypePointer :new 'Output (sps-t-f32 sh)) :new var
@@ -591,7 +635,10 @@
 
 (defun sps-kill (sh)
   (declare (type spv-shader sh))
-  (spv-op (sps-m sh) OpKill)
+  (if (= (sps-harness sh) 1)
+      (progn (spv-op (sps-m sh) OpStore (sps-harness-at sh 63) (sps-splat sh 1.0))
+             (spv-op (sps-m sh) OpReturn))
+      (spv-op (sps-m sh) OpKill))
   (setf (sps-closed sh) 1 (sif-kills (sps-iface sh)) 1)
   nil)
 
@@ -606,10 +653,13 @@
   (let ((m (sps-m sh)) (frag (= (sps-stage sh) (gfx-code shade-stage fragment))))
     (sps-end-function sh)
     (let ((at (spv-open m :entry OpEntryPoint)))
-      (spv-put m :entry (if frag (spv-enum ExecutionModel Fragment) (spv-enum ExecutionModel Vertex)))
+      (spv-put m :entry (cond ((= (sps-harness sh) 1) (spv-enum ExecutionModel GLCompute))
+                              (frag (spv-enum ExecutionModel Fragment))
+                              (t (spv-enum ExecutionModel Vertex))))
       (spv-put m :entry (sps-main sh))
       (spv-put m :entry #x6E69616D)       ; "main"
       (spv-put m :entry 0)
+      (unless (= (sps-gid sh) 0) (spv-put m :entry (sps-gid sh)))
       (dotimes (i 32) (unless (= (aref (sps-in-var sh) i) 0) (spv-put m :entry (aref (sps-in-var sh) i))))
       (dotimes (i 32)
         (let ((v (aref (sps-out-var sh) i)))
@@ -617,7 +667,9 @@
           (unless (or (= v 0) (dotimes (j i nil) (when (= (aref (sps-out-var sh) j) v) (return t))))
             (spv-put m :entry v))))
       (spv-close m :entry at))
-    (when frag
+    (when (= (sps-harness sh) 1)
+      (spv-op m OpExecutionMode (sps-main sh) 'LocalSize 64 1 1))
+    (when (and frag (= (sps-harness sh) 0))
       (spv-op m OpExecutionMode (sps-main sh) 'OriginUpperLeft)
       (dotimes (i 32)
         (when (and (/= (aref (sps-out-var sh) i) 0)
