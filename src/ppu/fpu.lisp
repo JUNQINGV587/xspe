@@ -189,8 +189,10 @@
   "Floating Negative Multiply-Subtract"
   (neg-result (fp-fma-op cpu sgl (fpr fra) (fpr frc) (negb (fpr frb)) (fpr frb))))
 
-;;; The estimates. The Cell's fres and frsqrte are table lookups (their values
-;;; as a PS3 gives them; the tables as RPCS3 lists them): fres from the 7
+;;; The estimates: Cell-specific (Book I only bounds their error; another
+;;; PowerPC model has its own, a CPU-model variant later). The Cell's fres
+;;; and frsqrte are table lookups (their values as a PS3 gives them; the
+;;; tables as RPCS3 lists them): fres from the 7
 ;;; fraction bits below the leading one, frsqrte from 3 of them and the
 ;;; exponent's parity. Neither sets FR, FI, XX, OX or UX.
 
@@ -310,8 +312,9 @@
                 (set-fpscr-bit +fi+ (bit-at (ppu-fpx cpu) 0))
                 (when (= (bit-at (ppu-fpx cpu) 0) 1) (fp-raise cpu +xx+))))
      (fpscr-summary cpu)
-     ;; fctiw: the Cell sign-extends the word into the high word, which
-     ;; Book I leaves undefined (seen on a PS3: ps3autotests ppu_float_conversion)
+     ;; fctiw, Cell-specific (a CPU-model variant later): the Cell
+     ;; sign-extends the word into the high word, which Book I leaves
+     ;; undefined (seen on a PS3: ps3autotests ppu_float_conversion)
      (setf (fpr frt) (wrap 64 (sext ,width r)))
      (rc-cr1)))
 
