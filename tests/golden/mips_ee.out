@@ -26,6 +26,8 @@ ld                                   123456789ABCDEF0
 ld misaligned                        5
 sd misaligned                        6
 lwu zero-extends                     12345678
+lwr #x200C (whole word)              12345678
+lwr #x200D keeps the high half       AAAAAAAABB123456
 ldr #x200B (bytes B..F)              FFFFFF123456789A
 ldl #x2012 (bytes 10..12)            332211123456789A
 sdl #x2011                           201334455667788

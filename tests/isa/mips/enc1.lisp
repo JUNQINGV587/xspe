@@ -34,7 +34,15 @@
   (let ((isa (mips-model-isa m)) (decode (intern (format nil "~A-DECODE" m) :isa.mips))
         (n 0) (skipped nil))
     (dolist (x *llvm-words1*)
-      (let ((insn (car x)) (ops (butlast (cdr x))) (want (car (last x))))
+      (let* ((insn (car x)) (want (car (last x)))
+             ;; the R5900's mult/multu name rd too: LLVM's r5900 "mult $4,$5"
+             ;; is the same word, rd = 0
+             (ops (if (and (member insn '(mult multu))
+                           (= (length (cdr (insn-asm (find insn (isa-insn-list isa) :key #'insn-name
+                                                            :from-end nil))))
+                              3))
+                      (cons 0 (butlast (cdr x)))
+                      (butlast (cdr x)))))
         (if (not (member insn (isa-insn-list isa) :key #'insn-name))
             (push insn skipped)
             (let ((w (car (mips-assemble m (list (cons insn ops)) 0))))

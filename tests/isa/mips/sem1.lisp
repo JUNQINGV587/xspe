@@ -57,11 +57,11 @@
         (run1 m cpu 'sltiu :rt 10 :rs 1 :imm #xFFFF) (want m "sltiu max < max" (r 10) 0)
         ;; multiply (the R3000A's encodings) and divide
         (when (has m 'mult)
-          (run1 m cpu 'mult :rs 1 :rt 2) (want m "mult -1 * 5: lo" (mips-lo cpu) #xFFFFFFFB)
-          (want m "mult -1 * 5: hi" (mips-hi cpu) #xFFFFFFFF)
+          (run1 m cpu 'mult :rs 1 :rt 2) (want m "mult -1 * 5: lo" (mips-lo cpu) (w32 #xFFFFFFFB))
+          (want m "mult -1 * 5: hi" (mips-hi cpu) (w32 #xFFFFFFFF))
           (run1 m cpu 'mult :rs 4 :rt 4) (want m "mult -2^31 * -2^31: hi" (mips-hi cpu) #x40000000)
           (want m "mult -2^31 * -2^31: lo" (mips-lo cpu) 0)
-          (run1 m cpu 'multu :rs 1 :rt 2) (want m "multu #xFFFFFFFF * 5: lo" (mips-lo cpu) #xFFFFFFFB)
+          (run1 m cpu 'multu :rs 1 :rt 2) (want m "multu #xFFFFFFFF * 5: lo" (mips-lo cpu) (w32 #xFFFFFFFB))
           (want m "multu #xFFFFFFFF * 5: hi" (mips-hi cpu) 4))
         (run1 m cpu 'div :rs 7 :rt 2) (want m "div -7 / 5: lo" (mips-lo cpu) (w32 -1))
         (want m "div -7 / 5: hi" (mips-hi cpu) (w32 -2))
@@ -100,7 +100,11 @@
         (run1 m cpu 'lwl :rt 13 :rs 9 :imm 3) (want m "lwl +3: whole word" (loaded 13) #x7FFF0180)
         (when (has m 'lwr)
           (run1 m cpu 'lwr :rt 13 :rs 9 :imm 0) (want m "lwr +0: whole word" (loaded 13) #x7FFF0180)
+          ;; rt as before each (the R5900's loads land at once; on a partial lwr it
+          ;; keeps the high half, which is AABBCCDD's sign extension)
+          (setr 13 (w32 #xAABBCCDD))
           (run1 m cpu 'lwr :rt 13 :rs 9 :imm 1) (want m "lwr +1: lower 24 bits" (loaded 13) (w32 #xAA7FFF01))
+          (setr 13 (w32 #xAABBCCDD))
           (run1 m cpu 'lwr :rt 13 :rs 9 :imm 7) (want m "lwr +7: lower 8 bits" (loaded 13) (w32 #xAABBCC44)))
         ;; stores
         (setmem #x3010 '(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0))

@@ -1,7 +1,9 @@
-r3000a: encodings 152, with semantics 21
+r3000a: encodings 174, with semantics 114
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
+  addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
   addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
+  sub      000000 rs:5 rt:5 rd:5 00000100010 sub rd rs rt
   subu     000000 rs:5 rt:5 rd:5 00000100011 subu rd rs rt
   and      000000 rs:5 rt:5 rd:5 00000100100 and rd rs rt
   or       000000 rs:5 rt:5 rd:5 00000100101 or rd rs rt
@@ -9,21 +11,114 @@ r3000a: encodings 152, with semantics 21
   nor      000000 rs:5 rt:5 rd:5 00000100111 nor rd rs rt
   andi     001100 rs:5 rt:5 imm:16 andi rt rs imm
   ori      001101 rs:5 rt:5 imm:16 ori rt rs imm
+  xori     001110 rs:5 rt:5 imm:16 xori rt rs imm
   lui      00111100000 rt:5 imm:16 lui rt imm
   sll      00000000000 rt:5 rd:5 sa:5 000000 sll rd rt sa
+  srl      00000000000 rt:5 rd:5 sa:5 000010 srl rd rt sa
+  sra      00000000000 rt:5 rd:5 sa:5 000011 sra rd rt sa
+  sllv     000000 rs:5 rt:5 rd:5 00000000100 sllv rd rt rs
+  srlv     000000 rs:5 rt:5 rd:5 00000000110 srlv rd rt rs
+  srav     000000 rs:5 rt:5 rd:5 00000000111 srav rd rt rs
   slt      000000 rs:5 rt:5 rd:5 00000101010 slt rd rs rt
   sltu     000000 rs:5 rt:5 rd:5 00000101011 sltu rd rs rt
+  slti     001010 rs:5 rt:5 imm:16 slti rt rs (simm imm)
+  sltiu    001011 rs:5 rt:5 imm:16 sltiu rt rs (simm imm)
+  mult     000000 rs:5 rt:5 0000000000011000 mult rs rt
+  multu    000000 rs:5 rt:5 0000000000011001 multu rs rt
+  div      000000 rs:5 rt:5 0000000000011010 div rs rt
+  divu     000000 rs:5 rt:5 0000000000011011 divu rs rt
+  mfhi     0000000000000000 rd:5 00000010000 mfhi rd
+  mflo     0000000000000000 rd:5 00000010010 mflo rd
+  mthi     000000 rs:5 000000000000000010001 mthi rs
+  mtlo     000000 rs:5 000000000000000010011 mtlo rs
+  lb       100000 rs:5 rt:5 imm:16 lb rt (simm imm) rs
+  lbu      100100 rs:5 rt:5 imm:16 lbu rt (simm imm) rs
+  lh       100001 rs:5 rt:5 imm:16 lh rt (simm imm) rs
+  lhu      100101 rs:5 rt:5 imm:16 lhu rt (simm imm) rs
   lw       100011 rs:5 rt:5 imm:16 lw rt (simm imm) rs
+  lwl      100010 rs:5 rt:5 imm:16 lwl rt (simm imm) rs
+  lwr      100110 rs:5 rt:5 imm:16 lwr rt (simm imm) rs
+  sb       101000 rs:5 rt:5 imm:16 sb rt (simm imm) rs
+  sh       101001 rs:5 rt:5 imm:16 sh rt (simm imm) rs
   sw       101011 rs:5 rt:5 imm:16 sw rt (simm imm) rs
+  swl      101010 rs:5 rt:5 imm:16 swl rt (simm imm) rs
+  swr      101110 rs:5 rt:5 imm:16 swr rt (simm imm) rs
   beq      000100 rs:5 rt:5 offset:16 beq rs rt (b-rel offset)
   bne      000101 rs:5 rt:5 offset:16 bne rs rt (b-rel offset)
+  blez     000110 rs:5 00000 offset:16 blez rs (b-rel offset)
+  bgtz     000111 rs:5 00000 offset:16 bgtz rs (b-rel offset)
+  bltz     000001 rs:5 00000 offset:16 bltz rs (b-rel offset)
+  bgez     000001 rs:5 00001 offset:16 bgez rs (b-rel offset)
+  bltzal   000001 rs:5 10000 offset:16 bltzal rs (b-rel offset)
+  bgezal   000001 rs:5 10001 offset:16 bgezal rs (b-rel offset)
   j        000010 target:26 j (j-abs target)
   jal      000011 target:26 jal (j-abs target)
   jr       000000 rs:5 000000000000000001000 jr rs
-r5900: encodings 439, with semantics 385
+  jalr     000000 rs:5 00000 rd:5 00000001001 jalr rd rs
+  syscall  000000 code:20 001100 syscall code
+  break    000000 code:10 code2:10 001101 break code code2
+  mfc0     01000000000 rt:5 rd:5 00000000000 mfc0 rt rd
+  mtc0     01000000100 rt:5 rd:5 00000000000 mtc0 rt rd
+  rfe      01000010000000000000000000010000 rfe
+  lwc0     110000 rs:5 rt:5 imm:16 lwc0 rt (simm imm) rs
+  swc0     111000 rs:5 rt:5 imm:16 swc0 rt (simm imm) rs
+  bc0f     0100000100000000 offset:16 bc0f (b-rel offset)
+  bc0t     0100000100000001 offset:16 bc0t (b-rel offset)
+  mfc1     01000100000 rt:5 fs:5 00000000000 
+  mtc1     01000100100 rt:5 fs:5 00000000000 
+  cfc1     01000100010 rt:5 rd:5 00000000000 
+  ctc1     01000100110 rt:5 rd:5 00000000000 
+  bc1f     0100010100000000 offset:16 
+  bc1t     0100010100000001 offset:16 
+  lwc1     110001 rs:5 ft:5 imm:16 
+  swc1     111001 rs:5 ft:5 imm:16 
+  c1       0100011 cofun:25 
+  mfc3     01001100000 rt:5 rd:5 00000000000 
+  mtc3     01001100100 rt:5 rd:5 00000000000 
+  cfc3     01001100010 rt:5 rd:5 00000000000 
+  ctc3     01001100110 rt:5 rd:5 00000000000 
+  bc3f     0100110100000000 offset:16 
+  bc3t     0100110100000001 offset:16 
+  lwc3     110011 rs:5 rt:5 imm:16 
+  swc3     111011 rs:5 rt:5 imm:16 
+  c3       0100111 cofun:25 
+  mfc2     01001000000 rt:5 rd:5 00000000000 mfc2 rt rd
+  cfc2     01001000010 rt:5 rd:5 00000000000 cfc2 rt rd
+  mtc2     01001000100 rt:5 rd:5 00000000000 mtc2 rt rd
+  ctc2     01001000110 rt:5 rd:5 00000000000 ctc2 rt rd
+  lwc2     110010 rs:5 rt:5 imm:16 lwc2 rt (simm imm) rs
+  swc2     111010 rs:5 rt:5 imm:16 swc2 rt (simm imm) rs
+  bc2f     0100100100000000 offset:16 bc2f (b-rel offset)
+  bc2t     0100100100000001 offset:16 bc2t (b-rel offset)
+  rtps     0100101 ..... sf:1 ...... .. lm:1 .... 000001 rtps sf lm
+  rtpt     0100101 ..... sf:1 ...... .. lm:1 .... 110000 rtpt sf lm
+  nclip    0100101 ..... sf:1 ...... .. lm:1 .... 000110 nclip sf lm
+  avsz3    0100101 ..... sf:1 ...... .. lm:1 .... 101101 avsz3 sf lm
+  avsz4    0100101 ..... sf:1 ...... .. lm:1 .... 101110 avsz4 sf lm
+  mvmva    0100101 ..... sf:1 mx:2 v:2 cv:2 .. lm:1 .... 010010 mvmva sf mx v cv lm
+  sqr      0100101 ..... sf:1 ...... .. lm:1 .... 101000 sqr sf lm
+  op       0100101 ..... sf:1 ...... .. lm:1 .... 001100 op sf lm
+  gpf      0100101 ..... sf:1 ...... .. lm:1 .... 111101 gpf sf lm
+  gpl      0100101 ..... sf:1 ...... .. lm:1 .... 111110 gpl sf lm
+  dpcs     0100101 ..... sf:1 ...... .. lm:1 .... 010000 dpcs sf lm
+  dpct     0100101 ..... sf:1 ...... .. lm:1 .... 101010 dpct sf lm
+  intpl    0100101 ..... sf:1 ...... .. lm:1 .... 010001 intpl sf lm
+  dcpl     0100101 ..... sf:1 ...... .. lm:1 .... 101001 dcpl sf lm
+  ncs      0100101 ..... sf:1 ...... .. lm:1 .... 011110 ncs sf lm
+  nct      0100101 ..... sf:1 ...... .. lm:1 .... 100000 nct sf lm
+  nccs     0100101 ..... sf:1 ...... .. lm:1 .... 011011 nccs sf lm
+  ncct     0100101 ..... sf:1 ...... .. lm:1 .... 111111 ncct sf lm
+  ncds     0100101 ..... sf:1 ...... .. lm:1 .... 010011 ncds sf lm
+  ncdt     0100101 ..... sf:1 ...... .. lm:1 .... 010110 ncdt sf lm
+  cc       0100101 ..... sf:1 ...... .. lm:1 .... 011100 cc sf lm
+  cdp      0100101 ..... sf:1 ...... .. lm:1 .... 010100 cdp sf lm
+  c2       0100101 cofun:25 c2 cofun
+r5900: encodings 439, with semantics 418
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
+  addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
   addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
+  sub      000000 rs:5 rt:5 rd:5 00000100010 sub rd rs rt
   subu     000000 rs:5 rt:5 rd:5 00000100011 subu rd rs rt
   and      000000 rs:5 rt:5 rd:5 00000100100 and rd rs rt
   or       000000 rs:5 rt:5 rd:5 00000100101 or rd rs rt
@@ -31,17 +126,48 @@ r5900: encodings 439, with semantics 385
   nor      000000 rs:5 rt:5 rd:5 00000100111 nor rd rs rt
   andi     001100 rs:5 rt:5 imm:16 andi rt rs imm
   ori      001101 rs:5 rt:5 imm:16 ori rt rs imm
+  xori     001110 rs:5 rt:5 imm:16 xori rt rs imm
   lui      00111100000 rt:5 imm:16 lui rt imm
   sll      00000000000 rt:5 rd:5 sa:5 000000 sll rd rt sa
+  srl      00000000000 rt:5 rd:5 sa:5 000010 srl rd rt sa
+  sra      00000000000 rt:5 rd:5 sa:5 000011 sra rd rt sa
+  sllv     000000 rs:5 rt:5 rd:5 00000000100 sllv rd rt rs
+  srlv     000000 rs:5 rt:5 rd:5 00000000110 srlv rd rt rs
+  srav     000000 rs:5 rt:5 rd:5 00000000111 srav rd rt rs
   slt      000000 rs:5 rt:5 rd:5 00000101010 slt rd rs rt
   sltu     000000 rs:5 rt:5 rd:5 00000101011 sltu rd rs rt
+  slti     001010 rs:5 rt:5 imm:16 slti rt rs (simm imm)
+  sltiu    001011 rs:5 rt:5 imm:16 sltiu rt rs (simm imm)
+  mfhi     0000000000000000 rd:5 00000010000 mfhi rd
+  mflo     0000000000000000 rd:5 00000010010 mflo rd
+  mthi     000000 rs:5 000000000000000010001 mthi rs
+  mtlo     000000 rs:5 000000000000000010011 mtlo rs
+  lb       100000 rs:5 rt:5 imm:16 lb rt (simm imm) rs
+  lbu      100100 rs:5 rt:5 imm:16 lbu rt (simm imm) rs
+  lh       100001 rs:5 rt:5 imm:16 lh rt (simm imm) rs
+  lhu      100101 rs:5 rt:5 imm:16 lhu rt (simm imm) rs
   lw       100011 rs:5 rt:5 imm:16 lw rt (simm imm) rs
+  lwl      100010 rs:5 rt:5 imm:16 lwl rt (simm imm) rs
+  lwr      100110 rs:5 rt:5 imm:16 lwr rt (simm imm) rs
+  sb       101000 rs:5 rt:5 imm:16 sb rt (simm imm) rs
+  sh       101001 rs:5 rt:5 imm:16 sh rt (simm imm) rs
   sw       101011 rs:5 rt:5 imm:16 sw rt (simm imm) rs
+  swl      101010 rs:5 rt:5 imm:16 swl rt (simm imm) rs
+  swr      101110 rs:5 rt:5 imm:16 swr rt (simm imm) rs
   beq      000100 rs:5 rt:5 offset:16 beq rs rt (b-rel offset)
   bne      000101 rs:5 rt:5 offset:16 bne rs rt (b-rel offset)
+  blez     000110 rs:5 00000 offset:16 blez rs (b-rel offset)
+  bgtz     000111 rs:5 00000 offset:16 bgtz rs (b-rel offset)
+  bltz     000001 rs:5 00000 offset:16 bltz rs (b-rel offset)
+  bgez     000001 rs:5 00001 offset:16 bgez rs (b-rel offset)
+  bltzal   000001 rs:5 10000 offset:16 bltzal rs (b-rel offset)
+  bgezal   000001 rs:5 10001 offset:16 bgezal rs (b-rel offset)
   j        000010 target:26 j (j-abs target)
   jal      000011 target:26 jal (j-abs target)
   jr       000000 rs:5 000000000000000001000 jr rs
+  jalr     000000 rs:5 00000 rd:5 00000001001 jalr rd rs
+  syscall  000000 code:20 001100 syscall code
+  break    000000 code:10 code2:10 001101 break code code2
   dadd     000000 rs:5 rt:5 rd:5 00000101100 dadd rd rs rt
   daddu    000000 rs:5 rt:5 rd:5 00000101101 daddu rd rs rt
   daddi    011000 rs:5 rt:5 imm:16 daddi rt rs (simm imm)
@@ -410,7 +536,7 @@ r3000a assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026
 r3000a encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r5900 assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r5900 encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
-r3000a round trips: 420
-r5900 round trips: 7700
+r3000a round trips: 2276, decoded as another instruction with the word: 4
+r5900 round trips: 8358, decoded as another instruction with the word: 2
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]

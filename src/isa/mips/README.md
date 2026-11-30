@@ -40,6 +40,13 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `mips1.lisp` | MIPS I semantics, for every model, quoting [MIPSIV] and [PSXSPX] |
 | `cop0r3k.lisp` | the R3000A's coprocessor 0 (mfc0, mtc0, rfe, the absent coprocessors 1 and 3), `r3000a-take-exception`, `r3000a-interrupt`, `r3000a-sys-step`/`-run`, `r3000a-reset` (loaded when `r3000a` is a model) |
 | `gte.lisp` | the R3000A's coprocessor 2, the PS1's GTE: registers, moves, the 22 commands and their encodings (loaded when `r3000a` is a model) |
+| `mips3.lisp` | the R5900's MIPS II/III/IV: 64-bit arithmetic and shifts, ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz, sync, pref, cache [MIPSIV] |
+| `ee.lisp` | the R5900's own: 3-operand mult/multu, div/divu, madd/maddu, pipeline 1 (mult1 ... mtlo1 on hi1/lo1), SA (mfsa, mtsa, mtsab, mtsah), lq/sq; `gprq`/`set-gprq` (128-bit GPRs) [EECORE] [EEUM] |
+| `cop0.lisp` | the R5900's COP0: mfc0/mtc0, the debug and counter moves, eret, ei/di, bc0*, the TLB instructions; `r5900-take-exception`, `r5900-take-level2`, `r5900-interrupt-p`, `r5900-take-interrupt`, `r5900-reset-cop0` [EEUM] |
+| `mmi.lisp` | the multimedia instructions (all of the table's) on 128-bit GPRs, HI and LO; lane order stated [EECORE] |
+| `eefloat.lisp` | the EE's single precision on bits (no Inf/NaN/denormals, truncation, +-MAX), for the FPU and VU0 |
+| `fpu.lisp` | the R5900's FPU (COP1): moves, arithmetic, ACC, compares, conversions, bc1*, FCR31's flags |
+| `vu0.lisp` | VU0 in macro mode (COP2): every macro instruction of the table, the flags, VU0 data memory, the EE's moves [VUUM] |
 | `exec.lisp` | per model `M-execute`, `M-decode`, `M-step`, `M-run` (and `M-execute-w` for the load delay); `mips-fetch`, `mips-reset` |
 | `enc.lisp` | per model `(M-enc/<name> field...)` (fields MSB first), `mips-emit32` |
 | `asm.lisp` | `(mips-assemble model program origin)`, `mips-load-program` |
@@ -93,25 +100,13 @@ unused instruction fields: the decoder takes binutils' encodings, which
 require them zero, while the R3000A ignores them ([PSXSPX] "Illegal
 Opcodes"; compiled code has them zero, the Vib-Ribbon executable has none
 set).
-| `mips1.lisp` | MIPS I semantics, for every model, quoting [MIPSIV] |
-| `mips3.lisp` | the R5900's MIPS II/III/IV: 64-bit arithmetic and shifts, ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz, sync, pref, cache [MIPSIV] |
-| `ee.lisp` | the R5900's own: 3-operand mult/multu, div/divu, madd/maddu, pipeline 1 (mult1 ... mtlo1 on hi1/lo1), SA (mfsa, mtsa, mtsab, mtsah), lq/sq; `gprq`/`set-gprq` (128-bit GPRs) [EECORE] [EEUM] |
-| `cop0.lisp` | the R5900's COP0: mfc0/mtc0, the debug and counter moves, eret, ei/di, bc0*, the TLB instructions; `r5900-take-exception`, `r5900-take-level2`, `r5900-interrupt-p`, `r5900-take-interrupt`, `r5900-reset-cop0` [EEUM] |
-| `mmi.lisp` | the multimedia instructions (all of the table's) on 128-bit GPRs, HI and LO; lane order stated [EECORE] |
-| `eefloat.lisp` | the EE's single precision on bits (no Inf/NaN/denormals, truncation, +-MAX), for the FPU and VU0 |
-| `fpu.lisp` | the R5900's FPU (COP1): moves, arithmetic, ACC, compares, conversions, bc1*, FCR31's flags |
-| `vu0.lisp` | VU0 in macro mode (COP2): every macro instruction of the table, the flags, VU0 data memory, the EE's moves [VUUM] |
-| `exec.lisp` | per model `M-execute`, `M-decode`, `M-step`, `M-run`; `mips-fetch`, `mips-reset` |
-| `enc.lisp` | per model `(M-enc/<name> field...)` (fields MSB first), `mips-emit32` |
-| `asm.lisp` | `(mips-assemble model program origin)`, `mips-load-program` |
 
-## Coverage
+## The R5900 (the PS2's EE core)
 
-* **R3000A**: what `mips1.lisp` has (the rest of MIPS I, its COP0 and the
-  GTE are the PS1's files).
-* **R5900**: every encoding of its table (binutils' `INSN_5900` set plus
-  MIPS III) has semantics except the MIPS I ones `mips1.lisp` does not yet
-  have (they apply to both models), and what the EE does not implement
+* **Coverage**: every encoding of its table (binutils' `INSN_5900` set plus
+  MIPS III) has semantics (MIPS I from `mips1.lisp`, shared with the
+  R3000A; its own `lwr`, which keeps the high half on a partial load)
+  except what the EE does not implement
   although binutils lists it for the R5900: the double and long FPU
   formats (`ceil/floor/round/trunc.l.*`, `cvt.d.l`, `cvt.l.*`,
   `cvt.s.l`), `floor/round.w.s`, `wait`, `cfc0`/`ctc0`, `jalx`, and the

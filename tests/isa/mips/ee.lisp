@@ -61,6 +61,11 @@
     (ee-run cpu 'ld :rs 8 :rt 9 :imm 4) (ee-want "ld misaligned" (mips-exc cpu) +exc-adel+)
     (ee-run cpu 'sd :rs 8 :rt 4 :imm 4) (ee-want "sd misaligned" (mips-exc cpu) +exc-ades+)
     (ee-run cpu 'lwu :rs 8 :rt 9 :imm 12) (ee-want "lwu zero-extends" (r 9) #x12345678)
+    ;; lwr: the whole word sign-extended at byte 0, else the high 32 bits kept
+    (setr 9 #x-5555555544444445)            ; #xAAAAAAAABBBBBBBB
+    (ee-run cpu 'lwr :rs 8 :rt 9 :imm 12) (ee-want "lwr #x200C (whole word)" (r 9) #x12345678)
+    (setr 9 #x-5555555544444445)
+    (ee-run cpu 'lwr :rs 8 :rt 9 :imm 13) (ee-want "lwr #x200D keeps the high half" (r 9) #xAAAAAAAABB123456)
     ;; ldl/ldr: the unaligned doubleword at #x200B = bytes 0B..12 (#x2010 is zero)
     (mem-write 64 #x2010 #x1122334455667788)  ; big-endian write: byte #x2010 = #x11
     (setr 9 -1)

@@ -115,6 +115,7 @@
 (defconstant +exc-ades+ 6)              ; AdES, 5: a misaligned store
 (defconstant +exc-trap+ 7)              ; Tr, 13 (MIPS II on)
 (defconstant +exc-cpu+ 8)               ; CpU, 11: a coprocessor unusable
+(defconstant +exc-interrupt+ 9)         ; Int, 0: taken by a model's interrupt check
 
 ;;; ---- registers -------------------------------------------------------------------
 

@@ -57,7 +57,7 @@
 (in-package :isa.mips)
 
 ;; an interrupt, for the exception entry (mips-exc code; the others are in state.lisp)
-(defconstant +exc-interrupt+ 9)
+
 
 (defconstant +cop0-sr+ 12)
 (defconstant +cop0-cause+ 13)

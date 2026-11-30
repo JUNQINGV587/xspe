@@ -81,9 +81,16 @@
   ;; ---- traps ---------------------------------------------------------------------
 
   (defun raise-form-p (x)
-    "(setf (mips-exc cpu) code): RAISE, canonical"
-    (and (consp x) (eq (car x) 'setf) (= (length x) 3)
-         (consp (second x)) (string= (symbol-name (car (second x))) "MIPS-EXC")))
+    "(setf (mips-exc cpu) code): RAISE, canonical; or a PROGN of state writes
+     ending in one (RAISE-ADDRESS, mips1.lisp: BadVAddr, then the
+     exception): what the exception records happens only when it is
+     raised, so it belongs to the trap, not to the instruction's result"
+    (and (consp x)
+         (or (and (eq (car x) 'setf) (= (length x) 3)
+                  (consp (second x)) (string= (symbol-name (car (second x))) "MIPS-EXC"))
+             (and (eq (car x) 'progn) (cdr x)
+                  (raise-form-p (car (last x)))
+                  (every (lambda (y) (and (consp y) (eq (car y) 'setf))) (butlast (cdr x)))))))
 
   (defun mips-trap (test)
     "a marker: symexec records the call (with TEST over the instruction's

@@ -321,14 +321,12 @@ code is never translated or copied. Cite the file and the commit.
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
   expects, an assembler written apart from riscv-opcodes. Likewise
   `--triple=mipsel -mcpu=mips1` and `--triple=mips64el -mcpu=r5900` for the
-  MIPS words of tests/isa/mips/enc.lisp, enc1.lisp and gte.lisp, apart from
-  binutils (LLVM's r5900 has MIPS III but not the EE's own instructions;
+  MIPS words of tests/isa/mips/enc.lisp, enc1.lisp, gte.lisp and eeenc.lisp,
+  apart from binutils (the R5900's MIPS III; movn/movz with `-mcpu=mips4`,
+  which LLVM's r5900 does not enable). LLVM's r5900 has MIPS III but not the
+  EE's own instructions: those are checked against [PCSX2]'s decode tables;
   its mips1 has no rfe, cfc2, ctc2, bc2f, bc2t: those are checked against
-  [PSXSPX]'s encoding table).
-  MIPS words of tests/isa/mips/enc.lisp and eeenc.lisp (the R5900's MIPS
-  III; movn/movz with `-mcpu=mips4`, which LLVM's r5900 does not enable),
-  apart from binutils (LLVM's r5900 has MIPS III but not the EE's own
-  instructions: those are checked against [PCSX2]'s decode tables).
+  [PSXSPX]'s encoding table.
 
 ## Measurements
 

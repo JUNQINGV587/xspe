@@ -186,7 +186,7 @@
 ;; R3000A gives [PSXSPX]: "div 0..+7FFFFFFFh 0 --> Hi=Rs Lo=-1", "div
 ;; -80000000h..-1 0 --> Rs, +1", "div -80000000h -1 --> 0, -80000000h" (no
 ;; exception).
-(defmips div (:asm "div" rs rt) (:doc "Divide Word")
+(defmips div (:only :r3000a) (:asm "div" rs rt) (:doc "Divide Word")
   (let ((n (sext 32 (gpr rs))) (d (sext 32 (gpr rt))))
     (cond ((= d 0)
            (setf (lo) (reg32 (if (< n 0) 1 -1)) (hi) (reg32 n)))
@@ -197,7 +197,7 @@
              (setf (lo) (reg32 q) (hi) (reg32 (- n (* q d)))))))))
 
 ;; DIVU: the same, unsigned; by zero [PSXSPX]: "divu 0..FFFFFFFFh 0 --> Rs FFFFFFFFh"
-(defmips divu (:asm "divu" rs rt) (:doc "Divide Unsigned Word")
+(defmips divu (:only :r3000a) (:asm "divu" rs rt) (:doc "Divide Unsigned Word")
   (let ((n (wrap 32 (gpr rs))) (d (wrap 32 (gpr rt))))
     (if (= d 0)
         (setf (lo) (reg32 #xFFFFFFFF) (hi) (reg32 n))
@@ -272,6 +272,16 @@
   (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (m (mips-load 32 (wrap 32 (- a b)))))
     (set-gpr-load rt (reg32 (logior (ash m (- (* 8 b)))
                                     (logand (gpr-inflight rt) (wrap 32 (ash #xFFFFFF00 (- 24 (* 8 b))))))))))
+
+;; LWR on a 64-bit CPU ([MIPSIV] LWR, PCSX2's interpreter [PCSX2]): the
+;; merged word is sign-extended when the whole word was loaded (byte 0);
+;; otherwise only the low 32 bits change and the high 32 keep their value.
+(defmips lwr (:only :r5900) (:asm "lwr" rt (simm imm) rs) (:doc "Load Word Right")
+  (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (m (mips-load 32 (wrap 32 (- a b))))
+         (w (logior (ash m (- (* 8 b))) (logand (gpr rt) (wrap 32 (ash #xFFFFFF00 (- 24 (* 8 b))))))))
+    (if (= b 0)
+        (set-gpr rt (wrap 64 (sext 32 w)))
+        (set-gpr rt (logior (logand (gpr rt) #xFFFFFFFF00000000) (wrap 32 w))))))
 
 ;;; ---- stores ([MIPSIV] SB SH SW SWL SWR) ------------------------------------------
 
