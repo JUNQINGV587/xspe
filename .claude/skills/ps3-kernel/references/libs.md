@@ -136,8 +136,8 @@ host (`host-pad-*`, the sdl3 resolute later).
   Errors use the LV2 codes (`CELL_ENOENT`, `EBADF`, `EISDIR`, ...).
 * Disc files are read-only (`EROFS` on write). Games open many files at once (fd limit:
   lisp-ps3 64).
-* lisp-ps3 sandboxes paths under the host root (`$LPS3_FS_ROOT`, default `./lps3-fs`;
-  `/dev_bdvd` from `$LPS3_BDVD`, `/app_home` from `$LPS3_APP_HOME`), rejecting `..`
+* lisp-ps3 sandboxes paths under the host root (`$KIT_FS_ROOT`, default `./kit-fs`;
+  `/dev_bdvd` from `$KIT_BDVD`, `/app_home` from `$KIT_APP_HOME`), rejecting `..`
   escapes. SDATA and AIO are TODO.
 
 ## 7. cellGame, cellSysCache, cellDiscGame

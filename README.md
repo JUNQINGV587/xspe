@@ -4,25 +4,32 @@
   <b>The lisp-ps3 mascot</b>
 </p>
 
-A PlayStation 3 emulator whose whole machine is written down as one large
+A kit for emulators whose whole machine is written down as one large
 behaviour description in Common Lisp (`src/`), and lowered to C99 at build
-time by **ctil**, the Clisp TranspILer (`tools/ctil/`).
+time by **ctil**, the Clisp TranspILer (`tools/ctil/`). Its first machine is
+the PlayStation 3 (hence the name); every ISA is described once, from its
+specification, and plays guest or host as a build chooses.
 
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
 ```
 
+A build picks a machine, a CPU host and a GPU host, and the CPU models:
+`-DLPS3_MACHINE=ps3 -DLPS3_HOST=x86 -DLPS3_GPU=vk -DLPS3_PPC_MODEL=cell
+-DLPS3_COST_CPU=znver4` are the defaults ([docs/design.md](docs/design.md)).
+
 ## Contents
 
 | Document | What it covers |
 |---|---|
-| [docs/design.md](docs/design.md) | Goals, decisions, repository layout |
+| [docs/design.md](docs/design.md) | Goals, decisions, guests, hosts and machines, repository layout |
 | [docs/lisp.md](docs/lisp.md) | Writing the description: the static subset, the core vocabulary, ISAs |
 | [docs/ctil.md](docs/ctil.md) | The transpiler: reader, evaluator, lowering, resolutes |
-| [docs/isel.md](docs/isel.md) | Guest to host translation: PPU to x86-64, SPU to SPIR-V |
-| [docs/rec.md](docs/rec.md) | The PPU recompiler: x86-64 code from the isel plans, register map, trampolines, code cache |
+| [docs/isel.md](docs/isel.md) | Guest to host translation: the generic matcher, the pairs PowerPC to x86-64 and SPU to SPIR-V |
+| [docs/rec.md](docs/rec.md) | The recompiler: x86-64 code from the isel plans, register map, trampolines, code cache |
 | [docs/cost.md](docs/cost.md) | Cost models of the host ISAs (from ucas), chosen at build time |
 | [docs/tests.md](docs/tests.md) | Tests, ECL as the reference, generated files |
+| `src/isa/*/README.md`, `src/sys/ps3/*/README.md`, `src/present/README.md` | Each ISA, the PS3's firmware and loader, the presenter |
 | [.claude/skills/](.claude/skills/) | Claude Code skills for the RSX (`ps3-rsx`), the PPU (`ps3-ppc`) and LV2/HLE (`ps3-kernel`) |
 
 Licence: GPL-3.0-or-later ([COPYING](COPYING)).

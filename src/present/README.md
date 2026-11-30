@@ -4,7 +4,8 @@ The presenter turns what the RSX does (`src/isa/rsx`) into Vulkan commands
 recorded with the emitter of `src/isa/vk`, and shows each flipped frame
 in an SDL3 window or offscreen. It is the RSX's consumer: the RSX calls
 `(rsx-event rsx kind)` after each clear, draw and flip
-(`src/isa/rsx/state.lisp`), and this area defines that function again.
+(`src/isa/rsx/state.lisp`), and the PS3 machine defines that function
+again over the presenter (`src/sys/ps3/present.lisp`).
 
 Package `PRESENT` (uses `CL`, `CORE`, `ISA.RSX`, `ISA.VK`; the
 SPIR-V builder of `ISA.SPIRV` by qualified names). It loads after the
@@ -17,7 +18,7 @@ RSX (the HLE's `*gcm-rsx*`, or a test's) gets it presented once
 | `package.lisp` | the package and its exports |
 | `hosts.lisp` | the device layer as `defhost`s (`host-vkp-*`): open, images, upload buffer, frames, pixels, dump |
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time |
-| `frame.lisp` | the presenter: frames, renderings, clears, draws, flips; `rsx-event` |
+| `frame.lisp` | the presenter: frames, renderings, clears, draws, flips (`present-clear`, `present-draw`, `present-flip`) |
 
 ## Using it
 
@@ -30,8 +31,8 @@ RSX (the HLE's `*gcm-rsx*`, or a test's) gets it presented once
 (present-close)
 ```
 
-`LPS3_PRESENT_DUMP=<dir>` makes the device layer write every offscreen
-frame as `<dir>/frame-NNNNN.ppm`; `LPS3_VK_DEVICE=<n>` picks a physical
+`KIT_PRESENT_DUMP=<dir>` makes the device layer write every offscreen
+frame as `<dir>/frame-NNNNN.ppm`; `KIT_VK_DEVICE=<n>` picks a physical
 device (default: the first discrete GPU).
 
 ## What an event becomes
@@ -100,7 +101,7 @@ images, the upload buffer, an empty pipeline layout, and showing a frame:
 * offscreen: the image is blitted to an RGBA8 image, copied to a
   host-visible buffer and waited for; `host-vkp-pixel` and
   `host-vkp-dump` read it;
-* window (built with `-DLPS3_HAVE_SDL3` and `tools/ctil/resolute/sdl3`):
+* window (built with `-DCTIL_HAVE_SDL3` and `tools/ctil/resolute/sdl3`):
   SDL3 opens the window and gives the instance extensions and the surface;
   the image is blitted to the acquired swapchain image (FIFO present
   mode) and presented; `host-vkp-poll` handles the window's events.
@@ -121,5 +122,5 @@ colour `#204080`. Run with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`
 it reports nothing.
 
 To run a frame in a window by hand, compile like `gpu.cmake` with
-`-DLPS3_HAVE_SDL3 -I<SDL3 include> sdl3/sdl3.c -lSDL3` added and open
+`-DCTIL_HAVE_SDL3 -I<SDL3 include> sdl3/sdl3.c -lSDL3` added and open
 with mode 1 (or 0 with `DISPLAY` set).

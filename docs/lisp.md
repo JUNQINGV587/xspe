@@ -89,25 +89,54 @@ that every resolute must match.
 
 ## Packages
 
-Each area is a Common Lisp package. `src/core` is `CORE`, which exports the
-whole vocabulary, including `cpu` and `insn`, the variables of every
-`definsn` body. Guest areas are `ISA.PPC`, `ISA.SPU`, `ISA.RSX` and `SYS.PS3.LV2`. Host
-targets are `ISA.SPIRV`, `ISA.X86` and `ISA.VK`. Every package uses `CL`
-and `CORE`. An area that needs another uses it: `SYS.PS3.LV2` uses `ISA.PPC`
-for the PPU state contract.
+Each area is a Common Lisp package, named for what it is, never for a
+machine unless it is one:
+
+| Package | Area |
+|---|---|
+| `CORE` | `src/core`: the whole vocabulary, including `cpu` and `insn`, the variables of every `definsn` body |
+| `LIB` | `src/lib`: file formats and codecs, guest structs |
+| `ISA.PPC`, `ISA.SPU`, `ISA.RSX`, `ISA.X86`, `ISA.SPIRV`, `ISA.VK` | `src/isa/<isa>`: one per ISA, whatever its role in a build |
+| `SYS.PS3.LV2`, `SYS.PS3.LOADER` | `src/sys/ps3/lv2`, `src/sys/ps3/loader`: the PS3's firmware and loader |
+| `PRESENT`, `ISEL`, `REC` | the presenter, instruction selection, the recompiler |
+
+Every package uses `CL` and `CORE`. An area that needs another uses it:
+`SYS.PS3.LV2` uses `ISA.PPC` for the PPU state contract and imports SHA-1
+and the guest structs from `LIB`; `SYS.PS3.LOADER` uses `LIB`. A pair's
+front-end works in its generic area's package (`ISEL`, `REC`) and exports
+its own entry points; `src/rec/ppcx86.lisp` makes `REC` use `ISA.PPC`.
 
 * Each area's first file is `package.lisp`, with its `defpackage` and
   `:export` list. Export only what other areas use, plus the public entry
   points.
-* Every other file, tests included, starts with `(in-package :lps3.<area>)`.
-* ctil gives C names of description symbols their package:
-  `ISA.PPC::GPR` becomes `ppu__gpr`.
+* Every other file, tests included, starts with `(in-package :<package>)`.
+* ctil gives C names of description symbols the last component of their
+  package: `ISA.PPC::GPR` becomes `ppc__gpr`, `CORE::WRAP` `core__wrap`.
+* A function that another file defines again (a machine's version of a
+  generic hook, such as `iso-read` or `rsx-event`) is declared
+  `(declaim (notinline ...))` in its own file: a compiler may call a
+  function of the same file directly.
+
+## Variants chosen at build time
+
+What differs between builds is decided at transpile time, never tested at
+run time. The selected file is loaded (`model/<name>.lisp`, `cost/<name>.lisp`),
+and macros expand to the selected branch:
+
+```lisp
+(ppc-model-feature-case
+  (:estimate-tables (fres-estimate cpu b))          ; the Cell
+  (t (fp-div-op cpu 1 #x3FF0000000000000 b)))       ; another PowerPC model
+(ppc-model-case ((:gekko :broadway) ...) (t ...))
+(ppc-model-value :cache-line)                       ; a constant
+```
 
 ## File conventions
 
-* Guest areas live in `src/<area>`; host targets in `src/isa/<isa>`.
-  Each area has a `files.cmake` that appends its files, in load order,
-  to `LPS3_LISP` (`package.lisp` first).
+* ISAs live in `src/isa/<isa>`, machines in `src/sys/<machine>`, file
+  formats in `src/lib`. Each area has a `files.cmake` that appends its
+  files, in load order, to `LPS3_LISP` (`package.lisp` first);
+  `src/files.cmake` picks the areas of the build (docs/design.md).
 * Generated Lisp lives in `<area>/gen/` with a header naming its generator
   and input (with version). It is committed.
 * Each file starts with `;;;; name.lisp - one line` and the SPDX line.

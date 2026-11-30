@@ -1,21 +1,23 @@
-# The PPU recompiler
+# The recompiler
 
-`src/rec` (package `REC`) turns PPU code into x86-64 machine code at run
-time. Nobody wrote a translation rule for it: the emitters are made at build
+`src/rec` (package `REC`) turns guest code into x86-64 machine code at run
+time; its first guest is the PowerPC (the PS3's PPU). Nobody wrote a translation rule for it: the emitters are made at build
 time from the isel plans ([isel.md](isel.md)), and an instruction without a
 plan calls the interpreter. So coverage only changes speed, never results.
 
 | File | What |
 |---|---|
 | `regmap.lisp` | the register map mechanism: `define-regmap` installs a guest's table, checks it at build time, makes the run-time tables |
-| `ppumap.lisp` | the PPU's table |
+| `ppcx86m.lisp` | the PowerPC guest's table (the first half of the pair's glue: before `emit.lisp`) |
 | `hosts.lisp` | the code cache as host interfaces (`host-code-reset`, `host-code-commit`) |
 | `emit.lisp` | placing guest registers in host registers; trampolines; interpreter calls |
 | `gen.lisp` | `gen-emitter`: a run-time emitter from an isel plan |
 | `block.lisp` | translating blocks, the block table |
-| `ppu.lisp` | the PowerPC guest's glue: `define-ppu-emitters` and the decode dispatch, its state offsets, the `rec_step` entry, `host-code-run`, `rec-run`, `rec-run-one`, the scheduler's step |
+| `ppcx86.lisp` | the PowerPC guest's glue (it makes `REC` use `ISA.PPC`): `define-ppu-emitters` and the decode dispatch, its state offsets, the `rec_step` entry, `host-code-run`, `rec-run`, `rec-run-one`, the scheduler's step |
 
-Everything but `ppumap.lisp` and `ppu.lisp` is guest-neutral. A guest
+Everything but `ppcx86m.lisp` and `ppcx86.lisp` (the pair PowerPC/x86-64,
+loaded by `src/rec/files.cmake` for a build with that guest and host) is
+guest-neutral. A guest
 provides `rec-native`, `rec-ends-block-p`, `rec-hook-p`, `rec-fetch` (its
 instruction word), `rec-gpr-off`, `rec-pc-off`, `rec-npc-off` (offsets in its
 state struct) and `rec-step-address` (its one-instruction interpreter entry,
@@ -63,7 +65,7 @@ interpreter does.
 
 ## Host registers
 
-The PPU's map is the table in `ppumap.lisp` (`define-regmap`), so changing a
+The PPU's map is the table in `ppcx86m.lisp` (`define-regmap`), so changing a
 role is a one-line change; build-time checks keep the roles apart and keep `rsp` out.
 
 | Register | Role |

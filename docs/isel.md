@@ -1,16 +1,19 @@
 # Guest to host translation
 
-lisp-ps3 is an AOT emulator. Guest code is translated once into host code
+The kit's emulators are AOT. Guest code is translated once into host code
 and cached. Nobody writes the translation rules by hand. Both sides are
 described in the same Lisp vocabulary, and ctil derives the selection.
+Guest and host are roles a build gives an ISA (docs/design.md): any ISA of
+`src/isa` can play either, and a pair the translators cover has its own
+front-end, named `<guest><host>`. The PS3's pairs:
 
-| Guest | Host | Host description |
-|---|---|---|
-| PPU (PowerPC 64, VMX) | x86-64 | `src/isa/x86`, scraped from the Intel SDM, Vol. 2 |
-| SPU | SPIR-V (compute) | `src/isa/spirv`, from the SPIR-V grammar plus semantics |
-| RSX (`src/isa/rsx`: methods as effects on the same state) | Vulkan | `src/isa/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) |
+| Guest | Host | Host description | Front-ends |
+|---|---|---|---|
+| PowerPC (`src/isa/ppc`, the PPU) | x86-64 | `src/isa/x86`, scraped from the Intel SDM, Vol. 2 | `src/isel/ppcx86.lisp`, `src/rec/ppcx86.lisp` |
+| SPU (`src/isa/spu`) | SPIR-V (compute) | `src/isa/spirv`, from the SPIR-V grammar plus semantics | `src/isel/spuspv.lisp` |
+| RSX (`src/isa/rsx`: methods as effects on the same state) | Vulkan | `src/isa/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) | (planned) |
 
-The two pairs are symmetrical. In both, the host ISA is modelled in full:
+The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body
 in the core vocabulary (`docs/lisp.md`). Neither host ISA is ever emulated.
 Its description is helper code, there so that ctil can find, for each guest
@@ -37,14 +40,24 @@ That is why `src/core` is small and why its forms are canonical.
 
 ## Status
 
-`src/isel` (package `ISEL`) has two stages.
+`src/isel` (package `ISEL`) is a generic matcher that names no ISA, and
+one front-end per pair:
 
-* `match.lisp` finds a single SPIR-V operation with the same meaning as an
-  SPU instruction.
-* `tile.lisp` covers an SPU lane map with several SPIR-V operations,
-  cheapest first. A tile is one SPIR-V operation instance on uvec4 or bvec4.
-  A pattern variable binds any subtree, which is covered in turn, and the
-  memoised cover with the lowest cost wins.
+* `match.lisp`: canonical forms (`canon`, `simp`), immediates lifted out
+  of lane maps, unification;
+* `tile.lisp`: `cover`, the cheapest covering of an expression by tiles
+  (memoised), with rewrites; the tile set, the costs, what counts as a
+  leaf are the pair's (`*tile-source*`, `*tile-cost*`, `*leaf-p*` ...);
+* `symexec.lisp`: what an instruction writes, by symbolic execution;
+* `spuspv.lisp` (SPU -> SPIR-V): `spu-matches` finds a single SPIR-V
+  operation with the same meaning as an SPU instruction; `spu-tilings`
+  covers an SPU lane map with several, cheapest first. A tile is one
+  SPIR-V operation instance on uvec4 or bvec4. A pattern variable binds
+  any subtree, which is covered in turn, and the memoised cover with the
+  lowest cost wins;
+* `ppcx86.lisp` (PowerPC -> x86-64): below.
+
+`src/isel/files.cmake` loads the front-ends of the build's pairs.
 
 Neither contains hand-written translations. Immediates become splatted
 constant operands, but only where a lane value modulo 2^32 is exact (a
@@ -69,7 +82,7 @@ verified:
 | bg | OpUGreaterThanEqual + OpSelect |
 | cg | OpIAdd + OpULessThan + OpSelect (carry-out rewrite) |
 
-### PPU → x86-64
+### PowerPC → x86-64 (`ppcx86.lisp`)
 
 `symexec.lisp` runs a semantics body symbolically to find what an instruction
 writes, as expressions over what it reads. Variables hold expressions,
@@ -81,7 +94,7 @@ register fields nonzero and distinct). Otherwise both branches run, and
 whatever they leave different becomes unknown, which is harmless for flags
 the guest never reads.
 
-`x86sel.lisp` uses that on both sides. A PPU instruction that writes exactly
+`ppcx86.lisp` uses that on both sides. A PPU instruction that writes exactly
 one GPR, or guest memory and nothing else, gives the expression to cover. An
 x86-64 form with one 64- or 32-bit GPR result (or a memory destination) and
 GPR or immediate inputs, run on the selected CPU model and priced by it,

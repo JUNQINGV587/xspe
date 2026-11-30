@@ -1,6 +1,9 @@
 # src/sys/ps3/loader - from a disc image to a PPU ready to run
 
-Package `SYS.PS3.LOADER` (uses `CORE`, `ISA.PPC`, `SYS.PS3.LV2`). Everything here
+Package `SYS.PS3.LOADER` (uses `CORE`, `LIB`, `ISA.PPC`, `SYS.PS3.LV2`).
+The formats any machine may use are `src/lib`'s (AES, inflate, ELF64
+headers and segments, ISO 9660, host files, the log and staging); this
+area has what is the PS3's. Everything here
 is runtime code (the static subset of `docs/lisp.md`): it runs inside the
 emulator, over guest memory. Only the key tables, S-boxes and test builders
 are compile time. RPCS3 is a reference for formats, offsets, magic numbers
@@ -8,15 +11,13 @@ and key values only; no code is translated from it.
 
 | File | Contents |
 |---|---|
-| `hosts.lisp` | the `defhost`s: host files, the command line, the disc key, NPDRM licenses, text output; in-memory references |
-| `util.lisp` | `LDR-E-` status codes, `say` (the log), the staging area, guest byte helpers |
-| `aes.lisp` | AES-128/256, CBC / CTR / ECB in place over guest memory |
-| `inflate.lisp` | zlib (RFC 1950) and DEFLATE (RFC 1951), guest to guest, Adler-32 checked |
+| `hosts.lisp` | the `defhost`s of the user's keys: the disc key, NPDRM licenses; in-memory references (host files, the command line and text output are `src/lib/hosts.lisp`'s) |
+| `util.lisp` | the `LDR-E-` status codes (`src/lib`'s `FMT-E-` codes) |
 | `keys.lisp` | the APP and NPDRM SELF key tables, the klicensee and `.rap` constants (data from RPCS3's key_vault) |
 | `self.lisp` | SCE/SELF: headers, NPDRM layer, metadata (AES-256-CBC, AES-128-CTR), sections, zlib, the plain ELF |
-| `elf.lisp` | ELF64 PPU executables: PT_LOAD, PT_TLS, `sys_process_param`, the libstub import table bound to HLE thunks |
+| `elf.lisp` | ELF64 PPU executables (headers and PT_LOAD by `src/lib/elf.lisp`): PT_TLS, `sys_process_param`, the libstub import table bound to HLE thunks |
 | `psf.lisp` | PARAM.SFO |
-| `iso.lisp` | ISO 9660, the PS3 region table, disc sector decryption |
+| `disc.lisp` | the PS3 disc over `src/lib/iso.lisp`: the region table, disc sector decryption (`iso-read` defined again), `iso-open`, `/dev_bdvd` |
 | `boot.lisp` | `ldr-boot`: the main thread's stack, argv, TLS and registers; `ldr-run` |
 
 ## Boot
@@ -60,8 +61,8 @@ process never sees mapped.
 
 The references keep files in memory (`ref-host-file-put`); the unix
 resolute (`tools/ctil/resolute/unix/unix.c`) reads real files with `pread`,
-the disc key from `LPS3_DISC_KEY` (32 hex digits), licenses from
-`$LPS3_RAP_DIR/<content id>.rap` or `LPS3_KLICENSEE`.
+the disc key from `KIT_DISC_KEY` (32 hex digits), licenses from
+`$KIT_RAP_DIR/<content id>.rap` or `KIT_KLICENSEE`.
 
 ## Encryption
 

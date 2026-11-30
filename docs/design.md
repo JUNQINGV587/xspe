@@ -1,7 +1,8 @@
 # Design
 
-lisp-ps3 emulates the PlayStation 3. The emulator is not written in C. It is
-written as a **machine behaviour description** in Common Lisp: the Cell PPU
+lisp-ps3 is a kit for emulators, and its first machine is the PlayStation 3
+(the name is historical). An emulator is not written in C. It is written as a
+**machine behaviour description** in Common Lisp: for the PS3, the Cell PPU
 and SPUs, the MFC, the RSX, LV2, the HLE firmware libraries and their hooks,
 the instruction match logic, and all observable behaviour. **ctil**, a
 transpiler written in C99 that runs only at build time, lowers that
@@ -9,7 +10,7 @@ description statically to efficient C99. The emulator binary contains no Lisp
 runtime.
 
 ```
-src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> lisp-ps3
+src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator
                       |                       ^
                       +-- resolutes ----------+   tools/ctil/resolute/{unix,vulkan,sdl3}
 ```
@@ -23,39 +24,76 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> lisp-ps3
 | Run time | Static Lisp only: fixed-width integers, floats, structs, typed arrays. No conses, no GC, no tagged values. |
 | Emission | C99. |
 | AOT | One generic emulator. At first launch its recompiler translates guest code into an on-disk cache of host code. |
-| Host helpers | x86-64 and SPIR-V are modelled extensively in Lisp, with encodings and semantics in the same vocabulary as the guest ISAs. ctil uses them to find the most efficient guest-to-host translation by itself, without hand-written selectors. See [isel.md](isel.md). PPU code goes to x86-64; SPU code goes to SPIR-V. |
+| Host helpers | x86-64 and SPIR-V are modelled extensively in Lisp, with encodings and semantics in the same vocabulary as the guest ISAs. ctil uses them to find the most efficient guest-to-host translation by itself, without hand-written selectors. See [isel.md](isel.md). On the PS3, PPU (PowerPC) code goes to x86-64; SPU code goes to SPIR-V. |
 | x86-64 source | Scraped from the Intel SDM (Vol. 2) and transliterated to Lisp at build time. The generated Lisp is committed. |
 | Costs | One cost model per host ISA, chosen at build time (`LPS3_COST_CPU`, `LPS3_COST_GPU`), generated from ucas and committed. See [cost.md](cost.md). |
 | GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
 | Firmware | Entirely HLE. No PUP is needed. |
-| Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. |
+| Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `LPS3_PREFIX`, default `kit`). |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DLPS3_REGEN=ON`). |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
+
+## Guests, hosts and machines
+
+The PS3 is one guest system among many to come: general virt-ppc64, the
+Nintendo Wii and GameCube, later VAX, sh4 and others. The kit is organised
+by what things are, not by the PS3:
+
+* **ISAs, not guests or hosts.** Every instruction set has one description,
+  derived from its specification, in `src/isa/<isa>`: the PowerPC (`ppc`),
+  the SPU, the RSX (a GPU's command set is an ISA too), x86-64, SPIR-V and
+  Vulkan. Guest and host are **roles a build gives an ISA**, not properties
+  of it: the same description is decoded, interpreted or recompiled as a
+  guest, and gives isel tiles, an emitter and costs as a host. x86 may well
+  become a guest (on an ARM host). That is why x86, SPIR-V and Vulkan are
+  modelled rigorously from their specifications even where a build uses
+  only part of them.
+* **CPU models.** What an ISA's specification leaves to the implementation
+  is a CPU model chosen at build time, as a cost model is: the PowerPC's
+  `LPS3_PPC_MODEL` (`cell` for the PS3; `src/isa/ppc/model.lisp`), the
+  host's `LPS3_COST_CPU`.
+* **Machines.** `src/sys/<machine>` is a machine: the guest ISAs it needs,
+  its firmware (HLE) and its loader. `src/lib` has the formats any machine
+  may use (ELF, ISO 9660, AES, inflate, SHA-1).
+* **Pairs.** A guest/host pair that the translators cover has its own
+  front-end, named for the pair (`src/isel/ppcx86.lisp`,
+  `src/isel/spuspv.lisp`, `src/rec/ppcx86.lisp`); the matcher and the
+  recompiler's core name no ISA.
+* **A build** selects the machine (`LPS3_MACHINE`, default `ps3`), the CPU
+  host (`LPS3_HOST`, default `x86`) and the GPU host (`LPS3_GPU`, default
+  `vk`); `src/files.cmake` assembles the file list from them.
+* **Zero cost.** No abstraction may cost speed. ctil joins the guest and
+  host descriptions into one program, and every abstraction is resolved at
+  build time, by specialisation, constant folding and macro expansion:
+  there is no run-time dispatch on the guest, the machine or the CPU model,
+  and no generic indirection left in the emitted C.
+* **Neutral names.** Packages are `CORE`, `LIB`, `ISA.PPC`, `ISA.SPU`, ...,
+  `SYS.PS3.LV2`, `SYS.PS3.LOADER`, `PRESENT`, `ISEL`, `REC`; ctil and its
+  resolutes are machine-neutral, with a configurable C prefix.
 
 ## Layout
 
 ```
-src/core     the shared vocabulary: types, bits, floats, vectors, memory, ISAs, host
-src/isa/ppc      the PPU (PowerPC 64 + VMX) description
-src/isa/spu      the SPU and MFC description
-src/isa/rsx      the RSX (GPU): methods on the abstract graphics state, the FIFO
-src/isa/spirv  host target SPIR-V: encodings and semantics (gen/ from the grammar)
-src/isa/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
-src/isa/vk     host target Vulkan as an ISA: commands, structs, the abstract
-                  graphics state the RSX is matched against (gen/ from vk.xml)
-src/present  the presenter: RSX frames as Vulkan commands, shown in a window or offscreen
-src/sys/ps3/lv2      the HLE firmware: LV2 syscalls and the sce libraries, by NID
-tools/ctil   the transpiler (C99): src/, lisp/prelude.lisp, resolute/
-tools/*gen   the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
-tests        ctest: reader, evaluator and description checked against ECL
-cmake        cpmutil and the dependency glue
-```
-
-Guest areas (what the PS3 is) live in `src/<area>`. Host targets (what the
-emulator translates to) live in `src/isa/<isa>`.
-
-```
-docs         this documentation
+src/core          the shared vocabulary: types, bits, floats, vectors, memory, ISAs, gfx, costs, host
+src/lib           file formats any machine may use: ELF, ISO 9660, AES, inflate, SHA-1, guest structs
+src/isa/ppc       PowerPC (64-bit + VMX) and its CPU models (model/cell.lisp)
+src/isa/spu       the SPU and MFC
+src/isa/rsx       the RSX (GPU): methods on the abstract graphics state, the FIFO
+src/isa/x86       x86-64: encodings and semantics (gen/ from the SDM), cost models
+src/isa/spirv     SPIR-V: encodings and semantics (gen/ from the grammar), cost models
+src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
+                  state the RSX is matched against (gen/ from vk.xml)
+src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue
+src/sys/ps3/lv2   its HLE firmware: LV2 syscalls, the scheduler, the sce libraries, by NID
+src/sys/ps3/loader  its loader: SELF/NPDRM, keys, PARAM.SFO, the disc, boot
+src/present       the presenter: the abstract graphics state as Vulkan commands, shown
+src/isel          instruction selection: the generic matcher, pair front-ends
+src/rec           the recompiler (x86-64 host): the core, pair glue
+tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
+tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
+tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, ...)
+cmake             cpmutil and the dependency glue
+docs              this documentation
 ```
 
 File names are kept to 8 characters where possible.

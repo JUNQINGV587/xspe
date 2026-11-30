@@ -8,7 +8,7 @@ into C99. It is C99 itself (`tools/ctil/src`).
 | `lisp.h` | Object model (conses, symbols, 512-bit integers, floats, strings, vectors, structs, hash tables, streams) and the GC interface |
 | `ival.c` | Exact 512-bit integer arithmetic for transpile-time constants |
 | `obj.c` | Cells, symbols, lists, errors, and the mark-and-sweep garbage collector |
-| `reader.c` | The standard CL reader: `#+`/`#-` (features `:ctil`, `:lisp-ps3`), radix integers, backquote |
+| `reader.c` | The standard CL reader: `#+`/`#-` (feature `:ctil`), radix integers, backquote |
 | `print.c` | `prin1` / `princ` |
 | `eval.c` | The evaluator: special operators, non-local exits, lambda lists, multiple values |
 | `builtin.c` | Built-in functions: numbers, lists, strings, hash tables, structs, `format`, streams |
@@ -33,22 +33,25 @@ each collection.
 ```
 ctil --read FILE...                print every form read
 ctil --eval [-P PRELUDE] FILE...   evaluate files after the prelude
-ctil --emit OUT.c [-P PRELUDE] [-R unix,...] FILE...
+ctil --emit OUT.c [-P PRELUDE] [-R unix,...] [--prefix NAME] FILE...
                                    evaluate, then lower every function
-                                   reachable from the entries to C99
+                                   reachable from the entries to C99;
+                                   NAME (default kit) is the C prefix
 ```
 
 ## Lowering
 
 Every function reachable from the `define-entry` entries is lowered to C99,
-specialised for the types of its arguments.
+specialised for the types of its arguments. ctil finds the entries and the host
+interfaces (`*ctil-entries*`, `*ctil-hosts*`, `src/core/host.lisp`) in the
+package `CORE` (or `CL-USER`).
 
 ### Integers: exact, or trap
 
 * Each integer expression has an exact type `(unsigned-byte N)` or
   `(signed-byte N)`.
 * Up to 64 bits a value is a C integer. From 65 to 128 bits (either sign) it
-  is an `lps3_u128`, two's complement for signed types. That covers v128
+  is a `kit_u128` (`<prefix>_u128`), two's complement for signed types. That covers v128
   registers, `(+ u64 u64)`, 64x64 products and soft-float mantissas.
 * Under `(ldb (byte N P) ...)`, `(logand MASK ...)`, `wrap` and
   `(the (unsigned-byte N) ...)`, the operands of `+ - * logand logior logxor
@@ -56,7 +59,7 @@ specialised for the types of its arguments.
 * An exact result whose inferred width exceeds 128 bits is computed with
   checked 128-bit operations. Narrowing a value into a smaller variable,
   slot or parameter is checked too. Checks trap only on a real overflow,
-  where a safe CL signals an error; `LPS3_UNCHECKED` removes them.
+  where a safe CL signals an error; `CTIL_UNCHECKED` removes them.
 * `(the (signed-byte N) x)` and `(the (unsigned-byte N) x)` are trusted, as
   SBCL trusts them at safety 0. This is how `sext` stays cheap.
 * Shifts by a run-time count whose type is small (a 5-bit field, say) get
@@ -91,11 +94,28 @@ specialised for the types of its arguments.
 * Not yet: multiple values, closures as values, `flet`/`labels`, special
   bindings, `catch`/`throw`/`unwind-protect`.
 
+### The C prefix
+
+Every name the generated C shares with the resolutes starts with
+`<prefix>_` (`--prefix`; the CMake setting `LPS3_PREFIX`; default `kit`):
+the helpers and types of `resolute/common/ctilrt.h` (`kit_u128`,
+`kit_add128`, `kit_trap`), the host functions (`kit_host_mem_read32`) and the
+entries (`(define-entry main "main" ...)` is `kit_main`). The generated file
+starts with `#define CTIL_PREFIX kit` and `#define CTIL_ENV_PREFIX "KIT_"`;
+the resolutes spell the shared names `CTIL_N(name)` and their environment
+variables `CTIL_ENV("FS_ROOT")` (`KIT_FS_ROOT`). A resolute compiled on its
+own takes the same `-DCTIL_PREFIX=... -DCTIL_ENV_PREFIX=...` (or the
+defaults). Names private to the generated file (`f_core__wrap_3`, `g_...`,
+`s_...`) are static or struct tags and carry no prefix.
+
 ### Resolutes
 
 A resolute is a directory `tools/ctil/resolute/<name>/` with `<name>.h`,
 which declares (or defines inline) every host function it provides as
-`ctil_host_<name>` (a leading `host-` is dropped), and C files with the rest.
-The generated C includes `ps3rt.h` and each selected resolute's header.
-`unix` provides the console, the guest memory (4 GiB mapped at start-up), the
-trap handler and `main`, which calls the entry `lps3_main`.
+`CTIL_N(host_<name>)` (a leading `host-` is dropped), and C files with the
+rest. The generated C includes `ctilrt.h` and each selected resolute's
+header. `unix` provides the console, the guest memory (4 GiB mapped at
+start-up), the trap handler and `main`, which calls the entry `kit_main`,
+plus, in their own sections, the host interfaces of the machines'
+firmware and loaders (`src/sys/ps3/lv2`, `src/sys/ps3/loader`). Nothing
+else in ctil or its resolutes knows a machine.

@@ -1,6 +1,6 @@
 ---
 name: ps3-ppc
-description: Expert on the Cell PPU (64-bit big-endian PowerPC with VMX/AltiVec) for the lisp-ps3 emulator, covering registers (GPR, FPR, VR, CR, XER, LR, CTR, FPSCR, VSCR), instruction forms and fields (D, DS, X, XO, XL, XFX, M, MD, MDS, A, VA, VX, VXR), rotate/mask semantics, record and overflow forms, carry, FPU rounding/NaN/estimates, VMX saturation and NJ denormals, lwarx/stwcx. reservations, sync/lwsync/eieio/isync, the 79.8 MHz timebase, and how lisp-ps3 describes instructions (src/isa/ppc, defppu/definsn, the assembler) and translates them to x86-64 (src/isel symexec/x86sel, the recompiler register map). Use this skill whenever the task touches PPU instruction semantics, a defppu form, the PPU assembler or tests, PPU-to-x86 instruction selection or the recompiler, or a guest-code bug that smells like a CPU issue (wrong CR0, carry, rotate mask, float rounding, vector saturation, atomics), even if the user only names a mnemonic.
+description: Expert on the Cell PPU (64-bit big-endian PowerPC with VMX/AltiVec) for the lisp-ps3 emulator, covering registers (GPR, FPR, VR, CR, XER, LR, CTR, FPSCR, VSCR), instruction forms and fields (D, DS, X, XO, XL, XFX, M, MD, MDS, A, VA, VX, VXR), rotate/mask semantics, record and overflow forms, carry, FPU rounding/NaN/estimates, VMX saturation and NJ denormals, lwarx/stwcx. reservations, sync/lwsync/eieio/isync, the 79.8 MHz timebase, and how lisp-ps3 describes instructions (src/isa/ppc, defppu/definsn, the assembler) and translates them to x86-64 (src/isel symexec/ppcx86, the recompiler register map). Use this skill whenever the task touches PPU instruction semantics, a defppu form, the PPU assembler or tests, PPU-to-x86 instruction selection or the recompiler, or a guest-code bug that smells like a CPU issue (wrong CR0, carry, rotate mask, float rounding, vector saturation, atomics), even if the user only names a mnemonic.
 ---
 
 # Cell PPU for lisp-ps3
@@ -65,13 +65,14 @@ Details are in the references; read what the task needs:
 |---|---|
 | [references/isa.md](references/isa.md) | instruction forms and fields, opcodes, integer semantics (CR, XER, rotates, shifts, multiply/divide, loads/stores, branches, SPRs, reservations, barriers) |
 | [references/fpvmx.md](references/fpvmx.md) | FPU (FPSCR, rounding, NaN, conversions, estimates, single precision) and VMX (lanes, saturation, NJ, float ops, permutes, Cell-specific loads/stores) |
-| [references/recomp.md](references/recomp.md) | PPU → x86-64: symexec, x86sel, tiling, the recompiler register map, emitting code, host pitfalls |
+| [references/recomp.md](references/recomp.md) | PPU → x86-64: symexec, ppcx86, tiling, the recompiler register map, emitting code, host pitfalls |
 
 ## How lisp-ps3 describes the PPU
 
 | File | Contents |
 |---|---|
 | `src/isa/ppc/README.md` | the area's write-up and conventions: read it first |
+| `src/isa/ppc/model.lisp`, `model/cell.lisp` | the PowerPC CPU model, chosen at build time (`LPS3_PPC_MODEL`, the PS3's `cell`): anything Cell-specific (estimate tables, fctiw's high word, lvlx/lvrx, cache line and reservation size, timebase) goes through `ppc-model-case` / `ppc-model-feature-case` / `ppc-model-value`, never a run-time test |
 | `src/isa/ppc/state.lisp` | the `ppu` struct: the **HLE contract** (slots may be added at the end, never renamed) |
 | `src/isa/ppc/util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), `gpr`/`gpr0`/`fpr`/`vr`, CR/XER accessors, `update-cr0`, `rc-cr0`, `set-xer-ov`, `branch-to`, `raise` |
 | `src/isa/ppc/alu.lisp` | integer arithmetic, logical, compare, trap, rotate, shift (`xo-finish`, `ra-finish`, `md6`) |

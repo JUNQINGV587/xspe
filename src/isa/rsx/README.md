@@ -1,7 +1,7 @@
 # src/isa/rsx: the RSX, described as an ISA
 
 The RSX (the PS3's GPU, an NV47) is translated the way the CPUs are: as a
-match problem ([docs/isel.md](../../docs/isel.md)). Its instructions are
+match problem ([docs/isel.md](../../../docs/isel.md)). Its instructions are
 **methods**: the command processor (the FIFO) writes 32-bit values to
 method addresses. Each method's semantics is written as effects on the
 **abstract graphics state** of the core (`src/core/gfx.lisp`), in the same

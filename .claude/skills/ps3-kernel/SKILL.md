@@ -73,8 +73,8 @@ Read `src/sys/ps3/lv2/README.md` first. Files:
 
 | File | Contents |
 |---|---|
-| `sha1.lisp`, `nid.lisp` | compile-time SHA-1; `compute-nid`, `(nid "name")`, the module/function/syscall tables (`register-hle`, `register-lv2`), `(hle-module "sys_fs")`, `(hle-index mod name)` |
-| `abi.lisp` | the calling convention; `defhle`, `deflv2`, `defhle-todo`, `deflv2-todo`, `call-hle`, `call-lv2`, `hle-tail-call`, thunk/OPD addresses, `define-guest-struct` + `guest-ref`/`guest-set`/`guest-offset`/`guest-sizeof`, guest string/byte helpers |
+| `nid.lisp` | (with `src/lib/sha1.lisp`, compile-time SHA-1) `compute-nid`, `(nid "name")`, the module/function/syscall tables (`register-hle`, `register-lv2`), `(hle-module "sys_fs")`, `(hle-index mod name)` |
+| `abi.lisp` | the calling convention; `defhle`, `deflv2`, `defhle-todo`, `deflv2-todo`, `call-hle`, `call-lv2`, `hle-tail-call`, thunk/OPD addresses, guest string/byte helpers; `define-guest-struct` + `guest-ref`/`guest-set`/`guest-offset`/`guest-sizeof` come from `src/lib/gstruct.lisp` (imported, exported again) |
 | `error.lisp` | `CELL_E*` codes, `*hle-unimplemented-result*` (CELL_OK by default) |
 | `hosts.lisp` | the `defhost`s (log, tty, time, exit, pad, files) with deterministic references |
 | `alloc.lisp` | guest arenas: user memory `0x30000000` (213 MiB, 64 KiB granules), HLE objects `0x2E000000`, stacks `0xD0000000` |

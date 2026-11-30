@@ -224,7 +224,7 @@ Where a changed field goes:
 The arena is a fixed byte buffer. Its base address comes from the
 platform (`host-vk-arena-base`), and every pointer is a host address,
 where 0 is NULL. The reference uses base 0. `(define-vk-host vkCmdDraw
-...)` declares `host-vk-cmd-draw` (C: `ctil_host_vk_cmd_draw`). Handles
+...)` declares `host-vk-cmd-draw` (C: `kit_host_vk_cmd_draw`). Handles
 and pointers are u64, and a VkResult is s32. With `*vk-trace*` the
 reference body prints the call and the structs it reaches. With
 `*vk-reference-model*` it applies the `defvk` semantics, which makes the
@@ -241,7 +241,7 @@ too. Its user is the presenter (`src/present`), which also uses
 
 `vulkan.c` calls core commands through the loader and extension commands
 (`vkCmdSetColorBlendEquationEXT`) through `vkGetDeviceProcAddr` on
-`lps3_vk_device`, which the device layer (`present.c`, see
+`kit_vk_device`, which the device layer (`present.c`, see
 `src/present/README.md`) sets when it creates the device.
 
 ## Tests (`tests/isa/vk`)

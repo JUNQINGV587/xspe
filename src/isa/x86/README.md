@@ -1,7 +1,9 @@
-# x86-64: the host description
+# src/isa/x86: x86-64
 
-x86-64 is the host the PPU's code is translated to (docs/isel.md). It is never
-emulated: each instruction form is described, with its encoding and its
+Package `ISA.X86`. x86-64 is the CPU host of today's builds: the PS3's
+PowerPC code is translated to it (docs/isel.md). Like every ISA of
+`src/isa`, it is described from its specification so that it can play
+either role; as a host it is never emulated: each instruction form is described, with its encoding and its
 semantics in the core vocabulary (docs/lisp.md), so that ctil can match guest
 semantics against host semantics and emit the bytes.
 

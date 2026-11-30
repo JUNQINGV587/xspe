@@ -1,6 +1,10 @@
 # Tests
 
-`ctest --test-dir build` runs everything.
+`ctest --test-dir build` runs everything. `tests/` mirrors `src/`:
+`tests/isa/<isa>`, `tests/sys/ps3/{lv2,loader,auto}`, `tests/isel`,
+`tests/rec`, `tests/present`, `tests/core`; `tests/lower` lowers the areas
+to C, `tests/eval` and `tests/reader` check ctil itself. Each directory has
+a `tests.cmake` that `tests/CMakeLists.txt` includes.
 
 * **Golden tests** (`tests/golden.cmake`) run ctil and compare stdout with a
   `.out` file. Accept a new output with
@@ -13,8 +17,9 @@
   description through ECL and through `ctil --emit`, compile the C with
   `-Wall -Wextra -Werror` against the unix resolute, run it, and require
   identical output. The test file ends with `#-ctil (main)` so that ECL runs
-  the entry.
-* **Generated Lisp** (`src/*/gen/`, and the cost models in `src/target/*/cost/`,
+  the entry. The C prefix is the build's `LPS3_PREFIX` (`tests/prefix.cmake`
+  passes it to ctil and the compiler).
+* **Generated Lisp** (`src/isa/*/gen/`, and the cost models in `src/isa/*/cost/`,
   `cost_regen`, which also needs `-DLPS3_UCAS_DIR`) is checked against its generator when
   the inputs are available (`-DLPS3_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).
@@ -25,6 +30,6 @@
   `/app_home/output.txt` with the `.expected` of a real PS3, as its
   `run-tests.py` does. `auto_fasl` compiles the description once for all of
   them. A run leaves `log.txt`, `tty.log`, the files written (`fs/`) and,
-  on a mismatch, `got.txt` in `build/tests/sys/ps3/auto/<name>/`; `LPS3_TRACE=1`
+  on a mismatch, `got.txt` in `build/tests/auto/<name>/`; `LPS3_TRACE=1`
   logs every syscall. Known failures are listed, with the reason, in
   `tests/sys/ps3/auto/tests.cmake`.

@@ -5,11 +5,16 @@ written in Lisp. No firmware files are used. Function bodies are runtime
 code (static subset, `docs/lisp.md`); the tables, NIDs and dispatchers are
 built at compile time.
 
+Package `SYS.PS3.LV2` (uses `CORE`, `ISA.PPC`, `ISA.RSX`; imports SHA-1 and
+the guest structs from `LIB`, src/lib/sha1.lisp and gstruct.lisp, and
+exports the latter again). `plat.lisp` is the PS3 machine's glue (RSX,
+vblank, audio, handlers on the scheduler's clock); the machine's other glue
+is `src/sys/ps3/present.lisp` (the RSX's events to the presenter).
+
 | File | Contents |
 |---|---|
-| `sha1.lisp` | SHA-1, compile time |
 | `nid.lisp` | `compute-nid`, `(nid "name")`, the module/function/syscall tables |
-| `abi.lisp` | calling convention, `defhle`, `deflv2`, `-todo` forms, import binding, guest memory and struct helpers |
+| `abi.lisp` | calling convention, `defhle`, `deflv2`, `-todo` forms, import binding, guest memory helpers (guest structs: `src/lib/gstruct.lisp`) |
 | `error.lisp` | `CELL_E*` codes, `*hle-unimplemented-result*` |
 | `hosts.lisp` | the `defhost`s (log, tty, time, exit, pad, files) with deterministic references |
 | `alloc.lisp` | guest memory arenas (user memory, HLE objects, stacks) |
@@ -220,15 +225,15 @@ the interfaces of `hosts.lisp`: the log and tty on stdout (as the
 references print them), clock 0 monotonic from the first query and clock 1
 the real time, `host-process-exit` prints and returns (the run loop stops
 on `*hle-stop*`), pad 0 connected with nothing pressed (input belongs to
-sdl3), and the file system below `$LPS3_FS_ROOT` (default `./lps3-fs`,
-mount directories created on first use; `/app_home` from `$LPS3_APP_HOME`
+sdl3), and the file system below `$KIT_FS_ROOT` (default `./kit-fs`,
+mount directories created on first use; `/app_home` from `$KIT_APP_HOME`
 when set). `/dev_bdvd` is the disc image the game booted from, read through
 the loader's ISO reader (fs.lisp `disc-lookup`/`disc-read`, redefined in
 src/sys/ps3/loader/iso.lisp); booted from a host file, it is a host directory
-(`$LPS3_BDVD` when set). Audio is mixed to stereo (centre and surrounds
+(`$KIT_BDVD` when set). Audio is mixed to stereo (centre and surrounds
 folded in at -3 dB) at 48 kHz s16le and played through SDL3 (the sdl3
-resolute, a build with `LPS3_HAVE_SDL3`), or appended raw to
-`$LPS3_AUDIO_OUT` when that is set, or dropped (`LPS3_AUDIO=none`, or no
+resolute, a build with `CTIL_HAVE_SDL3`), or appended raw to
+`$KIT_AUDIO_OUT` when that is set, or dropped (`KIT_AUDIO=none`, or no
 SDL3). The SDL queue is capped at 200 ms while the emulator runs ahead of
 real time. `lower_hle` (tests/lower/hle.lisp)
 compares the lowered C against ECL.

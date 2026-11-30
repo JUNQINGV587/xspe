@@ -1,7 +1,14 @@
-# src/isa/ppc: the Cell PPU (PowerPC 64 + VMX)
+# src/isa/ppc: the PowerPC (64-bit + VMX), as the Cell's PPU and other models
+
+Package `ISA.PPC`. One description of the PowerPC for every machine that
+has one: what Book I-III leave to the implementation belongs to a CPU
+model chosen at build time (`LPS3_PPC_MODEL`; the PS3 sets `cell`). The ISA
+and its state keep the name `ppu`.
 
 | File | Contents |
 |---|---|
+| `model.lisp` | the model mechanism: `defppcmodel`, `*ppc-model*`, `ppc-model-case`, `ppc-model-feature-case`, `ppc-model-value` (all expanded at transpile time) |
+| `model/cell.lisp` | the Cell PPU: features `:estimate-tables`, `:fctiw-sext`, `:vmx-left-right`; 128-byte cache line and reservation granule; 79.8 MHz timebase |
 | `state.lisp` | the `ppu` struct (HLE contract; slots added at the end only) |
 | `util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), GPR/FPR/VR/CR/XER accessors, CR0 and XER CA/OV/SO updates, `branch-to`, `raise` |
 | `alu.lisp` | fixed-point arithmetic, logical, compare, trap, rotate, shift |
@@ -30,9 +37,16 @@ and ctil compared).
   (`andi.`, `stwcx.`) carry the dot in their name.
 * **Undefined results** get fixed values: divide by zero/overflow -> 0;
   `mulhw` high word = sign extension; `mfocrf` other fields 0; `fctiw`
-  high word = sign extension (as the Cell does); `mffs` high word 0; element loads leave the other elements unchanged.
+  high word = the model's (`:fctiw-sext`, the Cell: sign extension; else
+  0); `mffs` high word 0; element loads leave the other elements unchanged.
 * **Reservations** hold address and value; a store conditional succeeds if
-  the 128-byte granule matches and memory still holds the value.
+  the model's reservation granule (the Cell's 128 bytes) matches and
+  memory still holds the value.
+* **CPU models.** Everything model-specific goes through `model.lisp`'s
+  macros, so the generated C holds only the selected model's code. A new
+  model is a file `model/<name>.lisp` with its `defppcmodel` (gekko and
+  broadway would add paired singles under `(ppc-model-case ((:gekko
+  :broadway) ...))`); tests: `tests/isa/ppc/model.lisp`.
 * **FPSCR** is exact with exceptions disabled: VX*, OX, UX (tiny before
   rounding and inexact), ZX, XX, FR, FI, FPRF, FX/VX/FEX summaries; NaN
   results per Book I (first NaN of A, B, C, quieted).
@@ -47,8 +61,12 @@ and ctil compared).
 
 * FP with exceptions enabled (no FRT update, scaled results, interrupts),
   NI mode.
-* `vrefp`, `vrsqrtefp`: the Cell's estimate values (now correctly rounded);
-  `vexptefp`, `vlogefp`. (`fres` and `frsqrte` give the Cell's estimates.)
+* `vrefp`, `vrsqrtefp`: the Cell's estimate values (now correctly rounded;
+  a model feature once known); `vexptefp`, `vlogefp`. (`fres` and
+  `frsqrte` give the Cell's estimates under `:estimate-tables`.)
+* The timebase frequency is the model's (`:timebase-hz`), but the unix
+  resolute's `host-timebase` counts at the Cell's 79.8 MHz; a second model
+  needs the frequency passed to the host.
 * Privileged instructions (`mfmsr`, `rfid`, `mtmsr`, SLB/TLB), `eciwx`/`ecowx`.
 * `mcrxr` (not in 64-bit PowerISA) and other SPRs (CTRL, PIR, ...) as needed by
   the HLE.

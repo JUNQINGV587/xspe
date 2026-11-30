@@ -1,8 +1,9 @@
 # src/isa/spirv: SPIR-V encodings and semantics
 
+Package `ISA.SPIRV`. SPIR-V is the GPU host's shader ISA (`LPS3_GPU=vk`):
 SPU code becomes SPIR-V compute work. SPIR-V is never emulated here. Its
 description lets ctil find, for each SPU operation, the cheapest SPIR-V
-operations with the same meaning ([docs/isel.md](../../docs/isel.md)). The
+operations with the same meaning ([docs/isel.md](../../../docs/isel.md)). The
 same grammar also drives the run-time encoder that writes modules.
 
 | File | Role |

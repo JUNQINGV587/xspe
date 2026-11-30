@@ -97,17 +97,17 @@ segment type `0x700000A4` *(unverified)*). PRX loading is TODO in lisp-ps3.
 * The metadata header, section headers and section keys are **AES-128-CTR** with the
   metadata key/IV; each section is AES-128-CTR with its own key/IV, then possibly
   **zlib**. Debug SELFs (revision bit `0x8000`) are plain.
-* lisp-ps3: `src/sys/ps3/loader/self.lisp`, `aes.lisp`, `inflate.lisp`, `keys.lisp` (key tables as
+* lisp-ps3: `src/sys/ps3/loader/self.lisp`, `keys.lisp`, `src/lib/aes.lisp`, `inflate.lisp` (key tables as
   data from RPCS3's `key_vault`). The host interfaces supply the disc key
-  (`host-disc-key`, `LPS3_DISC_KEY`) and licences (`host-npdrm-license`, `$LPS3_RAP_DIR`,
-  `LPS3_KLICENSEE`). Section hashes (HMAC-SHA1) are not checked yet.
+  (`host-disc-key`, `KIT_DISC_KEY`) and licences (`host-npdrm-license`, `$KIT_RAP_DIR`,
+  `KIT_KLICENSEE`). Section hashes (HMAC-SHA1) are not checked yet.
 
 ## 6. Discs, PARAM.SFO and paths
 
 * Disc layout: `PS3_DISC.SFB`, `PS3_GAME/PARAM.SFO`, `PS3_GAME/USRDIR/EBOOT.BIN`,
   `PS3_GAME/LICDIR/LIC.DAT`. Encrypted disc images alternate plain/encrypted regions per
   the region table in sectors 0..1; encrypted sectors are AES-128-CBC with the disc key and
-  the sector number as IV (`src/sys/ps3/loader/iso.lisp`). A decrypted image keeps the table, so
+  the sector number as IV (`src/sys/ps3/loader/disc.lisp`, over `src/lib/iso.lisp`). A decrypted image keeps the table, so
   the loader checks `LIC.DAT` and `EBOOT.BIN` contents to tell.
 * PARAM.SFO (PSF, **little-endian**): magic `"\0PSF"`, version, key and data table
   offsets, entry count; entries {key offset u16, format u16 (`0x0004` utf8-special,
@@ -120,7 +120,7 @@ segment type `0x700000A4` *(unverified)*). PRX loading is TODO in lisp-ps3.
   `/dev_hdd0/home/00000001/savedata/<dir>`, `/dev_hdd1` (system cache, via
   `cellSysCacheMount`), `/app_home` (the host's directory on dev kits; many games try it),
   `/dev_usb000`. lisp-ps3's cellFs sandboxes all paths under the host's root
-  (`$LPS3_FS_ROOT`, mods-def).
+  (`$KIT_FS_ROOT`, mods-def).
 
 ## 7. Boot
 
