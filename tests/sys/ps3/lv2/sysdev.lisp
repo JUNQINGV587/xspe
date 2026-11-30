@@ -1,0 +1,84 @@
+;; cellMsgDialog without a screen, cellVideoOut's device, cellPad's port
+;; settings and actuators, cellGcmGetLastSecondVTime.
+
+(in-package :sys.ps3.lv2)
+
+(hle-reset)
+(defparameter *m* #x00200000)
+
+;;; message dialogs: answered at once, the callback from cellSysutilCheckCallback
+(let ((cpu (make-cpu :lr #x5000)) (su (hle-module "cellSysutil"))
+      (opd (+ *m* #x100)) (msg (+ *m* #x200)))
+  (mem-write 32 opd #x7000)
+  (mem-write 32 (+ opd 4) #x9000)
+  (poke-string msg "Loading")
+  (call cpu su (nid "cellMsgDialogClose") 0)
+  (check "close, none open" (r3 cpu) cell_msgdialog_error_dialog_not_opened)
+  (call cpu su (nid "cellMsgDialogProgressBarSetMsg") 0 msg)
+  (check "bar, none open" (r3 cpu) cell_msgdialog_error_dialog_not_opened)
+  ;; no buttons, one progress bar: open until closed
+  (call cpu su (nid "cellMsgDialogOpen2") #x1000 msg opd #xABC 0)
+  (check "open" (r3 cpu) cell_ok)
+  (call cpu su (nid "cellMsgDialogOpen2") 0 msg opd 0 0)
+  (check "open twice" (r3 cpu) cell_sysutil_error_busy)
+  (call cpu su (nid "cellMsgDialogProgressBarSetMsg") 0 msg)
+  (check "bar 0" (r3 cpu) cell_ok)
+  (call cpu su (nid "cellMsgDialogProgressBarSetMsg") 1 msg)
+  (check "bar 1 of 1" (r3 cpu) cell_msgdialog_error_param)
+  (call cpu su (nid "cellMsgDialogProgressBarInc") 0 150)
+  (check "inc" (list (r3 cpu) (aref *msgdlg-progress* 0)) (list cell_ok 100))
+  (call cpu su (nid "cellSysutilCheckCallback"))
+  (check "open: no callback yet" (ppu-npc cpu) #x5000)
+  (call cpu su (nid "cellMsgDialogClose") 0)
+  (check "close" (r3 cpu) cell_ok)
+  (call cpu su (nid "cellSysutilCheckCallback"))
+  (check "callback(NONE, data)"
+         (list (ppu-npc cpu) (aref (ppu-gpr cpu) 2) (aref (ppu-gpr cpu) 3) (aref (ppu-gpr cpu) 4))
+         (list #x7000 #x9000 #xFFFFFFFFFFFFFFFF #xABC))
+  (call cpu su (nid "cellSysutilCheckCallback"))
+  (check "then the checker returns" (list (r3 cpu) (ppu-npc cpu)) (list cell_ok #x5000))
+  ;; YES/NO with the default cursor on NO: answered NO at once
+  (call cpu su (nid "cellMsgDialogOpen2") #x110 msg opd 7 0)
+  (call cpu su (nid "cellSysutilCheckCallback"))
+  (check "yes/no -> no" (list (ppu-npc cpu) (aref (ppu-gpr cpu) 3)) (list #x7000 cell_msgdialog_button_no))
+  (call cpu su (nid "cellSysutilCheckCallback")))
+
+;;; the video output's device
+(let ((cpu (make-cpu)) (su (hle-module "cellSysutil")) (info (+ *m* #x400)))
+  (call cpu su (nid "cellVideoOutGetNumberOfDevice") 0)
+  (check "primary devices" (r3 cpu) 1)
+  (call cpu su (nid "cellVideoOutGetNumberOfDevice") 1)
+  (check "secondary devices" (r3 cpu) 0)
+  (call cpu su (nid "cellVideoOutGetDeviceInfo") 0 0 info)
+  (check "device info"
+         (list (r3 cpu) (mem-read 8 info) (mem-read 8 (+ info 4)) (mem-read 8 (+ info 5)) (mem-read 32 (+ info 28))
+               (mem-read 8 (+ info 32)) (mem-read 8 (+ info 40)))
+         (list cell_ok 1 4 1 #x400CCCCD 1 2))
+  (call cpu su (nid "cellVideoOutGetDeviceInfo") 0 1 info)
+  (check "device 1" (r3 cpu) cell_video_out_error_device_not_found)
+  (call cpu su (nid "cellVideoOutGetConfiguration") 0 info 0)
+  (check "configuration" (list (r3 cpu) (mem-read 8 info) (mem-read 32 (+ info 12))) (list cell_ok 2 5120)))
+
+;;; pads
+(let ((cpu (make-cpu)) (io (hle-module "sys_io")) (data (+ *m* #x800)))
+  (call cpu io (nid "cellPadSetPortSetting") 0 2)
+  (check "setting before init" (r3 cpu) cell_pad_error_uninitialized)
+  (call cpu io (nid "cellPadInit") 1)
+  (call cpu io (nid "cellPadSetPortSetting") 0 cell_pad_setting_press_on)
+  (check "press mode" (r3 cpu) cell_ok)
+  (call cpu io (nid "cellPadSetPortSetting") 9 0)
+  (check "bad port" (r3 cpu) cell_pad_error_invalid_parameter)
+  (call cpu io (nid "cellPadGetData") 0 data)
+  (check "sticks centred, no pressure" (list (r3 cpu) (mem-read 16 (+ data 4 8)) (mem-read 16 (+ data 4 28)))
+         (list cell_ok #x80 0))
+  (call cpu io (nid "cellPadSetActDirect") 0 data)
+  (check "actuators" (r3 cpu) cell_ok)
+  (call cpu io (nid "cellPadSetActDirect") 0 0)
+  (check "actuators, no param" (r3 cpu) cell_pad_error_invalid_parameter))
+
+;;; the last vblank's time
+(let ((cpu (make-cpu)) (gcm (hle-module "cellGcmSys")))
+  (clock-advance-to 5000)
+  (gcm-vblank)
+  (call cpu gcm (nid "cellGcmGetLastSecondVTime"))
+  (check "last vtime" (aref (ppu-gpr cpu) 3) 5000))

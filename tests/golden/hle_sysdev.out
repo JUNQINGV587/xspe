@@ -1,0 +1,28 @@
+ok close, none open
+ok bar, none open
+msgdialog: Loading
+ok open
+ok open twice
+msgdialog bar 1: Loading
+ok bar 0
+ok bar 1 of 1
+ok inc
+ok open: no callback yet
+ok close
+ok callback(NONE, data)
+ok then the checker returns
+msgdialog: Loading
+ok yes/no -> no
+ok primary devices
+ok secondary devices
+ok device info
+ok device 1
+ok configuration
+ok setting before init
+ok press mode
+ok bad port
+ok sticks centred, no pressure
+ok actuators
+ok actuators, no param
+ok last vtime
+[exit 0]
