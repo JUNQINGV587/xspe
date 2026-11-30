@@ -107,6 +107,14 @@
                  (explicit-conditions (third form)) (explicit-conditions (fourth form))))
           (t (mapcar #'explicit-conditions form))))
 
+  (defvar *tile-source* 'tiles "a function returning the tile set")
+  (defvar *bind-target* nil
+    "a function (tile var kind subtree) -> the expression to cover for an
+     operand bound to SUBTREE, or :reject; nil: the subtree itself")
+  (defvar *leaf-p* nil
+    "a function (expr kind leaves) -> true when EXPR is a free operand of
+     KIND; nil: the SPU rule (registers and immediates of kind :u32)")
+
   (defun cover (expr kind leaves memo)
     "-> cost and plan of the cheapest cover of EXPR as a lane of KIND; LEAVES
      are the free operands. A plan is (:leaf x) or (:op name kind plan...)."
@@ -115,32 +123,40 @@
         (when found (return-from cover (values (car hit) (cdr hit)))))
       (setf (gethash key memo) (cons nil nil)) ; cycle guard
       (let ((best nil) (best-plan nil))
-        (when (and (eq kind :u32)
-                   (or (member expr leaves) (integerp expr)
-                       (and (consp expr) (not (mentions-p expr leaves))
-                            (not (mentions-p expr '(if))))))
+        (when (if *leaf-p*
+                  (funcall *leaf-p* expr kind leaves)
+                  (and (eq kind :u32)
+                       (or (member expr leaves) (integerp expr)
+                           (and (consp expr) (not (mentions-p expr leaves))
+                                (not (mentions-p expr '(if)))))))
           (setq best 0 best-plan (list :leaf expr)))
+        (when (and (consp kind) (null best)) ; an immediate that does not fit
+          (setf (gethash key memo) (cons nil nil))
+          (return-from cover (values nil nil)))
         ;; a 0/1 flag as a lane: select 1 or 0 on the condition
         (when (and (eq kind :u32) (consp expr) (eq (car expr) 'b2i))
           (multiple-value-bind (c plan) (cover `(if (= ,expr 1) 1 0) kind leaves memo)
             (when (and c (or (null best) (< c best)))
               (setq best c best-plan plan))))
         (dolist (r (rewrites-of expr))
-          (multiple-value-bind (c plan) (cover (explicit-conditions r) kind leaves memo)
+          (multiple-value-bind (c plan) (cover (simp (explicit-conditions r)) kind leaves memo)
             (when (and c (or (null best) (< c best)))
               (setq best c best-plan plan))))
         (unless (eql best 0)
-          (dolist (tile (tiles))
-            (when (eq (getf tile :rkind) kind)
+          (dolist (tile (funcall *tile-source*))
+            (when (equal (getf tile :rkind) kind)
               (let ((b (unify (getf tile :body) expr (getf tile :params) nil)))
                 (unless (eq b :fail)
                   (let ((total (funcall *tile-cost* (getf tile :op) (getf tile :rkind))) (plans nil) (ok t))
                     (loop for p in (getf tile :params) for k in (getf tile :okinds)
                           while ok
-                          do (let ((sub (assoc p b)))
-                               (if (null sub)
+                          do (let* ((sub (assoc p b))
+                                    (target (and sub (if *bind-target*
+                                                         (funcall *bind-target* tile p k (cdr sub))
+                                                         (cdr sub)))))
+                               (if (or (null sub) (eq target :reject))
                                    (setq ok nil)
-                                   (multiple-value-bind (c plan) (cover (cdr sub) k leaves memo)
+                                   (multiple-value-bind (c plan) (cover target k leaves memo)
                                      (if c (progn (incf total c) (push plan plans)) (setq ok nil))))))
                     (when (and ok (or (null best) (< total best)))
                       (setq best total best-plan
@@ -270,3 +286,23 @@
 (defrewrite carry-out-compare (w a b)
   (carry-out w a b)
   (b2i (< (wrap w (+ a b)) a)))
+
+;; PowerPC's subtract-from: ~a + b + 1 = b - a (modulo 2^w, for any a)
+(defrewrite complement-add-is-sub (w a b)
+  (wrap w (+ (lognot a) b 1))
+  (wrap w (- b a)))
+
+;; negation: ~a + 1 = -a (modulo 2^w)
+(defrewrite complement-inc-is-neg (w a)
+  (wrap w (+ (lognot a) 1))
+  (wrap w (- a)))
+
+;; the same with the complement already a w-bit value (the normal form keeps
+;; a same-width wrap: it marks a register value)
+(defrewrite wrapped-complement-add-is-sub (w a b)
+  (wrap w (+ (wrap w (lognot a)) b 1))
+  (wrap w (- b a)))
+
+(defrewrite wrapped-complement-inc-is-neg (w a)
+  (wrap w (+ (wrap w (lognot a)) 1))
+  (wrap w (- a)))

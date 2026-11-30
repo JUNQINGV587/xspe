@@ -688,6 +688,11 @@ DEF(p_set_fdefinition)
 	return A1;
 }
 
+DEF(p_special_operator_p)
+{
+	return BOOL(SYMBOLP(A0) && (A0->u.s.flags & SF_SPECOP));
+}
+
 DEF(p_fboundp)
 {
 	L s = fn_name_sym(A0);
@@ -2361,6 +2366,7 @@ void builtins_init(void)
 	defprim("FDEFINITION", p_fdefinition, 1, 1);
 	defprim("%SET-FDEFINITION", p_set_fdefinition, 2, 2);
 	defprim("FBOUNDP", p_fboundp, 1, 1);
+	defprim("SPECIAL-OPERATOR-P", p_special_operator_p, 1, 1);
 	defprim("MACRO-FUNCTION", p_macro_function, 1, 2);
 	defprim("MACROEXPAND-1", p_macroexpand_1, 1, 2);
 	defprim("MACROEXPAND", p_macroexpand, 1, 2);

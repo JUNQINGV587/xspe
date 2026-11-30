@@ -49,7 +49,66 @@
           ((eq (car form) 'lambda)
            (list* 'lambda (second form)
                   (mapcar #'canon (remove-if #'declare-form-p (cddr form)))))
-          (t (cons (car form) (mapcar #'canon (cdr form))))))
+          ((symbolp (car form)) (cons (car form) (mapcar #'canon (cdr form))))
+          (t (mapcar #'canon form))))
+
+  ;; ---- normalisation: one spelling for equal values ----------------------
+  ;; Under (wrap w ...) through + - * and the logic operations only the low w
+  ;; bits of each operand count, so an inner (wrap v x) with v > w or
+  ;; (sext v x) with v >= w is just x; (sext n (wrap m x)) and (sext n (sext m x)) with m >= n
+  ;; are (sext n x).
+  (defun strip-mod (x w)
+    (cond ((atom x) x)
+          ;; a wider wrap, or a sext at least as wide, cannot change the low w
+          ;; bits; a wrap of the same width is kept: it marks where a value
+          ;; becomes a register value
+          ((and (eq (car x) 'wrap) (integerp (second x)) (> (second x) w))
+           (strip-mod (third x) w))
+          ((and (eq (car x) 'sext) (integerp (second x)) (>= (second x) w))
+           (strip-mod (third x) w))
+          ((member (car x) '(+ - * logand logior logxor lognot))
+           (cons (car x) (mapcar (lambda (y) (strip-mod y w)) (cdr x))))
+          ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
+           (list 'ash (strip-mod (second x) w) (third x)))
+          (t x)))
+
+  (defvar *uwidth-leaf* nil
+    "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (for
+     the PPU, a register (:reg r) is 64 bits), or nil")
+
+  (defun uwidth (x)
+    "n when X is provably in [0, 2^n), else nil"
+    (cond ((integerp x) (and (>= x 0) (integer-length x)))
+          ((and *uwidth-leaf* (funcall *uwidth-leaf* x)))
+          ((atom x) nil)
+          ((and (member (car x) '(wrap)) (integerp (second x))) (second x))
+          ((and (eq (car x) 'ldb) (consp (second x)) (integerp (second (second x)))) (second (second x)))
+          ((member (car x) '(b2i bit-at)) 1)
+          ((and (eq (car x) 'clz) (integerp (second x))) (integer-length (second x)))
+          ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
+          ((eq (car x) 'logand)
+           (let ((ws (remove nil (mapcar #'uwidth (cdr x))))) (and ws (reduce #'min ws))))
+          ((member (car x) '(logior logxor))
+           (let ((ws (mapcar #'uwidth (cdr x)))) (and (every #'identity ws) (reduce #'max ws))))
+          ((and (eq (car x) 'ash) (integerp (third x)))
+           (let ((w (uwidth (second x)))) (and w (max 1 (+ w (third x))))))
+          (t nil)))
+
+  (defun simp (x)
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          (t (let ((x (if (symbolp (car x)) (cons (car x) (mapcar #'simp (cdr x))) (mapcar #'simp x))))
+               (cond ((and (eq (car x) 'wrap) (integerp (second x)))
+                      (let ((y (strip-mod (third x) (second x))))
+                        (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y
+                              ((and (consp y) (eq (car y) 'wrap) (integerp (second y)))
+                               (list 'wrap (min (second x) (second y)) (third y)))
+                              (t (list 'wrap (second x) y)))))
+                     ((and (eq (car x) 'sext) (integerp (second x)) (consp (third x))
+                           (member (car (third x)) '(wrap sext)) (integerp (second (third x)))
+                           (>= (second (third x)) (second x)))
+                      (simp (list 'sext (second x) (third (third x)))))
+                     (t x))))))
 
   (defun mentions-p (form syms)
     (cond ((symbolp form) (member form syms))

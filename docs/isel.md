@@ -69,11 +69,46 @@ verified:
 | bg | OpUGreaterThanEqual + OpSelect |
 | cg | OpIAdd + OpULessThan + OpSelect (carry-out rewrite) |
 
+### PPU → x86-64
+
+`symexec.lisp` runs a semantics body symbolically to find what an instruction
+writes, as expressions over what it reads. Variables hold expressions,
+`let`/`setq`/`psetq` update them, and register writes and other places are
+recorded. A call that may have an effect (a host function such as a guest
+memory write) counts as a write, so it is never dropped. A test is folded
+when it is constant under the ISA's field assumptions (PPU: `rc` = `oe` = 0,
+register fields nonzero and distinct). Otherwise both branches run, and
+whatever they leave different becomes unknown, which is harmless for flags
+the guest never reads.
+
+`x86sel.lisp` uses that on both sides. A PPU instruction that writes exactly
+one GPR gives the expression to cover. An x86-64 form with one 64- or 32-bit
+GPR result and GPR or immediate inputs, run on the selected CPU model and
+priced by it, gives a tile. Every value is a register value, so results are
+`(wrap 64 ...)` and 32-bit operands are `(wrap 32 v)`. A register input
+binds a subtree only when that subtree is a 64-bit value, or when the tile
+uses the input only modulo 2^64. An immediate binds only a constant whose
+range provably fits it. A normalising simplifier (`simp`) and a few
+`defrewrite` identities (`~a + b + 1 = b - a`, `~a + 1 = -a`) make equal
+values look equal. `tests/isel/ppu.lisp` checks every covering against the
+PPU instruction on random inputs. Today 21 of the 62 single-result PPU
+instructions are covered and verified (znver4 prices):
+
+| PPU | x86-64 |
+|---|---|
+| add, addi, addis, subf, neg | ADD r64/imm32, SUB, NEG |
+| mulld, mulli, mullw | IMUL (mullw: MOVSXD both inputs, IMUL) |
+| and, or, xor, ori, oris, xori, xoris | the logic forms |
+| nand, nor, eqv, andc, orc | NOT + the logic forms |
+| extsw | MOVSXD |
+
 Next:
 
-* (done) covers are priced by the build-time GPU cost model (`docs/cost.md`,
-  gt1030 by default), in cost units;
-* more rewrites (multiplies of 16-bit halves, rotates, shifts whose counts
-  reach the width, clz through FindUMsb), and 8- and 16-bit lanes;
-* emitters generated from the plans (C that writes SPIR-V at run time);
-* the same for PPU → x86-64 and RSX → Vulkan.
+* memory operands (loads and stores, big-endian: MOVBE / BSWAP), and
+  instructions with several results (CR0, XER, update forms);
+* rotates and masks (rlwinm and friends call PPU helper functions the
+  matcher cannot see into yet), shifts whose counts reach the width,
+  high multiplies, divisions;
+* emitters generated from the plans (C that writes x86-64 or SPIR-V bytes at
+  run time), with register allocation;
+* RSX → Vulkan through the same machinery.

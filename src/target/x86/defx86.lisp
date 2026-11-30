@@ -36,7 +36,8 @@
 
   (defstruct (x86-form (:conc-name x86f-))
     name opcode operands asm page (opsize 0) (vlen 0) cpuid undefined flags-unread unread float
-    fn (index 0) (enc 0))
+    fn (index 0) (enc 0)
+    body) ; the semantics forms as written (for instruction selection)
 
   (defvar *x86-forms* (make-hash-table :test 'eq))
   (defvar *x86-form-list* nil "the forms, last defined first")
@@ -155,7 +156,7 @@
     "an operand the form's function takes (not an implicit register or 1)"
     (not (eq (second operand) :fixed)))
 
-  (defun register-x86-form (name opcode operands options)
+  (defun register-x86-form (name opcode operands options &optional body)
     (let* ((old (gethash name *x86-forms*))
            (f (make-x86-form :name name :opcode opcode :operands operands
                              :asm (second (assoc :asm options)) :page (second (assoc :page options))
@@ -166,7 +167,8 @@
                              :flags-unread (cdr (assoc :flags-unread options))
                              :unread (second (assoc :unread options))
                              :float (if (assoc :float options) t nil)
-                             :fn (unless (assoc :unread options) (x86-fn-name name)))))
+                             :fn (unless (assoc :unread options) (x86-fn-name name))
+                             :body body)))
       (setf (x86f-enc f) (x86-encoding opcode operands (x86f-opsize f) (x86f-vlen f)))
       (if old
           (progn (setf (x86f-index f) (x86f-index old))
@@ -252,7 +254,7 @@
     (let ((vex (search "VEX." opcode)))
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
-           (register-x86-form ',name ,opcode ',operands ',options))
+           (register-x86-form ',name ,opcode ',operands ',options ',body))
          ,@(unless (assoc :unread options)
              `((defun ,(x86-fn-name name) (cpu ,@(mapcar #'x86-arg-name (remove-if-not #'x86-explicit-p operands)))
                  (declare (type x86 cpu))
