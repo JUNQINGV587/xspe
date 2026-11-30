@@ -57,8 +57,8 @@
           (when (logbitp 96 insn) (return)))))))
 
 ;; the interpreter: textures read their coordinates back (a harness's sampler)
-(defun shade-sample (sh unit dim coords lod-kind lod flags)
-  (declare (ignore sh dim lod-kind lod flags))
+(defun shade-sample (sh unit dim coords lod-kind lod dx dy flags)
+  (declare (ignore sh dim lod-kind lod dx dy flags))
   (fmap (c) (+ c (* 0.125 (float unit 1.0))) coords))
 
 (defun show-regs (sh)
