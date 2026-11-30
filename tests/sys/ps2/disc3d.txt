@@ -2,4 +2,7 @@
 # drawn by VU1 programs (textured, Gouraud-shaded triangles through PATH1)
 frames 4300
 pad intro.pad
-3A792F12A751ABD7
+# "the network settings are not complete: the network functions cannot be used"
+72E59EE9C3E091EF
+# the intro's 3D scene at frame 4300
+917D4153105F64ED

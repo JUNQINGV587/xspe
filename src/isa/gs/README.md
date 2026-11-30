@@ -60,9 +60,10 @@ The reference rasterizer: coverage at pixels' top-left corners in the
 12.4 coordinates less XYOFFSET, top-left fill rule; sprites cover `[x0,
 x1)` rounded up. The pixel pipeline: scissor, SCANMSK, texture (all
 PSMs, CLAMP's four wrap modes, CLUT CSM1/CSM2, TEXA), the four texture
-functions, fog, alpha test with AFAIL, destination alpha test, depth test
-(Z32/24/16/16S), blending with PABE, DIMX dithering on 16-bit buffers,
-COLCLAMP, FBA, FBMSK. Not yet: bilinear filtering and mipmaps, AA1, the
+functions, nearest or (TEX1.MMAG) bilinear texels, fog, alpha test with
+AFAIL, destination alpha test, depth test (Z32/24/16/16S), blending with
+PABE, DIMX dithering on 16-bit buffers, COLCLAMP, FBA, FBMSK. Not yet:
+minification by the LOD and mipmaps (MMAG's filter serves every size), AA1, the
 hardware's exact texel and line rules.
 
 ## Tests

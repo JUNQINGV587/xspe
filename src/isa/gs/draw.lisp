@@ -16,14 +16,14 @@
 ;;;; two triangles drawn once (top-left rule); a sprite covers [x0, x1) x
 ;;;; [y0, y1) rounded up. Pipeline per pixel [GSUM] "Pixel Operation":
 ;;;; scissor and SCANMSK, texture (TEX0 format, CLAMP wrap, CLUT, TEXA,
-;;;; nearest texel; TFX modulate, decal, highlight, highlight2), fog,
+;;;; nearest or bilinear texel; TFX modulate, decal, highlight, highlight2), fog,
 ;;;; alpha test with AFAIL, destination alpha test, depth test, blending
 ;;;; ((A - B) * C >> 7) + D with PABE, dithering (DIMX, 16-bit buffers),
 ;;;; COLCLAMP, FBA, FBMSK, the Z buffer write. Behaviour checked against
 ;;;; PCSX2's software renderer and GSState [PCSX2] (pcsx2/GS/GSState.cpp,
-;;;; the vertex kick and queue). Not done yet: bilinear filtering and
-;;;; mipmapping (MMAG/MMIN, the LOD), antialiasing (AA1), and the exact
-;;;; texel centre and line rules.
+;;;; the vertex kick and queue). Not done yet: minification and mipmaps
+;;;; (MMIN, the LOD: MMAG's filter serves every size), antialiasing (AA1),
+;;;; and the exact line rules.
 
 (in-package :isa.gs)
 
@@ -98,7 +98,7 @@
   (minu 0 :type (unsigned-byte 32)) (maxu 0 :type (unsigned-byte 32))
   (minv 0 :type (unsigned-byte 32)) (maxv 0 :type (unsigned-byte 32))
   (ta0 0 :type (unsigned-byte 8)) (ta1 0 :type (unsigned-byte 8)) (aem 0 :type (unsigned-byte 1))
-  (fst 0 :type (unsigned-byte 1)) (iip 0 :type (unsigned-byte 1))
+  (fst 0 :type (unsigned-byte 1)) (iip 0 :type (unsigned-byte 1)) (mmag 0 :type (unsigned-byte 1))
   (scx0 0 :type (signed-byte 32)) (scx1 0 :type (signed-byte 32))
   (scy0 0 :type (signed-byte 32)) (scy1 0 :type (signed-byte 32))
   (scanmsk 0 :type (unsigned-byte 8)))
@@ -135,6 +135,7 @@
           (gd-minv d) (gsf clamp 24 10) (gd-maxv d) (gsf clamp 34 10)
           (gd-ta0 d) (gsf texa 0 8) (gd-aem d) (gsf texa 15 1) (gd-ta1 d) (gsf texa 32 8)
           (gd-fst d) (ldb (byte 1 8) attr) (gd-iip d) (ldb (byte 1 3) attr)
+          (gd-mmag d) (gsf (greg tex1 ctx) 5 1)
           (gd-scx0 d) (gsf sc 0 11) (gd-scx1 d) (gsf sc 16 11) (gd-scy0 d) (gsf sc 32 11) (gd-scy1 d) (gsf sc 48 11)
           (gd-scanmsk d) (logand (greg scanmsk) 3)))
   nil)
@@ -285,13 +286,37 @@
 
 ;;; ---- shading a pixel: texture and texture function --------------------------------------------
 
+(defun gs-texel-at (g d u v)
+  "the texel at (U, V) (whole texels, unwrapped) as A8B8G8R8"
+  (declare (type gsm g) (type gd d) (type (signed-byte 64) u v))
+  (gs-texel g d (gs-wrap u (gd-tw d) (gd-wms d) (gd-minu d) (gd-maxu d))
+            (gs-wrap v (gd-th d) (gd-wmt d) (gd-minv d) (gd-maxv d))))
+
+(defun gs-bilinear (g d u v)
+  "the texel at (U, V) in sixteenths of a texel, filtered: the four texels around the point
+   (centres at half a texel) weighted by its 4-bit fractions [GSUM] \"TEX1\" LINEAR"
+  (declare (type gsm g) (type gd d) (type (signed-byte 64) u v))
+  (let* ((u8 (- u 8)) (v8 (- v 8)) (u0 (ash u8 -4)) (v0 (ash v8 -4)) (fu (logand u8 15)) (fv (logand v8 15))
+         (t00 (gs-texel-at g d u0 v0)) (t10 (gs-texel-at g d (+ u0 1) v0))
+         (t01 (gs-texel-at g d u0 (+ v0 1))) (t11 (gs-texel-at g d (+ u0 1) (+ v0 1)))
+         (out 0))
+    (declare (type (unsigned-byte 32) out))
+    (dotimes (k 4)
+      (let ((sh (* 8 k)))
+        (setq out (logior out (ash (ash (+ (* (- 16 fu) (- 16 fv) (ldb (byte 8 sh) t00)) (* fu (- 16 fv) (ldb (byte 8 sh) t10))
+                                           (* (- 16 fu) fv (ldb (byte 8 sh) t01)) (* fu fv (ldb (byte 8 sh) t11)))
+                                        -8)
+                                   sh)))))
+    out))
+
 (defun gs-shade (g d color u v)
-  "COLOR (A8B8G8R8, the vertex colour) through the texture at texel (U, V) (unwrapped) and TFX"
+  "COLOR (A8B8G8R8, the vertex colour) through the texture at (U, V) (sixteenths of a texel,
+   unwrapped) and TFX: the nearest texel, or the bilinear filter with TEX1.MMAG (minification
+   and mipmaps are not modelled: MMAG serves every size)"
   (declare (type gsm g) (type gd d) (type (unsigned-byte 32) color) (type (signed-byte 64) u v))
   (if (= (gd-tme d) 0)
       color
-      (let* ((t32 (gs-texel g d (gs-wrap u (gd-tw d) (gd-wms d) (gd-minu d) (gd-maxu d))
-                            (gs-wrap v (gd-th d) (gd-wmt d) (gd-minv d) (gd-maxv d))))
+      (let* ((t32 (if (= (gd-mmag d) 1) (gs-bilinear g d u v) (gs-texel-at g d (ash u -4) (ash v -4))))
              (fr (ldb (byte 8 0) color)) (fg (ldb (byte 8 8) color)) (fb (ldb (byte 8 16) color))
              (fa (ldb (byte 8 24) color))
              (tr (ldb (byte 8 0) t32)) (tg (ldb (byte 8 8) t32)) (tb (ldb (byte 8 16) t32))
@@ -309,10 +334,10 @@
                      (ash (if (= tcc 1) ta fa) 24)))))))
 
 (defun gs-texcoord (d s q size)
-  "an ST coordinate S / Q as a texel coordinate of a texture SIZE texels across"
+  "an ST coordinate S / Q as a texel coordinate (in sixteenths, as UV's) of a texture SIZE texels across"
   (declare (type gd d) (type single-float s q) (type (unsigned-byte 32) size))
   (declare (ignore d))
-  (let ((tc (if (= q 0.0) 0.0 (* (/ s q) (float size 1.0)))))
+  (let ((tc (if (= q 0.0) 0.0 (* (/ s q) (float (* 16 size) 1.0)))))
     (if (> (abs tc) 1.0e9) 0 (floor tc))))
 
 ;;; ---- primitives -------------------------------------------------------------------------------
@@ -355,8 +380,8 @@
           (loop for px from px0 below px1 do
             (let* ((fx (/ (float (the (signed-byte 32) (- (* px 16) x0)) 1.0) dx))
                    (tu (+ u0 (* (- u1 u0) fx)))
-                   (iu (if (= fst 1) (ash (floor tu) -4) (floor (* tu (float (gd-tw d) 1.0)))))
-                   (iv (if (= fst 1) (ash (floor tv) -4) (floor (* tv (float (gd-th d) 1.0))))))
+                   (iu (if (= fst 1) (floor tu) (floor (* tu (float (* 16 (gd-tw d)) 1.0)))))
+                   (iv (if (= fst 1) (floor tv) (floor (* tv (float (* 16 (gd-th d)) 1.0))))))
               (gs-pixel g d px py z (gs-shade g d c iu iv) f))))))))
 
 (defun gs-edge (ax ay bx by px py)
@@ -409,7 +434,7 @@
                                     (* w2 (float (aref (gsm-vu g) i2) 1.0))))
                               (v (+ (* w0 (float (aref (gsm-vv g) 0) 1.0)) (* w1 (float (aref (gsm-vv g) i1) 1.0))
                                     (* w2 (float (aref (gsm-vv g) i2) 1.0)))))
-                          (gs-pixel g d px py z (gs-shade g d color (ash (floor u) -4) (ash (floor v) -4)) fog))
+                          (gs-pixel g d px py z (gs-shade g d color (floor u) (floor v)) fog))
                         (let ((s (+ (* w0 (aref (gsm-vs g) 0)) (* w1 (aref (gsm-vs g) i1)) (* w2 (aref (gsm-vs g) i2))))
                               (tt (+ (* w0 (aref (gsm-vt g) 0)) (* w1 (aref (gsm-vt g) i1)) (* w2 (aref (gsm-vt g) i2))))
                               (q (+ (* w0 (aref (gsm-vq g) 0)) (* w1 (aref (gsm-vq g) i1)) (* w2 (aref (gsm-vq g) i2)))))
@@ -436,8 +461,8 @@
                       color
                       (if (= (gd-fst d) 1)
                           (gs-shade g d color
-                                    (ash (floor (+ (* w0 (float (aref (gsm-vu g) 0) 1.0)) (* w1 (float (aref (gsm-vu g) 1) 1.0)))) -4)
-                                    (ash (floor (+ (* w0 (float (aref (gsm-vv g) 0) 1.0)) (* w1 (float (aref (gsm-vv g) 1) 1.0)))) -4))
+                                    (floor (+ (* w0 (float (aref (gsm-vu g) 0) 1.0)) (* w1 (float (aref (gsm-vu g) 1) 1.0))))
+                                    (floor (+ (* w0 (float (aref (gsm-vv g) 0) 1.0)) (* w1 (float (aref (gsm-vv g) 1) 1.0)))))
                           (let ((q (+ (* w0 (aref (gsm-vq g) 0)) (* w1 (aref (gsm-vq g) 1)))))
                             (gs-shade g d color
                                       (gs-texcoord d (+ (* w0 (aref (gsm-vs g) 0)) (* w1 (aref (gsm-vs g) 1))) q (gd-tw d))
@@ -454,7 +479,7 @@
     (case (logand attr 7)
       (0 (gs-pixel g d (ash (+ (aref (gsm-vx g) 0) 8) -4) (ash (+ (aref (gsm-vy g) 0) 8) -4)
                    (aref (gsm-vz g) 0)
-                   (gs-shade g d (aref (gsm-vc g) 0) (ash (aref (gsm-vu g) 0) -4) (ash (aref (gsm-vv g) 0) -4))
+                   (gs-shade g d (aref (gsm-vc g) 0) (aref (gsm-vu g) 0) (aref (gsm-vv g) 0))
                    (aref (gsm-vf g) 0)))
       ((1 2) (gs-line g d))
       ((3 4 5) (gs-triangle g d))
