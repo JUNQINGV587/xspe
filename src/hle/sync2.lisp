@@ -42,11 +42,6 @@
   (sdk-version u32) (thread-types u32) (element-size u32) (depth u32)
   (max-push-waiters u16) (max-pop-waiters u16) (name u8 32) (reserved u8 76))
 
-(defun sync2-log-wait (name)
-  "log an operation that would have to wait for another thread"
-  (declare (type (unsigned-byte 32) name))
-  (host-hle-log hle-log-todo "cellSync2" "wait (no scheduler yet)" name)
-  cell_sync2_error_deadlk)
 
 ;;; ---- attributes and buffer sizes ------------------------------------------------------
 
@@ -156,7 +151,9 @@
   (let ((e (sync2-mutex-error mutex)))
     (cond ((/= e cell_ok) e)
           ((= (sync2-mutex-take mutex) cell_ok) cell_ok)
-          (t (sync2-log-wait (nid "cellSync2MutexLock"))))))
+          ;; held by another thread: try again when this one next runs
+          ;; TODO: a recursive lock by its owner; SPURS task/job waiters
+          (t (hle-retry cpu)))))
 
 (defhle "cellSync2" "cellSync2MutexTryLock" ((mutex u32) (config u32))
   (let ((e (sync2-mutex-error mutex)))
@@ -204,7 +201,7 @@
           ((>= (sync2-sema-count sema) count)
            (mem-write 32 (+ sema 4) (wrap 32 (- (sync2-sema-count sema) count)))
            cell_ok)
-          (t (sync2-log-wait (nid "cellSync2SemaphoreAcquire"))))))
+          (t (hle-retry cpu)))))
 
 (defhle "cellSync2" "cellSync2SemaphoreTryAcquire" ((sema u32) (count u32) (config u32))
   (let ((e (sync2-sema-error sema count)))

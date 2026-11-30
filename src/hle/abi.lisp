@@ -28,6 +28,12 @@
 ;;;; has been set up; such a body is (:returns void) and sets r3 itself on
 ;;;; its other paths, or the wrapper would overwrite the callee's r3.
 ;;;;
+;;;; A body that has to wait for another thread and has no LV2 object to
+;;;; block on calls (HLE-RETRY CPU) (thread.lisp) and returns anything: the
+;;;; thread gives its slice up and calls the function (or the syscall)
+;;;; again when it next runs, and the wrapper leaves r3 alone, so the
+;;;; arguments are still there.
+;;;;
 ;;;; (deflv2 403 "sys_tty_write" ((ch s32) (buf u32) (len u32) (pwritelen u32)) body...)
 ;;;; is the same for syscall 403 (LV2/SYS_TTY_WRITE and .../BODY); a syscall
 ;;;; takes r3..r10 only and does not touch NPC (sc continues at the next
@@ -142,6 +148,17 @@
 
 ;;; ---- definitions -----------------------------------------------------------
 
+(declaim (type (unsigned-byte 1) *hle-retry*))
+(defparameter *hle-retry* 0)          ; 1: the body asked to be called again (HLE-RETRY)
+
+;; store the body's result, unless it asked to be called again
+(defmacro hle-store-result (cpu type call)
+  (let ((v (gensym "V")))
+    `(let ((,v ,call))
+       (if (= *hle-retry* 0)
+           (hle-set-result ,cpu ,type ,v)
+           (setq *hle-retry* 0)))))
+
 (defmacro defhle (module name params &body body)
   (multiple-value-bind (opts body) (hle-split-options body)
     (let* ((ret (getf opts :returns 's32))
@@ -158,7 +175,7 @@
          (defun ,sym (cpu)
            (declare (type ppu cpu))
            (hle-return cpu)
-           ,(if (eq ret 'void) call `(hle-set-result cpu ,ret ,call))
+           ,(if (eq ret 'void) `(progn ,call (setq *hle-retry* 0)) `(hle-store-result cpu ,ret ,call))
            nil)
          ',sym))))
 
@@ -183,7 +200,7 @@
          ,(hle-body-defun bsym params body)
          (defun ,sym (cpu)
            (declare (type ppu cpu))
-           ,(if (eq ret 'void) call `(hle-set-result cpu ,ret ,call))
+           ,(if (eq ret 'void) `(progn ,call (setq *hle-retry* 0)) `(hle-store-result cpu ,ret ,call))
            nil)
          ',sym))))
 

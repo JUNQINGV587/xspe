@@ -262,6 +262,13 @@
   (when (= slot *thr-current*) (setq *sched-switch* 1))
   nil)
 
+;; the running thread waits by calling the HLE function (or syscall) again
+;; when it next runs; see abi.lisp
+(defmacro hle-retry (cpu)
+  `(progn (setf (ppu-npc ,cpu) (ppu-pc ,cpu))
+          (setq *sched-switch* 1 *hle-retry* 1)
+          0))
+
 (defun sched-requeue (slot kind obj)
   "Thread SLOT, waiting, now waits for KIND on OBJ without a deadline,
    keeping its context words (a signalled condition waiter going on to
