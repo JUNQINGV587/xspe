@@ -1,5 +1,6 @@
 ;; a hand-built RSX frame through the presenter: a clear, a triangle, a quad
-;; and a flip. Lowered with the vulkan resolute (tests/present/gpu.cmake) it
+;; and a flip, drawn by a vertex program (position and colour through) and a
+;; fragment program (the colour out), both translated to SPIR-V. Lowered with the vulkan resolute (tests/present/gpu.cmake) it
 ;; renders offscreen on the real device and prints pixels of the shown
 ;; frame; in ECL and ctil --eval (trace.lisp) the reference device traces
 ;; the Vulkan calls instead.
@@ -19,6 +20,17 @@
                                                        :initial-contents ',words)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vp-words ()
+    (loop for i in (list (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :vres t :dst 0 :isrc 0
+                                               :src0 (isa.rsx::vp-src-bits :input 0))
+                         (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :vres t :dst 1 :isrc 3
+                                               :src0 (isa.rsx::vp-src-bits :input 0) :end t))
+          append (loop for k below 4 collect (ldb (byte 32 (* 32 (- 3 k))) i))))
+
+  (defun fp-words ()
+    (isa.rsx::fp-memory-words (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1
+                                                          :src0 (isa.rsx::fp-src-bits :input 0) :end t))))
+
   (defparameter *frame-source*
     `(;; colour A8R8G8B8 at local 0 (pitch 256), depth Z24S8 at local #x10000: 64 x 32
       (NV4097_SET_CONTEXT_DMA_COLOR_A #xFEED0000 #xFEED0000)
@@ -34,6 +46,13 @@
       (NV4097_SET_ZSTENCIL_CLEAR_VALUE #xFFFFFF00)
       (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash 64 16) ,(ash 32 16))
       (NV4097_CLEAR_SURFACE #xF3)
+;; the programs: o[0] = v[0], o[1] = v[3]; R0 = COL0, in local memory at #x20000
+      (NV4097_SET_TRANSFORM_PROGRAM_LOAD 0)
+      (NV4097_SET_TRANSFORM_PROGRAM ,@(vp-words))
+      (NV4097_SET_TRANSFORM_PROGRAM_START 0)
+      (NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK 3)
+      (NV4097_SET_SHADER_CONTROL #x40)
+      (NV4097_SET_SHADER_PROGRAM #x20001)
       ;; arrays in main memory: 0 float4 positions (stride 16), 3 ubyte4 colours (stride 4)
       (NV4097_SET_VERTEX_DATA_ARRAY_OFFSET #x80100000 0 0 #x80100100)
       (NV4097_SET_VERTEX_DATA_ARRAY_FORMAT #x1042 0 0 #x0444)
@@ -52,6 +71,7 @@
 
 (define-words *frame* (rsx-assemble #x1000 *frame-source*))
 (define-words *positions* (vertex-words))
+(define-words *fragment-program* (fp-words))
 (define-words *colours* (list #xFF0000FF #xFF0000FF #xFF0000FF #x00FF00FF #x00FF00FF #x00FF00FF #x00FF00FF))
 (defmacro frame-end () (cdr (assoc 'done (rsx-assemble-labels #x1000 *frame-source*))))
 
@@ -82,6 +102,7 @@
           (aref (rsx-display-width r) 0) 64 (aref (rsx-display-height r) 0) 32 (rsx-display-count r) 1)
     (dotimes (i 28) (mem-write 32 (+ +io+ #x100000 (* 4 i)) (aref *positions* i)))
     (dotimes (i 7) (mem-write 32 (+ +io+ #x100100 (* 4 i)) (aref *colours* i)))
+    (dotimes (i 4) (mem-write 32 (+ #xC0020000 (* 4 i)) (aref *fragment-program* i)))
     (dotimes (i (length *frame*)) (mem-write 32 (+ +io+ #x1000 (* 4 i)) (aref *frame* i)))
     (mem-write 32 (+ +control+ 4) #x1000)
     (mem-write 32 +control+ (frame-end))

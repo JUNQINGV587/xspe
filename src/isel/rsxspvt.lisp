@@ -118,6 +118,8 @@
      (label (make-array 544 :element-type '(unsigned-byte 32) :initial-element 0)
       :type (simple-array (unsigned-byte 32) (544)))
      (flow 0 :type u1)                  ; the program branches or calls
+     (work (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+      :type (simple-array (unsigned-byte 32) (64)))
      (pc-var 0 :type u32) (done-var 0 :type u32) (sp-var 0 :type u32) (stack-var 0 :type u32)
      (steps-var 0 :type u32) (ptr-i32 0 :type u32) (sw-merge 0 :type u32)
      ;; fragment: the program's length, its constants (slot of each, program order)
@@ -480,7 +482,7 @@
 (defun rsxspv-vp-scan (rs program start)
   "mark the slots reachable from START, the block leaders, whether the program branches"
   (declare (type rsx-shade rs) (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
-  (let ((work (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)) (n 1) (bra 0))
+  (let ((work (rss-work rs)) (n 1) (bra 0))
     (declare (type u32 n) (type u1 bra))
     (dotimes (i 544) (setf (aref (rss-reach rs) i) 0 (aref (rss-leader rs) i) 0))
     (setf (rss-flow rs) 0 (aref work 0) (min start 543) (aref (rss-leader rs) (min start 543)) 1)
@@ -710,6 +712,14 @@
 
 ;;; ---- the fragment program ------------------------------------------------------------------------
 
+(defun rsxspv-note-use (rs index half)
+  "temporary INDEX is read or written as R (HALF 0) or as a half register"
+  (declare (type rsx-shade rs) (type u32 index) (type u1 half))
+  (let ((n (if (= half 1) (ash index -1) index)))
+    (when (< n 48)
+      (setf (aref (rss-r-use rs) n) (logior (aref (rss-r-use rs) n) (if (= half 1) 2 1)))))
+  nil)
+
 (defun rsxspv-fp-scan (rs address)
   "the program's length, its constants, how each R register is used (R, half, or both)"
   (declare (type rsx-shade rs) (type u32 address))
@@ -717,24 +727,20 @@
     (declare (type u32 s))
     (setf (rss-const-count rs) 0)
     (dotimes (i 48) (setf (aref (rss-r-use rs) i) 0))
-    (flet ((use (index half)
-             (declare (type u32 index) (type u1 half))
-             (let ((n (if (= half 1) (ash index -1) index)))
-               (when (< n 48)
-                 (setf (aref (rss-r-use rs) n) (logior (aref (rss-r-use rs) n) (if (= half 1) 2 1)))))))
+    (progn
       ;; what the end of the program reads
       (if (logtest (rsk-shader-control key) #x40)
-          (progn (use 0 0) (use 2 0) (use 3 0) (use 4 0))
-          (progn (use 0 1) (use 4 1) (use 6 1) (use 8 1)))
-      (when (logtest (rsk-shader-control key) #x0E) (use 1 0))
+          (progn (rsxspv-note-use rs 0 0) (rsxspv-note-use rs 2 0) (rsxspv-note-use rs 3 0) (rsxspv-note-use rs 4 0))
+          (progn (rsxspv-note-use rs 0 1) (rsxspv-note-use rs 4 1) (rsxspv-note-use rs 6 1) (rsxspv-note-use rs 8 1)))
+      (when (logtest (rsk-shader-control key) #x0E) (rsxspv-note-use rs 1 0))
       (loop
         (when (>= s 1023) (return))
         (let* ((insn (isa.rsx:fp-fetch address s)) (op (isa.rsx:fp-opcode insn)) (c (isa.rsx:fp-has-constant insn)))
           (unless (isa.rsx:fp-flow-p op)
             (dotimes (k 3)
               (let ((o (ldb (byte 18 (case k (0 64) (1 32) (otherwise 0))) insn)))
-                (when (= (ldb (byte 2 0) o) 0) (use (ldb (byte 6 2) o) (ldb (byte 1 8) o)))))
-            (when (= (ldb (byte 1 126) insn) 0) (use (ldb (byte 6 97) insn) (ldb (byte 1 103) insn))))
+                (when (= (ldb (byte 2 0) o) 0) (rsxspv-note-use rs (ldb (byte 6 2) o) (ldb (byte 1 8) o)))))
+            (when (= (ldb (byte 1 126) insn) 0) (rsxspv-note-use rs (ldb (byte 6 97) insn) (ldb (byte 1 103) insn))))
           (when (and (= c 1) (< (rss-const-count rs) 252))
             (setf (aref (rss-const-slot rs) (rss-const-count rs)) (+ s 1)
                   (aref (rss-slot-const rs) (+ s 1)) (rss-const-count rs)
@@ -1061,19 +1067,24 @@
   "leave where COND holds (0 always): KIND 0 break the innermost loop, 1 return -> 1 when the block is closed"
   (declare (type rsx-shade rs) (type u32 cond) (type u8 kind))
   (let* ((sh (rss-sh rs)) (m (isa.spirv::sps-m sh)) (l (rss-loops rs)))
-    (flet ((leave ()
-             (if (= kind 0)
-                 (isa.spirv::sps-branch sh (aref (rss-loop-merge rs) (- l 1)))
-                 (progn (isa.spirv:spv-op m OpReturn) (setf (isa.spirv::sps-closed sh) 1)))))
-      (cond ((and (= kind 0) (= l 0)) 0)
-            ((= cond 1) 0)
-            ((= cond 0) (leave) 1)
-            (t (let ((x (isa.spirv::spv-id m)) (rest (isa.spirv::spv-id m)))
-                 (isa.spirv::sps-if sh cond x rest rest)
-                 (isa.spirv::sps-label sh x)
-                 (leave)
-                 (isa.spirv::sps-label sh rest)
-                 0))))))
+    (cond ((and (= kind 0) (= l 0)) 0)
+          ((= cond 1) 0)
+          ((= cond 0) (rsxspv-leave rs kind) 1)
+          (t (let ((x (isa.spirv::spv-id m)) (rest (isa.spirv::spv-id m)))
+               (isa.spirv::sps-if sh cond x rest rest)
+               (isa.spirv::sps-label sh x)
+               (rsxspv-leave rs kind)
+               (isa.spirv::sps-label sh rest)
+               0)))))
+
+(defun rsxspv-leave (rs kind)
+  "end the block: KIND 0 a break of the innermost loop, 1 a return"
+  (declare (type rsx-shade rs) (type u8 kind))
+  (let ((sh (rss-sh rs)))
+    (if (= kind 0)
+        (isa.spirv::sps-branch sh (aref (rss-loop-merge rs) (- (rss-loops rs) 1)))
+        (progn (isa.spirv:spv-op (isa.spirv::sps-m sh) OpReturn) (setf (isa.spirv::sps-closed sh) 1))))
+  nil)
 
 (defun rsxspv-fp-range (rs from to)
   "translate slots FROM up to TO (structured: IFE and LOOP recurse) -> 1 when
@@ -1159,8 +1170,8 @@
          (wide (logtest (rsk-shader-control key) #x40)) (bool (isa.spirv::sps-t-bool sh)))
     (dotimes (i (min 4 (max 1 (rsk-targets key))))
       (let ((v (if wide
-                   (rsxspv-fp-read rs (aref #(0 2 3 4) i) 0)
-                   (rsxspv-fp-read rs (aref #(0 4 6 8) i) 1))))
+                   (rsxspv-fp-read rs (case i (0 0) (1 2) (2 3) (otherwise 4)) 0)
+                   (rsxspv-fp-read rs (* 2 (case i (0 0) (1 2) (2 3) (otherwise 4))) 1))))
         (when (and (= i 0) (= (rsk-alpha-test key) 1) (/= (rsk-alpha-func key) 7))
           (let* ((a (isa.spirv::sps-component sh v 3)) (r (rsxspv-fp-param rs 0))
                  (pass (case (rsk-alpha-func key)

@@ -314,13 +314,20 @@
   (spv-op-in (sps-m sh) :types OpVariable type :new 'Private init))
 
 ;; bank 0 temporaries, 1 condition registers, 2 outputs (vertex stage registers), 3 half temporaries
+(defun sps-bank-slot (sh vars i init)
+  "variable I of a bank whose ids are VARS, made on first use with the constant INIT"
+  (declare (type spv-shader sh) (type u32 i init))
+  (when (= (aref vars i) 0)
+    (setf (aref vars i) (sps-private-init sh (sps-p-priv-v4f32 sh) init)))
+  (aref vars i))
+
 (defun sps-reg-var (sh bank i)
   (declare (type spv-shader sh) (type u8 bank) (type u32 i))
-  (let ((a (case bank (0 (sps-temp sh)) (1 (sps-cc sh)) (2 (sps-out sh)) (otherwise (sps-half sh)))))
-    (when (= (aref a i) 0)
-      (setf (aref a i) (sps-private-init sh (sps-p-priv-v4f32 sh)
-                                         (if (= bank 2) (sps-vec4-const sh 0.0 0.0 0.0 1.0) (sps-splat sh 0.0)))))
-    (aref a i)))
+  (case bank
+    (0 (sps-bank-slot sh (sps-temp sh) i (sps-splat sh 0.0)))
+    (1 (sps-bank-slot sh (sps-cc sh) i (sps-splat sh 0.0)))
+    (2 (sps-bank-slot sh (sps-out sh) i (sps-vec4-const sh 0.0 0.0 0.0 1.0)))
+    (otherwise (sps-bank-slot sh (sps-half sh) i (sps-splat sh 0.0)))))
 
 (defun sps-load (sh bank i)
   "register I of BANK (0 temporary, 1 condition, 2 output, 3 half) -> a vec4 id"

@@ -26,7 +26,7 @@
 (in-package :present)
 
 (defmacro present-modules () 64)
-(defmacro present-ubo-align () (or (vk-limit min-uniform-buffer-offset-alignment) 256))
+(defmacro present-ubo-align () (or (vk-limit isa.vk::min-uniform-buffer-offset-alignment) 256))
 (defmacro present-fp-constants () 252)
 
 (defstruct (present-shaders (:conc-name psh-))
