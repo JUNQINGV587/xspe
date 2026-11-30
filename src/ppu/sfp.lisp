@@ -105,10 +105,11 @@
          (mag (if tiny q2 (+ (ash (+ e bias -1) (- p 1)) q2)))
          (flags (logior inexact (ash inc 1) (ash (logand (b2i tiny) inexact) 3))))
     (when (>= mag inf)                                  ; overflow
-      (setq flags (logior +fpx-ox+ +fpx-fi+)
-            mag (if (or (= rn 0) (and (= rn 2) (= sign 0)) (and (= rn 3) (= sign 1)))
-                    inf
-                    (- inf 1))))
+      ;; an infinite result is the value rounded up in magnitude (FR), the
+      ;; largest finite one rounded down
+      (let ((up (b2i (or (= rn 0) (and (= rn 2) (= sign 0)) (and (= rn 3) (= sign 1))))))
+        (setq flags (logior +fpx-ox+ +fpx-fi+ (ash up 1))
+              mag (if (= up 1) inf (- inf 1)))))
     (setf (ppu-fpx cpu) flags)
     (logior (ash sign (if (= sgl 1) 31 63)) mag)))
 
