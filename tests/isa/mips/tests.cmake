@@ -30,3 +30,21 @@ if(r3000a IN_LIST LPS3_MIPS_MODELS)
     lps3_eval_test(mips_gte ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/gte.lisp)
 endif()
 
+# The GTE against an independent implementation: xps1emu's gte.c (the PS1
+# emulator of xpos, derived from psxe), built on the host from
+# LPS3_XPS1EMU_DIR by gtecases.cmake, which writes random cases that
+# gtediff.lisp runs through the description, evaluated and lowered. Skipped
+# when the directory has no gte.c.
+set(LPS3_XPS1EMU_DIR $ENV{HOME}/xpos/src/bin/xps1emu CACHE PATH
+    "xps1emu's sources (gte.c), the GTE reference of the test mips_gtediff")
+if(r3000a IN_LIST LPS3_MIPS_MODELS AND EXISTS ${LPS3_XPS1EMU_DIR}/gte.c)
+    set(mips_gtecases ${CMAKE_CURRENT_BINARY_DIR}/mips/gtecases.lisp)
+    add_test(NAME mips_gtediff_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${LPS3_XPS1EMU_DIR}
+            -DSRC=${mips_t}/gtediff.c -DOUT=${mips_gtecases} -DN=2000 -DSEED=1
+            -P ${mips_t}/gtecases.cmake)
+    set_tests_properties(mips_gtediff_cases PROPERTIES FIXTURES_SETUP mips_gtecases)
+    lps3_eval_test(mips_gtediff ${LPS3_CORE} ${LPS3_MIPS} ${mips_gtecases} ${mips_t}/gtediff.lisp ${mips_t}/run.lisp)
+    lps3_lower_test(mips_gtediff ${LPS3_CORE} ${LPS3_MIPS} ${mips_gtecases} ${mips_t}/gtediff.lisp)
+    set_tests_properties(mips_gtediff lower_mips_gtediff PROPERTIES FIXTURES_REQUIRED mips_gtecases)
+endif()
