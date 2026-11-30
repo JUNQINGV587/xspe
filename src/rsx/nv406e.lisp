@@ -31,7 +31,6 @@
 
 (define-rsx-registers
   (GCM_SET_DRIVER_OBJECT #xE000)
-  (GCM_DRIVER_QUEUE (#xE940 8 4) "TODO: display-buffer preparation")
   (GCM_SET_USER_COMMAND #xEB00 "TODO: raises the user interrupt (cellGcmSetUserHandler)"))
 
 (defun rsx-flip (rsx buffer)
@@ -46,6 +45,18 @@
     (dotimes (i 4)
       (mem-write 32 (+ (rsx-label-base rsx) #x10 (* 4 i)) 0)))
   (rsx-event rsx +rsx-event-flip+))
+
+;; the driver info area: 8 heads of #x40 bytes from #x10B8, each with its
+;; flip flags word at +8
+(defconstant rsx-driver-head-flags #x10C0)
+(defconstant rsx-driver-head-size #x40)
+
+(defmethod-rsx GCM_DRIVER_QUEUE (#xE940 8 4) (value i)
+  "queue display buffer VALUE for a flip of head I: the head's flip flags get
+   bit 30 (queued) and bit VALUE (none for VALUE >= 32), as a PS3 shows"
+  (unless (= (rsx-driver-info rsx) 0)
+    (let ((a (+ (rsx-driver-info rsx) rsx-driver-head-flags (* rsx-driver-head-size i))))
+      (mem-write 32 a (logior (mem-read 32 a) #x40000000 (if (< value 32) (ash 1 value) 0))))))
 
 (defmethod-rsx GCM_FLIP_HEAD (#xE920 2 4) (value i)
   "flip head I to display buffer VALUE (bits 0..2)"

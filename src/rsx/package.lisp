@@ -12,7 +12,7 @@
     #:*rsx-vk-formats* #:*rsx-memory-fields* #:rsx-host-fields
     ;; the machine (state.lisp)
     #:rsx #:make-rsx #:rsx-gfx #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
-    #:rsx-label-base #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
+    #:rsx-label-base #:rsx-driver-info #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
     #:rsx-transfers #:rsx-call-return #:rsx-address #:rsx-io
     #:rsx-io-map #:rsx-io-mapped #:rsx-map-io #:rsx-unmap-io
     #:rsx-display-offset #:rsx-display-pitch #:rsx-display-width #:rsx-display-height #:rsx-display-count

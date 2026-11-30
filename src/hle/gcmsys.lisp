@@ -20,8 +20,12 @@
 ;;;;            the flip functions, cellGcmGetFlipStatus, the callback, and
 ;;;;            the PPU scheduler (when a thread yields, sleeps or the PPU is
 ;;;;            idle: see src/rsx/README.md).
-;;;;   labels   the label area (256 labels of 16 bytes, then the reports at
-;;;;            +#x1400, 2048 of 16 bytes) is HLE memory.
+;;;;   LV2      the areas LV2's RSX context gives the driver are where LV2
+;;;;            puts them (some programs use the addresses directly): the
+;;;;            DMA control at #x40100000 (put, get, ref at +#x40), the
+;;;;            driver info at #x40200000 (per-head flip flags), the reports
+;;;;            at #x40300000: the label area (256 labels of 16 bytes, then
+;;;;            the reports at +#x1400, 2048 of 16 bytes).
 ;;;;   display  up to 8 display buffers; a flip method (GCM_FLIP_COMMAND)
 ;;;;            marks the flip done and owes the flip handler a call, which
 ;;;;            the scheduler delivers (GCM-NEXT-HANDLER).
@@ -50,6 +54,10 @@
 (defconstant gcm-io-pages 256)            ; IO space for main memory: 256 MiB
 (defconstant gcm-label-area #x9400)       ; 256 labels, then 2048 reports at +#x1400
 (defconstant gcm-report-main #x0E000000)  ; IO offset of the main-memory reports
+(defconstant lv2-rsx-control #x40100040)  ; put, get, ref in LV2's DMA control area
+(defconstant lv2-rsx-driver-info #x40200000)
+(defconstant lv2-rsx-driver-info-size #x4000)
+(defconstant lv2-rsx-reports #x40300000)  ; the label area
 
 (define-guest-struct cell-gcm-config
   (local-address u32) (io-address u32) (local-size u32) (io-size u32)
@@ -307,8 +315,8 @@
                  *gcm-segments* (floor cmd-size gcm-segment)
                  *gcm-context* (hle-alloc (guest-sizeof cell-gcm-context-data) 16)
                  *gcm-context-pointer* context
-                 *gcm-control* (hle-alloc #x1000 #x1000)
-                 *gcm-labels* (hle-alloc gcm-label-area #x1000)
+                 *gcm-control* lv2-rsx-control
+                 *gcm-labels* lv2-rsx-reports
                  *gcm-offset-table* (hle-alloc (* 2 (+ 3072 512)) 16)
                  *gcm-display-info* (hle-alloc (* 8 (guest-sizeof cell-gcm-display-info)) 16)
                  *gcm-tile-info* (hle-alloc (* 15 (guest-sizeof cell-gcm-tile-info)) 16)
@@ -317,13 +325,14 @@
                      (= *gcm-display-info* 0) (= *gcm-tile-info* 0) (= *gcm-zcull-info* 0))
              (return-from hle cell_gcm_error_failure))
            (guest-fill *gcm-labels* gcm-label-area 0)
+           (guest-fill lv2-rsx-driver-info lv2-rsx-driver-info-size 0)
            (guest-fill *gcm-offset-table* (* 2 (+ 3072 512)) #xFF)
            (guest-fill *gcm-display-info* (* 8 (guest-sizeof cell-gcm-display-info)) 0)
            (guest-fill *gcm-tile-info* (* 15 (guest-sizeof cell-gcm-tile-info)) 0)
            (guest-fill *gcm-zcull-info* (* 8 (guest-sizeof cell-gcm-zcull-info)) 0)
            ;; the RSX: its windows, the IO region at IO offset 0, the FIFO at the first segment
            (setf (rsx-io-base r) io-address (rsx-io-size r) io-size (rsx-control r) *gcm-control*
-                 (rsx-label-base r) *gcm-labels* (rsx-flip-status r) cell_gcm_display_flip_status_done)
+                 (rsx-label-base r) *gcm-labels* (rsx-driver-info r) lv2-rsx-driver-info (rsx-flip-status r) cell_gcm_display_flip_status_done)
            (gcm-map io-address 0 io-size)
            (gcm-initial-registers)
            (guest-set cell-gcm-control put *gcm-control* #x1000)
