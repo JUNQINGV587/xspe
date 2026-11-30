@@ -51,9 +51,9 @@
       (check "add data: not a block" (r3 cpu) cell_audio_error_param)
       (call cpu au (nid "cellAudioGetPortBlockTag") 0 (mod (+ pos 2) 8) out)
       (let ((tag (mem-read 64 out)))
-        ;; periods: the reference clock advances 1 ms per query
+        ;; periods: 20 ms of virtual time, 1 ms at a time
         (setq *ref-audio-blocks* 0 *ref-audio-periods* 0 *ref-audio-sum* 0)
-        (loop repeat 20 do (audio-update))
+        (loop repeat 20 do (clock-advance-to (+ (clock-now) 1000)) (audio-update))
         (let ((now (mem-read 64 index)))
           (check "periods ran" (list (> *ref-audio-periods* 0) (= *ref-audio-blocks* *ref-audio-periods*)) '(t t))
           (check "read index advances" now (mod (+ pos *ref-audio-periods*) 8))

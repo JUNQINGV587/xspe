@@ -95,8 +95,9 @@
   (timer-expire now))
 
 (defun sched-next-deadline ()
-  "the earliest deadline of a wait or a timer, or NO-DEADLINE"
-  (let ((next (timer-next-deadline)))
+  "the earliest deadline of a wait, a timer or the platform (plat.lisp), or
+   NO-DEADLINE"
+  (let ((next (min (timer-next-deadline) (plat-next-deadline))))
     (declare (type (unsigned-byte 64) next))
     (dotimes (i ppu-thread-max)
       (when (= (aref *thr-state* i) thread-waiting)
@@ -172,6 +173,10 @@
             ((= *hle-stop* hle-stop-process) (setq *sched-stop* sched-stop-exit))))
     n))
 
+(defun sched-current-cpu ()
+  "the ppu of the running (or last run) thread"
+  (thr-cpu *thr-current*))
+
 (defun sched-report ()
   (host-write-string "sched: ")
   (host-write-udec *sched-ran*)
@@ -223,6 +228,7 @@
       (setq *sched-stop* sched-stop-exit))
     (when (/= *sched-stop* sched-stop-running) (return))
     (when (>= *sched-ran* max) (setq *sched-stop* sched-stop-max-steps) (return))
+    (plat-tick)                         ; the RSX, vblanks, audio, handlers
     (sched-expire (clock-now))
     (let ((slot (sched-pick)))
       (if (< slot ppu-thread-max)

@@ -9,9 +9,10 @@
 ;;;; write the block ahead of the read index or add to the current one with
 ;;;; cellAudioAddData.
 ;;;;
-;;;; Periods are counted from the host clock (host-time-usec 0) by
-;;;; AUDIO-UPDATE: every cellAudio function calls it, and the run loop calls
-;;;; it as time passes (a game polling the read index calls nothing).
+;;;; Periods are counted on the virtual clock (CLOCK-NOW, the time the
+;;;; scheduler keeps and sys_time_get_system_time reads) by AUDIO-UPDATE:
+;;;; every cellAudio function calls it, and the platform tick (plat.lisp)
+;;;; calls it as time passes (a game polling the read index calls nothing).
 ;;;;
 ;;;; Guest memory: one HLE arena block holds the 8 port buffers (256 KiB
 ;;;; each, the largest port: 8 channels x 32 blocks) and the read indices
@@ -151,7 +152,7 @@
 ;; run the periods that are due by the host clock
 (defun audio-update ()
   (when (/= *audio-init* 0)
-    (let ((now (host-time-usec 0)) (n 0))
+    (let ((now (clock-now)) (n 0))
       (declare (type (unsigned-byte 32) n))
       (loop while (and (< n audio-max-catch-up) (>= now (audio-period-start (+ *audio-counter* 1)))) do
         (audio-period now)
@@ -168,7 +169,7 @@
   (when (/= *audio-init* 0) (return-from hle cell_audio_error_already_init))
   (let ((a (hle-alloc audio-area-size #x10000)))
     (when (= a 0) (return-from hle cell_audio_error_audiosystem))
-    (setq *audio-area* a *audio-init* 1 *audio-counter* 0 *audio-start-usec* (host-time-usec 0))
+    (setq *audio-area* a *audio-init* 1 *audio-counter* 0 *audio-start-usec* (clock-now))
     (dotimes (p audio-port-count) (setf (aref *audio-port-state* p) audio-closed))
     cell_ok))
 

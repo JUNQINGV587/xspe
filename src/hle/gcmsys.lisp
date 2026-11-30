@@ -587,7 +587,7 @@
   (if (= (gcm-prepare-flip context id) cell_gcm_error_failure)
       cell_gcm_error_failure
       (progn (gcm-flush context)
-             (setq *gcm-last-flip-time* (host-time-usec 0))
+             (setq *gcm-last-flip-time* (clock-now))
              cell_ok)))
 
 (defhle "cellGcmSys" "_cellGcmSetFlipCommand" ((context u32) (id u32))

@@ -20,8 +20,9 @@
 ;;;;   lr                   the thunk of sys_process_exit: a return from
 ;;;;                        the entry function ends the process
 ;;;; -> 0, or a negative LDR-E- code. Then (ppu-run cpu stop max) runs it,
-;;;; or (ldr-run cpu max), which also stops at the first HLE function or
-;;;; syscall that is not implemented.
+;;;; or (ldr-run cpu max), which runs every thread through the HLE
+;;;; scheduler and also stops at the first HLE function or syscall that is
+;;;; not implemented.
 
 (in-package :lps3.loader)
 
@@ -195,36 +196,20 @@
 (defparameter *run-steps* 0)
 (defparameter *run-insn* 0)          ; the last instruction word
 
+(defconstant run-deadlock 7)        ; every thread waits for something nothing will do
+
 (defun ldr-run (cpu max)
-  "step CPU at most MAX instructions; stop at an exception, an HLE function
-   or syscall that is not implemented, or the process's exit -> the number
-   of instructions run, with the reason in *RUN-STOP*"
+  "run the process (every PPU thread, through the HLE scheduler; the first
+   run adopts CPU as the main thread) for at most MAX instructions; stop at
+   an exception, an HLE function or syscall that is not implemented, the
+   process's exit or a deadlock -> the number of instructions run, with the
+   reason in *RUN-STOP* (the scheduler's stop codes are the same). CPU gets
+   a copy of the registers of the thread that ran last."
   (declare (type ppu cpu) (type u64 max))
-  (setq *run-stop* run-max-steps *run-steps* 0)
-  (loop
-    (when (>= *run-steps* max) (return))
-    (let* ((pc (ppu-pc cpu)) (insn (mem-read 32 pc)) (k (hle-trap-index insn)))
-      (setq *run-insn* insn)
-      (cond
-        ((>= k 0)
-         (setf (ppu-npc cpu) (wrap 64 (+ pc 4)))
-         (let ((r (hle-call-index cpu k)))
-           (setf (ppu-pc cpu) (ppu-npc cpu))
-           (setq *run-steps* (+ *run-steps* 1))
-           (cond ((= r 1) (setq *run-stop* run-hle-todo) (return))
-                 ((= r 2) (setq *run-stop* run-hle-unknown) (return)))))
-        ((= (logand insn #xFC000002) #x44000002)      ; sc
-         (setf (ppu-npc cpu) (wrap 64 (+ pc 4)))
-         (let ((r (lv2-syscall cpu)))
-           (setf (ppu-pc cpu) (ppu-npc cpu))
-           (setq *run-steps* (+ *run-steps* 1))
-           (cond ((= r 1) (setq *run-stop* run-syscall-todo) (return))
-                 ((= r 2) (setq *run-stop* run-syscall-unknown) (return)))))
-        (t
-         (ppu-step cpu)
-         (setq *run-steps* (+ *run-steps* 1))
-         (when (/= (ppu-exc cpu) 0) (setq *run-stop* run-exception) (return)))))
-    (when (/= *hle-stop* 0) (setq *run-stop* run-exit) (return)))
-  (say 1 "run: " (udec *run-steps*) " instructions, stop " (dec *run-stop*)
-       " at pc " (hex (ppu-pc cpu) 8) " insn " (hex *run-insn* 8) " lr " (hex (ppu-lr cpu) 8))
-  *run-steps*)
+  (let ((n (sched-run cpu max)))
+    (setq *run-stop* *sched-stop* *run-steps* n *run-insn* *sched-insn*)
+    (ppu-copy-state cpu (sched-current-cpu))
+    (let ((c cpu))
+      (say 1 "run: " (udec *run-steps*) " instructions, stop " (dec *run-stop*)
+           " at pc " (hex (ppu-pc c) 8) " insn " (hex *run-insn* 8) " lr " (hex (ppu-lr c) 8)))
+    *run-steps*))

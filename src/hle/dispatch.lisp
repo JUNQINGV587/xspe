@@ -155,6 +155,7 @@
   (tls-reset)
   (sysutil-reset)
   (gcm-reset)
+  (plat-reset)
   (fs-reset)
   (fsdir-reset) (game-reset) (audio-reset) (avconf-reset) (savedata-reset) (trophy-reset))
 
