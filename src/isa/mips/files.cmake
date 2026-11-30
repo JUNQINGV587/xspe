@@ -27,7 +27,8 @@ list(APPEND LPS3_LISP
 # the R3000A's own: its coprocessor 0 (the PS1's) and its coprocessor 2, the GTE
 if(r3000a IN_LIST LPS3_MIPS_MODELS)
     list(APPEND LPS3_LISP
-        ${CMAKE_CURRENT_LIST_DIR}/cop0r3k.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/cop0r3k.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gte.lisp)
 endif()
 list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp

@@ -1,4 +1,4 @@
-r3000a: encodings 152, with semantics 83
+r3000a: encodings 174, with semantics 114
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
@@ -82,6 +82,37 @@ r3000a: encodings 152, with semantics 83
   lwc3     110011 rs:5 rt:5 imm:16 
   swc3     111011 rs:5 rt:5 imm:16 
   c3       0100111 cofun:25 
+  mfc2     01001000000 rt:5 rd:5 00000000000 mfc2 rt rd
+  cfc2     01001000010 rt:5 rd:5 00000000000 cfc2 rt rd
+  mtc2     01001000100 rt:5 rd:5 00000000000 mtc2 rt rd
+  ctc2     01001000110 rt:5 rd:5 00000000000 ctc2 rt rd
+  lwc2     110010 rs:5 rt:5 imm:16 lwc2 rt (simm imm) rs
+  swc2     111010 rs:5 rt:5 imm:16 swc2 rt (simm imm) rs
+  bc2f     0100100100000000 offset:16 bc2f (b-rel offset)
+  bc2t     0100100100000001 offset:16 bc2t (b-rel offset)
+  rtps     0100101 ..... sf:1 ...... .. lm:1 .... 000001 rtps sf lm
+  rtpt     0100101 ..... sf:1 ...... .. lm:1 .... 110000 rtpt sf lm
+  nclip    0100101 ..... sf:1 ...... .. lm:1 .... 000110 nclip sf lm
+  avsz3    0100101 ..... sf:1 ...... .. lm:1 .... 101101 avsz3 sf lm
+  avsz4    0100101 ..... sf:1 ...... .. lm:1 .... 101110 avsz4 sf lm
+  mvmva    0100101 ..... sf:1 mx:2 v:2 cv:2 .. lm:1 .... 010010 mvmva sf mx v cv lm
+  sqr      0100101 ..... sf:1 ...... .. lm:1 .... 101000 sqr sf lm
+  op       0100101 ..... sf:1 ...... .. lm:1 .... 001100 op sf lm
+  gpf      0100101 ..... sf:1 ...... .. lm:1 .... 111101 gpf sf lm
+  gpl      0100101 ..... sf:1 ...... .. lm:1 .... 111110 gpl sf lm
+  dpcs     0100101 ..... sf:1 ...... .. lm:1 .... 010000 dpcs sf lm
+  dpct     0100101 ..... sf:1 ...... .. lm:1 .... 101010 dpct sf lm
+  intpl    0100101 ..... sf:1 ...... .. lm:1 .... 010001 intpl sf lm
+  dcpl     0100101 ..... sf:1 ...... .. lm:1 .... 101001 dcpl sf lm
+  ncs      0100101 ..... sf:1 ...... .. lm:1 .... 011110 ncs sf lm
+  nct      0100101 ..... sf:1 ...... .. lm:1 .... 100000 nct sf lm
+  nccs     0100101 ..... sf:1 ...... .. lm:1 .... 011011 nccs sf lm
+  ncct     0100101 ..... sf:1 ...... .. lm:1 .... 111111 ncct sf lm
+  ncds     0100101 ..... sf:1 ...... .. lm:1 .... 010011 ncds sf lm
+  ncdt     0100101 ..... sf:1 ...... .. lm:1 .... 010110 ncdt sf lm
+  cc       0100101 ..... sf:1 ...... .. lm:1 .... 011100 cc sf lm
+  cdp      0100101 ..... sf:1 ...... .. lm:1 .... 010100 cdp sf lm
+  c2       0100101 cofun:25 c2 cofun
 r5900: encodings 439, with semantics 55
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addi     001000 rs:5 rt:5 imm:16 addi rt rs (simm imm)
@@ -142,7 +173,7 @@ r3000a assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026
 r3000a encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r5900 assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r5900 encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
-r3000a round trips: 1660
-r5900 round trips: 1100
+r3000a round trips: 2276, decoded as a more specific instruction: 4
+r5900 round trips: 1100, decoded as a more specific instruction: 0
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]

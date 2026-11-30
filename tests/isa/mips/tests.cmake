@@ -26,4 +26,7 @@ if(r3000a IN_LIST LPS3_MIPS_MODELS)
     lps3_lower_test(mips_delay ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/delay.lisp)
     # coprocessor 0: exceptions, interrupts
     lps3_eval_test(mips_cop0 ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/cop0.lisp)
+    # the GTE on values from [PSXSPX]
+    lps3_eval_test(mips_gte ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/gte.lisp)
 endif()
+

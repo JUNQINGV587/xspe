@@ -47,9 +47,12 @@
                           (insn-index (find-insn (mips-model-isa m) (car x))))
                (error "~(~A~): ~8,'0X does not decode as ~(~A~)" m w (car x))))))
 
-;; random fields: encode, decode, the same fields
+;; random fields: encode, decode, the same fields. A catch-all encoding (the
+;; R3000A's c2, any COP2 command) decodes as the more specific instruction
+;; that also has the word (a GTE command): counted as shadowed.
 (dolist (m (mips-models))
-  (let ((ok 0) (seed 7) (isa (mips-model-isa m)) (decode (intern (format nil "~A-DECODE" m) :isa.mips)))
+  (let ((ok 0) (shadowed 0) (seed 7) (isa (mips-model-isa m))
+        (decode (intern (format nil "~A-DECODE" m) :isa.mips)))
     (flet ((rnd (bits)
              (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648))
              (ldb (byte bits 0) (ash seed -3))))
@@ -57,12 +60,15 @@
         (dotimes (k 20)
           (let* ((plist (loop for (f pos w) in (insn-fields i)
                               append (list (intern (symbol-name f) :keyword) (rnd w))))
-                 (word (apply #'isa-encode isa (insn-name i) plist)))
-            (if (and (= (funcall decode word) (insn-index i))
-                     (equal (isa-fields-of isa (insn-name i) word) plist))
-                (incf ok)
-                (error "~(~A~) ~(~A~) ~S: ~8,'0X does not decode back" m (insn-name i) plist word))))))
-    (format t "~(~A~) round trips: ~D~%" m ok)))
+                 (word (apply #'isa-encode isa (insn-name i) plist))
+                 (j (find (funcall decode word) (isa-insn-list isa) :key #'insn-index)))
+            (cond ((and (eq j i) (equal (isa-fields-of isa (insn-name i) word) plist))
+                   (incf ok))
+                  ((and j (= (logand word (insn-mask j)) (insn-match j))
+                        (> (logcount (insn-mask j)) (logcount (insn-mask i))))
+                   (incf shadowed))
+                  (t (error "~(~A~) ~(~A~) ~S: ~8,'0X does not decode back" m (insn-name i) plist word)))))))
+    (format t "~(~A~) round trips: ~D, decoded as a more specific instruction: ~D~%" m ok shadowed)))
 
 ;; the same name, different encodings: the R5900's mult writes rd too
 (format t "mult: r3000a ~A, r5900 ~A~%" (mips-encoding 'mult :r3000a) (mips-encoding 'mult :r5900))

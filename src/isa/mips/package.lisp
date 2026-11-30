@@ -23,5 +23,7 @@
     ;; the R3000A's coprocessor 0 (cop0r3k.lisp): exceptions and interrupts
     #:+exc-interrupt+ #:r3000a-exc-code #:r3000a-take-exception #:r3000a-interrupt
     #:r3000a-interrupt-pending-p #:r3000a-sys-step #:r3000a-sys-run #:r3000a-reset
+    ;; the R3000A's coprocessor 2, the GTE (gte.lisp): its registers 0-63
+    #:gte-read #:gte-write
     ;; the host role (enc.lisp)
     #:mips-emit32 #:mips-encoder-name))
