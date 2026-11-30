@@ -124,8 +124,8 @@
                        (spv-fint w x (if (>= (abs (- f q)) 0.5) (+ q (if (minusp f) -1 1)) q))))
          :bits t :guard ((spv-fspecial w x) x))))
 
-;;; ---- transcendental functions: Vulkan bounds them by absolute or relative
-;;; error ("Precision and Operation of SPIR-V Instructions"), written as
+;;; ---- transcendental functions [GLSL450]: Vulkan bounds them by absolute or relative
+;;; error ([VKSPEC], "Precision and Operation of SPIR-V Instructions"), written as
 ;;; inherited precision around the exact function
 
 (defspv (glsl Exp2) (x)

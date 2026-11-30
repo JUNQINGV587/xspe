@@ -35,7 +35,7 @@
 ;;;; clamped to [0, 1]. Colour outputs are R0 (or H0), R2, R3, R4 (H4, H6,
 ;;;; H8); depth is R1.z.
 ;;;;
-;;;; Facts from RPCS3's RSXFragmentProgram.h, FragmentProgramDecompiler.cpp,
+;;;; Facts from [RPCS3] (docs/refs.md): RSXFragmentProgram.h, FragmentProgramDecompiler.cpp,
 ;;;; FPToCFG.cpp and its register dependency pass (behaviour reference
 ;;;; only), including its hardware-test notes (precision clamps, RSQ of
 ;;;; |x|, DIVSQ, input clamps). Unverified: the TXL/TXB level from source

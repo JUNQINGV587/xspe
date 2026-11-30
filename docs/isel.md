@@ -12,6 +12,7 @@ front-end, named `<guest><host>`. The PS3's pairs:
 | PowerPC (`src/isa/ppc`, the PPU) | x86-64 | `src/isa/x86`, scraped from the Intel SDM, Vol. 2 | `src/isel/ppcx86.lisp`, `src/rec/ppcx86.lisp` |
 | SPU (`src/isa/spu`) | SPIR-V (compute) | `src/isa/spirv`, from the SPIR-V grammar plus semantics | `src/isel/spuspv.lisp` |
 | RSX (`src/isa/rsx`: methods as effects on the same state) | Vulkan | `src/isa/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) | (planned) |
+| RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/rsxspv.lisp`, `rsxspvt.lisp` ([shade.md](shade.md)) |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body

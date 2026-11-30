@@ -37,7 +37,7 @@
 ;;;; destinations under the masks) are the operands and the writeback that
 ;;;; every operation shares.
 ;;;;
-;;;; Facts from RPCS3's RSXVertexProgram.h, VertexProgramDecompiler.cpp and
+;;;; Facts from [RPCS3] (docs/refs.md): RSXVertexProgram.h, VertexProgramDecompiler.cpp and
 ;;;; its GLSL interpreter (behaviour reference only). Unverified on hardware
 ;;;; and marked so: the order of the two slots (here: vector first, the
 ;;;; scalar operation sees its result), EXP/LOG (written as NV_vertex_program
@@ -264,7 +264,7 @@
                       (vp-srcx 2))))
 (defvp sca srsq #x04 "Reciprocal square root of |x|"
   (vp-sca-write (fmap (c) (/ 1.0 (sqrt (abs c))) (vp-srcx 2))))
-(defvp sca sexp #x05 "Partial exponential: (2^floor(x), x - floor(x), 2^x, 1) (unverified)"
+(defvp sca sexp #x05 "Partial exponential: (2^floor(x), x - floor(x), 2^x, 1), NV_vertex_program's EXP (unverified)"
   (let* ((x (vec4-float (vp-src 2) 0)) (f (bits-f32 (f32-floor (f32-bits x)))))
     (vp-sca-write (vec4 (expt 2.0 f) (- x f) (expt 2.0 x) 1.0))))
 (defvp sca slog #x06 "Partial logarithm: (floor(log2 |x|), |x| / 2^that, log2 |x|, 1) (unverified)"

@@ -18,6 +18,7 @@ Package `ISA.RSX` (uses `CL` and `CORE`).
 | `state.lisp` | the machine: method registers, the abstract state, memory windows and the IO map, FIFO and draw state, transform program and constants, display buffers and flips, `rsx-reset`, the event sink `rsx-event` |
 | `nv406e.lisp` | NV406E (the channel): reference, semaphores; the GCM driver's flip methods |
 | `nv4097.lisp` | NV4097 (3D): surfaces, viewport, scissor, depth/stencil, alpha test, blending, raster, vertex and index arrays, draws, clears, programs, semaphores |
+| `vp.lisp`, `fp.lisp` | the vertex and fragment programs as ISAs: encodings, decoders, semantics on the shading machine (`src/core/shade.lisp`), interpreters, assemblers ([docs/shade.md](../../../docs/shade.md)) |
 | `xfer.lisp` | NV0039 (memory to memory), NV3062/NV309E (2D surfaces), NV308A (image from CPU), NV3089 (scaled image): scaffold |
 | `dispatch.lisp` | `rsx-method`, generated from the table: store the register, run the body |
 | `fifo.lisp` | `rsx-command`, `rsx-run` (the command processor); `rsx-assemble` (command buffers at compile time) |
@@ -271,9 +272,12 @@ plus NV406E, GCM flips, NV0039, NV308A; the rest are named registers.
 * Program formats: the transform (vertex) program is 4-word instructions
   in RSX memory (uploaded through `SET_TRANSFORM_PROGRAM`); the fragment
   program is 4-word instructions in guest memory at the shader address
-  (halfword-swapped, with inline constants). Decoding both to SPIR-V is
-  the next task; their identities are recorded now (`program vertex`:
-  upload count and start slot; `program fragment`: the guest address).
+  (halfword-swapped, with inline constants). Both are ISAs of their own,
+  `vp.lisp` (`RSX-VPV`, `RSX-VPS`) and `fp.lisp` (`RSX-FP`), with
+  interpreters, translated to SPIR-V by `src/isel/rsxspv*.lisp`
+  ([docs/shade.md](../../../docs/shade.md)); their identities are recorded in
+  the state (`program vertex`: upload count and start slot; `program
+  fragment`: the guest address).
 
 ## Tests
 

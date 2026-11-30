@@ -17,7 +17,8 @@ RSX (the HLE's `*gcm-rsx*`, or a test's) gets it presented once
 |---|---|
 | `package.lisp` | the package and its exports |
 | `hosts.lisp` | the device layer as `defhost`s (`host-vkp-*`): open, images, upload buffer, frames, pixels, dump |
-| `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time |
+| `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time (kept as a fallback and for tests) |
+| `program.lisp` | the RSX's vertex and fragment programs as shader modules: translated (`src/isel/rsxspvt.lisp`), cached by code and key, their constants uploaded and bound per draw ([docs/shade.md](../../docs/shade.md)) |
 | `frame.lisp` | the presenter: frames, renderings, clears, draws, flips (`present-clear`, `present-draw`, `present-flip`) |
 | `texture.lisp` | the texture cache: images, views, samplers, pushed bindings, render to texture ([docs/texfmt.md](../../docs/texfmt.md)) |
 | `vertex.lisp` | every RSX vertex array as vertex input, converted by its format's plan |
@@ -86,23 +87,32 @@ device (default: the first discrete GPU).
   Topologies: quad strips draw as triangle strips, polygons as fans, line
   loops as line strips (without the closing line).
 
+### The programs
+
+Every draw uses the RSX's own programs, translated to SPIR-V
+(`program.lisp`, [docs/shade.md](../../docs/shade.md)): `present-draw`
+calls `present-programs` first (modules from the cache or translated, the
+constant banks into the upload buffer and bound as set 1), then prepares
+and binds only the textures they sample (`present-program-texture-mask`).
+A draw whose programs cannot be translated is skipped.
+
 ### The placeholder shaders
 
-Until the RSX programs are translated, every draw uses one pair built with
-`spv-op` (SPIR-V 1.0, validated by `spirv-val`):
+Before the RSX programs were translated, every draw used one pair built with
+`spv-op` (SPIR-V 1.0, validated by `spirv-val`); it is still made at open:
 
 * vertex: location 0 (array 0) to `Position` unchanged (the arrays are
   taken to hold clip coordinates), location 3 (array 3, the diffuse
   colour) to output location 0;
 * fragment: input location 0 to colour attachment 0.
 
-So a game's frame shows its clears exactly and its geometry as untextured,
-untransformed, vertex-coloured triangles.
+It drew a game's geometry as untextured, untransformed, vertex-coloured
+triangles.
 
 ### Skipped
 
-Counted in `pr-skipped`: point lists (the shaders write no point size),
-arrays with no VkFormat (CMP) and an array 0 that is off, a zero viewport
+Counted in `pr-skipped`: a draw without a fragment program or whose
+programs fail to translate, arrays with no VkFormat (CMP), a zero viewport
 or scissor, surfaces with no format, more data than the upload buffer
 holds. A colour clear with a partial channel mask clears every channel
 (TODO: a masked clear is a draw).

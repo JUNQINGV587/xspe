@@ -324,6 +324,7 @@
           :core))
 
 ;;; ---- packing: four or two components in one 32-bit word, component x lowest -----------------
+;;; As GLSL.std.450's Pack/Unpack instructions define them [GLSL450]; sRGB [SRGB].
 
 (defun f32-round-even (x)
   "the float X rounded to the nearest whole number, ties to even, as an integer (|X| < 2^31)"

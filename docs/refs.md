@@ -52,6 +52,22 @@ they belong to.
   `vulkan-sdk-1.4.363.0`. The spec's required limits and features in
   src/isa/vk/gen/limits.lisp (tools/vkgen/limits.cmake; cpmfile
   `vulkan-profiles`).
+- **[GLSL450]** The Khronos Group. *GLSL.std.450*, the extended instruction
+  set specification, version 1.00, revision 2 (its grammar is [SPIRV]'s
+  `extinst.glsl.std.450.grammar.json`). The semantics of the GLSL.std.450
+  instructions in src/isa/spirv/ext450.lisp, the packing functions of
+  src/core/shade.lisp (packUnorm4x8 and friends).
+- **[VKSPEC]** The Khronos Group. *Vulkan 1.4 specification*, Vulkan-Docs tag
+  `v1.4.367` (the release of [VKXML]): "Precision and Operation of SPIR-V
+  Instructions" (operation precisions in src/isa/spirv/flt.lisp, ext450.lisp)
+  and the shader interface rules (src/isa/spirv/shade.lisp).
+- **[FLOATCTL]** The Khronos Group. *SPV_KHR_float_controls*, SPIR-V
+  extension, revision 4 (the revision the GT 1030's driver reports, [GT1030]).
+  The SignedZeroInfNanPreserve execution mode translated RSX programs declare.
+- **[SRGB]** IEC 61966-2-1:1999, *Multimedia systems and equipment – Colour
+  measurement and management – Default RGB colour space – sRGB*. The sRGB
+  transfer functions of src/core/shade.lisp and the PKG/UPG and texture sRGB
+  conversions in src/isel/rsxspvt.lisp.
 - **[IEEE754]** IEEE. *IEEE Standard for Floating-Point Arithmetic*, IEEE Std
   754-2019. doi:10.1109/IEEESTD.2019.8766229. Rounding, NaNs, denormals
   (src/core/float.lisp).
@@ -133,7 +149,18 @@ code is never translated or copied. Cite the file and the commit.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc
   region table and its crypto (`rpcs3/Loader/ISO.cpp`), the Cell `fres` /
   `frsqrte` estimate tables, RSX method and format numbers, LV2 syscall
-  numbers and error codes.
+  numbers and error codes. The RSX programs (src/isa/rsx/vp.lisp, fp.lisp,
+  src/isel/rsxspvt.lisp): the vertex program's word layout and opcodes
+  (`rpcs3/Emu/RSX/Program/RSXVertexProgram.h`), its semantics, writeback and
+  control flow (`VertexProgramDecompiler.cpp`,
+  `GLSLInterpreter/VertexInterpreter.glsl`); the fragment program's word
+  layout, opcodes, inputs and halfword swap (`RSXFragmentProgram.h`,
+  `Assembler/FPOpcodes.h`, `Assembler/FPToCFG.cpp`), its semantics,
+  precision clamps and hardware-test notes (`FragmentProgramDecompiler.cpp`),
+  the R/H register aliasing (`Assembler/Passes/FP/RegisterDependencyPass.cpp`);
+  the vertex outputs' meaning, output mask bits and user clip planes
+  (`VK/VKVertexProgram.cpp`, `Program/GLSLCommon.cpp`, `rsx_decode.h`,
+  `gcm_enums.h`).
 - **[PS3AUTO]** RPCS3's PS3 autotests, https://github.com/RPCS3/ps3autotests,
   commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
   outputs from real hardware (tests/sys/ps3/auto).
