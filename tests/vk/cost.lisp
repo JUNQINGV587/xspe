@@ -29,3 +29,12 @@
 ;; which commands can write a field
 (format t "~S~%" (vk-field-writers 'raster 'polygon-mode-front))
 (format t "~S~%" (vk-field-writers 'vertex-binding 'stride))
+;; a state command outside every dynamic state: only when the device has it
+(plan '((primitive restart-index)))
+(plan '((primitive restart-index)) :commands '("vkCmdSetPrimitiveRestartIndexEXT"))
+;; fields only vkCmdBeginRendering sets: the rendering restarts
+(plan '((attachment view) (pass width) (depth test)) :dynamic '("VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE"))
+;; fields no Vulkan object holds: the shader key (a pipeline), or the data
+(plan '((alpha-test enable) (alpha-test reference) (raster shade-model) (raster point-size)))
+(plan '((alpha-test compare)) :pipeline-cached nil)
+(format t "~S~%" *vk-pipeline-writes*)

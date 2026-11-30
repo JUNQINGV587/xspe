@@ -198,8 +198,19 @@ new state.
 ```lisp
 (vk-state-change-plan '((depth test) (raster cull-mode))
                       :dynamic '("VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE"))
-;; => (:COST 26 :COMMANDS ("vkCmdSetDepthTestEnable") :PIPELINE :SWITCH)
+;; => (:COST 26 :COMMANDS ("vkCmdSetDepthTestEnable") :PIPELINE :SWITCH
+;;     :PASS NIL :SHADER-KEY NIL :DATA NIL)
 ```
+
+Where a changed field goes:
+
+| Outcome | Fields |
+|---|---|
+| `:commands` | a dynamic-state command the bound pipeline enables; a binding command; a state command outside every dynamic state (`vkCmdSetPrimitiveRestartIndexEXT`) when it is in `:commands` (the device's extensions) |
+| `:pass :restart` | fields only `vkCmdBeginRendering` sets (attachments, render area): end the rendering and begin it again (two `:pass` costs) |
+| `:pipeline` | fields pipeline creation sets (`*vk-pipeline-writes*`, recorded from `vk-pipeline-bake` by `gfx-collect-writes`, as `defvk` records a command's writes) |
+| `:shader-key` | fields no Vulkan object holds, outside the vertex input: the alpha test, the shade model, the point size. They select the shaders, so they need a pipeline too |
+| `:data` | such fields of the vertex input: a programmable restart index becomes all ones when the index data is uploaded |
 
 ## Emitter and resolute
 

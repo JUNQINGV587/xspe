@@ -25,7 +25,18 @@
   "the struct of TYPE in the pNext chain of the struct at ADDR, or 0"
   `(vk-chain-find ,m ,addr ,(vk-find-value (vkt-stype (vk-find-type type)))))
 
-(defun vk-pipeline-bake (vk info)
+;; the fields pipeline creation sets are recorded as DEFVK records a
+;; command's: cost.lisp tells them from the fields no Vulkan object holds
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *vk-pipeline-writes* nil "the (group field) pairs VK-PIPELINE-BAKE assigns"))
+
+(defmacro define-pipeline-bake (name params &body body)
+  `(progn
+     (eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *vk-pipeline-writes* (gfx-collect-writes ',body)))
+     (defun ,name ,params ,@body)))
+
+(define-pipeline-bake vk-pipeline-bake (vk info)
   "A new pipeline from the VkGraphicsPipelineCreateInfo at INFO -> its handle, or 0 when full"
   (declare (type vk-model vk) (type (unsigned-byte 64) info))
   (let ((k (vkm-pipe-count vk)))

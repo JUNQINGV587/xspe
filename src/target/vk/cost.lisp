@@ -68,31 +68,77 @@
   "the VK_DYNAMIC_STATE_ that lets command NAME override a pipeline, or nil"
   (car (find (vk-key name) (vk-dynamic-list) :key (lambda (d) (vk-key (cdr d))) :test #'string=)))
 
-(defun vk-state-change-plan (fields &key dynamic (pipeline-cached t))
+;; Where a field that changes goes:
+;;   a dynamic-state command   when the bound pipeline enables its state
+;;   a plain state command     a command with no dynamic state (an
+;;                             extension's, like vkCmdSetPrimitiveRestartIndexEXT),
+;;                             when the device has it (:COMMANDS)
+;;   a bind                    binding fields (buffers, sets)
+;;   a pass restart            fields only vkCmdBeginRendering sets (the
+;;                             attachments and the render area): end the
+;;                             rendering and begin it again
+;;   a pipeline                fields pipeline creation sets
+;;   the shader key            fields no Vulkan object holds, outside the
+;;                             vertex input (alpha test, shade model, point
+;;                             size): they select the shaders, so a pipeline too
+;;   the data                  such fields of the vertex input (a programmable
+;;                             restart index): the vertex or index data is
+;;                             converted when it is uploaded
+
+(defun vk-pipeline-field-p (gf)
+  "does pipeline creation set field GF (group field)?"
+  (member (mapcar #'symbol-name gf) (mapcar (lambda (w) (mapcar #'symbol-name w)) *vk-pipeline-writes*)
+          :test #'equal))
+
+(defun vk-state-command-p (name)
+  "a state command outside every dynamic state (it never interacts with a pipeline)?"
+  (and (not (vk-command-dynamic-state name))
+       (member (vk-cost-class name) '(:other :dynamic))
+       (search "state" (or (vkc-tasks (vk-find-command name)) ""))))
+
+(defun vk-state-change-plan (fields &key dynamic (pipeline-cached t) commands)
   "FIELDS: ((group field) ...) that change; DYNAMIC: the VK_DYNAMIC_STATE_
    names the bound pipeline enables; PIPELINE-CACHED: whether a pipeline
-   with the new baked state exists. -> (:cost n :commands (names...)
-   :pipeline nil, :switch or :create). Each field goes to its cheapest
-   allowed writer; a baked field that no enabled dynamic state covers needs
-   a pipeline switch."
-  (let ((commands nil) (pipeline nil))
+   with the new baked state exists; COMMANDS: the state commands outside
+   dynamic states the device has (extensions). -> (:cost n :commands
+   (names...) :pipeline nil, :switch or :create :pass nil or :restart
+   :shader-key (fields) :data (fields)). Each field goes to its cheapest
+   allowed writer; a baked field that no enabled dynamic state covers
+   needs a pipeline switch."
+  (let ((commands-out nil) (pipeline nil) (pass nil) (shader-key nil) (data nil))
     (dolist (gf fields)
       (let* ((f (gfx-find-field (first gf) (second gf)))
+             (all (vk-field-writers (first gf) (second gf)))
              (writers (remove-if-not
                        (lambda (c)
                          (and (not (member (vk-cost-class c) '(:pipeline :create :pass)))
                               (or (gff-binding f)
                                   (let ((d (vk-command-dynamic-state c)))
-                                    (and d (member d dynamic :test #'string-equal))))))
-                       (vk-field-writers (first gf) (second gf))))
-             (best (car (stable-sort (copy-list writers) #'< :key #'vk-cost))))
-        (cond ((null best) (setq pipeline (if pipeline-cached :switch :create)))
-              ((some (lambda (w) (member w commands :test #'string=)) writers)) ; already chosen
-              (t (push best commands)))))
-    (setq commands (nreverse commands))
-    (list :cost (+ (reduce #'+ (mapcar #'vk-cost commands) :initial-value 0)
+                                    (if d
+                                        (member d dynamic :test #'string-equal)
+                                        (and (vk-state-command-p c)
+                                             (member c commands :test #'string-equal)))))))
+                       all))
+             (best (car (stable-sort (copy-list writers) #'< :key #'vk-cost)))
+             (pipeline-needed (if pipeline-cached :switch :create)))
+        (cond (best
+               (unless (some (lambda (w) (member w commands-out :test #'string=)) writers) ; already chosen
+                 (push best commands-out)))
+              ((and all (every (lambda (c) (eq (vk-cost-class c) :pass)) all))
+               (setq pass :restart))
+              ((vk-pipeline-field-p gf)
+               (setq pipeline pipeline-needed))
+              ((eq (gff-part f) :vertex-input)
+               (push gf data))
+              (t
+               (push gf shader-key)
+               (setq pipeline pipeline-needed)))))
+    (setq commands-out (nreverse commands-out))
+    (list :cost (+ (reduce #'+ (mapcar #'vk-cost commands-out) :initial-value 0)
                    (case pipeline
                      (:switch (vk-cost "vkCmdBindPipeline"))
                      (:create (+ (vk-cost "vkCmdBindPipeline") (vk-cost "vkCreateGraphicsPipelines")))
-                     (t 0)))
-          :commands commands :pipeline pipeline)))
+                     (t 0))
+                   (if pass (+ (vk-cost "vkCmdEndRendering") (vk-cost "vkCmdBeginRendering")) 0))
+          :commands commands-out :pipeline pipeline :pass pass
+          :shader-key (nreverse shader-key) :data (nreverse data))))
