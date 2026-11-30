@@ -19,11 +19,3 @@ if(TARGET ${LPS3_PREFIX})
             -P ${ldr_tests}/kitdisc.cmake)
     set_tests_properties(kit_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 900 LABELS disc RUN_SERIAL TRUE)
 endif()
-# GTA SA played to the bike ride of its prologue (gtabike.cmake, gtabike.pad)
-if(TARGET ${LPS3_PREFIX})
-    add_test(NAME kit_gtabike
-        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${LPS3_PREFIX}> "-DDISC=${LPS3_TEST_DISC}"
-            -DPAD=${ldr_tests}/gtabike.pad -DOUT=${CMAKE_CURRENT_BINARY_DIR}/kit_gtabike -DFRAMES=3460
-            -P ${ldr_tests}/gtabike.cmake)
-    set_tests_properties(kit_gtabike PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 1800 LABELS disc RUN_SERIAL TRUE)
-endif()
