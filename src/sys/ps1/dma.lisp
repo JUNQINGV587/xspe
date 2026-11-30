@@ -65,18 +65,31 @@
       (when (and (= old 0) (= (dicr-master) 1)) (irq-raise +irq-dma+))))
   nil)
 
+(declaim (type u32 *dma-retry*))
+(defparameter *dma-retry* 0)            ; channels whose device became ready: tried again at the event
+
 (defun dma-schedule ()
-  (let ((m ev-never))
+  (let ((m (if (= *dma-retry* 0) ev-never *now*)))
     (declare (type u64 m))
     (dotimes (ch 7) (setq m (min m (aref *dma-done-at* ch))))
     (sched-at ev-dma m))
   nil)
+
+(defun dma-retry (ch)
+  "channel CH's device can now serve a transfer that waited (the MDEC's output)"
+  (declare (type u8 ch))
+  (setq *dma-retry* (logior *dma-retry* (ash 1 ch)))
+  (dma-schedule))
 
 (defun dma-event ()
   (dotimes (ch 7)
     (when (<= (aref *dma-done-at* ch) *now*)
       (setf (aref *dma-done-at* ch) ev-never)
       (dma-finish ch)))
+  (let ((r *dma-retry*))
+    (setq *dma-retry* 0)
+    (dotimes (ch 7)
+      (when (logbitp ch r) (dma-kick ch))))
   (dma-schedule))
 
 (defmacro ram-word (a) `(ram-read32 (logand ,a #x1FFFFC)))
@@ -141,12 +154,25 @@
             (setf (aref *dma-madr* ch) addr (aref *dma-bcr* ch) (logand bcr #xFFFF)))))
     moved))
 
+(declaim (notinline mdec-dma-ready))
+(defun mdec-dma-ready (words) (declare (type u32 words) (ignore words)) t)   ; mdec.lisp
+
+(defun dma-words (ch)
+  "the words channel CH's block transfer moves"
+  (declare (type u8 ch))
+  (let ((bcr (aref *dma-bcr* ch)))
+    (* (if (= (logand bcr #xFFFF) 0) #x10000 (logand bcr #xFFFF))
+       (if (= (bit-field (aref *dma-chcr* ch) 9 2) 0) 1 (if (= (ash bcr -16) 0) #x10000 (ash bcr -16))))))
+
 (defun dma-start-p (ch)
+  "channel CH's transfer can start: enabled, started, and its device asks
+   for it (MDEC out: its FIFO holds the whole transfer)"
   (declare (type u8 ch))
   (let ((c (aref *dma-chcr* ch)))
     (and (logbitp (+ 3 (* 4 ch)) *dpcr*) (logbitp 24 c)
          (or (/= (bit-field c 9 2) 0) (logbitp 28 c))
-         (= (aref *dma-done-at* ch) ev-never))))
+         (= (aref *dma-done-at* ch) ev-never)
+         (or (/= ch 1) (mdec-dma-ready (dma-words 1))))))
 
 (defun dma-kick (ch)
   "start channel CH's transfer if it is due"

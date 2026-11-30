@@ -12,5 +12,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/cdrom.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mdec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/present.lisp)
