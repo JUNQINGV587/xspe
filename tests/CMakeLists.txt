@@ -66,3 +66,8 @@ lps3_lower_test(rsx ${LPS3_CORE} ${LPS3_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/r
 lps3_lower_test(bytes ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bytes.lisp)
 lps3_lower_test(case ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 lps3_lower_test(loader ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
+# the HLE's host interfaces in the unix resolute: real files below a sandbox root
+lps3_lower_test(hle ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)
+if(LPS3_ECL)
+    set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "LPS3_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
+endif()

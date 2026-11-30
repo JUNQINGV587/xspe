@@ -289,10 +289,14 @@
     (setf (aref *audio-port-level* port-num) (f32-bits level)))
   cell_ok)
 
+(defun f32-nan-p (x)
+  (declare (type single-float x))
+  (/= x x))
+
 (defun audio-volume (v)
   "VOLUME clamped to [-16, 16]; NaN becomes 0"
   (declare (type single-float v))
-  (if (= v v) (max -16.0 (min 16.0 v)) 0.0))
+  (if (f32-nan-p v) 0.0 (max -16.0 (min 16.0 v))))
 
 (defhle "cellAudio" "cellAudioAddData" ((port-num u32) (src u32) (samples u32) (volume f32))
   (when (= *audio-init* 0) (return-from hle cell_audio_error_not_init))

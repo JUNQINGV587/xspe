@@ -169,7 +169,7 @@
 ;;; ---- cellSysutilAvconfExt -------------------------------------------------------------
 
 (defhle "cellSysutilAvconfExt" "cellVideoOutSetGamma" ((video-out u32) (gamma f32))
-  (cond ((or (< gamma 0.8) (> gamma 1.2) (/= gamma gamma)) cell_video_out_error_parameter_out_of_range)
+  (cond ((or (< gamma 0.8) (> gamma 1.2) (f32-nan-p gamma)) cell_video_out_error_parameter_out_of_range)
         ((/= video-out cell_video_out_primary) cell_video_out_error_unsupported_video_out)
         (t (setq *video-out-gamma* (f32-bits gamma)) cell_ok)))
 

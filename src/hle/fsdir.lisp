@@ -89,10 +89,11 @@
                (dotimes (i k) (mem-write 8 (+ name i) (char-code (char n i))))
                (+ k (if (gethash (concatenate 'string p "/" n) *ref-fs-dirs*) host-fs-dirent-dir 0)))))))))
 
-;; cut or extend (with zeros) the open file H to SIZE bytes -> 0 or an error
+;; cut or extend (with zeros) the open file H to SIZE bytes -> 0 or an
+;; error (HOST-FS-EBADF when H was opened read-only)
 (defhost host-fs-ftruncate ((h u32) (size u64)) s32
   (let ((e (ref-fs-handle h)))
-    (if (null e)
+    (if (or (null e) (= (logand (aref e 2) 3) 0))
         host-fs-ebadf
         (let* ((old (gethash (aref e 0) *ref-fs-files*))
                (v (make-array size :element-type '(unsigned-byte 8) :initial-element 0)))

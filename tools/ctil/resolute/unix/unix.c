@@ -3,6 +3,8 @@
  */
 #define _DEFAULT_SOURCE /* glibc: mmap flags and clock_gettime under -std=c99 */
 #define _FILE_OFFSET_BITS 64
+#include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -175,6 +177,411 @@ int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea)
 		}
 	}
 	return put_hex_key(getenv("LPS3_KLICENSEE"), ea) == 0 ? 2 : -1;
+}
+
+/* ---- the HLE firmware (src/hle/hosts.lisp, fsdir.lisp, audio.lisp) ---- */
+
+void ctil_host_hle_log(uint32_t what, const char *module, const char *name, uint32_t id)
+{
+	switch (what) {
+	case 0: printf("hle: unknown NID %s 0x%08" PRIX32 "\n", module, id); break;
+	case 1: printf("hle: TODO %s::%s (0x%08" PRIX32 ")\n", module, name, id); break;
+	case 2: printf("lv2: unknown syscall %" PRIu32 "\n", id); break;
+	default: printf("lv2: TODO syscall %" PRIu32 " %s\n", id, name); break;
+	}
+}
+
+uint32_t ctil_host_tty_write(uint32_t ch, uint32_t ea, uint32_t len)
+{
+	uint32_t i;
+	(void)ch;
+	for (i = 0; i < len; i++)
+		putchar(lps3_mem[(uint32_t)(ea + i)]);
+	return len;
+}
+
+/* clock 0: monotonic microseconds since the first query; 1: since the epoch */
+uint64_t ctil_host_time_usec(uint32_t clock)
+{
+	static uint64_t start;
+	static int started;
+	struct timespec ts;
+	uint64_t us;
+	if (clock != 0) {
+		clock_gettime(CLOCK_REALTIME, &ts);
+		return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+	}
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	us = (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+	if (!started) {
+		start = us;
+		started = 1;
+	}
+	return us - start;
+}
+
+/* the run loop stops on *hle-stop*; the line matches the reference */
+void ctil_host_process_exit(int32_t status)
+{
+	printf("process exit %" PRId32 "\n", status);
+	fflush(stdout);
+}
+
+/* no input devices here (the sdl3 resolute has them): pad 0 is connected,
+ * nothing pressed */
+uint64_t ctil_host_pad_state(uint32_t port) { return port == 0 ? (uint64_t)1 << 32 : 0; }
+
+/* -- the guest file system -- */
+
+enum { FS_ENOENT = -1, FS_EEXIST = -2, FS_EISDIR = -3, FS_EBADF = -4, FS_EIO = -5, FS_EMFILE = -6,
+       FS_EINVAL = -7, FS_ENOTDIR = -8, FS_ENOTEMPTY = -9 };
+
+static int fs_error(int e)
+{
+	switch (e) {
+	case ENOENT: return FS_ENOENT;
+	case EEXIST: return FS_EEXIST;
+	case EISDIR: return FS_EISDIR;
+	case EBADF: return FS_EBADF;
+	case EMFILE: case ENFILE: return FS_EMFILE;
+	case EINVAL: return FS_EINVAL;
+	case ENOTDIR: return FS_ENOTDIR;
+	case ENOTEMPTY: return FS_ENOTEMPTY;
+	default: return FS_EIO;
+	}
+}
+
+static const char *fs_root(void)
+{
+	static int made;
+	const char *root = getenv("LPS3_FS_ROOT");
+	char p[4096];
+	if (!root || !*root)
+		root = "lps3-fs";
+	if (!made) {
+		static const char *mounts[] = {"/dev_hdd0", "/dev_hdd1", "/dev_usb000", "/dev_bdvd", "/app_home"};
+		unsigned i;
+		made = 1;
+		mkdir(root, 0777);
+		for (i = 0; i < sizeof mounts / sizeof *mounts; i++) {
+			snprintf(p, sizeof p, "%s%s", root, mounts[i]);
+			mkdir(p, 0777);
+		}
+	}
+	return root;
+}
+
+/* the host path of the LEN-byte guest path at EA (checked by fs.lisp) in
+ * BUF; NULL when it does not fit */
+static char *fs_path(uint32_t ea, uint32_t len, char *buf, size_t size)
+{
+	char g[1024];
+	const char *bdvd = getenv("LPS3_BDVD"), *home = getenv("LPS3_APP_HOME");
+	int n;
+	if (!guest_string(ea, len, g, sizeof g))
+		return NULL;
+	if (bdvd && *bdvd && !strncmp(g, "/dev_bdvd", 9) && (g[9] == 0 || g[9] == '/'))
+		n = snprintf(buf, size, "%s%s", bdvd, g + 9);
+	else if (home && *home && !strncmp(g, "/app_home", 9) && (g[9] == 0 || g[9] == '/'))
+		n = snprintf(buf, size, "%s%s", home, g + 9);
+	else
+		n = snprintf(buf, size, "%s%s", fs_root(), g);
+	return n < 0 || (size_t)n >= size ? NULL : buf;
+}
+
+#define FS_MAX 64
+static int fs_fd[FS_MAX];
+static int fs_fd_used[FS_MAX];
+static uint32_t fs_fd_flags[FS_MAX];
+
+static int fs_handle(uint32_t h) { return h < FS_MAX && fs_fd_used[h] ? fs_fd[h] : -1; }
+
+int32_t ctil_host_fs_open(uint32_t path, uint32_t len, uint32_t flags)
+{
+	char p[4096];
+	struct stat st;
+	int h, fd, of;
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	for (h = 0; h < FS_MAX && fs_fd_used[h]; h++)
+		;
+	if (h == FS_MAX)
+		return FS_EMFILE;
+	switch (flags & 3) {
+	case 0: of = O_RDONLY; break;
+	case 1: of = O_WRONLY; break;
+	default: of = O_RDWR; break;
+	}
+	if (flags & 0100) of |= O_CREAT;
+	if (flags & 0200) of |= O_EXCL;
+	if (flags & 01000) of |= O_TRUNC;
+	if (flags & 02000) of |= O_APPEND;
+	if (stat(p, &st) == 0 && S_ISDIR(st.st_mode))
+		return FS_EISDIR;
+	fd = open(p, of, 0666);
+	if (fd < 0)
+		return fs_error(errno);
+	fs_fd[h] = fd;
+	fs_fd_used[h] = 1;
+	fs_fd_flags[h] = flags;
+	return h;
+}
+
+int32_t ctil_host_fs_close(uint32_t h)
+{
+	int fd = fs_handle(h);
+	if (fd < 0)
+		return FS_EBADF;
+	close(fd);
+	fs_fd_used[h] = 0;
+	return 0;
+}
+
+int64_t ctil_host_fs_read(uint32_t h, uint32_t ea, uint64_t n)
+{
+	int fd = fs_handle(h);
+	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
+	if (fd < 0)
+		return FS_EBADF;
+	if (n > room)
+		n = room;
+	while (done < n) {
+		ssize_t k = read(fd, lps3_mem + ea + done, (size_t)(n - done));
+		if (k < 0)
+			return FS_EIO;
+		if (k == 0)
+			break;
+		done += (uint64_t)k;
+	}
+	return (int64_t)done;
+}
+
+int64_t ctil_host_fs_write(uint32_t h, uint32_t ea, uint64_t n)
+{
+	int fd = fs_handle(h);
+	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
+	if (fd < 0)
+		return FS_EBADF;
+	if (n > room)
+		n = room;
+	while (done < n) {
+		ssize_t k = write(fd, lps3_mem + ea + done, (size_t)(n - done));
+		if (k <= 0)
+			return FS_EIO;
+		done += (uint64_t)k;
+	}
+	return (int64_t)done;
+}
+
+int64_t ctil_host_fs_seek(uint32_t h, int64_t off, uint32_t whence)
+{
+	int fd = fs_handle(h);
+	off_t r;
+	if (fd < 0)
+		return FS_EBADF;
+	r = lseek(fd, (off_t)off, whence == 0 ? SEEK_SET : whence == 1 ? SEEK_CUR : SEEK_END);
+	return r < 0 ? FS_EINVAL : (int64_t)r;
+}
+
+int64_t ctil_host_fs_size(uint32_t h)
+{
+	int fd = fs_handle(h);
+	struct stat st;
+	if (fd < 0)
+		return FS_EBADF;
+	return fstat(fd, &st) == 0 ? (int64_t)st.st_size : FS_EIO;
+}
+
+int64_t ctil_host_fs_stat(uint32_t path, uint32_t len)
+{
+	char p[4096];
+	struct stat st;
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	if (stat(p, &st) != 0)
+		return fs_error(errno);
+	return S_ISDIR(st.st_mode) ? FS_EISDIR : (int64_t)st.st_size;
+}
+
+int32_t ctil_host_fs_mkdir(uint32_t path, uint32_t len)
+{
+	char p[4096];
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	return mkdir(p, 0777) == 0 ? 0 : fs_error(errno);
+}
+
+int32_t ctil_host_fs_unlink(uint32_t path, uint32_t len)
+{
+	char p[4096];
+	struct stat st;
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	if (stat(p, &st) != 0)
+		return fs_error(errno);
+	if (S_ISDIR(st.st_mode))
+		return FS_EISDIR;
+	return unlink(p) == 0 ? 0 : fs_error(errno);
+}
+
+int32_t ctil_host_fs_rmdir(uint32_t path, uint32_t len)
+{
+	char p[4096];
+	struct stat st;
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	if (stat(p, &st) != 0)
+		return fs_error(errno);
+	if (!S_ISDIR(st.st_mode))
+		return FS_ENOTDIR;
+	if (rmdir(p) == 0)
+		return 0;
+	return errno == EEXIST ? FS_ENOTEMPTY : fs_error(errno);   /* POSIX allows either */
+}
+
+int32_t ctil_host_fs_rename(uint32_t from, uint32_t flen, uint32_t to, uint32_t tlen)
+{
+	char f[4096], t[4096];
+	if (!fs_path(from, flen, f, sizeof f) || !fs_path(to, tlen, t, sizeof t))
+		return FS_EINVAL;
+	if (rename(f, t) == 0)
+		return 0;
+	return errno == EEXIST ? FS_ENOTEMPTY : fs_error(errno);
+}
+
+static int fs_name_cmp(const void *a, const void *b)
+{
+	return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* entry INDEX of the directory, sorted by name, without . and .. */
+int32_t ctil_host_fs_dirent(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
+{
+	char p[4096], q[4096];
+	char **names = NULL;
+	size_t n = 0, cap = 0, i;
+	struct dirent *e;
+	struct stat st;
+	int32_t r = FS_ENOENT;
+	DIR *d;
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	if (stat(p, &st) != 0)
+		return fs_error(errno);
+	if (!S_ISDIR(st.st_mode))
+		return FS_ENOTDIR;
+	d = opendir(p);
+	if (!d)
+		return fs_error(errno);
+	while ((e = readdir(d)) != NULL) {
+		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+			continue;
+		if (n == cap) {
+			char **m = realloc(names, (cap = cap ? 2 * cap : 32) * sizeof *names);
+			if (!m)
+				break;
+			names = m;
+		}
+		names[n] = strdup(e->d_name);
+		if (names[n])
+			n++;
+	}
+	closedir(d);
+	qsort(names, n, sizeof *names, fs_name_cmp);
+	if (index < n) {
+		size_t k = strlen(names[index]);
+		if (k > max)
+			k = max;
+		memcpy(lps3_mem + name, names[index], k);
+		snprintf(q, sizeof q, "%s/%s", p, names[index]);
+		r = (int32_t)k + (stat(q, &st) == 0 && S_ISDIR(st.st_mode) ? 0x10000 : 0);
+	}
+	for (i = 0; i < n; i++)
+		free(names[i]);
+	free(names);
+	return r;
+}
+
+int64_t ctil_host_fs_mtime(uint32_t path, uint32_t len)
+{
+	char p[4096];
+	struct stat st;
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	return stat(p, &st) == 0 ? (int64_t)st.st_mtime : fs_error(errno);
+}
+
+int32_t ctil_host_fs_ftruncate(uint32_t h, uint64_t size)
+{
+	int fd = fs_handle(h);
+	if (fd < 0 || (fs_fd_flags[h] & 3) == 0)
+		return FS_EBADF;
+	return ftruncate(fd, (off_t)size) == 0 ? 0 : fs_error(errno);
+}
+
+/* -- audio: the ports' blocks are mixed to stereo and written as raw
+ * 48 kHz s16le to $LPS3_AUDIO_OUT, or dropped -- */
+
+static float audio_mix[256][2];
+static FILE *audio_out;
+static int audio_opened;
+
+static float audio_sample(uint32_t ea)
+{
+	uint32_t u = ctil_host_mem_read32(ea);
+	float f;
+	memcpy(&f, &u, sizeof f);
+	return f;
+}
+
+void ctil_host_audio_block(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level)
+{
+	float lv;
+	uint32_t i;
+	(void)port;
+	if (!audio_opened) {
+		const char *path = getenv("LPS3_AUDIO_OUT");
+		audio_opened = 1;
+		audio_out = path && *path ? fopen(path, "wb") : NULL;
+	}
+	if (!audio_out)
+		return;
+	memcpy(&lv, &level, sizeof lv);
+	for (i = 0; i < 256; i++) {
+		uint32_t s = ea + i * channels * 4;
+		float l = audio_sample(s), r = channels > 1 ? audio_sample(s + 4) : l;
+		if (channels >= 6) {
+			/* L R C LFE Ls Rs (Lb Rb): fold the centre and surrounds in */
+			float c = audio_sample(s + 8) * 0.7071f;
+			l += c + audio_sample(s + 16) * 0.7071f;
+			r += c + audio_sample(s + 20) * 0.7071f;
+			if (channels >= 8) {
+				l += audio_sample(s + 24) * 0.7071f;
+				r += audio_sample(s + 28) * 0.7071f;
+			}
+		}
+		audio_mix[i][0] += l * lv;
+		audio_mix[i][1] += r * lv;
+	}
+}
+
+void ctil_host_audio_period(uint64_t counter)
+{
+	unsigned char out[256 * 4];
+	int i, c;
+	(void)counter;
+	if (!audio_out)
+		return;
+	for (i = 0; i < 256; i++)
+		for (c = 0; c < 2; c++) {
+			float x = audio_mix[i][c] * 32767.0f;
+			long v = x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (long)x;
+			out[4 * i + 2 * c] = (unsigned char)(v & 0xFF);
+			out[4 * i + 2 * c + 1] = (unsigned char)((v >> 8) & 0xFF);
+			audio_mix[i][c] = 0;
+		}
+	fwrite(out, 1, sizeof out, audio_out);
+	fflush(audio_out);
 }
 
 /* the entry the description defines with (define-entry ... "lps3_main" ...) */
