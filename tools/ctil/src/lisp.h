@@ -300,6 +300,7 @@ L std_output(void);
 void eval_init(void);
 L eval(L form, L env, L fenv);
 L eval_toplevel(L form);
+L eval_null_env(L form);
 L apply_fn(L fn, L args);
 L macroexpand_1(L form, L fenv, int *expanded);
 L macroexpand(L form, L fenv);

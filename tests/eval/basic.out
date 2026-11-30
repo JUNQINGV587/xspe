@@ -88,4 +88,5 @@ return-from POS NEG
 ((A 1) (B 2) (C 3))
 ((0 1 2 3 4) (0 0 1 1 2 2 3 3 4 4))
 (1 2 3)
+eval then return 7
 [exit 0]

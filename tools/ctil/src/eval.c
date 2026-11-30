@@ -1024,6 +1024,15 @@ L eval_toplevel(L form)
 	return r;
 }
 
+/* EVAL: FORM in the null lexical environment, within the dynamic one of its
+ * caller: its non-local exit frames and special bindings stay (a RETURN
+ * from the caller's block after an EVAL must still find its frame) */
+L eval_null_env(L form)
+{
+	lower_note_toplevel(form);
+	return eval(form, NIL, NIL);
+}
+
 /* LOAD binds *PACKAGE*: an IN-PACKAGE stays within its file. Forms are read
  * one at a time, so IN-PACKAGE affects how the rest of the file reads. */
 void load_file(const char *path)

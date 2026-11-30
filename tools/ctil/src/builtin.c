@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define A0 car(args)
 #define A1 car(cdr(args))
@@ -750,7 +751,7 @@ DEF(p_macroexpand)
 	return call_values(list2(x, BOOL(any)));
 }
 
-DEF(p_eval) { return eval_toplevel(A0); }
+DEF(p_eval) { return eval_null_env(A0); }
 
 /* ---- symbols ------------------------------------------------------------------ */
 
@@ -1777,6 +1778,15 @@ DEF(p_finish_output)
 	return NIL;
 }
 
+/* the elapsed real time in microseconds (INTERNAL-TIME-UNITS-PER-SECOND is
+ * 1000000), for timing build-time work; transpile time only */
+DEF(p_get_internal_real_time)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return mk_int(iv_from_u64((uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u));
+}
+
 /* binary/text files: (%open path output-p binary-p &optional missing-ok);
  * with missing-ok a missing input file gives NIL */
 DEF(p_open)
@@ -2500,6 +2510,7 @@ void builtins_init(void)
 	defprim("PRINC", p_princ, 1, 2);
 	defprim("PRINT", p_print, 1, 2);
 	defprim("FINISH-OUTPUT", p_finish_output, 0, 1);
+	defprim("GET-INTERNAL-REAL-TIME", p_get_internal_real_time, 0, 0);
 	defprim("FORCE-OUTPUT", p_finish_output, 0, 1);
 	defprim("%OPEN", p_open, 3, 4);
 	defprim("PROBE-FILE", p_probe_file, 1, 1);
