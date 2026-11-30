@@ -16,7 +16,7 @@
     #:rsx-transfers #:rsx-call-return #:rsx-address #:rsx-io
     #:rsx-io-map #:rsx-io-mapped #:rsx-map-io #:rsx-unmap-io
     #:rsx-display-offset #:rsx-display-pitch #:rsx-display-width #:rsx-display-height #:rsx-display-count
-    #:rsx-flip-status #:rsx-flip-handlers #:rsx-flip
+    #:rsx-flip-status #:rsx-flip-handlers #:rsx-flip #:rsx-reset
     #:rsx-event #:+rsx-event-clear+ #:+rsx-event-draw+ #:+rsx-event-flip+
     #:+rsx-running+ #:+rsx-idle+ #:+rsx-spin+ #:+rsx-blocked+ #:+rsx-limit+ #:+rsx-error+
     ;; the command processor (fifo.lisp, dispatch.lisp)

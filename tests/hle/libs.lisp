@@ -103,7 +103,7 @@
   (check "gcm init" (r3 cpu) cell_ok)
   (let ((ctx (mem-read 32 ctxp)))
     (check "gcm context" (list (hexs (mem-read 32 ctx)) (hexs (mem-read 32 (+ ctx 4))))
-           (list "30100000" "3010FFFC")))
+           (list "30101000" "30107FFC")))
   (call cpu gcm (nid "cellGcmGetConfiguration") cfg)
   (check "gcm config" (loop for i below 4 collect (hexs (mem-read 32 (+ cfg (* 4 i)))))
          (list "C0000000" "30100000" "0F900000" "00100000"))
@@ -114,7 +114,7 @@
   (call cpu gcm (nid "cellGcmAddressToOffset") #x10000 cfg)
   (check "offset none" (r3 cpu) cell_gcm_error_failure)
   (call cpu gcm (nid "cellGcmSetDisplayBuffer") 1 0 5120 1280 720)
-  (check "display buffer" (list (r3 cpu) *gcm-buffer-count* (aref *gcm-buf-pitch* 1)) (list cell_ok 2 5120))
+  (check "display buffer" (list (r3 cpu) (rsx-display-count *gcm-rsx*) (aref (rsx-display-pitch *gcm-rsx*) 1)) (list cell_ok 2 5120))
   (call cpu gcm (nid "cellGcmSetDisplayBuffer") 8 0 0 0 0)
   (check "display buffer id" (r3 cpu) cell_gcm_error_failure))
 

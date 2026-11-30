@@ -92,6 +92,41 @@
   (flip-handlers 0 :type u32)           ; flip handler calls owed to the PPU
   (transfers 0 :type u32))
 
+;; a machine as MAKE-RSX makes it, in place (the HLE's RSX is a global)
+(defmacro rsx-fill (array n value)
+  (let ((a (gensym "A")))
+    `(let ((,a ,array)) (dotimes (i ,n) (setf (aref ,a i) ,value)))))
+
+(defmacro define-rsx-reset ()
+  `(defun rsx-reset (rsx)
+     "RSX as it was made: registers, state, windows, FIFO, display"
+     (declare (type rsx rsx))
+     (let ((gfx (rsx-gfx rsx)))
+       ,@(mapcar (lambda (f)
+                   (let* ((acc (gfx-sym 'gfx (gff-slot f)))
+                          (elt (gfx-lisp-type (gff-type f)))
+                          (init (or (gff-default f) (if (eq elt 'single-float) 0.0 0))))
+                     (if (and (gff-index f) (not (gff-count f)))
+                         `(rsx-fill (,acc gfx) ,(gff-index f) ,init)
+                         `(setf (,acc gfx) ,init))))
+                 *gfx-fields*))
+     (rsx-fill (rsx-regs rsx) 16384 0)
+     (rsx-fill (rsx-program rsx) 2176 0)
+     (rsx-fill (rsx-constants rsx) 1872 0)
+     (rsx-fill (rsx-io-map rsx) 512 #xFFFF)
+     (rsx-fill (rsx-display-offset rsx) 8 0)
+     (rsx-fill (rsx-display-pitch rsx) 8 0)
+     (rsx-fill (rsx-display-width rsx) 8 0)
+     (rsx-fill (rsx-display-height rsx) 8 0)
+     (setf (rsx-io-base rsx) 0 (rsx-io-size rsx) 0 (rsx-local-base rsx) #xC0000000
+           (rsx-control rsx) 0 (rsx-label-base rsx) 0 (rsx-status rsx) 0 (rsx-call-return rsx) 3
+           (rsx-commands rsx) 0 (rsx-draw-open rsx) 0 (rsx-draw-kind rsx) 0 (rsx-draw-first rsx) 0
+           (rsx-draw-count rsx) 0 (rsx-program-uploads rsx) 0 (rsx-io-mapped rsx) 0
+           (rsx-display-count rsx) 0 (rsx-flips rsx) 0 (rsx-flip-buffer rsx) 0 (rsx-flip-status rsx) 0
+           (rsx-flip-handlers rsx) 0 (rsx-transfers rsx) 0)
+     nil))
+(define-rsx-reset)
+
 (defconstant +rsx-event-clear+ 1)    ; (gs clear ...) holds the clear
 (defconstant +rsx-event-draw+ 2)     ; (gs draw ...) holds the draw, the state is the draw's
 (defconstant +rsx-event-flip+ 3)     ; RSX-FLIP-BUFFER is shown
