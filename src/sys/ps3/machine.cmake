@@ -4,4 +4,6 @@
 # the guest ISAs, then src/sys/ps3/files.cmake (the machine's glue to the
 # presenter), then these areas in order.
 set(LPS3_GUESTS ppc spu rsx)
+# the PPU is the PowerPC model cell (src/isa/ppc/model/cell.lisp)
+set(LPS3_PPC_MODEL cell CACHE STRING "PowerPC CPU model: src/isa/ppc/model/<model>.lisp")
 set(LPS3_MACHINE_AREAS sys/ps3/lv2 sys/ps3/loader)

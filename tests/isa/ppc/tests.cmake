@@ -6,3 +6,6 @@ lps3_ecl_test(ppu_flow ${LPS3_CORE} ${LPS3_PPC} ${PPU_T}/harness.lisp ${PPU_T}/f
 lps3_ecl_test(ppu_fpu ${LPS3_CORE} ${LPS3_PPC} ${PPU_T}/harness.lisp ${PPU_T}/fpu.lisp)
 lps3_ecl_test(ppu_vmx ${LPS3_CORE} ${LPS3_PPC} ${PPU_T}/harness.lisp ${PPU_T}/vmx.lisp)
 lps3_ecl_test(ppu_decode ${LPS3_CORE} ${LPS3_PPC} ${PPU_T}/harness.lisp ${PPU_T}/decode.lisp)
+
+# the PowerPC model mechanism (src/isa/ppc/model.lisp) and the build's model
+lps3_ecl_test(ppu_model ${LPS3_CORE} ${LPS3_PPC} ${PPU_T}/model.lisp)

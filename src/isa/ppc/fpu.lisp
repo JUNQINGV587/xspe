@@ -189,12 +189,13 @@
   "Floating Negative Multiply-Subtract"
   (neg-result (fp-fma-op cpu sgl (fpr fra) (fpr frc) (negb (fpr frb)) (fpr frb))))
 
-;;; The estimates: Cell-specific (Book I only bounds their error; another
-;;; PowerPC model has its own, a CPU-model variant later). The Cell's fres
-;;; and frsqrte are table lookups (their values as a PS3 gives them; the
-;;; tables as RPCS3 lists them): fres from the 7
-;;; fraction bits below the leading one, frsqrte from 3 of them and the
-;;; exponent's parity. Neither sets FR, FI, XX, OX or UX.
+;;; The estimates: Book I only bounds their error, so they are the CPU
+;;; model's (model.lisp). With :estimate-tables (the Cell) fres and frsqrte
+;;; are table lookups (their values as a PS3 gives them; the tables as
+;;; RPCS3 lists them): fres from the 7 fraction bits below the leading one,
+;;; frsqrte from 3 of them and the exponent's parity. Neither sets FR, FI,
+;;; XX, OX or UX. Another model gives the correctly rounded value, which
+;;; every bound allows.
 
 ;; fres: the single mantissas (23 bits) of 1/b, by its top fraction bits
 (declaim (type (simple-array (unsigned-byte 32) (128)) *fres-mantissas*))
@@ -250,7 +251,9 @@
   (fp-arith 1 (let ((b (fpr frb)))
                 (if (or (f64-nan-p b) (f64-inf-p b) (f64-zero-p b))
                     (fp-div-op cpu 1 #x3FF0000000000000 b)
-                    (fres-estimate cpu b)))))
+                    (ppc-model-feature-case
+                      (:estimate-tables (fres-estimate cpu b))
+                      (t (fp-div-op cpu 1 #x3FF0000000000000 b)))))))
 
 ;; the estimate of 1/sqrt(b) for a finite b > 0: (1 + m/2^20) * 2^(-1-floor(e/2))
 (defun frsqrte-estimate (cpu b)
@@ -268,7 +271,9 @@
                        (logior +f64-inf+ (ash (f64-sign b) 63)))
                       ((= (f64-sign b) 1) (fp-invalid cpu +vxsqrt+))
                       ((f64-inf-p b) (setf (ppu-fpx cpu) 0) 0)
-                      (t (frsqrte-estimate cpu b))))))
+                      (t (ppc-model-feature-case
+                           (:estimate-tables (frsqrte-estimate cpu b))
+                           (t (fp-div-op cpu 0 #x3FF0000000000000 (fp-sqrt-op cpu 0 b)))))))))
 
 (defppu fsel ((63 6) "frt:5 fra:5 frb:5 frc:5" (23 5) "rc:1") (:asm "fsel" frt fra frc frb)
   (:doc "Floating Select")
@@ -312,10 +317,14 @@
                 (set-fpscr-bit +fi+ (bit-at (ppu-fpx cpu) 0))
                 (when (= (bit-at (ppu-fpx cpu) 0) 1) (fp-raise cpu +xx+))))
      (fpscr-summary cpu)
-     ;; fctiw, Cell-specific (a CPU-model variant later): the Cell
-     ;; sign-extends the word into the high word, which Book I leaves
-     ;; undefined (seen on a PS3: ps3autotests ppu_float_conversion)
-     (setf (fpr frt) (wrap 64 (sext ,width r)))
+     ;; fctiw's high word, which Book I leaves undefined, is the model's:
+     ;; with :fctiw-sext (the Cell) the sign extension of the word (seen
+     ;; on a PS3: ps3autotests ppu_float_conversion), else zero
+     (setf (fpr frt) ,(if (= width 32)
+                          '(ppc-model-feature-case
+                             (:fctiw-sext (wrap 64 (sext 32 r)))
+                             (t (wrap 32 r)))
+                          `(wrap 64 (sext ,width r))))
      (rc-cr1)))
 
 (defppu fctiw ((63 6) "frt:5 00000 frb:5" (14 10) "rc:1") (:asm "fctiw" frt frb)

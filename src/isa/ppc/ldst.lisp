@@ -8,7 +8,7 @@
 ;;;;
 ;;;; lwarx/ldarx and stwcx./stdcx.: the reservation holds the address and the
 ;;;; value loaded. A store conditional succeeds when a reservation exists, its
-;;;; 128-byte granule (the Cell's reservation size) is the one addressed, and
+;;;; granule (the model's reservation size: the Cell's 128 bytes) is the one addressed, and
 ;;;; memory still holds the loaded value. Comparing the value lets other
 ;;;; threads and SPUs break a reservation simply by changing the data; a
 ;;;; store of the same value is not seen (the usual emulator trade-off).
@@ -167,10 +167,11 @@
 ;; the store conditional of n bits: store if the reservation holds, CR0 <-
 ;; 0 0 success SO, and the reservation is gone either way
 (defmacro store-conditional (n ea value)
-  (let ((a (gensym "EA")) (ok (gensym "OK")))
+  (let ((a (gensym "EA")) (ok (gensym "OK"))
+        (shift (- (integer-length (1- (ppc-model-value :reservation))))))
     `(let* ((,a ,ea)
             (,ok (and (= (ppu-reserve-valid cpu) 1)
-                      (= (ash ,a -7) (ash (ppu-reserve-addr cpu) -7))
+                      (= (ash ,a ,shift) (ash (ppu-reserve-addr cpu) ,shift))
                       (= (mem-read ,n ,a) (wrap ,n (ppu-reserve-data cpu))))))
        (when ,ok (mem-write ,n ,a ,value))
        (setf (ppu-reserve-valid cpu) 0)
@@ -189,11 +190,13 @@
   (:doc "Store Doubleword Conditional Indexed")
   (store-conditional 64 (ea-x ra rb) (gpr rs)))
 
-;; zeroes the 128-byte cache line (the Cell's) holding the EA
+;; zeroes the cache line (the model's: the Cell's 128 bytes) holding the EA
+(defmacro cache-line-mask () (lognot (1- (ppc-model-value :cache-line))))
+(defmacro cache-line-words () (floor (ppc-model-value :cache-line) 8))
 (defppu dcbz ((31 6) "..... ra:5 rb:5" (1014 10) ".") (:asm "dcbz" ra rb)
   (:doc "Data Cache Block set to Zero")
-  (let ((base (logand (ea-x ra rb) (wrap 64 (lognot 127)))))
-    (dotimes (i 16) (mem-write 64 (+ base (* 8 i)) 0))))
+  (let ((base (logand (ea-x ra rb) (wrap 64 (cache-line-mask)))))
+    (dotimes (i (cache-line-words)) (mem-write 64 (+ base (* 8 i)) 0))))
 
 ;;; floating point: lfs/stfs convert between single and double formats
 ;;; (single->double / double->single-store, sfp.lisp); lfd/stfd move bits

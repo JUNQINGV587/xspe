@@ -13,7 +13,7 @@
 ;;;; operation gives 0x7FC00000. The float arithmetic is sfp.lisp's.
 ;;;;
 ;;;; TODO: vrefp/vrsqrtefp return the correctly rounded value where the Cell
-;;;; gives its estimate; vexptefp and vlogefp are not defined yet (illegal).
+;;;; gives its estimate (a model feature, model.lisp, once known); vexptefp and vlogefp are not defined yet (illegal).
 
 (in-package :isa.ppc)
 
@@ -526,14 +526,19 @@
 (defvls lvsr 38 "Load Vector for Shift Right"
   (setf (vr vd) (vlanes 8 (i) (+ (- 16 (bit-field ea 0 4)) i))))
 
-;; Cell: the bytes from ea to the end of its quadword, left justified, zero filled
+;;; The Cell's left/right loads and stores (the model feature :vmx-left-right,
+;;; model.lisp): not in other VMX implementations.
+
+;; the bytes from ea to the end of its quadword, left justified, zero filled
 (defmacro load-left () `(wrap 128 (ash (mem-read 128 (logand ea (wrap 64 (lognot 15)))) (* 8 (bit-field ea 0 4)))))
 ;; the bytes of ea's quadword before ea, right justified
 (defmacro load-right () `(ash (mem-read 128 (logand ea (wrap 64 (lognot 15)))) (- (* 8 (- 16 (bit-field ea 0 4))))))
-(defvls lvlx 519 "Load Vector Left Indexed" (setf (vr vd) (load-left)))
-(defvls lvlxl 775 "Load Vector Left Indexed LRU" (setf (vr vd) (load-left)))
-(defvls lvrx 551 "Load Vector Right Indexed" (setf (vr vd) (load-right)))
-(defvls lvrxl 807 "Load Vector Right Indexed LRU" (setf (vr vd) (load-right)))
+(ppc-model-feature-case
+  (:vmx-left-right
+   (defvls lvlx 519 "Load Vector Left Indexed" (setf (vr vd) (load-left)))
+   (defvls lvlxl 775 "Load Vector Left Indexed LRU" (setf (vr vd) (load-left)))
+   (defvls lvrx 551 "Load Vector Right Indexed" (setf (vr vd) (load-right)))
+   (defvls lvrxl 807 "Load Vector Right Indexed LRU" (setf (vr vd) (load-right)))))
 
 ;; the leftmost 16 - (ea & 15) bytes of vS to ea...
 (defmacro store-left ()
@@ -543,7 +548,9 @@
 (defmacro store-right ()
   `(let ((v (vr vd)) (sh (bit-field ea 0 4)) (base (logand ea (wrap 64 (lognot 15)))))
      (dotimes (i sh) (mem-write 8 (+ base i) (lane 8 v (+ (- 16 sh) i))))))
-(defvls stvlx 647 "Store Vector Left Indexed" (store-left))
-(defvls stvlxl 903 "Store Vector Left Indexed LRU" (store-left))
-(defvls stvrx 679 "Store Vector Right Indexed" (store-right))
-(defvls stvrxl 935 "Store Vector Right Indexed LRU" (store-right))
+(ppc-model-feature-case
+  (:vmx-left-right
+   (defvls stvlx 647 "Store Vector Left Indexed" (store-left))
+   (defvls stvlxl 903 "Store Vector Left Indexed LRU" (store-left))
+   (defvls stvrx 679 "Store Vector Right Indexed" (store-right))
+   (defvls stvrxl 935 "Store Vector Right Indexed LRU" (store-right))))

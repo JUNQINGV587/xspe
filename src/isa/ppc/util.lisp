@@ -1,14 +1,16 @@
-;;;; util.lisp - the PPU ISA, its register accessors and MSB-0 helpers.
+;;;; util.lisp - the PowerPC ISA (PPU), its register accessors and MSB-0 helpers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; PowerPC manuals number bits MSB-0: bit 0 of an n-bit value is its most
 ;;;; significant bit. The core (src/core/bits.lisp) is LSB-0; the helpers here
 ;;;; convert. Encoding strings are written MSB first as everywhere.
 ;;;;
-;;;; The Cell PPU runs in 64-bit mode (MSR[SF] = 1) for user code, so every
-;;;; GPR result, CR0 comparison and branch address is 64-bit. Effective
-;;;; addresses are 64-bit too; main memory (mem-read/mem-write) takes them
-;;;; modulo 2^32, the PS3's user address space.
+;;;; User code runs in 64-bit mode (MSR[SF] = 1; the Cell's PPU, the cell
+;;;; model, always), so every GPR result, CR0 comparison and branch address
+;;;; is 64-bit. Effective addresses are 64-bit too; guest main memory
+;;;; (mem-read/mem-write) takes them modulo 2^32 (the PS3's user address
+;;;; space). The ISA and its state keep the name PPU (PowerPC processor
+;;;; unit) whatever the model; model.lisp has what differs between models.
 ;;;;
 ;;;; Every macro below that touches the machine state refers to the variable
 ;;;; CPU, which definsn binds in every semantics body.
@@ -16,7 +18,7 @@
 (in-package :isa.ppc)
 
 (defisa ppu :width 32 :endian :big :state ppu
-  :doc "Cell Broadband Engine PPU: 64-bit PowerPC (PowerISA 2.02) with VMX")
+  :doc "PowerPC: 64-bit (PowerISA 2.02) with VMX, the model's variants (model.lisp)")
 
 ;;; (defppu name (piece...) options-and-body...) is (definsn ppu name ...)
 ;;; with the encoding string built from pieces: a string is copied, a list
