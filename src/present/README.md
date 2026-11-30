@@ -34,7 +34,7 @@ texture unit u (0..15 fragment, 16..19 vertex). An unset unit is a 1 x 1
 |---|---|
 | `(present-texture-kind rsx u)` | the canonical `texture-kind`: none 0, d2 1, d3 2, cube 3, d2-shadow 4, cube-shadow 5 (1D is d2; shadow: Depth=1 images, `OpImageSampleDref*`) |
 | `(present-texture-control rsx u)` | bits 0..3 BX2 (x*2-1) of R G B A, 4..7 signed, 8..11 sRGB to linear (what no view format does), 12 unnormalised coordinates (divide by the size), 13 alpha kill |
-| `(present-prepare-textures p rsx)` | before the rendering: uploads, layouts (present-draw calls it) |
+| `(present-prepare-textures p rsx mask)` | before the rendering: uploads, layouts of the units in MASK, those the programs sample (present-draw calls it) |
 | `(present-bind-textures p rsx mask)` | after the pipeline: push the units in MASK (present-draw passes #xFFFFF until the programs give their mask) |
 | `(present-texture-view u)`, `(present-texture-sampler u)` | this draw's handles |
 

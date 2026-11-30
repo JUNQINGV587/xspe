@@ -93,6 +93,11 @@ static struct {
 	VkDeviceMemory up_mem;
 	uint8_t *up_ptr;
 	VkPipelineLayout layout;
+	/* translated programs: set 1 = the constant banks (dynamic offsets into
+	   the upload buffer); set 0 is empty without push descriptors */
+	VkDescriptorSetLayout prog_layout, empty_layout;
+	VkDescriptorPool dpool;
+	VkDescriptorSet prog_set;
 } P;
 
 static void fail(const char *what, VkResult r)
@@ -428,6 +433,7 @@ static int make_device(void)
 	f2.features.samplerAnisotropy = KIT_VK_FEATURE_SAMPLER_ANISOTROPY;
 	f2.features.textureCompressionBC = KIT_VK_FEATURE_TEXTURE_COMPRESSION_BC;
 	f12.samplerMirrorClampToEdge = KIT_VK_FEATURE_SAMPLER_MIRROR_CLAMP_TO_EDGE;
+	f2.features.shaderClipDistance = KIT_VK_FEATURE_SHADER_CLIP_DISTANCE; /* translated vertex programs */
 	if (!has_extension(ext, next_n, "VK_EXT_depth_clip_enable"))
 		f13.pNext = has_extension(ext, next_n, "VK_EXT_color_write_enable") ? (void *)&cw : NULL;
 	else if (!has_extension(ext, next_n, "VK_EXT_color_write_enable"))
@@ -532,6 +538,76 @@ static int make_texture_set_layout(void)
 	return vkCreateDescriptorSetLayout(P.dev, &ci, NULL, &P.tex_layout) == VK_SUCCESS ? 0 : -1;
 }
 
+/* set 1 of the pipeline layout, for translated RSX programs
+   (src/isel/rsxspvt.lisp): bindings 0 and 1 = the vertex and fragment
+   constant banks, uniform buffers in the upload buffer at dynamic offsets
+   (host_vkp_bind_programs) */
+#define VP_BANK_BYTES (516 * 16)
+#define FP_BANK_BYTES (256 * 16)
+static int make_program_set(void)
+{
+	VkDescriptorSetLayoutBinding b[2];
+	VkDescriptorSetLayoutCreateInfo dl;
+	VkDescriptorPoolSize ps;
+	VkDescriptorPoolCreateInfo pi;
+	VkDescriptorSetAllocateInfo ai;
+	VkDescriptorBufferInfo bi[2];
+	VkWriteDescriptorSet w;
+	uint32_t i;
+	memset(b, 0, sizeof b);
+	for (i = 0; i < 2; i++) {
+		b[i].binding = i;
+		b[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		b[i].descriptorCount = 1;
+		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+	}
+	memset(&dl, 0, sizeof dl);
+	dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	dl.bindingCount = 2;
+	dl.pBindings = b;
+	if (vkCreateDescriptorSetLayout(P.dev, &dl, NULL, &P.prog_layout) != VK_SUCCESS)
+		return -1;
+	ps.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	ps.descriptorCount = 2;
+	memset(&pi, 0, sizeof pi);
+	pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	pi.maxSets = 1;
+	pi.poolSizeCount = 1;
+	pi.pPoolSizes = &ps;
+	if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.dpool) != VK_SUCCESS)
+		return -1;
+	memset(&ai, 0, sizeof ai);
+	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	ai.descriptorPool = P.dpool;
+	ai.descriptorSetCount = 1;
+	ai.pSetLayouts = &P.prog_layout;
+	if (vkAllocateDescriptorSets(P.dev, &ai, &P.prog_set) != VK_SUCCESS)
+		return -1;
+	bi[0].buffer = bi[1].buffer = P.up_buf;
+	bi[0].offset = bi[1].offset = 0;
+	bi[0].range = VP_BANK_BYTES;
+	bi[1].range = FP_BANK_BYTES;
+	memset(&w, 0, sizeof w);
+	w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	w.dstSet = P.prog_set;
+	w.descriptorCount = 2;
+	w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	w.pBufferInfo = bi;
+	vkUpdateDescriptorSets(P.dev, 1, &w, 0, NULL);
+	return 0;
+}
+
+/* the constant banks of the draws that follow: offsets into the upload buffer
+   (multiples of minUniformBufferOffsetAlignment) */
+void CTIL_N(host_vkp_bind_programs)(uint32_t vp_offset, uint32_t fp_offset)
+{
+	uint32_t off[2];
+	off[0] = vp_offset;
+	off[1] = fp_offset;
+	if (P.recording)
+		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, 1, 1, &P.prog_set, 2, off);
+}
+
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 {
 	VkApplicationInfo app;
@@ -602,17 +678,30 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	memset(&fi, 0, sizeof fi);
 	fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 	vkCreateFence(P.dev, &fi, NULL, &P.fence);
-	memset(&li, 0, sizeof li);
-	li.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-	if (make_texture_set_layout() == 0) {
-		li.setLayoutCount = 1;              /* set 0: textures (src/present/texture.lisp) */
-		li.pSetLayouts = &P.tex_layout;
-	}
-	vkCreatePipelineLayout(P.dev, &li, NULL, &P.layout);
 	if (make_buffer(UPLOAD_SIZE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-			    VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			    VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
 		    &P.up_buf, &P.up_mem, &P.up_ptr))
 		return -1;
+	{
+		VkDescriptorSetLayout sets[2];
+		memset(&li, 0, sizeof li);
+		li.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		if (make_texture_set_layout() == 0) {
+			sets[0] = P.tex_layout;     /* set 0: textures (src/present/texture.lisp) */
+		} else {
+			VkDescriptorSetLayoutCreateInfo ci;
+			memset(&ci, 0, sizeof ci);
+			ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+			vkCreateDescriptorSetLayout(P.dev, &ci, NULL, &P.empty_layout);
+			sets[0] = P.empty_layout;
+		}
+		if (make_program_set())
+			return -1;
+		sets[1] = P.prog_layout;            /* set 1: the programs' constants (src/present/program.lisp) */
+		li.setLayoutCount = 2;
+		li.pSetLayouts = sets;
+		vkCreatePipelineLayout(P.dev, &li, NULL, &P.layout);
+	}
 	if (make_buffer(WRITEBACK_SIZE, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &P.wb_buf, &P.wb_mem, &P.wb_ptr))
 		return -1;
 #ifdef CTIL_HAVE_SDL3
@@ -658,6 +747,10 @@ void CTIL_N(host_vkp_close)(void)
 	vkDestroyBuffer(P.dev, P.wb_buf, NULL);
 	vkFreeMemory(P.dev, P.wb_mem, NULL);
 	vkDestroyPipelineLayout(P.dev, P.layout, NULL);
+	vkDestroyDescriptorPool(P.dev, P.dpool, NULL);
+	vkDestroyDescriptorSetLayout(P.dev, P.prog_layout, NULL);
+	if (P.empty_layout)
+		vkDestroyDescriptorSetLayout(P.dev, P.empty_layout, NULL);
 	if (P.tex_layout)
 		vkDestroyDescriptorSetLayout(P.dev, P.tex_layout, NULL);
 	vkDestroyFence(P.dev, P.fence, NULL);

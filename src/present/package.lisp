@@ -12,5 +12,7 @@
     #:present-texture-view #:present-texture-sampler #:*texcache* #:tc-uploads #:tc-hits #:tc-rtt
     ;; surfaces (surface.lisp)
     #:*present-write-back* #:present-surface-vk-format
+    ;; the translated programs (program.lisp)
+    #:present-program-texture-mask #:*present-shaders* #:psh-made #:psh-failed #:psh-untranslated
     ;; the device layer (hosts.lisp)
     #:host-vkp-pixel #:host-vkp-dump #:*present-trace*))

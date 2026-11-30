@@ -7,4 +7,5 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/frame.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vertex.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/surface.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/surface.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/program.lisp)

@@ -160,6 +160,7 @@
     (when (= (pr-open p) 1)
       (return-from present-open 0))
     (present-reset p)
+    (present-shaders-reset *present-shaders* 0)
     (let ((r (host-vkp-open width height mode)))
       (unless (= r 0)
         (return-from present-open r)))
@@ -189,6 +190,7 @@
       (dotimes (i (pr-pipe-count p))
         (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-handle p) i) 0))
       (present-close-textures p)
+      (present-shaders-reset *present-shaders* (pr-device p))
       (host-vk-destroy-shader-module (pr-device p) (pr-vs p) 0)
       (host-vk-destroy-shader-module (pr-device p) (pr-fs p) 0)
       (host-vkp-close)
@@ -320,8 +322,7 @@
 (defun present-topology (topology)
   "the Vulkan topology (a canonical code) a draw of TOPOLOGY becomes; #xFF: not drawn"
   (declare (type u8 topology))
-  (cond ((= topology (gfx-code topology point-list)) #xFF)           ; the shaders write no point size
-        ((= topology (gfx-code topology quad-list)) (gfx-code topology triangle-list))
+  (cond ((= topology (gfx-code topology quad-list)) (gfx-code topology triangle-list))
         ((= topology (gfx-code topology quad-strip)) (gfx-code topology triangle-strip))
         ((= topology (gfx-code topology polygon)) (gfx-code topology triangle-fan))
         ((= topology (gfx-code topology line-loop)) (gfx-code topology line-strip)) ; TODO: the closing line
@@ -419,12 +420,13 @@
          (vertex-offset (max 0 (gfx-ref g draw vertex-offset)))
          (last 0) (indices 0) (index-count count))
     (declare (type u32 last indices index-count))
-    ;; textures first: uploads and layout changes end the rendering
+    ;; the translated programs (program.lisp), their constants bound; then the
+    ;; textures they sample: uploads and layout changes end the rendering
     (unless (or (= topology #xFF) (= count 0))
-      (present-prepare-textures p rsx))
+      (when (= (present-programs p rsx) 0)
+        (return-from present-draw (present-skip p)))
+      (present-prepare-textures p rsx (present-program-texture-mask p)))
     (when (or (= topology #xFF) (= count 0) (= (present-pass p rsx) 0)
-              (= (gfx-ref g vertex-attribute 0 enable) 0) (= (gfx-ref g vertex-attribute 0 format) 0)
-              (and (= (gfx-ref g vertex-attribute 3 enable) 1) (= (gfx-ref g vertex-attribute 3 format) 0))
               (<= (gfx-ref g viewport 0 width) 0.0) (= (gfx-ref g viewport 0 height) 0.0)
               (= (gfx-ref g scissor 0 width) 0) (= (gfx-ref g scissor 0 height) 0))
       (return-from present-draw (present-skip p)))
@@ -441,7 +443,7 @@
            (unless (= (present-quad-indices p count first) 0)
              (return-from present-draw (present-skip p))))
           (t (setq last (+ first count -1))))
-    ;; the pipeline state: the RSX's, with the placeholder shaders and their inputs
+    ;; the pipeline state: the RSX's, with the translated programs and their inputs
     (present-copy-gfx pg g)
     (progn
       ;; texfmt: every vertex array (vertex.lisp), the targets' host formats (surface.lisp)
@@ -450,11 +452,13 @@
       (dotimes (i 8)
         (setf (gfx-ref pg color-target i format) (present-surface-vk-format (gfx-ref g color-target i format)))))
     (progn
-      (setf (gfx-ref pg program vertex) (pr-vs p) (gfx-ref pg program fragment) (pr-fs p)
+      (setf (gfx-ref pg program vertex) (psh-vs *present-shaders*)
+            (gfx-ref pg program fragment) (psh-fs *present-shaders*)
             (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1
             (gfx-ref pg primitive topology) topology
             (gfx-ref pg multisample samples) 1)
-      (when (or (= topology (gfx-code topology triangle-list)) (= topology (gfx-code topology line-list)))
+      (when (or (= topology (gfx-code topology triangle-list)) (= topology (gfx-code topology line-list))
+                (= topology (gfx-code topology point-list)))
         (setf (gfx-ref pg primitive restart) 0))          ; lists restart only with a feature
       (dotimes (i 4)
         (when (= (aref (pr-pass-color p) i) 0)
@@ -481,9 +485,9 @@
       (vk-emit-stencil-reference a cb 3 (gfx-ref g stencil-face 0 reference))
       (vk-emit-blend-constants a cb (gfx-ref g blend-constant r) (gfx-ref g blend-constant g)
                                (gfx-ref g blend-constant b) (gfx-ref g blend-constant a))
-      ;; texfmt: vertex buffers and textures (until the shader translation gives the mask: every unit)
+      ;; vertex buffers, and the textures the programs sample
       (present-bind-vertex-buffers p)
-      (present-bind-textures p rsx #xFFFFF)
+      (present-bind-textures p rsx (present-program-texture-mask p))
       (if (or indexed (= quads 1))
           (progn
             (vk-emit-index-buffer a cb (pr-upload-buffer p) indices (gfx-code index-type uint32))

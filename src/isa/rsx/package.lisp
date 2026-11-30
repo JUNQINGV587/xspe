@@ -14,6 +14,7 @@
     #:rsx #:make-rsx #:rsx-gfx #:rsx-program #:rsx-program-uploads #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
     #:rsx-label-base #:rsx-driver-info #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
     #:rsx-transfers #:rsx-call-return #:rsx-address #:rsx-io
+    #:rsx-program #:rsx-constants #:rsx-program-words #:rsx-constant-words #:rsx-program-uploads
     #:rsx-io-map #:rsx-io-mapped #:rsx-map-io #:rsx-unmap-io
     #:rsx-display-offset #:rsx-display-pitch #:rsx-display-width #:rsx-display-height #:rsx-display-count
     #:rsx-flip-status #:rsx-flip-handlers #:rsx-flip #:rsx-reset

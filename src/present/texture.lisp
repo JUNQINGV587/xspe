@@ -31,7 +31,7 @@
 ;;;;
 ;;;;   (present-texture-kind rsx u)     the canonical texture-kind of unit U
 ;;;;   (present-texture-control rsx u)  the shader's per-unit work (bits below)
-;;;;   (present-prepare-textures p rsx) before the rendering: uploads, layouts
+;;;;   (present-prepare-textures p rsx mask) before the rendering: uploads, layouts (the units in MASK)
 ;;;;   (present-bind-textures p rsx mask)  after the pipeline: push bindings MASK
 ;;;;   (present-texture-view u), (present-texture-sampler u)  for this draw
 ;;;;
@@ -528,13 +528,15 @@
     (setf (aref (tc-samplers c) u) (present-sampler p g u))
     nil))
 
-(defun present-prepare-textures (p rsx)
-  "every unit's view and sampler for the coming draw: call before the rendering is begun"
-  (declare (type present p) (type rsx rsx))
+(defun present-prepare-textures (p rsx mask)
+  "the view and sampler of each unit in MASK (bit u: unit u; the programs' samples) for the
+   coming draw: call before the rendering is begun"
+  (declare (type present p) (type rsx rsx) (type u32 mask))
   (when (vk-extension "VK_KHR_push_descriptor")
     (let ((g (rsx-gfx rsx)))
       (dotimes (u (present-units))
-        (present-prepare-unit p g u))))
+        (when (logbitp u mask)
+          (present-prepare-unit p g u)))))
   nil)
 
 (defun present-bind-textures (p rsx mask)

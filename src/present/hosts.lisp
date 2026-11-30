@@ -132,3 +132,9 @@
 
 ;; a little-endian word of BYTES (1, 2, 4) of the write-back buffer
 (defhost host-vkp-get ((offset u32) (bytes u32)) u32 0)
+
+;; the constant banks of the translated programs for the draws that follow:
+;; set 1's dynamic offsets into the upload buffer (vertex, fragment)
+(defhost host-vkp-bind-programs ((vp-offset u32) (fp-offset u32)) nil
+  (present-ref-trace "bind-programs" vp-offset fp-offset)
+  nil)

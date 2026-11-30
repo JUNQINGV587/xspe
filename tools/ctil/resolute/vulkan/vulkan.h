@@ -77,6 +77,7 @@ void CTIL_N(host_vkp_put16)(uint32_t offset, uint32_t value);
 void CTIL_N(host_vkp_put32)(uint32_t offset, uint32_t value);
 uint64_t CTIL_N(host_vkp_frame_begin)(void);
 void CTIL_N(host_vkp_pass_barrier)(void);
+void CTIL_N(host_vkp_bind_programs)(uint32_t vp_offset, uint32_t fp_offset);
 int32_t CTIL_N(host_vkp_frame_end)(uint32_t image);
 uint32_t CTIL_N(host_vkp_pixel)(uint32_t x, uint32_t y);
 int32_t CTIL_N(host_vkp_dump)(const char *path);
