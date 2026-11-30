@@ -32,7 +32,7 @@
 
 (declaim (type u32 *opt-image* *opt-width* *opt-height*)
          (type u64 *opt-frames* *opt-insns* *opt-log* *opt-headless* *opt-interp* *opt-deterministic*
-               *opt-help* *opt-quantum* *opt-no-gpu* *opt-profile* *opt-peek*))
+               *opt-help* *opt-quantum* *opt-no-gpu* *opt-profile* *opt-peek* *opt-control*))
 (defparameter *opt-image* arg-none)
 (defparameter *opt-headless* 0)
 (defparameter *opt-no-gpu* 0)
@@ -44,6 +44,7 @@
 (defparameter *opt-help* 0)
 (defparameter *opt-profile* 0)
 (defparameter *opt-peek* 0)           ; 0: none
+(defparameter *opt-control* 0)
 (defparameter *opt-quantum* 0)         ; 0: the scheduler's default
 (defparameter *opt-width* 1280)
 (defparameter *opt-height* 720)
@@ -66,10 +67,19 @@
   (:setting "--app-home" "APP_HOME" "DIR" "the guest's /app_home (default FS-ROOT/app_home)")
   (:setting "--tty" "TTY_OUT" "FILE" "append the guest's TTY to FILE instead of stdout")
   (:flag "--profile" *opt-profile* "at the end: HLE calls and where threads spend their slices")
+  (:setting "--pad-script" "PAD_SCRIPT" "FILE" "pad 0 from FILE: lines \"FRAME press|release BUTTON\", \"FRAME stick L|R X Y\"")
+  (:flag "--control" *opt-control* "commands on stdin: run N, press/release B, stick L|R X Y, shot, status, quit")
+  (:setting "--control-log" "CONTROL_LOG" "FILE" "log the pad commands with their frames: a pad script")
   (:number "--peek" *opt-peek* "ADDR" "at the end: 64 guest words from ADDR (for a disassembler)")
   (:flag "--help" *opt-help* "this text"))
 
 ;;; ---- the run --------------------------------------------------------------------------------
+;;;
+;;; --control: the binary waits for commands on its input between runs (the
+;;; platform reads and parses them, host-control-read): run N frames, pad
+;;; commands (logged with their frame: the log replays as a --pad-script),
+;;; shot (the shown frame to kit-shot.ppm), status, quit. Each command's
+;;; answer is one line starting with "ok" or "error".
 
 (defconstant run-chunk 2000000)        ; instructions per sched-run call at most
 
@@ -113,6 +123,7 @@
   (pace-reset (clock-now))
   (loop
     (when (limit-reached-p) (return sched-stop-max-steps))
+    (host-pad-script-step (flips))
     (if (= *opt-deterministic* 1)
         (setq *sched-until* #xFFFFFFFFFFFFFFFF)
         (progn
@@ -126,6 +137,30 @@
             ((or (= stop sched-stop-hle-unknown) (= stop sched-stop-syscall-unknown))
              (setq *run-unknown* (+ *run-unknown* 1)))
             (t (return stop))))))
+
+(defun control-status ()
+  "the control mode's status line: the frame, instructions, threads, the current thread's pc"
+  (let ((c (sched-current-cpu)))
+    (say 0 "ok frame " (udec (flips)) " insns " (udec *run-total*) " threads " (udec *thr-created*)
+         " pc " (hex (ppu-pc c) 8) " draws " (udec (present:pr-draws present:*present*)))))
+
+(defun control-loop ()
+  "commands from the platform until quit or the end of the run -> the scheduler's last stop code"
+  (loop
+    (let ((code (host-control-read (flips))))
+      (case code
+        (0 (return sched-stop-max-steps))
+        (1 (setq *opt-frames* (+ (flips) (host-control-arg)))
+           (let ((stop (run-loop)))
+             (unless (= stop sched-stop-max-steps)
+               (say-stop stop)
+               (return stop)))
+           (say 0 "ok frame " (udec (flips))))
+        (2 (say 0 "ok"))
+        (3 (present:host-vkp-dump "kit-shot.ppm")
+           (say 0 "ok shot kit-shot.ppm frame " (udec (flips))))
+        (4 (control-status))
+        (otherwise (say 0 "error: not a command"))))))
 
 (defun ratio100 (n d)
   "N / D with two decimals, as hundredths"
@@ -184,7 +219,7 @@
     (unless (= r 0)
       (say 0 "run: no presenter (" (dec r) "): frames are not shown")))
   (let* ((t0 (host-real-usec))
-         (stop (run-loop))
+         (stop (if (= *opt-control* 1) (control-loop) (run-loop)))
          (real (wrap 64 (- (host-real-usec) t0))))
     (unless (= stop sched-stop-max-steps)
       (say-stop stop))

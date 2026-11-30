@@ -282,11 +282,171 @@ void CTIL_N(host_process_exit)(int32_t status)
 	fflush(stdout);
 }
 
-/* pad 0 is connected; its buttons and sticks come from SDL 3 (the sdl3
- * resolute: a gamepad, the window's keyboard) in a build with it, unless
- * $KIT_INPUT is "none"; otherwise nothing is pressed */
+/* -- scripted pad 0: a pad script, the control mode -- */
+
+/* CellPadData's digital bytes: digital1 in bits 0-7, digital2 in bits 8-15
+   (the sdl3 resolute's mapping) */
+static const struct {
+	const char *name;
+	uint32_t bit;
+} pad_names[] = {
+	{"select", 0x01}, {"l3", 0x02}, {"r3", 0x04}, {"start", 0x08}, {"up", 0x10}, {"right", 0x20},
+	{"down", 0x40}, {"left", 0x80}, {"l2", 0x100}, {"r2", 0x200}, {"l1", 0x400}, {"r1", 0x800},
+	{"triangle", 0x1000}, {"circle", 0x2000}, {"cross", 0x4000}, {"square", 0x8000},
+};
+
+static int pad_scripted;                /* a script or the control mode drives pad 0 */
+static uint32_t pad_digital, pad_axes = 0x80808080u;
+static FILE *pad_script, *pad_log;
+static char pad_line[512];
+static int pad_pending;                 /* pad_line holds the next script line */
+static uint64_t pad_line_frame;
+static uint64_t pad_frame;              /* the frame the last command applied at */
+
+static uint32_t pad_axis(const char *v)
+{
+	double x = atof(v);
+	long b = (long)(128.0 + x * 127.5);
+	return (uint32_t)(b < 0 ? 0 : b > 255 ? 255 : b);
+}
+
+/* one pad command: press NAME, release NAME, stick L|R X Y (-1..1, y down
+   positive), neutral -> 0, or -1 when it is not a pad command */
+static int pad_command(const char *line)
+{
+	char verb[32], a[32], b[32], c[32];
+	size_t i;
+	int n = sscanf(line, "%31s %31s %31s %31s", verb, a, b, c);
+	if (n >= 2 && (!strcmp(verb, "press") || !strcmp(verb, "release"))) {
+		for (i = 0; i < sizeof pad_names / sizeof pad_names[0]; i++)
+			if (!strcmp(a, pad_names[i].name)) {
+				if (verb[0] == 'p')
+					pad_digital |= pad_names[i].bit;
+				else
+					pad_digital &= ~pad_names[i].bit;
+				return 0;
+			}
+		return -1;
+	}
+	if (n == 4 && !strcmp(verb, "stick")) {
+		uint32_t x = pad_axis(b), y = pad_axis(c);
+		if (a[0] == 'L' || a[0] == 'l')
+			pad_axes = (pad_axes & 0xFFFF0000u) | x << 8 | y;
+		else
+			pad_axes = (pad_axes & 0x0000FFFFu) | x << 24 | y << 16;
+		return 0;
+	}
+	if (n >= 1 && !strcmp(verb, "neutral")) {
+		pad_digital = 0;
+		pad_axes = 0x80808080u;
+		return 0;
+	}
+	return -1;
+}
+
+static void pad_logged(uint64_t frame, const char *line)
+{
+	if (!pad_log) {
+		const char *path = getenv(CTIL_ENV("CONTROL_LOG"));
+		if (!path || !*path)
+			return;
+		pad_log = fopen(path, "w");
+		if (!pad_log)
+			return;
+	}
+	fprintf(pad_log, "%" PRIu64 " %s\n", frame, line);
+	fflush(pad_log);
+}
+
+/* the pad script ($KIT_PAD_SCRIPT): lines "FRAME COMMAND" in frame order, a
+   pad command applied once FRAME flips have happened; # starts a comment */
+void CTIL_N(host_pad_script_step)(uint64_t frame)
+{
+	if (!pad_script && !pad_pending) {
+		const char *path = getenv(CTIL_ENV("PAD_SCRIPT"));
+		if (!path || !*path || pad_scripted == 2)
+			return;
+		pad_script = fopen(path, "r");
+		pad_scripted = 2;
+		if (!pad_script) {
+			fprintf(stderr, "pad script %s: cannot open it\n", path);
+			return;
+		}
+	}
+	for (;;) {
+		if (!pad_pending) {
+			char *s;
+			if (!pad_script || !fgets(pad_line, sizeof pad_line, pad_script))
+				return;
+			s = strchr(pad_line, '#');
+			if (s)
+				*s = 0;
+			s = pad_line + strspn(pad_line, " \t");
+			if (!*s || *s == '\n')
+				continue;
+			pad_line_frame = strtoull(s, &s, 10);
+			memmove(pad_line, s + strspn(s, " \t"), strlen(s + strspn(s, " \t")) + 1);
+			pad_line[strcspn(pad_line, "\n")] = 0;
+			pad_pending = 1;
+		}
+		if (pad_line_frame > frame)
+			return;
+		if (pad_command(pad_line))
+			fprintf(stderr, "pad script: not a pad command: %s\n", pad_line);
+		pad_logged(frame, pad_line);
+		pad_pending = 0;
+	}
+}
+
+/* the control mode's next command from stdin. Pad commands are applied here
+   and logged with FRAME (the log, $KIT_CONTROL_LOG, is a pad script).
+   -> 0 quit (or the end of input), 1 run ARG frames, 2 a pad command done,
+   3 shot, 4 status, 5 not a command */
+static uint64_t control_arg;
+
+uint32_t CTIL_N(host_control_read)(uint64_t frame)
+{
+	char line[512];
+	pad_scripted = pad_scripted ? pad_scripted : 1;
+	pad_frame = frame;
+	if (!fgets(line, sizeof line, stdin))
+		return 0;
+	line[strcspn(line, "\r\n")] = 0;
+	if (!strncmp(line, "run", 3)) {
+		control_arg = strtoull(line + 3, NULL, 10);
+		if (control_arg == 0)
+			control_arg = 1;
+		return 1;
+	}
+	if (!strcmp(line, "quit"))
+		return 0;
+	if (!strcmp(line, "shot"))
+		return 3;
+	if (!strcmp(line, "status"))
+		return 4;
+	if (pad_command(line) == 0) {
+		pad_logged(frame, line);
+		return 2;
+	}
+	return 5;
+}
+
+uint64_t CTIL_N(host_control_arg)(void)
+{
+	return control_arg;
+}
+
+/* pad 0 is connected; its buttons and sticks come from a pad script or the
+ * control mode when one drives it, else from SDL 3 (the sdl3 resolute: a
+ * gamepad, the window's keyboard) in a build with it, unless $KIT_INPUT is
+ * "none"; otherwise nothing is pressed */
 static int pad_read(uint32_t port, uint32_t *digital, uint32_t *axes)
 {
+	if (pad_scripted) {
+		*digital = port == 0 ? pad_digital : 0;
+		*axes = port == 0 ? pad_axes : 0x80808080u;
+		return port == 0 ? 0 : -1;
+	}
 #ifdef CTIL_HAVE_SDL3
 	const char *mode = getenv(CTIL_ENV("INPUT"));
 	if (!(mode && !strcmp(mode, "none")) && CTIL_N(sdl3_pad)(port, digital, axes) == 0)

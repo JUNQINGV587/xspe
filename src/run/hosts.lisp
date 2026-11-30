@@ -50,3 +50,21 @@
 (defhost host-write-char ((c u32)) nil
   (write-char (code-char c))
   nil)
+
+;;; ---- scripted input and the control mode (docs/run.md, "Scripted input")
+
+;; apply the pad script's lines (the setting PAD_SCRIPT) due once FRAME flips
+;; have happened. Reference: no script.
+(defhost host-pad-script-step ((frame u64)) nil
+  nil)
+
+;; the control mode's next command, read from the platform's input (unix:
+;; stdin) at FRAME; pad commands are applied by the platform and logged
+;; (the setting CONTROL_LOG) -> 0 quit, 1 run (HOST-CONTROL-ARG frames),
+;; 2 a pad command done, 3 shot, 4 status, 5 not a command. Reference: quit.
+(defhost host-control-read ((frame u64)) u32
+  0)
+
+;; the argument of the last command (run: frames)
+(defhost host-control-arg () u64
+  0)
