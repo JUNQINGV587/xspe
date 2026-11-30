@@ -24,6 +24,8 @@
 ;;;;   leaf, 64-bit const  (rec-const-in value)     MOV r64, imm64
 ;;;;   leaf, immediate     the value, as the form's imm
 ;;;;   leaf, state slot    (rec-state-in off width) loaded from the state
+;;;;   leaf, float reg     (rec-state-in (rec-fpr-off f) 64): its bits, from
+;;;;                       the state
 ;;;;   form                (rec-dest want rwin o1 o2), then x86-emit
 ;;;;                       (255: no register)
 ;;;;   static choice       (if test ...): decided when the instruction is
@@ -57,6 +59,10 @@
                  (cond ((and (consp x) (eq (car x) :reg))
                         (let ((v (new-var 'u8)))
                           (push `(setq ,v (rec-gpr-in ,(second x))) forms)
+                          v))
+                       ((and (consp x) (eq (car x) :fpr))
+                        (let ((v (new-var 'u8)))
+                          (push `(setq ,v (rec-state-in (rec-fpr-off ,(second x)) 64)) forms)
                           v))
                        ((and (consp x) (eq (car x) :slot))
                         (let ((v (new-var 'u8)))
@@ -219,6 +225,7 @@
     (case (car target)
       (:gpr (list :reg (second target)))
       (:slot (list :slot (second target)))
+      (:fpr (list :fpr (second target)))
       (t nil)))
 
   (defun plan-same (plan target)
@@ -254,6 +261,7 @@
               (let ((out (case (car target)
                            (:gpr `((rec-gpr-out ,(second target) ,root)))
                            (:slot `((rec-state-out (rec-state-off ,(second target)) ,(third target) ,root)))
+                           (:fpr `((rec-state-out (rec-fpr-off ,(second target)) 64 ,root)))
                            (t nil))))
                 (push (if same `(unless ,same ,@forms) `(progn ,@forms)) emit)
                 (when out (push (if same `(unless ,same ,@out) `(progn ,@out)) commit)))))))

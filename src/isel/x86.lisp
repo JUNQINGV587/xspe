@@ -323,7 +323,7 @@
   (defun x86-leaf-p (expr kind leaves)
     (declare (ignore leaves))
     (cond ((eq kind :i64)
-           (or (and (consp expr) (member (car expr) '(:reg :slot)))
+           (or (and (consp expr) (member (car expr) '(:reg :slot :fpr)))
                (static-p expr)))
           ((consp kind)
            (and (static-p expr)
@@ -416,7 +416,7 @@
      swapped one"
     (when (and (eq kind :i64) (consp expr))
       (let ((out nil))
-        (when (and (not (member (car expr) '(wrap :reg :slot))) (uwidth expr) (<= (uwidth expr) 64))
+        (when (and (not (member (car expr) '(wrap :reg :slot :fpr))) (uwidth expr) (<= (uwidth expr) 64))
           (push `(wrap 64 ,expr) out)
           (when (< (uwidth expr) 64) (push `(wrap ,(uwidth expr) ,expr) out)))
         (when (and (member (car expr) '(+ logand logior logxor)) (> (length expr) 3))
@@ -504,11 +504,12 @@
 
   (defun x86-leaf-cost (expr kind)
     "a constant as a 64-bit register operand is loaded first (MOV r64, imm64),
-     a state slot from the state (MOV r64, m64); guest registers and
+     a state slot or a register held in the state (:fpr, the bits of a
+     float register) from the state (MOV r64, m64); guest registers and
      immediates are free"
     (cond ((not (eq kind :i64)) 0)
           ((and (consp expr) (eq (car expr) :reg)) 0)
-          ((and (consp expr) (eq (car expr) :slot)) (x86-cost 'isa.x86::mov.r64.r/m64 kind))
+          ((and (consp expr) (member (car expr) '(:slot :fpr))) (x86-cost 'isa.x86::mov.r64.r/m64 kind))
           (t (x86-cost 'isa.x86::mov.r64.imm64 kind))))
 
   (defun x86-cost (op kind)

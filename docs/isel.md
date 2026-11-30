@@ -198,6 +198,8 @@ instruction is covered yet):
 | crand, cror, crxor | BT + SETcc, the bit put in CR |
 | mfspr, mtspr (LR, CTR, XER, VRSAVE) | MOV from or to the state slot |
 | loads, stores (D, X, update forms) | ADD r32 (the address), MOVZX / MOVBE / MOV, ADD r64 (the updated base) |
+| lfd, stfd (D, X, update forms), stfiwx | the same, the FPR's bits through a GPR: MOVBE r64, m64 then MOV to the state (an FPR is a `(:fpr f)` leaf and target, its double's bits in the state struct) |
+| fmr, fneg, fnabs | MOV; XOR / OR with the sign bit |
 | sync, eieio, isync, dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
 
 The plans are searched once per build into `<build>/gen/ppcx86pl.lisp`
