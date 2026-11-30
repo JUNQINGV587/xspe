@@ -8,6 +8,7 @@
 #define CTIL_UNIX_H
 
 #include <stdint.h>
+#include <string.h>
 
 #include "ctilrt.h"
 
@@ -87,35 +88,70 @@ uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
 static inline uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return CTIL_N(mem)[ea]; }
 static inline void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { CTIL_N(mem)[ea] = v; }
 
+/* Big-endian guest words: one host load or store and a byte swap, except
+ * for an access that wraps past the top of the 4 GiB (a byte at a time,
+ * as the reference does) */
+#define CTIL_MEM_FITS(ea, n) ((ea) <= 0xFFFFFFFFu - ((n) - 1))
+
 static inline uint16_t CTIL_N(host_mem_read16)(uint32_t ea)
 {
+	uint16_t v;
+	if (CTIL_MEM_FITS(ea, 2)) {
+		memcpy(&v, CTIL_N(mem) + ea, 2);
+		return __builtin_bswap16(v);
+	}
 	return (uint16_t)((unsigned)CTIL_N(mem)[ea] << 8 | CTIL_N(mem)[(uint32_t)(ea + 1)]);
 }
 
 static inline uint32_t CTIL_N(host_mem_read32)(uint32_t ea)
 {
+	uint32_t v;
+	if (CTIL_MEM_FITS(ea, 4)) {
+		memcpy(&v, CTIL_N(mem) + ea, 4);
+		return __builtin_bswap32(v);
+	}
 	return (uint32_t)CTIL_N(host_mem_read16)(ea) << 16 | CTIL_N(host_mem_read16)((uint32_t)(ea + 2));
 }
 
 static inline uint64_t CTIL_N(host_mem_read64)(uint32_t ea)
 {
+	uint64_t v;
+	if (CTIL_MEM_FITS(ea, 8)) {
+		memcpy(&v, CTIL_N(mem) + ea, 8);
+		return __builtin_bswap64(v);
+	}
 	return (uint64_t)CTIL_N(host_mem_read32)(ea) << 32 | CTIL_N(host_mem_read32)((uint32_t)(ea + 4));
 }
 
 static inline void CTIL_N(host_mem_write16)(uint32_t ea, uint16_t v)
 {
+	if (CTIL_MEM_FITS(ea, 2)) {
+		v = __builtin_bswap16(v);
+		memcpy(CTIL_N(mem) + ea, &v, 2);
+		return;
+	}
 	CTIL_N(mem)[ea] = (uint8_t)(v >> 8);
 	CTIL_N(mem)[(uint32_t)(ea + 1)] = (uint8_t)v;
 }
 
 static inline void CTIL_N(host_mem_write32)(uint32_t ea, uint32_t v)
 {
+	if (CTIL_MEM_FITS(ea, 4)) {
+		v = __builtin_bswap32(v);
+		memcpy(CTIL_N(mem) + ea, &v, 4);
+		return;
+	}
 	CTIL_N(host_mem_write16)(ea, (uint16_t)(v >> 16));
 	CTIL_N(host_mem_write16)((uint32_t)(ea + 2), (uint16_t)v);
 }
 
 static inline void CTIL_N(host_mem_write64)(uint32_t ea, uint64_t v)
 {
+	if (CTIL_MEM_FITS(ea, 8)) {
+		v = __builtin_bswap64(v);
+		memcpy(CTIL_N(mem) + ea, &v, 8);
+		return;
+	}
 	CTIL_N(host_mem_write32)(ea, (uint32_t)(v >> 32));
 	CTIL_N(host_mem_write32)((uint32_t)(ea + 4), (uint32_t)v);
 }

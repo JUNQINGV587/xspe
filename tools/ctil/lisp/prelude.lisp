@@ -1167,8 +1167,10 @@
 (%defun lcm (&rest ns)
   (let ((l 1)) (dolist (n ns l) (setq l (/ (abs (* l n)) (gcd l n))))))
 (%defun isqrt (n)
+  ;; Newton's iteration from 2^ceil(len/2) >= sqrt(n): it falls monotonically
+  ;; to floor(sqrt(n)) in about log2(len) steps (from n it took len/2)
   (if (< n 2) n
-      (let ((x n) (y (floor (+ n 1) 2)))
+      (let* ((x (ash 1 (ceiling (integer-length n) 2))) (y (floor (+ x (floor n x)) 2)))
         (loop (when (>= y x) (return x))
               (setq x y y (floor (+ x (floor n x)) 2))))))
 (%defun ldb-test (bytespec n) (/= 0 (ldb bytespec n)))

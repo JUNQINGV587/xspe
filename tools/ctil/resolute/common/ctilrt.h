@@ -554,6 +554,18 @@ CTIL_INLINE CTIL_N(u128) CTIL_N(divmodu128)(CTIL_N(u128) n, CTIL_N(u128) d, CTIL
 {
 	CTIL_N(u128) q = CTIL_N(mk128)(0, 0), r = CTIL_N(mk128)(0, 0);
 	int i;
+	if (n.hi == 0 && d.hi == 0) { /* both fit 64 bits: the machine's division */
+		*rem = CTIL_N(mk128)(0, n.lo % d.lo);
+		return CTIL_N(mk128)(0, n.lo / d.lo);
+	}
+#ifdef __SIZEOF_INT128__
+	{ /* the compiler's 128-bit division (a library call, not bit by bit) */
+		__extension__ typedef unsigned __int128 u128_t;
+		u128_t a = (u128_t)n.hi << 64 | n.lo, b = (u128_t)d.hi << 64 | d.lo, x = a / b, y = a % b;
+		*rem = CTIL_N(mk128)((uint64_t)(y >> 64), (uint64_t)y);
+		return CTIL_N(mk128)((uint64_t)(x >> 64), (uint64_t)x);
+	}
+#endif
 	for (i = 127; i >= 0; i--) {
 		uint64_t bit = i >= 64 ? (n.hi >> (i - 64)) & 1 : (n.lo >> i) & 1;
 		r = CTIL_N(shl128)(r, 1);

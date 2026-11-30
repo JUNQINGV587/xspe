@@ -32,15 +32,18 @@
 
 (declaim (type u32 *opt-image* *opt-width* *opt-height*)
          (type u64 *opt-frames* *opt-insns* *opt-log* *opt-headless* *opt-interp* *opt-deterministic*
-               *opt-help* *opt-quantum*))
+               *opt-help* *opt-quantum* *opt-no-gpu* *opt-profile* *opt-peek*))
 (defparameter *opt-image* arg-none)
 (defparameter *opt-headless* 0)
+(defparameter *opt-no-gpu* 0)
 (defparameter *opt-frames* 0)          ; 0: no limit
 (defparameter *opt-insns* 0)           ; 0: no limit
 (defparameter *opt-interp* 0)
 (defparameter *opt-deterministic* 0)
 (defparameter *opt-log* 1)
 (defparameter *opt-help* 0)
+(defparameter *opt-profile* 0)
+(defparameter *opt-peek* 0)           ; 0: none
 (defparameter *opt-quantum* 0)         ; 0: the scheduler's default
 (defparameter *opt-width* 1280)
 (defparameter *opt-height* 720)
@@ -48,6 +51,7 @@
 (define-options parse-args usage
   (:arg *opt-image* "IMAGE" "a disc image (.iso), or a SELF or ELF executable")
   (:flag "--headless" *opt-headless* "render offscreen, no window")
+  (:flag "--no-gpu" *opt-no-gpu* "no presenter: the RSX runs, nothing is drawn")
   (:number "--frames" *opt-frames* "N" "stop after N flips")
   (:number "--insns" *opt-insns* "N" "stop after N guest instructions")
   (:setting "--dump-frames" "PRESENT_DUMP" "DIR" "write each flip as DIR/frame-NNNNN.ppm (headless)")
@@ -59,6 +63,8 @@
   (:setting "--dkey" "DISC_KEY" "KEY" "the disc key: 32 hex digits, or a .dkey file")
   (:setting "--keys" "KEYS_DIR" "DIR" "where <image name>.dkey is looked for")
   (:setting "--fs-root" "FS_ROOT" "DIR" "the guest's /dev_hdd0, /dev_usb000 ... (default ./kit-fs)")
+  (:flag "--profile" *opt-profile* "at the end: HLE calls and where threads spend their slices")
+  (:number "--peek" *opt-peek* "ADDR" "at the end: 64 guest words from ADDR (for a disassembler)")
   (:flag "--help" *opt-help* "this text"))
 
 ;;; ---- the run --------------------------------------------------------------------------------
@@ -164,6 +170,7 @@
   (setq *fmt-verbose* (min *opt-log* 2)
         *sched-log* (if (>= *opt-log* 3) 1 0)
         rec:*rec-enabled* (if (= *opt-interp* 1) 0 1))
+  (setq *sched-profile* (if (= *opt-profile* 1) 1 0))
   (unless (= *opt-quantum* 0)
     (setq *sched-quantum* *opt-quantum*))
   (let ((r (ldr-boot-arg *cpu* *opt-image*)))
@@ -171,7 +178,7 @@
       (say 0 "run: the image did not boot (" (dec r) ")")
       (host-exit-status 1)
       (return-from main nil)))
-  (let ((r (present:present-open *opt-width* *opt-height* (if (= *opt-headless* 1) 2 0))))
+  (let ((r (if (= *opt-no-gpu* 1) 0 (present:present-open *opt-width* *opt-height* (if (= *opt-headless* 1) 2 0)))))
     (unless (= r 0)
       (say 0 "run: no presenter (" (dec r) "): frames are not shown")))
   (let* ((t0 (host-real-usec))
@@ -180,7 +187,14 @@
     (unless (= stop sched-stop-max-steps)
       (say-stop stop))
     (setq *run-status* (if (or (= stop sched-stop-max-steps) (= stop sched-stop-exit)) 0 3))
-    (summary real))
+    (summary real)
+    (when (= *opt-profile* 1)
+      (hle-write-calls (max 1 (floor *run-total* 1000000)))
+      (sched-profile-report 50))
+    (unless (= *opt-peek* 0)
+      (dotimes (i 64)
+        (let ((a (wrap 32 (+ *opt-peek* (* 4 i)))))
+          (say 0 "peek " (hex a 8) " " (hex (mem-read 32 a) 8))))))
   (present:present-close)
   (host-exit-status *run-status*)
   nil)

@@ -158,7 +158,7 @@
         (let ((r (sync2-mutex-take mutex)))
           ;; held by another thread: try again when this one next runs
           ;; TODO: SPURS task/job waiters
-          (if (= r cell_sync2_error_busy) (hle-retry cpu) r)))))
+          (if (= r cell_sync2_error_busy) (hle-retry cpu mutex) r)))))
 
 (defhle "cellSync2" "cellSync2MutexTryLock" ((mutex u32) (config u32))
   (let ((e (sync2-mutex-error mutex)))
@@ -169,7 +169,9 @@
     (cond ((/= e cell_ok) e)
           ((or (= n 0) (/= (mem-read 32 (+ mutex 12)) (ppu-thread-current-id))) cell_sync2_error_perm)
           (t (mem-write 32 (+ mutex 4) (- n 1))
-             (when (= n 1) (mem-write 32 (+ mutex 12) 0))
+             (when (= n 1)
+               (mem-write 32 (+ mutex 12) 0)
+               (hle-retry-wake mutex))
              cell_ok))))
 
 ;;; ---- semaphore ----------------------------------------------------------------------
@@ -208,7 +210,7 @@
           ((>= (sync2-sema-count sema) count)
            (mem-write 32 (+ sema 4) (wrap 32 (- (sync2-sema-count sema) count)))
            cell_ok)
-          (t (hle-retry cpu)))))
+          (t (hle-retry cpu sema)))))
 
 (defhle "cellSync2" "cellSync2SemaphoreTryAcquire" ((sema u32) (count u32) (config u32))
   (let ((e (sync2-sema-error sema count)))
@@ -222,7 +224,9 @@
   (let ((e (sync2-sema-error sema count)))
     (cond ((/= e cell_ok) e)
           ((> (+ (sync2-sema-count sema) count) #x7FFFFF) cell_sync2_error_inval)
-          (t (mem-write 32 (+ sema 4) (wrap 32 (+ (sync2-sema-count sema) count))) cell_ok))))
+          (t (mem-write 32 (+ sema 4) (wrap 32 (+ (sync2-sema-count sema) count)))
+             (hle-retry-wake sema)
+             cell_ok))))
 
 (defhle "cellSync2" "cellSync2SemaphoreGetCount" ((sema u32) (count u32))
   (let ((e (sync2-sema-error sema 0)))

@@ -86,6 +86,7 @@
   (declare (type (unsigned-byte 32) w))
   (let ((kind (aref *thr-wait* w)))
     (cond ((= kind wait-sleep) (sched-wake w cell_ok))
+          ((= kind wait-retry) (sched-resume w))
           ((= kind wait-lwmutex) (lwmutex-timeout w))
           ((= kind wait-lwcond) (lwcond-timeout w))
           ((= kind wait-cond) (cond-timeout w))
@@ -187,7 +188,50 @@
       (setq n (+ n ran) *sched-steps* (wrap 64 (+ *sched-steps* ran)))
       (cond ((= *hle-stop* hle-stop-thread) (setq *hle-stop* hle-stop-none))
             ((= *hle-stop* hle-stop-process) (setq *sched-stop* sched-stop-exit))))
+    (when (= *sched-profile* 1)
+      (sched-profile-count (wrap 32 (ppu-pc cpu)) slot))
     n))
+
+;;; ---- a guest profile: where slices end -----------------------------------------------------
+;;; With *SCHED-PROFILE* 1, the pc each slice ends at is counted in a small
+;;; open-addressed table: a thread that spins (polls a label, retries a
+;;; lock) ends its slices at the same few addresses, and shows at the top.
+
+(defconstant sched-profile-size 4096)
+(declaim (type (unsigned-byte 8) *sched-profile*)
+         (type (simple-array (unsigned-byte 32) (4096)) *sched-profile-pc*)
+         (type (simple-array (unsigned-byte 32) (4096)) *sched-profile-n*)
+         (type (simple-array (unsigned-byte 8) (4096)) *sched-profile-slot*))
+(defparameter *sched-profile* 0)
+(defparameter *sched-profile-pc* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *sched-profile-n* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *sched-profile-slot* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0))
+
+(defun sched-profile-count (pc slot)
+  (declare (type (unsigned-byte 32) pc slot))
+  (let ((h (logand (ash (wrap 32 (* pc 2654435761)) -20) (- sched-profile-size 1))))
+    (dotimes (k 16)
+      (let ((i (logand (+ h k) (- sched-profile-size 1))))
+        (cond ((= (aref *sched-profile-n* i) 0)
+               (setf (aref *sched-profile-pc* i) pc (aref *sched-profile-n* i) 1
+                     (aref *sched-profile-slot* i) (wrap 8 slot))
+               (return))
+              ((= (aref *sched-profile-pc* i) pc)
+               (setf (aref *sched-profile-n* i) (wrap 32 (+ (aref *sched-profile-n* i) 1)))
+               (return)))))))
+
+(defun sched-profile-report (least)
+  "print the pcs where at least LEAST slices ended, with the thread"
+  (declare (type (unsigned-byte 32) least))
+  (dotimes (i sched-profile-size)
+    (when (and (> (aref *sched-profile-n* i) 0) (>= (aref *sched-profile-n* i) least))
+      (host-write-string "slices ")
+      (host-write-udec (aref *sched-profile-n* i))
+      (host-write-string " pc ")
+      (host-write-hex (aref *sched-profile-pc* i) 8)
+      (host-write-string " thread ")
+      (host-write-hex (ppu-thread-id (aref *sched-profile-slot* i)) 8)
+      (host-newline))))
 
 (defun sched-current-cpu ()
   "the ppu of the running (or last run) thread"

@@ -67,6 +67,7 @@
 (defconstant wait-wlock 9)                ; as a writer
 (defconstant wait-eflag 10)               ; WARG0 bit pattern, WARG1 mode, WARG2 result ptr
 (defconstant wait-equeue 11)
+(defconstant wait-retry 12)                ; an HLE call to make again (HLE-RETRY): guest object WOBJ
 
 (defconstant no-deadline #xFFFFFFFFFFFFFFFF)
 
@@ -262,12 +263,37 @@
   (when (= slot *thr-current*) (setq *sched-switch* 1))
   nil)
 
-;; the running thread waits by calling the HLE function (or syscall) again
-;; when it next runs; see abi.lisp
-(defmacro hle-retry (cpu)
+;; The running thread waits by calling the HLE function (or syscall) again;
+;; see abi.lisp. Until then it sleeps: until someone calls (HLE-RETRY-WAKE
+;; OBJ) for the guest object OBJ it waits on (an unlock, a release), or
+;; for at most *HLE-RETRY-USEC* of virtual time, since what it waits for
+;; may change without a call (an SPU, another core's store). Spinning
+;; instead would burn a slice per retry and keep the clock from jumping.
+(declaim (type (unsigned-byte 64) *hle-retry-usec*))
+(defparameter *hle-retry-usec* 200)
+
+(defmacro hle-retry (cpu obj)
   `(progn (setf (ppu-npc ,cpu) (ppu-pc ,cpu))
+          (sched-block *thr-current* wait-retry (wrap 32 ,obj) *hle-retry-usec*)
           (setq *sched-switch* 1 *hle-retry* 1)
           0))
+
+(defun sched-resume (slot)
+  "Thread SLOT, waiting to retry an HLE call, runs again (its registers
+   untouched: they hold the call's arguments)"
+  (declare (type (unsigned-byte 32) slot))
+  (setf (aref *thr-state* slot) thread-ready
+        (aref *thr-wait* slot) wait-none
+        (aref *thr-deadline* slot) no-deadline)
+  nil)
+
+(defun hle-retry-wake (obj)
+  "the guest object OBJ changed: every thread retrying a call on it runs again"
+  (declare (type (unsigned-byte 32) obj))
+  (dotimes (i ppu-thread-max)
+    (when (and (= (aref *thr-state* i) thread-waiting) (= (aref *thr-wait* i) wait-retry)
+               (= (aref *thr-wobj* i) obj))
+      (sched-resume i))))
 
 (defun sched-requeue (slot kind obj)
   "Thread SLOT, waiting, now waits for KIND on OBJ without a deadline,
