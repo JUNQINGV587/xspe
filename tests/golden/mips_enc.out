@@ -20,7 +20,7 @@ r3000a: encodings 152, with semantics 21
   j        000010 target:26 j (j-abs target)
   jal      000011 target:26 jal (j-abs target)
   jr       000000 rs:5 000000000000000001000 jr rs
-r5900: encodings 439, with semantics 245
+r5900: encodings 439, with semantics 385
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
   addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
@@ -266,11 +266,151 @@ r5900: encodings 439, with semantics 245
   bc1t     0100010100000001 offset:16 bc1t (b-rel offset)
   bc1fl    0100010100000010 offset:16 bc1fl (b-rel offset)
   bc1tl    0100010100000011 offset:16 bc1tl (b-rel offset)
+  vadd     0100101 dest:4 ft:5 fs:5 fd:5 101000 vadd dest fd fs ft
+  vaddi    0100101 dest:4 00000 fs:5 fd:5 100010 vaddi dest fd fs
+  vaddq    0100101 dest:4 00000 fs:5 fd:5 100000 vaddq dest fd fs
+  vaddx    0100101 dest:4 ft:5 fs:5 fd:5 000000 vaddx dest fd fs ft
+  vaddy    0100101 dest:4 ft:5 fs:5 fd:5 000001 vaddy dest fd fs ft
+  vaddz    0100101 dest:4 ft:5 fs:5 fd:5 000010 vaddz dest fd fs ft
+  vaddw    0100101 dest:4 ft:5 fs:5 fd:5 000011 vaddw dest fd fs ft
+  vadda    0100101 dest:4 ft:5 fs:5 01010111100 vadda dest fs ft
+  vaddai   0100101 dest:4 00000 fs:5 01000111110 vaddai dest fs
+  vaddaq   0100101 dest:4 00000 fs:5 01000111100 vaddaq dest fs
+  vaddax   0100101 dest:4 ft:5 fs:5 00000111100 vaddax dest fs ft
+  vadday   0100101 dest:4 ft:5 fs:5 00000111101 vadday dest fs ft
+  vaddaz   0100101 dest:4 ft:5 fs:5 00000111110 vaddaz dest fs ft
+  vaddaw   0100101 dest:4 ft:5 fs:5 00000111111 vaddaw dest fs ft
+  vsub     0100101 dest:4 ft:5 fs:5 fd:5 101100 vsub dest fd fs ft
+  vsubi    0100101 dest:4 00000 fs:5 fd:5 100110 vsubi dest fd fs
+  vsubq    0100101 dest:4 00000 fs:5 fd:5 100100 vsubq dest fd fs
+  vsubx    0100101 dest:4 ft:5 fs:5 fd:5 000100 vsubx dest fd fs ft
+  vsuby    0100101 dest:4 ft:5 fs:5 fd:5 000101 vsuby dest fd fs ft
+  vsubz    0100101 dest:4 ft:5 fs:5 fd:5 000110 vsubz dest fd fs ft
+  vsubw    0100101 dest:4 ft:5 fs:5 fd:5 000111 vsubw dest fd fs ft
+  vsuba    0100101 dest:4 ft:5 fs:5 01011111100 vsuba dest fs ft
+  vsubai   0100101 dest:4 00000 fs:5 01001111110 vsubai dest fs
+  vsubaq   0100101 dest:4 00000 fs:5 01001111100 vsubaq dest fs
+  vsubax   0100101 dest:4 ft:5 fs:5 00001111100 vsubax dest fs ft
+  vsubay   0100101 dest:4 ft:5 fs:5 00001111101 vsubay dest fs ft
+  vsubaz   0100101 dest:4 ft:5 fs:5 00001111110 vsubaz dest fs ft
+  vsubaw   0100101 dest:4 ft:5 fs:5 00001111111 vsubaw dest fs ft
+  vmul     0100101 dest:4 ft:5 fs:5 fd:5 101010 vmul dest fd fs ft
+  vmuli    0100101 dest:4 00000 fs:5 fd:5 011110 vmuli dest fd fs
+  vmulq    0100101 dest:4 00000 fs:5 fd:5 011100 vmulq dest fd fs
+  vmulx    0100101 dest:4 ft:5 fs:5 fd:5 011000 vmulx dest fd fs ft
+  vmuly    0100101 dest:4 ft:5 fs:5 fd:5 011001 vmuly dest fd fs ft
+  vmulz    0100101 dest:4 ft:5 fs:5 fd:5 011010 vmulz dest fd fs ft
+  vmulw    0100101 dest:4 ft:5 fs:5 fd:5 011011 vmulw dest fd fs ft
+  vmula    0100101 dest:4 ft:5 fs:5 01010111110 vmula dest fs ft
+  vmulai   0100101 dest:4 00000 fs:5 00111111110 vmulai dest fs
+  vmulaq   0100101 dest:4 00000 fs:5 00111111100 vmulaq dest fs
+  vmulax   0100101 dest:4 ft:5 fs:5 00110111100 vmulax dest fs ft
+  vmulay   0100101 dest:4 ft:5 fs:5 00110111101 vmulay dest fs ft
+  vmulaz   0100101 dest:4 ft:5 fs:5 00110111110 vmulaz dest fs ft
+  vmulaw   0100101 dest:4 ft:5 fs:5 00110111111 vmulaw dest fs ft
+  vmadd    0100101 dest:4 ft:5 fs:5 fd:5 101001 vmadd dest fd fs ft
+  vmaddi   0100101 dest:4 00000 fs:5 fd:5 100011 vmaddi dest fd fs
+  vmaddq   0100101 dest:4 00000 fs:5 fd:5 100001 vmaddq dest fd fs
+  vmaddx   0100101 dest:4 ft:5 fs:5 fd:5 001000 vmaddx dest fd fs ft
+  vmaddy   0100101 dest:4 ft:5 fs:5 fd:5 001001 vmaddy dest fd fs ft
+  vmaddz   0100101 dest:4 ft:5 fs:5 fd:5 001010 vmaddz dest fd fs ft
+  vmaddw   0100101 dest:4 ft:5 fs:5 fd:5 001011 vmaddw dest fd fs ft
+  vmadda   0100101 dest:4 ft:5 fs:5 01010111101 vmadda dest fs ft
+  vmaddai  0100101 dest:4 00000 fs:5 01000111111 vmaddai dest fs
+  vmaddaq  0100101 dest:4 00000 fs:5 01000111101 vmaddaq dest fs
+  vmaddax  0100101 dest:4 ft:5 fs:5 00010111100 vmaddax dest fs ft
+  vmadday  0100101 dest:4 ft:5 fs:5 00010111101 vmadday dest fs ft
+  vmaddaz  0100101 dest:4 ft:5 fs:5 00010111110 vmaddaz dest fs ft
+  vmaddaw  0100101 dest:4 ft:5 fs:5 00010111111 vmaddaw dest fs ft
+  vmsub    0100101 dest:4 ft:5 fs:5 fd:5 101101 vmsub dest fd fs ft
+  vmsubi   0100101 dest:4 00000 fs:5 fd:5 100111 vmsubi dest fd fs
+  vmsubq   0100101 dest:4 00000 fs:5 fd:5 100101 vmsubq dest fd fs
+  vmsubx   0100101 dest:4 ft:5 fs:5 fd:5 001100 vmsubx dest fd fs ft
+  vmsuby   0100101 dest:4 ft:5 fs:5 fd:5 001101 vmsuby dest fd fs ft
+  vmsubz   0100101 dest:4 ft:5 fs:5 fd:5 001110 vmsubz dest fd fs ft
+  vmsubw   0100101 dest:4 ft:5 fs:5 fd:5 001111 vmsubw dest fd fs ft
+  vmsuba   0100101 dest:4 ft:5 fs:5 01011111101 vmsuba dest fs ft
+  vmsubai  0100101 dest:4 00000 fs:5 01001111111 vmsubai dest fs
+  vmsubaq  0100101 dest:4 00000 fs:5 01001111101 vmsubaq dest fs
+  vmsubax  0100101 dest:4 ft:5 fs:5 00011111100 vmsubax dest fs ft
+  vmsubay  0100101 dest:4 ft:5 fs:5 00011111101 vmsubay dest fs ft
+  vmsubaz  0100101 dest:4 ft:5 fs:5 00011111110 vmsubaz dest fs ft
+  vmsubaw  0100101 dest:4 ft:5 fs:5 00011111111 vmsubaw dest fs ft
+  vopmula.xyz 01001011110 ft:5 fs:5 01011111110 vopmula.xyz fs ft
+  vopmsub.xyz 01001011110 ft:5 fs:5 fd:5 101110 vopmsub.xyz fd fs ft
+  vmax     0100101 dest:4 ft:5 fs:5 fd:5 101011 vmax dest fd fs ft
+  vmaxi    0100101 dest:4 00000 fs:5 fd:5 011101 vmaxi dest fd fs
+  vmaxx    0100101 dest:4 ft:5 fs:5 fd:5 010000 vmaxx dest fd fs ft
+  vmaxy    0100101 dest:4 ft:5 fs:5 fd:5 010001 vmaxy dest fd fs ft
+  vmaxz    0100101 dest:4 ft:5 fs:5 fd:5 010010 vmaxz dest fd fs ft
+  vmaxw    0100101 dest:4 ft:5 fs:5 fd:5 010011 vmaxw dest fd fs ft
+  vmini    0100101 dest:4 ft:5 fs:5 fd:5 101111 vmini dest fd fs ft
+  vminii   0100101 dest:4 00000 fs:5 fd:5 011111 vminii dest fd fs
+  vminix   0100101 dest:4 ft:5 fs:5 fd:5 010100 vminix dest fd fs ft
+  vminiy   0100101 dest:4 ft:5 fs:5 fd:5 010101 vminiy dest fd fs ft
+  vminiz   0100101 dest:4 ft:5 fs:5 fd:5 010110 vminiz dest fd fs ft
+  vminiw   0100101 dest:4 ft:5 fs:5 fd:5 010111 vminiw dest fd fs ft
+  vabs     0100101 dest:4 ft:5 fs:5 00111111101 vabs dest ft fs
+  vmove    0100101 dest:4 ft:5 fs:5 01100111100 vmove dest ft fs
+  vmr32    0100101 dest:4 ft:5 fs:5 01100111101 vmr32 dest ft fs
+  vftoi0   0100101 dest:4 ft:5 fs:5 00101111100 vftoi0 dest ft fs
+  vftoi4   0100101 dest:4 ft:5 fs:5 00101111101 vftoi4 dest ft fs
+  vftoi12  0100101 dest:4 ft:5 fs:5 00101111110 vftoi12 dest ft fs
+  vftoi15  0100101 dest:4 ft:5 fs:5 00101111111 vftoi15 dest ft fs
+  vitof0   0100101 dest:4 ft:5 fs:5 00100111100 vitof0 dest ft fs
+  vitof4   0100101 dest:4 ft:5 fs:5 00100111101 vitof4 dest ft fs
+  vitof12  0100101 dest:4 ft:5 fs:5 00100111110 vitof12 dest ft fs
+  vitof15  0100101 dest:4 ft:5 fs:5 00100111111 vitof15 dest ft fs
+  vclipw.xyz 01001011110 ft:5 fs:5 00111111111 vclipw.xyz fs ft
+  vdiv     0100101 fsf:2 bc:2 ft:5 fs:5 01110111100 vdiv fs bc ft fsf
+  vsqrt    0100101 fsf:2 01 ft:5 0000001110111101 vsqrt ft fsf
+  vrsqrt   0100101 fsf:2 bc:2 ft:5 fs:5 01110111110 vrsqrt fs bc ft fsf
+  vwaitq   01001010000000000000001110111111 vwaitq
+  vnop     01001010000000000000001011111111 vnop
+  viadd    01001010000 it:5 is:5 id:5 110000 viadd id is it
+  visub    01001010000 it:5 is:5 id:5 110001 visub id is it
+  viaddi   01001010000 it:5 is:5 sa:5 110010 viaddi it is sa
+  viand    01001010000 it:5 is:5 id:5 110100 viand id is it
+  vior     01001010000 it:5 is:5 id:5 110101 vior id is it
+  vmfir    0100101 dest:4 ft:5 is:5 01111111101 vmfir dest ft is
+  vmtir    010010100 bc:2 it:5 fs:5 01111111100 vmtir it fs bc
+  vlqi     0100101 dest:4 ft:5 is:5 01101111100 vlqi dest ft is
+  vlqd     0100101 dest:4 ft:5 is:5 01101111110 vlqd dest ft is
+  vsqi     0100101 dest:4 it:5 fs:5 01101111101 vsqi dest fs it
+  vsqd     0100101 dest:4 it:5 fs:5 01101111111 vsqd dest fs it
+  vilwr.x  01001011000 it:5 is:5 01111111110 vilwr.x it is
+  vilwr.y  01001010100 it:5 is:5 01111111110 vilwr.y it is
+  vilwr.z  01001010010 it:5 is:5 01111111110 vilwr.z it is
+  vilwr.w  01001010001 it:5 is:5 01111111110 vilwr.w it is
+  viswr.x  01001011000 it:5 is:5 01111111111 viswr.x it is
+  viswr.y  01001010100 it:5 is:5 01111111111 viswr.y it is
+  viswr.z  01001010010 it:5 is:5 01111111111 viswr.z it is
+  viswr.w  01001010001 it:5 is:5 01111111111 viswr.w it is
+  vrinit   010010100 bc:2 00000 fs:5 10000111110 vrinit fs bc
+  vrxor    010010100 bc:2 00000 fs:5 10000111111 vrxor fs bc
+  vrget    0100101 dest:4 ft:5 0000010000111101 vrget dest ft
+  vrnext   0100101 dest:4 ft:5 0000010000111100 vrnext dest ft
+  vcallms  01001010000 imm15:15 111000 vcallms imm15
+  vcallmsr 0100101000000000 is:5 00000111001 vcallmsr is
+  qmfc2    01001000001 rt:5 fs:5 00000000000 qmfc2 rt fs
+  qmfc2.i  01001000001 rt:5 fs:5 00000000001 qmfc2.i rt fs
+  qmtc2    01001000101 rt:5 fs:5 00000000000 qmtc2 rt fs
+  qmtc2.i  01001000101 rt:5 fs:5 00000000001 qmtc2.i rt fs
+  cfc2     01001000010 rt:5 is:5 00000000000 cfc2 rt is
+  cfc2.i   01001000010 rt:5 is:5 00000000001 cfc2.i rt is
+  ctc2     01001000110 rt:5 is:5 00000000000 ctc2 rt is
+  ctc2.i   01001000110 rt:5 is:5 00000000001 ctc2.i rt is
+  lqc2     110110 rs:5 ft:5 imm:16 lqc2 ft (simm imm) rs
+  sqc2     111110 rs:5 ft:5 imm:16 sqc2 ft (simm imm) rs
+  bc2f     0100100100000000 offset:16 bc2f (b-rel offset)
+  bc2t     0100100100000001 offset:16 bc2t (b-rel offset)
+  bc2fl    0100100100000010 offset:16 bc2fl (b-rel offset)
+  bc2tl    0100100100000011 offset:16 bc2tl (b-rel offset)
 r3000a assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r3000a encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r5900 assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r5900 encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r3000a round trips: 420
-r5900 round trips: 4900
+r5900 round trips: 7700
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]
