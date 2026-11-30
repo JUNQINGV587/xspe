@@ -2,7 +2,7 @@
 
 Each entry: the import-stub library name (what `defhle` takes), what it does, the
 semantics and gotchas that matter for HLE, and lisp-ps3's state (main, 2026-11-30; read
-`src/hle/README.md` for the current list). Facts are from SDK-level knowledge and RPCS3's
+`src/sys/ps3/lv2/README.md` for the current list). Facts are from SDK-level knowledge and RPCS3's
 module sources read as facts; *(unverified)* marks memory-only details.
 
 ## Contents
@@ -214,7 +214,7 @@ comes from `hle-set-game-sfo` (the loader) or `/dev_bdvd/PS3_GAME/PARAM.SFO`.
 * Emulators either run the real SPU-side kernel code shipped in the firmware (which an HLE
   project does not have) or re-implement the SPU kernel behaviour. This is one of the
   hardest parts of PS3 HLE; plan it before starting (needs SPU thread groups, event
-  queues, atomics, the SPU description in `src/spu`).
+  queues, atomics, the SPU description in `src/isa/spu`).
 * `cellSpursJq`, `cellFiber` (PPU fibers), `cellDaisy`, `libsre` follow from it.
 
 ## 12. sceNp, sceNpTrophy and network

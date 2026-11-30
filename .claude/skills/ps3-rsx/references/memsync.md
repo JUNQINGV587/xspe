@@ -168,5 +168,5 @@ NV308A, the abstract state and Vulkan plans; cellGcmSys drives the HLE's machine
 `*gcm-rsx*` (IO map, labels, reports, display buffers, flips and flip status, handlers,
 tiles, zcull, the default context and its callback, `gcm-service`); `src/present` shows
 frames through Vulkan. Report data for main memory sits at IO offset `0x0E000000` + 16·i
-(lisp-ps3's choice following the real library's layout). Read `src/rsx/README.md` ("How
+(lisp-ps3's choice following the real library's layout). Read `src/isa/rsx/README.md` ("How
 the HLE drives it") and `src/present/README.md` before changing the flow.

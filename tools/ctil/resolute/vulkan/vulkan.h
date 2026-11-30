@@ -1,9 +1,9 @@
 /* vulkan.h - the vulkan resolute: Vulkan commands as host interfaces.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Each define-vk-host of src/target/vk/host.lisp is declared here. Handles
+ * Each define-vk-host of src/isa/vk/host.lisp is declared here. Handles
  * and pointers are passed as uint64_t (a pointer is the host address of a
- * struct the description built in its arena, src/target/vk/arena.lisp);
+ * struct the description built in its arena, src/isa/vk/arena.lisp);
  * enums, flags and VkBool32 as uint32_t; a VkResult comes back as int32_t.
  * vulkan.c implements them on the Vulkan loader. This header does not
  * include <vulkan/vulkan.h>: the generated C needs only the declarations.
@@ -13,10 +13,10 @@
 
 #include <stdint.h>
 
-/* the host address of the arena's bytes (src/target/vk/arena.lisp) */
+/* the host address of the arena's bytes (src/isa/vk/arena.lisp) */
 uint64_t ctil_host_vk_arena_base(uint8_t *bytes);
 
-/* commands (src/target/vk/host.lisp) */
+/* commands (src/isa/vk/host.lisp) */
 void ctil_host_vk_cmd_set_viewport(uint64_t command_buffer, uint32_t first_viewport,
 	uint32_t viewport_count, uint64_t p_viewports);
 void ctil_host_vk_cmd_set_scissor(uint64_t command_buffer, uint32_t first_scissor,

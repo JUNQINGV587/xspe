@@ -4,7 +4,7 @@
 ;;;; The fixed map the user asked for (docs/rec.md); a role is a one-line
 ;;;; change here. r9 is the base of guest memory (the unix resolute maps the
 ;;;; PS3's 4 GiB effective address space flat), r10 the PPU state struct
-;;;; (src/ppu/state.lisp). The user's list named r10 both as the runtime
+;;;; (src/isa/ppc/state.lisp). The user's list named r10 both as the runtime
 ;;;; pointer and as the first hot alias; r10 is the runtime pointer only, so
 ;;;; the aliases start at r11 (to be confirmed). xmm1-15 are for FPR/VMX
 ;;;; plans (none yet).

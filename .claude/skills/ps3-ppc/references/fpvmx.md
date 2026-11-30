@@ -1,7 +1,7 @@
 # Cell PPU FPU and VMX
 
 Sources: PowerISA 2.02 Book I (FPU), the AltiVec PEM (VMX), the Cell BE handbook, the
-project's `src/ppu/fpu.lisp`, `sfp.lisp`, `vmx.lisp` and README. Behaviour that RPCS3
+project's `src/isa/ppc/fpu.lisp`, `sfp.lisp`, `vmx.lisp` and README. Behaviour that RPCS3
 documents (read as facts) is marked as such; *(uncertain)* marks open questions.
 
 ## Contents

@@ -18,10 +18,10 @@ void ctil_host_write_udec(uint64_t x);
 void ctil_host_write_hex(uint64_t x, uint8_t digits);
 void ctil_host_newline(void);
 
-/* the PPU timebase (src/ppu/branch.lisp): 79.8 MHz, monotonic */
+/* the PPU timebase (src/isa/ppc/branch.lisp): 79.8 MHz, monotonic */
 uint64_t ctil_host_timebase(void);
 
-/* the loader (src/loader/hosts.lisp): host files read into guest memory,
+/* the loader (src/sys/ps3/loader/hosts.lisp): host files read into guest memory,
  * the command line, the user's disc key and NPDRM licenses */
 int32_t ctil_host_file_open(uint32_t path, uint32_t len);
 int64_t ctil_host_file_size(uint32_t h);
@@ -32,7 +32,7 @@ int32_t ctil_host_arg(uint32_t i, uint32_t ea, uint32_t max);
 int32_t ctil_host_disc_key(uint32_t ea);
 int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea);
 
-/* the HLE firmware (src/hle/hosts.lisp, fsdir.lisp, audio.lisp): the log,
+/* the HLE firmware (src/sys/ps3/lv2/hosts.lisp, fsdir.lisp, audio.lisp): the log,
  * the console, clocks, pads, the guest file system below a sandbox root
  * ($LPS3_FS_ROOT, default ./lps3-fs; /dev_bdvd from $LPS3_BDVD and
  * /app_home from $LPS3_APP_HOME when set) and the audio sink

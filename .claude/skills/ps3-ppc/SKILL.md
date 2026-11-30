@@ -1,6 +1,6 @@
 ---
 name: ps3-ppc
-description: Expert on the Cell PPU (64-bit big-endian PowerPC with VMX/AltiVec) for the lisp-ps3 emulator, covering registers (GPR, FPR, VR, CR, XER, LR, CTR, FPSCR, VSCR), instruction forms and fields (D, DS, X, XO, XL, XFX, M, MD, MDS, A, VA, VX, VXR), rotate/mask semantics, record and overflow forms, carry, FPU rounding/NaN/estimates, VMX saturation and NJ denormals, lwarx/stwcx. reservations, sync/lwsync/eieio/isync, the 79.8 MHz timebase, and how lisp-ps3 describes instructions (src/ppu, defppu/definsn, the assembler) and translates them to x86-64 (src/isel symexec/x86sel, the recompiler register map). Use this skill whenever the task touches PPU instruction semantics, a defppu form, the PPU assembler or tests, PPU-to-x86 instruction selection or the recompiler, or a guest-code bug that smells like a CPU issue (wrong CR0, carry, rotate mask, float rounding, vector saturation, atomics), even if the user only names a mnemonic.
+description: Expert on the Cell PPU (64-bit big-endian PowerPC with VMX/AltiVec) for the lisp-ps3 emulator, covering registers (GPR, FPR, VR, CR, XER, LR, CTR, FPSCR, VSCR), instruction forms and fields (D, DS, X, XO, XL, XFX, M, MD, MDS, A, VA, VX, VXR), rotate/mask semantics, record and overflow forms, carry, FPU rounding/NaN/estimates, VMX saturation and NJ denormals, lwarx/stwcx. reservations, sync/lwsync/eieio/isync, the 79.8 MHz timebase, and how lisp-ps3 describes instructions (src/isa/ppc, defppu/definsn, the assembler) and translates them to x86-64 (src/isel symexec/x86sel, the recompiler register map). Use this skill whenever the task touches PPU instruction semantics, a defppu form, the PPU assembler or tests, PPU-to-x86 instruction selection or the recompiler, or a guest-code bug that smells like a CPU issue (wrong CR0, carry, rotate mask, float rounding, vector saturation, atomics), even if the user only names a mnemonic.
 ---
 
 # Cell PPU for lisp-ps3
@@ -8,8 +8,8 @@ description: Expert on the Cell PPU (64-bit big-endian PowerPC with VMX/AltiVec)
 You are working on the PPU side of **lisp-ps3**, a PS3 emulator whose machine is a Common
 Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. The PPU description is
-`src/ppu` (package `LPS3.PPU`); the PPU → x86-64 selection is `src/isel` (package
-`LPS3.ISEL`); the x86-64 host description is `src/target/x86` (package `LPS3.X86`).
+`src/isa/ppc` (package `LPS3.PPU`); the PPU → x86-64 selection is `src/isel` (package
+`LPS3.ISEL`); the x86-64 host description is `src/isa/x86` (package `LPS3.X86`).
 
 ## Ground rules (project-wide; do not bend them)
 
@@ -27,7 +27,7 @@ Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 * **ECL and `ctil --eval` must agree** on every file; ECL is the reference.
 * **CMake + ctest.** File names ≤ 8 characters where possible; one CL package per area.
 * Bit numbering: the core is **LSB-0**; PowerPC manuals are **MSB-0**. Convert inside
-  `src/ppu/util.lisp` helpers (`msb-bit`, `msb-field`), never ad hoc.
+  `src/isa/ppc/util.lisp` helpers (`msb-bit`, `msb-field`), never ad hoc.
 
 ## The Cell PPU in one page
 
@@ -71,17 +71,17 @@ Details are in the references; read what the task needs:
 
 | File | Contents |
 |---|---|
-| `src/ppu/README.md` | the area's write-up and conventions: read it first |
-| `src/ppu/state.lisp` | the `ppu` struct: the **HLE contract** (slots may be added at the end, never renamed) |
-| `src/ppu/util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), `gpr`/`gpr0`/`fpr`/`vr`, CR/XER accessors, `update-cr0`, `rc-cr0`, `set-xer-ov`, `branch-to`, `raise` |
-| `src/ppu/alu.lisp` | integer arithmetic, logical, compare, trap, rotate, shift (`xo-finish`, `ra-finish`, `md6`) |
-| `src/ppu/branch.lisp` | b/bc/bclr/bcctr, CR logical, mcrf, mfocrf/mtocrf, mfspr/mtspr/mftb (`host-timebase`), `sc` → `lv2-syscall`, opcode 1 `hletrap` → `hle-trap`, sync and cache hints |
-| `src/ppu/ldst.lisp` | loads/stores of every width, update, indexed, byte-reversed, multiple, string, reservations, `dcbz`, FP loads/stores |
-| `src/ppu/sfp.lisp` | exact IEEE arithmetic on bit patterns (4 rounding modes, flags) |
-| `src/ppu/fpu.lisp` | scalar FP instructions and the FPSCR |
-| `src/ppu/vmx.lisp` | VMX integer and float lanes, VSCR, vector loads/stores incl. `lvlx`/`lvrx` |
-| `src/ppu/exec.lisp` | `ppu-execute`, `ppu-decode` (generated decision trees), `ppu-step`, `ppu-run` |
-| `src/ppu/asm.lisp` | compile-time assembler from the `:asm` specs, extended mnemonics |
+| `src/isa/ppc/README.md` | the area's write-up and conventions: read it first |
+| `src/isa/ppc/state.lisp` | the `ppu` struct: the **HLE contract** (slots may be added at the end, never renamed) |
+| `src/isa/ppc/util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), `gpr`/`gpr0`/`fpr`/`vr`, CR/XER accessors, `update-cr0`, `rc-cr0`, `set-xer-ov`, `branch-to`, `raise` |
+| `src/isa/ppc/alu.lisp` | integer arithmetic, logical, compare, trap, rotate, shift (`xo-finish`, `ra-finish`, `md6`) |
+| `src/isa/ppc/branch.lisp` | b/bc/bclr/bcctr, CR logical, mcrf, mfocrf/mtocrf, mfspr/mtspr/mftb (`host-timebase`), `sc` → `lv2-syscall`, opcode 1 `hletrap` → `hle-trap`, sync and cache hints |
+| `src/isa/ppc/ldst.lisp` | loads/stores of every width, update, indexed, byte-reversed, multiple, string, reservations, `dcbz`, FP loads/stores |
+| `src/isa/ppc/sfp.lisp` | exact IEEE arithmetic on bit patterns (4 rounding modes, flags) |
+| `src/isa/ppc/fpu.lisp` | scalar FP instructions and the FPSCR |
+| `src/isa/ppc/vmx.lisp` | VMX integer and float lanes, VSCR, vector loads/stores incl. `lvlx`/`lvrx` |
+| `src/isa/ppc/exec.lisp` | `ppu-execute`, `ppu-decode` (generated decision trees), `ppu-step`, `ppu-run` |
+| `src/isa/ppc/asm.lisp` | compile-time assembler from the `:asm` specs, extended mnemonics |
 | `src/core/isa.lisp` | `defisa`, `definsn`, `define-executor`, `define-decoder`, `isa-encode`, `isa-fields-of` |
 | `src/core/bits.lisp` | `wrap`, `sext`, `bit-field`, `bit-at`, `b2i`, `rotl`, `rotr`, `bswap`, `clz`, `ctz`, `popcnt`, `ones`, `carry-out`, `add-overflow`, `saturate` |
 | `src/core/vec.lisp`, `float.lisp`, `mem.lisp` | `v128`/`lane`/`vmap` (big-endian lanes, lane 0 most significant), float bit casts, `mem-read`/`mem-write` |
@@ -99,7 +99,7 @@ Details are in the references; read what the task needs:
   (setf (gpr rt) (wrap 64 (+ (gpr0 ra) (sext 16 si)))))
 ```
 
-Conventions (from `src/ppu/README.md`):
+Conventions (from `src/isa/ppc/README.md`):
 
 * One `defppu` per instruction; **Rc, OE, LK, AA are fields**, not separate
   instructions. The assembler maps the suffixes `.`, `o`, `l`, `a`. An instruction whose Rc
@@ -116,7 +116,7 @@ Conventions (from `src/ppu/README.md`):
 * Integers are exact CL integers: wrap register results explicitly (`wrap 64`); an
   unwrapped value that overflows traps at run time in the lowered C, as safe CL would.
 * `sc` calls `(lv2-syscall cpu)` and opcode 1 calls `(hle-trap cpu index)`, both defined
-  by `src/hle`. The PPU tests stub `lv2-syscall` in `tests/ppu/harness.lisp`.
+  by `src/sys/ps3/lv2`. The PPU tests stub `lv2-syscall` in `tests/isa/ppc/harness.lisp`.
 
 ### Testing
 
@@ -129,7 +129,7 @@ and ctil:
 ```
 
 Operands are in assembler order (`(lwz 3 8 1)` is `lwz r3,8(r1)`); labels are symbols.
-Add cases to `tests/ppu/int.lisp`, `flow.lisp`, `fpu.lisp`, `vmx.lisp` or `decode.lisp`.
+Add cases to `tests/isa/ppc/int.lisp`, `flow.lisp`, `fpu.lisp`, `vmx.lisp` or `decode.lisp`.
 Expected values are not stored: ECL is the oracle for the *Lisp*, so check the
 architecture yourself (hand-computed values in a comment, or a cross-check with the
 manual's pseudocode or a real PS3 trace). An ECL/ctil match only proves ctil lowers the
@@ -167,14 +167,14 @@ the references):
 8. Big-endian lane numbering in the core (`lane 0` most significant) vs. x86's
    little-endian lanes.
 9. `mftb` frequency and monotonicity: timing loops divide by 79.8 MHz.
-10. VSCR on thread start: `ppu-thread-setup-cpu` (`src/hle/thread.lisp`) starts new
+10. VSCR on thread start: `ppu-thread-setup-cpu` (`src/sys/ps3/lv2/thread.lisp`) starts new
     threads with NJ = 1 (`vscr` = `#x10000`), as RPCS3 does, but `ldr-boot` leaves the
     primary thread's `vscr` at 0 (NJ = 0). Worth aligning once the real value is confirmed.
 
 ## State of main and work elsewhere
 
 * Main (2026-11-30) runs many PPU threads under a deterministic scheduler
-  (`src/hle/sched.lisp`, `thread.lisp`): one `ppu` struct per thread slot, slices of
+  (`src/sys/ps3/lv2/sched.lisp`, `thread.lisp`): one `ppu` struct per thread slot, slices of
   10000 instructions, the two best ready threads alternating like the Cell's two hardware
   threads. Reservations and guest memory are not shared across host threads yet (all
   threads run on one host thread), so `lwarx`/`stwcx.` and barriers are trivially atomic

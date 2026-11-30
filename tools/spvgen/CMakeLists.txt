@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# spvgen: the SPIR-V grammar (SPIRV-Headers JSON) -> src/target/spirv/gen/*.lisp.
+# spvgen: the SPIR-V grammar (SPIRV-Headers JSON) -> src/isa/spirv/gen/*.lisp.
 # Built only with -DLPS3_REGEN=ON, where cmake/deps.cmake provides the grammar.
 add_executable(spvgen spvgen.c)
 target_compile_options(spvgen PRIVATE -Wall -Wextra)
@@ -12,6 +12,6 @@ set(LPS3_SPVGEN_ARGS -v ${LPS3_SPIRV_HEADERS_VERSION} CACHE INTERNAL "")
 
 # rewrite the committed files (then review and commit them)
 add_custom_target(spirv_gen
-    COMMAND spvgen ${LPS3_SPVGEN_ARGS} -o ${PROJECT_SOURCE_DIR}/src/target/spirv/gen
+    COMMAND spvgen ${LPS3_SPVGEN_ARGS} -o ${PROJECT_SOURCE_DIR}/src/isa/spirv/gen
         ${LPS3_SPIRV_GRAMMAR} ${LPS3_SPIRV_GLSL}
-    COMMENT "Regenerating src/target/spirv/gen from SPIRV-Headers ${LPS3_SPIRV_HEADERS_VERSION}")
+    COMMENT "Regenerating src/isa/spirv/gen from SPIRV-Headers ${LPS3_SPIRV_HEADERS_VERSION}")

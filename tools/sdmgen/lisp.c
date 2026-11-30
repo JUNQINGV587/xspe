@@ -13,7 +13,7 @@
 
    Spellings. One meaning is one spelling: a slice is BIT-FIELD, a bit BIT-AT, a sign extension SEXT, a lane-wise
    statement list over a whole vector VMAP (X86-VMAP256 for a ymm), the flags of an addition CARRY-OUT and ADD-OVERFLOW,
-   of a subtraction X86-BORROW-OUT and X86-SUB-OVERFLOW (src/target/x86/flags.lisp), PF X86-EVEN-PARITY.
+   of a subtraction X86-BORROW-OUT and X86-SUB-OVERFLOW (src/isa/x86/flags.lisp), PF X86-EVEN-PARITY.
 
    Flags. The Flags Affected prose is read sentence by sentence (as ScarletNX's isel.c apply_flags does): a flag 'set
    according to the result' is computed at each assignment of a result (an operand or a register; a temporary when
@@ -2222,7 +2222,7 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
             any = 1;
         }
     if (any) buf_str(attrs, ")");
-    /* floating point: CL's arithmetic on floats, which is not IEEE-exact in every case (src/target/x86/README.md) */
+    /* floating point: CL's arithmetic on floats, which is not IEEE-exact in every case (src/isa/x86/README.md) */
     if (c->used_float) buf_str(attrs, "\n  (:float)");
     /* the temporaries */
     any = 0;

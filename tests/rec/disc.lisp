@@ -1,5 +1,5 @@
 ;; boot a real disc in the compiled program (disc.cmake) and run its threads
-;; with the HLE scheduler as tests/loader/disc.lisp does, the ordinary
+;; with the HLE scheduler as tests/sys/ps3/loader/disc.lisp does, the ordinary
 ;; instructions interpreted ("interp") or in recompiled blocks ("rec": the
 ;; scheduler's sched-step, src/rec/run.lisp). Arguments: the image, the
 ;; mode, and the level to go on at: 0 stops at the first HLE function

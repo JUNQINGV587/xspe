@@ -41,7 +41,7 @@ uint64_t ctil_host_timebase(void)
 	return (uint64_t)ts.tv_sec * 79800000u + (uint64_t)ts.tv_nsec * 798u / 10000u;
 }
 
-/* ---- the loader's host files (src/loader/hosts.lisp) ---- */
+/* ---- the loader's host files (src/sys/ps3/loader/hosts.lisp) ---- */
 
 #define HOST_FILE_MAX 16
 static int host_fd[HOST_FILE_MAX] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
@@ -179,7 +179,7 @@ int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea)
 	return put_hex_key(getenv("LPS3_KLICENSEE"), ea) == 0 ? 2 : -1;
 }
 
-/* ---- the HLE firmware (src/hle/hosts.lisp, fsdir.lisp, audio.lisp) ---- */
+/* ---- the HLE firmware (src/sys/ps3/lv2/hosts.lisp, fsdir.lisp, audio.lisp) ---- */
 
 void ctil_host_hle_log(uint32_t what, const char *module, const char *name, uint32_t id)
 {

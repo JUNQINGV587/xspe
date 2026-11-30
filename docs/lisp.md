@@ -105,7 +105,7 @@ for the PPU state contract.
 
 ## File conventions
 
-* Guest areas live in `src/<area>`; host targets in `src/target/<area>`.
+* Guest areas live in `src/<area>`; host targets in `src/isa/<isa>`.
   Each area has a `files.cmake` that appends its files, in load order,
   to `LPS3_LISP` (`package.lisp` first).
 * Generated Lisp lives in `<area>/gen/` with a header naming its generator

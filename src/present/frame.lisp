@@ -1,7 +1,7 @@
 ;;;; frame.lisp - the presenter: each RSX clear, draw and flip as Vulkan commands, frames shown.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The RSX calls RSX-EVENT after every clear, draw and flip (src/rsx/state.lisp);
+;;;; The RSX calls RSX-EVENT after every clear, draw and flip (src/isa/rsx/state.lisp);
 ;;;; this file defines it again. While the presenter is open (PRESENT-OPEN):
 ;;;;
 ;;;;   frame    the first event after a flip begins a frame: the device layer

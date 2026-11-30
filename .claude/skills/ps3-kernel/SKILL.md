@@ -1,6 +1,6 @@
 ---
 name: ps3-kernel
-description: "Expert on the PS3 kernel side for the lisp-ps3 emulator, covering LV2 syscalls (the sc ABI, r11 numbers, CELL_OK and error codes, process, PPU thread, mutex/cond/rwlock/lwmutex/lwcond/semaphore/event queues, timers, memory and mmapper, fs, prx, SPU thread groups, rsx, tty), the PRX module system (library stubs, imports/exports, FNIDs/VNIDs as SHA-1 NIDs), SELF/ELF boot and process start (sys_process_param, sys_initialize_tls, exit/atexit/exitspawn), the sce/cell system libraries games use (sysPrxForUser, cellSysutil, cellGcmSys, cellAudio, cellPad, cellFs, cellGame, cellSaveData, cellSync/Sync2, sceNp, ...), and how lisp-ps3 implements all of it as HLE in src/hle (defhle, deflv2, NIDs, the opcode-1 trap, dispatch, hosts, tests, the GTA San Andreas loader_disc test). Use this skill whenever the task touches a syscall, an HLE function, a NID or import, the loader's binding or boot, a run-hle-todo or unknown-NID stop, or a game hanging in kernel or library code, even if the user only names one function."
+description: "Expert on the PS3 kernel side for the lisp-ps3 emulator, covering LV2 syscalls (the sc ABI, r11 numbers, CELL_OK and error codes, process, PPU thread, mutex/cond/rwlock/lwmutex/lwcond/semaphore/event queues, timers, memory and mmapper, fs, prx, SPU thread groups, rsx, tty), the PRX module system (library stubs, imports/exports, FNIDs/VNIDs as SHA-1 NIDs), SELF/ELF boot and process start (sys_process_param, sys_initialize_tls, exit/atexit/exitspawn), the sce/cell system libraries games use (sysPrxForUser, cellSysutil, cellGcmSys, cellAudio, cellPad, cellFs, cellGame, cellSaveData, cellSync/Sync2, sceNp, ...), and how lisp-ps3 implements all of it as HLE in src/sys/ps3/lv2 (defhle, deflv2, NIDs, the opcode-1 trap, dispatch, hosts, tests, the GTA San Andreas loader_disc test). Use this skill whenever the task touches a syscall, an HLE function, a NID or import, the loader's binding or boot, a run-hle-todo or unknown-NID stop, or a game hanging in kernel or library code, even if the user only names one function."
 ---
 
 # PS3 kernel, system libraries and HLE for lisp-ps3
@@ -8,8 +8,8 @@ description: "Expert on the PS3 kernel side for the lisp-ps3 emulator, covering 
 You are working on the firmware side of **lisp-ps3**, a PS3 emulator whose machine is a
 Common Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. The firmware is **entirely
-HLE**: LV2 syscalls and the PRX libraries are Lisp in `src/hle` (package `LPS3.HLE`); the
-loader is `src/loader` (`LPS3.LOADER`). No PUP and no firmware files are used.
+HLE**: LV2 syscalls and the PRX libraries are Lisp in `src/sys/ps3/lv2` (package `LPS3.HLE`); the
+loader is `src/sys/ps3/loader` (`LPS3.LOADER`). No PUP and no firmware files are used.
 
 ## Ground rules (project-wide; do not bend them)
 
@@ -17,9 +17,9 @@ loader is `src/loader` (`LPS3.LOADER`). No PUP and no firmware files are used.
   GPL-3.0-or-later. Read RPCS3 to learn behaviour (a syscall's checks and error codes, a
   struct layout, the order of callbacks a library makes), then write it in the project's
   Lisp yourself. Never translate or paste RPCS3 code into lisp-ps3, a skill or a commit
-  message. Facts taken from it are cited as such (`src/loader/elf.lisp` does: "Layouts
+  message. Facts taken from it are cited as such (`src/sys/ps3/loader/elf.lisp` does: "Layouts
   follow RPCS3's PPUModule.cpp ... (facts only)"). Keys are data: the SELF key tables in
-  `src/loader/keys.lisp` are values, not code.
+  `src/sys/ps3/loader/keys.lisp` are values, not code.
 * **Encrypted content matches RPCS3's approach**: disc SELFs decrypt with the key tables
   as data; NPDRM content needs the user's `.rap` (or a klicensee derived from `act.dat` +
   IDPS by the host). Never ship or invent keys or licences.
@@ -67,9 +67,9 @@ Details live in the references; read what the task needs:
 | [references/modules.md](references/modules.md) | NIDs, PRX import/export structures, SELF/ELF, process parameters, boot, TLS, exit/atexit/exitspawn, memory map |
 | [references/libs.md](references/libs.md) | a system library's functions and gotchas (sysPrxForUser, cellSysutil, cellGcmSys, cellAudio, cellPad, cellFs, cellGame, cellSaveData, cellSync/Sync2, sceNp, cellSpurs, ...) |
 
-## How lisp-ps3 does HLE (src/hle)
+## How lisp-ps3 does HLE (src/sys/ps3/lv2)
 
-Read `src/hle/README.md` first. Files:
+Read `src/sys/ps3/lv2/README.md` first. Files:
 
 | File | Contents |
 |---|---|
@@ -124,8 +124,8 @@ Read `src/hle/README.md` first. Files:
   address, records a stage, and returns; the callback's `blr` lands on the thunk, which
   re-enters the same HLE function at the next stage. Such a function is `(:returns void)`
   and sets r3 itself.
-* Put new files in `src/hle/files.cmake` **before `dispatch.lisp`**; export only what other
-  areas use in `src/hle/package.lisp`.
+* Put new files in `src/sys/ps3/lv2/files.cmake` **before `dispatch.lisp`**; export only what other
+  areas use in `src/sys/ps3/lv2/package.lisp`.
 * Body code is the static subset (`docs/lisp.md`): no conses/strings at run time (string
   literals only as host-function arguments), fixed-size arrays and structs for kernel
   object tables, explicit `wrap` for register widths.
@@ -148,13 +148,13 @@ unknown syscalls return `CELL_ENOSYS`.
 cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|lower_loader|lower_hle|lower_sched' --output-on-failure
 ```
 
-* `tests/hle/{nid,calls,libs,trap,audio,game,sync2,save}.lisp` (`hle_*`), `hle_sched`
+* `tests/sys/ps3/lv2/{nid,calls,libs,trap,audio,game,sync2,save}.lisp` (`hle_*`), `hle_sched`
   (`schedprg.lisp` + `sched.lisp`: multi-thread programs and every sync object),
   `lower_hle` and `lower_sched` (lowered to C against ECL), all with `check.lisp` helpers: `(make-cpu)`,
   `(call cpu module nid args...)`, `(sc cpu number args...)`, `(r3 cpu)`,
   `(check label got want)` (prints `ok label` or signals an error, so both ECL and ctil
   fail). Add a check for every new body, including the error paths.
-* `tests/loader/{crypto,elf,self,iso}.lisp`: AES/zlib vectors, a test ELF built by
+* `tests/sys/ps3/loader/{crypto,elf,self,iso}.lisp`: AES/zlib vectors, a test ELF built by
   `mkelf.lisp` (loading, binding, a run through HLE thunks to exit), SELF containers built
   with the real key tables, ISO/PARAM.SFO.
 * **`loader_disc`**: boots the real GTA San Andreas (Europe) disc image
@@ -172,7 +172,7 @@ cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|
   and returns; whoever ends the wait calls `(sched-wake slot result)`, which writes the
   waiter's r3 (an event receive also r4..r7). Time comes from the virtual clock
   (`clock-now`, 1 µs per 100 instructions, jumping to the next deadline when every thread
-  waits), so runs are deterministic; read `src/hle/README.md`, "Threads and the
+  waits), so runs are deterministic; read `src/sys/ps3/lv2/README.md`, "Threads and the
   scheduler", before touching it.
 
 ## Working method for a new function
@@ -185,7 +185,7 @@ cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|
    usage (disassemble the caller with the PPU assembler/decoder if needed).
 3. Write the body in your own words with `defhle`/`deflv2`; model only what is observable
    to the guest; return the right error codes for bad arguments.
-4. Add `check`s in `tests/hle/`, run the HLE tests, then `loader_disc` to see the game
+4. Add `check`s in `tests/sys/ps3/lv2/`, run the HLE tests, then `loader_disc` to see the game
    progress.
 
 ## State of main and work elsewhere
@@ -193,7 +193,7 @@ cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|
 Main (2026-11-30) has the scheduler, threads and all LV2 sync objects, events and timers
 (merged from `sched-def`) and the GTA SA libraries (merged from `mods-def`: cellFs
 directories, cellGame, cellAudio, cellAudioOut, cellSync2, cellSaveData, sceNpTrophy, the
-unix resolute's host interfaces). The `src/hle/README.md` "Coverage" and "Libraries for
+unix resolute's host interfaces). The `src/sys/ps3/lv2/README.md` "Coverage" and "Libraries for
 GTA San Andreas" sections list exactly what works and what is TODO; read them before
 starting. `gfxio-def` (cellGcmSys driving the RSX, flips, a `src/present` area) was being
 merged at the time of writing: check `git log` and the ps3-rsx skill. Still TODO: PRX

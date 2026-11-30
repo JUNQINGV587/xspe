@@ -1,7 +1,7 @@
 # Cell PPU integer ISA: forms, fields, semantics
 
 From the PowerPC books (PowerISA 2.02, Book I/II), the Cell BE handbook and the project's
-`src/ppu/*.lisp`. Bits are numbered **MSB-0** here, as the manuals do (bit 0 = most
+`src/isa/ppc/*.lisp`. Bits are numbered **MSB-0** here, as the manuals do (bit 0 = most
 significant of the 32-bit word); lisp-ps3's encoding strings list fields MSB first too.
 
 ## Contents
@@ -178,7 +178,7 @@ Opcode 0 is illegal (games sometimes execute zeroed memory: expect `+exc-illegal
 
 ## 10. Extended mnemonics
 
-The lisp-ps3 assembler (`src/ppu/asm.lisp`, `def-ppu-alias`) knows: `nop` (`ori 0,0,0`),
+The lisp-ps3 assembler (`src/isa/ppc/asm.lisp`, `def-ppu-alias`) knows: `nop` (`ori 0,0,0`),
 `li`/`lis` (`addi`/`addis` with RA = 0), `subi` (negated `addi`), `sub` (`subf` with the
 operands swapped), `mr` (`or ra,rs,rs`), `not` (`nor`), `slwi srwi clrlwi rotlwi`
 (`rlwinm`), `sldi srdi clrldi rotldi` (`rldicr`/`rldicl`), `mtlr mflr mtctr mfctr mtxer

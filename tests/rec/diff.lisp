@@ -11,7 +11,7 @@
 ;; integer instructions, forward conditional branches and sc.
 (in-package :lps3.rec)
 
-;; the HLE hooks, stubbed (src/hle defines the real ones)
+;; the HLE hooks, stubbed (src/sys/ps3/lv2 defines the real ones)
 (defun lv2-syscall (cpu)
   (declare (type ppu cpu))
   (setf (aref (ppu-gpr cpu) 3) (wrap 64 (+ (aref (ppu-gpr cpu) 3) 1000))))

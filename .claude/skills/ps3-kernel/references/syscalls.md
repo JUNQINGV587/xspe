@@ -1,7 +1,7 @@
 # LV2 system calls
 
 Numbers checked against RPCS3's syscall table (`rpcs3/Emu/Cell/lv2/lv2.cpp`, read as
-facts) and lisp-ps3's `src/hle` (`lv2.lisp`, `thread.lisp`, `sync.lisp`, `event.lisp`,
+facts) and lisp-ps3's `src/sys/ps3/lv2` (`lv2.lisp`, `thread.lisp`, `sync.lisp`, `event.lisp`,
 `timer.lisp`). Argument lists and
 struct layouts are from memory unless the project already implements them; those are
 marked *(unverified)*: confirm before encoding them.
@@ -37,7 +37,7 @@ marked *(unverified)*: confirm before encoding them.
 * Timeouts are u64 microseconds; 0 means wait forever.
 * PPU thread priorities: 0..3071, lower is more urgent; games typically use 1000..1500.
 
-## 2. Error codes (`src/hle/error.lisp`)
+## 2. Error codes (`src/sys/ps3/lv2/error.lisp`)
 
 `CELL_EAGAIN` 0x80010001 (resource temporarily unavailable, e.g. trywait on a busy
 object), `EINVAL` …02 (bad argument), `ENOSYS` …03, `ENOMEM` …04, `ESRCH` …05 (no such
@@ -243,7 +243,7 @@ and does not need the syscalls unless a game calls them itself.
 
 ## 12. In lisp-ps3
 
-Main (`src/hle/README.md`, "Coverage"): 1, 22, 41, 43..49, 52, 53, 56 (threads), 70..76
+Main (`src/sys/ps3/lv2/README.md`, "Coverage"): 1, 22, 41, 43..49, 52, 53, 56 (threads), 70..76
 (timers), 82, 83, 85..87, 118, 132, 139 (event flags), 90..94, 114 (semaphores), 95..99,
 111, 112 (lwmutex, lwcond), 100..110 (mutex, cond), 120..127 (rwlock), 128..131, 133..138,
 140 (event queues and ports), 141, 142, 144, 145, 147 (time), 348, 349, 352, 403. Known

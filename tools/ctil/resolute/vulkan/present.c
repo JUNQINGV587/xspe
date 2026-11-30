@@ -343,7 +343,7 @@ static int make_device(void)
 	if (P.family == nq)
 		return -1;
 	vkEnumerateDeviceExtensionProperties(P.pd, NULL, &next_n, ext);
-	/* the pipeline create info of src/target/vk/emit.lisp chains these */
+	/* the pipeline create info of src/isa/vk/emit.lisp chains these */
 	if (has_extension(ext, next_n, "VK_EXT_depth_clip_enable"))
 		names[next++] = "VK_EXT_depth_clip_enable";
 	if (has_extension(ext, next_n, "VK_EXT_provoking_vertex"))

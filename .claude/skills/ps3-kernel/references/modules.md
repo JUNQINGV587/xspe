@@ -1,6 +1,6 @@
 # Modules, NIDs, executables and boot
 
-Facts from lisp-ps3's `src/hle/nid.lisp`, `abi.lisp`, `src/loader/*.lisp` and README
+Facts from lisp-ps3's `src/sys/ps3/lv2/nid.lisp`, `abi.lisp`, `src/sys/ps3/loader/*.lisp` and README
 (which cite RPCS3's `PPUModule.cpp`, `sys_process.h`, `key_vault` as facts), plus public
 PS3 developer-wiki knowledge. *(unverified)* marks memory-only details.
 
@@ -97,7 +97,7 @@ segment type `0x700000A4` *(unverified)*). PRX loading is TODO in lisp-ps3.
 * The metadata header, section headers and section keys are **AES-128-CTR** with the
   metadata key/IV; each section is AES-128-CTR with its own key/IV, then possibly
   **zlib**. Debug SELFs (revision bit `0x8000`) are plain.
-* lisp-ps3: `src/loader/self.lisp`, `aes.lisp`, `inflate.lisp`, `keys.lisp` (key tables as
+* lisp-ps3: `src/sys/ps3/loader/self.lisp`, `aes.lisp`, `inflate.lisp`, `keys.lisp` (key tables as
   data from RPCS3's `key_vault`). The host interfaces supply the disc key
   (`host-disc-key`, `LPS3_DISC_KEY`) and licences (`host-npdrm-license`, `$LPS3_RAP_DIR`,
   `LPS3_KLICENSEE`). Section hashes (HMAC-SHA1) are not checked yet.
@@ -107,14 +107,14 @@ segment type `0x700000A4` *(unverified)*). PRX loading is TODO in lisp-ps3.
 * Disc layout: `PS3_DISC.SFB`, `PS3_GAME/PARAM.SFO`, `PS3_GAME/USRDIR/EBOOT.BIN`,
   `PS3_GAME/LICDIR/LIC.DAT`. Encrypted disc images alternate plain/encrypted regions per
   the region table in sectors 0..1; encrypted sectors are AES-128-CBC with the disc key and
-  the sector number as IV (`src/loader/iso.lisp`). A decrypted image keeps the table, so
+  the sector number as IV (`src/sys/ps3/loader/iso.lisp`). A decrypted image keeps the table, so
   the loader checks `LIC.DAT` and `EBOOT.BIN` contents to tell.
 * PARAM.SFO (PSF, **little-endian**): magic `"\0PSF"`, version, key and data table
   offsets, entry count; entries {key offset u16, format u16 (`0x0004` utf8-special,
   `0x0204` utf8, `0x0404` int32), length, max length, data offset}. Keys: `TITLE`,
   `TITLE_ID`, `CATEGORY` (`DG` disc game, `HG` HDD game, `GD` game data, `SD` save data),
   `APP_VER`, `VERSION`, `PS3_SYSTEM_VER`, `ATTRIBUTE`, `BOOTABLE`, `PARENTAL_LEVEL`,
-  `RESOLUTION`, `SOUND_FORMAT`. `src/loader/psf.lisp` reads it; mods-def adds a writer.
+  `RESOLUTION`, `SOUND_FORMAT`. `src/sys/ps3/loader/psf.lisp` reads it; mods-def adds a writer.
 * Mount points games use: `/dev_bdvd` (disc, `/dev_bdvd/PS3_GAME/USRDIR/...`),
   `/dev_hdd0/game/<TITLE_ID>/USRDIR` (installed data and patches),
   `/dev_hdd0/home/00000001/savedata/<dir>`, `/dev_hdd1` (system cache, via
@@ -124,7 +124,7 @@ segment type `0x700000A4` *(unverified)*). PRX loading is TODO in lisp-ps3.
 
 ## 7. Boot
 
-What LV2 + liblv2 do, and what `ldr-boot` (`src/loader/boot.lisp`) reproduces without
+What LV2 + liblv2 do, and what `ldr-boot` (`src/sys/ps3/loader/boot.lisp`) reproduces without
 liblv2.sprx:
 
 1. Read `EBOOT.BIN` (from the ISO: PARAM.SFO is shown first), decrypt the SELF to an ELF.

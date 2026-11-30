@@ -36,15 +36,15 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> lisp-ps3
 
 ```
 src/core     the shared vocabulary: types, bits, floats, vectors, memory, ISAs, host
-src/ppu      the PPU (PowerPC 64 + VMX) description
-src/spu      the SPU and MFC description
-src/rsx      the RSX (GPU): methods on the abstract graphics state, the FIFO
-src/target/spirv  host target SPIR-V: encodings and semantics (gen/ from the grammar)
-src/target/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
-src/target/vk     host target Vulkan as an ISA: commands, structs, the abstract
+src/isa/ppc      the PPU (PowerPC 64 + VMX) description
+src/isa/spu      the SPU and MFC description
+src/isa/rsx      the RSX (GPU): methods on the abstract graphics state, the FIFO
+src/isa/spirv  host target SPIR-V: encodings and semantics (gen/ from the grammar)
+src/isa/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
+src/isa/vk     host target Vulkan as an ISA: commands, structs, the abstract
                   graphics state the RSX is matched against (gen/ from vk.xml)
 src/present  the presenter: RSX frames as Vulkan commands, shown in a window or offscreen
-src/hle      the HLE firmware: LV2 syscalls and the sce libraries, by NID
+src/sys/ps3/lv2      the HLE firmware: LV2 syscalls and the sce libraries, by NID
 tools/ctil   the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/*gen   the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
 tests        ctest: reader, evaluator and description checked against ECL
@@ -52,7 +52,7 @@ cmake        cpmutil and the dependency glue
 ```
 
 Guest areas (what the PS3 is) live in `src/<area>`. Host targets (what the
-emulator translates to) live in `src/target/<area>`.
+emulator translates to) live in `src/isa/<isa>`.
 
 ```
 docs         this documentation

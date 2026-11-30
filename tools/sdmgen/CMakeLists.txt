@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# sdmgen: the Intel SDM, Volume 2 (pdftotext -layout of the PDF) -> src/target/x86/gen/*.lisp.
+# sdmgen: the Intel SDM, Volume 2 (pdftotext -layout of the PDF) -> src/isa/x86/gen/*.lisp.
 # Built only with -DLPS3_REGEN=ON, where cmake/deps.cmake provides the PDF and pdftotext.
 add_executable(sdmgen main.c util.c pages.c code.c forms.c lisp.c)
 target_compile_options(sdmgen PRIVATE -Wall -Wextra)
@@ -17,6 +17,6 @@ add_custom_target(sdm_text DEPENDS ${LPS3_SDM_TEXT})
 # rewrite the committed files (then review and commit them); the cut pages go to sdm.pages here, for reading
 add_custom_target(x86-regen
     COMMAND sdmgen --text ${LPS3_SDM_TEXT} --sha256 ${LPS3_SDM_SHA256} --pages ${CMAKE_CURRENT_BINARY_DIR}/sdm.pages
-        -o ${PROJECT_SOURCE_DIR}/src/target/x86/gen ${LPS3_SDM_OVERRIDES}
+        -o ${PROJECT_SOURCE_DIR}/src/isa/x86/gen ${LPS3_SDM_OVERRIDES}
     DEPENDS sdmgen ${LPS3_SDM_TEXT}
-    COMMENT "Regenerating src/target/x86/gen from the Intel SDM")
+    COMMENT "Regenerating src/isa/x86/gen from the Intel SDM")

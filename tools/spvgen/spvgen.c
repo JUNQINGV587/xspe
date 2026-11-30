@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* spvgen: the SPIR-V grammar (SPIRV-Headers' JSON) as Lisp forms for src/target/spirv/gen.
+/* spvgen: the SPIR-V grammar (SPIRV-Headers' JSON) as Lisp forms for src/isa/spirv/gen.
 
    spvgen -v VERSION -o DIR CORE.json [GLSL.json]
 
@@ -9,7 +9,7 @@
    instructions). VERSION names the SPIRV-Headers revision in the headers.
 
    The output is a list of macro calls (spv-kind, spv-inst, spv-ext-inst; see
-   src/target/spirv/grammar.lisp) that register the grammar at compile time. It
+   src/isa/spirv/grammar.lisp) that register the grammar at compile time. It
    depends only on the input, so a rerun gives identical bytes. Names are kept
    as strings: the grammar spells some as Lisp potential numbers ("1D"). */
 #include <ctype.h>

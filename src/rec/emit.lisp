@@ -5,7 +5,7 @@
 ;;;; isel plans call these to place guest registers in host registers, and
 ;;;; the translator (run.lisp) calls them for the trampolines and for the
 ;;;; guest instructions that have no plan. Every byte goes through x86-emit
-;;;; or x86-emit-mem (src/target/x86/enc.lisp), from the forms' encodings.
+;;;; or x86-emit-mem (src/isa/x86/enc.lisp), from the forms' encodings.
 ;;;;
 ;;;; What the guest provides (ppu.lisp): (rec-gpr-off g), (rec-pc-off),
 ;;;; (rec-npc-off): offsets in its state struct; (rec-step-address): its

@@ -4,7 +4,7 @@ The RSX has an NV40-generation vertex engine and fragment engine with different
 instruction formats. Neither is decoded on main yet: lisp-ps3 records program
 *identities* in the abstract state (`program vertex` = upload count and start slot,
 `program fragment` = guest address) and plans to decode both to SPIR-V, emitted at run
-time through the `src/target/spirv` description. Facts here come from public NV40
+time through the `src/isa/spirv` description. Facts here come from public NV40
 documentation, the open-source nouveau/RPCS3 decoders (read as facts) and memory; the
 bit-level layouts are marked *(unverified)* and must be confirmed against
 `rpcs3/Emu/RSX/Program/RSXVertexProgram.h` / `RSXFragmentProgram.h` (facts only, never
@@ -122,14 +122,14 @@ formats; `KIL` discards; `IFE`/`LOOP`/`REP`/`CAL` give structured flow.
 
 ## 6. Writing the decoder in lisp-ps3
 
-The project's direction (docs/isel.md, src/rsx/README.md): decode the microcode into
+The project's direction (docs/isel.md, src/isa/rsx/README.md): decode the microcode into
 SPIR-V by matching, as the SPU's code is. In practice:
 
 * Describe the instruction formats with the core ISA machinery (`defisa` / `definsn` with
   encoding strings, `src/core/isa.lisp`) in a new RSX program area (keep names ≤ 8
-  characters, e.g. `src/rsx/vp.lisp`, `src/rsx/fp.lisp`), with semantics in the core
+  characters, e.g. `src/isa/rsx/vp.lisp`, `src/isa/rsx/fp.lisp`), with semantics in the core
   vocabulary (`vmap`, `lane`, `f32-bits`, ...) so the matcher can tile them with SPIR-V
-  operations described in `src/target/spirv`.
+  operations described in `src/isa/spirv`.
 * The halfword swap and the inline constant skip belong in the fragment decoder's fetch,
   not in the instruction semantics.
 * Test every instruction's semantics on random inputs against the SPIR-V plan, in ECL

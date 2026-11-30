@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# costgen: ucas's cost models -> src/target/x86/cost/*.lisp, src/target/spirv/cost/gt1030.lisp.
+# costgen: ucas's cost models -> src/isa/x86/cost/*.lisp, src/isa/spirv/cost/gt1030.lisp.
 # Built only with -DLPS3_REGEN=ON -DLPS3_UCAS_DIR=<a ucas checkout>: it compiles ucas's
 # src/x86data.c in and reads src/parse.c, src/model.c and tests/gt1030/results (docs/cost.md).
 set(LPS3_UCAS_SRC ${LPS3_UCAS_DIR}/src)
@@ -26,6 +26,6 @@ set(LPS3_COSTGEN_ARGS -u ${LPS3_UCAS_DIR} -c ${LPS3_UCAS_COMMIT} CACHE INTERNAL 
 
 # rewrite the committed files (then review and commit them)
 add_custom_target(cost_gen
-    COMMAND costgen ${LPS3_COSTGEN_ARGS} --x86 ${PROJECT_SOURCE_DIR}/src/target/x86/cost
-        --spirv ${PROJECT_SOURCE_DIR}/src/target/spirv/cost
+    COMMAND costgen ${LPS3_COSTGEN_ARGS} --x86 ${PROJECT_SOURCE_DIR}/src/isa/x86/cost
+        --spirv ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost
     COMMENT "Regenerating the cost models from ucas ${LPS3_UCAS_COMMIT}")

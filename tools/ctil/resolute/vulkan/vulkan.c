@@ -3,7 +3,7 @@
  *
  * Each host function converts its integer arguments back to Vulkan's types
  * and calls the command. The structs behind the pointers were laid out by
- * the description with the host ABI's layout (src/target/vk/layout.lisp,
+ * the description with the host ABI's layout (src/isa/vk/layout.lisp,
  * checked by the vk_layout test), so they are passed as they are.
  * Extension commands go through vkGetDeviceProcAddr on LPS3_VK_DEVICE (the
  * device layer's device, present.c); core ones through the loader.

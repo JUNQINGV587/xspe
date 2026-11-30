@@ -69,7 +69,7 @@ role is a one-line change; build-time checks keep the roles apart and keep `rsp`
 | Register | Role |
 |---|---|
 | `r9` | guest memory: the unix resolute maps the 4 GiB effective address space flat, so its base is a one-level page table; a guest access at `a` is `[r9 + (wrap 32 a)]` |
-| `r10` | the runtime context: the PPU state struct (`src/ppu/state.lisp`) |
+| `r10` | the runtime context: the PPU state struct (`src/isa/ppc/state.lisp`) |
 | `r11`–`r15` | the block's hot guest GPRs |
 | `xmm0` | pinned scratch for forms that need a fixed vector operand |
 | `xmm1`–`xmm15` | hot guest vector registers (VMX/FPR; no emitter uses them yet) |
@@ -143,7 +143,7 @@ and it is how the C, whose blocks are real x86-64, is checked against ECL.
   block fits in what is left of `max`, and steps the interpreter otherwise.
 * `(rec-run-one cpu stop max)` runs one block (or one instruction).
 * The HLE scheduler's `sched-slice` runs ordinary instructions through
-  `sched-step` (`src/hle/sched.lisp`: one `ppu-step`). When `src/hle` is in the
+  `sched-step` (`src/sys/ps3/lv2/sched.lisp`: one `ppu-step`). When `src/sys/ps3/lv2` is in the
   build, `src/rec` redefines it to run a block within the slice's budget;
   `*rec-enabled*` 0 keeps the interpreter.
 

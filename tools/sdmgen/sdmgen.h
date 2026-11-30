@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* sdmgen: the x86-64 description (the Lisp of src/target/x86/gen) from the Intel SDM, Volume 2.
+/* sdmgen: the x86-64 description (the Lisp of src/isa/x86/gen) from the Intel SDM, Volume 2.
 
    pages.c cuts the instruction pages out of `pdftotext -layout` text, with the override pages (the .sdm files of tools/sdmgen/sdm)
    in place of what the manual gets wrong; code.c parses an Operation section's pseudocode; forms.c reads each opcode
    table row into an instruction form (encoding and operands); lisp.c transliterates the pseudocode of each form into
-   the core vocabulary (docs/lisp.md) and writes the defx86 forms (src/target/x86/README.md).
+   the core vocabulary (docs/lisp.md) and writes the defx86 forms (src/isa/x86/README.md).
 
    pages.c and code.c are ported from ScarletNX's tools/sailgen (sdm.c, sdm_code.c; GPL-3.0-or-later, same author),
    which ported vibe86's tools/sdm/extract.py and tools/ucc/sdm.py. */

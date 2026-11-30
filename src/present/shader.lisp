@@ -3,7 +3,7 @@
 ;;;;
 ;;;; Until the RSX's vertex and fragment programs are translated, every draw
 ;;;; uses one fixed pair, written with the SPIR-V module builder of
-;;;; src/target/spirv (emit.lisp):
+;;;; src/isa/spirv (emit.lisp):
 ;;;;
 ;;;;   vertex    location 0 (RSX array 0, the position) goes to Position as
 ;;;;             it is: the arrays are taken to hold clip coordinates

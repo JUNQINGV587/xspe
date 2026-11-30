@@ -5,7 +5,7 @@
 ;;;; guest operation, so it needs a price for every host instruction form.
 ;;;; A cost model prices the instruction classes of one host ISA on one
 ;;;; machine; each target maps its own forms to classes (x86-form-cost in
-;;;; src/target/x86/cost.lisp, spv-op-cost in src/target/spirv/cost.lisp).
+;;;; src/isa/x86/cost.lisp, spv-op-cost in src/isa/spirv/cost.lisp).
 ;;;; The models are generated from ucas (tools/costgen, docs/cost.md), and the
 ;;;; build loads one per ISA (LPS3_COST_CPU, LPS3_COST_GPU), which is the one
 ;;;; *COST-CPU* / *COST-GPU* name.

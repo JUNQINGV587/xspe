@@ -1,6 +1,6 @@
 # RSX formats: surfaces, textures, remap, swizzle, tiling, zcull, vertex attributes
 
-Facts from the project (`src/rsx/defrsx.lisp`, `nv4097.lisp`) and RPCS3's
+Facts from the project (`src/isa/rsx/defrsx.lisp`, `nv4097.lisp`) and RPCS3's
 `gcm_enums.h` / `RSXTexture.cpp` (read as facts, never copied). *(unverified)* marks
 memory-only details.
 

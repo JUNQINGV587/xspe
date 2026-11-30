@@ -6,7 +6,7 @@
 ;;;; blocks) is guest-neutral.
 ;;;;
 ;;;; (rec-run cpu stop max) is a drop-in for (ppu-run cpu stop max)
-;;;; (src/ppu/exec.lisp), with the same contract: run until pc = STOP, an
+;;;; (src/isa/ppc/exec.lisp), with the same contract: run until pc = STOP, an
 ;;;; exception is pending, or MAX instructions ran; -> the number run. It
 ;;;; runs recompiled blocks where that keeps the contract (STOP is not inside
 ;;;; the block, the block fits in what is left of MAX) and steps the
@@ -144,7 +144,7 @@
 (defparameter *rec-enabled* 1 "0: the scheduler interprets, as without src/rec")
 
 ;; when the HLE is part of the build, its scheduler's step (sched-step, in
-;; src/hle/sched.lisp: the ordinary instructions at pc) runs a block
+;; src/sys/ps3/lv2/sched.lisp: the ordinary instructions at pc) runs a block
 (defmacro define-sched-step ()
   (let ((name (and (find-package :lps3.hle) (find-symbol "SCHED-STEP" :lps3.hle))))
     (when name

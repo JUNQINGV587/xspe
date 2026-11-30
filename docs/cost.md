@@ -6,8 +6,8 @@ class on one machine. The build loads one model per host ISA:
 
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
-| `LPS3_COST_CPU` | `znver4` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/target/x86/cost/<model>.lisp` |
-| `LPS3_COST_GPU` | `gt1030` | `gt1030` | `src/target/spirv/cost/<model>.lisp` |
+| `LPS3_COST_CPU` | `znver4` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
+| `LPS3_COST_GPU` | `gt1030` | `gt1030` | `src/isa/spirv/cost/<model>.lisp` |
 
 ```sh
 cmake -S . -B build -G Ninja -DLPS3_COST_CPU=znver2
@@ -79,7 +79,7 @@ Each target maps its own forms onto classes:
 (spv-op-cost "OpUDiv" 'u32 :const t)       ; -> idivk, a division by a constant
 ```
 
-* **x86** (`src/target/x86/cost.lisp`): ucas has no mnemonic-to-class table,
+* **x86** (`src/isa/x86/cost.lisp`): ucas has no mnemonic-to-class table,
   only each class's description. The table `*x86-form-classes*` is
   lisp-ps3's own. `x86-mnemonic-source` separates the mnemonics that ucas's
   description names from the ones placed here. Operand rules refine the
@@ -89,7 +89,7 @@ Each target maps its own forms onto classes:
   throughput on Zen 4, which is dear on purpose. A form that the model's core
   cannot run (a class it lacks, or a CPUID feature missing from its
   `:features`) has no entry.
-* **SPIR-V** (`src/target/spirv/cost.lisp`): the class is ucas's own,
+* **SPIR-V** (`src/isa/spirv/cost.lisp`): the class is ucas's own,
   transliterated from `cost_class()` in ucas's `src/spirv.c`. The price is
   the class's cost, times the factor (3 for `Length`, 2 for a clamp), times
   the result's component count, times `f64` for a 64-bit float. ucas prices

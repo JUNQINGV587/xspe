@@ -3,7 +3,7 @@
    VEX fields, opcode, ModRM, immediates) and its operands (class, width, how each is encoded, read or written).
    Ported in part from ScarletNX's tools/sailgen/isel.c (parse_opcode, operand_kind, forms_of), widened to the SSE and
    AVX forms and to the operands the description models. A row this can't read is a skip, with why, which main.c
-   writes into the unread list (src/target/x86/gen/unread.lisp) */
+   writes into the unread list (src/isa/x86/gen/unread.lisp) */
 #include "sdmgen.h"
 #include <stdlib.h>
 #include <string.h>

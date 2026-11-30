@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* vkgen: the Vulkan registry (vk.xml) as Lisp forms for src/target/vk/gen.
+/* vkgen: the Vulkan registry (vk.xml) as Lisp forms for src/isa/vk/gen.
 
    vkgen -v VERSION -o DIR vk.xml
 
@@ -13,7 +13,7 @@
      DIR/cmds.lisp     commands: result, parameters, queues, tasks, codes
      DIR/dynstate.lisp the registry's dynamic states and their commands
 
-   The output is a list of macro calls (src/target/vk/registry.lisp) that
+   The output is a list of macro calls (src/isa/vk/registry.lisp) that
    register the registry at compile time. It depends only on the input, so a
    rerun gives identical bytes. Names stay strings, as the registry spells
    them. Element order is the registry's. */

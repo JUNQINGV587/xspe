@@ -18,13 +18,13 @@
   `cost_regen`, which also needs `-DLPS3_UCAS_DIR`) is checked against its generator when
   the inputs are available (`-DLPS3_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).
-* **PS3 autotests** (`tests/auto/`, label `auto`) boot the prebuilt programs
+* **PS3 autotests** (`tests/sys/ps3/auto/`, label `auto`) boot the prebuilt programs
   of a [ps3autotests](https://github.com/AlexAltea/ps3autotests) checkout
   (`-DLPS3_AUTOTESTS=<dir>`, default `~/ps3autotests`, skipped when absent)
   in ECL through the loader and the HLE, and compare their TTY output or
   `/app_home/output.txt` with the `.expected` of a real PS3, as its
   `run-tests.py` does. `auto_fasl` compiles the description once for all of
   them. A run leaves `log.txt`, `tty.log`, the files written (`fs/`) and,
-  on a mismatch, `got.txt` in `build/tests/auto/<name>/`; `LPS3_TRACE=1`
+  on a mismatch, `got.txt` in `build/tests/sys/ps3/auto/<name>/`; `LPS3_TRACE=1`
   logs every syscall. Known failures are listed, with the reason, in
-  `tests/auto/tests.cmake`.
+  `tests/sys/ps3/auto/tests.cmake`.

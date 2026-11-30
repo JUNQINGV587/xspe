@@ -6,9 +6,9 @@ described in the same Lisp vocabulary, and ctil derives the selection.
 
 | Guest | Host | Host description |
 |---|---|---|
-| PPU (PowerPC 64, VMX) | x86-64 | `src/target/x86`, scraped from the Intel SDM, Vol. 2 |
-| SPU | SPIR-V (compute) | `src/target/spirv`, from the SPIR-V grammar plus semantics |
-| RSX (`src/rsx`: methods as effects on the same state) | Vulkan | `src/target/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) |
+| PPU (PowerPC 64, VMX) | x86-64 | `src/isa/x86`, scraped from the Intel SDM, Vol. 2 |
+| SPU | SPIR-V (compute) | `src/isa/spirv`, from the SPIR-V grammar plus semantics |
+| RSX (`src/isa/rsx`: methods as effects on the same state) | Vulkan | `src/isa/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) |
 
 The two pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body

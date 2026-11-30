@@ -6,7 +6,7 @@
 ;;;; numbers u32 (1-based, 0 none). The reference bodies stand for a device
 ;;;; that records nothing: fixed handles, counted images, pixels 0; with
 ;;;; *PRESENT-TRACE* they print each call, next to the Vulkan trace
-;;;; (*VK-TRACE*, src/target/vk/host.lisp).
+;;;; (*VK-TRACE*, src/isa/vk/host.lisp).
 
 (in-package :lps3.present)
 

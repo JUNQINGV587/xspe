@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
-# src/target/spirv/gen, src/target/x86/gen, src/target/vk/gen) is in the tree. LPS3_REGEN fetches the inputs so
+# src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen) is in the tree. LPS3_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
 option(LPS3_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry) and test the generated Lisp" OFF)
@@ -19,7 +19,7 @@ if(LPS3_REGEN)
 
     # The Intel SDM, Volume 2: a PDF, not a source tree. It lives in the package cache at
     # <cache>/<package>/<version>/<file of the url> (as ScarletNX keeps it), downloaded where it is missing and checked
-    # against cpmfile.json's SHA-512; its SHA-256 goes into the headers of src/target/x86/gen.
+    # against cpmfile.json's SHA-512; its SHA-256 goes into the headers of src/isa/x86/gen.
     file(READ "${PROJECT_SOURCE_DIR}/cpmfile.json" lps3_cpm_json)
     string(JSON lps3_sdm_url GET "${lps3_cpm_json}" intel-sdm-vol2 url)
     string(JSON lps3_sdm_version GET "${lps3_cpm_json}" intel-sdm-vol2 version)

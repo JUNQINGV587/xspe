@@ -1,5 +1,5 @@
 # RCL/RCR/ROL/ROR—Rotate -- override
-# Errata S-1 to S-4 (src/target/x86/README.md), each a line of the manual's text mended and nothing else:
+# Errata S-1 to S-4 (src/isa/x86/README.md), each a line of the manual's text mended and nothing else:
 # S-1  the page's Operation is the four instructions' code one after another, told apart only by comments
 #      ('(* ROR Instruction Operation *)'), so read as written every form runs all four: each is under
 #      'IF instruction is ...' here;

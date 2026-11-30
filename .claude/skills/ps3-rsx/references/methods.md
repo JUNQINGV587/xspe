@@ -1,9 +1,9 @@
 # RSX methods: addresses, arguments, state groups
 
 Byte addresses in the 64 KiB method space. "Arrayed" methods are written `base +
-stride·i`. Names are the GCM spellings that `src/rsx/*.lisp` uses; grep them there to see
+stride·i`. Names are the GCM spellings that `src/isa/rsx/*.lisp` uses; grep them there to see
 which already have semantics (93 of 210 named NV4097 methods on main) and which are only
-registers. Addresses were checked against `src/rsx/*.lisp` and RPCS3's `gcm_enums.h`
+registers. Addresses were checked against `src/isa/rsx/*.lisp` and RPCS3's `gcm_enums.h`
 (facts only). Argument layouts marked *(unverified)* are from memory.
 
 ## Contents

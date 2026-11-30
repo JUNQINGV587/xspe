@@ -157,7 +157,7 @@
   one-minus-constant-color constant-alpha one-minus-constant-alpha src-alpha-saturate
   src1-color one-minus-src1-color src1-alpha one-minus-src1-alpha)
 (defgfxenum blend-op add subtract reverse-subtract min max
-  add-signed reverse-add-signed reverse-subtract-signed) ; the RSX's: (x - 0.5) terms, see src/rsx
+  add-signed reverse-add-signed reverse-subtract-signed) ; the RSX's: (x - 0.5) terms, see src/isa/rsx
 (defgfxenum shade-model smooth flat)                    ; RSX; Vulkan: flat interpolation in the shader
 (defgfxenum logic-op clear and and-reverse copy and-inverted no-op xor or nor equivalent invert
   or-reverse copy-inverted or-inverted nand set)
