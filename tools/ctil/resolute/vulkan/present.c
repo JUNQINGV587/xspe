@@ -14,6 +14,14 @@
  * and within frames; a frame ends with the shown image blitted out and put
  * back. One frame is in flight: frame_begin waits for the last one.
  *
+ * Textures (src/present/texture.lisp): sampled images with levels and
+ * layers (cube faces, 3D slices) filled from the upload buffer, and a
+ * write-back buffer that images are copied into for the description to
+ * store in guest memory. Every image's layout is tracked; host_vkp_image_use
+ * moves it to what it is used as next (attachment, sampled, transfer).
+ * The pipeline layout's set 0 is the texture set: 20 combined image
+ * samplers, pushed per draw (VK_KHR_push_descriptor).
+ *
  * Environment: KIT_VK_DEVICE=<n> (CTIL_ENV) picks a physical device (default: the
  * first discrete GPU); KIT_PRESENT_DUMP=<dir> writes every headless frame
  * as <dir>/frame-NNNNN.ppm.
@@ -33,8 +41,10 @@
 
 extern VkDevice CTIL_N(vk_device);    /* vulkan.c: extension commands are looked up through it */
 
-#define MAX_IMAGES 64
-#define UPLOAD_SIZE (16u << 20)
+#define MAX_IMAGES 1024
+#define UPLOAD_SIZE (64u << 20)
+#define WRITEBACK_SIZE (16u << 20)
+#define TEXTURE_BINDINGS 20
 
 struct target {
 	VkImage image;
@@ -42,6 +52,7 @@ struct target {
 	VkDeviceMemory mem;
 	uint32_t width, height, format, depth;
 	VkImageLayout layout;
+	uint32_t extent, layers, levels, flags;  /* textures: depth (3D), layers, levels, host_vkp_texture flags */
 };
 
 static struct {
@@ -71,6 +82,12 @@ static struct {
 	/* render targets, the upload buffer, the empty pipeline layout */
 	struct target img[MAX_IMAGES];
 	uint32_t nimg;
+	/* textures: the write-back buffer, the texture set layout */
+	VkBuffer wb_buf;
+	VkDeviceMemory wb_mem;
+	uint8_t *wb_ptr;
+	VkDescriptorSetLayout tex_layout;
+	int push_descriptor, custom_border;
 	VkBuffer up_buf;
 	VkDeviceMemory up_mem;
 	uint8_t *up_ptr;
@@ -166,8 +183,8 @@ static void barrier(VkCommandBuffer cb, VkImage image, uint32_t format, VkImageL
 	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	b.image = image;
 	b.subresourceRange.aspectMask = aspects(format);
-	b.subresourceRange.levelCount = 1;
-	b.subresourceRange.layerCount = 1;
+	b.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
+	b.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
 	vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0,
 		NULL, 0, NULL, 1, &b);
 }
@@ -318,7 +335,7 @@ static int make_device(void)
 	uint32_t nq = 16, i, next = 0;
 	VkExtensionProperties ext[512];
 	uint32_t next_n = 512;
-	const char *names[8];
+	const char *names[12];
 	float prio = 1.0f;
 	VkDeviceQueueCreateInfo qi;
 	VkDeviceCreateInfo di;
@@ -326,6 +343,8 @@ static int make_device(void)
 	VkPhysicalDeviceVulkan13Features f13;
 	VkPhysicalDeviceDepthClipEnableFeaturesEXT clip;
 	VkPhysicalDeviceColorWriteEnableFeaturesEXT cw;
+	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
+	VkPhysicalDeviceFeatures supported;
 	VkPhysicalDeviceFeatures2 f2;
 	VkResult r;
 
@@ -356,6 +375,13 @@ static int make_device(void)
 		names[next++] = "VK_EXT_line_rasterization";
 	if (P.window)
 		names[next++] = "VK_KHR_swapchain";
+	/* textures: pushed descriptors, custom border colours */
+	P.push_descriptor = has_extension(ext, next_n, "VK_KHR_push_descriptor");
+	if (P.push_descriptor)
+		names[next++] = "VK_KHR_push_descriptor";
+	P.custom_border = has_extension(ext, next_n, "VK_EXT_custom_border_color");
+	if (P.custom_border)
+		names[next++] = "VK_EXT_custom_border_color";
 
 	memset(&qi, 0, sizeof qi);
 	qi.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -385,6 +411,10 @@ static int make_device(void)
 	f2.features.depthClamp = VK_TRUE;
 	f2.features.depthBounds = VK_TRUE;
 	f2.features.logicOp = VK_TRUE;
+	vkGetPhysicalDeviceFeatures(P.pd, &supported);
+	f2.features.samplerAnisotropy = supported.samplerAnisotropy;
+	f2.features.textureCompressionBC = supported.textureCompressionBC;
+	f12.samplerMirrorClampToEdge = VK_TRUE;
 	if (!has_extension(ext, next_n, "VK_EXT_depth_clip_enable"))
 		f13.pNext = has_extension(ext, next_n, "VK_EXT_color_write_enable") ? (void *)&cw : NULL;
 	else if (!has_extension(ext, next_n, "VK_EXT_color_write_enable"))
@@ -392,6 +422,14 @@ static int make_device(void)
 	memset(&di, 0, sizeof di);
 	di.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 	di.pNext = &f2;
+	if (P.custom_border) {
+		memset(&cb, 0, sizeof cb);
+		cb.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT;
+		cb.customBorderColors = VK_TRUE;
+		cb.customBorderColorWithoutFormat = VK_TRUE;
+		cb.pNext = f2.pNext;
+		f2.pNext = &cb;
+	}
 	di.queueCreateInfoCount = 1;
 	di.pQueueCreateInfos = &qi;
 	di.enabledExtensionCount = next;
@@ -457,6 +495,29 @@ static int make_swapchain(void)
 	return 0;
 }
 #endif
+
+/* set 0 of the pipeline layout: TEXTURE_BINDINGS combined image samplers, pushed */
+static int make_texture_set_layout(void)
+{
+	VkDescriptorSetLayoutBinding b[TEXTURE_BINDINGS];
+	VkDescriptorSetLayoutCreateInfo ci;
+	uint32_t i;
+	if (!P.push_descriptor)
+		return -1;
+	memset(b, 0, sizeof b);
+	for (i = 0; i < TEXTURE_BINDINGS; i++) {
+		b[i].binding = i;
+		b[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		b[i].descriptorCount = 1;
+		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+	}
+	memset(&ci, 0, sizeof ci);
+	ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	ci.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+	ci.bindingCount = TEXTURE_BINDINGS;
+	ci.pBindings = b;
+	return vkCreateDescriptorSetLayout(P.dev, &ci, NULL, &P.tex_layout) == VK_SUCCESS ? 0 : -1;
+}
 
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 {
@@ -530,9 +591,16 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	vkCreateFence(P.dev, &fi, NULL, &P.fence);
 	memset(&li, 0, sizeof li);
 	li.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	if (make_texture_set_layout() == 0) {
+		li.setLayoutCount = 1;              /* set 0: textures (src/present/texture.lisp) */
+		li.pSetLayouts = &P.tex_layout;
+	}
 	vkCreatePipelineLayout(P.dev, &li, NULL, &P.layout);
-	if (make_buffer(UPLOAD_SIZE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+	if (make_buffer(UPLOAD_SIZE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+			    VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 		    &P.up_buf, &P.up_mem, &P.up_ptr))
+		return -1;
+	if (make_buffer(WRITEBACK_SIZE, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &P.wb_buf, &P.wb_mem, &P.wb_ptr))
 		return -1;
 #ifdef CTIL_HAVE_SDL3
 	if (P.window) {
@@ -574,7 +642,11 @@ void CTIL_N(host_vkp_close)(void)
 	}
 	vkDestroyBuffer(P.dev, P.up_buf, NULL);
 	vkFreeMemory(P.dev, P.up_mem, NULL);
+	vkDestroyBuffer(P.dev, P.wb_buf, NULL);
+	vkFreeMemory(P.dev, P.wb_mem, NULL);
 	vkDestroyPipelineLayout(P.dev, P.layout, NULL);
+	if (P.tex_layout)
+		vkDestroyDescriptorSetLayout(P.dev, P.tex_layout, NULL);
 	vkDestroyFence(P.dev, P.fence, NULL);
 	vkDestroyCommandPool(P.dev, P.pool, NULL);
 #ifdef CTIL_HAVE_SDL3
@@ -617,15 +689,27 @@ int32_t CTIL_N(host_vkp_poll)(void)
 
 /* ---- render targets ---------------------------------------------------------------------- */
 
+/* the first free image slot (a freed texture's), or the next new one */
+static uint32_t free_slot(void)
+{
+	uint32_t i;
+	for (i = 0; i < P.nimg; i++)
+		if (!P.img[i].image)
+			return i;
+	return P.nimg;
+}
+
 uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format)
 {
 	struct target *t;
 	VkCommandBuffer cb;
 	VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	if (!P.open || P.nimg >= MAX_IMAGES || width == 0 || height == 0)
+	uint32_t slot = free_slot();
+	if (!P.open || slot >= MAX_IMAGES || width == 0 || height == 0)
 		return 0;
+	usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 	usage |= is_depth(format) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-	t = &P.img[P.nimg];
+	t = &P.img[slot];
 	if (make_image(t, width, height, format, usage)) {
 		destroy_image(t);
 		return 0;
@@ -638,7 +722,10 @@ uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format
 		one_shot_end(cb);
 	}
 	t->layout = attachment_layout(format);
-	return ++P.nimg;
+	t->layers = t->levels = t->extent = 1;
+	if (slot == P.nimg)
+		P.nimg++;
+	return slot + 1;
 }
 
 uint64_t CTIL_N(host_vkp_image_view)(uint32_t image)
@@ -875,4 +962,205 @@ int32_t CTIL_N(host_vkp_dump)(const char *path)
 		fwrite(P.read_ptr + (size_t)i * 4, 1, 3, f);
 	fclose(f);
 	return 0;
+}
+
+/* ---- textures (src/present/texture.lisp) ------------------------------------------------------ */
+
+extern uint8_t *CTIL_N(mem);    /* guest memory (the unix resolute) */
+
+/* FLAGS: bit 0 cube (6 layers per cube), bit 1 3D, bit 2 a view may use another format of the
+   same size (sRGB) -> the image number, 0 on failure. The image starts UNDEFINED. */
+uint32_t CTIL_N(host_vkp_texture)(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers,
+	uint32_t levels, uint32_t format, uint32_t flags)
+{
+	VkImageCreateInfo ii;
+	VkMemoryRequirements req;
+	struct target *t;
+	uint32_t slot = free_slot();
+	if (!P.open || slot >= MAX_IMAGES || width == 0 || height == 0)
+		return 0;
+	t = &P.img[slot];
+	memset(t, 0, sizeof *t);
+	memset(&ii, 0, sizeof ii);
+	ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	ii.flags = ((flags & 1) ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0) |
+		   ((flags & 4) ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT : 0);
+	ii.imageType = (flags & 2) ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
+	ii.format = (VkFormat)format;
+	ii.extent.width = width;
+	ii.extent.height = height;
+	ii.extent.depth = (flags & 2) ? depth : 1;
+	ii.mipLevels = levels ? levels : 1;
+	ii.arrayLayers = (flags & 2) ? 1 : (layers ? layers : 1);
+	ii.samples = VK_SAMPLE_COUNT_1_BIT;
+	ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+	ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	if (vkCreateImage(P.dev, &ii, NULL, &t->image) != VK_SUCCESS) {
+		memset(t, 0, sizeof *t);
+		return 0;
+	}
+	vkGetImageMemoryRequirements(P.dev, t->image, &req);
+	if (alloc_bind(&req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &t->mem)) {
+		destroy_image(t);
+		return 0;
+	}
+	vkBindImageMemory(P.dev, t->image, t->mem, 0);
+	t->width = width;
+	t->height = height;
+	t->format = format;
+	t->depth = (uint32_t)is_depth(format);
+	t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	t->extent = ii.extent.depth;
+	t->layers = ii.arrayLayers;
+	t->levels = ii.mipLevels;
+	t->flags = flags | 8;   /* bit 3: a texture */
+	if (slot == P.nimg)
+		P.nimg++;
+	return slot + 1;
+}
+
+/* forget IMAGE (a texture's; the frame being recorded may still use it: destroyed once it is done) */
+void CTIL_N(host_vkp_image_free)(uint32_t image)
+{
+	if (image == 0 || image > P.nimg || !P.img[image - 1].image)
+		return;
+	if (P.recording || P.submitted)
+		vkDeviceWaitIdle(P.dev);      /* TODO: a deferred-free list per frame */
+	destroy_image(&P.img[image - 1]);
+}
+
+uint64_t CTIL_N(host_vkp_image_handle)(uint32_t image)
+{
+	if (image == 0 || image > P.nimg)
+		return 0;
+	return (uint64_t)(uintptr_t)P.img[image - 1].image;
+}
+
+/* move IMAGE to what it is used as next, in the frame's commands: 0 attachment, 1 sampled,
+   2 transfer source, 3 transfer destination (outside a rendering) */
+void CTIL_N(host_vkp_image_use)(uint32_t image, uint32_t use)
+{
+	struct target *t;
+	VkImageLayout want;
+	if (image == 0 || image > P.nimg || !P.img[image - 1].image)
+		return;
+	t = &P.img[image - 1];
+	switch (use) {
+	case 0: want = attachment_layout(t->format); break;
+	case 1: want = t->depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+				: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; break;
+	case 2: want = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; break;
+	default: want = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; break;
+	}
+	if (want == t->layout)
+		return;
+	CTIL_N(host_vkp_frame_begin)();
+	barrier(P.cb, t->image, t->format, t->layout, want);
+	t->layout = want;
+}
+
+/* record a copy of the upload buffer at OFFSET (tightly packed rows) into LEVEL, LAYER (or the
+   3D level's DEPTH slices) of IMAGE; the image is moved to transfer destination first */
+void CTIL_N(host_vkp_texture_copy)(uint32_t image, uint32_t level, uint32_t layer, uint32_t width,
+	uint32_t height, uint32_t depth, uint32_t offset)
+{
+	struct target *t;
+	VkBufferImageCopy c;
+	if (image == 0 || image > P.nimg || !P.img[image - 1].image)
+		return;
+	t = &P.img[image - 1];
+	CTIL_N(host_vkp_image_use)(image, 3);
+	memset(&c, 0, sizeof c);
+	c.bufferOffset = offset;
+	c.imageSubresource.aspectMask = t->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+	c.imageSubresource.mipLevel = level;
+	c.imageSubresource.baseArrayLayer = layer;
+	c.imageSubresource.layerCount = 1;
+	c.imageExtent.width = width;
+	c.imageExtent.height = height;
+	c.imageExtent.depth = depth ? depth : 1;
+	vkCmdCopyBufferToImage(P.cb, P.up_buf, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+}
+
+static void swap_copy(uint8_t *to, const uint8_t *from, uint32_t bytes, uint32_t swap)
+{
+	uint32_t i, k;
+	if (swap < 2) {
+		memcpy(to, from, bytes);
+		return;
+	}
+	for (i = 0; i + swap <= bytes; i += swap)
+		for (k = 0; k < swap; k++)
+			to[i + k] = from[i + swap - 1 - k];
+}
+
+/* BYTES of guest memory at EA into the upload buffer at OFFSET, every SWAP bytes reversed (0, 1: none) */
+void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap)
+{
+	if ((uint64_t)offset + bytes > UPLOAD_SIZE || (uint64_t)ea + bytes > 0x100000000ull)
+		return;
+	swap_copy(P.up_ptr + offset, CTIL_N(mem) + ea, bytes, swap);
+}
+
+/* record a copy of WIDTH x HEIGHT texels of level 0, layer 0 of IMAGE (its depth aspect for a
+   depth image) to the write-back buffer at OFFSET -> 0, or -1 when it does not fit */
+int32_t CTIL_N(host_vkp_read_image)(uint32_t image, uint32_t width, uint32_t height, uint32_t offset,
+	uint32_t texel_bytes)
+{
+	struct target *t;
+	VkBufferImageCopy c;
+	VkImageLayout was;
+	if (image == 0 || image > P.nimg || !P.img[image - 1].image)
+		return -1;
+	if ((uint64_t)offset + (uint64_t)width * height * texel_bytes > WRITEBACK_SIZE)
+		return -1;
+	t = &P.img[image - 1];
+	was = t->layout;
+	CTIL_N(host_vkp_image_use)(image, 2);
+	memset(&c, 0, sizeof c);
+	c.bufferOffset = offset;
+	c.imageSubresource.aspectMask = t->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+	c.imageSubresource.layerCount = 1;
+	c.imageExtent.width = width;
+	c.imageExtent.height = height;
+	c.imageExtent.depth = 1;
+	vkCmdCopyImageToBuffer(P.cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, P.wb_buf, 1, &c);
+	barrier(P.cb, t->image, t->format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, was);
+	t->layout = was;
+	return 0;
+}
+
+/* wait until the GPU has run every submitted frame (the write-back buffer is then filled) */
+void CTIL_N(host_vkp_wait)(void)
+{
+	if (P.open && P.submitted) {
+		vkWaitForFences(P.dev, 1, &P.fence, VK_TRUE, UINT64_MAX);
+		vkResetFences(P.dev, 1, &P.fence);
+		P.submitted = 0;
+	}
+}
+
+/* BYTES of the write-back buffer at OFFSET into guest memory at EA, every SWAP bytes reversed */
+void CTIL_N(host_vkp_get_guest)(uint32_t ea, uint32_t offset, uint32_t bytes, uint32_t swap)
+{
+	if ((uint64_t)offset + bytes > WRITEBACK_SIZE || (uint64_t)ea + bytes > 0x100000000ull)
+		return;
+	swap_copy(CTIL_N(mem) + ea, P.wb_ptr + offset, bytes, swap);
+}
+
+/* a word of the write-back buffer (little-endian), BYTES 1, 2 or 4 */
+uint32_t CTIL_N(host_vkp_get)(uint32_t offset, uint32_t bytes)
+{
+	uint32_t v = 0;
+	if ((uint64_t)offset + bytes > WRITEBACK_SIZE || bytes > 4)
+		return 0;
+	memcpy(&v, P.wb_ptr + offset, bytes);
+	return v;
+}
+
+/* the texture set layout and whether descriptors can be pushed: 1 yes */
+int32_t CTIL_N(host_vkp_textures_ready)(void)
+{
+	return P.tex_layout != VK_NULL_HANDLE;
 }

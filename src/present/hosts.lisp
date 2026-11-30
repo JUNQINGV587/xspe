@@ -73,3 +73,65 @@
 (defhost host-vkp-dump ((path string)) s32
   (present-ref-trace "dump")
   0)
+
+;;; ---- textures and write-back (texture.lisp, surface.lisp) -----------------------------------------
+
+;; a sampled image: FLAGS bit 0 cube (LAYERS = 6 per cube), bit 1 3D (DEPTH
+;; slices), bit 2 views may use another format of its size (sRGB) -> its
+;; number (shared with the render targets), 0 on failure
+(defhost host-vkp-texture ((width u32) (height u32) (depth u32) (layers u32) (levels u32) (format u32)
+                           (flags u32)) u32
+  (setq *ref-images* (+ *ref-images* 1))
+  (present-ref-trace "texture" width height depth layers levels format flags)
+  *ref-images*)
+
+;; forget a texture's image
+(defhost host-vkp-image-free ((image u32)) nil
+  (present-ref-trace "image-free" image)
+  nil)
+
+;; the VkImage of an image number
+(defhost host-vkp-image-handle ((image u32)) u64
+  (+ #xB000 image))
+
+;; move an image to its next use, in the frame (outside a rendering): 0
+;; attachment, 1 sampled, 2 transfer source, 3 transfer destination
+(defhost host-vkp-image-use ((image u32) (use u32)) nil
+  (present-ref-trace "image-use" image use)
+  nil)
+
+;; copy the upload buffer at OFFSET (packed rows) into LEVEL and LAYER (or the
+;; DEPTH slices of a 3D level) of IMAGE
+(defhost host-vkp-texture-copy ((image u32) (level u32) (layer u32) (width u32) (height u32) (depth u32)
+                                (offset u32)) nil
+  (present-ref-trace "texture-copy" image level layer width height depth offset)
+  nil)
+
+;; BYTES of guest memory at EA into the upload buffer at OFFSET, every SWAP
+;; bytes reversed (0 or 1: as they are)
+(defhost host-vkp-put-guest ((offset u32) (ea u32) (bytes u32) (swap u32)) nil
+  (present-ref-trace "put-guest" offset ea bytes swap)
+  nil)
+
+;; copy level 0 of IMAGE (WIDTH x HEIGHT texels of TEXEL-BYTES; a depth
+;; image's depth aspect) to the write-back buffer at OFFSET -> 0, -1 if it
+;; does not fit
+(defhost host-vkp-read-image ((image u32) (width u32) (height u32) (offset u32) (texel-bytes u32)) s32
+  (present-ref-trace "read-image" image width height offset texel-bytes)
+  0)
+
+;; wait for the GPU to finish what was submitted: the write-back buffer is then filled
+(defhost host-vkp-wait () nil
+  (present-ref-trace "wait")
+  nil)
+
+;; BYTES of the write-back buffer at OFFSET into guest memory at EA, every SWAP bytes reversed
+(defhost host-vkp-get-guest ((ea u32) (offset u32) (bytes u32) (swap u32)) nil
+  (present-ref-trace "get-guest" ea offset bytes swap)
+  nil)
+
+;; a little-endian word of BYTES (1, 2, 4) of the write-back buffer
+(defhost host-vkp-get ((offset u32) (bytes u32)) u32 0)
+
+;; 1 when the device pushes texture descriptors (set 0 of the pipeline layout exists)
+(defhost host-vkp-textures-ready () s32 1)

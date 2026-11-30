@@ -175,6 +175,7 @@
     (when (or (= (pr-vs p) 0) (= (pr-fs p) 0))
       (host-vkp-close)
       (return-from present-open -3))
+    (texcache-reset *texcache*)
     (setf (pr-open p) 1)
     0))
 
@@ -187,6 +188,7 @@
         (host-vkp-frame-end 0))
       (dotimes (i (pr-pipe-count p))
         (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-handle p) i) 0))
+      (present-close-textures p)
       (host-vk-destroy-shader-module (pr-device p) (pr-vs p) 0)
       (host-vk-destroy-shader-module (pr-device p) (pr-fs p) 0)
       (host-vkp-close)
@@ -215,19 +217,15 @@
     (setf (pr-pass-open p) 0))
   nil)
 
-(defun present-depth-format-p (format)
-  (declare (type u32 format))
-  (or (= format (vk-value VK_FORMAT_D16_UNORM)) (= format (vk-value VK_FORMAT_D24_UNORM_S8_UINT))
-      (= format (vk-value VK_FORMAT_D32_SFLOAT)) (= format (vk-value VK_FORMAT_D32_SFLOAT_S8_UINT))))
-
 (defun present-target (p address width height format)
-  "the image of the surface at ADDRESS -> its number, 0 when it cannot be made"
+  "the image of the surface at ADDRESS, of surface format FORMAT (a guest format code) -> its
+   number, 0 when it cannot be made"
   (declare (type present p) (type u64 address) (type u32 width height format))
   (dotimes (i (pr-target-count p))
     (when (and (= (aref (pr-target-address p) i) address) (= (aref (pr-target-format p) i) format)
                (= (aref (pr-target-width p) i) width) (= (aref (pr-target-height p) i) height))
       (return-from present-target (aref (pr-target-image p) i))))
-  (let ((image (host-vkp-image width height format)))
+  (let ((image (host-vkp-image width height (present-surface-vk-format format))))
     (unless (= image 0)
       (let ((slot (if (< (pr-target-count p) (present-targets))
                       (prog1 (pr-target-count p) (setf (pr-target-count p) (+ (pr-target-count p) 1)))
@@ -267,10 +265,13 @@
       (unless (= (aref want i) (aref (pr-pass-color p) i)) (setq same 0)))
     (when (= same 0)
       (present-end-pass p)
+      (present-image-attach depth)
+      (dotimes (i 4) (present-image-attach (aref want i)))
       (setf (gfx-ref pg color-target count) n
             (gfx-ref pg depth-attachment view) (host-vkp-image-view depth)
-            (gfx-ref pg depth-target format) (if (= depth 0) 0 (gfx-ref g depth-target format))
-            (gfx-ref pg depth-target stencil-format) (if (= depth 0) 0 (gfx-ref g depth-target stencil-format))
+            (gfx-ref pg depth-target format) (if (= depth 0) 0 (present-surface-vk-format (gfx-ref g depth-target format)))
+            (gfx-ref pg depth-target stencil-format) (if (= depth 0) 0 (present-surface-vk-format
+                                                                         (gfx-ref g depth-target stencil-format)))
             (gfx-ref pg pass x) 0 (gfx-ref pg pass y) 0 (gfx-ref pg pass width) w (gfx-ref pg pass height) h
             (gfx-ref pg pass layers) 1)
       (dotimes (i 4)
@@ -385,38 +386,6 @@
     (setf (pr-upload p) (+ at (* 24 quads)))
     0))
 
-(defun present-upload-array (p rsx i last)
-  "vertices 0..LAST of RSX array I, little-endian per component, into the
-   upload buffer -> the offset, or #xFFFFFFFF when there is no room"
-  (declare (type present p) (type rsx rsx) (type u8 i) (type u32 last))
-  (let* ((g (rsx-gfx rsx))
-         (address (gfx-ref g vertex-buffer i address))
-         (stride (gfx-ref g vertex-binding i stride))
-         (unit (rsx-vertex-component-bytes rsx i))
-         (element (rsx-vertex-element-bytes rsx i))
-         (units (if (= unit 0) 0 (floor element unit)))
-         (vertices (if (= stride 0) 1 (+ last 1)))
-         (at (present-align p)))
-    (when (or (= unit 0) (> (+ at (* vertices (max stride element))) (pr-upload-size p)))
-      (return-from present-upload-array #xFFFFFFFF))
-    (dotimes (v vertices)
-      (dotimes (k units)
-        (let ((from (wrap 32 (+ address (* v stride) (* k unit)))) (to (+ at (* v stride) (* k unit))))
-          (case unit
-            (1 (host-vkp-put8 to (mem-read 8 from)))
-            (2 (host-vkp-put16 to (mem-read 16 from)))
-            (otherwise (host-vkp-put32 to (mem-read 32 from)))))))
-    (setf (pr-upload p) (+ at (* vertices (max stride element))))
-    at))
-
-(defun present-white (p)
-  "a vec4 of ones in the upload buffer -> its offset (array 3 when the RSX has none)"
-  (declare (type present p))
-  (let ((at (present-align p)))
-    (dotimes (k 4) (host-vkp-put32 (+ at (* 4 k)) #x3F800000))
-    (setf (pr-upload p) (+ at 16))
-    at))
-
 (defun present-pipeline (p gfx)
   "the pipeline of state GFX, from the cache or made -> its handle, 0 on failure"
   (declare (type present p) (type gfx gfx))
@@ -450,6 +419,9 @@
          (vertex-offset (max 0 (gfx-ref g draw vertex-offset)))
          (last 0) (indices 0) (index-count count))
     (declare (type u32 last indices index-count))
+    ;; textures first: uploads and layout changes end the rendering
+    (unless (or (= topology #xFF) (= count 0))
+      (present-prepare-textures p rsx))
     (when (or (= topology #xFF) (= count 0) (= (present-pass p rsx) 0)
               (= (gfx-ref g vertex-attribute 0 enable) 0) (= (gfx-ref g vertex-attribute 0 format) 0)
               (and (= (gfx-ref g vertex-attribute 3 enable) 1) (= (gfx-ref g vertex-attribute 3 format) 0))
@@ -469,34 +441,21 @@
            (unless (= (present-quad-indices p count first) 0)
              (return-from present-draw (present-skip p))))
           (t (setq last (+ first count -1))))
-    ;; vertex arrays 0 and 3
-    (let ((position (present-upload-array p rsx 0 last))
-          (color (if (= (gfx-ref g vertex-attribute 3 enable) 1)
-                     (present-upload-array p rsx 3 last)
-                     (present-white p))))
-      (when (or (= position #xFFFFFFFF) (= color #xFFFFFFFF))
+    ;; the pipeline state: the RSX's, with the placeholder shaders and their inputs
+    (present-copy-gfx pg g)
+    (progn
+      ;; texfmt: every vertex array (vertex.lisp), the targets' host formats (surface.lisp)
+      (unless (= (present-vertex-input p rsx pg last) 0)
         (return-from present-draw (present-skip p)))
-      ;; the pipeline state: the RSX's, with the placeholder shaders and their inputs
-      (present-copy-gfx pg g)
+      (dotimes (i 8)
+        (setf (gfx-ref pg color-target i format) (present-surface-vk-format (gfx-ref g color-target i format)))))
+    (progn
       (setf (gfx-ref pg program vertex) (pr-vs p) (gfx-ref pg program fragment) (pr-fs p)
             (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1
             (gfx-ref pg primitive topology) topology
-            (gfx-ref pg multisample samples) 1
-            (gfx-ref pg vertex-binding count) 4)
+            (gfx-ref pg multisample samples) 1)
       (when (or (= topology (gfx-code topology triangle-list)) (= topology (gfx-code topology line-list)))
         (setf (gfx-ref pg primitive restart) 0))          ; lists restart only with a feature
-      (dotimes (l 16)
-        (unless (or (= l 0) (= l 3))
-          (setf (gfx-ref pg vertex-attribute l enable) 0)))
-      (dotimes (b 4)
-        (setf (gfx-ref pg vertex-binding b input-rate) (gfx-code input-rate vertex)
-              (gfx-ref pg vertex-binding b divisor) 1))
-      (setf (gfx-ref pg vertex-attribute 0 binding) 0 (gfx-ref pg vertex-attribute 0 offset) 0
-            (gfx-ref pg vertex-attribute 3 enable) 1 (gfx-ref pg vertex-attribute 3 binding) 3
-            (gfx-ref pg vertex-attribute 3 offset) 0)
-      (when (= (gfx-ref g vertex-attribute 3 enable) 0)
-        (setf (gfx-ref pg vertex-attribute 3 format) (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)
-              (gfx-ref pg vertex-binding 3 stride) 0))
       (dotimes (i 4)
         (when (= (aref (pr-pass-color p) i) 0)
           (setf (gfx-ref pg color-target i format) 0)))
@@ -522,8 +481,9 @@
       (vk-emit-stencil-reference a cb 3 (gfx-ref g stencil-face 0 reference))
       (vk-emit-blend-constants a cb (gfx-ref g blend-constant r) (gfx-ref g blend-constant g)
                                (gfx-ref g blend-constant b) (gfx-ref g blend-constant a))
-      (vk-emit-vertex-buffer a cb 0 (pr-upload-buffer p) position)
-      (vk-emit-vertex-buffer a cb 3 (pr-upload-buffer p) color)
+      ;; texfmt: vertex buffers and textures (until the shader translation gives the mask: every unit)
+      (present-bind-vertex-buffers p)
+      (present-bind-textures p rsx #xFFFFF)
       (if (or indexed (= quads 1))
           (progn
             (vk-emit-index-buffer a cb (pr-upload-buffer p) indices (gfx-code index-type uint32))
@@ -536,26 +496,22 @@
 ;;; ---- flips ---------------------------------------------------------------------------------------
 
 (defun present-display-image (p rsx)
-  "the image the display buffer of the last flip is: a colour target at its address, 0 for none"
+  "the image the display buffer of the last flip is: the colour target at its address, or its
+   memory uploaded (a frame the CPU drew; surface.lisp), 0 for none"
   (declare (type present p) (type rsx rsx))
-  (let* ((b (ldb (byte 3 0) (rsx-flip-buffer rsx)))
-         (address (wrap 32 (+ (rsx-local-base rsx) (aref (rsx-display-offset rsx) b))))
-         (found 0))
-    (declare (type u32 found))
-    (dotimes (i (pr-target-count p))
-      (when (and (= (aref (pr-target-address p) i) address)
-                 (not (present-depth-format-p (aref (pr-target-format p) i))))
-        (setq found (aref (pr-target-image p) i))
-        (when (and (= (aref (pr-target-width p) i) (aref (rsx-display-width rsx) b))
-                   (= (aref (pr-target-height p) i) (aref (rsx-display-height rsx) b)))
-          (return))))
-    found))
+  (let ((slot (present-display-target p rsx)))
+    (if (= slot 0)
+        (present-cpu-display-image p rsx)
+        (aref (pr-target-image p) (- slot 1)))))
 
 (defun present-flip (p rsx)
   (declare (type present p) (type rsx rsx))
   (present-frame p)
   (present-end-pass p)
-  (host-vkp-frame-end (present-display-image p rsx))
+  (let* ((image (present-display-image p rsx))
+         (written (present-write-back-record p rsx)))         ; texfmt: the CPU sees the frame (surface.lisp)
+    (host-vkp-frame-end image)
+    (present-write-back-finish p rsx written))
   (setf (pr-cb p) 0 (pr-pipeline p) 0 (pr-frames p) (+ (pr-frames p) 1))
   (when (= (host-vkp-poll) 1)
     (setf (pr-quit p) 1))
