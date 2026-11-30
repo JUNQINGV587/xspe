@@ -115,7 +115,17 @@ they belong to.
   exec.lisp); coprocessor 0, the exception entry, the interrupt quirk of
   GTE commands (cop0r3k.lisp); the GTE's registers, every command's
   formulas, its saturation, FLAG and the UNR division table (gte.lisp);
-  the PS-X EXE header (tests/isa/mips/psexe.c).
+  the PS-X EXE header (tests/isa/mips/psexe.c). The PS1 machine
+  (src/sys/ps1, src/isa/psxgpu) relies on the chapters "Memory Map",
+  "I/O Map", "Interrupts", "DMA Channels", "Timers", "Graphics Processing
+  Unit (GPU)" (commands, rendering attributes, masking, wrapping, GPUSTAT,
+  GP1, timings, dithering), "Sound Processing Unit (SPU)" (ADPCM, pitch,
+  the Gaussian table, envelopes, voice flags, noise, transfers, IRQ),
+  "CDROM Drive" (ports, commands, responses, delays, stat, GetID, sector
+  delivery) and "CDROM Format", "Serial Interfaces (SIO)", "Controllers and
+  Memory Cards" (the pad's sequence), "Kernel (BIOS)" (the function tables,
+  memory map, events, threads, exceptions), "CDROM File Formats" (SYSTEM.CNF,
+  PS-X EXE), each cited where used (`docs/<chapter>.md` of the same commit).
 - **[EECORE]** Sony Computer Entertainment Inc. *EE Core Instruction Set
   Manual* (PlayStation 2 developer documentation). The R5900's own
   instructions (MULT with rd, MADD, pipeline 1, SA, LQ/SQ, MMI, COP0, the
@@ -316,7 +326,13 @@ code is never translated or copied. Cite the file and the commit.
   from `LPS3_XPS1EMU_DIR` and compare the R3000A and GTE descriptions with
   them on random cases (tests/isa/mips/gtediff.c, cpudiff.c). Where it
   differs from [PSXSPX] (tests/isa/mips/cpudiff.c lists it), the
-  description follows [PSXSPX].
+  description follows [PSXSPX]. Its GPU (`gpu.c`, `gpu_raster.c`,
+  `gpu_defer.c`) is likewise built by tests/isa/psxgpu/rastdiff.c
+  (psxgpu_rastdiff); its HLE BIOS (`hle.c`, after psx-spx and psxhlebios)
+  and its machine (bus, timers, CD-ROM, video timing) were read for
+  behaviour by src/sys/ps1 (no code taken; MIT, see its `LICENSE.psxe`),
+  and the whole emulator built on the host gives the reference frames the
+  PS1 machine's were compared with (src/sys/ps1/README.md, "State").
 - **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
   expects, an assembler written apart from riscv-opcodes. Likewise
