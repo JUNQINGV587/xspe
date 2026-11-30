@@ -19,7 +19,7 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator
 
 | Topic | Decision |
 |---|---|
-| Dialect | A strict subset of ANSI Common Lisp. Every file also loads in a real CL (ECL), the reference implementation for tests. |
+| Dialect | A strict subset of ANSI Common Lisp. Every file also loads in a real CL (ECL), the reference implementation, which the tests consult only on request (`LPS3_ECL_ORACLE`, [tests.md](tests.md)). |
 | Compile time | ctil has its own evaluator. Macros, `eval-when` and helper functions run at transpile time with full Lisp. |
 | Run time | Static Lisp only: fixed-width integers, floats, structs, typed arrays. No conses, no GC, no tagged values. |
 | Emission | C99. |

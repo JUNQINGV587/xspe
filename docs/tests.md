@@ -1,30 +1,99 @@
 # Tests
 
-`ctest --test-dir build` runs everything. `tests/` mirrors `src/`:
-`tests/isa/<isa>`, `tests/sys/ps3/{lv2,loader,auto}`, `tests/isel`,
-`tests/rec`, `tests/present`, `tests/core`; `tests/lower` lowers the areas
-to C, `tests/eval` and `tests/reader` check ctil itself. Each directory has
-a `tests.cmake` that `tests/CMakeLists.txt` includes.
+`ctest --test-dir build` runs everything; nothing needs ECL. `tests/`
+mirrors `src/`: `tests/isa/<isa>`, `tests/sys/ps3/{lv2,loader,auto}`,
+`tests/isel`, `tests/rec`, `tests/present`, `tests/core`; `tests/lower`
+lowers the areas to C, `tests/reader`, `tests/eval` and `tests/reject`
+check ctil itself. Each area directory has a `tests.cmake` that
+`tests/CMakeLists.txt` includes.
 
-* **Golden tests** (`tests/golden.cmake`) run ctil and compare stdout with a
-  `.out` file. Accept a new output with
-  `cmake -DCTIL=build/tools/ctil/ctil -DMODE=--eval -DINPUT=f.lisp -DEXPECTED=f.out -DACCEPT=1 -P tests/golden.cmake`.
-* **ECL tests** (`tests/eclcmp.cmake`, `lps3_ecl_test` in
-  `tests/CMakeLists.txt`) load the same files in ctil and in ECL and require
-  identical output. ECL is the reference Common Lisp: whenever they differ,
-  ctil is wrong. These tests run only where `ecl` is installed.
-* **Lowering tests** (`tests/lowcmp.cmake`, `lps3_lower_test`) run a
-  description through ECL and through `ctil --emit`, compile the C with
-  `-Wall -Wextra -Werror` against the unix resolute, run it, and require
-  identical output. The test file ends with `#-ctil (main)` so that ECL runs
-  the entry. The C prefix is the build's `LPS3_PREFIX` (`tests/prefix.cmake`
-  passes it to ctil and the compiler).
+## Golden tests
+
+Most tests run ctil and compare what comes out with a checked-in file
+(`tests/goldcmp.cmake`). Before the comparison the build tree becomes
+`<bin>` and the source tree `<src>`, so the files do not depend on where
+the checkout lives. A mismatch leaves the output in
+`build/tests/golden/<file>.got` and prints the `diff -u` to run.
+
+* **ctil's own checks** (`ctil_golden`): `tests/reader/*.lisp` through
+  `ctil --read`, `tests/eval/*.lisp` through `ctil --eval`, and
+  `tests/reject/*.lisp` (after `src/core`) through `ctil --emit`. Each
+  `.out` beside its input holds stdout, then stderr, then the exit status
+  as `[exit N]`. `basic.lisp` and `package.lisp` cover what ctil accepts;
+  the `err_*.lisp` files and `tests/reject/` what it rejects, with the
+  message and status it gives (an unsupported form, FLET or a special
+  binding in lowered code, a declaration's type, an undefined function at
+  lowering...). A new `err_*.lisp` or `reject/*.lisp` is picked up by the
+  next configure.
+* **Evaluation tests** (`lps3_eval_test(name files...)`, with
+  `${LPS3_CORE}` or `${LPS3_LISP}` first): description files and a test
+  file through `ctil --eval`, against `tests/golden/<name>.out` (output and
+  exit status). The test files check themselves where they can (an error
+  shows as `[exit 1]`) and print what they computed.
+* **Lowering tests** (`lps3_lower_test(name files...)`, `tests/lowcmp.cmake`):
+  `ctil --emit`, the C compiled with `-Wall -Wextra -Werror` against the
+  unix resolute and run; it must exit 0, and its stdout and stderr must be
+  `tests/golden/lower_<name>.out`. `rec_diff`, `lower_x86` and `vk_trace`
+  (the emitter against a trace resolute) are the same kind. The C prefix is
+  the build's `LPS3_PREFIX` (`tests/prefix.cmake`).
+* `spirv_module_val` compares the module `tests/isa/spirv/module.lisp`
+  writes with `tests/golden/spirv_module_val.spv` and runs `spirv-val` on it.
+
+All golden tests carry the label `golden`.
+
+### Accepting new output
+
+```sh
+cmake -B build -DLPS3_ACCEPT=ON && ctest --test-dir build -L golden -j3
+cmake -B build -DLPS3_ACCEPT=OFF
+git diff tests/          # review every change before committing it
+```
+
+With `LPS3_ACCEPT=ON` the golden tests write their files instead of
+comparing (`-R <name>` limits it to some). A lowered program that fails to
+compile or exits non-zero still fails. The files in `tests/golden/` hold
+the output of the default build selection (`LPS3_PPC_MODEL`,
+`LPS3_COST_CPU`, `LPS3_COST_GPU`, ...); a build that selects other models
+sets `-DLPS3_GOLDEN_DIR=<dir>` and accepts its own there.
+
+## The ECL oracle
+
+ctil is meant to implement a subset of Common Lisp, and ECL is the
+reference: where they differ, ctil is wrong. A golden file only records
+what ctil printed when it was accepted, so after a change to ctil's
+evaluator or to the CL semantics a description relies on, check against
+ECL deliberately:
+
+```sh
+cmake -B build -DLPS3_ECL_ORACLE=ON && ctest --test-dir build -L oracle -j3
+```
+
+`LPS3_ECL_ORACLE` (default OFF; only then is `ecl` looked for) adds, with
+the label `oracle`:
+
+* `<name>_ecl` for every evaluation test (`tests/eclcmp.cmake`: ctil and
+  ECL load the same files and must print the same) and `eval_*_ecl`;
+* `lower_<name>_ecl`, `rec_diff_ecl` and `vk_trace_ecl`: the generated C
+  against the files loaded in ECL (the test files end with `#-ctil (main)`
+  so that ECL runs the entry);
+* `spirv_module_val_ecl`: the module ECL writes against ctil's;
+* `loader_disc`: the real disc booted in compiled ECL (about two minutes);
+* the PS3 autotests below, whose harness is compiled ECL.
+
+## Other tests
+
 * **Generated Lisp** (`src/isa/*/gen/`, and the cost models in `src/isa/*/cost/`,
   `cost_regen`, which also needs `-DLPS3_UCAS_DIR`) is checked against its generator when
   the inputs are available (`-DLPS3_REGEN=ON`, inputs from `cpmfile.json`;
   `CPM_SOURCE_CACHE` may point at an existing cache).
-* **PS3 autotests** (`tests/sys/ps3/auto/`, label `auto`) boot the prebuilt programs
-  of a [ps3autotests](https://github.com/AlexAltea/ps3autotests) checkout
+* **The real disc** (`rec_disc`, `-DLPS3_TEST_DISC=<image>`, skipped when
+  absent) boots it in the lowered program, interpreted and recompiled, and
+  requires both runs to end alike. `rec_bench` prints the recompiler's speed.
+* **Vulkan** (`vk_layout`, `vk_resolute`, `present_gpu`, `present_sdl3`)
+  run where the headers, the library or a device are found.
+* **PS3 autotests** (`tests/sys/ps3/auto/`, labels `auto` and `oracle`,
+  only under `LPS3_ECL_ORACLE`) boot the prebuilt programs of a
+  [ps3autotests](https://github.com/AlexAltea/ps3autotests) checkout
   (`-DLPS3_AUTOTESTS=<dir>`, default `~/ps3autotests`, skipped when absent)
   in ECL through the loader and the HLE, and compare their TTY output or
   `/app_home/output.txt` with the `.expected` of a real PS3, as its

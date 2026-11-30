@@ -26,6 +26,9 @@ loader is `src/sys/ps3/loader` (`SYS.PS3.LOADER`). No PUP and no firmware files 
 * **The Lisp stays readable.** Keep `defhle`, `deflv2`, `define-guest-struct` and the
   other macros. If ctil chokes, make a minimal repro and fix ctil.
 * **ECL and `ctil --eval` must agree** on every file; ECL is the reference.
+  Tests compare ctil's output with golden files (`tests/golden/`); after an intended
+  change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
+  CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
 * **CMake + ctest.** File names ≤ 8 characters where possible (`prx4user.lisp`,
   `gcmsys.lisp`); one CL package per area.
 * Determinism: host interfaces (`defhost`) have deterministic Lisp references that the
@@ -150,14 +153,15 @@ cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|
 
 * `tests/sys/ps3/lv2/{nid,calls,libs,trap,audio,game,sync2,save}.lisp` (`hle_*`), `hle_sched`
   (`schedprg.lisp` + `sched.lisp`: multi-thread programs and every sync object),
-  `lower_hle` and `lower_sched` (lowered to C against ECL), all with `check.lisp` helpers: `(make-cpu)`,
+  `lower_hle` and `lower_sched` (lowered to C, against golden output), all with `check.lisp` helpers: `(make-cpu)`,
   `(call cpu module nid args...)`, `(sc cpu number args...)`, `(r3 cpu)`,
-  `(check label got want)` (prints `ok label` or signals an error, so both ECL and ctil
-  fail). Add a check for every new body, including the error paths.
+  `(check label got want)` (prints `ok label` or signals an error, so the test fails
+  with `[exit 1]` in place of its golden output). Add a check for every new body, including the error paths.
 * `tests/sys/ps3/loader/{crypto,elf,self,iso}.lisp`: AES/zlib vectors, a test ELF built by
   `mkelf.lisp` (loading, binding, a run through HLE thunks to exit), SELF containers built
   with the real key tables, ISO/PARAM.SFO.
-* **`loader_disc`**: boots the real GTA San Andreas (Europe) disc image
+* **`loader_disc`** (only with `-DLPS3_ECL_ORACLE=ON`; `rec_disc` boots the same disc
+  lowered to C by default): boots the real GTA San Andreas (Europe) disc image
   (`LPS3_TEST_DISC`, default `/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso`)
   in compiled ECL and runs every thread with the scheduler until a stop; skipped if the
   image is absent; timeout 3000 s. Environment: `LPS3_STEPS` bounds the run (default 10 M

@@ -280,6 +280,6 @@ plus NV406E, GCM flips, NV0039, NV308A; the rest are named registers.
 |---|---|
 | `rsx_fifo` | a hand-built command buffer in steps of PUT: state, draws and clears, a call, labels, a blocking acquire, a flip, a copy, an error |
 | `rsx_plan` | the method table, format tables against the Vulkan registry, per-method and per-draw Vulkan plans |
-| `lower_rsx` | the FIFO and methods through `ctil --emit` and `cc`, against ECL |
+| `lower_rsx` | the FIFO and methods through `ctil --emit` and `cc`, against golden output |
 | `hle_gcm` | cellGcmSys: init, the IO map, labels, the command buffer and its wrap, flips, flip status, handlers, tiles |
 | `present_trace`, `present_gpu` | a frame through the presenter (`src/present/README.md`) |

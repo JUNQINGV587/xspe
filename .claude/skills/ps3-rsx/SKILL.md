@@ -23,6 +23,9 @@ the project's way of expressing them.
   flatten or hand-inline the description to dodge a ctil limit.
 * **ECL and `ctil --eval` must agree** on every file. ECL is the reference: when they
   differ, ctil is wrong.
+  Tests compare ctil's output with golden files (`tests/golden/`); after an intended
+  change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
+  CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
 * **CMake + ctest.** File names ≤ 8 characters where possible. One CL package per
   area: the RSX is `ISA.RSX`, Vulkan is `ISA.VK`, the core vocabulary is `CORE`.
 * Firmware is entirely HLE (no PUP). cellGcmSys is Lisp in `src/sys/ps3/lv2/gcmsys.lisp`.
@@ -187,12 +190,13 @@ command does to `gfx`; keep them faithful to the spec, because the matcher trust
      ctest --test-dir build -R 'rsx_|lower_rsx|vk_|hle_gcm|lower_gcm|present_' --output-on-failure
    ```
 
-   `rsx_fifo` and `rsx_plan` compare ctil with ECL; `lower_rsx` compiles the FIFO and
-   methods to C and compares with ECL; `vk_*` cover the Vulkan description; `hle_gcm` /
+   `rsx_fifo` and `rsx_plan` compare `ctil --eval` with `tests/golden/`; `lower_rsx`
+   compiles the FIFO and methods to C and compares its output with
+   `tests/golden/lower_rsx.out`; `vk_*` cover the Vulkan description; `hle_gcm` /
    `lower_gcm` cover cellGcmSys; `present_trace` / `present_gpu` push a frame through the
-   presenter (the GPU one needs a Vulkan device). On an
-   ECL/ctil mismatch the test writes `<name>.ctil.got` / `<name>.ecl.got` in the build
-   tree. Run the full `ctest --test-dir build` before declaring done.
+   presenter (the GPU one needs a Vulkan device). On a mismatch the test writes
+   `build/tests/golden/<name>.out.got` and prints the `diff -u` to run. Run the full
+   `ctest --test-dir build` before declaring done.
 
 ## State of main (2026-11-30)
 

@@ -4,12 +4,15 @@ The description is Common Lisp in two layers.
 
 * **Compile time**: macros, `eval-when`, tables, generators. Any Common Lisp
   that ctil's evaluator supports (lists, hash tables, closures, `loop`,
-  `format`, structs). This code runs only inside ctil, and in ECL for tests.
+  `format`, structs). This code runs only inside ctil (and in ECL, when the
+  tests' optional oracle checks it).
 * **Run time**: the bodies that become C, such as instruction semantics, HLE
   functions and device logic. These must stay inside the **static subset**
   below.
 
-Every file must load and behave identically in ECL and in `ctil --eval`.
+Every file must load and behave identically in ECL and in `ctil --eval`:
+the tests compare ctil with golden files, and `-DLPS3_ECL_ORACLE=ON`
+checks the same files against ECL ([tests.md](tests.md)).
 Use `#+ctil` / `#-ctil` only inside `src/core`.
 
 ## The static subset

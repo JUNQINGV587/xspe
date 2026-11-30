@@ -25,6 +25,9 @@ Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
   `ppc-mask`, ...). When ctil cannot handle something, write a minimal repro and fix
   ctil; never flatten, hand-inline or de-macro the description to dodge it.
 * **ECL and `ctil --eval` must agree** on every file; ECL is the reference.
+  Tests compare ctil's output with golden files (`tests/golden/`); after an intended
+  change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
+  CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
 * **CMake + ctest.** File names ≤ 8 characters where possible; one CL package per area.
 * Bit numbering: the core is **LSB-0**; PowerPC manuals are **MSB-0**. Convert inside
   `src/isa/ppc/util.lisp` helpers (`msb-bit`, `msb-field`), never ad hoc.
@@ -121,8 +124,8 @@ Conventions (from `src/isa/ppc/README.md`):
 
 ### Testing
 
-Tests are assembled programs run through `ppu-step`, printed, and compared between ECL
-and ctil:
+Tests are assembled programs run through `ppu-step` by `ctil --eval`, printed, and
+compared with `tests/golden/<test>.out`:
 
 ```lisp
 (let ((cpu (run-prog '((lis 3 #x7FFF) (ori 3 3 #xFFFF) (addo. 6 3 3)))))
@@ -131,10 +134,11 @@ and ctil:
 
 Operands are in assembler order (`(lwz 3 8 1)` is `lwz r3,8(r1)`); labels are symbols.
 Add cases to `tests/isa/ppc/int.lisp`, `flow.lisp`, `fpu.lisp`, `vmx.lisp` or `decode.lisp`.
-Expected values are not stored: ECL is the oracle for the *Lisp*, so check the
-architecture yourself (hand-computed values in a comment, or a cross-check with the
-manual's pseudocode or a real PS3 trace). An ECL/ctil match only proves ctil lowers the
-description faithfully, not that the description is right.
+The golden files record what the description computed when they were accepted, not
+what the hardware does: check the architecture yourself before accepting new output
+(hand-computed values in a comment, or a cross-check with the manual's pseudocode or a
+real PS3 trace), and review `git diff tests/golden`. A golden or ECL match only proves
+ctil evaluates and lowers the description faithfully, not that the description is right.
 
 ```sh
 cd ~/lisp-ps3 && cmake --build build && \
@@ -142,7 +146,7 @@ cd ~/lisp-ps3 && cmake --build build && \
 ```
 
 `lower_ppu` compiles the whole description to C (`-Wall -Wextra -Werror`) and compares
-with ECL. Run the full `ctest --test-dir build` before declaring done, and only one build
+its output with `tests/golden/lower_ppu.out`. Run the full `ctest --test-dir build` before declaring done, and only one build
 at a time on fbsd-srv.
 
 ## Pitfalls checklist

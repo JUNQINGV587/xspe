@@ -236,4 +236,4 @@ resolute, a build with `CTIL_HAVE_SDL3`), or appended raw to
 `$KIT_AUDIO_OUT` when that is set, or dropped (`KIT_AUDIO=none`, or no
 SDL3). The SDL queue is capped at 200 ms while the emulator runs ahead of
 real time. `lower_hle` (tests/lower/hle.lisp)
-compares the lowered C against ECL.
+compares the lowered C against golden output.

@@ -14,6 +14,11 @@ specification, and plays guest or host as a build chooses.
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
 ```
 
+The tests compare what ctil prints, and what the C it emits prints, with
+golden files in `tests/`; `-DLPS3_ACCEPT=ON` rewrites them. ECL, the
+reference Common Lisp, is an optional oracle (`-DLPS3_ECL_ORACLE=ON`)
+([docs/tests.md](docs/tests.md)).
+
 A build picks a machine, a CPU host and a GPU host, and the CPU models:
 `-DLPS3_MACHINE=ps3 -DLPS3_HOST=x86 -DLPS3_GPU=vk -DLPS3_PPC_MODEL=cell
 -DLPS3_COST_CPU=znver4` are the defaults ([docs/design.md](docs/design.md)).
@@ -28,7 +33,7 @@ A build picks a machine, a CPU host and a GPU host, and the CPU models:
 | [docs/isel.md](docs/isel.md) | Guest to host translation: the generic matcher, the pairs PowerPC to x86-64 and SPU to SPIR-V |
 | [docs/rec.md](docs/rec.md) | The recompiler: x86-64 code from the isel plans, register map, trampolines, code cache |
 | [docs/cost.md](docs/cost.md) | Cost models of the host ISAs (from ucas), chosen at build time |
-| [docs/tests.md](docs/tests.md) | Tests, ECL as the reference, generated files |
+| [docs/tests.md](docs/tests.md) | Tests: golden files, accepting output, the ECL oracle, generated files |
 | `src/isa/*/README.md`, `src/sys/ps3/*/README.md`, `src/present/README.md` | Each ISA, the PS3's firmware and loader, the presenter |
 | [.claude/skills/](.claude/skills/) | Claude Code skills for the RSX (`ps3-rsx`), the PPU (`ps3-ppc`) and LV2/HLE (`ps3-kernel`) |
 

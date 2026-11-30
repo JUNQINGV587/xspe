@@ -20,8 +20,8 @@ and its state keep the name `ppu`.
 | `exec.lisp` | `ppu-execute`, `ppu-decode`, `ppu-step`, `ppu-run` |
 | `asm.lisp` | compile-time assembler from the `:asm` specs, extended mnemonics |
 
-Tests: `tests/isa/ppc/*.lisp` (assembled programs run through `ppu-step`, ECL
-and ctil compared).
+Tests: `tests/isa/ppc/*.lisp` (assembled programs run through `ppu-step`, ctil's
+output against `tests/golden/`; ECL under `LPS3_ECL_ORACLE`).
 
 ## Conventions
 

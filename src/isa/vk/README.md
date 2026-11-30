@@ -253,11 +253,12 @@ too. Its user is the presenter (`src/present`), which also uses
 | `vk_sem` | recorded trees and writes, commands applied to the model, pipeline bake and bind |
 | `vk_cost` | classes, costs, plans, the hook |
 | `vk_emit_sem` | state to pipeline to bound state is the identity on baked fields; dynamic states survive a bind |
-| `vk_trace` | the emitter through `ctil --emit` and `cc`, against a trace resolute that `tracec.lisp` writes from the registry and the real `vulkan.h`, compared with ECL's reference trace |
+| `vk_trace` | the emitter through `ctil --emit` and `cc`, against a trace resolute that `tracec.lisp` writes from the registry and the real `vulkan.h`, compared with `tests/golden/vk_trace.out` (ECL's reference trace under `LPS3_ECL_ORACLE`) |
 | `vk_resolute` | `vulkan.c` compiles against `vulkan.h` |
 | `vk_gen_fresh` | `gen/` against a fresh `vkgen` run (`-DLPS3_REGEN=ON`) |
 
-All of them except the C ones compare ctil with ECL.
+The others compare `ctil --eval` with `tests/golden/` (and with ECL under
+`LPS3_ECL_ORACLE`).
 
 ## TODO
 

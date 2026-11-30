@@ -172,7 +172,7 @@ instruction whose length is only known at run time. A full section sets
 | `spirv_sem` | sample values and canonical trees |
 | `spirv_semall` | every componentwise semantics on many types and environments, with vector lanes checked against scalar instances |
 | `spirv_module` | a compute module's words |
-| `spirv_module_val` | the module written by ctil and by ECL, compared byte for byte, then checked with `spirv-val --target-env vulkan1.1` |
+| `spirv_module_val` | the module ctil writes, compared byte for byte with `tests/golden/spirv_module_val.spv` (and ECL's under `LPS3_ECL_ORACLE`), then checked with `spirv-val --target-env vulkan1.1` |
 | `spirv_gen_fresh` | `gen/` against a fresh `spvgen` run (`-DLPS3_REGEN=ON`) |
 
 ## TODO

@@ -3,7 +3,7 @@
  *
  *   ctil --read FILE...            print every form read (reader tests)
  *   ctil --eval [-P PRELUDE] FILE...  load the CL prelude, then evaluate the
- *                                    files (evaluator tests, compared with ECL)
+ *                                    files (evaluator tests: golden output)
  *   ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] [--prefix NAME] FILE...
  *                                    evaluate the files, then lower every
  *                                    function reachable from the entries
