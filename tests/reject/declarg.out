@@ -1,0 +1,2 @@
+ctil: <src>/tests/reject/declarg.lisp:5: integer expected, got a value of type string: (CORE::F "a")
+[exit 1]

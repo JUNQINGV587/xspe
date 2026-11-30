@@ -1,0 +1,2 @@
+ctil: <src>/tests/eval/err_type.lisp:3: "a" is not a number: (+ 1 "a")
+[exit 1]

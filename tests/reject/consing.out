@@ -1,0 +1,2 @@
+ctil: <src>/tests/reject/consing.lisp:4: LIST has no runtime definition: (LIST 1 2)
+[exit 1]

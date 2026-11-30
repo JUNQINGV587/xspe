@@ -1,0 +1,2 @@
+ctil: <src>/tests/reject/undef.lisp:5: NO-SUCH-FUNCTION has no runtime definition: (CORE::NO-SUCH-FUNCTION 3)
+[exit 1]

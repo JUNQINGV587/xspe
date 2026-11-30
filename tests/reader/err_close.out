@@ -1,0 +1,2 @@
+ctil: <src>/tests/reader/err_close.lisp:3: read error: unexpected )
+[exit 1]
