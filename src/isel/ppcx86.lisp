@@ -254,6 +254,14 @@
         (prin1 (x86-plan-tiles (loop for x in ts append (loop for v in (cdr x) append (mapcar #'cdr (third v))))))
         (format t ")~%"))))
 
+  (defmacro with-ppu-x86 (&body body)
+    "BODY with the cover's hooks bound to the x86-64 host layer and the PPU"
+    `(let ((*tile-source* #'x86-tiles) (*leaf-p* #'x86-leaf-p) (*tile-cost* #'x86-cost) (*leaf-cost* #'x86-leaf-cost)
+           (*alternatives* #'x86-alternatives) (*static-p* #'static-p) (*unify-hook* #'x86-unify-hook)
+           (*bind-target* #'x86-bind-target) (*uwidth-leaf* #'ppu-uwidth-leaf)
+           (*pure-fns* (ppu-readers)))
+       ,@body))
+
   (defun ppu-x86-search ()
     "for each PPU instruction, (name variant ...); a variant is (cost guards
      writes assume): WRITES ((target . plan) ...) does what the instruction
@@ -262,11 +270,8 @@
      The first variant whose guards hold is used; an instruction with none
      is not native. TARGET as PPU-EFFECTS: (:gpr field), (:slot name width),
      (:store)"
-    (let ((*tile-source* #'x86-tiles) (*leaf-p* #'x86-leaf-p) (*tile-cost* #'x86-cost) (*leaf-cost* #'x86-leaf-cost)
-          (*alternatives* #'x86-alternatives) (*static-p* #'static-p) (*unify-hook* #'x86-unify-hook)
-          (*bind-target* #'x86-bind-target) (*uwidth-leaf* #'ppu-uwidth-leaf)
-          (*pure-fns* (ppu-readers))
-          (memos (make-hash-table :test 'equal))
+    (with-ppu-x86
+     (let ((memos (make-hash-table :test 'equal))
           (out nil))
       (dolist (insn (isa-insn-list 'isa.ppc::ppu))
         (let ((*field-widths* (ppu-field-widths insn)) (variants nil) (seen nil)
@@ -294,7 +299,7 @@
                                 writes assume)
                           variants))))))
           (push (cons (insn-name insn) (nreverse variants)) out)))
-      (nreverse out)))
+      (nreverse out))))
 
   ;; ---- verification ------------------------------------------------------------
 
