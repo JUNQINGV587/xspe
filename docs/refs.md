@@ -155,7 +155,22 @@ they belong to.
   `mips_eeenc`), and its interpreter settles what the manuals leave open
   (division by zero, SA's unit, the odd words of PHMADH/PHMSBH, VRNEXT's
   LFSR, CTC2's writable bits, CPCOND[2], the operand of SQRT.S), each
-  cited where used.
+  cited where used. For the PS2 machine (src/sys/ps2, src/isa/gs,
+  src/isa/vu) also, of the same commit and read the same way: the GS's
+  local memory tables `pcsx2/GS/GSTables.cpp` and `GSLocalMemory.h`
+  (the layouts of src/isa/gs/lmem.lisp were checked against them),
+  `GS/GSRegs.h`, `GS/GSState.cpp` (the vertex queue, PACKED registers),
+  `Gif*.cpp`, `Vif_Codes.cpp`, `Vif_Unpack.cpp` (UNPACK's V2/V3 writes,
+  filling, MODE 3), `VUops.cpp` (the micro decode tables), `Dmac.h`,
+  `Hw.h`, `Counters.cpp`.
+- **[GSUM]** Sony Computer Entertainment Inc. *GS User's Manual*
+  (PlayStation 2 developer documentation): the GS's registers, local
+  memory, drawing and transfers. *Version not pinned (not on the
+  server); every fact taken from it was checked against [PCSX2] or
+  [PS2TEK].*
+- **[PS2TEK]** psi-rockin, *ps2tek*, https://github.com/psi-rockin/ps2tek,
+  commit `1c9166066c3ab9ad089a4d12088acaa9476df4b6` (`index.html`):
+  the PS2's memory maps (EE, IOP), registers, DMAC, GIF, VIF, SIF.
 
 ### File formats and algorithms
 
@@ -299,6 +314,19 @@ code is never translated or copied. Cite the file and the commit.
   `gcm_enums.h`). The area a clear covers, the scissor region
   (`rpcs3/Emu/RSX/VK/VKGSRender.cpp`, `VKGSRender::clear`), for
   NV4097_CLEAR_SURFACE in src/isa/rsx/nv4097.lisp.
+- **[PLAY]** Play!, https://github.com/jpd002/Play-, commit
+  `1f27232772e484bfb79364b751b84f41f4c87481` (2026-10-24), BSD-2-Clause.
+  An emulator whose PS2 kernel and IOP modules are HLE, read for that HLE's
+  behaviour (src/sys/ps2): `Source/ee/PS2OS.cpp` (the syscalls, the
+  interrupt dispatch, the custom syscall table at #x10000), `SIF.cpp`,
+  `Source/SifDefs.h` (the SIF command protocol), `Source/iop/Iop_Cdvdfsv.cpp`,
+  `Iop_FileIoHandler1000.cpp`, `Iop_Loadcore.cpp` (the RPC servers).
+- **[PS2SDK]** ps2sdk, https://github.com/ps2dev/ps2sdk, commit
+  `ed66925bd24ad521c3e5b2ccf94e968867a4e5a6` (AFL-2.0 / BSD): headers
+  and sources read for facts: `ee/kernel/include/syscallnr.h` (syscall
+  numbers), `sifcmd.h`, `sifdma.h`, `ee/kernel/src/sifcmd.c` (the EE's
+  side of the command protocol), `iop/system/msifrpc/src/msifrpc.c` (the
+  multi-threaded RPC's packets), `common/include/sifcmd-common.h`.
 - **[PS3AUTO]** RPCS3's PS3 autotests, https://github.com/RPCS3/ps3autotests,
   commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
   outputs from real hardware (tests/sys/ps3/auto).
