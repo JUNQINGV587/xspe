@@ -58,3 +58,10 @@
   `(,(ecase n (8 'host-mem-write8) (16 'host-mem-write16) (32 'host-mem-write32)
               (64 'host-mem-write64) (128 'host-mem-write128))
     (ldb (byte 32 0) ,ea) (ldb (byte ,n 0) ,value)))
+
+;; a 64-bit FNV-1a hash of BYTES of guest memory at EA: what a cache of
+;; data derived from guest memory (textures) compares to see a change
+(defhost host-mem-hash ((ea (unsigned-byte 32)) (bytes (unsigned-byte 32))) (unsigned-byte 64)
+  (let ((h #xCBF29CE484222325))
+    (dotimes (i bytes h)
+      (setq h (ldb (byte 64 0) (* (logxor h (host-mem-read8 (ldb (byte 32 0) (+ ea i)))) #x100000001B3))))))

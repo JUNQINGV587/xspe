@@ -674,3 +674,13 @@ int main(int argc, char **argv)
 	fflush(stdout);
 	return 0;
 }
+
+uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
+{
+	/* byte by byte, as the description's reference */
+	uint64_t h = 0xCBF29CE484222325ull;
+	uint32_t i;
+	for (i = 0; i < bytes; i++)
+		h = (h ^ CTIL_N(mem)[(uint32_t)(ea + i)]) * 0x100000001B3ull;
+	return h;
+}

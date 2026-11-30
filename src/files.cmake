@@ -29,6 +29,7 @@ set(LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/isa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/gfx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/texfmt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/cost.lisp)
 set(LPS3_CORE ${LPS3_LISP})
 

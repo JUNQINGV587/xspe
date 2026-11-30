@@ -71,6 +71,9 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu);
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *CTIL_N(mem);
 
+/* a 64-bit FNV-1a hash of guest memory (src/core/mem.lisp) */
+uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
+
 static inline uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return CTIL_N(mem)[ea]; }
 static inline void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { CTIL_N(mem)[ea] = v; }
 

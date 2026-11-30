@@ -20,7 +20,7 @@
     #:cpu #:ctz #:decode-tree #:defhost #:define-decoder #:define-entry #:define-executor #:definsn
     #:defisa #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
     #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
-    #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
+    #:host-mem-hash #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
     #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm #:insn-body
     #:insn-doc #:insn-encoding #:insn-fields #:insn-fn #:insn-fn-name #:insn-index #:insn-info
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:isa-doc #:isa-encode
@@ -28,5 +28,12 @@
     #:isa-state #:isa-width #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
     #:mem-write #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
     #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap
+    ;; texel formats, layouts and their derived matches (texfmt.lisp)
+    #:deftexfmt #:texfmt-code #:texfmt #:texfmt-p #:make-texfmt #:tf-name #:tf-code #:tf-words #:tf-codec
+    #:tf-block #:tf-channels #:tf-usage #:tf-host #:tf-props #:*texfmts* #:texfmt-register #:texfmt-find
+    #:texfmt-fields #:texfmt-field #:texfmt-block-bytes #:texfmt-used-fields #:texfmt-plan #:texfmt-select
+    #:texfmt-cost #:texfmt-swizzle #:texfmt-repack-form #:texfmt-widen #:texfmt-f16-f32-bits
+    #:texfmt-f24-f32-bits #:texfmt-morton-2d #:texfmt-morton-3d #:texfmt-field-bits #:texfmt-fits
+    #:*texfmt-guest-code*
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

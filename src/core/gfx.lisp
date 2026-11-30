@@ -22,8 +22,11 @@
 ;;;; from 0. Where Vulkan has the concept the names are Vulkan's (suffix of
 ;;;; the enumerant, hyphenated) in Vulkan's order, so Vulkan values map by
 ;;;; identity; concepts only the RSX has (quads, polygons) come after.
-;;;; Formats are VkFormat values for now. Floats are single-floats, booleans
-;;;; u1, objects (buffers, views, pipelines, programs) u64 identities.
+;;;; Formats (texture, vertex attribute, render target) are canonical format
+;;;; codes (texfmt.lisp): a host format's is its VkFormat value, a guest
+;;;; format's #x10000 and above; a host lowers a guest's to its own
+;;;; (src/isa/vk/format.lisp). Floats are single-floats, booleans u1, objects
+;;;; (buffers, views, pipelines, programs) u64 identities.
 ;;;;
 ;;;; Group options:
 ;;;;   :index n   n elements, (gs group i field)
@@ -164,6 +167,14 @@
 (defgfxenum index-type uint16 uint32 uint8)
 (defgfxenum input-rate vertex instance)
 (defgfxenum draw-kind direct indexed indirect indexed-indirect)
+;; textures and samplers
+(defgfxenum texture-kind none d2 d3 cube d2-shadow cube-shadow) ; 1D is d2 with height 1
+(defgfxenum texture-layout linear morton)               ; texfmt.lisp
+(defgfxenum component-swizzle identity zero one r g b a)
+(defgfxenum address-mode repeat mirrored-repeat clamp-to-edge clamp-to-border mirror-clamp-to-edge
+  clamp mirror-once-clamp-to-border mirror-once-clamp)   ; the RSX's (GL's CLAMP, mirror once)
+(defgfxenum filter nearest linear convolution)          ; convolution: the RSX's quincunx/gaussian
+(defgfxenum mipmap-mode nearest linear none)            ; none: level 0 only (RSX, GL's non-mip filters)
 
 (defgfxstate
   ;; what is drawn
@@ -228,12 +239,30 @@
   ;; bindings
   (pipeline (:binding t)
     (handle u64))
-  (vertex-buffer (:index 16 :binding t)
-    (buffer u64) (offset u64) (size u64) (address u64))
+  (vertex-buffer (:index 16 :binding t)                ; FREQUENCY and MODULO: the RSX's, vertex v
+    (buffer u64) (offset u64) (size u64) (address u64)  ; reads element v / f (or v mod f with modulo)
+    (frequency u32) (modulo u1))
   (index (:binding t)
     (buffer u64) (offset u64) (size u64) (type (enum index-type)) (address u64))
   (descriptor-set (:index 8 :binding t)
     (handle u64))
+  ;; textures: element i is texture unit i (a guest's numbering; the RSX:
+  ;; 0..15 fragment, 16..19 vertex). FORMAT is a format code, ADDRESS guest
+  ;; memory; the swizzle selects, for each output R G B A, a channel of the
+  ;; format (r g b a: the format's own channels) or a constant. CONTROL is
+  ;; what the shader must do that no view can (src/present/README.md).
+  (texture (:index 20 :binding t)
+    (enable u1) (kind (enum texture-kind)) (format u32) (address u64) (layout (enum texture-layout))
+    (pitch u32) (width u16) (height u16) (depth u16 1) (levels u8 1) (border u1)
+    (swizzle-r (enum component-swizzle) 4) (swizzle-g (enum component-swizzle) 5)
+    (swizzle-b (enum component-swizzle) 6) (swizzle-a (enum component-swizzle) 7)
+    (srgb u4) (unnormalized u1) (control u16))
+  (sampler (:index 20 :binding t)                       ; element i samples texture i
+    (address-u (enum address-mode)) (address-v (enum address-mode)) (address-w (enum address-mode))
+    (min-filter (enum filter)) (mag-filter (enum filter)) (mipmap-mode (enum mipmap-mode))
+    (lod-bias f32) (min-lod f32) (max-lod f32 1000.0) (anisotropy f32 1.0)
+    (compare-enable u1) (compare (enum compare-op))
+    (border-r f32) (border-g f32) (border-b f32) (border-a f32))
   ;; events
   (draw (:event t)
     (serial u32) (kind (enum draw-kind)) (count u32) (instances u32) (first u32) (vertex-offset s32)
