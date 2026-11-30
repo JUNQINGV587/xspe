@@ -7,3 +7,16 @@ foreach(t crypto elf self iso)
     lps3_ecl_test(loader_${t} ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${LPS3_LOADER}
         ${ldr_tests}/check.lisp ${ldr_tests}/mkelf.lisp ${ldr_tests}/${t}.lisp)
 endforeach()
+
+# The real disc, when there is one (ECL, compiled): boot it and run until
+# the first HLE function without a body. -DLPS3_TEST_DISC=<image>
+set(LPS3_TEST_DISC "/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso"
+    CACHE FILEPATH "a PS3 disc image the loader_disc test boots")
+if(LPS3_ECL)
+    add_test(NAME loader_disc
+        COMMAND ${CMAKE_COMMAND} -DECL=${LPS3_ECL} "-DDISC=${LPS3_TEST_DISC}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
+            "-DINPUT=${LPS3_CORE};${LPS3_PPU};${LPS3_HLE};${LPS3_LOADER};${ldr_tests}/disc.lisp"
+            -P ${ldr_tests}/disc.cmake)
+    set_tests_properties(loader_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 3000)
+endif()

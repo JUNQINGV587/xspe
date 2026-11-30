@@ -53,7 +53,7 @@
 
 (defun stage-alloc (n)
   "-> the guest address of N fresh bytes, 64-byte aligned, or 0 when full"
-  (declare (type u64 n))
+  (declare (type u32 n))
   (let ((ea *stage-top*) (end (+ *stage-top* (* 64 (ceiling n 64)))))
     (if (> end (+ stage-base stage-size))
         0
