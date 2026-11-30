@@ -6,3 +6,7 @@ set(hle_tests ${CMAKE_CURRENT_LIST_DIR})
 foreach(t nid calls libs trap)
     lps3_ecl_test(hle_${t} ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${hle_tests}/check.lisp ${hle_tests}/${t}.lisp)
 endforeach()
+
+# The scheduler: multi-thread programs and every LV2 synchronization object.
+lps3_ecl_test(hle_sched ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${hle_tests}/check.lisp
+    ${hle_tests}/schedprg.lisp ${hle_tests}/sched.lisp)

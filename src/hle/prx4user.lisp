@@ -51,6 +51,17 @@
   (declare (type (unsigned-byte 32) block))
   (if (= block 0) 0 (+ block tls-system-area tls-r13-bias)))
 
+(defun tls-free (r13)
+  "give back the TLS block of a thread whose r13 was R13"
+  (declare (type (unsigned-byte 64) r13))
+  (when (>= r13 (+ tls-system-area tls-r13-bias))
+    (let ((block (- r13 tls-system-area tls-r13-bias)))
+      (if (and (>= block *tls-area*) (> *tls-size* 0)
+               (< (- block *tls-area*) (* *tls-max* *tls-size*))
+               (= (mod (- block *tls-area*) *tls-size*) 0))
+          (setf (aref *tls-map* (floor (- block *tls-area*) *tls-size*)) 0)
+          (arena-free *sys-arena* (ldb (byte 32 0) block))))))
+
 (defhle "sysPrxForUser" "sys_initialize_tls"
     ((main-thread-id u64) (tls-seg-addr u32) (tls-seg-size u32) (tls-mem-size u32))
   (:returns void)
@@ -72,33 +83,55 @@
 
 (defhle "sysPrxForUser" "sys_time_get_system_time" ()
   (:returns u64)
-  (host-time-usec 0))
+  (clock-now))
 
+;; the game's C library ran its atexit handlers before calling this; the
+;; scheduler ends every thread when it sees the process stop
 (defhle "sysPrxForUser" "sys_process_exit" ((status s32))
   (:returns void)
-  ;; TODO: run the atexit handlers first
   (hle-process-exit status))
 
 (defhle "sysPrxForUser" "sys_process_is_stack" ((p u32))
   (if (= (ash p -28) #xD) 1 0))
 
-(defhle-todo "sysPrxForUser"
-  "_sys_process_atexitspawn" "_sys_process_at_Exitspawn" "sys_process_spawn"
-  "sys_game_process_exitspawn" "sys_game_process_exitspawn2" "sys_prx_exitspawn_with_level")
+;; Handlers around an exitspawn (a process replacing itself with another
+;; executable). Spawning is not supported, so there is nothing to run them
+;; for: registering one does nothing.
+(defhle "sysPrxForUser" "_sys_process_atexitspawn" ()
+  (:returns void)
+  nil)
+
+(defhle "sysPrxForUser" "_sys_process_at_Exitspawn" ()
+  (:returns void)
+  nil)
+
+(defhle "sysPrxForUser" "sys_prx_exitspawn_with_level" ()
+  (:returns void)
+  nil)
+
+;; exitspawn ends this process; the executable it names is not started
+(defun hle-exitspawn ()
+  (host-write-string "hle: exitspawn: another executable is not supported, the process exits")
+  (host-newline)
+  (hle-process-exit 0))
+
+(defhle "sysPrxForUser" "sys_game_process_exitspawn"
+    ((path u32) (argv u32) (envp u32) (data u32) (size u32) (prio u32) (flags u64))
+  (:returns void)
+  (hle-exitspawn))
+
+(defhle "sysPrxForUser" "sys_game_process_exitspawn2"
+    ((path u32) (argv u32) (envp u32) (data u32) (size u32) (prio u32) (flags u64))
+  (:returns void)
+  (hle-exitspawn))
+
+(defhle-todo "sysPrxForUser" "sys_process_spawn")
 
 ;;; ---- lwmutex -------------------------------------------------------------------------
-;;;; The 24-byte sys_lwmutex_t lives in guest memory; an uncontended lock
-;;;; never enters the kernel.
-
-(define-guest-struct sys-lwmutex
-  (owner u32) (waiter u32) (attribute u32) (recursive-count u32) (sleep-queue u32) (pad u32))
-
-(define-guest-struct sys-lwmutex-attribute
-  (protocol u32) (recursive u32) (name u64))
-
-(defconstant lwmutex-free #xFFFFFFFF)
-(defconstant lwmutex-dead #xFFFFFFFE)
-(defconstant lwmutex-reserved #xFFFFFFFD)
+;;;; The 24-byte sys_lwmutex_t (sync.lisp) lives in guest memory; an
+;;;; uncontended lock never enters the kernel. A contended one waits on the
+;;;; kernel object named by sleep_queue, counted in the waiter field; the
+;;;; last unlock hands the lwmutex to the first waiter (LWMUTEX-PASS).
 
 (defhle "sysPrxForUser" "sys_lwmutex_create" ((lwmutex u32) (attr u32))
   (let ((recursive (guest-ref sys-lwmutex-attribute recursive attr))
@@ -138,30 +171,107 @@
 
 (defhle "sysPrxForUser" "sys_lwmutex_lock" ((lwmutex u32) (timeout u64))
   (let ((r (lwmutex-take cpu lwmutex)))
-    (when (= r cell_ebusy)
-      ;; TODO: sleep in _sys_lwmutex_lock until the owner unlocks (scheduler)
-      (host-hle-log hle-log-todo "sysPrxForUser" "sys_lwmutex_lock (contended)" (nid "sys_lwmutex_lock")))
-    r))
+    (if (= r cell_ebusy)
+        ;; sleep until the owner hands it over (r3 is then CELL_OK) or the timeout
+        (lwmutex-sleep *thr-current* lwmutex timeout 1 cell_ok)
+        r)))
 
 (defhle "sysPrxForUser" "sys_lwmutex_trylock" ((lwmutex u32))
   (lwmutex-take cpu lwmutex))
+
+(defun lwmutex-release (lwmutex)
+  "the owner gives the lwmutex up: to the first waiter, or free"
+  (declare (type (unsigned-byte 32) lwmutex))
+  (guest-set sys-lwmutex recursive-count lwmutex 0)
+  (if (> (guest-ref sys-lwmutex waiter lwmutex) 0)
+      (lwmutex-pass lwmutex)
+      (guest-set sys-lwmutex owner lwmutex lwmutex-free)))
 
 (defhle "sysPrxForUser" "sys_lwmutex_unlock" ((lwmutex u32))
   (let ((count (guest-ref sys-lwmutex recursive-count lwmutex)))
     (cond ((/= (guest-ref sys-lwmutex owner lwmutex) (ppu-thread-current-id)) cell_eperm)
           ((> count 1) (guest-set sys-lwmutex recursive-count lwmutex (- count 1)) cell_ok)
-          (t
-           (guest-set sys-lwmutex recursive-count lwmutex 0)
-           (guest-set sys-lwmutex owner lwmutex lwmutex-free)
-           ;; TODO: wake a waiter through _sys_lwmutex_unlock (scheduler)
-           cell_ok))))
+          (t (lwmutex-release lwmutex) cell_ok))))
 
 (defhle "sysPrxForUser" "sys_lwmutex_destroy" ((lwmutex u32))
   (let ((owner (guest-ref sys-lwmutex owner lwmutex)))
     (cond ((= owner lwmutex-dead) cell_einval)
           ((/= owner lwmutex-free) cell_ebusy)
-          (t (guest-set sys-lwmutex owner lwmutex lwmutex-dead)
-             (call-lv2 "_sys_lwmutex_destroy" cpu (guest-ref sys-lwmutex sleep-queue lwmutex))))))
+          (t (let ((r (call-lv2 "_sys_lwmutex_destroy" cpu (guest-ref sys-lwmutex sleep-queue lwmutex))))
+               (when (= r cell_ok) (guest-set sys-lwmutex owner lwmutex lwmutex-dead))
+               r)))))
+
+;;; ---- lwcond -------------------------------------------------------------------------
+;;;; sys_lwcond_t (sync.lisp) names its lwmutex and its kernel lwcond. A
+;;;; waiter gives the lwmutex up whatever its recursion count, sleeps on the
+;;;; lwcond, and when signalled (or timed out) waits for the lwmutex again;
+;;;; it returns owning it with the same count.
+
+(define-guest-struct sys-lwcond-attribute (name u64))
+
+(defhle "sysPrxForUser" "sys_lwcond_create" ((lwcond u32) (lwmutex u32) (attr u32))
+  (let ((r (call-lv2 "_sys_lwcond_create" cpu lwcond (guest-ref sys-lwmutex sleep-queue lwmutex)
+                     lwcond (guest-ref sys-lwcond-attribute name attr))))
+    ;; the syscall wrote the id to the first word; the struct holds the lwmutex there
+    (when (= r cell_ok)
+      (guest-set sys-lwcond lwcond-queue lwcond (guest-ref sys-lwcond lwmutex lwcond))
+      (guest-set sys-lwcond lwmutex lwcond lwmutex))
+    r))
+
+(defhle "sysPrxForUser" "sys_lwcond_destroy" ((lwcond u32))
+  (let ((r (call-lv2 "_sys_lwcond_destroy" cpu (guest-ref sys-lwcond lwcond-queue lwcond))))
+    (when (= r cell_ok) (guest-set sys-lwcond lwcond-queue lwcond lwmutex-dead))
+    r))
+
+(defhle "sysPrxForUser" "sys_lwcond_wait" ((lwcond u32) (timeout u64))
+  (let ((lwmutex (guest-ref sys-lwcond lwmutex lwcond))
+        (s (obj-find (guest-ref sys-lwcond lwcond-queue lwcond) obj-lwcond)))
+    (cond ((= s obj-max) cell_esrch)
+          ((/= (guest-ref sys-lwmutex owner lwmutex) (ppu-thread-current-id)) cell_eperm)
+          (t (let ((count (guest-ref sys-lwmutex recursive-count lwmutex)))
+               (lwmutex-release lwmutex)
+               (sched-block *thr-current* wait-lwcond s timeout)
+               (setf (aref *thr-warg0* *thr-current*) 1
+                     (aref *thr-warg1* *thr-current*) count
+                     (aref *thr-warg2* *thr-current*) cell_ok)
+               cell_ok)))))
+
+(defun lwcond-slot (lwcond)
+  (declare (type (unsigned-byte 32) lwcond))
+  (obj-find (guest-ref sys-lwcond lwcond-queue lwcond) obj-lwcond))
+
+(defun lwcond-protocol (lwcond)
+  "the wake-up order of the lwcond at LWCOND: its lwmutex's protocol"
+  (declare (type (unsigned-byte 32) lwcond))
+  (let ((p (logand (guest-ref sys-lwmutex attribute (guest-ref sys-lwcond lwmutex lwcond))
+                   sys_sync_attr_protocol_mask)))
+    (if (= p sys_sync_fifo) sys_sync_fifo sys_sync_priority)))
+
+(defhle "sysPrxForUser" "sys_lwcond_signal" ((lwcond u32))
+  (let ((s (lwcond-slot lwcond)))
+    (if (= s obj-max)
+        cell_esrch
+        (let ((w (sched-waiter wait-lwcond s (lwcond-protocol lwcond))))
+          (when (< w ppu-thread-max) (lwcond-requeue w))
+          cell_ok))))
+
+(defhle "sysPrxForUser" "sys_lwcond_signal_all" ((lwcond u32))
+  (let ((s (lwcond-slot lwcond)))
+    (if (= s obj-max)
+        cell_esrch
+        (loop
+          (let ((w (sched-waiter wait-lwcond s (lwcond-protocol lwcond))))
+            (when (= w ppu-thread-max) (return cell_ok))
+            (lwcond-requeue w))))))
+
+(defhle "sysPrxForUser" "sys_lwcond_signal_to" ((lwcond u32) (thread-id u64))
+  (let ((s (lwcond-slot lwcond)) (w (ppu-thread-slot thread-id)))
+    (cond ((= s obj-max) cell_esrch)
+          ((and (< w ppu-thread-max) (= (aref *thr-state* w) thread-waiting)
+                (= (aref *thr-wait* w) wait-lwcond) (= (aref *thr-wobj* w) s))
+           (lwcond-requeue w)
+           cell_ok)
+          (t cell_eperm))))
 
 ;;; ---- spinlocks: a word holding 0 when free, the owner's thread id when held -------
 
@@ -176,8 +286,10 @@
 
 (defhle "sysPrxForUser" "sys_spinlock_lock" ((lock u32))
   (:returns void)
-  ;; TODO: spin (yield to the scheduler) while another thread holds it
-  (when (= (mem-read 32 lock) 0) (mem-write 32 lock (ppu-thread-current-id))))
+  (if (= (mem-read 32 lock) 0)
+      (mem-write 32 lock (ppu-thread-current-id))
+      ;; held: give the slice up and call this again (the thunk) when scheduled
+      (setf (ppu-npc cpu) (ppu-pc cpu) *sched-switch* 1)))
 
 (defhle "sysPrxForUser" "sys_spinlock_unlock" ((lock u32))
   (:returns void)
@@ -185,39 +297,87 @@
 
 ;;; ---- PPU threads ------------------------------------------------------------------------
 
-(defconstant sys_ppu_thread_create_joinable 1)
-(defconstant sys_ppu_thread_create_interrupt 2)
-
-(declaim (type (unsigned-byte 32) *prx-scratch*))
+(declaim (type (unsigned-byte 32) *prx-scratch*)
+         (type (simple-array (unsigned-byte 32) (8)) *ppu-atexit*))
 (defparameter *prx-scratch* 0)   ; 16 bytes of HLE memory for syscall arguments
+(defparameter *ppu-atexit* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun prx-scratch ()
   (when (= *prx-scratch* 0) (setq *prx-scratch* (hle-alloc 16 16)))
   *prx-scratch*)
 
+(defun prx-thread-reset ()
+  (setq *prx-scratch* 0)
+  (dotimes (i 8) (setf (aref *ppu-atexit* i) 0)))
+
 (defhle "sysPrxForUser" "sys_ppu_thread_create"
     ((thread-id u32) (entry u32) (arg u64) (prio s32) (stacksize u32) (flags u64) (threadname u32))
   (let ((param (prx-scratch))
         (tls (tls-alloc)))
-    (guest-set ppu-thread-param entry param entry)
-    (guest-set ppu-thread-param tls param (tls-r13 tls))
-    (let ((r (call-lv2 "_sys_ppu_thread_create" cpu thread-id param arg 0 prio stacksize flags threadname)))
-      (cond ((/= r cell_ok) r)
-            ((logtest flags sys_ppu_thread_create_interrupt) cell_ok)
-            (t (call-lv2 "sys_ppu_thread_start" cpu (mem-read 64 thread-id)))))))
+    (if (= tls 0)
+        cell_enomem
+        (progn
+          (guest-set ppu-thread-param entry param entry)
+          (guest-set ppu-thread-param tls param (tls-r13 tls))
+          (let ((r (call-lv2 "_sys_ppu_thread_create" cpu thread-id param arg 0 prio stacksize flags threadname)))
+            (cond ((/= r cell_ok) (tls-free (tls-r13 tls)) r)
+                  ((logtest flags sys_ppu_thread_create_interrupt) cell_ok)
+                  (t (call-lv2 "sys_ppu_thread_start" cpu (mem-read 64 thread-id)))))))))
 
 (defhle "sysPrxForUser" "sys_ppu_thread_get_id" ((thread-id u32))
   (if (= thread-id 0)
       cell_efault
       (progn (mem-write 64 thread-id (ppu-thread-current-id)) cell_ok)))
 
+;; Runs the registered atexit functions, each through a tail call that
+;; returns to this function's thunk (*THR-ATEXIT* of the thread: 0 on the
+;; first entry, then 1 + the next table index to look at), then frees the
+;; TLS and exits with the value of the first entry. A thread's entry
+;; function returns here too.
 (defhle "sysPrxForUser" "sys_ppu_thread_exit" ((val u64))
   (:returns void)
-  ;; TODO: the thread's atexit handlers
-  (call-lv2 "_sys_ppu_thread_exit" cpu val))
+  (let ((slot *thr-current*))
+    (when (= (aref *thr-atexit* slot) 0)
+      (setf (aref *thr-exit* slot) val (aref *thr-atexit* slot) 1))
+    (let ((i (- (aref *thr-atexit* slot) 1)))
+      (loop while (and (< i 8) (= (aref *ppu-atexit* i) 0)) do (setq i (+ i 1)))
+      (if (< i 8)
+          (progn
+            (setf (aref *thr-atexit* slot) (+ i 2))
+            (hle-tail-call cpu (aref *ppu-atexit* i)
+                           (hle-thunk-address (hle-index "sysPrxForUser" "sys_ppu_thread_exit"))))
+          (progn
+            (tls-free (hle-gpr cpu 13))
+            (call-lv2 "_sys_ppu_thread_exit" cpu (aref *thr-exit* slot)))))))
 
-(defhle-todo "sysPrxForUser" "sys_ppu_thread_once" "sys_ppu_thread_register_atexit"
-  "sys_ppu_thread_unregister_atexit")
+(defhle "sysPrxForUser" "sys_ppu_thread_register_atexit" ((func u32))
+  (let ((free 8))
+    (declare (type (unsigned-byte 32) free))
+    (dotimes (i 8)
+      (when (and (= free 8) (= (aref *ppu-atexit* i) 0)) (setq free i)))
+    (cond ((dotimes (i 8 nil) (when (= (aref *ppu-atexit* i) func) (return t))) cell_eperm)
+          ((= free 8) cell_enomem)
+          (t (setf (aref *ppu-atexit* free) func) cell_ok))))
+
+(defhle "sysPrxForUser" "sys_ppu_thread_unregister_atexit" ((func u32))
+  (let ((found 8))
+    (declare (type (unsigned-byte 32) found))
+    (dotimes (i 8)
+      (when (and (= found 8) (= (aref *ppu-atexit* i) func)) (setq found i)))
+    (cond ((= found 8) cell_esrch)
+          (t (setf (aref *ppu-atexit* found) 0) cell_ok))))
+
+(defconstant sys_ppu_thread_once_init 0)
+(defconstant sys_ppu_thread_done_init 1)
+
+;; The first caller runs INIT (a tail call returning to its caller). The
+;; control word says done before INIT has run: a thread calling meanwhile
+;; does not wait for it (LV2 makes it wait on a mutex).
+(defhle "sysPrxForUser" "sys_ppu_thread_once" ((once-ctrl u32) (init u32))
+  (:returns void)
+  (when (= (mem-read 32 once-ctrl) sys_ppu_thread_once_init)
+    (mem-write 32 once-ctrl sys_ppu_thread_done_init)
+    (hle-tail-call cpu init (ppu-lr cpu))))
 
 ;;; ---- libc pieces -------------------------------------------------------------------------
 

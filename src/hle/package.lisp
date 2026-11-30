@@ -10,4 +10,8 @@
     #:hle-resolve #:hle-find-module #:hle-install-thunks #:hle-bind-unknown
     #:hle-opd-address #:hle-thunk-address #:hle-reset #:hle-init-main-thread
     #:arena-alloc #:*stack-arena* #:*hle-stop*
+    ;; the scheduler
+    #:sched-run #:*sched-stop* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*
+    #:sched-stop-max-steps #:sched-stop-exception #:sched-stop-hle-todo #:sched-stop-hle-unknown
+    #:sched-stop-syscall-todo #:sched-stop-syscall-unknown #:sched-stop-exit #:sched-stop-deadlock
     #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof))

@@ -1,0 +1,13 @@
+;; the scheduler lowered to C: the multi-thread programs of
+;; tests/hle/schedprg.lisp run by the generated program and by ECL, printing the same
+(in-package :lps3.hle)
+
+(defvar *cpu* (make-ppu))
+(declaim (type ppu *cpu*))
+
+(define-entry main "lps3_main" ()
+  (run-program-a *cpu*)
+  (run-program-b *cpu*)
+  (run-program-c *cpu*))
+
+#-ctil (main)

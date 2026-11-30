@@ -143,13 +143,15 @@
   "Forget all HLE state (a new process)."
   (setq *hle-stop* hle-stop-none
         *hle-unbound-count* 0
-        *lwmutex-next-id* 0
         *prx-scratch* 0
         *pad-max-connect* 0)
   (arena-reset *user-arena*)
   (arena-reset *sys-arena*)
   (arena-reset *stack-arena*)
   (ppu-thread-reset)
+  (obj-reset)
+  (sched-reset)
+  (prx-thread-reset)
   (tls-reset)
   (sysutil-reset)
   (gcm-reset)
