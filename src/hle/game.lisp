@@ -243,7 +243,8 @@
     (guest-set cell-game-content-size sys-size-kb size 4))
   (game-sfo-ready)
   (game-use-disc-sfo)
-  (setq *game-mode* game-mode-disc *game-dir-len* 0)
+  ;; the disc is there even when its PARAM.SFO could not be read
+  (setq *game-mode* game-mode-disc *game-dir-len* 0 *game-exists* 1)
   cell_ok)
 
 (defhle "cellGame" "cellGamePatchCheck" ((size u32) (reserved u32))

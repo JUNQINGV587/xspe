@@ -84,3 +84,71 @@ TODO: a scheduler (blocking lwmutex, join, thread start, exit trampoline),
 atexit handlers, printf family, heap, PRX loading, RSX connection (flip,
 FIFO, labels), directories in cellFs, SDATA, pad pressure/sensors from the
 host, everything registered with `-todo`.
+
+## Libraries for GTA San Andreas (and host interfaces in the unix resolute)
+
+| File | Module(s) | Implemented | TODO (`defhle-todo`) |
+|---|---|---|---|
+| `fsdir.lisp` | sys_fs | `cellFsOpendir/Readdir/Closedir` (`.`, `..`, then the host's entries by name), `Unlink`, `Rmdir`, `Rename`, `Truncate`, `Ftruncate`; the HLE path scratch | AIO, `Fsync`, `Utime`, `Chmod`, free/block sizes, SDATA |
+| `game.lisp` | cellGame, cellSysutil | `BootCheck` (a disc game), `PatchCheck` (never a patch), `DataCheck` (disc, `/dev_hdd0/game/<dir>`), `ContentPermit`, `GetParamInt/String` (PARAM.SFO), `GetSizeKB`, `GetDiscContentInfoUpdatePath`; `cellSysCacheMount/Clear`; a PARAM.SFO reader and writer (`sfo-find`, `sfo-build`) | `CreateGameData`, `DeleteGameData`, `SetParamString`, `ContentErrorDialog`, themes, web paths |
+| `audio.lisp` | cellAudio | `Init/Quit`, `PortOpen/Start/Stop/Close`, `GetPortConfig`, `GetPortTimestamp`, `GetPortBlockTag`, `SetPortLevel`, `AddData`; the mixer period | `Add2chData`, `Add6chData`, notify event queues (need LV2 event queues), personal devices, `SendAck` |
+| `avconf.lisp` | cellSysutil, cellSysutilAvconfExt | `cellAudioOutGetState/Configure/GetConfiguration/GetSoundAvailability(2)/GetNumberOfDevice/GetDeviceInfo`; `cellVideoOutSetGamma/GetGamma/GetScreenSize`, available audio in/out device lists (empty) | device registration, `Configure2`, XV colour, cursor colour, copy control |
+| `sync2.lisp` | cellSync2 | attributes and buffer sizes of all four objects; mutex and semaphore init/finalize/lock/trylock/unlock/acquire/release/count without contention | waiting (needs the scheduler: logs and returns `CELL_SYNC2_ERROR_DEADLK`), conditions, queues |
+| `savedata.lisp` | cellSysutil, cellSaveData | `cellSaveDataListSave/Load(2)`, `AutoSave/Load(2)`, `ListDelete` | fixed, list-auto, user, delete, import/export, list items, overlay |
+| `trophy.lisp` | sceNpTrophy | `Init/Term`, contexts and handles, `RegisterContext` (status callbacks), `GetRequiredDiskSpace` (0), `UnlockTrophy` (no trophies) | game/trophy info, icons, progress, sound level, network sync |
+
+**Guest callbacks.** cellSaveData and `sceNpTrophyRegisterContext` call the
+game back several times and go on afterwards. The function tail-calls the
+callback with its own thunk as the return address (`hle-tail-call`), records
+its stage and the caller's LR, and returns; the callback's `blr` lands on
+the thunk, which calls the same function again, now at the next stage. The
+operation ends by setting NPC to the saved LR and r3 to its result. A call
+from anywhere else meanwhile is told it is busy.
+
+**Audio.** A period is 256 samples at 48 kHz (16000/3 us). `audio-update`
+runs the periods due by `host-time-usec 0` (at most 32 at a time, then the
+clock is re-based): each started port's current block goes to
+`host-audio-block` and is cleared, `host-audio-period` ends the period, the
+port moves to its next block and stores its number in its read index (u64,
+which games poll). Every cellAudio call runs `audio-update`; the run loop
+must call it too (exported), since a game waiting on the read index calls
+nothing. Port buffers (256 KiB each) and read indices live in one HLE
+arena block.
+
+**cellGame.** The game's PARAM.SFO comes from `(hle-set-game-sfo ea size)`
+(exported for the loader, which has read it from the disc) or else from
+`/dev_bdvd/PS3_GAME/PARAM.SFO` through the host.
+
+**Save data** is kept in `/dev_hdd0/home/00000001/savedata/<dir>/`: the
+game's files plus a PARAM.SFO written with `sfo-build` (ATTRIBUTE, CATEGORY
+"SD", DETAIL, PARENTAL_LEVEL, SAVEDATA_DIRECTORY, SAVEDATA_LIST_PARAM,
+SUB_TITLE, TITLE). There is no dialog: the focused entry of a list is the
+user's choice (the new-data entry when focused), an empty choice is
+`CELL_CANCEL`. A callback's error result ends the operation with
+`CELL_SAVEDATA_ERROR_CBRESULT` (out-of-range results: `..._PARAM`). Writes
+go to the host at once (not committed atomically at the end), secure files
+are plain files, `RECREATE_YES` does not delete old files yet.
+
+### Host interfaces
+
+| defhost | |
+|---|---|
+| `host-fs-unlink (path len) -> s32`, `host-fs-rmdir (path len) -> s32` | remove a file / an empty directory (`host-fs-enotempty` -9) |
+| `host-fs-rename (from flen to tlen) -> s32` | POSIX rename; directories move with their contents |
+| `host-fs-dirent (path len index name max) -> s32` | entry INDEX of a directory by name, without `.`/`..`: its name at guest NAME, its length + `#x10000` for a directory; `host-fs-enoent` past the end |
+| `host-fs-mtime (path len) -> s64` | seconds since the epoch |
+| `host-fs-ftruncate (h size) -> s32` | `host-fs-ebadf` on a read-only handle |
+| `host-audio-block (port ea channels level)` | one port's 256 frames of big-endian f32 for this period, LEVEL the bits of an f32 |
+| `host-audio-period (counter)` | the period's mix is complete |
+
+The unix resolute (`tools/ctil/resolute/unix/unix.c`) implements these and
+the interfaces of `hosts.lisp`: the log and tty on stdout (as the
+references print them), clock 0 monotonic from the first query and clock 1
+the real time, `host-process-exit` prints and returns (the run loop stops
+on `*hle-stop*`), pad 0 connected with nothing pressed (input belongs to
+sdl3), and the file system below `$LPS3_FS_ROOT` (default `./lps3-fs`,
+mount directories created on first use; `/dev_bdvd` from `$LPS3_BDVD` and
+`/app_home` from `$LPS3_APP_HOME` when set). Audio is mixed to stereo
+(centre and surrounds folded in at -3 dB) and appended as raw 48 kHz s16le
+to `$LPS3_AUDIO_OUT`, or dropped. `lower_hle` (tests/lower/hle.lisp)
+compares the lowered C against ECL.
