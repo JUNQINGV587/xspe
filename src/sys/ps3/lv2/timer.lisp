@@ -61,7 +61,7 @@
   (let ((s (obj-find timer-id obj-timer)))
     (cond ((= s obj-max) cell_esrch)
           ((/= (tm-queue s) 0) cell_eisconn)
-          (t (obj-delete s) cell_ok))))
+          (t (obj-delete s) (timer-recompute) cell_ok))))
 
 (deflv2 72 "sys_timer_get_information" ((timer-id u32) (info u32))
   (let ((s (obj-find timer-id obj-timer)))
@@ -82,12 +82,13 @@
           (t (setf (tm-state s) sys_timer_state_run
                    (tm-period s) period
                    (tm-next s) (if (= base 0) (wrap 64 (+ (clock-now) period)) base))
+             (setq *timer-due* (min *timer-due* (tm-next s)))
              cell_ok))))
 
 (deflv2 74 "sys_timer_stop" ((timer-id u32))
   (let ((s (obj-find timer-id obj-timer)))
     (cond ((= s obj-max) cell_esrch)
-          (t (setf (tm-state s) sys_timer_state_stop) cell_ok))))
+          (t (setf (tm-state s) sys_timer_state_stop) (timer-recompute) cell_ok))))
 
 (deflv2 75 "sys_timer_connect_event_queue"
     ((timer-id u32) (queue-id u32) (name u64) (data1 u64) (data2 u64))
@@ -101,27 +102,40 @@
   (let ((s (obj-find timer-id obj-timer)))
     (cond ((= s obj-max) cell_esrch)
           ((= (tm-queue s) 0) cell_enotconn)
-          (t (setf (tm-queue s) 0 (tm-state s) sys_timer_state_stop) cell_ok))))
+          (t (setf (tm-queue s) 0 (tm-state s) sys_timer_state_stop) (timer-recompute) cell_ok))))
 
-(defun timer-expire (now)
-  "every running timer due at NOW sends its event and is rearmed or stopped"
-  (declare (type (unsigned-byte 64) now))
-  (dotimes (s obj-max)
-    (when (and (= (aref *obj-kind* s) obj-timer) (= (tm-state s) sys_timer_state_run)
-               (<= (tm-next s) now))
-      (let ((q (- (tm-queue s) 1)) (due (tm-next s)))
-        (when (and (>= q 0) (= (aref *obj-kind* q) obj-equeue))
-          (eq-send q (aref *obj-name* s) (tm-data1 s) (tm-data2 s) due))
-        (cond ((= (tm-period s) 0) (setf (tm-state s) sys_timer_state_stop))
-              ;; a timer that fell behind skips the expiries it missed
-              (t (let ((next (wrap 64 (+ due (tm-period s)))))
-                   (setf (tm-next s) (if (<= next now) (wrap 64 (+ now (tm-period s))) next)))))))))
+;; The earliest expiry of a running timer, kept so that the scheduler, which
+;; asks between every two slices, need not scan the object table: lowered
+;; when a timer starts, computed again by a scan when one stops or expires.
+(declaim (type (unsigned-byte 64) *timer-due*))
+(defparameter *timer-due* #xFFFFFFFFFFFFFFFF)
 
-(defun timer-next-deadline ()
-  "the earliest expiry of a running timer, or NO-DEADLINE"
+(defun timer-recompute ()
+  "*TIMER-DUE* from the object table"
   (let ((next no-deadline))
     (declare (type (unsigned-byte 64) next))
     (dotimes (s obj-max)
       (when (and (= (aref *obj-kind* s) obj-timer) (= (tm-state s) sys_timer_state_run))
         (setq next (min next (tm-next s)))))
-    next))
+    (setq *timer-due* next)
+    nil))
+
+(defun timer-expire (now)
+  "every running timer due at NOW sends its event and is rearmed or stopped"
+  (declare (type (unsigned-byte 64) now))
+  (when (<= *timer-due* now)
+    (dotimes (s obj-max)
+      (when (and (= (aref *obj-kind* s) obj-timer) (= (tm-state s) sys_timer_state_run)
+                 (<= (tm-next s) now))
+        (let ((q (- (tm-queue s) 1)) (due (tm-next s)))
+          (when (and (>= q 0) (= (aref *obj-kind* q) obj-equeue))
+            (eq-send q (aref *obj-name* s) (tm-data1 s) (tm-data2 s) due))
+          (cond ((= (tm-period s) 0) (setf (tm-state s) sys_timer_state_stop))
+                ;; a timer that fell behind skips the expiries it missed
+                (t (let ((next (wrap 64 (+ due (tm-period s)))))
+                     (setf (tm-next s) (if (<= next now) (wrap 64 (+ now (tm-period s))) next))))))))
+    (timer-recompute)))
+
+(defun timer-next-deadline ()
+  "the earliest expiry of a running timer, or NO-DEADLINE"
+  *timer-due*)

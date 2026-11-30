@@ -185,6 +185,7 @@
   (arena-reset *stack-arena*)
   (ppu-thread-reset)
   (obj-reset)
+  (timer-recompute)
   (sched-reset)
   (prx-thread-reset)
   (tls-reset)

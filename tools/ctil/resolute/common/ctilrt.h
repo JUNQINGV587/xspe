@@ -233,24 +233,38 @@ CTIL_INLINE int CTIL_N(eq_su)(int64_t a, uint64_t b) { return a >= 0 && (uint64_
 
 /* ---- bits ------------------------------------------------------------------- */
 
+/* GCC and Clang count bits in an instruction or two; other compilers loop */
+#if defined(__GNUC__) || defined(__clang__)
+#define CTIL_POPCOUNT64(v) ((uint64_t)__builtin_popcountll(v))
+#define CTIL_LENGTH64(v) ((v) ? (uint64_t)(64 - __builtin_clzll(v)) : 0)
+#endif
+
 CTIL_INLINE uint64_t CTIL_N(logcount)(uint64_t v)
 {
+#ifdef CTIL_POPCOUNT64
+	return CTIL_POPCOUNT64(v);
+#else
 	uint64_t c = 0;
 	while (v) {
 		v &= v - 1;
 		c++;
 	}
 	return c;
+#endif
 }
 
 CTIL_INLINE uint64_t CTIL_N(integer_length_u)(uint64_t v)
 {
+#ifdef CTIL_LENGTH64
+	return CTIL_LENGTH64(v);
+#else
 	uint64_t n = 0;
 	while (v) {
 		v >>= 1;
 		n++;
 	}
 	return n;
+#endif
 }
 
 CTIL_INLINE uint64_t CTIL_N(integer_length_s)(int64_t v)
@@ -371,10 +385,15 @@ CTIL_INLINE CTIL_N(u128) CTIL_N(sub128)(CTIL_N(u128) a, CTIL_N(u128) b)
 /* the exact 128-bit product of two 64-bit values */
 CTIL_INLINE CTIL_N(u128) CTIL_N(mul64x64)(uint64_t a, uint64_t b)
 {
+#ifdef __SIZEOF_INT128__
+	__extension__ unsigned __int128 p = (unsigned __int128)a * b;
+	return CTIL_N(mk128)((uint64_t)(p >> 64), (uint64_t)p);
+#else
 	uint64_t a0 = a & 0xffffffffu, a1 = a >> 32, b0 = b & 0xffffffffu, b1 = b >> 32;
 	uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
 	uint64_t mid = (p00 >> 32) + (p01 & 0xffffffffu) + (p10 & 0xffffffffu);
 	return CTIL_N(mk128)(p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32), (p00 & 0xffffffffu) | (mid << 32));
+#endif
 }
 
 /* the product modulo 2^128 */
@@ -407,25 +426,12 @@ CTIL_INLINE CTIL_N(u128) CTIL_N(dpb128)(CTIL_N(u128) x, CTIL_N(u128) v, unsigned
 
 CTIL_INLINE uint64_t CTIL_N(logcount128)(CTIL_N(u128) a)
 {
-	uint64_t c = 0, v;
-	for (v = a.lo; v; v &= v - 1)
-		c++;
-	for (v = a.hi; v; v &= v - 1)
-		c++;
-	return c;
+	return CTIL_N(logcount)(a.lo) + CTIL_N(logcount)(a.hi);
 }
 
 CTIL_INLINE uint64_t CTIL_N(integer_length128)(CTIL_N(u128) a)
 {
-	uint64_t n = 0, v;
-	if (a.hi) {
-		for (v = a.hi; v; v >>= 1)
-			n++;
-		return n + 64;
-	}
-	for (v = a.lo; v; v >>= 1)
-		n++;
-	return n;
+	return a.hi ? 64 + CTIL_N(integer_length_u)(a.hi) : CTIL_N(integer_length_u)(a.lo);
 }
 
 /* ---- the same representation read as a signed (two's complement) value -- */
