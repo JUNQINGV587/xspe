@@ -35,5 +35,16 @@
     #:texfmt-cost #:texfmt-swizzle #:texfmt-repack-form #:texfmt-widen #:texfmt-f16-f32-bits
     #:texfmt-f24-f32-bits #:texfmt-morton-2d #:texfmt-morton-3d #:texfmt-field-bits #:texfmt-fits
     #:*texfmt-guest-code*
+    ;; the programmable pipeline (shade.lisp): values, interfaces, the shading machine
+    #:fmap #:vec4 #:vec4-splat #:vec4-ref #:vec4-float #:vec4-swizzle #:vec4-merge #:vec4-dot #:fsat
+    #:f32-floor #:f32-fract #:f32-sign #:shade-cond-mask #:f16-bits #:bits16-f32
+    #:shade-iface #:make-shade-iface #:shade-iface-reset #:shade-iface-input #:shade-iface-output
+    #:shade-slots #:shade-samplers #:+shade-sample-project+ #:+shade-sample-shadow+
+    #:shade #:make-shade #:shade-reset #:shade-sample #:shade-derivative #:shade-temps #:shade-consts
+    #:shade-stack #:shade-pack-unorm8 #:shade-pack-snorm8 #:shade-pack-unorm16 #:shade-pack-half
+    #:shade-unpack-unorm8 #:shade-unpack-snorm8 #:shade-unpack-unorm16 #:shade-unpack-half
+    #:shade-srgb-encode #:shade-srgb-decode
+    #:shade-temp #:shade-set-temp #:shade-in #:shade-set-in #:shade-out #:shade-set-out
+    #:shade-const #:shade-set-const #:shade-cc #:shade-set-cc #:shade-addr #:shade-set-addr
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))
