@@ -5,7 +5,6 @@
 # installed: the window, input, audio). The target and the binary are
 # named after the C prefix (LPS3_PREFIX, default kit).
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
-set(LPS3_PREFIX kit CACHE STRING "the C prefix of the generated code and the resolutes")
 string(TOUPPER ${LPS3_PREFIX} lps3_env_prefix)
 set(lps3_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 
@@ -19,7 +18,7 @@ if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
     set(kit_c ${CMAKE_BINARY_DIR}/${LPS3_PREFIX}.c)
     add_custom_command(OUTPUT ${kit_c}
         COMMAND $<TARGET_FILE:ctil> --emit ${kit_c} -R unix,vulkan --prefix ${LPS3_PREFIX} ${LPS3_LISP} ${LPS3_MAIN}
-        DEPENDS ctil ${LPS3_LISP} ${LPS3_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+        DEPENDS ctil vk_limits ${LPS3_LISP} ${LPS3_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: the ${LPS3_MACHINE} machine to C"
         VERBATIM)
     add_executable(${LPS3_PREFIX} ${kit_c} ${lps3_rt}/unix/unix.c ${lps3_rt}/vulkan/vulkan.c
@@ -30,9 +29,14 @@ if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
     target_compile_definitions(${LPS3_PREFIX} PRIVATE CTIL_PREFIX=${LPS3_PREFIX}
         "CTIL_ENV_PREFIX=\"${lps3_env_prefix}_\"")
     target_include_directories(${LPS3_PREFIX} PRIVATE ${lps3_rt}/common ${lps3_rt}/unix ${lps3_rt}/vulkan
-        ${LPS3_VULKAN_INCLUDE})
-    # builds are for the machine they are made on (user decision; LPS3_NATIVE_CFLAGS later)
-    target_compile_options(${LPS3_PREFIX} PRIVATE -O2 -march=native -mtune=native -Wall -Wextra)
+        ${LPS3_GEN_DIR} ${LPS3_VULKAN_INCLUDE})
+    # LPS3_NATIVE_CFLAGS come with add_compile_options (a build is for the system it is made on)
+    target_compile_options(${LPS3_PREFIX} PRIVATE -O2 -Wall -Wextra)
+    if(LPS3_VK_LIMITS STREQUAL "device")
+        # the GPU the build's limits come from is the one the binary opens
+        target_compile_definitions(${LPS3_PREFIX} PRIVATE CTIL_VK_GPU=${LPS3_VK_GPU})
+    endif()
+    add_dependencies(${LPS3_PREFIX} vk_limits)
     target_link_libraries(${LPS3_PREFIX} PRIVATE ${LPS3_VULKAN_LIB} m)
     if(LPS3_WITH_SDL3 AND LPS3_SDL3_INCLUDE AND LPS3_SDL3_LIBRARY)
         target_sources(${LPS3_PREFIX} PRIVATE ${lps3_rt}/sdl3/sdl3.c)

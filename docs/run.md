@@ -18,8 +18,15 @@ cmake -S . -B build -G Ninja && cmake --build build --target kit
 unix and vulkan resolutes, and with the sdl3 resolute when SDL 3 is
 installed (`-DLPS3_WITH_SDL3=OFF` leaves it out). Lowering takes about 40 s
 and the C compile another 20 s. Without Vulkan headers and a loader, the
-binary is not built. A build is for the machine it is made on
-(`-march=native -mtune=native`).
+binary is not built.
+
+A build is specific to the system that makes it (README, "Builds are
+specific to the building system"): the C is compiled with
+`LPS3_NATIVE_CFLAGS` (default `-march=native -mtune=native`), and the
+Vulkan limits are build-time constants (`LPS3_VK_LIMITS=device|spec`,
+`<build>/gen/vklimits.{lisp,h}`). In a `device` build the binary opens
+the GPU the limits were taken from (`LPS3_VK_GPU`); `KIT_VK_DEVICE` still
+overrides it. Copy a binary only to a system with the same CPU and GPU.
 
 ## Usage
 
@@ -124,7 +131,7 @@ the unix resolute keeps them as environment variables named
 | `KIT_APP_HOME` | `--app-home` | `/app_home` |
 | `KIT_TTY_OUT` | `--tty` | a file the TTY is appended to |
 | `KIT_BDVD` | | `/dev_bdvd` as a host directory, when booting an executable rather than an image |
-| `KIT_VK_DEVICE` | | the Vulkan physical device by index (default: the first discrete GPU) |
+| `KIT_VK_DEVICE` | | the Vulkan physical device by index (default: the build's `LPS3_VK_GPU` in a device build, else the first discrete GPU) |
 | `KIT_AUDIO_OUT` | | write the audio as raw 48 kHz stereo s16le to this file instead of playing it |
 | `KIT_AUDIO` | | `none`: no audio |
 | `KIT_INPUT` | | `none`: no SDL input (pad 0 stays connected, nothing pressed) |

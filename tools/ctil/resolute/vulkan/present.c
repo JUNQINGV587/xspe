@@ -309,6 +309,10 @@ static int has_extension(VkExtensionProperties *ext, uint32_t n, const char *nam
 	return 0;
 }
 
+#ifndef CTIL_VK_GPU
+#define CTIL_VK_GPU (-1) /* no build-time GPU: the first discrete one */
+#endif
+
 static int pick_device(void)
 {
 	VkPhysicalDevice pds[16];
@@ -320,6 +324,9 @@ static int pick_device(void)
 		pick = (uint32_t)atoi(env);
 		if (pick >= n)
 			pick = 0;
+	} else if (CTIL_VK_GPU >= 0 && (uint32_t)CTIL_VK_GPU < n) {
+		/* a device build: the GPU its limits were taken from (LPS3_VK_GPU) */
+		pick = (uint32_t)CTIL_VK_GPU;
 	} else {
 		for (i = 0; i < n; i++) {
 			VkPhysicalDeviceProperties pp;
