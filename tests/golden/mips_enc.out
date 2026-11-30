@@ -489,7 +489,7 @@ r5900: encodings 439, with semantics 418
   vitof15  0100101 dest:4 ft:5 fs:5 00100111111 vitof15 dest ft fs
   vclipw.xyz 01001011110 ft:5 fs:5 00111111111 vclipw.xyz fs ft
   vdiv     0100101 fsf:2 bc:2 ft:5 fs:5 01110111100 vdiv fs bc ft fsf
-  vsqrt    0100101 fsf:2 01 ft:5 0000001110111101 vsqrt ft fsf
+  vsqrt    0100101 fsf:2 .. ft:5 ..... 01110111101 vsqrt ft fsf
   vrsqrt   0100101 fsf:2 bc:2 ft:5 fs:5 01110111110 vrsqrt fs bc ft fsf
   vwaitq   01001010000000000000001110111111 vwaitq
   vnop     01001010000000000000001011111111 vnop

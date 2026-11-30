@@ -250,6 +250,14 @@
     (vu0-set-fdiv cpu (bit-field r 32 4))))
 
 ;; SQRT: "Q <- sqrt(ft.ftf)", of the magnitude with I when negative
+;; VSQRT reads ft's lane only: the R5900 decodes COP2 macro instructions by
+;; their low 11 bits (PCSX2's COP2 special2 table [PCSX2] (pcsx2/COP2.cpp,
+;; VU0.cpp at commit 2d5faa6), as the VU's own lower table, pcsx2/VUops.cpp
+;; LowerOP_T3_01); binutils' encoding requires bits 22-21 = 01 and fs = 0,
+;; which compiled code does not always set (Vib-Ripple's has 00 there).
+(defmipsenc vsqrt "0100101 fsf:2 .. ft:5 ..... 01110111101" :in (:r5900)
+  :args "+q,+7+M" :pinfo (:cp))
+
 (defmips vsqrt (:asm "vsqrt" ft fsf) (:doc "VU0 Square Root")
   (let ((r (ee-fsqrt (vf ft fsf))))
     (setf (vc2 +vu-q+) (wrap 32 r))
