@@ -298,12 +298,12 @@
 ;;; them again.
 (declaim (notinline shade-sample shade-derivative))
 
-(defun shade-sample (sh unit dim coords lod-kind lod flags)
+(defun shade-sample (sh unit dim coords lod-kind lod dx dy flags)
   "texture UNIT (of dimensionality DIM, a shade-dim code) sampled at COORDS
-   (a vec4) with LOD-KIND (shade-lod) and LOD (a float: bias or level),
-   FLAGS +shade-sample-...+ -> a vec4. Here: (0 0 0 0)."
-  (declare (type shade sh) (type u8 unit dim lod-kind flags) (type vec4 coords) (type single-float lod)
-           (ignorable sh unit dim coords lod-kind lod flags))
+   (a vec4) with LOD-KIND (shade-lod) and LOD (a float: bias or level) or
+   the gradients DX DY (vec4s), FLAGS +shade-sample-...+ -> a vec4. Here: (0 0 0 0)."
+  (declare (type shade sh) (type u8 unit dim lod-kind flags) (type vec4 coords dx dy) (type single-float lod)
+           (ignorable sh unit dim coords lod-kind lod dx dy flags))
   0)
 
 (defun shade-derivative (sh v axis)

@@ -2,3 +2,16 @@
 lps3_eval_test(isel_spu ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/spu.lisp)
 lps3_eval_test(isel_tile ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/tile.lisp)
 lps3_eval_test(isel_ppu ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/ppu.lisp)
+# RSX programs -> SPIR-V: the plans, the tiles' normal forms against the
+# SPIR-V semantics, every covering against the RSX semantics on samples
+set(rsxspv_lisp ${LPS3_CORE} ${LPS3_RSX} ${LPS3_SPIRV} ${LPS3_ISEL_CORE} ${LPS3_ISEL_RSXSPV})
+lps3_eval_test(isel_rsxspv ${rsxspv_lisp} ${CMAKE_CURRENT_LIST_DIR}/rsxspv.lisp)
+# every operation and GTA SA's programs translated; each module through spirv-val
+find_program(LPS3_SPIRV_VAL spirv-val)
+add_test(NAME isel_rsxspv_val
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DVAL=${LPS3_SPIRV_VAL}
+        "-DINPUT=${rsxspv_lisp};${PROJECT_SOURCE_DIR}/tests/isa/rsx/gta.lisp;${CMAKE_CURRENT_LIST_DIR}/rsxval.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxval -DEXPECTED=${LPS3_GOLDEN_DIR}/isel_rsxspv_val.out
+        -DACCEPT=${LPS3_ACCEPT} -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
+        -P ${CMAKE_CURRENT_LIST_DIR}/rsxval.cmake)
+set_tests_properties(isel_rsxspv_val PROPERTIES LABELS golden)

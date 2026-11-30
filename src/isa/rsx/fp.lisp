@@ -261,11 +261,11 @@
 
 (defmacro fp-write (v) `(fp-write-result cpu insn ,v))
 
-(defun fp-sample (sh insn coords lod-kind lod flags)
+(defun fp-sample (sh insn coords lod-kind lod dx dy flags)
   "texture unit tex sampled; bx2 expands the result: x * 2 - 1"
-  (declare (type shade sh) (type (unsigned-byte 128) insn) (type vec4 coords) (type u8 lod-kind flags)
+  (declare (type shade sh) (type (unsigned-byte 128) insn) (type vec4 coords dx dy) (type u8 lod-kind flags)
            (type single-float lod))
-  (let ((v (shade-sample sh (ldb (byte 4 113) insn) (gfx-code shade-dim dim-2d) coords lod-kind lod flags)))
+  (let ((v (shade-sample sh (ldb (byte 4 113) insn) (gfx-code shade-dim dim-2d) coords lod-kind lod dx dy flags)))
     (if (= (ldb (byte 1 117) insn) 1) (fmap (x) (- (* x 2.0) 1.0) v) v)))
 
 ;;; ---- operations ----------------------------------------------------------------------------------
@@ -300,11 +300,11 @@
 (deffp ddx #x15 "Derivative along x" (fp-write (shade-derivative cpu (fp-src 0) 0)))
 (deffp ddy #x16 "Derivative along y" (fp-write (shade-derivative cpu (fp-src 0) 1)))
 (deffp tex #x17 "Texture sample"
-  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod implicit) 0.0 0)))
+  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod implicit) 0.0 0 0 0)))
 (deffp txp #x18 "Texture sample, coordinates divided by w"
-  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod implicit) 0.0 +shade-sample-project+)))
+  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod implicit) 0.0 0 0 +shade-sample-project+)))
 (deffp txd #x19 "Texture sample with gradients (sources 1 and 2)"
-  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod gradient) 0.0 0)))
+  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod gradient) 0.0 (fp-src 1) (fp-src 2) 0)))
 (deffp rcp #x1A "Reciprocal of x" (fp-write (fmap (a) (/ 1.0 a) (fp-srcx 0))))
 (deffp rsq #x1B "Reciprocal square root of |x|" (fp-write (fmap (a) (/ 1.0 (sqrt (abs a))) (fp-srcx 0))))
 (deffp ex2 #x1C "2^x" (fp-write (fmap (a) (expt 2 a) (fp-srcx 0))))
@@ -345,9 +345,9 @@
 (deffp dp2a #x2E "a.x * b.x + a.y * b.y + c.z"
   (fp-write (vec4-splat (+ (vec4-dot 2 (fp-src 0) (fp-src 1)) (vec4-float (fp-src 2) 2)))))
 (deffp txl #x2F "Texture sample at an explicit level (source 1's x, unverified)"
-  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod explicit) (vec4-float (fp-src 1) 0) 0)))
+  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod explicit) (vec4-float (fp-src 1) 0) 0 0 0)))
 (deffp txb #x31 "Texture sample with a level bias (source 1's x, unverified)"
-  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod bias) (vec4-float (fp-src 1) 0) 0)))
+  (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod bias) (vec4-float (fp-src 1) 0) 0 0 0)))
 (deffp texbem #x33 "Bump-mapped texture sample (not done)")
 (deffp txpbem #x34 "Bump-mapped projective texture sample (not done)")
 (deffp bemlum #x35 "Bump-mapped luminance (not done)")

@@ -32,7 +32,7 @@
 ;;;;    (*RSXSPV-FENV*: denormals and NaNs preserved), the guards that spell
 ;;;;    IEEE behaviour out are the behaviour of the plain operation: an
 ;;;;    ordered comparison is false on a NaN as < is; x / 0 is the signed
-;;;;    infinity (or NaN) as / gives; Floor is F32-FLOOR, FAbs and FNegate
+;;;;    infinity (or NaN) as / gives; /= is the unordered not-equal (true on a NaN); Floor is F32-FLOOR, FAbs and FNegate
 ;;;;    the float operations; InverseSqrt is 1 / sqrt (*RSXSPV-TILE-RULES*).
 ;;;; Pair policy (docs/shade.md): the precision Vulkan allows an operation
 ;;;; (spv-ulp, spv-inexact: division within 2.5 ULP, transcendentals) is
@@ -116,9 +116,17 @@
   ;; ---- the SPIR-V side: IEEE identities that drop guards (applied before CANON) ------------------
 
   (defparameter *rsxspv-tile-rules*
-    '((precision (w n x) (isa.spirv::spv-ulp w n x) x)
+    `((precision (w n x) (isa.spirv::spv-ulp w n x) x)
       (inherited (w x) (isa.spirv::spv-inexact w x) x)
-      (ordered-2 (w a b c) (and (not (isa.spirv::spv-fnan w a)) (not (isa.spirv::spv-fnan w b)) c) c)
+      ;; an ordered comparison is false on a NaN, as < > <= >= = are; /= is true there, so
+      ;; it is the unordered not-equal
+      ,@(mapcar (lambda (op)
+                  `(,(intern (format nil "ORDERED~A" op)) (w a b)
+                    (and (not (isa.spirv::spv-fnan w a)) (not (isa.spirv::spv-fnan w b)) (,op (bits-f32 a) (bits-f32 b)))
+                    (,op (bits-f32 a) (bits-f32 b))))
+                '(< > <= >= =))
+      (unordered/= (w a b) (or (isa.spirv::spv-fnan w a) (isa.spirv::spv-fnan w b) (/= (bits-f32 a) (bits-f32 b)))
+       (/= (bits-f32 a) (bits-f32 b)))
       (division-by-zero (w a b x) (if (isa.spirv::spv-fzero w b) (isa.spirv::spv-fdiv-zero w a b) x) x)
       (inverse-sqrt (w x y) (if (or (isa.spirv::spv-fzero w x) (logbitp 31 x)) y
                                 (f32-bits (/ 1 (sqrt (bits-f32 x)))))
@@ -169,8 +177,8 @@
                                '("OpFNegate" (glsl "FAbs") (glsl "Floor") (glsl "Sqrt") (glsl "InverseSqrt")
                                  (glsl "Exp2") (glsl "Log2") (glsl "Sin") (glsl "Cos")))
                        (mapcar (lambda (op) (rsxspv-tile op :bool '(:f32 :f32)))
-                               '("OpFOrdEqual" "OpFOrdNotEqual" "OpFOrdLessThan" "OpFOrdGreaterThan"
-                                 "OpFOrdLessThanEqual" "OpFOrdGreaterThanEqual"))
+                               '("OpFOrdEqual" "OpFOrdNotEqual" "OpFUnordNotEqual" "OpFOrdLessThan"
+                                 "OpFOrdGreaterThan" "OpFOrdLessThanEqual" "OpFOrdGreaterThanEqual"))
                        (list (rsxspv-tile "OpSelect" :f32 '(:bool :f32 :f32))))))))
 
   (defun rsxspv-tile-cost (op kind)
@@ -257,10 +265,7 @@
                             (list (first step)
                                   (ssa-emit-form (list* (first step) (second step) (mapcar #'arg (cddr step)))
                                                  (lambda (op)
-                                                   (if (member op '("OpFOrdEqual" "OpFOrdNotEqual" "OpFOrdLessThan"
-                                                                    "OpFOrdGreaterThan" "OpFOrdLessThanEqual"
-                                                                    "OpFOrdGreaterThanEqual")
-                                                               :test #'equal)
+                                                   (if (and (stringp op) (search "OpF" op) (search "rd" op))
                                                        '(isa.spirv::sps-t-v4bool sh)
                                                        '(isa.spirv::sps-t-v4f32 sh))))))
                           ssa))

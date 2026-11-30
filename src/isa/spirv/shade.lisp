@@ -513,7 +513,8 @@
    component). In a vertex shader an implicit level is level 0."
   (declare (type spv-shader sh) (type u8 unit dim lod-kind flags) (type u32 coords lod dx dy))
   (let* ((m (sps-m sh)) (v4 (sps-t-v4f32 sh))
-         (project (if (logtest flags +shade-sample-project+) 1 0))
+         ;; a cube has no projective sample (its direction needs no divide)
+         (project (if (and (logtest flags +shade-sample-project+) (/= dim (gfx-code shade-dim dim-cube))) 1 0))
          (shadow (if (logtest flags +shade-sample-shadow+) 1 0))
          (si (sps-sampler sh unit dim shadow))
          (c (sps-coords sh dim coords project))

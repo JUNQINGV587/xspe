@@ -249,7 +249,7 @@
 (defvp vec vtxl #x19 "Vertex texture fetch at an explicit level (source 0; level in w, unverified)"
   (let ((c (vp-src 0)))
     (vp-vec-write (shade-sample cpu (+ 16 (ldb (byte 2 2) src1)) (gfx-code shade-dim dim-2d) c
-                                (gfx-code shade-lod explicit) (vec4-float c 3) 0))))
+                                (gfx-code shade-lod explicit) (vec4-float c 3) 0 0 0))))
 
 ;;; ---- scalar operations (source 2's x, the result in every component) ----------------------------
 
