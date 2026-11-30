@@ -161,34 +161,11 @@
 
 ;;; ---- memory ------------------------------------------------------------------------
 
-;; N-bit little-endian accesses at address A (modulo 2^32).
-;;
-;; A machine's bus. Without one, an address is an index into the core's
-;; flat guest memory. A machine whose CPUs see mirrors and devices (the
-;; PS2's EE: kseg0/kseg1, the TLB's fixed mappings, the I/O registers)
-;; sets CL-USER::*MIPS-BUS* to T in a file its machine.cmake loads before
-;; the ISAs (src/sys/ps2/bus0.lisp); every load, store and fetch of the
-;; build then calls (mips-bus-readN a) -> the N-bit value, and
-;; (mips-bus-writeN a v), N one of 8 16 32 64 128, functions of this
-;; package the machine defines. The ISA's own tests load no machine and
-;; keep the flat memory, as does isel (the semantics' meaning is memory).
-;; One bus serves every model of the build (TODO: one per model, for a
-;; machine running two CPUs on different buses, the PS2's IOP in LLE).
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun mips-bus-p ()
-    (let ((s (find-symbol "*MIPS-BUS*" :cl-user)))
-      (and s (boundp s) (symbol-value s) t)))
-  (defun mips-bus-fn (what n)
-    (intern (format nil "MIPS-BUS-~A~D" what n) :isa.mips)))
-
+;; N-bit little-endian accesses at address A (modulo 2^32)
 (defmacro mips-load (n a)
-  (cond ((mips-bus-p) `(,(mips-bus-fn "READ" n) (wrap 32 ,a)))
-        ((= n 8) `(mem-read 8 ,a))
-        (t `(bswap ,n (mem-read ,n ,a)))))
+  (if (= n 8) `(mem-read 8 ,a) `(bswap ,n (mem-read ,n ,a))))
 (defmacro mips-store (n a v)
-  (cond ((mips-bus-p) `(,(mips-bus-fn "WRITE" n) (wrap 32 ,a) (wrap ,n ,v)))
-        ((= n 8) `(mem-write 8 ,a ,v))
-        (t `(mem-write ,n ,a (bswap ,n (wrap ,n ,v))))))
+  (if (= n 8) `(mem-write 8 ,a ,v) `(mem-write ,n ,a (bswap ,n (wrap ,n ,v)))))
 
 ;; the effective address base + sign-extended offset, 32 bits [MIPSIV] 3.1
 (defmacro vaddr (base offset) `(wrap 32 (+ (gpr ,base) (sext 16 ,offset))))

@@ -315,11 +315,6 @@
 ;;; (data 4-7, #x7F centred) of the platform's pad (HOST-PAD-STATE: the PS3's CELL_PAD digital
 ;;; bytes, which have the DualShock's bit order, active high).
 
-(defhost host-pad-state ((port u32)) u64
-  (if (= port 0) (ash 1 32) 0))
-(defhost host-pad-axes ((port u32)) u32
-  #x80808080)
-
 (declaim (type (simple-array (unsigned-byte 32) (2)) *pad-addr*)
          (type (simple-array (unsigned-byte 8) (2)) *pad-type*))
 (defparameter *pad-addr* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0))

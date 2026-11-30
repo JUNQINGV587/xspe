@@ -33,13 +33,13 @@
 
 (defun ps2-present-open (width height mode)
   (declare (type (unsigned-byte 32) width height mode))
-  (let ((r (present:host-vkp-open width height mode)))
+  (let ((r (host-vkp-open width height mode)))
     (when (= r 0) (setq *pic-open* 1))
     r))
 
 (defun ps2-present-close ()
   (when (= *pic-open* 1)
-    (present:host-vkp-close)
+    (host-vkp-close)
     (setq *pic-open* 0))
   nil)
 
@@ -80,15 +80,15 @@
   "show the last picture"
   (when (and (= *pic-open* 1) (> *pic-w* 0) (> *pic-h* 0))
     (when (or (/= *pic-image-w* *pic-w*) (/= *pic-image-h* *pic-h*) (= *pic-image* 0))
-      (unless (= *pic-image* 0) (present:host-vkp-image-free *pic-image*))
-      (setq *pic-image* (present:host-vkp-texture *pic-w* *pic-h* 1 1 1 +vk-format-r8g8b8a8-unorm+ 0)
+      (unless (= *pic-image* 0) (host-vkp-image-free *pic-image*))
+      (setq *pic-image* (host-vkp-texture *pic-w* *pic-h* 1 1 1 +vk-format-r8g8b8a8-unorm+ 0)
             *pic-image-w* *pic-w* *pic-image-h* *pic-h*))
     (unless (= *pic-image* 0)
-      (present:host-vkp-frame-begin)
-      (present:host-vkp-put-guest 0 *pic-buf* (* 4 *pic-w* *pic-h*) 0)
-      (present:host-vkp-texture-copy *pic-image* 0 0 *pic-w* *pic-h* 1 0)
-      (present:host-vkp-image-use *pic-image* 1)
-      (present:host-vkp-frame-end *pic-image*)))
+      (host-vkp-frame-begin)
+      (host-vkp-put-guest 0 *pic-buf* (* 4 *pic-w* *pic-h*) 0)
+      (host-vkp-texture-copy *pic-image* 0 0 *pic-w* *pic-h* 1 0)
+      (host-vkp-image-use *pic-image* 1)
+      (host-vkp-frame-end *pic-image*)))
   nil)
 
 (defun ps2-frame-hash () *pic-hash*)

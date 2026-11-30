@@ -6,8 +6,10 @@
 set(LPS3_GUESTS mips gs vu)
 set(LPS3_MACHINE_INTERP ON)
 set(LPS3_MACHINE_AREAS)
-# the EE's loads, stores and fetches go through the machine's bus
-# (src/isa/mips/state.lisp, "A machine's bus"): this file, before the ISAs
-list(APPEND LPS3_LISP ${CMAKE_CURRENT_LIST_DIR}/bus0.lisp)
+# the EE's loads, stores and fetches go through its memory map (mem.lisp
+# defines src/isa/mips/bus.lisp's functions again); its picture is shown
+# by its own glue (present.lisp, hosts.lisp), not by src/present (the RSX's)
+set(LPS3_MIPS_BUS ON)
+set(LPS3_MACHINE_PRESENTER OFF)
 # the entry of the emulator binary
 set(LPS3_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

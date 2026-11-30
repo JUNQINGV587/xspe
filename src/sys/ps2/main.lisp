@@ -130,7 +130,7 @@
           (let ((a (wrap 32 (+ *opt-peek* (* 4 i)))))
             (say 0 "peek " (hex a 8) " " (hex (sys.ps2::mips-bus-read32-peek a) 8)))))
       (when (= *opt-shot* 1)
-        (present:host-vkp-dump "kit-shot.ppm")
+        (sys.ps2::host-vkp-dump "kit-shot.ppm")
         (say 0 "run: shot kit-shot.ppm"))
       (ps2-present-close)
       (host-exit-status (if (or (= stop 0) (= stop 1)) 0 3))))
