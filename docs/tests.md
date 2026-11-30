@@ -78,9 +78,6 @@ cross-checks, with the label `oracle`:
   so that ECL runs the entry);
 * `spirv_module_val_ecl`: the module ECL writes against ctil's.
 
-It also brings back the tests that run only in compiled ECL: `loader_disc`
-(the real disc, about two minutes) and the PS3 autotests below.
-
 ## Other tests
 
 * **Generated Lisp** (`src/isa/*/gen/`, and the cost models in `src/isa/*/cost/`,
@@ -92,8 +89,7 @@ It also brings back the tests that run only in compiled ECL: `loader_disc`
   requires both runs to end alike. `rec_bench` prints the recompiler's speed.
 * **Vulkan** (`vk_layout`, `vk_resolute`, `present_gpu`, `present_sdl3`)
   run where the headers, the library or a device are found.
-* **PS3 autotests** (`tests/sys/ps3/auto/`, label `auto`, only under
-  `LPS3_ECL_ORACLE`) boot the prebuilt programs of a
+* **PS3 autotests** (`tests/sys/ps3/auto/`, `auto_<name>`, label `auto`) boot the prebuilt programs of a
   [ps3autotests](https://github.com/AlexAltea/ps3autotests) checkout
   (`-DLPS3_AUTOTESTS=<dir>`, default `~/ps3autotests`, skipped when absent)
   in the emulator binary (`--no-gpu --deterministic`, [run.md](run.md)) and
@@ -102,7 +98,11 @@ It also brings back the tests that run only in compiled ECL: `loader_disc`
   the files written (`fs/`) and, on a mismatch, `got.txt` in
   `build/tests/auto/<name>/`. Known failures are listed, with the reason, in
   `tests/sys/ps3/auto/tests.cmake`.
-* **The disc** (`kit_disc`, label `disc`): the binary boots
+* **The disc in the binary** (`kit_disc`, label `disc`): the binary boots
   `LPS3_TEST_DISC` (GTA San Andreas) headless and deterministic for 120
   flips and requires 100 at least, with no call of an unknown import or of
-  an HLE function without a body.
+  an HLE function without a body (`tests/sys/ps3/loader/kitdisc.cmake`; the
+  frames stay in `build/tests/kit_disc/frames`).
+
+The autotests and `kit_disc` run the `kit` target ([run.md](run.md)),
+which `cmake --build build` builds with everything else.
