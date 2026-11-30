@@ -190,7 +190,10 @@
   (host-write-string " lr ")
   (host-write-hex (ppu-lr (thr-cpu *thr-current*)) 8)
   (host-newline)
-  (dotimes (i ppu-thread-max)
+  ;; the threads, when the run ends for another reason than a missing function
+  (dotimes (i (if (or (< *sched-stop* sched-stop-hle-todo) (> *sched-stop* sched-stop-syscall-unknown))
+                  ppu-thread-max
+                  0))
     (unless (= (aref *thr-state* i) thread-free)
       (host-write-string "  thread ")
       (host-write-hex (ppu-thread-id i) 8)

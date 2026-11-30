@@ -1,6 +1,7 @@
 ;; boot a real PS3 disc image in ECL (run by disc.cmake, ECL only: real host
 ;; files through file positions, which the in-memory references do not
-;; have). LPS3_DISC names the image; LPS3_STEPS bounds the run; with
+;; have) and run its threads with the scheduler. LPS3_DISC names the
+;; image; LPS3_STEPS bounds the run; with
 ;; LPS3_CONTINUE=1 the run goes on past HLE functions without a body, =2
 ;; also past unknown imports and syscalls.
 (in-package :lps3.loader)
@@ -27,14 +28,38 @@
 (let ((t0 (get-internal-real-time)) (r (ldr-boot-arg *cpu* 0)))
   (format t "boot -> ~D in ~,1F s~%" r (seconds-since t0))
   (unless (= r 0) (error "the disc did not boot")))
+(setq *sched-log* 1)
 (let ((t0 (get-internal-real-time)) (total 0)
       (max (parse-integer (or (ext:getenv "LPS3_STEPS") "10000000")))
-      (go-on (cond ((equal (ext:getenv "LPS3_CONTINUE") "1") (list run-hle-todo run-syscall-todo))
+      (go-on (cond ((equal (ext:getenv "LPS3_CONTINUE") "1") (list sched-stop-hle-todo sched-stop-syscall-todo))
                    ((equal (ext:getenv "LPS3_CONTINUE") "2")
-                    (list run-hle-todo run-syscall-todo run-hle-unknown run-syscall-unknown)))))
+                    (list sched-stop-hle-todo sched-stop-syscall-todo sched-stop-hle-unknown
+                          sched-stop-syscall-unknown)))))
+  ;; the scheduler runs every thread of the process (src/hle/sched.lisp)
   (loop
-    (incf total (ldr-run *cpu* (- max total)))
-    (unless (and (member *run-stop* go-on) (< total max)) (return)))
-  (format t "ran ~D instructions in ~,1F s, stop ~D~%" total (seconds-since t0) *run-stop*)
-  (when (and (= *run-stop* run-exception) (< total 1000))
+    (incf total (sched-run *cpu* (- max total)))
+    (unless (and (member *sched-stop* go-on) (< total max)) (return)))
+  (format t "ran ~D instructions in ~,1F s, stop ~D, ~D threads~%" total (seconds-since t0) *sched-stop*
+          *thr-created*)
+  (when (and (= *sched-stop* sched-stop-exception) (< total 1000))
     (error "the executable faulted at once: wrong decryption?")))
+
+;; LPS3_DUMP=1: each live thread's registers and the code around its pc
+;; (feed the words to llvm-mc --disassemble -triple=powerpc64)
+(when (ext:getenv "LPS3_DUMP")
+  (dotimes (i 64)
+    (unless (= (aref lps3.hle::*thr-state* i) 0)
+      (let ((c (aref lps3.hle::*thr-cpu* i)))
+        (format t "thread ~X pc ~8,'0X lr ~8,'0X ctr ~8,'0X cr ~8,'0X~%" (+ #x01000000 i)
+                (ppu-pc c) (ppu-lr c) (ppu-ctr c) (ppu-cr c))
+        (dotimes (r 32) (format t " r~D=~X" r (aref (ppu-gpr c) r)))
+        (terpri)
+        ;; r31 and r3 as strings, when they point at text
+        (dolist (r '(3 31))
+          (let ((a (ldb (byte 32 0) (aref (ppu-gpr c) r))))
+            (format t "str r~D: ~S~%" r
+                    (coerce (loop for k below 96 for b = (mem-read 8 (+ a k))
+                                  while (<= 32 b 126) collect (code-char b))
+                            'string))))
+        (loop for a from (- (ppu-pc c) #x80) below (+ (ppu-pc c) #x40) by 4
+              do (format t "code ~8,'0X ~8,'0X~%" a (mem-read 32 a)))))))
