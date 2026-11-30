@@ -137,33 +137,40 @@
           ((/= (mem-read 32 (+ mutex 4)) 0) cell_sync2_error_busy)
           (t (mem-write 32 mutex 0) cell_ok))))
 
-;; -> CELL_OK and the mutex taken, or CELL_SYNC2_ERROR_BUSY when another
-;; holder has it
+;; The mutex (128 bytes, ours): the magic at 0, the lock count at 4, 1 at 8
+;; when recursive, the owner's thread id at 12.
+
+;; -> CELL_OK and the mutex taken; CELL_SYNC2_ERROR_BUSY when another thread
+;; holds it; CELL_SYNC2_ERROR_DEADLK when this thread holds a mutex that is
+;; not recursive
 (defun sync2-mutex-take (mutex)
   (declare (type (unsigned-byte 32) mutex))
-  (let ((n (mem-read 32 (+ mutex 4))))
-    (cond ((= n 0) (mem-write 32 (+ mutex 4) 1) cell_ok)
-          ;; TODO: only the owner may take a recursive mutex again
+  (let ((n (mem-read 32 (+ mutex 4))) (me (ppu-thread-current-id)))
+    (cond ((= n 0) (mem-write 32 (+ mutex 4) 1) (mem-write 32 (+ mutex 12) me) cell_ok)
+          ((/= (mem-read 32 (+ mutex 12)) me) cell_sync2_error_busy)
           ((/= (mem-read 8 (+ mutex 8)) 0) (mem-write 32 (+ mutex 4) (wrap 32 (+ n 1))) cell_ok)
-          (t cell_sync2_error_busy))))
+          (t cell_sync2_error_deadlk))))
 
 (defhle "cellSync2" "cellSync2MutexLock" ((mutex u32) (config u32))
   (let ((e (sync2-mutex-error mutex)))
-    (cond ((/= e cell_ok) e)
-          ((= (sync2-mutex-take mutex) cell_ok) cell_ok)
+    (if (/= e cell_ok)
+        e
+        (let ((r (sync2-mutex-take mutex)))
           ;; held by another thread: try again when this one next runs
-          ;; TODO: a recursive lock by its owner; SPURS task/job waiters
-          (t (hle-retry cpu)))))
+          ;; TODO: SPURS task/job waiters
+          (if (= r cell_sync2_error_busy) (hle-retry cpu) r)))))
 
 (defhle "cellSync2" "cellSync2MutexTryLock" ((mutex u32) (config u32))
   (let ((e (sync2-mutex-error mutex)))
     (if (/= e cell_ok) e (sync2-mutex-take mutex))))
 
 (defhle "cellSync2" "cellSync2MutexUnlock" ((mutex u32) (config u32))
-  (let ((e (sync2-mutex-error mutex)))
+  (let ((e (sync2-mutex-error mutex)) (n (mem-read 32 (+ mutex 4))))
     (cond ((/= e cell_ok) e)
-          ((= (mem-read 32 (+ mutex 4)) 0) cell_sync2_error_perm)
-          (t (mem-write 32 (+ mutex 4) (- (mem-read 32 (+ mutex 4)) 1)) cell_ok))))
+          ((or (= n 0) (/= (mem-read 32 (+ mutex 12)) (ppu-thread-current-id))) cell_sync2_error_perm)
+          (t (mem-write 32 (+ mutex 4) (- n 1))
+             (when (= n 1) (mem-write 32 (+ mutex 12) 0))
+             cell_ok))))
 
 ;;; ---- semaphore ----------------------------------------------------------------------
 

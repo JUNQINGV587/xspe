@@ -61,5 +61,13 @@
                     (coerce (loop for k below 96 for b = (mem-read 8 (+ a k))
                                   while (<= 32 b 126) collect (code-char b))
                             'string))))
+        ;; at an HLE thunk (a call being retried): the function and the
+        ;; first words of the object r3 points at
+        (let ((k (lps3.hle::hle-trap-index (mem-read 32 (ppu-pc c)))))
+          (when (>= k 0)
+            (let ((f (find k lps3.hle::*hle-fns* :key #'lps3.hle::hfn-index))
+                  (a (ldb (byte 32 0) (aref (ppu-gpr c) 3))))
+              (format t "in ~A::~A, r3 ~8,'0X:~{ ~8,'0X~}~%" (lps3.hle::hfn-module f) (lps3.hle::hfn-name f) a
+                      (loop for i below 4 collect (mem-read 32 (+ a (* 4 i))))))))
         (loop for a from (- (ppu-pc c) #x80) below (+ (ppu-pc c) #x40) by 4
               do (format t "code ~8,'0X ~8,'0X~%" a (mem-read 32 a)))))))
