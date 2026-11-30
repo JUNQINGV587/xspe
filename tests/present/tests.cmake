@@ -9,7 +9,7 @@ lps3_eval_test(present_trace ${present_lisp} ${present_t}/frame.lisp ${present_t
 find_library(LPS3_VULKAN_LIB vulkan)
 if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
     add_test(NAME present_gpu
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${LPS3_VULKAN_INCLUDE} -DVKLIB=${LPS3_VULKAN_LIB}
             "-DINPUT=${present_lisp};${present_t}/frame.lisp" -DEXPECTED=${present_t}/gpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/gpu.cmake)
@@ -20,7 +20,7 @@ if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
     if(LPS3_SDL3_INCLUDE AND LPS3_SDL3_LIBRARY)
         get_filename_component(sdl3_libdir ${LPS3_SDL3_LIBRARY} DIRECTORY)
         add_test(NAME present_sdl3
-            COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DPREFIX=${LPS3_PREFIX} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            COMMAND ${CMAKE_COMMAND} ${LPS3_CC_ARG} -DPREFIX=${LPS3_PREFIX} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
                 -DVKINC=${LPS3_VULKAN_INCLUDE} -DSDLINC=${LPS3_SDL3_INCLUDE} -DSDLLIB=${sdl3_libdir}
                 -DT=${present_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/sdl3.cmake)
     endif()

@@ -14,6 +14,23 @@ set(CMAKE_C_EXTENSIONS OFF)
 enable_testing()
 include(cmake/deps.cmake)
 
+# A build is made for the system that builds it (README, docs/design.md): every C target, and
+# the C the tests and scripts compile from generated code, use the host CPU's full ISA.
+set(LPS3_NATIVE_CFLAGS -march=native -mtune=native CACHE STRING "C flags for the building system's CPU")
+include(CheckCCompilerFlag)
+list(JOIN LPS3_NATIVE_CFLAGS " " lps3_native)
+check_c_compiler_flag("${lps3_native}" LPS3_NATIVE_CFLAGS_OK)
+if(NOT LPS3_NATIVE_CFLAGS_OK)
+    message(FATAL_ERROR "${CMAKE_C_COMPILER} does not take LPS3_NATIVE_CFLAGS (${lps3_native})")
+endif()
+add_compile_options(${LPS3_NATIVE_CFLAGS})
+
+# the C compiler as scripts and tests run it on generated C (-DCC=${LPS3_CC}: a list)
+set(LPS3_CC ${CMAKE_C_COMPILER} ${LPS3_NATIVE_CFLAGS})
+# ... as one -DCC= argument, for add_test and argument lists (unquoted: ${LPS3_CC_ARG})
+string(REPLACE ";" "\\;" lps3_cc_escaped "${LPS3_CC}")
+set(LPS3_CC_ARG "-DCC=${lps3_cc_escaped}")
+
 # ctil (Clisp TranspILer): the build-time transpiler (Common Lisp machine description -> C99)
 add_subdirectory(tools/ctil)
 if(LPS3_REGEN)

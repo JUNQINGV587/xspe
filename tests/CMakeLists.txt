@@ -81,7 +81,7 @@ lps3_eval_test(core_vecmem ${LPS3_CORE} ${lps3_tests}/core/vecmem.lisp)
 # (lower_<name>_ecl). lps3_lower_run(test golden-name files...) is the
 # general form, for tests named otherwise.
 function(lps3_lower_run test name)
-    set(args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+    set(args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} "${LPS3_CC_ARG}"
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower)
     add_test(NAME ${test}
         COMMAND ${CMAKE_COMMAND} ${args} "-DINPUT=${ARGN}" -DNAME=${name} -DEXPECTED=${LPS3_GOLDEN_DIR}/${test}.out

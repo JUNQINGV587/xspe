@@ -10,7 +10,7 @@ lps3_lower_run(rec_diff rec_diff ${rec_lisp} ${rec_t}/diff.lisp)
 # the real disc (tests/sys/ps3/loader/tests.cmake's LPS3_TEST_DISC), compiled,
 # interpreted and recompiled: both runs must end alike
 add_test(NAME rec_disc
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
         "-DDISC=${LPS3_TEST_DISC}"
         "-DINPUT=${LPS3_CORE};${LPS3_LIB};${LPS3_PPC};${LPS3_SPU};${LPS3_SPIRV};${LPS3_X86};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${LPS3_ISEL};${LPS3_REC};${rec_t}/disc.lisp"
@@ -19,6 +19,6 @@ set_tests_properties(rec_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOU
 
 # the speed of recompiled code against the interpreter's (prints its times)
 add_test(NAME rec_bench
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench
         "-DINPUT=${rec_lisp};${rec_t}/bench.lisp" -P ${rec_t}/bench.cmake)

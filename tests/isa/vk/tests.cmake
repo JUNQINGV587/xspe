@@ -21,7 +21,7 @@ else()
 endif()
 if(LPS3_VULKAN_INCLUDE)
     add_test(NAME vk_layout
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
             -DVKINC=${LPS3_VULKAN_INCLUDE} "-DINPUT=${LPS3_CORE};${LPS3_VK};${vk_dir}/layout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklayout -P ${vk_dir}/layout.cmake)
 endif()
@@ -38,7 +38,7 @@ if(LPS3_VULKAN_INCLUDE)
     # the emitter lowered to C, against a trace resolute built from vulkan.h:
     # the calls it makes against tests/golden/vk_trace.out (and, under
     # LPS3_ECL_ORACLE, against the reference trace ECL prints)
-    set(trace_args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DCC=${CMAKE_C_COMPILER}
+    set(trace_args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} "${LPS3_CC_ARG}"
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${LPS3_VULKAN_INCLUDE}
         -DTRACEC=${vk_dir}/tracec.lisp -DEMIT=${vk_dir}/emit.lisp)
     set(trace_lisp ${LPS3_CORE} ${LPS3_VK} ${vk_dir}/state.lisp)
@@ -56,7 +56,7 @@ endif()
 if(LPS3_VULKAN_INCLUDE)
     # the vulkan resolute compiles against vulkan.h
     add_test(NAME vk_resolute
-        COMMAND ${CMAKE_C_COMPILER} -std=c99 -Wall -Wextra -Werror -c -DCTIL_PREFIX=${LPS3_PREFIX}
+        COMMAND ${LPS3_CC} -std=c99 -Wall -Wextra -Werror -c -DCTIL_PREFIX=${LPS3_PREFIX}
             -I${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
             -I${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan -I${LPS3_VULKAN_INCLUDE}
             ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan/vulkan.c -o ${CMAKE_CURRENT_BINARY_DIR}/vulkan.o)
