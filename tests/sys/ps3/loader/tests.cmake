@@ -8,15 +8,14 @@ foreach(t crypto elf self iso)
         ${ldr_tests}/check.lisp ${ldr_tests}/mkelf.lisp ${ldr_tests}/${t}.lisp)
 endforeach()
 
-# The real disc, when there is one (ECL, compiled): boot it and run until
-# the first HLE function without a body. -DLPS3_TEST_DISC=<image>
+# The real disc, when there is one: the emulator binary boots it headless
+# and runs it to its frame loop (kit_disc: disc.cmake). -DLPS3_TEST_DISC=<image>
 set(LPS3_TEST_DISC "/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso"
-    CACHE FILEPATH "a PS3 disc image the loader_disc test boots")
-if(LPS3_ECL_ORACLE)
-    add_test(NAME loader_disc
-        COMMAND ${CMAKE_COMMAND} -DECL=${LPS3_ECL} "-DDISC=${LPS3_TEST_DISC}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
-            "-DINPUT=${LPS3_CORE};${LPS3_LIB};${LPS3_PPC};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${ldr_tests}/disc.lisp"
-            -P ${ldr_tests}/disc.cmake)
-    set_tests_properties(loader_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 3000)
+    CACHE FILEPATH "a PS3 disc image the kit_disc test boots")
+if(TARGET ${LPS3_PREFIX})
+    add_test(NAME kit_disc
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${LPS3_PREFIX}> "-DDISC=${LPS3_TEST_DISC}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/kit_disc -DFRAMES=120 -DMIN_FLIPS=100
+            -P ${ldr_tests}/kitdisc.cmake)
+    set_tests_properties(kit_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 900 LABELS disc RUN_SERIAL TRUE)
 endif()

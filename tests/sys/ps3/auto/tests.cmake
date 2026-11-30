@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The PS3 autotests (github.com/AlexAltea/ps3autotests): prebuilt programs
-# whose output on a real PS3 is in <name>.expected. ECL boots each through
-# the loader and the HLE (run.lisp) and compares, as run-tests.py does.
+# whose output on a real PS3 is in <name>.expected. The emulator binary
+# (cmake/kit.cmake) boots each and auto.cmake compares, as run-tests.py does.
 # -DLPS3_AUTOTESTS=<checkout>; the tests are skipped when it is absent.
 set(LPS3_AUTOTESTS "$ENV{HOME}/ps3autotests" CACHE PATH "a ps3autotests checkout (read only)")
 # Tests of run-tests.py: <dir>:<output mode>. Those it comments out
@@ -38,25 +38,16 @@ set(auto_tests
 #  - methods_sce_driver: four flip-flags reads where the console's vblank
 #    on head 1 raced the test and cleared the queued bit (timing).
 set(auto_xfail ppu_float_arithmetic ppu_float_conversion sys_process methods_sce_driver)
-if(LPS3_ECL_ORACLE)
-    set(auto_dir ${CMAKE_CURRENT_LIST_DIR})
-    set(auto_bin ${CMAKE_CURRENT_BINARY_DIR}/auto)
-    set(auto_src ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER})
-    add_test(NAME auto_fasl
-        COMMAND ${CMAKE_COMMAND} -DECL=${LPS3_ECL} -DOUT=${auto_bin}/fasl "-DINPUT=${auto_src}"
-            -P ${auto_dir}/fasl.cmake)
-    set_tests_properties(auto_fasl PROPERTIES FIXTURES_SETUP auto_fasl TIMEOUT 1200)
+if(TARGET ${LPS3_PREFIX})
     foreach(t ${auto_tests})
         string(REPLACE ":" ";" t ${t})
         list(GET t 0 dir)
         list(GET t 1 mode)
         get_filename_component(name ${dir} NAME)
         add_test(NAME auto_${name}
-            COMMAND ${CMAKE_COMMAND} -DECL=${LPS3_ECL} -DDIR=${LPS3_AUTOTESTS}/tests/${dir} -DMODE=${mode}
-                -DFASL=${auto_bin}/fasl "-DINPUT=${auto_src}" -DRUN=${auto_dir}/run.lisp
-                -DOUT=${auto_bin}/${name} -P ${auto_dir}/auto.cmake)
-        set_tests_properties(auto_${name} PROPERTIES FIXTURES_REQUIRED auto_fasl
-            SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 3000 LABELS auto)
+            COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${LPS3_PREFIX}> -DDIR=${LPS3_AUTOTESTS}/tests/${dir}
+                -DMODE=${mode} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/auto/${name} -P ${CMAKE_CURRENT_LIST_DIR}/auto.cmake)
+        set_tests_properties(auto_${name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 900 LABELS auto)
         if(name IN_LIST auto_xfail)
             set_tests_properties(auto_${name} PROPERTIES WILL_FAIL ON)
         endif()

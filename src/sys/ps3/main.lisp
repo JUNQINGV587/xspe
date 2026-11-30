@@ -63,6 +63,8 @@
   (:setting "--dkey" "DISC_KEY" "KEY" "the disc key: 32 hex digits, or a .dkey file")
   (:setting "--keys" "KEYS_DIR" "DIR" "where <image name>.dkey is looked for")
   (:setting "--fs-root" "FS_ROOT" "DIR" "the guest's /dev_hdd0, /dev_usb000 ... (default ./kit-fs)")
+  (:setting "--app-home" "APP_HOME" "DIR" "the guest's /app_home (default FS-ROOT/app_home)")
+  (:setting "--tty" "TTY_OUT" "FILE" "append the guest's TTY to FILE instead of stdout")
   (:flag "--profile" *opt-profile* "at the end: HLE calls and where threads spend their slices")
   (:number "--peek" *opt-peek* "ADDR" "at the end: 64 guest words from ADDR (for a disassembler)")
   (:flag "--help" *opt-help* "this text"))

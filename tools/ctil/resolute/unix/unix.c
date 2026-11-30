@@ -236,12 +236,22 @@ void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, u
 	}
 }
 
+/* the TTY on stdout, or appended to the file $KIT_TTY_OUT when it is set */
 uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len)
 {
+	static FILE *tty;
+	static int opened;
 	uint32_t i;
 	(void)ch;
+	if (!opened) {
+		const char *path = getenv(CTIL_ENV("TTY_OUT"));
+		opened = 1;
+		tty = path && *path ? fopen(path, "ab") : NULL;
+	}
 	for (i = 0; i < len; i++)
-		putchar(CTIL_N(mem)[(uint32_t)(ea + i)]);
+		putc(CTIL_N(mem)[(uint32_t)(ea + i)], tty ? tty : stdout);
+	if (tty)
+		fflush(tty);
 	return len;
 }
 

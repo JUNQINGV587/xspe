@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run one ps3autotests program (run.lisp, in ECL over the files fasl.cmake
-# compiled) and compare its output with <name>.expected as run-tests.py
-# does: as text, CRLF -> LF. MODE is tty (the sys_tty_write output) or file
-# (/app_home/output.txt).
-# cmake -DECL=... -DDIR=<test dir> -DMODE=tty|file -DFASL=<dir> -DINPUT="a;b"
-#       -DRUN=run.lisp -DOUT=<dir> -P auto.cmake
+# Run one ps3autotests program in the emulator binary and compare its output
+# with <name>.expected as run-tests.py does: as text, CRLF -> LF. MODE is tty
+# (what it wrote with sys_tty_write) or file (/app_home/output.txt). The
+# test's directory is copied to OUT/fs/app_home (its writes land there); the
+# log is OUT/log.txt, the TTY OUT/tty.log, a mismatch OUT/got.txt.
+# cmake -DKIT=<binary> -DDIR=<test dir> -DMODE=tty|file -DOUT=<dir> -P auto.cmake
 get_filename_component(name ${DIR} NAME)
 set(elf ${DIR}/${name}.ppu.self)
 if(NOT EXISTS ${elf})
@@ -15,21 +15,14 @@ if(NOT EXISTS ${elf})
     return()
 endif()
 file(REMOVE_RECURSE ${OUT})
-file(MAKE_DIRECTORY ${OUT})
-set(args)
-foreach(f ${INPUT})
-    get_filename_component(n ${f} NAME_WE)
-    get_filename_component(d ${f} DIRECTORY)
-    get_filename_component(area ${d} NAME)
-    list(APPEND args --load ${FASL}/${area}_${n}.fas)
-endforeach()
-set(ENV{LPS3_AUTO_ELF} ${elf})
-set(ENV{LPS3_AUTO_OUT} ${OUT})
-execute_process(COMMAND ${ECL} --norc -q
-        --eval "(setq *debugger-hook* (lambda (c h) (declare (ignore h)) (format *error-output* \"~A~%\" c) (ext:quit 1)))"
-        ${args} --load ${RUN} --eval "(ext:quit 0)"
-    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
-file(WRITE ${OUT}/log.txt "${out}")
+file(MAKE_DIRECTORY ${OUT}/fs/app_home)
+file(GLOB files ${DIR}/*)
+file(COPY ${files} DESTINATION ${OUT}/fs/app_home)
+get_filename_component(elf_name ${elf} NAME)
+execute_process(COMMAND ${KIT} --no-gpu --deterministic --insns 200M --fs-root ${OUT}/fs --tty ${OUT}/tty.log
+        ${OUT}/fs/app_home/${elf_name}
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 600)
+file(WRITE ${OUT}/log.txt "${out}${err}")
 string(LENGTH "${out}" len)
 if(len GREATER 4000)
     string(SUBSTRING "${out}" 0 4000 out)
@@ -37,10 +30,13 @@ if(len GREATER 4000)
 endif()
 message("${out}")
 if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "ecl failed (${rc}): ${err}")
+    message(FATAL_ERROR "the binary failed (${rc}): ${err}")
 endif()
 if(MODE STREQUAL "tty")
     set(result ${OUT}/tty.log)
+    if(NOT EXISTS ${result})
+        file(WRITE ${result} "")
+    endif()
 else()
     set(result ${OUT}/fs/app_home/output.txt)
 endif()
