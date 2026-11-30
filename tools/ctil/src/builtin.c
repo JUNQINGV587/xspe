@@ -297,6 +297,30 @@ DEF(p_sqrt)
 	return mk_flt(dbl ? v : (float)v, dbl);
 }
 
+/* the transcendental functions of real floats (no complex results: a
+   negative LOG or SQRT argument gives a NaN, as the C the lowering emits) */
+static L flt_fn(L args, L form, double (*f)(double))
+{
+	int dbl = A0->kind == K_FLT && A0->u.f.dbl;
+	double v = f(flt_val(A0, form));
+	return mk_flt(dbl ? v : (float)v, dbl);
+}
+DEF(p_exp) { return flt_fn(args, form, exp); }
+DEF(p_sin) { return flt_fn(args, form, sin); }
+DEF(p_cos) { return flt_fn(args, form, cos); }
+DEF(p_log)
+{
+	int dbl = (A0->kind == K_FLT && A0->u.f.dbl) || (CDR(args) != NIL && A1->kind == K_FLT && A1->u.f.dbl);
+	double x = flt_val(A0, form), v;
+	if (CDR(args) == NIL)
+		v = log(x);
+	else {
+		double b = flt_val(A1, form);
+		v = b == 2.0 ? log2(x) : log(x) / log(b);
+	}
+	return mk_flt(dbl ? v : (float)v, dbl);
+}
+
 DEF(p_float)
 {
 	int dbl = 0;
@@ -2307,6 +2331,10 @@ void builtins_init(void)
 	defprim("ABS", p_abs, 1, 1);
 	defprim("EXPT", p_expt, 2, 2);
 	defprim("SQRT", p_sqrt, 1, 1);
+	defprim("EXP", p_exp, 1, 1);
+	defprim("LOG", p_log, 1, 2);
+	defprim("SIN", p_sin, 1, 1);
+	defprim("COS", p_cos, 1, 1);
 	defprim("FLOAT", p_float, 1, 2);
 	defprim("%FLOAT-BITS", p_float_bits, 1, 1);
 	defprim("%BITS-FLOAT", p_bits_float, 2, 2);

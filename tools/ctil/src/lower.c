@@ -3155,6 +3155,37 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			return x;
 		return to_flt(x, k);
 	}
+	if (!strcmp(n, "EXP") || !strcmp(n, "SIN") || !strcmp(n, "COS")) {
+		cv x = lw(c, car(a), 1);
+		const char *f = n[0] == 'E' ? "exp" : n[0] == 'S' ? "sin" : "cos";
+		if (x.t->k == LT_F64)
+			return CV(fmt("%s(%s)", f, x.e), x.t);
+		return CV(fmt("%sf(%s)", f, to_flt(x, LT_F32).e), lt_k(LT_F32));
+	}
+	if (!strcmp(n, "LOG")) {
+		cv x = lw(c, car(a), 1);
+		int k = x.t->k == LT_F64 ? LT_F64 : LT_F32;
+		const char *sf = k == LT_F64 ? "" : "f";
+		if (CDR(a) == NIL)
+			return CV(fmt("log%s(%s)", sf, to_flt(x, k).e), lt_k(k));
+		{
+			L b = car(CDR(a));
+			if ((b->kind == K_FLT && b->u.f.v == 2.0) || (INTP(b) && iv_to_i64(b->u.i) == 2))
+				return CV(fmt("log2%s(%s)", sf, to_flt(x, k).e), lt_k(k));
+			{
+				cv y = lw(c, b, 1);
+				return CV(fmt("(log%s(%s) / log%s(%s))", sf, to_flt(x, k).e, sf, to_flt(y, k).e), lt_k(k));
+			}
+		}
+	}
+	if (!strcmp(n, "EXPT")) {
+		cv x = lw(c, car(a), 1), y = lw(c, car(CDR(a)), 1);
+		if (is_flt(x) || is_flt(y)) {
+			int k = (x.t->k == LT_F64 || y.t->k == LT_F64) ? LT_F64 : LT_F32;
+			return CV(fmt("pow%s(%s, %s)", k == LT_F64 ? "" : "f", to_flt(x, k).e, to_flt(y, k).e), lt_k(k));
+		}
+		ctil_error(form, "EXPT of integers is not lowered (fold it at transpile time)");
+	}
 	if (!strcmp(n, "SQRT")) {
 		cv x = lw(c, car(a), 1);
 		if (x.t->k == LT_F64)
