@@ -58,3 +58,20 @@ if(r3000a IN_LIST LPS3_MIPS_MODELS AND EXISTS ${LPS3_XPS1EMU_DIR}/gte.c)
         set_tests_properties(mips_${t}diff lower_mips_${t}diff PROPERTIES FIXTURES_REQUIRED mips_${t}cases)
     endforeach()
 endif()
+
+# Real code: the boot executable of a PS1 disc (LPS3_TEST_PS1_DISC, the
+# MODE2/2352 .bin of its data track; skipped when absent), extracted by
+# psexe.c (only the sectors it needs), decoded word by word and run from its
+# entry until its first BIOS call (disc.lisp). The golden file is
+# Vib-Ribbon (Europe)'s; another disc accepts its own (LPS3_GOLDEN_DIR).
+set(LPS3_TEST_PS1_DISC "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It) (Track 1).bin"
+    CACHE FILEPATH "a PS1 disc's data track (MODE2/2352 .bin) for the test mips_disc")
+if(r3000a IN_LIST LPS3_MIPS_MODELS AND EXISTS "${LPS3_TEST_PS1_DISC}")
+    set(mips_exe ${CMAKE_CURRENT_BINARY_DIR}/mips/exe.lisp)
+    add_test(NAME mips_disc_exe
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${mips_t} -DSRCS=${mips_t}/psexe.c
+            "-DARGS=${LPS3_TEST_PS1_DISC}" -DOUT=${mips_exe} -P ${mips_t}/refcases.cmake)
+    set_tests_properties(mips_disc_exe PROPERTIES FIXTURES_SETUP mips_exe)
+    lps3_eval_test(mips_disc ${LPS3_CORE} ${LPS3_MIPS} ${mips_exe} ${mips_t}/disc.lisp)
+    set_tests_properties(mips_disc PROPERTIES FIXTURES_REQUIRED mips_exe)
+endif()
