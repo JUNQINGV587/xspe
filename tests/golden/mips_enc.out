@@ -20,7 +20,7 @@ r3000a: encodings 152, with semantics 21
   j        000010 target:26 j (j-abs target)
   jal      000011 target:26 jal (j-abs target)
   jr       000000 rs:5 000000000000000001000 jr rs
-r5900: encodings 439, with semantics 211
+r5900: encodings 439, with semantics 245
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
   addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
@@ -232,11 +232,45 @@ r5900: encodings 439, with semantics 211
   pmsubh   011100 rs:5 rt:5 rd:5 10100001001 pmsubh rd rs rt
   phmadh   011100 rs:5 rt:5 rd:5 10001001001 phmadh rd rs rt
   phmsbh   011100 rs:5 rt:5 rd:5 10101001001 phmsbh rd rs rt
+  mfc1     01000100000 rt:5 fs:5 00000000000 mfc1 rt fs
+  mtc1     01000100100 rt:5 fs:5 00000000000 mtc1 rt fs
+  cfc1     01000100010 rt:5 rd:5 00000000000 cfc1 rt rd
+  ctc1     01000100110 rt:5 rd:5 00000000000 ctc1 rt rd
+  lwc1     110001 rs:5 ft:5 imm:16 lwc1 ft (simm imm) rs
+  swc1     111001 rs:5 ft:5 imm:16 swc1 ft (simm imm) rs
+  mov.s    0100011000000000 fs:5 fd:5 000110 mov.s fd fs
+  add.s    01000110000 ft:5 fs:5 fd:5 000000 add.s fd fs ft
+  sub.s    01000110000 ft:5 fs:5 fd:5 000001 sub.s fd fs ft
+  mul.s    01000110000 ft:5 fs:5 fd:5 000010 mul.s fd fs ft
+  div.s    01000110000 ft:5 fs:5 fd:5 000011 div.s fd fs ft
+  sqrt.s   01000110000 ft:5 00000 fd:5 000100 sqrt.s fd ft
+  rsqrt.s  01000110000 ft:5 fs:5 fd:5 010110 rsqrt.s fd fs ft
+  abs.s    0100011000000000 fs:5 fd:5 000101 abs.s fd fs
+  neg.s    0100011000000000 fs:5 fd:5 000111 neg.s fd fs
+  adda.s   01000110000 ft:5 fs:5 00000011000 adda.s fs ft
+  suba.s   01000110000 ft:5 fs:5 00000011001 suba.s fs ft
+  mula.s   01000110000 ft:5 fs:5 00000011010 mula.s fs ft
+  madd.s   01000110000 ft:5 fs:5 fd:5 011100 madd.s fd fs ft
+  msub.s   01000110000 ft:5 fs:5 fd:5 011101 msub.s fd fs ft
+  madda.s  01000110000 ft:5 fs:5 00000011110 madda.s fs ft
+  msuba.s  01000110000 ft:5 fs:5 00000011111 msuba.s fs ft
+  max.s    01000110000 ft:5 fs:5 fd:5 101000 max.s fd fs ft
+  min.s    01000110000 ft:5 fs:5 fd:5 101001 min.s fd fs ft
+  cvt.s.w  0100011010000000 fs:5 fd:5 100000 cvt.s.w fd fs
+  trunc.w.s 0100011000000000 fs:5 fd:5 100100 cvt.w.s fd fs
+  c.f.s    01000110000 ft:5 fs:5 00000110000 c.f.s fs ft
+  c.eq.s   01000110000 ft:5 fs:5 00000110010 c.eq.s fs ft
+  c.lt.s   01000110000 ft:5 fs:5 00000110100 c.lt.s fs ft
+  c.le.s   01000110000 ft:5 fs:5 00000110110 c.le.s fs ft
+  bc1f     0100010100000000 offset:16 bc1f (b-rel offset)
+  bc1t     0100010100000001 offset:16 bc1t (b-rel offset)
+  bc1fl    0100010100000010 offset:16 bc1fl (b-rel offset)
+  bc1tl    0100010100000011 offset:16 bc1tl (b-rel offset)
 r3000a assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r3000a encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r5900 assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r5900 encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r3000a round trips: 420
-r5900 round trips: 4220
+r5900 round trips: 4900
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]
