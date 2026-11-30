@@ -127,6 +127,7 @@ lps3_lower_test(bytes ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bytes.lisp)
 lps3_lower_test(case ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 lps3_lower_test(recurse ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/recurse.lisp)
 lps3_lower_test(condmod ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/condmod.lisp)
+lps3_lower_test(wideconst ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideconst.lisp)
 lps3_lower_test(loader ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
 # the HLE's host interfaces in the unix resolute: real files below a sandbox root
 lps3_lower_test(hle ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)

@@ -1,0 +1,11 @@
+;; a constant integer expression whose steps do not fit 128 bits ((ones 128)
+;; is (1- (ash 1 128))): folded to its value, not computed with checks
+(in-package :core)
+(declaim (type (unsigned-byte 128) *wide*))
+(defvar *wide* 0)
+(defun all-ones-p (r) (declare (type (unsigned-byte 128) r)) (b2i (= r (ones 128))))
+(define-entry main "main" ()
+  (setq *wide* (ones 128))
+  (host-write-udec (all-ones-p *wide*)) (host-write-udec (all-ones-p 5)) (host-newline)
+  nil)
+#-ctil (main)

@@ -2611,6 +2611,16 @@ static cv lw(fctx *c, L form, int want)
 		ctil_error(form, "this object has no runtime representation");
 	else {
 		int handled = 0;
+		iv k;
+		/* an integer expression of constants: its value (even when a step,
+		   such as (ash 1 128) in (1- (ash 1 128)), would not fit at run time) */
+		if (SYMBOLP(CAR(form)) && CAR(form) != intern("IF") && const_int(c, form, &k)) {
+			r = int_lit(k);
+			if (r.e) {
+				ctil_cur_form = save;
+				return r;
+			}
+		}
 		r = lw_prim(c, form, want, &handled);
 		if (!handled) {
 			L op = CAR(form);
