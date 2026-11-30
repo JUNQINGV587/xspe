@@ -36,6 +36,7 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/mips3.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ee.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cop0.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mmi.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)

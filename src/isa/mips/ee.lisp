@@ -42,35 +42,26 @@
 (defmacro hiq () `(logior (ash (mips-hi1 cpu) 64) (mips-hi cpu)))
 (defmacro loq () `(logior (ash (mips-lo1 cpu) 64) (mips-lo cpu)))
 
-;; signed 32-bit division as the R5900 does it, -> quotient and remainder as
-;; 64-bit sign-extended values. [EECORE] DIV leaves the result of a
-;; division by zero undefined; the hardware's, as PCSX2 returns it (DIV()):
-;; LO = -1 for a dividend >= 0 and +1 for a negative one, HI = the
-;; dividend; -2^31 / -1 gives LO = -2^31, HI = 0.
-(defmacro ee-div (n d set-lo set-hi)
-  (let ((a (gensym "N")) (b (gensym "D")))
-    `(let ((,a (sext 32 ,n)) (,b (sext 32 ,d)))
-       (cond ((= ,b 0)
-              (,set-lo (hilo32 (if (< ,a 0) 1 -1)))
-              (,set-hi (hilo32 ,a)))
-             ((and (= ,a -2147483648) (= ,b -1))
-              (,set-lo (hilo32 ,a))
-              (,set-hi 0))
-             (t
-              (,set-lo (hilo32 (truncate ,a ,b)))
-              (,set-hi (hilo32 (rem ,a ,b))))))))
-
-;; unsigned: by zero LO = -1 (all ones), HI = the dividend; both results
-;; sign-extended from 32 bits (PCSX2 DIVU(), [EECORE] DIVU)
-(defmacro ee-divu (n d set-lo set-hi)
-  (let ((a (gensym "N")) (b (gensym "D")))
-    `(let ((,a (wrap 32 ,n)) (,b (wrap 32 ,d)))
-       (cond ((= ,b 0)
-              (,set-lo (hilo32 #xFFFFFFFF))
-              (,set-hi (hilo32 ,a)))
-             (t
-              (,set-lo (hilo32 (truncate ,a ,b)))
-              (,set-hi (hilo32 (rem ,a ,b))))))))
+;; 32-bit division as the R5900 does it: the quotient and the remainder of
+;; the low 32 bits of N and D, signed (EE-QUOT, EE-REM) or unsigned
+;; (EE-QUOTU, EE-REMU), as integers to be sign-extended from 32 bits.
+;; [EECORE] DIV leaves the result of a division by zero undefined; the
+;; hardware's, as PCSX2 computes it (DIV(), DIVU()): signed, LO = -1 for a
+;; dividend >= 0 and +1 for a negative one, HI = the dividend; unsigned, LO
+;; = -1 (all ones), HI = the dividend. -2^31 / -1 gives LO = -2^31, HI = 0:
+;; the true quotient 2^31 truncated to 32 bits.
+(defmacro ee-quot (n d)
+  `(let ((a (sext 32 ,n)) (b (sext 32 ,d)))
+     (if (= b 0) (if (< a 0) 1 -1) (truncate a b))))
+(defmacro ee-rem (n d)
+  `(let ((a (sext 32 ,n)) (b (sext 32 ,d)))
+     (if (= b 0) a (rem a b))))
+(defmacro ee-quotu (n d)
+  `(let ((a (wrap 32 ,n)) (b (wrap 32 ,d)))
+     (if (= b 0) #xFFFFFFFF (truncate a b))))
+(defmacro ee-remu (n d)
+  `(let ((a (wrap 32 ,n)) (b (wrap 32 ,d)))
+     (if (= b 0) a (rem a b))))
 
 (defmacro set-lo (v) `(setf (mips-lo cpu) ,v))
 (defmacro set-hi (v) `(setf (mips-hi cpu) ,v))
@@ -96,12 +87,14 @@
     (set-gpr rd (hilo32 p))))
 
 ;; DIV, DIVU: "LO <- GPR[rs] div GPR[rt]; HI <- GPR[rs] mod GPR[rt]" on the
-;; low 32 bits, results sign-extended; by zero see EE-DIV
+;; low 32 bits, results sign-extended; by zero see EE-QUOT
 (defmips div (:only :r5900) (:asm "div" rs rt) (:doc "Divide Word")
-  (ee-div (gpr rs) (gpr rt) set-lo set-hi))
+  (set-lo (hilo32 (ee-quot (gpr rs) (gpr rt))))
+  (set-hi (hilo32 (ee-rem (gpr rs) (gpr rt)))))
 
 (defmips divu (:only :r5900) (:asm "divu" rs rt) (:doc "Divide Unsigned Word")
-  (ee-divu (gpr rs) (gpr rt) set-lo set-hi))
+  (set-lo (hilo32 (ee-quotu (gpr rs) (gpr rt))))
+  (set-hi (hilo32 (ee-remu (gpr rs) (gpr rt)))))
 
 ;;; ---- multiply-add ([EECORE] MADD MADDU MADD1 MADDU1) ---------------------------------
 ;;; "temp <- (HI31..0 || LO31..0) + GPR[rs]31..0 * GPR[rt]31..0; LO <-
@@ -137,10 +130,12 @@
     (set-gpr rd (hilo32 p))))
 
 (defmips div1 (:asm "div1" rs rt) (:doc "Divide Word Pipeline 1")
-  (ee-div (gpr rs) (gpr rt) set-lo1 set-hi1))
+  (set-lo1 (hilo32 (ee-quot (gpr rs) (gpr rt))))
+  (set-hi1 (hilo32 (ee-rem (gpr rs) (gpr rt)))))
 
 (defmips divu1 (:asm "divu1" rs rt) (:doc "Divide Unsigned Word Pipeline 1")
-  (ee-divu (gpr rs) (gpr rt) set-lo1 set-hi1))
+  (set-lo1 (hilo32 (ee-quotu (gpr rs) (gpr rt))))
+  (set-hi1 (hilo32 (ee-remu (gpr rs) (gpr rt)))))
 
 (defmips madd1 (:asm "madd1" rd rs rt) (:doc "Multiply-Add Word Pipeline 1")
   (let ((p (wrap 64 (+ (logior (ash (wrap 32 (hi1)) 32) (wrap 32 (lo1)))

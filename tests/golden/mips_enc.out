@@ -20,7 +20,7 @@ r3000a: encodings 152, with semantics 21
   j        000010 target:26 j (j-abs target)
   jal      000011 target:26 jal (j-abs target)
   jr       000000 rs:5 000000000000000001000 jr rs
-r5900: encodings 439, with semantics 120
+r5900: encodings 439, with semantics 211
   add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
   addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
   addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
@@ -141,11 +141,102 @@ r5900: encodings 439, with semantics 120
   tlbwr    01000010000000000000000000000110 tlbwr
   tlbr     01000010000000000000000000000001 tlbr
   tlbp     01000010000000000000000000001000 tlbp
+  paddw    011100 rs:5 rt:5 rd:5 00000001000 paddw rd rs rt
+  paddh    011100 rs:5 rt:5 rd:5 00100001000 paddh rd rs rt
+  paddb    011100 rs:5 rt:5 rd:5 01000001000 paddb rd rs rt
+  psubw    011100 rs:5 rt:5 rd:5 00001001000 psubw rd rs rt
+  psubh    011100 rs:5 rt:5 rd:5 00101001000 psubh rd rs rt
+  psubb    011100 rs:5 rt:5 rd:5 01001001000 psubb rd rs rt
+  paddsw   011100 rs:5 rt:5 rd:5 10000001000 paddsw rd rs rt
+  paddsh   011100 rs:5 rt:5 rd:5 10100001000 paddsh rd rs rt
+  paddsb   011100 rs:5 rt:5 rd:5 11000001000 paddsb rd rs rt
+  psubsw   011100 rs:5 rt:5 rd:5 10001001000 psubsw rd rs rt
+  psubsh   011100 rs:5 rt:5 rd:5 10101001000 psubsh rd rs rt
+  psubsb   011100 rs:5 rt:5 rd:5 11001001000 psubsb rd rs rt
+  padduw   011100 rs:5 rt:5 rd:5 10000101000 padduw rd rs rt
+  padduh   011100 rs:5 rt:5 rd:5 10100101000 padduh rd rs rt
+  paddub   011100 rs:5 rt:5 rd:5 11000101000 paddub rd rs rt
+  psubuw   011100 rs:5 rt:5 rd:5 10001101000 psubuw rd rs rt
+  psubuh   011100 rs:5 rt:5 rd:5 10101101000 psubuh rd rs rt
+  psubub   011100 rs:5 rt:5 rd:5 11001101000 psubub rd rs rt
+  padsbh   011100 rs:5 rt:5 rd:5 00100101000 padsbh rd rs rt
+  pceqw    011100 rs:5 rt:5 rd:5 00010101000 pceqw rd rs rt
+  pceqh    011100 rs:5 rt:5 rd:5 00110101000 pceqh rd rs rt
+  pceqb    011100 rs:5 rt:5 rd:5 01010101000 pceqb rd rs rt
+  pcgtw    011100 rs:5 rt:5 rd:5 00010001000 pcgtw rd rs rt
+  pcgth    011100 rs:5 rt:5 rd:5 00110001000 pcgth rd rs rt
+  pcgtb    011100 rs:5 rt:5 rd:5 01010001000 pcgtb rd rs rt
+  pmaxw    011100 rs:5 rt:5 rd:5 00011001000 pmaxw rd rs rt
+  pmaxh    011100 rs:5 rt:5 rd:5 00111001000 pmaxh rd rs rt
+  pminw    011100 rs:5 rt:5 rd:5 00011101000 pminw rd rs rt
+  pminh    011100 rs:5 rt:5 rd:5 00111101000 pminh rd rs rt
+  pabsw    01110000000 rt:5 rd:5 00001101000 pabsw rd rt
+  pabsh    01110000000 rt:5 rd:5 00101101000 pabsh rd rt
+  pand     011100 rs:5 rt:5 rd:5 10010001001 pand rd rs rt
+  por      011100 rs:5 rt:5 rd:5 10010101001 por rd rs rt
+  pxor     011100 rs:5 rt:5 rd:5 10011001001 pxor rd rs rt
+  pnor     011100 rs:5 rt:5 rd:5 10011101001 pnor rd rs rt
+  psllh    01110000000 rt:5 rd:5 sa:5 110100 psllh rd rt sa
+  psrlh    01110000000 rt:5 rd:5 sa:5 110110 psrlh rd rt sa
+  psrah    01110000000 rt:5 rd:5 sa:5 110111 psrah rd rt sa
+  psllw    01110000000 rt:5 rd:5 sa:5 111100 psllw rd rt sa
+  psrlw    01110000000 rt:5 rd:5 sa:5 111110 psrlw rd rt sa
+  psraw    01110000000 rt:5 rd:5 sa:5 111111 psraw rd rt sa
+  psllvw   011100 rs:5 rt:5 rd:5 00010001001 psllvw rd rt rs
+  psrlvw   011100 rs:5 rt:5 rd:5 00011001001 psrlvw rd rt rs
+  psravw   011100 rs:5 rt:5 rd:5 00011101001 psravw rd rt rs
+  qfsrv    011100 rs:5 rt:5 rd:5 11011101000 qfsrv rd rs rt
+  plzcw    011100 rs:5 00000 rd:5 00000000100 plzcw rd rs
+  pextlw   011100 rs:5 rt:5 rd:5 10010001000 pextlw rd rs rt
+  pextuw   011100 rs:5 rt:5 rd:5 10010101000 pextuw rd rs rt
+  pextlh   011100 rs:5 rt:5 rd:5 10110001000 pextlh rd rs rt
+  pextuh   011100 rs:5 rt:5 rd:5 10110101000 pextuh rd rs rt
+  pextlb   011100 rs:5 rt:5 rd:5 11010001000 pextlb rd rs rt
+  pextub   011100 rs:5 rt:5 rd:5 11010101000 pextub rd rs rt
+  ppacw    011100 rs:5 rt:5 rd:5 10011001000 ppacw rd rs rt
+  ppach    011100 rs:5 rt:5 rd:5 10111001000 ppach rd rs rt
+  ppacb    011100 rs:5 rt:5 rd:5 11011001000 ppacb rd rs rt
+  pinth    011100 rs:5 rt:5 rd:5 01010001001 pinth rd rs rt
+  pinteh   011100 rs:5 rt:5 rd:5 01010101001 pinteh rd rs rt
+  pcpyld   011100 rs:5 rt:5 rd:5 01110001001 pcpyld rd rs rt
+  pcpyud   011100 rs:5 rt:5 rd:5 01110101001 pcpyud rd rs rt
+  pcpyh    01110000000 rt:5 rd:5 11011101001 pcpyh rd rt
+  pexch    01110000000 rt:5 rd:5 11010101001 pexch rd rt
+  pexcw    01110000000 rt:5 rd:5 11110101001 pexcw rd rt
+  pexeh    01110000000 rt:5 rd:5 11010001001 pexeh rd rt
+  pexew    01110000000 rt:5 rd:5 11110001001 pexew rd rt
+  prevh    01110000000 rt:5 rd:5 11011001001 prevh rd rt
+  prot3w   01110000000 rt:5 rd:5 11111001001 prot3w rd rt
+  pext5    01110000000 rt:5 rd:5 11110001000 pext5 rd rt
+  ppac5    01110000000 rt:5 rd:5 11111001000 ppac5 rd rt
+  pmfhi    0111000000000000 rd:5 01000001001 pmfhi rd
+  pmflo    0111000000000000 rd:5 01001001001 pmflo rd
+  pmthi    011100 rs:5 000000000001000101001 pmthi rs
+  pmtlo    011100 rs:5 000000000001001101001 pmtlo rs
+  pmfhl.lw 0111000000000000 rd:5 00000110000 pmfhl.lw rd
+  pmfhl.uw 0111000000000000 rd:5 00001110000 pmfhl.uw rd
+  pmfhl.slw 0111000000000000 rd:5 00010110000 pmfhl.slw rd
+  pmfhl.lh 0111000000000000 rd:5 00011110000 pmfhl.lh rd
+  pmfhl.sh 0111000000000000 rd:5 00100110000 pmfhl.sh rd
+  pmthl.lw 011100 rs:5 000000000000000110001 pmthl.lw rs
+  pmultw   011100 rs:5 rt:5 rd:5 01100001001 pmultw rd rs rt
+  pmultuw  011100 rs:5 rt:5 rd:5 01100101001 pmultuw rd rs rt
+  pmaddw   011100 rs:5 rt:5 rd:5 00000001001 pmaddw rd rs rt
+  pmadduw  011100 rs:5 rt:5 rd:5 00000101001 pmadduw rd rs rt
+  pmsubw   011100 rs:5 rt:5 rd:5 00100001001 pmsubw rd rs rt
+  pdivw    011100 rs:5 rt:5 0000001101001001 pdivw rs rt
+  pdivuw   011100 rs:5 rt:5 0000001101101001 pdivuw rs rt
+  pdivbw   011100 rs:5 rt:5 0000011101001001 pdivbw rs rt
+  pmulth   011100 rs:5 rt:5 rd:5 11100001001 pmulth rd rs rt
+  pmaddh   011100 rs:5 rt:5 rd:5 10000001001 pmaddh rd rs rt
+  pmsubh   011100 rs:5 rt:5 rd:5 10100001001 pmsubh rd rs rt
+  phmadh   011100 rs:5 rt:5 rd:5 10001001001 phmadh rd rs rt
+  phmsbh   011100 rs:5 rt:5 rd:5 10101001001 phmsbh rd rs rt
 r3000a assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r3000a encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r5900 assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
 r5900 encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
 r3000a round trips: 420
-r5900 round trips: 2400
+r5900 round trips: 4220
 mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
 [exit 0]
