@@ -61,9 +61,9 @@ Package `ISA.RSX` (uses `CL` and `CORE`).
   `rsx-method-at` / `rsx-method-name-at` decode an address.
 * Enumerants: `define-rsx-enum` lists the GL-style values of each
   canonical name (`(less #x201)`), and `rsx->gfx` expands to a `case`.
-  Formats are VkFormat values, as the abstract state has them for now:
-  `define-rsx-vk-formats` tables list the registry name with each value,
-  and `rsx_plan` checks them against the registry.
+  Formats are core texel formats with guest codes (`format.lisp`); a host
+  derives its own from them ([docs/texfmt.md](../../../docs/texfmt.md)), and
+  `rsx_plan` prints the Vulkan plan of each.
 
 ## The machine (`state.lisp`)
 
@@ -257,8 +257,9 @@ before that loop ends.
 Methods with semantics: 93 of 210 named NV4097 methods (815 addresses),
 plus NV406E, GCM flips, NV0039, NV308A; the rest are named registers.
 
-* Textures (16 fragment, 4 vertex): registers only; needs a texture group
-  (images, samplers) in the abstract state.
+* Textures (16 fragment, 4 vertex): decoded into the abstract `texture`
+  and `sampler` groups (`texture.lisp`, [docs/texfmt.md](../../../docs/texfmt.md));
+  formats are core texel formats (`format.lisp`). CONTROL2 is not modelled.
 * The window origin and y flip (`SET_SHADER_WINDOW`), window offset, the
   depth range clip (`CLIP_MIN/MAX`), FP16/FP32 blend colour and alpha
   reference, per-mode polygon offset enables, frequency dividers,

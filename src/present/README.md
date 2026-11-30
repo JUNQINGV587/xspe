@@ -19,6 +19,24 @@ RSX (the HLE's `*gcm-rsx*`, or a test's) gets it presented once
 | `hosts.lisp` | the device layer as `defhost`s (`host-vkp-*`): open, images, upload buffer, frames, pixels, dump |
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time |
 | `frame.lisp` | the presenter: frames, renderings, clears, draws, flips (`present-clear`, `present-draw`, `present-flip`) |
+| `texture.lisp` | the texture cache: images, views, samplers, pushed bindings, render to texture ([docs/texfmt.md](../../docs/texfmt.md)) |
+| `vertex.lisp` | every RSX vertex array as vertex input, converted by its format's plan |
+| `surface.lisp` | surfaces' host formats, write-back of display buffers, CPU-drawn display buffers |
+
+### Textures for the shader translation
+
+Set 0 of the pipeline layout holds the textures: 20 combined image
+samplers, pushed per draw (`VK_KHR_push_descriptor`); binding u is RSX
+texture unit u (0..15 fragment, 16..19 vertex). An unset unit is a 1 x 1
+(0, 0, 0, 0) dummy of its kind (a plain 2D one for kind none).
+
+| Form | What |
+|---|---|
+| `(present-texture-kind rsx u)` | the canonical `texture-kind`: none 0, d2 1, d3 2, cube 3, d2-shadow 4, cube-shadow 5 (1D is d2; shadow: Depth=1 images, `OpImageSampleDref*`) |
+| `(present-texture-control rsx u)` | bits 0..3 BX2 (x*2-1) of R G B A, 4..7 signed, 8..11 sRGB to linear (what no view format does), 12 unnormalised coordinates (divide by the size), 13 alpha kill |
+| `(present-prepare-textures p rsx)` | before the rendering: uploads, layouts (present-draw calls it) |
+| `(present-bind-textures p rsx mask)` | after the pipeline: push the units in MASK (present-draw passes #xFFFFF until the programs give their mask) |
+| `(present-texture-view u)`, `(present-texture-sampler u)` | this draw's handles |
 
 ## Using it
 

@@ -28,6 +28,8 @@ effect on the same state.
 | `cost.lisp` | Cost classes, the cost hook, and `vk-state-change-plan` |
 | `host.lisp` | Commands as `defhost`s for the `vulkan` resolute, and the reference trace |
 | `emit.lisp` | The run-time emitter (static subset): canonical state to structs and calls |
+| `gen/formats.lisp`, `format.lisp` | The registry's format descriptions as core texel formats; every guest format lowered per use by derivation ([docs/texfmt.md](../../../docs/texfmt.md)) |
+| `sampler.lisp` | Samplers, image views and pushed texture descriptors from the abstract state |
 
 ## Registry (generated)
 
@@ -122,8 +124,9 @@ by `defgfxenum`. Where Vulkan has a concept, the names are its own, in its
 order, so the map from Vulkan is the identity. Concepts that only the RSX
 has, such as `quad-list` and `polygon`, come after. `index-type` (uint16,
 uint32, uint8) shows a non-identity map. `vk->gfx` and `gfx->vk` are
-derived from the registry by name (`define-vk-enum`). Formats are VkFormat
-values for now.
+derived from the registry by name (`define-vk-enum`). Formats are
+canonical codes: a VkFormat value, or a guest format's code that
+`format.lisp` lowers ([docs/texfmt.md](../../../docs/texfmt.md)).
 
 The RSX side writes the same fields. Some of them are deliberately finer
 than Vulkan: separate front and back polygon modes, and a programmable
@@ -330,7 +333,7 @@ The others compare `ctil --eval` with `tests/golden/` (and with ECL under
   attachments and clears), secondary command buffers, and indirect counts.
 * Vertex attribute divisors in pipelines, sample masks wider than 32
   samples, and per-attachment colour write enables beyond the count.
-* Canonical formats instead of VkFormat. Topology classes for
+* Topology classes for
   `VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY`, where the pipeline fixes the
   class. Restart rules that depend on the index type.
 * Costs per pipeline part, since graphics pipeline libraries rebuild only
