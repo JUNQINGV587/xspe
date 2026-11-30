@@ -1,0 +1,24 @@
+source :spec api 1.3
+max-push-constants-size 128
+max-uniform-buffer-range 16384
+min-uniform-buffer-offset-alignment 256
+max-image-dimension2d 4096
+max-image-dimension3d 256
+max-image-dimension-cube 4096
+max-per-stage-descriptor-sampled-images 16
+max-bound-descriptor-sets 4
+max-sampler-anisotropy 1.0
+max-sampler-lod-bias 2.0
+max-compute-work-group-size (128 128 64)
+point-size-range (1.0 1.0)
+subgroup-supported-stages 32
+max-push-descriptors 32
+optimal-buffer-copy-offset-alignment NIL
+max-custom-border-color-samplers 0
+robust-buffer-access T
+dynamic-rendering T
+sampler-mirror-clamp-to-edge T
+sampler-anisotropy NIL
+texture-compression-bc NIL
+push-descriptor NIL
+VK_KHR_push_descriptor NIL

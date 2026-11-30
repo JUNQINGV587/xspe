@@ -62,3 +62,21 @@ if(LPS3_VULKAN_INCLUDE)
             -I${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan -I${LPS3_VULKAN_INCLUDE}
             ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan/vulkan.c -o ${CMAKE_CURRENT_BINARY_DIR}/vulkan.o)
 endif()
+
+# the build's limits (LPS3_VK_LIMITS): they load, fold to constants in C and
+# in vklimits.h, a device meets the spec, the spec's values (ctil only)
+function(vk_limits_test name part)
+    add_test(NAME ${name}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DGEN=${LPS3_GEN_DIR} -DT=${vk_dir}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklimits "-DLISP=${LPS3_CORE};${LPS3_VK}" -DPART=${part}
+            -DSPEC=${PROJECT_SOURCE_DIR}/src/isa/vk/gen/limits.lisp -DAPI=1.3
+            -DVKDEVICE=${PROJECT_SOURCE_DIR}/cmake/vkdevice.cmake
+            -DEXPECTED=${LPS3_GOLDEN_DIR}/${name}.out ${lps3_golden_args} -P ${vk_dir}/limits.cmake)
+endfunction()
+vk_limits_test(vk_limits load)
+vk_limits_test(vk_limits_fold fold)
+vk_limits_test(vk_limits_spec spec)
+if(LPS3_VK_LIMITS STREQUAL "device")
+    vk_limits_test(vk_limits_device device)
+endif()
