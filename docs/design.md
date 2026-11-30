@@ -30,6 +30,7 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator
 | GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
 | Firmware | Entirely HLE. No PUP is needed. |
 | Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `LPS3_PREFIX`, default `kit`). |
+| Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`LPS3_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`LPS3_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DLPS3_REGEN=ON`). |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
 
@@ -67,6 +68,16 @@ by what things are, not by the PS3:
   build time, by specialisation, constant folding and macro expansion:
   there is no run-time dispatch on the guest, the machine or the CPU model,
   and no generic indirection left in the emitted C.
+* **The building system.** What the building machine fixes is fixed by the
+  build: the Vulkan limits, features and extensions of its GPU (or the
+  spec's minimums, `-DLPS3_VK_LIMITS=spec`; `vk-limit`, `vk-feature`,
+  `vk-extension` in `src/isa/vk/limits.lisp`, and `<build>/gen/vklimits.h`
+  for C), its CPU's instruction set (`-march=native -mtune=native`,
+  `LPS3_NATIVE_CFLAGS`, for ctil, the resolutes and every C compiled from
+  generated code; `LPS3_CC` is the compiler as scripts get it), and the cost
+  models (`LPS3_COST_CPU`, `LPS3_COST_GPU`). None of them is queried at run
+  time. A build therefore runs best, or only, on the system that made it;
+  CI builds are of limited use.
 * **Neutral names.** Packages are `CORE`, `LIB`, `ISA.PPC`, `ISA.SPU`, ...,
   `SYS.PS3.LV2`, `SYS.PS3.LOADER`, `PRESENT`, `ISEL`, `REC`; ctil and its
   resolutes are machine-neutral, with a configurable C prefix.
@@ -92,7 +103,7 @@ src/rec           the recompiler (x86-64 host): the core, pair glue
 tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, ...)
-cmake             cpmutil and the dependency glue
+cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice)
 docs              this documentation
 ```
 

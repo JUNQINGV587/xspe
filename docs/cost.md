@@ -16,6 +16,13 @@ cmake -S . -B build -G Ninja -DLPS3_COST_CPU=znver2
 Only the selected model's file goes into `LPS3_LISP`. Lisp sees the choice as
 `*cost-cpu*` and `*cost-gpu*` (symbols, set by the model's `defcostmodel`).
 
+Like the Vulkan limits and `-march=native`, the cost models make a build
+specific to the system it is made for (README, [design.md](design.md)). There
+is no generic model yet: `znver4` is used for every x86-64 host until one
+exists, Intel cores included (an i5 of the 9th generation builds with it).
+Generic models, and models per class of machine (mobile, desktop...), come
+later; nothing selects a model by itself.
+
 **Why these defaults.** `znver4` was the user's decision. It also has the best
 data: ucas transcribed its rows from AMD's Zen 4 Software Optimization Guide
 and uops.info. ucas derives Zen 1 to 3 from those rows plus about ten latencies

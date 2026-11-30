@@ -23,6 +23,22 @@ A build picks a machine, a CPU host and a GPU host, and the CPU models:
 `-DLPS3_MACHINE=ps3 -DLPS3_HOST=x86 -DLPS3_GPU=vk -DLPS3_PPC_MODEL=cell
 -DLPS3_COST_CPU=znver4` are the defaults ([docs/design.md](docs/design.md)).
 
+### Builds are specific to the building system
+
+A build is made for the machine that builds it, and is of little use
+elsewhere (CI builds included):
+
+* **Vulkan limits** are resolved at configure time: by default from
+  `vulkaninfo --json` of GPU `LPS3_VK_GPU` (0), checked against the spec;
+  `-DLPS3_VK_LIMITS=spec` builds for the spec's minimums instead
+  ([src/isa/vk/README.md](src/isa/vk/README.md#limits-limitslisp-genlimitslisp)).
+* **Every C target** is compiled with `-march=native -mtune=native`
+  (`LPS3_NATIVE_CFLAGS`).
+* **Cost models** are chosen at build time: `LPS3_COST_CPU` (default `znver4`)
+  and `LPS3_COST_GPU` (default `gt1030`). `znver4` also serves Intel cores
+  (an i5 of the 9th generation, say) until a generic model exists; generic
+  and more models (mobile, desktop...) come later ([docs/cost.md](docs/cost.md)).
+
 ## Contents
 
 | Document | What it covers |
