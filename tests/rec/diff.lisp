@@ -8,7 +8,10 @@
 ;; one with memory, calls, floats, vectors and a system call), and random
 ;; ones made at build time: covered instructions with random register
 ;; fields (r0, equal fields), rc and oe set at times (no plan then), other
-;; integer instructions, forward conditional branches and sc.
+;; integer instructions, forward conditional branches and sc. Memory
+;; accesses stay in a window both runs start from alike (init): based on
+;; r31 (+data+), r30 for the update forms (which move it), indexed by r29
+;; (a small offset); random register fields leave r29..r31 alone.
 (in-package :rec)
 
 ;; the HLE hooks, stubbed (src/sys/ps3/lv2 defines the real ones)
@@ -20,7 +23,8 @@
   (setf (ppu-npc cpu) (ppu-lr cpu)))
 
 (defconstant +org+ #x10000)
-(defconstant +data+ #x20000)
+(defconstant +data+ #x40000)
+(defconstant +window+ 16384 "doublewords around +data+ that init sets and data-hash reads (+- 64 KiB)")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *seed* 20261130)
@@ -39,14 +43,26 @@
   (defparameter *mem-insns*
     (mapcar #'ppu-name '(lbz lhz lha lwz lwa ld stb sth stw std)))
 
-  (defun random-field (name width &optional mem)
-    "a field value; a memory access (MEM) is at r31 (+data+) +- 1 KiB"
+  (defun memory-insn-p (insn)
+    "does INSN access guest memory?"
+    (isel::guest-accesses (isel::ppu-writes insn)))
+
+  (defun update-insn-p (insn)
+    "a memory access that writes its base register back"
+    (and (memory-insn-p insn)
+         (assoc (list :reg (find "RA" (mapcar #'first (insn-fields insn)) :key #'symbol-name :test #'string=))
+                (isel::ppu-writes insn) :test #'equal)))
+
+  (defun random-field (name width &optional mem update)
+    "a field value; a memory access (MEM) is at r31 (+data+), or r30 for an
+     update form (UPDATE), +- 1 KiB, indexed by r29"
     (let ((n (symbol-name name)))
-      (cond ((and mem (string= n "RA")) 31)
+      (cond ((and mem (string= n "RA")) (if update 30 31))
+            ((and mem (string= n "RB")) 29)
             ((and mem (string= n "D")) (ldb (byte 16 0) (- (lcg 2048) 1024)))
             ((and mem (string= n "DS")) (ldb (byte 14 0) (- (lcg 512) 256)))
             ((member n '("RT" "RA" "RB" "RS") :test #'string=)
-             (if (< (lcg 4) 3) (lcg 8) (lcg 31)))
+             (if (< (lcg 4) 3) (lcg 8) (lcg 29)))
             ((member n '("RC" "OE") :test #'string=) (if (= (lcg 5) 0) 1 0))
             (t (lcg (ash 1 width))))))
 
@@ -62,10 +78,10 @@
                                 ((< k 15) *mem-insns*)
                                 (t *other-insns*)))
                     (insn (find-insn 'ppu (nth (lcg (length pool)) pool)))
-                    (mem (member (insn-name insn) *mem-insns*)))
+                    (mem (memory-insn-p insn)) (update (and mem (update-insn-p insn))))
                (apply #'isa-encode 'ppu (insn-name insn)
                       (loop for (f pos w) in (insn-fields insn)
-                            append (list (intern (symbol-name f) :keyword) (random-field f w mem)))))))))
+                            append (list (intern (symbol-name f) :keyword) (random-field f w mem update)))))))))
 
   (defparameter *fixed*
     (list
@@ -80,7 +96,7 @@
      '((li 3 0) (li 4 10) (mtctr 4)
        top (add 3 3 4) (addi 4 4 -1) (bdnz top)
        (li 5 7) (bl double) (bl double)
-       (lis 6 2) (stw 3 0 6) (lwz 7 0 6)
+       (lis 6 4) (stw 3 0 6) (lwz 7 0 6)
        (rlwinm 8 3 4 0 27)
        (li 9 -1) (mulld 10 9 9) (divd 11 3 5)
        (lfd 1 16 6) (fadd 2 1 1) (stfd 2 24 6) (ld 12 24 6)
@@ -144,16 +160,16 @@
         (ppu-ctr cpu) (aref *init* (+ (* 36 k) 34))
         (ppu-lr cpu) (aref *init* (+ (* 36 k) 35))
         (ppu-pc cpu) +org+ (ppu-npc cpu) 0 (ppu-exc cpu) 0)
-  (setf (aref (ppu-gpr cpu) 31) +data+)
-  (dotimes (i 288) (mem-write 64 (+ (- +data+ 1024) (* 8 i)) (wrap 64 (* (+ i 1) #x9E3779B97F4A7C15))))
+  (setf (aref (ppu-gpr cpu) 31) +data+ (aref (ppu-gpr cpu) 30) +data+ (aref (ppu-gpr cpu) 29) 24)
+  (dotimes (i +window+) (mem-write 64 (+ (- +data+ (* 4 +window+)) (* 8 i)) (wrap 64 (* (+ i 1) #x9E3779B97F4A7C15))))
   (dotimes (i 8) (mem-write 64 (+ +data+ (* 8 i)) 0))
   (mem-write 64 (+ +data+ 16) #x4004000000000000))          ; 2.5
 
 (defun data-hash ()
-  "the data the programs load and store, r31 (+data+) +- 1 KiB"
+  "the data the programs load and store: the window around +data+"
   (let ((h 0))
     (declare (type u64 h))
-    (dotimes (i 288) (setq h (mix h (mem-read 64 (+ (- +data+ 1024) (* 8 i))))))
+    (dotimes (i +window+) (setq h (mix h (mem-read 64 (+ (- +data+ (* 4 +window+)) (* 8 i))))))
     h))
 
 (defun mix (h x)

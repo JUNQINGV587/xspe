@@ -160,6 +160,16 @@
                            (let ((c (bit-canon (third x) (second x))))
                              (and c (not (mentions-p (third c) '(dpb))))))
                       (simp (bit-canon (third x) (second x))))
+                     ;; a wrap of a choice: the choice of the wraps
+                     ((and (eq (car x) 'wrap) (integerp (second x)) (consp (third x))
+                           (eq (car (third x)) 'if) (= (length (third x)) 4))
+                      (let ((c (third x)))
+                        (list 'if (second c) (simp (list 'wrap (second x) (third c)))
+                              (simp (list 'wrap (second x) (fourth c))))))
+                     ;; 0 added
+                     ((and (eq (car x) '+) (member 0 (cdr x)))
+                      (let ((terms (remove 0 (cdr x))))
+                        (cond ((null terms) 0) ((null (cdr terms)) (car terms)) (t (cons '+ terms)))))
                      ((and (eq (car x) 'wrap) (integerp (second x)))
                       (let ((y (strip-mod (third x) (second x))))
                         (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y

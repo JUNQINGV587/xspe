@@ -1,13 +1,15 @@
 ;; the recompiler's emitters, unit by unit: each covered PPU instruction is
 ;; emitted for a sample, its bytes decoded with x86-decode, and the decoded
-;; forms compared with the isel plan (the plan's forms in order, plus only
+;; forms compared with the isel plans of its first variant (the plans'
+;; forms in order, a static choice's forms those of one branch, plus only
 ;; moves between registers and the state); then the guards (an instruction
 ;; outside its plan's assumptions is not native) and the trampolines
 (in-package :rec)
 
 (defvar *names* (let ((v (make-array isa.x86::+x86-forms+ :initial-element nil)))
                   (dolist (f (x86-form-list) v) (setf (aref v (x86f-index f)) (x86f-name f)))))
-(defvar *moves* '(isa.x86::mov.r64.r/m64 isa.x86::mov.r/m64.r64 isa.x86::mov.r64.imm64))
+(defvar *moves* '(isa.x86::mov.r64.r/m64 isa.x86::mov.r/m64.r64 isa.x86::mov.r64.imm64
+                  isa.x86::mov.r32.r/m32 isa.x86::mov.r/m32.r32))
 (defvar *fails* 0)
 
 (defun decoded (start end)
@@ -28,18 +30,29 @@
 
 (defvar *tilings* (ppu-x86-tilings))
 
+(defun variant-plans (name)
+  "the plans of NAME's first variant, in the order they are emitted (stores last)"
+  (let ((writes (third (second (find name *tilings* :key #'first)))))
+    (mapcar #'cdr (append (remove :store writes :key #'caar)
+                          (remove-if-not (lambda (w) (eq (caar w) :store)) writes)))))
+
 (defun plan-forms (name)
-  (mapcar (lambda (x) (let ((op (second x))) (if (consp op) (second op) op)))
-          (plan-ssa (third (find name *tilings* :key #'first)))))
+  (mapcar (lambda (op) (if (consp op) (second op) op))
+          (mapcan #'isel::plan-ops (variant-plans name))))
+
+(defun static-plans-p (name)
+  (some (lambda (p) (isel::mentions-p p '(:static))) (variant-plans name)))
 
 (defun check-plan (name forms)
-  "are FORMS the plan's forms in order, with only moves between?"
-  (let ((want (plan-forms name)) (got (mapcar #'first forms)))
+  "are FORMS the plans' forms in order, with only moves between? (with a
+   static choice: some of them in order, those of the branches taken)"
+  (let ((want (plan-forms name)) (got (mapcar #'first forms)) (static (static-plans-p name)))
     (loop for g in got
           do (cond ((and want (eq g (car want))) (pop want))
                    ((member g *moves*))
+                   ((and static (member g want)) (setq want (cdr (member g want))))
                    (t (return-from check-plan nil))))
-    (null want)))
+    (or static (null want))))
 
 (defun enc (name &rest fields)
   "a PPU instruction word; NAME read in any package"
@@ -47,7 +60,7 @@
 
 (defun sample (name &rest overrides)
   (apply #'isa-encode 'ppu name
-         (append overrides '(:rt 3 :ra 4 :rb 5 :rs 6 :si #xFFFB :ui #x1234))))
+         (append overrides '(:rt 3 :ra 4 :rb 5 :rs 6 :si #xFFFB :ui #x1234 :spr #x100))))
 
 (defun hot (&rest pairs)
   "guest GPR, host register, ...: the block's aliases"

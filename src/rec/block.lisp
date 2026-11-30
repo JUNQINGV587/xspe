@@ -67,6 +67,7 @@
         (if (and (> n 0) (rec-hook-p insn))
             (setq end t)                ; a hook starts its own block
             (progn
+              (setq *rec-insn-pc* (wrap 64 (+ pc (* 4 n))))
               (rec-native insn nil)
               (setq end (rec-ends-block-p insn))
               (setq n (+ n 1))))))
@@ -77,6 +78,7 @@
       (dotimes (i n)
         (let* ((at (wrap 64 (+ pc (* 4 i)))) (insn (rec-fetch at)))
           (rec-begin-insn)
+          (setq *rec-insn-pc* at)
           (if (rec-native insn t)
               (setq *rec-native* (+ *rec-native* 1) mask (logior mask (ash 1 i)))
               (progn (rec-emit-fallback at i insn)

@@ -77,6 +77,13 @@
     "a function (expr kind) -> other spellings of EXPR with the same value as
      an operand of KIND (a 64-bit value is its own (wrap 64 ...)); nil: none")
 
+  (defvar *static-p* nil
+    "a function (expr) -> true when EXPR is known when a guest instruction is
+     translated (built of its fields); nil: nothing is. A (if TEST a b) whose
+     TEST is static is covered as (:static TEST plan-a plan-b): the emitter
+     decides, and a branch with no cover (nil) makes the instruction not
+     native when it is the one taken")
+
   (defvar *leaf-cost* nil
     "a function (expr kind) -> what using leaf EXPR as an operand of KIND
      costs (a constant in a register must be loaded); nil: leaves are free")
@@ -99,6 +106,14 @@
         (when (and (consp kind) (null best)) ; an immediate that does not fit
           (setf (gethash key memo) (cons nil nil))
           (return-from cover (values nil nil)))
+        ;; a choice made when the instruction is translated
+        (when (and (null best) *static-p* (consp expr) (eq (car expr) 'if) (= (length expr) 4)
+                   (funcall *static-p* (second expr)))
+          (multiple-value-bind (ca pa) (cover (third expr) kind leaves memo)
+            (multiple-value-bind (cb pb) (cover (fourth expr) kind leaves memo)
+              (let ((c (and (or ca cb) (max (or ca 0) (or cb 0)))))
+                (setf (gethash key memo) (cons c (and c (list :static (second expr) pa pb))))
+                (return-from cover (values c (and c (list :static (second expr) pa pb))))))))
         ;; a 0/1 flag as a lane: select 1 or 0 on the condition
         (when (and (eq kind :u32) (consp expr) (eq (car expr) 'b2i))
           (multiple-value-bind (c plan) (cover `(if (= ,expr 1) 1 0) kind leaves memo)
@@ -135,24 +150,64 @@
         (setf (gethash key memo) (cons best best-plan))
         (values best best-plan))))
 
+  (defun plan-children (plan)
+    "the sub-plans of PLAN: a form's operands, a static choice's branches"
+    (case (car plan)
+      (:leaf nil)
+      (:static (remove nil (cddr plan)))
+      (t (cddddr plan))))
+
   (defun plan-ssa (plan)
-    "a plan as SSA: ((%n op operand...) ...), operands being %m or leaves"
+    "a plan as SSA: ((%n op operand...) ...), operands being %m or leaves; a
+     static choice is (%n :static test %a %b), a branch with no cover nil"
     (let ((out nil) (n 0))
       (labels ((emit (p)
-                 (if (eq (car p) :leaf)
-                     (second p)
-                     (let ((args (mapcar #'emit (cddddr p)))
-                           (v (intern (format nil "%~D" (incf n)) :isel)))
-                       (push (list* v (second p) args) out)
-                       v))))
+                 (cond ((null p) nil)
+                       ((eq (car p) :leaf) (second p))
+                       ((eq (car p) :static)
+                        (let* ((a (emit (third p))) (b (emit (fourth p)))
+                               (v (intern (format nil "%~D" (incf n)) :isel)))
+                          (push (list v :static (second p) a b) out)
+                          v))
+                       (t
+                        (let ((args (mapcar #'emit (cddddr p)))
+                              (v (intern (format nil "%~D" (incf n)) :isel)))
+                          (push (list* v (second p) args) out)
+                          v)))))
         (emit plan)
         (nreverse out))))
 
+  (defun plan-ops (plan)
+    "the host operations of PLAN, in post order (both branches of a static choice)"
+    (cond ((null plan) nil)
+          ((eq (car plan) :leaf) nil)
+          ((eq (car plan) :static) (append (plan-ops (third plan)) (plan-ops (fourth plan))))
+          (t (append (mapcan #'plan-ops (cddddr plan)) (list (second plan))))))
+
+  (defun plan-static-guards (plan)
+    "the conditions under which PLAN has a cover: for each static choice with
+     a missing branch, along the choices that lead to it"
+    (let ((out nil))
+      (labels ((walk (p path)
+                 (when (and p (eq (car p) :static))
+                   (let ((c (second p)))
+                     (cond ((null (third p)) (push (if path `(or (not (and ,@path)) (not ,c)) `(not ,c)) out))
+                           ((null (fourth p)) (push (if path `(or (not (and ,@path)) ,c) c) out)))
+                     (walk (third p) (cons c path))
+                     (walk (fourth p) (cons `(not ,c) path))))
+                 (when (and p (not (member (car p) '(:leaf :static))))
+                   (dolist (q (cddddr p)) (walk q path)))))
+        (walk plan nil))
+      (nreverse out)))
+
   (defun sublis-leaves (alist plan)
-    (if (eq (car plan) :leaf)
-        (list :leaf (sublis alist (second plan)))
-        (list* (first plan) (second plan) (third plan) (fourth plan)
-               (mapcar (lambda (p) (sublis-leaves alist p)) (cddddr plan)))))
+    (cond ((null plan) nil)
+          ((eq (car plan) :leaf) (list :leaf (sublis alist (second plan))))
+          ((eq (car plan) :static)
+           (list :static (sublis alist (second plan)) (sublis-leaves alist (third plan))
+                 (sublis-leaves alist (fourth plan))))
+          (t (list* (first plan) (second plan) (third plan) (fourth plan)
+                    (mapcar (lambda (p) (sublis-leaves alist p)) (cddddr plan))))))
 
   ;; ---- verification: run the guest instruction and the plan on samples ----
 

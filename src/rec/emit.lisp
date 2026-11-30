@@ -85,6 +85,24 @@
   (declare (type u8 r g))
   (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) r (rec-gpr-off g)))
 
+(defun rec-state-in (off width)
+  "a temporary loaded with the WIDTH-bit (32 or 64) state slot at OFF"
+  (declare (type u32 off) (type u8 width))
+  (let ((r (rec-temp)))
+    (rec-x86-ctx (if (= width 64) (x86-form-index 'mov.r64.r/m64) (x86-form-index 'mov.r32.r/m32)) r off)
+    r))
+
+(declaim (type u8 *rec-npc-set*) (type u64 *rec-insn-pc*))
+(defparameter *rec-npc-set* 0 "1: an instruction of the block set npc natively")
+(defparameter *rec-insn-pc* 0 "the guest address of the instruction being translated")
+
+(defun rec-state-out (off width r)
+  "the WIDTH-bit (32 or 64) state slot at OFF = register R"
+  (declare (type u32 off) (type u8 width r))
+  (rec-x86-ctx (if (= width 64) (x86-form-index 'mov.r/m64.r64) (x86-form-index 'mov.r/m32.r32)) r off)
+  (when (= off (rec-npc-off)) (setq *rec-npc-set* 1))
+  nil)
+
 (defun rec-store-u64 (off v)
   "[context + OFF] = V, through rax"
   (declare (type u32 off) (type u64 v))
@@ -223,7 +241,7 @@
 (defun rec-emit-prologue ()
   "-> the entry offset. The exit sequence comes first, so that early exits
    jump back to a known place"
-  (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0)
+  (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0 *rec-npc-set* 0)
   (rec-choose-saved)
   (rec-emit-epilogue)
   (let ((entry *rec-pos*))
@@ -242,11 +260,15 @@
   (rec-x86 (x86-form-index 'jmp.rel32) 0 0 0 (wrap 32 (- target (+ *rec-pos* 5)))))
 
 (defun rec-emit-end (pc n)
-  "the block's normal end: store what was written, pc = npc = PC, N run"
+  "the block's normal end: store what was written, pc = npc = PC, N run;
+   after a native branch (it set npc), pc = npc"
   (declare (type u64 pc) (type u32 n))
   (rec-flush-dirty)
-  (rec-store-u64 (rec-pc-off) pc)
-  (rec-store-u64 (rec-npc-off) pc)
+  (if (= *rec-npc-set* 1)
+      (progn (rec-x86-ctx (x86-form-index 'mov.r64.r/m64) 0 (rec-npc-off))
+             (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) 0 (rec-pc-off)))
+      (progn (rec-store-u64 (rec-pc-off) pc)
+             (rec-store-u64 (rec-npc-off) pc)))
   (rec-x86 (x86-form-index 'mov.r32.imm32) 0 0 0 n)
   (rec-emit-epilogue))
 

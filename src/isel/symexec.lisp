@@ -15,7 +15,13 @@
 ;;;;    assumptions (*ASSUME*: say, flag fields 0 and register fields nonzero
 ;;;;    and distinct);
 ;;;;    otherwise both branches run and a place or variable they leave
-;;;;    different becomes :unknown (fine for flags the guest never reads);
+;;;;    different becomes (if test a b), the value each branch leaves (a
+;;;;    place only one branch writes keeps its value before the test in the
+;;;;    other: the initial writes a front-end passes, such as the PPU's next
+;;;;    pc); a test on fields only is decided when the instruction is
+;;;;    translated (tile.lisp);
+;;;;  - calls to functions a front-end declares pure (*PURE-FNS*: its state
+;;;;    struct's readers) are values, not effects;
 ;;;;  - CL macros (when, cond, case, and, or ...) are expanded as they come;
 ;;;;  - any other special operator (loops, block/return, flet ...) makes the
 ;;;;    whole program unsupported: every write and variable is :unknown.
@@ -114,12 +120,24 @@
                 (let ((after-a (snapshot env)))
                   (restore env snap)
                   (multiple-value-bind (b wb) (sx (fourth form) env w1)
-                    ;; variables: equal in both branches, or unknown
+                    ;; a test on fields whose one branch has an effect the
+                    ;; other has not: that branch is left out, and the test
+                    ;; becomes a guard
+                    (when (and *static-test-p* (funcall *static-test-p* tv))
+                      (let ((ea (lone-effect-p wa wb w1)) (eb (lone-effect-p wb wa w1)))
+                        (cond ((and ea (not eb))
+                               (push `(not ,tv) *static-guards*)
+                               (return-from sx (values b wb)))
+                              ((and eb (not ea))
+                               (restore env after-a)
+                               (push tv *static-guards*)
+                               (return-from sx (values a wa))))))
+                    ;; variables: equal in both branches, or chosen by the test
                     (loop for cell in env for x in after-a
                           unless (equal (car (cdr cell)) (cdr x))
-                            do (setf (car (cdr cell)) :unknown))
-                    (values (if (equal a b) a `(if ,tv ,a ,b))
-                            (merge-writes wa wb w1))))))))))
+                            do (setf (car (cdr cell)) (sx-choose tv (cdr x) (car (cdr cell)))))
+                    (values (if (equal a b) a (sx-choose tv a b))
+                            (merge-writes tv wa wb w1))))))))))
       ((eq (car form) 'lambda)
        (values (list* 'lambda (second form)
                       (mapcar (lambda (x) (sublis (mapcar (lambda (b) (cons (car b) (car (cdr b))))
@@ -148,11 +166,36 @@
              (push (cons (list :effect (car form)) call) w))
            (values call w))))))
 
+  (defvar *static-test-p* nil
+    "a function (test) -> true when TEST is decided when the instruction is
+     translated (a front-end's: fields only); nil: none is")
+  (defvar *static-guards* nil
+    "the static tests (or their negations) symexec took for granted, leaving
+     out a branch with an effect")
+
+  (defun lone-effect-p (wx wy base)
+    "does the branch whose writes are WX do an effect (a host call) that the
+     branch with WY does not?"
+    (some (lambda (p)
+            (and (not (member p base :test #'eq))
+                 (or (eq (car p) :unsupported)
+                     (and (consp (car p)) (eq (caar p) :effect)
+                          (not (member p wy :test #'equal))))))
+          wx))
+
+  (defun sx-choose (test a b)
+    "the value TEST chooses from A (true) and B; :unknown when either is"
+    (cond ((or (eq a :unknown) (eq b :unknown)) :unknown)
+          ((equal a b) a)
+          (t `(if ,test ,a ,b))))
+
+  (defvar *pure-fns* nil "functions whose calls are values (a front-end's state readers)")
+
   (defparameter *effectful-vocabulary* '("MEM-WRITE")
     "core vocabulary forms that have an effect (guest memory writes)")
 
   (defun effectful-p (f)
-    (and (symbolp f) (not (keywordp f))
+    (and (symbolp f) (not (keywordp f)) (not (member f *pure-fns*))
          (or (member (symbol-name f) *effectful-vocabulary* :test #'string=) t)
          (or (member (symbol-name f) *effectful-vocabulary* :test #'string=)
              (let ((p (symbol-package f)))
@@ -162,14 +205,28 @@
   (defun host-function-p (f)
     (member f core::*ctil-hosts* :key #'car))
 
-  (defun merge-writes (wa wb base)
-    "the writes after two branches: a place written differently is :unknown"
-    (let ((out base))
+  (defun merge-writes (test wa wb base)
+    "the writes after two branches: a place written differently is (if TEST a
+     b); one written by one branch only keeps its old value in the other
+     (the place itself: (:reg r), or the place form); a variable written by
+     one branch only, or an effect done by one only, is :unknown"
+    (let ((out base) (done nil))
       (dolist (p (append wa wb))
-        (unless (member p base :test #'eq)
+        (unless (or (member p base :test #'eq) (member (car p) done :test #'equal))
+          (push (car p) done)
           (let ((a (assoc (car p) wa :test #'equal)) (b (assoc (car p) wb :test #'equal)))
-            (unless (assoc (car p) out :test #'equal)
-              (push (cons (car p) (if (and a b (equal (cdr a) (cdr b))) (cdr a) :unknown)) out)))))
+            (push (cons (car p)
+                        (cond ((and a b (equal (cdr a) (cdr b))) (cdr a))
+                              ((and (consp (car p)) (eq (caar p) :effect)) :unknown)
+                              ((and a b) (sx-choose test (cdr a) (cdr b)))
+                              ;; written by one branch only: the other keeps the old value
+                              ((and (consp (car p)) (eq (caar p) :reg))
+                               (if a (sx-choose test (cdr a) (car p)) (sx-choose test (car p) (cdr b))))
+                              ((and (consp (car p)) (eq (caar p) :place))
+                               (let ((old (second (car p))))
+                                 (if a (sx-choose test (cdr a) old) (sx-choose test old (cdr b)))))
+                              (t :unknown)))
+                  out))))
       out))
 
   (defun symexec (body &optional env)

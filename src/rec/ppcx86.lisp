@@ -42,15 +42,21 @@
                   (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
               (ppu-writes insn)))))
 
+;; the PPU state slots plans read and write (isel's *ppu-slots*): their
+;; offsets in the state struct and widths
+(defmacro rec-state-off (slot)
+  `(slot-offset ppu ,(intern (symbol-name slot) :isa.ppc)))
+(defmacro rec-state-width (slot)
+  (or (cdr (assoc slot isel::*ppu-slots*)) (error "no PPU slot ~S" slot)))
+
 (defmacro define-ppu-emitters ()
   (let ((defs nil) (cases nil) (names nil))
     (dolist (x (ppu-x86-tilings))
-      (destructuring-bind (name cost plan dest guards) x
-        (declare (ignore cost))
-        (when plan
+      (destructuring-bind (name &rest variants) x
+        (when (some #'variant-fits-p variants)
           (let ((insn (find-insn 'ppu name))
                 (fn (intern (format nil "REC-NATIVE/~A" (symbol-name name)) :rec)))
-            (push (gen-emitter fn insn plan dest guards) defs)
+            (push (gen-emitter fn insn variants) defs)
             (push `(,(insn-index insn) (,fn insn emit)) cases)
             (push name names)))))
     (let ((enders (loop for i in (isa-insn-list 'ppu) when (ppu-ends-block-p i) collect (insn-index i)))
