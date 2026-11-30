@@ -7,11 +7,20 @@ plan calls the interpreter. So coverage only changes speed, never results.
 
 | File | What |
 |---|---|
-| `regmap.lisp` | the fixed host register map: one table, checked at build time |
-| `hosts.lisp` | the code cache as host interfaces (`host-code-reset`, `-commit`, `-run`) |
+| `regmap.lisp` | the register map mechanism: `define-regmap` installs a guest's table, checks it at build time, makes the run-time tables |
+| `ppumap.lisp` | the PPU's table |
+| `hosts.lisp` | the code cache as host interfaces (`host-code-reset`, `host-code-commit`) |
 | `emit.lisp` | placing guest registers in host registers; trampolines; interpreter calls |
-| `gen.lisp` | `define-ppu-emitters`: one emitter per isel plan, the decode dispatch |
-| `run.lisp` | translating blocks, the block table, `rec-run`, `rec-run-one`, the scheduler's step |
+| `gen.lisp` | `gen-emitter`: a run-time emitter from an isel plan |
+| `block.lisp` | translating blocks, the block table |
+| `ppu.lisp` | the PowerPC guest's glue: `define-ppu-emitters` and the decode dispatch, its state offsets, the `rec_step` entry, `host-code-run`, `rec-run`, `rec-run-one`, the scheduler's step |
+
+Everything but `ppumap.lisp` and `ppu.lisp` is guest-neutral. A guest
+provides `rec-native`, `rec-ends-block-p`, `rec-hook-p`, `rec-fetch` (its
+instruction word), `rec-gpr-off`, `rec-pc-off`, `rec-npc-off` (offsets in its
+state struct) and `rec-step-address` (its one-instruction interpreter entry,
+which returns true when the block must be left), and declares
+`host-code-run` with its state type (the C takes a `void *`).
 
 ## From plan to emitter
 
@@ -54,8 +63,8 @@ interpreter does.
 
 ## Host registers
 
-The map is the table `*rec-regmap*` in `regmap.lisp`, so changing a role is a
-one-line change; build-time checks keep the roles apart and keep `rsp` out.
+The PPU's map is the table in `ppumap.lisp` (`define-regmap`), so changing a
+role is a one-line change; build-time checks keep the roles apart and keep `rsp` out.
 
 | Register | Role |
 |---|---|

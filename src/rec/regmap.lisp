@@ -1,37 +1,28 @@
-;;;; regmap.lisp - the fixed host register map of recompiled PPU code.
+;;;; regmap.lisp - the host register map mechanism of recompiled code.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; One table says what every x86-64 register is for inside recompiled code
-;;;; (docs/rec.md). Changing a role is a one-line change here; the emitters,
-;;;; the trampolines and the checks below read it at build time.
+;;;; One table per guest says what every x86-64 register is for inside its
+;;;; recompiled code (docs/rec.md); (define-regmap table) installs it, checks
+;;;; it, and makes the run-time tables the emitter reads. Roles:
 ;;;;
-;;;;   :membase    guest memory: the unix resolute maps the PS3's 4 GiB
-;;;;               effective address space flat, so its base is a one-level
-;;;;               page table (fast-path loads and stores are [membase + ea])
-;;;;   :context    the runtime context: the PPU state struct (state.lisp);
-;;;;               guest registers that are not hot live there
+;;;;   :membase    guest memory: the base of the flat mapping of the guest's
+;;;;               address space (a one-level page table); loads and stores
+;;;;               are [membase + address]
+;;;;   :context    the runtime context: the guest state struct; guest
+;;;;               registers that are not hot live there
 ;;;;   :gpr-alias  hot guest GPRs of a block, chosen per block by use count
 ;;;;   :vec-scratch  pinned for x86 forms that need a fixed vector operand
-;;;;   :vec-alias  hot guest vector registers (VMX/FPR; no emitter uses them yet)
+;;;;   :vec-alias  hot guest vector registers
 ;;;;   :scratch    the allocator's temporaries, dead at the end of each
 ;;;;               guest instruction, taken in this order (the caller-saved
 ;;;;               first: a block saves rbx and rbp only when it needs that
 ;;;;               many); rax and rdi are also the call sequence's
-;;;;
-;;;; The user's list named r10 both as the runtime pointer and as the first
-;;;; hot alias; r10 is the runtime pointer only, so the aliases start at r11.
 
 (in-package :lps3.rec)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
-  (defparameter *rec-regmap*
-    '((:membase r9)
-      (:context r10)
-      (:gpr-alias r11 r12 r13 r14 r15)
-      (:vec-scratch xmm0)
-      (:vec-alias xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15)
-      (:scratch rax rcx rdx rsi rdi r8 rbx rbp)))
+  (defvar *rec-regmap* nil "the guest's register map: ((role register...) ...)")
 
   (defparameter *x86-gpr-names*
     '("RAX" "RCX" "RDX" "RBX" "RSP" "RBP" "RSI" "RDI" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15"))
@@ -54,7 +45,8 @@
   ;; the map's invariants: the GPR roles do not overlap, RSP has none, the
   ;; call sequence's registers (rax: the callee's address and the result;
   ;; rdi: the argument) are scratch
-  (let ((gprs (append (regmap :membase) (regmap :context) (regmap :gpr-alias) (regmap :scratch))))
+  (defun check-regmap ()
+   (let ((gprs (append (regmap :membase) (regmap :context) (regmap :gpr-alias) (regmap :scratch))))
     (unless (= (length (remove-duplicates (mapcar #'symbol-name gprs) :test #'string=)) (length gprs))
       (error "*rec-regmap*: a GPR has two roles"))
     (when (member "RSP" gprs :key #'symbol-name :test #'string=)
@@ -63,11 +55,21 @@
       (unless (member r (regmap :scratch) :key #'symbol-name :test #'string=)
         (error "*rec-regmap*: ~A must be scratch" r)))
     (when (< (length (regmap :scratch)) 6)
-      (error "*rec-regmap*: plans need at least 6 scratch registers"))))
+      (error "*rec-regmap*: plans need at least 6 scratch registers")))))
 
 (defmacro rec-reg (role &optional (i 0))
   "the number of the I-th register of ROLE (a constant)"
   (nth i (regmap-numbers role)))
+
+(defmacro define-regmap (table)
+  "install TABLE as the register map, check it, make its run-time tables"
+  (setq *rec-regmap* table)
+  (check-regmap)
+  `(progn
+     (eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *rec-regmap* ',table)
+       (check-regmap))
+     (define-regmap-tables)))
 
 (defmacro define-regmap-tables ()
   (let ((aliases (regmap-numbers :gpr-alias)) (scratch (regmap-numbers :scratch)))
@@ -89,4 +91,3 @@
        (defparameter *rec-scratch*
          (make-array ,(length scratch) :element-type '(unsigned-byte 8) :initial-contents ',scratch)))))
 
-(define-regmap-tables)

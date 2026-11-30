@@ -1,11 +1,12 @@
-;;;; gen.lisp - emitters made from the isel plans, at build time.
+;;;; gen.lisp - emitters made from isel plans, at build time.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Nobody writes a PPU -> x86-64 translation here. (ppu-x86-tilings)
-;;;; (src/isel/x86sel.lisp) finds, for each PPU instruction it can cover, the
-;;;; cheapest plan of x86-64 forms with the same meaning, checked against the
-;;;; PPU semantics, and the field tests (guards) under which it holds.
-;;;; DEFINE-PPU-EMITTERS turns each plan into a run-time function
+;;;; Nobody writes a guest -> x86-64 translation here. The isel (for the
+;;;; PPU, (ppu-x86-tilings) in src/isel/x86sel.lisp) finds, for each guest
+;;;; instruction it can cover, the cheapest plan of x86-64 forms with the
+;;;; same meaning, checked against the guest semantics, and the field tests
+;;;; (guards) under which it holds. GEN-EMITTER turns a plan into a run-time
+;;;; function (a guest's glue, ppu.lisp, defines one per plan)
 ;;;;
 ;;;;   (rec-native/NAME insn emit) -> t, or nil when a guard fails
 ;;;;
@@ -132,57 +133,4 @@
                          ,@(mapcar (lambda (g) `(rec-count ,g))
                                    (remove-duplicates (if dest (cons dest (plan-gprs plan)) (plan-gprs plan))))))
                    t)
-                 nil))))))
-
-  (defun ppu-hook-p (insn)
-    "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
-     in a block: a run loop that dispatches them itself (the loader's) then
-     sees each one before it runs a block"
-    (let ((hooks (list (find-symbol "LV2-SYSCALL" :lps3.ppu) (find-symbol "HLE-TRAP" :lps3.ppu))))
-      (some (lambda (w)
-              (let ((k (car w)))
-                (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
-            (ppu-writes insn))))
-
-  (defun ppu-ends-block-p (insn)
-    "does INSN (may) change the flow of control: write npc, or call the HLE?
-     Ending blocks there only avoids translating dead code: any instruction
-     that branches leaves the block at run time"
-    (or (ppu-hook-p insn)
-        (some (lambda (w)
-                (let ((k (car w)))
-                  (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
-              (ppu-writes insn)))))
-
-(defmacro define-ppu-emitters ()
-  (let ((defs nil) (cases nil) (names nil))
-    (dolist (x (ppu-x86-tilings))
-      (destructuring-bind (name cost plan dest guards) x
-        (declare (ignore cost))
-        (when plan
-          (let ((insn (find-insn 'ppu name))
-                (fn (intern (format nil "REC-NATIVE/~A" (symbol-name name)) :lps3.rec)))
-            (push (gen-emitter fn insn plan dest guards) defs)
-            (push `(,(insn-index insn) (,fn insn emit)) cases)
-            (push name names)))))
-    (let ((enders (loop for i in (isa-insn-list 'ppu) when (ppu-ends-block-p i) collect (insn-index i)))
-          (hooks (loop for i in (isa-insn-list 'ppu) when (ppu-hook-p i) collect (insn-index i))))
-      `(progn
-         ,@(nreverse defs)
-         (defun rec-native (insn emit)
-           "INSN's native emitter (EMIT: write its code, else count its
-            registers) -> t, or nil: no plan or a guard fails"
-           (declare (type u32 insn))
-           (case (ppu-decode insn)
-             ,@(sort cases #'< :key #'car)
-             (t nil)))
-         (defun rec-ends-block-p (insn)
-           (declare (type u32 insn))
-           (case (ppu-decode insn) (,enders t) (t nil)))
-         (defun rec-hook-p (insn)
-           (declare (type u32 insn))
-           (case (ppu-decode insn) (,hooks t) (t nil)))
-         (eval-when (:compile-toplevel :load-toplevel :execute)
-           (defun rec-covered-names () ',(reverse names)))))))
-
-(define-ppu-emitters)
+                 nil)))))))

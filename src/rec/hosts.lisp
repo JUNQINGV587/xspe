@@ -9,15 +9,9 @@
 ;;;;   (host-code-commit buf len)   copy LEN bytes of BUF into the region ->
 ;;;;                                their offset (16-byte aligned), or
 ;;;;                                +code-full+ when the region is full
-;;;;   (host-code-run entry cpu)    call the code at offset ENTRY as
-;;;;                                uint32_t (*)(ppu *cpu, uint8_t *mem)
-;;;;                                -> the number of guest instructions run
 ;;;;
-;;;; The references below run no machine code: a Lisp cannot. The reference
-;;;; of HOST-CODE-RUN interprets the guest instructions the block was made
-;;;; from, with the block's exit rules (run.lisp), which is exactly what the
-;;;; code must do. So ECL and ctil --eval agree with the compiled program,
-;;;; whose blocks are real x86-64.
+;;;; Running a block, host-code-run, takes the guest's state, so each guest
+;;;; declares it (ppu.lisp); the C is the same for all (a void *).
 
 (in-package :lps3.rec)
 
@@ -38,6 +32,3 @@
         +code-full+
         (progn (setq *ref-code-used* (* 16 (ceiling (+ at len) 16)))
                at))))
-
-(defhost host-code-run ((entry u32) (cpu ppu)) u32
-  (rec-reference-run entry cpu))

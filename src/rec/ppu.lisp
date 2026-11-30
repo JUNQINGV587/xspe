@@ -1,0 +1,157 @@
+;;;; ppu.lisp - the PPU's glue: its emitters, state, step entry and run loops.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Everything here is the PowerPC guest's; the rest of src/rec (the code
+;;;; cache, emission from plans, trampolines, the register map mechanism,
+;;;; blocks) is guest-neutral.
+;;;;
+;;;; (rec-run cpu stop max) is a drop-in for (ppu-run cpu stop max)
+;;;; (src/ppu/exec.lisp), with the same contract: run until pc = STOP, an
+;;;; exception is pending, or MAX instructions ran; -> the number run. It
+;;;; runs recompiled blocks where that keeps the contract (STOP is not inside
+;;;; the block, the block fits in what is left of MAX) and steps the
+;;;; interpreter otherwise.
+
+(in-package :lps3.rec)
+
+;;; ---- the emitters, from (ppu-x86-tilings) ------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppu-hook-p (insn)
+    "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
+     in a block: a run loop that dispatches them itself (the loader's) then
+     sees each one before it runs a block"
+    (let ((hooks (list (find-symbol "LV2-SYSCALL" :lps3.ppu) (find-symbol "HLE-TRAP" :lps3.ppu))))
+      (some (lambda (w)
+              (let ((k (car w)))
+                (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
+            (ppu-writes insn))))
+
+  (defun ppu-ends-block-p (insn)
+    "does INSN (may) change the flow of control: write npc, or call the HLE?
+     Ending blocks there only avoids translating dead code: any instruction
+     that branches leaves the block at run time"
+    (or (ppu-hook-p insn)
+        (some (lambda (w)
+                (let ((k (car w)))
+                  (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
+              (ppu-writes insn)))))
+
+(defmacro define-ppu-emitters ()
+  (let ((defs nil) (cases nil) (names nil))
+    (dolist (x (ppu-x86-tilings))
+      (destructuring-bind (name cost plan dest guards) x
+        (declare (ignore cost))
+        (when plan
+          (let ((insn (find-insn 'ppu name))
+                (fn (intern (format nil "REC-NATIVE/~A" (symbol-name name)) :lps3.rec)))
+            (push (gen-emitter fn insn plan dest guards) defs)
+            (push `(,(insn-index insn) (,fn insn emit)) cases)
+            (push name names)))))
+    (let ((enders (loop for i in (isa-insn-list 'ppu) when (ppu-ends-block-p i) collect (insn-index i)))
+          (hooks (loop for i in (isa-insn-list 'ppu) when (ppu-hook-p i) collect (insn-index i))))
+      `(progn
+         ,@(nreverse defs)
+         (defun rec-native (insn emit)
+           "INSN's native emitter (EMIT: write its code, else count its
+            registers) -> t, or nil: no plan or a guard fails"
+           (declare (type u32 insn))
+           (case (ppu-decode insn)
+             ,@(sort cases #'< :key #'car)
+             (t nil)))
+         (defun rec-ends-block-p (insn)
+           (declare (type u32 insn))
+           (case (ppu-decode insn) (,enders t) (t nil)))
+         (defun rec-hook-p (insn)
+           (declare (type u32 insn))
+           (case (ppu-decode insn) (,hooks t) (t nil)))
+         (eval-when (:compile-toplevel :load-toplevel :execute)
+           (defun rec-covered-names () ',(reverse names)))))))
+
+(define-ppu-emitters)
+
+;;; ---- the state and the step entry ----------------------------------------------------
+
+(defun rec-fetch (addr)
+  (declare (type u64 addr))
+  (mem-read 32 addr))
+
+(defun rec-gpr-off (g)
+  "the offset of guest GPR G in the PPU state"
+  (declare (type u8 g))
+  (+ (slot-offset ppu gpr) (* 8 g)))
+
+(defun rec-pc-off () (slot-offset ppu pc))
+(defun rec-npc-off () (slot-offset ppu npc))
+(defun rec-step-address () (entry-address rec-step))
+
+;; the interpreter for one instruction, called from recompiled code: one
+;; step at (ppu-pc cpu); true when the block must be left (an exception,
+;; or the instruction went elsewhere than the next one)
+(define-entry rec-step "lps3_rec_step" (cpu)
+  (declare (type ppu cpu))
+  (let ((pc (ppu-pc cpu)))
+    (ppu-step cpu)
+    (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))))))
+
+
+;; a block of PPU code: uint32_t (*)(ppu *cpu, uint8_t *mem) -> the
+;; instructions run. A Lisp runs no machine code: the reference interprets
+;; the guest instructions the block was made from, with the block's exit
+;; rules (rec-reference-run), which is what the code must do; so ECL and
+;; ctil --eval agree with the compiled program, whose blocks are real x86-64.
+(defhost host-code-run ((entry u32) (cpu ppu)) u32
+  (rec-reference-run entry cpu))
+
+;;; ---- run loops ------------------------------------------------------------------------
+
+(defun rec-run-one (cpu stop max)
+  "run the block at pc, or one instruction when the block would pass STOP
+   or MAX (> 0) -> the instructions run"
+  (declare (type ppu cpu) (type u64 stop) (type u32 max))
+  (let* ((pc (ppu-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+    (if (and (<= len max) (not (and (> stop pc) (< stop (+ pc (* 4 len))))))
+        (progn
+          (setq *rec-entered* (+ *rec-entered* 1))
+          (host-code-run (aref *rec-entry* slot) cpu))
+        (progn
+          (ppu-step cpu)
+          1))))
+
+(defun rec-run (cpu stop max)
+  "ppu-run's contract, with recompiled blocks"
+  (declare (type ppu cpu) (type u64 stop) (type u32 max))
+  (let ((n 0))
+    (declare (type u32 n))
+    (loop
+      (when (or (= (ppu-pc cpu) stop) (/= (ppu-exc cpu) 0) (>= n max)) (return n))
+      (setq n (+ n (rec-run-one cpu stop (- max n)))))))
+
+;; the reference of host-code-run (hosts.lisp): what the block's code does,
+;; by the interpreter, for a Lisp that cannot run machine code
+(defun rec-reference-run (entry cpu)
+  (let* ((slot (rec-slot (ppu-pc cpu))) (len (aref *rec-len* slot)) (n 0))
+    (unless (= (aref *rec-entry* slot) entry)
+      (error "no block at ~X has entry ~D" (ppu-pc cpu) entry))
+    (loop
+      (when (>= n len) (return n))
+      (setq n (+ n 1))
+      (when (rec-step cpu) (return n)))))
+
+;;; ---- the HLE scheduler's step ---------------------------------------------------------
+
+(declaim (type u8 *rec-enabled*))
+(defparameter *rec-enabled* 1 "0: the scheduler interprets, as without src/rec")
+
+;; when the HLE is part of the build, its scheduler's step (sched-step, in
+;; src/hle/sched.lisp: the ordinary instructions at pc) runs a block
+(defmacro define-sched-step ()
+  (let ((name (and (find-package :lps3.hle) (find-symbol "SCHED-STEP" :lps3.hle))))
+    (when name
+      `(defun ,name (cpu max)
+         (declare (type ppu cpu) (type u64 max))
+         (if (= *rec-enabled* 0)
+             (progn (ppu-step cpu) 1)
+             (rec-run-one cpu #xFFFFFFFFFFFFFFFF (min max #xFFFFFFFF)))))))
+
+(define-sched-step)

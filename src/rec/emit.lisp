@@ -7,7 +7,12 @@
 ;;;; guest instructions that have no plan. Every byte goes through x86-emit
 ;;;; or x86-emit-mem (src/target/x86/enc.lisp), from the forms' encodings.
 ;;;;
-;;;; A block is a function uint32_t block(ppu *cpu, uint8_t *mem):
+;;;; What the guest provides (ppu.lisp): (rec-gpr-off g), (rec-pc-off),
+;;;; (rec-npc-off): offsets in its state struct; (rec-step-address): its
+;;;; one-instruction interpreter entry, which takes the state and returns
+;;;; true when the block must be left.
+;;;;
+;;;; A block is a function uint32_t block(state *cpu, uint8_t *mem):
 ;;;;
 ;;;;   exit:   add rsp, 8; pop r15 ... pop rbx; ret     <- early exits jump here
 ;;;;   entry:  push rbx ... push r15; sub rsp, 8        (the SysV callee-saved
@@ -70,11 +75,6 @@
   (declare (type u8 dst src))
   (unless (= dst src)
     (rec-x86 (x86-form-index 'mov.r/m64.r64) src dst 0 0)))
-
-(defun rec-gpr-off (g)
-  "the offset of guest GPR G in the PPU state"
-  (declare (type u8 g))
-  (+ (slot-offset ppu gpr) (* 8 g)))
 
 (defun rec-load-gpr (r g)
   (declare (type u8 r g))
@@ -244,23 +244,23 @@
   "the block's normal end: store what was written, pc = npc = PC, N run"
   (declare (type u64 pc) (type u32 n))
   (rec-flush-dirty)
-  (rec-store-u64 (slot-offset ppu pc) pc)
-  (rec-store-u64 (slot-offset ppu npc) pc)
+  (rec-store-u64 (rec-pc-off) pc)
+  (rec-store-u64 (rec-npc-off) pc)
   (rec-x86 (x86-form-index 'mov.r32.imm32) 0 0 0 n)
   (rec-emit-epilogue))
 
 (defun rec-emit-fallback (pc i)
   "guest instruction I of the block (at PC) through the interpreter: the
-   state is made exact, then REC-STEP runs it; a nonzero result (it
+   state is made exact, then the guest's step entry runs it; a nonzero result (it
    branched or raised an exception) leaves the block with I + 1 run"
   (declare (type u64 pc) (type u32 i))
   (rec-flush-dirty)
-  (rec-store-u64 (slot-offset ppu pc) pc)
+  (rec-store-u64 (rec-pc-off) pc)
   ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
   (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :membase) 0 0)
   (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :context) 0 0)
   (rec-mov 7 (rec-reg :context))
-  (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 (entry-address rec-step))
+  (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 (rec-step-address))
   (rec-x86 (x86-form-index 'call.r/m64) 0 0 0 0)
   (rec-x86 (x86-form-index 'pop.r64) 0 (rec-reg :context) 0 0)
   (rec-x86 (x86-form-index 'pop.r64) 0 (rec-reg :membase) 0 0)
