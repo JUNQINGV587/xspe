@@ -42,6 +42,13 @@
 ;;;;           branch that was taken (Cause.BT, [PSXSPX] "cop0r13"); in a
 ;;;;           model with :load-delay bd is then 1 for the slot of any branch,
 ;;;;           taken or not, as Cause.BD is (exec.lisp).
+;;;;  - cpcond0: the R5900's coprocessor 0 condition (BC0F/BC0T), which its
+;;;;           machine sets from the DMAC [EEUM] (cop0.lisp).
+;;;;  - cop0x: the R5900's COP0 registers with their own moves: 1 IAB, 2
+;;;;           IABM, 3 DAB, 4 DABM, 5 DVB, 6 DVBM, 8 PCR0, 9 PCR1 (cop0.lisp).
+;;;;  - tlb:   the R5900's 48 TLB entries, 4 words each: PageMask, EntryHi,
+;;;;           EntryLo0, EntryLo1 (cop0.lisp).
+;;;;  - vacc:  VU0's accumulator ACC, lanes x y z w (vu0.lisp).
 ;;;;
 ;;;; Slots may be added, never renamed (the recompiler addresses them by
 ;;;; offset, other areas read them by name).
@@ -86,7 +93,15 @@
   (exc 0 :type (unsigned-byte 8))
   (lfr 0 :type (unsigned-byte 8))
   (lfv 0 :type (unsigned-byte 64))
-  (bt 0 :type (unsigned-byte 8)))
+  (bt 0 :type (unsigned-byte 8))
+  ;; the R5900's (cop0.lisp, vu0.lisp)
+  (cpcond0 0 :type (unsigned-byte 8))
+  (cop0x (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16)))
+  (tlb (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (192)))
+  (vacc (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4))))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has

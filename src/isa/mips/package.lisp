@@ -16,6 +16,10 @@
     #:mips-cop0 #:mips-fpr #:mips-fcr31 #:mips-facc #:mips-cop2d #:mips-cop2c #:mips-vf
     #:+exc-none+ #:+exc-illegal+ #:+exc-syscall+ #:+exc-break+ #:+exc-overflow+
     #:+exc-adel+ #:+exc-ades+ #:+exc-trap+ #:+exc-cpu+
+    ;; the R5900's (ee.lisp, cop0.lisp, fpu.lisp, vu0.lisp)
+    #:mips-cpcond0 #:mips-cop0x #:mips-tlb #:mips-vacc
+    #:r5900-exc-code #:r5900-take-exception #:r5900-take-level2
+    #:r5900-interrupt-p #:r5900-take-interrupt #:r5900-reset-cop0
     ;; the encodings (defmips.lisp, gen/opcodes.lisp)
     #:defmipsenc #:defmips #:mips-encoding #:mips-encodings
     ;; the guest role (exec.lisp, asm.lisp), per model: r3000a-step, r5900-run ...

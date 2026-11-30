@@ -9,6 +9,11 @@ lps3_eval_test(mips_sem ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/sem.lisp)
 lps3_eval_test(mips_prog ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/prog.lisp ${mips_t}/run.lisp)
 lps3_lower_test(mips ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/prog.lisp)
 
+# the R5900's own: encodings against LLVM (MIPS III) and PCSX2's decode
+# tables (every instruction with semantics), semantics on sample values
+lps3_eval_test(mips_eeenc ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/pcsx2.lisp ${mips_t}/eeenc.lisp)
+lps3_eval_test(mips_ee ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/ee.lisp)
+
 # the committed src/isa/mips/gen against a fresh run of the generator
 if(LPS3_REGEN AND TARGET mipsgen)
     add_test(NAME mips_regen

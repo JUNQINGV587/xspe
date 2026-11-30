@@ -31,6 +31,11 @@ if(r3000a IN_LIST LPS3_MIPS_MODELS)
         ${CMAKE_CURRENT_LIST_DIR}/gte.lisp)
 endif()
 list(APPEND LPS3_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp
+    # the R5900's (MIPS III, the EE's own, COP0, MMI, FPU, VU0 macro mode)
+    ${CMAKE_CURRENT_LIST_DIR}/mips3.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ee.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cop0.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)
