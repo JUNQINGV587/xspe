@@ -175,7 +175,9 @@ code is never translated or copied. Cite the file and the commit.
   the R/H register aliasing (`Assembler/Passes/FP/RegisterDependencyPass.cpp`);
   the vertex outputs' meaning, output mask bits and user clip planes
   (`VK/VKVertexProgram.cpp`, `Program/GLSLCommon.cpp`, `rsx_decode.h`,
-  `gcm_enums.h`).
+  `gcm_enums.h`). The area a clear covers, the scissor region
+  (`rpcs3/Emu/RSX/VK/VKGSRender.cpp`, `VKGSRender::clear`), for
+  NV4097_CLEAR_SURFACE in src/isa/rsx/nv4097.lisp.
 - **[PS3AUTO]** RPCS3's PS3 autotests, https://github.com/RPCS3/ps3autotests,
   commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
   outputs from real hardware (tests/sys/ps3/auto).

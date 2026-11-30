@@ -547,8 +547,9 @@
   "bit 0 depth, 1 stencil, 4..7 R G B A of every active colour surface; within the scissor (and
    the clear rectangle when one is set), to the clear values (colour A8R8G8B8, depth Z24 or Z16
    below stencil S8)"
-  ;; the area: the scissor rectangle, as RPCS3's VKGSRender::clear does [RPCS3], within the clear
-  ;; rectangle when one is set
+  ;; the area: the scissor rectangle, as RPCS3's VKGSRender::clear does
+  ;; (rpcs3/Emu/RSX/VK/VKGSRender.cpp, [RPCS3] in docs/refs.md); within the clear rectangle
+  ;; when one is set (unverified: RPCS3 ignores the clear rectangle)
   (let* ((h (reg NV4097_SET_CLEAR_RECT_HORIZONTAL)) (v (reg NV4097_SET_CLEAR_RECT_VERTICAL))
          (sx (max 0 (gs scissor 0 x))) (sy (max 0 (gs scissor 0 y)))
          (x (if (= (ldb (byte 16 16) h) 0) sx (max sx (ldb (byte 16 0) h))))
