@@ -76,7 +76,7 @@
   (check "unknown syscall r3" (aref (ppu-gpr cpu) 3) #xFFFFFFFF80010003)
   (check "todo syscall" (sc cpu 402) 1)
   (sc cpu 1)
-  (check "getpid" (aref (ppu-gpr cpu) 3) 1)
+  (check "getpid" (aref (ppu-gpr cpu) 3) #x01000500)
   (sc cpu 147)
   (check "timebase" (aref (ppu-gpr cpu) 3) 79800000)
   (sc cpu 145 *m* (+ *m* 8))

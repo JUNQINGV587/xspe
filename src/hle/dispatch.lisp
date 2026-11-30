@@ -159,7 +159,8 @@
   (setq *hle-stop* hle-stop-none
         *hle-unbound-count* 0
         *prx-scratch* 0
-        *pad-max-connect* 0)
+        *pad-max-connect* 0
+        *process-sdk-version* #xFFFFFFFF)
   (arena-reset *user-arena*)
   (arena-reset *sys-arena*)
   (arena-reset *stack-arena*)

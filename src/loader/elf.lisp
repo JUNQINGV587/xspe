@@ -187,6 +187,7 @@
                  (say 1 "elf: bad process parameter magic")
                  (let ((prio (guest-ref proc-param primary-prio p)))
                    (setq *proc-sdk-version* (guest-ref proc-param sdk-version p)
+                         *process-sdk-version* *proc-sdk-version*
                          *proc-stack-size* (primary-stack-size (guest-ref proc-param primary-stacksize p))
                          *proc-malloc-pagesize* (guest-ref proc-param malloc-pagesize p))
                    (when (and (< prio 3072) (>= prio -512)) (setq *proc-prio* prio))

@@ -27,5 +27,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sync2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/savedata.lisp
     ${CMAKE_CURRENT_LIST_DIR}/trophy.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/proc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/plat.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

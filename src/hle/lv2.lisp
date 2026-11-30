@@ -24,18 +24,13 @@
 
 ;;; ---- process -------------------------------------------------------------------
 
-(deflv2 1 "sys_process_getpid" ()
-  1)
-
 (deflv2 22 "_sys_process_exit" ((status s32) (arg2 u32) (arg3 u32))
   (:returns void)
   (hle-process-exit status))
 
 (deflv2-todo
   (3 "sys_process_exit3")
-  (25 "sys_process_get_sdk_version")
-  (26 "_sys_process_exit2")
-  (30 "_sys_process_get_paramsfo"))
+  (26 "_sys_process_exit2"))
 
 ;;; ---- tty -----------------------------------------------------------------------
 
