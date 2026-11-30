@@ -116,6 +116,36 @@ they belong to.
   GTE commands (cop0r3k.lisp); the GTE's registers, every command's
   formulas, its saturation, FLAG and the UNR division table (gte.lisp);
   the PS-X EXE header (tests/isa/mips/psexe.c).
+- **[EECORE]** Sony Computer Entertainment Inc. *EE Core Instruction Set
+  Manual* (PlayStation 2 developer documentation). The R5900's own
+  instructions (MULT with rd, MADD, pipeline 1, SA, LQ/SQ, MMI, COP0, the
+  FPU, the COP2 moves) in src/isa/mips/ee.lisp, cop0.lisp, mmi.lisp,
+  fpu.lisp, vu0.lisp. *Version not pinned: no copy was at hand while the
+  files were written; the operations quoted were checked against
+  [PCSX2].*
+- **[EEUM]** Sony Computer Entertainment Inc. *EE Core User's Manual*
+  (PlayStation 2 developer documentation). The 128-bit GPRs, HI/LO and
+  pipeline 1 (ch. 3), exception processing and COP0 (ch. 4, 5), the FPU's
+  non-IEEE arithmetic and flags (ch. 8). *Version not pinned, as
+  [EECORE].*
+- **[VUUM]** Sony Computer Entertainment Inc. *VU User's Manual*
+  (PlayStation 2 developer documentation). VU0's macro mode, its
+  registers, flags (MAC, Status, Clipping) and arithmetic
+  (src/isa/mips/vu0.lisp, eefloat.lisp). *Version not pinned, as
+  [EECORE].*
+- **[PCSX2]** PCSX2, https://github.com/PCSX2/pcsx2, commit
+  `2d5faa627ff54f3fb2a69a43286181bee071a1c3` (tag v2.2.0),
+  GPL-3.0-or-later; the files `pcsx2/R5900OpcodeTables.cpp` (SHA-256
+  `b2ca3198b76b5bb152dfab9e46e049c0eaef9b9d94584c122af98726e6c05af0`),
+  `R5900OpcodeImpl.cpp`, `MMI.cpp`, `FPU.cpp`, `R5900.cpp`, `COP2.cpp`,
+  `VU0.cpp`, `VUops.cpp`, `VUflags.cpp`, `DebugTools/DisR5900asm.cpp`
+  (read, not copied, except the decode tables). An EE implementation
+  written apart from binutils: its decode tables are the independent
+  reference of the R5900's encodings (tests/isa/mips/pcsx2.lisp,
+  `mips_eeenc`), and its interpreter settles what the manuals leave open
+  (division by zero, SA's unit, the odd words of PHMADH/PHMSBH, VRNEXT's
+  LFSR, CTC2's writable bits, CPCOND[2], the operand of SQRT.S), each
+  cited where used.
 
 ### File formats and algorithms
 
@@ -295,6 +325,10 @@ code is never translated or copied. Cite the file and the commit.
   binutils (LLVM's r5900 has MIPS III but not the EE's own instructions;
   its mips1 has no rfe, cfc2, ctc2, bc2f, bc2t: those are checked against
   [PSXSPX]'s encoding table).
+  MIPS words of tests/isa/mips/enc.lisp and eeenc.lisp (the R5900's MIPS
+  III; movn/movz with `-mcpu=mips4`, which LLVM's r5900 does not enable),
+  apart from binutils (LLVM's r5900 has MIPS III but not the EE's own
+  instructions: those are checked against [PCSX2]'s decode tables).
 
 ## Measurements
 

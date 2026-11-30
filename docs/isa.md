@@ -46,7 +46,9 @@ uses yet.
 | isel host layer and tiles | | the guest side of a pair | `src/isel/<isa>.lisp`, the host side of a pair |
 | recompiler | | the pair glue's guest half | register map, trampolines, code cache |
 
-`src/isel/rv64rv64.lisp` shows both roles working together. It is the
+`src/isel/rv64rv64.lisp` shows both roles working together (as do
+`src/isel/mips.lisp` and `mipsmips.lisp` for MIPS, whose models are hosts
+of each other: the R5900 covers the R3000A). It is the
 identity pair RV64 → RV64. The generic matcher covers each RV64 guest
 instruction with RV64 host tiles taken from the same description, and
 `verify-rv64` checks every covering against the interpreter on random
@@ -786,6 +788,12 @@ The set RV64 has, and a new ISA should start with:
 | `rv64_prog`, `lower_rv64` | a looping program assembled from the encodings and run by the interpreter, evaluated and as C: the same output |
 | `isel_rv64` | the RV64 → RV64 coverings, each verified 50 times |
 | `rv64_regen` | `gen/opcodes.lisp` against rvgen (with `-DLPS3_REGEN=ON`) |
+
+MIPS (`tests/isa/mips`) adds, for an ISA whose own instructions no
+independent assembler knows (the R5900's MMI, FPU and VU0), a second
+decoder written apart from the generator's source: PCSX2's decode tables
+(`pcsx2.lisp`, `mips_eeenc`), against which every instruction with
+semantics is decoded.
 
 Golden files hold the default build selection's output. A build with another
 host or other models sets `-DLPS3_GOLDEN_DIR=<dir>` and accepts its own

@@ -13,6 +13,7 @@ front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair
 | SPU (`src/isa/spu`) | SPIR-V (compute) | `src/isa/spirv`, from the SPIR-V grammar plus semantics | `src/isel/spuspv.lisp` |
 | RSX (`src/isa/rsx`: methods as effects on the same state) | Vulkan | `src/isa/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) | (planned) |
 | RV64 (`src/isa/rv64`) | RV64 | the same description: the identity pair, showing one ISA in both roles ([isa.md](isa.md)) | `src/isel/rv64.lisp` (the host layer), `src/isel/rv64rv64.lisp` |
+| MIPS: the R5900 (`src/isa/mips`, the PS2's EE) and the R3000A (the PS1's CPU) | the R5900 | the same description, another model: R5900 -> R5900 (identity) and R3000A -> R5900 (the PS1's code on the PS2's EE) | `src/isel/mips.lisp` (the host layer, any model), `src/isel/mipsmips.lisp` |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/rsxspv.lisp`, `rsxspvt.lisp` ([shade.md](shade.md)) |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
@@ -205,6 +206,21 @@ searching again (`*ppu-x86-tilings*`).
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).
+
+### MIPS → MIPS (`mips.lisp`, `mipsmips.lisp`)
+
+The host layer makes tiles from any MIPS model's semantics, so the R5900
+is a host of the R3000A without rules: a 32-bit guest register lives in a
+64-bit host register as its image (sign-extended, which is what the
+R5900's 32-bit instructions write), and the guest expression is rewritten
+over images (comparisons, sign extensions and bitwise operations of
+images are images). Data exceptions (address errors, overflow) are trap
+conditions the plan carries and verification checks; the R3000A's load
+delay is left to the guest's step: a load's plan is its value
+(`mipsmips.lisp`'s header). `isel_mips` verifies 39 R5900 and 16 R3000A
+coverings (every instruction with one GPR result or a store that the
+models have), 50 samples each. No MIPS cost model, register map or
+recompiler yet.
 
 Next:
 

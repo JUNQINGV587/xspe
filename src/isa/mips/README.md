@@ -93,6 +93,62 @@ unused instruction fields: the decoder takes binutils' encodings, which
 require them zero, while the R3000A ignores them ([PSXSPX] "Illegal
 Opcodes"; compiled code has them zero, the Vib-Ribbon executable has none
 set).
+| `mips1.lisp` | MIPS I semantics, for every model, quoting [MIPSIV] |
+| `mips3.lisp` | the R5900's MIPS II/III/IV: 64-bit arithmetic and shifts, ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz, sync, pref, cache [MIPSIV] |
+| `ee.lisp` | the R5900's own: 3-operand mult/multu, div/divu, madd/maddu, pipeline 1 (mult1 ... mtlo1 on hi1/lo1), SA (mfsa, mtsa, mtsab, mtsah), lq/sq; `gprq`/`set-gprq` (128-bit GPRs) [EECORE] [EEUM] |
+| `cop0.lisp` | the R5900's COP0: mfc0/mtc0, the debug and counter moves, eret, ei/di, bc0*, the TLB instructions; `r5900-take-exception`, `r5900-take-level2`, `r5900-interrupt-p`, `r5900-take-interrupt`, `r5900-reset-cop0` [EEUM] |
+| `mmi.lisp` | the multimedia instructions (all of the table's) on 128-bit GPRs, HI and LO; lane order stated [EECORE] |
+| `eefloat.lisp` | the EE's single precision on bits (no Inf/NaN/denormals, truncation, +-MAX), for the FPU and VU0 |
+| `fpu.lisp` | the R5900's FPU (COP1): moves, arithmetic, ACC, compares, conversions, bc1*, FCR31's flags |
+| `vu0.lisp` | VU0 in macro mode (COP2): every macro instruction of the table, the flags, VU0 data memory, the EE's moves [VUUM] |
+| `exec.lisp` | per model `M-execute`, `M-decode`, `M-step`, `M-run`; `mips-fetch`, `mips-reset` |
+| `enc.lisp` | per model `(M-enc/<name> field...)` (fields MSB first), `mips-emit32` |
+| `asm.lisp` | `(mips-assemble model program origin)`, `mips-load-program` |
+
+## Coverage
+
+* **R3000A**: what `mips1.lisp` has (the rest of MIPS I, its COP0 and the
+  GTE are the PS1's files).
+* **R5900**: every encoding of its table (binutils' `INSN_5900` set plus
+  MIPS III) has semantics except the MIPS I ones `mips1.lisp` does not yet
+  have (they apply to both models), and what the EE does not implement
+  although binutils lists it for the R5900: the double and long FPU
+  formats (`ceil/floor/round/trunc.l.*`, `cvt.d.l`, `cvt.l.*`,
+  `cvt.s.l`), `floor/round.w.s`, `wait`, `cfc0`/`ctc0`, `jalx`, and the
+  generic `c0`/`c1`/`c2` (PCSX2's tables [PCSX2] decode none of them: a
+  reserved instruction).
+* **Encodings checked** against LLVM's assembler (MIPS III) and against
+  PCSX2's decode tables (every R5900 instruction with semantics,
+  `tests/isa/mips/pcsx2.lisp`), so not only against binutils.
+* **One correction to binutils**: the R5900's `sqrt.s` reads ft (bits
+  20..16), "SQRT.S fd, ft"; binutils 2.44 gives the R5900 MIPS II's form.
+  `fpu.lisp` replaces the R5900's entry with a `defmipsenc` citing the
+  manual and PCSX2's interpreter and disassembler. binutils' name for the
+  R5900's `cvt.w.s` is `trunc.w.s` (kept, assembled as `cvt.w.s`).
+* **Field names** are mipsgen's: in `vdiv`/`vrsqrt`/`vsqrt` the field
+  called `fsf` (bits 24..23) is the manual's ftf (ft's lane) and `bc` (bits
+  22..21) the manual's fsf (fs's lane).
+* **Approximate or left out** (each documented in its file): the EE
+  adder's one-ulp differences from a truncated exact sum (eefloat.lisp);
+  PMADDW's HI correction that PCSX2 applies; VU0 micro programs
+  (`vcallms`/`vcallmsr` record TPC and VPU-STAT, a machine runs them);
+  Count/Compare, Random, the interrupt lines, CPCOND0, address
+  translation through the TLB, Coprocessor Unusable (not checked, as in
+  PCSX2's interpreter): the machine's.
+* **As a host**: `src/isel/mips.lisp` makes tiles from any model's
+  semantics; `src/isel/mipsmips.lisp` pairs R5900 -> R5900 and R3000A ->
+  R5900 (docs/isel.md), test `isel_mips`.
+
+## What a PS2 machine needs from here
+
+`src/sys/ps2` (not written) would: map memory (kseg0/kseg1, the scratchpad,
+VU0's data memory at #x11004000 and the registers) and the TLB's
+translations; call `r5900-take-exception` when `r5900-run` stops on
+`mips-exc` (with BadVAddr/EntryHi for address and TLB errors) and
+`r5900-take-interrupt` when `r5900-interrupt-p` (Cause.IP2/IP3/IP7 from
+the INTC, the DMAC and Count/Compare, which it advances per cycle); set
+`mips-cpcond0` from the DMAC; run VU0 micro programs (VPU-STAT, TPC) and
+VU1; and run the IOP as an R3000A beside the EE.
 
 ## Adding instructions
 
