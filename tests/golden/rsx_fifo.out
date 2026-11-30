@@ -1,7 +1,7 @@
 151 words
 to p1 (109C):
-  clear 2 (last of this command): aspects 6 attachment 0 mask F rgba 0.0 0.0 0.0 0.0 depth 1.0 stencil 0 rect 0 0 1280 720
-  clear 3 (last of this command): aspects 1 attachment 0 mask 7 rgba 0.1254902 0.2509804 0.5019608 1.0 depth 0.0 stencil 0 rect 0 0 1280 720
+  clear 2 (last of this command): aspects 6 attachment 0 mask F rgba 0.0 0.0 0.0 0.0 depth 1.0 stencil 0 rect 16 0 1264 720
+  clear 3 (last of this command): aspects 1 attachment 0 mask 7 rgba 0.1254902 0.2509804 0.5019608 1.0 depth 0.0 stencil 0 rect 16 0 1264 720
   11 steps: idle, get 109C
 state after the surface setup:
   viewport 0 y 720.0
@@ -31,7 +31,8 @@ state after the surface setup:
   clear g 0.2509804
   clear b 0.5019608
   clear a 1.0
-  clear width #x500
+  clear x #x10
+  clear width #x4F0
   clear height #x2D0
 to p2 (117C):
   15 steps: idle, get 117C

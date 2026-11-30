@@ -544,10 +544,20 @@
 ;;; ---- clears ----------------------------------------------------------------------------------------
 
 (defmethod-rsx NV4097_CLEAR_SURFACE #x1D94 (value)
-  "bit 0 depth, 1 stencil, 4..7 R G B A of every active colour surface; within the clear rectangle,
-   to the clear values (colour A8R8G8B8, depth Z24 or Z16 below stencil S8)"
+  "bit 0 depth, 1 stencil, 4..7 R G B A of every active colour surface; within the scissor (and
+   the clear rectangle when one is set), to the clear values (colour A8R8G8B8, depth Z24 or Z16
+   below stencil S8)"
+  ;; the area: the scissor rectangle, as RPCS3's VKGSRender::clear does [RPCS3], within the clear
+  ;; rectangle when one is set
   (let* ((h (reg NV4097_SET_CLEAR_RECT_HORIZONTAL)) (v (reg NV4097_SET_CLEAR_RECT_VERTICAL))
-         (x (ldb (byte 16 0) h)) (w (ldb (byte 16 16) h)) (y (ldb (byte 16 0) v)) (ht (ldb (byte 16 16) v))
+         (sx (max 0 (gs scissor 0 x))) (sy (max 0 (gs scissor 0 y)))
+         (x (if (= (ldb (byte 16 16) h) 0) sx (max sx (ldb (byte 16 0) h))))
+         (y (if (= (ldb (byte 16 16) v) 0) sy (max sy (ldb (byte 16 0) v))))
+         (x2 (if (= (ldb (byte 16 16) h) 0) (+ sx (gs scissor 0 width))
+                 (min (+ sx (gs scissor 0 width)) (+ (ldb (byte 16 0) h) (ldb (byte 16 16) h)))))
+         (y2 (if (= (ldb (byte 16 16) v) 0) (+ sy (gs scissor 0 height))
+                 (min (+ sy (gs scissor 0 height)) (+ (ldb (byte 16 0) v) (ldb (byte 16 16) v)))))
+         (w (max 0 (- x2 x))) (ht (max 0 (- y2 y)))
          (c (reg NV4097_SET_COLOR_CLEAR_VALUE)) (zs (reg NV4097_SET_ZSTENCIL_CLEAR_VALUE))
          (mask (ldb (byte 4 4) value))
          (targets (rsx-surface-targets (reg NV4097_SET_SURFACE_COLOR_TARGET)))
