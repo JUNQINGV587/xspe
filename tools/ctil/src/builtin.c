@@ -115,8 +115,11 @@ DEF(p_mul)
 DEF(p_sub)
 {
 	L r = A0;
-	if (CDR(args) == NIL)
+	if (CDR(args) == NIL) {
+		if (r->kind == K_FLT) /* negation, not 0 - x: (- 0.0) is -0.0 */
+			return mk_flt(-r->u.f.v, r->u.f.dbl);
 		return arith2(OP_SUB, mk_int64(0), r, form);
+	}
 	for (args = CDR(args); CONSP(args); args = CDR(args))
 		r = arith2(OP_SUB, r, CAR(args), form);
 	return r;
@@ -153,7 +156,7 @@ static int num_cmp(L a, L b, L form)
 		return iv_cmp(a->u.i, b->u.i);
 	{
 		double x = flt_val(a, form), y = flt_val(b, form);
-		return x < y ? -1 : x > y ? 1 : 0;
+		return x < y ? -1 : x > y ? 1 : x == y ? 0 : 2; /* 2: unordered (a NaN) */
 	}
 }
 
@@ -170,10 +173,10 @@ static int num_cmp(L a, L b, L form)
 		return T;                                                      \
 	}
 CMPDEF(p_numeq, c == 0)
-CMPDEF(p_lt, c < 0)
-CMPDEF(p_gt, c > 0)
-CMPDEF(p_le, c <= 0)
-CMPDEF(p_ge, c >= 0)
+CMPDEF(p_lt, c == -1)
+CMPDEF(p_gt, c == 1)
+CMPDEF(p_le, c == -1 || c == 0)
+CMPDEF(p_ge, c == 1 || c == 0)
 
 DEF(p_numne)
 {
@@ -189,7 +192,7 @@ DEF(p_max)
 {
 	L r = A0;
 	for (args = CDR(args); CONSP(args); args = CDR(args))
-		if (num_cmp(CAR(args), r, form) > 0)
+		if (num_cmp(CAR(args), r, form) == 1)
 			r = CAR(args);
 	return r;
 }
@@ -198,7 +201,7 @@ DEF(p_min)
 {
 	L r = A0;
 	for (args = CDR(args); CONSP(args); args = CDR(args))
-		if (num_cmp(CAR(args), r, form) < 0)
+		if (num_cmp(CAR(args), r, form) == -1)
 			r = CAR(args);
 	return r;
 }
