@@ -52,7 +52,9 @@
   (defun hle-module-index (name) (hmod-index (find-hle-module name)))
 
   (defun hle-symbol (prefix &rest parts)
-    (intern (format nil "~A~{/~A~}" prefix (mapcar #'string-upcase parts))))
+    "the name of an HLE function's Lisp definition, in the HLE's package
+     (so that call-hle and call-lv2 work from any package)"
+    (intern (format nil "~A~{/~A~}" prefix (mapcar #'string-upcase parts)) :lps3.hle))
 
   (defun find-hle-fn (module name)
     (or (find-if (lambda (f) (and (string= (hfn-module f) module) (string= (hfn-name f) name)))

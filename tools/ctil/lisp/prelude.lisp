@@ -444,9 +444,13 @@
 (defmacro dotimes ((var count &optional result) &body body)
   (let ((n (gensym "N")))
     (multiple-value-bind (decls forms) (%split-decls body)
+      ;; the counter never exceeds the count: (%below n) tells ctil's lowering
+      ;; to give it the count's width (the evaluator ignores declarations);
+      ;; a declaration of the body comes first and wins
       `(block nil
-         (let ((,n ,count) (,var 0))
+         (let* ((,n ,count) (,var 0))
            ,@decls
+           (declare (type (%below ,n) ,var))
            (tagbody
             next
               (when (< ,var ,n)
@@ -492,7 +496,7 @@
       (%loop-expand clauses)))
 
 (%defun %loop-expand (clauses)
-  (let ((name nil) (binds nil) (pre nil) (body nil) (steps nil) (init nil) (fin nil)
+  (let ((name nil) (binds nil) (pre nil) (body nil) (steps nil) (init nil) (fin nil) (tails nil)
         (result-var nil) (result-kind nil) (into-vars nil)
         (end (gensym "END")))
     (labels ((peek () (car clauses))
@@ -608,11 +612,19 @@
                            (into (when (kw "INTO") (next) (next)))
                            (v (acc-var :list into))
                            (kind (symbol-name k)))
-                      (cond ((member kind '("COLLECT" "COLLECTING") :test #'string=)
-                             `(setq ,v (nconc ,v (list ,x))))
-                            ((member kind '("APPEND" "APPENDING") :test #'string=)
-                             `(setq ,v (nconc ,v (copy-list ,x))))
-                            (t `(setq ,v (nconc ,v ,x))))))
+                      ;; a tail pointer per list keeps accumulation linear
+                      (let ((tl (or (cdr (assoc v tails))
+                                    (let ((g (gensym "TAIL")))
+                                      (bind g nil)
+                                      (push (cons v g) tails)
+                                      g)))
+                            (c (gensym "CELLS")))
+                        `(let ((,c ,(cond ((member kind '("COLLECT" "COLLECTING") :test #'string=) `(list ,x))
+                                          ((member kind '("APPEND" "APPENDING") :test #'string=) `(copy-list ,x))
+                                          (t x))))
+                           (when ,c
+                             (if ,v (rplacd ,tl ,c) (setq ,v ,c))
+                             (setq ,tl (last ,c)))))))
                    ((%loop-kw-in k '("SUM" "SUMMING"))
                     (let* ((x (next)) (into (when (kw "INTO") (next) (next))) (v (acc-var :sum into)))
                       `(setq ,v (+ ,v ,x))))
@@ -1118,6 +1130,9 @@
   `(let ((,var (make-string-output-stream)))
      ,@body
      (get-output-stream-string ,var)))
+
+(%defun read-sequence (seq stream &key (start 0) end) (%read-sequence seq stream start end))
+(%defun write-sequence (seq stream &key (start 0) end) (%write-sequence seq stream start end))
 
 (defmacro with-open-file ((var path &key (direction :input) element-type if-exists
                                 (if-does-not-exist nil idne-p))

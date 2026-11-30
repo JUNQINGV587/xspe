@@ -269,7 +269,8 @@
 (defparameter *lwmutex-next-id* 0)
 
 (deflv2 95 "_sys_lwmutex_create"
-    ((lwmutex-id u32) (protocol u32) (control u32) (has-name s32) (name u64))
+    ;; has-name is a flag word (sysPrxForUser passes #x80000001), not a count
+    ((lwmutex-id u32) (protocol u32) (control u32) (has-name u32) (name u64))
   (cond ((not (or (= protocol sys_sync_fifo) (= protocol sys_sync_priority) (= protocol sys_sync_retry)))
          cell_einval)
         ((= lwmutex-id 0) cell_efault)

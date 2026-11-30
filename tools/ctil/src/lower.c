@@ -1795,6 +1795,24 @@ static cv lw_progn(fctx *c, L body, int want)
 	return r;
 }
 
+/* a declared type, or (%below n) (a counter that never exceeds the integer
+ * variable n, see dotimes in the prelude): n's width, unsigned */
+static lt *below_type(fctx *c, L dt, L form)
+{
+	if (CONSP(dt) && sym_is(CAR(dt), "%BELOW")) {
+		var *v = find_var(c, car(CDR(dt)));
+		iv k;
+		if (v && v->has_const && !iv_negp(v->cval))
+			return lt_int(0, iv_length(v->cval) ? iv_length(v->cval) : 1);
+		if (v && v->t->k == LT_INT && v->t->bits <= 64)
+			return lt_int(0, v->t->sgn ? (v->t->bits > 1 ? v->t->bits - 1 : 1) : v->t->bits);
+		if (const_int(c, car(CDR(dt)), &k) && !iv_negp(k))
+			return lt_int(0, iv_length(k) ? iv_length(k) : 1);
+		return NULL; /* unknown: infer as usual */
+	}
+	return lt_parse(dt, form);
+}
+
 /* a variable bound to a constant, never assigned (optimistic: an assignment
  * found later marks it and the function is lowered again) */
 static void note_const(fctx *c, var *v, L init, L key)
@@ -1843,7 +1861,7 @@ static cv lw_let(fctx *c, L form, int seq)
 				vals[i] = materialise(c, vals[i]);
 			if (seq) {
 				L dt = decl_type_of(types, syms[i]);
-				lt *t = dt ? lt_parse(dt, form) : NULL;
+				lt *t = dt ? below_type(c, dt, form) : NULL;
 				var *v;
 				if (!t) {
 					lt *st = store_get(c, form, syms[i]);
@@ -1866,7 +1884,7 @@ static cv lw_let(fctx *c, L form, int seq)
 		if (!seq)
 			for (i = 0; i < n; i++) {
 				L dt = decl_type_of(types, syms[i]);
-				lt *t = dt ? lt_parse(dt, form) : NULL;
+				lt *t = dt ? below_type(c, dt, form) : NULL;
 				var *v;
 				if (!t) {
 					lt *st = store_get(c, form, syms[i]);
@@ -3075,9 +3093,10 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				if (n[0] == 'M' || n[0] == 'R')
 					return CV(fmt("lps3_rem_u(%s, %s, %s)", x.e, y.e, where(form)), lt_int(0, y.t->bits));
 				if (n[0] == 'C')
+					/* ceiling(x/y) <= x for y >= 1 (y = 0 traps) */
 					return CV(fmt("(lps3_div_u(%s, %s, %s) + (%s %% %s != 0))", x.e, y.e, where(form), x.e,
 						      y.e),
-						  lt_int(0, x.t->bits + 1));
+						  lt_int(0, x.t->bits));
 				return CV(fmt("lps3_div_u(%s, %s, %s)", x.e, y.e, where(form)), lt_int(0, x.t->bits));
 			}
 			{

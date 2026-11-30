@@ -1811,6 +1811,76 @@ DEF(p_read_line)
 	}
 }
 
+static FILE *file_of(L s, L form)
+{
+	if (s->kind != K_STREAM || !s->u.sm.f)
+		type_err(s, "an open file stream", form);
+	return s->u.sm.f;
+}
+
+/* (%read-sequence seq stream start end) -> index after the last element read */
+DEF(p_read_sequence)
+{
+	L seq = A0;
+	FILE *f = file_of(A1, form);
+	size_t start = A2 != NIL ? (size_t)small_int(A2, form) : 0, i;
+	size_t len = STRP(seq) ? seq->u.str.n : seq->kind == K_VEC ? seq->u.vec.n : 0;
+	size_t end = A3 != NIL ? (size_t)small_int(A3, form) : len;
+	if (!STRP(seq) && seq->kind != K_VEC)
+		type_err(seq, "a vector", form);
+	for (i = start; i < end; i++) {
+		int ch = fgetc(f);
+		if (ch == EOF)
+			break;
+		if (STRP(seq))
+			seq->u.str.p[i] = (char)ch;
+		else
+			seq->u.vec.p[i] = mk_int64(ch);
+	}
+	return mk_int64((int64_t)i);
+}
+
+/* (%write-sequence seq stream start end) */
+DEF(p_write_sequence)
+{
+	L seq = A0;
+	FILE *f = file_of(A1, form);
+	size_t start = A2 != NIL ? (size_t)small_int(A2, form) : 0, i;
+	size_t len = STRP(seq) ? seq->u.str.n : seq->kind == K_VEC ? seq->u.vec.n : 0;
+	size_t end = A3 != NIL ? (size_t)small_int(A3, form) : len;
+	for (i = start; i < end; i++)
+		fputc(STRP(seq) ? (unsigned char)seq->u.str.p[i] : (int)iv_lo(int_arg(seq->u.vec.p[i], form)), f);
+	return seq;
+}
+
+/* (file-position stream &optional position) */
+DEF(p_file_position)
+{
+	FILE *f = file_of(A0, form);
+	if (CDR(args) != NIL) {
+		L pos = A1;
+		int r;
+		if (SYMBOLP(pos) && !strcmp(pos->u.s.name, ":START"))
+			r = fseek(f, 0, SEEK_SET);
+		else if (SYMBOLP(pos) && !strcmp(pos->u.s.name, ":END"))
+			r = fseek(f, 0, SEEK_END);
+		else
+			r = fseek(f, (long)iv_to_i64(int_arg(pos, form)), SEEK_SET);
+		return BOOL(r == 0);
+	}
+	return mk_int64((int64_t)ftell(f));
+}
+
+DEF(p_file_length)
+{
+	FILE *f = file_of(A0, form);
+	long here = ftell(f), n;
+	fseek(f, 0, SEEK_END);
+	n = ftell(f);
+	fseek(f, here, SEEK_SET);
+	return mk_int64((int64_t)n);
+}
+
 DEF(p_read_file_forms)
 {
 	/* (%read-file-forms path) */
@@ -2389,6 +2459,10 @@ void builtins_init(void)
 	defprim("READ-BYTE", p_read_byte, 1, 3);
 	defprim("READ-LINE", p_read_line, 1, 3);
 	defprim("%READ-FILE-FORMS", p_read_file_forms, 1, 1);
+	defprim("%READ-SEQUENCE", p_read_sequence, 4, 4);
+	defprim("%WRITE-SEQUENCE", p_write_sequence, 4, 4);
+	defprim("FILE-POSITION", p_file_position, 1, 2);
+	defprim("FILE-LENGTH", p_file_length, 1, 1);
 	defprim("FORMAT", p_format, 2, -1);
 	defprim("ERROR", p_error, 1, -1);
 	defprim("WARN", p_warn, 1, -1);

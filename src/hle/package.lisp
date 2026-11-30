@@ -5,4 +5,9 @@
   (:use :cl :lps3 :lps3.ppu)
   (:export
     #:defhle #:defhle-todo #:deflv2 #:deflv2-todo #:call-hle #:call-lv2 #:hle-call #:hle-call-index
-    #:nid #:hle-module #:hle-index #:hle-trap-word #:hle-trap-index))
+    #:nid #:hle-module #:hle-index #:hle-trap-word #:hle-trap-index
+    ;; what the loader binds and boots with
+    #:hle-resolve #:hle-find-module #:hle-install-thunks #:hle-bind-unknown
+    #:hle-opd-address #:hle-thunk-address #:hle-reset #:hle-init-main-thread
+    #:arena-alloc #:*stack-arena* #:*hle-stop*
+    #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof))

@@ -106,3 +106,5 @@
 (defun early (x) (when (> x 0) (return-from early :pos)) :neg)
 (format t "return-from ~A ~A~%" (early 1) (early -1))
 (format t "~A~%" (loop for (k v) on (list :a 1 :b 2 :c 3) by (function cddr) collect (list k v)))
+(format t "~A~%" (loop for i below 5 collect i into a append (list i i) into b finally (return (list a b))))
+(format t "~A~%" (loop for x in '((1) () (2 3)) append x))

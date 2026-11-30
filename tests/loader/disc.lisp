@@ -19,13 +19,6 @@
       (dotimes (i k) (mem-write 8 (+ ea i) (aref buf i)))
       k)))
 
-;; src/hle passes has_name = 0x80000001 to _sys_lwmutex_create's s32
-;; parameter; compiled ECL checks the declaration. Until src/hle fixes it:
-(let ((old (fdefinition 'lps3.hle::|LV2/_SYS_LWMUTEX_CREATE/BODY|)))
-  (setf (fdefinition 'lps3.hle::|LV2/_SYS_LWMUTEX_CREATE/BODY|)
-        (lambda (cpu id protocol control has-name name)
-          (funcall old cpu id protocol control (sext 32 has-name) name))))
-
 (defun seconds-since (t0)
   (/ (- (get-internal-real-time) t0) (float internal-time-units-per-second)))
 
