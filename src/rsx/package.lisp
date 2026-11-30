@@ -14,6 +14,11 @@
     #:rsx #:make-rsx #:rsx-gfx #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
     #:rsx-label-base #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
     #:rsx-transfers #:rsx-call-return #:rsx-address #:rsx-io
+    #:rsx-io-map #:rsx-io-mapped #:rsx-map-io #:rsx-unmap-io
+    #:rsx-display-offset #:rsx-display-pitch #:rsx-display-width #:rsx-display-height #:rsx-display-count
+    #:rsx-flip-status #:rsx-flip-handlers #:rsx-flip #:rsx-reset
+    #:rsx-vertex-component-bytes #:rsx-vertex-element-bytes
+    #:rsx-event #:+rsx-event-clear+ #:+rsx-event-draw+ #:+rsx-event-flip+
     #:+rsx-running+ #:+rsx-idle+ #:+rsx-spin+ #:+rsx-blocked+ #:+rsx-limit+ #:+rsx-error+
     ;; the command processor (fifo.lisp, dispatch.lisp)
     #:rsx-method #:rsx-command #:rsx-run #:rsx-assemble #:rsx-assemble-labels))

@@ -460,6 +460,23 @@
           (setq n (+ a 1))))
       (setf (gs vertex-binding count) n))))
 
+(defun rsx-vertex-component-bytes (rsx i)
+  "the size of one component of array I (big-endian in memory), 0 when the array is off;
+   a CMP array (one packed 32-bit word) counts as one component of 4 bytes"
+  (declare (type rsx rsx) (type u8 i))
+  (let ((format (reg NV4097_SET_VERTEX_DATA_ARRAY_FORMAT i)))
+    (if (= (ldb (byte 4 4) format) 0)
+        0
+        (case (ldb (byte 4 0) format) ((1 3 5) 2) ((2 6) 4) ((4 7) 1) (otherwise 0)))))
+
+(defun rsx-vertex-element-bytes (rsx i)
+  "the size of one element (vertex) of array I"
+  (declare (type rsx rsx) (type u8 i))
+  (let ((format (reg NV4097_SET_VERTEX_DATA_ARRAY_FORMAT i)))
+    (if (= (ldb (byte 4 0) format) 6)
+        4
+        (* (rsx-vertex-component-bytes rsx i) (ldb (byte 4 4) format)))))
+
 (defrsx-derive rsx-derive-array-address ((i u8))
   "the guest address of array I"
   (let ((offset (reg NV4097_SET_VERTEX_DATA_ARRAY_OFFSET i)))
@@ -503,7 +520,8 @@
                     (ldb (byte 20 0) (reg NV4097_SET_VERTEX_DATA_BASE_INDEX))
                     0)
                 0))
-    (setf (rsx-draw-open rsx) 0))
+    (setf (rsx-draw-open rsx) 0)
+    (rsx-event rsx +rsx-event-draw+))
   nil)
 
 (defun rsx-add-range (rsx kind value)
@@ -549,10 +567,12 @@
       (dotimes (i 4)
         (when (logbitp i targets)
           (gfx-clear-masked gfx 1 i mask (rsx-unorm8 c 16) (rsx-unorm8 c 8) (rsx-unorm8 c 0) (rsx-unorm8 c 24)
-                            0.0 0 x y w ht))))
+                            0.0 0 x y w ht)
+          (rsx-event rsx +rsx-event-clear+))))
     (let ((aspects (logior (ash (rsx-bit value 0) 1) (ash (rsx-bit value 1) 2))))
       (unless (= aspects 0)
-        (gfx-clear gfx aspects 0 0.0 0.0 0.0 0.0 depth stencil x y w ht)))))
+        (gfx-clear gfx aspects 0 0.0 0.0 0.0 0.0 depth stencil x y w ht)
+        (rsx-event rsx +rsx-event-clear+)))))
 
 ;;; ---- programs --------------------------------------------------------------------------------------
 

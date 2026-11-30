@@ -15,7 +15,7 @@ Package `LPS3.RSX` (uses `CL` and `LPS3`).
 |---|---|
 | `package.lisp` | the package and its exports |
 | `defrsx.lisp` | `defmethod-rsx` and friends, the method table, RSX enumerants to canonical codes, RSX formats to VkFormat, guest-memory fields to host fields |
-| `state.lisp` | the machine: method registers, the abstract state, memory windows, FIFO and draw state, transform program and constants |
+| `state.lisp` | the machine: method registers, the abstract state, memory windows and the IO map, FIFO and draw state, transform program and constants, display buffers and flips, `rsx-reset`, the event sink `rsx-event` |
 | `nv406e.lisp` | NV406E (the channel): reference, semaphores; the GCM driver's flip methods |
 | `nv4097.lisp` | NV4097 (3D): surfaces, viewport, scissor, depth/stencil, alpha test, blending, raster, vertex and index arrays, draws, clears, programs, semaphores |
 | `xfer.lisp` | NV0039 (memory to memory), NV3062/NV309E (2D surfaces), NV308A (image from CPU), NV3089 (scaled image): scaffold |
@@ -75,9 +75,30 @@ being collected, the transform program (544 instructions) and constants
 | Location | DMA object | Effective address |
 |---|---|---|
 | local (`CELL_GCM_LOCATION_LOCAL` 0) | `#xFEED0000` | `local-base` (`#xC0000000`) + offset |
-| main (`CELL_GCM_LOCATION_MAIN` 1) | `#xFEED0001` | `io-base` + offset (the HLE maps IO linearly) |
+| main (`CELL_GCM_LOCATION_MAIN` 1) | `#xFEED0001` | through the IO map (`rsx-io`) |
 | semaphores | `#x66606660`, `#x66616661` | `label-base` + offset |
 | reports | `#x66626660` | `label-base` + `#x1400` + offset |
+
+IO map: `io-map` holds the effective 1 MiB page of each of the 512 IO
+pages (`#xFFFF` unmapped), filled by `rsx-map-io` / `rsx-unmap-io`. Until
+the first page is mapped (`io-mapped` 0) IO offset 0 is at `io-base` and
+the space is linear, which is what the hand-built tests use.
+
+Display: `display-offset/pitch/width/height` (8 buffers, offsets in local
+memory) and `display-count` are set by `cellGcmSetDisplayBuffer`. A flip
+method (`GCM_FLIP_COMMAND`, `GCM_FLIP_HEAD`) calls `rsx-flip`: the buffer
+becomes `flip-buffer`, `flips` counts it, `flip-status` becomes 0
+(`CELL_GCM_DISPLAY_FLIP_STATUS_DONE`), label 1 (16 bytes at `label-base` +
+#x10, what `cellGcmSetWaitFlip` waits on) is cleared, and `flip-handlers`
+counts a flip handler call the HLE owes the PPU.
+
+Events: after each `gfx-clear` (one per surface of a `CLEAR_SURFACE`),
+each `gfx-draw` and each flip, the RSX calls `(rsx-event rsx kind)` with
+`+rsx-event-clear+`, `+rsx-event-draw+` or `+rsx-event-flip+`, while the
+state is that of the event. The definition here does nothing. The
+presenter (`src/present`) defines it again: the last definition loaded is
+the one ECL calls and ctil lowers. Builds without the presenter (the HLE
+and loader tests, the disc test) keep the empty one.
 
 Guest-memory objects in the abstract state are **addresses**
 (`attachment address/pitch`, `depth-attachment`, `vertex-buffer
@@ -155,25 +176,81 @@ shader, so a change is a pipeline switch.
 * `clear` `write-mask` (`gfx-clear` writes `#xF`, `gfx-clear-masked`
   another mask); `gfx-collect-writes` for matchers.
 
-## How the HLE connects (`src/hle/gcmsys.lisp`, not changed yet)
+## How the HLE drives it (`src/hle/gcmsys.lisp`)
 
-* `_cellGcmInitBody` makes the machine: `io-base` = ioAddress,
-  `io-size`, `control` = the CellGcmControl block (what
-  `cellGcmGetControlRegister` returns: PUT, GET, REF at +0, +4, +8),
-  `label-base` = a label area of at least `#x1400 + 2048 * 16` bytes;
-  initialises PUT = GET = the IO offset of the context's `begin`.
-* Something must call `rsx-run`: the game moves PUT with a plain store
-  (`cellGcmFlush` is inline). Candidates: the context callback (buffer
-  wrap: an HLE `callback` that writes a jump to `begin` and runs the FIFO
-  until GET is there), `cellGcmSetFlipCommand`, `cellGcmGetFlipStatus`,
-  `cellGcmFinish`-style waits on REF, and a periodic call from the PPU
-  scheduler.
-* `cellGcmGetLabelAddress(i)` = `label-base` + 16 i;
-  `cellGcmGetReportDataAddressLocation`; flips from `rsx-flips` /
-  `rsx-flip-buffer` against the display buffers of `cellGcmSetDisplayBuffer`.
-* `cellGcmMapMainMemory` / `cellGcmMapEaIoAddress`: a non-linear IO map
-  needs an IO page table in `rsx-io` (1 MiB pages).
-* `LPS3.HLE` would use `LPS3.RSX` (the RSX area loads before `hle`).
+The HLE owns one machine, `*gcm-rsx*` (`LPS3.HLE` uses `LPS3.RSX`).
+
+* `_cellGcmInitBody(context, cmdSize, ioSize, ioAddress)` resets it, maps
+  the IO region at IO offset 0, allocates the control registers
+  (`cellGcmGetControlRegister`; PUT = GET = #x1000, REF = #xFFFFFFFF),
+  the label area (256 labels of 16 bytes; reports at +#x1400, 2048 of 16
+  bytes), the offset table, display/tile/z-cull info, and sets the
+  registers the real init leaves set (DMA objects of the semaphores,
+  reports, surfaces; default surface format and pitches). The default
+  context is the IO region in 32 KiB segments, the first 4 KiB reserved:
+  begin = ioAddress + #x1000, end = ioAddress + #x8000 - 4, and its
+  callback is the OPD of the HLE function `cellGcmCallback`.
+* `cellGcmCallback` (the context is full): PUT to current, an old-style
+  jump to the next segment (the first after the last) written at current,
+  the context moved there, the FIFO run (`gcm-service`). Since the RSX runs
+  synchronously, it has left the next segment once it caught up with PUT.
+* IO map: `cellGcmMapMainMemory` (first free run of pages), `MapEaIoAddress`
+  (`WithFlags`), `UnmapIoAddress`, `UnmapEaIoAddress`, `AddressToOffset`,
+  `IoOffsetToAddress`, `GetOffsetTable` (the guest's u16 tables mirror the
+  RSX's IO -> EA pages and the HLE's EA -> IO pages), `Reserve/
+  UnreserveIoMapSize`, `GetMaxIoMapSize`.
+* Labels and reports: `GetLabelAddress(i)` = `label-base` + 16 i;
+  `GetReportDataAddressLocation` (local: `label-base` + #x1400 + 16 i; main:
+  IO offset #x0E000000 + 16 i), `GetReport*`, `GetTimeStamp*`.
+* Display and flips: `SetDisplayBuffer`, `GetDisplayInfo`; `SetFlip` (the
+  flip command, then PUT to current and the FIFO run), `SetPrepareFlip`,
+  `_cellGcmSetFlipCommand` (no flush), `...WithWaitLabel` (a semaphore
+  acquire first), `SetWaitFlip` (acquire label 1 == 0), `Get/Reset/
+  SetFlipStatus` (`GetFlipStatus` runs the FIFO first), `SetFlipMode`,
+  the handlers, `GetLastFlipTime`, `GetVBlankCount`.
+* Tiles and z-cull: `SetTile` (checked, packed into the guest's tile
+  info as the real library packs it; the RSX does not untile yet),
+  `BindZcull`/`SetZcull`, `GetTiledPitchSize` (the table of pitches).
+
+### Who runs the FIFO: `gcm-service`
+
+The game moves PUT with a plain store (`cellGcmFlush` is inline), so the
+RSX runs when someone calls `(gcm-service)` (exported by `LPS3.HLE`): it
+runs the FIFO from GET towards PUT (up to #x100000 commands) and returns
+`rsx-status`; it costs a few loads when GET = PUT. The GCM functions that
+need the RSX call it (`SetFlip`, `GetFlipStatus`, the callback, the
+report reads). **The PPU scheduler must call it** whenever a thread
+yields, sleeps (`sys_timer_usleep`, `sys_ppu_thread_yield`, lwmutex and
+event waits) and when every thread waits: games wait for the RSX by
+polling REF or a label between sleeps (GTA does: see below).
+
+`(gcm-vblank)` is a vertical blank: the platform's timer should call it
+60 times a second (the scheduler, until there is a timer). It counts
+`cellGcmGetVBlankCount` and owes the vblank handler a call.
+`(gcm-next-handler)` returns the OPD of a handler the RSX owes the PPU (0
+for none), flip handlers first, with its argument in `*gcm-handler-arg*`
+(the head, 1); the scheduler runs it as the interrupt thread would:
+`handler(arg)` on a stack of its own, to completion, before the threads
+continue.
+
+`*gcm-trace*` 1 prints each call that configures the RSX.
+
+### GTA San Andreas (BLES02219)
+
+With `LPS3_CONTINUE=2` and `gcm-service` after every 200000 instructions:
+`_cellGcmInitBody(ctx, cmdSize #x100000, ioSize #x400000, ioAddress
+#x30200000)`, `cellGcmMapMainMemory(#x30700000, 1 MiB)` -> IO #x400000,
+`cellGcmBindZcull(0, #x300000, 1280, 768)`, display buffers 0 and 1 at
+local #x6C0000 and #xA44000 (1280 x 720, pitch 5120), another 1 MiB at IO
+#x500000, `cellGcmSetFlipMode(1)` (hsync), then `cellGcmSetFlip(ctx, 0)`:
+the RSX runs 59 commands (a call into the second mapped region and back,
+then colour mask, blend, depth test less, smooth shading, back-face
+culling, DMA objects, the surface: A8R8G8B8 + Z24S8 at local #x6C0000 /
+#x300000, pitch 5120) and the first flip, to buffer 0. Then GTA sets its
+vblank and flip handlers, calls a dozen functions of libraries the HLE
+does not have yet, and loops on `sys_timer_usleep` (syscall 141, the
+scheduler's, not in this branch) with PUT = GET: no clear or draw is sent
+before that loop ends.
 
 ## Coverage and TODO
 
@@ -204,3 +281,5 @@ plus NV406E, GCM flips, NV0039, NV308A; the rest are named registers.
 | `rsx_fifo` | a hand-built command buffer in steps of PUT: state, draws and clears, a call, labels, a blocking acquire, a flip, a copy, an error |
 | `rsx_plan` | the method table, format tables against the Vulkan registry, per-method and per-draw Vulkan plans |
 | `lower_rsx` | the FIFO and methods through `ctil --emit` and `cc`, against ECL |
+| `hle_gcm` | cellGcmSys: init, the IO map, labels, the command buffer and its wrap, flips, flip status, handlers, tiles |
+| `present_trace`, `present_gpu` | a frame through the presenter (`src/present/README.md`) |

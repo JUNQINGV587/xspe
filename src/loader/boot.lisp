@@ -60,7 +60,8 @@
         (psf-say psf "TITLE")
         (psf-say psf "CATEGORY")
         (psf-say psf "APP_VER")
-        (psf-say psf "PS3_SYSTEM_VER"))))
+        (psf-say psf "PS3_SYSTEM_VER")
+        (hle-set-game-sfo psf size))))           ; for cellGame and cellSaveData
   (when (/= (iso-lookup-literal "PS3_GAME/USRDIR/EBOOT.BIN") 0)
     (say 1 "boot: no PS3_GAME/USRDIR/EBOOT.BIN on the disc")
     (return-from ldr-read-iso ldr-e-notfound))

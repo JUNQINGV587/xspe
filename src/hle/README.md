@@ -149,12 +149,14 @@ create/exit/get_id/once/atexit, process exit, exitspawn (ends the
 process), system time, `_sys_memset/memcpy/strlen`; cellSysutil callbacks (delivered
 by tail calls that re-enter the checker) and system params; cellSysmodule;
 cellVideoOut state/resolution/configure; cellPad init/data/info2; cellGcmSys
-init/config/display buffers/address-to-offset; cellFs
+(the RSX's driver: init, IO map, labels and reports, the command buffer
+and its wrap, display buffers, flips and flip status, handlers, tiles,
+z-cull; `gcm-service` runs the FIFO, see src/rsx/README.md); cellFs
 open/read/write/lseek/close/stat/fstat/mkdir with a sandboxed path check.
 
 TODO: interrupt threads, the raw lwcond syscalls (113, 115, 116),
-`_sys_lwmutex_unlock2`, priority inheritance, printf family, heap, PRX loading, RSX connection (flip,
-FIFO, labels), directories in cellFs, SDATA, pad pressure/sensors from the
+`_sys_lwmutex_unlock2`, priority inheritance, printf family, heap, PRX loading, the scheduler calling
+gcm-service / gcm-vblank / gcm-next-handler, SDATA, pad pressure/sensors from the
 host, everything registered with `-todo`.
 
 ## Libraries for GTA San Andreas (and host interfaces in the unix resolute)

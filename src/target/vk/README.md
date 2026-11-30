@@ -198,8 +198,19 @@ new state.
 ```lisp
 (vk-state-change-plan '((depth test) (raster cull-mode))
                       :dynamic '("VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE"))
-;; => (:COST 26 :COMMANDS ("vkCmdSetDepthTestEnable") :PIPELINE :SWITCH)
+;; => (:COST 26 :COMMANDS ("vkCmdSetDepthTestEnable") :PIPELINE :SWITCH
+;;     :PASS NIL :SHADER-KEY NIL :DATA NIL)
 ```
+
+Where a changed field goes:
+
+| Outcome | Fields |
+|---|---|
+| `:commands` | a dynamic-state command the bound pipeline enables; a binding command; a state command outside every dynamic state (`vkCmdSetPrimitiveRestartIndexEXT`) when it is in `:commands` (the device's extensions) |
+| `:pass :restart` | fields only `vkCmdBeginRendering` sets (attachments, render area): end the rendering and begin it again (two `:pass` costs) |
+| `:pipeline` | fields pipeline creation sets (`*vk-pipeline-writes*`, recorded from `vk-pipeline-bake` by `gfx-collect-writes`, as `defvk` records a command's writes) |
+| `:shader-key` | fields no Vulkan object holds, outside the vertex input: the alpha test, the shade model, the point size. They select the shaders, so they need a pipeline too |
+| `:data` | such fields of the vertex input: a programmable restart index becomes all ones when the index data is uploaded |
 
 ## Emitter and resolute
 
@@ -220,6 +231,18 @@ reference body prints the call and the structs it reaches. With
 reference Vulkan the description of Vulkan.
 `tools/ctil/resolute/vulkan/` holds `vulkan.h`, the declarations that ctil
 includes, and `vulkan.c`, which calls the loader.
+
+The emitter also has `vk-emit-clear` (the last clear of a state as
+`vkCmdClearAttachments`), `vk-emit-shader-module` (SPIR-V in the arena),
+and `vk-emit-begin-rendering` puts a depth format with stencil in
+`DEPTH_STENCIL_ATTACHMENT_OPTIMAL` and sets it as the stencil attachment
+too. Its user is the presenter (`src/present`), which also uses
+`host-vk-destroy-pipeline` and `host-vk-destroy-shader-module`.
+
+`vulkan.c` calls core commands through the loader and extension commands
+(`vkCmdSetColorBlendEquationEXT`) through `vkGetDeviceProcAddr` on
+`lps3_vk_device`, which the device layer (`present.c`, see
+`src/present/README.md`) sets when it creates the device.
 
 ## Tests (`tests/vk`)
 
@@ -249,7 +272,6 @@ All of them except the C ones compare ctil with ECL.
   class. Restart rules that depend on the index type.
 * Costs per pipeline part, since graphics pipeline libraries rebuild only
   the parts that change, and a cache of pipelines keyed by baked state.
-* `vulkan.c` through per-device dispatch tables, which are needed for
-  extension commands such as `vkCmdSetColorBlendEquationEXT`.
+* `vulkan.c` through per-device dispatch tables for every command.
 * More emitter commands, generated from `defvk` bodies by inverting them,
   which is the matcher's job.

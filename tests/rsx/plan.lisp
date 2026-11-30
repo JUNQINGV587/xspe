@@ -47,7 +47,8 @@
 (defun plan (fields)
   (let ((host (rsx-host-fields fields)))
     (format t "    1.3:  ~S~%    eds3: ~S~%" (lps3.vk:vk-state-change-plan host :dynamic *vk13*)
-            (lps3.vk:vk-state-change-plan host :dynamic *eds3*))))
+            (lps3.vk:vk-state-change-plan host :dynamic *eds3*
+                                          :commands '("vkCmdSetPrimitiveRestartIndexEXT")))))
 
 (format t "per method:~%")
 (dolist (m '(NV4097_SET_DEPTH_FUNC NV4097_SET_CULL_FACE NV4097_SET_FRONT_POLYGON_MODE
@@ -95,6 +96,10 @@
      ;; another fragment program and the stencil reference
      (NV4097_SET_SHADER_PROGRAM #x00200101)
      (NV4097_SET_STENCIL_FUNC_REF 3)
+     (NV4097_SET_BEGIN_END 6) (NV4097_DRAW_INDEX_ARRAY ,(ash 5 24)) (NV4097_SET_BEGIN_END 0)
+     ;; another colour surface: the rendering restarts; a restart index
+     (NV4097_SET_SURFACE_COLOR_AOFFSET #x00800000)
+     (NV4097_SET_RESTART_INDEX_ENABLE 1 #xFFF0)
      (NV4097_SET_BEGIN_END 6) (NV4097_DRAW_INDEX_ARRAY ,(ash 5 24)) (NV4097_SET_BEGIN_END 0))))
 
 (defvar *rsx* (new-rsx))

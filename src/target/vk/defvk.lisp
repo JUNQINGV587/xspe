@@ -94,22 +94,7 @@
                        (path (find-if #'keywordp args)))
                    `(vk-read vk-mem ,(vkm-type m) (vk-elt ,(vkm-type m) ,(second body) ,(vk-rewrite i params))
                              ,@(and path (list path)))))))
-          (t (mapcar (lambda (x) (vk-rewrite x params)) body))))
-
-  (defun vk-collect-writes (body)
-    "the (group field) pairs that BODY assigns with (setf (gs ...) ...)"
-    (let ((out nil))
-      (labels ((note (place)
-                 (when (and (consp place) (eq (car place) 'gs))
-                   (pushnew (list (second place) (car (last place))) out :test #'equal)))
-               (walk (x)
-                 (when (consp x)
-                   (case (car x)
-                     (setf (do ((places (cdr x) (cddr places))) ((null places)) (note (car places))))
-                     ((incf decf) (note (second x))))
-                   (mapc #'walk x))))
-        (walk body))
-      (nreverse out))))
+          (t (mapcar (lambda (x) (vk-rewrite x params)) body)))))
 
 (defmacro defvk (name params &body body)
   (let* ((cmd (vk-find-command name))
@@ -125,7 +110,7 @@
          (eval-when (:compile-toplevel :load-toplevel :execute)
            (setf (vkc-sem (vk-find-command ',name))
                  (list :params ',params :body ',body :cost ',cost :fn ',fn :doc ,doc
-                       :writes (vk-collect-writes ',body))))
+                       :writes (gfx-collect-writes ',body))))
          (defun ,fn (vk ,@params)
            (declare (type vk-model vk)
                     ,@(mapcar (lambda (p) `(type ,(vk-param-type (cdr p)) ,(car p))) pairs)

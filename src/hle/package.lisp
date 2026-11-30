@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :lps3.hle
-  (:use :cl :lps3 :lps3.ppu)
+  (:use :cl :lps3 :lps3.ppu :lps3.rsx)
   (:export
     #:defhle #:defhle-todo #:deflv2 #:deflv2-todo #:call-hle #:call-lv2 #:hle-call #:hle-call-index
     #:nid #:hle-module #:hle-index #:hle-trap-word #:hle-trap-index
@@ -16,4 +16,6 @@
     #:sched-run #:*sched-stop* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*
     #:sched-stop-max-steps #:sched-stop-exception #:sched-stop-hle-todo #:sched-stop-hle-unknown
     #:sched-stop-syscall-todo #:sched-stop-syscall-unknown #:sched-stop-exit #:sched-stop-deadlock
-    #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof))
+    #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof
+    ;; the RSX's driver (gcmsys.lisp): what the scheduler calls
+    #:*gcm-rsx* #:gcm-service #:gcm-vblank #:gcm-next-handler #:*gcm-handler-arg* #:*gcm-trace*))

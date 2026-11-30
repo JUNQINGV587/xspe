@@ -92,6 +92,7 @@
   (let* ((n (gs color-target count))
          (colors (vk-alloc a VkRenderingAttachmentInfo n))
          (depth (if (= (gs depth-attachment view) 0) 0 (vk-alloc a VkRenderingAttachmentInfo)))
+         (depth-only (= (gs depth-target stencil-format) 0))
          (info (vk-alloc a VkRenderingInfo))
          (load (if (= clear 1) (vk-value VK_ATTACHMENT_LOAD_OP_CLEAR) (vk-value VK_ATTACHMENT_LOAD_OP_LOAD))))
     (dotimes (i n)
@@ -101,18 +102,53 @@
               :load-op load :store-op (vk-value VK_ATTACHMENT_STORE_OP_STORE)
               :clear-value.color.float32.0 (gs clear r) :clear-value.color.float32.1 (gs clear g)
               :clear-value.color.float32.2 (gs clear b) :clear-value.color.float32.3 (gs clear a)))
+    ;; a depth format with stencil: one view in DEPTH_STENCIL_ATTACHMENT_OPTIMAL is both attachments
     (unless (= depth 0)
       (vk-set a VkRenderingAttachmentInfo depth
               :image-view (gs depth-attachment view)
-              :image-layout (vk-value VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
+              :image-layout (if depth-only
+                                (vk-value VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
+                                (vk-value VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL))
               :load-op load :store-op (vk-value VK_ATTACHMENT_STORE_OP_STORE)
-              :clear-value.depth-stencil.depth (gs clear depth)))
+              :clear-value.depth-stencil.depth (gs clear depth)
+              :clear-value.depth-stencil.stencil (gs clear stencil)))
     (vk-set a VkRenderingInfo info
             :render-area.offset.x (gs pass x) :render-area.offset.y (gs pass y)
             :render-area.extent.width (gs pass width) :render-area.extent.height (gs pass height)
             :layer-count (gs pass layers) :color-attachment-count n :p-color-attachments colors
-            :p-depth-attachment depth)
+            :p-depth-attachment depth :p-stencil-attachment (if depth-only 0 depth))
     (host-vk-cmd-begin-rendering cb info)))
+
+(defun vk-emit-clear (a cb gfx)
+  "the last clear of state GFX, (gs clear ...), inside the rendering: colour
+   attachment (gs clear attachment), or depth and stencil, within its rectangle"
+  (declare (type vk-arena a) (type (unsigned-byte 64) cb) (type gfx gfx))
+  (let ((att (vk-alloc a VkClearAttachment)) (rect (vk-alloc a VkClearRect)))
+    (if (logbitp 0 (gs clear aspects))
+        (vk-set a VkClearAttachment att
+                :aspect-mask (vk-value VK_IMAGE_ASPECT_COLOR_BIT) :color-attachment (gs clear attachment)
+                :clear-value.color.float32.0 (gs clear r) :clear-value.color.float32.1 (gs clear g)
+                :clear-value.color.float32.2 (gs clear b) :clear-value.color.float32.3 (gs clear a))
+        (vk-set a VkClearAttachment att
+                :aspect-mask (gs clear aspects)       ; DEPTH_BIT 2, STENCIL_BIT 4, as the state's
+                :clear-value.depth-stencil.depth (gs clear depth)
+                :clear-value.depth-stencil.stencil (gs clear stencil)))
+    (vk-set a VkClearRect rect
+            :rect.offset.x (gs clear x) :rect.offset.y (gs clear y)
+            :rect.extent.width (gs clear width) :rect.extent.height (gs clear height)
+            :base-array-layer 0 :layer-count 1)
+    (host-vk-cmd-clear-attachments cb 1 att 1 rect)))
+
+(defun vk-emit-shader-module (a device code bytes)
+  "a shader module of the SPIR-V at CODE (an arena address), BYTES long -> its handle, 0 on failure"
+  (declare (type vk-arena a) (type (unsigned-byte 64) device code) (type (unsigned-byte 32) bytes))
+  (let ((info (vk-alloc a VkShaderModuleCreateInfo)) (out (vk-alloc a VkShaderModule)))
+    (when (= (vka-overflow a) 1)
+      (return-from vk-emit-shader-module 0))
+    (vk-set a VkShaderModuleCreateInfo info :code-size bytes :p-code code)
+    (if (= (host-vk-create-shader-module device info 0 out) (vk-value VK_SUCCESS))
+        (vk-read a VkShaderModule out)
+        0)))
 
 (defun vk-emit-end-rendering (a cb)
   (declare (type vk-arena a) (type (unsigned-byte 64) cb) (ignorable a))

@@ -152,4 +152,5 @@
   vkCmdSetViewport vkCmdSetScissor vkCmdSetDepthTestEnable vkCmdSetDepthWriteEnable vkCmdSetDepthCompareOp
   vkCmdSetCullMode vkCmdSetFrontFace vkCmdSetStencilReference vkCmdSetBlendConstants
   vkCmdSetColorBlendEquationEXT vkCmdBindPipeline vkCmdBindVertexBuffers vkCmdBindIndexBuffer
-  vkCmdBeginRendering vkCmdEndRendering vkCmdDraw vkCmdDrawIndexed vkCreateGraphicsPipelines)
+  vkCmdBeginRendering vkCmdEndRendering vkCmdDraw vkCmdDrawIndexed vkCreateGraphicsPipelines
+  vkCmdClearAttachments vkCreateShaderModule vkDestroyShaderModule vkDestroyPipeline)
