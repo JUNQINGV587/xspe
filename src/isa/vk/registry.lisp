@@ -48,6 +48,8 @@
   (defvar *vk-formats* nil
     "((\"VK_FORMAT_X\" :class c :block-size b :texels n :extent e :packed p :compressed c :chroma c
        :components ((\"R\" bits \"UNORM\" plane) ...)) ...), in registry order")
+  (defvar *vk-format-support* nil
+    "\"VK_FORMAT_X\" -> (feature ...) of the build's GPU model (support/<model>.lisp), :model -> its name")
   (defvar *vk-dynamic-states* nil
     "((name :substate s :rasterization r :conditions c :commands ((cmd dynamic-state pipeline-only) ...)) ...)")
 
@@ -216,6 +218,21 @@
                                                              (getf (cdddr c) :plane)))
                                                      components)))))
      nil))
+
+(defmacro vk-format-support (model &rest formats)
+  "the format features of a GPU model (support/<model>.lisp): :sampled :filter :compare :color
+   :blend :depth :transfer-dst :transfer-src (optimal tiling), :vertex (buffer)"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *vk-format-support* (make-hash-table :test 'equal))
+     (dolist (f '(,@formats))
+       (setf (gethash (car f) *vk-format-support*) (append (gethash (car f) *vk-format-support*) (cdr f))))
+     (setf (gethash :model *vk-format-support*) ,model)
+     nil))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vk-format-feature-p (name feature)
+    "does the build's GPU model have FEATURE for format NAME (the registry's spelling)?"
+    (and *vk-format-support* (member feature (gethash name *vk-format-support*)) t)))
 
 ;; compile-time constants for run-time code
 

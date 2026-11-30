@@ -168,3 +168,42 @@ void CTIL_N(host_vk_destroy_pipeline)(uint64_t device, uint64_t pipeline, uint64
 	vkDestroyPipeline((VkDevice)(uintptr_t)device, (VkPipeline)(uintptr_t)pipeline,
 		(const VkAllocationCallbacks *)(uintptr_t)p_allocator);
 }
+
+int32_t CTIL_N(host_vk_create_sampler)(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
+	uint64_t p_sampler)
+{
+	return vkCreateSampler((VkDevice)(uintptr_t)device, (const VkSamplerCreateInfo *)(uintptr_t)p_create_info,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator, (VkSampler *)(uintptr_t)p_sampler);
+}
+
+void CTIL_N(host_vk_destroy_sampler)(uint64_t device, uint64_t sampler, uint64_t p_allocator)
+{
+	vkDestroySampler((VkDevice)(uintptr_t)device, (VkSampler)(uintptr_t)sampler,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator);
+}
+
+int32_t CTIL_N(host_vk_create_image_view)(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
+	uint64_t p_view)
+{
+	return vkCreateImageView((VkDevice)(uintptr_t)device,
+		(const VkImageViewCreateInfo *)(uintptr_t)p_create_info,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator, (VkImageView *)(uintptr_t)p_view);
+}
+
+void CTIL_N(host_vk_destroy_image_view)(uint64_t device, uint64_t image_view, uint64_t p_allocator)
+{
+	vkDestroyImageView((VkDevice)(uintptr_t)device, (VkImageView)(uintptr_t)image_view,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator);
+}
+
+void CTIL_N(host_vk_cmd_push_descriptor_set)(uint64_t command_buffer, uint32_t pipeline_bind_point,
+	uint64_t layout, uint32_t set, uint32_t descriptor_write_count, uint64_t p_descriptor_writes)
+{
+	static PFN_vkCmdPushDescriptorSetKHR fn;
+	if (!fn && CTIL_N(vk_device))
+		fn = (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(CTIL_N(vk_device), "vkCmdPushDescriptorSetKHR");
+	if (fn)
+		fn((VkCommandBuffer)(uintptr_t)command_buffer, (VkPipelineBindPoint)pipeline_bind_point,
+			(VkPipelineLayout)(uintptr_t)layout, set, descriptor_write_count,
+			(const VkWriteDescriptorSet *)(uintptr_t)p_descriptor_writes);
+}

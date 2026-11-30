@@ -53,6 +53,14 @@ void CTIL_N(host_vk_destroy_shader_module)(uint64_t device, uint64_t shader_modu
 void CTIL_N(host_vk_destroy_pipeline)(uint64_t device, uint64_t pipeline, uint64_t p_allocator);
 int32_t CTIL_N(host_vk_create_graphics_pipelines)(uint64_t device, uint64_t pipeline_cache,
 	uint32_t create_info_count, uint64_t p_create_infos, uint64_t p_allocator, uint64_t p_pipelines);
+int32_t CTIL_N(host_vk_create_sampler)(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
+	uint64_t p_sampler);
+void CTIL_N(host_vk_destroy_sampler)(uint64_t device, uint64_t sampler, uint64_t p_allocator);
+int32_t CTIL_N(host_vk_create_image_view)(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
+	uint64_t p_view);
+void CTIL_N(host_vk_destroy_image_view)(uint64_t device, uint64_t image_view, uint64_t p_allocator);
+void CTIL_N(host_vk_cmd_push_descriptor_set)(uint64_t command_buffer, uint32_t pipeline_bind_point,
+	uint64_t layout, uint32_t set, uint32_t descriptor_write_count, uint64_t p_descriptor_writes);
 
 /* the device layer (present.c, src/present/hosts.lisp) */
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode);
@@ -72,5 +80,19 @@ void CTIL_N(host_vkp_pass_barrier)(void);
 int32_t CTIL_N(host_vkp_frame_end)(uint32_t image);
 uint32_t CTIL_N(host_vkp_pixel)(uint32_t x, uint32_t y);
 int32_t CTIL_N(host_vkp_dump)(const char *path);
+uint32_t CTIL_N(host_vkp_texture)(uint32_t width, uint32_t height, uint32_t depth, uint32_t layers,
+	uint32_t levels, uint32_t format, uint32_t flags);
+void CTIL_N(host_vkp_image_free)(uint32_t image);
+uint64_t CTIL_N(host_vkp_image_handle)(uint32_t image);
+void CTIL_N(host_vkp_image_use)(uint32_t image, uint32_t use);
+void CTIL_N(host_vkp_texture_copy)(uint32_t image, uint32_t level, uint32_t layer, uint32_t width,
+	uint32_t height, uint32_t depth, uint32_t offset);
+void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap);
+int32_t CTIL_N(host_vkp_read_image)(uint32_t image, uint32_t width, uint32_t height, uint32_t offset,
+	uint32_t texel_bytes);
+void CTIL_N(host_vkp_wait)(void);
+void CTIL_N(host_vkp_get_guest)(uint32_t ea, uint32_t offset, uint32_t bytes, uint32_t swap);
+uint32_t CTIL_N(host_vkp_get)(uint32_t offset, uint32_t bytes);
+int32_t CTIL_N(host_vkp_textures_ready)(void);
 
 #endif

@@ -11,6 +11,8 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/limits.lisp
     ${LPS3_VK_LIMITS_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/gen/formats.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/support/${LPS3_COST_GPU}.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/format.lisp
     ${CMAKE_CURRENT_LIST_DIR}/layout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arena.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defvk.lisp
@@ -18,4 +20,5 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/pipe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost.lisp
     ${CMAKE_CURRENT_LIST_DIR}/host.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/emit.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sampler.lisp)
