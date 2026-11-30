@@ -199,7 +199,8 @@
     (host-write-string " M instructions/s")
     (host-newline)
     (say 1 "run: blocks " (udec rec:*rec-blocks*) ", entered " (udec rec:*rec-entered*)
-         ", native " (udec rec:*rec-native*) ", interpreted " (udec rec:*rec-fallback*))))
+         ", native " (udec rec:*rec-native*) ", interpreted " (udec rec:*rec-fallback*))
+    (say 1 "run: instructions in blocks " (udec rec:*rec-ran*) ", native " (udec rec:*rec-ran-native*))))
 
 (define-entry main "main" ()
   (when (or (/= (parse-args) 0) (= *opt-help* 1) (= *opt-image* arg-none))

@@ -146,7 +146,7 @@
     (if (and (<= len max) (not (and (> stop pc) (< stop (+ pc (* 4 len))))))
         (progn
           (setq *rec-entered* (+ *rec-entered* 1))
-          (host-code-run (aref *rec-entry* slot) cpu))
+          (rec-count-run slot (host-code-run (aref *rec-entry* slot) cpu)))
         (progn
           (ppu-step cpu)
           1))))
