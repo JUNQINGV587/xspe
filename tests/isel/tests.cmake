@@ -36,3 +36,7 @@ lps3_eval_test(isel_rv64 ${LPS3_CORE} ${LPS3_RV64} ${LPS3_ISEL_CORE} ${LPS3_ISEL
 lps3_eval_test(isel_prove ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/prove.lisp)
 lps3_eval_test(isel_prove_rv64 ${LPS3_CORE} ${LPS3_RV64} ${LPS3_ISEL_CORE} ${LPS3_ISEL_RV64} ${LPS3_ISEL_RV64RV64}
     ${CMAKE_CURRENT_LIST_DIR}/proverv.lisp)
+# MIPS -> MIPS: the R5900 as its own host and as the R3000A's (src/isel/mips.lisp,
+# mipsmips.lisp), every covering against the guest instruction on random inputs
+lps3_eval_test(isel_mips ${LPS3_CORE} ${LPS3_MIPS} ${LPS3_ISEL_CORE} ${LPS3_ISEL_MIPS} ${LPS3_ISEL_MIPSMIPS}
+    ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)

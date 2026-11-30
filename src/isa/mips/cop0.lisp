@@ -176,7 +176,7 @@
 
 ;; TLBP: "Index <- the matching entry, or Index.P (bit 31) <- 1 when none"
 (defmips tlbp (:only :r5900) (:asm "tlbp") (:doc "Probe TLB for Matching Entry")
-  (let* ((c (mips-cop0 cpu)) (tlb (mips-tlb cpu)) (hi (aref c 10)) (found #x80000000))
+  (let* ((c (mips-cop0 cpu)) (tlb (mips-tlb cpu)) (probe (aref c 10)) (found #x80000000))
     (declare (type (unsigned-byte 32) found))
     (dotimes (i +tlb-entries+)
       (let* ((k (* 4 i))
@@ -184,8 +184,8 @@
              (ehi (aref tlb (+ k 1)))
              (g (logand (aref tlb (+ k 2)) (aref tlb (+ k 3)) 1)))
         (when (and (= found #x80000000)
-                   (= (logand ehi mask) (logand hi mask))
-                   (or (= g 1) (= (wrap 8 ehi) (wrap 8 hi))))
+                   (= (logand ehi mask) (logand probe mask))
+                   (or (= g 1) (= (wrap 8 ehi) (wrap 8 probe))))
           (setq found i))))
     (setf (aref c 0) found)))
 
