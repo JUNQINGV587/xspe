@@ -14,9 +14,7 @@
 ;;;;
 ;;;; TODO: enabled exceptions (VE/OE/UE/ZE/XE = 1: no FRT update on invalid
 ;;;; or zero divide, scaled results on overflow/underflow, the program
-;;;; interrupt); NI (non-IEEE) mode; fres and frsqrte give the correctly
-;;;; rounded value where the Cell gives its estimate (the estimate tables
-;;;; are not modelled); fctiw/mffs write 0 to the undefined high word.
+;;;; interrupt); NI (non-IEEE) mode; mffs writes 0 to the undefined high word.
 
 ;;; FPSCR bits, MSB-0 within the 32-bit FPSCR
 
@@ -52,27 +50,28 @@
     (set-fpscr-bit i 1)
     (set-fpscr-bit +fx+ 1)))
 
-;; FPRF of a double result: C FL FG FE FU
-(defun fprf-class (d)
-  (declare (type (unsigned-byte 64) d))
+;; FPRF of a result: C FL FG FE FU. A single-precision result (SGL 1, held
+;; as a double) is classed in single precision: denormalized below 2^-126.
+(defun fprf-class (sgl d)
+  (declare (type (unsigned-byte 1) sgl) (type (unsigned-byte 64) d))
   (let ((neg (= (f64-sign d) 1)))
     (cond ((f64-nan-p d) #b10001)
           ((f64-inf-p d) (if neg #b01001 #b00101))
           ((f64-zero-p d) (if neg #b10010 #b00010))
-          ((= (f64-expf d) 0) (if neg #b11000 #b10100))
+          ((< (f64-expf d) (if (= sgl 1) 897 1)) (if neg #b11000 #b10100))
           (t (if neg #b01000 #b00100)))))
 
-;; after an arithmetic instruction producing r: FR FI from ppu-fpx, the
+;; after an arithmetic instruction producing r (single precision when sgl): FR FI from ppu-fpx, the
 ;; sticky OX UX XX, FPRF, summaries
-(defun fp-commit (cpu r)
-  (declare (type ppu cpu) (type (unsigned-byte 64) r))
+(defun fp-commit (cpu sgl r)
+  (declare (type ppu cpu) (type (unsigned-byte 1) sgl) (type (unsigned-byte 64) r))
   (let ((x (ppu-fpx cpu)))
     (set-fpscr-bit +fr+ (bit-at x 1))
     (set-fpscr-bit +fi+ (bit-at x 0))
     (when (= (bit-at x 0) 1) (fp-raise cpu +xx+))
     (when (= (bit-at x 2) 1) (fp-raise cpu +ox+))
     (when (= (bit-at x 3) 1) (fp-raise cpu +ux+))
-    (setf (ppu-fpscr cpu) (dpb (fprf-class r) (byte 5 12) (ppu-fpscr cpu)))
+    (setf (ppu-fpscr cpu) (dpb (fprf-class sgl r) (byte 5 12) (ppu-fpscr cpu)))
     (fpscr-summary cpu)
     r))
 
@@ -151,18 +150,18 @@
         (t (sf-sqrt cpu sgl (fpscr-rn) b))))
 
 ;; an arithmetic instruction: FRT <- the result, FPSCR, CR1
-(defmacro fp-arith (expr)
-  `(progn (setf (fpr frt) (fp-commit cpu ,expr)) (rc-cr1)))
+(defmacro fp-arith (sgl expr)
+  `(progn (setf (fpr frt) (fp-commit cpu ,sgl ,expr)) (rc-cr1)))
 
 ;; the instruction definitions: (op 63 double, 59 single)
 (defmacro def-fp-arith (name dname op xo fields asm-ops doc expr)
   `(progn
      (defppu ,name ((63 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic name) ,@asm-ops) (:doc ,doc)
-       (let ((sgl 0)) (fp-arith ,expr)))
+       (let ((sgl 0)) (fp-arith sgl ,expr)))
      ,@(when dname
          `((defppu ,dname ((59 6) ,fields (,xo 5) "rc:1") (:asm ,(ppu-mnemonic dname) ,@asm-ops)
              (:doc ,(concatenate 'string doc " Single"))
-             (let ((sgl 1)) (fp-arith ,expr)))))))
+             (let ((sgl 1)) (fp-arith sgl ,expr)))))))
 
 (defmacro negb (x) `(logxor ,x (ash 1 63)))
 ;; -(r) unless r is a NaN
@@ -190,21 +189,84 @@
   "Floating Negative Multiply-Subtract"
   (neg-result (fp-fma-op cpu sgl (fpr fra) (fpr frc) (negb (fpr frb)) (fpr frb))))
 
-;; fres: 1/b rounded to single (the Cell gives a 12-bit estimate: TODO)
+;;; The estimates. The Cell's fres and frsqrte are table lookups (their values
+;;; as a PS3 gives them; the tables as RPCS3 lists them): fres from the 7
+;;; fraction bits below the leading one, frsqrte from 3 of them and the
+;;; exponent's parity. Neither sets FR, FI, XX, OX or UX.
+
+;; fres: the single mantissas (23 bits) of 1/b, by its top fraction bits
+(declaim (type (simple-array (unsigned-byte 32) (128)) *fres-mantissas*))
+(defparameter *fres-mantissas*
+  (make-array 128 :element-type '(unsigned-byte 32) :initial-contents
+    '(#x7F0000 #x7D0800 #x7B1800 #x793000 #x775000 #x757000 #x73A000 #x71E000
+      #x700000 #x6E4000 #x6CA000 #x6AE000 #x694000 #x678000 #x660000 #x646000
+      #x62C000 #x614000 #x5FC000 #x5E4000 #x5CC000 #x5B4000 #x59C000 #x584000
+      #x570000 #x558000 #x540000 #x52C000 #x518000 #x500000 #x4EC000 #x4D8000
+      #x4C0000 #x4B0000 #x498000 #x488000 #x474000 #x460000 #x44C000 #x438000
+      #x428000 #x418000 #x400000 #x3F0000 #x3E0000 #x3D0000 #x3BC000 #x3AC000
+      #x398000 #x388000 #x378000 #x368000 #x358000 #x348000 #x338000 #x328000
+      #x318000 #x308000 #x2F8000 #x2EC000 #x2E0000 #x2D0000 #x2C0000 #x2B0000
+      #x2A0000 #x298000 #x288000 #x278000 #x26C000 #x260000 #x250000 #x244000
+      #x238000 #x228000 #x220000 #x210000 #x200000 #x1F8000 #x1E8000 #x1E0000
+      #x1D0000 #x1C8000 #x1B8000 #x1B0000 #x1A0000 #x198000 #x190000 #x180000
+      #x178000 #x168000 #x160000 #x158000 #x148000 #x140000 #x138000 #x128000
+      #x120000 #x118000 #x108000 #x100000 #x0F8000 #x0F0000 #x0E0000 #x0D8000
+      #x0D0000 #x0C8000 #x0B8000 #x0B0000 #x0A8000 #x0A0000 #x098000 #x090000
+      #x080000 #x078000 #x070000 #x068000 #x060000 #x058000 #x050000 #x048000
+      #x040000 #x038000 #x030000 #x028000 #x020000 #x018000 #x010000 #x000000)))
+
+;; frsqrte: the high mantissa bits (20) of 1/sqrt(b), by the exponent's
+;; parity (odd unbiased exponent: the second half) and 3 fraction bits
+(declaim (type (simple-array (unsigned-byte 32) (16)) *frsqrte-mantissas*))
+(defparameter *frsqrte-mantissas*
+  (make-array 16 :element-type '(unsigned-byte 32) :initial-contents
+    '(#xF1000 #xD8000 #xC0000 #xA8000 #x98000 #x88000 #x80000 #x70000
+      #x60000 #x4C000 #x3C000 #x30000 #x20000 #x18000 #x10000 #x08000)))
+
+;; a finite nonzero b normalized: its unbiased exponent and 53-bit significand
+(defmacro with-normal-double ((exp sig) b &body body)
+  (let ((s (gensym "S")) (n (gensym "N")))
+    `(let* ((,s (f64-sig ,b)) (,n (integer-length ,s))
+            (,exp (+ (f64-exp ,b) ,n -1))
+            (,sig (ash ,s (- 53 ,n))))
+       ,@body)))
+
+;; the estimate of 1/b for a finite nonzero b: (1 + m/2^23) * 2^(-e-1),
+;; rounded to single (denormalized when tiny); 0 from e = 128 on
+(defun fres-estimate (cpu b)
+  (declare (type ppu cpu) (type (unsigned-byte 64) b))
+  (with-normal-double (e sig) b
+    (let ((r (if (>= e 128)
+                 (f64-zero (f64-sign b))
+                 (sf-pack cpu 1 (f64-sign b) (- -24 e)
+                          (logior (ash 1 23) (aref *fres-mantissas* (bit-field sig 45 7))) 0))))
+      (setf (ppu-fpx cpu) 0)
+      r)))
+
 (defppu fres ((59 6) "frt:5 00000 frb:5 00000" (24 5) "rc:1") (:asm "fres" frt frb)
   (:doc "Floating Reciprocal Estimate Single")
-  (fp-arith (fp-div-op cpu 1 #x3FF0000000000000 (fpr frb))))
+  (fp-arith 1 (let ((b (fpr frb)))
+                (if (or (f64-nan-p b) (f64-inf-p b) (f64-zero-p b))
+                    (fp-div-op cpu 1 #x3FF0000000000000 b)
+                    (fres-estimate cpu b)))))
 
-;; frsqrte: 1/sqrt(b), from the rounded root (the Cell gives an estimate: TODO)
+;; the estimate of 1/sqrt(b) for a finite b > 0: (1 + m/2^20) * 2^(-1-floor(e/2))
+(defun frsqrte-estimate (cpu b)
+  (declare (type ppu cpu) (type (unsigned-byte 64) b))
+  (setf (ppu-fpx cpu) 0)
+  (with-normal-double (e sig) b
+    (logior (ash (- 1022 (ash e -1)) 52)
+            (ash (aref *frsqrte-mantissas* (logior (ash (logand e 1) 3) (bit-field sig 49 3))) 32))))
+
 (defppu frsqrte ((63 6) "frt:5 00000 frb:5 00000" (26 5) "rc:1") (:asm "frsqrte" frt frb)
   (:doc "Floating Reciprocal Square Root Estimate")
-  (fp-arith (let ((b (fpr frb)))
-              (cond ((f64-nan-p b) (fp-nan cpu 0 b b b))
-                    ((f64-zero-p b) (fp-raise cpu +zx+) (setf (ppu-fpx cpu) 0)
-                     (logior +f64-inf+ (ash (f64-sign b) 63)))
-                    ((= (f64-sign b) 1) (fp-invalid cpu +vxsqrt+))
-                    ((f64-inf-p b) (setf (ppu-fpx cpu) 0) 0)
-                    (t (fp-div-op cpu 0 #x3FF0000000000000 (sf-sqrt cpu 0 (fpscr-rn) b)))))))
+  (fp-arith 0 (let ((b (fpr frb)))
+                (cond ((f64-nan-p b) (fp-nan cpu 0 b b b))
+                      ((f64-zero-p b) (fp-raise cpu +zx+) (setf (ppu-fpx cpu) 0)
+                       (logior +f64-inf+ (ash (f64-sign b) 63)))
+                      ((= (f64-sign b) 1) (fp-invalid cpu +vxsqrt+))
+                      ((f64-inf-p b) (setf (ppu-fpx cpu) 0) 0)
+                      (t (frsqrte-estimate cpu b))))))
 
 (defppu fsel ((63 6) "frt:5 fra:5 frb:5 frc:5" (23 5) "rc:1") (:asm "fsel" frt fra frc frb)
   (:doc "Floating Select")
@@ -229,10 +291,10 @@
 
 (defppu frsp ((63 6) "frt:5 00000 frb:5" (12 10) "rc:1") (:asm "frsp" frt frb)
   (:doc "Floating Round to Single-Precision")
-  (fp-arith (let ((b (fpr frb)))
-              (cond ((f64-nan-p b) (fp-nan cpu 1 b b b))
-                    ((or (f64-inf-p b) (f64-zero-p b)) (setf (ppu-fpx cpu) 0) b)
-                    (t (sf-pack cpu 1 (f64-sign b) (f64-exp b) (f64-sig b) (fpscr-rn)))))))
+  (fp-arith 1 (let ((b (fpr frb)))
+                (cond ((f64-nan-p b) (fp-nan cpu 1 b b b))
+                      ((or (f64-inf-p b) (f64-zero-p b)) (setf (ppu-fpx cpu) 0) b)
+                      (t (sf-pack cpu 1 (f64-sign b) (f64-exp b) (f64-sig b) (fpscr-rn)))))))
 
 ;; to a signed integer of width bits with rounding mode rn; FPRF unchanged
 (defmacro fp-to-int (width rn)
@@ -248,7 +310,9 @@
                 (set-fpscr-bit +fi+ (bit-at (ppu-fpx cpu) 0))
                 (when (= (bit-at (ppu-fpx cpu) 0) 1) (fp-raise cpu +xx+))))
      (fpscr-summary cpu)
-     (setf (fpr frt) (wrap ,width r))
+     ;; fctiw: the Cell sign-extends the word into the high word, which
+     ;; Book I leaves undefined (seen on a PS3: ps3autotests ppu_float_conversion)
+     (setf (fpr frt) (wrap 64 (sext ,width r)))
      (rc-cr1)))
 
 (defppu fctiw ((63 6) "frt:5 00000 frb:5" (14 10) "rc:1") (:asm "fctiw" frt frb)
@@ -266,7 +330,7 @@
 
 (defppu fcfid ((63 6) "frt:5 00000 frb:5" (846 10) "rc:1") (:asm "fcfid" frt frb)
   (:doc "Floating Convert From Integer Doubleword")
-  (fp-arith (sf-from-int cpu 0 (fpscr-rn) (sext 64 (fpr frb)))))
+  (fp-arith 0 (sf-from-int cpu 0 (fpscr-rn) (sext 64 (fpr frb)))))
 
 ;;; compare
 

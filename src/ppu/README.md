@@ -29,8 +29,8 @@ and ctil compared).
   the suffixes `.`, `o`, `l`, `a`. Instructions with a fixed Rc bit
   (`andi.`, `stwcx.`) carry the dot in their name.
 * **Undefined results** get fixed values: divide by zero/overflow -> 0;
-  `mulhw` high word = sign extension; `mfocrf` other fields 0; `fctiw`/`mffs`
-  high word 0; element loads leave the other elements unchanged.
+  `mulhw` high word = sign extension; `mfocrf` other fields 0; `fctiw`
+  high word = sign extension (as the Cell does); `mffs` high word 0; element loads leave the other elements unchanged.
 * **Reservations** hold address and value; a store conditional succeeds if
   the 128-byte granule matches and memory still holds the value.
 * **FPSCR** is exact with exceptions disabled: VX*, OX, UX (tiny before
@@ -47,8 +47,8 @@ and ctil compared).
 
 * FP with exceptions enabled (no FRT update, scaled results, interrupts),
   NI mode.
-* `fres`, `frsqrte`, `vrefp`, `vrsqrtefp`: the Cell's estimate values (now
-  correctly rounded); `vexptefp`, `vlogefp`.
+* `vrefp`, `vrsqrtefp`: the Cell's estimate values (now correctly rounded);
+  `vexptefp`, `vlogefp`. (`fres` and `frsqrte` give the Cell's estimates.)
 * Privileged instructions (`mfmsr`, `rfid`, `mtmsr`, SLB/TLB), `eciwx`/`ecowx`.
 * `mcrxr` (not in 64-bit PowerISA) and other SPRs (CTRL, PIR, ...) as needed by
   the HLE.
