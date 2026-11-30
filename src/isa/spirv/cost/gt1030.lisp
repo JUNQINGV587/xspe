@@ -22,7 +22,7 @@
 
 (in-package :isa.spirv)
 
-(defcostmodel gt1030 :isa :spirv :unit :fadd
+(defcostmodel gt1030 :isa :spirv :role :gpu :unit :fadd
   :doc "NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost per SPIR-V operation relative to fadd"
   :props (:ucas "gt1030" :banks 32 :bank-bytes 4 :warp 32 :subtexel 8
           :folds ("f32 -> f16 -> f32")

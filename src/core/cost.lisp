@@ -7,10 +7,12 @@
 ;;;; machine; each target maps its own forms to classes (x86-form-cost in
 ;;;; src/isa/x86/cost.lisp, spv-op-cost in src/isa/spirv/cost.lisp).
 ;;;; The models are generated from ucas (tools/costgen, docs/cost.md), and the
-;;;; build loads one per ISA (LPS3_COST_CPU, LPS3_COST_GPU), which is the one
-;;;; *COST-CPU* / *COST-GPU* name.
+;;;; build loads one per host ISA (LPS3_COST_CPU, LPS3_COST_GPU), which is the
+;;;; one *COST-CPU* / *COST-GPU* name: a model's :ROLE says which (:cpu for a
+;;;; CPU host such as x86-64, :gpu for a GPU one such as SPIR-V), so a new
+;;;; host ISA's models need nothing here (docs/isa.md).
 ;;;;
-;;;;   (defcostmodel znver4 :isa :x86 :unit :cycle :doc "..." :props (...)
+;;;;   (defcostmodel znver4 :isa :x86 :role :cpu :unit :cycle :doc "..." :props (...)
 ;;;;     :rows ((:alu (:x 1 0.25 1 "ALU0 ALU1 ALU2 ALU3" :d)) ...))
 ;;;;
 ;;;; A row is (class (width latency reciprocal-throughput uops ports source)
@@ -40,14 +42,15 @@
 
   (defstruct (cost-model (:conc-name costm-))
     name           ; "ZNVER4"
-    isa            ; :x86 :spirv
+    isa            ; the host ISA: :x86 :spirv ...
+    role           ; :cpu or :gpu: the *COST-CPU* or *COST-GPU* it becomes
     unit           ; :cycle :fadd
     doc props
     (classes (make-hash-table :test 'eq)))   ; class -> ((width . cost-entry) ...)
 
   (defvar *cost-models* nil "every cost model loaded, the last defined first")
-  (defvar *cost-cpu* nil "the x86-64 model the build selected (LPS3_COST_CPU), a symbol")
-  (defvar *cost-gpu* nil "the SPIR-V model the build selected (LPS3_COST_GPU), a symbol")
+  (defvar *cost-cpu* nil "the CPU host's model the build selected (LPS3_COST_CPU), a symbol")
+  (defvar *cost-gpu* nil "the GPU host's model the build selected (LPS3_COST_GPU), a symbol")
 
   (defun cost-key (name)
     (string-upcase (if (symbolp name) (symbol-name name) name)))
@@ -59,8 +62,10 @@
         (or (find (cost-key name) *cost-models* :key #'costm-name :test #'string=)
             (and errorp (error "no cost model ~A is loaded" name)))))
 
-  (defun register-cost-model (name isa unit doc props rows)
-    (let ((m (make-cost-model :name (cost-key name) :isa isa :unit unit :doc doc :props props)))
+  (defun register-cost-model (name isa role unit doc props rows)
+    (unless (member role '(:cpu :gpu))
+      (error "cost model ~A of ~S: :role must be :cpu or :gpu, not ~S" name isa role))
+    (let ((m (make-cost-model :name (cost-key name) :isa isa :role role :unit unit :doc doc :props props)))
       (dolist (row rows)
         (setf (gethash (car row) (costm-classes m))
               (mapcar (lambda (w)
@@ -70,9 +75,9 @@
                       (cdr row))))
       (setq *cost-models*
             (cons m (remove (costm-name m) *cost-models* :key #'costm-name :test #'string=)))
-      (case isa
-        (:x86 (setq *cost-cpu* name))
-        (:spirv (setq *cost-gpu* name)))
+      (case role
+        (:cpu (setq *cost-cpu* name))
+        (:gpu (setq *cost-gpu* name)))
       m))
 
   (defun cost-class-entry (model class &optional (width :x))
@@ -92,9 +97,9 @@
          (+ (round (* 1000 (cost-rtp entry)))
             (if (cost-lat entry) (round (cost-lat entry)) 0)))))
 
-(defmacro defcostmodel (name &key isa unit doc props rows)
-  "Define cost model NAME for ISA (:x86 or :spirv); it becomes the ISA's *COST-CPU*
-   or *COST-GPU*. See the file's header for ROWS."
+(defmacro defcostmodel (name &key isa role unit doc props rows)
+  "Define cost model NAME of host ISA (a keyword); ROLE :cpu makes it the
+   build's *COST-CPU*, :gpu its *COST-GPU*. See the file's header for ROWS."
   `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (register-cost-model ',name ,isa ,unit ,doc ',props ',rows)
+     (register-cost-model ',name ,isa ,role ,unit ,doc ',props ',rows)
      ',name))

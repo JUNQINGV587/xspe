@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel rpl :isa :x86 :unit :cycle
+(defcostmodel rpl :isa :x86 :role :cpu :unit :cycle
   :doc "Intel Raptor Lake / Alder Lake P-core (Golden Cove/Raptor Cove): Golden Cove costs, AVX-512 fused off; GFNI, VAES and VPCLMULQDQ on xmm/ymm"
   :props (:ucas "rpl" :alias "raptorlake"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe" "gfni" "vpclmulqdq" "vaes")

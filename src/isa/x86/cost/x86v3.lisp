@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel x86v3 :isa :x86 :unit :cycle
+(defcostmodel x86v3 :isa :x86 :role :cpu :unit :cycle
   :doc "generic x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE): the worst of Skylake, Golden Cove and Zen 4"
   :props (:ucas "x86v3" :alias "x86-64-v3"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "movbe")

@@ -63,7 +63,7 @@ fresh run.
 `src/core/cost.lisp` (package `CORE`) holds the models:
 
 ```lisp
-(defcostmodel znver4 :isa :x86 :unit :cycle :doc "..." :props (:features (...) ...)
+(defcostmodel znver4 :isa :x86 :role :cpu :unit :cycle :doc "..." :props (:features (...) ...)
   :rows ((:alu (:x 1 0.25 1 "ALU0 ALU1 ALU2 ALU3" :d)) ...))
 
 (cost-class-entry 'znver4 :valu :y)  ; -> a cost-entry: cost-lat cost-rtp cost-uops cost-ports cost-src

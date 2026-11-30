@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel skx :isa :x86 :unit :cycle
+(defcostmodel skx :isa :x86 :role :cpu :unit :cycle
   :doc "Intel Skylake-SP/X server core: AVX-512 F/CD/BW/DQ/VL, two 512-bit FMA units (ports 0+1 fused, 5)"
   :props (:ucas "skx" :alias "skylake-x"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe" "avx512f" "avx512bw" "avx512dq" "avx512vl" "avx512cd")

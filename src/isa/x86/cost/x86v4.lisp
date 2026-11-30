@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel x86v4 :isa :x86 :unit :cycle
+(defcostmodel x86v4 :isa :x86 :role :cpu :unit :cycle
   :doc "generic x86-64-v4 (AVX-512 F/BW/CD/DQ/VL): the worst of Skylake-X, Golden Cove and Zen 4"
   :props (:ucas "x86v4" :alias "x86-64-v4"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "movbe" "avx512f" "avx512bw" "avx512dq" "avx512vl" "avx512cd")

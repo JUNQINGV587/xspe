@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel znver1 :isa :x86 :unit :cycle
+(defcostmodel znver1 :isa :x86 :role :cpu :unit :cycle
   :doc "AMD Zen+ (Ryzen 5 3550H, Picasso): AVX2, no AVX-512; latencies measured with x86bench on this host, other columns estimated from Zen 4"
   :props (:ucas "zen1" :alias "znver1"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe")

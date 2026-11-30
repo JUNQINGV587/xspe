@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel znver3 :isa :x86 :unit :cycle
+(defcostmodel znver3 :isa :x86 :role :cpu :unit :cycle
   :doc "AMD Zen 3 (Ryzen 7 5825U, Cezanne): AVX2, no AVX-512; latencies measured with x86bench on the NAS, other columns estimated from Zen 4"
   :props (:ucas "zen3" :alias "znver3"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe")

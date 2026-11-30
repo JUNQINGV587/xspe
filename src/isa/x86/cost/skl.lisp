@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel skl :isa :x86 :unit :cycle
+(defcostmodel skl :isa :x86 :role :cpu :unit :cycle
   :doc "Intel Skylake/Kaby/Coffee Lake client core (this host's i5-9400 is one): AVX2, no AVX-512"
   :props (:ucas "skl" :alias "skylake"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe")

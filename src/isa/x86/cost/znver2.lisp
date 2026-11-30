@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel znver2 :isa :x86 :unit :cycle
+(defcostmodel znver2 :isa :x86 :role :cpu :unit :cycle
   :doc "AMD Zen 2 (Ryzen 5 3600, Steam Deck's Custom APU 0932): AVX2, no AVX-512; latencies measured on both machines with x86bench, other columns estimated from Zen 4"
   :props (:ucas "zen2" :alias "znver2"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe")

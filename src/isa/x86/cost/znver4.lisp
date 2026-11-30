@@ -21,7 +21,7 @@
 
 (in-package :isa.x86)
 
-(defcostmodel znver4 :isa :x86 :unit :cycle
+(defcostmodel znver4 :isa :x86 :role :cpu :unit :cycle
   :doc "AMD Zen 4: AVX-512 (VBMI, VPOPCNTDQ, BITALG, GFNI) on 256-bit pipes, 512-bit ops double-pumped"
   :props (:ucas "zen4" :alias "znver4"
           :features ("sse2" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "lzcnt" "bmi" "bmi2" "avx" "avx2" "fma" "f16c" "pclmul" "aes" "adx" "movbe" "gfni" "avx512f" "avx512bw" "avx512dq" "avx512vl" "avx512cd" "avx512vbmi" "avx512vpopcntdq" "avx512bitalg" "vpclmulqdq" "vaes")
