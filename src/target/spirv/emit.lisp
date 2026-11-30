@@ -165,13 +165,26 @@
       (values words result))))
 
 ;; (spv-op-in m :section OpName args...)
+;; Operand expressions are evaluated first, in order, before any word of the
+;; instruction is written: an operand may itself emit an instruction, as in
+;; (spv-op m OpStore p (spv-op m OpLoad ty :new q)).
 (defmacro spv-op-in (m sec op &rest args)
   (let* ((inst (spv-find-inst op))
          (mm (gensym "M")) (id (gensym "ID"))
          (newp (member :new args))
-         (args (substitute id :new args)))
+         (temps nil)
+         (args (mapcar (lambda (a)
+                         (flet ((hoist (form)
+                                  (let ((g (gensym "OPND"))) (push (list g form) temps) g)))
+                           (cond ((eq a :new) id)
+                                 ((or (atom a) (spv-quoted-p a)) a)
+                                 ((eq (car a) :u64)
+                                  (if (atom (second a)) a (list :u64 (hoist (second a)))))
+                                 (t (hoist a)))))
+                       args)))
     (multiple-value-bind (words result) (spv-encode-args inst args)
       `(let* ((,mm ,m)
+              ,@(reverse temps)
               ,@(and newp `((,id (spv-id ,mm)))))
          (spv-put ,mm ,sec ,(logior (ash (1+ (length words)) 16) (spvi-opcode inst)))
          ,@(mapcar (lambda (w) `(spv-put ,mm ,sec ,w)) words)
