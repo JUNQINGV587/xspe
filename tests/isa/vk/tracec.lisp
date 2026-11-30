@@ -4,7 +4,7 @@
 ;; through the real vulkan.h. Struct dumps that agree mean the Lisp layouts,
 ;; the arena and the host calling convention agree with C.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defun c-type (lisp-type)
   (cond ((null lisp-type) "void")

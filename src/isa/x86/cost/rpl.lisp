@@ -19,7 +19,7 @@
 ;;;;   :v  derived from the ymm form
 ;;;;   :z  Zen 1+/2/3: latency measured with x86bench, other columns estimated from Zen 4
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defcostmodel rpl :isa :x86 :unit :cycle
   :doc "Intel Raptor Lake / Alder Lake P-core (Golden Cove/Raptor Cove): Golden Cove costs, AVX-512 fused off; GFNI, VAES and VPCLMULQDQ on xmm/ymm"

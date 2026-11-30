@@ -33,7 +33,7 @@
 ;;;; feature the model's :features (ucas's list for the core) lack, of those
 ;;;; ucas tracks (*X86-CPUID-FEATURES*: FMA on x86-64-v2, say).
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defparameter *x86-form-classes*
   '(;; scalar integer

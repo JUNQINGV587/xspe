@@ -20,7 +20,7 @@
 ;;;; Rounding modes as in FPSCR[RN]: 0 nearest even, 1 toward zero,
 ;;;; 2 toward +infinity, 3 toward -infinity.
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defconstant +fpx-fi+ 1)
 (defconstant +fpx-fr+ 2)

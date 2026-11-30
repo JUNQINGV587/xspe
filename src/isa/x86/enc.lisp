@@ -20,12 +20,12 @@
 ;;;; aliases, SAL and SHL, CMOVB and CMOVC, decode as the first defined) and
 ;;;; fills an X86-INSN with what the emitter takes.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defmacro x86-form-index (name)
   "the index of form NAME, a constant; NAME may be read in any package"
   (let ((n (if (and (consp name) (eq (car name) 'quote)) (second name) name)))
-    (x86f-index (find-x86-form (intern (symbol-name n) :lps3.x86)))))
+    (x86f-index (find-x86-form (intern (symbol-name n) :isa.x86)))))
 
 ;; a field of an encoding word
 (defmacro x86e (field word)

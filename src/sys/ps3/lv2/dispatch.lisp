@@ -15,7 +15,7 @@
 ;;;; Unknown and TODO calls log through host-hle-log and leave
 ;;;; *HLE-UNIMPLEMENTED-RESULT* in r3.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defun hle-fail (cpu)
   (declare (type ppu cpu))
@@ -175,7 +175,7 @@
   (fs-reset)
   (fsdir-reset) (game-reset) (audio-reset) (avconf-reset) (savedata-reset) (trophy-reset))
 
-;; the PPU's opcode-1 trap (lps3.ppu:hle-trap) lands here
+;; the PPU's opcode-1 trap (isa.ppc:hle-trap) lands here
 (defun hle-trap (cpu index)
   (declare (type ppu cpu) (type (unsigned-byte 26) index))
   (hle-call-index cpu index)

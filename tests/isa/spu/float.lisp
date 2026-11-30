@@ -2,7 +2,7 @@
 ;; range and saturation; conversions; double precision rounding modes and
 ;; special values
 
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (let ((cpu (run-spu
             '((lqr 1 q1) (lqr 2 q2) (lqr 3 q3) (lqr 4 q4) (lqr 5 q5) (lqr 6 q6)

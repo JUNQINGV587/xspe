@@ -11,7 +11,7 @@
 ;;;; A Lisp running the description (ECL, ctil --eval) runs no host code, so
 ;;;; both are 0 there: code written with them is data, never executed.
 
-(in-package :lps3)
+(in-package :core)
 
 (defmacro slot-offset (type slot)
   #+ctil `(%slot-offset ',type ',slot)

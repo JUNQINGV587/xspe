@@ -3,7 +3,7 @@
 ;; reference trace: both must print the same calls and structs (after
 ;; tests/isa/vk/state.lisp)
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defvar *arena* (make-vk-arena))
 (declaim (type vk-arena *arena*))

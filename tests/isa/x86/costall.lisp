@@ -1,7 +1,7 @@
 ;;;; costall.lisp - every committed x86-64 cost model: sample forms, what each lacks.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (dolist (model (sort (remove-if-not (lambda (m) (eq (costm-isa m) :x86)) *cost-models*)
                      #'string< :key #'costm-name))

@@ -2,7 +2,7 @@
 ;; made into a pipeline and bound again, and dynamic commands, must give the
 ;; state back (after tests/isa/vk/state.lisp)
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (setq *print-pretty* nil)
 

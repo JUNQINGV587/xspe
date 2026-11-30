@@ -6,7 +6,7 @@
 ;;;; the host. A boot from a disc is a disc game (category DG): content in
 ;;;; /dev_bdvd/PS3_GAME, game data in /dev_hdd0/game/<dir>.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_game_ret_ok 0)
 (defconstant cell_game_ret_cancel 1)

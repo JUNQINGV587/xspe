@@ -1,6 +1,6 @@
 ;; PPU fixed-point: arithmetic edge cases, rotates, shifts, compares
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (format t "add/overflow/CR0~%")
 (let ((cpu (run-prog '((lis 3 #x7FFF) (ori 3 3 #xFFFF)   ; r3 = 0x7FFFFFFF

@@ -6,8 +6,8 @@ in an SDL3 window or offscreen. It is the RSX's consumer: the RSX calls
 `(rsx-event rsx kind)` after each clear, draw and flip
 (`src/isa/rsx/state.lisp`), and this area defines that function again.
 
-Package `LPS3.PRESENT` (uses `CL`, `LPS3`, `LPS3.RSX`, `LPS3.VK`; the
-SPIR-V builder of `LPS3.SPIRV` by qualified names). It loads after the
+Package `PRESENT` (uses `CL`, `CORE`, `ISA.RSX`, `ISA.VK`; the
+SPIR-V builder of `ISA.SPIRV` by qualified names). It loads after the
 RSX, SPIR-V and Vulkan areas and needs nothing of the HLE: whoever runs an
 RSX (the HLE's `*gcm-rsx*`, or a test's) gets it presented once
 `present-open` has been called.

@@ -12,7 +12,7 @@
 ;;;; the block, the block fits in what is left of MAX) and steps the
 ;;;; interpreter otherwise.
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 ;;; ---- the emitters, from (ppu-x86-tilings) ------------------------------------------
 
@@ -21,7 +21,7 @@
     "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
      in a block: a run loop that dispatches them itself (the loader's) then
      sees each one before it runs a block"
-    (let ((hooks (list (find-symbol "LV2-SYSCALL" :lps3.ppu) (find-symbol "HLE-TRAP" :lps3.ppu))))
+    (let ((hooks (list (find-symbol "LV2-SYSCALL" :isa.ppc) (find-symbol "HLE-TRAP" :isa.ppc))))
       (some (lambda (w)
               (let ((k (car w)))
                 (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
@@ -44,7 +44,7 @@
         (declare (ignore cost))
         (when plan
           (let ((insn (find-insn 'ppu name))
-                (fn (intern (format nil "REC-NATIVE/~A" (symbol-name name)) :lps3.rec)))
+                (fn (intern (format nil "REC-NATIVE/~A" (symbol-name name)) :rec)))
             (push (gen-emitter fn insn plan dest guards) defs)
             (push `(,(insn-index insn) (,fn insn emit)) cases)
             (push name names)))))
@@ -146,7 +146,7 @@
 ;; when the HLE is part of the build, its scheduler's step (sched-step, in
 ;; src/sys/ps3/lv2/sched.lisp: the ordinary instructions at pc) runs a block
 (defmacro define-sched-step ()
-  (let ((name (and (find-package :lps3.hle) (find-symbol "SCHED-STEP" :lps3.hle))))
+  (let ((name (and (find-package :sys.ps3.lv2) (find-symbol "SCHED-STEP" :sys.ps3.lv2))))
     (when name
       `(defun ,name (cpu max)
          (declare (type ppu cpu) (type u64 max))

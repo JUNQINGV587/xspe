@@ -1,8 +1,8 @@
-;;;; package.lisp - the LPS3.RSX package: the RSX (the PS3's GPU), described as an ISA.
+;;;; package.lisp - the ISA.RSX package: the RSX (the PS3's GPU), described as an ISA.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3.rsx
-  (:use :cl :lps3)
+(defpackage :isa.rsx
+  (:use :cl :core)
   (:export
     ;; the method form and its table (defrsx.lisp)
     #:defmethod-rsx #:defmethods-rsx #:define-rsx-registers #:defrsx-derive #:define-rsx-enum

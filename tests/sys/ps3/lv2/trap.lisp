@@ -1,5 +1,5 @@
 ;; the PPU runs an HLE thunk: opcode 1 traps into the HLE function it names
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (let ((cpu (make-ppu)))
   (loop for c across "hello" for i from 0 do (mem-write 8 (+ #x30000 i) (char-code c)))

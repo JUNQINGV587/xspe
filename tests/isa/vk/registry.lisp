@@ -1,6 +1,6 @@
 ;; the generated registry tables: values, aliases, types, commands, layouts
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (setq *print-pretty* nil) ; ECL pretty-prints long ~S output, ctil never does
 (format t "LESS_OR_EQUAL ~A RENDERING_INFO_KHR ~A FRONT|BACK ~A~%" (vk-value VK_COMPARE_OP_LESS_OR_EQUAL)

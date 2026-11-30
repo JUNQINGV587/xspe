@@ -11,7 +11,7 @@
 
 ;;; ---- log ---------------------------------------------------------------------
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant hle-log-unknown-nid 0)     ; MODULE has no function with NID ID
 (defconstant hle-log-todo 1)            ; MODULE::NAME (NID ID) has no body yet

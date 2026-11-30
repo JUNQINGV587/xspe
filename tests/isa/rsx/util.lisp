@@ -1,7 +1,7 @@
 ;; helpers for the RSX tests: a machine with its memory windows, command
 ;; buffers in guest memory, and printing the abstract state
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (setq *print-pretty* nil)
 

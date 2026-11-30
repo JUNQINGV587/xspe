@@ -8,7 +8,7 @@
 ;;;; vector operations (x86 SSE/AVX, SPIR-V vector ops), so write a lane-wise
 ;;;; operation with them rather than with hand-made shifts.
 
-(in-package :lps3)
+(in-package :core)
 
 (deftype v128 () '(unsigned-byte 128))
 

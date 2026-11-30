@@ -1,6 +1,6 @@
 ;; PARAM.SFO and disc images: lookups, the region table, decrypted and
 ;; encrypted images, booting the EBOOT.BIN of a disc
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant elf-at #x50000000)
 (defconstant self-at #x51000000)
@@ -53,7 +53,7 @@
 (check "exit" (list *run-stop* (aref (ppu-gpr *cpu*) 31)) (list run-exit 5))
 
 ;; /dev_bdvd: the image the game booted from (still the encrypted one)
-(flet ((bdvd (path) (lps3.hle::fs-disc-path #x20000 (poke-string #x20000 path))))
+(flet ((bdvd (path) (sys.ps3.lv2::fs-disc-path #x20000 (poke-string #x20000 path))))
   (check "bdvd file" (list (bdvd "/dev_bdvd/PS3_GAME/LICDIR/LIC.DAT") *disc-lba* *disc-size* *disc-dir*)
          '(0 24 2048 0))
   (check "bdvd dir" (list (bdvd "/dev_bdvd/ps3_game/usrdir") *disc-dir*) '(0 1))
@@ -79,4 +79,4 @@
 (let ((elf (make-test-elf elf-at)))
   (ref-host-file-put "/test/app/EBOOT.ELF" (peek-vector elf-at elf)))
 (check "boot elf" (ldr-boot-literal *cpu* "/test/app/EBOOT.ELF") 0)
-(check "no disc" (lps3.hle::fs-disc-path #x20000 (poke-string #x20000 "/dev_bdvd/PS3_GAME")) disc-none)
+(check "no disc" (sys.ps3.lv2::fs-disc-path #x20000 (poke-string #x20000 "/dev_bdvd/PS3_GAME")) disc-none)

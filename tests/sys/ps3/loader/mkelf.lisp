@@ -3,7 +3,7 @@
 ;; tables (AES is symmetric: the ERK/RIV that decrypt also encrypt), and a
 ;; disc image (MAKE-TEST-ISO). Test code: full CL.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defun w8 (ea v) (mem-write 8 ea v))
 (defun w16 (ea v) (mem-write 16 ea v))

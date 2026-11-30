@@ -6,7 +6,7 @@
 ;;;; element, so each call has a constant index; large ones (NV308A_COLOR)
 ;;;; a range test. Load this file after every file that defines methods.
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (defmacro rsx-small-array () 32)
 

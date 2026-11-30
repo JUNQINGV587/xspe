@@ -19,7 +19,7 @@
 ;;;;   :v  derived from the ymm form
 ;;;;   :z  Zen 1+/2/3: latency measured with x86bench, other columns estimated from Zen 4
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defcostmodel znver1 :isa :x86 :unit :cycle
   :doc "AMD Zen+ (Ryzen 5 3550H, Picasso): AVX2, no AVX-512; latencies measured with x86bench on this host, other columns estimated from Zen 4"

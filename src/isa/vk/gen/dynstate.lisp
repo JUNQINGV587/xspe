@@ -6,7 +6,7 @@
 ;;;; listed in vkgen.c. The registry is Copyright 2015-2026 The Khronos Group Inc.,
 ;;;; Apache-2.0 OR MIT. Regenerate with cmake -DLPS3_REGEN=ON (target vk_gen).
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 ;; (vk-dynamic-state "name" (:substate "Pipeline Substate,..." :rasterization t
 ;;                            :conditions ("state or special" ...))

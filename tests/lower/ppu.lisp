@@ -1,5 +1,5 @@
 ;; the PPU description lowered to C: assemble at compile time, run in C
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 ;; the HLE hooks, stubbed (src/sys/ps3/lv2 defines the real ones)
 (defun lv2-syscall (cpu)

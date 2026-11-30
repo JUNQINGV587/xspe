@@ -6,7 +6,7 @@
 ;;;; unpacked there, and only the final segments are copied to their
 ;;;; addresses. The staging area is a bump allocator, emptied by STAGE-RESET.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 ;;; ---- status codes: 0 is success, every failure a negative code ---------------------
 

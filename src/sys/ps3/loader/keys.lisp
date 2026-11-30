@@ -14,7 +14,7 @@
 ;;;; *APP-REV*, *APP-ERK* (32 bytes per entry) and *APP-RIV* (16 per entry);
 ;;;; (self-key-find type revision) -> the entry index, or -1.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun hex-octets-list (hex)
@@ -22,7 +22,7 @@
           collect (parse-integer hex :start i :end (+ i 2) :radix 16)))
 
   (defun loader-sym (fmt &rest args)
-    (intern (string-upcase (apply #'format nil fmt args)) :lps3.loader)))
+    (intern (string-upcase (apply #'format nil fmt args)) :sys.ps3.loader)))
 
 ;; (octet-array "hex"): a compile-time byte array
 (defmacro octet-array (hex)

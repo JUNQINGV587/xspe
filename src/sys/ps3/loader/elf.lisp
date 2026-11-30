@@ -16,7 +16,7 @@
 ;;;; Layouts follow RPCS3's Emu/Cell/PPUModule.cpp and lv2/sys_process.h
 ;;;; (facts only).
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant pt-load 1)
 (defconstant pt-tls 7)

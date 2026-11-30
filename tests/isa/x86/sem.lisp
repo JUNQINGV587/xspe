@@ -5,7 +5,7 @@
 ;;;; state and compares registers and flags with what the hardware does. A
 ;;;; mismatch is an error, so ctil and ECL both fail on it.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defvar *cpu* (make-x86))
 (defvar *checks* 0)

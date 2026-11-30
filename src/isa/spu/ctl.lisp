@@ -12,7 +12,7 @@
 ;;;; SPU's NPC register does), so a resumed SPU continues there. A halt
 ;;;; (heq, hgt, hlgt and immediates) sets the halted flag instead.
 
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (defconstant +spu-bmask+ #x3FFFC)
 

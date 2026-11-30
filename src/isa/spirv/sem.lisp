@@ -26,7 +26,7 @@
 ;;; instantiated tree, so that the matcher sees them. The reference evaluator
 ;;; (ECL, ctil --eval) picks one allowed outcome, deterministically.
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (declaim (type (unsigned-byte 2) *spv-undefined*))
 (defvar *spv-undefined* 0

@@ -9,7 +9,7 @@
 ;;;; transfer counts in RSX-TRANSFERS. A Vulkan translation would match these
 ;;;; against vkCmdCopyBuffer / vkCmdBlitImage on cached surfaces (TODO).
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 ;;; ---- NV0039: memory to memory ----------------------------------------------------------------------
 

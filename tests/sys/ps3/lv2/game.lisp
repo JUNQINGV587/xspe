@@ -1,7 +1,7 @@
 ;; cellGame over a PARAM.SFO built here, the system cache, cellFs
 ;; directories / rename / unlink / truncate.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (ref-fs-reset)

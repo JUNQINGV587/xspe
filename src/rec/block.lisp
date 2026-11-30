@@ -17,7 +17,7 @@
 ;;;; dropped. Guest code is assumed not to change once run (no
 ;;;; invalidation yet; rec-reset drops every block).
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 (defconstant +rec-max-insns+ 64)
 (defconstant +rec-slots+ 65536)

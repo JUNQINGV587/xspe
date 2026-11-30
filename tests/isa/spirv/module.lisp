@@ -3,7 +3,7 @@
 ;; printed as words (ctil and ECL must agree) and, when *SPV-OUT* is bound,
 ;; written to that file for spirv-val
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (defun build-module (m)
   (declare (type spv-module m))

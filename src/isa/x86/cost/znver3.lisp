@@ -19,7 +19,7 @@
 ;;;;   :v  derived from the ymm form
 ;;;;   :z  Zen 1+/2/3: latency measured with x86bench, other columns estimated from Zen 4
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defcostmodel znver3 :isa :x86 :unit :cycle
   :doc "AMD Zen 3 (Ryzen 7 5825U, Cezanne): AVX2, no AVX-512; latencies measured with x86bench on the NAS, other columns estimated from Zen 4"

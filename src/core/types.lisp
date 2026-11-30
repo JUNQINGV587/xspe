@@ -4,7 +4,7 @@
 ;;;; ctil lowers (unsigned-byte N) / (signed-byte N) to the narrowest C
 ;;;; integer that holds them, single-float to float and double-float to double.
 
-(in-package :lps3)
+(in-package :core)
 
 (deftype u1 () '(unsigned-byte 1))
 (deftype u2 () '(unsigned-byte 2))

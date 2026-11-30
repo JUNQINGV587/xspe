@@ -8,7 +8,7 @@
 ;;;; *PRESENT-TRACE* they print each call, next to the Vulkan trace
 ;;;; (*VK-TRACE*, src/isa/vk/host.lisp).
 
-(in-package :lps3.present)
+(in-package :present)
 
 (defvar *present-trace* nil "print each reference call of the device layer")
 (defvar *ref-images* 0)

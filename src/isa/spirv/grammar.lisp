@@ -12,7 +12,7 @@
 ;;;; Names are the grammar's ("OpIAdd", "StorageBuffer", "1D"), looked up
 ;;;; without case, so a symbol works where it reads as one: OpIAdd, 'Block.
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

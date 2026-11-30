@@ -19,7 +19,7 @@
 ;;;;   :v  derived from the ymm form
 ;;;;   :z  Zen 1+/2/3: latency measured with x86bench, other columns estimated from Zen 4
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defcostmodel znver4 :isa :x86 :unit :cycle
   :doc "AMD Zen 4: AVX-512 (VBMI, VPOPCNTDQ, BITALG, GFNI) on 256-bit pipes, 512-bit ops double-pumped"

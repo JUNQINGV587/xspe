@@ -26,7 +26,7 @@
 ;;;;   LiteralContextDependentNumber      a form (one word), or (:u64 form)
 ;;;; SPV-OP returns the instruction's result id, or 0 if it has none.
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; (key capacity-in-words), in module order
@@ -35,7 +35,7 @@
       (:debug 4096) (:annot 4096) (:types 16384) (:code 65536)))
 
   (defun spv-sec-sym (key suffix)
-    (intern (concatenate 'string "SPVM-" (symbol-name key) suffix) :lps3.spirv))
+    (intern (concatenate 'string "SPVM-" (symbol-name key) suffix) :isa.spirv))
 
   (defun spv-sec-cap (key)
     (or (second (assoc key *spv-sections*)) (error "unknown SPIR-V section ~S" key)))

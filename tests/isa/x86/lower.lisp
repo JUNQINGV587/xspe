@@ -1,7 +1,7 @@
 ;;;; lower.lisp - the x86-64 emitter and decoder lowered to C: the recompiler's use of them.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defvar *code* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (declaim (type (simple-array (unsigned-byte 8) (64)) *code*))

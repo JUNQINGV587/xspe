@@ -2,7 +2,7 @@
 ;; each loop runs interpreted (ppu-run) and recompiled (rec-run) from the
 ;; same state, which must end the same; the times are host timebase ticks
 ;; (79.8 MHz). Not compared with ECL: it measures.
-(in-package :lps3.rec)
+(in-package :rec)
 
 (defun lv2-syscall (cpu)
   (declare (type ppu cpu))
@@ -52,11 +52,11 @@
     (dotimes (i (length prog)) (mem-write 32 (+ +org+ (* 4 i)) (aref prog i)))
     (setf (ppu-pc *a*) +org+ (ppu-pc *b*) +org+)
     (rec-reset)
-    (setq t0 (lps3.ppu::host-timebase))
+    (setq t0 (isa.ppc::host-timebase))
     (setq n1 (ppu-run *a* end #xFFFFFFFF))
-    (setq t1 (lps3.ppu::host-timebase))
+    (setq t1 (isa.ppc::host-timebase))
     (setq n2 (rec-run *b* end #xFFFFFFFF))
-    (setq t2 (lps3.ppu::host-timebase))
+    (setq t2 (isa.ppc::host-timebase))
     (host-write-string what)
     (host-write-string ": ") (host-write-udec n1) (host-write-string " instructions; interpreter ")
     (host-write-udec (floor (* (- t1 t0) 1000) 79800000)) (host-write-string " ms, recompiled ")

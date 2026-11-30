@@ -4,7 +4,7 @@
 ;; image; LPS3_STEPS bounds the run; with
 ;; LPS3_CONTINUE=1 the run goes on past HLE functions without a body, =2
 ;; also past unknown imports and syscalls.
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defvar *streams* (make-array 16 :initial-element nil))
 (defun host-file-open (path len)
@@ -47,20 +47,20 @@
 ;; LPS3_DUMP=1: the most called HLE functions and syscalls; each live
 ;; thread's registers and the code around its pc
 (when (ext:getenv "LPS3_DUMP")
-  (let ((fs (sort (loop for f in lps3.hle::*hle-fns*
-                        for n = (aref lps3.hle::*hle-calls* (lps3.hle::hfn-index f))
+  (let ((fs (sort (loop for f in sys.ps3.lv2::*hle-fns*
+                        for n = (aref sys.ps3.lv2::*hle-calls* (sys.ps3.lv2::hfn-index f))
                         when (> n 0) collect (cons n f))
                   #'> :key #'car)))
     (loop for (n . f) in fs repeat 25
-          do (format t "calls ~10D ~A::~A~%" n (lps3.hle::hfn-module f) (lps3.hle::hfn-name f))))
-  (let ((ss (sort (loop for i below 1024 for n = (aref lps3.hle::*lv2-calls* i) when (> n 0) collect (cons n i))
+          do (format t "calls ~10D ~A::~A~%" n (sys.ps3.lv2::hfn-module f) (sys.ps3.lv2::hfn-name f))))
+  (let ((ss (sort (loop for i below 1024 for n = (aref sys.ps3.lv2::*lv2-calls* i) when (> n 0) collect (cons n i))
                   #'> :key #'car)))
     (loop for (n . i) in ss repeat 15 do (format t "syscalls ~10D sc ~D~%" n i))))
 ;; (feed the words to llvm-mc --disassemble -triple=powerpc64)
 (when (ext:getenv "LPS3_DUMP")
   (dotimes (i 64)
-    (unless (= (aref lps3.hle::*thr-state* i) 0)
-      (let ((c (aref lps3.hle::*thr-cpu* i)))
+    (unless (= (aref sys.ps3.lv2::*thr-state* i) 0)
+      (let ((c (aref sys.ps3.lv2::*thr-cpu* i)))
         (format t "thread ~X pc ~8,'0X lr ~8,'0X ctr ~8,'0X cr ~8,'0X~%" (+ #x01000000 i)
                 (ppu-pc c) (ppu-lr c) (ppu-ctr c) (ppu-cr c))
         (dotimes (r 32) (format t " r~D=~X" r (aref (ppu-gpr c) r)))
@@ -74,11 +74,11 @@
                             'string))))
         ;; at an HLE thunk (a call being retried): the function and the
         ;; first words of the object r3 points at
-        (let ((k (lps3.hle::hle-trap-index (mem-read 32 (ppu-pc c)))))
+        (let ((k (sys.ps3.lv2::hle-trap-index (mem-read 32 (ppu-pc c)))))
           (when (>= k 0)
-            (let ((f (find k lps3.hle::*hle-fns* :key #'lps3.hle::hfn-index))
+            (let ((f (find k sys.ps3.lv2::*hle-fns* :key #'sys.ps3.lv2::hfn-index))
                   (a (ldb (byte 32 0) (aref (ppu-gpr c) 3))))
-              (format t "in ~A::~A, r3 ~8,'0X:~{ ~8,'0X~}~%" (lps3.hle::hfn-module f) (lps3.hle::hfn-name f) a
+              (format t "in ~A::~A, r3 ~8,'0X:~{ ~8,'0X~}~%" (sys.ps3.lv2::hfn-module f) (sys.ps3.lv2::hfn-name f) a
                       (loop for i below 4 collect (mem-read 32 (+ a (* 4 i))))))))
         (loop for a from (- (ppu-pc c) #x80) below (+ (ppu-pc c) #x40) by 4
               do (format t "code ~8,'0X ~8,'0X~%" a (mem-read 32 a)))))))

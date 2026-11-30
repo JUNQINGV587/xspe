@@ -25,7 +25,7 @@
 ;;;; tests/isa/vk/layout.lisp checks every struct and union against cc and the
 ;;;; real vulkan.h.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

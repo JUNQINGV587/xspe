@@ -1,7 +1,7 @@
 ;; a hand-built command buffer through the FIFO: the abstract state and
 ;; events it makes, jumps, calls, semaphores, a flip and a copy (after util.lisp)
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (defun f (x) (f32-bits x))
 

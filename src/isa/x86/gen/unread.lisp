@@ -7,7 +7,7 @@
 ;;;; with the override pages of tools/sdmgen/sdm (src/isa/x86/README.md, "Errata").
 ;;;; Do not edit: build with -DLPS3_REGEN=ON and run the target x86-regen.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 ;;; Every row valid in 64-bit mode is a defx86 form (gp, sse, avx) or a row here. A form whose
 ;;; semantics is not read is a defx86 with (:unread why); this lists those too, with the rows whose

@@ -7,7 +7,7 @@
 ;;;; below is a sparse byte store, enough for ECL to run tests.
 ;;;; All accesses are big-endian, as the Cell's.
 
-(in-package :lps3)
+(in-package :core)
 
 (defvar *guest-memory* (make-hash-table)
   "Reference implementation only: page number -> 4 KiB byte vector")

@@ -2,7 +2,7 @@
 ;; and for state changes made by a command buffer, the cheapest Vulkan
 ;; commands (vk-state-change-plan) (after util.lisp, with the Vulkan area)
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 ;;; the method table
 (let ((classes nil))
@@ -21,7 +21,7 @@
 
 ;;; the format tables against the Vulkan registry
 (dolist (table *rsx-vk-formats*)
-  (let ((bad (remove-if (lambda (row) (eql (lps3.vk::vk-find-value (second row) nil) (third row))) (cdr table))))
+  (let ((bad (remove-if (lambda (row) (eql (isa.vk::vk-find-value (second row) nil) (third row))) (cdr table))))
     (format t "~(~A~): ~D rows, ~D wrong~{ ~A~}~%" (car table) (length (cdr table)) (length bad)
             (mapcar #'second bad))))
 
@@ -46,8 +46,8 @@
 
 (defun plan (fields)
   (let ((host (rsx-host-fields fields)))
-    (format t "    1.3:  ~S~%    eds3: ~S~%" (lps3.vk:vk-state-change-plan host :dynamic *vk13*)
-            (lps3.vk:vk-state-change-plan host :dynamic *eds3*
+    (format t "    1.3:  ~S~%    eds3: ~S~%" (isa.vk:vk-state-change-plan host :dynamic *vk13*)
+            (isa.vk:vk-state-change-plan host :dynamic *eds3*
                                           :commands '("vkCmdSetPrimitiveRestartIndexEXT")))))
 
 (format t "per method:~%")

@@ -1,6 +1,6 @@
 ;; SELF containers of the test executable, encrypted here with the real key
 ;; tables: every variant must give back the ELF byte for byte
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant elf-at #x50000000)
 (defconstant self-at #x51000000)

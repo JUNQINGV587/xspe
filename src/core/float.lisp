@@ -5,7 +5,7 @@
 ;;;; single precision with its flush-to-zero and no infinities) are written on
 ;;;; the bit patterns; these convert between a float and its bits.
 
-(in-package :lps3)
+(in-package :core)
 
 ;; IEEE 754 without traps, as ctil and the C it emits compute: overflow gives
 ;; an infinity, invalid operations a NaN (ECL traps by default)

@@ -26,7 +26,7 @@
 ;;;; (if (= (b2i TEST) 1) a b), the shape of SPIR-V's OpSelect on a boolean
 ;;;; lane, so that TEST is covered by a comparison returning a boolean lane.
 
-(in-package :lps3.isel)
+(in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -34,9 +34,9 @@
     (lambda (op kind)
       ;; the build-time GPU cost model (docs/cost.md), in cost units; an
       ;; operation the model cannot run is priced out
-      (let ((f (find-symbol "SPV-OP-COST-UNITS" :lps3.spirv)))
+      (let ((f (find-symbol "SPV-OP-COST-UNITS" :isa.spirv)))
         (if (and f (fboundp f))
-            (or (funcall f op (if (eq kind :bool) 'lps3.spirv::v4bool 'lps3.spirv::v4i32)) 1000000)
+            (or (funcall f op (if (eq kind :bool) 'isa.spirv::v4bool 'isa.spirv::v4i32)) 1000000)
             1)))
     "the cost of one host operation of result lane KIND")
 
@@ -50,7 +50,7 @@
           (values (second lam) (third lam))))))
 
   (defun make-tile (op rtype ops rkind okinds)
-    (let ((l (canon (lps3.spirv:spv-sem-lambda op rtype :ops ops))))
+    (let ((l (canon (isa.spirv:spv-sem-lambda op rtype :ops ops))))
       (multiple-value-bind (params body) (lane-lambda (car (last (cddr l))))
         (and params (list :op op :rkind rkind :params params :okinds okinds :body body)))))
 
@@ -68,17 +68,17 @@
                                    (and params (list :op (car o) :rkind :u32 :params params
                                                      :okinds (mapcar (constantly :u32) params) :body body))))
                                (spirv-int-ops))
-                       (mapcar (lambda (op) (make-tile op 'lps3.spirv::v4bool '(lps3.spirv::v4i32 lps3.spirv::v4i32)
+                       (mapcar (lambda (op) (make-tile op 'isa.spirv::v4bool '(isa.spirv::v4i32 isa.spirv::v4i32)
                                                        :bool '(:u32 :u32)))
                                '("OpIEqual" "OpINotEqual" "OpUGreaterThan" "OpUGreaterThanEqual"
                                  "OpULessThan" "OpULessThanEqual" "OpSGreaterThan" "OpSGreaterThanEqual"
                                  "OpSLessThan" "OpSLessThanEqual"))
-                       (list (make-tile "OpSelect" 'lps3.spirv::v4i32
-                                        '(lps3.spirv::v4bool lps3.spirv::v4i32 lps3.spirv::v4i32)
+                       (list (make-tile "OpSelect" 'isa.spirv::v4i32
+                                        '(isa.spirv::v4bool isa.spirv::v4i32 isa.spirv::v4i32)
                                         :u32 '(:bool :u32 :u32))
-                             (make-tile "OpLogicalNot" 'lps3.spirv::v4bool nil :bool '(:bool))
-                             (make-tile "OpLogicalAnd" 'lps3.spirv::v4bool nil :bool '(:bool :bool))
-                             (make-tile "OpLogicalOr" 'lps3.spirv::v4bool nil :bool '(:bool :bool))))))))
+                             (make-tile "OpLogicalNot" 'isa.spirv::v4bool nil :bool '(:bool))
+                             (make-tile "OpLogicalAnd" 'isa.spirv::v4bool nil :bool '(:bool :bool))
+                             (make-tile "OpLogicalOr" 'isa.spirv::v4bool nil :bool '(:bool :bool))))))))
 
   (defvar *rewrites* nil "((name pattern-vars pattern replacement) ...)")
 
@@ -183,7 +183,7 @@
                  (if (eq (car p) :leaf)
                      (second p)
                      (let ((args (mapcar #'emit (cddddr p)))
-                           (v (intern (format nil "%~D" (incf n)) :lps3.isel)))
+                           (v (intern (format nil "%~D" (incf n)) :isel)))
                        (push (list* v (second p) args) out)
                        v))))
         (emit plan)
@@ -192,7 +192,7 @@
   (defun spu-tilings ()
     "for each SPU 32-bit lane map: (name cost ssa) or (name nil nil)"
     (let ((out nil))
-      (dolist (insn (isa-insn-list 'lps3.spu::spu))
+      (dolist (insn (isa-insn-list 'isa.spu::spu))
         (let* ((body (mapcar #'canon (insn-body insn)))
                (fields (mapcar #'first (insn-fields insn)))
                (form (and (= (length body) 1) (car body))))
@@ -232,14 +232,14 @@
                      r (logior (ash r 31) *seed*)))
       (ldb (byte bits 0) r)))
 
-  (defun kind-type (k) (if (eq k :bool) 'lps3.spirv::v4bool 'lps3.spirv::v4i32))
+  (defun kind-type (k) (if (eq k :bool) 'isa.spirv::v4bool 'isa.spirv::v4i32))
 
   (defvar *op-fns* nil)
   (defun op-fn (op rkind okinds)
     (let ((key (list op rkind okinds)))
       (or (cdr (assoc key *op-fns* :test #'equal))
           (let ((f (eval (list 'function
-                               (lps3.spirv:spv-sem-lambda op (kind-type rkind)
+                               (isa.spirv:spv-sem-lambda op (kind-type rkind)
                                                           :ops (mapcar #'kind-type okinds))))))
             (push (cons key f) *op-fns*)
             f))))
@@ -257,7 +257,7 @@
 
   (defun verify-spu (name plan samples)
     "the number of SAMPLES on which PLAN computes what SPU instruction NAME does"
-    (let* ((insn (find-insn 'lps3.spu::spu name)) (ok 0))
+    (let* ((insn (find-insn 'isa.spu::spu name)) (ok 0))
       (dotimes (s samples ok)
         (let* ((fields (mapcar (lambda (f)
                                  (cons (first f)
@@ -271,13 +271,13 @@
                (regs (if (oddp s)
                          (mapcar (lambda (r) (if (= (car r) 2) (cons 2 (cdr (assoc 1 regs))) r)) regs)
                          regs))
-               (cpu (lps3.spu:make-spu)))
-          (dolist (r regs) (setf (aref (lps3.spu:spu-gpr cpu) (car r)) (cdr r)))
+               (cpu (isa.spu:make-spu)))
+          (dolist (r regs) (setf (aref (isa.spu:spu-gpr cpu) (car r)) (cdr r)))
           (funcall (insn-fn insn) cpu
-                   (apply #'isa-encode 'lps3.spu::spu name
+                   (apply #'isa-encode 'isa.spu::spu name
                           (loop for f in fields
                                 append (list (intern (symbol-name (car f)) :keyword) (cdr f)))))
-          (when (= (aref (lps3.spu:spu-gpr cpu) 3) (eval-plan plan regs fields))
+          (when (= (aref (isa.spu:spu-gpr cpu) 3) (eval-plan plan regs fields))
             (incf ok))))))
 
   (defun print-spu-tilings (&optional (samples 0))

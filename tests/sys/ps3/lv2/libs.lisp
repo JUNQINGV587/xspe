@@ -1,6 +1,6 @@
 ;; cellSysutil, cellFs, cellGcmSys, cellVideoOut, cellPad.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (ref-fs-reset)

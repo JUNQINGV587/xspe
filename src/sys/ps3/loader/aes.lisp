@@ -16,7 +16,7 @@
 ;;;; column c. The tables are computed at compile time from their
 ;;;; definitions in GF(2^8).
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -165,7 +165,7 @@
 ;; whose first row is M0..M3 (each 1, 2, 3, 9, 11, 13 or 14)
 (defmacro mix-column (c coefs)
   (let ((a (loop for r below 4 collect (gensym "A"))) (base (gensym "B")))
-    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*GF~D*" m) :lps3.loader) ,x))))
+    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*GF~D*" m) :sys.ps3.loader) ,x))))
       `(let* ((,base (* 4 ,c))
               ,@(loop for v in a for r from 0 collect `(,v (aref *aes-state* (+ ,base ,r)))))
          ,@(loop for r below 4

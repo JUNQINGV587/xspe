@@ -1,7 +1,7 @@
 ;; Vulkan command semantics on the abstract graphics state: the recorded
 ;; trees, commands applied to a reference model, pipeline bake and bind
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (setq *print-pretty* nil)
 

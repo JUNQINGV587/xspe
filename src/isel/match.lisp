@@ -25,7 +25,7 @@
 ;;;; never matches: a defined SPU result cannot be translated into an
 ;;;; undefined one.
 
-(in-package :lps3.isel)
+(in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -38,7 +38,7 @@
     (and (symbolp sym) (macro-function sym)
          (not (string= (symbol-name sym) "SPV-VMAP"))
          (let ((p (symbol-package sym)))
-           (and p (not (member (package-name p) '("COMMON-LISP" "LPS3") :test #'string=))))))
+           (and p (not (member (package-name p) '("COMMON-LISP" "CORE") :test #'string=))))))
 
   (defun canon (form)
     (cond ((atom form) form)
@@ -189,7 +189,7 @@
       (declare (ignore lam))
       (let ((lifted nil) (n 0))
         (labels ((fresh (value)
-                   (let ((k (intern (format nil "K~D" n) :lps3.isel)))
+                   (let ((k (intern (format nil "K~D" n) :isel)))
                      (incf n)
                      (push (cons k value) lifted)
                      k))
@@ -226,7 +226,7 @@
      a 32-bit vmap, or nil"
     (let ((vars nil) (args nil) (n 0))
       (labels ((leaf (x)
-                 (let ((v (intern (format nil "L~D" n) :lps3.isel)))
+                 (let ((v (intern (format nil "L~D" n) :isel)))
                    (incf n)
                    (push v vars)
                    (push x args)
@@ -293,22 +293,22 @@
     "(name . lambda) of the SPIR-V operations with integer lane semantics on a
      uvec4, sorted by name"
     (let ((r nil))
-      (dolist (i lps3.spirv::*spv-inst-list*)
-        (let ((sem (lps3.spirv::spvi-sem i)))
-          (when (and sem (null (lps3.spirv::spvi-set i))
-                     (assoc :int (lps3.spirv::spvs-clauses sem))
-                     (null (lps3.spirv::spvs-expander sem))
+      (dolist (i isa.spirv::*spv-inst-list*)
+        (let ((sem (isa.spirv::spvi-sem i)))
+          (when (and sem (null (isa.spirv::spvi-set i))
+                     (assoc :int (isa.spirv::spvs-clauses sem))
+                     (null (isa.spirv::spvs-expander sem))
                      ;; comparisons yield bool vectors, not a uvec4
-                     (not (search "Relational" (lps3.spirv::spvi-class i)))
+                     (not (search "Relational" (isa.spirv::spvi-class i)))
                      ;; one type for operands and result (conversions need two)
-                     (not (eq (third (assoc :int (lps3.spirv::spvs-clauses sem))) :require))
-                     (not (mentions-p (lps3.spirv::spvs-clauses sem)
-                                      (list (find-symbol "SPV-MEMBERS" :lps3.spirv))))
-                     (every (lambda (p) (and (not (lps3.spirv::spv-literal-kind-p (second p)))
+                     (not (eq (third (assoc :int (isa.spirv::spvs-clauses sem))) :require))
+                     (not (mentions-p (isa.spirv::spvs-clauses sem)
+                                      (list (find-symbol "SPV-MEMBERS" :isa.spirv))))
+                     (every (lambda (p) (and (not (isa.spirv::spv-literal-kind-p (second p)))
                                              (not (eq (third p) :rest))))
-                            (lps3.spirv::spvs-params sem)))
-            (push (cons (lps3.spirv::spvi-name i)
-                        (canon (lps3.spirv:spv-sem-lambda (lps3.spirv::spvi-name i) 'lps3.spirv::v4i32)))
+                            (isa.spirv::spvs-params sem)))
+            (push (cons (isa.spirv::spvi-name i)
+                        (canon (isa.spirv:spv-sem-lambda (isa.spirv::spvi-name i) 'isa.spirv::v4i32)))
                   r))))
       (sort r #'string< :key #'car)))
 
@@ -316,7 +316,7 @@
     "for each SPU instruction: (name kind detail): :match with (op operands...),
      :none when no single operation fits, :skip when not a 32-bit lane map"
     (let ((ops (spirv-int-ops)) (out nil))
-      (dolist (insn (isa-insn-list 'lps3.spu::spu))
+      (dolist (insn (isa-insn-list 'isa.spu::spu))
         (let* ((body (mapcar #'canon (insn-body insn)))
                (fields (mapcar #'first (insn-fields insn)))
                (form (and (= (length body) 1) (car body))))

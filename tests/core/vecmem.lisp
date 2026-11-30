@@ -1,6 +1,6 @@
 ;; vectors, floats and guest memory
 
-(in-package :lps3)
+(in-package :core)
 
 (let ((a (vlanes 32 (i) (+ i 1)))
       (b (vsplat 32 #xFFFFFFFF)))

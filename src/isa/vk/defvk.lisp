@@ -32,7 +32,7 @@
 ;;;; VK: the state GFX of the command buffer being recorded, the arena the
 ;;;; pointers point into, and the pipelines created so far.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defmacro vk-pipeline-capacity () 16)
 
@@ -63,7 +63,7 @@
       (coerce (nreverse out) 'string)))
 
   (defun vk-sem-fn-name (name)
-    (intern (concatenate 'string "VK/" (vk-lisp-name name)) :lps3.vk))
+    (intern (concatenate 'string "VK/" (vk-lisp-name name)) :isa.vk))
 
   (defun vk-param-type (m)
     "the Lisp type of a command parameter's value"

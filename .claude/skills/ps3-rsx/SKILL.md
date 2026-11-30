@@ -24,7 +24,7 @@ the project's way of expressing them.
 * **ECL and `ctil --eval` must agree** on every file. ECL is the reference: when they
   differ, ctil is wrong.
 * **CMake + ctest.** File names ≤ 8 characters where possible. One CL package per
-  area: the RSX is `LPS3.RSX`, Vulkan is `LPS3.VK`, the core vocabulary is `LPS3`.
+  area: the RSX is `ISA.RSX`, Vulkan is `ISA.VK`, the core vocabulary is `CORE`.
 * Firmware is entirely HLE (no PUP). cellGcmSys is Lisp in `src/sys/ps3/lv2/gcmsys.lisp`.
 
 ## RSX in one page
@@ -111,7 +111,7 @@ reason about it.
 | `src/isa/vk/` | Vulkan as an ISA: `gen/` from `vk.xml` (never edit; regenerate with `-DLPS3_REGEN=ON`), `defvk` semantics in `sem.lisp`, pipelines in `pipe.lisp`, `vk-state-change-plan` in `cost.lisp`, run-time emitter in `emit.lisp`; read its README |
 | `src/isa/spirv/` | SPIR-V as an ISA (encodings + semantics); RSX shaders are to be emitted as SPIR-V at run time |
 | `src/sys/ps3/lv2/gcmsys.lisp` | cellGcmSys driving the HLE's one machine `*gcm-rsx*`: init, IO map (1 MiB pages), labels/reports, display buffers, flips and flip status, handlers, tiles, zcull, the command-buffer callback, `gcm-service`, `gcm-vblank`, `gcm-next-handler` |
-| `src/present/` | `LPS3.PRESENT`: RSX events (`rsx-event` after each clear, draw, flip) turned into Vulkan commands and shown in an SDL3 window or offscreen (`present-open`, `LPS3_PRESENT_DUMP`); placeholder SPIR-V shaders until programs are translated; read its README |
+| `src/present/` | `PRESENT`: RSX events (`rsx-event` after each clear, draw, flip) turned into Vulkan commands and shown in an SDL3 window or offscreen (`present-open`, `LPS3_PRESENT_DUMP`); placeholder SPIR-V shaders until programs are translated; read its README |
 
 ### Writing a method
 

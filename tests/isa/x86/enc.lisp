@@ -6,7 +6,7 @@
 ;;;; emitted, decoded and emitted again from what the decoder read: the same
 ;;;; encoding data must take the bytes both ways.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defvar *buf* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *checks* 0)

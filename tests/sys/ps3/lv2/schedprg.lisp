@@ -10,7 +10,7 @@
 ;;      signal_all, the workers take the mutex in priority order
 ;; Each main thread ends with _sys_ppu_thread_exit: the run stops when no
 ;; thread is left (SCHED-STOP-EXIT) without calling host-process-exit.
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun hcall (name)

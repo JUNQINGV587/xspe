@@ -5,7 +5,7 @@
 ;;;; their VkDynamicState names; binds set bindings; draws and clears are
 ;;;; events (src/core/gfx.lisp). Pipeline creation and binding are in pipe.lisp.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 ;;; ---- dynamic state: Vulkan 1.0 ---------------------------------------------------------------------
 

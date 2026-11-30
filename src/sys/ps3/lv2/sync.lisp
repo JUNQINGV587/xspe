@@ -15,7 +15,7 @@
 ;;;; wait for its mutex (SCHED-REQUEUE) and gets its lock count back with it.
 ;;;; Priority inheritance is not modelled (treated as priority order).
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 ;;; ---- the object table ---------------------------------------------------------------------
 

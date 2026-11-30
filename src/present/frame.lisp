@@ -29,7 +29,7 @@
 ;;;; data than the upload buffer holds. Colour clears with a partial mask
 ;;;; clear every channel (TODO: a masked clear is a draw).
 
-(in-package :lps3.present)
+(in-package :present)
 
 (defmacro present-targets () 32)
 (defmacro present-pipelines () 64)
@@ -96,12 +96,12 @@
       "VK_DYNAMIC_STATE_DEPTH_COMPARE_OP" "VK_DYNAMIC_STATE_STENCIL_REFERENCE" "VK_DYNAMIC_STATE_BLEND_CONSTANTS"))
 
   (defun present-dynamic-mask ()
-    (reduce #'logior (mapcar (lambda (d) (ash 1 (lps3.vk::vk-dynamic-bit d))) *present-dynamic-states*)))
+    (reduce #'logior (mapcar (lambda (d) (ash 1 (isa.vk::vk-dynamic-bit d))) *present-dynamic-states*)))
 
   (defun present-key-fields ()
     "the baked fields no dynamic state of the presenter's covers: what a pipeline is made of"
-    (remove-if (lambda (f) (/= 0 (logand (present-dynamic-mask) (lps3.vk::vk-field-dynamic-mask f))))
-               (lps3.vk::gfx-baked-fields))))
+    (remove-if (lambda (f) (/= 0 (logand (present-dynamic-mask) (isa.vk::vk-field-dynamic-mask f))))
+               (isa.vk::gfx-baked-fields))))
 
 (defmacro present-dynamic () (present-dynamic-mask))
 

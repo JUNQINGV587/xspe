@@ -11,7 +11,7 @@ The forms are not written by hand. `tools/sdmgen` (C99, run only with
 
 | File | What |
 |---|---|
-| `package.lisp` | `LPS3.X86` |
+| `package.lisp` | `ISA.X86` |
 | `state.lisp` | `x86`: the state a semantics body reads and writes (16 GPRs, 16 xmm/ymm, the six flags, a fault, `mval`) |
 | `flags.lisp` | spellings core doesn't have yet: `x86-borrow-out`, `x86-sub-overflow`, `x86-even-parity`, `x86-lane`, `x86-vmap256` |
 | `defx86.lisp` | the `defx86` form, its registry, the opcode column read into an encoding word |

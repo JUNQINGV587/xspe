@@ -8,7 +8,7 @@
 ;;;; make infinities and NaNs, which ECL traps on (vec.lisp runs them on
 ;;;; ordinary values).
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defun patterned ()
   (let ((cpu (make-x86)))

@@ -1,6 +1,6 @@
 ;; AES (FIPS-197, SP 800-38A vectors) and inflate (zlib streams made by
 ;; Python's zlib: stored, fixed and dynamic blocks) over guest memory
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant buf #x10000)
 

@@ -10,7 +10,7 @@
 ;;;; dynamic state covers is derived, not written down: the fields that the
 ;;;; DEFVK of its command assigns.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defun vk-chain-find (m addr stype)
   "the struct with sType STYPE in the pNext chain of the struct at ADDR, or 0"

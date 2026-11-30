@@ -14,7 +14,7 @@
 ;;;; symbol works where it reads as one: VkViewport, VK_COMPARE_OP_LESS,
 ;;;; :min-depth.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

@@ -14,14 +14,14 @@
 ;;;; applies the command's DEFVK semantics to that model, so that the
 ;;;; reference "Vulkan" is the description of Vulkan.
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defvar *vk-trace* nil "nil, or the arena whose structs the trace of each reference call prints")
 (defvar *vk-reference-model* nil "nil, or the vk-model the reference calls change")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vk-host-name (name)
-    (intern (concatenate 'string "HOST-VK-" (vk-lisp-name name)) :lps3.vk))
+    (intern (concatenate 'string "HOST-VK-" (vk-lisp-name name)) :isa.vk))
 
   (defun vk-host-result (cmd)
     (let ((r (vkc-result cmd)))
@@ -42,7 +42,7 @@
                  names))
      ,@(mapcar (lambda (name)
                  (let* ((cmd (vk-find-command name))
-                        (params (mapcar (lambda (m) (intern (vk-lisp-name (vkm-name m)) :lps3.vk))
+                        (params (mapcar (lambda (m) (intern (vk-lisp-name (vkm-name m)) :isa.vk))
                                         (vkc-params cmd))))
                    `(defhost ,(vk-host-name (vkc-name cmd))
                         ,(mapcar (lambda (p m) (list p (vk-param-type m))) params (vkc-params cmd))

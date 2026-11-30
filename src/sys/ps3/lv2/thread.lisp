@@ -24,7 +24,7 @@
 ;;;; thread slept (the clock jumps to the next deadline). It is what LV2
 ;;;; reports as system time and what timeouts, sleeps and timers use.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 ;;; ---- synchronization attributes shared by every LV2 object ------------------------
 

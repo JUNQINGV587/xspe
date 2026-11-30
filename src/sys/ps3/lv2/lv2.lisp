@@ -8,7 +8,7 @@
 
 ;;; ---- run-loop requests ---------------------------------------------------------
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant hle-stop-none 0)
 (defconstant hle-stop-thread 1)    ; the current PPU thread exited

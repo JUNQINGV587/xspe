@@ -10,7 +10,7 @@
 ;;;; recorded commands no longer need it (Vulkan copies what it is given
 ;;;; during the call).
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defun vk-emit-viewport (a cb index x y width height min-depth max-depth)
   (declare (type vk-arena a) (type (unsigned-byte 64) cb) (type (unsigned-byte 32) index)

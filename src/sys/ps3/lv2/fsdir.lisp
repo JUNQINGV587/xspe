@@ -6,7 +6,7 @@
 ;;;; codes. Directories are listed by index (stateless on the host): entry I
 ;;;; of the directory's entries sorted by name, without "." and "..".
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant host-fs-enotempty -9)
 (defconstant host-fs-dirent-dir #x10000)   ; host-fs-dirent: the entry is a directory

@@ -34,7 +34,7 @@
 ;;;;              :pre-rasterization, :fragment-shader, :fragment-output or
 ;;;;              :shaders (Vulkan's graphics pipeline library split)
 
-(in-package :lps3)
+(in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -68,7 +68,7 @@
 
   (defun gfx-sym (&rest parts)
     (intern (format nil "~{~A~^-~}" (mapcar (lambda (p) (if (symbolp p) (symbol-name p) p)) parts))
-            :lps3))
+            :core))
 
   (defun gfx-find-field (group name)
     (or (find-if (lambda (f) (and (string= (symbol-name (gff-group f)) (symbol-name group))
@@ -304,4 +304,4 @@
 
 ;; the accessors DEFGFXSTATE made (gfx-<group>-<field>) are part of the vocabulary
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export (mapcar (lambda (f) (gfx-sym 'gfx (gff-slot f))) *gfx-fields*) :lps3))
+  (export (mapcar (lambda (f) (gfx-sym 'gfx (gff-slot f))) *gfx-fields*) :core))

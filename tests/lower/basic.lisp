@@ -1,6 +1,6 @@
 ;; lowering: the same program through ECL and through ctil -> C -> cc
 
-(in-package :lps3)
+(in-package :core)
 
 (defstruct (machine (:conc-name m-))
   (regs (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)

@@ -8,7 +8,7 @@
 ;;;; at the faulting instruction, and the caller decides (the HLE has no
 ;;;; exception vectors to jump to). The caller clears ppu-exc to go on.
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defun ppu-illegal (cpu insn)
   (declare (type ppu cpu) (type (unsigned-byte 32) insn) (ignore insn))

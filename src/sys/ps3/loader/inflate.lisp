@@ -12,7 +12,7 @@
 ;;;; bit from the count of codes of each length and the symbols in code
 ;;;; order, which is all a decoding table needs.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 ;;; ---- the bit reader ---------------------------------------------------------------------
 

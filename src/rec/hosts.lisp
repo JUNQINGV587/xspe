@@ -13,7 +13,7 @@
 ;;;; Running a block, host-code-run, takes the guest's state, so each guest
 ;;;; declares it (ppu.lisp); the C is the same for all (a void *).
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 (defconstant +code-size+ (* 64 1024 1024))
 (defconstant +code-full+ #xFFFFFFFF)

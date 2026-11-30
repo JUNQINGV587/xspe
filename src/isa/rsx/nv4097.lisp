@@ -9,7 +9,7 @@
 ;;;; Addresses are from the NV40/RSX method map (the GCM headers, nouveau's
 ;;;; rules-ng), behaviour as documented by RPCS3 (facts only).
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 ;;; ---- registers without effects of their own ------------------------------------------------------
 

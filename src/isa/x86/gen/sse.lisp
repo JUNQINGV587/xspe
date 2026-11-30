@@ -7,7 +7,7 @@
 ;;;; with the override pages of tools/sdmgen/sdm (src/isa/x86/README.md, "Errata").
 ;;;; Do not edit: build with -DLPS3_REGEN=ON and run the target x86-regen.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defx86 addpd.xmm.xmm/m128 "66 0F 58 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))

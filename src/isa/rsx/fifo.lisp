@@ -25,7 +25,7 @@
 ;;;; time. A jump to itself (the idle loop libgcm leaves at the end of the
 ;;;; buffer) stops the run (+RSX-SPIN+).
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (defun rsx-fail (rsx)
   (declare (type rsx rsx))

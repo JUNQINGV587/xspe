@@ -2,7 +2,7 @@
 ;; environments, each vector instance checked lane by lane against the
 ;; scalar instance on pseudo-random values. Ends with an error on a mismatch.
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (setq *print-pretty* nil)
 ;; IEEE results (infinities, NaNs) rather than ECL's floating-point traps, as ctil

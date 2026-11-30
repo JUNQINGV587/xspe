@@ -20,7 +20,7 @@
 ;;;;
 ;;;; All of this is compile-time code (full CL); tests call it at load time.
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

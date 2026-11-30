@@ -1,3 +1,3 @@
 ;; SPU -> SPIR-V: one instruction to one operation, found by semantics
-(in-package :lps3.isel)
+(in-package :isel)
 (print-spu-matches)

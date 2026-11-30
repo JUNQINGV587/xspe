@@ -1,6 +1,6 @@
 ;; the cost model: command classes, costs, and plans for state changes
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (setq *print-pretty* nil)
 (dolist (c '(vkCmdSetViewport vkCmdSetDepthTestEnable vkCmdBindVertexBuffers vkCmdDraw vkCmdClearAttachments

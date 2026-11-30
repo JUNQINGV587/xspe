@@ -19,7 +19,7 @@
 ;;;;   :v  derived from the ymm form
 ;;;;   :z  Zen 1+/2/3: latency measured with x86bench, other columns estimated from Zen 4
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defcostmodel x86v4 :isa :x86 :unit :cycle
   :doc "generic x86-64-v4 (AVX-512 F/BW/CD/DQ/VL): the worst of Skylake-X, Golden Cove and Zen 4"

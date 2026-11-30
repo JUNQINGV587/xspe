@@ -7,7 +7,7 @@
 ;;;; the name it was connected with, data1/data2 as given, data3 = the
 ;;;; expiry time; the run loop (sched.lisp) calls TIMER-EXPIRE.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 ;;; ---- current time -----------------------------------------------------------------------
 

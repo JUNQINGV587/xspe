@@ -18,7 +18,7 @@
 ;;;;
 ;;;; Each covering is checked against the PPU instruction on random inputs.
 
-(in-package :lps3.isel)
+(in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -33,15 +33,15 @@
      (:imm width :sext/:zext) for an immediate, nil for anything else"
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore name access))
-      (cond ((and (eq class 'lps3.x86::gpr) (member width '(8 16 32 64)) (member role '(:reg :rm :vvvv))) :i64)
-            ((and (eq class 'lps3.x86::imm) (<= width 32))
+      (cond ((and (eq class 'isa.x86::gpr) (member width '(8 16 32 64)) (member role '(:reg :rm :vvvv))) :i64)
+            ((and (eq class 'isa.x86::imm) (<= width 32))
              (list :imm width (if (member :sext opts) :sext :zext)))
             (t nil))))
 
   (defun x86-mem-operand-p (o)
     "can operand O be memory: an r/m that may be (:mem w), or memory only"
     (and (eq (second o) :rm)
-         (or (eq (third o) 'lps3.x86::mem) (getf (nthcdr 5 o) :mem))))
+         (or (eq (third o) 'isa.x86::mem) (getf (nthcdr 5 o) :mem))))
 
   (defun x86-mem-width (o) (or (getf (nthcdr 5 o) :mem) (fourth o)))
 
@@ -86,7 +86,7 @@
     "a non-temporal or direct store (MOVNTI, MOVDIRI, ...): the same value,
      but outside the ordering of ordinary stores, which the semantics do not
      model; never selected"
-    (let ((n (symbol-name (lps3.x86:x86f-name f))))
+    (let ((n (symbol-name (isa.x86:x86f-name f))))
       (or (and (>= (length n) 5) (string= (subseq n 0 5) "MOVNT"))
           (and (>= (length n) 7) (string= (subseq n 0 7) "MOVDIRI")))))
 
@@ -95,21 +95,21 @@
      read: its value is (x86-mem w addr)) or a store (MEM the destination:
      the tile's result is the effect (x86-store w addr value)); the address
      is the extra operand ADDR"
-    (let* ((ops (lps3.x86:x86f-operands f))
+    (let* ((ops (isa.x86:x86f-operands f))
            (outs (remove-if-not (lambda (o) (member (fifth o) '(:w :rw))) ops))
            (dest (car outs))
            (store (and mem (eq mem dest)))
            (regs (remove mem ops)))
-      (when (and (null (lps3.x86:x86f-unread f)) (not (lps3.x86:x86f-float f))
-                 (lps3.x86:x86f-body f) (= (length outs) 1) (not (x86-weakly-ordered-p f))
+      (when (and (null (isa.x86:x86f-unread f)) (not (isa.x86:x86f-float f))
+                 (isa.x86:x86f-body f) (= (length outs) 1) (not (x86-weakly-ordered-p f))
                  (if store
                      (eq (fifth dest) :w)
                      (and (eq (x86-operand-kind dest) :i64) (member (fourth dest) '(32 64))))
                  (every #'x86-operand-kind regs)
-                 (or mem (notany (lambda (o) (eq (third o) 'lps3.x86::mem)) ops))
-                 (lps3.x86::x86-form-cost-units (lps3.x86:x86f-name f)))
+                 (or mem (notany (lambda (o) (eq (third o) 'isa.x86::mem)) ops))
+                 (isa.x86::x86-form-cost-units (isa.x86:x86f-name f)))
         (multiple-value-bind (w env)
-            (symexec (lps3.x86:x86f-body f)
+            (symexec (isa.x86:x86f-body f)
                      (mapcar (lambda (o)
                                (cons (first o)
                                      (if (and (eq o mem) (not store)) `(x86-mem ,(x86-mem-width o) addr) (first o))))
@@ -120,7 +120,7 @@
             ;; 32-bit result is zero-extended into the 64-bit register
             (when (and e (not (eq e :unknown)))
               (setq e (sublis (loop for o in regs
-                                    when (and (eq (third o) 'lps3.x86::gpr) (member (fourth o) '(8 16 32))
+                                    when (and (eq (third o) 'isa.x86::gpr) (member (fourth o) '(8 16 32))
                                               (not (eq o dest)))
                                       collect (cons (first o) `(wrap ,(fourth o) ,(first o))))
                               e))
@@ -131,7 +131,7 @@
               ;; a value in [0, 2^64)
               (let ((*uwidth-leaf* (lambda (x)
                                      (let ((o (and (symbolp x) (find x ops :key #'first))))
-                                       (and o (eq (third o) 'lps3.x86::gpr) 64)))))
+                                       (and o (eq (third o) 'isa.x86::gpr) 64)))))
                 (setq e (if store
                             (let ((width (x86-mem-width mem)))
                               `(x86-store ,width addr ,(simp `(wrap ,width ,e))))
@@ -142,7 +142,7 @@
                        ;; a store's old memory value must not matter
                        (not (and store (mentions-p e (list (first mem))))))
               (let ((params (remove-if-not (lambda (o) (mentions-p e (list (first o)))) regs)))
-                (list :op (if mem (list :mem (lps3.x86:x86f-name f)) (lps3.x86:x86f-name f))
+                (list :op (if mem (list :mem (isa.x86:x86f-name f)) (isa.x86:x86f-name f))
                       :rkind (if store :effect :i64)
                       :params (append (mapcar #'first params) (and mem '(addr)))
                       :okinds (append (mapcar #'x86-operand-kind params) (and mem '(:i64)))
@@ -151,7 +151,7 @@
 
   (defun x86-tile (f)
     "the tiles of form F: with registers, and with its memory operand"
-    (let ((m (find-if #'x86-mem-operand-p (lps3.x86:x86f-operands f))))
+    (let ((m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f))))
       (remove nil (list (x86-tile-variant f nil) (and m (x86-tile-variant f m))))))
 
   (defun free-flags-p (e)
@@ -161,7 +161,7 @@
 
   (defun x86-tiles ()
     (or *x86-tiles*
-        (setq *x86-tiles* (mapcan #'x86-tile (lps3.x86:x86-form-list)))))
+        (setq *x86-tiles* (mapcan #'x86-tile (isa.x86:x86-form-list)))))
 
   ;; ---- constants and their ranges ------------------------------------------
 
@@ -278,7 +278,7 @@
     "a constant as a 64-bit register operand is loaded first (MOV r64, imm64);
      guest registers and immediates are free"
     (if (and (eq kind :i64) (not (and (consp expr) (eq (car expr) :reg))))
-        (x86-cost 'lps3.x86::mov.r64.imm64 kind)
+        (x86-cost 'isa.x86::mov.r64.imm64 kind)
         0))
 
   (defun x86-cost (op kind)
@@ -286,11 +286,11 @@
      load (MOV r64, m64) more, unless it only has a memory form (MOVBE)"
     (declare (ignore kind))
     (if (consp op)
-        (let* ((f (lps3.x86:find-x86-form (second op)))
-               (m (find-if #'x86-mem-operand-p (lps3.x86:x86f-operands f))))
+        (let* ((f (isa.x86:find-x86-form (second op)))
+               (m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f))))
           (+ (x86-cost (second op) nil)
-             (if (eq (third m) 'lps3.x86::mem) 0 (x86-cost 'lps3.x86::mov.r64.r/m64 nil))))
-        (or (lps3.x86::x86-form-cost-units op) 1000000)))
+             (if (eq (third m) 'isa.x86::mem) 0 (x86-cost 'isa.x86::mov.r64.r/m64 nil))))
+        (or (isa.x86::x86-form-cost-units op) 1000000)))
 
   ;; ---- PPU instructions -----------------------------------------------------------
 
@@ -370,7 +370,7 @@
           (*alternatives* #'x86-alternatives)
           (*bind-target* #'x86-bind-target) (*uwidth-leaf* #'ppu-uwidth-leaf)
           (out nil))
-      (dolist (insn (isa-insn-list 'lps3.ppu::ppu))
+      (dolist (insn (isa-insn-list 'isa.ppc::ppu))
         (multiple-value-bind (dest e) (ppu-result insn)
           (when e
             (setq e (let ((*field-widths* (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
@@ -418,7 +418,7 @@
     "how many of SAMPLES random runs of PPU instruction NAME (rc = oe = 0) the
      x86 PLAN computes the same value of register field DEST for, or (DEST
      nil) stores the same bytes; a load reads random bytes"
-    (let* ((insn (find-insn 'lps3.ppu::ppu name)) (ok 0)
+    (let* ((insn (find-insn 'isa.ppc::ppu name)) (ok 0)
            (accesses (guest-accesses (nth-value 1 (ppu-result insn)))))
       (dotimes (s samples ok)
         (let* ((fields (mapcar (lambda (f)
@@ -432,7 +432,7 @@
                (spans (mapcar (lambda (m) (cons (ldb (byte 32 0) (eval-guest (third m) regs fields))
                                                 (floor (second m) 8)))
                               accesses))
-               (cpu (lps3.ppu:make-ppu)))
+               (cpu (isa.ppc:make-ppu)))
           (flet ((fill-spans (random)
                    (dolist (sp spans)
                      (dotimes (i (cdr sp)) (mem-write 8 (+ (car sp) i) (if random (rnd 8) 0)))))
@@ -440,13 +440,13 @@
                    (mapcar (lambda (sp) (loop for i below (cdr sp) collect (mem-read 8 (+ (car sp) i))))
                            spans)))
             (fill-spans t)
-            (dolist (r regs) (setf (aref (lps3.ppu:ppu-gpr cpu) (car r)) (cdr r)))
+            (dolist (r regs) (setf (aref (isa.ppc:ppu-gpr cpu) (car r)) (cdr r)))
             (funcall (insn-fn insn) cpu
-                     (apply #'isa-encode 'lps3.ppu::ppu name
+                     (apply #'isa-encode 'isa.ppc::ppu name
                             (loop for f in fields
                                   append (list (intern (symbol-name (car f)) :keyword) (cdr f)))))
             (if dest
-                (when (= (aref (lps3.ppu:ppu-gpr cpu) (cdr (assoc dest fields)))
+                (when (= (aref (isa.ppc:ppu-gpr cpu) (cdr (assoc dest fields)))
                          (eval-x86-plan plan regs fields))
                   (incf ok))
                 (let ((want (span-bytes)))

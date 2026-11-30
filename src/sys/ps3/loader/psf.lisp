@@ -15,7 +15,7 @@
 ;;;; length (a string's without its NUL), (psf-int base entry) an integer's
 ;;;; value.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant psf-magic #x46535000)     ; "\0PSF" read little-endian
 (defconstant psf-fmt-utf8-special #x0004)

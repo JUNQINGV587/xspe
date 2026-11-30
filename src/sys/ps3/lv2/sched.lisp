@@ -25,7 +25,7 @@
 ;;;;     what is not implemented; the call has run (r3 holds
 ;;;;     *HLE-UNIMPLEMENTED-RESULT*), so calling sched-run again goes on.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant sched-stop-max-steps 0)
 (defconstant sched-stop-exception 1)

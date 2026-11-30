@@ -19,7 +19,7 @@
 ;;;;    That is how an interrupt thread behaves for the game: it runs before
 ;;;;    the game's threads continue, one at a time.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant vblank-hz 60)
 (defconstant handler-stack-size #x4000)

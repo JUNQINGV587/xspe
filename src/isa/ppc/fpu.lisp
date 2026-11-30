@@ -18,7 +18,7 @@
 
 ;;; FPSCR bits, MSB-0 within the 32-bit FPSCR
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defconstant +fx+ 0) (defconstant +fex+ 1) (defconstant +vx+ 2) (defconstant +ox+ 3)
 (defconstant +ux+ 4) (defconstant +zx+ 5) (defconstant +xx+ 6) (defconstant +vxsnan+ 7)

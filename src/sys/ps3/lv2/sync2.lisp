@@ -10,7 +10,7 @@
 ;;;; through the scheduler) and fails with CELL_SYNC2_ERROR_DEADLK after
 ;;;; logging it. Conditions and queues are TODO.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_sync2_error_again #x80410C01)
 (defconstant cell_sync2_error_inval #x80410C02)

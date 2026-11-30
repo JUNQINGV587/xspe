@@ -3,7 +3,7 @@
 ;; leaving the PPU at its entry with LR = its own thunk; the test then does
 ;; what the callback would and calls the function again (the thunk's trap).
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (ref-fs-reset)

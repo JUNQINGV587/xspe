@@ -1,7 +1,7 @@
 ;; The calling convention, the dispatchers and the LV2 / sysPrxForUser
 ;; functions, called on a ppu struct with arguments in registers.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (defparameter *m* #x00100000)   ; scratch guest memory

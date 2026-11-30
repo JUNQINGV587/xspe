@@ -44,7 +44,7 @@
 ;;;; a body: calling one logs it and returns *HLE-UNIMPLEMENTED-RESULT*. An
 ;;;; entry (#x12345678 "label") registers a NID whose name is unknown.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

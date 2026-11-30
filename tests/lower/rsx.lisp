@@ -1,6 +1,6 @@
 ;; the RSX's command processor and methods lowered to C: a command buffer
 ;; assembled at compile time, run in C, against ECL
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (defconstant +io+ #x10000000)
 (defconstant +ctl+ #x0FFFF000)

@@ -11,7 +11,7 @@
 ;;;; finished tables into the runtime dispatchers. Indices are given in
 ;;;; definition order and kept when a definition is repeated.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -54,7 +54,7 @@
   (defun hle-symbol (prefix &rest parts)
     "the name of an HLE function's Lisp definition, in the HLE's package
      (so that call-hle and call-lv2 work from any package)"
-    (intern (format nil "~A~{/~A~}" prefix (mapcar #'string-upcase parts)) :lps3.hle))
+    (intern (format nil "~A~{/~A~}" prefix (mapcar #'string-upcase parts)) :sys.ps3.lv2))
 
   (defun find-hle-fn (module name)
     (or (find-if (lambda (f) (and (string= (hfn-module f) module) (string= (hfn-name f) name)))

@@ -6,7 +6,7 @@
 ;;;; four bits are ignored and the address wraps around the local store.
 ;;;; Displacements: I10 counts quadwords, I16 counts words.
 
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (defconstant +spu-qmask+ #x3FFF0)
 

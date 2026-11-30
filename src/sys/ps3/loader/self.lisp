@@ -22,7 +22,7 @@
 ;;;; Facts (layouts, magic numbers, the key rules) follow RPCS3's
 ;;;; Crypto/unself.h and unself.cpp; no code is taken from it.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 ;;; ---- layouts ---------------------------------------------------------------------------
 

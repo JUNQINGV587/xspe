@@ -89,11 +89,11 @@ that every resolute must match.
 
 ## Packages
 
-Each area is a Common Lisp package. `src/core` is `LPS3`, which exports the
+Each area is a Common Lisp package. `src/core` is `CORE`, which exports the
 whole vocabulary, including `cpu` and `insn`, the variables of every
-`definsn` body. Guest areas are `LPS3.PPU`, `LPS3.SPU`, `LPS3.RSX` and `LPS3.HLE`. Host
-targets are `LPS3.SPIRV`, `LPS3.X86` and `LPS3.VK`. Every package uses `CL`
-and `LPS3`. An area that needs another uses it: `LPS3.HLE` uses `LPS3.PPU`
+`definsn` body. Guest areas are `ISA.PPC`, `ISA.SPU`, `ISA.RSX` and `SYS.PS3.LV2`. Host
+targets are `ISA.SPIRV`, `ISA.X86` and `ISA.VK`. Every package uses `CL`
+and `CORE`. An area that needs another uses it: `SYS.PS3.LV2` uses `ISA.PPC`
 for the PPU state contract.
 
 * Each area's first file is `package.lisp`, with its `defpackage` and
@@ -101,7 +101,7 @@ for the PPU state contract.
   points.
 * Every other file, tests included, starts with `(in-package :lps3.<area>)`.
 * ctil gives C names of description symbols their package:
-  `LPS3.PPU::GPR` becomes `ppu__gpr`.
+  `ISA.PPC::GPR` becomes `ppu__gpr`.
 
 ## File conventions
 

@@ -6,7 +6,7 @@
 ;;;; RELEASE writes it. RSX-RUN returns with status +RSX-BLOCKED+ on an
 ;;;; acquire that does not hold, and retries the whole command next time.
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (define-rsx-registers
   (NV406E_SET_CONTEXT_DMA_SEMAPHORE #x0060)

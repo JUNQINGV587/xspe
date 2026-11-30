@@ -6,7 +6,7 @@
 ;;;; configuration is state only: cellAudio mixes whatever its ports carry
 ;;;; and the host plays it (audio.lisp).
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_audio_out_error_not_implemented #x8002B240)
 (defconstant cell_audio_out_error_illegal_configuration #x8002B241)

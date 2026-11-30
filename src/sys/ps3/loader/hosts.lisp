@@ -10,7 +10,7 @@
 ;;;; The references below keep files in memory (tests register them with
 ;;;; REF-HOST-FILE-PUT); a resolute opens real files (unix: unix.c).
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant host-file-enoent -1)
 (defconstant host-file-ebadf -4)

@@ -7,7 +7,7 @@
 ;;;; Regenerate with cmake -DLPS3_REGEN=ON -DLPS3_UCAS_DIR=<ucas> (target cost_gen);
 ;;;; the test cost_regen checks the committed files against a fresh run.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 ;; (class ucas-name "the forms ucas puts in it" (mnemonic stems of that text))
 (defparameter *x86-cost-classes*

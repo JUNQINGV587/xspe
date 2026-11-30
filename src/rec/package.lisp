@@ -1,8 +1,8 @@
-;;;; package.lisp - the LPS3.REC package: the PPU recompiler (PPU -> x86-64 machine code).
+;;;; package.lisp - the REC package: the PPU recompiler (PPU -> x86-64 machine code).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3.rec
-  (:use :cl :lps3 :lps3.ppu :lps3.x86 :lps3.isel)
+(defpackage :rec
+  (:use :cl :core :isa.ppc :isa.x86 :isel)
   (:export
     ;; the host register map (regmap.lisp)
     #:*rec-regmap* #:rec-reg

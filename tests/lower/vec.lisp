@@ -1,6 +1,6 @@
 ;; lowering 128-bit vector values
 
-(in-package :lps3)
+(in-package :core)
 
 (defstruct (vregs (:conc-name vr-))
   (r (make-array 4 :element-type '(unsigned-byte 128) :initial-element 0)

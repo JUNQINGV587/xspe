@@ -12,7 +12,7 @@
 
 ;; x modulo 2^n: the result of an n-bit register operation
 
-(in-package :lps3)
+(in-package :core)
 
 (defmacro wrap (n x) `(ldb (byte ,n 0) ,x))
 

@@ -4,7 +4,7 @@
 ;;;; Compile-time only (full CL): the PS3 names every exported function by a
 ;;;; NID derived from SHA-1 (see nid.lisp). Nothing here runs in the emulator.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

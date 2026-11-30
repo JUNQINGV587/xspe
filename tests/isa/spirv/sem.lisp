@@ -1,7 +1,7 @@
 ;; SPIR-V semantics on sample values and their canonical trees (the broad
 ;; sweep is semall.lisp)
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (setq *print-pretty* nil)
 (defvar *strict* '(:denorm :preserve :nan :preserve))

@@ -5,7 +5,7 @@
 ;;;; A function returning one of them as s32 leaves it sign-extended in r3.
 ;;;; Library-specific codes live with their library.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_ok 0)
 

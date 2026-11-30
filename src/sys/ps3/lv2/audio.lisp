@@ -18,7 +18,7 @@
 ;;;; each, the largest port: 8 channels x 32 blocks) and the read indices
 ;;;; (16 bytes apart), as the PS3 lays them out in its audio shared memory.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_audio_error_already_init #x80310701)
 (defconstant cell_audio_error_audiosystem #x80310702)

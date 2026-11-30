@@ -9,7 +9,7 @@
 ;;;; files the program created below /app_home and /dev_hdd0 (the sandboxed
 ;;;; root, as $LPS3_FS_ROOT is for the unix resolute). LPS3_STEPS bounds
 ;;;; the run.
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 ;; the executable, read through real file positions (as disc.lisp does)
 (defvar *streams* (make-array 16 :initial-element nil))
@@ -28,7 +28,7 @@
 
 ;; the TTY goes to its own file, the logs stay on stdout
 (defvar *tty* (make-string-output-stream))
-(defun lps3.hle::host-tty-write (ch ea len)
+(defun sys.ps3.lv2::host-tty-write (ch ea len)
   (declare (ignore ch))
   (dotimes (i len) (write-char (code-char (mem-read 8 (+ ea i))) *tty*))
   len)
@@ -59,12 +59,12 @@
   (when (pathname-name f)
     (let ((guest (format nil "/app_home/~A" (file-namestring f))))
       (setf (gethash guest *app-files*) t)
-      (setf (gethash guest lps3.hle::*ref-fs-files*) (file-octets f)))))
+      (setf (gethash guest sys.ps3.lv2::*ref-fs-files*) (file-octets f)))))
 
 ;; LPS3_TRACE=1: every syscall with r3..r6 and its result, on stdout
 (when (ext:getenv "LPS3_TRACE")
-  (let ((sc (fdefinition 'lps3.hle::lv2-syscall)))
-    (setf (fdefinition 'lps3.hle::lv2-syscall)
+  (let ((sc (fdefinition 'sys.ps3.lv2::lv2-syscall)))
+    (setf (fdefinition 'sys.ps3.lv2::lv2-syscall)
           (lambda (cpu)
             (let ((g (ppu-gpr cpu)))
               (format t "sc ~D (~X ~X ~X ~X)" (aref g 11) (aref g 3) (aref g 4) (aref g 5) (aref g 6))
@@ -87,4 +87,4 @@
 (maphash (lambda (path data)
            (unless (gethash path *app-files*)
              (write-octets (concatenate 'string *out* "fs" path) data)))
-         lps3.hle::*ref-fs-files*)
+         sys.ps3.lv2::*ref-fs-files*)

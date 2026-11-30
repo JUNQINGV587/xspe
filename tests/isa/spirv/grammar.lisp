@@ -1,6 +1,6 @@
 ;; the generated grammar tables: opcodes, enumerants, operands, aliases
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (setq *print-pretty* nil) ; ECL pretty-prints long ~S output, ctil never does
 (format t "IAdd ~A IAddCarry ~A Shuffle ~A ExtInst ~A~%" (spv-opcode OpIAdd) (spv-opcode OpIAddCarry)

@@ -4,7 +4,7 @@
 ;;;; Vectors are written as their lanes, lane 0 first (x86's order: lane 0 is
 ;;;; the least significant). A mismatch is an error in ctil and ECL alike.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defvar *cpu* (make-x86))
 (defvar *checks* 0)

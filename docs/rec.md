@@ -1,6 +1,6 @@
 # The PPU recompiler
 
-`src/rec` (package `LPS3.REC`) turns PPU code into x86-64 machine code at run
+`src/rec` (package `REC`) turns PPU code into x86-64 machine code at run
 time. Nobody wrote a translation rule for it: the emitters are made at build
 time from the isel plans ([isel.md](isel.md)), and an instruction without a
 plan calls the interpreter. So coverage only changes speed, never results.

@@ -9,7 +9,7 @@
 ;; ones made at build time: covered instructions with random register
 ;; fields (r0, equal fields), rc and oe set at times (no plan then), other
 ;; integer instructions, forward conditional branches and sc.
-(in-package :lps3.rec)
+(in-package :rec)
 
 ;; the HLE hooks, stubbed (src/sys/ps3/lv2 defines the real ones)
 (defun lv2-syscall (cpu)
@@ -30,7 +30,7 @@
     (mod (ash *seed* -24) n))
   (defun lcg64 () (logior (ash (lcg (ash 1 32)) 32) (lcg (ash 1 32))))
 
-  (defun ppu-name (s) (intern (symbol-name s) :lps3.ppu))
+  (defun ppu-name (s) (intern (symbol-name s) :isa.ppc))
 
   (defparameter *other-insns*
     (mapcar #'ppu-name '(addic subfic adde addze subfe rlwinm rlwimi rldicl srawi slw sraw cntlzw extsb extsh
@@ -54,9 +54,9 @@
     "a random instruction at index I of a program of LEN"
     (let ((k (lcg 20)))
       (cond ((and (= k 0) (< (+ i 2) len))     ; a forward conditional branch
-             (isa-encode 'ppu 'lps3.ppu::bc :bo (nth (lcg 5) '(4 12 20 16 18)) :bi (lcg 32)
+             (isa-encode 'ppu 'isa.ppc::bc :bo (nth (lcg 5) '(4 12 20 16 18)) :bi (lcg 32)
                          :bd (+ 2 (lcg (min 3 (- len i 1))))))
-            ((= k 1) (isa-encode 'ppu 'lps3.ppu::sc))
+            ((= k 1) (isa-encode 'ppu 'isa.ppc::sc))
             (t
              (let* ((pool (cond ((< k 11) (set-difference (rec-covered-names) *mem-insns*))
                                 ((< k 15) *mem-insns*)

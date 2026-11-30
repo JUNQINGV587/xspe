@@ -1,7 +1,7 @@
 ;;;; cost.lisp - the selected SPIR-V cost model: sample operations, coverage.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (defun show-op (op type &rest keys)
   (multiple-value-bind (e class how) (apply #'spv-op-cost op type keys)

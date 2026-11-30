@@ -27,7 +27,7 @@
 ;;;; with the same throughput the one with the shorter dependency chain
 ;;;; wins. An unknown latency adds nothing.
 
-(in-package :lps3)
+(in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

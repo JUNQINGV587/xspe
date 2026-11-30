@@ -5,7 +5,7 @@
 ;;;; (fs.lisp, fsdir.lisp) and the game's PARAM.SFO (game.lisp), which
 ;;;; these read.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 ;;; ---- ids -----------------------------------------------------------------------
 

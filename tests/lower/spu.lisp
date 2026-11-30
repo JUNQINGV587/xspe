@@ -1,5 +1,5 @@
 ;; the SPU description lowered to C: assemble at compile time, run in C
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (defparameter *prog*
   (coerce (spu-assemble

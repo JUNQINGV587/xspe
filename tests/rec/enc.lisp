@@ -3,11 +3,11 @@
 ;; forms compared with the isel plan (the plan's forms in order, plus only
 ;; moves between registers and the state); then the guards (an instruction
 ;; outside its plan's assumptions is not native) and the trampolines
-(in-package :lps3.rec)
+(in-package :rec)
 
-(defvar *names* (let ((v (make-array lps3.x86::+x86-forms+ :initial-element nil)))
+(defvar *names* (let ((v (make-array isa.x86::+x86-forms+ :initial-element nil)))
                   (dolist (f (x86-form-list) v) (setf (aref v (x86f-index f)) (x86f-name f)))))
-(defvar *moves* '(lps3.x86::mov.r64.r/m64 lps3.x86::mov.r/m64.r64 lps3.x86::mov.r64.imm64))
+(defvar *moves* '(isa.x86::mov.r64.r/m64 isa.x86::mov.r/m64.r64 isa.x86::mov.r64.imm64))
 (defvar *fails* 0)
 
 (defun decoded (start end)
@@ -43,7 +43,7 @@
 
 (defun enc (name &rest fields)
   "a PPU instruction word; NAME read in any package"
-  (apply #'isa-encode 'ppu (intern (symbol-name name) :lps3.ppu) fields))
+  (apply #'isa-encode 'ppu (intern (symbol-name name) :isa.ppc) fields))
 
 (defun sample (name &rest overrides)
   (apply #'isa-encode 'ppu name

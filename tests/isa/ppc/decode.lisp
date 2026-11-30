@@ -1,7 +1,7 @@
 ;; every PPU instruction decodes to itself, with fields zero and with
 ;; fields filled by a fixed pattern; the assembler round-trips its specs
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (let ((n 0) (bad 0))
   (dolist (i (isa-insn-list 'ppu))

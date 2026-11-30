@@ -9,7 +9,7 @@ spelling as the Vulkan commands of `src/isa/vk`. ctil can then match an
 RSX state change against the cheapest Vulkan commands with the same effect
 (`vk-state-change-plan`, `src/isa/vk/cost.lisp`).
 
-Package `LPS3.RSX` (uses `CL` and `LPS3`).
+Package `ISA.RSX` (uses `CL` and `CORE`).
 
 | File | Role |
 |---|---|
@@ -178,7 +178,7 @@ shader, so a change is a pipeline switch.
 
 ## How the HLE drives it (`src/sys/ps3/lv2/gcmsys.lisp`)
 
-The HLE owns one machine, `*gcm-rsx*` (`LPS3.HLE` uses `LPS3.RSX`).
+The HLE owns one machine, `*gcm-rsx*` (`SYS.PS3.LV2` uses `ISA.RSX`).
 
 * `_cellGcmInitBody(context, cmdSize, ioSize, ioAddress)` resets it, maps
   the IO region at IO offset 0, allocates the control registers
@@ -215,7 +215,7 @@ The HLE owns one machine, `*gcm-rsx*` (`LPS3.HLE` uses `LPS3.RSX`).
 ### Who runs the FIFO: `gcm-service`
 
 The game moves PUT with a plain store (`cellGcmFlush` is inline), so the
-RSX runs when someone calls `(gcm-service)` (exported by `LPS3.HLE`): it
+RSX runs when someone calls `(gcm-service)` (exported by `SYS.PS3.LV2`): it
 runs the FIFO from GET towards PUT (up to #x100000 commands) and returns
 `rsx-status`; it costs a few loads when GET = PUT. The GCM functions that
 need the RSX call it (`SetFlip`, `GetFlipStatus`, the callback, the

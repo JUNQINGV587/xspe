@@ -1,5 +1,5 @@
 ;; integer CASE lowered to a C switch (duplicate and out-of-range keys)
-(in-package :lps3)
+(in-package :core)
 (defun sq (x) (declare (type (unsigned-byte 16) x)) (case x (1 1) (2 4) ((3 1) 9) (70000 5) (otherwise 0)))
 (defun kind (x) (declare (type (signed-byte 8) x)) (case x (-1 100) (0 200) (t 300)))
 (define-entry main "lps3_main" ()

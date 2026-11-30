@@ -1,7 +1,7 @@
 ;; cellAudio (ports, periods, read index, tags, AddData) and the audio and
 ;; video output settings (cellAudioOut, cellSysutilAvconfExt).
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (defparameter *m* #x00300000)

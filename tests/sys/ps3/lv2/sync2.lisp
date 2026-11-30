@@ -1,6 +1,6 @@
 ;; cellSync2: attributes, buffer sizes, uncontended mutexes and semaphores.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (defparameter *m* #x00400000)
@@ -53,12 +53,12 @@
   (check "count" (list (r3 cpu) (mem-read 32 out)) (list cell_ok 4))
   ;; short: the thread gives its slice up to call again, r3 (the
   ;; semaphore) left alone
-  (setq lps3.hle::*sched-switch* 0)
+  (setq sys.ps3.lv2::*sched-switch* 0)
   (setf (ppu-pc cpu) #x10000)
   (call cpu sy (nid "cellSync2SemaphoreAcquire") sema 5 0)
-  (check "acquire waits" (list (ldb (byte 32 0) (aref (ppu-gpr cpu) 3)) (ppu-npc cpu) lps3.hle::*sched-switch*
-                               lps3.hle::*hle-retry*)
+  (check "acquire waits" (list (ldb (byte 32 0) (aref (ppu-gpr cpu) 3)) (ppu-npc cpu) sys.ps3.lv2::*sched-switch*
+                               sys.ps3.lv2::*hle-retry*)
          (list sema #x10000 1 0))
-  (setq lps3.hle::*sched-switch* 0)
+  (setq sys.ps3.lv2::*sched-switch* 0)
   (call cpu sy (nid "cellSync2SemaphoreFinalize") sema)
   (check "semaphore finalize" (r3 cpu) cell_ok))

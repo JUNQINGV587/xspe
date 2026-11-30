@@ -1,7 +1,7 @@
 ;;;; exec.lisp - the SPU decoder, executor and run loop.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (defconstant +spu-invalid+ #x40)     ; status: halted on an invalid instruction
 

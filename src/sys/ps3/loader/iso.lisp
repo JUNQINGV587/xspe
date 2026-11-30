@@ -20,7 +20,7 @@
 ;;;; (iso-read lba n ea) reads N bytes from sector LBA on (decrypted) to EA,
 ;;;; which must have room for the whole sectors.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defconstant iso-sector 2048)
 (defconstant iso-max-regions 255)

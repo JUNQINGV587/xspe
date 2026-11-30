@@ -21,7 +21,7 @@
 ;;;; at once (the PS3 commits a save atomically at the end; TODO), and
 ;;;; secure files are plain files.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_savedata_error_cbresult #x8002B401)
 (defconstant cell_savedata_error_access_error #x8002B402)

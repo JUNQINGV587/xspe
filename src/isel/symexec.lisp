@@ -19,7 +19,7 @@
 ;;;;
 ;;;; The result is the alist of writes and the final variable values.
 
-(in-package :lps3.isel)
+(in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -153,11 +153,11 @@
          (or (member (symbol-name f) *effectful-vocabulary* :test #'string=) t)
          (or (member (symbol-name f) *effectful-vocabulary* :test #'string=)
              (let ((p (symbol-package f)))
-               (not (and p (member (package-name p) '("COMMON-LISP" "LPS3") :test #'string=)
+               (not (and p (member (package-name p) '("COMMON-LISP" "CORE") :test #'string=)
                          (not (host-function-p f))))))))
 
   (defun host-function-p (f)
-    (member f lps3::*ctil-hosts* :key #'car))
+    (member f core::*ctil-hosts* :key #'car))
 
   (defun merge-writes (wa wb base)
     "the writes after two branches: a place written differently is :unknown"

@@ -15,7 +15,7 @@
 
 ;; EA of the D, DS and X forms
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defmacro ea-d (ra d) `(wrap 64 (+ (gpr0 ,ra) (sext 16 ,d))))
 (defmacro ea-du (ra d) `(wrap 64 (+ (gpr ,ra) (sext 16 ,d))))

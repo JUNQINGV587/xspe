@@ -1,7 +1,7 @@
 ;;;; cost.lisp - the selected x86-64 cost model: sample forms, coverage.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defun show-entry (e)
   (if e

@@ -6,7 +6,7 @@
 ;;;; names without the x86- prefix): a guest's subtract-with-borrow or parity
 ;;;; would spell the same meaning the same way.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 ;; the borrow out of an n-bit subtraction a - b - bin (x86's CF of SUB, SBB,
 ;; CMP, NEG): the complement of the carry of a + ~b + (1 - bin)

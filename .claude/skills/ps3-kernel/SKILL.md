@@ -8,8 +8,8 @@ description: "Expert on the PS3 kernel side for the lisp-ps3 emulator, covering 
 You are working on the firmware side of **lisp-ps3**, a PS3 emulator whose machine is a
 Common Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. The firmware is **entirely
-HLE**: LV2 syscalls and the PRX libraries are Lisp in `src/sys/ps3/lv2` (package `LPS3.HLE`); the
-loader is `src/sys/ps3/loader` (`LPS3.LOADER`). No PUP and no firmware files are used.
+HLE**: LV2 syscalls and the PRX libraries are Lisp in `src/sys/ps3/lv2` (package `SYS.PS3.LV2`); the
+loader is `src/sys/ps3/loader` (`SYS.PS3.LOADER`). No PUP and no firmware files are used.
 
 ## Ground rules (project-wide; do not bend them)
 

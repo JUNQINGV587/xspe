@@ -1,7 +1,7 @@
-;;;; package.lisp - the LPS3 package: the shared vocabulary of every guest and host description.
+;;;; package.lisp - the CORE package: the shared vocabulary of every guest and host description.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3
+(defpackage :core
   (:use :cl)
   (:export
     ;; the abstract graphics state (gfx.lisp), shared by the RSX and Vulkan

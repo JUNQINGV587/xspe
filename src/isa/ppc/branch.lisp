@@ -9,7 +9,7 @@
 
 ;; the address after this instruction
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defmacro next-pc () `(wrap 64 (+ (ppu-pc cpu) 4)))
 

@@ -28,12 +28,12 @@
 ;;;; An instruction with no plan, or whose guards fail, is not native: the
 ;;;; translator calls the interpreter for it (rec-emit-fallback).
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defun tile-of (op)
-    (or (find op (lps3.isel::x86-tiles) :key (lambda (x) (getf x :op)) :test #'equal)
+    (or (find op (isel::x86-tiles) :key (lambda (x) (getf x :op)) :test #'equal)
         (error "no x86 tile ~S" op)))
 
   (defun gen-plan (plan want)
@@ -42,7 +42,7 @@
      register (a form)"
     (let ((forms nil) (vars nil) (n 0))
       (labels ((new-var (type)
-                 (let ((v (intern (format nil "V~D" (incf n)) :lps3.rec)))
+                 (let ((v (intern (format nil "V~D" (incf n)) :rec)))
                    (push (cons v type) vars)
                    v))
                (leaf (x kind)
@@ -71,7 +71,7 @@
                               (form (find-x86-form name))
                               (ops (x86f-operands form))
                               (mem (getf tile :mem))
-                              (addr (and mem (nth (position 'lps3.isel::addr params) args)))
+                              (addr (and mem (nth (position 'isel::addr params) args)))
                               (dest (find-if (lambda (o) (member (fifth o) '(:w :rw))) ops))
                               (store (and mem (eq mem (first dest))))
                               (regargs (loop for a in args for k in okinds for pn in params

@@ -1,6 +1,6 @@
 ;; a toy 16-bit ISA exercising defisa/definsn/executors/decoders and bits.lisp
 
-(in-package :lps3)
+(in-package :core)
 
 (defstruct (toy (:conc-name toy-))
   (regs (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (4)))

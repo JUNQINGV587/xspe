@@ -1,8 +1,8 @@
-;;;; package.lisp - the LPS3.PRESENT package: RSX frames to Vulkan, shown in a window or offscreen.
+;;;; package.lisp - the PRESENT package: RSX frames to Vulkan, shown in a window or offscreen.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3.present
-  (:use :cl :lps3 :lps3.rsx :lps3.vk)
+(defpackage :present
+  (:use :cl :core :isa.rsx :isa.vk)
   (:export
     ;; the presenter (frame.lisp): open it, then RSX events become Vulkan commands
     #:*present* #:present-open #:present-close #:present-poll

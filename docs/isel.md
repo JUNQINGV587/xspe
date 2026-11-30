@@ -37,7 +37,7 @@ That is why `src/core` is small and why its forms are canonical.
 
 ## Status
 
-`src/isel` (package `LPS3.ISEL`) has two stages.
+`src/isel` (package `ISEL`) has two stages.
 
 * `match.lisp` finds a single SPIR-V operation with the same meaning as an
   SPU instruction.

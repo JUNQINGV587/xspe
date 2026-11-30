@@ -1,6 +1,6 @@
 ;; lowering an ISA: decision-tree executor, semantics, compile-time program
 
-(in-package :lps3)
+(in-package :core)
 
 (defstruct (toy (:conc-name toy-))
   (regs (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0)

@@ -2,7 +2,7 @@
 ;; or signals an error (so both ctil and ECL fail); hex strings to and from
 ;; guest memory.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defun check (label got want)
   (if (equal got want)

@@ -1,6 +1,6 @@
 # src/sys/ps3/loader - from a disc image to a PPU ready to run
 
-Package `LPS3.LOADER` (uses `LPS3`, `LPS3.PPU`, `LPS3.HLE`). Everything here
+Package `SYS.PS3.LOADER` (uses `CORE`, `ISA.PPC`, `SYS.PS3.LV2`). Everything here
 is runtime code (the static subset of `docs/lisp.md`): it runs inside the
 emulator, over guest memory. Only the key tables, S-boxes and test builders
 are compile time. RPCS3 is a reference for formats, offsets, magic numbers

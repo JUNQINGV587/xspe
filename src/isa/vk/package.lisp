@@ -1,8 +1,8 @@
-;;;; package.lisp - the LPS3.VK package: host target Vulkan, described as an ISA.
+;;;; package.lisp - the ISA.VK package: host target Vulkan, described as an ISA.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3.vk
-  (:use :cl :lps3)
+(defpackage :isa.vk
+  (:use :cl :core)
   (:export
     ;; the Vulkan ISA (defvk.lisp, cost.lisp)
     #:defvk #:vk-sem-body #:vk-writes #:vk-cost #:*vk-cost-hook* #:vk-state-change-plan

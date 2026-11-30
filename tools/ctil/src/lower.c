@@ -337,7 +337,7 @@ static char *mangle(const char *prefix, L sym)
 	const char *p = sym->u.s.name;
 	sb_add(&b, prefix);
 	/* symbols of the description's packages carry the last component of the
-	 * package name: LPS3.PPU::GPR -> ppu__gpr */
+	 * package name: ISA.PPC::GPR -> ppc__gpr */
 	if (strncmp(prefix, "ctil_host_", 10) && sym->u.s.home && sym->u.s.home != pkg_cl &&
 	    sym->u.s.home != pkg_user && sym->u.s.home != pkg_kw) {
 		const char *pn = sym->u.s.home->name, *dot = strrchr(pn, '.');
@@ -2322,7 +2322,7 @@ static cv lw_go(fctx *c, L form)
 
 static L host_entry(L sym)
 {
-	L hosts = sym_in("LPS3", "*CTIL-HOSTS*"), h;
+	L hosts = sym_in("CORE", "*CTIL-HOSTS*"), h;
 	if (!hosts)
 		hosts = sym_in("COMMON-LISP-USER", "*CTIL-HOSTS*");
 	if (!hosts || !(hosts->u.s.flags & SF_BOUND))
@@ -3260,7 +3260,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	}
 	if (!strcmp(n, "%ENTRY-ADDRESS")) {
 		/* (%entry-address 'name): the host address of an entry's C function */
-		L name = car(a), entries = sym_in("LPS3", "*CTIL-ENTRIES*"), e;
+		L name = car(a), entries = sym_in("CORE", "*CTIL-ENTRIES*"), e;
 		if (CONSP(name) && CAR(name) == S_QUOTE)
 			name = car(CDR(name));
 		if (!entries)
@@ -3549,7 +3549,7 @@ void lower_note_toplevel(L form) { (void)form; }
 
 void lower_program(FILE *out, const char *resolutes)
 {
-	L entries = sym_in("LPS3", "*CTIL-ENTRIES*"), e;
+	L entries = sym_in("CORE", "*CTIL-ENTRIES*"), e;
 	if (!entries)
 		entries = sym_in("COMMON-LISP-USER", "*CTIL-ENTRIES*");
 	if (!entries)

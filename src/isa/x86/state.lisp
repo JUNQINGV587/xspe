@@ -8,7 +8,7 @@
 ;;;; six status flags, the fault a form raised, and MVAL, the value of a
 ;;;; memory-only operand (m64, m128): memory itself is not modelled.
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (defstruct (x86 (:conc-name x86-))
   (gprs (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0)

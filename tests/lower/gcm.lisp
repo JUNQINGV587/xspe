@@ -1,7 +1,7 @@
 ;; cellGcmSys driving the RSX lowered to C: init, the IO map, a frame
 ;; written into the default context, the old flip command, the FIFO run by
 ;; gcm-service, flip status and handlers, the segment wrap; against ECL
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant ctxp #x00200700)
 (defconstant out #x00200800)

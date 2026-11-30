@@ -53,7 +53,7 @@ fresh run.
 
 ## The interface
 
-`src/core/cost.lisp` (package `LPS3`) holds the models:
+`src/core/cost.lisp` (package `CORE`) holds the models:
 
 ```lisp
 (defcostmodel znver4 :isa :x86 :unit :cycle :doc "..." :props (:features (...) ...)

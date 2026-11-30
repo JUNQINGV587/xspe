@@ -1,6 +1,6 @@
 ;; PPU floating point: results, rounding modes and FPSCR effects
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defconstant +one+ #x3FF0000000000000)
 (defconstant +two+ #x4000000000000000)

@@ -20,7 +20,7 @@
 ;;;; unlisted memory kind is priced by ucas as its fallback. f64 is the factor
 ;;;; on the float classes at 64 bits.
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (defcostmodel gt1030 :isa :spirv :unit :fadd
   :doc "NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost per SPIR-V operation relative to fadd"

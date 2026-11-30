@@ -1,7 +1,7 @@
 ;; The scheduler and the LV2 synchronization objects: the programs of
 ;; schedprg.lisp run to their exit, then each object kind called directly,
 ;; switching *THR-CURRENT* by hand to act as different threads.
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defparameter *cpu* (make-ppu))
 (defun data (off) (+ prog-data off))

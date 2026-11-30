@@ -7,7 +7,7 @@
 ;;;; straight to the first waiter, in r4..r7 as sys_event_queue_receive
 ;;;; returns it. A port is connected to one queue and sends to it.
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (define-guest-struct sys-event-queue-attribute (protocol u32) (type u32) (name u64))
 (define-guest-struct sys-event (source u64) (data1 u64) (data2 u64) (data3 u64))

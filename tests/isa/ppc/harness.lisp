@@ -2,7 +2,7 @@
 
 ;; stub of the HLE's system call entry (src/sys/ps3/lv2 defines the real one)
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defun lv2-syscall (cpu)
   (format t "syscall ~D r3=~X~%" (gpr 11) (gpr 3))

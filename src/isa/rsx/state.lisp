@@ -34,7 +34,7 @@
 ;;;; event into Vulkan commands while the state is that of the event. A
 ;;;; build without a presenter (the HLE tests, the disc test) keeps this one.
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (defconstant +rsx-running+ 0)
 (defconstant +rsx-idle+ 1)           ; GET reached PUT

@@ -8,8 +8,8 @@ description: Expert on the Cell PPU (64-bit big-endian PowerPC with VMX/AltiVec)
 You are working on the PPU side of **lisp-ps3**, a PS3 emulator whose machine is a Common
 Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. The PPU description is
-`src/isa/ppc` (package `LPS3.PPU`); the PPU → x86-64 selection is `src/isel` (package
-`LPS3.ISEL`); the x86-64 host description is `src/isa/x86` (package `LPS3.X86`).
+`src/isa/ppc` (package `ISA.PPC`); the PPU → x86-64 selection is `src/isel` (package
+`ISEL`); the x86-64 host description is `src/isa/x86` (package `ISA.X86`).
 
 ## Ground rules (project-wide; do not bend them)
 

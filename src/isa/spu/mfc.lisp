@@ -17,7 +17,7 @@
 
 ;; command opcodes (b = barrier +1, f = fence +2, s = start +8 on the base)
 
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (defconstant +mfc-put+ #x20)
 (defconstant +mfc-putl+ #x24)

@@ -11,7 +11,7 @@
 ;;;; called in a row from sceNpTrophyRegisterContext, which re-enters
 ;;;; itself through its thunk after each call (as savedata.lisp does).
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant sce_np_trophy_error_already_initialized #x80022901)
 (defconstant sce_np_trophy_error_not_initialized #x80022902)

@@ -26,7 +26,7 @@
 ;;;; pipeline switch (and, if no cached pipeline has the new state, a
 ;;;; pipeline creation).
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defparameter *vk-cost-classes*
   '((:dynamic . 1) (:bind . 2) (:draw . 4) (:other . 4) (:pipeline . 25) (:pass . 60) (:create . 100000)))

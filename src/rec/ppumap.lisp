@@ -9,7 +9,7 @@
 ;;;; the aliases start at r11 (to be confirmed). xmm1-15 are for FPR/VMX
 ;;;; plans (none yet).
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 (define-regmap
     ((:membase r9)

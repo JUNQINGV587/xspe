@@ -1,6 +1,6 @@
 ;; every SPU instruction decodes to itself, with zero and with all-ones fields
 
-(in-package :lps3.spu)
+(in-package :isa.spu)
 
 (let ((bad 0) (n 0))
   (dolist (i (isa-insn-list 'spu))

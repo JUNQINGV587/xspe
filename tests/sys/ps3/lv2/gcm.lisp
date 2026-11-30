@@ -2,7 +2,7 @@
 ;; (writes, flushes, the segment wrap), flips and their status, handlers,
 ;; tiles (after check.lisp)
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (hle-reset)
 (defparameter *m* #x00200000)

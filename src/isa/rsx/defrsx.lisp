@@ -31,7 +31,7 @@
 ;;;; methods that only store their value (read later with REG). The
 ;;;; dispatcher (dispatch.lisp) is generated from the table.
 
-(in-package :lps3.rsx)
+(in-package :isa.rsx)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -125,7 +125,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rsx-fn-name (name)
-    (intern (concatenate 'string "RSX/" (symbol-name name)) :lps3.rsx))
+    (intern (concatenate 'string "RSX/" (symbol-name name)) :isa.rsx))
 
   (defun rsx-address-spec (address)
     "ADDRESS or (BASE COUNT STRIDE) -> (base count stride)"
@@ -138,7 +138,7 @@
     (let* ((doc (and (stringp (car body)) (cdr body) (pop body)))
            (fn (rsx-fn-name name))
            (value (first params))
-           (index (or (second params) (intern "INDEX" :lps3.rsx))))
+           (index (or (second params) (intern "INDEX" :isa.rsx))))
       (when (and (> count 1) (null (second params)))
         (error "~A is arrayed: name its index" name))
       `(progn

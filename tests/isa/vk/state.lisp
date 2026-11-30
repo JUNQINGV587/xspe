@@ -1,6 +1,6 @@
 ;; a graphics state with something in most groups, for the emitter tests
 
-(in-package :lps3.vk)
+(in-package :isa.vk)
 
 (defun set-up-state (gfx)
   "a state with something in most groups"

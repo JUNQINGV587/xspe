@@ -1,7 +1,7 @@
 ;; the HLE's host interfaces lowered to C: the unix resolute (real files below
 ;; $LPS3_FS_ROOT, the clock, the console, the log) must print what the CL
 ;; references print. The test cleans up after an earlier run first.
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defvar *cpu* (make-ppu))
 (declaim (type ppu *cpu*))

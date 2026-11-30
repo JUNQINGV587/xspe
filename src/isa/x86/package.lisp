@@ -1,8 +1,8 @@
-;;;; package.lisp - the LPS3.X86 package: the x86-64 host description.
+;;;; package.lisp - the ISA.X86 package: the x86-64 host description.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3.x86
-  (:use :cl :lps3)
+(defpackage :isa.x86
+  (:use :cl :core)
   (:export
     ;; the state
     #:x86 #:make-x86 #:x86-gprs #:x86-xmm #:x86-ymmh #:x86-cf #:x86-pf #:x86-af #:x86-zf #:x86-sf #:x86-of

@@ -33,7 +33,7 @@
 ;;;; *GCM-TRACE* 1 prints each call that configures the RSX, with its
 ;;;; arguments (through the console host interfaces).
 
-(in-package :lps3.hle)
+(in-package :sys.ps3.lv2)
 
 (defconstant cell_gcm_error_failure #x802100FF)
 (defconstant cell_gcm_error_no_io_page_table #x80210001)

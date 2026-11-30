@@ -24,7 +24,7 @@
 ;;;; scheduler and also stops at the first HLE function or syscall that is
 ;;;; not implemented.
 
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (declaim (type u32 *ldr-image* *ldr-image-size* *ldr-argv0* *ldr-argv0-len*)
          (type (unsigned-byte 8) *ldr-source*))
@@ -120,7 +120,7 @@
       (setf (ppu-lr cpu) (hle-thunk-address (hle-index "sysPrxForUser" "sys_process_exit")))
       (setf (aref (ppu-gpr cpu) 1) (- args #x70))
       ;; sys_initialize_tls through its thunk's dispatch (CALL-HLE interns the
-      ;; body's name in the caller's package, so it only works inside LPS3.HLE)
+      ;; body's name in the caller's package, so it only works inside SYS.PS3.LV2)
       (setf (aref (ppu-gpr cpu) 3) tid
             (aref (ppu-gpr cpu) 4) *elf-tls-addr*
             (aref (ppu-gpr cpu) 5) *elf-tls-filesz*

@@ -583,7 +583,7 @@ static void open_out(const char *file, const char *what)
 	fprintf(out, ";;;; (KhronosGroup/Vulkan-Headers %s): Vulkan 1.0-1.3 core and the extensions\n", version);
 	fprintf(out, ";;;; listed in vkgen.c. The registry is Copyright 2015-2026 The Khronos Group Inc.,\n");
 	fprintf(out, ";;;; Apache-2.0 OR MIT. Regenerate with cmake -DLPS3_REGEN=ON (target vk_gen).\n\n");
-	fprintf(out, "(in-package :lps3.vk)\n\n");
+	fprintf(out, "(in-package :isa.vk)\n\n");
 }
 
 static void close_out(void)

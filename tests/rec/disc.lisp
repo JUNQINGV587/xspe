@@ -5,7 +5,7 @@
 ;; mode, and the level to go on at: 0 stops at the first HLE function
 ;; without a body, 1 goes past those (stubs), 2 also past unknown imports
 ;; and system calls. disc.cmake runs both modes and requires the same end.
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (declaim (type ppu *cpu*))
 (defvar *cpu* (make-ppu))
@@ -43,15 +43,15 @@
          (total 0)
          (r 0))
     (declare (type u64 total))
-    (setq lps3.rec:*rec-enabled* (if rec 1 0))
+    (setq rec:*rec-enabled* (if rec 1 0))
     (setq r (ldr-boot-arg *cpu* 0))
     (host-write-string "boot ") (host-write-dec r) (host-newline)
     (when (= r 0)
-      (let ((t0 (lps3.ppu::host-timebase)) (t1 0))
+      (let ((t0 (isa.ppc::host-timebase)) (t1 0))
         (loop
           (setq total (+ total (sched-run *cpu* (- max total))))
           (unless (and (go-on-p *sched-stop* level) (< total max)) (return)))
-        (setq t1 (lps3.ppu::host-timebase))
+        (setq t1 (isa.ppc::host-timebase))
         (let ((c (sched-current-cpu)))
           (host-write-string "ran ") (host-write-udec total)
           (host-write-string " instructions, stop ") (host-write-dec *sched-stop*)
@@ -63,8 +63,8 @@
         (host-write-string "time ") (host-write-udec (floor (* (- t1 t0) 1000) 79800000))
         (host-write-string " ms") (host-newline)
         (when rec
-          (host-write-string "blocks ") (host-write-udec lps3.rec:*rec-blocks*)
-          (host-write-string ", run ") (host-write-udec lps3.rec:*rec-entered*)
-          (host-write-string "; instructions native ") (host-write-udec lps3.rec:*rec-native*)
-          (host-write-string ", interpreted ") (host-write-udec lps3.rec:*rec-fallback*)
+          (host-write-string "blocks ") (host-write-udec rec:*rec-blocks*)
+          (host-write-string ", run ") (host-write-udec rec:*rec-entered*)
+          (host-write-string "; instructions native ") (host-write-udec rec:*rec-native*)
+          (host-write-string ", interpreted ") (host-write-udec rec:*rec-fallback*)
           (host-newline))))))

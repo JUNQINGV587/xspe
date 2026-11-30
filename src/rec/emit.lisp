@@ -24,7 +24,7 @@
 ;;;;           pc = npc = the next guest address; eax = instructions run
 ;;;;           add rsp, 8; pop ...; ret
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 (declaim (type (simple-array (unsigned-byte 8) (16384)) *rec-code*)
          (type u32 *rec-pos* *rec-dirty* *rec-exit*)

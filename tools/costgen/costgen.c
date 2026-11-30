@@ -241,7 +241,7 @@ write_xclass(const char *dir)
 	    ";;;; enum) and src/x86data.c (xc_name, xc_desc). A class groups the forms that\n"
 	    ";;;; cost the same; the per-µarch numbers are in <model>.lisp.\n", commit);
 	footer_regen(f);
-	fprintf(f, "\n(in-package :lps3.x86)\n\n");
+	fprintf(f, "\n(in-package :isa.x86)\n\n");
 	fprintf(f, ";; (class ucas-name \"the forms ucas puts in it\" (mnemonic stems of that text))\n");
 	fprintf(f, "(defparameter *x86-cost-classes*\n  '(");
 	for (c = 1; c < XC_N; c++) {
@@ -285,7 +285,7 @@ write_uarch(const char *dir, int ua)
 	for (i = 0; src_letters[i]; i++)
 		fprintf(f, ";;;;   :%c  %s\n", tolower((unsigned char)src_letters[i]),
 		    xsrc_text(src_letters[i]));
-	fprintf(f, "\n(in-package :lps3.x86)\n\n(defcostmodel %s :isa :x86 :unit :cycle\n  :doc ", name);
+	fprintf(f, "\n(in-package :isa.x86)\n\n(defcostmodel %s :isa :x86 :unit :cycle\n  :doc ", name);
 	lstr(f, u->desc);
 	fprintf(f, "\n  :props (:ucas ");
 	lstr(f, u->name);
@@ -636,7 +636,7 @@ write_gt1030(const char *dir)
 	    ";;;; one (dot forms, subgroup and catalogue operations) is unavailable, an\n"
 	    ";;;; unlisted memory kind is priced by ucas as its fallback. f64 is the factor\n"
 	    ";;;; on the float classes at 64 bits.\n");
-	fprintf(f, "\n(in-package :lps3.spirv)\n\n(defcostmodel gt1030 :isa :spirv :unit :fadd\n  :doc ");
+	fprintf(f, "\n(in-package :isa.spirv)\n\n(defcostmodel gt1030 :isa :spirv :unit :fadd\n  :doc ");
 	lstr(f, "NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, "
 	    "measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost "
 	    "per SPIR-V operation relative to fadd");

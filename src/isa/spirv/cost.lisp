@@ -35,7 +35,7 @@
 ;;;; costs *SPV-UNPRICED-CLASS* (:idiv, the dearest emulated sequence of
 ;;;; ucas's ALU classes), so the matcher prefers what is priced.
 
-(in-package :lps3.spirv)
+(in-package :isa.spirv)
 
 (defparameter *spv-glsl-ftrans*
   '("InverseSqrt" "Exp" "Log" "Exp2" "Log2" "Sin" "Cos" "Tan" "Asin" "Acos" "Atan" "Atan2"

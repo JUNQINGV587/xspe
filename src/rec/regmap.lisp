@@ -18,7 +18,7 @@
 ;;;;               first: a block saves rbx and rbp only when it needs that
 ;;;;               many); rax and rdi are also the call sequence's
 
-(in-package :lps3.rec)
+(in-package :rec)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

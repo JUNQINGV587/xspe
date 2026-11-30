@@ -13,7 +13,7 @@
 ;;;; Every macro below that touches the machine state refers to the variable
 ;;;; CPU, which definsn binds in every semantics body.
 
-(in-package :lps3.ppu)
+(in-package :isa.ppc)
 
 (defisa ppu :width 32 :endian :big :state ppu
   :doc "Cell Broadband Engine PPU: 64-bit PowerPC (PowerISA 2.02) with VMX")

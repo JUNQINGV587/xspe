@@ -1,8 +1,8 @@
-;;;; package.lisp - the LPS3.SPU package: the SPU and its MFC.
+;;;; package.lisp - the ISA.SPU package: the SPU and its MFC.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(defpackage :lps3.spu
-  (:use :cl :lps3)
+(defpackage :isa.spu
+  (:use :cl :core)
   (:export
     #:spu #:make-spu #:spu-p #:copy-spu #:spu-gpr #:spu-ls #:spu-pc #:spu-npc #:spu-fpscr #:spu-srr0
     #:spu-status #:spu-stop-code #:spu-wait-ch #:spu-insn-count #:spu-event-stat #:spu-event-mask

@@ -1,6 +1,6 @@
 ;; the test executable as a plain ELF: loading, import binding, the main
 ;; thread's registers, and a run to its exit through HLE thunks
-(in-package :lps3.loader)
+(in-package :sys.ps3.loader)
 
 (defparameter *cpu* (make-ppu))
 (defun gpr (r) (aref (ppu-gpr *cpu*) r))

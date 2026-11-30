@@ -30,7 +30,7 @@
 ;;;; f...) flags whose prose isn't read; (:float) a body with floating-point
 ;;;; arithmetic (CL's, see README.md).
 
-(in-package :lps3.x86)
+(in-package :isa.x86)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -147,10 +147,10 @@
           word))))
 
   (defun x86-fn-name (name)
-    (intern (concatenate 'string "X86/" (symbol-name name)) :lps3.x86))
+    (intern (concatenate 'string "X86/" (symbol-name name)) :isa.x86))
 
   (defun x86-arg-name (operand)
-    (intern (concatenate 'string (symbol-name (first operand)) "-N") :lps3.x86))
+    (intern (concatenate 'string (symbol-name (first operand)) "-N") :isa.x86))
 
   (defun x86-explicit-p (operand)
     "an operand the form's function takes (not an implicit register or 1)"
