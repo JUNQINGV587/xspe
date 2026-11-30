@@ -12,7 +12,7 @@
 ;;;; bit from the count of codes of each length and the symbols in code
 ;;;; order, which is all a decoding table needs.
 
-(in-package :sys.ps3.loader)
+(in-package :lib)
 
 ;;; ---- the bit reader ---------------------------------------------------------------------
 
@@ -144,12 +144,12 @@
   "a stored block -> 0, or an error"
   (setq *inf-bits* 0 *inf-nbits* 0)        ; to the byte boundary
   (if (> (+ *inf-in* 4) *inf-in-end*)
-      ldr-e-inflate
+      fmt-e-inflate
       (let ((len (le16 *inf-in*)) (nlen (le16 (+ *inf-in* 2))))
         (setq *inf-in* (+ *inf-in* 4))
-        (cond ((/= (logxor len nlen) #xFFFF) ldr-e-inflate)
-              ((> (+ *inf-in* len) *inf-in-end*) ldr-e-inflate)
-              ((> (+ *inf-out* len) *inf-out-end*) ldr-e-space)
+        (cond ((/= (logxor len nlen) #xFFFF) fmt-e-inflate)
+              ((> (+ *inf-in* len) *inf-in-end*) fmt-e-inflate)
+              ((> (+ *inf-out* len) *inf-out-end*) fmt-e-space)
               (t (guest-move *inf-out* *inf-in* len)
                  (setq *inf-out* (+ *inf-out* len) *inf-in* (+ *inf-in* len))
                  0)))))
@@ -158,18 +158,18 @@
   "the symbols of a Huffman block, with the codes built -> 0, or an error"
   (loop
     (let ((sym (inf-decode-lit)))
-      (cond ((or (< sym 0) (= *inf-error* 1)) (return ldr-e-inflate))
-            ((< sym 256) (unless (inf-put sym) (return ldr-e-space)))
+      (cond ((or (< sym 0) (= *inf-error* 1)) (return fmt-e-inflate))
+            ((< sym 256) (unless (inf-put sym) (return fmt-e-space)))
             ((= sym 256) (return 0))
-            ((> sym 285) (return ldr-e-inflate))
+            ((> sym 285) (return fmt-e-inflate))
             (t
              (let* ((li (- sym 257))
                     (len (+ (aref *inf-len-base* li) (inf-bits (aref *inf-len-extra* li))))
                     (dsym (inf-decode-dist)))
-               (when (or (< dsym 0) (> dsym 29)) (return ldr-e-inflate))
+               (when (or (< dsym 0) (> dsym 29)) (return fmt-e-inflate))
                (let ((dist (+ (aref *inf-dist-base* dsym) (inf-bits (aref *inf-dist-extra* dsym)))))
-                 (when (> dist (- *inf-out* *inf-out-start*)) (return ldr-e-inflate))
-                 (when (> (+ *inf-out* len) *inf-out-end*) (return ldr-e-space))
+                 (when (> dist (- *inf-out* *inf-out-start*)) (return fmt-e-inflate))
+                 (when (> (+ *inf-out* len) *inf-out-end*) (return fmt-e-space))
                  ;; byte by byte: the source may overlap what is being written
                  (dotimes (i len)
                    (mem-write 8 (+ *inf-out* i) (mem-read 8 (- (+ *inf-out* i) dist))))
@@ -187,32 +187,32 @@
 (defun inf-dynamic ()
   "a block with codes sent in its header"
   (let ((nlen (+ (inf-bits 5) 257)) (ndist (+ (inf-bits 5) 1)) (ncode (+ (inf-bits 4) 4)))
-    (when (or (> nlen 286) (> ndist 30)) (return-from inf-dynamic ldr-e-inflate))
+    (when (or (> nlen 286) (> ndist 30)) (return-from inf-dynamic fmt-e-inflate))
     ;; the code length code, built in the literal tables for the moment
     (dotimes (i 19) (setf (aref *inf-lengths* i) 0))
     (dotimes (i ncode) (setf (aref *inf-lengths* (aref *inf-clen-order* i)) (inf-bits 3)))
-    (unless (inf-build-lit 19) (return-from inf-dynamic ldr-e-inflate))
+    (unless (inf-build-lit 19) (return-from inf-dynamic fmt-e-inflate))
     ;; the code lengths of both codes, read into *inf-lengths* after the 19
     (let ((i 0) (total (+ nlen ndist)) (base 19))
       (declare (type (unsigned-byte 16) i))
       (loop while (< i total) do
         (let ((sym (inf-decode-lit)) (rep 0) (val 0))
           (declare (type (unsigned-byte 8) rep val))
-          (cond ((or (< sym 0) (= *inf-error* 1)) (return-from inf-dynamic ldr-e-inflate))
+          (cond ((or (< sym 0) (= *inf-error* 1)) (return-from inf-dynamic fmt-e-inflate))
                 ((< sym 16) (setq rep 1 val sym))
                 ((= sym 16)
-                 (when (= i 0) (return-from inf-dynamic ldr-e-inflate))
+                 (when (= i 0) (return-from inf-dynamic fmt-e-inflate))
                  (setq val (aref *inf-lengths* (+ base i -1)) rep (+ 3 (inf-bits 2))))
                 ((= sym 17) (setq rep (+ 3 (inf-bits 3))))
                 (t (setq rep (+ 11 (inf-bits 7)))))
-          (when (> (+ i rep) total) (return-from inf-dynamic ldr-e-inflate))
+          (when (> (+ i rep) total) (return-from inf-dynamic fmt-e-inflate))
           (dotimes (k rep) (setf (aref *inf-lengths* (+ base i k)) val))
           (setq i (+ i rep))))
       ;; move them to the front, then build both codes
       (dotimes (k total) (setf (aref *inf-lengths* k) (aref *inf-lengths* (+ base k))))
-      (when (= (aref *inf-lengths* 256) 0) (return-from inf-dynamic ldr-e-inflate))
+      (when (= (aref *inf-lengths* 256) 0) (return-from inf-dynamic fmt-e-inflate))
       (unless (and (inf-build-lit nlen) (inf-build-dist nlen ndist))
-        (return-from inf-dynamic ldr-e-inflate))
+        (return-from inf-dynamic fmt-e-inflate))
       (inf-codes))))
 
 (defun inflate (src n dst max)
@@ -228,8 +228,8 @@
                 (0 (inf-stored))
                 (1 (inf-fixed))
                 (2 (inf-dynamic))
-                (t ldr-e-inflate))))
-      (cond ((= *inf-error* 1) (return ldr-e-inflate))
+                (t fmt-e-inflate))))
+      (cond ((= *inf-error* 1) (return fmt-e-inflate))
             ((/= r 0) (return r))
             ((= final 1) (return (- *inf-out* dst)))))))
 
@@ -249,10 +249,10 @@
   (let ((cmf (mem-read 8 src)) (flg (mem-read 8 (+ src 1))))
     (if (or (< n 6) (/= (logand cmf 15) 8) (> (ash cmf -4) 7)
             (/= (mod (+ (* 256 cmf) flg) 31) 0) (logbitp 5 flg))
-        ldr-e-inflate
+        fmt-e-inflate
         (let ((r (inflate (+ src 2) (- n 2) dst max)))
           (cond ((< r 0) r)
                 ;; the checksum follows the last block, from the next byte boundary
-                ((> (+ *inf-in* 4) *inf-in-end*) ldr-e-inflate)
-                ((/= (mem-read 32 *inf-in*) (adler32 dst r)) ldr-e-inflate)
+                ((> (+ *inf-in* 4) *inf-in-end*) fmt-e-inflate)
+                ((/= (mem-read 32 *inf-in*) (adler32 dst r)) fmt-e-inflate)
                 (t r))))))

@@ -90,7 +90,7 @@
 
 ;;; ---- the disc ---------------------------------------------------------------------
 ;;; /dev_bdvd is the disc image the game booted from. The loader, which reads
-;;; the image (src/sys/ps3/loader/iso.lisp), redefines these three; without a disc
+;;; the image (src/sys/ps3/loader/disc.lisp), redefines these three; without a disc
 ;;; image (an ELF or SELF booted from a host directory) they answer
 ;;; DISC-NONE and /dev_bdvd goes to the host like the other mounts.
 

@@ -4,6 +4,7 @@
 ;;;; (ldr-load-elf elf size) loads the big-endian PPU executable of SIZE
 ;;;; bytes at guest ELF (a plain ELF, from disc or out of self-to-elf):
 ;;;;   PT_LOAD            copied to its address, the rest of memsz zeroed
+;;;;                      (src/lib/elf.lisp)
 ;;;;   PT_TLS (7)         the TLS image, for sys_initialize_tls
 ;;;;   0x60000001         sys_process_param: SDK version, primary thread
 ;;;;                      priority and stack size, malloc page size
@@ -18,13 +19,9 @@
 
 (in-package :sys.ps3.loader)
 
-(defconstant pt-load 1)
-(defconstant pt-tls 7)
 (defconstant pt-proc-param #x60000001)
 (defconstant pt-prx-param #x60000002)
-(defconstant et-exec 2)
 (defconstant et-prx #xFFA4)
-(defconstant em-ppc64 21)
 (defconstant proc-param-magic #x13BCC5F6)
 (defconstant prx-param-magic #x1B434CEC)
 (defconstant unknown-module #xFFFF)   ; the module index of an unknown library
@@ -44,7 +41,7 @@
   (fstubs u32) (vnids u32) (vstubs u32) (unk4 u32) (unk5 u32))
 
 (declaim (type u32 *elf-entry* *elf-tls-addr* *elf-tls-filesz* *elf-tls-memsz*
-               *elf-imports* *elf-unknown* *elf-libs* *elf-low* *elf-high*
+               *elf-imports* *elf-unknown* *elf-libs*
                *proc-sdk-version* *proc-stack-size* *proc-malloc-pagesize*)
          (type (signed-byte 32) *proc-prio*))
 (defparameter *elf-entry* 0)          ; the entry OPD
@@ -54,8 +51,6 @@
 (defparameter *elf-imports* 0)        ; functions bound
 (defparameter *elf-unknown* 0)        ; ... of which the HLE does not know
 (defparameter *elf-libs* 0)           ; libraries imported
-(defparameter *elf-low* 0)            ; the lowest and highest loaded address
-(defparameter *elf-high* 0)
 (defparameter *proc-sdk-version* #xFFFFFFFF)
 (defparameter *proc-prio* 1001)
 (defparameter *proc-stack-size* #x100000)
@@ -66,14 +61,6 @@
         *elf-imports* 0 *elf-unknown* 0 *elf-libs* 0 *elf-low* #xFFFFFFFF *elf-high* 0
         *proc-sdk-version* #xFFFFFFFF *proc-prio* 1001
         *proc-stack-size* #x100000 *proc-malloc-pagesize* #x100000))
-
-(defun cstr-len (ea max)
-  "the length of the NUL-terminated string at EA, at most MAX"
-  (declare (type u32 ea max))
-  (let ((n 0))
-    (declare (type u32 n))
-    (loop while (and (< n max) (/= (mem-read 8 (+ ea n)) 0)) do (setq n (+ n 1)))
-    n))
 
 (defun primary-stack-size (code)
   "the primary thread's stack size for the process parameter CODE: one of
@@ -128,41 +115,6 @@
 
 ;;; ---- the executable -----------------------------------------------------------------------
 
-(defun elf-check (elf size)
-  "LDR-OK when the SIZE bytes at ELF are a 64-bit big-endian PPU ELF whose
-   program headers lie inside it"
-  (declare (type u32 elf size))
-  (cond ((or (< size (guest-sizeof elf64-ehdr)) (/= (mem-read 32 elf) elf-magic)) ldr-e-format)
-        ((or (/= (mem-read 8 (+ elf 4)) 2) (/= (mem-read 8 (+ elf 5)) 2)
-             (/= (guest-ref elf64-ehdr machine elf) em-ppc64))
-         ldr-e-unsupported)
-        ((> (+ (guest-ref elf64-ehdr phoff elf)
-               (* (guest-ref elf64-ehdr phnum elf) (guest-sizeof elf64-phdr)))
-            size)
-         ldr-e-format)
-        (t ldr-ok)))
-
-(defun elf-phdr (elf i)
-  (declare (type u32 elf i))
-  (+ elf (guest-ref elf64-ehdr phoff elf) (* i (guest-sizeof elf64-phdr))))
-
-(defun elf-load-segments (elf size)
-  (declare (type u32 elf size))
-  (dotimes (i (guest-ref elf64-ehdr phnum elf) ldr-ok)
-    (let* ((ph (elf-phdr elf i))
-           (off (guest-ref elf64-phdr offset ph))
-           (vaddr (guest-ref elf64-phdr vaddr ph))
-           (filesz (guest-ref elf64-phdr filesz ph))
-           (memsz (guest-ref elf64-phdr memsz ph)))
-      (when (and (= (guest-ref elf64-phdr type ph) pt-load) (/= memsz 0))
-        (when (or (> (+ off filesz) size) (> filesz memsz) (> (+ vaddr memsz) #x100000000))
-          (return ldr-e-format))
-        (guest-move vaddr (+ elf off) filesz)
-        (guest-zero (+ vaddr filesz) (- memsz filesz))
-        (setq *elf-low* (min *elf-low* vaddr)
-              *elf-high* (max *elf-high* (wrap 32 (+ vaddr memsz -1))))
-        (say 1 "elf: load " (hex vaddr 8) " size " (hex memsz 8) " flags " (hex (guest-ref elf64-phdr flags ph) 8))))))
-
 (defun elf-read-params (elf size)
   "the TLS, process and PRX parameters -> the PRX parameter's address or 0"
   (declare (type u32 elf size))
@@ -203,7 +155,7 @@
   "load the executable of SIZE bytes at ELF and bind its imports -> 0 or an error"
   (declare (type u32 elf size))
   (elf-reset)
-  (let ((r (elf-check elf size)))
+  (let ((r (elf-check elf size em-ppc64)))
     (when (< r 0) (return-from ldr-load-elf r)))
   (unless (= (guest-ref elf64-ehdr type elf) et-exec)
     (say 1 "elf: type " (hex (guest-ref elf64-ehdr type elf) 4) " is not an executable (TODO PRX)")

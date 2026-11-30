@@ -132,9 +132,12 @@
 (defconstant +rsx-event-draw+ 2)     ; (gs draw ...) holds the draw, the state is the draw's
 (defconstant +rsx-event-flip+ 3)     ; RSX-FLIP-BUFFER is shown
 
+;; a machine defines it again (src/sys/ps3/present.lisp): no direct calls
+(declaim (notinline rsx-event))
+
 (defun rsx-event (rsx kind)
   "the RSX's event sink: called after each clear, draw and flip (KIND
-   +RSX-EVENT-...+). Nothing here; a presenter defines it again."
+   +RSX-EVENT-...+). Nothing here; a machine defines it again for its presenter."
   (declare (type rsx rsx) (type u8 kind) (ignorable rsx kind))
   nil)
 

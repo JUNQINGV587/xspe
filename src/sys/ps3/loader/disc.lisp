@@ -1,7 +1,7 @@
-;;;; iso.lisp - PS3 disc images: ISO 9660, the region table and disc sector decryption.
+;;;; disc.lisp - PS3 disc images: the region table, disc sector decryption, /dev_bdvd.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A PS3 disc is ISO 9660 with 2048-byte sectors. Sectors 0 and 1 hold the
+;;;; A PS3 disc is ISO 9660 (src/lib/iso.lisp). Sectors 0 and 1 hold the
 ;;;; region table: a big-endian count N of plain regions, then from byte 8
 ;;;; the boundaries of the 2N-1 regions, which alternate plain, encrypted,
 ;;;; plain...: region i ends at the sector (u32 at 12 + 4i) - (i mod 2).
@@ -14,35 +14,20 @@
 ;;;; ("SCE"), which lie in an encrypted region. Facts from RPCS3's
 ;;;; Loader/ISO.cpp; no code is taken from it.
 ;;;;
-;;;; (iso-open h) reads the image open as host file H; (iso-lookup path len)
-;;;; finds a file by its path (LEN guest bytes, '/'-separated, no leading
-;;;; slash, no ";1") -> 0 with *ISO-FILE-LBA* and *ISO-FILE-SIZE* set;
-;;;; (iso-read lba n ea) reads N bytes from sector LBA on (decrypted) to EA,
-;;;; which must have room for the whole sectors.
+;;;; (iso-open h) reads the image open as host file H; ISO-READ is defined
+;;;; again here to decrypt the encrypted sectors.
 
 (in-package :sys.ps3.loader)
 
-(defconstant iso-sector 2048)
 (defconstant iso-max-regions 255)
 
-(declaim (type (signed-byte 32) *iso-handle*)
-         (type u32 *iso-sectors* *iso-regions* *iso-root-lba* *iso-root-size*
-               *iso-file-lba* *iso-file-size* *iso-key* *iso-buf* *iso-rec-size*)
-         (type (unsigned-byte 1) *iso-crypt* *iso-file-dir*)
+(declaim (type u32 *iso-regions* *iso-key*)
+         (type (unsigned-byte 1) *iso-crypt*)
          (type (simple-array u32 (255)) *iso-region-end*))
-(defparameter *iso-handle* -1)
-(defparameter *iso-sectors* 0)
 (defparameter *iso-regions* 0)         ; regions in the table (0: not a PS3 table)
 (defparameter *iso-region-end* (make-array 255 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *iso-crypt* 0)           ; 1: encrypted sectors are decrypted on reading
 (defparameter *iso-key* 0)             ; the guest address of the disc key
-(defparameter *iso-buf* 0)             ; a 4 KiB staging buffer
-(defparameter *iso-root-lba* 0)
-(defparameter *iso-root-size* 0)
-(defparameter *iso-file-lba* 0)
-(defparameter *iso-file-size* 0)
-(defparameter *iso-file-dir* 0)        ; 1: what ISO-LOOKUP found is a directory
-(defparameter *iso-rec-size* 0)        ; the size ISO-FIND-IN-DIR found (TODO: files of 4 GiB and more)
 
 (defun iso-sector-encrypted (s)
   "T when sector S lies in an encrypted region"
@@ -52,11 +37,6 @@
     (loop while (and (< region *iso-regions*) (> s (aref *iso-region-end* region))) do
       (setq region (+ region 1)))
     (and (< region *iso-regions*) (logbitp 0 region))))
-
-(defun iso-read-raw (lba n ea)
-  "read N bytes from sector LBA on, as they lie on the image -> 0 or an error"
-  (declare (type u32 lba n ea))
-  (if (= (host-file-read *iso-handle* (* lba iso-sector) ea n) n) 0 ldr-e-io))
 
 (defun iso-read (lba n ea)
   "read N bytes from sector LBA on to EA, decrypting encrypted sectors"
@@ -73,81 +53,6 @@
           (aes-cbc-decrypt (+ ea (* i iso-sector))
                            (* 16 (ceiling (min iso-sector (- n (* i iso-sector))) 16))))))
     0))
-
-;;; ---- directories ---------------------------------------------------------------------------
-
-(defun iso-next-record (dir off size)
-  "the offset of the record after the one at OFF in the directory at DIR
-   (records do not cross sectors: a zero length is padding to the next
-   sector), or SIZE"
-  (declare (type u32 dir off size))
-  (let ((at (+ off (mem-read 8 (+ dir off)))))
-    (declare (type u32 at))
-    (loop while (and (< at size) (= (mem-read 8 (+ dir at)) 0)) do
-      (setq at (* iso-sector (+ 1 (floor at iso-sector)))))
-    (min at size)))
-
-(defun iso-extents-size (dir off size rec)
-  "the size of the file whose first directory record REC (at OFF) says more
-   extents follow (flag bit 7): the extents' sizes added up, as the
-   following records give them; they must lie one after the other"
-  (declare (type u32 dir off size rec))
-  (let ((total (mem-read 32 (+ rec 14)))
-        (next (+ (mem-read 32 (+ rec 6)) (ceiling (mem-read 32 (+ rec 14)) iso-sector)))
-        (r rec) (at off))
-    (declare (type u64 total) (type u32 next r at))
-    (loop while (and (logbitp 7 (mem-read 8 (+ r 25))) (< (setq at (iso-next-record dir at size)) size)) do
-      (setq r (+ dir at))
-      (unless (= (mem-read 32 (+ r 6)) next)
-        (say 1 "iso: the extents of a file are not contiguous; it is read as one"))
-      (setq total (+ total (mem-read 32 (+ r 14)))
-            next (+ (mem-read 32 (+ r 6)) (ceiling (mem-read 32 (+ r 14)) iso-sector))))
-    (min total #xFFFFFFFF)))
-
-(defun iso-find-in-dir (lba size name len)
-  "the directory record of the LEN-byte NAME in the directory at LBA ->
-   the record's guest address, or 0, with the file's size (all its
-   extents) in *ISO-REC-SIZE*; the directory is read to staging"
-  (declare (type u32 lba size name len))
-  (let ((dir (stage-alloc (* iso-sector (ceiling size iso-sector)))) (off 0))
-    (declare (type u32 off))
-    (when (or (= dir 0) (< (iso-read lba size dir) 0)) (return-from iso-find-in-dir 0))
-    (when (= (mem-read 8 dir) 0) (setq off (iso-next-record dir 0 size)))
-    (loop while (< off size) do
-      (let* ((rec (+ dir off)) (nlen (mem-read 8 (+ rec 32))) (n (+ rec 33)))
-        (when (and (>= nlen len) (bytes-equal-ci n name len)
-                   (or (= nlen len) (= (mem-read 8 (+ n len)) 59))) ; ";1"
-          (setq *iso-rec-size* (if (logbitp 7 (mem-read 8 (+ rec 25)))
-                                   (iso-extents-size dir off size rec)
-                                   (mem-read 32 (+ rec 14))))
-          (return-from iso-find-in-dir rec))
-        (setq off (iso-next-record dir off size))))
-    0))
-
-(defun iso-lookup (path len)
-  "find the file whose '/'-separated PATH is LEN guest bytes -> 0, with
-   *ISO-FILE-LBA* and *ISO-FILE-SIZE*, or LDR-E-NOTFOUND"
-  (declare (type u32 path len))
-  (let ((lba *iso-root-lba*) (size *iso-root-size*) (start 0) (dir 1))
-    (declare (type u32 lba size start) (type (unsigned-byte 1) dir))
-    (loop while (< start len) do
-      (let ((end start))
-        (declare (type u32 end))
-        (loop while (and (< end len) (/= (mem-read 8 (+ path end)) 47)) do (setq end (+ end 1)))
-        (let ((rec (iso-find-in-dir lba size (+ path start) (- end start))))
-          (when (= rec 0) (return-from iso-lookup ldr-e-notfound))
-          (setq lba (mem-read 32 (+ rec 6)) size *iso-rec-size*
-                dir (if (logbitp 1 (mem-read 8 (+ rec 25))) 1 0))
-          (when (and (< end len) (not (logbitp 1 (mem-read 8 (+ rec 25)))))
-            (return-from iso-lookup ldr-e-notfound)))
-        (setq start (+ end 1))))
-    (setq *iso-file-lba* lba *iso-file-size* size *iso-file-dir* dir)
-    0))
-
-;; (iso-lookup-literal "PS3_GAME/PARAM.SFO")
-(defmacro iso-lookup-literal (path)
-  `(let ((p *iso-buf*))
-     (iso-lookup p (put-literal p ,path))))
 
 ;;; ---- opening ---------------------------------------------------------------------------------
 
@@ -178,24 +83,16 @@
   "read the disc image open as host file H -> 0 or an error (LDR-E-NOKEY:
    the image is encrypted and the user gave no disc key)"
   (declare (type s32 h))
-  (setq *iso-handle* h *iso-crypt* 0
-        *iso-sectors* (floor (max 0 (host-file-size h)) iso-sector)
-        *iso-buf* (stage-alloc 4096)
-        *iso-key* (stage-alloc 16))
+  (setq *iso-crypt* 0)
+  (iso-attach h)
+  (setq *iso-key* (stage-alloc 16))
   (when (< *iso-sectors* 18) (return-from iso-open ldr-e-format))
   (when (< (iso-read-raw 0 4096 *iso-buf*) 0) (return-from iso-open ldr-e-io))
   (iso-read-regions)
-  ;; the primary volume descriptor: its root directory record at 156
-  (when (< (iso-read-raw 16 iso-sector *iso-buf*) 0) (return-from iso-open ldr-e-io))
-  (unless (and (= (mem-read 8 *iso-buf*) 1) (bytes= (+ *iso-buf* 1) "CD001"))
-    (return-from iso-open ldr-e-format))
-  (setq *iso-root-lba* (mem-read 32 (+ *iso-buf* 156 6))
-        *iso-root-size* (mem-read 32 (+ *iso-buf* 156 14)))
-  (let ((n 32))
-    (declare (type u32 n))
-    (loop while (and (> n 0) (= (mem-read 8 (+ *iso-buf* 40 n -1)) 32)) do (setq n (- n 1)))
-    (say 1 "iso: " (udec *iso-sectors*) " sectors, " (dec *iso-regions*) " regions, volume "
-         (text (+ *iso-buf* 40) n)))
+  (let ((r (iso-read-volume)))
+    (when (< r 0) (return-from iso-open r)))
+  (say 1 "iso: " (udec *iso-sectors*) " sectors, " (dec *iso-regions*) " regions, volume "
+       (text (+ *iso-buf* 40) (iso-volume-name-length)))
   (when (> *iso-regions* 1)
     (if (or (iso-magic-hidden "PS3_GAME/LICDIR/LIC.DAT" "PS3LICDA")
             (iso-magic-hidden "PS3_GAME/USRDIR/EBOOT.BIN" "SCE"))

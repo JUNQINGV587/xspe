@@ -65,12 +65,12 @@ lps3_lower_test(ppu ${LPS3_CORE} ${LPS3_PPC} ${CMAKE_CURRENT_SOURCE_DIR}/lower/p
 lps3_lower_test(rsx ${LPS3_CORE} ${LPS3_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rsx.lisp)
 lps3_lower_test(bytes ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bytes.lisp)
 lps3_lower_test(case ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
-lps3_lower_test(loader ${LPS3_CORE} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
+lps3_lower_test(loader ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
 # the HLE's host interfaces in the unix resolute: real files below a sandbox root
-lps3_lower_test(hle ${LPS3_CORE} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)
+lps3_lower_test(hle ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)
 if(LPS3_ECL)
     set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "LPS3_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
 endif()
-lps3_lower_test(sched ${LPS3_CORE} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
+lps3_lower_test(sched ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/sched.lisp)
-lps3_lower_test(gcm ${LPS3_CORE} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gcm.lisp)
+lps3_lower_test(gcm ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gcm.lisp)

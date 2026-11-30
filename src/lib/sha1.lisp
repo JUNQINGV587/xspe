@@ -1,10 +1,10 @@
-;;;; sha1.lisp - SHA-1 (FIPS 180-4), at compile time, for NIDs.
+;;;; sha1.lisp - SHA-1 (FIPS 180-4), at compile time.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Compile-time only (full CL): the PS3 names every exported function by a
-;;;; NID derived from SHA-1 (see nid.lisp). Nothing here runs in the emulator.
+;;;; Compile-time only (full CL): names derived from digests (the PS3's
+;;;; NIDs, src/sys/ps3/lv2/nid.lisp). Nothing here runs in the emulator.
 
-(in-package :sys.ps3.lv2)
+(in-package :lib)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 

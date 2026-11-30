@@ -57,22 +57,13 @@
   (offset u64) (size u64) (type u32) (program-idx u32) (hashed u32) (sha1-idx u32)
   (encrypted u32) (key-idx u32) (iv-idx u32) (compressed u32))
 
-(define-guest-struct elf64-ehdr
-  (ident u8 16) (type u16) (machine u16) (version u32) (entry u64) (phoff u64) (shoff u64)
-  (flags u32) (ehsize u16) (phentsize u16) (phnum u16) (shentsize u16) (shnum u16) (shstrndx u16))
-
-(define-guest-struct elf64-phdr
-  (type u32) (flags u32) (offset u64) (vaddr u64) (paddr u64) (filesz u64) (memsz u64) (align u64))
-
 (defconstant sce-magic #x53434500)            ; "SCE\0"
-(defconstant elf-magic #x7F454C46)            ; "\177ELF"
 (defconstant npd-magic #x4E504400)            ; "NPD\0"
 (defconstant sce-type-self 1)
 (defconstant self-revision-debug #x8000)
 (defconstant meta-section-phdr 2)
 (defconstant meta-encrypted 3)
 (defconstant self-zlib 2)
-(defconstant elf64-shdr-size #x40)
 
 (defconstant npd-license-network 1)
 (defconstant npd-license-local 2)

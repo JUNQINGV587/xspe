@@ -3,7 +3,7 @@
 # device and Vulkan (ctil and ECL), and lowered with the vulkan resolute
 # on the real device (pixels of the shown frame against gpu.out).
 set(present_t ${CMAKE_CURRENT_LIST_DIR})
-set(present_lisp ${LPS3_CORE} ${LPS3_RSX} ${LPS3_SPIRV} ${LPS3_VK} ${LPS3_PRESENT})
+set(present_lisp ${LPS3_CORE} ${LPS3_RSX} ${LPS3_SPIRV} ${LPS3_VK} ${LPS3_PRESENT} ${LPS3_PS3})
 lps3_ecl_test(present_trace ${present_lisp} ${present_t}/frame.lisp ${present_t}/trace.lisp)
 
 find_library(LPS3_VULKAN_LIB vulkan)

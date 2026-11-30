@@ -18,7 +18,7 @@ if(LPS3_ECL)
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
             "-DDISC=${LPS3_TEST_DISC}"
-            "-DINPUT=${LPS3_CORE};${LPS3_PPC};${LPS3_SPU};${LPS3_SPIRV};${LPS3_X86};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${LPS3_ISEL};${LPS3_REC};${rec_t}/disc.lisp"
+            "-DINPUT=${LPS3_CORE};${LPS3_LIB};${LPS3_PPC};${LPS3_SPU};${LPS3_SPIRV};${LPS3_X86};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${LPS3_ISEL};${LPS3_REC};${rec_t}/disc.lisp"
             -P ${rec_t}/disc.cmake)
     set_tests_properties(rec_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 600)
 endif()

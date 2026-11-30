@@ -560,16 +560,3 @@
   (when (= (host-vkp-poll) 1)
     (setf (pr-quit p) 1))
   nil)
-
-;;; ---- the RSX's event sink ------------------------------------------------------------------------
-
-(defun rsx-event (rsx kind)
-  "the RSX's events while the presenter is open: clears and draws are
-   recorded into the frame, a flip shows it"
-  (declare (type rsx rsx) (type u8 kind))
-  (let ((p *present*))
-    (when (= (pr-open p) 1)
-      (cond ((= kind +rsx-event-clear+) (present-clear p rsx))
-            ((= kind +rsx-event-draw+) (present-draw p rsx))
-            ((= kind +rsx-event-flip+) (present-flip p rsx)))))
-  nil)

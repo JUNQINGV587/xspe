@@ -41,7 +41,7 @@ set(auto_xfail ppu_float_arithmetic ppu_float_conversion sys_process methods_sce
 if(LPS3_ECL)
     set(auto_dir ${CMAKE_CURRENT_LIST_DIR})
     set(auto_bin ${CMAKE_CURRENT_BINARY_DIR}/auto)
-    set(auto_src ${LPS3_CORE} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER})
+    set(auto_src ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER})
     add_test(NAME auto_fasl
         COMMAND ${CMAKE_COMMAND} -DECL=${LPS3_ECL} -DOUT=${auto_bin}/fasl "-DINPUT=${auto_src}"
             -P ${auto_dir}/fasl.cmake)

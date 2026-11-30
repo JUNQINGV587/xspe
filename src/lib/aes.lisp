@@ -1,9 +1,8 @@
 ;;;; aes.lisp - AES-128/256 (FIPS-197) and the CBC, CTR and ECB modes over guest memory.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Every layer of PS3 content protection is AES: SELF metadata (256-bit
-;;;; CBC, then 128-bit CTR), SELF sections (128-bit CTR), the NPDRM layer
-;;;; and RAP keys (128-bit ECB/CBC), disc sectors (128-bit CBC).
+;;;; Content protection is mostly AES (the PS3's SELF metadata, sections,
+;;;; NPDRM layer and disc sectors use 128- and 256-bit CBC, CTR and ECB).
 ;;;;
 ;;;; One cipher context, held in globals: (aes-set-key ea bits) or
 ;;;; (aes-set-key-table table off bits) loads and expands a key,
@@ -16,7 +15,7 @@
 ;;;; column c. The tables are computed at compile time from their
 ;;;; definitions in GF(2^8).
 
-(in-package :sys.ps3.loader)
+(in-package :lib)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -132,7 +131,7 @@
   (dotimes (i 16) (setf (aref *aes-iv* i) 0)))
 
 (defun aes-set-iv-sector (n)
-  "the IV of disc sector N: N as a big-endian 128-bit number"
+  "the IV N as a big-endian 128-bit number (a disc sector's, say)"
   (declare (type u32 n))
   (aes-set-iv-zero)
   (dotimes (i 4) (setf (aref *aes-iv* (- 15 i)) (ldb (byte 8 (* 8 i)) n))))
@@ -165,7 +164,7 @@
 ;; whose first row is M0..M3 (each 1, 2, 3, 9, 11, 13 or 14)
 (defmacro mix-column (c coefs)
   (let ((a (loop for r below 4 collect (gensym "A"))) (base (gensym "B")))
-    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*GF~D*" m) :sys.ps3.loader) ,x))))
+    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*GF~D*" m) :lib) ,x))))
       `(let* ((,base (* 4 ,c))
               ,@(loop for v in a for r from 0 collect `(,v (aref *aes-state* (+ ,base ,r)))))
          ,@(loop for r below 4

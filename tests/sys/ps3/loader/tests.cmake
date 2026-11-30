@@ -4,7 +4,7 @@
 # Each checks itself and must print the same in ctil and ECL.
 set(ldr_tests ${CMAKE_CURRENT_LIST_DIR})
 foreach(t crypto elf self iso)
-    lps3_ecl_test(loader_${t} ${LPS3_CORE} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER}
+    lps3_ecl_test(loader_${t} ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER}
         ${ldr_tests}/check.lisp ${ldr_tests}/mkelf.lisp ${ldr_tests}/${t}.lisp)
 endforeach()
 
@@ -16,7 +16,7 @@ if(LPS3_ECL)
     add_test(NAME loader_disc
         COMMAND ${CMAKE_COMMAND} -DECL=${LPS3_ECL} "-DDISC=${LPS3_TEST_DISC}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
-            "-DINPUT=${LPS3_CORE};${LPS3_PPC};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${ldr_tests}/disc.lisp"
+            "-DINPUT=${LPS3_CORE};${LPS3_LIB};${LPS3_PPC};${LPS3_RSX};${LPS3_LV2};${LPS3_LOADER};${ldr_tests}/disc.lisp"
             -P ${ldr_tests}/disc.cmake)
     set_tests_properties(loader_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 3000)
 endif()

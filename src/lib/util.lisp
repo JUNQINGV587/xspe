@@ -1,0 +1,125 @@
+;;;; util.lisp - file format status codes, the log, the staging area, guest byte helpers.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The formats work in guest memory: files are read into a staging area
+;;;; (a range of guest addresses the guest program never uses), decrypted
+;;;; and unpacked there, and only the final segments are copied to their
+;;;; addresses. The staging area is a bump allocator, emptied by STAGE-RESET.
+
+(in-package :lib)
+
+;;; ---- status codes: 0 is success, every failure a negative code ---------------------
+
+(defconstant fmt-ok 0)
+(defconstant fmt-e-io -1)           ; a host file is missing or unreadable
+(defconstant fmt-e-format -2)       ; not the format expected / malformed
+(defconstant fmt-e-nokey -3)        ; no key: unknown revision, no license, no disc key
+(defconstant fmt-e-decrypt -4)      ; decryption gave garbage (wrong key)
+(defconstant fmt-e-inflate -5)      ; a zlib stream is corrupt
+(defconstant fmt-e-space -6)        ; the staging area or a table is full
+(defconstant fmt-e-unsupported -7)  ; a valid file this loader cannot handle yet
+(defconstant fmt-e-notfound -8)     ; no such file in the disc image
+
+;;; ---- the log -------------------------------------------------------------------------
+
+(declaim (type (unsigned-byte 8) *fmt-verbose*))
+(defparameter *fmt-verbose* 1
+  "0 quiet, 1 a summary of each step, 2 every import too")
+
+;; (say level item...): print ITEMs and a newline when *fmt-verbose* >= LEVEL.
+;; An item is a string literal, (hex x digits), (dec x), (udec x) or
+;; (text ea len), LEN guest bytes as text.
+(defmacro say (level &rest items)
+  `(when (>= *fmt-verbose* ,level)
+     ,@(mapcar (lambda (i)
+                 ;; items by name: SAY is used from other packages
+                 (cond ((stringp i) `(host-write-string ,i))
+                       ((string= (car i) "HEX") `(host-write-hex ,(second i) ,(third i)))
+                       ((string= (car i) "DEC") `(host-write-dec ,(second i)))
+                       ((string= (car i) "UDEC") `(host-write-udec ,(second i)))
+                       ((string= (car i) "TEXT") `(host-write-bytes ,(second i) ,(third i)))
+                       (t (error "bad SAY item ~S" i))))
+               items)
+     (host-newline)))
+
+;;; ---- the staging area ------------------------------------------------------------------
+
+(defconstant stage-base #x60000000)
+(defconstant stage-size #x20000000)    ; 512 MiB
+
+(declaim (type u32 *stage-top*))
+(defparameter *stage-top* stage-base)
+
+(defun stage-reset () (setq *stage-top* stage-base))
+
+(defun stage-alloc (n)
+  "-> the guest address of N fresh bytes, 64-byte aligned, or 0 when full"
+  (declare (type u32 n))
+  (let ((ea *stage-top*) (end (+ *stage-top* (* 64 (ceiling n 64)))))
+    (if (> end (+ stage-base stage-size))
+        0
+        (progn (setq *stage-top* end) ea))))
+
+;;; ---- guest bytes ------------------------------------------------------------------------
+
+(defun cstr-len (ea max)
+  "the length of the NUL-terminated string at EA, at most MAX"
+  (declare (type u32 ea max))
+  (let ((n 0))
+    (declare (type u32 n))
+    (loop while (and (< n max) (/= (mem-read 8 (+ ea n)) 0)) do (setq n (+ n 1)))
+    n))
+
+(defun guest-zero (ea n)
+  (declare (type u32 ea) (type u64 n))
+  (dotimes (i n) (mem-write 8 (+ ea i) 0)))
+
+(defun guest-move (dst src n)
+  "copy N bytes from SRC to DST (the ranges do not overlap)"
+  (declare (type u32 dst src) (type u64 n))
+  (let ((i 0))
+    (declare (type u64 i))
+    (loop while (< (+ i 8) n) do
+      (mem-write 64 (+ dst i) (mem-read 64 (+ src i)))
+      (setq i (+ i 8)))
+    (loop while (< i n) do
+      (mem-write 8 (+ dst i) (mem-read 8 (+ src i)))
+      (setq i (+ i 1)))))
+
+;; little-endian reads (ISO 9660 keeps both orders, other formats only LE fields)
+(defun le16 (ea) (declare (type u32 ea)) (bswap 16 (mem-read 16 ea)))
+(defun le32 (ea) (declare (type u32 ea)) (bswap 32 (mem-read 32 ea)))
+
+;; T when the bytes at EA are those of the string literal S
+(defmacro bytes= (ea s)
+  (let ((e (gensym "EA")))
+    `(let ((,e ,ea))
+       (and ,@(loop for c across s for k from 0
+                    collect `(= (mem-read 8 (+ ,e ,k)) ,(char-code c)))))))
+
+;; store the string literal S (no NUL) at EA -> its length
+(defmacro put-literal (ea s)
+  (let ((e (gensym "EA")))
+    `(let ((,e ,ea))
+       ,@(loop for c across s for k from 0
+               collect `(mem-write 8 (+ ,e ,k) ,(char-code c)))
+       ,(length s))))
+
+;; the ASCII byte C in upper case
+(defun upcase8 (c)
+  (declare (type u8 c))
+  (if (and (>= c 97) (<= c 122)) (- c 32) c))
+
+;; T when the N bytes at A and B are equal ignoring ASCII case
+(defun bytes-equal-ci (a b n)
+  (declare (type u32 a b n))
+  (dotimes (i n t)
+    (unless (= (upcase8 (mem-read 8 (+ a i))) (upcase8 (mem-read 8 (+ b i))))
+      (return nil))))
+
+;; copy N bytes of a compile-time table (a (simple-array u8 (*))) from
+;; offset OFF to guest memory at EA
+(defmacro put-table (ea table off n)
+  (let ((e (gensym "EA")) (o (gensym "OFF")) (i (gensym "I")))
+    `(let ((,e ,ea) (,o ,off))
+       (dotimes (,i ,n) (mem-write 8 (+ ,e ,i) (aref ,table (+ ,o ,i)))))))
