@@ -61,6 +61,15 @@
       (setf (gethash guest *app-files*) t)
       (setf (gethash guest lps3.hle::*ref-fs-files*) (file-octets f)))))
 
+;; LPS3_TRACE=1: every syscall with r3..r6 and its result, on stdout
+(when (ext:getenv "LPS3_TRACE")
+  (let ((sc (fdefinition 'lps3.hle::lv2-syscall)))
+    (setf (fdefinition 'lps3.hle::lv2-syscall)
+          (lambda (cpu)
+            (let ((g (ppu-gpr cpu)))
+              (format t "sc ~D (~X ~X ~X ~X)" (aref g 11) (aref g 3) (aref g 4) (aref g 5) (aref g 6))
+              (prog1 (funcall sc cpu) (format t " -> ~X~%" (aref g 3))))))))
+
 (let ((total 0) (max (parse-integer (or (ext:getenv "LPS3_STEPS") "200000000"))))
   (loop
     (incf total (sched-run *cpu* (- max total)))

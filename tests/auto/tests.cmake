@@ -26,8 +26,18 @@ set(auto_tests
     rsx/methods_pfifo_puller:file
     rsx/methods_sce_driver:file)
 # Known failures: registered WILL_FAIL, so a fix shows as a failure to remove
-# from this list.
-set(auto_xfail)
+# from this list. What is left in them is not the emulated machine's to give:
+#  - ppu_float_arithmetic, ppu_float_conversion: a single result is printed
+#    as a u64 (*(uint64_t*)&float), whose low word is whatever the stack
+#    held: on the PS3, words the firmware's PRX code left there (strings
+#    such as "prx\0") and the console's stack addresses. Every other
+#    difference is gone.
+#  - sys_process: _sys_process_get_paramsfo of a process with no PARAM.SFO
+#    (64 undocumented bytes on the console), and an fs descriptor object
+#    that LV2 still counts after fclose.
+#  - methods_sce_driver: four flip-flags reads where the console's vblank
+#    on head 1 raced the test and cleared the queued bit (timing).
+set(auto_xfail ppu_float_arithmetic ppu_float_conversion sys_process methods_sce_driver)
 if(LPS3_ECL)
     set(auto_dir ${CMAKE_CURRENT_LIST_DIR})
     set(auto_bin ${CMAKE_CURRENT_BINARY_DIR}/auto)
