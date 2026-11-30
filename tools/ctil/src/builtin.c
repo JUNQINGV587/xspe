@@ -1556,6 +1556,16 @@ DEF(p_struct_set)
 	return A3;
 }
 
+/* (%slot-offset 'type 'slot) / (%entry-address 'name): host facts only the
+ * lowered C knows (a slot's byte offset, an entry's address); the evaluator,
+ * which runs no host code, answers 0, as the ECL reference does */
+DEF(p_host_fact)
+{
+	(void)args;
+	(void)form;
+	return mk_int64(0);
+}
+
 DEF(p_struct_typep)
 {
 	/* (%struct-typep obj type) */
@@ -2445,6 +2455,8 @@ void builtins_init(void)
 	defprim("%STRUCT-REF", p_struct_ref, 3, 3);
 	defprim("%STRUCT-SET", p_struct_set, 4, 4);
 	defprim("%STRUCT-TYPEP", p_struct_typep, 2, 2);
+	defprim("%SLOT-OFFSET", p_host_fact, 2, 2);
+	defprim("%ENTRY-ADDRESS", p_host_fact, 1, 1);
 	defprim("%STRUCT-TYPE", p_struct_type, 1, 1);
 	defprim("%COPY-STRUCT", p_copy_struct, 1, 1);
 	defprim("MAKE-STRING-OUTPUT-STREAM", p_make_string_output_stream, 0, 0);

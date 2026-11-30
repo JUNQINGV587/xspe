@@ -27,4 +27,6 @@
     #:isa-endian #:isa-fields-of #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
     #:isa-state #:isa-width #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
     #:mem-write #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
-    #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap))
+    #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap
+    ;; host facts for code that writes machine code (native.lisp)
+    #:slot-offset #:entry-address))
