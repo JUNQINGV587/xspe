@@ -38,6 +38,23 @@ set(LPS3_CORE ${LPS3_LISP})
 # LPS3_MACHINE_AREAS (its system, src/sys/<machine>/...)
 include(${CMAKE_CURRENT_LIST_DIR}/sys/${LPS3_MACHINE}/machine.cmake)
 
+# LPS3_<ISA>: every ISA's own files (src/isa/<isa>/files.cmake), whether or
+# not the build gives it a role: tests load an ISA outside the build's roles
+# (the x86 tests in a build for another host, a new ISA's tests in every
+# build). LPS3_ISAS lists them. Only the ISAs with a role go into LPS3_LISP.
+file(GLOB lps3_isa_dirs RELATIVE ${CMAKE_CURRENT_LIST_DIR}/isa ${CMAKE_CURRENT_LIST_DIR}/isa/*/files.cmake)
+set(LPS3_ISAS)
+set(lps3_lisp_saved ${LPS3_LISP})
+foreach(f ${lps3_isa_dirs})
+    get_filename_component(isa ${f} DIRECTORY)
+    list(APPEND LPS3_ISAS ${isa})
+    set(LPS3_LISP)
+    include(${CMAKE_CURRENT_LIST_DIR}/isa/${isa}/files.cmake)
+    string(TOUPPER ${isa} ISA)
+    set(LPS3_${ISA} ${LPS3_LISP})
+endforeach()
+set(LPS3_LISP ${lps3_lisp_saved})
+
 # LPS3_<AREA>: the files one area adds (tests load core + their area + its
 # dependencies only, see tests/<area>/tests.cmake). Guests and hosts are
 # roles of a build: every ISA lives in src/isa/<isa>, whichever it plays.
@@ -49,16 +66,44 @@ list(REMOVE_DUPLICATES lps3_areas)
 # isel before the presenter: the presenter runs the shader translator (isel/rsxspvt.lisp)
 list(APPEND lps3_areas isel present sys/${LPS3_MACHINE} ${LPS3_MACHINE_AREAS} rec run)
 foreach(area ${lps3_areas})
-    if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
+    get_filename_component(name ${area} NAME)
+    string(TOUPPER ${name} AREA)
+    if(area MATCHES "^isa/")
+        list(APPEND LPS3_LISP ${LPS3_${AREA}})
+    elseif(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(before ${LPS3_LISP})
         include(${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(added ${LPS3_LISP})
         list(REMOVE_ITEM added ${before})
-        get_filename_component(name ${area} NAME)
-        string(TOUPPER ${name} AREA)
         set(LPS3_${AREA} ${added})
     endif()
 endforeach()
+
+# What the CPU host lacks of what a build needs from it (docs/isa.md, "As
+# a host"): a host ISA may be described before it is complete. The build
+# then still configures, the description and its tests still run, but the
+# parts that need what is missing (the emulator binary) are left out, with
+# this list as the reason.
+set(LPS3_HOST_MISSING)
+file(GLOB lps3_host_costs ${CMAKE_CURRENT_LIST_DIR}/isa/${LPS3_HOST}/cost/*.lisp)
+if(NOT lps3_host_costs)
+    list(APPEND LPS3_HOST_MISSING "a cost model (src/isa/${LPS3_HOST}/cost/<model>.lisp, docs/cost.md)")
+endif()
+if(NOT lps3_isel_host_pairs)
+    list(APPEND LPS3_HOST_MISSING
+        "an isel pair for a guest of ${LPS3_MACHINE} (src/isel/<guest>${LPS3_HOST}.lisp: ${LPS3_GUESTS}; docs/isel.md)")
+endif()
+if(NOT LPS3_REC)
+    list(APPEND LPS3_HOST_MISSING
+        "a recompiler (src/rec/${LPS3_HOST}*.lisp, its host layer, and src/rec/<guest>${LPS3_HOST}{m,}.lisp; docs/rec.md)")
+endif()
+get_property(lps3_host_reported GLOBAL PROPERTY LPS3_HOST_REPORTED)
+if(LPS3_HOST_MISSING AND NOT lps3_host_reported)
+    set_property(GLOBAL PROPERTY LPS3_HOST_REPORTED TRUE)
+    list(JOIN LPS3_HOST_MISSING "\n  - " lps3_missing_text)
+    message(WARNING "LPS3_HOST=${LPS3_HOST} is not a complete CPU host yet; it lacks\n  - ${lps3_missing_text}\n"
+        "The emulator binary is not built; the descriptions and their tests are. See docs/isa.md.")
+endif()
 
 # the machine's entry for the emulator binary (src/CMakeLists.txt): loaded
 # after everything else, and only by the binary
