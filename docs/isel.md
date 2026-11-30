@@ -82,33 +82,57 @@ whatever they leave different becomes unknown, which is harmless for flags
 the guest never reads.
 
 `x86sel.lisp` uses that on both sides. A PPU instruction that writes exactly
-one GPR gives the expression to cover. An x86-64 form with one 64- or 32-bit
-GPR result and GPR or immediate inputs, run on the selected CPU model and
-priced by it, gives a tile. Every value is a register value, so results are
-`(wrap 64 ...)` and 32-bit operands are `(wrap 32 v)`. A register input
-binds a subtree only when that subtree is a 64-bit value, or when the tile
-uses the input only modulo 2^64. An immediate binds only a constant whose
-range provably fits it. A normalising simplifier (`simp`) and a few
-`defrewrite` identities (`~a + b + 1 = b - a`, `~a + 1 = -a`) make equal
-values look equal. `tests/isel/ppu.lisp` checks every covering against the
-PPU instruction on random inputs. Today 21 of the 62 single-result PPU
-instructions are covered and verified (znver4 prices):
+one GPR, or guest memory and nothing else, gives the expression to cover. An
+x86-64 form with one 64- or 32-bit GPR result (or a memory destination) and
+GPR or immediate inputs, run on the selected CPU model and priced by it,
+gives a tile. Every value is a register value, so results are `(wrap 64 ...)`
+and narrower operands are `(wrap w v)`. A register input binds a subtree only
+when that subtree is a 64-bit value, or when the tile uses the input only
+modulo 2^64. An immediate binds a constant whose range provably fits it, or
+any value when the tile uses it only modulo 2^w (its low w bits). A constant
+in a register costs its `MOV r64, imm64`. A normalising simplifier (`simp`:
+modular wraps, bit permutations read as the operand or its `bswap`, a byte
+swap undone) and a few `defrewrite` identities (`~a + b + 1 = b - a`,
+`~a + 1 = -a`) make equal values look equal. Weakly ordered stores (MOVNTI,
+MOVDIRI) are never selected: the semantics do not model ordering.
+
+**Memory.** The unix resolute maps guest memory flat at a base (`r9` in
+recompiled code, [rec.md](rec.md)), and the host is little-endian, so a guest
+access of n bits at `a` is the host's at `[base + (wrap 32 a)]`, byte-swapped:
+`guest-memory-model` writes `(mem-read 32 a)` as `(bswap 32 (x86-mem 32 (wrap
+32 a)))` and `(mem-write ...)` as `(x86-store ...)`. Each form whose r/m may be
+memory also gives a memory tile: a load (the operand's value is `(x86-mem w
+addr)`) or a store (the tile's result is the effect `(x86-store w addr v)`),
+the address a register operand holding a 32-bit value. The SDM's MOVBE reads
+as `(bswap 32 (x86-mem 32 addr))`, so lwz is ADD r32 (the address) and MOVBE.
+
+`ppu-guards` finds the field tests a covering depends on, by changing each
+assumption in turn (`(= rc 0)`, `(/= ra 0)`); the recompiler emits a plan
+only when they hold. `tests/isel/ppu.lisp` checks every covering against the
+PPU instruction on random inputs (a load reads random bytes; a store must
+write the same bytes). Today 45 of the 72 PPU instructions with one GPR
+result, or a store, are covered and verified (znver4 prices):
 
 | PPU | x86-64 |
 |---|---|
 | add, addi, addis, subf, neg | ADD r64/imm32, SUB, NEG |
-| mulld, mulli, mullw | IMUL (mullw: MOVSXD both inputs, IMUL) |
-| and, or, xor, ori, oris, xori, xoris | the logic forms |
+| mulld, mulli, mullw | IMUL (mulli: IMUL r64, r/m64, imm32; mullw: MOVSXD both inputs, IMUL) |
+| and, or, xor, ori, oris, xori, xoris | the logic forms (ori/xori: the imm32 forms) |
 | nand, nor, eqv, andc, orc | NOT + the logic forms |
-| extsw | MOVSXD |
+| extsb, extsh, extsw | MOVSX, MOVSXD |
+| lbz, lbzx, lwz, lwzx, ld, ldx, lwa, lwax | ADD r32 + MOVZX / MOVBE (+ MOVSXD) |
+| stb, stbx, sth, sthx, stw, stwx, std, stdx | ADD r32 + MOV r/m8 / MOVBE |
+| lhbrx, lwbrx, ldbrx, sthbrx, stwbrx, stdbrx | ADD r32 + MOVZX / MOV |
+
+The plans become run-time emitters in the PPU recompiler, `src/rec`
+([rec.md](rec.md)).
 
 Next:
 
-* memory operands (loads and stores, big-endian: MOVBE / BSWAP), and
-  instructions with several results (CR0, XER, update forms);
+* lhz/lha (a 16-bit byte swap into a 64-bit register), instructions with
+  several results (CR0, XER, update forms), compares and branches (flags as
+  tile operands);
 * rotates and masks (rlwinm and friends call PPU helper functions the
   matcher cannot see into yet), shifts whose counts reach the width,
   high multiplies, divisions;
-* emitters generated from the plans (C that writes x86-64 or SPIR-V bytes at
-  run time), with register allocation;
 * RSX → Vulkan through the same machinery.

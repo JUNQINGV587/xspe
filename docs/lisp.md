@@ -47,6 +47,7 @@ operations. One meaning gets one spelling.
 | `vec.lisp` | `v128`, `lane`, `set-lane`, `vlanes`, `vmap`, `vsplat`: lanes numbered big-endian, lane 0 most significant |
 | `mem.lisp` | `mem-read`, `mem-write` (big-endian guest main memory, a host interface) |
 | `host.lisp` | `defhost`, `define-entry` |
+| `native.lisp` | `slot-offset`, `entry-address`: a C struct slot's offset and an entry's address, for code that writes machine code (0 in a Lisp, which runs none) |
 | `isa.lisp` | `defisa`, `definsn`, `define-executor`, `define-decoder`, `isa-encode`, `isa-fields-of` |
 | `gfx.lisp` | the abstract graphics state: `defgfxstate`, `defgfxenum`, `gs`, `gfx-draw`, `gfx-clear` (RSX and Vulkan) |
 | `cost.lisp` | cost models (compile time, not semantics): `defcostmodel`, `cost-class-entry`, `cost-units`, `*cost-cpu*`, `*cost-gpu*` ([cost.md](cost.md)) |

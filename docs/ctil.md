@@ -82,6 +82,10 @@ specialised for the types of its arguments.
 * The types of `let` variables and `block` results grow to a fixpoint. A
   variable that keeps growing is widened to 64 (or 128) bits and frozen.
   Expansions are memoised per form, so each pass sees the same forms.
+* `(%slot-offset 'type 'slot)` lowers to `offsetof()` of the slot in the C
+  struct, `(%entry-address 'name)` to the address of an entry's C function
+  (entry prototypes come before every function); the evaluator gives 0. Use
+  them through `slot-offset` and `entry-address` (`src/core/native.lisp`).
 * `&optional`/`&key` are resolved at the call site. A function whose value
   is always `nil` becomes `void`.
 * Not yet: multiple values, closures as values, `flet`/`labels`, special
