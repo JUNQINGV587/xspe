@@ -23,7 +23,13 @@ endforeach()
 list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defmips.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/opcodes.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp)
+# the R3000A's own: its coprocessor 0 (the PS1's) and its coprocessor 2, the GTE
+if(r3000a IN_LIST LPS3_MIPS_MODELS)
+    list(APPEND LPS3_LISP
+        ${CMAKE_CURRENT_LIST_DIR}/cop0r3k.lisp)
+endif()
+list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)

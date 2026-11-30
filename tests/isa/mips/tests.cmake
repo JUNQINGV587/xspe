@@ -24,4 +24,6 @@ if(r3000a IN_LIST LPS3_MIPS_MODELS)
     # the load delay slot: evaluated and lowered
     lps3_eval_test(mips_delay ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/delay.lisp ${mips_t}/run.lisp)
     lps3_lower_test(mips_delay ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/delay.lisp)
+    # coprocessor 0: exceptions, interrupts
+    lps3_eval_test(mips_cop0 ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/cop0.lisp)
 endif()

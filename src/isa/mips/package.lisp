@@ -20,5 +20,8 @@
     #:defmipsenc #:defmips #:mips-encoding #:mips-encodings
     ;; the guest role (exec.lisp, asm.lisp), per model: r3000a-step, r5900-run ...
     #:mips-fetch #:mips-assemble #:mips-load-program #:mips-reset
+    ;; the R3000A's coprocessor 0 (cop0r3k.lisp): exceptions and interrupts
+    #:+exc-interrupt+ #:r3000a-exc-code #:r3000a-take-exception #:r3000a-interrupt
+    #:r3000a-interrupt-pending-p #:r3000a-sys-step #:r3000a-sys-run #:r3000a-reset
     ;; the host role (enc.lisp)
     #:mips-emit32 #:mips-encoder-name))

@@ -11,8 +11,10 @@
 ;; $8,4($9)" "lwl $10,3($11)" "lwr $12,0($13)" "sb $14,1($15)" "sh
 ;; $16,-4($17)" "swl $18,7($19)" "swr $20,4($21)" "blez $2,-8" "bgtz $3,16"
 ;; "bltz $4,-4" "bgez $5,8" "bltzal $6,12" "bgezal $7,-12" "jalr $31,$8"
-;; "jalr $9,$10" "syscall 0x12345" "break 7" (the "div $zero" form is the
-;; bare instruction, without the assembler's divide-by-zero check)
+;; "jalr $9,$10" "syscall 0x12345" "break 7" "mfc0 $2,$12" "mtc0 $3,$13"
+;; (the "div $zero" form is the bare instruction, without the assembler's
+;; divide-by-zero check). LLVM has no rfe: its word is [PSXSPX]'s ("CPU
+;; Opcode Encoding": "010000|1|0000|...|010000 COP0 10h ;=RFE").
 (defparameter *llvm-words1*
   '((addi 3 4 -5 #x2083fffb) (sub 5 6 7 #x00c72822) (xori 8 9 #xbeef #x3928beef)
     (srl 10 11 7 #x000b51c2) (sra 12 13 31 #x000d67c3) (sllv 14 15 16 #x020f7004)
@@ -25,7 +27,8 @@
     (swl 18 7 19 #xaa720007) (swr 20 4 21 #xbab40004) (blez 2 -8 #x1840fffe)
     (bgtz 3 16 #x1c600004) (bltz 4 -4 #x0480ffff) (bgez 5 8 #x04a10002)
     (bltzal 6 12 #x04d00003) (bgezal 7 -12 #x04f1fffd) (jalr 31 8 #x0100f809)
-    (jalr 9 10 #x01404809) (syscall #x12345 #x0048d14c) (break 7 0 #x0007000d)))
+    (jalr 9 10 #x01404809) (syscall #x12345 #x0048d14c) (break 7 0 #x0007000d)
+    (mfc0 2 12 #x40026000) (mtc0 3 13 #x40836800) (rfe #x42000010)))
 
 (dolist (m (mips-models))
   (let ((isa (mips-model-isa m)) (decode (intern (format nil "~A-DECODE" m) :isa.mips))
