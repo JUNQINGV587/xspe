@@ -68,9 +68,12 @@
     (loop
       (when (or end (>= n +rec-max-insns+)) (return))
       (let ((insn (mem-read 32 (+ pc (* 4 n)))))
-        (rec-native insn nil)
-        (setq end (rec-ends-block-p insn))
-        (setq n (+ n 1))))
+        (if (and (> n 0) (rec-hook-p insn))
+            (setq end t)                ; a hook starts its own block
+            (progn
+              (rec-native insn nil)
+              (setq end (rec-ends-block-p insn))
+              (setq n (+ n 1))))))
     (rec-choose-hot)
     ;; pass 2: the code
     (let ((entry (rec-emit-prologue)))
@@ -100,6 +103,19 @@
         slot
         (rec-translate pc))))
 
+(defun rec-run-one (cpu stop max)
+  "run the block at pc, or one instruction when the block would pass STOP
+   or MAX (> 0) -> the instructions run"
+  (declare (type ppu cpu) (type u64 stop) (type u32 max))
+  (let* ((pc (ppu-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+    (if (and (<= len max) (not (and (> stop pc) (< stop (+ pc (* 4 len))))))
+        (progn
+          (setq *rec-entered* (+ *rec-entered* 1))
+          (host-code-run (aref *rec-entry* slot) cpu))
+        (progn
+          (ppu-step cpu)
+          1))))
+
 (defun rec-run (cpu stop max)
   "ppu-run's contract, with recompiled blocks"
   (declare (type ppu cpu) (type u64 stop) (type u32 max))
@@ -107,15 +123,7 @@
     (declare (type u32 n))
     (loop
       (when (or (= (ppu-pc cpu) stop) (/= (ppu-exc cpu) 0) (>= n max)) (return n))
-      (let* ((pc (ppu-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
-        (if (and (<= len (- max n))
-                 (not (and (> stop pc) (< stop (+ pc (* 4 len))))))
-            (progn
-              (setq *rec-entered* (+ *rec-entered* 1))
-              (setq n (+ n (host-code-run (aref *rec-entry* slot) cpu))))
-            (progn
-              (ppu-step cpu)
-              (setq n (+ n 1))))))))
+      (setq n (+ n (rec-run-one cpu stop (- max n)))))))
 
 ;; the reference of host-code-run (hosts.lisp): what the block's code does,
 ;; by the interpreter, for a Lisp that cannot run machine code

@@ -7,7 +7,7 @@
     ;; the host register map (regmap.lisp)
     #:*rec-regmap* #:rec-reg
     ;; the run loop (run.lisp): a drop-in for ppu-run
-    #:rec-run #:rec-reset #:rec-step #:rec-translate
+    #:rec-run #:rec-run-one #:rec-reset #:rec-step #:rec-translate
     #:*rec-blocks* #:*rec-native* #:*rec-fallback* #:*rec-entered*
     ;; the emitters made from the isel plans (gen.lisp)
-    #:rec-native #:rec-ends-block-p #:rec-covered-names))
+    #:rec-native #:rec-ends-block-p #:rec-hook-p #:rec-covered-names))

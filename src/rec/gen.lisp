@@ -120,19 +120,25 @@
                    t)
                  nil))))))
 
-  (defun ppu-ends-block-p (insn)
-    "does INSN (may) change the flow of control: write npc, or call the
-     HLE's hooks (sc, an HLE thunk)? Ending blocks there is only a matter of
-     not translating dead code: any instruction that branches leaves the
-     block at run time"
+  (defun ppu-hook-p (insn)
+    "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
+     in a block: a run loop that dispatches them itself (the loader's) then
+     sees each one before it runs a block"
     (let ((hooks (list (find-symbol "LV2-SYSCALL" :lps3.ppu) (find-symbol "HLE-TRAP" :lps3.ppu))))
       (some (lambda (w)
               (let ((k (car w)))
-                (and (consp k)
-                     (or (and (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))
-                         (and (eq (car k) :effect) (member (second k) hooks))))))
-            (ppu-writes insn)))))
+                (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
+            (ppu-writes insn))))
 
+  (defun ppu-ends-block-p (insn)
+    "does INSN (may) change the flow of control: write npc, or call the HLE?
+     Ending blocks there only avoids translating dead code: any instruction
+     that branches leaves the block at run time"
+    (or (ppu-hook-p insn)
+        (some (lambda (w)
+                (let ((k (car w)))
+                  (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
+              (ppu-writes insn)))))
 
 (defmacro define-ppu-emitters ()
   (let ((defs nil) (cases nil) (names nil))
@@ -145,7 +151,8 @@
             (push (gen-emitter fn insn plan dest guards) defs)
             (push `(,(insn-index insn) (,fn insn emit)) cases)
             (push name names)))))
-    (let ((enders (loop for i in (isa-insn-list 'ppu) when (ppu-ends-block-p i) collect (insn-index i))))
+    (let ((enders (loop for i in (isa-insn-list 'ppu) when (ppu-ends-block-p i) collect (insn-index i)))
+          (hooks (loop for i in (isa-insn-list 'ppu) when (ppu-hook-p i) collect (insn-index i))))
       `(progn
          ,@(nreverse defs)
          (defun rec-native (insn emit)
@@ -158,6 +165,9 @@
          (defun rec-ends-block-p (insn)
            (declare (type u32 insn))
            (case (ppu-decode insn) (,enders t) (t nil)))
+         (defun rec-hook-p (insn)
+           (declare (type u32 insn))
+           (case (ppu-decode insn) (,hooks t) (t nil)))
          (eval-when (:compile-toplevel :load-toplevel :execute)
            (defun rec-covered-names () ',(reverse names)))))))
 

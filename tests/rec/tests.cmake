@@ -11,3 +11,22 @@ if(LPS3_ECL)
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=rec_diff
             "-DINPUT=${rec_lisp};${rec_t}/diff.lisp" -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
 endif()
+
+# the real disc (tests/loader/tests.cmake's LPS3_TEST_DISC), compiled, both ways
+if(LPS3_ECL)
+    add_test(NAME rec_disc
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DTEST=${rec_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
+            "-DDISC=${LPS3_TEST_DISC}"
+            "-DINPUT=${LPS3_CORE};${LPS3_PPU};${LPS3_SPU};${LPS3_SPIRV};${LPS3_X86};${LPS3_HLE};${LPS3_LOADER};${LPS3_ISEL};${LPS3_REC};${rec_t}/disc.lisp"
+            -P ${rec_t}/disc.cmake)
+    set_tests_properties(rec_disc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 600)
+endif()
+
+# the speed of recompiled code against the interpreter's (prints, compares nothing with ECL)
+if(LPS3_ECL)
+    add_test(NAME rec_bench
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench
+            "-DINPUT=${rec_lisp};${rec_t}/bench.lisp" -P ${rec_t}/bench.cmake)
+endif()

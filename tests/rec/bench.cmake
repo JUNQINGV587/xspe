@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Lower bench.lisp, compile it, run it: print its times, fail on "DIFFER".
+# cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DINPUT="a;b" -P bench.cmake
+file(MAKE_DIRECTORY ${OUT})
+execute_process(COMMAND ${CTIL} --emit ${OUT}/rec_bench.c ${INPUT} ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ctil --emit failed: ${err}")
+endif()
+execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
+        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable
+        -I${RT}/common -I${RT}/unix ${OUT}/rec_bench.c ${RT}/unix/unix.c -lm -o ${OUT}/rec_bench
+    ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "compiling the generated C failed: ${err}")
+endif()
+execute_process(COMMAND ${OUT}/rec_bench OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+message("${out}")
+if(NOT rc EQUAL 0 OR out MATCHES "DIFFER")
+    message(FATAL_ERROR "the benchmark failed (${rc}): ${err}")
+endif()
