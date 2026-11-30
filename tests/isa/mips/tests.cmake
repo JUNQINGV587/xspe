@@ -30,21 +30,31 @@ if(r3000a IN_LIST LPS3_MIPS_MODELS)
     lps3_eval_test(mips_gte ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/gte.lisp)
 endif()
 
-# The GTE against an independent implementation: xps1emu's gte.c (the PS1
-# emulator of xpos, derived from psxe), built on the host from
-# LPS3_XPS1EMU_DIR by gtecases.cmake, which writes random cases that
-# gtediff.lisp runs through the description, evaluated and lowered. Skipped
-# when the directory has no gte.c.
+# The GTE and the R3000A against an independent implementation: xps1emu (the
+# PS1 emulator of xpos, its core derived from psxe), whose gte.c and cpu.c
+# refcases.cmake builds on the host from LPS3_XPS1EMU_DIR into the case
+# generators gtediff.c (random GTE commands) and cpudiff.c (random programs
+# on its interpreter). gtediff.lisp and cpudiff.lisp run the cases through
+# the description and compare, evaluated and lowered. Skipped when the
+# directory has no gte.c.
 set(LPS3_XPS1EMU_DIR $ENV{HOME}/xpos/src/bin/xps1emu CACHE PATH
-    "xps1emu's sources (gte.c), the GTE reference of the test mips_gtediff")
+    "xps1emu's sources (gte.c, cpu.c), the reference of the tests mips_gtediff and mips_cpudiff")
 if(r3000a IN_LIST LPS3_MIPS_MODELS AND EXISTS ${LPS3_XPS1EMU_DIR}/gte.c)
-    set(mips_gtecases ${CMAKE_CURRENT_BINARY_DIR}/mips/gtecases.lisp)
-    add_test(NAME mips_gtediff_cases
-        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${LPS3_XPS1EMU_DIR}
-            -DSRC=${mips_t}/gtediff.c -DOUT=${mips_gtecases} -DN=2000 -DSEED=1
-            -P ${mips_t}/gtecases.cmake)
-    set_tests_properties(mips_gtediff_cases PROPERTIES FIXTURES_SETUP mips_gtecases)
-    lps3_eval_test(mips_gtediff ${LPS3_CORE} ${LPS3_MIPS} ${mips_gtecases} ${mips_t}/gtediff.lisp ${mips_t}/run.lisp)
-    lps3_lower_test(mips_gtediff ${LPS3_CORE} ${LPS3_MIPS} ${mips_gtecases} ${mips_t}/gtediff.lisp)
-    set_tests_properties(mips_gtediff lower_mips_gtediff PROPERTIES FIXTURES_REQUIRED mips_gtecases)
+    foreach(t gte cpu)
+        set(cases ${CMAKE_CURRENT_BINARY_DIR}/mips/${t}cases.lisp)
+        if(t STREQUAL gte)
+            set(srcs ${mips_t}/gtediff.c)
+            set(args 2000 1)                    # cases, seed
+        else()
+            set(srcs ${mips_t}/cpudiff.c ${LPS3_XPS1EMU_DIR}/cpu.c ${LPS3_XPS1EMU_DIR}/gte.c)
+            set(args 600 100 1)                 # programs, steps, seed
+        endif()
+        add_test(NAME mips_${t}diff_cases
+            COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${LPS3_XPS1EMU_DIR}
+                "-DSRCS=${srcs}" "-DARGS=${args}" -DOUT=${cases} -P ${mips_t}/refcases.cmake)
+        set_tests_properties(mips_${t}diff_cases PROPERTIES FIXTURES_SETUP mips_${t}cases)
+        lps3_eval_test(mips_${t}diff ${LPS3_CORE} ${LPS3_MIPS} ${cases} ${mips_t}/${t}diff.lisp ${mips_t}/run.lisp)
+        lps3_lower_test(mips_${t}diff ${LPS3_CORE} ${LPS3_MIPS} ${cases} ${mips_t}/${t}diff.lisp)
+        set_tests_properties(mips_${t}diff lower_mips_${t}diff PROPERTIES FIXTURES_REQUIRED mips_${t}cases)
+    endforeach()
 endif()

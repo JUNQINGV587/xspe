@@ -27,7 +27,9 @@
  * usage: gtediff N SEED > gtecases.lisp
  */
 
+#ifndef PSX_GTE_EXACT
 #define PSX_GTE_EXACT 1
+#endif
 #include "gte.c"
 
 #include <stdio.h>
