@@ -227,62 +227,11 @@
 (define-rsx-enum polygon-mode (point #x1B00) (line #x1B01) (fill #x1B02))
 (define-rsx-enum shade-model (flat #x1D00) (smooth #x1D01))
 
-;;; ---- RSX formats -> VkFormat -------------------------------------------------------------------------
+;;; ---- RSX formats ---------------------------------------------------------------------------------
 
-;; The abstract state's formats are VkFormat values for now (gfx.lisp).
-;; Each table lists (rsx-key vk-name vk-value); a test checks the values
-;; against the Vulkan registry. A key without a Vulkan format maps to 0.
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *rsx-vk-formats* nil "((function (key name value) ...) ...)"))
-
-(defmacro define-rsx-vk-formats (fn doc &rest rows)
-  `(progn
-     (eval-when (:compile-toplevel :load-toplevel :execute)
-       (setq *rsx-vk-formats* (cons '(,fn ,@rows) (remove ',fn *rsx-vk-formats* :key #'car))))
-     (defun ,fn (key)
-       ,doc
-       (declare (type u32 key))
-       (case key ,@(mapcar (lambda (r) `(,(first r) ,(third r))) rows) (otherwise 0)))))
-
-(define-rsx-vk-formats rsx-color-vk-format
-  "the VkFormat of a CELL_GCM_SURFACE_ colour format"
-  (1 "VK_FORMAT_A1R5G5B5_UNORM_PACK16" 8)               ; X1R5G5B5_Z1R5G5B5
-  (2 "VK_FORMAT_A1R5G5B5_UNORM_PACK16" 8)               ; X1R5G5B5_O1R5G5B5
-  (3 "VK_FORMAT_R5G6B5_UNORM_PACK16" 4)
-  (4 "VK_FORMAT_B8G8R8A8_UNORM" 44)                     ; X8R8G8B8_Z8R8G8B8
-  (5 "VK_FORMAT_B8G8R8A8_UNORM" 44)                     ; X8R8G8B8_O8R8G8B8
-  (8 "VK_FORMAT_B8G8R8A8_UNORM" 44)                     ; A8R8G8B8
-  (9 "VK_FORMAT_R8_UNORM" 9)                            ; B8
-  (10 "VK_FORMAT_R8G8_UNORM" 16)                        ; G8B8
-  (11 "VK_FORMAT_R16G16B16A16_SFLOAT" 97)               ; F_W16Z16Y16X16
-  (12 "VK_FORMAT_R32G32B32A32_SFLOAT" 109)              ; F_W32Z32Y32X32
-  (13 "VK_FORMAT_R32_SFLOAT" 100)                       ; F_X32
-  (14 "VK_FORMAT_R8G8B8A8_UNORM" 37)                    ; X8B8G8R8_Z8B8G8R8
-  (15 "VK_FORMAT_R8G8B8A8_UNORM" 37)                    ; X8B8G8R8_O8B8G8R8
-  (16 "VK_FORMAT_R8G8B8A8_UNORM" 37))                   ; A8B8G8R8
-
-(define-rsx-vk-formats rsx-depth-vk-format
-  "the VkFormat of a depth format: CELL_GCM_SURFACE_Z16 1, Z24S8 2; plus 4 for a float depth buffer"
-  (1 "VK_FORMAT_D16_UNORM" 124)
-  (2 "VK_FORMAT_D24_UNORM_S8_UINT" 129)
-  (5 "VK_FORMAT_D32_SFLOAT" 126)
-  (6 "VK_FORMAT_D32_SFLOAT_S8_UINT" 130))
-
-(define-rsx-vk-formats rsx-vertex-vk-format
-  "the VkFormat of a vertex array: CELL_GCM_VERTEX_ type * 16 + component count"
-  (#x11 "VK_FORMAT_R16_SNORM" 71) (#x12 "VK_FORMAT_R16G16_SNORM" 78)                     ; S1
-  (#x13 "VK_FORMAT_R16G16B16_SNORM" 85) (#x14 "VK_FORMAT_R16G16B16A16_SNORM" 92)
-  (#x21 "VK_FORMAT_R32_SFLOAT" 100) (#x22 "VK_FORMAT_R32G32_SFLOAT" 103)                 ; F
-  (#x23 "VK_FORMAT_R32G32B32_SFLOAT" 106) (#x24 "VK_FORMAT_R32G32B32A32_SFLOAT" 109)
-  (#x31 "VK_FORMAT_R16_SFLOAT" 76) (#x32 "VK_FORMAT_R16G16_SFLOAT" 83)                   ; SF
-  (#x33 "VK_FORMAT_R16G16B16_SFLOAT" 90) (#x34 "VK_FORMAT_R16G16B16A16_SFLOAT" 97)
-  (#x41 "VK_FORMAT_R8_UNORM" 9) (#x42 "VK_FORMAT_R8G8_UNORM" 16)                         ; UB
-  (#x43 "VK_FORMAT_R8G8B8_UNORM" 23) (#x44 "VK_FORMAT_R8G8B8A8_UNORM" 37)
-  (#x51 "VK_FORMAT_R16_SSCALED" 73) (#x52 "VK_FORMAT_R16G16_SSCALED" 80)                 ; S32K
-  (#x53 "VK_FORMAT_R16G16B16_SSCALED" 87) (#x54 "VK_FORMAT_R16G16B16A16_SSCALED" 94)
-  (#x71 "VK_FORMAT_R8_USCALED" 11) (#x72 "VK_FORMAT_R8G8_USCALED" 18)                    ; UB256
-  (#x73 "VK_FORMAT_R8G8B8_USCALED" 25) (#x74 "VK_FORMAT_R8G8B8A8_USCALED" 39))
-;; CMP (type 6: X11Y11Z10 signed normalised, W 1) has no VkFormat: 0
+;; Texture, vertex and surface formats are core texel formats (format.lisp);
+;; the abstract state holds their codes, and a host derives its formats from
+;; them (src/isa/vk/format.lisp).
 
 ;;; ---- guest memory fields -> host objects -------------------------------------------------------------
 

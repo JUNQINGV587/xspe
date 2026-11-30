@@ -70,7 +70,7 @@
   (NV4097_SET_POINT_PARAMS_ENABLE #x1EE4) (NV4097_SET_POINT_SPRITE_CONTROL #x1EE8)
   (NV4097_SET_TRANSFORM_TIMEOUT #x1EF8)
   (NV4097_SET_TRANSFORM_CONSTANT_LOAD #x1EFC "the constant the next uploaded word goes to")
-  (NV4097_SET_FREQUENCY_DIVIDER_OPERATION #x1FC0 "TODO: per-attribute modulo/divide of the vertex index")
+
   (NV4097_SET_ATTRIB_COLOR #x1FC4) (NV4097_SET_ATTRIB_TEX_COORD #x1FC8)
   (NV4097_SET_ATTRIB_TEX_COORD_EX #x1FCC) (NV4097_SET_ATTRIB_UCLIP0 #x1FD0)
   (NV4097_SET_ATTRIB_UCLIP1 #x1FD4) (NV4097_INVALIDATE_L2 #x1FD8)
@@ -79,20 +79,7 @@
   (NV4097_SET_VERTEX_ATTRIB_INPUT_MASK #x1FF0) (NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK #x1FF4)
   (NV4097_SET_TRANSFORM_BRANCH_BITS #x1FF8))
 
-;; textures: TODO, as a texture group of the abstract state (images, samplers)
-(define-rsx-registers
-  (NV4097_SET_TEXTURE_OFFSET (#x1A00 16 #x20)) (NV4097_SET_TEXTURE_FORMAT (#x1A04 16 #x20))
-  (NV4097_SET_TEXTURE_ADDRESS (#x1A08 16 #x20)) (NV4097_SET_TEXTURE_CONTROL0 (#x1A0C 16 #x20))
-  (NV4097_SET_TEXTURE_CONTROL1 (#x1A10 16 #x20)) (NV4097_SET_TEXTURE_FILTER (#x1A14 16 #x20))
-  (NV4097_SET_TEXTURE_IMAGE_RECT (#x1A18 16 #x20)) (NV4097_SET_TEXTURE_BORDER_COLOR (#x1A1C 16 #x20))
-  (NV4097_SET_TEXTURE_CONTROL2 (#x0B00 16 4)) (NV4097_SET_TEXTURE_CONTROL3 (#x1840 16 4))
-  (NV4097_SET_VERTEX_TEXTURE_OFFSET (#x0900 4 #x20)) (NV4097_SET_VERTEX_TEXTURE_FORMAT (#x0904 4 #x20))
-  (NV4097_SET_VERTEX_TEXTURE_ADDRESS (#x0908 4 #x20))
-  (NV4097_SET_VERTEX_TEXTURE_CONTROL0 (#x090C 4 #x20))
-  (NV4097_SET_VERTEX_TEXTURE_CONTROL3 (#x0910 4 #x20))
-  (NV4097_SET_VERTEX_TEXTURE_FILTER (#x0914 4 #x20))
-  (NV4097_SET_VERTEX_TEXTURE_IMAGE_RECT (#x0918 4 #x20))
-  (NV4097_SET_VERTEX_TEXTURE_BORDER_COLOR (#x091C 4 #x20)))
+;; textures: texture.lisp
 
 ;;; ---- surfaces (render targets) ---------------------------------------------------------------------
 
@@ -132,7 +119,7 @@
 (defrsx-derive rsx-derive-surface ()
   "attachments, their formats, the render area and the sample count, from the surface registers"
   (let* ((format (reg NV4097_SET_SURFACE_FORMAT))
-         (color (rsx-color-vk-format (ldb (byte 5 0) format)))
+         (color (rsx-color-format-code (ldb (byte 5 0) format)))
          (depth (ldb (byte 3 5) format))
          (aa (ldb (byte 4 12) format))
          (targets (rsx-surface-targets (reg NV4097_SET_SURFACE_COLOR_TARGET)))
@@ -147,7 +134,7 @@
                 (gs attachment i pitch) 0)))
     (setf (gs color-target count) n
           (gs blend count) n)
-    (let ((vk (rsx-depth-vk-format (+ depth (* 4 (ldb (byte 1 12) (reg NV4097_SET_CONTROL0)))))))
+    (let ((vk (rsx-depth-format-code depth (ldb (byte 1 12) (reg NV4097_SET_CONTROL0)))))
       (setf (gs depth-target format) vk
             (gs depth-target stencil-format) (if (= depth 2) vk 0)
             (gs depth-attachment address) (if (= depth 0) 0
@@ -450,15 +437,21 @@
   (let ((type (ldb (byte 4 0) value)) (size (ldb (byte 4 4) value)))
     (setf (gs vertex-attribute i enable) (b2i (/= size 0))
           (gs vertex-attribute i binding) i
-          (gs vertex-attribute i format) (rsx-vertex-vk-format (+ (* 16 type) size))
+          (gs vertex-attribute i format) (rsx-vertex-format-code type size)
           (gs vertex-attribute i offset) 0
           (gs vertex-binding i stride) (ldb (byte 8 8) value)
+          (gs vertex-buffer i frequency) (ldb (byte 16 16) value)
           (gs vertex-binding i input-rate) (gfx-code input-rate vertex))
     (let ((n 0))
       (dotimes (a 16)
         (unless (= (ldb (byte 4 4) (reg NV4097_SET_VERTEX_DATA_ARRAY_FORMAT a)) 0)
           (setq n (+ a 1))))
       (setf (gs vertex-binding count) n))))
+
+(defmethod-rsx NV4097_SET_FREQUENCY_DIVIDER_OPERATION #x1FC0 (value)
+  "bit i: array i reads element (vertex mod frequency), else (vertex / frequency)"
+  (dotimes (i 16)
+    (setf (gs vertex-buffer i modulo) (ldb (byte 1 i) value))))
 
 (defun rsx-vertex-component-bytes (rsx i)
   "the size of one component of array I (big-endian in memory), 0 when the array is off;

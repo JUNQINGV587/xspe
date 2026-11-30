@@ -19,11 +19,8 @@
              NV4097_SET_SHADER_PROGRAM NV4097_CLEAR_SURFACE))
   (format t "~A writes ~(~A~)~%" m (rsx-writes m)))
 
-;;; the format tables against the Vulkan registry
-(dolist (table *rsx-vk-formats*)
-  (let ((bad (remove-if (lambda (row) (eql (isa.vk::vk-find-value (second row) nil) (third row))) (cdr table))))
-    (format t "~(~A~): ~D rows, ~D wrong~{ ~A~}~%" (car table) (length (cdr table)) (length bad)
-            (mapcar #'second bad))))
+;;; the RSX's formats lowered to Vulkan's (src/isa/vk/format.lisp)
+(isa.vk::vk-format-report)
 
 ;;; plans per method
 (defparameter *vk13*

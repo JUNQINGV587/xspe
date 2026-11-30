@@ -9,7 +9,7 @@
     #:rsx->gfx #:reg
     #:*rsx-methods* #:rsx-find-method #:rsx-method-at #:rsx-method-name-at #:rsx-sem-body #:rsx-writes
     #:rmi-name #:rmi-class #:rmi-base #:rmi-count #:rmi-stride #:rmi-fn #:rmi-doc
-    #:*rsx-vk-formats* #:*rsx-memory-fields* #:rsx-host-fields
+    #:*rsx-memory-fields* #:rsx-host-fields
     ;; the machine (state.lisp)
     #:rsx #:make-rsx #:rsx-gfx #:rsx-regs #:rsx-io-base #:rsx-io-size #:rsx-local-base #:rsx-control
     #:rsx-label-base #:rsx-driver-info #:rsx-status #:rsx-commands #:rsx-flips #:rsx-flip-buffer
@@ -18,6 +18,11 @@
     #:rsx-display-offset #:rsx-display-pitch #:rsx-display-width #:rsx-display-height #:rsx-display-count
     #:rsx-flip-status #:rsx-flip-handlers #:rsx-flip #:rsx-reset
     #:rsx-vertex-component-bytes #:rsx-vertex-element-bytes
+    ;; formats (format.lisp) and textures (texture.lisp)
+    #:rsx-texture-format-code #:rsx-vertex-format-code #:rsx-color-format-code #:rsx-depth-format-code
+    #:rsx-format-bytes #:rsx-derive-texture #:rsx-derive-vertex-texture #:rsx-format-block-side
+    #:rsx-level-extent #:rsx-level-blocks #:rsx-texture-row-bytes #:rsx-texture-level-bytes
+    #:rsx-texture-face-bytes #:rsx-texture-level-offset #:rsx-texel-offset
     #:rsx-event #:+rsx-event-clear+ #:+rsx-event-draw+ #:+rsx-event-flip+
     #:+rsx-running+ #:+rsx-idle+ #:+rsx-spin+ #:+rsx-blocked+ #:+rsx-limit+ #:+rsx-error+
     ;; the command processor (fifo.lisp, dispatch.lisp)

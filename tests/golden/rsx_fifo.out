@@ -14,10 +14,10 @@ state after the surface setup:
   scissor 0 height #x2D0
   scissor count #x1
   blend count #x1
-  color-target 0 format #x2C
+  color-target 0 format #x12008
   color-target count #x1
-  depth-target format #x81
-  depth-target stencil-format #x81
+  depth-target format #x12102
+  depth-target stencil-format #x12102
   attachment 0 address #xC0000000
   attachment 0 pitch #x1400
   depth-attachment address #xC0400000
@@ -44,8 +44,8 @@ changed by depth/blend/cull/stencil/arrays/programs:
   vertex-attribute 0 enable #x1
   vertex-attribute 1 enable #x1
   vertex-attribute 1 binding #x1
-  vertex-attribute 0 format #x6A
-  vertex-attribute 1 format #x25
+  vertex-attribute 0 format #x11023
+  vertex-attribute 1 format #x11044
   raster cull-mode #x2
   depth test #x1
   depth write #x1
