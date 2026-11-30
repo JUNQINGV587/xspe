@@ -1,0 +1,26 @@
+encodings read: 156 (rv-i rv64-i rv-m rv64-m rv-a rv64-a rv-f rv64-f rv-d rv64-d rv-zicsr rv-zifencei), with semantics: 10
+  addi     imm12:12 rs1:5 000 rd:5 00100 11 addi rd rs1 (simm imm12)
+  add      0000000 rs2:5 rs1:5 000 rd:5 01100 11 add rd rs1 rs2
+  sub      0100000 rs2:5 rs1:5 000 rd:5 01100 11 sub rd rs1 rs2
+  and      0000000 rs2:5 rs1:5 111 rd:5 01100 11 and rd rs1 rs2
+  or       0000000 rs2:5 rs1:5 110 rd:5 01100 11 or rd rs1 rs2
+  xor      0000000 rs2:5 rs1:5 100 rd:5 01100 11 xor rd rs1 rs2
+  sll      0000000 rs2:5 rs1:5 001 rd:5 01100 11 sll rd rs1 rs2
+  ld       imm12:12 rs1:5 011 rd:5 00000 11 ld rd (simm imm12) rs1
+  sd       imm12hi:7 rs2:5 rs1:5 011 imm12lo:5 01000 11 sd rs2 (s-off imm12hi imm12lo) rs1
+  bne      bimm12hi:7 rs2:5 rs1:5 001 bimm12lo:5 11000 11 bne rs1 rs2 (b-rel bimm12hi bimm12lo)
+assembler: 003100B3 FF930293 409403B3 00C5F533 00F766B3 0128C833 015A19B3 FF0BBB03 038CB423 FE009CE3
+encoders:  003100B3 FF930293 409403B3 00C5F533 00F766B3 0128C833 015A19B3 FF0BBB03 038CB423 FE009CE3
+  003100B3 add  (:rs2 3 :rs1 2 :rd 1)
+  FF930293 addi (:imm12 4089 :rs1 6 :rd 5)
+  409403B3 sub  (:rs2 9 :rs1 8 :rd 7)
+  00C5F533 and  (:rs2 12 :rs1 11 :rd 10)
+  00F766B3 or   (:rs2 15 :rs1 14 :rd 13)
+  0128C833 xor  (:rs2 18 :rs1 17 :rd 16)
+  015A19B3 sll  (:rs2 21 :rs1 20 :rd 19)
+  FF0BBB03 ld   (:imm12 4080 :rs1 23 :rd 22)
+  038CB423 sd   (:imm12hi 1 :rs2 24 :rs1 25 :imm12lo 8)
+  FE009CE3 bne  (:bimm12hi 127 :rs2 0 :rs1 1 :bimm12lo 25)
+round trips: 200
+mul -1, all-zero -1
+[exit 0]

@@ -107,7 +107,12 @@ endforeach()
 
 # Each description area adds its own tests in tests/<area>/tests.cmake, using
 # lps3_eval_test(name files...) with ${LPS3_CORE} or ${LPS3_LISP} first.
-foreach(area isa/ppc isa/spu isa/rsx isa/spirv isa/x86 isa/vk present sys/ps3/lv2 sys/ps3/loader isel rec sys/ps3/auto)
+# Every ISA's tests run, whatever role the build gives it (LPS3_ISAS).
+set(lps3_test_areas)
+foreach(isa ${LPS3_ISAS})
+    list(APPEND lps3_test_areas isa/${isa})
+endforeach()
+foreach(area ${lps3_test_areas} present sys/ps3/lv2 sys/ps3/loader isel rec sys/ps3/auto)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
         include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
     endif()

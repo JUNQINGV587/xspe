@@ -25,5 +25,11 @@
         "package": "Vulkan-Headers",
         "repo": "KhronosGroup/Vulkan-Headers",
         "version": "v1.4.367"
+    },
+    "riscv-opcodes": {
+        "hash": "1db6a76198fc26d8192afaaa8998c74dfb9179d7dea41372d2f51d537fd4212f2f49debe557221ba4cab044f7ff3303c7788cd9f5ee4a054ebc341986e7041dc",
+        "package": "riscv-opcodes",
+        "repo": "riscv/riscv-opcodes",
+        "version": "0d854ad60bdd23ddbd13986563005a7187313e78"
     }
 }
