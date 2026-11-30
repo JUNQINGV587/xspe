@@ -142,7 +142,9 @@ lps3_lower_test(toy ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/toy.lisp)
 lps3_lower_test(vec ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/vec.lisp)
 
 # Everything at once (the packages keep the areas apart).
-lps3_eval_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
+if(LPS3_MACHINE STREQUAL "ps3")       # all.lisp names the PS3's packages
+    lps3_eval_test(all_areas ${LPS3_LISP} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
+endif()
 lps3_lower_test(spu ${LPS3_CORE} ${LPS3_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spu.lisp)
 lps3_lower_test(ppu ${LPS3_CORE} ${LPS3_PPC} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ppu.lisp)
 lps3_lower_test(rsx ${LPS3_CORE} ${LPS3_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rsx.lisp)
