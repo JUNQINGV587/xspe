@@ -5,14 +5,19 @@
 # summary's counts are compared with EXPECTED (tests/goldcmp.cmake;
 # -DACCEPT=ON writes it). The log is left in OUT/log.txt. Prints "SKIP: ..."
 # when the image is absent.
-# cmake -DKIT=... -DDISC=... -DEXPECTED=... -DOUT=... -DFRAMES=N -DEVERY=K -P boot.cmake
+# With -DPAD=<file> pad 0 follows that pad script (docs/run.md).
+# cmake -DKIT=... -DDISC=... -DEXPECTED=... -DOUT=... -DFRAMES=N -DEVERY=K [-DPAD=...] -P boot.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../../goldcmp.cmake)
 if(NOT EXISTS "${DISC}")
     message("SKIP: no disc image at ${DISC}")
     return()
 endif()
 file(MAKE_DIRECTORY ${OUT})
-execute_process(COMMAND ${KIT} --no-gpu --deterministic --frames ${FRAMES} --frame-hash ${EVERY} "${DISC}"
+set(pad)
+if(PAD)
+    set(pad --pad-script ${PAD})
+endif()
+execute_process(COMMAND ${KIT} --no-gpu --deterministic --frames ${FRAMES} --frame-hash ${EVERY} ${pad} "${DISC}"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 500)
 file(WRITE ${OUT}/log.txt "${out}${err}")
 if(NOT rc EQUAL 0)

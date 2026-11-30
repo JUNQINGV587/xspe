@@ -16,8 +16,14 @@
 ;;;; 1F801C00h-1F801FFFh, all 16-bit; transfers by the FIFO (1F801DA8h,
 ;;;; ATTR mode 1) or DMA4 (modes 2 and 3) at the transfer address.
 ;;;;
+;;;; The capture buffers ("Capture Interrupt"): each sample, the CD input's
+;;;; left and right (after the CD volume matrix) and voices 1 and 3's
+;;;; outputs are written to SPU RAM at 000h, 400h, 800h and C00h + 2 x the
+;;;; capture position (0-1FFh, STATX.11 its upper half), which raises IRQ9
+;;;; when it reaches the IRQ address (with RAM_CTRL bits 2-3 not both 0).
+;;;;
 ;;;; Not modelled yet: reverb (EON, the reverb registers are kept but the
-;;;; reverb is not applied), the capture buffers, sweep phase inversion.
+;;;; reverb is not applied), sweep phase inversion.
 ;;;;
 ;;;; The SPU runs a sample every 768 CPU cycles (44.1 kHz), in batches at
 ;;;; its event; the stereo output goes to the platform at 48 kHz (linear
@@ -110,6 +116,8 @@
 (defparameter *cd-ring-r* (make-array 16384 :element-type '(signed-byte 16) :initial-element 0))
 (defparameter *cd-wr* 0)
 (defparameter *cd-rd* 0)
+(declaim (type u32 *spu-capture*))
+(defparameter *spu-capture* 0)          ; the capture position, 0-1FFh
 
 (defmacro sreg (off) `(aref *spu-reg* (ash ,off -1)))   ; OFF: from 1F801C00h
 (defmacro vreg (v r) `(aref *spu-reg* (+ (* 8 ,v) (ash ,r -1))))
@@ -256,6 +264,15 @@
       (setq *cd-wr* (wrap 14 (+ w 1)))))
   nil)
 
+(defun spu-capture-write (base v)
+  "sample V to capture buffer BASE (000h, 400h, 800h, C00h) at the capture position"
+  (declare (type u32 base) (type s32 v))
+  (let ((a (+ base (* 2 *spu-capture*))))
+    (setf (aref *spu-ram* a) (logand v #xFF) (aref *spu-ram* (+ a 1)) (logand (ash v -8) #xFF))
+    (unless (= (logand (sreg #x1AC) #xC) 0)
+      (spu-irq-check a)))
+  nil)
+
 (defun spu-out-frame (l r)
   "a 48 kHz stereo frame to the platform's block"
   (declare (type s32 l r))
@@ -306,6 +323,11 @@
       (declare (type s32 cl cr))
       (unless (= *cd-rd* *cd-wr*)
         (setq cl (aref *cd-ring-l* *cd-rd*) cr (aref *cd-ring-r* *cd-rd*) *cd-rd* (wrap 14 (+ *cd-rd* 1))))
+      (spu-capture-write 0 cl)
+      (spu-capture-write #x400 cr)
+      (spu-capture-write #x800 (aref *v-out* 1))
+      (spu-capture-write #xC00 (aref *v-out* 3))
+      (setq *spu-capture* (logand (+ *spu-capture* 1) #x1FF))
       (when (logbitp 0 attr)
         (setq suml (+ suml (ash (* cl (sext 16 (sreg #x1B0))) -15))
               sumr (+ sumr (ash (* cr (sext 16 (sreg #x1B2))) -15)))))
@@ -380,7 +402,7 @@
           ((= r #x19E) (ash *spu-endx* -16))
           ((= r #x1AE)                                  ; STATX
            (let* ((attr (sreg #x1AA)) (mode (bit-field attr 4 2)))
-             (logior (logand attr #x3F) (ash *spu-stat-irq* 6)
+             (logior (logand attr #x3F) (ash *spu-stat-irq* 6) (if (>= *spu-capture* #x100) #x800 0)
                      (if (>= mode 2) #x80 0) (if (= mode 2) #x100 0) (if (= mode 3) #x200 0))))
           ((= r #x1A6) (sreg #x1A6))
           ((and (>= r #x200) (< r #x260))               ; current voice volumes
