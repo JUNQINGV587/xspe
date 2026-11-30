@@ -757,6 +757,7 @@ static char *lo64(cv v)
 	return fmt("((uint64_t)(%s))", v.e);
 }
 
+static const char *lowering_fn = "?";
 static cv need_int(cv v, L form)
 {
 	/* an unknown (recursive) value during the fixpoint: a placeholder; the
@@ -764,7 +765,7 @@ static cv need_int(cv v, L form)
 	if (v.t && v.t->k == LT_BOT)
 		return CV("0", lt_int(1, 64));
 	if (!is_int(v))
-		ctil_error(form, "integer expected, got a value of type %s", lt_str(v.t));
+		ctil_error(form, "integer expected, got a value of type %s (in %s)", lt_str(v.t), lowering_fn);
 	return v;
 }
 
@@ -1341,7 +1342,11 @@ static char *lw_mod(fctx *c, L form, int n)
 	if (sym_is(op, "IF")) {
 		/* ternary when both branches lower without statements */
 		sbuf *save = c->out, ba = {0, 0, 0}, bb = {0, 0, 0};
-		cv test = lw(c, car(CDR(form)), 1);
+		int kb = const_bool(c, car(CDR(form)));
+		cv test;
+		if (kb >= 0) /* a test known at compile time: only the live branch, as LW does */
+			return lw_mod(c, kb ? car(CDR(CDR(form))) : car(CDR(CDR(CDR(form)))), n);
+		test = lw(c, car(CDR(form)), 1);
 		char *ea, *eb;
 		if (test.t->k != LT_BOOL && test.t->k != LT_NIL) {
 			c->out = save;
@@ -3362,8 +3367,10 @@ static void lower_spec(spec *s)
 	int iter;
 	L params = s->fn->u.fn.params, body;
 	L save_pkg = code_pkg;
+	const char *save_fn = lowering_fn;
 	s->state = 1;
 	code_pkg = s->fn->u.fn.pkg;
+	lowering_fn = s->sym->u.s.name;
 	for (iter = 0; iter < 32; iter++) {
 		fctx c;
 		sbuf out = {0, 0, 0}, proto = {0, 0, 0};
@@ -3412,6 +3419,7 @@ static void lower_spec(spec *s)
 		s->ret = lt_k(LT_NONE);
 	s->state = 2;
 	code_pkg = save_pkg;
+	lowering_fn = save_fn;
 }
 
 /* ---- globals and data ------------------------------------------------------------- */
