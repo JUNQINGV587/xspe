@@ -1,0 +1,156 @@
+# References
+
+lisp-ps3 cites its sources. **Rule:** every fact, algorithm or table taken
+from somewhere else is cited here, and the code or document that uses it
+points at the entry by its key, e.g. `[BURS88]`. That includes
+specifications, papers, other projects read as a facts reference, and
+measurements. A cited version must be exact: an edition, an order number, a
+tag or a commit. Something known only from memory, with no source yet, is
+marked *(unverified)* where it is used, and is not listed here until a source
+is found. Generated files name their input and its version or hash in their
+header, as well as being listed here.
+
+Keys are stable: never renumber or reuse one. Add new entries in the section
+they belong to.
+
+## Specifications and manuals
+
+### Guest: PowerPC and Cell
+
+- **[PPCISA]** IBM. *PowerPC Architecture Book, Version 2.02*, Books I–III
+  (User Instruction Set, Virtual Environment, Operating Environment). 2005.
+  The PPU's instruction semantics (src/isa/ppc). *Copy not pinned in the
+  repository.*
+- **[AVPEM]** Freescale Semiconductor. *AltiVec Technology Programming
+  Environments Manual* (ALTIVECPEM). The VMX instructions (src/isa/ppc/vmx.lisp).
+  *Revision not pinned.*
+- **[CBEPH]** IBM, Sony, Toshiba. *Cell Broadband Engine Programming Handbook*.
+  The PPU's Cell-specific behaviour (src/isa/ppc/model/cell.lisp), the SPU
+  channels and MFC (src/isa/spu). *Version not pinned.*
+- **[SPUISA]** IBM, Sony, Toshiba. *Synergistic Processor Unit Instruction Set
+  Architecture*. The SPU's instructions (src/isa/spu). *Version not pinned.*
+- **[PPC64ELF]** *64-bit PowerPC ELF Application Binary Interface Supplement*,
+  version 1.9. 2004. Function descriptors (OPDs), the TOC, calling convention
+  (src/sys/ps3/lv2/abi.lisp).
+
+### Host: x86-64, SPIR-V, Vulkan
+
+- **[SDM]** Intel Corporation. *Intel 64 and IA-32 Architectures Software
+  Developer's Manual, Volume 2: Instruction Set Reference*, order number
+  325383-093US. PDF SHA-256
+  `d137a7887787bbb06c1a8b8bafd51958d8d2e16b4dff987a03226c845cca1516`. Every
+  x86-64 form in src/isa/x86/gen (tools/sdmgen; cpmfile `intel-sdm-vol2`).
+- **[SPIRV]** The Khronos Group. *SPIR-V* machine-readable grammars, from
+  KhronosGroup/SPIRV-Headers commit `496543121ce6419f23d6fa5d7194ba66c36212d2`
+  (core grammar, and `extinst.glsl.std.450.grammar.json` version 100
+  revision 2). src/isa/spirv/gen (tools/spvgen; cpmfile `spirv-headers`).
+- **[VKXML]** The Khronos Group. Vulkan API registry `registry/vk.xml`, from
+  KhronosGroup/Vulkan-Headers tag `v1.4.367`. src/isa/vk/gen (tools/vkgen;
+  cpmfile `vulkan-headers`).
+- **[VKPROF]** The Khronos Group / LunarG. *Vulkan-Profiles*, profile
+  `profiles/LunarG/VP_LUNARG_minimum_requirements.json`, tag
+  `vulkan-sdk-1.4.363.0`. The spec's required limits and features in
+  src/isa/vk/gen/limits.lisp (tools/vkgen/limits.cmake; cpmfile
+  `vulkan-profiles`).
+- **[IEEE754]** IEEE. *IEEE Standard for Floating-Point Arithmetic*, IEEE Std
+  754-2019. doi:10.1109/IEEESTD.2019.8766229. Rounding, NaNs, denormals
+  (src/core/float.lisp).
+
+### File formats and algorithms
+
+- **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
+  CDROM for Information Interchange* (= ISO 9660). Disc images, directory
+  records, multi-extent files (src/lib/iso.lisp). *Edition not pinned.*
+- **[ELF]** *System V Application Binary Interface*, ELF generic ABI (gABI).
+  Headers, program headers, TLS (src/lib/elf.lisp). *Edition not pinned.*
+- **[RFC1950]** P. Deutsch, J-L. Gailly. *ZLIB Compressed Data Format
+  Specification version 3.3*. RFC 1950, 1996.
+- **[RFC1951]** P. Deutsch. *DEFLATE Compressed Data Format Specification
+  version 1.3*. RFC 1951, 1996. Compressed SELF segments (src/lib/inflate.lisp).
+- **[FIPS197]** NIST. *Advanced Encryption Standard (AES)*. FIPS PUB 197.
+  SELF and disc sector decryption (src/lib/aes.lisp).
+- **[FIPS180]** NIST. *Secure Hash Standard (SHS)*. FIPS PUB 180-4, 2015.
+  SHA-1 for NIDs (src/lib/sha1.lisp).
+- **[MORTON66]** G. M. Morton. *A computer oriented geodetic data base and a
+  new technique in file sequencing*. Technical report, IBM Ltd., Ottawa, 1966.
+  Z-order (Morton) layout of swizzled RSX textures and surfaces.
+
+## Papers (methods)
+
+- **[BURS88]** E. Pelegrí-Llopart, S. L. Graham. Optimal code generation for
+  expression trees: an application BURS theory. *Proc. 15th ACM
+  SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL '88)*,
+  pp. 294–308, 1988. doi:10.1145/73560.73586. Bottom-up rewrite tiling with
+  costs: src/isel/tile.lisp.
+- **[AGT89]** A. V. Aho, M. Ganapathi, S. W. K. Tjiang. Code generation using
+  tree matching and dynamic programming. *ACM Transactions on Programming
+  Languages and Systems* 11(4):491–516, 1989. doi:10.1145/69558.75700.
+  Dynamic-programming covering (src/isel/tile.lisp `cover`).
+- **[IBURG92]** C. W. Fraser, D. R. Hanson, T. A. Proebsting. Engineering a
+  simple, efficient code-generator generator. *ACM Letters on Programming
+  Languages and Systems* 1(3):213–226, 1992. doi:10.1145/151640.151642.
+  Generating selectors from a tile grammar with costs.
+- **[DR10]** J. Dias, N. Ramsey. Automatically generating instruction
+  selectors using declarative machine descriptions. *Proc. 37th ACM
+  SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL '10)*,
+  pp. 403–416, 2010. doi:10.1145/1706299.1706346. The closest prior work to
+  lisp-ps3's approach: selectors derived from semantics of both machines
+  (src/isel, docs/isel.md).
+- **[SLED97]** N. Ramsey, M. F. Fernández. Specifying representations of
+  machine instructions. *ACM Transactions on Programming Languages and
+  Systems* 19(3):492–524, 1997. doi:10.1145/256167.256225. Encoders and
+  decoders from declarative encodings (src/core/isa.lisp, src/isa/x86/enc.lisp).
+- **[KING76]** J. C. King. Symbolic execution and program testing.
+  *Communications of the ACM* 19(7):385–394, 1976.
+  doi:10.1145/360248.360252. src/isel/symexec.lisp.
+- **[MASS87]** H. Massalin. Superoptimizer: a look at the smallest program.
+  *Proc. 2nd International Conference on Architectural Support for
+  Programming Languages and Operating Systems (ASPLOS II)*, pp. 122–126,
+  1987. doi:10.1145/36206.36194. Checking candidate code on random inputs
+  (`verify-spu`, `verify-ppu`).
+- **[DENALI02]** R. Joshi, G. Nelson, K. Randall. Denali: a goal-directed
+  superoptimizer. *Proc. ACM SIGPLAN 2002 Conference on Programming Language
+  Design and Implementation (PLDI '02)*, pp. 304–314, 2002.
+  doi:10.1145/512529.512566 (also *ACM SIGPLAN Notices* 37(5),
+  doi:10.1145/543552.512566). Equality axioms (rewrites) that let a matcher
+  see equal values: `defrewrite`.
+- **[BA06]** S. Bansal, A. Aiken. Automatic generation of peephole
+  superoptimizers. *Proc. 12th International Conference on Architectural
+  Support for Programming Languages and Operating Systems (ASPLOS XII)*,
+  pp. 394–403, 2006. doi:10.1145/1168857.1168906. Equivalence-checked
+  rewrite rules, guest-to-host translation by learned rules.
+- **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
+  *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
+  dynamic binary translation with a code cache (src/rec).
+
+## Projects read as facts references
+
+These are read for facts only (encodings, numbers, observed behaviour); their
+code is never translated or copied. Cite the file and the commit.
+
+- **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
+  `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
+  Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc
+  region table and its crypto (`rpcs3/Loader/ISO.cpp`), the Cell `fres` /
+  `frsqrte` estimate tables, RSX method and format numbers, LV2 syscall
+  numbers and error codes.
+- **[PS3AUTO]** RPCS3's PS3 autotests, https://github.com/RPCS3/ps3autotests,
+  commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
+  outputs from real hardware (tests/sys/ps3/auto).
+- **[UCAS]** ucas, commit `7677671aba6922033aab980eba58ba8f60d201b3`
+  (2026-11-29): the x86-64 and GT 1030 cost tables (src/isa/x86/cost,
+  src/isa/spirv/cost; tools/costgen). The tables' own sources are listed in
+  ucas.
+- **[PSDEVWIKI]** PS3 Developer Wiki, https://www.psdevwiki.com/ps3/. Community
+  documentation of PS3 formats and system software. *Pages and dates not
+  pinned yet; cite the page and its revision when used.*
+- **[ENVYTOOLS]** envytools / nouveau documentation of NVIDIA hardware
+  (https://github.com/envytools/envytools), for the NV40-family 3D class the
+  RSX derives from. *Commit not pinned yet.*
+
+## Measurements
+
+- **[GT1030]** Costs and limits measured on, or reported by, the author's
+  NVIDIA GT 1030: the gt1030 cost model ([UCAS]) and the device limits and
+  format support from `vulkaninfo --json` at build time
+  (`LPS3_VK_LIMITS=device`).

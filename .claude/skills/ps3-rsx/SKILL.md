@@ -21,11 +21,13 @@ the project's way of expressing them.
 * **The Lisp stays readable.** Keep the macros (`defmethod-rsx`, `defrsx-derive`,
   `define-rsx-enum`, ...). If ctil chokes, make a minimal repro and fix ctil; never
   flatten or hand-inline the description to dodge a ctil limit.
-* **ECL and `ctil --eval` must agree** on every file. ECL is the reference: when they
-  differ, ctil is wrong.
+* **Tests check ctil, not ECL.**
   Tests compare ctil's output with golden files (`tests/golden/`); after an intended
   change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
   CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
+* **Cite sources.** Every fact, table or algorithm taken from elsewhere gets an entry in
+  `docs/refs.md` (exact version: edition, order number, tag or commit) and is cited by its
+  key where it is used. Facts from memory are marked *(unverified)* until sourced.
 * **CMake + ctest.** File names ≤ 8 characters where possible. One CL package per
   area: the RSX is `ISA.RSX`, Vulkan is `ISA.VK`, the core vocabulary is `CORE`.
 * Firmware is entirely HLE (no PUP). cellGcmSys is Lisp in `src/sys/ps3/lv2/gcmsys.lisp`.

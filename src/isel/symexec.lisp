@@ -1,6 +1,8 @@
 ;;;; symexec.lisp - what an instruction writes, as expressions over what it reads.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
+;;;; Method: symbolic execution [KING76]; see docs/refs.md.
+;;;;
 ;;;; Matching needs "the new value of rt" as one expression over the inputs,
 ;;;; but semantics are written as programs: local variables (let, setq,
 ;;;; psetq), helper macros that write several places (a result register,

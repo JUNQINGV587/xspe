@@ -38,6 +38,22 @@ operation, the cheapest sequence of host operations with the same meaning.
 For the match to work, guest and host must spell one meaning the same way.
 That is why `src/core` is small and why its forms are canonical.
 
+## Prior work
+
+The method combines known techniques ([refs.md](refs.md)):
+
+* Deriving instruction selectors from declarative descriptions of both
+  machines is the approach of Dias and Ramsey [DR10]; encoders and decoders
+  from declarative encodings go back to SLED [SLED97].
+* Covering an expression tree with costed host tiles is bottom-up rewrite
+  tiling [BURS88], solved by dynamic programming [AGT89] as in
+  code-generator generators such as iburg [IBURG92] (`cover`, tile.lisp).
+* `symexec` is symbolic execution [KING76] of the semantics bodies.
+* `defrewrite` identities play the role of Denali's equality axioms
+  [DENALI02]; checking each covering against the guest on random inputs
+  (`verify-spu`, `verify-ppu`) is the test step of superoptimizers [MASS87]
+  [BA06].
+
 ## Status
 
 `src/isel` (package `ISEL`) is a generic matcher that names no ISA, and

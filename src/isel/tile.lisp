@@ -1,6 +1,9 @@
 ;;;; tile.lisp - covering a guest operation with several host operations, cheapest first.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
+;;;; Method: costed tree tiling [BURS88], dynamic programming [AGT89], rewrites as
+;;;; equality axioms [DENALI02]; see docs/refs.md.
+;;;;
 ;;;; MATCH.LISP finds a single host operation with the same meaning. Most guest
 ;;;; operations need several ("compare, then select all-ones or zero", "not,
 ;;;; then and"). COVER covers the body of a guest operation with host

@@ -24,6 +24,11 @@ state struct) and `rec-step-address` (its one-instruction interpreter entry,
 which returns true when the block must be left), and declares
 `host-code-run` with its state type (the C takes a `void *`).
 
+Translating guest code block by block into a code cache, with a fallback
+to the interpreter, is the classic dynamic binary translator design
+[QEMU05]; what differs here is that the emitters are derived from the isel
+plans ([isel.md](isel.md), [refs.md](refs.md)).
+
 ## From plan to emitter
 
 `(ppu-x86-tilings)` gives, for each PPU instruction it can cover, the

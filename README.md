@@ -39,6 +39,14 @@ elsewhere (CI builds included):
   (an i5 of the 9th generation, say) until a generic model exists; generic
   and more models (mobile, desktop...) come later ([docs/cost.md](docs/cost.md)).
 
+### Sources are cited
+
+Every fact, algorithm or table taken from elsewhere (a specification, a
+paper, another project read for facts, a measurement) is listed in
+[docs/refs.md](docs/refs.md) with an exact version, and cited by its key
+where it is used. Anything known only from memory is marked
+*(unverified)* until a source is found.
+
 ## Contents
 
 | Document | What it covers |
@@ -50,6 +58,7 @@ elsewhere (CI builds included):
 | [docs/rec.md](docs/rec.md) | The recompiler: x86-64 code from the isel plans, register map, trampolines, code cache |
 | [docs/cost.md](docs/cost.md) | Cost models of the host ISAs (from ucas), chosen at build time |
 | [docs/tests.md](docs/tests.md) | Tests: golden files, accepting output, the ECL oracle, generated files |
+| [docs/refs.md](docs/refs.md) | References: specifications, papers and projects the description relies on |
 | `src/isa/*/README.md`, `src/sys/ps3/*/README.md`, `src/present/README.md` | Each ISA, the PS3's firmware and loader, the presenter |
 | [.claude/skills/](.claude/skills/) | Claude Code skills for the RSX (`ps3-rsx`), the PPU (`ps3-ppc`) and LV2/HLE (`ps3-kernel`) |
 

@@ -24,10 +24,13 @@ Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 * **The Lisp stays readable.** Keep the macros (`defppu`, `xo-finish`, `rc-cr0`,
   `ppc-mask`, ...). When ctil cannot handle something, write a minimal repro and fix
   ctil; never flatten, hand-inline or de-macro the description to dodge it.
-* **ECL and `ctil --eval` must agree** on every file; ECL is the reference.
+* **Tests check ctil, not ECL.**
   Tests compare ctil's output with golden files (`tests/golden/`); after an intended
   change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
   CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
+* **Cite sources.** Every fact, table or algorithm taken from elsewhere gets an entry in
+  `docs/refs.md` (exact version: edition, order number, tag or commit) and is cited by its
+  key where it is used. Facts from memory are marked *(unverified)* until sourced.
 * **CMake + ctest.** File names ≤ 8 characters where possible; one CL package per area.
 * Bit numbering: the core is **LSB-0**; PowerPC manuals are **MSB-0**. Convert inside
   `src/isa/ppc/util.lisp` helpers (`msb-bit`, `msb-field`), never ad hoc.

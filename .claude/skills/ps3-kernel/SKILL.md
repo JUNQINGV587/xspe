@@ -25,10 +25,13 @@ loader is `src/sys/ps3/loader` (`SYS.PS3.LOADER`). No PUP and no firmware files 
   IDPS by the host). Never ship or invent keys or licences.
 * **The Lisp stays readable.** Keep `defhle`, `deflv2`, `define-guest-struct` and the
   other macros. If ctil chokes, make a minimal repro and fix ctil.
-* **ECL and `ctil --eval` must agree** on every file; ECL is the reference.
+* **Tests check ctil, not ECL.**
   Tests compare ctil's output with golden files (`tests/golden/`); after an intended
   change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
   CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
+* **Cite sources.** Every fact, table or algorithm taken from elsewhere gets an entry in
+  `docs/refs.md` (exact version: edition, order number, tag or commit) and is cited by its
+  key where it is used. Facts from memory are marked *(unverified)* until sourced.
 * **CMake + ctest.** File names ≤ 8 characters where possible (`prx4user.lisp`,
   `gcmsys.lisp`); one CL package per area.
 * Determinism: host interfaces (`defhost`) have deterministic Lisp references that the
