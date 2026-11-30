@@ -45,7 +45,7 @@
      (:imm width :sext/:zext) for an immediate, nil for anything else"
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore name access))
-      (cond ((and (eq class 'isa.x86::gpr) (member width '(8 16 32 64)) (member role '(:reg :rm :vvvv))) :i64)
+      (cond ((and (eq class 'isa.x86::gpr) (member width '(8 16 32 64)) (member role '(:reg :rm :vvvv :opreg))) :i64)
             ((and (eq class 'isa.x86::imm) (<= width 32))
              (list :imm width (if (member :sext opts) :sext :zext)))
             (t nil))))
@@ -429,6 +429,15 @@
             (when (and (consp hi) (eq (car hi) 'ash) (eql (third hi) 32) (equal (second hi) lo)
                        (eql (uwidth lo) 32))
               (push `(if (= (ash ,(third expr) -32) 0) (logand ,lo ,(third expr)) ,expr) out))))
+        ;; a narrow value as a mask (AND r/m64, r64 with the mask loaded)
+        (when (and (eq (car expr) 'wrap) (integerp (second expr)) (< 0 (second expr) 64)
+                   (not (static-p (third expr))) (uwidth (third expr)) (<= (uwidth (third expr)) 64)
+                   (not (and (consp (third expr)) (eq (car (third expr)) 'logand))))
+          (push `(logand ,(third expr) ,(1- (ash 1 (second expr)))) out))
+        ;; a halfword byte swap: the word's, shifted down (MOVZX, BSWAP r32, SHR)
+        (when (and (eq (car expr) 'bswap) (eql (second expr) 16)
+                   (uwidth (third expr)) (<= (uwidth (third expr)) 16))
+          (push `(ash (bswap 32 ,(third expr)) -16) out))
         (when (and (eq (car expr) 'bit-at) (static-p (third expr)))
           (push `(b2i (= ,expr 1)) out))
         (when (and (eq (car expr) 'dpb) (consp (third expr)) (eq (car (third expr)) 'byte)
@@ -487,10 +496,26 @@
      or a static value the views give back (a negative immediate for a
      wrapped one: (wrap 64 (sext 8 v)) binds 2^64 - 4 as -4)"
     (multiple-value-bind (views var) (view-chain pattern vars)
-      (cond ((or (null views) (assoc var bindings)) :none)
+      (cond ((and (consp pattern) (eq (car pattern) '-) (= (length pattern) 2) (static-p subject))
+             ;; a negated operand ((- (logand count 31)), a right shift)
+             ;; binds the negated value
+             (x86-unify-hook (second pattern) (simp `(- ,subject)) vars bindings))
+            ((or (null views) (assoc var bindings)) :none)
             ((and (= (length views) 1) (eq (car (first views)) 'wrap) (not (static-p subject))
                   (uwidth subject) (<= (uwidth subject) (second (first views))))
              (acons var subject bindings))
+            ;; (logand v 2^k-1) (a shift count read modulo 2^k): a value of k
+            ;; bits, or the register whose low k bits the subject is
+            ((and (= (length views) 1) (eq (car (first views)) 'logand) (not (static-p subject)))
+             (let ((k (integer-length (second (first views)))))
+               (cond ((and (consp subject) (eq (car subject) 'wrap) (eql (second subject) k)
+                           (uwidth (third subject)) (<= (uwidth (third subject)) 64))
+                      (acons var (third subject) bindings))
+                     ((and (consp subject) (eq (car subject) 'bit-field) (eql (third subject) 0)
+                           (eql (fourth subject) k) (uwidth (second subject)) (<= (uwidth (second subject)) 64))
+                      (acons var (second subject) bindings))
+                     ((and (uwidth subject) (<= (uwidth subject) k)) (acons var subject bindings))
+                     (t :none))))
             ((static-p subject)
              (multiple-value-bind (lo hi) (const-range subject)
                (cond ((null lo) :none)

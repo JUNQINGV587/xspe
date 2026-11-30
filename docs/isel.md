@@ -199,7 +199,10 @@ instruction is covered yet):
 | mfspr, mtspr (LR, CTR, XER, VRSAVE) | MOV from or to the state slot |
 | loads, stores (D, X, update forms) | ADD r32 (the address), MOVZX / MOVBE / MOV, ADD r64 (the updated base) |
 | lfd, stfd (D, X, update forms), stfiwx | the same, the FPR's bits through a GPR: MOVBE r64, m64 then MOV to the state (an FPR is a `(:fpr f)` leaf and target, its double's bits in the state struct) |
-| fmr, fneg, fnabs | MOV; XOR / OR with the sign bit |
+| fmr, fneg, fabs, fnabs | MOV; XOR / AND / OR with the sign bit |
+| lhz, lha (D, X, update forms) | MOVZX r32, m16; BSWAP r32; SHR (and MOVSX r64, r/m16) |
+| slw, srw | MOV r32 (zero extension), SHLX / SHRX r64 with the count register itself (counts 32..63 give 0) |
+| addic, addc, subfic, subfc (XER.CA) | the sum, then CMP + SETB / SETBE for the carry, put in XER |
 | sync, eieio, isync, dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
 
 The plans are searched once per build into `<build>/gen/ppcx86pl.lisp`
