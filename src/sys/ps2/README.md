@@ -77,7 +77,12 @@ A CD image (`MODE2/2352`), BOOT2 `cdrom0:\SCPS_110.32;1`. With
 `--frames 1800` (30 s virtual) the game loads its modules, reads
 `VIBRI.DAT`, draws through VIF1 and VU1 (XGKICK to PATH1): the memory
 card check screen, then the network settings question (no provider
-settings: set them up here? circle / cross). Test `ps2_disc`.
+settings: set them up here? circle / cross). Test `ps2_disc`. With
+`tests/sys/ps2/intro.pad` (cross, then circle) it goes on to "the
+network functions cannot be used" and, by frame 4300 (72 s virtual), to
+the intro's 3D scene: textured, Gouraud-shaded geometry transformed by
+VU1 programs. Test `ps2_disc_3d`. The interpreter runs the EE at 40-50
+million instructions a second: about a third of real time.
 
 ## Not done yet
 

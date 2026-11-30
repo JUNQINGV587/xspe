@@ -16,4 +16,9 @@ if(TARGET ${LPS3_PREFIX} AND EXISTS "${LPS3_TEST_PS2_DISC}")
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${LPS3_PREFIX}> "-DDISC=${LPS3_TEST_PS2_DISC}"
             -DEXPECTED=${ps2_t}/disc.txt -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps2_disc -P ${ps2_t}/kitdisc.cmake)
     set_tests_properties(ps2_disc PROPERTIES LABELS disc TIMEOUT 600)
+    # further, with a pad script: the intro's 3D scene (about 200 s)
+    add_test(NAME ps2_disc_3d
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${LPS3_PREFIX}> "-DDISC=${LPS3_TEST_PS2_DISC}"
+            -DEXPECTED=${ps2_t}/disc3d.txt -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps2_disc_3d -P ${ps2_t}/kitdisc.cmake)
+    set_tests_properties(ps2_disc_3d PROPERTIES LABELS disc TIMEOUT 900)
 endif()

@@ -1,0 +1,5 @@
+# Vib-Ripple (Japan): past the network questions (intro.pad) to the intro's 3D scene,
+# drawn by VU1 programs (textured, Gouraud-shaded triangles through PATH1)
+frames 4300
+pad intro.pad
+3A792F12A751ABD7
