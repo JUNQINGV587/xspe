@@ -1833,11 +1833,13 @@ static lt *below_type(fctx *c, L dt, L form)
 		iv k;
 		if (v && v->has_const && !iv_negp(v->cval))
 			return lt_int(0, iv_length(v->cval) ? iv_length(v->cval) : 1);
-		if (v && v->t->k == LT_INT && v->t->bits <= 64)
+		if (v && v->t->k == LT_INT)
 			return lt_int(0, v->t->sgn ? (v->t->bits > 1 ? v->t->bits - 1 : 1) : v->t->bits);
 		if (const_int(c, car(CDR(dt)), &k) && !iv_negp(k))
 			return lt_int(0, iv_length(k) ? iv_length(k) : 1);
-		return NULL; /* unknown: infer as usual */
+		/* unknown: as wide as a counter can usefully be (inferring it from its
+		   initial 0 would make it one bit) */
+		return lt_int(0, 64);
 	}
 	return lt_parse(dt, form);
 }
