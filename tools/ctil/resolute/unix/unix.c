@@ -880,6 +880,9 @@ uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len)
 	memcpy(code_base + at, buf, len);
 	if (mprotect(code_base + lo, hi - lo, PROT_READ | PROT_EXEC) != 0)
 		CTIL_N(trap)("mprotect of the code cache (rx) failed", "CTIL_N(host_code_commit)");
+	/* hosts whose instruction cache does not snoop stores (AArch64, RISC-V)
+	 * must see the new code: nothing on x86-64 (docs/isa.md, "The code cache") */
+	__builtin___clear_cache((char *)(code_base + at), (char *)(code_base + at + len));
 	code_used = (at + len + 15) & ~(size_t)15;
 	return (uint32_t)at;
 }
