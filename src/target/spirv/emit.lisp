@@ -35,7 +35,7 @@
       (:debug 4096) (:annot 4096) (:types 16384) (:code 65536)))
 
   (defun spv-sec-sym (key suffix)
-    (intern (concatenate 'string "SPVM-" (symbol-name key) suffix)))
+    (intern (concatenate 'string "SPVM-" (symbol-name key) suffix) :lps3.spirv))
 
   (defun spv-sec-cap (key)
     (or (second (assoc key *spv-sections*)) (error "unknown SPIR-V section ~S" key)))
