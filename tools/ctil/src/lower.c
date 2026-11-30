@@ -526,6 +526,28 @@ static void emit(fctx *c, const char *f, ...)
 	sb_add(c->out, "\n");
 }
 
+/* the condition of an if: redundant outer parentheses removed, so that
+   "if ((a == b))" (clang -Wparentheses-equality) is never written */
+static char *cond_text(const char *e)
+{
+	size_t n = strlen(e);
+	while (n >= 2 && e[0] == '(' && e[n - 1] == ')') {
+		size_t i;
+		int d = 0;
+		for (i = 0; i < n; i++) {
+			if (e[i] == '(')
+				d++;
+			else if (e[i] == ')' && --d == 0)
+				break;
+		}
+		if (i != n - 1)
+			break;
+		e++;
+		n -= 2;
+	}
+	return ctil_strdup(e, n);
+}
+
 static char *newtmp(fctx *c, const char *base) { return fmt("%s%d", base, ++c->tmp); }
 
 static char *where(L form)
@@ -1328,7 +1350,7 @@ static char *lw_mod(fctx *c, L form, int n)
 		{
 			char *t = newtmp(c, "m");
 			emit(c, "uint64_t %s;", t);
-			emit(c, "if (%s) {", test.e);
+			emit(c, "if (%s) {", cond_text(test.e));
 			if (ba.n)
 				sb_add(c->out, ba.p);
 			emit(c, "\t%s = %s;", t, ea);
@@ -1998,7 +2020,7 @@ static cv lw_if(fctx *c, L form, int want)
 	c->ind--;
 	c->out = save;
 	if (!want) {
-		emit(c, "if (%s) {", test.e);
+		emit(c, "if (%s) {", cond_text(test.e));
 		if (ba.n)
 			sb_add(c->out, ba.p);
 		if (bb.n) {
@@ -2014,7 +2036,7 @@ static cv lw_if(fctx *c, L form, int want)
 		lt *rt = lt_clamp(lt_join(a.t, b.t));
 		if (rt->k == LT_NONE || !a.e || !b.e || a.t->k == LT_NONE || b.t->k == LT_NONE) {
 			/* no usable value: still lower both branches */
-			emit(c, "if (%s) {", test.e);
+			emit(c, "if (%s) {", cond_text(test.e));
 			if (ba.n)
 				sb_add(c->out, ba.p);
 			emit(c, "} else {");
@@ -2032,7 +2054,7 @@ static cv lw_if(fctx *c, L form, int want)
 		{
 			char *res = newtmp(c, "r");
 			emit(c, "%s %s;", lt_ctype(rt), res);
-			emit(c, "if (%s) {", test.e);
+			emit(c, "if (%s) {", cond_text(test.e));
 			if (ba.n)
 				sb_add(c->out, ba.p);
 			if (a.t->k != LT_BOT)

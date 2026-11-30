@@ -3,6 +3,19 @@
 ;;;; (ECL) already has all of this.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
+;;; ---- string comparison with bounds ----------------------------------------
+;;; (the C primitives compare whole strings; the keyword bounds are here)
+
+(%defun string= (a b &key (start1 0) end1 (start2 0) end2)
+  (if (if (eql start1 0) (if (null end1) (if (eql start2 0) (null end2) nil) nil) nil)
+      (%string= a b)
+      (%string= (subseq (string a) start1 end1) (subseq (string b) start2 end2))))
+
+(%defun string-equal (a b &key (start1 0) end1 (start2 0) end2)
+  (if (if (eql start1 0) (if (null end1) (if (eql start2 0) (null end2) nil) nil) nil)
+      (%string-equal a b)
+      (%string-equal (subseq (string a) start1 end1) (subseq (string b) start2 end2))))
+
 ;;; ---- definers -------------------------------------------------------------
 
 (%defun %strip-doc (body)

@@ -2415,8 +2415,8 @@ void builtins_init(void)
 	defprim("STRING", p_string, 1, 1);
 	defprim("STRING-UPCASE", p_string_upcase, 1, 1);
 	defprim("STRING-DOWNCASE", p_string_downcase, 1, 1);
-	defprim("STRING=", p_string_eq, 2, 2);
-	defprim("STRING-EQUAL", p_string_equal, 2, 2);
+	defprim("%STRING=", p_string_eq, 2, 2);
+	defprim("%STRING-EQUAL", p_string_equal, 2, 2);
 	defprim("STRING<", p_string_lt, 2, 2);
 	defprim("%MAKE-STRING", p_make_string, 1, 2);
 	defprim("%PARSE-INTEGER", p_parse_integer, 5, 5);
