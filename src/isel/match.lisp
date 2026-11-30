@@ -277,6 +277,15 @@
         (when (and (eq lam 'lambda) (integerp w) (= (length body) 1))
           (list w params (car body) args)))))
 
+  (defun lane-lambda (form)
+    "-> params and the single body form of the lane lambda of a VMAP or
+     SPV-VMAP form (SPIR-V's vmap of any lane count and widths), or nil"
+    (when (consp form)
+      (let ((lam (cond ((eq (car form) 'vmap) (third form))
+                       ((string= (symbol-name (car form)) "SPV-VMAP") (fifth form)))))
+        (when (and (consp lam) (eq (car lam) 'lambda) (= (length (cddr lam)) 1))
+          (values (second lam) (third lam))))))
+
   (defun match-vmap (pattern subject)
     "operands of the host operation PATTERN, (lambda ops (vmap w (lambda ops
      body) ops...)), that compute the guest vmap SUBJECT, or :FAIL"

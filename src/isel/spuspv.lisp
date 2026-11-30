@@ -34,15 +34,6 @@
           (or (funcall f op (if (eq kind :bool) 'isa.spirv::v4bool 'isa.spirv::v4i32)) 1000000)
           1)))
 
-  (defun lane-lambda (form)
-    "-> params and the single body form of the lane lambda of a VMAP or
-     SPV-VMAP form, or nil"
-    (when (consp form)
-      (let ((lam (cond ((eq (car form) 'vmap) (third form))
-                       ((string= (symbol-name (car form)) "SPV-VMAP") (fifth form)))))
-        (when (and (consp lam) (eq (car lam) 'lambda) (= (length (cddr lam)) 1))
-          (values (second lam) (third lam))))))
-
   (defun spirv-int-ops ()
     "(name . lambda) of the SPIR-V operations with integer lane semantics on a
      uvec4, sorted by name"
