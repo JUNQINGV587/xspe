@@ -1,0 +1,19 @@
+# GTA San Andreas (Europe), --deterministic: boot to riding the BMX in the prologue
+900 press cross        # legal screen: continue
+905 release cross
+1025 press cross       # main menu: Start Game
+1030 release cross
+1150 press cross       # New Game
+1155 release cross
+2700 press cross       # skip the intro cutscene
+2705 release cross
+2855 stick L 0.3 -1    # walk up the alley (past the bike)
+2915 stick L 0 1       # back to it
+2945 neutral
+2945 press triangle    # get on the BMX
+2950 release triangle
+3040 press cross       # (cross does not pedal in this port)
+3250 release cross
+3250 stick L 0 -1
+3310 press r2          # R2 accelerates: ride
+3400 stick L 0.6 0     # steer right
