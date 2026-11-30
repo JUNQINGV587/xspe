@@ -68,8 +68,20 @@
          (declare (type ppu cpu) (type (unsigned-byte 32) module nid))
          ,(hle-module-case #'hle-leaf #'hle-unknown-form))
 
+       ;; calls per function since the reset, for profiles and hang reports
+       (declaim (type (simple-array (unsigned-byte 64) (,(max 1 (length fns)))) *hle-calls*)
+                (type (simple-array (unsigned-byte 64) (1024)) *lv2-calls*))
+       (defparameter *hle-calls* (make-array ,(max 1 (length fns)) :element-type '(unsigned-byte 64) :initial-element 0))
+       (defparameter *lv2-calls* (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0))
+
+       (defun hle-calls-reset ()
+         (dotimes (i ,(max 1 (length fns))) (setf (aref *hle-calls* i) 0))
+         (dotimes (i 1024) (setf (aref *lv2-calls* i) 0)))
+
        (defun hle-call-index (cpu index)
          (declare (type ppu cpu) (type (unsigned-byte 32) index))
+         (when (< index hle-function-count)
+           (setf (aref *hle-calls* index) (wrap 64 (+ (aref *hle-calls* index) 1))))
          (case index
            ,@(mapcar (lambda (f) `(,(hfn-index f) ,(hle-leaf f))) fns)
            (otherwise
@@ -95,6 +107,8 @@
        (defun lv2-syscall (cpu)
          (declare (type ppu cpu))
          (let ((n (aref (ppu-gpr cpu) 11)))
+           (when (< n 1024)
+             (setf (aref *lv2-calls* n) (wrap 64 (+ (aref *lv2-calls* n) 1))))
            (case n
              ,@(mapcar (lambda (s)
                          `(,(lv2-number s)
@@ -141,6 +155,7 @@
 
 (defun hle-reset ()
   "Forget all HLE state (a new process)."
+  (hle-calls-reset)
   (setq *hle-stop* hle-stop-none
         *hle-unbound-count* 0
         *prx-scratch* 0

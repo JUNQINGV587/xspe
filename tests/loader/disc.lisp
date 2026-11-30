@@ -44,7 +44,18 @@
   (when (and (= *sched-stop* sched-stop-exception) (< total 1000))
     (error "the executable faulted at once: wrong decryption?")))
 
-;; LPS3_DUMP=1: each live thread's registers and the code around its pc
+;; LPS3_DUMP=1: the most called HLE functions and syscalls; each live
+;; thread's registers and the code around its pc
+(when (ext:getenv "LPS3_DUMP")
+  (let ((fs (sort (loop for f in lps3.hle::*hle-fns*
+                        for n = (aref lps3.hle::*hle-calls* (lps3.hle::hfn-index f))
+                        when (> n 0) collect (cons n f))
+                  #'> :key #'car)))
+    (loop for (n . f) in fs repeat 25
+          do (format t "calls ~10D ~A::~A~%" n (lps3.hle::hfn-module f) (lps3.hle::hfn-name f))))
+  (let ((ss (sort (loop for i below 1024 for n = (aref lps3.hle::*lv2-calls* i) when (> n 0) collect (cons n i))
+                  #'> :key #'car)))
+    (loop for (n . i) in ss repeat 15 do (format t "syscalls ~10D sc ~D~%" n i))))
 ;; (feed the words to llvm-mc --disassemble -triple=powerpc64)
 (when (ext:getenv "LPS3_DUMP")
   (dotimes (i 64)
