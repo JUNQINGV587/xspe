@@ -90,6 +90,9 @@
                          (hle-thunk-address (hle-index "cellSysutil" "cellSysutilCheckCallback"))
                          *sysutil-cur-status* *sysutil-cur-param* (aref *sysutil-cb-data* s))
           (return-from hle nil))))
+    ;; a message dialog that ended (msgdlg.lisp) is told after the events
+    (when (and (= *sysutil-ev-count* 0) (msgdlg-deliver cpu))
+      (return-from hle nil))
     (when (= *sysutil-ev-count* 0) (return))
     (setq *sysutil-cur-status* (aref *sysutil-ev-status* *sysutil-ev-head*)
           *sysutil-cur-param* (aref *sysutil-ev-param* *sysutil-ev-head*)
@@ -174,11 +177,9 @@
              (progn (guest-fill buf bufsize 0) (guest-write-literal buf "User") cell_ok)))
         (t cell_einval)))
 
-;; cellSysCache: game.lisp; cellSaveData: savedata.lisp; cellAudioOut: avconf.lisp
+;; cellSysCache: game.lisp; cellSaveData: savedata.lisp; cellAudioOut: avconf.lisp; cellMsgDialog: msgdlg.lisp
 (defhle-todo "cellSysutil"
   "cellSysutilEnableBgmPlayback" "cellSysutilDisableBgmPlayback" "cellSysutilGetBgmPlaybackStatus"
-  "cellMsgDialogOpen2" "cellMsgDialogClose" "cellMsgDialogAbort" "cellMsgDialogOpenErrorCode"
-  "cellMsgDialogProgressBarSetMsg" "cellMsgDialogProgressBarInc" "cellMsgDialogProgressBarReset"
   "cellOskDialogLoadAsync" "cellOskDialogUnloadAsync")
 
 ;;; ---- cellSysmodule: every library is HLE and always present -------------------------------

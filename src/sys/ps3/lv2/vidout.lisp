@@ -1,7 +1,8 @@
 ;;;; vidout.lisp - cellVideoOut (exported by the cellSysutil library).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Scaffold: one primary output, enabled, at the configured resolution.
+;;;; One primary output, an HDMI device, enabled, at the configured
+;;;; resolution (720p until the game configures another); no secondary.
 
 (in-package :sys.ps3.lv2)
 
@@ -91,6 +92,82 @@
   ;; 1 when available: the scaffold offers the common modes
   (if (and (= video-out cell_video_out_primary) (/= (video-resolution-width resolution-id) 0)) 1 0))
 
-(defhle-todo "cellSysutil"
-  "cellVideoOutGetConfiguration" "cellVideoOutGetDeviceInfo" "cellVideoOutGetNumberOfDevice"
-  "cellVideoOutRegisterCallback" "cellVideoOutUnregisterCallback")
+(defhle "cellSysutil" "cellVideoOutGetConfiguration" ((video-out u32) (config u32) (option u32))
+  (cond ((= config 0) cell_video_out_error_illegal_parameter)
+        ((> video-out 1) cell_video_out_error_unsupported_video_out)
+        (t
+         (guest-fill config (guest-sizeof cell-video-out-configuration) 0)
+         (when (= video-out cell_video_out_primary)
+           ;; format 0: X8R8G8B8
+           (guest-set cell-video-out-configuration resolution-id config *video-resolution-id*)
+           (guest-set cell-video-out-configuration aspect config *video-aspect*)
+           (guest-set cell-video-out-configuration pitch config
+                      (if (= *video-pitch* 0) (* 4 (video-resolution-width *video-resolution-id*)) *video-pitch*)))
+         cell_ok)))
+
+(defhle "cellSysutil" "cellVideoOutGetNumberOfDevice" ((video-out u32))
+  (case video-out
+    (0 1)                                ; the primary output: one device
+    (1 0)
+    (t cell_video_out_error_unsupported_video_out)))
+
+;;; the device: what the display (an HDMI television) reports
+(defconstant cell_video_out_port_hdmi 1)
+(defconstant cell_video_out_color_space_rgb 1)
+(defconstant cell_video_out_device_state_available 1)
+(defconstant cell_video_out_rgb_output_range_full 1)
+(defconstant cell_video_out_aspect_4_3 1)
+(defconstant cell_video_out_refresh_rate_50hz 8)
+
+(define-guest-struct cell-video-out-display-mode
+  (resolution-id u8) (scan-mode u8) (conversion u8) (aspect u8) (reserved u8 2) (refresh-rates u16))
+
+(define-guest-struct cell-video-out-device-info
+  (port-type u8) (color-space-info u8) (latency u16) (available-mode-count u8) (state u8)
+  (rgb-output-range u8) (reserved u8 5)
+  ;; CellVideoOutColorInfo: the primaries and white point in 1/1024, gamma a float
+  (red-x u16) (red-y u16) (green-x u16) (green-y u16) (blue-x u16) (blue-y u16)
+  (white-x u16) (white-y u16) (gamma u32)
+  (available-modes u8 256))              ; 32 CellVideoOutDisplayMode of 8 bytes
+
+(defun video-put-mode (info k id aspect rates)
+  "display mode K of the device info at INFO"
+  (declare (type (unsigned-byte 32) info k id aspect rates))
+  (let ((m (+ info (guest-offset cell-video-out-device-info available-modes) (* 8 k))))
+    (guest-set cell-video-out-display-mode resolution-id m id)
+    (guest-set cell-video-out-display-mode scan-mode m cell_video_out_scan_mode_progressive)
+    (guest-set cell-video-out-display-mode aspect m aspect)
+    (guest-set cell-video-out-display-mode refresh-rates m rates)))
+
+(defhle "cellSysutil" "cellVideoOutGetDeviceInfo" ((video-out u32) (device-index u32) (info u32))
+  (cond ((= info 0) cell_video_out_error_illegal_parameter)
+        ((> video-out 1) cell_video_out_error_unsupported_video_out)
+        ((or (/= video-out cell_video_out_primary) (/= device-index 0)) cell_video_out_error_device_not_found)
+        (t
+         (guest-fill info (guest-sizeof cell-video-out-device-info) 0)
+         (guest-set cell-video-out-device-info port-type info cell_video_out_port_hdmi)
+         (guest-set cell-video-out-device-info color-space-info info cell_video_out_color_space_rgb)
+         (guest-set cell-video-out-device-info state info cell_video_out_device_state_available)
+         (guest-set cell-video-out-device-info rgb-output-range info cell_video_out_rgb_output_range_full)
+         ;; Rec. 709 primaries and D65, gamma 2.2
+         (guest-set cell-video-out-device-info red-x info 655)
+         (guest-set cell-video-out-device-info red-y info 338)
+         (guest-set cell-video-out-device-info green-x info 307)
+         (guest-set cell-video-out-device-info green-y info 614)
+         (guest-set cell-video-out-device-info blue-x info 154)
+         (guest-set cell-video-out-device-info blue-y info 61)
+         (guest-set cell-video-out-device-info white-x info 320)
+         (guest-set cell-video-out-device-info white-y info 337)
+         (guest-set cell-video-out-device-info gamma info #x400CCCCD)     ; 2.2f
+         (video-put-mode info 0 cell_video_out_resolution_1080 cell_video_out_aspect_16_9
+                         cell_video_out_refresh_rate_59_94hz)
+         (video-put-mode info 1 cell_video_out_resolution_720 cell_video_out_aspect_16_9
+                         cell_video_out_refresh_rate_59_94hz)
+         (video-put-mode info 2 cell_video_out_resolution_480 cell_video_out_aspect_4_3
+                         cell_video_out_refresh_rate_59_94hz)
+         (video-put-mode info 3 cell_video_out_resolution_576 cell_video_out_aspect_4_3
+                         cell_video_out_refresh_rate_50hz)
+         (guest-set cell-video-out-device-info available-mode-count info 4)
+         cell_ok)))
+
+(defhle-todo "cellSysutil" "cellVideoOutRegisterCallback" "cellVideoOutUnregisterCallback")

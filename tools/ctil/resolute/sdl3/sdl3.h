@@ -23,6 +23,13 @@ int CTIL_N(sdl3_audio_open)(void);
 void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms);
 void CTIL_N(sdl3_audio_close)(void);
 
+/* Input (CTIL_HAVE_SDL3: the unix resolute's pads ask here, unless
+ * <PREFIX>_INPUT=none): pad 0 is the first gamepad and, with a window, the
+ * keyboard (docs/run.md). DIGITAL gets CellPadData's digital1 | digital2
+ * << 8, AXES right x, right y, left x, left y from the top byte -> 0, or
+ * -1 for no input on PORT */
+int CTIL_N(sdl3_pad)(uint32_t port, uint32_t *digital, uint32_t *axes);
+
 #ifdef VK_VERSION_1_0
 /* 1 when a display can be opened (a window makes sense) */
 int CTIL_N(sdl3_available)(void);

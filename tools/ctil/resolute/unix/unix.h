@@ -46,6 +46,7 @@ uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len);
 uint64_t CTIL_N(host_time_usec)(uint32_t clock);
 void CTIL_N(host_process_exit)(int32_t status);
 uint64_t CTIL_N(host_pad_state)(uint32_t port);
+uint32_t CTIL_N(host_pad_axes)(uint32_t port);
 int32_t CTIL_N(host_fs_open)(uint32_t path, uint32_t len, uint32_t flags);
 int32_t CTIL_N(host_fs_close)(uint32_t h);
 int64_t CTIL_N(host_fs_read)(uint32_t h, uint32_t ea, uint64_t n);

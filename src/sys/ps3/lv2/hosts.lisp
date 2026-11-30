@@ -51,6 +51,11 @@
 (defhost host-pad-state ((port u32)) u64
   (if (= port 0) (ash 1 32) 0))
 
+;; the sticks of pad PORT: right x, right y, left x, left y, a byte each
+;; from the top, 0..255 centred at #x80. Reference: centred.
+(defhost host-pad-axes ((port u32)) u32
+  #x80808080)
+
 ;;; ---- files -------------------------------------------------------------------
 ;;;; The guest path passed to the host has been checked by sys_fs (fs.lisp):
 ;;;; absolute, below a known mount point (/dev_hdd0, /app_home, ...), no ".."

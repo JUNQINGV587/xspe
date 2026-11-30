@@ -17,6 +17,9 @@
 
 #include "ctilrt.h"
 #include "unix.h"
+#ifdef CTIL_HAVE_SDL3
+#include "sdl3.h"
+#endif
 
 uint8_t *CTIL_N(mem);
 
@@ -269,9 +272,33 @@ void CTIL_N(host_process_exit)(int32_t status)
 	fflush(stdout);
 }
 
-/* no input devices here (the sdl3 resolute has them): pad 0 is connected,
- * nothing pressed */
-uint64_t CTIL_N(host_pad_state)(uint32_t port) { return port == 0 ? (uint64_t)1 << 32 : 0; }
+/* pad 0 is connected; its buttons and sticks come from SDL 3 (the sdl3
+ * resolute: a gamepad, the window's keyboard) in a build with it, unless
+ * $KIT_INPUT is "none"; otherwise nothing is pressed */
+static int pad_read(uint32_t port, uint32_t *digital, uint32_t *axes)
+{
+#ifdef CTIL_HAVE_SDL3
+	const char *mode = getenv(CTIL_ENV("INPUT"));
+	if (!(mode && !strcmp(mode, "none")) && CTIL_N(sdl3_pad)(port, digital, axes) == 0)
+		return 0;
+#endif
+	*digital = 0;
+	*axes = 0x80808080u;
+	return port == 0 ? 0 : -1;
+}
+
+uint64_t CTIL_N(host_pad_state)(uint32_t port)
+{
+	uint32_t d, a;
+	return pad_read(port, &d, &a) == 0 ? (uint64_t)1 << 32 | d : 0;
+}
+
+uint32_t CTIL_N(host_pad_axes)(uint32_t port)
+{
+	uint32_t d, a;
+	pad_read(port, &d, &a);
+	return a;
+}
 
 /* -- the guest file system -- */
 
@@ -567,7 +594,6 @@ int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size)
  * $KIT_AUDIO=none drops it even with SDL3. -- */
 
 #ifdef CTIL_HAVE_SDL3
-#include "sdl3.h"
 #define AUDIO_MAX_QUEUED_MS 200 /* the emulator may run ahead of real time */
 #endif
 

@@ -189,6 +189,7 @@
   (prx-thread-reset)
   (tls-reset)
   (sysutil-reset)
+  (msgdlg-reset)
   (gcm-reset)
   (plat-reset)
   (fs-reset)

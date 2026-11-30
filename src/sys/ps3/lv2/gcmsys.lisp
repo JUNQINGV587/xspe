@@ -87,7 +87,7 @@
                *gcm-tile-info* *gcm-zcull-info* *gcm-flip-handler* *gcm-vblank-handler* *gcm-user-handler*
                *gcm-queue-handler* *gcm-graphics-handler* *gcm-flip-mode* *gcm-vblank-count*
                *gcm-vblank-handlers* *gcm-reserved* *gcm-command-size* *gcm-segment-size* *gcm-handler-arg*)
-         (type (unsigned-byte 64) *gcm-last-flip-time*)
+         (type (unsigned-byte 64) *gcm-last-flip-time* *gcm-last-vblank-time*)
          (type (unsigned-byte 8) *gcm-trace*)
          (type (simple-array (unsigned-byte 16) (4096)) *gcm-ea-io*))
 (defparameter *gcm-rsx* (make-rsx))
@@ -116,6 +116,7 @@
 (defparameter *gcm-command-size* #x400)
 (defparameter *gcm-segment-size* #x100)
 (defparameter *gcm-last-flip-time* 0)
+(defparameter *gcm-last-vblank-time* 0)  ; the clock at the last vblank (cellGcmGetLastSecondVTime)
 (defparameter *gcm-trace* 0)
 
 (defun gcm-reset ()
@@ -125,7 +126,8 @@
         *gcm-zcull-info* 0 *gcm-flip-handler* 0 *gcm-vblank-handler* 0 *gcm-user-handler* 0
         *gcm-queue-handler* 0 *gcm-graphics-handler* 0 *gcm-flip-mode* cell_gcm_display_vsync
         *gcm-vblank-count* 0 *gcm-vblank-handlers* 0 *gcm-handler-arg* 0 *gcm-reserved* 0
-        *gcm-command-size* #x400 *gcm-segment-size* #x100 *gcm-last-flip-time* 0)
+        *gcm-command-size* #x400 *gcm-segment-size* #x100 *gcm-last-flip-time* 0
+        *gcm-last-vblank-time* 0)
   (dotimes (i 4096) (setf (aref *gcm-ea-io* i) #xFFFF)))
 
 ;;; ---- tracing -------------------------------------------------------------------------------------
@@ -202,7 +204,8 @@
 (defun gcm-vblank ()
   "A vertical blank (60 times a second, from the platform's timer): count it
    and owe the vblank handler a call"
-  (setq *gcm-vblank-count* (wrap 32 (+ *gcm-vblank-count* 1)))
+  (setq *gcm-vblank-count* (wrap 32 (+ *gcm-vblank-count* 1))
+        *gcm-last-vblank-time* (clock-now))
   (unless (= *gcm-vblank-handler* 0)
     (setq *gcm-vblank-handlers* (wrap 32 (+ *gcm-vblank-handlers* 1))))
   nil)
@@ -622,6 +625,12 @@
   (:returns u64)
   *gcm-last-flip-time*)
 
+;; the time (system time, microseconds) of the last vblank of the second
+;; field; the output is progressive, so of the last vblank
+(defhle "cellGcmSys" "cellGcmGetLastSecondVTime" ()
+  (:returns u64)
+  *gcm-last-vblank-time*)
+
 (defhle "cellGcmSys" "cellGcmGetVBlankCount" ()
   (:returns u64)
   *gcm-vblank-count*)
@@ -731,5 +740,5 @@
   "cellGcmInitSystemMode" "cellGcmTerminate" "cellGcmSetFlipImmediate" "cellGcmGetNotifyDataAddress"
   "cellGcmDumpGraphicsError" "cellGcmSortRemapEaIoAddress" "cellGcmInitCursor"
   "cellGcmSetCursorPosition" "cellGcmSetCursorDisable" "cellGcmSetCursorEnable" "cellGcmUpdateCursor"
-  "cellGcmSetCursorImageOffset" "cellGcmGetDisplayBufferByFlipIndex" "cellGcmGetLastSecondVTime"
+  "cellGcmSetCursorImageOffset" "cellGcmGetDisplayBufferByFlipIndex"
   "cellGcmSetTileInfo")
