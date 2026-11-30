@@ -2,21 +2,21 @@
 # Boot a real disc image in the compiled program, interpreted and with the
 # recompiler, and require the same end (instructions run, stop, pc, state).
 # Prints "SKIP: ..." (the test is then skipped) when the image is absent.
-# cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DTEST=<tests/rec> -DOUT=<dir>
+# cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir>
 #       -DDISC=<image> -DINPUT="a;b" -P disc.cmake
 if(NOT EXISTS "${DISC}")
     message("SKIP: no disc image at ${DISC}")
     return()
 endif()
 file(MAKE_DIRECTORY ${OUT})
-execute_process(COMMAND ${CTIL} --emit ${OUT}/rec_disc.c -R unix,hlehost ${INPUT}
+execute_process(COMMAND ${CTIL} --emit ${OUT}/rec_disc.c ${INPUT}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
         -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable
-        -I${RT}/common -I${RT}/unix -I${TEST} ${OUT}/rec_disc.c ${RT}/unix/unix.c ${TEST}/hlehost.c -lm
+        -I${RT}/common -I${RT}/unix ${OUT}/rec_disc.c ${RT}/unix/unix.c -lm
         -o ${OUT}/rec_disc
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

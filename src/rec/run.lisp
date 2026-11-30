@@ -135,3 +135,21 @@
       (when (>= n len) (return n))
       (setq n (+ n 1))
       (when (rec-step cpu) (return n)))))
+
+;;; ---- the HLE scheduler's step ---------------------------------------------------------
+
+(declaim (type u8 *rec-enabled*))
+(defparameter *rec-enabled* 1 "0: the scheduler interprets, as without src/rec")
+
+;; when the HLE is part of the build, its scheduler's step (sched-step, in
+;; src/hle/sched.lisp: the ordinary instructions at pc) runs a block
+(defmacro define-sched-step ()
+  (let ((name (and (find-package :lps3.hle) (find-symbol "SCHED-STEP" :lps3.hle))))
+    (when name
+      `(defun ,name (cpu max)
+         (declare (type ppu cpu) (type u64 max))
+         (if (= *rec-enabled* 0)
+             (progn (ppu-step cpu) 1)
+             (rec-run-one cpu #xFFFFFFFFFFFFFFFF (min max #xFFFFFFFF)))))))
+
+(define-sched-step)

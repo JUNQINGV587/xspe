@@ -138,11 +138,20 @@
       (setq n (min n (max 1 (* (- next now) *clock-ipus*)))))
     n))
 
+;; the ordinary (not HLE) instructions at pc, at most MAX (> 0) -> how many
+;; ran. The interpreter steps one; the recompiler (src/rec, loaded after
+;; this) redefines it to run a block of recompiled code. Blocks never hold
+;; an HLE thunk or sc, so the slice still dispatches each of those itself.
+(defun sched-step (cpu max)
+  (declare (type ppu cpu) (type (unsigned-byte 64) max) (ignore max))
+  (ppu-step cpu)
+  1)
+
 (defun sched-slice (slot budget)
   "run thread SLOT for at most BUDGET instructions -> the number run"
   (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 64) budget))
-  (let ((cpu (thr-cpu slot)) (n 0))
-    (declare (type (unsigned-byte 64) n))
+  (let ((cpu (thr-cpu slot)) (n 0) (ran 1))
+    (declare (type (unsigned-byte 64) n ran))
     (setq *thr-current* slot *sched-last* slot *sched-switch* 0 *sched-stamp* (+ *sched-stamp* 1))
     (setf (aref *thr-stamp* slot) *sched-stamp*)
     (when (= (aref *thr-fresh* slot) 1)
@@ -150,6 +159,7 @@
       (ppu-thread-setup-cpu cpu slot (thread-exit-lr)))
     (loop
       (when (or (>= n budget) (/= *sched-switch* 0) (/= *sched-stop* sched-stop-running)) (return))
+      (setq ran 1)
       (let* ((pc (ppu-pc cpu)) (insn (mem-read 32 pc)) (k (hle-trap-index insn)))
         (setq *sched-insn* insn)
         (cond
@@ -166,9 +176,9 @@
              (cond ((= r 1) (setq *sched-stop* sched-stop-syscall-todo))
                    ((= r 2) (setq *sched-stop* sched-stop-syscall-unknown)))))
           (t
-           (ppu-step cpu)
+           (setq ran (sched-step cpu (- budget n)))
            (when (/= (ppu-exc cpu) 0) (setq *sched-stop* sched-stop-exception)))))
-      (setq n (+ n 1) *sched-steps* (wrap 64 (+ *sched-steps* 1)))
+      (setq n (+ n ran) *sched-steps* (wrap 64 (+ *sched-steps* ran)))
       (cond ((= *hle-stop* hle-stop-thread) (setq *hle-stop* hle-stop-none))
             ((= *hle-stop* hle-stop-process) (setq *sched-stop* sched-stop-exit))))
     n))
