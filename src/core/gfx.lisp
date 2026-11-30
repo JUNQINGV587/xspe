@@ -46,6 +46,13 @@
     count          ; t for a group's count field
     binding event part default)
 
+  ;; DEFGFXSTATE's expansion holds field descriptors as constants: a file
+  ;; compiler (ECL's compile-file) needs to know how to save them. ctil never
+  ;; compiles to files and has no CLOS.
+  #-ctil
+  (defmethod make-load-form ((f gfx-field) &optional env)
+    (make-load-form-saving-slots f :environment env))
+
   (defvar *gfx-enums* nil "((kind name ...) ...): canonical enumerations, codes by position")
   (defvar *gfx-fields* nil "every gfx-field, in definition order")
 
