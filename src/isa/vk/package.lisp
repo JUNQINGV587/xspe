@@ -8,6 +8,8 @@
     #:defvk #:vk-sem-body #:vk-writes #:vk-cost #:*vk-cost-hook* #:vk-state-change-plan
     ;; the registry and layouts (registry.lisp, layout.lisp)
     #:vk-value #:vk-sizeof #:vk-offsetof #:vk-find-type #:vk-find-command
+    ;; the build's limits, features and extensions (limits.lisp, gen/limits.lisp)
+    #:vk-limit #:vk-feature #:vk-extension
     ;; the run-time emitter and its arena (emit.lisp, arena.lisp, host.lisp, defvk.lisp)
     #:vk-arena #:make-vk-arena #:vka-init #:vka-reset #:vka-overflow #:vk-alloc #:vk-set #:vk-read #:vk-elt
     #:gfx->vk #:vk-dynamic-bit-of #:*vk-trace* #:*vk-reference-model* #:make-vk-model #:vkm-arena #:vkm-gfx

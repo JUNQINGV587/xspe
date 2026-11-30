@@ -25,9 +25,15 @@ if(NOT LPS3_NATIVE_CFLAGS_OK)
 endif()
 add_compile_options(${LPS3_NATIVE_CFLAGS})
 
-# the C compiler as scripts and tests run it on generated C (-DCC=${LPS3_CC}: a list)
-set(LPS3_CC ${CMAKE_C_COMPILER} ${LPS3_NATIVE_CFLAGS})
-# ... as one -DCC= argument, for add_test and argument lists (unquoted: ${LPS3_CC_ARG})
+# the C prefix of the code ctil emits (ctil --prefix; tests/prefix.cmake)
+set(LPS3_PREFIX kit CACHE STRING "the C prefix of the generated code and the resolutes")
+# the Vulkan limits: <build>/gen/vklimits.{lisp,h} (LPS3_VK_LIMITS, LPS3_VK_API, LPS3_VK_GPU)
+include(cmake/vklimits.cmake)
+
+# the C compiler as scripts and tests run it on generated C (-DCC=${LPS3_CC}: a list),
+# with the build's headers (<build>/gen/vklimits.h)
+set(LPS3_CC ${CMAKE_C_COMPILER} ${LPS3_NATIVE_CFLAGS} -I${LPS3_GEN_DIR})
+# ... as one -DCC= argument: ${LPS3_CC_ARG} in add_test, "${LPS3_CC_ARG}" in set() of a list
 string(REPLACE ";" "\\;" lps3_cc_escaped "${LPS3_CC}")
 set(LPS3_CC_ARG "-DCC=${lps3_cc_escaped}")
 

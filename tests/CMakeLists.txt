@@ -1,6 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# the C prefix of the code ctil emits (ctil --prefix; tests/prefix.cmake)
-set(LPS3_PREFIX kit CACHE STRING "the C prefix of the generated code and the resolutes")
 string(TOUPPER ${LPS3_PREFIX} LPS3_ENV_PREFIX)
 
 # Golden tests: what ctil prints against checked-in files (tests/goldcmp.cmake).
