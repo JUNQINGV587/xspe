@@ -1,0 +1,270 @@
+;;;; aes.lisp - AES-128/256 (FIPS-197) and the CBC, CTR and ECB modes over guest memory.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Every layer of PS3 content protection is AES: SELF metadata (256-bit
+;;;; CBC, then 128-bit CTR), SELF sections (128-bit CTR), the NPDRM layer
+;;;; and RAP keys (128-bit ECB/CBC), disc sectors (128-bit CBC).
+;;;;
+;;;; One cipher context, held in globals: (aes-set-key ea bits) or
+;;;; (aes-set-key-table table off bits) loads and expands a key,
+;;;; (aes-set-iv ea) / (aes-set-iv-table table off) / (aes-set-iv-sector n)
+;;;; the IV or counter. The modes then work in place on N bytes of guest
+;;;; memory at EA; CBC and ECB take whole blocks, CTR any length, and both
+;;;; CBC and CTR leave the IV ready to continue the stream.
+;;;;
+;;;; The state is 16 bytes in FIPS-197 input order: byte 4c + r is row r of
+;;;; column c. The tables are computed at compile time from their
+;;;; definitions in GF(2^8).
+
+(in-package :lps3.loader)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+
+  (defun gf-mul (a b)
+    "the product of A and B in GF(2^8) modulo x^8 + x^4 + x^3 + x + 1"
+    (let ((p 0))
+      (dotimes (i 8 p)
+        (when (logbitp 0 b) (setq p (logxor p a)))
+        (setq a (logand #xFF (logxor (ash a 1) (if (logbitp 7 a) #x1B 0)))
+              b (ash b -1)))))
+
+  (defun gf-inverse-list ()
+    "the multiplicative inverses of 0..255 (0 for 0), through powers of the
+     generator 3"
+    (let ((exp (make-array 256)) (inv (make-array 256 :initial-element 0)) (x 1))
+      (dotimes (i 255) (setf (aref exp i) x) (setq x (gf-mul x 3)))
+      (dotimes (i 255) (setf (aref inv (aref exp i)) (aref exp (mod (- 255 i) 255))))
+      (coerce inv 'list)))
+
+  (defun rotl8 (b k) (logand #xFF (logior (ash b k) (ash b (- k 8)))))
+
+  (defun aes-sbox-list ()
+    "SubBytes: the inverse, then the affine map b + b<<<1 + b<<<2 + b<<<3 + b<<<4 + 0x63"
+    (mapcar (lambda (b) (logxor b (rotl8 b 1) (rotl8 b 2) (rotl8 b 3) (rotl8 b 4) #x63))
+            (gf-inverse-list)))
+
+  (defun aes-inv-sbox-list ()
+    (let ((s (aes-sbox-list)) (inv (make-array 256)))
+      (loop for y in s for x from 0 do (setf (aref inv y) x))
+      (coerce inv 'list)))
+
+  (defun gf-mul-list (k)
+    "the products k*x for x in 0..255"
+    (loop for x below 256 collect (gf-mul k x))))
+
+(defmacro u8-table (form)
+  `(make-array 256 :element-type '(unsigned-byte 8) :initial-contents ,form))
+
+(declaim (type (simple-array (unsigned-byte 8) (256))
+               *aes-sbox* *aes-inv-sbox* *gf2* *gf3* *gf9* *gf11* *gf13* *gf14*))
+(defparameter *aes-sbox* (u8-table (aes-sbox-list)))
+(defparameter *aes-inv-sbox* (u8-table (aes-inv-sbox-list)))
+(defparameter *gf2* (u8-table (gf-mul-list 2)))
+(defparameter *gf3* (u8-table (gf-mul-list 3)))
+(defparameter *gf9* (u8-table (gf-mul-list 9)))
+(defparameter *gf11* (u8-table (gf-mul-list 11)))
+(defparameter *gf13* (u8-table (gf-mul-list 13)))
+(defparameter *gf14* (u8-table (gf-mul-list 14)))
+
+;;; ---- the context ---------------------------------------------------------------------
+
+(declaim (type (simple-array (unsigned-byte 8) (16)) *aes-state* *aes-tmp* *aes-iv* *aes-block*)
+         (type (simple-array (unsigned-byte 8) (32)) *aes-key*)
+         (type (simple-array (unsigned-byte 8) (240)) *aes-rk*)
+         (type (unsigned-byte 8) *aes-rounds*))
+(defparameter *aes-state* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *aes-tmp* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *aes-iv* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *aes-block* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *aes-key* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *aes-rk* (make-array 240 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *aes-rounds* 10)
+
+(defmacro sbox (x) `(aref *aes-sbox* ,x))
+
+(defun aes-expand-key (nk)
+  "expand the NK-word key in *aes-key* (NK 4 or 8) into the round keys"
+  (declare (type (unsigned-byte 8) nk))
+  (let ((rcon 1) (words (* 4 (+ nk 7))))
+    (declare (type (unsigned-byte 8) rcon))
+    (setq *aes-rounds* (+ nk 6))
+    (dotimes (i (* 4 nk)) (setf (aref *aes-rk* i) (aref *aes-key* i)))
+    (loop for i from nk below words do
+      (let* ((p (* 4 (- i 1)))
+             (t0 (aref *aes-rk* p)) (t1 (aref *aes-rk* (+ p 1)))
+             (t2 (aref *aes-rk* (+ p 2))) (t3 (aref *aes-rk* (+ p 3))))
+        (declare (type (unsigned-byte 8) t0 t1 t2 t3))
+        (cond ((= (mod i nk) 0)            ; SubWord(RotWord(w)) + Rcon
+               (let ((r0 t0))
+                 (setq t0 (logxor (sbox t1) rcon) t1 (sbox t2) t2 (sbox t3) t3 (sbox r0))
+                 (setq rcon (aref *gf2* rcon))))
+              ((and (= nk 8) (= (mod i nk) 4))
+               (setq t0 (sbox t0) t1 (sbox t1) t2 (sbox t2) t3 (sbox t3))))
+        (let ((q (* 4 (- i nk))) (d (* 4 i)))
+          (setf (aref *aes-rk* d) (logxor (aref *aes-rk* q) t0)
+                (aref *aes-rk* (+ d 1)) (logxor (aref *aes-rk* (+ q 1)) t1)
+                (aref *aes-rk* (+ d 2)) (logxor (aref *aes-rk* (+ q 2)) t2)
+                (aref *aes-rk* (+ d 3)) (logxor (aref *aes-rk* (+ q 3)) t3)))))))
+
+(defun aes-set-key (ea bits)
+  "load the BITS-bit key (128 or 256) at guest EA"
+  (declare (type u32 ea) (type (unsigned-byte 16) bits))
+  (dotimes (i (floor bits 8)) (setf (aref *aes-key* i) (mem-read 8 (+ ea i))))
+  (aes-expand-key (floor bits 32)))
+
+;; load a BITS-bit key from offset OFF of a compile-time table
+(defmacro aes-set-key-table (table off bits)
+  (let ((o (gensym "OFF")) (i (gensym "I")))
+    `(let ((,o ,off))
+       (dotimes (,i ,(floor bits 8)) (setf (aref *aes-key* ,i) (aref ,table (+ ,o ,i))))
+       (aes-expand-key ,(floor bits 32)))))
+
+(defun aes-set-iv (ea)
+  (declare (type u32 ea))
+  (dotimes (i 16) (setf (aref *aes-iv* i) (mem-read 8 (+ ea i)))))
+
+(defmacro aes-set-iv-table (table off)
+  (let ((o (gensym "OFF")) (i (gensym "I")))
+    `(let ((,o ,off))
+       (dotimes (,i 16) (setf (aref *aes-iv* ,i) (aref ,table (+ ,o ,i)))))))
+
+(defun aes-set-iv-zero ()
+  (dotimes (i 16) (setf (aref *aes-iv* i) 0)))
+
+(defun aes-set-iv-sector (n)
+  "the IV of disc sector N: N as a big-endian 128-bit number"
+  (declare (type u32 n))
+  (aes-set-iv-zero)
+  (dotimes (i 4) (setf (aref *aes-iv* (- 15 i)) (ldb (byte 8 (* 8 i)) n))))
+
+;;; ---- the rounds -------------------------------------------------------------------------
+
+(defun aes-add-round-key (round)
+  (declare (type (unsigned-byte 8) round))
+  (let ((o (* 16 round)))
+    (dotimes (i 16)
+      (setf (aref *aes-state* i) (logxor (aref *aes-state* i) (aref *aes-rk* (+ o i)))))))
+
+;; SubBytes and ShiftRows together: row r of column c comes from column
+;; c + r (encryption) or c - r (decryption)
+(defun aes-sub-shift ()
+  (dotimes (i 16) (setf (aref *aes-tmp* i) (aref *aes-state* i)))
+  (dotimes (c 4)
+    (dotimes (r 4)
+      (setf (aref *aes-state* (+ (* 4 c) r))
+            (sbox (aref *aes-tmp* (+ (* 4 (mod (+ c r) 4)) r)))))))
+
+(defun aes-inv-sub-shift ()
+  (dotimes (i 16) (setf (aref *aes-tmp* i) (aref *aes-state* i)))
+  (dotimes (c 4)
+    (dotimes (r 4)
+      (setf (aref *aes-state* (+ (* 4 c) r))
+            (aref *aes-inv-sbox* (aref *aes-tmp* (+ (* 4 (mod (- (+ c 4) r) 4)) r)))))))
+
+;; (mix-column c (m0 m1 m2 m3)): multiply column C by the circulant matrix
+;; whose first row is M0..M3 (each 1, 2, 3, 9, 11, 13 or 14)
+(defmacro mix-column (c coefs)
+  (let ((a (loop for r below 4 collect (gensym "A"))) (base (gensym "B")))
+    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*GF~D*" m) :lps3.loader) ,x))))
+      `(let* ((,base (* 4 ,c))
+              ,@(loop for v in a for r from 0 collect `(,v (aref *aes-state* (+ ,base ,r)))))
+         ,@(loop for r below 4
+                 collect `(setf (aref *aes-state* (+ ,base ,r))
+                                (logxor ,@(loop for k below 4
+                                                collect (times (nth (mod (- k r) 4) coefs)
+                                                               (nth k a))))))))))
+
+(defun aes-mix-columns ()
+  (dotimes (c 4) (mix-column c (2 3 1 1))))
+
+(defun aes-inv-mix-columns ()
+  (dotimes (c 4) (mix-column c (14 11 13 9))))
+
+(defun aes-encrypt-state ()
+  (aes-add-round-key 0)
+  (loop for round from 1 below *aes-rounds* do
+    (aes-sub-shift)
+    (aes-mix-columns)
+    (aes-add-round-key round))
+  (aes-sub-shift)
+  (aes-add-round-key *aes-rounds*))
+
+(defun aes-decrypt-state ()
+  (aes-add-round-key *aes-rounds*)
+  (loop for round from (- *aes-rounds* 1) downto 1 do
+    (aes-inv-sub-shift)
+    (aes-add-round-key round)
+    (aes-inv-mix-columns))
+  (aes-inv-sub-shift)
+  (aes-add-round-key 0))
+
+;;; ---- modes over guest memory ---------------------------------------------------------------
+
+(defun aes-load (ea)
+  (declare (type u32 ea))
+  (dotimes (i 16) (setf (aref *aes-state* i) (mem-read 8 (+ ea i)))))
+
+(defun aes-store (ea)
+  (declare (type u32 ea))
+  (dotimes (i 16) (mem-write 8 (+ ea i) (aref *aes-state* i))))
+
+(defun aes-ecb-encrypt (ea n)
+  (declare (type u32 ea n))
+  (dotimes (b (floor n 16))
+    (aes-load (+ ea (* 16 b)))
+    (aes-encrypt-state)
+    (aes-store (+ ea (* 16 b)))))
+
+(defun aes-ecb-decrypt (ea n)
+  (declare (type u32 ea n))
+  (dotimes (b (floor n 16))
+    (aes-load (+ ea (* 16 b)))
+    (aes-decrypt-state)
+    (aes-store (+ ea (* 16 b)))))
+
+(defun aes-cbc-encrypt (ea n)
+  (declare (type u32 ea n))
+  (dotimes (b (floor n 16))
+    (let ((p (+ ea (* 16 b))))
+      (dotimes (i 16)
+        (setf (aref *aes-state* i) (logxor (mem-read 8 (+ p i)) (aref *aes-iv* i))))
+      (aes-encrypt-state)
+      (aes-store p)
+      (dotimes (i 16) (setf (aref *aes-iv* i) (aref *aes-state* i))))))
+
+(defun aes-cbc-decrypt (ea n)
+  (declare (type u32 ea n))
+  (dotimes (b (floor n 16))
+    (let ((p (+ ea (* 16 b))))
+      (aes-load p)
+      (dotimes (i 16) (setf (aref *aes-block* i) (aref *aes-state* i)))
+      (aes-decrypt-state)
+      (dotimes (i 16)
+        (mem-write 8 (+ p i) (logxor (aref *aes-state* i) (aref *aes-iv* i)))
+        (setf (aref *aes-iv* i) (aref *aes-block* i))))))
+
+(defun aes-ctr-increment ()
+  "add 1 to the counter, a big-endian 128-bit number"
+  (let ((i 15) (carry 1))
+    (declare (type (signed-byte 8) i) (type (unsigned-byte 1) carry))
+    (loop while (and (>= i 0) (= carry 1)) do
+      (let ((v (+ (aref *aes-iv* i) 1)))
+        (setf (aref *aes-iv* i) (wrap 8 v))
+        (setq carry (if (> v 255) 1 0)))
+      (setq i (- i 1)))))
+
+(defun aes-ctr (ea n)
+  "XOR N bytes at EA with the key stream of the counter in *aes-iv*
+   (encryption and decryption are the same); the counter moves on by one
+   per block started"
+  (declare (type u32 ea n))
+  (let ((done 0))
+    (declare (type u32 done))
+    (loop while (< done n) do
+      (dotimes (i 16) (setf (aref *aes-state* i) (aref *aes-iv* i)))
+      (aes-encrypt-state)
+      (aes-ctr-increment)
+      (let ((k (min 16 (- n done))))
+        (dotimes (i k)
+          (mem-write 8 (+ ea done i) (logxor (mem-read 8 (+ ea done i)) (aref *aes-state* i))))
+        (setq done (+ done k))))))

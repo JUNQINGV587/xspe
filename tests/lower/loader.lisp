@@ -1,0 +1,56 @@
+;; the loader's AES and inflate lowered to C: the vectors of crypto.lisp,
+;; run by the generated program and by ECL, printing the same
+(in-package :lps3.loader)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun hex-list (hex)
+    (loop for i from 0 below (length hex) by 2
+          collect (parse-integer hex :start i :end (+ i 2) :radix 16))))
+
+(defmacro octets (hex)
+  (let ((l (hex-list hex)))
+    `(make-array ,(length l) :element-type '(unsigned-byte 8) :initial-contents ',l)))
+
+(declaim (type (simple-array (unsigned-byte 8) (32)) *key* *plain*)
+         (type (simple-array (unsigned-byte 8) (16)) *iv* *ctr*)
+         (type (simple-array (unsigned-byte 8) (1708)) *zdyn*))
+(defparameter *key* (octets "2b7e151628aed2a6abf7158809cf4f3c000102030405060708090a0b0c0d0e0f"))
+(defparameter *iv* (octets "000102030405060708090a0b0c0d0e0f"))
+(defparameter *ctr* (octets "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"))
+(defparameter *plain* (octets "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"))
+(defparameter *zdyn* (octets "78da2596d97224310804bf15210e095dffffe4ecf146d811e39d560ba8ca226e5b6be9b2386fef96edb51bfa3223678d3d2bfa526f639bbfbcbe4ae7d8bde2be39df7b71fb38a76e94c5ddf3dc174d64bd365c7cee7e6a8da95d4fbc728dce8776b78eb635bcc5cb98276a988f9dbbadd3ee93996dbd7e9a1c3f67f573efbb312caaf5de86e52a91d6df94d4eed25abafa78f7ce654fcebcb54284a37738152c59398d2b0cf148cfdc62ab1b77d9ddf9727539abf1f4ced97a5dafbe478bb63cad2831544e734dba70df89b1f9bab5bdd2b21fed4619ad8d91afd9f125afbbd121da503d7da96adf122dec68ed136d766d6f556c3a30d631e95e1a15e3ece6d755fae35e7d75f173435a486f6f8e3b69f76d6d2e1af2de75779af5be53acde886c71699ebe6eb969d49e33479db14bda59559c10c6f5f6f5de4edb39baa48c33676f5a798e8dacae3a239fdd7a42095a5355f4361b31dfa9d116af6b7a929bf6b55bcf76d2b995df78fe8d9247b7db6d3e64be8d0e684fed6967df089ee54befb5f366e6a10b3b8f5398cba28aab869078eb5a1e26cfa33adf2d7b9bbfe64cc9bdcebabc78a5f73198a54c7f9ddb69975ad70c1df3151fdae75399a2cb3961c53e8346ea412e28a39970d7f9461ef1446bcf328c2ed3faf2d7f698b1a653ce404f7e72e381fd52ac5dfa5677d9ce25e3de8500fb658a9c50a6adb221ffe7757c8bfa617eb6c77bce672f13192fe71ed2edd2a559075d4db3188b8bd3f4ca79bf0bc698d556dfeb8a28cf3187d07d947ef3ff57cf67d29aab1d06ab23e859f5ea713a06f25d8ca571ae8c58272cdedc3e7160c59388d9b4b5d0a3a78fbe13f1f6bcf68d60f45a6f17fe9f53b1cec2fe6786af3d11227d397b4a29257a8e574189928c9802dd5158dbc7748c1d0bf71d9cba4befa2091389b5ae3bdd3695038a9643ad23d7f2f546933751204fbd40df53f9028614a517abd1134033b1874d6c7f86df695fb3d6a5d4afb27b35861e73ea3d8bb362bf6d9bfe4197bad693465124f54dbc7ece78fdb65b82df6094057fd4354e70437ff484aa62057e5d672c9cd20fcff409410a4632b52e340733c56ab475a63e355e7251eb469cdb47a8318172ef8f0e232870c813e8a8d956c927bc50ae1d20188de19ca518ba54d6290c76e0a057a1560acdecbb16ece80d00e17df01c6de488c7fdec5ebf238c1f467eaea50a7f7e363fb883888989a3601cb41c12dcc6a80cfce0c286b0dbb373680822cc928b79564aec2db010adbf86068114446faf33249eb5dee1f699c5bff97cf94cf3bedfd8bb363492b54fd16cd262244672ca4b68c358df2c0cc5582758af6f0ce32c86b99a21aff33ee42ff469e44dc3db79f0715f8570bea612117e6ce60bd9c2b0269cc57c4ccc4683896bae9872215942d19508b654b754f1825fddb415cc9b6debebad2db88d9b5c5010e0f870e43804e2fd5c245f80dd3d2e44b8f3d22bb3518b3041774f07b118a35dc9e57b8e8833c66af4971943e17b49caab780a188335cafd8c0b35b82160810b6de2b0e832776c6f5fde020145958901d2aec07b0304f1c5585c4347a3b848ebb4dfbac33ad2edd12fce9fc4b7cb85f9c45465ed056cd0fe878550b8d8079db6f513e5440a2acd9de0b7c747f36d5ff4935010530820b443961350600b0c5122fccd1b8034369c37fafa2e0045aa0fa02dc6274313eac09ff25120eb9f7adf2d115b10dfbe6610cc43eeed75c468ee17e2b74319c09652d44660af7cf48556022abc524903dee408eeab70edf78ef9d9c3e3b622d861eb2621111d7b0d31c81a61cc0df23ceea48082e81d37a978663d9e83eddc857846f02480b86cfc8fa1e303be66bfd1013efb46256b4ca4b67c07226ae91b4a3062846f1f3227def04337dc44747d66bd47c727ec272c171f1e0a579d7ef1eb6e875f8bbd0a8331f38f2cb4b92bc030009c2c16dc8be5e72b0ec58bd123dee4ba10508ec116a4ec5afb33b57f04e2121b71f34e7831e4b3452c1685891108d516399c54bb62ef93898622632648be6b67b9a2c1e4247bc70407fd732209f850118982830e13063ed6f4fb0d8fe912840deb57d8752ad9400a2c10678025c90f8c0375d0ce42a53efb66c7fcd04e98a26c769620b127296fa377d2ec538032456351f33834d39cb1e07e53042cac2fd05c0e2e751c0b76734e64ceedc762230580607c9d57f482e5e33acec25fc80db60aaf1e20e1dbecae265b0e8b049bed3c72f061a9f3890c612d9945e20851d7fda33538380c8e1e6367454240e1824f7219a8c8234abf55e68b0dd29e3d4567a778d69a0d898250cc6f5d71d4e98b7000a179d90b391973de8ba6d6a66bd08c7e3e427a5fcec61290f13208ce6519c3c1d727e33fa3fd01c69dc904"))
+
+(defconstant buf #x10000)
+
+(defun show (ea n)
+  (declare (type u32 ea n))
+  (dotimes (i n) (host-write-hex (mem-read 8 (+ ea i)) 2))
+  (host-newline))
+
+(define-entry main "lps3_main" ()
+  (aes-set-key-table *key* 0 128)
+  (put-table buf *plain* 0 32)
+  (aes-set-iv-table *iv* 0)
+  (aes-cbc-encrypt buf 32)
+  (show buf 32)
+  (aes-set-iv-table *iv* 0)
+  (aes-cbc-decrypt buf 32)
+  (show buf 32)
+  (aes-set-iv-table *ctr* 0)
+  (aes-ctr buf 30)
+  (show buf 32)
+  (aes-set-key-table *key* 0 256)
+  (aes-ecb-encrypt buf 32)
+  (show buf 32)
+  (aes-ecb-decrypt buf 32)
+  (show buf 32)
+  (put-table #x20000 *zdyn* 0 (length *zdyn*))
+  (let ((n (zlib-inflate #x20000 (length *zdyn*) #x40000 4000)))
+    (host-write-string "inflate ")
+    (host-write-dec n)
+    (host-write-string " adler ")
+    (host-write-hex (adler32 #x40000 3000) 8)
+    (host-newline)
+    (show #x40000 48)))
+
+#-ctil (main)

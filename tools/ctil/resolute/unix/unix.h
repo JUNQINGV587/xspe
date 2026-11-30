@@ -21,6 +21,17 @@ void ctil_host_newline(void);
 /* the PPU timebase (src/ppu/branch.lisp): 79.8 MHz, monotonic */
 uint64_t ctil_host_timebase(void);
 
+/* the loader (src/loader/hosts.lisp): host files read into guest memory,
+ * the command line, the user's disc key and NPDRM licenses */
+int32_t ctil_host_file_open(uint32_t path, uint32_t len);
+int64_t ctil_host_file_size(uint32_t h);
+int64_t ctil_host_file_read(uint32_t h, uint64_t off, uint32_t ea, uint32_t n);
+int32_t ctil_host_file_close(uint32_t h);
+void ctil_host_write_bytes(uint32_t ea, uint32_t len);
+int32_t ctil_host_arg(uint32_t i, uint32_t ea, uint32_t max);
+int32_t ctil_host_disc_key(uint32_t ea);
+int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea);
+
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *lps3_mem;
 
