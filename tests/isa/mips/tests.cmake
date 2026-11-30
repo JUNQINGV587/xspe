@@ -16,3 +16,12 @@ if(LPS3_REGEN AND TARGET mipsgen)
             -DOPC=${LPS3_MIPS_OPC} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mipsgen
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/mips/gen/opcodes.lisp -P ${mips_t}/regen.cmake)
 endif()
+
+# the R3000A (the PS1's CPU): MIPS I complete, against LLVM and the manuals
+lps3_eval_test(mips_enc1 ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/enc1.lisp)
+lps3_eval_test(mips_sem1 ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/sem1.lisp)
+if(r3000a IN_LIST LPS3_MIPS_MODELS)
+    # the load delay slot: evaluated and lowered
+    lps3_eval_test(mips_delay ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/delay.lisp ${mips_t}/run.lisp)
+    lps3_lower_test(mips_delay ${LPS3_CORE} ${LPS3_MIPS} ${mips_t}/delay.lisp)
+endif()

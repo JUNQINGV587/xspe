@@ -35,6 +35,13 @@
 ;;;;           registers vi0-vi15, status, MAC, clip, R, I, Q ... [VUUM]).
 ;;;;  - vf:    VU0's 32 floating-point vectors, lanes x y z w at 4r+0 ... 4r+3.
 ;;;;  - exc:   an exception left for the run loop (codes below).
+;;;;  - lfr lfv: in a model with :load-delay, the load in flight while the
+;;;;           instruction executes (ldr ldv as the step found them):
+;;;;           lwl/lwr merge with it (mips1.lisp GPR-INFLIGHT). 0 outside a step.
+;;;;  - bt:    1 while the instruction executing is in the delay slot of a
+;;;;           branch that was taken (Cause.BT, [PSXSPX] "cop0r13"); in a
+;;;;           model with :load-delay bd is then 1 for the slot of any branch,
+;;;;           taken or not, as Cause.BD is (exec.lisp).
 ;;;;
 ;;;; Slots may be added, never renamed (the recompiler addresses them by
 ;;;; offset, other areas read them by name).
@@ -76,7 +83,10 @@
    :type (simple-array (unsigned-byte 32) (32)))
   (vf (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (128)))
-  (exc 0 :type (unsigned-byte 8)))
+  (exc 0 :type (unsigned-byte 8))
+  (lfr 0 :type (unsigned-byte 8))
+  (lfv 0 :type (unsigned-byte 64))
+  (bt 0 :type (unsigned-byte 8)))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has

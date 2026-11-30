@@ -1,0 +1,3 @@
+r3000a: 38 MIPS I words as LLVM's, decoded back; not in the model: 
+r5900: 35 MIPS I words as LLVM's, decoded back; not in the model: mult multu lwr
+[exit 0]

@@ -12,7 +12,7 @@
     #:mips #:make-mips #:mips-p #:copy-mips
     #:mips-gpr #:mips-gprhi #:mips-hi #:mips-lo #:mips-hi1 #:mips-lo1 #:mips-sa
     #:mips-pc #:mips-npc #:mips-nnpc #:mips-bd #:mips-jmp #:mips-exc
-    #:mips-ldr #:mips-ldv
+    #:mips-ldr #:mips-ldv #:mips-lfr #:mips-lfv #:mips-bt
     #:mips-cop0 #:mips-fpr #:mips-fcr31 #:mips-facc #:mips-cop2d #:mips-cop2c #:mips-vf
     #:+exc-none+ #:+exc-illegal+ #:+exc-syscall+ #:+exc-break+ #:+exc-overflow+
     #:+exc-adel+ #:+exc-ades+ #:+exc-trap+ #:+exc-cpu+
