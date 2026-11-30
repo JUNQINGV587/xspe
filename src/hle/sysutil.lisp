@@ -174,13 +174,12 @@
              (progn (guest-fill buf bufsize 0) (guest-write-literal buf "User") cell_ok)))
         (t cell_einval)))
 
+;; cellSysCache: game.lisp; cellSaveData: savedata.lisp; cellAudioOut: avconf.lisp
 (defhle-todo "cellSysutil"
   "cellSysutilEnableBgmPlayback" "cellSysutilDisableBgmPlayback" "cellSysutilGetBgmPlaybackStatus"
-  "cellSysCacheMount" "cellSysCacheClear"
-  "cellMsgDialogOpen2" "cellMsgDialogClose" "cellMsgDialogAbort"
-  "cellSaveDataAutoSave2" "cellSaveDataAutoLoad2" "cellSaveDataListSave2" "cellSaveDataListLoad2"
-  "cellOskDialogLoadAsync" "cellOskDialogUnloadAsync"
-  "cellAudioOutGetState" "cellAudioOutConfigure" "cellAudioOutGetSoundAvailability")
+  "cellMsgDialogOpen2" "cellMsgDialogClose" "cellMsgDialogAbort" "cellMsgDialogOpenErrorCode"
+  "cellMsgDialogProgressBarSetMsg" "cellMsgDialogProgressBarInc" "cellMsgDialogProgressBarReset"
+  "cellOskDialogLoadAsync" "cellOskDialogUnloadAsync")
 
 ;;; ---- cellSysmodule: every library is HLE and always present -------------------------------
 

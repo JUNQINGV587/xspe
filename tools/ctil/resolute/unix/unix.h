@@ -32,6 +32,33 @@ int32_t ctil_host_arg(uint32_t i, uint32_t ea, uint32_t max);
 int32_t ctil_host_disc_key(uint32_t ea);
 int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea);
 
+/* the HLE firmware (src/hle/hosts.lisp, fsdir.lisp, audio.lisp): the log,
+ * the console, clocks, pads, the guest file system below a sandbox root
+ * ($LPS3_FS_ROOT, default ./lps3-fs; /dev_bdvd from $LPS3_BDVD and
+ * /app_home from $LPS3_APP_HOME when set) and the audio sink
+ * ($LPS3_AUDIO_OUT: raw 48 kHz stereo s16le, else the samples are dropped) */
+void ctil_host_hle_log(uint32_t what, const char *module, const char *name, uint32_t id);
+uint32_t ctil_host_tty_write(uint32_t ch, uint32_t ea, uint32_t len);
+uint64_t ctil_host_time_usec(uint32_t clock);
+void ctil_host_process_exit(int32_t status);
+uint64_t ctil_host_pad_state(uint32_t port);
+int32_t ctil_host_fs_open(uint32_t path, uint32_t len, uint32_t flags);
+int32_t ctil_host_fs_close(uint32_t h);
+int64_t ctil_host_fs_read(uint32_t h, uint32_t ea, uint64_t n);
+int64_t ctil_host_fs_write(uint32_t h, uint32_t ea, uint64_t n);
+int64_t ctil_host_fs_seek(uint32_t h, int64_t off, uint32_t whence);
+int64_t ctil_host_fs_size(uint32_t h);
+int64_t ctil_host_fs_stat(uint32_t path, uint32_t len);
+int32_t ctil_host_fs_mkdir(uint32_t path, uint32_t len);
+int32_t ctil_host_fs_unlink(uint32_t path, uint32_t len);
+int32_t ctil_host_fs_rmdir(uint32_t path, uint32_t len);
+int32_t ctil_host_fs_rename(uint32_t from, uint32_t flen, uint32_t to, uint32_t tlen);
+int32_t ctil_host_fs_dirent(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max);
+int64_t ctil_host_fs_mtime(uint32_t path, uint32_t len);
+int32_t ctil_host_fs_ftruncate(uint32_t h, uint64_t size);
+void ctil_host_audio_block(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level);
+void ctil_host_audio_period(uint64_t counter);
+
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *lps3_mem;
 
