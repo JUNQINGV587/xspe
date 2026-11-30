@@ -84,7 +84,12 @@ a register holds, and each repack is code generated for its format pair.
 * **Linear** (`LN`, and DXT always): block rows `pitch` bytes apart (the
   packed width when the pitch is 0), the same pitch at every level, levels
   one after another; with border texels a level has one more texel on each
-  side.
+  side. A DXT texture without `LN` is **packed**: its pitch register is
+  ignored (the abstract state's pitch is 0), so each level's rows are as
+  long as its blocks, and cube faces are aligned to 128 bytes [RPCS3].
+  GTA San Andreas's DXT textures are all packed with a pitch register of
+  the level 0 row: reading the smaller levels at that pitch made them
+  noise (its roads and trees in the distance).
 * **Swizzled** (Morton, Z order): x, y (and z) bits interleaved from bit 0,
   x first, while the smaller dimension has bits, then the larger's alone
   (`texfmt-morton-2d`, `texfmt-morton-3d`); power-of-two sizes; levels

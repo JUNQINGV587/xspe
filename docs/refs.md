@@ -313,7 +313,11 @@ code is never translated or copied. Cite the file and the commit.
   (`VK/VKVertexProgram.cpp`, `Program/GLSLCommon.cpp`, `rsx_decode.h`,
   `gcm_enums.h`). The area a clear covers, the scissor region
   (`rpcs3/Emu/RSX/VK/VKGSRender.cpp`, `VKGSRender::clear`), for
-  NV4097_CLEAR_SURFACE in src/isa/rsx/nv4097.lisp.
+  NV4097_CLEAR_SURFACE in src/isa/rsx/nv4097.lisp. Where a texture's
+  levels lie: a DXT texture without the LN bit is packed, its pitch
+  register ignored, faces aligned to 128 bytes; with LN every level has
+  the register's pitch (`rpcs3/Emu/RSX/Common/TextureUtils.cpp`,
+  `get_subresources_layout_impl`), for src/isa/rsx/texture.lisp.
 - **[PLAY]** Play!, https://github.com/jpd002/Play-, commit
   `1f27232772e484bfb79364b751b84f41f4c87481` (2026-10-24), BSD-2-Clause.
   An emulator whose PS2 kernel and IOP modules are HLE, read for that HLE's
