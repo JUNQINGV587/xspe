@@ -15,4 +15,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/pad.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gcmsys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/fsdir.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/game.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)
