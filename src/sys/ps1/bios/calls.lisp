@@ -4,7 +4,9 @@
 ;;;; [PSXSPX] "BIOS Function Summary" names them; what each does follows
 ;;;; the "BIOS ... Functions" chapters and [XPS1EMU]'s hle.c. A function not
 ;;;; here returns 0 and is counted (*BIOS-UNKNOWN*; logged with --log 2).
-;;;; Each returns 0 (go on), 1 (blocked: WaitEvent on an event not ready,
+;;;; Memory cards: the sector functions and _card_info work on the cards of
+;;;; card.lisp (--cards); the "bu00:" file system is not there yet (its
+;;;; files are not found). Each returns 0 (go on), 1 (blocked: WaitEvent on an event not ready,
 ;;;; the machine idles until an interrupt) or 2 (the program ended).
 
 (in-package :sys.ps1.bios)
@@ -16,9 +18,29 @@
     (say 0 "bios: no " (hex table 1) "(" (hex n 2) ") ra " (hex (reg r-ra) 8)))
   (ret 0))
 
-(defun card-absent ()
-  (post-event evclass-swcard evspec-timeout)
-  (post-event evclass-hwcard evspec-timeout))
+(defun card-done (port)
+  "a card operation on PORT (00h or 10h) ends: EvSpIOE with a card, EvSpTIMOUT without"
+  (declare (type u32 port))
+  (let ((spec (if (= (aref *card-on* (if (logbitp 4 port) 1 0)) 1) evspec-ioe evspec-timeout)))
+    (post-event evclass-swcard spec)
+    (post-event evclass-hwcard spec)))
+
+(defun card-absent () (card-done 0) (card-done #x10))
+
+(defun card-sector (port sector buf write)
+  "B(4Eh)/B(4Fh): a 128-byte frame of the card on PORT to or from BUF -> 1, 0 without a card"
+  (declare (type u32 port sector buf write))
+  (let ((p (if (logbitp 4 port) 1 0)))
+    (if (or (= (aref *card-on* p) 0) (>= sector 1024))
+        (progn (card-done port) 0)
+        (let ((o (+ (* p card-bytes) (* 128 sector))))
+          (dotimes (i 128)
+            (if (= write 1)
+                (setf (aref *card-data* (+ o i)) (rd8 (+ buf i)))
+                (wr8 (+ buf i) (aref *card-data* (+ o i)))))
+          (when (= write 1) (card-save-frame p sector))
+          (card-done port)
+          1))))
 
 (defun gpu-upload (x y w h src)
   (declare (type u32 x y w h src))
@@ -224,7 +246,7 @@
               (to-ram (+ a2 (* i 2048)) *file-buf* 2048))
             (ret a0))
       (#xA6 (ret 0))                                           ; CdGetStatus
-      ((#xAB #xAC) (card-absent) (ret 1))                      ; _card_info, _card_async_load_directory
+      ((#xAB #xAC) (card-done a0) (ret 1))                     ; _card_info, _card_async_load_directory
       (#xAD (ret-void))                                        ; set_card_auto_format
       (#xAF (ret 1))                                           ; card_write_test
       (#xB4 (ret 0))                                           ; GetSystemInfo
@@ -364,7 +386,9 @@
       (#x43 (ret 0))                                           ; nextfile
       ((#x44 #x45 #x46) (ret 0))                               ; rename, erase, undelete
       ((#x47 #x48 #x49 #x4A #x4B #x4C) (ret 1))                ; AddDevice ..., InitCARD, StartCARD, StopCARD
-      ((#x4D #x4E #x4F) (card-absent) (ret 1))                 ; _card_info_subfunc, write/read sector
+      (#x4D (card-done a0) (ret 1))                            ; _card_info_subfunc
+      (#x4E (ret (card-sector a0 a1 a2 1)))                    ; write_card_sector(port, sector, src)
+      (#x4F (ret (card-sector a0 a1 a2 0)))                    ; read_card_sector(port, sector, dst)
       (#x50 (ret-void))                                        ; allow_new_card
       ((#x51 #x53) (ret #xFFFFFFFF))                           ; Krom2RawAdd, Krom2Offset
       ((#x54 #x55) (ret 0))                                    ; GetLastError, GetLastFileError

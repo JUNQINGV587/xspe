@@ -14,6 +14,9 @@ response stat (no motor): 0
 Setloc without a disc: INT5, stat, error: (5 1 128)
 pad answers (nothing pressed: switches FFFFh): FF415AFFFF
 SIO IRQ7 raised by the acknowledgements, SR.9: (1 1)
+card read frame 0: FLAG ID1 ID2, ack, the data's first bytes, end byte: (8 90 93 92 93 77 67 71)
+card write frame 5: ack, end byte (47h good): (92 93 71)
+read back frame 5: FLAG (no longer new), data 1 2, checksum: (0 7 14 133)
 SPU RAM at 1000h: (0 3 135)
 voice 0's ENVX after 40 samples, ENDX: (32767 1)
 decoded samples 0 1 (7 << 12, -8 << 12): (28672 32768)

@@ -238,6 +238,18 @@
 
 ;;; ---- the machine's reset ----------------------------------------------------------------------
 
+(defun ps1-load-rom (i)
+  "a BIOS image (512 KiB, command-line argument I) into the ROM; the HLE off -> 0 or an error"
+  (declare (type u32 i))
+  (let* ((name (stage-alloc 4096)) (len (host-arg i name 4000)) (h (if (< len 0) -1 (host-file-open name len))))
+    (if (< h 0)
+        fmt-e-io
+        (let ((n (host-file-read h 0 #x1FC00000 #x80000)))
+          (host-file-close h)
+          (if (< n #x80000)
+              fmt-e-format
+              (progn (setq *hle-on* 0) 0))))))
+
 (defun ps1-reset ()
   "power on: the CPU at the reset vector, the devices in their reset state"
   (r3000a-reset *cpu*)

@@ -226,6 +226,11 @@
 (declaim (notinline ps1-hle-trap))
 (defun ps1-hle-trap () 2)
 
+;; 1: the HLE BIOS runs (the default); 0: a real BIOS image is in the ROM
+;; (--bios), whose code at those addresses runs as any other
+(declaim (type u8 *hle-on*))
+(defparameter *hle-on* 1)
+
 (defun ps1-idle ()
   "nothing to run until the next event: time moves to it, then an
    interrupt that became pending is taken"
@@ -251,7 +256,7 @@
         (ps1-limits))
       (when (/= *ps1-stop* 0) (return))
       (let ((pc (mips-pc cpu)))
-        (if (= (logand pc #xFFFF0000) +hle-trap-base+)
+        (if (and (= (logand pc #xFFFF0000) +hle-trap-base+) (= *hle-on* 1))
             (let ((r (the u8 (ps1-hle-trap))))
               (cond ((= r 1) (ps1-idle) (ps1-limits))
                     ((= r 2) (setq *ps1-stop* 2))))

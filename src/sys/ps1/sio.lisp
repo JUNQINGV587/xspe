@@ -13,8 +13,9 @@
 ;;;; Port 1 holds a digital pad ("Controllers - Communication Sequence":
 ;;;; 01h -> Hi-Z, 42h -> ID 41h, 00h -> 5Ah, 00h -> switches 0-7, 00h ->
 ;;;; switches 8-15, each acknowledged but the last), its buttons from the
-;;;; platform (host-pad-state, active low on the wire). The memory card
-;;;; addresses (81h) and port 2 have nothing: no acknowledgement, FFh.
+;;;; platform (host-pad-state, active low on the wire). Address 81h selects
+;;;; the port's memory card when one is inserted (card.lisp); port 2 has no
+;;;; pad; nothing there: no acknowledgement, FFh.
 
 (in-package :sys.ps1)
 
@@ -50,21 +51,27 @@
 (defun sio-answer (b)
   "the device's answer to byte B -> the byte; *SIO-ACK* says whether it acknowledges"
   (declare (type u32 b))
-  (let ((step *sio-step*))
+  (let ((step *sio-step*) (port (if (logbitp 13 *sio-ctrl*) 1 0)))
     (setq *sio-step* (+ step 1) *sio-ack* 0)
     (if (= step 0)
-        (cond ((and (= b 1) (not (logbitp 13 *sio-ctrl*)) (logbitp 32 (host-pad-state 0)))
+        (cond ((and (= b 1) (= port 0) (logbitp 32 (host-pad-state 0)))
                (setq *sio-dev* 1 *sio-ack* 1)
                #xFF)
+              ((and (= b #x81) (= (aref *card-on* port) 1))
+               (setq *sio-dev* 3 *sio-ack* 1)
+               #xFF)
               (t (setq *sio-dev* 2) #xFF))
-        (if (= *sio-dev* 1)
-            (case step
-              (1 (setq *sio-ack* 1) #x41)
-              (2 (setq *sio-ack* 1) #x5A)
-              (3 (setq *sio-ack* 1) (logand (pad-switches-wire) #xFF))
-              (4 (ash (pad-switches-wire) -8))
-              (t #xFF))
-            #xFF))))
+        (case *sio-dev*
+          (1 (case step
+               (1 (setq *sio-ack* 1) #x41)
+               (2 (setq *sio-ack* 1) #x5A)
+               (3 (setq *sio-ack* 1) (logand (pad-switches-wire) #xFF))
+               (4 (ash (pad-switches-wire) -8))
+               (t #xFF)))
+          (3 (let ((r (card-answer port step b)))
+               (setq *sio-ack* (if (>= r 256) 1 0))
+               (logand r #xFF)))
+          (t #xFF)))))
 
 (defun sio-event ()
   (when (<= *sio-done-at* *now*)

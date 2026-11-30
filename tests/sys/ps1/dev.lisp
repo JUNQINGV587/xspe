@@ -79,6 +79,27 @@
       (setq answers (logior (ash answers 8) (mips-bus-read8 #x1F801040))))
     (say-hex "pad answers (nothing pressed: switches FFFFh)" answers))
   (say-hex "SIO IRQ7 raised by the acknowledgements, SR.9" (list (bit-at *i-stat* 7) (bit-at (mips-bus-read16 #x1F801044) 9)))
+;; ---- a memory card in slot 1 (blank): read frame 0 ("MC"), write frame 5, read it back
+  (card-open 0)
+  (flet ((xfer (bytes)
+           (let ((out nil))
+             (mips-bus-write16 #x1F80104A 0)            ; deselected: a new sequence
+             (mips-bus-write16 #x1F80104A #x1003)
+             (dolist (b bytes)
+               (mips-bus-write8 #x1F801040 b)
+               (advance 2000)
+               (push (mips-bus-read8 #x1F801040) out))
+             (mips-bus-write16 #x1F80104A 0)
+             (nreverse out))))
+    (let ((r (xfer (append '(#x81 #x52 0 0 0 0 0 0 0 0) (make-list 130 :initial-element 0)))))
+      (say-hex "card read frame 0: FLAG ID1 ID2, ack, the data's first bytes, end byte"
+               (list (nth 1 r) (nth 2 r) (nth 3 r) (nth 6 r) (nth 7 r) (nth 10 r) (nth 11 r) (nth 139 r))))
+    (let* ((data (loop for i below 128 collect (logand (* i 7) #xFF)))
+           (chk (reduce #'logxor data :initial-value (logxor 0 5)))
+           (r (xfer (append (list #x81 #x57 0 0 0 5) data (list chk 0 0 0)))))
+      (say-hex "card write frame 5: ack, end byte (47h good)" (list (nth 135 r) (nth 136 r) (nth 137 r))))
+    (let ((r (xfer (append '(#x81 #x52 0 0 0 5 0 0 0 0) (make-list 130 :initial-element 0)))))
+      (say-hex "read back frame 5: FLAG (no longer new), data 1 2, checksum" (list (nth 1 r) (nth 11 r) (nth 12 r) (nth 138 r)))))
   ;; ---- the SPU: an ADPCM block written by the FIFO, keyed on
   (mips-bus-write16 #x1F801DAC 4)
   (mips-bus-write16 #x1F801DAA #xC000)          ; on, unmuted, transfers stopped
