@@ -36,10 +36,17 @@
     (mapcar #'ppu-name '(addic subfic adde addze subfe rlwinm rlwimi rldicl srawi slw sraw cntlzw extsb extsh
                          cmp cmpi cmpl cmpli mulhw mulhdu cror)))
 
-  (defun random-field (name width)
+  (defparameter *mem-insns*
+    (mapcar #'ppu-name '(lbz lhz lha lwz lwa ld stb sth stw std)))
+
+  (defun random-field (name width &optional mem)
+    "a field value; a memory access (MEM) is at r31 (+data+) +- 1 KiB"
     (let ((n (symbol-name name)))
-      (cond ((member n '("RT" "RA" "RB" "RS") :test #'string=)
-             (if (< (lcg 4) 3) (lcg 8) (lcg 32)))
+      (cond ((and mem (string= n "RA")) 31)
+            ((and mem (string= n "D")) (ldb (byte 16 0) (- (lcg 2048) 1024)))
+            ((and mem (string= n "DS")) (ldb (byte 14 0) (- (lcg 512) 256)))
+            ((member n '("RT" "RA" "RB" "RS") :test #'string=)
+             (if (< (lcg 4) 3) (lcg 8) (lcg 31)))
             ((member n '("RC" "OE") :test #'string=) (if (= (lcg 5) 0) 1 0))
             (t (lcg (ash 1 width))))))
 
@@ -51,11 +58,14 @@
                          :bd (+ 2 (lcg (min 3 (- len i 1))))))
             ((= k 1) (isa-encode 'ppu 'lps3.ppu::sc))
             (t
-             (let* ((pool (if (< k 14) (rec-covered-names) *other-insns*))
-                    (insn (find-insn 'ppu (nth (lcg (length pool)) pool))))
+             (let* ((pool (cond ((< k 11) (set-difference (rec-covered-names) *mem-insns*))
+                                ((< k 15) *mem-insns*)
+                                (t *other-insns*)))
+                    (insn (find-insn 'ppu (nth (lcg (length pool)) pool)))
+                    (mem (member (insn-name insn) *mem-insns*)))
                (apply #'isa-encode 'ppu (insn-name insn)
                       (loop for (f pos w) in (insn-fields insn)
-                            append (list (intern (symbol-name f) :keyword) (random-field f w)))))))))
+                            append (list (intern (symbol-name f) :keyword) (random-field f w mem)))))))))
 
   (defparameter *fixed*
     (list
@@ -134,8 +144,17 @@
         (ppu-ctr cpu) (aref *init* (+ (* 36 k) 34))
         (ppu-lr cpu) (aref *init* (+ (* 36 k) 35))
         (ppu-pc cpu) +org+ (ppu-npc cpu) 0 (ppu-exc cpu) 0)
+  (setf (aref (ppu-gpr cpu) 31) +data+)
+  (dotimes (i 288) (mem-write 64 (+ (- +data+ 1024) (* 8 i)) (wrap 64 (* (+ i 1) #x9E3779B97F4A7C15))))
   (dotimes (i 8) (mem-write 64 (+ +data+ (* 8 i)) 0))
   (mem-write 64 (+ +data+ 16) #x4004000000000000))          ; 2.5
+
+(defun data-hash ()
+  "the data the programs load and store, r31 (+data+) +- 1 KiB"
+  (let ((h 0))
+    (declare (type u64 h))
+    (dotimes (i 288) (setq h (mix h (mem-read 64 (+ (- +data+ 1024) (* 8 i))))))
+    h))
 
 (defun mix (h x)
   (declare (type u64 h x))
@@ -180,15 +199,16 @@
   (declare (type u32 k max) (type u64 stop))
   (let* ((end (load-program k)) (stop (if (= stop 0) end stop)) (n1 0) (n2 0) (m1 0) (m2 0))
     (init *a* k)
-    (setq n1 (ppu-run *a* stop max) m1 (mem-read 64 +data+))
+    (setq n1 (ppu-run *a* stop max) m1 (data-hash))
     (init *b* k)
     (rec-reset)
-    (setq n2 (rec-run *b* stop max) m2 (mem-read 64 +data+))
+    (setq n2 (rec-run *b* stop max) m2 (data-hash))
     (host-write-string "prog ") (host-write-dec k)
     (host-write-string " max ") (host-write-dec max)
     (host-write-string ": ") (host-write-dec n1) (host-write-string " steps, pc ")
     (host-write-hex (ppu-pc *a*) 8) (host-write-string " exc ") (host-write-dec (ppu-exc *a*))
     (host-write-string " state ") (host-write-hex (state-hash *a*) 16)
+    (host-write-string " data ") (host-write-hex m1 16)
     (if (and (= n1 n2) (= m1 m2) (same-p *a* *b*))
         (host-write-string " same")
         (progn (host-write-string " DIFFER: rec ") (host-write-dec n2) (host-write-string " steps, pc ")

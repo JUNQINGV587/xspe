@@ -21,18 +21,18 @@
 (in-package :lps3.rec)
 
 (defconstant +rec-max-insns+ 64)
-(defconstant +rec-slots+ 4096)
+(defconstant +rec-slots+ 65536)
 
-(declaim (type (simple-array u64 (4096)) *rec-tag*)
-         (type (simple-array u32 (4096)) *rec-entry*)
-         (type (simple-array u8 (4096)) *rec-len*)
+(declaim (type (simple-array u64 (65536)) *rec-tag*)
+         (type (simple-array u32 (65536)) *rec-entry*)
+         (type (simple-array u8 (65536)) *rec-len*)
          (type u64 *rec-blocks* *rec-native* *rec-fallback* *rec-entered*))
 
-(defparameter *rec-tag* (make-array 4096 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF)
-  "the guest address of the block in each slot (all ones: none)")
-(defparameter *rec-entry* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0)
+(defparameter *rec-tag* (make-array 65536 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the guest address + 1 of the block in each slot (0: none)")
+(defparameter *rec-entry* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0)
   "the block's entry, an offset in the code region")
-(defparameter *rec-len* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0)
+(defparameter *rec-len* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
   "the block's guest instructions")
 (defparameter *rec-blocks* 0 "blocks translated")
 (defparameter *rec-native* 0 "guest instructions translated to native code")
@@ -50,13 +50,13 @@
 
 (defun rec-reset ()
   "drop every block"
-  (dotimes (i +rec-slots+) (setf (aref *rec-tag* i) #xFFFFFFFFFFFFFFFF))
+  (dotimes (i +rec-slots+) (setf (aref *rec-tag* i) 0))
   (host-code-reset)
   nil)
 
 (defun rec-slot (pc)
   (declare (type u64 pc))
-  (ldb (byte 12 2) pc))
+  (ldb (byte 16 2) pc))
 
 (defun rec-translate (pc)
   "translate the block at guest address PC into slot (rec-slot pc)"
@@ -65,6 +65,7 @@
     (declare (type u32 n))
     ;; pass 1: the block's extent and its register uses
     (dotimes (g 32) (setf (aref *rec-uses* g) 0))
+    (setq *rec-temps-max* 0)
     (loop
       (when (or end (>= n +rec-max-insns+)) (return))
       (let ((insn (mem-read 32 (+ pc (* 4 n)))))
@@ -89,7 +90,7 @@
         (when (= at +code-full+)
           (rec-reset)
           (setq at (host-code-commit *rec-code* *rec-pos*)))
-        (setf (aref *rec-tag* slot) pc
+        (setf (aref *rec-tag* slot) (wrap 64 (+ pc 1))
               (aref *rec-entry* slot) (+ at entry)
               (aref *rec-len* slot) n)
         (setq *rec-blocks* (+ *rec-blocks* 1))
@@ -99,7 +100,7 @@
   "the slot of the block at PC, translated if need be"
   (declare (type u64 pc))
   (let ((slot (rec-slot pc)))
-    (if (= (aref *rec-tag* slot) pc)
+    (if (= (aref *rec-tag* slot) (wrap 64 (+ pc 1)))
         slot
         (rec-translate pc))))
 

@@ -84,6 +84,7 @@
           ((and (member (car x) '(wrap)) (integerp (second x))) (second x))
           ((and (eq (car x) 'ldb) (consp (second x)) (integerp (second (second x)))) (second (second x)))
           ((member (car x) '(b2i bit-at)) 1)
+          ((and (member (car x) '(bswap x86-mem mem-read)) (integerp (second x))) (second x))
           ((and (eq (car x) 'clz) (integerp (second x))) (integer-length (second x)))
           ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
           ((eq (car x) 'logand)
@@ -94,16 +95,75 @@
            (let ((w (uwidth (second x)))) (and w (max 1 (+ w (third x))))))
           (t nil)))
 
+  ;; ---- bit permutations: one spelling for a value made of another's bits ----
+  ;; Host and guest write byte swaps and plain copies in different ways: the
+  ;; SDM's MOVBE is four DPBs of BIT-FIELDs into the destination. BIT-MAP
+  ;; reads such a form as where each of its low N bits comes from: a leaf's
+  ;; bit (leaf . i) or a constant 0 or 1; any form that is not a bit
+  ;; operation is a leaf. BIT-CANON names the map: the leaf itself (wrapped)
+  ;; or its byte swap.
+  (defun bit-map (x n)
+    "the low N bits of X, bit 0 first, as (leaf . i) or 0 or 1; nil when unknown"
+    (flet ((zeros (k) (make-list (max 0 k) :initial-element 0)))
+      (cond ((integerp x) (loop for i below n collect (ldb (byte 1 i) x)))
+            ((or (atom x) (not (symbolp (car x)))) (loop for i below n collect (cons x i)))
+            ((and (eq (car x) 'wrap) (integerp (second x)))
+             (let ((m (bit-map (third x) (min n (second x)))))
+               (and m (append m (zeros (- n (second x)))))))
+            ((and (eq (car x) 'bit-field) (integerp (third x)) (integerp (fourth x)))
+             (let* ((pos (third x)) (width (fourth x)) (m (bit-map (second x) (+ pos (min n width)))))
+               (and m (append (nthcdr pos m) (zeros (- n width))))))
+            ((and (eq (car x) 'dpb) (consp (third x)) (eq (car (third x)) 'byte)
+                  (integerp (second (third x))) (integerp (third (third x))))
+             (let* ((size (second (third x))) (pos (third (third x)))
+                    (v (bit-map (second x) size)) (old (bit-map (fourth x) n)))
+               (and v old (loop for i below n
+                                collect (if (and (>= i pos) (< i (+ pos size))) (nth (- i pos) v) (nth i old))))))
+            ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
+             (let ((m (bit-map (second x) (max 0 (- n (third x))))))
+               (and m (append (zeros (min n (third x))) m))))
+            ((eq (car x) 'logior)
+             (let ((ms (mapcar (lambda (y) (bit-map y n)) (cdr x))))
+               (and (every #'identity ms)
+                    (loop for i below n
+                          collect (let ((bits (remove 0 (mapcar (lambda (m) (nth i m)) ms))))
+                                    (cond ((null bits) 0)
+                                          ((null (cdr bits)) (car bits))
+                                          ((member 1 bits) 1)
+                                          (t (return nil))))))))
+            (t (loop for i below n collect (cons x i))))))
+
+  (defun bit-canon (x n)
+    "X's low N bits as (wrap n leaf) or (bswap n leaf) when they are those
+     of one leaf, in order or byte-swapped; else nil"
+    (let ((m (bit-map x n)))
+      (when (and m (consp (car m)) (every (lambda (b) (and (consp b) (equal (car b) (car (car m))))) m))
+        (let ((leaf (car (car m))) (bits (mapcar #'cdr m)))
+          (cond ((equal bits (loop for i below n collect i)) `(wrap ,n ,leaf))
+                ((and (> n 8) (= (mod n 8) 0)
+                      (equal bits (loop for i below n
+                                        collect (+ (* 8 (- (floor n 8) 1 (floor i 8))) (mod i 8)))))
+                 `(bswap ,n ,leaf))
+                (t nil))))))
+
   (defun simp (x)
     (cond ((atom x) x)
           ((eq (car x) 'quote) x)
           (t (let ((x (if (symbolp (car x)) (cons (car x) (mapcar #'simp (cdr x))) (mapcar #'simp x))))
-               (cond ((and (eq (car x) 'wrap) (integerp (second x)))
+               (cond ((and (eq (car x) 'wrap) (integerp (second x)) (mentions-p (third x) '(dpb))
+                           (let ((c (bit-canon (third x) (second x))))
+                             (and c (not (mentions-p (third c) '(dpb))))))
+                      (simp (bit-canon (third x) (second x))))
+                     ((and (eq (car x) 'wrap) (integerp (second x)))
                       (let ((y (strip-mod (third x) (second x))))
                         (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y
                               ((and (consp y) (eq (car y) 'wrap) (integerp (second y)))
                                (list 'wrap (min (second x) (second y)) (third y)))
                               (t (list 'wrap (second x) y)))))
+                     ;; a byte swap undone
+                     ((and (eq (car x) 'bswap) (integerp (second x)) (consp (third x))
+                           (eq (car (third x)) 'bswap) (eql (second (third x)) (second x)))
+                      (simp (list 'wrap (second x) (third (third x)))))
                      ((and (eq (car x) 'sext) (integerp (second x)) (consp (third x))
                            (member (car (third x)) '(wrap sext)) (integerp (second (third x)))
                            (>= (second (third x)) (second x)))

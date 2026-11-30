@@ -14,7 +14,9 @@
 ;;;;   :vec-scratch  pinned for x86 forms that need a fixed vector operand
 ;;;;   :vec-alias  hot guest vector registers (VMX/FPR; no emitter uses them yet)
 ;;;;   :scratch    the allocator's temporaries, dead at the end of each
-;;;;               guest instruction (rax and rdi are also the call sequence's)
+;;;;               guest instruction, taken in this order (the caller-saved
+;;;;               first: a block saves rbx and rbp only when it needs that
+;;;;               many); rax and rdi are also the call sequence's
 ;;;;
 ;;;; The user's list named r10 both as the runtime pointer and as the first
 ;;;; hot alias; r10 is the runtime pointer only, so the aliases start at r11.
@@ -29,7 +31,7 @@
       (:gpr-alias r11 r12 r13 r14 r15)
       (:vec-scratch xmm0)
       (:vec-alias xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15)
-      (:scratch rax rcx rdx rbx rsi rdi r8 rbp)))
+      (:scratch rax rcx rdx rsi rdi r8 rbx rbp)))
 
   (defparameter *x86-gpr-names*
     '("RAX" "RCX" "RDX" "RBX" "RSP" "RBP" "RSI" "RDI" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15"))

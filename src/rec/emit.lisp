@@ -10,8 +10,9 @@
 ;;;; A block is a function uint32_t block(ppu *cpu, uint8_t *mem):
 ;;;;
 ;;;;   exit:   add rsp, 8; pop r15 ... pop rbx; ret     <- early exits jump here
-;;;;   entry:  push rbx ... push r15; sub rsp, 8        (SysV callee-saved;
-;;;;           mov context, rdi; mov membase, rsi        rsp 16-aligned)
+;;;;   entry:  push rbx ... push r15; sub rsp, 8        (the SysV callee-saved
+;;;;           mov context, rdi; mov membase, rsi        ones it uses; rsp
+;;;;                                                     16-aligned)
 ;;;;           mov alias, [context + gpr]  (each hot guest GPR)
 ;;;;           ... one guest instruction after the other ...
 ;;;;           mov [context + gpr], alias  (each one written)
@@ -36,6 +37,12 @@
 (defparameter *rec-dirty* 0 "a bit per guest GPR whose alias holds a value not yet stored")
 (defparameter *rec-ntemp* 0 "scratch registers taken by the current guest instruction")
 
+(declaim (type u8 *rec-temps-max* *rec-npush*) (type (simple-array u8 (8)) *rec-push*))
+(defparameter *rec-temps-max* 0 "the most scratch registers an instruction of the block may take")
+(defparameter *rec-push* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the callee-saved registers the block uses, which its trampolines save")
+(defparameter *rec-npush* 0)
+
 (defconstant +no-reg+ 255)
 
 ;;; ---- bytes ------------------------------------------------------------------------------------
@@ -50,6 +57,13 @@
   "form FORM with the memory operand [context + DISP]"
   (declare (type u32 form disp) (type u8 reg))
   (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg (rec-reg :context) 16 1 disp 0 0))
+  nil)
+
+(defun rec-x86-mem (form reg addr vvvv imm)
+  "form FORM with the memory operand [membase + ADDR]: guest memory at the
+   32-bit guest address in register ADDR"
+  (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm))
+  (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg (rec-reg :membase) addr 1 0 vvvv imm))
   nil)
 
 (defun rec-mov (dst src)
@@ -95,6 +109,12 @@
   (declare (type u8 g))
   (when (< (aref *rec-uses* g) 255)
     (setf (aref *rec-uses* g) (+ (aref *rec-uses* g) 1)))
+  nil)
+
+(defun rec-need-temps (n)
+  "an instruction of the block may take N scratch registers (the first pass)"
+  (declare (type u8 n))
+  (when (> n *rec-temps-max*) (setq *rec-temps-max* (min n +rec-nscratch+)))
   nil)
 
 (defun rec-gpr-in (g)
@@ -175,21 +195,41 @@
 
 ;;; ---- trampolines ---------------------------------------------------------------------------------------
 
-(defun rec-emit-epilogue ()
-  (rec-x86 (x86-form-index 'add.r/m64.imm8) 0 4 0 8)
+(defun rec-reg-used-p (r)
+  "does the block use host register R: an alias given out, or a scratch
+   register within the most any of its instructions takes"
+  (declare (type u8 r))
+  (let ((used nil))
+    (dotimes (g 32) (when (= (aref *rec-alias* g) r) (setq used t)))
+    (dotimes (i *rec-temps-max*) (when (= (aref *rec-scratch* i) r) (setq used t)))
+    used))
+
+(defun rec-choose-saved ()
+  "the callee-saved registers the block's trampolines save: those it uses"
+  (setq *rec-npush* 0)
   (dotimes (i (length *rec-saved*))
-    (rec-x86 (x86-form-index 'pop.r64) 0 (aref *rec-saved* (- (length *rec-saved*) 1 i)) 0 0))
+    (when (rec-reg-used-p (aref *rec-saved* i))
+      (setf (aref *rec-push* *rec-npush*) (aref *rec-saved* i))
+      (setq *rec-npush* (+ *rec-npush* 1))))
+  nil)
+
+(defun rec-emit-epilogue ()
+  (when (evenp *rec-npush*) (rec-x86 (x86-form-index 'add.r/m64.imm8) 0 4 0 8))
+  (dotimes (i *rec-npush*)
+    (rec-x86 (x86-form-index 'pop.r64) 0 (aref *rec-push* (- *rec-npush* 1 i)) 0 0))
   (rec-x86 (x86-form-index 'ret) 0 0 0 0))
 
 (defun rec-emit-prologue ()
   "-> the entry offset. The exit sequence comes first, so that early exits
    jump back to a known place"
   (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0)
+  (rec-choose-saved)
   (rec-emit-epilogue)
   (let ((entry *rec-pos*))
-    (dotimes (i (length *rec-saved*))
-      (rec-x86 (x86-form-index 'push.r64) 0 (aref *rec-saved* i) 0 0))
-    (rec-x86 (x86-form-index 'sub.r/m64.imm8) 0 4 0 8)            ; rsp 16-aligned
+    (dotimes (i *rec-npush*)
+      (rec-x86 (x86-form-index 'push.r64) 0 (aref *rec-push* i) 0 0))
+    ;; rsp 16-aligned: the call pushed 8 bytes
+    (when (evenp *rec-npush*) (rec-x86 (x86-form-index 'sub.r/m64.imm8) 0 4 0 8))
     (rec-mov (rec-reg :context) 7)                                 ; rdi: the state
     (rec-mov (rec-reg :membase) 6)                                 ; rsi: guest memory
     (rec-load-hot)

@@ -26,8 +26,11 @@
                                   (format nil "~A~:[(~D,~D)~;[mem]~]" (first d) (= (fourth d) 1) (second d) (third d))))
                   forms)))
 
+(defvar *tilings* (ppu-x86-tilings))
+
 (defun plan-forms (name)
-  (mapcar #'second (plan-ssa (third (find name (ppu-x86-tilings) :key #'first)))))
+  (mapcar (lambda (x) (let ((op (second x))) (if (consp op) (second op) op)))
+          (plan-ssa (third (find name *tilings* :key #'first)))))
 
 (defun check-plan (name forms)
   "are FORMS the plan's forms in order, with only moves between?"
