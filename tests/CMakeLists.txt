@@ -66,3 +66,4 @@ lps3_lower_test(rsx ${LPS3_CORE} ${LPS3_RSX} ${CMAKE_CURRENT_SOURCE_DIR}/lower/r
 lps3_lower_test(bytes ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bytes.lisp)
 lps3_lower_test(case ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 lps3_lower_test(loader ${LPS3_CORE} ${LPS3_PPU} ${LPS3_RSX} ${LPS3_HLE} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
+lps3_lower_test(gcm ${LPS3_CORE} ${LPS3_PPU} ${LPS3_RSX} ${LPS3_HLE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gcm.lisp)
