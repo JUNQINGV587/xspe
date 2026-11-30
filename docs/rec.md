@@ -167,22 +167,17 @@ against (golden output, and ECL under `LPS3_ECL_ORACLE`).
 
 ## Coverage
 
-45 of the 72 PPU instructions with one GPR result, or a store and nothing
-else, have native code (znver4 prices):
+93 of the 376 PPU instructions have native variants (docs/isel.md has the
+list). `(rec-native insn emit)` tries the instruction's variants in order;
+the first whose guards hold emits. A variant's writes are computed first
+(stores last), then committed in program order: GPRs to their aliases or the
+state, slots with `rec-state-out`. A write whose plan is, under a static
+test, the target's own value is not emitted (mtspr). A native write of
+`npc` (a branch, which ends its block) makes the block's end set pc = npc.
 
-| PPU | x86-64 |
-|---|---|
-| add, addi, addis, subf, neg | ADD, SUB, NEG |
-| mulli, mullw, mulld | IMUL (mullw: MOVSXD both, IMUL) |
-| and, or, xor, ori, xori, oris, xoris, nand, nor, eqv, andc, orc | the logic forms, NOT |
-| extsb, extsh, extsw | MOVSX, MOVSXD |
-| lbz(x), lwz(x), ld(x), lwa(x) | ADD r32 (the address), MOVZX / MOVBE (+ MOVSXD) from `[r9 + addr]` |
-| stb(x), sth(x), stw(x), std(x) | ADD r32, MOV r/m8 / MOVBE to `[r9 + addr]` |
-| lhbrx, lwbrx, ldbrx, sthbrx, stwbrx, stdbrx | plain MOVZX / MOV loads and stores |
-
-Everything else, and any covered instruction outside its guards (`add.`,
-`addo`, `addi rt,0,si` ...), calls the interpreter. On the disc run below,
-48% of the instructions translated are native.
+Each block keeps a mask of its native instructions, so the run counts the
+instructions blocks ran and how many ran natively (the kit's summary:
+`run: instructions in blocks N, native M`).
 
 ## Tests
 
@@ -195,18 +190,15 @@ Everything else, and any covered instruction outside its guards (`add.`,
 
 ## Speed
 
-Compiled C (`-O2`), FreeBSD amd64, the interpreter being the lowered
-`ppu-step`:
+Compiled C (`-O2`, `-march=native`), FreeBSD amd64, an i5-9400 (the `skl`
+cost model), the interpreter being the lowered `ppu-step`:
 
-| Run | Interpreter | Recompiled | |
-|---|---|---|---|
-| `rec_bench` alu: 47 M covered instructions, 25 an iteration | 185 ms | 45 ms | x4.1 |
-| `rec_bench` sum: 1.3 M, loads, a compare and a branch | 6 ms | 4 ms | x1.3 |
-| `rec_disc` level 2: 200 M instructions of GTA SA, 11 threads | 2722 ms | 2191 ms | x1.24 |
-
-The disc gains least: its blocks are short (about 5 instructions), each ends
-with an interpreter call for its branch, and each is entered from the
-scheduler's loop.
+| Run | Before (45 instructions) | Now (93) |
+|---|---|---|
+| GTA SA, 300 flips, `--no-gpu --deterministic` | 7.0 s, 42.8 fps real | 5.5 s, 55 fps real |
+| instructions run in blocks natively (GTA SA) | 40.9% | 62.7% |
+| `rec_bench` alu (47 M covered instructions) | x4.28 | x4.15 |
+| `rec_bench` sum (1.3 M, loads, a compare and a branch) | x1.68 | x1.51 |
 
 ## Next
 

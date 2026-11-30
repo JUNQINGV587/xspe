@@ -137,33 +137,77 @@ addr)`) or a store (the tile's result is the effect `(x86-store w addr v)`),
 the address a register operand holding a 32-bit value. The SDM's MOVBE reads
 as `(bswap 32 (x86-mem 32 addr))`, so lwz is ADD r32 (the address) and MOVBE.
 
-`ppu-guards` finds the field tests a covering depends on, by changing each
-assumption in turn (`(= rc 0)`, `(/= ra 0)`); the recompiler emits a plan
-only when they hold. `tests/isel/ppu.lisp` checks every covering against the
-PPU instruction on random inputs (a load reads random bytes; a store must
-write the same bytes). Today 45 of the 72 PPU instructions with one GPR
-result, or a store, are covered and verified (znver4 prices):
+**Variants and writes.** An instruction is covered under its base assumptions
+(`rc = oe = 0`, register fields nonzero and distinct) and under each with one
+field changed (a flag set: `add.`, `bl`; a register field 0: `li`, loads with
+`(RA|0) = 0`). Each is a *variant* `(cost guards writes assume)`, and the
+first whose guards hold is used. `ppu-effects` gives everything a variant
+writes, in program order: GPRs `(:gpr f)`, state slots `(:slot s width)`
+(`cr xer lr ctr npc vrsave`, read as `(:slot s)` leaves), guest memory
+`(:store)`; each is covered on its own. `ppu-guards` changes each assumption
+in turn and keeps the field tests that change the writes.
+
+**Symbolic execution** merges the branches of an undecided test into `(if
+test a b)` (a place one branch leaves keeps its old value), treats the
+state struct's readers as pure (`*pure-fns*`), sees a read after a write
+of the same place as the written value, and drops a branch with a host
+call under a test on fields, which becomes a guard (mfspr TB).
+
+**Static choices.** A guest's fields, and `PC` (the instruction's address),
+are known when it is translated (`static-p`, tile.lisp). `static-split`
+lifts every static test of an expression to its top, as a tree of choices,
+simplifying each branch under the test's outcome (a field's bit compared
+with something else counts: bc's BO bits pick one of its shapes);
+`cover` makes such a choice a plan node `(:static test a b)` that the
+emitter decides, and a branch with no cover (nil) a guard.
+
+**The x86 host layer** (`x86.lisp`) makes the tiles: one per form (its
+memory variant too), and flag pairs `(:cc producer consumer)`: a form that
+only sets flags (CMP, TEST, BT) then SETcc (with MOVZX) or CMOVcc. The
+pair's condition (SF /= OF of a subtraction, say) is read as the canonical
+comparison of the producer's operands it equals ((< (sext 64 a) (sext 64
+b))), found among a few candidates by testing on edge and random operands
+(a derivation a prover can redo: the meta work proves coverings by SAT,
+`src/isel/prove.lisp`). The unify hook reads an operand's view ((sext 32
+imm), (wrap 5 imm), (logand imm 31)) as any constant that fits it; the
+alternatives are core identities in x86 shapes (n-ary as pairs, `(bit-at x
+k)` as `(b2i (= (bit-at x k) 1))`, `dpb` at a static place as mask, shift
+and or, a choice on `and`/`or`/`not` as two choices, Book I's rotl32x
+masked within the low word as a 32-bit rotate).
+
+`tests/isel/ppu.lisp` checks every variant against the PPU instruction on
+random inputs drawn so that its guards hold: the whole state (GPRs, slots,
+exceptions, the bytes stored). Today 93 of the 376 PPU instructions have
+native variants (the table below is the integer part; no FPU or VMX
+instruction is covered yet):
 
 | PPU | x86-64 |
 |---|---|
-| add, addi, addis, subf, neg | ADD r64/imm32, SUB, NEG |
-| mulld, mulli, mullw | IMUL (mulli: IMUL r64, r/m64, imm32; mullw: MOVSXD both inputs, IMUL) |
-| and, or, xor, ori, oris, xori, xoris | the logic forms (ori/xori: the imm32 forms) |
-| nand, nor, eqv, andc, orc | NOT + the logic forms |
-| extsb, extsh, extsw | MOVSX, MOVSXD |
-| lbz, lbzx, lwz, lwzx, ld, ldx, lwa, lwax | ADD r32 + MOVZX / MOVBE (+ MOVSXD) |
-| stb, stbx, sth, sthx, stw, stwx, std, stdx | ADD r32 + MOV r/m8 / MOVBE |
-| lhbrx, lwbrx, ldbrx, sthbrx, stwbrx, stdbrx | ADD r32 + MOVZX / MOV |
+| add, addi, addis, subf, neg, li, lis | ADD r64/imm32, SUB, NEG; a constant: MOV r64, imm64 |
+| mulld, mulli, mullw | IMUL (mullw: MOVSXD both inputs, IMUL) |
+| and, or, xor, ori, oris, xori, xoris, nand, nor, eqv, andc, orc, andi., andis. | the logic forms, NOT |
+| extsb, extsh, extsw, cntlzd | MOVSX, MOVSXD, LZCNT |
+| rlwinm, rldicl, rldicr, rldic, rldimi, rlwimi | ROL r/m32 or r/m64, imm8; MOV r64, imm64 (the mask); AND (OR) |
+| cmp, cmpi, cmpl, cmpli | CMP + SETcc + MOVZX per CR bit, BT + SETB for SO, shifts, the field put in CR |
+| any rc = 1 variant | the same for CR0 |
+| b, bl, bc, bcl, bclr, bclrl, bcctr, bcctrl | npc (and lr, ctr) as slot writes: constants, DEC, TEST/BT + CMOVcc |
+| crand, cror, crxor | BT + SETcc, the bit put in CR |
+| mfspr, mtspr (LR, CTR, XER, VRSAVE) | MOV from or to the state slot |
+| loads, stores (D, X, update forms) | ADD r32 (the address), MOVZX / MOVBE / MOV, ADD r64 (the updated base) |
+| sync, eieio, isync, dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
+
+The plans are searched once per build into `<build>/gen/ppcx86pl.lisp`
+(`cmake/isplans.cmake`), which the kit's lowering loads instead of
+searching again (`*ppu-x86-tilings*`).
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).
 
 Next:
 
-* lhz/lha (a 16-bit byte swap into a 64-bit register), instructions with
-  several results (CR0, XER, update forms), compares and branches (flags as
-  tile operands);
-* rotates and masks (rlwinm and friends call PPU helper functions the
-  matcher cannot see into yet), shifts whose counts reach the width,
-  high multiplies, divisions;
-* RSX → Vulkan through the same machinery.
+* the FPU and VMX: native float with exact flags (exact flags only when read,
+  as an FPSCR state edge), xmm operands in the tiles and the emitter;
+* XER.CA (addic, adde, subfic ...: a CF producer and SETB), shifts with
+  counts reaching the width (slw: SHLX on the zero-extended word), lhz/lha
+  (a 16-bit byte swap), high multiplies and divisions;
+* sharing a compare's flags among its SETcc (today one CMP per CR bit).
