@@ -17,4 +17,5 @@ SIO IRQ7 raised by the acknowledgements, SR.9: (1 1)
 SPU RAM at 1000h: (0 3 135)
 voice 0's ENVX after 40 samples, ENDX: (32767 1)
 decoded samples 0 1 (7 << 12, -8 << 12): (28672 32768)
+reverb: work area bytes written (non-zero), output non-zero: (1 1)
 [exit 0]

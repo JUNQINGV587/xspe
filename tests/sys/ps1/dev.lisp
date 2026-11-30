@@ -97,6 +97,19 @@
   (advance (* 768 40))
   (say-hex "voice 0's ENVX after 40 samples, ENDX" (list (mips-bus-read16 #x1F801C0C) (mips-bus-read16 #x1F801D9C)))
   (say-hex "decoded samples 0 1 (7 << 12, -8 << 12)" (list (logand (aref *v-buf* 3) #xFFFF) (logand (aref *v-buf* 4) #xFFFF)))
+  ;; ---- reverb: voice 0 into a work area at 40000h, written with ATTR.7
+  (mips-bus-write16 #x1F801DA2 #x8000)          ; ESA 40000h
+  (dolist (rv '((#x1DD4 #x100) (#x1DD6 #x200) (#x1DE4 #x300) (#x1DE6 #x400) (#x1DD8 #x80) (#x1DDA #x180)
+                (#x1DC4 #x4000) (#x1DC6 #x4000) (#x1DFC #x7FFF) (#x1DFE #x7FFF) (#x1D84 #x7FFF) (#x1D86 #x7FFF)))
+    (mips-bus-write16 (+ #x1F800000 (first rv)) (second rv)))
+  (mips-bus-write16 #x1F801D98 1)               ; EON voice 0
+  (mips-bus-write16 #x1F801DAA #xC080)          ; reverb master enable
+  (mips-bus-write16 #x1F801D88 1)
+  (advance (* 768 3000))
+  (let ((n 0))
+    (loop for a from #x40000 below #x80000 do (unless (= (aref *spu-ram* a) 0) (setq n (+ n 1))))
+    (say-hex "reverb: work area bytes written (non-zero), output non-zero" (list (if (> n 100) 1 0)
+                                                                                 (if (/= *rv-outl* 0) 1 0))))
   nil)
 
 (dev-main)
