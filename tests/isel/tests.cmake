@@ -4,7 +4,7 @@ lps3_eval_test(isel_tile ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LP
 lps3_eval_test(isel_ppu ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/ppu.lisp)
 # RSX programs -> SPIR-V: the plans, the tiles' normal forms against the
 # SPIR-V semantics, every covering against the RSX semantics on samples
-set(rsxspv_lisp ${LPS3_CORE} ${LPS3_RSX} ${LPS3_SPIRV} ${LPS3_ISEL_CORE} ${LPS3_ISEL_RSXSPV})
+set(rsxspv_lisp ${LPS3_CORE} ${LPS3_RSX} ${LPS3_SPIRV} ${LPS3_VK} ${LPS3_ISEL_CORE} ${LPS3_ISEL_RSXSPV})
 lps3_eval_test(isel_rsxspv ${rsxspv_lisp} ${CMAKE_CURRENT_LIST_DIR}/rsxspv.lisp)
 # every operation and GTA SA's programs translated; each module through spirv-val
 find_program(LPS3_SPIRV_VAL spirv-val)
@@ -17,3 +17,13 @@ add_test(NAME isel_rsxspv_val
 set_tests_properties(isel_rsxspv_val PROPERTIES LABELS golden)
 # the run-time translator lowered to C (GTA SA's programs, precisions)
 lps3_lower_test(rsxspv ${rsxspv_lisp} ${PROJECT_SOURCE_DIR}/tests/isa/rsx/gta.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxlow.lisp)
+# differential GPU tests: random and structured programs, the interpreters against the device
+find_library(LPS3_VULKAN_LIB vulkan)
+if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
+    add_test(NAME isel_rsxspv_gpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${LPS3_CC_ARG}
+            -DVKINC=${LPS3_VULKAN_INCLUDE} -DVKLIB=${LPS3_VULKAN_LIB}
+            "-DINPUT=${rsxspv_lisp};${CMAKE_CURRENT_LIST_DIR}/rsxgpu.lisp" -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpurun.c
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxgpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
+    set_tests_properties(isel_rsxspv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+endif()

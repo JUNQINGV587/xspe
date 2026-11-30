@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Translate tests/isel/rsxval.lisp's programs with ctil (--eval), compare its
 # listing with the golden file EXPECTED, and validate every module written
-# with spirv-val (Vulkan 1.0).
+# with spirv-val (Vulkan 1.2: float controls).
 # cmake -DCTIL=... -DVAL=<spirv-val> -DINPUT="files" -DOUT=dir -DEXPECTED=... [-DACCEPT=ON] -P rsxval.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 file(REMOVE_RECURSE ${OUT})
@@ -21,7 +21,7 @@ endif()
 file(GLOB modules ${OUT}/*.spv)
 set(bad "")
 foreach(m ${modules})
-    execute_process(COMMAND ${VAL} --target-env vulkan1.0 ${m} OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE r)
+    execute_process(COMMAND ${VAL} --target-env vulkan1.2 ${m} OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE r)
     if(NOT r EQUAL 0)
         get_filename_component(n ${m} NAME)
         string(APPEND bad "${n}: ${o}${e}\n")

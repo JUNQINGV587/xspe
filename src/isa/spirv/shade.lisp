@@ -92,6 +92,9 @@
   ;; d[64 g + 63] to 1 and returns. Fragment stages without derivatives or
   ;; implicit levels can then be compared with a reference interpreter.
   (harness 0 :type u1)
+  ;; declare SignedZeroInfNanPreserve for f32 (SPV_KHR_float_controls): the
+  ;; guest's IEEE infinities and NaNs kept, as the translator matched them
+  (nan-preserve 0 :type u1)
   (ssbo 0 :type u32)
   (gid 0 :type u32)
   (failed 0 :type u1))                  ; something the guest asked for cannot be expressed
@@ -669,6 +672,10 @@
       (spv-close m :entry at))
     (when (= (sps-harness sh) 1)
       (spv-op m OpExecutionMode (sps-main sh) 'LocalSize 64 1 1))
+    (when (= (sps-nan-preserve sh) 1)
+      (spv-op m OpCapability 'SignedZeroInfNanPreserve)
+      (spv-op m OpExtension "SPV_KHR_float_controls")
+      (spv-op m OpExecutionMode (sps-main sh) 'SignedZeroInfNanPreserve 32))
     (when (and frag (= (sps-harness sh) 0))
       (spv-op m OpExecutionMode (sps-main sh) 'OriginUpperLeft)
       (dotimes (i 32)

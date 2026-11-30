@@ -52,6 +52,13 @@
 (defconstant +rsx-vp-params+ 512)       ; the vertex parameters' index in the constant bank
 (defconstant +rsx-fp-params+ 4)         ; vec4s of fragment parameters before the constants
 
+;; The pair matched SPIR-V's float semantics under *RSXSPV-FENV* (NaNs,
+;; infinities and the sign of zero preserved): the modules declare it where
+;; the build's device can (the denormal half of it the GT 1030 cannot:
+;; shaderDenormPreserveFloat32 is false there, docs/shade.md)
+(defmacro rsxspv-nan-preserve ()
+  (if (isa.vk:vk-limit isa.vk::shader-signed-zero-inf-nan-preserve-float32) 1 0))
+
 ;;; ---- what of the RSX state changes the code ------------------------------------------------------
 
 (defstruct (rsx-shade-key (:conc-name rsk-))
@@ -692,7 +699,7 @@
   (let* ((sh (rss-sh rs)) (f (isa.spirv::sps-iface sh)))
     (setf (rss-failures rs) 0 (rss-sampler-mask rs) 0)
     (isa.spirv::sps-begin sh (gfx-code shade-stage vertex))
-    (setf (isa.spirv::sps-harness sh) (rss-harness rs))
+    (setf (isa.spirv::sps-harness sh) (rss-harness rs) (isa.spirv::sps-nan-preserve sh) (rsxspv-nan-preserve))
     (dotimes (i 16) (shade-iface-input f i (gfx-code shade-slot attribute) i 0))
     (shade-iface-output f 0 (gfx-code shade-slot position) 0)
     (dotimes (k 15) (shade-iface-output f (+ k 1) (gfx-code shade-slot varying) (+ k 1)))
@@ -1200,7 +1207,7 @@
     (setf (rss-failures rs) 0 (rss-sampler-mask rs) 0 (rss-address rs) address (rss-loops rs) 0)
     (dotimes (d 4) (setf (aref (rss-loop-count rs) d) 0 (aref (rss-loop-index rs) d) 0))
     (isa.spirv::sps-begin sh (gfx-code shade-stage fragment))
-    (setf (isa.spirv::sps-harness sh) (rss-harness rs))
+    (setf (isa.spirv::sps-harness sh) (rss-harness rs) (isa.spirv::sps-nan-preserve sh) (rsxspv-nan-preserve))
     (shade-iface-input f 0 (gfx-code shade-slot frag-coord) 0 0)
     (shade-iface-input f 1 (gfx-code shade-slot varying) 1 col)
     (shade-iface-input f 2 (gfx-code shade-slot varying) 2 col)
