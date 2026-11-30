@@ -3613,6 +3613,33 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 
 /* ---- program ------------------------------------------------------------------------ */
 
+/* the globals of the description's state (CORE::*CTIL-STATE*, set by
+ * define-state: package names and symbols) as <prefix>_state[], ended by a
+ * null name, for a resolute's save states; only the end when it is not set */
+static int in_state(L sym, L parts)
+{
+	for (; CONSP(parts); parts = CDR(parts)) {
+		L p = CAR(parts);
+		if (p == sym)
+			return 1;
+		if (STRP(p) && sym->u.s.home && !strcmp(sym->u.s.home->name, p->u.str.p))
+			return 1;
+	}
+	return 0;
+}
+
+static void emit_state(FILE *out)
+{
+	L st = sym_in("CORE", "*CTIL-STATE*");
+	L parts = st && (st->u.s.flags & SF_BOUND) ? st->u.s.value : NIL;
+	gvar *g;
+	fprintf(out, "const struct ctil_state_var " PFX "state[] = {\n");
+	for (g = gvars; g; g = g->next)
+		if (in_state(g->sym, parts))
+			fprintf(out, "\t{\"%s\", &%s, sizeof %s},\n", g->cname, g->cname, g->cname);
+	fprintf(out, "\t{0, 0, 0}\n};\n\n");
+}
+
 void lower_init(void) {}
 void lower_note_toplevel(L form) { (void)form; }
 
@@ -3707,6 +3734,7 @@ void lower_program(FILE *out, const char *resolutes)
 		free(b.p);
 	}
 	fprintf(out, "\n");
+	emit_state(out);
 	for (s = specs; s; s = s->next)
 		fprintf(out, "%s\n{\n%s}\n\n", s->proto, s->code);
 	fputs(wrappers.p ? wrappers.p : "", out);

@@ -53,6 +53,7 @@ SELF, or a plain PPU ELF.
 | `--pad-script FILE` | pad 0 from a script (below, "Scripted input") |
 | `--control` | wait for commands on stdin between runs (below, "Scripted input") |
 | `--control-log FILE` | log the control mode's pad commands with their frames: a pad script |
+| `--load-state FILE` | start from a save state (below, "Save states") |
 | `--peek ADDR` | at the end: 64 guest words from ADDR, for a disassembler |
 | `--dkey KEY` | the disc key of an encrypted image: 32 hex digits, or a `.dkey` file |
 | `--keys DIR` | where `<image name>.dkey` is looked for |
@@ -205,6 +206,8 @@ on stdin, one per line, each answered by one line starting with `ok` or
 | `press B`, `release B`, `stick L\|R X Y`, `neutral` | change pad 0 now |
 | `shot` | the shown frame (headless) to `kit-shot.ppm` in the working directory |
 | `status` | frame, instructions, threads, the current thread's pc, draws, skipped draws, shader modules made, failed translations, untranslated instructions |
+| `save FILE`, `load FILE` | write the machine's state to FILE, or go on from the one in FILE (below) |
+| `trace N` | print a line per draw of the next N frames: programs, counts, the state that decides where it lands, whether the presenter skipped it (`src/sys/ps3/present.lisp`) |
 | `quit` | end the run (so does the end of input) |
 
 `--control-log FILE` (setting `CONTROL_LOG`) writes every pad command with
@@ -221,6 +224,43 @@ release cross
 shot
 ```
 
+## Save states
+
+A save state is the machine at a frame: `save FILE` in the control mode
+writes it, `load FILE` or `--load-state FILE` (setting `LOAD_STATE`) goes on
+from it. The image is booted first either way (the loader's state is the
+image's), then the state replaces the machine's:
+
+```sh
+# once: boot to the bike ride without the GPU (about 5 minutes), keeping states
+printf 'run 2850\nsave st/f2850.st\nrun 550\nsave st/f3400.st\nquit\n' |
+  build/kit --no-gpu --deterministic --control --pad-script bike.pad game.iso
+# then, as often as needed: 60 frames from the ride in 25 s
+build/kit --headless --deterministic --control --pad-script bike.pad --load-state st/f3400.st game.iso
+```
+
+What a state holds is declared by the machine (`define-state` in
+`src/sys/ps3/main.lisp`): every global of the HLE (the scheduler, threads,
+kernel objects, the RSX and its registers), the boot thread's PPU and the
+run's counters. ctil lists those globals for the platform
+(`<prefix>_state[]`: C name, address, size), which writes them with the
+platform's share of the machine (pad 0, the guest's open host files and
+their positions) and guest memory (the resident pages that are not all
+zero; about 150 MB for GTA San Andreas in play). Not in it: the presenter
+(host objects: surfaces and textures are made again from the RSX state and
+guest memory, so a texture rendered before the save and sampled after it
+is black until drawn again), the recompiler (it starts empty) and the
+options (they apply again after a load).
+
+A state is for the build that wrote it and the ones whose machine is the
+same: loading checks each global by name and size, refuses a state whose
+globals changed size, and reports (keeping the booted value) a global that
+is only on one side. Changes to the presenter, the shaders or the
+recompiler keep states valid; a changed HLE structure does not. With
+`--deterministic`, a run from a state goes on as the run that wrote it (the
+frame at 3460 from `f3400.st` is the full run's): a pad script's lines up to the state's frame apply at once (the state holds the
+pad already), the rest as usual.
+
 ## Dumps for debugging
 
 * `--dump-frames DIR`: each flip, as the presenter showed it, as a 1280x720 PPM.
@@ -230,7 +270,11 @@ shot
   by its words (4 per instruction) up to the instruction with the end
   bit. A fragment program's header is `fp address <guest address>`,
   followed by its words as they are stored (big-endian, 16-bit halves
-  swapped) up to the end bit, constant slots included.
+  swapped) up to the end bit, constant slots included. And `tx-NNNN.txt`,
+  one for each texture an enabled fragment unit holds at a draw (by
+  address, format and size): `tx unit <u> address <guest address>`, then
+  the unit's nine registers (OFFSET FORMAT ADDRESS CONTROL0 CONTROL1
+  FILTER IMAGE_RECT BORDER_COLOR CONTROL3).
 * `--profile`: `calls N module::function` / `calls N syscall S` for every
   HLE function and syscall called at least once per million instructions,
   then `slices N pc ADDR thread ID` for the guest addresses where at least

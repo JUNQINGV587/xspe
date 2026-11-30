@@ -47,6 +47,14 @@ void CTIL_N(trap)(const char *what, const char *where);
 #define CTIL_CHECK(cond, what, where) ((cond) ? (void)0 : CTIL_N(trap)(what, where))
 #endif
 
+/* a global of the description's state (core's define-state): the generated
+ * C lists them as CTIL_N(state)[], ended by a null name, for save states */
+struct ctil_state_var {
+	const char *name;
+	void *at;
+	size_t size;
+};
+
 #if defined(__GNUC__)
 #define CTIL_INLINE static inline __attribute__((always_inline, unused))
 #else
