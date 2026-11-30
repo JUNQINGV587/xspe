@@ -114,6 +114,13 @@
   (defvar *leaf-p* nil
     "a function (expr kind leaves) -> true when EXPR is a free operand of
      KIND; nil: the SPU rule (registers and immediates of kind :u32)")
+  (defvar *alternatives* nil
+    "a function (expr kind) -> other spellings of EXPR with the same value as
+     an operand of KIND (a 64-bit value is its own (wrap 64 ...)); nil: none")
+
+  (defvar *leaf-cost* nil
+    "a function (expr kind) -> what using leaf EXPR as an operand of KIND
+     costs (a constant in a register must be loaded); nil: leaves are free")
 
   (defun cover (expr kind leaves memo)
     "-> cost and plan of the cheapest cover of EXPR as a lane of KIND; LEAVES
@@ -129,7 +136,7 @@
                        (or (member expr leaves) (integerp expr)
                            (and (consp expr) (not (mentions-p expr leaves))
                                 (not (mentions-p expr '(if)))))))
-          (setq best 0 best-plan (list :leaf expr)))
+          (setq best (if *leaf-cost* (funcall *leaf-cost* expr kind) 0) best-plan (list :leaf expr)))
         (when (and (consp kind) (null best)) ; an immediate that does not fit
           (setf (gethash key memo) (cons nil nil))
           (return-from cover (values nil nil)))
@@ -138,6 +145,11 @@
           (multiple-value-bind (c plan) (cover `(if (= ,expr 1) 1 0) kind leaves memo)
             (when (and c (or (null best) (< c best)))
               (setq best c best-plan plan))))
+        (when *alternatives*
+          (dolist (r (funcall *alternatives* expr kind))
+            (multiple-value-bind (c plan) (cover r kind leaves memo)
+              (when (and c (or (null best) (< c best)))
+                (setq best c best-plan plan)))))
         (dolist (r (rewrites-of expr))
           (multiple-value-bind (c plan) (cover (simp (explicit-conditions r)) kind leaves memo)
             (when (and c (or (null best) (< c best)))

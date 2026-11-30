@@ -23,7 +23,9 @@
 (in-package :lps3.x86)
 
 (defmacro x86-form-index (name)
-  (x86f-index (find-x86-form (if (and (consp name) (eq (car name) 'quote)) (second name) name))))
+  "the index of form NAME, a constant; NAME may be read in any package"
+  (let ((n (if (and (consp name) (eq (car name) 'quote)) (second name) name)))
+    (x86f-index (find-x86-form (intern (symbol-name n) :lps3.x86)))))
 
 ;; a field of an encoding word
 (defmacro x86e (field word)

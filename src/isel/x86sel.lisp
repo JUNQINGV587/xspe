@@ -159,6 +159,21 @@
           ((symbolp x) (cdr (assoc x *field-widths*)))
           (t nil)))
 
+  (defun x86-alternatives (expr kind)
+    "a value known to fit 64 bits is also (wrap 64 value): the spelling of a
+     tile whose immediate is sign extended"
+    (when (and (eq kind :i64) (consp expr) (not (eq (car expr) 'wrap)) (not (eq (car expr) :reg)))
+      (let ((w (uwidth expr)))
+        (when (and w (<= w 64))
+          (list `(wrap 64 ,expr))))))
+
+  (defun x86-leaf-cost (expr kind)
+    "a constant as a 64-bit register operand is loaded first (MOV r64, imm64);
+     guest registers and immediates are free"
+    (if (and (eq kind :i64) (not (and (consp expr) (eq (car expr) :reg))))
+        (x86-cost 'lps3.x86::mov.r64.imm64 kind)
+        0))
+
   (defun x86-cost (op kind)
     (declare (ignore kind))
     (or (lps3.x86::x86-form-cost-units op) 1000000))
@@ -183,10 +198,42 @@
       (when (and (= (length w) 1) (= (length regs) 1) (not (eq (cdar regs) :unknown)))
         (values (second (caar regs)) (cdar regs)))))
 
+  (defun ppu-writes (insn &optional (assume (ppu-assumptions insn)))
+    "what INSN writes (symexec) under the field values ASSUME"
+    (let ((*assume* assume))
+      (symexec (mapcar #'canon (insn-body insn)))))
+
+  (defparameter *ppu-flag-fields* '("RC" "OE" "LK" "AA"))
+
+  (defun ppu-guards (insn)
+    "the tests on INSN's fields under which what it writes is what the
+     assumptions (rc = oe = 0, register fields nonzero and distinct) gave:
+     each assumption is changed in turn (a flag to 1, a register field to 0
+     and to each other register field), and one that changes the writes
+     becomes a guard: (= rc 0), (/= ra 0), (/= ra rt)"
+    (let* ((base (ppu-assumptions insn)) (w0 (ppu-writes insn base)) (guards nil))
+      (dolist (a base (nreverse guards))
+        (let ((f (car a)))
+          (flet ((try (alt guard)
+                   (unless (or (member guard guards :test #'equal)
+                               (equal (ppu-writes insn (cons (cons f alt) (remove a base))) w0))
+                     (push guard guards))))
+            (if (member (symbol-name f) *ppu-flag-fields* :test #'string=)
+                (try 1 `(= ,f 0))
+                (progn
+                  (try 0 `(/= ,f 0))
+                  (dolist (b base)
+                    (unless (or (eq b a) (member (symbol-name (car b)) *ppu-flag-fields* :test #'string=))
+                      (try (cdr b) (if (string< (symbol-name f) (symbol-name (car b)))
+                                       `(/= ,f ,(car b))
+                                       `(/= ,(car b) ,f))))))))))))
+
   (defun ppu-x86-tilings ()
-    "for each PPU instruction with one GPR result: (name cost plan) (cost and
-     plan nil when no covering exists)"
-    (let ((*tile-source* #'x86-tiles) (*leaf-p* #'x86-leaf-p) (*tile-cost* #'x86-cost)
+    "for each PPU instruction with one GPR result: (name cost plan dest
+     guards) (cost and plan nil when no covering exists; GUARDS, from
+     PPU-GUARDS, the field tests under which the plan holds)"
+    (let ((*tile-source* #'x86-tiles) (*leaf-p* #'x86-leaf-p) (*tile-cost* #'x86-cost) (*leaf-cost* #'x86-leaf-cost)
+          (*alternatives* #'x86-alternatives)
           (*bind-target* #'x86-bind-target) (*uwidth-leaf* #'ppu-uwidth-leaf)
           (out nil))
       (dolist (insn (isa-insn-list 'lps3.ppu::ppu))
@@ -197,7 +244,7 @@
                       (simp `(wrap 64 ,e))))
             (let ((*field-widths* (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
               (multiple-value-bind (cost plan) (cover e :i64 nil (make-hash-table :test 'equal))
-                (push (list (insn-name insn) cost plan dest) out))))))
+                (push (list (insn-name insn) cost plan dest (and plan (ppu-guards insn))) out))))))
       (nreverse out)))
 
   ;; ---- verification ------------------------------------------------------------
@@ -247,7 +294,8 @@
       (format t "x86 tiles: ~D (cost model ~(~A~))~%" (length (x86-tiles)) *cost-cpu*)
       (dolist (x ts)
         (when (second x)
-          (format t "~(~A~) [~D]~{ ~S~}~@[ verified ~A~]~%" (first x) (second x) (plan-ssa (third x))
+          (format t "~(~A~) [~D]~{ ~S~}~@[ when~{ ~S~}~]~@[ verified ~A~]~%" (first x) (second x) (plan-ssa (third x))
+                  (fifth x)
                   (and (> samples 0)
                        (format nil "~D/~D" (verify-ppu (first x) (third x) (fourth x) samples) samples)))))
       (format t "ppu: ~D instructions with one GPR result, ~D covered by x86-64 forms~%"
