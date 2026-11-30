@@ -13,6 +13,10 @@
 ;;;;    low w bits, sign-extended for a :sext operand; memory through X86-MEM /
 ;;;;    X86-STORE (little-endian bytes at the same addresses).
 ;;;;
+;;;; WIP: written against ppcx86.lisp before the native merge (X86-TILES,
+;;;; one result per covering); it must follow the x86 host layer (x86.lisp),
+;;;; variants and state slots before tests/isel/prove.lisp calls it again.
+;;;;
 ;;;; So the memory model of ppcx86.lisp (GUEST-MEMORY-MODEL) and the
 ;;;; normalisations of SIMP are checked too, not assumed.
 

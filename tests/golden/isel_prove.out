@@ -12,52 +12,6 @@ big-endian = byte-swapped little-endian: proved
 two loads at different addresses (false): refuted (((:REG A) . 0) (:MEMORY (0 . 0) (1 . 128)))
 a store, either byte order: proved
 under an assumption: x << k = x * 2^k for k < 8: proved
-addi: proved
-addis: proved
-add: proved
-subf: proved
-neg: proved
-mulli: proved
-mullw: proved
-mulld: proved
-ori: proved
-oris: proved
-xori: proved
-xoris: proved
-and: proved
-or: proved
-xor: proved
-nand: proved
-nor: proved
-eqv: proved
-andc: proved
-orc: proved
-extsb: proved
-extsh: proved
-extsw: proved
-lbz: proved
-lbzx: proved
-lwz: proved
-lwzx: proved
-lwax: proved
-ldx: proved
-stb: proved
-stbx: proved
-sth: proved
-sthx: proved
-stw: proved
-stwx: proved
-ld: proved
-lwa: proved
-std: proved
-stdx: proved
-lhbrx: proved
-lwbrx: proved
-ldbrx: proved
-sthbrx: proved
-stwbrx: proved
-stdbrx: proved
-ppu -> x86-64: 45 coverings, 45 proved, 0 refuted, 0 unknown, 0 unsupported
 a: proved
 ai: proved
 sf: proved

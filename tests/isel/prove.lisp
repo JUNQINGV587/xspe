@@ -1,6 +1,6 @@
 ;; The prover (src/isel/prove.lisp): the bit-blaster against CL's own
 ;; arithmetic, identities proved and refuted, then every covering of the
-;; PowerPC -> x86-64 and SPU -> SPIR-V pairs proved (no samples).
+;; SPU -> SPIR-V pair proved (no samples).
 (in-package :isel)
 
 ;; 1. Each operation, blasted with symbolic inputs pinned to random values by
@@ -62,6 +62,7 @@
 (show "under an assumption: x << k = x * 2^k for k < 8"
       (prove-same '(wrap 64 (ash (:reg a) k)) '(wrap 64 (* (:reg a) (ash 1 k))) :fields '((k . 3))))
 
-;; 3. every covering of the pairs
-(print-ppu-x86-proofs)
+;; 3. every covering of the pairs. PowerPC -> x86-64 (print-ppu-x86-proofs,
+;;    ppcx86p.lisp) is off until ppcx86p.lisp follows the native merge's x86
+;;    host layer (variants, slots, x86.lisp): docs/meta.md, "Proofs"
 (print-spu-spv-proofs)
