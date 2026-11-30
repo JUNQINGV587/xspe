@@ -160,8 +160,7 @@ cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|
 * `tests/sys/ps3/loader/{crypto,elf,self,iso}.lisp`: AES/zlib vectors, a test ELF built by
   `mkelf.lisp` (loading, binding, a run through HLE thunks to exit), SELF containers built
   with the real key tables, ISO/PARAM.SFO.
-* **`loader_disc`** (only with `-DLPS3_ECL_ORACLE=ON`; `rec_disc` boots the same disc
-  lowered to C by default): boots the real GTA San Andreas (Europe) disc image
+* **`loader_disc`**: boots the real GTA San Andreas (Europe) disc image
   (`LPS3_TEST_DISC`, default `/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso`)
   in compiled ECL and runs every thread with the scheduler until a stop; skipped if the
   image is absent; timeout 3000 s. Environment: `LPS3_STEPS` bounds the run (default 10 M

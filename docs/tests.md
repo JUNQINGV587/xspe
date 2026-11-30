@@ -68,17 +68,18 @@ ECL deliberately:
 cmake -B build -DLPS3_ECL_ORACLE=ON && ctest --test-dir build -L oracle -j3
 ```
 
-`LPS3_ECL_ORACLE` (default OFF; only then is `ecl` looked for) adds, with
-the label `oracle`:
+`LPS3_ECL_ORACLE` (default OFF; only then is `ecl` looked for) adds the
+cross-checks, with the label `oracle`:
 
 * `<name>_ecl` for every evaluation test (`tests/eclcmp.cmake`: ctil and
   ECL load the same files and must print the same) and `eval_*_ecl`;
 * `lower_<name>_ecl`, `rec_diff_ecl` and `vk_trace_ecl`: the generated C
   against the files loaded in ECL (the test files end with `#-ctil (main)`
   so that ECL runs the entry);
-* `spirv_module_val_ecl`: the module ECL writes against ctil's;
-* `loader_disc`: the real disc booted in compiled ECL (about two minutes);
-* the PS3 autotests below, whose harness is compiled ECL.
+* `spirv_module_val_ecl`: the module ECL writes against ctil's.
+
+It also brings back the tests that run only in compiled ECL: `loader_disc`
+(the real disc, about two minutes) and the PS3 autotests below.
 
 ## Other tests
 
@@ -91,8 +92,8 @@ the label `oracle`:
   requires both runs to end alike. `rec_bench` prints the recompiler's speed.
 * **Vulkan** (`vk_layout`, `vk_resolute`, `present_gpu`, `present_sdl3`)
   run where the headers, the library or a device are found.
-* **PS3 autotests** (`tests/sys/ps3/auto/`, labels `auto` and `oracle`,
-  only under `LPS3_ECL_ORACLE`) boot the prebuilt programs of a
+* **PS3 autotests** (`tests/sys/ps3/auto/`, label `auto`, only under
+  `LPS3_ECL_ORACLE`) boot the prebuilt programs of a
   [ps3autotests](https://github.com/AlexAltea/ps3autotests) checkout
   (`-DLPS3_AUTOTESTS=<dir>`, default `~/ps3autotests`, skipped when absent)
   in ECL through the loader and the HLE, and compare their TTY output or
