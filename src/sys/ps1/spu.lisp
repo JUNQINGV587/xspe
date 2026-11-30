@@ -545,30 +545,72 @@
       (cd-ring-push (cd-atv l r 0) (cd-atv l r 1))))
   nil)
 
-;; XA-ADPCM ([PSXSPX] "CDROM XA Audio ADPCM Compression"): a Form 2 sector
-;; of 18 groups of 128 bytes (16 header bytes, 112 of data), each 8 sound
-;; units of 28 4-bit samples (or 4 of 8-bit), at 37800 or 18900 Hz, mono
-;; or stereo (coding info, subheader byte 3); the filters are SPU-ADPCM's.
-;; Resampled to 44.1 kHz by repeating samples (37800 x 7/6, approximate:
-;; the hardware's 7-tap "zigzag" filter is not applied).
+;; XA-ADPCM ([PSXSPX] "CDROM XA Audio ADPCM Compression" in "CDROM
+;; Format"): a Form 2 sector of 18 groups of 128 bytes (16 header bytes,
+;; 112 of data), each 8 sound units of 28 4-bit samples (or 4 of 8-bit),
+;; mono or stereo, at 37800 or 18900 Hz (coding info, subheader byte 3);
+;; decode_28_nibbles with the four XA filters, "13..15 = Reserved/Same as
+;; 9". To 44.1 kHz by the "25-point Zigzag Interpolation": the samples into
+;; a ring of 32, every six of them seven outputs through Table1..Table7;
+;; 18900 Hz samples go in twice (approximate: the hardware's zigzag differs
+;; at that rate, "spread across about fifty 44100Hz samples").
 (declaim (type (simple-array (signed-byte 32) (4)) *xa-prev*)
          (type (simple-array (signed-byte 16) (4032)) *xa-l* *xa-r*)
-         (type u32 *xa-phase*))
+         (type (simple-array (signed-byte 32) (64)) *xa-ring*)
+         (type (simple-array (signed-byte 32) (203)) *zigzag*)
+         (type u32 *xa-p* *xa-six*))
 (defparameter *xa-prev* (make-array 4 :element-type '(signed-byte 32) :initial-element 0))
 (defparameter *xa-l* (make-array 4032 :element-type '(signed-byte 16) :initial-element 0))
 (defparameter *xa-r* (make-array 4032 :element-type '(signed-byte 16) :initial-element 0))
-(defparameter *xa-phase* 0)
+(defparameter *xa-ring* (make-array 64 :element-type '(signed-byte 32) :initial-element 0))  ; left 0-31, right 32-63
+(defparameter *xa-p* 0)
+(defparameter *xa-six* 6)
+;; Table1..Table7 of [PSXSPX], 29 factors each (index 1-29)
+(defparameter *zigzag*
+  (make-array 203 :element-type '(signed-byte 32) :initial-contents '(
+   0 0 0 0 0 -2 10 -34 65 -84 52 9 -266 1024 -2680 9036 26516 -6016 3021 -1571 848 -365 107 10 -16 17 -8 3 -1
+   0 0 0 -2 0 3 -19 60 -75 162 -227 306 -67 -615 3229 29883 -4532 2488 -1471 882 -424 166 -27 5 6 -8 3 -1 0
+   0 0 -1 3 -2 -5 31 -74 179 -402 689 -926 1272 -1446 31033 -1446 1272 -926 689 -402 179 -74 31 -5 -2 3 -1 0 0
+   0 -1 3 -8 6 5 -27 166 -424 882 -1471 2488 -4532 29883 3229 -615 -67 306 -227 162 -75 60 -19 3 0 -2 0 0 0
+   -1 3 -8 17 -16 10 107 -365 848 -1571 3021 -6016 26516 9036 -2680 1024 -266 9 52 -84 65 -34 10 -1 0 1 0 0 0
+   2 -8 16 -35 43 26 -235 635 -1352 2810 -5882 21472 15367 -4681 2062 -839 347 -68 -23 70 -35 17 -5 0 0 0 0 0 0
+   -5 17 -35 70 -23 -68 347 -839 2062 -4681 15367 21472 -5882 2810 -1352 635 -235 26 43 -35 16 -8 2 0 0 0 0 0 0
+  )))
+
+(defun xa-zigzag (k ch)
+  "ZigZagInterpolate(p, Table K+1) of channel CH's ring"
+  (declare (type u32 k ch))
+  (let ((sum 0))
+    (declare (type s64 sum))
+    (loop for i from 1 to 29 do
+      (setq sum (+ sum (truncate (* (aref *xa-ring* (+ (* 32 ch) (logand (- *xa-p* i) 31)))
+                                    (aref *zigzag* (+ (* 29 k) (- i 1))))
+                                 #x8000))))
+    (clamp16 sum)))
+
+(defun xa-out37800 (l r)
+  "a 37800 Hz sample pair into the rings; every sixth, seven 44.1 kHz pairs out"
+  (declare (type s32 l r))
+  (setf (aref *xa-ring* (logand *xa-p* 31)) l (aref *xa-ring* (+ 32 (logand *xa-p* 31))) r)
+  (setq *xa-p* (wrap 32 (+ *xa-p* 1)) *xa-six* (- *xa-six* 1))
+  (when (= *xa-six* 0)
+    (setq *xa-six* 6)
+    (dotimes (k 7)
+      (let ((ol (xa-zigzag k 0)) (or2 (xa-zigzag k 1)))
+        (cd-ring-push (cd-atv ol or2 0) (cd-atv ol or2 1)))))
+  nil)
 
 (defun xa-sector (ea)
   "an XA-ADPCM sector (raw, at EA) to the CD audio input"
   (declare (type u32 ea))
   (let* ((ci (mem-read 8 (+ ea 19))) (stereo (logbitp 0 ci)) (half (logbitp 2 ci)) (bits8 (logbitp 4 ci))
-         (n 0) (nl 0) (nr 0))
-    (declare (type u32 n nl nr))
+         (nl 0) (nr 0))
+    (declare (type u32 nl nr))
     (dotimes (g 18)
       (let ((grp (+ ea 24 (* g 128))))
         (dotimes (u (if bits8 4 8))
-          (let* ((hdr (mem-read 8 (+ grp 4 u))) (shift (logand hdr 15)) (filter (logand (ash hdr -4) 3))
+          (let* ((hdr (mem-read 8 (+ grp 4 u))) (sh (logand hdr 15)) (shift (if (> sh 12) 9 sh))
+                 (filter (logand (ash hdr -4) 3))
                  (ch (if stereo (logand u 1) 0))
                  (p1 (aref *xa-prev* (* 2 ch))) (p2 (aref *xa-prev* (+ 1 (* 2 ch)))))
             (declare (type s32 p1 p2))
@@ -576,7 +618,7 @@
               (let* ((d (if bits8
                             (sext 8 (mem-read 8 (+ grp 16 u (* 4 i))))
                             (sext 4 (logand (ash (mem-read 8 (+ grp 16 (ash u -1) (* 4 i))) (if (logbitp 0 u) -4 0)) 15))))
-                     (s (ash (* d (if bits8 256 4096)) (- (min 12 shift))))
+                     (s (ash (* d (if bits8 256 4096)) (- shift)))
                      (x (clamp16 (+ s (ash (+ (* p1 (adpcm-pos filter)) (* p2 (adpcm-neg filter)) 32) -6)))))
                 (declare (type s32 d s x))
                 (setq p2 p1 p1 x)
@@ -584,13 +626,8 @@
                     (progn (setf (aref *xa-r* nr) x) (setq nr (+ nr 1)))
                     (progn (setf (aref *xa-l* nl) x) (setq nl (+ nl 1))))))
             (setf (aref *xa-prev* (* 2 ch)) p1 (aref *xa-prev* (+ 1 (* 2 ch))) p2)))))
-    (setq n nl)
-    ;; to 44.1 kHz: 7 out for 6 in at 37800 Hz, 7 for 3 at 18900 Hz
-    (dotimes (i n)
+    (dotimes (i nl)
       (let ((l (aref *xa-l* i)) (r (if stereo (aref *xa-r* (min i (max 1 nr))) (aref *xa-l* i))))
         (dotimes (k (if half 2 1))
-          (setq *xa-phase* (+ *xa-phase* 7))
-          (loop while (>= *xa-phase* 6) do
-            (setq *xa-phase* (- *xa-phase* 6))
-            (cd-ring-push (cd-atv l r 0) (cd-atv l r 1)))))))
+          (xa-out37800 l r)))))
   nil)
