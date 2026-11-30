@@ -90,6 +90,7 @@
           ((and (eq (car x) 'ldb) (consp (second x)) (integerp (second (second x)))) (second (second x)))
           ((member (car x) '(b2i bit-at)) 1)
           ((and (member (car x) *sized-forms*) (integerp (second x))) (second x))
+          ((and (member (car x) '(rotl rotr)) (integerp (second x))) (second x))
           ((and (eq (car x) 'clz) (integerp (second x))) (integer-length (second x)))
           ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
           ((eq (car x) 'logand)
@@ -166,6 +167,48 @@
                       (let ((c (third x)))
                         (list 'if (second c) (simp (list 'wrap (second x) (third c)))
                               (simp (list 'wrap (second x) (fourth c))))))
+                     ;; forms that read only the low n bits of an operand
+                     ((and (member (car x) '(rotl rotr bswap)) (integerp (second x)) (consp (third x))
+                           (member (car (third x)) '(wrap sext)) (integerp (second (third x)))
+                           (>= (second (third x)) (second x)))
+                      (list* (car x) (second x) (third (third x)) (cdddr x)))
+                     ;; arithmetic on constants
+                     ((and (member (car x) '(+ - * ash logand logior logxor))
+                           (cdr x) (every #'integerp (cdr x))
+                           (or (not (eq (car x) 'ash)) (<= (third x) 4096)))
+                      (apply (car x) (cdr x)))
+                     ;; a mask that keeps every bit a value can have
+                     ((and (eq (car x) 'logand) (= (length x) 3) (integerp (third x)) (> (third x) 0)
+                           (= (logand (third x) (1+ (third x))) 0)
+                           (uwidth (second x)) (<= (uwidth (second x)) (integer-length (third x))))
+                      (second x))
+                     ;; a signed value of fewer bits is the same signed value
+                     ((and (eq (car x) 'sext) (integerp (second x)) (consp (third x))
+                           (eq (car (third x)) 'sext) (integerp (second (third x)))
+                           (<= (second (third x)) (second x)))
+                      (third x))
+                     ;; signed values are equal when their bits are
+                     ((and (member (car x) '(= /=)) (= (length x) 3)
+                           (consp (second x)) (eq (car (second x)) 'sext) (integerp (second (second x)))
+                           (integerp (third x))
+                           (<= (- (ash 1 (1- (second (second x))))) (third x) (1- (ash 1 (1- (second (second x)))))))
+                      (simp (list (car x) (list 'wrap (second (second x)) (third (second x)))
+                                  (ldb (byte (second (second x)) 0) (third x)))))
+                     ((and (member (car x) '(= /=)) (= (length x) 3)
+                           (consp (second x)) (consp (third x))
+                           (eq (car (second x)) 'sext) (eq (car (third x)) 'sext)
+                           (integerp (second (second x))) (integerp (second (third x))))
+                      (let ((w (max (second (second x)) (second (third x)))))
+                        (simp (list (car x)
+                                    (list 'wrap w (if (= (second (second x)) w) (third (second x)) (second x)))
+                                    (list 'wrap w (if (= (second (third x)) w) (third (third x)) (third x)))))))
+                     ;; neither less nor greater: equal
+                     ((and (eq (car x) 'not) (consp (second x)) (eq (car (second x)) 'if)
+                           (let ((c (second x)))
+                             (and (= (length c) 4) (equal (second c) (third c)) (consp (second c))
+                                  (consp (fourth c)) (eq (car (second c)) '<) (eq (car (fourth c)) '>)
+                                  (equal (cdr (second c)) (cdr (fourth c))))))
+                      (cons '= (cdr (second (second x)))))
                      ;; 0 added
                      ((and (eq (car x) '+) (member 0 (cdr x)))
                       (let ((terms (remove 0 (cdr x))))
@@ -261,6 +304,11 @@
         (let ((body (and (consp form) (member (car form) '(logand logior logxor wrap)) (lanes form))))
           (and body `(vmap 32 (lambda ,(reverse vars) ,body) ,@(reverse args)))))))
 
+  (defvar *unify-hook* nil
+    "a function (pattern subject vars bindings) -> bindings, :fail, or :none
+     to unify as usual; a pair binds one to read an immediate operand's view
+     ((sext 32 imm), (wrap 5 imm)) as any constant that fits it")
+
   (defun unify (pattern subject vars bindings)
     "bindings (alist) under which PATTERN, with variables VARS, equals SUBJECT,
      or :FAIL"
@@ -270,15 +318,21 @@
              (cond ((null b) (acons pattern subject bindings))
                    ((equal (cdr b) subject) bindings)
                    (t :fail))))
-          ((and (consp pattern) (consp subject))
-           (if (/= (length pattern) (length subject))
-               :fail
-               (let ((b bindings))
-                 (loop for p in pattern for s in subject
-                       do (setq b (unify p s vars b)))
-                 b)))
-          ((equal pattern subject) bindings)
-          (t :fail)))
+          (t
+           (let ((r (cond ((and (consp pattern) (consp subject))
+                           (if (/= (length pattern) (length subject))
+                               :fail
+                               (let ((b bindings))
+                                 (loop for p in pattern for s in subject
+                                       do (setq b (unify p s vars b)))
+                                 b)))
+                          ((equal pattern subject) bindings)
+                          (t :fail))))
+             ;; as written failed: the pair's own reading of an operand's view
+             (if (and (eq r :fail) *unify-hook* (consp pattern))
+                 (let ((h (funcall *unify-hook* pattern subject vars bindings)))
+                   (if (eq h :none) :fail h))
+                 r)))))
 
   (defun vmap-parts (form)
     "-> width, lane params, lane body (one form), operands; or nil"

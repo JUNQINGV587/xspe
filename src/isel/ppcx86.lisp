@@ -25,333 +25,29 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; for the recompiler (src/rec/ppcx86.lisp)
-  (export '(ppu-x86-tilings ppu-writes ppu-guards print-ppu-x86))
+  (export '(ppu-x86-tilings ppu-writes ppu-guards print-ppu-x86 dump-ppu-x86-tilings))
 
-  ;; the host's memory read is an N-bit value (UWIDTH)
-  (pushnew 'x86-mem *sized-forms*)
-
-  (defparameter *x86-flag-names* '("CF" "OF" "SF" "ZF" "PF" "AF" "MVAL"))
-
-  (defun x86-flag-p (x)
-    (and (symbolp x) (member (symbol-name x) *x86-flag-names* :test #'string=)))
-
-  (defun x86-operand-kind (o)
-    "o = (name role class width access . options): :i64 for a register (an
-     8-, 16- or 32-bit one reads the low bits of its 64-bit register),
-     (:imm width :sext/:zext) for an immediate, nil for anything else"
-    (destructuring-bind (name role class width access &rest opts) o
-      (declare (ignore name access))
-      (cond ((and (eq class 'isa.x86::gpr) (member width '(8 16 32 64)) (member role '(:reg :rm :vvvv))) :i64)
-            ((and (eq class 'isa.x86::imm) (<= width 32))
-             (list :imm width (if (member :sext opts) :sext :zext)))
-            (t nil))))
-
-  (defun x86-mem-operand-p (o)
-    "can operand O be memory: an r/m that may be (:mem w), or memory only"
-    (and (eq (second o) :rm)
-         (or (eq (third o) 'isa.x86::mem) (getf (nthcdr 5 o) :mem))))
-
-  (defun x86-mem-width (o) (or (getf (nthcdr 5 o) :mem) (fourth o)))
-
-  ;; ---- guest memory as the host sees it ----------------------------------------
-  ;; The unix resolute maps the guest's 4 GiB effective address space flat,
-  ;; at membase (docs/rec.md): guest address a is host address membase +
-  ;; (wrap 32 a), and the host is little-endian. (x86-mem w a) is the w-bit
-  ;; little-endian value there, (x86-store w a v) writes one. An x86 form's
-  ;; memory operand is [membase + a], the address a in a register.
-
-  (defun x86-mem (w a)
-    "the W-bit little-endian value at guest address A (verification)"
-    (let ((v 0))
-      (dotimes (i (floor w 8) v)
-        (setq v (logior v (ash (mem-read 8 (+ a i)) (* 8 i)))))))
-
-  (defun x86-store (w a v)
-    "write V's low W bits little-endian at guest address A (verification)"
-    (dotimes (i (floor w 8) nil)
-      (mem-write 8 (+ a i) (ldb (byte 8 (* 8 i)) v))))
-
-  (defun strip-operand-wraps (e ops)
-    "drop (wrap w o) of an operand O where only its low w bits are used
-     anyway (under a (wrap v ...), v <= w, through modular operations)"
-    (labels ((walk (x m)
-               (cond ((atom x) x)
-                     ((and (eq (car x) 'wrap) (integerp (second x)) (symbolp (third x))
-                           (member (third x) ops) m (<= m (second x)))
-                      (third x))
-                     ((and (eq (car x) 'wrap) (integerp (second x)))
-                      (list 'wrap (second x) (walk (third x) (if m (min m (second x)) (second x)))))
-                     ((member (car x) '(+ - * logand logior logxor lognot))
-                      (cons (car x) (mapcar (lambda (y) (walk y m)) (cdr x))))
-                     ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-                      (list 'ash (walk (second x) m) (third x)))
-                     (t (cons (car x) (mapcar (lambda (y) (walk y nil)) (cdr x)))))))
-      (walk e nil)))
-
-  (defvar *x86-tiles* nil)
-
-  (defun x86-weakly-ordered-p (f)
-    "a non-temporal or direct store (MOVNTI, MOVDIRI, ...): the same value,
-     but outside the ordering of ordinary stores, which the semantics do not
-     model; never selected"
-    (let ((n (symbol-name (isa.x86:x86f-name f))))
-      (or (and (>= (length n) 5) (string= (subseq n 0 5) "MOVNT"))
-          (and (>= (length n) 7) (string= (subseq n 0 7) "MOVDIRI")))))
-
-  (defun x86-tile-variant (f mem)
-    "the tile of form F, its operand MEM (or nil) being memory: a load (MEM
-     read: its value is (x86-mem w addr)) or a store (MEM the destination:
-     the tile's result is the effect (x86-store w addr value)); the address
-     is the extra operand ADDR"
-    (let* ((ops (isa.x86:x86f-operands f))
-           (outs (remove-if-not (lambda (o) (member (fifth o) '(:w :rw))) ops))
-           (dest (car outs))
-           (store (and mem (eq mem dest)))
-           (regs (remove mem ops)))
-      (when (and (null (isa.x86:x86f-unread f)) (not (isa.x86:x86f-float f))
-                 (isa.x86:x86f-body f) (= (length outs) 1) (not (x86-weakly-ordered-p f))
-                 (if store
-                     (eq (fifth dest) :w)
-                     (and (eq (x86-operand-kind dest) :i64) (member (fourth dest) '(32 64))))
-                 (every #'x86-operand-kind regs)
-                 (or mem (notany (lambda (o) (eq (third o) 'isa.x86::mem)) ops))
-                 (isa.x86:x86-form-host-p f)
-                 (isa.x86::x86-form-cost-units (isa.x86:x86f-name f)))
-        (multiple-value-bind (w env)
-            (symexec (isa.x86:x86f-body f)
-                     (mapcar (lambda (o)
-                               (cons (first o)
-                                     (if (and (eq o mem) (not store)) `(x86-mem ,(x86-mem-width o) addr) (first o))))
-                             ops))
-          (declare (ignore w))
-          (let ((e (second (assoc (first dest) env))))
-            ;; a narrower operand reads the low bits of its register; a
-            ;; 32-bit result is zero-extended into the 64-bit register
-            (when (and e (not (eq e :unknown)))
-              (setq e (sublis (loop for o in regs
-                                    when (and (eq (third o) 'isa.x86::gpr) (member (fourth o) '(8 16 32))
-                                              (not (eq o dest)))
-                                      collect (cons (first o) `(wrap ,(fourth o) ,(first o))))
-                              e))
-              (when (and (not store) (eql (fourth dest) 32))
-                (setq e (sublis (list (cons (first dest) `(wrap 32 ,(first dest)))) e))
-                (setq e `(wrap 32 ,e)))
-              ;; a register holds its value modulo 2^64; a register operand is
-              ;; a value in [0, 2^64)
-              (let ((*uwidth-leaf* (lambda (x)
-                                     (let ((o (and (symbolp x) (find x ops :key #'first))))
-                                       (and o (eq (third o) 'isa.x86::gpr) 64)))))
-                (setq e (if store
-                            (let ((width (x86-mem-width mem)))
-                              `(x86-store ,width addr ,(simp `(wrap ,width ,e))))
-                            (simp `(wrap 64 ,e))))
-                (setq e (simp (strip-operand-wraps e (mapcar #'first ops))))))
-            (when (and e (not (eq e :unknown)) (not (mentions-p e '(:unknown)))
-                       (not (free-flags-p e))
-                       ;; a store's old memory value must not matter
-                       (not (and store (mentions-p e (list (first mem))))))
-              (let ((params (remove-if-not (lambda (o) (mentions-p e (list (first o)))) regs)))
-                (list :op (if mem (list :mem (isa.x86:x86f-name f)) (isa.x86:x86f-name f))
-                      :rkind (if store :effect :i64)
-                      :params (append (mapcar #'first params) (and mem '(addr)))
-                      :okinds (append (mapcar #'x86-operand-kind params) (and mem '(:i64)))
-                      :mem (and mem (first mem))
-                      :body e))))))))
-
-  (defun x86-tile (f)
-    "the tiles of form F: with registers, and with its memory operand"
-    (let ((m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f))))
-      (remove nil (list (x86-tile-variant f nil) (and m (x86-tile-variant f m))))))
-
-  (defun free-flags-p (e)
-    (cond ((x86-flag-p e) t)
-          ((consp e) (some #'free-flags-p e))
-          (t nil)))
-
-  (defun x86-tiles ()
-    (or *x86-tiles*
-        (setq *x86-tiles* (mapcan #'x86-tile (isa.x86:x86-form-list)))))
-
-  ;; ---- constants and their ranges ------------------------------------------
-
-  (defvar *field-widths* nil
-    "alist: PPU field -> width, for CONST-RANGE; PC (the instruction's
-     address, known when it is translated) too")
-
-  (defun const-range (x)
-    "-> lo, hi of the constant expression X, or nil when unknown"
-    (cond ((integerp x) (values x x))
-          ((symbolp x)
-           (let ((w (cdr (assoc x *field-widths*))))
-             (cond (w (values 0 (1- (ash 1 w))))
-                   ((and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))
-                    (values (symbol-value x) (symbol-value x)))
-                   (t nil))))
-          ((not (consp x)) nil)
-          ((and (eq (car x) 'sext) (integerp (second x)))
-           (values (- (ash 1 (1- (second x)))) (1- (ash 1 (1- (second x))))))
-          ((and (eq (car x) 'wrap) (integerp (second x)))
-           (multiple-value-bind (lo hi) (const-range (third x))
-             (if (and lo (>= lo 0) (< hi (ash 1 (second x))))
-                 (values lo hi)
-                 (values 0 (1- (ash 1 (second x)))))))
-          ((and (member (car x) '(bit-field)) (integerp (fourth x)))
-           (values 0 (1- (ash 1 (fourth x)))))
-          ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-           (multiple-value-bind (lo hi) (const-range (second x))
-             (and lo (values (ash lo (third x)) (ash hi (third x))))))
-          ((eq (car x) '+)
-           (let ((lo 0) (hi 0))
-             (dolist (a (cdr x) (values lo hi))
-               (multiple-value-bind (l h) (const-range a)
-                 (unless l (return nil))
-                 (incf lo l) (incf hi h)))))
-          ((and (eq (car x) '-) (= (length x) 2))
-           (multiple-value-bind (l h) (const-range (second x)) (and l (values (- h) (- l)))))
-          ((eq (car x) '-)
-           (multiple-value-bind (lo hi) (const-range (second x))
-             (and lo
-                  (dolist (a (cddr x) (values lo hi))
-                    (multiple-value-bind (l h) (const-range a)
-                      (unless l (return nil))
-                      (decf lo h) (decf hi l))))))
-          ((and (eq (car x) '*) (= (length x) 3))
-           (multiple-value-bind (l1 h1) (const-range (second x))
-             (multiple-value-bind (l2 h2) (const-range (third x))
-               (and l1 l2
-                    (let ((c (list (* l1 l2) (* l1 h2) (* h1 l2) (* h1 h2))))
-                      (values (reduce #'min c) (reduce #'max c)))))))
-          ((eq (car x) 'logand)
-           ;; below any operand known to be nonnegative
-           (let ((his (loop for a in (cdr x)
-                            for (l h) = (multiple-value-list (const-range a))
-                            when (and l (>= l 0)) collect h)))
-             (and his (values 0 (reduce #'min his)))))
-          ((and (eq (car x) 'if) (= (length x) 4))
-           (multiple-value-bind (l1 h1) (const-range (third x))
-             (multiple-value-bind (l2 h2) (const-range (fourth x))
-               (and l1 l2 (values (min l1 l2) (max h1 h2))))))
-          (t nil)))
-
-  (defun regs-in-p (x)
-    (cond ((and (consp x) (eq (car x) :reg)) t)
-          ((consp x) (some #'regs-in-p x))
-          (t nil)))
-
-  (defparameter *never-static* '(mem-read x86-mem x86-store mem-write)
-    "forms whose value is not known when an instruction is translated")
-
-  (defun static-p (x)
-    "is X known when the instruction is translated: built of its fields
-     (*FIELD-WIDTHS*, with PC), constants and pure functions of them?"
-    (cond ((integerp x) t)
-          ((member x '(t nil)) t)
-          ((symbolp x) (or (and (assoc x *field-widths*) t)
-                           (and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))))
-          ((atom x) nil)
-          ((eq (car x) 'quote) t)
-          ((or (not (symbolp (car x))) (keywordp (car x))) nil)
-          ((member (car x) *never-static*) nil)
-          ((member (car x) *pure-fns*) nil)
-          ((and (eq (car x) 'byte) (= (length x) 3)) (and (static-p (second x)) (static-p (third x))))
-          (t (and (fboundp (car x)) (every #'static-p (cdr x))))))
-
-  (defun x86-leaf-p (expr kind leaves)
-    (declare (ignore leaves))
-    (cond ((eq kind :i64)
-           (or (and (consp expr) (member (car expr) '(:reg :slot)))
-               (static-p expr)))
-          ((consp kind)
-           (and (static-p expr)
-                (multiple-value-bind (lo hi) (const-range expr)
-                  (and lo
-                       (if (eq (third kind) :sext)
-                           (and (>= lo (- (ash 1 (1- (second kind))))) (< hi (ash 1 (1- (second kind)))))
-                           (and (>= lo 0) (< hi (ash 1 (second kind)))))))))
-          (t nil)))
-
-    (defun modular-only-p (var form)
-    "is every use of VAR in FORM under (wrap w ...) (w <= 64) through + - *,
-     the logic operations and left shifts only?"
-    (labels ((walk (x modular)
-               (cond ((eq x var) modular)
-                     ((atom x) t)
-                     ((and (eq (car x) 'wrap) (integerp (second x)) (<= (second x) 64))
-                      (walk (third x) t))
-                     ((member (car x) '(+ - * logand logior logxor lognot))
-                      (every (lambda (y) (walk y modular)) (cdr x)))
-                     ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-                      (walk (second x) modular))
-                     (t (every (lambda (y) (walk y nil)) (cdr x))))))
-      (walk form nil)))
-
-  (defun modular-width (var form)
-    "w when every use of VAR in FORM is under a (wrap v ...), v <= w, through
-     + - *, the logic operations and left shifts only (the largest such v);
-     else nil"
-    (let ((most 0))
-      (labels ((walk (x m)
-                 (cond ((eq x var) (if m (progn (setq most (max most m)) t) nil))
-                       ((atom x) t)
-                       ((and (eq (car x) 'wrap) (integerp (second x)))
-                        (walk (third x) (if m (min m (second x)) (second x))))
-                       ((member (car x) '(+ - * logand logior logxor lognot))
-                        (every (lambda (y) (walk y m)) (cdr x)))
-                       ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-                        (walk (second x) m))
-                       (t (every (lambda (y) (walk y nil)) (cdr x))))))
-        (and (walk form nil) (> most 0) most))))
-
-  (defun x86-bind-target (tile var kind sub)
-    "a 64-bit register operand holds (wrap 64 SUB): sound when SUB is a 64-bit
-     value or the tile only uses the operand modulo 2^64"
-    (cond ((consp kind)
-           ;; an immediate the tile only uses modulo 2^w (w its width): any
-           ;; value, as its low w bits
-           (let ((m (modular-width var (getf tile :body))))
-             (if (and m (<= m (second kind)) (not (x86-leaf-p sub kind nil)))
-                 (simp (if (eq (third kind) :sext) `(sext ,m (wrap ,m ,sub)) `(wrap ,m ,sub)))
-                 sub)))
-          ((not (eq kind :i64)) sub)
-          ;; a memory operand's address: a register holding a 32-bit value
-          ((eq var 'addr) (let ((w (uwidth sub))) (if (and w (<= w 32)) sub :reject)))
-          ((let ((w (uwidth sub))) (and w (<= w 64))) sub)
-          ((modular-only-p var (getf tile :body)) (simp `(wrap 64 ,sub)))
-          (t :reject)))
-
+  ;; the x86-64 host layer (x86.lisp): its tiles, flags, costs
   (defun ppu-uwidth-leaf (x)
     (cond ((and (consp x) (eq (car x) :reg)) 64)
           ((and (consp x) (eq (car x) :slot)) (cdr (assoc (second x) *ppu-slots*)))
           ((symbolp x) (cdr (assoc x *field-widths*)))
+          ((and (consp x) (static-p x))
+           (multiple-value-bind (lo hi) (const-range x)
+             (and lo (>= lo 0) (max 1 (integer-length hi)))))
+          ;; a shift by a static count
+          ((and (consp x) (eq (car x) 'ash) (static-p (third x)) (not (integerp (third x))))
+           (let ((w (uwidth (second x))))
+             (multiple-value-bind (lo hi) (const-range (third x))
+               (and w lo (max 1 (+ w hi))))))
+          ;; a field put in at a static place
+          ((and (consp x) (eq (car x) 'dpb) (consp (third x)) (eq (car (third x)) 'byte)
+                (integerp (second (third x))) (static-p (third (third x))))
+           (let ((w (uwidth (fourth x))))
+             (multiple-value-bind (lo hi) (const-range (third (third x)))
+               (and w lo (>= lo 0) (max w (+ (second (third x)) hi))))))
           (t nil)))
 
-  (defun x86-alternatives (expr kind)
-    "a value known to fit 64 bits is also (wrap 64 value): the spelling of a
-     tile whose immediate is sign extended"
-    (when (and (eq kind :i64) (consp expr) (not (eq (car expr) 'wrap)) (not (eq (car expr) :reg)))
-      (let ((w (uwidth expr)))
-        (when (and w (<= w 64))
-          (list `(wrap 64 ,expr))))))
-
-  (defun x86-leaf-cost (expr kind)
-    "a constant as a 64-bit register operand is loaded first (MOV r64, imm64),
-     a state slot from the state (MOV r64, m64); guest registers and
-     immediates are free"
-    (cond ((not (eq kind :i64)) 0)
-          ((and (consp expr) (eq (car expr) :reg)) 0)
-          ((and (consp expr) (eq (car expr) :slot)) (x86-cost 'isa.x86::mov.r64.r/m64 kind))
-          (t (x86-cost 'isa.x86::mov.r64.imm64 kind))))
-
-  (defun x86-cost (op kind)
-    "OP's price in the build's cost model; a form whose r/m is memory costs a
-     load (MOV r64, m64) more, unless it only has a memory form (MOVBE)"
-    (declare (ignore kind))
-    (if (consp op)
-        (let* ((f (isa.x86:find-x86-form (second op)))
-               (m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f))))
-          (+ (x86-cost (second op) nil)
-             (if (eq (third m) 'isa.x86::mem) 0 (x86-cost 'isa.x86::mov.r64.r/m64 nil))))
-        (or (isa.x86::x86-form-cost-units op) 1000000)))
 
   ;; ---- PPU instructions -----------------------------------------------------------
 
@@ -523,7 +219,26 @@
   (defun ppu-field-widths (insn)
     (cons (cons 'pc 64) (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
 
+  (defvar *ppu-x86-tilings* nil
+    "the plans, when a build computed them before (<build>/gen/ppcx86pl.lisp,
+     cmake/isplans.cmake: the kit's emitters do not search again)")
+
   (defun ppu-x86-tilings ()
+    "PPU-X86-SEARCH's result, from the build's file when there is one"
+    (or *ppu-x86-tilings* (ppu-x86-search)))
+
+  (defun dump-ppu-x86-tilings ()
+    "print the plans as a file that sets *ppu-x86-tilings* (every symbol
+     with its package)"
+    (let ((ts (ppu-x86-search)) (*print-pretty* nil))
+      (format t ";;;; ppcx86pl.lisp - the PPU -> x86-64 plans of this build (cmake/isplans.cmake). GENERATED.~%")
+      (format t "(in-package :isel)~%")
+      (let ((*package* (find-package :keyword)))
+        (format t "(setq isel::*ppu-x86-tilings* '")
+        (prin1 ts)
+        (format t ")~%"))))
+
+  (defun ppu-x86-search ()
     "for each PPU instruction, (name variant ...); a variant is (cost guards
      writes assume): WRITES ((target . plan) ...) does what the instruction
      does under the field values ASSUME, and GUARDS (PPU-GUARDS, with the
@@ -532,13 +247,17 @@
      is not native. TARGET as PPU-EFFECTS: (:gpr field), (:slot name width),
      (:store)"
     (let ((*tile-source* #'x86-tiles) (*leaf-p* #'x86-leaf-p) (*tile-cost* #'x86-cost) (*leaf-cost* #'x86-leaf-cost)
-          (*alternatives* #'x86-alternatives) (*static-p* #'static-p)
+          (*alternatives* #'x86-alternatives) (*static-p* #'static-p) (*unify-hook* #'x86-unify-hook)
           (*bind-target* #'x86-bind-target) (*uwidth-leaf* #'ppu-uwidth-leaf)
           (*pure-fns* (ppu-readers))
+          (memos (make-hash-table :test 'equal))
           (out nil))
       (dolist (insn (isa-insn-list 'isa.ppc::ppu))
         (let ((*field-widths* (ppu-field-widths insn)) (variants nil) (seen nil)
-              (memo (make-hash-table :test 'equal)))
+              ;; one table for every instruction whose fields have these widths
+              (memo (let ((k (sort (mapcar (lambda (f) (format nil "~A:~D" (car f) (cdr f))) (ppu-field-widths insn))
+                                   #'string<)))
+                      (or (gethash k memos) (setf (gethash k memos) (make-hash-table :test 'equal))))))
           (dolist (assume (ppu-variant-assumptions insn))
             (multiple-value-bind (effects static-guards) (ppu-effects insn assume)
               (unless (or (eq effects :fail) (member effects seen :test #'equal))
@@ -546,7 +265,7 @@
                 (let ((writes nil) (cost 0) (ok t))
                   (dolist (e effects)
                     (when ok
-                      (let ((x (simp (if (eq (car (car e)) :store) (cdr e) `(wrap 64 ,(cdr e))))))
+                      (let ((x (static-split (simp (if (eq (car (car e)) :store) (cdr e) `(wrap 64 ,(cdr e)))))))
                         (multiple-value-bind (c plan) (cover x (if (eq (car (car e)) :store) :effect :i64) nil memo)
                           (if c
                               (progn (incf cost c) (push (cons (car e) plan) writes))

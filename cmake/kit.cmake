@@ -19,9 +19,29 @@ if(LPS3_HOST_MISSING)
     message(STATUS "LPS3_HOST=${LPS3_HOST} is incomplete: the emulator binary is not built")
 elseif(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
     set(kit_c ${CMAKE_BINARY_DIR}/${LPS3_PREFIX}.c)
+    set(kit_lisp ${LPS3_LISP})
+    # the PPU -> x86-64 plans, searched once per change of what they depend on
+    # (cmake/isplans.cmake) and loaded before the recompiler makes its emitters
+    if("ppcx86" IN_LIST lps3_isel_host_pairs)
+        set(kit_plans ${LPS3_GEN_DIR}/ppcx86pl.lisp)
+        set(kit_plans_in ${LPS3_CORE} ${LPS3_PPC} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_X86} ${LPS3_ISEL_PPCX86})
+        add_custom_command(OUTPUT ${kit_plans}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_plans_in}"
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/isplans.lisp -DOUT=${kit_plans}
+                -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_plans_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "isel: the PPU -> x86-64 plans"
+            VERBATIM)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
+        if(at LESS 0)
+            message(FATAL_ERROR "kit.cmake: no src/rec/package.lisp in LPS3_LISP")
+        endif()
+        list(INSERT kit_lisp ${at} ${kit_plans})
+    endif()
     add_custom_command(OUTPUT ${kit_c}
-        COMMAND $<TARGET_FILE:ctil> --emit ${kit_c} -R unix,vulkan --prefix ${LPS3_PREFIX} ${LPS3_LISP} ${LPS3_MAIN}
-        DEPENDS ctil vk_limits ${LPS3_LISP} ${LPS3_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+        COMMAND $<TARGET_FILE:ctil> --emit ${kit_c} -R unix,vulkan --prefix ${LPS3_PREFIX} ${kit_lisp} ${LPS3_MAIN}
+        DEPENDS ctil vk_limits ${kit_lisp} ${LPS3_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: the ${LPS3_MACHINE} machine to C"
         VERBATIM)
     add_executable(${LPS3_PREFIX} ${kit_c} ${lps3_rt}/unix/unix.c ${lps3_rt}/vulkan/vulkan.c

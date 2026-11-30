@@ -88,6 +88,43 @@
     "a function (expr kind) -> what using leaf EXPR as an operand of KIND
      costs (a constant in a register must be loaded); nil: leaves are free")
 
+  (defvar *tile-index* nil "(tiles . table): the tiles of *tile-source* by the head of their body")
+
+  (defun tile-key (b)
+    "a body's shape for the index: its head, and the head of its first
+     operand, or of the second after a constant width ((b2i (< ...)) ->
+     (b2i . <), (wrap 64 (rotl ...)) -> (wrap . rotl)); :any for an
+     operand"
+    (cond ((not (consp b)) :any)
+          ((not (consp (cdr b))) (cons (car b) :any))
+          (t (let ((sub (if (and (integerp (second b)) (consp (cddr b))) (third b) (second b))))
+               (cons (car b)
+                     ;; a view of an operand ((wrap 5 v), (sext 32 v)) may
+                     ;; match a constant of another shape (the unify hook)
+                     (if (and (consp sub) (symbolp (car sub)) (not (keywordp (car sub)))
+                              (not (member (car sub) '(wrap sext logand))))
+                         (car sub)
+                         :any))))))
+
+  (defun tiles-for (expr)
+    "the tiles whose body could match EXPR: those of its shape, those whose
+     first operand is an operand (any shape below the head), and bare
+     operands. A tile whose body is an operand's view matches more than its
+     shape (the unify hook): those are kept with every head they can match"
+    (let ((tiles (funcall *tile-source*)))
+      (unless (eq (car *tile-index*) tiles)
+        (let ((table (make-hash-table :test 'equal)) (any nil))
+          (dolist (tl (reverse tiles))
+            (let ((k (tile-key (getf tl :body))))
+              (if (eq k :any) (push tl any) (push tl (gethash k table)))))
+          (setq *tile-index* (list tiles table any))))
+      (let ((k (tile-key expr)) (table (second *tile-index*)))
+        (if (eq k :any)
+            (third *tile-index*)
+            (append (gethash k table)
+                    (and (not (eq (cdr k) :any)) (gethash (cons (car k) :any) table))
+                    (third *tile-index*))))))
+
   (defun cover (expr kind leaves memo)
     "-> cost and plan of the cheapest cover of EXPR as a lane of KIND; LEAVES
      are the free operands. A plan is (:leaf x) or (:op name kind plan...)."
@@ -129,7 +166,7 @@
             (when (and c (or (null best) (< c best)))
               (setq best c best-plan plan))))
         (unless (eql best 0)
-          (dolist (tile (funcall *tile-source*))
+          (dolist (tile (tiles-for expr))
             (when (equal (getf tile :rkind) kind)
               (let ((b (unify (getf tile :body) expr (getf tile :params) nil)))
                 (unless (eq b :fail)
@@ -219,6 +256,176 @@
             do (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648)
                      r (logior (ash r 31) *seed*)))
       (ldb (byte bits 0) r))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *pure-fns* nil "functions whose calls are values (a front-end's state readers, symexec.lisp)")
+
+  ;; ---- constants and their ranges ------------------------------------------
+
+  (defvar *field-widths* nil
+    "alist: PPU field -> width, for CONST-RANGE; PC (the instruction's
+     address, known when it is translated) too")
+
+  (defun const-range (x)
+    "-> lo, hi of the constant expression X, or nil when unknown"
+    (cond ((integerp x) (values x x))
+          ((symbolp x)
+           (let ((w (cdr (assoc x *field-widths*))))
+             (cond (w (values 0 (1- (ash 1 w))))
+                   ((and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))
+                    (values (symbol-value x) (symbol-value x)))
+                   (t nil))))
+          ((not (consp x)) nil)
+          ((and (eq (car x) 'sext) (integerp (second x)))
+           (values (- (ash 1 (1- (second x)))) (1- (ash 1 (1- (second x))))))
+          ((and (eq (car x) 'wrap) (integerp (second x)))
+           (multiple-value-bind (lo hi) (const-range (third x))
+             (if (and lo (>= lo 0) (< hi (ash 1 (second x))))
+                 (values lo hi)
+                 (values 0 (1- (ash 1 (second x)))))))
+          ((and (member (car x) '(bit-field)) (integerp (fourth x)))
+           (values 0 (1- (ash 1 (fourth x)))))
+          ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
+           (multiple-value-bind (lo hi) (const-range (second x))
+             (and lo (values (ash lo (third x)) (ash hi (third x))))))
+          ((eq (car x) '+)
+           (let ((lo 0) (hi 0))
+             (dolist (a (cdr x) (values lo hi))
+               (multiple-value-bind (l h) (const-range a)
+                 (unless l (return nil))
+                 (incf lo l) (incf hi h)))))
+          ((and (eq (car x) '-) (= (length x) 2))
+           (multiple-value-bind (l h) (const-range (second x)) (and l (values (- h) (- l)))))
+          ((eq (car x) '-)
+           (multiple-value-bind (lo hi) (const-range (second x))
+             (and lo
+                  (dolist (a (cddr x) (values lo hi))
+                    (multiple-value-bind (l h) (const-range a)
+                      (unless l (return nil))
+                      (decf lo h) (decf hi l))))))
+          ((and (eq (car x) '*) (= (length x) 3))
+           (multiple-value-bind (l1 h1) (const-range (second x))
+             (multiple-value-bind (l2 h2) (const-range (third x))
+               (and l1 l2
+                    (let ((c (list (* l1 l2) (* l1 h2) (* h1 l2) (* h1 h2))))
+                      (values (reduce #'min c) (reduce #'max c)))))))
+          ((member (car x) '(logior logxor))
+           (let ((his (loop for a in (cdr x)
+                            for (l h) = (multiple-value-list (const-range a))
+                            collect (and l (>= l 0) h))))
+             (and (every #'identity his)
+                  (values 0 (1- (ash 1 (reduce #'max (mapcar #'integer-length his))))))))
+          ((eq (car x) 'logand)
+           ;; below any operand known to be nonnegative
+           (let ((his (loop for a in (cdr x)
+                            for (l h) = (multiple-value-list (const-range a))
+                            when (and l (>= l 0)) collect h)))
+             (and his (values 0 (reduce #'min his)))))
+          ((and (eq (car x) 'if) (= (length x) 4))
+           (multiple-value-bind (l1 h1) (const-range (third x))
+             (multiple-value-bind (l2 h2) (const-range (fourth x))
+               (and l1 l2 (values (min l1 l2) (max h1 h2))))))
+          (t nil)))
+
+  (defun regs-in-p (x)
+    (cond ((and (consp x) (eq (car x) :reg)) t)
+          ((consp x) (some #'regs-in-p x))
+          (t nil)))
+
+  (defparameter *never-static* '(mem-read x86-mem x86-store mem-write)
+    "forms whose value is not known when an instruction is translated")
+
+  (defun static-p (x)
+    "is X known when the instruction is translated: built of its fields
+     (*FIELD-WIDTHS*, with PC), constants and pure functions of them?"
+    (cond ((integerp x) t)
+          ((member x '(t nil)) t)
+          ((symbolp x) (or (and (assoc x *field-widths*) t)
+                           (and (not (keywordp x)) (constantp x) (integerp (symbol-value x)))))
+          ((atom x) nil)
+          ((eq (car x) 'quote) t)
+          ((or (not (symbolp (car x))) (keywordp (car x))) nil)
+          ((member (car x) *never-static*) nil)
+          ((member (car x) *pure-fns*) nil)
+          ((and (eq (car x) 'byte) (= (length x) 3)) (and (static-p (second x)) (static-p (third x))))
+          (t (and (fboundp (car x)) (every #'static-p (cdr x))))))
+
+  ;; ---- decisions made at translation ----------------------------------------
+  ;; A guest instruction's fields are known when it is translated, so every
+  ;; test on them is decided then. STATIC-SPLIT lifts the static tests of an
+  ;; expression to its top, as a tree of choices, and simplifies each
+  ;; branch knowing the test's outcome (a bit of a field compared with
+  ;; something else counts as a test of its value): bc's BO bits pick one
+  ;; of its shapes, each covered on its own.
+
+  (defun static-decided (x)
+    "t, nil, or :unknown: the value of the static test X from the ranges of
+     its operands"
+    (if (and (consp x) (member (car x) '(< <= > >= = /=)) (= (length x) 3)
+             (static-p (second x)) (static-p (third x)))
+        (multiple-value-bind (l1 h1) (const-range (second x))
+          (multiple-value-bind (l2 h2) (const-range (third x))
+            (if (and l1 l2)
+                (case (car x)
+                  (< (cond ((< h1 l2) t) ((>= l1 h2) nil) (t :unknown)))
+                  (<= (cond ((<= h1 l2) t) ((> l1 h2) nil) (t :unknown)))
+                  (> (cond ((> l1 h2) t) ((<= h1 l2) nil) (t :unknown)))
+                  (>= (cond ((>= l1 h2) t) ((< h1 l2) nil) (t :unknown)))
+                  (= (cond ((and (= l1 h1 l2 h2)) t) ((or (< h1 l2) (> l1 h2)) nil) (t :unknown)))
+                  (/= (cond ((and (= l1 h1 l2 h2)) nil) ((or (< h1 l2) (> l1 h2)) t) (t :unknown))))
+                :unknown)))
+        :unknown))
+
+  (defun static-fold (x)
+    "X with its choices on constant tests made and static tests the ranges
+     decide replaced by their value"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          (t (let ((x (cons (car x) (mapcar #'static-fold (cdr x)))))
+               (cond ((and (eq (car x) 'if) (= (length x) 4) (member (second x) '(t nil)))
+                      (if (second x) (third x) (fourth x)))
+                     ((and (eq (car x) 'not) (member (second x) '(t nil))) (not (second x)))
+                     ((and (member (car x) '(< <= > >= = /=)) (= (length x) 3)
+                           (integerp (second x)) (integerp (third x)))
+                      (and (funcall (car x) (second x) (third x)) t))
+                     ((and (eq (car x) 'b2i) (member (second x) '(t nil))) (if (second x) 1 0))
+                     ((not (eq (static-decided x) :unknown)) (static-decided x))
+                     (t (simp x)))))))
+
+  (defun static-test-of (x)
+    "the first static test X decides on: an (if test ...)'s, or (= bit 1)
+     for a static bit compared with what is not static; nil when none"
+    (cond ((atom x) nil)
+          ((eq (car x) 'quote) nil)
+          ((and (eq (car x) 'if) (= (length x) 4) (not (member (second x) '(t nil))) (static-p (second x)))
+           (second x))
+          ((and (member (car x) '(= /=)) (= (length x) 3))
+           (flet ((bit-p (y) (and (static-p y) (not (integerp y))
+                                  (multiple-value-bind (lo hi) (const-range y) (and lo (= lo 0) (= hi 1))))))
+             (cond ((and (bit-p (third x)) (not (static-p (second x)))) `(= ,(third x) 1))
+                   ((and (bit-p (second x)) (not (static-p (third x)))) `(= ,(second x) 1))
+                   (t (some #'static-test-of (cdr x))))))
+          (t (some #'static-test-of (cdr x)))))
+
+  (defun static-assume (x test value)
+    "X with TEST known to be VALUE (t or nil)"
+    (let ((bit (and (consp test) (eq (car test) '=) (eql (third test) 1) (second test))))
+      (labels ((walk (y)
+                 (cond ((equal y test) value)
+                       ((and bit (equal y bit)) (if value 1 0))
+                       ((atom y) y)
+                       ((eq (car y) 'quote) y)
+                       (t (cons (car y) (mapcar #'walk (cdr y)))))))
+        (walk x))))
+
+  (defun static-split (x &optional (depth 0))
+    "X as a tree of (if static-test a b) whose leaves test no static thing"
+    (let* ((x (static-fold x)) (test (and (< depth 8) (static-test-of x))))
+      (if test
+          (list 'if test
+                (static-split (static-assume x test t) (1+ depth))
+                (static-split (static-assume x test nil) (1+ depth)))
+          x))))
 
 ;;; ---- the rewrites --------------------------------------------------------------
 

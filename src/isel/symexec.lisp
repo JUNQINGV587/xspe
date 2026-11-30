@@ -104,9 +104,13 @@
        (let ((v nil))
          (loop for (place e) on (cdr form) by #'cddr
                do (multiple-value-setq (v w) (sx e env w))
-                  (let ((where (if (and (consp place) (eq (car place) :reg))
-                                   (list :reg (sx (second place) env w))
-                                   (list :place (sx place env w)))))
+                  (let ((where (cond ((and (consp place) (eq (car place) :reg))
+                                      (list :reg (sx (second place) env w)))
+                                     ;; the place itself, its arguments evaluated
+                                     ((consp place)
+                                      (list :place (cons (car place)
+                                                         (mapcar (lambda (a) (sx a env w)) (cdr place)))))
+                                     (t (list :place (sx place env w))))))
                     (push (cons where v) w)))
          (values v w)))
       ((eq (car form) 'if)
@@ -159,6 +163,12 @@
          (dolist (a (cdr form))
            (multiple-value-bind (v w2) (sx a env w) (setq w w2) (push v args)))
          (let ((call (cons (car form) (nreverse args))))
+           ;; a read of a place written before reads what was written
+           (let ((written (and (or (eq (car call) :reg) (member (car call) *pure-fns*)
+                                   (and (eq (car call) 'aref) (consp (second call))
+                                        (member (car (second call)) *pure-fns*)))
+                               (assoc (if (eq (car call) :reg) call (list :place call)) w :test #'equal))))
+             (when written (return-from sx (values (cdr written) w))))
            ;; a call that may have an effect (a host function such as a
            ;; memory write, or any function that is neither CL's nor the core
            ;; vocabulary's) is recorded as a write, so it is never dropped
@@ -188,8 +198,6 @@
     (cond ((or (eq a :unknown) (eq b :unknown)) :unknown)
           ((equal a b) a)
           (t `(if ,test ,a ,b))))
-
-  (defvar *pure-fns* nil "functions whose calls are values (a front-end's state readers)")
 
   (defparameter *effectful-vocabulary* '("MEM-WRITE")
     "core vocabulary forms that have an effect (guest memory writes)")

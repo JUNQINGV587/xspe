@@ -70,6 +70,18 @@ extsw hot r3->13 r5->14 r6->15: movsxd.r64.r/m32(0,15) mov.r/m64.r64[mem]
 cntlzd: mov.r64.r/m64[mem] lzcnt.r64.r/m64(1,0) mov.r/m64.r64[mem]
 cntlzd hot r4->11 r3->12: mov.r64.r/m64[mem] lzcnt.r64.r/m64(11,0)
 cntlzd hot r3->13 r5->14 r6->15: lzcnt.r64.r/m64(0,15) mov.r/m64.r64[mem]
+rlwinm: mov.r64.r/m64[mem] rol.r/m32.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rlwinm hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m32.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
+rlwinm hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m32.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldicl: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldicl hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
+rldicl hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldicr: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldicr hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
+rldicr hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldic: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldic hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
+rldic hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
 b: mov.r64.imm64(0,0) mov.r/m64.r64[mem]
 b hot r4->11 r3->12: mov.r64.imm64(0,0) mov.r/m64.r64[mem]
 b hot r3->13 r5->14 r6->15: mov.r64.imm64(0,0) mov.r/m64.r64[mem]
@@ -238,5 +250,5 @@ exit: pop.r64(0,12) ret(0,12)
 entry: push.r64(0,12) mov.r/m64.r64(7,10) mov.r/m64.r64(6,9) mov.r64.r/m64[mem] mov.r64.r/m64[mem]
 fallback: mov.r/m64.r64[mem] mov.r64.imm64(0,0) mov.r/m64.r64[mem] push.r64(0,9) push.r64(0,10) mov.r/m64.r64(10,7) mov.r32.imm32(0,6) mov.r64.imm64(0,0) call.r/m64(2,0) pop.r64(0,10) pop.r64(0,9) test.r/m8.r8(0,0) je.rel8(0,0) mov.r32.imm32(0,0) jmp.rel32(0,0) mov.r64.r/m64[mem] mov.r64.r/m64[mem]
 end: mov.r64.imm64(0,0) mov.r/m64.r64[mem] mov.r64.imm64(0,0) mov.r/m64.r64[mem] mov.r32.imm32(0,0) pop.r64(0,12) ret(0,12)
-75 emitters, 0 mismatches
+79 emitters, 0 mismatches
 [exit 0]
