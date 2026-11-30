@@ -27,3 +27,7 @@ if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rsxgpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_rsxspv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# RV64 -> RV64: one description as guest and host (src/isel/rv64.lisp,
+# rv64rv64.lisp), every covering against the guest instruction on random inputs
+lps3_eval_test(isel_rv64 ${LPS3_CORE} ${LPS3_RV64} ${LPS3_ISEL_CORE} ${LPS3_ISEL_RV64} ${LPS3_ISEL_RV64RV64}
+    ${CMAKE_CURRENT_LIST_DIR}/rv64.lisp)

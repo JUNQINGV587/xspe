@@ -1,0 +1,14 @@
+rv64 tiles: 9 (no rv64 cost model: each costs 1)
+addi [1] (%1 addi (reg rs1) imm12) when (/= rd 0) verified 50/50
+add [1] (%1 add (reg rs2) (reg rs1)) when (/= rd 0) verified 50/50
+sub [1] (%1 sub (reg rs2) (reg rs1)) when (/= rd 0) verified 50/50
+and [1] (%1 and (reg rs2) (reg rs1)) when (/= rd 0) verified 50/50
+or [1] (%1 or (reg rs2) (reg rs1)) when (/= rd 0) verified 50/50
+xor [1] (%1 xor (reg rs2) (reg rs1)) when (/= rd 0) verified 50/50
+sll [1] (%1 sll (reg rs2) (reg rs1)) when (/= rd 0) verified 50/50
+ld [1] (%1 ld (reg rs1) imm12) when (/= rd 0) verified 50/50
+sd [1] (%1 sd (reg rs2) (reg rs1) imm12hi imm12lo) verified 50/50
+rv64: 9 instructions with one GPR result or a store, 9 covered
+not covered:
+no result to cover (control flow...): bne
+[exit 0]
