@@ -14,7 +14,10 @@ find_path(LPS3_SDL3_INCLUDE SDL3/SDL.h)
 find_library(LPS3_SDL3_LIBRARY SDL3)
 option(LPS3_WITH_SDL3 "the binary opens a window, reads input and plays audio with SDL 3" ON)
 
-if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
+if(LPS3_HOST_MISSING)
+    # src/files.cmake warned what the host lacks
+    message(STATUS "LPS3_HOST=${LPS3_HOST} is incomplete: the emulator binary is not built")
+elseif(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
     set(kit_c ${CMAKE_BINARY_DIR}/${LPS3_PREFIX}.c)
     add_custom_command(OUTPUT ${kit_c}
         COMMAND $<TARGET_FILE:ctil> --emit ${kit_c} -R unix,vulkan --prefix ${LPS3_PREFIX} ${LPS3_LISP} ${LPS3_MAIN}

@@ -2,6 +2,10 @@
 # The PPU recompiler (src/rec): emitters against their isel plans, and
 # recompiled runs (the C ctil emits, whose blocks are real x86-64) against
 # golden output (under LPS3_ECL_ORACLE also against ECL, which interprets).
+# Only for a build whose CPU host has a recompiler (LPS3_REC, docs/isa.md).
+if(NOT LPS3_REC)
+    return()
+endif()
 set(rec_t ${CMAKE_CURRENT_LIST_DIR})
 set(rec_lisp ${LPS3_CORE} ${LPS3_PPC} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL_CORE} ${LPS3_ISEL_SPUSPV} ${LPS3_ISEL_PPCX86} ${LPS3_REC})
 lps3_eval_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
