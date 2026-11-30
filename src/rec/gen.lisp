@@ -68,7 +68,10 @@
                               (params (getf tile :params))
                               (args (loop for c in children for k in okinds
                                           collect (node c k 255)))
-                              (form (find-x86-form name))
+                              (form (if (x86-form-host-p name)
+                                        (find-x86-form name)
+                                        ;; isel selects none of these (hostcpu.lisp)
+                                        (error "~S: the build CPU cannot run ~S" op name)))
                               (ops (x86f-operands form))
                               (mem (getf tile :mem))
                               (addr (and mem (nth (position 'isel::addr params) args)))

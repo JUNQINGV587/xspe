@@ -6,7 +6,7 @@ class on one machine. The build loads one model per host ISA:
 
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
-| `LPS3_COST_CPU` | `znver4` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
+| `LPS3_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
 | `LPS3_COST_GPU` | `gt1030` | `gt1030` | `src/isa/spirv/cost/<model>.lisp` |
 
 ```sh
@@ -17,18 +17,62 @@ Only the selected model's file goes into `LPS3_LISP`. Lisp sees the choice as
 `*cost-cpu*` and `*cost-gpu*` (symbols, set by the model's `defcostmodel`).
 
 Like the Vulkan limits and `-march=native`, the cost models make a build
-specific to the system it is made for (README, [design.md](design.md)). There
-is no generic model yet: `znver4` is used for every x86-64 host until one
-exists, Intel cores included (an i5 of the 9th generation builds with it).
-Generic models, and models per class of machine (mobile, desktop...), come
-later; nothing selects a model by itself.
+specific to the system it is made for (README, [design.md](design.md)).
+`auto` takes the model of the building CPU's core: `cmake/hostcpu.cmake` asks
+the C compiler what `-march=native` resolves to (clang's `-target-cpu` in
+`-###`, gcc's `-march=` in `-Q --help=target`) and maps it to a model:
 
-**Why these defaults.** `znver4` was the user's decision. It also has the best
+| `-march=native` resolves to | Model |
+|---|---|
+| `skylake`, `kabylake`, `coffeelake`, `cometlake`, `whiskeylake`, `amberlake` | `skl` |
+| `skylake-avx512`, `cascadelake`, `cooperlake` | `skx` |
+| `alderlake`, `sapphirerapids`, `emeraldrapids` | `glc` |
+| `raptorlake`, `meteorlake` | `rpl` |
+| `znver1` .. `znver4` | the same; `znver5` and later: `znver4` |
+| anything else | `znver4` |
+
+Configuring prints the CPU, the core and the model (`-- Build CPU:
+GenuineIntel family 6 model 158, -march=native is 'skylake', 22 x86 features
+..., cost model skl` on the i5-9400 this was written on). An explicit
+`-DLPS3_COST_CPU=<model>` wins. A build directory configured before `auto`
+existed keeps its cached `znver4`: `-DLPS3_COST_CPU=auto` resets it. There is
+no generic model yet; models per class of machine (mobile, desktop...) come
+later.
+
+**Why these models.** `znver4` was the user's first default. It has the best
 data: ucas transcribed its rows from AMD's Zen 4 Software Optimization Guide
 and uops.info. ucas derives Zen 1 to 3 from those rows plus about ten latencies
 measured per core (Ryzen 5 3550H, Ryzen 5 3600 and the Steam Deck, Ryzen 7
 5825U), and marks the rest as estimates. `gt1030` is the only GPU model ucas
 has measured on the card.
+
+## The build CPU
+
+Which forms exist is a different question from what they cost. The cost model
+prices a core; the **build CPU** says which instructions the machine the build
+is for can run. `cmake/hostcpu.cmake` compiles and runs `cmake/hostcpu.c` at
+configure time: CPUID leaves 1, 7 (sub-leaves 0 and 1) and 80000001H, with
+XGETBV for the OS's AVX state (XCR0[2:1] = 11b, without which VEX forms
+raise #UD) [SDM], name each feature as the x86
+forms' `(:cpuid ...)` keywords do (`:avx2`, `:fma`, `:bmi2`, `:movbe` ...).
+It writes `<build>/gen/hostcpu.lisp`, one `(defhostcpu ... :features (...))`
+form (`src/isa/x86/hostcpu.lisp`), and `<build>/gen/hostcpu.h` (`KIT_X86_HAS_AVX2`
+...). Instruction selection takes a form only when `x86-form-host-p`: every
+feature its `:cpuid` lists is the build CPU's; the recompiler's emitters refuse
+any other at build time. So the build never emits an instruction the CPU
+lacks, whatever the cost model prices (znver4 prices AVX-512 classes an i5
+does not have). Like the cost model, it is a transpile-time constant: the
+generated code tests nothing at run time.
+
+`LPS3_X86_FEATURES` is `native` by default; `all` (every feature), or a list
+of keywords (`sse2;sse4-1;avx;avx2;fma;bmi1;bmi2;movbe`), builds for another
+CPU.
+
+**Tests.** Golden tests that print plans or costs (`isel_*`, `rec_enc`,
+`x86_cost` ...) pin `znver4` and a CPU with every feature
+(`src/isa/x86/hostall.lisp`), so their output does not change with the
+machine. The tests that run the recompiled code (`rec_diff`, `rec_bench`,
+`rec_disc`) use the build's own selection, as the kit does.
 
 ## Where the numbers come from
 

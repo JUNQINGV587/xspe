@@ -11,7 +11,8 @@
 ;;;;  - an x86-64 tile is a form with one 64-bit GPR result and 64-bit GPR or
 ;;;;    immediate inputs, its result expression found by running its body
 ;;;;    symbolically (flags the guest does not read fall away); only forms the
-;;;;    selected CPU model runs and prices (docs/cost.md) are used;
+;;;;    build CPU runs (src/isa/x86/hostcpu.lisp) and the selected cost model
+;;;;    prices (docs/cost.md) are used;
 ;;;;  - a GPR input binds any subtree, covered in turn; an immediate binds only
 ;;;;    a constant whose range fits it (CONST-RANGE: fields, sext, ash, +,
 ;;;;    wrap); PPU registers and constants are free leaves;
@@ -114,6 +115,7 @@
                      (and (eq (x86-operand-kind dest) :i64) (member (fourth dest) '(32 64))))
                  (every #'x86-operand-kind regs)
                  (or mem (notany (lambda (o) (eq (third o) 'isa.x86::mem)) ops))
+                 (isa.x86:x86-form-host-p f)
                  (isa.x86::x86-form-cost-units (isa.x86:x86f-name f)))
         (multiple-value-bind (w env)
             (symexec (isa.x86:x86f-body f)

@@ -61,6 +61,17 @@ endforeach()
 
 # Machine-description files: ctil --eval against tests/golden/<name>.out,
 # and against ECL under LPS3_ECL_ORACLE (<name>_ecl).
+#
+# Tests that run the recompiler's machine code (rec_diff, rec_bench,
+# rec_disc) take the build's own x86 selection, LPS3_X86_BUILD: its cost
+# model and the building CPU's features, so they run the code the kit runs.
+# Every other test pins the selection the golden files were made with: the
+# znver4 cost model and a CPU with every feature (src/isa/x86/hostall.lisp),
+# so that printed plans and costs do not change with the machine.
+include(${PROJECT_SOURCE_DIR}/src/files.cmake)
+set(LPS3_X86_BUILD ${LPS3_X86})
+set(LPS3_COST_CPU znver4)
+set(LPS3_HOST_CPU_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/hostall.lisp)
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 function(lps3_eval_test name)
     ctil_golden(${name} --eval ${LPS3_GOLDEN_DIR}/${name}.out ${ARGN})

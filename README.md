@@ -35,10 +35,16 @@ elsewhere (CI builds included):
   ([src/isa/vk/README.md](src/isa/vk/README.md#limits-limitslisp-genlimitslisp)).
 * **Every C target** is compiled with `-march=native -mtune=native`
   (`LPS3_NATIVE_CFLAGS`).
-* **Cost models** are chosen at build time: `LPS3_COST_CPU` (default `znver4`)
-  and `LPS3_COST_GPU` (default `gt1030`). `znver4` also serves Intel cores
-  (an i5 of the 9th generation, say) until a generic model exists; generic
-  and more models (mobile, desktop...) come later ([docs/cost.md](docs/cost.md)).
+* **The building CPU's x86-64 features** are read at configure time with
+  CPUID (`cmake/hostcpu.cmake`, `LPS3_X86_FEATURES=native`): the recompiler
+  uses only instruction forms whose CPUID features the CPU has, so it never
+  emits an instruction the CPU lacks ([docs/cost.md](docs/cost.md#the-build-cpu)).
+* **Cost models** are chosen at build time: `LPS3_COST_CPU` (default `auto`:
+  the model of the building CPU's core, from the core the compiler resolves
+  `-march=native` to, `skl` for a Skylake to Comet Lake, `znver2` for a Zen 2
+  ...; `znver4` when none matches) and `LPS3_COST_GPU` (default `gt1030`).
+  The choice is printed at configure time; generic models come later
+  ([docs/cost.md](docs/cost.md)).
 
 ### Sources are cited
 

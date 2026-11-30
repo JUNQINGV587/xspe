@@ -11,6 +11,8 @@
     #:defx86 #:x86-form #:find-x86-form #:x86-form-list #:x86f-name #:x86f-opcode #:x86f-operands
     #:x86f-asm #:x86f-page #:x86f-opsize #:x86f-vlen #:x86f-cpuid #:x86f-undefined #:x86f-flags-unread
     #:x86f-unread #:x86f-float #:x86f-fn #:x86f-index #:x86f-enc #:x86f-body #:*x86-unread*
+    ;; the build CPU (hostcpu.lisp)
+    #:defhostcpu #:x86-host-features #:x86-host-has-p #:x86-form-host-p
     ;; spellings (core candidates)
     #:x86-borrow-out #:x86-sub-overflow #:x86-even-parity #:x86-lane #:x86-vmap256 #:x86-raise
     ;; the emitter and decoder
