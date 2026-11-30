@@ -103,12 +103,29 @@ they belong to.
 - **[R3000]** Integrated Device Technology. *IDT R30xx Family Software
   Reference Manual*, revision 1.0, 1994. The R3000A's load delay slot and
   coprocessor 0 (src/isa/mips/model/r3000a.lisp, exec.lisp).
+- **[PSXSPX]** M. Korth (nocash) and contributors. *Nocash PSX
+  Specifications* (psx-spx), the community-maintained edition,
+  https://github.com/psx-spx/psx-spx.github.io, commit
+  `6d7d1bc106a7e0b616b0330fe58401ab1ba57f0f` (2026-10-08), chapters
+  "CPU Specifications" (`docs/cpuspecifications.md`) and "Geometry
+  Transformation Engine (GTE)" (`docs/geometrytransformationenginegte.md`).
+  The PS1's R3000A as measured on the hardware: values MIPS leaves
+  undefined (division by zero, bltzal/bgezal linking), the load delay and
+  lwl/lwr's merge with a load in flight (src/isa/mips/mips1.lisp,
+  exec.lisp); coprocessor 0, the exception entry, the interrupt quirk of
+  GTE commands (cop0r3k.lisp); the GTE's registers, every command's
+  formulas, its saturation, FLAG and the UNR division table (gte.lisp);
+  the PS-X EXE header (tests/isa/mips/psexe.c).
 
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
   CDROM for Information Interchange* (= ISO 9660). Disc images, directory
   records, multi-extent files (src/lib/iso.lisp). *Edition not pinned.*
+- **[ECMA130]** Ecma International. *ECMA-130, Data interchange on read-only
+  120 mm optical data disks (CD-ROM)*, 2nd edition, June 1996. The 2352-byte
+  raw sector (sync, header, the Mode 2 subheader before 2048 bytes of user
+  data) of a PS1 disc's data track (tests/isa/mips/psexe.c).
 - **[ELF]** *System V Application Binary Interface*, ELF generic ABI (gABI).
   Headers, program headers, TLS (src/lib/elf.lisp). *Edition not pinned.*
 - **[RFC1950]** P. Deutsch, J-L. Gailly. *ZLIB Compressed Data Format
@@ -261,12 +278,23 @@ code is never translated or copied. Cite the file and the commit.
   (https://github.com/envytools/envytools), for the NV40-family 3D class the
   RSX derives from. *Commit not pinned yet.*
 
+- **[XPS1EMU]** xps1emu, the PS1 emulator of the xpos project (its emulation
+  core derived from psxe, https://github.com/allkern/psxe, by L. Alarcón,
+  MIT), `src/bin/xps1emu/cpu.c` and `gte.c` at xpos commit
+  `89713b2de6f94e28d82ccd916d6e63490983a03c` (2026-11-18). Not copied: the
+  differential tests mips_gtediff and mips_cpudiff build them on the host
+  from `LPS3_XPS1EMU_DIR` and compare the R3000A and GTE descriptions with
+  them on random cases (tests/isa/mips/gtediff.c, cpudiff.c). Where it
+  differs from [PSXSPX] (tests/isa/mips/cpudiff.c lists it), the
+  description follows [PSXSPX].
 - **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
   expects, an assembler written apart from riscv-opcodes. Likewise
   `--triple=mipsel -mcpu=mips1` and `--triple=mips64el -mcpu=r5900` for the
-  MIPS words of tests/isa/mips/enc.lisp, apart from binutils (LLVM's r5900
-  has MIPS III but not the EE's own instructions).
+  MIPS words of tests/isa/mips/enc.lisp, enc1.lisp and gte.lisp, apart from
+  binutils (LLVM's r5900 has MIPS III but not the EE's own instructions;
+  its mips1 has no rfe, cfc2, ctc2, bc2f, bc2t: those are checked against
+  [PSXSPX]'s encoding table).
 
 ## Measurements
 

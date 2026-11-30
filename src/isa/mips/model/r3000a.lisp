@@ -8,9 +8,9 @@
 ;;;;                exec.lisp)
 ;;;;   :gte         coprocessor 2 is the Geometry Transformation Engine
 ;;;;                [PSXSPX] "GTE"
-;;;; It has no FPU (coprocessor 1) and no TLB: the encodings of MIPS I that
-;;;; use them are in the table (gen/opcodes.lisp) but have no semantics here,
-;;;; so the interpreter raises a reserved instruction for them.
+;;;; It has no FPU (coprocessor 1) and no TLB: the TLB instructions have no
+;;;; semantics (a reserved instruction), and every coprocessor 1 and 3
+;;;; instruction raises a coprocessor unusable exception (cop0r3k.lisp).
 
 (in-package :isa.mips)
 
