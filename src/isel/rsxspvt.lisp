@@ -44,7 +44,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(rsx-shade-key make-rsx-shade-key rsk-output-mask rsk-clip-control rsk-vtex-kind rsk-shader-control
             rsk-texcoord-control rsk-tex-kind rsk-tex-control rsk-two-side rsk-flat rsk-targets rsk-alpha-test
-            rsk-alpha-func rsk-window-origin rsx-shade-key-hash
+            rsk-alpha-func rsk-window-origin rsk-debug rsx-shade-key-hash rsx-fp-units rsx-vp-units
             rsx-shade make-rsx-shade rss-sh rss-words rss-key rss-count rss-const-slot rss-const-count
             rss-sampler-mask rss-failures rss-length rss-harness
             rsx-vp-translate rsx-fp-translate rsx-vp-hash rsx-fp-hash +rsx-vp-params+ +rsx-fp-params+)))
@@ -82,28 +82,32 @@
   (targets 1 :type u8)
   (alpha-test 0 :type u1)
   (alpha-func 7 :type u8)               ; a canonical compare-op
-  (window-origin 0 :type u1))           ; 1: bottom left (WPOS.y counts up)
+  (window-origin 0 :type u1)            ; 1: bottom left (WPOS.y counts up)
+  (debug 0 :type u8))                   ; debugging aids: 1 every fragment magenta, 2 depth as grey
 
 (defun rsx-mix (h v)
   (declare (type (unsigned-byte 64) h v))
   (wrap 64 (* (logxor h v) #x100000001B3)))
 
-(defun rsx-shade-key-hash (k fragment)
-  "the hash of the parts of K the stage (FRAGMENT 1) is translated with"
-  (declare (type rsx-shade-key k) (type u1 fragment))
+(defun rsx-shade-key-hash (k fragment units)
+  "the hash of the parts of K the stage (FRAGMENT 1) is translated with; of
+   the textures, only the UNITS the program samples (bit u: unit u)"
+  (declare (type rsx-shade-key k) (type u1 fragment) (type u32 units))
   (let ((h #xCBF29CE484222325))
     (declare (type (unsigned-byte 64) h))
     (if (= fragment 0)
         (progn (setq h (rsx-mix h (rsk-output-mask k)) h (rsx-mix h (rsk-clip-control k)))
-               (dotimes (i 4) (setq h (rsx-mix h (aref (rsk-vtex-kind k) i)))))
+               (dotimes (i 4)
+                 (when (logbitp i units) (setq h (rsx-mix h (logior (ash i 8) (aref (rsk-vtex-kind k) i)))))))
         (progn
           (setq h (rsx-mix h (rsk-shader-control k)))
           (dotimes (i 10) (setq h (rsx-mix h (aref (rsk-texcoord-control k) i))))
           (dotimes (i 16)
-            (setq h (rsx-mix h (logior (aref (rsk-tex-kind k) i) (ash (aref (rsk-tex-control k) i) 8)))))
+            (when (logbitp i units)
+              (setq h (rsx-mix h (logior (ash i 32) (aref (rsk-tex-kind k) i) (ash (aref (rsk-tex-control k) i) 8))))))
           (setq h (rsx-mix h (logior (rsk-two-side k) (ash (rsk-flat k) 1) (ash (rsk-targets k) 2)
                                      (ash (rsk-alpha-test k) 8) (ash (rsk-alpha-func k) 9)
-                                     (ash (rsk-window-origin k) 12))))))
+                                     (ash (rsk-window-origin k) 12) (ash (rsk-debug k) 13))))))
     h))
 
 ;;; ---- the translator's state ----------------------------------------------------------------------
@@ -166,6 +170,35 @@
                clauses)))
 
 (defmacro rsx-index (isa name) (insn-index (find-insn isa (intern (symbol-name name) :isa.rsx))))
+
+;;; ---- the texture units a program samples (what of the key its code depends on)
+
+(defun rsx-fp-units (address)
+  "the texture units the fragment program at ADDRESS samples (bit u: unit u)"
+  (declare (type u32 address))
+  (let ((s 0) (units 0))
+    (declare (type u32 s units))
+    (loop
+      (when (>= s 1023) (return units))
+      (let* ((insn (isa.rsx:fp-fetch address s)) (op (isa.rsx:fp-opcode insn)))
+        (when (or (= op #x17) (= op #x18) (= op #x19) (= op #x2F) (= op #x31) (= op #x33) (= op #x34))
+          (setq units (logior units (ash 1 (ldb (byte 4 113) insn)))))
+        (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
+        (when (= (ldb (byte 1 96) insn) 1) (return units))))))
+
+(defun rsx-vp-units (program start)
+  "the vertex texture units the vertex program from START samples (straight
+   from START to the end bit; bit u: unit u)"
+  (declare (type (simple-array (unsigned-byte 32) (2176)) program) (type u32 start))
+  (let ((s start) (units 0))
+    (declare (type u32 s units))
+    (loop
+      (when (>= s 544) (return units))
+      (let ((insn (isa.rsx:vp-word program s)))
+        (when (= (isa.rsx:vp-decode-vec insn) (rsx-index isa.rsx::rsx-vpv vtxl))
+          (setq units (logior units (ash 1 (ldb (byte 2 40) insn)))))
+        (when (= (ldb (byte 1 0) insn) 1) (return units)))
+      (setq s (+ s 1)))))
 
 ;;; ---- shared SPIR-V helpers -----------------------------------------------------------------------
 
@@ -1192,7 +1225,13 @@
                          (5 (isa.spirv:spv-op m OpFOrdNotEqual bool :new a r))
                          (otherwise (isa.spirv:spv-op m OpFOrdGreaterThanEqual bool :new a r)))))
             (rsxspv-kill-if rs (isa.spirv:spv-op m OpLogicalNot bool :new pass))))
-        (isa.spirv::sps-output sh i v)))
+        (isa.spirv::sps-output sh i (case (rsk-debug key)
+                                      (1 (isa.spirv::sps-vec4-const sh 1.0 0.0 1.0 1.0))
+                                      ;; 2: depth as grey, the draw's alpha in blue
+                                      (2 (let ((z (isa.spirv::sps-component sh (isa.spirv::sps-input sh 0) 2)))
+                                           (isa.spirv::sps-vec4-of sh z z (isa.spirv::sps-component sh v 3)
+                                                                   (isa.spirv::sps-f32 sh 1.0))))
+                                      (otherwise v)))))
     (when (logtest (rsk-shader-control key) #x0E)
       (isa.spirv::sps-output sh 4 (isa.spirv::sps-swizzle sh (rsxspv-fp-read rs 1 0) #b10101010)))
     nil))

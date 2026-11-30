@@ -144,6 +144,11 @@
     (say 0 "ok frame " (udec (flips)) " insns " (udec *run-total*) " threads " (udec *thr-created*)
          " pc " (hex (ppu-pc c) 8) " draws " (udec (present:pr-draws present:*present*))
          " skipped " (udec (present:pr-skipped present:*present*))
+         " (programs " (udec (aref (present:pr-skip-why present:*present*) 0))
+         " target " (udec (aref (present:pr-skip-why present:*present*) 1))
+         " indices " (udec (aref (present:pr-skip-why present:*present*) 2))
+         " vertices " (udec (aref (present:pr-skip-why present:*present*) 3))
+         " pipeline " (udec (aref (present:pr-skip-why present:*present*) 4)) ")"
          " modules " (udec (present:psh-made present:*present-shaders*))
          " failed " (udec (present:psh-failed present:*present-shaders*))
          " untranslated " (udec (present:psh-untranslated present:*present-shaders*)))))

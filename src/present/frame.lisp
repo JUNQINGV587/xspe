@@ -80,7 +80,9 @@
   (frames 0 :type u32)
   (draws 0 :type u32)
   (clears 0 :type u32)
-  (skipped 0 :type u32))
+  (skipped 0 :type u32)
+  (skip-why (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8))))
 
 (declaim (type present *present*) (type vk-arena *present-arena*) (type gfx *present-gfx*))
 (defvar *present* (make-present))
@@ -148,6 +150,7 @@
         (pr-pass-depth p) 0 (pr-pass-width p) 0 (pr-pass-height p) 0 (pr-target-count p) 0
         (pr-target-next p) 0 (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0
         (pr-draws p) 0 (pr-clears p) 0 (pr-skipped p) 0)
+  (dotimes (i 8) (setf (aref (pr-skip-why p) i) 0))
   (dotimes (i 4) (setf (aref (pr-pass-color p) i) 0))
   nil)
 
@@ -404,9 +407,12 @@
           (setf (aref (pr-pipe-key p) slot) key (aref (pr-pipe-handle p) slot) handle)))
       handle)))
 
-(defun present-skip (p)
-  (declare (type present p))
-  (setf (pr-skipped p) (+ (pr-skipped p) 1))
+(defun present-skip (p why)
+  "a draw not made; WHY counts in PR-SKIP-WHY: 0 programs, 1 no rendering or an empty
+   viewport or scissor, 2 indices, 3 vertex input, 4 pipeline"
+  (declare (type present p) (type u8 why))
+  (setf (pr-skipped p) (+ (pr-skipped p) 1)
+        (aref (pr-skip-why p) why) (+ (aref (pr-skip-why p) why) 1))
   nil)
 
 (defun present-draw (p rsx)
@@ -424,31 +430,31 @@
     ;; textures they sample: uploads and layout changes end the rendering
     (unless (or (= topology #xFF) (= count 0))
       (when (= (present-programs p rsx) 0)
-        (return-from present-draw (present-skip p)))
+        (return-from present-draw (present-skip p 0)))
       (present-prepare-textures p rsx (present-program-texture-mask p)))
     (when (or (= topology #xFF) (= count 0) (= (present-pass p rsx) 0)
               (<= (gfx-ref g viewport 0 width) 0.0) (= (gfx-ref g viewport 0 height) 0.0)
               (= (gfx-ref g scissor 0 width) 0) (= (gfx-ref g scissor 0 height) 0))
-      (return-from present-draw (present-skip p)))
+      (return-from present-draw (present-skip p 1)))
     ;; indices: the guest's, converted; or quads' made up
     (cond (indexed
            (setq indices (present-align p))
            (let ((largest (present-upload-indices p rsx count first quads)))
              (when (= largest #xFFFFFFFF)
-               (return-from present-draw (present-skip p)))
+               (return-from present-draw (present-skip p 2)))
              (setq last (+ largest vertex-offset)
                    index-count (if (= quads 1) (* 6 (floor count 4)) count))))
           ((= quads 1)
            (setq indices (present-align p) index-count (* 6 (floor count 4)) last (+ first count -1))
            (unless (= (present-quad-indices p count first) 0)
-             (return-from present-draw (present-skip p))))
+             (return-from present-draw (present-skip p 2))))
           (t (setq last (+ first count -1))))
     ;; the pipeline state: the RSX's, with the translated programs and their inputs
     (present-copy-gfx pg g)
     (progn
       ;; texfmt: every vertex array (vertex.lisp), the targets' host formats (surface.lisp)
       (unless (= (present-vertex-input p rsx pg last) 0)
-        (return-from present-draw (present-skip p)))
+        (return-from present-draw (present-skip p 3)))
       (dotimes (i 8)
         (setf (gfx-ref pg color-target i format) (present-surface-vk-format (gfx-ref g color-target i format)))))
     (progn
@@ -468,7 +474,7 @@
               (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0 (gfx-ref pg stencil test) 0))
       (let ((pipeline (present-pipeline p pg)))
         (when (= pipeline 0)
-          (return-from present-draw (present-skip p)))
+          (return-from present-draw (present-skip p 4)))
         (unless (= pipeline (pr-pipeline p))
           (vk-emit-bind-pipeline a cb pipeline)
           (setf (pr-pipeline p) pipeline)))

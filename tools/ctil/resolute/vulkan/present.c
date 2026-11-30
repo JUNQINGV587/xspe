@@ -597,6 +597,12 @@ static int make_program_set(void)
 	return 0;
 }
 
+uint32_t CTIL_N(host_vkp_shade_debug)(void)
+{
+	const char *v = getenv(CTIL_ENV("SHADE_DEBUG"));
+	return v ? (uint32_t)strtoul(v, NULL, 10) : 0;
+}
+
 /* the constant banks of the draws that follow: offsets into the upload buffer
    (multiples of minUniformBufferOffsetAlignment) */
 void CTIL_N(host_vkp_bind_programs)(uint32_t vp_offset, uint32_t fp_offset)
