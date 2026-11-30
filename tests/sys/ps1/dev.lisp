@@ -8,7 +8,8 @@
 (in-package :sys.ps1)
 
 (defun say-hex (what v)
-  (format t "~A: ~X~%" what v))
+  "WHAT and V (a number or a list of them) in hexadecimal"
+  (format t "~A:~{ ~X~}~%" what (if (listp v) v (list v))))
 
 (defun advance (cycles)
   "the machine's clock CYCLES on, its events run"

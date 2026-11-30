@@ -16,7 +16,8 @@
   (dolist (w words) (gp0-write *cg* w)))
 
 (defun show (what v)
-  (format t "~A: ~X~%" what v))
+  "WHAT and V (a number or a list of them) in hexadecimal"
+  (format t "~A:~{ ~X~}~%" what (if (listp v) v (list v))))
 
 (defun run-cmd ()
   (let ((g *cg*))

@@ -30,15 +30,6 @@
 
 (in-package :sys.ps1)
 
-;;; ---- RAM --------------------------------------------------------------------------------------
-
-(defmacro ram-read32 (p) `(bswap 32 (mem-read 32 ,p)))
-(defmacro ram-read16 (p) `(bswap 16 (mem-read 16 ,p)))
-(defmacro ram-read8 (p) `(mem-read 8 ,p))
-(defmacro ram-write32 (p v) `(mem-write 32 ,p (bswap 32 ,v)))
-(defmacro ram-write16 (p v) `(mem-write 16 ,p (bswap 16 ,v)))
-(defmacro ram-write8 (p v) `(mem-write 8 ,p ,v))
-
 ;;; ---- control registers -----------------------------------------------------------------------
 
 (declaim (type (simple-array (unsigned-byte 32) (16)) *memctl*) (type u32 *ram-size* *cache-ctl*))

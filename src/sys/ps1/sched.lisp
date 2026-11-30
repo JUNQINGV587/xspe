@@ -44,6 +44,15 @@
 (defparameter *insn-limit* 0)          ; 0: none
 (defparameter *ps1-stop* 0)            ; 1: the run ends (a limit; 2 the program halted; 3 a fault)
 
+;;; ---- RAM (the core's flat memory at the physical address, bus.lisp) --------------------------------------------------------------------------------------
+
+(defmacro ram-read32 (p) `(bswap 32 (mem-read 32 ,p)))
+(defmacro ram-read16 (p) `(bswap 16 (mem-read 16 ,p)))
+(defmacro ram-read8 (p) `(mem-read 8 ,p))
+(defmacro ram-write32 (p v) `(mem-write 32 ,p (bswap 32 ,v)))
+(defmacro ram-write16 (p v) `(mem-write 16 ,p (bswap 16 ,v)))
+(defmacro ram-write8 (p v) `(mem-write 8 ,p ,v))
+
 ;;; ---- interrupts ------------------------------------------------------------------------------
 
 (defconstant +irq-vblank+ 0)
