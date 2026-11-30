@@ -676,6 +676,15 @@ wrong rule or a wrong semantics cannot hide.
 
 ## GPU hosts
 
+GPUs are bidirectional like CPUs. A GPU API or command processor is
+described as effects on the abstract graphics state (`src/core/gfx.lisp`),
+and its shader ISA as programs in the abstract pipeline
+(`src/core/shade.lisp`), never as inherently a guest or a host. Today the
+build has the pair RSX → Vulkan (`rsxspv`); the same descriptions allow
+Vulkan → RSX (Vulkan command streams covered by RSX methods, SPIR-V covered
+by RSX vertex/fragment microcode) as another pair, with the usual work of
+finding the cheapest exact covering and reporting what has no equivalent.
+
 A GPU host is described the same way, at a different granularity. Vulkan and
 SPIR-V are the example:
 
