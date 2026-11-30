@@ -210,14 +210,15 @@
   '(("APP_VER" . "01.00") ("ATTRIBUTE" . #x12) ("CATEGORY" . "DG")
     ("PS3_SYSTEM_VER" . "04.2000") ("TITLE" . "Loader Test") ("TITLE_ID" . "BLES99999")))
 
-(defun put-dirent (ea lba size dirp name)
-  "an ISO 9660 directory record at EA -> its length"
+(defun put-dirent (ea lba size dirp name &optional more-extents)
+  "an ISO 9660 directory record at EA (MORE-EXTENTS: flag bit 7, the file
+   goes on in the next record) -> its length"
   (let ((len (align (+ 33 (length name)) 2)))
     (loop for i below len do (w8 (+ ea i) 0))
     (w8 ea len)
     (dotimes (i 4) (w8 (+ ea 2 i) (ldb (byte 8 (* 8 i)) lba)) (w8 (+ ea 10 i) (ldb (byte 8 (* 8 i)) size)))
     (w32 (+ ea 6) lba) (w32 (+ ea 14) size)
-    (w8 (+ ea 25) (if dirp 2 0)) (w8 (+ ea 32) (length name))
+    (w8 (+ ea 25) (logior (if dirp 2 0) (if more-extents #x80 0))) (w8 (+ ea 32) (length name))
     (poke-string (+ ea 33) name)
     len))
 
@@ -225,7 +226,7 @@
   "a directory sector at EA: . and .., then ENTRIES ((name lba size dirp) ...)"
   (let ((p (+ ea (put-dirent ea self 2048 t (string (code-char 0))))))
     (incf p (put-dirent p parent 2048 t (string (code-char 1))))
-    (loop for (name lba size dirp) in entries do (incf p (put-dirent p lba size dirp name)))))
+    (loop for (name lba size dirp more) in entries do (incf p (put-dirent p lba size dirp name more)))))
 
 (defun make-test-iso (ea self-ea self-size &key key)
   "a 28-sector PS3 disc image at EA holding the SELF (at most a sector) at
@@ -243,7 +244,11 @@
     (put-dir (+ ea (* 19 2048)) 19 18 `(("LICDIR" 20 2048 t) ("PARAM.SFO;1" 22 ,psf-size nil)
                                          ("USRDIR" 21 2048 t))))
   (put-dir (+ ea (* 20 2048)) 20 19 '(("LIC.DAT;1" 24 2048 nil)))
-  (put-dir (+ ea (* 21 2048)) 21 19 `(("EBOOT.BIN;1" 25 ,self-size nil)))
+  ;; BIG.DAT: two extents, sectors 26 (2048 bytes) and 27 (100 bytes)
+  (put-dir (+ ea (* 21 2048)) 21 19 `(("BIG.DAT;1" 26 2048 nil t) ("BIG.DAT;1" 27 100 nil)
+                                       ("EBOOT.BIN;1" 25 ,self-size nil)))
+  (poke-string (+ ea (* 26 2048)) "EXT1")
+  (poke-string (+ ea (* 27 2048)) "EXT2")
   (poke-string (+ ea (* 24 2048)) "PS3LICDA")
   (dotimes (i self-size) (w8 (+ ea (* 25 2048) i) (mem-read 8 (+ self-ea i))))
   (when key

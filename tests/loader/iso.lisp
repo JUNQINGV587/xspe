@@ -59,6 +59,10 @@
   (check "bdvd dir" (list (bdvd "/dev_bdvd/ps3_game/usrdir") *disc-dir*) '(0 1))
   (check "bdvd root" (list (bdvd "/dev_bdvd") *disc-dir*) '(0 1))
   (check "bdvd missing" (bdvd "/dev_bdvd/PS3_GAME/NOPE") disc-not-found)
+  (check "bdvd two extents" (list (bdvd "/dev_bdvd/PS3_GAME/USRDIR/BIG.DAT") *disc-lba* *disc-size*) '(0 26 2148))
+  (check "bdvd second extent" (list (disc-read 26 2046 6 #x21000) (peek-string #x21000 6))
+         (list 6 (coerce (list (code-char 0) (code-char 0) #\E #\X #\T #\2) 'string)))
+  (check "eboot after extents" (list (bdvd "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN") *disc-lba*) '(0 25))
   (check "not bdvd" (bdvd "/dev_hdd0/game") disc-none)
   ;; decrypted on reading, whole and partial sectors
   (check "bdvd read" (list (disc-read 24 0 8 #x21000) (peek-string #x21000 8)) '(8 "PS3LICDA"))

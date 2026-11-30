@@ -27,7 +27,7 @@
 
 (declaim (type (signed-byte 32) *iso-handle*)
          (type u32 *iso-sectors* *iso-regions* *iso-root-lba* *iso-root-size*
-               *iso-file-lba* *iso-file-size* *iso-key* *iso-buf*)
+               *iso-file-lba* *iso-file-size* *iso-key* *iso-buf* *iso-rec-size*)
          (type (unsigned-byte 1) *iso-crypt* *iso-file-dir*)
          (type (simple-array u32 (255)) *iso-region-end*))
 (defparameter *iso-handle* -1)
@@ -42,6 +42,7 @@
 (defparameter *iso-file-lba* 0)
 (defparameter *iso-file-size* 0)
 (defparameter *iso-file-dir* 0)        ; 1: what ISO-LOOKUP found is a directory
+(defparameter *iso-rec-size* 0)        ; the size ISO-FIND-IN-DIR found (TODO: files of 4 GiB and more)
 
 (defun iso-sector-encrypted (s)
   "T when sector S lies in an encrypted region"
@@ -75,23 +76,52 @@
 
 ;;; ---- directories ---------------------------------------------------------------------------
 
+(defun iso-next-record (dir off size)
+  "the offset of the record after the one at OFF in the directory at DIR
+   (records do not cross sectors: a zero length is padding to the next
+   sector), or SIZE"
+  (declare (type u32 dir off size))
+  (let ((at (+ off (mem-read 8 (+ dir off)))))
+    (declare (type u32 at))
+    (loop while (and (< at size) (= (mem-read 8 (+ dir at)) 0)) do
+      (setq at (* iso-sector (+ 1 (floor at iso-sector)))))
+    (min at size)))
+
+(defun iso-extents-size (dir off size rec)
+  "the size of the file whose first directory record REC (at OFF) says more
+   extents follow (flag bit 7): the extents' sizes added up, as the
+   following records give them; they must lie one after the other"
+  (declare (type u32 dir off size rec))
+  (let ((total (mem-read 32 (+ rec 14)))
+        (next (+ (mem-read 32 (+ rec 6)) (ceiling (mem-read 32 (+ rec 14)) iso-sector)))
+        (r rec) (at off))
+    (declare (type u64 total) (type u32 next r at))
+    (loop while (and (logbitp 7 (mem-read 8 (+ r 25))) (< (setq at (iso-next-record dir at size)) size)) do
+      (setq r (+ dir at))
+      (unless (= (mem-read 32 (+ r 6)) next)
+        (say 1 "iso: the extents of a file are not contiguous; it is read as one"))
+      (setq total (+ total (mem-read 32 (+ r 14)))
+            next (+ (mem-read 32 (+ r 6)) (ceiling (mem-read 32 (+ r 14)) iso-sector))))
+    (min total #xFFFFFFFF)))
+
 (defun iso-find-in-dir (lba size name len)
   "the directory record of the LEN-byte NAME in the directory at LBA ->
-   the record's guest address, or 0; the directory is read to staging"
+   the record's guest address, or 0, with the file's size (all its
+   extents) in *ISO-REC-SIZE*; the directory is read to staging"
   (declare (type u32 lba size name len))
   (let ((dir (stage-alloc (* iso-sector (ceiling size iso-sector)))) (off 0))
     (declare (type u32 off))
     (when (or (= dir 0) (< (iso-read lba size dir) 0)) (return-from iso-find-in-dir 0))
+    (when (= (mem-read 8 dir) 0) (setq off (iso-next-record dir 0 size)))
     (loop while (< off size) do
-      (let ((rec (+ dir off)) (reclen (mem-read 8 (+ dir off))))
-        (if (= reclen 0)
-            ;; records do not cross sectors: the rest of this one is padding
-            (setq off (* iso-sector (+ 1 (floor off iso-sector))))
-            (let ((nlen (mem-read 8 (+ rec 32))) (n (+ rec 33)))
-              (when (and (>= nlen len) (bytes-equal-ci n name len)
-                         (or (= nlen len) (= (mem-read 8 (+ n len)) 59))) ; ";1"
-                (return-from iso-find-in-dir rec))
-              (setq off (+ off reclen))))))
+      (let* ((rec (+ dir off)) (nlen (mem-read 8 (+ rec 32))) (n (+ rec 33)))
+        (when (and (>= nlen len) (bytes-equal-ci n name len)
+                   (or (= nlen len) (= (mem-read 8 (+ n len)) 59))) ; ";1"
+          (setq *iso-rec-size* (if (logbitp 7 (mem-read 8 (+ rec 25)))
+                                   (iso-extents-size dir off size rec)
+                                   (mem-read 32 (+ rec 14))))
+          (return-from iso-find-in-dir rec))
+        (setq off (iso-next-record dir off size))))
     0))
 
 (defun iso-lookup (path len)
@@ -106,7 +136,7 @@
         (loop while (and (< end len) (/= (mem-read 8 (+ path end)) 47)) do (setq end (+ end 1)))
         (let ((rec (iso-find-in-dir lba size (+ path start) (- end start))))
           (when (= rec 0) (return-from iso-lookup ldr-e-notfound))
-          (setq lba (mem-read 32 (+ rec 6)) size (mem-read 32 (+ rec 14))
+          (setq lba (mem-read 32 (+ rec 6)) size *iso-rec-size*
                 dir (if (logbitp 1 (mem-read 8 (+ rec 25))) 1 0))
           (when (and (< end len) (not (logbitp 1 (mem-read 8 (+ rec 25)))))
             (return-from iso-lookup ldr-e-notfound)))
