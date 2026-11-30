@@ -30,6 +30,8 @@
 (defparameter *opt-help* 0)
 (defparameter *opt-peek* 0)
 (defparameter *opt-hashes* 0)
+(declaim (type u32 *opt-shot*))
+(defparameter *opt-shot* 0)            ; 1: --shot was given (its file is the setting SHOT)
 
 (define-options parse-args usage
   (:arg *opt-image* "IMAGE" "a PS2 disc image (.iso, or a .bin of 2352-byte sectors) or an ELF executable")
@@ -39,6 +41,7 @@
   (:number "--insns" *opt-insns* "N" "stop after N EE instructions")
   (:setting "--dump-frames" "PRESENT_DUMP" "DIR" "write each new picture as DIR/frame-NNNNN.ppm (headless)")
   (:flag "--frame-hashes" *opt-hashes* "say each new picture's size and hash")
+  (:flag "--shot" *opt-shot* "headless: at the end, the shown picture to kit-shot.ppm")
   (:flag "--interp" *opt-interp* "interpret every instruction (always: no recompiler for the EE yet)")
   (:flag "--deterministic" *opt-deterministic* "virtual clock only: as fast as possible, reproducible")
   (:number "--log" *opt-log* "N" "0 quiet, 1 boot and summary, 2 every syscall and RPC call")
@@ -126,6 +129,9 @@
         (dotimes (i 64)
           (let ((a (wrap 32 (+ *opt-peek* (* 4 i)))))
             (say 0 "peek " (hex a 8) " " (hex (sys.ps2::mips-bus-read32-peek a) 8)))))
+      (when (= *opt-shot* 1)
+        (present:host-vkp-dump "kit-shot.ppm")
+        (say 0 "run: shot kit-shot.ppm"))
       (ps2-present-close)
       (host-exit-status (if (or (= stop 0) (= stop 1)) 0 3))))
   nil)

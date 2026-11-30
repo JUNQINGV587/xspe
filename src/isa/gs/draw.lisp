@@ -222,8 +222,12 @@
             (2 (setq write-fb 0))
             (t (setq write-z 0 rgb-only 1))))))
     ;; destination alpha test, depth test
+    ;; the destination is read only when something needs it: blending, the destination alpha
+    ;; test, a write mask (or RGB_ONLY's); otherwise the write replaces the pixel's bits
     (let* ((fw (gd-fbw d)) (fbp (gd-fbp d))
-           (dst (gs-read-pixel g fpsm fbp fw ux uy)))
+           (dst (if (or (= (gd-abe d) 1) (= (gd-date d) 1) (/= (gd-fbmsk d) 0) (= rgb-only 1))
+                    (gs-read-pixel g fpsm fbp fw ux uy)
+                    0)))
       (when (= (gd-date d) 1)
         (let ((bit (if (or (= fpsm #x02) (= fpsm #x0A)) (ldb (byte 1 15) dst) (ldb (byte 1 31) dst))))
           (unless (or (= fpsm #x01) (= bit (gd-datm d)))
