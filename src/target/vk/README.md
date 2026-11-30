@@ -232,6 +232,18 @@ reference Vulkan the description of Vulkan.
 `tools/ctil/resolute/vulkan/` holds `vulkan.h`, the declarations that ctil
 includes, and `vulkan.c`, which calls the loader.
 
+The emitter also has `vk-emit-clear` (the last clear of a state as
+`vkCmdClearAttachments`), `vk-emit-shader-module` (SPIR-V in the arena),
+and `vk-emit-begin-rendering` puts a depth format with stencil in
+`DEPTH_STENCIL_ATTACHMENT_OPTIMAL` and sets it as the stencil attachment
+too. Its user is the presenter (`src/present`), which also uses
+`host-vk-destroy-pipeline` and `host-vk-destroy-shader-module`.
+
+`vulkan.c` calls core commands through the loader and extension commands
+(`vkCmdSetColorBlendEquationEXT`) through `vkGetDeviceProcAddr` on
+`lps3_vk_device`, which the device layer (`present.c`, see
+`src/present/README.md`) sets when it creates the device.
+
 ## Tests (`tests/vk`)
 
 | Test | What |
@@ -260,7 +272,6 @@ All of them except the C ones compare ctil with ECL.
   class. Restart rules that depend on the index type.
 * Costs per pipeline part, since graphics pipeline libraries rebuild only
   the parts that change, and a cache of pipelines keyed by baked state.
-* `vulkan.c` through per-device dispatch tables, which are needed for
-  extension commands such as `vkCmdSetColorBlendEquationEXT`.
+* `vulkan.c` through per-device dispatch tables for every command.
 * More emitter commands, generated from `defvk` bodies by inverting them,
   which is the matcher's job.

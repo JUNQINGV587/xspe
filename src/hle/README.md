@@ -77,10 +77,12 @@ lwmutex (uncontended), spinlocks, thread create/exit/get_id, process exit,
 system time, `_sys_memset/memcpy/strlen`; cellSysutil callbacks (delivered
 by tail calls that re-enter the checker) and system params; cellSysmodule;
 cellVideoOut state/resolution/configure; cellPad init/data/info2; cellGcmSys
-init/config/display buffers/address-to-offset; cellFs
+(the RSX's driver: init, IO map, labels and reports, the command buffer
+and its wrap, display buffers, flips and flip status, handlers, tiles,
+z-cull; `gcm-service` runs the FIFO, see src/rsx/README.md); cellFs
 open/read/write/lseek/close/stat/fstat/mkdir with a sandboxed path check.
 
 TODO: a scheduler (blocking lwmutex, join, thread start, exit trampoline),
-atexit handlers, printf family, heap, PRX loading, RSX connection (flip,
-FIFO, labels), directories in cellFs, SDATA, pad pressure/sensors from the
+atexit handlers, printf family, heap, PRX loading, the scheduler calling
+gcm-service / gcm-vblank / gcm-next-handler, directories in cellFs, SDATA, pad pressure/sensors from the
 host, everything registered with `-todo`.

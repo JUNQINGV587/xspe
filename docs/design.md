@@ -43,6 +43,7 @@ src/target/spirv  host target SPIR-V: encodings and semantics (gen/ from the gra
 src/target/x86    host target x86-64: encodings and semantics (gen/ from the SDM)
 src/target/vk     host target Vulkan as an ISA: commands, structs, the abstract
                   graphics state the RSX is matched against (gen/ from vk.xml)
+src/present  the presenter: RSX frames as Vulkan commands, shown in a window or offscreen
 src/hle      the HLE firmware: LV2 syscalls and the sce libraries, by NID
 tools/ctil   the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/*gen   the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
