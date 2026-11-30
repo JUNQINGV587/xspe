@@ -27,7 +27,7 @@
   (dotimes (i n) (host-write-hex (mem-read 8 (+ ea i)) 2))
   (host-newline))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (aes-set-key-table *key* 0 128)
   (put-table buf *plain* 0 32)
   (aes-set-iv-table *iv* 0)

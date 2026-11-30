@@ -216,7 +216,7 @@
                (host-write-hex (state-hash *b*) 16)))
     (host-newline)))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (dotimes (k +nprogs+) (run-one k 0 100000))
   ;; budgets that end inside blocks, and a stop inside one
   (run-one 0 0 7)

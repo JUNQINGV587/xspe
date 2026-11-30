@@ -18,7 +18,7 @@
 (defun vadd32 (a b) (vmap 32 (lambda (x y) (wrap 32 (+ x y))) a b))
 (defun vsel (m a b) (logior (logand m a) (logand (wrap 128 (lognot m)) b)))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((a (vlanes 32 (i) (+ (* i #x11111111) 1)))
         (b (vsplat 32 #xFFFFFFFF)))
     (show "a " a)

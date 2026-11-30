@@ -52,7 +52,7 @@
 
 ;; the platform's way in: queue an event (e.g. CELL_SYSUTIL_REQUEST_EXITGAME
 ;; when the window closes); -> 1, or 0 when the queue is full
-(define-entry sysutil-post-event "lps3_sysutil_post_event" (status param)
+(define-entry sysutil-post-event "sysutil_post_event" (status param)
   (declare (type (unsigned-byte 64) status param))
   (if (>= *sysutil-ev-count* sysutil-queue-size)
       0

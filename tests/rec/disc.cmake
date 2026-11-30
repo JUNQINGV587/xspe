@@ -8,14 +8,15 @@ if(NOT EXISTS "${DISC}")
     message("SKIP: no disc image at ${DISC}")
     return()
 endif()
+include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
-execute_process(COMMAND ${CTIL} --emit ${OUT}/rec_disc.c ${INPUT}
+execute_process(COMMAND ${CTIL} --emit ${OUT}/rec_disc.c ${ctil_prefix} ${INPUT}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
-        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable
+        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}
         -I${RT}/common -I${RT}/unix ${OUT}/rec_disc.c ${RT}/unix/unix.c -lm
         -o ${OUT}/rec_disc
     ERROR_VARIABLE err RESULT_VARIABLE rc)

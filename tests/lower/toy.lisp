@@ -45,7 +45,7 @@
 (defvar *cpu* (make-toy))
 (declaim (type toy *cpu*))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((cpu *cpu*))
     (loop
       (let ((pc (toy-pc cpu)))

@@ -38,7 +38,7 @@
   (host-write-hex (aref (ppu-gpr *cpu*) r) 16)
   (host-newline))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((cpu *cpu*))
     (dotimes (i (length *prog*))
       (mem-write 32 (+ +org+ (* 4 i)) (aref *prog* i)))

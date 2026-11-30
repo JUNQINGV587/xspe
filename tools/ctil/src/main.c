@@ -4,26 +4,30 @@
  *   ctil --read FILE...            print every form read (reader tests)
  *   ctil --eval [-P PRELUDE] FILE...  load the CL prelude, then evaluate the
  *                                    files (evaluator tests, compared with ECL)
- *   ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] FILE...
+ *   ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] [--prefix NAME] FILE...
  *                                    evaluate the files, then lower every
  *                                    function reachable from the entries
  *                                    (define-entry) to C99; RESOLUTES is a
- *                                    comma-separated list (default unix)
+ *                                    comma-separated list (default unix);
+ *                                    NAME_ starts every C name the code
+ *                                    shares with the resolutes (default kit)
  */
 #include "lisp.h"
 #include "lower.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
 void lisp_init_symbols(void);
+extern const char *ctil_prefix;
 void eval_prims_init(void);
 
 static void usage(void)
 {
 	fputs("usage: ctil --read FILE...\n"
 	      "       ctil --eval [-P PRELUDE] FILE...\n"
-	      "       ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] FILE...\n", stderr);
+	      "       ctil --emit OUT.c [-P PRELUDE] [-R RESOLUTES] [--prefix NAME] FILE...\n", stderr);
 	exit(2);
 }
 
@@ -36,7 +40,6 @@ int main(int argc, char **argv)
 	gc_init(&top);
 	lisp_init_symbols();
 	add_feature(":CTIL");
-	add_feature(":LISP-PS3");
 	ctil_err_jmp = &top;
 	if (setjmp(top)) {
 		fprintf(stderr, "ctil: %s\n", ctil_err_msg);
@@ -82,6 +85,15 @@ int main(int argc, char **argv)
 				i += 2;
 			} else if (i + 1 < argc && !strcmp(argv[i], "-R")) {
 				res = argv[i + 1];
+				i += 2;
+			} else if (i + 1 < argc && !strcmp(argv[i], "--prefix")) {
+				const char *p = argv[i + 1];
+				if (!*p || isdigit((unsigned char)*p))
+					usage();
+				for (; *p; p++)
+					if (!isalnum((unsigned char)*p) && *p != '_')
+						usage();
+				ctil_prefix = argv[i + 1];
 				i += 2;
 			} else
 				break;

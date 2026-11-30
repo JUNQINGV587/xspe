@@ -36,7 +36,7 @@
 (defun ctx () (mem-read 32 ctxp))
 (defun ctx-current () (mem-read 32 (+ (ctx) 8)))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((cpu *cpu*))
     (hle-reset)
     (line "init" (call-hle "cellGcmSys" "_cellGcmInitBody" cpu ctxp #x10000 #x100000 io))

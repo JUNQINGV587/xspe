@@ -32,7 +32,7 @@
     (host-write-hex (ldb (byte 64 0) v) 16)
     (host-newline)))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((cpu *cpu*))
     (dotimes (i (length *prog*))
       (spu-ls-store cpu (* 4 i) 4 (aref *prog* i)))

@@ -12,7 +12,7 @@ int main(void)
 	static short frames[256 * 2];
 	int i;
 	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-	if (lps3_sdl3_audio_open() != 0) {
+	if (CTIL_N(sdl3_audio_open)() != 0) {
 		puts("audio open failed");
 		return 1;
 	}
@@ -20,9 +20,9 @@ int main(void)
 		frames[2 * i] = frames[2 * i + 1] = (short)(i * 64);
 	/* 100 periods of 5.33 ms = 533 ms offered, at most ~200 ms (+1 period) kept */
 	for (i = 0; i < 100; i++)
-		lps3_sdl3_audio_push(frames, sizeof frames, 200);
+		CTIL_N(sdl3_audio_push)(frames, sizeof frames, 200);
 	puts("audio ok");
-	lps3_sdl3_audio_close();
+	CTIL_N(sdl3_audio_close)();
 	SDL_Quit();
 	return 0;
 }

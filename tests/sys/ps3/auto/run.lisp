@@ -7,7 +7,7 @@
 ;;;; program's writes stay there). LPS3_AUTO_OUT is a directory receiving
 ;;;; tty.log (everything written with sys_tty_write) and, under fs/, the
 ;;;; files the program created below /app_home and /dev_hdd0 (the sandboxed
-;;;; root, as $LPS3_FS_ROOT is for the unix resolute). LPS3_STEPS bounds
+;;;; root, as $KIT_FS_ROOT is for the unix resolute). LPS3_STEPS bounds
 ;;;; the run.
 (in-package :sys.ps3.loader)
 

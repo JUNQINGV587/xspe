@@ -40,7 +40,7 @@
     (dotimes (i n) (psetq a b b (wrap 64 (+ a b))))
     a))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (say "add32 " (add32 #xFFFFFFFF 2))
   (say "sext " (sext 16 #xFFFE))
   (hex "wrap64 " (wrap 64 (- 0 1)))

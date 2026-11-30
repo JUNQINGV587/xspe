@@ -82,7 +82,7 @@
     (host-write-hex (mem-read 32 (+ +ctl+ 4)) 4)
     (host-newline)))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((r *rsx*))
     (setf (rsx-io-base r) +io+ (rsx-control r) +ctl+ (rsx-label-base r) #x0FF00000)
     (dotimes (i (length *words*))

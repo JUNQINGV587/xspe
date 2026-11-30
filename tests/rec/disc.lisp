@@ -36,7 +36,7 @@
     (setq h (mix h (ppu-ctr cpu)))
     (mix h (ppu-lr cpu))))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let* ((rec (= (arg-char 1) 114))                                    ; "rec"
          (level (let ((c (arg-char 2))) (if (and (>= c 48) (<= c 50)) (- c 48) 0)))   ; "0" .. "2"
          (max (if (= level 0) 10000000 200000000))

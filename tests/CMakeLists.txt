@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# the C prefix of the code ctil emits (ctil --prefix; tests/prefix.cmake)
+set(LPS3_PREFIX kit CACHE STRING "the C prefix of the generated code and the resolutes")
+string(TOUPPER ${LPS3_PREFIX} LPS3_ENV_PREFIX)
+
 # Golden-output tests: run ctil, compare stdout with a .out file.
 # Regenerate a golden file with: cmake -DACCEPT=1 -P tests/golden.cmake ...
 function(ctil_golden name mode input expected)
     add_test(NAME ${name}
         COMMAND ${CMAKE_COMMAND}
-            -DCTIL=$<TARGET_FILE:ctil> -DMODE=${mode} -DINPUT=${input} -DEXPECTED=${expected}
+            -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DMODE=${mode} -DINPUT=${input} -DEXPECTED=${expected}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/golden.cmake)
 endfunction()
 
@@ -19,7 +23,7 @@ foreach(t basic package)
         ${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.out)
     if(LPS3_ECL)
         add_test(NAME eval_${t}_vs_ecl
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL}
                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/eval/${t}.lisp
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/eclcmp.cmake)
     endif()
@@ -30,7 +34,7 @@ include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 function(lps3_ecl_test name)
     if(LPS3_ECL)
         add_test(NAME ${name}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL}
                 "-DINPUT=${ARGN}" -P ${CMAKE_CURRENT_SOURCE_DIR}/eclcmp.cmake)
     endif()
 endfunction()
@@ -49,7 +53,7 @@ endforeach()
 function(lps3_lower_test name)
     if(LPS3_ECL)
         add_test(NAME lower_${name}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
                 -DNAME=${name} "-DINPUT=${ARGN}" -P ${CMAKE_CURRENT_SOURCE_DIR}/lowcmp.cmake)
     endif()
@@ -69,7 +73,7 @@ lps3_lower_test(loader ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_L
 # the HLE's host interfaces in the unix resolute: real files below a sandbox root
 lps3_lower_test(hle ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)
 if(LPS3_ECL)
-    set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "LPS3_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
+    set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "${LPS3_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
 endif()
 lps3_lower_test(sched ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/sched.lisp)

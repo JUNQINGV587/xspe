@@ -16,7 +16,8 @@
   "Host interfaces: ((name ((param type) ...) result-type) ...).")
 
 ;; (define-entry name c-name lambda-list body...): a function the platform
-;; calls; ctil emits it as an extern C function named c-name.
+;; calls; ctil emits it as an extern C function named <prefix>_c-name
+;; (ctil --prefix, default kit: "main" is kit_main).
 (defmacro define-entry (name c-name lambda-list &body body)
   `(progn
      (setq *ctil-entries* (cons (cons ',name ,c-name)

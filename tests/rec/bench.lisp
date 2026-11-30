@@ -67,7 +67,7 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) " same" " DIFFER"))
     (host-newline)))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (bench "alu" *alu*)
   (bench "sum" *sum*)
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)

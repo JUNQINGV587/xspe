@@ -10,7 +10,7 @@
 (defvar *state* (make-gfx))
 (declaim (type gfx *state*))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((a *arena*) (gfx *state*) (cb #xC0FFEE))
     (vka-init a)
     (set-up-state gfx)

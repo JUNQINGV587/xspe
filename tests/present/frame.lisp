@@ -76,7 +76,7 @@
   (host-write-udec x)
   (host-newline))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((r *rsx*))
     (setf (rsx-io-base r) +io+ (rsx-io-size r) #x1000000 (rsx-control r) +control+ (rsx-label-base r) +labels+
           (aref (rsx-display-width r) 0) 64 (aref (rsx-display-height r) 0) 32 (rsx-display-count r) 1)

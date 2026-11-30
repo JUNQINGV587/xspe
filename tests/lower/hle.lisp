@@ -1,5 +1,5 @@
 ;; the HLE's host interfaces lowered to C: the unix resolute (real files below
-;; $LPS3_FS_ROOT, the clock, the console, the log) must print what the CL
+;; $KIT_FS_ROOT, the clock, the console, the log) must print what the CL
 ;; references print. The test cleans up after an earlier run first.
 (in-package :sys.ps3.lv2)
 
@@ -102,7 +102,7 @@
     (say "port close" (call-hle "cellAudio" "cellAudioPortClose" cpu 0))
     (say "quit" (call-hle "cellAudio" "cellAudioQuit" cpu))))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (hle-reset)
   (host-tty-write 0 (lit mem "tty: hi") 7)
   (host-newline)

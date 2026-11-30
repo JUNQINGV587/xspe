@@ -4,19 +4,20 @@
 # reference trace ECL prints: the same calls with the same struct contents.
 # cmake -DCTIL=... -DECL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DLISP="files"
 #       -DTRACEC=tracec.lisp -DEMIT=emit.lisp -DOUT=dir -P trace.cmake
+include(${CMAKE_CURRENT_LIST_DIR}/../../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --eval ${LISP} ${TRACEC}
     OUTPUT_FILE ${OUT}/trace.c ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil (tracec) failed (${rc}): ${err}")
 endif()
-execute_process(COMMAND ${CTIL} --emit ${OUT}/emit.c -R unix,vulkan ${LISP} ${EMIT}
+execute_process(COMMAND ${CTIL} --emit ${OUT}/emit.c -R unix,vulkan ${ctil_prefix} ${LISP} ${EMIT}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
-        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable
+        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}
         -I${RT}/common -I${RT}/unix -I${RT}/vulkan -I${VKINC}
         ${OUT}/emit.c ${OUT}/trace.c ${RT}/unix/unix.c -lm -o ${OUT}/emit
     ERROR_VARIABLE err RESULT_VARIABLE rc)

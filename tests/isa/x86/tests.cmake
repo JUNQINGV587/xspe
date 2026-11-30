@@ -9,7 +9,7 @@ lps3_ecl_test(x86_semall ${LPS3_CORE} ${LPS3_X86} ${x86_t}/semall.lisp)
 # the emitter and decoder lowered to C (as the recompiler uses them), against ECL
 if(LPS3_ECL)
     add_test(NAME lower_x86
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=x86
             "-DINPUT=${LPS3_CORE};${LPS3_X86};${x86_t}/lower.lisp" -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
 endif()

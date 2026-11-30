@@ -5,7 +5,7 @@
  * the instance and the device, the images the RSX surfaces become, a
  * host-visible upload buffer, the frame's command buffer and its
  * submission, and showing an image: blitted to the SDL3 window's swapchain
- * (built with LPS3_HAVE_SDL3, tools/ctil/resolute/sdl3), or to an
+ * (built with CTIL_HAVE_SDL3, tools/ctil/resolute/sdl3), or to an
  * offscreen image that is read back (headless), whose pixels the
  * description can read and dump as a PPM.
  *
@@ -14,8 +14,8 @@
  * and within frames; a frame ends with the shown image blitted out and put
  * back. One frame is in flight: frame_begin waits for the last one.
  *
- * Environment: LPS3_VK_DEVICE=<n> picks a physical device (default: the
- * first discrete GPU); LPS3_PRESENT_DUMP=<dir> writes every headless frame
+ * Environment: KIT_VK_DEVICE=<n> (CTIL_ENV) picks a physical device (default: the
+ * first discrete GPU); KIT_PRESENT_DUMP=<dir> writes every headless frame
  * as <dir>/frame-NNNNN.ppm.
  */
 #include <stdint.h>
@@ -27,11 +27,11 @@
 
 #include "vulkan.h"
 
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 #include "sdl3.h"
 #endif
 
-extern VkDevice lps3_vk_device;    /* vulkan.c: extension commands are looked up through it */
+extern VkDevice CTIL_N(vk_device);    /* vulkan.c: extension commands are looked up through it */
 
 #define MAX_IMAGES 64
 #define UPLOAD_SIZE (16u << 20)
@@ -291,7 +291,7 @@ static int pick_device(void)
 {
 	VkPhysicalDevice pds[16];
 	uint32_t n = 16, i, pick = 0;
-	const char *env = getenv("LPS3_VK_DEVICE");
+	const char *env = getenv(CTIL_ENV("VK_DEVICE"));
 	if (vkEnumeratePhysicalDevices(P.inst, &n, pds) < 0 || n == 0)
 		return -1;
 	if (env) {
@@ -402,11 +402,11 @@ static int make_device(void)
 		return -1;
 	}
 	vkGetDeviceQueue(P.dev, P.family, 0, &P.queue);
-	lps3_vk_device = P.dev;
+	CTIL_N(vk_device) = P.dev;
 	return 0;
 }
 
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 static int make_swapchain(void)
 {
 	VkSurfaceCapabilitiesKHR caps;
@@ -458,7 +458,7 @@ static int make_swapchain(void)
 }
 #endif
 
-int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode)
+int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 {
 	VkApplicationInfo app;
 	VkInstanceCreateInfo ii;
@@ -475,13 +475,13 @@ int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode)
 	memset(&P, 0, sizeof P);
 	P.width = width;
 	P.height = height;
-#ifdef LPS3_HAVE_SDL3
-	if (mode == 1 || (mode == 0 && lps3_sdl3_available())) {
+#ifdef CTIL_HAVE_SDL3
+	if (mode == 1 || (mode == 0 && CTIL_N(sdl3_available)())) {
 		uint32_t n = 0, i;
 		const char *const *se;
-		if (lps3_sdl3_open(width, height))
+		if (CTIL_N(sdl3_open)(width, height))
 			return -2;
-		se = lps3_sdl3_instance_extensions(&n);
+		se = CTIL_N(sdl3_instance_extensions)(&n);
 		for (i = 0; i < n && next < 8; i++)
 			exts[next++] = se[i];
 		P.window = 1;
@@ -494,7 +494,7 @@ int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode)
 #endif
 	memset(&app, 0, sizeof app);
 	app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-	app.pApplicationName = "lisp-ps3";
+	app.pApplicationName = CTIL_NAME;
 	app.apiVersion = VK_API_VERSION_1_3;
 	memset(&ii, 0, sizeof ii);
 	ii.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -508,8 +508,8 @@ int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode)
 	}
 	if (pick_device())
 		return -1;
-#ifdef LPS3_HAVE_SDL3
-	if (P.window && lps3_sdl3_surface(P.inst, &P.surface))
+#ifdef CTIL_HAVE_SDL3
+	if (P.window && CTIL_N(sdl3_surface)(P.inst, &P.surface))
 		return -2;
 #endif
 	if (make_device())
@@ -534,7 +534,7 @@ int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode)
 	if (make_buffer(UPLOAD_SIZE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
 		    &P.up_buf, &P.up_mem, &P.up_ptr))
 		return -1;
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 	if (P.window) {
 		if (make_swapchain())
 			return -1;
@@ -559,7 +559,7 @@ int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode)
 	return 0;
 }
 
-void ctil_host_vkp_close(void)
+void CTIL_N(host_vkp_close)(void)
 {
 	uint32_t i;
 	if (!P.open)
@@ -577,7 +577,7 @@ void ctil_host_vkp_close(void)
 	vkDestroyPipelineLayout(P.dev, P.layout, NULL);
 	vkDestroyFence(P.dev, P.fence, NULL);
 	vkDestroyCommandPool(P.dev, P.pool, NULL);
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 	if (P.window) {
 		vkDestroySemaphore(P.dev, P.acquired, NULL);
 		vkDestroySemaphore(P.dev, P.rendered, NULL);
@@ -585,39 +585,39 @@ void ctil_host_vkp_close(void)
 	}
 #endif
 	vkDestroyDevice(P.dev, NULL);
-	lps3_vk_device = VK_NULL_HANDLE;
-#ifdef LPS3_HAVE_SDL3
+	CTIL_N(vk_device) = VK_NULL_HANDLE;
+#ifdef CTIL_HAVE_SDL3
 	if (P.window) {
 		vkDestroySurfaceKHR(P.inst, P.surface, NULL);
-		lps3_sdl3_close();
+		CTIL_N(sdl3_close)();
 	}
 #endif
 	vkDestroyInstance(P.inst, NULL);
 	memset(&P, 0, sizeof P);
 }
 
-uint64_t ctil_host_vkp_device(void)
+uint64_t CTIL_N(host_vkp_device)(void)
 {
 	return (uint64_t)(uintptr_t)P.dev;
 }
 
-uint64_t ctil_host_vkp_pipeline_layout(void)
+uint64_t CTIL_N(host_vkp_pipeline_layout)(void)
 {
 	return (uint64_t)(uintptr_t)P.layout;
 }
 
-int32_t ctil_host_vkp_poll(void)
+int32_t CTIL_N(host_vkp_poll)(void)
 {
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 	if (P.window)
-		return lps3_sdl3_poll();
+		return CTIL_N(sdl3_poll)();
 #endif
 	return 0;
 }
 
 /* ---- render targets ---------------------------------------------------------------------- */
 
-uint32_t ctil_host_vkp_image(uint32_t width, uint32_t height, uint32_t format)
+uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format)
 {
 	struct target *t;
 	VkCommandBuffer cb;
@@ -641,7 +641,7 @@ uint32_t ctil_host_vkp_image(uint32_t width, uint32_t height, uint32_t format)
 	return ++P.nimg;
 }
 
-uint64_t ctil_host_vkp_image_view(uint32_t image)
+uint64_t CTIL_N(host_vkp_image_view)(uint32_t image)
 {
 	if (image == 0 || image > P.nimg)
 		return 0;
@@ -650,30 +650,30 @@ uint64_t ctil_host_vkp_image_view(uint32_t image)
 
 /* ---- the upload buffer -------------------------------------------------------------------- */
 
-uint64_t ctil_host_vkp_upload_buffer(void)
+uint64_t CTIL_N(host_vkp_upload_buffer)(void)
 {
 	return (uint64_t)(uintptr_t)P.up_buf;
 }
 
-uint32_t ctil_host_vkp_upload_size(void)
+uint32_t CTIL_N(host_vkp_upload_size)(void)
 {
 	return UPLOAD_SIZE;
 }
 
-void ctil_host_vkp_put8(uint32_t offset, uint32_t value)
+void CTIL_N(host_vkp_put8)(uint32_t offset, uint32_t value)
 {
 	if (offset < UPLOAD_SIZE)
 		P.up_ptr[offset] = (uint8_t)value;
 }
 
-void ctil_host_vkp_put16(uint32_t offset, uint32_t value)
+void CTIL_N(host_vkp_put16)(uint32_t offset, uint32_t value)
 {
 	uint16_t v = (uint16_t)value;
 	if (offset + 2 <= UPLOAD_SIZE)
 		memcpy(P.up_ptr + offset, &v, 2);
 }
 
-void ctil_host_vkp_put32(uint32_t offset, uint32_t value)
+void CTIL_N(host_vkp_put32)(uint32_t offset, uint32_t value)
 {
 	if (offset + 4 <= UPLOAD_SIZE)
 		memcpy(P.up_ptr + offset, &value, 4);
@@ -681,7 +681,7 @@ void ctil_host_vkp_put32(uint32_t offset, uint32_t value)
 
 /* ---- frames --------------------------------------------------------------------------------- */
 
-uint64_t ctil_host_vkp_frame_begin(void)
+uint64_t CTIL_N(host_vkp_frame_begin)(void)
 {
 	VkCommandBufferBeginInfo bi;
 	VkMemoryBarrier mb;
@@ -709,7 +709,7 @@ uint64_t ctil_host_vkp_frame_begin(void)
 	return (uint64_t)(uintptr_t)P.cb;
 }
 
-void ctil_host_vkp_pass_barrier(void)
+void CTIL_N(host_vkp_pass_barrier)(void)
 {
 	VkMemoryBarrier mb;
 	if (!P.recording)
@@ -757,27 +757,27 @@ static void clear_black(VkCommandBuffer cb, VkImage dst)
 
 static void dump_frame(void)
 {
-	const char *dir = getenv("LPS3_PRESENT_DUMP");
+	const char *dir = getenv(CTIL_ENV("PRESENT_DUMP"));
 	char path[1024];
 	if (!dir || P.window)
 		return;
 	snprintf(path, sizeof path, "%s/frame-%05u.ppm", dir, P.frames);
-	ctil_host_vkp_dump(path);
+	CTIL_N(host_vkp_dump)(path);
 }
 
-int32_t ctil_host_vkp_frame_end(uint32_t image)
+int32_t CTIL_N(host_vkp_frame_end)(uint32_t image)
 {
 	VkSubmitInfo si;
 	struct target *src = (image && image <= P.nimg && !P.img[image - 1].depth) ? &P.img[image - 1] : NULL;
 	VkResult r;
 	if (!P.open)
 		return -1;
-	ctil_host_vkp_frame_begin();
+	CTIL_N(host_vkp_frame_begin)();
 	memset(&si, 0, sizeof si);
 	si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	si.commandBufferCount = 1;
 	si.pCommandBuffers = &P.cb;
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 	if (P.window) {
 		uint32_t index;
 		VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -852,7 +852,7 @@ int32_t ctil_host_vkp_frame_end(uint32_t image)
 
 /* ---- the shown frame, headless ---------------------------------------------------------------- */
 
-uint32_t ctil_host_vkp_pixel(uint32_t x, uint32_t y)
+uint32_t CTIL_N(host_vkp_pixel)(uint32_t x, uint32_t y)
 {
 	const uint8_t *p;
 	if (!P.read_ptr || x >= P.width || y >= P.height)
@@ -861,7 +861,7 @@ uint32_t ctil_host_vkp_pixel(uint32_t x, uint32_t y)
 	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
-int32_t ctil_host_vkp_dump(const char *path)
+int32_t CTIL_N(host_vkp_dump)(const char *path)
 {
 	FILE *f;
 	uint32_t i;

@@ -23,7 +23,7 @@ lps3_ecl_test(spirv_module ${LPS3_CORE} ${LPS3_SPIRV} ${spv_dir}/module.lisp)
 find_program(LPS3_SPIRV_VAL spirv-val)
 if(LPS3_ECL)
     add_test(NAME spirv_module_val
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DVAL=${LPS3_SPIRV_VAL}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} -DECL=${LPS3_ECL} -DVAL=${LPS3_SPIRV_VAL}
             "-DINPUT=${LPS3_CORE};${LPS3_SPIRV};${spv_dir}/module.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv
             -P ${spv_dir}/modval.cmake)
 endif()

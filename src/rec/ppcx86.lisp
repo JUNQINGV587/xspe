@@ -93,7 +93,7 @@
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (ppu-pc cpu); true when the block must be left (an exception,
 ;; or the instruction went elsewhere than the next one)
-(define-entry rec-step "lps3_rec_step" (cpu)
+(define-entry rec-step "rec_step" (cpu)
   (declare (type ppu cpu))
   (let ((pc (ppu-pc cpu)))
     (ppu-step cpu)

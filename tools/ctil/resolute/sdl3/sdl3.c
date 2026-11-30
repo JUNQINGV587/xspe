@@ -13,27 +13,27 @@
 static SDL_Window *window;
 static int quit;
 
-int lps3_sdl3_available(void)
+int CTIL_N(sdl3_available)(void)
 {
 	return getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL;
 }
 
-int lps3_sdl3_open(uint32_t width, uint32_t height)
+int CTIL_N(sdl3_open)(uint32_t width, uint32_t height)
 {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		SDL_Log("lisp-ps3: SDL_Init: %s", SDL_GetError());
+		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
 		return -1;
 	}
-	window = SDL_CreateWindow("lisp-ps3", (int)width, (int)height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+	window = SDL_CreateWindow(CTIL_NAME, (int)width, (int)height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
 	if (!window) {
-		SDL_Log("lisp-ps3: SDL_CreateWindow: %s", SDL_GetError());
+		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
 		return -1;
 	}
 	quit = 0;
 	return 0;
 }
 
-const char *const *lps3_sdl3_instance_extensions(uint32_t *count)
+const char *const *CTIL_N(sdl3_instance_extensions)(uint32_t *count)
 {
 	Uint32 n = 0;
 	const char *const *e = SDL_Vulkan_GetInstanceExtensions(&n);
@@ -41,16 +41,16 @@ const char *const *lps3_sdl3_instance_extensions(uint32_t *count)
 	return e;
 }
 
-int lps3_sdl3_surface(VkInstance instance, VkSurfaceKHR *surface)
+int CTIL_N(sdl3_surface)(VkInstance instance, VkSurfaceKHR *surface)
 {
 	if (!SDL_Vulkan_CreateSurface(window, instance, NULL, surface)) {
-		SDL_Log("lisp-ps3: SDL_Vulkan_CreateSurface: %s", SDL_GetError());
+		SDL_Log(CTIL_NAME ": SDL_Vulkan_CreateSurface: %s", SDL_GetError());
 		return -1;
 	}
 	return 0;
 }
 
-int lps3_sdl3_poll(void)
+int CTIL_N(sdl3_poll)(void)
 {
 	SDL_Event e;
 	while (SDL_PollEvent(&e))
@@ -59,7 +59,7 @@ int lps3_sdl3_poll(void)
 	return quit;
 }
 
-void lps3_sdl3_close(void)
+void CTIL_N(sdl3_close)(void)
 {
 	if (window)
 		SDL_DestroyWindow(window);
@@ -71,13 +71,13 @@ void lps3_sdl3_close(void)
 
 static SDL_AudioStream *audio;
 
-int lps3_sdl3_audio_open(void)
+int CTIL_N(sdl3_audio_open)(void)
 {
 	SDL_AudioSpec spec;
 	if (audio)
 		return 0;
 	if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-		SDL_Log("lisp-ps3: SDL audio: %s", SDL_GetError());
+		SDL_Log(CTIL_NAME ": SDL audio: %s", SDL_GetError());
 		return -1;
 	}
 	spec.format = SDL_AUDIO_S16LE;
@@ -85,14 +85,14 @@ int lps3_sdl3_audio_open(void)
 	spec.freq = 48000;
 	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
 	if (!audio) {
-		SDL_Log("lisp-ps3: SDL_OpenAudioDeviceStream: %s", SDL_GetError());
+		SDL_Log(CTIL_NAME ": SDL_OpenAudioDeviceStream: %s", SDL_GetError());
 		return -1;
 	}
 	SDL_ResumeAudioStreamDevice(audio);
 	return 0;
 }
 
-void lps3_sdl3_audio_push(const void *frames, uint32_t n, uint32_t max_ms)
+void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms)
 {
 	/* 48000 frames of 4 bytes a second */
 	if (!audio || SDL_GetAudioStreamQueued(audio) > (int)(max_ms * 192))
@@ -100,7 +100,7 @@ void lps3_sdl3_audio_push(const void *frames, uint32_t n, uint32_t max_ms)
 	SDL_PutAudioStreamData(audio, frames, (int)n);
 }
 
-void lps3_sdl3_audio_close(void)
+void CTIL_N(sdl3_audio_close)(void)
 {
 	if (audio) {
 		SDL_DestroyAudioStream(audio);

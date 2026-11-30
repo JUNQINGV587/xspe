@@ -8,7 +8,7 @@
 (defvar *insn* (make-x86-insn))
 (declaim (type x86-insn *insn*))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (let ((p 0))
     ;; add rax, rcx; vpaddd ymm0, ymm1, ymm2; lzcnt rax, rcx; add [r12 + 4*r13 + 0x1000], rcx; mov r8, imm64
     (setq p (x86-emit *code* p (x86-form-index add.r/m64.r64) 1 0 0 0))

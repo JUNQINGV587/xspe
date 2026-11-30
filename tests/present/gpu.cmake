@@ -5,14 +5,15 @@
 # a converter is installed). Prints "SKIP: ..." when there is no device.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files"
 #       -DEXPECTED=gpu.out -DOUT=dir -P gpu.cmake
+include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
-execute_process(COMMAND ${CTIL} --emit ${OUT}/present.c -R unix,vulkan ${INPUT}
+execute_process(COMMAND ${CTIL} --emit ${OUT}/present.c -R unix,vulkan ${ctil_prefix} ${INPUT}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 set(flags -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter
-    -Wno-unused-function -Wno-unused-but-set-variable)
+    -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix})
 execute_process(COMMAND ${CC} ${flags} -I${RT}/common -I${RT}/unix -I${RT}/vulkan -I${VKINC}
         ${OUT}/present.c ${RT}/unix/unix.c ${RT}/vulkan/vulkan.c ${RT}/vulkan/present.c ${VKLIB} -lm
         -o ${OUT}/present

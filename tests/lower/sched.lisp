@@ -5,7 +5,7 @@
 (defvar *cpu* (make-ppu))
 (declaim (type ppu *cpu*))
 
-(define-entry main "lps3_main" ()
+(define-entry main "main" ()
   (run-program-a *cpu*)
   (run-program-b *cpu*)
   (run-program-c *cpu*))

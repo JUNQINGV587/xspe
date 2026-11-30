@@ -4,6 +4,7 @@
 # cmake -DCTIL=... -DECL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -P lowcmp.cmake
 # INPUT entries ending in .c are compiled with the generated C, those ending
 # in .h force-included into it (test-only host functions); the rest is Lisp.
+include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 set(ecl_args)
 set(lisp)
@@ -18,13 +19,13 @@ foreach(f ${INPUT})
         list(APPEND ecl_args --load ${f})
     endif()
 endforeach()
-execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${lisp}
+execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${ctil_prefix} ${lisp}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
-        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable
+        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}
         -I${RT}/common -I${RT}/unix ${OUT}/${NAME}.c ${RT}/unix/unix.c ${extra_c} -lm -o ${OUT}/${NAME}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

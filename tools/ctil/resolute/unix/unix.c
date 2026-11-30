@@ -15,25 +15,25 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "ps3rt.h"
+#include "ctilrt.h"
 #include "unix.h"
 
-uint8_t *lps3_mem;
+uint8_t *CTIL_N(mem);
 
-void lps3_trap(const char *what, const char *where)
+void CTIL_N(trap)(const char *what, const char *where)
 {
 	fflush(stdout);
-	fprintf(stderr, "lisp-ps3: trap: %s at %s\n", what, where);
+	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", what, where);
 	abort();
 }
 
-void ctil_host_write_string(const char *s) { fputs(s, stdout); }
-void ctil_host_write_dec(int64_t x) { printf("%" PRId64, x); }
-void ctil_host_write_udec(uint64_t x) { printf("%" PRIu64, x); }
-void ctil_host_write_hex(uint64_t x, uint8_t digits) { printf("%0*" PRIX64, (int)digits, x); }
-void ctil_host_newline(void) { putchar('\n'); }
+void CTIL_N(host_write_string)(const char *s) { fputs(s, stdout); }
+void CTIL_N(host_write_dec)(int64_t x) { printf("%" PRId64, x); }
+void CTIL_N(host_write_udec)(uint64_t x) { printf("%" PRIu64, x); }
+void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits) { printf("%0*" PRIX64, (int)digits, x); }
+void CTIL_N(host_newline)(void) { putchar('\n'); }
 
-uint64_t ctil_host_timebase(void)
+uint64_t CTIL_N(host_timebase)(void)
 {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -41,12 +41,12 @@ uint64_t ctil_host_timebase(void)
 	return (uint64_t)ts.tv_sec * 79800000u + (uint64_t)ts.tv_nsec * 798u / 10000u;
 }
 
-/* ---- the loader's host files (src/sys/ps3/loader/hosts.lisp) ---- */
+/* ---- host files (src/lib/hosts.lisp) ---- */
 
 #define HOST_FILE_MAX 16
 static int host_fd[HOST_FILE_MAX] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-static int lps3_argc;
-static char **lps3_argv;
+static int CTIL_N(argc);
+static char **CTIL_N(argv);
 
 /* the LEN guest bytes at EA as a NUL-terminated string in BUF; 0 if too long */
 static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
@@ -55,12 +55,12 @@ static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
 	if (len >= size)
 		return NULL;
 	for (i = 0; i < len; i++)
-		buf[i] = (char)lps3_mem[(uint32_t)(ea + i)];
+		buf[i] = (char)CTIL_N(mem)[(uint32_t)(ea + i)];
 	buf[len] = 0;
 	return buf;
 }
 
-int32_t ctil_host_file_open(uint32_t path, uint32_t len)
+int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 {
 	char name[4096];
 	int h, fd;
@@ -79,7 +79,7 @@ int32_t ctil_host_file_open(uint32_t path, uint32_t len)
 
 static int host_file_fd(uint32_t h) { return h < HOST_FILE_MAX ? host_fd[h] : -1; }
 
-int64_t ctil_host_file_size(uint32_t h)
+int64_t CTIL_N(host_file_size)(uint32_t h)
 {
 	struct stat st;
 	int fd = host_file_fd(h);
@@ -90,7 +90,7 @@ int64_t ctil_host_file_size(uint32_t h)
 	return (int64_t)st.st_size;
 }
 
-int64_t ctil_host_file_read(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
+int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
 {
 	int fd = host_file_fd(h);
 	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
@@ -99,7 +99,7 @@ int64_t ctil_host_file_read(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
 	if (n > room)
 		n = (uint32_t)room;
 	while (done < n) {
-		ssize_t k = pread(fd, lps3_mem + ea + done, (size_t)(n - done), (off_t)(off + done));
+		ssize_t k = pread(fd, CTIL_N(mem) + ea + done, (size_t)(n - done), (off_t)(off + done));
 		if (k < 0)
 			return -5;
 		if (k == 0)
@@ -109,7 +109,7 @@ int64_t ctil_host_file_read(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
 	return (int64_t)done;
 }
 
-int32_t ctil_host_file_close(uint32_t h)
+int32_t CTIL_N(host_file_close)(uint32_t h)
 {
 	int fd = host_file_fd(h);
 	if (fd < 0)
@@ -119,22 +119,22 @@ int32_t ctil_host_file_close(uint32_t h)
 	return 0;
 }
 
-void ctil_host_write_bytes(uint32_t ea, uint32_t len)
+void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	for (i = 0; i < len; i++)
-		putchar(lps3_mem[(uint32_t)(ea + i)]);
+		putchar(CTIL_N(mem)[(uint32_t)(ea + i)]);
 }
 
-int32_t ctil_host_arg(uint32_t i, uint32_t ea, uint32_t max)
+int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 {
 	size_t n;
-	if ((int64_t)i + 1 >= lps3_argc)
+	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -1;
-	n = strlen(lps3_argv[i + 1]);
+	n = strlen(CTIL_N(argv)[i + 1]);
 	if (n > max)
 		n = max;
-	memcpy(lps3_mem + ea, lps3_argv[i + 1], n);
+	memcpy(CTIL_N(mem) + ea, CTIL_N(argv)[i + 1], n);
 	return (int32_t)n;
 }
 
@@ -148,19 +148,21 @@ static int32_t put_hex_key(const char *s, uint32_t ea)
 		unsigned v;
 		if (sscanf(s + 2 * i, "%2x", &v) != 1)
 			return -1;
-		lps3_mem[(uint32_t)(ea + i)] = (uint8_t)v;
+		CTIL_N(mem)[(uint32_t)(ea + i)] = (uint8_t)v;
 	}
 	return 0;
 }
 
-/* the disc key: LPS3_DISC_KEY, 32 hex digits (the contents of a .dkey) */
-int32_t ctil_host_disc_key(uint32_t ea) { return put_hex_key(getenv("LPS3_DISC_KEY"), ea); }
+/* ---- the PS3 loader's host interfaces (src/sys/ps3/loader/hosts.lisp) ---- */
 
-/* an NPDRM license: $LPS3_RAP_DIR/<content id>.rap, else LPS3_KLICENSEE
+/* the disc key: $KIT_DISC_KEY, 32 hex digits (the contents of a .dkey) */
+int32_t CTIL_N(host_disc_key)(uint32_t ea) { return put_hex_key(getenv(CTIL_ENV("DISC_KEY")), ea); }
+
+/* an NPDRM license: $KIT_RAP_DIR/<content id>.rap, else $KIT_KLICENSEE
  * (32 hex digits) */
-int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea)
+int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea)
 {
-	const char *dir = getenv("LPS3_RAP_DIR");
+	const char *dir = getenv(CTIL_ENV("RAP_DIR"));
 	char id[49], path[4096];
 	if (dir && guest_string(cid, 48, id, sizeof id)) {
 		FILE *f;
@@ -171,17 +173,17 @@ int32_t ctil_host_npdrm_license(uint32_t cid, uint32_t ea)
 			size_t k = fread(rap, 1, 16, f);
 			fclose(f);
 			if (k == 16) {
-				memcpy(lps3_mem + ea, rap, 16);
+				memcpy(CTIL_N(mem) + ea, rap, 16);
 				return 1;
 			}
 		}
 	}
-	return put_hex_key(getenv("LPS3_KLICENSEE"), ea) == 0 ? 2 : -1;
+	return put_hex_key(getenv(CTIL_ENV("KLICENSEE")), ea) == 0 ? 2 : -1;
 }
 
-/* ---- the HLE firmware (src/sys/ps3/lv2/hosts.lisp, fsdir.lisp, audio.lisp) ---- */
+/* ---- the host interfaces of src/sys/ps3/lv2 (hosts.lisp, fsdir.lisp, audio.lisp) ---- */
 
-void ctil_host_hle_log(uint32_t what, const char *module, const char *name, uint32_t id)
+void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id)
 {
 	switch (what) {
 	case 0: printf("hle: unknown NID %s 0x%08" PRIX32 "\n", module, id); break;
@@ -191,17 +193,17 @@ void ctil_host_hle_log(uint32_t what, const char *module, const char *name, uint
 	}
 }
 
-uint32_t ctil_host_tty_write(uint32_t ch, uint32_t ea, uint32_t len)
+uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	(void)ch;
 	for (i = 0; i < len; i++)
-		putchar(lps3_mem[(uint32_t)(ea + i)]);
+		putchar(CTIL_N(mem)[(uint32_t)(ea + i)]);
 	return len;
 }
 
 /* clock 0: monotonic microseconds since the first query; 1: since the epoch */
-uint64_t ctil_host_time_usec(uint32_t clock)
+uint64_t CTIL_N(host_time_usec)(uint32_t clock)
 {
 	static uint64_t start;
 	static int started;
@@ -221,7 +223,7 @@ uint64_t ctil_host_time_usec(uint32_t clock)
 }
 
 /* the run loop stops on *hle-stop*; the line matches the reference */
-void ctil_host_process_exit(int32_t status)
+void CTIL_N(host_process_exit)(int32_t status)
 {
 	printf("process exit %" PRId32 "\n", status);
 	fflush(stdout);
@@ -229,7 +231,7 @@ void ctil_host_process_exit(int32_t status)
 
 /* no input devices here (the sdl3 resolute has them): pad 0 is connected,
  * nothing pressed */
-uint64_t ctil_host_pad_state(uint32_t port) { return port == 0 ? (uint64_t)1 << 32 : 0; }
+uint64_t CTIL_N(host_pad_state)(uint32_t port) { return port == 0 ? (uint64_t)1 << 32 : 0; }
 
 /* -- the guest file system -- */
 
@@ -254,10 +256,10 @@ static int fs_error(int e)
 static const char *fs_root(void)
 {
 	static int made;
-	const char *root = getenv("LPS3_FS_ROOT");
+	const char *root = getenv(CTIL_ENV("FS_ROOT"));
 	char p[4096];
 	if (!root || !*root)
-		root = "lps3-fs";
+		root = CTIL_NAME "-fs";
 	if (!made) {
 		static const char *mounts[] = {"/dev_hdd0", "/dev_hdd1", "/dev_usb000", "/dev_bdvd", "/app_home"};
 		unsigned i;
@@ -276,7 +278,7 @@ static const char *fs_root(void)
 static char *fs_path(uint32_t ea, uint32_t len, char *buf, size_t size)
 {
 	char g[1024];
-	const char *bdvd = getenv("LPS3_BDVD"), *home = getenv("LPS3_APP_HOME");
+	const char *bdvd = getenv(CTIL_ENV("BDVD")), *home = getenv(CTIL_ENV("APP_HOME"));
 	int n;
 	if (!guest_string(ea, len, g, sizeof g))
 		return NULL;
@@ -296,7 +298,7 @@ static uint32_t fs_fd_flags[FS_MAX];
 
 static int fs_handle(uint32_t h) { return h < FS_MAX && fs_fd_used[h] ? fs_fd[h] : -1; }
 
-int32_t ctil_host_fs_open(uint32_t path, uint32_t len, uint32_t flags)
+int32_t CTIL_N(host_fs_open)(uint32_t path, uint32_t len, uint32_t flags)
 {
 	char p[4096];
 	struct stat st;
@@ -327,7 +329,7 @@ int32_t ctil_host_fs_open(uint32_t path, uint32_t len, uint32_t flags)
 	return h;
 }
 
-int32_t ctil_host_fs_close(uint32_t h)
+int32_t CTIL_N(host_fs_close)(uint32_t h)
 {
 	int fd = fs_handle(h);
 	if (fd < 0)
@@ -337,7 +339,7 @@ int32_t ctil_host_fs_close(uint32_t h)
 	return 0;
 }
 
-int64_t ctil_host_fs_read(uint32_t h, uint32_t ea, uint64_t n)
+int64_t CTIL_N(host_fs_read)(uint32_t h, uint32_t ea, uint64_t n)
 {
 	int fd = fs_handle(h);
 	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
@@ -346,7 +348,7 @@ int64_t ctil_host_fs_read(uint32_t h, uint32_t ea, uint64_t n)
 	if (n > room)
 		n = room;
 	while (done < n) {
-		ssize_t k = read(fd, lps3_mem + ea + done, (size_t)(n - done));
+		ssize_t k = read(fd, CTIL_N(mem) + ea + done, (size_t)(n - done));
 		if (k < 0)
 			return FS_EIO;
 		if (k == 0)
@@ -356,7 +358,7 @@ int64_t ctil_host_fs_read(uint32_t h, uint32_t ea, uint64_t n)
 	return (int64_t)done;
 }
 
-int64_t ctil_host_fs_write(uint32_t h, uint32_t ea, uint64_t n)
+int64_t CTIL_N(host_fs_write)(uint32_t h, uint32_t ea, uint64_t n)
 {
 	int fd = fs_handle(h);
 	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
@@ -365,7 +367,7 @@ int64_t ctil_host_fs_write(uint32_t h, uint32_t ea, uint64_t n)
 	if (n > room)
 		n = room;
 	while (done < n) {
-		ssize_t k = write(fd, lps3_mem + ea + done, (size_t)(n - done));
+		ssize_t k = write(fd, CTIL_N(mem) + ea + done, (size_t)(n - done));
 		if (k <= 0)
 			return FS_EIO;
 		done += (uint64_t)k;
@@ -373,7 +375,7 @@ int64_t ctil_host_fs_write(uint32_t h, uint32_t ea, uint64_t n)
 	return (int64_t)done;
 }
 
-int64_t ctil_host_fs_seek(uint32_t h, int64_t off, uint32_t whence)
+int64_t CTIL_N(host_fs_seek)(uint32_t h, int64_t off, uint32_t whence)
 {
 	int fd = fs_handle(h);
 	off_t r;
@@ -383,7 +385,7 @@ int64_t ctil_host_fs_seek(uint32_t h, int64_t off, uint32_t whence)
 	return r < 0 ? FS_EINVAL : (int64_t)r;
 }
 
-int64_t ctil_host_fs_size(uint32_t h)
+int64_t CTIL_N(host_fs_size)(uint32_t h)
 {
 	int fd = fs_handle(h);
 	struct stat st;
@@ -392,7 +394,7 @@ int64_t ctil_host_fs_size(uint32_t h)
 	return fstat(fd, &st) == 0 ? (int64_t)st.st_size : FS_EIO;
 }
 
-int64_t ctil_host_fs_stat(uint32_t path, uint32_t len)
+int64_t CTIL_N(host_fs_stat)(uint32_t path, uint32_t len)
 {
 	char p[4096];
 	struct stat st;
@@ -403,7 +405,7 @@ int64_t ctil_host_fs_stat(uint32_t path, uint32_t len)
 	return S_ISDIR(st.st_mode) ? FS_EISDIR : (int64_t)st.st_size;
 }
 
-int32_t ctil_host_fs_mkdir(uint32_t path, uint32_t len)
+int32_t CTIL_N(host_fs_mkdir)(uint32_t path, uint32_t len)
 {
 	char p[4096];
 	if (!fs_path(path, len, p, sizeof p))
@@ -411,7 +413,7 @@ int32_t ctil_host_fs_mkdir(uint32_t path, uint32_t len)
 	return mkdir(p, 0777) == 0 ? 0 : fs_error(errno);
 }
 
-int32_t ctil_host_fs_unlink(uint32_t path, uint32_t len)
+int32_t CTIL_N(host_fs_unlink)(uint32_t path, uint32_t len)
 {
 	char p[4096];
 	struct stat st;
@@ -424,7 +426,7 @@ int32_t ctil_host_fs_unlink(uint32_t path, uint32_t len)
 	return unlink(p) == 0 ? 0 : fs_error(errno);
 }
 
-int32_t ctil_host_fs_rmdir(uint32_t path, uint32_t len)
+int32_t CTIL_N(host_fs_rmdir)(uint32_t path, uint32_t len)
 {
 	char p[4096];
 	struct stat st;
@@ -439,7 +441,7 @@ int32_t ctil_host_fs_rmdir(uint32_t path, uint32_t len)
 	return errno == EEXIST ? FS_ENOTEMPTY : fs_error(errno);   /* POSIX allows either */
 }
 
-int32_t ctil_host_fs_rename(uint32_t from, uint32_t flen, uint32_t to, uint32_t tlen)
+int32_t CTIL_N(host_fs_rename)(uint32_t from, uint32_t flen, uint32_t to, uint32_t tlen)
 {
 	char f[4096], t[4096];
 	if (!fs_path(from, flen, f, sizeof f) || !fs_path(to, tlen, t, sizeof t))
@@ -455,7 +457,7 @@ static int fs_name_cmp(const void *a, const void *b)
 }
 
 /* entry INDEX of the directory, sorted by name, without . and .. */
-int32_t ctil_host_fs_dirent(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
+int32_t CTIL_N(host_fs_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
 {
 	char p[4096], q[4096];
 	char **names = NULL;
@@ -492,7 +494,7 @@ int32_t ctil_host_fs_dirent(uint32_t path, uint32_t len, uint32_t index, uint32_
 		size_t k = strlen(names[index]);
 		if (k > max)
 			k = max;
-		memcpy(lps3_mem + name, names[index], k);
+		memcpy(CTIL_N(mem) + name, names[index], k);
 		snprintf(q, sizeof q, "%s/%s", p, names[index]);
 		r = (int32_t)k + (stat(q, &st) == 0 && S_ISDIR(st.st_mode) ? 0x10000 : 0);
 	}
@@ -502,7 +504,7 @@ int32_t ctil_host_fs_dirent(uint32_t path, uint32_t len, uint32_t index, uint32_
 	return r;
 }
 
-int64_t ctil_host_fs_mtime(uint32_t path, uint32_t len)
+int64_t CTIL_N(host_fs_mtime)(uint32_t path, uint32_t len)
 {
 	char p[4096];
 	struct stat st;
@@ -511,7 +513,7 @@ int64_t ctil_host_fs_mtime(uint32_t path, uint32_t len)
 	return stat(p, &st) == 0 ? (int64_t)st.st_mtime : fs_error(errno);
 }
 
-int32_t ctil_host_fs_ftruncate(uint32_t h, uint64_t size)
+int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size)
 {
 	int fd = fs_handle(h);
 	if (fd < 0 || (fs_fd_flags[h] & 3) == 0)
@@ -520,11 +522,11 @@ int32_t ctil_host_fs_ftruncate(uint32_t h, uint64_t size)
 }
 
 /* -- audio: the ports' blocks are mixed to stereo 48 kHz s16le, then
- * written raw to $LPS3_AUDIO_OUT when it is set; otherwise played through
- * SDL3 (built with LPS3_HAVE_SDL3, tools/ctil/resolute/sdl3), or dropped.
- * $LPS3_AUDIO=none drops it even with SDL3. -- */
+ * written raw to $KIT_AUDIO_OUT when it is set; otherwise played through
+ * SDL3 (built with CTIL_HAVE_SDL3, tools/ctil/resolute/sdl3), or dropped.
+ * $KIT_AUDIO=none drops it even with SDL3. -- */
 
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 #include "sdl3.h"
 #define AUDIO_MAX_QUEUED_MS 200 /* the emulator may run ahead of real time */
 #endif
@@ -536,15 +538,15 @@ static int audio_sdl;
 
 static void audio_open(void)
 {
-	const char *path = getenv("LPS3_AUDIO_OUT"), *mode = getenv("LPS3_AUDIO");
+	const char *path = getenv(CTIL_ENV("AUDIO_OUT")), *mode = getenv(CTIL_ENV("AUDIO"));
 	audio_opened = 1;
 	if (path && *path) {
 		audio_out = fopen(path, "wb");
 		return;
 	}
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 	if (!(mode && !strcmp(mode, "none")))
-		audio_sdl = lps3_sdl3_audio_open() == 0;
+		audio_sdl = CTIL_N(sdl3_audio_open)() == 0;
 #else
 	(void)mode;
 #endif
@@ -552,13 +554,13 @@ static void audio_open(void)
 
 static float audio_sample(uint32_t ea)
 {
-	uint32_t u = ctil_host_mem_read32(ea);
+	uint32_t u = CTIL_N(host_mem_read32)(ea);
 	float f;
 	memcpy(&f, &u, sizeof f);
 	return f;
 }
 
-void ctil_host_audio_block(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level)
+void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level)
 {
 	float lv;
 	uint32_t i;
@@ -586,7 +588,7 @@ void ctil_host_audio_block(uint32_t port, uint32_t ea, uint32_t channels, uint32
 	}
 }
 
-void ctil_host_audio_period(uint64_t counter)
+void CTIL_N(host_audio_period)(uint64_t counter)
 {
 	unsigned char out[256 * 4];
 	int i, c;
@@ -605,9 +607,9 @@ void ctil_host_audio_period(uint64_t counter)
 		fwrite(out, 1, sizeof out, audio_out);
 		fflush(audio_out);
 	}
-#ifdef LPS3_HAVE_SDL3
+#ifdef CTIL_HAVE_SDL3
 	if (audio_sdl)
-		lps3_sdl3_audio_push(out, sizeof out, AUDIO_MAX_QUEUED_MS);
+		CTIL_N(sdl3_audio_push)(out, sizeof out, AUDIO_MAX_QUEUED_MS);
 #endif
 }
 
@@ -619,17 +621,17 @@ void ctil_host_audio_period(uint64_t counter)
 static uint8_t *code_base;
 static size_t code_used, code_page;
 
-void ctil_host_code_reset(void) { code_used = 0; }
+void CTIL_N(host_code_reset)(void) { code_used = 0; }
 
 /* copy LEN bytes into the region at a 16-byte boundary: the pages written
  * are made read-write for the copy and read-execute after (W^X) */
-uint32_t ctil_host_code_commit(const uint8_t *buf, uint32_t len)
+uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len)
 {
 	size_t at = code_used, lo, hi;
 	if (!code_base) {
 		void *m = mmap(NULL, CODE_SIZE, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANON, -1, 0);
 		if (m == MAP_FAILED)
-			lps3_trap("mmap of the code cache failed", "ctil_host_code_commit");
+			CTIL_N(trap)("mmap of the code cache failed", "CTIL_N(host_code_commit)");
 		code_base = m;
 		code_page = (size_t)sysconf(_SC_PAGESIZE);
 	}
@@ -638,37 +640,37 @@ uint32_t ctil_host_code_commit(const uint8_t *buf, uint32_t len)
 	lo = at / code_page * code_page;
 	hi = (at + len + code_page - 1) / code_page * code_page;
 	if (mprotect(code_base + lo, hi - lo, PROT_READ | PROT_WRITE) != 0)
-		lps3_trap("mprotect of the code cache (rw) failed", "ctil_host_code_commit");
+		CTIL_N(trap)("mprotect of the code cache (rw) failed", "CTIL_N(host_code_commit)");
 	memcpy(code_base + at, buf, len);
 	if (mprotect(code_base + lo, hi - lo, PROT_READ | PROT_EXEC) != 0)
-		lps3_trap("mprotect of the code cache (rx) failed", "ctil_host_code_commit");
+		CTIL_N(trap)("mprotect of the code cache (rx) failed", "CTIL_N(host_code_commit)");
 	code_used = (at + len + 15) & ~(size_t)15;
 	return (uint32_t)at;
 }
 
 /* a block: uint32_t block(ppu *cpu, uint8_t *mem) -> instructions run */
-uint32_t ctil_host_code_run(uint32_t entry, void *cpu)
+uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 {
 	uint32_t (*fn)(void *, uint8_t *);
 	void *p = code_base + entry;
 	memcpy(&fn, &p, sizeof fn);
-	return fn(cpu, lps3_mem);
+	return fn(cpu, CTIL_N(mem));
 }
 
-/* the entry the description defines with (define-entry ... "lps3_main" ...) */
-void lps3_main(void);
+/* the entry the description defines with (define-entry ... "main" ...) */
+void CTIL_N(main)(void);
 
 int main(int argc, char **argv)
 {
 	void *m = mmap(NULL, (size_t)1 << 32, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 	if (m == MAP_FAILED) {
-		perror("lisp-ps3: mmap of guest memory");
+		perror(CTIL_NAME ": mmap of guest memory");
 		return 1;
 	}
-	lps3_mem = m;
-	lps3_argc = argc;
-	lps3_argv = argv;
-	lps3_main();
+	CTIL_N(mem) = m;
+	CTIL_N(argc) = argc;
+	CTIL_N(argv) = argv;
+	CTIL_N(main)();
 	fflush(stdout);
 	return 0;
 }
