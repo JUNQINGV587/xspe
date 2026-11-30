@@ -20,7 +20,7 @@ loaded by `src/rec/files.cmake` for a build with that guest and host) is
 guest-neutral. A guest
 provides `rec-native`, `rec-ends-block-p`, `rec-hook-p`, `rec-fetch` (its
 instruction word), `rec-gpr-off`, `rec-pc-off`, `rec-npc-off` (offsets in its
-state struct) and `rec-step-address` (its one-instruction interpreter entry,
+state struct) and `rec-step-address` (its one-instruction interpreter entry for an instruction word,
 which returns true when the block must be left), and declares
 `host-code-run` with its state type (the C takes a `void *`).
 
@@ -117,14 +117,20 @@ entry:  push the SysV callee-saved registers the block uses; [sub rsp, 8]
 The stack stays 16-byte aligned for calls. An instruction without native code
 becomes an **interpreter call**: the aliases written so far are stored, `pc`
 is set, `r9` and `r10` are pushed (SysV: they, `r11` and all of `xmm` are
-caller-saved), `rec_step` is called, `r9`/`r10` popped. `rec_step` runs
-`ppu-step` and returns true when the block must be left (an exception, or the
+caller-saved), and the instruction's own interpreter entry is called with
+the state and the instruction word (`rec_step_<index>`, one per PPU
+instruction, made by `define-ppu-steps`; `rec-step-address` picks it at
+translation time). It does what `ppu-step` does with the decoding done
+already, and returns true when the block must be left (an exception, or the
 instruction went elsewhere than the next one): the block then returns with
 that instruction counted. Otherwise the aliases are reloaded, since the
-interpreter may have written any guest register.
+interpreter may have written any guest register. A direct call per
+instruction is one the host predicts: going through `ppu-step`'s decoding
+switch (an indirect jump) made GTA SA 1.5 times slower (118 against 178 M
+instructions/s).
 
-Struct offsets and the address of `rec_step` are host facts only the lowered C
-knows: `(slot-offset ppu gpr)` and `(entry-address rec-step)`
+Struct offsets and the addresses of the step entries are host facts only the lowered C
+knows: `(slot-offset ppu gpr)` and `(entry-address rec-step/add)`
 (`src/core/native.lisp`) lower to `offsetof()` and to the entry's address; a
 Lisp running the description, which runs no machine code, gets 0.
 
@@ -206,8 +212,6 @@ scheduler's loop.
 * instructions with several results (update forms, CR0 with `rc = 1`,
   XER.CA), compares into CR fields;
 * rotates and masks, shifts, high multiplies, divisions (isel.md);
-* interpreter calls straight to the instruction's semantics function instead
-  of `ppu-step` (no second decode), and writing back only the aliases the
-  instruction reads;
+* writing back only the aliases an interpreted instruction reads;
 * invalidation on guest code writes (`icbi`, stores into translated pages);
 * the vector aliases (`xmm1`–`xmm15`) for FPR/VMX plans.

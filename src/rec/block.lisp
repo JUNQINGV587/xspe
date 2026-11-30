@@ -73,7 +73,7 @@
           (rec-begin-insn)
           (if (rec-native insn t)
               (setq *rec-native* (+ *rec-native* 1))
-              (progn (rec-emit-fallback at i)
+              (progn (rec-emit-fallback at i insn)
                      (setq *rec-fallback* (+ *rec-fallback* 1))))))
       (rec-emit-end (wrap 64 (+ pc (* 4 n))) n)
       (let ((at (host-code-commit *rec-code* *rec-pos*)))

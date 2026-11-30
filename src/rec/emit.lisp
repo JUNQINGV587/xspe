@@ -8,9 +8,10 @@
 ;;;; or x86-emit-mem (src/isa/x86/enc.lisp), from the forms' encodings.
 ;;;;
 ;;;; What the guest provides (its pair glue, ppcx86.lisp): (rec-gpr-off g), (rec-pc-off),
-;;;; (rec-npc-off): offsets in its state struct; (rec-step-address): its
-;;;; one-instruction interpreter entry, which takes the state and returns
-;;;; true when the block must be left.
+;;;; (rec-npc-off): offsets in its state struct; (rec-step-address insn): its
+;;;; one-instruction interpreter entry for the instruction word INSN, which
+;;;; takes the state and the word and returns true when the block must be
+;;;; left.
 ;;;;
 ;;;; A block is a function uint32_t block(state *cpu, uint8_t *mem):
 ;;;;
@@ -249,18 +250,20 @@
   (rec-x86 (x86-form-index 'mov.r32.imm32) 0 0 0 n)
   (rec-emit-epilogue))
 
-(defun rec-emit-fallback (pc i)
-  "guest instruction I of the block (at PC) through the interpreter: the
-   state is made exact, then the guest's step entry runs it; a nonzero result (it
-   branched or raised an exception) leaves the block with I + 1 run"
-  (declare (type u64 pc) (type u32 i))
+(defun rec-emit-fallback (pc i insn)
+  "guest instruction I of the block (at PC, the word INSN) through the
+   interpreter: the state is made exact, then the guest's step entry for
+   INSN runs it; a nonzero result (it branched or raised an exception)
+   leaves the block with I + 1 run"
+  (declare (type u64 pc) (type u32 i insn))
   (rec-flush-dirty)
   (rec-store-u64 (rec-pc-off) pc)
   ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
   (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :membase) 0 0)
   (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :context) 0 0)
-  (rec-mov 7 (rec-reg :context))
-  (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 (rec-step-address))
+  (rec-mov 7 (rec-reg :context))                                  ; rdi: the state
+  (rec-x86 (x86-form-index 'mov.r32.imm32) 0 6 0 insn)             ; esi: the instruction word
+  (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 (rec-step-address insn))
   (rec-x86 (x86-form-index 'call.r/m64) 0 0 0 0)
   (rec-x86 (x86-form-index 'pop.r64) 0 (rec-reg :context) 0 0)
   (rec-x86 (x86-form-index 'pop.r64) 0 (rec-reg :membase) 0 0)

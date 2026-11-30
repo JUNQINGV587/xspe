@@ -102,7 +102,7 @@
     (show "entry" (decoded entry p))
     (rec-native (enc 'add :rt 3 :ra 4 :rb 5) t)
     (setq p *rec-pos*)
-    (rec-emit-fallback #x10004 1)
+    (rec-emit-fallback #x10004 1 (enc 'subf :rt 3 :ra 4 :rb 5))
     (show "fallback" (decoded p *rec-pos*))
     (setq p *rec-pos*)
     (rec-emit-end #x10008 2)

@@ -88,16 +88,44 @@
 
 (defun rec-pc-off () (slot-offset ppu pc))
 (defun rec-npc-off () (slot-offset ppu npc))
-(defun rec-step-address () (entry-address rec-step))
-
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (ppu-pc cpu); true when the block must be left (an exception,
-;; or the instruction went elsewhere than the next one)
-(define-entry rec-step "rec_step" (cpu)
-  (declare (type ppu cpu))
+;; or the instruction went elsewhere than the next one). INSN is the word
+;; at pc, decoded already.
+(define-entry rec-step "rec_step" (cpu insn)
+  (declare (type ppu cpu) (type u32 insn) (ignore insn))
   (let ((pc (ppu-pc cpu)))
     (ppu-step cpu)
     (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))))))
+
+;; The same for each instruction on its own: ppu-step with the decoding
+;; done at translation time. A block's call to one is a direct call that
+;; the host predicts, where rec-step's decoding switch was an indirect jump
+;; it mostly did not.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-step-name (i)
+    (intern (format nil "REC-STEP/~A" (symbol-name (insn-name i))) :rec)))
+
+(defmacro define-ppu-steps ()
+  `(progn
+     ,@(loop for i in (isa-insn-list 'ppu)
+             collect `(define-entry ,(rec-step-name i) ,(format nil "rec_step_~D" (insn-index i)) (cpu insn)
+                        (declare (type ppu cpu) (type u32 insn))
+                        (let ((pc (ppu-pc cpu)))
+                          (setf (ppu-npc cpu) (wrap 64 (+ pc 4)))
+                          (,(insn-fn i) cpu insn)
+                          (when (= (ppu-exc cpu) 0)
+                            (setf (ppu-pc cpu) (ppu-npc cpu)))
+                          (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4)))))))
+     (defun rec-step-address (insn)
+       "the interpreter entry for INSN: (cpu insn) -> true to leave the block"
+       (declare (type u32 insn))
+       (case (ppu-decode insn)
+         ,@(loop for i in (isa-insn-list 'ppu)
+                 collect `(,(insn-index i) (entry-address ,(rec-step-name i))))
+         (t (entry-address rec-step))))))
+
+(define-ppu-steps)
 
 
 ;; a block of PPU code: uint32_t (*)(ppu *cpu, uint8_t *mem) -> the
@@ -141,7 +169,7 @@
     (loop
       (when (>= n len) (return n))
       (setq n (+ n 1))
-      (when (rec-step cpu) (return n)))))
+      (when (rec-step cpu 0) (return n)))))
 
 ;;; ---- the HLE scheduler's step ---------------------------------------------------------
 
