@@ -238,6 +238,44 @@ shot
   retrying a lock) shows at the top.
 * `--peek ADDR`: guest words, for `llvm-mc --disassemble -triple=powerpc64`.
 
+## The PS2
+
+A build with `-DLPS3_MACHINE=ps2` makes the PS2's binary
+(src/sys/ps2/README.md); it interprets the EE (no recompiler for MIPS
+yet). Its command line follows the PS3's:
+
+```
+kit [options] IMAGE
+```
+
+`IMAGE` is a disc image (a DVD's `.iso` of 2048-byte sectors, or a CD's
+`.bin` of 2352-byte sectors: give the `.bin`, not the `.cue`) whose
+SYSTEM.CNF's BOOT2 is booted, or a PS2 ELF executable.
+
+| Option | |
+|---|---|
+| `--headless`, `--no-gpu` | as the PS3's (the GS draws in software either way) |
+| `--frames N` | stop after N vertical blanks (59.94 a virtual second) |
+| `--insns N` | stop after N EE instructions |
+| `--dump-frames DIR` | headless: each new picture as `DIR/frame-NNNNN.ppm` (a vertical blank whose picture could have changed) |
+| `--frame-hashes` | say each new picture's size and 64-bit hash (what test `ps2_disc` checks) |
+| `--deterministic` | the virtual clock alone: the same run every time |
+| `--log N` | 0 quiet, 1 boot, modules, binds and the summary, 2 every syscall and RPC call |
+| `--pad-script FILE` | pad 0 from a script, as the PS3's ("Scripted input"); frames are vertical blanks |
+| `--peek ADDR` | at the end: 64 words of EE memory from ADDR |
+
+```sh
+cmake -S . -B build-ps2 -G Ninja -DLPS3_MACHINE=ps2 && ninja -C build-ps2 kit
+build-ps2/kit --headless --deterministic --frames 1800 --dump-frames /tmp/frames "Vib-Ripple (Japan).bin"
+```
+
+The summary: instructions, vertical blanks, pictures, threads, syscalls;
+the GS's primitives, pixels and transfers, DMA quadwords, VU programs;
+syscalls without a body (*todo*) or unknown, RPC calls and those to
+servers without HLE; virtual and real time. Exit status 0 at a limit or
+the program's exit, 1 when the image did not boot, 2 for bad options, 3
+for an exception or a deadlock.
+
 ## Profiling the binary
 
 On FreeBSD, use `pmcstat` with `--no-gpu`. It stops sampling once the NVIDIA
@@ -256,6 +294,7 @@ The functions of the lowered description keep their names
 | Test | |
 |---|---|
 | `auto_<name>` (label `auto`) | each ps3autotests program (`-DLPS3_AUTOTESTS`, default `~/ps3autotests`) run with `--no-gpu --deterministic`, its TTY or `/app_home/output.txt` against the `.expected` (`tests/sys/ps3/auto`); known failures are listed there |
+| `ps2_disc` (label `disc`) | a PS2 build: `LPS3_TEST_PS2_DISC` (default Vib-Ripple's image on the server) with `--no-gpu --deterministic --frame-hashes` for the frames `tests/sys/ps2/disc.txt` gives; the pictures it lists must appear, and no syscall without HLE be called (`tests/sys/ps2/kitdisc.cmake`; the log stays in `build-ps2/tests/sys/ps2/ps2_disc`) |
 | `kit_disc` (label `disc`) | the disc image `LPS3_TEST_DISC` headless and deterministic for 120 flips: at least 100, no call of an unknown import or an HLE function without a body (`tests/sys/ps3/loader/kitdisc.cmake`); the frames stay in `build/tests/kit_disc/frames` |
 
 ## The PS1
