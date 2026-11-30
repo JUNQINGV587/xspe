@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The PPU recompiler (src/rec): emitters against their isel plans (ctil and
+# ECL), and recompiled runs against the interpreter (the C ctil emits, whose
+# blocks are real x86-64, against ECL, which interprets).
+set(rec_t ${CMAKE_CURRENT_LIST_DIR})
+set(rec_lisp ${LPS3_CORE} ${LPS3_PPU} ${LPS3_SPU} ${LPS3_SPIRV} ${LPS3_X86} ${LPS3_ISEL} ${LPS3_REC})
+lps3_ecl_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
+if(LPS3_ECL)
+    add_test(NAME rec_diff
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DECL=${LPS3_ECL} -DCC=${CMAKE_C_COMPILER}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=rec_diff
+            "-DINPUT=${rec_lisp};${rec_t}/diff.lisp" -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+endif()

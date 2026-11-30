@@ -1,0 +1,213 @@
+;; recompiled against interpreted: guest programs run by ppu-run and by
+;; rec-run from the same state must end in the same state. Lowered to C
+;; (lowcmp.cmake) the blocks are real x86-64 code; ECL runs the reference
+;; (rec-reference-run, the interpreter), so both print "same" only when the
+;; machine code computes what the PPU semantics say.
+;;
+;; The programs: two written out (a loop over the covered instructions, and
+;; one with memory, calls, floats, vectors and a system call), and random
+;; ones made at build time: covered instructions with random register
+;; fields (r0, equal fields), rc and oe set at times (no plan then), other
+;; integer instructions, forward conditional branches and sc.
+(in-package :lps3.rec)
+
+;; the HLE hooks, stubbed (src/hle defines the real ones)
+(defun lv2-syscall (cpu)
+  (declare (type ppu cpu))
+  (setf (aref (ppu-gpr cpu) 3) (wrap 64 (+ (aref (ppu-gpr cpu) 3) 1000))))
+(defun hle-trap (cpu index)
+  (declare (type ppu cpu) (ignore index))
+  (setf (ppu-npc cpu) (ppu-lr cpu)))
+
+(defconstant +org+ #x10000)
+(defconstant +data+ #x20000)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *seed* 20261130)
+  (defun lcg (n)
+    "a deterministic pseudo-random integer below N (the same in every Lisp)"
+    (setq *seed* (ldb (byte 64 0) (+ (* *seed* 6364136223846793005) 1442695040888963407)))
+    (mod (ash *seed* -24) n))
+  (defun lcg64 () (logior (ash (lcg (ash 1 32)) 32) (lcg (ash 1 32))))
+
+  (defun ppu-name (s) (intern (symbol-name s) :lps3.ppu))
+
+  (defparameter *other-insns*
+    (mapcar #'ppu-name '(addic subfic adde addze subfe rlwinm rlwimi rldicl srawi slw sraw cntlzw extsb extsh
+                         cmp cmpi cmpl cmpli mulhw mulhdu cror)))
+
+  (defun random-field (name width)
+    (let ((n (symbol-name name)))
+      (cond ((member n '("RT" "RA" "RB" "RS") :test #'string=)
+             (if (< (lcg 4) 3) (lcg 8) (lcg 32)))
+            ((member n '("RC" "OE") :test #'string=) (if (= (lcg 5) 0) 1 0))
+            (t (lcg (ash 1 width))))))
+
+  (defun random-insn (i len)
+    "a random instruction at index I of a program of LEN"
+    (let ((k (lcg 20)))
+      (cond ((and (= k 0) (< (+ i 2) len))     ; a forward conditional branch
+             (isa-encode 'ppu 'lps3.ppu::bc :bo (nth (lcg 5) '(4 12 20 16 18)) :bi (lcg 32)
+                         :bd (+ 2 (lcg (min 3 (- len i 1))))))
+            ((= k 1) (isa-encode 'ppu 'lps3.ppu::sc))
+            (t
+             (let* ((pool (if (< k 14) (rec-covered-names) *other-insns*))
+                    (insn (find-insn 'ppu (nth (lcg (length pool)) pool))))
+               (apply #'isa-encode 'ppu (insn-name insn)
+                      (loop for (f pos w) in (insn-fields insn)
+                            append (list (intern (symbol-name f) :keyword) (random-field f w)))))))))
+
+  (defparameter *fixed*
+    (list
+     ;; the covered instructions in a loop; bdnz ends each block
+     '((li 3 0) (li 4 1) (li 5 3) (li 6 300) (mtctr 6)
+       top (add 3 3 4) (mulld 7 3 5) (xor 8 7 3) (subf 9 8 7) (ori 10 9 #x55) (andc 11 10 4)
+       (nor 12 11 3) (extsw 13 12) (addi 4 4 1) (mullw 14 4 5) (eqv 15 14 13) (neg 16 15)
+       (addis 17 16 1) (xoris 18 17 #x8000) (oris 19 18 #x8001) (mulli 20 19 -7) (nand 21 20 19)
+       (orc 22 21 0) (and 23 22 20) (or 24 23 21) (xori 25 24 #xFFFF) (add 0 25 3) (subf 3 0 3)
+       (bdnz top))
+     ;; memory, calls, floats, vectors, a system call
+     '((li 3 0) (li 4 10) (mtctr 4)
+       top (add 3 3 4) (addi 4 4 -1) (bdnz top)
+       (li 5 7) (bl double) (bl double)
+       (lis 6 2) (stw 3 0 6) (lwz 7 0 6)
+       (rlwinm 8 3 4 0 27)
+       (li 9 -1) (mulld 10 9 9) (divd 11 3 5)
+       (lfd 1 16 6) (fadd 2 1 1) (stfd 2 24 6) (ld 12 24 6)
+       (lvx 1 0 6) (vaddubm 2 1 1) (stvx 2 0 6) (ld 13 0 6)
+       (sc 0)
+       (b end)
+       double (add 5 5 5) (blr)
+       end)))
+
+  (defconstant +nrandom+ 48)
+  (defconstant +rlen+ 40)
+
+  (defun all-programs ()
+    (append (mapcar (lambda (p) (ppu-assemble p +org+)) *fixed*)
+            (loop repeat +nrandom+
+                  collect (loop for i below +rlen+ collect (random-insn i +rlen+))))))
+
+(defmacro define-programs ()
+  (let* ((progs (all-programs))
+         (words (apply #'append progs))
+         (starts (let ((a 0)) (mapcar (lambda (p) (prog1 a (incf a (length p)))) progs))))
+    `(progn
+       (defconstant +nprogs+ ,(length progs))
+       (declaim (type (simple-array u32 (,(length words))) *words*)
+                (type (simple-array u32 (,(length progs))) *starts* *lens*)
+                (type (simple-array u64 (,(* 36 (length progs)))) *init*))
+       (defparameter *words* (make-array ,(length words) :element-type '(unsigned-byte 32)
+                                                         :initial-contents ',words))
+       (defparameter *starts* (make-array ,(length progs) :element-type '(unsigned-byte 32)
+                                                          :initial-contents ',starts))
+       (defparameter *lens* (make-array ,(length progs) :element-type '(unsigned-byte 32)
+                                                        :initial-contents ',(mapcar #'length progs)))
+       ;; per program: 32 GPRs, cr, xer, ctr, lr
+       (defparameter *init*
+         (make-array ,(* 36 (length progs)) :element-type '(unsigned-byte 64)
+                     :initial-contents ',(loop repeat (length progs)
+                                               append (append (loop repeat 32 collect (lcg64))
+                                                              (list (lcg (ash 1 32)) (ash (lcg 8) 29)
+                                                                    (lcg 5) (lcg64)))))))))
+
+(define-programs)
+
+(declaim (type ppu *a* *b*))
+(defvar *a* (make-ppu))
+(defvar *b* (make-ppu))
+
+(defun load-program (k)
+  "program K at +org+; -> its end address"
+  (declare (type u32 k))
+  (let ((n (aref *lens* k)))
+    (dotimes (i n)
+      (mem-write 32 (+ +org+ (* 4 i)) (aref *words* (+ (aref *starts* k) i))))
+    (+ +org+ (* 4 n))))
+
+(defun init (cpu k)
+  "the state program K starts from, and its data"
+  (declare (type ppu cpu) (type u32 k))
+  (dotimes (i 32) (setf (aref (ppu-gpr cpu) i) (aref *init* (+ (* 36 k) i))))
+  (setf (ppu-cr cpu) (ldb (byte 32 0) (aref *init* (+ (* 36 k) 32)))
+        (ppu-xer cpu) (aref *init* (+ (* 36 k) 33))
+        (ppu-ctr cpu) (aref *init* (+ (* 36 k) 34))
+        (ppu-lr cpu) (aref *init* (+ (* 36 k) 35))
+        (ppu-pc cpu) +org+ (ppu-npc cpu) 0 (ppu-exc cpu) 0)
+  (dotimes (i 8) (mem-write 64 (+ +data+ (* 8 i)) 0))
+  (mem-write 64 (+ +data+ 16) #x4004000000000000))          ; 2.5
+
+(defun mix (h x)
+  (declare (type u64 h x))
+  (wrap 64 (+ (* h 31) (logxor x (ash h -17)))))
+
+(defun state-hash (cpu)
+  (declare (type ppu cpu))
+  (let ((h 0))
+    (declare (type u64 h))
+    (dotimes (i 32)
+      (setq h (mix h (aref (ppu-gpr cpu) i)))
+      (setq h (mix h (aref (ppu-fpr cpu) i)))
+      (setq h (mix h (ldb (byte 64 0) (aref (ppu-vr cpu) i))))
+      (setq h (mix h (ldb (byte 64 64) (aref (ppu-vr cpu) i)))))
+    (setq h (mix h (ppu-cr cpu)))
+    (setq h (mix h (ppu-xer cpu)))
+    (setq h (mix h (ppu-ctr cpu)))
+    (setq h (mix h (ppu-lr cpu)))
+    (setq h (mix h (ppu-pc cpu)))
+    (setq h (mix h (ppu-npc cpu)))
+    (mix h (ppu-exc cpu))))
+
+(defun same-p (a b)
+  (declare (type ppu a b))
+  (let ((ok t))
+    (dotimes (i 32)
+      (unless (= (aref (ppu-gpr a) i) (aref (ppu-gpr b) i))
+        (setq ok nil)
+        (host-write-string " r") (host-write-dec i) (host-write-string " ")
+        (host-write-hex (aref (ppu-gpr a) i) 16) (host-write-string "/")
+        (host-write-hex (aref (ppu-gpr b) i) 16)))
+    (dotimes (i 32)
+      (unless (and (= (aref (ppu-fpr a) i) (aref (ppu-fpr b) i)) (= (aref (ppu-vr a) i) (aref (ppu-vr b) i)))
+        (setq ok nil)
+        (host-write-string " fpr/vr ") (host-write-dec i)))
+    (and ok (= (ppu-cr a) (ppu-cr b)) (= (ppu-xer a) (ppu-xer b)) (= (ppu-ctr a) (ppu-ctr b))
+         (= (ppu-lr a) (ppu-lr b)) (= (ppu-pc a) (ppu-pc b)) (= (ppu-npc a) (ppu-npc b))
+         (= (ppu-exc a) (ppu-exc b)) (= (ppu-fpscr a) (ppu-fpscr b)) (= (ppu-vscr a) (ppu-vscr b)))))
+
+(defun run-one (k stop max)
+  "program K interpreted and recompiled, to STOP (0: its end) or MAX steps"
+  (declare (type u32 k max) (type u64 stop))
+  (let* ((end (load-program k)) (stop (if (= stop 0) end stop)) (n1 0) (n2 0) (m1 0) (m2 0))
+    (init *a* k)
+    (setq n1 (ppu-run *a* stop max) m1 (mem-read 64 +data+))
+    (init *b* k)
+    (rec-reset)
+    (setq n2 (rec-run *b* stop max) m2 (mem-read 64 +data+))
+    (host-write-string "prog ") (host-write-dec k)
+    (host-write-string " max ") (host-write-dec max)
+    (host-write-string ": ") (host-write-dec n1) (host-write-string " steps, pc ")
+    (host-write-hex (ppu-pc *a*) 8) (host-write-string " exc ") (host-write-dec (ppu-exc *a*))
+    (host-write-string " state ") (host-write-hex (state-hash *a*) 16)
+    (if (and (= n1 n2) (= m1 m2) (same-p *a* *b*))
+        (host-write-string " same")
+        (progn (host-write-string " DIFFER: rec ") (host-write-dec n2) (host-write-string " steps, pc ")
+               (host-write-hex (ppu-pc *b*) 8) (host-write-string " state ")
+               (host-write-hex (state-hash *b*) 16)))
+    (host-newline)))
+
+(define-entry main "lps3_main" ()
+  (dotimes (k +nprogs+) (run-one k 0 100000))
+  ;; budgets that end inside blocks, and a stop inside one
+  (run-one 0 0 7)
+  (run-one 0 0 100)
+  (run-one 1 0 30)
+  (run-one 0 (+ +org+ 36) 100000)
+  (dotimes (k 8) (run-one (+ k 2) 0 (+ 3 (* 4 k))))
+  (host-write-string "blocks ") (host-write-udec *rec-blocks*)
+  (host-write-string ", run ") (host-write-udec *rec-entered*)
+  (host-write-string "; instructions native ") (host-write-udec *rec-native*)
+  (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
+  (host-newline))
+
+#-ctil (main)

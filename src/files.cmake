@@ -8,6 +8,7 @@ set(LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/float.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/vec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/host.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/native.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/console.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/isa.lisp
@@ -17,7 +18,7 @@ set(LPS3_CORE ${LPS3_LISP})
 # LPS3_<AREA>: the files one area adds (tests load core + their area + its
 # dependencies only, see tests/<area>/tests.cmake)
 # Guest areas live in src/<area>; host (target) areas in src/target/<area>.
-foreach(area ppu spu rsx target/spirv target/x86 target/vk present hle loader isel)
+foreach(area ppu spu rsx target/spirv target/x86 target/vk present hle loader isel rec)
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)
         set(before ${LPS3_LISP})
         include(${CMAKE_CURRENT_LIST_DIR}/${area}/files.cmake)

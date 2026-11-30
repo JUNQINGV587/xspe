@@ -1,0 +1,235 @@
+;;;; emit.lisp - writing a block's x86-64 code: registers, trampolines, fallbacks.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Run-time code (the static subset): the emitters gen.lisp makes from the
+;;;; isel plans call these to place guest registers in host registers, and
+;;;; the translator (run.lisp) calls them for the trampolines and for the
+;;;; guest instructions that have no plan. Every byte goes through x86-emit
+;;;; or x86-emit-mem (src/target/x86/enc.lisp), from the forms' encodings.
+;;;;
+;;;; A block is a function uint32_t block(ppu *cpu, uint8_t *mem):
+;;;;
+;;;;   exit:   add rsp, 8; pop r15 ... pop rbx; ret     <- early exits jump here
+;;;;   entry:  push rbx ... push r15; sub rsp, 8        (SysV callee-saved;
+;;;;           mov context, rdi; mov membase, rsi        rsp 16-aligned)
+;;;;           mov alias, [context + gpr]  (each hot guest GPR)
+;;;;           ... one guest instruction after the other ...
+;;;;           mov [context + gpr], alias  (each one written)
+;;;;           pc = npc = the next guest address; eax = instructions run
+;;;;           add rsp, 8; pop ...; ret
+
+(in-package :lps3.rec)
+
+(declaim (type (simple-array (unsigned-byte 8) (16384)) *rec-code*)
+         (type u32 *rec-pos* *rec-dirty* *rec-exit*)
+         (type u8 *rec-ntemp*)
+         (type (simple-array u8 (32)) *rec-alias* *rec-uses*))
+
+(defparameter *rec-code* (make-array 16384 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the block being written")
+(defparameter *rec-pos* 0 "the write position in *rec-code*")
+(defparameter *rec-exit* 0 "where the block's exit sequence starts")
+(defparameter *rec-alias* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 255)
+  "guest GPR -> its host alias in this block, or 255")
+(defparameter *rec-uses* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)
+  "guest GPR -> uses by the block's native instructions (to choose the hot ones)")
+(defparameter *rec-dirty* 0 "a bit per guest GPR whose alias holds a value not yet stored")
+(defparameter *rec-ntemp* 0 "scratch registers taken by the current guest instruction")
+
+(defconstant +no-reg+ 255)
+
+;;; ---- bytes ------------------------------------------------------------------------------------
+
+(defun rec-x86 (form reg rm vvvv imm)
+  "form FORM with register operands"
+  (declare (type u32 form) (type u8 reg rm vvvv) (type u64 imm))
+  (setq *rec-pos* (x86-emit *rec-code* *rec-pos* form reg rm vvvv imm))
+  nil)
+
+(defun rec-x86-ctx (form reg disp)
+  "form FORM with the memory operand [context + DISP]"
+  (declare (type u32 form disp) (type u8 reg))
+  (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg (rec-reg :context) 16 1 disp 0 0))
+  nil)
+
+(defun rec-mov (dst src)
+  (declare (type u8 dst src))
+  (unless (= dst src)
+    (rec-x86 (x86-form-index 'mov.r/m64.r64) src dst 0 0)))
+
+(defun rec-gpr-off (g)
+  "the offset of guest GPR G in the PPU state"
+  (declare (type u8 g))
+  (+ (slot-offset ppu gpr) (* 8 g)))
+
+(defun rec-load-gpr (r g)
+  (declare (type u8 r g))
+  (rec-x86-ctx (x86-form-index 'mov.r64.r/m64) r (rec-gpr-off g)))
+
+(defun rec-store-gpr (g r)
+  (declare (type u8 r g))
+  (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) r (rec-gpr-off g)))
+
+(defun rec-store-u64 (off v)
+  "[context + OFF] = V, through rax"
+  (declare (type u32 off) (type u64 v))
+  (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 v)
+  (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) 0 off))
+
+;;; ---- guest registers in host registers ----------------------------------------------------------
+
+(defun rec-begin-insn () (setq *rec-ntemp* 0) nil)
+
+(defun rec-temp ()
+  "a scratch register for the current guest instruction"
+  (let ((r (aref *rec-scratch* *rec-ntemp*)))
+    (setq *rec-ntemp* (+ *rec-ntemp* 1))
+    r))
+
+(defun rec-temp-p (r)
+  (declare (type u8 r))
+  (and (< r 16) (logbitp r +rec-scratch-mask+)))
+
+(defun rec-count (g)
+  "count a use of guest GPR G (the translator's first pass)"
+  (declare (type u8 g))
+  (when (< (aref *rec-uses* g) 255)
+    (setf (aref *rec-uses* g) (+ (aref *rec-uses* g) 1)))
+  nil)
+
+(defun rec-gpr-in (g)
+  "a host register holding guest GPR G: its alias, or a temporary loaded from the state"
+  (declare (type u8 g))
+  (let ((a (aref *rec-alias* g)))
+    (if (/= a +no-reg+)
+        a
+        (let ((r (rec-temp)))
+          (rec-load-gpr r g)
+          r))))
+
+(defun rec-const-in (v)
+  "a temporary holding the constant V"
+  (declare (type u64 v))
+  (let ((r (rec-temp)))
+    (rec-x86 (x86-form-index 'mov.r64.imm64) 0 r 0 v)
+    r))
+
+(defun rec-gpr-want (g)
+  "where the result for guest GPR G is best computed: its alias, or +no-reg+"
+  (declare (type u8 g))
+  (aref *rec-alias* g))
+
+(defun rec-dest (want rwin o1 o2)
+  "the register a form writes its result to. WANT: the preferred one
+   (+no-reg+: any); RWIN: the register of the input the form reads as its
+   destination (two-address forms; +no-reg+ for a form that only writes it);
+   O1, O2: its other register inputs. A two-address form gets its first
+   input copied into the result first, so the result may not be another
+   input's register"
+  (declare (type u8 want rwin o1 o2))
+  (let ((r (cond ((and (/= want +no-reg+)
+                       (or (= rwin +no-reg+) (= rwin want) (and (/= o1 want) (/= o2 want))))
+                  want)
+                 ((and (/= rwin +no-reg+) (rec-temp-p rwin) (/= rwin o1) (/= rwin o2)) rwin)
+                 (t (rec-temp)))))
+    (when (/= rwin +no-reg+) (rec-mov r rwin))
+    r))
+
+(defun rec-gpr-out (g r)
+  "guest GPR G = host register R"
+  (declare (type u8 g r))
+  (let ((a (aref *rec-alias* g)))
+    (if (/= a +no-reg+)
+        (progn (rec-mov a r)
+               (setq *rec-dirty* (logior *rec-dirty* (ash 1 g))))
+        (rec-store-gpr g r))
+    nil))
+
+;;; ---- hot registers ---------------------------------------------------------------------------------
+
+(defun rec-choose-hot ()
+  "give the most used guest GPRs (two uses at least) the alias registers"
+  (dotimes (g 32) (setf (aref *rec-alias* g) +no-reg+))
+  (dotimes (k +rec-nalias+)
+    (let ((best 32) (most 1))
+      (dotimes (g 32)
+        (when (and (> (aref *rec-uses* g) most) (= (aref *rec-alias* g) +no-reg+))
+          (setq best g most (aref *rec-uses* g))))
+      (when (< best 32)
+        (setf (aref *rec-alias* best) (aref *rec-alias-regs* k)))))
+  nil)
+
+(defun rec-load-hot ()
+  (dotimes (g 32)
+    (when (/= (aref *rec-alias* g) +no-reg+)
+      (rec-load-gpr (aref *rec-alias* g) g)))
+  nil)
+
+(defun rec-flush-dirty ()
+  "store the aliases whose guest register was written"
+  (dotimes (g 32)
+    (when (logbitp g *rec-dirty*)
+      (rec-store-gpr g (aref *rec-alias* g))))
+  (setq *rec-dirty* 0)
+  nil)
+
+;;; ---- trampolines ---------------------------------------------------------------------------------------
+
+(defun rec-emit-epilogue ()
+  (rec-x86 (x86-form-index 'add.r/m64.imm8) 0 4 0 8)
+  (dotimes (i (length *rec-saved*))
+    (rec-x86 (x86-form-index 'pop.r64) 0 (aref *rec-saved* (- (length *rec-saved*) 1 i)) 0 0))
+  (rec-x86 (x86-form-index 'ret) 0 0 0 0))
+
+(defun rec-emit-prologue ()
+  "-> the entry offset. The exit sequence comes first, so that early exits
+   jump back to a known place"
+  (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0)
+  (rec-emit-epilogue)
+  (let ((entry *rec-pos*))
+    (dotimes (i (length *rec-saved*))
+      (rec-x86 (x86-form-index 'push.r64) 0 (aref *rec-saved* i) 0 0))
+    (rec-x86 (x86-form-index 'sub.r/m64.imm8) 0 4 0 8)            ; rsp 16-aligned
+    (rec-mov (rec-reg :context) 7)                                 ; rdi: the state
+    (rec-mov (rec-reg :membase) 6)                                 ; rsi: guest memory
+    (rec-load-hot)
+    entry))
+
+(defun rec-emit-jmp (target)
+  "jmp rel32 to TARGET in the block"
+  (declare (type u32 target))
+  (rec-x86 (x86-form-index 'jmp.rel32) 0 0 0 (wrap 32 (- target (+ *rec-pos* 5)))))
+
+(defun rec-emit-end (pc n)
+  "the block's normal end: store what was written, pc = npc = PC, N run"
+  (declare (type u64 pc) (type u32 n))
+  (rec-flush-dirty)
+  (rec-store-u64 (slot-offset ppu pc) pc)
+  (rec-store-u64 (slot-offset ppu npc) pc)
+  (rec-x86 (x86-form-index 'mov.r32.imm32) 0 0 0 n)
+  (rec-emit-epilogue))
+
+(defun rec-emit-fallback (pc i)
+  "guest instruction I of the block (at PC) through the interpreter: the
+   state is made exact, then REC-STEP runs it; a nonzero result (it
+   branched or raised an exception) leaves the block with I + 1 run"
+  (declare (type u64 pc) (type u32 i))
+  (rec-flush-dirty)
+  (rec-store-u64 (slot-offset ppu pc) pc)
+  ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
+  (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :membase) 0 0)
+  (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :context) 0 0)
+  (rec-mov 7 (rec-reg :context))
+  (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 (entry-address rec-step))
+  (rec-x86 (x86-form-index 'call.r/m64) 0 0 0 0)
+  (rec-x86 (x86-form-index 'pop.r64) 0 (rec-reg :context) 0 0)
+  (rec-x86 (x86-form-index 'pop.r64) 0 (rec-reg :membase) 0 0)
+  (rec-x86 (x86-form-index 'test.r/m8.r8) 0 0 0 0)                ; the result is a C bool in al
+  (rec-x86 (x86-form-index 'je.rel8) 0 0 0 0)
+  (let ((patch (- *rec-pos* 1)))
+    (rec-x86 (x86-form-index 'mov.r32.imm32) 0 0 0 (+ i 1))
+    (rec-emit-jmp *rec-exit*)
+    (setf (aref *rec-code* patch) (- *rec-pos* (+ patch 1))))
+  ;; the instruction may have written any guest register
+  (rec-load-hot)
+  nil)

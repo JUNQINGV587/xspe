@@ -611,6 +611,50 @@ void ctil_host_audio_period(uint64_t counter)
 #endif
 }
 
+/* ---- the recompiler's code cache (src/rec/hosts.lisp) ---- */
+
+#define CODE_SIZE ((size_t)64 << 20) /* +code-size+ */
+#define CODE_FULL 0xFFFFFFFFu        /* +code-full+ */
+
+static uint8_t *code_base;
+static size_t code_used, code_page;
+
+void ctil_host_code_reset(void) { code_used = 0; }
+
+/* copy LEN bytes into the region at a 16-byte boundary: the pages written
+ * are made read-write for the copy and read-execute after (W^X) */
+uint32_t ctil_host_code_commit(const uint8_t *buf, uint32_t len)
+{
+	size_t at = code_used, lo, hi;
+	if (!code_base) {
+		void *m = mmap(NULL, CODE_SIZE, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANON, -1, 0);
+		if (m == MAP_FAILED)
+			lps3_trap("mmap of the code cache failed", "ctil_host_code_commit");
+		code_base = m;
+		code_page = (size_t)sysconf(_SC_PAGESIZE);
+	}
+	if (at + len > CODE_SIZE)
+		return CODE_FULL;
+	lo = at / code_page * code_page;
+	hi = (at + len + code_page - 1) / code_page * code_page;
+	if (mprotect(code_base + lo, hi - lo, PROT_READ | PROT_WRITE) != 0)
+		lps3_trap("mprotect of the code cache (rw) failed", "ctil_host_code_commit");
+	memcpy(code_base + at, buf, len);
+	if (mprotect(code_base + lo, hi - lo, PROT_READ | PROT_EXEC) != 0)
+		lps3_trap("mprotect of the code cache (rx) failed", "ctil_host_code_commit");
+	code_used = (at + len + 15) & ~(size_t)15;
+	return (uint32_t)at;
+}
+
+/* a block: uint32_t block(ppu *cpu, uint8_t *mem) -> instructions run */
+uint32_t ctil_host_code_run(uint32_t entry, void *cpu)
+{
+	uint32_t (*fn)(void *, uint8_t *);
+	void *p = code_base + entry;
+	memcpy(&fn, &p, sizeof fn);
+	return fn(cpu, lps3_mem);
+}
+
 /* the entry the description defines with (define-entry ... "lps3_main" ...) */
 void lps3_main(void);
 

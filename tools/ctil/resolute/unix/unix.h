@@ -59,6 +59,12 @@ int32_t ctil_host_fs_ftruncate(uint32_t h, uint64_t size);
 void ctil_host_audio_block(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level);
 void ctil_host_audio_period(uint64_t counter);
 
+/* the recompiler's code cache (src/rec/hosts.lisp): an executable region,
+ * written while read-write, run while read-execute */
+void ctil_host_code_reset(void);
+uint32_t ctil_host_code_commit(const uint8_t *buf, uint32_t len);
+uint32_t ctil_host_code_run(uint32_t entry, void *cpu);
+
 /* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
 extern uint8_t *lps3_mem;
 
