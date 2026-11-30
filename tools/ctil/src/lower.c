@@ -1903,6 +1903,8 @@ static cv lw_let(fctx *c, L form, int seq)
 						store_join(c, form, syms[i], t);
 					t = lt_clamp(t);
 				}
+				if (t->k == LT_BOT && c->changed)
+					t = lt_int(0, 1); /* a recursive call's result, not known yet: the next pass has it */
 				if (t->k == LT_NONE || t->k == LT_BOT)
 					ctil_error(form, "cannot infer a runtime type for %s", syms[i]->u.s.name);
 				v = bind_local(c, syms[i], t, dt != NULL, form);
@@ -1928,6 +1930,8 @@ static cv lw_let(fctx *c, L form, int seq)
 				}
 				if (t->k == LT_NIL)
 					t = lt_k(LT_BOOL);
+				if (t->k == LT_BOT && c->changed)
+					t = lt_int(0, 1); /* a recursive call's result, not known yet: the next pass has it */
 				if (t->k == LT_NONE || t->k == LT_BOT)
 					ctil_error(form, "cannot infer a runtime type for %s", syms[i]->u.s.name);
 				v = bind_local(c, syms[i], t, dt != NULL, form);
