@@ -133,7 +133,7 @@
   (defun ppu-default-npc ()
     `(wrap 64 (+ (,(ppu-sym "PPU-PC") ,(ppu-sym "CPU")) 4)))
 
-  (defun ppu-effects (insn assume)
+  (defun ppu-effects (insn assume &optional (memory-model #'guest-memory-model))
     "-> what INSN does under the field values ASSUME, as ((target . expr) ...),
      in the order the instruction writes them (the last write of a place;
      two writes of one register, an invalid form such as lwaux rt = ra, end
@@ -142,7 +142,9 @@
      branch's npc is chosen between its target and that. TARGET: (:gpr
      field), (:slot name width), (:store); a store's expression is its
      x86-store effect. Scratch slots are dropped; anything else (an
-     exception, a host call, a place no target names) fails"
+     exception, a host call, a place no target names) fails. MEMORY-MODEL
+     puts the guest's accesses in the host's terms (the prover passes
+     #'identity: it proves the model too)"
     (let* ((*assume* assume) (*pure-fns* (ppu-readers))
            (*static-test-p* #'static-p) (*static-guards* nil)
            (w (symexec (cons `(setf (,(ppu-sym "PPU-NPC") ,(ppu-sym "CPU")) ,(ppu-default-npc))
@@ -175,7 +177,7 @@
                      (let ((g (static-unchanged (second place) v)))
                        (unless (eq g t) (push g guards))))
                     ((eq target :fail) (return (values :fail nil)))
-                    (t (push (cons target (guest-memory-model (ppu-state-view v))) out)))))))))
+                    (t (push (cons target (funcall memory-model (ppu-state-view v))) out)))))))))
 
   (defun static-unchanged (old v)
     "a static test under which V, a place's new value, is its OLD value (t:
