@@ -12,4 +12,8 @@
     #:arena-alloc #:*stack-arena* #:*hle-stop*
     ;; the run loop and the loader: audio periods, the game's PARAM.SFO
     #:audio-update #:hle-set-game-sfo
+    ;; the scheduler
+    #:sched-run #:*sched-stop* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*
+    #:sched-stop-max-steps #:sched-stop-exception #:sched-stop-hle-todo #:sched-stop-hle-unknown
+    #:sched-stop-syscall-todo #:sched-stop-syscall-unknown #:sched-stop-exit #:sched-stop-deadlock
     #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof))

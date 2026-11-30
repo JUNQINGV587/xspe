@@ -13,8 +13,13 @@ built at compile time.
 | `error.lisp` | `CELL_E*` codes, `*hle-unimplemented-result*` |
 | `hosts.lisp` | the `defhost`s (log, tty, time, exit, pad, files) with deterministic references |
 | `alloc.lisp` | guest memory arenas (user memory, HLE objects, stacks) |
-| `lv2.lisp` | syscalls: process, tty, time, memory, PPU threads, lwmutex |
-| `prx4user.lisp` | sysPrxForUser: TLS, lwmutex, spinlocks, threads, exit, libc bits |
+| `lv2.lisp` | syscalls: process, tty, timebase frequency, memory |
+| `thread.lisp` | the PPU thread table, the virtual clock, blocking and waking, the thread syscalls |
+| `sync.lisp` | the LV2 object table; lwmutex, lwcond, mutex, cond, semaphore, rwlock, event flag |
+| `event.lisp` | event queues and ports |
+| `timer.lisp` | current time, `sys_timer_usleep`/`sleep`, timers |
+| `prx4user.lisp` | sysPrxForUser: TLS, lwmutex, lwcond, spinlocks, threads, atexit, once, exit(spawn), libc bits |
+| `sched.lisp` | the scheduler: `sched-run` |
 | `sysutil.lisp` | cellSysutil callbacks + system params, cellSysmodule |
 | `vidout.lisp`, `pad.lisp`, `gcmsys.lisp`, `fs.lisp` | cellVideoOut, cellPad (sys_io), cellGcmSys, cellFs (sys_fs) |
 | `dispatch.lisp` | generated `hle-call`, `hle-call-index`, `hle-resolve`, `hle-find-module`, `lv2-syscall`; `hle-reset`. Loads last. |
@@ -69,19 +74,86 @@ Unknown NIDs and TODO functions log through `host-hle-log` and return
 `*hle-unimplemented-result*` (CELL_OK by default); unknown syscalls return
 CELL_ENOSYS.
 
+## Threads and the scheduler
+
+Every PPU thread is a slot of the thread table (`thread.lisp`): thread id
+0x01000000 + slot, slot 0 the main thread. A slot holds the thread's
+`ppu` struct (`*thr-cpu*`, an array of 64 embedded structs) and what LV2
+knows about it, as parallel arrays: state (free, created, ready, waiting,
+zombie), priority, entry OPD, arguments, stack, r13, join state, exit
+value, and the wait record of a blocked thread. LV2 objects (`sync.lisp`)
+share one table: kind, protocol, attribute and six words the kind names
+with accessor macros; an id is `(tag << 24) | (slot + 1)` with LV2's tags
+(0x85 mutex, 0x86 cond, 0x88 rwlock, 0x8D event queue, 0x0E event port,
+0x95 lwmutex, 0x96 semaphore, 0x97 lwcond, 0x98 event flag, 0x11 timer).
+
+**Blocking.** A body running in `*thr-current*` that must wait calls
+`(sched-block slot kind obj timeout)` (and fills WARG0..2, its context)
+and returns anything; the wrapper stores that in r3 and the call
+completes, so the thread resumes after it. Whoever ends the wait calls
+`(sched-wake slot result)`, which writes the real result to that thread's
+r3 (an event receive also fills r4..r7) and makes it ready. Waiters are not
+queued: waking scans the table for threads waiting on (kind, object) and
+takes the first in protocol order (FIFO: blocking order; priority: lowest
+LV2 priority number, then blocking order). Mutexes and lwmutexes are
+handed over: unlocking with waiters makes the first one the owner, with
+the lock count it asked for. A condition waiter that is signalled (or
+times out) is requeued on its mutex without a deadline and gets its count
+back with it. Priority inheritance is not modelled.
+
+**Scheduling** (`sched.lisp`). `(sched-run boot max)` runs the process for
+at most MAX instructions in all; `*sched-stop*` says why it stopped (the
+loader's `run-` codes 0..6, plus 7 deadlock). The first call copies BOOT,
+the ppu the loader prepared, into slot 0. One slice runs one ready thread
+for up to `*sched-quantum*` (10000) instructions, and ends early when it
+blocks, yields, exits, starts or wakes a thread of higher priority, or the
+next deadline comes. The next thread is the ready one of highest priority,
+least recently run among equals, but never the thread of the last slice
+when another is ready: the best two ready threads share the time like the
+Cell PPU's two hardware threads, lower ones wait as on LV2. HLE traps and
+`sc` are dispatched by the run loop, as `ldr-run` does, to stop at missing
+functions; calling `sched-run` again goes on. A thread's entry function
+returns to the `sys_ppu_thread_exit` thunk, which runs the registered
+atexit functions (tail calls back into itself), frees the TLS and exits.
+Spinlocks give the slice up and re-run their thunk.
+
+**Time.** The virtual clock (`clock-now`, microseconds) advances one
+microsecond per `*clock-ipus*` (100) instructions run by any thread, and
+jumps to the next deadline (a timed wait, a sleep, a timer) when no
+thread is ready; with no deadline the run stops (deadlock, or exit when no
+thread is left). `sys_time_get_system_time`, `sys_time_get_current_time`
+(the host's Unix time at the reset + the clock), timeouts, sleeps and
+timers all read it, so runs are deterministic. The PPU's `mftb` still
+reads `host-timebase`, a separate clock.
+
+**Host threads later.** The design keeps all per-thread state in the
+thread's `ppu` and its slot, so threads could run on host threads with: a
+lock around the HLE and the tables (or per-object locks) and wake-ups that
+signal the sleeping host thread instead of flipping a state byte;
+`sched-block` making the host thread wait (its body returning only once
+woken) instead of returning at once; a clock that is real or kept in step
+across threads (then runs are no longer deterministic); the PPU's
+reservation (`lwarx`/`stwcx.`) and guest memory accesses made atomic
+across host threads; and `*thr-current*`, `*sched-switch*` and the other
+run-loop globals becoming thread-local.
+
 ## Coverage
 
-Working: SHA-1/NIDs; dispatch, binding, trap; syscalls 1, 22, 41, 43, 44,
-47, 48, 52, 53, 95, 96, 145, 147, 348, 349, 352, 403; sysPrxForUser TLS,
-lwmutex (uncontended), spinlocks, thread create/exit/get_id, process exit,
-system time, `_sys_memset/memcpy/strlen`; cellSysutil callbacks (delivered
+Working: SHA-1/NIDs; dispatch, binding, trap; syscalls 1, 22, 41, 43-49,
+52, 53, 56 (threads), 70-76 (timers), 82, 83, 85-87, 118, 132, 139 (event
+flags), 90-94, 114 (semaphores), 95-99, 111, 112 (lwmutex, lwcond),
+100-110 (mutex, cond), 120-127 (rwlock), 128-131, 133-138, 140 (event
+queues and ports), 141, 142, 144, 145, 147 (time), 348, 349, 352, 403;
+the scheduler; sysPrxForUser TLS, lwmutex, lwcond, spinlocks, thread
+create/exit/get_id/once/atexit, process exit, exitspawn (ends the
+process), system time, `_sys_memset/memcpy/strlen`; cellSysutil callbacks (delivered
 by tail calls that re-enter the checker) and system params; cellSysmodule;
 cellVideoOut state/resolution/configure; cellPad init/data/info2; cellGcmSys
 init/config/display buffers/address-to-offset; cellFs
 open/read/write/lseek/close/stat/fstat/mkdir with a sandboxed path check.
 
-TODO: a scheduler (blocking lwmutex, join, thread start, exit trampoline),
-atexit handlers, printf family, heap, PRX loading, RSX connection (flip,
+TODO: interrupt threads, the raw lwcond syscalls (113, 115, 116),
+`_sys_lwmutex_unlock2`, priority inheritance, printf family, heap, PRX loading, RSX connection (flip,
 FIFO, labels), directories in cellFs, SDATA, pad pressure/sensors from the
 host, everything registered with `-todo`.
 

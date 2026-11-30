@@ -71,3 +71,6 @@ lps3_lower_test(hle ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${CMAKE_CURRENT_SOURCE_
 if(LPS3_ECL)
     set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "LPS3_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")
 endif()
+lps3_lower_test(sched ${LPS3_CORE} ${LPS3_PPU} ${LPS3_HLE} ${CMAKE_CURRENT_SOURCE_DIR}/hle/schedprg.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/sched.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/hlehost.h ${CMAKE_CURRENT_SOURCE_DIR}/lower/hlehost.c)

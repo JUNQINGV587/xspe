@@ -9,7 +9,12 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/alloc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lv2.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/thread.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/event.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/timer.lisp
     ${CMAKE_CURRENT_LIST_DIR}/prx4user.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sysutil.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vidout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pad.lisp

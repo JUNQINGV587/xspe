@@ -2,19 +2,30 @@
 # Run a description through ECL (the reference) and through ctil -> C -> cc,
 # and require identical output.
 # cmake -DCTIL=... -DECL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -P lowcmp.cmake
+# INPUT entries ending in .c are compiled with the generated C, those ending
+# in .h force-included into it (test-only host functions); the rest is Lisp.
 file(MAKE_DIRECTORY ${OUT})
 set(ecl_args)
+set(lisp)
+set(extra_c)
 foreach(f ${INPUT})
-    list(APPEND ecl_args --load ${f})
+    if(f MATCHES "\\.c$")
+        list(APPEND extra_c ${f})
+    elseif(f MATCHES "\\.h$")
+        list(APPEND extra_c -include ${f})
+    else()
+        list(APPEND lisp ${f})
+        list(APPEND ecl_args --load ${f})
+    endif()
 endforeach()
-execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${INPUT}
+execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${lisp}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
         -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable
-        -I${RT}/common -I${RT}/unix ${OUT}/${NAME}.c ${RT}/unix/unix.c -lm -o ${OUT}/${NAME}
+        -I${RT}/common -I${RT}/unix ${OUT}/${NAME}.c ${RT}/unix/unix.c ${extra_c} -lm -o ${OUT}/${NAME}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "compiling the generated C failed: ${err}")
