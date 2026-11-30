@@ -14,6 +14,13 @@ if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
             "-DINPUT=${present_lisp};${present_t}/frame.lisp" -DEXPECTED=${present_t}/gpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # textures, vertex formats, render to texture, write-back (texgpu.lisp)
+    add_test(NAME present_texgpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${LPS3_PREFIX} ${LPS3_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${LPS3_VULKAN_INCLUDE} -DVKLIB=${LPS3_VULKAN_LIB}
+            "-DINPUT=${present_lisp};${present_t}/texgpu.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_texgpu.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/texgpu -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_texgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the device layer with the SDL3 window compiles; SDL3 audio out plays
     find_path(LPS3_SDL3_INCLUDE SDL3/SDL.h)
     find_library(LPS3_SDL3_LIBRARY SDL3)

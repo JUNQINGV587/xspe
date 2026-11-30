@@ -93,6 +93,5 @@ int32_t CTIL_N(host_vkp_read_image)(uint32_t image, uint32_t width, uint32_t hei
 void CTIL_N(host_vkp_wait)(void);
 void CTIL_N(host_vkp_get_guest)(uint32_t ea, uint32_t offset, uint32_t bytes, uint32_t swap);
 uint32_t CTIL_N(host_vkp_get)(uint32_t offset, uint32_t bytes);
-int32_t CTIL_N(host_vkp_textures_ready)(void);
 
 #endif

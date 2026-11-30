@@ -1,0 +1,22 @@
+texture A1R5G5B5 8421 -> 8: 21 84
+texture A8R8G8B8 11223344 -> 37: 11 22 33 44
+texture R6G5B5 FC00 -> 4: E0 07
+texture DEPTH24_D8 FFFFFF00 -> 100: 00 00 80 3F
+texture Y16_X16_FLOAT 3C00C000 -> 83: 00 3C 00 C0
+vertex SF2 3C00C000 -> 83: 00 3C 00 C0
+vertex S1x2 3C00C000 -> 78: 00 3C 00 C0
+vertex UB4 11223344 -> 37: 11 22 33 44
+vertex F3 1.0 -2.0 3.0 -> 106: 00 00 80 3F 00 00 00 C0 00 00 40 40
+vertex CMP x 1 y -1 z 0 -> 106: 00 00 80 3F 00 00 80 BF 00 00 00 00
+morton 8x4 4x8 4x4x2 mismatches 0
+morton (3,2) of 4x4 13, (5,1) of 8x2 11
+A8R8G8B8 swizzled: enable 1 kind 1 format 10085 layout 1 size 64x32x1 levels 7 swizzle 3456 srgb 0 control 0000
+  sampler: wrap 013 min 1 mag 1 mip 1 lod 3FC00000 40800000 bias BF000000 aniso 41000000 compare 00
+X16 linear: enable 1 kind 1 format 10094 layout 0 size 16x16x1 levels 1 swizzle 3434 srgb 2 control 3058
+  sampler: wrap 222 min 0 mag 0 mip 2 lod 00000000 00000000 bias 00000000 aniso 3F800000 compare 00
+DEPTH16 cube compare: enable 1 kind 5 format 10092 layout 1 size 16x16x1 levels 1 swizzle 3456 srgb 0 control 0000
+  sampler: wrap 222 min 1 mag 1 mip 2 lod 00000000 00000000 bias 00000000 aniso 3F800000 compare 14
+DXT1 3D: enable 1 kind 2 format 10086 layout 0 size 16x16x4 levels 3 swizzle 3456 srgb 0 control 0000
+  sampler: wrap 222 min 0 mag 0 mip 2 lod 00000000 00000000 bias 00000000 aniso 3F800000 compare 00
+level offsets DXT1 16x16x4 3 levels: 0 512 576 face 256
+wide count 6

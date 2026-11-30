@@ -132,6 +132,3 @@
 
 ;; a little-endian word of BYTES (1, 2, 4) of the write-back buffer
 (defhost host-vkp-get ((offset u32) (bytes u32)) u32 0)
-
-;; 1 when the device pushes texture descriptors (set 0 of the pipeline layout exists)
-(defhost host-vkp-textures-ready () s32 1)

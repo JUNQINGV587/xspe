@@ -34,6 +34,7 @@
 #include <vulkan/vulkan.h>
 
 #include "vulkan.h"
+#include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
 
 #ifdef CTIL_HAVE_SDL3
 #include "sdl3.h"
@@ -344,7 +345,6 @@ static int make_device(void)
 	VkPhysicalDeviceDepthClipEnableFeaturesEXT clip;
 	VkPhysicalDeviceColorWriteEnableFeaturesEXT cw;
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
-	VkPhysicalDeviceFeatures supported;
 	VkPhysicalDeviceFeatures2 f2;
 	VkResult r;
 
@@ -375,13 +375,16 @@ static int make_device(void)
 		names[next++] = "VK_EXT_line_rasterization";
 	if (P.window)
 		names[next++] = "VK_KHR_swapchain";
-	/* textures: pushed descriptors, custom border colours */
-	P.push_descriptor = has_extension(ext, next_n, "VK_KHR_push_descriptor");
-	if (P.push_descriptor)
-		names[next++] = "VK_KHR_push_descriptor";
-	P.custom_border = has_extension(ext, next_n, "VK_EXT_custom_border_color");
-	if (P.custom_border)
-		names[next++] = "VK_EXT_custom_border_color";
+	/* textures: pushed descriptors, custom border colours (build-time: vklimits.h) */
+#ifdef KIT_VK_EXTENSION_KHR_PUSH_DESCRIPTOR
+	P.push_descriptor = 1;
+	names[next++] = "VK_KHR_push_descriptor";
+#endif
+#if defined(KIT_VK_EXTENSION_EXT_CUSTOM_BORDER_COLOR) && KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && \
+	KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT
+	P.custom_border = 1;
+	names[next++] = "VK_EXT_custom_border_color";
+#endif
 
 	memset(&qi, 0, sizeof qi);
 	qi.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -411,10 +414,9 @@ static int make_device(void)
 	f2.features.depthClamp = VK_TRUE;
 	f2.features.depthBounds = VK_TRUE;
 	f2.features.logicOp = VK_TRUE;
-	vkGetPhysicalDeviceFeatures(P.pd, &supported);
-	f2.features.samplerAnisotropy = supported.samplerAnisotropy;
-	f2.features.textureCompressionBC = supported.textureCompressionBC;
-	f12.samplerMirrorClampToEdge = VK_TRUE;
+	f2.features.samplerAnisotropy = KIT_VK_FEATURE_SAMPLER_ANISOTROPY;
+	f2.features.textureCompressionBC = KIT_VK_FEATURE_TEXTURE_COMPRESSION_BC;
+	f12.samplerMirrorClampToEdge = KIT_VK_FEATURE_SAMPLER_MIRROR_CLAMP_TO_EDGE;
 	if (!has_extension(ext, next_n, "VK_EXT_depth_clip_enable"))
 		f13.pNext = has_extension(ext, next_n, "VK_EXT_color_write_enable") ? (void *)&cw : NULL;
 	else if (!has_extension(ext, next_n, "VK_EXT_color_write_enable"))
@@ -1157,10 +1159,4 @@ uint32_t CTIL_N(host_vkp_get)(uint32_t offset, uint32_t bytes)
 		return 0;
 	memcpy(&v, P.wb_ptr + offset, bytes);
 	return v;
-}
-
-/* the texture set layout and whether descriptors can be pushed: 1 yes */
-int32_t CTIL_N(host_vkp_textures_ready)(void)
-{
-	return P.tex_layout != VK_NULL_HANDLE;
 }

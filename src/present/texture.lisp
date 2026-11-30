@@ -531,7 +531,7 @@
 (defun present-prepare-textures (p rsx)
   "every unit's view and sampler for the coming draw: call before the rendering is begun"
   (declare (type present p) (type rsx rsx))
-  (when (= (host-vkp-textures-ready) 1)
+  (when (vk-extension "VK_KHR_push_descriptor")
     (let ((g (rsx-gfx rsx)))
       (dotimes (u (present-units))
         (present-prepare-unit p g u))))
@@ -542,7 +542,7 @@
   (declare (type present p) (type rsx rsx) (type u32 mask) (ignorable rsx))
   (let ((c *texcache*) (m (logand mask #xFFFFF)))
     (declare (type u32 m))
-    (when (= (host-vkp-textures-ready) 1)
+    (when (vk-extension "VK_KHR_push_descriptor")
       (dotimes (u (present-units))
         (when (or (= (aref (tc-views c) u) 0) (= (aref (tc-samplers c) u) 0))
           (setq m (logand m (lognot (ash 1 u))))))

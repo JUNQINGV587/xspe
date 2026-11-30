@@ -14,6 +14,12 @@
 ;;;;                     32-bit word with D in bits 0..23, D32 (with S8 or
 ;;;;                     not) a float; the stencil aspect is not uploaded
 ;;;;
+;;;; The features come from the build's device (<build>/gen/vkformats.lisp,
+;;;; LPS3_VK_LIMITS=device). A spec build has no such table: it takes
+;;;; *VK-SPEC-FORMAT-SUPPORT*, the formats and features the Vulkan 1.3
+;;;; specification requires of every device (its "Required Format Support"
+;;;; tables, the conservative subset: one depth format, no BC).
+;;;;
 ;;;; Left out: multi-planar and chroma-subsampled formats, shared-exponent
 ;;;; E5B9G9R9, and the codecs other than BC. Each format carries the build's
 ;;;; GPU model's features (support/<model>.lisp, vk-format-feature-p).
@@ -45,6 +51,38 @@
 (in-package :isa.vk)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+
+  (defparameter *vk-spec-format-support*
+    (let ((rt '(:sampled :filter :color :blend :transfer-dst :transfer-src))
+          (st '(:sampled :filter :transfer-dst :transfer-src))
+          (ft '(:sampled :color :transfer-dst :transfer-src))
+          (vx '(:vertex)))
+      (append
+       (mapcar (lambda (n) (cons n rt))
+               '("VK_FORMAT_R8_UNORM" "VK_FORMAT_R8G8_UNORM" "VK_FORMAT_R8G8B8A8_UNORM" "VK_FORMAT_R8G8B8A8_SRGB"
+                 "VK_FORMAT_B8G8R8A8_UNORM" "VK_FORMAT_B8G8R8A8_SRGB" "VK_FORMAT_R5G6B5_UNORM_PACK16"
+                 "VK_FORMAT_A2B10G10R10_UNORM_PACK32" "VK_FORMAT_R16_SFLOAT" "VK_FORMAT_R16G16_SFLOAT"
+                 "VK_FORMAT_R16G16B16A16_SFLOAT"))
+       (mapcar (lambda (n) (cons n st))
+               '("VK_FORMAT_R8_SNORM" "VK_FORMAT_R8G8_SNORM" "VK_FORMAT_R8G8B8A8_SNORM"
+                 "VK_FORMAT_B4G4R4A4_UNORM_PACK16" "VK_FORMAT_A1R5G5B5_UNORM_PACK16"
+                 "VK_FORMAT_B10G11R11_UFLOAT_PACK32"))
+       (mapcar (lambda (n) (cons n ft))
+               '("VK_FORMAT_R32_SFLOAT" "VK_FORMAT_R32G32_SFLOAT" "VK_FORMAT_R32G32B32A32_SFLOAT"))
+       '(("VK_FORMAT_D16_UNORM" :sampled :compare :depth :transfer-dst :transfer-src))
+       (mapcar (lambda (n) (cons n vx))
+               '("VK_FORMAT_R8_UNORM" "VK_FORMAT_R8G8_UNORM" "VK_FORMAT_R8G8B8A8_UNORM"
+                 "VK_FORMAT_R8_SNORM" "VK_FORMAT_R8G8_SNORM" "VK_FORMAT_R8G8B8A8_SNORM"
+                 "VK_FORMAT_R16_SFLOAT" "VK_FORMAT_R16G16_SFLOAT" "VK_FORMAT_R16G16B16A16_SFLOAT"
+                 "VK_FORMAT_R32_SFLOAT" "VK_FORMAT_R32G32_SFLOAT" "VK_FORMAT_R32G32B32_SFLOAT"
+                 "VK_FORMAT_R32G32B32A32_SFLOAT"))))
+    "(format feature ...) of every Vulkan 1.3 device: the spec build's format table")
+
+  (unless *vk-format-support*
+    (setq *vk-format-support* (make-hash-table :test 'equal))
+    (dolist (f *vk-spec-format-support*)
+      (setf (gethash (car f) *vk-format-support*) (append (gethash (car f) *vk-format-support*) (cdr f))))
+    (setf (gethash :model *vk-format-support*) "spec"))
 
   (defun vk-format-kind (numeric)
     (intern (string-upcase numeric) :isa.vk))

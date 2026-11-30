@@ -7,7 +7,10 @@
 ;;;; (VK_KHR_push_descriptor). Canonical values become Vulkan's here: the
 ;;;; address modes and filters Vulkan lacks take their nearest Vulkan
 ;;;; equivalent (the RSX's GL-style CLAMP is clamp to edge, its mirror-once
-;;;; modes mirror clamp to edge, convolution filters linear), and a level-0
+;;;; modes mirror clamp to edge, convolution filters linear). The build's
+;;;; device decides at build time (limits.lisp): anisotropy and its maximum,
+;;;; mirror clamp to edge, custom border colours (else the nearest of
+;;;; Vulkan's three). A level-0
 ;;;; only filter (mipmap-mode none) is nearest mipmapping clamped to LOD
 ;;;; 0.25, as Vulkan's specification advises for GL's non-mipmap filters.
 
@@ -20,14 +23,35 @@
 
 (define-vk-host vkCreateSampler vkDestroySampler vkCreateImageView vkDestroyImageView vkCmdPushDescriptorSet)
 
+(defmacro vk-mirror-clamp ()
+  "mirror clamp to edge, or clamp to edge without the feature"
+  (if (vk-feature sampler-mirror-clamp-to-edge)
+      (vk-find-value "VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE")
+      (vk-find-value "VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE")))
+
 (defun vk-address-mode (mode)
   "the VkSamplerAddressMode of a canonical address-mode"
   (declare (type u8 mode))
   (cond ((= mode (gfx-code address-mode clamp)) (vk-value VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE))
         ((or (= mode (gfx-code address-mode mirror-once-clamp))
-             (= mode (gfx-code address-mode mirror-once-clamp-to-border)))
-         (vk-value VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE))
+             (= mode (gfx-code address-mode mirror-once-clamp-to-border))
+             (= mode (gfx-code address-mode mirror-clamp-to-edge)))
+         (vk-mirror-clamp))
         (t (gfx->vk address-mode mode))))
+
+(defmacro vk-custom-border-p ()
+  "can a sampler have any border colour (VK_EXT_custom_border_color, without a format)?"
+  (and (vk-extension "VK_EXT_custom_border_color") (vk-feature custom-border-colors)
+       (vk-feature custom-border-color-without-format) t))
+
+(defun vk-border-color (gfx i)
+  "the VkBorderColor of sampler I: custom, or the nearest of Vulkan's three without the extension"
+  (declare (type gfx gfx) (type u8 i))
+  (cond ((vk-custom-border-p) (vk-value VK_BORDER_COLOR_FLOAT_CUSTOM_EXT))
+        ((< (gs sampler i border-a) 0.5) (vk-value VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK))
+        ((< (+ (gs sampler i border-r) (gs sampler i border-g) (gs sampler i border-b)) 1.5)
+         (vk-value VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK))
+        (t (vk-value VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE))))
 
 (defun vk-filter (f)
   (declare (type u8 f))
@@ -47,7 +71,7 @@
          (custom (vk-alloc a VkSamplerCustomBorderColorCreateInfoEXT))
          (out (vk-alloc a VkSampler))
          (none (= (gs sampler i mipmap-mode) (gfx-code mipmap-mode none)))
-         (aniso (and (> (gs sampler i anisotropy) 1.0)
+         (aniso (and (vk-feature sampler-anisotropy) (> (gs sampler i anisotropy) 1.0)
                      (/= (gs sampler i min-filter) (gfx-code filter nearest))))
          (border (vk-border-p gfx i)))
     (when (= (vka-overflow a) 1)
@@ -59,7 +83,7 @@
             :custom-border-color.float32.3 (gs sampler i border-a)
             :format (vk-value VK_FORMAT_UNDEFINED))
     (vk-set a VkSamplerCreateInfo info
-            :p-next (if border custom 0)
+            :p-next (if (and border (vk-custom-border-p)) custom 0)
             :mag-filter (vk-filter (gs sampler i mag-filter))
             :min-filter (vk-filter (gs sampler i min-filter))
             :mipmap-mode (if (= (gs sampler i mipmap-mode) (gfx-code mipmap-mode linear))
@@ -70,14 +94,12 @@
             :address-mode-w (vk-address-mode (gs sampler i address-w))
             :mip-lod-bias (gs sampler i lod-bias)
             :anisotropy-enable (if aniso 1 0)
-            :max-anisotropy (if aniso (min (gs sampler i anisotropy) 16.0) 1.0)
+            :max-anisotropy (if aniso (min (gs sampler i anisotropy) (vk-limit max-sampler-anisotropy)) 1.0)
             :compare-enable (gs sampler i compare-enable)
             :compare-op (gfx->vk compare-op (gs sampler i compare))
             :min-lod (if none 0.0 (gs sampler i min-lod))
             :max-lod (if none 0.25 (max (gs sampler i min-lod) (gs sampler i max-lod)))
-            :border-color (if border
-                              (vk-value VK_BORDER_COLOR_FLOAT_CUSTOM_EXT)
-                              (vk-value VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK))
+            :border-color (if border (vk-border-color gfx i) (vk-value VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK))
             :unnormalized-coordinates 0)
     (if (= (host-vk-create-sampler device info 0 out) (vk-value VK_SUCCESS))
         (vk-read a VkSampler out)
