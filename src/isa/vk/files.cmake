@@ -10,6 +10,7 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/limits.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/limits.lisp
     ${LPS3_VK_LIMITS_LISP}
+    ${CMAKE_CURRENT_LIST_DIR}/gen/formats.lisp
     ${CMAKE_CURRENT_LIST_DIR}/layout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arena.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defvk.lisp

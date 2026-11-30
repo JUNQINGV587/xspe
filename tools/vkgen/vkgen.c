@@ -12,6 +12,7 @@
      DIR/structs.lisp  structs and unions: members, sType, structextends
      DIR/cmds.lisp     commands: result, parameters, queues, tasks, codes
      DIR/dynstate.lisp the registry's dynamic states and their commands
+     DIR/formats.lisp  the registry's format descriptions (<formats>) of the selected VkFormats
 
    The output is a list of macro calls (src/isa/vk/registry.lisp) that
    register the registry at compile time. It depends only on the input, so a
@@ -400,6 +401,7 @@ static Set chosen;   /* chosen feature and extension names */
 static Set extseen;  /* names of <enum extends> values already added */
 static Set allext;   /* every <enum extends> of the registry -> its Ext (for aliases of unselected values) */
 static Set coreval;  /* names of the values in <enums> blocks */
+static Set fmtval;   /* the VkFormat values written to enums.lisp */
 
 /* the <enum extends> values to add, in selection order */
 typedef struct {
@@ -698,6 +700,8 @@ static void write_enums(const X *reg)
 			fputc(' ', out);
 			enum_value(e, NULL);
 			fputc(')', out);
+			if (!strcmp(name, "VkFormat"))
+				set_put(&fmtval, attr(e, "name"), (void *)e);
 		}
 		for (k = 0; k < nexts; k++)
 			if (!strcmp(exts[k].type, name)) {
@@ -718,6 +722,8 @@ static void write_enums(const X *reg)
 				fputc(' ', out);
 				enum_value(exts[k].e, exts[k].extnumber);
 				fputc(')', out);
+				if (!strcmp(name, "VkFormat"))
+					set_put(&fmtval, attr(exts[k].e, "name"), (void *)exts[k].e);
 			}
 		fprintf(out, ")\n\n");
 	}
@@ -1018,13 +1024,68 @@ static void write_dynstate(const X *ds)
 	close_out();
 }
 
+/* the <formats> block: block size and extent, packing, compression and the
+   components of every VkFormat the selection has (planar formats included) */
+static void write_formats(const X *fs)
+{
+	static const char *const opt[][2] = {{"class", "class"}, {"blockSize", "block-size"},
+		{"texelsPerBlock", "texels"}, {"packed", "packed"}, {"compressed", "compressed"},
+		{"chroma", "chroma"}};
+	size_t i, j, k;
+	open_out("formats.lisp", "Vulkan format descriptions");
+	fprintf(out, ";; (vk-format \"VK_FORMAT_X\" (:class \"c\" :block-size bytes :texels n\n");
+	fprintf(out, ";;                           [:extent (w h d)] [:packed bits] [:compressed \"BC\"] [:chroma \"420\"])\n");
+	fprintf(out, ";;   (\"R\" bits \"UNORM\" [:plane i]) ...)\n");
+	fprintf(out, ";; Components are in the registry's order: for a packed format most\n");
+	fprintf(out, ";; significant first, otherwise memory order; BITS is :compressed for a\n");
+	fprintf(out, ";; block-compressed format.\n\n");
+	for (i = 0; fs && i < fs->nkid; i++) {
+		X *f = fs->kid[i];
+		if (!is(f, "format") || !set_has(&fmtval, attr(f, "name")))
+			continue;
+		fprintf(out, "(vk-format \"%s\" (", attr(f, "name"));
+		for (k = 0; k < sizeof opt / sizeof opt[0]; k++) {
+			const char *v = attr(f, opt[k][0]);
+			if (!v)
+				continue;
+			fprintf(out, "%s:%s ", k ? " " : "", opt[k][1]);
+			if (isdigit((unsigned char)v[0]) && strcmp(opt[k][0], "class") && strcmp(opt[k][0], "chroma"))
+				fprintf(out, "%s", v);
+			else
+				str(v);
+		}
+		if (attr(f, "blockExtent")) {
+			const char *e = attr(f, "blockExtent");
+			fprintf(out, " :extent (");
+			for (; *e; e++)
+				fputc(*e == ',' ? ' ' : *e, out);
+			fputc(')', out);
+		}
+		fputc(')', out);
+		for (j = 0; j < f->nkid; j++) {
+			X *c = f->kid[j];
+			const char *bits;
+			if (!is(c, "component"))
+				continue;
+			bits = attr(c, "bits");
+			fprintf(out, "\n  (\"%s\" %s ", attr(c, "name"), strcmp(bits, "compressed") ? bits : ":compressed");
+			str(attr(c, "numericFormat"));
+			if (attr(c, "planeIndex"))
+				fprintf(out, " :plane %s", attr(c, "planeIndex"));
+			fputc(')', out);
+		}
+		fprintf(out, ")\n\n");
+	}
+	close_out();
+}
+
 int main(int argc, char **argv)
 {
 	const char *in = NULL;
 	FILE *f;
 	char *buf;
 	long n;
-	X *reg, *tys = NULL, *cmds = NULL, *exl = NULL, *ds = NULL;
+	X *reg, *tys = NULL, *cmds = NULL, *exl = NULL, *ds = NULL, *fs = NULL;
 	size_t i, j;
 	int a;
 	for (a = 1; a < argc; a++) {
@@ -1061,6 +1122,8 @@ int main(int argc, char **argv)
 			exl = k;
 		else if (is(k, "dynamicstates"))
 			ds = k;
+		else if (is(k, "formats"))
+			fs = k;
 	}
 	if (!tys || !cmds || !exl)
 		die("%s is not a Vulkan registry", in);
@@ -1138,5 +1201,6 @@ int main(int argc, char **argv)
 	write_structs(tys);
 	write_cmds(cmds);
 	write_dynstate(ds);
+	write_formats(fs);
 	return 0;
 }

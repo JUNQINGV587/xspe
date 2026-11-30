@@ -45,6 +45,9 @@
   (defvar *vk-values* (make-hash-table :test 'equal) "key of an enumerant or constant -> (value . type-name)")
   (defvar *vk-commands* (make-hash-table :test 'equal) "key -> vk-command (an alias maps to its target)")
   (defvar *vk-command-list* nil "every command, newest first")
+  (defvar *vk-formats* nil
+    "((\"VK_FORMAT_X\" :class c :block-size b :texels n :extent e :packed p :compressed c :chroma c
+       :components ((\"R\" bits \"UNORM\" plane) ...)) ...), in registry order")
   (defvar *vk-dynamic-states* nil
     "((name :substate s :rasterization r :conditions c :commands ((cmd dynamic-state pipeline-only) ...)) ...)")
 
@@ -200,6 +203,18 @@
                                                      (list (first c) (second c)
                                                            (and (member :pipeline-only c) t)))
                                                    commands)))))
+     nil))
+
+(defmacro vk-format (name options &rest components)
+  "a format description of the registry's <formats> (gen/formats.lisp)"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *vk-formats*
+           (append (remove ,name *vk-formats* :key #'car :test #'string=)
+                   (list (list ,name ,@(mapcar (lambda (x) (if (consp x) `',x x)) options)
+                               :components ',(mapcar (lambda (c)
+                                                       (list (first c) (second c) (third c)
+                                                             (getf (cdddr c) :plane)))
+                                                     components)))))
      nil))
 
 ;; compile-time constants for run-time code
