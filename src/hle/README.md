@@ -221,8 +221,14 @@ references print them), clock 0 monotonic from the first query and clock 1
 the real time, `host-process-exit` prints and returns (the run loop stops
 on `*hle-stop*`), pad 0 connected with nothing pressed (input belongs to
 sdl3), and the file system below `$LPS3_FS_ROOT` (default `./lps3-fs`,
-mount directories created on first use; `/dev_bdvd` from `$LPS3_BDVD` and
-`/app_home` from `$LPS3_APP_HOME` when set). Audio is mixed to stereo
-(centre and surrounds folded in at -3 dB) and appended as raw 48 kHz s16le
-to `$LPS3_AUDIO_OUT`, or dropped. `lower_hle` (tests/lower/hle.lisp)
+mount directories created on first use; `/app_home` from `$LPS3_APP_HOME`
+when set). `/dev_bdvd` is the disc image the game booted from, read through
+the loader's ISO reader (fs.lisp `disc-lookup`/`disc-read`, redefined in
+src/loader/iso.lisp); booted from a host file, it is a host directory
+(`$LPS3_BDVD` when set). Audio is mixed to stereo (centre and surrounds
+folded in at -3 dB) at 48 kHz s16le and played through SDL3 (the sdl3
+resolute, a build with `LPS3_HAVE_SDL3`), or appended raw to
+`$LPS3_AUDIO_OUT` when that is set, or dropped (`LPS3_AUDIO=none`, or no
+SDL3). The SDL queue is capped at 200 ms while the emulator runs ahead of
+real time. `lower_hle` (tests/lower/hle.lisp)
 compares the lowered C against ECL.

@@ -66,3 +66,45 @@ void lps3_sdl3_close(void)
 	window = NULL;
 	SDL_Quit();
 }
+
+/* ---- audio ---- */
+
+static SDL_AudioStream *audio;
+
+int lps3_sdl3_audio_open(void)
+{
+	SDL_AudioSpec spec;
+	if (audio)
+		return 0;
+	if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+		SDL_Log("lisp-ps3: SDL audio: %s", SDL_GetError());
+		return -1;
+	}
+	spec.format = SDL_AUDIO_S16LE;
+	spec.channels = 2;
+	spec.freq = 48000;
+	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+	if (!audio) {
+		SDL_Log("lisp-ps3: SDL_OpenAudioDeviceStream: %s", SDL_GetError());
+		return -1;
+	}
+	SDL_ResumeAudioStreamDevice(audio);
+	return 0;
+}
+
+void lps3_sdl3_audio_push(const void *frames, uint32_t n, uint32_t max_ms)
+{
+	/* 48000 frames of 4 bytes a second */
+	if (!audio || SDL_GetAudioStreamQueued(audio) > (int)(max_ms * 192))
+		return;
+	SDL_PutAudioStreamData(audio, frames, (int)n);
+}
+
+void lps3_sdl3_audio_close(void)
+{
+	if (audio) {
+		SDL_DestroyAudioStream(audio);
+		audio = NULL;
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+	}
+}

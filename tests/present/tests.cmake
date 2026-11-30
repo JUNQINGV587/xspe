@@ -14,12 +14,14 @@ if(LPS3_VULKAN_INCLUDE AND LPS3_VULKAN_LIB)
             "-DINPUT=${present_lisp};${present_t}/frame.lisp" -DEXPECTED=${present_t}/gpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
-    # the device layer with the SDL3 window compiles
+    # the device layer with the SDL3 window compiles; SDL3 audio out plays
     find_path(LPS3_SDL3_INCLUDE SDL3/SDL.h)
-    if(LPS3_SDL3_INCLUDE)
+    find_library(LPS3_SDL3_LIBRARY SDL3)
+    if(LPS3_SDL3_INCLUDE AND LPS3_SDL3_LIBRARY)
+        get_filename_component(sdl3_libdir ${LPS3_SDL3_LIBRARY} DIRECTORY)
         add_test(NAME present_sdl3
             COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-                -DVKINC=${LPS3_VULKAN_INCLUDE} -DSDLINC=${LPS3_SDL3_INCLUDE}
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/sdl3.cmake)
+                -DVKINC=${LPS3_VULKAN_INCLUDE} -DSDLINC=${LPS3_SDL3_INCLUDE} -DSDLLIB=${sdl3_libdir}
+                -DT=${present_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/sdl3.cmake)
     endif()
 endif()

@@ -519,12 +519,36 @@ int32_t ctil_host_fs_ftruncate(uint32_t h, uint64_t size)
 	return ftruncate(fd, (off_t)size) == 0 ? 0 : fs_error(errno);
 }
 
-/* -- audio: the ports' blocks are mixed to stereo and written as raw
- * 48 kHz s16le to $LPS3_AUDIO_OUT, or dropped -- */
+/* -- audio: the ports' blocks are mixed to stereo 48 kHz s16le, then
+ * written raw to $LPS3_AUDIO_OUT when it is set; otherwise played through
+ * SDL3 (built with LPS3_HAVE_SDL3, tools/ctil/resolute/sdl3), or dropped.
+ * $LPS3_AUDIO=none drops it even with SDL3. -- */
+
+#ifdef LPS3_HAVE_SDL3
+#include "sdl3.h"
+#define AUDIO_MAX_QUEUED_MS 200 /* the emulator may run ahead of real time */
+#endif
 
 static float audio_mix[256][2];
 static FILE *audio_out;
 static int audio_opened;
+static int audio_sdl;
+
+static void audio_open(void)
+{
+	const char *path = getenv("LPS3_AUDIO_OUT"), *mode = getenv("LPS3_AUDIO");
+	audio_opened = 1;
+	if (path && *path) {
+		audio_out = fopen(path, "wb");
+		return;
+	}
+#ifdef LPS3_HAVE_SDL3
+	if (!(mode && !strcmp(mode, "none")))
+		audio_sdl = lps3_sdl3_audio_open() == 0;
+#else
+	(void)mode;
+#endif
+}
 
 static float audio_sample(uint32_t ea)
 {
@@ -539,12 +563,9 @@ void ctil_host_audio_block(uint32_t port, uint32_t ea, uint32_t channels, uint32
 	float lv;
 	uint32_t i;
 	(void)port;
-	if (!audio_opened) {
-		const char *path = getenv("LPS3_AUDIO_OUT");
-		audio_opened = 1;
-		audio_out = path && *path ? fopen(path, "wb") : NULL;
-	}
-	if (!audio_out)
+	if (!audio_opened)
+		audio_open();
+	if (!audio_out && !audio_sdl)
 		return;
 	memcpy(&lv, &level, sizeof lv);
 	for (i = 0; i < 256; i++) {
@@ -570,7 +591,7 @@ void ctil_host_audio_period(uint64_t counter)
 	unsigned char out[256 * 4];
 	int i, c;
 	(void)counter;
-	if (!audio_out)
+	if (!audio_out && !audio_sdl)
 		return;
 	for (i = 0; i < 256; i++)
 		for (c = 0; c < 2; c++) {
@@ -580,8 +601,14 @@ void ctil_host_audio_period(uint64_t counter)
 			out[4 * i + 2 * c + 1] = (unsigned char)((v >> 8) & 0xFF);
 			audio_mix[i][c] = 0;
 		}
-	fwrite(out, 1, sizeof out, audio_out);
-	fflush(audio_out);
+	if (audio_out) {
+		fwrite(out, 1, sizeof out, audio_out);
+		fflush(audio_out);
+	}
+#ifdef LPS3_HAVE_SDL3
+	if (audio_sdl)
+		lps3_sdl3_audio_push(out, sizeof out, AUDIO_MAX_QUEUED_MS);
+#endif
 }
 
 /* the entry the description defines with (define-entry ... "lps3_main" ...) */

@@ -1,12 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The device layer built with the window (LPS3_HAVE_SDL3) and the sdl3 resolute compile.
+# The device layer built with the window (LPS3_HAVE_SDL3), the unix resolute
+# with SDL3 audio and the sdl3 resolute compile; the audio out runs on SDL's
+# dummy driver (sdlaudio.c).
 file(MAKE_DIRECTORY ${OUT})
-foreach(src vulkan/present.c sdl3/sdl3.c)
+foreach(src vulkan/present.c sdl3/sdl3.c unix/unix.c)
     get_filename_component(name ${src} NAME_WE)
     execute_process(COMMAND ${CC} -std=c99 -Wall -Wextra -Werror -DLPS3_HAVE_SDL3 -c ${RT}/${src}
-            -I${RT}/vulkan -I${RT}/sdl3 -I${VKINC} -I${SDLINC} -o ${OUT}/${name}_sdl3.o
+            -I${RT}/common -I${RT}/unix -I${RT}/vulkan -I${RT}/sdl3 -I${VKINC} -I${SDLINC} -o ${OUT}/${name}_sdl3.o
         ERROR_VARIABLE err RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "${src} with SDL3: ${err}")
     endif()
 endforeach()
+execute_process(COMMAND ${CC} -std=c99 -Wall -Wextra -Werror ${T}/sdlaudio.c ${OUT}/sdl3_sdl3.o
+        -I${RT}/sdl3 -I${VKINC} -I${SDLINC} -L${SDLLIB} -lSDL3 -Wl,-rpath,${SDLLIB} -o ${OUT}/sdlaudio
+    ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "sdlaudio: ${err}")
+endif()
+execute_process(COMMAND ${OUT}/sdlaudio OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0 OR NOT out STREQUAL "audio ok\n")
+    message(FATAL_ERROR "sdlaudio (${rc}): ${out} ${err}")
+endif()

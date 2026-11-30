@@ -1,4 +1,4 @@
-/* sdl3.h - the sdl3 resolute: the window the presenter shows frames in.
+/* sdl3.h - the sdl3 resolute: the window the presenter shows frames in, and audio out.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * No description code calls SDL directly: the vulkan resolute's device
@@ -11,6 +11,15 @@
 #define CTIL_SDL3_H
 
 #include <stdint.h>
+
+/* Audio (built with LPS3_HAVE_SDL3, the unix resolute's mixer calls these):
+ * the PS3's output as 48 kHz stereo signed 16-bit little-endian, to SDL's
+ * default playback device. */
+/* open the device stream -> 0, or -1 (no audio device: frames are dropped) */
+int lps3_sdl3_audio_open(void);
+/* queue N bytes of frames; dropped while more than MAX_MS are queued */
+void lps3_sdl3_audio_push(const void *frames, uint32_t n, uint32_t max_ms);
+void lps3_sdl3_audio_close(void);
 
 #ifdef VK_VERSION_1_0
 /* 1 when a display can be opened (a window makes sense) */
