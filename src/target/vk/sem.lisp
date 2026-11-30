@@ -336,3 +336,9 @@
                      (vk-in attachments i :clear-value.depth-stencil.depth)
                      (vk-in attachments i :clear-value.depth-stencil.stencil)
                      x y w h))))))
+
+(defvk vkCreateShaderModule (device info allocator module)
+  "in the model a module is its size in bytes, tagged: the presenter's two differ"
+  (:cost :create)
+  (vk-out module 0 (logior #x5E00000000 (vk-in info :code-size)))
+  (vk-value VK_SUCCESS))

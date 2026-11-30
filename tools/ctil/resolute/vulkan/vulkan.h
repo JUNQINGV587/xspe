@@ -43,7 +43,32 @@ void ctil_host_vk_cmd_draw(uint64_t command_buffer, uint32_t vertex_count, uint3
 	uint32_t first_vertex, uint32_t first_instance);
 void ctil_host_vk_cmd_draw_indexed(uint64_t command_buffer, uint32_t index_count,
 	uint32_t instance_count, uint32_t first_index, int32_t vertex_offset, uint32_t first_instance);
+void ctil_host_vk_cmd_clear_attachments(uint64_t command_buffer, uint32_t attachment_count,
+	uint64_t p_attachments, uint32_t rect_count, uint64_t p_rects);
+int32_t ctil_host_vk_create_shader_module(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
+	uint64_t p_shader_module);
+void ctil_host_vk_destroy_shader_module(uint64_t device, uint64_t shader_module, uint64_t p_allocator);
+void ctil_host_vk_destroy_pipeline(uint64_t device, uint64_t pipeline, uint64_t p_allocator);
 int32_t ctil_host_vk_create_graphics_pipelines(uint64_t device, uint64_t pipeline_cache,
 	uint32_t create_info_count, uint64_t p_create_infos, uint64_t p_allocator, uint64_t p_pipelines);
+
+/* the device layer (present.c, src/present/hosts.lisp) */
+int32_t ctil_host_vkp_open(uint32_t width, uint32_t height, uint32_t mode);
+void ctil_host_vkp_close(void);
+uint64_t ctil_host_vkp_device(void);
+uint64_t ctil_host_vkp_pipeline_layout(void);
+int32_t ctil_host_vkp_poll(void);
+uint32_t ctil_host_vkp_image(uint32_t width, uint32_t height, uint32_t format);
+uint64_t ctil_host_vkp_image_view(uint32_t image);
+uint64_t ctil_host_vkp_upload_buffer(void);
+uint32_t ctil_host_vkp_upload_size(void);
+void ctil_host_vkp_put8(uint32_t offset, uint32_t value);
+void ctil_host_vkp_put16(uint32_t offset, uint32_t value);
+void ctil_host_vkp_put32(uint32_t offset, uint32_t value);
+uint64_t ctil_host_vkp_frame_begin(void);
+void ctil_host_vkp_pass_barrier(void);
+int32_t ctil_host_vkp_frame_end(uint32_t image);
+uint32_t ctil_host_vkp_pixel(uint32_t x, uint32_t y);
+int32_t ctil_host_vkp_dump(const char *path);
 
 #endif

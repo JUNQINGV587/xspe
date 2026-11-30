@@ -5,14 +5,18 @@
  * and calls the command. The structs behind the pointers were laid out by
  * the description with the host ABI's layout (src/target/vk/layout.lisp,
  * checked by the vk_layout test), so they are passed as they are.
- * TODO: call through per-device dispatch tables (vkGetDeviceProcAddr)
- * instead of the loader's trampolines.
+ * Extension commands go through vkGetDeviceProcAddr on LPS3_VK_DEVICE (the
+ * device layer's device, present.c); core ones through the loader.
+ * TODO: per-device dispatch tables for all of them.
  */
 #include <stdint.h>
 
 #include <vulkan/vulkan.h>
 
 #include "vulkan.h"
+
+/* the device extension commands are looked up through (present.c sets it) */
+VkDevice lps3_vk_device;
 
 uint64_t ctil_host_vk_arena_base(uint8_t *bytes)
 {
@@ -73,8 +77,13 @@ void ctil_host_vk_cmd_set_blend_constants(uint64_t command_buffer, uint64_t blen
 void ctil_host_vk_cmd_set_color_blend_equation_ext(uint64_t command_buffer,
 	uint32_t first_attachment, uint32_t attachment_count, uint64_t p_color_blend_equations)
 {
-	vkCmdSetColorBlendEquationEXT((VkCommandBuffer)(uintptr_t)command_buffer, first_attachment,
-		attachment_count, (const VkColorBlendEquationEXT *)(uintptr_t)p_color_blend_equations);
+	static PFN_vkCmdSetColorBlendEquationEXT fn;
+	if (!fn && lps3_vk_device)
+		fn = (PFN_vkCmdSetColorBlendEquationEXT)vkGetDeviceProcAddr(lps3_vk_device,
+			"vkCmdSetColorBlendEquationEXT");
+	if (fn)
+		fn((VkCommandBuffer)(uintptr_t)command_buffer, first_attachment, attachment_count,
+			(const VkColorBlendEquationEXT *)(uintptr_t)p_color_blend_equations);
 }
 
 void ctil_host_vk_cmd_bind_pipeline(uint64_t command_buffer, uint32_t pipeline_bind_point,
@@ -130,4 +139,32 @@ int32_t ctil_host_vk_create_graphics_pipelines(uint64_t device, uint64_t pipelin
 		(VkPipelineCache)(uintptr_t)pipeline_cache, create_info_count,
 		(const VkGraphicsPipelineCreateInfo *)(uintptr_t)p_create_infos,
 		(const VkAllocationCallbacks *)(uintptr_t)p_allocator, (VkPipeline *)(uintptr_t)p_pipelines);
+}
+
+void ctil_host_vk_cmd_clear_attachments(uint64_t command_buffer, uint32_t attachment_count,
+	uint64_t p_attachments, uint32_t rect_count, uint64_t p_rects)
+{
+	vkCmdClearAttachments((VkCommandBuffer)(uintptr_t)command_buffer, attachment_count,
+		(const VkClearAttachment *)(uintptr_t)p_attachments, rect_count,
+		(const VkClearRect *)(uintptr_t)p_rects);
+}
+
+int32_t ctil_host_vk_create_shader_module(uint64_t device, uint64_t p_create_info, uint64_t p_allocator,
+	uint64_t p_shader_module)
+{
+	return (int32_t)vkCreateShaderModule((VkDevice)(uintptr_t)device,
+		(const VkShaderModuleCreateInfo *)(uintptr_t)p_create_info,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator, (VkShaderModule *)(uintptr_t)p_shader_module);
+}
+
+void ctil_host_vk_destroy_shader_module(uint64_t device, uint64_t shader_module, uint64_t p_allocator)
+{
+	vkDestroyShaderModule((VkDevice)(uintptr_t)device, (VkShaderModule)(uintptr_t)shader_module,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator);
+}
+
+void ctil_host_vk_destroy_pipeline(uint64_t device, uint64_t pipeline, uint64_t p_allocator)
+{
+	vkDestroyPipeline((VkDevice)(uintptr_t)device, (VkPipeline)(uintptr_t)pipeline,
+		(const VkAllocationCallbacks *)(uintptr_t)p_allocator);
 }
