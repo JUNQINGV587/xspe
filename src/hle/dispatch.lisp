@@ -154,7 +154,7 @@
   (sysutil-reset)
   (gcm-reset)
   (fs-reset)
-  (fsdir-reset) (game-reset) (audio-reset) (avconf-reset))
+  (fsdir-reset) (game-reset) (audio-reset) (avconf-reset) (savedata-reset) (trophy-reset))
 
 ;; the PPU's opcode-1 trap (lps3.ppu:hle-trap) lands here
 (defun hle-trap (cpu index)
