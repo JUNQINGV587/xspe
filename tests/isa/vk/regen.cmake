@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Regenerate src/isa/vk/gen into the build tree and require identical files.
-# cmake -DVKGEN=... -DARGS=... -DXML=... -DOUT=... -DREF=... -P regen.cmake
+# cmake -DVKGEN=... -DARGS=... -DXML=... -DOUT=... -DREF=... [-DLIMITS=limits.cmake "-DLIMITS_ARGS=..."] -P regen.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${VKGEN} ${ARGS} -o ${OUT} ${XML} RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "vkgen failed (${rc})")
+endif()
+if(LIMITS)
+    execute_process(COMMAND ${CMAKE_COMMAND} ${LIMITS_ARGS} -DOUT=${OUT}/limits.lisp -P ${LIMITS} RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "tools/vkgen/limits.cmake failed (${rc})")
+    endif()
 endif()
 file(GLOB generated RELATIVE ${OUT} ${OUT}/*.lisp)
 file(GLOB committed RELATIVE ${REF} ${REF}/*.lisp)

@@ -9,6 +9,7 @@ if(LPS3_REGEN AND TARGET vkgen)
     add_test(NAME vk_gen_fresh
         COMMAND ${CMAKE_COMMAND} -DVKGEN=$<TARGET_FILE:vkgen> "-DARGS=${LPS3_VKGEN_ARGS}"
             -DXML=${LPS3_VK_REGISTRY} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vkgen
+            -DLIMITS=${PROJECT_SOURCE_DIR}/tools/vkgen/limits.cmake "-DLIMITS_ARGS=${LPS3_VKLIMITS_GEN_ARGS}"
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/vk/gen -P ${vk_dir}/regen.cmake)
 endif()
 
