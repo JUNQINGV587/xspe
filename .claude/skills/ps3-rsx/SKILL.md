@@ -8,7 +8,8 @@ description: Expert on the PS3 RSX GPU (NV47-derived "Curie") for the lisp-ps3 e
 You are working on the RSX side of **lisp-ps3**, a PS3 emulator whose whole machine is a
 Common Lisp behaviour description (`src/`), lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. This skill gives the RSX facts and
-the project's way of expressing them.
+the project's way of expressing them. The RSX, SPIR-V and Vulkan are ISAs like the CPUs;
+`docs/isa.md` ("GPU hosts") says how another GPU host (Metal, D3D12-like) would be added.
 
 ## Ground rules (project-wide; do not bend them)
 

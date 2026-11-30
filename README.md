@@ -54,6 +54,7 @@ where it is used. Anything known only from memory is marked
 |---|---|
 | [docs/run.md](docs/run.md) | The emulator binary: building, options, settings (`KIT_*`), keys, time, the pad, dumps, profiling |
 | [docs/design.md](docs/design.md) | Goals, decisions, guests, hosts and machines, repository layout |
+| [docs/isa.md](docs/isa.md) | Adding an ISA, as a guest or a host: layout, encodings, semantics, generating from a spec, isel tiles, cost models, the recompiler's interface, tests, a checklist (`src/isa/rv64` is the example) |
 | [docs/lisp.md](docs/lisp.md) | Writing the description: the static subset, the core vocabulary, ISAs |
 | [docs/ctil.md](docs/ctil.md) | The transpiler: reader, evaluator, lowering, resolutes |
 | [docs/isel.md](docs/isel.md) | Guest to host translation: the generic matcher, the pairs PowerPC to x86-64 and SPU to SPIR-V |

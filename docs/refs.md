@@ -72,6 +72,21 @@ they belong to.
   754-2019. doi:10.1109/IEEESTD.2019.8766229. Rounding, NaNs, denormals
   (src/core/float.lisp).
 
+### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
+
+- **[RVUNPRIV]** RISC-V International. *The RISC-V Instruction Set Manual,
+  Volume I: Unprivileged Architecture*, version 20240411
+  (`unpriv-isa-asciidoc.pdf` of riscv/riscv-isa-manual release `20240411`,
+  PDF SHA-256
+  `82f88088f1a159062f0dee6b8fc1f43afb9c889d6eea69083c21f1e79f55d83d`),
+  CC-BY-4.0. Chapters 1.4-1.5 (byte order), 2 (RV32I) and 4 (RV64I): the
+  semantics in src/isa/rv64/rv64i.lisp and state.lisp, quoted there.
+- **[RVOPC]** riscv/riscv-opcodes, https://github.com/riscv/riscv-opcodes,
+  commit `0d854ad60bdd23ddbd13986563005a7187313e78`, BSD-3-Clause:
+  `arg_lut.csv` and `extensions/{rv_i,rv64_i,rv_m,rv64_m,rv_a,rv64_a,rv_f,
+  rv64_f,rv_d,rv64_d,rv_zicsr,rv_zifencei}`. Every encoding in
+  src/isa/rv64/gen/opcodes.lisp (tools/rvgen; cpmfile `riscv-opcodes`).
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
@@ -174,6 +189,10 @@ code is never translated or copied. Cite the file and the commit.
 - **[ENVYTOOLS]** envytools / nouveau documentation of NVIDIA hardware
   (https://github.com/envytools/envytools), for the NV40-family 3D class the
   RSX derives from. *Commit not pinned yet.*
+
+- **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
+  FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
+  expects, an assembler written apart from riscv-opcodes.
 
 ## Measurements
 

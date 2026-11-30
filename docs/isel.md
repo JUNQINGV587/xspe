@@ -5,13 +5,14 @@ and cached. Nobody writes the translation rules by hand. Both sides are
 described in the same Lisp vocabulary, and ctil derives the selection.
 Guest and host are roles a build gives an ISA (docs/design.md): any ISA of
 `src/isa` can play either, and a pair the translators cover has its own
-front-end, named `<guest><host>`. The PS3's pairs:
+front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair):
 
 | Guest | Host | Host description | Front-ends |
 |---|---|---|---|
 | PowerPC (`src/isa/ppc`, the PPU) | x86-64 | `src/isa/x86`, scraped from the Intel SDM, Vol. 2 | `src/isel/ppcx86.lisp`, `src/rec/ppcx86.lisp` |
 | SPU (`src/isa/spu`) | SPIR-V (compute) | `src/isa/spirv`, from the SPIR-V grammar plus semantics | `src/isel/spuspv.lisp` |
 | RSX (`src/isa/rsx`: methods as effects on the same state) | Vulkan | `src/isa/vk`: commands are instructions, their arguments the operands; semantics are effects on the abstract graphics state (`src/core/gfx.lisp`) | (planned) |
+| RV64 (`src/isa/rv64`) | RV64 | the same description: the identity pair, showing one ISA in both roles ([isa.md](isa.md)) | `src/isel/rv64.lisp` (the host layer), `src/isel/rv64rv64.lisp` |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/rsxspv.lisp`, `rsxspvt.lisp` ([shade.md](shade.md)) |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:

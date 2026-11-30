@@ -9,7 +9,10 @@ You are working on the PPU side of **lisp-ps3**, a PS3 emulator whose machine is
 Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. The PPU description is
 `src/isa/ppc` (package `ISA.PPC`); the PPU → x86-64 selection is `src/isel` (package
-`ISEL`); the x86-64 host description is `src/isa/x86` (package `ISA.X86`).
+`ISEL`); the x86-64 host description is `src/isa/x86` (package `ISA.X86`). Every ISA,
+guest or host, follows `docs/isa.md` ("Adding an ISA": encodings, semantics rules for
+matching, tiles, cost models, the recompiler's host interface); read it before adding a
+PowerPC model, another host for the PPU, or a pair file.
 
 ## Ground rules (project-wide; do not bend them)
 

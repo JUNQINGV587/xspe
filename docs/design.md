@@ -48,7 +48,8 @@ by what things are, not by the PS3:
   guest, and gives isel tiles, an emitter and costs as a host. x86 may well
   become a guest (on an ARM host). That is why x86, SPIR-V and Vulkan are
   modelled rigorously from their specifications even where a build uses
-  only part of them.
+  only part of them. How to add one, in either role, is
+  [isa.md](isa.md); `src/isa/rv64` is its worked example.
 * **CPU models.** What an ISA's specification leaves to the implementation
   is a CPU model chosen at build time, as a cost model is: the PowerPC's
   `LPS3_PPC_MODEL` (`cell` for the PS3; `src/isa/ppc/model.lisp`), the
@@ -92,6 +93,7 @@ src/isa/spu       the SPU and MFC
 src/isa/rsx       the RSX (GPU): methods on the abstract graphics state, the FIFO
 src/isa/x86       x86-64: encodings and semantics (gen/ from the SDM), cost models
 src/isa/spirv     SPIR-V: encodings and semantics (gen/ from the grammar), cost models
+src/isa/rv64      RISC-V RV64: the skeleton of a new ISA in both roles (gen/ from riscv-opcodes; isa.md)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
                   state the RSX is matched against (gen/ from vk.xml)
 src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue,
@@ -104,7 +106,7 @@ src/rec           the recompiler (x86-64 host): the core, pair glue
 src/run           around a machine in the emulator binary: the command line, settings,
                   pacing to real time; the machine's entry is src/sys/<machine>/main.lisp
 tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
-tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
+tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, rvgen, costgen)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, ...)
 cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice),
                   kit.cmake (the emulator binary)

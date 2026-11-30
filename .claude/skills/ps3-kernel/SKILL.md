@@ -10,6 +10,8 @@ Common Lisp behaviour description (`src/`) lowered to C99 at build time by `ctil
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. The firmware is **entirely
 HLE**: LV2 syscalls and the PRX libraries are Lisp in `src/sys/ps3/lv2` (package `SYS.PS3.LV2`); the
 loader is `src/sys/ps3/loader` (`SYS.PS3.LOADER`). No PUP and no firmware files are used.
+The PS3 is one machine of the kit (`src/sys/<machine>`); its guest ISAs live in `src/isa`,
+and `docs/isa.md` describes how ISAs are added and which machine uses them.
 
 ## Ground rules (project-wide; do not bend them)
 

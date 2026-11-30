@@ -24,6 +24,10 @@ state struct) and `rec-step-address` (its one-instruction interpreter entry for 
 which returns true when the block must be left), and declares
 `host-code-run` with its state type (the C takes a `void *`).
 
+Another CPU host needs its own versions of the x86-specific parts
+(`regmap.lisp`, `emit.lisp`, `gen.lisp`); [isa.md](isa.md), "As a host",
+lists the interface they implement.
+
 Translating guest code block by block into a code cache, with a fallback
 to the interpreter, is the classic dynamic binary translator design
 [QEMU05]; what differs here is that the emitters are derived from the isel
