@@ -201,8 +201,11 @@ instruction is covered yet):
 | sync, eieio, isync, dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
 
 The plans are searched once per build into `<build>/gen/ppcx86pl.lisp`
-(`cmake/isplans.cmake`), which the kit's lowering loads instead of
-searching again (`*ppu-x86-tilings*`).
+(`cmake/isplans.cmake`), with the tiles they use (`*x86-plan-tiles*`,
+`x86-tile-of`), which the kit's lowering and the tests that run the
+build's recompiled code (rec_diff, rec_bench, rec_disc) load instead of
+searching again (`*ppu-x86-tilings*`): the kit's lowering went from about
+87 s to 31-48 s, rec_diff and rec_bench from minutes to 20-30 s.
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).

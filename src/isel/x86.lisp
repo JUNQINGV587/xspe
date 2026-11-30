@@ -299,6 +299,27 @@
     (or *x86-tiles*
         (setq *x86-tiles* (append (mapcan #'x86-tile (isa.x86:x86-form-list)) (x86-cc-tiles)))))
 
+  ;; The tiles a build's plans use, saved with the plans (the pair's dump,
+  ;; cmake/isplans.cmake): the kit's emitters read a tile's operands from
+  ;; here instead of making every tile again (the flag pairs' sampling).
+  (defvar *x86-plan-tiles* nil "((op . tile) ...) of the plans of this build")
+
+  (defun x86-tile-of (op)
+    "the tile named OP (a form name, (:mem name), (:cc producer consumer))"
+    (or (cdr (assoc op *x86-plan-tiles* :test #'equal))
+        (find op (x86-tiles) :key (lambda (x) (getf x :op)) :test #'equal)))
+
+  (defun x86-plan-ops (plan)
+    "the tile names a plan uses"
+    (cond ((or (null plan) (eq (car plan) :leaf)) nil)
+          ((eq (car plan) :static) (append (x86-plan-ops (third plan)) (x86-plan-ops (fourth plan))))
+          (t (cons (second plan) (mapcan #'x86-plan-ops (cddddr plan))))))
+
+  (defun x86-plan-tiles (plans)
+    "((op . tile) ...) for every tile PLANS use"
+    (let ((ops (remove-duplicates (mapcan #'x86-plan-ops plans) :test #'equal)))
+      (mapcar (lambda (op) (cons op (x86-tile-of op))) ops)))
+
   (defun x86-leaf-p (expr kind leaves)
     (declare (ignore leaves))
     (cond ((eq kind :i64)

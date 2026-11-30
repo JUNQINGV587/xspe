@@ -42,8 +42,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defun tile-of (op)
-    (or (find op (isel::x86-tiles) :key (lambda (x) (getf x :op)) :test #'equal)
-        (error "no x86 tile ~S" op)))
+    (or (isel::x86-tile-of op) (error "no x86 tile ~S" op)))
 
   (defun gen-plan (plan kind want)
     "-> the forms emitting PLAN (a value of KIND), the variable holding its

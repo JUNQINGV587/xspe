@@ -236,6 +236,10 @@
       (let ((*package* (find-package :keyword)))
         (format t "(setq isel::*ppu-x86-tilings* '")
         (prin1 ts)
+        (format t ")~%")
+        ;; the tiles they use (x86-tile-of)
+        (format t "(setq isel::*x86-plan-tiles* '")
+        (prin1 (x86-plan-tiles (loop for x in ts append (loop for v in (cdr x) append (mapcar #'cdr (third v))))))
         (format t ")~%"))))
 
   (defun ppu-x86-search ()
