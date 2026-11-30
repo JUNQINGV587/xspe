@@ -372,10 +372,17 @@
     (cond ((consp kind)
            ;; an immediate the tile only uses modulo 2^w (w its width): any
            ;; value, as its low w bits
-           (let ((m (modular-width var (getf tile :body))))
-             (if (and m (<= m (second kind)) (not (x86-leaf-p sub kind nil)))
-                 (simp (if (eq (third kind) :sext) `(sext ,m (wrap ,m ,sub)) `(wrap ,m ,sub)))
-                 sub)))
+           (let ((m (modular-width var (getf tile :body))) (w (second kind)))
+             (cond ((and m (<= m w) (not (x86-leaf-p sub kind nil)))
+                    (simp (if (eq (third kind) :sext) `(sext ,m (wrap ,m ,sub)) `(wrap ,m ,sub))))
+                   ;; a zero-extended immediate the tile reads only as (sext w
+                   ;; imm) (CMP r/m32, imm32): a negative value is its low w bits
+                   ((and (eq (third kind) :zext) (signed-only-p var w (getf tile :body))
+                         (static-p sub) (not (x86-leaf-p sub kind nil))
+                         (multiple-value-bind (lo hi) (const-range sub)
+                           (and lo (>= lo (- (ash 1 (1- w)))) (< hi (ash 1 (1- w))))))
+                    `(wrap ,w ,sub))
+                   (t sub))))
           ((not (eq kind :i64)) sub)
           ;; a memory operand's address: a register holding a 32-bit value
           ((eq var 'addr) (let ((w (uwidth sub))) (if (and w (<= w 32)) sub :reject)))
@@ -390,12 +397,14 @@
            (simp `(wrap 64 ,sub)))
           (t :reject)))
 
-  (defun signed-64-only-p (var form)
-    "is every use of VAR in FORM as (sext 64 VAR)?"
+  (defun signed-only-p (var w form)
+    "is every use of VAR in FORM as (sext W VAR)?"
     (cond ((eq form var) nil)
           ((atom form) t)
-          ((and (eq (car form) 'sext) (eql (second form) 64) (eq (third form) var)) t)
-          (t (every (lambda (y) (signed-64-only-p var y)) (cdr form)))))
+          ((and (eq (car form) 'sext) (eql (second form) w) (eq (third form) var)) t)
+          (t (every (lambda (y) (signed-only-p var w y)) (cdr form)))))
+
+  (defun signed-64-only-p (var form) (signed-only-p var 64 form))
 
   (defun x86-alternatives (expr kind)
     "other spellings of EXPR, identities of the core vocabulary in the shapes
@@ -457,14 +466,20 @@
     "do VIEWS (outermost first), applied to every value of [L, H], give
      exactly [LO, HI] (each one the identity or, for a wrap, a shift by its
      modulus)?"
-    (dolist (v (reverse views) (and (= l lo) (= h hi)))
-      (destructuring-bind (op k) v
-        (case op
-          (sext (unless (and (>= l (- (ash 1 (1- k)))) (< h (ash 1 (1- k)))) (return nil)))
-          (logand (unless (and (>= l 0) (<= h k)) (return nil)))
-          (wrap (cond ((and (>= l 0) (< h (ash 1 k))))
-                      ((and (< h 0) (>= l (- (ash 1 k)))) (incf l (ash 1 k)) (incf h (ash 1 k)))
-                      (t (return nil))))))))
+    (let ((vs (reverse views)))
+      (loop
+        (when (null vs) (return (and (= l lo) (= h hi))))
+        (let ((op (first (car vs))) (k (second (car vs))))
+          ;; (sext k (wrap k x)) is x on the signed k-bit range
+          (when (and (eq op 'wrap) (equal (second vs) (list 'sext k)))
+            (setq op 'sext vs (cdr vs)))
+          (case op
+            (sext (unless (and (>= l (- (ash 1 (1- k)))) (< h (ash 1 (1- k)))) (return nil)))
+            (logand (unless (and (>= l 0) (<= h k)) (return nil)))
+            (wrap (cond ((and (>= l 0) (< h (ash 1 k))))
+                        ((and (< h 0) (>= l (- (ash 1 k)))) (incf l (ash 1 k)) (incf h (ash 1 k)))
+                        (t (return nil)))))
+          (setq vs (cdr vs))))))
 
   (defun x86-unify-hook (pattern subject vars bindings)
     "an operand under views ((sext 32 v), (wrap 5 v), (logand v 31) ...)
