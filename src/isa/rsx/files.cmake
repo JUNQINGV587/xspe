@@ -4,6 +4,8 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defrsx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/format.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/fp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nv406e.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nv4097.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texture.lisp

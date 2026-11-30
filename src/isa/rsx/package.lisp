@@ -25,5 +25,11 @@
     #:rsx-texture-face-bytes #:rsx-texture-level-offset #:rsx-texel-offset
     #:rsx-event #:+rsx-event-clear+ #:+rsx-event-draw+ #:+rsx-event-flip+
     #:+rsx-running+ #:+rsx-idle+ #:+rsx-spin+ #:+rsx-blocked+ #:+rsx-limit+ #:+rsx-error+
+    ;; the vertex program (vp.lisp): two ISAs over one word, the interpreter
+    #:rsx-vpv #:rsx-vps #:vp-decode-vec #:vp-decode-sca #:vp-execute-vec #:vp-execute-sca #:vp-word
+    #:vp-step #:vp-run #:vp-swizzle-sel #:vp-target #:vp-encoding
+    ;; the fragment program (fp.lisp)
+    #:rsx-fp #:fp-decode #:fp-execute #:fp-fetch #:fp-fetch-word #:fp-opcode #:fp-has-constant #:fp-length
+    #:fp-flow-p #:fp-run #:fp-encoding
     ;; the command processor (fifo.lisp, dispatch.lisp)
     #:rsx-method #:rsx-command #:rsx-run #:rsx-assemble #:rsx-assemble-labels))
