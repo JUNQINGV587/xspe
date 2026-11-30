@@ -126,14 +126,17 @@ anisotropy, compare, border colour (custom where the device has it).
 ## The texture cache (`src/present/texture.lisp`)
 
 * **Images**: per guest address and shape (format, size, levels, kind,
-  layout, pitch, border); 256 entries, a round-robin slot not used in the
-  frame is replaced. When an entry is used in a frame its guest bytes are
-  hashed once (all of them up to 64 KiB, else 256 bytes of every 4 KiB) and
-  a change re-uploads it.
+  layout, pitch, border); 1024 entries (a GTA San Andreas frame samples
+  about 400), a round-robin slot not used in the frame is replaced. When
+  an entry is used in a frame its guest bytes are hashed once (all of them
+  up to 64 KiB, else 256 bytes of every 4 KiB) and a change re-uploads it.
+  An upload that does not fit in the frame's upload buffer is made again
+  by the next frame that uses the texture (`status` counts them as
+  `full`).
 * **Render to texture**: a unit whose address is a render target's samples
   the target's image (moved to a sampled layout, back to an attachment when
   rendered to), never a stale upload.
-* **Views** (512) and **samplers** (128) are cached by their parameters.
+* **Views** (2048) and **samplers** (128) are cached by their parameters.
 * **Bindings**: set 0 of the pipeline layout, 20 combined image samplers
   pushed per draw (binding u = unit u: 0..15 fragment, 16..19 vertex); an
   unset unit gets a 1 x 1 (0, 0, 0, 0) dummy of its kind.

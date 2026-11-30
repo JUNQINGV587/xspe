@@ -151,7 +151,9 @@
          " pipeline " (udec (aref (present:pr-skip-why present:*present*) 4)) ")"
          " modules " (udec (present:psh-made present:*present-shaders*))
          " failed " (udec (present:psh-failed present:*present-shaders*))
-         " untranslated " (udec (present:psh-untranslated present:*present-shaders*)))))
+         " untranslated " (udec (present:psh-untranslated present:*present-shaders*))
+         " textures " (udec (present:tc-uploads present:*texcache*))
+         " full " (udec (present:tc-full present:*texcache*)))))
 
 (defun control-loop ()
   "commands from the platform until quit or the end of the run -> the scheduler's last stop code"
