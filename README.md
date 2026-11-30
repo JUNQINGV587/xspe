@@ -12,6 +12,7 @@ specification, and plays guest or host as a build chooses.
 
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
+build/kit game.iso            # docs/run.md
 ```
 
 The tests compare what ctil prints, and what the C it emits prints, with
@@ -51,6 +52,7 @@ where it is used. Anything known only from memory is marked
 
 | Document | What it covers |
 |---|---|
+| [docs/run.md](docs/run.md) | The emulator binary: building, options, settings (`KIT_*`), keys, time, the pad, dumps, profiling |
 | [docs/design.md](docs/design.md) | Goals, decisions, guests, hosts and machines, repository layout |
 | [docs/lisp.md](docs/lisp.md) | Writing the description: the static subset, the core vocabulary, ISAs |
 | [docs/ctil.md](docs/ctil.md) | The transpiler: reader, evaluator, lowering, resolutes |

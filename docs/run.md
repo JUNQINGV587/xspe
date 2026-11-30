@@ -1,0 +1,204 @@
+# Running the emulator
+
+The build makes one emulator binary, named after the C prefix (`build/kit`
+with the default `LPS3_PREFIX`). It holds the machine the build selected
+(`LPS3_MACHINE=ps3`), the recompiler for the CPU host (`LPS3_HOST=x86`) and
+the presenter for the GPU host (`LPS3_GPU=vk`). All of it is lowered from the
+description by ctil at build time.
+
+## Building
+
+```sh
+cmake -S . -B build -G Ninja && cmake --build build --target kit
+```
+
+`cmake/kit.cmake` runs `ctil --emit build/kit.c -R unix,vulkan` over
+`LPS3_LISP` (every area, then `src/run`), plus the machine's entry
+(`LPS3_MAIN`: `src/sys/ps3/main.lisp`). It compiles the result with the
+unix and vulkan resolutes, and with the sdl3 resolute when SDL 3 is
+installed (`-DLPS3_WITH_SDL3=OFF` leaves it out). Lowering takes about 40 s
+and the C compile another 20 s. Without Vulkan headers and a loader, the
+binary is not built. A build is for the machine it is made on
+(`-march=native -mtune=native`).
+
+## Usage
+
+```
+kit [options] IMAGE
+```
+
+`IMAGE` is a disc image (`.iso`; `PS3_GAME/USRDIR/EBOOT.BIN` is booted), a
+SELF, or a plain PPU ELF.
+
+| Option | |
+|---|---|
+| `--headless` | render offscreen, no window (the default is a window when a display is there) |
+| `--no-gpu` | no presenter at all: the RSX still runs its FIFO, nothing is drawn |
+| `--frames N` | stop after N flips |
+| `--insns N` | stop after N guest instructions |
+| `--dump-frames DIR` | headless: write each flip as `DIR/frame-NNNNN.ppm` |
+| `--dump-programs DIR` | write each RSX vertex/fragment program a draw uses, once (below) |
+| `--interp` | interpret every instruction (no recompiler) |
+| `--deterministic` | virtual clock only, as fast as the host goes: the same run every time |
+| `--log N` | 0 quiet, 1 boot and summary (default), 2 every import too, 3 thread events |
+| `--quantum N` | instructions a thread runs before the next one gets the PPU (default 10000) |
+| `--profile` | at the end: HLE function and syscall call counts, and where threads spend their slices |
+| `--peek ADDR` | at the end: 64 guest words from ADDR, for a disassembler |
+| `--dkey KEY` | the disc key of an encrypted image: 32 hex digits, or a `.dkey` file |
+| `--keys DIR` | where `<image name>.dkey` is looked for |
+| `--fs-root DIR` | the root of the guest's file systems (`/dev_hdd0`, ...; default `./kit-fs`) |
+| `--app-home DIR` | the guest's `/app_home` (default `FS-ROOT/app_home`) |
+| `--tty FILE` | append the guest's TTY to FILE instead of stdout |
+| `--help` | the list of options |
+
+A number may be decimal or hex (`0x...`, `#x...`), and may carry a `k`, `M` or `G` suffix
+(`--insns 500M`). The options are declared once in `src/sys/ps3/main.lisp`
+with `define-options` (`src/run/cli.lisp`), which generates both the parser
+and `--help`.
+
+Examples:
+
+```sh
+# GTA San Andreas in a window (a gamepad or the keyboard is pad 0)
+build/kit "/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso"
+# 300 frames offscreen, each written as a PPM
+build/kit --headless --deterministic --frames 300 --dump-frames /tmp/frames game.iso
+# a test program, its TTY in a file
+build/kit --no-gpu --deterministic --tty tty.log test.ppu.self
+```
+
+The run ends at a limit, when the process exits, at a fault, at a deadlock
+(every thread waits on something nothing will do), or when the window is
+closed. It ends with a summary:
+
+```
+run: instructions 1164000000, threads 15, flips 300, draws 0, clears 0
+run: todo calls 0, unknown calls 0
+run: virtual 11.64 s, real 9.39 s; fps emulated 25.76, real 31.94; 123 M instructions/s
+run: blocks 69411, entered 153025937, native 356701, interpreted 365554
+```
+
+*todo calls* counts calls of HLE functions and syscalls that have no body
+yet, and *unknown calls* counts calls of imports or syscalls the HLE does
+not know. Each is logged when called (`hle: TODO ...`, `hle: unknown NID
+...`), and the program goes on with the HLE's default result. *fps
+emulated* is flips per virtual second, *real* flips per host second. The
+last line counts the recompiler's blocks and the static instructions it
+translated natively or through interpreter calls. The exit status is 0 for
+a limit or an exit, 1 when the image did not boot, 2 for bad options, and
+3 for a fault or a deadlock.
+
+## Time
+
+The machine keeps time on a virtual clock (`src/sys/ps3/lv2/thread.lisp`).
+It advances one microsecond per 100 guest instructions run, and jumps to
+the next deadline (a sleep, a timeout, a timer, the next vblank) when no
+thread is ready. Vblanks (60 Hz), the audio periods and the system times
+the game reads are all on it.
+
+* **Paced** (the default): the virtual clock is not allowed to run more
+  than 2 ms ahead of real time (`src/run/pace.lisp`). Each scheduler run
+  stops at the pace limit (`*sched-until*`), and the loop sleeps until real
+  time catches up. A machine fast enough for the game thus runs it at real
+  speed: vblanks at 60 Hz real, an idle game sleeping. A slower one never
+  waits; its clock falls behind, as a loaded console's would.
+* **`--deterministic`**: the virtual clock alone, as fast as the host goes.
+  The same image and options give the same instructions, flips and frames
+  every time; the tests use it. (The PPU's time base, `mftb`, is the host's
+  in both modes.)
+
+## Settings: options and environment variables
+
+Options that configure the platform rather than the machine are *settings*.
+`define-options` hands them to the platform with `host-arg-setting`, and
+the unix resolute keeps them as environment variables named
+`<PREFIX>_<NAME>`. Each can be set either way:
+
+| Variable | Option | |
+|---|---|---|
+| `KIT_PRESENT_DUMP` | `--dump-frames` | the directory headless frames go to |
+| `KIT_RSX_DUMP` | `--dump-programs` | the directory RSX programs go to |
+| `KIT_DISC_KEY` | `--dkey` | the disc key (hex, or a `.dkey` file) |
+| `KIT_KEYS_DIR` | `--keys` | where `<image name>.dkey` is looked for |
+| `KIT_FS_ROOT` | `--fs-root` | the guest file systems' root (default `./kit-fs`) |
+| `KIT_APP_HOME` | `--app-home` | `/app_home` |
+| `KIT_TTY_OUT` | `--tty` | a file the TTY is appended to |
+| `KIT_BDVD` | | `/dev_bdvd` as a host directory, when booting an executable rather than an image |
+| `KIT_VK_DEVICE` | | the Vulkan physical device by index (default: the first discrete GPU) |
+| `KIT_AUDIO_OUT` | | write the audio as raw 48 kHz stereo s16le to this file instead of playing it |
+| `KIT_AUDIO` | | `none`: no audio |
+| `KIT_INPUT` | | `none`: no SDL input (pad 0 stays connected, nothing pressed) |
+| `KIT_RAP_DIR`, `KIT_KLICENSEE` | | NPDRM licenses (`src/sys/ps3/loader/README.md`) |
+
+## Keys
+
+A disc image that is still encrypted needs its disc key (Redump's `.dkey`
+files hold it as 32 hex digits). The loader asks the host for it
+(`host-disc-key`); the unix resolute looks in this order:
+
+1. `KIT_DISC_KEY` (`--dkey`): the 32 hex digits, or the path of a `.dkey` file;
+2. `KIT_KEYS_DIR/<image name>.dkey` (`--keys`), the image name being the
+   image's file name without its extension;
+3. `keys/<image name>.dkey` in the image's directory. For
+   `/tank/ps3/<title>.iso`, that is `/tank/ps3/keys/<title>.dkey`.
+
+A key is only ever read, never printed or logged. An image that is
+decrypted already (GTA San Andreas's) needs no key.
+
+## Window, pad and audio
+
+With SDL 3 and a display (`DISPLAY` or `WAYLAND_DISPLAY`), the frames are
+shown in a window. Closing it ends the run. Pad 0 is the first gamepad
+(SDL's standard mapping) and, while the window has focus, the keyboard:
+
+| PS3 | Keyboard | Gamepad |
+|---|---|---|
+| D-pad | arrow keys | D-pad |
+| cross, circle, square, triangle | X, C, Z, V | south, east, west, north |
+| L1, R1 | Q, E | shoulders |
+| L2, R2 | 1, 3 | triggers (past half) |
+| L3, R3 | F, H | stick buttons |
+| start, select | Return, Backspace | start, back |
+| left stick | W A S D | left stick |
+| right stick | I J K L | right stick |
+
+In press mode (`cellPadSetPortSetting`) a pressed button reports full
+pressure. The audio is mixed to stereo and played through SDL
+(`src/sys/ps3/lv2/README.md`, "Audio").
+
+## Dumps for debugging
+
+* `--dump-frames DIR`: each flip, as the presenter showed it, as a 1280x720 PPM.
+* `--dump-programs DIR`: `vp-NNNN.txt` and `fp-NNNN.txt`, one for each
+  distinct program a draw uses, written when it is first used. A vertex
+  program's header is `vp id <identity> start <slot> uploads <n>`, followed
+  by its words (4 per instruction) up to the instruction with the end
+  bit. A fragment program's header is `fp address <guest address>`,
+  followed by its words as they are stored (big-endian, 16-bit halves
+  swapped) up to the end bit, constant slots included.
+* `--profile`: `calls N module::function` / `calls N syscall S` for every
+  HLE function and syscall called at least once per million instructions,
+  then `slices N pc ADDR thread ID` for the guest addresses where at least
+  50 scheduler slices ended. A thread that spins (polling a label,
+  retrying a lock) shows at the top.
+* `--peek ADDR`: guest words, for `llvm-mc --disassemble -triple=powerpc64`.
+
+## Profiling the binary
+
+On FreeBSD, use `pmcstat` with `--no-gpu`. It stops sampling once the NVIDIA
+driver is loaded.
+
+```sh
+pmcstat -n 50000 -P CPU_CLK_UNHALTED.THREAD_P -O /tmp/kit.pmc build/kit --no-gpu --deterministic --frames 60 game.iso
+pmcstat -R /tmp/kit.pmc -G /tmp/kit.txt     # call graph, hottest functions first
+```
+
+The functions of the lowered description keep their names
+(`f_<package>__<name>_<n>`). Recompiled guest code shows as unknown.
+
+## Tests that run the binary
+
+| Test | |
+|---|---|
+| `auto_<name>` (label `auto`) | each ps3autotests program (`-DLPS3_AUTOTESTS`, default `~/ps3autotests`) run with `--no-gpu --deterministic`, its TTY or `/app_home/output.txt` against the `.expected` (`tests/sys/ps3/auto`); known failures are listed there |
+| `kit_disc` (label `disc`) | the disc image `LPS3_TEST_DISC` headless and deterministic for 120 flips: at least 100, no call of an unknown import or an HLE function without a body (`tests/sys/ps3/loader/kitdisc.cmake`); the frames stay in `build/tests/kit_disc/frames` |

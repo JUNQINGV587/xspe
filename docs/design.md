@@ -94,16 +94,20 @@ src/isa/x86       x86-64: encodings and semantics (gen/ from the SDM), cost mode
 src/isa/spirv     SPIR-V: encodings and semantics (gen/ from the grammar), cost models
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
                   state the RSX is matched against (gen/ from vk.xml)
-src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue
+src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue,
+                  main.lisp (the binary's entry, docs/run.md)
 src/sys/ps3/lv2   its HLE firmware: LV2 syscalls, the scheduler, the sce libraries, by NID
 src/sys/ps3/loader  its loader: SELF/NPDRM, keys, PARAM.SFO, the disc, boot
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue
+src/run           around a machine in the emulator binary: the command line, settings,
+                  pacing to real time; the machine's entry is src/sys/<machine>/main.lisp
 tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, costgen)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, ...)
-cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice)
+cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice),
+                  kit.cmake (the emulator binary)
 docs              this documentation
 ```
 

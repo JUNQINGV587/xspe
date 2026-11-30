@@ -96,10 +96,13 @@ It also brings back the tests that run only in compiled ECL: `loader_disc`
   `LPS3_ECL_ORACLE`) boot the prebuilt programs of a
   [ps3autotests](https://github.com/AlexAltea/ps3autotests) checkout
   (`-DLPS3_AUTOTESTS=<dir>`, default `~/ps3autotests`, skipped when absent)
-  in ECL through the loader and the HLE, and compare their TTY output or
-  `/app_home/output.txt` with the `.expected` of a real PS3, as its
-  `run-tests.py` does. `auto_fasl` compiles the description once for all of
-  them. A run leaves `log.txt`, `tty.log`, the files written (`fs/`) and,
-  on a mismatch, `got.txt` in `build/tests/auto/<name>/`; `LPS3_TRACE=1`
-  logs every syscall. Known failures are listed, with the reason, in
+  in the emulator binary (`--no-gpu --deterministic`, [run.md](run.md)) and
+  compare their TTY output or `/app_home/output.txt` with the `.expected` of
+  a real PS3, as its `run-tests.py` does. A run leaves `log.txt`, `tty.log`,
+  the files written (`fs/`) and, on a mismatch, `got.txt` in
+  `build/tests/auto/<name>/`. Known failures are listed, with the reason, in
   `tests/sys/ps3/auto/tests.cmake`.
+* **The disc** (`kit_disc`, label `disc`): the binary boots
+  `LPS3_TEST_DISC` (GTA San Andreas) headless and deterministic for 120
+  flips and requires 100 at least, with no call of an unknown import or of
+  an HLE function without a body.
