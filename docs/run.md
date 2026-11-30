@@ -50,6 +50,9 @@ SELF, or a plain PPU ELF.
 | `--log N` | 0 quiet, 1 boot and summary (default), 2 every import too, 3 thread events |
 | `--quantum N` | instructions a thread runs before the next one gets the PPU (default 10000) |
 | `--profile` | at the end: HLE function and syscall call counts, and where threads spend their slices |
+| `--pad-script FILE` | pad 0 from a script (below, "Scripted input") |
+| `--control` | wait for commands on stdin between runs (below, "Scripted input") |
+| `--control-log FILE` | log the control mode's pad commands with their frames: a pad script |
 | `--peek ADDR` | at the end: 64 guest words from ADDR, for a disassembler |
 | `--dkey KEY` | the disc key of an encrypted image: 32 hex digits, or a `.dkey` file |
 | `--keys DIR` | where `<image name>.dkey` is looked for |
@@ -172,6 +175,51 @@ shown in a window. Closing it ends the run. Pad 0 is the first gamepad
 In press mode (`cellPadSetPortSetting`) a pressed button reports full
 pressure. The audio is mixed to stereo and played through SDL
 (`src/sys/ps3/lv2/README.md`, "Audio").
+
+## Scripted input
+
+Without a display or a gamepad, pad 0 can be driven by text, in two ways
+that share one format. When either is used, SDL's pad input is not read.
+
+**Pad scripts** (`--pad-script FILE`, setting `PAD_SCRIPT`): one command per
+line, after the number of flips at which it applies; `#` starts a comment.
+
+```
+900  press cross       # buttons: cross circle square triangle l1 r1 l2 r2 l3 r3
+905  release cross     #          start select up down left right
+1500 stick L 0 -1      # a stick: L or R, x and y from -1 to 1 (y down positive)
+1600 neutral           # nothing pressed, sticks centred
+```
+
+A line applies before the scheduler's next slice once that many flips have
+happened (a slice is at most 2 million instructions, under a frame). With
+`--deterministic` a script replays the same run every time.
+
+**The control mode** (`--control`) keeps the emulator waiting for commands
+on stdin, one per line, each answered by one line starting with `ok` or
+`error`:
+
+| Command | |
+|---|---|
+| `run N` | run N more flips; `ok frame F` |
+| `press B`, `release B`, `stick L\|R X Y`, `neutral` | change pad 0 now |
+| `shot` | the shown frame (headless) to `kit-shot.ppm` in the working directory |
+| `status` | frame, instructions, threads, the current thread's pc, draws, skipped draws, shader modules made, failed translations, untranslated instructions |
+| `quit` | end the run (so does the end of input) |
+
+`--control-log FILE` (setting `CONTROL_LOG`) writes every pad command with
+the frame it applied at, as a pad script: a session replays with
+`--pad-script FILE`. A pad script can also lead a control session (both
+options): its commands apply as the frames come.
+
+```sh
+build/kit --headless --deterministic --control --control-log play.pad game.iso
+run 900
+press cross
+run 5
+release cross
+shot
+```
 
 ## Dumps for debugging
 

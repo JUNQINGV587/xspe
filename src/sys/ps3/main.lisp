@@ -142,7 +142,11 @@
   "the control mode's status line: the frame, instructions, threads, the current thread's pc"
   (let ((c (sched-current-cpu)))
     (say 0 "ok frame " (udec (flips)) " insns " (udec *run-total*) " threads " (udec *thr-created*)
-         " pc " (hex (ppu-pc c) 8) " draws " (udec (present:pr-draws present:*present*)))))
+         " pc " (hex (ppu-pc c) 8) " draws " (udec (present:pr-draws present:*present*))
+         " skipped " (udec (present:pr-skipped present:*present*))
+         " modules " (udec (present:psh-made present:*present-shaders*))
+         " failed " (udec (present:psh-failed present:*present-shaders*))
+         " untranslated " (udec (present:psh-untranslated present:*present-shaders*)))))
 
 (defun control-loop ()
   "commands from the platform until quit or the end of the run -> the scheduler's last stop code"
