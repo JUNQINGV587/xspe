@@ -257,3 +257,70 @@ The functions of the lowered description keep their names
 |---|---|
 | `auto_<name>` (label `auto`) | each ps3autotests program (`-DLPS3_AUTOTESTS`, default `~/ps3autotests`) run with `--no-gpu --deterministic`, its TTY or `/app_home/output.txt` against the `.expected` (`tests/sys/ps3/auto`); known failures are listed there |
 | `kit_disc` (label `disc`) | the disc image `LPS3_TEST_DISC` headless and deterministic for 120 flips: at least 100, no call of an unknown import or an HLE function without a body (`tests/sys/ps3/loader/kitdisc.cmake`); the frames stay in `build/tests/kit_disc/frames` |
+
+## The PS1
+
+A build with `-DLPS3_MACHINE=ps1` makes the PlayStation's binary
+(src/sys/ps1/README.md): the R3000A interpreted, the HLE BIOS, the GPU's
+picture through Vulkan.
+
+```sh
+cmake -S . -B build-ps1 -DLPS3_MACHINE=ps1 && cmake --build build-ps1 --target kit
+build-ps1/kit [options] IMAGE
+```
+
+`IMAGE` is a CUE sheet with its BIN tracks (`.cue`), a raw single-track
+`.bin`, an `.iso` of 2048-byte sectors, or with `--exe` a PS-X EXE. The
+disc boots through SYSTEM.CNF's BOOT. The options the PS3's binary has
+mean the same where they exist (`--headless`, `--no-gpu`, `--frames`,
+`--insns`, `--dump-frames`, `--deterministic`, `--log`, `--pad-script`,
+`--control`, `--control-log`, `--fs-root`, `--peek`); its own:
+
+| Option | |
+|---|---|
+| `--frames N` | stop after N frames: vblanks (50 a second in PAL, 60 in NTSC) |
+| `--log N` | as the PS3's, and 3 the CD-ROM's commands and BIOS calls, 4 every I/O port access, 5 every GP0 command |
+| `--exe` | IMAGE is a PS-X EXE, side-loaded with the HLE BIOS |
+| `--bios FILE` | a BIOS image (512 KiB) in the ROM instead of the HLE BIOS |
+| `--cards` | memory cards in both slots: `FS-ROOT/ps1/card1.mcd` and `card2.mcd`, made blank when absent (without: no cards) |
+| `--frame-hash N` | print `frame F hash H size WxH draws D` every N frames: an FNV-1a hash of the displayed picture's RGB (what the tests compare; needs no GPU) |
+| `--present-every N` | show one frame in N (headless: write one PPM in N) |
+| `--show-vram` | show all of VRAM (1024 x 512) instead of the display area |
+| `--width N`, `--height N` | the presenter's size (default 640 x 480); the display area is scaled to it, so with its own size (`--width 320 --height 240`, say) the PPMs are its exact pixels |
+| `--cpi N` | the CPU cycles an instruction counts (default 2) |
+
+Time is the machine's clock, CPU cycles (33.8688 MHz): a run is the same
+for the same image and input whether paced or not; paced (the default),
+it never gets ahead of real time. The pad (pad 0, port 1) is a digital
+pad: the keyboard and gamepad of the PS3's table, or a pad script; the
+PS3's L3, R3 and sticks are not used. The audio (CD-DA, XA-ADPCM and the
+SPU) goes to SDL, or raw 48 kHz stereo s16le to `KIT_AUDIO_OUT`.
+
+The summary:
+
+```
+run: instructions 1017944986, frames 3000, draws 675883, pixels 405485782, flips 2412
+run: bios calls 123019, unknown calls 0, pc 800595E4
+run: virtual 60.11 s, real 15.34 s; fps emulated 49.90, real 195.56; 66 M instructions/s
+```
+
+*flips* counts changes of the display start (a game's buffer flips),
+*draws* the primitives drawn, *pixels* those written; *unknown calls*
+counts calls of BIOS functions the HLE does not have (each logged with
+`--log 2`). The exit status is 0 for a limit or the program's end, 1 when
+the image did not boot, 2 for bad options.
+
+```sh
+# Vib-Ribbon headless, every 100th frame as an exact 512 x 240 PPM
+build-ps1/kit --headless --deterministic --frames 3000 --present-every 100 \
+    --width 512 --height 240 --dump-frames /tmp/vib \
+    "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
+# into its first stage with a pad script (tests/sys/ps1/game.pad), sound to a file
+KIT_AUDIO_OUT=/tmp/vib.raw build-ps1/kit --no-gpu --deterministic --frames 3000 \
+    --pad-script tests/sys/ps1/game.pad "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It).cue"
+```
+
+Its tests (in a ps1 build): `ps1_dev`, `ps1_mdecdiff`, and with the disc
+(`LPS3_TEST_PS1_CUE`, label `disc`) `ps1_disc` (1000 frames of boot) and
+`ps1_game` (3000 frames into the first stage), frame hashes against
+golden files (tests/sys/ps1/tests.cmake).
