@@ -94,6 +94,10 @@
 ;;; image (an ELF or SELF booted from a host directory) they answer
 ;;; DISC-NONE and /dev_bdvd goes to the host like the other mounts.
 
+;; redefined in another file: calls from this one must go through the
+;; symbol (a compiler may call a function of the same file directly)
+(declaim (notinline disc-lookup disc-read))
+
 (defconstant disc-none -2)            ; no disc image: use the host
 (defconstant disc-not-found -1)
 
