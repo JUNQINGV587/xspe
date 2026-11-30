@@ -15,3 +15,5 @@ add_test(NAME isel_rsxspv_val
         -DACCEPT=${LPS3_ACCEPT} -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR}
         -P ${CMAKE_CURRENT_LIST_DIR}/rsxval.cmake)
 set_tests_properties(isel_rsxspv_val PROPERTIES LABELS golden)
+# the run-time translator lowered to C (GTA SA's programs, precisions)
+lps3_lower_test(rsxspv ${rsxspv_lisp} ${PROJECT_SOURCE_DIR}/tests/isa/rsx/gta.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxlow.lisp)

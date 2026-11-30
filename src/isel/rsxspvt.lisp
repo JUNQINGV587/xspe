@@ -234,11 +234,11 @@
          (small (rsxspv-icmp rs 0 a (rsxspv-iconst4 rs #x38800000)))
          (inf (isa.spirv::sps-float-of-bits
                sh (isa.spirv:spv-op m OpBitwiseOr (isa.spirv::sps-t-v4i32 sh) :new
-                                    (rsxspv-iand rs u (wrap 32 #x80000000)) (rsxspv-iconst4 rs #x7F800000))))
+                                    (rsxspv-iand rs u (sext 32 #x80000000)) (rsxspv-iconst4 rs #x7F800000))))
          (tr (rsxspv-op2 rs 2 (isa.spirv::sps-glsl sh Trunc (rsxspv-type rs)
                                                (rsxspv-op2 rs 2 v (isa.spirv::sps-splat sh 16777216.0)))
                          (isa.spirv::sps-splat sh 5.9604645e-8)))
-         (cut (isa.spirv::sps-float-of-bits sh (rsxspv-iand rs u (wrap 32 #xFFFFE000)))))
+         (cut (isa.spirv::sps-float-of-bits sh (rsxspv-iand rs u (sext 32 #xFFFFE000)))))
     (isa.spirv::sps-select sh special v
                            (isa.spirv::sps-select sh big inf (isa.spirv::sps-select sh small tr cut)))))
 
@@ -250,7 +250,7 @@
          (special (rsxspv-icmp rs 1 a (rsxspv-iconst4 rs #x7F800000)))
          (big (rsxspv-icmp rs 1 a (rsxspv-iconst4 rs #x47800000)))
          (denorm (rsxspv-icmp rs 0 a (rsxspv-iconst4 rs #x00800000)))
-         (sign (rsxspv-iand rs u (wrap 32 #x80000000)))
+         (sign (rsxspv-iand rs u (sext 32 #x80000000)))
          (inf (isa.spirv::sps-float-of-bits
                sh (isa.spirv:spv-op m OpBitwiseOr (isa.spirv::sps-t-v4i32 sh) :new sign (rsxspv-iconst4 rs #x7F800000)))))
     (isa.spirv::sps-select sh special v
