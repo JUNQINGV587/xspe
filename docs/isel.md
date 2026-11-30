@@ -85,7 +85,10 @@ explicit boolean lane for `OpSelect`. Vocabulary identities that change a
 form's shape are `defrewrite` rules, such as `carry-out` as a wrapped sum
 compared with an operand.
 
-Every covering is **verified**. `tests/isel/tile.lisp` runs the SPU
+Every covering is **proved** by SAT (`src/isel/prove.lisp`, the pair files
+`*p.lisp`; [meta.md](meta.md), "Proofs"): 24 of 24 SPU coverings, 45 of 45
+PPU coverings, 9 of 9 RV64 ones. The sampling below stays as a secondary check.
+Every covering is also **verified** on samples. `tests/isel/tile.lisp` runs the SPU
 instruction and the SPIR-V plan (through the SPIR-V semantics) on
 pseudo-random registers and immediates, half of them with equal operands,
 in ctil (golden output; ECL under `LPS3_ECL_ORACLE`). Today 24 of the 62 32-bit SPU lane maps are covered and

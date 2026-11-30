@@ -153,6 +153,53 @@ they belong to.
 - **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
   *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
   dynamic binary translation with a code cache (src/rec).
+- **[RVSDG20]** N. Reissmann, J. C. Meyer, H. Bahmann, M. Själander. RVSDG:
+  an intermediate representation for optimizing compilers. *ACM Transactions
+  on Embedded Computing Systems* 19(6):1–28, 2020. doi:10.1145/3391902. The
+  generated recompiler's region graph (docs/meta.md).
+- **[STOKE13]** E. Schkufza, R. Sharma, A. Aiken. Stochastic
+  superoptimization. *Proc. 18th International Conference on Architectural
+  Support for Programming Languages and Operating Systems (ASPLOS '13)*,
+  pp. 305–316, 2013. doi:10.1145/2451116.2451150. MCMC over host programs
+  (docs/meta.md).
+- **[EGG21]** M. Willsey, C. Nandi, Y. R. Wang, O. Flatt, Z. Tatlock,
+  P. Panchekha. egg: fast and extensible equality saturation. *Proceedings
+  of the ACM on Programming Languages* 5(POPL):1–29, 2021.
+  doi:10.1145/3434304. E-graphs and saturation (docs/meta.md).
+- **[TATE09]** R. Tate, M. Stepp, Z. Tatlock, S. Lerner. Equality
+  saturation: a new approach to optimization. *Proc. 36th ACM
+  SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL '09)*,
+  pp. 264–276, 2009. doi:10.1145/1480881.1480915. Equality saturation
+  (docs/meta.md).
+- **[SKETCH06]** A. Solar-Lezama, L. Tancau, R. Bodik, S. Seshia,
+  V. Saraswat. Combinatorial sketching for finite programs. *Proc. 12th
+  International Conference on Architectural Support for Programming Languages
+  and Operating Systems (ASPLOS XII)*, pp. 404–415, 2006.
+  doi:10.1145/1168857.1168907. CEGIS: holes solved against counterexamples
+  (docs/meta.md).
+- **[GJTV11]** S. Gulwani, S. Jha, A. Tiwari, R. Venkatesan. Synthesis of
+  loop-free programs. *Proc. 32nd ACM SIGPLAN Conference on Programming
+  Language Design and Implementation (PLDI '11)*, pp. 62–73, 2011.
+  doi:10.1145/1993498.1993506. Synthesis from a library of components (the
+  host catalogue) (docs/meta.md).
+- **[SOUPER17]** R. Sasnauskas, Y. Chen, P. Collingbourne, J. Ketema,
+  G. Lup, J. Taneja, J. Regehr. Souper: a synthesizing superoptimizer.
+  arXiv:1711.04422v2, 2017. doi:10.48550/arXiv.1711.04422 (DataCite; no
+  Crossref record). Solver-proved, costed, cached integer rules
+  (docs/meta.md).
+- **[GRASP99]** J. P. Marques-Silva, K. A. Sakallah. GRASP: a search
+  algorithm for propositional satisfiability. *IEEE Transactions on
+  Computers* 48(5):506–521, 1999. doi:10.1109/12.769433. Conflict-driven
+  clause learning (tools/ctil/src/sat.c).
+- **[CHAFF01]** M. W. Moskewicz, C. F. Madigan, Y. Zhao, L. Zhang, S. Malik.
+  Chaff: engineering an efficient SAT solver. *Proc. 38th Design Automation
+  Conference (DAC '01)*, pp. 530–535, 2001. doi:10.1145/378239.379017. Two
+  watched literals, VSIDS (tools/ctil/src/sat.c).
+- **[TSEITIN70]** G. S. Tseitin. On the complexity of derivation in
+  propositional calculus. *Studies in Constructive Mathematics and
+  Mathematical Logic, Part 2*, pp. 115–125, 1970.
+  doi:10.1007/978-1-4899-5327-8_25. The clauses of an AND gate
+  (tools/ctil/src/sat.c).
 
 ## Projects read as facts references
 
@@ -184,7 +231,12 @@ code is never translated or copied. Cite the file and the commit.
 - **[UCAS]** ucas, commit `7677671aba6922033aab980eba58ba8f60d201b3`
   (2026-11-29): the x86-64 and GT 1030 cost tables (src/isa/x86/cost,
   src/isa/spirv/cost; tools/costgen). The tables' own sources are listed in
-  ucas.
+  ucas. Techniques reimplemented from it (docs/meta.md): the and-inverter
+  graph and CDCL solver of `src/sat.c` (tools/ctil/src/sat.c), bit-blasting
+  expressions into it from `src/nodesat.c` (src/isel/prove.lisp), CEGIS with
+  holes from `src/cf_synth.c`, MCMC from `src/stoch.c`, saturation and
+  extraction from `src/egraph.c`, fusion covering from `src/fuse.c`, float
+  circuits from `src/fpsat.c`, block costs from `src/x86mca.c`.
 - **[PSDEVWIKI]** PS3 Developer Wiki, https://www.psdevwiki.com/ps3/. Community
   documentation of PS3 formats and system software. *Pages and dates not
   pinned yet; cite the page and its revision when used.*

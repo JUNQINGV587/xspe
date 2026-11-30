@@ -15,6 +15,13 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator
                       +-- resolutes ----------+   tools/ctil/resolute/{unix,vulkan,sdl3}
 ```
 
+For a CPU guest, that static analysis goes further than lowering: from the
+guest's and the host's descriptions, ctil and `src/isel` **generate a
+recompiler** from the guest ISA to the host ISA, with translation rules
+synthesised and proved at build time and an RVSDG per guest region at run
+time. The build never looks at a game; the generated recompiler analyses
+executables when they load. See [meta.md](meta.md).
+
 ## Decisions
 
 | Topic | Decision |
@@ -24,7 +31,7 @@ src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator
 | Run time | Static Lisp only: fixed-width integers, floats, structs, typed arrays. No conses, no GC, no tagged values. |
 | Emission | C99. |
 | AOT | One generic emulator. At first launch its recompiler translates guest code into an on-disk cache of host code. |
-| Host helpers | x86-64 and SPIR-V are modelled extensively in Lisp, with encodings and semantics in the same vocabulary as the guest ISAs. ctil uses them to find the most efficient guest-to-host translation by itself, without hand-written selectors. See [isel.md](isel.md). On the PS3, PPU (PowerPC) code goes to x86-64; SPU code goes to SPIR-V. |
+| Host helpers | x86-64 and SPIR-V are modelled extensively in Lisp, with encodings and semantics in the same vocabulary as the guest ISAs. ctil uses them to find the most efficient guest-to-host translation by itself, without hand-written selectors, and proves each translation by SAT. See [isel.md](isel.md) and [meta.md](meta.md). On the PS3, PPU (PowerPC) code goes to x86-64; SPU code goes to SPIR-V. |
 | x86-64 source | Scraped from the Intel SDM (Vol. 2) and transliterated to Lisp at build time. The generated Lisp is committed. |
 | Costs | One cost model per host ISA, chosen at build time (`LPS3_COST_CPU`, `LPS3_COST_GPU`), generated from ucas and committed. See [cost.md](cost.md). |
 | GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
