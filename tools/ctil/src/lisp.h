@@ -293,6 +293,7 @@ L mk_string_stream(int input, const char *s, size_t n);
 void stream_write(L s, const char *p, size_t n);
 L stream_string(L s); /* string output stream contents */
 void builtins_init(void);
+void sat_init(void); /* sat.c: the AIG and CDCL primitives */
 L std_output(void);
 
 /* ---- evaluator ----------------------------------------------------------- */

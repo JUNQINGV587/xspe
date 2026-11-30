@@ -1374,3 +1374,9 @@
          ((eq test #'equal) 'equal)
          ((eq test #'equalp) 'equalp)
          (t 'eql))))
+
+;;; ---- time ----------------------------------------------------------------------------------
+;;; GET-INTERNAL-REAL-TIME (a primitive, tools/ctil/src/sat.c) counts microseconds of a
+;;; monotonic clock: for build-time reports (proof and synthesis times), never for results
+
+(defconstant internal-time-units-per-second 1000000)
