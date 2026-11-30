@@ -1,4 +1,4 @@
-;;;; fsdir.lisp - cellFs directories, unlink, rename, rmdir; their host interfaces.
+;;;; fsdir.lisp - directories, unlink, rename, rmdir (LV2 sys_fs + cellFs); host interfaces.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The host side follows hosts.lisp: guest paths checked by fs-path-error,
@@ -138,7 +138,7 @@
 
 ;;; ---- unlink, rename, rmdir ----------------------------------------------------------
 
-(defhle "sys_fs" "cellFsUnlink" ((path u32))
+(deflv2 814 "sys_fs_unlink" ((path u32))
   (when (= path 0) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
@@ -146,7 +146,7 @@
     (let ((r (host-fs-unlink path len)))
       (if (< r 0) (fs-host-error r) cell_ok))))
 
-(defhle "sys_fs" "cellFsRmdir" ((path u32))
+(deflv2 813 "sys_fs_rmdir" ((path u32))
   (when (= path 0) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
@@ -156,7 +156,7 @@
             ((< r 0) (fs-host-error r))
             (t cell_ok)))))
 
-(defhle "sys_fs" "cellFsRename" ((from u32) (to u32))
+(deflv2 812 "sys_fs_rename" ((from u32) (to u32))
   (when (or (= from 0) (= to 0)) (return-from hle cell_efault))
   (let* ((flen (guest-strnlen from cell_fs_max_fs_path_length))
          (tlen (guest-strnlen to cell_fs_max_fs_path_length))
@@ -169,14 +169,14 @@
                      ((< r 0) (fs-host-error r))
                      (t cell_ok)))))))
 
-(defhle "sys_fs" "cellFsFtruncate" ((fd u32) (size u64))
+(deflv2 832 "sys_fs_ftruncate" ((fd u32) (size u64))
   (let ((h (fs-host fd)))
     (if (< h 0)
         cell_ebadf
         (let ((r (host-fs-ftruncate h size)))
           (if (< r 0) (fs-host-error r) cell_ok)))))
 
-(defhle "sys_fs" "cellFsTruncate" ((path u32) (size u64))
+(deflv2 831 "sys_fs_truncate" ((path u32) (size u64))
   (when (= path 0) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
@@ -223,7 +223,7 @@
       (- fd fs-dir-base)
       -1))
 
-(defhle "sys_fs" "cellFsOpendir" ((path u32) (fd u32))
+(deflv2 805 "sys_fs_opendir" ((path u32) (fd u32))
   (when (or (= path 0) (= fd 0)) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
@@ -244,7 +244,7 @@
       (mem-write 32 fd (+ fs-dir-base slot))
       cell_ok)))
 
-(defhle "sys_fs" "cellFsReaddir" ((fd u32) (dir u32) (nread u32))
+(deflv2 806 "sys_fs_readdir" ((fd u32) (dir u32) (nread u32))
   (let ((slot (fs-dir-slot fd)))
     (cond
       ((< slot 0) cell_ebadf)
@@ -275,8 +275,20 @@
                  (mem-write 64 nread (guest-sizeof cell-fs-dirent))
                  cell_ok))))))))))
 
-(defhle "sys_fs" "cellFsClosedir" ((fd u32))
+(deflv2 807 "sys_fs_closedir" ((fd u32))
   (let ((slot (fs-dir-slot fd)))
     (if (< slot 0)
         cell_ebadf
         (progn (setf (aref *fs-dir-open* slot) 0) cell_ok))))
+
+;;; ---- cellFs wrappers of the syscalls above -------------------------------------------
+
+(defhle "sys_fs" "cellFsUnlink" ((path u32)) (call-lv2 "sys_fs_unlink" cpu path))
+(defhle "sys_fs" "cellFsRmdir" ((path u32)) (call-lv2 "sys_fs_rmdir" cpu path))
+(defhle "sys_fs" "cellFsRename" ((from u32) (to u32)) (call-lv2 "sys_fs_rename" cpu from to))
+(defhle "sys_fs" "cellFsFtruncate" ((fd u32) (size u64)) (call-lv2 "sys_fs_ftruncate" cpu fd size))
+(defhle "sys_fs" "cellFsTruncate" ((path u32) (size u64)) (call-lv2 "sys_fs_truncate" cpu path size))
+(defhle "sys_fs" "cellFsOpendir" ((path u32) (fd u32)) (call-lv2 "sys_fs_opendir" cpu path fd))
+(defhle "sys_fs" "cellFsReaddir" ((fd u32) (dir u32) (nread u32))
+  (call-lv2 "sys_fs_readdir" cpu fd dir nread))
+(defhle "sys_fs" "cellFsClosedir" ((fd u32)) (call-lv2 "sys_fs_closedir" cpu fd))

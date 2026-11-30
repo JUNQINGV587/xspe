@@ -155,10 +155,12 @@
     (-8 cell_enotdir)
     (t cell_eio)))
 
-;;; ---- functions -------------------------------------------------------------------
+;;; ---- the LV2 syscalls -------------------------------------------------------------
+;;;; libfs's cellFs functions are thin wrappers around them (below), and the
+;;;; SDK's libc (fopen, fwrite, ...) calls them directly.
 
-(defhle "sys_fs" "cellFsOpen" ((path u32) (flags s32) (fd u32) (arg u32) (size u64))
-  ;; TODO: ARG/SIZE (SDATA and MSELF options)
+(deflv2 801 "sys_fs_open" ((path u32) (flags s32) (fd u32) (mode s32) (arg u32) (size u64))
+  ;; TODO: MODE (permissions of a new file), ARG/SIZE (SDATA and MSELF options)
   (when (or (= fd 0) (= path 0)) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
@@ -183,7 +185,7 @@
         (mem-write 32 fd (+ fs-fd-base slot))
         cell_ok))))
 
-(defhle "sys_fs" "cellFsClose" ((fd u32))
+(deflv2 804 "sys_fs_close" ((fd u32))
   (let ((h (fs-host fd)))
     (if (< h 0)
         cell_ebadf
@@ -191,7 +193,7 @@
                (setf (aref *fs-fd-host* (- fd fs-fd-base)) -1 (aref *fs-fd-disc* (- fd fs-fd-base)) 0)
                cell_ok))))
 
-(defhle "sys_fs" "cellFsRead" ((fd u32) (buf u32) (nbytes u64) (nread u32))
+(deflv2 802 "sys_fs_read" ((fd u32) (buf u32) (nbytes u64) (nread u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((and (= buf 0) (/= nbytes 0)) cell_efault)
@@ -209,7 +211,7 @@
                (cond ((< n 0) (fs-host-error n))
                      (t (when (/= nread 0) (mem-write 64 nread n)) cell_ok)))))))
 
-(defhle "sys_fs" "cellFsWrite" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
+(deflv2 803 "sys_fs_write" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((fs-disc-fd-p fd) cell_ebadf)              ; opened read-only
@@ -218,7 +220,7 @@
                (cond ((< n 0) (fs-host-error n))
                      (t (when (/= nwrite 0) (mem-write 64 nwrite n)) cell_ok)))))))
 
-(defhle "sys_fs" "cellFsLseek" ((fd u32) (offset s64) (whence u32) (pos u32))
+(deflv2 818 "sys_fs_lseek" ((fd u32) (offset s64) (whence u32) (pos u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((> whence cell_fs_seek_end) cell_einval)
@@ -243,7 +245,7 @@
   (guest-set cell-fs-stat size sb size)
   (guest-set cell-fs-stat blksize sb 4096))
 
-(defhle "sys_fs" "cellFsStat" ((path u32) (sb u32))
+(deflv2 808 "sys_fs_stat" ((path u32) (sb u32))
   (when (or (= path 0) (= sb 0)) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
@@ -260,7 +262,7 @@
             ((< r 0) (fs-host-error r))
             (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))
 
-(defhle "sys_fs" "cellFsFstat" ((fd u32) (sb u32))
+(deflv2 809 "sys_fs_fstat" ((fd u32) (sb u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((= sb 0) cell_efault)
@@ -271,13 +273,28 @@
                (cond ((< r 0) (fs-host-error r))
                      (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))))
 
-(defhle "sys_fs" "cellFsMkdir" ((path u32) (mode s32))
+(deflv2 811 "sys_fs_mkdir" ((path u32) (mode s32))
   (when (= path 0) (return-from hle cell_efault))
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
     (when (/= err cell_ok) (return-from hle err))
     (let ((r (host-fs-mkdir path len)))
       (if (< r 0) (fs-host-error r) cell_ok))))
+
+;;; ---- cellFs (sys_fs) -------------------------------------------------------------
+
+(defhle "sys_fs" "cellFsOpen" ((path u32) (flags s32) (fd u32) (arg u32) (size u64))
+  (call-lv2 "sys_fs_open" cpu path flags fd #o666 arg size))
+(defhle "sys_fs" "cellFsClose" ((fd u32)) (call-lv2 "sys_fs_close" cpu fd))
+(defhle "sys_fs" "cellFsRead" ((fd u32) (buf u32) (nbytes u64) (nread u32))
+  (call-lv2 "sys_fs_read" cpu fd buf nbytes nread))
+(defhle "sys_fs" "cellFsWrite" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
+  (call-lv2 "sys_fs_write" cpu fd buf nbytes nwrite))
+(defhle "sys_fs" "cellFsLseek" ((fd u32) (offset s64) (whence u32) (pos u32))
+  (call-lv2 "sys_fs_lseek" cpu fd offset whence pos))
+(defhle "sys_fs" "cellFsStat" ((path u32) (sb u32)) (call-lv2 "sys_fs_stat" cpu path sb))
+(defhle "sys_fs" "cellFsFstat" ((fd u32) (sb u32)) (call-lv2 "sys_fs_fstat" cpu fd sb))
+(defhle "sys_fs" "cellFsMkdir" ((path u32) (mode s32)) (call-lv2 "sys_fs_mkdir" cpu path mode))
 
 (defhle-todo "sys_fs"
   "cellFsOpendir" "cellFsReaddir" "cellFsClosedir" "cellFsRename" "cellFsRmdir" "cellFsUnlink"
