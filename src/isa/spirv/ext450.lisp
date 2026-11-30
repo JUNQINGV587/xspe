@@ -123,3 +123,31 @@
            (spv-either (spv-fint w x (round f))
                        (spv-fint w x (if (>= (abs (- f q)) 0.5) (+ q (if (minusp f) -1 1)) q))))
          :bits t :guard ((spv-fspecial w x) x))))
+
+;;; ---- transcendental functions: Vulkan bounds them by absolute or relative
+;;; error ("Precision and Operation of SPIR-V Instructions"), written as
+;;; inherited precision around the exact function
+
+(defspv (glsl Exp2) (x)
+  "2^x. Vulkan: within 3 + 2|x| ULP."
+  (:float (w) (fop w (x) (expt 2 x) :inexact t)))
+
+(defspv (glsl Log2) (x)
+  "log2(x); a negative x makes a NaN. Vulkan: absolute error 2^-21 in
+   [0.5, 2.0], else 3 ULP."
+  (:float (w) (fop w (x) (log x 2) :inexact t)))
+
+(defspv (glsl Sin) (x)
+  "sin(x). Vulkan: absolute error 2^-11 in [-pi, pi]."
+  (:float (w) (fop w (x) (sin x) :inexact t)))
+
+(defspv (glsl Cos) (x)
+  "cos(x). Vulkan: absolute error 2^-11 in [-pi, pi]."
+  (:float (w) (fop w (x) (cos x) :inexact t)))
+
+(defspv (glsl Pow) (x y)
+  "x^y; undefined for x < 0, or x = 0 and y <= 0. Vulkan: inherited from exp2(y * log2(x))."
+  (:float (w) (fop w (x y) (expt x y) :inexact t
+                   :guard ((or (and (logbitp (1- w) x) (not (spv-fzero w x)))
+                               (and (spv-fzero w x) (or (spv-fzero w y) (logbitp (1- w) y))))
+                           (spv-undef w)))))

@@ -19,5 +19,6 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/comp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ext450.lisp
     ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/shade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost/${LPS3_COST_GPU}.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
