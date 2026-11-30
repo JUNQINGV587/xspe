@@ -17,4 +17,7 @@ list(APPEND LPS3_LISP
     ${CMAKE_CURRENT_LIST_DIR}/fs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fsdir.lisp
     ${CMAKE_CURRENT_LIST_DIR}/game.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/audio.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/avconf.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sync2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

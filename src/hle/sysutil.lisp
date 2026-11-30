@@ -179,8 +179,7 @@
   "cellMsgDialogOpen2" "cellMsgDialogClose" "cellMsgDialogAbort" "cellMsgDialogOpenErrorCode"
   "cellMsgDialogProgressBarSetMsg" "cellMsgDialogProgressBarInc" "cellMsgDialogProgressBarReset"
   "cellSaveDataAutoSave2" "cellSaveDataAutoLoad2" "cellSaveDataListSave2" "cellSaveDataListLoad2"
-  "cellOskDialogLoadAsync" "cellOskDialogUnloadAsync"
-  "cellAudioOutGetState" "cellAudioOutConfigure" "cellAudioOutGetSoundAvailability")
+  "cellOskDialogLoadAsync" "cellOskDialogUnloadAsync")
 
 ;;; ---- cellSysmodule: every library is HLE and always present -------------------------------
 
