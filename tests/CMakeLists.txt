@@ -162,6 +162,11 @@ lps3_lower_test(case ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 lps3_lower_test(recurse ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/recurse.lisp)
 lps3_lower_test(condmod ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/condmod.lisp)
 lps3_lower_test(wideconst ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideconst.lisp)
+# ASH of negative values by run-time counts; one whose result needs more
+# than 128 bits must still trap
+lps3_lower_test(ashneg ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashneg.lisp)
+lps3_lower_run(lower_ashovf ashovf ${LPS3_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashovf.lisp)
+set_tests_properties(lower_ashovf PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
 # the PS3 machine's lowered tests (its areas are in the build only when it is the machine)
 if(LPS3_MACHINE STREQUAL "ps3")
 lps3_lower_test(loader ${LPS3_CORE} ${LPS3_LIB} ${LPS3_PPC} ${LPS3_RSX} ${LPS3_LV2} ${LPS3_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)

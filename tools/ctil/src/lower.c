@@ -2818,8 +2818,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		if (const_small(c, car(CDR(a)), &k) && (is_wide(x) || x.t->bits + k > 64) && k >= 0 && x.t->bits + k > 128) {
 			/* the exact result may not fit 128 bits: checked */
 			if (x.t->sgn)
-				return CV(fmt(PFX "sar128(" PFX "shl128_chk(" PFX "shl128(%s, 0), %d, 128, %s), 0)", to128(x), k,
-					      where(form)),
+				return CV(fmt(PFX "shl128s_chk(%s, %d, %s)", to128(x), k, where(form)),
 					  lt_int(1, 128));
 			return CV(fmt(PFX "shl128_chk(%s, %d, 128, %s)", to128(x), k, where(form)), lt_int(0, 128));
 		}
@@ -2841,8 +2840,12 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			char *t = newtmp(c, "k");
 			x = materialise(c, x);
 			emit(c, "int64_t %s = (int64_t)(%s);", t, kv.t->sgn ? cnt64(kv, form) : to_dom(kv, 1, form));
-			return CV(fmt("(%s <= 0 ? %s(%s, (uint64_t)-%s) : " PFX "shl128_chk(%s, (uint64_t)%s, %d, %s))", t,
-				      x.t->sgn ? PFX "sar128" : PFX "shr128", x.e, t, x.e, t, x.t->bits, where(form)),
+			if (x.t->sgn)
+				return CV(fmt("(%s <= 0 ? " PFX "sar128(%s, (uint64_t)-%s) : " PFX "shl128s_chk(%s, (uint64_t)%s, %s))", t,
+					      x.e, t, x.e, t, where(form)),
+					  lt_int(1, 128));
+			return CV(fmt("(%s <= 0 ? " PFX "shr128(%s, (uint64_t)-%s) : " PFX "shl128_chk(%s, (uint64_t)%s, %d, %s))", t,
+				      x.e, t, x.e, t, x.t->bits, where(form)),
 				  lt_int(x.t->sgn, 128));
 		}
 		if (const_small(c, car(CDR(a)), &k)) {
@@ -2876,8 +2879,12 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			t = newtmp(c, "k");
 			x = materialise(c, x);
 			emit(c, "int64_t %s = (int64_t)(%s);", t, kv.t->sgn ? cnt64(kv, form) : to_dom(kv, 1, form));
-			return CV(fmt("(%s <= 0 ? %s(%s, (uint64_t)-%s) : " PFX "shl128_chk(%s, (uint64_t)%s, 128, %s))", t,
-				      x.t->sgn ? PFX "sar128" : PFX "shr128", to128(x), t, to128(x), t, where(form)),
+			if (x.t->sgn)
+				return CV(fmt("(%s <= 0 ? " PFX "sar128(%s, (uint64_t)-%s) : " PFX "shl128s_chk(%s, (uint64_t)%s, %s))", t,
+					      to128(x), t, to128(x), t, where(form)),
+					  lt_int(1, 128));
+			return CV(fmt("(%s <= 0 ? " PFX "shr128(%s, (uint64_t)-%s) : " PFX "shl128_chk(%s, (uint64_t)%s, 128, %s))", t,
+				      to128(x), t, to128(x), t, where(form)),
 				  lt_int(x.t->sgn, 128));
 		}
 		{
