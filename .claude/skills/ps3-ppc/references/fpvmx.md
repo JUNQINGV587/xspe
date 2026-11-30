@@ -100,8 +100,9 @@ exceptions and NI mode are TODO. Record forms (`fadd.`) copy FX FEX VX OX into C
   `vscr-nj`), `SAT` at MSB-0 bit 31 (LSB-0 bit 0). `mfvscr` puts VSCR in the low word of
   VD (rest 0); `mtvscr` takes the low word of VB.
 * Initial value: RPCS3 starts PPU threads with NJ = 1 (fact from its `PPUThread.h`);
-  lisp-ps3's boot currently leaves VSCR at 0 *(open question: check the real initial value
-  and set it in `ldr-boot` / thread creation if needed)*.
+  lisp-ps3 does the same for threads it creates (`ppu-thread-setup-cpu`), but `ldr-boot`
+  leaves the primary thread's VSCR at 0 *(open question: confirm the real initial value
+  and make both agree)*.
 
 ## 7. VMX integer
 

@@ -110,7 +110,8 @@ reason about it.
 | `src/core/gfx.lisp` | `defgfxstate`, `defgfxenum`, `gs`, `gfx-code`, `gfx-draw`, `gfx-clear`, `gfx-clear-masked` |
 | `src/target/vk/` | Vulkan as an ISA: `gen/` from `vk.xml` (never edit; regenerate with `-DLPS3_REGEN=ON`), `defvk` semantics in `sem.lisp`, pipelines in `pipe.lisp`, `vk-state-change-plan` in `cost.lisp`, run-time emitter in `emit.lisp`; read its README |
 | `src/target/spirv/` | SPIR-V as an ISA (encodings + semantics); RSX shaders are to be emitted as SPIR-V at run time |
-| `src/hle/gcmsys.lisp` | cellGcmSys: `_cellGcmInitBody`, configuration, control register, display buffers, address/offset |
+| `src/hle/gcmsys.lisp` | cellGcmSys driving the HLE's one machine `*gcm-rsx*`: init, IO map (1 MiB pages), labels/reports, display buffers, flips and flip status, handlers, tiles, zcull, the command-buffer callback, `gcm-service`, `gcm-vblank`, `gcm-next-handler` |
+| `src/present/` | `LPS3.PRESENT`: RSX events (`rsx-event` after each clear, draw, flip) turned into Vulkan commands and shown in an SDL3 window or offscreen (`present-open`, `LPS3_PRESENT_DUMP`); placeholder SPIR-V shaders until programs are translated; read its README |
 
 ### Writing a method
 
@@ -182,22 +183,36 @@ command does to `gfx`; keep them faithful to the spec, because the matcher trust
 4. Build and test on fbsd-srv (one build at a time on that host):
 
    ```sh
-   cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'rsx_|lower_rsx|vk_' --output-on-failure
+   cd ~/lisp-ps3 && cmake --build build && \
+     ctest --test-dir build -R 'rsx_|lower_rsx|vk_|hle_gcm|lower_gcm|present_' --output-on-failure
    ```
 
    `rsx_fifo` and `rsx_plan` compare ctil with ECL; `lower_rsx` compiles the FIFO and
-   methods to C and compares with ECL; `vk_*` cover the Vulkan description. On an
+   methods to C and compares with ECL; `vk_*` cover the Vulkan description; `hle_gcm` /
+   `lower_gcm` cover cellGcmSys; `present_trace` / `present_gpu` push a frame through the
+   presenter (the GPU one needs a Vulkan device). On an
    ECL/ctil mismatch the test writes `<name>.ctil.got` / `<name>.ecl.got` in the build
    tree. Run the full `ctest --test-dir build` before declaring done.
 
-## Work in progress elsewhere (main is the baseline)
+## State of main (2026-11-30)
 
-* `~/lisp-ps3-gfxio` (branch `gfxio-def`): cellGcmSys drives the RSX (IO page table in
-  1 MiB pages, display buffers, flip status, label 1 cleared on flip, `gcm-service` runs
-  the FIFO from flips, waits and the scheduler, vblank and flip handlers, an `rsx-event`
-  sink for a presenter), plus Vulkan plan outcomes for pass restarts and shader keys.
-* Texture state, program decoding to SPIR-V, reports/zcull and the 2D blits are still
-  TODO on main (`src/rsx/README.md`, "Coverage and TODO").
+* cellGcmSys drives the RSX (merged from `gfxio-def`): `_cellGcmInitBody` makes the
+  machine (PUT = GET = `0x1000`, REF = `0xFFFFFFFF`, 256 labels, reports at
+  `label-base + 0x1400`, the default context in 32 KiB segments whose callback is the HLE's
+  `cellGcmCallback`). **Who runs the FIFO**: `(gcm-service)`, called by the GCM functions
+  that need the RSX (flip, flip status, the callback, report reads) and meant to be called
+  by the PPU scheduler on yields, sleeps and when every thread waits. `(gcm-vblank)` counts
+  vblanks; `(gcm-next-handler)` hands out flip/vblank handler calls the scheduler runs.
+  `*gcm-trace*` 1 prints every RSX-configuring call. `src/rsx/README.md` ("How the HLE
+  drives it", "GTA San Andreas") records what GTA SA sends up to its first flip.
+* `src/present` shows frames: surfaces become images per address/size/format, pipelines
+  are cached by a hash of baked fields, vertex arrays 0 and 3 are swapped to little-endian
+  and drawn with placeholder shaders; guest memory behind surfaces is not read or written
+  yet, quads are split, restart indices rewritten.
+* Still TODO (`src/rsx/README.md`, "Coverage and TODO"): textures, program decoding to
+  SPIR-V, the window origin / y flip, `CLIP_MIN/MAX`, reports and zcull data, immediate and
+  inline vertex data, NV3089 blits, swizzled NV309E destinations, guest-memory readback of
+  render targets, using `vk-state-change-plan` in the presenter.
 
 ## When unsure
 

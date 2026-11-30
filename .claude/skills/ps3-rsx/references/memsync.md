@@ -43,10 +43,10 @@
 * The game's inline command writers append at `current`. When a write would pass `end`,
   they call `callback(context, count)`: the firmware's callback (`cellGcmCallback`)
   flushes, writes a jump back to `begin` (or to the next segment), waits until GET has
-  left the region it will reuse, and resets `current`. lisp-ps3's gfxio branch uses 32 KiB
+  left the region it will reuse, and resets `current`. lisp-ps3 uses 32 KiB
   segments and runs the FIFO inside the callback so GET catches up.
 * The first 4 KiB of the IO region are reserved before the command buffer on real
-  firmware *(unverified; the gfxio branch starts PUT = GET = 0x1000)*.
+  firmware *(unverified; lisp-ps3 reserves them: PUT = GET = 0x1000)*.
 * `cellGcmFlush` is inline: it stores `current`'s IO offset to PUT (after a `sync`), so
   the HLE never sees a flush. Something else must run the FIFO (section 8).
 * `cellGcmSetCurrentBuffer` / `cellGcmSetDefaultCommandBuffer` switch command buffers;
@@ -113,7 +113,7 @@ the RSX is (ring-buffer management) and writes only PUT.
   `cellGcmSetSecondVFrequency`, `cellGcmGetLastFlipTime`, `cellGcmGetVBlankCount` serve
   frame pacing.
 * `cellGcmSetPrepareFlip` / `cellGcmSetWaitFlip` (libgcm waits on label 1, which the flip
-  clears; gfxio models this) let a game queue the next frame.
+  clears; lisp-ps3 models this) let a game queue the next frame.
 
 ## 7. Common game patterns
 
@@ -163,9 +163,10 @@ the RSX is (ring-buffer management) and writes only PUT.
 
 ## 9. Where lisp-ps3 stands
 
-On main: the FIFO, 93 NV4097 methods with semantics, NV406E, GCM flips counted
-(`rsx-flips`, `rsx-flip-buffer`), NV0039 and NV308A, the abstract state and Vulkan plans;
-cellGcmSys init/config/display buffers/address-to-offset (`src/hle/gcmsys.lisp`, which
-does not yet create the `rsx` machine). The gfxio branch (`~/lisp-ps3-gfxio`) connects them:
-`_cellGcmInitBody` makes the machine, IO map in 1 MiB pages, labels/reports, flips and flip
-status, handlers, tiles, zcull, `gcm-service`. Read its commits before duplicating work.
+On main: the FIFO, 93 NV4097 methods with semantics, NV406E, GCM flips, NV0039 and
+NV308A, the abstract state and Vulkan plans; cellGcmSys drives the HLE's machine
+`*gcm-rsx*` (IO map, labels, reports, display buffers, flips and flip status, handlers,
+tiles, zcull, the default context and its callback, `gcm-service`); `src/present` shows
+frames through Vulkan. Report data for main memory sits at IO offset `0x0E000000` + 16·i
+(lisp-ps3's choice following the real library's layout). Read `src/rsx/README.md` ("How
+the HLE drives it") and `src/present/README.md` before changing the flow.

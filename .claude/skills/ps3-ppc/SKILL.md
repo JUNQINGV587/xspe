@@ -167,17 +167,22 @@ the references):
 8. Big-endian lane numbering in the core (`lane 0` most significant) vs. x86's
    little-endian lanes.
 9. `mftb` frequency and monotonicity: timing loops divide by 79.8 MHz.
-10. VSCR on process start: lisp-ps3's boot leaves `vscr` 0 (NJ = 0) while RPCS3 starts
-    threads with NJ set *(check the real initial value before changing it)*.
+10. VSCR on thread start: `ppu-thread-setup-cpu` (`src/hle/thread.lisp`) starts new
+    threads with NJ = 1 (`vscr` = `#x10000`), as RPCS3 does, but `ldr-boot` leaves the
+    primary thread's `vscr` at 0 (NJ = 0). Worth aligning once the real value is confirmed.
 
-## Work in progress elsewhere (main is the baseline)
+## State of main and work elsewhere
 
+* Main (2026-11-30) runs many PPU threads under a deterministic scheduler
+  (`src/hle/sched.lisp`, `thread.lisp`): one `ppu` struct per thread slot, slices of
+  10000 instructions, the two best ready threads alternating like the Cell's two hardware
+  threads. Reservations and guest memory are not shared across host threads yet (all
+  threads run on one host thread), so `lwarx`/`stwcx.` and barriers are trivially atomic
+  today; the HLE README lists what host threads would need.
 * `~/lisp-ps3-emit` (branch `emit-x86`): the recompiler that writes real x86-64 bytes
   (new area `src/rec`, uncommitted), `src/core/native.lisp` (`slot-offset`,
   `entry-address`), and isel changes. The register map in
   [references/recomp.md](references/recomp.md) is the user's decision for it.
-* `~/lisp-ps3-sched`: PPU threads and the scheduler (two hardware threads modelled),
-  relevant to reservations and `sync` placement.
 
 ## When unsure
 
