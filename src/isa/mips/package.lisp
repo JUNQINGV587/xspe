@@ -1,0 +1,24 @@
+;;;; package.lisp - the ISA.MIPS package: MIPS (the PS1's R3000A, the PS2's R5900) on one abstract machine; its state contract.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :isa.mips
+  (:use :cl :core)
+  (:export
+    ;; CPU models (model.lisp, model/*.lisp)
+    #:defmipsmodel #:mips-models #:mips-model-isa #:mips-model-prop #:mips-model-features
+    #:defmipsmacro #:mips-resolve
+    #:r3000a #:r5900
+    ;; the state (state.lisp): one struct for every model
+    #:mips #:make-mips #:mips-p #:copy-mips
+    #:mips-gpr #:mips-gprhi #:mips-hi #:mips-lo #:mips-hi1 #:mips-lo1 #:mips-sa
+    #:mips-pc #:mips-npc #:mips-nnpc #:mips-bd #:mips-jmp #:mips-exc
+    #:mips-ldr #:mips-ldv
+    #:mips-cop0 #:mips-fpr #:mips-fcr31 #:mips-facc #:mips-cop2d #:mips-cop2c #:mips-vf
+    #:+exc-none+ #:+exc-illegal+ #:+exc-syscall+ #:+exc-break+ #:+exc-overflow+
+    #:+exc-adel+ #:+exc-ades+ #:+exc-trap+ #:+exc-cpu+
+    ;; the encodings (defmips.lisp, gen/opcodes.lisp)
+    #:defmipsenc #:defmips #:mips-encoding #:mips-encodings
+    ;; the guest role (exec.lisp, asm.lisp), per model: r3000a-step, r5900-run ...
+    #:mips-fetch #:mips-assemble #:mips-load-program #:mips-reset
+    ;; the host role (enc.lisp)
+    #:mips-emit32 #:mips-encoder-name))

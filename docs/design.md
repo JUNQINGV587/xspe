@@ -101,6 +101,7 @@ src/isa/rsx       the RSX (GPU): methods on the abstract graphics state, the FIF
 src/isa/x86       x86-64: encodings and semantics (gen/ from the SDM), cost models
 src/isa/spirv     SPIR-V: encodings and semantics (gen/ from the grammar), cost models
 src/isa/rv64      RISC-V RV64: the skeleton of a new ISA in both roles (gen/ from riscv-opcodes; isa.md)
+src/isa/mips      MIPS: the PS1's R3000A and the PS2's R5900 as models of one description (gen/ from binutils)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
                   state the RSX is matched against (gen/ from vk.xml)
 src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue,

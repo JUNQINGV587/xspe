@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MIPS (src/isa/mips/README.md, docs/isa.md): one description, instantiated
+# for each CPU model of LPS3_MIPS_MODELS (model/<name>.lisp), the PS1's
+# R3000A and the PS2's R5900 by default (a machine narrows it: the PS1
+# needs r3000a only, the PS2 r5900 and r3000a, its IOP). Encodings from
+# binutils (gen/, tools/mipsgen); the guest role (exec, asm) and the host
+# role's encoders (enc).
+file(GLOB lps3_mips_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
+list(TRANSFORM lps3_mips_models REPLACE "\\.lisp$" "")
+set(LPS3_MIPS_MODELS r3000a r5900 CACHE STRING "MIPS CPU models: src/isa/mips/model/<model>.lisp, a list")
+foreach(m ${LPS3_MIPS_MODELS})
+    if(NOT m IN_LIST lps3_mips_models)
+        message(FATAL_ERROR "LPS3_MIPS_MODELS: no model ${m} (${lps3_mips_models})")
+    endif()
+endforeach()
+list(APPEND LPS3_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/model.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
+foreach(m ${LPS3_MIPS_MODELS})
+    list(APPEND LPS3_LISP ${CMAKE_CURRENT_LIST_DIR}/model/${m}.lisp)
+endforeach()
+list(APPEND LPS3_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/defmips.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/opcodes.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)

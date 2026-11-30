@@ -1,0 +1,52 @@
+r3000a: encodings 152, with semantics 21
+  add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
+  addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
+  addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
+  subu     000000 rs:5 rt:5 rd:5 00000100011 subu rd rs rt
+  and      000000 rs:5 rt:5 rd:5 00000100100 and rd rs rt
+  or       000000 rs:5 rt:5 rd:5 00000100101 or rd rs rt
+  xor      000000 rs:5 rt:5 rd:5 00000100110 xor rd rs rt
+  nor      000000 rs:5 rt:5 rd:5 00000100111 nor rd rs rt
+  andi     001100 rs:5 rt:5 imm:16 andi rt rs imm
+  ori      001101 rs:5 rt:5 imm:16 ori rt rs imm
+  lui      00111100000 rt:5 imm:16 lui rt imm
+  sll      00000000000 rt:5 rd:5 sa:5 000000 sll rd rt sa
+  slt      000000 rs:5 rt:5 rd:5 00000101010 slt rd rs rt
+  sltu     000000 rs:5 rt:5 rd:5 00000101011 sltu rd rs rt
+  lw       100011 rs:5 rt:5 imm:16 lw rt (simm imm) rs
+  sw       101011 rs:5 rt:5 imm:16 sw rt (simm imm) rs
+  beq      000100 rs:5 rt:5 offset:16 beq rs rt (b-rel offset)
+  bne      000101 rs:5 rt:5 offset:16 bne rs rt (b-rel offset)
+  j        000010 target:26 j (j-abs target)
+  jal      000011 target:26 jal (j-abs target)
+  jr       000000 rs:5 000000000000000001000 jr rs
+r5900: encodings 439, with semantics 21
+  add      000000 rs:5 rt:5 rd:5 00000100000 add rd rs rt
+  addu     000000 rs:5 rt:5 rd:5 00000100001 addu rd rs rt
+  addiu    001001 rs:5 rt:5 imm:16 addiu rt rs (simm imm)
+  subu     000000 rs:5 rt:5 rd:5 00000100011 subu rd rs rt
+  and      000000 rs:5 rt:5 rd:5 00000100100 and rd rs rt
+  or       000000 rs:5 rt:5 rd:5 00000100101 or rd rs rt
+  xor      000000 rs:5 rt:5 rd:5 00000100110 xor rd rs rt
+  nor      000000 rs:5 rt:5 rd:5 00000100111 nor rd rs rt
+  andi     001100 rs:5 rt:5 imm:16 andi rt rs imm
+  ori      001101 rs:5 rt:5 imm:16 ori rt rs imm
+  lui      00111100000 rt:5 imm:16 lui rt imm
+  sll      00000000000 rt:5 rd:5 sa:5 000000 sll rd rt sa
+  slt      000000 rs:5 rt:5 rd:5 00000101010 slt rd rs rt
+  sltu     000000 rs:5 rt:5 rd:5 00000101011 sltu rd rs rt
+  lw       100011 rs:5 rt:5 imm:16 lw rt (simm imm) rs
+  sw       101011 rs:5 rt:5 imm:16 sw rt (simm imm) rs
+  beq      000100 rs:5 rt:5 offset:16 beq rs rt (b-rel offset)
+  bne      000101 rs:5 rt:5 offset:16 bne rs rt (b-rel offset)
+  j        000010 target:26 j (j-abs target)
+  jal      000011 target:26 jal (j-abs target)
+  jr       000000 rs:5 000000000000000001000 jr rs
+r3000a assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
+r3000a encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
+r5900 assembler: 00851820 00E83021 2549FFF9 018D5823 01F07024 02538825 02B6A026 0319B827 3062FF00 34A41234 3C068001 00083940 014B482A 01AE602B 8FAFFFF0 AFB00028 1420FFFE 10430004 08100004 0C100008 03E00008
+r5900 encoders: 00E83021 2549FFF9 8FAFFFF0 08100004
+r3000a round trips: 420
+r5900 round trips: 420
+mult: r3000a 000000 rs:5 rt:5 0000000000011000, r5900 000000 rs:5 rt:5 rd:5 00000011000
+[exit 0]

@@ -87,6 +87,23 @@ they belong to.
   rv64_f,rv_d,rv64_d,rv_zicsr,rv_zifencei}`. Every encoding in
   src/isa/rv64/gen/opcodes.lisp (tools/rvgen; cpmfile `riscv-opcodes`).
 
+### MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900)
+
+- **[BINUTILS]** GNU binutils 2.44, `opcodes/mips-opc.c` (the MIPS opcode
+  table of the GNU assembler and disassembler), GPL-3.0-or-later;
+  `binutils-2.44.tar.xz` from https://ftp.gnu.org/gnu/binutils/, SHA-512 in
+  cpmfile.json (`binutils`). Every encoding in src/isa/mips/gen/opcodes.lisp
+  (tools/mipsgen), with each instruction's membership of MIPS I, MIPS III
+  and the R5900 (`INSN_5900`).
+- **[MIPSIV]** C. Price. *MIPS IV Instruction Set*, revision 3.2, MIPS
+  Technologies, September 1995. The instruction descriptions (operation
+  pseudo-code) of MIPS I-IV for 32- and 64-bit processors: the semantics in
+  src/isa/mips/mips1.lisp, quoted there; the delay slots and the 32-bit
+  results sign-extended in 64-bit registers (state.lisp).
+- **[R3000]** Integrated Device Technology. *IDT R30xx Family Software
+  Reference Manual*, revision 1.0, 1994. The R3000A's load delay slot and
+  coprocessor 0 (src/isa/mips/model/r3000a.lisp, exec.lisp).
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
@@ -246,7 +263,10 @@ code is never translated or copied. Cite the file and the commit.
 
 - **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
-  expects, an assembler written apart from riscv-opcodes.
+  expects, an assembler written apart from riscv-opcodes. Likewise
+  `--triple=mipsel -mcpu=mips1` and `--triple=mips64el -mcpu=r5900` for the
+  MIPS words of tests/isa/mips/enc.lisp, apart from binutils (LLVM's r5900
+  has MIPS III but not the EE's own instructions).
 
 ## Measurements
 
