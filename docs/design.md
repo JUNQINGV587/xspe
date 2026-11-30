@@ -40,6 +40,7 @@ executables when they load. See [meta.md](meta.md).
 | Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`LPS3_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`LPS3_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DLPS3_REGEN=ON`). |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
+| Game content | Never in the tree. No code, data or assets of a game or a console's firmware are committed: executables, shader or microcode programs, textures, audio, disc sectors, BIOS images, nor listings or dumps of them, in sources, tests or golden files. A test that needs a game reads it from a user-supplied path at test time and is skipped when it is absent; what may be committed is what we computed about it: frame or state hashes, counts, pad scripts. See [tests.md](tests.md), "Game content". |
 
 ## Guests, hosts and machines
 

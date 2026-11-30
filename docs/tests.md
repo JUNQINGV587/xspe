@@ -7,6 +7,27 @@ lowers the areas to C, `tests/reader`, `tests/eval` and `tests/reject`
 check ctil itself. Each area directory has a `tests.cmake` that
 `tests/CMakeLists.txt` includes.
 
+## Game content
+
+Nothing of a game or of a console's firmware is committed (docs/design.md,
+"Game content"): no executables, shader or microcode programs, textures,
+audio, disc sectors or BIOS images, and no listings, disassemblies or dumps
+of them, whether in a test's source, a golden file or a fixture. The kit
+cannot distribute them.
+
+* A test that needs a game takes its image from a cache variable
+  (`LPS3_TEST_DISC`, `LPS3_TEST_PS1_DISC`, ...), reads it at test time
+  (into the build tree when something must be extracted, as `mips_disc`
+  extracts its executable), and is skipped when the image is absent.
+* Golden files of such tests hold only what the kit computed: frame and
+  state hashes, counts, timings, the names of HLE functions called. Pad
+  scripts are ours and may be committed.
+* Test programs are written for the test (assembled from the description,
+  or generated at random), never taken from a game. A program dumped from
+  a game to reproduce a bug stays outside the tree (a local directory or
+  the build tree), and the committed test reproduces the behaviour with a
+  program of its own.
+
 ## Golden tests
 
 Most tests run ctil and compare what comes out with a checked-in file
