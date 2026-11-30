@@ -503,7 +503,8 @@
                     (ldb (byte 20 0) (reg NV4097_SET_VERTEX_DATA_BASE_INDEX))
                     0)
                 0))
-    (setf (rsx-draw-open rsx) 0))
+    (setf (rsx-draw-open rsx) 0)
+    (rsx-event rsx +rsx-event-draw+))
   nil)
 
 (defun rsx-add-range (rsx kind value)
@@ -549,10 +550,12 @@
       (dotimes (i 4)
         (when (logbitp i targets)
           (gfx-clear-masked gfx 1 i mask (rsx-unorm8 c 16) (rsx-unorm8 c 8) (rsx-unorm8 c 0) (rsx-unorm8 c 24)
-                            0.0 0 x y w ht))))
+                            0.0 0 x y w ht)
+          (rsx-event rsx +rsx-event-clear+))))
     (let ((aspects (logior (ash (rsx-bit value 0) 1) (ash (rsx-bit value 1) 2))))
       (unless (= aspects 0)
-        (gfx-clear gfx aspects 0 0.0 0.0 0.0 0.0 depth stencil x y w ht)))))
+        (gfx-clear gfx aspects 0 0.0 0.0 0.0 0.0 depth stencil x y w ht)
+        (rsx-event rsx +rsx-event-clear+)))))
 
 ;;; ---- programs --------------------------------------------------------------------------------------
 

@@ -135,6 +135,8 @@
 (format t "flips ~D buffer ~D transfers ~D; copied ~X ~X ~X~%" (rsx-flips *rsx*) (rsx-flip-buffer *rsx*)
         (rsx-transfers *rsx*) (mem-read 32 (+ +io-base+ #x9000)) (mem-read 16 (+ +io-base+ #x9004))
         (mem-read 32 (+ +io-base+ #x9020)))
+(format t "flip status ~D, handler calls owed ~D, label 10 after the flip ~X~%" (rsx-flip-status *rsx*)
+        (rsx-flip-handlers *rsx*) (mem-read 32 (+ +labels+ #x10)))
 (set-put (+ (at 'done) 4))
 (run *rsx*)
 
@@ -143,3 +145,12 @@
 (set-put #x2004)
 (run *rsx*)
 (format t "commands ~D~%" (rsx-commands *rsx*))
+
+;; the IO map: once a page is mapped, IO offsets go through the table
+(let ((r (new-rsx)))
+  (format t "linear: io 123456 at ~X~%" (rsx-io r #x123456))
+  (rsx-map-io r #x30000000 #x00100000 #x00200000)
+  (format t "mapped: io 123456 at ~X, io 2FFFFC at ~X, io 3 at ~X (unmapped)~%"
+          (rsx-io r #x123456) (rsx-io r #x2FFFFC) (rsx-io r 3))
+  (rsx-unmap-io r #x00200000 #x00100000)
+  (format t "after unmapping 200000: io 2FFFFC at ~X, page 1 ~X~%" (rsx-io r #x2FFFFC) (aref (rsx-io-map r) 1)))
