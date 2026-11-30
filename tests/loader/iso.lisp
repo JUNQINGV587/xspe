@@ -51,3 +51,28 @@
 (check "encrypted, key" (ldr-boot-literal *cpu* "/test/enc.iso") 0)
 (ldr-run *cpu* 1000) (ldr-run *cpu* 1000) (ldr-run *cpu* 1000)
 (check "exit" (list *run-stop* (aref (ppu-gpr *cpu*) 31)) (list run-exit 5))
+
+;; /dev_bdvd: the image the game booted from (still the encrypted one)
+(flet ((bdvd (path) (lps3.hle::fs-disc-path #x20000 (poke-string #x20000 path))))
+  (check "bdvd file" (list (bdvd "/dev_bdvd/PS3_GAME/LICDIR/LIC.DAT") *disc-lba* *disc-size* *disc-dir*)
+         '(0 24 2048 0))
+  (check "bdvd dir" (list (bdvd "/dev_bdvd/ps3_game/usrdir") *disc-dir*) '(0 1))
+  (check "bdvd root" (list (bdvd "/dev_bdvd") *disc-dir*) '(0 1))
+  (check "bdvd missing" (bdvd "/dev_bdvd/PS3_GAME/NOPE") disc-not-found)
+  (check "not bdvd" (bdvd "/dev_hdd0/game") disc-none)
+  ;; decrypted on reading, whole and partial sectors
+  (check "bdvd read" (list (disc-read 24 0 8 #x21000) (peek-string #x21000 8)) '(8 "PS3LICDA"))
+  (check "bdvd read at 2" (list (disc-read 24 2 6 #x21000) (peek-string #x21000 6)) '(6 "3LICDA"))
+  (bdvd "/dev_bdvd/PS3_GAME/PARAM.SFO")
+  (let ((n *disc-size*))
+    (check "bdvd sfo" (list (disc-read *disc-lba* 0 n #x22000) (psf-check #x22000 n)) (list n 0))
+    (check "bdvd sfo tail" (list (disc-read *disc-lba* 4 (- n 4) #x23000)
+                                 (mem-read 32 #x23000) (mem-read 32 (+ #x22000 4)))
+           (list (- n 4) (mem-read 32 (+ #x22000 4)) (mem-read 32 (+ #x22000 4))))))
+
+;; a boot from a host file has no disc image: /dev_bdvd is the host's
+(test-iso "/test/clear.iso")
+(let ((elf (make-test-elf elf-at)))
+  (ref-host-file-put "/test/app/EBOOT.ELF" (peek-vector elf-at elf)))
+(check "boot elf" (ldr-boot-literal *cpu* "/test/app/EBOOT.ELF") 0)
+(check "no disc" (lps3.hle::fs-disc-path #x20000 (poke-string #x20000 "/dev_bdvd/PS3_GAME")) disc-none)

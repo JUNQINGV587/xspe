@@ -28,7 +28,7 @@
 (declaim (type (signed-byte 32) *iso-handle*)
          (type u32 *iso-sectors* *iso-regions* *iso-root-lba* *iso-root-size*
                *iso-file-lba* *iso-file-size* *iso-key* *iso-buf*)
-         (type (unsigned-byte 1) *iso-crypt*)
+         (type (unsigned-byte 1) *iso-crypt* *iso-file-dir*)
          (type (simple-array u32 (255)) *iso-region-end*))
 (defparameter *iso-handle* -1)
 (defparameter *iso-sectors* 0)
@@ -41,6 +41,7 @@
 (defparameter *iso-root-size* 0)
 (defparameter *iso-file-lba* 0)
 (defparameter *iso-file-size* 0)
+(defparameter *iso-file-dir* 0)        ; 1: what ISO-LOOKUP found is a directory
 
 (defun iso-sector-encrypted (s)
   "T when sector S lies in an encrypted region"
@@ -97,19 +98,20 @@
   "find the file whose '/'-separated PATH is LEN guest bytes -> 0, with
    *ISO-FILE-LBA* and *ISO-FILE-SIZE*, or LDR-E-NOTFOUND"
   (declare (type u32 path len))
-  (let ((lba *iso-root-lba*) (size *iso-root-size*) (start 0))
-    (declare (type u32 lba size start))
+  (let ((lba *iso-root-lba*) (size *iso-root-size*) (start 0) (dir 1))
+    (declare (type u32 lba size start) (type (unsigned-byte 1) dir))
     (loop while (< start len) do
       (let ((end start))
         (declare (type u32 end))
         (loop while (and (< end len) (/= (mem-read 8 (+ path end)) 47)) do (setq end (+ end 1)))
         (let ((rec (iso-find-in-dir lba size (+ path start) (- end start))))
           (when (= rec 0) (return-from iso-lookup ldr-e-notfound))
-          (setq lba (mem-read 32 (+ rec 6)) size (mem-read 32 (+ rec 14)))
+          (setq lba (mem-read 32 (+ rec 6)) size (mem-read 32 (+ rec 14))
+                dir (if (logbitp 1 (mem-read 8 (+ rec 25))) 1 0))
           (when (and (< end len) (not (logbitp 1 (mem-read 8 (+ rec 25)))))
             (return-from iso-lookup ldr-e-notfound)))
         (setq start (+ end 1))))
-    (setq *iso-file-lba* lba *iso-file-size* size)
+    (setq *iso-file-lba* lba *iso-file-size* size *iso-file-dir* dir)
     0))
 
 ;; (iso-lookup-literal "PS3_GAME/PARAM.SFO")
@@ -180,3 +182,41 @@
           (say 1 "iso: decrypting with the disc key"))
         (say 1 "iso: the image is decrypted already")))
   0)
+
+;;; ---- /dev_bdvd ------------------------------------------------------------------------------
+;;; The HLE's disc interface (src/hle/fs.lisp), over the image the game
+;;; booted from, which stays open. Directory reads use staging above its
+;;; current top, given back after each lookup.
+
+(defun disc-lookup (path len)
+  (declare (type u32 path len))
+  (if (< *iso-handle* 0)
+      disc-none
+      (let ((mark *stage-top*))
+        (let ((r (iso-lookup path len)))
+          (setq *stage-top* mark)
+          (if (< r 0)
+              disc-not-found
+              (progn (setq *disc-lba* *iso-file-lba* *disc-size* *iso-file-size* *disc-dir* *iso-file-dir*)
+                     0))))))
+
+(defun disc-read (lba off n ea)
+  "N bytes at byte OFF of the file at sector LBA to EA: partial sectors
+   through *ISO-BUF*, whole ones straight to EA"
+  (declare (type u32 lba ea) (type u64 off n))
+  (let ((done 0))
+    (declare (type u64 done))
+    (loop while (< done n) do
+      (let* ((at (+ off done))
+             (sector (+ lba (floor at iso-sector)))
+             (in (mod at iso-sector))
+             (left (- n done)))
+        (if (and (= in 0) (>= left iso-sector))
+            (let ((whole (* iso-sector (floor (min left #x100000) iso-sector))))
+              (when (< (iso-read sector whole (+ ea done)) 0) (return-from disc-read -1))
+              (setq done (+ done whole)))
+            (let ((k (min left (- iso-sector in))))
+              (when (< (iso-read sector iso-sector *iso-buf*) 0) (return-from disc-read -1))
+              (guest-move (+ ea done) (+ *iso-buf* in) k)
+              (setq done (+ done k))))))
+    done))

@@ -12,6 +12,8 @@
     #:arena-alloc #:*stack-arena* #:*hle-stop*
     ;; the run loop and the loader: audio periods, the game's PARAM.SFO
     #:audio-update #:hle-set-game-sfo
+    ;; the disc (/dev_bdvd), defined over the boot image by the loader
+    #:disc-lookup #:disc-read #:*disc-lba* #:*disc-size* #:*disc-dir* #:disc-none #:disc-not-found
     ;; the scheduler
     #:sched-run #:sched-current-cpu #:ppu-copy-state #:sched-report #:*sched-stop* #:*sched-insn* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*
     #:sched-stop-max-steps #:sched-stop-exception #:sched-stop-hle-todo #:sched-stop-hle-unknown

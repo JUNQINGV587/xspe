@@ -38,31 +38,22 @@
 (defconstant fs-fd-base 3)
 (defconstant fs-fd-max 64)
 
-(declaim (type (simple-array (signed-byte 32) (64)) *fs-fd-host*))
+(declaim (type (simple-array (signed-byte 32) (64)) *fs-fd-host*)
+         (type (simple-array (unsigned-byte 8) (64)) *fs-fd-disc*)
+         (type (simple-array (unsigned-byte 32) (64)) *fs-fd-lba*)
+         (type (simple-array (unsigned-byte 64) (64)) *fs-fd-size* *fs-fd-pos*))
 (defparameter *fs-fd-host* (make-array 64 :element-type '(signed-byte 32) :initial-element -1))
+;; a descriptor of a file on the disc (*FS-FD-DISC* 1): its first sector,
+;; size and position; *FS-FD-HOST* then holds FS-DISC-HANDLE
+(defparameter *fs-fd-disc* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *fs-fd-lba* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fs-fd-size* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *fs-fd-pos* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
+(defconstant fs-disc-handle #x7FFFFFFF)
 
 (defun fs-reset ()
-  (dotimes (i fs-fd-max) (setf (aref *fs-fd-host* i) -1)))
-
-(defun fs-host (fd)
-  "the host handle of descriptor FD, or -1"
-  (declare (type (unsigned-byte 32) fd))
-  (if (and (>= fd fs-fd-base) (< (- fd fs-fd-base) fs-fd-max))
-      (aref *fs-fd-host* (- fd fs-fd-base))
-      -1))
-
-(defun fs-host-error (e)
-  "the CELL error for a negative host result"
-  (declare (type (signed-byte 64) e))
-  (case e
-    (-1 cell_enoent)
-    (-2 cell_eexist)
-    (-3 cell_eisdir)
-    (-4 cell_ebadf)
-    (-6 cell_emfile)
-    (-7 cell_einval)
-    (-8 cell_enotdir)
-    (t cell_eio)))
+  (dotimes (i fs-fd-max)
+    (setf (aref *fs-fd-host* i) -1 (aref *fs-fd-disc* i) 0)))
 
 ;;; ---- paths -----------------------------------------------------------------------
 
@@ -97,6 +88,69 @@
                (setq bad 1)))
            (if (= bad 1) cell_enoent cell_ok)))))
 
+;;; ---- the disc ---------------------------------------------------------------------
+;;; /dev_bdvd is the disc image the game booted from. The loader, which reads
+;;; the image (src/loader/iso.lisp), redefines these three; without a disc
+;;; image (an ELF or SELF booted from a host directory) they answer
+;;; DISC-NONE and /dev_bdvd goes to the host like the other mounts.
+
+(defconstant disc-none -2)            ; no disc image: use the host
+(defconstant disc-not-found -1)
+
+(declaim (type (unsigned-byte 32) *disc-lba*) (type (unsigned-byte 64) *disc-size*)
+         (type (unsigned-byte 1) *disc-dir*))
+(defparameter *disc-lba* 0)           ; what DISC-LOOKUP found
+(defparameter *disc-size* 0)
+(defparameter *disc-dir* 0)
+
+(defun disc-lookup (path len)
+  "find the LEN-byte PATH (relative to the disc's root, '/'-separated) ->
+   0 with *DISC-LBA*, *DISC-SIZE*, *DISC-DIR*; DISC-NOT-FOUND; DISC-NONE"
+  (declare (type (unsigned-byte 32) path len) (ignore path len))
+  disc-none)
+
+(defun disc-read (lba off n ea)
+  "read N bytes at byte OFF of the file starting at sector LBA to EA -> the
+   bytes read, or negative"
+  (declare (type (unsigned-byte 32) lba ea) (type (unsigned-byte 64) off n) (ignore lba off n ea))
+  -1)
+
+(defconstant fs-bdvd-len 9)           ; "/dev_bdvd"
+
+(defun fs-disc-path (ea len)
+  "for a path below /dev_bdvd while a disc image is mounted: 0 with the
+   file in *DISC-...*, or DISC-NOT-FOUND; DISC-NONE otherwise"
+  (declare (type (unsigned-byte 32) ea len))
+  (if (fs-under-mount ea len "/dev_bdvd")
+      (if (<= len (+ fs-bdvd-len 1))
+          (disc-lookup ea 0)                                  ; the root
+          (disc-lookup (+ ea fs-bdvd-len 1) (- len fs-bdvd-len 1)))
+      disc-none))
+
+(defun fs-disc-fd-p (fd)
+  (declare (type (unsigned-byte 32) fd))
+  (and (>= (fs-host fd) 0) (= (aref *fs-fd-disc* (- fd fs-fd-base)) 1)))
+
+(defun fs-host (fd)
+  "the host handle of descriptor FD, or -1"
+  (declare (type (unsigned-byte 32) fd))
+  (if (and (>= fd fs-fd-base) (< (- fd fs-fd-base) fs-fd-max))
+      (aref *fs-fd-host* (- fd fs-fd-base))
+      -1))
+
+(defun fs-host-error (e)
+  "the CELL error for a negative host result"
+  (declare (type (signed-byte 64) e))
+  (case e
+    (-1 cell_enoent)
+    (-2 cell_eexist)
+    (-3 cell_eisdir)
+    (-4 cell_ebadf)
+    (-6 cell_emfile)
+    (-7 cell_einval)
+    (-8 cell_enotdir)
+    (t cell_eio)))
+
 ;;; ---- functions -------------------------------------------------------------------
 
 (defhle "sys_fs" "cellFsOpen" ((path u32) (flags s32) (fd u32) (arg u32) (size u64))
@@ -109,6 +163,16 @@
       (dotimes (i fs-fd-max)
         (when (and (= slot fs-fd-max) (< (aref *fs-fd-host* i) 0)) (setq slot i)))
       (when (= slot fs-fd-max) (return-from hle cell_emfile))
+      (let ((d (fs-disc-path path len)))
+        (cond ((= d disc-not-found) (return-from hle cell_enoent))
+              ((= d 0)
+               (cond ((/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly) (return-from hle cell_erofs))
+                     ((= *disc-dir* 1) (return-from hle cell_eisdir)))
+               (setf (aref *fs-fd-host* slot) fs-disc-handle (aref *fs-fd-disc* slot) 1
+                     (aref *fs-fd-lba* slot) *disc-lba* (aref *fs-fd-size* slot) *disc-size*
+                     (aref *fs-fd-pos* slot) 0)
+               (mem-write 32 fd (+ fs-fd-base slot))
+               (return-from hle cell_ok))))
       (let ((h (host-fs-open path len (wrap 32 flags))))
         (when (< h 0) (return-from hle (fs-host-error h)))
         (setf (aref *fs-fd-host* slot) h)
@@ -119,14 +183,24 @@
   (let ((h (fs-host fd)))
     (if (< h 0)
         cell_ebadf
-        (progn (host-fs-close h)
-               (setf (aref *fs-fd-host* (- fd fs-fd-base)) -1)
+        (progn (unless (fs-disc-fd-p fd) (host-fs-close h))
+               (setf (aref *fs-fd-host* (- fd fs-fd-base)) -1 (aref *fs-fd-disc* (- fd fs-fd-base)) 0)
                cell_ok))))
 
 (defhle "sys_fs" "cellFsRead" ((fd u32) (buf u32) (nbytes u64) (nread u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((and (= buf 0) (/= nbytes 0)) cell_efault)
+          ((fs-disc-fd-p fd)
+           (let* ((i (- fd fs-fd-base)) (pos (aref *fs-fd-pos* i))
+                  (n (if (>= pos (aref *fs-fd-size* i))
+                         0
+                         (disc-read (aref *fs-fd-lba* i) pos
+                                    (min nbytes (- (aref *fs-fd-size* i) pos)) buf))))
+             (cond ((< n 0) cell_eio)
+                   (t (setf (aref *fs-fd-pos* i) (+ pos n))
+                      (when (/= nread 0) (mem-write 64 nread n))
+                      cell_ok))))
           (t (let ((n (host-fs-read h buf (min nbytes #xFFFFFFFF))))
                (cond ((< n 0) (fs-host-error n))
                      (t (when (/= nread 0) (mem-write 64 nread n)) cell_ok)))))))
@@ -134,6 +208,7 @@
 (defhle "sys_fs" "cellFsWrite" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
+          ((fs-disc-fd-p fd) cell_ebadf)              ; opened read-only
           ((and (= buf 0) (/= nbytes 0)) cell_efault)
           (t (let ((n (host-fs-write h buf (min nbytes #xFFFFFFFF))))
                (cond ((< n 0) (fs-host-error n))
@@ -144,6 +219,14 @@
     (cond ((< h 0) cell_ebadf)
           ((> whence cell_fs_seek_end) cell_einval)
           ((= pos 0) cell_efault)
+          ((fs-disc-fd-p fd)
+           (let* ((i (- fd fs-fd-base))
+                  (p (+ offset (case whence
+                                 (0 0)
+                                 (1 (aref *fs-fd-pos* i))
+                                 (t (aref *fs-fd-size* i))))))
+             (cond ((< p 0) cell_einval)
+                   (t (setf (aref *fs-fd-pos* i) p) (mem-write 64 pos p) cell_ok))))
           (t (let ((p (host-fs-seek h offset whence)))
                (cond ((< p 0) (fs-host-error p))
                      (t (mem-write 64 pos p) cell_ok)))))))
@@ -161,6 +244,13 @@
   (let* ((len (guest-strnlen path cell_fs_max_fs_path_length))
          (err (fs-path-error path len)))
     (when (/= err cell_ok) (return-from hle err))
+    (let ((d (fs-disc-path path len)))
+      (cond ((= d disc-not-found) (return-from hle cell_enoent))
+            ((= d 0)
+             (if (= *disc-dir* 1)
+                 (fs-write-stat sb (logior cell_fs_s_ifdir #o555) 0)
+                 (fs-write-stat sb (logior cell_fs_s_ifreg #o444) *disc-size*))
+             (return-from hle cell_ok))))
     (let ((r (host-fs-stat path len)))
       (cond ((= r host-fs-eisdir) (fs-write-stat sb (logior cell_fs_s_ifdir #o777) 0) cell_ok)
             ((< r 0) (fs-host-error r))
@@ -170,6 +260,9 @@
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((= sb 0) cell_efault)
+          ((fs-disc-fd-p fd)
+           (fs-write-stat sb (logior cell_fs_s_ifreg #o444) (aref *fs-fd-size* (- fd fs-fd-base)))
+           cell_ok)
           (t (let ((r (host-fs-size h)))
                (cond ((< r 0) (fs-host-error r))
                      (t (fs-write-stat sb (logior cell_fs_s_ifreg #o666) r) cell_ok)))))))
