@@ -199,7 +199,7 @@
   (declare (type shade sh))
   (if (= (sh-sp sh) 0)
       (setf (sh-done sh) 1)
-      (setf (sh-sp sh) (- (sh-sp sh) 1) (sh-next sh) (aref (sh-stack sh) (- (sh-sp sh) 1))))
+      (setf (sh-sp sh) (- (sh-sp sh) 1) (sh-next sh) (aref (sh-stack sh) (sh-sp sh))))
   nil)
 
 ;;; ---- vector operations ---------------------------------------------------------------------------

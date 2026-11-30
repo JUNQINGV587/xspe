@@ -1,0 +1,59 @@
+decoders: 24 vector and 21 scalar operations decode to themselves
+00009C6C0080A30D813900C36021FFFC MUL R1.xyzw, v[3], c[10].wzyx, R0
+401F9C6C1100B00D8286C0E360B1E101 END MAD o[0].xyzw, R1, c[11], -R1 ; RCP R2.x, -R1
+413F9C6E01C0480D8106C0C360219F9E DP4 o[7].xy, |v[8]|, c[A1.z+4], R0
+021FB8004800000D8086C0658021FFFC BRI 300(GE CC1.xyzw)
+vp-0000.txt (start 0)
+  MOV o[7].xy, v[0].xyxx, v[0], v[0]
+  MOV o[0].zw, c[467].xxxy, v[0], v[0]
+  END MAD o[0].xy, v[0].xyxx, c[0].xyxx, c[0].zwzz
+vp-0001.txt (start 0)
+  MOV o[1].xyzw, v[3], v[3], v[3]
+  MUL R0.xyzw, v[0].yyyy, c[13], v[0]
+  MOV o[7].xy, v[8].xyxx, v[8], v[8]
+  MOV o[13].x, c[28].xxxx, v[0], v[0]
+  MAD R0.xyzw, v[0].xxxx, c[12], R0
+  MAD R0.xyzw, v[0].zzzz, c[14], R0
+  ADD R0.xyzw, c[15], v[0], R0
+  MOV o[13].y, c[30].xxxx, v[0], v[0]
+  MUL R1.xyzw, R0.yyyy, c[5], v[0]
+  MAD R1.xyzw, R0.xxxx, c[4], R1
+  MAD R1.xyzw, R0.zzzz, c[6], R1
+  MAD R0.xyzw, R0.wwww, c[7], R1
+  MOV o[13].z, c[31].xxxx, v[0], v[0]
+  MUL R1.xyzw, R0.yyyy, c[1], v[0]
+  MAD R1.xyzw, R0.xxxx, c[0], R1
+  MAD R1.xyzw, R0.zzzz, c[2], R1
+  END MAD o[0].xyzw, R0.wwww, c[3], R1
+vp-0002.txt (start 128)
+  MOV o[1].xyzw, v[3], v[3], v[3]
+  MUL R0.xyzw, v[0].yyyy, c[13], v[0]
+  MOV o[13].x, c[28].xxxx, v[0], v[0]
+  MAD R0.xyzw, v[0].xxxx, c[12], R0
+  MAD R0.xyzw, v[0].zzzz, c[14], R0
+  ADD R0.xyzw, c[15], v[0], R0
+  MOV o[13].y, c[30].xxxx, v[0], v[0]
+  MUL R1.xyzw, R0.yyyy, c[5], v[0]
+  MAD R1.xyzw, R0.xxxx, c[4], R1
+  MAD R1.xyzw, R0.zzzz, c[6], R1
+  MAD R0.xyzw, R0.wwww, c[7], R1
+  MOV o[13].z, c[31].xxxx, v[0], v[0]
+  MUL R1.xyzw, R0.yyyy, c[1], v[0]
+  MAD R1.xyzw, R0.xxxx, c[0], R1
+  MAD R1.xyzw, R0.zzzz, c[2], R1
+  END MAD o[0].xyzw, R0.wwww, c[3], R1
+vp-0000.txt: 3 instructions
+  o0 0.25 0.0 1.25 0.0
+  o7 1.0 0.0 0.0 1.0
+vp-0001.txt: 17 instructions
+  o0 1.8125 5.5 2.28125 1.0
+  o1 4.0 1.5 -2.0 1.0
+  o7 9.0 4.0 0.0 1.0
+  o13 0.0 0.5 0.75 1.0
+vp-0002.txt: 16 instructions
+  o0 1.8125 5.5 2.28125 1.0
+  o1 4.0 1.5 -2.0 1.0
+  o13 0.0 0.5 0.75 1.0
+branches: 9 instructions
+  o0 10.0 7.0 7.0 7.0
+[exit 0]
