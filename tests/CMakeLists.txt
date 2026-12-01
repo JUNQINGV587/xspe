@@ -74,10 +74,12 @@ endforeach()
 # model and the building CPU's features, so they run the code the kit runs.
 # Every other test pins the selection the golden files were made with: the
 # znver4 cost model and a CPU with every feature (src/isa/x86/hostall.lisp),
-# so that printed plans and costs do not change with the machine.
+# and the gt1030 GPU model, so that printed plans and costs do not change
+# with the machine.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 set(XSPE_X86_BUILD ${XSPE_X86})
 set(XSPE_COST_CPU znver4)
+set(XSPE_COST_GPU gt1030)
 set(XSPE_HOST_CPU_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/hostall.lisp)
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 function(xspe_eval_test name)
@@ -98,6 +100,8 @@ xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
 # the generic CPU cost model (src/core/cost/generic.lisp) and pricing by semantics
 xspe_eval_test(core_cost ${XSPE_CORE} ${xspe_tests}/core/cost.lisp)
+# XSPE_COST_CPU=auto and XSPE_COST_GPU=auto: the model of each CPU core and GPU (cmake/costauto.cmake)
+add_test(NAME cost_auto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${xspe_tests}/core/costauto.cmake)
 # the flags of the C programs that write float reference cases from the host's
 # floats (tests/core/fltcases.cmake): strict IEEE semantics
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")

@@ -13,7 +13,8 @@
 # loaded by src/isa/x86/files.cmake; instruction selection uses only forms
 # whose :cpuid features it lists) and <build>/gen/hostcpu.h (the same as C
 # #defines, XSPE_GEN_DIR). Sets XSPE_HOST_COST_CPU: the cost model of
-# src/isa/x86/cost that matches the building CPU's core, for
+# src/isa/x86/cost that matches the building CPU's core, or generic (core's
+# generic-cpu, src/core/cost/generic.lisp) when it is none of theirs, for
 # XSPE_COST_CPU=auto (src/isa/x86/files.cmake).
 include_guard(GLOBAL)
 set(XSPE_X86_FEATURES native CACHE STRING
@@ -67,28 +68,12 @@ else()
     endif()
 endif()
 
-# that core's cost model (src/isa/x86/cost/<model>.lisp): the closest
-# microarchitecture a model of the same core exists for; znver4 when none
-set(xspe_hc_cost "")
-if(xspe_hc_march MATCHES "^(skylake|kabylake|coffeelake|cometlake|whiskeylake|amberlake)$")
-    set(xspe_hc_cost skl)
-elseif(xspe_hc_march MATCHES "^(skylake-avx512|cascadelake|cooperlake)$")
-    set(xspe_hc_cost skx)
-elseif(xspe_hc_march MATCHES "^(alderlake|sapphirerapids|emeraldrapids|goldencove)$")
-    set(xspe_hc_cost glc)
-elseif(xspe_hc_march MATCHES "^(raptorlake|meteorlake)$")
-    set(xspe_hc_cost rpl)
-elseif(xspe_hc_march MATCHES "^znver([1-4])$")
-    set(xspe_hc_cost znver${CMAKE_MATCH_1})
-elseif(xspe_hc_march MATCHES "^znver[5-9]$")
-    set(xspe_hc_cost znver4)
-endif()
+# that core's cost model (src/isa/x86/cost/<model>.lisp, cmake/costauto.cmake):
+# the closest microarchitecture a model of the same core exists for; generic
+# when none
+include(${CMAKE_CURRENT_LIST_DIR}/costauto.cmake)
 set(XSPE_HOST_MARCH "${xspe_hc_march}")
-if(xspe_hc_cost)
-    set(XSPE_HOST_COST_CPU ${xspe_hc_cost})
-else()
-    set(XSPE_HOST_COST_CPU znver4)
-endif()
+xspe_cost_cpu_for(XSPE_HOST_COST_CPU "${xspe_hc_march}")
 
 # ---- the files: rewritten only when they change ----
 set(XSPE_HOST_CPU_LISP ${XSPE_GEN_DIR}/hostcpu.lisp)

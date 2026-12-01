@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # vkdevice.cmake: this build's Vulkan limits, features and extensions, as
 # Lisp (vklimits.lisp, loaded after src/isa/vk/gen/limits.lisp), as C
-# (vklimits.h) and, from a device, its format features (vkformats.lisp).
+# (vklimits.h) and, from a device, its format features (vkformats.lisp) and
+# its name and PCI IDs (vkgpu.cmake, for cmake/hostgpu.cmake).
 # Run at configure time and again at every build (target vk_limits); a file is
 # rewritten only when its contents change, so the build sees a new driver.
 #
@@ -136,6 +137,9 @@ if(MODE STREQUAL "device")
         endif()
     endforeach()
     set(build_info ":source :device :api \"${API}\" :gpu ${GPU} :name \"${dname}\" :label \"${dlabel}\" :device-api \"${dapi}\"")
+    # what cmake/hostgpu.cmake picks the GPU cost model by (vkgpu.cmake in OUT)
+    set(dvendor "${d.VkPhysicalDeviceProperties.vendorID}")
+    set(ddevice "${d.VkPhysicalDeviceProperties.deviceID}")
     set(header_info "${devname}: ${dlabel}, Vulkan ${dapi}")
 endif()
 
@@ -431,6 +435,12 @@ write_if_changed(${OUT}/vklimits.lisp "${lisp}")
 write_if_changed(${OUT}/vklimits.h "${h}")
 if(source STREQUAL "device")
     write_if_changed(${OUT}/vkformats.lisp "${fl}")
+    string(REPLACE "\"" "\\\"" dname_q "${dname}")
+    write_if_changed(${OUT}/vkgpu.cmake "# the Vulkan device of this build (cmake/vkdevice.cmake; not committed)
+set(XSPE_VK_DEVICE_NAME \"${dname_q}\")
+set(XSPE_VK_VENDOR_ID \"${dvendor}\")
+set(XSPE_VK_DEVICE_ID \"${ddevice}\")
+")
 else()
-    file(REMOVE ${OUT}/vkformats.lisp)
+    file(REMOVE ${OUT}/vkformats.lisp ${OUT}/vkgpu.cmake)
 endif()

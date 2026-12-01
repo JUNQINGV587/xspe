@@ -34,6 +34,8 @@ set(XSPE_PREFIX kit CACHE STRING "the C prefix of the generated code and the res
 include(cmake/vklimits.cmake)
 # the building CPU's x86-64 features and cost model: <build>/gen/hostcpu.{lisp,h} (XSPE_X86_FEATURES)
 include(cmake/hostcpu.cmake)
+# the building GPU's cost model (XSPE_COST_GPU=auto), from the Vulkan device above
+include(cmake/hostgpu.cmake)
 
 # the C compiler as scripts and tests run it on generated C (-DCC=${XSPE_CC}: a list),
 # with the build's headers (<build>/gen/vklimits.h)
