@@ -176,11 +176,11 @@
          " indices " (udec (aref (present:pr-skip-why present:*present*) 2))
          " vertices " (udec (aref (present:pr-skip-why present:*present*) 3))
          " pipeline " (udec (aref (present:pr-skip-why present:*present*) 4)) ")"
-         " modules " (udec (present:psh-made present:*present-shaders*))
-         " failed " (udec (present:psh-failed present:*present-shaders*))
-         " untranslated " (udec (present:psh-untranslated present:*present-shaders*))
-         " textures " (udec (present:tc-uploads present:*texcache*))
-         " full " (udec (present:tc-full present:*texcache*)))))
+         " modules " (udec (rsxvk:psh-made rsxvk:*present-shaders*))
+         " failed " (udec (rsxvk:psh-failed rsxvk:*present-shaders*))
+         " untranslated " (udec (rsxvk:psh-untranslated rsxvk:*present-shaders*))
+         " textures " (udec (rsxvk:tc-uploads rsxvk:*texcache*))
+         " full " (udec (rsxvk:tc-full rsxvk:*texcache*)))))
 
 (defun control-loop ()
   "commands from the platform until quit or the end of the run -> the scheduler's last stop code"
@@ -202,8 +202,8 @@
              (if (= r 0)
                  (say 0 "ok saved frame " (udec (flips)))
                  (say 0 "error: the state was not saved (" (dec r) ")"))))
-        (8 (setq present::*trace-until* (+ (flips) (host-control-arg)))
-           (say 0 "ok trace to frame " (udec present::*trace-until*)))
+        (8 (setq rsxvk::*trace-until* (+ (flips) (host-control-arg)))
+           (say 0 "ok trace to frame " (udec rsxvk::*trace-until*)))
         (7 (let ((r (load-state)))
              (if (= r 0)
                  (say 0 "ok loaded frame " (udec (flips)))

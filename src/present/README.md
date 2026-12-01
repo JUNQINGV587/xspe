@@ -1,28 +1,39 @@
-# src/present: RSX frames to Vulkan, shown
+# src/present: the abstract graphics state on Vulkan, shown
 
-The presenter turns what the RSX does (`src/isa/rsx`) into Vulkan commands
-recorded with the emitter of `src/isa/vk`, and shows each flipped frame
-in an SDL3 window or offscreen. It is the RSX's consumer: the RSX calls
-`(rsx-event rsx kind)` after each clear, draw and flip
-(`src/isa/rsx/state.lisp`), and the PS3 machine defines that function
-again over the presenter (`src/sys/ps3/present.lisp`).
+The presenter draws what the abstract graphics state says
+(`src/core/gfx.lisp`, [docs/gfx.md](../../docs/gfx.md)), whatever GPU
+wrote it, with Vulkan commands recorded by the emitter of `src/isa/vk`,
+and shows each frame in an SDL3 window or offscreen. Every machine uses
+it: the device layer's host interfaces are declared once, here
+(`hosts.lisp`), and nothing in it names a GPU. What only one GPU needs is
+that GPU's pair with Vulkan: the RSX's draws from guest memory, its
+programs, textures and surfaces are `src/isel/rsxvk*.lisp` (package
+`RSXVK`), loaded when the build's guests include the RSX.
 
-Package `PRESENT` (uses `CL`, `CORE`, `ISA.RSX`, `ISA.VK`; the
-SPIR-V builder of `ISA.SPIRV` by qualified names). It loads after the
-RSX, SPIR-V and Vulkan areas and needs nothing of the HLE: whoever runs an
-RSX (the HLE's `*gcm-rsx*`, or a test's) gets it presented once
-`present-open` has been called.
+Package `PRESENT` (uses `CL`, `CORE`, `ISA.VK`; the SPIR-V builder of
+`ISA.SPIRV` by qualified names). It loads after the Vulkan and SPIR-V
+areas, before `src/isel` (whose pairs use it).
 
 | File | Role |
 |---|---|
 | `package.lisp` | the package and its exports |
 | `hosts.lisp` | the device layer as `defhost`s (`host-vkp-*`): open, images, upload buffer, frames, pixels, dump |
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time (kept as a fallback and for tests) |
-| `program.lisp` | the RSX's vertex and fragment programs as shader modules: translated (`src/isel/rsxspvt.lisp`), cached by code and key, their constants uploaded and bound per draw ([docs/shade.md](../../docs/shade.md)) |
-| `frame.lisp` | the presenter: frames, renderings, clears, draws, flips (`present-clear`, `present-draw`, `present-flip`) |
-| `texture.lisp` | the texture cache: images, views, samplers, pushed bindings, render to texture ([docs/texfmt.md](../../docs/texfmt.md)) |
-| `vertex.lisp` | every RSX vertex array as vertex input, converted by its format's plan |
-| `surface.lisp` | surfaces' host formats, write-back of display buffers, CPU-drawn display buffers |
+| `frame.lisp` | the presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
+| `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
+
+| The RSX's pair (`src/isel`) | Role |
+|---|---|
+| `rsxvk.lisp` | the package `RSXVK`; draws (`present-draw`: arrays, indices, quads, the pipeline state, dynamic state) and flips (`present-flip`) |
+| `rsxvkpg.lisp` | the RSX's vertex and fragment programs as shader modules: translated (`src/isel/rsxspvt.lisp`), cached by code and key, their constants uploaded and bound per draw ([docs/shade.md](../../docs/shade.md)) |
+| `rsxvktx.lisp` | the texture cache: images, views, samplers, pushed bindings, render to texture ([docs/texfmt.md](../../docs/texfmt.md)) |
+| `rsxvkvx.lisp` | every RSX vertex array as vertex input, converted by its format's plan |
+| `rsxvksf.lisp` | write-back of display buffers, CPU-drawn display buffers |
+
+The PS3 machine defines `rsx-event` again over `present-clear`,
+`present-draw` and `present-flip` (`src/sys/ps3/present.lisp`); the PS1
+and the PS2 show the pictures their display circuits make
+(`src/sys/ps1/show.lisp`, `src/sys/ps2/show.lisp`).
 
 ### Textures for the shader translation
 
@@ -43,7 +54,7 @@ texture unit u (0..15 fragment, 16..19 vertex). An unset unit is a 1 x 1
 
 ```lisp
 (present-open 1280 720 0)     ; 0 window if there is a display, else offscreen; 1 window; 2 offscreen
-...                           ; run the RSX: every event is presented
+...                           ; run the GPU: its events are presented
 (present-poll)                ; 1 once the window was asked to close
 (host-vkp-pixel x y)          ; offscreen: the shown frame's pixel, R G B A from the top byte
 (host-vkp-dump "frame.ppm")   ; offscreen: the shown frame as a PPM
