@@ -11,6 +11,7 @@ whose binary loads it but runs no shader yet.
 |---|---|
 | `package.lisp` | `ISA.RDNA` and its exports |
 | `state.lisp` | `defisa rdna` (32-bit little-endian dwords), the state of one wave (`rdna`: the scalar operand space with the SGPRs, VCC, TTMP, M0, NULL and EXEC in it; VGPRs by lane; SCC; wave32/64; MODE, STATUS, TRAPSTS; PC), docs/norm.md's declarations (`defregs`: NULL hard-wired to zero; `defexceptions`; `defcontrol`: branches relative to the next instruction, a 48-bit PC; `defmem`: little-endian), the operand codes (`+src-...+`) |
+| `model/gfx1013.lisp`, `model/gfx1030.lisp` | the models (core `defmodel`), one loaded per build (`XSPE_RDNA_MODEL`): what differs between gfx10 GPUs (below) |
 | `defrdna.lisp` | the two tables: `defrdnafmt` (an encoding family) and `defrdnaenc` (an instruction: its family and opcode); `rdna-encoding`, `rdna-field`, `define-rdna-classifier` |
 | `formats.lisp` | RDNA 2's families from the guide's chapter 13, and the run-time classifier `rdna-format-of` / `rdna-format-dwords` |
 | `gen/opcodes.lisp` | (not yet) the opcode table, generated |
@@ -62,11 +63,24 @@ the generator writes `defrdnaenc` lines; `files.cmake` loads the file
 when it exists, and `(rdna-encoding name)` gives each instruction's
 string, ready for a `definsn` once there are semantics.
 
-Which opcode table is the PS5's is a decision to confirm: [RDNA2ISA]
-describes gfx10.3, while [ANYPS5] decodes the PS5's shaders as gfx1013
-(RDNA 1's opcodes plus RDNA 2's BVH image instructions). The families
-are the same for both; the table would then be a model of the ISA
-(`XSPE_RDNA_MODEL`, docs/isa.md, "Model variants").
+## Models
+
+`-DXSPE_RDNA_MODEL=<model>` (a cache string, as `XSPE_PPC_MODEL`; docs/isa.md,
+"Model variants") picks `model/<model>.lisp`. The encoding families are
+shared; a model holds what differs: its `:features` (for `feature-case`
+and an instruction's `(:feature ...)`) and `:opcodes`, the opcode table
+the generator writes for it.
+
+| Model | What | `:opcodes` | Features |
+|---|---|---|---|
+| `gfx1013` (default) | the PS5's GPU as [ANYPS5] decodes it: RDNA 1 (gfx10.1) opcodes plus RDNA 2's BVH instructions | `:rdna1` | `:bvh :mac-legacy :madmk` |
+| `gfx1030` | RDNA 2 (gfx10.3), [RDNA2ISA] | `:rdna2` | `:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy` |
+
+The features follow the guide's "Feature Changes in RDNA2 Devices" and
+"Instruction Changes": what RDNA 2 adds, and the RDNA 1 multiply-adds it
+removes (`V_MAC_F32`, `V_MADMK_F32`, `V_MADAK_F32`, the legacy ones).
+Which of RDNA 2's other additions gfx1013 has is not established; it
+lists none of them until a source says so.
 
 ## Not done
 

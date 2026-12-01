@@ -47,12 +47,12 @@ Facts from Sony's announcement and Mark Cerny's presentation [ROADPS5]
 | Storage | an 825 GB SSD with a hardware decompressor (Kraken) |
 | Audio | the Tempest 3D audio unit (a compute unit adapted for audio) |
 
-The GPU's exact ISA level is a decision to confirm: AMD's guide describes
-gfx10.3 (RDNA 2), while AnyPS5 [ANYPS5] decodes the PS5's shaders as
-gfx1013, the RDNA 1 (gfx10.1) instruction set with RDNA 2's ray-tracing
-(BVH) image instructions (its `tools/gfx1013_isa_forms.txt`). Both share
-every encoding family of `src/isa/rdna`; they differ in opcode tables, which
-is a model of the ISA (`XSPE_RDNA_MODEL`, once the opcodes are generated).
+The GPU's ISA level is a model of `src/isa/rdna` (`XSPE_RDNA_MODEL`):
+`gfx1013` by default, as AnyPS5 [ANYPS5] decodes the PS5's shaders (the
+RDNA 1, gfx10.1, instruction set with RDNA 2's ray-tracing BVH image
+instructions; its `tools/gfx1013_isa_forms.txt`), or `gfx1030`, the
+gfx10.3 of AMD's RDNA 2 guide. Both share every encoding family; they
+differ in opcode tables and features.
 
 ## The system software
 
