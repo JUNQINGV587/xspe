@@ -494,13 +494,18 @@
   (destructuring-bind (we wm) (float-format fmt)
     `(b2i (or (ieee-nan-p ,we ,wm ,a) (ieee-nan-p ,we ,wm ,b)))))
 
-;; sign-bit operations: exact, no exceptions, NaNs included
-(defmacro fneg (fmt a) `(logxor ,a ,(ash 1 (reduce #'+ (float-format fmt)))))
-(defmacro fabs (fmt a) `(bit-field ,a 0 ,(reduce #'+ (float-format fmt))))
+;; sign-bit operations: exact, no exceptions, NaNs included. They expand to
+;; the core bit vocabulary with the format's sign mask (a constant), so isel's
+;; matcher and the prover see the bit operation (PowerPC's fneg is x86's XOR
+;; with the mask)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun float-sign-mask (fmt) (ash 1 (reduce #'+ (float-format fmt))))
+  (defun float-magnitude-mask (fmt) (1- (float-sign-mask fmt))))
+(defmacro fneg (fmt a) `(logxor ,a ,(float-sign-mask fmt)))
+(defmacro fabs (fmt a) `(logand ,a ,(float-magnitude-mask fmt)))
 (defmacro fcopysign (fmt a b)
   "A's magnitude with B's sign"
-  (let ((n (reduce #'+ (float-format fmt))))
-    `(logior (bit-field ,a 0 ,n) (ash (bit-at ,b ,n) ,n))))
+  `(logior (logand ,a ,(float-magnitude-mask fmt)) (logand ,b ,(float-sign-mask fmt))))
 
 ;; classification: booleans, and the sign bit
 (defmacro fnan-p (fmt a) `(ieee-nan-p ,@(float-format fmt) ,a))
@@ -508,7 +513,7 @@
 (defmacro finf-p (fmt a) `(ieee-inf-p ,@(float-format fmt) ,a))
 (defmacro fzero-p (fmt a) `(ieee-zero-p ,@(float-format fmt) ,a))
 (defmacro fsubnormal-p (fmt a) `(ieee-subnormal-p ,@(float-format fmt) ,a))
-(defmacro fsign (fmt a) `(bit-at ,a ,(reduce #'+ (float-format fmt))))
+(defmacro fsign (fmt a) `(bit-at ,a ,(reduce #'+ (float-format fmt))))  ; core's bit-at
 
 (defmacro fquiet (fmt a) "the NaN A with its quiet bit set (payload kept)"
   `(logior ,a ,(ash 1 (1- (second (float-format fmt))))))
