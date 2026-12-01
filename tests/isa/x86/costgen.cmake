@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Regenerate the cost models into the build tree and require the committed files.
-# cmake -DCOSTGEN=... "-DARGS=..." -DOUT=... -DX86=... -DSPIRV=... -P costgen.cmake
+# cmake -DCOSTGEN=... "-DARGS=..." -DOUT=... -DX86=... -DSPIRV=... -DCORE=... -P costgen.cmake
 file(REMOVE_RECURSE ${OUT})
-file(MAKE_DIRECTORY ${OUT}/x86 ${OUT}/spirv)
-execute_process(COMMAND ${COSTGEN} ${ARGS} --x86 ${OUT}/x86 --spirv ${OUT}/spirv RESULT_VARIABLE rc)
+file(MAKE_DIRECTORY ${OUT}/x86 ${OUT}/spirv ${OUT}/core)
+execute_process(COMMAND ${COSTGEN} ${ARGS} --x86 ${OUT}/x86 --spirv ${OUT}/spirv --core ${OUT}/core RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "costgen failed (${rc})")
 endif()
-foreach(pair "x86;${X86}" "spirv;${SPIRV}")
+foreach(pair "x86;${X86}" "spirv;${SPIRV}" "core;${CORE}")
     list(GET pair 0 sub)
     list(GET pair 1 ref)
     file(GLOB generated RELATIVE ${OUT}/${sub} ${OUT}/${sub}/*.lisp)

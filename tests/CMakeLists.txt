@@ -96,6 +96,8 @@ xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
 # the build's switches as a model (cmake/switch.cmake, docs/design.md "Build switches")
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
+# the generic CPU cost model (src/core/cost/generic.lisp) and pricing by semantics
+xspe_eval_test(core_cost ${XSPE_CORE} ${xspe_tests}/core/cost.lisp)
 # the flags of the C programs that write float reference cases from the host's
 # floats (tests/core/fltcases.cmake): strict IEEE semantics
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")

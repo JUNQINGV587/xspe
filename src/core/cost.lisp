@@ -28,6 +28,19 @@
 ;;;; latency, worth a thousandth as much a cycle, breaks ties: of two forms
 ;;;; with the same throughput the one with the shorter dependency chain
 ;;;; wins. An unknown latency adds nothing.
+;;;;
+;;;; The generic CPU model (cost/generic.lisp, GENERIC-CPU, generated from
+;;;; ucas's x86-64 cores) prices kinds of operation instead of one ISA's
+;;;; classes. A host with no model of its own prices a form by what its
+;;;; semantics do: COST-SEM-KINDS reads the kinds of a DEFINSN body's
+;;;; operations (*COST-SEM-KINDS*), COST-SEM-ENTRY prices the form as the
+;;;; dearest of them other than :alu, or as an :alu when that is all it
+;;;; does (a move is one too). One instruction of a RISC host is one
+;;;; operation plus operand plumbing (an address add under a load, a compare
+;;;; under a branch), which costs nothing of its own there: summing would
+;;;; price it twice, and a load is cheaper than an add in throughput.
+;;;; x86, whose forms have ucas classes, maps them to kinds by the model's
+;;;; :kinds instead (src/isa/x86/cost.lisp).
 
 (in-package :core)
 
@@ -98,6 +111,80 @@
     (and entry
          (+ (round (* 1000 (cost-rtp entry)))
             (if (cost-lat entry) (round (cost-lat entry)) 0)))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+
+  (defparameter *cost-sem-kinds*
+    '((:alu + - 1+ 1- logand logior logxor lognot logandc1 logandc2 logorc1 logorc2
+       lognand lognor logeqv = /= < > <= >= zerop logtest bswap add-overflow carry-out
+       borrow-out sub-overflow absdiff avgr saturate sats satu even-parity
+       fneg fabs fcopysign)
+      (:setcc b2i)
+      (:shift ash rotl rotr)
+      (:mul *)
+      (:mulh mulh)
+      (:div truncate floor ceiling round rem mod /)
+      (:bitcnt popcnt clz ctz cls bitrev)
+      (:load mem mem-read)
+      (:store set-mem mem-write)
+      (:branch branch-to)
+      (:fadd fadd fsub)
+      (:fmul fmul)
+      (:fma ffma)
+      (:fdiv fdiv)
+      (:fsqrt fsqrt)
+      (:fminmax fmin fmax fminnum fmaxnum)
+      (:fcmp feq flt fle funord)
+      (:fcvt fcvt)
+      (:cvt-f2i fcvt-to-int)
+      (:cvt-i2f int-to-f)
+      (:fround fround-int)
+      (:libm frem))
+    "(kind operator...): the generic model's kind of each operator of the core
+     vocabulary (docs/lisp.md), by name in any package. :div becomes :div32
+     or :div64 by the width it is wrapped to, :fdiv and :fsqrt :fdiv32 ...
+     by their format. Others (WRAP, SEXT, REG, SET-REG, IF, WHEN, LET,
+     fields) cost nothing of their own.")
+
+  (defun cost-sem-op-kind (op)
+    (and (symbolp op)
+         (car (find-if (lambda (row) (member (symbol-name op) (cdr row) :key #'symbol-name :test #'string=))
+                       *cost-sem-kinds*))))
+
+  (defun cost-sem-kinds (body &optional (width 64))
+    "the kinds of the operations BODY (semantics forms, unexpanded) performs,
+     without duplicates; WIDTH: the integer width of the value in hand (a
+     WRAP or SEXT narrows it), for a division"
+    (let ((out nil))
+      (labels ((walk (x w)
+                 (when (and (consp x) (not (eq (car x) 'quote)))
+                   (let* ((op (car x))
+                          (name (and (symbolp op) (symbol-name op)))
+                          (kind (cost-sem-op-kind op)))
+                     (case kind
+                       (:div (setq kind (if (<= w 32) :div32 :div64)))
+                       ((:fdiv :fsqrt)
+                        (setq kind (if (eq (second x) :f32)
+                                       (if (eq kind :fdiv) :fdiv32 :fsqrt32)
+                                       (if (eq kind :fdiv) :fdiv64 :fsqrt64)))))
+                     (when kind (pushnew kind out))
+                     (let ((w (if (and (member name '("WRAP" "SEXT") :test #'equal) (integerp (second x)))
+                                  (second x)
+                                  w)))
+                       (dolist (y (cdr x)) (walk y w)))))))
+        (dolist (form body) (walk form width)))
+      (nreverse out)))
+
+  (defun cost-sem-entry (body &optional (model 'generic-cpu))
+    "-> the entry BODY (semantics forms) is priced at under MODEL, a model of
+     kinds (GENERIC-CPU): its dearest operation's other than :alu (the
+     plumbing), :alu when it has no other; and that kind"
+    (let ((best nil) (best-kind nil))
+      (dolist (k (or (remove :alu (cost-sem-kinds body)) '(:alu)))
+        (let ((e (cost-class-entry model k)))
+          (when (and e (or (null best) (> (cost-units e) (cost-units best))))
+            (setq best e best-kind k))))
+      (values best best-kind))))
 
 (defmacro defcostmodel (name &key isa role unit doc props rows)
   "Define cost model NAME of host ISA (a keyword); ROLE :cpu makes it the

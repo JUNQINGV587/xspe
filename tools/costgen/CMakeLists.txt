@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# costgen: ucas's cost models -> src/isa/x86/cost/*.lisp, src/isa/spirv/cost/*.lisp.
+# costgen: ucas's cost models -> src/isa/x86/cost/*.lisp, src/isa/spirv/cost/*.lisp,
+# src/core/cost/generic.lisp.
 # Built only with -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<a ucas checkout>: it compiles ucas's
 # src/x86data.c in and reads src/parse.c, src/model.c and tests/{gt1030,ga104,vangogh,rtx4090}/results (docs/cost.md).
 set(XSPE_UCAS_SRC ${XSPE_UCAS_DIR}/src)
@@ -27,5 +28,5 @@ set(XSPE_COSTGEN_ARGS -u ${XSPE_UCAS_DIR} -c ${XSPE_UCAS_COMMIT} CACHE INTERNAL 
 # rewrite the committed files (then review and commit them)
 add_custom_target(cost_gen
     COMMAND costgen ${XSPE_COSTGEN_ARGS} --x86 ${PROJECT_SOURCE_DIR}/src/isa/x86/cost
-        --spirv ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost
+        --spirv ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost --core ${PROJECT_SOURCE_DIR}/src/core/cost
     COMMENT "Regenerating the cost models from ucas ${XSPE_UCAS_COMMIT}")

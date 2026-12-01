@@ -29,7 +29,8 @@ if(XSPE_REGEN AND TARGET costgen)
     add_test(NAME cost_regen
         COMMAND ${CMAKE_COMMAND} -DCOSTGEN=$<TARGET_FILE:costgen> "-DARGS=${XSPE_COSTGEN_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_regen -DX86=${PROJECT_SOURCE_DIR}/src/isa/x86/cost
-            -DSPIRV=${PROJECT_SOURCE_DIR}/src/isa/spirv/cost -P ${x86_t}/costgen.cmake)
+            -DSPIRV=${PROJECT_SOURCE_DIR}/src/isa/spirv/cost -DCORE=${PROJECT_SOURCE_DIR}/src/core/cost
+            -P ${x86_t}/costgen.cmake)
 endif()
 
 # The float forms against this machine's CPU (an x86-64 host only): fpdiff.c

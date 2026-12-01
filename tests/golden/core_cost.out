@@ -1,0 +1,74 @@
+generic-cpu: generic cpu, median of skl skx glc rpl znver1 znver2 znver3 znver4
+  alu from alu lea: lat 1.5 rtp 0.375 uops 1 median-16 units 377
+  shift from shift shiftx shiftcl: lat 1 rtp 0.5 uops 1 median-24 units 501
+  mul from imul: lat 3 rtp 1 uops 1 median-8 units 1003
+  mulh from mulx: lat 4 rtp 1 uops 2 median-8 units 1004
+  div32 from div32: lat 12 rtp 6 uops 3 median-8 units 6012
+  div64 from div64: lat 15 rtp 9.5 uops 3 median-8 units 9515
+  select from cmov: lat 1 rtp 0.5 uops 1 median-8 units 501
+  setcc from setcc: lat 1 rtp 0.5 uops 1 median-8 units 501
+  carry from adc: lat 1 rtp 0.5 uops 1 median-8 units 501
+  bitcnt from bitcnt: lat 2 rtp 0.625 uops 1 median-8 units 627
+  bitmanip from bmi: lat 1 rtp 0.375 uops 1 median-8 units 376
+  bitdeposit from pdep: lat 3 rtp 1 uops 1 median-8 units 1003
+  branch from br: lat 1 rtp 0.5 uops 1 median-8 units 501
+  load from load: lat 4.5 rtp 0.33 uops 1 median-8 units 334
+  store from store: lat 1 rtp 0.5 uops 1 median-8 units 501
+  atomic from lock: lat 13 rtp 13 uops 9 median-8 units 13013
+  crc from crc32: lat 3 rtp 1 uops 1 median-8 units 1003
+  libm from libm: lat 18 rtp 12 uops 20 median-8 units 12018
+  cvt-i2f from cvti2f: lat 5 rtp 1 uops 2 median-8 units 1005
+  cvt-f2i from cvtf2i: lat 5.5 rtp 1 uops 2 median-8 units 1006
+  mov-f2i from movx2g: lat 3 rtp 1 uops 1 median-8 units 1003
+  mov-i2f from movg2x: lat 3 rtp 1 uops 1 median-8 units 1003
+  fadd from vfadd: lat 3 rtp 0.5 uops 1 median-8 units 503 (:y units 503)
+  fmul from vfmul: lat 3.5 rtp 0.5 uops 1 median-8 units 504 (:y units 504)
+  fma from vfma: lat 4 rtp 0.5 uops 1 median-8 units 504 (:y units 504)
+  fdiv32 from vfdivs: lat 10.5 rtp 3 uops 1 median-8 units 3010 (:y units 5010)
+  fdiv64 from vfdivd: lat 13 rtp 4.5 uops 1 median-8 units 4513 (:y units 8013)
+  fsqrt32 from vfsqrts: lat 13.5 rtp 4 uops 1 median-8 units 4014 (:y units 7014)
+  fsqrt64 from vfsqrtd: lat 18.5 rtp 7.5 uops 1 median-8 units 7518 (:y units 12518)
+  frcp from vrcp: lat 3.5 rtp 0.75 uops 1 median-8 units 754 (:y units 754)
+  fround from vround: lat 5.5 rtp 0.75 uops 1.5 median-8 units 756 (:y units 756)
+  fminmax from vfminmax: lat 3 rtp 0.5 uops 1 median-8 units 503 (:y units 503)
+  fcmp from vfcmp: lat 2.5 rtp 0.5 uops 1 median-8 units 502 (:y units 502)
+  fcvt from vcvtw: lat 4.5 rtp 1 uops 2 median-8 units 1004 (:y units 1006)
+  valu from valu: lat 1 rtp 0.29 uops 1 median-8 units 291 (:y units 291)
+  vcmp from valu01 vpcmpq: lat 1 rtp 0.375 uops 1 median-16 units 376 (:y units 376)
+  vshift from vshift vshiftx: lat 1 rtp 0.5 uops 1 median-16 units 501 (:y units 501)
+  vmul from vmul: lat 4 rtp 0.5 uops 1 median-8 units 504 (:y units 504)
+  vmul32 from vmulld: lat 7 rtp 0.75 uops 1.5 median-8 units 757 (:y units 757)
+  vshuf from vshuf: lat 1 rtp 0.5 uops 1 median-8 units 501 (:y units 501)
+  vperm from vperm: lat 3 rtp 1 uops 1 median-8 units 1003 (:y units 1004)
+  vblend from vblend: lat 1 rtp 0.29 uops 1 median-8 units 291 (:y units 291)
+  vselect from vblendv: lat 1.5 rtp 0.75 uops 1.5 median-8 units 752 (:y units 752)
+  vextract from vextr: lat 3.5 rtp 1 uops 2 median-8 units 1004 (:y units 1004)
+  vinsert from vinsr: lat 3.5 rtp 1.5 uops 2 median-8 units 1504 (:y units 1504)
+  vmovmsk from vmovmsk: lat 4 rtp 1 uops 1 median-8 units 1004 (:y units 1004)
+  vtest from vtest: lat 3.5 rtp 1 uops 2 median-8 units 1004 (:y units 1004)
+  vwiden from vpmovx: lat 1 rtp 0.5 uops 1 median-8 units 501 (:y units 1004)
+  vhadd from vhadd: lat 2.5 rtp 1.5 uops 3 median-8 units 1502 (:y units 1502)
+  vsad from vsad: lat 3 rtp 0.75 uops 1 median-8 units 753 (:y units 753)
+  vcvt from vcvt: lat 3.5 rtp 0.5 uops 1 median-8 units 504 (:y units 504)
+  vload from vload: lat 6.5 rtp 0.5 uops 1 median-8 units 506 (:y units 507)
+  vstore from vstore: lat 1 rtp 0.5 uops 1 median-8 units 501 (:y units 1001)
+  vmaskload from vmaskld: lat 8 rtp 0.5 uops 1.5 median-8 units 508 (:y units 508)
+  vmaskstore from vmaskst: lat 1 rtp 3.5 uops 3.5 median-8 units 3501 (:y units 3501)
+  clmul from pclmul: lat 4 rtp 1 uops 1 median-8 units 1004 (:y units 1004)
+  crypto from aes: lat 4 rtp 0.5 uops 1 median-8 units 504 (:y units 504)
+  gf2p8 from vgf2p8: lat 3 rtp 0.5 uops 1 median-6 units 503 (:y units 503)
+  mpsad from vmpsad: lat 4 rtp 2 uops 2.5 median-8 units 2004 (:y units 2004)
+((SET-REG GPR RD (WRAP 64 (+ (REG GPR RS1) (REG GPR RS2))))): (alu) -> alu units 377
+((SET-REG GPR RD (WRAP 64 (ASH (REG GPR RS1) (WRAP 6 (REG GPR RS2)))))): (shift) -> shift units 501
+((SET-REG GPR RD (MEM 64 (+ (REG GPR RS1) (I-IMM))))): (load alu) -> load units 334
+((SET-MEM 64 (+ (REG GPR RS1) (S-IMM)) (REG GPR RS2))): (store alu) -> store units 501
+((WHEN (/= (REG GPR RS1) (REG GPR RS2)) (BRANCH-TO (PC-REL (B-IMM))))): (alu branch) -> branch units 501
+((SET-REG GPR RD (WRAP 64 (* (REG GPR RS1) (REG GPR RS2))))): (mul) -> mul units 1003
+((SET-REG GPR RD (SEXT 32 (TRUNCATE (SEXT 32 (REG GPR RS1)) (SEXT 32 (REG GPR RS2)))))): (div32) -> div32 units 6012
+((SET-REG GPR RD (TRUNCATE (REG GPR RS1) (REG GPR RS2)))): (div64) -> div64 units 9515
+((SET-REG GPR RD (B2I (< (REG GPR RS1) (REG GPR RS2))))): (setcc alu) -> setcc units 501
+((SET-REG FPR RD (FDIV :F64 RM (REG FPR RS1) (REG FPR RS2)))): (fdiv64) -> fdiv64 units 4513
+((SET-REG FPR RD (FSQRT :F32 RM (REG FPR RS1)))): (fsqrt32) -> fsqrt32 units 4014
+((SET-REG GPR RD (REG GPR RS1))): nil -> alu units 377
+((SET-REG GPR RD 'MEM)): nil -> alu units 377
+[exit 0]
