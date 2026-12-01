@@ -3,6 +3,8 @@
 
 (defpackage :isa.ppc
   (:use :cl :core)
+  ;; its own RAISE (util.lisp), not core's (docs/norm.md): deprecated until converted
+  (:shadow #:raise)
   (:export
     #:ppu #:make-ppu #:ppu-p #:copy-ppu #:ppu-gpr #:ppu-fpr #:ppu-vr #:ppu-cr #:ppu-lr #:ppu-ctr
     #:ppu-xer #:ppu-fpscr #:ppu-vscr #:ppu-pc #:ppu-npc #:ppu-reserve-addr #:ppu-reserve-valid

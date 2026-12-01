@@ -12,7 +12,9 @@
   (vi (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0)
    :type (simple-array (unsigned-byte 16) (4)))
   (acc 0 :type (unsigned-byte 32))
-  (flags 0 :type (unsigned-byte 32)))
+  (flags 0 :type (unsigned-byte 32))
+  (exc 0 :type (unsigned-byte 8))
+  (badaddr 0 :type (unsigned-byte 32)))
 
 (defisa nrm :width 16 :endian :big :state nrm)
 
@@ -38,6 +40,24 @@
 (definsn nrm rvi "0010 rd:3 ra:3 ... 110" (set-reg gpr rd (reg vi (wrap 2 ra))))
 (definsn nrm mac "0010 rd:3 ra:3 ... 111" (set-reg acc (reg gpr ra)) (set-reg gpr rd (reg acc)))
 
+;;; topic 3: exceptions, by meaning, mapped once
+(defexceptions nrm
+  :place (nrm-exc cpu)
+  :record ((:address (nrm-badaddr cpu) 32))
+  :kinds ((:illegal 1) (:overflow 2) (:trap 3)
+          (:address-error (:load 4) (:store 5))))
+
+;; an overflow trap: nothing written when it raises
+(definsn nrm addo "0101 rd:3 ra:3 rb:3 000"
+  (if (= (add-overflow 32 (reg gpr ra) (reg gpr rb)) 1)
+      (raise :overflow)
+      (set-reg gpr rd (wrap 32 (+ (reg gpr ra) (reg gpr rb))))))
+(definsn nrm teq "0101 ... ra:3 rb:3 001"
+  (when (= (reg gpr ra) (reg gpr rb)) (raise :trap)))
+;; an address error recording the address
+(definsn nrm chka "0101 ... ra:3 ... 010"
+  (when (/= (wrap 2 (reg gpr ra)) 0) (raise :address-error :address (reg gpr ra) :access :store)))
+
 ;;; topic 2: flags as registers
 (definsn nrm adds "0100 rd:3 ra:3 rb:3 000"
   (let* ((a (reg gpr ra)) (b (reg gpr rb)) (r (wrap 32 (+ a b))))
@@ -55,8 +75,8 @@
 (definsn nrm rfl "0100 rd:3 ... ... 101" (set-reg gpr rd (reg flags)))
 
 (defun nrm-illegal (cpu insn)
-  (declare (type nrm cpu) (type (unsigned-byte 16) insn) (ignore cpu insn))
-  nil)
+  (declare (type nrm cpu) (type (unsigned-byte 16) insn) (ignore insn))
+  (with-isa (nrm) (raise :illegal)))
 (define-executor nrm-execute nrm :illegal nrm-illegal)
 
 (defun nrm-enc (name &rest fields) (apply #'isa-encode 'nrm name fields))
@@ -96,4 +116,12 @@
         (nrm-enc 'li :rd 1 :imm #x13)
         (nrm-enc 'scr :ra 1 :rb 0)                  ; CRF[0] (bits 28-31) <- 3
         (nrm-enc 'rcr :rd 6 :ra 6)                  ; r6 <- CRF[1] = A
-        (nrm-enc 'rfl :rd 7)))                      ; r7 <- flags = #x3A000002
+        (nrm-enc 'rfl :rd 7)                        ; r7 <- flags = #x3A000002
+        ;; topic 3
+        (nrm-enc 'lui :rd 1 :imm #x100)             ; #x80000000
+        (nrm-enc 'addo :rd 2 :ra 1 :rb 1)           ; overflow: r2 kept
+        (nrm-enc 'addo :rd 3 :ra 5 :rb 5)           ; 1 + 1 = 2
+        (nrm-enc 'teq :ra 3 :rb 4)                  ; no trap
+        (nrm-enc 'teq :ra 0 :rb 0)                  ; trap
+        (nrm-enc 'chka :ra 3)                       ; 2: misaligned, BadAddr <- 2
+        #xFFFF))                                    ; illegal

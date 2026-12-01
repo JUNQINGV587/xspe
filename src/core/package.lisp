@@ -53,5 +53,7 @@
     #:rf-slot #:rf-role #:rf-fields #:rf-doc
     ;; flags as registers (regs.lisp): docs/norm.md, topic 2
     #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
+    ;; exceptions and traps (exc.lisp): docs/norm.md, topic 3
+    #:raise #:defexceptions #:find-exceptions #:exception-kinds #:exception-code #:*exception-kinds*
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))
