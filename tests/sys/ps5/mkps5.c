@@ -4,8 +4,9 @@
  * The fixture of the ps5 machine's tests (tests/sys/ps5): nothing in it
  * comes from a console or a game. It writes DIR/eboot.elf, a 64-bit
  * little-endian x86-64 ELF of type ET_SCE_DYNEXEC with what the Orbis
- * loader (src/sys/orbis) reads, and DIR/eboot.bin, the same in a SELF
- * container with the PS5's magic (src/sys/ps5/params.lisp):
+ * loader (src/sys/orbis) reads, DIR/eboot.bin, the same in a SELF
+ * container with the PS5's magic, and DIR/eboot4.bin, the same with the
+ * PS4's magic, which the PS5 also loads (src/sys/ps5/params.lisp):
  *
  *   file    vaddr   what
  *   0x0000          the ELF header, four program headers
@@ -19,7 +20,8 @@
  * "kW3GLb7QfPg#B#B", the NID of sceAgcInit (src/sys/ps5/nid.lisp), the
  * library and module of id 1; a JUMP_SLOT relocation binds the slot.
  *
- * The SELF: a 32-byte header (the magic's bytes 54 14 F5 EE, version 0,
+ * The SELF: a 32-byte header (the magic's bytes 54 14 F5 EE or 4F 15 3D
+ * 1D, version 0,
  * the segment count at offset 0x18), one 32-byte entry per program header
  * with bytes (flags bit 11 "blocked" and the header's index in bits 20-31,
  * the offset of its bytes in the SELF, their size twice), then the ELF's
@@ -157,7 +159,7 @@ static int write_file(const char *dir, const char *name, const uint8_t *p, size_
     return 0;
 }
 
-static int write_self(const char *dir)
+static int write_self(const char *dir, const char *name, const uint8_t magic[4])
 {
     /* header, NPH segment entries, the ELF's headers, then the segments' bytes */
     enum { HDR = 0x20, ENT = 0x20, EHDRS = 0x40 + 0x38 * NPH };
@@ -169,10 +171,7 @@ static int write_self(const char *dir)
     self = calloc(1, size);
     if (!self)
         return 1;
-    self[0] = 0x54;
-    self[1] = 0x14;
-    self[2] = 0xF5;
-    self[3] = 0xEE;
+    memcpy(self, magic, 4);
     self[4] = 0;                /* version */
     self[5] = 1;                /* mode */
     self[6] = 1;                /* endian */
@@ -193,7 +192,7 @@ static int write_self(const char *dir)
         memcpy(self + at, elf + off, filesz);
         at += filesz;
     }
-    r = write_file(dir, "eboot.bin", self, at);
+    r = write_file(dir, name, self, at);
     free(self);
     return r;
 }
@@ -204,8 +203,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: mkps5 DIR\n");
         return 2;
     }
+    static const uint8_t ps5[4] = {0x54, 0x14, 0xF5, 0xEE}, ps4[4] = {0x4F, 0x15, 0x3D, 0x1D};
     make_elf();
     if (write_file(argv[1], "eboot.elf", elf, SIZE))
         return 1;
-    return write_self(argv[1]);
+    return write_self(argv[1], "eboot.bin", ps5) || write_self(argv[1], "eboot4.bin", ps4);
 }

@@ -24,12 +24,13 @@ ps5: stopped at the entry point (no x86-64 interpreter yet)
 
 That is the fixture of `tests/sys/ps5/mkps5.c`, a program of ours: an
 ET_SCE_DYNEXEC ELF whose code calls libSceAgc's `sceAgcInit` through a
-JUMP_SLOT, and the same in a SELF with the PS5's magic (test `ps5_load`).
+JUMP_SLOT, and the same in a SELF with the PS5's magic and with the
+PS4's (test `ps5_load`).
 
 | File | What |
 |---|---|
 | `machine.cmake`, `files.cmake` | the guests (`x86`, `rdna`), interpreted; the Orbis area first (`XSPE_MACHINE_BASE sys/orbis`) with this machine's `params.lisp` (`XSPE_ORBIS_PARAMS`) |
-| `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magic and version, the address layout |
+| `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magics (`*self-magics*`, the PS5's and the PS4's) and version, the address layout |
 | `package.lisp` | `SYS.PS5` and its exports |
 | `nid.lisp` | the PS5's own HLE functions by NID (`defps5hle`): one declared, `sceAgcInit`, which logs and returns `ORBIS_KERNEL_ERROR_ENOSYS` |
 | `main.lisp` | the binary's entry: the shared loader's `orbis-load-game`, then a stop at the entry point |
@@ -67,8 +68,9 @@ kit:
   `4F 15 3D 1D` (the PS4's, also what fake-signed PS5 executables carry)
   and `54 14 F5 EE`, which [ANYPS5] `tools/unwrap_self.py` accepts besides
   (`SELF_MAGIC_KERNEL = 0xEEF51454`) and reads with the same header and
-  segment table (records of 32 bytes at offset `#x40`). Which magic retail
-  PS5 executables carry is a decision to confirm; the loader accepts both.
+  segment table (records of 32 bytes at offset `#x40`). The PS5 build
+  loads both (`params.lisp`'s `*self-magics*`, which the shared loader's
+  `self-magic-p` tests).
   The PS5 can run PS4 executables (backward compatibility). The ELF inside
   uses the same Sony program header types and ELF types as the PS4's.
 * **Libraries.** The PS5 has its own set of system libraries and versions
