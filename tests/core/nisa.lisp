@@ -96,11 +96,34 @@
         (nrm-enc 'sync)
         ;; topic 6
         (nrm-enc 'undv)                             ; V undefined: the reference writes 0
-        (nrm-enc 'mch :rd 7)))
+        (nrm-enc 'mch :rd 7)
+        ;; topic 8
+        (nrm-enc 'lui :rd 2 :imm #x123)             ; #x91800000
+        (nrm-enc 'addi :rd 2 :imm #x34)             ; #x91800034
+        (nrm-enc 'lui :rd 1 :imm 1)                 ; #x00800000
+        (nrm-enc 'addi :rd 1 :imm #x100)            ; - 256: #x007FFF00, address #xFF00 (16 bits)
+        (nrm-enc 'stw :ra 1 :rb 2)
+        (nrm-enc 'ldw :rd 3 :ra 1)                  ; #x91800034
+        (nrm-enc 'ldbe :rd 4 :ra 1)                 ; #x34008091
+        (nrm-enc 'ldb :rd 5 :ra 1)                  ; #x34: the low byte first
+        (nrm-enc 'addi :rd 1 :imm 2)
+        (nrm-enc 'ldw :rd 6 :ra 1)))                ; misaligned: an address error
 
 ;;; topic 6: an undefined flag, and a value the model chooses
 (definsn nrm undv "1011 000000000000" (set-reg-field flags v (undefined 1)))
 (definsn nrm mch "1011 rd:3 000000001" (set-reg gpr rd (model-choice 7 "this test's model gives 7")))
+
+;;; topic 8: memory, little-endian, 16-bit addresses
+(defmem nrm :order :le :addr-width 16)
+
+(definsn nrm ldw "1100 rd:3 ra:3 ... 000"
+  (let ((a (reg gpr ra)))
+    (if (/= (wrap 2 a) 0)
+        (raise :address-error :address a :access :load)
+        (set-reg gpr rd (mem 32 a)))))
+(definsn nrm stw "1100 ... ra:3 rb:3 001" (set-mem 32 (reg gpr ra) (reg gpr rb)))
+(definsn nrm ldbe "1100 rd:3 ra:3 ... 010" (set-reg gpr rd (mem-read 32 (ea (reg gpr ra)) :be)))
+(definsn nrm ldb "1100 rd:3 ra:3 ... 011" (set-reg gpr rd (mem 8 (reg gpr ra))))
 
 ;;; topic 2: flags as registers
 (definsn nrm adds "0100 rd:3 ra:3 rb:3 000"

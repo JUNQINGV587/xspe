@@ -65,5 +65,7 @@
     ;; arithmetic helpers moved from the ISAs (bits.lisp): docs/norm.md, topic 7
     #:borrow-out #:sub-overflow #:even-parity #:sats #:satu #:sats-p #:satu-p #:as-int
     #:avgr #:absdiff #:cls #:bitrev #:mulh
+    ;; memory and byte order (mem.lisp): docs/norm.md, topic 8
+    #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

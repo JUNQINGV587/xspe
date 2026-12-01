@@ -79,6 +79,14 @@
               (mulh 32 #xFFFFFFFF #xFFFFFFFF :signed) (mulh 32 #xFFFFFFFF 2 :signed-unsigned)
               (mulh 64 #x8000000000000000 4)))
 
+(format t "~&-- topic 8: memory~%")
+(show '(mem 32 a))
+(show '(set-mem 16 a v))
+(show '(mem 8 a))
+(show '(mem-read 32 a :le))
+(show '(mem-read 32 a :be))
+(show '(ea x))
+
 (defun nrm-dump (cpu)
   (format t "gpr ~{~8,'0X~^ ~}~%" (coerce (nrm-gpr cpu) 'list))
   (format t "wide ~{~16,'0X~^ ~}~%" (coerce (nrm-wide cpu) 'list))
