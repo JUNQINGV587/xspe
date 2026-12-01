@@ -29,8 +29,8 @@ and `docs/isa.md` describes how ISAs are added and which machine uses them.
   other macros. If ctil chokes, make a minimal repro and fix ctil.
 * **Tests check ctil, not ECL.**
   Tests compare ctil's output with golden files (`tests/golden/`); after an intended
-  change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
-  CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
+  change, accept with `-DXSPE_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
+  CL semantics against ECL on purpose with `-DXSPE_ECL_ORACLE=ON` (`ctest -L oracle`).
 * **Cite sources.** Every fact, table or algorithm taken from elsewhere gets an entry in
   `docs/refs.md` (exact version: edition, order number, tag or commit) and is cited by its
   key where it is used. Facts from memory are marked *(unverified)* until sourced.
@@ -166,10 +166,10 @@ cd ~/lisp-ps3 && cmake --build build && ctest --test-dir build -R 'hle_|loader_|
   `mkelf.lisp` (loading, binding, a run through HLE thunks to exit), SELF containers built
   with the real key tables, ISO/PARAM.SFO.
 * **`loader_disc`**: boots the real GTA San Andreas (Europe) disc image
-  (`LPS3_TEST_DISC`, default `/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso`)
+  (`XSPE_TEST_DISC`, default `/tank/ps3/Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It,Ru).iso`)
   in compiled ECL and runs every thread with the scheduler until a stop; skipped if the
-  image is absent; timeout 3000 s. Environment: `LPS3_STEPS` bounds the run (default 10 M
-  instructions); `LPS3_CONTINUE=1` goes on past HLE functions without a body and TODO
+  image is absent; timeout 3000 s. Environment: `XSPE_STEPS` bounds the run (default 10 M
+  instructions); `XSPE_CONTINUE=1` goes on past HLE functions without a body and TODO
   syscalls, `=2` also past unknown imports and syscalls. Its output (the stop reason and the
   calls logged) is the best signal for "what does the game need next". The EBOOT (APP
   SELF, key revision 0x1C) decrypts and boots.

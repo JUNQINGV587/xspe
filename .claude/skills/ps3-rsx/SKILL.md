@@ -24,8 +24,8 @@ the project's way of expressing them. The RSX, SPIR-V and Vulkan are ISAs like t
   flatten or hand-inline the description to dodge a ctil limit.
 * **Tests check ctil, not ECL.**
   Tests compare ctil's output with golden files (`tests/golden/`); after an intended
-  change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
-  CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
+  change, accept with `-DXSPE_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
+  CL semantics against ECL on purpose with `-DXSPE_ECL_ORACLE=ON` (`ctest -L oracle`).
 * **Cite sources.** Every fact, table or algorithm taken from elsewhere gets an entry in
   `docs/refs.md` (exact version: edition, order number, tag or commit) and is cited by its
   key where it is used. Facts from memory are marked *(unverified)* until sourced.
@@ -114,7 +114,7 @@ reason about it.
 | `src/isa/rsx/xfer.lisp` | NV0039, NV3062/NV309E, NV308A, NV3089 (scaffold) |
 | `src/isa/rsx/dispatch.lisp` | `rsx-method`, generated from the table: store the register, run the body |
 | `src/core/gfx.lisp` | `defgfxstate`, `defgfxenum`, `gs`, `gfx-code`, `gfx-draw`, `gfx-clear`, `gfx-clear-masked` |
-| `src/isa/vk/` | Vulkan as an ISA: `gen/` from `vk.xml` (never edit; regenerate with `-DLPS3_REGEN=ON`), `defvk` semantics in `sem.lisp`, pipelines in `pipe.lisp`, `vk-state-change-plan` in `cost.lisp`, run-time emitter in `emit.lisp`; read its README |
+| `src/isa/vk/` | Vulkan as an ISA: `gen/` from `vk.xml` (never edit; regenerate with `-DXSPE_REGEN=ON`), `defvk` semantics in `sem.lisp`, pipelines in `pipe.lisp`, `vk-state-change-plan` in `cost.lisp`, run-time emitter in `emit.lisp`; read its README |
 | `src/isa/spirv/` | SPIR-V as an ISA (encodings + semantics); RSX shaders are to be emitted as SPIR-V at run time |
 | `src/sys/ps3/lv2/gcmsys.lisp` | cellGcmSys driving the HLE's one machine `*gcm-rsx*`: init, IO map (1 MiB pages), labels/reports, display buffers, flips and flip status, handlers, tiles, zcull, the command-buffer callback, `gcm-service`, `gcm-vblank`, `gcm-next-handler` |
 | `src/present/` | `PRESENT`: RSX events (`rsx-event` after each clear, draw, flip; defined again for the PS3 in `src/sys/ps3/present.lisp`) turned into Vulkan commands and shown in an SDL3 window or offscreen (`present-open`, `KIT_PRESENT_DUMP`); placeholder SPIR-V shaders until programs are translated; read its README |

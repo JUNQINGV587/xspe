@@ -355,7 +355,7 @@ code is never translated or copied. Cite the file and the commit.
   MIT), `src/bin/xps1emu/cpu.c` and `gte.c` at xpos commit
   `89713b2de6f94e28d82ccd916d6e63490983a03c` (2026-11-18). Not copied: the
   differential tests mips_gtediff and mips_cpudiff build them on the host
-  from `LPS3_XPS1EMU_DIR` and compare the R3000A and GTE descriptions with
+  from `XSPE_XPS1EMU_DIR` and compare the R3000A and GTE descriptions with
   them on random cases (tests/isa/mips/gtediff.c, cpudiff.c). Where it
   differs from [PSXSPX] (tests/isa/mips/cpudiff.c lists it), the
   description follows [PSXSPX]. Its GPU (`gpu.c`, `gpu_raster.c`,
@@ -381,4 +381,4 @@ code is never translated or copied. Cite the file and the commit.
 - **[GT1030]** Costs and limits measured on, or reported by, the author's
   NVIDIA GT 1030: the gt1030 cost model ([UCAS]) and the device limits and
   format support from `vulkaninfo --json` at build time
-  (`LPS3_VK_LIMITS=device`).
+  (`XSPE_VK_LIMITS=device`).

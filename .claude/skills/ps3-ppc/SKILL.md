@@ -29,8 +29,8 @@ PowerPC model, another host for the PPU, or a pair file.
   ctil; never flatten, hand-inline or de-macro the description to dodge it.
 * **Tests check ctil, not ECL.**
   Tests compare ctil's output with golden files (`tests/golden/`); after an intended
-  change, accept with `-DLPS3_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
-  CL semantics against ECL on purpose with `-DLPS3_ECL_ORACLE=ON` (`ctest -L oracle`).
+  change, accept with `-DXSPE_ACCEPT=ON` (`ctest -L golden`) and review the diff. Check
+  CL semantics against ECL on purpose with `-DXSPE_ECL_ORACLE=ON` (`ctest -L oracle`).
 * **Cite sources.** Every fact, table or algorithm taken from elsewhere gets an entry in
   `docs/refs.md` (exact version: edition, order number, tag or commit) and is cited by its
   key where it is used. Facts from memory are marked *(unverified)* until sourced.
@@ -81,7 +81,7 @@ Details are in the references; read what the task needs:
 | File | Contents |
 |---|---|
 | `src/isa/ppc/README.md` | the area's write-up and conventions: read it first |
-| `src/isa/ppc/model.lisp`, `model/cell.lisp` | the PowerPC CPU model, chosen at build time (`LPS3_PPC_MODEL`, the PS3's `cell`): anything Cell-specific (estimate tables, fctiw's high word, lvlx/lvrx, cache line and reservation size, timebase) goes through `ppc-model-case` / `ppc-model-feature-case` / `ppc-model-value`, never a run-time test |
+| `src/isa/ppc/model.lisp`, `model/cell.lisp` | the PowerPC CPU model, chosen at build time (`XSPE_PPC_MODEL`, the PS3's `cell`): anything Cell-specific (estimate tables, fctiw's high word, lvlx/lvrx, cache line and reservation size, timebase) goes through `ppc-model-case` / `ppc-model-feature-case` / `ppc-model-value`, never a run-time test |
 | `src/isa/ppc/state.lisp` | the `ppu` struct: the **HLE contract** (slots may be added at the end, never renamed) |
 | `src/isa/ppc/util.lisp` | `defisa ppu`, `defppu`, MSB-0 helpers (`msb-bit`, `msb-field`, `ppc-mask`, `rotl32x`), `gpr`/`gpr0`/`fpr`/`vr`, CR/XER accessors, `update-cr0`, `rc-cr0`, `set-xer-ov`, `branch-to`, `raise` |
 | `src/isa/ppc/alu.lisp` | integer arithmetic, logical, compare, trap, rotate, shift (`xo-finish`, `ra-finish`, `md6`) |

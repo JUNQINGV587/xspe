@@ -133,7 +133,7 @@ SPIR-V by matching, as the SPU's code is. In practice:
 * The halfword swap and the inline constant skip belong in the fragment decoder's fetch,
   not in the instruction semantics.
 * Test every instruction's semantics on random inputs against the SPIR-V plan, in ctil
-  (golden output; ECL under `LPS3_ECL_ORACLE`), the way `tests/isel/tile.lisp` checks SPU coverings.
+  (golden output; ECL under `XSPE_ECL_ORACLE`), the way `tests/isel/tile.lisp` checks SPU coverings.
 * Keep a hand-checked set of real programs (captured from a game's command stream) as
   golden inputs for the decoder.
 

@@ -6,14 +6,14 @@ class on one machine. The build loads one model per host ISA:
 
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
-| `LPS3_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
-| `LPS3_COST_GPU` | `gt1030` | `gt1030` | `src/isa/spirv/cost/<model>.lisp` |
+| `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
+| `XSPE_COST_GPU` | `gt1030` | `gt1030` | `src/isa/spirv/cost/<model>.lisp` |
 
 ```sh
-cmake -S . -B build -G Ninja -DLPS3_COST_CPU=znver2
+cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2
 ```
 
-Only the selected model's file goes into `LPS3_LISP`. Lisp sees the choice as
+Only the selected model's file goes into `XSPE_LISP`. Lisp sees the choice as
 `*cost-cpu*` and `*cost-gpu*` (symbols, set by the model's `defcostmodel`).
 
 Like the Vulkan limits and `-march=native`, the cost models make a build
@@ -34,8 +34,8 @@ the C compiler what `-march=native` resolves to (clang's `-target-cpu` in
 Configuring prints the CPU, the core and the model (`-- Build CPU:
 GenuineIntel family 6 model 158, -march=native is 'skylake', 22 x86 features
 ..., cost model skl` on the i5-9400 this was written on). An explicit
-`-DLPS3_COST_CPU=<model>` wins. A build directory configured before `auto`
-existed keeps its cached `znver4`: `-DLPS3_COST_CPU=auto` resets it. There is
+`-DXSPE_COST_CPU=<model>` wins. A build directory configured before `auto`
+existed keeps its cached `znver4`: `-DXSPE_COST_CPU=auto` resets it. There is
 no generic model yet; models per class of machine (mobile, desktop...) come
 later.
 
@@ -64,7 +64,7 @@ lacks, whatever the cost model prices (znver4 prices AVX-512 classes an i5
 does not have). Like the cost model, it is a transpile-time constant: the
 generated code tests nothing at run time.
 
-`LPS3_X86_FEATURES` is `native` by default; `all` (every feature), or a list
+`XSPE_X86_FEATURES` is `native` by default; `all` (every feature), or a list
 of keywords (`sse2;sse4-1;avx;avx2;fma;bmi1;bmi2;movbe`), builds for another
 CPU.
 
@@ -98,7 +98,7 @@ file's header names its ucas sources and commit.
   `imad`, `ffma`...) and its `folds` are kept under `:props`.
 
 Regenerate with
-`cmake -S . -B build -DLPS3_REGEN=ON -DLPS3_UCAS_DIR=$HOME/ucas && cmake --build build --target cost_gen`.
+`cmake -S . -B build -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=$HOME/ucas && cmake --build build --target cost_gen`.
 In that mode the test `cost_regen` requires the committed files to match a
 fresh run.
 
