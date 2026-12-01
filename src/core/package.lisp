@@ -55,5 +55,8 @@
     #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
     ;; exceptions and traps (exc.lisp): docs/norm.md, topic 3
     #:raise #:defexceptions #:find-exceptions #:exception-kinds #:exception-code #:*exception-kinds*
+    ;; control flow and delay slots (flow.lisp): docs/norm.md, topic 4
+    #:defcontrol #:find-control #:insn-pc #:branch-to #:pc-rel #:link-address #:nullify
+    #:set-reg-load #:end-block #:step-begin #:step-end
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

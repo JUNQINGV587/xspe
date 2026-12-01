@@ -14,7 +14,11 @@
   (acc 0 :type (unsigned-byte 32))
   (flags 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))
-  (badaddr 0 :type (unsigned-byte 32)))
+  (badaddr 0 :type (unsigned-byte 32))
+  (pc 0 :type (unsigned-byte 16))
+  (npc 1 :type (unsigned-byte 16))
+  (nnpc 2 :type (unsigned-byte 16))
+  (taken 0 :type (unsigned-byte 1)))
 
 (defisa nrm :width 16 :endian :big :state nrm)
 
@@ -58,6 +62,39 @@
 (definsn nrm chka "0101 ... ra:3 ... 010"
   (when (/= (wrap 2 (reg gpr ra)) 0) (raise :address-error :address (reg gpr ra) :access :store)))
 
+;;; topic 4: control flow, with a branch delay slot; an instruction is one
+;;; address unit, a relative target counts from the delay slot (as MIPS's)
+(defcontrol nrm :pc (nrm-pc cpu) :npc (nrm-npc cpu) :nnpc (nrm-nnpc cpu) :taken (nrm-taken cpu)
+  :delay 1 :addr-width 16 :insn-bytes 1 :rel-base :next)
+
+(definsn nrm addi "1010 rd:3 imm:9" (set-reg gpr rd (wrap 32 (+ (reg gpr rd) (sext 9 imm)))))
+(definsn nrm bnz "0110 ra:3 off:9"
+  (when (/= (reg gpr ra) 0) (branch-to (pc-rel (sext 9 off)))))
+;; branch-likely: the delay slot runs only when taken
+(definsn nrm bnzl "0111 ra:3 off:9"
+  (if (/= (reg gpr ra) 0) (branch-to (pc-rel (sext 9 off))) (nullify)))
+(definsn nrm jal "1000 rd:3 target:9"
+  (set-reg gpr rd (wrap 32 (link-address)))
+  (branch-to target))
+(definsn nrm sync "1001 000000000000" (end-block))
+
+;; the loop of the test program at BASE: r2 <- 3 + 2 + 1 with r3 counting
+;; the delay slots run: 3 (bnz's), 0 (bnzl not taken), 1 (jal's) * 10
+(defun nrm-flow (base)
+  (list (nrm-enc 'li :rd 3 :imm 0)
+        (nrm-enc 'li :rd 1 :imm 3)
+        (nrm-enc 'li :rd 2 :imm 0)
+        (nrm-enc 'add :rd 2 :ra 2 :rb 1)            ; base+3
+        (nrm-enc 'addi :rd 1 :imm (ldb (byte 9 0) -1))
+        (nrm-enc 'bnz :ra 1 :off (ldb (byte 9 0) -3)) ; to base+3 (from the slot, base+6)
+        (nrm-enc 'addi :rd 3 :imm 1)                ; slot: runs 3 times
+        (nrm-enc 'bnzl :ra 0 :off 5)                ; not taken: the slot is skipped
+        (nrm-enc 'addi :rd 3 :imm 100)
+        (nrm-enc 'jal :rd 6 :target (+ base 12))    ; r6 <- base+11
+        (nrm-enc 'addi :rd 3 :imm 10)               ; slot: runs
+        (nrm-enc 'addi :rd 3 :imm 50)               ; jumped over
+        (nrm-enc 'sync)))
+
 ;;; topic 2: flags as registers
 (definsn nrm adds "0100 rd:3 ra:3 rb:3 000"
   (let* ((a (reg gpr ra)) (b (reg gpr rb)) (r (wrap 32 (+ a b))))
@@ -82,7 +119,7 @@
 (defun nrm-enc (name &rest fields) (apply #'isa-encode 'nrm name fields))
 
 ;; a test program: (word ...) run in order
-(defparameter *nrm-prog*
+(defparameter *nrm-prog0*
   (list (nrm-enc 'li :rd 1 :imm 300)
         (nrm-enc 'li :rd 2 :imm #x1FF)
         (nrm-enc 'add :rd 3 :ra 1 :rb 2)
@@ -125,3 +162,5 @@
         (nrm-enc 'teq :ra 0 :rb 0)                  ; trap
         (nrm-enc 'chka :ra 3)                       ; 2: misaligned, BadAddr <- 2
         #xFFFF))                                    ; illegal
+
+(defparameter *nrm-prog* (append *nrm-prog0* (nrm-flow (length *nrm-prog0*))))
