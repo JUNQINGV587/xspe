@@ -130,10 +130,13 @@
                  (isa.x86::x86-form-cost-units (isa.x86:x86f-name f)))
         (multiple-value-bind (w env)
             (symexec (isa.x86:x86f-body f)
-                     (mapcar (lambda (o)
-                               (cons (first o)
-                                     (if (and (eq o mem) (not store)) `(x86-mem ,(x86-mem-width o) addr) (first o))))
-                             ops))
+                     (append
+                      (mapcar (lambda (o)
+                                (cons (first o)
+                                      (if (and (eq o mem) (not store)) `(x86-mem ,(x86-mem-width o) addr) (first o))))
+                              ops)
+                      ;; the memory operand's address (LEA's EffectiveAddress, <name>-EA) is ADDR
+                      (and mem (list (cons (isa.x86::x86-ea-name mem) 'addr)))))
           (let ((e (second (assoc (first dest) env))))
             ;; a destination the body leaves as it was is not a result (the
             ;; one-operand IMUL writes RDX:RAX, not its r/m), and a form that
