@@ -1,12 +1,18 @@
 ;;;; libc.lisp - the C library as HLE: the game's libc.prx replaced.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A game ships its C library (sce_module/libc.prx). The HLE replaces it
-;;;; (the one shipped module that is: hle-replaces-p below, boot.lisp's
-;;;; hook), so its imports bind by NID to the functions here; the other
-;;;; shipped modules (libSceFios2.prx, Unity's Media/Modules) stay guest
-;;;; code. The functions are the C standard's [C11] and POSIX's, written on
-;;;; the guest's memory; their NIDs are computed from their names (nid.lisp).
+;;;; A game ships its C library (sce_module/libc.prx): the C standard's
+;;;; functions and Dinkumware's C++ library (strings, streams, locales),
+;;;; whose objects the game's own inline code lays out. The module loads in
+;;;; both modes; in hle mode the functions defined here take over its
+;;;; exports of the same NIDs (hle-patch-module, boot.lisp's hook): every
+;;;; one of them begins with a jump to its HLE thunk, so the game's calls
+;;;; and libc.prx's own (its C++ library calling malloc) reach the HLE alike
+;;;; and there is one heap. What the HLE lacks (stdio over the kernel's
+;;;; files, strtod, sscanf, qsort, setjmp, the math, the wide characters,
+;;;; the C++ library, exceptions) runs as libc.prx's guest code. The
+;;;; functions are the C standard's [C11] and POSIX's, written on the
+;;;; guest's memory; their NIDs are computed from their names (nid.lisp).
 
 (in-package :sys.orbis)
 
@@ -17,24 +23,36 @@
        (and (= ,len ,(length lit))
             ,@(loop for c across lit for i from 0 collect `(= (mem-read 8 (+ ,e ,i)) ,(char-code c)))))))
 
-(defun hle-replaces-p (name len)
-  (declare (type u64 name) (type u32 len))
-  (guest-str= name len "libc.prx"))
+(defun hle-patch-module (m)
+  "when module M is libc.prx: each exported function (STT_FUNC, at least 5 bytes long) the HLE
+   defines (not a TODO) begins with JMP rel32 to its thunk"
+  (declare (type u32 m))
+  (when (guest-str= (aref *mod-name* m) (aref *mod-namelen* m) "libc.prx")
+    (let ((k 0))
+      (declare (type u32 k))
+      (dotimes (i (floor (aref *mod-symsz* m) (guest-sizeof oelf-sym)))
+        (let* ((s (module-sym m i)) (info (guest-ref oelf-sym info s)) (bind (ash info -4)))
+          (when (and (/= (guest-ref oelf-sym value s) 0) (or (= bind 1) (= bind 2)) (= (logand info 15) 2)
+                     (>= (guest-ref oelf-sym size s) 5)
+                     (sym-parse m (+ (aref *mod-strtab* m) (guest-ref oelf-sym name s))))
+            (let ((h (hle-resolve (aref *lib-hash* *sym-lib*) *sym-nid*)))
+              (when (and (>= h 0) (not (hle-todo-p (wrap 32 h))))
+                (let ((a (+ (aref *mod-base* m) (guest-ref oelf-sym value s))))
+                  (mem-write 8 a #xE9)
+                  (mem-write 32 (+ a 1) (wrap 32 (- (+ +thunk-base+ (* 16 h)) (+ a 5))) :le)
+                  (setq k (+ k 1))))))))
+      (isa.x86:x86-cache-flush)
+      (say 1 "orbis: libc.prx: " (udec k) " functions taken over by the HLE"))))
 
 ;;; ---- start-up and C++ run time ------------------------------------------------------------------
 ;;; atexit handlers never run (the program's end is the run's); a static guard's first byte says
 ;;; that its object is constructed (the Itanium C++ ABI, 3.3.2 [CXXABI]).
 
-(defhle "libc" "_init_env" () 0)
 (defhle "libc" "atexit" (fn) 0)
 (defhle "libc" "__cxa_atexit" (fn arg dso) 0)
 (defhle "libc" "__cxa_guard_acquire" (g) (if (= (mem-read 8 g) 0) 1 0))
 (defhle "libc" "__cxa_guard_release" (g) (mem-write 8 g 1) 0)
 (defhle "libc" "__cxa_guard_abort" (g) 0)
-(defhle "libc" "_ZNSt8ios_base4InitC1Ev" (this) 0)
-(defhle "libc" "_ZNSt8ios_base4InitD1Ev" (this) 0)
-(defhle "libc" "_ZNSt6_WinitC1Ev" (this) 0)
-(defhle "libc" "_ZNSt6_WinitD1Ev" (this) 0)
 (defhle "libc" "abort" ()
   (say 0 "libc: abort")
   (setq *cpu-stopped* 1 *exit-code* 134)

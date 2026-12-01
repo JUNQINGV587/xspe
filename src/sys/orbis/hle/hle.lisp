@@ -73,6 +73,11 @@
          (case nid
            ,@(mapcar (lambda (d) `(,(hd-nid d) ,(hd-index d))) defs)
            (otherwise -1)))
+       (defun hle-todo-p (index)
+         (declare (type u32 index))
+         (case index
+           ,@(mapcar (lambda (d) `(,(hd-index d) t)) (remove-if-not #'hd-todo defs))
+           (otherwise nil)))
        (defun hle-name (index)
          (declare (type u32 index))
          (case index

@@ -24,7 +24,7 @@ guest address layout. Nothing here tests the machine at run time
 | `cpu.lisp` | the x86 state, HLE thunks, calls into guest code, the main thread's stack and static TLS |
 | `hle/` (its own area) | the HLE: `defhle`, the NID dispatch (`define-orbis-dispatch`), the libraries; detachable: the loader, the CPU, the memory map and the GPU call only its hooks (`hle-resolve`, `hle-call`, `hle-name`, `orbis-exit-thunk`), which do nothing without it |
 | `hle/kernel.lisp` | libkernel: the kernel's memory range (one bump allocator for direct and flexible memory and the heap), the guest's clock (instructions at 1.6 GHz), read-only files under `/app0`, one thread's pthread calls (created threads are recorded, not run yet), `__tls_get_addr`, `sceKernelLoadStartModule` (the start runs as guest code, returning through `_kit_start_done`), `sceKernelDlsym` (`nid-of`, the NID of a name at run time) |
-| `hle/libc.lisp` | the C library replacing the shipped `libc.prx`: start-up and C++ guards, the heap (malloc, memalign, the mspaces, operator new), memory and string functions, formatted output |
+| `hle/libc.lisp` | the C library taking over the shipped `libc.prx`'s functions it defines: atexit and C++ guards, the heap (malloc, memalign, the mspaces, operator new), memory and string functions, formatted output |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked |
 
 ## The loader
@@ -53,10 +53,14 @@ one it was built against, with its own allocator and stdio), they are
 present wherever the game is, and they need nothing but the kernel's
 HLE below them; HLE'ing them would replace game code with ours. The
 system's modules are firmware, which no game carries and the kit never
-reads (docs/design.md, "Firmware"). One exception, by decision: the
-shipped `libc.prx` is replaced by the HLE's C library (`hle-replaces-p`,
-boot.lisp's hook; `hle/libc.lisp`): in hle mode it isn't loaded, so its
-NIDs bind to the HLE. In lle mode every shipped module loads.
+reads (docs/design.md, "Firmware"). One exception, by decision: in hle mode
+the HLE's C library (`hle/libc.lisp`) takes over the shipped `libc.prx`'s
+functions it defines (`hle-patch-module`, boot.lisp's hook: each such
+export begins with a jump to its HLE thunk, so the game's calls and
+`libc.prx`'s own reach the same heap and string functions). The rest of
+`libc.prx` (stdio over the kernel's files, the conversions, setjmp, the
+math, Dinkumware's C++ library, whose objects the game's inline code lays
+out) runs as guest code. In lle mode every shipped module loads as it is.
 
 Modules start with their DT_INIT, or with none their entry
 (`libSceFios2.prx` has none; shadPS4's `Module::Start` then calls the
