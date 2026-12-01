@@ -4124,7 +4124,11 @@
 
 (defx86 popfq "9D"
   ()
-  (:asm "POPFQ") (:page "POPF/POPFD/POPFQ") (:opsize 32))
+  (:asm "POPFQ") (:page "POPF/POPFD/POPFQ") (:opsize 64)
+  (let ((popped 0))
+    (setq popped (mem 64 rsp))
+    (setq rsp (wrap 64 (+ rsp 8)))
+    (set-reg rflags (logior 2 (logand popped #xCD5)))))
 
 (defx86 prefetcht0.m8 "0F 18 /1"
   ((src :rm mem 8 :r :mem 8))
@@ -4214,9 +4218,9 @@
 
 (defx86 pushfq "9C"
   ()
-  (:asm "PUSHFQ") (:page "PUSHF/PUSHFD/PUSHFQ") (:opsize 32)
-  (setq rsp (wrap 64 (- rsp 4)))
-  (set-mem 32 rsp (wrap 32 (reg rflags))))
+  (:asm "PUSHFQ") (:page "PUSHF/PUSHFD/PUSHFQ") (:opsize 64)
+  (setq rsp (wrap 64 (- rsp 8)))
+  (set-mem 64 rsp (logand (reg rflags) 16580607)))
 
 (defx86 rcl.r/m8.1 "D0 /2"
   ((dest :rm gpr 8 :w :mem 8) (src :fixed one 8 :r))

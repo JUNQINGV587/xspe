@@ -521,6 +521,7 @@ static void forms_of(const Page* p, Forms* out) {
         if (f.opsize == 32 && !f.vlen &&
             (!strcmp(f.mnem, "CALL") || !strcmp(f.mnem, "JMP") || !strcmp(f.mnem, "RET") || !strcmp(f.mnem, "PUSH") ||
              !strcmp(f.mnem, "POP") || !strcmp(f.mnem, "LEAVE") || !strcmp(f.mnem, "ENTER") ||
+             !strcmp(f.mnem, "PUSHFQ") || !strcmp(f.mnem, "POPFQ") ||
              (f.mnem[0] == 'J' && strstr(p->name, "Jcc"))))
             f.opsize = 64;
         /* immediates narrower than the operand size are sign extended to it (Vol. 2A, 2.2.1.5) */

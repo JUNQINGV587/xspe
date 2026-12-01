@@ -202,7 +202,7 @@ L-*n* found here.
 | L-21 | CALL | shadow-stack IFs with no THEN; far calls in prose | the 64-bit near calls | `CALL.sdm` |
 | L-22 | RET | far returns as a flow chart in prose (`RETURN`) | the near return, its immediate; far returns #GP | `RET.sdm` |
 | L-23 | POP | segment loads in prose after the GPR pops (as E-10) | the part before | `POP.sdm` |
-| L-24 | (reader) | the near branches' 32-bit rows | operand size 64 in 64-bit mode (Vol. 1, 3.6.1) | `forms.c` |
+| L-24 | (reader) | the near branches' and PUSHFQ/POPFQ's 32-bit rows | operand size 64 in 64-bit mode (Vol. 1, 3.6.1) | `forms.c` |
 | L-25 | MOVS, STOS, LODS, SCAS, CMPS | the modes' parts under labels, stray THENs, THEN-less cases | the 64-bit part, IFs closed; operands at RSI/RDI | the five `.sdm`, `lisp.c` |
 | L-26 | NOP | prose and a table | no effect (its first sentence) | `NOP.sdm` |
 | L-27 | MOVD/MOVQ | (pdftotext) VMOVD and VMOVQ rows run together | one row each | `MOVD_MOVQ.sdm` |
