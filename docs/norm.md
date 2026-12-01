@@ -532,6 +532,11 @@ build), x86's host CPU, the cost models and RV64's extensions.
   choose the files, `cmake/hostcpu.cmake` writes the host model
   (`<build>/gen/hostcpu.lisp`), `XSPE_COST_CPU` / `XSPE_COST_GPU` the
   cost models.
+* **The build** is a model of role `:build` (`<build>/gen/build.lisp`,
+  written by `cmake/switch.cmake`): its features are the build's switches
+  that are on (`:hle`, `:interp`, `:mips-bus`), its properties the machine
+  and the mode. `build-case`, `build-has` and `build-value` read it
+  anywhere, with no ISA in scope (docs/design.md, "Build switches").
 
 The family-specific spellings (`defhostcpu`, `x86-host-has-p`) become
 aliases of these and then go; PowerPC's (`defppcmodel`,

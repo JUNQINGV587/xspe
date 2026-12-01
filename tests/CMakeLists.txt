@@ -94,6 +94,8 @@ xspe_eval_test(core_vecmem ${XSPE_CORE} ${xspe_tests}/core/vecmem.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
+# the build's switches as a model (cmake/switch.cmake, docs/design.md "Build switches")
+xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
 # the flags of the C programs that write float reference cases from the host's
 # floats (tests/core/fltcases.cmake): strict IEEE semantics
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
@@ -140,8 +142,7 @@ set(xspe_test_areas)
 foreach(isa ${XSPE_ISAS})
     list(APPEND xspe_test_areas isa/${isa})
 endforeach()
-# the presenter's tests where the build has it (src/files.cmake,
-# XSPE_MACHINE_PRESENTER); a machine's own tests (tests/sys/<machine>/...)
+# the presenter's tests where the build has it (src/files.cmake); a machine's own tests (tests/sys/<machine>/...)
 # check XSPE_MACHINE themselves
 if(XSPE_PRESENT)
     set(xspe_present_tests present)

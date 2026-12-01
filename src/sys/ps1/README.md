@@ -19,7 +19,7 @@ the BIOS is `SYS.PS1.BIOS`, the binary's entry `SYS.PS1.MAIN`.
 
 | File | Role |
 |---|---|
-| `machine.cmake` | the build: guests `mips` and `psxgpu`, interpreted (`XSPE_MACHINE_INTERP`), the CPU's accesses through the memory map (`XSPE_MIPS_BUS`), its own presenter glue (`XSPE_MACHINE_PRESENTER OFF`), the BIOS area, `main.lisp` |
+| `machine.cmake` | the build: guests `mips` and `psxgpu`, mode `hle` only, the switches `interp` and `mips-bus` (docs/design.md, "Build switches"), the BIOS area (an HLE area), `main.lisp` |
 | `package.lisp` | the package and its exports |
 | `hosts.lisp` | the host interfaces it calls: pads, audio, the Vulkan device layer (declared again: the PS3's areas and the RSX presenter are not loaded) |
 | `sched.lisp` | the clock (CPU cycles), device events, video timing (lines, hblank, vblank), the interrupt controller, the run loop and the HLE trap range |

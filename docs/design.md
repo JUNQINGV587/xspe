@@ -40,6 +40,7 @@ executables when they load. See [meta.md](meta.md).
 | Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`XSPE_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`XSPE_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DXSPE_REGEN=ON`). |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
+| HLE and LLE | A machine's high-level emulation is a layer that can be detached. A build is in **hle** mode (firmware and system software high-level emulated; the transpiler may skip guarantees that skew timing or cost speed while what the guest sees stays correct, e.g. float flags no game reads, cycle-accurate compounds on a constrained host) or in **lle** mode (the machine modelled in full, running its own software "raw", as system emulation does). The PS1, PS2 and PS3 are hle only for now; no machine may make its loader, CPU, memory map or GPU depend on its HLE layer. See "Build switches". |
 | Game content | Never in the tree. No code, data or assets of a game or a console's firmware are committed: executables, shader or microcode programs, textures, audio, disc sectors, BIOS images, nor listings or dumps of them, in sources, tests or golden files. A test that needs a game reads it from a user-supplied path at test time and is skipped when it is absent; what may be committed is what we computed about it: frame or state hashes, counts, pad scripts. See [tests.md](tests.md), "Game content". |
 
 ## Guests, hosts and machines
@@ -67,9 +68,8 @@ by what things are, not by the PS3:
   may use (ELF, ISO 9660, AES, inflate, SHA-1). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
-  map (`XSPE_MIPS_BUS`), runs its guests interpreted
-  (`XSPE_MACHINE_INTERP`) and shows its frames with its own glue
-  (`XSPE_MACHINE_PRESENTER OFF`).
+  map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
+  see "Build switches" below.
 * **Pairs.** A guest/host pair that the translators cover has its own
   front-end, named for the pair (`src/isel/ppcx86.lisp`,
   `src/isel/spuspv.lisp`, `src/rec/ppcx86.lisp`); the matcher and the
@@ -95,6 +95,50 @@ by what things are, not by the PS3:
 * **Neutral names.** Packages are `CORE`, `LIB`, `ISA.PPC`, `ISA.SPU`, ...,
   `SYS.PS3.LV2`, `SYS.PS3.LOADER`, `PRESENT`, `ISEL`, `REC`; ctil and its
   resolutes are machine-neutral, with a configurable C prefix.
+
+## Build switches
+
+What a build turns on or off is decided at build time, by one mechanism
+(`cmake/switch.cmake`), and is a constant of the generated code: there is no
+run-time dispatch on it.
+
+* **A switch** is declared once, in `cmake/switch.cmake`, with
+  `xspe_switch(<name> VAR <variable> DOC <text> [DEFAULT ..] [HLE ..] [LLE ..])`.
+  Its value is, first match wins: the user's `-D<variable>=ON|OFF`; the
+  machine's `set(<variable> ON|OFF)` in its `machine.cmake`; the mode's preset;
+  its default (off).
+* **The mode** is `XSPE_MODE`, `hle` or `lle` (the Decisions table): a preset
+  of switch defaults. A machine lists the modes it supports in
+  `XSPE_MACHINE_MODES`, its default first (`hle` when it lists none); asking
+  for another fails at configure time. The areas in `XSPE_MACHINE_HLE_AREAS`
+  (the PS1's `sys/ps1/bios`, the PS3's `sys/ps3/lv2`) are in the build only
+  with the `hle` switch on.
+* **For CMake**, each switch's variable is `ON` or `OFF` after the machine's
+  `machine.cmake`; areas test it (`src/isa/mips/files.cmake` loads `bus.lisp`
+  under `XSPE_MIPS_BUS`).
+* **For the Lisp**, the build is a model (docs/norm.md, topic 9): configure
+  writes `<build>/gen/build.lisp`, loaded right after core,
+
+  ```lisp
+  (defmodel build :family build :role :build :machine :ps1 :mode :hle
+    :features (:hle :interp :mips-bus))
+  ```
+
+  whose features are the switches that are on, read at transpile time with
+  `(build-case (:hle ...) (t ...))`, `(build-has :interp)` and
+  `(build-value :mode default)` (`src/core/model.lisp`), with no ISA in scope.
+  A test that loads core and one area has no build model: every switch is
+  off.
+
+| Switch | Variable | Set by | What it does |
+|---|---|---|---|
+| `hle` | `XSPE_HLE` | the mode (hle on, lle off) | the machine's HLE areas (`XSPE_MACHINE_HLE_AREAS`) are in the build |
+| `interp` | `XSPE_MACHINE_INTERP` | the machine (PS1, PS2) | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed |
+| `mips-bus` | `XSPE_MIPS_BUS` | the machine (PS1, PS2) | the MIPS models' loads, stores and fetches go through the machine's memory map (`src/isa/mips/bus.lisp`) |
+
+Configure prints the outcome (`-- Build switches: machine ps1, mode hle, on:
+:hle :interp :mips-bus`), and `build.lisp`'s header says where each value
+came from. A new switch is one `xspe_switch` line and a row here.
 
 ## Layout
 
@@ -131,7 +175,7 @@ tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, rvgen, costgen)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, tests/sys/ps1, ...)
 cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice),
-                  kit.cmake (the emulator binary)
+                  the build's switches (switch.cmake), kit.cmake (the emulator binary)
 docs              this documentation
 ```
 

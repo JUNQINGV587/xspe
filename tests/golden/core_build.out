@@ -1,0 +1,8 @@
+hle NIL interp NIL mips-bus NIL
+case neither
+mode NONE machine NONE
+hle T interp T mips-bus T
+case interp
+mode HLE machine PS1
+isa model NIL
+[exit 0]

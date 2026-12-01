@@ -39,9 +39,22 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/cost.lisp)
 set(XSPE_CORE ${XSPE_LISP})
 
-# the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>) and
-# XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...)
+# the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
+# XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which
+# XSPE_MACHINE_HLE_AREAS are high-level emulation, XSPE_MACHINE_MODES, and the
+# switches it sets (cmake/switch.cmake). A second inclusion (the tests pin
+# other selections) starts the switches over, so that the machine's are told
+# apart from the defaults again.
+foreach(s ${XSPE_SWITCHES})
+    unset(${XSPE_SWITCH_VAR_${s}})
+endforeach()
+set(XSPE_MACHINE_MODES)
+set(XSPE_MACHINE_HLE_AREAS)
 include(${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
+# the build's switches, decided now: each switch's variable ON or OFF, and
+# <build>/gen/build.lisp, the build as a model (docs/design.md, "Build switches")
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/switch.cmake)
+list(APPEND XSPE_LISP ${XSPE_BUILD_LISP})
 
 # XSPE_<ISA>: every ISA's own files (src/isa/<isa>/files.cmake), whether or
 # not the build gives it a role: tests load an ISA outside the build's roles
@@ -71,7 +84,12 @@ list(REMOVE_DUPLICATES xspe_areas)
 # the presenter (src/present: the abstract graphics state on Vulkan, for
 # every machine) before isel, whose GPU pairs with vk lower a GPU's own
 # commands onto it (src/isel/rsxvk*.lisp: the RSX's)
-list(APPEND xspe_areas present isel sys/${XSPE_MACHINE} ${XSPE_MACHINE_AREAS} rec run)
+# the machine's HLE areas only in a build with the hle switch on
+set(xspe_machine_areas ${XSPE_MACHINE_AREAS})
+if(NOT XSPE_HLE AND XSPE_MACHINE_HLE_AREAS)
+    list(REMOVE_ITEM xspe_machine_areas ${XSPE_MACHINE_HLE_AREAS})
+endif()
+list(APPEND xspe_areas present isel sys/${XSPE_MACHINE} ${xspe_machine_areas} rec run)
 foreach(area ${xspe_areas})
     get_filename_component(name ${area} NAME)
     string(TOUPPER ${name} AREA)
@@ -96,10 +114,10 @@ file(GLOB xspe_host_costs ${CMAKE_CURRENT_LIST_DIR}/isa/${XSPE_HOST}/cost/*.lisp
 if(NOT xspe_host_costs)
     list(APPEND XSPE_HOST_MISSING "a cost model (src/isa/${XSPE_HOST}/cost/<model>.lisp, docs/cost.md)")
 endif()
-# A machine whose guests the build runs in their interpreters only sets
-# XSPE_MACHINE_INTERP in its machine.cmake (a new machine, before its pairs
-# and recompiler exist: the PS1, the PS2): its binary needs no isel pair and
-# no recompiler onto the CPU host.
+# A machine whose guests the build runs in their interpreters only sets the
+# interp switch (XSPE_MACHINE_INTERP) in its machine.cmake (a new machine,
+# before its pairs and recompiler exist: the PS1, the PS2): its binary needs
+# no isel pair and no recompiler onto the CPU host.
 if(NOT xspe_isel_host_pairs AND NOT XSPE_MACHINE_INTERP)
     string(REPLACE ";" " " xspe_guest_names "${XSPE_GUESTS}")
     list(APPEND XSPE_HOST_MISSING

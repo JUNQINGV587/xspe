@@ -27,6 +27,22 @@
 ;;;;
 ;;;; and (definsn isa name enc (:feature :zbb ...) ...) defines the
 ;;;; instruction only when the ISA's model has every feature listed.
+;;;;
+;;;; The build itself is a model too (docs/design.md, "Build switches"):
+;;;; cmake/switch.cmake writes <build>/gen/build.lisp,
+;;;;
+;;;;   (defmodel build :family build :role :build :machine :ps1 :mode :hle
+;;;;     :features (:hle :interp :mips-bus))
+;;;;
+;;;; whose features are the build's switches that are on. Anywhere, with no
+;;;; ISA in scope, these are resolved when they expand:
+;;;;
+;;;;   (build-case (:hle form...) (t form...))
+;;;;   (build-has :hle)            t or nil, a constant
+;;;;   (build-value :mode :hle)    a property (:machine, :mode), else the default
+;;;;
+;;;; Without a build model (a test that loads core and one area) every
+;;;; switch is off and build-value gives its default.
 
 (in-package :core)
 
@@ -112,3 +128,22 @@
 
 (defmacro model-has (feature &environment env)
   (and (model-has-all (env-model env `(model-has ,feature)) (list feature)) t))
+
+;; ---- the build (cmake/switch.cmake, <build>/gen/build.lisp) ----
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun build-features ()
+    "the build's switches that are on (keywords); nil without a build model"
+    (getf (find-model 'build nil) :features)))
+
+(defmacro build-case (&rest clauses)
+  (let* ((fs (build-features))
+         (c (model-clause clauses (lambda (k) (member k fs)))))
+    (and c `(progn ,@(cdr c)))))
+
+(defmacro build-has (switch)
+  (and (member switch (build-features)) t))
+
+(defmacro build-value (key &optional default)
+  (let ((v (getf (find-model 'build nil) key default)))
+    (if (or (consp v) (and (symbolp v) (not (keywordp v)) v (not (eq v t)))) `',v v)))

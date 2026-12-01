@@ -10,7 +10,7 @@ needed or read.
 
 | File | What |
 |---|---|
-| `machine.cmake`, `files.cmake` | the guests, `XSPE_MACHINE_INTERP`, the bus file, the entry |
+| `machine.cmake`, `files.cmake` | the guests, mode `hle` only, the switches `interp` and `mips-bus` (docs/design.md, "Build switches"), the entry |
 | `bus0.lisp` | loaded before the ISAs: the EE's loads, stores and fetches go through the bus (`src/isa/mips/state.lisp`, "A machine's bus") |
 | `mem.lisp` | the EE's memory map (RAM and its mirrors, kseg0/1, the kernel's fixed TLB mappings, scratchpad, VU memories, IOP RAM, the registers, the GS) and the bus functions |
 | `io.lisp` | the registers at `#x10000000`: INTC, the four timers, GIF/VIF/DMAC registers, the FIFOs, SIF, KPUTCHAR |

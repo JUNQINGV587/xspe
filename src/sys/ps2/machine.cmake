@@ -4,6 +4,11 @@
 # IOP's modules as HLE (src/sys/ps2/README.md). The binary interprets the
 # guests: there is no MIPS -> x86-64 recompiler yet.
 set(XSPE_GUESTS mips gs vu)
+# high-level emulated only: the EE kernel and the IOP's modules are HLE, in
+# src/sys/ps2 itself for now (not yet an area of their own, so not in
+# XSPE_MACHINE_HLE_AREAS)
+set(XSPE_MACHINE_MODES hle)
+# switches (cmake/switch.cmake): interpreted
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_AREAS)
 # the EE's loads, stores and fetches go through its memory map (mem.lisp

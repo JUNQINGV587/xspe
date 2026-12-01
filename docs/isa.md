@@ -509,8 +509,9 @@ CMake Warning at src/files.cmake:105 (message):
 ```
 
 A machine whose guests run only in their interpreters (a new machine
-before its pairs and recompiler exist) sets `XSPE_MACHINE_INTERP` in its
-`machine.cmake`; its binary then needs no isel pair and no recompiler onto
+before its pairs and recompiler exist) sets the `interp` switch,
+`XSPE_MACHINE_INTERP`, in its `machine.cmake` (docs/design.md, "Build
+switches"); its binary then needs no isel pair and no recompiler onto
 the CPU host, only the cost model.
 
 Such a build registers 116 tests instead of 139: no rec tests, no binary.
