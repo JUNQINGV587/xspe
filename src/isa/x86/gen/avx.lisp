@@ -553,7 +553,8 @@
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTPD2PS xmm1, xmm2/m128") (:page "CVTPD2PS") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (x86-fp-cvt :f32 :f64 ((wrap 64 src))) (byte 32 0) dest))
-  (setq dest (dpb (x86-fp-cvt :f32 :f64 ((bit-field src 64 64))) (byte 32 32) dest)))
+  (setq dest (dpb (x86-fp-cvt :f32 :f64 ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 vcvtpd2ps.xmm.ymm/m256 "VEX.256.66.0F.WIG 5A /r"
   ((dest :reg vec 128 :w) (src :rm vec 256 :r :mem 256))
@@ -647,7 +648,8 @@
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTTPD2DQ xmm1, xmm2/m128") (:page "CVTTPD2DQ") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (x86-fp-to-int :f64 32 :signed :truncate ((wrap 64 src))) (byte 32 0) dest))
-  (setq dest (dpb (x86-fp-to-int :f64 32 :signed :truncate ((bit-field src 64 64))) (byte 32 32) dest)))
+  (setq dest (dpb (x86-fp-to-int :f64 32 :signed :truncate ((bit-field src 64 64))) (byte 32 32) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 vcvttpd2dq.xmm.ymm/m256 "VEX.256.66.0F.WIG E6 /r"
   ((dest :reg vec 128 :w) (src :rm vec 256 :r :mem 256))
@@ -967,12 +969,14 @@
 (defx86 vmovd.xmm.r32/m32 "VEX.128.66.0F.W0 6E /r"
   ((dest :reg vec 128 :w) (src :rm gpr 32 :r :mem 32))
   (:asm "VMOVD xmm1, r32/m32") (:page "MOVD/MOVQ") (:opsize 32) (:vlen 128) (:cpuid :avx)
-  (setq dest (dpb src (byte 32 0) dest)))
+  (setq dest (dpb src (byte 32 0) dest))
+  (setq dest (dpb 0 (byte 96 32) dest)))
 
 (defx86 vmovq.xmm.r64/m64 "VEX.128.66.0F.W1 6E /r"
   ((dest :reg vec 128 :w) (src :rm gpr 64 :r :mem 64))
   (:asm "VMOVQ xmm1, r64/m64") (:page "MOVD/MOVQ") (:opsize 64) (:vlen 128) (:cpuid :avx)
-  (setq dest (dpb src (byte 64 0) dest)))
+  (setq dest (dpb src (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 vmovd.r32/m32.xmm "VEX.128.66.0F.W0 7E /r"
   ((dest :rm gpr 32 :w :mem 32) (src :reg vec 128 :r))
@@ -987,42 +991,42 @@
 (defx86 vmovdqa.xmm.xmm/m128 "VEX.128.66.0F.WIG 6F /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "VMOVDQA xmm1, xmm2/m128") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 vmovdqa.xmm/m128.xmm "VEX.128.66.0F.WIG 7F /r"
   ((dest :rm vec 128 :rw :mem 128) (src :reg vec 128 :r))
   (:asm "VMOVDQA xmm2/m128, xmm1") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 vmovdqa.ymm.ymm/m256 "VEX.256.66.0F.WIG 6F /r"
   ((dest :reg vec 256 :rw) (src :rm vec 256 :r :mem 256))
   (:asm "VMOVDQA ymm1, ymm2/m256") (:page "MOVDQ2Q") (:vlen 256) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 256 0) dest)))
 
 (defx86 vmovdqa.ymm/m256.ymm "VEX.256.66.0F.WIG 7F /r"
   ((dest :rm vec 256 :rw :mem 256) (src :reg vec 256 :r))
   (:asm "VMOVDQA ymm2/m256, ymm1") (:page "MOVDQ2Q") (:vlen 256) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 256 0) dest)))
 
 (defx86 vmovdqu.xmm.xmm/m128 "VEX.128.F3.0F.WIG 6F /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "VMOVDQU xmm1, xmm2/m128") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 vmovdqu.xmm/m128.xmm "VEX.128.F3.0F.WIG 7F /r"
   ((dest :rm vec 128 :rw :mem 128) (src :reg vec 128 :r))
   (:asm "VMOVDQU xmm2/m128, xmm1") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 vmovdqu.ymm.ymm/m256 "VEX.256.F3.0F.WIG 6F /r"
   ((dest :reg vec 256 :rw) (src :rm vec 256 :r :mem 256))
   (:asm "VMOVDQU ymm1, ymm2/m256") (:page "MOVDQ2Q") (:vlen 256) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 256 0) dest)))
 
 (defx86 vmovdqu.ymm/m256.ymm "VEX.256.F3.0F.WIG 7F /r"
   ((dest :rm vec 256 :rw :mem 256) (src :reg vec 256 :r))
   (:asm "VMOVDQU ymm2/m256, ymm1") (:page "MOVDQ2Q") (:vlen 256) (:cpuid :avx)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 256 0) dest)))
 
 (defx86 vmovhlps.xmm.xmm.xmm3 "VEX.128.0F.WIG 12 /r"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r) (src2 :fixed vec 128 :r :fixed 0))
@@ -1143,12 +1147,14 @@
 (defx86 vmovq.xmm.xmm/m64 "VEX.128.F3.0F.WIG 7E /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "VMOVQ xmm1, xmm2/m64") (:page "MOVQ") (:vlen 128) (:cpuid :avx)
-  (setq dest (dpb (wrap 64 src) (byte 64 0) dest)))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 vmovq.xmm/m64.xmm "VEX.128.66.0F.WIG D6 /r"
   ((dest :rm vec 128 :w :mem 64) (src :reg vec 128 :r))
   (:asm "VMOVQ xmm1/m64, xmm2") (:page "MOVQ") (:vlen 128) (:cpuid :avx)
-  (setq dest (dpb (wrap 64 src) (byte 64 0) dest)))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 vmovsd.xmm.xmm.xmm "VEX.LIG.F2.0F.WIG 10 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r))

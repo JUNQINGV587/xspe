@@ -500,22 +500,22 @@
 (defx86 movdqa.xmm.xmm/m128 "66 0F 6F /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "MOVDQA xmm1, xmm2/m128") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :sse2)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 movdqa.xmm/m128.xmm "66 0F 7F /r"
   ((dest :rm vec 128 :rw :mem 128) (src :reg vec 128 :r))
   (:asm "MOVDQA xmm2/m128, xmm1") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :sse2)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 movdqu.xmm.xmm/m128 "F3 0F 6F /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "MOVDQU xmm1, xmm2/m128") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :sse2)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 movdqu.xmm/m128.xmm "F3 0F 7F /r"
   ((dest :rm vec 128 :rw :mem 128) (src :reg vec 128 :r))
   (:asm "MOVDQU xmm2/m128, xmm1") (:page "MOVDQ2Q") (:vlen 128) (:cpuid :sse2)
-  (setq dest (wrap 64 src)))
+  (setq dest (dpb src (byte 128 0) dest)))
 
 (defx86 movhlps.xmm.xmm "NP 0F 12 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r))

@@ -220,6 +220,8 @@ L-*n* found here.
 | L-39 | VPBROADCASTB/W/Q | no VEX sections (EVEX ones and figures) | written as VPBROADCASTD's | `VPBROADCAST.sdm` |
 | L-40 | VZEROALL, VZEROUPPER | a loop over `simd_reg_file`, which the notation has no name for | the register file zeroed | `guest.lisp` (as FXSAVE) |
 | L-41 | VMOVHPD, VMOVLPD, VMOVHLPS, VPSLLDQ, VPSRLDQ, ... | sections headed `(VEX.128 & EVEX Encoded ...)` | VEX sections (the VEX forms took the legacy ones: VPSLLDQ/VPSRLDQ shifted DEST, not SRC1) | `lisp.c` |
+| L-42 | VMOVD, VMOVQ, VCVTPD2PS, VCVTTPD2DQ (VEX.128) | `DEST[MAXVL-1:64] := 0`: the zeroing starts inside the xmm register, and every MAXVL store was left to the write-back (which zeroes above 128 only) | an xmm destination's `DEST[127:k] := 0` | `lisp.c` |
+| L-43 | MOVDQA, MOVDQU, VMOVDQA, VMOVDQU | (pdftotext) their pages' headings lost: their rows run into MOVDQ2Q's table and take its `DEST := SRC[63:0]` (64 bits moved) | each form's section from its page | `MOVDQ2Q.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

@@ -1418,7 +1418,31 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
     V v;
     Store st;
     Buf line = {0};
-    if (mentions_maxvl(c->code, x->a)) return; /* the upper bits of the register: the write-back's (defx86) */
+    if (mentions_maxvl(c->code, x->a)) {
+        /* The bits above the form's vector length are the write-back's (defx86). 'DEST[MAXVL-1:k] := v'
+           with k below it also writes DEST[VL-1:k] (VMOVQ's 'DEST[MAXVL-1:64] := 0', L-42): that part is
+           stored as 'DEST[VL-1:k] := v'. */
+        const XNode* lo = t->kind == X_SLICE ? &c->code->nodes[t->c] : NULL;
+        int vl = 128;
+        /* an xmm destination only, at a byte boundary (a ymm form given a VEX.128 section, PUNPCKHDQ's
+           'DEST[MAXVL-1:127]', are not this) */
+        if (lo && lo->kind == X_NUM && (int)lo->value < vl && lo->value % 8 == 0 && c->f->nops > 0 &&
+            c->f->op[0].cls == CL_VEC && c->f->op[0].width == 128 && c->code->nodes[t->a].kind == X_NAME &&
+            !mentions_maxvl(c->code, t->a) && c->code->nodes[x->b].kind == X_NUM && c->code->nodes[x->b].value == 0) {
+            XCode tmp = {0};
+            unsigned st2;
+            char src[128];
+            const XCode* saved = c->code;
+            snprintf(src, sizeof src, "%s[%d:%d] := 0;", c->code->nodes[t->a].text, vl - 1, (int)lo->value);
+            st2 = x_parse(&tmp, src);
+            if (!st2) return unreadable(c, "a store below MAXVL");
+            c->code = &tmp;
+            assign(c, out, ind, st2);
+            c->code = saved;
+            x_code_free(&tmp);
+        }
+        return;
+    }
     if (c->code->nodes[x->b].kind == X_NAME && ieq(c->code->nodes[x->b].text, "undefined")) {
         /* 'OF := undefined': core's (undefined 1) (docs/norm.md, topic 6) */
         k = t->kind == X_NAME ? flag_of(t->text) : -1;

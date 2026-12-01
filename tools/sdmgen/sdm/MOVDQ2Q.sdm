@@ -1,0 +1,30 @@
+# MOVDQ2Q—Move Quadword from XMM to MMX Technology Register -- override
+# Erratum L-43: pdftotext loses the headings of the two pages after MOVDQ2Q's (MOVDQA,VMOVDQA32/VMOVDQA64 and
+# MOVDQU,VMOVDQU8/16/32/64), so their rows run into MOVDQ2Q's table and take its Operation ('DEST := SRC[63:0]'):
+# every MOVDQA and MOVDQU moved 64 bits. Here each form's section as those pages write it (the EVEX ones left
+# out), under 'FORM <the form's Lisp name>'; MOVDQ2Q (MMX) isn't read.
+@operation
+FORM movdqa.xmm.xmm/m128
+DEST[127:0] := SRC[127:0]
+FORM movdqa.xmm/m128.xmm
+DEST[127:0] := SRC[127:0]
+FORM vmovdqa.xmm.xmm/m128
+DEST[127:0] := SRC[127:0]
+FORM vmovdqa.xmm/m128.xmm
+DEST[127:0] := SRC[127:0]
+FORM vmovdqa.ymm.ymm/m256
+DEST[255:0] := SRC[255:0]
+FORM vmovdqa.ymm/m256.ymm
+DEST[255:0] := SRC[255:0]
+FORM movdqu.xmm.xmm/m128
+DEST[127:0] := SRC[127:0]
+FORM movdqu.xmm/m128.xmm
+DEST[127:0] := SRC[127:0]
+FORM vmovdqu.xmm.xmm/m128
+DEST[127:0] := SRC[127:0]
+FORM vmovdqu.xmm/m128.xmm
+DEST[127:0] := SRC[127:0]
+FORM vmovdqu.ymm.ymm/m256
+DEST[255:0] := SRC[255:0]
+FORM vmovdqu.ymm/m256.ymm
+DEST[255:0] := SRC[255:0]
