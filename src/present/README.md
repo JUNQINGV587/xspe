@@ -103,7 +103,7 @@ device (default: the first discrete GPU).
 ### The programs
 
 Every draw uses the RSX's own programs, translated to SPIR-V
-(`program.lisp`, [docs/shade.md](../../docs/shade.md)): `present-draw`
+(`src/isel/rsxvkpg.lisp`, [docs/shade.md](../../docs/shade.md)): `present-draw`
 calls `present-programs` first (modules from the cache or translated, the
 constant banks into the upload buffer and bound as set 1), then prepares
 and binds only the textures they sample (`present-program-texture-mask`).
