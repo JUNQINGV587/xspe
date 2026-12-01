@@ -29,7 +29,7 @@
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
     (if (<= n 0)
         fmt-e-io
-        (progn (say 1 "ps4: image " (text p n)) fmt-e-unsupported))))
+        (orbis-load-game p (wrap 32 n)))))
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))

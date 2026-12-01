@@ -7,4 +7,9 @@ if(NOT XSPE_ORBIS_PARAMS)
 endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${XSPE_ORBIS_PARAMS})
+    ${XSPE_ORBIS_PARAMS}
+    ${CMAKE_CURRENT_LIST_DIR}/nid.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/self.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/module.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/link.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/boot.lisp)

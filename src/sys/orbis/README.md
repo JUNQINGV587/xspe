@@ -17,6 +17,44 @@ guest address layout. Nothing here tests the machine at run time
 |---|---|
 | `files.cmake`, `package.lisp` | the area, `SYS.ORBIS` |
 | `<machine>/params.lisp` | the machine's constants (not in this directory) |
+| `nid.lisp` | NIDs (`orbis-nid`, SHA-1 of the name and a salt, as a 64-bit number), their eleven-character spelling, library and module ids, library name hashes |
+| `self.lisp` | SELF (fake SELF: decrypted dumps) and ELF headers, where a program header's bytes are in the file |
+| `module.lisp` | loading a module: segments (PT_LOAD, PT_SCE_RELRO), the dynamic section and dynamic library data copied after the image, TLS, process parameters, the module's import and export libraries |
+| `link.lisp` | the export table (library hash + NID), relocations (x86-64 psABI types incl. TLS), imports bound to a loaded module (LLE), the HLE (`hle-resolve`), or an unknown import's thunk; late modules (`link-module`) |
+| `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked |
+
+## The loader
+
+`(orbis-load-game path len)` reads a game's directory in place (the
+files are read whole into lib's staging area, one at a time; nothing is
+copied to disk). It loads the executable as module 0 at its own
+addresses or at `+module-base+`, then the modules the kernel loads before
+the executable runs, links them, and says what it found:
+
+```
+orbis: module 0 eboot.bin at 00400000-0176C000 entry 004000A0 type FE10 tls 18
+orbis: module 1 libc.prx at 01800000-01920000 entry 01800000 type FE18 tls 490
+orbis: module 2 libSceFios2.prx at 01A00000-01B94000 entry 01A00000 type FE18 tls 40
+orbis: 3 modules, 2632 exports; imports: 2722 from modules, 0 HLE, 614 unknown (543 functions)
+```
+
+**LLE or HLE.** The modules a game ships (`sce_module/*.prx`: its libc,
+Fios2, ...; Unity's `Media/Modules/*.prx`) are part of the game and run
+as guest code (LLE), as the console runs them; the system's modules
+(libkernel, libSceVideoOut, libSceGnmDriver, ...) are not in a game, and
+are HLE by NID. An import is bound to a loaded module's export first, so
+a shipped module always wins over an HLE function of the same NID.
+Reasons: the shipped modules are the game's own code (its libc is the
+one it was built against, with its own allocator and stdio), they are
+present wherever the game is, and they need nothing but the kernel's
+HLE below them; HLE'ing them would replace game code with ours. The
+system's modules are firmware, which no game carries and the kit never
+reads (docs/design.md, "Firmware").
+
+**Late modules.** A module loaded while the game runs is linked with
+`link-module`: its exports, its relocations, and the imports of the
+modules already loaded that it now provides (those still bound to an
+unknown thunk are bound again).
 
 ## Sources
 

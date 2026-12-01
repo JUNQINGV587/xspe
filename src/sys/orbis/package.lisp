@@ -11,5 +11,16 @@
   (:export
     ;; the machine's parameters (params.lisp)
     #:+self-magic+ #:+self-version+ #:+thunk-base+ #:+thunk-size+ #:+module-base+ #:+module-end+
-    #:+kmem-base+ #:+kmem-end+ #:+stack-base+ #:+stack-end+ #:+tcb-base+ #:+tcb-end+
-    #:+direct-memory-size+))
+    #:+kdata-base+ #:+kdata-end+ #:+kmem-base+ #:+kmem-end+ #:+stack-base+ #:+stack-end+ #:+tcb-base+ #:+tcb-end+
+    #:+direct-memory-size+
+    ;; NIDs (nid.lisp)
+    #:orbis-nid #:lib-hash #:compute-orbis-nid #:compute-lib-hash #:nid-string #:nid-decode #:id-decode #:name-hash
+    ;; SELF and ELF (self.lisp), modules (module.lisp), linking (link.lisp), boot (boot.lisp)
+    #:orbis-image #:module-load #:module-reset #:*mod-count* #:*mod-base* #:*mod-end* #:*mod-entry*
+    #:*mod-init* #:*mod-name* #:*mod-namelen* #:*mod-procparam* #:*mod-tls-image* #:*mod-tls-filesz*
+    #:*mod-tls-memsz* #:*mod-tls-align* #:*mod-tls-modid* #:*mod-tls-offset* #:*mod-started* #:*mod-type*
+    #:*mod-init-array* #:*mod-init-arraysz* #:*mod-preinit-array* #:*mod-preinit-arraysz*
+    #:link-all #:link-module #:export-find #:hle-resolve #:+unk-thunks+ #:+unk-max+ #:*unk-count* #:*unk-nid* #:*unk-lib*
+    #:*unk-name* #:*unk-calls* #:*unk-module* #:*tls-static-size* #:*tls-static-align*
+    #:*link-lle* #:*link-hle* #:*link-unknown* #:*exp-count*
+    #:orbis-load-game #:*game-dir* #:*game-dir-len* #:module-say))

@@ -16,6 +16,7 @@
 ;;;;   #x80000000  the kernel's memory: direct and flexible memory, mmap
 ;;;;   #xE0000000  thread stacks
 ;;;;   #xF0000000  thread control blocks and static TLS
+;;;;   #xFFF00000  the kernel's own data (module names, HLE variables)
 ;;;;
 ;;;; Sources: the SELF header's layout and the PS4 ELF extensions as
 ;;;; shadPS4's src/core/loader/elf.h describes them [SHADPS4] (a reference
@@ -39,6 +40,8 @@
 (defconstant +stack-end+ #xF0000000)
 (defconstant +tcb-base+ #xF0000000)
 (defconstant +tcb-end+ #xFFF00000)
+(defconstant +kdata-base+ #xFFF00000)
+(defconstant +kdata-end+ #xFFFFF000)
 
 ;; the direct memory the kernel reports (sceKernelGetDirectMemorySize); the
 ;; console's 5 GiB do not fit the flat space, so the share of it the
