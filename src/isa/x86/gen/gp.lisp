@@ -3512,6 +3512,16 @@
   (:asm "MOV r64, r/m64") (:page "MOV") (:opsize 64)
   (setq dest src))
 
+(defx86 mov.r/m16.sreg "8C /r"
+  ((dest :rm gpr 16 :w :mem 16) (src :reg sreg 16 :r))
+  (:asm "MOV r/m16, Sreg") (:page "MOV") (:opsize 16)
+  (setq dest src))
+
+(defx86 mov.sreg.r/m64 "REX.W + 8E /r"
+  ((dest :reg sreg 16 :w) (src :rm gpr 64 :r :mem 64))
+  (:asm "MOV Sreg, r/m64") (:page "MOV") (:opsize 64)
+  (setq dest (wrap 16 src)))
+
 (defx86 mov.r8.imm8 "B0+ rb ib"
   ((dest :opreg gpr 8 :w) (src :imm imm 8 :r))
   (:asm "MOV r8, imm8") (:page "MOV") (:opsize 8)
@@ -7957,4 +7967,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 865 forms: 685 with semantics, 180 unread
+;;; 867 forms: 687 with semantics, 180 unread

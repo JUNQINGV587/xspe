@@ -84,6 +84,18 @@
   (declare (type x86 cpu) (ignorable cpu))
   0)
 
+;; the segment registers (ES CS SS DS FS GS: 0..5), as MOV r/m16, Sreg and MOV Sreg, r/m16 see them:
+;; 64-bit mode's segments are flat, their bases 0 but FS's and GS's (Vol. 3A, 3.4.4), which the guest
+;; role keeps apart (fsbase, gsbase); a selector reads 0 and a load changes nothing. A machine
+;; defines them again when its software reads real selectors.
+(declaim (notinline x86-sreg x86-set-sreg))
+(defun x86-sreg (cpu n)
+  (declare (type x86 cpu) (type u8 n) (ignorable cpu n))
+  0)
+(defun x86-set-sreg (cpu n v)
+  (declare (type x86 cpu) (type u8 n) (ignorable cpu n v))
+  nil)
+
 ;; deprecated: the fault names (de ud gp xm...) of (x86-raise de), as kinds
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *x86-faults*

@@ -231,6 +231,7 @@
         (ecase class
           (gpr `(wrap ,width (reg gpr ,n)))
           (vec `(x86-vreg cpu ,n ,width))
+          (sreg `(x86-sreg cpu ,n))
           (mem `(x86-mem cpu ,width))
           (one 1)
           ((imm rel) (if (getf opts :sext)
@@ -247,6 +248,7 @@
           ;; a 32-bit write zero extends, an 8- or 16-bit one keeps the rest ([SDM] Vol. 1, 3.4.1.1)
           (gpr `(set-reg-ext gpr ,n ,width ,name ,(if (>= width 32) :zero :keep)))
           (vec `(x86-set-vreg cpu ,n ,width ,name ,vex))
+          (sreg `(x86-set-sreg cpu ,n ,name))
           (mem `(x86-set-mem cpu ,width ,name))
           ((imm rel one) (error "a write to the immediate ~S" name)))))))
 

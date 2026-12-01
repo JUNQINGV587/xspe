@@ -848,11 +848,9 @@
     ("VMINPS zmm1 {k1}{z}, zmm2, zmm3/m512/m32bcst{sae}" "EVEX (AVX-512) is not modelled" "EVEX.512.0F.W0 5D /r")
     ("VMINSD xmm1 {k1}{z}, xmm2, xmm3/m64{sae}" "EVEX (AVX-512) is not modelled" "EVEX.LLIG.F2.0F.W1 5D /r")
     ("VMINSS xmm1 {k1}{z}, xmm2, xmm3/m32{sae}" "EVEX (AVX-512) is not modelled" "EVEX.LLIG.F3.0F.W0 5D /r")
-    ("MOV r/m16, Sreg" "a system or segment operand is not modelled" "8C /r")
     ("MOV r16/r32/m16, Sreg2" "an operand it can't read" "8C /r")
     ("MOV r64/m16, Sreg2" "an operand it can't read" "REX.W + 8C /r")
-    ("MOV Sreg, r/m162" "a system or segment operand is not modelled" "8E /r")
-    ("MOV Sreg, r/m64" "a system or segment operand is not modelled" "REX.W + 8E /r")
+    ("MOV Sreg, r/m162" "an operand it can't read" "8E /r")
     ("MOV AL, moffs83" "a memory offset operand is not modelled" "A0")
     ("MOV AL, moffs83" "a memory offset operand is not modelled" "REX.W + A0")
     ("MOV AX, moffs163" "a memory offset operand is not modelled" "A1")
@@ -2679,4 +2677,4 @@
     ("VSCATTERPF1QPS vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W0 C7 /6 /vsib")
     ("VSCATTERPF1DPD vm32y {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C6 /6 /vsib")
     ("VSCATTERPF1QPD vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C7 /6 /vsib")))
-;;; 2204 rows not read as forms
+;;; 2202 rows not read as forms

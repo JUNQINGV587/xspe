@@ -126,7 +126,7 @@ void x_dump(const XCode* code, unsigned first, int depth, FILE* f);
 
 /* ---- forms.c: the forms of the opcode tables ---- */
 
-enum { CL_NONE, CL_GPR, CL_VEC, CL_IMM, CL_REL, CL_MEM, CL_ONE };
+enum { CL_NONE, CL_GPR, CL_VEC, CL_IMM, CL_REL, CL_MEM, CL_ONE, CL_SREG };
 enum { R_NONE, R_REG, R_RM, R_VVVV, R_IMM, R_OPREG, R_FIXED, R_IS4 };
 
 typedef struct {

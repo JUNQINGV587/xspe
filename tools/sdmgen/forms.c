@@ -252,7 +252,9 @@ static int operand(Form* f, const char* s, Opnd* o, const char** why) {
     }
     if (starts(s, "vm")) return *why = "a vector of indices (VSIB) is not modelled", 0;
     if (starts(s, "moffs")) return *why = "a memory offset operand is not modelled", 0;
-    if (!strcmp(s, "Sreg") || starts(s, "CR") || starts(s, "DR") || starts(s, "ptr") || starts(s, "bnd") ||
+    /* a segment register (ModRM.reg): defx86's sreg class, what 64-bit mode makes of it (Vol. 3A, 3.4.4) */
+    if (!strcmp(s, "Sreg")) return o->cls = CL_SREG, o->width = 16, o->regonly = 1, 1;
+    if (starts(s, "CR") || starts(s, "DR") || starts(s, "ptr") || starts(s, "bnd") ||
         starts(s, "tmm") || starts(s, "m16:") || strchr(s, '&') || strchr(s, ':') || !strcmp(s, "DX") ||
         !strcmp(s, "SS") || !strcmp(s, "CS") || !strcmp(s, "DS") || !strcmp(s, "ES") || !strcmp(s, "FS") ||
         !strcmp(s, "GS"))
