@@ -53,7 +53,8 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
-  (say 0 "run: instructions " (udec *ps5-insns*) ", frames " (udec *ps5-frames*)
-       ", todo calls " (udec *ps5-hle-todo*)))
+  (say 0 "run: instructions " (udec *ps5-insns*) ", frames " (udec *ps5-frames*))
+  ;; the HLE's own count, in a build that has it (the hle switch)
+  (build-case (:hle (say 0 "run: hle todo calls " (udec *ps5-hle-todo*)))))
 
 (define-machine-entry)

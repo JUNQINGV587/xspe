@@ -11,6 +11,10 @@ set(XSPE_MACHINE_INTERP ON)
 # build-time parameters for this machine (SELF magic, address layout)
 set(XSPE_MACHINE_BASE sys/orbis)
 set(XSPE_ORBIS_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
-set(XSPE_MACHINE_AREAS)
+# its HLE (hle/nid.lisp) is an HLE area (docs/design.md, "Build switches"):
+# in the build with XSPE_MODE=hle (the default), left out with lle
+set(XSPE_MACHINE_MODES hle lle)
+set(XSPE_MACHINE_AREAS sys/ps5/hle)
+set(XSPE_MACHINE_HLE_AREAS sys/ps5/hle)
 # the binary only: the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

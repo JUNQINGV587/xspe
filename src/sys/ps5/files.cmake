@@ -4,5 +4,4 @@
 # parameters are params.lisp, XSPE_ORBIS_PARAMS). The entry (main.lisp) is
 # XSPE_MACHINE_MAIN.
 list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/nid.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/package.lisp)

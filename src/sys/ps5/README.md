@@ -32,7 +32,7 @@ PS4's (test `ps5_load`).
 | `machine.cmake`, `files.cmake` | the guests (`x86`, `rdna`), interpreted; the Orbis area first (`XSPE_MACHINE_BASE sys/orbis`) with this machine's `params.lisp` (`XSPE_ORBIS_PARAMS`) |
 | `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magics (`*self-magics*`, the PS5's and the PS4's) and version, the address layout |
 | `package.lisp` | `SYS.PS5` and its exports |
-| `nid.lisp` | the PS5's own HLE functions by NID (`defps5hle`): one declared, `sceAgcInit`, which logs and returns `ORBIS_KERNEL_ERROR_ENOSYS` |
+| `hle/nid.lisp` | the PS5's own HLE functions by NID (`defps5hle`): one declared, `sceAgcInit`, which logs and returns `ORBIS_KERNEL_ERROR_ENOSYS` |
 | `main.lisp` | the binary's entry: the shared loader's `orbis-load-game`, then a stop at the entry point |
 
 ## The hardware
