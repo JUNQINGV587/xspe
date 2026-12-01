@@ -22,6 +22,6 @@ cgt [16000] (%1 "OpSGreaterThan" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpS
 cgti [16000] (%1 "OpSGreaterThan" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
 clgt [16000] (%1 "OpUGreaterThan" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "OpSelect" %1 4294967295 0) verified 16/16
 clgti [16000] (%1 "OpUGreaterThan" (:REG ISA.SPU::RA) (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10)))) (%2 "OpSelect" %1 4294967295 0) verified 16/16
-spu: 62 32-bit lane maps, 24 covered by SPIR-V operations
-not covered: addx sfx cgx bgx mpy mpyu mpyi mpyui mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau clz xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+spu: 52 32-bit lane maps, 24 covered by SPIR-V operations
+not covered: addx sfx cgx bgx mpy mpyu mpyi mpyui mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau clz xshw shl rot roti rotm rotma fceq fcgt fcmeq fcmgt cflts cfltu
 [exit 0]
