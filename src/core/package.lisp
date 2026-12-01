@@ -51,5 +51,7 @@
     #:defregs #:reg #:reg0 #:set-reg #:set-reg-ext #:find-regs #:regs-file #:regs-files
     #:regfile #:regfile-p #:rf-name #:rf-count #:rf-width #:rf-storage #:rf-zero #:rf-zero-reads
     #:rf-slot #:rf-role #:rf-fields #:rf-doc
+    ;; flags as registers (regs.lisp): docs/norm.md, topic 2
+    #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

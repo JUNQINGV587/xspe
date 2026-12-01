@@ -133,3 +133,75 @@
                              (:sign `(wrap ,wf (sext ,w ,v)))
                              (:keep `(dpb ,v (byte ,w 0) ,(if one `(reg ,file) `(reg ,file ,n)))))))))
         (if one `(set-reg ,file ,val) `(set-reg ,file ,n ,val))))))
+
+;;; ---- topic 2: flags as registers ------------------------------------------------
+;;;
+;;; A flags register is an ordinary register whose fields are declared at
+;;; their architectural positions (LSB-0):
+;;;
+;;;   (rflags :width 64 :role :flags :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (of 11)))
+;;;   (cr :width 32 :fields ((crf 28 4 :count 8 :stride -4) (lt 31) (gt 30) (eq 29) (so 28)))
+;;;
+;;; A field is (name lsb &optional (width 1) &key count stride); one with a
+;;; :count is an array of fields, element i at lsb + i * stride. A reader
+;;; names the register and the field, a writer writes fields of the old
+;;; value: there is no implicit condition code, a field not written keeps
+;;; its value, and an undefined one is written (undefined w) (GCC's cc0
+;;; lesson, docs/norm.md topic 2).
+;;;
+;;;   (reg-field rflags zf)            (reg-field cr crf 3)
+;;;   (set-reg-field rflags cf v)      (set-reg-field cr (crf 0) v)
+;;;   (set-reg-fields rflags cf c zf z sf s)   one write, every value read before it
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rf-field (f name)
+    "the field NAME (any package) of register file F: (name lsb width count stride)"
+    (or (find name (rf-fields f) :key #'first :test #'same-name-p)
+        (error "register ~S has no field ~S" (rf-name f) name)))
+
+  (defun field-pos (field i)
+    "the position of FIELD (element I of an arrayed one): a number or a form"
+    (destructuring-bind (name lsb width count stride) field
+      (declare (ignore width))
+      (cond ((null count)
+             (when i (error "field ~S is not an array: no index ~S" name i))
+             lsb)
+            ((null i) (error "field ~S is an array of ~D: give an index" name count))
+            ((integerp i)
+             (unless (< -1 i count) (error "field ~S has no element ~D" name i))
+             (+ lsb (* i stride)))
+            (t `(+ ,lsb (* ,i ,stride))))))
+
+  (defun field-spec (f spec)
+    "SPEC (a field name, or (name i)) -> width, position"
+    (multiple-value-bind (name i) (if (consp spec) (values (first spec) (second spec)) (values spec nil))
+      (let ((field (rf-field f name)))
+        (values (third field) (field-pos field i)))))
+
+  (defun single-file (env file form)
+    (let ((f (env-file env file form)))
+      (when (rf-count f)
+        (error "~S: fields are fields of one register, not of the file ~S" form file))
+      f)))
+
+(defmacro reg-field (file field &optional i &environment env)
+  (let ((f (single-file env file `(reg-field ,file ,field))))
+    (multiple-value-bind (w pos) (field-spec f (if i (list field i) field))
+      `(bit-field (reg ,file) ,pos ,w))))
+
+(defmacro set-reg-fields (file &rest field-values &environment env)
+  (let ((f (single-file env file `(set-reg-fields ,file)))
+        (old (gensym "OLD"))
+        (vars nil) (writes nil))
+    (loop for (spec v) on field-values by #'cddr
+          do (multiple-value-bind (w pos) (field-spec f spec)
+               (let ((g (gensym "V")))
+                 (push (list g v) vars)
+                 (push (list g w pos) writes))))
+    ;; every value is computed before the register is written (psetq)
+    `(let* (,@(reverse vars) (,old (reg ,file)))
+       (set-reg ,file ,(reduce (lambda (acc wr) `(dpb ,(first wr) (byte ,(second wr) ,(third wr)) ,acc))
+                               (reverse writes) :initial-value old)))))
+
+(defmacro set-reg-field (file field v)
+  `(set-reg-fields ,file ,field ,v))

@@ -22,6 +22,9 @@
   (dotimes (i 4) (host-write-string " ") (host-write-hex (aref (nrm-vi cpu) i) 4))
   (host-write-string " acc ")
   (host-write-hex (nrm-acc cpu) 8)
+  (host-newline)
+  (host-write-string "flags ")
+  (host-write-hex (nrm-flags cpu) 8)
   (host-newline))
 
 (define-entry main "main" ()

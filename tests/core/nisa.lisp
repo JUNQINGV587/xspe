@@ -11,7 +11,8 @@
    :type (simple-array (unsigned-byte 64) (4)))
   (vi (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0)
    :type (simple-array (unsigned-byte 16) (4)))
-  (acc 0 :type (unsigned-byte 32)))
+  (acc 0 :type (unsigned-byte 32))
+  (flags 0 :type (unsigned-byte 32)))
 
 (defisa nrm :width 16 :endian :big :state nrm)
 
@@ -20,7 +21,11 @@
   (gpr :count 8 :width 32 :zero 0 :role :gpr)     ; r0 hard-wired to 0
   (wide :count 4 :width 64)
   (vi :count 4 :width 16 :zero-reads 0)           ; vi0 reads 0 whatever it holds
-  (acc :width 32))
+  (acc :width 32)
+  ;; topic 2: a flags register, fields at their positions; CRF two 4-bit
+  ;; fields from the most significant, as PowerPC's CR
+  (flags :width 32 :role :flags
+         :fields ((c 0) (z 1) (n 2) (v 3) (crf 28 4 :count 2 :stride -4))))
 
 (definsn nrm li "0001 rd:3 imm:9" (set-reg gpr rd imm))
 (definsn nrm lui "0011 rd:3 imm:9" (set-reg gpr rd (wrap 32 (ash imm 23))))
@@ -32,6 +37,22 @@
 (definsn nrm mvi "0010 rd:3 ra:3 ... 101" (set-reg vi (wrap 2 rd) (wrap 16 (reg gpr ra))))
 (definsn nrm rvi "0010 rd:3 ra:3 ... 110" (set-reg gpr rd (reg vi (wrap 2 ra))))
 (definsn nrm mac "0010 rd:3 ra:3 ... 111" (set-reg acc (reg gpr ra)) (set-reg gpr rd (reg acc)))
+
+;;; topic 2: flags as registers
+(definsn nrm adds "0100 rd:3 ra:3 rb:3 000"
+  (let* ((a (reg gpr ra)) (b (reg gpr rb)) (r (wrap 32 (+ a b))))
+    (set-reg gpr rd r)
+    (set-reg-fields flags c (carry-out 32 a b) z (b2i (= r 0)) n (bit-at r 31) v (add-overflow 32 a b))))
+;; a partial write: Z only, C N V kept
+(definsn nrm incz "0100 rd:3 ... ... 001"
+  (let ((r (wrap 32 (+ (reg gpr rd) 1))))
+    (set-reg gpr rd r)
+    (set-reg-field flags z (b2i (= r 0)))))
+;; a field of an array, by a register's value
+(definsn nrm scr "0100 ... ra:3 rb:3 010" (set-reg-field flags (crf (wrap 1 (reg gpr rb))) (wrap 4 (reg gpr ra))))
+(definsn nrm rfz "0100 rd:3 ... ... 011" (set-reg gpr rd (reg-field flags z)))
+(definsn nrm rcr "0100 rd:3 ra:3 ... 100" (set-reg gpr rd (reg-field flags crf (wrap 1 (reg gpr ra)))))
+(definsn nrm rfl "0100 rd:3 ... ... 101" (set-reg gpr rd (reg flags)))
 
 (defun nrm-illegal (cpu insn)
   (declare (type nrm cpu) (type (unsigned-byte 16) insn) (ignore cpu insn))
@@ -60,4 +81,19 @@
         (nrm-enc 'mvi :rd 1 :ra 1)
         (nrm-enc 'rvi :rd 1 :ra 0)                  ; r1 <- vi0 = 0
         (nrm-enc 'rvi :rd 2 :ra 1)                  ; r2 <- vi1 = 300
-        (nrm-enc 'mac :rd 4 :ra 3)))                ; acc <- r3, r4 <- acc
+        (nrm-enc 'mac :rd 4 :ra 3)                  ; acc <- r3, r4 <- acc
+        ;; topic 2
+        (nrm-enc 'adds :rd 1 :ra 7 :rb 7)           ; #xFF000000: C 1 N 1 V 0 Z 0
+        (nrm-enc 'rfl :rd 2)                        ; r2 <- flags = 5
+        (nrm-enc 'li :rd 3 :imm #x1FF)
+        (nrm-enc 'incz :rd 3)                       ; Z 0, C N V kept
+        (nrm-enc 'li :rd 3 :imm 0)
+        (nrm-enc 'adds :rd 3 :ra 3 :rb 0)           ; 0 + 0: Z 1, C N V 0
+        (nrm-enc 'rfz :rd 5)                        ; r5 <- 1
+        (nrm-enc 'li :rd 6 :imm 1)
+        (nrm-enc 'li :rd 1 :imm #xA)
+        (nrm-enc 'scr :ra 1 :rb 6)                  ; CRF[1] (bits 24-27) <- A
+        (nrm-enc 'li :rd 1 :imm #x13)
+        (nrm-enc 'scr :ra 1 :rb 0)                  ; CRF[0] (bits 28-31) <- 3
+        (nrm-enc 'rcr :rd 6 :ra 6)                  ; r6 <- CRF[1] = A
+        (nrm-enc 'rfl :rd 7)))                      ; r7 <- flags = #x3A000002
