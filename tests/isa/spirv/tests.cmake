@@ -35,5 +35,8 @@ if(XSPE_ECL_ORACLE)
     set_tests_properties(spirv_module_val_ecl PROPERTIES LABELS oracle)
 endif()
 
-# the cost model the build selected (XSPE_COST_GPU)
+# the cost model the build selected (XSPE_COST_GPU), and every committed one
 xspe_eval_test(spirv_cost ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/cost.lisp)
+file(GLOB spv_cost_models ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/*.lisp)
+list(SORT spv_cost_models)
+xspe_eval_test(spirv_costall ${XSPE_CORE} ${XSPE_SPIRV} ${spv_cost_models} ${spv_dir}/costall.lisp)

@@ -23,14 +23,17 @@
  *   calibration run's fitted block (tests/<gpu>/results/*.model.ucas).
  *   costgen reads them (gpu_models[]: gt1030 from the prelude; rtx4090,
  *   the RTX 4090's fitted block on the prelude's sm86, as ucas's
- *   tests/rtx4090/README.md says it goes in), the class names, dot groups
+ *   tests/rtx4090/README.md says it goes in; ga104 and vangogh, the
+ *   prelude's measured blocks on its sm86 and rdna2), the class names, dot groups
  *   and parameter names out of src/model.c (the enum comes from ucas.h,
  *   compiled in), applies ucas's rules for inheritance and for what a model
  *   does not list (model_new() and parse.c's parse_model()), and writes
  *   DIR/<model>.lisp.  The blocks have no latencies; those of each
  *   calibration run's single-operation tests (its report's "lat", SM
  *   clocks a step in one warp) are added where a primary test is one
- *   operation of a class.
+ *   operation of a class.  Then DIR/generic.lisp, the model generic-gpu:
+ *   per class the median of the four measured cards (generic_gpus[],
+ *   write_generic_gpu()).
  *
  * The rest of ucas is not linked: the few functions x86data.c refers to
  * for its own commands (reports, the string buffer, the parser) are stubs
@@ -424,7 +427,7 @@ struct gpu_model {
 	const char *name;	/* xspe's: cost/<name>.lisp */
 	const char *file;	/* the block's file in ucas; NULL: the prelude */
 	const char *block;	/* the block's name there */
-	const char *parent;	/* a prelude model it goes in on; NULL: its own `: P` */
+	const char *parent;	/* a prelude model it goes in on; NULL: its own `: P`, if any */
 	const char *results;	/* the report: "## Every test", "lat" */
 	const char *what;	/* the file's title */
 	const char *doc;
@@ -445,7 +448,29 @@ static const struct gpu_model gpu_models[] = {
 	    "measured on the card (driver 621.01, Windows 11, SM clock 2775 MHz) by "
 	    "ucas's tests/gt1030 corpus (tests/rtx4090), on the prelude's sm86 for what "
 	    "the fit does not give: issue cost per SPIR-V operation relative to fadd"},
+	/* the prelude's measured blocks on its estimates: `model ga104 : sm86`,
+	 * `model vangogh : rdna2` (ucas's tests/ga104, tests/vangogh) */
+	{"ga104", NULL, "ga104", NULL, "tests/ga104/results/2026-11-16/2026-11-16.md",
+	    "SPIR-V cost model ga104, NVIDIA GeForce RTX 3060 Ti",
+	    "NVIDIA GeForce RTX 3060 Ti (GA104, sm_86, warp 32) through SPIR-V, measured on "
+	    "the card (driver 620.70.06) by ucas's tests/gt1030 corpus (tests/ga104), on the "
+	    "prelude's sm86 for what the fit does not give: issue cost per SPIR-V operation "
+	    "relative to fadd"},
+	{"vangogh", NULL, "vangogh", NULL, "tests/vangogh/results/2026-11-16/2026-11-16.md",
+	    "SPIR-V cost model vangogh, AMD Steam Deck GPU",
+	    "AMD Custom GPU 0932 of the Steam Deck (VanGogh, gfx10.3 / RDNA2) through SPIR-V, "
+	    "measured on the device (RADV, Mesa 26.x) by ucas's tests/gt1030 corpus "
+	    "(tests/vangogh, the mean of two runs), on the prelude's rdna2 for what the fit "
+	    "does not give: issue cost per SPIR-V operation relative to fadd"},
 };
+
+/*
+ * The generic GPU model: per class, the median of the GPUs ucas measured
+ * on the card, each as ucas resolves it (with its parents).  These are the
+ * names in gpu_models[].
+ */
+static const char *const generic_gpus[] = {"gt1030", "ga104", "vangogh", "rtx4090"};
+#define NGENERIC_GPU (int)(sizeof generic_gpus / sizeof generic_gpus[0])
 
 static char *cname[C_NCLASS + 8], *dgroup[8], *pname[MP_NPAR + 8];
 static double cval[C_NCLASS], clat[C_NCLASS], par[MP_NPAR];
@@ -454,6 +479,14 @@ static char *fuse[32], *folds[8];
 static int nfuse, nfolds;
 static char *prelude_text;
 static const char *cur_model;		/* for messages */
+
+/* one model as read, for the generic model */
+struct gpu_snap {
+	double cval[C_NCLASS], clat[C_NCLASS], par[MP_NPAR];
+	char *fuse[32], *folds[8];
+	int nfuse, nfolds;
+};
+static struct gpu_snap gpu_snaps[NGENERIC_GPU];
 
 static int
 class_find(const char *s)
@@ -581,9 +614,9 @@ model_defaults(void)
 /*
  * Read `model NAME [: PARENT] { ... }` out of TEXT (FILE for messages) into
  * the tables; PARENT overrides (or supplies) the block's own parent, a
- * prelude model.
+ * prelude model.  Returns the parent it went in on (NULL: none).
  */
-static void
+static char *
 read_block(char *text, const char *file, const char *name, const char *parent)
 {
 	char key[256], own[256], *p, *body, *end, *line, *rest;
@@ -616,7 +649,7 @@ read_block(char *text, const char *file, const char *name, const char *parent)
 	if (parent) {
 		/* the prelude is read again for each model: read_block cuts it */
 		char *pre = strdup(prelude_text);
-		if (!pre)
+		if (!pre || !(parent = strdup(parent)))
 			die("out of memory");
 		read_block(pre, "parse.c", parent, NULL);
 		for (k = 0; k < C_NCLASS; k++)
@@ -657,7 +690,7 @@ read_block(char *text, const char *file, const char *name, const char *parent)
 				model_entry(e);
 	}
 	if (inherited)
-		return;
+		return (char *)parent;
 	/* parse.c, the end of a model: stores as dear as loads, signed
 	 * division and the remainders as the divisions (not inherited here) */
 	if (csrc[C_STORE] != 'l') {
@@ -674,6 +707,7 @@ read_block(char *text, const char *file, const char *name, const char *parent)
 			csrc[C_SREM + k] = 'r';
 		}
 	}
+	return NULL;
 }
 
 /*
@@ -720,12 +754,13 @@ read_latencies(const char *results)
 	}
 }
 
-static void
+/* -> the parent the model went in on (NULL: none) */
+static char *
 read_gpu_model(const struct gpu_model *g)
 {
 	char *model = read_file(ucas_dir, "src/model.c");
 	char *parse = read_file(ucas_dir, "src/parse.c");
-	char *prelude[1], *text;
+	char *prelude[1], *text, *parent;
 	int n;
 
 	n = c_array(model, "cclass_name[C_NCLASS] = {", cname, C_NCLASS + 8, "model.c");
@@ -741,22 +776,32 @@ read_gpu_model(const struct gpu_model *g)
 	text = g->file ? read_file(ucas_dir, g->file) : strdup(prelude_text);
 	if (!text)
 		die("out of memory");
-	read_block(text, g->file ? g->file : "parse.c", g->block, g->parent);
+	parent = read_block(text, g->file ? g->file : "parse.c", g->block, g->parent);
 	read_latencies(g->results);
+	return parent;
 }
 
 static void
 write_gpu_model(const char *dir, const struct gpu_model *g)
 {
-	char file[256];
+	char file[256], *parent;
 	FILE *f;
 	int k, first;
 
 	snprintf(file, sizeof file, "%s.lisp", g->name);
 	f = open_out(dir, file);
-	read_gpu_model(g);
+	parent = read_gpu_model(g);
 	header(f, file, g->what);
-	if (!g->file)
+	if (!g->file && parent)
+		fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
+		    ";;;; ucas-language text: the prelude's `model %s : %s { ... }` (a C string in\n"
+		    ";;;; src/parse.c) on its parent chain, with the class names, dot groups and\n"
+		    ";;;; parameter names of src/model.c and the class enum of src/ucas.h;\n"
+		    ";;;; inheritance and what the model does not list follow ucas's rules (model.c\n"
+		    ";;;; model_new(), parse.c's model parser). Latencies: %s,\n"
+		    ";;;; the primary tests of one operation (SM clocks a step in one warp).\n",
+		    commit, g->block, parent, g->results);
+	else if (!g->file)
 		fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
 		    ";;;; ucas-language text: the prelude's `model %s { ... }` (a C string in\n"
 		    ";;;; src/parse.c), with the class names, dot groups and parameter names of\n"
@@ -775,13 +820,13 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		    ";;;; model does not list follow ucas's rules (model.c model_new(), parse.c's\n"
 		    ";;;; model parser). Latencies: %s,\n"
 		    ";;;; the primary tests of one operation (SM clocks a step in one warp).\n",
-		    commit, g->block, g->file, g->parent, g->results);
+		    commit, g->block, g->file, parent, g->results);
 	footer_regen(f);
 	fprintf(f, ";;;;\n"
 	    ";;;; The unit is ucas's: issue cost per warp instruction relative to an fadd,\n"
 	    ";;;; measured with the SMs full (throughput). A row: (class (:x latency cost nil nil\n"
 	    ";;;; source)); source :listed (the %s gives it), ", g->file ? "fitted block" : "prelude");
-	if (g->parent)
+	if (parent)
 		fprintf(f, ":inherited (the parent\n;;;; chain gives it), ");
 	fprintf(f, ":default (ucas's price for a\n"
 	    ";;;; class a model does not list), :derived (stores as loads, signed division and\n"
@@ -794,9 +839,9 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 	lstr(f, g->doc);
 	fprintf(f, "\n  :props (:ucas ");
 	lstr(f, g->block);
-	if (g->parent) {
+	if (parent) {
 		fprintf(f, " :parent ");
-		lstr(f, g->parent);
+		lstr(f, parent);
 	}
 	for (k = 0; k < MP_NPAR; k++)
 		if (par[k] != 0) {
@@ -834,6 +879,154 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 	}
 	fprintf(f, "))\n");
 	fclose(f);
+	/* kept for the generic model */
+	for (k = 0; k < NGENERIC_GPU; k++)
+		if (!strcmp(generic_gpus[k], g->name)) {
+			struct gpu_snap *s = &gpu_snaps[k];
+			memcpy(s->cval, cval, sizeof cval);
+			memcpy(s->clat, clat, sizeof clat);
+			memcpy(s->par, par, sizeof par);
+			memcpy(s->fuse, fuse, sizeof fuse);
+			memcpy(s->folds, folds, sizeof folds);
+			s->nfuse = nfuse;
+			s->nfolds = nfolds;
+		}
+}
+
+static int
+dbl_cmp(const void *a, const void *b)
+{
+	double x = *(const double *)a, y = *(const double *)b;
+
+	return x < y ? -1 : x > y;
+}
+
+/* the median of V[0..N-1] (sorted in place): the mean of the middle two for an even N */
+static double
+median(double *v, int n)
+{
+	qsort(v, (size_t)n, sizeof *v, dbl_cmp);
+	return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+}
+
+/* is S one of the N strings of LIST? */
+static int
+str_in(const char *s, char *const *list, int n)
+{
+	int i;
+
+	for (i = 0; i < n; i++)
+		if (!strcmp(s, list[i]))
+			return 1;
+	return 0;
+}
+
+/*
+ * The generic GPU model (gpu_models[] written first): per class, the median
+ * over generic_gpus[] of those that price it (an absent or unlisted class is
+ * left out, and the row says how many models gave it); the latency the median
+ * of the latencies measured.  A parameter, fusion or fold is kept only when
+ * every model has it, the same.
+ */
+static void
+write_generic_gpu(const char *dir)
+{
+	FILE *f = open_out(dir, "generic.lisp");
+	double v[NGENERIC_GPU], l[NGENERIC_GPU];
+	int k, i, n, nl, first;
+
+	header(f, "generic.lisp", "SPIR-V cost model generic-gpu, the median of the GPUs ucas measured");
+	fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s: per class, the median of\n"
+	    ";;;; the models of the GPUs ucas measured on the card, each as costgen writes it\n"
+	    ";;;; here (ucas's model with its parents, cost/<model>.lisp):\n", commit);
+	for (i = 0; i < NGENERIC_GPU; i++)
+		for (k = 0; k < (int)(sizeof gpu_models / sizeof gpu_models[0]); k++)
+			if (!strcmp(gpu_models[k].name, generic_gpus[i]))
+				fprintf(f, ";;;;   %-8s %s (%s)\n", gpu_models[k].name, strchr(gpu_models[k].what, ',') + 2,
+				    gpu_models[k].file ? gpu_models[k].file : "src/parse.c");
+	fprintf(f, ";;;; A class some models lack (unavailable, or an unlisted memory kind) is the\n"
+	    ";;;; median of those that price it; the source :median-N says how many did. Of\n"
+	    ";;;; an even count the median is the mean of the middle two. The latency is the\n"
+	    ";;;; median of the latencies the models' reports measured (SM clocks of each\n"
+	    ";;;; card), the comment after a row says of how many. The parameters, fusions\n"
+	    ";;;; and folds are those every model has, the same.\n");
+	footer_regen(f);
+	fprintf(f, ";;;;\n"
+	    ";;;; The unit is ucas's: issue cost per warp instruction relative to an fadd,\n"
+	    ";;;; measured with the SMs full (throughput). A row: (class (:x latency cost nil nil\n"
+	    ";;;; source)). f64 is the factor on the float classes at 64 bits.\n");
+	fprintf(f, "\n(in-package :isa.spirv)\n\n(defcostmodel generic-gpu :isa :spirv :role :gpu :unit :fadd\n  :doc ");
+	lstr(f, "a GPU ucas has not measured, through SPIR-V: per class the median of the "
+	    "GPUs it measured on the card (GT 1030, RTX 3060 Ti, Steam Deck, RTX 4090): "
+	    "issue cost per SPIR-V operation relative to fadd");
+	fprintf(f, "\n  :props (:ucas-median (");
+	for (i = 0; i < NGENERIC_GPU; i++) {
+		fputs(i ? " " : "", f);
+		lstr(f, generic_gpus[i]);
+	}
+	fputc(')', f);
+	for (k = 0; k < MP_NPAR; k++) {
+		for (i = 1; i < NGENERIC_GPU && gpu_snaps[i].par[k] == gpu_snaps[0].par[k]; i++)
+			;
+		if (i == NGENERIC_GPU && gpu_snaps[0].par[k] != 0) {
+			fputc(' ', f);
+			lkey(f, pname[k]);
+			fputc(' ', f);
+			lnum(f, gpu_snaps[0].par[k]);
+		}
+	}
+	fprintf(f, "\n          :folds (");
+	for (k = 0, first = 1; k < gpu_snaps[0].nfolds; k++) {
+		for (i = 1; i < NGENERIC_GPU &&
+		    str_in(gpu_snaps[0].folds[k], gpu_snaps[i].folds, gpu_snaps[i].nfolds); i++)
+			;
+		if (i < NGENERIC_GPU)
+			continue;
+		fputs(first ? "" : " ", f);
+		lstr(f, gpu_snaps[0].folds[k]);
+		first = 0;
+	}
+	fprintf(f, ")\n          :fuse (");
+	for (k = 0, first = 1; k < gpu_snaps[0].nfuse; k++) {
+		for (i = 1; i < NGENERIC_GPU &&
+		    str_in(gpu_snaps[0].fuse[k], gpu_snaps[i].fuse, gpu_snaps[i].nfuse); i++)
+			;
+		if (i < NGENERIC_GPU)
+			continue;
+		fputs(first ? "" : "\n                 ", f);
+		lstr(f, gpu_snaps[0].fuse[k]);
+		first = 0;
+	}
+	fprintf(f, "))\n  :rows\n  (");
+	for (k = 0, first = 1; k < C_NCLASS; k++) {
+		double lat;
+		for (i = n = nl = 0; i < NGENERIC_GPU; i++) {
+			const struct gpu_snap *s = &gpu_snaps[i];
+			if (!isinf(s->cval[k]) && !isnan(s->cval[k]))
+				v[n++] = s->cval[k];
+			if (!isnan(s->clat[k]))
+				l[nl++] = s->clat[k];
+		}
+		if (!n)
+			continue;
+		fprintf(f, "%s(", first ? "" : "\n   ");
+		first = 0;
+		lkey(f, cname[k]);
+		fprintf(f, " (:x ");
+		if (nl) {
+			lat = median(l, nl);
+			lnum(f, lat);
+		} else
+			fputs("nil", f);
+		fputc(' ', f);
+		lnum(f, median(v, n));
+		fprintf(f, " nil nil :median-%d))", n);
+		if (nl)
+			fprintf(f, "  ; latency of %d", nl);
+	}
+	/* on a line of its own: the last row may end in a comment */
+	fprintf(f, "\n  ))\n");
+	fclose(f);
 }
 
 int
@@ -862,8 +1055,10 @@ main(int argc, char **argv)
 		for (ua = 0; ua < UA_N; ua++)
 			write_uarch(x86, ua);
 	}
-	if (spirv)
+	if (spirv) {
 		for (i = 0; i < (int)(sizeof gpu_models / sizeof gpu_models[0]); i++)
 			write_gpu_model(spirv, &gpu_models[i]);
+		write_generic_gpu(spirv);
+	}
 	return 0;
 }
