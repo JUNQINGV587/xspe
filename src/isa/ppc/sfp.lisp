@@ -23,13 +23,9 @@
 (in-package :isa.ppc)
 
 (defconstant +fpx-fi+ 1)
-(defconstant +fpx-fr+ 2)
 (defconstant +fpx-ox+ 4)
 (defconstant +fpx-ux+ 8)
-(defconstant +fpx-cvi+ 16)
 
-(defconstant +f64-qnan+ #x7FF8000000000000)   ; the default NaN
-(defconstant +f64-inf+ #x7FF0000000000000)
 (defconstant +f32-qnan+ #x7FC00000)
 
 ;;; double bit fields
@@ -49,33 +45,6 @@
 (defmacro f64-exp (d)
   (let ((v (gensym "D")))
     `(let ((,v ,d)) (if (= (f64-expf ,v) 0) -1074 (- (f64-expf ,v) 1075)))))
-
-;;; single <-> double formats
-
-;; the double with the value of the single bits s; exact (a NaN keeps its
-;; payload and stays signalling or quiet), as lfs and the VMX need it
-(defun single->double (s)
-  (declare (type (unsigned-byte 32) s))
-  (let ((sign (ash (bit-at s 31) 63)) (e (bit-field s 23 8)) (f (bit-field s 0 23)))
-    (cond ((= e 255) (logior sign +f64-inf+ (ash f 29)))
-          ((/= e 0) (logior sign (ash (+ e 896) 52) (ash f 29)))
-          ((= f 0) sign)
-          (t (let ((n (integer-length f)))             ; f * 2^-149, normalized
-               (logior sign (ash (+ n 873) 52) (wrap 52 (ash f (- 53 n)))))))))
-
-;; stfs: the single bits stored for the double d (PowerISA Book I, "Floating-
-;; Point Store Single"): bit selection for values in single range, zeros,
-;; infinities and NaNs; denormalization below. No rounding. For exponents
-;; under 874 the result is undefined; the denormalization gives 0 there.
-(defun double->single-store (d)
-  (declare (type (unsigned-byte 64) d))
-  (let ((e (f64-expf d)))
-    (if (or (> e 896) (= (wrap 63 d) 0))
-        (logior (ash (bit-field d 62 2) 30) (bit-field d 29 30))
-        (let ((shift (- 897 e)))                         ; >= 1
-          (logior (ash (f64-sign d) 31)
-                  (if (> shift 24) 0
-                      (bit-field (ash (logior (ash 1 52) (f64-frac d)) (- shift)) 29 23)))))))
 
 ;; round the exact value (-1)^sign * sig * 2^exp (sig > 0, any width; a
 ;; sticky bit in bit 0 of an inexact sig is allowed when at least two bits lie
