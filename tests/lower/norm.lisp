@@ -54,7 +54,31 @@
     (hex128 (vlanes-le 16 4 (i) (+ i 1 (ldb (byte 1 0) x))))
     (hex128 (vlanes-be 32 (i) i))))
 
+(defun dec (x) (declare (type (signed-byte 64) x)) (host-write-dec x) (host-write-string " "))
+
+(defun norm-helpers (k)
+  ;; K is 0 at run time: the operands are not constants
+  (declare (type (unsigned-byte 8) k))
+  (dec (borrow-out 8 (+ k 3) 5)) (dec (borrow-out 8 (+ k 5) 3)) (dec (borrow-out 8 (+ k 5) 5 1))
+  (dec (sub-overflow 8 (+ k #x80) 1)) (dec (sub-overflow 8 (+ k #x7F) #xFF))
+  (dec (even-parity 8 (+ k 3))) (dec (even-parity 8 (+ k 7)))
+  (dec (sats 8 (+ k 300))) (dec (sats 8 (- k 300))) (dec (sats 8 (+ k 5)))
+  (dec (satu 8 (+ k 300))) (dec (satu 8 (- k 3)))
+  (dec (sats-p 16 (+ k 40000))) (dec (sats-p 16 (- k 5))) (dec (satu-p 8 (+ k 256)))
+  (dec (avgr 8 (+ k #xFF) 1)) (dec (avgr 8 (+ k #xFF) 1 :signed))
+  (dec (absdiff 8 (+ k 3) 250)) (dec (absdiff 8 (+ k 3) 250 :signed))
+  (dec (cls 32 (+ k #xFFFF0000))) (dec (cls 32 (+ k 1))) (dec (cls 8 k))
+  (host-newline)
+  (hex (bitrev 8 (+ k 1))) (hex (bitrev 16 (+ k #x1234)))
+  (hex (mulh 32 (+ k #xFFFFFFFF) #xFFFFFFFF)) (hex (mulh 32 (+ k #xFFFFFFFF) #xFFFFFFFF :signed))
+  (hex (mulh 32 (+ k #xFFFFFFFF) 2 :signed-unsigned)) (hex (mulh 64 (+ k #x8000000000000000) 4))
+  (host-newline))
+
+(defvar *zero* 0)
+(declaim (type (unsigned-byte 8) *zero*))
+
 (define-entry main "main" ()
+  (norm-helpers *zero*)
   (norm-lanes)
   (let ((cpu *nrm*))
     (let ((steps 0))

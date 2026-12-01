@@ -66,6 +66,19 @@
 (show '(model-choice 0 "the Cell gives 0"))
 (format t "undefined ~D~%" *undefined*)
 
+(format t "~&-- topic 7: arithmetic helpers~%")
+(format t "~{~D~^ ~}~%"
+        (list (borrow-out 8 3 5) (borrow-out 8 5 3) (borrow-out 8 5 5 1) (sub-overflow 8 #x80 1)
+              (sub-overflow 8 #x7F #xFF) (even-parity 8 #x03) (even-parity 8 #x07)
+              (sats 8 300) (sats 8 -300) (sats 8 5) (satu 8 300) (satu 8 -3)
+              (sats-p 16 40000) (sats-p 16 -5) (satu-p 8 256)
+              (avgr 8 #xFF #x01) (avgr 8 #xFF #x01 :signed) (absdiff 8 3 250) (absdiff 8 3 250 :signed)
+              (cls 32 #xFFFF0000) (cls 32 1) (cls 8 0)))
+(format t "~{~X~^ ~}~%"
+        (list (bitrev 8 #x01) (bitrev 16 #x1234) (mulh 32 #xFFFFFFFF #xFFFFFFFF)
+              (mulh 32 #xFFFFFFFF #xFFFFFFFF :signed) (mulh 32 #xFFFFFFFF 2 :signed-unsigned)
+              (mulh 64 #x8000000000000000 4)))
+
 (defun nrm-dump (cpu)
   (format t "gpr ~{~8,'0X~^ ~}~%" (coerce (nrm-gpr cpu) 'list))
   (format t "wide ~{~16,'0X~^ ~}~%" (coerce (nrm-wide cpu) 'list))

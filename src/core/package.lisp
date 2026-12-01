@@ -62,5 +62,8 @@
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be
     ;; undefined values and a model's choices (undef.lisp): docs/norm.md, topic 6
     #:undefined #:undefined-behavior #:model-choice #:*undefined*
+    ;; arithmetic helpers moved from the ISAs (bits.lisp): docs/norm.md, topic 7
+    #:borrow-out #:sub-overflow #:even-parity #:sats #:satu #:sats-p #:satu-p #:as-int
+    #:avgr #:absdiff #:cls #:bitrev #:mulh
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))
