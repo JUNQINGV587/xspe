@@ -5,7 +5,7 @@
 # kernel's HLE are the Orbis ones the PS4 and the PS5 share (src/sys/orbis,
 # on the PS4's branch), with the PS5's differences here. No recompiler and
 # no isel pair yet: the guests run in their interpreters.
-set(XSPE_GUESTS x86)
+set(XSPE_GUESTS x86 rdna)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MACHINE_AREAS)
 # the binary only: the entry

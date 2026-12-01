@@ -156,6 +156,7 @@ src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
 src/isa/gcn       AMD GCN (gfx7, the PS4's GPU): formats and opcodes (gen/ from AMD's guide, tools/gcngen)
 src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) and the VIF
+src/isa/rdna      AMD RDNA (gfx10), the PS5 GPU's shaders: a wave's state and the encoding families (a stub)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
                   state the RSX is matched against (gen/ from vk.xml)
 src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue,

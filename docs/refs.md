@@ -210,7 +210,20 @@ they belong to.
   commit `1c9166066c3ab9ad089a4d12088acaa9476df4b6` (`index.html`):
   the PS2's memory maps (EE, IOP), registers, DMAC, GIF, VIF, SIF.
 
-### PlayStation 5 (src/sys/ps5)
+### PlayStation 5 (src/sys/ps5, src/isa/rdna)
+
+- **[RDNA2ISA]** Advanced Micro Devices. *"RDNA 2" Instruction Set
+  Architecture Reference Guide*, 30 November 2020 (AMD document 70648,
+  `rdna2-shader-instruction-set-architecture.pdf` from
+  https://gpuopen.com/download/rdna2-shader-instruction-set-architecture.pdf,
+  291 pages, PDF SHA-256
+  `22aec03f2706dba2e148ffde1f3a25d5cdd42c71a96f95240aeb48d995d44795`;
+  cpmfile `amd-rdna2-isa`). Chapter 2.1 (wave32 and wave64), chapter 3
+  (the wave's state: Table 2, the PC 3.2, EXEC 3.3, STATUS 3.4, SCC 3.8,
+  VCC 3.9) for src/isa/rdna/state.lisp; chapter 13 (every microcode
+  format's field table, 13.1-13.9, and the operand codes of Tables 63 and
+  75) for src/isa/rdna/formats.lisp. Its licence lets it be read, not
+  copied: it is not in the tree.
 
 - **[ROADPS5]** Mark Cerny, *The Road to PS5*, Sony Interactive
   Entertainment, a presentation of 18 March 2020, and Sony's
