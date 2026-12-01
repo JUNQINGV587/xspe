@@ -24,9 +24,11 @@
 
 (in-package :sys.orbis)
 
-;; the SELF header: its first word read big-endian (bytes 4F 15 3D 1D), and
-;; the version byte that follows (PS4 SELFs: 0)
-(defconstant +self-magic+ #x4F153D1D)
+;; the SELF headers this machine loads: their first words read big-endian (a
+;; list, fixed at build time: the PS4 has one, 4F 15 3D 1D; self.lisp's
+;; self-magic-p tests each), and the version byte that follows (PS4 SELFs: 0)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *self-magics* '(#x4F153D1D)))
 (defconstant +self-version+ 0)
 
 ;; the address layout above

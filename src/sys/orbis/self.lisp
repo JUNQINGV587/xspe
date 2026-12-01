@@ -49,6 +49,12 @@
 (define-guest-struct oelf-phdr (:order :le)
   (type u32) (flags u32) (offset u64) (vaddr u64) (paddr u64) (filesz u64) (memsz u64) (align u64))
 
+;; is X (a SELF's first word, read big-endian) one of the machine's SELF magics
+;; (params.lisp's *self-magics*, a build-time list: no run-time dispatch)
+(defmacro self-magic-p (x)
+  (let ((m (gensym "M")))
+    `(let ((,m ,x)) (or ,@(mapcar (lambda (k) `(= ,m ,k)) *self-magics*)))))
+
 (declaim (type u64 *img-elf* *img-self* *img-file* *img-size*))
 (defparameter *img-elf* 0)     ; the ELF header
 (defparameter *img-self* 0)    ; the SELF header, or 0
@@ -59,7 +65,7 @@
   "check the SIZE bytes at F, a SELF or an ELF for x86-64 -> FMT-OK, with *IMG-...* set"
   (declare (type u64 f size))
   (setq *img-file* f *img-size* size *img-self* 0 *img-elf* f)
-  (when (and (>= size #x20) (= (mem-read 32 f :be) +self-magic+) (= (mem-read 8 (+ f 4)) +self-version+))
+  (when (and (>= size #x20) (self-magic-p (mem-read 32 f :be)) (= (mem-read 8 (+ f 4)) +self-version+))
     (setq *img-self* f
           *img-elf* (+ f (guest-sizeof self-header)
                        (* (guest-ref self-header segment-count f) (guest-sizeof self-segment)))))

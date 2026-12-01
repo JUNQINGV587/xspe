@@ -10,7 +10,7 @@
   (:use :cl :core :lib)
   (:export
     ;; the machine's parameters (params.lisp)
-    #:+self-magic+ #:+self-version+ #:+thunk-base+ #:+thunk-size+ #:+module-base+ #:+module-end+
+    #:*self-magics* #:self-magic-p #:+self-version+ #:+thunk-base+ #:+thunk-size+ #:+module-base+ #:+module-end+
     #:+kdata-base+ #:+kdata-end+ #:+kmem-base+ #:+kmem-end+ #:+stack-base+ #:+stack-end+ #:+tcb-base+ #:+tcb-end+
     #:+direct-memory-size+
     ;; NIDs (nid.lisp)
