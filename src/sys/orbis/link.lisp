@@ -142,6 +142,9 @@
          (name (+ (aref *mod-strtab* m) (guest-ref oelf-sym name s))))
     (cond ((= bind 0) (+ (aref *mod-base* m) (guest-ref oelf-sym value s)))
           ((not (sym-parse m name))
+           (when (= (guest-ref oelf-sym value s) 0)
+             (say 2 "orbis: unbound symbol " (text (wrap 32 name) (cstr-len (wrap 32 name) 64)) " in "
+                  (text (wrap 32 (aref *mod-name* m)) (aref *mod-namelen* m))))
            (if (= (guest-ref oelf-sym value s) 0) 0 (+ (aref *mod-base* m) (guest-ref oelf-sym value s))))
           (t (let* ((lib (aref *lib-hash* *sym-lib*)) (a (export-find lib *sym-nid*)))
                (if (/= a 0)

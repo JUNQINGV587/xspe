@@ -83,7 +83,7 @@
        (defun hle-call (cpu index)
          (declare (type isa.x86:x86 cpu) (type u32 index))
          (when (< index 4096) (setf (aref *hle-calls* index) (wrap 64 (+ (aref *hle-calls* index) 1))))
-         (when (= *hle-log* 1)
+         (when (or (= *hle-log* 1) (>= *fmt-verbose* 3))
            (host-write-string "hle: ") (hle-name index) (host-write-string " (")
            (host-write-hex (hle-arg 0) 1) (host-write-string ", ") (host-write-hex (hle-arg 1) 1)
            (host-write-string ", ") (host-write-hex (hle-arg 2) 1) (host-write-string ")") (host-newline))

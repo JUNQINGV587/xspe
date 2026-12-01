@@ -23,6 +23,8 @@ guest address layout. Nothing here tests the machine at run time
 | `link.lisp` | the export table (library hash + NID), relocations (x86-64 psABI types incl. TLS), imports bound to a loaded module (LLE), the HLE (`hle-resolve`), or an unknown import's thunk; late modules (`link-module`) |
 | `cpu.lisp` | the x86 state, HLE thunks, calls into guest code, the main thread's stack and static TLS |
 | `hle/` (its own area) | the HLE: `defhle`, the NID dispatch (`define-orbis-dispatch`), the libraries; detachable: the loader, the CPU, the memory map and the GPU call only its hooks (`hle-resolve`, `hle-call`, `hle-name`, `orbis-exit-thunk`), which do nothing without it |
+| `hle/kernel.lisp` | libkernel: the kernel's memory range (one bump allocator for direct and flexible memory and the heap), the guest's clock (instructions at 1.6 GHz), read-only files under `/app0`, one thread's pthread calls (created threads are recorded, not run yet), `__tls_get_addr`, `sceKernelLoadStartModule` (the start runs as guest code, returning through `_kit_start_done`), `sceKernelDlsym` (`nid-of`, the NID of a name at run time) |
+| `hle/libc.lisp` | the C library replacing the shipped `libc.prx`: start-up and C++ guards, the heap (malloc, memalign, the mspaces, operator new), memory and string functions, formatted output |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked |
 
 ## The loader
@@ -51,7 +53,14 @@ one it was built against, with its own allocator and stdio), they are
 present wherever the game is, and they need nothing but the kernel's
 HLE below them; HLE'ing them would replace game code with ours. The
 system's modules are firmware, which no game carries and the kit never
-reads (docs/design.md, "Firmware").
+reads (docs/design.md, "Firmware"). One exception, by decision: the
+shipped `libc.prx` is replaced by the HLE's C library (`hle-replaces-p`,
+boot.lisp's hook; `hle/libc.lisp`): in hle mode it isn't loaded, so its
+NIDs bind to the HLE. In lle mode every shipped module loads.
+
+Modules start with their DT_INIT, or with none their entry
+(`libSceFios2.prx` has none; shadPS4's `Module::Start` then calls the
+image's base, where the entry is).
 
 **Late modules.** A module loaded while the game runs is linked with
 `link-module`: its exports, its relocations, and the imports of the

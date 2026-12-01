@@ -87,6 +87,9 @@
       (tls-setup tcb)
       (setf (isa.x86:x86-fsbase c) tcb))))
 
+(declaim (type (simple-array u64 (16)) *cpu-trail*))
+(defparameter *cpu-trail* (make-array 16 :element-type 'u64 :initial-element 0))  ; the last addresses run
+
 (defun say-stop (code)
   (declare (type u32 code))
   (let ((c *cpu*))
@@ -95,7 +98,11 @@
     (host-write-string "cpu: form ") (isa.x86:x86-say-form isa.x86:*x86-last-form*) (host-newline)
     (say 0 "cpu: bytes " (hex (mem-read 64 (isa.x86:x86-rip c) :be) 16)
          " rax " (hex (gpr 0) 16) " rcx " (hex (gpr 1) 16) " rdx " (hex (gpr 2) 16) " rbx " (hex (gpr 3) 16))
-    (say 0 "cpu: rsp " (hex (gpr 4) 16) " rbp " (hex (gpr 5) 16) " rsi " (hex (gpr 6) 16) " rdi " (hex (gpr 7) 16))))
+    (say 0 "cpu: rsp " (hex (gpr 4) 16) " rbp " (hex (gpr 5) 16) " rsi " (hex (gpr 6) 16) " rdi " (hex (gpr 7) 16))
+    (host-write-string "cpu: trail")
+    (dotimes (i 16)
+      (host-write-string " ") (host-write-hex (aref *cpu-trail* (wrap 4 (+ *cpu-insns* i))) 1))
+    (host-newline)))
 
 (defun thunk-call (pc)
   "the guest called the thunk at PC: the HLE function or the unknown import, then a return"
@@ -127,6 +134,7 @@
                        (progn (thunk-call pc)
                               (when (= *cpu-stopped* 1) (setq r +cpu-stop+))))
                    (let ((s (isa.x86:x86-step c)))
+                     (setf (aref *cpu-trail* (wrap 4 (+ *cpu-insns* k))) pc)
                      (setq k (+ k 1))
                      (unless (= s isa.x86:+x86-ok+)
                        (say-stop s)

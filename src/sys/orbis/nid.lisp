@@ -81,3 +81,48 @@
     (declare (type u64 h))
     (dotimes (i len h)
       (setq h (wrap 64 (* (logxor h (mem-read 8 (+ ea i))) #x100000001B3))))))
+
+;;; ---- the NID of a name at run time (sceKernelDlsym's): SHA-1 [FIPS180] of the LEN bytes at EA
+;;; and the salt, its first 8 bytes read little-endian (as compute-orbis-nid at compile time)
+
+(declaim (type (simple-array u8 (320)) *nid-msg*) (type (simple-array u32 (80)) *nid-w*))
+(defparameter *nid-msg* (make-array 320 :element-type 'u8 :initial-element 0))
+(defparameter *nid-w* (make-array 80 :element-type 'u32 :initial-element 0))
+
+(defmacro nid-salt-bytes ()
+  `(progn ,@(loop for b in *nid-salt* for i from 0 collect `(setf (aref *nid-msg* (+ n ,i)) ,b))))
+
+(defun nid-of (ea len)
+  "the NID of the name in the LEN (at most 240) bytes at EA"
+  (declare (type u64 ea) (type u32 len))
+  (let* ((n (min len 240)) (total (+ n 16)) (blocks (floor (+ total 8 64) 64))
+         (h0 #x67452301) (h1 #xEFCDAB89) (h2 #x98BADCFE) (h3 #x10325476) (h4 #xC3D2E1F0))
+    (declare (type u32 n total blocks h0 h1 h2 h3 h4))
+    (dotimes (i 320) (setf (aref *nid-msg* i) 0))
+    (dotimes (i n) (setf (aref *nid-msg* i) (mem-read 8 (+ ea i))))
+    (nid-salt-bytes)
+    (setf (aref *nid-msg* total) #x80)
+    (let ((bits (* total 8)) (end (* blocks 64)))
+      (dotimes (i 8) (setf (aref *nid-msg* (- end 1 i)) (ldb (byte 8 (* 8 i)) bits))))
+    (dotimes (b blocks)
+      (dotimes (i 16)
+        (let ((o (+ (* b 64) (* 4 i))))
+          (setf (aref *nid-w* i) (logior (ash (aref *nid-msg* o) 24) (ash (aref *nid-msg* (+ o 1)) 16)
+                                         (ash (aref *nid-msg* (+ o 2)) 8) (aref *nid-msg* (+ o 3))))))
+      (loop for i from 16 below 80
+            do (let ((x (logxor (aref *nid-w* (- i 3)) (aref *nid-w* (- i 8)) (aref *nid-w* (- i 14)) (aref *nid-w* (- i 16)))))
+                 (setf (aref *nid-w* i) (wrap 32 (logior (ash x 1) (ash x -31))))))
+      (let ((a h0) (bb h1) (c h2) (d h3) (e h4))
+        (declare (type u32 a bb c d e))
+        (dotimes (i 80)
+          (let* ((f (cond ((< i 20) (logior (logand bb c) (logand (wrap 32 (lognot bb)) d)))
+                          ((< i 40) (logxor bb c d))
+                          ((< i 60) (logior (logand bb c) (logand bb d) (logand c d)))
+                          (t (logxor bb c d))))
+                 (k (cond ((< i 20) #x5A827999) ((< i 40) #x6ED9EBA1) ((< i 60) #x8F1BBCDC) (t #xCA62C1D6)))
+                 (tmp (wrap 32 (+ (wrap 32 (logior (ash a 5) (ash a -27))) f e k (aref *nid-w* i)))))
+            (setq e d d c c (wrap 32 (logior (ash bb 30) (ash bb -2))) bb a a tmp)))
+        (setq h0 (wrap 32 (+ h0 a)) h1 (wrap 32 (+ h1 bb)) h2 (wrap 32 (+ h2 c)) h3 (wrap 32 (+ h3 d))
+              h4 (wrap 32 (+ h4 e)))))
+    ;; the digest's bytes 0-7 (h0, h1 big-endian) read little-endian
+    (logior (bswap 32 h0) (ash (bswap 32 h1) 32))))
