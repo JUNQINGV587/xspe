@@ -9,6 +9,6 @@ andi -> OpBitwiseAnd (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))
 ori -> OpBitwiseOr (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))
 xori -> OpBitwiseXor (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10))
 iohl -> OpBitwiseOr (:REG ISA.SPU::RT) (VSPLAT 32 ISA.SPU::I16)
-spu: 199 instructions, 62 32-bit lane maps, 11 matched to one SPIR-V operation
-unmatched lane maps: cg bg addx sfx cgx bgx mpy mpyu mpyi mpyui mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau clz xshw andc orc nand nor eqv shl rot roti rotm rotma ceq ceqi cgt cgti clgt clgti fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+spu: 199 instructions, 52 32-bit lane maps, 11 matched to one SPIR-V operation
+unmatched lane maps: cg bg addx sfx cgx bgx mpy mpyu mpyi mpyui mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau clz xshw andc orc nand nor eqv shl rot roti rotm rotma ceq ceqi cgt cgti clgt clgti fceq fcgt fcmeq fcmgt cflts cfltu
 [exit 0]
