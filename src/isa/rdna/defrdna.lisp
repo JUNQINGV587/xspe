@@ -20,11 +20,11 @@
 ;;;;   (defrdnaenc s_add_u32 sop2 0)
 ;;;;
 ;;;; one instruction: its family and opcode (the guide's opcode tables). The
-;;;; opcode table is meant to be generated from AMD's specification into
-;;;; gen/opcodes.lisp, as gen/ files are elsewhere (docs/isa.md,
-;;;; "Generating from a specification"): by a gfx10 variant of the PS4's
-;;;; tools/gcngen, or from AMD's machine-readable ISA XML. Until then it is
-;;;; empty and every instruction decodes to its family only.
+;;;; opcode table is to be generated from AMD's guides into gen/<model>.lisp
+;;;; (the build's XSPE_RDNA_MODEL), as gen/ files are elsewhere (docs/isa.md,
+;;;; "Generating from a specification"), by a gfx10 variant of the PS4's
+;;;; tools/gcngen. Until then there is none and every instruction decodes to
+;;;; its family only.
 ;;;;
 ;;;; At compile time (rdna-format 'sop2) is (name width encoding mask match
 ;;;; fields ext section), with MASK/MATCH the fixed bits and FIELDS ((name
@@ -69,7 +69,7 @@
      opcode's high bits where the family splits it) fixed to its opcode"
     (destructuring-bind (iname fmt op)
         (or (assoc name *rdna-encodings* :test #'string=)
-            (error "no RDNA instruction ~S in the opcode table (gen/opcodes.lisp)" name))
+            (error "no RDNA instruction ~S in the opcode table (gen/<model>.lisp)" name))
       (declare (ignore iname))
       (let* ((f (rdna-format fmt)) (enc (third f))
              (low (rdna-field-spec fmt 'op)) (lw (third low))
