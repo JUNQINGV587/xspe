@@ -188,5 +188,6 @@ void sd_forms(const Pages* pages, Forms* out);
 
 /* the semantics of form f as a Lisp body into out; NULL, or why it can't be read (the body then unwritten) */
 const char* sd_semantics(Form* f, Buf* out, Buf* attrs);
+void sd_set_pages(const Pages* p); /* the pages whose procedures any page may call */
 
 #endif

@@ -100,6 +100,22 @@ static char* normalize(const char* text) {
         if (!hit) out[o++] = text[i++];
     }
     out[o] = 0;
+    {
+        /* L-34: a statement ended by a period ('DEST[255:224] := SRC1[255:224] + SRC2[255:224].', VADDPS), or a
+           line of only a period after the last one (VADDPD, VSQRTPD), 'ESAC.' (VEXTRACTF128): the period dropped */
+        size_t r, w = 0;
+        for (r = 0; out[r]; ++r) {
+            if (out[r] == '.' && (out[r + 1] == '\n' || !out[r + 1])) {
+                size_t k = w;
+                while (k > 0 && out[k - 1] == ' ') --k;
+                if (k == 0 || out[k - 1] == '\n' || out[k - 1] == ']' || out[k - 1] == ')') continue;
+                /* VEXTRACTF128's 'ESAC.' */
+                if (k >= 4 && !strncmp(out + k - 4, "ESAC", 4) && (k == 4 || !is_al(out[k - 5]))) continue;
+            }
+            out[w++] = out[r];
+        }
+        out[w] = 0;
+    }
     return brace_loops(out);
 }
 

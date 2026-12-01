@@ -275,9 +275,10 @@ static int operand_of(Cx* c, const char* n) {
         if (ieq(n, "SRC1")) return 0;
         if (ieq(n, "SRC") || ieq(n, "SRC2") || ieq(n, "COUNT") || ieq(n, "BitOffset")) return 1;
     }
-    if (c->fp && nops == 3 && !f->vex && f->op[2].cls == CL_IMM && f->op[0].read) {
-        /* a legacy float form of two registers and an immediate whose section names them SRC1 and SRC2 (CMPPD's
-           'CMP0 := SRC1[63:0] OP3 SRC2[63:0]'): the destination, which is the first source, and the r/m */
+    if ((c->fp || f->op[0].cls == CL_VEC) && nops == 3 && !f->vex && f->op[2].cls == CL_IMM && f->op[0].read) {
+        /* a legacy float (or vector) form of two registers and an immediate whose section names them SRC1 and SRC2
+           (CMPPD's 'CMP0 := SRC1[63:0] OP3 SRC2[63:0]', SHUFPS's 'Select4(SRC2[127:0], imm8[5:4])'): the
+           destination, which is the first source, and the r/m */
         if (ieq(n, "SRC1")) return 0;
         if (ieq(n, "SRC2")) return 1;
     }
@@ -652,6 +653,7 @@ static V convert(Cx* c, const char* fn, V x) {
 }
 
 static V inline_proc(Cx* c, struct Proc* p, V* a, int n);
+static struct Proc* global_proc(const char* name);
 static void emit(Buf* out, int ind, const char* text);
 static int is_segment(const char* n) {
     return !strcmp(n, "SS") || !strcmp(n, "DS") || !strcmp(n, "ES") || !strcmp(n, "CS");
@@ -719,6 +721,7 @@ static V call(Cx* c, const char* fn, unsigned args) {
         if (a[k].k == K_NONE) return vnone();
     for (k = 0; k < c->nprocs; ++k)
         if (!strcmp(c->procs[k].name, fn)) return inline_proc(c, &c->procs[k], a, n);
+    if (global_proc(fn)) return inline_proc(c, global_proc(fn), a, n);
     if ((ieq(fn, "ZeroExtend") || ieq(fn, "ZERO_EXTEND") || ieq(fn, "ZERO_EXTEND_TO_512")) && n >= 1) {
         int w = c->lane_on ? c->lane_w : c->f->opsize ? c->f->opsize : c->f->vlen;
         if (n == 2 && const_of(a[1], &k)) w = (int)k;
@@ -1340,6 +1343,22 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
         if (c->code->nodes[base].kind != X_NAME) return unreadable(c, "a slice assignment it can't place"), 0;
         h = eval(c, hx), l = n->kind == X_SLICE ? eval(c, lx) : h;
         if (h.k == K_NONE || l.k == K_NONE) return 0;
+        {
+            /* L-37: a temporary set a slice at a time ('TEMP[255:0] := SRC1[255:0]', VINSERTF128; 'TEMP0[31:0]
+               := ...', VPMULHW): a variable as wide as the highest slice so far, 0 before its first */
+            const char* bn = c->code->nodes[base].text;
+            Local* tl = local(c, bn);
+            long long hh, ll;
+            if (!strncasecmp(bn, "TEMP", 4) && const_of(h, &hh) && const_of(l, &ll)) {
+                if (hh < ll) hh = ll;
+                if (!tl && operand_of(c, bn) < 0) {
+                    tl = new_local(c, bn);
+                    if (!tl) return 0;
+                    tl->declared = 1, tl->k = K_BITS, tl->w = (int)hh + 1;
+                }
+                if (tl && tl->k == K_BITS && tl->declared && tl->w < hh + 1) tl->w = (int)hh + 1;
+            }
+        }
         cur = read_name(c, c->code->nodes[base].text);
         if (cur.k == K_NONE) return 0;
         if (const_of(h, &hi) && const_of(l, &lo2)) {
@@ -2193,6 +2212,39 @@ static V inline_proc(Cx* c, struct Proc* p, V* a, int n) {
     return c->why ? vnone() : r;
 }
 
+/* the procedures every page defines, for a page that calls one another page defines (VPERMILPS's Select4,
+   SHUFPS's) */
+static const Pages* g_pages;
+static struct Proc* g_procs;
+static int g_nprocs = -1;
+static char* take_procs(Cx* c, const char* op);
+
+void sd_set_pages(const Pages* p) { g_pages = p; }
+
+static struct Proc* global_proc(const char* name) {
+    int i;
+    if (g_nprocs < 0) {
+        unsigned pg;
+        Cx* t = (Cx*)sd_alloc(sizeof *t);
+        g_nprocs = 0;
+        g_procs = (struct Proc*)sd_alloc(sizeof *g_procs * 1024);
+        for (pg = 0; g_pages && pg < g_pages->npages; ++pg) {
+            if (!g_pages->pages[pg].operation) continue;
+            memset(t, 0, sizeof *t);
+            free(take_procs(t, g_pages->pages[pg].operation));
+            for (i = 0; i < t->nprocs && g_nprocs < 1024; ++i) {
+                int j, dup = 0;
+                for (j = 0; j < g_nprocs; ++j) dup |= !strcmp(g_procs[j].name, t->procs[i].name);
+                if (!dup) g_procs[g_nprocs++] = t->procs[i];
+            }
+        }
+        free(t);
+    }
+    for (i = 0; i < g_nprocs; ++i)
+        if (!strcmp(g_procs[i].name, name)) return &g_procs[i];
+    return NULL;
+}
+
 /* the procedure definitions of an Operation section ('NAME(A, B)' on a line of its own, its body up to a blank line),
    into c->procs; the text without them */
 static char* take_procs(Cx* c, const char* op) {
@@ -2207,8 +2259,14 @@ static char* take_procs(Cx* c, const char* op) {
         while (s + k < q + len && ((s[k] >= 'A' && s[k] <= 'Z') || (s[k] >= '0' && s[k] <= '9') || s[k] == '_' ||
                                    (s[k] >= 'a' && s[k] <= 'z')))
             ++k;
-        if (k > 3 && memchr(s, '_', k) && s[k] == '(' && q[len - 1] == ')' && !memchr(s, '=', len - (size_t)(s - q)) &&
-            !memchr(s, '[', len - (size_t)(s - q)) && c->nprocs < 32) {
+        /* a definition in braces: SHUFPS's 'Select4(SRC, control) {', its body up to a '}' line */
+        int brace = len > 2 && q[len - 1] == '{' && q[len - 2] == ' ' && memchr(s, ')', len - (size_t)(s - q));
+        if (brace) {
+            len -= 2;
+            while (len && q[len - 1] == ' ') --len;
+        }
+        if (k > 3 && (memchr(s, '_', k) || brace) && s[k] == '(' && q[len - 1] == ')' &&
+            !memchr(s, '=', len - (size_t)(s - q)) && !memchr(s, '[', len - (size_t)(s - q)) && c->nprocs < 32) {
             /* NAME(PARAMS), names only (a call continued on its own line, CVTDQ2PD's
                'Convert_Integer_To_Double_Precision_Floating_Point(SRC[k+31:k])', is no definition) */
             struct Proc* p = &c->procs[c->nprocs++];
@@ -2226,15 +2284,23 @@ static char* take_procs(Cx* c, const char* op) {
                 a += l;
                 if (*a == ',') ++a;
             }
-            /* the body: up to a blank line */
+            /* the body: up to a blank line, or the closing brace; its 'RETURN X' is 'DEST := X' (the result) */
             q = e ? e + 1 : q + len;
             while (*q) {
                 const char* e2 = strchr(q, '\n');
                 size_t l2 = e2 ? (size_t)(e2 - q) : strlen(q);
                 size_t j = 0;
                 while (j < l2 && q[j] == ' ') ++j;
-                if (j == l2) break;
-                buf_add(&body, q, l2);
+                if (j == l2 && !brace) break;
+                if (brace && l2 - j >= 1 && q[j] == '}') {
+                    q = e2 ? e2 + 1 : q + l2;
+                    break;
+                }
+                if (!strncmp(q + j, "RETURN ", 7)) {
+                    buf_str(&body, "DEST := ");
+                    buf_add(&body, q + j + 7, l2 - j - 7);
+                } else
+                    buf_add(&body, q, l2);
                 buf_str(&body, "\n");
                 q = e2 ? e2 + 1 : q + l2;
             }
@@ -2424,6 +2490,14 @@ static int header_names(const char* line, const char* mnem) {
     return 0;
 }
 
+/* 'VEX' as a word of its own (not EVEX's) */
+static int vex_word(const char* q) {
+    const char* s;
+    for (s = q; (s = strstr(s, "VEX")) != NULL; s += 3)
+        if (s == q || s[-1] != 'E') return 1;
+    return 0;
+}
+
 /* the form's part of the Operation: the whole where the page has no headers; NULL (with why) where none fits */
 static char* section_for(Cx* c, const char* op) {
     const Page* p = c->f->page;
@@ -2464,16 +2538,24 @@ static char* section_for(Cx* c, const char* op) {
         const char* qual;
         char buf[256];
         size_t len = strcspn(lines[i], "\n");
-        if (pass && !(c->f->vex && c->f->mnem[0] == 'V')) break;
+        /* L-36: and a legacy form's section headed by the VEX mnemonic alone (MOVHPD's store: 'VMOVHPD (Store)') */
+        if (pass && !(c->f->vex && c->f->mnem[0] == 'V') && c->f->vex) break;
         if (len >= sizeof buf) continue;
         memcpy(buf, lines[i], len);
         buf[len] = 0;
         if (!header(p, buf, &qual)) continue;
         if (!pass) ++nheaders;
-        if (!header_names(buf, pass ? c->f->mnem + 1 : c->f->mnem)) continue;
+        if (pass && !c->f->vex) {
+            char vm[32];
+            snprintf(vm, sizeof vm, "V%s", c->f->mnem);
+            if (!header_names(buf, vm)) continue;
+        } else if (!header_names(buf, pass ? c->f->mnem + 1 : c->f->mnem))
+            continue;
         {
             int score = 0;
-            int evex = ihas(qual, "evex"), vex = ihas(qual, "vex") && !evex, mmx = ihas(qual, "64-bit operand");
+            /* 'VMOVHPD (VEX.128 & EVEX Encoded Load)': a VEX section that names EVEX too (L-41) */
+            int vexw = vex_word(qual);
+            int evex = ihas(qual, "evex") && !vexw, vex = vexw, mmx = ihas(qual, "64-bit operand");
             int legacy = ihas(qual, "legacy") || ihas(qual, "sse");
             if (evex || (mmx && c->f->vlen)) continue;
             /* MOVD's 'MOVD (When Destination Operand is an XMM Register)', 'MOVQ (When Destination Operand is
@@ -2482,6 +2564,25 @@ static char* section_for(Cx* c, const char* op) {
             /* MOVQ's 'When Source Operand is Memory Location ...' and its MMX section: an r/m form's register
                section is its semantics with the operand in memory too (an operand's bits are the same) */
             if (ihas(qual, "memory location") || (ihas(qual, "MMX") && !ihas(qual, "XMM"))) continue;
+            /* VEXTRACTF128's 'Memory Destination Form' and 'Register Destination Form': an r/m form's register
+               section (a VEX register destination's upper bits are zeroed by the write-back either way) */
+            if (ihas(qual, "memory destination")) continue;
+            /* VPERMILPS's '(256-bit immediate version)' and '(256-bit variable version)': an imm8 or not */
+            if (ihas(qual, "immediate version") || ihas(qual, "variable version")) {
+                int fimm = 0, k2;
+                for (k2 = 0; k2 < c->f->nops; ++k2) fimm |= c->f->op[k2].cls == CL_IMM;
+                if (fimm != (ihas(qual, "immediate version") != 0)) continue;
+                score += 1;
+            }
+            /* L-35: VMOVUPS's 'VEX.256 Encoded Version, Load - and Register Copy' and '..., Store-Form' (both
+               headed VEX.256): the store's destination is the r/m operand, the load's a register */
+            if (ihas(qual, "store")) {
+                if (!(c->f->nops && c->f->op[0].mem)) continue;
+                score += 1;
+            } else if (ihas(qual, "load")) {
+                if (c->f->nops && c->f->op[0].mem) continue;
+                score += 1;
+            }
             if (ihas(qual, "When Source and Destination Operands are XMM")) {
                 score += 3;
             } else if (ihas(qual, "When Destination") || ihas(qual, "When Source")) {

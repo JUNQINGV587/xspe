@@ -144,7 +144,9 @@ static int header_line(const char* line) {
     for (p = line; p < d; ++p)
         if (!is_alnum(*p) && *p != '/' && *p != ' ') return 0;
     while (d > line && d[-1] == ' ') --d;
-    return d > line && is_alnum(d[-1]) && *skip_ws(strstr(line, DASH) + 3) != 0;
+    /* L-38: a title may go on on the next line, the dash last
+       ('VEXTRACTF128/VEXTRACTF32x4/VEXTRACTF64x2/VEXTRACTF32x8/VEXTRACTF64x4—') when the names are several */
+    return d > line && is_alnum(d[-1]) && (*skip_ws(strstr(line, DASH) + 3) != 0 || strchr(line, '/'));
 }
 
 static int is_page(const Line* l) { return l->text == NULL; }

@@ -141,6 +141,7 @@ int main(int argc, char** argv) {
     if (sd_pages(text, ovs, novs, &pages, rev, sizeof rev)) return 1;
     if (pages_out && buf_write(&pages, pages_out)) return 1;
     sd_read_pages(pages.s, &pg);
+    sd_set_pages(&pg);
     sd_forms(&pg, &fs);
     for (k = 0; k < 3; ++k) header(&out[k], files[k], what[k], rev, sha);
     for (k = 0; k < fs.n; ++k) {

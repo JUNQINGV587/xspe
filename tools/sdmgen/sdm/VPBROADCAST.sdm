@@ -1,0 +1,116 @@
+# VPBROADCAST—Load Integer and Broadcast -- override
+# Erratum L-39: the Operation has no VEX sections for VPBROADCASTB, VPBROADCASTW and VPBROADCASTQ xmm (only their
+# EVEX ones and the figures 5-15..5-18); the VEX.128 and VEX.256 versions written as the page writes VPBROADCASTD's
+# ('temp := SRC[31:0]', the lanes of DEST each temp), under 'FORM <the form's Lisp name>', with the page's own
+# VPBROADCASTD, VPBROADCASTQ ymm and VBROADCASTI128 sections.
+@operation
+FORM vpbroadcastb.xmm.xmm/m8
+temp := SRC[7:0]
+DEST[7:0] := temp
+DEST[15:8] := temp
+DEST[23:16] := temp
+DEST[31:24] := temp
+DEST[39:32] := temp
+DEST[47:40] := temp
+DEST[55:48] := temp
+DEST[63:56] := temp
+DEST[71:64] := temp
+DEST[79:72] := temp
+DEST[87:80] := temp
+DEST[95:88] := temp
+DEST[103:96] := temp
+DEST[111:104] := temp
+DEST[119:112] := temp
+DEST[127:120] := temp
+FORM vpbroadcastb.ymm.xmm/m8
+temp := SRC[7:0]
+DEST[7:0] := temp
+DEST[15:8] := temp
+DEST[23:16] := temp
+DEST[31:24] := temp
+DEST[39:32] := temp
+DEST[47:40] := temp
+DEST[55:48] := temp
+DEST[63:56] := temp
+DEST[71:64] := temp
+DEST[79:72] := temp
+DEST[87:80] := temp
+DEST[95:88] := temp
+DEST[103:96] := temp
+DEST[111:104] := temp
+DEST[119:112] := temp
+DEST[127:120] := temp
+DEST[135:128] := temp
+DEST[143:136] := temp
+DEST[151:144] := temp
+DEST[159:152] := temp
+DEST[167:160] := temp
+DEST[175:168] := temp
+DEST[183:176] := temp
+DEST[191:184] := temp
+DEST[199:192] := temp
+DEST[207:200] := temp
+DEST[215:208] := temp
+DEST[223:216] := temp
+DEST[231:224] := temp
+DEST[239:232] := temp
+DEST[247:240] := temp
+DEST[255:248] := temp
+FORM vpbroadcastw.xmm.xmm/m16
+temp := SRC[15:0]
+DEST[15:0] := temp
+DEST[31:16] := temp
+DEST[47:32] := temp
+DEST[63:48] := temp
+DEST[79:64] := temp
+DEST[95:80] := temp
+DEST[111:96] := temp
+DEST[127:112] := temp
+FORM vpbroadcastw.ymm.xmm/m16
+temp := SRC[15:0]
+DEST[15:0] := temp
+DEST[31:16] := temp
+DEST[47:32] := temp
+DEST[63:48] := temp
+DEST[79:64] := temp
+DEST[95:80] := temp
+DEST[111:96] := temp
+DEST[127:112] := temp
+DEST[143:128] := temp
+DEST[159:144] := temp
+DEST[175:160] := temp
+DEST[191:176] := temp
+DEST[207:192] := temp
+DEST[223:208] := temp
+DEST[239:224] := temp
+DEST[255:240] := temp
+FORM vpbroadcastd.xmm.xmm/m32
+temp := SRC[31:0]
+DEST[31:0] := temp
+DEST[63:32] := temp
+DEST[95:64] := temp
+DEST[127:96] := temp
+FORM vpbroadcastd.ymm.xmm/m32
+temp := SRC[31:0]
+DEST[31:0] := temp
+DEST[63:32] := temp
+DEST[95:64] := temp
+DEST[127:96] := temp
+DEST[159:128] := temp
+DEST[191:160] := temp
+DEST[223:192] := temp
+DEST[255:224] := temp
+FORM vpbroadcastq.xmm.xmm/m64
+temp := SRC[63:0]
+DEST[63:0] := temp
+DEST[127:64] := temp
+FORM vpbroadcastq.ymm.xmm/m64
+temp := SRC[63:0]
+DEST[63:0] := temp
+DEST[127:64] := temp
+DEST[191:128] := temp
+DEST[255:192] := temp
+FORM vbroadcasti128.ymm.m128
+temp := SRC[127:0]
+DEST[127:0] := temp
+DEST[255:128] := temp
