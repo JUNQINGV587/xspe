@@ -1,7 +1,7 @@
-# lisp-ps3
+# xspe
 <p align="center">
-  <img src="./dist/mascot.svg" alt="The lisp-ps3 mascot" width="200"><br>
-  <b>The lisp-ps3 mascot</b>
+  <img src="./dist/mascot.svg" alt="The xspe mascot" width="200"><br>
+  <b>The xspe mascot</b>
 </p>
 
 A kit for emulators whose whole machine is written down as one large

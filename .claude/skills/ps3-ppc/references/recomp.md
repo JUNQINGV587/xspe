@@ -1,6 +1,6 @@
-# PPU → x86-64 in lisp-ps3: instruction selection and the recompiler
+# PPU → x86-64 in xspe: instruction selection and the recompiler
 
-lisp-ps3 is an AOT emulator: guest code is translated once into host code and cached.
+xspe is an AOT emulator: guest code is translated once into host code and cached.
 Nobody writes per-instruction translation rules. The PPU and x86-64 are both described
 in the core vocabulary, and the translation is *derived* by matching their semantics.
 Read `docs/isel.md` (the plan and status), `docs/cost.md` (prices) and
@@ -108,7 +108,7 @@ lowered semantics function (`PPU/NAME`), which is always correct, only slower.
 
 * **Big-endian memory**: guest loads/stores become `MOVBE` (when the CPU model has it) or
   `MOV` + `BSWAP`; byte-reversed PPU loads (`lwbrx`) become plain `MOV`. Vector loads need
-  a byte reversal (`PSHUFB`) to match lisp-ps3's big-endian lane order, or a consistent
+  a byte reversal (`PSHUFB`) to match xspe's big-endian lane order, or a consistent
   reversed-lane convention throughout.
 * **Address translation**: EAs are 32-bit (modulo 2^32); the page table at `%r9`
   maps them. The unix resolute maps 4 GiB of guest memory at start-up, so a flat base +

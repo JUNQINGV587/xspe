@@ -132,7 +132,7 @@ Each target maps its own forms onto classes:
 
 * **x86** (`src/isa/x86/cost.lisp`): ucas has no mnemonic-to-class table,
   only each class's description. The table `*x86-form-classes*` is
-  lisp-ps3's own. `x86-mnemonic-source` separates the mnemonics that ucas's
+  xspe's own. `x86-mnemonic-source` separates the mnemonics that ucas's
   description names from the ones placed here. Operand rules refine the
   class (shift by CL, one-operand IMUL, 64-bit DIV, vector shift by an
   immediate, MOVD to a GPR, a store form). The width is `:y` for 256-bit
@@ -145,7 +145,7 @@ Each target maps its own forms onto classes:
   the class's cost, times the factor (3 for `Length`, 2 for a clamp), times
   the result's component count, times `f64` for a 64-bit float. ucas prices
   loads, stores, atomics, barriers, branches and subgroup operations
-  elsewhere (by memory kind or control flow). lisp-ps3 gives them the plain
+  elsewhere (by memory kind or control flow). xspe gives them the plain
   class (`:added`). Composites and copies are free, as in ucas. Anything else
   costs `:idiv` (28.5).
 
@@ -163,7 +163,7 @@ Each target maps its own forms onto classes:
 
 * The Zen 1 and Zen 3 tables keep Zen 4's AVX-512-only classes (`:vmullq`,
   `:vternlog`...), because ucas strips them only for Zen 2 and Raptor Lake.
-  No lisp-ps3 form uses those classes (there are no EVEX forms).
+  No xspe form uses those classes (there are no EVEX forms).
 * gt1030 lists no 64-bit integer classes (`iadd64`...), so 64-bit integer
   operations are priced at their 32-bit class, as ucas does. The calibration
   measured `x_i64add` at 2.02 and `x_i64mul` at 15.5, but the model does not

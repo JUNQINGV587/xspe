@@ -1,6 +1,6 @@
 # References
 
-lisp-ps3 cites its sources. **Rule:** every fact, algorithm or table taken
+xspe cites its sources. **Rule:** every fact, algorithm or table taken
 from somewhere else is cited here, and the code or document that uses it
 points at the entry by its key, e.g. `[BURS88]`. That includes
 specifications, papers, other projects read as a facts reference, and
@@ -214,7 +214,7 @@ they belong to.
   selectors using declarative machine descriptions. *Proc. 37th ACM
   SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL '10)*,
   pp. 403–416, 2010. doi:10.1145/1706299.1706346. The closest prior work to
-  lisp-ps3's approach: selectors derived from semantics of both machines
+  xspe's approach: selectors derived from semantics of both machines
   (src/isel, docs/isel.md).
 - **[SLED97]** N. Ramsey, M. F. Fernández. Specifying representations of
   machine instructions. *ACM Transactions on Programming Languages and

@@ -1,13 +1,13 @@
 # Design
 
-lisp-ps3 is a kit for emulators, and its first machine is the PlayStation 3
-(the name is historical). An emulator is not written in C. It is written as a
-**machine behaviour description** in Common Lisp: for the PS3, the Cell PPU
-and SPUs, the MFC, the RSX, LV2, the HLE firmware libraries and their hooks,
-the instruction match logic, and all observable behaviour. **ctil**, a
-transpiler written in C99 that runs only at build time, lowers that
-description statically to efficient C99. The emulator binary contains no Lisp
-runtime.
+xspe is a kit for emulators. Its first machine was the PlayStation 3 (the
+kit was called lisp-ps3 then); the PS1 and the PS2 have followed. An
+emulator is not written in C. It is written as a **machine behaviour
+description** in Common Lisp: for the PS3, the Cell PPU and SPUs, the MFC,
+the RSX, LV2, the HLE firmware libraries and their hooks, the instruction
+match logic, and all observable behaviour. **ctil**, a transpiler written in
+C99 that runs only at build time, lowers that description statically to
+efficient C99. The emulator binary contains no Lisp runtime.
 
 ```
 src/**/*.lisp --ctil (C99, build time)--> build/gen/*.c --cc--> emulator

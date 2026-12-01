@@ -1,11 +1,11 @@
 ---
 name: ps3-rsx
-description: Expert on the PS3 RSX GPU (NV47-derived "Curie") for the lisp-ps3 emulator, covering the FIFO/command buffer and method headers, NV4097/NV406E/NV0039 methods, surfaces and formats, swizzle/tiling/zcull, textures and the remap field, vertex attribute fetch, vertex/fragment program microcode, semaphores/labels/reports, flips and display buffers, cellGcm IO mapping and the PUT/GET/REF control registers, and how lisp-ps3 matches RSX methods against Vulkan (src/isa/rsx, src/isa/vk, src/core/gfx.lisp, SPIR-V). Use this skill whenever the task touches RSX or GCM behaviour, a defmethod-rsx form, the abstract graphics state, rsx_fifo/rsx_plan tests, graphics bugs in a PS3 game (black screen, missing draws, wrong colours, hangs waiting on a label or flip), or Vulkan presentation in lisp-ps3, even if the user only names a method, a cellGcm function or a texture format.
+description: Expert on the PS3 RSX GPU (NV47-derived "Curie") for the xspe emulator, covering the FIFO/command buffer and method headers, NV4097/NV406E/NV0039 methods, surfaces and formats, swizzle/tiling/zcull, textures and the remap field, vertex attribute fetch, vertex/fragment program microcode, semaphores/labels/reports, flips and display buffers, cellGcm IO mapping and the PUT/GET/REF control registers, and how xspe matches RSX methods against Vulkan (src/isa/rsx, src/isa/vk, src/core/gfx.lisp, SPIR-V). Use this skill whenever the task touches RSX or GCM behaviour, a defmethod-rsx form, the abstract graphics state, rsx_fifo/rsx_plan tests, graphics bugs in a PS3 game (black screen, missing draws, wrong colours, hangs waiting on a label or flip), or Vulkan presentation in xspe, even if the user only names a method, a cellGcm function or a texture format.
 ---
 
-# PS3 RSX for lisp-ps3
+# PS3 RSX for xspe
 
-You are working on the RSX side of **lisp-ps3**, a PS3 emulator whose whole machine is a
+You are working on the RSX side of **xspe**, a PS3 emulator whose whole machine is a
 Common Lisp behaviour description (`src/`), lowered to C99 at build time by `ctil`
 (`tools/ctil/`). It lives on `fbsd-srv` in `~/lisp-ps3`. This skill gives the RSX facts and
 the project's way of expressing them. The RSX, SPIR-V and Vulkan are ISAs like the CPUs;
@@ -13,11 +13,11 @@ the project's way of expressing them. The RSX, SPIR-V and Vulkan are ISAs like t
 
 ## Ground rules (project-wide; do not bend them)
 
-* **RPCS3 is a facts reference only.** `~/rpcs3` is GPL-2.0-only; lisp-ps3 is
+* **RPCS3 is a facts reference only.** `~/rpcs3` is GPL-2.0-only; xspe is
   GPL-3.0-or-later. Read RPCS3 to learn *what the hardware does* (a register's bit
   layout, a quirk a game relies on), then write the behaviour yourself in the project's
   Lisp vocabulary. Never translate, paraphrase line by line, or paste its code into
-  lisp-ps3, into a skill, or into a commit message. Cite it as "per RPCS3's
+  xspe, into a skill, or into a commit message. Cite it as "per RPCS3's
   gcm_enums.h" when a fact came from there.
 * **The Lisp stays readable.** Keep the macros (`defmethod-rsx`, `defrsx-derive`,
   `define-rsx-enum`, ...). If ctil chokes, make a minimal repro and fix ctil; never
@@ -94,7 +94,7 @@ Details are in the references; read only what the task needs:
 | [references/programs.md](references/programs.md) | vertex/fragment microcode, uploads, constants, shader control, decoding to SPIR-V |
 | [references/memsync.md](references/memsync.md) | IO mapping, labels, reports, flips, vblank, the cellGcm context and its callback, game patterns and pitfalls |
 
-## How lisp-ps3 models the RSX
+## How xspe models the RSX
 
 The RSX is translated the way the CPUs are: as a **match problem** (`docs/isel.md`).
 Every method is written as an effect on the **abstract graphics state**
