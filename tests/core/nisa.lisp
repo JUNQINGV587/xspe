@@ -1,0 +1,63 @@
+;; nisa: a small ISA written in the normalized vocabulary (docs/norm.md), for
+;; the core's tests (core_norm, lower_norm): every form of each topic used
+;; once, evaluated and lowered
+
+(in-package :core)
+
+(defstruct (nrm (:conc-name nrm-))
+  (gpr (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8)))
+  (wide (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (4)))
+  (vi (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (4)))
+  (acc 0 :type (unsigned-byte 32)))
+
+(defisa nrm :width 16 :endian :big :state nrm)
+
+;;; topic 1: register files
+(defregs nrm
+  (gpr :count 8 :width 32 :zero 0 :role :gpr)     ; r0 hard-wired to 0
+  (wide :count 4 :width 64)
+  (vi :count 4 :width 16 :zero-reads 0)           ; vi0 reads 0 whatever it holds
+  (acc :width 32))
+
+(definsn nrm li "0001 rd:3 imm:9" (set-reg gpr rd imm))
+(definsn nrm lui "0011 rd:3 imm:9" (set-reg gpr rd (wrap 32 (ash imm 23))))
+(definsn nrm add "0010 rd:3 ra:3 rb:3 000" (set-reg gpr rd (wrap 32 (+ (reg gpr ra) (reg gpr rb)))))
+(definsn nrm addz "0010 rd:3 ra:3 rb:3 001" (set-reg gpr rd (wrap 32 (+ (reg0 gpr ra) (reg gpr rb)))))
+(definsn nrm sxw "0010 rd:3 ra:3 ... 010" (set-reg-ext wide (wrap 2 rd) 32 (reg gpr ra) :sign))
+(definsn nrm zxw "0010 rd:3 ra:3 ... 011" (set-reg-ext wide (wrap 2 rd) 32 (reg gpr ra) :zero))
+(definsn nrm kpw "0010 rd:3 ra:3 ... 100" (set-reg-ext wide (wrap 2 rd) 16 (reg gpr ra) :keep))
+(definsn nrm mvi "0010 rd:3 ra:3 ... 101" (set-reg vi (wrap 2 rd) (wrap 16 (reg gpr ra))))
+(definsn nrm rvi "0010 rd:3 ra:3 ... 110" (set-reg gpr rd (reg vi (wrap 2 ra))))
+(definsn nrm mac "0010 rd:3 ra:3 ... 111" (set-reg acc (reg gpr ra)) (set-reg gpr rd (reg acc)))
+
+(defun nrm-illegal (cpu insn)
+  (declare (type nrm cpu) (type (unsigned-byte 16) insn) (ignore cpu insn))
+  nil)
+(define-executor nrm-execute nrm :illegal nrm-illegal)
+
+(defun nrm-enc (name &rest fields) (apply #'isa-encode 'nrm name fields))
+
+;; a test program: (word ...) run in order
+(defparameter *nrm-prog*
+  (list (nrm-enc 'li :rd 1 :imm 300)
+        (nrm-enc 'li :rd 2 :imm #x1FF)
+        (nrm-enc 'add :rd 3 :ra 1 :rb 2)
+        (nrm-enc 'li :rd 0 :imm 7)                  ; dropped: r0 stays 0
+        (nrm-enc 'add :rd 4 :ra 0 :rb 1)            ; 0 + 300
+        (nrm-enc 'addz :rd 5 :ra 0 :rb 2)           ; (r0|0) + 511
+        (nrm-enc 'li :rd 6 :imm 0)
+        (nrm-enc 'add :rd 6 :ra 6 :rb 2)
+        (nrm-enc 'add :rd 6 :ra 6 :rb 6)
+        (nrm-enc 'lui :rd 7 :imm #x1FF)             ; #xFF800000
+        (nrm-enc 'sxw :rd 1 :ra 7)                  ; wide1 = #xFFFFFFFFFF800000
+        (nrm-enc 'zxw :rd 2 :ra 7)                  ; wide2 = #x00000000FF800000
+        (nrm-enc 'sxw :rd 3 :ra 7)
+        (nrm-enc 'kpw :rd 3 :ra 1)                  ; wide3 = #xFFFFFFFFFF80012C
+        (nrm-enc 'mvi :rd 0 :ra 1)                  ; vi0 <- 300, but reads 0
+        (nrm-enc 'mvi :rd 1 :ra 1)
+        (nrm-enc 'rvi :rd 1 :ra 0)                  ; r1 <- vi0 = 0
+        (nrm-enc 'rvi :rd 2 :ra 1)                  ; r2 <- vi1 = 300
+        (nrm-enc 'mac :rd 4 :ra 3)))                ; acc <- r3, r4 <- acc

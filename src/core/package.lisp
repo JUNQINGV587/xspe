@@ -46,5 +46,10 @@
     #:shade-srgb-encode #:shade-srgb-decode
     #:shade-temp #:shade-set-temp #:shade-in #:shade-set-in #:shade-out #:shade-set-out
     #:shade-const #:shade-set-const #:shade-cc #:shade-set-cc #:shade-addr #:shade-set-addr
+    ;; the ISA in scope (isa.lisp) and register files (regs.lisp): docs/norm.md, topic 1
+    #:with-isa #:%isa #:*isa-context* #:isa-in-scope #:isa-key #:static-value
+    #:defregs #:reg #:reg0 #:set-reg #:set-reg-ext #:find-regs #:regs-file #:regs-files
+    #:regfile #:regfile-p #:rf-name #:rf-count #:rf-width #:rf-storage #:rf-zero #:rf-zero-reads
+    #:rf-slot #:rf-role #:rf-fields #:rf-doc
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))
