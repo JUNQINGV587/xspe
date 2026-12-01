@@ -14,10 +14,15 @@ Package `ISA.RV64`. This is the worked example of [docs/isa.md](../../../docs/is
   run-time encoders, plus isel tiles in `src/isel/rv64.lisp`. The identity
   pair `src/isel/rv64rv64.lisp` covers each guest instruction with host
   tiles and checks each covering on random inputs.
-* **Missing for a complete host:** a cost model (`cost/`), a recompiler
-  layer (`src/rec`) and pairs with the PS3's guests. `-DXSPE_HOST=rv64`
-  configures, warns about each of these, and does not build the emulator
-  binary.
+* **Prices:** no RISC-V core is measured in ucas, so RV64 has no cost
+  model of its own. `cost.lisp` prices each instruction with core's generic
+  CPU model (`src/core/cost/generic.lisp`, [docs/cost.md](../../../docs/cost.md))
+  by the operations its semantics perform: `add` is an `:alu`, `ld` a
+  `:load`, `bne` a `:branch`. Instruction selection does not use these yet:
+  its RV64 tiles still cost 1.
+* **Missing for a complete host:** a recompiler layer (`src/rec`) and
+  pairs with the PS3's guests. `-DXSPE_HOST=rv64` configures, warns about
+  each of these, and does not build the emulator binary.
 
 | File | What |
 |---|---|
@@ -30,6 +35,7 @@ Package `ISA.RV64`. This is the worked example of [docs/isa.md](../../../docs/is
 | `exec.lisp` | `rv64-execute`, `rv64-decode`, `rv64-fetch`, `rv64-step`, `rv64-run` |
 | `enc.lisp` | `(rv64-enc/<name> field...)` (fields MSB first), `rv64-emit32` |
 | `asm.lisp` | `rv64-assemble`, `rv64-load-program` (compile time) |
+| `cost.lisp` | `rv64-insn-cost`, `rv64-insn-cost-units`: an instruction's price under core's generic CPU model, by its semantics |
 
 Fields keep riscv-opcodes' names (`rd rs1 rs2 imm12 imm12hi imm12lo
 bimm12hi bimm12lo ...`).

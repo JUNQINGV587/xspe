@@ -17,3 +17,5 @@ if(XSPE_REGEN AND TARGET rvgen)
 endif()
 # the model and the extensions it gates
 xspe_eval_test(rv64_model ${XSPE_CORE} ${XSPE_RV64} ${rv64_t}/model.lisp)
+# its prices: core's generic CPU model, by what each instruction's semantics do
+xspe_eval_test(rv64_cost ${XSPE_CORE} ${XSPE_RV64} ${rv64_t}/cost.lisp)

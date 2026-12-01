@@ -1,0 +1,11 @@
+addi: alu lat 1.5 rtp 0.375 units 377
+add: alu lat 1.5 rtp 0.375 units 377
+sub: alu lat 1.5 rtp 0.375 units 377
+and: alu lat 1.5 rtp 0.375 units 377
+or: alu lat 1.5 rtp 0.375 units 377
+xor: alu lat 1.5 rtp 0.375 units 377
+sll: shift lat 1 rtp 0.5 units 501
+ld: load lat 4.5 rtp 0.33 units 334
+sd: store lat 1 rtp 0.5 units 501
+bne: branch lat 1 rtp 0.5 units 501
+[exit 0]

@@ -111,9 +111,13 @@ endforeach()
 # parts that need what is missing (the emulator binary) are left out, with
 # this list as the reason.
 set(XSPE_HOST_MISSING)
-file(GLOB xspe_host_costs ${CMAKE_CURRENT_LIST_DIR}/isa/${XSPE_HOST}/cost/*.lisp)
+# prices for its forms: models of its own (cost/<model>.lisp), or its forms
+# priced by core's generic CPU model (cost.lisp, as RV64 does)
+file(GLOB xspe_host_costs ${CMAKE_CURRENT_LIST_DIR}/isa/${XSPE_HOST}/cost/*.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/isa/${XSPE_HOST}/cost.lisp)
 if(NOT xspe_host_costs)
-    list(APPEND XSPE_HOST_MISSING "a cost model (src/isa/${XSPE_HOST}/cost/<model>.lisp, docs/cost.md)")
+    list(APPEND XSPE_HOST_MISSING
+        "a cost model (src/isa/${XSPE_HOST}/cost/<model>.lisp, or cost.lisp pricing its forms by core's generic model, docs/cost.md)")
 endif()
 # A machine whose guests the build runs in their interpreters only sets the
 # interp switch (XSPE_MACHINE_INTERP) in its machine.cmake (a new machine,

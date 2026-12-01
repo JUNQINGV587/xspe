@@ -32,6 +32,14 @@
 ;;;; entry: the model's machine cannot run it; so has a form that needs a CPUID
 ;;;; feature the model's :features (ucas's list for the core) lack, of those
 ;;;; ucas tracks (*X86-CPUID-FEATURES*: FMA on x86-64-v2, say).
+;;;;
+;;;; Under the generic CPU model (GENERIC-CPU, src/core/cost/generic.lisp:
+;;;; XSPE_COST_CPU=generic, or auto on a core cmake/hostcpu.cmake does not
+;;;; recognize) a form's class is priced as the kind of operation the model
+;;;; lists it under (its :kinds, generated with it from ucas's classes), at
+;;;; the form's width. That model knows no CPUID features: which forms the
+;;;; build may use is the build CPU's question (x86-form-host-p), not the
+;;;; model's.
 
 (in-package :isa.x86)
 
@@ -190,12 +198,23 @@
     (values (and class (x86-refine-class class f)) width)))
 
 (defun x86-form-runs-p (form model)
-  "does MODEL's core have the CPUID features FORM needs (of those ucas tracks)?"
-  (let ((features (getf (costm-props (find-cost-model model)) :features)))
-    (every (lambda (k)
-             (let ((name (cdr (assoc k *x86-cpuid-features*))))
-               (or (null name) (member name features :test #'string=))))
-           (x86f-cpuid form))))
+  "does MODEL's core have the CPUID features FORM needs (of those ucas tracks)?
+   Always, for a model that is not an x86 core's (GENERIC-CPU)"
+  (let ((m (find-cost-model model)))
+    (or (not (eq (costm-isa m) :x86))
+        (let ((features (getf (costm-props m) :features)))
+          (every (lambda (k)
+                   (let ((name (cdr (assoc k *x86-cpuid-features*))))
+                     (or (null name) (member name features :test #'string=))))
+                 (x86f-cpuid form))))))
+
+(defun x86-class-kind (class model)
+  "CLASS as MODEL prices it: itself for an x86 model, the kind that lists it
+   in a model of kinds (GENERIC-CPU's :kinds), or nil"
+  (let ((m (find-cost-model model)))
+    (if (eq (costm-isa m) :x86)
+        class
+        (car (find-if (lambda (row) (member class (cdr row))) (getf (costm-props m) :kinds))))))
 
 (defun x86-form-cost (form &optional (model *cost-cpu*))
   "-> the cost-entry of FORM (a form or its name) under MODEL, its class (nil:
@@ -204,8 +223,9 @@
   (let ((f (if (x86-form-p form) form (find-x86-form form))))
     (multiple-value-bind (class width) (x86-form-class f)
       (values (cond ((not (x86-form-runs-p f model)) nil)
-                    (class (cost-class-entry model class width))
-                    (t (cost-class-entry model *x86-unpriced-class*)))
+                    (class (let ((k (x86-class-kind class model)))
+                             (and k (cost-class-entry model k width))))
+                    (t (cost-class-entry model (x86-class-kind *x86-unpriced-class* model))))
               class width))))
 
 (defun x86-form-cost-units (form &optional (model *cost-cpu*))
