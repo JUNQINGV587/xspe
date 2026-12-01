@@ -21,6 +21,8 @@ guest address layout. Nothing here tests the machine at run time
 | `self.lisp` | SELF (fake SELF: decrypted dumps) and ELF headers, where a program header's bytes are in the file |
 | `module.lisp` | loading a module: segments (PT_LOAD, PT_SCE_RELRO), the dynamic section and dynamic library data copied after the image, TLS, process parameters, the module's import and export libraries |
 | `link.lisp` | the export table (library hash + NID), relocations (x86-64 psABI types incl. TLS), imports bound to a loaded module (LLE), the HLE (`hle-resolve`), or an unknown import's thunk; late modules (`link-module`) |
+| `cpu.lisp` | the x86 state, HLE thunks, calls into guest code, the main thread's stack and static TLS |
+| `hle/` (its own area) | the HLE: `defhle`, the NID dispatch (`define-orbis-dispatch`), the libraries; detachable: the loader, the CPU, the memory map and the GPU call only its hooks (`hle-resolve`, `hle-call`, `hle-name`, `orbis-exit-thunk`), which do nothing without it |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked |
 
 ## The loader

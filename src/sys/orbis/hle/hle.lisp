@@ -13,6 +13,9 @@
 ;;;; libraries under one NID (libkernel's pthread functions are libScePosix's
 ;;;; too) is found by its NID whatever the library.
 ;;;;
+;;;; This area is detachable (src/sys/orbis/hle/files.cmake): the loader
+;;;; and the CPU call its functions through hooks that do nothing without it.
+;;;;
 ;;;; The machine's last file calls (define-orbis-dispatch) when every
 ;;;; defhle is loaded: hle-resolve (NID -> index, for link.lisp), hle-call
 ;;;; (index -> run it), hle-name (index -> print its name), the call counts.
@@ -54,20 +57,11 @@
 
 ;;; ---- the dispatch, generated once every defhle is loaded -------------------------------------
 
-(declaim (type (simple-array u64 (4096)) *hle-calls*) (type u32 *hle-todo-calls* *hle-unknown-calls*))
+(declaim (type (simple-array u64 (4096)) *hle-calls*))
 (defparameter *hle-calls* (make-array 4096 :element-type 'u64 :initial-element 0))
-(defparameter *hle-todo-calls* 0)
-(defparameter *hle-unknown-calls* 0)
 (declaim (type u8 *hle-log*))
 (defparameter *hle-log* 0)       ; 1: every HLE call
 
-(declaim (notinline hle-call hle-name))
-(defun hle-call (cpu index)
-  (declare (type isa.x86:x86 cpu) (type u32 index) (ignorable cpu index))
-  nil)
-(defun hle-name (index)
-  (declare (type u32 index) (ignorable index))
-  nil)
 
 (defmacro define-orbis-dispatch ()
   (let ((defs (hle-def-list)))
@@ -112,3 +106,11 @@
                           (say 0 "calls " (udec n) ,(format nil " ~A::~A" (hd-lib d) (hd-name d))))))
                    defs)
          nil))))
+
+;; the executable's exit function (boot.lisp's hook)
+(defhle "kit" "_kit_exit" (code)
+  (say 1 "orbis: the program exited (" (udec code) ")")
+  (setq *cpu-stopped* 1 *exit-code* code)
+  0)
+
+(defun orbis-exit-thunk () (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_exit")))))

@@ -75,9 +75,10 @@
 ;;; and RSI at the exit function, those two words also pushed on its stack, as the kernel leaves
 ;;; them (RunMainEntry, src/core/linker.cpp).
 
-(defhle "kit" "_kit_exit" (code)
-  (say 1 "orbis: the program exited (" (udec code) ")")
-  (setq *cpu-stopped* 1 *exit-code* code)
+(declaim (notinline orbis-exit-thunk))
+(defun orbis-exit-thunk ()
+  "the address the executable's entry gets as its exit function: the HLE's (hle/hle.lisp defines it
+   again), 0 without one"
   0)
 
 (defun orbis-start ()
@@ -98,6 +99,6 @@
     (cpu-push (mem-read 64 (+ params 8) :le))
     (cpu-push (mem-read 64 params :le))
     (setf (gpr 7) params
-          (gpr 6) (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_exit"))))
+          (gpr 6) (orbis-exit-thunk)
           (isa.x86:x86-rip *cpu*) (aref *mod-entry* 0))
     (say 1 "orbis: entry " (hex (aref *mod-entry* 0) 8))))

@@ -25,6 +25,19 @@
 
 (in-package :sys.orbis)
 
+;; the HLE's hooks (hle/hle.lisp defines them again in hle mode): a call of an HLE thunk, a
+;; function's name; the counts of TODO and unknown calls
+(declaim (type u32 *hle-todo-calls* *hle-unknown-calls*))
+(defparameter *hle-todo-calls* 0)
+(defparameter *hle-unknown-calls* 0)
+(declaim (notinline hle-call hle-name))
+(defun hle-call (cpu index)
+  (declare (type isa.x86:x86 cpu) (type u32 index) (ignorable cpu index))
+  nil)
+(defun hle-name (index)
+  (declare (type u32 index) (ignorable index))
+  nil)
+
 (defconstant +cpu-go+ 0)
 (defconstant +cpu-returned+ 1)
 (defconstant +cpu-stop+ 2)
