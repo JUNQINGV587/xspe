@@ -73,6 +73,7 @@
     #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
     ;; CPU models (model.lisp): docs/norm.md, topic 9
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
+    #:build-case #:build-has #:build-value
     #:find-model #:isa-model #:model-prop #:model-features #:model-has-all #:family-models #:*models*
     ;; the IEEE 754 primitives on bit patterns (float.lisp, docs/float.md)
     #:fadd #:fsub #:fmul #:fdiv #:fsqrt #:ffma #:frem #:fround-int #:fmin #:fmax #:fminnum #:fmaxnum

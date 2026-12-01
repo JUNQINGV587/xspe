@@ -20,5 +20,14 @@
   (format t "mode ~A machine ~A~%" (build-value :mode :none) (build-value :machine :none)))
 (show-switches-2)
 
+;; from another package, as a machine's files use them (CORE exports them)
+(defpackage :core-build-test (:use :common-lisp :core))
+(in-package :core-build-test)
+(defun show-switches-3 ()
+  (format t "exported ~A ~A ~A~%" (build-has :hle) (build-case (:interp "interp") (t "neither"))
+          (build-value :machine :none)))
+(show-switches-3)
+(in-package :core)
+
 ;; the build model is not a CPU model: no ISA takes it
 (format t "isa model ~A~%" (isa-model 'build nil))
