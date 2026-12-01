@@ -31,7 +31,7 @@
 ;;;; Stop codes: +X86-OK+, +X86-FAULT+ (a form raised: X86-FAULT has the
 ;;;; kind), +X86-UNDECODED+ (no form has the bytes), +X86-UNREAD+ (the form's
 ;;;; Operation isn't read: no function; X86-LAST-FORM says which),
-;;;; +X86-HIREG+ (AH, CH, DH, BH: not modelled).
+;;;; +X86-HIREG+ (AH..BH and the same register otherwise in one instruction, MOVZX ESP, AH).
 
 (in-package :isa.x86)
 
@@ -225,13 +225,37 @@
        (defparameter *x86-byteroles* (make-array ,(length v) :element-type 'u8 :initial-contents ',v)))))
 (define-x86-byteroles)
 
-;; does form FORM name AH..BH: a byte register operand numbered 4-7 with no REX (Vol. 2A, 2.1.5)
-(defun x86-hireg-p (form d)
+;; which of form FORM's byte register operands are AH..BH: numbered 4-7 with no REX (Vol. 2A, 2.1.5,
+;; Table 2-2): bit 0 its ModRM.reg operand, bit 1 its r/m (or +r) operand
+(defun x86-hireg (form d)
   (declare (type (signed-byte 32) form) (type x86-dec d))
-  (let ((b (aref *x86-byteroles* form)))
-    (and (= (x86d-rex d) 0)
-         (or (and (logbitp 0 b) (>= (x86d-reg d) 4) (< (x86d-reg d) 8))
-             (and (logbitp 1 b) (= (x86d-mem d) 0) (>= (x86d-rm d) 4) (< (x86d-rm d) 8))))))
+  (let ((b (aref *x86-byteroles* form)) (h 0))
+    (declare (type u8 h))
+    (when (= (x86d-rex d) 0)
+      (when (and (logbitp 0 b) (>= (x86d-reg d) 4) (< (x86d-reg d) 8)) (setq h (logior h 1)))
+      (when (and (logbitp 1 b) (= (x86d-mem d) 0) (>= (x86d-rm d) 4) (< (x86d-rm d) 8)) (setq h (logior h 2))))
+    h))
+
+;; AH..BH (bits 15-8 of RAX..RBX) run as the byte registers of the same numbers (SPL..DIL, the low
+;; bytes of RSP..RDI): before the instruction, register N's low byte holds bits 15-8 of register
+;; N - 4; after it, a changed byte goes back there and register N is as it was. An instruction that
+;; names register N otherwise too (MOVZX ESP, AH) can't run so: X86-HI-CLASH
+(defun x86-hi-clash-p (hi r m memp)
+  (declare (type u8 hi r m memp))
+  (or (and (= hi 2) (= r m)) (and (= hi 1) (= memp 0) (= r m))))
+
+(defun x86-hi-in (cpu n)
+  (declare (type x86 cpu) (type u8 n))
+  (setf (aref (x86-gprs cpu) n) (dpb (ldb (byte 8 8) (aref (x86-gprs cpu) (- n 4))) (byte 8 0) (aref (x86-gprs cpu) n)))
+  nil)
+
+(defun x86-hi-out (cpu n saved)
+  (declare (type x86 cpu) (type u8 n) (type u64 saved))
+  (let ((b (ldb (byte 8 0) (aref (x86-gprs cpu) n))))
+    (setf (aref (x86-gprs cpu) n) saved)
+    (unless (= b (ldb (byte 8 8) (aref (x86-gprs cpu) (- n 4))))
+      (setf (aref (x86-gprs cpu) (- n 4)) (dpb b (byte 8 8) (aref (x86-gprs cpu) (- n 4))))))
+  nil)
 
 (defun x86-fetch (pc)
   "the cache slot holding the decoded instruction at PC (decoded now if it isn't there); its form < 0
@@ -248,7 +272,7 @@
                 (aref *xc-scale* i) (x86d-scale d) (aref *xc-disp* i) (x86d-disp d) (aref *xc-imm* i) (x86d-imm d)
                 (aref *xc-len* i) (x86d-len d) (aref *xc-seg* i) (x86d-seg d) (aref *xc-rep* i) (x86d-rep d)
                 (aref *xc-asize* i) (x86d-asize d)
-                (aref *xc-hi* i) (if (x86-hireg-p f d) 1 0)))))
+                (aref *xc-hi* i) (x86-hireg f d)))))
     i))
 
 ;;; ---- the executor ------------------------------------------------------------------------
@@ -369,11 +393,17 @@
   (let* ((pc (x86-rip cpu)) (i (x86-fetch pc)) (form (aref *xc-form* i)))
     (setq *x86-last-form* form)
     (cond ((< form 0) +x86-undecoded+)
-          ((= (aref *xc-hi* i) 1) +x86-hireg+)
+          ((and (/= (aref *xc-hi* i) 0)
+                (x86-hi-clash-p (aref *xc-hi* i) (aref *xc-reg* i) (aref *xc-rm* i) (aref *xc-mem* i)))
+           +x86-hireg+)
           (t
            (setf (x86-nrip cpu) (wrap 64 (+ pc (aref *xc-len* i))) (x86-fault cpu) 0)
            (let* ((memp (aref *xc-mem* i)) (ea (if (= memp 1) (x86-ea cpu i) 0)) (e (aref *x86-enc* form))
-                  (ok t))
+                  (ok t) (hi (aref *xc-hi* i)) (r (aref *xc-reg* i)) (m (aref *xc-rm* i))
+                  (sr (aref (x86-gprs cpu) r)) (sm (aref (x86-gprs cpu) m)))
+             (declare (type u8 hi r m) (type u64 sr sm))
+             (when (logbitp 0 hi) (x86-hi-in cpu r))
+             (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (x86-hi-in cpu m))
              (if (and (/= (aref *xc-rep* i) 0) (x86-string-opc-p e))
                  ;; REP/REPE/REPNE ([SDM] "REP/REPE/REPZ/REPNE/REPNZ", Operation)
                  (loop while (and ok (/= (aref (x86-gprs cpu) 1) 0) (= (x86-fault cpu) 0))
@@ -385,6 +415,8 @@
                             (return)))
                  (setq ok (x86-execute cpu form (aref *xc-reg* i) (aref *xc-rm* i) (aref *xc-vvvv* i)
                                        memp ea (aref *xc-imm* i))))
+             (when (logbitp 0 hi) (x86-hi-out cpu r sr))
+             (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (x86-hi-out cpu m sm))
              (cond ((not ok) +x86-unread+)
                    ((/= (x86-fault cpu) 0) +x86-fault+)
                    (t (setf (x86-rip cpu) (x86-nrip cpu)) +x86-ok+)))))))
