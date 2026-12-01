@@ -67,5 +67,8 @@
     #:avgr #:absdiff #:cls #:bitrev #:mulh
     ;; memory and byte order (mem.lisp): docs/norm.md, topic 8
     #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
+    ;; CPU models (model.lisp): docs/norm.md, topic 9
+    #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
+    #:find-model #:isa-model #:model-prop #:model-features #:model-has-all #:family-models #:*models*
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

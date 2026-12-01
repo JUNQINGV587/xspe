@@ -11,6 +11,9 @@
 ;;;; fixed bits, . or - a bit that is not decoded, name:width a field. The
 ;;;; widths must add up to the ISA's width.
 ;;;;
+;;;; Options: (:asm ...), (:doc "..."), and (:feature f...): the instruction
+;;;; exists only when the ISA's model (model.lisp) has every feature listed.
+;;;;
 ;;;; The body is the instruction's semantics in the static runtime subset (see
 ;;;; docs/lisp.md). It is the body of a function (ISA/NAME cpu insn) in which
 ;;;; CPU is the machine state (of the ISA's :state type), INSN the instruction
@@ -202,12 +205,16 @@
      ',name))
 
 (defmacro definsn (isa name encoding &rest options-and-body)
-  (let ((asm nil) (doc nil) (body options-and-body))
+  (let ((asm nil) (doc nil) (features nil) (body options-and-body))
     (loop while (and (consp (car body)) (keywordp (caar body)))
           do (let ((opt (pop body)))
                (ecase (car opt)
                  (:asm (setq asm (cdr opt)))
-                 (:doc (setq doc (cadr opt))))))
+                 (:doc (setq doc (cadr opt)))
+                 ;; the instruction exists only when the ISA's model has these (model.lisp)
+                 (:feature (setq features (append features (cdr opt)))))))
+    (when (and features (not (model-has-all (isa-model isa) features)))
+      (return-from definsn `',name))
     (let* ((info (find-isa isa))
            (fields (nth-value 2 (parse-encoding encoding (isa-width info))))
            (fn (insn-fn-name isa name)))

@@ -27,6 +27,9 @@
   (host-write-hex (nrm-flags cpu) 8)
   (host-write-string " badaddr ")
   (host-write-hex (nrm-badaddr cpu) 8)
+  (host-newline)
+  (host-write-string "xr")
+  (dotimes (i 2) (host-write-string " ") (host-write-hex (aref (nrm-xr cpu) i) 16))
   (host-newline))
 
 ;; values of the core forms, as run-time values (each its own line)

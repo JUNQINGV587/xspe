@@ -87,11 +87,21 @@
 (show '(mem-read 32 a :be))
 (show '(ea x))
 
+(format t "~&-- topic 9: models~%")
+(show '(model-value :xw))
+(show '(feature-case (:slow 1) (:mul 2) (t 3)))
+(show '(model-has :slow))
+(show '(set-reg-ext xr n 16 v :sign))
+(format t "model ~S features ~S; slow defined ~S; cost and CPU models of nrm ~S~%"
+        (isa-model 'nrm) (model-features (isa-model 'nrm)) (and (find 'slow (isa-insns (find-isa 'nrm)) :key #'insn-name) t)
+        (family-models 'nrm))
+
 (defun nrm-dump (cpu)
   (format t "gpr ~{~8,'0X~^ ~}~%" (coerce (nrm-gpr cpu) 'list))
   (format t "wide ~{~16,'0X~^ ~}~%" (coerce (nrm-wide cpu) 'list))
   (format t "vi ~{~4,'0X~^ ~} acc ~8,'0X~%" (coerce (nrm-vi cpu) 'list) (nrm-acc cpu))
-  (format t "flags ~8,'0X badaddr ~8,'0X~%" (nrm-flags cpu) (nrm-badaddr cpu)))
+  (format t "flags ~8,'0X badaddr ~8,'0X~%" (nrm-flags cpu) (nrm-badaddr cpu))
+  (format t "xr ~{~16,'0X~^ ~}~%" (coerce (nrm-xr cpu) 'list)))
 
 (let ((cpu (make-nrm)))
   ;; step by pc: the fall-through, the instruction, the chain forward (an

@@ -1,5 +1,5 @@
 -- topic 1: register files
-files (GPR WIDE VI ACC FLAGS)
+files (GPR WIDE VI ACC XR FLAGS)
 (REG GPR N)
   => (AREF (NRM-GPR CPU) N)
 (REG VI N)
@@ -76,14 +76,26 @@ undefined 0
   => (HOST-MEM-READ32 (LDB (BYTE 32 0) A))
 (EA X)
   => (WRAP 16 X)
+-- topic 9: models
+(MODEL-VALUE :XW)
+  => 32
+(FEATURE-CASE (:SLOW 1) (:MUL 2) (T 3))
+  => (PROGN 2)
+(MODEL-HAS :SLOW)
+  => NIL
+(SET-REG-EXT XR N 16 V :SIGN)
+  => (SET-REG XR N (WRAP 32 (SEXT 16 V)))
+model NRM-A features (:FAST :MUL); slow defined NIL; cost and CPU models of nrm (NRM-A)
 exception 2 at 34
 exception 3 at 37
 exception 5 at 38
 exception 1 at 39
 exception 4 at 64
-steps 71 pc 65 undefined 1
-gpr 00000000 007FFF02 91800034 91800034 34008091 00000034 00000033 00000007
+exception 1 at 68
+steps 75 pc 69 undefined 1
+gpr 00000000 007FFF02 91800034 91800034 00000020 0000007A 00000033 00000007
 wide 0000000000000000 FFFFFFFFFF800000 00000000FF800000 FFFFFFFFFF80012C
 vi 012C 012C 0000 0000 acc 0000032B
 flags 3A000002 badaddr 007FFF02
+xr 0000000000000000 0000000091800034
 [exit 0]

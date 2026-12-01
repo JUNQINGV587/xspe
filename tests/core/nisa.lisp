@@ -18,9 +18,14 @@
   (pc 0 :type (unsigned-byte 16))
   (npc 1 :type (unsigned-byte 16))
   (nnpc 2 :type (unsigned-byte 16))
-  (taken 0 :type (unsigned-byte 1)))
+  (taken 0 :type (unsigned-byte 1))
+  (xr (make-array 2 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (2))))
 
 (defisa nrm :width 16 :endian :big :state nrm)
+
+;;; topic 9: the ISA's model: features and properties, resolved at transpile time
+(defmodel nrm-a :family nrm :isa nrm :doc "the test ISA's model" :features (:fast :mul) :xw 32)
 
 ;;; topic 1: register files
 (defregs nrm
@@ -28,6 +33,8 @@
   (wide :count 4 :width 64)
   (vi :count 4 :width 16 :zero-reads 0)           ; vi0 reads 0 whatever it holds
   (acc :width 32)
+  ;; a width the model gives: 32 bits held in 64-bit slots
+  (xr :count 2 :width (model-value :xw) :storage 64)
   ;; topic 2: a flags register, fields at their positions; CRF two 4-bit
   ;; fields from the most significant, as PowerPC's CR
   (flags :width 32 :role :flags
@@ -107,7 +114,12 @@
         (nrm-enc 'ldbe :rd 4 :ra 1)                 ; #x34008091
         (nrm-enc 'ldb :rd 5 :ra 1)                  ; #x34: the low byte first
         (nrm-enc 'addi :rd 1 :imm 2)
-        (nrm-enc 'ldw :rd 6 :ra 1)))                ; misaligned: an address error
+        (nrm-enc 'ldw :rd 6 :ra 1)                  ; misaligned: an address error
+        ;; topic 9
+        (nrm-enc 'fast :rd 4)                       ; r4 <- 32
+        (nrm-enc 'which :rd 5)                      ; r5 <- 2 + 20 + 100
+        (nrm-enc 'sxx :rd 1 :ra 2)                  ; xr1 <- #x91800034 (32 bits: no extension)
+        (ldb (byte 16 0) (logior #xD000 (ash 6 9) 1))))  ; slow's word: illegal in this model
 
 ;;; topic 6: an undefined flag, and a value the model chooses
 (definsn nrm undv "1011 000000000000" (set-reg-field flags v (undefined 1)))
@@ -124,6 +136,18 @@
 (definsn nrm stw "1100 ... ra:3 rb:3 001" (set-mem 32 (reg gpr ra) (reg gpr rb)))
 (definsn nrm ldbe "1100 rd:3 ra:3 ... 010" (set-reg gpr rd (mem-read 32 (ea (reg gpr ra)) :be)))
 (definsn nrm ldb "1100 rd:3 ra:3 ... 011" (set-reg gpr rd (mem 8 (reg gpr ra))))
+
+;;; topic 9: instructions and values by the model
+(definsn nrm fast "1101 rd:3 000000000" (:feature :fast)
+  (set-reg gpr rd (model-value :xw)))
+(definsn nrm slow "1101 rd:3 000000001" (:feature :slow)   ; the model lacks :slow: no instruction
+  (set-reg gpr rd 1))
+(definsn nrm which "1101 rd:3 000000010"
+  (set-reg gpr rd (+ (feature-case (:slow 1) (:mul 2) (t 3))
+                     (model-case (:other 10) (:nrm-a 20) (t 30))
+                     (if (model-has :fast) 100 0))))
+;; a 32-bit result sign-extended into the model's width (32 here: a plain write)
+(definsn nrm sxx "1101 rd:3 ra:3 ... 011" (set-reg-ext xr (wrap 1 rd) 32 (reg gpr ra) :sign))
 
 ;;; topic 2: flags as registers
 (definsn nrm adds "0100 rd:3 ra:3 rb:3 000"
