@@ -70,5 +70,11 @@
     ;; CPU models (model.lisp): docs/norm.md, topic 9
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
     #:find-model #:isa-model #:model-prop #:model-features #:model-has-all #:family-models #:*models*
+    ;; the IEEE 754 primitives on bit patterns (float.lisp, docs/float.md)
+    #:fadd #:fsub #:fmul #:fdiv #:fsqrt #:ffma #:frem #:fround-int #:fmin #:fmax #:fminnum #:fmaxnum
+    #:fcvt #:fcvt-to-int #:int-to-f #:feq #:flt #:fle #:funord #:fcmp-signals #:fneg #:fabs #:fcopysign
+    #:fnan-p #:fsnan-p #:finf-p #:fzero-p #:fsubnormal-p #:fsign #:fquiet #:fdefault-nan #:fflags
+    #:fdaz #:fftz #:+fflag-invalid+ #:+fflag-divzero+ #:+fflag-overflow+ #:+fflag-underflow+
+    #:+fflag-inexact+ #:*float-formats* #:*rounding-modes*
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

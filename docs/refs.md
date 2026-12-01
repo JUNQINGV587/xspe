@@ -69,8 +69,13 @@ they belong to.
   transfer functions of src/core/shade.lisp and the PKG/UPG and texture sRGB
   conversions in src/isel/rsxspvt.lisp.
 - **[IEEE754]** IEEE. *IEEE Standard for Floating-Point Arithmetic*, IEEE Std
-  754-2019. doi:10.1109/IEEESTD.2019.8766229. Rounding, NaNs, denormals
-  (src/core/float.lisp).
+  754-2019. doi:10.1109/IEEESTD.2019.8766229. The IEEE primitives every float
+  semantics is written with (src/core/float.lisp, docs/float.md): the
+  operations (5.3-5.7), rounding (4.3), NaNs (6.2), exceptions and tininess
+  (7), minimum/maximum (9.6).
+- **[IEEE754R08]** IEEE. *IEEE Standard for Floating-Point Arithmetic*, IEEE
+  Std 754-2008. doi:10.1109/IEEESTD.2008.4610935. minNum and maxNum (5.3.1),
+  the primitives `fminnum`/`fmaxnum` (src/core/float.lisp).
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 
