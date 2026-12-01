@@ -44,8 +44,8 @@
 
 ;; single-precision flags of slice k: the low bits of word k
 (defconstant +s-ovf+ 4) (defconstant +s-unf+ 2) (defconstant +s-diff+ 1)
-;; DBZ of slice k: word 3, bit 116 + k (MSB-0)
-(defmacro set-dbz (k) `(fpscr-set 3 (ash 1 (- 11 ,k))))
+;; or a vector of flags into the FPSCR, word for word
+(defmacro fpscr-or (bits) `(setf (spu-fpscr cpu) (logior (spu-fpscr cpu) ,bits)))
 ;; double-precision flags of slice i: word 1 + i, bits 50:55 (MSB-0) of slice 0
 (defconstant +d-ovf+ #x2000) (defconstant +d-unf+ #x1000) (defconstant +d-inx+ #x800)
 (defconstant +d-inv+ #x400) (defconstant +d-nan+ #x200) (defconstant +d-denorm+ #x100)
@@ -73,73 +73,85 @@
 (defmacro spu-sdiff-p (x)
   `(let ((e (bit-field ,x 23 8))) (or (= e 255) (and (= e 0) (/= (bit-field ,x 0 23) 0)))))
 
-;; the double d (finite), the result of an operation rounded toward zero
-;; (inexact 1 when it was not exact), as an SPU single: truncated, below
-;; Smin +0, above Smax Smax with its sign. Flags of slice k: OVF when the
-;; exact result exceeds Smax, UNF when it is nonzero below Smin, DIFF for
-;; those and for a result with exponent 255 (9.1, p. 196). flags 0: none
-;; (frest, frsqest)
-(defun spu-narrow (cpu k d inexact flags)
-  (declare (type spu cpu) (type (unsigned-byte 2) k) (type (unsigned-byte 64) d)
-           (type (unsigned-byte 1) inexact flags))
+;; the double d (finite), the result of an operation rounded toward zero,
+;; as an SPU single: truncated, below Smin +0, above Smax Smax with its sign
+(defun spu-narrow (d)
+  (declare (type (unsigned-byte 64) d))
   (let ((m (fabs :f64 d)) (s (ash (fsign :f64 d) 31)))
+    (cond ((or (fzero-p :f64 m) (= (flt :f64 m +smin-d+) 1)) 0)
+          ((= (flt :f64 +smax-d+ m) 1) (logior s #x7FFFFFFF))
+          (t (logior s (ash (- (bit-field d 52 11) 896) 23) (bit-field d 29 23))))))
+
+;; the slice's flags of that narrowing (inexact 1 when d was not exact):
+;; OVF when the exact result exceeds Smax, UNF when it is nonzero below
+;; Smin, DIFF with them and for a result with exponent 255 (9.1, p. 196)
+(defun spu-narrow-flags (d inexact)
+  (declare (type (unsigned-byte 64) d) (type (unsigned-byte 1) inexact))
+  (let ((m (fabs :f64 d)))
     (cond ((fzero-p :f64 m) 0)
-          ((= (flt :f64 m +smin-d+) 1)
-           (when (= flags 1) (fpscr-set k (logior +s-unf+ +s-diff+)))
-           0)
-          ((or (= (flt :f64 +smax-d+ m) 1) (and (= m +smax-d+) (= inexact 1)))
-           (when (= flags 1) (fpscr-set k (logior +s-ovf+ +s-diff+)))
-           (logior s #x7FFFFFFF))
-          (t (let ((r (logior s (ash (- (bit-field d 52 11) 896) 23) (bit-field d 29 23))))
-               (when (and (= flags 1) (= (bit-field r 23 8) 255)) (fpscr-set k +s-diff+))
-               r)))))
+          ((= (flt :f64 m +smin-d+) 1) (logior +s-unf+ +s-diff+))
+          ((or (= (flt :f64 +smax-d+ m) 1) (and (= m +smax-d+) (= inexact 1))) (logior +s-ovf+ +s-diff+))
+          ((= (bit-field (spu-narrow d) 23 8) 255) +s-diff+)
+          (t 0))))
 
-;; lanes of (op :f64 :rtz x...) on the widened operands, narrowed, with the
-;; flags of Table 9-2; neg lists the operands (by position) negated first
-(defmacro spu-sp (op ras &optional neg)
-  (let ((vs (loop for r in ras collect (gensym "X")))
-        (ws (loop for r in ras collect (gensym "W"))))
-    `(let (,@(mapcar (lambda (v r) `(,v (gpr ,r))) vs ras))
-       (vlanes 32 (k)
-         (let* (,@(mapcar (lambda (w v) `(,w (lane 32 ,v k))) ws vs)
-                ,@(loop for w in ws for i from 0
-                        collect `(,w (let ((x (spu-wide ,w))) ,(if (member i neg) '(fneg :f64 x) 'x)))))
-           (when (or ,@(mapcar (lambda (v) `(spu-sdiff-p (lane 32 ,v k))) vs))
-             (fpscr-set k +s-diff+))
-           (spu-narrow cpu k (,op :f64 :rtz ,@ws)
-                       (b2i (/= (logand (fflags ,op :f64 :rtz ,@ws) +fflag-inexact+) 0)) 1))))))
+;; one lane of an extended-range operation: (op :f64 :rtz x...) on the
+;; widened lanes (those at the positions in neg negated), narrowed
+(defmacro spu-sp (op neg &rest xs)
+  `(spu-narrow (,op :f64 :rtz ,@(loop for x in xs for i from 0
+                                      collect (if (member i neg) `(fneg :f64 (spu-wide ,x)) `(spu-wide ,x))))))
 
-(defspu fa :rr #x2c4 (rt ra rb) (setf (gpr rt) (spu-sp fadd (ra rb))))
-(defspu fs :rr #x2c5 (rt ra rb) (setf (gpr rt) (spu-sp fsub (ra rb))))
-(defspu fm :rr #x2c6 (rt ra rb) (setf (gpr rt) (spu-sp fmul (ra rb))))
+;; its flags (Table 9-2): DIFF for an operand with exponent 255 or a
+;; denormal, then the narrowing's
+(defmacro spu-sp-flags (op neg &rest xs)
+  (let ((ws (loop for x in xs for i from 0
+                  collect (if (member i neg) `(fneg :f64 (spu-wide ,x)) `(spu-wide ,x)))))
+    `(logior (if (or ,@(mapcar (lambda (x) `(spu-sdiff-p ,x)) xs)) +s-diff+ 0)
+             (spu-narrow-flags (,op :f64 :rtz ,@ws)
+                               (b2i (/= (logand (fflags ,op :f64 :rtz ,@ws) +fflag-inexact+) 0))))))
+
+;; an extended-range instruction: the FPSCR's slice flags (lane k of the
+;; flags vector is FPSCR word k's low bits), then rt as a lane map of the
+;; registers ras. The flags come first: rt may be one of ras
+(defmacro spu-sp-insn (op ras &optional neg)
+  (let ((xs (loop for r in ras collect (gensym "X"))) (regs (mapcar (lambda (r) `(gpr ,r)) ras)))
+    `(progn
+       (fpscr-or (vmap 32 (lambda ,xs (spu-sp-flags ,op ,neg ,@xs)) ,@regs))
+       (setf (gpr rt) (vmap 32 (lambda ,xs (spu-sp ,op ,neg ,@xs)) ,@regs)))))
+
+(defspu fa :rr #x2c4 (rt ra rb) (spu-sp-insn fadd (ra rb)))
+(defspu fs :rr #x2c5 (rt ra rb) (spu-sp-insn fsub (ra rb)))
+(defspu fm :rr #x2c6 (rt ra rb) (spu-sp-insn fmul (ra rb)))
 ;; fused: ra * rb + rc, ra * rb - rc, rc - ra * rb, each with one truncation
-(defspu fma :rrr #xe (rt ra rb rc) (setf (gpr rt) (spu-sp ffma (ra rb rc))))
-(defspu fms :rrr #xf (rt ra rb rc) (setf (gpr rt) (spu-sp ffma (ra rb rc) (2))))
-(defspu fnms :rrr #xd (rt ra rb rc) (setf (gpr rt) (spu-sp ffma (ra rb rc) (0))))
+(defspu fma :rrr #xe (rt ra rb rc) (spu-sp-insn ffma (ra rb rc)))
+(defspu fms :rrr #xf (rt ra rb rc) (spu-sp-insn ffma (ra rb rc) (2)))
+(defspu fnms :rrr #xd (rt ra rb rc) (spu-sp-insn ffma (ra rb rc) (0)))
 
 ;; the estimates. TODO: the hardware's base and step (p. 214-217); these are
 ;; 1/x truncated and 1/sqrt|x| to double precision, then truncated, which fi
-;; passes through. A
-;; zero exponent gives Smax (of x's sign for frest, positive for frsqest) and
-;; DBZ (9.1, p. 196)
+;; passes through. A zero exponent gives Smax (of x's sign for frest,
+;; positive for frsqest) and DBZ (9.1, p. 196).
+
+;; the DBZ flags of the lanes of v with a zero exponent: slice k's is FPSCR
+;; bit 116 + k (MSB-0), in word 3
+(defmacro dbz-bits (v)
+  `(let ((v ,v))
+     (logior ,@(loop for k below 4
+                     collect `(if (= (bit-field (lane 32 v ,k) 23 8) 0) ,(ash 1 (- 11 k)) 0)))))
 (defspu frest :rr #x1b8 (rt ra)
-  (setf (gpr rt)
-        (let ((v (gpr ra)))
-          (vlanes 32 (k)
-            (let ((x (lane 32 v k)))
-              (if (= (bit-field x 23 8) 0)
-                  (progn (set-dbz k) (logior (ash (bit-at x 31) 31) #x7FFFFFFF))
-                  (spu-narrow cpu k (fdiv :f64 :rtz #x3FF0000000000000 (spu-wide x)) 0 0)))))))
+  (fpscr-or (dbz-bits (gpr ra)))
+  (setf (gpr rt) (vmap 32 (lambda (x)
+                            (if (= (bit-field x 23 8) 0)
+                                (logior (ash (bit-at x 31) 31) #x7FFFFFFF)
+                                (spu-narrow (fdiv :f64 :rtz #x3FF0000000000000 (spu-wide x)))))
+                       (gpr ra))))
 (defspu frsqest :rr #x1b9 (rt ra)
-  (setf (gpr rt)
-        (let ((v (gpr ra)))
-          (vlanes 32 (k)
-            (let ((x (lane 32 v k)))
-              (if (= (bit-field x 23 8) 0)
-                  (progn (set-dbz k) #x7FFFFFFF)
-                  (spu-narrow cpu k (fdiv :f64 :rtz #x3FF0000000000000
-                                          (fsqrt :f64 :rne (fabs :f64 (spu-wide x))))
-                              0 0)))))))
+  (fpscr-or (dbz-bits (gpr ra)))
+  (setf (gpr rt) (vmap 32 (lambda (x)
+                            (if (= (bit-field x 23 8) 0)
+                                #x7FFFFFFF
+                                (spu-narrow (fdiv :f64 :rtz #x3FF0000000000000
+                                                  (fsqrt :f64 :rne (fabs :f64 (spu-wide x)))))))
+                       (gpr ra))))
 ;; interpolate: rb is the estimate of frest/frsqest for ra. Those return the
 ;; full-precision result for now, so fi passes it through (TODO with them).
 (defspu fi :rr #x3d4 (rt ra rb)
@@ -172,19 +184,23 @@
 (defmacro spu-f2i (x scale lo hi)
   `(wrap 32 (fcvt-to-int :f64 :rtz (fmul :f64 :rne (spu-wide ,x) (f64-pow2 ,scale)) ,lo ,hi)))
 
-;; the 32-bit integer v divided by 2^scale as an SPU single, slice k: both
-;; steps exact in double precision, then narrowed (OVF UNF DIFF)
+;; the 32-bit integer v divided by 2^scale as a double: both steps exact
 (defmacro spu-i2f (v scale)
-  `(spu-narrow cpu k (fmul :f64 :rne (int-to-f :f64 :rne ,v) (f64-pow2 (- ,scale))) 0 1))
+  `(fmul :f64 :rne (int-to-f :f64 :rne ,v) (f64-pow2 (- ,scale))))
+;; csflt/cuflt: the slice flags of the narrowing (OVF UNF DIFF; exact
+;; before it), then rt as a lane map
+(defmacro spu-i2f-insn (signed)
+  (let ((v (if signed '(sext 32 x) 'x)))
+    `(progn
+       (fpscr-or (vmap 32 (lambda (x) (spu-narrow-flags (spu-i2f ,v (- 155 i8)) 0)) (gpr ra)))
+       (setf (gpr rt) (vmap 32 (lambda (x) (spu-narrow (spu-i2f ,v (- 155 i8)))) (gpr ra))))))
 
 (defspu cflts :ri8 #x1d8 (rt ra (rsub 173 i8))
   (setf (gpr rt) (vmap 32 (lambda (x) (spu-f2i x (- 173 i8) #x-80000000 #x7FFFFFFF)) (gpr ra))))
 (defspu cfltu :ri8 #x1d9 (rt ra (rsub 173 i8))
   (setf (gpr rt) (vmap 32 (lambda (x) (spu-f2i x (- 173 i8) 0 #xFFFFFFFF)) (gpr ra))))
-(defspu csflt :ri8 #x1da (rt ra (rsub 155 i8))
-  (setf (gpr rt) (let ((v (gpr ra))) (vlanes 32 (k) (spu-i2f (sext 32 (lane 32 v k)) (- 155 i8))))))
-(defspu cuflt :ri8 #x1db (rt ra (rsub 155 i8))
-  (setf (gpr rt) (let ((v (gpr ra))) (vlanes 32 (k) (spu-i2f (lane 32 v k) (- 155 i8))))))
+(defspu csflt :ri8 #x1da (rt ra (rsub 155 i8)) (spu-i2f-insn t))
+(defspu cuflt :ri8 #x1db (rt ra (rsub 155 i8)) (spu-i2f-insn nil))
 
 ;;; ---- double precision ----------------------------------------------------------
 
