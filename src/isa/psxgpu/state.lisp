@@ -146,3 +146,20 @@
       (dotimes (i w)
         (setq hash (wrap 64 (* (logxor hash (vram-ref gpu (+ x i) (+ y j))) #x100000001B3)))))
     hash))
+
+;;; ---- what a presenter is told ------------------------------------------------------------------
+;;; A machine defines these again to keep a presenter's copy of VRAM (src/sys/ps1/show.lisp):
+;;; a primitive the abstract state holds was drawn; VRAM's rectangle changed otherwise (a fill,
+;;; a copy, a transfer from the CPU: X, Y may wrap, W and H at most 1024 and 512).
+
+(declaim (notinline gpu-drawn gpu-written))
+
+(defun gpu-drawn (gpu)
+  "a primitive was drawn: (gpu-gfx gpu) holds it"
+  (declare (type gpu gpu) (ignorable gpu))
+  nil)
+
+(defun gpu-written (gpu x y w h)
+  "VRAM's rectangle (X, Y, W, H) was written other than by drawing"
+  (declare (type gpu gpu) (type u32 x y w h) (ignorable gpu x y w h))
+  nil)

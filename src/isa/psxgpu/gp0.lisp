@@ -77,7 +77,7 @@
 
 (defun gpu-init-gfx (gpu)
   "what the abstract state holds of the PS1 GPU whatever its commands: the target (VRAM, 1024 x
-   512 A1B5G5R5 at 0, linear), integer coordinates, the dither matrix ([PSXSPX] \"Dithering\":
+   512 A1B5G5R5 at 0, linear), integer coordinates and its rasterization rules, the dither matrix ([PSXSPX] \"Dithering\":
    -4 +0 -3 +1 / +2 -2 +3 -1 / -3 +1 -4 +0 / +3 -1 +2 -2), the mask bit's test value"
   (declare (type gpu gpu))
   (let ((gfx (gpu-gfx gpu)))
@@ -86,7 +86,7 @@
           (gs attachment 0 layout) (gfx-code texture-layout linear)
           (gs pass width) 1024 (gs pass height) 512
           (gs coordinates xy-fraction) 0 (gs coordinates uv-fraction) 0 (gs coordinates perspective) 0
-          (gs mask-bit pass) 0)
+          (gs raster rules) (gfx-code raster-rules psx-spans) (gs mask-bit pass) 0)
     (dotimes (y 4)
       (dotimes (x 4)
         (setf (gs dither-matrix (+ x (* 4 y)) value) (gpu-dither x y))))
@@ -109,6 +109,7 @@
                                   (gfx-code combine-select all))
           (gs raster dither) (if (and (= (bit-at (gpu-stat gpu) 9) 1) (= dither 1)) 1 0))
     (gfx-draw gfx (gfx-code draw-kind direct) n 1 0 0 0)
+    (gpu-drawn gpu)
     nil))
 
 (defun gpu-set-clut (gpu clut)
@@ -314,7 +315,8 @@
        (when (< (gpu-xfer-i gpu) (gpu-xfer-n gpu))
          (gpu-upload-pixel gpu (ldb (byte 16 16) w)))
        (when (>= (gpu-xfer-i gpu) (gpu-xfer-n gpu))
-         (setf (gpu-mode gpu) 0)))
+         (setf (gpu-mode gpu) 0)
+         (gpu-written gpu (gpu-xfer-x gpu) (gpu-xfer-y gpu) (gpu-xfer-w gpu) (gpu-xfer-h gpu))))
     (1 (gpu-polyline-word gpu w))
     (t (let ((n (gpu-count gpu)))
          (when (= n 0)

@@ -358,6 +358,7 @@
       (dotimes (i ww)
         (vram-set gpu (+ x0 i) (+ y0 j) p)))
     (setf (gpu-pixels gpu) (wrap 64 (+ (gpu-pixels gpu) (* ww hh))))
+    (gpu-written gpu x0 y0 ww hh)
     nil))
 
 (defun raster-copy (gpu sx sy dx dy w h)
@@ -372,4 +373,5 @@
         (let ((p (vram-ref gpu (+ sx i) (+ sy j))))
           (unless (and (= check 1) (logbitp 15 (vram-ref gpu (+ dx i) (+ dy j))))
             (vram-set gpu (+ dx i) (+ dy j) (logior p mask-or))))))
+    (gpu-written gpu dx dy ww hh)
     nil))

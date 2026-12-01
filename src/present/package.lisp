@@ -16,6 +16,10 @@
     ;; pictures a machine makes itself (picture.lisp)
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     #:present-shot
+    ;; a rasterizer's primitives drawn exactly by compute shaders (raster.lisp, sx.lisp)
+    #:present-flush #:present-raster-open #:present-raster-draw #:present-raster-upload-begin
+    #:present-raster-upload #:present-raster-show #:present-raster-read #:*raster* #:rs-open #:rs-draws
+    #:rs-skipped #:rs-dispatches
     ;; the device layer (hosts.lisp), declared once for every machine
     #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-poll
     #:host-vkp-image #:host-vkp-image-view #:host-vkp-upload-buffer #:host-vkp-upload-size
@@ -23,4 +27,6 @@
     #:host-vkp-frame-end #:host-vkp-pixel #:host-vkp-dump #:host-vkp-texture #:host-vkp-image-free
     #:host-vkp-image-handle #:host-vkp-image-use #:host-vkp-texture-copy #:host-vkp-put-guest
     #:host-vkp-read-image #:host-vkp-wait #:host-vkp-get-guest #:host-vkp-get #:host-vkp-bind-programs
-    #:host-vkp-shade-debug #:*present-trace*))
+    #:host-vkp-shade-debug #:host-vkp-flush #:host-vkp-raster-open #:host-vkp-raster-pipeline
+    #:host-vkp-raster-dispatch #:host-vkp-raster-upload #:host-vkp-raster-read #:host-vkp-raster-output
+    #:*present-trace*))

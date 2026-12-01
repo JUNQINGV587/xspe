@@ -185,6 +185,11 @@
   region-clamp region-repeat)                           ; the GS's CLAMP, the PS1's texture window: see sampler
 (defgfxenum filter nearest linear convolution)          ; convolution: the RSX's quincunx/gaussian
 (defgfxenum mipmap-mode nearest linear none)            ; none: level 0 only (RSX, GL's non-mip filters)
+;; how primitives cover pixels and attributes interpolate: Vulkan's (pixel centres, the top-left
+;; rule, perspective-correct); the PS1's (spans stepped by a 16.16 DDA from the top vertex, pixels
+;; whose top-left corner is inside, attributes in 20.12 from the first vertex:
+;; src/isa/psxgpu/raster.lisp); the GS's (pixel corners in 12.4, the top-left rule: src/isa/gs/draw.lisp)
+(defgfxenum raster-rules vulkan psx-spans gs-corners)
 ;; what a texel does to the fragment's colour Cf (the GS's TFX, the PS1's raw and modulated textures):
 ;; modulate Ct * Cf / 128 (saturated), decal Ct, highlight Ct * Cf / 128 + Af, highlight2 the same
 ;; with the texel's alpha; channels as integers (128 is 1.0)
@@ -221,6 +226,7 @@
     (line-width f32 1.0) (provoking-vertex (enum provoking-vertex))
     (line-stipple u1) (line-stipple-factor u32 1) (line-stipple-pattern u16 #xFFFF)
     (shade-model (enum shade-model)) (point-size f32 1.0)  ; Vulkan: both in the shaders
+    (rules (enum raster-rules))                         ; coverage and interpolation
     (dither u1)                                         ; the dither matrix added before a narrow target
     (line-skip u8))                                     ; 0 every line, 2 even lines skipped, 3 odd (GS SCANMSK)
   ;; the coordinates of immediate vertices (below): OFFSET is what the GPU

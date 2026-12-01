@@ -210,7 +210,7 @@
           (gs scissor 0 width) (if (>= (gd-scx1 d) (gd-scx0 d)) (+ 1 (- (gd-scx1 d) (gd-scx0 d))) 0)
           (gs scissor 0 height) (if (>= (gd-scy1 d) (gd-scy0 d)) (+ 1 (- (gd-scy1 d) (gd-scy0 d))) 0)
           (gs raster shade-model) (if (= (gd-iip d) 1) (gfx-code shade-model smooth) (gfx-code shade-model flat))
-          (gs raster line-skip) (gd-scanmsk d)
+          (gs raster line-skip) (gd-scanmsk d) (gs raster rules) (gfx-code raster-rules gs-corners)
           ;; DIMX applies to 16-bit frame buffers only
           (gs raster dither) (if (and (= (gd-dthe d) 1) (= (gs-psm-bits fpsm) 16)) 1 0)
           (gs color-target count) 1 (gs color-target 0 format) (gs-psm-format fpsm)

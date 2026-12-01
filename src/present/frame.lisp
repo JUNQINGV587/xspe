@@ -18,7 +18,8 @@
 ;;;;            machine made (picture.lisp)
 ;;;;
 ;;;; A GPU's own lowering adds its draws (the RSX's: src/isel/rsxvk*.lisp)
-;;;; and defines PRESENT-GPU-OPEN and -CLOSE again for its caches.
+;;;; and defines PRESENT-GPU-OPEN and -CLOSE again for its caches; a
+;;;; rasterizer's immediate primitives are drawn by raster.lisp.
 
 (in-package :present)
 
@@ -236,6 +237,16 @@
   (setf (pr-cb p) 0 (pr-pipeline p) 0 (pr-frames p) (+ (pr-frames p) 1))
   (when (= (host-vkp-poll) 1)
     (setf (pr-quit p) 1))
+  nil)
+
+(defun present-flush (p)
+  "submit what the frame recorded without showing it; the next command begins a frame (and
+   waits for this one first: the upload buffer is free again)"
+  (declare (type present p))
+  (present-end-pass p)
+  (unless (= (pr-cb p) 0)
+    (host-vkp-flush))
+  (setf (pr-cb p) 0 (pr-pipeline p) 0)
   nil)
 
 (defun present-end-pass (p)

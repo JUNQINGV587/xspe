@@ -21,6 +21,8 @@ areas, before `src/isel` (whose pairs use it).
 | `shader.lisp` | the placeholder SPIR-V vertex and fragment shaders, built at run time (kept as a fallback and for tests) |
 | `frame.lisp` | the presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
 | `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
+| `sx.lisp` | integer shader expressions: Lisp forms written as SPIR-V instructions when a shader is built (`sx`, `define-sx`, `define-sx-params`) |
+| `raster.lisp` | immediate primitives of the state drawn exactly by compute shaders over a rasterizer's own memory (`present-raster-draw`, `-upload`, `-show`, `-read`) |
 
 | The RSX's pair (`src/isel`) | Role |
 |---|---|
@@ -147,6 +149,39 @@ images, the upload buffer, an empty pipeline layout, and showing a frame:
 
 The description never calls SDL; the window is a mode of `host-vkp-open`.
 
+## A rasterizer's memory, drawn exactly (`raster.lisp`)
+
+A GPU that keeps its frame buffer and textures in one memory of its own
+(the PS1's VRAM) says each primitive in the abstract state: immediate
+vertices, the rasterization `rules`, texture 0 and sampler 0, the combine
+equation, the mask bit, dithering, scissor 0, colour target 0. The
+presenter keeps that memory as an R16_UINT storage image (the device
+layer's raster memory, `host-vkp-raster-*`) and draws each primitive with
+a compute shader over the pixels it may cover; every pixel is computed as
+the rules say, integer for integer, so the image equals the memory the
+GPU's reference rasterizer draws. One dispatch per triangle, rectangle or
+line, a barrier after each.
+
+Why not Vulkan's own rasterization: its coverage (pixel centres, its edge
+arithmetic), its attribute interpolation and its blending (no 5-bit
+channels as stored, no `(A - B) * C >> 7` on them) cannot reproduce the
+PS1's. The compute shaders do (the triangle's spans are the reference's
+16.16 DDA rows, the colours and texel coordinates its 20.12 planes from
+the first vertex, recomputed per pixel from the per-primitive set-up the
+CPU makes: `present-raster-triangle` repeats `src/isa/psxgpu/raster.lisp`'s).
+
+Exact except: a primitive that samples texels it draws itself (its
+pixels run in parallel; the reference draws rows in order, and the
+hardware has a texture cache that neither models). Drawn: the rules
+`psx-spans` into an `a1b5g5r5` target at 0, pitch 2048, textures
+`index4`, `index8`, `a1b5g5r5` in the same memory. The GS's (`gs-corners`,
+local memory layouts) are counted as skipped (TODO).
+
+The shaders are built once at `present-raster-open` with `sx`
+(`sx.lisp`): integer forms whose operations become SPIR-V instructions.
+Their parameters are blocks of the upload buffer (`define-sx-params`
+names the words), bound at a dynamic offset.
+
 ## Tests (`tests/present`)
 
 | Test | What |
@@ -154,6 +189,7 @@ The description never calls SDL; the window is a mode of `host-vkp-open`.
 | `present_trace` | `frame.lisp` (a clear of colour and depth/stencil, a red triangle, a green quad, a flip) against the reference device and the reference Vulkan (the `defvk` model): every device call and Vulkan command with its structs (golden output) |
 | `present_gpu` | the same lowered with the unix and vulkan resolutes, run offscreen on the real device: the counts and six pixels of the shown frame against `gpu.out`; the frame is left in `build/tests/present/present.ppm`. Skipped without a device |
 | `present_sdl3` | the device layer with the window and the sdl3 resolute compile |
+| `present_raster` | 3000 random PS1 GP0 commands (every polygon, line and rectangle flag, the drawing environment, fills, copies, transfers) through the PS1 GPU, each primitive also drawn by `raster.lisp` on the real device; at 7 checkpoints all of VRAM read back and compared with the reference rasterizer's (`raster.out`). Skipped without a device |
 
 The frame of `present_gpu`, 64 x 32: the top left half red (the
 triangle), the bottom right 16 x 8 green (the quad), the rest the clear

@@ -94,10 +94,23 @@ swizzled textures), and the GS's local memory `gs-swizzle` (`-s` PSMCT16S's
 block order, `-z` the Z formats', `-zs` PSMZ16S's), whose addresses are
 `texfmt-gs-addr32/16/8/4` [GSUM], checked against [PCSX2]'s tables.
 
+## Rasterization rules
+
+`raster rules` says how primitives cover pixels and attributes
+interpolate: `vulkan` (pixel centres, the top-left rule, perspective-
+correct: the RSX), `psx-spans` (the PS1's: spans stepped by a 16.16 DDA
+from the top vertex, pixels whose top-left corner is inside, colours and
+texel coordinates in 20.12 from the first vertex), `gs-corners` (the GS's:
+pixel corners in 12.4 less XYOFFSET, the top-left rule).
+
 ## Exactness
 
 The reference rasterizers are the GPUs' exact behaviour as far as it is
 known (the PS1's against [XPS1EMU], tests/isa/psxgpu; the GS's after
-[PCSX2]); a presenter draws the same state on Vulkan, exact where Vulkan
-can be: tests compare the two on streams of primitives, and say which
-cases differ ([src/present/README.md](../src/present/README.md)).
+[PCSX2]). The presenter draws the RSX's state with Vulkan's fixed
+function; the PS1's with compute shaders that compute each pixel as the
+reference does, so its VRAM on the device equals the reference's
+(tests/present `present_raster`, and the PS1 binary's `--raster-check`),
+except for a primitive that samples texels it draws itself
+([src/present/README.md](../src/present/README.md)). The GS's primitives
+are not drawn on Vulkan yet: its pictures are the reference's.
