@@ -6,51 +6,176 @@ class on one machine. The build loads one model per host ISA:
 
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
-| `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
-| `XSPE_COST_GPU` | `gt1030` | `gt1030`, `rtx4090` | `src/isa/spirv/cost/<model>.lisp` |
+| `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4`; `generic` | `src/isa/x86/cost/<model>.lisp`; `src/core/cost/generic.lisp` |
+| `XSPE_COST_GPU` | `auto` | `gt1030`, `ga104`, `vangogh`, `rtx4090`; `generic` | `src/isa/spirv/cost/<model>.lisp` |
 
 ```sh
-cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2
+cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2 -DXSPE_COST_GPU=rtx4090
 ```
 
-Only the selected model's file goes into `XSPE_LISP`. Lisp sees the choice as
-`*cost-cpu*` and `*cost-gpu*` (symbols, set by the model's `defcostmodel`).
+Only the selected model's file goes into `XSPE_LISP`, plus core's generic
+CPU model, which core always loads (a host with no model of its own prices
+with it; a CPU model loaded after it is still the build's). Lisp sees the
+choice as `*cost-cpu*` and `*cost-gpu*` (symbols, set by the model's
+`defcostmodel`). The generic models are `generic-cpu` and `generic-gpu` in
+Lisp, `generic` in CMake: a CPU and a GPU model share one registry by name.
+The choice is a build-time constant: nothing tests the model at run time
+([design.md](design.md), "Zero cost").
+
+| Model | Machine | Data |
+|---|---|---|
+| `znver4` | AMD Zen 4 | ucas: AMD's Zen 4 Software Optimization Guide and uops.info |
+| `znver1`..`znver3` | Zen+ (Ryzen 5 3550H), Zen 2 (Ryzen 5 3600, Steam Deck), Zen 3 (Ryzen 7 5825U) | ucas: Zen 4's rows plus about ten latencies measured per core; the rest estimates |
+| `skl`, `skx`, `glc`, `rpl` | Intel Skylake client, Skylake-X, Golden Cove, Raptor Lake | ucas: uops.info, Agner Fog, Intel's optimization manual, measured on an i5-9400 |
+| `x86v2`..`x86v4` | the x86-64-v2/v3/v4 levels | ucas: per class the worst of the cores that implement the level |
+| `generic` (CPU) | a core none of the above is | the median of ucas's eight cores, per kind of operation (below) |
+| `gt1030` | NVIDIA GT 1030 (GP108, sm_61) | ucas's prelude, measured on the card (`tests/gt1030`) |
+| `ga104` | NVIDIA RTX 3060 Ti (GA104, sm_86) | ucas's prelude `ga104 : sm86`, measured on the card (`tests/ga104`); sm86's estimates where the fit gives nothing |
+| `vangogh` | AMD Steam Deck GPU (VanGogh, RDNA2) | ucas's prelude `vangogh : rdna2`, measured on the device (`tests/vangogh`, the mean of two runs); rdna2's estimates where the fit gives nothing |
+| `rtx4090` | NVIDIA RTX 4090 (AD102, sm_89) | ucas's fitted block `tests/rtx4090`, on the prelude's `sm86` |
+| `generic` (GPU) | a GPU none of the above is | the median of the four measured cards, per class (below) |
 
 Like the Vulkan limits and `-march=native`, the cost models make a build
 specific to the system it is made for (README, [design.md](design.md)).
-`auto` takes the model of the building CPU's core: `cmake/hostcpu.cmake` asks
-the C compiler what `-march=native` resolves to (clang's `-target-cpu` in
-`-###`, gcc's `-march=` in `-Q --help=target`) and maps it to a model:
+`auto` takes the model of the building system's CPU core and GPU; the
+mappings are functions in `cmake/costauto.cmake` (test `cost_auto`).
+
+**CPU.** `cmake/hostcpu.cmake` asks the C compiler what `-march=native`
+resolves to (clang's `-target-cpu` in `-###`, gcc's `-march=` in `-Q
+--help=target`) and maps it:
 
 | `-march=native` resolves to | Model |
 |---|---|
 | `skylake`, `kabylake`, `coffeelake`, `cometlake`, `whiskeylake`, `amberlake` | `skl` |
 | `skylake-avx512`, `cascadelake`, `cooperlake` | `skx` |
-| `alderlake`, `sapphirerapids`, `emeraldrapids` | `glc` |
+| `alderlake`, `sapphirerapids`, `emeraldrapids`, `goldencove` | `glc` |
 | `raptorlake`, `meteorlake` | `rpl` |
 | `znver1` .. `znver4` | the same; `znver5` and later: `znver4` |
-| anything else | `znver4` |
+| anything else (Haswell, Ice Lake, Bulldozer, an unknown name, none) | `generic` |
 
 Configuring prints the CPU, the core and the model (`-- Build CPU:
 GenuineIntel family 6 model 158, -march=native is 'skylake', 22 x86 features
-..., cost model skl` on the i5-9400 this was written on). An explicit
-`-DXSPE_COST_CPU=<model>` wins. A build directory configured before `auto`
-existed keeps its cached `znver4`: `-DXSPE_COST_CPU=auto` resets it. There is
-no generic model yet; models per class of machine (mobile, desktop...) come
-later.
+..., cost model skl` on the i5-9400 this was written on).
+
+**GPU.** `cmake/vkdevice.cmake`'s `vulkaninfo --json` query of
+`XSPE_VK_GPU` (the one the Vulkan limits come from) also writes
+`<build>/gen/vkgpu.cmake`: the device's `deviceName`, `vendorID` and
+`deviceID`. `cmake/hostgpu.cmake` maps the vendor and name to the model
+measured on that card, by the name its driver gives it:
+
+| vendorID | deviceName | Model |
+|---|---|---|
+| 0x10de (NVIDIA) | `NVIDIA GeForce GT 1030` | `gt1030` |
+| 0x10de | `NVIDIA GeForce RTX 3060 Ti` | `ga104` |
+| 0x10de | `NVIDIA GeForce RTX 4090` (not the Laptop GPU, an AD103) | `rtx4090` |
+| 0x1002 (AMD) | `AMD Custom GPU 0405` or `0932`, or RADV's `(RADV VANGOGH)` | `vangogh` |
+| anything else, no device (`XSPE_VK_LIMITS=spec`), no vulkaninfo | | `generic` |
+
+Configuring prints the decision (`-- Build GPU: Vulkan GPU 0, NVIDIA GeForce
+GT 1030 (vendor 0x10de, device 0x1d01), cost model gt1030` on fbsd-srv). A new
+GPU needs a new configure.
+
+An explicit `-DXSPE_COST_CPU=<model>` or `-DXSPE_COST_GPU=<model>` wins. A
+build directory configured before `auto` existed keeps its cached value
+(`znver4`, `gt1030`): `-DXSPE_COST_CPU=auto -DXSPE_COST_GPU=auto` resets it.
 
 **Why these models.** `znver4` was the user's first default. It has the best
 data: ucas transcribed its rows from AMD's Zen 4 Software Optimization Guide
 and uops.info. ucas derives Zen 1 to 3 from those rows plus about ten latencies
 measured per core (Ryzen 5 3550H, Ryzen 5 3600 and the Steam Deck, Ryzen 7
-5825U), and marks the rest as estimates. `gt1030` and `rtx4090` are the GPU
-models ucas has measured on the card. `rtx4090` (NVIDIA AD102, sm_89) is
-ucas's fitted block for the RTX 4090 (`tests/rtx4090`): 26 classes measured
-by the GT 1030 corpus. It goes in on the prelude's `sm86` (itself on
-`gt1030`), as ucas's README for the run says it should, so whatever the fit
-does not give comes from there: the signed divisions and remainders, the dot
-forms (sm86's estimates), the memory kinds, the subgroup operations and the
-fusions (gt1030's measurements). Those rows say `:inherited`.
+5825U), and marks the rest as estimates. `gt1030`, `ga104`, `vangogh` and
+`rtx4090` are the GPU models ucas has measured on the card. `rtx4090`
+(NVIDIA AD102, sm_89) is ucas's fitted block for the RTX 4090
+(`tests/rtx4090`): 26 classes measured by the GT 1030 corpus. It goes in on
+the prelude's `sm86` (itself on `gt1030`), as ucas's README for the run says
+it should, so whatever the fit does not give comes from there: the signed
+divisions and remainders, the dot forms (sm86's estimates), the memory
+kinds, the subgroup operations and the fusions (gt1030's measurements).
+Those rows say `:inherited`. `ga104` and `vangogh` are ucas's prelude blocks
+of the same kind (24 and 21 classes fitted), on `sm86` and on `rdna2`
+(AMD's published RDNA2 rates, estimates) respectively.
+
+## The generic models
+
+A build for a machine none of the models was measured on still needs
+prices. The generic models give it the middle of what was measured, not a
+guess: every number is a median of ucas's data, and costgen generates both
+(`tools/costgen`, test `cost_regen`).
+
+**CPU** (`src/core/cost/generic.lisp`, `generic-cpu`). It prices **kinds of
+operation**, not one ISA's classes, so that any CPU host can use it:
+
+| Kind | ucas x86-64 classes | Kind | ucas x86-64 classes |
+|---|---|---|---|
+| `alu` (add, logic, compare, move) | ALU, LEA | `fadd` `fmul` `fma` | VFADD, VFMUL, VFMA |
+| `shift` | SHIFT, SHIFTX, SHIFTCL | `fdiv32` `fdiv64` | VFDIVS, VFDIVD |
+| `mul`, `mulh` | IMUL, MULX | `fsqrt32` `fsqrt64` | VFSQRTS, VFSQRTD |
+| `div32`, `div64` | DIV32, DIV64 | `frcp` `fround` `fminmax` `fcmp` | VRCP, VROUND, VFMINMAX, VFCMP |
+| `select`, `setcc`, `carry` | CMOV, SETCC, ADC | `fcvt` (float widths) | VCVTW |
+| `bitcnt`, `bitmanip`, `bitdeposit` | BITCNT, BMI, PDEP | `valu`, `vcmp` | VALU; VALU01, VPCMPQ |
+| `load`, `store`, `atomic` | LOAD, STORE, LOCK | `vshift`, `vmul`, `vmul32` | VSHIFT, VSHIFTX; VMUL; VMULLD |
+| `branch` | BR | `vshuf`, `vperm`, `vblend`, `vselect` | VSHUF, VPERM, VBLEND, VBLENDV |
+| `crc` | CRC32 | `vextract`, `vinsert`, `vmovmsk`, `vtest` | VEXTR, VINSR, VMOVMSK, VTEST |
+| `libm` (a call to a sequence) | LIBM | `vwiden`, `vhadd`, `vsad`, `vcvt` | VPMOVX, VHADD, VSAD, VCVT |
+| `cvt-i2f`, `cvt-f2i` | CVTI2F, CVTF2I | `vload`, `vstore`, `vmaskload`, `vmaskstore` | VLOAD, VSTORE, VMASKLD, VMASKST |
+| `mov-f2i`, `mov-i2f` | MOVX2G, MOVG2X | `clmul`, `crypto`, `gf2p8`, `mpsad` | PCLMUL, AES, VGF2P8, VMPSAD |
+
+Where ucas's own x86 prelude (`model_text()` in its `src/x86data.c`) prices
+one of its ISA-neutral classes by an x86 class, the kind takes that class
+(iadd, logic and cmp by ALU, imul by IMUL, idiv by DIV64, select by CMOV,
+fadd by VFADD ...). Every class an xspe x86 form has is in one kind; the
+AVX-512-only classes are in none. A kind's latency, reciprocal throughput
+and uops are each the **median over the (core, class) pairs** that have an
+entry, of ucas's eight cores `skl skx glc rpl znver1 znver2 znver3 znver4`
+(`xcost_get()`, the numbers of the x86 model files; not the x86-64-vN
+levels, which are each the worst of three of these). Of an even count the
+median is the mean of the middle two. The source `:median-N` says how many
+pairs gave the row: 8 for most, 16 for `alu`, 24 for `shift`, 6 for `gf2p8`
+(Skylake and Skylake-X lack GFNI). Width `:x` and, for vector kinds, `:y`;
+no ports (they belong to one core). Samples (latency / reciprocal
+throughput, cycles): `alu` 1.5 / 0.375, `mul` 3 / 1, `div64` 15 / 9.5,
+`load` 4.5 / 0.33, `fadd` 3 / 0.5, `fdiv64` 13 / 4.5 (ymm 13 / 8), `valu`
+1 / 0.29.
+
+Each host maps its forms onto kinds:
+
+* **x86** by class: a form's ucas class is priced as the kind the model's
+  `:kinds` lists it under (`x86-class-kind`). The generic model has no
+  `:features`, so it never refuses a form: which forms the build may use is
+  the build CPU's question (below). `x86_costgeneric` prints a sample beside
+  znver4: `add.r/m64.r64` 377 units (znver4 251), `div.r/m64` 9515 (9014),
+  `vpmulld.ymm` 757 (503), `vdivpd.ymm` 8013 (8013).
+* **RV64, and any later host without models**, by its semantics:
+  `cost-sem-kinds` (`src/core/cost.lisp`) reads the kinds of the operations
+  a DEFINSN body performs (`*cost-sem-kinds*`: `+` and the logic operations
+  `alu`, `ash` `shift`, `*` `mul`, `truncate` `div32` under a 32-bit wrap or
+  sign extension and `div64` otherwise, `mem` `load`, `set-mem` `store`,
+  `branch-to` `branch`, `fdiv :f64` `fdiv64` ...), and `cost-sem-entry`
+  prices the form as the dearest of them other than `alu`, or as an `alu`
+  when that is all it does. A RISC instruction is one operation plus
+  plumbing that its own unit does (the address add of a load, the compare
+  of a branch), so the dearest operation is the price; a sum would count
+  the plumbing twice. This needs no per-ISA table, so an instruction is
+  priced as soon as it has semantics (`rv64-insn-cost`, test `rv64_cost`:
+  `add` 377 units, `sll` 501, `ld` 334, `bne` 501). RV64's isel tiles do
+  not use it yet (they still cost 1).
+
+**GPU** (`src/isa/spirv/cost/generic.lisp`, `generic-gpu`). Per ucas class,
+the **median of the four cards** ucas measured, each as costgen writes it
+(ucas's model with its parent chain): `gt1030`, `ga104`, `vangogh`,
+`rtx4090`. A class some models lack (an unavailable dot form, an
+RDNA2-only subgroup exchange) is the median of those that have it; the
+source `:median-N` says how many (4 for every ALU and memory class; 3 for
+`sudot4x8`, which vangogh lacks; 1 for rdna2's `udot8x4`, `sg-shuffle-xor`,
+`sg-quad`, `fdot2`). The latency is the median of the latencies the
+models' reports measured (SM clocks of each card; a comment says how many).
+Parameters, fusions and folds are kept only where all four agree: banks 32,
+4-byte banks, warp 32, subtexel 8, gt1030's nine fusions, no folds (only
+gt1030 measured the f16 round trip). Samples (issue cost relative to fadd):
+`iadd` 1.01, `imul` 2.51, `logic` 1.85, `idiv` 27.995, `f64` 47.0275,
+`load` 7.9075, `store` 26.595. The memory kinds, subgroup operations and
+signed divisions are gt1030's measurements in all four models (inherited),
+so their medians are gt1030's.
 
 ## The build CPU
 
@@ -75,9 +200,9 @@ of keywords (`sse2;sse4-1;avx;avx2;fma;bmi1;bmi2;movbe`), builds for another
 CPU.
 
 **Tests.** Golden tests that print plans or costs (`isel_*`, `rec_enc`,
-`x86_cost` ...) pin `znver4` and a CPU with every feature
-(`src/isa/x86/hostall.lisp`), so their output does not change with the
-machine. The tests that run the recompiled code (`rec_diff`, `rec_bench`,
+`x86_cost`, `spirv_cost` ...) pin `znver4`, `gt1030` and a CPU with every
+feature (`src/isa/x86/hostall.lisp`), so their output does not change with
+the machine. The tests that run the recompiled code (`rec_diff`, `rec_bench`,
 `rec_disc`) use the build's own selection, as the kit does.
 
 ## Where the numbers come from
@@ -94,8 +219,9 @@ file's header names its ucas sources and commit.
   ucas's name for each, ucas's description of the forms it holds, and the
   mnemonic stems of that description.
 * **GPUs**: these models exist only as ucas-language text, `model NAME
-  [: PARENT] { ... }`. `gt1030` is the prelude's (a C string in ucas's
-  `src/parse.c`); `rtx4090` is the fitted block
+  [: PARENT] { ... }`. `gt1030`, `ga104` (`: sm86`) and `vangogh`
+  (`: rdna2`) are the prelude's (a C string in ucas's `src/parse.c`);
+  `rtx4090` is the fitted block
   `tests/rtx4090/results/2026-12-01.model.ucas` on the prelude's `sm86`
   (`gpu_models[]` in costgen.c lists each model's block, parent and report).
   `costgen` transliterates them using the class names in `src/model.c` and
@@ -107,11 +233,17 @@ file's header names its ucas sources and commit.
   The blocks have no latencies. Where a test of the card's calibration
   report (`tests/gt1030/results/2026-11-11.md`,
   `tests/rtx4090/results/2026-12-01.md`) is a single operation of one class,
-  its measured latency in SM clocks is added; latencies are never inherited. The prelude's fusions (`lop3`,
-  `imad`, `ffma`...) and its `folds` are kept under `:props`.
+  its measured latency in SM clocks is added (the reports of `ga104` and
+  `vangogh` are `tests/<gpu>/results/2026-11-16/2026-11-16.md`); latencies
+  are never inherited. The prelude's fusions (`lop3`, `imad`, `ffma`...) and
+  its `folds` are kept under `:props`.
+* **The generic models** come from the same data (above): `generic-gpu`
+  from the four GPU models as costgen reads them, `generic-cpu` from
+  `xcost_get()`.
 
 Regenerate with
-`cmake -S . -B build -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=$HOME/ucas && cmake --build build --target cost_gen`.
+`cmake -S . -B build -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=$HOME/ucas && cmake --build build --target cost_gen`
+(it writes `src/isa/x86/cost`, `src/isa/spirv/cost` and `src/core/cost`).
 In that mode the test `cost_regen` requires the committed files to match a
 fresh run.
 
@@ -125,6 +257,8 @@ fresh run.
 
 (cost-class-entry 'znver4 :valu :y)  ; -> a cost-entry: cost-lat cost-rtp cost-uops cost-ports cost-src
 (cost-units entry)                    ; -> the integer the matcher sums
+(cost-sem-entry '((set-reg gpr rd (mem 64 (+ (reg gpr rs1) (i-imm))))))
+                                      ; -> generic-cpu's :load entry, :load
 ```
 
 **The scalar cost**: `units = round(1000 * reciprocal throughput) + round(latency)`.
@@ -137,6 +271,8 @@ Each target maps its own forms onto classes:
 ```lisp
 (x86-form-cost 'vpaddd.ymm.ymm.ymm/m256)   ; -> entry, :valu, :y   (units 251 on znver4)
 (x86-form-cost 'div.r/m64 'znver2)         ; -> entry, :div64, :x  (lat 41, rtp 9)
+(x86-form-cost 'div.r/m64 'generic-cpu)    ; -> the :div64 kind's entry, :div64, :x (lat 15, rtp 9.5)
+(rv64-insn-cost 'ld)                       ; -> generic-cpu's :load entry, :load (units 334)
 (spv-op-cost "OpIMul" 'i32)                ; -> entry, :imul, :ucas (cost 3, lat 13.6)
 (spv-op-cost "OpFAdd" 'f64)                ; -> 32.375: fadd times the model's f64 factor
 (spv-op-cost '(glsl Sqrt) 'v4f32)          ; -> 16: fsqrt times 4 components
@@ -161,6 +297,10 @@ Each target maps its own forms onto classes:
   elsewhere (by memory kind or control flow). xspe gives them the plain
   class (`:added`). Composites and copies are free, as in ucas. Anything else
   costs `:idiv` (28.5).
+* **RV64** (`src/isa/rv64/cost.lisp`): no model of its own; each
+  instruction is priced under `generic-cpu` by what its semantics do
+  (`cost-sem-entry`, "The generic models" above). x86 under `generic-cpu`
+  maps its class to a kind the same way it maps a form to a class.
 
 ## Coverage (znver4, gt1030; printed by the tests `x86_cost` and `spirv_cost`)
 
@@ -171,9 +311,19 @@ Each target maps its own forms onto classes:
   from every model and how many priced forms each cannot run.
 * SPIR-V: ucas gives a class to 89 of the 877 core instructions, including 68
   of the 80 with semantics. 25 more get an added class.
+* Under `generic-cpu` every x86 form with a class is priced (1489 of 1791,
+  `x86_costgeneric`); `spirv_costall` prints a sample from every GPU model
+  and the generic one's rows.
 
 ## Known gaps (ucas data as it is)
 
+* The generic CPU model is the middle of eight x86 cores. On a RISC-V or
+  Arm core it is only an order of magnitude: no such core is measured in
+  ucas. Its kinds lose what one class of a kind costs more than another
+  (a shift by CL or RCL is priced as a shift).
+* The generic GPU model's memory, subgroup and signed-division classes are
+  gt1030's alone (every other model inherits them), and its latencies mix
+  the clocks of different cards.
 * The Zen 1 and Zen 3 tables keep Zen 4's AVX-512-only classes (`:vmullq`,
   `:vternlog`...), because ucas strips them only for Zen 2 and Raptor Lake.
   No xspe form uses those classes (there are no EVEX forms).

@@ -498,7 +498,6 @@ $ cmake -S . -B build-rv64 -G Ninja -DXSPE_HOST=rv64
 CMake Warning at src/files.cmake:105 (message):
   XSPE_HOST=rv64 is not a complete CPU host yet; it lacks
 
-    - a cost model (src/isa/rv64/cost/<model>.lisp, docs/cost.md)
     - an isel pair for a guest of ps3 (src/isel/<guest>rv64.lisp, guests: ppc spu rsx, docs/isel.md)
     - a recompiler (its host layer, and src/rec/<guest>rv64m.lisp and <guest>rv64.lisp, docs/rec.md)
 
@@ -512,9 +511,9 @@ A machine whose guests run only in their interpreters (a new machine
 before its pairs and recompiler exist) sets the `interp` switch,
 `XSPE_MACHINE_INTERP`, in its `machine.cmake` (docs/design.md, "Build
 switches"); its binary then needs no isel pair and no recompiler onto
-the CPU host, only the cost model.
+the CPU host, only prices for its forms.
 
-Such a build registers 116 tests instead of 139: no rec tests, no binary.
+Such a build registers 178 tests instead of 201: no rec tests, no binary.
 The ISA tests, including x86's and the PPU → x86 isel tests, still pass
 against the default golden files. Tests that load `${XSPE_LISP}`
 (`all_areas`) differ, because the program differs; a complete new host
@@ -595,8 +594,16 @@ A **tile** is a plist that the generic matcher covers guest expressions with
   core vendors' documents or LLVM's scheduling models, cited with their
   version). Mark the source of every row (the `source` letter) and estimates
   as such.
-* Until a host has a model, `*tile-cost*`'s default prices every tile at 1.
-  `isel_rv64` prints that, and the coverings are still correct, only not
+* **No model of its own** (no core of the ISA measured yet): price the
+  forms with core's generic CPU model (`generic-cpu`,
+  `src/core/cost/generic.lisp`, the median of ucas's x86-64 cores per kind
+  of operation) in a `src/isa/<host>/cost.lisp`. A DEFINSN host needs only
+  `cost-sem-entry` on each instruction's body (`src/isa/rv64/cost.lisp`);
+  a host with its own classes maps them to the model's kinds
+  (`x86-class-kind`). Either counts as prices for `XSPE_HOST_MISSING`
+  ([cost.md](cost.md), "The generic models").
+* Until isel uses the prices, `*tile-cost*`'s default prices every tile at
+  1. `isel_rv64` prints that, and the coverings are still correct, only not
   chosen for speed.
 
 ### 3. The recompiler
@@ -846,7 +853,7 @@ Never use ECL in a test's path: ECL is an optional oracle
 
 - [ ] Run-time encoders/emitters from the same encodings, tested against an independent assembler.
 - [ ] `src/isel/<host>.lisp`: tiles from the semantics, kinds, `*leaf-p*`, `*bind-target*`, normal form.
-- [ ] `src/isa/<host>/cost/<model>.lisp` with `:role :cpu`, a form-to-class map, `XSPE_COST_CPU` validated only in the host role; a generator from measurements or published tables.
+- [ ] `src/isa/<host>/cost/<model>.lisp` with `:role :cpu`, a form-to-class map, `XSPE_COST_CPU` validated only in the host role; a generator from measurements or published tables. Until then, `cost.lisp` pricing the forms under core's `generic-cpu`.
 - [ ] `src/rec/<host>{regs,emit,gen}.lisp` implementing the interface above; a register map per pair; trampolines in the host's C ABI.
 - [ ] `-DXSPE_HOST=<isa>` configures with no `XSPE_HOST_MISSING` warning; `rec_diff` passes on that host.
 

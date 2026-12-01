@@ -378,9 +378,12 @@ code is never translated or copied. Cite the file and the commit.
   commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
   outputs from real hardware (tests/sys/ps3/auto).
 - **[UCAS]** ucas, commit `526ad07c908c275242f399a13f96fa54166b101c`
-  (2026-12-01): the x86-64, GT 1030 and RTX 4090 cost tables (src/isa/x86/cost,
-  src/isa/spirv/cost; tools/costgen). The tables' own sources are listed in
-  ucas. Techniques reimplemented from it (docs/meta.md): the and-inverter
+  (2026-12-01): the x86-64, GT 1030, RTX 3060 Ti (ga104), Steam Deck
+  (vangogh) and RTX 4090 cost tables, and the generic CPU and GPU models
+  derived from them (src/isa/x86/cost, src/isa/spirv/cost, src/core/cost;
+  tools/costgen): `src/x86data.c`, the prelude in `src/parse.c`,
+  `src/model.c`, and `tests/{gt1030,ga104,vangogh,rtx4090}/results`. The
+  tables' own sources are listed in ucas. Techniques reimplemented from it (docs/meta.md): the and-inverter
   graph and CDCL solver of `src/sat.c` (tools/ctil/src/sat.c), bit-blasting
   expressions into it from `src/nodesat.c` (src/isel/prove.lisp), CEGIS with
   holes from `src/cf_synth.c`, MCMC from `src/stoch.c`, saturation and
@@ -428,3 +431,10 @@ code is never translated or copied. Cite the file and the commit.
 - **[RTX4090]** Costs measured on an NVIDIA GeForce RTX 4090 (AD102, sm_89;
   driver 621.01, Windows 11, SM clock 2775 MHz) by ucas's GT 1030 corpus,
   2026-12-01: the rtx4090 cost model ([UCAS], `tests/rtx4090`).
+- **[GA104]** Costs measured on an NVIDIA GeForce RTX 3060 Ti (GA104, sm_86;
+  driver 620.70.06) by ucas's GT 1030 corpus, 2026-11-16: the ga104 cost
+  model ([UCAS], `tests/ga104`).
+- **[VANGOGH]** Costs measured on the Steam Deck's AMD Custom GPU 0932
+  (VanGogh, gfx10.3 / RDNA2; RADV, Mesa 26.x) by ucas's GT 1030 corpus,
+  2026-11-16, the mean of two runs: the vangogh cost model ([UCAS],
+  `tests/vangogh`).
