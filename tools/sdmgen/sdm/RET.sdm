@@ -1,0 +1,25 @@
+# RET—Return from Procedure -- override
+# Erratum L-22: the far returns' part of the Operation is a flow chart in prose (labels, 'RETURN-TO-SAME-PRIVILEGE-
+# LEVEL:' and statements such as 'RETURN') and the shadow-stack checks IFs with no THEN. Here the near return as
+# the page writes it, its 64-bit operand size (Vol. 1, 3.6.1) and its immediate, the shadow stack (CET: off) left
+# out; the far returns (CB, CA) stay unread.
+@operation
+IF instruction = near return
+     THEN;
+         IF OperandSize = 64
+              THEN
+                   IF top 8 bytes of stack not within stack limits
+                        THEN #SS(0); FI;
+                   RIP := Pop();
+         FI;
+        IF instruction has immediate operand
+              THEN (* Release parameters from stack *)
+                   IF StackAddressSize = 64
+                        THEN
+                             RSP := RSP + SRC;
+                   FI;
+        FI;
+FI;
+IF instruction = far return
+     THEN #GP(0);
+FI;

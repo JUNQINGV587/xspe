@@ -293,6 +293,15 @@ static void condition_of(Form* f, const char* desc) {
     const char* o = strrchr(desc, '(');
     const char* c = o ? strchr(o, ')') : NULL;
     f->cond[0] = 0;
+    /* JRCXZ's and JECXZ's "Jump short if RCX register is 0." */
+    if (strstr(desc, "RCX register is 0")) {
+        snprintf(f->cond, sizeof f->cond, "RCX = 0");
+        return;
+    }
+    if (strstr(desc, "ECX register is 0")) {
+        snprintf(f->cond, sizeof f->cond, "ECX = 0");
+        return;
+    }
     if (!o || !c || c - o - 1 >= (long)sizeof f->cond) return;
     if (!strstr(o, "F=") && !strstr(o, "F\xE2\x89\xA0") && !strstr(o, "F =")) return;
     memcpy(f->cond, o + 1, (size_t)(c - o - 1));
@@ -499,6 +508,21 @@ static void forms_of(const Page* p, Forms* out) {
         }
         for (k = 0; k < n; ++k)
             if (f.op[k].cls == CL_VEC && f.op[k].width > f.vlen) f.vlen = f.op[k].width;
+        /* a string instruction's operand size is its element's: MOVSB 8 ... STOSQ 64 (the operands, at RSI and
+           RDI, aren't in the row) */
+        if (!n && (!strncmp(f.mnem, "MOVS", 4) || !strncmp(f.mnem, "STOS", 4) || !strncmp(f.mnem, "LODS", 4) ||
+                   !strncmp(f.mnem, "SCAS", 4) || !strncmp(f.mnem, "CMPS", 4)) && strlen(f.mnem) == 5) {
+            char e = f.mnem[4];
+            f.opsize = e == 'B' ? 8 : e == 'W' ? 16 : e == 'D' ? 32 : e == 'Q' ? 64 : f.opsize;
+            f.p66 = e == 'W';
+        }
+        /* in 64-bit mode near branches and the instructions that reference RSP implicitly have a 64-bit operand size
+           by default (Vol. 1, 3.6.1, "Operand Size and Address Size in 64-Bit Mode"): their 32-bit rows are 64 */
+        if (f.opsize == 32 && !f.vlen &&
+            (!strcmp(f.mnem, "CALL") || !strcmp(f.mnem, "JMP") || !strcmp(f.mnem, "RET") || !strcmp(f.mnem, "PUSH") ||
+             !strcmp(f.mnem, "POP") || !strcmp(f.mnem, "LEAVE") || !strcmp(f.mnem, "ENTER") ||
+             (f.mnem[0] == 'J' && strstr(p->name, "Jcc"))))
+            f.opsize = 64;
         /* immediates narrower than the operand size are sign extended to it (Vol. 2A, 2.2.1.5) */
         for (k = 0; k < n; ++k)
             if (f.op[k].cls == CL_IMM && f.vlen == 0 && f.opsize > f.op[k].width && f.op[k].role == R_IMM)
@@ -514,9 +538,75 @@ static void forms_of(const Page* p, Forms* out) {
     }
 }
 
+/* pdftotext runs two rows of a table into one where their cells share a line: 'VEX.LIG.F2.0F.W0 2A /r | VCVTSI2SD
+   xmm1, xmm2, r/m32 VEX.LIG.F2.0F.W1 2A /r VCVTSI2SD xmm1, xmm2, r/m64 | ...' (and MOVD's, whose first opcode loses
+   its 'r'): the second row's opcode and instruction are in the first's instruction cell. Each is made a row of its
+   own, the other cells copied (L-30). */
+static void split_runs(Page* p) {
+    unsigned r, k;
+    for (r = 0; r < p->nrows; ++r) {
+        PRow* row = &p->rows[r];
+        /* VCVTSD2SI's footnote mark '1', which pdftotext puts after one row's opcode and before the next row's
+           instruction ('VEX.LIG.F2.0F.W0 2D /r 1', '1 VCVTSD2SI r64, xmm1/m64'): dropped */
+        {
+            size_t l = strlen(row->c[0]);
+            if (l > 5 && !strcmp(row->c[0] + l - 5, " /r 1")) row->c[0][l - 2] = 0;
+            {
+                char* q = row->c[1];
+                char* junk = strstr(row->c[1], ", -bit mode.");
+                while (*q == ' ') ++q;
+                if (!strncmp(q, "1 V", 3)) memmove(row->c[1], q + 2, strlen(q + 2) + 1);
+                /* Jcc's 'JNS rel32, -bit mode.': a piece of the description's '... Not supported in 64-bit
+                   mode.' run into the instruction cell */
+                if (junk) *junk = 0;
+            }
+        }
+    }
+    for (r = 0; r < p->nrows; ++r) {
+        PRow* row = &p->rows[r];
+        char* at = strstr(row->c[1], " VEX.");
+        char* ev = strstr(row->c[1], " EVEX.");
+        char* sp;
+        PRow two;
+        if (ev && (!at || ev < at)) at = ev;
+        if (!at) continue;
+        sp = strstr(at + 1, " /r ");
+        if (!sp) continue;
+        p->rows = (PRow*)realloc(p->rows, (p->nrows + 1) * sizeof *p->rows);
+        if (!p->rows) exit(1);
+        row = &p->rows[r];
+        memmove(&p->rows[r + 2], &p->rows[r + 1], (p->nrows - r - 1) * sizeof *p->rows);
+        ++p->nrows;
+        for (k = 0; k < 7; ++k) two.c[k] = sd_dup(row->c[k]);
+        free(two.c[0]);
+        two.c[0] = sd_dupn(at + 1, (size_t)(sp + 3 - (at + 1)));
+        free(two.c[1]);
+        two.c[1] = sd_dup(sp + 4);
+        *at = 0;
+        {
+            size_t l = strlen(row->c[0]);
+            if (l >= 2 && !strcmp(row->c[0] + l - 2, " /")) {
+                char* m = (char*)malloc(l + 2);
+                if (!m) exit(1);
+                memcpy(m, row->c[0], l);
+                m[l] = 'r', m[l + 1] = 0;
+                free(row->c[0]);
+                row->c[0] = m;
+            }
+        }
+        p->rows[r + 1] = two;
+    }
+    for (r = 0; r < p->nrows; ++r) {
+        char* q = p->rows[r].c[1];
+        while (*q == ' ') ++q;
+        if (!strncmp(q, "1 V", 3)) memmove(p->rows[r].c[1], q + 2, strlen(q + 2) + 1);
+    }
+}
+
 void sd_forms(const Pages* pages, Forms* out) {
     unsigned i, k, j;
     memset(out, 0, sizeof *out);
+    for (i = 0; i < pages->npages; ++i) split_runs((Page*)&pages->pages[i]);
     for (i = 0; i < pages->npages; ++i) forms_of(&pages->pages[i], out);
     /* a cc form whose row's description lost its condition takes it from a row of the same page and condition */
     for (k = 0; k < out->n; ++k) {
@@ -528,5 +618,10 @@ void sd_forms(const Pages* pages, Forms* out) {
                 memcpy(f->cond, out->forms[j].cond, sizeof f->cond);
                 break;
             }
+        /* none of its mnemonic's rows kept it (JNBE's descriptions run onto a second line, lost): a row of the same
+           page and condition code under another mnemonic (JA's, the same test) */
+        for (j = 0; j < out->n && !f->cond[0]; ++j)
+            if (out->forms[j].page == f->page && out->forms[j].cc == f->cc && out->forms[j].cond[0])
+                memcpy(f->cond, out->forms[j].cond, sizeof f->cond);
     }
 }

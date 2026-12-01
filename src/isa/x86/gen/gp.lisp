@@ -792,13 +792,22 @@
 
 (defx86 call.rel32 "E8 cd"
   ((src :imm rel 32 :r))
-  (:asm "CALL rel32") (:page "CALL") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "CALL rel32") (:page "CALL") (:opsize 64)
+  (let ((tempdest 0) (temprip 0))
+    (setq tempdest (sext 32 src))
+    (setq temprip (+ rip tempdest))
+    (setq rsp (wrap 64 (- rsp 8)))
+    (set-mem 64 rsp rip)
+    (setq rip (wrap 64 temprip))))
 
 (defx86 call.r/m64 "FF /2"
   ((src :rm gpr 64 :r :mem 64))
   (:asm "CALL r/m64") (:page "CALL") (:opsize 64)
-  (:unread "a condition in words: near call"))
+  (let ((temprip 0))
+    (setq temprip src)
+    (setq rsp (wrap 64 (- rsp 8)))
+    (set-mem 64 rsp rip)
+    (setq rip temprip)))
 
 (defx86 cbw "98"
   ()
@@ -808,12 +817,12 @@
 (defx86 cwde "98"
   ()
   (:asm "CWDE") (:page "CBW/CWDE/CDQE") (:opsize 32)
-  (:unread "a condition in words: OperandSize = 32 , Instruction = CWDE"))
+  (setq rax (wrap 32 (sext 16 (wrap 16 rax)))))
 
 (defx86 cdqe "REX.W + 98"
   ()
   (:asm "CDQE") (:page "CBW/CWDE/CDQE") (:opsize 64)
-  (:unread "a condition in words: OperandSize = 32 , Instruction = CWDE"))
+  (setq rax (wrap 64 (sext 32 (wrap 32 rax)))))
 
 (defx86 clac "NP 0F 01 CA"
   ()
@@ -826,7 +835,8 @@
 
 (defx86 cld "FC"
   ()
-  (:asm "CLD") (:page "CLD") (:opsize 32))
+  (:asm "CLD") (:page "CLD") (:opsize 32)
+  (set-reg-field rflags df 0))
 
 (defx86 cldemote.m8 "NP 0F 1C /0"
   ((dest :rm mem 8 :w :mem 8))
@@ -845,8 +855,7 @@
 
 (defx86 cli "FA"
   ()
-  (:asm "CLI") (:page "CLI") (:opsize 32)
-  (:unread "the name CR0.PE"))
+  (:asm "CLI") (:page "CLI") (:opsize 32))
 
 (defx86 clrssbsy.m64 "F3 0F AE /6"
   ((dest :rm mem 64 :rw :mem 64))
@@ -1814,23 +1823,71 @@
 
 (defx86 cmpsb "A6"
   ()
-  (:asm "CMPSB") (:page "CMPS/CMPSB/CMPSW/CMPSD/CMPSQ") (:opsize 32)
-  (:unread "the name SRC1"))
+  (:asm "CMPSB") (:page "CMPS/CMPSB/CMPSW/CMPSD/CMPSQ") (:opsize 8)
+  (let ((temp 0))
+    (psetq temp (- (mem 8 rsi) (mem 8 rdi))
+          cf (borrow-out 8 (mem 8 rsi) (mem 8 rdi))
+          af (borrow-out 4 (mem 8 rsi) (mem 8 rdi))
+          of (sub-overflow 8 (mem 8 rsi) (mem 8 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (progn
+          (setq rsi (wrap 64 (+ rsi 1)))
+          (setq rdi (wrap 64 (+ rdi 1))))
+        (progn
+          (setq rsi (wrap 64 (- rsi 1)))
+          (setq rdi (wrap 64 (- rdi 1)))))
+    (setq pf (even-parity 8 (wrap 8 temp)) zf (b2i (= (wrap 8 temp) 0)) sf (bit-at (wrap 8 temp) 7))))
 
 (defx86 cmpsw "A7"
   ()
   (:asm "CMPSW") (:page "CMPS/CMPSB/CMPSW/CMPSD/CMPSQ") (:opsize 16)
-  (:unread "the name SRC1"))
+  (let ((temp 0))
+    (psetq temp (- (mem 16 rsi) (mem 16 rdi))
+          cf (borrow-out 16 (mem 16 rsi) (mem 16 rdi))
+          af (borrow-out 4 (mem 16 rsi) (mem 16 rdi))
+          of (sub-overflow 16 (mem 16 rsi) (mem 16 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (progn
+          (setq rsi (wrap 64 (+ rsi 2)))
+          (setq rdi (wrap 64 (+ rdi 2))))
+        (progn
+          (setq rsi (wrap 64 (- rsi 2)))
+          (setq rdi (wrap 64 (- rdi 2)))))
+    (setq pf (even-parity 8 (wrap 16 temp)) zf (b2i (= (wrap 16 temp) 0)) sf (bit-at (wrap 16 temp) 15))))
 
 (defx86 cmpsd "A7"
   ()
   (:asm "CMPSD") (:page "CMPS/CMPSB/CMPSW/CMPSD/CMPSQ") (:opsize 32)
-  (:unread "the name SRC1"))
+  (let ((temp 0))
+    (psetq temp (- (mem 32 rsi) (mem 32 rdi))
+          cf (borrow-out 32 (mem 32 rsi) (mem 32 rdi))
+          af (borrow-out 4 (mem 32 rsi) (mem 32 rdi))
+          of (sub-overflow 32 (mem 32 rsi) (mem 32 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (progn
+          (setq rsi (wrap 64 (+ rsi 4)))
+          (setq rdi (wrap 64 (+ rdi 4))))
+        (progn
+          (setq rsi (wrap 64 (- rsi 4)))
+          (setq rdi (wrap 64 (- rdi 4)))))
+    (setq pf (even-parity 8 (wrap 32 temp)) zf (b2i (= (wrap 32 temp) 0)) sf (bit-at (wrap 32 temp) 31))))
 
 (defx86 cmpsq "REX.W + A7"
   ()
   (:asm "CMPSQ") (:page "CMPS/CMPSB/CMPSW/CMPSD/CMPSQ") (:opsize 64)
-  (:unread "the name SRC1"))
+  (let ((temp 0))
+    (psetq temp (- (mem 64 rsi) (mem 64 rdi))
+          cf (borrow-out 64 (mem 64 rsi) (mem 64 rdi))
+          af (borrow-out 4 (mem 64 rsi) (mem 64 rdi))
+          of (sub-overflow 64 (mem 64 rsi) (mem 64 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (progn
+          (setq rsi (wrap 64 (+ rsi 8)))
+          (setq rdi (wrap 64 (+ rdi 8))))
+        (progn
+          (setq rsi (wrap 64 (- rsi 8)))
+          (setq rdi (wrap 64 (- rdi 8)))))
+    (setq pf (even-parity 8 (wrap 64 temp)) zf (b2i (= (wrap 64 temp) 0)) sf (bit-at (wrap 64 temp) 63))))
 
 (defx86 cmpxchg.r/m8.r8 "0F B0/r"
   ((dest :rm gpr 8 :rw :mem 8) (src :reg gpr 8 :r))
@@ -2085,18 +2142,17 @@
 
 (defx86 endbr64 "F3 0F 1E FA"
   ()
-  (:asm "ENDBR64") (:page "ENDBR64") (:opsize 32) (:cpuid :cet-ibt)
-  (:unread "the name CPL"))
+  (:asm "ENDBR64") (:page "ENDBR64") (:opsize 32) (:cpuid :cet-ibt))
 
 (defx86 enter.imm16.1 "C8 iw 01"
-  ((dest :imm imm 16 :r :sext 32) (src :fixed one 8 :r))
-  (:asm "ENTER imm16,1") (:page "ENTER") (:opsize 32)
-  (:unread "a statement: Push"))
+  ((dest :imm imm 16 :r :sext 64) (src :fixed one 8 :r))
+  (:asm "ENTER imm16,1") (:page "ENTER") (:opsize 64)
+  (:unread "a statement: GOTO CONTINUE"))
 
 (defx86 enter.imm16.imm8 "C8 iw ib"
-  ((dest :imm imm 16 :r :sext 32) (src :imm imm 8 :r :sext 32))
-  (:asm "ENTER imm16, imm8") (:page "ENTER") (:opsize 32)
-  (:unread "a statement: Push"))
+  ((dest :imm imm 16 :r :sext 64) (src :imm imm 8 :r :sext 64))
+  (:asm "ENTER imm16, imm8") (:page "ENTER") (:opsize 64)
+  (:unread "a statement: GOTO CONTINUE"))
 
 (defx86 erets "F2 0F 01 CA"
   ()
@@ -2320,7 +2376,7 @@
 (defx86 m~4 "NP 0F AE /0"
   ()
   (:asm "M") (:page "FXSAVE") (:opsize 32)
-  (:unread "a condition in words: Save64BitDefaultFxsave ( x87 FPU , MMX , XMM15 - XMM0 , MXCSR"))
+  (:unread "a condition in words: Save64BitDefaultFxsave ( x87 FPU"))
 
 (defx86 fyl2x "D9 F1"
   ()
@@ -2592,17 +2648,17 @@
 (defx86 in.al.imm8 "E4 ib"
   ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
   (:asm "IN AL, imm8") (:page "IN") (:opsize 8)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 in.ax.imm8 "E5 ib"
   ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 8 :r :sext 16))
   (:asm "IN AX, imm8") (:page "IN") (:opsize 16)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 in.eax.imm8 "E5 ib"
   ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 8 :r :sext 32))
   (:asm "IN EAX, imm8") (:page "IN") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 inc.r/m8 "FE /0"
   ((dest :rm gpr 8 :rw :mem 8))
@@ -2639,27 +2695,27 @@
 (defx86 incsspd.r32 "F3 0F AE /5"
   ((src :rm gpr 32 :r))
   (:asm "INCSSPD r32") (:page "INCSSPD/INCSSPQ") (:opsize 32) (:cpuid :cet-ss)
-  (:unread "the name CPL"))
+  (:unread "the name CR4.CET"))
 
 (defx86 incsspq.r64 "F3 REX.W 0F AE /5"
   ((src :rm gpr 64 :r))
   (:asm "INCSSPQ r64") (:page "INCSSPD/INCSSPQ") (:opsize 64) (:cpuid :cet-ss)
-  (:unread "the name CPL"))
+  (:unread "the name CR4.CET"))
 
 (defx86 insb "6C"
   ()
   (:asm "INSB") (:page "INS/INSB/INSW/INSD") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 insw "6D"
   ()
   (:asm "INSW") (:page "INS/INSB/INSW/INSD") (:opsize 16)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 insd "6D"
   ()
   (:asm "INSD") (:page "INS/INSB/INSW/INSD") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 int3 "CC"
   ()
@@ -2689,312 +2745,542 @@
 (defx86 iret "CF"
   ()
   (:asm "IRET") (:page "IRET/IRETD/IRETQ") (:opsize 16)
-  (:unread "the name PE"))
+  (:unread "a statement: GOTO IA - 32e - MODE"))
 
 (defx86 iretd "CF"
   ()
   (:asm "IRETD") (:page "IRET/IRETD/IRETQ") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a statement: GOTO IA - 32e - MODE"))
 
 (defx86 iretq "REX.W + CF"
   ()
   (:asm "IRETQ") (:page "IRET/IRETD/IRETQ") (:opsize 64)
-  (:unread "the name PE"))
+  (:unread "a statement: GOTO IA - 32e - MODE"))
 
 (defx86 ja.rel8 "77 cb"
   ((src :imm rel 8 :r))
-  (:asm "JA rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JA rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= cf 0) (= zf 0))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jae.rel8 "73 cb"
   ((src :imm rel 8 :r))
-  (:asm "JAE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JAE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jb.rel8 "72 cb"
   ((src :imm rel 8 :r))
-  (:asm "JB rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JB rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jbe.rel8 "76 cb"
   ((src :imm rel 8 :r))
-  (:asm "JBE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JBE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= cf 1) (= zf 1))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jc.rel8 "72 cb"
   ((src :imm rel 8 :r))
-  (:asm "JC rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JC rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jecxz.rel8 "E3 cb"
   ((src :imm rel 8 :r))
-  (:asm "JECXZ rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JECXZ rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= (wrap 32 rcx) 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jrcxz.rel8 "E3 cb"
   ((src :imm rel 8 :r))
-  (:asm "JRCXZ rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JRCXZ rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= rcx 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 je.rel8 "74 cb"
   ((src :imm rel 8 :r))
-  (:asm "JE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jg.rel8 "7F cb"
   ((src :imm rel 8 :r))
-  (:asm "JG rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JG rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= zf 0) (= sf of))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jge.rel8 "7D cb"
   ((src :imm rel 8 :r))
-  (:asm "JGE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JGE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf of)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jl.rel8 "7C cb"
   ((src :imm rel 8 :r))
-  (:asm "JL rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JL rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (/= sf of)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jle.rel8 "7E cb"
   ((src :imm rel 8 :r))
-  (:asm "JLE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JLE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= zf 1) (/= sf of))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jna.rel8 "76 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNA rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNA rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= cf 1) (= zf 1))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnae.rel8 "72 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNAE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNAE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnb.rel8 "73 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNB rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNB rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnbe.rel8 "77 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNBE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNBE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= cf 0) (= zf 0))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnc.rel8 "73 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNC rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNC rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jne.rel8 "75 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jng.rel8 "7E cb"
   ((src :imm rel 8 :r))
-  (:asm "JNG rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNG rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= zf 1) (/= sf of))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnge.rel8 "7C cb"
   ((src :imm rel 8 :r))
-  (:asm "JNGE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNGE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (/= sf of)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnl.rel8 "7D cb"
   ((src :imm rel 8 :r))
-  (:asm "JNL rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNL rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf of)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnle.rel8 "7F cb"
   ((src :imm rel 8 :r))
-  (:asm "JNLE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNLE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= zf 0) (= sf of))
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jno.rel8 "71 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNO rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNO rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= of 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnp.rel8 "7B cb"
   ((src :imm rel 8 :r))
-  (:asm "JNP rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNP rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jns.rel8 "79 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNS rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNS rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnz.rel8 "75 cb"
   ((src :imm rel 8 :r))
-  (:asm "JNZ rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNZ rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jo.rel8 "70 cb"
   ((src :imm rel 8 :r))
-  (:asm "JO rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JO rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= of 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jp.rel8 "7A cb"
   ((src :imm rel 8 :r))
-  (:asm "JP rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JP rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jpe.rel8 "7A cb"
   ((src :imm rel 8 :r))
-  (:asm "JPE rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JPE rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jpo.rel8 "7B cb"
   ((src :imm rel 8 :r))
-  (:asm "JPO rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JPO rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 0)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 js.rel8 "78 cb"
   ((src :imm rel 8 :r))
-  (:asm "JS rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JS rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jz.rel8 "74 cb"
   ((src :imm rel 8 :r))
-  (:asm "JZ rel8") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JZ rel8") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 1)
+      (setq tempeip (+ rip (sext 8 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 ja.rel32 "0F 87 cd"
   ((src :imm rel 32 :r))
-  (:asm "JA rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JA rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= cf 0) (= zf 0))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jae.rel32 "0F 83 cd"
   ((src :imm rel 32 :r))
-  (:asm "JAE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JAE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 jb.rel32 "0F 82 cd"
+  ((src :imm rel 32 :r))
+  (:asm "JB rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jbe.rel32 "0F 86 cd"
   ((src :imm rel 32 :r))
-  (:asm "JBE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JBE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= cf 1) (= zf 1))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 jc.rel32 "0F 82 cd"
+  ((src :imm rel 32 :r))
+  (:asm "JC rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 je.rel32 "0F 84 cd"
+  ((src :imm rel 32 :r))
+  (:asm "JE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jz.rel32 "0F 84 cd"
   ((src :imm rel 32 :r))
-  (:asm "JZ rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JZ rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jg.rel32 "0F 8F cd"
   ((src :imm rel 32 :r))
-  (:asm "JG rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JG rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= zf 0) (= sf of))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jge.rel32 "0F 8D cd"
   ((src :imm rel 32 :r))
-  (:asm "JGE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JGE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf of)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 jl.rel32 "0F 8C cd"
+  ((src :imm rel 32 :r))
+  (:asm "JL rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (/= sf of)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jle.rel32 "0F 8E cd"
   ((src :imm rel 32 :r))
-  (:asm "JLE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JLE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= zf 1) (/= sf of))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jna.rel32 "0F 86 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNA rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNA rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= cf 1) (= zf 1))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnae.rel32 "0F 82 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNAE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNAE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnb.rel32 "0F 83 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNB rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNB rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnbe.rel32 "0F 87 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNBE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNBE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= cf 0) (= zf 0))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnc.rel32 "0F 83 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNC rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNC rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= cf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jne.rel32 "0F 85 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jng.rel32 "0F 8E cd"
   ((src :imm rel 32 :r))
-  (:asm "JNG rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNG rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (or (= zf 1) (/= sf of))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnge.rel32 "0F 8C cd"
   ((src :imm rel 32 :r))
-  (:asm "JNGE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNGE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (/= sf of)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnl.rel32 "0F 8D cd"
   ((src :imm rel 32 :r))
-  (:asm "JNL rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNL rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf of)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnle.rel32 "0F 8F cd"
   ((src :imm rel 32 :r))
-  (:asm "JNLE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNLE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (and (= zf 0) (= sf of))
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jno.rel32 "0F 81 cd"
   ((src :imm rel 32 :r))
-  (:asm "JNO rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNO rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= of 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jnp.rel32 "0F 8B cd"
   ((src :imm rel 32 :r))
-  (:asm "JNP rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JNP rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 jns.rel32 "0F 89 cd"
+  ((src :imm rel 32 :r))
+  (:asm "JNS rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 jnz.rel32 "0F 85 cd"
+  ((src :imm rel 32 :r))
+  (:asm "JNZ rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jo.rel32 "0F 80 cd"
   ((src :imm rel 32 :r))
-  (:asm "JO rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JO rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= of 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
+
+(defx86 jp.rel32 "0F 8A cd"
+  ((src :imm rel 32 :r))
+  (:asm "JP rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jpe.rel32 "0F 8A cd"
   ((src :imm rel 32 :r))
-  (:asm "JPE rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JPE rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jpo.rel32 "0F 8B cd"
   ((src :imm rel 32 :r))
-  (:asm "JPO rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JPO rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= pf 0)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 js.rel32 "0F 88 cd"
   ((src :imm rel 32 :r))
-  (:asm "JS rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JS rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= sf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jz.rel32~2 "0F 84 cd"
   ((src :imm rel 32 :r))
-  (:asm "JZ rel32") (:page "Jcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JZ rel32") (:page "Jcc") (:opsize 64)
+  (let ((tempeip 0))
+    (when (= zf 1)
+      (setq tempeip (+ rip (sext 32 src)))
+      (setq rip (wrap 64 tempeip)))))
 
 (defx86 jmp.rel8 "EB cb"
   ((src :imm rel 8 :r))
-  (:asm "JMP rel8") (:page "JMP") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JMP rel8") (:page "JMP") (:opsize 64)
+  (let ((temprip 0))
+    (setq temprip (+ rip (sext 8 src)))
+    (setq rip (wrap 64 temprip))))
 
 (defx86 jmp.rel32 "E9 cd"
   ((src :imm rel 32 :r))
-  (:asm "JMP rel32") (:page "JMP") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:asm "JMP rel32") (:page "JMP") (:opsize 64)
+  (let ((temprip 0))
+    (setq temprip (+ rip (sext 32 src)))
+    (setq rip (wrap 64 temprip))))
 
 (defx86 jmp.r/m64 "FF /4"
   ((src :rm gpr 64 :r :mem 64))
   (:asm "JMP r/m64") (:page "JMP") (:opsize 64)
-  (:unread "a condition in words: near jump"))
+  (let ((temprip 0))
+    (setq temprip src)
+    (setq rip temprip)))
 
 (defx86 ldmxcsr.m32 "NP 0F AE /2"
   ((src :rm mem 32 :r :mem 32))
@@ -3004,37 +3290,48 @@
 (defx86 lea.r16.m "8D /r"
   ((dest :reg gpr 16 :w) (src :rm mem 64 :r :mem 8))
   (:asm "LEA r16,m") (:page "LEA") (:opsize 16)
-  (:unread "the function EffectiveAddress"))
+  (let ((temp 0))
+    (setq temp src-ea)
+    (setq dest (wrap 16 temp))))
 
 (defx86 lea.r32.m "8D /r"
   ((dest :reg gpr 32 :w) (src :rm mem 64 :r :mem 8))
   (:asm "LEA r32,m") (:page "LEA") (:opsize 32)
-  (:unread "the function EffectiveAddress"))
+  (let ((temp 0))
+    (setq temp src-ea)
+    (setq dest (wrap 32 temp))))
 
 (defx86 lea.r64.m "REX.W + 8D /r"
   ((dest :reg gpr 64 :w) (src :rm mem 64 :r :mem 8))
   (:asm "LEA r64,m") (:page "LEA") (:opsize 64)
-  (:unread "the function EffectiveAddress"))
+  (setq dest src-ea))
 
 (defx86 leave "C9"
   ()
-  (:asm "LEAVE") (:page "LEAVE") (:opsize 32)
-  (:unread "the function Pop"))
+  (:asm "LEAVE") (:page "LEAVE") (:opsize 64)
+  (let ((popped 0))
+    (setq rsp rbp)
+    (setq popped (mem 64 rsp))
+    (setq rsp (wrap 64 (+ rsp 8)))
+    (setq rbp popped)))
 
 (defx86 leave~2 "C9"
   ()
-  (:asm "LEAVE") (:page "LEAVE") (:opsize 32)
-  (:unread "the function Pop"))
+  (:asm "LEAVE") (:page "LEAVE") (:opsize 64)
+  (let ((popped 0))
+    (setq rsp rbp)
+    (setq popped (mem 64 rsp))
+    (setq rsp (wrap 64 (+ rsp 8)))
+    (setq rbp popped)))
 
 (defx86 lfence "NP 0F AE E8"
   ()
-  (:asm "LFENCE") (:page "LFENCE") (:opsize 32) (:cpuid :sse2)
-  (:unread "a statement: Wait_On_Following_Instructions_Until"))
+  (:asm "LFENCE") (:page "LFENCE") (:opsize 32) (:cpuid :sse2))
 
 (defx86 lkgs.r/m16 "F2 0F 00 /6"
   ((src :fixed gpr 16 :r :fixed 0 :mem 16))
   (:asm "LKGS r/m16") (:page "LKGS") (:opsize 16)
-  (:unread "the name CPL"))
+  (:unread "a fault whatever the operands (#UD)"))
 
 (defx86 lldt.r/m16 "0F 00 /2"
   ((src :rm gpr 16 :r :mem 16))
@@ -3053,38 +3350,50 @@
 
 (defx86 lodsb "AC"
   ()
-  (:asm "LODSB") (:page "LODS/LODSB/LODSW/LODSD/LODSQ") (:opsize 32)
-  (:unread "a condition in words: AL := SRC"))
+  (:asm "LODSB") (:page "LODS/LODSB/LODSW/LODSD/LODSQ") (:opsize 8)
+  (setq rax (dpb (mem 8 rsi) (byte 8 0) rax))
+  (if (= (reg-field rflags df) 0)
+      (setq rsi (wrap 64 (+ rsi 1)))
+      (setq rsi (wrap 64 (- rsi 1)))))
 
 (defx86 lodsw "AD"
   ()
   (:asm "LODSW") (:page "LODS/LODSB/LODSW/LODSD/LODSQ") (:opsize 16)
-  (:unread "a condition in words: AL := SRC"))
+  (setq rax (dpb (mem 16 rsi) (byte 16 0) rax))
+  (if (= (reg-field rflags df) 0)
+      (setq rsi (wrap 64 (+ rsi 2)))
+      (setq rsi (wrap 64 (- rsi 2)))))
 
 (defx86 lodsd "AD"
   ()
   (:asm "LODSD") (:page "LODS/LODSB/LODSW/LODSD/LODSQ") (:opsize 32)
-  (:unread "a condition in words: AL := SRC"))
+  (setq rax (mem 32 rsi))
+  (if (= (reg-field rflags df) 0)
+      (setq rsi (wrap 64 (+ rsi 4)))
+      (setq rsi (wrap 64 (- rsi 4)))))
 
 (defx86 lodsq "REX.W + AD"
   ()
   (:asm "LODSQ") (:page "LODS/LODSB/LODSW/LODSD/LODSQ") (:opsize 64)
-  (:unread "a condition in words: AL := SRC"))
+  (setq rax (mem 64 rsi))
+  (if (= (reg-field rflags df) 0)
+      (setq rsi (wrap 64 (+ rsi 8)))
+      (setq rsi (wrap 64 (- rsi 8)))))
 
 (defx86 loop.rel8 "E2 cb"
   ((src :imm rel 8 :r))
   (:asm "LOOP rel8") (:page "LOOP/LOOPcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:unread "a statement: Count is RCX"))
 
 (defx86 loope.rel8 "E1 cb"
   ((src :imm rel 8 :r))
   (:asm "LOOPE rel8") (:page "LOOP/LOOPcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:unread "a statement: Count is RCX"))
 
 (defx86 loopne.rel8 "E0 cb"
   ((src :imm rel 8 :r))
   (:asm "LOOPNE rel8") (:page "LOOP/LOOPcc") (:opsize 32)
-  (:unread "a branch (control flow is not modelled)"))
+  (:unread "a statement: Count is RCX"))
 
 (defx86 lsl.r32.r32/m16 "0F 03 /r"
   ((dest :reg gpr 32 :w) (src :rm gpr 32 :r :mem 16))
@@ -3156,8 +3465,7 @@
 
 (defx86 mfence "NP 0F AE F0"
   ()
-  (:asm "MFENCE") (:page "MFENCE") (:opsize 32) (:cpuid :sse2)
-  (:unread "a statement: Wait_On_Following_Loads_And_Stores_Until"))
+  (:asm "MFENCE") (:page "MFENCE") (:opsize 32) (:cpuid :sse2))
 
 (defx86 monitor "0F 01 C8"
   ()
@@ -3330,23 +3638,51 @@
 
 (defx86 movsb "A4"
   ()
-  (:asm "MOVSB") (:page "MOVS/MOVSB/MOVSW/MOVSD/MOVSQ") (:opsize 32)
-  (:unread "the name SRC"))
+  (:asm "MOVSB") (:page "MOVS/MOVSB/MOVSW/MOVSD/MOVSQ") (:opsize 8)
+  (set-mem 8 rdi (mem 8 rsi))
+  (if (= (reg-field rflags df) 0)
+      (progn
+        (setq rsi (wrap 64 (+ rsi 1)))
+        (setq rdi (wrap 64 (+ rdi 1))))
+      (progn
+        (setq rsi (wrap 64 (- rsi 1)))
+        (setq rdi (wrap 64 (- rdi 1))))))
 
 (defx86 movsw "A5"
   ()
   (:asm "MOVSW") (:page "MOVS/MOVSB/MOVSW/MOVSD/MOVSQ") (:opsize 16)
-  (:unread "the name SRC"))
+  (set-mem 16 rdi (mem 16 rsi))
+  (if (= (reg-field rflags df) 0)
+      (progn
+        (setq rsi (wrap 64 (+ rsi 2)))
+        (setq rdi (wrap 64 (+ rdi 2))))
+      (progn
+        (setq rsi (wrap 64 (- rsi 2)))
+        (setq rdi (wrap 64 (- rdi 2))))))
 
 (defx86 movsd "A5"
   ()
   (:asm "MOVSD") (:page "MOVS/MOVSB/MOVSW/MOVSD/MOVSQ") (:opsize 32)
-  (:unread "the name SRC"))
+  (set-mem 32 rdi (mem 32 rsi))
+  (if (= (reg-field rflags df) 0)
+      (progn
+        (setq rsi (wrap 64 (+ rsi 4)))
+        (setq rdi (wrap 64 (+ rdi 4))))
+      (progn
+        (setq rsi (wrap 64 (- rsi 4)))
+        (setq rdi (wrap 64 (- rdi 4))))))
 
 (defx86 movsq "REX.W + A5"
   ()
   (:asm "MOVSQ") (:page "MOVS/MOVSB/MOVSW/MOVSD/MOVSQ") (:opsize 64)
-  (:unread "the name SRC"))
+  (set-mem 64 rdi (mem 64 rsi))
+  (if (= (reg-field rflags df) 0)
+      (progn
+        (setq rsi (wrap 64 (+ rsi 8)))
+        (setq rdi (wrap 64 (+ rdi 8))))
+      (progn
+        (setq rsi (wrap 64 (- rsi 8)))
+        (setq rdi (wrap 64 (- rdi 8))))))
 
 (defx86 movsx.r16.r/m8 "0F BE /r"
   ((dest :reg gpr 16 :w) (src :rm gpr 8 :r :mem 8))
@@ -3496,18 +3832,15 @@
 
 (defx86 nop "NP 90"
   ()
-  (:asm "NOP") (:page "NOP") (:opsize 32)
-  (:unread "a statement: The one - byte NOP instruction is an alias mnemonic for the XCHG ( E ) AX , ( E ) AX instruction ."))
+  (:asm "NOP") (:page "NOP") (:opsize 32))
 
 (defx86 nop.r/m16 "NP 0F 1F /0"
   ((src :rm gpr 16 :r :mem 16))
-  (:asm "NOP r/m16") (:page "NOP") (:opsize 16)
-  (:unread "a statement: The one - byte NOP instruction is an alias mnemonic for the XCHG ( E ) AX , ( E ) AX instruction ."))
+  (:asm "NOP r/m16") (:page "NOP") (:opsize 16))
 
 (defx86 nop.r/m32 "NP 0F 1F /0"
   ((src :rm gpr 32 :r :mem 32))
-  (:asm "NOP r/m32") (:page "NOP") (:opsize 32)
-  (:unread "a statement: The one - byte NOP instruction is an alias mnemonic for the XCHG ( E ) AX , ( E ) AX instruction ."))
+  (:asm "NOP r/m32") (:page "NOP") (:opsize 32))
 
 (defx86 not.r/m8 "F6 /2"
   ((dest :rm gpr 8 :rw :mem 8))
@@ -3707,37 +4040,36 @@
 (defx86 out.imm8.al "E6 ib"
   ((dest :imm imm 8 :r) (src :fixed gpr 8 :r :fixed 0))
   (:asm "OUT imm8, AL") (:page "OUT") (:opsize 8)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 out.imm8.ax "E7 ib"
   ((dest :imm imm 8 :r :sext 16) (src :fixed gpr 16 :r :fixed 0))
   (:asm "OUT imm8, AX") (:page "OUT") (:opsize 16)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 out.imm8.eax "E7 ib"
   ((dest :imm imm 8 :r :sext 32) (src :fixed gpr 32 :r :fixed 0))
   (:asm "OUT imm8, EAX") (:page "OUT") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 outsb "6E"
   ()
   (:asm "OUTSB") (:page "OUTS/OUTSB/OUTSW/OUTSD") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 outsw "6F"
   ()
   (:asm "OUTSW") (:page "OUTS/OUTSB/OUTSW/OUTSD") (:opsize 16)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 outsd "6F"
   ()
   (:asm "OUTSD") (:page "OUTS/OUTSB/OUTSW/OUTSD") (:opsize 32)
-  (:unread "the name PE"))
+  (:unread "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1"))
 
 (defx86 pause "F3 90"
   ()
-  (:asm "PAUSE") (:page "PAUSE") (:opsize 32)
-  (:unread "a statement: Execute_Next_Instruction"))
+  (:asm "PAUSE") (:page "PAUSE") (:opsize 32))
 
 (defx86 pconfig "NP 0F 01 C5"
   ()
@@ -3747,22 +4079,26 @@
 (defx86 pop.r/m16 "8F /0"
   ((dest :rm gpr 16 :w :mem 16))
   (:asm "POP r/m16") (:page "POP") (:opsize 16)
-  (:unread "the name SS"))
+  (setq dest (mem 16 rsp))
+  (setq rsp (wrap 64 (+ rsp 2))))
 
 (defx86 pop.r/m64 "8F /0"
   ((dest :rm gpr 64 :w :mem 64))
   (:asm "POP r/m64") (:page "POP") (:opsize 64)
-  (:unread "the name SS"))
+  (setq dest (mem 64 rsp))
+  (setq rsp (wrap 64 (+ rsp 8))))
 
 (defx86 pop.r16 "58+ rw"
   ((dest :opreg gpr 16 :w))
   (:asm "POP r16") (:page "POP") (:opsize 16)
-  (:unread "the name SS"))
+  (setq dest (mem 16 rsp))
+  (setq rsp (wrap 64 (+ rsp 2))))
 
 (defx86 pop.r64 "58+ rd"
   ((dest :opreg gpr 64 :w))
   (:asm "POP r64") (:page "POP") (:opsize 64)
-  (:unread "the name SS"))
+  (setq dest (mem 64 rsp))
+  (setq rsp (wrap 64 (+ rsp 8))))
 
 (defx86 popcnt.r16.r/m16 "F3 0F B8 /r"
   ((dest :reg gpr 16 :w) (src :rm gpr 16 :r :mem 16))
@@ -3784,48 +4120,39 @@
 
 (defx86 popf "9D"
   ()
-  (:asm "POPF") (:page "POPF/POPFD/POPFQ") (:opsize 16)
-  (:unread "the name EFLAGS.VM"))
+  (:asm "POPF") (:page "POPF/POPFD/POPFQ") (:opsize 16))
 
 (defx86 popfq "9D"
   ()
-  (:asm "POPFQ") (:page "POPF/POPFD/POPFQ") (:opsize 32)
-  (:unread "the name EFLAGS.VM"))
+  (:asm "POPFQ") (:page "POPF/POPFD/POPFQ") (:opsize 32))
 
 (defx86 prefetcht0.m8 "0F 18 /1"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHT0 m8") (:page "PREFETCHh") (:opsize 32)
-  (:unread "a statement: FETCH"))
+  (:asm "PREFETCHT0 m8") (:page "PREFETCHh") (:opsize 32))
 
 (defx86 prefetcht1.m8 "0F 18 /2"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHT1 m8") (:page "PREFETCHh") (:opsize 32)
-  (:unread "a statement: FETCH"))
+  (:asm "PREFETCHT1 m8") (:page "PREFETCHh") (:opsize 32))
 
 (defx86 prefetcht2.m8 "0F 18 /3"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHT2 m8") (:page "PREFETCHh") (:opsize 32)
-  (:unread "a statement: FETCH"))
+  (:asm "PREFETCHT2 m8") (:page "PREFETCHh") (:opsize 32))
 
 (defx86 prefetchnta.m8 "0F 18 /0"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHNTA m8") (:page "PREFETCHh") (:opsize 32)
-  (:unread "a statement: FETCH"))
+  (:asm "PREFETCHNTA m8") (:page "PREFETCHh") (:opsize 32))
 
 (defx86 prefetchit0.m8 "0F 18 /7"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHIT0 m8") (:page "PREFETCHh") (:opsize 32)
-  (:unread "a statement: FETCH"))
+  (:asm "PREFETCHIT0 m8") (:page "PREFETCHh") (:opsize 32))
 
 (defx86 prefetchit1.m8 "0F 18 /6"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHIT1 m8") (:page "PREFETCHh") (:opsize 32)
-  (:unread "a statement: FETCH"))
+  (:asm "PREFETCHIT1 m8") (:page "PREFETCHh") (:opsize 32))
 
 (defx86 prefetchw.m8 "0F 0D /1"
   ((src :rm mem 8 :r :mem 8))
-  (:asm "PREFETCHW m8") (:page "PREFETCHW") (:opsize 32) (:cpuid :prefetchw)
-  (:unread "a statement: FETCH_WITH_EXCLUSIVE_OWNERSHIP"))
+  (:asm "PREFETCHW m8") (:page "PREFETCHW") (:opsize 32) (:cpuid :prefetchw))
 
 (defx86 rmi "NP 0F 70 /r ib"
   ()
@@ -3840,47 +4167,56 @@
 (defx86 push.r/m16 "FF /6"
   ((src :rm gpr 16 :r :mem 16))
   (:asm "PUSH r/m16") (:page "PUSH") (:opsize 16)
-  (:unread "the name SS"))
+  (setq rsp (wrap 64 (- rsp 2)))
+  (set-mem 16 rsp src))
 
 (defx86 push.r/m64 "FF /6"
   ((src :rm gpr 64 :r :mem 64))
   (:asm "PUSH r/m64") (:page "PUSH") (:opsize 64)
-  (:unread "the name SS"))
+  (setq rsp (wrap 64 (- rsp 8)))
+  (set-mem 64 rsp src))
 
 (defx86 push.r16 "50+rw"
   ((src :opreg gpr 16 :r))
   (:asm "PUSH r16") (:page "PUSH") (:opsize 16)
-  (:unread "the name SS"))
+  (setq rsp (wrap 64 (- rsp 2)))
+  (set-mem 16 rsp src))
 
 (defx86 push.r64 "50+rd"
   ((src :opreg gpr 64 :r))
   (:asm "PUSH r64") (:page "PUSH") (:opsize 64)
-  (:unread "the name SS"))
+  (setq rsp (wrap 64 (- rsp 8)))
+  (set-mem 64 rsp src))
 
 (defx86 push.imm8 "6A ib"
-  ((src :imm imm 8 :r :sext 32))
-  (:asm "PUSH imm8") (:page "PUSH") (:opsize 32)
-  (:unread "the name SS"))
+  ((src :imm imm 8 :r :sext 64))
+  (:asm "PUSH imm8") (:page "PUSH") (:opsize 64)
+  (setq rsp (wrap 64 (- rsp 8)))
+  (set-mem 64 rsp src))
 
 (defx86 push.imm16 "68 iw"
   ((src :imm imm 16 :r))
   (:asm "PUSH imm16") (:page "PUSH") (:opsize 16)
-  (:unread "the name SS"))
+  (setq rsp (wrap 64 (- rsp 2)))
+  (set-mem 16 rsp src))
 
 (defx86 push.imm32 "68 id"
-  ((src :imm imm 32 :r))
-  (:asm "PUSH imm32") (:page "PUSH") (:opsize 32)
-  (:unread "the name SS"))
+  ((src :imm imm 32 :r :sext 64))
+  (:asm "PUSH imm32") (:page "PUSH") (:opsize 64)
+  (setq rsp (wrap 64 (- rsp 8)))
+  (set-mem 64 rsp src))
 
 (defx86 pushf "9C"
   ()
   (:asm "PUSHF") (:page "PUSHF/PUSHFD/PUSHFQ") (:opsize 16)
-  (:unread "the name PE"))
+  (setq rsp (wrap 64 (- rsp 2)))
+  (set-mem 16 rsp (wrap 16 (reg rflags))))
 
 (defx86 pushfq "9C"
   ()
   (:asm "PUSHFQ") (:page "PUSHF/PUSHFD/PUSHFQ") (:opsize 32)
-  (:unread "the name PE"))
+  (setq rsp (wrap 64 (- rsp 4)))
+  (set-mem 32 rsp (wrap 32 (reg rflags))))
 
 (defx86 rcl.r/m8.1 "D0 /2"
   ((dest :rm gpr 8 :w :mem 8) (src :fixed one 8 :r))
@@ -4702,32 +5038,39 @@
 (defx86 rdtsc "0F 31"
   ()
   (:asm "RDTSC") (:page "RDTSC") (:opsize 32)
-  (:unread "the name CR4.TSD"))
+  (psetq rax (wrap 32 (x86-tsc cpu)) rdx (wrap 32 (ash (x86-tsc cpu) -32))))
 
 (defx86 rdtscp "0F 01 F9"
   ()
   (:asm "RDTSCP") (:page "RDTSCP") (:opsize 32)
-  (:unread "the name CR4.TSD"))
+  (:unread "the name IA32_TSC_AUX"))
 
 (defx86 ret "C3"
   ()
-  (:asm "RET") (:page "RET") (:opsize 32)
-  (:unread "a condition in words: instruction = near return"))
+  (:asm "RET") (:page "RET") (:opsize 64)
+  (let ((popped 0))
+    (setq popped (mem 64 rsp))
+    (setq rsp (wrap 64 (+ rsp 8)))
+    (setq rip popped)))
 
 (defx86 ret~2 "CB"
   ()
-  (:asm "RET") (:page "RET") (:opsize 32)
-  (:unread "a condition in words: instruction = near return"))
+  (:asm "RET") (:page "RET") (:opsize 64)
+  (:unread "a fault whatever the operands (#GP)"))
 
 (defx86 ret.imm16 "C2 iw"
-  ((src :imm imm 16 :r :sext 32))
-  (:asm "RET imm16") (:page "RET") (:opsize 32)
-  (:unread "a condition in words: instruction = near return"))
+  ((src :imm imm 16 :r :sext 64))
+  (:asm "RET imm16") (:page "RET") (:opsize 64)
+  (let ((popped 0))
+    (setq popped (mem 64 rsp))
+    (setq rsp (wrap 64 (+ rsp 8)))
+    (setq rip popped)
+    (setq rsp (wrap 64 (+ rsp src)))))
 
 (defx86 ret.imm16~2 "CA iw"
-  ((src :imm imm 16 :r :sext 32))
-  (:asm "RET imm16") (:page "RET") (:opsize 32)
-  (:unread "a condition in words: instruction = near return"))
+  ((src :imm imm 16 :r :sext 64))
+  (:asm "RET imm16") (:page "RET") (:opsize 64)
+  (:unread "a fault whatever the operands (#GP)"))
 
 (defx86 rsm "0F AA"
   ()
@@ -5002,7 +5345,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (wrap 8 (ash (sext 8 tempdest) (- 1 1))) 0)))
+      (setq cf (bit-at (wrap 8 (ash (sext 8 tempdest) (- (wrap 6 (- 1 1))))) 0)))
     (setq tempcount 1)
     (setq tempdest (wrap 8 (ash (sext 8 tempdest) (- 1))))
     (setq tempcount 0)
@@ -5020,7 +5363,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 8 (ash (sext 8 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 8 (ash (sext 8 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 8 (ash (sext 8 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5044,7 +5387,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 8 (ash (sext 8 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 8 (ash (sext 8 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 8 (ash (sext 8 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5067,7 +5410,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (wrap 16 (ash (sext 16 tempdest) (- 1 1))) 0)))
+      (setq cf (bit-at (wrap 16 (ash (sext 16 tempdest) (- (wrap 6 (- 1 1))))) 0)))
     (setq tempcount 1)
     (setq tempdest (wrap 16 (ash (sext 16 tempdest) (- 1))))
     (setq tempcount 0)
@@ -5085,7 +5428,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 16 (ash (sext 16 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 16 (ash (sext 16 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 16 (ash (sext 16 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5109,7 +5452,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 16 (ash (sext 16 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 16 (ash (sext 16 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 16 (ash (sext 16 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5132,7 +5475,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (wrap 32 (ash (sext 32 tempdest) (- 1 1))) 0)))
+      (setq cf (bit-at (wrap 32 (ash (sext 32 tempdest) (- (wrap 6 (- 1 1))))) 0)))
     (setq tempcount 1)
     (setq tempdest (wrap 32 (ash (sext 32 tempdest) (- 1))))
     (setq tempcount 0)
@@ -5149,7 +5492,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (wrap 64 (ash (sext 64 tempdest) (- 1 1))) 0)))
+      (setq cf (bit-at (wrap 64 (ash (sext 64 tempdest) (- (wrap 6 (- 1 1))))) 0)))
     (setq tempcount 1)
     (setq tempdest (wrap 64 (ash (sext 64 tempdest) (- 1))))
     (setq tempcount 0)
@@ -5167,7 +5510,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 32 (ash (sext 32 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 32 (ash (sext 32 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 32 (ash (sext 32 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5191,7 +5534,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 64 (ash (sext 64 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 64 (ash (sext 64 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 64 (ash (sext 64 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 63) 1)
@@ -5215,7 +5558,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 32 (ash (sext 32 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 32 (ash (sext 32 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 32 (ash (sext 32 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5239,7 +5582,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (wrap 64 (ash (sext 64 tempdest) (- 1 tempcount))) 0)))
+      (setq cf (bit-at (wrap 64 (ash (sext 64 tempdest) (- (wrap 6 (- tempcount 1))))) 0)))
     (setq tempdest (wrap 64 (ash (sext 64 tempdest) (- tempcount))))
     (setq tempcount 0)
     (if (= (logand src 63) 1)
@@ -5522,7 +5865,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (ash tempdest (- 1 1)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- 1 1)))) 0)))
     (setq tempcount 1)
     (setq tempdest (ash tempdest (- 1)))
     (setq tempcount 0)
@@ -5540,7 +5883,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5564,7 +5907,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5587,7 +5930,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (ash tempdest (- 1 1)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- 1 1)))) 0)))
     (setq tempcount 1)
     (setq tempdest (ash tempdest (- 1)))
     (setq tempcount 0)
@@ -5605,7 +5948,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5629,7 +5972,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5652,7 +5995,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (ash tempdest (- 1 1)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- 1 1)))) 0)))
     (setq tempcount 1)
     (setq tempdest (ash tempdest (- 1)))
     (setq tempcount 0)
@@ -5669,7 +6012,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= 1 0)
-      (setq cf (bit-at (ash tempdest (- 1 1)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- 1 1)))) 0)))
     (setq tempcount 1)
     (setq tempdest (ash tempdest (- 1)))
     (setq tempcount 0)
@@ -5687,7 +6030,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5711,7 +6054,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 63) 1)
@@ -5735,7 +6078,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 31) 1)
@@ -5759,7 +6102,7 @@
     (setq origdest dest)
     (setq tempdest dest)
     (unless (= tempcount 0)
-      (setq cf (bit-at (ash tempdest (- 1 tempcount)) 0)))
+      (setq cf (bit-at (ash tempdest (- (wrap 6 (- tempcount 1)))) 0)))
     (setq tempdest (ash tempdest (- tempcount)))
     (setq tempcount 0)
     (if (= (logand src 63) 1)
@@ -5777,7 +6120,7 @@
 (defx86 saveprevssp "F3 0F 01 EA"
   ()
   (:asm "SAVEPREVSSP") (:page "SAVEPREVSSP") (:opsize 32) (:cpuid :cet-ss)
-  (:unread "the name CPL"))
+  (:unread "the name CR4.CET"))
 
 (defx86 sbb.al.imm8 "1C ib"
   ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
@@ -5944,23 +6287,55 @@
 
 (defx86 scasb "AE"
   ()
-  (:asm "SCASB") (:page "SCAS/SCASB/SCASW/SCASD") (:opsize 32)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (:asm "SCASB") (:page "SCAS/SCASB/SCASW/SCASD") (:opsize 8)
+  (let ((temp 0))
+    (psetq temp (- (wrap 8 rax) (mem 8 rdi))
+          cf (borrow-out 8 (wrap 8 rax) (mem 8 rdi))
+          af (borrow-out 4 (wrap 8 rax) (mem 8 rdi))
+          of (sub-overflow 8 (wrap 8 rax) (mem 8 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (setq rdi (wrap 64 (+ rdi 1)))
+        (setq rdi (wrap 64 (- rdi 1))))
+    (setq pf (even-parity 8 (wrap 8 temp)) zf (b2i (= (wrap 8 temp) 0)) sf (bit-at (wrap 8 temp) 7))))
 
 (defx86 scasw "AF"
   ()
   (:asm "SCASW") (:page "SCAS/SCASB/SCASW/SCASD") (:opsize 16)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (let ((temp 0))
+    (psetq temp (- (wrap 16 rax) (mem 16 rdi))
+          cf (borrow-out 16 (wrap 16 rax) (mem 16 rdi))
+          af (borrow-out 4 (wrap 16 rax) (mem 16 rdi))
+          of (sub-overflow 16 (wrap 16 rax) (mem 16 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (setq rdi (wrap 64 (+ rdi 2)))
+        (setq rdi (wrap 64 (- rdi 2))))
+    (setq pf (even-parity 8 (wrap 16 temp)) zf (b2i (= (wrap 16 temp) 0)) sf (bit-at (wrap 16 temp) 15))))
 
 (defx86 scasd "AF"
   ()
   (:asm "SCASD") (:page "SCAS/SCASB/SCASW/SCASD") (:opsize 32)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (let ((temp 0))
+    (psetq temp (- (wrap 32 rax) (mem 32 rdi))
+          cf (borrow-out 32 (wrap 32 rax) (mem 32 rdi))
+          af (borrow-out 4 (wrap 32 rax) (mem 32 rdi))
+          of (sub-overflow 32 (wrap 32 rax) (mem 32 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (setq rdi (wrap 64 (+ rdi 4)))
+        (setq rdi (wrap 64 (- rdi 4))))
+    (setq pf (even-parity 8 (wrap 32 temp)) zf (b2i (= (wrap 32 temp) 0)) sf (bit-at (wrap 32 temp) 31))))
 
 (defx86 scasq "REX.W + AF"
   ()
   (:asm "SCASQ") (:page "SCAS/SCASB/SCASW/SCASD") (:opsize 64)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (let ((temp 0))
+    (psetq temp (- rax (mem 64 rdi))
+          cf (borrow-out 64 rax (mem 64 rdi))
+          af (borrow-out 4 rax (mem 64 rdi))
+          of (sub-overflow 64 rax (mem 64 rdi)))
+    (if (= (reg-field rflags df) 0)
+        (setq rdi (wrap 64 (+ rdi 8)))
+        (setq rdi (wrap 64 (- rdi 8))))
+    (setq pf (even-parity 8 (wrap 64 temp)) zf (b2i (= (wrap 64 temp) 0)) sf (bit-at (wrap 64 temp) 63))))
 
 (defx86 serialize "NP 0F 01 E8"
   ()
@@ -6184,8 +6559,7 @@
 
 (defx86 sfence "NP 0F AE F8"
   ()
-  (:asm "SFENCE") (:page "SFENCE") (:opsize 32)
-  (:unread "a statement: Wait_On_Following_Stores_Until"))
+  (:asm "SFENCE") (:page "SFENCE") (:opsize 32))
 
 (defx86 sgdt.m "0F 01 /0"
   ((dest :rm mem 64 :w :mem 8))
@@ -6552,12 +6926,12 @@
 
 (defx86 std "FD"
   ()
-  (:asm "STD") (:page "STD") (:opsize 32))
+  (:asm "STD") (:page "STD") (:opsize 32)
+  (set-reg-field rflags df 1))
 
 (defx86 sti "FB"
   ()
-  (:asm "STI") (:page "STI") (:opsize 32)
-  (:unread "the name CR0.PE"))
+  (:asm "STI") (:page "STI") (:opsize 32))
 
 (defx86 stmxcsr.m32 "NP 0F AE /3"
   ((dest :rm mem 32 :w :mem 32))
@@ -6566,23 +6940,35 @@
 
 (defx86 stosb "AA"
   ()
-  (:asm "STOSB") (:page "STOS/STOSB/STOSW/STOSD/STOSQ") (:opsize 32)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (:asm "STOSB") (:page "STOS/STOSB/STOSW/STOSD/STOSQ") (:opsize 8)
+  (set-mem 8 rdi (wrap 8 rax))
+  (if (= (reg-field rflags df) 0)
+      (setq rdi (wrap 64 (+ rdi 1)))
+      (setq rdi (wrap 64 (- rdi 1)))))
 
 (defx86 stosw "AB"
   ()
   (:asm "STOSW") (:page "STOS/STOSB/STOSW/STOSD/STOSQ") (:opsize 16)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (set-mem 16 rdi (wrap 16 rax))
+  (if (= (reg-field rflags df) 0)
+      (setq rdi (wrap 64 (+ rdi 2)))
+      (setq rdi (wrap 64 (- rdi 2)))))
 
 (defx86 stosd "AB"
   ()
   (:asm "STOSD") (:page "STOS/STOSB/STOSW/STOSD/STOSQ") (:opsize 32)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (set-mem 32 rdi (wrap 32 rax))
+  (if (= (reg-field rflags df) 0)
+      (setq rdi (wrap 64 (+ rdi 4)))
+      (setq rdi (wrap 64 (- rdi 4)))))
 
 (defx86 stosq "REX.W + AB"
   ()
   (:asm "STOSQ") (:page "STOS/STOSB/STOSW/STOSD/STOSQ") (:opsize 64)
-  (:unread "a statement: Non - 64 - bit Mode :"))
+  (set-mem 64 rdi rax)
+  (if (= (reg-field rflags df) 0)
+      (setq rdi (wrap 64 (+ rdi 8)))
+      (setq rdi (wrap 64 (- rdi 8)))))
 
 (defx86 str.r/m16 "0F 00 /1"
   ((dest :rm gpr 16 :w :mem 16))
@@ -6769,7 +7155,7 @@
 (defx86 sysenter "0F 34"
   ()
   (:asm "SYSENTER") (:page "SYSENTER") (:opsize 32)
-  (:unread "the name CR0.PE"))
+  (:unread "the name CR4.FRED"))
 
 (defx86 sysexit "0F 35"
   ()
@@ -7567,4 +7953,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 858 forms: 555 with semantics, 303 unread
+;;; 865 forms: 685 with semantics, 180 unread

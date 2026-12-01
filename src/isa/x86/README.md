@@ -198,6 +198,20 @@ L-*n* found here.
 | L-15 | VFMSUB*PS, VFNMADD*PS, VFNMSUB*PS | VEX loops of `MAXNUM := 2` / `4` elements of 32 bits | 4 / 8 (the CPU, `x86_fpdiff`) | the three `.sdm` |
 | L-16 | CVTDQ2PS, CVTDQ2PD, CVTPD2PS, CVTPS2DQ, CVTPS2PD, CVTTPD2DQ, CVTTPS2DQ | VEX slices closed by a parenthesis, `SRC[127:96)`, `SRC[127z:96)` | `SRC[127:96])` | the seven `.sdm` |
 | L-18 | ROUNDPS, ROUNDPD | `RoundToInteger(SRC[95:64]], ...)`; `ROUNDPS(128-bit Legacy SSE Version)` | one bracket; a header | `ROUNDPS.sdm`, `ROUNDPD.sdm` |
+| L-20 | JMP | the near jump's `(* OperandSize = 64)` comment never closed | closed; the 64-bit near jump | `JMP.sdm` |
+| L-21 | CALL | shadow-stack IFs with no THEN; far calls in prose | the 64-bit near calls | `CALL.sdm` |
+| L-22 | RET | far returns as a flow chart in prose (`RETURN`) | the near return, its immediate; far returns #GP | `RET.sdm` |
+| L-23 | POP | segment loads in prose after the GPR pops (as E-10) | the part before | `POP.sdm` |
+| L-24 | (reader) | the near branches' 32-bit rows | operand size 64 in 64-bit mode (Vol. 1, 3.6.1) | `forms.c` |
+| L-25 | MOVS, STOS, LODS, SCAS, CMPS | the modes' parts under labels, stray THENs, THEN-less cases | the 64-bit part, IFs closed; operands at RSI/RDI | the five `.sdm`, `lisp.c` |
+| L-26 | NOP | prose and a table | no effect (its first sentence) | `NOP.sdm` |
+| L-27 | MOVD/MOVQ | (pdftotext) VMOVD and VMOVQ rows run together | one row each | `MOVD_MOVQ.sdm` |
+| L-28 | MOVSS, MOVSD | sections headed in prose no form matches | a `FORM <name>` section each | `MOVSS.sdm`, `MOVSD.sdm` |
+| L-29 | PCMPEQ*, PCMPGT* | procedures `NAME (A, B)`, elided lanes | a FOR over the lanes per form | `PCMPEQ*.sdm`, `PCMPGTB_...sdm` |
+| L-30 | (pdftotext) many VEX pages | two rows in one (`... r/m32 VEX.LIG.F2.0F.W1 2A /r VCVTSI2SD ...`), a footnote `1`, Jcc's `, -bit mode.` | split, dropped | `forms.c` (`split_runs`) |
+| L-31 | PUSHF | its first test holds in 64-bit mode, so the 64-bit push is never reached | the 64-bit part | `PUSHF_PUSHFD_PUSHFQ.sdm` |
+| L-32 | POPF | THEN-less IFs, prose bit rules | the 64-bit pop at CPL 3 | `POPF_POPFD_POPFQ.sdm` |
+| L-33 | PSHUFB | `shufbyte & 80H = 80H` | `&` binds closer than `=` | `code.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
@@ -261,3 +275,31 @@ not read as forms. Next:
 * The build CPU is `(defmodel host :family x86 :isa x86 :role :host ...)`
   (cmake/hostcpu.cmake, hostall.lisp); `defhostcpu` and `x86-host-has-p`
   are deprecated aliases.
+
+## The guest role (guest.lisp; the PS4)
+
+Loaded only when a machine's guests include x86 (`src/isa/x86/files.cmake`).
+Each form with a memory-capable r/m has a second function, `X86M/<name>`,
+taking the operand's effective address: its value is `(mem w ea)`, its write
+`(set-mem w ea v)` (`defx86.lisp`). Bodies name `rip` (the next
+instruction's address, `defcontrol x86 :insn-bytes :variable`; a write is
+the branch), `rsp` and `(mem ...)` for the stack, `<operand>-ea` (LEA), `df`
+(RFLAGS bit 10). `x86-step` decodes with all legacy prefixes (FS/GS bases),
+REX and VEX through per-opcode candidate tables and a decode cache, runs the
+register or memory function, and handles REP. What sdmgen learned to read for
+it: RIP/EIP, `Push`/`Pop`, `Memory[SS:RSP]`, `SS:RSP`, `EffectiveAddress`,
+the string instructions, `X.byte[i]`, `ORDER`, `BITWISE AND`, the no-effect
+statements (PAUSE, fences, prefetches), RDTSC's `TimeStampCounter`
+(`x86-tsc`, the machine's), the guest's mode (PE 1, VM 0, CPL 3, IOPL 0),
+section qualifiers ('When Destination Operand is ...', an opcode in
+parentheses), `FORM <name>` sections in overrides.
+
+Runs as halves: a value of the generated C is at most 128 bits, so a VEX.256
+form runs as its VEX.128 form on each 128-bit half when it is lane-wise
+(`*x86-lanewise-256*`), or as hand-written halves (`*x86-halves-256*`:
+VINSERTF128, VEXTRACTF128, VPERM2I128, VBROADCASTF128/SD, VZEROALL; a
+broadcast to a ymm its VEX.128 result twice). FXSAVE/FXRSTOR are written
+from their page's layout (x87 is not modelled). Not run: AH..BH (a stop),
+IDIV r/m64 (a signed 128-bit dividend), BZHI-like variable-width fields,
+PSHUFLW (ctil bug), segment-register moves, CPUID (a model's table, still to
+come), x87.

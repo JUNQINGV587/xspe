@@ -67,3 +67,37 @@
                (udec *link-lle*) " from modules, " (udec *link-hle*) " HLE, " (udec *link-unknown*)
                " unknown (" (udec *unk-count*) " functions)")
           fmt-ok))))
+
+;;; ---- starting the program -----------------------------------------------------------------
+;;; The modules loaded with the executable are started (their DT_INIT with no arguments, as
+;;; LoadAndStartModule's Start: shadPS4's src/core/linker.cpp, module.cpp [SHADPS4]), then the
+;;; executable's entry runs with RDI pointing at its parameters (argc, then argv: "eboot.bin")
+;;; and RSI at the exit function, those two words also pushed on its stack, as the kernel leaves
+;;; them (RunMainEntry, src/core/linker.cpp).
+
+(defhle "kit" "_kit_exit" (code)
+  (say 1 "orbis: the program exited (" (udec code) ")")
+  (setq *cpu-stopped* 1 *exit-code* code)
+  0)
+
+(defun orbis-start ()
+  "start the loaded program: the modules' inits, then the executable's entry (to run)"
+  (cpu-reset)
+  (loop for m from 1 below *mod-count*
+        do (when (/= (aref *mod-init* m) 0)
+             (say 1 "orbis: start " (text (wrap 32 (aref *mod-name* m)) (aref *mod-namelen* m)))
+             (guest-call (+ (aref *mod-base* m) (aref *mod-init* m)) 0 0 0)
+             (setf (aref *mod-started* m) 1)))
+  (let ((params (+ +kdata-base+ #x10000)) (name (+ +kdata-base+ #x10100)))
+    (put-literal name "/app0/eboot.bin")
+    (mem-write 8 (+ name 15) 0)
+    (mem-write 64 params 1 :le)
+    (mem-write 64 (+ params 8) name :le)
+    (mem-write 64 (+ params 16) 0 :le)
+    (setf (gpr 4) (wrap 64 (- (logand (gpr 4) (lognot 15)) 8)))
+    (cpu-push (mem-read 64 (+ params 8) :le))
+    (cpu-push (mem-read 64 params :le))
+    (setf (gpr 7) params
+          (gpr 6) (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_exit"))))
+          (isa.x86:x86-rip *cpu*) (aref *mod-entry* 0))
+    (say 1 "orbis: entry " (hex (aref *mod-entry* 0) 8))))

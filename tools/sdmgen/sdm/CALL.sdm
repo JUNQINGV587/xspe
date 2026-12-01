@@ -1,0 +1,29 @@
+# CALL—Call Procedure -- override
+# Erratum L-21: the Operation's shadow-stack statements are IFs with no THEN ('IF ShadowStackEnabled(CPL) AND DEST
+# != 0 ShadowStackPush8B(RIP); FI;'), which the reader can't take apart, and the far calls follow in prose. Here
+# the near calls of 64-bit mode as the page writes them (OperandSize = 64, Vol. 1, 3.6.1), the shadow stack (CET:
+# off) left out.
+@operation
+IF near call
+    THEN IF near relative call
+         THEN
+             IF OperandSize = 64
+                  THEN
+                       tempDEST := SignExtend(DEST); (* DEST is rel32 *)
+                       tempRIP := RIP + tempDEST;
+                       IF stack not large enough for a 8-byte return address
+                            THEN #SS(0); FI;
+                       Push(RIP);
+                       RIP := tempRIP;
+             FI;
+         ELSE (* Near absolute call *)
+              IF OperandSize = 64
+                   THEN
+                        tempRIP := DEST; (* DEST is r/m64 *)
+                        IF stack not large enough for a 8-byte return address
+                              THEN #SS(0); FI;
+                        Push(RIP);
+                        RIP := tempRIP;
+              FI;
+    FI;
+FI;

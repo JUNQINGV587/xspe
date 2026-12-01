@@ -1,0 +1,44 @@
+# MOVS/MOVSB/MOVSW/MOVSD/MOVSQ—Move Data From String to String -- override
+# Erratum L-25: the Operation gives the non-64-bit and 64-bit modes one after the other under the labels
+# 'Non-64-bit Mode:' and '64-bit Mode:', which are not statements; its word and doubleword cases put 'FI;' after
+# the THEN part. Here the 64-bit mode's part with its IFs closed, at the default address size (RSI, RDI: the 67H
+# prefix's ESI and EDI are not read). DEST and SRC are the memory at RDI and RSI.
+@operation
+DEST := SRC;
+IF (Byte move)
+    THEN IF DF = 0
+         THEN
+              RSI := RSI + 1;
+              RDI := RDI + 1;
+         ELSE
+              RSI := RSI – 1;
+              RDI := RDI – 1;
+         FI;
+    ELSE IF (Word move)
+         THEN IF DF = 0
+              THEN
+                   RSI := RSI + 2;
+                   RDI := RDI + 2;
+              ELSE
+                   RSI := RSI – 2;
+                   RDI := RDI – 2;
+              FI;
+    ELSE IF (Doubleword move)
+         THEN IF DF = 0
+              THEN
+                   RSI := RSI + 4;
+                   RDI := RDI + 4;
+              ELSE
+                   RSI := RSI – 4;
+                   RDI := RDI – 4;
+              FI;
+    ELSE IF (Quadword move)
+         THEN IF DF = 0
+              THEN
+                   RSI := RSI + 8;
+                   RDI := RDI + 8;
+              ELSE
+                   RSI := RSI – 8;
+                   RDI := RDI – 8;
+              FI;
+FI;

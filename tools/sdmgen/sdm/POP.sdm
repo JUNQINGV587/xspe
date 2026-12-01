@@ -1,0 +1,27 @@
+# POP—Pop a Value From the Stack -- override
+# Erratum L-23 (as E-10, MOV's): after the general-purpose pops the Operation goes on in prose ('Loading a segment
+# register while in protected mode results in special actions, as described in the following listing') with the
+# segment register rows' checks. The general-purpose rows' Operation is the part before it.
+@operation
+IF StackAddrSize = 32
+    THEN
+        IF OperandSize = 32
+             THEN
+                  DEST := SS:ESP; (* Copy a doubleword *)
+                  ESP := ESP + 4;
+             ELSE (* OperandSize = 16*)
+                  DEST := SS:ESP; (* Copy a word *)
+                  ESP := ESP + 2;
+        FI;
+    ELSE IF StackAddrSize = 64
+        THEN
+             IF OperandSize = 64
+                  THEN
+                       DEST := SS:RSP; (* Copy quadword *)
+                       RSP := RSP + 8;
+                  ELSE (* OperandSize = 16*)
+                       DEST := SS:RSP; (* Copy a word *)
+                       RSP := RSP + 2;
+             FI;
+        FI;
+FI;

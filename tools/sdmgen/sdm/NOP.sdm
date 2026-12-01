@@ -1,0 +1,6 @@
+# NOP—No Operation -- override
+# Erratum L-26: the Operation is prose and the table of recommended multi-byte NOPs, not an Operation. Its first
+# sentence is the semantics (the one-byte NOP is XCHG EAX, EAX, which changes nothing; the multi-byte NOP 'performs
+# no operation'), which the reader takes as no effect.
+@operation
+The one-byte NOP instruction is an alias mnemonic for the XCHG (E)AX, (E)AX instruction.

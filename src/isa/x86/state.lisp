@@ -23,7 +23,14 @@
   (rflags 2 :type u64)                            ; bit 1 is reserved and reads 1 ([SDM] Vol. 1, 3.4.3)
   (mxcsr #x1F80 :type u32)                        ; SSE/AVX control and status (fp.lisp): at reset
   (fault 0 :type u8)
-  (mval 0 :type (unsigned-byte 256)))
+  (mval 0 :type u128)                             ; a memory-only operand: its bits 127-0,
+  (mvalh 0 :type u128)                            ; and 255-128 (a run-time value is at most 128 bits)
+  ;; the guest role (src/isa/x86/guest.lisp): the instruction's address, the next one's (a branch
+  ;; writes it), the FS and GS segment bases (Vol. 3A, 3.4.4: the only non-zero bases of 64-bit mode)
+  (rip 0 :type u64)
+  (nrip 0 :type u64)
+  (fsbase 0 :type u64)
+  (gsbase 0 :type u64))
 
 ;; the register files ([SDM] Vol. 1, 3.4.1-3.4.3 and 10.2.3: RFLAGS's status
 ;; flags and MXCSR at their architectural positions, LSB-0)
@@ -31,7 +38,7 @@
   (gpr :count 16 :width 64 :role :gpr :slot x86-gprs)
   (xmm :count 16 :width 128 :slot x86-xmm)
   (ymmh :count 16 :width 128 :slot x86-ymmh :doc "bits 255-128 of ymm n")
-  (rflags :width 64 :role :flags :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (of 11)))
+  (rflags :width 64 :role :flags :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (df 10) (of 11)))
   (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)
                             (im 7) (dm 8) (zm 9) (om 10) (um 11) (pm 12) (rc 13 2) (ftz 15))))
 
@@ -48,10 +55,35 @@
           (:alignment 16) (:machine-check 17) (:float 18) (:virtualization 19)
           (:control-protection 20)))
 
-;; memory is little-endian, 64-bit addresses ([SDM] Vol. 1, 1.3.1); the forms
-;; read no memory (MVAL stands for an operand), isel's guest-memory model
-;; reads this order
+;; memory is little-endian, 64-bit addresses ([SDM] Vol. 1, 1.3.1). A form's
+;; register function reads no memory (MVAL stands for a memory-only operand);
+;; its memory function (X86M/<name>, defx86.lisp) and the stack, string and
+;; branch forms read and write it (MEM, SET-MEM; x86-load, x86-store for an
+;; operand of 256 bits). isel's guest-memory model reads this order.
 (defmem x86 :order :le :addr-width 64)
+
+;; the control flow of the guest role ([SDM] Vol. 1, 3.5): RIP is the
+;; instruction, NRIP the next one, which the step sets from the decoded
+;; length (instructions are of variable length) and a branch writes; while an
+;; instruction runs, RIP as the SDM reads it is NRIP (link-address)
+(defcontrol x86 :pc (x86-rip cpu) :npc (x86-nrip cpu) :addr-width 64 :insn-bytes :variable)
+
+;; an operand of W bits in memory at EA, and its store: 256 bits as two halves
+(defmacro x86-load (w ea)
+  (if (= w 256)
+      `(logior (mem 128 ,ea) (ash (mem 128 (+ ,ea 16)) 128))
+      `(mem ,w ,ea)))
+(defmacro x86-store (w ea v)
+  (if (= w 256)
+      `(progn (set-mem 128 ,ea (wrap 128 ,v)) (set-mem 128 (+ ,ea 16) (bit-field ,v 128 128)))
+      `(set-mem ,w ,ea ,v)))
+
+;; the time-stamp counter RDTSC reads ([SDM] Vol. 3B, 18.17): the machine's
+;; (a machine defines it again); 0 here
+(declaim (notinline x86-tsc))
+(defun x86-tsc (cpu)
+  (declare (type x86 cpu) (ignorable cpu))
+  0)
 
 ;; deprecated: the fault names (de ud gp xm...) of (x86-raise de), as kinds
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -99,9 +131,16 @@
           (vex (set-reg ymmh n 0))))
   nil)
 
-;; the memory-only operand's value as W bits
-(defun x86-mem (cpu w) (ldb (byte w 0) (x86-mval cpu)))
-(defun x86-set-mem (cpu w v) (setf (x86-mval cpu) (ldb (byte w 0) v)) nil)
+;; the memory-only operand's value as W bits, and its write
+(defmacro x86-mem (cpu w)
+  (if (> w 128)
+      `(logior (x86-mval ,cpu) (ash (x86-mvalh ,cpu) 128))
+      `(ldb (byte ,w 0) (x86-mval ,cpu))))
+(defmacro x86-set-mem (cpu w v)
+  (if (> w 128)
+      (let ((g (gensym "V")))
+        `(let ((,g ,v)) (setf (x86-mval ,cpu) (wrap 128 ,g) (x86-mvalh ,cpu) (bit-field ,g 128 128)) nil))
+      `(progn (setf (x86-mval ,cpu) (ldb (byte ,w 0) ,v)) nil)))
 
 ;; RFLAGS's status flags one by one, outside a body (tests): deprecated
 ;; readers of the six slots there were, (reg-field rflags cf) in a body

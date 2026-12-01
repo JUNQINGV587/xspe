@@ -22,6 +22,7 @@
    names in (:flags-unread ...) unless the Operation sets them itself. Nothing is guessed: what isn't read is said */
 #include "sdmgen.h"
 #include <stdarg.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -286,10 +287,45 @@ static int operand_of(Cx* c, const char* n) {
         if (ieq(n, "COUNT") && (f->op[2].cls == CL_IMM || f->op[2].role == R_FIXED)) return 2;
         if (ieq(n, "SRC3") && nops >= 4) return 3;
     }
-    if (ieq(n, "imm8") || ieq(n, "imm") || ieq(n, "ib") || ieq(n, "imm32") || ieq(n, "imm16"))
+    if (ieq(n, "imm8") || ieq(n, "imm") || ieq(n, "ib") || ieq(n, "imm32") || ieq(n, "imm16") ||
+        !strcmp(n, "ORDER")) /* PSHUFD's ORDER, its imm8 (the Description's 'the order operand') */
         for (k = nops - 1; k >= 0; --k)
             if (f->op[k].cls == CL_IMM) return k;
     return -1;
+}
+
+/* a string instruction's page (MOVS, STOS, LODS, SCAS, CMPS) read for one of its operandless forms: its operands
+   are memory at RSI (the source) and RDI (the destination), of the element's size (Vol. 1, 7.3.9) */
+static int string_form(Cx* c) {
+    const char* m = c->f->mnem;
+    return c->f->nops == 0 && strlen(m) == 5 &&
+           (!strncmp(m, "MOVS", 4) || !strncmp(m, "STOS", 4) || !strncmp(m, "LODS", 4) || !strncmp(m, "SCAS", 4) ||
+            !strncmp(m, "CMPS", 4));
+}
+/* the memory of a string operand: SRC and SRC1 at RSI, DEST and SRC2 (CMPS's, SCAS's SRC) at RDI; NULL for another */
+static const char* string_operand(Cx* c, const char* n) {
+    int scas = !strncmp(c->f->mnem, "SCAS", 4);
+    if (!string_form(c)) return NULL;
+    if (ieq(n, "DEST") || ieq(n, "SRC2") || (scas && ieq(n, "SRC"))) return "rdi";
+    if (ieq(n, "SRC") || ieq(n, "SRC1")) return "rsi";
+    return NULL;
+}
+
+/* PSHUFB's 'SRC.byte[i]': the element width of a name's .byte/.word/.dword/.qword suffix (0: none), the name
+   without it in BASE */
+static int element_of(const char* n, char* base, size_t cap) {
+    static const char* const sfx[4] = {".byte", ".word", ".dword", ".qword"};
+    static const int ws[4] = {8, 16, 32, 64};
+    size_t l = strlen(n), k;
+    for (k = 0; k < 4; ++k) {
+        size_t sl = strlen(sfx[k]);
+        if (l > sl && l - sl < cap && !strcmp(n + l - sl, sfx[k])) {
+            memcpy(base, n, l - sl);
+            base[l - sl] = 0;
+            return ws[k];
+        }
+    }
+    return 0;
 }
 
 static int gpr_of(const char* n, int* w, int* lo) {
@@ -358,11 +394,14 @@ static V read_name(Cx* c, const char* n) {
         }
         return vint(l->lisp);
     }
+    if (string_operand(c, n)) return vbits(c->f->opsize, fmt("(mem %d %s)", c->f->opsize, string_operand(c, n)));
     k = operand_of(c, n);
     if (k >= 0) {
         const Opnd* o = &c->f->op[k];
         int width = o->sext ? o->sext : o->cls == CL_ONE ? 8 : o->width;
         if (o->cls == CL_ONE) return vconst(1);
+        /* a relative branch's displacement is signed (Vol. 2A, 2.2.1.3; JMP's 'RIP + DEST' of a rel32) */
+        if (o->cls == CL_REL) return vint(fmt("(sext %d %s)", o->width, o->name));
         if (c->signed_ctx && o->cls != CL_IMM) return vint(fmt("(sext %d %s)", width, o->name));
         return vbits(width, (char*)o->name);
     }
@@ -375,6 +414,23 @@ static V read_name(Cx* c, const char* n) {
     }
     k = flag_of(n);
     if (k >= 0) return vbits(1, (char*)k_lflags[k]);
+    /* the instruction pointer: in 64-bit mode RIP, which during an instruction holds the next instruction's address
+       (Vol. 1, 3.5.1; JMP's 'RIP is instruction following JMP instruction'); EIP its low half, which the 64-bit paths
+       don't use apart. defx86 binds rip to the next instruction's address and makes a write of it the branch */
+    if (!strcmp(n, "RIP") || !strcmp(n, "EIP")) return vbits(64, "rip");
+    /* the guest's mode: 64-bit mode (IA-32e, which is protected mode: PE = 1, VM = 0, Vol. 3A, 9.8.5), user code
+       (CPL = 3) */
+    if (!strcmp(n, "PE") || !strcmp(n, "CR0.PE")) return vconst(1);
+    if (!strcmp(n, "CR4.TSD")) return vconst(0); /* RDTSC is allowed at CPL 3 */
+    /* the time-stamp counter: the machine's (x86-tsc, a hook state.lisp declares) */
+    if (!strcmp(n, "TimeStampCounter")) return vbits(64, "(x86-tsc cpu)");
+    /* the direction flag, RFLAGS bit 10 (Vol. 1, 3.4.3.2): a field of rflags of its own, not a status flag */
+    if (!strcmp(n, "DF") || !strcmp(n, "EFLAGS.DF") || !strcmp(n, "RFLAGS.DF")) return vbits(1, "(reg-field rflags df)");
+    /* PUSHF's RFLAGS: the register (the status flags and DF the model keeps, bit 1 set) */
+    if (!strcmp(n, "RFLAGS") || !strcmp(n, "EFLAGS")) return vbits(64, "(reg rflags)");
+    if (!strcmp(n, "IOPL")) return vconst(0); /* a user process's (Vol. 3A, 2.3) */
+    if (!strcmp(n, "VM")) return vconst(0);
+    if (!strcmp(n, "CPL")) return vconst(3);
     if (ieq(n, "OperandSize") || !strcmp(n, "SIZE") || !strcmp(n, "OSIZE")) {
         if (!c->f->opsize) unreadable(c, "an operand size of a vector form");
         return vconst(c->f->opsize);
@@ -596,6 +652,10 @@ static V convert(Cx* c, const char* fn, V x) {
 }
 
 static V inline_proc(Cx* c, struct Proc* p, V* a, int n);
+static void emit(Buf* out, int ind, const char* text);
+static int is_segment(const char* n) {
+    return !strcmp(n, "SS") || !strcmp(n, "DS") || !strcmp(n, "ES") || !strcmp(n, "CS");
+}
 static V call(Cx* c, const char* fn, unsigned args) {
     V a[4];
     unsigned x, arg0 = args;
@@ -624,6 +684,35 @@ static V call(Cx* c, const char* fn, unsigned args) {
             return vbits(tw, fmt("(wrap %d (saturate %lld %lld %s))", tw, -(1ll << (tw - 1)), (1ll << (tw - 1)) - 1,
                                  as_int(v)));
         return vbits(tw, fmt("(saturate 0 %lld %s)", (1ll << tw) - 1, as_int(v)));
+    }
+    if (!strcmp(fn, "EffectiveAddress") && args && c->code->nodes[args].kind == X_NAME) {
+        /* LEA's: the address of its memory operand, which defx86's memory form binds as <operand>-ea */
+        k = operand_of(c, c->code->nodes[args].text);
+        if (k < 0 || c->f->op[k].cls != CL_MEM) return unreadable(c, "an EffectiveAddress of no memory operand"), vnone();
+        return vbits(64, fmt("%s-ea", c->f->op[k].name));
+    }
+    if (!strcmp(fn, "Pop") && !args) {
+        /* RET's 'RIP := Pop()': the quadword at RSP, RSP after it (64-bit mode: 8 bytes, Vol. 1, 6.2.5) */
+        Local* t;
+        if (!c->out) return unreadable(c, "a Pop it can't place"), vnone();
+        t = new_local(c, "popped");
+        if (!t) return vnone();
+        t->declared = 1, t->k = K_BITS, t->w = 64;
+        emit(c->out, c->ind, fmt("(setq %s (mem 64 rsp))", t->lisp));
+        emit(c->out, c->ind, "(setq rsp (wrap 64 (+ rsp 8)))");
+        return vbits(64, t->lisp);
+    }
+    if (!strcmp(fn, "ShadowStackEnabled") || !strcmp(fn, "EndbranchEnabledAndNotSuppressed") ||
+        !strcmp(fn, "EndbranchEnabled"))
+        return vconst(0); /* CET is off: the guest has no shadow stacks */
+    if (!strcmp(fn, "Concat") && args && c->code->nodes[args].kind == X_NAME && c->code->nodes[args].next &&
+        is_segment(c->code->nodes[args].text)) {
+        /* POP's 'DEST := SS:RSP': the operand size's memory at the address (segments are flat in 64-bit mode, Vol.
+           3A, 3.2.4; FS and GS bases are the memory operands', not these) */
+        V ad = eval(c, c->code->nodes[args].next);
+        int w = c->f->opsize ? c->f->opsize : 64;
+        if (ad.k == K_NONE) return ad;
+        return vbits(w, fmt("(mem %d %s)", w, as_int(ad)));
     }
     for (x = args; x && n < 4; x = c->code->nodes[x].next) a[n++] = eval(c, x);
     for (k = 0; k < n; ++k)
@@ -779,6 +868,27 @@ static V slice(Cx* c, unsigned base, unsigned hi_x, unsigned lo_x, int index) {
 }
 
 static V eval(Cx* c, unsigned x) {
+    if (x && c->code->nodes[x].kind == X_INDEX && c->code->nodes[c->code->nodes[x].a].kind == X_NAME) {
+        char bn[48];
+        int ew = element_of(c->code->nodes[c->code->nodes[x].a].text, bn, sizeof bn);
+        if (ew) {
+            V b = read_name(c, bn), i = eval(c, c->code->nodes[x].b);
+            if (b.k == K_NONE || i.k == K_NONE) return vnone();
+            return vbits(ew, fmt("(ldb (byte %d (* %d %s)) %s)", ew, ew, as_int(i), as_int(b)));
+        }
+    }
+    if (x && c->code->nodes[x].kind == X_INDEX && c->code->nodes[c->code->nodes[x].a].kind == X_NAME &&
+        !strcmp(c->code->nodes[c->code->nodes[x].a].text, "Memory")) {
+        /* 'Memory[SS:RSP]' read: the operand size's memory at the address */
+        const XNode* ix = &c->code->nodes[c->code->nodes[x].b];
+        int w = c->f->opsize ? c->f->opsize : 64;
+        V ad = (ix->kind == X_CALL && !strcmp(ix->text, "Concat") && ix->a && c->code->nodes[ix->a].kind == X_NAME &&
+                is_segment(c->code->nodes[ix->a].text))
+                   ? eval(c, c->code->nodes[ix->a].next)
+                   : eval(c, c->code->nodes[x].b);
+        if (ad.k == K_NONE) return ad;
+        return vbits(w, fmt("(mem %d %s)", w, as_int(ad)));
+    }
     const XNode* n = &c->code->nodes[x];
     if (!x) return unreadable(c, "an empty expression"), vnone();
     switch (n->kind) {
@@ -862,6 +972,46 @@ static V prose_atom(Cx* c, const char* t0) {
         return vbool(fmt("(= (x86-fp-cmp :f%d (bit-field %s 0 %d) (%s %s)) 1)", v[0].w, as_int(imm), bits, v[0].s, v[1].s));
     }
     if (ieq(buf, "byte operation")) return vconst(c->f->opsize == 8);
+    /* branches: a near one (the far forms' operands, m16:64, are not read as forms); relative when the form has a
+       rel operand; RET's near return its C3/C2 opcode, with an immediate C2's */
+    if (ieq(buf, "near jump") || ieq(buf, "near call")) return vconst(1);
+    if (ieq(buf, "near relative jump") || ieq(buf, "near relative call")) {
+        int k2, rel = 0;
+        for (k2 = 0; k2 < c->f->nops; ++k2)
+            if (c->f->op[k2].cls == CL_REL) rel = 1;
+        return vconst(rel);
+    }
+    /* a string instruction's element: MOVSB's 'Byte move', STOSQ's 'Quadword store' */
+    if (string_form(c) && (ihas(buf, "byte ") || ihas(buf, "word ") || ihas(buf, "doubleword ") ||
+                           ihas(buf, "quadword ")) &&
+        (ihas(buf, " move") || ihas(buf, " store") || ihas(buf, " load") || ihas(buf, " comparison") ||
+         ihas(buf, " scan") || ihas(buf, " compare"))) {
+        int w = ihas(buf, "quadword") ? 64 : ihas(buf, "doubleword") ? 32 : ihas(buf, "word") ? 16 : 8;
+        return vconst(c->f->opsize == w);
+    }
+    /* CBW's 'OperandSize = 32, Instruction = CWDE': a comma is AND; the instruction its mnemonic */
+    if (strstr(buf, ", ")) return prose_cond(c, buf);
+    if (!strncmp(buf, "Instruction = ", 14) || !strncmp(buf, "instruction = ", 14)) {
+        const char* m = buf + 14;
+        if (strcmp(m, "near return") && strcmp(m, "far return")) return vconst(!strcmp(m, c->f->mnem));
+    }
+    if (ieq(buf, "instruction = far return"))
+        return vconst(strstr(c->f->opcode, "CB") != NULL || strstr(c->f->opcode, "CA") != NULL);
+    if (ieq(buf, "target mode = Compatibility mode") || ieq(buf, "far jump") || ieq(buf, "far call")) return vconst(0);
+    if (ieq(buf, "instruction = near return"))
+        return vconst(strstr(c->f->opcode, "C3") != NULL || strstr(c->f->opcode, "C2") != NULL);
+    if (ieq(buf, "instruction has immediate operand")) {
+        int k2, imm = 0;
+        for (k2 = 0; k2 < c->f->nops; ++k2)
+            if (c->f->op[k2].cls == CL_IMM) imm = 1;
+        return vconst(imm);
+    }
+    /* checks 64-bit mode doesn't make: no code segment limit (Vol. 3A, 5.3.1), the guest's addresses are canonical
+       and its stacks large enough (the kit's flat guest memory has no limits to fault on) */
+    if (ihas(buf, "within code segment limit") || ihas(buf, "outside code segment limit") ||
+        ihas(buf, "is not canonical") || ihas(buf, "stack not large enough") ||
+        ihas(buf, "not within stack limits"))
+        return vconst(0);
     if (ihas(buf, "operandsize is 64")) return vconst(c->f->opsize == 64); /* ADCX's 'OperandSize is 64-bit' */
     if (ieq(buf, "condition") || ieq(buf, "condition true")) {
         XCode code = {0};
@@ -924,7 +1074,7 @@ static V prose_atom(Cx* c, const char* t0) {
 static V prose_cond(Cx* c, const char* text) {
     /* CVTSI2SD's 'IF 64-Bit Mode And OperandSize = 64': 'And' too */
     static const char* const ors[] = {" or ", " OR ", " Or ", NULL};
-    static const char* const ands[] = {" and ", " AND ", " And ", NULL};
+    static const char* const ands[] = {" and ", " AND ", " And ", ", ", NULL};
     int k;
     if (ihas(text, "instruction is ")) return prose_atom(c, text);
     for (k = 0; ors[k]; ++k) {
@@ -1110,6 +1260,10 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
                 }
                 return 1;
             }
+            if (!strcmp(n->text, "RIP") || !strcmp(n->text, "EIP")) {
+                st->var[0] = "rip", st->val[0] = as_bits(v, 64), st->n = 1, st->w = 0;
+                return 1;
+            }
             k = flag_of(n->text);
             if (k >= 0) {
                 st->var[0] = (char*)k_lflags[k], st->val[0] = as_bits(v, 1), st->n = 1;
@@ -1257,10 +1411,82 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
         if (!c->why) unreadable(c, "a value of no meaning");
         return;
     }
+    if (t->kind == X_INDEX && c->code->nodes[t->a].kind == X_NAME) {
+        char bn[48];
+        int ew = element_of(c->code->nodes[t->a].text, bn, sizeof bn);
+        if (ew) {
+            /* 'DEST.byte[i] := v': the element deposited in the name's value */
+            V cur = read_name(c, bn), i = eval(c, t->b);
+            XCode tmp = {0};
+            unsigned st2;
+            char src[96];
+            Store bs;
+            if (cur.k == K_NONE || i.k == K_NONE) return;
+            snprintf(src, sizeof src, "%s := 0;", bn);
+            st2 = x_parse(&tmp, src);
+            if (!st2) return unreadable(c, "an element store");
+            {
+                const XCode* saved = c->code;
+                V nv = vbits(cur.k == K_BITS ? cur.w : 128,
+                             fmt("(dpb %s (byte %d (* %d %s)) %s)", as_bits(v, ew), ew, ew, as_int(i), as_int(cur)));
+                c->code = &tmp;
+                if (!target_store(c, tmp.nodes[st2].a, nv, &bs, 1)) {
+                    c->code = saved;
+                    x_code_free(&tmp);
+                    return;
+                }
+                c->code = saved;
+            }
+            x_code_free(&tmp);
+            if (bs.n) {
+                Buf line = {0};
+                int k2;
+                buf_str(&line, bs.n > 1 ? "(psetq" : "(setq");
+                for (k2 = 0; k2 < bs.n; ++k2) buf_fmt(&line, " %s %s", bs.var[k2], bs.val[k2]);
+                buf_str(&line, ")");
+                emit(out, ind, line.s);
+                free(line.s);
+            }
+            return;
+        }
+    }
+    if (t->kind == X_NAME && string_operand(c, t->text)) {
+        emit(out, ind, fmt("(set-mem %d %s %s)", c->f->opsize, string_operand(c, t->text), as_bits(v, c->f->opsize)));
+        return;
+    }
+    if (t->kind == X_NAME && (!strcmp(t->text, "RFLAGS") || !strcmp(t->text, "EFLAGS"))) {
+        /* POPF's 'RFLAGS := Pop()' at CPL 3: the bits it may write that the model keeps, the status flags and DF
+           (bits 0 2 4 6 7 10 11), bit 1 set */
+        emit(out, ind, fmt("(set-reg rflags (logior 2 (logand %s #xCD5)))", as_int(v)));
+        return;
+    }
+    if (t->kind == X_NAME && (!strcmp(t->text, "DF") || !strcmp(t->text, "EFLAGS.DF") || !strcmp(t->text, "RFLAGS.DF"))) {
+        emit(out, ind, fmt("(set-reg-field rflags df %s)", as_bits(v, 1)));
+        return;
+    }
+    if (t->kind == X_INDEX && c->code->nodes[t->a].kind == X_NAME && !strcmp(c->code->nodes[t->a].text, "Memory")) {
+        /* PUSH's 'Memory[SS:RSP] := SRC': a store of the operand size at the address (flat segments) */
+        const XNode* ix = &c->code->nodes[t->b];
+        int w = c->f->opsize ? c->f->opsize : 64;
+        V ad;
+        if (ix->kind == X_CALL && !strcmp(ix->text, "Concat") && ix->a && c->code->nodes[ix->a].kind == X_NAME &&
+            is_segment(c->code->nodes[ix->a].text))
+            ad = eval(c, c->code->nodes[ix->a].next);
+        else
+            ad = eval(c, t->b);
+        if (ad.k == K_NONE) return;
+        emit(out, ind, fmt("(set-mem %d %s %s)", w, as_int(ad), as_bits(v, w)));
+        return;
+    }
     if (!target_store(c, x->a, v, &st, 0)) return;
     if (!st.n) return;
     /* the result of the instruction: an operand, a register, or a sum kept in a temporary (CMP's) */
     result = st.w && wants_result_flags(c) && flag_of(t->kind == X_NAME ? t->text : "") < 0;
+    {
+        /* a string instruction's RSI and RDI steps are not its result (its comparison's temporary is) */
+        int gw, glo;
+        if (result && string_form(c) && t->kind == X_NAME && gpr_of(t->text, &gw, &glo) >= 0) result = 0;
+    }
     if (result) {
         isarith = arith(c, x->b, &sub, &ta, &tb, &tc);
         /* a temporary is the result when it is a new sum (CMP's temp) */
@@ -1530,8 +1756,10 @@ static int closed_shift(Cx* c, Buf* out, int ind, unsigned s) {
         }
         switch (kind) {
         case 1: last = fmt("(wrap %d (ash %s (- %s 1)))", w, old, by); break;
-        case 2: last = fmt("(ash %s (- 1 %s))", old, by); break;
-        case 3: last = fmt("(wrap %d (ash (sext %d %s) (- 1 %s)))", w, w, old, by); break;
+        /* right by COUNT - 1, a count known not 0 here (the step is under (unless (= count 0))), masked to its
+           six bits so that a right shift is all the shift can be (ctil keeps the value 64 bits wide) */
+        case 2: last = fmt("(ash %s (- (wrap 6 (- %s 1))))", old, by); break;
+        case 3: last = fmt("(wrap %d (ash (sext %d %s) (- (wrap 6 (- %s 1)))))", w, w, old, by); break;
         case 4: last = fmt("(rotl %d %s (- %s 1))", w, old, by); break;
         default: last = fmt("(rotr %d %s (- %s 1))", w, old, by); break;
         }
@@ -1785,7 +2013,26 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
         const char* tx = d->text;
         int k;
         if (d->kind == X_NAME && !strcmp(tx, "ModifyStatusFlags")) return; /* CMP's: its temporary's flags */
+        if (d->kind == X_CALL && !strcmp(tx, "SetStatusFlags")) return;    /* SCAS's, CMPS's: the same */
+        if (d->kind == X_CALL && (!strcmp(tx, "Push") || !strcmp(tx, "push")) && d->a && !c->code->nodes[d->a].next) {
+            /* CALL's 'Push(RIP)': RSP less 8, the quadword there (64-bit mode, Vol. 1, 6.2.5); PUSHF's
+               'push (EFLAGS)' of its operand size */
+            V v = eval(c, d->a);
+            int w = tx[0] == 'P' ? 64 : c->f->opsize ? c->f->opsize : 64;
+            if (v.k == K_NONE) return;
+            emit(out, ind, fmt("(setq rsp (wrap 64 (- rsp %d)))", w / 8));
+            emit(out, ind, fmt("(set-mem %d rsp %s)", w, as_bits(v, w)));
+            return;
+        }
         if (d->kind == X_NAME && (!strcmp(tx, "FI") || !strcmp(tx, "OD") || !strcmp(tx, "ENDFOR"))) return;
+        /* what the model of one thread in order doesn't see: PAUSE's hint, the fences' ordering (Vol. 3A, 9.2: a
+           processor's own accesses are seen in order), prefetches (hints, no architectural effect), the multi-byte
+           NOP's prose */
+        if ((d->kind == X_NAME || d->kind == X_CALL || d->kind == X_PROSE) &&
+            (!strcmp(tx, "Execute_Next_Instruction") || !strncmp(tx, "Wait_On_Following_", 18) ||
+             !strcmp(tx, "FETCH") || !strcmp(tx, "FETCH_WITH_EXCLUSIVE_OWNERSHIP") ||
+             !strncmp(tx, "The one - byte NOP instruction", 30) || !strncmp(tx, "The one-byte NOP instruction", 28)))
+            return;
         if (d->kind == X_PROSE && (!tx[0] || !strcmp(tx, ":") || !strcmp(tx, ";"))) return;
         if (d->kind == X_PROSE && (ihas(tx, "flags unchanged") || ihas(tx, "not affected"))) return;
         if (d->kind == X_PROSE && (ihas(tx, "unmodified") || mentions_maxvl(c->code, x->a))) return;
@@ -2065,6 +2312,7 @@ static void read_flags(Cx* c, const char* prose) {
             continue;
         }
         if (ihas(sent, "according to the result") || ihas(sent, "based on result") || ihas(sent, "based on the result") ||
+            ihas(sent, "according to the temporary result") ||
             ihas(sent, "according to the value of the result"))
             cls = 'R';
         else if ((ihas(sent, "cleared") || ihas(sent, "set to 0")) && !ihas(sent, " if ") && !ihas(sent, "otherwise"))
@@ -2180,7 +2428,7 @@ static int header_names(const char* line, const char* mnem) {
 static char* section_for(Cx* c, const char* op) {
     const Page* p = c->f->page;
     const char* lines[2048];
-    int nl = 0, i, best = -1, best_score = -1000, ties = 0, nheaders = 0;
+    int nl = 0, i, best = -1, best_score = -1000, ties = 0, nheaders = 0, pass;
     const char* q = op;
     while (*q && nl < 2048) {
         lines[nl++] = q;
@@ -2188,21 +2436,92 @@ static char* section_for(Cx* c, const char* op) {
         if (!q) break;
         ++q;
     }
+    /* an override's 'FORM <name>' line heads the section of the form of that Lisp name (a page whose sections the
+       manual heads in prose: MOVSS's): it is chosen, up to the next such line */
+    for (i = 0; i < nl; ++i)
+        if (!strncmp(lines[i], "FORM ", 5)) {
+            size_t ln = strcspn(lines[i] + 5, "\n");
+            if (ln == strlen(c->f->name) && !strncmp(lines[i] + 5, c->f->name, ln)) {
+                const char* start = lines[i] + 5 + ln + (lines[i][5 + ln] == '\n');
+                const char* end = op + strlen(op);
+                int j;
+                for (j = i + 1; j < nl; ++j)
+                    if (!strncmp(lines[j], "FORM ", 5)) {
+                        end = lines[j];
+                        break;
+                    }
+                return sd_dupn(start, (size_t)(end - start));
+            }
+        }
+    for (i = 0; i < nl; ++i)
+        if (!strncmp(lines[i], "FORM ", 5)) {
+            unreadable(c, "no FORM section of the override for this form");
+            return NULL;
+        }
+    /* a VEX form no section names (VMOVD r32/m32, xmm1): the legacy mnemonic's sections, second */
+    for (pass = 0; pass < 2 && best < 0; ++pass)
     for (i = 0; i < nl; ++i) {
         const char* qual;
         char buf[256];
         size_t len = strcspn(lines[i], "\n");
+        if (pass && !(c->f->vex && c->f->mnem[0] == 'V')) break;
         if (len >= sizeof buf) continue;
         memcpy(buf, lines[i], len);
         buf[len] = 0;
         if (!header(p, buf, &qual)) continue;
-        ++nheaders;
-        if (!header_names(buf, c->f->mnem)) continue;
+        if (!pass) ++nheaders;
+        if (!header_names(buf, pass ? c->f->mnem + 1 : c->f->mnem)) continue;
         {
             int score = 0;
             int evex = ihas(qual, "evex"), vex = ihas(qual, "vex") && !evex, mmx = ihas(qual, "64-bit operand");
             int legacy = ihas(qual, "legacy") || ihas(qual, "sse");
             if (evex || (mmx && c->f->vlen)) continue;
+            /* MOVD's 'MOVD (When Destination Operand is an XMM Register)', 'MOVQ (When Destination Operand is
+               r/m64)', 'MOVD (When Source Operand is an MMX Technology or XMM Register)': the destination's or the
+               source's class (an MMX register is no form's); a destination's says more than a source's */
+            /* MOVQ's 'When Source Operand is Memory Location ...' and its MMX section: an r/m form's register
+               section is its semantics with the operand in memory too (an operand's bits are the same) */
+            if (ihas(qual, "memory location") || (ihas(qual, "MMX") && !ihas(qual, "XMM"))) continue;
+            if (ihas(qual, "When Source and Destination Operands are XMM")) {
+                score += 3;
+            } else if (ihas(qual, "When Destination") || ihas(qual, "When Source")) {
+                int dst = ihas(qual, "When Destination") != 0, k2 = dst ? 0 : 1;
+                int isvec = k2 < c->f->nops && c->f->op[k2].cls == CL_VEC;
+                int isgpr = k2 < c->f->nops && c->f->op[k2].cls == CL_GPR;
+                int ok = (ihas(qual, "XMM") && isvec) || (ihas(qual, "r/m") && isgpr);
+                if (!ok) continue;
+                score += dst ? 3 : 1;
+            }
+            /* VMOVQ's 'VMOVQ (VEX.128.F3.0F 7E) With XMM Register Source and Destination': the opcode named */
+            while (*qual == ' ') ++qual;
+            if (qual[0] == '(' && strstr(qual, "VEX.") && !ihas(qual, "encoded")) {
+                char opq[64];
+                size_t ol = strcspn(qual + 1, ")");
+                if (ol < sizeof opq && ol > 3) {
+                    memcpy(opq, qual + 1, ol);
+                    opq[ol] = 0;
+                    if (opq[ol - 1] == 'H') opq[--ol] = 0; /* VMOVSD's '(VEX.128.F2.0F 11H)' */
+                    /* an opcode only: 'VEX... XX', two hex digits last (not '(VEX.256 Version)') */
+                    if (ol < 4 || opq[ol - 3] != ' ' || !isxdigit((unsigned char)opq[ol - 1]) ||
+                        !isxdigit((unsigned char)opq[ol - 2]))
+                        goto not_opcode;
+                    {
+                        /* the form's opcode without its W field (VEX.128.F3.0F.WIG 7E) */
+                        char fo[64];
+                        const char* src2 = c->f->opcode;
+                        size_t n2 = 0;
+                        while (*src2 && n2 + 1 < sizeof fo) {
+                            if (!strncmp(src2, ".WIG", 4)) src2 += 4;
+                            else if (!strncmp(src2, ".W0", 3) || !strncmp(src2, ".W1", 3)) src2 += 3;
+                            else fo[n2++] = *src2++;
+                        }
+                        fo[n2] = 0;
+                        if (!strstr(fo, opq)) continue;
+                    }
+                    score += 3;
+                }
+            }
+        not_opcode:
             /* PSLLW's 'PSLLW (xmm, imm8)' and 'PSLLW (xmm, xmm, xmm/m128)': the operands' shape */
             if (strchr(qual, '(') && (ihas(qual, "xmm") || ihas(qual, "ymm") || ihas(qual, "imm8"))) {
                 int fimm = 0, k2;
@@ -2212,7 +2531,7 @@ static char* section_for(Cx* c, const char* op) {
                 if (!ihas(qual, "ymm") && ihas(qual, "xmm") && c->f->vlen == 256) continue;
                 score += 1;
             }
-            if (c->f->vex) {
+            if (c->f->vex && !pass) {
                 if (legacy && !vex) continue;
                 if (vex) score += 2;
                 if (c->f->vlen == 256 && (ihas(qual, "256") || ihas(qual, "L1"))) score += 2;
@@ -2289,11 +2608,6 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
         free(c);
         return "no Operation section";
     }
-    for (k = 0; k < f->nops; ++k)
-        if (f->op[k].cls == CL_REL) {
-            free(c);
-            return "a branch (control flow is not modelled)";
-        }
     {
         char* body = take_procs(c, f->page->operation);
         text = section_for(c, body);

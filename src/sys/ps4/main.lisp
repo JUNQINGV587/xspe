@@ -29,10 +29,20 @@
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
     (if (<= n 0)
         fmt-e-io
-        (orbis-load-game p (wrap 32 n)))))
+        (let ((r (orbis-load-game p (wrap 32 n))))
+          (when (= r 0) (orbis-start))
+          r))))
+
+(defun machine-insns () *cpu-insns*)
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
-  +run-exit+)
+  (let ((r (cpu-run 1000000)))
+    (if (= r +cpu-go+) +run-go+ +run-exit+)))
+
+(defun machine-summary (real-us)
+  (declare (type u64 real-us))
+  (say 0 "run: instructions " (udec *cpu-insns*) ", hle todo calls " (udec *hle-todo-calls*)
+       ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms"))
 
 (define-machine-entry)

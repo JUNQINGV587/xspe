@@ -7,7 +7,7 @@
 ;;;; (XSPE_ORBIS_PARAMS), loaded after this file.
 
 (defpackage :sys.orbis
-  (:use :cl :core :lib)
+  (:use :cl :core :lib :isa.x86)
   (:export
     ;; the machine's parameters (params.lisp)
     #:*self-magics* #:self-magic-p #:+self-version+ #:+thunk-base+ #:+thunk-size+ #:+module-base+ #:+module-end+
@@ -23,4 +23,8 @@
     #:link-all #:link-module #:export-find #:hle-resolve #:+unk-thunks+ #:+unk-max+ #:*unk-count* #:*unk-nid* #:*unk-lib*
     #:*unk-name* #:*unk-calls* #:*unk-module* #:*tls-static-size* #:*tls-static-align*
     #:*link-lle* #:*link-hle* #:*link-unknown* #:*exp-count*
-    #:orbis-load-game #:*game-dir* #:*game-dir-len* #:module-say))
+    #:orbis-load-game #:*game-dir* #:*game-dir-len* #:module-say
+    ;; the HLE (hle.lisp), the CPU (cpu.lisp), the start (boot.lisp)
+    #:defhle #:defhle-todo #:hle-arg #:define-orbis-dispatch #:*hle-log* #:*hle-todo-calls* #:*hle-unknown-calls*
+    #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:cpu-run #:cpu-reset #:guest-call #:cpu-push #:cpu-pop
+    #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:orbis-start #:gpr))

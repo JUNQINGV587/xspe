@@ -1,0 +1,14 @@
+# PUSHF/PUSHFD/PUSHFQ—Push RFLAGS Register Onto the Stack -- override
+# Erratum L-31: the Operation's first test, '(PE = 0) or (PE = 1 and ((VM = 0) or ...))', holds in 64-bit mode
+# too, so its 32/16-bit pushes would be taken and the 64-bit case ('ELSE IF 64-bit MODE') never; the 64-bit
+# mode's part, as the page writes it.
+@operation
+IF 64-bit MODE (* In 64-bit Mode *)
+    THEN IF OperandSize = 64
+         THEN
+              push (RFLAGS AND 00FCFFFFH);
+              (* VM and RF bits are cleared in image stored on the stack; *)
+         ELSE
+              push (EFLAGS); (* Lower 16 bits only *)
+    FI;
+FI;

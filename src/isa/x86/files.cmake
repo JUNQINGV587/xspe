@@ -46,3 +46,8 @@ if(NOT xspe_x86_cost STREQUAL "generic")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost/${xspe_x86_cost}.lisp)
 endif()
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+# the guest role (a machine whose guests include x86: the PS4): decoding guest code, the executor,
+# the step (guest.lisp); only in that role (docs/isa.md, "Choices that belong to a role")
+if("x86" IN_LIST XSPE_GUESTS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest.lisp)
+endif()

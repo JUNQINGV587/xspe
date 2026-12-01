@@ -1,0 +1,114 @@
+;;;; hle.lisp - the HLE of the system's libraries: functions by NID, their calling convention.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;;   (defhle "libkernel" "sceKernelUsleep" (usec) body...)
+;;;;
+;;;; defines the HLE of the library function of that name, whose NID is
+;;;; (orbis-nid "sceKernelUsleep"). The body runs when the guest calls it,
+;;;; with CPU (the x86 state) and its parameters bound to the System V
+;;;; x86-64 ABI's integer argument registers in order (RDI, RSI, RDX, RCX,
+;;;; R8, R9: [X8664ABI] 3.2.3); its value, wrapped to 64 bits, is the
+;;;; result in RAX. (defhle-todo lib name) names a function known to have no
+;;;; HLE yet: it logs and returns 0. A function exported by several
+;;;; libraries under one NID (libkernel's pthread functions are libScePosix's
+;;;; too) is found by its NID whatever the library.
+;;;;
+;;;; The machine's last file calls (define-orbis-dispatch) when every
+;;;; defhle is loaded: hle-resolve (NID -> index, for link.lisp), hle-call
+;;;; (index -> run it), hle-name (index -> print its name), the call counts.
+;;;; NIDs and names as shadPS4's src/core/libraries declare them [SHADPS4].
+
+(in-package :sys.orbis)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defstruct (hle-def (:conc-name hd-)) lib name nid index sym todo)
+  (defvar *hle-defs* nil "the HLE functions, newest first")
+  (defparameter *hle-arg-regs* '(7 6 2 1 8 9))   ; rdi rsi rdx rcx r8 r9
+
+  (defun hle-def-list () (reverse *hle-defs*))
+
+  (defun register-hle (lib name todo)
+    (let* ((nid (compute-orbis-nid name))
+           (old (find nid *hle-defs* :key #'hd-nid))
+           (sym (intern (format nil "HLE/~A" (string-upcase name)) :sys.orbis)))
+      (if old
+          (progn (setf (hd-todo old) todo) old)
+          (let ((d (make-hle-def :lib lib :name name :nid nid :sym sym :todo todo :index (length *hle-defs*))))
+            (push d *hle-defs*)
+            d)))))
+
+(defmacro hle-arg (i) `(aref (isa.x86:x86-gprs cpu) ,(nth i *hle-arg-regs*)))
+
+(defmacro defhle (lib name params &body body)
+  (let ((d (register-hle lib name nil)))
+    `(defun ,(hd-sym d) (cpu)
+       (declare (type isa.x86:x86 cpu) (ignorable cpu))
+       (let ,(loop for p in params for i from 0 collect `(,p (hle-arg ,i)))
+         (declare (type u64 ,@params) (ignorable ,@params))
+         (setf (aref (isa.x86:x86-gprs cpu) 0) (wrap 64 (progn ,@body)))
+         nil))))
+
+(defmacro defhle-todo (lib &rest names)
+  (dolist (n names) (register-hle lib n t))
+  nil)
+
+;;; ---- the dispatch, generated once every defhle is loaded -------------------------------------
+
+(declaim (type (simple-array u64 (4096)) *hle-calls*) (type u32 *hle-todo-calls* *hle-unknown-calls*))
+(defparameter *hle-calls* (make-array 4096 :element-type 'u64 :initial-element 0))
+(defparameter *hle-todo-calls* 0)
+(defparameter *hle-unknown-calls* 0)
+(declaim (type u8 *hle-log*))
+(defparameter *hle-log* 0)       ; 1: every HLE call
+
+(declaim (notinline hle-call hle-name))
+(defun hle-call (cpu index)
+  (declare (type isa.x86:x86 cpu) (type u32 index) (ignorable cpu index))
+  nil)
+(defun hle-name (index)
+  (declare (type u32 index) (ignorable index))
+  nil)
+
+(defmacro define-orbis-dispatch ()
+  (let ((defs (hle-def-list)))
+    (when (> (length defs) 4096) (error "more than 4096 HLE functions"))
+    `(progn
+       (defconstant hle-function-count ,(length defs))
+       (defun hle-resolve (lib nid)
+         (declare (type u64 lib nid) (ignorable lib))
+         (case nid
+           ,@(mapcar (lambda (d) `(,(hd-nid d) ,(hd-index d))) defs)
+           (otherwise -1)))
+       (defun hle-name (index)
+         (declare (type u32 index))
+         (case index
+           ,@(mapcar (lambda (d) `(,(hd-index d) (host-write-string ,(format nil "~A::~A" (hd-lib d) (hd-name d)))))
+                     defs)
+           (otherwise (host-write-string "?")))
+         nil)
+       (defun hle-call (cpu index)
+         (declare (type isa.x86:x86 cpu) (type u32 index))
+         (when (< index 4096) (setf (aref *hle-calls* index) (wrap 64 (+ (aref *hle-calls* index) 1))))
+         (when (= *hle-log* 1)
+           (host-write-string "hle: ") (hle-name index) (host-write-string " (")
+           (host-write-hex (hle-arg 0) 1) (host-write-string ", ") (host-write-hex (hle-arg 1) 1)
+           (host-write-string ", ") (host-write-hex (hle-arg 2) 1) (host-write-string ")") (host-newline))
+         (case index
+           ,@(mapcar (lambda (d)
+                       `(,(hd-index d)
+                         ,(if (hd-todo d)
+                              `(progn (setq *hle-todo-calls* (+ *hle-todo-calls* 1))
+                                      (when (= (aref *hle-calls* ,(hd-index d)) 1)
+                                        (say 1 ,(format nil "hle: TODO ~A::~A" (hd-lib d) (hd-name d))))
+                                      (setf (aref (isa.x86:x86-gprs cpu) 0) 0))
+                              `(,(hd-sym d) cpu))))
+                     defs)
+           (otherwise nil))
+         nil)
+       (defun hle-write-calls ()
+         ,@(mapcar (lambda (d)
+                     `(let ((n (aref *hle-calls* ,(hd-index d))))
+                        (when (> n 0)
+                          (say 0 "calls " (udec n) ,(format nil " ~A::~A" (hd-lib d) (hd-name d))))))
+                   defs)
+         nil))))

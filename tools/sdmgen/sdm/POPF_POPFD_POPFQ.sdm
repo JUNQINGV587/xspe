@@ -1,0 +1,8 @@
+# POPF/POPFD/POPFQ—Pop Stack Into RFLAGS Register -- override
+# Erratum L-32: the Operation's modes and privilege levels nest in IFs some of which have no THEN, and its
+# bit-by-bit rules are prose. Here the 64-bit pop at CPL 3 > IOPL (a user process), as the page writes it: the bits
+# that pop may change (the reader keeps those the model holds: the status flags and DF).
+@operation
+IF (Operandsize = 64)
+     THEN RFLAGS := Pop(); (* 64-bit pop *)
+FI;

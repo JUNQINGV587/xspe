@@ -1,0 +1,34 @@
+# STOS/STOSB/STOSW/STOSD/STOSQ—Store String -- override
+# Erratum L-25 (as MOVS's): the modes' parts under labels, and a THEN after each store ('DEST := AL; THEN IF DF =
+# 0'). Here the 64-bit mode's part with the stray THENs left out, at the default address size (RDI). DEST is the
+# memory at RDI.
+@operation
+IF (Byte store)
+    THEN
+         DEST := AL;
+         IF DF = 0
+             THEN RDI := RDI + 1;
+             ELSE RDI := RDI – 1;
+         FI;
+    ELSE IF (Word store)
+         THEN
+              DEST := AX;
+              IF DF = 0
+                  THEN RDI := RDI + 2;
+                  ELSE RDI := RDI – 2;
+              FI;
+    ELSE IF (Doubleword store)
+         THEN
+              DEST := EAX;
+              IF DF = 0
+                  THEN RDI := RDI + 4;
+                  ELSE RDI := RDI – 4;
+              FI;
+    ELSE IF (Quadword store)
+         THEN
+              DEST := RAX;
+              IF DF = 0
+                  THEN RDI := RDI + 8;
+                  ELSE RDI := RDI – 8;
+              FI;
+FI;

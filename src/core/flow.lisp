@@ -80,7 +80,9 @@
 
 (defmacro link-address (&environment env)
   (let ((c (env-control env '(link-address))))
-    `(+ ,(getf c :pc) ,(* (getf c :insn-bytes) (1+ (getf c :delay))))))
+    (if (eq (getf c :insn-bytes) :variable)
+        (getf c :npc)          ; variable length: the step set npc to the next instruction
+        `(+ ,(getf c :pc) ,(* (getf c :insn-bytes) (1+ (getf c :delay)))))))
 
 (defmacro nullify (&environment env)
   (let ((c (env-control env '(nullify))))
@@ -103,8 +105,13 @@
 
 (defmacro end-block () nil)
 
-(defmacro step-begin (&environment env)
-  (let* ((c (env-control env '(step-begin))) (aw (getf c :addr-width)) (b (getf c :insn-bytes)))
+(defmacro step-begin (&optional length &environment env)
+  "the fall-through before an instruction; LENGTH, its decoded length, for an ISA of variable-length
+   instructions (:insn-bytes :variable)"
+  (let* ((c (env-control env '(step-begin))) (aw (getf c :addr-width))
+         (b (if (eq (getf c :insn-bytes) :variable)
+                (or length (error "(step-begin) of a variable-length ISA needs the length"))
+                (getf c :insn-bytes))))
     (if (= (getf c :delay) 0)
         `(progn (setf ,(getf c :npc) (wrap ,aw (+ ,(getf c :pc) ,b))) nil)
         `(progn (setf ,(getf c :nnpc) (wrap ,aw (+ ,(getf c :npc) ,b))

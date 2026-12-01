@@ -1,0 +1,24 @@
+# MOVSD—Move or Merge Scalar Double Precision Floating-Point Value -- override
+# Erratum L-28: the Operation's sections are headed in prose ('MOVSD (Legacy SSE Version When the Source and
+# Destination Operands are Both XMM Registers)', 'VMOVSD (VEX.128.F2.0F 11 /r Where the Destination is an XMM
+# Register)') that names neither a form nor an operand shape the reader can match. Here each form's section, as
+# the page writes it (the EVEX ones left out), under 'FORM <the form's Lisp name>'.
+@operation
+FORM movsd.xmm.xmm
+DEST[63:0] := SRC[63:0]
+FORM movsd.xmm.m64
+DEST[63:0] := SRC[63:0]
+DEST[127:64] := 0
+FORM movsd.xmm/m64.xmm
+DEST[63:0] := SRC[63:0]
+FORM vmovsd.xmm.xmm.xmm
+DEST[63:0] := SRC2[63:0]
+DEST[127:64] := SRC1[127:64]
+FORM vmovsd.xmm.m64
+DEST[63:0] := SRC[63:0]
+DEST[127:64] := 0
+FORM vmovsd.xmm.xmm2.xmm
+DEST[63:0] := SRC2[63:0]
+DEST[127:64] := SRC1[127:64]
+FORM vmovsd.m64.xmm
+DEST[63:0] := SRC[63:0]

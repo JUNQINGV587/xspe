@@ -1,0 +1,43 @@
+# CMPS/CMPSB/CMPSW/CMPSD/CMPSQ—Compare String Operands -- override
+# Erratum L-25 (as MOVS's): the 64-bit and other modes' parts in one IF whose cases are THEN-less. Here the 64-bit
+# mode's part, at the default address size (RSI, RDI). SRC1 and SRC2 are the memory at RSI and RDI.
+@operation
+temp := SRC1 - SRC2;
+SetStatusFlags(temp);
+IF (Byte comparison)
+    THEN IF DF = 0
+         THEN
+              RSI := RSI + 1;
+              RDI := RDI + 1;
+         ELSE
+              RSI := RSI – 1;
+              RDI := RDI – 1;
+         FI;
+    ELSE IF (Word comparison)
+         THEN IF DF = 0
+              THEN
+                   RSI := RSI + 2;
+                   RDI := RDI + 2;
+              ELSE
+                   RSI := RSI – 2;
+                   RDI := RDI – 2;
+              FI;
+    ELSE IF (Doubleword comparison)
+         THEN IF DF = 0
+              THEN
+                   RSI := RSI + 4;
+                   RDI := RDI + 4;
+              ELSE
+                   RSI := RSI – 4;
+                   RDI := RDI – 4;
+              FI;
+    ELSE IF (Quadword comparison)
+         THEN IF DF = 0
+              THEN
+                   RSI := RSI + 8;
+                   RDI := RDI + 8;
+              ELSE
+                   RSI := RSI – 8;
+                   RDI := RDI – 8;
+              FI;
+FI;

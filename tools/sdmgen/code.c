@@ -302,6 +302,10 @@ static void lex(P* p, const char* text) {
                 tok_add(p, T_ID, "IF", 2, line, (unsigned)(s - linestart + 4));
                 continue;
             }
+            if (i - s == 7 && !strncmp(text + s, "BITWISE", 7)) {
+                /* ANDPS's 'DEST[31:0] BITWISE AND SRC[31:0]': the operator that follows */
+                continue;
+            }
             if (i - s == 4 && !strncmp(text + s, "DOWN", 4)) {
                 /* SHLD's 'DOWN TO': DOWNTO */
                 size_t j = i;
@@ -415,8 +419,10 @@ static unsigned binary(E* e, int level);
 /* the levels, lowest first; each a list of the operators' spellings */
 static const char* const k_prec[][6] = {
     {"OR", "or", "||", NULL}, {"AND", "and", "&&", "bitwiseAND", NULL}, {"|", NULL}, {"XOR", "^", NULL},
-    {"&", NULL}, {"=", "==", "!=", NULL}, {"<", ">", "<=", ">=", NULL}, {"<<", ">>", NULL}, {"+", "-", NULL},
+    {"=", "==", "!=", NULL}, {"<", ">", "<=", ">=", NULL}, {"&", NULL}, {"<<", ">>", NULL}, {"+", "-", NULL},
     {"*", "/", "MOD", "SignedModulus", NULL}};
+/* '&' binds closer than the comparisons: PSHUFB's 'IF shufbyte & 80H = 80H' is (shufbyte & 80H) = 80H (C's
+   precedence would compare first) */
 #define LEVELS 10
 
 static const char* canon_op(P* p, const char* s) {

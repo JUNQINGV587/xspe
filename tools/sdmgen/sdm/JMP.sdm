@@ -1,0 +1,21 @@
+# JMP—Jump -- override
+# Erratum L-20: the Operation's near-jump part ends '(* OperandSize = 64)', a comment that is never closed, so the
+# reader takes the next statements ('RIP := tempRIP;' and the far jumps) as its text; the far jumps' and CET's
+# parts follow in prose. Here the near jump of 64-bit mode as the page writes it, with the comment closed and the
+# checks 64-bit mode doesn't make (the code segment limit, Vol. 3A, 5.3.1) and CET's tracker (off) left out.
+@operation
+IF near jump
+    IF 64-bit Mode
+          THEN
+              IF near relative jump
+               THEN
+                   tempRIP := RIP + DEST; (* RIP is instruction following JMP instruction*)
+               ELSE (* Near absolute jump *)
+                   tempRIP := DEST;
+              FI;
+    FI;
+    IF 64-bit mode and tempRIP is not canonical
+          THEN #GP(0);
+    FI;
+    RIP := tempRIP; (* OperandSize = 64 *)
+FI;

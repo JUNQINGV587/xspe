@@ -1,0 +1,13 @@
+# MOVD/MOVQ—Move Doubleword/Move Quadword -- override
+# Erratum L-27 (as S-7): pdftotext runs each VMOVD row and the VMOVQ row of the same opcode into one
+# ('VEX.128.66.0F.W0 6E / | VMOVD xmm1, r32/m32 VEX.128.66.0F.W1 6E /r VMOVQ xmm1, r64/m64'), losing the /r of the
+# first: the VEX rows each its own, as the table prints them; the MMX and EVEX rows, which aren't read, left out.
+@opcodes
+66 0F 6E /r | MOVD xmm, r/m32 | A | Valid | Valid | SSE2 | Move doubleword from r/m32 to xmm.
+66 REX.W 0F 6E /r | MOVQ xmm, r/m64 | A | Valid | N.E. | SSE2 | Move quadword from r/m64 to xmm.
+66 0F 7E /r | MOVD r/m32, xmm | B | Valid | Valid | SSE2 | Move doubleword from xmm register to r/m32.
+66 REX.W 0F 7E /r | MOVQ r/m64, xmm | B | Valid | N.E. | SSE2 | Move quadword from xmm register to r/m64.
+VEX.128.66.0F.W0 6E /r | VMOVD xmm1, r32/m32 | A | Valid | Valid | AVX | Move doubleword from r/m32 to xmm1.
+VEX.128.66.0F.W1 6E /r | VMOVQ xmm1, r64/m64 | A | Valid | N.E. | AVX | Move quadword from r/m64 to xmm1.
+VEX.128.66.0F.W0 7E /r | VMOVD r32/m32, xmm1 | B | Valid | Valid | AVX | Move doubleword from xmm1 register to r/m32.
+VEX.128.66.0F.W1 7E /r | VMOVQ r64/m64, xmm1 | B | Valid | N.E. | AVX | Move quadword from xmm1 register to r/m64.

@@ -1288,6 +1288,12 @@ static char *lw_mod(fctx *c, L form, int n)
 				return fmt(PFX "shl(%s, (uint64_t)(%s))", lw_mod(c, x, n), kv.e);
 			{
 				cv xv = need_int(lw(c, x, 1), form);
+				if (is_wide(xv) && !xv.t->sgn)
+					/* a value wider than 64 bits shifted by a count of either sign, modulo 2^n
+					   (n <= 64): its low half to the left, the whole value to the right */
+					return fmt("((int64_t)(%s) >= 0 ? " PFX "shl(" PFX "lo64(%s), (uint64_t)(%s)) : "
+						   PFX "lo64(" PFX "shr128(%s, (uint64_t)-(int64_t)(%s))))",
+						   kv.e, xv.e, kv.e, xv.e, kv.e);
 				if (xv.t->sgn)
 					return fmt(PFX "ash_mod((uint64_t)(%s), (int64_t)(%s))", xv.e, kv.e);
 				return fmt("((int64_t)(%s) >= 0 ? " PFX "shl((uint64_t)(%s), (uint64_t)(%s)) : "

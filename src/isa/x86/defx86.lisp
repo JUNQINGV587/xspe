@@ -151,6 +151,10 @@
   (defun x86-fn-name (name)
     (intern (concatenate 'string "X86/" (symbol-name name)) :isa.x86))
 
+  (defun x86-mem-fn-name (name)
+    "the function of form NAME's memory form (its r/m operand memory)"
+    (intern (concatenate 'string "X86M/" (symbol-name name)) :isa.x86))
+
   (defun x86-arg-name (operand)
     (intern (concatenate 'string (symbol-name (first operand)) "-N") :isa.x86))
 
@@ -205,11 +209,25 @@
   ;; the status flags a body names, fields of RFLAGS (state.lisp's defregs)
   (defparameter *x86-flag-names* '(cf pf af zf sf of))
 
-  (defun x86-operand-read (o vex)
+  (defun x86-mem-operand (o)
+    "the operand of form operands O that may be memory: the r/m with :mem, or of class mem; nil"
+    (find-if (lambda (o) (and (eq (second o) :rm) (or (eq (third o) 'mem) (getf (nthcdr 5 o) :mem)))) o))
+
+  (defun x86-ea-name (o)
+    (intern (concatenate 'string (symbol-name (first o)) "-EA") :isa.x86))
+
+  (defun x86-mem-width (o)
+    "the bits an operand that is memory occupies there"
+    (if (eq (third o) 'mem) (fourth o) (or (getf (nthcdr 5 o) :mem) (fourth o))))
+
+  (defun x86-operand-read (o vex &optional memop)
     (declare (ignore vex))
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore name access))
       (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o))))
+        (if (eq o memop)
+            ;; the memory form: the operand's bits in memory at its address, zero extended to its width
+            `(x86-load ,(x86-mem-width o) ,(x86-ea-name o))
         (ecase class
           (gpr `(wrap ,width (reg gpr ,n)))
           (vec `(x86-vreg cpu ,n ,width))
@@ -217,28 +235,39 @@
           (one 1)
           ((imm rel) (if (getf opts :sext)
                          `(wrap ,(getf opts :sext) (sext ,width ,n))
-                         n))))))
+                         n)))))))
 
-  (defun x86-operand-write (o vex)
+  (defun x86-operand-write (o vex &optional memop)
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore access))
       (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o))))
+        (if (eq o memop)
+            `(x86-store ,(x86-mem-width o) ,(x86-ea-name o) ,name)
         (ecase class
           ;; a 32-bit write zero extends, an 8- or 16-bit one keeps the rest ([SDM] Vol. 1, 3.4.1.1)
           (gpr `(set-reg-ext gpr ,n ,width ,name ,(if (>= width 32) :zero :keep)))
           (vec `(x86-set-vreg cpu ,n ,width ,name ,vex))
           (mem `(x86-set-mem cpu ,width ,name))
-          ((imm rel one) (error "a write to the immediate ~S" name))))))
+          ((imm rel one) (error "a write to the immediate ~S" name)))))))
 
-  (defun x86-semantics (operands body vex)
+  (defun x86-semantics (operands body vex &optional memop)
+    "the function body of a form: its register form, or with MEMOP (an operand) its memory form, where
+     that operand is memory at the address <name>-EA"
     (multiple-value-bind (written all) (x86-body-symbols body nil nil)
       (let* ((ops (remove-if-not (lambda (o) (member (first o) all)) operands))
              (regs (remove-if-not (lambda (r) (member r all)) *x86-gpr-names*))
              (flags (remove-if-not (lambda (f) (member f all)) *x86-flag-names*))
              (fp (x86-float-body-p body))
-             (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex))) ops)
+             ;; the next instruction's address (a branch writes it: x86-rip-write)
+             (rip (member 'rip all))
+             ;; an operand's address (LEA's EffectiveAddress) in the register form: none
+             (eas (unless memop
+                    (loop for o in operands when (member (x86-ea-name o) all) collect (list (x86-ea-name o) 0))))
+             (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex memop))) ops)
                            (mapcar (lambda (r) (list r `(reg gpr ,(position r *x86-gpr-names*)))) regs)
                            (mapcar (lambda (f) (list f `(reg-field rflags ,f))) flags)
+                           (when rip '((rip (link-address))))
+                           eas
                            (when fp '((mxcsr (reg mxcsr)) (fpx 0)))))
              (wflags (remove-if-not (lambda (f) (member f written)) flags)))
         `(with-isa (x86)
@@ -249,9 +278,11 @@
              ,@(when fp '((x86-fp-end)))
              ,@(loop for o in ops
                      when (and (member (first o) written) (not (member (third o) '(imm rel one))))
-                       collect (x86-operand-write o vex))
+                       collect (x86-operand-write o vex memop))
              ,@(loop for r in regs when (member r written)
                      collect `(set-reg gpr ,(position r *x86-gpr-names*) (wrap 64 ,r)))
+             ;; a branch: the next instruction is where RIP was set (docs/norm.md, topic 4)
+             ,@(when (and rip (member 'rip written)) '((branch-to rip)))
              ;; the flags the body set: one write of RFLAGS's fields (docs/norm.md, topic 2)
              ,@(when wflags `((set-reg-fields rflags ,@(loop for f in wflags append (list f f)))))
              ,@(when fp '((set-reg mxcsr mxcsr)))
@@ -275,4 +306,13 @@
              `((defun ,(x86-fn-name name) (cpu ,@(mapcar #'x86-arg-name (remove-if-not #'x86-explicit-p operands)))
                  (declare (type x86 cpu))
                  ,(x86-semantics operands body (if vex t nil)))))
+         ;; the memory form: the guest's r/m operand is memory (x86-load, x86-store at its address,
+         ;; which the function takes in the operand's place)
+         ,@(let ((m (x86-mem-operand operands)))
+             (when (and m (not (assoc :unread options)))
+               `((defun ,(x86-mem-fn-name name)
+                     (cpu ,@(mapcar (lambda (o) (if (eq o m) (x86-ea-name o) (x86-arg-name o)))
+                                    (remove-if-not #'x86-explicit-p operands)))
+                   (declare (type x86 cpu) (type u64 ,(x86-ea-name m)))
+                   ,(x86-semantics operands body (if vex t nil) m)))))
          ',name))))

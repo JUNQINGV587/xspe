@@ -1,0 +1,33 @@
+# SCAS/SCASB/SCASW/SCASD—Scan String -- override
+# Erratum L-25 (as MOVS's): the modes' parts under labels, a THEN after the byte case's SetStatusFlags. Here the
+# 64-bit mode's part, at the default address size (RDI). SRC is the memory at RDI.
+@operation
+IF (Byte comparison)
+    THEN
+         temp := AL − SRC;
+         SetStatusFlags(temp);
+         IF DF = 0
+              THEN RDI := RDI + 1;
+              ELSE RDI := RDI – 1; FI;
+    ELSE IF (Word comparison)
+         THEN
+             temp := AX − SRC;
+             SetStatusFlags(temp);
+             IF DF = 0
+                  THEN RDI := RDI + 2;
+                  ELSE RDI := RDI – 2; FI;
+    ELSE IF (Doubleword comparison)
+         THEN
+                temp := EAX – SRC;
+                SetStatusFlags(temp);
+                IF DF = 0
+                     THEN RDI := RDI + 4;
+                     ELSE RDI := RDI – 4; FI;
+    ELSE IF (Quadword comparison)
+         THEN
+                temp := RAX – SRC;
+                SetStatusFlags(temp);
+                IF DF = 0
+                     THEN RDI := RDI + 8;
+                     ELSE RDI := RDI – 8; FI;
+FI;

@@ -76,22 +76,22 @@
 (defx86 andnpd.xmm.xmm/m128 "66 0F 55 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "ANDNPD xmm1, xmm2/m128") (:page "ANDNPD") (:vlen 128) (:cpuid :sse2)
-  (:unread "a condition in words: NOT ( DEST [ 63 : 0 ] ) ) BITWISE"))
+  (setq dest (vmap 64 (lambda (a b) (logand (wrap 64 (lognot a)) b)) dest src)))
 
 (defx86 andnps.xmm.xmm/m128 "NP 0F 55 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "ANDNPS xmm1, xmm2/m128") (:page "ANDNPS") (:vlen 128) (:cpuid :sse)
-  (:unread "a condition in words: NOT ( DEST [ 31 : 0 ] ) ) BITWISE"))
+  (setq dest (vmap 32 (lambda (a b) (logand (wrap 32 (lognot a)) b)) dest src)))
 
 (defx86 andpd.xmm.xmm/m128 "66 0F 54 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "ANDPD xmm1, xmm2/m128") (:page "ANDPD") (:vlen 128) (:cpuid :sse2)
-  (:unread "a condition in words: DEST [ 63 : 0 ] BITWISE"))
+  (setq dest (vmap 64 (lambda (a b) (logand a b)) dest src)))
 
 (defx86 andps.xmm.xmm/m128 "NP 0F 54 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "ANDPS xmm1, xmm2/m128") (:page "ANDPS") (:vlen 128) (:cpuid :sse)
-  (:unread "a condition in words: DEST [ 31 : 0 ] BITWISE"))
+  (setq dest (vmap 32 (lambda (a b) (logand a b)) dest src)))
 
 (defx86 blendpd.xmm.xmm/m128.imm8 "66 0F 3A 0D /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -478,22 +478,24 @@
 (defx86 movd.xmm.r/m32 "66 0F 6E /r"
   ((dest :reg vec 128 :w) (src :rm gpr 32 :r :mem 32))
   (:asm "MOVD xmm, r/m32") (:page "MOVD/MOVQ") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb src (byte 32 0) dest))
+  (setq dest (dpb 0 (byte 96 32) dest)))
 
 (defx86 movq.xmm.r/m64 "66 REX.W 0F 6E /r"
   ((dest :reg vec 128 :w) (src :rm gpr 64 :r :mem 64))
   (:asm "MOVQ xmm, r/m64") (:page "MOVD/MOVQ") (:opsize 64) (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb src (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 movd.r/m32.xmm "66 0F 7E /r"
   ((dest :rm gpr 32 :w :mem 32) (src :reg vec 128 :r))
   (:asm "MOVD r/m32, xmm") (:page "MOVD/MOVQ") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (wrap 32 src)))
 
 (defx86 movq.r/m64.xmm "66 REX.W 0F 7E /r"
   ((dest :rm gpr 64 :w :mem 64) (src :reg vec 128 :r))
   (:asm "MOVQ r/m64, xmm") (:page "MOVD/MOVQ") (:opsize 64) (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest)))
 
 (defx86 movdqa.xmm.xmm/m128 "66 0F 6F /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -598,27 +600,30 @@
 (defx86 movq.xmm.xmm/m64 "F3 0F 7E /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "MOVQ xmm1, xmm2/m64") (:page "MOVQ") (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 movq.xmm/m64.xmm "66 0F D6 /r"
   ((dest :rm vec 128 :w :mem 64) (src :reg vec 128 :r))
   (:asm "MOVQ xmm2/m64, xmm1") (:page "MOVQ") (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 movsd.xmm.xmm "F2 0F 10 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r))
   (:asm "MOVSD xmm1, xmm2") (:page "MOVSD") (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest)))
 
 (defx86 movsd.xmm.m64 "F2 0F 10 /r"
   ((dest :reg vec 128 :rw) (src :rm mem 64 :r :mem 64))
   (:asm "MOVSD xmm1, m64") (:page "MOVSD") (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb src (byte 64 0) dest))
+  (setq dest (dpb 0 (byte 64 64) dest)))
 
 (defx86 movsd.xmm/m64.xmm "F2 0F 11 /r"
   ((dest :rm vec 128 :w :mem 64) (src :reg vec 128 :r))
   (:asm "MOVSD xmm1/m64, xmm2") (:page "MOVSD") (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 64 src) (byte 64 0) dest)))
 
 (defx86 movshdup.xmm.xmm/m128 "F3 0F 16 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
@@ -639,17 +644,18 @@
 (defx86 movss.xmm.xmm "F3 0F 10 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r))
   (:asm "MOVSS xmm1, xmm2") (:page "MOVSS") (:vlen 128) (:cpuid :sse)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 32 src) (byte 32 0) dest)))
 
 (defx86 movss.xmm.m32 "F3 0F 10 /r"
   ((dest :reg vec 128 :rw) (src :rm mem 32 :r :mem 32))
   (:asm "MOVSS xmm1, m32") (:page "MOVSS") (:vlen 128) (:cpuid :sse)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb src (byte 32 0) dest))
+  (setq dest (dpb 0 (byte 96 32) dest)))
 
 (defx86 movss.xmm/m32.xmm "F3 0F 11 /r"
   ((dest :rm vec 128 :w :mem 32) (src :reg vec 128 :r))
   (:asm "MOVSS xmm2/m32, xmm1") (:page "MOVSS") (:vlen 128) (:cpuid :sse)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb (wrap 32 src) (byte 32 0) dest)))
 
 (defx86 movupd.xmm.xmm/m128 "66 0F 10 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
@@ -699,12 +705,12 @@
 (defx86 orpd.xmm.xmm/m128 "66 0F 56/r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "ORPD xmm1, xmm2/m128") (:page "ORPD") (:vlen 128) (:cpuid :sse2)
-  (:unread "a condition in words: DEST [ 63 : 0 ] BITWISE"))
+  (setq dest (vmap 64 (lambda (a b) (logior a b)) dest src)))
 
 (defx86 orps.xmm.xmm/m128 "NP 0F 56 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "ORPS xmm1, xmm2/m128") (:page "ORPS") (:vlen 128) (:cpuid :sse)
-  (:unread "a condition in words: SRC1 [ 31 : 0 ] BITWISE"))
+  (setq dest (vmap 32 (lambda (a b) (logior a b)) dest src)))
 
 (defx86 pabsb.xmm.xmm/m128 "66 0F 38 1C /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
@@ -933,37 +939,204 @@
 (defx86 pcmpeqb.xmm.xmm/m128 "66 0F 74 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPEQB xmm1, xmm2/m128") (:page "PCMPEQB/PCMPEQW/PCMPEQD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the function COMPARE_BYTES_EQUAL"))
+  (if (= (wrap 8 dest) (wrap 8 src))
+      (setq dest (dpb 255 (byte 8 0) dest))
+      (setq dest (dpb 0 (byte 8 0) dest)))
+  (if (= (bit-field dest 8 8) (bit-field src 8 8))
+      (setq dest (dpb 255 (byte 8 8) dest))
+      (setq dest (dpb 0 (byte 8 8) dest)))
+  (if (= (bit-field dest 16 8) (bit-field src 16 8))
+      (setq dest (dpb 255 (byte 8 16) dest))
+      (setq dest (dpb 0 (byte 8 16) dest)))
+  (if (= (bit-field dest 24 8) (bit-field src 24 8))
+      (setq dest (dpb 255 (byte 8 24) dest))
+      (setq dest (dpb 0 (byte 8 24) dest)))
+  (if (= (bit-field dest 32 8) (bit-field src 32 8))
+      (setq dest (dpb 255 (byte 8 32) dest))
+      (setq dest (dpb 0 (byte 8 32) dest)))
+  (if (= (bit-field dest 40 8) (bit-field src 40 8))
+      (setq dest (dpb 255 (byte 8 40) dest))
+      (setq dest (dpb 0 (byte 8 40) dest)))
+  (if (= (bit-field dest 48 8) (bit-field src 48 8))
+      (setq dest (dpb 255 (byte 8 48) dest))
+      (setq dest (dpb 0 (byte 8 48) dest)))
+  (if (= (bit-field dest 56 8) (bit-field src 56 8))
+      (setq dest (dpb 255 (byte 8 56) dest))
+      (setq dest (dpb 0 (byte 8 56) dest)))
+  (if (= (bit-field dest 64 8) (bit-field src 64 8))
+      (setq dest (dpb 255 (byte 8 64) dest))
+      (setq dest (dpb 0 (byte 8 64) dest)))
+  (if (= (bit-field dest 72 8) (bit-field src 72 8))
+      (setq dest (dpb 255 (byte 8 72) dest))
+      (setq dest (dpb 0 (byte 8 72) dest)))
+  (if (= (bit-field dest 80 8) (bit-field src 80 8))
+      (setq dest (dpb 255 (byte 8 80) dest))
+      (setq dest (dpb 0 (byte 8 80) dest)))
+  (if (= (bit-field dest 88 8) (bit-field src 88 8))
+      (setq dest (dpb 255 (byte 8 88) dest))
+      (setq dest (dpb 0 (byte 8 88) dest)))
+  (if (= (bit-field dest 96 8) (bit-field src 96 8))
+      (setq dest (dpb 255 (byte 8 96) dest))
+      (setq dest (dpb 0 (byte 8 96) dest)))
+  (if (= (bit-field dest 104 8) (bit-field src 104 8))
+      (setq dest (dpb 255 (byte 8 104) dest))
+      (setq dest (dpb 0 (byte 8 104) dest)))
+  (if (= (bit-field dest 112 8) (bit-field src 112 8))
+      (setq dest (dpb 255 (byte 8 112) dest))
+      (setq dest (dpb 0 (byte 8 112) dest)))
+  (if (= (bit-field dest 120 8) (bit-field src 120 8))
+      (setq dest (dpb 255 (byte 8 120) dest))
+      (setq dest (dpb 0 (byte 8 120) dest))))
 
 (defx86 pcmpeqw.xmm.xmm/m128 "66 0F 75 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPEQW xmm1, xmm2/m128") (:page "PCMPEQB/PCMPEQW/PCMPEQD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the function COMPARE_WORDS_EQUAL"))
+  (if (= (wrap 16 dest) (wrap 16 src))
+      (setq dest (dpb 65535 (byte 16 0) dest))
+      (setq dest (dpb 0 (byte 16 0) dest)))
+  (if (= (bit-field dest 16 16) (bit-field src 16 16))
+      (setq dest (dpb 65535 (byte 16 16) dest))
+      (setq dest (dpb 0 (byte 16 16) dest)))
+  (if (= (bit-field dest 32 16) (bit-field src 32 16))
+      (setq dest (dpb 65535 (byte 16 32) dest))
+      (setq dest (dpb 0 (byte 16 32) dest)))
+  (if (= (bit-field dest 48 16) (bit-field src 48 16))
+      (setq dest (dpb 65535 (byte 16 48) dest))
+      (setq dest (dpb 0 (byte 16 48) dest)))
+  (if (= (bit-field dest 64 16) (bit-field src 64 16))
+      (setq dest (dpb 65535 (byte 16 64) dest))
+      (setq dest (dpb 0 (byte 16 64) dest)))
+  (if (= (bit-field dest 80 16) (bit-field src 80 16))
+      (setq dest (dpb 65535 (byte 16 80) dest))
+      (setq dest (dpb 0 (byte 16 80) dest)))
+  (if (= (bit-field dest 96 16) (bit-field src 96 16))
+      (setq dest (dpb 65535 (byte 16 96) dest))
+      (setq dest (dpb 0 (byte 16 96) dest)))
+  (if (= (bit-field dest 112 16) (bit-field src 112 16))
+      (setq dest (dpb 65535 (byte 16 112) dest))
+      (setq dest (dpb 0 (byte 16 112) dest))))
 
 (defx86 pcmpeqd.xmm.xmm/m128 "66 0F 76 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPEQD xmm1, xmm2/m128") (:page "PCMPEQB/PCMPEQW/PCMPEQD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the function COMPARE_DWORDS_EQUAL"))
+  (if (= (wrap 32 dest) (wrap 32 src))
+      (setq dest (dpb 4294967295 (byte 32 0) dest))
+      (setq dest (dpb 0 (byte 32 0) dest)))
+  (if (= (bit-field dest 32 32) (bit-field src 32 32))
+      (setq dest (dpb 4294967295 (byte 32 32) dest))
+      (setq dest (dpb 0 (byte 32 32) dest)))
+  (if (= (bit-field dest 64 32) (bit-field src 64 32))
+      (setq dest (dpb 4294967295 (byte 32 64) dest))
+      (setq dest (dpb 0 (byte 32 64) dest)))
+  (if (= (bit-field dest 96 32) (bit-field src 96 32))
+      (setq dest (dpb 4294967295 (byte 32 96) dest))
+      (setq dest (dpb 0 (byte 32 96) dest))))
 
 (defx86 pcmpeqq.xmm.xmm/m128 "66 0F 38 29 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPEQQ xmm1, xmm2/m128") (:page "PCMPEQQ") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: COMPARE_QWORDS_EQUAL"))
+  (if (= (wrap 64 dest) (wrap 64 src))
+      (setq dest (dpb 18446744073709551615 (byte 64 0) dest))
+      (setq dest (dpb 0 (byte 64 0) dest)))
+  (if (= (bit-field dest 64 64) (bit-field src 64 64))
+      (setq dest (dpb 18446744073709551615 (byte 64 64) dest))
+      (setq dest (dpb 0 (byte 64 64) dest))))
 
 (defx86 pcmpgtb.xmm.xmm/m128 "66 0F 64 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPGTB xmm1, xmm2/m128") (:page "PCMPGTB/PCMPGTW/PCMPGTD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the function COMPARE_BYTES_GREATER"))
+  (if (> (sext 8 (wrap 8 dest)) (sext 8 (wrap 8 src)))
+      (setq dest (dpb 255 (byte 8 0) dest))
+      (setq dest (dpb 0 (byte 8 0) dest)))
+  (if (> (sext 8 (bit-field dest 8 8)) (sext 8 (bit-field src 8 8)))
+      (setq dest (dpb 255 (byte 8 8) dest))
+      (setq dest (dpb 0 (byte 8 8) dest)))
+  (if (> (sext 8 (bit-field dest 16 8)) (sext 8 (bit-field src 16 8)))
+      (setq dest (dpb 255 (byte 8 16) dest))
+      (setq dest (dpb 0 (byte 8 16) dest)))
+  (if (> (sext 8 (bit-field dest 24 8)) (sext 8 (bit-field src 24 8)))
+      (setq dest (dpb 255 (byte 8 24) dest))
+      (setq dest (dpb 0 (byte 8 24) dest)))
+  (if (> (sext 8 (bit-field dest 32 8)) (sext 8 (bit-field src 32 8)))
+      (setq dest (dpb 255 (byte 8 32) dest))
+      (setq dest (dpb 0 (byte 8 32) dest)))
+  (if (> (sext 8 (bit-field dest 40 8)) (sext 8 (bit-field src 40 8)))
+      (setq dest (dpb 255 (byte 8 40) dest))
+      (setq dest (dpb 0 (byte 8 40) dest)))
+  (if (> (sext 8 (bit-field dest 48 8)) (sext 8 (bit-field src 48 8)))
+      (setq dest (dpb 255 (byte 8 48) dest))
+      (setq dest (dpb 0 (byte 8 48) dest)))
+  (if (> (sext 8 (bit-field dest 56 8)) (sext 8 (bit-field src 56 8)))
+      (setq dest (dpb 255 (byte 8 56) dest))
+      (setq dest (dpb 0 (byte 8 56) dest)))
+  (if (> (sext 8 (bit-field dest 64 8)) (sext 8 (bit-field src 64 8)))
+      (setq dest (dpb 255 (byte 8 64) dest))
+      (setq dest (dpb 0 (byte 8 64) dest)))
+  (if (> (sext 8 (bit-field dest 72 8)) (sext 8 (bit-field src 72 8)))
+      (setq dest (dpb 255 (byte 8 72) dest))
+      (setq dest (dpb 0 (byte 8 72) dest)))
+  (if (> (sext 8 (bit-field dest 80 8)) (sext 8 (bit-field src 80 8)))
+      (setq dest (dpb 255 (byte 8 80) dest))
+      (setq dest (dpb 0 (byte 8 80) dest)))
+  (if (> (sext 8 (bit-field dest 88 8)) (sext 8 (bit-field src 88 8)))
+      (setq dest (dpb 255 (byte 8 88) dest))
+      (setq dest (dpb 0 (byte 8 88) dest)))
+  (if (> (sext 8 (bit-field dest 96 8)) (sext 8 (bit-field src 96 8)))
+      (setq dest (dpb 255 (byte 8 96) dest))
+      (setq dest (dpb 0 (byte 8 96) dest)))
+  (if (> (sext 8 (bit-field dest 104 8)) (sext 8 (bit-field src 104 8)))
+      (setq dest (dpb 255 (byte 8 104) dest))
+      (setq dest (dpb 0 (byte 8 104) dest)))
+  (if (> (sext 8 (bit-field dest 112 8)) (sext 8 (bit-field src 112 8)))
+      (setq dest (dpb 255 (byte 8 112) dest))
+      (setq dest (dpb 0 (byte 8 112) dest)))
+  (if (> (sext 8 (bit-field dest 120 8)) (sext 8 (bit-field src 120 8)))
+      (setq dest (dpb 255 (byte 8 120) dest))
+      (setq dest (dpb 0 (byte 8 120) dest))))
 
 (defx86 pcmpgtw.xmm.xmm/m128 "66 0F 65 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPGTW xmm1, xmm2/m128") (:page "PCMPGTB/PCMPGTW/PCMPGTD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the function COMPARE_WORDS_GREATER"))
+  (if (> (sext 16 (wrap 16 dest)) (sext 16 (wrap 16 src)))
+      (setq dest (dpb 65535 (byte 16 0) dest))
+      (setq dest (dpb 0 (byte 16 0) dest)))
+  (if (> (sext 16 (bit-field dest 16 16)) (sext 16 (bit-field src 16 16)))
+      (setq dest (dpb 65535 (byte 16 16) dest))
+      (setq dest (dpb 0 (byte 16 16) dest)))
+  (if (> (sext 16 (bit-field dest 32 16)) (sext 16 (bit-field src 32 16)))
+      (setq dest (dpb 65535 (byte 16 32) dest))
+      (setq dest (dpb 0 (byte 16 32) dest)))
+  (if (> (sext 16 (bit-field dest 48 16)) (sext 16 (bit-field src 48 16)))
+      (setq dest (dpb 65535 (byte 16 48) dest))
+      (setq dest (dpb 0 (byte 16 48) dest)))
+  (if (> (sext 16 (bit-field dest 64 16)) (sext 16 (bit-field src 64 16)))
+      (setq dest (dpb 65535 (byte 16 64) dest))
+      (setq dest (dpb 0 (byte 16 64) dest)))
+  (if (> (sext 16 (bit-field dest 80 16)) (sext 16 (bit-field src 80 16)))
+      (setq dest (dpb 65535 (byte 16 80) dest))
+      (setq dest (dpb 0 (byte 16 80) dest)))
+  (if (> (sext 16 (bit-field dest 96 16)) (sext 16 (bit-field src 96 16)))
+      (setq dest (dpb 65535 (byte 16 96) dest))
+      (setq dest (dpb 0 (byte 16 96) dest)))
+  (if (> (sext 16 (bit-field dest 112 16)) (sext 16 (bit-field src 112 16)))
+      (setq dest (dpb 65535 (byte 16 112) dest))
+      (setq dest (dpb 0 (byte 16 112) dest))))
 
 (defx86 pcmpgtd.xmm.xmm/m128 "66 0F 66 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPGTD xmm1, xmm2/m128") (:page "PCMPGTB/PCMPGTW/PCMPGTD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the function COMPARE_DWORDS_GREATER"))
+  (if (> (sext 32 (wrap 32 dest)) (sext 32 (wrap 32 src)))
+      (setq dest (dpb 4294967295 (byte 32 0) dest))
+      (setq dest (dpb 0 (byte 32 0) dest)))
+  (if (> (sext 32 (bit-field dest 32 32)) (sext 32 (bit-field src 32 32)))
+      (setq dest (dpb 4294967295 (byte 32 32) dest))
+      (setq dest (dpb 0 (byte 32 32) dest)))
+  (if (> (sext 32 (bit-field dest 64 32)) (sext 32 (bit-field src 64 32)))
+      (setq dest (dpb 4294967295 (byte 32 64) dest))
+      (setq dest (dpb 0 (byte 32 64) dest)))
+  (if (> (sext 32 (bit-field dest 96 32)) (sext 32 (bit-field src 96 32)))
+      (setq dest (dpb 4294967295 (byte 32 96) dest))
+      (setq dest (dpb 0 (byte 32 96) dest))))
 
 (defx86 pcmpgtq.xmm.xmm/m128 "66 0F 38 37 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -988,6 +1161,11 @@
 (defx86 pextrw.reg.xmm.imm8 "66 0F C5 /r ib"
   ((dest :reg gpr 32 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "PEXTRW reg, xmm, imm8") (:page "PEXTRW") (:opsize 32) (:vlen 128) (:cpuid :sse2)
+  (:unread "no Operation section for this form"))
+
+(defx86 pextrw.reg/m16.xmm.imm8 "66 0F 3A 15 /r ib"
+  ((dest :rm gpr 32 :w :mem 16) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
+  (:asm "PEXTRW reg/m16, xmm, imm8") (:page "PEXTRW") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
   (:unread "no Operation section for this form"))
 
 (defx86 phaddsw.xmm.xmm/m128 "66 0F 38 03 /r"
@@ -1043,7 +1221,7 @@
 (defx86 pinsrw.xmm.r32/m16.imm8 "66 0F C4 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm gpr 32 :r :mem 16) (src2 :imm imm 8 :r))
   (:asm "PINSRW xmm, r32/m16, imm8") (:page "PINSRW") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "the name src.word"))
+  (:unread "a statement: VPINSRW dest , src1 , src2 , imm8 ( AVX / AVX512 )"))
 
 (defx86 pmaddubsw.xmm.xmm/m128 "66 0F 38 04 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -1232,12 +1410,128 @@
 (defx86 pshufb.xmm.xmm/m128 "66 0F 38 00 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PSHUFB xmm1, xmm2/m128") (:page "PSHUFB") (:vlen 128) (:cpuid :ssse3)
-  (:unread "the name SRC.byte"))
+  (let ((temp 0) (shufbyte 0) (srcpos 0))
+    (setq temp dest)
+    (setq shufbyte (ldb (byte 8 (* 8 0)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 0)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 0)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 1)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 1)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 1)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 2)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 2)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 2)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 3)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 3)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 3)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 4)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 4)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 4)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 5)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 5)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 5)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 6)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 6)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 6)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 7)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 7)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 7)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 8)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 8)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 8)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 9)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 9)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 9)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 10)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 10)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 10)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 11)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 11)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 11)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 12)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 12)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 12)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 13)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 13)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 13)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 14)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 14)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 14)) dest))))
+    (setq shufbyte (ldb (byte 8 (* 8 15)) src))
+    (if (= (logand shufbyte 128) 128)
+        (progn
+          (setq dest (dpb 0 (byte 8 (* 8 15)) dest)))
+        (progn
+          (setq srcpos (logand shufbyte 15))
+          (setq dest (dpb (ldb (byte 8 (* 8 srcpos)) temp) (byte 8 (* 8 15)) dest))))))
 
 (defx86 pshufd.xmm.xmm/m128.imm8 "66 0F 70 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "PSHUFD xmm1, xmm2/m128, imm8") (:page "PSHUFD") (:vlen 128) (:cpuid :sse2)
-  (:unread "the name ORDER"))
+  (setq dest (dpb (wrap 32 (ash src1 (- (* (wrap 2 src2) 32)))) (byte 32 0) dest))
+  (setq dest (dpb (wrap 32 (ash src1 (- (* (bit-field src2 2 2) 32)))) (byte 32 32) dest))
+  (setq dest (dpb (wrap 32 (ash src1 (- (* (bit-field src2 4 2) 32)))) (byte 32 64) dest))
+  (setq dest (dpb (wrap 32 (ash src1 (- (* (bit-field src2 6 2) 32)))) (byte 32 96) dest)))
 
 (defx86 pshufhw.xmm.xmm/m128.imm8 "F3 0F 70 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -1509,7 +1803,7 @@
 (defx86 ptest.xmm.xmm/m128 "66 0F 38 17 /r"
   ((dest :reg vec 128 :r) (src :rm vec 128 :r :mem 128))
   (:asm "PTEST xmm1, xmm2/m128") (:page "PTEST") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a condition in words: SRC [ 127 : 0 ] BITWISE"))
+  (:unread "a statement: DEST"))
 
 (defx86 punpckhbw.xmm.xmm/m128 "66 0F 68 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -1792,11 +2086,11 @@
 (defx86 xorpd.xmm.xmm/m128 "66 0F 57/r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "XORPD xmm1, xmm2/m128") (:page "XORPD") (:vlen 128) (:cpuid :sse2)
-  (:unread "a condition in words: DEST [ 63 : 0 ] BITWISE XOR SRC [ 63 : 0 ]"))
+  (setq dest (vmap 64 (lambda (a b) (logxor a b)) dest src)))
 
 (defx86 xorps.xmm.xmm/m128 "NP 0F 57 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
-  (:unread "a condition in words: SRC1 [ 31 : 0 ] BITWISE XOR SRC2 [ 31 : 0 ]"))
+  (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 278 forms: 155 with semantics, 123 unread
+;;; 279 forms: 184 with semantics, 95 unread
