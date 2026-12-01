@@ -75,6 +75,6 @@
     #:fcvt #:fcvt-to-int #:int-to-f #:feq #:flt #:fle #:funord #:fcmp-signals #:fneg #:fabs #:fcopysign
     #:fnan-p #:fsnan-p #:finf-p #:fzero-p #:fsubnormal-p #:fsign #:fquiet #:fdefault-nan #:fflags
     #:fdaz #:fftz #:+fflag-invalid+ #:+fflag-divzero+ #:+fflag-overflow+ #:+fflag-underflow+
-    #:+fflag-inexact+ #:*float-formats* #:*rounding-modes*
+    #:+fflag-inexact+ #:*float-formats* #:*rounding-modes* #:float-format
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))
