@@ -109,8 +109,7 @@ fields doc)`:
 
 `defregs` records the table (`find-regs`, `regs-files`, `regs-file`),
 from which isel's kinds, the verifier's random states and the recompiler's
-register map are derived (topic 10's work), and checks that each `:slot`
-exists. It does not define the struct: the struct stays the ISA's
+register map are derived (topic 10's work). It does not define the struct: the struct stays the ISA's
 `defstruct`, whose slot names are contracts with other areas
 (`ppu-gpr`, `mips-pc`); `defregs` only names them.
 
@@ -349,7 +348,7 @@ instruction, and with no exception pending moves the chain forward.
 | `(pc-rel offset)` | `(+ base offset)`, base the pc (`:rel-base :pc`) or the next instruction's address (`:next`, MIPS); unwrapped: `branch-to` wraps |
 | `(link-address)` | pc + bytes × (1 + delay): the return address past the delay slot |
 | `(nullify)` | delay 1 only: the delay slot is not executed (a branch-likely not taken) |
-| `(set-reg-load file n v)` | with a load delay in effect (`:load-delay`'s `:when`): the in-flight register and value; else `(set-reg file n v)` |
+| `(set-reg-load file n v)` | with a load delay in effect (`:load-delay`'s `:when`): the in-flight register and value (a load to register 0 is dropped); else `(set-reg file n v)` |
 | `(end-block)` | nothing at run time: a marker that the instruction ends a translation block although it writes no pc (a context synchronizing instruction, an `mtmsr`) |
 | `(step-begin)` / `(step-end)` | the fall-through before the instruction / the chain moved forward after it (no exception pending) |
 
@@ -469,11 +468,13 @@ MSR in its `:order`, but none does). Byte-reversed loads (`lwbrx`) are
 same parameter (`lane-be` in big-endian models; a little-endian model's
 VMX numbering is the model's, to be written when ppc64le gets VMX).
 
-**isel's guest-memory models** come from these declarations: a guest
-access `(mem-read n a :be)` on a host whose layout is `*mem-layout*` is
-exactly the host load with or without a swap, which is what
-`guest-memory-model` in `ppcx86.lisp` writes by hand today; the prover
-reads the third argument (`:le` assembles bytes little-endian).
+**isel's guest-memory models** come from these declarations: `canon`
+writes an access with a byte order as the core memory's access, swapped
+when the order differs from the layout (`(mem 32 a)` of a little-endian
+ISA is `(bswap 32 (mem-read 32 (wrap aw a)))`), the terms
+`guest-memory-model` in `ppcx86.lisp` already maps onto a host; the
+prover also reads `mem-read`'s third argument (`:le` assembles bytes
+little-endian).
 
 ## 9. CPU models
 
@@ -554,12 +555,18 @@ expands the areas' macros. With the ISA in scope (`*isa-context*`,
 | `(model-choice x ...)` | x |
 | `(lane-be ...)`, `(lane-le ...)` | the canonical lane with the index converted |
 | `(model-case ...)` and the other model forms | resolved for the model in scope |
+| `(mem ...)`, `(set-mem ...)`, `(ea x)`, `(insn-pc)`, `(pc-rel o)`, `(link-address)` | expanded for the ISA in scope; an ordered `mem-read`/`mem-write` as the core memory's access, swapped where the order is not the layout's |
 
 symexec records `raise`, `branch-to`, `nullify`, `set-reg-load`,
 `end-block` and `set-mem` as effects (never dropped, so an instruction
-with one is not a plain tile), and `split-traps` turns trap conditions
-into guards as described in topic 3. The prover (`prove.lisp`) reads
-`(undefined w)` as a free w-bit input and `mem-read`'s order argument.
+with one is not a plain tile), and reads a `(:rf ...)` or `(:flag ...)`
+place written earlier in the instruction as the value written.
+`split-traps` turns `(if TEST (raise ...) ELSE)` and `(when TEST (raise
+...))` into `(trap-cond TEST)` markers and `symexec-traps` returns the
+writes when no trap condition holds and the conditions, as described in
+topic 3 (`tests/isel/norm.lisp`, `isel_norm`, shows every form of the
+test ISA so read). The prover (`prove.lisp`) reads `(undefined w)` as a
+free w-bit input and `mem-read`'s order argument.
 
 ## Per ISA: what to convert
 
