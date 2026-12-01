@@ -85,6 +85,7 @@
         (lvp-index-type lvp) 0 (lvp-instances lvp) 1 (lvp-irq lvp) 0)
   nil)
 
+(declaim (notinline pm4-event))
 (defun pm4-event (lvp kind)
   "a draw, dispatch or end-of-pipe event while the state is that of the event (a consumer defines it again)"
   (declare (type lvp lvp) (type u8 kind) (ignorable lvp kind))

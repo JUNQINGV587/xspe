@@ -25,7 +25,7 @@
 
 (setq *words* nil)
 (t3 #x12 0)                                         ; CLEAR_STATE
-(t3 #x69 #x318 #x00012345 #x0000001F)               ; CB_COLOR0_BASE, PITCH
+(t3 #x69 #x318 #x00012345 #x0000001F #x7FF 0 #x28) ; CB_COLOR0_BASE, PITCH, SLICE, VIEW, INFO (8_8_8_8)
 (t3 #x76 #x48 #x00ABCDE0 0)                         ; SPI_SHADER_PGM_LO_VS, HI
 (t3 #x79 #x242 4)                                   ; VGT_PRIMITIVE_TYPE: triangle list
 (put (logior (ash 1 16) #xA2AA) 7 8)                ; type 0: IA_MULTI_VGT_PARAM and the next
@@ -73,3 +73,9 @@
 (format t "truncated: status ~D~%" (pm4-run *g* +cb+ 3))
 (pm4-clear-state *g*)
 (format t "after CLEAR_STATE: CB_COLOR0_BASE ~X PGM_LO_VS ~X~%" (pm4-reg *g* #xA318) (pm4-reg *g* #x2C48))
+;; the abstract state derived at the last draw (derive.lisp): target 0, the viewport, the programs
+(let ((gfx (lvp-gfx *g*)))
+  (format t "derived: rt0 ~X pitch ~D format ~X count ~D, topology ~D, vs ~X ps ~X, index ~X type ~D, draw serial ~D~%"
+          (gs attachment 0 address) (gs attachment 0 pitch) (gs color-target 0 format) (gs color-target count)
+          (gs primitive topology) (gs program vertex) (gs program fragment) (gs index address) (gs index type)
+          (gs draw serial)))

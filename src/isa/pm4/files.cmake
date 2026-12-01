@@ -6,4 +6,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/regs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tile.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/derive.lisp
     ${CMAKE_CURRENT_LIST_DIR}/packet.lisp)

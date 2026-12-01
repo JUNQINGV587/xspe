@@ -92,6 +92,10 @@
 (defun draw (lvp count indexed)
   (declare (type lvp lvp) (type u32 count) (type u1 indexed))
   (setf (lvp-draw-count lvp) count (lvp-draw-index lvp) indexed (lvp-draws lvp) (+ (lvp-draws lvp) 1))
+  (pm4-derive lvp)
+  (gfx-draw (lvp-gfx lvp) (if (= indexed 1) (gfx-code draw-kind indexed) (gfx-code draw-kind direct))
+            count (lvp-instances lvp) 0 0 0)
+  (pm4-trace-draw lvp)
   (pm4-event lvp +pm4-event-draw+)
   nil)
 
