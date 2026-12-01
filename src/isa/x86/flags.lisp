@@ -22,11 +22,10 @@
   `(logxor 1 (logand 1 (popcnt ,n ,x))))
 
 ;; Lanes. x86 numbers lanes little-endian: lane 0 of an xmm is its least
-;; significant W bits (DEST[31:0]). Core's LANE numbers them big-endian (lane
-;; 0 most significant, as the Cell manuals do). For a 128-bit vector,
-;; (x86-lane w v i) = (lane w v (- (/ 128 w) 1 i)).
+;; significant W bits (DEST[31:0]), the core's canonical numbering
+;; (docs/norm.md, topic 5). deprecated: core's LANE-LE.
 (defmacro x86-lane (w v i)
-  `(bit-field ,v (* ,w ,i) ,w))
+  `(lane-le ,w ,v ,i))
 
 ;; VMAP over a 256-bit (ymm) vector: core's VMAP on each 128-bit half. A
 ;; lane-wise map doesn't depend on how lanes are numbered.

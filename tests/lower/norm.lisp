@@ -29,7 +29,33 @@
   (host-write-hex (nrm-badaddr cpu) 8)
   (host-newline))
 
+;; values of the core forms, as run-time values (each its own line)
+(defun hex (x) (declare (type (unsigned-byte 64) x)) (host-write-hex x 1) (host-write-string " "))
+(defun hex128 (x)
+  (declare (type (unsigned-byte 128) x))
+  (if (= (ldb (byte 64 64) x) 0)
+      (host-write-hex (ldb (byte 64 0) x) 1)
+      (progn (host-write-hex (ldb (byte 64 64) x) 1)
+             (host-write-hex (ldb (byte 64 0) x) 16)))
+  (host-newline))
+
+(defvar *v* #x00112233445566778899AABBCCDDEEFF)
+(declaim (type (unsigned-byte 128) *v*))
+(defvar *v64* #x1122334455667788)
+(declaim (type (unsigned-byte 64) *v64*))
+
+(defun norm-lanes ()
+  (let ((v *v*) (x *v64*))
+    (hex (lane-le 8 v 0)) (hex (lane-be 8 v 0)) (hex (lane-le 32 v 1)) (hex (lane-be 16 v 1))
+    (hex (lane-be 16 x 0 64)) (hex (lane-le 16 x 0))
+    (host-newline)
+    (hex128 (set-lane-le 8 v 0 #xAB))
+    (hex128 (set-lane-be 32 v 0 0))
+    (hex128 (vlanes-le 16 4 (i) (+ i 1 (ldb (byte 1 0) x))))
+    (hex128 (vlanes-be 32 (i) i))))
+
 (define-entry main "main" ()
+  (norm-lanes)
   (let ((cpu *nrm*))
     (let ((steps 0))
       (loop

@@ -54,6 +54,14 @@
 (show '(step-begin))
 (show '(step-end))
 
+(format t "~&-- topic 5: lanes~%")
+(defparameter *v* #x00112233445566778899AABBCCDDEEFF)
+(format t "~{~X~^ ~}~%"
+        (list (lane-le 8 *v* 0) (lane-be 8 *v* 0) (lane-le 32 *v* 1) (lane-be 16 *v* 1)
+              (lane-be 16 #x1122334455667788 0 64) (lane-le 16 #x1122334455667788 0)))
+(format t "~X~%~X~%" (set-lane-le 8 *v* 0 #xAB) (set-lane-be 32 *v* 0 0))
+(format t "~X~%~X~%" (vlanes-le 16 4 (i) (+ i 1)) (vlanes-be 32 (i) i))
+
 (defun nrm-dump (cpu)
   (format t "gpr ~{~8,'0X~^ ~}~%" (coerce (nrm-gpr cpu) 'list))
   (format t "wide ~{~16,'0X~^ ~}~%" (coerce (nrm-wide cpu) 'list))

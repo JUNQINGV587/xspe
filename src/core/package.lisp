@@ -58,5 +58,7 @@
     ;; control flow and delay slots (flow.lisp): docs/norm.md, topic 4
     #:defcontrol #:find-control #:insn-pc #:branch-to #:pc-rel #:link-address #:nullify
     #:set-reg-load #:end-block #:step-begin #:step-end
+    ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
+    #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))
