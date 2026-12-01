@@ -656,7 +656,7 @@ static V call(Cx* c, const char* fn, unsigned args) {
         return vbits(cwidth(a[0].w), fmt("(popcnt %d %s)", a[0].w, a[0].s));
     if (!strcmp(fn, "TruncateToOperandSize") && n == 1 && c->f->opsize)
         return vbits(c->f->opsize, as_bits(a[0], c->f->opsize));
-    if (!strcmp(fn, "BitwiseXNOR") && n == 1) return vbits(1, fmt("(x86-even-parity 8 %s)", as_int(a[0])));
+    if (!strcmp(fn, "BitwiseXNOR") && n == 1) return vbits(1, fmt("(even-parity 8 %s)", as_int(a[0])));
     if (!strcmp(fn, "ABS") && n == 1)
         return vint(a[0].k == K_BITS ? fmt("(abs (sext %d %s))", a[0].w, a[0].s) : fmt("(abs %s)", as_int(a[0])));
     if (!strcmp(fn, "Concat") && n == 2 && a[1].k == K_BITS) {
@@ -1243,10 +1243,12 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
     Buf line = {0};
     if (mentions_maxvl(c->code, x->a)) return; /* the upper bits of the register: the write-back's (defx86) */
     if (c->code->nodes[x->b].kind == X_NAME && ieq(c->code->nodes[x->b].text, "undefined")) {
-        /* 'OF := undefined': any value; the body keeps the old one */
+        /* 'OF := undefined': core's (undefined 1) (docs/norm.md, topic 6) */
         k = t->kind == X_NAME ? flag_of(t->text) : -1;
-        if (k >= 0) c->undefined[k] = 1;
-        else
+        if (k >= 0) {
+            c->undefined[k] = 1;
+            emit(out, ind, fmt("(setq %s (undefined 1))", k_lflags[k]));
+        } else
             return unreadable(c, "an undefined value of %s", t->kind == X_NAME ? t->text : "this");
         return;
     }
@@ -1271,8 +1273,8 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
     buf_str(&line, (result && isarith) || st.n > 1 ? "(psetq" : "(setq");
     for (k = 0; k < st.n; ++k) buf_fmt(&line, " %s %s", st.var[k], st.val[k]);
     if (result && isarith) {
-        const char* carry = sub ? "x86-borrow-out" : "carry-out";
-        const char* ovf = sub ? "x86-sub-overflow" : "add-overflow";
+        const char* carry = sub ? "borrow-out" : "carry-out";
+        const char* ovf = sub ? "sub-overflow" : "add-overflow";
         int w = st.w;
         for (k = 0; k < NFLAG; ++k) {
             if (c->cls[k] != 'R' || c->op_sets[k]) continue;
@@ -1761,10 +1763,21 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             unreadable(c, "a fault whatever the operands (#%s)", x->text);
             return;
         }
-        char* p;
-        for (p = e; *p; ++p)
-            if (*p >= 'A' && *p <= 'Z') *p = (char)(*p - 'A' + 'a');
-        emit(out, ind, fmt("(x86-raise %s)", e));
+        /* the fault by its meaning, core's raise (docs/norm.md, topic 3; src/isa/x86/state.lisp's defexceptions) */
+        static const char* const kinds[][2] = {
+            {"DE", "divide-error"}, {"DB", "debug"},     {"NMI", "interrupt"},    {"BP", "breakpoint"},
+            {"OF", "overflow"},     {"BR", "bound"},     {"UD", "illegal"},       {"NM", "cop-unusable"},
+            {"DF", "double-fault"}, {"MF", "x87-float"}, {"TS", "invalid-tss"},   {"NP", "segment-not-present"},
+            {"SS", "stack-fault"},  {"GP", "protection"}, {"PF", "page-fault"},    {"AC", "alignment"},
+            {"MC", "machine-check"}, {"XM", "float"},    {"VE", "virtualization"}, {"CP", "control-protection"}};
+        size_t j;
+        for (j = 0; j < sizeof kinds / sizeof kinds[0]; ++j)
+            if (!strcmp(e, kinds[j][0])) break;
+        if (j == sizeof kinds / sizeof kinds[0]) {
+            unreadable(c, "the fault #%s", e);
+            return;
+        }
+        emit(out, ind, fmt("(raise :%s)", kinds[j][1]));
         return;
     }
     case X_DO: {
@@ -1780,7 +1793,10 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             /* 'OF is undefined', 'CF, OF, SF, ZF, AF, PF are undefined', 'tempDEST is undefined' */
             int any = 0;
             for (k = 0; k < NFLAG; ++k)
-                if (strstr(tx, k_flags[k])) c->undefined[k] = 1, any = 1;
+                if (strstr(tx, k_flags[k])) {
+                    c->undefined[k] = 1, any = 1;
+                    emit(out, ind, fmt("(setq %s (undefined 1))", k_lflags[k]));
+                }
             if (any) return;
             {
                 /* 'tempDEST is undefined': SHLD's count past the size; the body keeps a value */
@@ -2305,7 +2321,7 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
             any = 1;
             if (k == 4) buf_fmt(&f2, " sf (bit-at %s %d)", c->res_readback, c->res_w - 1);
             if (k == 3) buf_fmt(&f2, " zf (b2i (= %s 0))", c->res_readback);
-            if (k == 1) buf_fmt(&f2, " pf (x86-even-parity 8 %s)", c->res_readback);
+            if (k == 1) buf_fmt(&f2, " pf (even-parity 8 %s)", c->res_readback);
             c->result_done[k] = 1;
         }
         if (any) {
@@ -2338,7 +2354,7 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
             } else if (c->cls[k] == 'P') {
                 V src = read_name(c, "SRC");
                 if (src.k != K_BITS) break;
-                buf_fmt(&f2, "%s %s (x86-even-parity %d %s)", any ? "" : "(setq", k_lflags[k], src.w, src.s);
+                buf_fmt(&f2, "%s %s (even-parity %d %s)", any ? "" : "(setq", k_lflags[k], src.w, src.s);
                 any = 1;
             } else if (c->cls[k] == 'Z' || c->cls[k] == 'N') {
                 V src = read_name(c, "SRC");
@@ -2351,6 +2367,33 @@ const char* sd_semantics(Form* f, Buf* out, Buf* attrs) {
         if (any) {
             buf_str(&f2, ")");
             emit(&body, 4, f2.s);
+        }
+        free(f2.s);
+    }
+    if (!c->why) {
+        /* the flags the prose leaves undefined (and the Operation does not set): (undefined 1) */
+        Buf f2 = {0};
+        any = 0;
+        for (k = 0; k < NFLAG; ++k)
+            if (c->cls[k] == 'U' && !c->op_sets[k]) {
+                buf_fmt(&f2, "%s %s (undefined 1)", any ? "" : "(setq", k_lflags[k]);
+                any = 1;
+            }
+        if (any) {
+            buf_str(&f2, ")");
+            if (c->unchanged_if) {
+                /* SAL's: not where the count is 0 (the flags unaffected) */
+                const XNode* ifn = &c->code->nodes[c->unchanged_if];
+                V g = eval(c, ifn->a);
+                if (g.k == K_CONST) {
+                    if (!g.c) emit(&body, 4, f2.s);
+                } else if (g.k != K_NONE)
+                    emit(&body, 4, fmt("(unless %s\n%*s%s)", as_bool(c, g), 6, "", f2.s));
+            } else if (c->count0_unaffected) {
+                V g = read_name(c, "COUNT");
+                if (g.k != K_NONE) emit(&body, 4, fmt("(unless (= %s 0)\n%*s%s)", as_int(g), 6, "", f2.s));
+            } else
+                emit(&body, 4, f2.s);
         }
         free(f2.s);
     }

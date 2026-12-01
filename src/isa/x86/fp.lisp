@@ -20,7 +20,7 @@
 ;;;;   operand exception DE) are this instruction's FPX: the body ends by
 ;;;;   or-ing FPX into MXCSR's flags (bits 0-5: IE DE ZE OE UE PE) and, if one
 ;;;;   of them is unmasked (bits 7-12), faulting with #XM, MXCSR written and
-;;;;   the destination not (Vol. 1, 11.5.1 *(unverified)*).
+;;;;   the destination not (Vol. 1, 11.5.1 *(unverified)*): (raise :float).
 ;;;;
 ;;;; defx86 binds MXCSR and FPX for a body that names one of these forms
 ;;;; (*x86-fp-forms*) and appends the end of instruction.
@@ -100,8 +100,8 @@
   `(progn
      (setq mxcsr (logior mxcsr fpx))
      (when (/= (logand fpx (lognot (bit-field mxcsr 7 6)) #x3F) 0)
-       (setf (x86-mxcsr cpu) mxcsr)
-       (x86-raise xm))))
+       (set-reg mxcsr mxcsr)
+       (raise :float))))
 
 (defmacro x86-fp-minmax (fmt args max)
   "the SDM's MIN(SRC1, SRC2) of MINPD, MINPS, MINSD, MINSS (MAX: MAXPD...):

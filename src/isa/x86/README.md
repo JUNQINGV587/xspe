@@ -91,15 +91,16 @@ or from a GPR, a store. A form with no class costs ucas's `:libm` estimate.
   of`) to its bit; what the body sets is written back at the end: a 32-bit GPR
   write zero extends, an 8- or 16-bit one keeps the rest (Vol. 1, 3.4.1.1); a
   VEX vector write zeroes the bits above its width, a legacy SSE one keeps them.
-  `(x86-raise de)` faults: nothing is written back.
+  `(raise :divide-error)` faults (core's raise, the kinds of state.lisp's
+  `defexceptions`; `x86-raise` is a deprecated alias): nothing is written back.
 
 ### Conventions
 
 * **Flags are explicit results.** CF, OF and AF of a sum are `carry-out`,
-  `add-overflow`, `(carry-out 4 ...)`; of a difference `x86-borrow-out`,
-  `x86-sub-overflow`, `(x86-borrow-out 4 ...)`; computed in the same `psetq` as
+  `add-overflow`, `(carry-out 4 ...)`; of a difference `borrow-out`,
+  `sub-overflow`, `(borrow-out 4 ...)`; computed in the same `psetq` as
   the result, from the operands. SF, ZF, PF are read from the result at the end
-  of the body (`x86-even-parity 8` is PF). Flags the prose clears or sets are
+  of the body (`even-parity 8` is PF). Flags the prose clears or sets are
   set at the end.
 * **Lanes.** x86 numbers lanes little-endian: lane 0 is `DEST[31:0]`. Core's
   `lane` is big-endian (lane 0 most significant). `x86-lane` takes x86's
@@ -240,3 +241,23 @@ not read as forms. Next:
 * the float forms not read yet: DPPS/DPPD, the approximations (RCPPS,
   RSQRTPS: `APPROXIMATE`), the half-precision conversions (VCVTPH2PS's
   `vCvt_h2s`, VCVTPS2PH), VCVTNEPS2BF16, MOVMSKPD/PS.
+
+## The normalized vocabulary (docs/norm.md)
+
+* `state.lisp` declares the register files with `defregs` (`gpr`, `xmm`,
+  `ymmh`, `rflags` with its six status fields, `mxcsr` with its fields), the
+  faults with `defexceptions` (kinds by meaning, codes = the vector + 1),
+  memory with `defmem x86 :order :le :addr-width 64`. The six flag slots are
+  one `rflags` slot; `x86-cf` ... `x86-of`, `x86-flag`, `x86-set-flag` are
+  readers for code outside a body (tests).
+* `defx86`'s function has the state type in scope (`with-isa (x86)`); a
+  body's flag variables read `(reg-field rflags cf)` and are written back
+  by one `set-reg-fields`; GPR writes are `set-reg-ext` (`:zero` for 32 and
+  64 bits, `:keep` for 8 and 16).
+* sdmgen writes core's `borrow-out`, `sub-overflow`, `even-parity`,
+  `(raise :kind)`, and `(undefined 1)` for a flag the SDM leaves undefined
+  (`(:undefined ...)` stays as documentation); before, the body kept the
+  old value.
+* The build CPU is `(defmodel host :family x86 :isa x86 :role :host ...)`
+  (cmake/hostcpu.cmake, hostall.lisp); `defhostcpu` and `x86-host-has-p`
+  are deprecated aliases.

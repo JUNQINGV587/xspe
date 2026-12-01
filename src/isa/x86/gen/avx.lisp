@@ -132,7 +132,8 @@
   (setq dest (logand (wrap 32 (lognot src1)) src2))
   (setq sf (bit-at dest 31))
   (setq zf (b2i (= dest 0)))
-  (setq cf 0 of 0))
+  (setq cf 0 of 0)
+  (setq pf (undefined 1) af (undefined 1)))
 
 (defx86 andn.r64a.r64b.r/m64 "VEX.LZ.0F38.W1 F2 /r"
   ((dest :reg gpr 64 :w) (src1 :vvvv gpr 64 :r) (src2 :rm gpr 64 :r :mem 64))
@@ -141,7 +142,8 @@
   (setq dest (logand (wrap 64 (lognot src1)) src2))
   (setq sf (bit-at dest 63))
   (setq zf (b2i (= dest 0)))
-  (setq cf 0 of 0))
+  (setq cf 0 of 0)
+  (setq pf (undefined 1) af (undefined 1)))
 
 (defx86 vandnpd.xmm.xmm.xmm/m128 "VEX.128.66.0F 55 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -193,7 +195,8 @@
     (setq temp src1)
     (setq dest (wrap 32 (ldb (byte len start) temp)))
     (setq zf (b2i (= dest 0)))
-    (setq cf 0 of 0)))
+    (setq cf 0 of 0)
+    (setq pf (undefined 1) af (undefined 1) sf (undefined 1))))
 
 (defx86 bextr.r64a.r/m64.r64b "VEX.LZ.0F38.W1 F7 /r"
   ((dest :reg gpr 64 :w) (src1 :rm gpr 64 :r :mem 64) (src2 :vvvv gpr 64 :r))
@@ -205,7 +208,8 @@
     (setq temp src1)
     (setq dest (wrap 64 (ldb (byte len start) temp)))
     (setq zf (b2i (= dest 0)))
-    (setq cf 0 of 0)))
+    (setq cf 0 of 0)
+    (setq pf (undefined 1) af (undefined 1) sf (undefined 1))))
 
 (defx86 vblendpd.xmm.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG 0D /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
@@ -259,7 +263,8 @@
         (setq cf 0)
         (setq cf 1))
     (setq dest (wrap 32 temp))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 blsi.r64.r/m64 "VEX.LZ.0F38.W1 F3 /3"
   ((dest :vvvv gpr 64 :w) (src :rm gpr 64 :r :mem 64))
@@ -273,7 +278,8 @@
         (setq cf 0)
         (setq cf 1))
     (setq dest (wrap 64 temp))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 blsmsk.r32.r/m32 "VEX.LZ.0F38.W0 F3 /2"
   ((dest :vvvv gpr 32 :w) (src :rm gpr 32 :r :mem 32))
@@ -287,7 +293,8 @@
         (setq cf 1)
         (setq cf 0))
     (setq dest (wrap 32 temp))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 blsmsk.r64.r/m64 "VEX.LZ.0F38.W1 F3 /2"
   ((dest :vvvv gpr 64 :w) (src :rm gpr 64 :r :mem 64))
@@ -301,7 +308,8 @@
         (setq cf 1)
         (setq cf 0))
     (setq dest (wrap 64 temp))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 blsr.r32.r/m32 "VEX.LZ.0F38.W0 F3 /1"
   ((dest :vvvv gpr 32 :w) (src :rm gpr 32 :r :mem 32))
@@ -315,7 +323,8 @@
         (setq cf 1)
         (setq cf 0))
     (setq dest (wrap 32 temp))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 blsr.r64.r/m64 "VEX.LZ.0F38.W1 F3 /1"
   ((dest :vvvv gpr 64 :w) (src :rm gpr 64 :r :mem 64))
@@ -329,7 +338,8 @@
         (setq cf 1)
         (setq cf 0))
     (setq dest (wrap 64 temp))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 bzhi.r32a.r/m32.r32b "VEX.LZ.0F38.W0 F5 /r"
   ((dest :reg gpr 32 :w) (src1 :rm gpr 32 :r :mem 32) (src2 :vvvv gpr 32 :r))
@@ -344,7 +354,8 @@
         (setq cf 1)
         (setq cf 0))
     (setq zf (b2i (= dest 0)) sf (bit-at dest 31))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 bzhi.r64a.r/m64.r64b "VEX.LZ.0F38.W1 F5 /r"
   ((dest :reg gpr 64 :w) (src1 :rm gpr 64 :r :mem 64) (src2 :vvvv gpr 64 :r))
@@ -359,7 +370,8 @@
         (setq cf 1)
         (setq cf 0))
     (setq zf (b2i (= dest 0)) sf (bit-at dest 63))
-    (setq of 0)))
+    (setq of 0)
+    (setq pf (undefined 1) af (undefined 1))))
 
 (defx86 vcmppd.xmm.xmm.xmm/m128.imm8 "VEX.128.66.0F.WIG C2 /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))

@@ -17,7 +17,9 @@
       (setf (aref (x86-ymmh cpu) i) (ldb (byte 128 0) (* (+ i 5) #xD1B54A32D192ED03ABA1A1C0AAA6A5A5))))
     ;; a small count in CL (rcx), so that the shift loops are short
     (setf (aref (x86-gprs cpu) 1) 5)
-    (setf (x86-cf cpu) 1 (x86-zf cpu) 1 (x86-mval cpu) #x0123456789ABCDEFFEDCBA9876543210)
+    (x86-set-flag cpu 'cf 1)
+    (x86-set-flag cpu 'zf 1)
+    (setf (x86-mval cpu) #x0123456789ABCDEFFEDCBA9876543210)
     cpu))
 
 (defun digest (cpu)

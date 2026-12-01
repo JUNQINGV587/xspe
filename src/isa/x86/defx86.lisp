@@ -202,7 +202,8 @@
              (values written all))))
 
   (defparameter *x86-gpr-names* '(rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15))
-  (defparameter *x86-flag-names* '((cf x86-cf) (pf x86-pf) (af x86-af) (zf x86-zf) (sf x86-sf) (of x86-of)))
+  ;; the status flags a body names, fields of RFLAGS (state.lisp's defregs)
+  (defparameter *x86-flag-names* '(cf pf af zf sf of))
 
   (defun x86-operand-read (o vex)
     (declare (ignore vex))
@@ -210,7 +211,7 @@
       (declare (ignore name access))
       (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o))))
         (ecase class
-          (gpr `(x86-reg cpu ,n ,width))
+          (gpr `(wrap ,width (reg gpr ,n)))
           (vec `(x86-vreg cpu ,n ,width))
           (mem `(x86-mem cpu ,width))
           (one 1)
@@ -223,7 +224,8 @@
       (declare (ignore access))
       (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o))))
         (ecase class
-          (gpr `(x86-set-reg cpu ,n ,width ,name))
+          ;; a 32-bit write zero extends, an 8- or 16-bit one keeps the rest ([SDM] Vol. 1, 3.4.1.1)
+          (gpr `(set-reg-ext gpr ,n ,width ,name ,(if (>= width 32) :zero :keep)))
           (vec `(x86-set-vreg cpu ,n ,width ,name ,vex))
           (mem `(x86-set-mem cpu ,width ,name))
           ((imm rel one) (error "a write to the immediate ~S" name))))))
@@ -232,13 +234,15 @@
     (multiple-value-bind (written all) (x86-body-symbols body nil nil)
       (let* ((ops (remove-if-not (lambda (o) (member (first o) all)) operands))
              (regs (remove-if-not (lambda (r) (member r all)) *x86-gpr-names*))
-             (flags (remove-if-not (lambda (f) (member (first f) all)) *x86-flag-names*))
+             (flags (remove-if-not (lambda (f) (member f all)) *x86-flag-names*))
              (fp (x86-float-body-p body))
              (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex))) ops)
-                           (mapcar (lambda (r) (list r `(x86-reg cpu ,(position r *x86-gpr-names*) 64))) regs)
-                           (mapcar (lambda (f) (list (first f) `(,(second f) cpu))) flags)
-                           (when fp '((mxcsr (x86-mxcsr cpu)) (fpx 0))))))
-        `(let ,vars
+                           (mapcar (lambda (r) (list r `(reg gpr ,(position r *x86-gpr-names*)))) regs)
+                           (mapcar (lambda (f) (list f `(reg-field rflags ,f))) flags)
+                           (when fp '((mxcsr (reg mxcsr)) (fpx 0)))))
+             (wflags (remove-if-not (lambda (f) (member f written)) flags)))
+        `(with-isa (x86)
+          (let ,vars
            (declare (ignorable ,@(mapcar #'first vars)))
            (block x86-sem
              ,@body
@@ -247,16 +251,16 @@
                      when (and (member (first o) written) (not (member (third o) '(imm rel one))))
                        collect (x86-operand-write o vex))
              ,@(loop for r in regs when (member r written)
-                     collect `(x86-set-reg cpu ,(position r *x86-gpr-names*) 64 ,r))
-             ,@(loop for f in flags when (member (first f) written)
-                     collect `(setf (,(second f) cpu) ,(first f)))
-             ,@(when fp '((setf (x86-mxcsr cpu) mxcsr)))
-             nil))))))
+                     collect `(set-reg gpr ,(position r *x86-gpr-names*) (wrap 64 ,r)))
+             ;; the flags the body set: one write of RFLAGS's fields (docs/norm.md, topic 2)
+             ,@(when wflags `((set-reg-fields rflags ,@(loop for f in wflags append (list f f)))))
+             ,@(when fp '((set-reg mxcsr mxcsr)))
+             nil)))))))
 
-;; (x86-raise de): the form faults; nothing it computed is written back
+;; deprecated: (x86-raise de) is (raise :divide-error), core's raise of the
+;; fault by its meaning (state.lisp's defexceptions); nothing is written back
 (defmacro x86-raise (name)
-  `(progn (setf (x86-fault cpu) ,(x86-fault-code name))
-          (return-from x86-sem nil)))
+  `(raise ,(x86-fault-kind name)))
 
 (defmacro defx86 (name opcode operands &rest options-and-body)
   (let ((options nil) (body options-and-body))
