@@ -18,15 +18,19 @@
  *   forms ucas puts in each, and the mnemonic stems of that description)
  *   and DIR/<model>.lisp for every µarch.
  *
- * SPIR-V: the GT 1030 model exists only as ucas-language text, the
- *   prelude's `model gt1030 { ... }` in src/parse.c.  costgen reads that C
- *   string out of parse.c, the class names, dot groups and parameter names
- *   out of src/model.c (the enum comes from ucas.h, compiled in), applies
- *   ucas's rules for what a model does not list (model_new() and the end
- *   of parse.c's model parser), and writes DIR/gt1030.lisp.  The prelude
- *   has no latencies; those of the calibration run's single-operation
- *   tests (tests/gt1030/results/2026-11-11.md, "lat", SM clocks a step in
- *   one warp) are added where a primary test is one operation of a class.
+ * SPIR-V: the GPU models exist only as ucas-language text, `model NAME
+ *   [: PARENT] { ... }`: the prelude's (a C string in src/parse.c) or a
+ *   calibration run's fitted block (tests/<gpu>/results/*.model.ucas).
+ *   costgen reads them (gpu_models[]: gt1030 from the prelude; rtx4090,
+ *   the RTX 4090's fitted block on the prelude's sm86, as ucas's
+ *   tests/rtx4090/README.md says it goes in), the class names, dot groups
+ *   and parameter names out of src/model.c (the enum comes from ucas.h,
+ *   compiled in), applies ucas's rules for inheritance and for what a model
+ *   does not list (model_new() and parse.c's parse_model()), and writes
+ *   DIR/<model>.lisp.  The blocks have no latencies; those of each
+ *   calibration run's single-operation tests (its report's "lat", SM
+ *   clocks a step in one warp) are added where a primary test is one
+ *   operation of a class.
  *
  * The rest of ucas is not linked: the few functions x86data.c refers to
  * for its own commands (reports, the string buffer, the parser) are stubs
@@ -405,15 +409,51 @@ c_array(const char *text, const char *marker, char **out, int max, const char *f
 	return c_strings(p + strlen(marker), out, max);
 }
 
-/* ---- SPIR-V: the gt1030 model ---- */
+/* ---- SPIR-V: the GPU models ---- */
 
-#define GT1030_RESULTS "tests/gt1030/results/2026-11-11.md"
+/*
+ * A GPU model is ucas-language text: `model NAME [: PARENT] { ... }`, in
+ * the prelude (a C string in src/parse.c) or in a calibration run's fitted
+ * block (tests/<gpu>/results/<date>.model.ucas).  A child starts from its
+ * parent's classes, parameters, fusions and folds, as parse.c's
+ * parse_model() does, and only a model without a parent derives its stores
+ * and signed divisions.  Latencies are the calibration report's, never
+ * inherited: they are another card's.
+ */
+struct gpu_model {
+	const char *name;	/* xspe's: cost/<name>.lisp */
+	const char *file;	/* the block's file in ucas; NULL: the prelude */
+	const char *block;	/* the block's name there */
+	const char *parent;	/* a prelude model it goes in on; NULL: its own `: P` */
+	const char *results;	/* the report: "## Every test", "lat" */
+	const char *what;	/* the file's title */
+	const char *doc;
+};
+
+static const struct gpu_model gpu_models[] = {
+	{"gt1030", NULL, "gt1030", NULL, "tests/gt1030/results/2026-11-11.md",
+	    "SPIR-V cost model gt1030, NVIDIA GeForce GT 1030",
+	    "NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, "
+	    "measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost "
+	    "per SPIR-V operation relative to fadd"},
+	/* ucas's tests/rtx4090/README.md: the block "would go in as `ad102 :
+	 * sm86`", the way the measured ga104 goes in on sm86 */
+	{"rtx4090", "tests/rtx4090/results/2026-12-01.model.ucas", "rtx4090_measured", "sm86",
+	    "tests/rtx4090/results/2026-12-01.md",
+	    "SPIR-V cost model rtx4090, NVIDIA GeForce RTX 4090",
+	    "NVIDIA GeForce RTX 4090 (AD102, sm_89, 128 SMs, warp 32) through SPIR-V, "
+	    "measured on the card (driver 621.01, Windows 11, SM clock 2775 MHz) by "
+	    "ucas's tests/gt1030 corpus (tests/rtx4090), on the prelude's sm86 for what "
+	    "the fit does not give: issue cost per SPIR-V operation relative to fadd"},
+};
 
 static char *cname[C_NCLASS + 8], *dgroup[8], *pname[MP_NPAR + 8];
 static double cval[C_NCLASS], clat[C_NCLASS], par[MP_NPAR];
-static char csrc[C_NCLASS];		/* 'l' listed, 'd' default, 'r' derived */
+static char csrc[C_NCLASS];		/* 'l' listed, 'i' inherited, 'd' default, 'r' derived */
 static char *fuse[32], *folds[8];
 static int nfuse, nfolds;
+static char *prelude_text;
+static const char *cur_model;		/* for messages */
 
 static int
 class_find(const char *s)
@@ -462,23 +502,40 @@ set_class(int k, double v)
 	csrc[k] = 'l';
 }
 
+/* `none` for class k: a dot form or subgroup operation is unavailable, a
+ * memory kind is back to its fallback's price (parse_model()) */
+static void
+none_class(int k)
+{
+	if (k < C_DOT_FIRST)
+		die("%s: %s: only a dot form, a subgroup operation or a memory kind can be none",
+		    cur_model, cname[k]);
+	cval[k] = C_ABSENT(k) ? INFINITY : NAN;
+	csrc[k] = 'l';
+}
+
 /* one `name: value` of the model's body */
 static void
 model_entry(char *e)
 {
-	char *colon = strchr(e, ':'), *name, *end;
+	char *colon = strchr(e, ':'), *name, *end, *val;
 	double v;
-	int k;
+	int k, none;
 
 	if (!colon)
-		die("parse.c: gt1030: '%s' is not 'name: value'", e);
+		die("%s: '%s' is not 'name: value'", cur_model, e);
 	*colon = 0;
 	name = trim(e);
-	v = strtod(trim(colon + 1), &end);
-	if (*trim(end))
-		die("parse.c: gt1030: %s: '%s' is not a number", name, colon + 1);
+	val = trim(colon + 1);
+	none = !strcmp(val, "none");
+	v = none ? 0 : strtod(val, &end);
+	if (!none && (end == val || *trim(end)))
+		die("%s: %s: '%s' is not a number", cur_model, name, val);
 	if ((k = class_find(name)) >= 0) {
-		set_class(k, v);
+		if (none)
+			none_class(k);
+		else
+			set_class(k, v);
 		return;
 	}
 	for (k = 0; k < 6; k++)
@@ -486,7 +543,10 @@ model_entry(char *e)
 			/* a dot group sets its u, s and su forms */
 			int j, j0 = C_DOT_FIRST + 3 * k;
 			for (j = j0; j < j0 + 3; j++)
-				set_class(j, v);
+				if (none)
+					none_class(j);
+				else
+					set_class(j, v);
 			return;
 		}
 	for (k = 0; k < MP_NPAR; k++)
@@ -494,32 +554,17 @@ model_entry(char *e)
 			par[k] = v;
 			return;
 		}
-	die("parse.c: gt1030: unknown class or parameter '%s'", name);
+	die("%s: unknown class or parameter '%s'", cur_model, name);
 }
 
+/* model_new(): what a model that does not list a class has */
 static void
-read_gt1030(void)
+model_defaults(void)
 {
-	char *model = read_file(ucas_dir, "src/model.c");
-	char *parse = read_file(ucas_dir, "src/parse.c");
-	char *res = read_file(ucas_dir, GT1030_RESULTS);
-	char *prelude[1], *body, *end, *line, *rest;
-	int k, n;
+	int k;
 
-	n = c_array(model, "cclass_name[C_NCLASS] = {", cname, C_NCLASS + 8, "model.c");
-	if (n != C_NCLASS)
-		die("model.c: cclass_name has %d names, ucas.h %d classes", n, C_NCLASS);
-	if (c_array(model, "dot_group[6] = {", dgroup, 8, "model.c") != 6)
-		die("model.c: dot_group is not 6 names");
-	if (c_array(model, "mparam_name[MP_NPAR] = {", pname, MP_NPAR + 8, "model.c") != MP_NPAR)
-		die("model.c: mparam_name is not MP_NPAR names");
-	if (c_array(parse, "static const char prelude[] =", prelude, 1, "parse.c") != 1)
-		die("parse.c: the prelude is not one string");
-
-	/* model_new(): what a model that does not list a class has */
 	for (k = 0; k < C_NCLASS; k++) {
 		cval[k] = 1;
-		clat[k] = NAN;
 		csrc[k] = 'd';
 		if (k >= C_MEM_FIRST && k <= C_MEM_LAST)
 			cval[k] = NAN;	/* priced as its fallback */
@@ -528,37 +573,91 @@ read_gt1030(void)
 	}
 	cval[C_BITCAST] = 0;
 	cval[C_F64] = 1;
+	for (k = 0; k < MP_NPAR; k++)
+		par[k] = 0;
+	nfuse = nfolds = 0;
+}
 
-	body = strstr(prelude[0], "model gt1030 {");
-	if (!body)
-		die("parse.c: the prelude has no 'model gt1030 {'");
-	body += strlen("model gt1030 {");
+/*
+ * Read `model NAME [: PARENT] { ... }` out of TEXT (FILE for messages) into
+ * the tables; PARENT overrides (or supplies) the block's own parent, a
+ * prelude model.
+ */
+static void
+read_block(char *text, const char *file, const char *name, const char *parent)
+{
+	char key[256], own[256], *p, *body, *end, *line, *rest;
+	int inherited = 0, k;
+
+	snprintf(key, sizeof key, "model %s", name);
+	for (p = text; (p = strstr(p, key)); p++) {
+		char c = p[strlen(key)];
+		if ((p == text || isspace((unsigned char)p[-1])) && (c == ' ' || c == ':' || c == '{'))
+			break;
+	}
+	if (!p)
+		die("%s: no '%s'", file, key);
+	p += strlen(key);
+	if (!(body = strchr(p, '{')))
+		die("%s: model %s has no '{'", file, name);
+	/* its own `: PARENT` */
+	*body++ = 0;
+	p = trim(p);
+	if (*p == ':') {
+		snprintf(own, sizeof own, "%s", trim(p + 1));
+		if (!parent)
+			parent = own;
+	} else if (*p)
+		die("%s: model %s: '%s' before '{'", file, name, p);
 	if (!(end = strchr(body, '}')))
-		die("parse.c: model gt1030 has no '}'");
+		die("%s: model %s has no '}'", file, name);
 	*end = 0;
+
+	if (parent) {
+		/* the prelude is read again for each model: read_block cuts it */
+		char *pre = strdup(prelude_text);
+		if (!pre)
+			die("out of memory");
+		read_block(pre, "parse.c", parent, NULL);
+		for (k = 0; k < C_NCLASS; k++)
+			if (csrc[k] != 'd')
+				csrc[k] = 'i';
+		inherited = 1;
+	} else
+		model_defaults();
+
+	cur_model = name;
 	for (rest = body; (line = split(&rest, '\n'));) {
 		char *l = trim(line), *e, *items;
-		if (!*l)
+		if (!*l || *l == '#')
 			continue;
 		if (!strncmp(l, "fuse ", 5)) {
 			if (nfuse < 32)
 				fuse[nfuse++] = trim(l + 5);
 			continue;
 		}
+		if (!strncmp(l, "nofuse", 6))
+			die("%s: model %s: nofuse; costgen does not read it yet", file, name);
 		if (!strncmp(l, "folds", 5)) {
 			char *t = trim(l + 5);
 			if (*t == ':')
 				t = trim(t + 1);
-			if (nfolds < 8)
+			if (!strcmp(t, "none"))
+				nfolds = 0;	/* not the parent's either */
+			else if (nfolds < 8)
 				folds[nfolds++] = t;
 			continue;
 		}
 		if (!strncmp(l, "latency", 7))
-			die("parse.c: gt1030 lists latencies; costgen does not read them yet");
+			die("%s: model %s lists latencies; costgen does not read them yet", file, name);
+		if (!strncmp(l, "float_controls", 14))
+			die("%s: model %s: float_controls; costgen does not read it yet", file, name);
 		for (items = l; (e = split(&items, ','));)
 			if (*trim(e))
 				model_entry(e);
 	}
+	if (inherited)
+		return;
 	/* parse.c, the end of a model: stores as dear as loads, signed
 	 * division and the remainders as the divisions (not inherited here) */
 	if (csrc[C_STORE] != 'l') {
@@ -575,22 +674,32 @@ read_gt1030(void)
 			csrc[C_SREM + k] = 'r';
 		}
 	}
+}
 
-	/*
-	 * Latencies: the calibration's table of every test, "| name * | ops |
-	 * measured | fitted | prelude | B/step | lat | note |"; a primary
-	 * test (*) of one operation of a class gives that class's latency.
-	 * f64 is a factor on the float classes, not an operation: skipped.
-	 */
+/*
+ * Latencies: the calibration's table of every test, "| name * | ops |
+ * measured | fitted | prelude | B/step | lat | note |"; a primary test (*)
+ * of one operation of a class gives that class's latency.  f64 is a factor
+ * on the float classes, not an operation: skipped.
+ */
+static void
+read_latencies(const char *results)
+{
+	char *res = read_file(ucas_dir, results), *line, *rest, *p;
+	int k;
+
+	for (k = 0; k < C_NCLASS; k++)
+		clat[k] = NAN;
 	if (!(line = strstr(res, "## Every test")))
-		die(GT1030_RESULTS ": no '## Every test'");
+		die("%s: no '## Every test'", results);
 	for (rest = line; (line = split(&rest, '\n'));) {
-		char *fld[10], *p = line;
+		char *fld[10];
 		int nf = 0;
 		size_t nl;
 		double lat;
 		if (strncmp(line, "| ", 2))
 			continue;
+		p = line;
 		while (nf < 10 && (p = strchr(p, '|'))) {
 			*p++ = 0;
 			fld[nf++] = p;
@@ -612,35 +721,83 @@ read_gt1030(void)
 }
 
 static void
-write_gt1030(const char *dir)
+read_gpu_model(const struct gpu_model *g)
 {
-	FILE *f = open_out(dir, "gt1030.lisp");
+	char *model = read_file(ucas_dir, "src/model.c");
+	char *parse = read_file(ucas_dir, "src/parse.c");
+	char *prelude[1], *text;
+	int n;
+
+	n = c_array(model, "cclass_name[C_NCLASS] = {", cname, C_NCLASS + 8, "model.c");
+	if (n != C_NCLASS)
+		die("model.c: cclass_name has %d names, ucas.h %d classes", n, C_NCLASS);
+	if (c_array(model, "dot_group[6] = {", dgroup, 8, "model.c") != 6)
+		die("model.c: dot_group is not 6 names");
+	if (c_array(model, "mparam_name[MP_NPAR] = {", pname, MP_NPAR + 8, "model.c") != MP_NPAR)
+		die("model.c: mparam_name is not MP_NPAR names");
+	if (c_array(parse, "static const char prelude[] =", prelude, 1, "parse.c") != 1)
+		die("parse.c: the prelude is not one string");
+	prelude_text = prelude[0];
+	text = g->file ? read_file(ucas_dir, g->file) : strdup(prelude_text);
+	if (!text)
+		die("out of memory");
+	read_block(text, g->file ? g->file : "parse.c", g->block, g->parent);
+	read_latencies(g->results);
+}
+
+static void
+write_gpu_model(const char *dir, const struct gpu_model *g)
+{
+	char file[256];
+	FILE *f;
 	int k, first;
 
-	read_gt1030();
-	header(f, "gt1030.lisp", "SPIR-V cost model gt1030, NVIDIA GeForce GT 1030");
-	fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
-	    ";;;; ucas-language text: the prelude's `model gt1030 { ... }` (a C string in\n"
-	    ";;;; src/parse.c), with the class names, dot groups and parameter names of\n"
-	    ";;;; src/model.c and the class enum of src/ucas.h; what the model does not\n"
-	    ";;;; list follows ucas's rules (model.c model_new(), parse.c's model parser).\n"
-	    ";;;; Latencies: " GT1030_RESULTS ", the primary tests of\n"
-	    ";;;; one operation (SM clocks a step in one warp); the prelude has none.\n", commit);
+	snprintf(file, sizeof file, "%s.lisp", g->name);
+	f = open_out(dir, file);
+	read_gpu_model(g);
+	header(f, file, g->what);
+	if (!g->file)
+		fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
+		    ";;;; ucas-language text: the prelude's `model %s { ... }` (a C string in\n"
+		    ";;;; src/parse.c), with the class names, dot groups and parameter names of\n"
+		    ";;;; src/model.c and the class enum of src/ucas.h; what the model does not\n"
+		    ";;;; list follows ucas's rules (model.c model_new(), parse.c's model parser).\n"
+		    ";;;; Latencies: %s, the primary tests of\n"
+		    ";;;; one operation (SM clocks a step in one warp); the prelude has none.\n",
+		    commit, g->block, g->results);
+	else
+		fprintf(f, ";;;; Generated by tools/costgen/costgen.c from ucas %s, transliterated from\n"
+		    ";;;; ucas-language text: the fitted block `model %s { ... }` of\n"
+		    ";;;; %s,\n"
+		    ";;;; going in on the prelude's `model %s` (a C string in src/parse.c) as its\n"
+		    ";;;; parent, with the class names, dot groups and parameter names of\n"
+		    ";;;; src/model.c and the class enum of src/ucas.h; inheritance and what the\n"
+		    ";;;; model does not list follow ucas's rules (model.c model_new(), parse.c's\n"
+		    ";;;; model parser). Latencies: %s,\n"
+		    ";;;; the primary tests of one operation (SM clocks a step in one warp).\n",
+		    commit, g->block, g->file, g->parent, g->results);
 	footer_regen(f);
 	fprintf(f, ";;;;\n"
 	    ";;;; The unit is ucas's: issue cost per warp instruction relative to an fadd,\n"
 	    ";;;; measured with the SMs full (throughput). A row: (class (:x latency cost nil nil\n"
-	    ";;;; source)); source :listed (the prelude gives it), :default (ucas's price for a\n"
+	    ";;;; source)); source :listed (the %s gives it), ", g->file ? "fitted block" : "prelude");
+	if (g->parent)
+		fprintf(f, ":inherited (the parent\n;;;; chain gives it), ");
+	fprintf(f, ":default (ucas's price for a\n"
 	    ";;;; class a model does not list), :derived (stores as loads, signed division and\n"
 	    ";;;; remainders from the others). A class the model lacks has no row: an absent\n"
 	    ";;;; one (dot forms, subgroup and catalogue operations) is unavailable, an\n"
 	    ";;;; unlisted memory kind is priced by ucas as its fallback. f64 is the factor\n"
 	    ";;;; on the float classes at 64 bits.\n");
-	fprintf(f, "\n(in-package :isa.spirv)\n\n(defcostmodel gt1030 :isa :spirv :role :gpu :unit :fadd\n  :doc ");
-	lstr(f, "NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, "
-	    "measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost "
-	    "per SPIR-V operation relative to fadd");
-	fprintf(f, "\n  :props (:ucas \"gt1030\"");
+	fprintf(f, "\n(in-package :isa.spirv)\n\n(defcostmodel %s :isa :spirv :role :gpu :unit :fadd\n  :doc ",
+	    g->name);
+	lstr(f, g->doc);
+	fprintf(f, "\n  :props (:ucas ");
+	lstr(f, g->block);
+	if (g->parent) {
+		fprintf(f, " :parent ");
+		lstr(f, g->parent);
+	}
 	for (k = 0; k < MP_NPAR; k++)
 		if (par[k] != 0) {
 			fputc(' ', f);
@@ -672,8 +829,8 @@ write_gt1030(const char *dir)
 			lnum(f, clat[k]);
 		fputc(' ', f);
 		lnum(f, cval[k]);
-		fprintf(f, " nil nil %s))", csrc[k] == 'l' ? ":listed" : csrc[k] == 'd' ?
-		    ":default" : ":derived");
+		fprintf(f, " nil nil %s))", csrc[k] == 'l' ? ":listed" : csrc[k] == 'i' ? ":inherited" :
+		    csrc[k] == 'd' ? ":default" : ":derived");
 	}
 	fprintf(f, "))\n");
 	fclose(f);
@@ -706,6 +863,7 @@ main(int argc, char **argv)
 			write_uarch(x86, ua);
 	}
 	if (spirv)
-		write_gt1030(spirv);
+		for (i = 0; i < (int)(sizeof gpu_models / sizeof gpu_models[0]); i++)
+			write_gpu_model(spirv, &gpu_models[i]);
 	return 0;
 }

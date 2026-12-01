@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# costgen: ucas's cost models -> src/isa/x86/cost/*.lisp, src/isa/spirv/cost/gt1030.lisp.
+# costgen: ucas's cost models -> src/isa/x86/cost/*.lisp, src/isa/spirv/cost/*.lisp.
 # Built only with -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<a ucas checkout>: it compiles ucas's
-# src/x86data.c in and reads src/parse.c, src/model.c and tests/gt1030/results (docs/cost.md).
+# src/x86data.c in and reads src/parse.c, src/model.c and tests/{gt1030,rtx4090}/results (docs/cost.md).
 set(XSPE_UCAS_SRC ${XSPE_UCAS_DIR}/src)
 foreach(f x86data.c x86.h ucas.h parse.c model.c)
     if(NOT EXISTS ${XSPE_UCAS_SRC}/${f})

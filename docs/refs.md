@@ -377,8 +377,8 @@ code is never translated or copied. Cite the file and the commit.
 - **[PS3AUTO]** RPCS3's PS3 autotests, https://github.com/RPCS3/ps3autotests,
   commit `b5cff063354cbfaa8027621f39561e4a2a1543dc` (2022-01-16). Expected
   outputs from real hardware (tests/sys/ps3/auto).
-- **[UCAS]** ucas, commit `7677671aba6922033aab980eba58ba8f60d201b3`
-  (2026-11-29): the x86-64 and GT 1030 cost tables (src/isa/x86/cost,
+- **[UCAS]** ucas, commit `526ad07c908c275242f399a13f96fa54166b101c`
+  (2026-12-01): the x86-64, GT 1030 and RTX 4090 cost tables (src/isa/x86/cost,
   src/isa/spirv/cost; tools/costgen). The tables' own sources are listed in
   ucas. Techniques reimplemented from it (docs/meta.md): the and-inverter
   graph and CDCL solver of `src/sat.c` (tools/ctil/src/sat.c), bit-blasting
@@ -425,3 +425,6 @@ code is never translated or copied. Cite the file and the commit.
   NVIDIA GT 1030: the gt1030 cost model ([UCAS]) and the device limits and
   format support from `vulkaninfo --json` at build time
   (`XSPE_VK_LIMITS=device`).
+- **[RTX4090]** Costs measured on an NVIDIA GeForce RTX 4090 (AD102, sm_89;
+  driver 621.01, Windows 11, SM clock 2775 MHz) by ucas's GT 1030 corpus,
+  2026-12-01: the rtx4090 cost model ([UCAS], `tests/rtx4090`).

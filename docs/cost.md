@@ -7,7 +7,7 @@ class on one machine. The build loads one model per host ISA:
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
 | `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4` | `src/isa/x86/cost/<model>.lisp` |
-| `XSPE_COST_GPU` | `gt1030` | `gt1030` | `src/isa/spirv/cost/<model>.lisp` |
+| `XSPE_COST_GPU` | `gt1030` | `gt1030`, `rtx4090` | `src/isa/spirv/cost/<model>.lisp` |
 
 ```sh
 cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2
@@ -43,8 +43,14 @@ later.
 data: ucas transcribed its rows from AMD's Zen 4 Software Optimization Guide
 and uops.info. ucas derives Zen 1 to 3 from those rows plus about ten latencies
 measured per core (Ryzen 5 3550H, Ryzen 5 3600 and the Steam Deck, Ryzen 7
-5825U), and marks the rest as estimates. `gt1030` is the only GPU model ucas
-has measured on the card.
+5825U), and marks the rest as estimates. `gt1030` and `rtx4090` are the GPU
+models ucas has measured on the card. `rtx4090` (NVIDIA AD102, sm_89) is
+ucas's fitted block for the RTX 4090 (`tests/rtx4090`): 26 classes measured
+by the GT 1030 corpus. It goes in on the prelude's `sm86` (itself on
+`gt1030`), as ucas's README for the run says it should, so whatever the fit
+does not give comes from there: the signed divisions and remainders, the dot
+forms (sm86's estimates), the memory kinds, the subgroup operations and the
+fusions (gt1030's measurements). Those rows say `:inherited`.
 
 ## The build CPU
 
@@ -87,14 +93,21 @@ file's header names its ucas sources and commit.
   measured, estimated, derived). `cost/xclass.lisp` lists the classes:
   ucas's name for each, ucas's description of the forms it holds, and the
   mnemonic stems of that description.
-* **GT 1030**: this model exists only as ucas-language text, the prelude's
-  `model gt1030 { ... }` (a C string in ucas's `src/parse.c`). `costgen`
-  transliterates it using the class names in `src/model.c` and ucas's rules
-  for classes a model does not list. Prices are issue cost per warp
+* **GPUs**: these models exist only as ucas-language text, `model NAME
+  [: PARENT] { ... }`. `gt1030` is the prelude's (a C string in ucas's
+  `src/parse.c`); `rtx4090` is the fitted block
+  `tests/rtx4090/results/2026-12-01.model.ucas` on the prelude's `sm86`
+  (`gpu_models[]` in costgen.c lists each model's block, parent and report).
+  `costgen` transliterates them using the class names in `src/model.c` and
+  ucas's rules for inheritance (`parse_model()`: a child starts from its
+  parent's classes, parameters, fusions and folds, and only a model without
+  a parent derives its stores and signed divisions) and for classes a model
+  does not list. Prices are issue cost per warp
   instruction relative to an fadd, measured at full occupancy (throughput).
-  The prelude has no latencies. Where a calibration test
-  (`tests/gt1030/results/2026-11-11.md`) is a single operation of one class,
-  its measured latency in SM clocks is added. The prelude's fusions (`lop3`,
+  The blocks have no latencies. Where a test of the card's calibration
+  report (`tests/gt1030/results/2026-11-11.md`,
+  `tests/rtx4090/results/2026-12-01.md`) is a single operation of one class,
+  its measured latency in SM clocks is added; latencies are never inherited. The prelude's fusions (`lop3`,
   `imad`, `ffma`...) and its `folds` are kept under `:props`.
 
 Regenerate with
