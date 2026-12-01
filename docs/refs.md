@@ -90,6 +90,21 @@ they belong to.
   Std 754-2008. doi:10.1109/IEEESTD.2008.4610935. minNum and maxNum (5.3.1),
   the primitives `fminnum`/`fmaxnum` (src/core/float.lisp).
 
+### GPU: AMD GCN (src/isa/gcn)
+
+- **[AMDCI]** Advanced Micro Devices. *AMD Sea Islands Series Instruction
+  Set Architecture*, Reference Guide, Revision 1.3, December 2013 (AMD
+  document 70653), https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content,
+  PDF SHA-512 `25901878594d84854d9456393410b81360771beb221b5b95b4373f940968bbc09e9374ca9edc5df17c4c1d8cd870efc7f1d247241ed4bf99435454c9eb128955`
+  (pinned in cpmfile.json). Chapter 13, "Microcode Formats": the formats
+  and opcodes of src/isa/gcn/gen (tools/gcngen), errata G-1 to G-6 in
+  src/isa/gcn/README.md.
+- **[X8664ABI]** *System V Application Binary Interface, AMD64 Architecture
+  Processor Supplement* (the psABI): argument registers (3.2.3), the
+  relocation types src/sys/orbis/link.lisp applies. *Version not pinned.*
+- **[DREPPER-TLS]** U. Drepper. *ELF Handling For Thread-Local Storage*,
+  version 0.20, 2013: TLS variant II (src/sys/orbis/cpu.lisp).
+
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 
 - **[RVUNPRIV]** RISC-V International. *The RISC-V Instruction Set Manual,

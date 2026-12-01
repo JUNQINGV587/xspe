@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# GCN (gfx7, the PS4's Liverpool): the formats and opcodes from AMD's guide (gen/, tools/gcngen), the decoder.
+list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/defgcn.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/enc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)
