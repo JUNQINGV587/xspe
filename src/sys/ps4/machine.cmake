@@ -12,8 +12,12 @@ set(XSPE_MACHINE_BASE sys/orbis)
 set(XSPE_ORBIS_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
 # the Orbis HLE and the PS4's (the OS's libraries by NID), in areas of their
 # own: nothing of the loader, the CPU, the memory map or the GPU depends on
-# them (they call its hooks); the kit-wide switch that will leave them out
-# for a raw machine is to come
+# them (they call its hooks). They are HLE areas (docs/design.md, "Build
+# switches"): in the build with the hle switch on (XSPE_MODE=hle, the
+# default). XSPE_MODE=lle leaves them out: the machine loads and runs raw,
+# every import unresolved, until there is a kernel and firmware to run.
+set(XSPE_MACHINE_MODES hle lle)
 set(XSPE_MACHINE_AREAS sys/orbis/hle sys/ps4/hle)
+set(XSPE_MACHINE_HLE_AREAS sys/orbis/hle sys/ps4/hle)
 # the binary only: the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
