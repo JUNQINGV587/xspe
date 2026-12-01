@@ -1,0 +1,83 @@
+# src/sys/ps5: the PlayStation 5 (a stub)
+
+`XSPE_MACHINE=ps5`. Package `SYS.PS5` (the machine's own files) and
+`SYS.PS5.MAIN` (the binary's entry). This is a skeleton: the build
+configures and the binary is made, it opens an image and stops. It is
+meant to grow on top of what the PS4 brings (x86-64 as a guest, the Orbis
+loader and kernel HLE in `src/sys/orbis`), adding only what the PS5 does
+differently. No PS5 executable, firmware or shader program is used or
+committed (docs/design.md, "Game content"); the fixtures are made by our
+own tooling.
+
+```sh
+cmake -S . -B build-ps5 -DXSPE_MACHINE=ps5 && cmake --build build-ps5 --target kit
+build-ps5/kit --no-gpu eboot.bin
+```
+
+## The hardware
+
+Facts from Sony's announcement and Mark Cerny's presentation [ROADPS5]
+(docs/refs.md); the shader ISA from AMD's RDNA 2 guide [RDNA2ISA].
+
+| Part | What |
+|---|---|
+| CPU | 8 AMD Zen 2 cores, 2 threads each, at up to 3.5 GHz (the clock varies with the power budget). x86-64 with AVX2: the description is `src/isa/x86` as a guest, as for the PS4's Jaguar cores |
+| GPU | an AMD GPU of the RDNA 2 generation: 36 compute units at up to 2.23 GHz, ray tracing. Its shader ISA is gfx10 (`src/isa/rdna`: the encodings so far) |
+| Memory | 16 GiB GDDR6 on a 256-bit bus (448 GB/s), unified between CPU and GPU, as on the PS4 |
+| Storage | an 825 GB SSD with a hardware decompressor (Kraken) |
+| Audio | the Tempest 3D audio unit (a compute unit adapted for audio) |
+
+The GPU's exact ISA level is a decision to confirm: AMD's guide describes
+gfx10.3 (RDNA 2), while AnyPS5 [ANYPS5] decodes the PS5's shaders as
+gfx1013, the RDNA 1 (gfx10.1) instruction set with RDNA 2's ray-tracing
+(BVH) image instructions (its `tools/gfx1013_isa_forms.txt`). Both share
+every encoding family of `src/isa/rdna`; they differ in opcode tables, which
+is a model of the ISA (`XSPE_RDNA_MODEL`, once the opcodes are generated).
+
+## The system software
+
+The PS5's system software is a descendant of the PS4's Orbis OS: a kernel
+derived from FreeBSD, user programs as 64-bit little-endian x86-64 ELF
+executables wrapped in SELF containers, system libraries as PRX modules
+whose functions are imported and exported by NID (a hash of the symbol's
+name), the same kernel interface for the most part. What differs for the
+kit:
+
+* **Executables.** A SELF container starts with one of two magics:
+  `4F 15 3D 1D` (the PS4's, also what fake-signed PS5 executables carry)
+  and `54 14 F5 EE`, which [ANYPS5] `tools/unwrap_self.py` accepts besides
+  (`SELF_MAGIC_KERNEL = 0xEEF51454`) and reads with the same header and
+  segment table (records of 32 bytes at offset `#x40`). Which magic retail
+  PS5 executables carry is a decision to confirm; the loader accepts both.
+  The PS5 can run PS4 executables (backward compatibility). The ELF inside
+  uses the same Sony program header types and ELF types as the PS4's.
+* **Libraries.** The PS5 has its own set of system libraries and versions
+  (graphics through libSceAgc instead of the PS4's libSceGnmDriver, among
+  many), so its NID table is its own ([ANYPS5] `core/libs/prx` declares
+  them). The HLE table here is a declaration only so far.
+* **Graphics.** Command buffers in the PM4 packet format of the gfx10
+  command processor, shaders in the RDNA ISA.
+
+## What is stubbed
+
+| Part | State |
+|---|---|
+| the CPU | `src/isa/x86` is in the build as a guest (`XSPE_GUESTS`), interpreted (`XSPE_MACHINE_INTERP`); the interpreter comes with the PS4 |
+| the GPU | `src/isa/rdna`: state and encoding families, no semantics |
+| the loader | nothing yet: the boot opens the image and stops |
+| the kernel, the libraries | nothing yet |
+| the picture, pads, audio | nothing |
+
+## Plan
+
+1. The skeleton (this area, `src/isa/rdna`): done.
+2. The PS5's loader parts on the shared Orbis loader (`src/sys/orbis`,
+   from the PS4's branch): its SELF magic and header differences, its
+   address layout, as build-time constants; a NID table of its own. Then
+   `ps5` loads an ELF or SELF that our tooling makes and runs it to its
+   entry point or to the first HLE call that is not implemented.
+3. The kernel HLE the PS4 and PS5 share, then the PS5's own libraries.
+4. The GPU: the RDNA opcode tables generated from AMD's specification (a
+   gfx10 variant of the PS4's `tools/gcngen`), the semantics, the pair to
+   SPIR-V; the command processor's PM4 packets on the abstract graphics
+   state.

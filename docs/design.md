@@ -169,6 +169,8 @@ src/sys/ps2       the PlayStation 2: the EE's bus and devices (DMAC, INTC, timer
                   kernel and the IOP's modules as HLE, the loader, main.lisp (docs/run.md, "The PS2")
 src/sys/orbis     the Orbis OS family (PS4, PS5): SELF/ELF and PRX loading, NIDs, the kernel HLE they share
 src/sys/ps4       the PlayStation 4: params.lisp (its constants for sys/orbis), its libraries, main.lisp
+src/sys/ps5       the PlayStation 5, a stub: x86-64 as a guest, what differs from the PS4 on the
+                  shared Orbis loader and kernel; main.lisp
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue

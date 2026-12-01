@@ -210,6 +210,16 @@ they belong to.
   commit `1c9166066c3ab9ad089a4d12088acaa9476df4b6` (`index.html`):
   the PS2's memory maps (EE, IOP), registers, DMAC, GIF, VIF, SIF.
 
+### PlayStation 5 (src/sys/ps5)
+
+- **[ROADPS5]** Mark Cerny, *The Road to PS5*, Sony Interactive
+  Entertainment, a presentation of 18 March 2020, and Sony's
+  announcement of the same day ("Unveiling New Details of PlayStation 5:
+  Hardware Technical Specs", PlayStation Blog). The PS5's hardware in
+  src/sys/ps5/README.md: the Zen 2 cores and their clock, the GPU's
+  compute units and clock, the memory, the SSD and its decompressor, the
+  Tempest audio unit. *Not pinned (a video and a blog post).*
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
@@ -380,10 +390,16 @@ code is never translated or copied. Cite the file and the commit.
   NIDs, arguments and results (`src/core/libraries/`); the Liverpool's
   PM4 packets and registers (`src/video_core/amdgpu/`). Each use names
   its file (src/sys/orbis, src/sys/ps4).
-- **[ANYPS5]** The AnyPS5 project, commit
-  `189134728476d32ed72f674ff0b382446680982e` (2026-12-02), GPL-2.0-only.
-  A reference for facts only: the PS5's PRX library declarations and RDNA
-  notes, for the seams the PS5 machine will use.
+- **[ANYPS5]** AnyPS5, https://github.com/boykopovar/AnyPS5, commit
+  `189134728476d32ed72f674ff0b382446680982e` (2026-12-02), GPL-2.0-only:
+  a relinker of PS5 executables and implementations of the PS5's system
+  libraries, read for facts only, no code taken (src/sys/ps5, src/isa/rdna): the SELF container's two
+  magics, its header and segment records (`tools/unwrap_self.py`), the
+  Sony ELF program header and dynamic tags
+  (`core/relinker/elfpatcher/include/elfpatcher/general/ElfConstants.hpp`),
+  the PS5's libraries and their NIDs (`core/libs/prx`), and its view of
+  the GPU's ISA as gfx1013 (`tools/gfx1013_isa_forms.txt`,
+  `tools/isa_profiles.py`).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc
