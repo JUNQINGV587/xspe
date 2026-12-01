@@ -1,18 +1,30 @@
 # src/sys/ps5: the PlayStation 5 (a stub)
 
 `XSPE_MACHINE=ps5`. Package `SYS.PS5` (the machine's own files) and
-`SYS.PS5.MAIN` (the binary's entry). This is a skeleton: the build
-configures and the binary is made, it opens an image and stops. It is
-meant to grow on top of what the PS4 brings (x86-64 as a guest, the Orbis
-loader and kernel HLE in `src/sys/orbis`), adding only what the PS5 does
-differently. No PS5 executable, firmware or shader program is used or
+`SYS.PS5.MAIN` (the binary's entry). This is a skeleton: the binary
+loads an executable and its modules through the Orbis loader it shares
+with the PS4 (`src/sys/orbis`), links them, and stops at the entry point,
+as there is no x86-64 interpreter yet. It is meant to grow on top of what
+the PS4 brings (x86-64 as a guest, the kernel HLE), adding only what the
+PS5 does differently. No PS5 executable, firmware or shader program is used or
 committed (docs/design.md, "Game content"); the fixtures are made by our
 own tooling.
 
 ```sh
 cmake -S . -B build-ps5 -DXSPE_MACHINE=ps5 && cmake --build build-ps5 --target kit
-build-ps5/kit --no-gpu eboot.bin
+build-ps5/kit --no-gpu eboot.bin          # or a game's directory
 ```
+
+```
+orbis: module 0 eboot.bin at 00400000-0040C000 entry 00400000 type FE10 tls 0
+orbis: 1 modules, 0 exports; imports: 0 from modules, 0 HLE, 1 unknown (1 functions)
+ps5: entry 00400000 of 1 modules; imports: 0 from modules, 0 HLE, 1 unknown
+ps5: stopped at the entry point (no x86-64 interpreter yet)
+```
+
+That is the fixture of `tests/sys/ps5/mkps5.c`, a program of ours: an
+ET_SCE_DYNEXEC ELF whose code calls libSceAgc's `sceAgcInit` through a
+JUMP_SLOT, and the same in a SELF with the PS5's magic (test `ps5_load`).
 
 | File | What |
 |---|---|
@@ -20,7 +32,7 @@ build-ps5/kit --no-gpu eboot.bin
 | `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magic and version, the address layout |
 | `package.lisp` | `SYS.PS5` and its exports |
 | `nid.lisp` | the PS5's own HLE functions by NID (`defps5hle`): one declared, `sceAgcInit`, which logs and returns `ORBIS_KERNEL_ERROR_ENOSYS` |
-| `main.lisp` | the binary's entry |
+| `main.lisp` | the binary's entry: the shared loader's `orbis-load-game`, then a stop at the entry point |
 
 ## The hardware
 
@@ -72,18 +84,19 @@ kit:
 |---|---|
 | the CPU | `src/isa/x86` is in the build as a guest (`XSPE_GUESTS`), interpreted (`XSPE_MACHINE_INTERP`); the interpreter comes with the PS4 |
 | the GPU | `src/isa/rdna`: state and encoding families, no semantics |
-| the loader | the PS5's constants (`params.lisp`); the shared loader is the PS4's to bring; the boot opens the image and stops |
-| the kernel, the libraries | one HLE declaration (`nid.lisp`), bound to nothing yet |
+| the loader | the shared one (`src/sys/orbis`) with the PS5's constants (`params.lisp`): SELF or ELF, modules, relocations, imports by NID |
+| the kernel, the libraries | one HLE declaration (`nid.lisp`); the shared HLE dispatch (`hle-resolve`) is a stub, so every import of the system's libraries is linked as unknown |
 | the picture, pads, audio | nothing |
 
 ## Plan
 
 1. The skeleton (this area, `src/isa/rdna`): done.
-2. The PS5's loader parts on the shared Orbis loader (`src/sys/orbis`,
-   from the PS4's branch): its SELF magic and header differences, its
-   address layout, as build-time constants; a NID table of its own. Then
-   `ps5` loads an ELF or SELF that our tooling makes and runs it to its
-   entry point or to the first HLE call that is not implemented.
+2. The PS5's loader parts on the shared Orbis loader: its SELF magic,
+   its address layout, as build-time constants; a NID table of its own.
+   `ps5` loads an ELF or SELF that our tooling makes and stops at its
+   entry point: done. Next, with the PS4's x86-64 interpreter and HLE
+   dispatch, run it to the first HLE call that is not implemented
+   (`sceAgcInit`, bound through `defps5hle`).
 3. The kernel HLE the PS4 and PS5 share, then the PS5's own libraries.
 4. The GPU: the RDNA opcode tables generated from AMD's specification (a
    gfx10 variant of the PS4's `tools/gcngen`), the semantics, the pair to

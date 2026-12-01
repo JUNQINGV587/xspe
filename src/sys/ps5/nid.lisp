@@ -8,7 +8,8 @@
 ;;;; bytes of SHA-1(name || a fixed 16-byte salt), read little-endian, as
 ;;;; eleven characters of a base-64 alphabet ([SHADPS4]
 ;;;; src/core/module.cpp, StringToNid; checked here for sceAgcInit, whose
-;;;; NID [ANYPS5] docs/dev/debt/libSceAgc.md gives).
+;;;; NID [ANYPS5] docs/dev/debt/libSceAgc.md gives). DEFPS5HLE checks the
+;;;; NID it is given against the one src/sys/orbis/nid.lisp computes.
 ;;;;
 ;;;;   (defps5hle "sceAgcInit" "kW3GLb7QfPg" "libSceAgc")
 ;;;;
@@ -16,8 +17,10 @@
 ;;;; *PS5-HLE* (name nid library function), and a function HLE/<NAME> that
 ;;;; says it is not implemented and returns ORBIS_KERNEL_ERROR_ENOSYS
 ;;;; (#x8002004E, [SHADPS4] src/core/libraries/kernel/orbis_error.h). How
-;;;; an import is bound to it and how it reads its arguments is the shared
-;;;; loader's (src/sys/orbis): it takes none until that lands.
+;;;; an import is bound to it (src/sys/orbis/link.lisp's HLE-RESOLVE, a stub
+;;;; until the shared HLE's dispatch lands) and how it reads its arguments
+;;;; are the shared area's: it takes none until then, and an import of it
+;;;; is linked as unknown.
 
 (in-package :sys.ps5)
 
@@ -31,6 +34,9 @@
 
 (defmacro defps5hle (name nid library)
   (let ((fn (intern (concatenate 'string "HLE/" (string-upcase name)))))
+    ;; the NID written must be the name's (src/sys/orbis/nid.lisp computes it)
+    (unless (string= (nid-string (compute-orbis-nid name)) nid)
+      (error "defps5hle: ~A's NID is ~A, not ~A" name (nid-string (compute-orbis-nid name)) nid))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (setq *ps5-hle* (cons (list ,name ,nid ,library ',fn)

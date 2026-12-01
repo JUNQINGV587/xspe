@@ -136,3 +136,7 @@ which `cmake --build build` builds with everything else.
   `kit_disc`, the autotests) and the presenter's are left out of it. The
   GPU's tests (`psxgpu_cmd`, `psxgpu_rastdiff` against xps1emu's
   rasterizer) are an ISA's and run in every build.
+  A PS5 build (`-DXSPE_MACHINE=ps5`) runs tests/sys/ps5's `ps5_load`:
+  `mkps5.c` writes an executable of ours (an ELF, and the same in a SELF
+  with the PS5's magic), which the binary loads, links and stops at the
+  entry point of.

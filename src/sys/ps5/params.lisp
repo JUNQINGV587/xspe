@@ -35,6 +35,8 @@
 (defconstant +stack-end+ #xF0000000)
 (defconstant +tcb-base+ #xF0000000)
 (defconstant +tcb-end+ #xFFF00000)
+(defconstant +kdata-base+ #xFFF00000)
+(defconstant +kdata-end+ #xFFFFF000)
 
 ;; the direct memory the kernel reports: the share of the console's that
 ;; the kernel's range of the flat space holds, as on the PS4
