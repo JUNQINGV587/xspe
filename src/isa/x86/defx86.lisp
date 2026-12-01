@@ -27,8 +27,10 @@
 ;;;; (:unread why): the SDM's Operation for the form isn't read; there is no
 ;;;; function. (:undefined f...) flags the SDM leaves undefined (the body
 ;;;; keeps them, so they are undefined in some cases at least); (:flags-unread
-;;;; f...) flags whose prose isn't read; (:float) a body with floating-point
-;;;; arithmetic (CL's, see README.md).
+;;;; f...) flags whose prose isn't read. A body with floating-point arithmetic
+;;;; writes it with the forms of fp.lisp (x86-fp ...: core's IEEE primitives
+;;;; under MXCSR's rules); it also has MXCSR and FPX, this instruction's
+;;;; exceptions, and ends as fp.lisp's X86-FP-END says. X86F-FLOAT is true of it.
 
 (in-package :isa.x86)
 
@@ -166,7 +168,7 @@
                              :undefined (cdr (assoc :undefined options))
                              :flags-unread (cdr (assoc :flags-unread options))
                              :unread (second (assoc :unread options))
-                             :float (if (assoc :float options) t nil)
+                             :float (x86-float-body-p body)
                              :fn (unless (assoc :unread options) (x86-fn-name name))
                              :body body)))
       (setf (x86f-enc f) (x86-encoding opcode operands (x86f-opsize f) (x86f-vlen f)))
@@ -176,6 +178,12 @@
           (progn (setf (x86f-index f) (length *x86-form-list*))
                  (push f *x86-form-list*)))
       (setf (gethash name *x86-forms*) f)))
+
+  (defun x86-float-body-p (body)
+    "does BODY name one of the floating-point forms of fp.lisp?"
+    (cond ((symbolp body) (member body *x86-fp-forms*))
+          ((atom body) nil)
+          (t (or (x86-float-body-p (car body)) (x86-float-body-p (cdr body))))))
 
   (defun find-x86-form (name)
     (or (gethash name *x86-forms*) (error "unknown x86 form ~S" name)))
@@ -225,13 +233,16 @@
       (let* ((ops (remove-if-not (lambda (o) (member (first o) all)) operands))
              (regs (remove-if-not (lambda (r) (member r all)) *x86-gpr-names*))
              (flags (remove-if-not (lambda (f) (member (first f) all)) *x86-flag-names*))
+             (fp (x86-float-body-p body))
              (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex))) ops)
                            (mapcar (lambda (r) (list r `(x86-reg cpu ,(position r *x86-gpr-names*) 64))) regs)
-                           (mapcar (lambda (f) (list (first f) `(,(second f) cpu))) flags))))
+                           (mapcar (lambda (f) (list (first f) `(,(second f) cpu))) flags)
+                           (when fp '((mxcsr (x86-mxcsr cpu)) (fpx 0))))))
         `(let ,vars
            (declare (ignorable ,@(mapcar #'first vars)))
            (block x86-sem
              ,@body
+             ,@(when fp '((x86-fp-end)))
              ,@(loop for o in ops
                      when (and (member (first o) written) (not (member (third o) '(imm rel one))))
                        collect (x86-operand-write o vex))
@@ -239,6 +250,7 @@
                      collect `(x86-set-reg cpu ,(position r *x86-gpr-names*) 64 ,r))
              ,@(loop for f in flags when (member (first f) written)
                      collect `(setf (,(second f) cpu) ,(first f)))
+             ,@(when fp '((setf (x86-mxcsr cpu) mxcsr)))
              nil))))))
 
 ;; (x86-raise de): the form faults; nothing it computed is written back

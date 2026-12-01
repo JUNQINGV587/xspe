@@ -87,6 +87,13 @@ xspe_eval_test(core_vecmem ${XSPE_CORE} ${xspe_tests}/core/vecmem.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
+# the flags of the C programs that write float reference cases from the host's
+# floats (tests/core/fltcases.cmake): strict IEEE semantics
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set(xspe_strict_fp -ffp-model=strict)
+else()
+    set(xspe_strict_fp -frounding-math -fsignaling-nans -ffp-contract=off)
+endif()
 
 # Lowering: ctil --emit, compiled and run with the unix resolute, against
 # tests/golden/lower_<name>.out, and against ECL under XSPE_ECL_ORACLE
@@ -157,11 +164,6 @@ xspe_lower_test(norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${CMAKE_CURRENT_S
 # writes random cases in each rounding mode with the host's results and
 # flags, checked evaluated (the reference) and lowered (the native C of
 # round to nearest even, the reference otherwise).
-if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-    set(xspe_strict_fp -ffp-model=strict)
-else()
-    set(xspe_strict_fp -frounding-math -fsignaling-nans -ffp-contract=off)
-endif()
 set(flt_cases ${CMAKE_CURRENT_BINARY_DIR}/core/fltcases.lisp)
 add_test(NAME core_fltdiff_cases
     COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} "-DFLAGS=${XSPE_NATIVE_CFLAGS};${xspe_strict_fp}"

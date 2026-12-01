@@ -146,6 +146,18 @@ generated code free of global float state.
   evaluated (the reference) and lowered (native C in round to nearest even,
   the reference in the other modes).
 
+## The ISAs
+
+* **x86** (`src/isa/x86/fp.lisp`, generated bodies in `src/isa/x86/gen`):
+  SSE/AVX/FMA arithmetic, square roots, minimum/maximum, the fused
+  multiply-adds, the conversions (with x86's "integer indefinite" around
+  `fcvt-to-int`), the comparisons (CMPPS's 32 predicates, (U)COMISD) and
+  ROUNDSD are the primitives under MXCSR's rules written out (rounding
+  control, DAZ, FTZ, x86's NaN choice and QNaN indefinite, the exception
+  flags and #XM); `x86_fpdiff` checks 91 forms against the building
+  machine's CPU on random operands and random MXCSR settings (results and
+  MXCSR equal).
+
 ## Changes to the shared contract
 
 The contract the agents converting the ISAs started from

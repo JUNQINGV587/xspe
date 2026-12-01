@@ -5,7 +5,7 @@
 ;;;; is a function that can be run on sample values (the tests) and read by
 ;;;; ctil's selection. Sixteen general-purpose registers, sixteen vector
 ;;;; registers (the low 128 bits in XMM, the upper ones of a ymm in YMMH), the
-;;;; six status flags, the fault a form raised, and MVAL, the value of a
+;;;; six status flags, MXCSR, the fault a form raised, and MVAL, the value of a
 ;;;; memory-only operand (m64, m128): memory itself is not modelled.
 
 (in-package :isa.x86)
@@ -19,6 +19,7 @@
    :type (simple-array (unsigned-byte 128) (16)))
   (cf 0 :type u1) (pf 0 :type u1) (af 0 :type u1)
   (zf 0 :type u1) (sf 0 :type u1) (of 0 :type u1)
+  (mxcsr #x1F80 :type u32)                        ; SSE/AVX control and status (fp.lisp): at reset
   (fault 0 :type u8)
   (mval 0 :type (unsigned-byte 256)))
 
