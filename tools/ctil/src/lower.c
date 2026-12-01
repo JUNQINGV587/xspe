@@ -3247,6 +3247,24 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 					  lt_int(0, 64));
 			}
 		}
+		{
+			/* run-time size and position, into an unsigned value of at most 64 bits (BZHI's
+			 * (dpb 0 (byte (- 32 n) n) dest)): checked to stay within 64 bits */
+			L bs = mexpand(car(CDR(a)), c->fenv);
+			if (CONSP(bs) && sym_is(CAR(bs), "BYTE")) {
+				char *nw = lw_mod(c, car(a), 64);
+				char *t = newtmp(c, "m");
+				cv sv, pv, x;
+				emit(c, "uint64_t %s = %s;", t, nw);
+				sv = materialise(c, need_int(lw(c, car(CDR(bs)), 1), form));
+				pv = materialise(c, need_int(lw(c, car(CDR(CDR(bs))), 1), form));
+				x = need_int(lw(c, car(CDR(CDR(a))), 1), form);
+				if (!is_wide(x) && !x.t->sgn)
+					return CV(fmt(PFX "dpb_vs((uint64_t)(%s), %s, (uint64_t)(%s), (uint64_t)(%s), %s)", x.e, t,
+						      cnt64(sv, form), cnt64(pv, form), where(form)),
+						  lt_int(0, 64));
+			}
+		}
 		ctil_error(form, "DPB needs a byte specifier of constant size");
 	}
 	if (!strcmp(n, "LOGBITP")) {

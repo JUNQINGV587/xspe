@@ -753,6 +753,17 @@ CTIL_INLINE uint64_t CTIL_N(dpb_var)(uint64_t x, uint64_t v, unsigned s, uint64_
 	return (x & ~(m << p)) | ((v & m) << p);
 }
 
+/* (dpb v (byte s p) x) with a run-time size and position, in 64 bits: checked that the field's
+ * bits of v (when not 0) lie within them */
+CTIL_INLINE uint64_t CTIL_N(dpb_vs)(uint64_t x, uint64_t v, uint64_t s, uint64_t p, const char *w)
+{
+	uint64_t m = CTIL_N(mask)(s >= 64 ? 64 : (unsigned)s);
+	CTIL_CHECK((p < 64 && (s <= 64 - p || ((v & m) >> (64 - p)) == 0)) || (v & m) == 0, "DPB beyond 64 bits", w);
+	if (p >= 64)
+		return x;
+	return (x & ~(m << p)) | ((v & m) << p);
+}
+
 CTIL_INLINE CTIL_N(u128) CTIL_N(dpb128_var)(CTIL_N(u128) x, uint64_t v, unsigned s, uint64_t p, const char *w)
 {
 	CTIL_CHECK(p + s <= 128 || (v & CTIL_N(mask)(s)) == 0, "DPB beyond 128 bits", w);

@@ -41,6 +41,13 @@
         (when (>= m 0) (module-say (wrap 32 m)))
         m))))
 
+(declaim (notinline hle-replaces-p))
+(defun hle-replaces-p (name len)
+  "is the shipped module NAME (LEN bytes at guest address NAME) replaced by the HLE, so not loaded:
+   hle/libc.lisp defines it again (libc.prx); without the HLE every shipped module loads"
+  (declare (type u64 name) (type u32 len) (ignorable name len))
+  nil)
+
 (defun orbis-load-game (path len)
   (declare (type u32 path len))
   (module-reset)
@@ -60,8 +67,10 @@
         r
         (let ((name (stage-alloc 64)))
           (module-say 0)
-          (load-shipped *game-dir* dir-len name (put-literal name "libc.prx"))
-          (load-shipped *game-dir* dir-len name (put-literal name "libSceFios2.prx"))
+          (let ((n (put-literal name "libc.prx")))
+            (unless (hle-replaces-p name n) (load-shipped *game-dir* dir-len name n)))
+          (let ((n (put-literal name "libSceFios2.prx")))
+            (unless (hle-replaces-p name n) (load-shipped *game-dir* dir-len name n)))
           (link-all)
           (say 1 "orbis: " (udec *mod-count*) " modules, " (udec *exp-count*) " exports; imports: "
                (udec *link-lle*) " from modules, " (udec *link-hle*) " HLE, " (udec *link-unknown*)

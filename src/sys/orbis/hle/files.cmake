@@ -4,4 +4,5 @@
 # the memory map (src/sys/orbis) do not depend on it: they call its hooks
 # (hle-resolve, hle-call, orbis-exit-thunk), which do nothing without it.
 list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/hle.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/hle.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/libc.lisp)

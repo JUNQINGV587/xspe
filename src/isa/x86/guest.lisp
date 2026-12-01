@@ -152,7 +152,11 @@
           (setq form (x86-find-form key vex p66 0 0 l pp map opc modrm))))
       (when (and (< form 0) (= vex 0) (= p66 1))
         ;; an operand-size prefix on a form of no 16-bit size (a padding 66 before a NOP or a call)
-        (setq form (x86-find-form key vex 0 rep w l pp map opc modrm)))
+        (setq form (x86-find-form key vex 0 rep w l pp map opc modrm))
+        ;; both, padding (the TLS call sequence's 66 66 48 E8: REX.W takes precedence over 66,
+        ;; Vol. 2A, 2.2.1.2, and a near call's operand size is 64 bits anyway)
+        (when (and (< form 0) (= w 1))
+          (setq form (x86-find-form key vex 0 rep 0 l pp map opc modrm))))
       (when (>= form 0)
         (let ((e (aref *x86-enc* form)))
           (setq p (+ p 1))
@@ -327,10 +331,11 @@
     (or (funcall pred x) (and (consp x) (or (x86-tree-has (car x) pred) (x86-tree-has (cdr x) pred)))))
 
   (defun x86-guest-runnable-p (f)
-    "can form F's functions be lowered: not a field of a width known at run time (BZHI's: ctil's DPB
-     takes a constant size)"
+    "can form F's functions be lowered: a DPB of a run-time size into a wide value isn't"
     (not (x86-tree-has (x86f-body f)
-                       (lambda (x) (and (consp x) (eq (car x) 'byte) (not (numberp (second x))))))))
+                       (lambda (x) (and (consp x) (eq (car x) 'dpb) (consp (third x)) (eq (car (third x)) 'byte)
+                                        (not (numberp (second (third x))))
+                                        (some (lambda (o) (> (fourth o) 64)) (x86f-operands f)))))))
 
   ;; FXSAVE and FXRSTOR, by opcode (their rows' operand 'm' is misread: the forms have odd names), whose
   ;; Operation is the 512-byte layout of their page's Table 3-53: run on the state there is (x87 isn't
