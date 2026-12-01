@@ -1,0 +1,24 @@
+# CVTSI2SS—Convert Signed Integer to Scalar Single Precision Floating-Point Value -- override
+# Erratum L-46: the VEX.128 (and EVEX) section converts 'SRC[63:0]', a name the three-operand form doesn't have
+# (its integer is SRC2, as CVTSI2SD's page writes it, and its Description says: 'the second source operand'); read
+# as SRC1, VCVTSI2SS converted the low bits of the xmm register. Here the VEX section with SRC2, the legacy one as
+# the page writes it (the EVEX one left out).
+@operation
+VCVTSI2SS (VEX.128 Encoded Version)
+IF 64-Bit Mode And OperandSize = 64
+THEN
+    DEST[31:0] := Convert_Integer_To_Single_Precision_Floating_Point(SRC2[63:0]);
+ELSE
+    DEST[31:0] := Convert_Integer_To_Single_Precision_Floating_Point(SRC2[31:0]);
+FI;
+DEST[127:32] := SRC1[127:32]
+DEST[MAXVL-1:128] := 0
+
+CVTSI2SS (128-bit Legacy SSE Version)
+IF 64-Bit Mode And OperandSize = 64
+THEN
+    DEST[31:0] := Convert_Integer_To_Single_Precision_Floating_Point(SRC[63:0]);
+ELSE
+    DEST[31:0] := Convert_Integer_To_Single_Precision_Floating_Point(SRC[31:0]);
+FI;
+DEST[MAXVL-1:32] (Unmodified)

@@ -99,10 +99,14 @@
     (say 0 "cpu: bytes " (hex (mem-read 64 (isa.x86:x86-rip c) :be) 16)
          " rax " (hex (gpr 0) 16) " rcx " (hex (gpr 1) 16) " rdx " (hex (gpr 2) 16) " rbx " (hex (gpr 3) 16))
     (say 0 "cpu: rsp " (hex (gpr 4) 16) " rbp " (hex (gpr 5) 16) " rsi " (hex (gpr 6) 16) " rdi " (hex (gpr 7) 16))
-    (host-write-string "cpu: trail")
-    (dotimes (i 16)
-      (host-write-string " ") (host-write-hex (aref *cpu-trail* (wrap 4 (+ *cpu-insns* i))) 1))
-    (host-newline)))
+    (say-trail)))
+
+(defun say-trail ()
+  "the last 16 addresses run, oldest first"
+  (host-write-string "cpu: trail")
+  (dotimes (i 16)
+    (host-write-string " ") (host-write-hex (aref *cpu-trail* (wrap 4 (+ *cpu-insns* i))) 1))
+  (host-newline))
 
 (defun thunk-call (pc)
   "the guest called the thunk at PC: the HLE function or the unknown import, then a return"

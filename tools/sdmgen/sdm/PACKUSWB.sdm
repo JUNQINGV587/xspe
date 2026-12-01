@@ -1,0 +1,74 @@
+# PACKUSWB—Pack with Unsigned Saturation -- override
+# Erratum L-48: the VEX.128 section is headed 'PACKUSWB (VEX.128 Encoded Version)', the legacy mnemonic, so VPACKUSWB
+# xmm took the legacy section (DEST and SRC: its first half packed DEST, SRC2 never read); the VEX.256 section is
+# empty. Here each form's section under 'FORM <its Lisp name>': the legacy and VEX.128 ones as the page writes
+# them, the VEX.256 one as the EVEX section's lanes for VL = 256; the MMX form isn't read.
+@operation
+FORM packuswb.xmm.xmm/m128
+TEMP[7:0] := SaturateSignedWordToUnsignedByte (DEST[15:0]);
+TEMP[15:8] := SaturateSignedWordToUnsignedByte (DEST[31:16]);
+TEMP[23:16] := SaturateSignedWordToUnsignedByte (DEST[47:32]);
+TEMP[31:24] := SaturateSignedWordToUnsignedByte (DEST[63:48]);
+TEMP[39:32] := SaturateSignedWordToUnsignedByte (DEST[79:64]);
+TEMP[47:40] := SaturateSignedWordToUnsignedByte (DEST[95:80]);
+TEMP[55:48] := SaturateSignedWordToUnsignedByte (DEST[111:96]);
+TEMP[63:56] := SaturateSignedWordToUnsignedByte (DEST[127:112]);
+TEMP[71:64] := SaturateSignedWordToUnsignedByte (SRC[15:0]);
+TEMP[79:72] := SaturateSignedWordToUnsignedByte (SRC[31:16]);
+TEMP[87:80] := SaturateSignedWordToUnsignedByte (SRC[47:32]);
+TEMP[95:88] := SaturateSignedWordToUnsignedByte (SRC[63:48]);
+TEMP[103:96] := SaturateSignedWordToUnsignedByte (SRC[79:64]);
+TEMP[111:104] := SaturateSignedWordToUnsignedByte (SRC[95:80]);
+TEMP[119:112] := SaturateSignedWordToUnsignedByte (SRC[111:96]);
+TEMP[127:120] := SaturateSignedWordToUnsignedByte (SRC[127:112]);
+DEST[127:0] := TEMP[127:0];
+FORM vpackuswb.xmm.xmm.xmm/m128
+DEST[7:0] := SaturateSignedWordToUnsignedByte (SRC1[15:0]);
+DEST[15:8] := SaturateSignedWordToUnsignedByte (SRC1[31:16]);
+DEST[23:16] := SaturateSignedWordToUnsignedByte (SRC1[47:32]);
+DEST[31:24] := SaturateSignedWordToUnsignedByte (SRC1[63:48]);
+DEST[39:32] := SaturateSignedWordToUnsignedByte (SRC1[79:64]);
+DEST[47:40] := SaturateSignedWordToUnsignedByte (SRC1[95:80]);
+DEST[55:48] := SaturateSignedWordToUnsignedByte (SRC1[111:96]);
+DEST[63:56] := SaturateSignedWordToUnsignedByte (SRC1[127:112]);
+DEST[71:64] := SaturateSignedWordToUnsignedByte (SRC2[15:0]);
+DEST[79:72] := SaturateSignedWordToUnsignedByte (SRC2[31:16]);
+DEST[87:80] := SaturateSignedWordToUnsignedByte (SRC2[47:32]);
+DEST[95:88] := SaturateSignedWordToUnsignedByte (SRC2[63:48]);
+DEST[103:96] := SaturateSignedWordToUnsignedByte (SRC2[79:64]);
+DEST[111:104] := SaturateSignedWordToUnsignedByte (SRC2[95:80]);
+DEST[119:112] := SaturateSignedWordToUnsignedByte (SRC2[111:96]);
+DEST[127:120] := SaturateSignedWordToUnsignedByte (SRC2[127:112]);
+FORM vpackuswb.ymm.ymm.ymm/m256
+DEST[7:0] := SaturateSignedWordToUnsignedByte (SRC1[15:0]);
+DEST[15:8] := SaturateSignedWordToUnsignedByte (SRC1[31:16]);
+DEST[23:16] := SaturateSignedWordToUnsignedByte (SRC1[47:32]);
+DEST[31:24] := SaturateSignedWordToUnsignedByte (SRC1[63:48]);
+DEST[39:32] := SaturateSignedWordToUnsignedByte (SRC1[79:64]);
+DEST[47:40] := SaturateSignedWordToUnsignedByte (SRC1[95:80]);
+DEST[55:48] := SaturateSignedWordToUnsignedByte (SRC1[111:96]);
+DEST[63:56] := SaturateSignedWordToUnsignedByte (SRC1[127:112]);
+DEST[71:64] := SaturateSignedWordToUnsignedByte (SRC2[15:0]);
+DEST[79:72] := SaturateSignedWordToUnsignedByte (SRC2[31:16]);
+DEST[87:80] := SaturateSignedWordToUnsignedByte (SRC2[47:32]);
+DEST[95:88] := SaturateSignedWordToUnsignedByte (SRC2[63:48]);
+DEST[103:96] := SaturateSignedWordToUnsignedByte (SRC2[79:64]);
+DEST[111:104] := SaturateSignedWordToUnsignedByte (SRC2[95:80]);
+DEST[119:112] := SaturateSignedWordToUnsignedByte (SRC2[111:96]);
+DEST[127:120] := SaturateSignedWordToUnsignedByte (SRC2[127:112]);
+DEST[135:128] := SaturateSignedWordToUnsignedByte (SRC1[143:128]);
+DEST[143:136] := SaturateSignedWordToUnsignedByte (SRC1[159:144]);
+DEST[151:144] := SaturateSignedWordToUnsignedByte (SRC1[175:160]);
+DEST[159:152] := SaturateSignedWordToUnsignedByte (SRC1[191:176]);
+DEST[167:160] := SaturateSignedWordToUnsignedByte (SRC1[207:192]);
+DEST[175:168] := SaturateSignedWordToUnsignedByte (SRC1[223:208]);
+DEST[183:176] := SaturateSignedWordToUnsignedByte (SRC1[239:224]);
+DEST[191:184] := SaturateSignedWordToUnsignedByte (SRC1[255:240]);
+DEST[199:192] := SaturateSignedWordToUnsignedByte (SRC2[143:128]);
+DEST[207:200] := SaturateSignedWordToUnsignedByte (SRC2[159:144]);
+DEST[215:208] := SaturateSignedWordToUnsignedByte (SRC2[175:160]);
+DEST[223:216] := SaturateSignedWordToUnsignedByte (SRC2[191:176]);
+DEST[231:224] := SaturateSignedWordToUnsignedByte (SRC2[207:192]);
+DEST[239:232] := SaturateSignedWordToUnsignedByte (SRC2[223:208]);
+DEST[247:240] := SaturateSignedWordToUnsignedByte (SRC2[239:224]);
+DEST[255:248] := SaturateSignedWordToUnsignedByte (SRC2[255:240]);

@@ -42,6 +42,9 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (when (>= *fmt-verbose* 2)
+    (say 0 "cpu: at " (hex (isa.x86:x86-rip *cpu*) 8))
+    (say-trail))
   (say 0 "run: instructions " (udec *cpu-insns*) ", hle todo calls " (udec *hle-todo-calls*)
        ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms"))
 

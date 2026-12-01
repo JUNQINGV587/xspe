@@ -1,0 +1,20 @@
+# PMULHUW—Multiply Packed Unsigned Integers and Store High Result -- override
+# Erratum L-47: the page has no VEX.256 section ('PMULLW (With 128-bit Operands)' ends with 'DEST[MAXVL-1:256] := 0'),
+# so the VEX.256 form took a 128-bit one and never read SRC2. Here each form's section as a FOR over its word lanes
+# (the page's sections, lane by lane), under 'FORM <its Lisp name>'; the MMX form isn't read.
+@operation
+FORM pmulhuw.xmm.xmm/m128
+FOR i := 0 TO 7
+    TEMP[31:0] := DEST[i*16+15:i*16] * SRC[i*16+15:i*16];
+    DEST[i*16+15:i*16] := TEMP[31:16];
+ROF
+FORM vpmulhuw.xmm.xmm.xmm/m128
+FOR i := 0 TO 7
+    TEMP[31:0] := SRC1[i*16+15:i*16] * SRC2[i*16+15:i*16];
+    DEST[i*16+15:i*16] := TEMP[31:16];
+ROF
+FORM vpmulhuw.ymm.ymm.ymm/m256
+FOR i := 0 TO 15
+    TEMP[31:0] := SRC1[i*16+15:i*16] * SRC2[i*16+15:i*16];
+    DEST[i*16+15:i*16] := TEMP[31:16];
+ROF
