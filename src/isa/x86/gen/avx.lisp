@@ -1617,16 +1617,16 @@
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
   (:asm "VPALIGNR xmm1, xmm2, xmm3/m128, imm8") (:page "PALIGNR") (:vlen 128) (:cpuid :avx)
   (let ((temp1 0))
-    (setq temp1 (dpb (ash (logior (ash src1 128) src2) (- (* src3 8))) (byte 256 0) temp1))
+    (setq temp1 (dpb (ash (logior (wrap 256 (ash src1 128)) src2) (- (* src3 8))) (byte 256 0) temp1))
     (setq dest (dpb (wrap 128 temp1) (byte 128 0) dest))))
 
 (defx86 vpalignr.ymm.ymm.ymm/m256.imm8 "VEX.256.66.0F3A.WIG 0F /r ib"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256) (src3 :imm imm 8 :r))
   (:asm "VPALIGNR ymm1, ymm2, ymm3/m256, imm8") (:page "PALIGNR") (:vlen 256) (:cpuid :avx2)
   (let ((temp1 0))
-    (setq temp1 (dpb (ash (logior (ash (wrap 128 src1) 128) (wrap 128 src2)) (- (* src3 8))) (byte 256 0) temp1))
+    (setq temp1 (dpb (ash (logior (wrap 256 (ash (wrap 128 src1) 128)) (wrap 128 src2)) (- (* src3 8))) (byte 256 0) temp1))
     (setq dest (dpb (wrap 128 temp1) (byte 128 0) dest))
-    (setq temp1 (dpb (ash (logior (ash (bit-field src1 128 128) 128) (bit-field src2 128 128)) (- (* src3 8))) (byte 256 0) temp1))))
+    (setq temp1 (dpb (ash (logior (wrap 256 (ash (bit-field src1 128 128) 128)) (bit-field src2 128 128)) (- (* src3 8))) (byte 256 0) temp1))))
 
 (defx86 vpand.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG DB /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))

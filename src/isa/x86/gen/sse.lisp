@@ -828,7 +828,7 @@
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "PALIGNR xmm1, xmm2/m128, imm8") (:page "PALIGNR") (:vlen 128) (:cpuid :ssse3)
   (let ((temp1 0))
-    (setq temp1 (dpb (ash (logior (ash dest 128) src1) (- (* src2 8))) (byte 256 0) temp1))
+    (setq temp1 (dpb (ash (logior (wrap 256 (ash dest 128)) src1) (- (* src2 8))) (byte 256 0) temp1))
     (setq dest (dpb (wrap 128 temp1) (byte 128 0) dest))))
 
 (defx86 pand.xmm.xmm/m128 "66 0F DB /r"

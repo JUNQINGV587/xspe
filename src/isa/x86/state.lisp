@@ -23,8 +23,7 @@
   (rflags 2 :type u64)                            ; bit 1 is reserved and reads 1 ([SDM] Vol. 1, 3.4.3)
   (mxcsr #x1F80 :type u32)                        ; SSE/AVX control and status (fp.lisp): at reset
   (fault 0 :type u8)
-  (mval 0 :type u128)                             ; a memory-only operand: its bits 127-0,
-  (mvalh 0 :type u128)                            ; and 255-128 (a run-time value is at most 128 bits)
+  (mval 0 :type (unsigned-byte 256))              ; a memory-only operand (m64 ... m256)
   ;; the guest role (src/isa/x86/guest.lisp): the instruction's address, the next one's (a branch
   ;; writes it), the FS and GS segment bases (Vol. 3A, 3.4.4: the only non-zero bases of 64-bit mode)
   (rip 0 :type u64)
@@ -71,7 +70,7 @@
 ;; an operand of W bits in memory at EA, and its store: 256 bits as two halves
 (defmacro x86-load (w ea)
   (if (= w 256)
-      `(logior (mem 128 ,ea) (ash (mem 128 (+ ,ea 16)) 128))
+      `(dpb (mem 128 (+ ,ea 16)) (byte 128 128) (mem 128 ,ea))
       `(mem ,w ,ea)))
 (defmacro x86-store (w ea v)
   (if (= w 256)
@@ -118,7 +117,7 @@
   (declare (type x86 cpu))
   (with-isa (x86)
     (if (= w 256)
-        (logior (ash (reg ymmh n) 128) (reg xmm n))
+        (dpb (reg ymmh n) (byte 128 128) (reg xmm n))
         (reg xmm n))))
 
 ;; a W-bit write of vector register N: a VEX form zeroes the bits above W,
@@ -133,14 +132,9 @@
 
 ;; the memory-only operand's value as W bits, and its write
 (defmacro x86-mem (cpu w)
-  (if (> w 128)
-      `(logior (x86-mval ,cpu) (ash (x86-mvalh ,cpu) 128))
-      `(ldb (byte ,w 0) (x86-mval ,cpu))))
+  `(ldb (byte ,w 0) (x86-mval ,cpu)))
 (defmacro x86-set-mem (cpu w v)
-  (if (> w 128)
-      (let ((g (gensym "V")))
-        `(let ((,g ,v)) (setf (x86-mval ,cpu) (wrap 128 ,g) (x86-mvalh ,cpu) (bit-field ,g 128 128)) nil))
-      `(progn (setf (x86-mval ,cpu) (ldb (byte ,w 0) ,v)) nil)))
+  `(progn (setf (x86-mval ,cpu) (ldb (byte ,w 0) ,v)) nil))
 
 ;; RFLAGS's status flags one by one, outside a body (tests): deprecated
 ;; readers of the six slots there were, (reg-field rflags cf) in a body

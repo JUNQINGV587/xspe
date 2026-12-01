@@ -570,6 +570,10 @@ static V binop(Cx* c, const char* op, int sign, V a, V b) {
     }
     if (!strcmp(op, "<<")) {
         if (const_of(a, &x) && const_of(b, &y) && y < 62 && x >= 0 && x < (1ll << (62 - y))) return vconst(x << y);
+        /* a value of known width shifted past 128 bits (PALIGNR's 'DEST << 128'): as wide as it gets, a 256-bit
+           value (ctil's arithmetic of 128-bit operands stays within 128 bits, docs/ctil.md) */
+        if (a.k == K_BITS && const_of(b, &y) && y > 0 && a.w + y > 128 && a.w + y <= 256)
+            return vbits((int)(a.w + y), fmt("(wrap %d (ash %s %lld))", (int)(a.w + y), as_int(a), y));
         return vint(fmt("(ash %s %s)", as_int(a), as_int(b)));
     }
     if (!strcmp(op, ">>")) {

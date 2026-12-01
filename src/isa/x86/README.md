@@ -212,6 +212,14 @@ L-*n* found here.
 | L-31 | PUSHF | its first test holds in 64-bit mode, so the 64-bit push is never reached | the 64-bit part | `PUSHF_PUSHFD_PUSHFQ.sdm` |
 | L-32 | POPF | THEN-less IFs, prose bit rules | the 64-bit pop at CPL 3 | `POPF_POPFD_POPFQ.sdm` |
 | L-33 | PSHUFB | `shufbyte & 80H = 80H` | `&` binds closer than `=` | `code.c` |
+| L-34 | many VEX.256 sections | a statement ended by a period (`... + SRC2[255:224].`, VADDPS), a line of only a period (VADDPD, VSQRTPD), `ESAC.` (VEXTRACTF128) | no period | `code.c` |
+| L-35 | VMOVUPS, VMOVAPS, VMOVUPD, VMOVAPD | two VEX.256 sections, `Load - and Register Copy` and `Store-Form` | the store's destination is the r/m operand | `lisp.c` |
+| L-36 | MOVHPD, MOVHPS | the legacy store's section headed `VMOVHPD (Store)` | the legacy form's too (it took the load's: the wrong half) | `lisp.c` |
+| L-37 | VINSERTF128, PMULLW, PMULHW, PALIGNR | `TEMP[255:0] := ...`, `TEMP0[31:0] := ...`: temporaries of no declared width set a slice at a time | a variable as wide as its slices | `lisp.c` |
+| L-38 | VEXTRACTF128 | (pdftotext) the title's names on one line, the dash last, the rest on the next | its page (its rows were read as VEXPANDPS's, with the wrong operands) | `pages.c` |
+| L-39 | VPBROADCASTB/W/Q | no VEX sections (EVEX ones and figures) | written as VPBROADCASTD's | `VPBROADCAST.sdm` |
+| L-40 | VZEROALL, VZEROUPPER | a loop over `simd_reg_file`, which the notation has no name for | the register file zeroed | `guest.lisp` (as FXSAVE) |
+| L-41 | VMOVHPD, VMOVLPD, VMOVHLPS, VPSLLDQ, VPSRLDQ, ... | sections headed `(VEX.128 & EVEX Encoded ...)` | VEX sections (the VEX forms took the legacy ones: VPSLLDQ/VPSRLDQ shifted DEST, not SRC1) | `lisp.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
@@ -246,7 +254,8 @@ branches (`rel`: control flow is the recompiler's, not a semantics) are rows
 not read as forms. Next:
 
 * the procedures some pages call but define under another name
-  (`LOGICAL_RIGHT_SHIFT_QWORDS_256b`);
+  (`LOGICAL_RIGHT_SHIFT_QWORDS_256b`; a procedure another page defines,
+  SHUFPS's `Select4`, is found);
 * RCL/RCR's loops (CF carried from step to step) in closed form; PDEP/PEXT
   stay loops;
 * LEA (`EffectiveAddress`), MOVS/STOS and other memory forms;
@@ -294,12 +303,14 @@ statements (PAUSE, fences, prefetches), RDTSC's `TimeStampCounter`
 section qualifiers ('When Destination Operand is ...', an opcode in
 parentheses), `FORM <name>` sections in overrides.
 
-Runs as halves: a value of the generated C is at most 128 bits, so a VEX.256
-form runs as its VEX.128 form on each 128-bit half when it is lane-wise
-(`*x86-lanewise-256*`), or as hand-written halves (`*x86-halves-256*`:
-VINSERTF128, VEXTRACTF128, VPERM2I128, VBROADCASTF128/SD, VZEROALL; a
-broadcast to a ymm its VEX.128 result twice). FXSAVE/FXRSTOR are written
-from their page's layout (x87 is not modelled). Not run: AH..BH (a stop),
-IDIV r/m64 (a signed 128-bit dividend), BZHI-like variable-width fields,
-PSHUFLW (ctil bug), segment-register moves, CPUID (a model's table, still to
-come), x87.
+VEX.256 forms run as the SDM says, on 256-bit values (ctil's `<prefix>_u256`,
+docs/ctil.md): a ymm register is its `xmm` and `ymmh` halves (`x86-vreg`), a
+256-bit memory operand two 128-bit accesses (`x86-load`, `x86-store`).
+FXSAVE/FXRSTOR are written from their page's layout (x87 is not modelled),
+VZEROALL/VZEROUPPER from their pages' prose (L-40). Not run: AH..BH (a stop),
+BZHI-like fields of a width known at run time (ctil's DPB takes a constant
+size), segment-register moves, CPUID (a model's table, still to come), x87,
+and the ymm forms sdmgen doesn't read yet (`*x86-unread*`; among them
+VPSHUFB, VPMAXUB, VPMINUB, VPSUBUSB, VPSADBW (elided lanes), VPSRLW/VPSLLW/
+VPSRLQ (procedures named `..._256b` that no page defines), VPUNPCK*BW,
+VPMULUDQ, VPBLENDVB, VBLENDPS/PD).

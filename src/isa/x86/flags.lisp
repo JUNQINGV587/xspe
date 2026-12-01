@@ -25,5 +25,5 @@
 (defmacro x86-vmap256 (w fn &rest vectors)
   (let ((vars (loop for v in vectors collect (gensym "Y"))))
     `(let ,(mapcar #'list vars vectors)
-       (logior (ash (vmap ,w ,fn ,@(loop for v in vars collect `(bit-field ,v 128 128))) 128)
-               (vmap ,w ,fn ,@(loop for v in vars collect `(wrap 128 ,v)))))))
+       (dpb (vmap ,w ,fn ,@(loop for v in vars collect `(bit-field ,v 128 128))) (byte 128 128)
+            (vmap ,w ,fn ,@(loop for v in vars collect `(wrap 128 ,v)))))))

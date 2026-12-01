@@ -25,8 +25,8 @@
 ;;;; page's Operation says: while RCX is not 0, the instruction, RCX less 1,
 ;;;; and for CMPS and SCAS the stop on ZF (REPE: ZF = 0, REPNE: ZF = 1).
 ;;;;
-;;;; Forms of 256-bit operands (ymm) are not run: a value of the generated C is
-;;;; at most 128 bits wide (docs/ctil.md); they stop as unread.
+;;;; Forms of 256-bit operands (ymm) run as the SDM says, on 256-bit values
+;;;; (docs/ctil.md): a ymm register is its xmm and ymmh halves (state.lisp).
 ;;;;
 ;;;; Stop codes: +X86-OK+, +X86-FAULT+ (a form raised: X86-FAULT has the
 ;;;; kind), +X86-UNDECODED+ (no form has the bytes), +X86-UNREAD+ (the form's
@@ -270,56 +270,16 @@
   (dotimes (i 16) (setf (aref (x86-xmm cpu) i) (mem-read 128 (+ ea 160 (* 16 i)) :le)))
   nil)
 
-;; the VEX.256 forms run on halves (*x86-halves-256* below)
-(defun x86-h-insert (cpu reg rm vvvv memp ea imm)
-  "VINSERTF128 ymm1, ymm2, xmm3/m128, imm8: ymm2 with the half imm8[0] chooses replaced by xmm3/m128"
-  (declare (type x86 cpu) (type u8 reg rm vvvv memp) (type u64 ea imm))
-  (let ((lo (aref (x86-xmm cpu) vvvv)) (hi (aref (x86-ymmh cpu) vvvv))
-        (v (if (= memp 1) (mem-read 128 ea :le) (aref (x86-xmm cpu) rm))))
-    (if (logbitp 0 imm) (setq hi v) (setq lo v))
-    (setf (aref (x86-xmm cpu) reg) lo (aref (x86-ymmh cpu) reg) hi))
-  nil)
-
-(defun x86-h-extract (cpu reg rm vvvv memp ea imm)
-  "VEXTRACTF128 xmm1/m128, ymm2, imm8: the half imm8[0] chooses (a register destination's upper half zeroed)"
-  (declare (type x86 cpu) (type u8 reg rm vvvv memp) (type u64 ea imm) (ignorable vvvv))
-  (let ((v (if (logbitp 0 imm) (aref (x86-ymmh cpu) reg) (aref (x86-xmm cpu) reg))))
-    (if (= memp 1)
-        (mem-write 128 ea v :le)
-        (setf (aref (x86-xmm cpu) rm) v (aref (x86-ymmh cpu) rm) 0)))
-  nil)
-
-(defun x86-h-perm2 (cpu reg rm vvvv memp ea imm)
-  "VPERM2I128 ymm1, ymm2, ymm3/m256, imm8: each half one of the sources' four halves (imm8[1:0], [5:4]),
-   or zero (imm8[3], [7])"
-  (declare (type x86 cpu) (type u8 reg rm vvvv memp) (type u64 ea imm))
-  (let* ((a0 (aref (x86-xmm cpu) vvvv)) (a1 (aref (x86-ymmh cpu) vvvv))
-         (b0 (if (= memp 1) (mem-read 128 ea :le) (aref (x86-xmm cpu) rm)))
-         (b1 (if (= memp 1) (mem-read 128 (+ ea 16) :le) (aref (x86-ymmh cpu) rm)))
-         (lo (case (ldb (byte 2 0) imm) (0 a0) (1 a1) (2 b0) (t b1)))
-         (hi (case (ldb (byte 2 4) imm) (0 a0) (1 a1) (2 b0) (t b1))))
-    (setf (aref (x86-xmm cpu) reg) (if (logbitp 3 imm) 0 lo)
-          (aref (x86-ymmh cpu) reg) (if (logbitp 7 imm) 0 hi)))
-  nil)
-
-(defun x86-h-bcast128 (cpu reg rm vvvv memp ea imm)
-  "VBROADCASTF128 ymm1, m128: the 128 bits in both halves"
-  (declare (type x86 cpu) (type u8 reg rm vvvv memp) (type u64 ea imm) (ignorable rm vvvv memp imm))
-  (let ((v (mem-read 128 ea :le)))
-    (setf (aref (x86-xmm cpu) reg) v (aref (x86-ymmh cpu) reg) v))
-  nil)
-
-(defun x86-h-bcast64 (cpu reg rm vvvv memp ea imm)
-  "VBROADCASTSD ymm1, xmm2/m64: the 64 bits in each of the four quadwords"
-  (declare (type x86 cpu) (type u8 reg rm vvvv memp) (type u64 ea imm) (ignorable vvvv imm))
-  (let* ((q (if (= memp 1) (mem-read 64 ea :le) (wrap 64 (aref (x86-xmm cpu) rm)))) (v (logior (ash q 64) q)))
-    (setf (aref (x86-xmm cpu) reg) v (aref (x86-ymmh cpu) reg) v))
-  nil)
-
-(defun x86-h-zeroall (cpu reg rm vvvv memp ea imm)
-  "VZEROALL: every vector register 0"
-  (declare (type x86 cpu) (type u8 reg rm vvvv memp) (type u64 ea imm) (ignorable reg rm vvvv memp ea imm))
+;; VZEROALL and VZEROUPPER ([SDM] VZEROALL, VZEROUPPER: the register file zeroed, all of each register
+;; or its bits above 127; the pages say it as a loop over 'simd_reg_file', the notation has no name for it)
+(defun x86-vzeroall (cpu memp ea)
+  (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp ea))
   (dotimes (i 16) (setf (aref (x86-xmm cpu) i) 0 (aref (x86-ymmh cpu) i) 0))
+  nil)
+
+(defun x86-vzeroupper (cpu memp ea)
+  (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp ea))
+  (dotimes (i 16) (setf (aref (x86-ymmh cpu) i) 0))
   nil)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -342,115 +302,17 @@
   (defun x86-tree-has (x pred)
     (or (funcall pred x) (and (consp x) (or (x86-tree-has (car x) pred) (x86-tree-has (cdr x) pred)))))
 
-  ;; forms ctil lowers to C that doesn't compile: PSHUFLW's (wrap 16 (ash src1 (- k))) of a 128-bit
-  ;; SRC1 by a run-time K (an open problem of ctil's 128-bit lowering)
-  (defparameter *x86-guest-ctil-bugs* '(pshuflw.xmm.xmm/m128.imm8 vpshuflw.xmm.xmm/m128.imm8))
-
   (defun x86-guest-runnable-p (f)
-    "can form F's functions be lowered: no 256-bit operand, no signed 128-bit value (IDIV r/m64's
-     dividend): a value of the generated C is at most 128 bits, unsigned past 64 (docs/ctil.md)"
-    (and (<= (x86f-vlen f) 128)
-         (not (member (x86f-name f) *x86-guest-ctil-bugs*))
-         (notany (lambda (o) (> (fourth o) 128)) (x86f-operands f))
-         (not (x86-tree-has (x86f-body f)
-                            (lambda (x) (and (consp x)
-                                             (or (and (eq (car x) 'sext) (eql (second x) 128))
-                                                 ;; a field of a width known at run time (BZHI's): ctil's
-                                                 ;; LDB and DPB take constant sizes
-                                                 (and (eq (car x) 'byte) (not (numberp (second x)))))))))))
-
-  ;; VEX.256 forms whose Operation does to each 128-bit half what the VEX.128 form does to its whole
-  ;; (the SDM's 'VEX.256 encoded version' sections repeat the 128-bit one on DEST[255:128]): the
-  ;; mnemonics, of forms whose vector operands are all 256 bits
-  (defparameter *x86-lanewise-256*
-    '("vmovups" "vmovaps" "vmovupd" "vmovapd" "vmovdqu" "vmovdqa" "vmovshdup" "vmovsldup" "vmovddup"
-      "vxorps" "vxorpd" "vandps" "vandpd" "vandnps" "vandnpd" "vorps" "vorpd" "vpxor" "vpand" "vpandn" "vpor"
-      "vaddps" "vaddpd" "vsubps" "vsubpd" "vmulps" "vmulpd" "vdivps" "vdivpd" "vminps" "vminpd" "vmaxps" "vmaxpd"
-      "vsqrtps" "vsqrtpd" "vrcpps" "vrsqrtps" "vroundps" "vroundpd" "vaddsubps" "vaddsubpd" "vhaddps" "vhaddpd"
-      "vcmpps" "vcmppd" "vcvtdq2ps" "vcvtps2dq" "vcvttps2dq" "vunpcklps" "vunpckhps" "vunpcklpd" "vunpckhpd"
-      "vshufps" "vshufpd" "vblendps" "vblendpd" "vblendvps" "vblendvpd" "vpermilps" "vpermilpd"
-      "vfmadd132ps" "vfmadd213ps" "vfmadd231ps" "vfmadd132pd" "vfmadd213pd" "vfmadd231pd"
-      "vfmsub132ps" "vfmsub213ps" "vfmsub231ps" "vfnmadd132ps" "vfnmadd213ps" "vfnmadd231ps"
-      "vpaddb" "vpaddw" "vpaddd" "vpaddq" "vpsubb" "vpsubw" "vpsubd" "vpsubq" "vpaddsb" "vpaddsw" "vpaddusb"
-      "vpaddusw" "vpsubsb" "vpsubsw" "vpsubusb" "vpsubusw" "vpcmpeqb" "vpcmpeqw" "vpcmpeqd" "vpcmpeqq"
-      "vpcmpgtb" "vpcmpgtw" "vpcmpgtd" "vpcmpgtq" "vpminub" "vpminuw" "vpminud" "vpminsb" "vpminsw" "vpminsd"
-      "vpmaxub" "vpmaxuw" "vpmaxud" "vpmaxsb" "vpmaxsw" "vpmaxsd" "vpmullw" "vpmulld" "vpmulhw" "vpmulhuw"
-      "vpmuludq" "vpmuldq" "vpmaddwd" "vpavgb" "vpavgw" "vpabsb" "vpabsw" "vpabsd" "vpsadbw" "vpshufb" "vpshufd"
-      "vpshufhw" "vpunpcklbw" "vpunpcklwd" "vpunpckldq" "vpunpcklqdq" "vpunpckhbw" "vpunpckhwd" "vpunpckhdq"
-      "vpunpckhqdq" "vpacksswb" "vpackssdw" "vpackuswb" "vpackusdw" "vpalignr" "vpblendvb" "vpblendw"
-      "vpsllw" "vpslld" "vpsllq" "vpsrlw" "vpsrld" "vpsrlq" "vpsraw" "vpsrad" "vpslldq" "vpsrldq"))
-
-  (defun x86-name-sub (s from to)
-    (let ((i (search from s)))
-      (if i (x86-name-sub (concatenate 'string (subseq s 0 i) to (subseq s (+ i (length from)))) from to) s)))
-
-  (defun x86-half-form (f)
-    "the VEX.128 form a lane-wise VEX.256 form F runs as twice, one 128-bit half at a time; nil"
-    (when (and (= (x86f-vlen f) 256) (search "VEX." (x86f-opcode f))
-               (every (lambda (o) (or (not (member (third o) '(vec mem))) (= (fourth o) 256))) (x86f-operands f))
-               (member (subseq (symbol-name (x86f-name f)) 0 (position #\. (symbol-name (x86f-name f))))
-                       *x86-lanewise-256* :test #'string-equal))
-      (let* ((n (x86-name-sub (x86-name-sub (string-downcase (symbol-name (x86f-name f))) "ymm" "xmm") "m256" "m128"))
-             (g (gethash (intern (string-upcase n) :isa.x86) *x86-forms*)))
-        (when (and g (not (x86f-unread g)) (x86-guest-runnable-p g)
-                   (= (length (x86f-operands g)) (length (x86f-operands f))))
-          g))))
-
-  (defun x86-vec-num (o)
-    "the register number of vector operand O in the executor's terms"
-    (ecase (second o) (:reg 'reg) (:rm 'rm) (:vvvv 'vvvv) (:is4 '(ldb (byte 4 4) imm)) (:fixed (getf (nthcdr 5 o) :fixed 0))))
-
-  (defun x86-split-arm (f g)
-    "run VEX.256 form F as G on the low halves, then on the high halves (the halves of the vector
-     registers swapped in, the memory operand 16 bytes on), DEST's halves the two results"
-    (let* ((m (x86-mem-operand (x86f-operands g)))
-           (vecs (remove-if-not (lambda (o) (eq (third o) 'vec)) (x86f-operands g)))
-           (dest (first (x86f-operands g)))
-           (dreg (and (eq (third dest) 'vec) (x86-vec-num dest)))
-           (nums (remove-duplicates (mapcar #'x86-vec-num vecs) :test #'equal))
-           (los (loop for k below (length nums) collect (intern (format nil "LO~D" k) :isa.x86)))
-           (his (loop for k below (length nums) collect (intern (format nil "HI~D" k) :isa.x86)))
-           (call (lambda (ea)
-                   (let ((reg `(,(x86-fn-name (x86f-name g)) cpu ,@(x86-call-args g nil)))
-                         (mem (when m `(let ((ea ,ea)) (,(x86-mem-fn-name (x86f-name g)) cpu ,@(x86-call-args g t))))))
-                     (cond ((and m (eq (third m) 'mem)) mem) (m `(if (= memp 1) ,mem ,reg)) (t reg))))))
-      `(let (,@(mapcar (lambda (lo n) `(,lo (aref (x86-xmm cpu) ,n))) los nums)
-             ,@(mapcar (lambda (hi n) `(,hi (aref (x86-ymmh cpu) ,n))) his nums)
-             (res 0))
-         (declare (type u128 ,@los ,@his res) (ignorable ,@los ,@his))
-         ,(funcall call 'ea)
-         ,@(when dreg `((setq res (aref (x86-xmm cpu) ,dreg))))
-         ,@(mapcar (lambda (hi n) `(setf (aref (x86-xmm cpu) ,n) ,hi)) his nums)
-         ,(funcall call '(wrap 64 (+ ea 16)))
-         ,@(if dreg
-               `((let ((h (aref (x86-xmm cpu) ,dreg)))
-                   ,@(mapcar (lambda (lo n) `(setf (aref (x86-xmm cpu) ,n) ,lo)) los nums)
-                   (setf (aref (x86-xmm cpu) ,dreg) res (aref (x86-ymmh cpu) ,dreg) h)))
-               (mapcar (lambda (lo hi n) `(setf (aref (x86-xmm cpu) ,n) ,lo (aref (x86-ymmh cpu) ,n) ,hi))
-                       los his nums)))))
-
-  ;; VEX.256 forms that are not lane-wise, run on the halves of the registers (XMM: bits 127-0, YMMH:
-  ;; 255-128) as their Operations say ([SDM] VINSERTF128, VEXTRACTF128, VPERM2I128, VBROADCAST,
-  ;; VPBROADCAST, VZEROALL); a broadcast to a ymm is its VEX.128 form's result in both halves
-  (defparameter *x86-halves-256*
-    '((vinsertf128.ymm.ymm.xmm/m128.imm8 . x86-h-insert) (vinserti128.ymm.ymm.xmm/m128.imm8 . x86-h-insert)
-      (vextractf128.xmm/m128.ymm.imm8 . x86-h-extract) (vextracti128.xmm/m128.ymm.imm8 . x86-h-extract)
-      (vperm2i128.ymm.ymm.ymm/m256.imm8 . x86-h-perm2) (vperm2f128.ymm.ymm.ymm/m256.imm8 . x86-h-perm2)
-      (vbroadcastf128.ymm.m128 . x86-h-bcast128) (vbroadcasti128.ymm.m128 . x86-h-bcast128)
-      (vbroadcastsd.ymm.m64 . x86-h-bcast64) (vbroadcastsd.ymm.xmm . x86-h-bcast64)
-      (vzeroall . x86-h-zeroall)))
+    "can form F's functions be lowered: not a field of a width known at run time (BZHI's: ctil's DPB
+     takes a constant size)"
+    (not (x86-tree-has (x86f-body f)
+                       (lambda (x) (and (consp x) (eq (car x) 'byte) (not (numberp (second x))))))))
 
   ;; FXSAVE and FXRSTOR, by opcode (their rows' operand 'm' is misread: the forms have odd names), whose
   ;; Operation is the 512-byte layout of their page's Table 3-53: run on the state there is (x87 isn't
   ;; modelled: its control word as at FNINIT, its other fields 0)
-  (defparameter *x86-state-forms* '(("NP 0F AE /0" . x86-fxsave) ("NP 0F AE /1" . x86-fxrstor)))
-
-  (defun x86-broadcast-half (f)
-    "the VEX.128 form of a broadcast to a ymm (vbroadcastss.ymm.m32 -> vbroadcastss.xmm.m32); nil"
-    (let ((n (string-downcase (symbol-name (x86f-name f)))))
-      (when (and (or (search "broadcastss.ymm" n) (search "pbroadcast" n)) (search ".ymm." n))
-        (let ((g (gethash (intern (string-upcase (x86-name-sub n ".ymm." ".xmm.")) :isa.x86) *x86-forms*)))
-          (and g (not (x86f-unread g)) (x86-guest-runnable-p g) g)))))
+  (defparameter *x86-state-forms* '(("NP 0F AE /0" . x86-fxsave) ("NP 0F AE /1" . x86-fxrstor)
+                                    ("VEX.256.0F.WIG 77" . x86-vzeroall) ("VEX.128.0F.WIG 77" . x86-vzeroupper)))
 
   (defun x86-exec-arm (f)
     (let* ((m (x86-mem-operand (x86f-operands f)))
@@ -459,15 +321,7 @@
       `(,(x86f-index f)
         ,(cond ((assoc (x86f-opcode f) *x86-state-forms* :test #'string=)
                 `(,(cdr (assoc (x86f-opcode f) *x86-state-forms* :test #'string=)) cpu memp ea))
-               ((assoc (x86f-name f) *x86-halves-256*)
-                `(,(cdr (assoc (x86f-name f) *x86-halves-256*)) cpu reg rm vvvv memp ea imm))
-               ((x86-broadcast-half f)
-                (let ((g (x86-broadcast-half f)))
-                  `(progn ,(second (x86-exec-arm g))
-                          (setf (aref (x86-ymmh cpu) reg) (aref (x86-xmm cpu) reg)))))
-               ((x86-half-form f) (x86-split-arm f (x86-half-form f)))
                ((x86f-unread f) '(setq unread t))
-               ;; a 256-bit (ymm) form: values of the run time are at most 128 bits (ctil): not run
                ((not (x86-guest-runnable-p f)) '(setq unread t))
                ((and m (eq (third m) 'mem)) mem)
                (m `(if (= memp 1) ,mem ,reg))
