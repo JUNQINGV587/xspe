@@ -4,56 +4,13 @@
   <b>The xspe mascot</b>
 </p>
 
-A kit for emulators whose whole machine is written down as one large
-behaviour description in Common Lisp (`src/`), and lowered to C99 at build
-time by **ctil**, the Clisp TranspILer (`tools/ctil/`). Its first machine is
-the PlayStation 3 (hence the name); every ISA is described once, from its
-specification, and plays guest or host as a build chooses.
-
-```sh
-cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
-build/kit game.iso            # docs/run.md
-```
-
-The tests compare what ctil prints, and what the C it emits prints, with
-golden files in `tests/`; `-DXSPE_ACCEPT=ON` rewrites them. ECL, the
-reference Common Lisp, is an optional oracle (`-DXSPE_ECL_ORACLE=ON`)
-([docs/tests.md](docs/tests.md)).
-
-A build picks a machine (`ps3`, or `ps1`: [src/sys/ps1/README.md](src/sys/ps1/README.md)),
-a CPU host and a GPU host, and the CPU models:
-`-DXSPE_MACHINE=ps3 -DXSPE_HOST=x86 -DXSPE_GPU=vk -DXSPE_PPC_MODEL=cell
--DXSPE_COST_CPU=znver4` are the defaults ([docs/design.md](docs/design.md)).
-
-### Builds are specific to the building system
-
-A build is made for the machine that builds it, and is of little use
-elsewhere (CI builds included):
-
-* **Vulkan limits** are resolved at configure time: by default from
-  `vulkaninfo --json` of GPU `XSPE_VK_GPU` (0), checked against the spec;
-  `-DXSPE_VK_LIMITS=spec` builds for the spec's minimums instead
-  ([src/isa/vk/README.md](src/isa/vk/README.md#limits-limitslisp-genlimitslisp)).
-* **Every C target** is compiled with `-march=native -mtune=native`
-  (`XSPE_NATIVE_CFLAGS`).
-* **The building CPU's x86-64 features** are read at configure time with
-  CPUID (`cmake/hostcpu.cmake`, `XSPE_X86_FEATURES=native`): the recompiler
-  uses only instruction forms whose CPUID features the CPU has, so it never
-  emits an instruction the CPU lacks ([docs/cost.md](docs/cost.md#the-build-cpu)).
-* **Cost models** are chosen at build time: `XSPE_COST_CPU` (default `auto`:
-  the model of the building CPU's core, from the core the compiler resolves
-  `-march=native` to, `skl` for a Skylake to Comet Lake, `znver2` for a Zen 2
-  ...; `znver4` when none matches) and `XSPE_COST_GPU` (default `gt1030`).
-  The choice is printed at configure time; generic models come later
-  ([docs/cost.md](docs/cost.md)).
-
-### Sources are cited
-
-Every fact, algorithm or table taken from elsewhere (a specification, a
-paper, another project read for facts, a measurement) is listed in
-[docs/refs.md](docs/refs.md) with an exact version, and cited by its key
-where it is used. Anything known only from memory is marked
-*(unverified)* until a source is found.
+A meta-recompiler: a program that makes recompilers. Each ISA and machine is
+described once, from its specification, as a behaviour description in Common
+Lisp (`src/`). At build time **ctil**, the Clisp TranspILer (`tools/ctil/`),
+lowers the descriptions to C99 and generates from them a recompiler for the
+chosen guest/host pair, so every ISA can play guest or host. The first
+machine built this way is the PlayStation 3 (hence the name), followed by
+the PS1.
 
 ## Contents
 
