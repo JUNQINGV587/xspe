@@ -60,5 +60,7 @@
     #:set-reg-load #:end-block #:step-begin #:step-end
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be
+    ;; undefined values and a model's choices (undef.lisp): docs/norm.md, topic 6
+    #:undefined #:undefined-behavior #:model-choice #:*undefined*
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

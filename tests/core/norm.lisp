@@ -62,6 +62,10 @@
 (format t "~X~%~X~%" (set-lane-le 8 *v* 0 #xAB) (set-lane-be 32 *v* 0 0))
 (format t "~X~%~X~%" (vlanes-le 16 4 (i) (+ i 1)) (vlanes-be 32 (i) i))
 
+(format t "~&-- topic 6: undefined values~%")
+(show '(model-choice 0 "the Cell gives 0"))
+(format t "undefined ~D~%" *undefined*)
+
 (defun nrm-dump (cpu)
   (format t "gpr ~{~8,'0X~^ ~}~%" (coerce (nrm-gpr cpu) 'list))
   (format t "wide ~{~16,'0X~^ ~}~%" (coerce (nrm-wide cpu) 'list))
@@ -80,5 +84,5 @@
                (setf (nrm-exc cpu) 0))
              (with-isa (nrm) (step-end))
              (incf steps))
-    (format t "steps ~D pc ~D~%" steps (nrm-pc cpu)))
+    (format t "steps ~D pc ~D undefined ~D~%" steps (nrm-pc cpu) *undefined*))
   (nrm-dump cpu))

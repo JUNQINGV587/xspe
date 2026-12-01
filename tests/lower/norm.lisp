@@ -75,6 +75,8 @@
       (host-write-dec steps)
       (host-write-string " pc ")
       (host-write-dec (nrm-pc cpu))
+      (host-write-string " undefined ")
+      (host-write-dec *undefined*)
       (host-newline))
     (nrm-print cpu)))
 

@@ -93,7 +93,14 @@
         (nrm-enc 'jal :rd 6 :target (+ base 12))    ; r6 <- base+11
         (nrm-enc 'addi :rd 3 :imm 10)               ; slot: runs
         (nrm-enc 'addi :rd 3 :imm 50)               ; jumped over
-        (nrm-enc 'sync)))
+        (nrm-enc 'sync)
+        ;; topic 6
+        (nrm-enc 'undv)                             ; V undefined: the reference writes 0
+        (nrm-enc 'mch :rd 7)))
+
+;;; topic 6: an undefined flag, and a value the model chooses
+(definsn nrm undv "1011 000000000000" (set-reg-field flags v (undefined 1)))
+(definsn nrm mch "1011 rd:3 000000001" (set-reg gpr rd (model-choice 7 "this test's model gives 7")))
 
 ;;; topic 2: flags as registers
 (definsn nrm adds "0100 rd:3 ra:3 rb:3 000"
