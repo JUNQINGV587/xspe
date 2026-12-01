@@ -1,0 +1,7 @@
+status 0
+packets 28 draws 2 (last 36 indexed 1, instances 2, index base 300000 type 1) dispatches 1 (4 2 1)
+unknown 1 waits failed 1 eop 2 irq 1 (pending 1) events 1 last op 9C
+regs: CB_COLOR0_BASE 12345 PITCH 1F PGM_LO_VS ABCDE0 PRIM 4 IA_MULTI 7 8 CB_TARGET_MASK F CB_SHADER_MASK 55
+memory: 11111111 22222222 | B | fill C0C0C0C0 C0C0C0C0 0 | copy 11111111 22222222 | eop F00D | release 200000001 | eos 77
+truncated: status 1
+after CLEAR_STATE: CB_COLOR0_BASE 0 PGM_LO_VS ABCDE0
