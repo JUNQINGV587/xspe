@@ -9,4 +9,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/posix.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/libc.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/math.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/math.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/equeue.lisp)

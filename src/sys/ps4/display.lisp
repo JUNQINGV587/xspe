@@ -1,0 +1,118 @@
+;;;; display.lisp - the PS4's display: the scan-out buffers, flips, vblanks, and showing a buffer.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The display controller scans out one of up to 16 registered buffers in
+;;;; the guest's memory; a flip selects the next. What VideoOut's HLE
+;;;; (src/sys/ps4/hle/videoout.lisp) asks for, an lle build's kernel driver
+;;;; would: this file does not depend on the HLE.
+;;;;
+;;;; A buffer is an address, a pixel format (VideoOut's codes), a tiling
+;;;; (0: the GPU's Display2DThin, tile mode 10; 1: linear), a size and a
+;;;; pitch in pixels. A flip shows it through the presenter: a buffer the
+;;;; GPU rendered on the device would be shown from its image (TODO, with
+;;;; the draw path); otherwise its pixels are read from guest memory,
+;;;; detiled (isa.pm4's tile-offset) and shown as a picture
+;;;; (src/present/picture.lisp).
+;;;;
+;;;; Buffer labels: one u64 per buffer at +display-labels+ (VideoOut's
+;;;; "buffer label address"), 1 while a flip to the buffer is pending and
+;;;; 0 once shown; flips complete at once here, so they read 0. The
+;;;; machine has no real-time display: vblanks are counted per flip.
+;;;;
+;;;; Pixel formats as shadPS4's src/core/libraries/videoout/buffer.h names
+;;;; them [SHADPS4].
+
+(in-package :sys.ps4)
+
+(defconstant +display-labels+ (+ +kdata-base+ #xC0000))
+(defconstant +display-buffers+ 16)
+(defconstant +pf-a8r8g8b8-srgb+ #x80000000)
+(defconstant +pf-a8b8g8r8-srgb+ #x80002200)
+(defconstant +pf-a2r10g10b10+ #x88060000)
+(defconstant +pf-a2r10g10b10-srgb+ #x88000000)
+(defconstant +pf-a2r10g10b10-pq+ #x88740000)
+(defconstant +pf-a16r16g16b16-float+ #xC1060000)
+(defconstant +display-tile-mode+ 10)       ; Display2DThin
+
+(declaim (type (simple-array u32 (16)) *dsp-address* *dsp-format* *dsp-tiling* *dsp-width* *dsp-height* *dsp-pitch*)
+         (type u64 *dsp-flips* *dsp-vblanks* *dsp-flip-arg* *dsp-shown*) (type u32 *dsp-current*))
+(defparameter *dsp-address* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *dsp-format* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *dsp-tiling* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *dsp-width* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *dsp-height* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *dsp-pitch* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *dsp-flips* 0)
+(defparameter *dsp-vblanks* 0)
+(defparameter *dsp-flip-arg* 0)
+(defparameter *dsp-shown* 0)               ; flips shown through the presenter
+(defparameter *dsp-current* #xFFFFFFFF)    ; the buffer on screen, all ones: none
+
+(defun display-register (i address format tiling width height pitch)
+  "register buffer I -> 0, or 1 when I is out of range"
+  (declare (type u32 i address format tiling width height pitch))
+  (if (>= i +display-buffers+)
+      1
+      (progn
+        (setf (aref *dsp-address* i) address (aref *dsp-format* i) format (aref *dsp-tiling* i) tiling
+              (aref *dsp-width* i) width (aref *dsp-height* i) height (aref *dsp-pitch* i) pitch)
+        (mem-write 64 (+ +display-labels+ (* 8 i)) 0 :le)
+        0)))
+
+(defun display-rgba (format w)
+  "a pixel word of FORMAT as R G B A bytes, R lowest"
+  (declare (type u32 format w))
+  (cond ((= format +pf-a8b8g8r8-srgb+) w)
+        ((or (= format +pf-a2r10g10b10+) (= format +pf-a2r10g10b10-srgb+) (= format +pf-a2r10g10b10-pq+))
+         (logior (ldb (byte 8 22) w) (ash (ldb (byte 8 12) w) 8) (ash (ldb (byte 8 2) w) 16)
+                 (ash (* 85 (ldb (byte 2 30) w)) 24)))
+        (t (logior (ldb (byte 8 16) w) (logand w #xFF00FF00) (ash (ldb (byte 8 0) w) 16)))))  ; A8R8G8B8
+
+(defun half-unorm8 (h)
+  "an IEEE half in [0, 1] as a byte"
+  (declare (type u32 h))
+  (let ((f (bits16-f32 h)))
+    (cond ((not (> f 0.0)) 0) ((>= f 1.0) 255) (t (floor (+ (* f 255.0) 0.5))))))
+
+(defun display-show (i)
+  "show buffer I through the presenter -> 1, or 0 when nothing was shown"
+  (declare (type u32 i))
+  (when (>= i +display-buffers+) (present:present-show-black) (return-from display-show 0))
+  (let* ((w (aref *dsp-width* i)) (h (aref *dsp-height* i)) (base (aref *dsp-address* i))
+         (format (aref *dsp-format* i)) (wide (= format +pf-a16r16g16b16-float+))
+         (bits (if wide 64 32)) (tiled (= (aref *dsp-tiling* i) 0))
+         (pitch (if tiled
+                    (let ((a (tile-pitch-align +display-tile-mode+ bits)))
+                      (* a (ceiling (max (aref *dsp-pitch* i) w) a)))
+                    (max (aref *dsp-pitch* i) w)))
+         (height (if tiled
+                     (let ((a (tile-height-align +display-tile-mode+ bits))) (* a (ceiling h a)))
+                     h)))
+    (declare (type u32 w h base format bits pitch height))
+    (when (or (= base 0) (= (present:present-picture w h) 0))
+      (return-from display-show 0))
+    (dotimes (y h)
+      (dotimes (x w)
+        (let ((at (wrap 32 (+ base (if tiled
+                                       (tile-offset +display-tile-mode+ bits x y pitch height)
+                                       (* (floor bits 8) (+ x (* y pitch))))))))
+          (present:present-picture-put
+           (+ x (* y w))
+           (if wide
+               (let ((q (mem-read 64 at :le)))
+                 (logior (half-unorm8 (ldb (byte 16 0) q)) (ash (half-unorm8 (ldb (byte 16 16) q)) 8)
+                         (ash (half-unorm8 (ldb (byte 16 32) q)) 16) #xFF000000))
+               (display-rgba format (mem-read 32 at :le)))))))
+    (present:present-show)
+    (setq *dsp-shown* (+ *dsp-shown* 1))
+    1))
+
+(defun display-flip (i arg)
+  "flip to buffer I (all ones: blank) with the flip argument ARG; the buffer is shown at once"
+  (declare (type u32 i) (type u64 arg))
+  (setq *dsp-flips* (+ *dsp-flips* 1) *dsp-vblanks* (+ *dsp-vblanks* 1) *dsp-flip-arg* arg *dsp-current* i)
+  (say 2 "display: flip " (udec *dsp-flips*) " buffer " (hex i 1))
+  (display-show i)
+  (when (< i +display-buffers+)
+    (mem-write 64 (+ +display-labels+ (* 8 i)) 0 :le))
+  nil)

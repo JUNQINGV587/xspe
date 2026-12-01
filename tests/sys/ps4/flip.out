@@ -1,0 +1,14 @@
+submit 0
+flips 1
+shown 1
+clear (5,5) 204080FF
+red (20,10) FF0000FF
+red (47,23) FF0000FF
+clear (48,23) 204080FF
+green (130,70) 00FF00FF
+green (191,127) 00FF00FF
+blue (255,0) 0000FFFF
+clear (200,100) 204080FF
+shown 2
+linear (0,0) 000000FF
+linear (200,100) C86400FF

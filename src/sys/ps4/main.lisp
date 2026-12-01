@@ -47,6 +47,8 @@
     (say 0 "cpu: at " (hex (isa.x86:x86-rip *cpu*) 8))
     (say-trail))
   (say 0 "run: instructions " (udec *cpu-insns*) ", hle todo calls " (udec *hle-todo-calls*)
-       ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms"))
+       ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms")
+  (say 0 "gpu: submits " (udec *gpu-submits*) ", packets " (udec (isa.pm4:lvp-packets isa.pm4:*lvp*))
+       ", draws " (udec (isa.pm4:lvp-draws isa.pm4:*lvp*)) ", flips " (udec *dsp-flips*) ", shown " (udec *dsp-shown*)))
 
 (define-machine-entry)
