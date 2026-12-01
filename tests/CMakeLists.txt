@@ -202,6 +202,8 @@ xspe_lower_test(case ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 xspe_lower_test(recurse ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/recurse.lisp)
 xspe_lower_test(condmod ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/condmod.lisp)
 xspe_lower_test(wideconst ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideconst.lisp)
+# 256-bit values of the run time (<prefix>_u256)
+xspe_lower_test(wide256 ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wide256.lisp)
 # ASH of negative values by run-time counts; one whose result needs more
 # than 128 bits must still trap
 xspe_lower_test(ashneg ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashneg.lisp)

@@ -16,11 +16,16 @@
 
 (defmacro wrap (n x) `(ldb (byte ,n 0) ,x))
 
-;; the low n bits of x read as a two's complement signed integer
+;; the low n bits of x read as a two's complement signed integer (past 128
+;; bits as the complement of the complement's field: v - 2^n would need a
+;; constant of n + 1 bits, more than a run-time value of 256 bits holds)
 (defmacro sext (n x)
   (let ((v (gensym "V")))
     `(let ((,v (ldb (byte ,n 0) ,x)))
-       (the (signed-byte ,n) (if (logbitp ,(1- n) ,v) (- ,v ,(ash 1 n)) ,v)))))
+       (the (signed-byte ,n)
+            (if (logbitp ,(1- n) ,v)
+                ,(if (> n 128) `(lognot (logxor ,v ,(1- (ash 1 n)))) `(- ,v ,(ash 1 n)))
+                ,v)))))
 
 ;; bits [pos, pos+width) of x, LSB-0
 (defmacro bit-field (x pos width) `(ldb (byte ,width ,pos) ,x))

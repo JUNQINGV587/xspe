@@ -52,19 +52,30 @@ package `CORE` (or `CL-USER`).
   `(signed-byte N)`.
 * Up to 64 bits a value is a C integer. From 65 to 128 bits (either sign) it
   is a `kit_u128` (`<prefix>_u128`), two's complement for signed types. That covers v128
-  registers, `(+ u64 u64)`, 64x64 products and soft-float mantissas.
+  registers, `(+ u64 u64)`, 64x64 products and soft-float mantissas. From
+  129 to 256 bits it is a `kit_u256` (two 128-bit halves): ymm registers,
+  128x128 products, the signed 128-bit values of a 64-bit division. The
+  helpers of the two wide classes are twins (`add128`, `add256`, ...).
 * Under `(ldb (byte N P) ...)`, `(logand MASK ...)`, `wrap` and
   `(the (unsigned-byte N) ...)`, the operands of `+ - * logand logior logxor
-  lognot ash` are computed modulo 2^N, in 64 or 128 bits.
-* An exact result whose inferred width exceeds 128 bits is computed with
-  checked 128-bit operations. Narrowing a value into a smaller variable,
-  slot or parameter is checked too. Checks trap only on a real overflow,
-  where a safe CL signals an error; `CTIL_UNCHECKED` removes them.
+  lognot ash` are computed modulo 2^N, in 64, 128 or 256 bits.
+* An exact result whose inferred width exceeds its operands' class (128
+  bits, or 256 when an operand is 256-bit) is computed with checked
+  operations of that class: `(+ u128 u128)` stays checked 128-bit
+  arithmetic, and `(wrap 256 (* a b))` is how a 256-bit product of
+  narrower values is asked for. A join of values of at most 128 bits stays
+  within 128. Narrowing a value into a smaller variable, slot or parameter
+  is checked too. Checks trap only on a real overflow, where a safe CL
+  signals an error; `CTIL_UNCHECKED` removes them.
 * `(the (signed-byte N) x)` and `(the (unsigned-byte N) x)` are trusted, as
   SBCL trusts them at safety 0. This is how `sext` stays cheap.
 * Shifts by a run-time count whose type is small (a 5-bit field, say) get
   a bounded result width. `ldb`/`dpb` accept run-time positions and sizes,
-  checked to stay within 64 or 128 bits.
+  checked to stay within 64, 128 or 256 bits.
+* Constants up to 256 bits have a run-time value (`kit_mk256`); a constant
+  expression whose steps are wider is folded. CORE's `sext` of more than
+  128 bits complements the complement's field instead of subtracting
+  2^n, a constant of n + 1 bits.
 
 ### Floats
 
