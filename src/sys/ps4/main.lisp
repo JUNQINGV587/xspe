@@ -1,0 +1,38 @@
+;;;; main.lisp - the PS4 as a program: load a game's eboot.bin and its modules, run it, show its frames.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The PS4's part of the emulator binary of XSPE_MACHINE=ps4 (docs/run.md,
+;;;; "The PS4"); the shared options, the run loop and the summary's frame
+;;;; are the run interface's (src/run/machine.lisp). IMAGE is a game's
+;;;; directory (holding eboot.bin, sce_module/, sce_sys/) or an eboot.bin.
+
+(defpackage :sys.ps4.main
+  (:use :cl :core :lib :sys.orbis :sys.ps4 :run))
+
+(in-package :sys.ps4.main)
+
+(define-machine-options "IMAGE: a PS4 game's directory (eboot.bin, sce_module/), or its eboot.bin")
+
+(define-state :packages (:sys.orbis :sys.ps4))
+
+(defun apply-options ()
+  (setq *fmt-verbose* (min *opt-log* 3)))
+
+;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
+
+(defun machine-size () (+ 1280 (* 65536 720)))
+(defun machine-loaded () (apply-options) nil)
+
+(defun machine-boot ()
+  (apply-options)
+  (stage-reset)
+  (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
+    (if (<= n 0)
+        fmt-e-io
+        (progn (say 1 "ps4: image " (text p n)) fmt-e-unsupported))))
+
+(defun machine-run (until)
+  (declare (type u64 until) (ignorable until))
+  +run-exit+)
+
+(define-machine-entry)

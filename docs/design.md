@@ -166,6 +166,8 @@ src/sys/ps1       the PlayStation: memory map, clock and interrupts, timers, DMA
 src/sys/ps1/bios  its BIOS, high-level emulated: the A/B/C tables, kernel, events, threads, boot
 src/sys/ps2       the PlayStation 2: the EE's bus and devices (DMAC, INTC, timers, GIF, VIF), the EE
                   kernel and the IOP's modules as HLE, the loader, main.lisp (docs/run.md, "The PS2")
+src/sys/orbis     the Orbis OS family (PS4, PS5): SELF/ELF and PRX loading, NIDs, the kernel HLE they share
+src/sys/ps4       the PlayStation 4: params.lisp (its constants for sys/orbis), its libraries, main.lisp
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue

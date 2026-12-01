@@ -338,6 +338,21 @@ code is never translated or copied. Cite the file and the commit.
   infrastructure"; `CC_STATUS`, `NOTICE_UPDATE_CC` and friends deleted and
   poisoned. docs/norm.md, topic 2.
 
+- **[SHADPS4]** The shadPS4 project, https://github.com/shadps4-emu/shadPS4,
+  commit `8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1` (2026-11-29),
+  GPL-2.0-or-later. A reference for facts and behaviour only, as [RPCS3] is
+  for the PS3: no code is translated from it. Used for: the SELF header
+  and segment table, the PS4 ELF extensions (program header and dynamic
+  tags, `src/core/loader/elf.h`), module loading, NID strings and the
+  library/module ids of imported symbols (`src/core/module.cpp`), the
+  relocations the linker applies (`src/core/linker.cpp`); the libraries'
+  NIDs, arguments and results (`src/core/libraries/`); the Liverpool's
+  PM4 packets and registers (`src/video_core/amdgpu/`). Each use names
+  its file (src/sys/orbis, src/sys/ps4).
+- **[ANYPS5]** The AnyPS5 project, commit
+  `189134728476d32ed72f674ff0b382446680982e` (2026-12-02), GPL-2.0-only.
+  A reference for facts only: the PS5's PRX library declarations and RDNA
+  notes, for the seams the PS5 machine will use.
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc
