@@ -1961,6 +1961,34 @@
           (setq dest temp)))
     (setq pf (even-parity 8 (wrap 64 comparison)) zf (b2i (= (wrap 64 comparison) 0)) sf (bit-at (wrap 64 comparison) 63))))
 
+(defx86 cmpxchg8b.m64 "0F C7 /1"
+  ((dest :rm mem 64 :rw :mem 64))
+  (:asm "CMPXCHG8B m64") (:page "CMPXCHG8B/CMPXCHG16B") (:opsize 32)
+  (let ((temp64 0))
+    (setq temp64 dest)
+    (if (= (logior (ash (wrap 32 rdx) 32) (wrap 32 rax)) temp64)
+        (progn
+          (setq zf 1)
+          (setq dest (logior (ash (wrap 32 rcx) 32) (wrap 32 rbx))))
+        (progn
+          (setq zf 0)
+          (psetq rax (wrap 32 temp64) rdx (wrap 32 (ash temp64 -32)))
+          (setq dest temp64)))))
+
+(defx86 cmpxchg16b.m128 "REX.W + 0F C7 /1"
+  ((dest :rm mem 128 :rw :mem 128))
+  (:asm "CMPXCHG16B m128") (:page "CMPXCHG8B/CMPXCHG16B") (:opsize 64)
+  (let ((temp128 0))
+    (setq temp128 dest)
+    (if (= (logior (ash rdx 64) rax) temp128)
+        (progn
+          (setq zf 1)
+          (setq dest (logior (ash rcx 64) rbx)))
+        (progn
+          (setq zf 0)
+          (psetq rax (wrap 64 temp128) rdx (wrap 64 (ash temp128 -64)))
+          (setq dest temp128)))))
+
 (defx86 cpuid "0F A2"
   ()
   (:asm "CPUID") (:page "CPUID") (:opsize 32)
@@ -7967,4 +7995,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 867 forms: 687 with semantics, 180 unread
+;;; 869 forms: 689 with semantics, 180 unread

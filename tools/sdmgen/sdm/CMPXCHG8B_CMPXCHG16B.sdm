@@ -1,0 +1,33 @@
+# CMPXCHG8B/CMPXCHG16B—Compare and Exchange Bytes -- override
+# S-7: pdftotext runs the table's two rows into one, losing CMPXCHG8B's and the instruction column: the rows each
+# their own, as the table prints them.
+# Erratum L-45: the Operation's two parts are chosen by prose ('IF (64-Bit Mode and OperandSize = 64)'). Here each
+# form's part under 'FORM <its Lisp name>'.
+@opcodes
+0F C7 /1 | CMPXCHG8B m64 | M | Valid | Valid | Compare EDX:EAX with m64. If equal, set ZF and load ECX:EBX into m64. Else, clear ZF and load m64 into EDX:EAX.
+REX.W + 0F C7 /1 | CMPXCHG16B m128 | M | Valid | N.E. | Compare RDX:RAX with m128. If equal, set ZF and load RCX:RBX into m128. Else, clear ZF and load m128 into RDX:RAX.
+@encoding
+M | ModRM:r/m (r, w) | N/A | N/A | N/A
+@operation
+FORM cmpxchg16b.m128
+TEMP128 := DEST
+IF (RDX:RAX = TEMP128)
+     THEN
+         ZF := 1;
+         DEST := RCX:RBX;
+     ELSE
+         ZF := 0;
+         RDX:RAX := TEMP128;
+         DEST := TEMP128;
+FI;
+FORM cmpxchg8b.m64
+TEMP64 := DEST;
+IF (EDX:EAX = TEMP64)
+     THEN
+         ZF := 1;
+         DEST := ECX:EBX;
+     ELSE
+         ZF := 0;
+         EDX:EAX := TEMP64;
+         DEST := TEMP64;
+FI;

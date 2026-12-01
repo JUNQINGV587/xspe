@@ -1148,27 +1148,27 @@
 (defx86 pextrb.reg/m8.xmm.imm8 "66 0F 3A 14 /r ib"
   ((dest :rm gpr 32 :w :mem 8) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "PEXTRB reg/m8, xmm2, imm8") (:page "PEXTRB/PEXTRD/PEXTRQ") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the name PEXTRB"))
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 4 src2) 8))) 255))))
 
 (defx86 pextrd.r/m32.xmm.imm8 "66 0F 3A 16 /r ib"
   ((dest :rm gpr 32 :w :mem 32) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "PEXTRD r/m32, xmm2, imm8") (:page "PEXTRB/PEXTRD/PEXTRQ") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the name PEXTRB"))
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 2 src2) 32))) 4294967295))))
 
 (defx86 pextrq.r/m64.xmm.imm8 "66 REX.W 0F 3A 16 /r ib"
   ((dest :rm gpr 64 :w :mem 64) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "PEXTRQ r/m64, xmm2, imm8") (:page "PEXTRB/PEXTRD/PEXTRQ") (:opsize 64) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the name PEXTRB"))
+  (setq dest (wrap 64 (logand (ash src1 (- (* (bit-at src2 0) 64))) 18446744073709551615))))
 
 (defx86 pextrw.reg.xmm.imm8 "66 0F C5 /r ib"
   ((dest :reg gpr 32 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "PEXTRW reg, xmm, imm8") (:page "PEXTRW") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 3 src2) 16))) 65535))))
 
 (defx86 pextrw.reg/m16.xmm.imm8 "66 0F 3A 15 /r ib"
   ((dest :rm gpr 32 :w :mem 16) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "PEXTRW reg/m16, xmm, imm8") (:page "PEXTRW") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "two Operation sections for this form"))
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 3 src2) 16))) 65535))))
 
 (defx86 phaddsw.xmm.xmm/m128 "66 0F 38 03 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -1208,22 +1208,22 @@
 (defx86 pinsrb.xmm.r32/m8.imm8 "66 0F 3A 20 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm gpr 32 :r :mem 8) (src2 :imm imm 8 :r))
   (:asm "PINSRB xmm1, r32/m8, imm8") (:page "PINSRB/PINSRD/PINSRQ") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the name PINSRB"))
+  (setq dest (dpb (wrap 8 src1) (byte 8 (* 8 (wrap 4 src2))) dest)))
 
 (defx86 pinsrd.xmm.r/m32.imm8 "66 0F 3A 22 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm gpr 32 :r :mem 32) (src2 :imm imm 8 :r))
   (:asm "PINSRD xmm1, r/m32, imm8") (:page "PINSRB/PINSRD/PINSRQ") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the name PINSRB"))
+  (setq dest (dpb src1 (byte 32 (* 32 (wrap 2 src2))) dest)))
 
 (defx86 pinsrq.xmm.r/m64.imm8 "66 REX.W 0F 3A 22 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm gpr 64 :r :mem 64) (src2 :imm imm 8 :r))
   (:asm "PINSRQ xmm1, r/m64, imm8") (:page "PINSRB/PINSRD/PINSRQ") (:opsize 64) (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the name PINSRB"))
+  (setq dest (dpb src1 (byte 64 (* 64 (bit-at src2 0))) dest)))
 
 (defx86 pinsrw.xmm.r32/m16.imm8 "66 0F C4 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm gpr 32 :r :mem 16) (src2 :imm imm 8 :r))
   (:asm "PINSRW xmm, r32/m16, imm8") (:page "PINSRW") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "a statement: VPINSRW dest , src1 , src2 , imm8 ( AVX / AVX512 )"))
+  (setq dest (dpb (wrap 16 src1) (byte 16 (* 16 (wrap 3 src2))) dest)))
 
 (defx86 pmaddubsw.xmm.xmm/m128 "66 0F 38 04 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -2207,4 +2207,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 190 with semantics, 89 unread
+;;; 279 forms: 199 with semantics, 80 unread

@@ -2285,10 +2285,30 @@
         (setq k (+ k 1)))
       (setq m (+ m 1)))))
 
+(defx86 vpextrb.reg/m8.xmm.imm8 "VEX.128.66.0F3A.W0 14 /r ib"
+  ((dest :rm gpr 32 :w :mem 8) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
+  (:asm "VPEXTRB reg/m8, xmm2, imm8") (:page "PEXTRB/PEXTRD/PEXTRQ") (:opsize 32) (:vlen 128) (:cpuid :avx)
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 4 src2) 8))) 255))))
+
+(defx86 vpextrd.r32/m32.xmm.imm8 "VEX.128.66.0F3A.W0 16 /r ib"
+  ((dest :rm gpr 32 :w :mem 32) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
+  (:asm "VPEXTRD r32/m32, xmm2, imm8") (:page "PEXTRB/PEXTRD/PEXTRQ") (:opsize 32) (:vlen 128) (:cpuid :avx)
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 2 src2) 32))) 4294967295))))
+
+(defx86 vpextrq.r64/m64.xmm.imm8 "VEX.128.66.0F3A.W1 16 /r ib"
+  ((dest :rm gpr 64 :w :mem 64) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
+  (:asm "VPEXTRQ r64/m64, xmm2, imm8") (:page "PEXTRB/PEXTRD/PEXTRQ") (:opsize 64) (:vlen 128) (:cpuid :avx)
+  (setq dest (wrap 64 (logand (ash src1 (- (* (bit-at src2 0) 64))) 18446744073709551615))))
+
+(defx86 vpextrw.reg.xmm.imm8 "VEX.128.66.0F.W0 C5 /r ib"
+  ((dest :reg gpr 32 :w) (src1 :rm vec 128 :r) (src2 :imm imm 8 :r))
+  (:asm "VPEXTRW reg, xmm1, imm8") (:page "PEXTRW") (:opsize 32) (:vlen 128) (:cpuid :avx)
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 3 src2) 16))) 65535))))
+
 (defx86 vpextrw.reg/m16.xmm.imm8 "VEX.128.66.0F3A.W0 15 /r ib"
   ((dest :rm gpr 32 :w :mem 16) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VPEXTRW reg/m16, xmm2, imm8") (:page "PEXTRW") (:opsize 32) (:vlen 128) (:cpuid :avx)
-  (:unread "two Operation sections for this form"))
+  (setq dest (wrap 32 (logand (ash src1 (- (* (wrap 3 src2) 16))) 65535))))
 
 (defx86 vphaddsw.xmm.xmm.xmm/m128 "VEX.128.66.0F38.WIG 03 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -2418,6 +2438,30 @@
   (setq dest (dpb (- (bit-field src1 192 32) (bit-field src1 224 32)) (byte 32 160) dest))
   (setq dest (dpb (- (bit-field src2 128 32) (bit-field src2 160 32)) (byte 32 192) dest))
   (setq dest (dpb (- (bit-field src2 192 32) (bit-field src2 224 32)) (byte 32 224) dest)))
+
+(defx86 vpinsrb.xmm.xmm.r32/m8.imm8 "VEX.128.66.0F3A.W0 20 /r ib"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r :mem 8) (src3 :imm imm 8 :r))
+  (:asm "VPINSRB xmm1, xmm2, r32/m8, imm8") (:page "PINSRB/PINSRD/PINSRQ") (:opsize 32) (:vlen 128) (:cpuid :avx)
+  (setq dest (dpb src1 (byte 128 0) dest))
+  (setq dest (dpb (wrap 8 src2) (byte 8 (* 8 (wrap 4 src3))) dest)))
+
+(defx86 vpinsrd.xmm.xmm.r/m32.imm8 "VEX.128.66.0F3A.W0 22 /r ib"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r :mem 32) (src3 :imm imm 8 :r))
+  (:asm "VPINSRD xmm1, xmm2, r/m32, imm8") (:page "PINSRB/PINSRD/PINSRQ") (:opsize 32) (:vlen 128) (:cpuid :avx)
+  (setq dest (dpb src1 (byte 128 0) dest))
+  (setq dest (dpb src2 (byte 32 (* 32 (wrap 2 src3))) dest)))
+
+(defx86 vpinsrq.xmm.xmm.r/m64.imm8 "VEX.128.66.0F3A.W1 22 /r ib"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 64 :r :mem 64) (src3 :imm imm 8 :r))
+  (:asm "VPINSRQ xmm1, xmm2, r/m64, imm8") (:page "PINSRB/PINSRD/PINSRQ") (:opsize 64) (:vlen 128) (:cpuid :avx)
+  (setq dest (dpb src1 (byte 128 0) dest))
+  (setq dest (dpb src2 (byte 64 (* 64 (bit-at src3 0))) dest)))
+
+(defx86 vpinsrw.xmm.xmm.r32/m16.imm8 "VEX.128.66.0F.W0 C4 /r ib"
+  ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm gpr 32 :r :mem 16) (src3 :imm imm 8 :r))
+  (:asm "VPINSRW xmm1, xmm2, r32/m16, imm8") (:page "PINSRW") (:opsize 32) (:vlen 128) (:cpuid :avx)
+  (setq dest (dpb src1 (byte 128 0) dest))
+  (setq dest (dpb (wrap 16 src2) (byte 16 (* 16 (wrap 3 src3))) dest)))
 
 (defx86 vpmaddubsw.xmm.xmm.xmm/m128 "VEX.128.66.0F38.WIG 04 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -6108,4 +6152,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 671 forms: 479 with semantics, 192 unread
+;;; 679 forms: 488 with semantics, 191 unread

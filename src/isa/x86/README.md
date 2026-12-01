@@ -222,6 +222,8 @@ L-*n* found here.
 | L-41 | VMOVHPD, VMOVLPD, VMOVHLPS, VPSLLDQ, VPSRLDQ, ... | sections headed `(VEX.128 & EVEX Encoded ...)` | VEX sections (the VEX forms took the legacy ones: VPSLLDQ/VPSRLDQ shifted DEST, not SRC1) | `lisp.c` |
 | L-42 | VMOVD, VMOVQ, VCVTPD2PS, VCVTTPD2DQ (VEX.128) | `DEST[MAXVL-1:64] := 0`: the zeroing starts inside the xmm register, and every MAXVL store was left to the write-back (which zeroes above 128 only) | an xmm destination's `DEST[127:k] := 0` | `lisp.c` |
 | L-43 | MOVDQA, MOVDQU, VMOVDQA, VMOVDQU | (pdftotext) their pages' headings lost: their rows run into MOVDQ2Q's table and take its `DEST := SRC[63:0]` (64 bits moved) | each form's section from its page | `MOVDQ2Q.sdm` |
+| L-44 | PEXTRB/D/Q/W, PINSRB/D/Q/W and their VEX forms | one CASE over the mnemonics, destinations chosen in prose (`IF (DEST = Mem8)`), sections headed in prose or by statements, `write_b_element` (no page defines it); (pdftotext) rows run together | each form's section, an element store for the inserts | `PEXTRB_PEXTRD_PEXTRQ.sdm`, `PEXTRW.sdm`, `PINSRB_PINSRD_PINSRQ.sdm`, `PINSRW.sdm` |
+| L-45 | CMPXCHG8B, CMPXCHG16B | (pdftotext) the two rows in one, the instruction column lost; parts chosen in prose (`IF (64-Bit Mode and OperandSize = 64)`) | a row and a section each | `CMPXCHG8B_CMPXCHG16B.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

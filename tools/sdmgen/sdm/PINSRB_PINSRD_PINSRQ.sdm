@@ -1,8 +1,33 @@
 # PINSRB/PINSRD/PINSRQ—Insert Byte/Dword/Qword -- override
 # S-7: pdftotext runs the rows of PINSRD, PINSRQ and VPINSRB into one (their cells share a line of the table): the
-# rows of the legacy forms each its own, as the table prints them; the VEX and EVEX forms, which the back end
-# doesn't encode, left out.
+# rows of the legacy and VEX forms each its own, as the table prints them; the EVEX forms left out.
+# Erratum L-44: the legacy Operation is one CASE over the mnemonics; the VEX sections call write_b_element and its
+# kin, which no page defines (the element SEL of SRC1 replaced by SRC2's low bits). Here each form's section under
+# 'FORM <its Lisp name>': the element at the immediate's index written (the CASE's MASK and TEMP, whose NOT the
+# notation gives no width, as an element store).
 @opcodes
 66 0F 3A 20 /r ib | PINSRB xmm1, r32/m8, imm8 | A | Valid | Valid | SSE4_1 | Insert a byte integer value from r32/m8 into xmm1 at the destination element in xmm1 specified by imm8.
 66 0F 3A 22 /r ib | PINSRD xmm1, r/m32, imm8 | A | Valid | Valid | SSE4_1 | Insert a dword integer value from r/m32 into the xmm1 at the destination element specified by imm8.
 66 REX.W 0F 3A 22 /r ib | PINSRQ xmm1, r/m64, imm8 | A | Valid | N.E. | SSE4_1 | Insert a qword integer value from r/m64 into the xmm1 at the destination element specified by imm8.
+VEX.128.66.0F3A.W0 20 /r ib | VPINSRB xmm1, xmm2, r32/m8, imm8 | B | Valid | Valid | AVX | Merge a byte integer value from r32/m8 and rest from xmm2 into xmm1 at the byte offset in imm8.
+VEX.128.66.0F3A.W0 22 /r ib | VPINSRD xmm1, xmm2, r/m32, imm8 | B | Valid | Valid | AVX | Insert a dword integer value from r32/m32 and rest from xmm2 into xmm1 at the dword offset in imm8.
+VEX.128.66.0F3A.W1 22 /r ib | VPINSRQ xmm1, xmm2, r/m64, imm8 | B | Valid | N.E. | AVX | Insert a qword integer value from r64/m64 and rest from xmm2 into xmm1 at the qword offset in imm8.
+@encoding
+A | N/A | ModRM:reg (w) | ModRM:r/m (r) | imm8 | N/A
+B | N/A | ModRM:reg (w) | VEX.vvvv (r) | ModRM:r/m (r) | imm8
+@operation
+FORM pinsrb.xmm.r32/m8.imm8
+DEST.byte[SRC2[3:0]] := SRC1[7:0];
+FORM pinsrd.xmm.r/m32.imm8
+DEST.dword[SRC2[1:0]] := SRC1[31:0];
+FORM pinsrq.xmm.r/m64.imm8
+DEST.qword[SRC2[0]] := SRC1[63:0];
+FORM vpinsrb.xmm.xmm.r32/m8.imm8
+DEST[127:0] := SRC1[127:0];
+DEST.byte[SRC3[3:0]] := SRC2[7:0];
+FORM vpinsrd.xmm.xmm.r/m32.imm8
+DEST[127:0] := SRC1[127:0];
+DEST.dword[SRC3[1:0]] := SRC2[31:0];
+FORM vpinsrq.xmm.xmm.r/m64.imm8
+DEST[127:0] := SRC1[127:0];
+DEST.qword[SRC3[0]] := SRC2[63:0];

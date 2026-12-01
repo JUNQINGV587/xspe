@@ -1,7 +1,29 @@
 # PEXTRB/PEXTRD/PEXTRQ—Extract Byte/Dword/Qword -- override
-# S-7: pdftotext runs the rows of PEXTRQ and VPEXTRB into one: the legacy forms' rows each its own, the VEX and EVEX
-# forms left out.
+# S-7: pdftotext runs the rows of PEXTRQ and VPEXTRB into one: the legacy and VEX forms' rows each its own, as the
+# table prints them; the EVEX forms left out.
+# Erratum L-44: the legacy forms' Operation is one CASE over the mnemonics (PEXTRB: ..., EASC:) with a destination
+# 'Mem8', 'R64', 'r32' by prose ('IF (64-Bit Mode and 64-bit register selected)'); the VEX sections are headed in
+# prose ('VPEXTRTD/VPEXTRQ', 'VPEXTRB ( dest=m8)'). Here each form's section under 'FORM <its Lisp name>', as those
+# write it: the element at the immediate's index, zero-extended to a register (the write-back's).
 @opcodes
 66 0F 3A 14 /r ib | PEXTRB reg/m8, xmm2, imm8 | A | Valid | Valid | SSE4_1 | Extract a byte integer value from xmm2 at the source byte offset specified by imm8 into reg or m8.
 66 0F 3A 16 /r ib | PEXTRD r/m32, xmm2, imm8 | A | Valid | Valid | SSE4_1 | Extract a dword integer value from xmm2 at the source dword offset specified by imm8 into r/m32.
 66 REX.W 0F 3A 16 /r ib | PEXTRQ r/m64, xmm2, imm8 | A | Valid | N.E. | SSE4_1 | Extract a qword integer value from xmm2 at the source qword offset specified by imm8 into r/m64.
+VEX.128.66.0F3A.W0 14 /r ib | VPEXTRB reg/m8, xmm2, imm8 | A | Valid | Valid | AVX | Extract a byte integer value from xmm2 at the source byte offset specified by imm8 into reg or m8.
+VEX.128.66.0F3A.W0 16 /r ib | VPEXTRD r32/m32, xmm2, imm8 | A | Valid | Valid | AVX | Extract a dword integer value from xmm2 at the source dword offset specified by imm8 into r32/m32.
+VEX.128.66.0F3A.W1 16 /r ib | VPEXTRQ r64/m64, xmm2, imm8 | A | Valid | N.E. | AVX | Extract a qword integer value from xmm2 at the source dword offset specified by imm8 into r64/m64.
+@encoding
+A | N/A | ModRM:r/m (w) | ModRM:reg (r) | imm8 | N/A
+@operation
+FORM pextrb.reg/m8.xmm.imm8
+DEST := (SRC1 >> (SRC2[3:0] * 8)) AND FFH;
+FORM pextrd.r/m32.xmm.imm8
+DEST := (SRC1 >> (SRC2[1:0] * 32)) AND FFFFFFFFH;
+FORM pextrq.r/m64.xmm.imm8
+DEST := (SRC1 >> (SRC2[0] * 64)) AND FFFFFFFFFFFFFFFFH;
+FORM vpextrb.reg/m8.xmm.imm8
+DEST := (SRC1 >> (SRC2[3:0] * 8)) AND FFH;
+FORM vpextrd.r32/m32.xmm.imm8
+DEST := (SRC1 >> (SRC2[1:0] * 32)) AND FFFFFFFFH;
+FORM vpextrq.r64/m64.xmm.imm8
+DEST := (SRC1 >> (SRC2[0] * 64)) AND FFFFFFFFFFFFFFFFH;
