@@ -8,14 +8,14 @@
 ;;;; "Plan").
 
 (defpackage :sys.ps5.main
-  (:use :cl :core :lib :sys.ps5 :run))
+  (:use :cl :core :lib :sys.orbis :sys.ps5 :run))
 
 (in-package :sys.ps5.main)
 
 (define-machine-options "IMAGE: a PS5 executable (an ELF or a SELF, eboot.bin)")
 
 ;; the machine's state, for save states
-(define-state :packages (:sys.ps5))
+(define-state :packages (:sys.orbis :sys.ps5))
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 2)))
@@ -50,6 +50,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
-  (say 0 "run: instructions " (udec *ps5-insns*) ", frames " (udec *ps5-frames*)))
+  (say 0 "run: instructions " (udec *ps5-insns*) ", frames " (udec *ps5-frames*)
+       ", todo calls " (udec *ps5-hle-todo*)))
 
 (define-machine-entry)

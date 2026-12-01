@@ -14,6 +14,14 @@ cmake -S . -B build-ps5 -DXSPE_MACHINE=ps5 && cmake --build build-ps5 --target k
 build-ps5/kit --no-gpu eboot.bin
 ```
 
+| File | What |
+|---|---|
+| `machine.cmake`, `files.cmake` | the guests (`x86`, `rdna`), interpreted; the Orbis area first (`XSPE_MACHINE_BASE sys/orbis`) with this machine's `params.lisp` (`XSPE_ORBIS_PARAMS`) |
+| `params.lisp` | the PS5's constants of the shared area (in `SYS.ORBIS`): the SELF magic and version, the address layout |
+| `package.lisp` | `SYS.PS5` and its exports |
+| `nid.lisp` | the PS5's own HLE functions by NID (`defps5hle`): one declared, `sceAgcInit`, which logs and returns `ORBIS_KERNEL_ERROR_ENOSYS` |
+| `main.lisp` | the binary's entry |
+
 ## The hardware
 
 Facts from Sony's announcement and Mark Cerny's presentation [ROADPS5]
@@ -64,8 +72,8 @@ kit:
 |---|---|
 | the CPU | `src/isa/x86` is in the build as a guest (`XSPE_GUESTS`), interpreted (`XSPE_MACHINE_INTERP`); the interpreter comes with the PS4 |
 | the GPU | `src/isa/rdna`: state and encoding families, no semantics |
-| the loader | nothing yet: the boot opens the image and stops |
-| the kernel, the libraries | nothing yet |
+| the loader | the PS5's constants (`params.lisp`); the shared loader is the PS4's to bring; the boot opens the image and stops |
+| the kernel, the libraries | one HLE declaration (`nid.lisp`), bound to nothing yet |
 | the picture, pads, audio | nothing |
 
 ## Plan

@@ -5,9 +5,11 @@
 ;;;; the Orbis loader and kernel it shares with the PS4.
 
 (defpackage :sys.ps5
-  (:use :cl :core :lib)
+  (:use :cl :core :lib :sys.orbis)
   (:export
-    #:*ps5-insns* #:*ps5-frames*))
+    #:*ps5-insns* #:*ps5-frames*
+    ;; the HLE functions by NID (nid.lisp)
+    #:defps5hle #:*ps5-hle* #:*ps5-hle-todo*))
 
 (in-package :sys.ps5)
 
