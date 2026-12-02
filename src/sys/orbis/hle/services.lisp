@@ -33,8 +33,23 @@
   (when (>= size 4)
     (mem-write 8 name 107) (mem-write 8 (+ name 1) 105) (mem-write 8 (+ name 2) 116) (mem-write 8 (+ name 3) 0))
   0)
-;; no login or logout ever happens after the start
-(defhle "libSceUserService" "sceUserServiceGetEvent" (event) +user-error-no-event+)
+;; SceUserServiceEvent (type: 0 login, 1 logout; the user id): user 1's login, once, as the system
+;; queues it when the user is logged in at boot (shadPS4's user_manager.cpp LoginUser, AddUserServiceEvent);
+;; then no login or logout ever happens. Unity's PS4 player fills its user slots (id, colour, name,
+;; pad) only from these events
+(declaim (type u32 *user-login-sent*))
+(defparameter *user-login-sent* 0)
+(defhle "libSceUserService" "sceUserServiceGetEvent" (event)
+  (cond ((= *user-login-sent* 1) +user-error-no-event+)
+        (t (setq *user-login-sent* 1)
+           (mem-write 32 event 0 :le)
+           (mem-write 32 (+ event 4) +user-id+ :le)
+           0)))
+;; SceUserServiceUserColor: 0 blue, the first player's
+(defhle "libSceUserService" "sceUserServiceGetUserColor" (user out)
+  (cond ((= out 0) #x80960005)          ; SCE_USER_SERVICE_ERROR_INVALID_ARGUMENT
+        ((/= user +user-id+) #x80960009)  ; _NOT_LOGGED_IN
+        (t (mem-write 32 out 0 :le) 0)))
 
 ;;; ---- app content, dialogs, system modules ----------------------------------------------------------
 
@@ -154,6 +169,21 @@
 (defhle "libkernel" "sigaction" (sig act oact)
   (when (/= oact 0) (mem-write 128 oact 0 :le) (mem-write 128 (+ oact 16) 0 :le))
   0)
+;; signal sets (sigset_t: four 32-bit words, signal N at bit N - 1), as shadPS4's
+;; src/core/libraries/kernel/threads/exception.cpp
+(defhle "libkernel" "sigemptyset" (set) (mem-write 128 set 0 :le) 0)
+(defhle "libkernel" "sigfillset" (set) (mem-write 128 set (1- (ash 1 128)) :le) 0)
+(defun sigset-bit (set sig on)
+  (declare (type u64 set sig on))
+  (if (or (< sig 1) (> sig 128))
+      (progn (set-errno 22) #xFFFFFFFF)                ; EINVAL, -1
+      (let* ((w (+ set (* 4 (floor (- sig 1) 32)))) (b (ash 1 (mod (- sig 1) 32))) (v (mem-read 32 w :le)))
+        (mem-write 32 w (if (= on 1) (logior v b) (logand v (lognot b))) :le)
+        0)))
+(defhle "libkernel" "sigaddset" (set sig) (sigset-bit set sig 1))
+(defhle "libkernel" "sigdelset" (set sig) (sigset-bit set sig 0))
+;; the page size: 16 KiB (shadPS4's kernel.cpp posix_getpagesize)
+(defhle "libkernel" "getpagesize" () #x4000)
 (defhle "libkernel" "_sceKernelRtldSetApplicationHeapAPI" (api) 0)
 (defhle "libkernel" "sceLibcHeapGetTraceInfo" (info) 0)
 
