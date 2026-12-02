@@ -12,6 +12,9 @@
 ;;      HTILE fast clear: a green draw at z 0.25, a blue one at z 0.5 with LESS on the right half (fails),
 ;;      the HTILE filled by DMA_DATA, the blue one again on the bottom half (passes: the depth was cleared
 ;;      to DB_DEPTH_CLEAR 1.0).
+;;   5. The depth buffer sampled as a 32_FLOAT texture (its Z surface's address in the T#: the depth
+;;      image's depth aspect) on the left half; image_get_resinfo of a 64 x 32 T# with levels 0..3 at
+;;      level 1 on the right half (32 16 1 4, scaled by 1/64 into the colour).
 ;; Encodings asm.lisp ([AMDCI] chapter 13); registers as Mesa's sid.h and shadPS4's regs*.h name them.
 
 (in-package :sys.ps4)
@@ -26,6 +29,7 @@
 (defconstant +zbuf+ #x10500000)
 (defconstant +sbuf+ #x10600000)
 (defconstant +htile+ #x10700000)
+(defconstant +ps-res+ #x10304000)
 
 (defun vs-triangle-uvz ()
   "the full-screen triangle at depth s0 (VS user data 0); param 0 = ((x + 1) / 2, (y + 1) / 2)"
@@ -73,6 +77,37 @@
   (vop1 1 2 0) (vop1 1 3 1) (vop1 1 4 2) (vop1 1 5 3)
   (exp4 0 2 3 4 5 1)
   (endpgm))
+
+(defun ps-resinfo ()
+  "image_get_resinfo v[2:5], level 1, of the T# in s[0:7]; each as a float / 64"
+  (setq *at* +ps-res+)
+  (vop1 1 6 129)                                        ; v_mov_b32 v6, 1
+  (mimg 14 #xF 2 6 0 0)                                 ; image_get_resinfo v[2:5], v6, s[0:7] dmask xyzw
+  (put #xBF8C0F70)
+  (dotimes (i 4)
+    (vop1 6 (+ 2 i) (+ +v+ 2 i))                        ; v_cvt_f32_u32
+    (vop2 8 (+ 2 i) +lit+ (+ 2 i)) (put (f32-bits 0.015625)))   ; v_mul_f32 by 1/64
+  (exp4 0 2 3 4 5 1)
+  (endpgm))
+
+(defun tsharp-2d (address dfmt nfmt w h pitch levels)
+  "a 2D T# (linear, levels 0..LEVELS-1) into PS user data s0..s7; a point-sampling S# into s8..s11"
+  (declare (type u32 address dfmt nfmt w h pitch levels))
+  (sh #x2C0C (ash address -8)) (sh #x2C0D (logior (ash dfmt 20) (ash nfmt 26)))
+  (sh #x2C0E (logior (- w 1) (ash (- h 1) 14)))
+  (sh #x2C0F (logior 4 (ash 5 3) (ash 6 6) (ash 7 9) (ash (- levels 1) 16) (ash 8 20) (ash 9 28)))
+  (sh #x2C10 (ash (- pitch 1) 13)) (sh #x2C11 0) (sh #x2C12 0) (sh #x2C13 0)
+  (sh #x2C14 (logior 2 (ash 2 3) (ash 2 6))) (sh #x2C15 0) (sh #x2C16 0) (sh #x2C17 0))
+
+(defun sample-packets ()
+  (begin)
+  (common +ps-tex+ 0.0)
+  (tsharp-2d +zbuf+ 4 7 256 128 256 1)                  ; the depth buffer as 32_FLOAT
+  (scissor 0 0 128 128) (draw3)
+  (common +ps-res+ 0.0)
+  (tsharp-2d +bc1+ 10 0 64 32 64 4)
+  (scissor 128 0 256 128) (draw3)
+  (finish))
 
 (defun begin () (setq *at* +cb+))
 (defun finish () (floor (- *at* +cb+) 4))
@@ -217,7 +252,7 @@
   (present:host-vkp-dump name))
 
 (define-entry main "main" ()
-  (vs-triangle-uvz) (ps-omod) (ps-texture) (ps-colour) (bc1-texture)
+  (vs-triangle-uvz) (ps-omod) (ps-texture) (ps-colour) (ps-resinfo) (bc1-texture)
   (if (/= (present:present-open 256 128 2) 0)
       (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
       (progn
@@ -261,4 +296,11 @@
         (show "green (60,30)" (present:host-vkp-pixel 60 30))
         (show "blue, fast cleared (60,100)" (present:host-vkp-pixel 60 100))
         (show "blue, fast cleared (200,100)" (present:host-vkp-pixel 200 100))
+        ;; 5
+        (count-line "submit" (gpu-submit +cb+ (sample-packets)))
+        (report)
+        (flip-shot "state-6.ppm")
+        (show "depth 1 (60,30)" (present:host-vkp-pixel 60 30))
+        (show "depth 0.5 (60,100)" (present:host-vkp-pixel 60 100))
+        (show "resinfo (0.5 0.25 1/64 1/16) (200,60)" (present:host-vkp-pixel 200 60))
         (present:present-close))))

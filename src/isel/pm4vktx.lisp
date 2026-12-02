@@ -266,6 +266,16 @@
         (setq w (logior w (ash v (* 8 o))))))
     w))
 
+(defun ps4-depth-swizzle (w)
+  "a mapping word W with every channel selected (R G B A) reading R: a depth view's one channel"
+  (declare (type u32 w))
+  (let ((r 0))
+    (declare (type u32 r))
+    (dotimes (o 4)
+      (let ((v (ldb (byte 8 (* 8 o)) w)))
+        (setq r (logior r (ash (if (>= v (gfx-code component-swizzle r)) (gfx-code component-swizzle r) v) (* 8 o))))))
+    r))
+
 (defun ps4-dummy (p)
   "a 1 x 1 image of (0, 0, 0, 0) for a unit that cannot be made -> its view"
   (declare (type present p))
@@ -290,16 +300,24 @@
     (cond ((= (gfx-ref g texture u enable) 0)
            (setf (ptc-failed c) (+ (ptc-failed c) 1) (aref (ptc-views c) u) (ps4-dummy p)))
           ((/= target 0)
-           ;; render to texture: the target's image, whatever guest memory holds
-           (let ((image (aref (pr-target-image p) (- target 1)))
-                 (vk (present-surface-vk-format (aref (pr-target-format p) (- target 1)))))
+           ;; render to texture: the target's image, whatever guest memory holds. A depth buffer sampled
+           ;; (its Z surface's address in the T#): its depth aspect, every channel the T# selects reading
+           ;; the depth, in DEPTH_STENCIL_READ_ONLY_OPTIMAL (as rsxvktx.lisp's depth units)
+           (let* ((image (aref (pr-target-image p) (- target 1)))
+                  (vk (present-surface-vk-format (aref (pr-target-format p) (- target 1))))
+                  (depth (vk-depth-format-p vk)))
              (when (= (aref (pr-sampled p) image) 0)
                (present-end-pass p)
                (host-vkp-image-use image 1)
                (setf (aref (pr-sampled p) image) 1))
              (setf (ptc-rtt c) (+ (ptc-rtt c) 1)
-                   (aref (ptc-views c) u) (ps4-view p image vk (vk-value VK_IMAGE_VIEW_TYPE_2D) (ps4-swizzle-word 0 g u 1)
-                                                    (vk-value VK_IMAGE_ASPECT_COLOR_BIT)))))
+                   (aref (ptc-views c) u) (ps4-view p image vk (vk-value VK_IMAGE_VIEW_TYPE_2D)
+                                                    (if depth (ps4-depth-swizzle (ps4-swizzle-word 0 g u 1))
+                                                        (ps4-swizzle-word 0 g u 1))
+                                                    (if depth (vk-value VK_IMAGE_ASPECT_DEPTH_BIT)
+                                                        (vk-value VK_IMAGE_ASPECT_COLOR_BIT))))
+             (when depth
+               (setf (aref (ptc-layouts c) u) (vk-value VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)))))
           (t
            (let ((entry (ps4-texture-image p g u)))
              (if (= entry 0)

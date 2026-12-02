@@ -48,3 +48,12 @@ green, z failed (200,30) 00FF00FF
 green (60,30) 00FF00FF
 blue, fast cleared (60,100) 0000FFFF
 blue, fast cleared (200,100) 0000FFFF
+submit 0
+draws 13
+skips 0
+why 0
+failed op 0
+shown 6
+depth 1 (60,30) FFFFFFFF
+depth 0.5 (60,100) 7F7F7FFF
+resinfo (0.5 0.25 1/64 1/16) (200,60) 7F400410

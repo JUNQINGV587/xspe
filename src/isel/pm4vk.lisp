@@ -210,7 +210,8 @@
                                     2 0)
                                 (if (and has-stencil (/= (pr-pass-depth p) 0) (or fast (logbitp 1 rc))) 4 0))))
           (declare (type u32 rc aspects))
-          (setq dclear (if (logbitp 1 aspects) 1 0))
+          ;; a clear draw writes no depth; a draw after a fast clear does
+          (setq dclear (if (and (logbitp 1 aspects) (logbitp 0 rc)) 1 0))
           (unless (= aspects 0)
             (gfx-clear pg aspects 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (pm4-reg lvp #xA00B))))
                        (ldb (byte 8 0) (pm4-reg lvp #xA00A)) 0 0 (pr-pass-width p) (pr-pass-height p))

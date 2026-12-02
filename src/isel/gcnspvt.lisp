@@ -404,6 +404,25 @@
              (declare (type u32 r v0 v1 v2 v3 fmt o store))
              (gw-push w pc (gw-buffer w v0 v1 v2 v3 fmt store))
              (setq pc next)))
+          ((and (= f (gfmt mimg)) (= (ldb (byte 7 18) lo) 14))
+           ;; image_get_resinfo: the T#'s sizes into the table (width, height, depth or slices, levels),
+           ;; the translator shifts them by the lane's level
+           (let* ((r (* 4 (ldb (byte 5 16) hi))) (t2 (aref (gw-sgpr w) (+ r 2))) (t3 (aref (gw-sgpr w) (+ r 3)))
+                  (t4 (aref (gw-sgpr w) (+ r 4))) (t5 (aref (gw-sgpr w) (+ r 5))) (ty (ldb (byte 4 28) t3))
+                  (slot (gw-tn w)))
+             (declare (type u32 r t2 t3 t4 t5 ty slot))
+             (when (> (+ slot 4) +gcn-table-dwords+) (setf (gw-failed w) 1 (gw-why w) 1) (return-from gcn-walk-program 0))
+             (setf (aref (gw-table w) slot) (+ 1 (ldb (byte 14 0) t2))
+                   (aref (gw-table w) (+ slot 1)) (if (or (= ty 8) (= ty 12)) 1 (+ 1 (ldb (byte 14 14) t2)))
+                   (aref (gw-table w) (+ slot 2)) (cond ((= ty 10) (+ 1 (ldb (byte 13 0) t4)))
+                                                        ((or (= ty 12) (= ty 13))
+                                                         (+ 1 (- (ldb (byte 13 13) t5) (min (ldb (byte 13 13) t5) (ldb (byte 13 0) t5)))))
+                                                        (t 1))
+                   (aref (gw-table w) (+ slot 3)) (+ 1 (- (ldb (byte 4 16) t3) (min (ldb (byte 4 16) t3) (ldb (byte 4 12) t3))))
+                   (gw-tn w) (+ slot 4))
+             (gw-mix w (ash ty 8))
+             (gw-push w pc slot)
+             (setq pc next)))
           ((and (= f (gfmt mimg)) (< (ldb (byte 7 18) lo) 16))
            ;; image_load*, image_store*: a storage image (no sampler)
            (let ((o (ldb (byte 7 18) lo)))
@@ -1029,6 +1048,27 @@
               (setq k (+ k 1))))))))
   1)
 
+;; image_get_resinfo [AMDCI] 8.2.4: for the level in VADDR, the width, the height, the depth (3D) or the
+;; slices (arrays), the levels, as DMASK picks them, to VDATA on. As shadPS4's IMAGE_GET_RESINFO and
+;; EmitImageQueryDimensions (vector_memory.cpp, emit_spirv_image.cpp) [SHADPS4], from the T# the walk read
+;; (its table slot: the level 0 sizes and the level count): each size >> level, at least 1; a 1D image's
+;; height and a 2D one's depth 1 (shadPS4 gives 0 there: the hardware's value is not documented).
+(defun gx-resinfo (x slot)
+  (declare (type gcn-xl x) (type u32 slot))
+  (let* ((lo (gx-lo x)) (hi (gx-hi x)) (m (gx-m x)) (dmask (ldb (byte 4 8) lo))
+         (vdata (ldb (byte 8 8) hi)) (level (gx-vgpr-get x (ldb (byte 8 0) hi))) (k 0))
+    (declare (type u32 lo hi dmask vdata level k))
+    (dotimes (i 4)
+      (when (logbitp i dmask)
+        (let* ((v (gx-table x (+ slot i)))
+               (r (if (= i 3) v
+                      (gx-ext x "UMAX" (gx-tu x) (isa.spirv:spv-op m OpShiftRightLogical (gx-tu x) :new v level)
+                              (gx-c x 1)))))
+          (declare (type u32 v r))
+          (gx-write-vgpr x (+ vdata k) r)
+          (setq k (+ k 1))))))
+  nil)
+
 ;;; ---- compute: storage images, LDS, barriers ------------------------------------------------------------
 ;;;
 ;;; A compute program [AMDCI] 4 ("Program Flow Control"), 9 ("Data Share Operations"), 8 ("Vector Memory
@@ -1231,6 +1271,8 @@
         ((= f (gfmt vintrp)) (gx-interp x))
         ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
          (when (= (gx-buffer-load x w k slot) 0) (setf (gx-failed x) (+ op 1))))
+        ((and (= f (gfmt mimg)) (= (ldb (byte 7 18) lo) 14))
+         (gx-resinfo x slot))
         ((and (= f (gfmt mimg)) (< (ldb (byte 7 18) lo) 16))
          (when (= (gx-storage-op x w slot) 0) (setf (gx-failed x) (+ op 1))))
         ((= f (gfmt ds))
