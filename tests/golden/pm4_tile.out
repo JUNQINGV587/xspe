@@ -30,3 +30,4 @@ display 32: (0,0)=0 (1,0)=4 (2,0)=8 (0,1)=10 (4,0)=20 (0,2)=40 (0,4)=80 (8,0)=10
 display 32 256x128: duplicates 0, outside 0
 thin 64 128x64: duplicates 0, outside 0
 1D thin 16 (9,3)=96 (17,9)=506; linear 32 (5,2) pitch 64=214
+[exit 0]

@@ -48,3 +48,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     xspe_eval_test(x86_fpdiff ${XSPE_CORE} ${XSPE_X86} ${x86_fp_cases} ${x86_t}/fpdiff.lisp)
     set_tests_properties(x86_fpdiff PROPERTIES FIXTURES_REQUIRED x86_fp_cases)
 endif()
+
+# the guest role's step (src/isa/x86/guest.lisp), only where x86 is a guest
+if("x86" IN_LIST XSPE_GUESTS)
+    xspe_eval_test(x86_step ${XSPE_CORE} ${XSPE_X86} ${x86_t}/sem.lisp ${x86_t}/step.lisp)
+endif()

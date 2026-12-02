@@ -39,6 +39,9 @@
 (defconstant +tcb-end+ #xFFF00000)
 (defconstant +kdata-base+ #xFFF00000)
 (defconstant +kdata-end+ #xFFFFF000)
+;; the staging area's size: module files read from the host land there
+;; (src/sys/orbis/module.lisp), as on the PS4 (src/sys/ps4/params.lisp)
+(defconstant +stage-limit+ #x02000000)
 
 ;; the direct memory the kernel reports: the share of the console's that
 ;; the kernel's range of the flat space holds, as on the PS4

@@ -5,4 +5,5 @@ regs: CB_COLOR0_BASE 12345 PITCH 1F PGM_LO_VS ABCDE0 PRIM 4 IA_MULTI 7 8 CB_TARG
 memory: 11111111 22222222 | B | fill C0C0C0C0 C0C0C0C0 0 | copy 11111111 22222222 | eop F00D | release 200000001 | eos 77
 truncated: status 1
 after CLEAR_STATE: CB_COLOR0_BASE 0 PGM_LO_VS ABCDE0
-derived: rt0 1234500 pitch 1024 format 13000 count 1, topology 3, vs ABCDE000 ps 0, index 300000 type 1, draw serial 2
+derived: rt0 1234500 pitch 1024 format 14000 count 1, topology 3, vs ABCDE000 ps 0, index 300000 type 1, draw serial 2
+[exit 0]
