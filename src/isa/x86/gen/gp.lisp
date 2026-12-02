@@ -2224,10 +2224,11 @@
   (:asm "FCHS") (:page "FCHS") (:opsize 32)
   (:unread "the function ST"))
 
-(defx86 fnclex1 "DB E2"
+(defx86 fnclex "DB E2"
   ()
-  (:asm "FNCLEX1") (:page "FCLEX/FNCLEX") (:opsize 32)
-  (:unread "the name FPUStatusWord"))
+  (:asm "FNCLEX") (:page "FCLEX/FNCLEX") (:opsize 32)
+  (setq fsw (dpb 0 (byte 8 0) fsw))
+  (setq fsw (dpb 0 (byte 1 15) fsw)))
 
 (defx86 fcom "D8 D1"
   ()
@@ -2269,9 +2270,12 @@
   (:asm "FINCSTP") (:page "FINCSTP") (:opsize 32)
   (:unread "the name TOP"))
 
-(defx86 fninit1 "DB E3"
+(defx86 fninit "DB E3"
   ()
-  (:asm "FNINIT1") (:page "FINIT/FNINIT") (:opsize 32))
+  (:asm "FNINIT") (:page "FINIT/FNINIT") (:opsize 32)
+  (setq fcw 895)
+  (setq fsw 0)
+  (setq ftw 65535))
 
 (defx86 fld1 "D9 E8"
   ()
@@ -2307,6 +2311,11 @@
   ()
   (:asm "FLDZ") (:page "FLD1/FLDL2T/FLDL2E/FLDPI/FLDLG2/FLDLN2/FLDZ") (:opsize 32)
   (:unread "the name TOP"))
+
+(defx86 fldcw.m2byte "D9 /5"
+  ((dest :rm mem 16 :rw :mem 16))
+  (:asm "FLDCW m2byte") (:page "FLDCW") (:opsize 32)
+  (setq fcw dest))
 
 (defx86 fmulp "DE C9"
   ()
@@ -2363,10 +2372,20 @@
   (:asm "FSQRT") (:page "FSQRT") (:opsize 32)
   (:unread "the function ST"))
 
-(defx86 fnstsw1.ax "DF E0"
+(defx86 fnstcw.m2byte "D9 /7"
+  ((dest :rm mem 16 :rw :mem 16))
+  (:asm "FNSTCW m2byte") (:page "FSTCW/FNSTCW") (:opsize 32)
+  (setq dest fcw))
+
+(defx86 fnstsw.m2byte "DD /7"
+  ((dest :rm mem 16 :rw :mem 16))
+  (:asm "FNSTSW m2byte") (:page "FSTSW/FNSTSW") (:opsize 32)
+  (setq dest fsw))
+
+(defx86 fnstsw.ax "DF E0"
   ((dest :fixed gpr 16 :rw :fixed 0))
-  (:asm "FNSTSW1 AX") (:page "FSTSW/FNSTSW") (:opsize 16)
-  (:unread "the name FPUStatusWord"))
+  (:asm "FNSTSW AX") (:page "FSTSW/FNSTSW") (:opsize 16)
+  (setq dest fsw))
 
 (defx86 fsubp "DE E9"
   ()
@@ -3325,7 +3344,7 @@
 (defx86 ldmxcsr.m32 "NP 0F AE /2"
   ((src :rm mem 32 :r :mem 32))
   (:asm "LDMXCSR m32") (:page "LDMXCSR") (:opsize 32) (:cpuid :sse)
-  (:unread "the name m32"))
+  (setq mxcsr src))
 
 (defx86 lea.r16.m "8D /r"
   ((dest :reg gpr 16 :w) (src :rm mem 64 :r :mem 8))
@@ -6994,7 +7013,7 @@
 (defx86 stmxcsr.m32 "NP 0F AE /3"
   ((dest :rm mem 32 :w :mem 32))
   (:asm "STMXCSR m32") (:page "STMXCSR") (:opsize 32) (:cpuid :sse)
-  (:unread "the name MXCSR"))
+  (setq dest mxcsr))
 
 (defx86 stosb "AA"
   ()
@@ -7513,13 +7532,11 @@
 
 (defx86 wait "9B"
   ()
-  (:asm "WAIT") (:page "WAIT/FWAIT") (:opsize 32)
-  (:unread "a statement: CheckForPendingUnmaskedFloatingPointExceptions"))
+  (:asm "WAIT") (:page "WAIT/FWAIT") (:opsize 32))
 
 (defx86 fwait "9B"
   ()
-  (:asm "FWAIT") (:page "WAIT/FWAIT") (:opsize 32)
-  (:unread "a statement: CheckForPendingUnmaskedFloatingPointExceptions"))
+  (:asm "FWAIT") (:page "WAIT/FWAIT") (:opsize 32))
 
 (defx86 wbinvd "0F 09"
   ()
@@ -8015,4 +8032,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 869 forms: 689 with semantics, 180 unread
+;;; 872 forms: 698 with semantics, 174 unread

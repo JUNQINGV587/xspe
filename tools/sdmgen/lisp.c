@@ -261,6 +261,9 @@ static int operand_of(Cx* c, const char* n) {
         if (ieq(n, "SRC2")) return nops >= 3 ? 2 : -1;
         if (ieq(n, "SRC1") || ieq(n, "DEST")) return -1;
     }
+    /* an operand named by its spelling in the instruction column (LDMXCSR's 'MXCSR := m32') */
+    for (k = 0; k < nops; ++k)
+        if (f->op[k].cls == CL_MEM && !strcmp(n, f->op[k].text)) return k;
     if (ieq(n, "XMM0"))
         for (k = 0; k < nops; ++k)
             if (f->op[k].cls == CL_VEC && f->op[k].role == R_FIXED) return k; /* PBLENDVB's <XMM0> */
@@ -381,6 +384,19 @@ static const char* lane_param(Cx* c, const char* opname) {
     return names[c->nlane_ops++];
 }
 
+/* the x87 FPU's words the model keeps, as the pages name them, and their state names (state.lisp) */
+static const char* const k_fpu_names[] = {"FPUControlWord", "FPUStatusWord", "FPUTagWord", NULL};
+static const char* const k_fpu_words[] = {"fcw", "fsw", "ftw"};
+static int fpu_word(const char* n) {
+    int k;
+    for (k = 0; k_fpu_names[k]; ++k)
+        if (!strcmp(n, k_fpu_names[k])) return k;
+    return -1;
+}
+static int fpu_pointer(const char* n) {
+    return !strcmp(n, "FPUDataPointer") || !strcmp(n, "FPUInstructionPointer") || !strcmp(n, "FPULastInstructionOpcode");
+}
+
 static V read_name(Cx* c, const char* n) {
     Local* l = local(c, n);
     int k, w, lo;
@@ -425,6 +441,14 @@ static V read_name(Cx* c, const char* n) {
     if (!strcmp(n, "CR4.TSD")) return vconst(0); /* RDTSC is allowed at CPL 3 */
     /* the time-stamp counter: the machine's (x86-tsc, a hook state.lisp declares) */
     if (!strcmp(n, "TimeStampCounter")) return vbits(64, "(x86-tsc cpu)");
+    /* the x87 FPU's control, status and tag words (Vol. 1, 8.1.5, 8.1.3, 8.1.7): state.lisp's fcw, fsw, ftw, which
+       defx86 binds and writes back; its last instruction and data pointers and opcode (8.1.8, 8.1.9) are not kept:
+       they read 0 */
+    k = fpu_word(n);
+    if (k >= 0) return vbits(16, (char*)k_fpu_words[k]);
+    /* MXCSR as a whole (LDMXCSR, STMXCSR): defx86 binds mxcsr and writes it back */
+    if (!strcmp(n, "MXCSR")) return vbits(32, "mxcsr");
+    if (fpu_pointer(n)) return vconst(0);
     /* the direction flag, RFLAGS bit 10 (Vol. 1, 3.4.3.2): a field of rflags of its own, not a status flag */
     if (!strcmp(n, "DF") || !strcmp(n, "EFLAGS.DF") || !strcmp(n, "RFLAGS.DF")) return vbits(1, "(reg-field rflags df)");
     /* PUSHF's RFLAGS: the register (the status flags and DF the model keeps, bit 1 set) */
@@ -1271,6 +1295,16 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
                 st->var[0] = "rip", st->val[0] = as_bits(v, 64), st->n = 1, st->w = 0;
                 return 1;
             }
+            if (!strcmp(n->text, "MXCSR")) {
+                st->var[0] = "mxcsr", st->val[0] = as_bits(v, 32), st->n = 1, st->w = 0;
+                return 1;
+            }
+            k = fpu_word(n->text);
+            if (k >= 0) {
+                st->var[0] = (char*)k_fpu_words[k], st->val[0] = as_bits(v, 16), st->n = 1, st->w = 0;
+                return 1;
+            }
+            if (fpu_pointer(n->text)) return st->n = 0, 1; /* not kept (above) */
             k = flag_of(n->text);
             if (k >= 0) {
                 st->var[0] = (char*)k_lflags[k], st->val[0] = as_bits(v, 1), st->n = 1;
@@ -2078,6 +2112,8 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
         if ((d->kind == X_NAME || d->kind == X_CALL || d->kind == X_PROSE) &&
             (!strcmp(tx, "Execute_Next_Instruction") || !strncmp(tx, "Wait_On_Following_", 18) ||
              !strcmp(tx, "FETCH") || !strcmp(tx, "FETCH_WITH_EXCLUSIVE_OWNERSHIP") ||
+             /* FWAIT's: no x87 exception is ever pending (the model raises none: Vol. 1, 8.6) */
+             !strcmp(tx, "CheckForPendingUnmaskedFloatingPointExceptions") ||
              !strncmp(tx, "The one - byte NOP instruction", 30) || !strncmp(tx, "The one-byte NOP instruction", 28)))
             return;
         if (d->kind == X_PROSE && (!tx[0] || !strcmp(tx, ":") || !strcmp(tx, ";"))) return;

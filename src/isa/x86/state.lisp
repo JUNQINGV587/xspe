@@ -5,7 +5,8 @@
 ;;;; is a function that can be run on sample values (the tests) and read by
 ;;;; ctil's selection. Sixteen general-purpose registers, sixteen vector
 ;;;; registers (the low 128 bits in XMM, the upper ones of a ymm in YMMH),
-;;;; RFLAGS and MXCSR (flag registers with named fields), the fault a form
+;;;; RFLAGS and MXCSR (flag registers with named fields), the x87 control,
+;;;; status and tag words (FLDCW, FNSTCW, FNSTSW, FNINIT, FNCLEX), the fault a form
 ;;;; raised, and MVAL, the value of a memory-only operand (m64, m128): memory
 ;;;; itself is not modelled. The register files, the exceptions and the byte
 ;;;; order are declared with core's forms (docs/norm.md, topics 1-3 and 8);
@@ -22,6 +23,11 @@
    :type (simple-array (unsigned-byte 128) (16)))
   (rflags 2 :type u64)                            ; bit 1 is reserved and reads 1 ([SDM] Vol. 1, 3.4.3)
   (mxcsr #x1F80 :type u32)                        ; SSE/AVX control and status (fp.lisp): at reset
+  ;; the x87 FPU's control, status and tag words ([SDM] Vol. 1, 8.1.5, 8.1.3, 8.1.7), as FNINIT sets them
+  ;; (FINIT/FNINIT's Operation); the register stack itself is not modelled yet
+  (fcw #x37F :type u16)
+  (fsw 0 :type u16)
+  (ftw #xFFFF :type u16)
   (fault 0 :type u8)
   (mval 0 :type (unsigned-byte 256))              ; a memory-only operand (m64 ... m256)
   ;; the guest role (src/isa/x86/guest.lisp): the instruction's address, the next one's (a branch
@@ -39,7 +45,11 @@
   (ymmh :count 16 :width 128 :slot x86-ymmh :doc "bits 255-128 of ymm n")
   (rflags :width 64 :role :flags :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (df 10) (of 11)))
   (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)
-                            (im 7) (dm 8) (zm 9) (om 10) (um 11) (pm 12) (rc 13 2) (ftz 15))))
+                            (im 7) (dm 8) (zm 9) (om 10) (um 11) (pm 12) (rc 13 2) (ftz 15)))
+  (fcw :width 16 :fields ((im 0) (dm 1) (zm 2) (om 3) (um 4) (pm 5) (pc 8 2) (rc 10 2)))
+  (fsw :width 16 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (sf 6) (es 7) (c0 8) (c1 9) (c2 10)
+                          (top 11 3) (c3 14) (b 15)))
+  (ftw :width 16))
 
 ;; the faults a form raises, by meaning ((raise kind) in a body: docs/norm.md,
 ;; topic 3), with the code X86-FAULT records: the vector number + 1 of the

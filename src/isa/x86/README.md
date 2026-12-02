@@ -130,6 +130,15 @@ or from a GPR, a store. A form with no class costs ucas's `:libm` estimate.
   form against the building machine's CPU (`tests/isa/x86/fpdiff.c`: its C
   intrinsics on random operands under a random MXCSR): equal results and
   MXCSR.
+* **x87**: the control, status and tag words are registers (`fcw`, `fsw`,
+  `ftw`, state.lisp) that `FPUControlWord`, `FPUStatusWord`, `FPUTagWord`
+  name; a body that names them binds and writes them back. FLDCW, FNSTCW,
+  FNSTSW, FNINIT, FNCLEX and FWAIT read from their pages (`m2byte` is 16 bits
+  of memory; FWAIT's pending-exception check has nothing to find: no x87
+  exception is raised). The pointers and opcode FNINIT clears
+  (`FPUDataPointer`, ...) are not kept: they read 0. The `9B`-prefixed waiting
+  forms (FSTCW, FINIT...) are two instructions, FWAIT and the no-wait form, and
+  decode so. The register stack (`ST(i)`, `TOP`) is not modelled yet.
 * **Signedness**: the SDM's notation has no types. Saturation functions say
   theirs; IMUL's and SAR's comments say theirs (E-9, S-5); a page whose lanes
   are signed integers says so with `@signed` in its override (L-5).
@@ -230,6 +239,8 @@ L-*n* found here.
 | L-49 | ADD, ADC, AND, OR, SBB, SUB, XOR (AL/AX/EAX/RAX, imm) | the encoding table names the accumulator with no access (`I \| AL/AX/EAX/RAX \| imm8/16/32`): read only, the result went to a copy and was lost | the first operand read and written | `forms.c` |
 | L-50 | PCMPGTQ | `COMPARE_QWORDS_GREATER(SRC1, SRC2)` defined and called; no legacy section | a FOR over the lanes per form | `PCMPGTQ.sdm` |
 | L-51 | PMOVSX, PMOVZX (and VEX) | `Packed_Sign_Extend_BYTE_to_WORD(DEST, SRC)` and kin, statements defined in prose | a FOR over the lanes into a temporary per form (VPMOVZXDQ xmm has no row: still to read) | `PMOVSX.sdm`, `PMOVZX.sdm` |
+| L-52 | FNSTCW, FNSTSW, FNINIT, FNCLEX, FNSTENV, FNSAVE | (pdftotext) a footnote mark run into the mnemonic: `FNSTCW1 m2byte` | `FNSTCW m2byte` | `forms.c` |
+| L-53 | LDMXCSR | its intrinsics headed `C/C++ Compiler Intrinsic Equivalent` (no `Intel`): read as Operation; `MXCSR := m32` names the operand by its spelling | the end of the Operation; the operand | `pages.c`, `lisp.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

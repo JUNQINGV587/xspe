@@ -842,7 +842,7 @@
 (defx86 vldmxcsr.m32 "VEX.LZ.0F.WIG AE /2"
   ((src :rm mem 32 :r :mem 32))
   (:asm "VLDMXCSR m32") (:page "LDMXCSR") (:opsize 32) (:cpuid :avx)
-  (:unread "the name m32"))
+  (setq mxcsr src))
 
 (defx86 vmaskmovdqu.xmm.xmm "VEX.128.66.0F.WIG F7 /r"
   ((dest :reg vec 128 :r) (src :rm vec 128 :r))
@@ -4385,7 +4385,7 @@
 (defx86 vstmxcsr.m32 "VEX.LZ.0F.WIG AE /3"
   ((dest :rm mem 32 :w :mem 32))
   (:asm "VSTMXCSR m32") (:page "STMXCSR") (:opsize 32) (:cpuid :avx)
-  (:unread "the name MXCSR"))
+  (setq dest mxcsr))
 
 (defx86 vsubpd.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 5C /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -6369,4 +6369,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 679 forms: 513 with semantics, 166 unread
+;;; 679 forms: 515 with semantics, 164 unread

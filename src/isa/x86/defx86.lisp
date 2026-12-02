@@ -208,6 +208,8 @@
   (defparameter *x86-gpr-names* '(rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15))
   ;; the status flags a body names, fields of RFLAGS (state.lisp's defregs)
   (defparameter *x86-flag-names* '(cf pf af zf sf of))
+  ;; the x87 words a body names (FLDCW, FNSTSW, FNINIT...): registers of their own (state.lisp)
+  (defparameter *x86-fpu-names* '(fcw fsw ftw))
 
   (defun x86-mem-operand (o)
     "the operand of form operands O that may be memory: the r/m with :mem, or of class mem; nil"
@@ -259,6 +261,7 @@
       (let* ((ops (remove-if-not (lambda (o) (member (first o) all)) operands))
              (regs (remove-if-not (lambda (r) (member r all)) *x86-gpr-names*))
              (flags (remove-if-not (lambda (f) (member f all)) *x86-flag-names*))
+             (fpu (remove-if-not (lambda (r) (member r all)) *x86-fpu-names*))
              (fp (x86-float-body-p body))
              ;; the next instruction's address (a branch writes it: x86-rip-write)
              (rip (member 'rip all))
@@ -268,9 +271,12 @@
              (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex memop))) ops)
                            (mapcar (lambda (r) (list r `(reg gpr ,(position r *x86-gpr-names*)))) regs)
                            (mapcar (lambda (f) (list f `(reg-field rflags ,f))) flags)
+                           (mapcar (lambda (r) (list r `(reg ,r))) fpu)
                            (when rip '((rip (link-address))))
                            eas
-                           (when fp '((mxcsr (reg mxcsr)) (fpx 0)))))
+                           (when fp '((mxcsr (reg mxcsr)) (fpx 0)))
+                           ;; MXCSR itself (LDMXCSR, STMXCSR)
+                           (when (and (not fp) (member 'mxcsr all)) '((mxcsr (reg mxcsr))))))
              (wflags (remove-if-not (lambda (f) (member f written)) flags)))
         `(with-isa (x86)
           (let ,vars
@@ -283,11 +289,12 @@
                        collect (x86-operand-write o vex memop))
              ,@(loop for r in regs when (member r written)
                      collect `(set-reg gpr ,(position r *x86-gpr-names*) (wrap 64 ,r)))
+             ,@(loop for r in fpu when (member r written) collect `(set-reg ,r (wrap 16 ,r)))
              ;; a branch: the next instruction is where RIP was set (docs/norm.md, topic 4)
              ,@(when (and rip (member 'rip written)) '((branch-to rip)))
              ;; the flags the body set: one write of RFLAGS's fields (docs/norm.md, topic 2)
              ,@(when wflags `((set-reg-fields rflags ,@(loop for f in wflags append (list f f)))))
-             ,@(when fp '((set-reg mxcsr mxcsr)))
+             ,@(when (or fp (member 'mxcsr written)) '((set-reg mxcsr mxcsr)))
              nil)))))))
 
 ;; deprecated: (x86-raise de) is (raise :divide-error), core's raise of the

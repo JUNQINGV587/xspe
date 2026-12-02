@@ -166,6 +166,9 @@ static const char* parse_opcode(Form* f, const char* s0) {
         return "an opcode column word it can't read";
     }
     if (!nb) return "no opcode byte";
+    /* FSTCW, FINIT, FCLEX...: FWAIT (9B), then the no-wait form's bytes: two instructions (Vol. 1, 8.3.12), which
+       the decoder sees as such */
+    if (bytes[0] == 0x9B && nb > 1 && !f->vex) return "FWAIT and a no-wait form: two instructions";
     i = 0;
     if (!f->vex) {
         if (bytes[0] == 0x0F && nb >= 2) {
@@ -250,6 +253,8 @@ static int operand(Form* f, const char* s, Opnd* o, const char** why) {
         if ((n == 8 || n == 16 || n == 32 || n == 64 || n == 128 || n == 256) && !*end)
             return o->cls = CL_MEM, o->width = n, o->mem = n, 1;
     }
+    /* the x87 control and status words' memory operand (FLDCW, FSTCW, FSTSW) */
+    if (!strcmp(s, "m2byte")) return o->cls = CL_MEM, o->width = 16, o->mem = 16, 1;
     if (starts(s, "vm")) return *why = "a vector of indices (VSIB) is not modelled", 0;
     if (starts(s, "moffs")) return *why = "a memory offset operand is not modelled", 0;
     /* a segment register (ModRM.reg): defx86's sreg class, what 64-bit mode makes of it (Vol. 3A, 3.4.4) */
@@ -396,6 +401,14 @@ static void forms_of(const Page* p, Forms* out) {
             }
             memcpy(f.mnem, ins, ml);
             f.mnem[ml] = 0;
+            /* L-52: (pdftotext) the x87 no-wait forms' footnote mark run into the mnemonic ('FNSTCW1 m2byte',
+               'FNINIT1'): no FN... mnemonic ends in a digit */
+            if (!strncmp(f.mnem, "FN", 2) && ml > 2 && f.mnem[ml - 1] == '1') {
+                f.mnem[--ml] = 0;
+                memmove(ins + ml, ins + ml + 1, strlen(ins + ml + 1) + 1);
+                sp = strchr(ins, ' ');
+            }
+            snprintf(f.text, sizeof f.text, "%s", ins);
             q = sp ? sp + 1 : NULL;
             while (q && n < 6) {
                 char* comma = strchr(q, ',');
@@ -408,7 +421,6 @@ static void forms_of(const Page* p, Forms* out) {
                 q = comma ? comma + 1 : NULL;
             }
         }
-        snprintf(f.text, sizeof f.text, "%s", row->c[1]);
         snprintf(f.open, sizeof f.open, "%s", row->c[2]);
         if (n > 5) {
             skip(out, p, row, "more than five operands");

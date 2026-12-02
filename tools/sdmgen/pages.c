@@ -159,13 +159,16 @@ static const char* const k_headings[] = {
     "Compatibility Mode Exceptions", "64-Bit Mode Exceptions", "Exceptions (All Operating Modes)",
     "Exceptions (All Modes of Operation)", "SIMD Floating-Point Exceptions", "Numeric Exceptions",
     "Other Exceptions", "FPU Flags Affected", "Floating-Point Exceptions", "IA-32 Architecture Compatibility",
-    "Instruction Operand Encoding1", "NOTES:", "NOTE:", NULL};
+    "Instruction Operand Encoding1", "NOTES:", "NOTE:",
+    /* LDMXCSR's, without 'Intel' (L-53) */
+    "C/C++ Compiler Intrinsic Equivalent", NULL};
 static const char* const k_end_of_operation[] = {
     "Flags Affected", "Intel C/C++ Compiler Intrinsic Equivalent", "Intel C/C++ Compiler Intrinsic Equivalents",
     "Protected Mode Exceptions", "Exceptions (All Operating Modes)", "Exceptions (All Modes of Operation)",
     "SIMD Floating-Point Exceptions", "Numeric Exceptions", "Other Exceptions", "FPU Flags Affected",
     "Real-Address Mode Exceptions", "64-Bit Mode Exceptions", "Floating-Point Exceptions",
-    "IA-32 Architecture Compatibility", "Virtual-8086 Mode Exceptions", "Compatibility Mode Exceptions", NULL};
+    "IA-32 Architecture Compatibility", "Virtual-8086 Mode Exceptions", "Compatibility Mode Exceptions",
+    "C/C++ Compiler Intrinsic Equivalent", NULL};
 
 static int is_heading(const char* line, const char* const* names) {
     const char* s = skip_ws(line);

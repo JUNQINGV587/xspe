@@ -281,12 +281,19 @@
 
 ;;; ---- the executor ------------------------------------------------------------------------
 
-;; FXSAVE m512 ([SDM] FXSAVE, Table 3-53): FCW (#x37F, FNINIT's) at 0, MXCSR at 24, its mask at 28, the
-;; xmm registers at 160 + 16 n; FXRSTOR m512 reads MXCSR and the xmm registers back
+;; FXSAVE m512 ([SDM] FXSAVE, Table 3-53): FCW at 0, FSW at 2, the abridged tag word at 4 (bit i set
+;; when register i's tag isn't 11B, empty: FXSAVE's Operation note), MXCSR at 24, its mask at 28, the xmm
+;; registers at 160 + 16 n; FXRSTOR m512 reads FCW, FSW, the tags (an abridged 0 is empty, 1 valid),
+;; MXCSR and the xmm registers back
 (defun x86-fxsave (cpu memp ea)
   (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
   (dotimes (i 32) (mem-write 128 (+ ea (* 16 i)) 0 :le))
-  (mem-write 16 ea #x37F :le)
+  (mem-write 16 ea (x86-fcw cpu) :le)
+  (mem-write 16 (+ ea 2) (x86-fsw cpu) :le)
+  (let ((t8 0))
+    (declare (type u8 t8))
+    (dotimes (i 8) (unless (= (ldb (byte 2 (* 2 i)) (x86-ftw cpu)) 3) (setq t8 (logior t8 (ash 1 i)))))
+    (mem-write 8 (+ ea 4) t8 :le))
   (mem-write 32 (+ ea 24) (x86-mxcsr cpu) :le)
   (mem-write 32 (+ ea 28) #xFFFF :le)
   (dotimes (i 16) (mem-write 128 (+ ea 160 (* 16 i)) (aref (x86-xmm cpu) i) :le))
@@ -294,6 +301,11 @@
 
 (defun x86-fxrstor (cpu memp ea)
   (declare (type x86 cpu) (type u8 memp) (type u64 ea) (ignorable memp))
+  (setf (x86-fcw cpu) (mem-read 16 ea :le) (x86-fsw cpu) (mem-read 16 (+ ea 2) :le))
+  (let ((t8 (mem-read 8 (+ ea 4) :le)) (w 0))
+    (declare (type u8 t8) (type u16 w))
+    (dotimes (i 8) (unless (logbitp i t8) (setq w (logior w (ash 3 (* 2 i))))))
+    (setf (x86-ftw cpu) w))
   (setf (x86-mxcsr cpu) (mem-read 32 (+ ea 24) :le))
   (dotimes (i 16) (setf (aref (x86-xmm cpu) i) (mem-read 128 (+ ea 160 (* 16 i)) :le)))
   nil)
@@ -338,8 +350,8 @@
                                         (some (lambda (o) (> (fourth o) 64)) (x86f-operands f)))))))
 
   ;; FXSAVE and FXRSTOR, by opcode (their rows' operand 'm' is misread: the forms have odd names), whose
-  ;; Operation is the 512-byte layout of their page's Table 3-53: run on the state there is (x87 isn't
-  ;; modelled: its control word as at FNINIT, its other fields 0)
+  ;; Operation is the 512-byte layout of their page's Table 3-53: run on the state there is (the x87
+  ;; words; its register stack isn't modelled: its fields 0)
   (defparameter *x86-state-forms* '(("NP 0F AE /0" . x86-fxsave) ("NP 0F AE /1" . x86-fxrstor)
                                     ("VEX.256.0F.WIG 77" . x86-vzeroall) ("VEX.128.0F.WIG 77" . x86-vzeroupper)))
 
