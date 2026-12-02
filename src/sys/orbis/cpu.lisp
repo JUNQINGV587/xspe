@@ -33,7 +33,7 @@
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
 (defparameter *cpu-rip-set* 0)
-(declaim (notinline hle-call hle-name hle-tick thread-say-all))
+(declaim (notinline hle-call hle-name hle-tick thread-say-all sched-timer-next sched-timer-due))
 (defun hle-call (cpu index)
   (declare (type isa.x86:x86 cpu) (type u32 index) (ignorable cpu index))
   nil)
@@ -45,6 +45,17 @@
   nil)
 (defun thread-say-all ()
   "at a run's end: the threads (the HLE's thread.lisp)"
+  nil)
+;; the scheduler's timer hooks (thread.lisp calls them; a machine's area that keeps time of its own, a
+;; display's vblank, defines them again): the guest time (*cpu-insns*) of its next deadline, 0 when
+;; none; and its deadline has come (*cpu-insns* reached it): do what is due (wake the threads waiting
+;; for it). When every thread waits, the idle clock jumps to the earliest of the threads' deadlines and
+;; this one
+(defun sched-timer-next ()
+  "the next guest time the machine's timer needs, 0 when none"
+  0)
+(defun sched-timer-due ()
+  "the machine's timer deadline has come"
   nil)
 
 (defconstant +cpu-go+ 0)

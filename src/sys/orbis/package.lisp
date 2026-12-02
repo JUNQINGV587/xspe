@@ -28,4 +28,4 @@
     #:defhle #:defhle-todo #:hle-arg #:define-orbis-dispatch #:*hle-log* #:*hle-todo-calls* #:*hle-unknown-calls*
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:cpu-run #:cpu-reset #:guest-call #:cpu-push #:cpu-pop
     #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:orbis-start #:gpr #:say-trail #:hle-tick #:*cpu-rip-set*
-    #:thread-say-all))
+    #:thread-say-all #:sched-timer-next #:sched-timer-due))

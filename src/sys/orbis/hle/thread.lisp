@@ -9,7 +9,8 @@
 ;;;; next runnable thread in index order then runs. All of it follows from
 ;;;; the instructions run, so a run is the same each time. The guest's
 ;;;; clock is the instruction count (kernel.lisp); when every thread
-;;;; sleeps, it jumps to the first wake-up.
+;;;; sleeps, it jumps to the first wake-up, or to the machine's timer (cpu.lisp's
+;;;; sched-timer-next and sched-timer-due hooks: a display's vblank) when that comes first.
 ;;;;
 ;;;; Blocking. A call that must wait marks its thread blocked on (KIND
 ;;;; OBJECT), optionally until a time, and switches threads leaving the
@@ -146,8 +147,15 @@
           (when (and (= (aref *thr-state* i) +thr-blocked+) (/= (aref *thr-wake-at* i) 0)
                      (or (= first 0) (< (aref *thr-wake-at* i) first)))
             (setq first (aref *thr-wake-at* i))))
+        ;; the machine's timer (cpu.lisp's sched-timer-next: a display's vblank)
+        (let ((tm (sched-timer-next)))
+          (declare (type u64 tm))
+          (when (and (/= tm 0) (or (= first 0) (< tm first))) (setq first tm)))
         (when (/= first 0)
           (setq *cpu-insns* (max *cpu-insns* first))
+          (let ((tm (sched-timer-next)))
+            (declare (type u64 tm))
+            (when (and (/= tm 0) (<= tm *cpu-insns*)) (sched-timer-due)))
           (thread-wake-sleepers)
           (dotimes (k *thr-count*)
             (let ((i (mod (+ *cur-thread* 1 k) *thr-count*)))
