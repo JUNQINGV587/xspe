@@ -60,8 +60,8 @@
 (defconstant +wait-evf+ 8)
 
 (declaim (type (simple-array u64 (64)) *thr-state* *thr-wait-kind* *thr-wait-obj* *thr-wake-at* *thr-timed-out*
-               *thr-phase* *thr-seq* *thr-rip* *thr-rflags* *thr-mxcsr* *thr-fs* *thr-gs* *thr-entry* *thr-arg*
-               *thr-ret* *thr-stack* *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*)
+               *thr-phase* *thr-seq* *thr-rip* *thr-rflags* *thr-mxcsr* *thr-x87* *thr-fs* *thr-gs* *thr-entry*
+               *thr-arg* *thr-ret* *thr-stack* *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*)
          (type (simple-array u64 (1024)) *thr-gpr*)
          (type (simple-array (unsigned-byte 128) (1024)) *thr-xmm* *thr-ymmh*)
          (type (simple-array u64 (16384)) *thr-tsd*)
@@ -74,8 +74,8 @@
      (make-array 64 :element-type 'u64 :initial-contents ',(cons +thr-run+ (make-list 63 :initial-element 0)))))
 (define-thread-states)
 (define-thread-table *thr-wait-kind* *thr-wait-obj* *thr-wake-at* *thr-timed-out* *thr-phase* *thr-seq*
-  *thr-rip* *thr-rflags* *thr-mxcsr* *thr-fs* *thr-gs* *thr-entry* *thr-arg* *thr-ret* *thr-stack* *thr-stacksize*
-  *thr-detached* *thr-prio* *thr-saved*)
+  *thr-rip* *thr-rflags* *thr-mxcsr* *thr-x87* *thr-fs* *thr-gs* *thr-entry* *thr-arg* *thr-ret* *thr-stack*
+  *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*)
 (defparameter *thr-gpr* (make-array 1024 :element-type 'u64 :initial-element 0))
 (defparameter *thr-xmm* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
 (defparameter *thr-ymmh* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
@@ -108,7 +108,9 @@
             (aref *thr-ymmh* (+ (* i 16) r)) (aref (isa.x86:x86-ymmh c) r)))
     (setf (aref *thr-rip* i) (isa.x86:x86-rip c) (aref *thr-rflags* i) (isa.x86:x86-rflags c)
           (aref *thr-mxcsr* i) (isa.x86:x86-mxcsr c) (aref *thr-fs* i) (isa.x86:x86-fsbase c)
-          (aref *thr-gs* i) (isa.x86:x86-gsbase c))
+          (aref *thr-gs* i) (isa.x86:x86-gsbase c)
+          ;; the x87 control, status and tag words (fcw, fsw << 16, ftw << 32)
+          (aref *thr-x87* i) (logior (isa.x86:x86-fcw c) (ash (isa.x86:x86-fsw c) 16) (ash (isa.x86:x86-ftw c) 32)))
     nil))
 
 (defun thread-load (i)
@@ -120,7 +122,10 @@
             (aref (isa.x86:x86-ymmh c) r) (aref *thr-ymmh* (+ (* i 16) r))))
     (setf (isa.x86:x86-rip c) (aref *thr-rip* i) (isa.x86:x86-rflags c) (aref *thr-rflags* i)
           (isa.x86:x86-mxcsr c) (wrap 32 (aref *thr-mxcsr* i)) (isa.x86:x86-fsbase c) (aref *thr-fs* i)
-          (isa.x86:x86-gsbase c) (aref *thr-gs* i))
+          (isa.x86:x86-gsbase c) (aref *thr-gs* i)
+          (isa.x86:x86-fcw c) (ldb (byte 16 0) (aref *thr-x87* i))
+          (isa.x86:x86-fsw c) (ldb (byte 16 16) (aref *thr-x87* i))
+          (isa.x86:x86-ftw c) (ldb (byte 16 32) (aref *thr-x87* i)))
     nil))
 
 (defun thread-wake-sleepers ()
@@ -370,6 +375,7 @@
           (mem-write 64 sp (thread-exit-thunk) :le)
           (setf (aref *thr-gpr* (+ (* i 16) 4)) sp (aref *thr-gpr* (+ (* i 16) 7)) arg
                 (aref *thr-rip* i) entry (aref *thr-rflags* i) 2 (aref *thr-mxcsr* i) #x1F80
+                (aref *thr-x87* i) #xFFFF0000037F   ; FNINIT's words: fcw 37F, fsw 0, ftw FFFF
                 (aref *thr-fs* i) tcb (aref *thr-gs* i) 0
                 (aref *thr-state* i) +thr-run+ (aref *thr-phase* i) 0 (aref *thr-timed-out* i) 0
                 (aref *thr-entry* i) entry (aref *thr-arg* i) arg (aref *thr-ret* i) 0
