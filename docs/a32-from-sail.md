@@ -151,11 +151,29 @@ flags. `a32_prog` and `lower_a32` run a program, evaluated and lowered to
 C, with the same output. There is no differential check: this host has no
 qemu-arm (nor qemu-aarch64, which A64's tests also lack).
 
+## Floating point
+
+The FP is docs/float.md's IEEE primitives with Arm's rules around them
+(src/isa/a32/armfp.lisp), each written once as a function of an FPSCR
+value: the VFP runs under the FPSCR, Advanced SIMD under the standard
+value (DN and FZ set, round to nearest, AHP kept). Arm's choices, from the
+pseudocode the stubs quote (FPProcessNaNs, FPUnpack, FPRound):
+
+| Rule | Here |
+|---|---|
+| NaN operands | the first signalling NaN in operand order, quieted (IOC), else the first quiet one; with DN the default NaN 0x7FC00000 (the core's) |
+| fused multiply-add | NaN order addend, then factors; a quiet NaN addend with infinity times zero gives the default NaN (IOC) |
+| tininess | detected before rounding (`fflags ... :tiny :before`) |
+| flush to zero (FZ) | a subnormal f32 or f64 operand reads as a zero of its sign (IDC); a result tiny before rounding, or an exact subnormal one, is a zero of its sign (UFC alone); f16 values are never flushed |
+| the flags | FPSCR's IOC DZC OFC UFC IXC are `fflags`' mask as it is; neither model traps (the enables are RAZ/WI) |
+| FPNeg, FPAbs | the sign bit: VNMUL's and VNMLA's negation flips a NaN's sign too |
+| alternative half precision (AHP) | exponent 31 is a number's; a NaN gives a zero, an infinity or an overflow the largest value, each IOC alone |
+
 ## What has no form yet
 
 | Need | Why |
 |---|---|
-| the FP and Advanced SIMD semantics | the V* instructions, FPSCR, VMRS and VMSR (the state is there) |
+| the Advanced SIMD semantics, the VFP's loads, stores and transfers | VLDR ... VMRS, the NEON groups (the state and the FP rules are there) |
 | memory order for host threads | DMB, DSB, the acquire and release forms order nothing on the interpreter's one thread; the exclusives compare with plain accesses (A64's gap too) |
 | a big-endian data mode | SETEND, CPSR.E: `defmem`'s order is a constant |
 | hints with a meaning | YIELD, WFE, WFI, SEV, SEVL do nothing here; a machine gives them one |

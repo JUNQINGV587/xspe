@@ -37,11 +37,15 @@
 
 (defun insn-of (set i) (insn-name (find i (isa-insns (find-isa set)) :key #'insn-index)))
 
-;; WORD must decode as NAME (nil: as no instruction of the model); run it at +P+ in A32
+;; WORD must decode as NAME (nil: as no instruction of the model; :any, as
+;; any, a word with cond 1111 that an encoding with a cond field takes and
+;; finds UNDEFINED); run it at +P+ in A32
 (defun run (word name)
   (let* ((i (a32-decode word))
-         (want-i (if name (insn-index (find name (isa-insns (find-isa 'a32)) :key #'insn-name)) -1)))
-    (unless (if name (= i want-i) (not (find i (isa-insns (find-isa 'a32)) :key #'insn-index)))
+         (want-i (if (and name (not (eq name :any))) (insn-index (find name (isa-insns (find-isa 'a32)) :key #'insn-name)) -1)))
+    (unless (cond ((eq name :any) t)
+                  (name (= i want-i))
+                  (t (not (find i (isa-insns (find-isa 'a32)) :key #'insn-index))))
       (format t "~8,'0X does not decode as ~A~%" word name)
       (incf *fails*)))
   (setf (arm-cpsr *cpu*) (dpb 0 (byte 1 5) (arm-cpsr *cpu*)))

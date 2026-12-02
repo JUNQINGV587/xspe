@@ -9,8 +9,15 @@ ldrex; strex r2, r3, [r1]: r2 = 0            0000000000000000
 mrc p15, 0, r0, c14, c0, 0: undefined        0000000000000001
 mrrc p15, 1, r0, r1, c14: undefined          0000000000000001
 mrc p15, 0, r0, c13, c0, 3: TPIDRURO         0000000081000000
-477 A32 encodings, 235 with semantics
-462 T32 encodings, 220 with semantics
+vadd.f32 s0, s1, s2: 3.75                    0000000040700000
+vfma.f32 s0, s1, s2: undefined               0000000000000001
+vcvtb.f32.f16 s0, s1: 1.0                    000000003F800000
+vcvtb.f64.f16 d0, s1: undefined              0000000000000001
+vseleq.f32 s0, s1, s2: undefined             0000000000000001
+vrintm.f32 s0, s1: undefined                 0000000000000001
+vmaxnm.f32 s0, s1, s2: undefined             0000000000000001
+477 A32 encodings, 253 with semantics
+462 T32 encodings, 238 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]

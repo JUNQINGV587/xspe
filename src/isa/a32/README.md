@@ -32,13 +32,16 @@ functions; each encoding adds its decode.
 | `thumb-ldst.lisp` | T32's and T16's loads and stores of one, two and several registers, PUSH and POP |
 | `thumb-branch.lisp` | T32's and T16's B, BL, BLX, BX, CBZ, CBNZ, TBB, TBH, and IT |
 | `sync.lisp` | LDREX, STREX, their B, H, D forms, CLREX and the exclusive monitor; LDA, STL, LDAEX, STLEX (`:armv8`); DMB, DSB, ISB; MRC, MCR, MRRC, MCRR to CP15's EL0 registers (TPIDRURW, TPIDRURO, the CP15 barriers, the generic timer's CNTFRQ, CNTPCT, CNTVCT under `:generic-timer`; A32 and T32 |
+| `armfp.lisp` | Arm's FP rules around the core's IEEE primitives (docs/float.md), as functions of an FPSCR value: FPProcessNaNs (and the fused multiply-add's order), flush to zero on input (IDC) and output (UFC, tininess before rounding), the cumulative flags, FPToFixed, FixedToFP, FPConvert (f16 with AHP, f32, f64, FPConvertNaN), FPRoundInt, FPMax/Min(Num), FPCompare, FPRecipEstimate and FPRSqrtEstimate (tables made at transpile time), FPRecipStep and FPRSqrtStep (ARMv7's, rounded product) or their fused ARMv8 forms; the standard FPSCR value of Advanced SIMD; state-free but for the flags, for A64's FP to share |
+| `vfp.lisp` | the VFP's data processing: VADD, VSUB, VMUL, VDIV, VMLA, VMLS, VNMLA, VNMLS, VNMUL, VFMA, VFMS, VFNMA, VFNMS (`:vfpv4`), VABS, VNEG, VSQRT, VMOV (register, immediate), VCMP, VCMPE, VCVT (f32-f64, integer, fixed point, VCVTR), VCVTB, VCVTT (f64 forms `:armv8`), VRINT*, VCVTA/N/P/M, VMAXNM, VMINNM, VSEL (`:armv8`); A32 and T32 |
 | `exec.lisp` | the executors and decoders of the three sets, the step (A32 or Thumb by CPSR.T, the IT block's advance) and the run loop |
 
 Tests (`tests/isa/a32`): `a32_sem` runs words that `llvm-mc` encoded (an
 encoder independent of the Sail) through the step, on values worked out
 from the Arm ARM's rules, with each group's edge cases; `a32_prog` and
 `lower_a32` run a program evaluated and lowered to C, with the same
-output. `a32_sync` (tdefs.lisp, sync.lisp) does the same for sync.lisp;
+output. `a32_sync` (tdefs.lisp, sync.lisp) and `a32_vfp` (vfp.lisp) do
+the same for sync.lisp and vfp.lisp;
 `a32_a9` checks the a9 model's differences. All but `a32_a9` pin the a57
 model. The semantics have no independent check: this host has no
 qemu-arm.

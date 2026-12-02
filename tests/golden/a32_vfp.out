@@ -1,0 +1,105 @@
+vadd.f32 s0, s1, s2: 3.75                    0000000040700000
+  no flags                                   0000000000000000
+vadd.f64 d2, d3, d4: 1 + 2^-52               3FF0000000000001
+vsub.f32 s0, s1, s2: 1 - 1, RM: -0           0000000080000000
+vmul.f32 s0, s1, s2: 2^127 * 4: +inf         000000007F800000
+  OFC IXC                                    0000000000000014
+vdiv.f32 s0, s1, s2: 1 / 0: +inf             000000007F800000
+  DZC                                        0000000000000002
+vdiv.f32 s0, s1, s2: 0 / 0: the default NaN  000000007FC00000
+  IOC                                        0000000000000001
+vdiv.f64 d0, d1, d2: 1 / 3                   3FD5555555555555
+  IXC                                        0000000000000010
+vadd.f32 qNaN + sNaN: the sNaN quieted       000000007FC00002
+  IOC                                        0000000000000001
+vadd.f32 qNaN + 1: the qNaN                  000000007FC00001
+vadd.f32 qNaN + sNaN, DN: the default NaN    000000007FC00000
+  IOC                                        0000000002000001
+vadd.f32 subnormal + 0, FZ: +0               0000000000000000
+  IDC                                        0000000001000080
+vadd.f32 subnormal + 0: the subnormal        0000000000000001
+  no flags (exact)                           0000000000000000
+vmul.f32 2^-100 * 2^-30, FZ: +0              0000000000000000
+  UFC                                        0000000001000008
+vmul.f32 2^-100 * 2^-30: 2^-130              0000000000080000
+  no flags (exact)                           0000000000000000
+vmul.f32 2^-100 * (1 + 2^-23) 2^-30: rounded 0000000000080000
+  UFC IXC (tiny before rounding)             0000000000000018
+vmla.f32 s0, s1, s2: 1 + 2*3                 0000000040E00000
+vmls.f32 s0, s1, s2: 1 - 2*3                 00000000C0A00000
+vnmla.f32 s0, s1, s2: -1 - 2*3               00000000C0E00000
+vnmls.f32 s0, s1, s2: -1 + 2*3               0000000040A00000
+vnmul.f32 s0, s1, s2: -(2*3)                 00000000C0C00000
+vfms.f32 s0, s1, s2: 1 + (-2)*3              00000000C0A00000
+vfnma.f32 s0, s1, s2: -1 + (-2)*3            00000000C0E00000
+vfma.f32: (1 + 2^-12)^2 - (1 + 2^-11): 2^-24 0000000033800000
+  no flags (exact)                           0000000000000000
+vmla.f32: the same, the product rounded: +0  0000000000000000
+  IXC                                        0000000000000010
+vfma.f32 qNaN + inf * 0: the default NaN     000000007FC00000
+  IOC                                        0000000000000001
+vneg.f32 s0, s1: a NaN's sign                00000000FFC00000
+  no flags                                   0000000000000000
+vabs.f64 d0, d1: -inf                        7FF0000000000000
+vsqrt.f32 s0, s1: 4                          0000000040000000
+vsqrt.f32 s0, s1: -1: the default NaN        000000007FC00000
+  IOC                                        0000000000000001
+vmov.f32 s0, #1.0                            000000003F800000
+vmov.f64 d0, #-2.5                           C004000000000000
+vmov.f64 d5, d6                              123456789ABCDEF0
+vcmp.f32 s0, s1: 1 < 2: N                    0000000000000008
+vcmp.f32 s0, s1: a qNaN: C V                 0000000000000003
+  no IOC                                     0000000000000000
+vcmpe.f32 s0, s1: a qNaN: IOC                0000000000000001
+vcmp.f32 s0, #0 of -0: Z C                   0000000000000006
+vcvt.f64.f32 d0, s2: 1.5                     3FF8000000000000
+vcvt.f32.f64 s0, d1: 1 + 2^-30 rounded       000000003F800000
+  IXC                                        0000000000000010
+vcvt.f32.f64 s0, d1: an sNaN, quieted, its payload's top 000000007FE00000
+  IOC                                        0000000000000001
+vcvt.s32.f32 s0, s1: -2.5 toward zero        00000000FFFFFFFE
+  IXC                                        0000000000000010
+vcvtr.s32.f32 s0, s1: 2.5, RN                0000000000000002
+vcvtr.s32.f32 s0, s1: 2.5, RP                0000000000000003
+vcvt.u32.f32 s0, s1: -1 saturates            0000000000000000
+  IOC                                        0000000000000001
+vcvt.s32.f32 s0, s1: 3e9 saturates           000000007FFFFFFF
+  IOC                                        0000000000000001
+vcvt.f32.s32 s0, s1: -1                      00000000BF800000
+vcvt.f32.u32 s0, s1: 2^32 - 1 rounded        000000004F800000
+  IXC                                        0000000000000010
+vcvt.f64.s32 d0, s1: -7                      C01C000000000000
+vcvt.s32.f64 s0, d1: -1.75 toward zero       00000000FFFFFFFF
+vcvt.s16.f32 s0, s0, #8: 1.5                 0000000000000180
+vcvt.s16.f32 s0, s0, #8: -1.5, extended      00000000FFFFFE80
+vcvt.f32.u32 s0, s0, #16: 1.5                000000003FC00000
+vcvt.s32.f64 d0, d0, #4: -1.25, extended to 64 FFFFFFFFFFFFFFEC
+vcvtb.f32.f16 s0, s1: 1.0                    000000003F800000
+vcvtt.f16.f32 s0, s2: the top half           000000003C00ABCD
+vcvtb.f16.f32 s0, s2: 65520 overflows        0000000000007C00
+  OFC IXC                                    0000000000000014
+vcvtb.f16.f32 s0, s2: 65520, AHP: 65536      0000000000007C00
+  IXC                                        0000000004000010
+vcvtb.f32.f16 s0, s1: 0x7C00, AHP: 65536     0000000047800000
+vcvtb.f64.f16 d0, s1: -2                     C000000000000000
+vrintm.f32 s0, s1: -1.5                      00000000C0000000
+  no flags                                   0000000000000000
+vrintx.f32 s0, s1: 1.5                       0000000040000000
+  IXC                                        0000000000000010
+vrintz.f64 d0, d1: -2.75                     C000000000000000
+vcvta.s32.f32 s0, s1: -2.5, ties away        00000000FFFFFFFD
+vcvtm.u32.f64 s0, d1: 3.7                    0000000000000003
+vmaxnm.f32 s0, s1, s2: qNaN, 1               000000003F800000
+vminnm.f64 d0, d1, d2: +0, -0                8000000000000000
+vseleq.f32 s0, s1, s2, Z: s1                 0000000011111111
+vselgt.f64 d0, d1, d2, N: d2                 0000000000000002
+vadd.f32 s31, s30, s29                       0000000040400000
+vmul.f64 d31, d30, d16                       4018000000000000
+vadd.f32 s0, s1, s2 (T32)                    0000000040700000
+vcmp.f32 s0, #0 (T32) of -0: Z C             0000000000000006
+vadd.f32 with FPSCR.Len 1: undefined         0000000000000001
+477 A32 encodings, 277 with semantics
+462 T32 encodings, 262 with semantics
+81 T16 encodings, 81 with semantics
+PASS
+[exit 0]

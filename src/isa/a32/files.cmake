@@ -33,5 +33,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/thumb-ldst.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thumb-branch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/armfp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vfp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
 )

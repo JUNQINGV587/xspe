@@ -40,4 +40,28 @@
 (run #xEE1D0F70 'mrc-a1)
 (want "mrc p15, 0, r0, c13, c0, 3: TPIDRURO" (rr 0) #x81000000)
 
+;;; ---- the VFP: VFPv3 with the half-precision conversions
+(setf (arm-fpscr *cpu*) 0) (sets 1 #x3FC00000) (sets 2 #x40100000)
+;; vadd.f32 s0, s1, s2
+(run #xEE300A81 'vadd-f-a2)
+(want "vadd.f32 s0, s1, s2: 3.75" (ss 0) #x40700000)
+;; vfma.f32 s0, s1, s2: VFPv4
+(run #xEEA00A81 nil)
+(want "vfma.f32 s0, s1, s2: undefined" (exc) +exc-illegal+)
+;; vcvtb.f32.f16 s0, s1: the half-precision extension
+(sets 1 #x3C00)
+(run #xEEB20A60 'vcvtb-a1)
+(want "vcvtb.f32.f16 s0, s1: 1.0" (ss 0) #x3F800000)
+;; vcvtb.f64.f16 d0, s1: ARMv8
+(run #xEEB20B60 'vcvtb-a1)
+(want "vcvtb.f64.f16 d0, s1: undefined" (exc) +exc-illegal+)
+;; vseleq.f32 s0, s1, s2, vrintm.f32 s0, s1, vmaxnm.f32 s0, s1, s2: ARMv8,
+;; whose words are VMLA's, VCVT's with cond 1111 here
+(run #xFE000A81 :any)
+(want "vseleq.f32 s0, s1, s2: undefined" (exc) +exc-illegal+)
+(run #xFEBB0A60 :any)
+(want "vrintm.f32 s0, s1: undefined" (exc) +exc-illegal+)
+(run #xFE800A81 :any)
+(want "vmaxnm.f32 s0, s1, s2: undefined" (exc) +exc-illegal+)
+
 (finish)
