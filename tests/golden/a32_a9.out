@@ -19,8 +19,8 @@ vmaxnm.f32 s0, s1, s2: undefined             0000000000000001
 vmsr fpscr, r0: the a9's bits                00000000FFF7009F
 vadd.f32 s0, s1, s2 with Len 7: undefined    0000000000000001
 vadd.f32 s0, s1, s2 with Len 0               0000000000000000
-477 A32 encodings, 340 with semantics
-462 T32 encodings, 325 with semantics
+477 A32 encodings, 368 with semantics
+462 T32 encodings, 353 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]

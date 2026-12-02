@@ -1,0 +1,101 @@
+vadd.f32 d0, d1, d2: (1.5, 2) + (2.25, -2)   0000000040700000
+vadd.f32 q0, q1, q2: d0                      4000000040000000
+  d1                                         4040000040400000
+vadd.f32: subnormal + 0, sNaN + 0            7FC0000000000000
+  IDC IOC                                    0000000000000081
+vsub.f32: 5 - 1, inf - inf                   7FC0000040800000
+  IOC                                        0000000000000001
+vmul.f32: 2 * 3                              40C0000040C00000
+vmla.f32: 1 + 2*3                            40E0000040E00000
+vmls.f32: 1 - 2*3                            C0A00000C0A00000
+vfms.f32: 1 + (-2)*3                         C0A00000C0A00000
+vfma.f32: (1 + 2^-12)^2 - (1 + 2^-11)        3380000033800000
+vmla.f32: the same, the product rounded      0000000000000000
+  IXC                                        0000000000000010
+vabd.f32: |1 - 3|, |1 + 2|                   4040000040000000
+vmax.f32: (1, -0), (2, +0)                   0000000040000000
+vmin.f32: (1, -0), (2, +0)                   800000003F800000
+vceq.f32: (1, qNaN) = (1, 1)                 00000000FFFFFFFF
+  no IOC (a quiet NaN)                       0000000000000000
+vcge.f32: (1, qNaN) >= (1, 1)                00000000FFFFFFFF
+  IOC (any NaN)                              0000000000000001
+vcgt.f32: (1, qNaN) > (1, 1)                 0000000000000000
+vacge.f32: |(-2, -1)| >= |(1, 1)|            FFFFFFFFFFFFFFFF
+vacgt.f32: |(-2, -1)| > |(1, 1)|             00000000FFFFFFFF
+vrecps.f32: 2 - 2*0.5, 2 - inf*0             400000003F800000
+vrsqrts.f32: (3 - 2*0.5)/2, (3 - 1*1)/2      3F8000003F800000
+vpadd.f32: (1 + 2, 3 + 4)                    40E0000040400000
+vpmax.f32: (max(1, 2), max(3, 4))            4080000040000000
+vpmin.f32: (min(1, 2), min(3, 4))            404000003F800000
+vabs.s8 d0, d1: -128 stays 0x80              000000007F010180
+vabs.f32 d0, d1: -1, a NaN's sign            7FC000003F800000
+vneg.s16 d0, d1                              8000FFFF00000000
+vneg.f32 q0, q1: d0                          3F800000BF800000
+  d1                                         8000000080000000
+vceq.i32 d0, d1, #0                          00000000FFFFFFFF
+vcge.s8 d0, d1, #0                           FFFFFFFF00FF00FF
+vcgt.f32 d0, d1, #0: (1, -0)                 00000000FFFFFFFF
+vcle.s16 d0, d1, #0                          0000FFFF0000FFFF
+vclt.f32 d0, d1, #0: (-1, qNaN)              00000000FFFFFFFF
+  IOC                                        0000000000000001
+vrecpe.f32: 1, 2                             3EFF80003F7F8000
+vrecpe.f32: -1, +0                           7F800000BF7F8000
+  DZC                                        0000000000000002
+vrecpe.u32: 0x80000000, 0x7FFFFFFF           FFFFFFFFFF800000
+vrsqrte.f32: 4, 1                            3F7F80003EFF8000
+vrsqrte.f32: +inf, -1                        7FC0000000000000
+  IOC                                        0000000000000001
+vrsqrte.u32: 0x40000000, 0x3FFFFFFF          FFFFFFFFFF800000
+vcvt.s32.f32: -2.5, 3e9                      7FFFFFFFFFFFFFFE
+  IOC IXC                                    0000000000000011
+vcvt.u32.f32: -1, 1.5                        0000000100000000
+  IOC IXC                                    0000000000000011
+vcvt.f32.s32: -1, 7                          40E00000BF800000
+vcvt.f32.u32: 2^32 - 1, 1                    3F8000004F800000
+vcvt.s32.f32 d0, d1, #16: 1.5, -0.5          FFFF800000018000
+vcvt.f32.u32 d0, d1, #8: 0x180, 0x100        3F8000003FC00000
+vcvt.f32.f16 q0, d2: 1, -2                   C00000003F800000
+  qNaN (DN), 2^-24 (not flushed)             338000007FC00000
+  no flags                                   0000000000000000
+vcvt.f16.f32 d0, q1: 1, 65520, qNaN, 2^-130  00007E007C003C00
+  IDC OFC IXC                                0000000000000094
+vmul.f32 d0, d1, d2[1]: (2, 3) * 0.5         3FC000003F800000
+vmul.i16 d0, d1, d2[3]                       FFFD000900060003
+vmla.f32 q0, q1, d4[0]: d0                   40E0000040E00000
+  d1                                         40E0000040E00000
+vmls.i32 d0, d1, d2[1]                       FFFFFFFE00000002
+vmaxnm.f32: (qNaN, 1), (1, qNaN)             3F8000003F800000
+vminnm.f32: (-0, +0), (+0, -0)               8000000080000000
+vrintn.f32: 2.5, -1.5                        C000000040000000
+  no flags                                   0000000000000000
+vrinta.f32: 2.5, -2.5                        C040000040400000
+vrintm.f32: 1.5, -1.5                        C00000003F800000
+vrintp.f32: 1.5, -1.5                        BF80000040000000
+vrintz.f32: 1.5, -1.5                        BF8000003F800000
+vrintx.f32: 1.5, -1.5                        C000000040000000
+  IXC                                        0000000000000010
+vcvta.s32.f32: 2.5, -2.5                     FFFFFFFD00000003
+vcvtm.u32.f32: 1.7, -0.5                     0000000000000001
+  IOC IXC                                    0000000000000011
+vadd.f32 d0, d1, d2 (T32)                    0000000040700000
+vrecpe.f32 d0, d1 (T32)                      3EFF80003F7F8000
+vabd.f32 d0, d1, d2 (T32)                    4040000040000000
+vceq.i32 d0, d1, #0 (T32)                    00000000FFFFFFFF
+vadd.f32 q0, d1, q1: undefined               0000000000000001
+crc32w, crc32w, crc32b of "123456789"        00000000CBF43926
+crc32cw, crc32ch, crc32ch, crc32cb of "123456789" 00000000E3069283
+crc32b r0, r1, r2 (T32) of "1"               000000007C231048
+crc32bne: unpredictable                      0000000000000002
+AES-128 of FIPS 197 C.1: the ciphertext      5AC5B47080B7CDD830047B6AD8E0C469
+AES-128 decrypted: the plaintext             FFEEDDCCBBAA99887766554433221100
+SHA-1 of "abc": ABCD                         7850C26CBA3E25714706816AA9993E36
+  E                                          000000009CD0D89D
+SHA-256 of "abc": ABCD                       5DAE2223414140DE8F01CFEABA7816BF
+  EFGH                                       F20015ADB410FF6196177A9CB00361A3
+sha1c with Q 0: undefined                    0000000000000001
+vrecps.f32 d0, d1, d2: fused                 3F7FDFFF3F7FDFFF
+477 A32 encodings, 413 with semantics
+462 T32 encodings, 398 with semantics
+81 T16 encodings, 81 with semantics
+PASS
+[exit 0]
