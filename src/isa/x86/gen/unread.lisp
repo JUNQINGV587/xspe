@@ -1143,7 +1143,6 @@
     ("VPMOVSXDQ xmm1 {k1}{z}, xmm2/m64" "EVEX (AVX-512) is not modelled" "EVEX.128.66.0F38.W0 25 /r")
     ("VPMOVSXDQ ymm1 {k1}{z}, xmm2/m128" "EVEX (AVX-512) is not modelled" "EVEX.256.66.0F38.W0 25 /r")
     ("VPMOVSXDQ zmm1 {k1}{z}, ymm2/m256" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W0 25 /r")
-    ("VPMOVZXDQ xmm1, xmm2/m64" "an opcode it can't read" "VEX.128.66.0F 38.WIG 35 /r")
     ("VPMOVZXBW xmm1 {k1}{z}, xmm2/m64" "EVEX (AVX-512) is not modelled" "EVEX.128.66.0F38 30.WIG /r")
     ("VPMOVZXBW ymm1 {k1}{z}, xmm2/m128" "EVEX (AVX-512) is not modelled" "EVEX.256.66.0F38.WIG 30 /r")
     ("VPMOVZXBW zmm1 {k1}{z}, ymm2/m256" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.WIG 30 /r")
@@ -2600,4 +2599,4 @@
     ("VSCATTERPF1QPS vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W0 C7 /6 /vsib")
     ("VSCATTERPF1DPD vm32y {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C6 /6 /vsib")
     ("VSCATTERPF1QPD vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C7 /6 /vsib")))
-;;; 2195 rows not read as forms
+;;; 2194 rows not read as forms

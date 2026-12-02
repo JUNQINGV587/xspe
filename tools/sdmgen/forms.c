@@ -58,6 +58,12 @@ static const char* parse_opcode(Form* f, const char* s0) {
             buf[i] = (char)(buf[i] - 'a' + 'A');
     for (i = 0; buf[i]; ++i)
         if (buf[i] == ' ' && buf[i + 1] == ' ') memmove(buf + i, buf + i + 1, strlen(buf + i + 1) + 1), --i;
+    /* L-56: VPMOVZXDQ xmm's 'VEX.128.66.0F 38.WIG 35 /r', a space inside the VEX prefix's map */
+    if (starts(buf, "VEX.")) {
+        char* q = strstr(buf, ".0F 38.");
+        if (!q) q = strstr(buf, ".0F 3A.");
+        if (q && q < strchr(buf, ' ') + 1) memmove(q + 3, q + 4, strlen(q + 4) + 1);
+    }
     /* the column as the description keeps it: pdftotext's spaces and commas mended */
     snprintf(f->opcode, sizeof f->opcode, "%s", buf);
     {

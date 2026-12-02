@@ -2936,6 +2936,14 @@
     (setq temp (dpb (bit-field src 16 16) (byte 64 64) temp))
     (setq dest (dpb temp (byte 128 0) dest))))
 
+(defx86 vpmovzxdq.xmm.xmm/m64 "VEX.128.66.0F38.WIG 35 /r"
+  ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
+  (:asm "VPMOVZXDQ xmm1, xmm2/m64") (:page "PMOVZX") (:vlen 128) (:cpuid :avx)
+  (let ((temp 0))
+    (setq temp (dpb (wrap 32 src) (byte 64 0) temp))
+    (setq temp (dpb (bit-field src 32 32) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
+
 (defx86 vpmovzxbw.ymm.xmm/m128 "VEX.256.66.0F38.WIG 30 /r"
   ((dest :reg vec 256 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VPMOVZXBW ymm1, xmm2/m128") (:page "PMOVZX") (:vlen 256) (:cpuid :avx2)
@@ -6476,4 +6484,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 679 forms: 524 with semantics, 155 unread
+;;; 680 forms: 525 with semantics, 155 unread
