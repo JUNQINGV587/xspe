@@ -33,6 +33,7 @@
 (defconstant pt-sce-procparam #x61000001)
 (defconstant pt-sce-moduleparam #x61000002)
 (defconstant pt-sce-relro #x61000010)
+(defconstant pt-gnu-eh-frame #x6474E550)
 
 (define-guest-struct self-header (:order :le)
   (magic u32) (version u8) (mode u8) (endian u8) (attributes u8) (category u8) (program-type u8)

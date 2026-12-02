@@ -11,7 +11,7 @@
   (:export
     ;; the machine's parameters (params.lisp)
     #:*self-magics* #:self-magic-p #:+self-version+ #:+thunk-base+ #:+thunk-size+ #:+module-base+ #:+module-end+
-    #:+kdata-base+ #:+kdata-end+ #:+kmem-base+ #:+kmem-end+ #:+stack-base+ #:+stack-end+ #:+tcb-base+ #:+tcb-end+
+    #:+kdata-base+ #:+kdata-end+ #:+kmem-base+ #:+kmem-end+ #:+kmem2-base+ #:+kmem2-end+ #:+stage-limit+ #:+stack-base+ #:+stack-end+ #:+tcb-base+ #:+tcb-end+
     #:+direct-memory-size+
     ;; NIDs (nid.lisp)
     #:orbis-nid #:lib-hash #:compute-orbis-nid #:compute-lib-hash #:nid-string #:nid-decode #:id-decode #:name-hash
@@ -27,4 +27,4 @@
     ;; the HLE (hle.lisp), the CPU (cpu.lisp), the start (boot.lisp)
     #:defhle #:defhle-todo #:hle-arg #:define-orbis-dispatch #:*hle-log* #:*hle-todo-calls* #:*hle-unknown-calls*
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:cpu-run #:cpu-reset #:guest-call #:cpu-push #:cpu-pop
-    #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:orbis-start #:gpr #:say-trail))
+    #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:orbis-start #:gpr #:say-trail #:hle-tick #:*cpu-rip-set*))

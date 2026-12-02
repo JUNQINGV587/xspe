@@ -1,50 +1,53 @@
-;;;; kernel.lisp - libkernel's HLE: memory, time, files under /app0, the pthread calls of one thread.
+;;;; kernel.lisp - libkernel's HLE: memory, time, files under /app0, modules.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; What the kernel hands out lies in +kmem-base+..+kmem-end+ (params.lisp):
-;;;; one bump allocator serves direct memory (an offset is its address less
-;;;; +kmem-base+, so mapping it is adding it back), flexible memory and the
+;;;; What the kernel hands out lies in +kmem-base+..+kmem-end+ and
+;;;; +kmem2-base+..+kmem2-end+ (params.lisp): one bump allocator serves direct
+;;;; memory (an offset is its address less +kmem-base+, so mapping it is adding
+;;;; it back), flexible memory and the
 ;;;; C library's heap (libc.lisp). Time is the guest's own: instructions run
 ;;;; at 1.6 GHz (the Jaguar's clock), so a run is the same each time.
 ;;;; Files are read-only, by the host's file interface (lib/hosts.lisp):
-;;;; "/app0/..." is the game's directory. Threads: one, the main thread; a
-;;;; mutex is always free, a created thread is recorded and does not run
-;;;; yet (the scheduler is to come). Names and NIDs as shadPS4's
+;;;; "/app0/..." is the game's directory. Threads and their sleeps are
+;;;; thread.lisp's. Names and NIDs as shadPS4's
 ;;;; src/core/libraries/kernel declares them [SHADPS4]; the errno values are
 ;;;; FreeBSD's (sys/errno.h), the clocks POSIX's.
 
 (in-package :sys.orbis)
 
-(defconstant +hle-data+ (+ +kdata-base+ #x30000))   ; errno, then the file table
-(defconstant +errno-ea+ +hle-data+)
+(defconstant +hle-data+ (+ +kdata-base+ #x30000))   ; the threads' blocks (thread.lisp)
 (defconstant +max-fds+ 64)
 (defconstant +fd-first+ 3)
 
-(declaim (type u64 *kmem-next*))
+(declaim (type u64 *kmem-next* *kmem2-next*))
 (defparameter *kmem-next* +kmem-base+)
+(defparameter *kmem2-next* +kmem2-base+)
 
 (defun kmem-alloc (size align)
-  "SIZE bytes of the kernel's range, ALIGN-aligned (a power of two) -> the address, 0 when full"
+  "SIZE bytes of the kernel's range, ALIGN-aligned (a power of two) -> the address, 0 when full: more
+   than 256 MiB from its second part, the rest from its first (each the other when it is full)"
   (declare (type u64 size align))
-  (let* ((a (max align 16)) (p (logand (+ *kmem-next* (- a 1)) (lognot (- a 1)))))
-    (declare (type u64 a p))
-    (if (> (+ p size) +kmem-end+)
-        0
-        (progn (setq *kmem-next* (+ p size)) p))))
+  (let* ((a (max align 16))
+         (p1 (logand (+ *kmem-next* (- a 1)) (lognot (- a 1))))
+         (p2 (logand (+ *kmem2-next* (- a 1)) (lognot (- a 1))))
+         (fit1 (<= (+ p1 size) +kmem-end+)) (fit2 (<= (+ p2 size) +kmem2-end+)))
+    (declare (type u64 a p1 p2))
+    (cond ((and fit1 (or (<= size #x10000000) (not fit2))) (setq *kmem-next* (+ p1 size)) p1)
+          (fit2 (setq *kmem2-next* (+ p2 size)) p2)
+          (t (say 1 "kernel: no memory for " (hex size 8) " bytes") 0))))
 
 (defun set-errno (e)
   (declare (type u64 e))
-  (mem-write 32 +errno-ea+ e :le)
+  (mem-write 32 (errno-ea) e :le)
   e)
 
 ;; the guest's clock: *cpu-insns* at 1.6 GHz
 (defun guest-usec () (floor *cpu-insns* 1600))
 (defun guest-nsec () (floor (* *cpu-insns* 5) 8))
 
-(defhle "libkernel" "__error" () +errno-ea+)
+(defhle "libkernel" "__error" () (errno-ea))
 (defhle "libkernel" "sceKernelIsNeoMode" () 0)
 (defhle "libkernel" "sceKernelGetCpumode" () 0)
-(defhle "libkernel" "sceKernelUsleep" (usec) (setq *cpu-insns* (wrap 64 (+ *cpu-insns* (* usec 1600)))) 0)
 (defhle "libkernel" "sceKernelGetProcessTime" () (guest-usec))
 (defhle "libkernel" "sceKernelReadTsc" () *cpu-insns*)
 (defhle "libkernel" "sceKernelGetTscFrequency" () 1600000000)
@@ -66,11 +69,6 @@
 (defhle "libkernel" "clock_gettime" (clock tp) (put-timespec tp))
 (defhle "libkernel" "sceKernelGettimeofday" (tv) (put-timeval tv))
 (defhle "libkernel" "gettimeofday" (tv tz) (if (= tv 0) 0 (put-timeval tv)))
-(defhle "libkernel" "nanosleep" (req rem)
-  (setq *cpu-insns* (wrap 64 (+ *cpu-insns* (* 1600 (+ (* 1000000 (mem-read 64 req :le))
-                                                        (floor (mem-read 64 (+ req 8) :le) 1000))))))
-  0)
-
 ;;; ---- memory ---------------------------------------------------------------------------------
 
 (defhle "libkernel" "sceKernelGetDirectMemorySize" () +direct-memory-size+)
@@ -193,76 +191,6 @@
           (put-stat st size)))))
 (defhle "libkernel" "sceKernelMkdir" (path mode) (kerr -30))   ; EROFS
 (defhle "libkernel" "sceKernelUnlink" (path) (kerr -30))
-
-;;; ---- one thread -------------------------------------------------------------------------------
-;;; The main thread is 1. Mutexes, read-write locks and condition variables are words the
-;;; guest owns: with one thread, taking one always succeeds.
-
-(defconstant +main-thread+ 1)
-(defconstant +max-threads+ 64)
-(declaim (type (simple-array u64 (64)) *thr-entry* *thr-arg*) (type u32 *thr-count*))
-(defparameter *thr-entry* (make-array 64 :element-type 'u64 :initial-element 0))
-(defparameter *thr-arg* (make-array 64 :element-type 'u64 :initial-element 0))
-(defparameter *thr-count* 2)
-
-(defmacro defhle-ok (lib &rest names)
-  `(progn ,@(mapcar (lambda (n) `(defhle ,lib ,n () 0)) names)))
-
-(defhle-ok "libkernel"
-  "scePthreadMutexattrInit" "scePthreadMutexattrDestroy" "scePthreadMutexattrSettype"
-  "scePthreadMutexattrSetprotocol" "scePthreadMutexInit" "scePthreadMutexDestroy" "scePthreadMutexLock"
-  "scePthreadMutexUnlock" "scePthreadMutexTrylock" "scePthreadCondInit" "scePthreadCondDestroy"
-  "scePthreadCondSignal" "scePthreadCondBroadcast" "scePthreadCondWait" "scePthreadCondTimedwait"
-  "scePthreadRwlockInit" "scePthreadRwlockDestroy" "scePthreadRwlockRdlock" "scePthreadRwlockWrlock"
-  "scePthreadRwlockUnlock" "scePthreadRwlockTryrdlock" "scePthreadRwlockTrywrlock"
-  "scePthreadAttrInit" "scePthreadAttrDestroy" "scePthreadAttrSetstacksize" "scePthreadAttrSetdetachstate"
-  "scePthreadAttrSetschedparam" "scePthreadAttrSetschedpolicy" "scePthreadAttrSetinheritsched"
-  "scePthreadAttrSetaffinity" "scePthreadSetaffinity" "scePthreadSetprio" "scePthreadYield" "scePthreadRename"
-  "pthread_mutexattr_init" "pthread_mutexattr_destroy" "pthread_mutexattr_settype" "pthread_mutex_init"
-  "pthread_mutex_destroy" "pthread_mutex_lock" "pthread_mutex_unlock" "pthread_mutex_trylock"
-  "pthread_cond_init" "pthread_cond_destroy" "pthread_cond_signal" "pthread_cond_broadcast"
-  "pthread_cond_wait" "pthread_cond_timedwait" "pthread_condattr_init" "pthread_condattr_destroy"
-  "pthread_rwlock_init" "pthread_rwlock_destroy" "pthread_rwlock_rdlock" "pthread_rwlock_wrlock"
-  "pthread_rwlock_unlock" "pthread_rwlock_tryrdlock" "pthread_rwlock_trywrlock"
-  "pthread_attr_init" "pthread_attr_destroy" "pthread_attr_setstacksize" "pthread_attr_setdetachstate"
-  "pthread_attr_setschedparam" "pthread_setschedparam" "pthread_rename_np" "pthread_setprio"
-  "sched_yield" "pthread_yield")
-
-(defhle "libkernel" "scePthreadSelf" () +main-thread+)
-(defhle "libkernel" "pthread_self" () +main-thread+)
-(defhle "libkernel" "scePthreadEqual" (a b) (b2i (= a b)))
-(defhle "libkernel" "pthread_equal" (a b) (b2i (= a b)))
-(defhle "libkernel" "scePthreadGetprio" (thr prio) (mem-write 32 prio 700 :le) 0)
-(defhle "libkernel" "scePthreadGetaffinity" (thr mask) (mem-write 64 mask #xFF :le) 0)
-(defhle "libkernel" "sched_get_priority_max" (policy) 256)
-(defhle "libkernel" "sched_get_priority_min" (policy) 767)
-
-(defun thread-new (out entry arg)
-  "record a created thread (it does not run yet) -> 0, *OUT its id"
-  (declare (type u64 out entry arg))
-  (let ((t1 *thr-count*))
-    (when (< t1 +max-threads+)
-      (setf (aref *thr-entry* t1) entry (aref *thr-arg* t1) arg)
-      (setq *thr-count* (+ t1 1)))
-    (say 1 "kernel: thread " (udec t1) " created at " (hex entry 8) " (not run)")
-    (mem-write 64 out t1 :le)
-    0))
-;; (*thread attr entry arg name)
-(defhle "libkernel" "scePthreadCreate" (out attr entry arg name) (thread-new out entry arg))
-(defhle "libkernel" "pthread_create_name_np" (out attr entry arg name) (thread-new out entry arg))
-(defhle "libkernel" "pthread_create" (out attr entry arg) (thread-new out entry arg))
-
-;; thread-specific data: keys 1..255, values for the one thread
-(declaim (type (simple-array u64 (256)) *tsd*) (type u32 *tsd-keys*))
-(defparameter *tsd* (make-array 256 :element-type 'u64 :initial-element 0))
-(defparameter *tsd-keys* 1)
-(defhle "libkernel" "pthread_key_create" (key dtor)
-  (mem-write 32 key *tsd-keys* :le)
-  (setq *tsd-keys* (min 255 (+ *tsd-keys* 1)))
-  0)
-(defhle "libkernel" "pthread_key_delete" (key) 0)
-(defhle "libkernel" "pthread_getspecific" (key) (aref *tsd* (logand key 255)))
-(defhle "libkernel" "pthread_setspecific" (key v) (setf (aref *tsd* (logand key 255)) v) 0)
 
 ;;; ---- modules ----------------------------------------------------------------------------------
 

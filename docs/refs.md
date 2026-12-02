@@ -104,6 +104,11 @@ they belong to.
   relocation types src/sys/orbis/link.lisp applies. *Version not pinned.*
 - **[DREPPER-TLS]** U. Drepper. *ELF Handling For Thread-Local Storage*,
   version 0.20, 2013: TLS variant II (src/sys/orbis/cpu.lisp).
+- **[LSB-EH]** The Linux Foundation. *Linux Standard Base Core
+  Specification 3.0*, 10.6 "Exception Frames" (`.eh_frame_hdr`: version,
+  `eh_frame_ptr_enc`, the encoded `eh_frame_ptr`; the DWARF pointer
+  encodings, 10.5.1): the unwind information libkernel reports
+  (src/sys/orbis/hle/posix.lisp). *Version as named.*
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 

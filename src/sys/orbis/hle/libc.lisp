@@ -141,8 +141,14 @@
     (mem-write 64 out p :le)
     (if (= p 0) 12 0)))
 (defhle "libc" "malloc_usable_size" (p) (if (= p 0) 0 (heap-size p)))
-;; the mspaces (sceLibcMspace*: a heap of the game's own) share the one heap
-(defhle "libc" "sceLibcMspaceCreate" (name base size flag) 1)
+;; the mspaces (sceLibcMspace*: a heap of the game's own, over memory it gives) share the one heap, so
+;; the memory given is not used: when it is the kernel range's latest, it is given back (a Unity game
+;; maps 2 GiB for its heap and 2 GiB of graphics memory, which together don't fit the 4 GiB)
+(defhle "libc" "sceLibcMspaceCreate" (name base size flag)
+  (cond ((= (+ base size) *kmem2-next*) (setq *kmem2-next* base))
+        ((= (+ base size) *kmem-next*) (setq *kmem-next* base)))
+  (say 2 "libc: mspace over " (hex base 8) " size " (hex size 8) " (the one heap)")
+  1)
 (defhle "libc" "sceLibcMspaceDestroy" (m) 0)
 (defhle "libc" "sceLibcMspaceMalloc" (m n) (heap-alloc n 16))
 (defhle "libc" "sceLibcMspaceFree" (m p) (heap-free p) 0)

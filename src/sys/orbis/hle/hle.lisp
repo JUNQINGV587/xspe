@@ -48,7 +48,9 @@
        (declare (type isa.x86:x86 cpu) (ignorable cpu))
        (let ,(loop for p in params for i from 0 collect `(,p (hle-arg ,i)))
          (declare (type u64 ,@params) (ignorable ,@params))
-         (setf (aref (isa.x86:x86-gprs cpu) 0) (wrap 64 (progn ,@body)))
+         (let ((v (wrap 64 (progn ,@body))))
+           ;; a call that switched threads (thread.lisp) leaves the next thread's RAX alone
+           (when (= *cpu-rip-set* 0) (setf (aref (isa.x86:x86-gprs cpu) 0) v)))
          nil))))
 
 (defmacro defhle-todo (lib &rest names)

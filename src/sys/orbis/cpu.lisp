@@ -26,16 +26,22 @@
 (in-package :sys.orbis)
 
 ;; the HLE's hooks (hle/hle.lisp defines them again in hle mode): a call of an HLE thunk, a
-;; function's name; the counts of TODO and unknown calls
-(declaim (type u32 *hle-todo-calls* *hle-unknown-calls*))
+;; function's name, the run loop's tick (hle/thread.lisp: a thread's time slice); the counts of
+;; TODO and unknown calls. *CPU-RIP-SET* is 1 when an HLE call has set RIP itself (it switched
+;; threads, or returns elsewhere): the thunk's return is then not done.
+(declaim (type u32 *hle-todo-calls* *hle-unknown-calls*) (type u8 *cpu-rip-set*))
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
-(declaim (notinline hle-call hle-name))
+(defparameter *cpu-rip-set* 0)
+(declaim (notinline hle-call hle-name hle-tick))
 (defun hle-call (cpu index)
   (declare (type isa.x86:x86 cpu) (type u32 index) (ignorable cpu index))
   nil)
 (defun hle-name (index)
   (declare (type u32 index) (ignorable index))
+  nil)
+(defun hle-tick ()
+  "called by the machine's run loop between runs of the CPU"
   nil)
 
 (defconstant +cpu-go+ 0)
@@ -50,6 +56,8 @@
 (defparameter *cpu-insns* 0)
 (defparameter *cpu-stopped* 0)       ; 1 once the program exited or faulted
 (defparameter *exit-code* 0)
+(declaim (type u32 *cpu-nested*))
+(defparameter *cpu-nested* 0)        ; guest-calls running (no thread switches in them)
 
 (defmacro gpr (n) `(aref (isa.x86:x86-gprs *cpu*) ,n))
 
@@ -122,8 +130,9 @@
                         (text (wrap 32 (aref *mod-name* (aref *unk-module* j))) (aref *mod-namelen* (aref *unk-module* j)))
                         ") from " (hex (mem-read 64 (gpr 4) :le) 8)))
                  (setf (gpr 0) 0)))))
-    (unless (= *cpu-stopped* 1)
-      (setf (isa.x86:x86-rip c) (cpu-pop)))))
+    (cond ((= *cpu-rip-set* 1) (setq *cpu-rip-set* 0))
+          ((= *cpu-stopped* 1) nil)
+          (t (setf (isa.x86:x86-rip *cpu*) (cpu-pop))))))
 
 (defun cpu-run (n)
   "run at most N instructions -> +CPU-GO+, +CPU-RETURNED+ or +CPU-STOP+"
@@ -151,6 +160,7 @@
   (declare (type u64 addr a0 a1 a2))
   (let* ((c *cpu*) (saved-rip (isa.x86:x86-rip c)) (saved-rsp (gpr 4)) (r +cpu-go+))
     (declare (type u32 r))
+    (setq *cpu-nested* (+ *cpu-nested* 1))
     (setf (gpr 7) a0 (gpr 6) a1 (gpr 2) a2)
     ;; the stack aligned as at a call (RSP + 8 a multiple of 16 at the entry)
     (setf (gpr 4) (wrap 64 (logand (gpr 4) (lognot 15))))
@@ -159,4 +169,5 @@
     (loop while (= r +cpu-go+) do (setq r (cpu-run 1000000)))
     (when (= r +cpu-returned+)
       (setf (isa.x86:x86-rip c) saved-rip (gpr 4) saved-rsp))
+    (setq *cpu-nested* (- *cpu-nested* 1))
     (gpr 0)))

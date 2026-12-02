@@ -12,11 +12,15 @@
 ;;;;
 ;;;;   #x00010000  HLE thunks: an import bound to an HLE function points here
 ;;;;   #x00400000  modules: eboot.bin, then each PRX, page aligned
-;;;;   #x60000000  lib's staging area (files read whole, src/lib/util.lisp)
-;;;;   #x80000000  the kernel's memory: direct and flexible memory, mmap
-;;;;   #xE0000000  thread stacks
-;;;;   #xF0000000  thread control blocks and static TLS
-;;;;   #xFFF00000  the kernel's own data (module names, HLE variables)
+;;;;   #x0C000000  thread stacks (the main thread's 8 MiB, then 1 MiB each)
+;;;;   #x10000000  thread control blocks and static TLS (64 KiB each)
+;;;;   #x10400000  the kernel's own data (module names, HLE variables, threads)
+;;;;   #x10800000  the kernel's memory, first part: the C heap, flexible memory,
+;;;;               small direct memory
+;;;;   #x60000000  lib's staging area (files read whole, src/lib/util.lisp):
+;;;;               32 MiB of it (the largest file it holds)
+;;;;   #x62000000  the kernel's memory, second part: direct memory of 256 MiB
+;;;;               and more (a Unity game maps 2 GiB at once)
 ;;;;
 ;;;; Sources: the SELF header's layout and the PS4 ELF extensions as
 ;;;; shadPS4's src/core/loader/elf.h describes them [SHADPS4] (a reference
@@ -35,17 +39,20 @@
 (defconstant +thunk-base+ #x00010000)
 (defconstant +thunk-size+ #x00100000)
 (defconstant +module-base+ #x00400000)
-(defconstant +module-end+ #x60000000)
-(defconstant +kmem-base+ #x80000000)
-(defconstant +kmem-end+ #xE0000000)
-(defconstant +stack-base+ #xE0000000)
-(defconstant +stack-end+ #xF0000000)
-(defconstant +tcb-base+ #xF0000000)
-(defconstant +tcb-end+ #xFFF00000)
-(defconstant +kdata-base+ #xFFF00000)
-(defconstant +kdata-end+ #xFFFFF000)
+(defconstant +module-end+ #x0C000000)
+(defconstant +stack-base+ #x0C000000)
+(defconstant +stack-end+ #x10000000)
+(defconstant +tcb-base+ #x10000000)
+(defconstant +tcb-end+ #x10400000)
+(defconstant +kdata-base+ #x10400000)
+(defconstant +kdata-end+ #x10800000)
+(defconstant +kmem-base+ #x10800000)
+(defconstant +kmem-end+ #x60000000)
+(defconstant +kmem2-base+ #x62000000)
+(defconstant +kmem2-end+ #xFFFF0000)
+(defconstant +stage-limit+ #x02000000)
 
-;; the direct memory the kernel reports (sceKernelGetDirectMemorySize); the
-;; console's 5 GiB do not fit the flat space, so the share of it the
-;; kernel's range holds
-(defconstant +direct-memory-size+ #x50000000)
+;; the direct memory the kernel reports (sceKernelGetDirectMemorySize): the
+;; console's 5 GiB do not fit the flat space; the second part of the
+;; kernel's range
+(defconstant +direct-memory-size+ (- +kmem2-end+ +kmem2-base+))

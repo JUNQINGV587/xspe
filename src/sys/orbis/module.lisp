@@ -59,7 +59,7 @@
   *mod-base* *mod-end* *mod-type* *mod-entry* *mod-name* *mod-namelen*
   *mod-init* *mod-fini* *mod-init-array* *mod-init-arraysz* *mod-preinit-array* *mod-preinit-arraysz*
   *mod-strtab* *mod-strsz* *mod-symtab* *mod-symsz* *mod-rela* *mod-relasz* *mod-jmprel* *mod-jmprelsz*
-  *mod-pltgot* *mod-procparam* *mod-moduleparam*
+  *mod-pltgot* *mod-procparam* *mod-moduleparam* *mod-ehhdr* *mod-ehhdrsz* *mod-text* *mod-textsz*
   *mod-tls-image* *mod-tls-filesz* *mod-tls-memsz* *mod-tls-align* *mod-tls-modid* *mod-tls-offset*
   *mod-started*)
 
@@ -96,6 +96,7 @@
   *mod-base* *mod-end* *mod-init* *mod-fini* *mod-init-array* *mod-init-arraysz*
   *mod-preinit-array* *mod-preinit-arraysz* *mod-strtab* *mod-strsz* *mod-symtab* *mod-symsz*
   *mod-rela* *mod-relasz* *mod-jmprel* *mod-jmprelsz* *mod-pltgot* *mod-procparam* *mod-moduleparam*
+  *mod-ehhdr* *mod-ehhdrsz* *mod-text* *mod-textsz*
   *mod-tls-image* *mod-tls-filesz* *mod-tls-memsz* *mod-tls-align* *mod-tls-modid* *mod-tls-offset*
   *mod-started*)
 
@@ -185,7 +186,9 @@
                  (cond ((= data 1) (setq r fmt-e-nokey))
                        ((and (= data 0) (/= filesz 0)) (setq r fmt-e-format))
                        ((> filesz memsz) (setq r fmt-e-format))
-                       (t (guest-zero (wrap 32 (+ base vaddr)) memsz)
+                       (t (when (and (logbitp 0 (guest-ref oelf-phdr flags ph)) (= (aref *mod-textsz* m) 0))
+                            (setf (aref *mod-text* m) (+ base vaddr) (aref *mod-textsz* m) memsz))
+                          (guest-zero (wrap 32 (+ base vaddr)) memsz)
                           (guest-move (wrap 32 (+ base vaddr)) (wrap 32 data) filesz)
                           (say 2 "orbis: segment " (hex (+ base vaddr) 8) " size " (hex memsz 8)
                                " flags " (hex (guest-ref oelf-phdr flags ph) 1))))))
@@ -194,6 +197,7 @@
               ((= type pt-tls)
                (setf (aref *mod-tls-image* m) (+ base vaddr) (aref *mod-tls-filesz* m) filesz
                      (aref *mod-tls-memsz* m) memsz (aref *mod-tls-align* m) (guest-ref oelf-phdr align ph)))
+              ((= type pt-gnu-eh-frame) (setf (aref *mod-ehhdr* m) (+ base vaddr) (aref *mod-ehhdrsz* m) memsz))
               ((= type pt-sce-procparam) (setf (aref *mod-procparam* m) (+ base vaddr)))
               ((= type pt-sce-moduleparam) (setf (aref *mod-moduleparam* m) (+ base vaddr))))))
     (when (and (= r fmt-ok) (or (<= dyn 1) (<= lib 1)))
@@ -213,7 +217,9 @@
   (let ((h (host-file-open path len)) (mark *stage-top*))
     (if (< h 0)
         fmt-e-io
-        (let* ((size (host-file-size h)) (f (if (> size 0) (stage-alloc (wrap 32 size)) 0)))
+        ;; the staging area's first +stage-limit+ bytes only: the kernel's memory follows (params.lisp)
+        (let* ((size (host-file-size h))
+               (f (if (and (> size 0) (<= (+ *stage-top* size) (+ stage-base +stage-limit+))) (stage-alloc (wrap 32 size)) 0)))
           (if (= f 0)
               (progn (host-file-close h) fmt-e-space)
               (let ((got (host-file-read h 0 f (wrap 32 size))))
