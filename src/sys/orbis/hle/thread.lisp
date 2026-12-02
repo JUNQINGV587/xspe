@@ -140,7 +140,7 @@
       (let ((i (mod (+ *cur-thread* 1 k) *thr-count*)))
         (declare (type u32 i))
         (when (and (= r +max-threads+) (= (aref *thr-state* i) +thr-run+)) (setq r i))))
-    (when (= r +max-threads+)
+    (loop while (= r +max-threads+) do
       (let ((first 0))
         (declare (type u64 first))
         (dotimes (i *thr-count*)
@@ -151,7 +151,8 @@
         (let ((tm (sched-timer-next)))
           (declare (type u64 tm))
           (when (and (/= tm 0) (or (= first 0) (< tm first))) (setq first tm)))
-        (when (/= first 0)
+        (when (= first 0) (return))
+        (progn
           (setq *cpu-insns* (max *cpu-insns* first))
           (let ((tm (sched-timer-next)))
             (declare (type u64 tm))
