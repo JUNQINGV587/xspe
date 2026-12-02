@@ -3,11 +3,12 @@
 ;;;;
 ;;;; One port (the main bus, handle 1) at 1920 x 1080, 59.94 Hz. Buffers
 ;;;; and flips go to the machine's display (src/sys/ps4/display.lisp),
-;;;; which shows a flipped buffer at once; the flip's event (ident 6,
-;;;; filter VideoOut, data: the flip argument << 16) and a vblank event
-;;;; (ident 7) are triggered on the event queues that asked for them
+;;;; which queues a flip and does it at a vblank (1/60 s of the guest's
+;;;; clock); the flip's event (ident 6, filter VideoOut, data: the flip
+;;;; argument << 16) at that vblank, and each vblank's event (ident 7), are
+;;;; triggered on the event queues that asked for them
 ;;;; (src/sys/orbis/hle/equeue.lisp). Waiting for a vblank moves the
-;;;; guest's clock by a refresh period (1/60 s).
+;;;; guest's clock to it.
 ;;;;
 ;;;; Structures (SceVideoOutBufferAttribute, FlipStatus, VblankStatus,
 ;;;; ResolutionStatus), names, NIDs and error codes as shadPS4's
@@ -22,7 +23,6 @@
 (defconstant +vo-flip-ident+ 6)
 (defconstant +vo-vblank-ident+ 7)
 (defconstant +vo-filter+ #xFFF3)            ; -13
-(defconstant +vo-refresh-insns+ 26666666)   ; 1/60 s of the guest's 1.6 GHz
 
 (defmacro stack-arg (i)
   "the (I+7)th integer argument of an HLE function: on the stack above the return address"
@@ -61,7 +61,8 @@
           (setq *vo-groups* (min 3 (+ g 1)))
           g))))
 (defhle "libSceVideoOut" "sceVideoOutUnregisterBuffers" (handle group) 0)
-(defhle "libSceVideoOut" "sceVideoOutSetFlipRate" (handle rate) 0)
+(defhle "libSceVideoOut" "sceVideoOutSetFlipRate" (handle rate)
+  (if (> rate 2) #x80290010 (progn (setq *dsp-rate* (wrap 32 rate)) 0)))       ; 60, 30, 20 Hz
 (defhle "libSceVideoOut" "sceVideoOutSetWindowModeMargins" (handle top bottom) 0)
 (defhle "libSceVideoOut" "sceVideoOutAdjustColor" (handle settings) 0)
 (defhle "libSceVideoOut" "sceVideoOutColorSettingsSetGamma" (settings)
@@ -81,11 +82,9 @@
   (sys.orbis::equeue-delete eq +vo-vblank-ident+ +vo-filter+))
 
 (defun vo-flip (index arg)
-  "flip to buffer INDEX with argument ARG, and its events"
+  "flip to buffer INDEX with argument ARG at a coming vblank (its event then: display-tick)"
   (declare (type u64 index arg))
-  (display-flip (wrap 32 index) arg)
-  (sys.orbis::equeue-trigger +vo-flip-ident+ +vo-filter+ (wrap 64 (ash arg 16)))
-  (sys.orbis::equeue-trigger +vo-vblank-ident+ +vo-filter+ 0)
+  (display-queue-flip (wrap 32 index) arg)
   0)
 
 ;; (handle index mode arg)
@@ -98,10 +97,10 @@
   (mem-write 64 status *dsp-flips* :le) (mem-write 64 (+ status 8) (floor *cpu-insns* 1600) :le)
   (mem-write 64 (+ status 16) *cpu-insns* :le) (mem-write 64 (+ status 24) *dsp-flip-arg* :le)
   (mem-write 64 (+ status 32) *cpu-insns* :le) (mem-write 64 (+ status 40) 0 :le)
-  (mem-write 32 (+ status 48) 0 :le) (mem-write 32 (+ status 52) 0 :le)
+  (mem-write 32 (+ status 48) 0 :le) (mem-write 32 (+ status 52) *dsp-q-count* :le)
   (mem-write 32 (+ status 56) *dsp-current* :le) (mem-write 32 (+ status 60) 0 :le)
   0)
-(defhle "libSceVideoOut" "sceVideoOutIsFlipPending" (handle) 0)
+(defhle "libSceVideoOut" "sceVideoOutIsFlipPending" (handle) *dsp-q-count*)
 
 ;; VblankStatus {u64 count, process_time, tsc, reserved; u8 flags}
 (defhle "libSceVideoOut" "sceVideoOutGetVblankStatus" (handle status)
@@ -110,8 +109,8 @@
   (mem-write 8 (+ status 32) 0 :le)
   0)
 (defhle "libSceVideoOut" "sceVideoOutWaitVblank" (handle)
-  (setq *cpu-insns* (wrap 64 (+ *cpu-insns* +vo-refresh-insns+)) *dsp-vblanks* (+ *dsp-vblanks* 1))
-  (sys.orbis::equeue-trigger +vo-vblank-ident+ +vo-filter+ 0)
+  (setq *cpu-insns* (max *cpu-insns* *dsp-next-vblank*))
+  (display-tick)
   0)
 
 ;; ResolutionStatus {s32 full_width, full_height, pane_width, pane_height; u64 refresh_rate;
@@ -156,14 +155,13 @@
         ((/= reserved 0) #x80290001)
         (t 0)))
 
-;; the display's refresh: every 1/60 s of the guest's clock a vblank (its count, its event); the
-;; machine's run loop calls DISPLAY-TICK (display.lisp's does nothing: the LLE has no events yet)
-(declaim (type u64 *vo-next-vblank*))
-(defparameter *vo-next-vblank* +vo-refresh-insns+)
+;; the display's refresh (display.lisp's vblank every 1/60 s of the guest's clock, from the run loop
+;; and the scheduler's timer): the vblank event, and the flip event of a flip done at it
 (defun display-tick ()
-  "a vblank when its time has come"
-  (when (>= *cpu-insns* *vo-next-vblank*)
-    (setq *dsp-vblanks* (+ *dsp-vblanks* 1)
-          *vo-next-vblank* (wrap 64 (+ *cpu-insns* +vo-refresh-insns+)))
-    (sys.orbis::equeue-trigger +vo-vblank-ident+ +vo-filter+ 0))
+  "a vblank when its time has come, and its events"
+  (let ((r (display-vblank-due)))
+    (unless (= r 0)
+      (sys.orbis::equeue-trigger +vo-vblank-ident+ +vo-filter+ 0))
+    (when (= r 3)
+      (sys.orbis::equeue-trigger +vo-flip-ident+ +vo-filter+ (wrap 64 (ash *dsp-flip-arg* 16)))))
   nil)

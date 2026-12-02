@@ -11,4 +11,5 @@
   (:export
     #:display-register #:display-flip #:display-show #:display-tick #:+display-labels+ #:*dsp-flips* #:*dsp-shown*
     #:*dsp-current* #:*dsp-vblanks* #:*dsp-flip-arg*
+    #:display-queue-flip #:display-vblank-due #:+dsp-refresh-insns+ #:*dsp-next-vblank* #:*dsp-q-count* #:*dsp-rate*
     #:gpu-submit #:gpu-take-irq #:*gpu-submits*))

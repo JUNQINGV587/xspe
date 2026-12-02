@@ -34,6 +34,11 @@
           r))))
 
 (defun machine-insns () *cpu-insns*)
+(defun machine-frames () *dsp-flips*)
+
+;; the scheduler's timer (src/sys/orbis/cpu.lisp's hooks): the display's next vblank
+(defun sched-timer-next () *dsp-next-vblank*)
+(defun sched-timer-due () (display-tick) nil)
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
@@ -50,6 +55,7 @@
   (say 0 "run: instructions " (udec *cpu-insns*) ", hle todo calls " (udec *hle-todo-calls*)
        ", unknown calls " (udec *hle-unknown-calls*) ", real " (udec (floor real-us 1000)) " ms")
   (say 0 "gpu: submits " (udec *gpu-submits*) ", packets " (udec (isa.pm4:lvp-packets isa.pm4:*lvp*))
-       ", draws " (udec (isa.pm4:lvp-draws isa.pm4:*lvp*)) ", flips " (udec *dsp-flips*) ", shown " (udec *dsp-shown*)))
+       ", draws " (udec (isa.pm4:lvp-draws isa.pm4:*lvp*)) ", flips " (udec *dsp-flips*) ", shown " (udec *dsp-shown*)
+       ", drawn " (udec pm4vk:*ps4-draws*) ", skipped " (udec pm4vk:*ps4-skips*)))
 
 (define-machine-entry)

@@ -164,9 +164,10 @@
         +kernel-ebadf+
         (let ((n (equeue-collect q ev num)) (r 0))
           (declare (type u64 n r))
+          ;; blocked (r 0): the call is made again when the thread is woken, and collects then (collecting
+          ;; here too would take the events from that call: a trigger while switching, the scheduler's timer)
           (when (= n 0)
-            (setq r (equeue-block eq timo))
-            (when (= r 0) (setq n (equeue-collect q ev num))))
+            (setq r (equeue-block eq timo)))
           (unless (= out 0) (mem-write 32 out n :le))
           (if (> n 0) 0 r)))))
 
