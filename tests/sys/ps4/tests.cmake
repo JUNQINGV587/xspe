@@ -41,4 +41,12 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
             "-DINPUT=${ps4_inputs};${ps4_t}/rect.lisp"
             -DEXPECTED=${ps4_t}/rect.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rect -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(ps4_rect PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # compute: workgroup ids, image_store, the image sampled after; LDS, s_barrier, buffer stores read back
+    # from guest memory, image_load under EXEC, DISPATCH_INDIRECT (cs.lisp)
+    add_test(NAME ps4_cs
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${ps4_inputs};${ps4_t}/cs.lisp"
+            -DEXPECTED=${ps4_t}/cs.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cs -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
+    set_tests_properties(ps4_cs PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()

@@ -1,0 +1,25 @@
+submit 0
+submit 0
+submit 0
+dispatches 2
+dispatch skips 0
+why 0
+failed op 0
+draws 1
+skips 0
+shown 1
+texel (0,0) at (4,2) 000000FF
+texel (5,3) at (84,26) 503000FF
+texel (12,2) at (196,20) BF2040FF
+texel (3,12) at (52,100) 30BF7FFF
+texel (15,15) at (250,126) EFEFBFFF
+buf 0 000000BD
+buf 1 000000BA
+buf 31 00000060
+buf 62 00000003
+buf 63 00000000
+buf 64 00000000
+buf 69 3EA00000
+buf 95 3F700000
+buf 96 DEAD0060
+buf 127 DEAD007F
