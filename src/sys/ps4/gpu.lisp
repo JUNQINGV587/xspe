@@ -19,6 +19,8 @@
   "run the command buffer of DWORDS dwords at ADDR -> its status (+lvp-ok+, +lvp-error+)"
   (declare (type u64 addr dwords))
   (let ((g *lvp*))
+    ;; the first submission finds the registers in their power-on state: the clear state
+    (when (= *gpu-submits* 0) (pm4-reset g))
     (setf (lvp-clock g) (floor *cpu-insns* 2))
     (setq *gpu-submits* (+ *gpu-submits* 1))
     (let ((r (pm4-run g (wrap 32 addr) (wrap 32 dwords))))
@@ -44,17 +46,6 @@
 (defparameter *gpu-listed* (make-array 256 :element-type 'u64 :initial-element 0))
 (defparameter *gpu-listed-count* 0)
 
-(defun gcn-literal-p (w)
-  "the GCN instruction whose first dword is W is followed by a 32-bit literal (a source operand 255)"
-  (declare (type u32 w))
-  (let ((s0 (ldb (byte 8 0) w)) (s1 (ldb (byte 8 8) w)) (v0 (ldb (byte 9 0) w)))
-    (cond ((= (ldb (byte 1 31) w) 0) (= v0 255))                                    ; VOP2
-          ((or (= (ldb (byte 7 25) w) 63) (= (ldb (byte 7 25) w) 62)) (= v0 255))       ; VOP1, VOPC
-          ((= (ldb (byte 9 23) w) 381) (= s0 255))                                  ; SOP1
-          ((= (ldb (byte 9 23) w) 382) (or (= s0 255) (= s1 255)))                   ; SOPC
-          ((and (= (ldb (byte 2 30) w) 2) (/= (ldb (byte 4 28) w) 11)) (or (= s0 255) (= s1 255)))   ; SOP2
-          (t nil))))
-
 (defun gpu-list-program (kind address)
   "list the GCN program at ADDRESS once (to the log)"
   (declare (type u32 kind) (type u64 address))
@@ -72,9 +63,19 @@
       (let* ((lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le)) (op (isa.gcn:gcn-decode lo hi)))
         (host-write-string " ")
         (isa.gcn:gcn-say-op op)
-        (setq at (wrap 32 (+ at (* 4 (+ (isa.gcn:gcn-insn-size lo) (if (gcn-literal-p lo) 1 0)))))
+        ;; the size with a literal (v_madmk/v_madak's K too: src/isel/gcnspvt.lisp)
+        (setq at (wrap 32 (+ at (* 4 (isel::gcn-insn-dwords lo))))
               n (+ n 1))
-        (when (or (= lo #xBF810000) (< op 0)) (return)))))
+        (when (or (= lo #xBF810000) (< (isa.gcn::gcn-format-of lo) 0)) (return))))
+    (host-newline)
+    ;; the program's words (for an outside disassembler: llvm-mc -triple=amdgcn -mcpu=bonaire --disassemble)
+    (host-write-string "gcn-words ") (host-write-hex address 8) (host-write-string ":")
+    (let ((p (wrap 32 address)))
+      (declare (type u32 p))
+      (loop
+        (when (>= p at) (return))
+        (host-write-string " 0x") (host-write-hex (mem-read 32 p :le) 8)
+        (setq p (wrap 32 (+ p 4))))))
   (host-newline)
   nil)
 

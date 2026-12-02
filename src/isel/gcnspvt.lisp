@@ -576,7 +576,13 @@
            (gx-write-vgpr x (ldb (byte 8 17) lo) (if (= bool 1) (gx-u-of-b x v) v)))
           ((or (= f (gfmt vop3a)) (= f (gfmt vop3b)))
            (let ((r (if (= bool 1) (gx-u-of-b x v) v)))
-             ;; VOP3a's clamp (to [0, 1]) and output modifier on a float result
+             ;; VOP3a's output modifier (OMOD [60:59]: 1 x2, 2 x4, 3 /2), then its clamp (to [0, 1]), on a
+             ;; float result (the order of shadPS4's frontend/translate/translate.cpp SetDst [SHADPS4])
+             (let ((omod (ldb (byte 2 27) (gx-hi x))))
+               (when (and (= f (gfmt vop3a)) (= bool 0) (/= omod 0))
+                 (setq r (gx-u-of-f x (isa.spirv:spv-op (gx-m x) OpFMul (gx-tf x) :new (gx-f-of-u x r)
+                                                        (gx-cf x (case omod (1 #x40000000) (2 #x40800000)
+                                                                   (otherwise #x3F000000))))))))
              (when (and (= f (gfmt vop3a)) (= (ldb (byte 1 11) lo) 1))
                (setq r (gx-u-of-f x (gx-ext x "FCLAMP" (gx-tf x) (gx-f-of-u x r)
                                                           (gx-cf x 0) (gx-cf x #x3F800000)))))
