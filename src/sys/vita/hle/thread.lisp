@@ -302,17 +302,19 @@
 (defun thread-start (i argsize argp)
   "start the dormant thread I: its entry with ARGSIZE and a copy of the ARGSIZE bytes at ARGP on its stack"
   (declare (type u32 i argsize argp))
-  (let ((sp (+ (aref *thr-stack* i) (aref *thr-stack-size* i))) (entry (aref *thr-entry* i)) (tls (aref *thr-tls* i)))
-    (declare (type u32 sp))
+  (let ((sp (+ (aref *thr-stack* i) (aref *thr-stack-size* i))) (entry (aref *thr-entry* i)) (tls (aref *thr-tls* i))
+        (args 0))
+    (declare (type u32 sp args))
     (dotimes (r 15) (setf (aref *thr-r* (+ (* i 16) r)) 0))
     (dotimes (r 32) (setf (aref *thr-d* (+ (* i 32) r)) 0))
     (setf (aref *thr-fpscr* i) 0)
     (when (and (/= argp 0) (/= argsize 0))
       (setq sp (logand (- sp argsize) #xFFFFFFF8))
-      (guest-move sp argp argsize))
+      (guest-move sp argp argsize)
+      (setq args sp))
     (setq sp (logand (- sp 16) #xFFFFFFF8))
     (guest-zero tls +tls-size+)
-    (setf (aref *thr-r* (* i 16)) argsize (aref *thr-r* (+ (* i 16) 1)) (if (or (= argp 0) (= argsize 0)) 0 sp)
+    (setf (aref *thr-r* (* i 16)) argsize (aref *thr-r* (+ (* i 16) 1)) args
           (aref *thr-r* (+ (* i 16) 13)) sp (aref *thr-r* (+ (* i 16) 14)) (kit-thunk +k-thread-return+)
           (aref *thr-pc* i) (logand entry #xFFFFFFFE) (aref *thr-cpsr* i) (if (logbitp 0 entry) #x30 #x10)
           (aref *thr-tp* i) (+ tls #x800) (aref *thr-state* i) +thr-run+ (aref *thr-phase* i) 0
@@ -402,17 +404,21 @@
   (let ((i (if (= uid 0) *cur-thread* (thread-of-uid uid))))
     (if (= i +max-threads+)
         +kerr-unknown-thread+
+        ;; SceKernelThreadInfo [VITAHEADERS] psp2/kernel/threadmgr.h: the caller's size (0x60 to 0x80) zeroed
+        ;; after the size word; status running 1, ready 2, waiting 8, dormant 0x10, dead 0x40; the exit
+        ;; status at 0x5C
         (progn
+          (guest-zero (+ info 4) (- (min (max (mem-read 32 info :le) #x60) #x80) 4))
           (guest-move (+ info 8) (aref *thr-name* i) 32)
           (mem-write 32 (+ info 4) #x10005 :le)
           (mem-write 32 (+ info #x28) (aref *thr-attr* i) :le)
-          (mem-write 32 (+ info #x2C) (case (aref *thr-state* i) (1 16) (2 (if (= i *cur-thread*) 1 2)) (3 4) (t 32)) :le)
+          (mem-write 32 (+ info #x2C) (case (aref *thr-state* i) (1 #x10) (2 (if (= i *cur-thread*) 1 2)) (3 8) (t #x40)) :le)
           (mem-write 32 (+ info #x30) (aref *thr-entry* i) :le)
           (mem-write 32 (+ info #x34) (aref *thr-stack* i) :le)
           (mem-write 32 (+ info #x38) (aref *thr-stack-size* i) :le)
           (mem-write 32 (+ info #x3C) (aref *thr-prio* i) :le)
           (mem-write 32 (+ info #x40) (aref *thr-prio* i) :le)
-          (mem-write 32 (+ info #x50) (aref *thr-status* i) :le)
+          (mem-write 32 (+ info #x5C) (aref *thr-status* i) :le)
           0))))
 
 ;; the TLS area's slots: key K's word at 4 K (the TPIDRURO points at its middle) [SCARLETNX kernel.c]
