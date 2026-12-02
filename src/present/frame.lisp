@@ -204,13 +204,8 @@
       (present-end-pass p)
       (unless (= (pr-cb p) 0)
         (host-vkp-frame-end 0))
-      ;; a counter of a stated width: a build that never makes a pipeline (no GPU HLE) has ctil take
-      ;; the count for a constant, of no useful width
-      (let ((i 0))
-        (declare (type u32 i))
-        (loop while (< i (pr-pipe-count p))
-              do (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-handle p) i) 0)
-                 (setq i (+ i 1))))
+      (dotimes (i (pr-pipe-count p))
+        (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-handle p) i) 0))
       (present-gpu-close p)
       (host-vk-destroy-shader-module (pr-device p) (pr-vs p) 0)
       (host-vk-destroy-shader-module (pr-device p) (pr-fs p) 0)

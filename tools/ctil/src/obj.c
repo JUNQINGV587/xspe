@@ -17,7 +17,9 @@ void *ctil_alloc(size_t n)
 	n = (n + 15) & ~(size_t)15;
 	if ((size_t)(arena_end - arena_p) < n) {
 		size_t sz = n > (1u << 22) ? n : (1u << 22);
-		arena_p = malloc(sz);
+		/* zeroed: callers rely on fields they don't set being 0 (lower.c's bind_local leaves a
+		   variable's has_const to note_const); malloc's memory may hold what free'd strings held */
+		arena_p = calloc(1, sz);
 		if (!arena_p) {
 			fputs("ctil: out of memory\n", stderr);
 			exit(2);

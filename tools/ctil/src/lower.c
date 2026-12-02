@@ -3921,7 +3921,31 @@ static void emit_state(FILE *out)
 	fprintf(out, "\t{0, 0, 0}\n};\n\n");
 }
 
-void lower_init(void) {}
+/* the Lisp objects the program state holds in malloc'd memory, which the collector's stack scan
+ * doesn't see: the specialisations' names, closures and type stores (a store's key and variable:
+ * the gensyms of macro expansions are often held by nothing else; a gensym collected and its cell
+ * reused let another variable's entry match, and its type flow in), the globals, the structs */
+static void lower_roots(void)
+{
+	spec *s;
+	tstore *e;
+	gvar *g;
+	sdef *d;
+	for (s = specs; s; s = s->next) {
+		gc_mark(s->sym);
+		gc_mark(s->fn);
+		for (e = s->store; e; e = e->next) {
+			gc_mark(e->key);
+			gc_mark(e->var);
+		}
+	}
+	for (g = gvars; g; g = g->next)
+		gc_mark(g->sym);
+	for (d = sdefs; d; d = d->next)
+		gc_mark(d->name);
+}
+
+void lower_init(void) { gc_root_fn(lower_roots); }
 void lower_note_toplevel(L form) { (void)form; }
 
 void lower_program(FILE *out, const char *resolutes)

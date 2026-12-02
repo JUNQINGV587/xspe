@@ -118,10 +118,6 @@
             (if (= (vka-overflow a) 1)
                 0
                 (progn
-                  ;; a counter of a stated width: ctil may take the count for a constant of no useful width
-                  (let ((i 0))
-                    (declare (type (unsigned-byte 32) i))
-                    (loop while (< i n)
-                          do (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i))
-                             (setq i (+ i 1))))
+                  (dotimes (i n)
+                    (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i)))
                   (vk-emit-shader-module a device code (* 4 n)))))))))
