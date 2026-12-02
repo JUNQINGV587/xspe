@@ -1308,6 +1308,11 @@ int main(int argc, char **argv)
 
 uint8_t *CTIL_N(wmem);
 
+/* FreeBSD has no MAP_NORESERVE (it removed the flag; its anonymous mappings take memory when touched anyway) */
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
+
 void CTIL_N(host_wmem_reserve)(uint8_t bits)
 {
 	void *m;
