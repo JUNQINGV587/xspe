@@ -1,0 +1,43 @@
+# PACKUSDW—Pack With Unsigned Saturation -- override
+# Erratum L-54: each lane is written as C's conditional operator over untyped bits, '(DEST[31:0] < 0) ? 0 :
+# DEST[15:0]' then '(DEST[31:0] > FFFFH) ? FFFFH : TMP[15:0]', a notation the SDM's chapter 3.1.1 doesn't have, the
+# dword read as signed (the Description: 'signed doubleword integers'). Here each lane as PACKUSWB's page writes its
+# own, a saturation of the signed dword to an unsigned word, under 'FORM <its Lisp name>'; the legacy form packs DEST
+# and SRC, the VEX forms SRC1 and SRC2, per 128-bit lane (the VEX.256 section's order).
+@operation
+FORM packusdw.xmm.xmm/m128
+TEMP[15:0] := SaturateSignedDwordToUnsignedWord (DEST[31:0]);
+TEMP[31:16] := SaturateSignedDwordToUnsignedWord (DEST[63:32]);
+TEMP[47:32] := SaturateSignedDwordToUnsignedWord (DEST[95:64]);
+TEMP[63:48] := SaturateSignedDwordToUnsignedWord (DEST[127:96]);
+TEMP[79:64] := SaturateSignedDwordToUnsignedWord (SRC[31:0]);
+TEMP[95:80] := SaturateSignedDwordToUnsignedWord (SRC[63:32]);
+TEMP[111:96] := SaturateSignedDwordToUnsignedWord (SRC[95:64]);
+TEMP[127:112] := SaturateSignedDwordToUnsignedWord (SRC[127:96]);
+DEST[127:0] := TEMP[127:0];
+FORM vpackusdw.xmm.xmm.xmm/m128
+DEST[15:0] := SaturateSignedDwordToUnsignedWord (SRC1[31:0]);
+DEST[31:16] := SaturateSignedDwordToUnsignedWord (SRC1[63:32]);
+DEST[47:32] := SaturateSignedDwordToUnsignedWord (SRC1[95:64]);
+DEST[63:48] := SaturateSignedDwordToUnsignedWord (SRC1[127:96]);
+DEST[79:64] := SaturateSignedDwordToUnsignedWord (SRC2[31:0]);
+DEST[95:80] := SaturateSignedDwordToUnsignedWord (SRC2[63:32]);
+DEST[111:96] := SaturateSignedDwordToUnsignedWord (SRC2[95:64]);
+DEST[127:112] := SaturateSignedDwordToUnsignedWord (SRC2[127:96]);
+FORM vpackusdw.ymm.ymm.ymm/m256
+DEST[15:0] := SaturateSignedDwordToUnsignedWord (SRC1[31:0]);
+DEST[31:16] := SaturateSignedDwordToUnsignedWord (SRC1[63:32]);
+DEST[47:32] := SaturateSignedDwordToUnsignedWord (SRC1[95:64]);
+DEST[63:48] := SaturateSignedDwordToUnsignedWord (SRC1[127:96]);
+DEST[79:64] := SaturateSignedDwordToUnsignedWord (SRC2[31:0]);
+DEST[95:80] := SaturateSignedDwordToUnsignedWord (SRC2[63:32]);
+DEST[111:96] := SaturateSignedDwordToUnsignedWord (SRC2[95:64]);
+DEST[127:112] := SaturateSignedDwordToUnsignedWord (SRC2[127:96]);
+DEST[143:128] := SaturateSignedDwordToUnsignedWord (SRC1[159:128]);
+DEST[159:144] := SaturateSignedDwordToUnsignedWord (SRC1[191:160]);
+DEST[175:160] := SaturateSignedDwordToUnsignedWord (SRC1[223:192]);
+DEST[191:176] := SaturateSignedDwordToUnsignedWord (SRC1[255:224]);
+DEST[207:192] := SaturateSignedDwordToUnsignedWord (SRC2[159:128]);
+DEST[223:208] := SaturateSignedDwordToUnsignedWord (SRC2[191:160]);
+DEST[239:224] := SaturateSignedDwordToUnsignedWord (SRC2[223:192]);
+DEST[255:240] := SaturateSignedDwordToUnsignedWord (SRC2[255:224]);

@@ -1481,12 +1481,34 @@
 (defx86 vpackusdw.xmm.xmm.xmm/m128 "VEX.128.66.0F38 2B /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPACKUSDW xmm1, xmm2, xmm3/m128") (:page "PACKUSDW") (:vlen 128) (:cpuid :avx)
-  (:unread "a condition in words: DEST [ 31 : 0 ] < 0 ) ? 0 : DEST [ 15 : 0 ]"))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (wrap 32 src1))) (byte 16 0) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 32 32))) (byte 16 16) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 64 32))) (byte 16 32) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 96 32))) (byte 16 48) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (wrap 32 src2))) (byte 16 64) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 32 32))) (byte 16 80) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 64 32))) (byte 16 96) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 96 32))) (byte 16 112) dest)))
 
 (defx86 vpackusdw.ymm.ymm.ymm/m256 "VEX.256.66.0F38 2B /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPACKUSDW ymm1, ymm2, ymm3/m256") (:page "PACKUSDW") (:vlen 256) (:cpuid :avx2)
-  (:unread "a condition in words: SRC1 [ 31 : 0 ] < 0 ) ? 0 : SRC1 [ 15 : 0 ]"))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (wrap 32 src1))) (byte 16 0) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 32 32))) (byte 16 16) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 64 32))) (byte 16 32) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 96 32))) (byte 16 48) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (wrap 32 src2))) (byte 16 64) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 32 32))) (byte 16 80) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 64 32))) (byte 16 96) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 96 32))) (byte 16 112) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 128 32))) (byte 16 128) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 160 32))) (byte 16 144) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 192 32))) (byte 16 160) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src1 224 32))) (byte 16 176) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 128 32))) (byte 16 192) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 160 32))) (byte 16 208) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 192 32))) (byte 16 224) dest))
+  (setq dest (dpb (saturate 0 65535 (sext 32 (bit-field src2 224 32))) (byte 16 240) dest)))
 
 (defx86 vpackuswb.xmm.xmm.xmm/m128 "VEX.128.66.0F.WIG 67 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
@@ -6369,4 +6391,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 679 forms: 515 with semantics, 164 unread
+;;; 679 forms: 517 with semantics, 162 unread

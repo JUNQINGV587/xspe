@@ -241,6 +241,7 @@ L-*n* found here.
 | L-51 | PMOVSX, PMOVZX (and VEX) | `Packed_Sign_Extend_BYTE_to_WORD(DEST, SRC)` and kin, statements defined in prose | a FOR over the lanes into a temporary per form (VPMOVZXDQ xmm has no row: still to read) | `PMOVSX.sdm`, `PMOVZX.sdm` |
 | L-52 | FNSTCW, FNSTSW, FNINIT, FNCLEX, FNSTENV, FNSAVE | (pdftotext) a footnote mark run into the mnemonic: `FNSTCW1 m2byte` | `FNSTCW m2byte` | `forms.c` |
 | L-53 | LDMXCSR | its intrinsics headed `C/C++ Compiler Intrinsic Equivalent` (no `Intel`): read as Operation; `MXCSR := m32` names the operand by its spelling | the end of the Operation; the operand | `pages.c`, `lisp.c` |
+| L-54 | PACKUSDW | each lane as C's conditional operator over untyped bits, `(DEST[31:0] < 0) ? 0 : DEST[15:0]` | a signed dword saturated to an unsigned word, per form | `PACKUSDW.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

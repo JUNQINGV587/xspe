@@ -762,7 +762,16 @@
 (defx86 packusdw.xmm.xmm/m128 "66 0F 38 2B /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PACKUSDW xmm1, xmm2/m128") (:page "PACKUSDW") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a condition in words: DEST [ 31 : 0 ] < 0 ) ? 0 : DEST [ 15 : 0 ]"))
+  (let ((temp 0))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (wrap 32 dest))) (byte 16 0) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (bit-field dest 32 32))) (byte 16 16) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (bit-field dest 64 32))) (byte 16 32) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (bit-field dest 96 32))) (byte 16 48) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (wrap 32 src))) (byte 16 64) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (bit-field src 32 32))) (byte 16 80) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (bit-field src 64 32))) (byte 16 96) temp))
+    (setq temp (dpb (saturate 0 65535 (sext 32 (bit-field src 96 32))) (byte 16 112) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 packuswb.xmm.xmm/m128 "66 0F 67 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -2270,4 +2279,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 212 with semantics, 67 unread
+;;; 279 forms: 213 with semantics, 66 unread
