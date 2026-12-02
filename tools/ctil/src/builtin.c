@@ -313,6 +313,16 @@ static L flt_fn(L args, L form, double (*f)(double))
 DEF(p_exp) { return flt_fn(args, form, exp); }
 DEF(p_sin) { return flt_fn(args, form, sin); }
 DEF(p_cos) { return flt_fn(args, form, cos); }
+DEF(p_tan) { return flt_fn(args, form, tan); }
+DEF(p_asin) { return flt_fn(args, form, asin); }
+DEF(p_acos) { return flt_fn(args, form, acos); }
+/* (atan y) or (atan y x), the angle of the point (x, y) */
+DEF(p_atan)
+{
+	int dbl = (A0->kind == K_FLT && A0->u.f.dbl) || (CDR(args) != NIL && A1->kind == K_FLT && A1->u.f.dbl);
+	double v = CDR(args) == NIL ? atan(flt_val(A0, form)) : atan2(flt_val(A0, form), flt_val(A1, form));
+	return mk_flt(dbl ? v : (float)v, dbl);
+}
 DEF(p_log)
 {
 	int dbl = (A0->kind == K_FLT && A0->u.f.dbl) || (CDR(args) != NIL && A1->kind == K_FLT && A1->u.f.dbl);
@@ -2359,6 +2369,10 @@ void builtins_init(void)
 	defprim("LOG", p_log, 1, 2);
 	defprim("SIN", p_sin, 1, 1);
 	defprim("COS", p_cos, 1, 1);
+	defprim("TAN", p_tan, 1, 1);
+	defprim("ASIN", p_asin, 1, 1);
+	defprim("ACOS", p_acos, 1, 1);
+	defprim("ATAN", p_atan, 1, 2);
 	defprim("FLOAT", p_float, 1, 2);
 	defprim("%FLOAT-BITS", p_float_bits, 1, 1);
 	defprim("%BITS-FLOAT", p_bits_float, 2, 2);

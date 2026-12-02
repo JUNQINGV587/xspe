@@ -3458,9 +3458,17 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			return x;
 		return to_flt(x, k);
 	}
-	if (!strcmp(n, "EXP") || !strcmp(n, "SIN") || !strcmp(n, "COS")) {
+	if (!strcmp(n, "ATAN") && CDR(a) != NIL) {
+		/* (atan y x): C's atan2 */
+		cv y = lw(c, car(a), 1), x = lw(c, car(CDR(a)), 1);
+		int k = (x.t->k == LT_F64 || y.t->k == LT_F64) ? LT_F64 : LT_F32;
+		return CV(fmt("atan2%s(%s, %s)", k == LT_F64 ? "" : "f", to_flt(y, k).e, to_flt(x, k).e), lt_k(k));
+	}
+	if (!strcmp(n, "EXP") || !strcmp(n, "SIN") || !strcmp(n, "COS") || !strcmp(n, "TAN") || !strcmp(n, "ASIN") ||
+	    !strcmp(n, "ACOS") || !strcmp(n, "ATAN")) {
 		cv x = lw(c, car(a), 1);
-		const char *f = n[0] == 'E' ? "exp" : n[0] == 'S' ? "sin" : "cos";
+		const char *f = !strcmp(n, "EXP") ? "exp" : !strcmp(n, "SIN") ? "sin" : !strcmp(n, "COS") ? "cos"
+			      : !strcmp(n, "TAN") ? "tan" : !strcmp(n, "ASIN") ? "asin" : !strcmp(n, "ACOS") ? "acos" : "atan";
 		if (x.t->k == LT_F64)
 			return CV(fmt("%s(%s)", f, x.e), x.t);
 		return CV(fmt("%sf(%s)", f, to_flt(x, LT_F32).e), lt_k(LT_F32));

@@ -53,6 +53,29 @@
            (when (= *cpu-rip-set* 0) (setf (aref (isa.x86:x86-gprs cpu) 0) v)))
          nil))))
 
+(defmacro hle-xmm (i) `(aref (isa.x86:x86-xmm cpu) ,i))
+
+;; (defhle-fp "libc" "atan2f" :f32 ((y :f32) (x :f32)) body...): a function of floating-point
+;; parameters or result ([X8664ABI] 3.2.3: class SSE in XMM0..XMM7 in order, INTEGER in the integer
+;; registers in order). A :f32 or :f64 parameter is bound to the bits of its register's low element, an
+;; :int one to its 64 bits; the body's value is the result's bits: :f32 or :f64 in XMM0 (the rest of the
+;; register 0), :int in RAX
+(defmacro defhle-fp (lib name result params &body body)
+  (let ((d (register-hle lib name nil)) (ni 0) (nf 0))
+    `(defun ,(hd-sym d) (cpu)
+       (declare (type isa.x86:x86 cpu) (ignorable cpu))
+       (let ,(loop for (p kind) in params
+                   collect (ecase kind
+                             (:f32 (prog1 `(,p (wrap 32 (hle-xmm ,nf))) (incf nf)))
+                             (:f64 (prog1 `(,p (wrap 64 (hle-xmm ,nf))) (incf nf)))
+                             (:int (prog1 `(,p (hle-arg ,ni)) (incf ni)))))
+         (declare (ignorable ,@(mapcar #'first params)))
+         ,(ecase result
+            (:f32 `(setf (hle-xmm 0) (wrap 32 (progn ,@body))))
+            (:f64 `(setf (hle-xmm 0) (wrap 64 (progn ,@body))))
+            (:int `(setf (aref (isa.x86:x86-gprs cpu) 0) (wrap 64 (progn ,@body)))))
+         nil))))
+
 (defmacro defhle-todo (lib &rest names)
   (dolist (n names) (register-hle lib n t))
   nil)
