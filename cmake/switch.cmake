@@ -96,6 +96,8 @@ xspe_switch(interp VAR XSPE_MACHINE_INTERP
     DOC "the guests run in their interpreters only: the binary needs no isel pair and no recompiler onto the CPU host")
 xspe_switch(mips-bus VAR XSPE_MIPS_BUS
     DOC "the MIPS models' loads, stores and fetches go through the machine's memory map (src/isa/mips/bus.lisp)")
+xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK
+    DOC "the PS4's flipped GPU-drawn buffers are copied back to guest memory (re-tiled) at every flip: waits for the device")
 
 # ---- <build>/gen/build.lisp ----
 

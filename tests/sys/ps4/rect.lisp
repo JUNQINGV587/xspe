@@ -11,7 +11,8 @@
 ;;      compressed (exp mrt0 compr; SPI_SHADER_COL_FORMAT FP16_ABGR)
 ;; on a 256 x 128 cleared-by-a-triangle (black) target, shown offscreen on the real device. The fourth
 ;; corner of each is inside the rectangle's colour ramp: pixels near it printed (rect.out), the frame in
-;; rect.ppm. Encodings: asm.lisp; the clear's after the PS4 SDK's clear shader as Rain World's command
+;; rect.ppm. Then the target is written back to guest memory re-tiled as a Display2DThin buffer
+;; (display-write-back) and pixels read through that layout. Encodings: asm.lisp; the clear's after the PS4 SDK's clear shader as Rain World's command
 ;; buffers bind it (registers and V# fields: AMD's Sea Islands guide [AMDCI] 8.1.5 "Buffer Resource",
 ;; shadPS4 src/video_core/amdgpu/resource.h).
 
@@ -100,6 +101,12 @@
   (ucfg #xC242 prim)                                    ; VGT_PRIMITIVE_TYPE
   nil)
 
+(defun guest-pixel (x y)
+  "display buffer 1's pixel (X, Y) as guest memory holds it"
+  (declare (type u32 x y))
+  (host-write-string "guest (") (host-write-udec x) (host-write-string ",") (host-write-udec y)
+  (show ")" (mem-read 32 (display-pixel-at 1 x y (display-pitch 1) (display-rows 1) (display-bits 1)) :le)))
+
 (defun cb-dwords () (floor (- *at* +cb+) 4))
 
 (define-entry main "main" ()
@@ -154,4 +161,9 @@
         (show "r3 implied corner (222,46)" (present:host-vkp-pixel 222 46))
         (show "r3 below it (192,52)" (present:host-vkp-pixel 192 52))
         (present:host-vkp-dump "rect.ppm")
+        ;; write-back: the target's image into guest memory as buffer 1 (the same address, tiled
+        ;; Display2DThin) lays it out; pixels read back through that layout
+        (display-register 1 +rt+ #x80002200 0 256 128 256)
+        (count-line "written back" (display-write-back 1))
+        (guest-pixel 2 2) (guest-pixel 192 32) (guest-pixel 72 40) (guest-pixel 221 109)
         (present:present-close))))

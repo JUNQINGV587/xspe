@@ -17,8 +17,9 @@
 ;;;;              views, samplers, pushed as set 0
 ;;;;   targets    the colour targets of the derived state as the presenter's
 ;;;;              images (one per address); a flip of a buffer that is one
-;;;;              shows the image (PRESENT-PS4-TARGET-IMAGE). Writing it back
-;;;;              to guest memory (tiled, for the CPU to read) is TODO.
+;;;;              shows the image (PRESENT-PS4-TARGET-IMAGE); PRESENT-PS4-READ-TARGET
+;;;;              copies one to the write-back buffer (the display re-tiles
+;;;;              it into guest memory: src/sys/ps4/display.lisp)
 ;;;;   state      topology, viewport 0, scissor 0; depth (DB_Z_INFO,
 ;;;;              DB_DEPTH_CONTROL), blend (CB_BLEND*), cull (PA_SU_SC_MODE_CNTL)
 ;;;;              as derive.lisp gives them; stencil: TODO
@@ -27,7 +28,7 @@
 
 (defpackage :pm4vk
   (:use :cl :core :isa.pm4 :isa.vk :present)
-  (:export #:present-ps4-draw #:present-ps4-target-image #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
+  (:export #:present-ps4-draw #:present-ps4-target-image #:present-ps4-read-target #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
            #:*ps4-made* #:*ps4-failed-op*))
 
 (in-package :pm4vk)
@@ -242,3 +243,17 @@
       (when (= (aref (pr-target-address p) i) address)
         (return-from present-ps4-target-image (aref (pr-target-image p) i))))
     0))
+
+(defun present-ps4-read-target (address width height bytes)
+  "record the copy of the colour target at ADDRESS (WIDTH x HEIGHT, BYTES a texel) to the write-back
+   buffer, rows packed -> 1, or 0 when there is none of that size or it does not fit. The frame's
+   pass is ended first (a copy is not recorded inside one)"
+  (declare (type u64 address) (type u32 width height bytes))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-ps4-read-target 0))
+    (dotimes (i (pr-target-count p) 0)
+      (when (and (= (aref (pr-target-address p) i) address)
+                 (>= (aref (pr-target-width p) i) width) (>= (aref (pr-target-height p) i) height))
+        (present-frame p)
+        (present-end-pass p)
+        (return (if (= (host-vkp-read-image (aref (pr-target-image p) i) width height 0 bytes) 0) 1 0))))))

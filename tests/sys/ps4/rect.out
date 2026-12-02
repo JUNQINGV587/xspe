@@ -17,3 +17,8 @@ r2 left of it (156,96) 000000FF
 r3 the clear (192,32) 407FFFFF
 r3 implied corner (222,46) 407FFFFF
 r3 below it (192,52) 000000FF
+written back 1
+guest (2,2) FF000000
+guest (192,32) FFFF7F40
+guest (72,40) FF005148
+guest (221,109) FF00DADD

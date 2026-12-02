@@ -29,6 +29,14 @@
 ;;;; [SHADPS4]); a full queue here moves the guest's clock to the next
 ;;;; vblank (the submitter waits for it).
 ;;;;
+;;;; Write-back (switch ps4-write-back, cmake -DXSPE_PS4_WRITE_BACK=ON; off by default:
+;;;; it waits for the device at every flip): a flipped buffer the GPU drew is
+;;;; copied from its image back into guest memory, laid out as the buffer is
+;;;; (Display2DThin re-tiled by tile-offset, or linear), so the CPU reads what
+;;;; was drawn. The image's texels are the colour buffer's bytes (the
+;;;; target's Vulkan format follows CB_COLOR_INFO's FORMAT and COMP_SWAP:
+;;;; src/isa/pm4/derive.lisp), written as they are.
+;;;;
 ;;;; Pixel formats as shadPS4's src/core/libraries/videoout/buffer.h names
 ;;;; them [SHADPS4].
 
@@ -139,44 +147,87 @@
   (let ((f (bits16-f32 h)))
     (cond ((not (> f 0.0)) 0) ((>= f 1.0) 255) (t (floor (+ (* f 255.0) 0.5))))))
 
+(defun display-bits (i)
+  "buffer I's bits a pixel"
+  (declare (type u32 i))
+  (if (= (aref *dsp-format* i) +pf-a16r16g16b16-float+) 64 32))
+
+(defun display-pitch (i)
+  "buffer I's pixels a row in memory (tiled: aligned as tile mode 10 needs)"
+  (declare (type u32 i))
+  (let ((p (max (aref *dsp-pitch* i) (aref *dsp-width* i))))
+    (declare (type u32 p))
+    (if (= (aref *dsp-tiling* i) 0)
+        (let ((a (tile-pitch-align +display-tile-mode+ (display-bits i)))) (* a (ceiling p a)))
+        p)))
+
+(defun display-rows (i)
+  "buffer I's rows in memory (tiled: aligned as tile mode 10 needs)"
+  (declare (type u32 i))
+  (let ((h (aref *dsp-height* i)))
+    (declare (type u32 h))
+    (if (= (aref *dsp-tiling* i) 0)
+        (let ((a (tile-height-align +display-tile-mode+ (display-bits i)))) (* a (ceiling h a)))
+        h)))
+
+(defun display-pixel-at (i x y pitch rows bits)
+  "the guest address of buffer I's pixel (X, Y)"
+  (declare (type u32 i x y pitch rows bits))
+  (wrap 32 (+ (aref *dsp-address* i)
+              (if (= (aref *dsp-tiling* i) 0)
+                  (tile-offset +display-tile-mode+ bits x y pitch rows)
+                  (* (floor bits 8) (+ x (* y pitch)))))))
+
+(defun display-write-back (i)
+  "buffer I's image (the GPU drew it) into guest memory, laid out as the buffer is -> 1, or 0 when it
+   has none. The frame recorded so far is submitted and waited for"
+  (declare (type u32 i))
+  (when (>= i +display-buffers+) (return-from display-write-back 0))
+  (let* ((bits (display-bits i)) (pitch (display-pitch i)) (rows (display-rows i))
+         (w (aref *dsp-width* i)) (h (aref *dsp-height* i)) (bytes (floor bits 8)))
+    (declare (type u32 bits pitch rows w h bytes))
+    (when (= (pm4vk:present-ps4-read-target (aref *dsp-address* i) w h bytes) 0)
+      (return-from display-write-back 0))
+    (present:present-flush present:*present*)
+    (present:host-vkp-wait)
+    (dotimes (y h)
+      (dotimes (x w)
+        (let ((at (display-pixel-at i x y pitch rows bits)) (o (* bytes (+ x (* y w)))))
+          (declare (type u32 at o))
+          (mem-write 32 at (present:host-vkp-get o 4) :le)
+          (when (= bytes 8) (mem-write 32 (wrap 32 (+ at 4)) (present:host-vkp-get (+ o 4) 4) :le)))))
+    1))
+
 (defun display-show (i)
   "show buffer I through the presenter -> 1, or 0 when nothing was shown"
   (declare (type u32 i))
   (when (>= i +display-buffers+) (present:present-show-black) (return-from display-show 0))
-  (let* ((w (aref *dsp-width* i)) (h (aref *dsp-height* i)) (base (aref *dsp-address* i))
-         (format (aref *dsp-format* i)) (wide (= format +pf-a16r16g16b16-float+))
-         (bits (if wide 64 32)) (tiled (= (aref *dsp-tiling* i) 0))
-         (pitch (if tiled
-                    (let ((a (tile-pitch-align +display-tile-mode+ bits)))
-                      (* a (ceiling (max (aref *dsp-pitch* i) w) a)))
-                    (max (aref *dsp-pitch* i) w)))
-         (height (if tiled
-                     (let ((a (tile-height-align +display-tile-mode+ bits))) (* a (ceiling h a)))
-                     h)))
-    (declare (type u32 w h base format bits pitch height))
-    ;; a buffer the GPU drew: its image on the device (TODO: write-back to guest memory)
-    (let ((image (pm4vk:present-ps4-target-image base)))
-      (unless (= image 0)
-        (present:present-frame-end present:*present* image)
-        (setq *dsp-shown* (+ *dsp-shown* 1))
-        (return-from display-show 1)))
-    (when (or (= base 0) (= (present:present-picture w h) 0))
-      (return-from display-show 0))
-    (dotimes (y h)
-      (dotimes (x w)
-        (let ((at (wrap 32 (+ base (if tiled
-                                       (tile-offset +display-tile-mode+ bits x y pitch height)
-                                       (* (floor bits 8) (+ x (* y pitch))))))))
-          (present:present-picture-put
-           (+ x (* y w))
-           (if wide
-               (let ((q (mem-read 64 at :le)))
-                 (logior (half-unorm8 (ldb (byte 16 0) q)) (ash (half-unorm8 (ldb (byte 16 16) q)) 8)
-                         (ash (half-unorm8 (ldb (byte 16 32) q)) 16) #xFF000000))
-               (display-rgba format (mem-read 32 at :le)))))))
-    (present:present-show)
-    (setq *dsp-shown* (+ *dsp-shown* 1))
-    1))
+  (let ((bits (display-bits i)) (pitch (display-pitch i)) (height (display-rows i)))
+    (let* ((w (aref *dsp-width* i)) (h (aref *dsp-height* i)) (base (aref *dsp-address* i))
+           (format (aref *dsp-format* i)) (wide (= format +pf-a16r16g16b16-float+)))
+      (declare (type u32 w h base format bits pitch height))
+      ;; a buffer the GPU drew: its image on the device (and with ps4-write-back in guest memory)
+      (let ((image (pm4vk:present-ps4-target-image base)))
+        (unless (= image 0)
+          (build-case (:ps4-write-back (display-write-back i)))
+          (present:present-frame-end present:*present* image)
+          (setq *dsp-shown* (+ *dsp-shown* 1))
+          (return-from display-show 1)))
+      (when (or (= base 0) (= (present:present-picture w h) 0))
+        (return-from display-show 0))
+      (dotimes (y h)
+        (dotimes (x w)
+          (let ((at (display-pixel-at i x y pitch height bits)))
+            (present:present-picture-put
+             (+ x (* y w))
+             (if wide
+                 (let ((q (mem-read 64 at :le)))
+                   (logior (half-unorm8 (ldb (byte 16 0) q)) (ash (half-unorm8 (ldb (byte 16 16) q)) 8)
+                           (ash (half-unorm8 (ldb (byte 16 32) q)) 16) #xFF000000))
+                 (display-rgba format (mem-read 32 at :le)))))))
+      (present:present-show)
+      (setq *dsp-shown* (+ *dsp-shown* 1))
+      1)))
 
 (defun display-flip (i arg)
   "flip to buffer I (all ones: blank) with the flip argument ARG now; the buffer is shown"
