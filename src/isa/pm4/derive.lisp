@@ -40,8 +40,31 @@
   (declare (type lvp lvp) (type u32 i))
   (let ((info (pm4-reg lvp (+ +cb-color0-base+ (* i +cb-color-stride+) 4))))
     (if (= (ldb (byte 5 2) info) +cb-format-8-8-8-8+)
-        (texfmt-code a8b8g8r8)
+        (texfmt-code gcn-8-8-8-8-unorm)
         0)))
+
+(defun lvp-blend-factor (f)
+  "a CB_BLEND*_CONTROL factor (BLEND_ZERO 0 .. as sid.h's V_028780_BLEND_*) as the canonical blend-factor"
+  (declare (type u32 f))
+  (case f
+    (0 (gfx-code blend-factor zero)) (1 (gfx-code blend-factor one))
+    (2 (gfx-code blend-factor src-color)) (3 (gfx-code blend-factor one-minus-src-color))
+    (4 (gfx-code blend-factor src-alpha)) (5 (gfx-code blend-factor one-minus-src-alpha))
+    (6 (gfx-code blend-factor dst-alpha)) (7 (gfx-code blend-factor one-minus-dst-alpha))
+    (8 (gfx-code blend-factor dst-color)) (9 (gfx-code blend-factor one-minus-dst-color))
+    (10 (gfx-code blend-factor src-alpha-saturate))
+    (13 (gfx-code blend-factor constant-color)) (14 (gfx-code blend-factor one-minus-constant-color))
+    (15 (gfx-code blend-factor src1-color)) (16 (gfx-code blend-factor one-minus-src1-color))
+    (17 (gfx-code blend-factor src1-alpha)) (18 (gfx-code blend-factor one-minus-src1-alpha))
+    (19 (gfx-code blend-factor constant-alpha)) (20 (gfx-code blend-factor one-minus-constant-alpha))
+    (otherwise (gfx-code blend-factor one))))
+
+(defun lvp-blend-op (f)
+  "COMB_FCN: DST_PLUS_SRC 0, SRC_MINUS_DST 1, MIN 2, MAX 3, DST_MINUS_SRC 4"
+  (declare (type u32 f))
+  (case f
+    (1 (gfx-code blend-op subtract)) (2 (gfx-code blend-op min)) (3 (gfx-code blend-op max))
+    (4 (gfx-code blend-op reverse-subtract)) (otherwise (gfx-code blend-op add))))
 
 (defun lvp-topology (prim)
   (declare (type u32 prim))
@@ -63,8 +86,19 @@
         (setf (gs color-target i format) (if (= base 0) 0 (lvp-target-format lvp i))
               (gs attachment i address) (ash base 8)
               (gs attachment i pitch) (* 4 (lvp-target-pitch lvp i))
-              (gs attachment i layout) (gfx-code texture-layout linear))))
+              (gs attachment i layout) (gfx-code texture-layout linear))
+        ;; CB_BLENDi_CONTROL: ENABLE [30], SEPARATE_ALPHA [29], factors and functions; CB_TARGET_MASK's nibble
+        (let* ((b (pm4-reg lvp (+ +cb-blend0-control+ i))) (sep (ldb (byte 1 29) b)))
+          (setf (gs blend i enable) (ldb (byte 1 30) b)
+                (gs blend i src-color) (lvp-blend-factor (ldb (byte 5 0) b))
+                (gs blend i color-op) (lvp-blend-op (ldb (byte 3 5) b))
+                (gs blend i dst-color) (lvp-blend-factor (ldb (byte 5 8) b))
+                (gs blend i src-alpha) (lvp-blend-factor (ldb (byte 5 (if (= sep 1) 16 0)) b))
+                (gs blend i alpha-op) (lvp-blend-op (ldb (byte 3 (if (= sep 1) 21 5)) b))
+                (gs blend i dst-alpha) (lvp-blend-factor (ldb (byte 5 (if (= sep 1) 24 8)) b))
+                (gs blend i write-mask) (ldb (byte 4 (* 4 i)) mask)))))
     (setf (gs color-target count) n
+          (gs blend count) n
           ;; the rendering's size: target 0's (its pitch, its slice's rows)
           (gs pass width) (if (= n 0) 0 (lvp-target-pitch lvp 0))
           (gs pass height) (if (= n 0) 0 (lvp-target-height lvp 0)))

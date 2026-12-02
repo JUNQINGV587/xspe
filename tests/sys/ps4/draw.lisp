@@ -81,6 +81,10 @@
   (exp4 32 7 6 7 6 0)                                   ; exp param0 (0, 1, 0, 1)
   (endpgm))
 
+(defun vtx (x y)
+  (declare (type single-float x y))
+  (put (f32-bits x)) (put (f32-bits y)) (put 0) (put (f32-bits 1.0)))
+
 (defun reg (op offset value)
   "a SET_*_REG packet of one register"
   (declare (type u32 op offset value))
@@ -126,8 +130,7 @@
   (vs-triangle) (ps-colour +ps+) (vs-fetch)
   ;; the quad: x in [0, 0.5], y in [-0.5, 0] as a strip
   (setq *at* +vb+)
-  (flet ((v (x y) (put (f32-bits x)) (put (f32-bits y)) (put 0) (put (f32-bits 1.0))))
-    (v 0.0 -0.5) (v 0.5 -0.5) (v 0.0 0.0) (v 0.5 0.0))
+  (vtx 0.0 -0.5) (vtx 0.5 -0.5) (vtx 0.0 0.0) (vtx 0.5 0.0)
   (if (/= (present:present-open 256 128 2) 0)
       (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
       (progn
@@ -136,6 +139,13 @@
         (count-line "draws" pm4vk:*ps4-draws*)
         (count-line "skips" pm4vk:*ps4-skips*)
         (count-line "why" pm4vk:*ps4-why*)
+        (count-line "targets" (present:pr-target-count present:*present*))
+        (count-line "pass w" (gfx-ref (lvp-gfx *lvp*) pass width))
+        (count-line "pass h" (gfx-ref (lvp-gfx *lvp*) pass height))
+        (count-line "fmt" (gfx-ref (lvp-gfx *lvp*) color-target 0 format))
+        (count-line "n" (gfx-ref (lvp-gfx *lvp*) color-target count))
+        (count-line "vs walk" (isel:gw-why pm4vk::*vs-walk*))
+        (count-line "ps walk" (isel:gw-why pm4vk::*ps-walk*))
         (count-line "failed op" pm4vk:*ps4-failed-op*)
         (count-line "submit" (gpu-submit +cb+ (draw-packets +vs2+ +ps+ 4 6)))
         (count-line "draws" pm4vk:*ps4-draws*)

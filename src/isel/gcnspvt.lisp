@@ -243,7 +243,7 @@
         (when (= (isa.gcn:gcn-insn-size lo) 2) (gw-mix w hi))
         (when (= (gcn-literal-of lo) 1) (gw-mix w (mem-read 32 (+ pc (* 4 (isa.gcn:gcn-insn-size lo))) :le)))
         (cond
-          ((< op 0) (setf (gw-failed w) 1 (gw-why w) 6) (return-from gcn-walk-program 0))
+          ((and (< op 0) (/= f (gfmt exp))) (setf (gw-failed w) 1 (gw-why w) 6) (return-from gcn-walk-program 0))   ; EXP has no opcode
           ;; scalar loads: their values into the table
           ((= f (gfmt smrd))
            (let* ((o (ldb (byte 5 22) lo)) (n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16)))
@@ -540,9 +540,9 @@
 (defun gx-word (x index)
   "dword INDEX (a u32 id) of the draw's data"
   (declare (type gcn-xl x) (type u32 index))
-  (let ((m (gx-m x)))
+  (let ((m (gx-m x)) (data (gx-data x)))           ; the variable (and its pointer type) first
     (isa.spirv:spv-op m OpLoad (gx-tu x) :new
-            (isa.spirv:spv-op m OpAccessChain (gx-p-uni-u32 x) :new (gx-data x) (gx-c x 0) index))))
+            (isa.spirv:spv-op m OpAccessChain (gx-p-uni-u32 x) :new data (gx-c x 0) index))))
 
 (defun gx-table (x k)
   "dword K of this stage's table"

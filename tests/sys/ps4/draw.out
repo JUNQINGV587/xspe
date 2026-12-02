@@ -1,0 +1,22 @@
+submit 0
+draws 1
+skips 0
+why 0
+targets 1
+pass w 256
+pass h 128
+fmt 81920
+n 1
+vs walk 0
+ps walk 0
+failed op 0
+submit 0
+draws 2
+skips 0
+failed op 0
+shown 1
+top left (2,2) FB0102FF
+bottom left (2,125) 81017DFF
+top right (253,2) 7E7E02FF
+middle (128,64) 7F4040FF
+quad (150,50) 00FF00FF
