@@ -57,7 +57,6 @@
     (enter.imm16.imm8 "a statement: GOTO CONTINUE")
     (erets "the name CR4.FRED")
     (eretu "the name CR4.FRED")
-    (vextractps.reg/m32.xmm.imm8 "the operand SRC_OFFSET")
     (f2xm1 "the function 2ST")
     (fabs "a condition in words: | ST ( 0 ) |")
     (faddp "the name Instruction")
@@ -515,7 +514,6 @@
     ("ENQCMD r32/r64, m512" "an opcode column word it can't read" "F2 0F 38 F8 !(11):rrr:bbb")
     ("ENQCMDS r32/r64, m512" "an opcode column word it can't read" "F3 0F 38 F8 !(11):rrr:bbb")
     ("ENTER imm16, 0" "an operand it can't read" "C8 iw 00")
-    ("VEXTRACTPS reg/m32, xmm1, imm8" "EVEX (AVX-512) is not modelled" "EVEX.128.66.0F3A.WIG 17 /r ib")
     ("FADD m32fp" "an operand it can't read" "D8 /0")
     ("FADD m64fp" "an operand it can't read" "DC /0")
     ("FADD ST(0), ST(i)" "an x87 register in the opcode" "D8 C0+i")
@@ -2560,4 +2558,4 @@
     ("VSCATTERPF1QPS vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W0 C7 /6 /vsib")
     ("VSCATTERPF1DPD vm32y {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C6 /6 /vsib")
     ("VSCATTERPF1QPD vm64z {k1}" "EVEX (AVX-512) is not modelled" "EVEX.512.66.0F38.W1 C7 /6 /vsib")))
-;;; 2190 rows not read as forms
+;;; 2189 rows not read as forms

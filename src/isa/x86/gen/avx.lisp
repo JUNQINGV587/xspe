@@ -857,7 +857,7 @@
 (defx86 vextractps.reg/m32.xmm.imm8 "VEX.128.66.0F3A.WIG 17 /r ib"
   ((dest :rm gpr 32 :w :mem 32) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
   (:asm "VEXTRACTPS reg/m32, xmm1, imm8") (:page "EXTRACTPS") (:opsize 32) (:vlen 128) (:cpuid :avx)
-  (:unread "the operand SRC_OFFSET"))
+  (setq dest (dpb (logand (ash src1 (- (* (wrap 2 src2) 32))) 4294967295) (byte 32 0) dest)))
 
 (defx86 vgf2p8affineqb.xmm.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.W1 CE /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :imm imm 8 :r))
@@ -6630,4 +6630,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 684 forms: 554 with semantics, 130 unread
+;;; 684 forms: 555 with semantics, 129 unread

@@ -1,0 +1,13 @@
+# EXTRACTPS—Extract Packed Floating-Point Values -- override
+# Erratum L-61: (pdftotext) the legacy row lost from the table; the Operation names a temporary SRC_OFFSET (read as
+# an operand) and chooses the destination in prose ('IF (64-Bit Mode and DEST is register)'), whose two parts store
+# the same 32 bits (a 32-bit register write zero extends: Vol. 1, 3.4.1.1). Here the legacy row as the VEX one has
+# it, and each form's one statement (its hexadecimal suffix in capitals, as the notation writes it).
+@opcodes
+66 0F 3A 17 /r ib | EXTRACTPS reg/m32, xmm1, imm8 | A | Valid | Valid | SSE4_1 | Extract one single precision floating-point value from xmm1 at the offset specified by imm8 and store the result in reg or m32. Zero extend the results in 64-bit register if applicable.
+VEX.128.66.0F3A.WIG 17 /r ib | VEXTRACTPS reg/m32, xmm1, imm8 | A | Valid | Valid | AVX | Extract one single precision floating-point value from xmm1 at the offset specified by imm8 and store the result in reg or m32. Zero extend the results in 64-bit register if applicable.
+@operation
+FORM extractps.reg/m32.xmm.imm8
+DEST[31:0] := (SRC[127:0] >> (IMM8[1:0]*32)) AND 0FFFFFFFFH;
+FORM vextractps.reg/m32.xmm.imm8
+DEST[31:0] := (SRC[127:0] >> (IMM8[1:0]*32)) AND 0FFFFFFFFH;

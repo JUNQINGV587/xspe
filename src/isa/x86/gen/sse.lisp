@@ -392,6 +392,11 @@
   (:asm "DPPS xmm1, xmm2/m128, imm8") (:page "DPPS") (:vlen 128) (:cpuid :sse4-1)
   (:unread "the function DP_Primitive"))
 
+(defx86 extractps.reg/m32.xmm.imm8 "66 0F 3A 17 /r ib"
+  ((dest :rm gpr 32 :w :mem 32) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
+  (:asm "EXTRACTPS reg/m32, xmm1, imm8") (:page "EXTRACTPS") (:opsize 32) (:vlen 128) (:cpuid :sse4-1)
+  (setq dest (dpb (logand (ash src1 (- (* (wrap 2 src2) 32))) 4294967295) (byte 32 0) dest)))
+
 (defx86 gf2p8affineqb.xmm.xmm/m128.imm8 "66 0F 3A CE /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "GF2P8AFFINEQB xmm1, xmm2/m128, imm8") (:page "GF2P8AFFINEQB") (:vlen 128) (:cpuid :gfni)
@@ -2400,4 +2405,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 231 with semantics, 48 unread
+;;; 280 forms: 232 with semantics, 48 unread
