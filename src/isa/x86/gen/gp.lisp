@@ -10,32 +10,40 @@
 (in-package :isa.x86)
 
 (defx86 adc.al.imm8 "14 ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "ADC AL, imm8") (:page "ADC") (:opsize 8)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ (+ dest src) cf))))
+  (psetq dest (wrap 8 (+ (+ dest src) cf))
+        cf (carry-out 8 dest src cf)
+        af (carry-out 4 dest src cf)
+        of (add-overflow 8 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7)))
 
 (defx86 adc.ax.imm16 "15 iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "ADC AX, imm16") (:page "ADC") (:opsize 16)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ (+ dest src) cf))))
+  (psetq dest (wrap 16 (+ (+ dest src) cf))
+        cf (carry-out 16 dest src cf)
+        af (carry-out 4 dest src cf)
+        of (add-overflow 16 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15)))
 
 (defx86 adc.eax.imm32 "15 id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "ADC EAX, imm32") (:page "ADC") (:opsize 32)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ (+ dest src) cf))))
+  (psetq dest (wrap 32 (+ (+ dest src) cf))
+        cf (carry-out 32 dest src cf)
+        af (carry-out 4 dest src cf)
+        of (add-overflow 32 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31)))
 
 (defx86 adc.rax.imm32 "REX.W + 15 id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "ADC RAX, imm32") (:page "ADC") (:opsize 64)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ (+ dest src) cf))))
+  (psetq dest (wrap 64 (+ (+ dest src) cf))
+        cf (carry-out 64 dest src cf)
+        af (carry-out 4 dest src cf)
+        of (add-overflow 64 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63)))
 
 (defx86 adc.r/m8.imm8 "80 /2 ib"
   ((dest :rm gpr 8 :rw :mem 8) (src :imm imm 8 :r))
@@ -178,32 +186,40 @@
   (:flags-unread cf pf af zf sf of))
 
 (defx86 add.al.imm8 "04 ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "ADD AL, imm8") (:page "ADD") (:opsize 8)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ dest src))))
+  (psetq dest (wrap 8 (+ dest src))
+        cf (carry-out 8 dest src)
+        af (carry-out 4 dest src)
+        of (add-overflow 8 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7)))
 
 (defx86 add.ax.imm16 "05 iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "ADD AX, imm16") (:page "ADD") (:opsize 16)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ dest src))))
+  (psetq dest (wrap 16 (+ dest src))
+        cf (carry-out 16 dest src)
+        af (carry-out 4 dest src)
+        of (add-overflow 16 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15)))
 
 (defx86 add.eax.imm32 "05 id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "ADD EAX, imm32") (:page "ADD") (:opsize 32)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ dest src))))
+  (psetq dest (wrap 32 (+ dest src))
+        cf (carry-out 32 dest src)
+        af (carry-out 4 dest src)
+        of (add-overflow 32 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31)))
 
 (defx86 add.rax.imm32 "REX.W + 05 id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "ADD RAX, imm32") (:page "ADD") (:opsize 64)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (+ dest src))))
+  (psetq dest (wrap 64 (+ dest src))
+        cf (carry-out 64 dest src)
+        af (carry-out 4 dest src)
+        of (add-overflow 64 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63)))
 
 (defx86 add.r/m8.imm8 "80 /0 ib"
   ((dest :rm gpr 8 :rw :mem 8) (src :imm imm 8 :r))
@@ -346,44 +362,40 @@
   (:flags-unread cf pf af zf sf of))
 
 (defx86 and.al.imm8 "24 ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "AND AL, imm8") (:page "AND") (:opsize 8)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logand dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logand dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 and.ax.imm16 "25 iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "AND AX, imm16") (:page "AND") (:opsize 16)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logand dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logand dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 and.eax.imm32 "25 id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "AND EAX, imm32") (:page "AND") (:opsize 32)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logand dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logand dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 and.rax.imm32 "REX.W + 25 id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "AND RAX, imm32") (:page "AND") (:opsize 64)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logand dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logand dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 and.r/m8.imm8 "80 /4 ib"
   ((dest :rm gpr 8 :rw :mem 8) (src :imm imm 8 :r))
@@ -3357,7 +3369,7 @@
   (:asm "LFENCE") (:page "LFENCE") (:opsize 32) (:cpuid :sse2))
 
 (defx86 lkgs.r/m16 "F2 0F 00 /6"
-  ((src :fixed gpr 16 :r :fixed 0 :mem 16))
+  ((dest :fixed gpr 16 :rw :fixed 0 :mem 16))
   (:asm "LKGS r/m16") (:page "LKGS") (:opsize 16)
   (:unread "a fault whatever the operands (#UD)"))
 
@@ -3901,44 +3913,40 @@
   (setq dest (wrap 64 (lognot dest))))
 
 (defx86 or.al.imm8 "0C ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "OR AL, imm8") (:page "OR") (:opsize 8)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logior dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logior dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 or.ax.imm16 "0D iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "OR AX, imm16") (:page "OR") (:opsize 16)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logior dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logior dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 or.eax.imm32 "0D id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "OR EAX, imm32") (:page "OR") (:opsize 32)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logior dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logior dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 or.rax.imm32 "REX.W + 0D id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "OR RAX, imm32") (:page "OR") (:opsize 64)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logior dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logior dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 or.r/m8.imm8 "80 /1 ib"
   ((dest :rm gpr 8 :rw :mem 8) (src :imm imm 8 :r))
@@ -6165,32 +6173,40 @@
   (:unread "the name CR4.CET"))
 
 (defx86 sbb.al.imm8 "1C ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "SBB AL, imm8") (:page "SBB") (:opsize 8)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest (+ src cf)))))
+  (psetq dest (wrap 8 (- dest (+ src cf)))
+        cf (borrow-out 8 dest src cf)
+        af (borrow-out 4 dest src cf)
+        of (sub-overflow 8 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7)))
 
 (defx86 sbb.ax.imm16 "1D iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "SBB AX, imm16") (:page "SBB") (:opsize 16)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest (+ src cf)))))
+  (psetq dest (wrap 16 (- dest (+ src cf)))
+        cf (borrow-out 16 dest src cf)
+        af (borrow-out 4 dest src cf)
+        of (sub-overflow 16 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15)))
 
 (defx86 sbb.eax.imm32 "1D id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "SBB EAX, imm32") (:page "SBB") (:opsize 32)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest (+ src cf)))))
+  (psetq dest (wrap 32 (- dest (+ src cf)))
+        cf (borrow-out 32 dest src cf)
+        af (borrow-out 4 dest src cf)
+        of (sub-overflow 32 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31)))
 
 (defx86 sbb.rax.imm32 "REX.W + 1D id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "SBB RAX, imm32") (:page "SBB") (:opsize 64)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest (+ src cf)))))
+  (psetq dest (wrap 64 (- dest (+ src cf)))
+        cf (borrow-out 64 dest src cf)
+        af (borrow-out 4 dest src cf)
+        of (sub-overflow 64 dest src cf))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63)))
 
 (defx86 sbb.r/m8.imm8 "80 /3 ib"
   ((dest :rm gpr 8 :w :mem 8) (src :imm imm 8 :r))
@@ -7022,32 +7038,40 @@
   (:asm "STUI") (:page "STUI") (:opsize 32) (:cpuid :uintr))
 
 (defx86 sub.al.imm8 "2C ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "SUB AL, imm8") (:page "SUB") (:opsize 8)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest src))))
+  (psetq dest (wrap 8 (- dest src))
+        cf (borrow-out 8 dest src)
+        af (borrow-out 4 dest src)
+        of (sub-overflow 8 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7)))
 
 (defx86 sub.ax.imm16 "2D iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "SUB AX, imm16") (:page "SUB") (:opsize 16)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest src))))
+  (psetq dest (wrap 16 (- dest src))
+        cf (borrow-out 16 dest src)
+        af (borrow-out 4 dest src)
+        of (sub-overflow 16 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15)))
 
 (defx86 sub.eax.imm32 "2D id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "SUB EAX, imm32") (:page "SUB") (:opsize 32)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest src))))
+  (psetq dest (wrap 32 (- dest src))
+        cf (borrow-out 32 dest src)
+        af (borrow-out 4 dest src)
+        of (sub-overflow 32 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31)))
 
 (defx86 sub.rax.imm32 "REX.W + 2D id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "SUB RAX, imm32") (:page "SUB") (:opsize 64)
-  (:flags-unread cf pf af zf sf of)
-  (let ((dest% 0))
-    (setq dest% (- dest src))))
+  (psetq dest (wrap 64 (- dest src))
+        cf (borrow-out 64 dest src)
+        af (borrow-out 4 dest src)
+        of (sub-overflow 64 dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63)))
 
 (defx86 sub.r/m8.imm8 "80 /5 ib"
   ((dest :rm gpr 8 :rw :mem 8) (src :imm imm 8 :r))
@@ -7220,7 +7244,7 @@
   (:unread "the name IA32_EFER.SCE"))
 
 (defx86 test.al.imm8 "A8 ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "TEST AL, imm8") (:page "TEST") (:opsize 8)
   (:undefined af)
   (let ((temp 0))
@@ -7235,7 +7259,7 @@
     (setq af (undefined 1))))
 
 (defx86 test.ax.imm16 "A9 iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "TEST AX, imm16") (:page "TEST") (:opsize 16)
   (:undefined af)
   (let ((temp 0))
@@ -7250,7 +7274,7 @@
     (setq af (undefined 1))))
 
 (defx86 test.eax.imm32 "A9 id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "TEST EAX, imm32") (:page "TEST") (:opsize 32)
   (:undefined af)
   (let ((temp 0))
@@ -7265,7 +7289,7 @@
     (setq af (undefined 1))))
 
 (defx86 test.rax.imm32 "REX.W + A9 id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "TEST RAX, imm32") (:page "TEST") (:opsize 64)
   (:undefined af)
   (let ((temp 0))
@@ -7736,44 +7760,40 @@
   (:unread "a statement '=' (an assignment?)"))
 
 (defx86 xor.al.imm8 "34 ib"
-  ((dest :fixed gpr 8 :r :fixed 0) (src :imm imm 8 :r))
+  ((dest :fixed gpr 8 :rw :fixed 0) (src :imm imm 8 :r))
   (:asm "XOR AL, imm8") (:page "XOR") (:opsize 8)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logxor dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logxor dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 7))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 xor.ax.imm16 "35 iw"
-  ((dest :fixed gpr 16 :r :fixed 0) (src :imm imm 16 :r))
+  ((dest :fixed gpr 16 :rw :fixed 0) (src :imm imm 16 :r))
   (:asm "XOR AX, imm16") (:page "XOR") (:opsize 16)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logxor dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logxor dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 15))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 xor.eax.imm32 "35 id"
-  ((dest :fixed gpr 32 :r :fixed 0) (src :imm imm 32 :r))
+  ((dest :fixed gpr 32 :rw :fixed 0) (src :imm imm 32 :r))
   (:asm "XOR EAX, imm32") (:page "XOR") (:opsize 32)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logxor dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logxor dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 31))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 xor.rax.imm32 "REX.W + 35 id"
-  ((dest :fixed gpr 64 :r :fixed 0) (src :imm imm 32 :r :sext 64))
+  ((dest :fixed gpr 64 :rw :fixed 0) (src :imm imm 32 :r :sext 64))
   (:asm "XOR RAX, imm32") (:page "XOR") (:opsize 64)
   (:undefined af)
-  (:flags-unread pf zf sf)
-  (let ((dest% 0))
-    (setq dest% (logxor dest src))
-    (setq cf 0 of 0)
-    (setq af (undefined 1))))
+  (setq dest (logxor dest src))
+  (setq pf (even-parity 8 dest) zf (b2i (= dest 0)) sf (bit-at dest 63))
+  (setq cf 0 of 0)
+  (setq af (undefined 1)))
 
 (defx86 xor.r/m8.imm8 "80 /6 ib"
   ((dest :rm gpr 8 :rw :mem 8) (src :imm imm 8 :r))

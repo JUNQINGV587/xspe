@@ -227,6 +227,7 @@ L-*n* found here.
 | L-46 | VCVTSI2SS | the VEX section converts `SRC[63:0]`, a name the three-operand form hasn't (CVTSI2SD's page says `SRC2`): read as SRC1, the xmm register's low bits were converted | `SRC2` | `CVTSI2SS.sdm` |
 | L-47 | PMULLW, PMULHW, PMULHUW | no VEX.256 section: the ymm forms took a 128-bit one and never read SRC2 | a FOR over the word lanes per form | `PMULLW.sdm`, `PMULHW.sdm`, `PMULHUW.sdm` |
 | L-48 | PACKUSWB | the VEX.128 section headed by the legacy mnemonic (VPACKUSWB xmm took the legacy section), an empty VEX.256 one | each form's section | `PACKUSWB.sdm` |
+| L-49 | ADD, ADC, AND, OR, SBB, SUB, XOR (AL/AX/EAX/RAX, imm) | the encoding table names the accumulator with no access (`I \| AL/AX/EAX/RAX \| imm8/16/32`): read only, the result went to a copy and was lost | the first operand read and written | `forms.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

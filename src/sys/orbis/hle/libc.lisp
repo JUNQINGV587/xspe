@@ -92,6 +92,8 @@
               0
               (let ((p *heap-next*)) (setq *heap-next* (+ p size)) p))))))
 
+(defconstant +heap-magic+ #xA110C0DE00)          ; a block's class word: the class in its low byte
+
 (defun heap-alloc (n align)
   "N bytes, ALIGN-aligned (a power of two, at least 16) -> the address, 0 when full"
   (declare (type u64 n align))
@@ -100,21 +102,37 @@
         0
         (let ((p (logand (+ b 16 (- align 1)) (lognot (- align 1)))))
           (mem-write 64 (- p 16) b :le)
-          (mem-write 64 (- p 8) c :le)
+          (mem-write 64 (- p 8) (logior +heap-magic+ c) :le)
           p))))
 
+(defun heap-p (p)
+  "is P a block heap-alloc gave (its words before it as it wrote them)?"
+  (declare (type u64 p))
+  (and (>= p 16) (= (logand (mem-read 64 (- p 8) :le) (lognot 255)) +heap-magic+)
+       (let ((b (mem-read 64 (- p 16) :le)))
+         (and (< b p) (>= (+ b (ash 1 (logand 63 (mem-read 64 (- p 8) :le)))) p)))))
+
+(declaim (type u32 *heap-bad-frees*))
+(defparameter *heap-bad-frees* 0)
+
 (defun heap-free (p)
+  "give block P back; a pointer heap-alloc didn't give is left alone (said once)"
   (declare (type u64 p))
   (when (/= p 0)
-    (let ((b (mem-read 64 (- p 16) :le)) (c (mem-read 64 (- p 8) :le)))
-      (when (< c 64)
-        (mem-write 64 b (aref *heap-free* c) :le)
-        (setf (aref *heap-free* c) b)))))
+    (if (heap-p p)
+        (let ((b (mem-read 64 (- p 16) :le)) (c (logand 63 (mem-read 64 (- p 8) :le))))
+          (mem-write 64 (- p 8) 0 :le)                    ; freed twice: left alone too
+          (mem-write 64 b (aref *heap-free* c) :le)
+          (setf (aref *heap-free* c) b))
+        (progn
+          (when (= *heap-bad-frees* 0)
+            (say 1 "libc: free of " (hex p 8) ", not the heap's, from " (hex (mem-read 64 (gpr 4) :le) 8)))
+          (setq *heap-bad-frees* (wrap 32 (+ *heap-bad-frees* 1)))))))
 
 (defun heap-size (p)
   "the bytes block P can hold from P"
   (declare (type u64 p))
-  (- (+ (mem-read 64 (- p 16) :le) (ash 1 (min 63 (mem-read 64 (- p 8) :le)))) p))
+  (- (+ (mem-read 64 (- p 16) :le) (ash 1 (logand 63 (mem-read 64 (- p 8) :le)))) p))
 
 (defun heap-realloc (p n)
   (declare (type u64 p n))

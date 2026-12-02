@@ -440,6 +440,10 @@ static void forms_of(const Page* p, Forms* out) {
             if (enc) {
                 int role = role_of(enc->op[k + skipcol], &o->read, &o->write);
                 if (o->role != R_FIXED) o->role = role;
+                /* L-49: a register the column names with no access, first ('I | AL/AX/EAX/RAX | imm8/16/32' of
+                   ADD, AND, SUB, ...): the destination, read and written (CMP and TEST only read it, and their
+                   Operation doesn't assign it) */
+                if (k == 0 && role == R_FIXED && !strchr(enc->op[k + skipcol], '(')) o->read = o->write = 1;
                 if (o->cls == CL_IMM || o->cls == CL_REL) {
                     if (o->role != R_IS4) o->role = R_IMM;
                     o->read = 1;
