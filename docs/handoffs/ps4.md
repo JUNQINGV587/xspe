@@ -327,3 +327,62 @@ files 0666).
 2. Input: the title screen likely waits for a button; try --pad-script.
 3. NpToolkit's system calls if a later stage waits on them (sceNpGetNpId, trophies: shadPS4's np/ for answers).
 4. Unread x86 forms as they appear (PMINUB/PMAXUB, PSADBW, PADDUS*, CRC32, DPPD...).
+
+## Round 7 (ended: the lead's wrap-up)
+Commits on ps4 (on 84911ce): cd9f682 a timed-out wait's flag is spent by the call made again (the magenta fix);
+13bad25 each thread's frame-pointer chain at --log 2's end ("  frames ...").
+
+### The magenta screen (fixed, CPU/HLE side)
+A wait that timed out sets *thr-timed-out* for the call made again; sema-wait/evf-wait/equeue-block cleared it
+only on their timeout path. When the retried call found its object free, the flag stayed and the thread's next
+wait of any kind (an untimed sem_wait too) returned ETIMEDOUT at once. Unity's player logged "Failed to wait on a
+semaphore (Operation timed out)" and its loading lost work: every draw used Unity's error shader (PS 18BA7100).
+hle-call now clears the caller's flag after a call that did not block again (thread-call-done, thread.lisp).
+Ruled out on the way: Shader.Find finds every Futile shader, no "not supported"/"Failed to load GpuProgram"
+path is taken, no Unity error after the fix (up to 24G insns). The GPU agent's "cbuffer 12 bytes late" was a
+miscount (retracted).
+
+### State
+First boot (rm -rf ./kit-fs), headless with the GPU: publisher logo at 10G insns, the rain intro at 21G,
+the title screen at flip 650 (logo, rain, later "Press any button to continue" at flip 1200 without input).
+A cross press at flip 1150 (or 700) makes the screen black from then on: the game keeps drawing the title's
+draws (Menu.IntroRoll stays the main process, Futile redraws), no file opens, no Unity error.
+Why (partly known): IntroRoll asks ProcessManager.IsReadyToSwitchProcess(0) (Il2CppUserAssemblies 0x2420910)
+every frame; for process 0 it returns ([[static 0x2ECC500]+0xA0][0]+0x58 == 12), and that state stays 0:
+some PS4-side state machine (likely Curve's platform/user/save start-up: UserManager, SavedGames, NpToolkit)
+never reaches 12. The class name read at that slot was not trustworthy (a nested class name). Next: name the
+class (its static fields' owner: Il2CppClass via the metadata usage slot), find who writes +0x58, and which HLE
+answer it waits for (likely NpToolkit/save data/trophy calls that are unknown stubs returning 0).
+
+### Reproduce
+    cmake -S ~/lisp-ps3-ps4 -B /tmp/ps4base -G Ninja -DXSPE_MACHINE=ps4 && ninja -C /tmp/ps4base -j3
+    cd /tmp/r7 && rm -rf kit-fs
+    timeout 295 /tmp/ps4base/kit --headless --shot --log 1 --frames 650 --insns 60000000000 /tank/ps4/Rain-World-EU
+    # the black frames: --pad-script /tmp/r7/pad2.txt (1150 press cross / 1156 release cross) --frames 1500
+    # (/tmp/r7/pad.txt presses cross every 300 flips from 700)
+~10G insns per minute headless; 1500 flips ~3 min.
+
+### Tools (outside the tree, local patches, not committed: game addresses)
+- /tmp/r7/unitylog.patch: prints Unity's log (DebugStringToFile at eboot 0xC5D470: rdi the message, edx the
+  line) as "unitylog" lines. Apply on cpu.lisp for any Unity investigation.
+- /tmp/r7/probes-cpu.patch: PC probes (registers + frame chain at given addresses), periodic stack samples
+  after N insns (name them with /tmp/r7/py/name.py SAMPLES: counts managed chains through il2.map),
+  IsReadyToSwitchProcess probes. /tmp/r7/debug-probes.patch: a store watch (core mem-write hook matching a
+  value) used to find the constant-buffer writers.
+- /tmp/r7/sx.py IMG BASE STRING: a string's address and its rip-relative references; /tmp/r7/py/gd.py IMG BASE
+  ADDR LEN: capstone disassembly of a flat image (eboot.img at 400000, il2.img at 1D00000).
+- /tmp/r7/psarc.py: the archive's file list (Media/level*, sharedassets*, resources.assets, unity default
+  resources live in archive.psarc, read by Fios2 LLE).
+- Icall table: names at eboot 0x152BC80, functions at 0x152BE90 (unrelocated, +0x400000).
+
+### Decisions (to confirm)
+1. The timed-out flag is per call: any HLE call that does not block again spends it (rather than each wait
+   primitive clearing it on its success path).
+
+### Tests expected to change (none run)
+ps4 kit output at --log 2 (a "  frames" line per thread at the end); runs that hit a timed wait then a wait
+(fewer ETIMEDOUT returns; Rain World now renders). No golden of other machines touched.
+
+### Screenshots (not committed)
+/tmp/r7/shot-a.png (publisher logo), /tmp/r7/shot-b.png (rain intro), /tmp/r7/f650.png (title screen),
+/tmp/r7/nopad1200.ppm (title + prompt), /tmp/r7/p1500.ppm (black after the press).
