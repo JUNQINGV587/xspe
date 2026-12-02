@@ -209,3 +209,57 @@ of the 1920x1080 buffers; early on an 8x8 RGBA16F target gets a 5040-vertex draw
 ## Goldens / tests
 Added ps4_rect (tests/sys/ps4/rect.out). flip/draw/flow/tex unchanged and pass. Script: sh /tmp/ps4gpu-t.sh NAME runs a
 ps4 test from the CTestTestfile.
+
+# Round 5
+
+## Commits (on 384236b)
+- bd35e97 x86 (authorized by the lead): AH..BH written back only when the byte changed from its value before the
+  instruction. MOVZX EAX, AH gave 0x101 for AX = 0x0102 (x86-hi-out compared with RAX after the instruction had
+  zero-extended into it). Regression checks in tests/isa/x86/sem.lisp (MOVZX EAX,AH; XCHG AL,CH via x86-step).
+- 01548a2 gcnspvt: the walk's scalar loads take their address before writing their destination
+  (s_buffer_load_dwordx4 s[0:3], s[0:3] read dwords 1-3 from the loaded colour as address). rect.lisp: a third
+  rectangle encoded as Unity's clear (V# in PS user data 0..3 by one SET_SH_REG, cbuf as a NOP body in the DCB,
+  s_buffer_load, v_cvt_pkrtz, exp mrt0 compr, COL_FORMAT FP16_ABGR).
+- 7e5cee9 ps4: machine-peek (--peek ADDR works for the PS4: 64 guest words at the end of a run).
+- 72b8b29 write-back of GPU-drawn flipped buffers to guest memory, re-tiled (Display2DThin via tile-offset, or
+  linear); build switch ps4-write-back (-DXSPE_PS4_WRITE_BACK=ON, off by default: waits for the device every flip).
+
+## The clear colour (item 1)
+The SET_SH_REG decode was right (shadPS4 liverpool.cpp/regs.h: SH base 0x2C00, PS user data 0x2C0C, VS 0x2C4C).
+The offsets 0x21/0x24 came from the game's Gnmx LCUE: setPointerInUserData (eboot 0x407D10, stage base table
+0x128CA50 = 2E40 2C0C 2C4C 2C8C 2CCC 2D0C 2D4C) with SGPRs from the shader's InputResourceOffsets table, which
+generateInputResourceOffsetTable (eboot 0x4237E0) built wrongly: its MOVZX EAX, AH read numInputUsageSlots as
+0x101. Found by tracing our interpreter against Unicorn on the same function (/tmp/ps4gpu-ana: SELF reader,
+capstone disassembler, unicorn emulator scripts; not committed). Now the clear's PS gets its V# in s[0:3]; the
+game's clear colour is (0,0,0,0): frames are black, which is right. /tmp/ps4gpu-game/frame-r5.png.
+The VS writes at 0x5E/0x60/0x72 were the same bug (VS tables).
+
+## What renders
+Synthetic: /tmp/ps4gpu-shots/rect.png (r1, r2 rectangles; r3 the clear-encoded blue (0.25,0.5,1)).
+The game: 60G insns, 2249 submits, 4497 draws all drawn, 2240 flips; still loading (CPU side), clears only.
+
+## Not done: compute dispatches (item 2), design for the next round
+The game's one CS (--log 3 "gcn: cs"): s_mul (group id * size), v_sad_u32 (thread id + base), s_buffer_load_dwordx2
+(the size), v_cmp_gt + s_and_saveexec + s_cbranch_execz (bounds), s_load_dwordx8 (T#), image_load_mip, image_store,
+on an 8x8 RGBA16F target. Needed:
+1. gcnspvt: a GLCompute entry: LocalSize = COMPUTE_NUM_THREAD_X/Y/Z (0x2E07..09); v0..v2 = LocalInvocationId
+   (COMPUTE_PGM_RSRC2.TIDIG_COMP_CNT); after the USER_SGPR user SGPRs, WorkgroupId x/y/z for TGID_X/Y/Z_EN
+   (shadPS4 shader_recompiler/frontend/translate: the CS runtime info; regs.h ComputeProgram).
+2. image_load(_mip)/image_store: storage images (OpImageRead/OpImageWrite; format from the T#), set 0 bindings.
+3. present.c: a compute pipeline layout (set 0: pushed sampled + storage images; set 1 binding 2: the data
+   buffer), host-vkp-compute-pipeline/-dispatch (outside a rendering pass; a barrier after), images with
+   VK_IMAGE_USAGE_STORAGE_BIT (pm4vktx's texture cache and targets).
+4. pm4: DISPATCH_DIRECT -> pm4vk present-ps4-dispatch from gpu.lisp's pm4-event (dispatch).
+
+## Still open
+Stencil (DB_STENCIL_*), depth-texture sampling (shadow units on depth images), MRT > 4, write-back for targets
+read by the CPU or sampled in another format (only flipped buffers now, and only with the switch).
+
+## Decisions (to confirm)
+1. ps4-write-back is a build switch, off by default (it waits for the GPU at every flip).
+2. Write-back stores the image's bytes as they are (texel = CB memory bytes), no format conversion.
+
+## Goldens / tests
+Changed: tests/golden/x86_sem.out (131 checks), tests/sys/ps4/rect.out (third rectangle, write-back lines).
+Run: x86_sem (sh /tmp/ps4gpu-ev.sh x86_sem), ps4 rect/draw/tex/flow/flip (sh /tmp/ps4gpu-t.sh NAME): pass.
+lle build: builds.
