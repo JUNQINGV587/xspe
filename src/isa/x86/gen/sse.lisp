@@ -390,7 +390,34 @@
 (defx86 dpps.xmm.xmm/m128.imm8 "66 0F 3A 40 /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "DPPS xmm1, xmm2/m128, imm8") (:page "DPPS") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "the function DP_Primitive"))
+  (let ((temp1 0) (temp2 0) (temp3 0) (temp4 0))
+    (if (= (bit-at src2 4) 1)
+        (setq temp1 (dpb (x86-fp fmul :f32 ((wrap 32 dest) (wrap 32 src1))) (byte 32 0) temp1))
+        (setq temp1 (dpb 0 (byte 32 0) temp1)))
+    (if (= (bit-at src2 5) 1)
+        (setq temp1 (dpb (x86-fp fmul :f32 ((bit-field dest 32 32) (bit-field src1 32 32))) (byte 32 32) temp1))
+        (setq temp1 (dpb 0 (byte 32 32) temp1)))
+    (if (= (bit-at src2 6) 1)
+        (setq temp1 (dpb (x86-fp fmul :f32 ((bit-field dest 64 32) (bit-field src1 64 32))) (byte 32 64) temp1))
+        (setq temp1 (dpb 0 (byte 32 64) temp1)))
+    (if (= (bit-at src2 7) 1)
+        (setq temp1 (dpb (x86-fp fmul :f32 ((bit-field dest 96 32) (bit-field src1 96 32))) (byte 32 96) temp1))
+        (setq temp1 (dpb 0 (byte 32 96) temp1)))
+    (setq temp2 (dpb (x86-fp fadd :f32 ((wrap 32 temp1) (bit-field temp1 32 32))) (byte 32 0) temp2))
+    (setq temp3 (dpb (x86-fp fadd :f32 ((bit-field temp1 64 32) (bit-field temp1 96 32))) (byte 32 0) temp3))
+    (setq temp4 (dpb (x86-fp fadd :f32 (temp2 temp3)) (byte 32 0) temp4))
+    (if (= (bit-at src2 0) 1)
+        (setq dest (dpb temp4 (byte 32 0) dest))
+        (setq dest (dpb 0 (byte 32 0) dest)))
+    (if (= (bit-at src2 1) 1)
+        (setq dest (dpb temp4 (byte 32 32) dest))
+        (setq dest (dpb 0 (byte 32 32) dest)))
+    (if (= (bit-at src2 2) 1)
+        (setq dest (dpb temp4 (byte 32 64) dest))
+        (setq dest (dpb 0 (byte 32 64) dest)))
+    (if (= (bit-at src2 3) 1)
+        (setq dest (dpb temp4 (byte 32 96) dest))
+        (setq dest (dpb 0 (byte 32 96) dest)))))
 
 (defx86 extractps.reg/m32.xmm.imm8 "66 0F 3A 17 /r ib"
   ((dest :rm gpr 32 :w :mem 32) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
@@ -2405,4 +2432,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 280 forms: 232 with semantics, 48 unread
+;;; 280 forms: 233 with semantics, 47 unread

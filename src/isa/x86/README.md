@@ -252,6 +252,7 @@ L-*n* found here.
 | L-59 | RSQRTPS | the lanes after the first read `SRC1` and `SRC2`, names the forms haven't | `SRC` | `RSQRTPS.sdm` |
 | L-60 | PSLLW/D/Q, PSRLW/D/Q | procedures with elided lanes, some called under names no page defines (`..._256b`), a statement without its semicolon | each form's lanes written out | the two `.sdm` |
 | L-61 | EXTRACTPS | (pdftotext) the legacy row lost; a temporary `SRC_OFFSET`; the destination chosen in prose (`DEST is register`), both parts the same 32 bits | the row; one statement per form | `EXTRACTPS.sdm` |
+| L-62 | DPPS | `DP_primitive (SRC1, SRC2)` defined on DEST and SRC, called as `DP_Primitive(...)` in an expression; `+0.0` | its statements per form; 0 | `DPPS.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
@@ -296,7 +297,7 @@ not read as forms. Next:
 * LEA (`EffectiveAddress`), MOVS/STOS and other memory forms;
 * MUL's and IMUL's flags prose ('set to 0 if the upper half of the result is
   0'), SHLD's 1-bit OF;
-* the float forms not read yet: DPPS/DPPD, the half-precision conversions (VCVTPH2PS's
+* the float forms not read yet: DPPD, the half-precision conversions (VCVTPH2PS's
   `vCvt_h2s`, VCVTPS2PH), VCVTNEPS2BF16, MOVMSKPD/PS.
 
 ## The normalized vocabulary (docs/norm.md)
