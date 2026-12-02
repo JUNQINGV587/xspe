@@ -96,22 +96,58 @@
 (defx86 blendpd.xmm.xmm/m128.imm8 "66 0F 3A 0D /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "BLENDPD xmm1, xmm2/m128, imm8") (:page "BLENDPD") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a condition in words: SRC [ 63 : 0 ] FI"))
+  (if (= (bit-at src2 0) 0)
+      (setq dest (dpb (wrap 64 dest) (byte 64 0) dest))
+      (setq dest (dpb (wrap 64 src1) (byte 64 0) dest)))
+  (if (= (bit-at src2 1) 0)
+      (setq dest (dpb (bit-field dest 64 64) (byte 64 64) dest))
+      (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest))))
 
 (defx86 blendps.xmm.xmm/m128.imm8 "66 0F 3A 0C /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
   (:asm "BLENDPS xmm1, xmm2/m128, imm8") (:page "BLENDPS") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a condition in words: SRC [ 31 : 0 ] FI"))
+  (if (= (bit-at src2 0) 0)
+      (setq dest (dpb (wrap 32 dest) (byte 32 0) dest))
+      (setq dest (dpb (wrap 32 src1) (byte 32 0) dest)))
+  (if (= (bit-at src2 1) 0)
+      (setq dest (dpb (bit-field dest 32 32) (byte 32 32) dest))
+      (setq dest (dpb (bit-field src1 32 32) (byte 32 32) dest)))
+  (if (= (bit-at src2 2) 0)
+      (setq dest (dpb (bit-field dest 64 32) (byte 32 64) dest))
+      (setq dest (dpb (bit-field src1 64 32) (byte 32 64) dest)))
+  (if (= (bit-at src2 3) 0)
+      (setq dest (dpb (bit-field dest 96 32) (byte 32 96) dest))
+      (setq dest (dpb (bit-field src1 96 32) (byte 32 96) dest))))
 
 (defx86 blendvpd.xmm.xmm/m128.xmm0 "66 0F 38 15 /r"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :fixed vec 128 :r :fixed 0))
   (:asm "BLENDVPD xmm1, xmm2/m128, <XMM0>") (:page "BLENDVPD") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a condition in words: SRC [ 63 : 0 ] FI"))
+  (let ((mask 0))
+    (setq mask src2)
+    (if (= (bit-at mask 63) 0)
+        (setq dest (dpb (wrap 64 dest) (byte 64 0) dest))
+        (setq dest (dpb (wrap 64 src1) (byte 64 0) dest)))
+    (if (= (bit-at mask 127) 0)
+        (setq dest (dpb (bit-field dest 64 64) (byte 64 64) dest))
+        (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest)))))
 
 (defx86 blendvps.xmm.xmm/m128.xmm0 "66 0F 38 14 /r"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :fixed vec 128 :r :fixed 0))
   (:asm "BLENDVPS xmm1, xmm2/m128, <XMM0>") (:page "BLENDVPS") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a condition in words: SRC [ 31 : 0 ] FI"))
+  (let ((mask 0))
+    (setq mask src2)
+    (if (= (bit-at mask 31) 0)
+        (setq dest (dpb (wrap 32 dest) (byte 32 0) dest))
+        (setq dest (dpb (wrap 32 src1) (byte 32 0) dest)))
+    (if (= (bit-at mask 63) 0)
+        (setq dest (dpb (bit-field dest 32 32) (byte 32 32) dest))
+        (setq dest (dpb (bit-field src1 32 32) (byte 32 32) dest)))
+    (if (= (bit-at mask 95) 0)
+        (setq dest (dpb (bit-field dest 64 32) (byte 32 64) dest))
+        (setq dest (dpb (bit-field src1 64 32) (byte 32 64) dest)))
+    (if (= (bit-at mask 127) 0)
+        (setq dest (dpb (bit-field dest 96 32) (byte 32 96) dest))
+        (setq dest (dpb (bit-field src1 96 32) (byte 32 96) dest)))))
 
 (defx86 cmppd.xmm.xmm/m128.imm8 "66 0F C2 /r ib"
   ((dest :reg vec 128 :rw) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -2279,4 +2315,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 213 with semantics, 66 unread
+;;; 279 forms: 217 with semantics, 62 unread

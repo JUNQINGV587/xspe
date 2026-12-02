@@ -116,6 +116,24 @@ static char* normalize(const char* text) {
         }
         out[w] = 0;
     }
+    {
+        /* L-55: a statement and FI on one line with no semicolon between ('ELSE DEST [63:0] := SRC[63:0] FI',
+           BLENDVPD, BLENDVPS): the statement ended there */
+        size_t len = strlen(out), r, w = 0;
+        char* o2 = (char*)sd_alloc(len * 2 + 1);
+        for (r = 0; r < len; ++r) {
+            if (out[r] == ' ' && !strncmp(out + r + 1, "FI", 2) && (out[r + 3] == '\n' || !out[r + 3]) && w > 0 &&
+                o2[w - 1] != ';' && o2[w - 1] != ' ' && o2[w - 1] != '\n') {
+                size_t b = w;
+                while (b > 0 && o2[b - 1] != '\n') --b;
+                o2[w] = 0;
+                if (strstr(o2 + b, ":=")) o2[w++] = ';';
+            }
+            o2[w++] = out[r];
+        }
+        o2[w] = 0;
+        out = o2;
+    }
     return brace_loops(out);
 }
 
