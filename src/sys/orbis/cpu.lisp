@@ -125,10 +125,12 @@
                (when (< j +unk-max+)
                  (setq *hle-unknown-calls* (+ *hle-unknown-calls* 1))
                  (setf (aref *unk-calls* j) (wrap 64 (+ (aref *unk-calls* j) 1)))
-                 (when (= (aref *unk-calls* j) 1)
+                 ;; its first call (every call at --log 3), with the first four integer arguments
+                 (when (or (= (aref *unk-calls* j) 1) (>= *fmt-verbose* 3))
                    (say 1 "hle: unknown " (text (wrap 32 (aref *unk-name* j)) 11) " ("
                         (text (wrap 32 (aref *mod-name* (aref *unk-module* j))) (aref *mod-namelen* (aref *unk-module* j)))
-                        ") from " (hex (mem-read 64 (gpr 4) :le) 8)))
+                        ") from " (hex (mem-read 64 (gpr 4) :le) 8)
+                        " (" (hex (gpr 7) 1) ", " (hex (gpr 6) 1) ", " (hex (gpr 2) 1) ", " (hex (gpr 1) 1) ")"))
                  (setf (gpr 0) 0)))))
     (cond ((= *cpu-rip-set* 1) (setq *cpu-rip-set* 0))
           ((= *cpu-stopped* 1) nil)
