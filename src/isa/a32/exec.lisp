@@ -14,6 +14,25 @@
 (define-decoder t32-decode t32)
 (define-decoder t16-decode t16)
 
+;; A word with cond 1111 is the unconditional space's (Arm ARM F4.1): the
+;; encodings that fix bits 31-28 to 1111. The decoder of all of A32 can
+;; take a conditional encoding for one, when the two fix as many bits (TST
+;; (immediate) and VHSUB), and that encoding's cond 1111 is UNDEFINED; so
+;; the step decodes such a word among the unconditional encodings alone.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a32-uncond-insns ()
+    (remove-if-not (lambda (i) (and (= (ldb (byte 4 28) (insn-mask i)) 15) (= (ldb (byte 4 28) (insn-match i)) 15)))
+                   (isa-insn-list 'a32))))
+(defmacro define-a32-uncond ()
+  `(progn
+     (defun a32-uncond-execute (cpu insn)
+       (declare (type arm cpu) (type (unsigned-byte 32) insn))
+       ,(decode-tree (a32-uncond-insns) 0 (lambda (i) `(,(insn-fn i) cpu insn)) '(arm-illegal cpu insn)))
+     (defun a32-uncond-decode (insn)
+       (declare (type (unsigned-byte 32) insn))
+       ,(decode-tree (a32-uncond-insns) 0 (lambda (i) (insn-index i)) -1))))
+(define-a32-uncond)
+
 ;; One instruction of the set CPSR.T selects (Arm ARM E1.2). A32: the word
 ;; at the pc, which must be word-aligned (a BX to an A32 address with bit 1
 ;; set leaves one that is not: the fetch raises :alignment, the PC
@@ -33,7 +52,7 @@
               (raise :alignment)
               (let ((insn (mem 32 pc)))
                 (step-begin 4)
-                (a32-execute cpu insn)
+                (if (= (ash insn -28) 15) (a32-uncond-execute cpu insn) (a32-execute cpu insn))
                 (when (= (arm-exc cpu) 0) (step-end))))
           (let* ((hw (mem 16 pc)) (it (itstate)) (in-block (/= (logand it 15) 0)))
             (if (>= (ash hw -11) #b11101)

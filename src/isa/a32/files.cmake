@@ -36,5 +36,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/armfp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vfp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vfpldst.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/neon.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/neon-int.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/neon-sh.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
 )

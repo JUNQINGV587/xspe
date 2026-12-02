@@ -13,4 +13,5 @@
     #:defa32enc #:defa32 #:deft32 #:deft16 #:a32-encoding #:a32-encodings
     ;; the guest role (exec.lisp)
     #:a32-execute #:t32-execute #:t16-execute #:a32-decode #:t32-decode #:t16-decode
+    #:a32-uncond-execute #:a32-uncond-decode
     #:arm-step #:arm-run))

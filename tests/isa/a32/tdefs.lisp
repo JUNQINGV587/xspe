@@ -41,7 +41,7 @@
 ;; any, a word with cond 1111 that an encoding with a cond field takes and
 ;; finds UNDEFINED); run it at +P+ in A32
 (defun run (word name)
-  (let* ((i (a32-decode word))
+  (let* ((i (if (= (ash word -28) 15) (a32-uncond-decode word) (a32-decode word)))
          (want-i (if (and name (not (eq name :any))) (insn-index (find name (isa-insns (find-isa 'a32)) :key #'insn-name)) -1)))
     (unless (cond ((eq name :any) t)
                   (name (= i want-i))
@@ -59,9 +59,9 @@
          (wide (>= (ash h0 -11) #b11101))
          (set (if wide 't32 't16))
          (i (if wide (t32-decode (logior (ash h0 16) (second halves))) (t16-decode h0))))
-    (unless (if name
-                (= i (insn-index (find name (isa-insns (find-isa set)) :key #'insn-name)))
-                (not (find i (isa-insns (find-isa set)) :key #'insn-index)))
+    (unless (cond ((eq name :any) t)
+                  (name (= i (insn-index (find name (isa-insns (find-isa set)) :key #'insn-name))))
+                  (t (not (find i (isa-insns (find-isa set)) :key #'insn-index))))
       (format t "~4,'0X does not decode as ~A~%" h0 name)
       (incf *fails*)))
   (setf (arm-cpsr *cpu*) (dpb 1 (byte 1 5) (dpb 0 (byte 6 10) (dpb 0 (byte 2 25) (arm-cpsr *cpu*)))))

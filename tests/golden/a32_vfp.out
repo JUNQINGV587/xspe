@@ -136,8 +136,8 @@ vmsr fpscr, r0: the a57's bits               00000000FFC0009F
 vmrs r0, fpscr                               00000000FFC0009F
 vmrs APSR_nzcv, fpscr                        000000000000000A
 vmrs r0, fpexc: undefined at EL0             0000000000000001
-477 A32 encodings, 290 with semantics
-462 T32 encodings, 275 with semantics
+477 A32 encodings, 364 with semantics
+462 T32 encodings, 349 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]

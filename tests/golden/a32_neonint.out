@@ -1,0 +1,151 @@
+vadd.i8 d0, d1, d2                           FF007E8104010709
+vsub.i16 d0, d1, d2                          01FE7F81FF050101
+vand d0, d1, d2                              00017F0002020004
+vorr d0, d1, d2                              FFFFFF8102FF0705
+vorn d0, d1, d2                              80FF7F7FFF03FCFF
+veor d0, d1, d2                              FFFE808100FD0701
+vbsl d0, d1, d2                              7E23FF8102570605
+vbit d0, d1, d2                              00237F678B03CCEF
+vbif d0, d1, d2                              81FF450100AB0505
+vhadd.s8 d0, d1, d2                          FF003FC002000304
+vhsub.u16 d0, d1, d2                         00FFBFC0FF820080
+vrhadd.u8 d0, d1, d2                         8080BF4102810405
+vqadd.s8 d0, d1, d2                          FF007E8104010709
+vqadd.u64 d0, d1, d2                         FFFFFFFFFFFFFFFF
+  QC                                         0000000000000001
+vqadd.u64 d0, d1, d2 (no saturation)         0000000000000030
+  QC                                         0000000000000000
+vqsub.s64 d0, d1, d2                         8000000000000000
+  QC                                         0000000000000001
+vqsub.s64 d0, d1, d2 (min - 1)               8000000000000000
+  QC                                         0000000000000001
+vqsub.u32 d0, d1, d2                         01FD7F8100000000
+  QC                                         0000000000000001
+vceq.i8 d0, d1, d2                           FFFF00FFFF000000
+vcge.s16 d0, d1, d2                          0000FFFF0000FFFF
+vcgt.u32 d0, d1, d2                          FFFFFFFF00000000
+vtst.8 d0, d1, d2                            00FFFF00FFFF00FF
+vmax.s8 d0, d1, d2                           7F017F0102030405
+vmin.u16 d0, d1, d2                          7F017F0102030304
+vabd.s8 d0, d1, d2                           FF02808100050101
+vaba.u8 d0, d1, d2                           0221C5E689A6CEF0
+vmul.i16 d0, d1, d2                          01FF7F8004FA1F14
+vmul.p8 d0, d1, d2                           80FFD58004020C14
+vmla.i32 d0, d1, d2                          FE65C4E7A1B9ED03
+vmls.i8 d0, d1, d2                           8124C4E785B1C1DB
+vpadd.i16 d0, d1, d2                         7E81060200000608
+vpmax.s8 d0, d1, d2                          7FFF0204FF7F0305
+vpmin.u32 d0, d1, d2                         02FE030402030405
+vqdmulh.s16 d0, d1, d2                       7FFFC00020007FFE
+  QC                                         0000000000000001
+vqrdmulh.s32 d0, d1, d2                      7FFFFFFFFFD69324
+  QC                                         0000000000000001
+vaddl.u8 q0, d2, d3: d0                      008B01A900D000F3
+  d1                                         00800024014400E7
+vaddw.s16 q0, q1, d4: d0                     0000000280007FFF
+  d1                                         FFFF7FFF7FFFFFFE
+vsubl.s32 q0, d2, d3: d0                     0000000079523515
+  d1                                         000000007DDEBA19
+vabdl.s8 q0, d2, d3: d0                      0079005300360015
+  d1                                         007E0022004600E7
+vabal.u16 q0, d2, d3: d0                     810005AE0203CEF0
+  d1                                         FEDD38767654EC29
+vmlal.s16 q0, d2, d3: d0                     7F9D6CAB016C08C1
+  d1                                         FF6D18BB76317E90
+vmlsl.u32 q0, d2, d3: d0                     7F638D4FA6C7FF49
+  d1                                         FE4C38E46428E590
+vmull.u8 q0, d2, d3: d0                      0112A9AA026703BC
+  d1                                         007F002344BB3380
+vmull.p8 q0, d2, d3: d0                      01126632015703BC
+  d1                                         007F00233CC33380
+vmull.p64 q0, d2, d3: d0                     EA7BD06928B306BC
+  d1                                         00707E90681202EF
+vqdmlal.s16 q0, d2, d3: d0                   7FFFFFFF00000009
+  d1                                         FFFFFFFF80010010
+  QC                                         0000000000000001
+vqdmlsl.s32 q0, d2, d3: d0                   0000000000000058
+  d1                                         0000000000000000
+  QC                                         0000000000000001
+vqdmull.s32 q0, d2, d3: d0                   FFFFFFFFFFFFFFFA
+  d1                                         7FFFFFFFFFFFFFFF
+  QC                                         0000000000000001
+vqdmull.s16 q0, d2, d3[1]: d0                0000000000000000
+  d1                                         0000000000000000
+vmlal.u16 q0, d2, d3[2]: d0                  81CF293302D44EA1
+  d1                                         214B18FFBB987E90
+vmull.s32 q0, d2, d3[1]: d0                  0003678D188F4A9C
+  d1                                         009081B4122B4C80
+vqdmulh.s16 d0, d1, d3[3]                    7FFFC000EDCC8001
+  QC                                         0000000000000001
+vqrdmulh.s32 q0, q1, d3[1]: d0               C00000007FFFFFFF
+  d1                                         7FFFFFFFE0000000
+  QC                                         0000000000000001
+vpaddl.u8 d0, d1                             017F008000050009
+vpadal.s16 q0, q1: d0                        0123456789ABD3F7
+  d1                                         FEDD391976543812
+vcls.s8 d0, d1                               0007000607010303
+vclz.i32 d0, d1                              000000200000000F
+vcnt.8 d0, d1                                0108070101020102
+vmvn d0, d1                                  7F0080FEFDFCFBFA
+vqabs.s8 d0, d1                              7F017F0102030405
+  QC                                         0000000000000001
+vqneg.s16 d0, d1                             7F0180FFFDFDFBFB
+vmovn.i32 d0, q1                             FF8003047F010405
+  QC                                         0000000000000000
+vqmovn.s16 d0, q1                            7F807F7F807F7F7F
+  QC                                         0000000000000001
+vqmovun.s32 d0, q1                           FFFFFFFF0000FFFF
+  QC                                         0000000000000001
+vqmovn.u64 d0, q1                            FFFFFFFFFFFFFFFF
+  QC                                         0000000000000001
+vshll.i8 q0, d2, #8: d0                      0200030004000500
+  d1                                         8000FF007F000100
+vshr.s8 d0, d1, #3                           F0FF0F0000000000
+vshr.u64 d0, d1, #64                         0000000000000000
+vsra.u16 d0, d1, #4                          09324D5789CBCE2F
+vrshr.s32 d0, d1, #1                         C000000100000000
+vrsra.u8 d0, d1, #8                          0224456789ABCDEF
+vsri.8 d0, d1, #3                            103F4F6080A0C0E0
+vshl.i16 d0, d1, #5                          1FE0E020406080A0
+vsli.32 d0, d1, #8                           FF7F0167030405EF
+vqshl.s8 d0, d1, #2                          80FC7F04080C1014
+  QC                                         0000000000000001
+vqshlu.s16 d0, d1, #1                        0000FE020406080A
+  QC                                         0000000000000001
+vqshl.u64 d0, d1, #3                         FFFFFFFFFFFFFFF8
+vqshl.u64 d0, d1, #3 (saturating)            FFFFFFFFFFFFFFFF
+  QC                                         0000000000000001
+vshrn.i16 d0, q1, #4                         F0F82F300FF02040
+  QC                                         0000000000000000
+vrshrn.i32 d0, q1, #16                       7F0202FE80FF0203
+  QC                                         0000000000000000
+vqshrn.s16 d0, q1, #2                        7FE07F7F807F7F7F
+  QC                                         0000000000000001
+vqshrun.s32 d0, q1, #8                       FFFFFFFF0000FFFF
+  QC                                         0000000000000001
+vqrshrn.u64 d0, q1, #32                      00000002FFFFFFFF
+  QC                                         0000000000000001
+vshll.s8 q0, d2, #3: d0                      0010001800200028
+  d1                                         FC00FFF803F80008
+vmovl.u16 q0, d2: d0                         0000020300000405
+  d1                                         000080FF00007F01
+vmovl.s8 q0, d2: d0                          0002000300040005
+vshl.s8 d0, d1, d2                           00FF8000000C0000
+vshl.u64 d0, d1, d2 (by -64)                 0000000000000000
+vshl.u64 d0, d1, d2 (by 63)                  8000000000000000
+vrshl.s16 d0, d1, d2                         0000000000000001
+vqshl.u8 d0, d1, d2                          FF7FFF00000C0000
+  QC                                         0000000000000001
+vqrshl.s32 d0, d1, d2                        7FFFFFFF00000000
+  QC                                         0000000000000001
+vadd.i32 q8, q9, q10: d16                    8222C4688BAED1F4
+  d17                                        7DDEBA1879523514
+vadd.i64 q0, q1, q2: d0                      8222C4688BAED1F4
+  d1                                         7DDEBA1879523514
+vbic q0, q1, q2: d1                          0101450000AA0104
+vadd.i8 with Q 1 and Vn odd: undefined       0000000000000001
+477 A32 encodings, 364 with semantics
+462 T32 encodings, 349 with semantics
+81 T16 encodings, 81 with semantics
+PASS
+[exit 0]
