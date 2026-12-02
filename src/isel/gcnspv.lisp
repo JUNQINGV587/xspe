@@ -54,6 +54,7 @@
   ;; the instruction being translated: its opcode index, format, dwords, literal
   (op 0 :type s32) (fmt 0 :type u8) (lo 0 :type u32) (hi 0 :type u32) (literal 0 :type u32)
   (failed 0 :type u32)                  ; the first opcode index that could not be translated + 1
+  (depth 0 :type u32)                   ; the structured constructs open (gcnspvt.lisp)
   (stage 0 :type u8))
 
 (defmacro gx-m (x) `(isa.spirv::sps-m (gx-sh ,x)))

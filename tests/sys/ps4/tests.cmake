@@ -5,7 +5,7 @@
 set(ps4_t ${CMAKE_CURRENT_LIST_DIR})
 find_library(XSPE_VULKAN_LIB vulkan)
 # the PS4's GPU on the presenter: the GCN/SPIR-V pair and the PM4/Vulkan draws (src/isel)
-set(ps4_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_GCNSPV};${XSPE_ISEL_PM4VK};${ps4_t}/stub.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp")
+set(ps4_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_GCN};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_GCNSPV};${XSPE_ISEL_PM4VK};${ps4_t}/stub.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps4/gpu.lisp;${ps4_t}/asm.lisp")
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     add_test(NAME ps4_flip
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
@@ -20,4 +20,11 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
             "-DINPUT=${ps4_inputs};${ps4_t}/draw.lisp"
             -DEXPECTED=${ps4_t}/draw.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/draw -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(ps4_draw PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # structured control flow: if/else on VCC, a per-lane loop, a uniform loop, a loop with a break (flow.lisp)
+    add_test(NAME ps4_flow
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${ps4_inputs};${ps4_t}/flow.lisp"
+            -DEXPECTED=${ps4_t}/flow.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/flow -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
+    set_tests_properties(ps4_flow PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()

@@ -30,11 +30,12 @@
 ;;;; (src/isel/pm4vk.lisp copies them from guest memory).
 ;;;;
 ;;;; Control flow: the walk follows uniform branches (SCC of the scalar
-;;;; unit's own values); a branch on EXEC or VCC (s_cbranch_execz ...) forward
-;;;; becomes a selection around the instructions up to its target, per
-;;;; invocation. A backward branch on them (a loop) is not translated yet:
-;;;; shadPS4's structurizer (src/shader_recompiler/frontend/structured_control_flow.cpp
-;;;; [SHADPS4]) is the reference for the general case.
+;;;; unit's own values, s_branch: a uniform loop is unrolled); a branch on
+;;;; EXEC or VCC (s_cbranch_execz ...) is per invocation: forward a selection
+;;;; around what it skips (an s_branch over its target's code: the else) or a
+;;;; break out of the loop it is in, back a loop's latch. The trace's
+;;;; branches are marked so (GW-KIND) and the translator rebuilds SPIR-V's
+;;;; structured constructs from them ("structured control flow" below).
 ;;;;
 ;;;; Stage interface:
 ;;;;   vertex     v0 = VertexIndex; exp pos0 -> Position; exp param N -> location N
@@ -72,6 +73,11 @@
   (n 0 :type u32)                       ; the trace: instructions run, in order
   (addr (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (1024)))
   (slot (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (1024)))
+  ;; each entry's role in the control flow (+gw-plain+ ...; the branches' targets in SLOT)
+  (kind (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (1024)))
+  ;; the per-lane forward branches not reached yet: their targets, innermost last
+  (open (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (16)))
+  (nopen 0 :type u32)
   (table (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2048)))
   (tn 16 :type u32)                     ; the next free table dword
   ;; buffers the vector memory instructions read: address, bytes, the table slot of its offset, format
@@ -85,7 +91,19 @@
   (img (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (192)))
   (hash 0 :type u64)
   (failed 0 :type u32)
-  (why 0 :type u32))                    ; 1 too long, 2 a load outside, 3 too many buffers, 4 a loop, 5 no endpgm
+  (why 0 :type u32))                    ; 1 too long, 2 a load outside, 3 too many buffers, 4 branches nested
+                                        ; too deep, 5 no endpgm, 6 an unknown opcode
+
+;; the trace entries' roles (GW-KIND): a branch per lane (on VCC or EXEC) forward is a selection
+;; around what it skips (or a break out of the loop it is in); an s_branch over the code such a
+;; branch's target starts is the else of that selection; a branch back (per lane, or an s_branch back
+;; out of whose body a per-lane branch breaks) is a loop's latch. A uniform branch (SCC, s_branch) is
+;; followed by the walk: a uniform loop is unrolled.
+(defconstant +gw-plain+ 0)
+(defconstant +gw-select+ 1)             ; s_cbranch_vcc*/exec* forward; SLOT its target
+(defconstant +gw-else+ 2)               ; s_branch over the else; SLOT where the selection joins
+(defconstant +gw-latch+ 3)              ; a loop's branch back; SLOT the loop's header
+(defconstant +gw-followed+ 4)           ; a uniform branch the walk followed (or not): nothing to translate
 
 (defun gw-mix (w v)
   (declare (type gcn-walk w) (type u64 v))
@@ -204,8 +222,23 @@
   (when (>= (gw-n w) (gw-max))
     (setf (gw-failed w) 1 (gw-why w) 1)
     (return-from gw-push nil))
-  (setf (aref (gw-addr w) (gw-n w)) at (aref (gw-slot w) (gw-n w)) slot (gw-n w) (+ (gw-n w) 1))
+  (setf (aref (gw-addr w) (gw-n w)) at (aref (gw-slot w) (gw-n w)) slot (aref (gw-kind w) (gw-n w)) +gw-plain+
+        (gw-n w) (+ (gw-n w) 1))
   nil)
+
+(defun gw-mark (w kind)
+  "the last entry pushed is a branch of KIND"
+  (declare (type gcn-walk w) (type u8 kind))
+  (when (> (gw-n w) 0)
+    (setf (aref (gw-kind w) (- (gw-n w) 1)) kind)
+    (gw-mix w (+ kind 16)))
+  nil)
+
+(defun gw-breaks-past (w pc)
+  "1 when a per-lane branch not reached yet goes past PC (out of a loop whose latch is at PC)"
+  (declare (type gcn-walk w) (type u32 pc))
+  (dotimes (i (gw-nopen w) 0)
+    (when (> (aref (gw-open w) i) pc) (return-from gw-breaks-past 1))))
 
 (defun gw-buffer (w v0 v1 v2 v3 fmt)
   "a buffer of the V# V0..V3 read with format FMT -> its table slot"
@@ -224,7 +257,7 @@
 (defun gcn-walk-program (w address)
   "walk the program at ADDRESS with the user SGPRs already in W's registers and table -> 1, or 0 (gw-why)"
   (declare (type gcn-walk w) (type u32 address))
-  (setf (gw-n w) 0 (gw-tn w) 16 (gw-nbuf w) 0 (gw-nimg w) 0 (gw-failed w) 0 (gw-why w) 0 (gw-scc w) 0
+  (setf (gw-n w) 0 (gw-tn w) 16 (gw-nbuf w) 0 (gw-nimg w) 0 (gw-failed w) 0 (gw-why w) 0 (gw-scc w) 0 (gw-nopen w) 0
         (gw-hash w) #xCBF29CE484222325
         (aref (gw-sgpr w) 126) 1 (aref (gw-sgpr w) 127) 0 (aref (gw-sgpr w) 106) 0 (aref (gw-sgpr w) 107) 0)
   (gw-mix w (gw-stage w))
@@ -239,6 +272,9 @@
              (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo))
              (size (gcn-insn-dwords lo)) (next (wrap 32 (+ pc (* 4 size)))) (slot 0))
         (declare (type u32 lo hi size next slot) (type s32 op f))
+        ;; the per-lane branches that land here are joined
+        (loop while (and (> (gw-nopen w) 0) (= (aref (gw-open w) (- (gw-nopen w) 1)) pc))
+              do (setf (gw-nopen w) (- (gw-nopen w) 1)))
         (gw-mix w lo)
         (when (= (isa.gcn:gcn-insn-size lo) 2) (gw-mix w hi))
         (when (= (gcn-literal-of lo) 1) (gw-mix w (mem-read 32 (+ pc (* 4 (isa.gcn:gcn-insn-size lo))) :le)))
@@ -273,14 +309,31 @@
              (declare (type u32 o target))
              (gw-push w pc target)
              (cond ((= o 1) (return-from gcn-walk-program (if (= (gw-failed w) 0) 1 0)))
-                   ((= o 2) (when (<= target pc) (setf (gw-failed w) 1 (gw-why w) 4)) (setq pc target))
+                   ((= o 2)
+                    (let ((top (if (> (gw-nopen w) 0) (aref (gw-open w) (- (gw-nopen w) 1)) 0)))
+                      (declare (type u32 top))
+                      (cond ((and (> target pc) (= top next) (> target next))
+                             ;; over the code the innermost per-lane branch goes to: its else, joining at TARGET
+                             (gw-mark w +gw-else+)
+                             (setf (aref (gw-open w) (- (gw-nopen w) 1)) target)
+                             (setq pc next))
+                            ((and (<= target pc) (= (gw-breaks-past w pc) 1))
+                             ;; back, with lanes leaving the body: a loop per lane
+                             (gw-mark w +gw-latch+)
+                             (setq pc next))
+                            (t (gw-mark w +gw-followed+) (setq pc target)))))
                    ((or (= o 4) (= o 5))
-                    (if (= (gw-scc w) (- o 4))
-                        (progn (when (<= target pc) (setf (gw-failed w) 1 (gw-why w) 4)) (setq pc target))
-                        (setq pc next)))
+                    (gw-mark w +gw-followed+)
+                    (if (= (gw-scc w) (- o 4)) (setq pc target) (setq pc next)))
                    ((and (>= o 6) (<= o 9))
-                    ;; on EXEC or VCC: a selection per invocation, forward only
-                    (when (<= target pc) (setf (gw-failed w) 1 (gw-why w) 4))
+                    ;; on EXEC or VCC: per lane; forward a selection (or a break), back a loop
+                    (if (<= target pc)
+                        (gw-mark w +gw-latch+)
+                        (progn
+                          (when (>= (gw-nopen w) 16)
+                            (setf (gw-failed w) 1 (gw-why w) 4) (return-from gcn-walk-program 0))
+                          (gw-mark w +gw-select+)
+                          (setf (aref (gw-open w) (gw-nopen w)) target (gw-nopen w) (+ (gw-nopen w) 1))))
                     (setq pc next))
                    (t (setq pc next)))))
           ((= f (gfmt sop1))
@@ -513,10 +566,175 @@
 
 (define-gcnspv-lanes)
 
-(declaim (type (simple-array u32 (4)) *gx-c4*) (type (simple-array u32 (16)) *gx-merge-at* *gx-merge-label*))
+(declaim (type (simple-array u32 (4)) *gx-c4*))
 (defparameter *gx-c4* (make-array 4 :element-type 'u32 :initial-element 0))
-(defparameter *gx-merge-at* (make-array 16 :element-type 'u32 :initial-element 0))
-(defparameter *gx-merge-label* (make-array 16 :element-type 'u32 :initial-element 0))
+
+;;; ---- structured control flow ------------------------------------------------------------------------
+;;;
+;;; The walk's trace is in program order with each branch's role marked (+gw-select+ ...); SPIR-V
+;;; wants its control flow structured (selections and loops with their merge blocks declared). The
+;;; constructs are recovered from the trace the way shadPS4's structurizer recovers them from GCN
+;;; (src/shader_recompiler/frontend/structured_control_flow.cpp [SHADPS4], itself after yuzu's):
+;;; a forward conditional goto becomes an if around what it skips, an s_branch over the target's
+;;; code its else, a backward goto the loop around its target..latch, a forward goto out of that
+;;; loop a break; the goto-elimination transformations of Erosa and Hendren [ERH94] (moving a goto
+;;; outward or inward until it is a sibling of its label) are what shadPS4 applies to the general
+;;; case. Here only the forms a compiler emits are taken (the nesting checked: anything else fails the
+;;; translation, gx-failed #x10000 + why); the goto movements are not done.
+;;;
+;;; [ERH94] A. M. Erosa and L. J. Hendren, "Taming Control Flow: A Structured Approach to Eliminating
+;;;         Goto Statements", ICCL 1994 (docs/refs.md), as shadPS4's structured_control_flow.cpp cites it.
+;;;
+;;; A loop's latch also counts its iterations and leaves after 2^16 (a GPU that never returns from a
+;;; draw is lost to the device; what the lane-local model misreads must not hang it).
+
+(defmacro gx-loop-cap () 65536)
+(defconstant +gx-sel+ 0)
+(defconstant +gx-loop+ 1)
+
+(declaim (type (simple-array u32 (1024)) *gx-end* *gx-latch-of*)
+         (type (simple-array u32 (16)) *gx-c-kind* *gx-c-end* *gx-c-merge* *gx-c-else* *gx-c-cont* *gx-c-head*
+               *gx-c-has-else* *gx-c-count*))
+(defparameter *gx-end* (make-array 1024 :element-type 'u32 :initial-element 0))       ; where a branch's construct ends
+(defparameter *gx-latch-of* (make-array 1024 :element-type 'u32 :initial-element 0))  ; a loop header's latch + 1
+(defparameter *gx-c-kind* (make-array 16 :element-type 'u32 :initial-element 0))      ; the open constructs
+(defparameter *gx-c-end* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-c-merge* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-c-else* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-c-cont* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-c-head* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-c-has-else* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-c-count* (make-array 16 :element-type 'u32 :initial-element 0))
+
+(defun gx-find-after (w i address)
+  "the first trace index after I at ADDRESS, or the trace's length"
+  (declare (type gcn-walk w) (type u32 i address))
+  (let ((k (+ i 1)))
+    (declare (type u32 k))
+    (loop while (and (< k (gw-n w)) (/= (aref (gw-addr w) k) address)) do (setq k (+ k 1)))
+    k))
+
+(defun gx-plan (w)
+  "each branch's construct: *GX-END* of selections and elses, *GX-LATCH-OF* of loop headers -> 0, or why it
+   is not structured (1 a latch whose header is not in the trace, 2 two latches of one header)"
+  (declare (type gcn-walk w))
+  (dotimes (k (gw-n w)) (setf (aref *gx-latch-of* k) 0 (aref *gx-end* k) 0))
+  (dotimes (k (gw-n w))
+    (let ((kind (aref (gw-kind w) k)) (target (aref (gw-slot w) k)))
+      (cond ((or (= kind +gw-select+) (= kind +gw-else+))
+             (setf (aref *gx-end* k) (gx-find-after w k target)))
+            ((= kind +gw-latch+)
+             (let ((h k))
+               (declare (type u32 h))
+               (loop while (and (> h 0) (/= (aref (gw-addr w) (- h 1)) target)) do (setq h (- h 1)))
+               (when (= h 0) (return-from gx-plan 1))
+               (setq h (- h 1))
+               (unless (= (aref *gx-latch-of* h) 0) (return-from gx-plan 2))
+               (setf (aref *gx-latch-of* h) (+ k 1)))))))
+  0)
+
+(defun gx-lane-taken (x o)
+  "whether the per-lane branch s_cbranch_* (SOPP opcode O: 6 vccz, 7 vccnz, 8 execz, 9 execnz; 2 s_branch)
+   is taken for this lane (a bool id)"
+  (declare (type gcn-xl x) (type u32 o))
+  (if (= o 2)
+      (gx-bool x 1)
+      (let ((c (if (<= o 7) (gx-lane x 106) (gx-lane x 126))))
+        (if (or (= o 6) (= o 8)) (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new c) c))))
+
+(defun gx-close (x depth)
+  "end the innermost construct (a selection) at DEPTH"
+  (declare (type gcn-xl x) (type u32 depth))
+  (let ((sh (gx-sh x)) (d (- depth 1)))
+    (declare (type u32 d))
+    (when (= (aref *gx-c-has-else* d) 0)
+      (isa.spirv::sps-branch sh (aref *gx-c-else* d))
+      (isa.spirv::sps-label sh (aref *gx-c-else* d)))
+    (isa.spirv::sps-branch sh (aref *gx-c-merge* d))
+    (isa.spirv::sps-label sh (aref *gx-c-merge* d)))
+  nil)
+
+(defun gx-open (x kind end)
+  "a new construct of KIND ending at trace index END; its labels made -> its depth index"
+  (declare (type gcn-xl x) (type u32 kind end))
+  (let ((d (gx-depth x)) (m (gx-m x)))
+    (declare (type u32 d))
+    (setf (aref *gx-c-kind* d) kind (aref *gx-c-end* d) end (aref *gx-c-has-else* d) 0
+          (aref *gx-c-merge* d) (isa.spirv::spv-id m) (aref *gx-c-else* d) (isa.spirv::spv-id m)
+          (aref *gx-c-cont* d) (isa.spirv::spv-id m) (aref *gx-c-head* d) (isa.spirv::spv-id m)
+          (gx-depth x) (+ d 1))
+    d))
+
+(defun gx-innermost-loop (x)
+  "the depth index of the innermost open loop + 1, 0 for none"
+  (declare (type gcn-xl x))
+  (let ((d (gx-depth x)))
+    (declare (type u32 d))
+    (loop while (and (> d 0) (/= (aref *gx-c-kind* (- d 1)) +gx-loop+)) do (setq d (- d 1)))
+    d))
+
+(defun gx-branch (x w k o)
+  "the per-lane branch at trace index K (SOPP opcode O) as its construct -> 0, or why not (3 nested
+   wrongly, 4 too deep, 5 an else with no selection, 6 a latch out of its loop)"
+  (declare (type gcn-xl x) (type gcn-walk w) (type u32 k o))
+  (let* ((sh (gx-sh x)) (m (gx-m x)) (kind (aref (gw-kind w) k)) (end (aref *gx-end* k)) (depth (gx-depth x))
+         (top (if (> depth 0) (- depth 1) 0)))
+    (declare (type u32 kind end depth top))
+    (cond
+      ((= kind +gw-else+)
+       (when (or (= depth 0) (/= (aref *gx-c-kind* top) +gx-sel+) (= (aref *gx-c-has-else* top) 1)
+                 (/= (aref *gx-c-end* top) (+ k 1)))
+         (return-from gx-branch 5))
+       (isa.spirv::sps-branch sh (aref *gx-c-merge* top))
+       (isa.spirv::sps-label sh (aref *gx-c-else* top))
+       (setf (aref *gx-c-has-else* top) 1 (aref *gx-c-end* top) end))
+      ((= kind +gw-select+)
+       (let ((l (gx-innermost-loop x)))
+         (declare (type u32 l))
+         (cond
+           ((or (= depth 0) (<= end (aref *gx-c-end* top)))
+            (when (>= depth 16) (return-from gx-branch 4))
+            ;; skip to the target where the branch is taken: run the block where it is not
+            (let ((d (gx-open x +gx-sel+ end)))
+              (isa.spirv::sps-if sh (isa.spirv:spv-op m OpLogicalNot (gx-tb x) :new (gx-lane-taken x o))
+                                 (aref *gx-c-head* d) (aref *gx-c-else* d) (aref *gx-c-merge* d))
+              (isa.spirv::sps-label sh (aref *gx-c-head* d))))
+           ((and (> l 0) (= end (+ (aref *gx-c-end* (- l 1)) 1)))
+            ;; to the instruction after the loop's latch: a break
+            (let ((rest (isa.spirv::spv-id m)))
+              (isa.spirv::sps-if sh (gx-lane-taken x o) (aref *gx-c-merge* (- l 1)) rest rest)
+              (isa.spirv::sps-label sh rest)))
+           (t (return-from gx-branch 3)))))
+      ((= kind +gw-latch+)
+       (when (or (= depth 0) (/= (aref *gx-c-kind* top) +gx-loop+) (/= (aref *gx-c-end* top) k))
+         (return-from gx-branch 6))
+       (let* ((cont (aref *gx-c-cont* top)) (count (aref *gx-c-count* top)) (tu (gx-tu x)))
+         (isa.spirv::sps-branch sh cont)
+         (isa.spirv::sps-label sh cont)
+         (let ((n (isa.spirv:spv-op m OpIAdd tu :new (isa.spirv:spv-op m OpLoad tu :new count) (gx-c x 1))))
+           (isa.spirv:spv-op m OpStore count n)
+           (isa.spirv:spv-op m OpBranchConditional
+                             (isa.spirv:spv-op m OpLogicalAnd (gx-tb x) :new (gx-lane-taken x o)
+                                               (isa.spirv:spv-op m OpULessThan (gx-tb x) :new n (gx-c x (gx-loop-cap))))
+                             (aref *gx-c-head* top) (aref *gx-c-merge* top))
+           (setf (isa.spirv::sps-closed sh) 1))
+         (isa.spirv::sps-label sh (aref *gx-c-merge* top))
+         (setf (gx-depth x) top))))
+    0))
+
+(defun gx-loop-head (x latch)
+  "a loop whose latch is at trace index LATCH starts here"
+  (declare (type gcn-xl x) (type u32 latch))
+  (let* ((sh (gx-sh x)) (m (gx-m x)) (d (gx-open x +gx-loop+ latch)) (body (isa.spirv::spv-id m))
+         (count (isa.spirv::spv-op-in m :types OpVariable (gx-p-priv-u32 x) :new 'Private (gx-c x 0))))
+    (setf (aref *gx-c-count* d) count)
+    (isa.spirv:spv-op m OpStore count (gx-c x 0))
+    (isa.spirv::sps-branch sh (aref *gx-c-head* d))
+    (isa.spirv::sps-label sh (aref *gx-c-head* d))
+    (isa.spirv:spv-op m OpLoopMerge (aref *gx-c-merge* d) (aref *gx-c-cont* d) 'None)
+    (isa.spirv::sps-branch sh body)
+    (isa.spirv::sps-label sh body))
+  nil)
 
 ;;; ---- the draw's data, the interface ---------------------------------------------------------------
 
@@ -668,9 +886,12 @@
   "the module of the walked program W (its stage's) into X's words -> its word count, 0 when it cannot
    be translated (gx-failed: the opcode index + 1)"
   (declare (type gcn-xl x) (type gcn-walk w) (type u32 ps-ena))
-  (let* ((sh (gx-sh x)) (frag (= (gw-stage w) 1))
-         (merge-at *gx-merge-at*) (merge-label *gx-merge-label*) (depth 0))
-    (declare (type u32 depth))
+  (let* ((sh (gx-sh x)) (frag (= (gw-stage w) 1)) (plan (gx-plan w)))
+    (declare (type u32 plan))
+    (setf (gx-depth x) 0)
+    (unless (= plan 0)
+      (setf (gx-failed x) (+ #x10000 plan) (gx-count x) 0)
+      (return-from gcnspv-translate 0))
     (isa.spirv::sps-begin sh (if frag (gfx-code shade-stage fragment) (gfx-code shade-stage vertex)))
     (dotimes (i 128) (setf (aref (gx-sgpr-var x) i) 0))
     (dotimes (i 256) (setf (aref (gx-vgpr-var x) i) 0))
@@ -691,24 +912,28 @@
              (lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le))
              (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo)))
         (declare (type u32 at slot lo hi) (type s32 op f))
-        ;; the selections that end here
-        (loop while (and (> depth 0) (= (aref merge-at (- depth 1)) at))
-              do (setq depth (- depth 1))
-                 (isa.spirv::sps-branch sh (aref merge-label depth))
-                 (isa.spirv::sps-label sh (aref merge-label depth)))
+        ;; the selections that end here, the loops that start here
+        (loop while (and (> (gx-depth x) 0) (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-sel+)
+                         (= (aref *gx-c-end* (- (gx-depth x) 1)) k))
+              do (gx-close x (gx-depth x))
+                 (setf (gx-depth x) (- (gx-depth x) 1)))
+        (unless (= (aref *gx-latch-of* k) 0)
+          (when (or (>= (gx-depth x) 16)
+                    (and (> (gx-depth x) 0) (<= (aref *gx-c-end* (- (gx-depth x) 1)) (- (aref *gx-latch-of* k) 1))))
+            ;; too deep, or a loop not inside the construct around its header
+            (setf (gx-failed x) #x10004)
+            (return-from gcnspv-translate (setf (gx-count x) 0)))
+          (gx-loop-head x (- (aref *gx-latch-of* k) 1)))
         (setf (gx-op x) op (gx-fmt x) f (gx-lo x) lo (gx-hi x) hi
               (gx-literal x) (if (= (gcn-literal-of lo) 1) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le) 0))
         (cond
           ((= f (gfmt sopp))
-           (let ((o (ldb (byte 7 16) lo)))
-             (when (and (>= o 6) (<= o 9) (< depth 16))
-               ;; skip to SLOT (the target) where the condition holds: run the block where it does not
-               (let* ((c (if (<= o 7) (gx-lane x 106) (gx-lane x 126)))
-                      (skip (if (or (= o 6) (= o 8)) (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new c) c))
-                      (then (isa.spirv::spv-id (gx-m x))) (merge (isa.spirv::spv-id (gx-m x))))
-                 (isa.spirv::sps-if sh skip merge then merge)
-                 (isa.spirv::sps-label sh then)
-                 (setf (aref merge-at depth) slot (aref merge-label depth) merge depth (+ depth 1))))))
+           (let ((kind (aref (gw-kind w) k)))
+             (when (or (= kind +gw-select+) (= kind +gw-else+) (= kind +gw-latch+))
+               (let ((why (gx-branch x w k (ldb (byte 7 16) lo))))
+                 (unless (= why 0)
+                   (setf (gx-failed x) (+ #x10000 why))
+                   (return-from gcnspv-translate (setf (gx-count x) 0)))))))
           ((= f (gfmt smrd))
            (let ((o (ldb (byte 5 22) lo)) (d (ldb (byte 7 15) lo)))
              (when (<= o 12)
@@ -726,10 +951,13 @@
            (when (= (gx-buffer-load x w slot) 0) (setf (gx-failed x) (+ op 1))))
           ((= (gcnspv-lane x op) 0)
            (when (= (gx-failed x) 0) (setf (gx-failed x) (+ op 1)))))))
-    (loop while (> depth 0)
-          do (setq depth (- depth 1))
-             (isa.spirv::sps-branch sh (aref merge-label depth))
-             (isa.spirv::sps-label sh (aref merge-label depth)))
+    ;; what is still open ends with the program (a loop cannot: its latch is in the trace)
+    (loop while (> (gx-depth x) 0)
+          do (when (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-loop+)
+               (setf (gx-failed x) #x10006)
+               (return-from gcnspv-translate (setf (gx-count x) 0)))
+             (gx-close x (gx-depth x))
+             (setf (gx-depth x) (- (gx-depth x) 1)))
     (if (/= (gx-failed x) 0)
         (setf (gx-count x) 0)
         (setf (gx-count x) (isa.spirv::sps-finish sh (gx-words x))))

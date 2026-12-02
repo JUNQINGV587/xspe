@@ -6,7 +6,7 @@
 ;; fetches its positions with buffer_load_format_xyzw (a V# in its user SGPRs, the fetch shader's
 ;; load) draws a small green quad (a triangle strip) over it. Pixels printed (draw.out), the frame
 ;; written to draw.ppm. Encodings: AMD's Sea Islands guide [AMDCI] chapter 13; PM4 as src/isa/pm4.
-;; After stub.lisp, display.lisp and gpu.lisp (tests/sys/ps4/tests.cmake).
+;; After stub.lisp, display.lisp, gpu.lisp and asm.lisp (tests/sys/ps4/tests.cmake).
 
 (in-package :sys.ps4)
 
@@ -18,25 +18,6 @@
 (defconstant +vb+ #x10304000)           ; vertex positions (x y z w floats)
 (defconstant +vsharp+ #x10305000)
 (defconstant +cb+ #x10200000)
-
-(declaim (type u32 *at*))
-(defparameter *at* 0)
-(defun put (w) (declare (type u32 w)) (mem-write 32 *at* w :le) (setq *at* (+ *at* 4)) nil)
-
-;; GCN encodings (chapter 13): VOP1, VOP2, VOPC, EXP, VINTRP, MUBUF, SOPP
-(defun vop1 (op vdst src0) (declare (type u32 op vdst src0)) (put (logior (ash #x3F 25) (ash vdst 17) (ash op 9) src0)))
-(defun vop2 (op vdst src0 vsrc1) (declare (type u32 op vdst src0 vsrc1))
-  (put (logior (ash op 25) (ash vdst 17) (ash vsrc1 9) src0)))
-(defun vopc (op src0 vsrc1) (declare (type u32 op src0 vsrc1)) (put (logior (ash #x3E 25) (ash op 17) (ash vsrc1 9) src0)))
-(defun exp4 (tgt v0 v1 v2 v3 done) (declare (type u32 tgt v0 v1 v2 v3 done))
-  (put (logior (ash #x3E 26) (ash 1 12) (ash done 11) (ash tgt 4) #xF))
-  (put (logior v0 (ash v1 8) (ash v2 16) (ash v3 24))))
-(defun interp (op vdst attr chan vsrc) (declare (type u32 op vdst attr chan vsrc))
-  (put (logior (ash #x32 26) (ash vdst 18) (ash op 16) (ash attr 10) (ash chan 8) vsrc)))
-(defun endpgm () (put #xBF810000))
-
-(defconstant +v+ 256)                   ; a VGPR as a 9-bit source
-(defconstant +one+ 242) (defconstant +mone+ 243) (defconstant +zero+ 128) (defconstant +lit+ 255)
 
 (defun vs-triangle ()
   "v1, v3: x, y of vertex v0 (0: (-1,-1), 1: (3,-1), 2: (-1,3)); colour (v0 = 0, 1, 2) red, green, blue"
@@ -81,19 +62,6 @@
   (exp4 32 7 6 7 6 0)                                   ; exp param0 (0, 1, 0, 1)
   (endpgm))
 
-(defun vtx (x y)
-  (declare (type single-float x y))
-  (put (f32-bits x)) (put (f32-bits y)) (put 0) (put (f32-bits 1.0)))
-
-(defun reg (op offset value)
-  "a SET_*_REG packet of one register"
-  (declare (type u32 op offset value))
-  (put (pm4-header op 2)) (put offset) (put value))
-
-(defun sh (r v) (declare (type u32 r v)) (reg #x76 (- r #x2C00) v))
-(defun ctx (r v) (declare (type u32 r v)) (reg #x69 (- r #xA000) v))
-(defun ucfg (r v) (declare (type u32 r v)) (reg #x79 (- r #xC000) v))
-
 (defun draw-packets (vs ps n prim)
   "the registers of a draw of N vertices with programs VS and PS -> the command buffer's dwords"
   (declare (type u32 vs ps n prim))
@@ -117,14 +85,6 @@
   (ucfg #xC242 prim)                                    ; VGT_PRIMITIVE_TYPE
   (put (pm4-header #x2D 2)) (put n) (put 2)             ; DRAW_INDEX_AUTO
   (floor (- *at* +cb+) 4))
-
-(defun show (label x)
-  (declare (type u32 x))
-  (host-write-string label) (host-write-string " ") (host-write-hex x 8) (host-newline))
-
-(defun count-line (label x)
-  (declare (type u64 x))
-  (host-write-string label) (host-write-string " ") (host-write-udec x) (host-newline))
 
 (define-entry main "main" ()
   (vs-triangle) (ps-colour +ps+) (vs-fetch)

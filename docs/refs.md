@@ -333,6 +333,17 @@ they belong to.
   Mathematical Logic, Part 2*, pp. 115–125, 1970.
   doi:10.1007/978-1-4899-5327-8_25. The clauses of an AND gate
   (tools/ctil/src/sat.c).
+- **[ERH94]** Ana M. Erosa and Laurie J. Hendren. "Taming Control Flow: A
+  Structured Approach to Eliminating Goto Statements", Proceedings of the
+  1994 International Conference on Computer Languages (ICCL '94), IEEE
+  (pages and DOI *(unverified)*); read at
+  http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.42.1485&rep=rep1&type=pdf,
+  the link [SHADPS4]'s `src/shader_recompiler/frontend/structured_control_flow.cpp`
+  (lines 282-284, after yuzu's) gives for its structurizer. Goto elimination
+  by moving a goto outward/inward until it is a sibling of its label, then
+  replacing it by a conditional or a loop. src/isel/gcnspvt.lisp
+  ("structured control flow": the forms a compiler emits, without the
+  movements).
 
 ## Projects read as facts references
 
