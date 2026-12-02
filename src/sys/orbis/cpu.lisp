@@ -33,7 +33,7 @@
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
 (defparameter *cpu-rip-set* 0)
-(declaim (notinline hle-call hle-name hle-tick))
+(declaim (notinline hle-call hle-name hle-tick thread-say-all))
 (defun hle-call (cpu index)
   (declare (type isa.x86:x86 cpu) (type u32 index) (ignorable cpu index))
   nil)
@@ -42,6 +42,9 @@
   nil)
 (defun hle-tick ()
   "called by the machine's run loop between runs of the CPU"
+  nil)
+(defun thread-say-all ()
+  "at a run's end: the threads (the HLE's thread.lisp)"
   nil)
 
 (defconstant +cpu-go+ 0)

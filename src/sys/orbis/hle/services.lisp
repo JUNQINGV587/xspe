@@ -85,9 +85,10 @@
   (when (/= r2 0) (mem-write 32 r2 0 :le))
   0)
 
-;;; ---- signals and exception handlers -----------------------------------------------------------------
-;;; no signal is ever delivered: masks and actions are kept nowhere; an old set or action reads empty
-;;; (sigset_t: 128 bits; struct sigaction: handler, flags, mask: 32 bytes)
+;;; ---- signals --------------------------------------------------------------------------------------
+;;; masks and POSIX actions are kept nowhere: an old set or action reads empty (sigset_t: 128 bits;
+;;; struct sigaction: handler, flags, mask: 32 bytes). The exception handlers (sceKernelRaiseException's
+;;; signals) are thread.lisp's
 
 (defhle "libkernel" "_sigprocmask" (how set oset) (when (/= oset 0) (mem-write 128 oset 0 :le)) 0)
 (defhle "libkernel" "sigprocmask" (how set oset) (when (/= oset 0) (mem-write 128 oset 0 :le)) 0)
@@ -97,8 +98,6 @@
 (defhle "libkernel" "sigaction" (sig act oact)
   (when (/= oact 0) (mem-write 128 oact 0 :le) (mem-write 128 (+ oact 16) 0 :le))
   0)
-(defhle "libkernel" "sceKernelInstallExceptionHandler" (sig handler) 0)
-(defhle "libkernel" "sceKernelRemoveExceptionHandler" (sig) 0)
 (defhle "libkernel" "_sceKernelRtldSetApplicationHeapAPI" (api) 0)
 (defhle "libkernel" "sceLibcHeapGetTraceInfo" (info) 0)
 

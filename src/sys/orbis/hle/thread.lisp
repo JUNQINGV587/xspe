@@ -155,6 +155,90 @@
               (when (and (= r +max-threads+) (= (aref *thr-state* i) +thr-run+)) (setq r i)))))))
     r))
 
+;;; ---- signals: exception handlers ------------------------------------------------------------------
+;;; sceKernelInstallExceptionHandler(sig, handler) keeps HANDLER for SIG; sceKernelRaiseException(thread,
+;;; SIGUSR1) makes it pending on that thread, waking it if it waits (its call is made again after the
+;;; handler, as an interrupted call restarted: SA_RESTART, which shadPS4's install asks for). A pending
+;;; signal is delivered when its thread is next switched to: its whole context is kept here (registers,
+;;; RIP, flags, MXCSR, its call's phase), a Ucontext of 0x500 bytes is written below its stack's red zone
+;;; with the machine context (FreeBSD's mcontext_t at 0x40: the registers, RIP at 0xE0, RSP at 0xF8),
+;;; and the handler runs as handler(sig, ucontext) returning to _kit_sigreturn, which puts the context
+;;; back. One signal at a time a thread; a signal raised while its handler runs waits for its end.
+;;; [SHADPS4] src/core/libraries/kernel/threads/exception.cpp; FreeBSD's sys/x86/include/ucontext.h.
+;;; Unity's GC (PS4Util.prx's handler) stops the world with these.
+
+(defconstant +sigusr1+ 30)
+(declaim (type (simple-array u64 (128)) *exc-handler*)
+         (type (simple-array u64 (64)) *thr-sig-pending* *thr-sig-active* *sig-rip* *sig-rflags* *sig-mxcsr*
+               *sig-phase*)
+         (type (simple-array u64 (1024)) *sig-gpr*)
+         (type (simple-array (unsigned-byte 128) (1024)) *sig-xmm* *sig-ymmh*))
+(defparameter *exc-handler* (make-array 128 :element-type 'u64 :initial-element 0))
+(define-thread-table *thr-sig-pending* *thr-sig-active* *sig-rip* *sig-rflags* *sig-mxcsr* *sig-phase*)
+(defparameter *sig-gpr* (make-array 1024 :element-type 'u64 :initial-element 0))
+(defparameter *sig-xmm* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
+(defparameter *sig-ymmh* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
+
+(defun sigreturn-thunk () (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_sigreturn")))))
+
+;; FreeBSD's mcontext_t order of the GPRs after mc_onstack (rdi rsi rdx rcx r8 r9 rax rbx rbp r10 .. r15),
+;; as x86 register numbers
+(defmacro define-mc-order () `(defparameter *mc-gpr* (make-array 15 :element-type 'u8 :initial-contents '(7 6 2 1 8 9 0 3 5 10 11 12 13 14 15))))
+(declaim (type (simple-array u8 (15)) *mc-gpr*))
+(define-mc-order)
+
+(defun signal-deliver (i)
+  "thread I, now loaded on the CPU, runs its pending signal's handler"
+  (declare (type u32 i))
+  (let* ((c *cpu*) (sig (aref *thr-sig-pending* i)) (h (aref *exc-handler* sig))
+         (rsp (aref (isa.x86:x86-gprs c) 4))
+         (uc (logand (- rsp 128 #x500) (lognot 15))))
+    (declare (type u64 sig h rsp uc))
+    (setf (aref *thr-sig-pending* i) 0)
+    (when (/= h 0)
+      (dotimes (r 16)
+        (setf (aref *sig-gpr* (+ (* i 16) r)) (aref (isa.x86:x86-gprs c) r)
+              (aref *sig-xmm* (+ (* i 16) r)) (aref (isa.x86:x86-xmm c) r)
+              (aref *sig-ymmh* (+ (* i 16) r)) (aref (isa.x86:x86-ymmh c) r)))
+      (setf (aref *sig-rip* i) (isa.x86:x86-rip c) (aref *sig-rflags* i) (isa.x86:x86-rflags c)
+            (aref *sig-mxcsr* i) (isa.x86:x86-mxcsr c) (aref *sig-phase* i) (aref *thr-phase* i)
+            (aref *thr-phase* i) 0 (aref *thr-sig-active* i) 1)
+      (guest-zero (wrap 32 uc) #x500)
+      (dotimes (k 15) (mem-write 64 (+ uc #x48 (* 8 k)) (aref (isa.x86:x86-gprs c) (aref *mc-gpr* k)) :le))
+      (mem-write 64 (+ uc #xE0) (isa.x86:x86-rip c) :le)
+      (mem-write 64 (+ uc #xF0) (isa.x86:x86-rflags c) :le)
+      (mem-write 64 (+ uc #xF8) rsp :le)
+      (mem-write 64 (- uc 8) (sigreturn-thunk) :le)
+      (setf (aref (isa.x86:x86-gprs c) 4) (- uc 8) (aref (isa.x86:x86-gprs c) 7) sig
+            (aref (isa.x86:x86-gprs c) 6) uc (isa.x86:x86-rip c) h)
+      (say 2 "kernel: thread " (udec i) " runs the handler of signal " (udec sig)))
+    nil))
+
+(defhle "kit" "_kit_sigreturn" ()
+  (let ((c *cpu*) (i *cur-thread*))
+    (dotimes (r 16)
+      (setf (aref (isa.x86:x86-gprs c) r) (aref *sig-gpr* (+ (* i 16) r))
+            (aref (isa.x86:x86-xmm c) r) (aref *sig-xmm* (+ (* i 16) r))
+            (aref (isa.x86:x86-ymmh c) r) (aref *sig-ymmh* (+ (* i 16) r))))
+    (setf (isa.x86:x86-rip c) (aref *sig-rip* i) (isa.x86:x86-rflags c) (aref *sig-rflags* i)
+          (isa.x86:x86-mxcsr c) (wrap 32 (aref *sig-mxcsr* i)) (aref *thr-phase* i) (aref *sig-phase* i)
+          (aref *thr-sig-active* i) 0)
+    (setq *cpu-rip-set* 1)
+    0))
+
+(defhle "libkernel" "sceKernelInstallExceptionHandler" (sig handler)
+  (if (or (= sig 0) (>= sig 128)) #x80020016 (progn (setf (aref *exc-handler* sig) handler) 0)))
+(defhle "libkernel" "sceKernelRemoveExceptionHandler" (sig)
+  (if (or (= sig 0) (>= sig 128)) #x80020016 (progn (setf (aref *exc-handler* sig) 0) 0)))
+(defhle "libkernel" "sceKernelRaiseException" (h sig)
+  (let ((t1 (thread-of-handle h)))
+    (cond ((/= sig +sigusr1+) #x80020016)
+          ((or (>= t1 *thr-count*) (= (aref *thr-state* t1) +thr-exited+)) #x80020003)
+          (t (setf (aref *thr-sig-pending* t1) sig)
+             (when (= (aref *thr-state* t1) +thr-blocked+)
+               (setf (aref *thr-state* t1) +thr-run+ (aref *thr-wake-at* t1) 0 (aref *thr-timed-out* t1) 0))
+             0))))
+
 (defun thread-switch ()
   "run the next runnable thread in place of the current one (saved); with none, stop: a deadlock"
   (let ((n (thread-next)))
@@ -169,7 +253,8 @@
         (unless (= n *cur-thread*)
           (thread-save *cur-thread*)
           (setq *cur-thread* n)
-          (thread-load n)))
+          (thread-load n)
+          (when (and (/= (aref *thr-sig-pending* n) 0) (= (aref *thr-sig-active* n) 0)) (signal-deliver n))))
     (setq *slice-end* (wrap 64 (+ *cpu-insns* +slice+)))
     nil))
 
@@ -692,3 +777,15 @@
   (unless (= out 0) (mem-write 32 out 0 :le))
   (mem-write 64 ef bits :le)
   0)
+
+;; at a run's end (--log 2): each thread's state, what it waits for, its RIP
+(defun thread-say-all ()
+  (dotimes (i *thr-count*)
+    (say 0 "kernel: thread " (udec i) " state " (udec (aref *thr-state* i)) " wait " (udec (aref *thr-wait-kind* i))
+         " on " (hex (aref *thr-wait-obj* i) 1) " until " (udec (aref *thr-wake-at* i))
+         " rip " (hex (if (= i *cur-thread*) (isa.x86:x86-rip *cpu*) (aref *thr-rip* i)) 8)
+         " ret " (hex (mem-read 64 (if (= i *cur-thread*) (gpr 4) (aref *thr-gpr* (+ (* i 16) 4))) :le) 8))
+    (let ((r (aref *thr-rip* i)))
+      (when (and (/= i *cur-thread*) (>= r +thunk-base+) (< r (+ +thunk-base+ +unk-thunks+)))
+        (host-write-string "  in ") (hle-name (wrap 32 (floor (- r +thunk-base+) 16))) (host-newline))))
+  nil)
