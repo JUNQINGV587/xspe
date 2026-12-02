@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The PS Vita (src/sys/vita), in a build of it (XSPE_MACHINE=vita): the emulator binary on
+# - vita_load: a game made from this directory's assembly (mkfix.cmake: llvm-mc, ld.lld, vitapack.c; no game
+#   content): the update's eboot over the game's, a SELF with a compressed segment, a relocatable module as a plain
+#   ELF; its imports bound to the module (two functions, a variable), the HLE and an unknown NID; the SCE relocations
+#   (ABS32 in both segments, a Thumb MOVW/MOVT pair, read back with --peek); both module_starts run, the program
+#   exits with the sum it computed through them (0x11240). Without llvm-mc or ld.lld it is not added.
+# - vita_game: a game the user has (XSPE_TEST_VITA_GAME: its folder, ux0:app/<title ID>, its update beside it), run
+#   for a few million instructions: the loader's counts and image hash as tests/sys/vita/game.txt has them for
+#   LittleBigPlanet (PCSA00017 with its update 1.22). Skipped when the folder is not there.
+if(NOT XSPE_MACHINE STREQUAL "vita" OR NOT TARGET ${XSPE_PREFIX})
+    return()
+endif()
+set(vt_t ${CMAKE_CURRENT_LIST_DIR})
+find_program(XSPE_LLVM_MC llvm-mc)
+find_program(XSPE_LD_LLD ld.lld)
+if(XSPE_LLVM_MC AND XSPE_LD_LLD)
+    set(vt_out ${CMAKE_CURRENT_BINARY_DIR}/vita)
+    add_test(NAME vita_fixtures
+        COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DCC=${CMAKE_C_COMPILER}
+            -DSRC=${vt_t} -DOUT=${vt_out} -P ${vt_t}/mkfix.cmake)
+    set_tests_properties(vita_fixtures PROPERTIES FIXTURES_SETUP vita_fix)
+    add_test(NAME vita_load COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
+        --peek 0x71001000 ${vt_out}/app/TEST00001)
+    set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix
+        PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations; imports: 2 from modules, 1 HLE, 1 unknown \\(1 functions\\); variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
+endif()
+set(XSPE_TEST_VITA_GAME "/tank/vita/LittleBigPlanet/app/PCSA00017" CACHE PATH
+    "a Vita game's folder (ux0:app/<title ID>) for vita_game; its update at ../../patch/<title ID>")
+file(READ ${vt_t}/game.txt vt_game)
+string(STRIP "${vt_game}" vt_game)
+add_test(NAME vita_game COMMAND ${CMAKE_COMMAND} -E env
+    sh -c "test -d \"$1\" || { echo SKIP: no game at $1; exit 0; }; exec \"$0\" --headless --no-gpu --deterministic --insns 5M \"$1\""
+    $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_VITA_GAME})
+set_tests_properties(vita_game PROPERTIES LABELS disc SKIP_REGULAR_EXPRESSION "SKIP: "
+    PASS_REGULAR_EXPRESSION "${vt_game}")
