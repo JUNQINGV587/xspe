@@ -41,8 +41,8 @@
 ;;;;   vertex     v0 = VertexIndex; exp pos0 -> Position; exp param N -> location N
 ;;;;   fragment   VGPRs as SPI_PS_INPUT_ENA lays them out (the barycentrics
 ;;;;              unused, the position from FragCoord); v_interp_p2/mov of
-;;;;              attribute N, channel c -> location N (SPI_PS_INPUT_CNTL_N's
-;;;;              OFFSET: TODO, the identity here), component c; exp mrt N ->
+;;;;              attribute N, channel c -> location SPI_PS_INPUT_CNTL_N's
+;;;;              OFFSET (or its default), component c; exp mrt N ->
 ;;;;              colour target N (compressed: two halves per VGPR), exp mrtz
 ;;;;              -> FragDepth
 ;;;;   textures   image_sample* of the k-th sampled image -> set 0 binding k
@@ -824,15 +824,24 @@
   nil)
 
 (defun gx-interp (x)
-  "v_interp_p1/p2/mov: the attribute's channel, interpolated by the rasterizer"
+  "v_interp_p1/p2/mov: the attribute's channel, interpolated by the rasterizer. Attribute N is
+   what SPI_PS_INPUT_CNTL_N says [SHADPS4] (regs_shader.h PsInputControl): the vertex stage's
+   parameter OFFSET [4:0] (its location), or with DEFAULT [5] the constant DEFAULT_VAL [9:8]
+   ((0,0,0,0) (0,0,0,1) (1,1,1,0) (1,1,1,1)); FLAT_SHADE [10] flat"
   (declare (type gcn-xl x))
   (let* ((lo (gx-lo x)) (op (ldb (byte 2 16) lo)) (attr (ldb (byte 6 10) lo)) (chan (ldb (byte 2 8) lo))
-         (d (ldb (byte 8 18) lo)))
-    (declare (type u32 lo op attr chan d))
-    (unless (or (= op 0) (>= attr 31))
-      (let ((v (gx-slot-in x attr (gfx-code shade-slot varying) attr
-                           (if (= op 2) (gfx-code shade-interp flat) (gfx-code shade-interp smooth)))))
-        (gx-write-vgpr x d (gx-u-of-f x (gx-component x v chan))))))
+         (d (ldb (byte 8 18) lo)) (cntl (if (< attr 32) (aref (gx-ps-cntl x) attr) 0))
+         (loc (ldb (byte 5 0) cntl)))
+    (declare (type u32 lo op attr chan d cntl loc))
+    (cond ((= op 0))                                    ; p1: the p2 that follows gives the value
+          ((= (ldb (byte 1 5) cntl) 1)
+           (let ((dv (ldb (byte 2 8) cntl)))
+             (gx-write-vgpr x d (gx-c x (if (if (= chan 3) (logbitp 0 dv) (logbitp 1 dv)) #x3F800000 0)))))
+          ((< loc 31)
+           (let ((v (gx-slot-in x loc (gfx-code shade-slot varying) loc
+                                (if (or (= op 2) (= (ldb (byte 1 10) cntl) 1))
+                                    (gfx-code shade-interp flat) (gfx-code shade-interp smooth)))))
+             (gx-write-vgpr x d (gx-u-of-f x (gx-component x v chan)))))))
   nil)
 
 (defun gx-buffer-load (x w slot)

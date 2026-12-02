@@ -55,6 +55,8 @@
   (op 0 :type s32) (fmt 0 :type u8) (lo 0 :type u32) (hi 0 :type u32) (literal 0 :type u32)
   (failed 0 :type u32)                  ; the first opcode index that could not be translated + 1
   (depth 0 :type u32)                   ; the structured constructs open (gcnspvt.lisp)
+  ;; the fragment stage's SPI_PS_INPUT_CNTL_0..31 (the caller's, before translating)
+  (ps-cntl (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
   (stage 0 :type u8))
 
 (defmacro gx-m (x) `(isa.spirv::sps-m (gx-sh ,x)))

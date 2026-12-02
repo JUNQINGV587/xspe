@@ -23,8 +23,6 @@
 
 (in-package :isa.pm4)
 
-(defconstant +cb-format-8-8-8-8+ #xA)
-
 (defun lvp-target-pitch (lvp i)
   "colour target I's pitch in pixels"
   (declare (type lvp lvp) (type u32 i))
@@ -39,9 +37,7 @@
   "colour target I's format as a core texel format code, 0 when none or not known"
   (declare (type lvp lvp) (type u32 i))
   (let ((info (pm4-reg lvp (+ +cb-color0-base+ (* i +cb-color-stride+) 4))))
-    (if (= (ldb (byte 5 2) info) +cb-format-8-8-8-8+)
-        (texfmt-code gcn-8-8-8-8-unorm)
-        0)))
+    (gcn-color-format (ldb (byte 5 2) info) (ldb (byte 3 8) info) (ldb (byte 2 11) info))))
 
 (defun lvp-blend-factor (f)
   "a CB_BLEND*_CONTROL factor (BLEND_ZERO 0 .. as sid.h's V_028780_BLEND_*) as the canonical blend-factor"
@@ -114,6 +110,25 @@
             (gs scissor 0 x) (ldb (byte 16 0) tl) (gs scissor 0 y) (ldb (byte 16 16) tl)
             (gs scissor 0 width) (max 0 (- (ldb (byte 16 0) br) (ldb (byte 16 0) tl)))
             (gs scissor 0 height) (max 0 (- (ldb (byte 16 16) br) (ldb (byte 16 16) tl)))))
+    ;; depth (DB_Z_INFO FORMAT [1:0]; DB_Z_WRITE_BASE >> 8; DB_DEPTH_SIZE PITCH_TILE_MAX [10:0], pitch / 8
+    ;; - 1; DB_DEPTH_CONTROL STENCIL_ENABLE [0], Z_ENABLE [1], Z_WRITE_ENABLE [2], ZFUNC [6:4]) and
+    ;; culling (PA_SU_SC_MODE_CNTL CULL_FRONT [0], CULL_BACK [1], FACE [2]: 1 clockwise front), as
+    ;; sid.h and shadPS4's regs_depth.h, regs_primitive.h [SHADPS4]
+    (let* ((zi (pm4-reg lvp +db-z-info+)) (dc (pm4-reg lvp +db-depth-control+))
+           (zbase (pm4-reg lvp +db-z-write-base+)) (zf (if (= zbase 0) 0 (gcn-depth-format (ldb (byte 2 0) zi))))
+           (sc (pm4-reg lvp +pa-su-sc-mode-cntl+)))
+      (declare (type u32 zi dc zbase zf sc))
+      (setf (gs depth-target format) zf (gs depth-target stencil-format) 0
+            (gs depth-attachment address) (ash zbase 8)
+            (gs depth-attachment pitch) (* 8 (+ 1 (ldb (byte 11 0) (pm4-reg lvp +db-depth-size+))))
+            (gs depth-attachment layout) (gfx-code texture-layout linear)
+            (gs depth test) (if (= zf 0) 0 (ldb (byte 1 1) dc))
+            (gs depth write) (if (= zf 0) 0 (ldb (byte 1 2) dc))
+            (gs depth compare) (gcn-compare (ldb (byte 3 4) dc))
+            (gs stencil test) 0                         ; stencil: TODO
+            (gs raster cull-mode) (ldb (byte 2 0) sc)
+            (gs raster front-face) (if (logbitp 2 sc) (gfx-code front-face clockwise)
+                                       (gfx-code front-face counter-clockwise))))
     (setf (gs primitive topology) (lvp-topology (pm4-reg lvp +vgt-primitive-type+))
           (gs program vertex) (ash (logior (pm4-reg lvp +spi-shader-pgm-lo-vs+)
                                            (ash (ldb (byte 8 0) (pm4-reg lvp (+ +spi-shader-pgm-lo-vs+ 1))) 32))

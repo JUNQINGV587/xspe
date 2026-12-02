@@ -19,9 +19,9 @@
 ;;;;              images (one per address); a flip of a buffer that is one
 ;;;;              shows the image (PRESENT-PS4-TARGET-IMAGE). Writing it back
 ;;;;              to guest memory (tiled, for the CPU to read) is TODO.
-;;;;   state      topology, viewport 0, scissor 0; depth, blend and cull as
-;;;;              derive.lisp gives them (TODO: DB_DEPTH_CONTROL, CB_BLEND*,
-;;;;              PA_SU_SC_MODE_CNTL)
+;;;;   state      topology, viewport 0, scissor 0; depth (DB_Z_INFO,
+;;;;              DB_DEPTH_CONTROL), blend (CB_BLEND*), cull (PA_SU_SC_MODE_CNTL)
+;;;;              as derive.lisp gives them; stencil: TODO
 ;;;;
 ;;;; The machine calls PRESENT-PS4-DRAW from its pm4-event (src/sys/ps4/gpu.lisp).
 
@@ -63,10 +63,11 @@
   (ps4-textures-close p)
   nil)
 
-(defun ps4-module (p w ps-ena)
-  "the shader module of the walked program W, cached or translated -> its handle, 0 on failure"
-  (declare (type present p) (type isel:gcn-walk w) (type u32 ps-ena))
-  (let ((key (wrap 64 (logxor (isel:gw-hash w) (* ps-ena #x9E3779B9)))))
+(defun ps4-module (p w ps-ena extra)
+  "the shader module of the walked program W, cached or translated -> its handle, 0 on failure;
+   EXTRA: the hash of the rest of the state its translation reads (SPI_PS_INPUT_CNTL_*)"
+  (declare (type present p) (type isel:gcn-walk w) (type u32 ps-ena) (type u64 extra))
+  (let ((key (wrap 64 (logxor (isel:gw-hash w) (* ps-ena #x9E3779B9) extra))))
     (dotimes (i *mod-count*)
       (when (= (aref *mod-key* i) key) (return-from ps4-module (aref *mod-handle* i))))
     (let* ((x *xl*) (n (isel:gcnspv-translate x w ps-ena)))
@@ -135,13 +136,19 @@
     (when (= (pr-open p) 0) (return-from present-ps4-draw nil))
     (present-frame p)
     (let* ((g (lvp-gfx lvp)) (pg *present-gfx*) (a *present-arena*) (cb (pr-cb p))
-           (count (lvp-draw-count lvp)) (ena (pm4-reg lvp isa.pm4::+spi-ps-input-ena+)) (textures 0))
-      (declare (type u32 count ena textures))
+           (count (lvp-draw-count lvp)) (ena (pm4-reg lvp isa.pm4::+spi-ps-input-ena+)) (textures 0) (cntl-hash 0))
+      (declare (type u32 count ena textures) (type u64 cntl-hash))
       (when (= count 0) (return-from present-ps4-draw nil))
       (when (or (= (ps4-walk lvp *vs-walk* isa.pm4::+spi-shader-pgm-lo-vs+ isa.pm4::+spi-shader-user-data-vs-0+) 0)
                 (= (ps4-walk lvp *ps-walk* isa.pm4::+spi-shader-pgm-lo-ps+ isa.pm4::+spi-shader-user-data-ps-0+) 0))
         (return-from present-ps4-draw (ps4-skip p 1)))
-      (let ((vs (ps4-module p *vs-walk* 0)) (fs (ps4-module p *ps-walk* ena)))
+      (let* ((cntl (isel::gx-ps-cntl *xl*)) (h #xCBF29CE484222325))
+        (declare (type u64 h))
+        (dotimes (i 32)
+          (setf (aref cntl i) (pm4-reg lvp (+ isa.pm4::+spi-ps-input-cntl-0+ i)))
+          (setq h (present-mix h (aref cntl i))))
+        (setq cntl-hash h))
+      (let ((vs (ps4-module p *vs-walk* 0 0)) (fs (ps4-module p *ps-walk* ena cntl-hash)))
         (when (or (= vs 0) (= fs 0)) (return-from present-ps4-draw (ps4-skip p 2)))
         (when (= (ps4-data p) 0) (return-from present-ps4-draw (ps4-skip p 3)))
         ;; the images the programs sample: uploads before the rendering, pushed after the pipeline
@@ -155,8 +162,10 @@
         (setf (gfx-ref pg program vertex) vs (gfx-ref pg program fragment) fs
               (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
               (gfx-ref pg primitive restart) 0
-              (gfx-ref pg depth-target format) 0 (gfx-ref pg depth-target stencil-format) 0
-              (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0 (gfx-ref pg stencil test) 0)
+              (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref g depth-target format))
+              (gfx-ref pg depth-target stencil-format) 0 (gfx-ref pg stencil test) 0)
+        (when (= (pr-pass-depth p) 0)
+          (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0))
         (let ((pipeline (present-pipeline p pg)))
           (when (= pipeline 0) (return-from present-ps4-draw (ps4-skip p 5)))
           (unless (= pipeline (pr-pipeline p))
@@ -168,7 +177,7 @@
         (let* ((x (min (gfx-ref g scissor 0 x) (pr-pass-width p))) (y (min (gfx-ref g scissor 0 y) (pr-pass-height p))))
           (vk-emit-scissor a cb 0 x y (min (gfx-ref g scissor 0 width) (- (pr-pass-width p) x))
                            (min (gfx-ref g scissor 0 height) (- (pr-pass-height p) y))))
-        (vk-emit-depth a cb 0 0 (gfx-ref g depth compare))
+        (vk-emit-depth a cb (gfx-ref pg depth test) (gfx-ref pg depth write) (gfx-ref g depth compare))
         (vk-emit-raster a cb (gfx-ref g raster cull-mode) (gfx-ref g raster front-face))
         (vk-emit-stencil-reference a cb 3 0)
         (vk-emit-blend-constants a cb 0.0 0.0 0.0 0.0)
