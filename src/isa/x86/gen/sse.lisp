@@ -1145,7 +1145,12 @@
 (defx86 pcmpgtq.xmm.xmm/m128 "66 0F 38 37 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "PCMPGTQ xmm1, xmm2/m128") (:page "PCMPGTQ") (:vlen 128) (:cpuid :sse4-2)
-  (:unread "no Operation section for this form"))
+  (if (> (sext 64 (wrap 64 dest)) (sext 64 (wrap 64 src)))
+      (setq dest (dpb 18446744073709551615 (byte 64 0) dest))
+      (setq dest (dpb 0 (byte 64 0) dest)))
+  (if (> (sext 64 (bit-field dest 64 64)) (sext 64 (bit-field src 64 64)))
+      (setq dest (dpb 18446744073709551615 (byte 64 64) dest))
+      (setq dest (dpb 0 (byte 64 64) dest))))
 
 (defx86 pextrb.reg/m8.xmm.imm8 "66 0F 3A 14 /r ib"
   ((dest :rm gpr 32 :w :mem 8) (src1 :reg vec 128 :r) (src2 :imm imm 8 :r))
@@ -2209,4 +2214,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 199 with semantics, 80 unread
+;;; 279 forms: 200 with semantics, 79 unread

@@ -1,5 +1,26 @@
 # PCMPGTQ—Compare Packed Data for Greater Than -- override
 # Erratum L-5: the Operation's notation has no types, and this page's lanes are signed integers (its title, its
-# Description): its comparisons, products and shifts of vector slices are of their signed values. Nothing of the text
-# is changed.
+# Description): its comparisons, products and shifts of vector slices are of their signed values.
+# Erratum L-50: the Operation defines COMPARE_QWORDS_GREATER(SRC1, SRC2) and calls it, and has no legacy section of
+# its own ('no Operation section for this form'). Here each form's comparison of its lanes, as the procedure
+# writes it, under 'FORM <the form's Lisp name>'.
 @signed
+@operation
+FORM pcmpgtq.xmm.xmm/m128
+FOR i := 0 TO 1
+    IF DEST[i*64+63:i*64] > SRC[i*64+63:i*64]
+        THEN DEST[i*64+63:i*64] := FFFFFFFFFFFFFFFFH;
+        ELSE DEST[i*64+63:i*64] := 0; FI;
+ROF
+FORM vpcmpgtq.xmm.xmm.xmm/m128
+FOR i := 0 TO 1
+    IF SRC1[i*64+63:i*64] > SRC2[i*64+63:i*64]
+        THEN DEST[i*64+63:i*64] := FFFFFFFFFFFFFFFFH;
+        ELSE DEST[i*64+63:i*64] := 0; FI;
+ROF
+FORM vpcmpgtq.ymm.ymm.ymm/m256
+FOR i := 0 TO 3
+    IF SRC1[i*64+63:i*64] > SRC2[i*64+63:i*64]
+        THEN DEST[i*64+63:i*64] := FFFFFFFFFFFFFFFFH;
+        ELSE DEST[i*64+63:i*64] := 0; FI;
+ROF

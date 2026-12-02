@@ -2208,12 +2208,28 @@
 (defx86 vpcmpgtq.xmm.xmm.xmm/m128 "VEX.128.66.0F38.WIG 37 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128))
   (:asm "VPCMPGTQ xmm1, xmm2, xmm3/m128") (:page "PCMPGTQ") (:vlen 128) (:cpuid :avx)
-  (:unread "the function COMPARE_QWORDS_GREATER"))
+  (if (> (sext 64 (wrap 64 src1)) (sext 64 (wrap 64 src2)))
+      (setq dest (dpb 18446744073709551615 (byte 64 0) dest))
+      (setq dest (dpb 0 (byte 64 0) dest)))
+  (if (> (sext 64 (bit-field src1 64 64)) (sext 64 (bit-field src2 64 64)))
+      (setq dest (dpb 18446744073709551615 (byte 64 64) dest))
+      (setq dest (dpb 0 (byte 64 64) dest))))
 
 (defx86 vpcmpgtq.ymm.ymm.ymm/m256 "VEX.256.66.0F38.WIG 37 /r"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256))
   (:asm "VPCMPGTQ ymm1, ymm2, ymm3/m256") (:page "PCMPGTQ") (:vlen 256) (:cpuid :avx2)
-  (:unread "the function COMPARE_QWORDS_GREATER"))
+  (if (> (sext 64 (wrap 64 src1)) (sext 64 (wrap 64 src2)))
+      (setq dest (dpb 18446744073709551615 (byte 64 0) dest))
+      (setq dest (dpb 0 (byte 64 0) dest)))
+  (if (> (sext 64 (bit-field src1 64 64)) (sext 64 (bit-field src2 64 64)))
+      (setq dest (dpb 18446744073709551615 (byte 64 64) dest))
+      (setq dest (dpb 0 (byte 64 64) dest)))
+  (if (> (sext 64 (bit-field src1 128 64)) (sext 64 (bit-field src2 128 64)))
+      (setq dest (dpb 18446744073709551615 (byte 64 128) dest))
+      (setq dest (dpb 0 (byte 64 128) dest)))
+  (if (> (sext 64 (bit-field src1 192 64)) (sext 64 (bit-field src2 192 64)))
+      (setq dest (dpb 18446744073709551615 (byte 64 192) dest))
+      (setq dest (dpb 0 (byte 64 192) dest))))
 
 (defx86 vpcmpistri.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG 63 /r ib"
   ((dest :reg vec 128 :r) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -6200,4 +6216,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 679 forms: 488 with semantics, 191 unread
+;;; 679 forms: 490 with semantics, 189 unread
