@@ -125,6 +125,7 @@
   (let* ((top *stage-top*) (p (app-path path)) (h (host-file-open p *app-path-len*)) (fd -1))
     (declare (type (signed-byte 32) fd))
     (setq *stage-top* top)
+    (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " -> " (dec h))
     (if (< h 0)
         -2                               ; ENOENT
         (progn

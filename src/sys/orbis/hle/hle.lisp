@@ -116,7 +116,9 @@
          (when (or (= *hle-log* 1) (>= *fmt-verbose* 3))
            (host-write-string "hle: ") (hle-name index) (host-write-string " (")
            (host-write-hex (hle-arg 0) 1) (host-write-string ", ") (host-write-hex (hle-arg 1) 1)
-           (host-write-string ", ") (host-write-hex (hle-arg 2) 1) (host-write-string ")") (host-newline))
+           (host-write-string ", ") (host-write-hex (hle-arg 2) 1) (host-write-string ") t")
+           (host-write-hex *cur-thread* 1) (host-write-string " from ")
+           (host-write-hex (mem-read 64 (aref (isa.x86:x86-gprs cpu) 4) :le) 1) (host-newline))
          (case index
            ,@(mapcar (lambda (d)
                        `(,(hd-index d)
