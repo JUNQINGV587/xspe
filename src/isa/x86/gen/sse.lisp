@@ -679,12 +679,18 @@
 (defx86 movmskpd.reg.xmm "66 0F 50 /r"
   ((dest :reg gpr 32 :w) (src :rm vec 128 :r))
   (:asm "MOVMSKPD reg, xmm") (:page "MOVMSKPD") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "the name r32"))
+  (setq dest (dpb 0 (byte 32 0) dest))
+  (setq dest (dpb (bit-at src 63) (byte 1 0) dest))
+  (setq dest (dpb (bit-at src 127) (byte 1 1) dest)))
 
 (defx86 movmskps.reg.xmm "NP 0F 50 /r"
   ((dest :reg gpr 32 :w) (src :rm vec 128 :r))
   (:asm "MOVMSKPS reg, xmm") (:page "MOVMSKPS") (:opsize 32) (:vlen 128) (:cpuid :sse)
-  (:unread "the name r32"))
+  (setq dest (dpb 0 (byte 32 0) dest))
+  (setq dest (dpb (bit-at src 31) (byte 1 0) dest))
+  (setq dest (dpb (bit-at src 63) (byte 1 1) dest))
+  (setq dest (dpb (bit-at src 95) (byte 1 2) dest))
+  (setq dest (dpb (bit-at src 127) (byte 1 3) dest)))
 
 (defx86 movntdq.m128.xmm "66 0F E7 /r"
   ((dest :rm mem 128 :w :mem 128) (src :reg vec 128 :r))
@@ -1426,7 +1432,23 @@
 (defx86 pmovmskb.reg.xmm "66 0F D7 /r"
   ((dest :reg gpr 32 :w) (src :rm vec 128 :r))
   (:asm "PMOVMSKB reg, xmm") (:page "PMOVMSKB") (:opsize 32) (:vlen 128) (:cpuid :sse2)
-  (:unread "two Operation sections for this form"))
+  (setq dest (dpb 0 (byte 32 0) dest))
+  (setq dest (dpb (bit-at src 7) (byte 1 0) dest))
+  (setq dest (dpb (bit-at src 15) (byte 1 1) dest))
+  (setq dest (dpb (bit-at src 23) (byte 1 2) dest))
+  (setq dest (dpb (bit-at src 31) (byte 1 3) dest))
+  (setq dest (dpb (bit-at src 39) (byte 1 4) dest))
+  (setq dest (dpb (bit-at src 47) (byte 1 5) dest))
+  (setq dest (dpb (bit-at src 55) (byte 1 6) dest))
+  (setq dest (dpb (bit-at src 63) (byte 1 7) dest))
+  (setq dest (dpb (bit-at src 71) (byte 1 8) dest))
+  (setq dest (dpb (bit-at src 79) (byte 1 9) dest))
+  (setq dest (dpb (bit-at src 87) (byte 1 10) dest))
+  (setq dest (dpb (bit-at src 95) (byte 1 11) dest))
+  (setq dest (dpb (bit-at src 103) (byte 1 12) dest))
+  (setq dest (dpb (bit-at src 111) (byte 1 13) dest))
+  (setq dest (dpb (bit-at src 119) (byte 1 14) dest))
+  (setq dest (dpb (bit-at src 127) (byte 1 15) dest)))
 
 (defx86 pmovsxbw.xmm.xmm/m64 "66 0F 38 20 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
@@ -2432,4 +2454,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 280 forms: 233 with semantics, 47 unread
+;;; 280 forms: 236 with semantics, 44 unread

@@ -1,0 +1,27 @@
+# MOVMSKPS—Extract Packed Single Precision Floating-Point Sign Mask -- override
+# Erratum L-63: the Operation chooses the destination's width in words ('IF DEST = r32 THEN DEST[31:4] := ZeroExtend;
+# ELSE DEST[63:4] := ...'), naming r32, which no form has; the forms write a 32-bit register, which zero extends in
+# 64-bit mode (Vol. 1, 3.4.1.1). Here each form's sign bits and DEST[31:n] := 0, under 'FORM <its Lisp name>'.
+@operation
+FORM movmskps.reg.xmm
+DEST[31:0] := 0;
+DEST[0] := SRC[31];
+DEST[1] := SRC[63];
+DEST[2] := SRC[95];
+DEST[3] := SRC[127];
+FORM vmovmskps.reg.xmm
+DEST[31:0] := 0;
+DEST[0] := SRC[31];
+DEST[1] := SRC[63];
+DEST[2] := SRC[95];
+DEST[3] := SRC[127];
+FORM vmovmskps.reg.ymm
+DEST[31:0] := 0;
+DEST[0] := SRC[31];
+DEST[1] := SRC[63];
+DEST[2] := SRC[95];
+DEST[3] := SRC[127];
+DEST[4] := SRC[159];
+DEST[5] := SRC[191];
+DEST[6] := SRC[223];
+DEST[7] := SRC[255];

@@ -1,0 +1,74 @@
+# PMOVMSKB—Move Byte Mask -- override
+# Erratum L-64: two Operation sections for each form (the page's 'PMOVMSKB (with 64-bit source operand and r32)' and
+# its 128-bit and VEX listings, each 'r32' or 'r64' chosen in words). Here each form's sign bits of its bytes and
+# DEST[31:n] := 0 (a 32-bit register write zero extends: Vol. 1, 3.4.1.1), under 'FORM <its Lisp name>'.
+@operation
+FORM pmovmskb.reg.xmm
+DEST[31:0] := 0;
+DEST[0] := SRC[7];
+DEST[1] := SRC[15];
+DEST[2] := SRC[23];
+DEST[3] := SRC[31];
+DEST[4] := SRC[39];
+DEST[5] := SRC[47];
+DEST[6] := SRC[55];
+DEST[7] := SRC[63];
+DEST[8] := SRC[71];
+DEST[9] := SRC[79];
+DEST[10] := SRC[87];
+DEST[11] := SRC[95];
+DEST[12] := SRC[103];
+DEST[13] := SRC[111];
+DEST[14] := SRC[119];
+DEST[15] := SRC[127];
+FORM vpmovmskb.reg.xmm
+DEST[31:0] := 0;
+DEST[0] := SRC[7];
+DEST[1] := SRC[15];
+DEST[2] := SRC[23];
+DEST[3] := SRC[31];
+DEST[4] := SRC[39];
+DEST[5] := SRC[47];
+DEST[6] := SRC[55];
+DEST[7] := SRC[63];
+DEST[8] := SRC[71];
+DEST[9] := SRC[79];
+DEST[10] := SRC[87];
+DEST[11] := SRC[95];
+DEST[12] := SRC[103];
+DEST[13] := SRC[111];
+DEST[14] := SRC[119];
+DEST[15] := SRC[127];
+FORM vpmovmskb.reg.ymm
+DEST[0] := SRC[7];
+DEST[1] := SRC[15];
+DEST[2] := SRC[23];
+DEST[3] := SRC[31];
+DEST[4] := SRC[39];
+DEST[5] := SRC[47];
+DEST[6] := SRC[55];
+DEST[7] := SRC[63];
+DEST[8] := SRC[71];
+DEST[9] := SRC[79];
+DEST[10] := SRC[87];
+DEST[11] := SRC[95];
+DEST[12] := SRC[103];
+DEST[13] := SRC[111];
+DEST[14] := SRC[119];
+DEST[15] := SRC[127];
+DEST[16] := SRC[135];
+DEST[17] := SRC[143];
+DEST[18] := SRC[151];
+DEST[19] := SRC[159];
+DEST[20] := SRC[167];
+DEST[21] := SRC[175];
+DEST[22] := SRC[183];
+DEST[23] := SRC[191];
+DEST[24] := SRC[199];
+DEST[25] := SRC[207];
+DEST[26] := SRC[215];
+DEST[27] := SRC[223];
+DEST[28] := SRC[231];
+DEST[29] := SRC[239];
+DEST[30] := SRC[247];
+DEST[31] := SRC[255];

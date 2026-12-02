@@ -253,6 +253,8 @@ L-*n* found here.
 | L-60 | PSLLW/D/Q, PSRLW/D/Q | procedures with elided lanes, some called under names no page defines (`..._256b`), a statement without its semicolon | each form's lanes written out | the two `.sdm` |
 | L-61 | EXTRACTPS | (pdftotext) the legacy row lost; a temporary `SRC_OFFSET`; the destination chosen in prose (`DEST is register`), both parts the same 32 bits | the row; one statement per form | `EXTRACTPS.sdm` |
 | L-62 | DPPS | `DP_primitive (SRC1, SRC2)` defined on DEST and SRC, called as `DP_Primitive(...)` in an expression; `+0.0` | its statements per form; 0 | `DPPS.sdm` |
+| L-63 | MOVMSKPS, MOVMSKPD | the destination's width chosen in words (`IF DEST = r32 ...`), a name no form has | each form's sign bits, `DEST[31:n] := 0` | the two `.sdm` |
+| L-64 | PMOVMSKB | two Operation sections for each form, `r32`/`r64` chosen in words | each form's byte sign bits, `DEST[31:n] := 0` | `PMOVMSKB.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
