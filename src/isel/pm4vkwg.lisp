@@ -212,6 +212,8 @@
               (host-vkp-wait)
               (dotimes (b (isel:gw-nbuf w))
                 (unless (= (aref (isel:gw-buf-wr w) b) 0)
+                  ;; a store to a metadata surface (an HTILE) is taken as its clear (pm4-meta-cleared)
+                  (pm4-meta-cleared lvp (aref (isel:gw-buf-addr w) b))
                   (host-vkp-upload-to-guest (wrap 32 (aref (isel:gw-buf-addr w) b)) (+ (- data 1) (aref *cs-buf-off* b))
                                             (aref (isel:gw-buf-bytes w) b)))))))))
     nil))

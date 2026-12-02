@@ -70,6 +70,48 @@
     (#x13 (gfx-code topology quad-list))
     (otherwise (gfx-code topology triangle-list))))     ; 4, and the rectangle list (#x11: pm4vk.lisp draws two triangles per rectangle)
 
+;;; Stencil (a STENCIL_8 buffer: DB_STENCIL_INFO FORMAT [0]). DB_DEPTH_CONTROL: STENCIL_ENABLE [0],
+;;; BACKFACE_ENABLE [7], STENCILFUNC [10:8], STENCILFUNC_BF [22:20]; DB_STENCIL_CONTROL (#xA10B): STENCILFAIL
+;;; [3:0], STENCILZPASS [7:4], STENCILZFAIL [11:8], the back face's [15:12] [19:16] [23:20];
+;;; DB_STENCILREFMASK(_BF) (#xA10C, #xA10D): STENCILTESTVAL [7:0], STENCILMASK [15:8], STENCILWRITEMASK
+;;; [23:16], STENCILOPVAL [31:24] (sid.h; shadPS4 regs_depth.h). The ops KEEP ZERO ONES REPLACE_TEST
+;;; REPLACE_OP ADD_CLAMP SUB_CLAMP INVERT ADD_WRAP SUB_WRAP AND OR XOR NAND NOR XNOR: as shadPS4's
+;;; liverpool_to_vk.cpp StencilOp maps them (ONES as replace, the bitwise ones kept), a face replacing
+;;; with REPLACE_OP takes STENCILOPVAL as its reference, a stencil clear draw writes no stencil
+;;; (vk_rasterizer.cpp UpdateDepthStencilState [SHADPS4]).
+
+(defun lvp-stencil-op (f)
+  (declare (type u32 f))
+  (case f
+    (1 (gfx-code stencil-op zero)) ((2 3 4) (gfx-code stencil-op replace))
+    (5 (gfx-code stencil-op increment-and-clamp)) (6 (gfx-code stencil-op decrement-and-clamp))
+    (7 (gfx-code stencil-op invert)) (8 (gfx-code stencil-op increment-and-wrap))
+    (9 (gfx-code stencil-op decrement-and-wrap))
+    (otherwise (gfx-code stencil-op keep))))
+
+(defun pm4-derive-stencil (lvp st)
+  "the stencil test and faces of LVP's draw; ST 1 when the depth buffer has a stencil buffer"
+  (declare (type lvp lvp) (type u32 st))
+  (let* ((gfx (lvp-gfx lvp)) (dc (pm4-reg lvp +db-depth-control+)) (ctl (pm4-reg lvp #xA10B))
+         (back (ldb (byte 1 7) dc)) (clear (ldb (byte 1 1) (pm4-reg lvp +db-render-control+))))
+    (declare (type u32 dc ctl back clear))
+    (setf (gs stencil test) (if (= st 1) (ldb (byte 1 0) dc) 0))
+    (dotimes (face 2)
+      (let* ((own (and (= face 1) (= back 1)))
+             (ops (if own (ldb (byte 12 12) ctl) (ldb (byte 12 0) ctl)))
+             (ref (pm4-reg lvp (if own #xA10D #xA10C)))
+             (fail (ldb (byte 4 0) ops)) (zpass (ldb (byte 4 4) ops)) (zfail (ldb (byte 4 8) ops))
+             (by-op (or (= fail 4) (= zpass 4) (= zfail 4))))
+        (declare (type u32 ops ref fail zpass zfail))
+        (setf (gs stencil-face face fail-op) (lvp-stencil-op fail)
+              (gs stencil-face face pass-op) (lvp-stencil-op zpass)
+              (gs stencil-face face depth-fail-op) (lvp-stencil-op zfail)
+              (gs stencil-face face compare) (gcn-compare (ldb (byte 3 (if own 20 8)) dc))
+              (gs stencil-face face reference) (if by-op (ldb (byte 8 24) ref) (ldb (byte 8 0) ref))
+              (gs stencil-face face compare-mask) (ldb (byte 8 8) ref)
+              (gs stencil-face face write-mask) (if (= clear 1) 0 (ldb (byte 8 16) ref))))))
+  nil)
+
 (defun pm4-derive (lvp)
   "the abstract state of LVP's draw from its registers"
   (declare (type lvp lvp))
@@ -98,34 +140,63 @@
           ;; the rendering's size: target 0's (its pitch, its slice's rows)
           (gs pass width) (if (= n 0) 0 (lvp-target-pitch lvp 0))
           (gs pass height) (if (= n 0) 0 (lvp-target-height lvp 0)))
-    (let ((x (bits-f32 (pm4-reg lvp +pa-cl-vport-xscale+))) (xo (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 1))))
-          (y (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 2)))) (yo (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 3))))
-          (z (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 4)))) (zo (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 5)))))
+    ;; viewport 0: PA_CL_VTE_CNTL's enables (VPORT_X_SCALE_ENA [0], X_OFFSET [1], Y_SCALE [2], Y_OFFSET [3],
+    ;; Z_SCALE [4], Z_OFFSET [5]: a disabled scale is 1, offset 0); PA_CL_CLIP_CNTL.DX_CLIP_SPACE_DEF [19]
+    ;; 0: z in [-w, w], the depth range centred on the offset (shadPS4 vk_rasterizer.cpp
+    ;; UpdateViewportScissorState, after radv [SHADPS4])
+    (let* ((vte (pm4-reg lvp +pa-cl-vte-cntl+))
+           (x (if (logbitp 0 vte) (bits-f32 (pm4-reg lvp +pa-cl-vport-xscale+)) 1.0))
+           (xo (if (logbitp 1 vte) (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 1))) 0.0))
+           (y (if (logbitp 2 vte) (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 2))) 1.0))
+           (yo (if (logbitp 3 vte) (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 3))) 0.0))
+           (z (if (logbitp 4 vte) (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 4))) 1.0))
+           (zo (if (logbitp 5 vte) (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 5))) 0.0))
+           (dx (logbitp 19 (pm4-reg lvp +pa-cl-clip-cntl+))))
+      (declare (type u32 vte))
       (setf (gs viewport count) 1
             (gs viewport 0 x) (- xo x) (gs viewport 0 width) (* 2.0 x)
             (gs viewport 0 y) (- yo y) (gs viewport 0 height) (* 2.0 y)
-            (gs viewport 0 min-depth) zo (gs viewport 0 max-depth) (+ zo z)))
-    (let ((tl (pm4-reg lvp +pa-sc-screen-scissor-tl+)) (br (pm4-reg lvp +pa-sc-screen-scissor-br+)))
+            (gs viewport 0 min-depth) (if dx zo (- zo z)) (gs viewport 0 max-depth) (+ zo z)))
+    ;; scissor 0: the screen scissor, the window and generic scissors moved by the window offset
+    ;; (PA_SC_WINDOW_OFFSET: x [15:0], y [31:16], signed) unless PA_SC_WINDOW_SCISSOR_TL's
+    ;; WINDOW_OFFSET_DISABLE [31], and viewport 0's scissor when PA_SC_MODE_CNTL_0.VPORT_SCISSOR_ENABLE [1],
+    ;; intersected, negative corners at 0 (shadPS4 regs.h GetCombinedScissor [SHADPS4])
+    (let* ((off (pm4-reg lvp +pa-sc-window-offset+))
+           (on (not (logbitp 31 (pm4-reg lvp +pa-sc-window-scissor-tl+))))
+           (ox (if on (sext 16 (ldb (byte 16 0) off)) 0)) (oy (if on (sext 16 (ldb (byte 16 16) off)) 0))
+           (x0 0) (y0 0) (x1 16384) (y1 16384))
+      (declare (type s32 ox oy x0 y0 x1 y1) (type u32 off))
+      (macrolet ((cut (tl-form br-form dx dy)
+                   `(let ((tl ,tl-form) (br ,br-form))
+                      (declare (type u32 tl br))
+                      (setq x0 (max x0 (+ (ldb (byte 15 0) tl) ,dx)) y0 (max y0 (+ (ldb (byte 15 16) tl) ,dy))
+                            x1 (min x1 (+ (ldb (byte 15 0) br) ,dx)) y1 (min y1 (+ (ldb (byte 15 16) br) ,dy))))))
+        (cut (pm4-reg lvp +pa-sc-screen-scissor-tl+) (pm4-reg lvp +pa-sc-screen-scissor-br+) 0 0)
+        (cut (pm4-reg lvp +pa-sc-window-scissor-tl+) (pm4-reg lvp +pa-sc-window-scissor-br+) ox oy)
+        (cut (pm4-reg lvp +pa-sc-generic-scissor-tl+) (pm4-reg lvp +pa-sc-generic-scissor-br+) ox oy)
+        (when (logbitp 1 (pm4-reg lvp +pa-sc-mode-cntl-0+))
+          (cut (pm4-reg lvp +pa-sc-vport-scissor-0-tl+) (pm4-reg lvp (+ +pa-sc-vport-scissor-0-tl+ 1)) 0 0)))
+      (setq x0 (max x0 0) y0 (max y0 0))
       (setf (gs scissor count) 1
-            (gs scissor 0 x) (ldb (byte 16 0) tl) (gs scissor 0 y) (ldb (byte 16 16) tl)
-            (gs scissor 0 width) (max 0 (- (ldb (byte 16 0) br) (ldb (byte 16 0) tl)))
-            (gs scissor 0 height) (max 0 (- (ldb (byte 16 16) br) (ldb (byte 16 16) tl)))))
+            (gs scissor 0 x) x0 (gs scissor 0 y) y0
+            (gs scissor 0 width) (max 0 (- x1 x0)) (gs scissor 0 height) (max 0 (- y1 y0))))
     ;; depth (DB_Z_INFO FORMAT [1:0]; DB_Z_WRITE_BASE >> 8; DB_DEPTH_SIZE PITCH_TILE_MAX [10:0], pitch / 8
     ;; - 1; DB_DEPTH_CONTROL STENCIL_ENABLE [0], Z_ENABLE [1], Z_WRITE_ENABLE [2], ZFUNC [6:4]) and
     ;; culling (PA_SU_SC_MODE_CNTL CULL_FRONT [0], CULL_BACK [1], FACE [2]: 1 clockwise front), as
     ;; sid.h and shadPS4's regs_depth.h, regs_primitive.h [SHADPS4]
     (let* ((zi (pm4-reg lvp +db-z-info+)) (dc (pm4-reg lvp +db-depth-control+))
-           (zbase (pm4-reg lvp +db-z-write-base+)) (zf (if (= zbase 0) 0 (gcn-depth-format (ldb (byte 2 0) zi))))
+           (st (ldb (byte 1 0) (pm4-reg lvp +db-stencil-info+)))
+           (zbase (pm4-reg lvp +db-z-write-base+)) (zf (if (= zbase 0) 0 (gcn-depth-format (ldb (byte 2 0) zi) st)))
            (sc (pm4-reg lvp +pa-su-sc-mode-cntl+)))
-      (declare (type u32 zi dc zbase zf sc))
-      (setf (gs depth-target format) zf (gs depth-target stencil-format) 0
+      (declare (type u32 zi dc st zbase zf sc))
+      (pm4-derive-stencil lvp (if (= zf 0) 0 st))
+      (setf (gs depth-target format) zf (gs depth-target stencil-format) (if (= st 1) zf 0)
             (gs depth-attachment address) (ash zbase 8)
             (gs depth-attachment pitch) (* 8 (+ 1 (ldb (byte 11 0) (pm4-reg lvp +db-depth-size+))))
             (gs depth-attachment layout) (gfx-code texture-layout linear)
             (gs depth test) (if (= zf 0) 0 (ldb (byte 1 1) dc))
             (gs depth write) (if (= zf 0) 0 (ldb (byte 1 2) dc))
             (gs depth compare) (gcn-compare (ldb (byte 3 4) dc))
-            (gs stencil test) 0                         ; stencil: TODO
             (gs raster cull-mode) (ldb (byte 2 0) sc)
             (gs raster front-face) (if (logbitp 2 sc) (gfx-code front-face clockwise)
                                        (gfx-code front-face counter-clockwise))))
@@ -158,7 +229,13 @@
            " mask " (hex (pm4-reg lvp +cb-target-mask+) 1)
            " vp " (dec (int-of (gs viewport 0 x))) " " (dec (int-of (gs viewport 0 y)))
            " " (dec (int-of (gs viewport 0 width))) " " (dec (int-of (gs viewport 0 height)))
-           " sc " (udec (gs scissor 0 width)) "x" (udec (gs scissor 0 height)))))
+           " sc " (udec (gs scissor 0 width)) "x" (udec (gs scissor 0 height)))
+      ;; the depth/stencil buffer: DB_Z_INFO, DB_STENCIL_INFO, DB_DEPTH_CONTROL, DB_RENDER_CONTROL, HTILE base
+      (unless (= (pm4-reg lvp +db-z-write-base+) 0)
+        (say 2 "pm4:   z " (hex (ash (pm4-reg lvp +db-z-write-base+) 8) 8) " info " (hex (pm4-reg lvp +db-z-info+) 8)
+             " stencil " (hex (pm4-reg lvp #xA011) 8) " control " (hex (pm4-reg lvp +db-depth-control+) 8)
+             " render " (hex (pm4-reg lvp #xA000) 1) " htile " (hex (ash (pm4-reg lvp #xA005) 8) 8)
+             " clear " (hex (pm4-reg lvp #xA00B) 8) " " (hex (pm4-reg lvp #xA00A) 1)))))
   nil)
 
 ;;; ---- images and samplers: a T# and an S# as texture unit U --------------------------------------------

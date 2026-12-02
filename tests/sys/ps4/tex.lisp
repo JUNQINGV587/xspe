@@ -80,6 +80,7 @@
   (ctx #xA318 (ash +rt+ -8)) (ctx #xA319 31) (ctx #xA31A (- (floor (* 256 128) 64) 1))
   (ctx #xA31C (ash #xA 2)) (ctx #xA08E #xF)
   (ctx #xA10F (f32-bits 128.0)) (ctx #xA110 (f32-bits 128.0))
+  (ctx #xA206 #x43F)                                    ; PA_CL_VTE_CNTL: viewport scales, offsets on
   (ctx #xA111 (f32-bits 64.0)) (ctx #xA112 (f32-bits 64.0))
   (ctx #xA113 (f32-bits 1.0)) (ctx #xA114 0)
   (ctx #xA00C 0) (ctx #xA00D (logior 256 (ash 128 16)))

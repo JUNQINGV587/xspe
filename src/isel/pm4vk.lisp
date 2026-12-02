@@ -199,14 +199,23 @@
         ;; DB_RENDER_CONTROL.DEPTH_CLEAR_ENABLE [0] with depth test and write on: the draw clears depth to
         ;; DB_DEPTH_CLEAR, as shadPS4 clears the attachment (vk_rasterizer.cpp, is_depth_clear) and draws
         ;; with depth writes off (UpdateDepthStencilState) [SHADPS4]
-        (setq dclear (if (and (logbitp 0 (pm4-reg lvp #xA000)) (/= (pr-pass-depth p) 0) (= (gfx-ref g depth test) 1)
-                              (= (gfx-ref g depth write) 1))
-                         1 0))
-        (when (= dclear 1)
-          (gfx-clear pg 2 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (pm4-reg lvp #xA00B)))) 0
-                     0 0 (pr-pass-width p) (pr-pass-height p))
-          (let ((gfx pg)) (vk-emit-clear a cb gfx))
-          (vka-reset a))
+        ;; DB_RENDER_CONTROL.STENCIL_CLEAR_ENABLE [1] likewise clears stencil to DB_STENCIL_CLEAR [7:0]. A depth
+        ;; buffer whose HTILE (DB_Z_INFO.TILE_SURFACE_ENABLE [29], DB_HTILE_DATA_BASE) was filled since its
+        ;; last draw is cleared to both (isa.pm4 pm4-meta-take: HTILE fast clears)
+        (let* ((rc (pm4-reg lvp #xA000)) (has-stencil (/= (gfx-ref g depth-target stencil-format) 0))
+               (fast (and (/= (pr-pass-depth p) 0) (logbitp 29 (pm4-reg lvp isa.pm4::+db-z-info+))
+                          (= (pm4-meta-take lvp (ash (pm4-reg lvp #xA005) 8)) 1)))
+               (aspects (logior (if (or fast (and (logbitp 0 rc) (/= (pr-pass-depth p) 0) (= (gfx-ref g depth test) 1)
+                                                  (= (gfx-ref g depth write) 1)))
+                                    2 0)
+                                (if (and has-stencil (/= (pr-pass-depth p) 0) (or fast (logbitp 1 rc))) 4 0))))
+          (declare (type u32 rc aspects))
+          (setq dclear (if (logbitp 1 aspects) 1 0))
+          (unless (= aspects 0)
+            (gfx-clear pg aspects 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (pm4-reg lvp #xA00B))))
+                       (ldb (byte 8 0) (pm4-reg lvp #xA00A)) 0 0 (pr-pass-width p) (pr-pass-height p))
+            (let ((gfx pg)) (vk-emit-clear a cb gfx))
+            (vka-reset a)))
         (present-copy-gfx pg g)
         ;; a topology Vulkan lacks (Liverpool's quad list, DI_PT_QUADLIST #x13) through the declared
         ;; rewrites (src/core/gfx.lisp defgfxrewrite): a list of the draw's vertices below
@@ -219,9 +228,11 @@
               (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
               (gfx-ref pg primitive restart) 0
               (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref g depth-target format))
-              (gfx-ref pg depth-target stencil-format) 0 (gfx-ref pg stencil test) 0)
+              (gfx-ref pg depth-target stencil-format) (present-surface-vk-format (gfx-ref g depth-target stencil-format)))
         (when (= (pr-pass-depth p) 0)
-          (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0))
+          (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0
+                (gfx-ref pg depth-target stencil-format) 0))
+        (when (= (gfx-ref pg depth-target stencil-format) 0) (setf (gfx-ref pg stencil test) 0))
         (when (= dclear 1) (setf (gfx-ref pg depth write) 0))
         (let ((pipeline (present-pipeline p pg)))
           (when (= pipeline 0) (return-from present-ps4-draw (ps4-skip p 5)))
@@ -239,8 +250,11 @@
         (vk-emit-depth a cb (gfx-ref pg depth test) (gfx-ref pg depth write) (gfx-ref g depth compare))
         ;; rectangles are not culled (shadPS4's liverpool_to_vk.cpp IsPrimitiveCulled: RectList)
         (vk-emit-raster a cb (if (= rect 1) 0 (gfx-ref g raster cull-mode)) (gfx-ref g raster front-face))
-        (vk-emit-stencil-reference a cb 3 0)
-        (vk-emit-blend-constants a cb 0.0 0.0 0.0 0.0)
+        (vk-emit-stencil-reference a cb 1 (gfx-ref g stencil-face 0 reference))
+        (vk-emit-stencil-reference a cb 2 (gfx-ref g stencil-face 1 reference))
+        ;; CB_BLEND_RED..ALPHA
+        (vk-emit-blend-constants a cb (bits-f32 (pm4-reg lvp #xA105)) (bits-f32 (pm4-reg lvp #xA106))
+                                 (bits-f32 (pm4-reg lvp #xA107)) (bits-f32 (pm4-reg lvp #xA108)))
         (cond
           ((= rect 1)
            ;; two triangles per rectangle; the vertex stage reads the indices itself (ps4-data)

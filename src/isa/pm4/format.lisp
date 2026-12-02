@@ -107,7 +107,18 @@
         ((= number 6) (gcn-texture-format format 0))
         (t (gcn-texture-format format number))))
 
-(defun gcn-depth-format (z)
-  "DB_Z_INFO's FORMAT (1 Z_16, 3 Z_32_FLOAT) as a core format code, 0 for none"
-  (declare (type u32 z))
-  (case z (1 (texfmt-code gcn-z16)) (3 (texfmt-code gcn-z32-float)) (otherwise 0)))
+;; a depth buffer with a stencil buffer (DB_STENCIL_INFO FORMAT STENCIL_8): two surfaces in memory, one
+;; depth/stencil image on the host (its stencil the s field, which the channels do not read: the plan
+;; prefers a host format with stencil, isa/vk/format.lisp's :depth use)
+(deftexfmt gcn-z16-s8 (:code #x1401B :usage (:depth) :channels (d 0 0 1) :props (:endian :little))
+  (16 (d 16 unorm)) (8 (s 8 uint)))
+(deftexfmt gcn-z32-float-s8 (:code #x1401C :usage (:depth) :channels (d 0 0 1) :props (:endian :little))
+  (32 (d 32 sfloat)) (8 (s 8 uint)))
+
+(defun gcn-depth-format (z &optional (s 0))
+  "DB_Z_INFO's FORMAT (1 Z_16, 3 Z_32_FLOAT) and DB_STENCIL_INFO's (1 STENCIL_8) as a core format code,
+   0 for none"
+  (declare (type u32 z s))
+  (if (= s 1)
+      (case z (1 (texfmt-code gcn-z16-s8)) (3 (texfmt-code gcn-z32-float-s8)) (otherwise 0))
+      (case z (1 (texfmt-code gcn-z16)) (3 (texfmt-code gcn-z32-float)) (otherwise 0))))

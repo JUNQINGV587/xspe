@@ -52,6 +52,11 @@
   (draw-first 0 :type u32)               ; its first index (DRAW_INDEX_OFFSET_2's offset)
   (dispatch-x 0 :type u32) (dispatch-y 0 :type u32) (dispatch-z 0 :type u32)
   (indirect-base 0 :type u64)            ; SET_BASE's (base index 1): DISPATCH_INDIRECT's arguments
+  ;; metadata surfaces (a depth buffer's HTILE) cleared: the addresses a DMA_DATA fill or a compute
+  ;; program's buffer store wrote last (pm4-meta-cleared), taken by the next draw whose HTILE is there
+  (meta (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (8)))
+  (meta-next 0 :type u8)
   ;; interrupts not yet taken
   (irq 0 :type u32)
   ;; the GPU's clock (EOP timestamps): the machine sets it before a submission
@@ -72,17 +77,78 @@
 
 (defmacro pm4-reg (lvp r) `(aref (lvp-regs ,lvp) ,r))
 
-(defun pm4-clear-state (lvp)
-  "CLEAR_STATE: the context registers back to their reset values (0)"
-  (declare (type lvp lvp))
-  (let ((r (lvp-regs lvp)))
-    (loop for i from +reg-context+ below (+ +reg-context+ 1024) do (setf (aref r i) 0)))
+;;; The context registers' clear state: what CLEAR_STATE loads (and the power-on state here). Not all
+;;; zero: the scissors' bottom right corners are 16384 (#x40004000), their WINDOW_OFFSET_DISABLE set,
+;;; the viewports' depth range [0, 1], the masks all ones. The values of Sea Islands' clear state as
+;;; AMD's clearstate_ci.h (Linux amdgpu, MIT) gives them, from #xA080 on, and shadPS4's
+;;; src/video_core/amdgpu/regs.cpp (Regs::SetDefaults, REG_ARRAY_DEFAULT) restates them [SHADPS4].
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *pm4-clear-state-a080*
+    '(#x00000000 #x80000000 #x40004000 #xdeadbeef #x00000000 #x40004000 #x00000000
+      #x40004000 #x00000000 #x40004000 #x00000000 #x40004000 #xaa99aaaa #x00000000
+      #xdeadbeef #xdeadbeef #x80000000 #x40004000 #x00000000 #x00000000 #x80000000
+      #x40004000 #x80000000 #x40004000 #x80000000 #x40004000 #x80000000 #x40004000
+      #x80000000 #x40004000 #x80000000 #x40004000 #x80000000 #x40004000 #x80000000
+      #x40004000 #x80000000 #x40004000 #x80000000 #x40004000 #x80000000 #x40004000
+      #x80000000 #x40004000 #x80000000 #x40004000 #x80000000 #x40004000 #x80000000
+      #x40004000 #x80000000 #x40004000 #x00000000 #x3f800000 #x00000000 #x3f800000
+      #x00000000 #x3f800000 #x00000000 #x3f800000 #x00000000 #x3f800000 #x00000000
+      #x3f800000 #x00000000 #x3f800000 #x00000000 #x3f800000 #x00000000 #x3f800000
+      #x00000000 #x3f800000 #x00000000 #x3f800000 #x00000000 #x3f800000 #x00000000
+      #x3f800000 #x00000000 #x3f800000 #x00000000 #x3f800000 #x00000000 #x3f800000
+      #x2a00161a))
+  ;; single registers (context offsets)
+  (defparameter *pm4-clear-state-singles*
+    '((#x000d #x40004000) (#x0083 #x0000ffff) (#x008e #xffffffff) (#x008f #xffffffff) (#x01b6 #x00000002)
+      (#x0204 #x00090000) (#x0205 #x00000004) (#x0295 #x00000100) (#x0296 #x00000080) (#x0297 #x00000002)
+      (#x02aa #x000000ff) (#x02f7 #x00001000) (#x02f9 #x00000005) (#x02fa #x3f800000) (#x02fb #x3f800000)
+      (#x02fc #x3f800000) (#x02fd #x3f800000) (#x030e #xffffffff) (#x030f #xffffffff) (#x0316 #x0000000e)
+      (#x0317 #x00000010))))
+
+(defmacro define-pm4-clear-state ()
+  `(defun pm4-clear-state (lvp)
+     "CLEAR_STATE: the context registers back to their clear state (above)"
+     (declare (type lvp lvp))
+     (let ((r (lvp-regs lvp)))
+       (loop for i from +reg-context+ below (+ +reg-context+ 1024) do (setf (aref r i) 0))
+       ,@(loop for v in *pm4-clear-state-a080* for i from #xA080
+               collect `(setf (aref r ,i) ,v))
+       ,@(mapcar (lambda (s) `(setf (aref r ,(+ #xA000 (first s))) ,(second s))) *pm4-clear-state-singles*))
+     nil))
+(define-pm4-clear-state)
+
+;;; HTILE fast clears. A depth buffer with an HTILE (DB_Z_INFO.TILE_SURFACE_ENABLE) is cleared by
+;;; writing its HTILE words (zmask 0: the tile holds the clear value DB_DEPTH_CLEAR), by a DMA_DATA
+;;; fill or a compute program; the depth image is not written. As shadPS4 does (texture_cache.h
+;;; IsMetaCleared/TouchMeta/ClearMeta, vk_rasterizer.cpp FillBuffer and IsMetaUpdate [SHADPS4]), a fill or
+;;; a buffer store to an address is taken to clear the metadata surface there, and the next draw with
+;;; that surface as its HTILE clears its depth (and stencil) attachment to the clear values first.
+
+(defun pm4-meta-cleared (lvp address)
+  "the memory at ADDRESS was filled (it may be an HTILE: its surface cleared)"
+  (declare (type lvp lvp) (type u64 address))
+  (let ((m (lvp-meta lvp)))
+    (dotimes (i 8)
+      (when (= (aref m i) address) (return-from pm4-meta-cleared nil)))
+    (setf (aref m (lvp-meta-next lvp)) address (lvp-meta-next lvp) (mod (+ (lvp-meta-next lvp) 1) 8)))
   nil)
+
+(defun pm4-meta-take (lvp address)
+  "1 when the surface whose metadata is at ADDRESS was cleared since its last draw (forgotten now), else 0"
+  (declare (type lvp lvp) (type u64 address))
+  (let ((m (lvp-meta lvp)))
+    (unless (= address 0)
+      (dotimes (i 8)
+        (when (= (aref m i) address)
+          (setf (aref m i) 0)
+          (return-from pm4-meta-take 1)))))
+  0)
 
 (defun pm4-reset (lvp)
   (declare (type lvp lvp))
   (let ((r (lvp-regs lvp)))
     (dotimes (i 65536) (setf (aref r i) 0)))
+  (pm4-clear-state lvp)
   (setf (lvp-status lvp) +lvp-ok+ (lvp-ib-depth lvp) 0 (lvp-index-base lvp) 0 (lvp-index-size lvp) 0
         (lvp-index-type lvp) 0 (lvp-instances lvp) 1 (lvp-irq lvp) 0)
   nil)

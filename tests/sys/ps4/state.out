@@ -1,0 +1,50 @@
+submit 0
+draws 1
+skips 0
+why 0
+failed op 0
+shown 1
+omod (0.125 1 1 0) (100,50) 20FFFF00
+submit 0
+draws 2
+skips 0
+why 0
+failed op 0
+shown 2
+block (0,0) at (8,4) 000000FF
+block (1,7) at (24,60) 107100FF
+block (7,0) at (120,4) 7300FFFF
+block (8,8) at (136,68) 848200FF
+block (12,13) at (200,108) C6D3FFFF
+block (15,15) at (250,126) F7F300FF
+submit 0
+draws 5
+skips 0
+why 0
+failed op 0
+shown 3
+white (40,20) FFFFFFFF
+white (94,46) FFFFFFFF
+black (20,20) 000000FF
+black (100,40) 000000FF
+black (40,50) 000000FF
+yellow (170,80) FFFF00FF
+black (150,80) 000000FF
+submit 0
+draws 8
+skips 0
+why 0
+failed op 0
+shown 4
+red, stencil 1 (60,60) FF0000FF
+black, stencil 0 (200,60) 000000FF
+submit 0
+draws 11
+skips 0
+why 0
+failed op 0
+shown 5
+green, z failed (200,30) 00FF00FF
+green (60,30) 00FF00FF
+blue, fast cleared (60,100) 0000FFFF
+blue, fast cleared (200,100) 0000FFFF

@@ -93,6 +93,7 @@
   (ctx #xA31C (ash #xA 2))                              ; CB_COLOR0_INFO: FORMAT 8_8_8_8
   (ctx #xA08E #xF)                                      ; CB_TARGET_MASK
   (ctx #xA10F (f32-bits 128.0)) (ctx #xA110 (f32-bits 128.0))   ; PA_CL_VPORT_XSCALE, XOFFSET
+  (ctx #xA206 #x43F)                                            ; PA_CL_VTE_CNTL: scales and offsets on
   (ctx #xA111 (f32-bits 64.0)) (ctx #xA112 (f32-bits 64.0))     ; YSCALE, YOFFSET
   (ctx #xA113 (f32-bits 1.0)) (ctx #xA114 0)                    ; ZSCALE, ZOFFSET
   (ctx #xA00C 0) (ctx #xA00D (logior 256 (ash 128 16))) ; PA_SC_SCREEN_SCISSOR_TL, BR

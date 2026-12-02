@@ -43,6 +43,14 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
     set_tests_properties(ps4_rect PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # compute: workgroup ids, image_store, the image sampled after; LDS, s_barrier, buffer stores read back
     # from guest memory, image_load under EXEC, DISPATCH_INDIRECT (cs.lisp)
+    # state: VOP3 OMOD/clamp, a tiled (Thin1DThin) BC1 texture, the window offset and scissors, stencil,
+    # HTILE fast clears (state.lisp)
+    add_test(NAME ps4_state
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${ps4_inputs};${ps4_t}/state.lisp"
+            -DEXPECTED=${ps4_t}/state.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/state -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
+    set_tests_properties(ps4_state PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     add_test(NAME ps4_cs
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}

@@ -61,6 +61,7 @@
 (defconstant +pa-su-sc-mode-cntl+ #xA205)
 (defconstant +pa-cl-vte-cntl+ #xA206)
 (defconstant +pa-cl-vs-out-cntl+ #xA207)
+(defconstant +pa-sc-mode-cntl-0+ #xA292)
 (defconstant +vgt-shader-stages-en+ #xA2D5)
 (defconstant +cb-color0-base+ #xA318)                ; 8 targets of 15 registers:
 (defconstant +cb-color-stride+ 15)                   ;  base pitch slice view info attrib - cmask

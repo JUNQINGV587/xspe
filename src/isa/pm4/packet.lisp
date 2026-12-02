@@ -183,6 +183,8 @@
          (count (ldb (byte 21 0) (arg 5))) (to (addr64 (arg 3) (arg 4))))
     (when (or (= dst 0) (= dst 3))
       (cond ((= src 2)
+             (say 2 "pm4: fill " (hex to 8) " bytes " (udec count) " with " (hex (arg 1) 8))
+             (pm4-meta-cleared lvp to)
              (loop for i from 0 below (floor count 4) do (gpu-write (wrap 32 (+ to (* 4 i))) (arg 1) 4)))
             ((or (= src 0) (= src 3))
              (guest-move to (addr64 (arg 1) (arg 2)) count))))))
