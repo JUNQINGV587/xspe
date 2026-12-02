@@ -33,6 +33,7 @@
           (when (= r 0) (orbis-start))
           r))))
 
+(defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
 (defun machine-insns () *cpu-insns*)
 (defun machine-frames () *dsp-flips*)
 
