@@ -242,8 +242,10 @@
 
 ;; AH..BH (bits 15-8 of RAX..RBX) run as the byte registers of the same numbers (SPL..DIL, the low
 ;; bytes of RSP..RDI): before the instruction, register N's low byte holds bits 15-8 of register
-;; N - 4; after it, a changed byte goes back there and register N is as it was. An instruction that
-;; names register N otherwise too (MOVZX ESP, AH) can't run so: X86-HI-CLASH
+;; N - 4; after it, a byte changed from that (ORIG) goes back there and register N is as it was.
+;; ORIG is the byte before the instruction, not register N - 4's after it: MOVZX EAX, AH writes EAX
+;; itself. An instruction that names register N otherwise too (MOVZX ESP, AH) can't run so:
+;; X86-HI-CLASH
 (defun x86-hi-clash-p (hi r m memp)
   (declare (type u8 hi r m memp))
   (or (and (= hi 2) (= r m)) (and (= hi 1) (= memp 0) (= r m))))
@@ -253,11 +255,11 @@
   (setf (aref (x86-gprs cpu) n) (dpb (ldb (byte 8 8) (aref (x86-gprs cpu) (- n 4))) (byte 8 0) (aref (x86-gprs cpu) n)))
   nil)
 
-(defun x86-hi-out (cpu n saved)
-  (declare (type x86 cpu) (type u8 n) (type u64 saved))
+(defun x86-hi-out (cpu n saved orig)
+  (declare (type x86 cpu) (type u8 n) (type u64 saved) (type u8 orig))
   (let ((b (ldb (byte 8 0) (aref (x86-gprs cpu) n))))
     (setf (aref (x86-gprs cpu) n) saved)
-    (unless (= b (ldb (byte 8 8) (aref (x86-gprs cpu) (- n 4))))
+    (unless (= b orig)
       (setf (aref (x86-gprs cpu) (- n 4)) (dpb b (byte 8 8) (aref (x86-gprs cpu) (- n 4))))))
   nil)
 
@@ -460,8 +462,10 @@
            (setf (x86-nrip cpu) (wrap 64 (+ pc (aref *xc-len* i))) (x86-fault cpu) 0)
            (let* ((memp (aref *xc-mem* i)) (ea (if (= memp 1) (x86-ea cpu i) 0)) (e (aref *x86-enc* form))
                   (ok t) (hi (aref *xc-hi* i)) (r (aref *xc-reg* i)) (m (aref *xc-rm* i))
-                  (sr (aref (x86-gprs cpu) r)) (sm (aref (x86-gprs cpu) m)))
-             (declare (type u8 hi r m) (type u64 sr sm))
+                  (sr (aref (x86-gprs cpu) r)) (sm (aref (x86-gprs cpu) m))
+                  (hr (ldb (byte 8 8) (aref (x86-gprs cpu) (logand (- r 4) 15))))
+                  (hm (ldb (byte 8 8) (aref (x86-gprs cpu) (logand (- m 4) 15)))))
+             (declare (type u8 hi r m hr hm) (type u64 sr sm))
              (when (logbitp 0 hi) (x86-hi-in cpu r))
              (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (x86-hi-in cpu m))
              (if (and (/= (aref *xc-rep* i) 0) (x86-string-opc-p e))
@@ -475,8 +479,8 @@
                             (return)))
                  (setq ok (x86-execute cpu form (aref *xc-reg* i) (aref *xc-rm* i) (aref *xc-vvvv* i)
                                        memp ea (aref *xc-imm* i))))
-             (when (logbitp 0 hi) (x86-hi-out cpu r sr))
-             (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (x86-hi-out cpu m sm))
+             (when (logbitp 0 hi) (x86-hi-out cpu r sr hr))
+             (when (and (logbitp 1 hi) (or (not (logbitp 0 hi)) (/= m r))) (x86-hi-out cpu m sm hm))
              (cond ((not ok) +x86-unread+)
                    ((/= (x86-fault cpu) 0) +x86-fault+)
                    (t (setf (x86-rip cpu) (x86-nrip cpu)) +x86-ok+)))))))
