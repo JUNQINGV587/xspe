@@ -1313,62 +1313,118 @@
 (defx86 pmovsxbw.xmm.xmm/m64 "66 0F 38 20 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "PMOVSXBW xmm1, xmm2/m64") (:page "PMOVSX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_WORD"))
+  (let ((temp 0))
+    (setq temp (dpb (sext 8 (wrap 8 src)) (byte 16 0) temp))
+    (setq temp (dpb (sext 8 (bit-field src 8 8)) (byte 16 16) temp))
+    (setq temp (dpb (sext 8 (bit-field src 16 8)) (byte 16 32) temp))
+    (setq temp (dpb (sext 8 (bit-field src 24 8)) (byte 16 48) temp))
+    (setq temp (dpb (sext 8 (bit-field src 32 8)) (byte 16 64) temp))
+    (setq temp (dpb (sext 8 (bit-field src 40 8)) (byte 16 80) temp))
+    (setq temp (dpb (sext 8 (bit-field src 48 8)) (byte 16 96) temp))
+    (setq temp (dpb (sext 8 (bit-field src 56 8)) (byte 16 112) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovsxbd.xmm.xmm/m32 "66 0F 38 21 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "PMOVSXBD xmm1, xmm2/m32") (:page "PMOVSX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_DWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (sext 8 (wrap 8 src)) (byte 32 0) temp))
+    (setq temp (dpb (sext 8 (bit-field src 8 8)) (byte 32 32) temp))
+    (setq temp (dpb (sext 8 (bit-field src 16 8)) (byte 32 64) temp))
+    (setq temp (dpb (sext 8 (bit-field src 24 8)) (byte 32 96) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovsxbq.xmm.xmm/m16 "66 0F 38 22 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 16))
   (:asm "PMOVSXBQ xmm1, xmm2/m16") (:page "PMOVSX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Sign_Extend_BYTE_to_QWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (sext 8 (wrap 8 src)) (byte 64 0) temp))
+    (setq temp (dpb (sext 8 (bit-field src 8 8)) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovsxwd.xmm.xmm/m64 "66 0F 38 23/r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "PMOVSXWD xmm1, xmm2/m64") (:page "PMOVSX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Sign_Extend_WORD_to_DWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (sext 16 (wrap 16 src)) (byte 32 0) temp))
+    (setq temp (dpb (sext 16 (bit-field src 16 16)) (byte 32 32) temp))
+    (setq temp (dpb (sext 16 (bit-field src 32 16)) (byte 32 64) temp))
+    (setq temp (dpb (sext 16 (bit-field src 48 16)) (byte 32 96) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovsxwq.xmm.xmm/m32 "66 0F 38 24 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "PMOVSXWQ xmm1, xmm2/m32") (:page "PMOVSX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Sign_Extend_WORD_to_QWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (sext 16 (wrap 16 src)) (byte 64 0) temp))
+    (setq temp (dpb (sext 16 (bit-field src 16 16)) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovsxdq.xmm.xmm/m64 "66 0F 38 25 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "PMOVSXDQ xmm1, xmm2/m64") (:page "PMOVSX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Sign_Extend_DWORD_to_QWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (sext 32 (wrap 32 src)) (byte 64 0) temp))
+    (setq temp (dpb (sext 32 (bit-field src 32 32)) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovzxbw.xmm.xmm/m64 "66 0F 38 30 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "PMOVZXBW xmm1, xmm2/m64") (:page "PMOVZX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_WORD"))
+  (let ((temp 0))
+    (setq temp (dpb (wrap 8 src) (byte 16 0) temp))
+    (setq temp (dpb (bit-field src 8 8) (byte 16 16) temp))
+    (setq temp (dpb (bit-field src 16 8) (byte 16 32) temp))
+    (setq temp (dpb (bit-field src 24 8) (byte 16 48) temp))
+    (setq temp (dpb (bit-field src 32 8) (byte 16 64) temp))
+    (setq temp (dpb (bit-field src 40 8) (byte 16 80) temp))
+    (setq temp (dpb (bit-field src 48 8) (byte 16 96) temp))
+    (setq temp (dpb (bit-field src 56 8) (byte 16 112) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovzxbd.xmm.xmm/m32 "66 0F 38 31 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "PMOVZXBD xmm1, xmm2/m32") (:page "PMOVZX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_DWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (wrap 8 src) (byte 32 0) temp))
+    (setq temp (dpb (bit-field src 8 8) (byte 32 32) temp))
+    (setq temp (dpb (bit-field src 16 8) (byte 32 64) temp))
+    (setq temp (dpb (bit-field src 24 8) (byte 32 96) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovzxbq.xmm.xmm/m16 "66 0F 38 32 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 16))
   (:asm "PMOVZXBQ xmm1, xmm2/m16") (:page "PMOVZX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Zero_Extend_BYTE_to_QWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (wrap 8 src) (byte 64 0) temp))
+    (setq temp (dpb (bit-field src 8 8) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovzxwd.xmm.xmm/m64 "66 0F 38 33 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "PMOVZXWD xmm1, xmm2/m64") (:page "PMOVZX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Zero_Extend_WORD_to_DWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (wrap 16 src) (byte 32 0) temp))
+    (setq temp (dpb (bit-field src 16 16) (byte 32 32) temp))
+    (setq temp (dpb (bit-field src 32 16) (byte 32 64) temp))
+    (setq temp (dpb (bit-field src 48 16) (byte 32 96) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovzxwq.xmm.xmm/m32 "66 0F 38 34 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "PMOVZXWQ xmm1, xmm2/m32") (:page "PMOVZX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Zero_Extend_WORD_to_QWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (wrap 16 src) (byte 64 0) temp))
+    (setq temp (dpb (bit-field src 16 16) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmovzxdq.xmm.xmm/m64 "66 0F 38 35 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 64))
   (:asm "PMOVZXDQ xmm1, xmm2/m64") (:page "PMOVZX") (:vlen 128) (:cpuid :sse4-1)
-  (:unread "a statement: Packed_Zero_Extend_DWORD_to_QWORD"))
+  (let ((temp 0))
+    (setq temp (dpb (wrap 32 src) (byte 64 0) temp))
+    (setq temp (dpb (bit-field src 32 32) (byte 64 64) temp))
+    (setq dest (dpb temp (byte 128 0) dest))))
 
 (defx86 pmuldq.xmm.xmm/m128 "66 0F 38 28 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -2214,4 +2270,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 200 with semantics, 79 unread
+;;; 279 forms: 212 with semantics, 67 unread
