@@ -1,0 +1,144 @@
+# PUNPCKLBW/PUNPCKLWD/PUNPCKLDQ/PUNPCKLQDQ—Unpack Low Data -- override
+# Erratum L-58: the Operation defines its procedures as 'INTERLEAVE_BYTES (SRC1, SRC2)' followed by
+# assignments to DEST (the value they return) and calls them in expressions ('DEST[127:0] := INTERLEAVE_BYTES(DEST,
+# SRC)'); (pdftotext) a definition runs into the MMX forms' section before it. Here each xmm and ymm form's section
+# as the procedures' assignments, the low half of each 128-bit lane of the two sources interleaved, element by
+# element (the first source's element first), under 'FORM <its Lisp name>'; the legacy forms through a
+# temporary (DEST is a source); the MMX forms aren't read.
+@operation
+FORM punpcklbw.xmm.xmm/m128
+TEMP[7:0] := DEST[7:0];
+TEMP[15:8] := SRC[7:0];
+TEMP[23:16] := DEST[15:8];
+TEMP[31:24] := SRC[15:8];
+TEMP[39:32] := DEST[23:16];
+TEMP[47:40] := SRC[23:16];
+TEMP[55:48] := DEST[31:24];
+TEMP[63:56] := SRC[31:24];
+TEMP[71:64] := DEST[39:32];
+TEMP[79:72] := SRC[39:32];
+TEMP[87:80] := DEST[47:40];
+TEMP[95:88] := SRC[47:40];
+TEMP[103:96] := DEST[55:48];
+TEMP[111:104] := SRC[55:48];
+TEMP[119:112] := DEST[63:56];
+TEMP[127:120] := SRC[63:56];
+DEST[127:0] := TEMP[127:0];
+FORM vpunpcklbw.xmm.xmm.xmm/m128
+DEST[7:0] := SRC1[7:0];
+DEST[15:8] := SRC2[7:0];
+DEST[23:16] := SRC1[15:8];
+DEST[31:24] := SRC2[15:8];
+DEST[39:32] := SRC1[23:16];
+DEST[47:40] := SRC2[23:16];
+DEST[55:48] := SRC1[31:24];
+DEST[63:56] := SRC2[31:24];
+DEST[71:64] := SRC1[39:32];
+DEST[79:72] := SRC2[39:32];
+DEST[87:80] := SRC1[47:40];
+DEST[95:88] := SRC2[47:40];
+DEST[103:96] := SRC1[55:48];
+DEST[111:104] := SRC2[55:48];
+DEST[119:112] := SRC1[63:56];
+DEST[127:120] := SRC2[63:56];
+FORM vpunpcklbw.ymm.ymm.ymm/m256
+DEST[7:0] := SRC1[7:0];
+DEST[15:8] := SRC2[7:0];
+DEST[23:16] := SRC1[15:8];
+DEST[31:24] := SRC2[15:8];
+DEST[39:32] := SRC1[23:16];
+DEST[47:40] := SRC2[23:16];
+DEST[55:48] := SRC1[31:24];
+DEST[63:56] := SRC2[31:24];
+DEST[71:64] := SRC1[39:32];
+DEST[79:72] := SRC2[39:32];
+DEST[87:80] := SRC1[47:40];
+DEST[95:88] := SRC2[47:40];
+DEST[103:96] := SRC1[55:48];
+DEST[111:104] := SRC2[55:48];
+DEST[119:112] := SRC1[63:56];
+DEST[127:120] := SRC2[63:56];
+DEST[135:128] := SRC1[135:128];
+DEST[143:136] := SRC2[135:128];
+DEST[151:144] := SRC1[143:136];
+DEST[159:152] := SRC2[143:136];
+DEST[167:160] := SRC1[151:144];
+DEST[175:168] := SRC2[151:144];
+DEST[183:176] := SRC1[159:152];
+DEST[191:184] := SRC2[159:152];
+DEST[199:192] := SRC1[167:160];
+DEST[207:200] := SRC2[167:160];
+DEST[215:208] := SRC1[175:168];
+DEST[223:216] := SRC2[175:168];
+DEST[231:224] := SRC1[183:176];
+DEST[239:232] := SRC2[183:176];
+DEST[247:240] := SRC1[191:184];
+DEST[255:248] := SRC2[191:184];
+FORM punpcklwd.xmm.xmm/m128
+TEMP[15:0] := DEST[15:0];
+TEMP[31:16] := SRC[15:0];
+TEMP[47:32] := DEST[31:16];
+TEMP[63:48] := SRC[31:16];
+TEMP[79:64] := DEST[47:32];
+TEMP[95:80] := SRC[47:32];
+TEMP[111:96] := DEST[63:48];
+TEMP[127:112] := SRC[63:48];
+DEST[127:0] := TEMP[127:0];
+FORM vpunpcklwd.xmm.xmm.xmm/m128
+DEST[15:0] := SRC1[15:0];
+DEST[31:16] := SRC2[15:0];
+DEST[47:32] := SRC1[31:16];
+DEST[63:48] := SRC2[31:16];
+DEST[79:64] := SRC1[47:32];
+DEST[95:80] := SRC2[47:32];
+DEST[111:96] := SRC1[63:48];
+DEST[127:112] := SRC2[63:48];
+FORM vpunpcklwd.ymm.ymm.ymm/m256
+DEST[15:0] := SRC1[15:0];
+DEST[31:16] := SRC2[15:0];
+DEST[47:32] := SRC1[31:16];
+DEST[63:48] := SRC2[31:16];
+DEST[79:64] := SRC1[47:32];
+DEST[95:80] := SRC2[47:32];
+DEST[111:96] := SRC1[63:48];
+DEST[127:112] := SRC2[63:48];
+DEST[143:128] := SRC1[143:128];
+DEST[159:144] := SRC2[143:128];
+DEST[175:160] := SRC1[159:144];
+DEST[191:176] := SRC2[159:144];
+DEST[207:192] := SRC1[175:160];
+DEST[223:208] := SRC2[175:160];
+DEST[239:224] := SRC1[191:176];
+DEST[255:240] := SRC2[191:176];
+FORM punpckldq.xmm.xmm/m128
+TEMP[31:0] := DEST[31:0];
+TEMP[63:32] := SRC[31:0];
+TEMP[95:64] := DEST[63:32];
+TEMP[127:96] := SRC[63:32];
+DEST[127:0] := TEMP[127:0];
+FORM vpunpckldq.xmm.xmm.xmm/m128
+DEST[31:0] := SRC1[31:0];
+DEST[63:32] := SRC2[31:0];
+DEST[95:64] := SRC1[63:32];
+DEST[127:96] := SRC2[63:32];
+FORM vpunpckldq.ymm.ymm.ymm/m256
+DEST[31:0] := SRC1[31:0];
+DEST[63:32] := SRC2[31:0];
+DEST[95:64] := SRC1[63:32];
+DEST[127:96] := SRC2[63:32];
+DEST[159:128] := SRC1[159:128];
+DEST[191:160] := SRC2[159:128];
+DEST[223:192] := SRC1[191:160];
+DEST[255:224] := SRC2[191:160];
+FORM punpcklqdq.xmm.xmm/m128
+TEMP[63:0] := DEST[63:0];
+TEMP[127:64] := SRC[63:0];
+DEST[127:0] := TEMP[127:0];
+FORM vpunpcklqdq.xmm.xmm.xmm/m128
+DEST[63:0] := SRC1[63:0];
+DEST[127:64] := SRC2[63:0];
+FORM vpunpcklqdq.ymm.ymm.ymm/m256
+DEST[63:0] := SRC1[63:0];
+DEST[127:64] := SRC2[63:0];
+DEST[191:128] := SRC1[191:128];
+DEST[255:192] := SRC2[191:128];

@@ -248,6 +248,7 @@ L-*n* found here.
 | L-55 | BLENDPD, BLENDPS, BLENDVPD, BLENDVPS | `ELSE DEST [63:0] := SRC[63:0] FI`: a statement and FI on one line, no semicolon | the statement ended there | `code.c` |
 | L-56 | PMOVZX | VPMOVZXDQ xmm's `VEX.128.66.0F 38.WIG 35 /r`: a space in the map | `0F38` | `forms.c`, `PMOVZX.sdm` |
 | L-57 | CVTDQ2PS, ROUNDPS | (pdftotext) the VEX rows lost with the legacy one (S-8) | VCVTDQ2PS, VROUNDPS xmm and ymm rows | `CVTDQ2PS.sdm`, `ROUNDPS.sdm` |
+| L-58 | PUNPCKH*, PUNPCKL* | procedures `INTERLEAVE_BYTES (SRC1, SRC2)` whose assignments to DEST are their value, called in expressions; (pdftotext) a definition run into the MMX section | each form's interleave written out | the two `.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
