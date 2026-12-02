@@ -30,7 +30,6 @@
     (vaesimc.xmm.xmm/m128 "the function InvMixColumns")
     (aeskeygenassist.xmm.xmm/m128.imm8 "the name X3")
     (vaeskeygenassist.xmm.xmm/m128.imm8 "the name X3")
-    (vblendps.ymm.ymm.ymm/m256.imm8 "a condition in words: SRC2 [ 255 : 224 ] FI .")
     (cldemote.m8 "a statement: Cache_Line_Demote")
     (m "a statement: Flush_Cache_Line")
     (m~2 "a statement: Flush_Cache_Line_Optimized")

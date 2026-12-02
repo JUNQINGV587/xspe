@@ -224,7 +224,7 @@ L-*n* found here.
 | L-31 | PUSHF | its first test holds in 64-bit mode, so the 64-bit push is never reached | the 64-bit part | `PUSHF_PUSHFD_PUSHFQ.sdm` |
 | L-32 | POPF | THEN-less IFs, prose bit rules | the 64-bit pop at CPL 3 | `POPF_POPFD_POPFQ.sdm` |
 | L-33 | PSHUFB | `shufbyte & 80H = 80H` | `&` binds closer than `=` | `code.c` |
-| L-34 | many VEX.256 sections | a statement ended by a period (`... + SRC2[255:224].`, VADDPS), a line of only a period (VADDPD, VSQRTPD), `ESAC.` (VEXTRACTF128) | no period | `code.c` |
+| L-34 | many VEX.256 sections | a statement ended by a period (`... + SRC2[255:224].`, VADDPS), a line of only a period (VADDPD, VSQRTPD), `ESAC.` (VEXTRACTF128), `FI.` (VBLENDPS) | no period | `code.c` |
 | L-35 | VMOVUPS, VMOVAPS, VMOVUPD, VMOVAPD | two VEX.256 sections, `Load - and Register Copy` and `Store-Form` | the store's destination is the r/m operand | `lisp.c` |
 | L-36 | MOVHPD, MOVHPS | the legacy store's section headed `VMOVHPD (Store)` | the legacy form's too (it took the load's: the wrong half) | `lisp.c` |
 | L-37 | VINSERTF128, PMULLW, PMULHW, PALIGNR | `TEMP[255:0] := ...`, `TEMP0[31:0] := ...`: temporaries of no declared width set a slice at a time | a variable as wide as its slices | `lisp.c` |

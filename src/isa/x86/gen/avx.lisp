@@ -256,7 +256,30 @@
 (defx86 vblendps.ymm.ymm.ymm/m256.imm8 "VEX.256.66.0F3A.WIG 0C /r ib"
   ((dest :reg vec 256 :w) (src1 :vvvv vec 256 :r) (src2 :rm vec 256 :r :mem 256) (src3 :imm imm 8 :r))
   (:asm "VBLENDPS ymm1, ymm2, ymm3/m256, imm8") (:page "BLENDPS") (:vlen 256) (:cpuid :avx)
-  (:unread "a condition in words: SRC2 [ 255 : 224 ] FI ."))
+  (if (= (bit-at src3 0) 0)
+      (setq dest (dpb (wrap 32 src1) (byte 32 0) dest))
+      (setq dest (dpb (wrap 32 src2) (byte 32 0) dest)))
+  (if (= (bit-at src3 1) 0)
+      (setq dest (dpb (bit-field src1 32 32) (byte 32 32) dest))
+      (setq dest (dpb (bit-field src2 32 32) (byte 32 32) dest)))
+  (if (= (bit-at src3 2) 0)
+      (setq dest (dpb (bit-field src1 64 32) (byte 32 64) dest))
+      (setq dest (dpb (bit-field src2 64 32) (byte 32 64) dest)))
+  (if (= (bit-at src3 3) 0)
+      (setq dest (dpb (bit-field src1 96 32) (byte 32 96) dest))
+      (setq dest (dpb (bit-field src2 96 32) (byte 32 96) dest)))
+  (if (= (bit-at src3 4) 0)
+      (setq dest (dpb (bit-field src1 128 32) (byte 32 128) dest))
+      (setq dest (dpb (bit-field src2 128 32) (byte 32 128) dest)))
+  (if (= (bit-at src3 5) 0)
+      (setq dest (dpb (bit-field src1 160 32) (byte 32 160) dest))
+      (setq dest (dpb (bit-field src2 160 32) (byte 32 160) dest)))
+  (if (= (bit-at src3 6) 0)
+      (setq dest (dpb (bit-field src1 192 32) (byte 32 192) dest))
+      (setq dest (dpb (bit-field src2 192 32) (byte 32 192) dest)))
+  (if (= (bit-at src3 7) 0)
+      (setq dest (dpb (bit-field src1 224 32) (byte 32 224) dest))
+      (setq dest (dpb (bit-field src2 224 32) (byte 32 224) dest))))
 
 (defx86 vblendvpd.xmm.xmm.xmm/m128.xmm "VEX.128.66.0F3A.W0 4B /r /is4"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 128) (src3 :is4 vec 128 :r))
@@ -6611,4 +6634,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 684 forms: 543 with semantics, 141 unread
+;;; 684 forms: 544 with semantics, 140 unread

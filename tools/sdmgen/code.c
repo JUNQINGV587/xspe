@@ -109,6 +109,8 @@ static char* normalize(const char* text) {
                 size_t k = w;
                 while (k > 0 && out[k - 1] == ' ') --k;
                 if (k == 0 || out[k - 1] == '\n' || out[k - 1] == ']' || out[k - 1] == ')') continue;
+                /* VBLENDPS's last 'ELSE DEST [255:224] := SRC2[255:224] FI.' */
+                if (k >= 3 && !strncmp(out + k - 3, " FI", 3)) continue;
                 /* VEXTRACTF128's 'ESAC.' */
                 if (k >= 4 && !strncmp(out + k - 4, "ESAC", 4) && (k == 4 || !is_al(out[k - 5]))) continue;
             }
