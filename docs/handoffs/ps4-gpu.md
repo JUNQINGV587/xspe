@@ -323,3 +323,62 @@ Not run: ctest.
 (IsMetaCleared in shadPS4: a depth buffer cleared through its HTILE is not cleared here). 3. Write-back of
 render targets / storage images the CPU reads (only flipped buffers, behind ps4-write-back). 4. Atomics
 (ds_add, buffer_atomic, image_atomic), image_get_resinfo, 3D/array storage images.
+
+# Round 7
+
+## Commits (on 64bab3f)
+- c76a035 gcnspvt: VOP3 OMOD (x2, x4, /2) applied before the clamp (shadPS4 translate.cpp SetDst): it was decoded
+  and dropped. PS 1DFEED00 (v_sqrt ... clamp mul:2) and Unity's procedural skybox VS 18FAB500 (many div:2) use it.
+  gpu.lisp: --log 2 listings size v_madmk/v_madak's K (the listing showed v_bfm_b32 that are not there), go on past
+  EXP, and print a "gcn-words ADDR:" line per program.
+- 7b2f459 pm4: CLEAR_STATE (and the first submission) load Sea Islands' context clear state (clearstate_ci.h via
+  shadPS4 regs.cpp SetDefaults): scissor BRs 16384, WINDOW_OFFSET_DISABLE, depth ranges, masks. Scissor 0 =
+  screen ^ (window + offset) ^ (generic + offset) ^ viewport scissor (GetCombinedScissor); viewport honours
+  PA_CL_VTE_CNTL enables and DX_CLIP_SPACE_DEF. Stencil (STENCIL_8 with Z_16/Z_32_FLOAT -> one D32S8/D24S8 host
+  image: gcn-z16-s8, gcn-z32-float-s8), faces/ops/refs from DB_DEPTH_CONTROL, DB_STENCIL_CONTROL,
+  DB_STENCILREFMASK(_BF); stencil clear draws (DB_RENDER_CONTROL bit 1). HTILE fast clears (shadPS4's meta model):
+  a DMA_DATA fill or a CS buffer store marks the address; the next draw whose HTILE is there clears depth+stencil to
+  DB_DEPTH_CLEAR/DB_STENCIL_CLEAR. Blend constants. --log 2: a depth line per draw ("pm4:   z ..."), fills.
+  Tests set PA_CL_VTE_CNTL now (outputs unchanged). New test ps4_state.
+- 13d6599 image_get_resinfo (the walk puts the T#'s sizes/levels in the table; >> level per lane); a T# at a depth
+  buffer's address samples its depth aspect (DEPTH_STENCIL_READ_ONLY_OPTIMAL); the draw after a fast clear writes
+  depth.
+
+## Item 1, the "white, alpha 0, offset right/down" PS 1DFEED00: not a GPU bug
+Dumped the draw's tables, V#s and cbuffer memory (a local hack, removed). The VS's matrix (cbuffer 8D6DBB20) is a
+proper ortho for 1366x768; the vertex buffer (pos3 col4 uv2, stride 36) puts the quad at virtual (200..1400,
+50..1150): it runs off screen right and down, as the game asks. Vertex colour alpha is 0 (a fade-in). Every
+PA/VTE/scissor register of the draw is sane (VTE 0x43F, DX clip space, no window offset). The PS's alpha =
+(1-(2r)^2)^(3.5*...) * vertex alpha. I first reported a 12-byte cbuffer shift to the lead; that was my miscount of
+the table (the fetch shader loads 15 dwords), retracted. The tiled BC1 path (tile mode 13, 64-bit elements, pitch
+in blocks) was checked against addrlib's formula in ps4_state: right.
+
+## What renders
+Synthetic: /tmp/ps4gpu-shots/state-1..6.png (omod colour; tiled BC1 block grid; window-offset scissor;
+stencil-masked red; HTILE fast clear (blue bottom, green top); depth sampled + resinfo). The game (10G insns):
+/tmp/ps4gpu-game/r7e.png, still magenta (Unity's error shader; CPU side). 1136 draws all drawn, 0 skipped.
+The game's programs so far: 9 (clear VS/PS, error VS/PS, 8EB2C400/1DFEED00, skybox 18FAB500/18FC5600, CS 188DFB00).
+Rain World's depth: a 1920x1080 Z_32_FLOAT + STENCIL_8 buffer with HTILE, cleared by clear draws
+(DB_RENDER_CONTROL 3); no HTILE fills seen yet. No atomics/resinfo in the game's programs yet.
+
+## Tools (outside the tree)
+/tmp/ps4gpu-ana/gcndis.py WORDS.hex: a gfx7 GCN disassembler from src/isa/gcn/gen/enc.lisp (llvm-mc cannot
+disassemble SI/CI); feed it a "gcn-words" line's dwords. Listings of r7: /tmp/ps4gpu-r7/*.hex.
+
+## Decisions (to confirm)
+1. CLEAR_STATE = the hardware clear state (was zeros, round 1 decision 3); the power-on state is the same.
+2. Stencil ops as shadPS4: ONES -> replace, AND/OR/XOR/NAND/NOR/XNOR -> keep; REPLACE_OP's reference STENCILOPVAL.
+3. Z_16 + STENCIL_8 on whatever host depth/stencil format the plan picks (D24S8 here).
+4. HTILE: any fill/store to the HTILE address = a full clear (no zmask decoding); partial clears not modelled.
+5. resinfo: a 1D image's height and a 2D one's depth are 1 (shadPS4 0).
+6. VTX_WINDOW_OFFSET_ENABLE (vertices moved by the window offset) and CLIP_DISABLE (screen-space positions) not
+   modelled (shadPS4 neither / patches the shader).
+
+## Goldens / tests
+Added ps4_state (tests/sys/ps4/state.lisp, state.out; tests.cmake). cs/draw/flow/rect/tex .lisp gain one
+PA_CL_VTE_CNTL line; their goldens unchanged. flip/draw/tex/rect/flow/cs/state pass; lle builds. No ctest.
+
+## Open
+1. Real frame: waits for the CPU side (error shader fallback). Then: rebase, run, fix what the translator refuses.
+2. Atomics (ds_add, buffer_atomic, image_atomic), MRT > 4, write-back of render targets/storage images,
+   3D/array storage images, cube maps.
