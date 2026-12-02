@@ -250,6 +250,7 @@ L-*n* found here.
 | L-57 | CVTDQ2PS, ROUNDPS | (pdftotext) the VEX rows lost with the legacy one (S-8) | VCVTDQ2PS, VROUNDPS xmm and ymm rows | `CVTDQ2PS.sdm`, `ROUNDPS.sdm` |
 | L-58 | PUNPCKH*, PUNPCKL* | procedures `INTERLEAVE_BYTES (SRC1, SRC2)` whose assignments to DEST are their value, called in expressions; (pdftotext) a definition run into the MMX section | each form's interleave written out | the two `.sdm` |
 | L-59 | RSQRTPS | the lanes after the first read `SRC1` and `SRC2`, names the forms haven't | `SRC` | `RSQRTPS.sdm` |
+| L-60 | PSLLW/D/Q, PSRLW/D/Q | procedures with elided lanes, some called under names no page defines (`..._256b`), a statement without its semicolon | each form's lanes written out | the two `.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

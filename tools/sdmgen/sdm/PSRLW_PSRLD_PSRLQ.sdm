@@ -1,0 +1,263 @@
+# PSRLW/PSRLD/PSRLQ—Shift Packed Data Right Logical -- override
+# Erratum L-60: the Operation is procedures (LOGICAL_RIGHT_SHIFT_WORDS(SRC, COUNT_SRC) and kin) whose lanes are elided
+# ('(* Repeat shift operation for 2nd through 7th words *)'), some called but defined under another name
+# (LOGICAL_RIGHT_SHIFT_WORD_256b), one statement without its semicolon. Here each xmm and ymm form's section with its
+# lanes written out: the count is the source's low quadword (or imm8), every lane 0 when it exceeds the lane's
+# last bit, under 'FORM <its Lisp name>'; the MMX forms aren't read.
+@operation
+FORM psrlw.xmm.xmm/m128
+COUNT := SRC[63:0];
+IF (COUNT > 15)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[15:0] := ZeroExtend(DEST[15:0] >> COUNT);
+    TEMP[31:16] := ZeroExtend(DEST[31:16] >> COUNT);
+    TEMP[47:32] := ZeroExtend(DEST[47:32] >> COUNT);
+    TEMP[63:48] := ZeroExtend(DEST[63:48] >> COUNT);
+    TEMP[79:64] := ZeroExtend(DEST[79:64] >> COUNT);
+    TEMP[95:80] := ZeroExtend(DEST[95:80] >> COUNT);
+    TEMP[111:96] := ZeroExtend(DEST[111:96] >> COUNT);
+    TEMP[127:112] := ZeroExtend(DEST[127:112] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM psrlw.xmm.imm8
+COUNT := imm8;
+IF (COUNT > 15)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[15:0] := ZeroExtend(DEST[15:0] >> COUNT);
+    TEMP[31:16] := ZeroExtend(DEST[31:16] >> COUNT);
+    TEMP[47:32] := ZeroExtend(DEST[47:32] >> COUNT);
+    TEMP[63:48] := ZeroExtend(DEST[63:48] >> COUNT);
+    TEMP[79:64] := ZeroExtend(DEST[79:64] >> COUNT);
+    TEMP[95:80] := ZeroExtend(DEST[95:80] >> COUNT);
+    TEMP[111:96] := ZeroExtend(DEST[111:96] >> COUNT);
+    TEMP[127:112] := ZeroExtend(DEST[127:112] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrlw.xmm.xmm.xmm/m128
+COUNT := SRC2[63:0];
+IF (COUNT > 15)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[15:0] := ZeroExtend(SRC1[15:0] >> COUNT);
+    TEMP[31:16] := ZeroExtend(SRC1[31:16] >> COUNT);
+    TEMP[47:32] := ZeroExtend(SRC1[47:32] >> COUNT);
+    TEMP[63:48] := ZeroExtend(SRC1[63:48] >> COUNT);
+    TEMP[79:64] := ZeroExtend(SRC1[79:64] >> COUNT);
+    TEMP[95:80] := ZeroExtend(SRC1[95:80] >> COUNT);
+    TEMP[111:96] := ZeroExtend(SRC1[111:96] >> COUNT);
+    TEMP[127:112] := ZeroExtend(SRC1[127:112] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrlw.xmm.xmm.imm8
+COUNT := imm8;
+IF (COUNT > 15)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[15:0] := ZeroExtend(SRC1[15:0] >> COUNT);
+    TEMP[31:16] := ZeroExtend(SRC1[31:16] >> COUNT);
+    TEMP[47:32] := ZeroExtend(SRC1[47:32] >> COUNT);
+    TEMP[63:48] := ZeroExtend(SRC1[63:48] >> COUNT);
+    TEMP[79:64] := ZeroExtend(SRC1[79:64] >> COUNT);
+    TEMP[95:80] := ZeroExtend(SRC1[95:80] >> COUNT);
+    TEMP[111:96] := ZeroExtend(SRC1[111:96] >> COUNT);
+    TEMP[127:112] := ZeroExtend(SRC1[127:112] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrlw.ymm.ymm.xmm/m128
+COUNT := SRC2[63:0];
+IF (COUNT > 15)
+THEN
+    TEMP[255:0] := 0;
+ELSE
+    TEMP[15:0] := ZeroExtend(SRC1[15:0] >> COUNT);
+    TEMP[31:16] := ZeroExtend(SRC1[31:16] >> COUNT);
+    TEMP[47:32] := ZeroExtend(SRC1[47:32] >> COUNT);
+    TEMP[63:48] := ZeroExtend(SRC1[63:48] >> COUNT);
+    TEMP[79:64] := ZeroExtend(SRC1[79:64] >> COUNT);
+    TEMP[95:80] := ZeroExtend(SRC1[95:80] >> COUNT);
+    TEMP[111:96] := ZeroExtend(SRC1[111:96] >> COUNT);
+    TEMP[127:112] := ZeroExtend(SRC1[127:112] >> COUNT);
+    TEMP[143:128] := ZeroExtend(SRC1[143:128] >> COUNT);
+    TEMP[159:144] := ZeroExtend(SRC1[159:144] >> COUNT);
+    TEMP[175:160] := ZeroExtend(SRC1[175:160] >> COUNT);
+    TEMP[191:176] := ZeroExtend(SRC1[191:176] >> COUNT);
+    TEMP[207:192] := ZeroExtend(SRC1[207:192] >> COUNT);
+    TEMP[223:208] := ZeroExtend(SRC1[223:208] >> COUNT);
+    TEMP[239:224] := ZeroExtend(SRC1[239:224] >> COUNT);
+    TEMP[255:240] := ZeroExtend(SRC1[255:240] >> COUNT);
+FI;
+DEST[255:0] := TEMP[255:0];
+FORM vpsrlw.ymm.ymm.imm8
+COUNT := imm8;
+IF (COUNT > 15)
+THEN
+    TEMP[255:0] := 0;
+ELSE
+    TEMP[15:0] := ZeroExtend(SRC1[15:0] >> COUNT);
+    TEMP[31:16] := ZeroExtend(SRC1[31:16] >> COUNT);
+    TEMP[47:32] := ZeroExtend(SRC1[47:32] >> COUNT);
+    TEMP[63:48] := ZeroExtend(SRC1[63:48] >> COUNT);
+    TEMP[79:64] := ZeroExtend(SRC1[79:64] >> COUNT);
+    TEMP[95:80] := ZeroExtend(SRC1[95:80] >> COUNT);
+    TEMP[111:96] := ZeroExtend(SRC1[111:96] >> COUNT);
+    TEMP[127:112] := ZeroExtend(SRC1[127:112] >> COUNT);
+    TEMP[143:128] := ZeroExtend(SRC1[143:128] >> COUNT);
+    TEMP[159:144] := ZeroExtend(SRC1[159:144] >> COUNT);
+    TEMP[175:160] := ZeroExtend(SRC1[175:160] >> COUNT);
+    TEMP[191:176] := ZeroExtend(SRC1[191:176] >> COUNT);
+    TEMP[207:192] := ZeroExtend(SRC1[207:192] >> COUNT);
+    TEMP[223:208] := ZeroExtend(SRC1[223:208] >> COUNT);
+    TEMP[239:224] := ZeroExtend(SRC1[239:224] >> COUNT);
+    TEMP[255:240] := ZeroExtend(SRC1[255:240] >> COUNT);
+FI;
+DEST[255:0] := TEMP[255:0];
+FORM psrld.xmm.xmm/m128
+COUNT := SRC[63:0];
+IF (COUNT > 31)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[31:0] := ZeroExtend(DEST[31:0] >> COUNT);
+    TEMP[63:32] := ZeroExtend(DEST[63:32] >> COUNT);
+    TEMP[95:64] := ZeroExtend(DEST[95:64] >> COUNT);
+    TEMP[127:96] := ZeroExtend(DEST[127:96] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM psrld.xmm.imm8
+COUNT := imm8;
+IF (COUNT > 31)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[31:0] := ZeroExtend(DEST[31:0] >> COUNT);
+    TEMP[63:32] := ZeroExtend(DEST[63:32] >> COUNT);
+    TEMP[95:64] := ZeroExtend(DEST[95:64] >> COUNT);
+    TEMP[127:96] := ZeroExtend(DEST[127:96] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrld.xmm.xmm.xmm/m128
+COUNT := SRC2[63:0];
+IF (COUNT > 31)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[31:0] := ZeroExtend(SRC1[31:0] >> COUNT);
+    TEMP[63:32] := ZeroExtend(SRC1[63:32] >> COUNT);
+    TEMP[95:64] := ZeroExtend(SRC1[95:64] >> COUNT);
+    TEMP[127:96] := ZeroExtend(SRC1[127:96] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrld.xmm.xmm.imm8
+COUNT := imm8;
+IF (COUNT > 31)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[31:0] := ZeroExtend(SRC1[31:0] >> COUNT);
+    TEMP[63:32] := ZeroExtend(SRC1[63:32] >> COUNT);
+    TEMP[95:64] := ZeroExtend(SRC1[95:64] >> COUNT);
+    TEMP[127:96] := ZeroExtend(SRC1[127:96] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrld.ymm.ymm.xmm/m128
+COUNT := SRC2[63:0];
+IF (COUNT > 31)
+THEN
+    TEMP[255:0] := 0;
+ELSE
+    TEMP[31:0] := ZeroExtend(SRC1[31:0] >> COUNT);
+    TEMP[63:32] := ZeroExtend(SRC1[63:32] >> COUNT);
+    TEMP[95:64] := ZeroExtend(SRC1[95:64] >> COUNT);
+    TEMP[127:96] := ZeroExtend(SRC1[127:96] >> COUNT);
+    TEMP[159:128] := ZeroExtend(SRC1[159:128] >> COUNT);
+    TEMP[191:160] := ZeroExtend(SRC1[191:160] >> COUNT);
+    TEMP[223:192] := ZeroExtend(SRC1[223:192] >> COUNT);
+    TEMP[255:224] := ZeroExtend(SRC1[255:224] >> COUNT);
+FI;
+DEST[255:0] := TEMP[255:0];
+FORM vpsrld.ymm.ymm.imm8
+COUNT := imm8;
+IF (COUNT > 31)
+THEN
+    TEMP[255:0] := 0;
+ELSE
+    TEMP[31:0] := ZeroExtend(SRC1[31:0] >> COUNT);
+    TEMP[63:32] := ZeroExtend(SRC1[63:32] >> COUNT);
+    TEMP[95:64] := ZeroExtend(SRC1[95:64] >> COUNT);
+    TEMP[127:96] := ZeroExtend(SRC1[127:96] >> COUNT);
+    TEMP[159:128] := ZeroExtend(SRC1[159:128] >> COUNT);
+    TEMP[191:160] := ZeroExtend(SRC1[191:160] >> COUNT);
+    TEMP[223:192] := ZeroExtend(SRC1[223:192] >> COUNT);
+    TEMP[255:224] := ZeroExtend(SRC1[255:224] >> COUNT);
+FI;
+DEST[255:0] := TEMP[255:0];
+FORM psrlq.xmm.xmm/m128
+COUNT := SRC[63:0];
+IF (COUNT > 63)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[63:0] := ZeroExtend(DEST[63:0] >> COUNT);
+    TEMP[127:64] := ZeroExtend(DEST[127:64] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM psrlq.xmm.imm8
+COUNT := imm8;
+IF (COUNT > 63)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[63:0] := ZeroExtend(DEST[63:0] >> COUNT);
+    TEMP[127:64] := ZeroExtend(DEST[127:64] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrlq.xmm.xmm.xmm/m128
+COUNT := SRC2[63:0];
+IF (COUNT > 63)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[63:0] := ZeroExtend(SRC1[63:0] >> COUNT);
+    TEMP[127:64] := ZeroExtend(SRC1[127:64] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrlq.xmm.xmm.imm8
+COUNT := imm8;
+IF (COUNT > 63)
+THEN
+    TEMP[127:0] := 0;
+ELSE
+    TEMP[63:0] := ZeroExtend(SRC1[63:0] >> COUNT);
+    TEMP[127:64] := ZeroExtend(SRC1[127:64] >> COUNT);
+FI;
+DEST[127:0] := TEMP[127:0];
+FORM vpsrlq.ymm.ymm.xmm/m128
+COUNT := SRC2[63:0];
+IF (COUNT > 63)
+THEN
+    TEMP[255:0] := 0;
+ELSE
+    TEMP[63:0] := ZeroExtend(SRC1[63:0] >> COUNT);
+    TEMP[127:64] := ZeroExtend(SRC1[127:64] >> COUNT);
+    TEMP[191:128] := ZeroExtend(SRC1[191:128] >> COUNT);
+    TEMP[255:192] := ZeroExtend(SRC1[255:192] >> COUNT);
+FI;
+DEST[255:0] := TEMP[255:0];
+FORM vpsrlq.ymm.ymm.imm8
+COUNT := imm8;
+IF (COUNT > 63)
+THEN
+    TEMP[255:0] := 0;
+ELSE
+    TEMP[63:0] := ZeroExtend(SRC1[63:0] >> COUNT);
+    TEMP[127:64] := ZeroExtend(SRC1[127:64] >> COUNT);
+    TEMP[191:128] := ZeroExtend(SRC1[191:128] >> COUNT);
+    TEMP[255:192] := ZeroExtend(SRC1[255:192] >> COUNT);
+FI;
+DEST[255:0] := TEMP[255:0];
