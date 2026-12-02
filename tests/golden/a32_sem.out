@@ -361,8 +361,8 @@ itt eq; moveq r0, #1; moveq r1, #2: ITSTATE after IT 00000004
 it eq, beq: B<c> in a block: unpredictable   00000002
 it eq, it eq: IT in a block: unpredictable   00000002
 it eq, bkpt #0: BKPT in a block whose condition fails: BKPT whatever the condition 00000004
-477 A32 encodings, 413 with semantics
-462 T32 encodings, 398 with semantics
+477 A32 encodings, 477 with semantics
+462 T32 encodings, 462 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]

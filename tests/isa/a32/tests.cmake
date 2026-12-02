@@ -13,4 +13,5 @@ xspe_eval_test(a32_sync ${XSPE_CORE} ${a32_a57} ${a32_t}/tdefs.lisp ${a32_t}/syn
 xspe_eval_test(a32_vfp ${XSPE_CORE} ${a32_a57} ${a32_t}/tdefs.lisp ${a32_t}/vfp.lisp)
 xspe_eval_test(a32_neonint ${XSPE_CORE} ${a32_a57} ${a32_t}/tdefs.lisp ${a32_t}/neonint.lisp)
 xspe_eval_test(a32_neonfp ${XSPE_CORE} ${a32_a57} ${a32_t}/tdefs.lisp ${a32_t}/neonfp.lisp)
+xspe_eval_test(a32_neonmem ${XSPE_CORE} ${a32_a57} ${a32_t}/tdefs.lisp ${a32_t}/neonmem.lisp)
 xspe_eval_test(a32_a9 ${XSPE_CORE} ${a32_a9} ${a32_t}/tdefs.lisp ${a32_t}/a9.lisp)

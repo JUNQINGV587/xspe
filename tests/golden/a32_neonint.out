@@ -144,8 +144,8 @@ vadd.i64 q0, q1, q2: d0                      8222C4688BAED1F4
   d1                                         7DDEBA1879523514
 vbic q0, q1, q2: d1                          0101450000AA0104
 vadd.i8 with Q 1 and Vn odd: undefined       0000000000000001
-477 A32 encodings, 413 with semantics
-462 T32 encodings, 398 with semantics
+477 A32 encodings, 477 with semantics
+462 T32 encodings, 462 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]

@@ -94,8 +94,8 @@ SHA-256 of "abc": ABCD                       5DAE2223414140DE8F01CFEABA7816BF
   EFGH                                       F20015ADB410FF6196177A9CB00361A3
 sha1c with Q 0: undefined                    0000000000000001
 vrecps.f32 d0, d1, d2: fused                 3F7FDFFF3F7FDFFF
-477 A32 encodings, 413 with semantics
-462 T32 encodings, 398 with semantics
+477 A32 encodings, 477 with semantics
+462 T32 encodings, 462 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]

@@ -40,6 +40,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/neon-int.lisp
     ${CMAKE_CURRENT_LIST_DIR}/neon-sh.lisp
     ${CMAKE_CURRENT_LIST_DIR}/neon-fp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/neon-mem.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/neon-perm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/crypto.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
 )

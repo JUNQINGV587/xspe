@@ -56,8 +56,8 @@ dmb ish: the pc                              0000000000001004
 isb sy: the pc                               0000000000001004
 mrc p15, 0, r0, c13, c0, 3: TPIDRURO         00000000CAFE0000
 stl r3, [r1]; lda r0, [r1]: r0               0000000001234567
-477 A32 encodings, 413 with semantics
-462 T32 encodings, 398 with semantics
+477 A32 encodings, 477 with semantics
+462 T32 encodings, 462 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]
