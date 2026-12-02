@@ -694,6 +694,20 @@ static V call(Cx* c, const char* fn, unsigned args) {
     if (c->fp && (!strcmp(fn, "RoundFPControl_MXCSR") || !strcmp(fn, "RoundFPControl")) && args &&
         !c->code->nodes[args].next)
         return fused(c, args);
+    if (!strcmp(fn, "APPROXIMATE") && args && !c->code->nodes[args].next) {
+        /* RCPSS's 'APPROXIMATE(1/SRC[31:0])', RSQRTSS's 'APPROXIMATE(1/SQRT(SRC2[31:0]))': fp.lisp's
+           x86-fp-rcp and x86-fp-rsqrt, within the pages' relative error and with their special cases */
+        const XNode* d = &c->code->nodes[args];
+        if (d->kind == X_BIN && !strcmp(d->text, "/") && c->code->nodes[d->a].kind == X_NUM &&
+            c->code->nodes[d->a].value == 1) {
+            const XNode* r = &c->code->nodes[d->b];
+            int sq = r->kind == X_CALL && ieq(r->text, "SQRT") && r->a && !c->code->nodes[r->a].next;
+            V v = eval(c, sq ? r->a : d->b);
+            if (v.k == K_NONE) return v;
+            if (v.k != K_BITS || v.w != 32) return unreadable(c, "an approximation of no single"), vnone();
+            return vbits(32, fmt("(x86-fp-%s :f32 %s)", sq ? "rsqrt" : "rcp", v.s));
+        }
+    }
     if (!strncmp(fn, "Saturate", 8)) {
         /* SaturateSignedWordToSignedByte, SaturateToUnsignedWord, ...: the target's range; the argument read as
            signed where the source is (Signed..., or a SaturateToSigned* of a sum) */

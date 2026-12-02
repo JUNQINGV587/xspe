@@ -4269,17 +4269,18 @@
 (defx86 vrcpps.xmm.xmm/m128 "VEX.128.0F.WIG 53 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VRCPPS xmm1, xmm2/m128") (:page "RCPPS") (:vlen 128) (:cpuid :avx)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (vmap 32 (lambda (a) (x86-fp-rcp :f32 a)) src)))
 
 (defx86 vrcpps.ymm.ymm/m256 "VEX.256.0F.WIG 53 /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VRCPPS ymm1, ymm2/m256") (:page "RCPPS") (:vlen 256) (:cpuid :avx)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (x86-vmap256 32 (lambda (a) (x86-fp-rcp :f32 a)) src)))
 
 (defx86 vrcpss.xmm.xmm.xmm/m32 "VEX.LIG.F3.0F.WIG 53 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 32))
   (:asm "VRCPSS xmm1, xmm2, xmm3/m32") (:page "RCPSS") (:vlen 128) (:cpuid :avx)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (dpb (x86-fp-rcp :f32 (wrap 32 src2)) (byte 32 0) dest))
+  (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))
 
 (defx86 rorx.r32.r/m32.imm8 "VEX.LZ.F2.0F3A.W0 F0 /r ib"
   ((dest :reg gpr 32 :w) (src1 :rm gpr 32 :r :mem 32) (src2 :imm imm 8 :r :sext 32))
@@ -4330,17 +4331,18 @@
 (defx86 vrsqrtps.xmm.xmm/m128 "VEX.128.0F.WIG 52 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VRSQRTPS xmm1, xmm2/m128") (:page "RSQRTPS") (:vlen 128) (:cpuid :avx)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (vmap 32 (lambda (a) (x86-fp-rsqrt :f32 a)) src)))
 
 (defx86 vrsqrtps.ymm.ymm/m256 "VEX.256.0F.WIG 52 /r"
   ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
   (:asm "VRSQRTPS ymm1, ymm2/m256") (:page "RSQRTPS") (:vlen 256) (:cpuid :avx)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (x86-vmap256 32 (lambda (a) (x86-fp-rsqrt :f32 a)) src)))
 
 (defx86 vrsqrtss.xmm.xmm.xmm/m32 "VEX.LIG.F3.0F.WIG 52 /r"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 32))
   (:asm "VRSQRTSS xmm1, xmm2, xmm3/m32") (:page "RSQRTSS") (:vlen 128) (:cpuid :avx)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (dpb (x86-fp-rsqrt :f32 (wrap 32 src2)) (byte 32 0) dest))
+  (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))
 
 (defx86 sarx.r32a.r/m32.r32b "VEX.LZ.F3.0F38.W0 F7 /r"
   ((dest :reg gpr 32 :w) (src1 :rm gpr 32 :r :mem 32) (src2 :vvvv gpr 32 :r))
@@ -6609,4 +6611,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 684 forms: 537 with semantics, 147 unread
+;;; 684 forms: 543 with semantics, 141 unread

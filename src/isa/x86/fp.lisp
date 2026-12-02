@@ -285,3 +285,31 @@
        (setq fpx (logior fpx (x86-mxcsr-flags (logand (fflags fround-int ,fmt ,rm ,d)
                                                       (if (= (bit-at ,c 3) 1) ,(lognot +fflag-inexact+) -1)))))
        (if (fnan-p ,fmt ,s) (fquiet ,fmt ,s) (fround-int ,fmt ,rm ,d)))))
+;; the approximations of RCPSS/RCPPS and RSQRTSS/RSQRTPS ([SDM] Vol. 2B, RCPSS and RSQRTSS: 'APPROXIMATE(1/x)',
+;; 'APPROXIMATE(1/SQRT(x))', relative error at most 1.5 * 2^-12; their tables of special cases): a
+;; denormal source is read as a zero of its sign, a zero gives the infinity of its sign, an infinity the
+;; zero of its sign (RSQRT of -inf, like every negative source but -0, the QNaN indefinite), a NaN source
+;; is quieted; a result in the denormal range is the zero of the source's sign (RCPSS: 'tiny results are
+;; always flushed to 0.0'). MXCSR is neither read nor written. The value here is the exact quotient
+;; rounded once (through binary64: well within the error the pages allow); a CPU's own approximation
+;; (Intel's and AMD's tables differ) may differ from it in the low bits
+(defmacro x86-fp-rcp (fmt a)
+  (declare (ignore fmt))
+  (let ((x (gensym "X")))
+    `(let ((,x ,a))
+       (cond ((fnan-p :f32 ,x) (fquiet :f32 ,x))
+             ((or (fzero-p :f32 ,x) (fsubnormal-p :f32 ,x)) (logior #x7F800000 (logand ,x #x80000000)))
+             ((finf-p :f32 ,x) (logand ,x #x80000000))
+             (t (let ((r (fcvt :f32 :f64 :rne (fdiv :f64 :rne #x3FF0000000000000 (fcvt :f64 :f32 :rne ,x)))))
+                  (if (fsubnormal-p :f32 r) (logand ,x #x80000000) r)))))))
+
+(defmacro x86-fp-rsqrt (fmt a)
+  (declare (ignore fmt))
+  (let ((x (gensym "X")))
+    `(let ((,x ,a))
+       (cond ((fnan-p :f32 ,x) (fquiet :f32 ,x))
+             ((or (fzero-p :f32 ,x) (fsubnormal-p :f32 ,x)) (logior #x7F800000 (logand ,x #x80000000)))
+             ((= (fsign :f32 ,x) 1) #xFFC00000)
+             ((finf-p :f32 ,x) 0)
+             (t (fcvt :f32 :f64 :rne
+                      (fdiv :f64 :rne #x3FF0000000000000 (fsqrt :f64 :rne (fcvt :f64 :f32 :rne ,x)))))))))

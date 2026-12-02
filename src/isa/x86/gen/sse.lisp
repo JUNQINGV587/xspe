@@ -2128,12 +2128,12 @@
 (defx86 rcpps.xmm.xmm/m128 "NP 0F 53 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "RCPPS xmm1, xmm2/m128") (:page "RCPPS") (:vlen 128) (:cpuid :sse)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (vmap 32 (lambda (a) (x86-fp-rcp :f32 a)) src)))
 
 (defx86 rcpss.xmm.xmm/m32 "F3 0F 53 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "RCPSS xmm1, xmm2/m32") (:page "RCPSS") (:vlen 128) (:cpuid :sse)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (dpb (x86-fp-rcp :f32 (wrap 32 src)) (byte 32 0) dest)))
 
 (defx86 roundpd.xmm.xmm/m128.imm8 "66 0F 3A 09 /r ib"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -2158,12 +2158,12 @@
 (defx86 rsqrtps.xmm.xmm/m128 "NP 0F 52 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "RSQRTPS xmm1, xmm2/m128") (:page "RSQRTPS") (:vlen 128) (:cpuid :sse)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (vmap 32 (lambda (a) (x86-fp-rsqrt :f32 a)) src)))
 
 (defx86 rsqrtss.xmm.xmm/m32 "F3 0F 52 /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 32))
   (:asm "RSQRTSS xmm1, xmm2/m32") (:page "RSQRTSS") (:vlen 128) (:cpuid :sse)
-  (:unread "the function APPROXIMATE"))
+  (setq dest (dpb (x86-fp-rsqrt :f32 (wrap 32 src)) (byte 32 0) dest)))
 
 (defx86 sha1msg1.xmm.xmm/m128 "NP 0F 38 C9 /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
@@ -2404,4 +2404,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 279 forms: 223 with semantics, 56 unread
+;;; 279 forms: 227 with semantics, 52 unread

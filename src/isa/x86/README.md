@@ -249,6 +249,7 @@ L-*n* found here.
 | L-56 | PMOVZX | VPMOVZXDQ xmm's `VEX.128.66.0F 38.WIG 35 /r`: a space in the map | `0F38` | `forms.c`, `PMOVZX.sdm` |
 | L-57 | CVTDQ2PS, ROUNDPS | (pdftotext) the VEX rows lost with the legacy one (S-8) | VCVTDQ2PS, VROUNDPS xmm and ymm rows | `CVTDQ2PS.sdm`, `ROUNDPS.sdm` |
 | L-58 | PUNPCKH*, PUNPCKL* | procedures `INTERLEAVE_BYTES (SRC1, SRC2)` whose assignments to DEST are their value, called in expressions; (pdftotext) a definition run into the MMX section | each form's interleave written out | the two `.sdm` |
+| L-59 | RSQRTPS | the lanes after the first read `SRC1` and `SRC2`, names the forms haven't | `SRC` | `RSQRTPS.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
@@ -263,7 +264,10 @@ general-purpose operand's size, else 32 bits); CMPSD's `DEST[63:0] OP3
 SRC[63:0]` is `x86-fp-cmp` of the predicate imm8[2:0] (OP5: imm8[4:0]) whose
 table the page's `CASE (COMPARISON PREDICATE)` gives; `OrderedCompare` and
 `UnorderedCompare` are `x86-fp-compare`; `RoundToInteger(x, ROUND_CONTROL)`
-is `x86-fp-round`. A legacy float form of two registers and an immediate
+is `x86-fp-round`; `APPROXIMATE(1/x)` and `APPROXIMATE(1/SQRT(x))` (RCPSS,
+RSQRTSS and their packed forms) are `x86-fp-rcp` and `x86-fp-rsqrt`: the
+quotient rounded once, within the pages' 1.5 * 2^-12, with their special
+cases (a CPU's own table may differ in the low bits). A legacy float form of two registers and an immediate
 whose section says `SRC1` and `SRC2` (CMPPD's) means its destination and its
 r/m. A header may be `(V)CVTSD2SI` (the legacy form and its VEX one), and a
 condition's `And` is `AND` (CVTSI2SD's `64-Bit Mode And OperandSize = 64`).
@@ -290,8 +294,7 @@ not read as forms. Next:
 * LEA (`EffectiveAddress`), MOVS/STOS and other memory forms;
 * MUL's and IMUL's flags prose ('set to 0 if the upper half of the result is
   0'), SHLD's 1-bit OF;
-* the float forms not read yet: DPPS/DPPD, the approximations (RCPPS,
-  RSQRTPS: `APPROXIMATE`), the half-precision conversions (VCVTPH2PS's
+* the float forms not read yet: DPPS/DPPD, the half-precision conversions (VCVTPH2PS's
   `vCvt_h2s`, VCVTPS2PH), VCVTNEPS2BF16, MOVMSKPD/PS.
 
 ## The normalized vocabulary (docs/norm.md)

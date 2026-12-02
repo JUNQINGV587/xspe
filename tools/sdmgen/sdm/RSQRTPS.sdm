@@ -1,0 +1,27 @@
+# RSQRTPS—Compute Reciprocals of Square Roots of Packed Single Precision Floating-Point Values -- override
+# Erratum L-59: the lanes after the first read SRC1 and SRC2, names the two-operand forms haven't (read as the
+# destination and the source); every lane reads SRC, the source.
+@operation
+RSQRTPS (128-bit Legacy SSE Version)
+DEST[31:0] := APPROXIMATE(1/SQRT(SRC[31:0]))
+DEST[63:32] := APPROXIMATE(1/SQRT(SRC[63:32]))
+DEST[95:64] := APPROXIMATE(1/SQRT(SRC[95:64]))
+DEST[127:96] := APPROXIMATE(1/SQRT(SRC[127:96]))
+DEST[MAXVL-1:128] (Unmodified)
+
+VRSQRTPS (VEX.128 Encoded Version)
+DEST[31:0] := APPROXIMATE(1/SQRT(SRC[31:0]))
+DEST[63:32] := APPROXIMATE(1/SQRT(SRC[63:32]))
+DEST[95:64] := APPROXIMATE(1/SQRT(SRC[95:64]))
+DEST[127:96] := APPROXIMATE(1/SQRT(SRC[127:96]))
+DEST[MAXVL-1:128] := 0
+
+VRSQRTPS (VEX.256 Encoded Version)
+DEST[31:0] := APPROXIMATE(1/SQRT(SRC[31:0]))
+DEST[63:32] := APPROXIMATE(1/SQRT(SRC[63:32]))
+DEST[95:64] := APPROXIMATE(1/SQRT(SRC[95:64]))
+DEST[127:96] := APPROXIMATE(1/SQRT(SRC[127:96]))
+DEST[159:128] := APPROXIMATE(1/SQRT(SRC[159:128]))
+DEST[191:160] := APPROXIMATE(1/SQRT(SRC[191:160]))
+DEST[223:192] := APPROXIMATE(1/SQRT(SRC[223:192]))
+DEST[255:224] := APPROXIMATE(1/SQRT(SRC[255:224]))
