@@ -1,5 +1,6 @@
 ;;;; services.lisp - the system services a game initializes: users, app content, dialogs, system
-;;;; modules, the system service, the disc map, pads, audio out, signals, exception handlers.
+;;;; modules, the system service, the input method, the disc map, pads, audio out, signals,
+;;;; exception handlers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What a game asks of the system at start-up before it draws: one user
@@ -10,7 +11,7 @@
 ;;;; output call returns when its previous buffer has played) and plays
 ;;;; nothing yet. Names, NIDs, arguments, structures and error codes as
 ;;;; shadPS4's src/core/libraries (user_service, app_content, sysmodule,
-;;;; system/systemservice, disc_map, pad, audio/audioout, ajm) declare them
+;;;; system/systemservice, ime, disc_map, pad, audio/audioout, ajm) declare them
 ;;;; [SHADPS4]; signals as FreeBSD's (sys/signal.h).
 
 (in-package :sys.orbis)
@@ -61,6 +62,18 @@
   (dotimes (i 8) (mem-write 64 (+ out (* 8 i)) 0 :le))
   (dotimes (i 9) (mem-write 64 (+ out 64 (* 8 i)) 0 :le))
   0)
+;; SceSystemServiceDisplaySafeAreaInfo: the ratio (float) of the screen the game may use, then 128
+;; reserved bytes: the whole screen (1.0), as shadPS4's systemservice.cpp. Unity asks it every frame and
+;; reads its ratio whatever the call returned
+(defhle "libSceSystemService" "sceSystemServiceGetDisplaySafeAreaInfo" (info)
+  (if (= info 0)
+      #x80A10003                         ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER
+      (progn (guest-zero (wrap 32 info) 132)
+             (mem-write 32 info #x3F800000 :le)
+             0)))
+;; no system event (resume, on-screen keyboard closed, ...) ever comes
+(defhle "libSceSystemService" "sceSystemServiceReceiveEvent" (event)
+  (if (= event 0) #x80A10003 #x80A10004))   ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER, _NO_EVENT
 (defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" () 0)
 (defhle "libSceSystemService" "sceSystemServiceDisableMusicPlayer" () 0)
 (defhle "libSceSystemService" "sceSystemServiceReenableMusicPlayer" () 0)
@@ -72,6 +85,24 @@
 (defhle "libSceSystemService" "sceSystemServiceParamGetString" (id buf size)
   (when (>= size 1) (mem-write 8 buf 0))
   0)
+
+;;; ---- the input method (libSceIme): a USB keyboard that types nothing ------------------------------
+;;; sceImeKeyboardOpen keeps nothing but that it is open; sceImeUpdate then delivers no event (OK), and
+;;; without an open keyboard or IME says NOT_OPENED, as shadPS4's ime.cpp
+
+(declaim (type u32 *ime-keyboard-open*))
+(defparameter *ime-keyboard-open* 0)
+(defconstant +ime-error-not-opened+ #x80BC0002)
+(defconstant +ime-error-busy+ #x80BC0001)
+
+(defhle "libSceIme" "sceImeKeyboardOpen" (user param)
+  (cond ((= param 0) #x80BC0031)          ; SCE_IME_ERROR_INVALID_ADDRESS
+        ((= *ime-keyboard-open* 1) +ime-error-busy+)
+        (t (setq *ime-keyboard-open* 1) 0)))
+(defhle "libSceIme" "sceImeKeyboardClose" (user)
+  (if (= *ime-keyboard-open* 0) +ime-error-not-opened+ (progn (setq *ime-keyboard-open* 0) 0)))
+(defhle "libSceIme" "sceImeUpdate" (handler)
+  (if (= *ime-keyboard-open* 0) +ime-error-not-opened+ 0))
 
 ;;; ---- the disc map (libSceDiscMap: Fios2 asks where a file's bytes lie) -----------------------------
 ;;; no bitmap: every request is read from the package, as shadPS4's src/core/libraries/disc_map
