@@ -13,10 +13,9 @@
 ;;;; data is its event type; a user event's trigger sets its user data.
 ;;;;
 ;;;; Blocking: a wait with nothing triggered goes through EQUEUE-BLOCK,
-;;;; the one seam with threads. Without a scheduler it times out at once
-;;;; (SCE_KERNEL_ERROR_ETIMEDOUT, no events); the scheduler (to come in
-;;;; src/sys/orbis) rewires it to block the calling thread until a trigger
-;;;; or the timeout, and EQUEUE-TRIGGER to wake it.
+;;;; the one seam with threads: it
+;;;; blocks the calling thread (thread.lisp's scheduler) until a trigger
+;;;; wakes it (EQUEUE-TRIGGER) or the timeout, then SCE_KERNEL_ERROR_ETIMEDOUT.
 ;;;;
 ;;;; Names, NIDs, filters and flags as shadPS4's
 ;;;; src/core/libraries/kernel/equeue.{h,cpp} declare them [SHADPS4]; the
@@ -104,15 +103,22 @@
             (let ((count (if (= (aref *ev-triggered* s) 1) (min 15 (+ 1 (ldb (byte 4 12) (aref *ev-data* s)))) 1)))
               (setf (aref *ev-data* s) (logior (logand data (lognot #xF000)) (ash count 12)))))
         (setf (aref *ev-triggered* s) 1)
+        ;; a thread waiting on the slot's queue runs again (its wait is made again: thread.lisp)
+        (thread-wake +wait-equeue+ (+ +eq-handle-base+ (floor s +eq-events+)))
         (setq n (+ n 1))))
     n))
 
 (defun equeue-block (handle timeout)
-  "the seam with the scheduler: wait on queue HANDLE until an event triggers or TIMEOUT (a guest pointer
-   to microseconds, 0: forever) -> 0 when something may have triggered, else an error. Without
-   threads nothing can trigger while the caller waits: it times out at once."
-  (declare (type u64 handle timeout) (ignorable handle timeout))
-  +kernel-etimedout+)
+  "wait on queue HANDLE until an event triggers or TIMEOUT (a guest pointer to microseconds, 0: forever)
+   -> 0 when the thread blocked (src/sys/orbis/hle/thread.lisp: the call is made again when it is
+   woken, RIP at the thunk) or something may have triggered, else ETIMEDOUT (the wait timed out, or
+   the thread cannot block: a guest call from the HLE)"
+  (declare (type u64 handle timeout))
+  (if (= (thread-timed-out-p) 1)
+      (progn (setf (aref *thr-timed-out* *cur-thread*) 0) +kernel-etimedout+)
+      (if (= (thread-block +wait-equeue+ handle (if (= timeout 0) 0 (mem-read 32 timeout :le))) 1)
+          0
+          +kernel-etimedout+)))
 
 (defun equeue-collect (q ev num)
   "copy up to NUM triggered events of queue Q to EV, clearing them -> how many"
