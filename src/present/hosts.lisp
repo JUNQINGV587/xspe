@@ -122,7 +122,7 @@
   (+ #xB000 image))
 
 ;; move an image to its next use, in the frame (outside a rendering): 0
-;; attachment, 1 sampled, 2 transfer source, 3 transfer destination
+;; attachment, 1 sampled, 2 transfer source, 3 transfer destination, 4 storage (GENERAL)
 (defhost host-vkp-image-use ((image u32) (use u32)) nil
   (present-ref-trace "image-use" image use)
   nil)
@@ -170,6 +170,26 @@
 ;; draws that follow (src/isel/gcnspvt.lisp)
 (defhost host-vkp-bind-gcn ((offset u32)) nil
   (present-ref-trace "bind-gcn" offset)
+  nil)
+
+;; GCN compute programs (src/isel/pm4vkwg.lisp): a compute pipeline of shader MODULE in the compute
+;; layout (set 0: 20 combined image samplers, then 4 storage images at bindings 20..23; set 1 the
+;; programs' set) -> its handle, 0 on failure
+(defhost host-vkp-compute-pipeline ((module u64)) u64
+  (present-ref-trace "compute-pipeline")
+  #xC0DE)
+
+;; in the frame, outside a rendering: PIPELINE over GX x GY x GZ workgroups, set 0 written by the N
+;; VkWriteDescriptorSet at WRITES (their set left to fill), the data at OFFSET of the upload buffer
+;; (set 1 binding 2); a barrier after: what it wrote is seen by what follows
+(defhost host-vkp-compute-dispatch ((pipeline u64) (offset u32) (n u32) (writes u64) (gx u32) (gy u32) (gz u32)) nil
+  (present-ref-trace "compute-dispatch" offset n gx gy gz)
+  nil)
+
+;; BYTES of the upload buffer at OFFSET into guest memory at EA (after host-vkp-wait: what a
+;; compute program stored there)
+(defhost host-vkp-upload-to-guest ((ea u32) (offset u32) (bytes u32)) nil
+  (present-ref-trace "upload-to-guest" ea offset bytes)
   nil)
 
 ;; a debugging mode of the translated programs (the setting SHADE_DEBUG, a

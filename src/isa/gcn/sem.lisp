@@ -70,6 +70,10 @@
            (if (= w 0) 0 (wrap 32 (ash (sext 32 (wrap 32 (ash (gcn-s 0) (- 32 (+ o w))))) (- w 32))))))
   (gcn-set-scc (let ((w (min 32 (ldb (byte 7 16) (gcn-s 1)))) (o (ldb (byte 5 0) (gcn-s 1))))
                  (b2i (and (/= w 0) (/= (wrap 32 (ash (gcn-s 0) (- 32 (+ o w)))) 0))))))
+;; "Dword SAD with accum": |S0 - S1| + S2, unsigned, modulo 2^32 ([AMDCI] 6.4 VOP3 opcode 349; shadPS4's
+;; V_SAD_U32 as max - min + S2 [SHADPS4] src/shader_recompiler/frontend/translate/vector_alu.cpp).
+(defgcnsem-hand v_sad_u32 32 "the name Dword (unread.lisp)"
+  (gcn-d (wrap 32 (+ (if (>= (gcn-s 0) (gcn-s 1)) (- (gcn-s 0) (gcn-s 1)) (- (gcn-s 1) (gcn-s 0))) (gcn-s 2)))))
 ;; S_WQM_B64 "D = wholequadmode(S0); SCC = (D != 0)": each 4-lane group (a pixel quad) all set when any
 ;; lane of it is ([AMDCI] 5.2 SOP1 opcode 10; shadPS4 ignores it, S_WQM_B64 in
 ;; scalar_alu.cpp [SHADPS4]). A quad never straddles a dword, so it reads dword by dword; on the

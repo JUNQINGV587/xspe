@@ -61,6 +61,12 @@
   ;; program run once per corner given, its exports kept in Private vec4s (RECT-VAR: pass * 32 + slot)
   (rect 0 :type u8) (rect-pass 0 :type u8) (rect-used 0 :type u32)
   (rect-var (make-array 96 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (96)))
+  ;; a compute stage (the caller's, before translating): COMPUTE_PGM_RSRC2, COMPUTE_NUM_THREAD_X/Y/Z,
+  ;; the SPIR-V ImageFormat of each storage image the walk numbered (0: none known); LDS (DS-VAR, a
+  ;; Workgroup array of LDS-DWORDS u32, made on first use)
+  (cs-rsrc2 0 :type u32) (cs-x 1 :type u32) (cs-y 1 :type u32) (cs-z 1 :type u32)
+  (sto-format (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
+  (lds-dwords 0 :type u32) (lds-var 0 :type u32) (p-wg-u32 0 :type u32)
   (stage 0 :type u8))
 
 (defmacro gx-m (x) `(isa.spirv::sps-m (gx-sh ,x)))

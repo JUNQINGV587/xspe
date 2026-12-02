@@ -29,4 +29,5 @@
     #:host-vkp-read-image #:host-vkp-wait #:host-vkp-get-guest #:host-vkp-get #:host-vkp-bind-programs #:host-vkp-bind-gcn
     #:host-vkp-shade-debug #:host-vkp-flush #:host-vkp-raster-open #:host-vkp-raster-pipeline
     #:host-vkp-raster-dispatch #:host-vkp-raster-upload #:host-vkp-raster-read #:host-vkp-raster-output
+    #:host-vkp-compute-pipeline #:host-vkp-compute-dispatch #:host-vkp-upload-to-guest
     #:*present-trace* #:*ref-texture-binds* #:*ref-texture-bindings*))

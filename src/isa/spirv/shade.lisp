@@ -95,6 +95,16 @@
   ;; declare SignedZeroInfNanPreserve for f32 (SPV_KHR_float_controls): the
   ;; guest's IEEE infinities and NaNs kept, as the translator matched them
   (nan-preserve 0 :type u1)
+  ;; a compute stage (SPS-BEGIN-COMPUTE): GLCompute with LocalSize LOCAL-X/Y/Z; its storage images
+  ;; (SPS-STORAGE-IMAGE: set 0, binding 20 + k) and their image types
+  (compute 0 :type u1)
+  (local-x 1 :type u32) (local-y 1 :type u32) (local-z 1 :type u32)
+  (storage-var (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4)))
+  (storage-type (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4)))
+  (storage-format (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4)))
   (ssbo 0 :type u32)
   (gid 0 :type u32)
   (failed 0 :type u1))                  ; something the guest asked for cannot be expressed
@@ -124,7 +134,8 @@
     (sps-clear-module m)
     (shade-iface-reset (sps-iface sh) stage)
     (setf (sps-stage sh) stage (sps-const-n sh) 0 (sps-closed sh) 0 (sps-clip-capability sh) 0 (sps-failed sh) 0
-          (sps-ssbo sh) 0 (sps-gid sh) 0)
+          (sps-ssbo sh) 0 (sps-gid sh) 0 (sps-compute sh) 0)
+    (dotimes (i 4) (setf (aref (sps-storage-var sh) i) 0 (aref (sps-storage-type sh) i) 0))
     (dotimes (i 64) (setf (aref (sps-temp sh) i) 0 (aref (sps-temp-mixed sh) i) 0))
     (dotimes (i 2) (setf (aref (sps-cc sh) i) 0 (aref (sps-addr sh) i) 0 (aref (sps-bank-var sh) i) 0))
     (dotimes (i 16) (setf (aref (sps-out sh) i) 0))
@@ -160,6 +171,14 @@
     (spv-op m OpLabel :new)
     (setf (sps-fn-open sh) 1)
     nil))
+
+(defun sps-begin-compute (sh x y z)
+  "start the module of a compute shader of X x Y x Z invocations a workgroup (GLCompute, LocalSize).
+   Its stage is the vertex stage's for what the vocabulary asks of a stage (samples take explicit levels)"
+  (declare (type spv-shader sh) (type u32 x y z))
+  (sps-begin sh (gfx-code shade-stage vertex))
+  (setf (sps-compute sh) 1 (sps-local-x sh) (max x 1) (sps-local-y sh) (max y 1) (sps-local-z sh) (max z 1))
+  nil)
 
 (defun sps-end-function (sh)
   "end the function being written (a return if its last block is open)"
@@ -612,6 +631,43 @@
     (spv-op m OpCapability 'ImageQuery)
     (spv-op m OpVectorShuffle (sps-t-v4f32 sh) :new sf (sps-vec4-const sh 1.0 1.0 1.0 1.0) 0 1 2 3)))
 
+;; Storage images (compute): 2D, of a SPIR-V ImageFormat known to Vulkan without the extended formats
+;; (Rgba32f 1, Rgba16f 2, R32f 3, Rgba8 4, Rgba8Snorm 5: floats read and written as vec4)
+(defun sps-storage-image (sh k format)
+  "storage image K (set 0, binding 20 + K) of ImageFormat FORMAT -> the loaded image id. Declared once
+   per module, its first use deciding"
+  (declare (type spv-shader sh) (type (unsigned-byte 2) k) (type u32 format))
+  (let ((m (sps-m sh)))
+    (when (= (aref (sps-storage-var sh) k) 0)
+      (let ((image 0))
+        (declare (type u32 image))
+        ;; one type per format: a type declared twice is invalid
+        (dotimes (j 4)
+          (when (and (/= (aref (sps-storage-type sh) j) 0) (= (aref (sps-storage-format sh) j) format))
+            (setq image (aref (sps-storage-type sh) j))))
+        (when (= image 0)
+          (setq image (spv-op m OpTypeImage :new (sps-t-f32 sh) (spv-enum Dim "2D") 0 0 0 2 format)))
+       (let* ((ptr (spv-op m OpTypePointer :new 'UniformConstant image))
+             (var (spv-op-in m :types OpVariable ptr :new 'UniformConstant)))
+        (spv-op m OpDecorate var 'DescriptorSet 0)
+        (spv-op m OpDecorate var 'Binding (+ 20 k))
+        (setf (aref (sps-storage-var sh) k) var (aref (sps-storage-type sh) k) image
+              (aref (sps-storage-format sh) k) format))))
+    (spv-op m OpLoad (aref (sps-storage-type sh) k) :new (aref (sps-storage-var sh) k))))
+
+(defun sps-image-read (sh k format x y)
+  "texel (X, Y) (i32 ids) of storage image K -> a vec4 id"
+  (declare (type spv-shader sh) (type (unsigned-byte 2) k) (type u32 format x y))
+  (let* ((m (sps-m sh)) (img (sps-storage-image sh k format)))
+    (spv-op m OpImageRead (sps-t-v4f32 sh) :new img (spv-op m OpCompositeConstruct (sps-t-v2i32 sh) :new x y))))
+
+(defun sps-image-write (sh k format x y v)
+  "texel (X, Y) (i32 ids) of storage image K := V (a vec4 id)"
+  (declare (type spv-shader sh) (type (unsigned-byte 2) k) (type u32 format x y v))
+  (let* ((m (sps-m sh)) (img (sps-storage-image sh k format)))
+    (spv-op m OpImageWrite img (spv-op m OpCompositeConstruct (sps-t-v2i32 sh) :new x y) v)
+    nil))
+
 ;;; ---- control -------------------------------------------------------------------------------------
 
 (defun sps-label (sh label)
@@ -656,7 +712,7 @@
   (let ((m (sps-m sh)) (frag (= (sps-stage sh) (gfx-code shade-stage fragment))))
     (sps-end-function sh)
     (let ((at (spv-open m :entry OpEntryPoint)))
-      (spv-put m :entry (cond ((= (sps-harness sh) 1) (spv-enum ExecutionModel GLCompute))
+      (spv-put m :entry (cond ((or (= (sps-harness sh) 1) (= (sps-compute sh) 1)) (spv-enum ExecutionModel GLCompute))
                               (frag (spv-enum ExecutionModel Fragment))
                               (t (spv-enum ExecutionModel Vertex))))
       (spv-put m :entry (sps-main sh))
@@ -672,6 +728,8 @@
       (spv-close m :entry at))
     (when (= (sps-harness sh) 1)
       (spv-op m OpExecutionMode (sps-main sh) 'LocalSize 64 1 1))
+    (when (= (sps-compute sh) 1)
+      (spv-op m OpExecutionMode (sps-main sh) 'LocalSize (sps-local-x sh) (sps-local-y sh) (sps-local-z sh)))
     (when (= (sps-nan-preserve sh) 1)
       (spv-op m OpCapability 'SignedZeroInfNanPreserve)
       (spv-op m OpExtension "SPV_KHR_float_controls")

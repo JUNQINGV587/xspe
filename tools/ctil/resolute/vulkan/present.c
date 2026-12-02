@@ -116,6 +116,12 @@ static struct {
 	VkDescriptorSet raster_set;
 	VkPipeline raster_pipes[RASTER_PIPES]; /* the compute pipelines made, destroyed at close */
 	uint32_t nraster_pipes;
+	/* GCN compute programs (host_vkp_compute_*): set 0 = the textures and storage images, a set of
+	   comp_pool per dispatch (frame_begin empties it); set 1 = prog_layout */
+	VkDescriptorSetLayout comp_set_layout;
+	VkPipelineLayout comp_layout;
+	VkDescriptorPool comp_pool;
+	uint32_t comp_sets;
 } P;
 
 static void fail(const char *what, VkResult r)
@@ -319,6 +325,16 @@ static VkImageLayout attachment_layout(uint32_t format)
 		return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	return has_stencil(format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
 				   : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+}
+
+/* the device can make storage images of FORMAT (optimal tiling) */
+static int storage_ok(uint32_t format)
+{
+	VkFormatProperties fp;
+	if (is_depth(format))
+		return 0;
+	vkGetPhysicalDeviceFormatProperties(P.pd, (VkFormat)format, &fp);
+	return (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0;
 }
 
 /* ---- the instance and the device -------------------------------------------------------- */
@@ -634,7 +650,7 @@ static int make_program_set(void)
 		b[i].binding = i;
 		b[i].descriptorType = i < 2 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 		b[i].descriptorCount = 1;
-		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
 	}
 	memset(&dl, 0, sizeof dl);
 	dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -845,6 +861,11 @@ void CTIL_N(host_vkp_close)(void)
 	destroy_image(&P.raster);
 	for (i = 0; i < P.nraster_pipes; i++)
 		vkDestroyPipeline(P.dev, P.raster_pipes[i], NULL);
+	if (P.comp_layout) {
+		vkDestroyPipelineLayout(P.dev, P.comp_layout, NULL);
+		vkDestroyDescriptorPool(P.dev, P.comp_pool, NULL);
+		vkDestroyDescriptorSetLayout(P.dev, P.comp_set_layout, NULL);
+	}
 	if (P.raster_layout) {
 		vkDestroyPipelineLayout(P.dev, P.raster_layout, NULL);
 		vkDestroyDescriptorPool(P.dev, P.raster_pool, NULL);
@@ -927,6 +948,8 @@ uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format
 	}
 	usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 	usage |= is_depth(format) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+	if (storage_ok(format))
+		usage |= VK_IMAGE_USAGE_STORAGE_BIT;     /* a compute program may store to it */
 	t = &P.img[slot];
 	if (make_image(t, width, height, format, usage)) {
 		destroy_image(t);
@@ -967,7 +990,7 @@ uint32_t CTIL_N(host_vkp_upload_size)(void)
 
 /* what the device can do with FORMAT (a VkFormat) in optimal tiling: bit 0
    depth/stencil attachment, 1 colour attachment, 2 sampled, 3 transfer
-   source, 4 transfer destination; 0 when no device is open */
+   source, 4 transfer destination, 5 storage image; 0 when no device is open */
 uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 {
 	VkFormatProperties fp;
@@ -980,7 +1003,8 @@ uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 		| ((f & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) ? 2u : 0u)
 		| ((f & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) ? 4u : 0u)
 		| ((f & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT) ? 8u : 0u)
-		| ((f & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) ? 16u : 0u);
+		| ((f & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) ? 16u : 0u)
+		| ((f & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) ? 32u : 0u);
 }
 
 /* a line on stderr: what depends on the device (the GPU tests compare stdout) */
@@ -1042,6 +1066,10 @@ uint64_t CTIL_N(host_vkp_frame_begin)(void)
 	if (P.tex_pool) {
 		vkResetDescriptorPool(P.dev, P.tex_pool, 0);
 		P.tex_sets = 0;
+	}
+	if (P.comp_pool) {
+		vkResetDescriptorPool(P.dev, P.comp_pool, 0);
+		P.comp_sets = 0;
 	}
 	vkResetCommandBuffer(P.cb, 0);
 	memset(&bi, 0, sizeof bi);
@@ -1268,6 +1296,10 @@ uint32_t CTIL_N(host_vkp_texture)(uint32_t width, uint32_t height, uint32_t dept
 	ii.samples = VK_SAMPLE_COUNT_1_BIT;
 	ii.tiling = VK_IMAGE_TILING_OPTIMAL;
 	ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	/* a compute program may store to a 2D texture (not one whose views change format: an sRGB view
+	   cannot be a storage image) */
+	if (!(flags & 7) && storage_ok(format))
+		ii.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
 	ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	if (vkCreateImage(P.dev, &ii, NULL, &t->image) != VK_SUCCESS) {
 		memset(t, 0, sizeof *t);
@@ -1311,7 +1343,7 @@ uint64_t CTIL_N(host_vkp_image_handle)(uint32_t image)
 }
 
 /* move IMAGE to what it is used as next, in the frame's commands: 0 attachment, 1 sampled,
-   2 transfer source, 3 transfer destination (outside a rendering) */
+   2 transfer source, 3 transfer destination, 4 storage (GENERAL; outside a rendering) */
 void CTIL_N(host_vkp_image_use)(uint32_t image, uint32_t use)
 {
 	struct target *t;
@@ -1325,6 +1357,7 @@ void CTIL_N(host_vkp_image_use)(uint32_t image, uint32_t use)
 	case 1: want = t->depth && !(t->flags & 8) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
 				: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; break;
 	case 2: want = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; break;
+	case 4: want = VK_IMAGE_LAYOUT_GENERAL; break;
 	default: want = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; break;
 	}
 	if (want == t->layout)
@@ -1727,6 +1760,142 @@ uint32_t CTIL_N(host_vkp_raster_output)(uint32_t w, uint32_t h)
 		P.nimg++;
 	P.raster_out = slot + 1;
 	return P.raster_out;
+}
+
+/* ---- GCN compute programs ------------------------------------------------------------------------
+   A PS4 compute dispatch (src/isel/pm4vkwg.lisp) runs in its own pipeline layout: set 0 =
+   TEXTURE_BINDINGS combined image samplers then STORAGE_BINDINGS storage images (bindings 20..),
+   written per dispatch into a set of comp_pool; set 1 = the programs' set, binding 2 the
+   dispatch's data (its tables and the buffers it reads and stores to, host_vkp_upload_to_guest
+   copying those back). */
+
+#define STORAGE_BINDINGS 4      /* maxPerStageDescriptorStorageImages is 4 at least */
+#define COMPUTE_SETS 1024
+
+static int make_compute_layout(void)
+{
+	VkDescriptorSetLayoutBinding b[TEXTURE_BINDINGS + STORAGE_BINDINGS];
+	VkDescriptorSetLayoutCreateInfo dl;
+	VkDescriptorSetLayout sets[2];
+	VkPipelineLayoutCreateInfo li;
+	VkDescriptorPoolSize ps[2];
+	VkDescriptorPoolCreateInfo pi;
+	uint32_t i;
+	memset(b, 0, sizeof b);
+	for (i = 0; i < TEXTURE_BINDINGS + STORAGE_BINDINGS; i++) {
+		b[i].binding = i;
+		b[i].descriptorType = i < TEXTURE_BINDINGS ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+							   : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+		b[i].descriptorCount = 1;
+		b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+	}
+	memset(&dl, 0, sizeof dl);
+	dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	dl.bindingCount = TEXTURE_BINDINGS + STORAGE_BINDINGS;
+	dl.pBindings = b;
+	if (vkCreateDescriptorSetLayout(P.dev, &dl, NULL, &P.comp_set_layout) != VK_SUCCESS)
+		return -1;
+	sets[0] = P.comp_set_layout;
+	sets[1] = P.prog_layout;
+	memset(&li, 0, sizeof li);
+	li.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	li.setLayoutCount = 2;
+	li.pSetLayouts = sets;
+	if (vkCreatePipelineLayout(P.dev, &li, NULL, &P.comp_layout) != VK_SUCCESS)
+		return -1;
+	ps[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	ps[0].descriptorCount = COMPUTE_SETS * TEXTURE_BINDINGS;
+	ps[1].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+	ps[1].descriptorCount = COMPUTE_SETS * STORAGE_BINDINGS;
+	memset(&pi, 0, sizeof pi);
+	pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	pi.maxSets = COMPUTE_SETS;
+	pi.poolSizeCount = 2;
+	pi.pPoolSizes = ps;
+	if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.comp_pool) != VK_SUCCESS)
+		return -1;
+	return 0;
+}
+
+/* a compute pipeline of shader MODULE (entry "main") in the compute layout -> its handle, 0 on failure */
+uint64_t CTIL_N(host_vkp_compute_pipeline)(uint64_t module)
+{
+	VkComputePipelineCreateInfo ci;
+	VkPipeline pipe;
+	VkResult r;
+	if (!P.open || !module)
+		return 0;
+	if (!P.comp_layout && make_compute_layout()) {
+		fail("the compute layout", VK_ERROR_INITIALIZATION_FAILED);
+		return 0;
+	}
+	memset(&ci, 0, sizeof ci);
+	ci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+	ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+	ci.stage.module = (VkShaderModule)(uintptr_t)module;
+	ci.stage.pName = "main";
+	ci.layout = P.comp_layout;
+	r = vkCreateComputePipelines(P.dev, VK_NULL_HANDLE, 1, &ci, NULL, &pipe);
+	if (r != VK_SUCCESS) {
+		fail("vkCreateComputePipelines", r);
+		return 0;
+	}
+	return (uint64_t)(uintptr_t)pipe;
+}
+
+/* in the frame, outside a rendering: PIPELINE over GX x GY x GZ workgroups; set 0 written by the N
+   writes at WRITES (VkWriteDescriptorSet, their set filled in here), the data at OFFSET (set 1,
+   binding 2). A barrier after: what it stored is seen by the commands that follow */
+void CTIL_N(host_vkp_compute_dispatch)(uint64_t pipeline, uint32_t offset, uint32_t n, uint64_t writes,
+	uint32_t gx, uint32_t gy, uint32_t gz)
+{
+	VkWriteDescriptorSet *w = (VkWriteDescriptorSet *)(uintptr_t)writes;
+	VkDescriptorSetAllocateInfo ai;
+	VkDescriptorSet set;
+	VkMemoryBarrier mb;
+	uint32_t offsets[3], i;
+	if (!P.comp_layout || !pipeline || gx == 0 || gy == 0 || gz == 0)
+		return;
+	CTIL_N(host_vkp_frame_begin)();
+	if (P.comp_sets >= COMPUTE_SETS) {
+		fprintf(stderr, "present: compute set %u of this frame not allocated: the pool holds %u\n",
+			(unsigned)P.comp_sets + 1, (unsigned)COMPUTE_SETS);
+		return;
+	}
+	memset(&ai, 0, sizeof ai);
+	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	ai.descriptorPool = P.comp_pool;
+	ai.descriptorSetCount = 1;
+	ai.pSetLayouts = &P.comp_set_layout;
+	if (vkAllocateDescriptorSets(P.dev, &ai, &set) != VK_SUCCESS)
+		return;
+	P.comp_sets++;
+	for (i = 0; i < n; i++)
+		w[i].dstSet = set;
+	if (n)
+		vkUpdateDescriptorSets(P.dev, n, w, 0, NULL);
+	offsets[0] = prog_offsets[0];
+	offsets[1] = prog_offsets[1];
+	offsets[2] = offset;
+	vkCmdBindPipeline(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, (VkPipeline)(uintptr_t)pipeline);
+	vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.comp_layout, 0, 1, &set, 0, NULL);
+	vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.comp_layout, 1, 1, &P.prog_set, 3, offsets);
+	vkCmdDispatch(P.cb, gx, gy, gz);
+	memset(&mb, 0, sizeof mb);
+	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+	mb.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_HOST_READ_BIT;
+	vkCmdPipelineBarrier(P.cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+		VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+}
+
+/* BYTES of the upload buffer at OFFSET into guest memory at EA (after host_vkp_wait) */
+void CTIL_N(host_vkp_upload_to_guest)(uint32_t ea, uint32_t offset, uint32_t bytes)
+{
+	if (!P.open || (uint64_t)offset + bytes > UPLOAD_SIZE || (uint64_t)ea + bytes > 0x100000000ull)
+		return;
+	memcpy(CTIL_N(mem) + ea, P.up_ptr + offset, bytes);
 }
 
 /* submit what the frame recorded without showing anything (host_vkp_wait waits for it) */

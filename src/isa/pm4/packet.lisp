@@ -119,6 +119,18 @@
   (setf (lvp-dispatch-x lvp) (arg 0) (lvp-dispatch-y lvp) (arg 1) (lvp-dispatch-z lvp) (arg 2)
         (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
   (pm4-event lvp +pm4-event-dispatch+))
+;; base index (1: the draw/dispatch indirect arguments), address lo, hi [SHADPS4] (pm4_cmds.h
+;; PM4CmdSetBase, liverpool.cpp SetBase)
+(defpm4 set-base #x11
+  (when (= (ldb (byte 4 0) (arg 0)) 1)
+    (setf (lvp-indirect-base lvp) (addr64 (arg 1) (logand (arg 2) #xFFFF)))))
+;; data offset (bytes from SET_BASE's address: x, y, z dwords there), initiator
+;; [SHADPS4] (pm4_cmds.h PM4CmdDispatchIndirect)
+(defpm4 dispatch-indirect #x16
+  (let ((at (wrap 32 (+ (lvp-indirect-base lvp) (arg 0)))))
+    (setf (lvp-dispatch-x lvp) (mem-read 32 at :le) (lvp-dispatch-y lvp) (mem-read 32 (+ at 4) :le)
+          (lvp-dispatch-z lvp) (mem-read 32 (+ at 8) :le) (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
+    (pm4-event lvp +pm4-event-dispatch+)))
 
 ;;; ---- memory and synchronisation -------------------------------------------------------------
 

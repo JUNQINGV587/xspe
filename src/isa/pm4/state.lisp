@@ -51,6 +51,7 @@
   (draw-index 0 :type u1)                ; 1: the last draw was indexed
   (draw-first 0 :type u32)               ; its first index (DRAW_INDEX_OFFSET_2's offset)
   (dispatch-x 0 :type u32) (dispatch-y 0 :type u32) (dispatch-z 0 :type u32)
+  (indirect-base 0 :type u64)            ; SET_BASE's (base index 1): DISPATCH_INDIRECT's arguments
   ;; interrupts not yet taken
   (irq 0 :type u32)
   ;; the GPU's clock (EOP timestamps): the machine sets it before a submission

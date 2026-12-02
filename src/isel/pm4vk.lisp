@@ -28,7 +28,8 @@
 
 (defpackage :pm4vk
   (:use :cl :core :isa.pm4 :isa.vk :present)
-  (:export #:present-ps4-draw #:present-ps4-target-image #:present-ps4-read-target #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
+  (:export #:present-ps4-draw #:present-ps4-dispatch #:*ps4-dispatches* #:*ps4-dispatch-skips*
+           #:present-ps4-target-image #:present-ps4-read-target #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
            #:*ps4-made* #:*ps4-failed-op*))
 
 (in-package :pm4vk)
@@ -55,11 +56,14 @@
   (declare (type present p) (ignorable p))
   (setq *mod-count* 0 *mod-next* 0)
   (ps4-textures-reset)
+  (ps4-compute-reset)
   nil)
 
 (defun present-gpu-close (p)
   (declare (type present p))
   (dotimes (i *mod-count*) (host-vk-destroy-shader-module (pr-device p) (aref *mod-handle* i) 0))
+  (dotimes (i *cs-count*) (host-vk-destroy-pipeline (pr-device p) (aref *cs-pipe* i) 0))
+  (ps4-compute-reset)
   (setq *mod-count* 0 *mod-next* 0)
   (ps4-textures-close p)
   nil)
@@ -92,13 +96,14 @@
               (setq *ps4-made* (+ *ps4-made* 1))))
           h)))))
 
-(defun ps4-walk (lvp w pgm user)
-  "walk the program whose address register is PGM with the user data from register USER -> 1 or 0"
-  (declare (type lvp lvp) (type isel:gcn-walk w) (type u32 pgm user))
+(defun ps4-walk (lvp w pgm user &optional (nuser 16))
+  "walk the program whose address register is PGM with the user data from register USER (NUSER
+   of them: the SGPRs after them 0, a compute program's workgroup ids) -> 1 or 0"
+  (declare (type lvp lvp) (type isel:gcn-walk w) (type u32 pgm user nuser))
   (let ((address (wrap 32 (ash (logior (pm4-reg lvp pgm) (ash (ldb (byte 8 0) (pm4-reg lvp (+ pgm 1))) 32)) 8))))
     (when (= address 0) (return-from ps4-walk 0))
     (dotimes (i 16)
-      (let ((v (pm4-reg lvp (+ user i))))
+      (let ((v (if (< i nuser) (pm4-reg lvp (+ user i)) 0)))
         (setf (aref (isel:gw-table w) i) v (aref (isel::gw-sgpr w) i) v)))
     (isel:gcn-walk-program w address)))
 
