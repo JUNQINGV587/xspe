@@ -57,6 +57,10 @@
   (depth 0 :type u32)                   ; the structured constructs open (gcnspvt.lisp)
   ;; the fragment stage's SPI_PS_INPUT_CNTL_0..31 (the caller's, before translating)
   (ps-cntl (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
+  ;; a rectangle list's vertex stage (the caller's, before translating; gcnspvt.lisp "rectangles"): the
+  ;; program run once per corner given, its exports kept in Private vec4s (RECT-VAR: pass * 32 + slot)
+  (rect 0 :type u8) (rect-pass 0 :type u8) (rect-used 0 :type u32)
+  (rect-var (make-array 96 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (96)))
   (stage 0 :type u8))
 
 (defmacro gx-m (x) `(isa.spirv::sps-m (gx-sh ,x)))

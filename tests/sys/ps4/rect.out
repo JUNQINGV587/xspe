@@ -1,0 +1,15 @@
+submit 0
+submit 0
+draws 3
+skips 0
+failed op 0
+shown 1
+outside (2,2) 000000FF
+r1 top left (33,17) 212300FF
+r1 bottom right, implied (126,62) 7E7C00FF
+r1 middle (72,40) 485100FF
+r1 right of it (130,40) 000000FF
+r2 top left, implied (162,82) A2A400FF
+r2 bottom right (221,109) DDDA00FF
+r2 middle (192,96) C0C000FF
+r2 left of it (156,96) 000000FF

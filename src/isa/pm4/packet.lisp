@@ -89,9 +89,10 @@
 
 ;;; ---- draws and dispatches -------------------------------------------------------------------
 
-(defun draw (lvp count indexed)
-  (declare (type lvp lvp) (type u32 count) (type u1 indexed))
-  (setf (lvp-draw-count lvp) count (lvp-draw-index lvp) indexed (lvp-draws lvp) (+ (lvp-draws lvp) 1))
+(defun draw (lvp count indexed &optional (start 0))
+  (declare (type lvp lvp) (type u32 count start) (type u1 indexed))
+  (setf (lvp-draw-count lvp) count (lvp-draw-index lvp) indexed (lvp-draw-first lvp) start
+        (lvp-draws lvp) (+ (lvp-draws lvp) 1))
   (pm4-derive lvp)
   (gfx-draw (lvp-gfx lvp) (if (= indexed 1) (gfx-code draw-kind indexed) (gfx-code draw-kind direct))
             count (lvp-instances lvp) 0 0 0)
@@ -110,7 +111,7 @@
   (draw lvp (arg 3) 1))
 ;; max_size, offset (indices), count, initiator
 (defpm4 draw-index-offset-2 #x35
-  (draw lvp (arg 2) 1))
+  (draw lvp (arg 2) 1 (arg 1)))
 ;; count, initiator
 (defpm4 draw-index-auto #x2D (draw lvp (arg 0) 0))
 ;; x, y, z, initiator

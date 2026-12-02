@@ -82,7 +82,12 @@
   (declare (type lvp lvp) (type u8 kind))
   ;; the draw on the device (src/isel/pm4vk.lisp), when the presenter is open
   (when (= kind +pm4-event-draw+)
-    (pm4vk:present-ps4-draw lvp))
+    (let ((skips pm4vk:*ps4-skips*))
+      (pm4vk:present-ps4-draw lvp)
+      (unless (= skips pm4vk:*ps4-skips*)
+        (say 2 "gpu: draw " (udec (lvp-draws lvp)) " skipped: why " (udec pm4vk:*ps4-why*)
+             " failed op " (hex pm4vk:*ps4-failed-op* 1) " walks " (udec (isel:gw-why pm4vk::*vs-walk*))
+             " " (udec (isel:gw-why pm4vk::*ps-walk*))))))
   (when (>= *fmt-verbose* 3)
     (let ((gfx (lvp-gfx lvp)))
       (cond ((= kind +pm4-event-draw+)

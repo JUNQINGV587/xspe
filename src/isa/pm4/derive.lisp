@@ -68,7 +68,7 @@
     (1 (gfx-code topology point-list)) (2 (gfx-code topology line-list)) (3 (gfx-code topology line-strip))
     (5 (gfx-code topology triangle-fan)) (6 (gfx-code topology triangle-strip))
     (#x13 (gfx-code topology quad-list))
-    (otherwise (gfx-code topology triangle-list))))     ; 4, and the rectangle list (#x11): TODO
+    (otherwise (gfx-code topology triangle-list))))     ; 4, and the rectangle list (#x11: pm4vk.lisp draws two triangles per rectangle)
 
 (defun pm4-derive (lvp)
   "the abstract state of LVP's draw from its registers"

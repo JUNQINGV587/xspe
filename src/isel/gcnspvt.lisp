@@ -54,7 +54,7 @@
   (export '(gcn-walk make-gcn-walk gw-n gw-hash gw-failed gw-table gw-tn gw-nbuf gw-buf-addr gw-buf-bytes gw-buf-slot
             gw-nimg gw-img gw-img-shadow gw-stage gw-why gcn-walk-program
             gcn-xl make-gcn-xl gx-words gx-count gx-failed gx-sh gcnspv-translate gcnspv-lane
-            +gcn-table-dwords+ +gcn-data-buffers+)))
+            +gcn-table-dwords+ +gcn-data-buffers+ +gcn-rect-indices+ gx-rect)))
 
 (defconstant +gcn-table-dwords+ 2048)      ; one stage's table
 (defconstant +gcn-data-buffers+ 4096)      ; the first dword of the buffers in a draw's data
@@ -820,7 +820,14 @@
             ((= tgt 8) (setq slot 8 kind (gfx-code shade-slot depth))))
       (when (and (< slot 31) (/= kind 0))
         (setf (aref (sif-out-kind f) slot) kind (aref (sif-out-index f) slot) index)
-        (isa.spirv::sps-output sh slot v))))
+        (if (= (gx-rect x) 1)
+            (let ((i (+ slot (* 32 (gx-rect-pass x)))))
+              (when (= (aref (gx-rect-var x) i) 0)
+                (setf (aref (gx-rect-var x) i)
+                      (isa.spirv::sps-private-init sh (isa.spirv::sps-p-priv-v4f32 sh) (isa.spirv::sps-splat sh 0.0))))
+              (setf (gx-rect-used x) (logior (gx-rect-used x) (ash 1 slot)))
+              (isa.spirv:spv-op m OpStore (aref (gx-rect-var x) i) v))
+            (isa.spirv::sps-output sh slot v)))))
   nil)
 
 (defun gx-interp (x)
@@ -944,13 +951,157 @@
           (setq v (+ v n))))))
   nil)
 
+(defun gx-trace (x w)
+  "the trace of W translated into the function being built -> 1, or 0 when its constructs do not nest
+   (gx-failed set)"
+  (declare (type gcn-xl x) (type gcn-walk w))
+  (setf (gx-depth x) 0)
+  (dotimes (k (gw-n w))
+    (let* ((at (aref (gw-addr w) k)) (slot (aref (gw-slot w) k))
+           (lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le))
+           (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo)))
+      (declare (type u32 at slot lo hi) (type s32 op f))
+      ;; the selections that end here, the loops that start here
+      (loop while (and (> (gx-depth x) 0) (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-sel+)
+                       (= (aref *gx-c-end* (- (gx-depth x) 1)) k))
+            do (gx-close x (gx-depth x))
+               (setf (gx-depth x) (- (gx-depth x) 1)))
+      (unless (= (aref *gx-latch-of* k) 0)
+        (when (or (>= (gx-depth x) 16)
+                  (and (> (gx-depth x) 0) (<= (aref *gx-c-end* (- (gx-depth x) 1)) (- (aref *gx-latch-of* k) 1))))
+          ;; too deep, or a loop not inside the construct around its header
+          (setf (gx-failed x) #x10004)
+          (return-from gx-trace 0))
+        (gx-loop-head x (- (aref *gx-latch-of* k) 1)))
+      (setf (gx-op x) op (gx-fmt x) f (gx-lo x) lo (gx-hi x) hi
+            (gx-literal x) (if (= (gcn-literal-of lo) 1) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le) 0))
+      (cond
+        ((= f (gfmt sopp))
+         (let ((kind (aref (gw-kind w) k)))
+           (when (or (= kind +gw-select+) (= kind +gw-else+) (= kind +gw-latch+))
+             (let ((why (gx-branch x w k (ldb (byte 7 16) lo))))
+               (unless (= why 0)
+                 (setf (gx-failed x) (+ #x10000 why))
+                 (return-from gx-trace 0))))))
+        ((= f (gfmt smrd))
+         (let ((o (ldb (byte 5 22) lo)) (d (ldb (byte 7 15) lo)))
+           (when (<= o 12)
+             (let ((n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16))))
+               (declare (type u32 n))
+               (dotimes (i n)
+                 (gx-write-sgpr x (+ d i) (gx-table x (+ slot i))))))))
+        ((and (= f (gfmt sop1)) (>= (ldb (byte 8 8) lo) 31) (<= (ldb (byte 8 8) lo) 33))
+         (unless (= (ldb (byte 8 8) lo) 32)
+           (gx-write-sgpr x (ldb (byte 7 16) lo) (gx-c x (wrap 32 (+ at (* 4 (gcn-insn-dwords lo))))))
+           (gx-write-sgpr x (+ 1 (ldb (byte 7 16) lo)) (gx-c x 0))))
+        ((= f (gfmt exp)) (gx-export x))
+        ((= f (gfmt vintrp)) (gx-interp x))
+        ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
+         (when (= (gx-buffer-load x w slot) 0) (setf (gx-failed x) (+ op 1))))
+        ((= f (gfmt mimg))
+         (when (= (gx-image x w slot) 0) (setf (gx-failed x) (+ op 1))))
+        ((= (gcnspv-lane x op) 0)
+         (when (= (gx-failed x) 0) (setf (gx-failed x) (+ op 1)))))))
+  ;; what is still open ends with the program (a loop cannot: its latch is in the trace)
+  (loop while (> (gx-depth x) 0)
+        do (when (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-loop+)
+             (setf (gx-failed x) #x10006)
+             (return-from gx-trace 0))
+           (gx-close x (gx-depth x))
+           (setf (gx-depth x) (- (gx-depth x) 1)))
+  1)
+
+(defun gx-vertex-start (x index)
+  "a vertex program's start: the user SGPRs, EXEC (this lane), v0 := INDEX (a u32 id)"
+  (declare (type gcn-xl x) (type u32 index))
+  (dotimes (i 16) (gx-write-sgpr x i (gx-table x i)))
+  (gx-write-sgpr x 126 (gx-c x 1))
+  (gx-write-vgpr x 0 index)
+  nil)
+
+;;; ---- rectangles ---------------------------------------------------------------------------------------
+;;;
+;;; A rectangle list (VGT_PRIMITIVE_TYPE DI_PT_RECTLIST, #x11) gives three corners per screen-aligned
+;;; rectangle, the fourth implied. shadPS4 makes the fourth in a tessellation control shader
+;;; (src/shader_recompiler/backend/spirv/emit_spirv_quad_rect.cpp, EmitRectListTCS [SHADPS4]); the
+;;; presenter has no tessellation stage, so here the vertex stage does it: the draw is of six vertices
+;;; per rectangle (two triangles), and each invocation runs the program for the three corners given
+;;; (vertex 3r, 3r+1, 3r+2, or the indices at those places: the draw data's dword at VS table slot
+;;; +GCN-RECT-INDICES+, 0 for none), then emits its own corner: 0..2 the corners given, 3 and 4 the
+;;; two that are not the right angle (the corner whose x equals one neighbour's and y the other's),
+;;; 5 the fourth = their sum less the right angle (shadPS4's weights: -1 for that corner, 1 for the
+;;; others). Every output is weighted the same way (a 0 weight on an infinite or NaN output spoils it).
+
+(defconstant +gcn-rect-indices+ 2047)
+
+(declaim (type (simple-array u32 (3)) *gx-rpx* *gx-rpy* *gx-reqx* *gx-reqy* *gx-redge* *gx-rwt*))
+(defparameter *gx-rpx* (make-array 3 :element-type 'u32 :initial-element 0))     ; the corners' x, y ids
+(defparameter *gx-rpy* (make-array 3 :element-type 'u32 :initial-element 0))
+(defparameter *gx-reqx* (make-array 3 :element-type 'u32 :initial-element 0))    ; corner k's x = corner k+1's
+(defparameter *gx-reqy* (make-array 3 :element-type 'u32 :initial-element 0))
+(defparameter *gx-redge* (make-array 3 :element-type 'u32 :initial-element 0))   ; corner k is the right angle
+(defparameter *gx-rwt* (make-array 3 :element-type 'u32 :initial-element 0))     ; this vertex's weight of corner k
+
+(defun gx-rect-finish (x vi)
+  "a rectangle list's outputs from the three passes' exports; VI the u32 VertexIndex id"
+  (declare (type gcn-xl x) (type u32 vi))
+  (let* ((sh (gx-sh x)) (m (gx-m x)) (tu (gx-tu x)) (tf (gx-tf x)) (tb (gx-tb x)) (v4 (isa.spirv::sps-t-v4f32 sh))
+         (c (isa.spirv:spv-op m OpUMod tu :new vi (gx-c x 6)))
+         (px *gx-rpx*) (py *gx-rpy*) (eqx *gx-reqx*) (eqy *gx-reqy*) (edge *gx-redge*) (wt *gx-rwt*))
+    (declare (type u32 c) (type (simple-array u32 (3)) px py eqx eqy edge wt))
+    (dotimes (k 3)
+      (let ((var (aref (gx-rect-var x) (* 32 k))))
+        (if (= var 0)
+            (setf (aref px k) (gx-cf x 0) (aref py k) (gx-cf x 0))
+            (let ((p (isa.spirv:spv-op m OpLoad v4 :new var)))
+              (setf (aref px k) (gx-component x p 0) (aref py k) (gx-component x p 1))))))
+    (dotimes (k 3)
+      (let ((n (mod (+ k 1) 3)))
+        (setf (aref eqx k) (isa.spirv:spv-op m OpFOrdEqual tb :new (aref px k) (aref px n))
+              (aref eqy k) (isa.spirv:spv-op m OpFOrdEqual tb :new (aref py k) (aref py n)))))
+    (dotimes (k 3)
+      (let ((pr (mod (+ k 2) 3)))
+        (setf (aref edge k)
+              (isa.spirv:spv-op m OpLogicalOr tb :new
+                                (isa.spirv:spv-op m OpLogicalAnd tb :new (aref eqx k) (aref eqy pr))
+                                (isa.spirv:spv-op m OpLogicalAnd tb :new (aref eqy k) (aref eqx pr))))))
+    ;; e: the right angle's corner; t: the corner given that this vertex is (corners 0..4)
+    (let* ((e (isa.spirv:spv-op m OpSelect tu :new (aref edge 1) (gx-c x 1)
+                                (isa.spirv:spv-op m OpSelect tu :new (aref edge 2) (gx-c x 2) (gx-c x 0))))
+           (tt (isa.spirv:spv-op m OpSelect tu :new (isa.spirv:spv-op m OpULessThan tb :new c (gx-c x 3)) c
+                                 (isa.spirv:spv-op m OpUMod tu :new
+                                                   (isa.spirv:spv-op m OpIAdd tu :new e
+                                                                     (isa.spirv:spv-op m OpISub tu :new c (gx-c x 2)))
+                                                   (gx-c x 3))))
+           (corner5 (isa.spirv:spv-op m OpIEqual tb :new c (gx-c x 5))))
+      (declare (type u32 e tt corner5))
+      (dotimes (k 3)
+        (setf (aref wt k)
+              (isa.spirv:spv-op m OpSelect tf :new corner5
+                                (isa.spirv:spv-op m OpSelect tf :new (aref edge k) (gx-cf x #xBF800000) (gx-cf x #x3F800000))
+                                (isa.spirv:spv-op m OpSelect tf :new (isa.spirv:spv-op m OpIEqual tb :new tt (gx-c x k))
+                                                  (gx-cf x #x3F800000) (gx-cf x 0))))))
+    (dotimes (slot 31)
+      (when (logbitp slot (gx-rect-used x))
+        (let ((sum 0))
+          (declare (type u32 sum))
+          (dotimes (k 3)
+            (let* ((var (aref (gx-rect-var x) (+ slot (* 32 k))))
+                   (v (if (= var 0) (isa.spirv::sps-splat sh 0.0) (isa.spirv:spv-op m OpLoad v4 :new var)))
+                   (term (isa.spirv:spv-op m OpVectorTimesScalar v4 :new v (aref wt k))))
+              (setq sum (if (= k 0) term (isa.spirv:spv-op m OpFAdd v4 :new sum term)))))
+          (isa.spirv::sps-output sh slot sum)))))
+  nil)
+
 (defun gcnspv-translate (x w ps-ena)
   "the module of the walked program W (its stage's) into X's words -> its word count, 0 when it cannot
-   be translated (gx-failed: the opcode index + 1)"
+   be translated (gx-failed: the opcode index + 1). GX-RECT 1: a rectangle list's vertex stage"
   (declare (type gcn-xl x) (type gcn-walk w) (type u32 ps-ena))
-  (let* ((sh (gx-sh x)) (frag (= (gw-stage w) 1)) (plan (gx-plan w)))
+  (let* ((sh (gx-sh x)) (frag (= (gw-stage w) 1)) (plan (gx-plan w)) (rect (and (not frag) (= (gx-rect x) 1))))
     (declare (type u32 plan))
-    (setf (gx-depth x) 0)
+    (setf (gx-depth x) 0 (gx-rect-used x) 0 (gx-rect-pass x) 0)
+    (unless frag (dotimes (i 96) (setf (aref (gx-rect-var x) i) 0)))
+    (when frag (setf (gx-rect x) 0))
     (unless (= plan 0)
       (setf (gx-failed x) (+ #x10000 plan) (gx-count x) 0)
       (return-from gcnspv-translate 0))
@@ -959,69 +1110,35 @@
     (dotimes (i 256) (setf (aref (gx-vgpr-var x) i) 0))
     (setf (gx-scc-id x) 0 (gx-data-var x) 0 (gx-failed x) 0 (gx-stage x) (gw-stage w)
           (gx-p-priv-u32 x) (isa.spirv:spv-op (gx-m x) OpTypePointer :new 'Private (gx-tu x)))
-    ;; the user SGPRs, EXEC (this lane), the stage's initial VGPRs
-    (dotimes (i 16) (gx-write-sgpr x i (gx-table x i)))
-    (gx-write-sgpr x 126 (gx-c x 1))
     (if frag
-        (gx-ps-inputs x ps-ena)
-        (let* ((m (gx-m x)) (i32 (isa.spirv::sps-t-i32 sh))
-               (var (isa.spirv::spv-op-in m :types OpVariable (isa.spirv:spv-op m OpTypePointer :new 'Input i32) :new 'Input)))
+        ;; the user SGPRs, EXEC (this lane), the stage's initial VGPRs
+        (progn
+          (dotimes (i 16) (gx-write-sgpr x i (gx-table x i)))
+          (gx-write-sgpr x 126 (gx-c x 1))
+          (gx-ps-inputs x ps-ena)
+          (when (= (gx-trace x w) 0) (return-from gcnspv-translate (setf (gx-count x) 0))))
+        (let* ((m (gx-m x)) (i32 (isa.spirv::sps-t-i32 sh)) (tu (gx-tu x))
+               (var (isa.spirv::spv-op-in m :types OpVariable (isa.spirv:spv-op m OpTypePointer :new 'Input i32) :new 'Input))
+               (vi 0))
+          (declare (type u32 vi))
           (isa.spirv:spv-op m OpDecorate var 'BuiltIn 'VertexIndex)
           (setf (aref (isa.spirv::sps-in-var sh) 31) var)
-          (gx-write-vgpr x 0 (isa.spirv:spv-op m OpBitcast (gx-tu x) :new (isa.spirv:spv-op m OpLoad i32 :new var)))))
-    (dotimes (k (gw-n w))
-      (let* ((at (aref (gw-addr w) k)) (slot (aref (gw-slot w) k))
-             (lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le))
-             (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo)))
-        (declare (type u32 at slot lo hi) (type s32 op f))
-        ;; the selections that end here, the loops that start here
-        (loop while (and (> (gx-depth x) 0) (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-sel+)
-                         (= (aref *gx-c-end* (- (gx-depth x) 1)) k))
-              do (gx-close x (gx-depth x))
-                 (setf (gx-depth x) (- (gx-depth x) 1)))
-        (unless (= (aref *gx-latch-of* k) 0)
-          (when (or (>= (gx-depth x) 16)
-                    (and (> (gx-depth x) 0) (<= (aref *gx-c-end* (- (gx-depth x) 1)) (- (aref *gx-latch-of* k) 1))))
-            ;; too deep, or a loop not inside the construct around its header
-            (setf (gx-failed x) #x10004)
-            (return-from gcnspv-translate (setf (gx-count x) 0)))
-          (gx-loop-head x (- (aref *gx-latch-of* k) 1)))
-        (setf (gx-op x) op (gx-fmt x) f (gx-lo x) lo (gx-hi x) hi
-              (gx-literal x) (if (= (gcn-literal-of lo) 1) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le) 0))
-        (cond
-          ((= f (gfmt sopp))
-           (let ((kind (aref (gw-kind w) k)))
-             (when (or (= kind +gw-select+) (= kind +gw-else+) (= kind +gw-latch+))
-               (let ((why (gx-branch x w k (ldb (byte 7 16) lo))))
-                 (unless (= why 0)
-                   (setf (gx-failed x) (+ #x10000 why))
-                   (return-from gcnspv-translate (setf (gx-count x) 0)))))))
-          ((= f (gfmt smrd))
-           (let ((o (ldb (byte 5 22) lo)) (d (ldb (byte 7 15) lo)))
-             (when (<= o 12)
-               (let ((n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16))))
-                 (declare (type u32 n))
-                 (dotimes (i n)
-                   (gx-write-sgpr x (+ d i) (gx-table x (+ slot i))))))))
-          ((and (= f (gfmt sop1)) (>= (ldb (byte 8 8) lo) 31) (<= (ldb (byte 8 8) lo) 33))
-           (unless (= (ldb (byte 8 8) lo) 32)
-             (gx-write-sgpr x (ldb (byte 7 16) lo) (gx-c x (wrap 32 (+ at (* 4 (gcn-insn-dwords lo))))))
-             (gx-write-sgpr x (+ 1 (ldb (byte 7 16) lo)) (gx-c x 0))))
-          ((= f (gfmt exp)) (gx-export x))
-          ((= f (gfmt vintrp)) (gx-interp x))
-          ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
-           (when (= (gx-buffer-load x w slot) 0) (setf (gx-failed x) (+ op 1))))
-          ((= f (gfmt mimg))
-           (when (= (gx-image x w slot) 0) (setf (gx-failed x) (+ op 1))))
-          ((= (gcnspv-lane x op) 0)
-           (when (= (gx-failed x) 0) (setf (gx-failed x) (+ op 1)))))))
-    ;; what is still open ends with the program (a loop cannot: its latch is in the trace)
-    (loop while (> (gx-depth x) 0)
-          do (when (= (aref *gx-c-kind* (- (gx-depth x) 1)) +gx-loop+)
-               (setf (gx-failed x) #x10006)
-               (return-from gcnspv-translate (setf (gx-count x) 0)))
-             (gx-close x (gx-depth x))
-             (setf (gx-depth x) (- (gx-depth x) 1)))
+          (setq vi (isa.spirv:spv-op m OpBitcast tu :new (isa.spirv:spv-op m OpLoad i32 :new var)))
+          (if rect
+              (let* ((r3 (isa.spirv:spv-op m OpIMul tu :new (isa.spirv:spv-op m OpUDiv tu :new vi (gx-c x 6)) (gx-c x 3)))
+                     (ind (gx-table x +gcn-rect-indices+))
+                     (indexed (isa.spirv:spv-op m OpINotEqual (gx-tb x) :new ind (gx-c x 0))))
+                (dotimes (k 3)
+                  (let ((n (isa.spirv:spv-op m OpIAdd tu :new r3 (gx-c x k))))
+                    (setf (gx-rect-pass x) k)
+                    (gx-vertex-start x (isa.spirv:spv-op m OpSelect tu :new indexed
+                                                         (gx-word x (isa.spirv:spv-op m OpIAdd tu :new ind n)) n))
+                    (when (= (gx-trace x w) 0) (return-from gcnspv-translate (setf (gx-count x) 0)))))
+                (gx-rect-finish x vi))
+              (progn
+                (gx-vertex-start x vi)
+                (when (= (gx-trace x w) 0) (return-from gcnspv-translate (setf (gx-count x) 0)))))))
+
     (if (/= (gx-failed x) 0)
         (setf (gx-count x) 0)
         (setf (gx-count x) (isa.spirv::sps-finish sh (gx-words x))))

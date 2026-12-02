@@ -49,6 +49,7 @@
   (instances 1 :type u32)
   (draw-count 0 :type u32)               ; the last draw's vertex or index count
   (draw-index 0 :type u1)                ; 1: the last draw was indexed
+  (draw-first 0 :type u32)               ; its first index (DRAW_INDEX_OFFSET_2's offset)
   (dispatch-x 0 :type u32) (dispatch-y 0 :type u32) (dispatch-z 0 :type u32)
   ;; interrupts not yet taken
   (irq 0 :type u32)

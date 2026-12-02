@@ -34,4 +34,11 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
             "-DINPUT=${ps4_inputs};${ps4_t}/tex.lisp"
             -DEXPECTED=${ps4_t}/tex.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/tex -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(ps4_tex PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # rectangle lists: a direct and an indexed rectangle, their fourth corners implied (rect.lisp)
+    add_test(NAME ps4_rect
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${ps4_inputs};${ps4_t}/rect.lisp"
+            -DEXPECTED=${ps4_t}/rect.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rect -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
+    set_tests_properties(ps4_rect PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
