@@ -6,9 +6,10 @@
 ;;;; (_open, _read, ...). Both return -1 and set errno on an error, where
 ;;;; the sce* calls (kernel.lisp) return SCE_KERNEL_ERROR_* (0x80020000 +
 ;;;; errno). They share kernel.lisp's descriptors: read-only files of the
-;;;; game's directory (/app0), the console on 1 and 2. Memory mapped is
-;;;; the kernel range's (kmem-alloc); a file mapping is a copy, as nothing
-;;;; writes the game's files. Names and NIDs as shadPS4's
+;;;; game's directory (/app0), the save data mounts, the console on 1 and 2.
+;;;; Memory mapped is the kernel range's (kmem-alloc); a file mapping is a
+;;;; copy (nothing writes the game's files; a save data file mapped is not
+;;;; written back). Names and NIDs as shadPS4's
 ;;;; src/core/libraries/kernel (file_system.cpp, memory.cpp, process.cpp)
 ;;;; declare them [SHADPS4]; flags and errno values FreeBSD's (sys/mman.h,
 ;;;; sys/errno.h).
@@ -26,43 +27,18 @@
   "the POSIX call of each of NAMES (libkernel's), BODY's kernel result through posix-ret"
   `(progn ,@(mapcar (lambda (n) `(defhle "libkernel" ,n ,params (posix-ret (progn ,@body)))) names)))
 
-(defun fd-read-at (fd buf n)
-  (declare (type u64 fd buf n))
-  (if (fd-ok fd)
-      (let ((r (file-read fd buf n (aref *fd-pos* fd))))
-        (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r))
-        r)
-      (kerr -9)))
-
-(defun fd-write (fd buf n)
-  (declare (type u64 fd buf n))
-  (if (or (= fd 1) (= fd 2)) (progn (host-write-bytes (wrap 32 buf) (wrap 32 n)) n) (kerr -9)))
-
-(defposix ("open" "_open") (path flags mode) (let ((fd (file-open path))) (if (< fd 0) (kerr fd) fd)))
-(defposix ("close" "_close") (fd)
-  (if (fd-ok fd)
-      (progn (host-file-close (wrap 32 (- (aref *fd-host* fd) 1))) (setf (aref *fd-host* fd) 0) 0)
-      (kerr -9)))
+(defposix ("open" "_open") (path flags mode) (let ((fd (file-open path flags))) (if (< fd 0) (kerr fd) fd)))
+(defposix ("close" "_close") (fd) (fd-close fd))
 (defposix ("read" "_read") (fd buf n) (fd-read-at fd buf n))
 (defposix ("write" "_write") (fd buf n) (fd-write fd buf n))
 (defposix ("pread" "_pread") (fd buf n off) (if (fd-ok fd) (file-read fd buf n off) (kerr -9)))
-(defposix ("lseek" "_lseek") (fd off whence)
-  (if (fd-ok fd)
-      (let ((p (case whence (0 off) (1 (+ (aref *fd-pos* fd) off)) (t (+ (aref *fd-size* fd) off)))))
-        (setf (aref *fd-pos* fd) (wrap 64 p))
-        (wrap 64 p))
-      (kerr -9)))
-(defposix ("fstat" "_fstat") (fd st) (if (fd-ok fd) (put-stat st (aref *fd-size* fd)) (kerr -9)))
-(defposix ("stat" "_stat" "lstat") (path st)
-  (let ((fd (file-open path)))
-    (if (< fd 0)
-        (kerr fd)
-        (let ((size (aref *fd-size* fd)))
-          (host-file-close (wrap 32 (- (aref *fd-host* fd) 1)))
-          (setf (aref *fd-host* fd) 0)
-          (put-stat st size)))))
-(defposix ("mkdir" "_mkdir") (path mode) (kerr -30))      ; EROFS
-(defposix ("unlink" "_unlink") (path) (kerr -30))
+(defposix ("pwrite" "_pwrite") (fd buf n off) (file-write fd buf n off))
+(defposix ("lseek" "_lseek") (fd off whence) (fd-seek fd off whence))
+(defposix ("fstat" "_fstat") (fd st) (if (fd-ok fd) (put-stat st (fd-size fd) (fd-dir fd)) (kerr -9)))
+(defposix ("stat" "_stat" "lstat") (path st) (path-stat path st))
+(defposix ("mkdir" "_mkdir") (path mode) (path-mkdir path))
+(defposix ("unlink" "_unlink") (path) (path-unlink path))
+(defposix ("fsync" "_fsync") (fd) (if (fd-ok fd) 0 (kerr -9)))
 
 ;; (fd *iov count): struct iovec {base, len}
 (defun iov-each (fd iov count wr)

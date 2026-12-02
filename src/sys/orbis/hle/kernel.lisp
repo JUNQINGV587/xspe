@@ -7,8 +7,9 @@
 ;;;; it back), flexible memory and the
 ;;;; C library's heap (libc.lisp). Time is the guest's own: instructions run
 ;;;; at 1.6 GHz (the Jaguar's clock), so a run is the same each time.
-;;;; Files are read-only, by the host's file interface (lib/hosts.lisp):
-;;;; "/app0/..." is the game's directory. Threads and their sleeps are
+;;;; Files: "/app0/..." is the game's directory, read-only, by the host's
+;;;; file interface (lib/hosts.lisp); the save data mounts ("/savedataN")
+;;;; are host directories, written in place ("files" below). Threads and their sleeps are
 ;;;; thread.lisp's. Names and NIDs as shadPS4's
 ;;;; src/core/libraries/kernel declares them [SHADPS4]; the errno values are
 ;;;; FreeBSD's (sys/errno.h), the clocks POSIX's.
@@ -95,17 +96,73 @@
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
     (if (= p 0) #x8002000C 0)))      ; SCE_KERNEL_ERROR_ENOMEM
+;; (*addr len prot flags name): the same, the name kept nowhere
+(defhle "libkernel" "sceKernelMapNamedFlexibleMemory" (addr len prot flags name)
+  (let ((p (kmem-alloc len #x4000)))
+    (mem-write 64 addr p :le)
+    (if (= p 0) #x8002000C 0)))
 
 ;;; ---- files ----------------------------------------------------------------------------------
-;;; A descriptor's host handle (+1, 0 when free), its position and its size.
+;;; Two kinds of descriptor. The game's directory ("/app0/...") is read-only, through the host's
+;;; file interface (lib/hosts.lisp: each file read whole into the host's memory). A writable mount
+;;; ("/savedata0" .. "/savedata15": savedata.lisp mounts them) is a directory of the platform's file
+;;; system on the host (the host-fs functions, below KIT_FS_ROOT, as the PS3's lv2 uses them), read
+;;; and written in place. A descriptor keeps its kind, its host handle (+1, 0 when free), its
+;;; position and (an /app0 file's) size. Flags and errno values FreeBSD's (sys/fcntl.h,
+;;; sys/errno.h).
 
-(declaim (type (simple-array u64 (64)) *fd-host* *fd-pos* *fd-size*))
+;; the platform's guest file system (unix: below KIT_FS_ROOT; the PS3's src/sys/ps3/lv2/hosts.lisp
+;; and fsdir.lisp declare them with their reference implementations, declared again here)
+(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
+(defhost host-fs-close ((h u32)) s32 0)
+(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
+(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
+(defhost host-fs-seek ((h u32) (off s64) (whence u32)) s64 off)
+(defhost host-fs-size ((h u32)) s64 0)
+(defhost host-fs-stat ((path u32) (len u32)) s64 -1)
+(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
+(defhost host-fs-unlink ((path u32) (len u32)) s32 -1)
+(defhost host-fs-dirent ((path u32) (len u32) (index u32) (name u32) (max u32)) s32 -1)
+(defconstant +host-fs-isdir+ -3)        ; host-fs-stat, -open: a directory
+(defconstant +host-fs-dirent-dir+ #x10000)
+
+(declaim (type (simple-array u64 (64)) *fd-host* *fd-pos* *fd-size* *fd-kind*))
 (defparameter *fd-host* (make-array 64 :element-type 'u64 :initial-element 0))
 (defparameter *fd-pos* (make-array 64 :element-type 'u64 :initial-element 0))
 (defparameter *fd-size* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *fd-kind* (make-array 64 :element-type 'u64 :initial-element 0))
+(defconstant +fd-app+ 0)
+(defconstant +fd-fs+ 1)
 
-(declaim (type u32 *app-path-len*))
+;; the writable mounts: "/savedataN" is the host-fs directory kept at *mount-path* + 256 N (its
+;; length in *mount-len*, 0 when not mounted)
+(defconstant +max-mounts+ 16)
+(declaim (type (simple-array u32 (16)) *mount-len*) (type (simple-array u8 (4096)) *mount-path*)
+         (type u32 *app-path-len*))
+(defparameter *mount-len* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *mount-path* (make-array 4096 :element-type 'u8 :initial-element 0))
 (defparameter *app-path-len* 0)
+
+(defun mount-set (n ea len)
+  "mount N is the host-fs directory named by the LEN bytes at guest EA (LEN 0: unmounted)"
+  (declare (type u32 n len) (type u64 ea))
+  (dotimes (i (min len 255)) (setf (aref *mount-path* (+ (* 256 n) i)) (mem-read 8 (+ ea i))))
+  (setf (aref *mount-len* n) (min len 255))
+  nil)
+
+(defun mount-of (path)
+  "the mount guest path PATH names (\"/savedataN\" then the end or a slash) -> its number, or -1"
+  (declare (type u64 path))
+  (let ((r -1))
+    (declare (type (signed-byte 32) r))
+    (when (bytes= path "/savedata")
+      (let* ((d0 (mem-read 8 (+ path 9))) (d1 (mem-read 8 (+ path 10)))
+             (two (and (>= d1 48) (<= d1 57))) (n (if two (+ (* 10 (- d0 48)) (- d1 48)) (- d0 48)))
+             (after (mem-read 8 (+ path (if two 11 10)))))
+        (when (and (>= d0 48) (<= d0 57) (or (= after 0) (= after 47)) (< n +max-mounts+)
+                   (/= (aref *mount-len* n) 0))
+          (setq r n))))
+    r))
 
 (defun app-path (path)
   "the host path of guest path PATH ('/app0/x' is the game directory's x) in the staging area -> its
@@ -119,79 +176,191 @@
     (setq *app-path-len* (+ *game-dir-len* (- n skip)))
     buf))
 
-(defun file-open (path)
-  "open guest path PATH for reading -> a descriptor, or a negative errno"
-  (declare (type u64 path))
-  (let* ((top *stage-top*) (p (app-path path)) (h (host-file-open p *app-path-len*)) (fd -1))
+(defun fs-path (path m)
+  "the host-fs path of guest path PATH under mount M in the staging area -> its address;
+   *APP-PATH-LEN* its length"
+  (declare (type u64 path) (type u32 m))
+  (let* ((n (cstr-len (wrap 32 path) 1024)) (buf (stage-alloc 2048)) (len (aref *mount-len* m))
+         (skip (if (>= m 10) 11 10)))
+    (declare (type u32 n len skip))
+    (dotimes (i len) (mem-write 8 (+ buf i) (aref *mount-path* (+ (* 256 m) i))))
+    (guest-move (+ buf len) (wrap 32 (+ path skip)) (- n skip))
+    (setq *app-path-len* (+ len (- n skip)))
+    buf))
+
+(defun fs-errno (e)
+  "a host-fs error -> the kernel's (kerr) errno, negative"
+  (declare (type (signed-byte 64) e))
+  (case e (-1 -2) (-2 -17) (-3 -21) (-4 -9) (-6 -24) (-7 -22) (-8 -20) (-9 -66) (t -5)))
+
+(defun fd-free ()
+  "a free descriptor, or -1"
+  (let ((fd -1))
     (declare (type (signed-byte 32) fd))
+    (loop for i from +fd-first+ below +max-fds+
+          do (when (and (< fd 0) (= (aref *fd-host* i) 0)) (setq fd i)))
+    fd))
+
+(defun file-open (path flags)
+  "open guest path PATH (FreeBSD's open flags: O_WRONLY 1, O_RDWR 2, O_APPEND 8, O_CREAT #x200,
+   O_TRUNC #x400, O_EXCL #x800) -> a descriptor, or a negative errno"
+  (declare (type u64 path flags))
+  (let* ((top *stage-top*) (m (mount-of path)) (fd (fd-free)) (r -2))
+    (declare (type (signed-byte 32) fd) (type (signed-byte 64) r))
+    (cond
+      ((< fd 0) (setq r -24))                                     ; EMFILE
+      ((>= m 0)
+       (let* ((p (fs-path path (wrap 32 m)))
+              (hf (logior (logand flags 3) (if (logbitp 9 flags) #o100 0) (if (logbitp 11 flags) #o200 0)
+                          (if (logbitp 10 flags) #o1000 0) (if (logbitp 3 flags) #o2000 0)))
+              (h (host-fs-open p *app-path-len* (wrap 32 hf))))
+         (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " flags " (hex flags 1)
+              " -> " (dec h))
+         (if (< h 0)
+             (setq r (fs-errno h))
+             (progn (setf (aref *fd-host* fd) (+ h 1) (aref *fd-pos* fd) 0 (aref *fd-size* fd) 0
+                          (aref *fd-kind* fd) +fd-fs+)
+                    (setq r fd)))))
+      (t
+       (let* ((p (app-path path)) (h (host-file-open p *app-path-len*)))
+         (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " -> " (dec h))
+         (when (>= h 0)
+           (setf (aref *fd-host* fd) (+ h 1) (aref *fd-pos* fd) 0
+                 (aref *fd-size* fd) (max 0 (host-file-size h)) (aref *fd-kind* fd) +fd-app+)
+           (setq r fd)))))
     (setq *stage-top* top)
-    (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " -> " (dec h))
-    (if (< h 0)
-        -2                               ; ENOENT
-        (progn
-          (loop for i from +fd-first+ below +max-fds+
-                do (when (and (< fd 0) (= (aref *fd-host* i) 0)) (setq fd i)))
-          (if (< fd 0)
-              (progn (host-file-close h) -24)    ; EMFILE
-              (progn (setf (aref *fd-host* fd) (+ h 1) (aref *fd-pos* fd) 0
-                           (aref *fd-size* fd) (max 0 (host-file-size h)))
-                     fd))))))
+    r))
 
 (defun fd-ok (fd) (declare (type u64 fd)) (and (< fd +max-fds+) (/= (aref *fd-host* fd) 0)))
+(defun fd-h (fd) (declare (type u64 fd)) (wrap 32 (- (aref *fd-host* fd) 1)))
+
+(defun fd-size (fd)
+  (declare (type u64 fd))
+  (if (= (aref *fd-kind* fd) +fd-fs+) (max 0 (host-fs-size (fd-h fd))) (aref *fd-size* fd)))
+
+(defun fd-dir (fd)
+  "1 when FD is an /app0 directory (reading it fails), else 0"
+  (declare (type u64 fd))
+  (let* ((top *stage-top*) (b (stage-alloc 16))
+         (r (if (and (= (aref *fd-kind* fd) +fd-app+) (< (host-file-read (fd-h fd) 0 (wrap 32 b) 1) 0)) 1 0)))
+    (setq *stage-top* top)
+    r))
 
 (defun file-read (fd buf n off)
   "N bytes of FD at OFF into BUF -> the bytes read"
   (declare (type u64 fd buf n off))
-  (let ((r (host-file-read (wrap 32 (- (aref *fd-host* fd) 1)) off (wrap 32 buf) (wrap 32 (min n #xFFFFFFFF)))))
+  (let ((r (if (= (aref *fd-kind* fd) +fd-fs+)
+               (if (< (host-fs-seek (fd-h fd) off 0) 0) -1 (host-fs-read (fd-h fd) (wrap 32 buf) n))
+               (host-file-read (fd-h fd) off (wrap 32 buf) (wrap 32 (min n #xFFFFFFFF))))))
     (if (< r 0) 0 r)))
 
-;; the kernel's errors: SCE_KERNEL_ERROR_ base 0x80020000 + errno
-(defun kerr (e) (declare (type (signed-byte 32) e)) (+ #x80020000 (- e)))
+(defun file-write (fd buf n off)
+  "N bytes of BUF to FD at OFF -> the bytes written, or a kernel error (EBADF for an /app0 file)"
+  (declare (type u64 fd buf n off))
+  (cond ((or (= fd 1) (= fd 2)) (host-write-bytes (wrap 32 buf) (wrap 32 n)) n)
+        ((not (and (fd-ok fd) (= (aref *fd-kind* fd) +fd-fs+))) (kerr -9))
+        (t (let ((r (if (< (host-fs-seek (fd-h fd) off 0) 0) -5 (host-fs-write (fd-h fd) (wrap 32 buf) n))))
+             (if (< r 0) (kerr (fs-errno r)) r)))))
 
-(defhle "libkernel" "sceKernelOpen" (path flags mode)
-  (let ((fd (file-open path))) (if (< fd 0) (kerr fd) fd)))
-(defhle "libkernel" "sceKernelClose" (fd)
+(defun fd-close (fd)
+  (declare (type u64 fd))
   (if (fd-ok fd)
-      (progn (host-file-close (wrap 32 (- (aref *fd-host* fd) 1))) (setf (aref *fd-host* fd) 0) 0)
+      (progn (if (= (aref *fd-kind* fd) +fd-fs+) (host-fs-close (fd-h fd)) (host-file-close (fd-h fd)))
+             (setf (aref *fd-host* fd) 0)
+             0)
       (kerr -9)))
-(defhle "libkernel" "sceKernelRead" (fd buf n)
+
+(defun fd-read-at (fd buf n)
+  "read N bytes into BUF at FD's position, which moves -> the bytes read, or a kernel error"
+  (declare (type u64 fd buf n))
   (if (fd-ok fd)
       (let ((r (file-read fd buf n (aref *fd-pos* fd))))
         (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r))
         r)
       (kerr -9)))
-(defhle "libkernel" "sceKernelPread" (fd buf n off)
-  (if (fd-ok fd) (file-read fd buf n off) (kerr -9)))
-(defhle "libkernel" "sceKernelLseek" (fd off whence)
+
+(defun fd-write (fd buf n)
+  "write N bytes of BUF at FD's position (the console on 1 and 2) -> the bytes written, or an error"
+  (declare (type u64 fd buf n))
+  (let ((r (file-write fd buf n (if (fd-ok fd) (aref *fd-pos* fd) 0))))
+    (when (and (fd-ok fd) (< r #x80000000)) (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) r)))
+    r))
+
+(defun fd-seek (fd off whence)
+  (declare (type u64 fd off whence))
   (if (fd-ok fd)
-      (let ((p (case whence (0 off) (1 (+ (aref *fd-pos* fd) off)) (t (+ (aref *fd-size* fd) off)))))
+      (let ((p (case whence (0 off) (1 (+ (aref *fd-pos* fd) off)) (t (+ (fd-size fd) off)))))
         (setf (aref *fd-pos* fd) (wrap 64 p))
         (wrap 64 p))
       (kerr -9)))
-(defhle "libkernel" "sceKernelWrite" (fd buf n)
-  ;; the standard output and error: the console
-  (if (or (= fd 1) (= fd 2)) (progn (host-write-bytes (wrap 32 buf) (wrap 32 n)) n) (kerr -9)))
 
-;; struct stat (FreeBSD's, the PS4's): st_mode at 8 (u16), st_size at 72 (s64)
-(defun put-stat (st size)
-  (declare (type u64 st size))
+;; the kernel's errors: SCE_KERNEL_ERROR_ base 0x80020000 + errno
+(defun kerr (e) (declare (type (signed-byte 64) e)) (+ #x80020000 (- e)))
+
+;; struct stat (FreeBSD's, the PS4's): st_mode at 8 (u16), st_size at 72 (s64), st_blksize at 88
+(defun put-stat (st size dir)
+  (declare (type u64 st size dir))
   (guest-zero (wrap 32 st) 120)
-  (mem-write 16 (+ st 8) #o100444 :le)
+  (mem-write 16 (+ st 8) (if (= dir 1) #o040777 #o100666) :le)
   (mem-write 64 (+ st 72) size :le)
   (mem-write 32 (+ st 88) #x4000 :le)
   0)
+
+(defun path-stat (path st)
+  "stat guest path PATH into ST -> 0 or a kernel error"
+  (declare (type u64 path st))
+  (let* ((top *stage-top*) (m (mount-of path)) (r 0))
+    (declare (type u64 r))
+    (if (>= m 0)
+        (let* ((p (fs-path path (wrap 32 m))) (s (host-fs-stat p *app-path-len*)))
+          (setq r (cond ((= s +host-fs-isdir+) (put-stat st 0 1))
+                        ((< s 0) (kerr (fs-errno s)))
+                        (t (put-stat st s 0)))))
+        ;; an /app0 directory opens too: reading it fails (EISDIR)
+        (let ((fd (file-open path 0)))
+          (if (< fd 0)
+              (setq r (kerr fd))
+              (let* ((size (aref *fd-size* fd)) (dir (fd-dir fd)))
+                (fd-close fd)
+                (setq r (put-stat st (if (= dir 1) 0 size) dir))))))
+    (setq *stage-top* top)
+    r))
+
+(defun path-mkdir (path)
+  (declare (type u64 path))
+  (let* ((top *stage-top*) (m (mount-of path)) (r (kerr -30)))   ; EROFS
+    (declare (type u64 r))
+    (when (>= m 0)
+      (let* ((p (fs-path path (wrap 32 m))) (e (host-fs-mkdir p *app-path-len*)))
+        (setq r (if (< e 0) (kerr (fs-errno e)) 0))))
+    (setq *stage-top* top)
+    r))
+
+(defun path-unlink (path)
+  (declare (type u64 path))
+  (let* ((top *stage-top*) (m (mount-of path)) (r (kerr -30)))
+    (declare (type u64 r))
+    (when (>= m 0)
+      (let* ((p (fs-path path (wrap 32 m))) (e (host-fs-unlink p *app-path-len*)))
+        (setq r (if (< e 0) (kerr (fs-errno e)) 0))))
+    (setq *stage-top* top)
+    r))
+
+(defhle "libkernel" "sceKernelOpen" (path flags mode)
+  (let ((fd (file-open path flags))) (if (< fd 0) (kerr fd) fd)))
+(defhle "libkernel" "sceKernelClose" (fd) (fd-close fd))
+(defhle "libkernel" "sceKernelRead" (fd buf n) (fd-read-at fd buf n))
+(defhle "libkernel" "sceKernelPread" (fd buf n off)
+  (if (fd-ok fd) (file-read fd buf n off) (kerr -9)))
+(defhle "libkernel" "sceKernelWrite" (fd buf n) (fd-write fd buf n))
+(defhle "libkernel" "sceKernelPwrite" (fd buf n off) (file-write fd buf n off))
+(defhle "libkernel" "sceKernelLseek" (fd off whence) (fd-seek fd off whence))
 (defhle "libkernel" "sceKernelFstat" (fd st)
-  (if (fd-ok fd) (put-stat st (aref *fd-size* fd)) (kerr -9)))
-(defhle "libkernel" "sceKernelStat" (path st)
-  (let ((fd (file-open path)))
-    (if (< fd 0)
-        (kerr fd)
-        (let ((size (aref *fd-size* fd)))
-          (host-file-close (wrap 32 (- (aref *fd-host* fd) 1)))
-          (setf (aref *fd-host* fd) 0)
-          (put-stat st size)))))
-(defhle "libkernel" "sceKernelMkdir" (path mode) (kerr -30))   ; EROFS
-(defhle "libkernel" "sceKernelUnlink" (path) (kerr -30))
+  (if (fd-ok fd) (put-stat st (fd-size fd) (fd-dir fd)) (kerr -9)))
+(defhle "libkernel" "sceKernelStat" (path st) (path-stat path st))
+(defhle "libkernel" "sceKernelMkdir" (path mode) (path-mkdir path))
+(defhle "libkernel" "sceKernelUnlink" (path) (path-unlink path))
+(defhle "libkernel" "sceKernelFsync" (fd) (if (fd-ok fd) 0 (kerr -9)))
 
 ;;; ---- modules ----------------------------------------------------------------------------------
 
