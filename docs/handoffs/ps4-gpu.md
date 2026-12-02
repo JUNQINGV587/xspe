@@ -263,3 +263,63 @@ read by the CPU or sampled in another format (only flipped buffers now, and only
 Changed: tests/golden/x86_sem.out (131 checks), tests/sys/ps4/rect.out (third rectangle, write-back lines).
 Run: x86_sem (sh /tmp/ps4gpu-ev.sh x86_sem), ps4 rect/draw/tex/flow/flip (sh /tmp/ps4gpu-t.sh NAME): pass.
 lle build: builds.
+
+# Round 6
+
+## Commits (on ps4 84911ce, after the lead's rebases)
+- e15317e pm4vk: quad lists through upstream's declared topology rewrites (gfx-rewrite-topology/-count/-source).
+  THE HOST CRASH: Rain World's last draw of a frame is DI_PT_QUADLIST (#x13); it reached
+  vkCreateGraphicsPipelines as topology 11 (not a Vulkan topology) and the NVIDIA driver divided by zero
+  at the draw. Also: degenerate viewports not drawn (why 6), depth range clamped to [0, 1];
+  DB_RENDER_CONTROL.DEPTH_CLEAR_ENABLE = clear depth to DB_DEPTH_CLEAR + draw with depth writes off
+  (shadPS4 vk_rasterizer.cpp) -- without it every draw after Unity's clear failed its depth test;
+  frame.lisp present-target ends the rendering before making an image (a barrier inside a dynamic
+  rendering: VUID-vkCmdPipelineBarrier-None-09553); pm4vktx binds textures through a pool set without
+  VK_KHR_push_descriptor (as rsxvktx since upstream's change); s_wqm_b64 hand-written; GCN programs
+  listed at --log 2 (once each); a skipped draw names its failed opcode.
+- 84911ce compute dispatches (design of round 5): gcnspvt compute stage (LocalSize, user SGPRs + WorkgroupId
+  per TGID_*_EN, v0..v2 LocalInvocationId), storage images (image_load(_mip)/image_store(_mip), set 0
+  binding 20+k, base ImageFormats only, mip level ignored), buffer stores (EXEC-guarded, written back to
+  guest memory after a flush+wait), LDS (ds_read/write 1-4 dwords, one or two addresses, Workgroup array of
+  RSRC2.LDS_SIZE*128 dwords, address clamped), s_barrier; v_sad_u32; shade.lisp sps-begin-compute and
+  storage images; pm4vkwg.lisp present-ps4-dispatch; present.c compute layout/pipeline/dispatch,
+  STORAGE usage where the format allows, image use 4 = GENERAL, upload->guest copy; pm4 SET_BASE and
+  DISPATCH_INDIRECT.
+- e901827 tests: ps4_cs (golden tests/sys/ps4/cs.out): workgroup ids + image_store, the image sampled by a
+  draw, LDS + barrier + buffer stores read back from guest memory, image_load under EXEC, DISPATCH_INDIRECT.
+  Every value as computed by hand, no validation message. Screenshot /tmp/ps4gpu-shots/cs.png.
+
+## The game (first boot: rm -rf ./kit-fs; runs from /tmp/ps4run)
+- 20G insns with VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation: 4433 draws all drawn, 6 dispatches run,
+  0 validation errors, no crash.
+- /tmp/ps4gpu-game/r6-magenta.png (10G): the screen is magenta. Most new draws (60/300/3000 indices into a
+  1368x768 target, and the final full-screen quad onto the display buffer) use PS 18BA7100 =
+  `v_mov v2, 0x3C00; v_mov v3, 0x3C003C00; exp mrt0 compr` = Unity's error shader (1,0,1,1): the game's
+  real shaders failed to load (CPU/HLE side; reported, the CPU agent is on it).
+- The one real textured PS (1DFEED00, 60 indices, alpha blend SRC_ALPHA/ONE_MINUS_SRC_ALPHA, one tiled
+  BC1 T# (DATA_FORMAT 35, tile mode 13)) outputs white with alpha ~0: invisible with blending. With
+  blending forced off (local hack, not committed) it covers a large rectangle offset right/down
+  (/tmp/ps4gpu-game/r6-noblend.png, the 1368x768 target shown instead of the display). Not settled:
+  the BC1 tiled decode (alpha), the shader's alpha math (v_bfm_b32, floor, rcp), or the vertex data.
+
+## Decisions (to confirm)
+1. Rect lists keep their own expansion (the 4th corner is computed); other host-lacking topologies use
+   upstream's declared rewrites.
+2. Depth clear draws: clear the whole attachment (shadPS4 does the same via the load op), not the scissor.
+3. Storage images: only Rgba32f/Rgba16f/R32f/Rgba8/Rgba8Snorm (no shaderStorageImageExtendedFormats in the
+   pinned limits); textures whose views may be sRGB (8_8_8_8 unorm) are made without STORAGE, so a dispatch
+   storing to one is skipped (why 7). Mip level of _mip forms ignored (level 0 only exists).
+4. Buffer stores: written back to guest memory at once (flush + wait per such dispatch). Storage images are
+   NOT written back to guest memory (only GPU-side visibility).
+5. TG_SIZE_EN ignored (as shadPS4); out-of-range LDS addresses clamped to the last dword.
+6. GCN program listings moved from --log 3 to --log 2 (--log 3 is too slow to reach the game's draws).
+
+## Goldens / tests
+Added ps4_cs (tests/sys/ps4/cs.out; tests.cmake). flip/draw/flow/tex/rect pass unchanged. lle builds.
+Not run: ctest.
+
+## Open
+1. 1DFEED00's alpha (above). 2. Stencil (DB_STENCIL_*), depth-texture sampling, MRT > 4, HTILE fast clears
+(IsMetaCleared in shadPS4: a depth buffer cleared through its HTILE is not cleared here). 3. Write-back of
+render targets / storage images the CPU reads (only flipped buffers, behind ps4-write-back). 4. Atomics
+(ds_add, buffer_atomic, image_atomic), image_get_resinfo, 3D/array storage images.
