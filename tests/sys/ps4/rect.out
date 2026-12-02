@@ -1,6 +1,7 @@
 submit 0
 submit 0
-draws 3
+submit 0
+draws 4
 skips 0
 failed op 0
 shown 1
@@ -13,3 +14,6 @@ r2 top left, implied (162,82) A2A400FF
 r2 bottom right (221,109) DDDA00FF
 r2 middle (192,96) C0C000FF
 r2 left of it (156,96) 000000FF
+r3 the clear (192,32) 407FFFFF
+r3 implied corner (222,46) 407FFFFF
+r3 below it (192,52) 000000FF

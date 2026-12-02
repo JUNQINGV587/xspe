@@ -295,11 +295,11 @@
                    (when (> (+ (gw-tn w) n) +gcn-table-dwords+)
                      (setf (gw-failed w) 1 (gw-why w) 1) (return-from gcn-walk-program 0))
                    (setq slot (gw-tn w))
+                   ;; AT is taken before the loads: the destination may be the base's own SGPRs
+                   ;; (s_buffer_load_dwordx4 s[0:3], s[0:3]); s_buffer_load reads from the V#'s base
+                   ;; (its dword 0) with no range check
                    (dotimes (i n)
-                     (let ((v (if (>= o 8)
-                                  ;; s_buffer_load: the V#'s base (no range check)
-                                  (mem-read 32 (wrap 32 (+ (aref (gw-sgpr w) base) off (* 4 i))) :le)
-                                  (mem-read 32 (wrap 32 (+ at (* 4 i))) :le))))
+                     (let ((v (mem-read 32 (wrap 32 (+ at (* 4 i))) :le)))
                        (setf (aref (gw-table w) (+ slot i)) v)
                        (gw-set w (+ dst i) v)))
                    (setf (gw-tn w) (+ slot n))))
