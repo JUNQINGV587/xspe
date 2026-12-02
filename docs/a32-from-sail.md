@@ -173,7 +173,7 @@ pseudocode the stubs quote (FPProcessNaNs, FPUnpack, FPRound):
 
 | Need | Why |
 |---|---|
-| the Advanced SIMD semantics, the VFP's loads, stores and transfers | VLDR ... VMRS, the NEON groups (the state and the FP rules are there) |
+| the Advanced SIMD semantics | the NEON groups (the state and the FP rules are there) |
 | memory order for host threads | DMB, DSB, the acquire and release forms order nothing on the interpreter's one thread; the exclusives compare with plain accesses (A64's gap too) |
 | a big-endian data mode | SETEND, CPSR.E: `defmem`'s order is a constant |
 | hints with a meaning | YIELD, WFE, WFI, SEV, SEVL do nothing here; a machine gives them one |

@@ -64,4 +64,15 @@
 (run #xFE800A81 :any)
 (want "vmaxnm.f32 s0, s1, s2: undefined" (exc) +exc-illegal+)
 
+;; vmsr fpscr, r0: Len and Stride kept, then the short vectors' instructions UNDEFINED
+(setr 0 #xFFFFFFFF)
+(run #xEEE10A10 'vmsr-a1)
+(want "vmsr fpscr, r0: the a9's bits" (fpscr) #xFFF7009F)
+(run #xEE300A81 'vadd-f-a2)
+(want "vadd.f32 s0, s1, s2 with Len 7: undefined" (exc) +exc-illegal+)
+(setr 0 0)
+(run #xEEE10A10 'vmsr-a1)
+(run #xEE300A81 'vadd-f-a2)
+(want "vadd.f32 s0, s1, s2 with Len 0" (exc) 0)
+
 (finish)

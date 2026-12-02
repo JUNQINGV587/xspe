@@ -98,8 +98,46 @@ vmul.f64 d31, d30, d16                       4018000000000000
 vadd.f32 s0, s1, s2 (T32)                    0000000040700000
 vcmp.f32 s0, #0 (T32) of -0: Z C             0000000000000006
 vadd.f32 with FPSCR.Len 1: undefined         0000000000000001
-477 A32 encodings, 277 with semantics
-462 T32 encodings, 262 with semantics
+vldr s0, [r1, #4]                            000000003F800000
+vldr d1, [r1, #-8]: the low word first       2222222211111111
+vstr s3, [r1, #12]                           00000000DEADBEEF
+vstr d2, [r1]: the low word                  0000000089ABCDEF
+  the high word                              0000000001234567
+vldr d3, [pc, #16]: Align(pc, 4) + 16        0000000600000005
+vldr s0, [r1, #4] at 0x3005: alignment       0000000000000005
+vldmia r1, {d0-d2}: d0                       0000000200000001
+  d2                                         0000000600000005
+  r1 kept                                    0000000000003100
+vldmia r1!, {s4-s6}: s6                      0000000000000003
+  r1 written back                            000000000000310C
+vstmdb r1!, {d4-d5}: at r1 - 16              000000000000000A
+  d5's low word                              000000000000000B
+  r1 written back                            00000000000031F0
+vpush {d8-d9}: sp                            0000000000003FF0
+vpop {d8-d9}: d8                             8888888877777777
+  d9                                         9999999966666666
+  sp                                         0000000000004000
+vmov s3, r2                                  00000000CAFEBABE
+vmov r2, s3                                  00000000CAFEBABE
+vmov s4, s5, r2, r3: s5                      0000000022222222
+vmov r2, r3, s4, s5: r2                      0000000011111111
+  r3                                         0000000022222222
+vmov d6, r2, r3: r3:r2                       2222222211111111
+vmov r2, r3, d6: r2                          0000000089ABCDEF
+  r3                                         0000000001234567
+vmov.8 d7[5], r2                             0000340000000000
+vmov.16 d7[3], r2                            ABCD340000000000
+vmov.32 d7[1], r2                            1122334400000000
+vmov.s8 r2, d7[5]: sign-extended             00000000FFFFFFF0
+vmov.u16 r2, d7[3]                           0000000000008001
+vmov.32 r2, d7[0]                            0000000000000055
+vmov.32 d17[1], r2                           7777777700000000
+vmsr fpscr, r0: the a57's bits               00000000FFC0009F
+vmrs r0, fpscr                               00000000FFC0009F
+vmrs APSR_nzcv, fpscr                        000000000000000A
+vmrs r0, fpexc: undefined at EL0             0000000000000001
+477 A32 encodings, 290 with semantics
+462 T32 encodings, 275 with semantics
 81 T16 encodings, 81 with semantics
 PASS
 [exit 0]
