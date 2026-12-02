@@ -1,0 +1,183 @@
+;;;; kernel.lisp - the process, its modules, time, and the variables the system exports.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; SceProcessmgr and SceLibKernel's process calls: the process parameters
+;;;; (the eboot's sceProcessParam), its ID, its exit. Time: the process's
+;;;; time in microseconds is the guest's clock (params.lisp: the instructions
+;;;; run at 444 MHz); the system's real-time clock starts at a fixed date, so
+;;;; that a run is the same each time: 2013-01-01 00:00:00 UTC, as a tick
+;;;; (microseconds since 0001-01-01) [VITAHEADERS psp2/rtc.h]. The module
+;;;; manager knows the modules the loader placed; SceSysmodule's system
+;;;; modules are the HLE's, loaded as soon as asked. The variables the system
+;;;; exports that no loaded module does: SceLibcParam's __sce_libcparam (a
+;;;; pointer to the SceLibcParam the process parameters point at, #x2C) and
+;;;; ScePerf's capture flag pointer (to a zero word) [SCARLETNX
+;;;; src/vita/hle/hle.c, vita_hle_variables; the offset as vita-headers'
+;;;; SceProcessParam has it, which LittleBigPlanet's agrees with].
+
+(in-package :sys.vita)
+
+(defconstant +process-id+ #x10005)
+(defconstant +rtc-epoch-tick+ (* (+ 719162 15706) 86400 1000000))   ; 2013-01-01 00:00 in microseconds since 0001-01-01
+
+(defun process-usec () (floor *cpu-insns* +insns-per-usec+))
+
+;;; ---- the system's variables ---------------------------------------------------------------------------
+
+(defconstant +hle-vars+ (+ +kdata-base+ #x3000))   ; the HLE's exported variables, 16 bytes each
+
+(defun hle-variable (lib nid)
+  (declare (type u32 lib nid) (ignorable lib))
+  (cond ((= nid #xDF084DFA)                     ; SceLibcParam::__sce_libcparam
+         (let ((pp (aref *mod-procparam* 0)) (v +hle-vars+))
+           (mem-write 32 v (if (and (/= pp 0) (>= (mem-read 32 pp :le) #x30)) (mem-read 32 (+ pp #x2C) :le) 0) :le)
+           v))
+        ((= nid #x936A5F31)                     ; ScePerf::_pLibPerfCaptureFlagPtr
+         (let ((v (+ +hle-vars+ 16)))
+           (mem-write 32 v (+ v 4) :le)
+           (mem-write 32 (+ v 4) 0 :le)
+           v))
+        (t 0)))
+
+;;; ---- the process --------------------------------------------------------------------------------------
+
+(defvhle "sceKernelGetProcessParam" () (aref *mod-procparam* 0))
+(defvhle "sceKernelGetProcessId" () +process-id+)
+(defvhle "sceKernelExitProcess" (code)
+  (say 1 "kernel: the process exits (" (hex code 8) ")")
+  (setq *cpu-stopped* 1 *exit-code* code *cpu-pc-set* 1)
+  0)
+
+;; the standard streams' descriptors (io.lisp writes descriptors 1 and 2 to the host's)
+;; NIDs as vita-headers' db.yml has them for SceProcessmgr (unsure: not in ScarletNX's table)
+(defvhle-nid #xC1727F59 "sceKernelGetStdin" () 0)
+(defvhle-nid #xE5AA625C "sceKernelGetStdout" () 1)
+(defvhle-nid #xFA5E3ADA "sceKernelGetStderr" () 2)
+
+;;; ---- time ---------------------------------------------------------------------------------------------
+
+(defvhle "sceKernelGetProcessTimeWide" () (process-usec))
+(defvhle "sceKernelGetProcessTimeLow" () (wrap 32 (process-usec)))
+;; sceKernelGetProcessTime(SceKernelSysClock *): the time written there
+(defvhle "sceKernelGetProcessTime" ()
+  (let ((p (gr 0)))
+    (unless (= p 0) (mem-write 64 p (process-usec) :le))
+    0))
+(defvhle "sceKernelGetSystemTimeWide" () (process-usec))
+(defvhle "sceKernelPowerTick" () 0)
+;; gettimeofday: seconds and microseconds since 1970 (the epoch tick less 1970's)
+(defvhle "sceKernelLibcGettimeofday" (tv tz)
+  (let ((t70 (+ (- +rtc-epoch-tick+ (* 62135596800 1000000)) (process-usec))))
+    (unless (= tv 0)
+      (mem-write 32 tv (floor t70 1000000) :le)
+      (mem-write 32 (+ tv 4) (mod t70 1000000) :le))
+    0))
+
+(defun rtc-tick () (+ +rtc-epoch-tick+ (process-usec)))
+
+(defvhle "sceRtcGetCurrentTick" (out) (mem-write 64 out (rtc-tick) :le) 0)
+(defvhle "sceRtcGetCurrentNetworkTick" (out) (mem-write 64 out (rtc-tick) :le) 0)
+(defvhle "sceRtcGetTickResolution" () 1000000)
+(defvhle "sceRtcGetAccumulativeTime" () (process-usec))
+
+(defun days-from-civil (y m d)
+  "days since 0001-01-01 of the proleptic Gregorian date Y-M-D"
+  (declare (type u32 y m d))
+  (let* ((y2 (if (<= m 2) (- y 1) y)) (era (floor y2 400)) (yoe (- y2 (* era 400)))
+         (doy (+ (floor (+ (* 153 (if (> m 2) (- m 3) (+ m 9))) 2) 5) (- d 1)))
+         (doe (+ (* yoe 365) (floor yoe 4) (- (floor yoe 100)) doy)))
+    (- (+ (* era 146097) doe) 306)))
+
+;; SceDateTime: year u16, month, day, hour, minute, second u16, microsecond u32
+(defun rtc-write-date (out tick)
+  "the SceDateTime of TICK at OUT"
+  (declare (type u32 out) (type u64 tick))
+  (let* ((days (floor tick 86400000000)) (us (- tick (* days 86400000000)))
+         ;; the civil date of DAYS since 0001-01-01 (H. Hinnant's days_from_civil, inverted)
+         (z (+ days 306)) (era (floor z 146097)) (doe (- z (* era 146097)))
+         (yoe (floor (- doe (floor doe 1460) (- (floor doe 36524)) (floor doe 146096)) 365))
+         (doy (- doe (+ (* 365 yoe) (floor yoe 4) (- (floor yoe 100)))))
+         (mp (floor (+ (* 5 doy) 2) 153)) (d (+ (- doy (floor (+ (* 153 mp) 2) 5)) 1))
+         (m (if (< mp 10) (+ mp 3) (- mp 9))) (y (+ yoe (* era 400) (if (<= m 2) 1 0))))
+    (mem-write 16 out y :le)
+    (mem-write 16 (+ out 2) m :le)
+    (mem-write 16 (+ out 4) d :le)
+    (mem-write 16 (+ out 6) (floor us 3600000000) :le)
+    (mem-write 16 (+ out 8) (mod (floor us 60000000) 60) :le)
+    (mem-write 16 (+ out 10) (mod (floor us 1000000) 60) :le)
+    (mem-write 32 (+ out 12) (mod us 1000000) :le)
+    nil))
+
+(defvhle "sceRtcGetCurrentClockLocalTime" (out) (rtc-write-date out (rtc-tick)) 0)
+(defvhle "sceRtcSetTick" (out tick) (rtc-write-date out (mem-read 64 tick :le)) 0)
+(defvhle "sceRtcGetTick" (date out)
+  (let ((days (days-from-civil (mem-read 16 date :le) (mem-read 16 (+ date 2) :le) (mem-read 16 (+ date 4) :le))))
+    (mem-write 64 out (+ (* days 86400000000) (* (mem-read 16 (+ date 6) :le) 3600000000)
+                         (* (mem-read 16 (+ date 8) :le) 60000000) (* (mem-read 16 (+ date 10) :le) 1000000)
+                         (mem-read 32 (+ date 12) :le))
+               :le)
+    0))
+(defvhle "sceRtcGetDayOfWeek" (y m d) (mod (+ (days-from-civil y m d) 1) 7))
+
+;;; ---- modules ------------------------------------------------------------------------------------------
+
+;; SceSysmodule: the system's modules are the HLE's; loading one is answered
+(defvhle "sceSysmoduleLoadModule" ()
+  (say 2 "kernel: system module " (hex (gr 0) 4) " loaded")
+  0)
+(defvhle "sceSysmoduleUnloadModule" () 0)
+(defvhle "sceSysmoduleIsLoaded" () 0)
+
+(defun module-uid (m) (declare (type u32 m)) (+ #x10001 (* 2 m)))
+
+;; sceKernelGetModuleList(flags, SceUID *ids, SceSize *count): the loaded modules' UIDs
+(defvhle "sceKernelGetModuleList" (flags ids count)
+  (let ((n (min *mod-count* (mem-read 32 count :le))))
+    (dotimes (m n) (mem-write 32 (+ ids (* 4 m)) (module-uid m) :le))
+    (mem-write 32 count n :le)
+    0))
+
+;; SceKernelModuleInfo (#x1B8 bytes): size 0, handle 4, flags 8, name #xC (28), ... tls #x58..#x64,
+;; module_start #x68, module_stop #x6C, exidx and extab #x70..#x7C, segments from #x84 (24 bytes each: size,
+;; perms, vaddr, memsz, flags, res)
+(defun module-info-write (m info)
+  "module M's SceKernelModuleInfo at INFO"
+  (declare (type u32 m info))
+  (guest-zero info #x1B8)
+  (mem-write 32 info #x1B8 :le)
+  (mem-write 32 (+ info 4) (module-uid m) :le)
+  (guest-move (+ info #xC) (aref *mod-name* m) (cstr-len (aref *mod-name* m) 27))
+  (mem-write 32 (+ info #x5C) (aref *mod-tls-image* m) :le)
+  (mem-write 32 (+ info #x60) (aref *mod-tls-filesz* m) :le)
+  (mem-write 32 (+ info #x64) (aref *mod-tls-memsz* m) :le)
+  (mem-write 32 (+ info #x68) (aref *mod-start* m) :le)
+  (mem-write 32 (+ info #x6C) (aref *mod-stop* m) :le)
+  (let ((k 0))
+    (declare (type u32 k))
+    (dotimes (i 16)
+      (let ((b (aref *modseg-base* (+ (* m 16) i))))
+        (when (and (/= b 0) (< k 4))
+          (let ((s (+ info #x84 (* 24 k))))
+            (mem-write 32 s 24 :le)
+            (mem-write 32 (+ s 8) b :le)
+            (setq k (+ k 1)))))))
+  0)
+
+(defvhle "sceKernelGetModuleInfo" (uid info)
+  (let ((m (floor (- uid #x10001) 2)))
+    (if (or (< uid #x10001) (>= m *mod-count*)) +kerr-unknown-uid+ (module-info-write m info))))
+
+;; sceKernelGetModuleInfoByAddr(addr, info): the module whose range holds ADDR (libc asks for the program's
+;; at its start); the NID as vita-headers' db/360/SceLibKernel.yml names it (not in ScarletNX's table)
+(defvhle-nid #xD11A5103 "sceKernelGetModuleInfoByAddr" (addr info)
+  (let ((r +kerr-unknown-uid+))
+    (declare (type u32 r))
+    (dotimes (m *mod-count*)
+      (when (and (= r +kerr-unknown-uid+) (>= addr (aref *mod-base* m)) (< addr (aref *mod-end* m)))
+        (setq r (module-info-write m info))))
+    r))
+
+;; SceUlobjMgr: libult registers its protocol revision at its start (vita-headers: db/360/SceUlobjMgr.yml)
+(defvhle-nid #x50F2F2AA "_sceUlobjMgrRegisterLibultProtocolRevision" (rev) 0)
+
+(defvhle-todo "sceKernelLoadStartModule")
