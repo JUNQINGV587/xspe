@@ -25,17 +25,17 @@
 
 (in-package :isa.vk)
 
-(defmacro vk-arena-capacity () 65536)
+(defmacro vk-arena-capacity () 524288)     ; a GCN program's SPIR-V module fits (src/isel/pm4vk.lisp)
 
 (defstruct (vk-arena (:conc-name vka-))
   (bytes (make-array (vk-arena-capacity) :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (65536)))
+   :type (simple-array (unsigned-byte 8) (524288)))
   (top 16 :type (unsigned-byte 32))
   (base 0 :type (unsigned-byte 64))
   ;; set when an allocation did not fit: what was built since is incomplete
   (overflow 0 :type (unsigned-byte 1)))
 
-(defhost host-vk-arena-base ((bytes (simple-array (unsigned-byte 8) (65536)))) (unsigned-byte 64)
+(defhost host-vk-arena-base ((bytes (simple-array (unsigned-byte 8) (524288)))) (unsigned-byte 64)
   "the host address of BYTES; the reference model uses offsets as addresses"
   0)
 
