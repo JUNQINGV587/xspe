@@ -39,9 +39,9 @@ executables when they load. See [meta.md](meta.md).
 | Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `XSPE_PREFIX`, default `kit`). |
 | Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`XSPE_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`XSPE_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DXSPE_REGEN=ON`). The one run-time dependency is the kit's media layer: FFmpeg's decoders for the large codecs (MP3, ATRAC3, ATRAC3plus, JPEG; LGPL-2.1+), built from the pinned source at configure time behind the `defhost`s of `src/lib/media.lisp` (`-DXSPE_WITH_FFMPEG=OFF` leaves them out). A format a few hundred lines of Lisp decode, such as PNG over `src/lib/inflate.lisp`, stays in Lisp. |
-| Tables of another project | The Switch's tables (the SVCs from ScarletNX's `hos.svc`, later its IPC interfaces and hooks) are generated at build time from the ScarletNX tree that `XSPE_SCARLETNX_DIR` names (`cmake/horizon.cmake`): not pinned to a ScarletNX commit, as the two repositories change at different times, and the output (`<build>/gen/`) not committed. |
+| Tables of another project | The Switch's tables (the SVCs from ScarletNX's `hos.svc`, later its IPC interfaces and hooks) are generated at build time from the ScarletNX tree that `XSPE_SCARLETNX_DIR` names (`cmake/horizon.cmake`), and so is the Vita's NID table (the names and signatures of the system's functions, from its Vita driver's `.hook` specs: `cmake/vita.cmake`, `tools/vnidgen`): not pinned to a ScarletNX commit, as the two repositories change at different times, and the output (`<build>/gen/`) not committed. |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
-| HLE and LLE | A machine's high-level emulation is a layer that can be detached. A build is in **hle** mode (firmware and system software high-level emulated; the transpiler may skip guarantees that skew timing or cost speed while what the guest sees stays correct, e.g. float flags no game reads, cycle-accurate compounds on a constrained host) or in **lle** mode (the machine modelled in full, running its own software "raw", as system emulation does). The PS1, PS2 and PS3 are hle only for now; no machine may make its loader, CPU, memory map or GPU depend on its HLE layer. See "Build switches". |
+| HLE and LLE | A machine's high-level emulation is a layer that can be detached. A build is in **hle** mode (firmware and system software high-level emulated; the transpiler may skip guarantees that skew timing or cost speed while what the guest sees stays correct, e.g. float flags no game reads, cycle-accurate compounds on a constrained host) or in **lle** mode (the machine modelled in full, running its own software "raw", as system emulation does). The PS1, PS2 and PS3 are hle only for now; the PS4, the Switch and the Vita have both modes (in lle the Vita loads its game and runs it with every system import unresolved); no machine may make its loader, CPU, memory map or GPU depend on its HLE layer. See "Build switches". |
 | Game content | Never in the tree. No code, data or assets of a game or a console's firmware are committed: executables, shader or microcode programs, textures, audio, disc sectors, BIOS images, nor listings or dumps of them, in sources, tests or golden files. A test that needs a game reads it from a user-supplied path at test time and is skipped when it is absent; what may be committed is what we computed about it: frame or state hashes, counts, pad scripts. See [tests.md](tests.md), "Game content". |
 
 ## Guests, hosts and machines
@@ -134,7 +134,7 @@ run-time dispatch on it.
 | Switch | Variable | Set by | What it does |
 |---|---|---|---|
 | `hle` | `XSPE_HLE` | the mode (hle on, lle off) | the machine's HLE areas (`XSPE_MACHINE_HLE_AREAS`) are in the build |
-| `interp` | `XSPE_MACHINE_INTERP` | the machine (PS1, PS2) | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed |
+| `interp` | `XSPE_MACHINE_INTERP` | the machine (PS1, PS2, PS4, Switch, Vita) | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed |
 | `mips-bus` | `XSPE_MIPS_BUS` | the machine (PS1, PS2) | the MIPS models' loads, stores and fetches go through the machine's memory map (`src/isa/mips/bus.lisp`) |
 
 Configure prints the outcome (`-- Build switches: machine ps1, mode hle, on:
@@ -171,6 +171,11 @@ src/sys/ps2       the PlayStation 2: the EE's bus and devices (DMAC, INTC, timer
                   kernel and the IOP's modules as HLE, the loader, main.lisp (docs/run.md, "The PS2")
 src/sys/orbis     the Orbis OS family (PS4, PS5): SELF/ELF and PRX loading, NIDs, the kernel HLE they share
 src/sys/ps4       the PlayStation 4: params.lisp (its constants for sys/orbis), its libraries, main.lisp
+src/sys/vita      the PlayStation Vita: the memory map, the SELF and SCE ELF loader (relocations, imports
+                  bound to the shipped modules, the HLE or unknown thunks), the run loop and its
+                  thunks, the module_start chain, the display; main.lisp
+src/sys/vita/hle  its HLE by NID: threads and their objects, memory blocks, time, files, the display,
+                  the pad, the application's utilities
 src/sys/ps5       the PlayStation 5, a stub: x86-64 as a guest, what differs from the PS4 on the
                   shared Orbis loader and kernel; main.lisp
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown

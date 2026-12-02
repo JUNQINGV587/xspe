@@ -464,3 +464,57 @@ Its tests (in a ps1 build): `ps1_dev`, `ps1_mdecdiff`, and with the disc
 `ps1_game` (3000 frames into the first stage), frame hashes against
 golden files, and `ps1_game_raster` (the same with `--raster 1`, VRAM
 compared every 250 frames) (tests/sys/ps1/tests.cmake).
+
+## The Vita
+
+A build with `-DXSPE_MACHINE=vita` makes the PS Vita's binary
+(src/sys/vita/README.md): the Cortex-A9's A32 and Thumb interpreted, the
+system's software as HLE by NID. It needs a ScarletNX tree, whose Vita
+driver's `.hook` specs give the NID table (`-DXSPE_SCARLETNX_DIR`,
+docs/design.md, "Tables of another project"); `-DXSPE_MODE=lle` leaves the
+HLE out (every system import unknown).
+
+```sh
+cmake -S . -B build-vita -DXSPE_MACHINE=vita -DXSPE_SCARLETNX_DIR=$HOME/ScarletNX
+cmake --build build-vita --target kit -j3
+build-vita/kit [options] GAME
+```
+
+`GAME` is a game's folder as the console keeps it, `ux0:app/<title ID>`
+(`eboot.bin`, `sce_module/`, `sce_sys/`), decrypted (a dump for Vita3K: an
+encrypted SELF does not load). Its update, `ux0:patch/<title ID>`, is found
+beside it (`.../patch/<title ID>` for `.../app/<title ID>`) or given with
+`--update DIR`: its `eboot.bin` and `sce_module/` are the ones loaded, and
+its files are seen over the game's in app0:. Nothing is copied; files are
+read in place as the game asks for them. The shared options mean what they
+do for the other machines (`--headless`, `--no-gpu`, `--frames`, `--insns`,
+`--deterministic`, `--log`, `--peek`, `--fs-root`, ...); its own:
+
+| Option | |
+|---|---|
+| `--update DIR` | the game's update folder |
+| `--frames N` | stop after N vblanks (60 a virtual second) |
+| `--log N` | 1 the loader's summary, module starts, threads, unknown imports at their first call; 2 every import's binding, the files opened, memory blocks, the threads and HLE call counts at the end; 3 every HLE call and every unknown call |
+
+The guest's clock is its instructions at 444 MHz; an HLE call counts as
+one. Threads run one at a time on a deterministic scheduler, so a run is
+the same every time. ux0: and savedata0: are directories below the
+platform's root (`KIT_FS_ROOT`/`--fs-root`): `vita/ux0/...`, the save data
+in `vita/ux0/user/00/savedata/<title ID>`. Pad 0 is the PS3's table's
+keyboard and gamepad (L1 and R1 are the Vita's L and R).
+
+```sh
+# LittleBigPlanet with its update, 5 million instructions
+build-vita/kit --no-gpu --deterministic --insns 5M /tank/vita/LittleBigPlanet/app/PCSA00017
+```
+
+The summary: instructions, vblanks, frame buffers set and shown, HLE
+functions without a body (*todo*) and unknown imports called, virtual and
+real time. Exit status 0 at a limit or the program's exit, 1 when the game
+did not load, 2 for bad options, 3 for a CPU exception (an instruction the
+interpreter lacks: src/isa/a32 has no VFP, NEON, exclusives or CP15 yet) or
+a deadlock.
+
+Its tests (in a vita build): `vita_load` (fixtures from our own assembly)
+and `vita_game` (label `disc`: `XSPE_TEST_VITA_GAME`, skipped without it),
+tests/sys/vita/tests.cmake.

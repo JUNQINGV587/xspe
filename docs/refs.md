@@ -229,7 +229,17 @@ they belong to.
   forms) and src/isa/sm86/gen/enc.lisp (355 forms) as committed are what
   sailscaf writes from this commit, byte for byte. The input is not pinned
   (`XSPE_SCARLETNX_DIR`): a later commit is cited here when a regeneration
-  changes a file.
+  changes a file. Its PS Vita driver at commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (2026-11-29), read for facts
+  and behaviour, not translated (src/sys/vita): `docs/platforms/vita/README.md`,
+  `src/vita/loader/image.c` (the SELF, the SCE ELF, the relocation formats,
+  the import stubs and variable references), `src/vita/runtime/process.c`,
+  `process.h` and `main.c` (the memory map, the module_start chain, the
+  shipped modules' places), `src/vita/hle/*.c` (what each system function
+  answers), and `src/vita/hle/*.hook`, which the build reads
+  (cmake/vita.cmake, tools/vnidgen, written for xspe): the NIDs, names and
+  signatures of the system's functions. Copyright the ScarletNX
+  contributors, GPL-3.0-or-later.
 - **[SAILARM]** sail-arm, https://github.com/rems-project/sail-arm, commit
   `5416ef6b43e9527c38dc71fb752259c1d01a47e1`, the Armv9.4-A model
   (`arm-v9.4-a/src/instrs64.sail`, `v8_base.sail`): Arm's ASL translated to
@@ -270,6 +280,39 @@ they belong to.
   pinned, the facts are checked against [SCARLETNX]'s loader.c and
   hos.svc). The executable formats of src/sys/horizon/loader and the SVC
   numbers.
+
+### PlayStation Vita (src/sys/vita)
+
+- **[VITADEVWIKI]** The PS Vita developer wiki, https://wiki.henkaku.xyz/vita,
+  the pages "SELF File Format", "SCE ELF", "System File Object (SFO) (PSF)"
+  and "ScePower" as of 2026-12-02 (a wiki: no revision is pinned; the
+  formats are checked against [SCARLETNX]'s image.c and the games' files).
+  The SELF header's offsets and segment infos, the module info, the import
+  and export tables, the relocation entry formats, param.sfo.
+- **[VITAHEADERS]** vitasdk, vita-headers, https://github.com/vitasdk/vita-headers,
+  MIT. `include/psp2/kernel/*.h`, `io/*.h`, `ctrl.h`, `display.h`, `rtc.h`:
+  the structures, flags and error codes of the system's functions; `db/360/*.yml`
+  (firmware 3.60): the names of the NIDs that [SCARLETNX]'s .hook files do
+  not have (sceKernelGetStdin, sceKernelGetStdout, sceKernelGetStderr,
+  sceKernelGetModuleInfoByAddr, _sceUlobjMgrRegisterLibultProtocolRevision,
+  sceDisplayGetVcount), looked up as of 2026-12-02. [SCARLETNX]'s NIDs are
+  vita-headers'.
+- **[VITATOOLCHAIN]** vitasdk, vita-toolchain, https://github.com/vitasdk/vita-toolchain,
+  `src/sce-elf.h` (MIT): the layouts of `sce_module_info_raw`, the import
+  and export entries (`sce_module_imports_raw`, `_short_raw`,
+  `sce_module_exports_raw`) and the relocation entries.
+- **[AAPCS32]** Arm. *Procedure Call Standard for the Arm Architecture*,
+  `aapcs32/aapcs32.rst` of https://github.com/ARM-software/abi-aa (2024Q3):
+  6.1.2 (the base standard's parameter passing), 6.5 (the VFP variant's
+  co-processor registers, back-filling), the results' places, as
+  tools/vnidgen lays the HLE's arguments out.
+- **[AAELF32]** Arm. *ELF for the Arm Architecture*, `aaelf32/aaelf32.rst` of
+  the same repository (2024Q3), 5.6: the relocation codes
+  src/sys/vita/loader/reloc.lisp applies (ABS32, REL32, PREL31, the
+  branches, MOVW and MOVT in A32 and Thumb, TARGET1, TARGET2, V4BX).
+- **[ARMARM]** Arm. *Arm Architecture Reference Manual for A-profile
+  architecture*, DDI 0487 K.a: TPIDRURO (CP15 c13, c0, 3), the user
+  read-only thread ID register the Vita's kernel points at a thread's TLS.
 
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 
@@ -439,6 +482,12 @@ they belong to.
 
 These are read for facts only (encodings, numbers, observed behaviour); their
 code is never translated or copied. Cite the file and the commit.
+
+- **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later:
+  read for facts only, through [SCARLETNX], whose image.c follows its
+  `vita3k/modules` relocation and import stub handling (the stub that the
+  loader fills with MOVW, MOVT and BX R12) and whose GXM and USSE parts are
+  ported from it. Nothing of it is in src/sys/vita.
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with

@@ -29,6 +29,13 @@ of the system's functions, their names and arguments, is generated from its
 | `cpu.lisp` | the run loop: the A32 interpreter, the thunks (the kit's own, the HLE's, unknown imports), guest calls, the start chain (each module_start on the main thread, then the program's), the HLE's hooks |
 | `display.lisp` | the frame buffer, vblanks on the guest's clock, a frame shown through the presenter |
 | `main.lisp` | the binary: a game's folder and its update, the run interface's hooks |
+| `hle/hle.lisp` | `defvhle`: a system function by name, its arguments read where AAPCS32 puts them (from the NID table), its result written back; `defvhle-nid`, `defvhle-todo`; the VFP registers' hooks |
+| `hle/mem.lisp` | the kernel's objects (UIDs, names), memory blocks in user memory and CDRAM |
+| `hle/thread.lisp` | the threads on a deterministic scheduler (blocking calls made again when woken), TLS areas and TPIDRURO, semaphores, mutexes, lightweight mutexes and conditions, event flags, conditions |
+| `hle/kernel.lisp` | the process parameters, the standard streams, time (process and RTC), the modules (list, info), SceSysmodule, the system's exported variables |
+| `hle/io.lisp` | files: app0: over the update and the game, ux0: and savedata0: below the platform's root, the TTY |
+| `hle/sys.lisp` | the display (frame buffer, vblank waits), the pad, AppUtil and AppMgr, power, Fios2Kernel |
+| `hle/last.lisp` | the dispatch (`define-vita-dispatch`) |
 
 ## Memory and time
 
@@ -64,5 +71,19 @@ start thunk as their return address (`cpu.lisp`).
 
 ## Tests
 
-To come with the HLE: fixtures made from our own assembly, and a test that
-loads a game from a path given at configure time.
+`tests/sys/vita` (in a vita build): `vita_load` runs the binary on a game
+made from the directory's assembly (`mkfix.cmake`: llvm-mc, ld.lld and
+`vitapack.c`, no game content): an update's SELF with a compressed segment
+over the game's, a relocatable module as a plain ELF, imports bound to the
+module, the HLE and an unknown NID, a variable import, SCE relocations in
+both segments; its exit status is the sum of what it read through them.
+`vita_game` runs a game from `XSPE_TEST_VITA_GAME` when it is there
+(skipped otherwise) and checks the loader's counts and image hash.
+
+## Where LittleBigPlanet gets to
+
+With its update (1.22): the loader places the eboot and the shipped libc,
+libfios2 and libult and binds 780 imports (103 to the shipped modules);
+their module_starts run, and the eboot's start runs, with no unknown call,
+until libc's first VFP instruction (VMSR FPSCR, 10585 instructions in):
+src/isa/a32 does not describe VFP, NEON, the exclusives or CP15 yet.
