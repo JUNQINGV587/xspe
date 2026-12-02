@@ -299,6 +299,15 @@
         (thread-switch)
         1)))
 
+(defun thread-wait-seq () "the count of blocking waits begun so far" *wait-seq*)
+(defun thread-call-done (seq th)
+  "after an HLE call by thread TH, begun when THREAD-WAIT-SEQ was SEQ: a timed-out flag is for the
+   one call made again after the time ran out; unless the call blocked once more, it is spent (a
+   wait that timed out and then found its object free must not leave it for the thread's next wait)"
+  (declare (type u64 seq) (type u32 th))
+  (when (and (= seq *wait-seq*) (< th +max-threads+)) (setf (aref *thr-timed-out* th) 0))
+  nil)
+
 (defun thread-wake (kind obj)
   "wake every thread blocked on (KIND OBJ) -> how many"
   (declare (type u64 kind obj))
