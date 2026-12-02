@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # gcngen: AMD's GCN ISA guide (pdftotext -layout of the PDF) -> src/isa/gcn/gen/*.lisp.
 # Built only with -DXSPE_REGEN=ON, where cmake/deps.cmake provides the PDF and pdftotext.
-add_executable(gcngen gcngen.c)
+add_executable(gcngen gcngen.c sem.c)
 target_compile_options(gcngen PRIVATE -Wall -Wextra)
 set(XSPE_GCN_TEXT ${CMAKE_CURRENT_BINARY_DIR}/isa.txt CACHE INTERNAL "pdftotext of the GCN guide")
 add_custom_command(OUTPUT ${XSPE_GCN_TEXT}

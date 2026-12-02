@@ -17,6 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "sem.h"
+
 typedef struct { char name[24]; int lo, w; } Field;
 typedef struct { char name[48]; int num; char desc[400]; } Op;
 typedef struct {
@@ -57,9 +59,54 @@ static const Missing k_missing[] = {
     {"mtbuf", "encoding", 26, 6, 58, "G-6: MTBUF's ENCODING [31:26] (1 1 1 0 1 0) has no 'Must be' line"},
     {NULL, NULL, 0, 0, 0, NULL}};
 
+static void lower(char* d, const char* s, size_t cap);
 static Fmt fmts[64];
 static int nfmts;
-static char unread[1 << 16];
+static char unread[1 << 17];
+
+/* the compare operations of the VOPC tables, sixteen (OP16) and eight (OP8): name, description */
+static char cmp16[16][8], cmp16d[16][64], cmp8[8][8], cmp8d[8][64];
+static int ncmp16, ncmp8;
+
+static Op* add_op(Fmt* f, const char* name, int num, const char* desc) {
+    Op* o;
+    if (f->nops == f->cap) {
+        f->cap = f->cap ? f->cap * 2 : 64;
+        f->ops = (Op*)realloc(f->ops, (size_t)f->cap * sizeof *f->ops);
+        if (!f->ops) exit(1);
+    }
+    o = &f->ops[f->nops++];
+    snprintf(o->name, sizeof o->name, "%s", name);
+    o->num = num;
+    snprintf(o->desc, sizeof o->desc, "%s", desc);
+    return o;
+}
+
+/* a row of the compare families' table, 'V_CMP_{OP16}_F32  0x00  Signal on sNaN input only.': its opcodes,
+   one per compare operation (v_cmp_lt_f32 = base + 1), each with the operation's description and the row's */
+static void add_family(Fmt* f, const char* fam, int base, const char* desc) {
+    char lname[48], pre[48], post[48], nm[48], d[400];
+    const char* brace = strchr(fam, '{');
+    int k, n;
+    lower(lname, fam, sizeof lname);
+    for (k = 0; k < f->nops; ++k)
+        if (f->ops[k].num == base) return;    /* a table printed twice */
+    if (!brace) {
+        add_op(f, lname, base, desc);
+        return;
+    }
+    n = !strncmp(brace, "{OP16}", 6) ? 16 : 8;
+    snprintf(pre, sizeof pre, "%.*s", (int)(brace - fam), lname);
+    snprintf(post, sizeof post, "%s", lname + (strchr(lname, '}') - lname) + 1);
+    for (k = 0; k < (n == 16 ? ncmp16 : ncmp8); ++k) {
+        const char* op = n == 16 ? cmp16[k] : cmp8[k];
+        char lop[8];
+        lower(lop, op, sizeof lop);
+        snprintf(nm, sizeof nm, "%s%s%s", pre, lop, post);
+        snprintf(d, sizeof d, "%s. %s", sem_mend_compare(op, n == 16 ? cmp16d[k] : cmp8d[k]), desc);
+        add_op(f, nm, base + k, d);
+    }
+}
 
 static void lower(char* d, const char* s, size_t cap) {
     size_t i;
@@ -123,6 +170,29 @@ int main(int argc, char** argv) {
             continue;
         }
         if (!cur) continue;
+        /* the compare tables and families (VOPC, and VOP3a's copy) */
+        if (!strcmp(cur->name, "vopc") || !strcmp(cur->name, "vop3a") || !strcmp(cur->name, "vop3b")) {
+            char fam[48], d2[400], op[16];
+            unsigned base;
+            int off;
+            static int table;
+            if (strstr(line, "(OP16)")) table = 16;
+            if (strstr(line, "(OP8)")) table = 8;
+            if (sscanf(line, " %15[A-Z] %d D.u = %399[^\n]", op, &off, d2) == 3 && table) {
+                char full[400];
+                snprintf(full, sizeof full, "D.u = %s", d2);
+                if (table == 16 && off == ncmp16 && ncmp16 < 16)
+                    snprintf(cmp16[ncmp16], 8, "%s", op), snprintf(cmp16d[ncmp16++], 64, "%s", full);
+                if (table == 8 && off == ncmp8 && ncmp8 < 8)
+                    snprintf(cmp8[ncmp8], 8, "%s", op), snprintf(cmp8d[ncmp8++], 64, "%s", full);
+                continue;
+            }
+            if (sscanf(line, " %47[A-Z0-9_{}] 0x%x %399[^\n]", fam, &base, d2) == 3 && !strncmp(fam, "V_CMP", 5)) {
+                add_family(cur, fam, (int)base, d2);
+                last = NULL;
+                continue;
+            }
+        }
         /* a field row: NAME [hi:lo], NAME [bit], or NAME bit enum(1) (MUBUF's 'GLC  14  enum(1)') */
         {
             char kind[16] = "";
@@ -161,20 +231,11 @@ int main(int argc, char** argv) {
         }
         /* an opcode: 'NUM  NAME: description' or 'NUM  NAME' */
         if (in_op && sscanf(line, " %d %63[A-Z0-9_]%399[^\n]", &num, name, rest) >= 2 && strchr(name, '_')) {
-            Op* o;
-            const char* r = strchr(line, name[0]);
-            if (cur->nops == cur->cap) {
-                cur->cap = cur->cap ? cur->cap * 2 : 64;
-                cur->ops = (Op*)realloc(cur->ops, (size_t)cur->cap * sizeof *cur->ops);
-                if (!cur->ops) return 1;
-            }
-            o = &cur->ops[cur->nops++];
-            lower(o->name, name, sizeof o->name);
-            o->num = num;
-            r = strstr(line, name) + strlen(name);
+            char lname[48];
+            const char* r = strstr(line, name) + strlen(name);
             while (*r == ':' || *r == ' ') ++r;
-            snprintf(o->desc, sizeof o->desc, "%s", r);
-            last = o;
+            lower(lname, name, sizeof lname);
+            last = add_op(cur, lname, num, r);
             continue;
         }
         /* a description's next line */
@@ -253,9 +314,50 @@ int main(int argc, char** argv) {
         if (!out) return perror(path), 1;
         fprintf(out, ";;;; unread.lisp - what gcngen did not read of the GCN (%s) formats, with why\n", family);
         fprintf(out, ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n;;;;\n;;;; GENERATED by tools/gcngen; see enc.lisp's header.\n\n");
-        fprintf(out, "(in-package :isa.gcn)\n\n(defparameter *gcn-unread*\n  '(\n%s", unread);
-        /* the semantics: the opcodes' descriptions are kept (enc.lisp), not yet read into bodies */
-        fprintf(out, "    (:semantics \"the opcodes' descriptions (enc.lisp) are not transliterated into bodies yet\")\n    ))\n");
+        fprintf(out, "(in-package :isa.gcn)\n\n(defparameter *gcn-unread*\n  '(\n");
+        /* the semantics: each opcode's description read into a body (sem.c), once per name; the rest listed */
+        {
+            FILE* so;
+            int nsem = 0, nun = 0;
+            snprintf(path, sizeof path, "%s/sem.lisp", dir);
+            so = fopen(path, "w");
+            if (!so) return perror(path), 1;
+            fprintf(so, ";;;; sem.lisp - GCN (%s) opcodes' semantics, read from the guide's descriptions\n", family);
+            fprintf(so, ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n;;;;\n");
+            fprintf(so, ";;;; GENERATED by tools/gcngen (sem.c) from the descriptions of enc.lisp (see its header), with\n");
+            fprintf(so, ";;;; the errata of tools/gcngen/sem.c (src/isa/gcn/README.md, \"Errata\"). One lane's semantics in\n");
+            fprintf(so, ";;;; the core vocabulary and the GCN forms of src/isa/gcn/sem.lisp. What is not read is in\n");
+            fprintf(so, ";;;; unread.lisp (:sem NAME why). Do not edit: build with -DXSPE_REGEN=ON, run gcn-regen.\n\n");
+            fprintf(so, "(in-package :isa.gcn)\n\n");
+            for (k = 0; k < nfmts; ++k)
+                for (j = 0; j < fmts[k].nops; ++j) {
+                    Op* o = &fmts[k].ops[j];
+                    int kk, jj, seen = 0;
+                    for (kk = 0; kk <= k && !seen; ++kk)
+                        for (jj = 0; jj < (kk == k ? j : fmts[kk].nops) && !seen; ++jj)
+                            seen = !strcmp(fmts[kk].ops[jj].name, o->name);
+                    if (seen) continue;
+                    if (sem_read(so, o->name, fmts[k].name, o->desc))
+                        ++nsem;
+                    else {
+                        char w[300];
+                        const char* p2;
+                        size_t l = 0;
+                        for (p2 = sem_why(); *p2 && l + 2 < sizeof w; ++p2) {
+                            if (*p2 == '"' || *p2 == '\\') w[l++] = '\\';
+                            w[l++] = *p2;
+                        }
+                        w[l] = 0;
+                        snprintf(unread + strlen(unread), sizeof unread - strlen(unread), "    (:sem %s \"%s\")\n",
+                                 o->name, w);
+                        ++nun;
+                    }
+                }
+            fprintf(so, "\n;;; %d opcodes' semantics read, %d not (unread.lisp)\n", nsem, nun);
+            fclose(so);
+            fprintf(stderr, "gcngen: semantics of %d opcodes, %d unread\n", nsem, nun);
+        }
+        fprintf(out, "%s    ))\n", unread);
         fclose(out);
         fprintf(stderr, "gcngen: %d formats, %d opcodes\n", nfmts, nops);
     }

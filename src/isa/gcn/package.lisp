@@ -6,4 +6,7 @@
   (:export
     #:defgcnformat #:defgcnop #:gcn-format-list #:gcn-op-list #:gcnf-name #:gcnf-width #:gcnf-encoding
     #:gcnf-fields #:gcno-name #:gcno-format #:gcno-opcode #:gcno-desc #:gcno-index #:*gcn-unread*
-    #:gcn-field #:gcn-decode #:gcn-insn-size #:gcn-say-op))
+    #:gcn-field #:gcn-decode #:gcn-insn-size #:gcn-say-op
+    ;; semantics (sem.lisp, gen/sem.lisp)
+    #:defgcnsem #:defgcnsem-hand #:find-gcn-sem #:gcn-sem-list #:gcns-name #:gcns-width #:gcns-body #:gcns-hand
+    #:find-gcn-op #:gcn-op-format-name))

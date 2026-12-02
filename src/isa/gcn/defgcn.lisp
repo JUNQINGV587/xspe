@@ -30,6 +30,13 @@
   (defvar *gcn-ops* nil)
   (defun gcn-format-list () (reverse *gcn-formats*))
   (defun gcn-op-list () (reverse *gcn-ops*))
+  (defun find-gcn-op (name)
+    "the opcode NAME (its first encoding), or nil"
+    (find (string-downcase (string name)) (gcn-op-list) :key (lambda (o) (string-downcase (symbol-name (gcno-name o))))
+          :test #'string=))
+  (defun gcn-op-format-name (index)
+    "the format name (a lowercase string) of opcode INDEX"
+    (string-downcase (symbol-name (gcno-format (nth index (gcn-op-list))))))
   (defun find-gcn-format (name)
     (or (find (symbol-name name) *gcn-formats* :key (lambda (f) (symbol-name (gcnf-name f))) :test #'string=)
         (error "unknown GCN format ~S" name))))
