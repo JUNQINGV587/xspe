@@ -1,0 +1,211 @@
+# PS4 GPU handoff (branch ps4-gpu, ~/lisp-ps3-ps4gpu, from ps4 at 1a52b39)
+
+## Commits
+- 15c8338 pm4: the command processor as an ISA (src/isa/pm4), Liverpool's tiled layouts (tile.lisp)
+- 67ae4d6 ps4: VideoOut and Gnm HLE, event queues (src/sys/orbis/hle/equeue.lisp), the display: a flipped buffer on screen
+- 812e374 pm4: registers -> abstract graphics state at each draw (derive.lisp); draw trace (--log 2); GCN program listings (--log 3)
+
+## Build / run
+    cmake -S ~/lisp-ps3-ps4gpu -B /tmp/ps4gpu -G Ninja -DXSPE_MACHINE=ps4 ; ninja -C /tmp/ps4gpu -j3 kit   (~4 min)
+    lle: -B /tmp/ps4gpu-lle -DXSPE_MODE=lle (builds)
+    /tmp/ps4gpu-b.sh       build + the ctil errors only
+    /tmp/ps4gpu-ev.sh T    run eval test T's ctil --eval (inputs from CTestTestfile; reconfigure after files.cmake changes)
+    /tmp/ps4gpu-flip.cmd   the ps4_flip test's cmake -P command: cd /tmp && eval "$(cat /tmp/ps4gpu-flip.cmd)"
+    kit: timeout 200 /tmp/ps4gpu/kit --log 2 --insns N /tank/ps4/Rain-World-EU  (--log 2: flips, submits, draws; 3: GCN listings)
+
+## What renders
+- A flipped VideoOut buffer: read from guest memory, detiled (Display2DThin, isa.pm4:tile-offset) or linear,
+  A8R8G8B8 / A8B8G8R8 / A2R10G10B10 / A16R16G16B16F, shown as a picture through the presenter (window or offscreen).
+  Test ps4_flip (tests/sys/ps4, golden flip.out): a GPU-cleared (PM4 DMA_DATA) + CPU-drawn tiled 256x128 buffer and a
+  linear one; screenshot /tmp/ps4gpu-shots/flip.png.
+- Nothing the GPU draws with shaders yet: draws are run through the command processor, derived into gfx, traced; not
+  rendered. Rain World does not reach the GPU yet (CPU side stops at ~1.44M instructions, the null call).
+
+## State
+- src/isa/pm4 (README.md): packets (SET_*_REG, CLEAR_STATE, draws, DISPATCH_DIRECT, WRITE_DATA, WAIT_REG_MEM, EOP/
+  RELEASE_MEM/EOS + interrupt, DMA_DATA, INDIRECT_BUFFER, NOPs, types 0/2); synchronous (a failing wait is counted);
+  tile.lisp (addrlib: linear, 1D, 2D/3D/PRT macro tiling; thick: slice 0); derive.lisp (targets, viewport 0, scissor 0,
+  topology, programs, index; formats: only 8_8_8_8 -> a8b8g8r8).
+- src/sys/ps4/display.lisp (scan-out, flips, labels at +display-labels+ = kdata+0xC0000), gpu.lisp (gpu-submit,
+  gpu-take-irq; pm4-event defined again here: GCN listings).
+- HLE (src/sys/ps4/hle): videoout.lisp, gnm.lisp; src/sys/orbis/hle/equeue.lisp (agreed with the lead).
+  SEAM: equeue-block (a wait with nothing triggered) times out at once (ETIMEDOUT); the scheduler must rewire it to
+  block/wake (equeue-trigger is the wake point).
+- Gnm TODO (defhle-todo): SetEmbeddedVs/PsShader (needs our own GCN programs: the console's are firmware), compute
+  queues (MapComputeQueue, DingDong), indirect draws/dispatches, Es/Gs/Hs/Ls shaders.
+
+## Next, in order
+1. GCN semantics, generated (docs/norm.md, docs/isa.md): 263 of the 790 opcodes have a "D.x = expr. [SCC = ...]"
+   description in gen/enc.lisp (count by python over enc.lisp). Extend tools/gcngen to transliterate those into
+   core-vocabulary bodies (a wave state with defregs: sgpr 104, vgpr 256 x 64 lanes (norm topic 5 "Lanes"), exec, vcc,
+   scc, m0, its role for the lanes), errata for what the guide spells oddly ("= D.f = ...", "carry-out"); the
+   memory/export/interp/image ops (prose) hand-written, listed as such in the README.
+2. gcnspv (src/isel/gcnspv*.lisp, like rsxspvt.lisp): VS/PS/CS to SPIR-V: user SGPRs (SPI_SHADER_USER_DATA_*), V#
+   (buffer descriptors) and the fetch shader (the VS's s_swappc to a fetch subroutine: inline it), T#/S# -> pushed
+   descriptors, exp pos0/param0..N/mrt0..7, v_interp_p1/p2 -> inputs, s_endpgm; per-program cache by address+hash.
+3. pm4vk (src/isel/pm4vk*.lisp): the presenter's draw from the derived gfx (targets as images per address; a flip
+   whose buffer address is a target shows the image instead of detiling). Formats: GCN data/num formats into
+   core texfmt (docs/texfmt.md), CB COMP_SWAP; depth (DB_Z_INFO), blend (CB_BLEND*), cull (PA_SU_SC_MODE_CNTL).
+4. Our own embedded shaders for sceGnmSetEmbeddedVs/PsShader (full-screen triangle, clear colour from user data).
+5. Follow the game once the CPU branch reaches VideoOut/Gnm: --log 2 shows buffers, submits, draws; --log 3 lists
+   the GCN programs (to the log only: never commit them).
+
+## Decisions taken (to confirm)
+1. PM4 is its own ISA area, src/isa/pm4 (package ISA.PM4, guest of the PS4), as the GCN README planned; the display
+   (scan-out) and submissions are the machine's (src/sys/ps4), HLE only as front end.
+2. The GPU is synchronous: a submission runs whole at the submit call; WAIT_REG_MEM is not waited for (counted).
+3. Default hardware state = CLEAR_STATE + NOP filler: the console's InitSequence register values (firmware data,
+   as shadPS4 carries them) are not reproduced.
+4. Registers hand-named from AMD's reference (Mesa sid.h); a generator from Mesa's register JSON is not pinned yet.
+5. VideoOut: one port at 1920x1080 59.94 Hz; flips complete at once (labels 0); a vblank wait advances the guest
+   clock by 1/60 s. Flip/GPU events are clear-on-read; a VideoOut event counts its triggers in data bits 15:12.
+6. Event queues live in src/sys/orbis/hle/equeue.lisp (mine, by the lead's agreement).
+
+## Goldens / tests added
+pm4_tile, pm4_packets (tests/golden/*.out), ps4_flip (tests/sys/ps4/flip.out, Vulkan device; skipped without).
+tests/CMakeLists.txt: sys/ps4 added to the test areas. None run by ctest (the lead's merge test).
+
+## Touched outside my areas
+src/sys/orbis/hle/files.cmake: equeue.lisp added (one line). src/sys/ps4/main.lisp: one summary line (gpu counts).
+
+# Round 2
+
+## Commits
+- e484978 gcngen: semantics from the guide's descriptions (tools/gcngen/sem.c -> src/isa/gcn/gen/sem.lisp, 279 opcodes;
+  errata G-7..G-14 in src/isa/gcn/README.md; the rest in gen/unread.lisp as (:sem name why)); VOPC compare families
+  (196 + VOP3's 196); src/isa/gcn/sem.lisp (defgcnsem, lane forms, hand-written v_bfe_i32/s_bfe_i32)
+- ada89be gcnspv/gcnspvt/pm4vk: semantics compiled to SPIR-V emitters; the scalar walk; the translator; the draw path
+- a608b74 merge ps4 (authorized by the lead: ctil GC fix 2bd14e9, the scheduler)
+- e11cab6 equeue-block/-trigger wired to thread.lisp (as the lead specified)
+- f13a336 first GCN-shaded draws on screen: test ps4_draw; GCN 8_8_8_8 format; CB_BLEND, target mask
+
+## What renders
+tests/sys/ps4/draw.lisp (ps4_draw, golden draw.out): hand-assembled VS (vertex-index full-screen triangle, colour per
+vertex as param0) + PS (v_interp_p1/p2, exp mrt0) via a PM4 buffer (SET_SH/CONTEXT/UCONFIG_REG, DRAW_INDEX_AUTO), then
+a second VS fetching positions with buffer_load_format_xyzw from a V# in user SGPRs (a triangle strip quad). Flip shows
+the target image. Screenshot /tmp/ps4gpu-shots/draw.png. No validation-layer errors.
+Run: sh /tmp/ps4gpu-draw.sh (the test's cmake -P; /tmp/ps4gpu-flip.sh likewise).
+
+## Design (src/isel/gcnspv*.lisp, pm4vk.lisp)
+- One SPIR-V invocation = one lane. SGPR/VGPR = Private u32, SCC a bool. Lane masks (EXEC, VCC, compare SGPR pairs):
+  this lane's bit as bit 0 of the low dword; 64-bit bitwise SALU ops run dword-wise, so saveexec etc. stay right.
+  VALU writes are OpSelect'ed by EXEC. Cross-lane ops (bcnt of EXEC, literal lane masks) are not modelled.
+- gcnspv.lisp: GX-COMPILE maps the core vocabulary onto SPIR-V at build time (gcnspv-sem-N functions, 32 each).
+- gcnspvt.lisp: GCN-WALK runs the scalar part on the CPU at each draw (SALU semantics evaluated, SMRD values into a
+  per-draw table, s_swappc/s_setpc followed = fetch shader inlined, V#/T#/S# found); the module depends only on the
+  walk's hash. Draw data = set 1 binding 2 storage buffer (host-vkp-bind-gcn): VS table dwords 0.., PS 2048.., buffers
+  from 4096. Forward s_cbranch_exec*/vcc* = selections; loops and if/else via s_branch: not yet (walk follows s_branch,
+  the else block is lost) -> shadPS4's structurizer is the reference.
+- Hand-written: SMRD, s_getpc/swappc/setpc, exp (pos0, param N -> location N, mrt N, mrtz, compr halves), v_interp
+  (location = attr: SPI_PS_INPUT_CNTL OFFSET TODO), MUBUF/MTBUF format loads (32-bit comps, 8_8_8_8 unorm, 16-bit float),
+  PS initial VGPRs from SPI_PS_INPUT_ENA (FragCoord).
+
+## Next
+1. image_sample* (MIMG: T#/S# from the walk -> texture cache: GCN formats, tiling via tile.lisp) + textured-quad test.
+2. SPI_PS_INPUT_CNTL mapping; depth (DB_*), cull (PA_SU_SC_MODE_CNTL), index buffers check, more formats (texfmt).
+3. Write-back of targets to guest memory (tiled) for CPU reads.
+4. sceGnmSetEmbeddedVs/PsShader with our own programs (src/sys/ps4/hle/gnm.lisp).
+5. Control flow: loops/if-else (structurizer), then Rain World --log 3 listings once the CPU reaches Gnm.
+
+## Decisions (to confirm)
+1. Lane-local mask model (above) instead of subgroup ballots.
+2. Scalar walk on the CPU per draw; SMRD results come from a per-draw table, not shader memory reads.
+3. Precision: Vulkan's (RNE, GLSL.std.450 Exp2/Log2/Sin/Cos/InverseSqrt...), not GCN's; v_cvt_pkrtz rounds to nearest
+   (PackHalf2x16); out-of-range float->int conversions not saturated.
+4. gcn-say-op prints format + opcode index (1182 names exceeded ctil at the time; may be restorable after 2bd14e9).
+5. present.c: set 1 gains binding 2 (STORAGE_BUFFER_DYNAMIC, 16 MiB); host_vkp_bind_programs binds 3 offsets.
+
+## Goldens / tests
+Added: ps4_draw (tests/sys/ps4/draw.out). Changed: tests/sys/ps4/tests.cmake (ps4_flip and ps4_draw inputs include the
+isel pair files). ps4_flip output unchanged (passes). lle build: builds.
+
+# Round 3
+
+## Commits (after the lead's rebase onto ps4; hashes as of c17d213)
+- 87b7f83 gcnspvt: structured control flow (if/else on per-lane branches, per-lane loops with a 2^16 iteration cap,
+  breaks; uniform SCC loops unrolled by the walk). After shadPS4's structurizer / Erosa-Hendren [ERH94] (docs/refs.md);
+  the trace's branches are marked (gw-kind), the translator rebuilds OpSelectionMerge/OpLoopMerge and checks the nesting
+  (failures: gx-failed #x10000+why). Goto movements of the general case not done.
+- 8e76dbf tests/sys/ps4/asm.lisp: the shared hand assembler (draw/flip/flow/tex use it).
+- e28f493 textures: GCN formats (format.lisp, little-endian texfmt words via :props (:endian :little), a 1-line core
+  texfmt change), gcn-derive-image (T#/S# -> gfx texture/sampler unit), image_sample/_cl/_l/_b/_b_cl/_lz and _c forms,
+  pm4vktx.lisp texture cache (detiled level-0 upload via tile-offset, content hash per frame, views by DST_SEL, samplers
+  per S#, render-to-texture = sampling a colour target's image). Core gfx: texture-layout amd-tiled, texture tile-mode.
+- 523e9e2 SPI_PS_INPUT_CNTL mapping (offset/default/flat), depth targets + test/write/func (Z_16, Z_32_FLOAT), cull/face,
+  colour formats by FORMAT/NUMBER_TYPE/COMP_SWAP.
+- a809d76 our own embedded Gnm VS/PS (kdata +#xD0000), VideoOut ModeSetAny_/ConfigureOutputMode_, a vblank every 1/60 s
+  (display-tick from main.lisp's run loop; display.lisp's default does nothing for LLE).
+- c17d213 gcn-say-op prints names (1182 strings: fine since 2bd14e9).
+
+## What renders (synthetic; screenshots /tmp/ps4gpu-shots/)
+flow.png (if/else red/green; loops staircase), tex.png (tiled 8888 checker + linear BC1 blue quad), draw.png, flip.png.
+Test scripts: sh /tmp/ps4gpu-t-{flip,draw,flow,tex}.sh (regenerated from /tmp/ps4gpu/tests/CTestTestfile.cmake).
+
+## The game
+Reaches the GPU: frame 0 submit (InitDefaultHardwareState + WaitFlipDone, 0 draws) and 2 flips. Frame 1's commands are
+written (Set Vs/Ps shader, DrawIndexAuto 3) but never submitted: the game deadlocks in the IL2CPP Boehm GC's
+stop-the-world (sceKernelRaiseException il03nluKfMk to 2 threads with signal 30, then sceKernelWaitSema(...,2) forever).
+Reported to the lead (CPU/kernel side: InstallExceptionHandler/RaiseException). No sceKernelWaitEqueue was ever called.
+
+## Goldens / tests
+Added: ps4_flow (tests/sys/ps4/flow.out), ps4_tex (tex.out). Changed: tests.cmake (asm.lisp in the inputs, two tests),
+draw.lisp/flip.lisp (helpers moved to asm.lisp; outputs unchanged). draw/flip/flow/tex pass; lle builds.
+
+## Decisions (to confirm)
+1. Structurizer covers the compiler forms only (no goto movement); a GPU-side loop cap of 2^16.
+2. Textures: base level only (levels 1); cube maps, arrays' slice, _o and _d samples, image_load not translated.
+3. sRGB number formats = the unorm format + an _SRGB view; GCN texel words described little-endian in texfmt.
+4. Render-to-texture samples the target image with the T#'s swizzle as is (a BGRA target read as 8_8_8_8: TODO).
+5. Embedded shaders: own programs; the VS's triangle (-1,-1)(3,-1)(-1,3) covers the screen as a triangle or rect.
+6. Vblank: from the run loop every 26.67M instructions; a thread blocked forever on a vblank with every other thread
+   blocked still deadlocks (the scheduler would need a timer seam).
+
+## Open / next
+- Rect lists (DI_PT_RECTLIST #x11) still drawn as triangle lists (half a rectangle).
+- Write-back of targets to guest memory (re-tiled) when the CPU reads them; depth sampling (shadow units on depth images).
+- Stencil (DB_STENCIL_*), MRT > 4 (the presenter's pass has 4), blend constants.
+- Once the GC is fixed: run --log 3 for the game's VS/PS listings and fix what the translator refuses.
+
+# Round 4
+
+## Commits (on ps4 019b956)
+- 1d8261f rectangle lists (DI_PT_RECTLIST #x11): two triangles per rectangle, the vertex stage runs the program for the
+  three corners given and emits its own (the fourth by shadPS4's EmitRectListTCS weights, emit_spirv_quad_rect.cpp);
+  indexed ones read their indices from the draw data (VS table slot 2047); not culled. DRAW_INDEX_OFFSET_2's offset
+  (lvp-draw-first). --log 2: a line per skipped draw (why, failed op: #x20000+ module words/arena/creation); the run
+  summary counts drawn and skipped. Test ps4_rect.
+- 977b225 thread.lisp thread-next (authorized by the lead): the idle jump repeats while nothing runs and a deadline is
+  left (a timer deadline that wakes nobody was reported as a deadlock).
+- 12dcb60 flips queued (4) and done at vblanks, one per vblank (SetFlipRate), labels 1 while pending, flip event at the
+  vblank (shadPS4 videoout driver.cpp); vblank clock DISPLAY-VBLANK-DUE (display.lisp) from the run loop and the
+  scheduler timer (sched-timer-next/due in src/sys/ps4/main.lisp: display.lisp is built without Orbis in tests);
+  WaitVblank moves the clock to the vblank; machine-frames = flips. equeue.lisp: WaitEqueue no longer collects after
+  equeue-block blocked (the re-made call lost the event: a lost wake-up).
+- f8497b6 vk arena 512 KiB (Rain World's VS module > 16K words); --log 3 prints the first 64 draws' tables.
+
+## What renders
+Synthetic: rect.png = /tmp/ps4gpu/tests/rect/rect.ppm (two rectangles with implied corners), and the earlier tests.
+The game: frames shown, clears only: /tmp/ps4gpu-game/frame-clear.png. 60G insns: 2245 submits, 4489 draws (all drawn),
+2236 flips paced to vblank, 24 s real. Every frame: two rect-list clears (Unity's own clear VS/PS at 188DAF00/188DAD00)
+of the 1920x1080 buffers; early on an 8x8 RGBA16F target gets a 5040-vertex draw and a compute dispatch (image_load_mip
++ image_store: compute not run by the presenter yet).
+
+## Open
+1. The game does not progress past clears (CPU/HLE side): unknown sceSystemServiceGetDisplaySafeAreaInfo (1n37q1Bvc5Y)
+   polled every frame leaves its struct unwritten; sceImeUpdate, NpToolkit FutureImpl::isBusy polled too.
+2. The clear PS reads its colour V# from s[0:3]; the DCB writes no SPI_SHADER_USER_DATA_PS_0..3 for it but SET_SH_REG
+   to SH offsets #x21/#x24 (VS: #x5E/#x60/#x72), beyond the 16 user-data registers, values = pointers into a 0x270-byte
+   block the game memcpy's just before the draw (block+0x140 = the colour V#). Not understood yet: compare with what
+   Gnm's/Unity's user-data path writes (the leftover V# of the previous PS is what the clear reads now: (10,0,0)).
+3. Not done from the round's list: write-back of targets to guest memory, stencil, depth-texture sampling; compute
+   dispatches on the presenter.
+
+## Decisions (to confirm)
+1. Rect lists in the vertex stage (program inlined 3 times) instead of a tessellation/geometry stage; a 0 weight on an
+   infinite/NaN output spoils that output.
+2. Flip queue of 4; a full queue moves the guest clock to the next vblank (the submitter waits).
+3. vk arena 512 KiB for every machine (shared file src/isa/vk/arena.lisp).
+
+## Goldens / tests
+Added ps4_rect (tests/sys/ps4/rect.out). flip/draw/flow/tex unchanged and pass. Script: sh /tmp/ps4gpu-t.sh NAME runs a
+ps4 test from the CTestTestfile.
