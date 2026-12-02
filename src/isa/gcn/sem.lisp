@@ -70,5 +70,16 @@
            (if (= w 0) 0 (wrap 32 (ash (sext 32 (wrap 32 (ash (gcn-s 0) (- 32 (+ o w))))) (- w 32))))))
   (gcn-set-scc (let ((w (min 32 (ldb (byte 7 16) (gcn-s 1)))) (o (ldb (byte 5 0) (gcn-s 1))))
                  (b2i (and (/= w 0) (/= (wrap 32 (ash (gcn-s 0) (- 32 (+ o w)))) 0))))))
+;; S_WQM_B64 "D = wholequadmode(S0); SCC = (D != 0)": each 4-lane group (a pixel quad) all set when any
+;; lane of it is ([AMDCI] 5.2 SOP1 opcode 10; shadPS4 ignores it, S_WQM_B64 in
+;; scalar_alu.cpp [SHADPS4]). A quad never straddles a dword, so it reads dword by dword; on the
+;; translator's one-lane masks it keeps the lane's own bit.
+(defgcnsem-hand s_wqm_b64 64 "prose, no 'D = ' form"
+  (gcn-d (let ((q (logand (logior (gcn-s 0) (ash (gcn-s 0) (- 1)) (ash (gcn-s 0) (- 2)) (ash (gcn-s 0) (- 3)))
+                          #x1111111111111111)))
+           (logior q (ash q 1) (ash q 2) (ash q 3))))
+  (gcn-set-scc (b2i (/= (logand (logior (gcn-s 0) (ash (gcn-s 0) (- 1)) (ash (gcn-s 0) (- 2)) (ash (gcn-s 0) (- 3)))
+                                #x1111111111111111)
+                        0))))
 ;; s_mov_b64 (and the 64-bit bitwise opcodes) are read with width 64; the lane masks the translator keeps
 ;; per lane (one bit) are their low bit's view.

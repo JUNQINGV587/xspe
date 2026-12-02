@@ -160,9 +160,14 @@
     (present-frame p)
     (let* ((g (lvp-gfx lvp)) (pg *present-gfx*) (a *present-arena*) (cb (pr-cb p))
            (count (lvp-draw-count lvp)) (ena (pm4-reg lvp isa.pm4::+spi-ps-input-ena+)) (textures 0) (cntl-hash 0)
-           (rect (if (= (pm4-reg lvp isa.pm4::+vgt-primitive-type+) #x11) 1 0)))
-      (declare (type u32 count ena textures rect) (type u64 cntl-hash))
+           (rect (if (= (pm4-reg lvp isa.pm4::+vgt-primitive-type+) #x11) 1 0)) (dclear 0))
+      (declare (type u32 count ena textures rect dclear) (type u64 cntl-hash))
       (when (= count 0) (return-from present-ps4-draw nil))
+      ;; a degenerate viewport (0 wide or high, or not a number) is invalid in Vulkan, and a driver
+      ;; divides by it (a host crash: SIGFPE in the NVIDIA driver at vkCmdDraw): not drawn
+      (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
+        (unless (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) 32768.0) (< (abs vh) 32768.0))
+          (return-from present-ps4-draw (ps4-skip p 6))))
       (when (or (= (ps4-walk lvp *vs-walk* isa.pm4::+spi-shader-pgm-lo-vs+ isa.pm4::+spi-shader-user-data-vs-0+) 0)
                 (= (ps4-walk lvp *ps-walk* isa.pm4::+spi-shader-pgm-lo-ps+ isa.pm4::+spi-shader-user-data-ps-0+) 0))
         (return-from present-ps4-draw (ps4-skip p 1)))
@@ -186,7 +191,21 @@
         ;; the images the programs sample: uploads before the rendering, pushed after the pipeline
         (setq textures (logior (ps4-prepare-textures p g *ps-walk* 0) (ps4-prepare-textures p g *vs-walk* 16)))
         (when (= (present-pass p g) 0) (return-from present-ps4-draw (ps4-skip p 4)))
+        ;; DB_RENDER_CONTROL.DEPTH_CLEAR_ENABLE [0] with depth test and write on: the draw clears depth to
+        ;; DB_DEPTH_CLEAR, as shadPS4 clears the attachment (vk_rasterizer.cpp, is_depth_clear) and draws
+        ;; with depth writes off (UpdateDepthStencilState) [SHADPS4]
+        (setq dclear (if (and (logbitp 0 (pm4-reg lvp #xA000)) (/= (pr-pass-depth p) 0) (= (gfx-ref g depth test) 1)
+                              (= (gfx-ref g depth write) 1))
+                         1 0))
+        (when (= dclear 1)
+          (gfx-clear pg 2 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (pm4-reg lvp #xA00B)))) 0
+                     0 0 (pr-pass-width p) (pr-pass-height p))
+          (let ((gfx pg)) (vk-emit-clear a cb gfx))
+          (vka-reset a))
         (present-copy-gfx pg g)
+        ;; a topology Vulkan lacks (Liverpool's quad list, DI_PT_QUADLIST #x13) through the declared
+        ;; rewrites (src/core/gfx.lisp defgfxrewrite): a list of the draw's vertices below
+        (setf (gfx-ref pg primitive topology) (gfx-rewrite-topology (gfx-ref g primitive topology)))
         (dotimes (i 8)
           (setf (gfx-ref pg color-target i format) (present-surface-vk-format (gfx-ref g color-target i format))))
         (dotimes (i 4)
@@ -198,6 +217,7 @@
               (gfx-ref pg depth-target stencil-format) 0 (gfx-ref pg stencil test) 0)
         (when (= (pr-pass-depth p) 0)
           (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0))
+        (when (= dclear 1) (setf (gfx-ref pg depth write) 0))
         (let ((pipeline (present-pipeline p pg)))
           (when (= pipeline 0) (return-from present-ps4-draw (ps4-skip p 5)))
           (unless (= pipeline (pr-pipeline p))
@@ -205,7 +225,9 @@
             (setf (pr-pipeline p) pipeline)))
         (ps4-bind-textures p textures)
         (vk-emit-viewport a cb 0 (gfx-ref g viewport 0 x) (gfx-ref g viewport 0 y) (gfx-ref g viewport 0 width)
-                          (gfx-ref g viewport 0 height) (gfx-ref g viewport 0 min-depth) (gfx-ref g viewport 0 max-depth))
+                          (gfx-ref g viewport 0 height)
+                          ;; [0, 1] without VK_EXT_depth_range_unrestricted
+                          (min 1.0 (max 0.0 (gfx-ref g viewport 0 min-depth))) (min 1.0 (max 0.0 (gfx-ref g viewport 0 max-depth))))
         (let* ((x (min (gfx-ref g scissor 0 x) (pr-pass-width p))) (y (min (gfx-ref g scissor 0 y) (pr-pass-height p))))
           (vk-emit-scissor a cb 0 x y (min (gfx-ref g scissor 0 width) (- (pr-pass-width p) x))
                            (min (gfx-ref g scissor 0 height) (- (pr-pass-height p) y))))
@@ -218,16 +240,18 @@
           ((= rect 1)
            ;; two triangles per rectangle; the vertex stage reads the indices itself (ps4-data)
            (vk-emit-draw a cb (* 6 (floor count 3)) 1 0 0))
-          ((= (lvp-draw-index lvp) 1)
-           ;; the guest's indices, as u32
-           (let ((at (present-align p)))
-             (when (> (+ at (* 4 count)) (pr-upload-size p)) (return-from present-ps4-draw (ps4-skip p 3)))
-             (dotimes (k count)
-               (host-vkp-put32 (+ at (* 4 k))
-                               (ps4-index lvp k)))
-             (setf (pr-upload p) (+ at (* 4 count)))
+          ((or (= (lvp-draw-index lvp) 1) (= (gfx-rewrite-indexed (gfx-ref g primitive topology)) 1))
+           ;; the guest's indices (or the vertices in a rewrite's order), as u32
+           (let* ((at (present-align p)) (topo (gfx-ref g primitive topology)) (n (gfx-rewrite-count topo count)))
+             (declare (type u32 at n) (type u8 topo))
+             (when (= n 0) (return-from present-ps4-draw (ps4-skip p 6)))
+             (when (> (+ at (* 4 n)) (pr-upload-size p)) (return-from present-ps4-draw (ps4-skip p 3)))
+             (dotimes (h n)
+               (let ((k (gfx-rewrite-source topo h count)))
+                 (host-vkp-put32 (+ at (* 4 h)) (if (= (lvp-draw-index lvp) 1) (ps4-index lvp k) k))))
+             (setf (pr-upload p) (+ at (* 4 n)))
              (vk-emit-index-buffer a cb (pr-upload-buffer p) at (gfx-code index-type uint32))
-             (vk-emit-draw-indexed a cb count 1 0 0 0)))
+             (vk-emit-draw-indexed a cb n 1 0 0 0)))
           (t (vk-emit-draw a cb count 1 0 0)))
         (vka-reset a)
         (setq *ps4-draws* (+ *ps4-draws* 1))

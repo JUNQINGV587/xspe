@@ -371,6 +371,8 @@
   (when (= (present-surface-vk-format format) 0)
     (present-no-format p width height format)
     (return-from present-target 0))
+  ;; a new image's layout moves in the frame's commands: not inside a rendering
+  (present-end-pass p)
   (let ((image (host-vkp-image width height (present-surface-vk-format format))))
     (unless (= image 0)
       (let ((slot (if (< (pr-target-count p) (present-targets))
