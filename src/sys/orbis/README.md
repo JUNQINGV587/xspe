@@ -28,6 +28,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/thread.lisp` | the threads: a deterministic scheduler on the one CPU (time slices, blocking calls made again when woken: `thread-block`, `thread-wake`), mutexes, condition variables, rwlocks, semaphores, event flags, TSD, once |
 | `hle/libc.lisp` | the C library taking over the shipped `libc.prx`'s functions it defines: atexit and C++ guards, the heap (malloc, memalign, the mspaces, operator new), memory and string functions, formatted output |
 | `hle/math.lisp` | `<math.h>`'s functions the game imports (libc.prx computes them on the x87 stack, not modelled): the exact ones with core's IEEE primitives, the transcendental ones the host's; `defhle-fp` (hle.lisp) takes float parameters and results in the xmm registers |
+| `hle/services.lisp` | the system services a game initializes: UserService (user 1), AppContent, CommonDialog, Sysmodule, SystemService, DiscMap (no bitmap), signals and exception handlers (none delivered), Pad (host-pad-state), Move (none), AudioOut (paces the caller, plays nothing yet), Ajm (a context) |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked |
 
 ## The loader

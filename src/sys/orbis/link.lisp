@@ -146,7 +146,13 @@
              (say 2 "orbis: unbound symbol " (text (wrap 32 name) (cstr-len (wrap 32 name) 64)) " in "
                   (text (wrap 32 (aref *mod-name* m)) (aref *mod-namelen* m))))
            (if (= (guest-ref oelf-sym value s) 0) 0 (+ (aref *mod-base* m) (guest-ref oelf-sym value s))))
-          (t (let* ((lib (aref *lib-hash* *sym-lib*)) (a (export-find lib *sym-nid*)))
+          (t (let* ((lib (aref *lib-hash* *sym-lib*))
+                    ;; libSceLibcInternal is libc.prx's C library under another name (system modules
+                    ;; import fflush, _Stdout, gmtime from it): its exports for library libc
+                    (a (let ((x (export-find lib *sym-nid*)))
+                         (if (and (= x 0) (= lib (lib-hash "libSceLibcInternal")))
+                             (export-find (lib-hash "libc") *sym-nid*)
+                             x))))
                (if (/= a 0)
                    (progn (setq *link-lle* (+ *link-lle* 1)) a)
                    (let ((h (hle-resolve lib *sym-nid*)))
