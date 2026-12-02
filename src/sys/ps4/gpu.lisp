@@ -80,6 +80,9 @@
 
 (defun pm4-event (lvp kind)
   (declare (type lvp lvp) (type u8 kind))
+  ;; the draw on the device (src/isel/pm4vk.lisp), when the presenter is open
+  (when (= kind +pm4-event-draw+)
+    (pm4vk:present-ps4-draw lvp))
   (when (>= *fmt-verbose* 3)
     (let ((gfx (lvp-gfx lvp)))
       (cond ((= kind +pm4-event-draw+)

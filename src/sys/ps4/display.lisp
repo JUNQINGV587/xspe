@@ -9,8 +9,8 @@
 ;;;; A buffer is an address, a pixel format (VideoOut's codes), a tiling
 ;;;; (0: the GPU's Display2DThin, tile mode 10; 1: linear), a size and a
 ;;;; pitch in pixels. A flip shows it through the presenter: a buffer the
-;;;; GPU rendered on the device would be shown from its image (TODO, with
-;;;; the draw path); otherwise its pixels are read from guest memory,
+;;;; GPU rendered on the device is shown from its image (src/isel/pm4vk.lisp);
+;;;; otherwise its pixels are read from guest memory,
 ;;;; detiled (isa.pm4's tile-offset) and shown as a picture
 ;;;; (src/present/picture.lisp).
 ;;;;
@@ -89,6 +89,12 @@
                      (let ((a (tile-height-align +display-tile-mode+ bits))) (* a (ceiling h a)))
                      h)))
     (declare (type u32 w h base format bits pitch height))
+    ;; a buffer the GPU drew: its image on the device (TODO: write-back to guest memory)
+    (let ((image (pm4vk:present-ps4-target-image base)))
+      (unless (= image 0)
+        (present:present-frame-end present:*present* image)
+        (setq *dsp-shown* (+ *dsp-shown* 1))
+        (return-from display-show 1)))
     (when (or (= base 0) (= (present:present-picture w h) 0))
       (return-from display-show 0))
     (dotimes (y h)

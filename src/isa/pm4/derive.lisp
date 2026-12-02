@@ -64,7 +64,10 @@
               (gs attachment i address) (ash base 8)
               (gs attachment i pitch) (* 4 (lvp-target-pitch lvp i))
               (gs attachment i layout) (gfx-code texture-layout linear))))
-    (setf (gs color-target count) n)
+    (setf (gs color-target count) n
+          ;; the rendering's size: target 0's (its pitch, its slice's rows)
+          (gs pass width) (if (= n 0) 0 (lvp-target-pitch lvp 0))
+          (gs pass height) (if (= n 0) 0 (lvp-target-height lvp 0)))
     (let ((x (bits-f32 (pm4-reg lvp +pa-cl-vport-xscale+))) (xo (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 1))))
           (y (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 2)))) (yo (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 3))))
           (z (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 4)))) (zo (bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ 5)))))

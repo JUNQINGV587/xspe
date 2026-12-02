@@ -1,0 +1,736 @@
+;;;; gcnspvt.lisp - GCN programs -> SPIR-V at a draw: the scalar walk, the translator, the stage interfaces.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The run-time part of the GCN/SPIR-V pair (gcnspv.lisp generates the lane
+;;;; emitter from the semantics). A draw's program is translated in two
+;;;; steps, both at the draw:
+;;;;
+;;;;   walk       the scalar unit's part run on the CPU (GCN-WALK): the user
+;;;;              SGPRs (SPI_SHADER_USER_DATA_*), the SALU opcodes (their
+;;;;              generated semantics, evaluated: DEFINE-GCN-WALK-SALU), the
+;;;;              scalar loads from guest memory (s_load_*, s_buffer_load_*),
+;;;;              the scalar branches, the fetch shader's call and return
+;;;;              (s_swappc_b64, s_setpc_b64: followed, so the fetch shader
+;;;;              is inlined). It gives the trace of instructions run, the
+;;;;              values each scalar load read (the draw's table), and the
+;;;;              descriptors each vector memory instruction uses (V#, with
+;;;;              their formats) and each image sample (T#, S#).
+;;;;   translate  the trace into a module (GCNSPV-TRANSLATE): one invocation
+;;;;              per lane, every SGPR and VGPR a Private u32 (made on first
+;;;;              use), SCC a bool; ALU opcodes by the generated emitter
+;;;;              (gcnspv.lisp), the rest here. The module depends on the
+;;;;              trace and the formats only (GW-HASH): what a scalar load
+;;;;              reads comes from the table at each draw.
+;;;;
+;;;; A draw's data (set 1, binding 2: a storage buffer of u32 at a dynamic
+;;;; offset, host-vkp-bind-gcn): dwords 0..2047 the vertex stage's table,
+;;;; 2048..4095 the fragment stage's: [0..15] the user SGPRs, then a slot
+;;;; per scalar load (its dwords) and per vector memory instruction (the
+;;;; byte offset of its buffer in this data); the buffers from dword 4096
+;;;; (src/isel/pm4vk.lisp copies them from guest memory).
+;;;;
+;;;; Control flow: the walk follows uniform branches (SCC of the scalar
+;;;; unit's own values); a branch on EXEC or VCC (s_cbranch_execz ...) forward
+;;;; becomes a selection around the instructions up to its target, per
+;;;; invocation. A backward branch on them (a loop) is not translated yet:
+;;;; shadPS4's structurizer (src/shader_recompiler/frontend/structured_control_flow.cpp
+;;;; [SHADPS4]) is the reference for the general case.
+;;;;
+;;;; Stage interface:
+;;;;   vertex     v0 = VertexIndex; exp pos0 -> Position; exp param N -> location N
+;;;;   fragment   VGPRs as SPI_PS_INPUT_ENA lays them out (the barycentrics
+;;;;              unused, the position from FragCoord); v_interp_p2/mov of
+;;;;              attribute N, channel c -> location N (SPI_PS_INPUT_CNTL_N's
+;;;;              OFFSET: TODO, the identity here), component c; exp mrt N ->
+;;;;              colour target N (compressed: two halves per VGPR), exp mrtz
+;;;;              -> FragDepth
+;;;;   textures   image_sample* of the k-th sampled image -> set 0 binding k
+;;;;              (fragment), 16 + k (vertex)
+
+(in-package :isel)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(gcn-walk make-gcn-walk gw-n gw-hash gw-failed gw-table gw-tn gw-nbuf gw-buf-addr gw-buf-bytes gw-buf-slot
+            gw-nimg gw-img gw-stage gw-why gcn-walk-program
+            gcn-xl make-gcn-xl gx-words gx-count gx-failed gx-sh gcnspv-translate gcnspv-lane
+            +gcn-table-dwords+ +gcn-data-buffers+)))
+
+(defconstant +gcn-table-dwords+ 2048)      ; one stage's table
+(defconstant +gcn-data-buffers+ 4096)      ; the first dword of the buffers in a draw's data
+
+(defmacro gop (name) "the opcode index of NAME" (isa.gcn:gcno-index (isa.gcn:find-gcn-op name)))
+(defmacro gfmt (name) "the format index of NAME" (isa.gcn::gcnf-index (isa.gcn::find-gcn-format name)))
+
+;;; ---- the walk ---------------------------------------------------------------------------------------
+
+(defmacro gw-max () 1024)
+
+(defstruct (gcn-walk (:conc-name gw-))
+  (stage 0 :type u8)                    ; 0 vertex, 1 fragment
+  (sgpr (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (128)))
+  (scc 0 :type u32)
+  (n 0 :type u32)                       ; the trace: instructions run, in order
+  (addr (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (1024)))
+  (slot (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (1024)))
+  (table (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2048)))
+  (tn 16 :type u32)                     ; the next free table dword
+  ;; buffers the vector memory instructions read: address, bytes, the table slot of its offset, format
+  (nbuf 0 :type u32)
+  (buf-addr (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (32)))
+  (buf-bytes (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
+  (buf-slot (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
+  (buf-fmt (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))   ; dfmt nfmt<<4 stride<<8
+  ;; images: T# (8 dwords) and S# (4) per sample, 12 dwords each
+  (nimg 0 :type u32)
+  (img (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (192)))
+  (hash 0 :type u64)
+  (failed 0 :type u32)
+  (why 0 :type u32))                    ; 1 too long, 2 a load outside, 3 too many buffers, 4 a loop, 5 no endpgm
+
+(defun gw-mix (w v)
+  (declare (type gcn-walk w) (type u64 v))
+  (setf (gw-hash w) (wrap 64 (* (logxor (gw-hash w) v) #x100000001B3)))
+  nil)
+
+(defun gcn-literal-of (lo)
+  "1 when the instruction whose first dword is LO carries a 32-bit literal after it"
+  (declare (type u32 lo))
+  (let ((f (isa.gcn::gcn-format-of lo)) (s0 (ldb (byte 8 0) lo)) (s1 (ldb (byte 8 8) lo)) (v0 (ldb (byte 9 0) lo)))
+    (cond ((or (= f (gfmt vop2)) (= f (gfmt vop1)) (= f (gfmt vopc)))
+           (if (or (= v0 255)
+                   (and (= f (gfmt vop2)) (or (= (ldb (byte 6 25) lo) 32) (= (ldb (byte 6 25) lo) 33)))) ; v_madmk, v_madak: K
+               1 0))
+          ((or (= f (gfmt sop2)) (= f (gfmt sopc))) (if (or (= s0 255) (= s1 255)) 1 0))
+          ((= f (gfmt sop1)) (if (= s0 255) 1 0))
+          ((= f (gfmt smrd)) (if (and (= (ldb (byte 1 8) lo) 0) (= (ldb (byte 8 0) lo) 255)) 1 0))
+          (t 0))))
+
+(defun gcn-insn-dwords (lo)
+  (declare (type u32 lo))
+  (+ (isa.gcn:gcn-insn-size lo) (gcn-literal-of lo)))
+
+(defun gw-src (w src at lo hi)
+  "a scalar source operand's value (8 bits; 255 the literal after the instruction at AT of DWORDS)"
+  (declare (type gcn-walk w) (type u32 src at lo hi) (ignorable hi))
+  (cond ((< src 128) (aref (gw-sgpr w) src))
+        ((= src 128) 0)
+        ((<= src 192) (- src 128))
+        ((<= src 208) (wrap 32 (- 192 src)))
+        ((= src 240) #x3F000000) ((= src 241) #xBF000000) ((= src 242) #x3F800000) ((= src 243) #xBF800000)
+        ((= src 244) #x40000000) ((= src 245) #xC0000000) ((= src 246) #x40800000) ((= src 247) #xC0800000)
+        ((= src 253) (gw-scc w))
+        ((= src 255) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le))
+        (t 0)))
+
+(defun gw-src-hi (w src)
+  "the high dword of a 64-bit scalar source"
+  (declare (type gcn-walk w) (type u32 src))
+  (cond ((< src 127) (aref (gw-sgpr w) (+ src 1)))
+        ((and (>= src 193) (<= src 208)) #xFFFFFFFF)
+        (t 0)))
+
+(defun gw-set (w d v)
+  (declare (type gcn-walk w) (type u32 d v))
+  (when (< d 128) (setf (aref (gw-sgpr w) d) v))
+  nil)
+
+;; the SALU opcodes' semantics evaluated on the walk's values: each 64-bit opcode dword by dword, as
+;; the translator does. A shift by a variable count is GW-ASH (bounded: the count from a field of up
+;; to 7 bits would make the evaluator's integers 128 bits and more)
+(defun gw-ash (a n)
+  (declare (type u64 a) (type s32 n))
+  (cond ((>= n 64) 0) ((<= n -64) 0) ((>= n 0) (wrap 64 (ash a n))) (t (ash a n))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun gw-bound-shifts (f)
+    (cond ((atom f) f)
+          ((and (eq (car f) 'ash) (not (integerp (third f))))
+           `(gw-ash (wrap 64 ,(gw-bound-shifts (second f))) ,(gw-bound-shifts (third f))))
+          (t (mapcar #'gw-bound-shifts f)))))
+
+(defmacro define-gcn-walk-salu ()
+  (let ((branches nil))
+    (dolist (o (isa.gcn::gcn-op-list))
+      (let ((sem (isa.gcn:find-gcn-sem (isa.gcn:gcno-name o)))
+            (fmt (string-downcase (symbol-name (isa.gcn:gcno-format o)))))
+        (when (and sem (member fmt '("sop2" "sop1" "sopk" "sopc") :test #'string=))
+          (let* ((wide (= (isa.gcn:gcns-width sem) 64))
+                 (body (gw-bound-shifts (isa.gcn:gcns-body sem))))
+            (flet ((half (h)
+                     `(macrolet ((isa.gcn::gcn-s (i) (if (= i 0) ',(if h 's0h 's0) ',(if h 's1h 's1)))
+                                 (isa.gcn::gcn-scc () 'scc)
+                                 (isa.gcn::gcn-exec () ',(if h '(aref (gw-sgpr w) 127) '(aref (gw-sgpr w) 126)))
+                                 (isa.gcn::gcn-vcc () '(logand (aref (gw-sgpr w) 106) 1))
+                                 (isa.gcn::gcn-simm16 () '(ldb (byte 16 0) lo))
+                                 (isa.gcn::gcn-k () 0)
+                                 (isa.gcn::gcn-lane (v) v)
+                                 (isa.gcn::gcn-d (&optional (v nil vp)) (if vp `(setq nd ,v) ',(if h 'dh 'd)))
+                                 (isa.gcn::gcn-set-scc (v) `(setq nscc ,v))
+                                 (isa.gcn::gcn-set-vcc (v) `(progn ,v nil))
+                                 (isa.gcn::gcn-set-exec (v) `(setq nexec ,v)))
+                        ,@(remove-if (lambda (f) (and h (string= (symbol-name (car f)) "GCN-SET-SCC"))) body))))
+              (push `(,(isa.gcn:gcno-index o)
+                      (let ((nd d) (nscc scc) (nexec ,(if wide '(aref (gw-sgpr w) 126) '(aref (gw-sgpr w) 126))))
+                        (declare (type u32 nd nscc nexec))
+                        ,(half nil)
+                        ,@(when wide
+                            `((let ((lo-d nd) (lo-exec nexec))
+                                (declare (type u32 lo-d lo-exec))
+                                (setq nd dh nexec (aref (gw-sgpr w) 127))
+                                ,(half t)
+                                (when (has-d) (gw-set w (+ dst 1) nd))
+                                (unless (= nexec (aref (gw-sgpr w) 127)) (setf (aref (gw-sgpr w) 127) nexec))
+                                (setq nd lo-d nexec lo-exec))))
+                        (when (has-d) (gw-set w dst nd))
+                        (setf (aref (gw-sgpr w) 126) nexec (gw-scc w) nscc)))
+                    branches))))))
+    `(defun gw-salu (w op lo s0 s1 s0h s1h dst d dh)
+       "run the SALU opcode OP (index) with sources S0 S1 (high dwords S0H S1H), destination DST whose
+        value is D (DH) -> 1, or 0 when it has no semantics"
+       (declare (type gcn-walk w) (type s32 op) (type u32 lo s0 s1 s0h s1h dst d dh)
+                (ignorable lo s0 s1 s0h s1h d dh))
+       (let ((scc (gw-scc w)))
+         (declare (type u32 scc) (ignorable scc))
+         (macrolet ((has-d () '(< dst 128)))
+           (case op
+             ,@(nreverse branches)
+             (otherwise (return-from gw-salu 0)))))
+       1)))
+
+(define-gcn-walk-salu)
+
+(defun gw-push (w at slot)
+  (declare (type gcn-walk w) (type u32 at slot))
+  (when (>= (gw-n w) (gw-max))
+    (setf (gw-failed w) 1 (gw-why w) 1)
+    (return-from gw-push nil))
+  (setf (aref (gw-addr w) (gw-n w)) at (aref (gw-slot w) (gw-n w)) slot (gw-n w) (+ (gw-n w) 1))
+  nil)
+
+(defun gw-buffer (w v0 v1 v2 v3 fmt)
+  "a buffer of the V# V0..V3 read with format FMT -> its table slot"
+  (declare (type gcn-walk w) (type u32 v0 v1 v2 v3 fmt))
+  (when (or (>= (gw-nbuf w) 32) (>= (gw-tn w) +gcn-table-dwords+))
+    (setf (gw-failed w) 1 (gw-why w) 3)
+    (return-from gw-buffer 0))
+  (let* ((stride (ldb (byte 14 16) v1)) (n (gw-nbuf w)) (slot (gw-tn w))
+         (bytes (min (* 4 1024 1024) (if (= stride 0) v2 (* stride v2)))))
+    (setf (aref (gw-buf-addr w) n) (logior v0 (ash (ldb (byte 16 0) v1) 32))
+          (aref (gw-buf-bytes w) n) bytes (aref (gw-buf-slot w) n) slot (aref (gw-buf-fmt w) n) (logior fmt (ash stride 8))
+          (gw-nbuf w) (+ n 1) (gw-tn w) (+ slot 1))
+    (gw-mix w (logior fmt (ash stride 16)))
+    slot))
+
+(defun gcn-walk-program (w address)
+  "walk the program at ADDRESS with the user SGPRs already in W's registers and table -> 1, or 0 (gw-why)"
+  (declare (type gcn-walk w) (type u32 address))
+  (setf (gw-n w) 0 (gw-tn w) 16 (gw-nbuf w) 0 (gw-nimg w) 0 (gw-failed w) 0 (gw-why w) 0 (gw-scc w) 0
+        (gw-hash w) #xCBF29CE484222325
+        (aref (gw-sgpr w) 126) 1 (aref (gw-sgpr w) 127) 0 (aref (gw-sgpr w) 106) 0 (aref (gw-sgpr w) 107) 0)
+  (gw-mix w (gw-stage w))
+  (let ((pc address) (steps 0))
+    (declare (type u32 pc steps))
+    (loop
+      (when (or (= (gw-failed w) 1) (>= steps 4096))
+        (when (>= steps 4096) (setf (gw-why w) 5))
+        (return-from gcn-walk-program 0))
+      (setq steps (+ steps 1))
+      (let* ((lo (mem-read 32 pc :le)) (hi (mem-read 32 (+ pc 4) :le))
+             (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo))
+             (size (gcn-insn-dwords lo)) (next (wrap 32 (+ pc (* 4 size)))) (slot 0))
+        (declare (type u32 lo hi size next slot) (type s32 op f))
+        (gw-mix w lo)
+        (when (= (isa.gcn:gcn-insn-size lo) 2) (gw-mix w hi))
+        (when (= (gcn-literal-of lo) 1) (gw-mix w (mem-read 32 (+ pc (* 4 (isa.gcn:gcn-insn-size lo))) :le)))
+        (cond
+          ((< op 0) (setf (gw-failed w) 1 (gw-why w) 6) (return-from gcn-walk-program 0))
+          ;; scalar loads: their values into the table
+          ((= f (gfmt smrd))
+           (let* ((o (ldb (byte 5 22) lo)) (n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16)))
+                  (base (* 2 (ldb (byte 6 9) lo))) (dst (ldb (byte 7 15) lo))
+                  (off (if (= (ldb (byte 1 8) lo) 1) (* 4 (ldb (byte 8 0) lo))
+                           (if (= (ldb (byte 8 0) lo) 255) (mem-read 32 (+ pc 4) :le) (aref (gw-sgpr w) (ldb (byte 8 0) lo)))))
+                  (at (wrap 32 (+ (aref (gw-sgpr w) base) off))))
+             (declare (type u32 o n base dst off at))
+             (if (> o 12)
+                 (setq slot 0)            ; s_dcache_inv, s_memtime: nothing to load
+                 (progn
+                   (when (> (+ (gw-tn w) n) +gcn-table-dwords+)
+                     (setf (gw-failed w) 1 (gw-why w) 1) (return-from gcn-walk-program 0))
+                   (setq slot (gw-tn w))
+                   (dotimes (i n)
+                     (let ((v (if (>= o 8)
+                                  ;; s_buffer_load: the V#'s base (no range check)
+                                  (mem-read 32 (wrap 32 (+ (aref (gw-sgpr w) base) off (* 4 i))) :le)
+                                  (mem-read 32 (wrap 32 (+ at (* 4 i))) :le))))
+                       (setf (aref (gw-table w) (+ slot i)) v)
+                       (gw-set w (+ dst i) v)))
+                   (setf (gw-tn w) (+ slot n))))
+             (gw-push w pc slot)
+             (setq pc next)))
+          ((= f (gfmt sopp))
+           (let ((o (ldb (byte 7 16) lo)) (target (wrap 32 (+ pc 4 (* 4 (sext 16 (ldb (byte 16 0) lo)))))))
+             (declare (type u32 o target))
+             (gw-push w pc target)
+             (cond ((= o 1) (return-from gcn-walk-program (if (= (gw-failed w) 0) 1 0)))
+                   ((= o 2) (when (<= target pc) (setf (gw-failed w) 1 (gw-why w) 4)) (setq pc target))
+                   ((or (= o 4) (= o 5))
+                    (if (= (gw-scc w) (- o 4))
+                        (progn (when (<= target pc) (setf (gw-failed w) 1 (gw-why w) 4)) (setq pc target))
+                        (setq pc next)))
+                   ((and (>= o 6) (<= o 9))
+                    ;; on EXEC or VCC: a selection per invocation, forward only
+                    (when (<= target pc) (setf (gw-failed w) 1 (gw-why w) 4))
+                    (setq pc next))
+                   (t (setq pc next)))))
+          ((= f (gfmt sop1))
+           (let* ((o (ldb (byte 8 8) lo)) (s (ldb (byte 8 0) lo)) (d (ldb (byte 7 16) lo)))
+             (declare (type u32 o s d))
+             (gw-push w pc 0)
+             (cond ((= o 31) (gw-set w d next) (gw-set w (+ d 1) 0) (setq pc next))                ; s_getpc_b64
+                   ((= o 33) (let ((to (aref (gw-sgpr w) s)))                                        ; s_swappc_b64
+                               (gw-set w d next) (gw-set w (+ d 1) 0) (setq pc to)))
+                   ((= o 32) (setq pc (aref (gw-sgpr w) s)))                                         ; s_setpc_b64
+                   (t (gw-salu w op lo (gw-src w s pc lo hi) 0 (gw-src-hi w s) 0 d
+                               (if (< d 128) (aref (gw-sgpr w) d) 0) (if (< d 127) (aref (gw-sgpr w) (+ d 1)) 0))
+                      (setq pc next)))))
+          ((or (= f (gfmt sop2)) (= f (gfmt sopc)) (= f (gfmt sopk)))
+           (let* ((k (= f (gfmt sopk))) (c (= f (gfmt sopc)))
+                  (d (if c 128 (ldb (byte 7 16) lo)))
+                  (s0 (ldb (byte 8 0) lo)) (s1 (ldb (byte 8 8) lo)))
+             (declare (type u32 d s0 s1))
+             (gw-push w pc 0)
+             (gw-salu w op lo (if k 0 (gw-src w s0 pc lo hi)) (if k 0 (gw-src w s1 pc lo hi))
+                      (if k 0 (gw-src-hi w s0)) (if k 0 (gw-src-hi w s1)) d
+                      (if (< d 128) (aref (gw-sgpr w) d) 0) (if (< d 127) (aref (gw-sgpr w) (+ d 1)) 0))
+             (setq pc next)))
+          ;; vector memory: the buffer each reads, its format; images: their descriptors
+          ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
+           (let* ((r (* 4 (ldb (byte 5 16) hi)))
+                  (v0 (aref (gw-sgpr w) r)) (v1 (aref (gw-sgpr w) (+ r 1))) (v2 (aref (gw-sgpr w) (+ r 2)))
+                  (v3 (aref (gw-sgpr w) (+ r 3)))
+                  (fmt (if (= f (gfmt mtbuf))
+                           (logior (ldb (byte 4 19) lo) (ash (ldb (byte 3 23) lo) 4))
+                           (logior (ldb (byte 4 15) v3) (ash (ldb (byte 3 12) v3) 4)))))
+             (declare (type u32 r v0 v1 v2 v3 fmt))
+             (gw-push w pc (gw-buffer w v0 v1 v2 v3 fmt))
+             (setq pc next)))
+          ((= f (gfmt mimg))
+           (let ((r (* 4 (ldb (byte 5 16) hi))) (s (* 4 (ldb (byte 5 21) hi))) (n (gw-nimg w)))
+             (declare (type u32 r s n))
+             (when (>= n 16) (setf (gw-failed w) 1 (gw-why w) 3) (return-from gcn-walk-program 0))
+             (dotimes (i 8) (setf (aref (gw-img w) (+ (* 12 n) i)) (aref (gw-sgpr w) (+ r i))))
+             (dotimes (i 4) (setf (aref (gw-img w) (+ (* 12 n) 8 i)) (aref (gw-sgpr w) (+ s i))))
+             (setf (gw-nimg w) (+ n 1))
+             (gw-push w pc n)
+             (setq pc next)))
+          (t
+           ;; VALU, VINTRP, EXP, DS: the scalar unit only sees a VOP3/VOPC compare's lane bits in its own registers
+           (gw-push w pc 0)
+           (setq pc next))))))
+  1)
+
+;;; ---- the translator's registers -------------------------------------------------------------------
+
+(defmacro define-gx-var (name accessor)
+  `(defun ,name (x i)
+     (declare (type gcn-xl x) (type u32 i))
+     (when (= (aref (,accessor x) i) 0)
+       (setf (aref (,accessor x) i)
+             (isa.spirv::spv-op-in (gx-m x) :types OpVariable (gx-p-priv-u32 x) :new 'Private (gx-c x 0))))
+     (aref (,accessor x) i)))
+(define-gx-var gx-svar gx-sgpr-var)
+(define-gx-var gx-vvar gx-vgpr-var)
+
+(defun gx-sgpr (x i)
+  "SGPR I's value (u32 id)"
+  (declare (type gcn-xl x) (type u32 i))
+  (isa.spirv:spv-op (gx-m x) OpLoad (gx-tu x) :new (gx-svar x (logand i 127))))
+
+
+(defun gx-write-sgpr (x i v)
+  (declare (type gcn-xl x) (type u32 i v))
+  (when (< i 128)
+    (isa.spirv:spv-op (gx-m x) OpStore (gx-svar x i) v))
+  nil)
+
+(defun gx-vgpr-get (x i)
+  (declare (type gcn-xl x) (type u32 i))
+  (isa.spirv:spv-op (gx-m x) OpLoad (gx-tu x) :new (gx-vvar x (logand i 255))))
+
+(defun gx-lane-of (x v)
+  "this lane's bit of the lane mask V (u32 id: bit 0) as a bool"
+  (declare (type gcn-xl x) (type u32 v))
+  (gx-b-of-u x (isa.spirv:spv-op (gx-m x) OpBitwiseAnd (gx-tu x) :new v (gx-c x 1))))
+
+(defun gx-lane (x i)
+  "this lane's bit of the mask in SGPR I (VCC 106, EXEC 126)"
+  (declare (type gcn-xl x) (type u32 i))
+  (gx-lane-of x (gx-sgpr x i)))
+
+(defun gx-scc (x)
+  (declare (type gcn-xl x))
+  (when (= (gx-scc-id x) 0)
+    (setf (gx-scc-id x) (isa.spirv::spv-op-in (gx-m x) :types OpVariable (isa.spirv::sps-p-priv-bool (gx-sh x)) :new 'Private
+                                    (gx-bool x 0))))
+  (isa.spirv:spv-op (gx-m x) OpLoad (gx-tb x) :new (gx-scc-id x)))
+
+
+(defun gx-write-scc (x b)
+  (declare (type gcn-xl x) (type u32 b))
+  (gx-scc x)
+  (isa.spirv:spv-op (gx-m x) OpStore (gx-scc-id x) b)
+  nil)
+
+(defun gx-write-vgpr (x i v)
+  "VGPR I := V where the lane's EXEC bit is set"
+  (declare (type gcn-xl x) (type u32 i v))
+  (let ((old (gx-vgpr-get x i)))
+    (isa.spirv:spv-op (gx-m x) OpStore (gx-vvar x (logand i 255))
+            (isa.spirv:spv-op (gx-m x) OpSelect (gx-tu x) :new (gx-lane x 126) v old)))
+  nil)
+
+;;; ---- operands ---------------------------------------------------------------------------------------
+
+(defun gx-operand (x src half)
+  "the value of a 9-bit source operand (u32 id); HALF 1: a 64-bit operand's high dword"
+  (declare (type gcn-xl x) (type u32 src half))
+  (cond ((>= src 256) (gx-vgpr-get x (- src 256)))
+        ((< src 128) (gx-sgpr x (+ src half)))
+        ((= half 1) (gx-c x (if (and (>= src 193) (<= src 208)) #xFFFFFFFF 0)))
+        ((= src 128) (gx-c x 0))
+        ((<= src 192) (gx-c x (- src 128)))
+        ((<= src 208) (gx-c x (wrap 32 (- 192 src))))
+        ((and (>= src 240) (<= src 247))
+         (gx-c x (case src (240 #x3F000000) (241 #xBF000000) (242 #x3F800000) (243 #xBF800000)
+                   (244 #x40000000) (245 #xC0000000) (246 #x40800000) (otherwise #xC0800000))))
+        ((= src 251) (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 106))))   ; VCCZ
+        ((= src 252) (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new (gx-lane x 126))))   ; EXECZ
+        ((= src 253) (gx-u-of-b x (gx-scc x)))
+        ((= src 255) (gx-c x (gx-literal x)))
+        (t (gx-c x 0))))
+
+(defun gx-src-field (x i)
+  "the operand number of source I of the instruction being translated"
+  (declare (type gcn-xl x) (type u32 i))
+  (let ((f (gx-fmt x)) (lo (gx-lo x)) (hi (gx-hi x)))
+    (cond ((or (= f (gfmt vop2)) (= f (gfmt vopc)))
+           (if (= i 0) (ldb (byte 9 0) lo) (+ 256 (ldb (byte 8 9) lo))))
+          ((= f (gfmt vop1)) (ldb (byte 9 0) lo))
+          ((or (= f (gfmt vop3a)) (= f (gfmt vop3b)))
+           (case i (0 (ldb (byte 9 0) hi)) (1 (ldb (byte 9 9) hi)) (otherwise (ldb (byte 9 18) hi))))
+          ((or (= f (gfmt sop2)) (= f (gfmt sopc))) (if (= i 0) (ldb (byte 8 0) lo) (ldb (byte 8 8) lo)))
+          ((= f (gfmt sop1)) (ldb (byte 8 0) lo))
+          (t 128))))
+
+(defun gx-src (x i half)
+  "source I (u32 id)"
+  (declare (type gcn-xl x) (type u32 i half))
+  (if (and (= (gx-fmt x) (gfmt vop2)) (= i 2))
+      (gx-vgpr-get x (ldb (byte 8 17) (gx-lo x)))            ; v_mac's accumulator
+      (gx-operand x (gx-src-field x i) half)))
+
+(defun gx-srcf (x i)
+  "source I as a float (f32 id), VOP3's abs and neg applied"
+  (declare (type gcn-xl x) (type u32 i))
+  (let ((v (gx-f-of-u x (gx-src x i 0))) (vop3 (= (gx-fmt x) (gfmt vop3a))))
+    (when (and vop3 (logbitp i (ldb (byte 3 8) (gx-lo x))))
+      (setq v (gx-ext x "FABS" (gx-tf x) v)))
+    (when (and (or vop3 (= (gx-fmt x) (gfmt vop3b))) (logbitp i (ldb (byte 3 29) (gx-hi x))))
+      (setq v (isa.spirv:spv-op (gx-m x) OpFNegate (gx-tf x) :new v)))
+    v))
+
+(defun gx-dold (x half)
+  "the destination's value before (v_mac_f32's D, s_cmov's)"
+  (declare (type gcn-xl x) (type u32 half))
+  (let ((f (gx-fmt x)) (lo (gx-lo x)))
+    (cond ((or (= f (gfmt vop2)) (= f (gfmt vop1))) (gx-vgpr-get x (ldb (byte 8 17) lo)))
+          ((or (= f (gfmt vop3a)) (= f (gfmt vop3b))) (gx-vgpr-get x (ldb (byte 8 0) lo)))
+          (t (gx-sgpr x (+ (ldb (byte 7 16) lo) half))))))
+
+(defun gx-compare-p (x)
+  (declare (type gcn-xl x))
+  (or (= (gx-fmt x) (gfmt vopc))
+      (and (or (= (gx-fmt x) (gfmt vop3a)) (= (gx-fmt x) (gfmt vop3b))) (< (ldb (byte 9 17) (gx-lo x)) 256))))
+
+(defun gx-write-d (x v bool half)
+  "the destination := V (u32 id, or a bool id when BOOL: a compare's lane bit)"
+  (declare (type gcn-xl x) (type u32 v bool half))
+  (let ((f (gx-fmt x)) (lo (gx-lo x)))
+    (cond ((gx-compare-p x)
+           ;; the lane's bit, cleared where EXEC's is: VCC (VOPC) or VOP3's SGPR pair
+           (let* ((b (if (= bool 1) v (gx-b-of-u x v)))
+                  (bit (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalAnd (gx-tb x) :new b (gx-lane x 126))))
+                  (d (if (= f (gfmt vopc)) 106 (ldb (byte 8 0) lo))))
+             (gx-write-sgpr x d bit)
+             (gx-write-sgpr x (+ d 1) (gx-c x 0))))
+          ((or (= f (gfmt vop2)) (= f (gfmt vop1)))
+           (gx-write-vgpr x (ldb (byte 8 17) lo) (if (= bool 1) (gx-u-of-b x v) v)))
+          ((or (= f (gfmt vop3a)) (= f (gfmt vop3b)))
+           (let ((r (if (= bool 1) (gx-u-of-b x v) v)))
+             ;; VOP3a's clamp (to [0, 1]) and output modifier on a float result
+             (when (and (= f (gfmt vop3a)) (= (ldb (byte 1 11) lo) 1))
+               (setq r (gx-u-of-f x (gx-ext x "FCLAMP" (gx-tf x) (gx-f-of-u x r)
+                                                          (gx-cf x 0) (gx-cf x #x3F800000)))))
+             (gx-write-vgpr x (ldb (byte 8 0) lo) r)))
+          (t (gx-write-sgpr x (+ (ldb (byte 7 16) lo) half) (if (= bool 1) (gx-u-of-b x v) v)))))
+  nil)
+
+(defun gx-write-vcc (x b)
+  "a carry: VCC (VOP2) or VOP3b's SDST pair"
+  (declare (type gcn-xl x) (type u32 b))
+  (let ((d (if (= (gx-fmt x) (gfmt vop3b)) (ldb (byte 7 8) (gx-lo x)) 106)))
+    (gx-write-sgpr x d (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalAnd (gx-tb x) :new b (gx-lane x 126))))
+    (gx-write-sgpr x (+ d 1) (gx-c x 0)))
+  nil)
+
+;; carries and overflows of 32-bit sums (the core's carry-out, borrow-out, add-/sub-overflow), as bools
+(defun gx-carry-out (x a b &optional (c 0))
+  (declare (type gcn-xl x) (type u32 a b c))
+  (let* ((m (gx-m x)) (s (isa.spirv:spv-op m OpIAdd (gx-tu x) :new a b))
+         (c1 (isa.spirv:spv-op m OpULessThan (gx-tb x) :new s a)))
+    (if (= c 0) c1
+        (let ((t2 (isa.spirv:spv-op m OpIAdd (gx-tu x) :new s (gx-u-of-b x (gx-b-of-u x c)))))
+          (isa.spirv:spv-op m OpLogicalOr (gx-tb x) :new c1 (isa.spirv:spv-op m OpULessThan (gx-tb x) :new t2 s))))))
+(defun gx-borrow-out (x a b &optional (c 0))
+  (declare (type gcn-xl x) (type u32 a b c))
+  (let* ((m (gx-m x)) (b1 (isa.spirv:spv-op m OpULessThan (gx-tb x) :new a b)))
+    (if (= c 0) b1
+        (isa.spirv:spv-op m OpLogicalOr (gx-tb x) :new b1
+                (isa.spirv:spv-op m OpULessThan (gx-tb x) :new (isa.spirv:spv-op m OpISub (gx-tu x) :new a b) (gx-u-of-b x (gx-b-of-u x c)))))))
+(defun gx-add-overflow (x a b)
+  (declare (type gcn-xl x) (type u32 a b))
+  (let* ((m (gx-m x)) (r (isa.spirv:spv-op m OpIAdd (gx-tu x) :new a b))
+         (o (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new (isa.spirv:spv-op m OpBitwiseXor (gx-tu x) :new a r)
+                    (isa.spirv:spv-op m OpBitwiseXor (gx-tu x) :new b r))))
+    (isa.spirv:spv-op m OpSLessThan (gx-tb x) :new o (gx-c x 0))))
+(defun gx-sub-overflow (x a b)
+  (declare (type gcn-xl x) (type u32 a b))
+  (let* ((m (gx-m x)) (r (isa.spirv:spv-op m OpISub (gx-tu x) :new a b))
+         (o (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new (isa.spirv:spv-op m OpBitwiseXor (gx-tu x) :new a b)
+                    (isa.spirv:spv-op m OpBitwiseXor (gx-tu x) :new a r))))
+    (isa.spirv:spv-op m OpSLessThan (gx-tb x) :new o (gx-c x 0))))
+
+(define-gcnspv-lanes)
+
+(declaim (type (simple-array u32 (4)) *gx-c4*) (type (simple-array u32 (16)) *gx-merge-at* *gx-merge-label*))
+(defparameter *gx-c4* (make-array 4 :element-type 'u32 :initial-element 0))
+(defparameter *gx-merge-at* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *gx-merge-label* (make-array 16 :element-type 'u32 :initial-element 0))
+
+;;; ---- the draw's data, the interface ---------------------------------------------------------------
+
+(defun gx-data (x)
+  "set 1 binding 2: struct { uint d[]; } (BufferBlock, Uniform)"
+  (declare (type gcn-xl x))
+  (when (= (gx-data-var x) 0)
+    (let* ((m (gx-m x)) (rt (isa.spirv:spv-op m OpTypeRuntimeArray :new (gx-tu x)))
+           (st (isa.spirv:spv-op m OpTypeStruct :new rt))
+           (ptr (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))
+           (var (isa.spirv::spv-op-in m :types OpVariable ptr :new 'Uniform)))
+      (isa.spirv:spv-op m OpDecorate rt 'ArrayStride 4)
+      (isa.spirv:spv-op m OpMemberDecorate st 0 'Offset 0)
+      (isa.spirv:spv-op m OpMemberDecorate st 0 'NonWritable)
+      (isa.spirv:spv-op m OpDecorate st 'BufferBlock)
+      (isa.spirv:spv-op m OpDecorate var 'DescriptorSet 1)
+      (isa.spirv:spv-op m OpDecorate var 'Binding 2)
+      (setf (gx-data-var x) var (gx-p-uni-u32 x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform (gx-tu x)))))
+  (gx-data-var x))
+
+(defun gx-word (x index)
+  "dword INDEX (a u32 id) of the draw's data"
+  (declare (type gcn-xl x) (type u32 index))
+  (let ((m (gx-m x)))
+    (isa.spirv:spv-op m OpLoad (gx-tu x) :new
+            (isa.spirv:spv-op m OpAccessChain (gx-p-uni-u32 x) :new (gx-data x) (gx-c x 0) index))))
+
+(defun gx-table (x k)
+  "dword K of this stage's table"
+  (declare (type gcn-xl x) (type u32 k))
+  (gx-word x (gx-c x (+ k (* (gx-stage x) +gcn-table-dwords+)))))
+
+(defun gx-slot-in (x slot kind index interp)
+  "interface input SLOT as KIND (a shade-slot code) INDEX with INTERP -> its vec4 id"
+  (declare (type gcn-xl x) (type u8 slot kind index interp))
+  (let ((f (isa.spirv::sps-iface (gx-sh x))))
+    (when (= (aref (isa.spirv::sps-in-var (gx-sh x)) slot) 0)
+      (setf (aref (sif-in-kind f) slot) kind (aref (sif-in-index f) slot) index (aref (sif-in-interp f) slot) interp)))
+  (isa.spirv::sps-input (gx-sh x) slot))
+
+(defun gx-component (x v k)
+  (declare (type gcn-xl x) (type u32 v k))
+  (isa.spirv:spv-op (gx-m x) OpCompositeExtract (gx-tf x) :new v k))
+
+(defun gx-export (x)
+  "exp: a position, a parameter, a colour target or depth from up to four VGPRs"
+  (declare (type gcn-xl x))
+  (let* ((lo (gx-lo x)) (hi (gx-hi x)) (tgt (ldb (byte 6 4) lo)) (en (ldb (byte 4 0) lo)) (compr (ldb (byte 1 10) lo))
+         (sh (gx-sh x)) (f (isa.spirv::sps-iface sh)) (m (gx-m x))
+         (c *gx-c4*))
+    (declare (type u32 lo hi tgt en compr))
+    (if (= compr 1)
+        ;; two halves in each of VSRC0 and VSRC1
+        (dotimes (i 2)
+          (let ((h (gx-ext x "UNPACKHALF2X16" (isa.spirv::sps-t-v2f32 sh)
+                                        (gx-vgpr-get x (ldb (byte 8 (* 8 i)) hi)))))
+            (setf (aref c (* 2 i)) (isa.spirv:spv-op m OpCompositeExtract (gx-tf x) :new h 0)
+                  (aref c (+ 1 (* 2 i))) (isa.spirv:spv-op m OpCompositeExtract (gx-tf x) :new h 1))))
+        (dotimes (i 4)
+          (setf (aref c i) (if (logbitp i en) (gx-f-of-u x (gx-vgpr-get x (ldb (byte 8 (* 8 i)) hi)))
+                               (gx-cf x (if (= i 3) #x3F800000 0))))))
+    (let ((v (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new (aref c 0) (aref c 1) (aref c 2) (aref c 3)))
+          (slot 32) (kind 0) (index 0))
+      (declare (type u32 slot kind index))
+      (cond ((and (>= tgt 12) (<= tgt 15))
+             (setq slot (if (= tgt 12) 0 31) kind (gfx-code shade-slot position)))
+            ((and (>= tgt 32) (<= tgt 61)) (setq slot (- tgt 31) kind (gfx-code shade-slot varying) index (- tgt 32)))
+            ((<= tgt 7) (setq slot tgt kind (gfx-code shade-slot color) index tgt))
+            ((= tgt 8) (setq slot 8 kind (gfx-code shade-slot depth))))
+      (when (and (< slot 31) (/= kind 0))
+        (setf (aref (sif-out-kind f) slot) kind (aref (sif-out-index f) slot) index)
+        (isa.spirv::sps-output sh slot v))))
+  nil)
+
+(defun gx-interp (x)
+  "v_interp_p1/p2/mov: the attribute's channel, interpolated by the rasterizer"
+  (declare (type gcn-xl x))
+  (let* ((lo (gx-lo x)) (op (ldb (byte 2 16) lo)) (attr (ldb (byte 6 10) lo)) (chan (ldb (byte 2 8) lo))
+         (d (ldb (byte 8 18) lo)))
+    (declare (type u32 lo op attr chan d))
+    (unless (or (= op 0) (>= attr 31))
+      (let ((v (gx-slot-in x attr (gfx-code shade-slot varying) attr
+                           (if (= op 2) (gfx-code shade-interp flat) (gfx-code shade-interp smooth)))))
+        (gx-write-vgpr x d (gx-u-of-f x (gx-component x v chan))))))
+  nil)
+
+(defun gx-buffer-load (x w slot)
+  "MUBUF/MTBUF loads of the buffer at table SLOT: buffer_load_format_*, tbuffer_load_format_*, buffer_load_dword*"
+  (declare (type gcn-xl x) (type gcn-walk w) (type u32 slot))
+  (let* ((lo (gx-lo x)) (hi (gx-hi x)) (m (gx-m x)) (mt (= (gx-fmt x) (gfmt mtbuf)))
+         (op (if mt (ldb (byte 3 16) lo) (ldb (byte 7 18) lo)))
+         (fmt 0) (n 0) (comps 4) (bytes 4))
+    (declare (type u32 lo hi op fmt n comps bytes))
+    (dotimes (i (gw-nbuf w)) (when (= (aref (gw-buf-slot w) i) slot) (setq fmt (aref (gw-buf-fmt w) i))))
+    (cond ((and mt (<= op 3)) (setq n (+ op 1)))
+          ((and (not mt) (<= op 3)) (setq n (+ op 1)))
+          ((and (not mt) (>= op 12) (<= op 15)) (setq n (case op (12 1) (13 2) (14 4) (otherwise 3)) fmt (logior (logand fmt (lognot 255)) (+ 4 (* 7 16)))))
+          (t (return-from gx-buffer-load 0)))
+    (let* ((dfmt (ldb (byte 4 0) fmt)) (nfmt (ldb (byte 3 4) fmt)) (stride (ldb (byte 14 8) fmt))
+           (vaddr (ldb (byte 8 0) hi)) (idxen (ldb (byte 1 13) lo)) (offen (ldb (byte 1 12) lo))
+           (soff (gx-operand x (ldb (byte 8 24) hi) 0))
+           (at (isa.spirv:spv-op m OpIAdd (gx-tu x) :new (gx-table x slot)
+                       (isa.spirv:spv-op m OpIAdd (gx-tu x) :new soff (gx-c x (ldb (byte 12 0) lo))))))
+      (declare (type u32 dfmt nfmt stride vaddr idxen offen soff at))
+      (when (= idxen 1)
+        (setq at (isa.spirv:spv-op m OpIAdd (gx-tu x) :new at (isa.spirv:spv-op m OpIMul (gx-tu x) :new (gx-vgpr-get x vaddr) (gx-c x stride)))))
+      (when (= offen 1)
+        (setq at (isa.spirv:spv-op m OpIAdd (gx-tu x) :new at (gx-vgpr-get x (+ vaddr idxen)))))
+      (setq comps (case dfmt ((1 2 4) 1) ((3 5 11) 2) ((6 7 13) 3) (otherwise 4))
+            bytes (case dfmt ((4 11 13 14) 4) ((2 5 12) 2) (otherwise 1)))
+      (let ((dword (isa.spirv:spv-op m OpShiftRightLogical (gx-tu x) :new at (gx-c x 2))) (d (ldb (byte 8 8) hi)))
+        (declare (type u32 dword d))
+        (dotimes (i n)
+          (let ((v (cond ((>= i comps) (if (= nfmt 7) (gx-c x (if (= i 3) #x3F800000 0)) (gx-c x (if (= i 3) 1 0))))
+                         ((= bytes 4) (gx-word x (isa.spirv:spv-op m OpIAdd (gx-tu x) :new dword (gx-c x i))))
+                         ((and (= bytes 1) (= dfmt 10) (= nfmt 0))
+                          ;; 8_8_8_8 unorm
+                          (gx-u-of-f x (isa.spirv:spv-op m OpFMul (gx-tf x) :new
+                                               (isa.spirv:spv-op m OpConvertUToF (gx-tf x) :new
+                                                       (isa.spirv:spv-op m OpBitFieldUExtract (gx-tu x) :new (gx-word x dword)
+                                                               (gx-c x (* 8 i)) (gx-c x 8)))
+                                               (gx-cf x #x3B808081))))
+                         ((and (= bytes 2) (= nfmt 7))
+                          (gx-u-of-f x (isa.spirv:spv-op m OpCompositeExtract (gx-tf x) :new
+                                               (gx-ext x "UNPACKHALF2X16"
+                                                                    (isa.spirv::sps-t-v2f32 (gx-sh x))
+                                                                    (gx-word x (isa.spirv:spv-op m OpIAdd (gx-tu x) :new dword (gx-c x (floor i 2)))))
+                                               (logand i 1))))
+                         (t (return-from gx-buffer-load 0)))))
+            (gx-write-vgpr x (+ d i) v)))))
+    1))
+
+(defun gx-ps-inputs (x ena)
+  "the fragment stage's initial VGPRs as SPI_PS_INPUT_ENA lays them out [SHADPS4] (runtime_info.h):
+   the barycentrics (left 0: v_interp reads the interpolated attribute), the position from FragCoord"
+  (declare (type gcn-xl x) (type u32 ena))
+  (let ((v 0))
+    (declare (type u32 v))
+    (dotimes (b 16)
+      (when (logbitp b ena)
+        (let ((n (case b ((0 1 2 4 5 6) 2) (3 3) (otherwise 1))))
+          (when (and (>= b 8) (<= b 11))
+            (let ((fc (gx-slot-in x 30 (gfx-code shade-slot frag-coord) 0 0)))
+              (gx-write-vgpr x v (gx-u-of-f x (gx-component x fc (- b 8))))))
+          (setq v (+ v n))))))
+  nil)
+
+(defun gcnspv-translate (x w ps-ena)
+  "the module of the walked program W (its stage's) into X's words -> its word count, 0 when it cannot
+   be translated (gx-failed: the opcode index + 1)"
+  (declare (type gcn-xl x) (type gcn-walk w) (type u32 ps-ena))
+  (let* ((sh (gx-sh x)) (frag (= (gw-stage w) 1))
+         (merge-at *gx-merge-at*) (merge-label *gx-merge-label*) (depth 0))
+    (declare (type u32 depth))
+    (isa.spirv::sps-begin sh (if frag (gfx-code shade-stage fragment) (gfx-code shade-stage vertex)))
+    (dotimes (i 128) (setf (aref (gx-sgpr-var x) i) 0))
+    (dotimes (i 256) (setf (aref (gx-vgpr-var x) i) 0))
+    (setf (gx-scc-id x) 0 (gx-data-var x) 0 (gx-failed x) 0 (gx-stage x) (gw-stage w)
+          (gx-p-priv-u32 x) (isa.spirv:spv-op (gx-m x) OpTypePointer :new 'Private (gx-tu x)))
+    ;; the user SGPRs, EXEC (this lane), the stage's initial VGPRs
+    (dotimes (i 16) (gx-write-sgpr x i (gx-table x i)))
+    (gx-write-sgpr x 126 (gx-c x 1))
+    (if frag
+        (gx-ps-inputs x ps-ena)
+        (let* ((m (gx-m x)) (i32 (isa.spirv::sps-t-i32 sh))
+               (var (isa.spirv::spv-op-in m :types OpVariable (isa.spirv:spv-op m OpTypePointer :new 'Input i32) :new 'Input)))
+          (isa.spirv:spv-op m OpDecorate var 'BuiltIn 'VertexIndex)
+          (setf (aref (isa.spirv::sps-in-var sh) 31) var)
+          (gx-write-vgpr x 0 (isa.spirv:spv-op m OpBitcast (gx-tu x) :new (isa.spirv:spv-op m OpLoad i32 :new var)))))
+    (dotimes (k (gw-n w))
+      (let* ((at (aref (gw-addr w) k)) (slot (aref (gw-slot w) k))
+             (lo (mem-read 32 at :le)) (hi (mem-read 32 (+ at 4) :le))
+             (op (isa.gcn:gcn-decode lo hi)) (f (isa.gcn::gcn-format-of lo)))
+        (declare (type u32 at slot lo hi) (type s32 op f))
+        ;; the selections that end here
+        (loop while (and (> depth 0) (= (aref merge-at (- depth 1)) at))
+              do (setq depth (- depth 1))
+                 (isa.spirv::sps-branch sh (aref merge-label depth))
+                 (isa.spirv::sps-label sh (aref merge-label depth)))
+        (setf (gx-op x) op (gx-fmt x) f (gx-lo x) lo (gx-hi x) hi
+              (gx-literal x) (if (= (gcn-literal-of lo) 1) (mem-read 32 (+ at (* 4 (isa.gcn:gcn-insn-size lo))) :le) 0))
+        (cond
+          ((= f (gfmt sopp))
+           (let ((o (ldb (byte 7 16) lo)))
+             (when (and (>= o 6) (<= o 9) (< depth 16))
+               ;; skip to SLOT (the target) where the condition holds: run the block where it does not
+               (let* ((c (if (<= o 7) (gx-lane x 106) (gx-lane x 126)))
+                      (skip (if (or (= o 6) (= o 8)) (isa.spirv:spv-op (gx-m x) OpLogicalNot (gx-tb x) :new c) c))
+                      (then (isa.spirv::spv-id (gx-m x))) (merge (isa.spirv::spv-id (gx-m x))))
+                 (isa.spirv::sps-if sh skip merge then merge)
+                 (isa.spirv::sps-label sh then)
+                 (setf (aref merge-at depth) slot (aref merge-label depth) merge depth (+ depth 1))))))
+          ((= f (gfmt smrd))
+           (let ((o (ldb (byte 5 22) lo)) (d (ldb (byte 7 15) lo)))
+             (when (<= o 12)
+               (let ((n (case (logand o 7) (0 1) (1 2) (2 4) (3 8) (otherwise 16))))
+                 (declare (type u32 n))
+                 (dotimes (i n)
+                   (gx-write-sgpr x (+ d i) (gx-table x (+ slot i))))))))
+          ((and (= f (gfmt sop1)) (>= (ldb (byte 8 8) lo) 31) (<= (ldb (byte 8 8) lo) 33))
+           (unless (= (ldb (byte 8 8) lo) 32)
+             (gx-write-sgpr x (ldb (byte 7 16) lo) (gx-c x (wrap 32 (+ at (* 4 (gcn-insn-dwords lo))))))
+             (gx-write-sgpr x (+ 1 (ldb (byte 7 16) lo)) (gx-c x 0))))
+          ((= f (gfmt exp)) (gx-export x))
+          ((= f (gfmt vintrp)) (gx-interp x))
+          ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
+           (when (= (gx-buffer-load x w slot) 0) (setf (gx-failed x) (+ op 1))))
+          ((= (gcnspv-lane x op) 0)
+           (when (= (gx-failed x) 0) (setf (gx-failed x) (+ op 1)))))))
+    (loop while (> depth 0)
+          do (setq depth (- depth 1))
+             (isa.spirv::sps-branch sh (aref merge-label depth))
+             (isa.spirv::sps-label sh (aref merge-label depth)))
+    (if (/= (gx-failed x) 0)
+        (setf (gx-count x) 0)
+        (setf (gx-count x) (isa.spirv::sps-finish sh (gx-words x))))
+    (gx-count x)))

@@ -1,0 +1,193 @@
+;;;; pm4vk.lisp - the pair PM4 -> Vulkan: the PS4 GPU's draws through the presenter.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The command processor (src/isa/pm4) derives the abstract graphics state
+;;;; at each draw (derive.lisp); what only Liverpool needs on Vulkan is here,
+;;;; as the RSX's is in rsxvk*.lisp. Package PM4VK.
+;;;;
+;;;;   programs   the VS and PS at SPI_SHADER_PGM_LO_VS/PS, walked with their
+;;;;              user SGPRs (SPI_SHADER_USER_DATA_VS/PS_0..15) and
+;;;;              translated (gcnspvt.lisp); modules cached by stage and the
+;;;;              walk's hash (the trace and the formats it read)
+;;;;   data       per draw, in the upload buffer: both stages' tables, then
+;;;;              every buffer a vector memory instruction reads, copied from
+;;;;              guest memory (the vertex data the fetch shader loads among
+;;;;              them); bound as set 1 binding 2 (host-vkp-bind-gcn)
+;;;;   targets    the colour targets of the derived state as the presenter's
+;;;;              images (one per address); a flip of a buffer that is one
+;;;;              shows the image (PRESENT-PS4-TARGET-IMAGE). Writing it back
+;;;;              to guest memory (tiled, for the CPU to read) is TODO.
+;;;;   state      topology, viewport 0, scissor 0; depth, blend and cull as
+;;;;              derive.lisp gives them (TODO: DB_DEPTH_CONTROL, CB_BLEND*,
+;;;;              PA_SU_SC_MODE_CNTL)
+;;;;
+;;;; The machine calls PRESENT-PS4-DRAW from its pm4-event (src/sys/ps4/gpu.lisp).
+
+(defpackage :pm4vk
+  (:use :cl :core :isa.pm4 :isa.vk :present)
+  (:export #:present-ps4-draw #:present-ps4-target-image #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
+           #:*ps4-made* #:*ps4-failed-op*))
+
+(in-package :pm4vk)
+
+(defmacro ps4-modules () 64)
+
+(declaim (type (simple-array u64 (64)) *mod-key* *mod-handle*) (type u32 *mod-count* *mod-next*)
+         (type u32 *ps4-draws* *ps4-skips* *ps4-why* *ps4-made* *ps4-failed-op*))
+(defparameter *mod-key* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *mod-handle* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *mod-count* 0)
+(defparameter *mod-next* 0)
+(defparameter *ps4-draws* 0)
+(defparameter *ps4-skips* 0)
+(defparameter *ps4-why* 0)              ; the last skip's reason: 1 walk, 2 translate, 3 data, 4 pass, 5 pipeline
+(defparameter *ps4-made* 0)             ; modules translated
+(defparameter *ps4-failed-op* 0)        ; the last opcode index (+ 1) a translation failed on
+(defparameter *vs-walk* (isel:make-gcn-walk :stage 0))
+(defparameter *ps-walk* (isel:make-gcn-walk :stage 1))
+(defparameter *xl* (isel:make-gcn-xl))
+
+(defun present-gpu-open (p)
+  "the PS4's modules start empty"
+  (declare (type present p) (ignorable p))
+  (setq *mod-count* 0 *mod-next* 0)
+  nil)
+
+(defun present-gpu-close (p)
+  (declare (type present p))
+  (dotimes (i *mod-count*) (host-vk-destroy-shader-module (pr-device p) (aref *mod-handle* i) 0))
+  (setq *mod-count* 0 *mod-next* 0)
+  nil)
+
+(defun ps4-module (p w ps-ena)
+  "the shader module of the walked program W, cached or translated -> its handle, 0 on failure"
+  (declare (type present p) (type isel:gcn-walk w) (type u32 ps-ena))
+  (let ((key (wrap 64 (logxor (isel:gw-hash w) (* ps-ena #x9E3779B9)))))
+    (dotimes (i *mod-count*)
+      (when (= (aref *mod-key* i) key) (return-from ps4-module (aref *mod-handle* i))))
+    (let* ((x *xl*) (n (isel:gcnspv-translate x w ps-ena)))
+      (when (= n 0)
+        (setq *ps4-failed-op* (isel:gx-failed x))
+        (return-from ps4-module 0))
+      (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words (isel:gx-words x)))
+        (when (= (vka-overflow a) 1) (vka-reset a) (return-from ps4-module 0))
+        (dotimes (i n) (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i)))
+        (let ((h (vk-emit-shader-module a (pr-device p) code (* 4 n))))
+          (vka-reset a)
+          (unless (= h 0)
+            (let ((slot (if (< *mod-count* (ps4-modules))
+                            (prog1 *mod-count* (setq *mod-count* (+ *mod-count* 1)))
+                            (prog1 *mod-next*
+                              (host-vk-destroy-shader-module (pr-device p) (aref *mod-handle* *mod-next*) 0)
+                              (setq *mod-next* (mod (+ *mod-next* 1) (ps4-modules)))))))
+              (setf (aref *mod-key* slot) key (aref *mod-handle* slot) h)
+              (setq *ps4-made* (+ *ps4-made* 1))))
+          h)))))
+
+(defun ps4-walk (lvp w pgm user)
+  "walk the program whose address register is PGM with the user data from register USER -> 1 or 0"
+  (declare (type lvp lvp) (type isel:gcn-walk w) (type u32 pgm user))
+  (let ((address (wrap 32 (ash (logior (pm4-reg lvp pgm) (ash (ldb (byte 8 0) (pm4-reg lvp (+ pgm 1))) 32)) 8))))
+    (when (= address 0) (return-from ps4-walk 0))
+    (dotimes (i 16)
+      (let ((v (pm4-reg lvp (+ user i))))
+        (setf (aref (isel:gw-table w) i) v (aref (isel::gw-sgpr w) i) v)))
+    (isel:gcn-walk-program w address)))
+
+(defun ps4-data (p)
+  "both stages' tables and their buffers into the upload buffer, bound -> 1, or 0 when there is no room"
+  (declare (type present p))
+  (let* ((at (logand (+ (pr-upload p) 255) (lognot 255))) (next (* 4 isel:+gcn-data-buffers+)))
+    (declare (type u32 at next))
+    ;; the buffers first (their offsets go into the tables)
+    (dotimes (s 2)
+      (let ((w (if (= s 0) *vs-walk* *ps-walk*)))
+       (dotimes (b (isel:gw-nbuf w))
+        (let ((bytes (logand (+ (aref (isel:gw-buf-bytes w) b) 3) (lognot 3))))
+          (when (or (> (+ next bytes) (* 16 1024 1024)) (> (+ at next bytes) (pr-upload-size p)))
+            (return-from ps4-data 0))
+          (host-vkp-put-guest (+ at next) (wrap 32 (aref (isel:gw-buf-addr w) b)) bytes 0)
+          (setf (aref (isel:gw-table w) (aref (isel:gw-buf-slot w) b)) next)
+          (setq next (logand (+ next bytes 15) (lognot 15)))))))
+    (when (> (+ at next) (pr-upload-size p)) (return-from ps4-data 0))
+    (dotimes (s 2)
+      (let ((w (if (= s 0) *vs-walk* *ps-walk*)))
+        (dotimes (i (isel:gw-tn w))
+          (host-vkp-put32 (+ at (* 4 (+ i (* s isel:+gcn-table-dwords+)))) (aref (isel:gw-table w) i)))))
+    (setf (pr-upload p) (+ at next))
+    (host-vkp-bind-gcn at)
+    1))
+
+(defun ps4-skip (p why)
+  (declare (type present p) (type u32 why))
+  (setq *ps4-skips* (+ *ps4-skips* 1) *ps4-why* why)
+  (present-skip p 0)
+  nil)
+
+(defun present-ps4-draw (lvp)
+  "the draw LVP's registers and derived state say, through the presenter"
+  (declare (type lvp lvp))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-ps4-draw nil))
+    (present-frame p)
+    (let* ((g (lvp-gfx lvp)) (pg *present-gfx*) (a *present-arena*) (cb (pr-cb p))
+           (count (lvp-draw-count lvp)) (ena (pm4-reg lvp isa.pm4::+spi-ps-input-ena+)))
+      (declare (type u32 count ena))
+      (when (= count 0) (return-from present-ps4-draw nil))
+      (when (or (= (ps4-walk lvp *vs-walk* isa.pm4::+spi-shader-pgm-lo-vs+ isa.pm4::+spi-shader-user-data-vs-0+) 0)
+                (= (ps4-walk lvp *ps-walk* isa.pm4::+spi-shader-pgm-lo-ps+ isa.pm4::+spi-shader-user-data-ps-0+) 0))
+        (return-from present-ps4-draw (ps4-skip p 1)))
+      (let ((vs (ps4-module p *vs-walk* 0)) (fs (ps4-module p *ps-walk* ena)))
+        (when (or (= vs 0) (= fs 0)) (return-from present-ps4-draw (ps4-skip p 2)))
+        (when (= (ps4-data p) 0) (return-from present-ps4-draw (ps4-skip p 3)))
+        (when (= (present-pass p g) 0) (return-from present-ps4-draw (ps4-skip p 4)))
+        (present-copy-gfx pg g)
+        (dotimes (i 8)
+          (setf (gfx-ref pg color-target i format) (present-surface-vk-format (gfx-ref g color-target i format))))
+        (dotimes (i 4)
+          (when (= (aref (pr-pass-color p) i) 0) (setf (gfx-ref pg color-target i format) 0)))
+        (setf (gfx-ref pg program vertex) vs (gfx-ref pg program fragment) fs
+              (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
+              (gfx-ref pg primitive restart) 0
+              (gfx-ref pg depth-target format) 0 (gfx-ref pg depth-target stencil-format) 0
+              (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0 (gfx-ref pg stencil test) 0)
+        (let ((pipeline (present-pipeline p pg)))
+          (when (= pipeline 0) (return-from present-ps4-draw (ps4-skip p 5)))
+          (unless (= pipeline (pr-pipeline p))
+            (vk-emit-bind-pipeline a cb pipeline)
+            (setf (pr-pipeline p) pipeline)))
+        (vk-emit-viewport a cb 0 (gfx-ref g viewport 0 x) (gfx-ref g viewport 0 y) (gfx-ref g viewport 0 width)
+                          (gfx-ref g viewport 0 height) (gfx-ref g viewport 0 min-depth) (gfx-ref g viewport 0 max-depth))
+        (let* ((x (min (gfx-ref g scissor 0 x) (pr-pass-width p))) (y (min (gfx-ref g scissor 0 y) (pr-pass-height p))))
+          (vk-emit-scissor a cb 0 x y (min (gfx-ref g scissor 0 width) (- (pr-pass-width p) x))
+                           (min (gfx-ref g scissor 0 height) (- (pr-pass-height p) y))))
+        (vk-emit-depth a cb 0 0 (gfx-ref g depth compare))
+        (vk-emit-raster a cb (gfx-ref g raster cull-mode) (gfx-ref g raster front-face))
+        (vk-emit-stencil-reference a cb 3 0)
+        (vk-emit-blend-constants a cb 0.0 0.0 0.0 0.0)
+        (if (= (lvp-draw-index lvp) 1)
+            ;; the guest's indices, as u32
+            (let ((at (present-align p)) (wide (= (lvp-index-type lvp) 1)))
+              (when (> (+ at (* 4 count)) (pr-upload-size p)) (return-from present-ps4-draw (ps4-skip p 3)))
+              (dotimes (k count)
+                (host-vkp-put32 (+ at (* 4 k))
+                                (if wide (mem-read 32 (wrap 32 (+ (lvp-index-base lvp) (* 4 k))) :le)
+                                    (mem-read 16 (wrap 32 (+ (lvp-index-base lvp) (* 2 k))) :le))))
+              (setf (pr-upload p) (+ at (* 4 count)))
+              (vk-emit-index-buffer a cb (pr-upload-buffer p) at (gfx-code index-type uint32))
+              (vk-emit-draw-indexed a cb count 1 0 0 0))
+            (vk-emit-draw a cb count 1 0 0))
+        (vka-reset a)
+        (setq *ps4-draws* (+ *ps4-draws* 1))
+        (setf (pr-draws p) (+ (pr-draws p) 1)))))
+  nil)
+
+(defun present-ps4-target-image (address)
+  "the presenter's image of the colour target at ADDRESS (a buffer the GPU drew), 0 for none"
+  (declare (type u64 address))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-ps4-target-image 0))
+    (dotimes (i (pr-target-count p))
+      (when (= (aref (pr-target-address p) i) address)
+        (return-from present-ps4-target-image (aref (pr-target-image p) i))))
+    0))

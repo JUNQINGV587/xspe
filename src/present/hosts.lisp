@@ -166,6 +166,12 @@
   (present-ref-trace "bind-programs" vp-offset fp-offset)
   nil)
 
+;; a GCN draw's data (set 1, binding 2: a storage buffer) from OFFSET of the upload buffer, for the
+;; draws that follow (src/isel/gcnspvt.lisp)
+(defhost host-vkp-bind-gcn ((offset u32)) nil
+  (present-ref-trace "bind-gcn" offset)
+  nil)
+
 ;; a debugging mode of the translated programs (the setting SHADE_DEBUG, a
 ;; number): 1 every fragment magenta, to see what is rasterised. Reference: 0.
 (defhost host-vkp-shade-debug () u32

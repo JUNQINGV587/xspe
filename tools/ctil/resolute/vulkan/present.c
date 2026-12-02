@@ -609,42 +609,48 @@ void CTIL_N(host_vkp_bind_textures)(uint64_t command_buffer, uint64_t layout, ui
 		(VkPipelineLayout)(uintptr_t)layout, 0, 1, &set, 0, NULL);
 }
 
-/* set 1 of the pipeline layout, for translated RSX programs
-   (src/isel/rsxspvt.lisp): bindings 0 and 1 = the vertex and fragment
-   constant banks, uniform buffers in the upload buffer at dynamic offsets
-   (host_vkp_bind_programs) */
+/* set 1 of the pipeline layout, for translated programs: bindings 0 and 1 =
+   the RSX's vertex and fragment constant banks (src/isel/rsxspvt.lisp),
+   uniform buffers in the upload buffer at dynamic offsets
+   (host_vkp_bind_programs); binding 2 = a GCN draw's data (src/isel/gcnspvt.lisp:
+   its scalar tables and the buffers it reads), a storage buffer of GCN_DATA_BYTES
+   at a dynamic offset (host_vkp_bind_gcn) */
 #define VP_BANK_BYTES (516 * 16)
 #define FP_BANK_BYTES (256 * 16)
+#define GCN_DATA_BYTES (16u << 20)
+static uint32_t prog_offsets[3];
 static int make_program_set(void)
 {
-	VkDescriptorSetLayoutBinding b[2];
+	VkDescriptorSetLayoutBinding b[3];
 	VkDescriptorSetLayoutCreateInfo dl;
-	VkDescriptorPoolSize ps;
+	VkDescriptorPoolSize ps[2];
 	VkDescriptorPoolCreateInfo pi;
 	VkDescriptorSetAllocateInfo ai;
-	VkDescriptorBufferInfo bi[2];
-	VkWriteDescriptorSet w;
+	VkDescriptorBufferInfo bi[3];
+	VkWriteDescriptorSet w[2];
 	uint32_t i;
 	memset(b, 0, sizeof b);
-	for (i = 0; i < 2; i++) {
+	for (i = 0; i < 3; i++) {
 		b[i].binding = i;
-		b[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		b[i].descriptorType = i < 2 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 		b[i].descriptorCount = 1;
 		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	}
 	memset(&dl, 0, sizeof dl);
 	dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	dl.bindingCount = 2;
+	dl.bindingCount = 3;
 	dl.pBindings = b;
 	if (vkCreateDescriptorSetLayout(P.dev, &dl, NULL, &P.prog_layout) != VK_SUCCESS)
 		return -1;
-	ps.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-	ps.descriptorCount = 2;
+	ps[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	ps[0].descriptorCount = 2;
+	ps[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+	ps[1].descriptorCount = 1;
 	memset(&pi, 0, sizeof pi);
 	pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	pi.maxSets = 1;
-	pi.poolSizeCount = 1;
-	pi.pPoolSizes = &ps;
+	pi.poolSizeCount = 2;
+	pi.pPoolSizes = ps;
 	if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.dpool) != VK_SUCCESS)
 		return -1;
 	memset(&ai, 0, sizeof ai);
@@ -654,17 +660,22 @@ static int make_program_set(void)
 	ai.pSetLayouts = &P.prog_layout;
 	if (vkAllocateDescriptorSets(P.dev, &ai, &P.prog_set) != VK_SUCCESS)
 		return -1;
-	bi[0].buffer = bi[1].buffer = P.up_buf;
-	bi[0].offset = bi[1].offset = 0;
+	bi[0].buffer = bi[1].buffer = bi[2].buffer = P.up_buf;
+	bi[0].offset = bi[1].offset = bi[2].offset = 0;
 	bi[0].range = VP_BANK_BYTES;
 	bi[1].range = FP_BANK_BYTES;
-	memset(&w, 0, sizeof w);
-	w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	w.dstSet = P.prog_set;
-	w.descriptorCount = 2;
-	w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-	w.pBufferInfo = bi;
-	vkUpdateDescriptorSets(P.dev, 1, &w, 0, NULL);
+	bi[2].range = GCN_DATA_BYTES;
+	memset(w, 0, sizeof w);
+	w[0].sType = w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	w[0].dstSet = w[1].dstSet = P.prog_set;
+	w[0].descriptorCount = 2;
+	w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	w[0].pBufferInfo = bi;
+	w[1].dstBinding = 2;
+	w[1].descriptorCount = 1;
+	w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+	w[1].pBufferInfo = &bi[2];
+	vkUpdateDescriptorSets(P.dev, 2, w, 0, NULL);
 	return 0;
 }
 
@@ -678,11 +689,19 @@ uint32_t CTIL_N(host_vkp_shade_debug)(void)
    (multiples of minUniformBufferOffsetAlignment) */
 void CTIL_N(host_vkp_bind_programs)(uint32_t vp_offset, uint32_t fp_offset)
 {
-	uint32_t off[2];
-	off[0] = vp_offset;
-	off[1] = fp_offset;
+	prog_offsets[0] = vp_offset;
+	prog_offsets[1] = fp_offset;
 	if (P.recording)
-		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, 1, 1, &P.prog_set, 2, off);
+		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, 1, 1, &P.prog_set, 3, prog_offsets);
+}
+
+/* a GCN draw's data from OFFSET (a multiple of minStorageBufferOffsetAlignment, at most
+   UPLOAD_SIZE - GCN_DATA_BYTES) for the draws that follow */
+void CTIL_N(host_vkp_bind_gcn)(uint32_t offset)
+{
+	prog_offsets[2] = offset;
+	if (P.recording)
+		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, 1, 1, &P.prog_set, 3, prog_offsets);
 }
 
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
