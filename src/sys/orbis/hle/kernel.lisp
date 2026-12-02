@@ -214,21 +214,51 @@
   (cpu-pop)                              ; the pad
   *start-id*)
 
+(defun module-find (path)
+  "the loaded module whose file name is guest path PATH's (after its last slash) -> its index, or -1"
+  (declare (type u64 path))
+  (let* ((len (cstr-len (wrap 32 path) 1024)) (s 0) (r -1))
+    (declare (type u32 len s) (type (signed-byte 32) r))
+    (dotimes (i len) (when (= (mem-read 8 (+ path i)) 47) (setq s (+ i 1))))
+    (dotimes (m *mod-count*)
+      (when (and (< r 0) (= (aref *mod-namelen* m) (- len s)))
+        (let ((same 1))
+          (declare (type u32 same))
+          (dotimes (i (- len s))
+            (when (/= (mem-read 8 (+ (aref *mod-name* m) i)) (mem-read 8 (+ path s i))) (setq same 0)))
+          (when (= same 1) (setq r m)))))
+    r))
+
+;; A module already loaded is not loaded again: its id comes back and nothing starts (FreeBSD's
+;; dlopen(3) of a loaded object; shadPS4's Linker::LoadAndStartModule, FindByName). Unity asks again
+;; for each plugin it looks up; copies would each keep their own state.
 (defhle "libkernel" "sceKernelLoadStartModule" (path argc argv flags opt res)
-  (let* ((top *stage-top*) (p (app-path path)) (m (module-load p *app-path-len*)))
+  (load-start-module path argc argv 1))
+
+(defun load-start-module (path argc argv id)
+  "load and start guest path PATH (argc, argv) -> what the caller gets: when ID is 1 the module's id,
+   else 0; an error when there is no such module. The start runs as guest code after the HLE call
+   returns into it (above)"
+  (declare (type u64 path argc argv) (type u32 id))
+  (let* ((old (module-find path)) (top *stage-top*)
+         (p (if (>= old 0) 0 (app-path path))) (m (if (>= old 0) -1 (module-load p *app-path-len*))))
     (setq *stage-top* top)
-    (if (< m 0)
-        (progn (say 1 "kernel: no module " (text (wrap 32 path) (cstr-len (wrap 32 path) 256))) #x80020002)
-        (let* ((mm (wrap 32 m)) (a (module-start-addr mm)))
-          (module-say mm)
-          (link-module mm)
-          (say 1 "orbis: start " (text (wrap 32 (aref *mod-name* mm)) (aref *mod-namelen* mm)) " at " (hex a 8))
-          (setq *start-id* (+ mm 1))
-          (cpu-push 0)
-          (cpu-push (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_start_done")))))
-          (cpu-push a)
-          (setf (gpr 7) argc (gpr 6) argv (gpr 2) 0)
-          0))))
+    (cond
+      ((>= old 0) (if (= id 1) (+ old 1) 0))
+      ((< m 0)
+       (say 1 "kernel: no module " (text (wrap 32 path) (cstr-len (wrap 32 path) 256)))
+       #x80020002)
+      (t
+       (let* ((mm (wrap 32 m)) (a (module-start-addr mm)))
+         (module-say mm)
+         (link-module mm)
+         (say 1 "orbis: start " (text (wrap 32 (aref *mod-name* mm)) (aref *mod-namelen* mm)) " at " (hex a 8))
+         (setq *start-id* (if (= id 1) (+ mm 1) 0))
+         (cpu-push 0)
+         (cpu-push (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_start_done")))))
+         (cpu-push a)
+         (setf (gpr 7) argc (gpr 6) argv (gpr 2) 0)
+         0)))))
 
 ;; (handles* n *count): the loaded modules' ids
 (defhle "libkernel" "sceKernelGetModuleList" (out n count)

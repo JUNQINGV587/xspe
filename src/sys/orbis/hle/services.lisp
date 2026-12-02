@@ -48,7 +48,32 @@
   0)
 (defhle "libSceCommonDialog" "sceCommonDialogInitialize" () 0)
 (defhle "libSceCommonDialog" "sceCommonDialogIsUsed" () 0)
-(defhle "libSceSysmodule" "sceSysmoduleLoadModule" (id) 0)
+;; A system module the game ships (sysmodule's "game" modules, flag 4 in shadPS4's
+;; sysmodule_table.h: /app0/sce_module/<name>.prx) is loaded and started as guest code (LLE),
+;; once (load-start-module); the others are the HLE, "loaded" already. The names by id, as the table
+(defmacro define-sysmodule-game-load (&rest pairs)
+  `(defun sysmodule-game-load (id)
+     "load the game's module for sysmodule ID -> 0, an error, or #xFFFFFFFF when ID is not a game module"
+     (declare (type u64 id))
+     (case id
+       ,@(mapcar (lambda (p)
+                   `(,(first p)
+                     (let* ((top *stage-top*) (buf (stage-alloc 256))
+                            (n (put-literal buf ,(format nil "/app0/sce_module/~A.prx" (second p)))))
+                       (mem-write 8 (+ buf n) 0)
+                       (let ((r (load-start-module buf 0 0 0)))
+                         (setq *stage-top* top)
+                         r))))
+                 pairs)
+       (otherwise #xFFFFFFFF))))
+(define-sysmodule-game-load
+  (#x38 "libSceFace") (#x39 "libSceSmart") (#x86 "libSceS3DConversion") (#x93 "libSceHand")
+  (#xCB "libSceHeadTracker") (#xD8 "libSceFaceTracker") (#xD9 "libSceHandTracker")
+  (#xE8 "libSceAudioLatencyEstimation") (#xF7 "libSceNpToolkit") (#xFE "libSceJobManager")
+  (#x102 "libSceNpToolkit2") (#x115 "libSceNpCppWebApi") (#x135 "libSceFontGsm"))
+
+(defhle "libSceSysmodule" "sceSysmoduleLoadModule" (id)
+  (let ((r (sysmodule-game-load id))) (if (= r #xFFFFFFFF) 0 r)))
 (defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternal" (id) 0)
 (defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternalWithArg" (id) 0)
 (defhle "libSceSysmodule" "sceSysmoduleUnloadModule" (id) 0)
