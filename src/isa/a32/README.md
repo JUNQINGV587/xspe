@@ -35,14 +35,22 @@ functions; each encoding adds its decode.
 | `armfp.lisp` | Arm's FP rules around the core's IEEE primitives (docs/float.md), as functions of an FPSCR value: FPProcessNaNs (and the fused multiply-add's order), flush to zero on input (IDC) and output (UFC, tininess before rounding), the cumulative flags, FPToFixed, FixedToFP, FPConvert (f16 with AHP, f32, f64, FPConvertNaN), FPRoundInt, FPMax/Min(Num), FPCompare, FPRecipEstimate and FPRSqrtEstimate (tables made at transpile time), FPRecipStep and FPRSqrtStep (ARMv7's, rounded product) or their fused ARMv8 forms; the standard FPSCR value of Advanced SIMD; state-free but for the flags, for A64's FP to share |
 | `vfp.lisp` | the VFP's data processing: VADD, VSUB, VMUL, VDIV, VMLA, VMLS, VNMLA, VNMLS, VNMUL, VFMA, VFMS, VFNMA, VFNMS (`:vfpv4`), VABS, VNEG, VSQRT, VMOV (register, immediate), VCMP, VCMPE, VCVT (f32-f64, integer, fixed point, VCVTR), VCVTB, VCVTT (f64 forms `:armv8`), VRINT*, VCVTA/N/P/M, VMAXNM, VMINNM, VSEL (`:armv8`); A32 and T32 |
 | `vfpldst.lisp` | VLDR, VSTR, VLDM, VSTM (VPUSH, VPOP), the VMOVs between core registers and S, D and scalars, VMRS (APSR_nzcv too), VMSR; A32 and T32 |
-| `exec.lisp` | the executors and decoders of the three sets, the step (A32 or Thumb by CPSR.T, the IT block's advance) and the run loop |
+| `neon.lisp` | the Advanced SIMD vocabulary: elements as LSB-0 lanes of 64-bit D values (`el`, `lanes`, `lanes128`), `neon-sized` (ESIZE per size field value), a Q register as two D read whole (`qreg`), `satq` with FPSCR.QC, `neon-map3`, `neon-map2`; VEXT (`vext-op`), which the encodings whose size 11 is VEXT's run |
+| `neon-int.lisp` | Advanced SIMD integer: the three-register forms (VADD ... VQRDMULH, VMUL.P8), long, wide and narrow (VADDL ... VQDMULL, VMULL.P64 `:crypto`), by scalar (integer long and doubling), two-register (VPADDL, VPADAL, VCLS, VCLZ, VCNT, VMVN, VQABS, VQNEG, VMOVN, VQMOVN, VQMOVUN, VSHLL by the size) |
+| `neon-sh.lisp` | Advanced SIMD shifts by immediate (VSHR ... VQRSHRUN, VSHLL, VMOVL) and by register (VSHL, VRSHL, VQSHL, VQRSHL) |
+| `neon-fp.lisp` | Advanced SIMD floating point under the standard FPSCR value: arithmetic, compares, VRECPE, VRSQRTE, VRECPS, VRSQRTS, conversions (integer, fixed point, f16), the F-bit encodings whole (VABS, VNEG, compares with zero, VMUL and VMLA by scalar), VFMA (`:vfpv4`), VMAXNM, VRINT*, VCVTA/N/P/M (`:armv8`) |
+| `neon-mem.lisp` | VLD1-VLD4, VST1-VST4: multiple structures, one lane, all lanes |
+| `neon-perm.lisp` | VDUP, VTBL, VTBX, VZIP, VUZP, VTRN, VSWP, VREV16/32/64, the immediates VMOV, VMVN, VORR, VBIC |
+| `crypto.lisp` | CRC32, CRC32C (`:crc32`); AESE, AESD, AESMC, AESIMC, SHA1*, SHA256* (`:crypto`) |
+| `exec.lisp` | the executors and decoders of the three sets, A32's unconditional space decoded apart (`a32-uncond-execute`, `a32-uncond-decode`: a cond 1111 word among the encodings that fix bits 31-28), the step (A32 or Thumb by CPSR.T, the IT block's advance) and the run loop |
 
 Tests (`tests/isa/a32`): `a32_sem` runs words that `llvm-mc` encoded (an
 encoder independent of the Sail) through the step, on values worked out
 from the Arm ARM's rules, with each group's edge cases; `a32_prog` and
 `lower_a32` run a program evaluated and lowered to C, with the same
-output. `a32_sync` (tdefs.lisp, sync.lisp) and `a32_vfp` (vfp.lisp) do
-the same for sync.lisp and vfp.lisp;
+output. `a32_sync`, `a32_vfp`, `a32_neonint`, `a32_neonfp` and
+`a32_neonmem` (tdefs.lisp and sync.lisp, vfp.lisp, neonint.lisp,
+neonfp.lisp, neonmem.lisp) do the same for the later groups;
 `a32_a9` checks the a9 model's differences. All but `a32_a9` pin the a57
 model. The semantics have no independent check: this host has no
 qemu-arm.
@@ -55,6 +63,10 @@ qemu-arm.
 | `sat-signed`, `sat-unsigned` | saturation to a width the encoding gives (SSAT, USAT): the core's `sats` and `satu` take a constant width |
 | `bfx-op`'s sign extension | `sext` of a width known only at run time (SBFX), as A64's |
 | `half` | a 16-bit half of a register read signed, the top one by a bit of the encoding |
+| `satq`, `qadd`, `qacc`, `qshl` | SatQ with FPSCR.QC; a 64-bit saturating add, subtract or left shift tested without the 65-bit or wider intermediate |
+| `pmul8`, `clmul64-lo`, `clmul64-hi` | the carry-less (polynomial) products of VMULL.P8 and VMULL.P64 (A64's PMULL need, docs/a64-from-sail.md) |
+| `neon-sized`, `shift-sized` | a body once per element size, ESIZE a constant in it: the core's `sext`, `sats` and lanes take constant widths |
+| `fp-*` (armfp.lisp) | Arm's FP rules around the IEEE primitives; A64's FP needs the same (FPCR, FPSR) |
 
 The parts of the architecture that the description does not have yet are
 in docs/a32-from-sail.md ("What has no form yet").

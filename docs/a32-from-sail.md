@@ -106,6 +106,13 @@ with `feature-case`. Nothing is decided at run time.
 | `:crypto` | yes | no | AES, SHA1, SHA256, VMULL.P64 |
 | `:generic-timer` | yes | no | CNTFRQ (MRC), CNTPCT, CNTVCT (MRRC) at EL0; the Cortex-A9 has no generic timer [A9TRM] |
 | SEVL | a hint | a NOP | ARMv7 executes an unallocated hint as a NOP; neither does anything here |
+| VRECPS, VRSQRTS | fused | product rounded | ARMv8's FPRecipStepFused, FPRSqrtStepFused against ARMv7's FPRecipStep, FPRSqrtStep [ARMARM7] |
+| the FPSCR's Len, Stride | RES0 | kept | ARMv7's short vectors' fields: with either nonzero the VFP's vector-capable data processing is UNDEFINED, the Cortex-A9 having no short vectors [A9FPU] |
+
+Both models allow unaligned word and halfword accesses with SCTLR.A 0
+(the same IMPLEMENTATION DEFINED choice), have VFP and Advanced SIMD with
+32 D registers, the half-precision conversions (VCVTB, VCVTT between f16
+and f32, and Advanced SIMD's VCVT.F16.F32), and trap no FP exception.
 
 The tests pin the model they were written for (`a32_a9` the a9).
 
@@ -148,8 +155,14 @@ rotated immediates' carry, the flags each form keeps, the pc as an
 operand, the conditions, UNPREDICTABLE and UNDEFINED encodings, unaligned
 and misaligned accesses, write-back, interworking, saturation and the GE
 flags. `a32_prog` and `lower_a32` run a program, evaluated and lowered to
-C, with the same output. There is no differential check: this host has no
-qemu-arm (nor qemu-aarch64, which A64's tests also lack).
+C, with the same output. `a32_sync`, `a32_vfp`, `a32_neonint`,
+`a32_neonfp` and `a32_neonmem` do as `a32_sem` for the exclusives,
+barriers and CP15, the VFP, and Advanced SIMD (`--triple armv8a` with
+`-mattr=+neon,+vfp4,+d32,+fp-armv8,+crc,+crypto`), the crypto checked whole
+against [FIPS197]'s and [FIPS180]'s vectors; `a32_a9` runs the a9
+model's differences. Each pins its model. There is no differential
+check: this host has no qemu-arm (nor qemu-aarch64, which A64's tests
+also lack).
 
 ## Floating point
 
@@ -169,11 +182,39 @@ pseudocode the stubs quote (FPProcessNaNs, FPUnpack, FPRound):
 | FPNeg, FPAbs | the sign bit: VNMUL's and VNMLA's negation flips a NaN's sign too |
 | alternative half precision (AHP) | exponent 31 is a number's; a NaN gives a zero, an infinity or an overflow the largest value, each IOC alone |
 
+## Advanced SIMD
+
+src/isa/a32/neon*.lisp, on the D registers as the pseudocode has them:
+an element is a lane, LSB-0, of a 64-bit D value; a Q operand is two D,
+read whole before any write (the pseudocode's Din and Qin), so an
+overlapping destination reads its sources as they were. The size field's
+element size is a constant in each body (NEON-SIZED writes it once per
+size), so the core's `sext`, `sats` and lanes keep constant widths. The
+floating point runs under the standard FPSCR value (above); saturation sets
+FPSCR.QC. A 64-bit element's saturating sum, difference or shift tests the
+carry, the overflow or the bits shifted out rather than forming a wider
+integer: the lowered C keeps every intermediate within 64 bits.
+
+## The unconditional space
+
+An A32 word with cond 1111 belongs to the encodings that fix bits 31-28
+(the Advanced SIMD data processing and loads and stores, PLD, BLX
+(immediate), CLREX, the barriers, ARMv8's VSEL ...). The decoder of all of
+A32 tries the most specific encoding first and, between two that fix as
+many bits, the first defined: for some such words that is a conditional
+encoding (TST (immediate) against VHSUB), whose cond 1111 is UNDEFINED.
+So the step decodes a cond 1111 word among the unconditional encodings
+alone (`a32-uncond-execute`). Among those, the Sail's "SEE" redirections
+are the bodies': an encoding whose size 11 is VEXT's (VADDL, VQRDMULH by
+scalar ...) runs VEXT, as the decoder prefers it over VEXT's, which fixes
+fewer bits.
+
 ## What has no form yet
 
 | Need | Why |
 |---|---|
-| the Advanced SIMD semantics | the NEON groups (the state and the FP rules are there) |
 | memory order for host threads | DMB, DSB, the acquire and release forms order nothing on the interpreter's one thread; the exclusives compare with plain accesses (A64's gap too) |
 | a big-endian data mode | SETEND, CPSR.E: `defmem`'s order is a constant |
 | hints with a meaning | YIELD, WFE, WFI, SEV, SEVL do nothing here; a machine gives them one |
+| the UNPREDICTABLE of ARMv8's unconditional forms in an IT block | VSEL, VRINTA, VMAXNM, CRC32, the crypto ... run under the block's condition in T32 |
+| a check against hardware | the semantics are checked against the pseudocode only (no qemu-arm, no Cortex-A9 or A57 here) |

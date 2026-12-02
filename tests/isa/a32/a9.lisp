@@ -75,4 +75,24 @@
 (run #xEE300A81 'vadd-f-a2)
 (want "vadd.f32 s0, s1, s2 with Len 0" (exc) 0)
 
+;;; ---- Advanced SIMD and the optional features
+(setf (arm-fpscr *cpu*) 0)
+;; vrecps.f32 d0, d1, d2 of (1 + 2^-12)^2: ARMv7 rounds the product to 1 + 2^-11, then 2 - p
+(setd 1 #x3F8008003F800800) (setd 2 #x3F8008003F800800)
+(run #xF2010F12 'vrecps-a1)
+(want "vrecps.f32 d0, d1, d2: the product rounded" (dd 0) #x3F7FE0003F7FE000)
+;; vfma.f32 d0, d1, d2 (Advanced SIMD): VFPv4
+(run #xF2010C12 nil)
+(want "vfma.f32 d0, d1, d2: undefined" (exc) +exc-illegal+)
+;; vmaxnm.f32 d0, d1, d2: ARMv8
+(run #xF3010F12 :any)
+(want "vmaxnm.f32 d0, d1, d2: undefined" (exc) +exc-illegal+)
+;; crc32b r0, r1, r2; aese.8 q0, q1; vmull.p64 q0, d2, d3: no CRC32, no crypto
+(run #xE1010042 :any)
+(want "crc32b r0, r1, r2: undefined" (exc) +exc-illegal+)
+(run #xF3B00302 :any)
+(want "aese.8 q0, q1: undefined" (exc) +exc-illegal+)
+(run #xF2A20E03 'vmul-i-a2)
+(want "vmull.p64 q0, d2, d3: undefined" (exc) +exc-illegal+)
+
 (finish)

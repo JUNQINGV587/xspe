@@ -13,13 +13,13 @@
 ;;;; 0x04C11DB7 and 0x82F63B78 for CRC32C's 0x1EDC6F41) made at transpile time.
 ;;;;
 ;;;; The crypto (:crypto) on Q registers, byte i of the AES state its bits
-;;;; 8i to 8i + 7 (column i / 4, row i mod 4: FIPS 197's order): AESE is
+;;;; 8i to 8i + 7 (column i / 4, row i mod 4: [FIPS197]'s order): AESE is
 ;;;; SubBytes(ShiftRows(Qd EOR Qm)), AESD the inverses, AESMC MixColumns,
 ;;;; AESIMC its inverse, with the S-boxes and GF(2^8) products as tables made
 ;;;; at transpile time. SHA1C, SHA1P, SHA1M, SHA1H, SHA1SU0, SHA1SU1,
 ;;;; SHA256H, SHA256H2, SHA256SU0, SHA256SU1 follow the pseudocode's
-;;;; SHA1hash and SHA256hash words, word e of a Q register its bits 32e to
-;;;; 32e + 31. VMULL.P64 is neon-int.lisp's.
+;;;; SHA1hash and SHA256hash words ([FIPS180]), word e of a Q register its
+;;;; bits 32e to 32e + 31. VMULL.P64 is neon-int.lisp's.
 
 (in-package :isa.a32)
 
