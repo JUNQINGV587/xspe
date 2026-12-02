@@ -273,6 +273,8 @@
                            (mapcar (lambda (f) (list f `(reg-field rflags ,f))) flags)
                            (mapcar (lambda (r) (list r `(reg ,r))) fpu)
                            (when rip '((rip (link-address))))
+                           ;; is the r/m operand a register (INSERTPS's 'SRC = REG')
+                           (when (member 'rm-reg-p all) `((rm-reg-p ,(if memop 0 1))))
                            eas
                            (when fp '((mxcsr (reg mxcsr)) (fpx 0)))
                            ;; MXCSR itself (LDMXCSR, STMXCSR)

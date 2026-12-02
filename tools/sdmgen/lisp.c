@@ -934,7 +934,13 @@ static V eval(Cx* c, unsigned x) {
         return vconst((long long)n->value);
     case X_NAME: return read_name(c, n->text);
     case X_BIN: {
-        V a = eval(c, n->a), b = eval(c, n->b);
+        V a, b;
+        /* INSERTPS's 'IF (SRC = REG)': is the r/m operand a register (defx86 binds rm-reg-p: 1 in the register
+           function, 0 in the memory one) */
+        if (!strcmp(n->text, "=") && c->code->nodes[n->b].kind == X_NAME && !strcmp(c->code->nodes[n->b].text, "REG") &&
+            c->code->nodes[n->a].kind == X_NAME && operand_of(c, c->code->nodes[n->a].text) >= 0)
+            return vbool("(= rm-reg-p 1)");
+        a = eval(c, n->a), b = eval(c, n->b);
         return binop(c, n->text, n->sign, a, b);
     }
     case X_UN: {
@@ -1383,11 +1389,12 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
         if (h.k == K_NONE || l.k == K_NONE) return 0;
         {
             /* L-37: a temporary set a slice at a time ('TEMP[255:0] := SRC1[255:0]', VINSERTF128; 'TEMP0[31:0]
-               := ...', VPMULHW): a variable as wide as the highest slice so far, 0 before its first */
+               := ...', VPMULHW; INSERTPS's 'TMP2[31:0] := TMP'): a variable as wide as the highest slice so far, 0
+               before its first */
             const char* bn = c->code->nodes[base].text;
             Local* tl = local(c, bn);
             long long hh, ll;
-            if (!strncasecmp(bn, "TEMP", 4) && const_of(h, &hh) && const_of(l, &ll)) {
+            if ((!strncasecmp(bn, "TEMP", 4) || !strncmp(bn, "TMP", 3)) && const_of(h, &hh) && const_of(l, &ll)) {
                 if (hh < ll) hh = ll;
                 if (!tl && operand_of(c, bn) < 0) {
                     tl = new_local(c, bn);

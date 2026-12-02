@@ -114,8 +114,6 @@
     (in.eax.imm8 "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (incsspd.r32 "the name CR4.CET")
     (incsspq.r64 "the name CR4.CET")
-    (insertps.xmm.xmm/m32.imm8 "the name REG")
-    (vinsertps.xmm.xmm.xmm/m32.imm8 "the name REG")
     (insb "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (insw "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
     (insd "a condition in words: Any I / O Permission Bit for I / O port being accessed = 1")
