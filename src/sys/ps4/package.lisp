@@ -9,6 +9,6 @@
 (defpackage :sys.ps4
   (:use :cl :core :lib :sys.orbis :isa.pm4)
   (:export
-    #:display-register #:display-flip #:display-show #:+display-labels+ #:*dsp-flips* #:*dsp-shown*
+    #:display-register #:display-flip #:display-show #:display-tick #:+display-labels+ #:*dsp-flips* #:*dsp-shown*
     #:*dsp-current* #:*dsp-vblanks* #:*dsp-flip-arg*
     #:gpu-submit #:gpu-take-irq #:*gpu-submits*))

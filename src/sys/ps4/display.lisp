@@ -48,6 +48,12 @@
 (defparameter *dsp-shown* 0)               ; flips shown through the presenter
 (defparameter *dsp-current* #xFFFFFFFF)    ; the buffer on screen, all ones: none
 
+(declaim (notinline display-tick))
+(defun display-tick ()
+  "called by the machine's run loop between runs of the CPU: the refresh (the HLE's VideoOut
+   redefines it: src/sys/ps4/hle/videoout.lisp)"
+  nil)
+
 (defun display-register (i address format tiling width height pitch)
   "register buffer I -> 0, or 1 when I is out of range"
   (declare (type u32 i address format tiling width height pitch))

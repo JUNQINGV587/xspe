@@ -288,6 +288,72 @@
 (defhle "libSceGnmDriver" "sceGnmUnregisterResource" (handle) 0)
 (defhle "libSceGnmDriver" "sceGnmUnregisterOwnerAndResources" (owner) 0)
 (defhle "libSceGnmDriver" "sceGnmUnregisterAllResourcesForOwner" (owner) 0)
-(defhle-todo "libSceGnmDriver" "sceGnmSetEmbeddedVsShader" "sceGnmSetEmbeddedPsShader" "sceGnmMapComputeQueue"
+;;; ---- the driver's embedded shaders --------------------------------------------------------------
+;;;
+;;; sceGnmSetEmbeddedVsShader(cmdbuf, size, 0, modifier) sets a vertex shader that covers the screen
+;;; from the vertex index with parameter 0 = (1, 1, 1, 1); sceGnmSetEmbeddedPsShader(cmdbuf, size, id,
+;;; ...) a pixel shader that writes 0 to colour target 0 (id 0: four channels, id 1: two). What they do
+;;; is as shadPS4's gnmdriver.cpp describes it [SHADPS4]; the programs here are our own, hand-assembled
+;;; from AMD's Sea Islands guide [AMDCI] chapter 13 (the console's are firmware, never copied). Ours
+;;; makes the triangle (-1,-1) (3,-1) (-1,3) for vertices 0..2: as a triangle or as the rectangle list
+;;; the driver draws it with, it covers the screen. They live in kernel data at +GNM-EMBEDDED+ (each
+;;; program 256-byte aligned, its register block after it), written at the first use.
+
+(defconstant +gnm-embedded+ (+ +kdata-base+ #xD0000))
+
+(declaim (type u32 *gnm-embedded-made*))
+(defparameter *gnm-embedded-made* 0)
+
+(defun gnm-embedded-write ()
+  "the embedded programs and their register blocks: VS at +0, PS 0 at +#x100, PS 1 at +#x200; each
+   block at its program + #x80"
+  (when (= *gnm-embedded-made* 0)
+    (setq *gnm-embedded-made* 1)
+    (let ((vs +gnm-embedded+) (ps0 (+ +gnm-embedded+ #x100)) (ps1 (+ +gnm-embedded+ #x200)))
+      (setq *gw* vs)
+      ;; v_and_b32 v4, 1, v0; v_cmp_eq_u32 vcc, 1, v4; v_mov_b32 v5, 3.0; v_cndmask_b32 v1, -1.0, v5
+      (gw (logior (ash 27 25) (ash 4 17) (ash 0 9) 129))
+      (gw (logior (ash #x3E 25) (ash #xC2 17) (ash 4 9) 129))
+      (gw (logior (ash #x3F 25) (ash 5 17) (ash 1 9) 255)) (gw #x40400000)
+      (gw (logior (ash 0 25) (ash 1 17) (ash 5 9) 243))
+      ;; v_and_b32 v4, 2, v0; v_cmp_eq_u32 vcc, 2, v4; v_cndmask_b32 v2, -1.0, v5
+      (gw (logior (ash 27 25) (ash 4 17) (ash 0 9) 130))
+      (gw (logior (ash #x3E 25) (ash #xC2 17) (ash 4 9) 130))
+      (gw (logior (ash 0 25) (ash 2 17) (ash 5 9) 243))
+      ;; v_mov_b32 v3, 0; v_mov_b32 v6, 1.0; exp pos0 v1 v2 v3 v6 done; exp param0 v6 v6 v6 v6; s_endpgm
+      (gw (logior (ash #x3F 25) (ash 3 17) (ash 1 9) 128))
+      (gw (logior (ash #x3F 25) (ash 6 17) (ash 1 9) 242))
+      (gw (logior (ash #x3E 26) (ash 1 11) (ash 12 4) #xF)) (gw (logior 1 (ash 2 8) (ash 3 16) (ash 6 24)))
+      (gw (logior (ash #x3E 26) (ash 32 4) #xF)) (gw #x06060606)
+      (gw #xBF810000)
+      ;; vs_regs: lo, hi, RSRC1 (VGPRS 2: 12 registers, SGPRS 0), RSRC2 0, SPI_VS_OUT_CONFIG 0 (one
+      ;; parameter), SPI_SHADER_POS_FORMAT 4 (POS0 4 components), PA_CL_VS_OUT_CNTL 0
+      (setq *gw* (+ vs #x80))
+      (gw (ash vs -8)) (gw 0) (gw 2) (gw 0) (gw 0) (gw 4) (gw 0)
+      ;; PS 0 and 1: v_mov_b32 v0, 0; exp mrt0 v0.. (EN #xF, or #x3) done vm; s_endpgm
+      (dotimes (k 2)
+        (let ((at (if (= k 0) ps0 ps1)))
+          (setq *gw* at)
+          (gw (logior (ash #x3F 25) (ash 0 17) (ash 1 9) 128))
+          (gw (logior (ash #x3E 26) (ash 1 12) (ash 1 11) (if (= k 0) #xF 3))) (gw 0)
+          (gw #xBF810000)
+          ;; ps_regs: lo, hi, RSRC1, RSRC2, Z_FORMAT 0, COL_FORMAT (9 32_ABGR, 3 32_GR), INPUT_ENA and
+          ;; ADDR (PERSP_CENTER), IN_CONTROL 0, BARYC_CNTL 0, DB_SHADER_CONTROL #x10, CB_SHADER_MASK
+          (setq *gw* (+ at #x80))
+          (gw (ash at -8)) (gw 0) (gw 0) (gw 0) (gw 0) (gw (if (= k 0) 9 3)) (gw 2) (gw 2) (gw 0) (gw 0)
+          (gw #x10) (gw (if (= k 0) #xF 3))))))
+  nil)
+
+;; (cmdbuf size id modifier)
+(defhle "libSceGnmDriver" "sceGnmSetEmbeddedVsShader" (cmdbuf size id modifier)
+  (if (/= id 0)
+      #xFFFFFFFF
+      (progn (gnm-embedded-write) (gnm-vs cmdbuf size (+ +gnm-embedded+ #x80) modifier))))
+(defhle "libSceGnmDriver" "sceGnmSetEmbeddedPsShader" (cmdbuf size id modifier)
+  (if (> id 1)
+      #xFFFFFFFF
+      (progn (gnm-embedded-write) (gnm-ps cmdbuf size (+ +gnm-embedded+ #x180 (* id #x100)) 1))))
+
+(defhle-todo "libSceGnmDriver" "sceGnmMapComputeQueue"
   "sceGnmMapComputeQueueWithPriority" "sceGnmDingDong" "sceGnmDrawIndexIndirect" "sceGnmDrawIndirect"
   "sceGnmDispatchIndirect" "sceGnmSetEsShader" "sceGnmSetGsShader" "sceGnmSetHsShader" "sceGnmSetLsShader")

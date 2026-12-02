@@ -143,3 +143,27 @@
   (if (/= (mem-read 16 (+ ev 8) :le) +vo-filter+)
       +vo-error-invalid-event+
       (ldb (byte 4 12) (mem-read 64 (+ ev 16) :le))))
+
+;; Mode {u32 size; u8 encoding, range, colorimetry, depth; u64 refresh_rate, resolution; u8 reserved[8]}:
+;; "any" is every byte all ones but the size [SHADPS4] (video_out.cpp)
+(defhle "libSceVideoOut" "sceVideoOutModeSetAny_" (mode size)
+  (dotimes (i (min size 64)) (mem-write 8 (+ mode i) #xFF :le))
+  (mem-write 32 mode size :le)
+  0)
+;; (handle reserved *mode *options size-mode size-options): the one port takes any mode (SDR)
+(defhle "libSceVideoOut" "sceVideoOutConfigureOutputMode_" (handle reserved mode options)
+  (cond ((/= handle +vo-handle+) +vo-error-invalid-handle+)
+        ((/= reserved 0) #x80290001)
+        (t 0)))
+
+;; the display's refresh: every 1/60 s of the guest's clock a vblank (its count, its event); the
+;; machine's run loop calls DISPLAY-TICK (display.lisp's does nothing: the LLE has no events yet)
+(declaim (type u64 *vo-next-vblank*))
+(defparameter *vo-next-vblank* +vo-refresh-insns+)
+(defun display-tick ()
+  "a vblank when its time has come"
+  (when (>= *cpu-insns* *vo-next-vblank*)
+    (setq *dsp-vblanks* (+ *dsp-vblanks* 1)
+          *vo-next-vblank* (wrap 64 (+ *cpu-insns* +vo-refresh-insns+)))
+    (sys.orbis::equeue-trigger +vo-vblank-ident+ +vo-filter+ 0))
+  nil)
