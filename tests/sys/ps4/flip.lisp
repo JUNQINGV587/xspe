@@ -3,21 +3,13 @@
 ;; fill through src/isa/pm4) and drawn on by the CPU at tiled addresses, then a
 ;; linear A8B8G8R8 one; each flipped, detiled and shown offscreen on the real
 ;; device; pixels of the shown frames printed, the first written to flip.ppm.
-;; After stub.lisp, display.lisp and gpu.lisp (tests/sys/ps4/tests.cmake).
+;; After stub.lisp, display.lisp, gpu.lisp and asm.lisp (tests/sys/ps4/tests.cmake).
 
 (in-package :sys.ps4)
 
 (defconstant +fb0+ #x10000000)
 (defconstant +fb1+ #x10100000)
 (defconstant +cb+ #x10200000)
-
-(defun show (label x)
-  (declare (type u32 x))
-  (host-write-string label) (host-write-string " ") (host-write-hex x 8) (host-newline))
-
-(defun count-line (label x)
-  (declare (type u64 x))
-  (host-write-string label) (host-write-string " ") (host-write-udec x) (host-newline))
 
 (defun rect (x0 y0 x1 y1 argb)
   "fill [X0, X1) x [Y0, Y1) of the tiled buffer with ARGB"
