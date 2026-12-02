@@ -21,7 +21,8 @@
 ;;;; with its fields most significant first; a field is (name bits kind),
 ;;;; kind one of unorm snorm uint sint uscaled sscaled sfloat ufloat srgb.
 ;;;; Byte order is not part of the format: it is the memory's (guest
-;;;; :big, host :little), so a word of 16 bits holds the same value in
+;;;; :big, host :little; a little-endian guest's formats say :props
+;;;; (:endian :little)), so a word of 16 bits holds the same value in
 ;;;; either and lies in memory as its bytes in that order. A field named X
 ;;;; (or any name not in the channels) is padding.
 ;;;;
@@ -187,7 +188,9 @@
             (t nil))))
 
   (defun texfmt-same-bits-p (guest gname host hname transform)
-    (let ((g (texfmt-field-bits guest gname :big)) (h (texfmt-field-bits host hname :little)))
+    ;; a guest's words are big-endian unless its props say (:endian :little) (the PS4's)
+    (let ((g (texfmt-field-bits guest gname (getf (tf-props guest) :endian :big)))
+          (h (texfmt-field-bits host hname :little)))
       (and (= (length g) (length h))
            (every (lambda (gb hb)
                     (and (= (texfmt-transform-byte transform (car gb)) (car hb)) (= (cdr gb) (cdr hb))))
@@ -330,7 +333,7 @@
 
   (defun texfmt-repack-form (guest plan read write)
     "a form that converts one block of GUEST by the :repack PLAN: (funcall READ bytes offset) is a
-     form reading a guest word of BYTES at OFFSET (big-endian), (funcall WRITE bytes offset form)
+     form reading a guest word of BYTES at OFFSET (in the guest's order), (funcall WRITE bytes offset form)
      a form writing a host word (little-endian)"
     (let* ((host (getf plan :host)) (a (getf plan :assignment))
            (vars (mapcar (lambda (w) (cons (first w) (gensym "W"))) (texfmt-word-offsets guest))))

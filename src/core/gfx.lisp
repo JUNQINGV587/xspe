@@ -201,8 +201,9 @@
 ;; textures and samplers
 (defgfxenum texture-kind none d2 d3 cube d2-shadow cube-shadow) ; 1D is d2 with height 1
 ;; texfmt.lisp: rows, Z order, the GS's local memory (by the format's size; -s PSMCT16S's block
-;; order, -z the Z formats' blocks, -zs PSMZ16S's)
-(defgfxenum texture-layout linear morton gs-swizzle gs-swizzle-s gs-swizzle-z gs-swizzle-zs)
+;; order, -z the Z formats' blocks, -zs PSMZ16S's); amd-tiled: Liverpool's tile mode TILE-MODE
+;; (src/isa/pm4/tile.lisp)
+(defgfxenum texture-layout linear morton gs-swizzle gs-swizzle-s gs-swizzle-z gs-swizzle-zs amd-tiled)
 (defgfxenum component-swizzle identity zero one r g b a)
 (defgfxenum address-mode repeat mirrored-repeat clamp-to-edge clamp-to-border mirror-clamp-to-edge
   clamp mirror-once-clamp-to-border mirror-once-clamp    ; the RSX's (GL's CLAMP, mirror once)
@@ -348,7 +349,7 @@
   ;; (USE-ALPHA 0: the alpha stays the fragment's, the GS's TCC);
   ;; ZERO-DISCARD: a texel stored as 0 is not drawn (the PS1's); a texel
   ;; without alpha gets ALPHA1, or ALPHA0 for a clear 1-bit alpha, and with
-  ;; BLACK-CLEAR 0 when its colour is black (the GS's TEXA)
+  ;; BLACK-CLEAR 0 when its colour is black (the GS's TEXA); TILE-MODE the amd-tiled layout's mode
   (texture (:index 20 :binding t)
     (enable u1) (kind (enum texture-kind)) (format u32) (address u64) (layout (enum texture-layout))
     (pitch u32) (width u16) (height u16) (depth u16 1) (levels u8 1) (border u1)
@@ -357,7 +358,7 @@
     (srgb u4) (unnormalized u1) (control u16)
     (clut-format u32) (clut-address u64) (clut-layout (enum texture-layout)) (clut-pitch u32)
     (clut-offset u16) (function (enum texture-function) 1) (use-alpha u1 1) (zero-discard u1)
-    (alpha0 u8) (alpha1 u8 #x80) (black-clear u1))
+    (alpha0 u8) (alpha1 u8 #x80) (black-clear u1) (tile-mode u8))
   (sampler (:index 20 :binding t)                       ; element i samples texture i
     (address-u (enum address-mode)) (address-v (enum address-mode)) (address-w (enum address-mode))
     (min-filter (enum filter)) (mag-filter (enum filter)) (mipmap-mode (enum mipmap-mode))

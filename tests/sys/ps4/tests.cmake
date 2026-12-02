@@ -27,4 +27,11 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT)
             "-DINPUT=${ps4_inputs};${ps4_t}/flow.lisp"
             -DEXPECTED=${ps4_t}/flow.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/flow -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(ps4_flow PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # textures: a tiled 8_8_8_8 texture and a linear BC1 one sampled (image_sample; tex.lisp)
+    add_test(NAME ps4_tex
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${ps4_inputs};${ps4_t}/tex.lisp"
+            -DEXPECTED=${ps4_t}/tex.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/tex -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
+    set_tests_properties(ps4_tex PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()

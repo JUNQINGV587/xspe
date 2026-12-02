@@ -3,11 +3,94 @@
 ;;;;
 ;;;; GCN's formats are a data format (bits per channel) and a number format
 ;;;; (unorm, snorm, float ...); CB_COLOR*_INFO's FORMAT and NUMBER_TYPE and
-;;;; COMP_SWAP, a T#'s DATA_FORMAT and NUM_FORMAT [AMDCI] 8.2, Mesa's sid.h.
-;;;; Codes #x14000 and up. Done so far: 8_8_8_8 unorm, the standard swap
-;;;; (R in the lowest byte); the others are to come (derive.lisp gives 0).
+;;;; COMP_SWAP, a T#'s DATA_FORMAT and NUM_FORMAT [AMDCI] 8.2, Mesa's sid.h;
+;;;; the numbering as shadPS4's src/video_core/amdgpu/pixel_format.h [SHADPS4].
+;;;; Codes #x14000 and up.
+;;;;
+;;;; A format's components X Y Z W (what a T#'s DST_SEL and the colour
+;;;; buffer's COMP_SWAP select from) lie from bit 0 up: X in the lowest bits
+;;;; of the little-endian word; the data format's name lists the widths from
+;;;; W down (1_5_5_5: W is 1 bit at bit 15, X 5 bits at bit 0; 5_6_5: Z Y X).
+;;;; That is the host-format correspondence shadPS4's swizzle.h
+;;;; (HostChannelOrder) and liverpool_to_vk.cpp state [SHADPS4]. Here X Y Z W
+;;;; are the fields r g b a, so the view's swizzle is the T#'s DST_SEL as it
+;;;; is; the words are little-endian (:props (:endian :little), texfmt.lisp).
+;;;; An sRGB number format is the unorm format with the texture's SRGB mask
+;;;; (the view takes the host format's _SRGB sibling). BC1..7 are their
+;;;; codecs, 4 x 4 blocks.
+;;;;
+;;;;   (gcn-texture-format dfmt nfmt) -> code, 0 for one not described
+;;;;   (gcn-format-block-side code) -> 4 for the block formats, else 1
+;;;;   (gcn-format-bytes code) -> the bytes of a block (a texel or a 4 x 4 block)
 
 (in-package :isa.pm4)
 
-(deftexfmt gcn-8-8-8-8-unorm (:code #x14000 :usage (:color :texture))
-  (32 (a 8 unorm) (b 8 unorm) (g 8 unorm) (r 8 unorm)))
+(defmacro define-gcn-formats (&rest rows)
+  "(name code dfmt (nfmt...) usage word... | :codec c :block b): the formats and GCN-TEXTURE-FORMAT"
+  `(progn
+     ,@(mapcar (lambda (r)
+                 (destructuring-bind (name code dfmt nfmts usage &rest spec) r
+                   (declare (ignore dfmt nfmts))
+                   (if (eq (car spec) :codec)
+                       `(deftexfmt ,name (:code ,code :usage ,usage :codec ,(second spec) :block ,(fourth spec)
+                                          :channels (r g b a) :props (:endian :little)))
+                       `(deftexfmt ,name (:code ,code :usage ,usage :props (:endian :little)) ,@spec))))
+               rows)
+     (defun gcn-texture-format (dfmt nfmt)
+       "the core format code of a T#'s DATA_FORMAT and NUM_FORMAT (sRGB as unorm), 0 when not described"
+       (declare (type u32 dfmt nfmt))
+       (let ((n (if (= nfmt 9) 0 nfmt)))
+         (declare (type u32 n))
+         (cond
+           ,@(mapcar (lambda (r)
+                       (destructuring-bind (name code dfmt nfmts &rest spec) r
+                         (declare (ignore name spec))
+                         `((and (= dfmt ,dfmt) (or ,@(mapcar (lambda (k) `(= n ,k)) nfmts))) ,code)))
+                     rows)
+           (t 0))))
+     (defun gcn-format-bytes (code)
+       "the bytes of a block (a texel, or a 4 x 4 block) of format CODE"
+       (declare (type u32 code))
+       (case code
+         ,@(loop for r in rows
+                 collect `(,(second r) ,(if (eq (nth 5 r) :codec)
+                                            (third (nth 8 r))
+                                            (/ (reduce #'+ (mapcar #'first (nthcdr 5 r))) 8))))
+         (otherwise 4)))
+     (defun gcn-format-block-side (code)
+       "texels along a side of a block of format CODE"
+       (declare (type u32 code))
+       (case code
+         ,@(loop for r in rows
+                 when (eq (nth 5 r) :codec) collect `(,(second r) 4))
+         (otherwise 1)))))
+
+;; name code DATA_FORMAT (NUM_FORMATs) usage words (msb first, little-endian)
+(define-gcn-formats
+  (gcn-8-8-8-8-unorm #x14000 10 (0) (:color :texture) (32 (a 8 unorm) (b 8 unorm) (g 8 unorm) (r 8 unorm)))
+  (gcn-8-unorm #x14001 1 (0) (:texture) (8 (r 8 unorm)))
+  (gcn-8-8-unorm #x14002 3 (0) (:texture) (16 (g 8 unorm) (r 8 unorm)))
+  (gcn-16-unorm #x14003 2 (0) (:texture) (16 (r 16 unorm)))
+  (gcn-16-float #x14004 2 (7) (:texture) (16 (r 16 sfloat)))
+  (gcn-16-16-unorm #x14005 5 (0) (:texture) (32 (g 16 unorm) (r 16 unorm)))
+  (gcn-16-16-float #x14006 5 (7) (:texture) (32 (g 16 sfloat) (r 16 sfloat)))
+  (gcn-32-float #x14007 4 (7) (:texture) (32 (r 32 sfloat)))
+  (gcn-32-32-float #x14008 11 (7) (:texture) (32 (r 32 sfloat)) (32 (g 32 sfloat)))
+  (gcn-16-16-16-16-unorm #x14009 12 (0) (:texture)
+   (64 (a 16 unorm) (b 16 unorm) (g 16 unorm) (r 16 unorm)))
+  (gcn-16-16-16-16-float #x1400A 12 (7) (:texture)
+   (64 (a 16 sfloat) (b 16 sfloat) (g 16 sfloat) (r 16 sfloat)))
+  (gcn-32-32-32-32-float #x1400B 14 (7) (:texture)
+   (32 (r 32 sfloat)) (32 (g 32 sfloat)) (32 (b 32 sfloat)) (32 (a 32 sfloat)))
+  (gcn-5-6-5-unorm #x1400C 16 (0) (:texture) (16 (b 5 unorm) (g 6 unorm) (r 5 unorm)))
+  (gcn-1-5-5-5-unorm #x1400D 17 (0) (:texture) (16 (a 1 unorm) (b 5 unorm) (g 5 unorm) (r 5 unorm)))
+  (gcn-5-5-5-1-unorm #x1400E 18 (0) (:texture) (16 (a 5 unorm) (b 5 unorm) (g 5 unorm) (r 1 unorm)))
+  (gcn-4-4-4-4-unorm #x1400F 19 (0) (:texture) (16 (a 4 unorm) (b 4 unorm) (g 4 unorm) (r 4 unorm)))
+  (gcn-2-10-10-10-unorm #x14010 9 (0) (:texture) (32 (a 2 unorm) (b 10 unorm) (g 10 unorm) (r 10 unorm)))
+  (gcn-10-11-11-float #x14011 6 (7) (:texture) (32 (b 10 ufloat) (g 11 ufloat) (r 11 ufloat)))
+  (gcn-bc1 #x14012 35 (0) (:texture) :codec "BC1_RGBA" :block (4 4 8))
+  (gcn-bc2 #x14013 36 (0) (:texture) :codec "BC2" :block (4 4 16))
+  (gcn-bc3 #x14014 37 (0) (:texture) :codec "BC3" :block (4 4 16))
+  (gcn-bc4 #x14015 38 (0) (:texture) :codec "BC4" :block (4 4 8))
+  (gcn-bc5 #x14016 39 (0) (:texture) :codec "BC5" :block (4 4 16))
+  (gcn-bc7 #x14017 41 (0) (:texture) :codec "BC7" :block (4 4 16)))

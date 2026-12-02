@@ -145,3 +145,99 @@
            " " (dec (int-of (gs viewport 0 width))) " " (dec (int-of (gs viewport 0 height)))
            " sc " (udec (gs scissor 0 width)) "x" (udec (gs scissor 0 height)))))
   nil)
+
+;;; ---- images and samplers: a T# and an S# as texture unit U --------------------------------------------
+;;;
+;;; T# (8 dwords) and S# (4) as [AMDCI] 8.2.5 (tables 8.11, 8.12) and shadPS4's
+;;; src/video_core/amdgpu/resource.h (Image, Sampler) [SHADPS4] lay them out:
+;;;   T# 0 BASE_ADDRESS >> 8 [31:0]; 1 BASE_ADDRESS_HI [5:0], DATA_FORMAT [25:20], NUM_FORMAT [29:26];
+;;;      2 WIDTH-1 [13:0], HEIGHT-1 [27:14]; 3 DST_SEL_X..W [11:0] (3 bits each: 0 zero, 1 one, 4..7
+;;;      X..W), BASE_LEVEL [15:12], LAST_LEVEL [19:16], TILING_INDEX [24:20], TYPE [31:28] (8 1D,
+;;;      9 2D, 10 3D, 11 cube, 12 1D array, 13 2D array); 4 DEPTH-1 [12:0], PITCH-1 [26:13]
+;;;   S# 0 CLAMP_X/Y/Z [8:0] (3 bits each), MAX_ANISO_RATIO [11:9], DEPTH_COMPARE_FUNC [14:12],
+;;;      FORCE_UNNORMALIZED [15]; 1 MIN_LOD [11:0], MAX_LOD [23:12] (u4.8); 2 LOD_BIAS [13:0] (s5.8),
+;;;      XY_MAG_FILTER [21:20], XY_MIN_FILTER [23:22], MIP_FILTER [27:26]; 3 BORDER_COLOR_TYPE [31:30]
+;;; Only the base level is a level of the unit (LEVELS 1): the levels of a tiled texture lie where
+;;; addrlib's padding puts them (TODO).
+
+(defun gcn-dst-sel (s)
+  "a DST_SEL as a canonical component swizzle"
+  (declare (type u32 s))
+  (case s
+    (0 (gfx-code component-swizzle zero)) (1 (gfx-code component-swizzle one))
+    (4 (gfx-code component-swizzle r)) (5 (gfx-code component-swizzle g)) (6 (gfx-code component-swizzle b))
+    (7 (gfx-code component-swizzle a))
+    (otherwise (gfx-code component-swizzle zero))))
+
+(defun gcn-clamp (c)
+  "an S#'s CLAMP_* as the canonical address mode"
+  (declare (type u32 c))
+  (case c
+    (0 (gfx-code address-mode repeat)) (1 (gfx-code address-mode mirrored-repeat))
+    (2 (gfx-code address-mode clamp-to-edge)) (3 (gfx-code address-mode mirror-clamp-to-edge))
+    ((5 7) (gfx-code address-mode mirror-once-clamp-to-border))
+    (otherwise (gfx-code address-mode clamp-to-border))))
+
+(defun gcn-compare (f)
+  "DEPTH_COMPARE_FUNC (never less equal lequal greater notequal gequal always)"
+  (declare (type u32 f))
+  (case f
+    (1 (gfx-code compare-op less)) (2 (gfx-code compare-op equal)) (3 (gfx-code compare-op less-or-equal))
+    (4 (gfx-code compare-op greater)) (5 (gfx-code compare-op not-equal))
+    (6 (gfx-code compare-op greater-or-equal)) (7 (gfx-code compare-op always))
+    (otherwise (gfx-code compare-op never))))
+
+(defun gcn-derive-image (gfx u img base shadow)
+  "texture unit U and sampler U of GFX from the T# at IMG[BASE..BASE+7] (a walk's 16 images of 12 dwords,
+   src/isel/gcnspvt.lisp) and the S# after it; SHADOW 1
+   for a depth-compare sample -> 1, or 0 when the T# is not a texture this describes"
+  (declare (type gfx gfx) (type u8 u) (type (simple-array u32 (192)) img) (type u32 base) (type u1 shadow))
+  (let* ((t0 (aref img base)) (t1 (aref img (+ base 1))) (t2 (aref img (+ base 2))) (t3 (aref img (+ base 3)))
+         (t4 (aref img (+ base 4)))
+         (s0 (aref img (+ base 8))) (s1 (aref img (+ base 9))) (s2 (aref img (+ base 10))) (s3 (aref img (+ base 11)))
+         (ty (ldb (byte 4 28) t3)) (nfmt (ldb (byte 4 26) t1))
+         (code (gcn-texture-format (ldb (byte 6 20) t1) nfmt))
+         (tile (ldb (byte 5 20) t3)))
+    (declare (type u32 t0 t1 t2 t3 t4 s0 s1 s2 s3 ty nfmt code tile))
+    (setf (gs texture u enable) 0)
+    (when (or (= code 0) (< ty 8) (= ty 11) (> ty 13))
+      (return-from gcn-derive-image 0))           ; cube maps and MSAA images: TODO
+    (setf (gs texture u enable) 1
+          (gs texture u kind) (cond ((= ty 10) (gfx-code texture-kind d3))
+                                    ((= shadow 1) (gfx-code texture-kind d2-shadow))
+                                    (t (gfx-code texture-kind d2)))
+          (gs texture u format) code
+          (gs texture u address) (ash (logior t0 (ash (ldb (byte 6 0) t1) 32)) 8)
+          (gs texture u layout) (if (<= (tile-mode-array-mode tile) 1) (gfx-code texture-layout linear)
+                                    (gfx-code texture-layout amd-tiled))
+          (gs texture u tile-mode) tile
+          (gs texture u width) (+ 1 (ldb (byte 14 0) t2))
+          (gs texture u height) (if (or (= ty 8) (= ty 12)) 1 (+ 1 (ldb (byte 14 14) t2)))
+          (gs texture u depth) (if (= ty 10) (+ 1 (ldb (byte 13 0) t4)) 1)
+          (gs texture u pitch) (+ 1 (ldb (byte 14 13) t4))
+          (gs texture u levels) 1
+          (gs texture u swizzle-r) (gcn-dst-sel (ldb (byte 3 0) t3))
+          (gs texture u swizzle-g) (gcn-dst-sel (ldb (byte 3 3) t3))
+          (gs texture u swizzle-b) (gcn-dst-sel (ldb (byte 3 6) t3))
+          (gs texture u swizzle-a) (gcn-dst-sel (ldb (byte 3 9) t3))
+          (gs texture u srgb) (if (= nfmt 9) 7 0)
+          (gs texture u unnormalized) (ldb (byte 1 15) s0)
+          (gs sampler u address-u) (gcn-clamp (ldb (byte 3 0) s0))
+          (gs sampler u address-v) (gcn-clamp (ldb (byte 3 3) s0))
+          (gs sampler u address-w) (gcn-clamp (ldb (byte 3 6) s0))
+          (gs sampler u mag-filter) (if (logbitp 20 s2) (gfx-code filter linear) (gfx-code filter nearest))
+          (gs sampler u min-filter) (if (logbitp 22 s2) (gfx-code filter linear) (gfx-code filter nearest))
+          (gs sampler u mipmap-mode) (case (ldb (byte 2 26) s2)
+                                       (0 (gfx-code mipmap-mode none)) (1 (gfx-code mipmap-mode nearest))
+                                       (otherwise (gfx-code mipmap-mode linear)))
+          (gs sampler u lod-bias) (/ (float (sext 14 (ldb (byte 14 0) s2)) 1.0) 256.0)
+          (gs sampler u min-lod) (/ (float (ldb (byte 12 0) s1) 1.0) 256.0)
+          (gs sampler u max-lod) (/ (float (ldb (byte 12 12) s1) 1.0) 256.0)
+          (gs sampler u anisotropy) (if (logbitp 21 s2) (float (ash 1 (min 4 (ldb (byte 3 9) s0))) 1.0) 1.0)
+          (gs sampler u compare-enable) shadow
+          (gs sampler u compare) (gcn-compare (ldb (byte 3 12) s0)))
+    ;; BORDER_COLOR_TYPE: transparent black, opaque black, white (custom: from a table, TODO: black)
+    (let ((b (ldb (byte 2 30) s3)))
+      (setf (gs sampler u border-r) (if (= b 2) 1.0 0.0) (gs sampler u border-g) (if (= b 2) 1.0 0.0)
+            (gs sampler u border-b) (if (= b 2) 1.0 0.0) (gs sampler u border-a) (if (or (= b 1) (= b 2)) 1.0 0.0)))
+    1))

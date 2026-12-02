@@ -13,6 +13,8 @@
 ;;;;              every buffer a vector memory instruction reads, copied from
 ;;;;              guest memory (the vertex data the fetch shader loads among
 ;;;;              them); bound as set 1 binding 2 (host-vkp-bind-gcn)
+;;;;   textures   the images the programs sample (pm4vktx.lisp): T#/S# -> units, uploads (detiled),
+;;;;              views, samplers, pushed as set 0
 ;;;;   targets    the colour targets of the derived state as the presenter's
 ;;;;              images (one per address); a flip of a buffer that is one
 ;;;;              shows the image (PRESENT-PS4-TARGET-IMAGE). Writing it back
@@ -51,12 +53,14 @@
   "the PS4's modules start empty"
   (declare (type present p) (ignorable p))
   (setq *mod-count* 0 *mod-next* 0)
+  (ps4-textures-reset)
   nil)
 
 (defun present-gpu-close (p)
   (declare (type present p))
   (dotimes (i *mod-count*) (host-vk-destroy-shader-module (pr-device p) (aref *mod-handle* i) 0))
   (setq *mod-count* 0 *mod-next* 0)
+  (ps4-textures-close p)
   nil)
 
 (defun ps4-module (p w ps-ena)
@@ -131,8 +135,8 @@
     (when (= (pr-open p) 0) (return-from present-ps4-draw nil))
     (present-frame p)
     (let* ((g (lvp-gfx lvp)) (pg *present-gfx*) (a *present-arena*) (cb (pr-cb p))
-           (count (lvp-draw-count lvp)) (ena (pm4-reg lvp isa.pm4::+spi-ps-input-ena+)))
-      (declare (type u32 count ena))
+           (count (lvp-draw-count lvp)) (ena (pm4-reg lvp isa.pm4::+spi-ps-input-ena+)) (textures 0))
+      (declare (type u32 count ena textures))
       (when (= count 0) (return-from present-ps4-draw nil))
       (when (or (= (ps4-walk lvp *vs-walk* isa.pm4::+spi-shader-pgm-lo-vs+ isa.pm4::+spi-shader-user-data-vs-0+) 0)
                 (= (ps4-walk lvp *ps-walk* isa.pm4::+spi-shader-pgm-lo-ps+ isa.pm4::+spi-shader-user-data-ps-0+) 0))
@@ -140,6 +144,8 @@
       (let ((vs (ps4-module p *vs-walk* 0)) (fs (ps4-module p *ps-walk* ena)))
         (when (or (= vs 0) (= fs 0)) (return-from present-ps4-draw (ps4-skip p 2)))
         (when (= (ps4-data p) 0) (return-from present-ps4-draw (ps4-skip p 3)))
+        ;; the images the programs sample: uploads before the rendering, pushed after the pipeline
+        (setq textures (logior (ps4-prepare-textures p g *ps-walk* 0) (ps4-prepare-textures p g *vs-walk* 16)))
         (when (= (present-pass p g) 0) (return-from present-ps4-draw (ps4-skip p 4)))
         (present-copy-gfx pg g)
         (dotimes (i 8)
@@ -156,6 +162,7 @@
           (unless (= pipeline (pr-pipeline p))
             (vk-emit-bind-pipeline a cb pipeline)
             (setf (pr-pipeline p) pipeline)))
+        (ps4-bind-textures p textures)
         (vk-emit-viewport a cb 0 (gfx-ref g viewport 0 x) (gfx-ref g viewport 0 y) (gfx-ref g viewport 0 width)
                           (gfx-ref g viewport 0 height) (gfx-ref g viewport 0 min-depth) (gfx-ref g viewport 0 max-depth))
         (let* ((x (min (gfx-ref g scissor 0 x) (pr-pass-width p))) (y (min (gfx-ref g scissor 0 y) (pr-pass-height p))))

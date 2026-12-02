@@ -6,6 +6,8 @@
   (:export
     ;; memory layouts (tile.lisp)
     #:tile-offset #:tile-pitch-align #:tile-height-align #:tile-mode-array-mode
+    ;; formats (format.lisp), images (derive.lisp)
+    #:gcn-texture-format #:gcn-format-block-side #:gcn-format-bytes #:gcn-derive-image
     ;; the machine (state.lisp)
     #:lvp #:make-lvp #:*lvp* #:lvp-regs #:lvp-gfx #:lvp-status #:lvp-packets #:lvp-draws #:lvp-dispatches
     #:lvp-unknown #:lvp-irq #:lvp-irq-count #:lvp-eop-count #:lvp-waits-failed #:lvp-last-op

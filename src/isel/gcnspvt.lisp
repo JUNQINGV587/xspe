@@ -52,7 +52,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(gcn-walk make-gcn-walk gw-n gw-hash gw-failed gw-table gw-tn gw-nbuf gw-buf-addr gw-buf-bytes gw-buf-slot
-            gw-nimg gw-img gw-stage gw-why gcn-walk-program
+            gw-nimg gw-img gw-img-shadow gw-stage gw-why gcn-walk-program
             gcn-xl make-gcn-xl gx-words gx-count gx-failed gx-sh gcnspv-translate gcnspv-lane
             +gcn-table-dwords+ +gcn-data-buffers+)))
 
@@ -89,6 +89,7 @@
   ;; images: T# (8 dwords) and S# (4) per sample, 12 dwords each
   (nimg 0 :type u32)
   (img (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (192)))
+  (img-shadow (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (16)))
   (hash 0 :type u64)
   (failed 0 :type u32)
   (why 0 :type u32))                    ; 1 too long, 2 a load outside, 3 too many buffers, 4 branches nested
@@ -369,13 +370,26 @@
              (gw-push w pc (gw-buffer w v0 v1 v2 v3 fmt))
              (setq pc next)))
           ((= f (gfmt mimg))
-           (let ((r (* 4 (ldb (byte 5 16) hi))) (s (* 4 (ldb (byte 5 21) hi))) (n (gw-nimg w)))
-             (declare (type u32 r s n))
+           ;; the T# and S# as an image of the draw: one per different pair (and depth compare or not)
+           (let* ((r (* 4 (ldb (byte 5 16) hi))) (s (* 4 (ldb (byte 5 21) hi))) (n (gw-nimg w))
+                  (o (ldb (byte 7 18) lo)) (shadow (if (and (>= o 40) (<= o 47)) 1 0)))
+             (declare (type u32 r s n o shadow))
              (when (>= n 16) (setf (gw-failed w) 1 (gw-why w) 3) (return-from gcn-walk-program 0))
              (dotimes (i 8) (setf (aref (gw-img w) (+ (* 12 n) i)) (aref (gw-sgpr w) (+ r i))))
              (dotimes (i 4) (setf (aref (gw-img w) (+ (* 12 n) 8 i)) (aref (gw-sgpr w) (+ s i))))
-             (setf (gw-nimg w) (+ n 1))
-             (gw-push w pc n)
+             (setf (aref (gw-img-shadow w) n) shadow)
+             (let ((same n))
+               (declare (type u32 same))
+               (dotimes (k n)
+                 (when (and (= same n) (= (aref (gw-img-shadow w) k) shadow)
+                            (dotimes (i 12 t)
+                              (unless (= (aref (gw-img w) (+ (* 12 k) i)) (aref (gw-img w) (+ (* 12 n) i)))
+                                (return nil))))
+                   (setq same k)))
+               (when (= same n) (setf (gw-nimg w) (+ n 1)))
+               ;; the module depends on the image's type (its dimensionality)
+               (gw-mix w (logior same (ash (ldb (byte 4 28) (aref (gw-img w) (+ (* 12 same) 3))) 8)))
+               (gw-push w pc same))
              (setq pc next)))
           (t
            ;; VALU, VINTRP, EXP, DS: the scalar unit only sees a VOP3/VOPC compare's lane bits in its own registers
@@ -867,6 +881,45 @@
             (gx-write-vgpr x (+ d i) v)))))
     1))
 
+;; MIMG's samples [AMDCI] 8.2.4 ("Image Opcodes with a Sampler"): VADDR holds, in this order, the
+;; offsets (_o), the bias (_b), the depth reference (_c), the derivatives (_d: d/dx then d/dy of each
+;; coordinate), the coordinates (1D s; 2D s t; 3D s t r; arrays the slice after them), the level
+;; (_l) or the clamp (_cl); DMASK picks the result's components, written to VDATA on.
+(defun gx-image (x w slot)
+  "image_sample*: the image the walk numbered SLOT -> 1, 0 when not translated (cube maps, offsets, image_load ...)"
+  (declare (type gcn-xl x) (type gcn-walk w) (type u32 slot))
+  (let* ((lo (gx-lo x)) (hi (gx-hi x)) (m (gx-m x)) (sh (gx-sh x)) (op (ldb (byte 7 18) lo))
+         (dmask (ldb (byte 4 8) lo)) (vaddr (ldb (byte 8 0) hi)) (vdata (ldb (byte 8 8) hi))
+         (ty (ldb (byte 4 28) (aref (gw-img w) (+ (* 12 slot) 3))))
+         (base (if (>= op 40) (- op 40) (- op 32)))            ; the sample's form, as of image_sample
+         (shadow (if (>= op 40) 1 0))
+         (unit (if (= (gw-stage w) 1) slot (+ 16 slot)))
+         (ncoord (case ty ((8 12) 1) ((10) 3) (otherwise 2)))
+         (dim (if (= ty 10) (gfx-code shade-dim dim-3d) (gfx-code shade-dim dim-2d)))
+         (at vaddr) (bias 0) (ref 0) (lod 0) (dx 0) (dy 0) (kind (gfx-code shade-lod implicit)))
+    (declare (type u32 lo hi op dmask vaddr vdata ty base shadow unit ncoord at bias ref lod dx dy) (type u8 dim kind))
+    (when (or (< op 32) (> op 47) (= base 2) (= base 3)            ; derivatives given: TODO
+              (= ty 11) (and (= (gw-stage w) 0) (>= slot 4)))
+      (return-from gx-image 0))
+    (macrolet ((next () '(prog1 (gx-f-of-u x (gx-vgpr-get x at)) (setq at (+ at 1))))
+               (coords (a b c d) `(isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new ,a ,b ,c ,d)))
+      (when (or (= base 5) (= base 6)) (setq bias (next) kind (gfx-code shade-lod bias)))
+      (when (= shadow 1) (setq ref (next)))
+      (let* ((zero (gx-cf x 0)) (s (next)) (tt (if (>= ncoord 2) (next) zero)) (r (if (>= ncoord 3) (next) zero)))
+        (when (or (= ty 12) (= ty 13)) (setq at (+ at 1)))     ; the slice: TODO (layer 0)
+        (cond ((= base 4) (setq lod (next) kind (gfx-code shade-lod explicit)))
+              ((= base 7) (setq lod zero kind (gfx-code shade-lod explicit))))
+        (let* ((c (coords s tt (if (= shadow 1) ref r) zero))
+               (v (isa.spirv::sps-sample sh unit dim c kind (if (= kind (gfx-code shade-lod bias)) bias lod) dx dy
+                                         (if (= shadow 1) +shade-sample-shadow+ 0)))
+               (k 0))
+          (declare (type u32 k))
+          (dotimes (i 4)
+            (when (logbitp i dmask)
+              (gx-write-vgpr x (+ vdata k) (gx-u-of-f x (gx-component x v i)))
+              (setq k (+ k 1))))))))
+  1)
+
 (defun gx-ps-inputs (x ena)
   "the fragment stage's initial VGPRs as SPI_PS_INPUT_ENA lays them out [SHADPS4] (runtime_info.h):
    the barycentrics (left 0: v_interp reads the interpolated attribute), the position from FragCoord"
@@ -949,6 +1002,8 @@
           ((= f (gfmt vintrp)) (gx-interp x))
           ((or (= f (gfmt mubuf)) (= f (gfmt mtbuf)))
            (when (= (gx-buffer-load x w slot) 0) (setf (gx-failed x) (+ op 1))))
+          ((= f (gfmt mimg))
+           (when (= (gx-image x w slot) 0) (setf (gx-failed x) (+ op 1))))
           ((= (gcnspv-lane x op) 0)
            (when (= (gx-failed x) 0) (setf (gx-failed x) (+ op 1)))))))
     ;; what is still open ends with the program (a loop cannot: its latch is in the trace)

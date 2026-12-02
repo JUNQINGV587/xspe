@@ -1,0 +1,26 @@
+pitch 128
+rows 64
+submit 0
+draws 1
+skips 0
+why 0
+ps walk 0
+images 1
+failed op 0
+uploads 1
+units failed 0
+submit 0
+draws 2
+skips 0
+why 0
+ps walk 0
+images 1
+failed op 0
+uploads 2
+units failed 0
+shown 1
+texel (1,1) at (6,3) 040400FF
+texel (10,2) at (42,5) 2808FFFF
+texel (20,40) at (82,81) 50A0FFFF
+texel (63,63) at (254,127) FCFC00FF
+bc1 (200,30) 0000FFFF
