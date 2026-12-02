@@ -130,6 +130,10 @@
 ;; SceAppMgrAppState: nothing pending
 (defvhle "_sceAppMgrGetAppState" (state size) (guest-zero state (min size 64)) 0)
 (defvhle "sceAppMgrIsGameProgram" () 1)
+;; no system event comes (SCE_APPMGR_ERROR_STATE, as ScarletNX answers)
+(defvhle "sceAppMgrReceiveSystemEvent" () #x80802013)
+(defvhle "sceAppMgrAcquireBgmPort" () 0)
+(defvhle "sceAppMgrReleaseBgmPort" () 0)
 
 ;;; ---- power ------------------------------------------------------------------------------------------
 

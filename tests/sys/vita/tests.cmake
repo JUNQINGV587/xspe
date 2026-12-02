@@ -4,7 +4,8 @@
 #   content): the update's eboot over the game's, a SELF with a compressed segment, a relocatable module as a plain
 #   ELF; its imports bound to the module (two functions, a variable), the HLE and an unknown NID; the SCE relocations
 #   (ABS32 in both segments, a Thumb MOVW/MOVT pair, read back with --peek); both module_starts run, the program
-#   exits with the sum it computed through them (0x11240). Without llvm-mc or ld.lld it is not added.
+#   prints a line it formatted with sceClibSnprintf (variadic arguments in registers and on the stack) and exits
+#   with the sum it computed through the imports (0x11240). Without llvm-mc or ld.lld it is not added.
 # - vita_game: a game the user has (XSPE_TEST_VITA_GAME: its folder, ux0:app/<title ID>, its update beside it), run
 #   for a few million instructions: the loader's counts and image hash as tests/sys/vita/game.txt has them for
 #   LittleBigPlanet (PCSA00017 with its update 1.22). Skipped when the folder is not there.
@@ -23,7 +24,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     add_test(NAME vita_load COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 1M
         --peek 0x71001000 ${vt_out}/app/TEST00001)
     set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix
-        PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations; imports: 2 from modules, 1 HLE, 1 unknown \\(1 functions\\); variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
+        PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations; imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\); variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
 endif()
 set(XSPE_TEST_VITA_GAME "/tank/vita/LittleBigPlanet/app/PCSA00017" CACHE PATH
     "a Vita game's folder (ux0:app/<title ID>) for vita_game; its update at ../../patch/<title ID>")

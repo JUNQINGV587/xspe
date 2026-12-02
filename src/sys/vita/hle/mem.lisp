@@ -35,6 +35,7 @@
 (defconstant +obj-memblock+ 8)
 (defconstant +obj-callback+ 9)
 (defconstant +obj-module+ 10)
+(defconstant +obj-rwlock+ 11)
 
 ;; the kernel's error codes [VITAHEADERS psp2/kernel/error.h]
 (defconstant +kerr-error+ #x80020001)

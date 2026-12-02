@@ -31,9 +31,10 @@ of the system's functions, their names and arguments, is generated from its
 | `main.lisp` | the binary: a game's folder and its update, the run interface's hooks |
 | `hle/hle.lisp` | `defvhle`: a system function by name, its arguments read where AAPCS32 puts them (from the NID table), its result written back; `defvhle-nid`, `defvhle-todo`; the VFP registers' hooks |
 | `hle/mem.lisp` | the kernel's objects (UIDs, names), memory blocks in user memory and CDRAM |
-| `hle/thread.lisp` | the threads on a deterministic scheduler (blocking calls made again when woken), TLS areas and TPIDRURO, semaphores, mutexes, lightweight mutexes and conditions, event flags, conditions |
+| `hle/thread.lisp` | the threads on a deterministic scheduler (blocking calls made again when woken), TLS areas and TPIDRURO, semaphores, mutexes, lightweight mutexes and conditions, event flags, conditions, reader-writer locks, thread signals |
 | `hle/kernel.lisp` | the process parameters, the standard streams, time (process and RTC), the modules (list, info), SceSysmodule, the system's exported variables |
 | `hle/io.lisp` | files: app0: over the update and the game, ux0: and savedata0: below the platform's root, the TTY |
+| `hle/clib.lisp` | SceLibKernel's sceClib*: memory and strings, mspaces (a heap kept in the caller's memory), formatted output with variadic arguments |
 | `hle/sys.lisp` | the display (frame buffer, vblank waits), the pad, AppUtil and AppMgr, power, Fios2Kernel |
 | `hle/last.lisp` | the dispatch (`define-vita-dispatch`) |
 

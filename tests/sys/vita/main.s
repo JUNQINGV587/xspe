@@ -4,7 +4,8 @@
 @ lib_value_ptr() (bound to lib.s's exports: LLE), SceLibKernel's sceKernelGetThreadId (the HLE) and an unknown
 @ NID of SceNope (logged, 0), reads TestLib's variable counter through a variable import's reference, and returns
 @ their sum: 5 + 0x1234 + 7 + 0x10000 when the thread ID is the main thread's UID (0x40010001) = 0x11240, the
-@ program's exit status. Our own code: no game content.
+@ program's exit status; and formats a line with sceClibSnprintf (arguments in registers and on the stack) and
+@ prints it with sceClibPrintf. Our own code: no game content.
         .syntax unified
         .arch armv7-a
         .text
@@ -16,6 +17,8 @@ stub_add:   .word 0, 0, 0
 stub_ptr:   .word 0, 0, 0
 stub_tid:   .word 0, 0, 0
 stub_nope:  .word 0, 0, 0
+stub_snpf:  .word 0, 0, 0
+stub_pf:    .word 0, 0, 0
         .thumb
         .thumb_func
 main_start:
@@ -39,9 +42,30 @@ main_start:
         lsls r0, r0, #16
         add r4, r4, r0          @ + 0x10000
 1:      blx stub_nope
-        add r0, r0, r4          @ + 0
+        add r4, r4, r0          @ + 0
+        @ sceClibSnprintf(buf, 64, fmt, "abc", -42, 0x1f, 'z'): the last three on the stack
+        sub sp, sp, #16
+        mvn r0, #41
+        str r0, [sp]
+        movs r0, #0x1f
+        str r0, [sp, #4]
+        movs r0, #'z'
+        str r0, [sp, #8]
+        ldr r0, =buf
+        movs r1, #64
+        ldr r2, =fmt_test
+        ldr r3, =str_abc
+        blx stub_snpf
+        add sp, sp, #16
+        ldr r0, =fmt_line
+        ldr r1, =buf
+        blx stub_pf
+        mov r0, r4
         pop {r4, pc}
         .ltorg
+fmt_test:   .asciz "%s %d %05x %-3c|"
+fmt_line:   .asciz "vita_load: [%s]\n"
+str_abc:    .asciz "abc"
         .align 2
 name_test:  .asciz "TestLib"
 name_kern:  .asciz "SceLibKernel"
@@ -51,8 +75,8 @@ nids_test:  .word 0xAAAA0001, 0xAAAA0002
 ents_test:  .word stub_add, stub_ptr
 vnids_test: .word 0xBBBB0001
 vents_test: .word vrefs
-nids_kern:  .word 0x0FB972F9
-ents_kern:  .word stub_tid
+nids_kern:  .word 0x0FB972F9, 0x8CBA03D5, 0xFA26BC62
+ents_kern:  .word stub_tid, stub_snpf, stub_pf
 nids_nope:  .word 0xDEADBEEF
 ents_nope:  .word stub_nope
 @ a variable's references: 0x40 | count << 7, then format 1 entries: patched segment 1, ABS32, addend 0; the offset
@@ -64,7 +88,7 @@ vrefs:
 imp_top:
         .short 0x34, 1, 0, 2, 1, 0
         .word 0, 0x11111111, name_test, 0, nids_test, ents_test, vnids_test, vents_test, 0, 0
-        .short 0x34, 1, 0, 1, 0, 0
+        .short 0x34, 1, 0, 3, 0, 0
         .word 0, 0xCAE9ACE6, name_kern, 0, nids_kern, ents_kern, 0, 0, 0, 0
         .short 0x34, 1, 0, 1, 0, 0
         .word 0, 0x12345678, name_nope, 0, nids_nope, ents_nope, 0, 0, 0, 0
@@ -90,3 +114,4 @@ __sce_modinfo:
         .globl seg1
 seg1:
 vref:   .word 0
+buf:    .space 64

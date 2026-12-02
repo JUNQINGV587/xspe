@@ -117,6 +117,18 @@
                          (mem-read 32 (+ date 12) :le))
                :le)
     0))
+(defconstant +ticks-1970+ (* 719162 86400 1000000))
+;; time_t (seconds since 1970) and the 64-bit one, from and to SceDateTime
+(defun date-tick (date)
+  (declare (type u32 date))
+  (+ (* (days-from-civil (mem-read 16 date :le) (mem-read 16 (+ date 2) :le) (mem-read 16 (+ date 4) :le)) 86400000000)
+     (* (mem-read 16 (+ date 6) :le) 3600000000) (* (mem-read 16 (+ date 8) :le) 60000000)
+     (* (mem-read 16 (+ date 10) :le) 1000000) (mem-read 32 (+ date 12) :le)))
+(defvhle "sceRtcGetTime_t" (date out) (mem-write 32 out (floor (- (date-tick date) +ticks-1970+) 1000000) :le) 0)
+(defvhle "sceRtcGetTime64_t" (date out) (mem-write 64 out (floor (- (date-tick date) +ticks-1970+) 1000000) :le) 0)
+(defvhle "sceRtcSetTime_t" (out time) (rtc-write-date out (+ +ticks-1970+ (* time 1000000))) 0)
+(defvhle "sceRtcSetTime64_t" (out time) (rtc-write-date out (+ +ticks-1970+ (* time 1000000))) 0)
+
 (defvhle "sceRtcGetDayOfWeek" (y m d) (mod (+ (days-from-civil y m d) 1) 7))
 
 ;;; ---- modules ------------------------------------------------------------------------------------------

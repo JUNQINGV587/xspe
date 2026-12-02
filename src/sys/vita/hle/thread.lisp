@@ -650,6 +650,69 @@
   (let ((o (obj-of (mem-read 32 work :le) +obj-lwcond+)))
     (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) (mem-write 32 work 0 :le) 0))))
 
+;;; ---- reader-writer locks: a the writer (thread + 1), b its count, c the readers ------------------------
+
+(defconstant +w-rwlock+ 10)
+(defconstant +w-signal+ 11)
+
+(defvhle "sceKernelCreateRWLock" (name attr)
+  (let ((o (obj-new +obj-rwlock+ name)))
+    (if (= o +max-objects+) +kerr-no-memory+ (progn (setf (aref *obj-d* o) attr) (obj-uid o)))))
+
+(defun rwlock-lock (uid write timeout)
+  (declare (type u32 uid write timeout))
+  (let ((o (obj-of uid +obj-rwlock+)) (me (+ *cur-thread* 1)))
+    (cond ((= o +max-objects+) +kerr-unknown-uid+)
+          ((and (= write 1) (= (aref *obj-a* o) me)) (setf (aref *obj-b* o) (+ (aref *obj-b* o) 1)) 0)
+          ((and (= write 1) (= (aref *obj-a* o) 0) (= (aref *obj-c* o) 0))
+           (setf (aref *obj-a* o) me (aref *obj-b* o) 1) 0)
+          ((and (= write 0) (or (= (aref *obj-a* o) 0) (= (aref *obj-a* o) me)))
+           (setf (aref *obj-c* o) (+ (aref *obj-c* o) 1)) 0)
+          ((or (= (thread-timed-out-p) 1) (timeout-now-p timeout)) +kerr-wait-timeout+)
+          (t (thread-block +w-rwlock+ uid (timeout-usec timeout)) 0))))
+
+(defun rwlock-unlock (uid write)
+  (declare (type u32 uid write))
+  (let ((o (obj-of uid +obj-rwlock+)))
+    (cond ((= o +max-objects+) +kerr-unknown-uid+)
+          ((= write 1)
+           (if (/= (aref *obj-a* o) (+ *cur-thread* 1))
+               #x800281C6                                   ; SCE_KERNEL_ERROR_RW_LOCK_NOT_OWNED
+               (progn (setf (aref *obj-b* o) (- (aref *obj-b* o) 1))
+                      (when (= (aref *obj-b* o) 0) (setf (aref *obj-a* o) 0) (thread-wake +w-rwlock+ uid))
+                      0)))
+          ((= (aref *obj-c* o) 0) #x800281C5)               ; SCE_KERNEL_ERROR_RW_LOCK_UNLOCKED
+          (t (setf (aref *obj-c* o) (- (aref *obj-c* o) 1))
+             (when (= (aref *obj-c* o) 0) (thread-wake +w-rwlock+ uid))
+             0))))
+
+(defvhle "sceKernelLockReadRWLock" (uid timeout) (rwlock-lock uid 0 timeout))
+(defvhle "sceKernelLockReadRWLockCB" (uid timeout) (rwlock-lock uid 0 timeout))
+(defvhle "sceKernelLockWriteRWLock" (uid timeout) (rwlock-lock uid 1 timeout))
+(defvhle "sceKernelLockWriteRWLockCB" (uid timeout) (rwlock-lock uid 1 timeout))
+(defvhle "sceKernelUnlockReadRWLock" (uid) (rwlock-unlock uid 0))
+(defvhle "sceKernelUnlockWriteRWLock" (uid) (rwlock-unlock uid 1))
+(defvhle "sceKernelDeleteRWLock" (uid)
+  (let ((o (obj-of uid +obj-rwlock+)))
+    (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) (thread-wake +w-rwlock+ uid) 0))))
+(defvhle "sceKernelCloseMutex" () 0)
+
+;;; ---- thread signals: sceKernelSendSignal sets the thread's flag; its next wait takes it ------------------
+
+(defun signal-wait (timeout)
+  (declare (type u32 timeout))
+  (let ((i *cur-thread*))
+    (cond ((= (aref *thr-signaled* i) 2) (setf (aref *thr-signaled* i) 0) 0)
+          ((or (= (thread-timed-out-p) 1) (timeout-now-p timeout)) +kerr-wait-timeout+)
+          (t (thread-block +w-signal+ (aref *thr-uid* i) (timeout-usec timeout)) 0))))
+(defvhle "sceKernelWaitSignal" (a b timeout) (signal-wait timeout))
+(defvhle "sceKernelWaitSignalCB" (a b timeout) (signal-wait timeout))
+(defvhle "sceKernelSendSignal" (uid)
+  (let ((i (thread-of-uid uid)))
+    (if (= i +max-threads+)
+        +kerr-unknown-thread+
+        (progn (setf (aref *thr-signaled* i) 2) (thread-wake +w-signal+ uid) 0))))
+
 ;;; ---- the summary --------------------------------------------------------------------------------------
 
 (defun thread-say-all ()
