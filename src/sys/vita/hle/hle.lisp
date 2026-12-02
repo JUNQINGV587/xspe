@@ -28,14 +28,25 @@
 (in-package :sys.vita)
 
 ;;; ---- the floating-point registers ---------------------------------------------------------------
-;;; src/isa/a32 has no VFP registers yet (branch vita-cpu adds VFPv3 and NEON to the state): until it
-;;; does, an S or D argument reads 0 and a float result is dropped. These are where the state's fields
-;;; are read and written once it has them.
+;;; S[n] is the low (n even) or high (n odd) word of D[n >> 1] (Arm ARM A2.6.1), as src/isa/a32's sreg
 (declaim (notinline cpu-vfp-s cpu-vfp-d cpu-set-vfp-s cpu-set-vfp-d))
-(defun cpu-vfp-s (cpu n) (declare (type arm cpu) (type u32 n) (ignorable cpu n)) 0)
-(defun cpu-vfp-d (cpu n) (declare (type arm cpu) (type u32 n) (ignorable cpu n)) 0)
-(defun cpu-set-vfp-s (cpu n v) (declare (type arm cpu) (type u32 n v) (ignorable cpu n v)) nil)
-(defun cpu-set-vfp-d (cpu n v) (declare (type arm cpu) (type u32 n) (type u64 v) (ignorable cpu n v)) nil)
+(defun cpu-vfp-s (cpu n)
+  (declare (type arm cpu) (type u32 n))
+  (let ((d (aref (arm-d cpu) (ash n -1))))
+    (logand (if (logbitp 0 n) (ash d -32) d) #xFFFFFFFF)))
+(defun cpu-vfp-d (cpu n) (declare (type arm cpu) (type u32 n)) (aref (arm-d cpu) n))
+(defun cpu-set-vfp-s (cpu n v)
+  (declare (type arm cpu) (type u32 n v))
+  (let ((d (aref (arm-d cpu) (ash n -1))))
+    (setf (aref (arm-d cpu) (ash n -1))
+          (if (logbitp 0 n)
+              (logior (logand d #xFFFFFFFF) (ash (logand v #xFFFFFFFF) 32))
+              (logior (logand d #xFFFFFFFF00000000) (logand v #xFFFFFFFF))))
+    nil))
+(defun cpu-set-vfp-d (cpu n v)
+  (declare (type arm cpu) (type u32 n) (type u64 v))
+  (setf (aref (arm-d cpu) n) v)
+  nil)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defstruct (vhle-def (:conc-name vd-)) name nid index sym todo)

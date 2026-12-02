@@ -85,11 +85,25 @@
 
 ;;; ---- switching ----------------------------------------------------------------------------------
 
-;; the registers src/isa/a32 does not describe yet (VFP and NEON: branch vita-cpu), saved and loaded with
-;; a thread's once the state has them
+;; a thread's VFP and NEON registers (D0-D31) and FPSCR; a switch clears the exclusive monitor, as the
+;; kernel's exception return does on the console (Arm ARM A3.4.4), so a STREX begun on another thread fails
+(declaim (type (simple-array u64 (2048)) *thr-d*) (type (simple-array u32 (64)) *thr-fpscr*))
+(defparameter *thr-d* (make-array 2048 :element-type 'u64 :initial-element 0))
+(defparameter *thr-fpscr* (make-array 64 :element-type 'u32 :initial-element 0))
 (declaim (notinline cpu-ext-save cpu-ext-load))
-(defun cpu-ext-save (i) (declare (type u32 i) (ignorable i)) nil)
-(defun cpu-ext-load (i) (declare (type u32 i) (ignorable i)) nil)
+(defun cpu-ext-save (i)
+  (declare (type u32 i))
+  (let ((c *cpu*))
+    (dotimes (r 32) (setf (aref *thr-d* (+ (* i 32) r)) (aref (arm-d c) r)))
+    (setf (aref *thr-fpscr* i) (arm-fpscr c))
+    nil))
+(defun cpu-ext-load (i)
+  (declare (type u32 i))
+  (let ((c *cpu*))
+    (dotimes (r 32) (setf (aref (arm-d c) r) (aref *thr-d* (+ (* i 32) r))))
+    (setf (arm-fpscr c) (aref *thr-fpscr* i))
+    (arm-clear-exclusive c)
+    nil))
 
 (defun thread-save (i)
   (declare (type u32 i))
@@ -291,6 +305,8 @@
   (let ((sp (+ (aref *thr-stack* i) (aref *thr-stack-size* i))) (entry (aref *thr-entry* i)) (tls (aref *thr-tls* i)))
     (declare (type u32 sp))
     (dotimes (r 15) (setf (aref *thr-r* (+ (* i 16) r)) 0))
+    (dotimes (r 32) (setf (aref *thr-d* (+ (* i 32) r)) 0))
+    (setf (aref *thr-fpscr* i) 0)
     (when (and (/= argp 0) (/= argsize 0))
       (setq sp (logand (- sp argsize) #xFFFFFFF8))
       (guest-move sp argp argsize))

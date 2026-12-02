@@ -75,14 +75,14 @@
   (declare (type u32 sp tls) (ignorable sp tls))
   nil)
 ;; TPIDRURO, the user read-only thread ID register (CP15 c13, c0, 3) [ARMARM B4.1.150], which the Vita's
-;; kernel points at the thread's TLS area. src/isa/a32 does not describe CP15 yet (branch vita-cpu adds
-;; it to the state): until then the machine keeps the value here, and this hook is where the state's
-;; field gets it
+;; kernel points at the thread's TLS area: the state's field, which MRC p15 reads; the machine keeps its
+;; own copy for the thread switch
 (declaim (type u32 *tpidruro*))
 (defparameter *tpidruro* 0)
 (defun cpu-set-tpidruro (cpu v)
-  (declare (type arm cpu) (type u32 v) (ignorable cpu))
+  (declare (type arm cpu) (type u32 v))
   (setq *tpidruro* v)
+  (setf (arm-tpidruro cpu) v)
   nil)
 
 ;;; ---- the state ----------------------------------------------------------------------------------

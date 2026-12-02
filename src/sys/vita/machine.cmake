@@ -7,6 +7,11 @@
 # XSPE_MODE=lle leaves it out: the machine loads the game and runs it raw, every import of the system unresolved.
 set(XSPE_GUESTS a32)
 set(XSPE_MACHINE_INTERP ON)
+# the Vita's CPU model: the Cortex-A9's ARMv7-A, VFPv3-D32 and NEON (src/isa/a32/model/a9.lisp), unless the
+# user's -DXSPE_A32_MODEL says otherwise
+if(NOT DEFINED CACHE{XSPE_A32_MODEL})
+    set(XSPE_A32_MODEL a9 CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp (a57, a9)")
+endif()
 set(XSPE_MACHINE_MODES hle lle)
 set(XSPE_MACHINE_AREAS sys/vita/hle)
 set(XSPE_MACHINE_HLE_AREAS sys/vita/hle)
