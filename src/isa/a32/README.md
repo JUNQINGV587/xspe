@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # AArch32: A32, T32 and T16 at EL0
 
-A 32-bit program of a Switch's Cortex-A57 runs AArch32 at EL0. The
+A 32-bit program of a Switch's Cortex-A57 runs AArch32 at EL0, and a PS
+Vita's program the ARMv7-A of its Cortex-A9 at PL0: two CPU models of one
+description (`XSPE_A32_MODEL`, `a57` or `a9`). The
 description is made as [docs/a32-from-sail.md](../../../docs/a32-from-sail.md)
 says: the encodings come from the decode clauses of sail-arm's
 `instrs32.sail` (Armv9.4-A, BSD-3-Clause-Clear), and the semantics are
@@ -11,9 +13,10 @@ functions; each encoding adds its decode.
 
 | File | Contents |
 |---|---|
-| `state.lisp` | `defisa a32`, `t32`, `t16` on one state `arm`; `defregs` (`gpr`, R0-R15, 15 the pc place; `cpsr` with N Z C V Q, GE, IT, E, T as `thumb`, M), `defexceptions`, `defcontrol` (variable length), `defmem` (little-endian); `r` (R15 the pc + 8 or + 4), the pc writes (`branch-write-pc`, `bx-write-pc`, `alu-write-pc`, `load-write-pc`), ITSTATE, `condition-holds`, the flags of a sum and of a logical result |
+| `model/a57.lisp`, `model/a9.lisp` | the CPU models, one per build: `defmodel` of the ISAs `a32`, `t32`, `t16` with their features (`:armv8`, `:vfpv4`, `:idiv`, `:crc32`, `:crypto`, `:generic-timer`: the a57 has them, the a9 none); docs/a32-from-sail.md, "The models" |
+| `state.lisp` | `defisa a32`, `t32`, `t16` on one state `arm`; `defregs` (`gpr`, R0-R15, 15 the pc place; `cpsr` with N Z C V Q, GE, IT, E, T as `thumb`, M; `d`, D0-D31; `fpscr` with its fields; `tpidrurw`, `tpidruro`), `defexceptions`, `defcontrol` (variable length), `defmem` (little-endian); `r` (R15 the pc + 8 or + 4), the pc writes (`branch-write-pc`, `bx-write-pc`, `alu-write-pc`, `load-write-pc`), ITSTATE, `condition-holds`, the flags of a sum and of a logical result; `dreg`, `sreg` (S0-S31 as halves of D0-D15); the exclusive monitor's slots and `arm-clear-exclusive` |
 | `defa.lisp` | `defa32enc` (a generated encoding), `defa32`, `deft32`, `deft16`: an encoding's body under its condition (A32's cond, Thumb's IT block) |
-| `gen/enc.lisp` | 508 encodings (221 A32, 206 T32, 81 T16), one for each root of `tools/sailscaf/a32.roots`, from `tools/sailscaf --arm32` |
+| `gen/enc.lisp` | 1020 encodings (477 A32, 462 T32, 81 T16), one for each root of `tools/sailscaf/a32.roots`, from `tools/sailscaf --arm32` |
 | `gen/stubs.lisp` | not loaded: each encoding's decode and execute functions as comments, the Sail primitives they reach with their forms, and a `(todo)` body |
 | `shift.lisp` | the Sail's `DecodeImmShift`, `Shift_C` (`shift-value`, `shift-carry`), `A32ExpandImm(_C)`, `T32ExpandImm(_C)` |
 | `int.lisp` | the data processing: ADD, ADC, SUB, SBC, RSB, RSC, CMP, CMN, AND, EOR, ORR, ORN, BIC, MOV, MVN, TST, TEQ (immediate, register, register-shifted register), ADD and SUB (SP), ADR, MOVW, MOVT; A32's encodings |
@@ -28,13 +31,16 @@ functions; each encoding adds its decode.
 | `thumb-media.lisp` | T32's and T16's multiplies, saturation, parallel arithmetic, extends, bit fields, status register moves, hints, SVC, BKPT, UDF |
 | `thumb-ldst.lisp` | T32's and T16's loads and stores of one, two and several registers, PUSH and POP |
 | `thumb-branch.lisp` | T32's and T16's B, BL, BLX, BX, CBZ, CBNZ, TBB, TBH, and IT |
+| `sync.lisp` | LDREX, STREX, their B, H, D forms, CLREX and the exclusive monitor; LDA, STL, LDAEX, STLEX (`:armv8`); DMB, DSB, ISB; MRC, MCR, MRRC, MCRR to CP15's EL0 registers (TPIDRURW, TPIDRURO, the CP15 barriers, the generic timer's CNTFRQ, CNTPCT, CNTVCT under `:generic-timer`; A32 and T32 |
 | `exec.lisp` | the executors and decoders of the three sets, the step (A32 or Thumb by CPSR.T, the IT block's advance) and the run loop |
 
 Tests (`tests/isa/a32`): `a32_sem` runs words that `llvm-mc` encoded (an
 encoder independent of the Sail) through the step, on values worked out
 from the Arm ARM's rules, with each group's edge cases; `a32_prog` and
 `lower_a32` run a program evaluated and lowered to C, with the same
-output. The semantics have no independent check: this host has no
+output. `a32_sync` (tdefs.lisp, sync.lisp) does the same for sync.lisp;
+`a32_a9` checks the a9 model's differences. All but `a32_a9` pin the a57
+model. The semantics have no independent check: this host has no
 qemu-arm.
 
 ## Candidates: helpers with no core form

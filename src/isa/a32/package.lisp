@@ -6,6 +6,8 @@
   (:export
     ;; the state (state.lisp)
     #:arm #:make-arm #:arm-p #:copy-arm #:arm-r #:arm-cpsr #:arm-pc #:arm-npc #:arm-exc
+    #:arm-d #:arm-fpscr #:arm-tpidrurw #:arm-tpidruro #:arm-excl-on #:arm-clear-exclusive
+    #:a32-counter #:host-a32-counter
     #:+exc-none+ #:+exc-illegal+ #:+exc-unpredictable+ #:+exc-syscall+ #:+exc-breakpoint+ #:+exc-alignment+
     ;; the encodings (defa.lisp, gen/enc.lisp)
     #:defa32enc #:defa32 #:deft32 #:deft16 #:a32-encoding #:a32-encodings

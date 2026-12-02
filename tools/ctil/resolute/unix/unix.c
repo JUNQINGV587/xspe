@@ -53,6 +53,8 @@ uint64_t CTIL_N(host_a64_counter)(void)
 	return (uint64_t)ts.tv_sec * 19200000u + (uint64_t)ts.tv_nsec * 192u / 10000u;
 }
 
+uint64_t CTIL_N(host_a32_counter)(void) { return CTIL_N(host_a64_counter)(); }
+
 /* ---- host files (src/lib/hosts.lisp) ---- */
 
 #define HOST_FILE_MAX 16

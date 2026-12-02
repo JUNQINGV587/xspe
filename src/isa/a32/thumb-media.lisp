@@ -36,8 +36,10 @@
 (deft32 smmla-t1 (unless-pc (rd rn rm) (smmla-op rd rn rm ra r)))
 (deft32 smmls-t1 (unless-pc (rd rn rm ra) (smmla-op rd rn rm ra r :sub t)))
 (deft32 smmul-t1 (unless-pc (rd rn rm) (smmla-op rd rn rm nil r)))
-(deft32 sdiv-t1 (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (sdiv-op rd rn rm)))
-(deft32 udiv-t1 (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (udiv-op rd rn rm)))
+(deft32 sdiv-t1 (:feature :idiv)
+  (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (sdiv-op rd rn rm)))
+(deft32 udiv-t1 (:feature :idiv)
+  (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (udiv-op rd rn rm)))
 
 ;;; ---- saturation, parallel arithmetic, packing --------------------------------------------
 ;; sh 1 with a shift of 0 is the 16 form's encoding, taken first

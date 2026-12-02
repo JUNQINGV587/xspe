@@ -28,14 +28,17 @@ The pipeline, the `a32-regen` target of `tools/sailscaf/CMakeLists.txt`:
    (one `defa32enc` for each root's clause) and, where none is,
    `gen/stubs.lisp` (the decode and execute functions as comments).
 
-`a32.roots` takes every decode function of the integer instruction sets
-that a program at EL0 runs: 508 encodings, 221 A32, 206 T32 and 81 T16.
-It leaves out the FP and Advanced SIMD (V*), the crypto and CRC32, the
-coprocessor transfers (MRC p15's TPIDRURO among them), the exclusives and
-the acquire and release forms, the barriers, SETEND, and what a privileged
-mode or a debugger does (CPS, ERET, HVC, SMC, SRS, RFE, the LDM and STM
-forms of the banked registers, DCPS, HLT). Each of these needs a part of
-the state or a primitive that the description does not have yet (below).
+`a32.roots` takes every decode function that a program at EL0 runs on
+ARMv7-A or ARMv8.0-A's AArch32: 1020 encodings, 477 A32, 462 T32 and 81
+T16. The first 508 are the integer instruction sets; the others are the
+exclusives and the acquire and release forms, the barriers, the
+coprocessor transfers (CP15's EL0 registers), CRC32, the crypto, the VFP
+and Advanced SIMD. It leaves out SETEND, the coprocessor loads and stores
+(LDC, STC), what a privileged mode or a debugger does (CPS, ERET, HVC, SMC,
+SRS, RFE, the LDM and STM forms of the banked registers, DCPS, HLT), and
+what came after ARMv8.0 (BF16, the FP16 arithmetic, the dot products, the
+complex and matrix forms, VQRDMLAH): neither model has them, so they
+decode as no instruction (UNDEFINED).
 
 ## The encodings
 
@@ -66,7 +69,8 @@ instructions'.
 
 | Declaration | What |
 |---|---|
-| `defregs arm` | `gpr`, R0-R15 (slot 15 not used: R15 is the pc place); `cpsr` with its fields at their places: `n z c v q` (31-27), `it-lo` (26-25), `ge` (19-16), `it-hi` (15-10), `e`, `thumb` (T, 5), `m` |
+| `defregs arm` | `gpr`, R0-R15 (slot 15 not used: R15 is the pc place); `cpsr` with its fields at their places: `n z c v q` (31-27), `it-lo` (26-25), `ge` (19-16), `it-hi` (15-10), `e`, `thumb` (T, 5), `m`; `d`, D0-D31 (S0-S31 the halves of D0-D15, Q0-Q15 the pairs); `fpscr` with `n z c v qc ahp dn fz rmode stride len` and the cumulative flags `idc ixc ufc ofc dzc ioc` at their places; `tpidrurw`, `tpidruro` |
+| the exclusive monitor | struct slots (not registers): armed, the address, log2 of the size, the value read; `arm-clear-exclusive` for a machine's thread switch |
 | `defexceptions arm` | `:illegal` (UNDEFINED), `:unpredictable` (the Sail's `Error_Unpredictable`, an ISA kind of its own: the machine chooses), `:syscall` (SVC), `:breakpoint` (BKPT), `:alignment` (MemA and MemS, LDRD, LDM, and a fetch from an A32 address that is not word-aligned) |
 | `defcontrol arm` | `:insn-bytes :variable`: the step says 2 or 4, and `link-address` is the next instruction's address |
 | `defmem arm` | little-endian, 32-bit addresses |
@@ -76,12 +80,34 @@ in scope: `(r 15)` is the pc plus 8 in A32 and plus 4 in Thumb (the Sail's
 `R_read`), `alu-write-pc` interworks in A32 and branches in Thumb,
 `branch-write-pc` aligns to 4 or 2.
 
-The model is ARMv8-A's AArch32 at EL0, the 32-bit program of a Switch's
-Cortex-A57: unaligned word and halfword accesses are allowed (SCTLR.A 0),
-data is little-endian (CPSR.E 0), integer division by zero gives 0, and a
-BX to an A32 address with bit 1 set keeps the bit (the
-`Unpredictable_A32FORCEALIGNPC` choice false), so the next fetch raises
-`:alignment`.
+Both models (below) run EL0 with unaligned word and halfword accesses
+allowed (SCTLR.A 0), data little-endian (CPSR.E 0), integer division by
+zero giving 0 where there is a divide, and a BX to an A32 address with bit
+1 set keeping the bit (the `Unpredictable_A32FORCEALIGNPC` choice false),
+so the next fetch raises `:alignment`.
+
+## The models
+
+`XSPE_A32_MODEL` chooses the CPU model at configure time, as
+`XSPE_PPC_MODEL` does (src/isa/a32/files.cmake loads `model/<name>.lisp`,
+a `defmodel` of the ISAs `a32`, `t32` and `t16` together): `a57`, the
+Switch's Cortex-A57 (ARMv8.0-A's AArch32, the default), or `a9`, the PS
+Vita's Cortex-A9 MPCore (ARMv7-A). An encoding the model lacks is not
+defined (`(:feature ...)` on its `defa32`), so it decodes as no
+instruction and raises `:illegal`; a body that differs reads the model
+with `feature-case`. Nothing is decided at run time.
+
+| Feature | a57 | a9 | What |
+|---|---|---|---|
+| `:armv8` | yes | no | LDA, STL, LDAEX, STLEX and their B, H, D forms; VSEL, VRINT*, VCVTA/N/P/M, VMAXNM, VMINNM; VCVTB/VCVTT between f16 and f64; the FPSCR's Len and Stride RES0 (a9: kept, a nonzero one makes the VFP's data processing UNDEFINED) |
+| `:vfpv4` | yes | no | VFMA, VFMS, VFNMA, VFNMS (VFP and Advanced SIMD) |
+| `:idiv` | yes | no | SDIV, UDIV in A32 and T32: the Cortex-A9 has no hardware divide [A9TRM] |
+| `:crc32` | yes | no | CRC32, CRC32C |
+| `:crypto` | yes | no | AES, SHA1, SHA256, VMULL.P64 |
+| `:generic-timer` | yes | no | CNTFRQ (MRC), CNTPCT, CNTVCT (MRRC) at EL0; the Cortex-A9 has no generic timer [A9TRM] |
+| SEVL | a hint | a NOP | ARMv7 executes an unallocated hint as a NOP; neither does anything here |
+
+The tests pin the model they were written for (`a32_a9` the a9).
 
 ## The condition and the IT block
 
@@ -129,9 +155,7 @@ qemu-arm (nor qemu-aarch64, which A64's tests also lack).
 
 | Need | Why |
 |---|---|
-| the exclusive monitor | LDREX, STREX, CLREX (A64's gap too) |
-| memory order | DMB, DSB, ISB, the acquire and release forms |
-| the FP and Advanced SIMD state | the V* instructions, FPSCR, VMRS and VMSR |
-| the coprocessor registers of EL0 | MRC p15's TPIDRURO and TPIDRURW, the generic timer's CNTVCT (MRRC) |
+| the FP and Advanced SIMD semantics | the V* instructions, FPSCR, VMRS and VMSR (the state is there) |
+| memory order for host threads | DMB, DSB, the acquire and release forms order nothing on the interpreter's one thread; the exclusives compare with plain accesses (A64's gap too) |
 | a big-endian data mode | SETEND, CPSR.E: `defmem`'s order is a constant |
 | hints with a meaning | YIELD, WFE, WFI, SEV, SEVL do nothing here; a machine gives them one |

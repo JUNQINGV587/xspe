@@ -1,0 +1,63 @@
+ldrex r0, [r1]: r0                           0000000011223344
+  the monitor armed                          0000000000000001
+strex r2, r3, [r1]: r2 = 0, stored           0000000000000000
+  the word                                   00000000AABBCCDD
+  the monitor cleared                        0000000000000000
+strex r2, r3, [r1] unarmed: r2 = 1           0000000000000001
+  the word kept                              00000000AABBCCDD
+ldrexb r4, [r1]: r4                          00000000000000DD
+strexb r2, r3, [r1]: r2 = 0                  0000000000000000
+  the byte                                   00000000AABBCC55
+ldrexh r4, [r1]: r4                          000000000000CC55
+clrex; strexh r2, r3, [r1]: r2 = 1           0000000000000001
+  the word kept                              00000000AABBCC55
+ldrex, a store by another, strex: r2 = 1     0000000000000001
+  the other's word kept                      0000000099999999
+ldrex; strexb r2, r3, [r1]: r2 = 0           0000000000000000
+  the byte                                   0000000099999955
+ldrexb; strex r2, r3, [r1]: r2 = 1           0000000000000001
+ldrexh r4, [r1] at 0x2001: alignment         0000000000000005
+ldrexd r4, r5, [r1]: r4                      0000000011111111
+  r5                                         0000000022222222
+strexd r2, r6, r7, [r1]: r2 = 0              0000000000000000
+  the low word                               0000000033333333
+  the high word                              0000000044444444
+ldrexd r4, r5, [r1] at 0x2004: alignment     0000000000000005
+ldrexd with Rt 5: unpredictable              0000000000000002
+strex r1, r3, [r1]: unpredictable            0000000000000002
+ldrexne r0, [r1], Z: the monitor stays clear 0000000000000000
+lda r0, [r1]: r0                             000000005A5A5A5A
+stl r3, [r1]: the word                       000000000BADF00D
+ldaex; stlex r2, r3, [r1]: r2 = 0            0000000000000000
+  the word                                   00000000FEEDFACE
+lda r0, [r1] at 0x2002: alignment            0000000000000005
+dmb ish: the pc                              0000000000001004
+dsb sy: the pc                               0000000000001004
+isb sy: the pc                               0000000000001004
+mrc p15, 0, r0, c13, c0, 3: TPIDRURO         00000000CAFE0000
+mcr p15, 0, r1, c13, c0, 2: TPIDRURW         0000000012345678
+mrc p15, 0, r0, c13, c0, 2: r0               0000000012345678
+mcr p15, 0, r1, c13, c0, 3: undefined        0000000000000001
+  TPIDRURO kept                              00000000CAFE0000
+mcr p15, 0, r0, c7, c10, 5: CP15DMB          0000000000000000
+mrc p15, 0, r0, c1, c0, 0: undefined         0000000000000001
+mrc p15, 0, r0, c14, c0, 0: CNTFRQ           000000000124F800
+mrrc p15, 1, r0, r1, c14: CNTVCT low         0000000000000001
+  high                                       0000000000000000
+ldrex r0, [r1, #8]: r0                       0000000076543210
+strex r2, r3, [r1, #8]: r2 = 0               0000000000000000
+  the word                                   0000000001234567
+ldrexd r4, r5, [r1]: r4                      00000000A0A0A0A0
+  r5                                         00000000B0B0B0B0
+strexd r2, r6, r7, [r1]: r2 = 0              0000000000000000
+  the high word                              0000000044444444
+ldrexh; clrex; strexh r2, r3, [r1]: r2 = 1   0000000000000001
+dmb ish: the pc                              0000000000001004
+isb sy: the pc                               0000000000001004
+mrc p15, 0, r0, c13, c0, 3: TPIDRURO         00000000CAFE0000
+stl r3, [r1]; lda r0, [r1]: r0               0000000001234567
+477 A32 encodings, 251 with semantics
+462 T32 encodings, 236 with semantics
+81 T16 encodings, 81 with semantics
+PASS
+[exit 0]

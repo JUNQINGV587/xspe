@@ -130,6 +130,8 @@
 (defa32 smmla-a1 (unless-pc (rd rn rm) (smmla-op rd rn rm ra r)))
 (defa32 smmls-a1 (unless-pc (rd rn rm ra) (smmla-op rd rn rm ra r :sub t)))
 (defa32 smmul-a1 (unless-pc (rd rn rm) (smmla-op rd rn rm nil r)))
-;; the Ra field must be 1111
-(defa32 sdiv-a1 (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (sdiv-op rd rn rm)))
-(defa32 udiv-a1 (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (udiv-op rd rn rm)))
+;; the Ra field must be 1111; the hardware divide is a feature of the model (the Cortex-A9 has none)
+(defa32 sdiv-a1 (:feature :idiv)
+  (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (sdiv-op rd rn rm)))
+(defa32 udiv-a1 (:feature :idiv)
+  (if (or (= rd 15) (= rn 15) (= rm 15) (/= ra 15)) (raise :unpredictable) (udiv-op rd rn rm)))

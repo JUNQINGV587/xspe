@@ -15,6 +15,8 @@
 ;;;; forms exist) or :cost (a cost model, cost.lisp, registers itself so).
 ;;;; Every model file loaded is a model of the build: the MIPS models
 ;;;; coexist, each its own ISA; PowerPC's build loads one, under the ISA PPU.
+;;;; :isa may list several ISAs that share one state and one model (AArch32's
+;;;; A32, T32 and T16: (defmodel a9 :family a32 :isa (a32 t32 t16) ...)).
 ;;;;
 ;;;; In a body, with the ISA in scope (isa.lisp, WITH-ISA), these are
 ;;;; resolved for the ISA's model when they expand:
@@ -58,7 +60,9 @@
       (setq *models* (cons (cons name props)
                            (remove name *models* :key #'car :test #'same-name-p)))
       (when (member (getf props :role) '(:cpu :host))
-        (setf (gethash (getf props :isa) *isa-models*) name))
+        (let ((isas (getf props :isa)))
+          (dolist (isa (if (listp isas) isas (list isas)))
+            (setf (gethash isa *isa-models*) name))))
       name))
 
   (defun find-model (name &optional (errorp t))

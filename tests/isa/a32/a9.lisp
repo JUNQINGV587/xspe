@@ -1,0 +1,43 @@
+;; The a9 model (src/isa/a32/model/a9.lisp): what the Cortex-A9's ARMv7-A
+;; does not have is UNDEFINED, decoding as no instruction (the words
+;; llvm-mc gave with --triple=armv8a, as the program would hold them), and
+;; what it has runs as on the a57; tdefs.lisp says how the cases are made.
+(in-package :isa.a32)
+
+;;; ---- the integer set and CP15
+(setr 1 7) (setr 2 2) (setr 0 #x55)
+;; sdiv r0, r1, r2: no hardware divide
+(run #xE710F211 nil)
+(want "sdiv r0, r1, r2: undefined" (exc) +exc-illegal+)
+(want "  r0 kept" (rr 0) #x55)
+;; udiv r0, r1, r2 (T32)
+(run-t '(#xFBB1 #xF0F2) nil)
+(want "udiv r0, r1, r2 (T32): undefined" (exc) +exc-illegal+)
+;; sevl: ARMv7's unallocated hint, a NOP
+(run #xE320F005 'sevl-a1)
+(want "sevl: a NOP" (exc) 0)
+;; lda r0, [r1] (ARMv8)
+(setr 1 #x2000)
+(run #xE1910C9F nil)
+(want "lda r0, [r1]: undefined" (exc) +exc-illegal+)
+;; ldaex r0, [r1] (ARMv8)
+(run #xE1910E9F nil)
+(want "ldaex r0, [r1]: undefined" (exc) +exc-illegal+)
+;; ldrex r0, [r1]; strex r2, r3, [r1]: ARMv7's
+(wmem #x2000 7) (setr 3 9)
+(run #xE1910F9F 'ldrex-a1)
+(run #xE1812F93 'strex-a1)
+(want "ldrex; strex r2, r3, [r1]: r2 = 0" (rr 2) 0)
+(want "  the word" (rmem #x2000) 9)
+;; mrc p15, 0, r0, c14, c0, 0: CNTFRQ, no generic timer
+(run #xEE1E0F10 'mrc-a1)
+(want "mrc p15, 0, r0, c14, c0, 0: undefined" (exc) +exc-illegal+)
+;; mrrc p15, 1, r0, r1, c14: CNTVCT
+(run #xEC510F1E 'mrrc-a1)
+(want "mrrc p15, 1, r0, r1, c14: undefined" (exc) +exc-illegal+)
+;; mrc p15, 0, r0, c13, c0, 3: TPIDRURO, as on the a57
+(setf (arm-tpidruro *cpu*) #x81000000)
+(run #xEE1D0F70 'mrc-a1)
+(want "mrc p15, 0, r0, c13, c0, 3: TPIDRURO" (rr 0) #x81000000)
+
+(finish)

@@ -314,6 +314,47 @@ they belong to.
   architecture*, DDI 0487 K.a: TPIDRURO (CP15 c13, c0, 3), the user
   read-only thread ID register the Vita's kernel points at a thread's TLS.
 
+### AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9)
+
+- **[INSTRS32]** sail-arm's AArch32 instructions,
+  `arm-v9.4-a/src/instrs32.sail` at [SAILARM]'s commit
+  `5416ef6b43e9527c38dc71fb752259c1d01a47e1` (copyright Arm Limited and its
+  authors, BSD-3-Clause-Clear). The decode clauses `tools/sailscaf --arm32`
+  makes src/isa/a32/gen/enc.lisp from (1020 encodings: the roots of
+  `tools/sailscaf/a32.roots`), and the decode and execute functions the
+  semantics are written from, which gen/stubs.lisp quotes.
+- **[ARMARM7]** Arm Limited. *ARM Architecture Reference Manual, ARMv7-A
+  and ARMv7-R edition*, ARM DDI 0406C.d, 2018.
+  https://developer.arm.com/documentation/ddi0406/cd/. The ARMv7-A the a9
+  model is (src/isa/a32/model/a9.lisp): PL0's CP15 registers (B4.1), the
+  VFPv3 and Advanced SIMD pseudocode where ARMv8 changed it (FPRecipStep,
+  FPRSqrtStep not fused: A2.7.6; the FPSCR's Len and Stride: A2.7.4), the
+  exclusive monitors (A3.4).
+- **[ARMARM-A]** Arm Limited. *Arm Architecture Reference Manual for
+  A-profile architecture*, ARM DDI 0487 (the AArch32 chapters, G and
+  J1; [INSTRS32] is its Armv9.4-A pseudocode in Sail).
+  https://developer.arm.com/documentation/ddi0487/. The a57 model's ARMv8.0
+  AArch32 (src/isa/a32/model/a57.lisp).
+- **[A9TRM]** Arm Limited. *Cortex-A9 Technical Reference Manual*, revision
+  r4p1, ARM DDI 0388I, 2012.
+  https://developer.arm.com/documentation/ddi0388/i/. The Cortex-A9's
+  implementation choices: no generic timer, no hardware divide, the CP15
+  registers PL0 reaches.
+- **[A9FPU]** Arm Limited. *Cortex-A9 Floating-Point Unit Technical
+  Reference Manual*, revision r4p1, ARM DDI 0408I, 2012.
+  https://developer.arm.com/documentation/ddi0408/i/. VFPv3-D32 with the
+  half-precision conversions; no trapped FP exceptions (the FPSCR's enables
+  RAZ/WI); the short vectors not supported.
+- **[A9NEON]** Arm Limited. *Cortex-A9 NEON Media Processing Engine
+  Technical Reference Manual*, revision r4p1, ARM DDI 0409I, 2012.
+  https://developer.arm.com/documentation/ddi0409/i/. The Advanced SIMD
+  the a9 model has, with its half-precision conversions.
+- **[A57TRM]** Arm Limited. *Cortex-A57 MPCore Processor Technical Reference
+  Manual*, revision r1p3, ARM DDI 0488H, 2016.
+  https://developer.arm.com/documentation/ddi0488/h/. The a57 model: the
+  optional features it has (CRC32, the Cryptographic Extension), no trapped
+  FP exceptions.
+
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 
 - **[RDNA2ISA]** Advanced Micro Devices. *"RDNA 2" Instruction Set

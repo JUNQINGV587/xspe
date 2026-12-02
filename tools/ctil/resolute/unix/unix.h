@@ -27,6 +27,10 @@ uint64_t CTIL_N(host_timebase)(void);
  * Switch's 19.2 MHz */
 uint64_t CTIL_N(host_a64_counter)(void);
 
+/* the AArch32 counter, CNTVCT and CNTPCT of the a57 model (src/isa/a32/sync.lisp): the
+ * A64 counter's */
+uint64_t CTIL_N(host_a32_counter)(void);
+
 /* file loading (src/lib/hosts.lisp): host files read into guest memory, the
  * command line; the PS3 loader's (src/sys/ps3/loader/hosts.lisp): the
  * user's disc key and NPDRM licenses */

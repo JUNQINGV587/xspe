@@ -2,8 +2,20 @@
 # AArch32's A32, T32 and T16 at EL0 (docs/a32-from-sail.md, src/isa/a32/README.md): the encodings from
 # sail-arm's instrs32.sail (gen/, tools/sailscaf --arm32), the semantics by hand, and the guest role (exec).
 # gen/stubs.lisp is not loaded: it is the scaffold the semantics are copied from.
+#
+# XSPE_A32_MODEL: the CPU model the build loads (model/<name>.lisp, a core defmodel of the ISAs a32, t32, t16):
+# a57 (the Switch's Cortex-A57, ARMv8-A's AArch32, the default) or a9 (the PS Vita's Cortex-A9, ARMv7-A); a
+# machine sets its default before this (docs/design.md, "CPU models").
+file(GLOB xspe_a32_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
+list(TRANSFORM xspe_a32_models REPLACE "\\.lisp$" "")
+set(XSPE_A32_MODEL a57 CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp (a57, a9)")
+set_property(CACHE XSPE_A32_MODEL PROPERTY STRINGS ${xspe_a32_models})
+if(NOT XSPE_A32_MODEL IN_LIST xspe_a32_models)
+    message(FATAL_ERROR "XSPE_A32_MODEL=${XSPE_A32_MODEL}: no such model (${xspe_a32_models})")
+endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_A32_MODEL}.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/enc.lisp
@@ -20,5 +32,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/thumb-media.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thumb-ldst.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thumb-branch.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sync.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
 )

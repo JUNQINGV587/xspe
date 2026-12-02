@@ -1,0 +1,16 @@
+sdiv r0, r1, r2: undefined                   0000000000000001
+  r0 kept                                    0000000000000055
+udiv r0, r1, r2 (T32): undefined             0000000000000001
+sevl: a NOP                                  0000000000000000
+lda r0, [r1]: undefined                      0000000000000001
+ldaex r0, [r1]: undefined                    0000000000000001
+ldrex; strex r2, r3, [r1]: r2 = 0            0000000000000000
+  the word                                   0000000000000009
+mrc p15, 0, r0, c14, c0, 0: undefined        0000000000000001
+mrrc p15, 1, r0, r1, c14: undefined          0000000000000001
+mrc p15, 0, r0, c13, c0, 3: TPIDRURO         0000000081000000
+477 A32 encodings, 235 with semantics
+462 T32 encodings, 220 with semantics
+81 T16 encodings, 81 with semantics
+PASS
+[exit 0]

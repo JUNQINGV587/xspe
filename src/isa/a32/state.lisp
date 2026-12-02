@@ -9,7 +9,9 @@
 ;;;; R_read), and an ALU write of the pc interworks in A32 only.
 ;;;;
 ;;;; The registers R0-R14 (user mode: no bank is ever selected, as
-;;;; ScarletNX's arm.sail has it), the pc and the CPSR. R15 is the pc place
+;;;; ScarletNX's arm.sail has it), the pc, the CPSR, the FP and Advanced
+;;;; SIMD registers D0-D31 with the FPSCR, the EL0 thread registers of CP15
+;;;; and the exclusive monitor. R15 is the pc place
 ;;;; (DEFCONTROL), never the file's slot 15: R reads it, the *-WRITE-PC
 ;;;; forms write it. The CPSR is one flags register with its fields at their
 ;;;; architectural places (Arm ARM G1.9.3): N Z C V Q, GE, the IT bits
@@ -18,8 +20,21 @@
 ;;;; Cortex-A57): unaligned word and halfword accesses are allowed
 ;;;; (SCTLR.A = 0), data is little-endian (CPSR.E = 0, SETEND is not
 ;;;; described), and an UNPREDICTABLE encoding raises :unpredictable, which
-;;;; a machine delivers as it chooses. The FP and Advanced SIMD registers,
-;;;; FPSCR, TPIDRURO and the exclusive monitor are not described yet.
+;;;; a machine delivers as it chooses. What the Cortex-A9 (the a9 model)
+;;;; does otherwise is its model's (model/a9.lisp).
+;;;;
+;;;; The FP and Advanced SIMD registers are one file of 32 doublewords, D0-D31
+;;;; (VFPv3-D32, VFPv4-D32: Arm ARM A2.6.1): S0-S31 are the halves of D0-D15
+;;;; (S2n the low one of Dn), Q0-Q15 the pairs of D0-D31 (Qn is D2n+1:D2n).
+;;;; The FPSCR is a flags register: N Z C V (VCMP, read by VMRS APSR_nzcv),
+;;;; QC (the Advanced SIMD saturation), AHP DN FZ RMode, Stride and Len, and
+;;;; the cumulative exception flags IDC IXC UFC OFC DZC IOC; the trap enables
+;;;; are RAZ/WI (neither core traps an FP exception: [A9FPU], [A57TRM]).
+;;;; TPIDRURW and TPIDRURO are CP15's thread registers at EL0 (c13, 0, c0, 2
+;;;; and 3); a machine sets TPIDRURO, which EL0 only reads. The exclusive
+;;;; monitor is A64's (src/isa/a64/state.lisp): value based, one per state; a
+;;;; machine that switches threads on a state clears it (ARM-CLEAR-EXCLUSIVE),
+;;;; as an exception return does on the hardware.
 
 (in-package :isa.a32)
 
@@ -36,7 +51,17 @@
   (cpsr #x10 :type (unsigned-byte 32))              ; user mode, A32, IT 0
   (pc 0 :type (unsigned-byte 32))
   (npc 0 :type (unsigned-byte 32))
-  (exc 0 :type (unsigned-byte 8)))
+  (exc 0 :type (unsigned-byte 8))
+  (d (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))   ; D0-D31
+  (fpscr 0 :type (unsigned-byte 32))
+  (tpidrurw 0 :type (unsigned-byte 32))
+  (tpidruro 0 :type (unsigned-byte 32))
+  ;; the exclusive monitor: armed, its address, log2 of the bytes, the value read
+  (excl-on 0 :type (unsigned-byte 1))
+  (excl-addr 0 :type (unsigned-byte 32))
+  (excl-size 0 :type (unsigned-byte 8))
+  (excl-value 0 :type (unsigned-byte 64)))
 
 (defconstant +exc-none+ 0)
 (defconstant +exc-illegal+ 1)
@@ -49,7 +74,13 @@
   (gpr :count 16 :width 32 :role :gpr :slot arm-r)
   (cpsr :width 32 :role :flags :slot arm-cpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (q 27) (it-lo 25 2) (ge 16 4) (it-hi 10 6)
-                 (e 9) (thumb 5) (m 0 5))))
+                 (e 9) (thumb 5) (m 0 5)))
+  (d :count 32 :width 64 :slot arm-d)
+  (fpscr :width 32 :role :flags :slot arm-fpscr
+         :fields ((n 31) (z 30) (c 29) (v 28) (qc 27) (ahp 26) (dn 25) (fz 24) (rmode 22 2)
+                  (stride 20 2) (len 16 3) (idc 7) (ixc 4) (ufc 3) (ofc 2) (dzc 1) (ioc 0)))
+  (tpidrurw :width 32 :slot arm-tpidrurw)
+  (tpidruro :width 32 :slot arm-tpidruro))
 
 ;; :unpredictable is AArch32's own kind: an encoding the Arm ARM calls
 ;; UNPREDICTABLE (the Sail's Error_Unpredictable) does nothing here and
@@ -154,3 +185,31 @@
 ;; N and Z alone (MUL, MLA ...: C and V kept, Arm ARM ARMv6 and later)
 (defmacro set-nz (r)
   `(set-reg-fields cpsr n (bit-at ,r 31) z (b2i (= ,r 0))))
+
+;;; ---- the FP and Advanced SIMD registers (Arm ARM A2.6.1; the Sail's S, D, Q) ---------
+
+;; D[n], D[n] = v
+(defmacro dreg (n) `(reg d ,n))
+(defmacro set-dreg (n v) `(set-reg d ,n ,v))
+;; S[n]: the low (n even) or high (n odd) word of D[n >> 1]
+(defmacro sreg (n)
+  (let ((g (gensym "N")))
+    `(let ((,g ,n)) (bit-field (reg d (ash ,g -1)) (* 32 (logand ,g 1)) 32))))
+(defmacro set-sreg (n v)
+  (let ((g (gensym "N")) (x (gensym "V")))
+    `(let ((,g ,n) (,x ,v))
+       (set-reg d (ash ,g -1) (dpb ,x (byte 32 (* 32 (logand ,g 1))) (reg d (ash ,g -1)))))))
+
+;; the FPSCR bits a VMSR writes: N Z C V QC AHP DN FZ RMode, the cumulative
+;; flags; Stride and Len where the model has the short vectors' fields
+;; (ARMv7: a nonzero length makes the VFP's data processing UNDEFINED), RES0
+;; in ARMv8 (Arm ARM G8.2.73)
+(defmacro fpscr-write-mask () `(feature-case (:armv8 #xFFC0009F) (t #xFFF7009F)))
+
+;;; ---- the exclusive monitor ------------------------------------------------------------
+
+;; a machine's thread switch on a state, as an exception return on the
+;; hardware (Arm ARM A3.4.4): the next store-exclusive fails
+(defun arm-clear-exclusive (cpu)
+  (declare (type arm cpu))
+  (setf (arm-excl-on cpu) 0))
