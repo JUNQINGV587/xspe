@@ -193,7 +193,7 @@
 ;; integers (wrapped), F 1 f32: VMLA's product rounded
 (defmacro neon-by-scalar (mla)
   `(if (or (= size 0) (= size 3) (and (= f 1) (= size 1)) (q-odd-p vd vn))
-       (raise :illegal)
+       (if (= size 3) (size3-vext) (raise :illegal))
        (let ((dd (dn-of vd d)) (nn (dn-of vn n)) (c (fp-std)))
          (neon-sized (1 2)
            (let ((s (if (= esize 16)

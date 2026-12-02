@@ -328,6 +328,16 @@
 (setd 4 #x1716151413121110) (setd 5 #x1F1E1D1C1B1A1918)
 (run-t '(#xEFB2 #x0D44) :any)
 (want "vext.8 q0, q1, q2, #13 (T32): d1" (dd 1) #x1C1B1A1918171615)
+;; vext.64 q7, q14, q14, #1: imm4 1000 with N 1 and bit 6 1 is also VMUL by
+;; scalar's pattern (F 0, size 11), which the decoder takes: its size 11 runs
+;; VEXT, in both sets
+(setq2 14 #x1111111111111111 #x2222222222222222)
+(run-t '(#xEFBC #xE8EC) 'vmul-s-t1)
+(want "vext.64 q7, q14, q14, #1 (T32): d14" (dd 14) #x1111111111111111)
+(want "  d15" (dd 15) #x2222222222222222)
+(setq2 7 0 0)
+(run #xF2BCE8EC 'vmul-s-a1)
+(want "vext.64 q7, q14, q14, #1: d14" (dd 14) #x1111111111111111)
 (run-t '(#xFF82 #x0E35) 'vmov-i-t5)
 (want "vmov.i64 d0, #0xff00ff0000ff00ff (T32)" (dd 0) #xFF00FF0000FF00FF)
 
