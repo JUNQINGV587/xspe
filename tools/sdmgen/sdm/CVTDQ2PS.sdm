@@ -1,8 +1,11 @@
 # CVTDQ2PS—Convert Packed Doubleword Integers to Packed Single Precision Floating-Point -- override
 # S-8: this page's table has an Opcode/Instruction column of two lines and one '64/32 bit Mode Support' column, which
-# the extraction reads as the opcode alone: the legacy form's row as the other pages have it.
+# the extraction reads as the opcode alone: the legacy form's row as the other pages have it, and the VEX rows (L-57:
+# they were lost with it).
 @opcodes
 NP 0F 5B /r | CVTDQ2PS xmm1, xmm2/m128 | A | Valid | Valid | SSE2 | Convert four packed signed doubleword integers from xmm2/m128 to four packed single precision floating-point values in xmm1.
+VEX.128.0F.WIG 5B /r | VCVTDQ2PS xmm1, xmm2/m128 | A | Valid | Valid | AVX | Convert four packed signed doubleword integers from xmm2/mem to four packed single precision floating-point values in xmm1.
+VEX.256.0F.WIG 5B /r | VCVTDQ2PS ymm1, ymm2/m256 | A | Valid | Valid | AVX | Convert eight packed signed doubleword integers from ymm2/mem to eight packed single precision floating-point values in ymm1.
 # L-16: VEX versions' slices closed by a parenthesis, 'Convert_...(SRC[127:96)' (and CVTDQ2PS's 'SRC[127z:96)'):
 # 'SRC[127:96])'.
 @operation

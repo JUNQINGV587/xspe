@@ -898,7 +898,17 @@ static V slice(Cx* c, unsigned base, unsigned hi_x, unsigned lo_x, int index) {
     return vnone();
 }
 
+/* 'DEST[FPUControlWord]' (FLDENV, FNSTENV): a field of the environment's image in memory, whose layout is a figure
+   of Volume 1 (8-9 to 8-12): not read (guest.lisp writes those forms) */
+static int env_field(Cx* c, unsigned x) {
+    const XNode* n = &c->code->nodes[x];
+    if (!x || n->kind != X_INDEX) return 0;
+    n = &c->code->nodes[n->b];
+    return n->kind == X_NAME && (fpu_word(n->text) >= 0 || fpu_pointer(n->text));
+}
+
 static V eval(Cx* c, unsigned x) {
+    if (env_field(c, x)) return unreadable(c, "a field of the x87 environment image"), vnone();
     if (x && c->code->nodes[x].kind == X_INDEX && c->code->nodes[c->code->nodes[x].a].kind == X_NAME) {
         char bn[48];
         int ew = element_of(c->code->nodes[c->code->nodes[x].a].text, bn, sizeof bn);
@@ -1261,6 +1271,7 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
     const XNode* n = &c->code->nodes[t];
     int k, w, lo;
     memset(st, 0, sizeof *st);
+    if (env_field(c, t)) return unreadable(c, "a field of the x87 environment image"), 0;
     if (n->kind == X_NAME) {
         Local* l = local(c, n->text);
         if (!l) {

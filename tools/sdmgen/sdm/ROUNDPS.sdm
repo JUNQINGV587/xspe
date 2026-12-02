@@ -1,7 +1,10 @@
 # ROUNDPS—Round Packed Single Precision Floating-Point Values -- override
-# S-8: '66 0F 3A 08 /r ib' broken across the table's columns ('66 0F 3A 08 | /r ib ROUNDPS ...'): the opcode whole.
+# S-8: '66 0F 3A 08 /r ib' broken across the table's columns ('66 0F 3A 08 | /r ib ROUNDPS ...'): the opcode whole;
+# L-57: the VEX rows lost with it.
 @opcodes
 66 0F 3A 08 /r ib | ROUNDPS xmm1, xmm2/m128, imm8 | RMI | Valid | Valid | SSE4_1 | Round packed single precision floating-point values in xmm2/m128 and place the result in xmm1.
+VEX.128.66.0F3A.WIG 08 /r ib | VROUNDPS xmm1, xmm2/m128, imm8 | RMI | Valid | Valid | AVX | Round packed single precision floating-point values in xmm2/m128 and place the result in xmm1.
+VEX.256.66.0F3A.WIG 08 /r ib | VROUNDPS ymm1, ymm2/m256, imm8 | RMI | Valid | Valid | AVX | Round packed single precision floating-point values in ymm2/m256 and place the result in ymm1.
 # L-18: 'RoundToInteger(SRC[95:64]], ROUND_CONTROL)', a doubled bracket: one; 'ROUNDPS(128-bit Legacy SSE
 # Version)', no space before the parenthesis. That section last: the page's rows are the legacy one only (S-8), so
 # 'VROUNDPS (VEX.128 Encoded Version)' is no header to end it.

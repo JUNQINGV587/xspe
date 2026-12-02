@@ -138,7 +138,10 @@ or from a GPR, a store. A form with no class costs ucas's `:libm` estimate.
   exception is raised). The pointers and opcode FNINIT clears
   (`FPUDataPointer`, ...) are not kept: they read 0. The `9B`-prefixed waiting
   forms (FSTCW, FINIT...) are two instructions, FWAIT and the no-wait form, and
-  decode so. The register stack (`ST(i)`, `TOP`) is not modelled yet.
+  decode so. FNSTENV, FLDENV, FNSAVE, FRSTOR are written in `guest.lisp`
+  from Vol. 1's Figure 8-9 (their Operations name the image's fields,
+  `DEST[FPUControlWord]`, which the figure lays out). The register stack
+  (`ST(i)`, `TOP`) is not modelled yet.
 * **Signedness**: the SDM's notation has no types. Saturation functions say
   theirs; IMUL's and SAR's comments say theirs (E-9, S-5); a page whose lanes
   are signed integers says so with `@signed` in its override (L-5).
@@ -244,6 +247,7 @@ L-*n* found here.
 | L-54 | PACKUSDW | each lane as C's conditional operator over untyped bits, `(DEST[31:0] < 0) ? 0 : DEST[15:0]` | a signed dword saturated to an unsigned word, per form | `PACKUSDW.sdm` |
 | L-55 | BLENDPD, BLENDPS, BLENDVPD, BLENDVPS | `ELSE DEST [63:0] := SRC[63:0] FI`: a statement and FI on one line, no semicolon | the statement ended there | `code.c` |
 | L-56 | PMOVZX | VPMOVZXDQ xmm's `VEX.128.66.0F 38.WIG 35 /r`: a space in the map | `0F38` | `forms.c`, `PMOVZX.sdm` |
+| L-57 | CVTDQ2PS, ROUNDPS | (pdftotext) the VEX rows lost with the legacy one (S-8) | VCVTDQ2PS, VROUNDPS xmm and ymm rows | `CVTDQ2PS.sdm`, `ROUNDPS.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or

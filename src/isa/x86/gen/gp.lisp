@@ -2317,6 +2317,11 @@
   (:asm "FLDCW m2byte") (:page "FLDCW") (:opsize 32)
   (setq fcw dest))
 
+(defx86 fldenv.m14/28byte "D9 /4"
+  ((dest :rm mem 64 :rw :mem 8))
+  (:asm "FLDENV m14/28byte") (:page "FLDENV") (:opsize 32)
+  (:unread "a field of the x87 environment image"))
+
 (defx86 fmulp "DE C9"
   ()
   (:asm "FMULP") (:page "FMUL/FMULP/FIMUL") (:opsize 32)
@@ -2352,6 +2357,16 @@
   (:asm "FRNDINT") (:page "FRNDINT") (:opsize 32)
   (:unread "the function ST"))
 
+(defx86 frstor.m94/108byte "DD /4"
+  ((dest :rm mem 64 :rw :mem 8))
+  (:asm "FRSTOR m94/108byte") (:page "FRSTOR") (:opsize 32)
+  (:unread "a field of the x87 environment image"))
+
+(defx86 fnsave.m94/108byte "DD /6"
+  ((dest :rm mem 64 :rw :mem 8))
+  (:asm "FNSAVE m94/108byte") (:page "FSAVE/FNSAVE") (:opsize 32)
+  (:unread "a field of the x87 environment image"))
+
 (defx86 fscale "D9 FD"
   ()
   (:asm "FSCALE") (:page "FSCALE") (:opsize 32)
@@ -2376,6 +2391,11 @@
   ((dest :rm mem 16 :rw :mem 16))
   (:asm "FNSTCW m2byte") (:page "FSTCW/FNSTCW") (:opsize 32)
   (setq dest fcw))
+
+(defx86 fnstenv.m14/28byte "D9 /6"
+  ((dest :rm mem 64 :rw :mem 8))
+  (:asm "FNSTENV m14/28byte") (:page "FSTENV/FNSTENV") (:opsize 32)
+  (:unread "a field of the x87 environment image"))
 
 (defx86 fnstsw.m2byte "DD /7"
   ((dest :rm mem 16 :rw :mem 16))
@@ -8032,4 +8052,4 @@
   (:asm "PREFETCHWT1 m8") (:page "PREFETCHWT1") (:opsize 32) (:cpuid :prefetchwt1)
   (:unread "a statement: PREFETCH ( mem , Level , State ) Prefetches a byte memory location pointed by ' mem ' into the cache level specified by ' Level '"))
 
-;;; 872 forms: 698 with semantics, 174 unread
+;;; 876 forms: 698 with semantics, 178 unread

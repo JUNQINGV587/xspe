@@ -261,6 +261,8 @@ static int operand(Form* f, const char* s, Opnd* o, const char** why) {
     }
     /* the x87 control and status words' memory operand (FLDCW, FSTCW, FSTSW) */
     if (!strcmp(s, "m2byte")) return o->cls = CL_MEM, o->width = 16, o->mem = 16, 1;
+    /* the x87 environment and state images (FLDENV, FNSTENV, FRSTOR, FNSAVE): memory at an address, as 'm' */
+    if (!strcmp(s, "m14/28byte") || !strcmp(s, "m94/108byte")) return o->cls = CL_MEM, o->width = 64, o->mem = 8, 1;
     if (starts(s, "vm")) return *why = "a vector of indices (VSIB) is not modelled", 0;
     if (starts(s, "moffs")) return *why = "a memory offset operand is not modelled", 0;
     /* a segment register (ModRM.reg): defx86's sreg class, what 64-bit mode makes of it (Vol. 3A, 3.4.4) */

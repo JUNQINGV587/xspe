@@ -634,6 +634,16 @@
   (setq dest (dpb (x86-fp-from-int :f64 ((sext 32 (bit-field src 64 32)))) (byte 64 128) dest))
   (setq dest (dpb (x86-fp-from-int :f64 ((sext 32 (bit-field src 96 32)))) (byte 64 192) dest)))
 
+(defx86 vcvtdq2ps.xmm.xmm/m128 "VEX.128.0F.WIG 5B /r"
+  ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
+  (:asm "VCVTDQ2PS xmm1, xmm2/m128") (:page "CVTDQ2PS") (:vlen 128) (:cpuid :avx)
+  (setq dest (vmap 32 (lambda (a) (x86-fp-from-int :f32 ((sext 32 a)))) src)))
+
+(defx86 vcvtdq2ps.ymm.ymm/m256 "VEX.256.0F.WIG 5B /r"
+  ((dest :reg vec 256 :w) (src :rm vec 256 :r :mem 256))
+  (:asm "VCVTDQ2PS ymm1, ymm2/m256") (:page "CVTDQ2PS") (:vlen 256) (:cpuid :avx)
+  (setq dest (x86-vmap256 32 (lambda (a) (x86-fp-from-int :f32 ((sext 32 a)))) src)))
+
 (defx86 vcvtpd2ps.xmm.xmm/m128 "VEX.128.66.0F.WIG 5A /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VCVTPD2PS xmm1, xmm2/m128") (:page "CVTPD2PS") (:vlen 128) (:cpuid :avx)
@@ -4231,6 +4241,16 @@
   (:asm "VROUNDPD ymm1, ymm2/m256, imm8") (:page "ROUNDPD") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 64 (lambda (a) (x86-fp-round :f64 src2 (a))) src1)))
 
+(defx86 vroundps.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG 08 /r ib"
+  ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
+  (:asm "VROUNDPS xmm1, xmm2/m128, imm8") (:page "ROUNDPS") (:vlen 128) (:cpuid :avx)
+  (setq dest (vmap 32 (lambda (a) (x86-fp-round :f32 src2 (a))) src1)))
+
+(defx86 vroundps.ymm.ymm/m256.imm8 "VEX.256.66.0F3A.WIG 08 /r ib"
+  ((dest :reg vec 256 :w) (src1 :rm vec 256 :r :mem 256) (src2 :imm imm 8 :r))
+  (:asm "VROUNDPS ymm1, ymm2/m256, imm8") (:page "ROUNDPS") (:vlen 256) (:cpuid :avx)
+  (setq dest (x86-vmap256 32 (lambda (a) (x86-fp-round :f32 src2 (a))) src1)))
+
 (defx86 vroundsd.xmm.xmm.xmm/m64.imm8 "VEX.LIG.66.0F3A.WIG 0B /r ib"
   ((dest :reg vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :rm vec 128 :r :mem 64) (src3 :imm imm 8 :r))
   (:asm "VROUNDSD xmm1, xmm2, xmm3/m64, imm8") (:page "ROUNDSD") (:vlen 128) (:cpuid :avx)
@@ -6525,4 +6545,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 680 forms: 526 with semantics, 154 unread
+;;; 684 forms: 530 with semantics, 154 unread
