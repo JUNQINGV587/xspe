@@ -20,5 +20,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/dialog.lisp
     ${CMAKE_CURRENT_LIST_DIR}/net.lisp
     ${CMAKE_CURRENT_LIST_DIR}/misc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/module.lisp
     ${CMAKE_CURRENT_LIST_DIR}/resume.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)

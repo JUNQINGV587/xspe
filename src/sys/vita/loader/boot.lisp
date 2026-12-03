@@ -84,6 +84,28 @@
                      (say 0 " can't be loaded (" (dec m) ")"))))))
     nil))
 
+(defun module-load-late (path len)
+  "load the module in the host file named by the LEN bytes at PATH after the start, at the first free
+   slot, and bind it (link-late) -> its index, or a negative FMT-E- code"
+  (declare (type u32 path len))
+  (let ((slot 15))
+    (declare (type u32 slot))
+    (dotimes (k 15)
+      (let ((s (- 14 k)) (free 1))
+        (declare (type u32 s free))
+        (dotimes (m *mod-count*)
+          (let ((b (aref *mod-base* m)))
+            (when (and (>= b (+ +module-base+ (* s +module-slot+))) (< b (+ +module-base+ (* (+ s 1) +module-slot+))))
+              (setq free 0))))
+        (when (= free 1) (setq slot s))))
+    (if (= slot 15)
+        fmt-e-space
+        (let ((m (module-load path len (+ +module-base+ (* slot +module-slot+)))))
+          (when (>= m 0)
+            (module-say (wrap 32 m))
+            (when (/= (link-late (wrap 32 m)) fmt-ok) (setq m fmt-e-format)))
+          m))))
+
 (defun update-guess (app len)
   "with no update given: .../patch/<title ID> beside a game at .../app/<title ID>, when it has an
    eboot.bin -> sets *GAME-PATCH-LEN*"

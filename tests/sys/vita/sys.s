@@ -1,7 +1,7 @@
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @ sys.s - a fixed-address Vita program that calls the HLE's system functions from a table (vita_sys).
 @ Its module_start walks `calls`: each entry is the stub to call (or 1: read the word at r0's value), the four
-@ register arguments (r0 0xFFFFFFFF: the result before), four stack arguments and a label; it prints "vita_sys label result" with sceClibPrintf for each,
+@ register arguments (r0 0xFFFFFFFF: the result of the call before), four stack arguments and a label; it prints "vita_sys label result" with sceClibPrintf for each,
 @ then returns 0, the program's exit status. A fiber's entry (fiber_entry) is the other code. Our own code: no game
 @ content. The expected lines are tests/sys/vita/sys.txt; tests/sys/vita/sys.pad is the pad script the test runs
 @ with. The NIDs are vita-headers' db/360 [VITAHEADERS].
@@ -93,6 +93,10 @@ ents:
         imp s_libctime, 0x0039BE45      @ sceKernelLibcTime
         imp s_camopen, 0xA462F801       @ sceCameraOpen
         imp s_rmdir, 0xE9F91EC8         @ sceIoRmdir
+        imp s_ldstart, 0x2DCC4AFA       @ sceKernelLoadStartModule
+        imp s_stopunld, 0x2415F8A4      @ sceKernelStopUnloadModule
+        .arm
+s_modval:   .word 0, 0, 0       @ TestMod's mod_value (mod.s): unknown until mod.suprx is loaded
         .pushsection .rodata.nids, "a"
 nids_end:
         .popsection
@@ -109,7 +113,7 @@ main_start:
         bne 2f
         ldr r0, [r4, #4]
         ldr r0, [r0]
-        b 3f
+        b 5f
 2:      sub sp, sp, #16
         ldr r0, [r4, #20]
         str r0, [sp]
@@ -129,7 +133,7 @@ main_start:
         blx r5
         add sp, sp, #16
 3:      mov r6, r0
-        mov r2, r0
+5:      mov r2, r0
         ldr r1, [r4, #36]
         ldr r0, =fmt_line
         blx s_printf
@@ -173,6 +177,8 @@ addcont_id: .asciz "ABCDEFGHIJKLMNOP"
 msgtext:    .asciz "sys.s asks"
 ip_text:    .asciz "10.1.2.3"
 path_nodir: .asciz "ux0:data/none"
+path_mod:   .asciz "app0:sce_module/mod.suprx"
+path_vs0:   .asciz "vs0:sys/external/libpgf.suprx"
 sockname:   .asciz "sys.s"
         .align 2
 @ SceNetSockaddrIn: 127.0.0.1:5000, 10.0.0.1:5000
@@ -284,14 +290,26 @@ calls:
         t libc.time, s_libctime, word0
         t camera.open, s_camopen, 0
         t io.rmdir, s_rmdir, path_nodir
+        @ a module of the game's, loaded and started (its status args + 0x40), its export bound, stopped
+        t mod.before, s_modval
+        t mod.loadstart, s_ldstart, path_mod, 8, 0, 0, 0, word1
+        t mod.status, 1, word1
+        t mod.stopunload, s_stopunld, -1, 0, 0, 0, 0, word1
+        t mod.value, s_modval
+        t mod.sysmodule, s_ldstart, path_vs0, 0, 0, 0, 0, word1
         .word 0
 
 name_test:  .asciz "SceTest"
+name_mod:   .asciz "TestMod"
         .align 2
+nids_mod:   .word 0xCCCC0001
+ents_mod:   .word s_modval
 @ the import table: one 0x34-byte entry for every function
 imp_top:
         .short 0x34, 1, 0, (nids_end - nids) / 4, 0, 0
         .word 0, 0x22222222, name_test, 0, nids, ents, 0, 0, 0, 0
+        .short 0x34, 1, 0, 1, 0, 0
+        .word 0, 0x33333333, name_mod, 0, nids_mod, ents_mod, 0, 0, 0, 0
 imp_end:
 own_nids:   .word 0x935CD196
 own_ents:   .word main_start

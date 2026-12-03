@@ -213,4 +213,3 @@
 ;; SceUlobjMgr: libult registers its protocol revision at its start (vita-headers: db/360/SceUlobjMgr.yml)
 (defvhle-nid #x50F2F2AA "_sceUlobjMgrRegisterLibultProtocolRevision" (rev) 0)
 
-(defvhle-todo "sceKernelLoadStartModule")

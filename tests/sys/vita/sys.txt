@@ -92,3 +92,9 @@ vita_sys http.template 80431063
 vita_sys libc.time 50e22700
 vita_sys camera.open 802e0010
 vita_sys io.rmdir 80010002
+vita_sys mod.before 0
+vita_sys mod.loadstart 10003
+vita_sys mod.status 48
+vita_sys mod.stopunload 0
+vita_sys mod.value 77
+vita_sys mod.sysmodule 20003

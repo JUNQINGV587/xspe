@@ -20,6 +20,11 @@
 ;;;;   3. an unknown import's thunk, one for each library NID and NID, which logs
 ;;;;      it and returns 0.
 ;;;;
+;;;; A module loaded after the start (link-late: sceKernelLoadStartModule's)
+;;;; has its imports bound the same way; then the other modules' imports of a
+;;;; library it exports are bound to it, as the console's loader binds them
+;;;; when the exporting module comes.
+;;;;
 ;;;; A variable import has a table of references (a header word, #x40 with
 ;;;; the count from bit 7, then two words a reference: format 1 with the
 ;;;; patched segment, the relocation code and the addend, and the offset in
@@ -195,6 +200,35 @@
                   (variable-refs m refs (variable-address m lib nid))))
               (setq p (+ p size))))))
     nil))
+
+(defun relink-to (k m)
+  "module K's function imports that module M exports: bound to M's exports"
+  (declare (type u32 k m))
+  (let ((p (aref *mod-imp-top* k)) (end (aref *mod-imp-end* k)))
+    (declare (type u32 p end))
+    (loop while (< p end) do
+      (let* ((size (mem-read 16 p :le)) (long (= size #x34)) (nf (mem-read 16 (+ p 6) :le))
+             (lib (mem-read 32 (+ p (if long 16 12)) :le))
+             (fnids (mem-read 32 (+ p (if long 28 20)) :le)) (fents (mem-read 32 (+ p (if long 32 24)) :le)))
+        (declare (type u32 size nf lib fnids fents))
+        (if (and (/= size #x34) (/= size #x24))
+            (setq p end)
+            (progn
+              (dotimes (i nf)
+                (let ((e (export-find lib (mem-read 32 (+ fnids (* 4 i)) :le) +exp-function+)))
+                  (when (and (>= e 0) (= (aref *exp-module* e) m))
+                    (stub-write (mem-read 32 (+ fents (* 4 i)) :le) (aref *exp-addr* e)))))
+              (setq p (+ p size)))))))
+  nil)
+
+(defun link-late (m)
+  "bind module M, loaded after the others: its imports, then theirs of what it exports -> FMT-OK or
+   FMT-E-FORMAT"
+  (declare (type u32 m))
+  (setq *link-error* 0)
+  (link-module m)
+  (dotimes (k *mod-count*) (unless (= k m) (relink-to k m)))
+  (if (= *link-error* 0) fmt-ok fmt-e-format))
 
 (defun link-all ()
   "bind every loaded module's imports -> FMT-OK, or FMT-E-FORMAT for a table this loader can't read"
