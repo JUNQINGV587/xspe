@@ -5,6 +5,8 @@
 # against a fresh vdgen run (REGEN mode only).
 set(voodoo_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(voodoo_regs ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/regs.lisp)
+xspe_eval_test(voodoo_raster ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/raster.lisp)
+xspe_lower_test(voodoo_lower ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/lower.lisp)
 if(XSPE_REGEN AND TARGET vdgen)
     add_test(NAME voodoo_regen
         COMMAND ${CMAKE_COMMAND} -DVDGEN=$<TARGET_FILE:vdgen> "-DTEXTS=${XSPE_VD_SST1_TEXT};${XSPE_VD_V2_TEXT}"

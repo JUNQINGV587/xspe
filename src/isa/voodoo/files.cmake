@@ -16,4 +16,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/regs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/sst1.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/voodoo2.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/fields.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/fields.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/format.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/combine.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sem.lisp)

@@ -1,0 +1,41 @@
+ok   flat: pixels covered: 28
+ok   flat: (0,1): 52006
+ok   flat: (6,7): 52006
+ok   flat: (1,1) not covered (on the right edge): 0
+ok   flat: (7,7) not covered: 0
+ok   flat: pixelsOut: 28
+ok   gouraud: (3,5): 12293
+ok   gouraud: (6,7): 24583
+ok   gouraud, floats: (3,5): 12293
+ok   texture RGB332 #x1C: (3,5): 2016
+ok   texture A8 #x80: (3,5): 33808
+ok   texture I8 #x40: (3,5): 16904
+ok   texture AI44 #x3C: (3,5): 52857
+ok   texture ARGB8332 #xFFE3: (3,5): 63519
+ok   texture RGB565 #x07E0: (3,5): 2016
+ok   texture ARGB1555 #xFC00: (3,5): 63488
+ok   texture ARGB4444 #xF0F0: (3,5): 2016
+ok   texture AI88 #x80C8: (3,5): 52825
+refused so far: NIL
+ok   fastfill: depth #xFFFF: 65535
+ok   depth: (2,5) green: 2016
+ok   depth: (2,5) depth: 16384
+ok   depth: zfuncFail: 28
+ok   wfloat 1.0: 0
+ok   wfloat 0.5: 4096
+ok   wfloat 0.25: 8192
+ok   wfloat 0: 65535
+ok   blend: (2,5): 30735
+ok   blend: (9,9) untouched: 31
+ok   alpha test: afuncFail: 28
+ok   fog, iterated alpha: (2,5): 24591
+ok   fog, table: (2,5): 47105
+ok   dither (0,0), d 0: 25356
+ok   dither (1,0), d 8: 25388
+ok   dither (0,1), d 12: 25388
+ok   swap: front: 1
+ok   swap: back = buffer 0: 63488
+gfx: draws 19, clears 4, flips 1, stages 3, fog source 1, dither rule 1
+refused: NIL
+failures: 0
+[exit 0]

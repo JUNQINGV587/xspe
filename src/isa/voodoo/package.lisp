@@ -7,7 +7,7 @@
    ;; the machine and its state
    #:voodoo #:vd #:make-vd #:vd-gfx #:vd-fb #:vd-tex #:vd-reg #:vd-reset #:vd-model-tmus
    #:vd-pixels-in #:vd-pixels-out #:vd-zfunc-fail #:vd-afunc-fail #:vd-chroma-fail #:vd-triangles
-   #:vd-swaps #:vd-front #:vd-refused #:vd-refused-what
+   #:vd-swaps #:vd-front #:vd-refused
    ;; the register table and the fields
    #:vd-register-table #:vd-bit-table #:vd-registers #:vd-bit-tables #:vd-reg-address #:vd-reg-name
    #:vd-field #:vd-fields #:vd-field-list #:vd-set-field
