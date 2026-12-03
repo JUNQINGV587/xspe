@@ -44,8 +44,11 @@
 
 ;;; ---- the staging area ------------------------------------------------------------------
 
-(defconstant stage-base #x60000000)
 (defconstant stage-size #x20000000)    ; 512 MiB
+;; at #x60000000; in a build whose guest memory is smaller than 4 GiB (the build model's :mem-size: an
+;; i386 host's window, cmake/switch.cmake) its top 512 MiB
+(defconstant stage-base (let ((size (build-value :mem-size #x100000000)))
+                          (if (< size #x100000000) (- size #x20000000) #x60000000)))
 
 (declaim (type u32 *stage-top*))
 (defparameter *stage-top* stage-base)

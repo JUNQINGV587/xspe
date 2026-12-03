@@ -12,17 +12,12 @@
 #                          r << 28 ..) mapped at their own address, each with MAP_FIXED; refused at start
 #                          when the host has something there. All 4 GiB of offsets but the host's own:
 #                          for a machine whose layout (and an XOR host map) keeps away from them.
-set(XSPE_HOST_MEM window CACHE STRING "an i386 host's guest memory: window or regions (cmake/i386host.cmake)")
-set_property(CACHE XSPE_HOST_MEM PROPERTY STRINGS window regions)
-set(XSPE_HOST_MEM_WINDOW 1073741824 CACHE STRING "XSPE_HOST_MEM=window: its bytes (a power of two)")
-set(XSPE_HOST_MEM_REGIONS 0x7FFE CACHE STRING "XSPE_HOST_MEM=regions: the mask of 256 MiB regions")
+# (XSPE_HOST_MEM and its sizes are declared in cmake/switch.cmake, which gives the build model :mem-size)
 set(XSPE_HOST_C_FLAGS -m32 -march=${XSPE_I386_MARCH})
 if(XSPE_HOST_MEM STREQUAL "window")
     list(APPEND XSPE_HOST_C_FLAGS -DCTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u)
 elseif(XSPE_HOST_MEM STREQUAL "regions")
     list(APPEND XSPE_HOST_C_FLAGS -DCTIL_MEM_REGIONS=${XSPE_HOST_MEM_REGIONS})
-else()
-    message(FATAL_ERROR "XSPE_HOST_MEM=${XSPE_HOST_MEM}: window or regions")
 endif()
 set(XSPE_HOST_LINK_FLAGS -m32)
 # no 32-bit Vulkan loader, SDL 3 or FFmpeg here: the binary runs with --no-gpu (resolute/nogpu)
