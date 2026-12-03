@@ -43,7 +43,8 @@
 ;;;;   transform   the vertex program applies the viewport's z (z' = zscale z +
 ;;;;               zoffset w: GXM's [-w, w] into Vulkan's [0, w] for the default
 ;;;;               0.5 and 0.5), and with the viewport off turns the window
-;;;;               coordinates into clip coordinates over the pass; the Vulkan
+;;;;               coordinates into clip coordinates over the pass (x' = 2 x /
+;;;;               width - 1, y' alike, z' = w: ScarletNX's); the Vulkan
 ;;;;               viewport is GXM's x y transform (the pass when off), its
 ;;;;               depth range [0, 1]
 ;;;;   targets    the colour surface and the depth/stencil surface as the

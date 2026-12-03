@@ -1194,20 +1194,21 @@
    viewport's depth transform, z' = zscale z + zoffset w (words 33 and 32), so that z' / w = zoffset + zscale
    z / w, the window's depth, with Vulkan's depth range [0, 1] (the default zoffset = zscale = 0.5 turns
    [-w, w] into [0, w]); off, x y window coordinates made clip coordinates over the target (words 35 and
-   36, its width and height, the Vulkan viewport (0, 0, width, height)): x' = 2 x / width - w, and z as
-   it is [SCARLETNX src/vita/gpu/usse.c, vertex_outputs]"
+   36, its width and height, the Vulkan viewport (0, 0, width, height)): x' = 2 x / width - 1, y' alike,
+   and z' = w [SCARLETNX src/vita/gpu/usse.c, vertex_outputs; the user took ScarletNX as the source,
+   *(unverified)*]"
   (declare (type usse-xl x) (type u32 p))
   (let* ((m (ux-m x)) (f (ux-tf x))
          (px (ux-get x p 0 1)) (py (ux-get x p 1 1)) (pz (ux-get x p 2 1)) (pw (ux-get x p 3 1))
          (on (isa.spirv:spv-op m OpINotEqual (ux-tb x) :new (ux-data-word x (ux-i x 34)) (ux-i x 0)))
          (zo (ux-f-of-i x (ux-data-word x (ux-i x 32)))) (zs (ux-f-of-i x (ux-data-word x (ux-i x 33))))
          (w (ux-f-of-i x (ux-data-word x (ux-i x 35)))) (h (ux-f-of-i x (ux-data-word x (ux-i x 36))))
-         (two (ux-f x (fconst :f32 2.0)))
-         (sx (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 px two) w) pw))
-         (sy (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 py two) h) pw))
+         (two (ux-f x (fconst :f32 2.0))) (one (ux-f x (fconst :f32 1.0)))
+         (sx (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 px two) w) one))
+         (sy (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 py two) h) one))
          (z (ux-op2 x 0 (ux-op2 x 2 zs pz) (ux-op2 x 2 zo pw))))
     (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 (ux-sh x)) :new
-                      (ux-select x f on px sx) (ux-select x f on py sy) (ux-select x f on z pz) pw)))
+                      (ux-select x f on px sx) (ux-select x f on py sy) (ux-select x f on z pw) pw)))
 
 (defun ux-fragment-color-in (x g)
   "a program that reads its pixel's colour (GXP flag 7) starts with it in O0, in the output type (ScarletNX)"

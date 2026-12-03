@@ -360,9 +360,9 @@ they belong to.
   the vertex outputs (`usse.c` vertex_outputs, `render.c` its push
   constants): with the viewport on, Vulkan's viewport from GXM's x and y
   offsets and scales, and z' = zscale z + zoffset w in the program; off,
-  x' = 2 x / width - 1 over the target (xspe takes - w for - 1, the same
-  for w = 1: *(unverified)* for w other than 1, and z kept as it is where
-  ScarletNX writes w). A fragment program with GXP flag 7
+  x' = 2 x / width - 1 over the target, y' alike, and z' = w: xspe does
+  the same. No other source gives these; *(unverified)*: the user took
+  ScarletNX as the source for them (2026-12-03). A fragment program with GXP flag 7
   (FRAGCOLOR_USED, `usse.c` 1295-1314: `reads_color`) starts with its
   pixel's colour in O0-O3 in the output type (varyings byte 10), read as a
   SubpassData input attachment (InputAttachmentIndex 0) at (0, 0);
