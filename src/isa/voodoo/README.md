@@ -19,10 +19,26 @@ that rasterizes into memory.
 | `sem.lisp` | `defvd`: each register write's meaning; `vd-write`, the decoder |
 | `cost.lisp` | the cost model (`:role :gpu`, graphics clocks) |
 | `plan.lisp` | `vd-op-plan`: the presenter's operations onto instructions, or refused with a reason |
-| `host.lisp` | the card through PCI (`defhost`; resolute tools/ctil/resolute/voodoo) |
+| `host.lisp` | the card through PCI: the steps described (`vd-card-open`), a resolute's primitives as `defhost` (tools/ctil/resolute/voodoo: FreeBSD) |
 
 src/isel/vd.lisp matches a guest's colour combination onto the colour
 combine unit by search and proof (`vd-combine-match`).
+
+## MS-DOS
+
+The Voodoo is the GPU of the planned MS-DOS port (an i386 host). Ready:
+the description has no platform in it; host.lisp describes the steps of
+[OPTN64] core/dos/voodoo.s (find 121A on PCI, read BAR0, initEnable = 3,
+map 16 MiB uncached) over seven primitives. A DOS resolute must provide:
+`host-pci-find` (configuration mechanism #1 on ports #xCF8/#xCFC, bus 0
+first as optn64 does, or the PCI BIOS INT 1Ah B102h), `host-pci-read32`
+and `-write32` (the same ports), `host-phys-map` (DPMI 0800h, or the
+loader's O64_MAPPHYS: uncached pages), `host-phys-unmap`, and the window's
+`host-vd-write32` and `-read32`. Not ready: the card's video set-up (reset,
+timing, PLL through dacData, VGA pass-through: optn64's order) is not yet
+described as DEFVD writes; the CPU side of the hybrid plans (docs/gfx.md)
+takes its costs from the host's cost model, so an i386 without SSE needs
+no special case.
 
 ## Open gaps
 

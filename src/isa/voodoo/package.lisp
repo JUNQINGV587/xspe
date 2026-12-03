@@ -21,4 +21,5 @@
    ;; costs and plans
    #:vd-cost #:vd-op-plan #:vd-op-commands #:*vd-cost-classes*
    ;; the platform
-   #:host-vd-open #:host-vd-write32 #:host-vd-read32 #:host-vd-close))
+   #:host-pci-find #:host-pci-read32 #:host-pci-write32 #:host-phys-map #:host-phys-unmap
+   #:host-vd-write32 #:host-vd-read32 #:vd-card-open))
