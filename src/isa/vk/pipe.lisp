@@ -97,7 +97,11 @@
       (let ((vs (vk-read m VkGraphicsPipelineCreateInfo info :p-viewport-state)))
         (unless (= vs 0)
           (let ((vps (vk-read m VkPipelineViewportStateCreateInfo vs :p-viewports))
-                (scs (vk-read m VkPipelineViewportStateCreateInfo vs :p-scissors)))
+                (scs (vk-read m VkPipelineViewportStateCreateInfo vs :p-scissors))
+                (dcc (vk-chain m vs VkPipelineViewportDepthClipControlCreateInfoEXT)))
+            (setf (gs raster depth-negative-one)
+                  (if (= dcc 0) 0
+                      (vk-bool (vk-read m VkPipelineViewportDepthClipControlCreateInfoEXT dcc :negative-one-to-one))))
             (setf (gs viewport count) (vk-read m VkPipelineViewportStateCreateInfo vs :viewport-count)
                   (gs scissor count) (vk-read m VkPipelineViewportStateCreateInfo vs :scissor-count))
             (unless (= vps 0)

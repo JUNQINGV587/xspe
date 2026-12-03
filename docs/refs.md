@@ -362,7 +362,14 @@ they belong to.
   offsets and scales, and z' = zscale z + zoffset w in the program; off,
   x' = 2 x / width - 1 over the target, y' alike, and z' = w: xspe does
   the same. No other source gives these; *(unverified)*: the user took
-  ScarletNX as the source for them (2026-12-03). A fragment program with GXP flag 7
+  ScarletNX as the source for them (2026-12-03). ScarletNX makes the
+  depth transform in the program only (`render.c`: the viewport's depth
+  range 0..1, z in UssePush); xspe's second form puts it in the viewport's
+  depth range with clip z in [-w, w], VkPipelineViewportDepthClipControl-
+  CreateInfoEXT's negativeOneToOne ([VKXML]: VK_EXT_depth_clip_control),
+  with VK_EXT_depth_range_unrestricted for a range past [0, 1]. No driver
+  bug with either form is known from a source: present.c's
+  depth_form_table has no entry. A fragment program with GXP flag 7
   (FRAGCOLOR_USED, `usse.c` 1295-1314: `reads_color`) starts with its
   pixel's colour in O0-O3 in the output type (varyings byte 10), read as a
   SubpassData input attachment (InputAttachmentIndex 0) at (0, 0);

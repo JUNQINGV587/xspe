@@ -33,6 +33,15 @@
  * rendering). Without them host_vkp_local_read says 0 and such a program
  * is not translated.
  *
+ * A depth transform has two forms (src/isel/gxmvk.lisp, chosen at build
+ * time by the cost models): in the vertex program with the viewport's
+ * depth range 0..1 (form 0, every device), or in the viewport's depth
+ * range with clip z in [-w, w] (form 1: VK_EXT_depth_clip_control and
+ * VK_EXT_depth_range_unrestricted). host_vkp_depth_forms says which forms
+ * this device can take: those its extensions allow less those
+ * depth_form_bugs takes away for its driver (KIT_VK_DEPTH_FORMS=<mask>
+ * sets the mask, for a test).
+ *
  * The upload buffer: UPLOAD_SIZE bytes of offsets, one allocation where the
  * device gives one that large, else UPLOAD_SIZE / chunk allocations of a
  * power-of-two chunk (make_upload: the driver's maximum allocation size, a
@@ -114,6 +123,7 @@ static struct {
 	uint8_t *wb_ptr;
 	VkDescriptorSetLayout tex_layout;
 	int push_descriptor, custom_border, local_read;
+	uint32_t depth_forms;             /* bit f: depth transform form f can be used (host_vkp_depth_forms) */
 	PFN_vkCmdPushDescriptorSetKHR push_set;
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
 	   tex_pool, which frame_begin empties (one frame is in flight) */
@@ -500,13 +510,43 @@ static int pick_device(void)
 	return 0;
 }
 
+/* Drivers whose use of a depth transform form is wrong: the forms each takes away (bit f: form f), with
+   the bug and where it is written down. Form 0 (in the vertex program) is never taken away. No entry:
+   no bug is known with a source (docs/refs.md). */
+static const struct {
+	uint32_t vendor;                  /* VkPhysicalDeviceProperties vendorID */
+	uint32_t driver_min, driver_max;  /* driverVersion, both included */
+	uint32_t forms;                   /* the forms taken away */
+	const char *bug;                  /* the bug, and its source */
+} depth_form_table[] = {
+	{ 0, 0, 0, 0, NULL },
+};
+
+static void depth_form_bugs(void)
+{
+	VkPhysicalDeviceProperties pp;
+	const char *env = getenv(CTIL_ENV("VK_DEPTH_FORMS"));
+	size_t i;
+	vkGetPhysicalDeviceProperties(P.pd, &pp);
+	for (i = 0; i < sizeof depth_form_table / sizeof depth_form_table[0]; i++)
+		if (depth_form_table[i].bug && depth_form_table[i].vendor == pp.vendorID &&
+		    pp.driverVersion >= depth_form_table[i].driver_min && pp.driverVersion <= depth_form_table[i].driver_max &&
+		    (P.depth_forms & depth_form_table[i].forms & ~1u)) {
+			P.depth_forms &= ~(depth_form_table[i].forms & ~1u);
+			fprintf(stderr, "present: depth forms %x not used on this driver: %s\n",
+				(unsigned)depth_form_table[i].forms, depth_form_table[i].bug);
+		}
+	if (env)
+		P.depth_forms &= (uint32_t)strtoul(env, NULL, 0) | 1u;
+}
+
 static int make_device(void)
 {
 	VkQueueFamilyProperties qf[16];
 	uint32_t nq = 16, i, next = 0;
 	VkExtensionProperties ext[512];
 	uint32_t next_n = 512;
-	const char *names[12];
+	const char *names[16];
 	float prio = 1.0f;
 	VkDeviceQueueCreateInfo qi;
 	VkDeviceCreateInfo di;
@@ -516,6 +556,7 @@ static int make_device(void)
 	VkPhysicalDeviceColorWriteEnableFeaturesEXT cw;
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
 	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
+	VkPhysicalDeviceDepthClipControlFeaturesEXT dcc;
 	VkPhysicalDeviceFeatures2 f2;
 	VkResult r;
 
@@ -556,6 +597,24 @@ static int make_device(void)
 	P.custom_border = 1;
 	names[next++] = "VK_EXT_custom_border_color";
 #endif
+	/* the depth transform in the viewport (form 1): clip z in [-w, w], any depth range */
+	P.depth_forms = 1;
+	memset(&dcc, 0, sizeof dcc);
+	dcc.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT;
+	if (has_extension(ext, next_n, "VK_EXT_depth_clip_control") &&
+	    has_extension(ext, next_n, "VK_EXT_depth_range_unrestricted")) {
+		memset(&f2, 0, sizeof f2);
+		f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		f2.pNext = &dcc;
+		vkGetPhysicalDeviceFeatures2(P.pd, &f2);
+		if (dcc.depthClipControl) {
+			P.depth_forms |= 2;
+			names[next++] = "VK_EXT_depth_clip_control";
+			names[next++] = "VK_EXT_depth_range_unrestricted";
+		}
+		dcc.pNext = NULL;
+	}
+	depth_form_bugs();
 	/* a pixel's colour read in place: with push descriptors (binding 20 is pushed with the textures' set) */
 	P.local_read = 0;
 	memset(&lr, 0, sizeof lr);
@@ -624,6 +683,10 @@ static int make_device(void)
 		lr.dynamicRenderingLocalRead = VK_TRUE;
 		lr.pNext = f2.pNext;
 		f2.pNext = &lr;
+	}
+	if (dcc.depthClipControl) {
+		dcc.pNext = f2.pNext;
+		f2.pNext = &dcc;
 	}
 	di.queueCreateInfoCount = 1;
 	di.pQueueCreateInfos = &qi;
@@ -739,6 +802,12 @@ static int make_texture_set_layout(void)
 			return -1;
 	}
 	return 0;
+}
+
+/* the depth transform forms this device takes (bit f: form f; bit 0 always) */
+uint32_t CTIL_N(host_vkp_depth_forms)(void)
+{
+	return P.open ? P.depth_forms : 1u;
 }
 
 /* 1 when a fragment program may read its pixel's colour (host_vkp_pixel_color) */

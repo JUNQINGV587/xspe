@@ -248,6 +248,7 @@
     (x s32) (y s32) (width u32) (height u32))
   (raster (:part :pre-rasterization)
     (discard u1) (depth-clamp u1) (depth-clip u1 1)
+    (depth-negative-one u1)                             ; clip z in [-w, w] (VK_EXT_depth_clip_control)
     (cull-mode (enum cull-mode)) (front-face (enum front-face))
     (polygon-mode-front (enum polygon-mode)) (polygon-mode-back (enum polygon-mode))
     (line-width f32 1.0) (provoking-vertex (enum provoking-vertex))

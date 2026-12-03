@@ -40,6 +40,7 @@ static const char *const EXTENSIONS[] = {
 	"VK_EXT_vertex_input_dynamic_state",
 	"VK_EXT_color_write_enable",
 	"VK_EXT_depth_clip_enable",
+	"VK_EXT_depth_clip_control",
 	"VK_EXT_provoking_vertex",
 	"VK_EXT_custom_border_color",
 	"VK_EXT_primitive_restart_index",

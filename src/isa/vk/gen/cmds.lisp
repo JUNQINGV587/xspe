@@ -1393,6 +1393,10 @@
   ("commandBuffer" "VkCommandBuffer" :sync)
   ("stippledLineEnable" "VkBool32"))
 
+(vk-command "vkCmdSetDepthClipNegativeOneToOneEXT" "void" (:in "VK_EXT_extended_dynamic_state3" :queues "VK_QUEUE_GRAPHICS_BIT" :pass "both" :levels "primary,secondary" :tasks "state")
+  ("commandBuffer" "VkCommandBuffer" :sync)
+  ("negativeOneToOne" "VkBool32"))
+
 (vk-command "vkCreatePrivateDataSlot" "VkResult" (:in "VK_BASE_VERSION_1_3" :success "VK_SUCCESS" :errors "VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_UNKNOWN,VK_ERROR_VALIDATION_FAILED")
   ("device" "VkDevice")
   ("pCreateInfo" "VkPrivateDataSlotCreateInfo" :const :ptr 1)

@@ -63,6 +63,8 @@
 ;; device does; the VkImageLayout colour targets are rendered in (GENERAL then, else COLOR_ATTACHMENT_OPTIMAL);
 ;; before such a draw, colour target IMAGE pushed as set 0 binding 20 and the earlier writes made visible
 (defhost host-vkp-local-read () u32 0)
+;; the depth transform forms the device takes (bit f: form f; src/isel/gxmvk.lisp): bit 0 always
+(defhost host-vkp-depth-forms () u32 1)
 (defhost host-vkp-color-layout () u32 2)
 (defhost host-vkp-pixel-color ((command-buffer u64) (layout u64) (image u32)) nil
   (present-ref-trace "pixel-color" image)

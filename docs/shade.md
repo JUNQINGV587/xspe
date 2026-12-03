@@ -215,8 +215,9 @@ Interface (the contract with the presenter's draws, `src/isel/gxmvk.lisp`):
 attribute parameter i (its rank among the attributes) at location i (vec4
 floats) into PA; the varyings at ScarletNX's locations (colour 0 1, colour
 1 2, fog 3, texture coordinates 4-13); Position from O0-3 through the
-viewport's z (`z' = zscale z + zoffset w`), or from window coordinates
-when the viewport is off; the colour at location 0; each container's
+viewport's z (`z' = zscale z + zoffset w`; or z as it is when the key's
+`usk-depth-form` is 1, the viewport's depth range then the transform), or
+from window coordinates when the viewport is off; the colour at location 0; each container's
 uniform buffer (0-13, 14 the default) into SA from the draw's data block
 (set 1 binding 2, a storage buffer: the buffers' word offsets, the
 viewport's z, its state and the pass's size, then the words); textures in

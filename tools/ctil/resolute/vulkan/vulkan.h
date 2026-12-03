@@ -74,6 +74,7 @@ uint64_t CTIL_N(host_vkp_image_view)(uint32_t image);
 uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k);
 uint32_t CTIL_N(host_vkp_upload_chunk)(void);
 uint32_t CTIL_N(host_vkp_local_read)(void);
+uint32_t CTIL_N(host_vkp_depth_forms)(void);
 uint32_t CTIL_N(host_vkp_color_layout)(void);
 void CTIL_N(host_vkp_pixel_color)(uint64_t command_buffer, uint64_t layout, uint32_t image);
 uint32_t CTIL_N(host_vkp_upload_size)(void);

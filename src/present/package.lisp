@@ -24,7 +24,7 @@
     ;; the device layer (hosts.lisp), declared once for every machine
     #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-bind-textures #:host-vkp-poll
     #:host-vkp-image #:host-vkp-image-view #:host-vkp-upload-buffer #:host-vkp-upload-size #:host-vkp-upload-chunk
-    #:host-vkp-local-read #:host-vkp-color-layout #:host-vkp-pixel-color
+    #:host-vkp-local-read #:host-vkp-color-layout #:host-vkp-pixel-color #:host-vkp-depth-forms
     #:host-vkp-put8 #:host-vkp-put16 #:host-vkp-put32 #:host-vkp-frame-begin #:host-vkp-pass-barrier
     #:host-vkp-frame-end #:host-vkp-pixel #:host-vkp-dump #:host-vkp-texture #:host-vkp-image-free
     #:host-vkp-image-handle #:host-vkp-image-use #:host-vkp-texture-copy #:host-vkp-put-guest

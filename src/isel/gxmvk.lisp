@@ -40,13 +40,15 @@
 ;;;;               more
 ;;;;   textures    set 0: the fragment program's unit u at binding u (0..15),
 ;;;;               the vertex program's unit u at 16 + u (16..19)
-;;;;   transform   the vertex program applies the viewport's z (z' = zscale z +
+;;;;   transform   the depth transform in one of two forms (VITA-DEPTH-FORM): the
+;;;;               vertex program applies the viewport's z (z' = zscale z +
 ;;;;               zoffset w: GXM's [-w, w] into Vulkan's [0, w] for the default
-;;;;               0.5 and 0.5), and with the viewport off turns the window
+;;;;               0.5 and 0.5), or the viewport's depth range does (zoffset -+
+;;;;               zscale, clip z in [-w, w]); with the viewport off it turns the window
 ;;;;               coordinates into clip coordinates over the pass (x' = 2 x /
 ;;;;               width - 1, y' alike, z' = w: ScarletNX's); the Vulkan
 ;;;;               viewport is GXM's x y transform (the pass when off), its
-;;;;               depth range [0, 1]
+;;;;               depth range [0, 1] in form 0
 ;;;;   targets    the colour surface and the depth/stencil surface as the
 ;;;;              presenter's images, one per address; a scene without force
 ;;;;              load starts with depth and stencil at its background values,
@@ -183,6 +185,55 @@
                   (min 4096 (max (gxp-container-words gxp c) (if (= ct 0) 0 (mem-read 16 (+ ct 6) :le))))))))
       (if (= h 0) 0 (+ slot 1)))))
 
+;;; ---- the depth transform's form ------------------------------------------------------------------------------
+;;; GXM's viewport maps z / w in [-1, 1] to zoffset + zscale z / w. Two forms make it on Vulkan:
+;;;   0  in the vertex program, z' = zscale z + zoffset w (two words of the data block, two multiplies, an
+;;;      add), the viewport's depth range 0..1: every device;
+;;;   1  in the viewport, its depth range zoffset - zscale .. zoffset + zscale with clip z in [-w, w]
+;;;      (VK_EXT_depth_clip_control, VK_EXT_depth_range_unrestricted): nothing in the program; the
+;;;      viewport is set at each draw in both forms.
+;;; The build takes the form its cost models price lower (VITA-DEPTH-FORM-COSTS: the GPU model's units for
+;;; the program's operations, the Vulkan command costs for what each form adds to a draw); the presenter
+;;; takes form 0 where the device or its driver cannot take the build's (host-vkp-depth-forms).
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vita-depth-form-costs ()
+    "-> (form-0 form-1): what each form adds to a vertex and a draw, in cost units"
+    (flet ((u (op type) (or (isa.spirv::spv-op-cost-units op type) 0)))
+      (list (+ (* 2 (u "OpAccessChain" 'isa.spirv::u32)) (* 2 (u "OpLoad" 'isa.spirv::u32))
+               (* 2 (u "OpBitcast" 'isa.spirv::f32)) (* 2 (u "OpFMul" 'isa.spirv::f32)) (u "OpFAdd" 'isa.spirv::f32))
+            ;; the viewport's depth range rides on the vkCmdSetViewport both forms make
+            0))))
+
+(defmacro vita-depth-form-cost (form)
+  "what FORM adds, in cost units (a build-time constant)"
+  (nth form (vita-depth-form-costs)))
+
+(defmacro vita-depth-form-preferred ()
+  "the form of the depth transform the build's cost models price lower (0 on a tie)"
+  (destructuring-bind (c0 c1) (vita-depth-form-costs) (if (< c1 c0) 1 0)))
+
+(declaim (type u32 *vita-depth-form* *vita-depth-said*))
+(defparameter *vita-depth-form* 0)
+(defparameter *vita-depth-said* 0)
+
+(defun vita-depth-form ()
+  "the form of the depth transform this device takes: the build's, or 0"
+  (let* ((want (vita-depth-form-preferred)) (form (if (logbitp want (host-vkp-depth-forms)) want 0)))
+    (declare (type u32 want form))
+    (when (= *vita-depth-said* 0)
+      (setq *vita-depth-said* 1)
+      (when (>= lib:*fmt-verbose* 1)
+        (host-write-string (if (= form 1) "gxmvk: the depth transform in the viewport (form 1"
+                               "gxmvk: the depth transform in the vertex program (form 0"))
+        (host-write-string (if (= want 1) "; the build's 1: costs " "; the build's 0: costs "))
+        (host-write-udec (vita-depth-form-cost 0))
+        (host-write-string " and ")
+        (host-write-udec (vita-depth-form-cost 1))
+        (host-write-string ")")
+        (host-newline)))
+    form))
+
 (defun vita-key (g stage)
   "the translation's key (*VITA-KEY*, a USSE-SHADE-KEY) for STAGE (0 vertex, 1 fragment) from G -> its hash,
    for the presenter's module cache: each attribute's kind (0, floats: every attribute is fed as its
@@ -196,8 +247,23 @@
         (declare (type u32 u))
         (setf (aref (isel:usk-attr-kind k) i) 0
               (aref (isel:usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (gxm-tex-format t0 t1 t3)))))
-    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (if (= (host-vkp-local-read) 1) 1 0))
+    (setq *vita-depth-form* (vita-depth-form))
+    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (if (= (host-vkp-local-read) 1) 1 0)
+          (isel:usk-depth-form k) (if (= *vita-depth-form* 1) 1 0))
     (isel:ussespv-key-hash k)))
+
+(defun vita-min-depth (g gfx)
+  "the viewport's depth range: 0..1 (form 0, or the viewport off), or zoffset -+ zscale (form 1)"
+  (declare (type sgx g) (type gfx gfx))
+  (if (and (= *vita-depth-form* 1) (= (sgx-viewport-on g) 1))
+      (- (aref (sgx-viewport g) 4) (aref (sgx-viewport g) 5))
+      (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 min-depth)))))
+
+(defun vita-max-depth (g gfx)
+  (declare (type sgx g) (type gfx gfx))
+  (if (and (= *vita-depth-form* 1) (= (sgx-viewport-on g) 1))
+      (+ (aref (sgx-viewport g) 4) (aref (sgx-viewport g) 5))
+      (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 max-depth)))))
 
 ;;; ---- the data block ----------------------------------------------------------------------------------------
 
@@ -377,6 +443,7 @@
           (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0
                 (gfx-ref pg depth-target stencil-format) 0))
         (when (= (gfx-ref pg depth-target stencil-format) 0) (setf (gfx-ref pg stencil test) 0))
+        (setf (gfx-ref pg raster depth-negative-one) (if (= *vita-depth-form* 1) 1 0))
         (let ((pipeline (present-pipeline p pg)))
           (when (= pipeline 0) (return-from present-vita-draw (vita-skip p 5)))
           (unless (= pipeline (pr-pipeline p))
@@ -389,8 +456,7 @@
         (let ((cb (pr-cb p)))
           (vk-emit-viewport a cb 0 (gfx-ref gfx viewport 0 x) (gfx-ref gfx viewport 0 y) (gfx-ref gfx viewport 0 width)
                             (gfx-ref gfx viewport 0 height)
-                            (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 min-depth)))
-                            (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 max-depth))))
+                            (vita-min-depth g gfx) (vita-max-depth g gfx))
           (let ((x (min (gfx-ref gfx scissor 0 x) (pr-pass-width p))) (y (min (gfx-ref gfx scissor 0 y) (pr-pass-height p))))
             (vk-emit-scissor a cb 0 x y (min (gfx-ref gfx scissor 0 width) (- (pr-pass-width p) x))
                              (min (gfx-ref gfx scissor 0 height) (- (pr-pass-height p) y))))

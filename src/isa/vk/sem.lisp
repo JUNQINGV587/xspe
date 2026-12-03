@@ -178,6 +178,9 @@
 (defvk vkCmdSetDepthClipEnableEXT (enable)
   (setf (gs raster depth-clip) (vk-bool enable)))
 
+(defvk vkCmdSetDepthClipNegativeOneToOneEXT (negative-one-to-one)
+  (setf (gs raster depth-negative-one) (vk-bool negative-one-to-one)))
+
 (defvk vkCmdSetProvokingVertexModeEXT (mode)
   (setf (gs raster provoking-vertex) (vk->gfx provoking-vertex mode)))
 

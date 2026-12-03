@@ -82,6 +82,9 @@
 (vk-dynamic-state "depthClipEnable" (:substate "Pre-Rasterization Shader")
   ("vkCmdSetDepthClipEnableEXT" "VK_DYNAMIC_STATE_DEPTH_CLIP_ENABLE_EXT"))
 
+(vk-dynamic-state "depthClipNegativeOneToOne" (:substate "Pre-Rasterization Shader")
+  ("vkCmdSetDepthClipNegativeOneToOneEXT" "VK_DYNAMIC_STATE_DEPTH_CLIP_NEGATIVE_ONE_TO_ONE_EXT"))
+
 (vk-dynamic-state "depthClampEnable" (:substate "Pre-Rasterization Shader" :rasterization t)
   ("vkCmdSetDepthClampEnableEXT" "VK_DYNAMIC_STATE_DEPTH_CLAMP_ENABLE_EXT"))
 

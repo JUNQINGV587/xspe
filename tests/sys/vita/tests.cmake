@@ -16,6 +16,9 @@
 #   frame (64, 128, 255) where the quad is over the triangle, black where it is over black. The same hashes on
 #   the GT 1030 and on lavapipe: every colour is exact as a byte.
 # - vita_gxm_split: the same with the upload buffer in eight allocations (KIT_VK_UPLOAD_CHUNK=32).
+# - vita_gxm_depth0: the same with the depth transform in the vertex program (KIT_VK_DEPTH_FORMS=1, form 0;
+#   vita_gxm takes the build's form, form 1 where the device has VK_EXT_depth_clip_control). The scenes have no
+#   depth buffer: the frames only show that both forms place the same pixels.
 # - vita_gxm_no_local_read: the same with the pixel's colour not read in place (KIT_VK_NO_LOCAL_READ=1): the third
 #   program is refused (why 33) and the third frame is the first.
 # - vita_game: a game the user has (XSPE_TEST_VITA_GAME: its folder, ux0:app/<title ID>, its update beside it), run
@@ -47,6 +50,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(vita_gxm_no_local_read PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
         ENVIRONMENT "KIT_VK_NO_LOCAL_READ=1" SKIP_REGULAR_EXPRESSION "run: no presenter"
         PASS_REGULAR_EXPRESSION "is not translated \\(33: it reads its pixel's colour, which.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash CBA23C303AFD73C5\n")
+    add_test(NAME vita_gxm_depth0 COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+        --frame-hashes ${vt_out}/app/TEST00003)
+    set_tests_properties(vita_gxm_depth0 PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+        ENVIRONMENT "KIT_VK_DEPTH_FORMS=1" SKIP_REGULAR_EXPRESSION "run: no presenter"
+        PASS_REGULAR_EXPRESSION "the depth transform in the vertex program \\(form 0.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\n")
     # vita_gxm_split: the same with the upload buffer in eight allocations (KIT_VK_UPLOAD_CHUNK=32,
     # tools/ctil/resolute/vulkan/present.c's make_upload): the same frames
     add_test(NAME vita_gxm_split COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M

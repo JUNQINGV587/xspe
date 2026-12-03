@@ -83,7 +83,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(usse-shade-key make-usse-shade-key usk-attr-kind usk-tex-format usk-harness usk-local-read
+  (export '(usse-shade-key make-usse-shade-key usk-attr-kind usk-tex-format usk-harness usk-local-read usk-depth-form
             usse-xl make-usse-xl ux-sh ux-words ux-count ux-key ux-why ux-fail-op ux-fail-pc ux-steps
             ussespv-translate ussespv-translate-code ussespv-key-hash)))
 
@@ -99,7 +99,10 @@
   (harness 0 :type u1)
   ;; the presenter reads a pixel's colour in place (VK_KHR_dynamic_rendering_local_read): a program that reads
   ;; it is translated, else refused (why 33)
-  (local-read 0 :type u1))
+  (local-read 0 :type u1)
+  ;; the depth transform's form (src/isel/gxmvk.lisp): 0 in the program (z' = zscale z + zoffset w), 1 in the
+  ;; viewport's depth range (z as it is, clip z in [-w, w])
+  (depth-form 0 :type u1))
 
 (defun ussespv-key-hash (k)
   (declare (type usse-shade-key k))
@@ -108,7 +111,8 @@
     (dotimes (i 16)
       (setq h (wrap 64 (* (logxor h (logior (ash (aref (usk-attr-kind k) i) 32) (aref (usk-tex-format k) i)))
                           #x100000001B3))))
-    (wrap 64 (* (logxor h (logior (usk-harness k) (ash (usk-local-read k) 1))) #x100000001B3))))
+    (wrap 64 (* (logxor h (logior (usk-harness k) (ash (usk-local-read k) 1) (ash (usk-depth-form k) 2)))
+                #x100000001B3))))
 
 ;;; ---- the translator's state --------------------------------------------------------------------------
 
@@ -1190,23 +1194,26 @@
 
 (defun ux-position (x p)
   "the position P (a v4f32 id) as Vulkan takes it, by the data block's words 32-36 (src/isel/gxmvk.lisp):
-   with the viewport on (word 34), x y as they are (the presenter's Vulkan viewport is GXM's) and z the
-   viewport's depth transform, z' = zscale z + zoffset w (words 33 and 32), so that z' / w = zoffset + zscale
-   z / w, the window's depth, with Vulkan's depth range [0, 1] (the default zoffset = zscale = 0.5 turns
-   [-w, w] into [0, w]); off, x y window coordinates made clip coordinates over the target (words 35 and
-   36, its width and height, the Vulkan viewport (0, 0, width, height)): x' = 2 x / width - 1, y' alike,
-   and z' = w [SCARLETNX src/vita/gpu/usse.c, vertex_outputs; the user took ScarletNX as the source,
+   with the viewport on (word 34), x y as they are (the presenter's Vulkan viewport is GXM's) and z by the
+   key's depth form: 0, the viewport's depth transform here, z' = zscale z + zoffset w (words 33 and 32), so
+   that z' / w = zoffset + zscale z / w, the window's depth, with Vulkan's depth range [0, 1] (the default
+   zoffset = zscale = 0.5 turns [-w, w] into [0, w]); 1, z as it is (the viewport's depth range is the
+   transform, clip z in [-w, w]). Off, x y window coordinates made clip coordinates over the target (words
+   35 and 36, its width and height, the Vulkan viewport (0, 0, width, height)): x' = 2 x / width - 1, y'
+   alike, and z' = w [SCARLETNX src/vita/gpu/usse.c, vertex_outputs; the user took ScarletNX as the source,
    *(unverified)*]"
   (declare (type usse-xl x) (type u32 p))
   (let* ((m (ux-m x)) (f (ux-tf x))
          (px (ux-get x p 0 1)) (py (ux-get x p 1 1)) (pz (ux-get x p 2 1)) (pw (ux-get x p 3 1))
          (on (isa.spirv:spv-op m OpINotEqual (ux-tb x) :new (ux-data-word x (ux-i x 34)) (ux-i x 0)))
-         (zo (ux-f-of-i x (ux-data-word x (ux-i x 32)))) (zs (ux-f-of-i x (ux-data-word x (ux-i x 33))))
          (w (ux-f-of-i x (ux-data-word x (ux-i x 35)))) (h (ux-f-of-i x (ux-data-word x (ux-i x 36))))
          (two (ux-f x (fconst :f32 2.0))) (one (ux-f x (fconst :f32 1.0)))
          (sx (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 px two) w) one))
          (sy (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 py two) h) one))
-         (z (ux-op2 x 0 (ux-op2 x 2 zs pz) (ux-op2 x 2 zo pw))))
+         (z (if (= (usk-depth-form (ux-key x)) 1)
+                pz
+                (let ((zo (ux-f-of-i x (ux-data-word x (ux-i x 32)))) (zs (ux-f-of-i x (ux-data-word x (ux-i x 33)))))
+                  (ux-op2 x 0 (ux-op2 x 2 zs pz) (ux-op2 x 2 zo pw))))))
     (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 (ux-sh x)) :new
                       (ux-select x f on px sx) (ux-select x f on py sy) (ux-select x f on z pw) pw)))
 

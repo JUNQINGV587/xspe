@@ -193,6 +193,7 @@
         (ia (vk-alloc a VkPipelineInputAssemblyStateCreateInfo))
         (ts (vk-alloc a VkPipelineTessellationStateCreateInfo))
         (vs (vk-alloc a VkPipelineViewportStateCreateInfo))
+        (dcc (vk-alloc a VkPipelineViewportDepthClipControlCreateInfoEXT))
         (viewports (vk-alloc a VkViewport 16))
         (scissors (vk-alloc a VkRect2D 16))
         (rs (vk-alloc a VkPipelineRasterizationStateCreateInfo))
@@ -250,7 +251,9 @@
       (vk-set a VkRect2D (vk-elt VkRect2D scissors s)
               :offset.x (gs scissor s x) :offset.y (gs scissor s y)
               :extent.width (gs scissor s width) :extent.height (gs scissor s height)))
-    (vk-set a VkPipelineViewportStateCreateInfo vs
+    ;; clip z in [-w, w] (VK_EXT_depth_clip_control): chained only when asked for, the extension then enabled
+    (vk-set a VkPipelineViewportDepthClipControlCreateInfoEXT dcc :negative-one-to-one (gs raster depth-negative-one))
+    (vk-set a VkPipelineViewportStateCreateInfo vs :p-next (if (= (gs raster depth-negative-one) 1) dcc 0)
             :viewport-count (gs viewport count) :p-viewports viewports
             :scissor-count (gs scissor count) :p-scissors scissors)
     ;; rasterization, with depth clip, provoking vertex and line stipple chained

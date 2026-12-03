@@ -2542,6 +2542,16 @@
   ("pNext" "void" :ptr 1 :optional)
   ("shaderTerminateInvocation" "VkBool32"))
 
+(vk-struct "VkPhysicalDeviceDepthClipControlFeaturesEXT" (:stype "VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT" :extends ("VkPhysicalDeviceFeatures2" "VkDeviceCreateInfo") :in "VK_EXT_depth_clip_control")
+  ("sType" "VkStructureType")
+  ("pNext" "void" :ptr 1 :optional)
+  ("depthClipControl" "VkBool32"))
+
+(vk-struct "VkPipelineViewportDepthClipControlCreateInfoEXT" (:stype "VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_DEPTH_CLIP_CONTROL_CREATE_INFO_EXT" :extends ("VkPipelineViewportStateCreateInfo") :in "VK_EXT_depth_clip_control")
+  ("sType" "VkStructureType")
+  ("pNext" "void" :const :ptr 1 :optional)
+  ("negativeOneToOne" "VkBool32"))
+
 (vk-struct "VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT" (:stype "VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT" :extends ("VkPhysicalDeviceFeatures2" "VkDeviceCreateInfo") :in "VK_EXT_vertex_input_dynamic_state")
   ("sType" "VkStructureType")
   ("pNext" "void" :ptr 1 :optional)
