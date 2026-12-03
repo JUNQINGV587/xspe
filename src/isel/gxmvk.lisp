@@ -1,21 +1,388 @@
 ;;;; gxmvk.lisp - the pair GXM -> Vulkan: the PS Vita GPU's scenes and draws through the presenter.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Package GXMVK. The machine calls PRESENT-VITA-SCENE-BEGIN, -DRAW and
-;;;; -SCENE-END from its GXM-EVENT (src/sys/vita/gpu.lisp).
+;;;; The GPU's state (src/isa/gxm) is derived into the abstract graphics
+;;;; state at each scene and draw (derive.lisp); what only the Vita's GPU
+;;;; needs on Vulkan is here, as the PS4's is in pm4vk*.lisp. Package GXMVK.
+;;;;
+;;;;   programs   each GXP translated (ISEL::USSESPV-PROGRAM: a SPIR-V module and
+;;;;              its SHADE-IFACE) once per stage and key (the vertex program's
+;;;;              attribute formats, the fragment program's texture formats and
+;;;;              output format), cached by the GXP's address and bytes; a
+;;;;              program that fails is remembered and its draws skipped
+;;;;   data       per draw, in the upload buffer, bound as set 1 binding 2 (a
+;;;;              storage buffer at a dynamic offset, host-vkp-bind-gcn): words
+;;;;              0..15 the vertex program's uniform buffers' places (word offsets
+;;;;              from the block, 0 for none: containers 0..13, 14 the default
+;;;;              one), 16..31 the fragment program's, 32 and 33 the viewport's z
+;;;;              offset and scale (f32), 34 1 when the viewport is on; then each
+;;;;              buffer's words as the GXP reads them (src/isa/gxm/gxp.lisp,
+;;;;              GXP-CONTAINER-WORDS), copied from guest memory
+;;;;   vertices   each attribute of the vertex program at its location (its rank
+;;;;              among the GXP's attributes: GXP-ATTRIBUTE-LOCATION), binding =
+;;;;              location, its elements 0..the largest index read (or the
+;;;;              instances, a stream indexed by instance) converted by the
+;;;;              format's plan into the upload buffer
+;;;;   indices    the guest's, copied, 16 or 32-bit
+;;;;   textures   the units the programs sample (gxmvktx.lisp)
+;;;;   targets    the colour surface and the depth/stencil surface as the
+;;;;              presenter's images, one per address; a scene without force
+;;;;              load starts with depth and stencil at its background values,
+;;;;              as the GPU's on-chip depth does; a display buffer that is a
+;;;;              target is shown from its image (PRESENT-VITA-TARGET-IMAGE)
+;;;;   state      viewport (its depth range clamped to [0, 1]), scissor, cull,
+;;;;              depth, stencil (both faces), blend; polygon modes other than
+;;;;              fill are drawn filled, counted (*VITA-FILLED*: the feature
+;;;;              fillModeNonSolid is not in Vulkan's required set); multisampled
+;;;;              targets are drawn at one sample, counted (*VITA-MSAA*)
+;;;;
+;;;; The machine calls PRESENT-VITA-SCENE-BEGIN, -DRAW and -SCENE-END from its
+;;;; GXM-EVENT (src/sys/vita/gpu.lisp).
 
 (defpackage :gxmvk
   (:use :cl :core :isa.gxm :isa.vk :present)
+  ;; SX's own operators (src/present/sx.lisp), for the layout's compute shader (gxmvktx.lisp)
+  (:import-from :present #:param #:shl #:lsr)
   (:export #:present-vita-draw #:present-vita-scene-begin #:present-vita-scene-end #:present-vita-target-image
-           #:*vita-draws* #:*vita-skips*))
+           #:*vita-draws* #:*vita-skips* #:*vita-why* #:*vita-filled* #:*vita-msaa* #:vita-say-status))
 
 (in-package :gxmvk)
 
-(declaim (type u32 *vita-draws* *vita-skips*))
+(defmacro vita-modules () 512)
+
+(declaim (type u32 *vita-draws* *vita-skips* *vita-why* *vita-filled* *vita-msaa* *vita-mod-count* *vita-mod-next*
+               *vita-made* *vita-failed*)
+         (type (simple-array u32 (8)) *vita-why-count*)
+         (type (simple-array u64 (512)) *vita-mod-key* *vita-mod-handle*)
+         (type (simple-array u32 (512)) *vita-mod-in* *vita-mod-samplers*)
+         (type (simple-array u32 (8192)) *vita-mod-words*)
+         (type (simple-array u32 (16)) *vita-offsets*))
 (defparameter *vita-draws* 0)
 (defparameter *vita-skips* 0)
+(defparameter *vita-why* 0)              ; the last skip's reason: 1 program, 2 data, 3 vertices, 4 pass, 5 pipeline,
+                                         ; 6 viewport or scissor, 7 indices
+(defparameter *vita-why-count* (make-array 8 :element-type 'u32 :initial-element 0))
+(defparameter *vita-filled* 0)           ; draws with a line or point polygon mode, drawn filled
+(defparameter *vita-msaa* 0)             ; draws to a multisampled target, at one sample
+(defparameter *vita-made* 0)             ; modules translated
+(defparameter *vita-failed* 0)           ; programs that did not translate
+;; modules: key (GXP, stage, its bytes, the key), handle (0: the translation failed), the inputs it reads,
+;; the texture units it samples, the words of each of its 15 uniform buffers
+(defparameter *vita-mod-key* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *vita-mod-handle* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *vita-mod-in* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *vita-mod-samplers* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *vita-mod-words* (make-array 8192 :element-type 'u32 :initial-element 0))   ; 16 a module
+(defparameter *vita-mod-count* 0)
+(defparameter *vita-mod-next* 0)
+(defparameter *vita-offsets* (make-array 16 :element-type 'u32 :initial-element 0))     ; this draw's bindings
 
-(defun present-vita-scene-begin (g) (declare (type sgx g) (ignorable g)) nil)
-(defun present-vita-scene-end (g) (declare (type sgx g) (ignorable g)) nil)
-(defun present-vita-draw (g) (declare (type sgx g) (ignorable g)) nil)
-(defun present-vita-target-image (address) (declare (type u64 address) (ignorable address)) 0)
+(defun vita-skip (p why)
+  (declare (type present p) (type u32 why))
+  (setq *vita-skips* (+ *vita-skips* 1) *vita-why* why)
+  (when (< why 8) (setf (aref *vita-why-count* why) (+ (aref *vita-why-count* why) 1)))
+  (present-skip p 0)
+  nil)
+
+(defun present-gpu-open (p)
+  (declare (type present p) (ignorable p))
+  (setq *vita-mod-count* 0 *vita-mod-next* 0)
+  (vita-textures-reset)
+  nil)
+
+(defun present-gpu-close (p)
+  (declare (type present p))
+  (dotimes (i *vita-mod-count*)
+    (unless (= (aref *vita-mod-handle* i) 0) (host-vk-destroy-shader-module (pr-device p) (aref *vita-mod-handle* i) 0)))
+  (setq *vita-mod-count* 0 *vita-mod-next* 0)
+  (vita-textures-close p)
+  nil)
+
+;;; ---- programs ----------------------------------------------------------------------------------------------
+
+(defun vita-module (p gxp stage key)
+  "the module of the GXP at GXP for STAGE (0 vertex, 1 fragment) and KEY -> its cache slot + 1, 0 when
+   it cannot be made"
+  (declare (type present p) (type u32 gxp stage) (type u64 key))
+  (when (= (gxp-p gxp) 0) (return-from vita-module 0))
+  (let ((k (present-mix (present-mix (present-mix (logior gxp (ash stage 32)) key)
+                                     (host-mem-hash gxp (min 65536 (max 16 (gxp-size gxp)))))
+                        (gxp-size gxp))))
+    (declare (type u64 k))
+    (dotimes (i *vita-mod-count*)
+      (when (= (aref *vita-mod-key* i) k)
+        (return-from vita-module (if (= (aref *vita-mod-handle* i) 0) 0 (+ i 1)))))
+    (let* ((n (isel::ussespv-program gxp stage key)) (h 0)
+           (slot (if (< *vita-mod-count* (vita-modules))
+                     (prog1 *vita-mod-count* (setq *vita-mod-count* (+ *vita-mod-count* 1)))
+                     (prog1 *vita-mod-next*
+                       (unless (= (aref *vita-mod-handle* *vita-mod-next*) 0)
+                         (host-vk-destroy-shader-module (pr-device p) (aref *vita-mod-handle* *vita-mod-next*) 0))
+                       (setq *vita-mod-next* (mod (+ *vita-mod-next* 1) (vita-modules)))))))
+      (declare (type u32 n slot) (type u64 h))
+      (unless (= n 0)
+        (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words isel::*ussespv-words*))
+          (if (= (vka-overflow a) 1)
+              (vka-reset a)
+              (progn
+                (dotimes (i n) (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i)))
+                (setq h (vk-emit-shader-module a (pr-device p) code (* 4 n)))
+                (vka-reset a)))))
+      (if (= h 0)
+          (progn (setq *vita-failed* (+ *vita-failed* 1))
+                 (lib:say 1 "gxmvk: the program (stage " (udec stage) ") at " (hex gxp 8)
+                          " is not translated: its draws are skipped"))
+          (setq *vita-made* (+ *vita-made* 1)))
+      (let ((f isel::*ussespv-iface*))
+        (setf (aref *vita-mod-key* slot) k (aref *vita-mod-handle* slot) h
+              (aref *vita-mod-in* slot) (sif-in-used f) (aref *vita-mod-samplers* slot) (sif-sampler-used f)))
+      (dotimes (c 15) (setf (aref *vita-mod-words* (+ (* 16 slot) c)) (min 4096 (gxp-container-words gxp c))))
+      (if (= h 0) 0 (+ slot 1)))))
+
+(defun vita-vertex-key (g)
+  "what a vertex program's translation reads besides its GXP: its attributes' formats and registers"
+  (declare (type sgx g))
+  (let ((h #xCBF29CE484222325))
+    (declare (type u64 h))
+    (dotimes (k (sgx-attr-count g))
+      (setq h (present-mix h (logior (aref (sgx-attr-format g) k) (ash (aref (sgx-attr-components g) k) 8)
+                                     (ash (aref (sgx-attr-register g) k) 16)))))
+    h))
+
+(defun vita-fragment-key (g)
+  "what a fragment program's translation reads besides its GXP: its textures' formats, the output format"
+  (declare (type sgx g))
+  (let ((h (present-mix #xCBF29CE484222325 (sgx-output-format g))))
+    (declare (type u64 h))
+    (dotimes (u 16)
+      (let ((t0 (aref (sgx-tex g) (* 4 u))) (t1 (aref (sgx-tex g) (+ (* 4 u) 1))) (t3 (aref (sgx-tex g) (+ (* 4 u) 3))))
+        (setq h (present-mix h (gxm-tex-format t0 t1 t3)))))
+    h))
+
+;;; ---- the data block ----------------------------------------------------------------------------------------
+
+(defun vita-data (p g vs fs)
+  "both programs' uniform buffers into the upload buffer, bound -> 1, or 0 when there is no room"
+  (declare (type present p) (type sgx g) (type u32 vs fs))
+  (let* ((at (logand (+ (pr-upload p) 255) (lognot 255))) (next 64) (v (sgx-viewport g)))
+    (declare (type u32 at next))
+    (when (> (+ at 256) (pr-upload-size p)) (return-from vita-data 0))
+    (dotimes (s 2)
+      (let ((slot (- (if (= s 0) vs fs) 1)))
+        (declare (type u32 slot))
+        (dotimes (c 16)
+          (let ((words (if (< c 15) (aref *vita-mod-words* (+ (* 16 slot) c)) 0))
+                (address (aref (sgx-uniform g) (+ c (* 16 s)))))
+            (declare (type u32 words address))
+            (if (or (= words 0) (= address 0))
+                (host-vkp-put32 (+ at (* 4 (+ c (* 16 s)))) 0)
+                (progn
+                  (when (> (+ at (* 4 (+ next words))) (pr-upload-size p)) (return-from vita-data 0))
+                  (host-vkp-put-guest (+ at (* 4 next)) address (* 4 words) 0)
+                  (host-vkp-put32 (+ at (* 4 (+ c (* 16 s)))) next)
+                  (setq next (+ next words))))))))
+    (host-vkp-put32 (+ at 128) (f32-bits (aref v 4)))
+    (host-vkp-put32 (+ at 132) (f32-bits (aref v 5)))
+    (host-vkp-put32 (+ at 136) (sgx-viewport-on g))
+    (setf (pr-upload p) (+ at (* 4 next)))
+    (host-vkp-bind-gcn at)
+    1))
+
+;;; ---- vertices and indices ---------------------------------------------------------------------------------
+
+(defun vita-index (g k)
+  (declare (type sgx g) (type u32 k))
+  (if (= (sgx-index-format g) 0)
+      (mem-read 16 (wrap 32 (+ (sgx-indices g) (* 2 k))) :le)
+      (mem-read 32 (wrap 32 (+ (sgx-indices g) (* 4 k))) :le)))
+
+(defun vita-max-index (g)
+  "the largest index the draw reads"
+  (declare (type sgx g))
+  (let ((m 0))
+    (declare (type u32 m))
+    (dotimes (k (sgx-count g)) (setq m (max m (vita-index g k))))
+    m))
+
+;; one element converted by a repack plan: the guest's words little-endian
+(defmacro vita-guest-word (bytes offset)
+  (if (= bytes 3)
+      `(logior (mem-read 16 (+ src ,offset) :le) (ash (mem-read 8 (+ src ,offset 2)) 16))
+      `(mem-read ,(* 8 bytes) (+ src ,offset) :le)))
+(defmacro vita-host-word (bytes offset value)
+  `(,(ecase bytes (1 'host-vkp-put8) (2 'host-vkp-put16) (4 'host-vkp-put32)) (+ dst ,offset) ,value))
+
+(defun vita-convert-vertex (code src dst)
+  "one element of vertex format CODE from guest SRC to upload DST by its plan"
+  (declare (type u32 code src dst))
+  (if (= (vk-format-transform code :vertex) 1)
+      (vk-repack code :vertex vita-guest-word vita-host-word)
+      (host-vkp-put-guest dst src (gxm-format-bytes code) 0))
+  nil)
+
+(defun vita-vertex-input (p g pg last used)
+  "every attribute of the vertex program into PG and the upload buffer -> 0, or 1 when the draw cannot
+   be made (no room, a format with no host plan, an input the program reads that no attribute feeds)"
+  (declare (type present p) (type sgx g) (type gfx pg) (type u32 last used))
+  (let ((fed 0) (vgxp (sgx-vertex-gxp g)))
+    (declare (type u32 fed vgxp))
+    (dotimes (i 16)
+      (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-binding i stride) 0
+            (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex) (gfx-ref pg vertex-binding i divisor) 1
+            (aref *vita-offsets* i) 0))
+    (dotimes (k (sgx-attr-count g))
+      (let* ((loc (gxp-attribute-location vgxp (aref (sgx-attr-register g) k)))
+             (code (gxm-attribute-format (aref (sgx-attr-format g) k) (aref (sgx-attr-components g) k)))
+             (vk (vk-format-of code :vertex)) (s (aref (sgx-attr-stream g) k))
+             (instanced (logbitp 1 (aref (sgx-stream-source g) s)))
+             (count (if instanced (max 1 (sgx-instances g)) (+ last 1)))
+             (stride (aref (sgx-stream-stride g) s))
+             (hbytes (vk-format-host-bytes code :vertex)) (gbytes (gxm-format-bytes code))
+             (base (wrap 32 (+ (aref (sgx-stream-address g) s) (aref (sgx-attr-offset g) k)))))
+        (declare (type u32 loc code vk s count stride hbytes gbytes base))
+        (when (< loc 16)
+          (when (= vk 0) (return-from vita-vertex-input 1))
+          (let ((at (present-align p)))
+            (declare (type u32 at))
+            (when (> (+ at (* count hbytes)) (pr-upload-size p)) (return-from vita-vertex-input 1))
+            (if (and (= stride gbytes) (= (vk-format-transform code :vertex) 0))
+                (host-vkp-put-guest at base (* count gbytes) 0)
+                (dotimes (v count)
+                  (vita-convert-vertex code (wrap 32 (+ base (* v stride))) (+ at (* v hbytes)))))
+            (setf (pr-upload p) (+ at (* count hbytes)) (aref *vita-offsets* loc) at fed (logior fed (ash 1 loc))
+                  (gfx-ref pg vertex-attribute loc enable) 1 (gfx-ref pg vertex-attribute loc binding) loc
+                  (gfx-ref pg vertex-attribute loc format) vk (gfx-ref pg vertex-attribute loc offset) 0
+                  (gfx-ref pg vertex-binding loc stride) (if (= stride 0) 0 hbytes)
+                  (gfx-ref pg vertex-binding loc input-rate) (if instanced (gfx-code input-rate instance)
+                                                                 (gfx-code input-rate vertex)))))))
+    (setf (gfx-ref pg vertex-binding count) 16)
+    (if (= (logand used (lognot fed)) 0) 0 1)))
+
+;;; ---- scenes --------------------------------------------------------------------------------------------------
+
+(defun present-vita-scene-begin (g)
+  "a scene: its targets; depth and stencil at the background values unless the scene loads them"
+  (declare (type sgx g))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-vita-scene-begin nil))
+    (present-frame p)
+    (let ((gfx (sgx-gfx g)) (pg *present-gfx*))
+      (when (and (= (present-pass p gfx) 1) (/= (pr-pass-depth p) 0) (= (sgx-depth-load g) 0))
+        (let ((aspects (logior 2 (if (= (gfx-ref gfx depth-target stencil-format) 0) 0 4))))
+          (declare (type u32 aspects))
+          (gfx-clear pg aspects 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (sgx-depth-background g))))
+                     (sgx-stencil-background g) 0 0 (pr-pass-width p) (pr-pass-height p))
+          (let ((gfx pg)) (vk-emit-clear *present-arena* (pr-cb p) gfx))
+          (vka-reset *present-arena*)))))
+  nil)
+
+(defun present-vita-scene-end (g)
+  (declare (type sgx g) (ignorable g))
+  nil)
+
+;;; ---- draws --------------------------------------------------------------------------------------------------
+
+(defun present-vita-draw (g)
+  "the draw of G's state and derived abstract state, through the presenter"
+  (declare (type sgx g))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-vita-draw nil))
+    (present-frame p)
+    (let* ((gfx (sgx-gfx g)) (pg *present-gfx*) (a *present-arena*)
+           (vs (vita-module p (sgx-vertex-gxp g) 0 (vita-vertex-key g)))
+           (fs (vita-module p (sgx-fragment-gxp g) 1 (vita-fragment-key g)))
+           (textures 0) (last 0))
+      (declare (type u32 vs fs textures last))
+      (when (or (= vs 0) (= fs 0)) (return-from present-vita-draw (vita-skip p 1)))
+      (let ((vw (gfx-ref gfx viewport 0 width)) (vh (gfx-ref gfx viewport 0 height)))
+        (unless (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) 32768.0) (< (abs vh) 32768.0)
+                     (> (gfx-ref gfx scissor 0 width) 0) (> (gfx-ref gfx scissor 0 height) 0))
+          (return-from present-vita-draw (vita-skip p 6))))
+      (when (= (vita-data p g vs fs) 0) (return-from present-vita-draw (vita-skip p 2)))
+      (setq last (vita-max-index g))
+      ;; the textures first: uploads end the rendering
+      (setq textures (vita-prepare-textures p g (logior (logand (aref *vita-mod-samplers* (- fs 1)) #xFFFF)
+                                                        (ash (logand (aref *vita-mod-samplers* (- vs 1)) #xF) 16))))
+      (when (= (vita-vertex-input p g pg last (aref *vita-mod-in* (- vs 1))) 1)
+        (return-from present-vita-draw (vita-skip p 3)))
+      (let ((at (present-align p)) (bytes (* (sgx-count g) (if (= (sgx-index-format g) 0) 2 4))))
+        (declare (type u32 at bytes))
+        (when (> (+ at bytes) (pr-upload-size p)) (return-from present-vita-draw (vita-skip p 7)))
+        (host-vkp-put-guest at (sgx-indices g) bytes 0)
+        (setf (pr-upload p) (+ at bytes))
+        (when (= (present-pass p gfx) 0) (return-from present-vita-draw (vita-skip p 4)))
+        ;; the pipeline's state: the derived state, with the host's formats, modules, one sample
+        (vita-copy-state pg gfx)
+        (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format (gfx-ref gfx color-target 0 format)))
+        (when (= (aref (pr-pass-color p) 0) 0) (setf (gfx-ref pg color-target 0 format) 0))
+        (setf (gfx-ref pg program vertex) (aref *vita-mod-handle* (- vs 1))
+              (gfx-ref pg program fragment) (aref *vita-mod-handle* (- fs 1))
+              (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
+              (gfx-ref pg primitive restart) 0
+              (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref gfx depth-target format))
+              (gfx-ref pg depth-target stencil-format) (present-surface-vk-format (gfx-ref gfx depth-target stencil-format)))
+        (when (> (gfx-ref gfx multisample samples) 1) (setq *vita-msaa* (+ *vita-msaa* 1)))
+        (unless (and (= (gfx-ref gfx raster polygon-mode-front) (gfx-code polygon-mode fill))
+                     (= (gfx-ref gfx raster polygon-mode-back) (gfx-code polygon-mode fill)))
+          (setq *vita-filled* (+ *vita-filled* 1)))
+        (setf (gfx-ref pg raster polygon-mode-front) (gfx-code polygon-mode fill)
+              (gfx-ref pg raster polygon-mode-back) (gfx-code polygon-mode fill))
+        (when (= (pr-pass-depth p) 0)
+          (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0
+                (gfx-ref pg depth-target stencil-format) 0))
+        (when (= (gfx-ref pg depth-target stencil-format) 0) (setf (gfx-ref pg stencil test) 0))
+        (let ((pipeline (present-pipeline p pg)))
+          (when (= pipeline 0) (return-from present-vita-draw (vita-skip p 5)))
+          (unless (= pipeline (pr-pipeline p))
+            (vk-emit-bind-pipeline a (pr-cb p) pipeline)
+            (setf (pr-pipeline p) pipeline)))
+        (vita-bind-textures p textures)
+        (let ((cb (pr-cb p)))
+          (vk-emit-viewport a cb 0 (gfx-ref gfx viewport 0 x) (gfx-ref gfx viewport 0 y) (gfx-ref gfx viewport 0 width)
+                            (gfx-ref gfx viewport 0 height)
+                            (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 min-depth)))
+                            (min 1.0 (max 0.0 (gfx-ref gfx viewport 0 max-depth))))
+          (let ((x (min (gfx-ref gfx scissor 0 x) (pr-pass-width p))) (y (min (gfx-ref gfx scissor 0 y) (pr-pass-height p))))
+            (vk-emit-scissor a cb 0 x y (min (gfx-ref gfx scissor 0 width) (- (pr-pass-width p) x))
+                             (min (gfx-ref gfx scissor 0 height) (- (pr-pass-height p) y))))
+          (vk-emit-depth a cb (gfx-ref pg depth test) (gfx-ref pg depth write) (gfx-ref gfx depth compare))
+          (vk-emit-raster a cb (gfx-ref gfx raster cull-mode) (gfx-ref gfx raster front-face))
+          (vk-emit-stencil-reference a cb 1 (gfx-ref gfx stencil-face 0 reference))
+          (vk-emit-stencil-reference a cb 2 (gfx-ref gfx stencil-face 1 reference))
+          (vk-emit-blend-constants a cb 0.0 0.0 0.0 0.0)
+          (dotimes (i 16) (vk-emit-vertex-buffer a cb i (pr-upload-buffer p) (aref *vita-offsets* i)))
+          (vk-emit-index-buffer a cb (pr-upload-buffer p) at (if (= (sgx-index-format g) 0) (gfx-code index-type uint16)
+                                                                 (gfx-code index-type uint32)))
+          (vk-emit-draw-indexed a cb (sgx-count g) (max 1 (sgx-instances g)) 0 0 0))
+        (vka-reset a)
+        (setq *vita-draws* (+ *vita-draws* 1))
+        (setf (pr-draws p) (+ (pr-draws p) 1)))))
+  nil)
+
+(defun vita-copy-state (pg gfx)
+  "the derived state GFX into the pipeline's state PG"
+  (declare (type gfx pg gfx))
+  (present-copy-gfx pg gfx)
+  nil)
+
+(defun present-vita-target-image (address)
+  "the presenter's image of the colour surface at ADDRESS (one the GPU drew), 0 for none"
+  (declare (type u64 address))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-vita-target-image 0))
+    (dotimes (i (pr-target-count p))
+      (when (and (= (aref (pr-target-address p) i) address)
+                 (not (vk-depth-format-p (present-surface-vk-format (aref (pr-target-format p) i)))))
+        (return-from present-vita-target-image (aref (pr-target-image p) i))))
+    0))
+
+(defun vita-say-status ()
+  "at the run's end: the draws, the skips by reason, the programs, the textures"
+  (lib:say 0 "gxmvk: draws " (udec *vita-draws*) ", skipped " (udec *vita-skips*) " (programs "
+           (udec (aref *vita-why-count* 1)) ", data " (udec (aref *vita-why-count* 2)) ", vertices "
+           (udec (aref *vita-why-count* 3)) ", pass " (udec (aref *vita-why-count* 4)) ", pipeline "
+           (udec (aref *vita-why-count* 5)) ", viewport " (udec (aref *vita-why-count* 6)) ", indices "
+           (udec (aref *vita-why-count* 7)) "), modules " (udec *vita-made* ) " made " (udec *vita-failed*)
+           " failed, filled " (udec *vita-filled*) ", one-sample " (udec *vita-msaa*))
+  (vita-textures-say)
+  nil)

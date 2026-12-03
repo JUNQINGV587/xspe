@@ -110,7 +110,9 @@
                                  (case mode
                                    ,@(loop for s in table for m from 0
                                            collect `(,m (case k ,@(loop for c across s for i from 0
-                                                                       collect `(,i ,(gxm-sw-code c)))))))))
+                                                                       collect `(,i ,(gxm-sw-code c)))
+                                                          (otherwise 0))))
+                                   (otherwise 0))))
              ;; a palette's entries and YUV's results are R G B A
              (otherwise (+ k ,(gfx-enum-code 'component-swizzle 'r)))))))))
 

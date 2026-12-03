@@ -13,7 +13,9 @@
 ;;;; *CPU-INSNS*): DISPLAY-TICK, from the run loop and from the scheduler when
 ;;;; every thread waits (hle/thread.lisp moves the clock to *DSP-NEXT-VBLANK*).
 ;;;; A vblank after a new frame buffer was set (a flip) shows it through the
-;;;; presenter (src/present/picture.lisp).
+;;;; presenter: the image of it when the GPU drew it (a colour surface,
+;;;; src/isel/gxmvk.lisp), else the memory as the CPU wrote it
+;;;; (src/present/picture.lisp).
 
 (in-package :sys.vita)
 
@@ -54,6 +56,10 @@
   "show the frame buffer through the presenter -> 1, or 0 when nothing was shown"
   (let ((w (min *dsp-width* +dsp-width+)) (h (min *dsp-height* +dsp-height+)) (base *dsp-base*))
     (declare (type u32 w h base))
+    (when (and (/= base 0) (/= (gxmvk:present-vita-target-image base) 0))
+      (present:present-frame-end present:*present* (gxmvk:present-vita-target-image base))
+      (setq *dsp-shown* (+ *dsp-shown* 1))
+      (return-from display-show 1))
     (if (or (= base 0) (= w 0) (= h 0) (= (present:present-picture w h) 0))
         0
         (progn
