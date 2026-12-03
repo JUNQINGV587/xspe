@@ -15,10 +15,17 @@ find_library(XSPE_SDL3_LIBRARY SDL3)
 option(XSPE_WITH_SDL3 "the binary opens a window, reads input and plays audio with SDL 3" ON)
 option(XSPE_WITH_FFMPEG "the media layer decodes the consoles' audio and pictures with FFmpeg, built from the source cpmfile.json pins (cmake/ffmpeg.cmake)" ON)
 
+option(XSPE_WITH_VULKAN "the binary has the Vulkan presenter (OFF: tools/ctil/resolute/nogpu, runs with --no-gpu only)" ON)
+set(XSPE_HOST_C_FLAGS)
+set(XSPE_HOST_LINK_FLAGS)
+if(XSPE_HOST STREQUAL "i386")
+    include(${PROJECT_SOURCE_DIR}/cmake/i386host.cmake)
+endif()
+
 if(XSPE_HOST_MISSING)
     # src/files.cmake warned what the host lacks
     message(STATUS "XSPE_HOST=${XSPE_HOST} is incomplete: the emulator binary is not built")
-elseif(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
+elseif(NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
     set(kit_c ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.c)
     set(kit_lisp ${XSPE_LISP})
     # the PPU -> x86-64 plans, searched once per change of what they depend on
@@ -57,15 +64,24 @@ elseif(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         DEPENDS ctil vk_limits ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: the ${XSPE_MACHINE} machine to C"
         VERBATIM)
-    add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/vulkan/vulkan.c
-        ${xspe_rt}/vulkan/present.c)
+    if(XSPE_WITH_VULKAN)
+        set(xspe_gpu_rt ${xspe_rt}/vulkan/vulkan.c ${xspe_rt}/vulkan/present.c)
+    else()
+        set(xspe_gpu_rt ${xspe_rt}/nogpu/nogpu.c)
+    endif()
+    add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_gpu_rt})
+    target_compile_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_C_FLAGS})
+    target_link_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_LINK_FLAGS})
     # the generated C: functions and variables it does not use are normal
     set_source_files_properties(${kit_c} PROPERTIES COMPILE_OPTIONS
         "-Wno-unused-variable;-Wno-unused-label;-Wno-unused-parameter;-Wno-unused-function;-Wno-unused-but-set-variable")
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
     target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${xspe_rt}/vulkan
-        ${XSPE_GEN_DIR} ${XSPE_VULKAN_INCLUDE})
+        ${XSPE_GEN_DIR})
+    if(XSPE_WITH_VULKAN)
+        target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_VULKAN_INCLUDE})
+    endif()
     # XSPE_NATIVE_CFLAGS come with add_compile_options (a build is for the system it is made on)
     target_compile_options(${XSPE_PREFIX} PRIVATE -O2 -Wall -Wextra)
     if(XSPE_VK_LIMITS STREQUAL "device")
@@ -75,7 +91,10 @@ elseif(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_dependencies(${XSPE_PREFIX} vk_limits)
     # the unix resolute's host threads (src/sched, XSPE_THREADS=host)
     find_package(Threads REQUIRED)
-    target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_VULKAN_LIB} m Threads::Threads)
+    if(XSPE_WITH_VULKAN)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_VULKAN_LIB})
+    endif()
+    target_link_libraries(${XSPE_PREFIX} PRIVATE m Threads::Threads)
     if(XSPE_WITH_FFMPEG)
         # the media layer's decoders (tools/ctil/resolute/unix/media.c)
         if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
