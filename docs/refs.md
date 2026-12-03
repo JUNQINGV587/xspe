@@ -362,7 +362,18 @@ they belong to.
   offsets and scales, and z' = zscale z + zoffset w in the program; off,
   x' = 2 x / width - 1 over the target (xspe takes - w for - 1, the same
   for w = 1: *(unverified)* for w other than 1, and z kept as it is where
-  ScarletNX writes w).
+  ScarletNX writes w). A fragment program with GXP flag 7
+  (FRAGCOLOR_USED, `usse.c` 1295-1314: `reads_color`) starts with its
+  pixel's colour in O0-O3 in the output type (varyings byte 10), read as a
+  SubpassData input attachment (InputAttachmentIndex 0) at (0, 0);
+  `render.c` (color_layout, its draw: 2119-2183) reads colour target 0 in
+  place with VK_KHR_dynamic_rendering_local_read: the target in GENERAL with
+  INPUT_ATTACHMENT usage, the input attachment written with the draw's
+  set, and a by-region barrier (colour attachment writes to input
+  attachment reads) before such a draw. xspe's presenter does the same
+  (tools/ctil/resolute/vulkan/present.c host_vkp_pixel_color); the
+  Khronos validation layer (Vulkan SDK on fbsd-srv, 2026-12-03) finds no
+  error in vita_gxm's three scenes on the GT 1030 and on lavapipe.
 - [VITA3K] at commit `f68b6ee` (2026), read for facts: the patterns of
   `vita3k/shader/src/usse_translator_entry.cpp` for SOP3, I8MAD, VLDST,
   SMP, PHAS, NOP, BR, SMLSI, SMBO, KILL, LIMM, DEPTHF and SPEC (tests/isa/usse

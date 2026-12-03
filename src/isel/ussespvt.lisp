@@ -83,7 +83,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(usse-shade-key make-usse-shade-key usk-attr-kind usk-tex-format usk-harness
+  (export '(usse-shade-key make-usse-shade-key usk-attr-kind usk-tex-format usk-harness usk-local-read
             usse-xl make-usse-xl ux-sh ux-words ux-count ux-key ux-why ux-fail-op ux-fail-pc ux-steps
             ussespv-translate ussespv-translate-code ussespv-key-hash)))
 
@@ -96,7 +96,10 @@
   ;; each texture unit's SceGxmTextureFormat (what a read gives)
   (tex-format (make-array 16 :element-type '(unsigned-byte 32) :initial-element #x0C000000)
    :type (simple-array (unsigned-byte 32) (16)))
-  (harness 0 :type u1))
+  (harness 0 :type u1)
+  ;; the presenter reads a pixel's colour in place (VK_KHR_dynamic_rendering_local_read): a program that reads
+  ;; it is translated, else refused (why 33)
+  (local-read 0 :type u1))
 
 (defun ussespv-key-hash (k)
   (declare (type usse-shade-key k))
@@ -105,7 +108,7 @@
     (dotimes (i 16)
       (setq h (wrap 64 (* (logxor h (logior (ash (aref (usk-attr-kind k) i) 32) (aref (usk-tex-format k) i)))
                           #x100000001B3))))
-    (wrap 64 (* (logxor h (usk-harness k)) #x100000001B3))))
+    (wrap 64 (* (logxor h (logior (usk-harness k) (ash (usk-local-read k) 1))) #x100000001B3))))
 
 ;;; ---- the translator's state --------------------------------------------------------------------------
 
@@ -139,7 +142,7 @@
 (defmacro ux-sp (x) `(ux-sh ,x))
 
 (defconstant +ussespv-why-refused+ 32)  ; an instruction the translator does not write (UX-FAIL-OP names it)
-(defconstant +ussespv-why-color+ 33)    ; a fragment program that reads its pixel's colour (no input attachment)
+(defconstant +ussespv-why-color+ 33)    ; it reads its pixel's colour, and the key says the device cannot (usk-local-read)
 (defconstant +ussespv-why-varying+ 34)  ; a varying of a kind not translated (sprite coordinates, fixed point)
 (defconstant +ussespv-why-texread+ 35)  ; a non-dependent texture read past the coordinates or the units
 
@@ -1206,6 +1209,14 @@
     (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 (ux-sh x)) :new
                       (ux-select x f on px sx) (ux-select x f on py sy) (ux-select x f on z pz) pw)))
 
+(defun ux-fragment-color-in (x g)
+  "a program that reads its pixel's colour (GXP flag 7) starts with it in O0, in the output type (ScarletNX)"
+  (declare (type usse-xl x) (type isa.usse:gxp g))
+  (let* ((type (isa.usse:gxp-param-store-type (isa.usse:gxp-out-type g)))
+         (type (if (or (= type isa.usse:+t-i32+) (= type isa.usse:+t-u32+)) isa.usse:+t-f32+ type)))
+    (ux-store-input x isa.usse:+b-out+ 0 type (isa.spirv::sps-pixel-color (ux-sh x)) 4)
+    nil))
+
 (defun ux-fragment-output (x g)
   "the colour at location 0: PA (O with NATIVECOLOR) from the output register, in the output type"
   (declare (type usse-xl x) (type isa.usse:gxp g))
@@ -1227,7 +1238,8 @@
   (let* ((g (isa.usse:gxp-parse addr)) (sh (ux-sh x)) (frag (isa.usse:gxp-fragment g)))
     (ux-begin x (if (= frag 1) (gfx-code shade-stage fragment) (gfx-code shade-stage vertex)))
     (cond ((= (isa.usse:gxp-valid g) 0) (ussespv-fail x 6))
-          ((logbitp 7 (isa.usse:gxp-flags g)) (ussespv-fail x +ussespv-why-color+)) ; reads its pixel's colour
+          ((and (logbitp 7 (isa.usse:gxp-flags g)) (= (usk-local-read (ux-key x)) 0)) ; reads its pixel's colour
+           (ussespv-fail x +ussespv-why-color+))
           (t
            (when (and (= frag 1) (logbitp 4 (isa.usse:gxp-flags g)))
              (let ((f (isa.spirv::sps-iface sh)))
@@ -1237,6 +1249,7 @@
                (isa.spirv:spv-op (ux-m x) OpStore (ux-depth-var x) (ux-get x (isa.spirv::sps-input sh 20) 2 1))))
            (ux-uniforms x g)
            (if (= frag 1) (ux-fragment-inputs x g) (ux-vertex-inputs x g))
+           (when (and (= frag 1) (logbitp 7 (isa.usse:gxp-flags g))) (ux-fragment-color-in x g))
            (when (> (isa.usse:gxp-secondary-count g) 0)
              (setf (isa.usse:uo-secondary (isa.usse:usse-ops (ux-cpu x))) 1)
              (ux-code x (isa.usse:gxp-secondary g) (isa.usse:gxp-secondary-count g))

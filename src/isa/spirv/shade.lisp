@@ -681,6 +681,24 @@
     (spv-op m OpImageWrite img (spv-op m OpCompositeConstruct (sps-t-v2i32 sh) :new x y) v)
     nil))
 
+;; The pixel's colour: colour target 0 read in place as input attachment 0 (set 0, binding 20, the
+;; fragment stage; Vulkan's dynamic rendering reads it with VK_KHR_dynamic_rendering_local_read)
+(defun sps-pixel-color (sh)
+  "the colour this fragment's pixel holds in colour target 0 -> a vec4 id"
+  (declare (type spv-shader sh))
+  (let* ((m (sps-m sh))
+         (image (spv-op m OpTypeImage :new (sps-t-f32 sh) (spv-enum Dim SubpassData) 0 0 0 2 'Unknown))
+         (ptr (spv-op m OpTypePointer :new 'UniformConstant image))
+         (var (spv-op-in m :types OpVariable ptr :new 'UniformConstant)))
+    (spv-op m OpCapability 'InputAttachment)
+    (spv-op m OpDecorate var 'DescriptorSet 0)
+    (spv-op m OpDecorate var 'Binding 20)
+    (spv-op m OpDecorate var 'InputAttachmentIndex 0)
+    (setf (sif-reads-color (sps-iface sh)) 1)
+    ;; the coordinate of a SubpassData read is the constant (0, 0) (VUID-StandaloneSpirv-SubpassData-04660)
+    (spv-op m OpImageRead (sps-t-v4f32 sh) :new (spv-op m OpLoad image :new var)
+            (spv-op m OpConstantComposite (sps-t-v2i32 sh) :new (sps-i32 sh 0) (sps-i32 sh 0)))))
+
 ;;; ---- control -------------------------------------------------------------------------------------
 
 (defun sps-label (sh label)

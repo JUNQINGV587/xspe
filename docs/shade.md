@@ -224,9 +224,12 @@ set 0, a fragment program's unit u at binding u, a vertex program's at
 16 + u.
 
 Not done: SOP2M, SOP3, VLDST, the SMP gathers and queries in
-SPIR-V (the interpreter has them); a program that reads its pixel's colour
-(why 33: the presenter has no input attachment); integer vertex attributes;
-the call and return. A program with one of them gets no module, and the
+SPIR-V (the interpreter has them); integer vertex attributes; the call and
+return. A program that reads its pixel's colour (GXP flag 7) starts with it
+in O0 in its output type, read as input attachment 0 (set 0 binding 20,
+colour target 0 read in place: VK_KHR_dynamic_rendering_local_read with
+push descriptors, `usk-local-read`); on a device without them it is refused
+(why 33). A program with one of them gets no module, and the
 module's `usm-why` says which (`ussespv-say-why` names it).
 
 | Test | What |

@@ -9,7 +9,8 @@
  * offscreen image that is read back (headless), whose pixels the
  * description can read and dump as a PPM.
  *
- * Layouts: colour targets stay in COLOR_ATTACHMENT_OPTIMAL, depth targets
+ * Layouts: colour targets stay in COLOR_ATTACHMENT_OPTIMAL (GENERAL on a
+ * device that reads a pixel's colour in place, below), depth targets
  * in DEPTH_ATTACHMENT_OPTIMAL or DEPTH_STENCIL_ATTACHMENT_OPTIMAL, between
  * and within frames; a frame ends with the shown image blitted out and put
  * back. One frame is in flight: frame_begin waits for the last one.
@@ -22,6 +23,15 @@
  * The pipeline layout's set 0 is the texture set: 20 combined image
  * samplers, pushed per draw (VK_KHR_push_descriptor) or, without it, a set
  * of a per-frame pool written and bound per draw (host_vkp_bind_textures).
+ *
+ * A pixel's colour read in place (a Vita fragment program's GXP flag 7):
+ * with VK_KHR_dynamic_rendering_local_read and push descriptors, colour
+ * targets are rendered in GENERAL and carry INPUT_ATTACHMENT usage, set 0
+ * has binding 20 an input attachment (the fragment stage), and
+ * host_vkp_pixel_color pushes colour target 0 there and orders the earlier
+ * draws' writes before the draw's reads (a by-region barrier in the
+ * rendering). Without them host_vkp_local_read says 0 and such a program
+ * is not translated.
  *
  * The upload buffer: UPLOAD_SIZE bytes of offsets, one allocation where the
  * device gives one that large, else UPLOAD_SIZE / chunk allocations of a
@@ -103,7 +113,8 @@ static struct {
 	VkDeviceMemory wb_mem;
 	uint8_t *wb_ptr;
 	VkDescriptorSetLayout tex_layout;
-	int push_descriptor, custom_border;
+	int push_descriptor, custom_border, local_read;
+	PFN_vkCmdPushDescriptorSetKHR push_set;
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
 	   tex_pool, which frame_begin empties (one frame is in flight) */
 	VkDescriptorPool tex_pool;
@@ -431,7 +442,7 @@ static void one_shot_end(VkCommandBuffer cb)
 static VkImageLayout attachment_layout(uint32_t format)
 {
 	if (!is_depth(format))
-		return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		return P.local_read ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	return has_stencil(format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
 				   : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 }
@@ -504,6 +515,7 @@ static int make_device(void)
 	VkPhysicalDeviceDepthClipEnableFeaturesEXT clip;
 	VkPhysicalDeviceColorWriteEnableFeaturesEXT cw;
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
+	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
 	VkPhysicalDeviceFeatures2 f2;
 	VkResult r;
 
@@ -544,6 +556,22 @@ static int make_device(void)
 	P.custom_border = 1;
 	names[next++] = "VK_EXT_custom_border_color";
 #endif
+	/* a pixel's colour read in place: with push descriptors (binding 20 is pushed with the textures' set) */
+	P.local_read = 0;
+	memset(&lr, 0, sizeof lr);
+	lr.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR;
+	if (P.push_descriptor && has_extension(ext, next_n, "VK_KHR_dynamic_rendering_local_read") &&
+	    !getenv(CTIL_ENV("VK_NO_LOCAL_READ"))) {
+		memset(&f2, 0, sizeof f2);
+		f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		f2.pNext = &lr;
+		vkGetPhysicalDeviceFeatures2(P.pd, &f2);
+		if (lr.dynamicRenderingLocalRead) {
+			P.local_read = 1;
+			names[next++] = "VK_KHR_dynamic_rendering_local_read";
+		}
+		lr.pNext = NULL;
+	}
 
 	memset(&qi, 0, sizeof qi);
 	qi.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -592,6 +620,11 @@ static int make_device(void)
 		cb.pNext = f2.pNext;
 		f2.pNext = &cb;
 	}
+	if (P.local_read) {
+		lr.dynamicRenderingLocalRead = VK_TRUE;
+		lr.pNext = f2.pNext;
+		f2.pNext = &lr;
+	}
 	di.queueCreateInfoCount = 1;
 	di.pQueueCreateInfos = &qi;
 	di.enabledExtensionCount = next;
@@ -603,6 +636,10 @@ static int make_device(void)
 	}
 	vkGetDeviceQueue(P.dev, P.family, 0, &P.queue);
 	CTIL_N(vk_device) = P.dev;
+	P.push_set = P.push_descriptor ? (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(P.dev,
+		"vkCmdPushDescriptorSetKHR") : NULL;
+	if (!P.push_set)
+		P.local_read = 0;
 	return 0;
 }
 
@@ -666,7 +703,7 @@ static int make_swapchain(void)
    and bound per draw (host_vkp_bind_textures) */
 static int make_texture_set_layout(void)
 {
-	VkDescriptorSetLayoutBinding b[TEXTURE_BINDINGS];
+	VkDescriptorSetLayoutBinding b[TEXTURE_BINDINGS + 1];
 	VkDescriptorSetLayoutCreateInfo ci;
 	uint32_t i;
 	memset(b, 0, sizeof b);
@@ -676,10 +713,15 @@ static int make_texture_set_layout(void)
 		b[i].descriptorCount = 1;
 		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	}
+	/* binding 20: colour target 0 read in place (host_vkp_pixel_color) */
+	b[TEXTURE_BINDINGS].binding = TEXTURE_BINDINGS;
+	b[TEXTURE_BINDINGS].descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+	b[TEXTURE_BINDINGS].descriptorCount = 1;
+	b[TEXTURE_BINDINGS].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	memset(&ci, 0, sizeof ci);
 	ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	ci.flags = P.push_descriptor ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0;
-	ci.bindingCount = TEXTURE_BINDINGS;
+	ci.bindingCount = TEXTURE_BINDINGS + (P.local_read ? 1 : 0);
 	ci.pBindings = b;
 	if (vkCreateDescriptorSetLayout(P.dev, &ci, NULL, &P.tex_layout) != VK_SUCCESS)
 		return -1;
@@ -697,6 +739,47 @@ static int make_texture_set_layout(void)
 			return -1;
 	}
 	return 0;
+}
+
+/* 1 when a fragment program may read its pixel's colour (host_vkp_pixel_color) */
+uint32_t CTIL_N(host_vkp_local_read)(void)
+{
+	return P.open && P.local_read ? 1u : 0u;
+}
+
+/* the VkImageLayout colour targets are rendered in */
+uint32_t CTIL_N(host_vkp_color_layout)(void)
+{
+	return (uint32_t)attachment_layout(VK_FORMAT_R8G8B8A8_UNORM);
+}
+
+/* in the rendering, before a draw whose fragment program reads its pixel's colour: IMAGE (colour
+   target 0) pushed as set 0's binding 20 of LAYOUT, and the earlier draws' colour writes made
+   visible to the draw's reads (overlapping primitives of one draw read each other's undefined) */
+void CTIL_N(host_vkp_pixel_color)(uint64_t command_buffer, uint64_t layout, uint32_t image)
+{
+	VkDescriptorImageInfo ii;
+	VkWriteDescriptorSet w;
+	VkMemoryBarrier mb;
+	VkCommandBuffer cb = (VkCommandBuffer)(uintptr_t)command_buffer;
+	if (!P.local_read || image == 0 || image > P.nimg || !P.img[image - 1].view)
+		return;
+	memset(&ii, 0, sizeof ii);
+	ii.imageView = P.img[image - 1].view;
+	ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+	memset(&w, 0, sizeof w);
+	w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	w.dstBinding = TEXTURE_BINDINGS;
+	w.descriptorCount = 1;
+	w.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+	w.pImageInfo = &ii;
+	P.push_set(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, (VkPipelineLayout)(uintptr_t)layout, 0, 1, &w);
+	memset(&mb, 0, sizeof mb);
+	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	mb.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	mb.dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+	vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+		VK_DEPENDENCY_BY_REGION_BIT, 1, &mb, 0, NULL, 0, NULL);
 }
 
 /* the textures of a draw without push descriptors: the N writes at WRITES
@@ -1072,6 +1155,8 @@ uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format
 	}
 	usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 	usage |= is_depth(format) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+	if (P.local_read && !is_depth(format))
+		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;   /* read in place (host_vkp_pixel_color) */
 	if (storage_ok(format))
 		usage |= VK_IMAGE_USAGE_STORAGE_BIT;     /* a compute program may store to it */
 	t = &P.img[slot];

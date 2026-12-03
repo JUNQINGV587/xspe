@@ -292,15 +292,17 @@
    :type (simple-array (unsigned-byte 8) (20)))
   (sampler-flags (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (20)))
-  ;; what the program does: discards, exports depth, uses derivatives
+  ;; what the program does: discards, exports depth, uses derivatives, reads its pixel's colour (colour
+  ;; target 0 as input attachment 0: set 0 binding 20, src/isa/spirv/shade.lisp's sps-pixel-color)
   (kills 0 :type u1)
-  (derivatives 0 :type u1))
+  (derivatives 0 :type u1)
+  (reads-color 0 :type u1))
 
 (defun shade-iface-reset (f stage)
   "make F the empty interface of STAGE (a shade-stage code)"
   (declare (type shade-iface f) (type u8 stage))
   (setf (sif-stage f) stage (sif-in-used f) 0 (sif-out-used f) 0 (sif-sampler-used f) 0
-        (sif-kills f) 0 (sif-derivatives f) 0)
+        (sif-kills f) 0 (sif-derivatives f) 0 (sif-reads-color f) 0)
   (dotimes (i 32)
     (setf (aref (sif-in-kind f) i) 0 (aref (sif-in-index f) i) 0 (aref (sif-in-interp f) i) 0
           (aref (sif-out-kind f) i) 0 (aref (sif-out-index f) i) 0))
@@ -438,7 +440,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(sif-stage sif-in-kind sif-in-index sif-in-interp sif-in-used sif-out-kind sif-out-index
             sif-out-used sif-bank-size sif-sampler-used sif-sampler-dim sif-sampler-flags sif-kills
-            sif-derivatives
+            sif-derivatives sif-reads-color
             sh-temp sh-in sh-out sh-const sh-cc sh-addr sh-pc sh-next sh-stack sh-sp sh-loop-count
             sh-loop-index sh-loop-step sh-loop-start sh-loop-end sh-loops sh-if-else sh-if-end sh-ifs sh-base
             sh-branch-bits sh-facing

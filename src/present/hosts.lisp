@@ -59,6 +59,14 @@
 (defhost host-vkp-upload-buffer ((k u32)) u64 (+ #xB0F k))
 (defhost host-vkp-upload-size () u32 #x1000000)
 (defhost host-vkp-upload-chunk () u32 #x1000000)
+;; a pixel's colour read in place (VK_KHR_dynamic_rendering_local_read with push descriptors): 1 when the
+;; device does; the VkImageLayout colour targets are rendered in (GENERAL then, else COLOR_ATTACHMENT_OPTIMAL);
+;; before such a draw, colour target IMAGE pushed as set 0 binding 20 and the earlier writes made visible
+(defhost host-vkp-local-read () u32 0)
+(defhost host-vkp-color-layout () u32 2)
+(defhost host-vkp-pixel-color ((command-buffer u64) (layout u64) (image u32)) nil
+  (present-ref-trace "pixel-color" image)
+  nil)
 
 ;; what the device can do with FORMAT (a VkFormat), optimal tiling: bit 0
 ;; depth/stencil attachment, 1 colour attachment, 2 sampled, 3 transfer

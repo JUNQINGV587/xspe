@@ -1,12 +1,14 @@
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @ gxm.s - a Vita program that draws through sceGxm, for test vita_gxm (our own code and programs: no game content).
 @ Its module_start (Thumb) initializes SceGxm (a display queue of 2 entries whose callback sets the frame buffer),
-@ makes a context, a 960 x 544 render target, two colour surfaces (U8U8U8U8 ABGR, linear), registers three GXP
+@ makes a context, a 960 x 544 render target, three colour surfaces (U8U8U8U8 ABGR, linear), registers four GXP
 @ programs written below with their USSE code (a vertex program with a POSITION and a TEXCOORD attribute; a fragment
-@ program of one colour; one that reads texture unit 0 at its coordinates), and an 8 x 8 swizzled U8U8U8U8 texture
-@ whose texel (x, y) holds R = 32x + 16, G = 32y + 16, B = 255 where x + y is odd (its words in Z order, y in
-@ bit 0). Scene 1: a flat triangle; scene 2: the triangle and the textured quad over it. Each scene goes to the
-@ display queue; then it waits for the queue and two vertical blanks and returns 0x6D (the exit status).
+@ program of one colour; one that reads texture unit 0 at its coordinates; one that reads its pixel's colour and
+@ swaps its red and blue), and an 8 x 8 swizzled U8U8U8U8 texture whose texel (x, y) holds R = 32x + 16,
+@ G = 32y + 16, B = 255 where x + y is odd (its words in Z order, y in bit 0). Scene 1: a flat triangle; scene 2:
+@ the triangle and the textured quad over it; scene 3: the triangle and the quad of
+@ the third fragment program over it. Each scene goes to the display queue; then it waits for the queue and two
+@ vertical blanks and returns 0x6D (the exit status).
         .syntax unified
         .arch armv7-a
         .text
@@ -47,7 +49,7 @@ main_start:
         ldr r0, =rt_params
         ldr r1, =v_rt
         blx s_rt
-        @ two colour surfaces: (surface, format 0, type 0, mode 0 | size 0, 960, 544, stride 960, data)
+        @ three colour surfaces: (surface, format 0, type 0, mode 0 | size 0, 960, 544, stride 960, data)
         movs r4, #0
 1:      movs r0, #0
         str r0, [sp]
@@ -72,7 +74,7 @@ main_start:
         str r5, [sp]
         blx s_surf
         adds r4, r4, #1
-        cmp r4, #2
+        cmp r4, #3
         bne 1b
         @ the shader patcher and the programs
         ldr r0, =init_params
@@ -90,6 +92,10 @@ main_start:
         blx s_reg
         mov r0, r4
         ldr r1, =gxp_fb
+        ldr r2, =v_id
+        blx s_reg
+        mov r0, r4
+        ldr r1, =gxp_fc
         ldr r2, =v_id
         blx s_reg
         @ (patcher, program, attributes, 2 | streams, 1, &vp)
@@ -121,6 +127,13 @@ main_start:
         str r0, [sp, #8]
         mov r0, r4
         ldr r1, =gxp_fb
+        movs r2, #0
+        movs r3, #0
+        blx s_fprog
+        ldr r0, =v_fpc
+        str r0, [sp, #8]
+        mov r0, r4
+        ldr r1, =gxp_fc
         movs r2, #0
         movs r3, #0
         blx s_fprog
@@ -177,7 +190,10 @@ main_start:
         beq 3f
         mov r0, r5
         ldr r1, =v_fpb
-        ldr r1, [r1]
+        cmp r6, #2
+        bne 4f
+        ldr r1, =v_fpc
+4:      ldr r1, [r1]
         blx s_setfp
         mov r0, r5
         movs r1, #0
@@ -206,7 +222,7 @@ main_start:
         movs r1, #0
         blx s_add
         adds r6, r6, #1
-        cmp r6, #2
+        cmp r6, #3
         bne 2b
         blx s_finish
         blx s_vblank
@@ -254,7 +270,7 @@ attributes: .short 0, 0
             .byte 9, 2
             .short 4
 streams:    .short 16, 0
-dq_data:    .word 0x90000000, 0x90200000
+dq_data:    .word 0x90000000, 0x90200000, 0x90400000
 idx:        .short 0, 1, 2, 2, 1, 3
 @ x y u v: a triangle, then a quad (two triangles over its four corners)
 tri:        .float -0.9, -0.9, 0, 0,   0.9, -0.9, 0, 0,   0.0, 0.9, 0, 0
@@ -342,6 +358,21 @@ gxp_fb_code:
 name_tex:   .asciz "tex"
         .align 2
 gxp_fb_end:
+@ fragment program c: reads its pixel's colour (flags bit 7: it starts in O0-O3, in the output type F32), PA0-PA3
+@ that colour with red and blue swapped, the F32 output
+        .align 4
+gxp_fc: .word 0x00505847, 0, gxp_fc_end - gxp_fc, 0, 0, 0x81, 0, 0, 0, 0, 0
+        .word gxp_fc_vary - (gxp_fc + 44), 0, 0, 0, 4, gxp_fc_code - (gxp_fc + 64), 0, 0, 0
+        .space 152 - 80
+gxp_fc_vary:
+        .word 0, 0, 0, 0, 0
+gxp_fc_code:
+        .quad 0x3800052241000040        @ vmov.f32 pa0.x, o2.x (F32 register numbers count pairs)
+        .quad 0x3800052242000000        @ vmov.f32 pa0.y, o0.y (pa1 := o1)
+        .quad 0x3800052241040000        @ vmov.f32 pa2.x, o0.x
+        .quad 0x3800052242040040        @ vmov.f32 pa2.y, o2.y (pa3 := o3)
+        .align 2
+gxp_fc_end:
 
         .align 2
 name_gxm:   .asciz "SceGxm"
@@ -389,5 +420,6 @@ v_id:       .word 0
 v_vp:       .word 0
 v_fpa:      .word 0
 v_fpb:      .word 0
+v_fpc:      .word 0
 v_texture:  .space 16
-surfaces:   .space 128
+surfaces:   .space 192

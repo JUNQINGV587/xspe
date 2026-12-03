@@ -75,7 +75,7 @@
                *vita-made* *vita-failed*)
          (type (simple-array u32 (8)) *vita-why-count*)
          (type (simple-array u64 (512)) *vita-mod-key* *vita-mod-handle*)
-         (type (simple-array u32 (512)) *vita-mod-in* *vita-mod-samplers*)
+         (type (simple-array u32 (512)) *vita-mod-in* *vita-mod-samplers* *vita-mod-color*)
          (type (simple-array u32 (8192)) *vita-mod-words*)
          (type (simple-array u32 (16)) *vita-offsets*))
 (defparameter *vita-draws* 0)
@@ -93,6 +93,7 @@
 (defparameter *vita-mod-handle* (make-array 512 :element-type 'u64 :initial-element 0))
 (defparameter *vita-mod-in* (make-array 512 :element-type 'u32 :initial-element 0))
 (defparameter *vita-mod-samplers* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *vita-mod-color* (make-array 512 :element-type 'u32 :initial-element 0)) ; 1: reads its pixel's colour
 (defparameter *vita-mod-words* (make-array 8192 :element-type 'u32 :initial-element 0))   ; 16 a module
 (defparameter *vita-mod-count* 0)
 (defparameter *vita-mod-next* 0)
@@ -169,7 +170,8 @@
           (setq *vita-made* (+ *vita-made* 1)))
       (let ((f (isel:usm-iface mod)))
         (setf (aref *vita-mod-key* slot) k (aref *vita-mod-handle* slot) h
-              (aref *vita-mod-in* slot) (sif-in-used f) (aref *vita-mod-samplers* slot) (sif-sampler-used f)))
+              (aref *vita-mod-in* slot) (sif-in-used f) (aref *vita-mod-samplers* slot) (sif-sampler-used f)
+              (aref *vita-mod-color* slot) (sif-reads-color f)))
       ;; each buffer's words: as many as the translation reads into SA (the container's size), or as its
       ;; uniforms reach, whichever is more
       (let ((ug (isa.usse:gxp-parse gxp)))
@@ -193,7 +195,7 @@
         (declare (type u32 u))
         (setf (aref (isel:usk-attr-kind k) i) 0
               (aref (isel:usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (gxm-tex-format t0 t1 t3)))))
-    (setf (isel:usk-harness k) 0)
+    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (if (= (host-vkp-local-read) 1) 1 0))
     (isel:ussespv-key-hash k)))
 
 ;;; ---- the data block ----------------------------------------------------------------------------------------
@@ -380,6 +382,9 @@
             (vk-emit-bind-pipeline a (pr-cb p) pipeline)
             (setf (pr-pipeline p) pipeline)))
         (vita-bind-textures p textures)
+        ;; a fragment program that reads its pixel's colour: colour target 0 as its input attachment
+        (when (= (aref *vita-mod-color* (- fs 1)) 1)
+          (host-vkp-pixel-color (pr-cb p) (pr-layout p) (aref (pr-pass-color p) 0)))
         (let ((cb (pr-cb p)))
           (vk-emit-viewport a cb 0 (gfx-ref gfx viewport 0 x) (gfx-ref gfx viewport 0 y) (gfx-ref gfx viewport 0 width)
                             (gfx-ref gfx viewport 0 height)

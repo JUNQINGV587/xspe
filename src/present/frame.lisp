@@ -186,6 +186,7 @@
       (unless (= r 0)
         (return-from present-open r)))
     (vka-init a)
+    (setq *vk-color-layout* (host-vkp-color-layout))
     (setf (pr-device p) (host-vkp-device)
           (pr-layout p) (host-vkp-pipeline-layout)
           (pr-upload-total p) (host-vkp-upload-size)
