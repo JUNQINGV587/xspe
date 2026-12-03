@@ -112,7 +112,7 @@
     (dotimes (i *vita-mod-count*)
       (when (= (aref *vita-mod-key* i) k)
         (return-from vita-module (if (= (aref *vita-mod-handle* i) 0) 0 (+ i 1)))))
-    (let* ((n (isel::ussespv-program gxp stage key)) (h 0)
+    (let* ((n (isel::gxmstub-program gxp stage key)) (h 0)
            (slot (if (< *vita-mod-count* (vita-modules))
                      (prog1 *vita-mod-count* (setq *vita-mod-count* (+ *vita-mod-count* 1)))
                      (prog1 *vita-mod-next*
@@ -121,7 +121,7 @@
                        (setq *vita-mod-next* (mod (+ *vita-mod-next* 1) (vita-modules)))))))
       (declare (type u32 n slot) (type u64 h))
       (unless (= n 0)
-        (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words isel::*ussespv-words*))
+        (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words isel::*gxmstub-words*))
           (if (= (vka-overflow a) 1)
               (vka-reset a)
               (progn
@@ -133,7 +133,7 @@
                  (lib:say 1 "gxmvk: the program (stage " (udec stage) ") at " (hex gxp 8)
                           " is not translated: its draws are skipped"))
           (setq *vita-made* (+ *vita-made* 1)))
-      (let ((f isel::*ussespv-iface*))
+      (let ((f isel::*gxmstub-iface*))
         (setf (aref *vita-mod-key* slot) k (aref *vita-mod-handle* slot) h
               (aref *vita-mod-in* slot) (sif-in-used f) (aref *vita-mod-samplers* slot) (sif-sampler-used f)))
       (dotimes (c 15) (setf (aref *vita-mod-words* (+ (* 16 slot) c)) (min 4096 (gxp-container-words gxp c))))

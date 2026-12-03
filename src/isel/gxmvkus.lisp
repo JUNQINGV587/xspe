@@ -1,15 +1,17 @@
-;;;; gxmvkus.lisp - a stub of the USSE translation's entry points, until branch vita-usse merges: flat-colour programs.
+;;;; gxmvkus.lisp - a stand-in for the USSE translation in the presenter's Vita draws: flat-colour programs.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; REMOVE AT THE MERGE: the USSE -> SPIR-V pair (src/isel/ussespv*.lisp, branch
-;;;; vita-usse) defines these names. Until then the presenter's Vita draws
+;;;; TO BE REPLACED: the USSE -> SPIR-V pair (src/isel/ussespv*.lisp,
+;;;; ussespv-program) is in the tree, but its interface (a USSE-SHADE-KEY, a
+;;;; USSESPV-MODULE) and gxmvk.lisp's do not agree yet (branch vita-r2-wip
+;;;; holds the work begun). Until then the presenter's Vita draws
 ;;;; (gxmvk.lisp) take their programs from here:
 ;;;;
-;;;;   (gxp-parse addr)                   1 when a GXP is at ADDR, else 0
-;;;;   (ussespv-program addr stage key)   the SPIR-V module of the GXP at ADDR for STAGE
+;;;;   (gxmstub-gxp addr)                 1 when a GXP is at ADDR, else 0
+;;;;   (gxmstub-program addr stage key)   the SPIR-V module of the GXP at ADDR for STAGE
 ;;;;                                      (0 vertex, 1 fragment) and KEY: its word count, 0
-;;;;                                      on failure; the words in *USSESPV-WORDS*, its
-;;;;                                      interface in *USSESPV-IFACE* (a SHADE-IFACE: the
+;;;;                                      on failure; the words in *GXMSTUB-WORDS*, its
+;;;;                                      interface in *GXMSTUB-IFACE* (a SHADE-IFACE: the
 ;;;;                                      inputs it reads, the texture units it samples)
 ;;;;
 ;;;; The contract the translation keeps (gxmvk.lisp's header): an attribute at
@@ -29,20 +31,20 @@
 
 (in-package :isel)
 
-(defmacro define-ussespv-words ()
+(defmacro define-gxmstub-words ()
   `(progn
-     (declaim (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) *ussespv-words*)
-              (type shade-iface *ussespv-iface*))
-     (defvar *ussespv-words* (isa.spirv::make-spv-words))
-     (defvar *ussespv-iface* (make-shade-iface))))
-(define-ussespv-words)
+     (declaim (type (simple-array (unsigned-byte 32) (,(isa.spirv::spv-total-words))) *gxmstub-words*)
+              (type shade-iface *gxmstub-iface*))
+     (defvar *gxmstub-words* (isa.spirv::make-spv-words))
+     (defvar *gxmstub-iface* (make-shade-iface))))
+(define-gxmstub-words)
 
-(defun gxp-parse (addr)
+(defun gxmstub-gxp (addr)
   "1 when a GXP program is at ADDR"
   (declare (type u32 addr))
   (isa.gxm:gxp-p addr))
 
-(defun ussespv-attributes (gxp)
+(defun gxmstub-attributes (gxp)
   "the stub's two attribute ranks: the position's (low 8 bits) and the other's (next 8, #xFF for none)"
   (declare (type u32 gxp))
   (let ((rank 0) (pos #xFF) (other #xFF))
@@ -59,7 +61,7 @@
       (setq pos 0 other (if (> rank 1) 1 #xFF)))
     (logior pos (ash other 8))))
 
-(defun ussespv-sampler (gxp)
+(defun gxmstub-sampler (gxp)
   "the texture unit of the GXP's first sampler parameter, #xFF for none"
   (declare (type u32 gxp))
   (let ((u #xFF))
@@ -70,7 +72,7 @@
           (setq u (isa.gxm:gxp-param-resource q)))))
     u))
 
-(defun ussespv-vertex (m pos other)
+(defun gxmstub-vertex (m pos other)
   (declare (type isa.spirv::spv-module m) (type u32 pos other))
   (isa.spirv:spv-op m OpCapability 'Shader)
   (isa.spirv:spv-op m OpMemoryModel 'Logical 'GLSL450)
@@ -109,7 +111,7 @@
     (isa.spirv:spv-op m OpFunctionEnd))
   nil)
 
-(defun ussespv-fragment (m unit color)
+(defun gxmstub-fragment (m unit color)
   "UNIT #xFF: the colour COLOR (bytes R G B from the low); else texture UNIT at input 0's x y"
   (declare (type isa.spirv::spv-module m) (type u32 unit) (type u64 color))
   (isa.spirv:spv-op m OpCapability 'Shader)
@@ -151,21 +153,21 @@
     (isa.spirv:spv-op m OpFunctionEnd))
   nil)
 
-(defun ussespv-program (gxp stage key)
-  "the stub's module of the GXP at GXP for STAGE -> its word count (words in *USSESPV-WORDS*), 0 when there
-   is no GXP; *USSESPV-IFACE* its interface"
+(defun gxmstub-program (gxp stage key)
+  "the stub's module of the GXP at GXP for STAGE -> its word count (words in *GXMSTUB-WORDS*), 0 when there
+   is no GXP; *GXMSTUB-IFACE* its interface"
   (declare (type u32 gxp stage) (type u64 key) (ignorable key))
-  (let ((m present::*present-spv*) (f *ussespv-iface*))
+  (let ((m present::*present-spv*) (f *gxmstub-iface*))
     (shade-iface-reset f stage)
-    (when (= (gxp-parse gxp) 0) (return-from ussespv-program 0))
+    (when (= (gxmstub-gxp gxp) 0) (return-from gxmstub-program 0))
     (present::present-spv-clear m)
     (if (= stage 0)
-        (let* ((a (ussespv-attributes gxp)) (pos (ldb (byte 8 0) a)) (other (ldb (byte 8 8) a)))
+        (let* ((a (gxmstub-attributes gxp)) (pos (ldb (byte 8 0) a)) (other (ldb (byte 8 8) a)))
           (declare (type u32 a pos other))
           (setf (sif-in-used f) (logior (ash 1 pos) (if (= other #xFF) 0 (ash 1 other))))
-          (ussespv-vertex m pos other))
-        (let ((u (ussespv-sampler gxp)))
+          (gxmstub-vertex m pos other))
+        (let ((u (gxmstub-sampler gxp)))
           (declare (type u32 u))
           (unless (= u #xFF) (setf (sif-sampler-used f) (ash 1 u)))
-          (ussespv-fragment m u (host-mem-hash gxp (min 65536 (max 16 (isa.gxm:gxp-size gxp)))))))
-    (isa.spirv:spv-finish m *ussespv-words* #x00010000)))
+          (gxmstub-fragment m u (host-mem-hash gxp (min 65536 (max 16 (isa.gxm:gxp-size gxp)))))))
+    (isa.spirv:spv-finish m *gxmstub-words* #x00010000)))
