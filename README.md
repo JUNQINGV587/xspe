@@ -32,6 +32,7 @@ the PS1.
 | [docs/refs.md](docs/refs.md) | References: specifications, papers and projects the description relies on |
 | `src/isa/*/README.md`, `src/sys/ps3/*/README.md`, `src/present/README.md` | Each ISA, the PS3's firmware and loader, the presenter |
 | [src/sys/ps1/README.md](src/sys/ps1/README.md) | The PS1 machine (`-DXSPE_MACHINE=ps1`): its hardware, its HLE BIOS, its state |
+| [src/sys/n64/README.md](src/sys/n64/README.md) | The N64 machine (`-DXSPE_MACHINE=n64`): its hardware around the VR4300, RSP and RDP, the HLE boot, the areas' contracts |
 | [src/sys/ps4/README.md](src/sys/ps4/README.md) | The PS4 machine (`-DXSPE_MACHINE=ps4`): x86-64 as a guest, its address space, the game |
 | [src/sys/orbis/README.md](src/sys/orbis/README.md) | The Orbis OS family's shared area (PS4, PS5): SELF/ELF and PRX loading, NIDs, the kernel HLE |
 | [src/sys/ps5/README.md](src/sys/ps5/README.md) | The PS5 machine (`-DXSPE_MACHINE=ps5`), a stub: its hardware, its system software and how it relates to the PS4's, what is stubbed, the plan |

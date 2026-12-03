@@ -477,6 +477,63 @@ Its tests (in a ps1 build): `ps1_dev`, `ps1_mdecdiff`, and with the disc
 golden files, and `ps1_game_raster` (the same with `--raster 1`, VRAM
 compared every 250 frames) (tests/sys/ps1/tests.cmake).
 
+## The N64
+
+A build with `-DXSPE_MACHINE=n64` makes the Nintendo 64's binary
+(src/sys/n64/README.md): the VR4300 and the RSP interpreted (two models
+of the MIPS description), the RDP, the RCP's interfaces, the VI's picture
+through Vulkan. The modes are `hle` (the default) and `lle`
+(`-DXSPE_MODE=lle`, in its own build folder).
+
+```sh
+cmake -S . -B build-n64 -G Ninja -DXSPE_MACHINE=n64 && cmake --build build-n64 --target kit
+build-n64/kit [options] IMAGE
+```
+
+`IMAGE` is a cartridge's ROM image: `.z64` (big-endian), `.v64`
+(halfwords swapped) or `.n64` (words swapped), told apart by their first
+bytes, not by their names. The HLE boot skips the PIF ROM: the
+cartridge's IPL3 runs from DMEM with the registers and the RCP's state
+that the PIF and IPL2 leave (src/sys/n64/boot.lisp). The CIC comes from
+the IPL3's CRC-32, the TV standard from the header's country, the save
+chip from the header (`ED` homebrew header) or a list of known games. The
+shared options mean the same as for the PS3's binary; the N64's own:
+
+| Option | |
+|---|---|
+| `--frames N` | stop after N frames: vertical blanks (60 a second in NTSC, 50 in PAL) |
+| `--frame-hash N` | print `frame F hash H size WxH` every N frames: an FNV-1a hash of the VI's picture (needs no GPU) |
+| `--present-every N` | show one frame in N (headless: write one PPM in N) |
+| `--cpi N` | the PClocks (93.75 MHz) an instruction takes (default 1) |
+| `--rdram 4` | 4 MiB of RDRAM, no Expansion Pak (default 8) |
+| `--cic N` | the CIC: 1 6101, 2 6102, 3 6103, 4 6105, 5 6106, 6 7102, 7 8303 (default: from the IPL3) |
+| `--tv N` | the TV standard: 1 PAL, 2 NTSC, 3 MPAL (default: from the country) |
+| `--saves` | the cartridge's save and the Controller Paks in files: `FS-ROOT/n64/<CRC1>.sra` (SRAM or FlashRAM), `.eep`, `.mpk` |
+| `--no-audio` | no audio out |
+| `--pif FILE` | (lle builds) a PIF ROM image (1984 bytes), run from the reset vector instead of the HLE boot |
+
+Time is the machine's clock, PClocks: a run is the same for the same
+image and input. The pad is controller 1, with a Controller Pak: A is
+Cross, B Square, Z L2 or R2, L and R L1 and R1, the C buttons the right
+stick (and C-up Triangle, C-down Circle), the stick the left stick. The
+AI's samples go to SDL at 48 kHz, or raw to `KIT_AUDIO_OUT`.
+
+The summary:
+
+```
+run: instructions 94017240, RSP instructions 0, frames 60, pc A4000040
+run: virtual 1.00 s, real 0.13 s; fps emulated 59.82, real 461.53; 723 M instructions/s
+```
+
+The exit status is 0 for a limit, 1 when the image did not boot, 2 for
+bad options.
+
+Its tests (in an n64 build): `n64_dev` (in an lle build `n64_dev_lle`,
+the hardware on hand-made cases), `n64_low` and `lower_n64_low` (a boot,
+DMA, frames and their hashes, evaluated and lowered to C), and with a ROM
+image (`XSPE_TEST_N64_ROM`, label `rom`) `n64_rom` (60 frames)
+(tests/sys/n64/tests.cmake).
+
 ## The Vita
 
 A build with `-DXSPE_MACHINE=vita` makes the PS Vita's binary

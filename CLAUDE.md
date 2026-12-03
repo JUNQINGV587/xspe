@@ -5,7 +5,7 @@ specification. At build time, ctil (`tools/ctil/`, C99) lowers the description t
 descriptions, ctil and `src/isel` also make a recompiler for each guest and host pair. The binary (`build/kit`)
 holds no Lisp runtime.
 
-The machines are the PS3 (the default), the PS1, the PS2, the PS4 and the PS5 (a stub). The Switch (`nx`) is on
+The machines are the PS3 (the default), the PS1, the PS2, the N64, the PS4 and the PS5 (a stub). The Switch (`nx`) is on
 Horizon (`src/sys/horizon`).
 
 Read `README.md` for the list of documents. `docs/design.md` gives the decisions and the layout. This file holds the
@@ -109,7 +109,7 @@ the tests that skip with no message.
 | Instruction selection | `src/isel/`: `symexec`, `tile`, `match`, `search`, `egraph`, `synth` (CEGIS), `prove` (SAT), `verify`, and one front end for each pair (`ppcx86*.lisp`, `spuspv*.lisp`, `rsxspv*.lisp`, `rv64rv64*.lisp`) (`docs/isel.md`, `docs/meta.md`) |
 | The recompiler | `src/rec/`: `block`, `emit`, `gen`, `regmap`, and the pair glue `ppcx86*.lisp` (`docs/rec.md`) |
 | Cost models | `src/isa/x86/cost/`, `src/isa/spirv/cost/`, `src/core/cost/` from ucas through `tools/costgen` (`docs/cost.md`) |
-| Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx`) |
+| Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx`) |
 | The presenter | `src/present/`: the abstract graphics state as Vulkan commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
 | Around a machine | `src/run/`: the command line (`define-options`), the pace to real time, the machine interface. `src/lib/`: ELF, ISO 9660, AES, inflate, PNG, SHA-1, guest structs |
 | ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,sdl3}` (`docs/ctil.md`) |
