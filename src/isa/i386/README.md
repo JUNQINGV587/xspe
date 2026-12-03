@@ -76,3 +76,45 @@ emitter of that build can write it (tests `i386_model_*`, `i386_refuse`).
   FNINIT, FNCLEX are forms.
 * MMX: not modelled (as in src/isa/x86).
 * The 16-bit near branches, far branches, segment loads: unread.
+
+## The host role
+
+`XSPE_HOST=i386` builds a 32-bit binary (`cmake/i386host.cmake`: `-m32`,
+the model's `-march`). Its parts:
+
+* the cost models (`cost.lisp`, `cost/i486.lisp`, `p5.lisp`, `p6.lisp`,
+  chosen by `XSPE_I386_MODEL`), from [I486PRM] and [AGNER]. The P5's U/V
+  pairing is an approximation (a pairable form has the reciprocal
+  throughput 0.5): the cost machinery has no pairs of slots.
+* the host map of guest addresses (core's `host-ea`, `XSPE_HOST_MAP`,
+  docs/design.md "Guest addresses on a 32-bit host"); `r4o28` by default.
+* the guest memory (`XSPE_HOST_MEM`): `window` (default, 1 GiB, a check
+  past its top) or `regions` (256 MiB regions with `MAP_FIXED`). The build
+  model's `:mem-size` tells the descriptions how much there is
+  (`src/lib/util.lisp`'s staging area).
+* no Vulkan: `tools/ctil/resolute/nogpu`, `--no-gpu` runs only.
+
+Not yet: the C of the IEEE primitives on the x87 (`ctilrt.h` refuses a
+compiler whose floats are the x87's: the i486, i586 and i686 models). The
+x87's forms must first be described (80-bit values, the precision and
+rounding control, FST to a width, FSCALE) so that the sequences for an
+IEEE single or double operation are found and proved, not written by hand.
+A binary built with `-msse2 -mfpmath=sse` (not one of the models) runs
+Vib-Ribbon with the golden frames.
+
+## MS-DOS
+
+xspe is to run on MS-DOS on these models (the reference: ~/optn64's
+`dos/O64.COM`, a loader that runs a flat 32-bit core in ring 3 with demand
+paging, 4 KiB pages, a region table and its own service calls). Ready for
+it: the models and their cost models (DOS machines are i486 to P6); the
+host map and the window layout of guest memory (one fixed block, no
+`mmap`: `XSPE_HOST_MEM=window` is the DOS layout; `regions` is POSIX-only);
+no Vulkan (`nogpu`). A DOS resolute must give what `unix.c` gives through
+`defhost`: guest memory (the window, from the loader's region table), files
+(`host-file-*`, `host-fs-*`), time (`host-real-usec`: the TSC or the PIT),
+the console, and an exit hook (O64's `O64_ATEXIT`). Still POSIX-only in the
+unix resolute: `mmap`/`mincore` (state save and load), `pthread`
+(`XSPE_THREADS=host`: a DOS build is `sched`), signals (`SIGALRM`, `SIGINT`),
+`setenv`, `dlopen` of nothing yet. See docs/handoffs/i386.md (local) for the
+loader's constraints.
