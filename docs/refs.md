@@ -793,7 +793,14 @@ code is never translated or copied. Cite the file and the commit.
 - **[GT1030]** Costs and limits measured on, or reported by, the author's
   NVIDIA GT 1030: the gt1030 cost model ([UCAS]) and the device limits and
   format support from `vulkaninfo --json` at build time
-  (`XSPE_VK_LIMITS=device`).
+  (`XSPE_VK_LIMITS=device`). Its driver 580 (FreeBSD) refuses a
+  `vkAllocateMemory` of 256 MB from each memory type but type 7 (the
+  device-local one, which gives 512 MB): `VK_ERROR_OUT_OF_DEVICE_MEMORY`,
+  where 240 MB is given, although its heaps are
+  2048 MB device-local, 18345 MB system and 246 MB device-local
+  host-visible, and `maxMemoryAllocationSize` says 4292870144: a probe of
+  each type in steps of 16 MB, 2026-12-03 (the split upload buffer of
+  `tools/ctil/resolute/vulkan/present.c`).
 - **[RTX4090]** Costs measured on an NVIDIA GeForce RTX 4090 (AD102, sm_89;
   driver 621.01, Windows 11, SM clock 2775 MHz) by ucas's GT 1030 corpus,
   2026-12-01: the rtx4090 cost model ([UCAS], `tests/rtx4090`).

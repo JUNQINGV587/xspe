@@ -172,7 +172,8 @@
       (present-bind-textures p rsx (present-program-texture-mask p))
       (if (or indexed (= listed 1))
           (progn
-            (vk-emit-index-buffer a cb (pr-upload-buffer p) indices (gfx-code index-type uint32))
+            (vk-emit-index-buffer a cb (present-upload-buffer-of p indices) (present-upload-local p indices)
+                                  (gfx-code index-type uint32))
             (vk-emit-draw-indexed a cb index-count 1 0 (if indexed vertex-offset 0) 0))
           (vk-emit-draw a cb count 1 first 0))
       (vka-reset a)

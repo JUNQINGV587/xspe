@@ -54,8 +54,11 @@
   (+ #xA000 image))
 
 ;; the host-visible buffer vertex and index data are copied into
-(defhost host-vkp-upload-buffer () u64 #xB0F)
+;; the buffer of the upload space's chunk K; the space's bytes; a chunk's bytes (the space's
+;; when it is one allocation: present.c's make_upload)
+(defhost host-vkp-upload-buffer ((k u32)) u64 (+ #xB0F k))
 (defhost host-vkp-upload-size () u32 #x1000000)
+(defhost host-vkp-upload-chunk () u32 #x1000000)
 
 ;; what the device can do with FORMAT (a VkFormat), optimal tiling: bit 0
 ;; depth/stencil attachment, 1 colour attachment, 2 sampled, 3 transfer

@@ -101,5 +101,6 @@
   "bind this draw's 16 vertex buffers"
   (declare (type present p))
   (dotimes (i 16)
-    (vk-emit-vertex-buffer *present-arena* (pr-cb p) i (pr-upload-buffer p) (aref *present-vertex-offsets* i)))
+    (vk-emit-vertex-buffer *present-arena* (pr-cb p) i (present-upload-buffer-of p (aref *present-vertex-offsets* i))
+                           (present-upload-local p (aref *present-vertex-offsets* i))))
   nil)

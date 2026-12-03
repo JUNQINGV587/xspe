@@ -166,6 +166,21 @@ images, the upload buffer, an empty pipeline layout, and showing a frame:
 
 The description never calls SDL; the window is a mode of `host-vkp-open`.
 
+The upload buffer is 256 MB of offsets. It is one allocation when the
+device gives one that large; else it is split into chunks of a power of
+two (at least 32 MB), each its own buffer: when the driver's maximum
+allocation size is smaller, when the heap is less than 4 GB, or when an
+allocation is refused (the NVIDIA GT 1030's driver 580 refuses 256 MB from
+its 18 GB system heap; it gets two of 128 MB). `KIT_VK_UPLOAD_CHUNK=<MB>`
+forces chunks for a test. A range the description uses lies in one chunk:
+`pr-upload-size` is the end of the chunk being filled, so a range that
+does not fit fails as before; `present-frame` moves to the next chunk when
+a draw begins with less than a quarter of a chunk (at most 32 MB) left, and
+`present-upload-room` when a range needs more. A buffer is bound by
+`present-upload-buffer-of` and `present-upload-local`; `present.c` finds
+the chunk of every offset it is given (set 1 and the rasterizers' set are
+made once per chunk).
+
 ## A rasterizer's memory, drawn exactly (`raster.lisp`)
 
 A GPU that keeps its frame buffer and textures in one memory of its own

@@ -37,6 +37,13 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(vita_gxm PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
         SKIP_REGULAR_EXPRESSION "run: no presenter"
         PASS_REGULAR_EXPRESSION "frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\n.*the program exited \\(0000006D\\)")
+    # vita_gxm_split: the same with the upload buffer in eight allocations (KIT_VK_UPLOAD_CHUNK=32,
+    # tools/ctil/resolute/vulkan/present.c's make_upload): the same frames
+    add_test(NAME vita_gxm_split COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+        --frame-hashes ${vt_out}/app/TEST00003)
+    set_tests_properties(vita_gxm_split PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+        ENVIRONMENT "KIT_VK_UPLOAD_CHUNK=32" SKIP_REGULAR_EXPRESSION "run: no presenter"
+        PASS_REGULAR_EXPRESSION "the upload buffer is 8 allocations of 32 MB.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\n.*the program exited \\(0000006D\\)")
     # vita_sys: sys.s calls the HLE's functions from a table and prints each result (tests/sys/vita/sys.txt holds
     # the lines, in order; sys.pad the pad script, tropconf.sfm its trophy set; its memory card emptied by
     # vita_fixtures): SceFiber, SceTouch, SceMotion, SceCtrl, SceNpTrophy, SceAppUtil, SceSysmodule, SceCommonDialog

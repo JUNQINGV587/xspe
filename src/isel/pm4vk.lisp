@@ -270,7 +270,7 @@
                (let ((k (gfx-rewrite-source topo h count)))
                  (host-vkp-put32 (+ at (* 4 h)) (if (= (lvp-draw-index lvp) 1) (ps4-index lvp k) k))))
              (setf (pr-upload p) (+ at (* 4 n)))
-             (vk-emit-index-buffer a cb (pr-upload-buffer p) at (gfx-code index-type uint32))
+             (vk-emit-index-buffer a cb (present-upload-buffer-of p at) (present-upload-local p at) (gfx-code index-type uint32))
              (vk-emit-draw-indexed a cb n 1 0 0 0)))
           (t (vk-emit-draw a cb count 1 0 0)))
         (vka-reset a)

@@ -23,8 +23,18 @@
  * samplers, pushed per draw (VK_KHR_push_descriptor) or, without it, a set
  * of a per-frame pool written and bound per draw (host_vkp_bind_textures).
  *
+ * The upload buffer: UPLOAD_SIZE bytes of offsets, one allocation where the
+ * device gives one that large, else UPLOAD_SIZE / chunk allocations of a
+ * power-of-two chunk (make_upload: the driver's maximum allocation size, a
+ * heap of less than 16 x UPLOAD_SIZE, or an allocation refused). A range
+ * the description uses lies in one chunk (src/present/frame.lisp keeps it
+ * so); every offset here is an offset of the whole space, the chunk it
+ * falls in found from it. Set 1 and the rasterizers' set are made once
+ * per chunk.
+ *
  * Environment: KIT_VK_DEVICE=<n> (CTIL_ENV) picks a physical device (default: the
- * first discrete GPU); KIT_PRESENT_DUMP=<dir> writes every headless frame
+ * first discrete GPU); KIT_VK_UPLOAD_CHUNK=<MB> splits the upload buffer into chunks of
+ * at most that size (a test of the split); KIT_PRESENT_DUMP=<dir> writes every headless frame
  * as <dir>/frame-NNNNN.ppm.
  */
 #include <stdint.h>
@@ -45,7 +55,8 @@
 extern VkDevice CTIL_N(vk_device);    /* vulkan.c: extension commands are looked up through it */
 
 #define MAX_IMAGES 2048
-#define UPLOAD_SIZE (256u << 20)
+#define UPLOAD_SIZE (256u << 20)    /* the upload space */
+#define UPLOAD_CHUNKS 8               /* its allocations at most: chunks of 32 MB or more */
 #define WRITEBACK_SIZE (16u << 20)
 #define TEXTURE_BINDINGS 20
 
@@ -98,15 +109,16 @@ static struct {
 	VkDescriptorPool tex_pool;
 	uint32_t tex_sets;
 	uint32_t no_format;     /* render targets asked for with format 0 */
-	VkBuffer up_buf;
-	VkDeviceMemory up_mem;
-	uint8_t *up_ptr;
+	VkBuffer up_buf[UPLOAD_CHUNKS];
+	VkDeviceMemory up_mem[UPLOAD_CHUNKS];
+	uint8_t *up_ptr[UPLOAD_CHUNKS];
+	uint32_t up_chunk, up_n;          /* the chunk's bytes (a power of two), the allocations */
 	VkPipelineLayout layout;
 	/* translated programs: set 1 = the constant banks (dynamic offsets into
 	   the upload buffer); set 0 is empty without push descriptors */
 	VkDescriptorSetLayout prog_layout;
 	VkDescriptorPool dpool;
-	VkDescriptorSet prog_set;
+	VkDescriptorSet prog_set[UPLOAD_CHUNKS];
 	/* the rasterizers' memory (host_vkp_raster_*): an R16_UINT storage image, the compute
 	   pipelines' layout and set (0 the memory, 1 the parameters, 2 the output picture) */
 	struct target raster;
@@ -114,7 +126,7 @@ static struct {
 	VkDescriptorSetLayout raster_set_layout;
 	VkPipelineLayout raster_layout;
 	VkDescriptorPool raster_pool;
-	VkDescriptorSet raster_set;
+	VkDescriptorSet raster_set[UPLOAD_CHUNKS];
 	VkPipeline raster_pipes[RASTER_PIPES]; /* the compute pipelines made, destroyed at close */
 	uint32_t nraster_pipes;
 	/* GCN compute programs (host_vkp_compute_*): set 0 = the textures and storage images, a set of
@@ -177,12 +189,108 @@ static int make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer *bu
 	if (!((usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT) &&
 		    alloc_bind(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
 			    VK_MEMORY_PROPERTY_HOST_CACHED_BIT, mem) == 0) &&
-	    alloc_bind(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, mem))
+	    alloc_bind(&req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, mem)) {
+		vkDestroyBuffer(P.dev, *buf, NULL);
+		*buf = VK_NULL_HANDLE;
 		return -1;
+	}
 	vkBindBufferMemory(P.dev, *buf, *mem, 0);
 	if (vkMapMemory(P.dev, *mem, 0, size, 0, &p) != VK_SUCCESS)
 		return -1;
 	*ptr = p;
+	return 0;
+}
+
+/* the upload space at OFFSET for BYTES: its host address, NULL unless the range is in one chunk */
+static uint8_t *up_at(uint32_t offset, uint32_t bytes)
+{
+	uint32_t k, local;
+	if (P.up_n == 0)
+		return NULL;
+	k = offset / P.up_chunk;
+	local = offset % P.up_chunk;
+	if (k >= P.up_n || (uint64_t)local + bytes > P.up_chunk)
+		return NULL;
+	return P.up_ptr[k] + local;
+}
+
+/* the chunk OFFSET falls in */
+static uint32_t up_index(uint32_t offset)
+{
+	uint32_t k = P.up_chunk ? offset / P.up_chunk : 0;
+	return k < P.up_n ? k : 0;
+}
+
+/* the upload space's allocations: UPLOAD_SIZE in one, or in chunks of half as much at each refusal */
+static int make_upload(void)
+{
+	VkPhysicalDeviceMaintenance3Properties m3;
+	VkPhysicalDeviceProperties2 pp;
+	VkPhysicalDeviceMemoryProperties mp;
+	VkBufferCreateInfo bi;
+	VkMemoryRequirements req;
+	VkBuffer probe;
+	uint32_t chunk = UPLOAD_SIZE, k;
+	int32_t t;
+	const char *why = NULL;
+	VkBufferUsageFlags usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+		VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+	memset(&m3, 0, sizeof m3);
+	m3.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES;
+	memset(&pp, 0, sizeof pp);
+	pp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+	pp.pNext = &m3;
+	vkGetPhysicalDeviceProperties2(P.pd, &pp);
+	if (m3.maxMemoryAllocationSize < chunk) {
+		while (chunk > m3.maxMemoryAllocationSize && chunk > UPLOAD_SIZE / UPLOAD_CHUNKS)
+			chunk >>= 1;
+		why = "the driver's maximum allocation size";
+	}
+	/* KIT_VK_UPLOAD_CHUNK=<MB>: chunks of at most that many megabytes (a power of two; for tests) */
+	if (getenv(CTIL_ENV("VK_UPLOAD_CHUNK"))) {
+		unsigned long mb = strtoul(getenv(CTIL_ENV("VK_UPLOAD_CHUNK")), NULL, 10);
+		while (chunk > UPLOAD_SIZE / UPLOAD_CHUNKS && (chunk >> 20) > mb)
+			chunk >>= 1;
+		if (chunk < UPLOAD_SIZE)
+			why = "KIT_VK_UPLOAD_CHUNK";
+	}
+	/* the heap the upload memory comes from: one allocation at most a sixteenth of it */
+	memset(&bi, 0, sizeof bi);
+	bi.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	bi.size = chunk;
+	bi.usage = usage;
+	if (chunk == UPLOAD_SIZE && vkCreateBuffer(P.dev, &bi, NULL, &probe) == VK_SUCCESS) {
+		vkGetBufferMemoryRequirements(P.dev, probe, &req);
+		vkDestroyBuffer(P.dev, probe, NULL);
+		t = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		vkGetPhysicalDeviceMemoryProperties(P.pd, &mp);
+		if (t >= 0 && mp.memoryHeaps[mp.memoryTypes[t].heapIndex].size < 16ull * UPLOAD_SIZE) {
+			chunk >>= 1;
+			why = "a heap of less than 4 GB";
+		}
+	}
+	for (;;) {
+		P.up_chunk = chunk;
+		P.up_n = UPLOAD_SIZE / chunk;
+		for (k = 0; k < P.up_n; k++)
+			if (make_buffer(chunk, usage, &P.up_buf[k], &P.up_mem[k], &P.up_ptr[k]))
+				break;
+		if (k == P.up_n)
+			break;
+		while (k > 0) {
+			k--;
+			vkDestroyBuffer(P.dev, P.up_buf[k], NULL);
+			vkFreeMemory(P.dev, P.up_mem[k], NULL);
+		}
+		P.up_n = 0;
+		if (chunk <= UPLOAD_SIZE / UPLOAD_CHUNKS)
+			return -1;
+		chunk >>= 1;
+		why = "an allocation refused";
+	}
+	if (P.up_n > 1)
+		fprintf(stderr, "present: the upload buffer is %u allocations of %u MB (%s)\n", (unsigned)P.up_n,
+			(unsigned)(chunk >> 20), why ? why : "?");
 	return 0;
 }
 
@@ -636,6 +744,17 @@ void CTIL_N(host_vkp_bind_textures)(uint64_t command_buffer, uint64_t layout, ui
 #define FP_BANK_BYTES (256 * 16)
 #define GCN_DATA_BYTES (16u << 20)
 static uint32_t prog_offsets[3];
+
+/* set 1 at OFFSETS (offsets of the upload space), in CHUNK's set: a machine uses bindings 0
+   and 1 or binding 2, and those of the other keep what they were, in range of any chunk */
+static void bind_program_set(VkCommandBuffer cb, VkPipelineBindPoint point, VkPipelineLayout layout,
+	const uint32_t *offsets, uint32_t chunk)
+{
+	uint32_t local[3], i;
+	for (i = 0; i < 3; i++)
+		local[i] = offsets[i] % P.up_chunk;
+	vkCmdBindDescriptorSets(cb, point, layout, 1, 1, &P.prog_set[chunk], 3, local);
+}
 static int make_program_set(void)
 {
 	VkDescriptorSetLayoutBinding b[3];
@@ -665,34 +784,38 @@ static int make_program_set(void)
 	ps[1].descriptorCount = 1;
 	memset(&pi, 0, sizeof pi);
 	pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-	pi.maxSets = 1;
+	ps[0].descriptorCount *= P.up_n;
+	ps[1].descriptorCount *= P.up_n;
+	pi.maxSets = P.up_n;
 	pi.poolSizeCount = 2;
 	pi.pPoolSizes = ps;
 	if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.dpool) != VK_SUCCESS)
 		return -1;
-	memset(&ai, 0, sizeof ai);
-	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	ai.descriptorPool = P.dpool;
-	ai.descriptorSetCount = 1;
-	ai.pSetLayouts = &P.prog_layout;
-	if (vkAllocateDescriptorSets(P.dev, &ai, &P.prog_set) != VK_SUCCESS)
-		return -1;
-	bi[0].buffer = bi[1].buffer = bi[2].buffer = P.up_buf;
-	bi[0].offset = bi[1].offset = bi[2].offset = 0;
-	bi[0].range = VP_BANK_BYTES;
-	bi[1].range = FP_BANK_BYTES;
-	bi[2].range = GCN_DATA_BYTES;
-	memset(w, 0, sizeof w);
-	w[0].sType = w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	w[0].dstSet = w[1].dstSet = P.prog_set;
-	w[0].descriptorCount = 2;
-	w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-	w[0].pBufferInfo = bi;
-	w[1].dstBinding = 2;
-	w[1].descriptorCount = 1;
-	w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-	w[1].pBufferInfo = &bi[2];
-	vkUpdateDescriptorSets(P.dev, 2, w, 0, NULL);
+	for (i = 0; i < P.up_n; i++) {
+		memset(&ai, 0, sizeof ai);
+		ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		ai.descriptorPool = P.dpool;
+		ai.descriptorSetCount = 1;
+		ai.pSetLayouts = &P.prog_layout;
+		if (vkAllocateDescriptorSets(P.dev, &ai, &P.prog_set[i]) != VK_SUCCESS)
+			return -1;
+		bi[0].buffer = bi[1].buffer = bi[2].buffer = P.up_buf[i];
+		bi[0].offset = bi[1].offset = bi[2].offset = 0;
+		bi[0].range = VP_BANK_BYTES;
+		bi[1].range = FP_BANK_BYTES;
+		bi[2].range = GCN_DATA_BYTES;
+		memset(w, 0, sizeof w);
+		w[0].sType = w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		w[0].dstSet = w[1].dstSet = P.prog_set[i];
+		w[0].descriptorCount = 2;
+		w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		w[0].pBufferInfo = bi;
+		w[1].dstBinding = 2;
+		w[1].descriptorCount = 1;
+		w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+		w[1].pBufferInfo = &bi[2];
+		vkUpdateDescriptorSets(P.dev, 2, w, 0, NULL);
+	}
 	return 0;
 }
 
@@ -709,7 +832,7 @@ void CTIL_N(host_vkp_bind_programs)(uint32_t vp_offset, uint32_t fp_offset)
 	prog_offsets[0] = vp_offset;
 	prog_offsets[1] = fp_offset;
 	if (P.recording)
-		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, 1, 1, &P.prog_set, 3, prog_offsets);
+		bind_program_set(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, prog_offsets, up_index(vp_offset));
 }
 
 /* a GCN draw's data from OFFSET (a multiple of minStorageBufferOffsetAlignment, at most
@@ -718,7 +841,7 @@ void CTIL_N(host_vkp_bind_gcn)(uint32_t offset)
 {
 	prog_offsets[2] = offset;
 	if (P.recording)
-		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, 1, 1, &P.prog_set, 3, prog_offsets);
+		bind_program_set(P.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, P.layout, prog_offsets, up_index(offset));
 }
 
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
@@ -791,10 +914,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	memset(&fi, 0, sizeof fi);
 	fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 	vkCreateFence(P.dev, &fi, NULL, &P.fence);
-	if (make_buffer(UPLOAD_SIZE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-			    VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
-			    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-		    &P.up_buf, &P.up_mem, &P.up_ptr))
+	if (make_upload())
 		return -1;
 	{
 		VkDescriptorSetLayout sets[2];
@@ -855,8 +975,11 @@ void CTIL_N(host_vkp_close)(void)
 		vkDestroyBuffer(P.dev, P.read_buf, NULL);
 		vkFreeMemory(P.dev, P.read_mem, NULL);
 	}
-	vkDestroyBuffer(P.dev, P.up_buf, NULL);
-	vkFreeMemory(P.dev, P.up_mem, NULL);
+	for (i = 0; i < P.up_n; i++) {
+		vkDestroyBuffer(P.dev, P.up_buf[i], NULL);
+		vkFreeMemory(P.dev, P.up_mem[i], NULL);
+	}
+	P.up_n = 0;
 	vkDestroyBuffer(P.dev, P.wb_buf, NULL);
 	vkFreeMemory(P.dev, P.wb_mem, NULL);
 	destroy_image(&P.raster);
@@ -979,14 +1102,21 @@ uint64_t CTIL_N(host_vkp_image_view)(uint32_t image)
 
 /* ---- the upload buffer -------------------------------------------------------------------- */
 
-uint64_t CTIL_N(host_vkp_upload_buffer)(void)
+/* the buffer of the upload space's chunk K (its offsets K x chunk ... (K + 1) x chunk - 1) */
+uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k)
 {
-	return (uint64_t)(uintptr_t)P.up_buf;
+	return k < P.up_n ? (uint64_t)(uintptr_t)P.up_buf[k] : 0;
 }
 
 uint32_t CTIL_N(host_vkp_upload_size)(void)
 {
 	return UPLOAD_SIZE;
+}
+
+/* the bytes of a chunk of the upload space (UPLOAD_SIZE when it is one allocation) */
+uint32_t CTIL_N(host_vkp_upload_chunk)(void)
+{
+	return P.up_chunk;
 }
 
 /* what the device can do with FORMAT (a VkFormat) in optimal tiling: bit 0
@@ -1031,21 +1161,24 @@ void CTIL_N(host_vkp_say_depth_formats)(void)
 
 void CTIL_N(host_vkp_put8)(uint32_t offset, uint32_t value)
 {
-	if (offset < UPLOAD_SIZE)
-		P.up_ptr[offset] = (uint8_t)value;
+	uint8_t *q = up_at(offset, 1);
+	if (q)
+		*q = (uint8_t)value;
 }
 
 void CTIL_N(host_vkp_put16)(uint32_t offset, uint32_t value)
 {
 	uint16_t v = (uint16_t)value;
-	if (offset + 2 <= UPLOAD_SIZE)
-		memcpy(P.up_ptr + offset, &v, 2);
+	uint8_t *q = up_at(offset, 2);
+	if (q)
+		memcpy(q, &v, 2);
 }
 
 void CTIL_N(host_vkp_put32)(uint32_t offset, uint32_t value)
 {
-	if (offset + 4 <= UPLOAD_SIZE)
-		memcpy(P.up_ptr + offset, &value, 4);
+	uint8_t *q = up_at(offset, 4);
+	if (q)
+		memcpy(q, &value, 4);
 }
 
 /* ---- frames --------------------------------------------------------------------------------- */
@@ -1380,7 +1513,7 @@ void CTIL_N(host_vkp_texture_copy)(uint32_t image, uint32_t level, uint32_t laye
 	t = &P.img[image - 1];
 	CTIL_N(host_vkp_image_use)(image, 3);
 	memset(&c, 0, sizeof c);
-	c.bufferOffset = offset;
+	c.bufferOffset = offset % P.up_chunk;
 	c.imageSubresource.aspectMask = t->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 	c.imageSubresource.mipLevel = level;
 	c.imageSubresource.baseArrayLayer = layer;
@@ -1388,15 +1521,16 @@ void CTIL_N(host_vkp_texture_copy)(uint32_t image, uint32_t level, uint32_t laye
 	c.imageExtent.width = width;
 	c.imageExtent.height = height;
 	c.imageExtent.depth = depth ? depth : 1;
-	vkCmdCopyBufferToImage(P.cb, P.up_buf, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+	vkCmdCopyBufferToImage(P.cb, P.up_buf[up_index(offset)], t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
 }
 
 /* BYTES of guest memory at EA into the upload buffer at OFFSET, every SWAP bytes reversed (0, 1: none) */
 void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, uint32_t swap)
 {
-	if ((uint64_t)offset + bytes > UPLOAD_SIZE || (uint64_t)ea + bytes > 0x100000000ull)
+	uint8_t *q = up_at(offset, bytes);
+	if (!q || (uint64_t)ea + bytes > 0x100000000ull)
 		return;
-	swap_copy(P.up_ptr + offset, CTIL_N(mem) + ea, bytes, swap);
+	swap_copy(q, CTIL_N(mem) + ea, bytes, swap);
 }
 
 /* record a copy of WIDTH x HEIGHT texels of level 0, layer 0 of IMAGE (its depth aspect for a
@@ -1525,36 +1659,40 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 	ps[1].descriptorCount = 1;
 	memset(&pi, 0, sizeof pi);
 	pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-	pi.maxSets = 1;
+	ps[0].descriptorCount *= P.up_n;
+	ps[1].descriptorCount *= P.up_n;
+	pi.maxSets = P.up_n;
 	pi.poolSizeCount = 2;
 	pi.pPoolSizes = ps;
 	if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.raster_pool) != VK_SUCCESS)
 		return -1;
-	memset(&ai, 0, sizeof ai);
-	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	ai.descriptorPool = P.raster_pool;
-	ai.descriptorSetCount = 1;
-	ai.pSetLayouts = &P.raster_set_layout;
-	if (vkAllocateDescriptorSets(P.dev, &ai, &P.raster_set) != VK_SUCCESS)
-		return -1;
-	memset(&ii, 0, sizeof ii);
-	ii.imageView = P.raster.view;
-	ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-	bi.buffer = P.up_buf;
-	bi.offset = 0;
-	bi.range = RASTER_PARAMS_BYTES;
-	memset(w, 0, sizeof w);
-	w[0].sType = w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	w[0].dstSet = w[1].dstSet = P.raster_set;
-	w[0].dstBinding = 0;
-	w[0].descriptorCount = 1;
-	w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-	w[0].pImageInfo = &ii;
-	w[1].dstBinding = 1;
-	w[1].descriptorCount = 1;
-	w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-	w[1].pBufferInfo = &bi;
-	vkUpdateDescriptorSets(P.dev, 2, w, 0, NULL);
+	for (i = 0; i < P.up_n; i++) {
+		memset(&ai, 0, sizeof ai);
+		ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		ai.descriptorPool = P.raster_pool;
+		ai.descriptorSetCount = 1;
+		ai.pSetLayouts = &P.raster_set_layout;
+		if (vkAllocateDescriptorSets(P.dev, &ai, &P.raster_set[i]) != VK_SUCCESS)
+			return -1;
+		memset(&ii, 0, sizeof ii);
+		ii.imageView = P.raster.view;
+		ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+		bi.buffer = P.up_buf[i];
+		bi.offset = 0;
+		bi.range = RASTER_PARAMS_BYTES;
+		memset(w, 0, sizeof w);
+		w[0].sType = w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		w[0].dstSet = w[1].dstSet = P.raster_set[i];
+		w[0].dstBinding = 0;
+		w[0].descriptorCount = 1;
+		w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+		w[0].pImageInfo = &ii;
+		w[1].dstBinding = 1;
+		w[1].descriptorCount = 1;
+		w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+		w[1].pBufferInfo = &bi;
+		vkUpdateDescriptorSets(P.dev, 2, w, 0, NULL);
+	}
 	memset(&zero, 0, sizeof zero);
 	memset(&range, 0, sizeof range);
 	range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -1618,8 +1756,11 @@ void CTIL_N(host_vkp_raster_dispatch)(uint64_t pipeline, uint32_t offset, uint32
 		return;
 	CTIL_N(host_vkp_frame_begin)();
 	vkCmdBindPipeline(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, (VkPipeline)(uintptr_t)pipeline);
-	vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.raster_layout, 0, 1, &P.raster_set, 1,
-		&offset);
+	{
+		uint32_t local = offset % P.up_chunk;
+		vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.raster_layout, 0, 1,
+			&P.raster_set[up_index(offset)], 1, &local);
+	}
 	vkCmdDispatch(P.cb, gx, gy, 1);
 	memset(&mb, 0, sizeof mb);
 	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -1650,7 +1791,7 @@ void CTIL_N(host_vkp_raster_upload)(uint32_t x, uint32_t y, uint32_t w, uint32_t
 		return;
 	CTIL_N(host_vkp_frame_begin)();
 	memset(&c, 0, sizeof c);
-	c.bufferOffset = offset;
+	c.bufferOffset = offset % P.up_chunk;
 	c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	c.imageSubresource.layerCount = 1;
 	c.imageOffset.x = (int32_t)x;
@@ -1658,7 +1799,7 @@ void CTIL_N(host_vkp_raster_upload)(uint32_t x, uint32_t y, uint32_t w, uint32_t
 	c.imageExtent.width = w;
 	c.imageExtent.height = h;
 	c.imageExtent.depth = 1;
-	vkCmdCopyBufferToImage(P.cb, P.up_buf, P.raster.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+	vkCmdCopyBufferToImage(P.cb, P.up_buf[up_index(offset)], P.raster.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
 	raster_transfer_barrier();
 }
 
@@ -1693,7 +1834,7 @@ uint32_t CTIL_N(host_vkp_raster_output)(uint32_t w, uint32_t h)
 	VkImageViewCreateInfo vi;
 	VkDescriptorImageInfo ii;
 	VkWriteDescriptorSet wr;
-	uint32_t slot;
+	uint32_t slot, k;
 	if (!P.raster.image || w == 0 || h == 0)
 		return 0;
 	if (P.raster_out && P.img[P.raster_out - 1].width == w && P.img[P.raster_out - 1].height == h)
@@ -1739,12 +1880,14 @@ uint32_t CTIL_N(host_vkp_raster_output)(uint32_t w, uint32_t h)
 	ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 	memset(&wr, 0, sizeof wr);
 	wr.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	wr.dstSet = P.raster_set;
 	wr.dstBinding = 2;
 	wr.descriptorCount = 1;
 	wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 	wr.pImageInfo = &ii;
-	vkUpdateDescriptorSets(P.dev, 1, &wr, 0, NULL);
+	for (k = 0; k < P.up_n; k++) {
+		wr.dstSet = P.raster_set[k];
+		vkUpdateDescriptorSets(P.dev, 1, &wr, 0, NULL);
+	}
 	if (slot == P.nimg)
 		P.nimg++;
 	P.raster_out = slot + 1;
@@ -1869,7 +2012,7 @@ void CTIL_N(host_vkp_compute_dispatch)(uint64_t pipeline, uint32_t offset, uint3
 	offsets[2] = offset;
 	vkCmdBindPipeline(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, (VkPipeline)(uintptr_t)pipeline);
 	vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.comp_layout, 0, 1, &set, 0, NULL);
-	vkCmdBindDescriptorSets(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.comp_layout, 1, 1, &P.prog_set, 3, offsets);
+	bind_program_set(P.cb, VK_PIPELINE_BIND_POINT_COMPUTE, P.comp_layout, offsets, up_index(offset));
 	vkCmdDispatch(P.cb, gx, gy, gz);
 	memset(&mb, 0, sizeof mb);
 	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -1882,9 +2025,10 @@ void CTIL_N(host_vkp_compute_dispatch)(uint64_t pipeline, uint32_t offset, uint3
 /* BYTES of the upload buffer at OFFSET into guest memory at EA (after host_vkp_wait) */
 void CTIL_N(host_vkp_upload_to_guest)(uint32_t ea, uint32_t offset, uint32_t bytes)
 {
-	if (!P.open || (uint64_t)offset + bytes > UPLOAD_SIZE || (uint64_t)ea + bytes > 0x100000000ull)
+	uint8_t *q = P.open ? up_at(offset, bytes) : NULL;
+	if (!q || (uint64_t)ea + bytes > 0x100000000ull)
 		return;
-	memcpy(CTIL_N(mem) + ea, P.up_ptr + offset, bytes);
+	memcpy(CTIL_N(mem) + ea, q, bytes);
 }
 
 /* submit what the frame recorded without showing anything (host_vkp_wait waits for it) */

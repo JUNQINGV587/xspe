@@ -37,9 +37,15 @@
   ;; the masked clear's fragment shaders by the rendering's attachments (2..4; 1 is FS), made at first use
   (cfs (make-array 5 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (5)))
+;; the upload space (present.c): chunks of UPLOAD-CHUNK bytes, each its own buffer; a range used
+  ;; lies in one chunk. UPLOAD-SIZE is the end of the chunk being filled, UPLOAD-BUFFER its buffer
+  (upload-buffers (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (8)))
+  (upload-chunk 0 :type u32)
+  (upload-total 0 :type u32)
   (upload-buffer 0 :type u64)
   (upload-size 0 :type u32)
-  (upload 0 :type u32)                  ; the next free byte of the upload buffer in this frame
+  (upload 0 :type u32)                  ; the next free byte of the upload space in this frame
   (cb 0 :type u64)                      ; the frame's command buffer, 0 between frames
   ;; the rendering open in the frame
   (pass-open 0 :type u1)
@@ -182,8 +188,12 @@
     (vka-init a)
     (setf (pr-device p) (host-vkp-device)
           (pr-layout p) (host-vkp-pipeline-layout)
-          (pr-upload-buffer p) (host-vkp-upload-buffer)
-          (pr-upload-size p) (host-vkp-upload-size))
+          (pr-upload-total p) (host-vkp-upload-size)
+          (pr-upload-chunk p) (max 1 (min (host-vkp-upload-chunk) (host-vkp-upload-size))))
+    (dotimes (k 8)
+      (setf (aref (pr-upload-buffers p) k)
+            (if (< k (floor (pr-upload-total p) (pr-upload-chunk p))) (host-vkp-upload-buffer k) 0)))
+    (present-upload-chunk-at p 0)
     (setf (pr-vs p) (present-shader-module a (pr-device p) 0))
     (vka-reset a)
     (setf (pr-fs p) (present-shader-module a (pr-device p) 1))
@@ -253,10 +263,39 @@
   (declare (type present p))
   (when (= (pr-cb p) 0)
     (setf (pr-cb p) (host-vkp-frame-begin)
-          (pr-upload p) 0 (pr-pipeline p) 0 (pr-pass-open p) 0)
+          (pr-pipeline p) 0 (pr-pass-open p) 0)
+    (present-upload-chunk-at p 0)
     ;; the last frame is done (host-vkp-frame-begin waited for it): what it evicted can go
     (present-destroy-retired p))
+  ;; a draw begins: with less room than a draw's in the chunk, the next chunk
+  (present-upload-room p (min (* 32 1024 1024) (floor (pr-upload-chunk p) 4)))
   nil)
+
+(defun present-upload-chunk-at (p at)
+  "fill the upload space from AT, the start of a chunk"
+  (declare (type present p) (type u32 at))
+  (let ((k (floor at (max 1 (pr-upload-chunk p)))))
+    (setf (pr-upload p) at
+          (pr-upload-size p) (min (pr-upload-total p) (+ at (pr-upload-chunk p)))
+          (pr-upload-buffer p) (aref (pr-upload-buffers p) (min k 7))))
+  nil)
+
+(defun present-upload-room (p bytes)
+  "BYTES of room in the chunk being filled, or the next chunk (if there is one)"
+  (declare (type present p) (type u32 bytes))
+  (when (and (> (+ (pr-upload p) bytes) (pr-upload-size p)) (< (pr-upload-size p) (pr-upload-total p)))
+    (present-upload-chunk-at p (pr-upload-size p)))
+  nil)
+
+(defun present-upload-buffer-of (p at)
+  "the buffer of the chunk that offset AT of the upload space falls in"
+  (declare (type present p) (type u32 at))
+  (aref (pr-upload-buffers p) (min 7 (floor at (max 1 (pr-upload-chunk p))))))
+
+(defun present-upload-local (p at)
+  "offset AT of the upload space in its chunk's buffer"
+  (declare (type present p) (type u32 at))
+  (mod at (max 1 (pr-upload-chunk p))))
 
 (defun present-destroy-retired (p)
   (declare (type present p))
@@ -572,7 +611,7 @@
       (vk-emit-raster a cb (gfx-code cull-mode none) (gfx-code front-face counter-clockwise))
       (vk-emit-stencil-reference a cb 3 0)
       (vk-emit-blend-constants a cb 0.0 0.0 0.0 0.0)
-      (vk-emit-vertex-buffer a cb 0 (pr-upload-buffer p) at)
+      (vk-emit-vertex-buffer a cb 0 (present-upload-buffer-of p at) (present-upload-local p at))
       (vk-emit-draw a cb 6 1 0 0)
       (vka-reset a)
       (setf (pr-clears p) (+ (pr-clears p) 1))))

@@ -71,7 +71,8 @@ void CTIL_N(host_vkp_bind_textures)(uint64_t command_buffer, uint64_t layout, ui
 int32_t CTIL_N(host_vkp_poll)(void);
 uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format);
 uint64_t CTIL_N(host_vkp_image_view)(uint32_t image);
-uint64_t CTIL_N(host_vkp_upload_buffer)(void);
+uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k);
+uint32_t CTIL_N(host_vkp_upload_chunk)(void);
 uint32_t CTIL_N(host_vkp_upload_size)(void);
 uint32_t CTIL_N(host_vkp_format_features)(uint32_t format);
 void CTIL_N(host_vkp_say_depth_formats)(void);
