@@ -45,3 +45,12 @@ add_test(NAME vita_game COMMAND ${CMAKE_COMMAND} -E env
     $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_VITA_GAME})
 set_tests_properties(vita_game PROPERTIES LABELS disc SKIP_REGULAR_EXPRESSION "SKIP: "
     PASS_REGULAR_EXPRESSION "${vt_game}")
+# vita_game_gxm: the same game, headless with the GPU, 1500M instructions: its draws through SceGxm and the
+# presenter, none skipped, no program failed, frames shown by its display queue (counts only: no frame of a game
+# is kept). With the presenter the run stops a slice or a few later than without (1770M or 1788M instructions in
+# two runs), so the counts are not compared exactly
+add_test(NAME vita_game_gxm COMMAND ${CMAKE_COMMAND} -E env
+    sh -c "test -d \"$1\" || { echo SKIP: no game at $1; exit 0; }; exec \"$0\" --headless --deterministic --insns 1500M \"$1\""
+    $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_VITA_GAME})
+set_tests_properties(vita_game_gxm PROPERTIES LABELS disc RUN_SERIAL TRUE SKIP_REGULAR_EXPRESSION "SKIP: |run: no presenter"
+    PASS_REGULAR_EXPRESSION "gxmvk: draws 1[0-9][0-9], skipped 0 \\(.*modules [0-9]+ made 0 failed.*frame buffers set [0-9]+, shown [1-9][0-9]")
