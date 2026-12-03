@@ -124,3 +124,21 @@ if(EXISTS ${XSPE_AETHER64_DIR}/src/rsp/rsp_vu.c)
     xspe_lower_test(mips_rspdiff ${XSPE_CORE} ${XSPE_MIPS_RSP} ${cases} ${mips_t}/rspdiff.lisp)
     set_tests_properties(mips_rspdiff lower_mips_rspdiff PROPERTIES FIXTURES_REQUIRED mips_rspcases)
 endif()
+
+# The VR4300 (the N64's CPU), a description of its own (vr4300 alone, the
+# flat memory): it is not one of XSPE_MIPS_MODELS by default (a big-endian
+# model beside the little-endian ones would make the flat memory's order
+# ambiguous outside an instruction). Each test in the LLE build (no build
+# model: every switch off) and the ones whose results differ or must not,
+# in the HLE build too (vrhle.lisp: the hle switch on).
+xspe_mips_files(mips_vr vr4300 OFF)
+set(mips_vrhle ${XSPE_CORE} ${mips_t}/vrhle.lisp ${mips_vr})
+set(mips_vrlle ${XSPE_CORE} ${mips_vr})
+xspe_eval_test(mips_vrsem ${mips_vrlle} ${mips_t}/vrsem.lisp)
+xspe_eval_test(mips_vrsem_hle ${mips_vrhle} ${mips_t}/vrsem.lisp)
+xspe_eval_test(mips_vrcop0 ${mips_vrlle} ${mips_t}/vrcop0.lisp)
+xspe_eval_test(mips_vrcop0_hle ${mips_vrhle} ${mips_t}/vrcop0.lisp)
+xspe_eval_test(mips_vrfpu ${mips_vrlle} ${mips_t}/vrfpu.lisp)
+xspe_eval_test(mips_vrlle ${mips_vrlle} ${mips_t}/vrlle.lisp)
+xspe_eval_test(mips_vrfpu_hle ${mips_vrhle} ${mips_t}/vrfpu.lisp)
+xspe_eval_test(mips_vrenc ${mips_vrlle} ${mips_t}/vrenc.lisp)

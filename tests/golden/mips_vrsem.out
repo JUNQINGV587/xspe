@@ -1,0 +1,83 @@
+addu 7FFFFFFF+1 sign-extends             FFFFFFFF80000000
+add overflows (32 bits)                  4
+lui 8000h                                FFFFFFFF80000000
+sll: the low word, sign-extended         FFFFFFFFABCDEF00
+srl: the low word >> 4                   9ABCDEF
+sra: bits 35..4 of rt                    FFFFFFFF89ABCDEF
+sra: bit 32 shifted in                   1FFFFFFF
+srav: the same                           1FFFFFFF
+daddu wraps                              8000000000000000
+dadd overflows                           4
+dsll32 4                                 ABCDEF0000000000
+dsra32 31                                FFFFFFFFFFFFFFFF
+mult 2^16 * 2^16: lo                     0
+mult 2^16 * 2^16: hi                     1
+mult -3 * 7: lo                          FFFFFFFFFFFFFFEB
+mult -3 * 7: hi                          FFFFFFFFFFFFFFFF
+mult 2 * 7_00000001h: hi                 FFFFFFFFFFFFFFFE
+mult 2 * 7_00000001h: lo                 2
+div 7 / -(2^32-1): hi                    7
+div 7 / -(2^32-1): lo                    0
+multu FFFFFFFF^2: lo                     1
+multu FFFFFFFF^2: hi                     FFFFFFFFFFFFFFFE
+div -7 / 2: lo                           FFFFFFFFFFFFFFFD
+div -7 / 2: hi                           FFFFFFFFFFFFFFFF
+div -7 / 0: lo 1                         1
+div -7 / 0: hi the dividend              FFFFFFFFFFFFFFF9
+div 7 / 0: lo all ones                   FFFFFFFFFFFFFFFF
+div -2^31 / -1: lo                       FFFFFFFF80000000
+div -2^31 / -1: hi                       0
+divu by 0: lo all ones                   FFFFFFFFFFFFFFFF
+divu by 0: hi the dividend, sign-extended FFFFFFFF80000000
+dmult -2^63 * 3: lo                      8000000000000000
+dmult -2^63 * 3: hi                      FFFFFFFFFFFFFFFE
+dmultu ([AETHER64] test_dmult): lo       2236D88FE5618CF0
+dmultu ([AETHER64] test_dmult): hi       121FA00AD77D742
+dmultu (2^64-1)^2: lo                    1
+dmultu (2^64-1)^2: hi                    FFFFFFFFFFFFFFFE
+ddiv -2^63 / -1: lo                      8000000000000000
+ddiv -2^63 / -1: hi                      0
+ddiv -100 / 7: lo                        FFFFFFFFFFFFFFF2
+ddiv -100 / 7: hi                        FFFFFFFFFFFFFFFE
+ddivu by 0: lo                           FFFFFFFFFFFFFFFF
+ddivu by 0: hi                           FFFFFFFFFFFFFF9C
+sd: byte at 2008h, the top one           12
+sd: byte at 200Fh                        F0
+lw 200Ch sign-extends                    FFFFFFFF9ABCDEF0
+lwu 200Ch                                9ABCDEF0
+lh 2008h                                 1234
+lbu 200Fh                                F0
+lb 200Ch                                 FFFFFFFFFFFFFF9A
+ld misaligned: AdEL                      5
+ld misaligned: BadVAddr                  FFFFFFFFA0002004
+sh misaligned: AdES                      6
+lwl 2009h                                345678EE
+lwr 200Ch                                3456789A
+lwr 200Dh: the high word kept            EEEEEEEEEEEE9ABC
+lwl 2008h: the whole word                12345678
+ldl 200Bh (bytes B..F)                   789ABCDEF0FFFFFF
+ldr 2012h (bytes 10..12)                 789ABCDEF0112233
+sdl 2016h: the top 2 bytes               1122334455660102
+sdr 2011h: the low 2 bytes               708334455660102
+swl 2013h: the top byte of the word      7083305
+swr 2010h: the low byte                  8083305
+sc without a link: 0                     0
+sc without a link: no store              0
+ll: the word                             8083305
+ll: LLAddr = pa >> 4                     201
+sc with the link: 1                      1
+sc with the link: stored                 55
+eret breaks the link                     0
+sc misaligned, no link: AdES             6
+lld                                      123456789ABCDEF0
+scd: 1                                   1
+scd: stored                              FFFFFFFFFFFFFFFF
+mtc2 without CU2: CpU                    8
+mfc2 any register: the latch's word      55667788
+dmfc2: the whole latch                   1122334455667788
+c2: RI                                   1
+c2: Cause.CE 2 pending                   2
+lwc2: RI                                 1
+rfe: RI                                  1
+vr4300 semantics: 0 wrong
+[exit 0]

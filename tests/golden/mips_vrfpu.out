@@ -1,0 +1,242 @@
+FR=1 mtc1: the low word, the high kept           AAAAAAAA3F800000
+FR=1 mfc1: sign-extended                         FFFFFFFF80000000
+FR=1 dmtc1/dmfc1 f5                              123456789ABCDEF
+FR=0 mtc1 f1: the high word of f0                2222222211111111
+FR=0: f1 itself untouched                        0
+FR=0 dmtc1 f3: f2                                876543210FEDCBA9
+FR=0 mfc1 f3: f2's high word                     FFFFFFFF87654321
+ldc1 f2                                          1122334455667788
+lwc1 f5: f4's high word                          99AABBCC00000000
+swc1 f5                                          99AABBCC
+sdc1 f2                                          1122334455667788
+ldc1 misaligned: AdEL                            4
+44C8F800, CU1 clear: CpU                         B
+  CE 1                                           1
+  the general vector                             80000180
+45010001, CU1 clear: CpU                         B
+  CE 1                                           1
+  the general vector                             80000180
+46001006, CU1 clear: CpU                         B
+  CE 1                                           1
+  the general vector                             80000180
+F4000000, CU1 clear: CpU                         B
+  CE 1                                           1
+  the general vector                             80000180
+cfc1 FCR0                                        A00
+cfc1 FCR5: 0                                     0
+ctc1 FS, enables, RM: no trap                    NIL
+cfc1 FCR31                                       1000F83
+ctc1 a Cause bit, not enabled: no trap           NIL
+ctc1 a Cause bit enabled: trap                   T
+ctc1: the value written                          1080
+ctc1 Cause.E: trap                               T
+ctc1 all ones: trap                              T
+ctc1: the write mask                             183FFFF
+add.s 1.5 + 2.25                                 40700000
+add.s: Cause 0                                   0
+sub.d 10 - 0.5                                   4023000000000000
+mul.s 3 * -2                                     C0C00000
+div.d 1 / 4                                      3FD0000000000000
+sqrt.d 2.25                                      3FF8000000000000
+sqrt.s 2                                         3FB504F3
+sqrt.s 2: Cause I                                1
+abs.s -3                                         40400000
+neg.d 2                                          C000000000000000
+neg.s +0: -0                                     80000000
+mov.d                                            123456789ABCDEF0
+FR=0 add.s f1, f3, f5: f1 3.75                   40700000
+FR=0 add.s: f0 untouched                         33333333
+FR=0 add.d 1.5 + 2.25                            400E000000000000
+div.s 3F800000 / 3, RM 0                         3EAAAAAB
+  Cause I                                        1
+  Flags I                                        1
+div.s 3F800000 / 3, RM 1                         3EAAAAAA
+  Cause I                                        1
+  Flags I                                        1
+div.s 3F800000 / 3, RM 2                         3EAAAAAB
+  Cause I                                        1
+  Flags I                                        1
+div.s 3F800000 / 3, RM 3                         3EAAAAAA
+  Cause I                                        1
+  Flags I                                        1
+div.s BF800000 / 3, RM 2                         BEAAAAAA
+  Cause I                                        1
+  Flags I                                        1
+div.s BF800000 / 3, RM 3                         BEAAAAAB
+  Cause I                                        1
+  Flags I                                        1
+sticky: Cause per instruction                    0
+sticky: Flags kept                               1
+moves leave Cause                                1
+div.s 1/0: inf                                   7F800000
+div.s 1/0: Cause Z                               8
+div.s 1/0: Flags Z                               8
+div.d -1/0: -inf                                 FFF0000000000000
+div.s 1/0, Z enabled: unwritten                  DEADBEEF
+  trapped                                        T
+  Cause Z                                        8
+  no Flag                                        0
+div.s 0/0: the default NaN                       7FBFFFFF
+  Cause V                                        10
+sqrt.d -4: the default NaN                       7FF7FFFFFFFFFFFF
+sub.s inf - inf                                  7FBFFFFF
+mul.s 0 * inf                                    7FBFFFFF
+  Flags V                                        10
+div.s 0/0, V enabled: unwritten                  DEADBEEF
+  trapped                                        T
+mul.s FLT_MAX * 2: inf                           7F800000
+  Cause O I                                      5
+mul.s FLT_MAX * 2 toward zero: FLT_MAX           7F7FFFFF
+  Cause O I                                      5
+mul.d DBL_MAX * 2, O enabled                     DEADBEEFCAFEF00D
+  trapped                                        T
+  Cause O I                                      5
+  Flags I (the part not trapped)                 1
+add.s quiet NaN: unimplemented                   DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+add.s signaling NaN: the default NaN             7FBFFFFF
+  not trapped                                    NIL
+  Cause V                                        10
+mul.d signaling NaN                              7FF7FFFFFFFFFFFF
+abs.s quiet NaN: unimplemented                   DEADBEEF
+  trapped                                        T
+add.s signaling NaN, V enabled                   DEADBEEF
+  trapped                                        T
+add.s denormal operand (FS set)                  DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+mul.d denormal operand                           DEADBEEFCAFEF00D
+  trapped                                        T
+neg.s denormal                                   DEADBEEF
+  trapped                                        T
+mov.s denormal: a copy                           1
+  not trapped                                    NIL
+FS=0 FLT_MIN * 0.5: unimplemented                DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+FS=0 FLT_MIN^2 (rounds to 0)                     DEADBEEF
+  trapped                                        T
+FS=1 FLT_MIN * 0.5: flushed                      0
+  not trapped                                    NIL
+  Cause U I                                      3
+  Flags U I                                      3
+FS=1 FLT_MIN * -0.5: -0                          80000000
+FS=1 DBL_MIN * 0.5: 0                            0
+FS=1 toward +inf: FLT_MIN                        800000
+FS=1 toward +inf, negative: -0                   80000000
+FS=1 toward -inf, negative: -FLT_MIN             80800000
+FS=1, U enabled: unimplemented                   DEADBEEF
+  Cause E                                        20
+round.w.s 2.5: even                              2
+  Cause I                                        1
+round.w.s 3.5                                    4
+round.w.s -2.5                                   FFFFFFFE
+trunc.w.s -2.7                                   FFFFFFFE
+ceil.w.s -2.7                                    FFFFFFFE
+floor.w.s -2.7                                   FFFFFFFD
+cvt.w.s 2.7 (RM nearest)                         3
+cvt.w.s 2: exact                                 2
+  Cause 0                                        0
+cvt.w.s -2^31: fits                              80000000
+cvt.w.s 2.7 toward -inf                          2
+trunc.w.s 2.5, I enabled                         DEADBEEF
+  trapped                                        T
+cvt.w.s 4F000000: unimplemented                  DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+cvt.w.s 4F800000: unimplemented                  DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+cvt.w.s 7F800000: unimplemented                  DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+cvt.w.s 7F800001: unimplemented                  DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+cvt.w.s 7FC00000: unimplemented                  DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+cvt.w.s 1: unimplemented                         DEADBEEF
+  trapped                                        T
+  Cause E                                        20
+trunc.w.d 2^31-1                                 7FFFFFFF
+trunc.w.d 2^31: trapped                          T
+cvt.l.d 2^53-1                                   1FFFFFFFFFFFFF
+  not trapped                                    NIL
+cvt.l.d 2^53: trapped                            T
+trunc.l.s -1.5                                   FFFFFFFFFFFFFFFF
+floor.l.s -1.5                                   FFFFFFFFFFFFFFFE
+cvt.s.w 2^24+1: rounded                          4B800000
+  Cause I                                        1
+cvt.d.w -7                                       C01C000000000000
+  Cause 0                                        0
+cvt.d.l 2^55-1: rounds to 2^55                   4360000000000000
+  Cause I                                        1
+cvt.d.l -2^55                                    C360000000000000
+  Cause 0                                        0
+cvt.d.l 2^55: trapped                            T
+  Cause E                                        20
+cvt.s.l -2^55-1: trapped                         T
+cvt.s.d 0.1                                      3DCCCCCD
+  Cause I                                        1
+cvt.d.s: exact                                   3FB99999A0000000
+  Cause 0                                        0
+cvt.s.d DBL_MAX: inf                             7F800000
+  Cause O I                                      5
+cvt.s.d 2^-130 (denormal): trapped               T
+  Cause E                                        20
+46000020: unimplemented                          T
+  Cause E                                        20
+46200021: unimplemented                          T
+  Cause E                                        20
+46800000: unimplemented                          T
+  Cause E                                        20
+46800024: unimplemented                          T
+  Cause E                                        20
+46400000: unimplemented                          T
+  Cause E                                        20
+46000010: unimplemented                          T
+  Cause E                                        20
+44600000: unimplemented                          T
+  Cause E                                        20
+45200000: unimplemented                          T
+  Cause E                                        20
+45E00000: unimplemented                          T
+  Cause E                                        20
+45040000: unimplemented                          T
+  Cause E                                        20
+451F0000: unimplemented                          T
+  Cause E                                        20
+c.lt 1 3                                         1
+c.lt 3 1                                         0
+c.eq 1 3                                         0
+c.le 3 3                                         1
+c.eq +0 -0                                       1
+c.f 1 1                                          0
+c.lt denormal 1                                  1
+  not trapped                                    NIL
+c.olt quiet NaN                                  0
+c.un quiet NaN                                   1
+c.ueq 1 quiet NaN                                1
+  Cause 0                                        0
+c.ngle quiet NaN                                 1
+  Cause V                                        10
+c.eq signaling NaN                               0
+  Cause V                                        10
+c.olt.d 2 2+ulp                                  1
+c.lt quiet NaN, V enabled: trapped               T
+  C untouched                                    1
+bc1t taken: the slot runs                        1
+  t1 (skipped)                                   0
+bc1f not taken: the slot runs                    1
+bc1fl not taken: the slot nullified              0
+bc1tl taken: the slot runs                       1
+  skipped                                        0
+  the target                                     1
+FPE in a delay slot: EPC the branch              FFFFFFFFA0001004
+  BD                                             1
+  trapped                                        T
+  f0 unwritten                                   DEADBEEF
+vr4300 fpu: 0 wrong
+[exit 0]

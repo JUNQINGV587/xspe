@@ -1,0 +1,106 @@
+reset: pc                                    BFC00000
+reset: Status BEV ERL                        400004
+reset: PRId                                  B22
+reset: Config                                7006E463
+reset: Random                                1F
+reset: kuseg unmapped under ERL              1000
+reset: kseg0                                 1000
+reset: kseg1                                 4001000
+reset: kseg3 unmapped: none                  100000000
+Cause: only IP0/IP1 writable                 300
+PageMask                                     1FFE000
+PRId                                         B22
+unimplemented 21 after MTC0 7 (HLE 0)        0
+Index: P and 6 bits                          FFFFFFFF8000003F
+Wired: 6 bits                                3F
+dmtc0/dmfc0 EPC                              123456789ABCDEF0
+mfc0 EPC: the low word sign-extended         FFFFFFFF9ABCDEF0
+mtc0 ErrorEPC: the whole GPR                 123456789ABCDEF0
+dmfc0 Status: zero-extended                  34000000
+Random after 5 instructions                  1A
+Random after 32: wrapped to 31               1F
+Random at 40                                 17
+Random just after MTC0 Wired: the old count  17
+Random one later: still the old              16
+Random two later: 31                         1F
+Random 23 later: Wired                       8
+Random 24 later: 31 again                    1F
+Wired 40: after 0 comes 63                   3F
+Wired 40: down to 40                         28
+Wired 40: then 31                            1F
+mfc0 Random after 3 steps                    1C
+Count written                                64
+Count after 18 PClocks: +9                   6D
+no IP7 yet                                   0
+Count reaches Compare: 110 (and 1/2)         6E
+IP7                                          8000
+IP7 stays                                    8000
+MTC0 Compare clears IP7                      0
+Count wraps through Compare 0                1
+IP7 at the wrap                              8000
+interrupt pending (IM7, IE)                  T
+not with EXL                                 NIL
+IP2 set                                      400
+masked: none taken                           NIL
+IM2 and IE: taken                            T
+interrupt: pc the general vector             80000180
+interrupt: EPC the next instruction          FFFFFFFF80001234
+interrupt: ExcCode 0                         0
+interrupt: EXL                               2
+interrupt: not again                         NIL
+IP2 cleared                                  0
+syscall in a delay slot: pc                  80000180
+syscall in a delay slot: EPC the branch      FFFFFFFFA0001000
+syscall in a delay slot: BD                  1
+syscall: ExcCode 8                           8
+break with EXL: pc                           80000180
+break with EXL: EPC kept                     FFFFFFFFA0001000
+break: ExcCode 9                             9
+eret: no delay slot                          0
+eret: the target ran                         2
+eret: EXL clear                              0
+eret with ERL: ErrorEPC                      2
+eret with ERL: ERL clear                     0
+BEV: general vector                          BFC00380
+reserved: ExcCode 10                         A
+misaligned fetch: AdEL (4)                   4
+misaligned fetch: BadVAddr                   FFFFFFFFA0001002
+misaligned fetch: EPC                        FFFFFFFFA0001002
+mfc1 without CU1: ExcCode 11                 B
+mfc1 without CU1: CE 1                       1
+c2 with CU2: ExcCode 10                      A
+c2 with CU2: CE 2                            2
+lw misaligned: AdEL                          4
+lw misaligned: BadVAddr                      20F001
+lw misaligned: EntryHi                       20E042
+tlbwi: G kept                                1
+store through the even page                  CAFEBABE
+load through the odd page                    13579BDF
+store to the clean page: Mod (1)             1
+Mod: the general vector                      80000180
+Mod: BadVAddr                                11000
+refill: the refill vector                    80000000
+refill: TLBL (2)                             2
+refill: BadVAddr                             405124
+refill: EntryHi VPN2, ASID kept              404042
+refill: Context BadVPN2                      FFFFFFFF80802020
+refill: XContext BadVPN2                     2020
+refill with EXL: the general vector          80000180
+store refill: TLBS (3)                       3
+fetch refill: pc                             80000000
+fetch refill: EPC                            405000
+tlbwi: not global                            0
+invalid page: TLBL                           2
+invalid page: the general vector             80000180
+valid odd page, ASID 7                       2468ACE0
+another ASID: a refill                       80000000
+16 KiB: the even page's last word            600DF00D
+16 KiB: the odd page's first                 600DF00D
+tlbp: any address of the pair                9
+tlbr: PageMask                               6000
+tlbr: EntryHi                                1000000
+tlbr: EntryLo1                               14017
+tlbp: a miss sets P                          80000000
+tlbwr: entry 31 (Random)                     3000000
+vr4300 cop0: 0 wrong
+[exit 0]

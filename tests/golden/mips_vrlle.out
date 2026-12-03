@@ -1,0 +1,54 @@
+lw kseg0: the line filled                        1020304
+lw kseg0 after a kseg1 store: stale              1020304
+lw kseg1: memory                                 FFFFFFFFAABBCCDD
+sw kseg0: memory unchanged                       55555555
+  the line dirty                                 3
+cache hit write back: the word                   AABBCCDD
+  the whole line (the stale word too)            1020304
+  the line clean                                 1
+after hit invalidate: refilled                   0
+lbu through the line                             22
+lhu through the line                             3344
+sb then lw through the line                      FFFFFFFFDD223344
+ld through the line                              DD22334466778899
+  memory unchanged                               11223344
+eviction: the dirty line written back            DD223344
+index wb inv of a clean line: memory kept        22222222
+invalidated dirty line: not written              0
+store tag, hit write back: written               22222222
+index load tag: page 2, state 3                  2C0
+cache misaligned: AdEL                           4
+  BadVAddr                                       FFFFFFFF80002012
+  the general vector                             80000180
+create dirty exclusive: the line, not memory     0
+  valid and clean                                1
+I index load tag of an empty line                0
+I fill, load tag: page 3, valid (2)              380
+the patched instruction: the cached one ran      2
+after hit invalidate: the new one                66
+user mode with RE: mips-re                       7
+lw: the word at +4                               4030201
+lb: the byte at +7                               1
+lh: the halfword at +6                           201
+lwl: little-endian                               1EF0102
+sb at +8 lands on +15                            D4
+sw at +0 lands on +4                             A1B2C3D4
+syscall: kernel mode, no RE                      0
+  ExcCode 8                                      8
+mfc0 in user mode: CpU                           B
+lw kseg0 in user mode: AdEL                      4
+daddu in 32-bit user mode: RI                    A
+daddu with UX                                    2
+addu                                             2
+user mode with UX: kseg0 still an error          1
+xkphys without KX: AdEL                          4
+  BadVAddr                                       9000000000002000
+  XContext R                                     2
+xkphys with KX                                   BADCAFE
+xkphys beyond 32 bits of address: none           1
+xkseg: through the TLB (a miss)                  2
+xkuseg beyond 2^40: none                         1
+xksseg refill with KX: the XTLB vector           80000080
+  XContext R 1                                   1
+vr4300 lle: 0 wrong
+[exit 0]
