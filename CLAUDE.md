@@ -13,6 +13,16 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 
 ## Rules
 
+- **Describe the machine, and do not hack it: this is the basis of xspe.** Describe each machine, ISA and API in
+  Common Lisp, from its specification. Describe what it does, not how to make it fast. The transpiler (ctil)
+  lowers the description, and the matcher finds the host code. When the host does not have an operation, the
+  matcher finds an equivalent sequence. Example: a device without push descriptors gets descriptor sets, because
+  the planner chooses between both vk commands.
+- **A peephole is a mistake in theory: use it only as the last resort.** Do not write a hack, an optimisation, a
+  fallback path or a special case. First, fix the description, the cover or a declared rewrite. Write a peephole
+  only when no other method gets the result: it is then a joint where the matcher fails. Give it a name and a
+  reason, and record the gap.
+- **Refuse a thing that you cannot describe yet.** Give the reason a name.
 - **Claude files and agent messages use ASD-STE100.** CLAUDE.md, the Markdown files in `.claude/` and the agent
   prompts and reports use Simplified Technical English. The `ste100` skill gives the rules. Its checker runs in
   hooks on each edit, prompt and report, and in the ctest `claude_ste100`.
@@ -22,9 +32,9 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
   (`XSPE_TEST_DISC`, `XSPE_TEST_PS1_DISC`) and skips when it is not there. A golden file holds only what the kit
   computed: hashes, counts, the names of HLE functions. A test program is ours, assembled from the description.
   `.claude/hooks/guard.py` blocks the obvious ways.
-- **Declare the meaning. Do not write a translation by hand.** A peephole, a special case for one pair or one
-  game, or a hand-written selector is wrong (PRs #44, #46, #54). Write the semantics in the core vocabulary, and
-  let the matcher find the host code. A case that the cover misses is a gap in the cover or in a declared rewrite.
+- **Declare the meaning. Do not write a translation by hand.** A special case for one pair or one game, or a
+  hand-written selector is wrong (PRs #44, #46, #54). Write the semantics in the core vocabulary, and let the
+  matcher find the host code. A case that the cover misses is a gap in the cover or in a declared rewrite.
   Make tiles from the host's own semantics.
 - **One mechanism, not one copy for each pair.** A pair or a host declares only what is its own (PRs #10 to #21).
   An identity that is true on all hosts goes in `src/core` or in the generic matcher.
