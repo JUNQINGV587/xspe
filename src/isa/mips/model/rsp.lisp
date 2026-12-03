@@ -21,5 +21,6 @@
   :doc "the N64 RCP's Reality Signal Processor: a 32-bit MIPS subset and a vector unit (COP2)"
   :level 1
   :xlen 32
+  :endian :big
   :features (:rsp-vu))
 (defisa rsp :width 32 :endian :big :state mips :doc "MIPS, the model rsp")
