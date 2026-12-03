@@ -23,6 +23,7 @@
                      (1 (module-started ret a b r))          ; +cont-module-start+
                      (2 (module-stopped ret a b r))          ; +cont-module-stop+
                      (3 (netctl-next ret a))                 ; +cont-netctl+
+                     (4 (ngs-callback-returned ret))         ; +cont-ngs+
                      (t (progn a b r)))))
             (when (= *cpu-pc-set* 0)
               (setf (gr 0) (wrap 32 v))

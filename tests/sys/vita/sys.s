@@ -2,7 +2,7 @@
 @ sys.s - a fixed-address Vita program that calls the HLE's system functions from a table (vita_sys).
 @ Its module_start walks `calls`: each entry is the stub to call (or 1: read the word at r0's value), the four
 @ register arguments (r0 0xFFFFFFFF: the result of the call before), four stack arguments and a label (or 2: print
-@ the string at r0's value, between brackets); it prints "vita_sys label result" with sceClibPrintf for each,
+@ the string at r0's value, between brackets; or 3: keep the result of the call before at r0's value); it prints "vita_sys label result" with sceClibPrintf for each,
 @ then returns 0, the program's exit status. A fiber's entry (fiber_entry) is the other code. Our own code: no game
 @ content. The expected lines are tests/sys/vita/sys.txt; tests/sys/vita/sys.pad is the pad script the test runs
 @ with. The NIDs are vita-headers' db/360 [VITAHEADERS].
@@ -100,6 +100,18 @@ ents:
         imp s_arest, 0x9A5370C4         @ sceAudioOutGetRestSample
         imp s_aiopen, 0x39B50DC1        @ sceAudioInOpenPort
         imp s_aiin, 0x638ADD2D          @ sceAudioInInput
+        imp s_ngsdefm, 0x79A121D1       @ sceNgsVoiceDefGetMasterBuss
+        imp s_ngsdefs, 0x0D5399CF       @ sceNgsVoiceDefGetSimpleVoice
+        imp s_ngsinit, 0xED14CF4A       @ sceNgsSystemInit
+        imp s_ngsrack, 0x0A92E4EC       @ sceNgsRackInit
+        imp s_ngspatch, 0xD668B49C      @ sceNgsPatchCreateRouting
+        imp s_ngsvol, 0xA0F5402D        @ sceNgsVoicePatchSetVolumesMatrix
+        imp s_ngsparams, 0xFB8174B1     @ sceNgsVoiceSetParamsBlock
+        imp s_ngsplay, 0xFA0A0F34       @ sceNgsVoicePlay
+        imp s_ngsupdate, 0x684F080C     @ sceNgsSystemUpdate
+        imp s_ngsstate, 0xC9B8C0B4      @ sceNgsVoiceGetStateData
+        imp s_ngsinfo, 0x5551410D       @ sceNgsVoiceGetInfo
+        imp s_adcreate, 0x4DFD3AAA      @ sceAudiodecCreateDecoder
         imp s_dopen, 0xA9283DD0         @ sceIoDopen
         imp s_dread, 0x9C8B6624         @ sceIoDread
         imp s_ldstart, 0x2DCC4AFA       @ sceKernelLoadStartModule
@@ -118,7 +130,12 @@ main_start:
 1:      ldr r5, [r4]
         cmp r5, #0
         beq 9f
-        cmp r5, #2
+        cmp r5, #3
+        bne 8f
+        ldr r0, [r4, #4]
+        str r6, [r0]
+        b 7f
+8:      cmp r5, #2
         bne 6f
         ldr r2, [r4, #4]
         ldr r1, [r4, #36]
@@ -337,6 +354,32 @@ calls:
         t audio.rest2, s_arest, 1
         t audioin.open, s_aiopen, 0, 256, 16000
         t audioin.input, s_aiin, -1, buf
+        @ SceNgs: a simple voice (64 mono samples of 0x1000) patched to a master buss, one granule of 64 frames:
+        @ the master's output lags the player's resampler by a frame; at the second granule the voice runs out
+        t ngs.defm, s_ngsdefm
+        t ngs.keepm, 3, ngs_desc_m
+        t ngs.defs, s_ngsdefs
+        t ngs.keeps, 3, ngs_desc_s
+        t ngs.init, s_ngsinit, ngs_sys, 0x1000, ngs_sysparams, word0
+        t ngs.rack.m, s_ngsrack, 0, ngs_buf_m, ngs_desc_m, word1
+        t ngs.rack.s, s_ngsrack, 0, ngs_buf_s, ngs_desc_s, word1
+        t ngs.patch, s_ngspatch, ngs_patchinfo, word1
+        t ngs.patch.handle, 1, word1
+        t ngs.volumes, s_ngsvol, ngs_rack_s + 0x40 + 0x300, ngs_matrix
+        t ngs.params, s_ngsparams, ngs_rack_s + 0x40, ngs_block, ngs_block_end - ngs_block, word2
+        t ngs.play.s, s_ngsplay, ngs_rack_s + 0x40
+        t ngs.play.m, s_ngsplay, ngs_rack_m + 0x40
+        t ngs.update, s_ngsupdate, ngs_sys
+        t ngs.state, s_ngsstate, ngs_rack_m + 0x40, 1, buf, 256
+        t ngs.out0, 1, buf
+        t ngs.out1, 1, buf + 4
+        t ngs.info, s_ngsinfo, ngs_rack_s + 0x40, buf
+        t ngs.info.state, 1, buf
+        t ngs.update2, s_ngsupdate, ngs_sys
+        t ngs.info2, s_ngsinfo, ngs_rack_s + 0x40, buf
+        t ngs.info2.state, 1, buf
+        @ SceAudiodec: an MP3 decoder (made by the media layer; without FFmpeg, API_FAIL)
+        t audiodec.mp3, s_adcreate, ad_ctrl, 0x1004
         @ app0:'s listing: eboot.bin, sce_module, sce_sys, then the end
         t dir.open, s_dopen, path_app0
         t dir.read1, s_dread, -1, buf
@@ -418,6 +461,29 @@ word1:      .word 0
 word2:      .word 0
 word3:      .word 0x12345678
 cb_got:     .word 0
+@ SceNgs: the system's parameters (racks, voices, 64 frames, 48 kHz), the racks' descriptions (the definition, kept
+@ here by the harness; 1 voice; 2 channels), their memory (SceNgsBufferInfo), a patch (the simple voice's output 0, the
+@ first free index, to the master's input 0), its matrix (1.0 to both channels), the player's parameters as a block
+ngs_sysparams: .word 4, 8, 64, 48000
+ngs_desc_m: .word 0, 1, 2, 0, 0, 0, 0, 0
+ngs_desc_s: .word 0, 1, 1, 0, 0, 0, 0, 0
+ngs_buf_m:  .word ngs_rack_m, 0x1000
+ngs_buf_s:  .word ngs_rack_s, 0x1000
+ngs_patchinfo: .word ngs_rack_s + 0x40, 0, 0xFFFFFFFF, ngs_rack_m + 0x40, 0
+ngs_matrix: .word 0x3F800000, 0x3F800000, 0, 0
+ngs_block:  .word 0, 0xFFFFFFFF                     @ SceNgsModuleParamHeader: module 0, every channel
+            .word 0x01015CE6, 0x54                  @ SceNgsPlayerParams' descriptor
+            .word ngs_pcm, 128                      @ buffer 0: 64 samples, no loop, no next
+            .short 0, 0xFFFF
+            .space 36
+            .word 0x473B8000, 0x3F800000            @ 48000.0 Hz, pitch 1.0
+            .space 8
+            .word 0                                 @ the start byte
+            .byte 1, 0, 0, 0                        @ mono, PCM
+            .byte 0, 0, 0, 0                        @ the start buffer 0
+ngs_block_end:
+ad_ctrl:    .word 0x28, 0, 0, 0, 0, 0, 0, 0, 0, ad_info
+ad_info:    .word 12, 2, 0
 sa_from:    .space 16
 @ a save data slot's parameters (0x34C bytes: the status, then the title)
 slotp:      .word 0
@@ -435,5 +501,11 @@ msguser:    .word 0, msgtext, 0
             .space 28
         .align 3
 buf:        .space 0x400
+ngs_sys:    .space 0x1000
+ngs_rack_m: .space 0x1000
+ngs_rack_s: .space 0x1000
+ngs_pcm:    .rept 64
+            .short 0x1000
+            .endr
         .align 3
 fiber_ctx:  .space 0x1000
