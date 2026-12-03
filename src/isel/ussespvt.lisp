@@ -18,19 +18,19 @@
 ;;;; PackHalf2x16 and BitFieldInsert), U8 U16 I8 I16 bit fields, C10 a signed
 ;;;; 10-bit field over 255.
 ;;;;
-;;;; Written by hand (docs/shade.md lists the reasons):
-;;;;   - the operands, the writeback, the guard: shared by every operation;
-;;;;   - dot products (NMAD's, VDP's), derivatives: not lane maps;
-;;;;   - shifts and rotates (VBW): the SPIR-V shifts are undefined for a
-;;;;     shift of 32 or more, and the cover does not see that the USSE's
-;;;;     (b & 31) is below it (a gap of the cover);
-;;;;   - VMOV, VPCK, LIMM, the integer multiply-adds, VTST, VTSTMSK: typed
-;;;;     moves, conversions and tests, per component;
-;;;;   - SMP: texture reads (images have no lane semantics);
-;;;;   - KILL, DEPTHF, BR: control and the interface.
-;;;; Refused with their name (USSESPV-WHY): VDUAL, SOP2, SOP2M, SOP3, VLDST,
-;;;; the SMP gathers and queries, I8MAD, I8MAD2, a call; what the interpreter
-;;;; refuses too.
+;;;; Written by hand, each where the matcher cannot cover it yet (the list and
+;;;; the reasons are src/isa/usse/README.md's, "Not covered by the matcher"):
+;;;;   - the operands, the writeback and the guard: the operand model, shared by
+;;;;     every operation (as rsxspvt.lisp's);
+;;;;   - NMAD's and VDP's dot products: a lane reads other lanes;
+;;;;   - NMAD's derivatives, SMP: no SPIR-V semantics of derivatives and images;
+;;;;   - VBW's rotate: no SPIR-V rotate, and the two shifts are undefined at 0;
+;;;;   - VMOVC, VTST, VTSTMSK: a field selects the comparison and its kind;
+;;;;   - VPCK, SOP2: conversions between integer and float lanes, no tiles yet;
+;;;;   - VDUAL: two results; LIMM: an immediate, no operation;
+;;;;   - KILL, DEPTHF, BR, SMLSI, SMBO: control and state, no value.
+;;;; Refused with their name (USSESPV-WHY): SOP2M, SOP3, VLDST, the SMP
+;;;; gathers and queries, I8MAD, I8MAD2, a call.
 ;;;;
 ;;;; Control: a program without BR is straight-line; with BRs it is a loop
 ;;;; over its basic blocks with a switch on the next block's first
@@ -371,6 +371,7 @@
                            (let ((n (and (symbolp (car f)) (symbol-name (car f)))))
                              (cond ((equal n "USSE-SRC") (pushnew (cons (second f) :src) r :test #'equal))
                                    ((equal n "USSE-SRCC") (pushnew (cons (second f) :srcc) r :test #'equal))
+                                   ((equal n "USSE-SRCN") (pushnew (cons (second f) :srcn) r :test #'equal))
                                    ((equal n "VBW-SRC") (pushnew (cons 3 :vbw) r :test #'equal))
                                    (t (mapc #'walk f)))))))
         (walk (ussespv-write (insn-body insn))))
@@ -389,7 +390,7 @@
                       ops)))
       (let ((u (ussespv-leaf-uses i)))
         (when u
-          (push `(,(insn-index i) (case k ,@(mapcar (lambda (e) `(,(car e) ,(ecase (cdr e) (:src 1) (:srcc 2) (:vbw 3)))) u)
+          (push `(,(insn-index i) (case k ,@(mapcar (lambda (e) `(,(car e) ,(ecase (cdr e) (:src 1) (:srcc 2) (:vbw 3) (:srcn 4)))) u)
                                     (otherwise 0)))
                 uses))))
     `(progn
@@ -443,7 +444,7 @@
             (let ((v (ussespv-plan (ux-sh x) index (ux-plan-src x index insn r 1) (ux-plan-src x index insn r 2)
                                    (ux-plan-src x index insn r 3))))
               (ux-store x 0 v (isa.usse:uo-mask o) (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o))
-                        (if (= kind 1) 1 0))))))))
+                        (case kind (1 1) (2 0) (otherwise (if (ux-float-slot-p x 0) 1 0))))))))))
 
 (defun ux-plan-src (x index insn r k)
   "the source of slot K the plan of INSTRUCTION index reads at repeat R, as an id (0 when it reads none)"
@@ -454,6 +455,8 @@
       (2 (let ((c (ldb (byte 2 0) (isa.usse:uo-comp o))) (f (if (ux-float-slot-p x k) 1 0)))
            (ux-splat x (ux-get x (ux-load x k (ash 1 c) rep) c f) f)))
       (3 (ux-vbw-src x insn r))
+      (4 (let ((c (ldb (byte 2 0) (aref (isa.usse:uo-sel o) k))) (f (if (ux-float-slot-p x k) 1 0)))
+           (ux-splat x (ux-get x (ux-load x k (ash 1 c) rep) c f) f)))
       (otherwise 0))))
 
 ;;; ---- the operations written by hand ------------------------------------------------------------------
@@ -593,7 +596,7 @@
                                      1)
                      (isa.usse:uo-mask o) 0 1)
            (setf (isa.usse:uo-mask o) (logand (logior (ash (isa.usse:uo-mask o) 1) (ash (isa.usse:uo-mask o) -3)) 15)))))
-      (vmov
+      (vmovc
        (let* ((type (aref (isa.usse:uo-type o) 0)) (float (if (isa.usse:usse-float-type-p type) 1 0))
               (move (ldb (byte 2 46) insn)) (compare (logior (ash (ldb (byte 1 54) insn) 1) (ldb (byte 1 39) insn)))
               (tfloat (if (ux-float-slot-p x 1) 1 0)) (tsigned (if (isa.usse:usse-signed-type-p (aref (isa.usse:uo-type o) 1)) 1 0)))
@@ -625,31 +628,12 @@
                (ux-store x 0 (ux-convert x (ux-load x 2 (isa.usse:uo-mask o) (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o))) st dt scale)
                          (isa.usse:uo-mask o) (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o))
                          (if (isa.usse:usse-float-type-p dt) 1 0))))))
-      ((vbw-shl vbw-shr vbw-asr vbw-rol)
-       (let ((op (usse-case index (vbw-shl 9) (vbw-shr 10) (otherwise 11))) (bits (if (= (ldb (byte 1 34) insn) 1) 16 32)))
+      (vbw-rol
+       ;; no SPIR-V rotate; two shifts are undefined at a rotate by 0, which the select takes apart
+       (let ((bits (if (= (ldb (byte 1 34) insn) 1) 16 32)))
          (dotimes (r (+ 1 (isa.usse:uo-count o)) 1)
-           (let* ((a (ux-load1 x 2 0 (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o)))) (b (ux-get x (ux-vbw-src x insn r) 0 0))
-                  (v (if (= index (usse-index vbw-rol)) (ux-rotl x a b bits) (ux-op2 x op a (ux-op2 x 6 b (ux-i x 31))))))
-             (ux-store x 0 (ux-splat x v 0) 1 (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o)) 0)))))
-      ((i32mad2 i32mad i16mad)
-       (let* ((ma (if (and (= index (usse-index i32mad)) (= (ldb (byte 1 56) insn) 1)) 1 0))
-              (mb (cond ((= index (usse-index i32mad)) (ldb (byte 1 53) insn))
-                        ((= index (usse-index i16mad)) (if (and (= (ldb (byte 2 38) insn) 1) (= (ldb (byte 1 52) insn) 1)) 1 0))
-                        (t 0)))
-              (mc (cond ((= index (usse-index i32mad)) (if (and (/= (ldb (byte 2 38) insn) 2) (= (ldb (byte 1 52) insn) 1)) 1 0))
-                        ((= index (usse-index i16mad)) (if (and (= (ldb (byte 2 40) insn) 1) (= (ldb (byte 1 37) insn) 1)) 1 0))
-                        (t 0)))
-              (sn (and (= index (usse-index i32mad2)) (/= (ldb (byte 2 52) insn) 0))))
-         (cond ((and (= index (usse-index i16mad)) (or (> (ldb (byte 2 38) insn) 1) (> (ldb (byte 2 40) insn) 1))) (ux-refuse x))
-               (t (dotimes (r (+ 1 (isa.usse:uo-count o)) 1)
-                    (let ((c (ux-load1 x 3 mc (isa.usse:usse-rep o 3 r 2 (isa.usse:uo-mode o)))))
-                      (ux-store x 0 (ux-splat x (if sn
-                                                    c
-                                                    (ux-op2 x 4 (ux-op2 x 5 (ux-load1 x 1 ma (isa.usse:usse-rep o 1 r 0 (isa.usse:uo-mode o)))
-                                                                        (ux-load1 x 2 mb (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o))))
-                                                            c))
-                                                0)
-                                1 (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o)) 0)))))))
+           (let ((a (ux-load1 x 2 0 (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o)))) (b (ux-get x (ux-vbw-src x insn r) 0 0)))
+             (ux-store x 0 (ux-splat x (ux-rotl x a b bits) 0) 1 (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o)) 0)))))
       (vtst
        (let* ((op (isa.usse::usse-test-op (ldb (byte 2 18) insn) (ldb (byte 4 14) insn)))
               (type (isa.usse::usse-test-type (ldb (byte 2 18) insn) (ldb (byte 4 14) insn) (ldb (byte 1 47) insn)))
@@ -693,7 +677,9 @@
            (ux-refuse x)
            (progn (isa.spirv:spv-op m OpStore (ux-depth-var x) (ux-load1 x 1 0 0)) 1)))
       (smp (ux-smp x insn))
-      ((vdual sop2 sop2m sop3 vldst i8mad i8mad2) (ux-refuse x))
+      (vdual (ux-vdual x insn))
+      (sop2 (ux-sop2 x insn))
+      ((sop2m sop3 vldst i8mad i8mad2) (ux-refuse x))
       (br 1)                            ; the block structure's (UX-CODE)
       (otherwise 0))))
 
@@ -736,6 +722,100 @@
                       (if (isa.usse:usse-float-type-p type) 1 0))
             1)))))
 
+;;; VDUAL: its operands decoded by the instruction run on the scratch invocation (its body's first part);
+;;; the two operations (DUAL-ALU) in SPIR-V, then both written
+(defun ux-v4op (x op a b)
+  "a v4f32 operation: 0 FAdd 1 FSub 2 FMul"
+  (declare (type usse-xl x) (type u8 op) (type u32 a b))
+  (let ((m (ux-m x)) (t4 (isa.spirv::sps-t-v4f32 (ux-sh x))))
+    (case op (0 (isa.spirv:spv-op m OpFAdd t4 :new a b)) (1 (isa.spirv:spv-op m OpFSub t4 :new a b))
+      (otherwise (isa.spirv:spv-op m OpFMul t4 :new a b)))))
+
+(defun ux-dual-alu (x code base count wmask cct)
+  (declare (type usse-xl x) (type (unsigned-byte 4) code base count wmask) (type u1 cct))
+  (let* ((sh (ux-sh x)) (dot (or (= code 1) (= code 2)))
+         (smask (if (<= code 5) (if dot (if (= cct 1) 15 7) wmask) 1))
+         (a (ux-load x base smask 0))
+         (b (if (> count 1) (ux-load x (+ base 1) smask 0) 0))
+         (c (if (> count 2) (ux-load x (+ base 2) smask 0) 0))
+         (one (ux-f x (fconst :f32 1.0))))
+    (case code
+      (1 (ux-splat x (ux-dot x a b (if (= cct 1) 4 3)) 1))
+      (2 (ux-splat x (ux-dot x a a (if (= cct 1) 4 3)) 1))
+      (5 a)
+      ((0 8) (ux-v4op x 0 (ux-v4op x 2 a b) c))
+      ((3 10) (ux-v4op x 2 a b))
+      ((4 9) (ux-v4op x 0 a b))
+      (11 (ux-v4op x 1 a (isa.spirv::sps-glsl sh Floor (isa.spirv::sps-t-v4f32 sh) b)))
+      (6 (ux-splat x (ux-op2 x 3 one (isa.spirv::sps-glsl sh Sqrt (ux-tf x) (ux-get x a 0 1))) 1))
+      (7 (ux-splat x (ux-op2 x 3 one (ux-get x a 0 1)) 1))
+      (12 (let ((e (isa.spirv::sps-glsl sh Exp2 (ux-tf x) (ux-get x a 0 1))))
+            (ux-splat x (ux-select x (ux-tf x) (isa.spirv:spv-op (ux-m x) OpFOrdEqual (ux-tb x) :new e e) e one) 1)))
+      (otherwise (ux-splat x (isa.spirv::sps-glsl sh Log2 (ux-tf x) (ux-get x a 0 1)) 1)))))
+
+(defun ux-vdual (x insn)
+  (declare (type usse-xl x) (type (unsigned-byte 64) insn))
+  (let* ((o (isa.usse:usse-ops (ux-cpu x))) (cct (ldb (byte 1 59) insn)) (ext (ldb (byte 1 54) insn))
+         (f16 (ldb (byte 1 53) insn)) (ustore (= (ldb (byte 1 42) insn) 1))
+         (c1 (+ (if (and (= cct 0) (= ext 1)) 8 0) (ldb (byte 3 44) insn)))
+         (c2 (+ (* 8 (ldb (byte 1 43) insn)) (ldb (byte 3 18) insn)))
+         (fixed (+ (ldb (byte 3 7) insn) (if (and (= cct 1) (= ext 1)) 8 0))))
+    ;; the scratch run decoded the slots (and refused what the interpreter refuses)
+    (if (or (>= c1 14) (= c2 0) (>= c2 14))
+        (ux-refuse x)
+        (let* ((n1 (isa.usse::dual-sources c1)) (n2 (isa.usse::dual-sources c2))
+               (m1 (if ustore (isa.usse::dual-mask (aref (isa.usse:uo-bank o) 0) (isa.usse::dual-vector-store c1) cct f16) fixed))
+               (m2 (if ustore fixed (isa.usse::dual-mask (aref (isa.usse:uo-bank o) 0) (isa.usse::dual-vector-store c2) cct f16)))
+               (r1 (ux-dual-alu x c1 2 n1 m1 cct)) (r2 (ux-dual-alu x c2 5 n2 m2 cct)))
+          (ux-store x (if ustore 0 1) r1 m1 0 1)
+          (ux-store x (if ustore 1 0) r2 m2 0 1)
+          1))))
+
+;;; SOP2 (semi.lisp): the bytes as unsigned normalised floats, the factors, the operations, written back
+(defun ux-u8f (x v) (declare (type usse-xl x) (type u32 v)) (ux-to-float x v isa.usse:+t-u8+ 0 1))
+(defun ux-compl (x v e)
+  (declare (type usse-xl x) (type u32 v) (type u1 e))
+  (if (= e 1) (ux-op2 x 1 (ux-f x (fconst :f32 1.0)) v) v))
+(defun ux-sop (x op a b)
+  (declare (type usse-xl x) (type (unsigned-byte 2) op) (type u32 a b))
+  (case op
+    (0 (ux-op2 x 0 a b)) (1 (ux-op2 x 1 a b))
+    (2 (ux-select x (ux-tf x) (isa.spirv:spv-op (ux-m x) OpFOrdLessThan (ux-tb x) :new b a) b a))
+    (otherwise (ux-select x (ux-tf x) (isa.spirv:spv-op (ux-m x) OpFOrdLessThan (ux-tb x) :new a b) b a))))
+(defun ux-pick (x sel c1 c2 a1 a2)
+  (declare (type usse-xl x) (type (unsigned-byte 3) sel) (type u32 c1 c2 a1 a2))
+  (case sel (0 (ux-f x 0)) (1 c1) (2 c2) (3 a1) (otherwise a2)))
+
+(defun ux-sop2 (x insn)
+  (declare (type usse-xl x) (type (unsigned-byte 64) insn))
+  (let* ((o (isa.usse:usse-ops (ux-cpu x))) (csel1 (ldb (byte 3 38) insn)) (csel2 (ldb (byte 3 35) insn))
+         (asel1 (ldb (byte 2 52) insn)) (asel2 (ldb (byte 2 41) insn)) (mod1 (ldb (byte 1 20) insn))
+         (cmod1 (ldb (byte 1 56) insn)) (cmod2 (ldb (byte 1 47) insn)) (amod1 (ldb (byte 1 43) insn))
+         (amod2 (ldb (byte 1 34) insn)) (cop (ldb (byte 2 18) insn)) (aop (ldb (byte 2 16) insn)))
+    (if (or (> csel1 4) (> csel2 4) (> asel1 2) (> asel2 2))
+        (ux-refuse x)
+        (dotimes (r (+ 1 (isa.usse:uo-count o)) 1)
+          (let* ((s1 (ux-load x 2 15 (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o))))
+                 (s2 (ux-load x 3 15 (isa.usse:usse-rep o 3 r 2 (isa.usse:uo-mode o))))
+                 (a1 (ux-compl x (ux-u8f x (ux-get x s1 3 0)) mod1)) (a2 (ux-u8f x (ux-get x s2 3 0))))
+            (let ((cs (ux-sop2-color x s1 s2 a1 a2 0 csel1 csel2 cmod1 cmod2 mod1 cop))
+                  (cy (ux-sop2-color x s1 s2 a1 a2 1 csel1 csel2 cmod1 cmod2 mod1 cop))
+                  (cz (ux-sop2-color x s1 s2 a1 a2 2 csel1 csel2 cmod1 cmod2 mod1 cop))
+                  (al (ux-to-int x (ux-sop x aop
+                                           (ux-op2 x 2 (ux-compl x (case asel1 (0 (ux-f x 0)) (1 a1) (otherwise a2)) amod1) a1)
+                                           (ux-op2 x 2 (ux-compl x (case asel2 (0 (ux-f x 0)) (1 a1) (otherwise a2)) amod2) a2))
+                                 isa.usse:+t-u8+ 1)))
+              (ux-store x 0 (isa.spirv:spv-op (ux-m x) OpCompositeConstruct (isa.spirv::sps-t-v4i32 (ux-sh x)) :new cs cy cz al)
+                        15 (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o)) 0)))))))
+
+(defun ux-sop2-color (x s1 s2 a1 a2 c csel1 csel2 cmod1 cmod2 mod1 cop)
+  (declare (type usse-xl x) (type u32 s1 s2 a1 a2) (type (unsigned-byte 2) c cop) (type (unsigned-byte 3) csel1 csel2)
+           (type u1 cmod1 cmod2 mod1))
+  (let* ((c1 (ux-compl x (ux-u8f x (ux-get x s1 c 0)) mod1)) (c2 (ux-u8f x (ux-get x s2 c 0)))
+         (l (ux-op2 x 2 (ux-compl x (ux-pick x csel1 c1 c2 a1 a2) cmod1) c1))
+         (r (ux-op2 x 2 (ux-compl x (ux-pick x csel2 c1 c2 a1 a2) cmod2) c2)))
+    (ux-to-int x (ux-sop x cop l r) isa.usse:+t-u8+ 1)))
+
 ;;; ---- one instruction: the operands, the guard, the operation ---------------------------------------
 
 (defun ux-insn (x insn pc)
@@ -754,7 +834,7 @@
        (setf (isa.usse:usse-exc cpu) 0)
        (when (= (ussespv-ops cpu index insn) 0)
          (usse-case index
-           ((vdual sop2 sop2m sop3 vldst i8mad i8mad2 br smp kill vtst vtstmsk vpck smlsi smbo) nil)
+           ((sop2m sop3 vldst i8mad i8mad2 br smp kill vtst vtstmsk vpck smlsi smbo) nil)
            (otherwise (isa.usse:usse-execute cpu insn))))
        (if (/= (isa.usse:usse-exc cpu) 0)
            (progn (setf (ux-fail-op x) index (ux-fail-pc x) pc) (ussespv-fail x (max 1 (isa.usse:usse-why cpu))))

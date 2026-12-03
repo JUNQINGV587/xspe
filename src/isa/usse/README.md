@@ -20,8 +20,8 @@ of the SGX from Imagination is used. What no source gives is marked
 | `ops.lisp` | the operand model: bank decode, doubled registers, internal registers, the FPCONSTANT tables, swizzles, types, loads, stores, conversions, repeats |
 | `defusse.lisp` | `defusse`, the forms of a body (`usse-src`, `usse-srcc`, `usse-vec-write`, `usse-int-write`), the texture and derivative hooks |
 | `semf.lisp` | VMAD, VMAD2, V32NMAD and V16NMAD (an encoding for each ALU operation), VDP, VCOMP (one for each operation), VDUAL |
-| `semd.lisp` | VMOV, VPCK, LIMM, SMLSI, SMBO, PHAS, NOP, SPEC |
-| `semi.lisp` | VBW (one encoding for each operation), SOP2, SOP2M, SOP3, I16MAD, I32MAD, I32MAD2; I8MAD and I8MAD2 decode and are refused |
+| `semd.lisp` | VMOV (the plain move) and VMOVC (the conditional ones), VPCK, LIMM, SMLSI, SMBO, PHAS, NOP, SPEC |
+| `semi.lisp` | VBW (one encoding for each operation), SOP2, SOP2M, SOP3, I16MAD, I32MAD, I32MAD2 and I32MAD2-SN; I8MAD and I8MAD2 decode and are refused |
 | `semt.lisp` | VTST, VTSTMSK |
 | `semm.lisp` | VLDST (loads and stores of guest memory), SMP (reads, gathers, queries, cubes), KILL, DEPTHF, BR (and its call form) |
 | `exec.lisp` | the decoder, the executor, the guard predicate, `usse-step`, `usse-run` |
@@ -78,6 +78,32 @@ Choices *(unverified)*, which the maintainer can change:
 - The index registers and the indexed banks as operands, the global
   registers: refused (`:unsupported`, `usse-why`).
 - The return from a call.
+
+## Not covered by the matcher
+
+`src/isel/ussespv.lisp` covers 27 of 56 operations with SPIR-V tiles:
+VMAD, VMAD2, the NMAD multiply, add, FRC, MIN and MAX (F32 and F16),
+VCOMP's four, VMOV, VBW's AND, OR, XOR and shifts, I16MAD, I32MAD, I32MAD2
+and its pass-through. The shifts match the SPIR-V shifts through the
+matcher's rule for a guarded host operation: a shift by `(logand b 31)` is
+provably below the width (src/isel/tile.lisp, `guard-false-p`).
+
+The others are written in `src/isel/ussespvt.lisp`, each for a reason:
+
+| Operation | Why the matcher cannot cover it yet |
+|---|---|
+| NMAD's dot product, VDP | a lane reads the other lanes; the cover is lane by lane |
+| NMAD's DSX and DSY | the SPIR-V side has no semantics of derivatives |
+| SMP | the SPIR-V side has no semantics of images |
+| VBW's rotate | SPIR-V has no rotate, and a pair of shifts is undefined for a rotate by 0 |
+| VMOVC, VTST, VTSTMSK | a field selects the comparison and its kind (float, signed, unsigned): a static choice in an instruction's cover, which the matcher has only for lane functions (rsxspv's DEFLANE) |
+| VPCK, SOP2 | conversions between integer and float lanes: spv.lisp has no conversion tiles yet |
+| VDUAL | two results from one word; each of its ALU operations is one that NMAD or VCOMP has |
+| LIMM | an immediate written, no operation |
+| KILL, DEPTHF, BR, SMLSI, SMBO, PHAS, NOP, SPEC | control and state: no value |
+
+Refused with a reason by the translator (the interpreter has them): SOP2M,
+SOP3, VLDST, the SMP gathers and queries. Refused by both: I8MAD, I8MAD2.
 
 ## The interface for sceGxm (branch `vita-gxm`)
 

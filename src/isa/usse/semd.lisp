@@ -46,7 +46,13 @@
     (setf (uo-count o) (fld 44 2) (uo-mode o) +r-slmsi+)
     (if (= move 3) (progn (setf (usse-why cpu) +why-encoding+) (usse-unsupported cpu +why-encoding+) 0) 1)))
 
-(defusse vmov "00111 pred:3 skipinv:1 test2:1 comp-sel:1 syncstart:1 dest-ext:1 src0-ext:1 src1-ext:1 src2-ext:1 move-type:2 repeat-count:2 nosched:1 data-type:3 test1:1 src0-swiz:4 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 mask:4 dest-n:6 src0-n:6 src1-n:6 src2-n:6"
+;; the plain move (move type 0) is its own encoding, a lane map; VMOVC the conditional ones
+(defusse vmov "00111 pred:3 skipinv:1 test2:1 comp-sel:1 syncstart:1 dest-ext:1 src0-ext:1 src1-ext:1 src2-ext:1 00 repeat-count:2 nosched:1 data-type:3 test1:1 src0-swiz:4 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 mask:4 dest-n:6 src0-n:6 src1-n:6 src2-n:6"
+  (:doc "src1 into the destination, in its type")
+  (when (= (ops-vmov cpu insn) 1)
+    (usse-any-write (vmap 32 (lambda (a) a) (usse-src 2)))))
+
+(defusse vmovc "00111 pred:3 skipinv:1 test2:1 comp-sel:1 syncstart:1 dest-ext:1 src0-ext:1 src1-ext:1 src2-ext:1 move-type:2 repeat-count:2 nosched:1 data-type:3 test1:1 src0-swiz:4 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 mask:4 dest-n:6 src0-n:6 src1-n:6 src2-n:6"
   (:doc "src1 into the destination; with a move type, each component where src0's tests against zero, else src2's")
   (when (= (ops-vmov cpu insn) 1)
     (let* ((o (usse-ops cpu)) (type (aref (uo-type o) 0)) (float (if (usse-float-type-p type) 1 0))

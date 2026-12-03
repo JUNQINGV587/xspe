@@ -164,7 +164,7 @@
 
 ;; a conditional move: where src0 < 0 src1, else src2
 (usse-reset *cpu* 0) (pa-floats 7 8 0 0 -1 1) (set-floats (usse-temp *cpu*) 6 100 200)
-(run-prog (list (usse-assemble 'vmov :data-type 5 :move-type 1 :test2 1 :test1 0 :comp-sel 1 :src0-bank 1 :src0-n 2
+(run-prog (list (usse-assemble 'vmovc :data-type 5 :move-type 1 :test2 1 :test1 0 :comp-sel 1 :src0-bank 1 :src0-n 2
                                :dest-n 0 :src1-bank 2 :src1-n 0 :src0-swiz 4 :src2-bank 0 :src2-n 3 :mask 15))
           :reset nil)
 (check "vmov if src0 < 0" (temps 0 2) '(7.0 200.0))
@@ -200,7 +200,7 @@
 (setf (aref (usse-temp *cpu*) 0) 6 (aref (usse-temp *cpu*) 1) 7 (aref (usse-temp *cpu*) 2) 5)
 (run-prog (list (usse-assemble 'i32mad2 :is-signed 1 :neg2 1 :src0-n 0 :src1-n 1 :src2-n 2 :dest-n 3)) :reset nil)
 (check "i32mad2 6*7 - 5" (aref (usse-temp *cpu*) 3) 37)
-(run-prog (list (usse-assemble 'i32mad2 :sn 1 :src0-n 0 :src1-n 1 :src2-n 2 :dest-n 4)) :reset nil)
+(run-prog (list (usse-assemble 'i32mad2-sn :sn 1 :src0-n 0 :src1-n 1 :src2-n 2 :dest-n 4)) :reset nil)
 (check "i32mad2 sn: src2" (aref (usse-temp *cpu*) 4) 5)
 (setf (aref (usse-temp *cpu*) 0) #x00010003 (aref (usse-temp *cpu*) 1) 5 (aref (usse-temp *cpu*) 2) #xFFFF
       (aref (usse-temp *cpu*) 5) #xABCD0000)

@@ -19,9 +19,11 @@
 ;;;;   (usse-src k)       slot K (1-3: sources 0-2) as a vec4: the components the source mask
 ;;;;                      enables, at this repeat's offset
 ;;;;   (usse-srcc k)      slot K's one component COMP (VCOMP's) in every lane
+;;;;   (usse-srcn k)      slot K's component SEL[k] in every lane (the integer multiply-adds')
 ;;;;   (usse-vec-write v) the vec4 V into the destination (slot 0), its float components, the
 ;;;;                      write mask's, once per repeat (V is computed again each repeat)
 ;;;;   (usse-int-write v) the same for an integer destination
+;;;;   (usse-any-write v) the same for a move, float or integer as the destination's type
 ;;;;
 ;;;; The guard predicate is the step's (exec.lisp, USSE-PREDICATE), not the body's.
 
@@ -38,6 +40,7 @@
   "an instruction's operands start: the write and source masks MASK, no repeat, the multipliers 2"
   (declare (type usse-ops o) (type (unsigned-byte 8) mask))
   (setf (uo-mask o) mask (uo-smask o) mask (uo-count o) 0 (uo-mode o) +r-none+ (uo-comp o) 0)
+  (dotimes (k 12) (setf (aref (uo-sel o) k) 0))
   (usse-set-mult o 2 2 2 2)
   nil)
 
@@ -58,6 +61,12 @@
     `(let ((,c (ldb (byte 2 0) (uo-comp (usse-ops cpu)))))
        (vec4-splat (lane 32 (usse-load cpu ,k (ash 1 ,c) (rep-of ,k)) ,c)))))
 
+;; slot K's component (uo-sel k) in every lane (the integer multiply-adds' halves and bytes)
+(defmacro usse-srcn (k)
+  (let ((c (gensym "C")))
+    `(let ((,c (ldb (byte 2 0) (aref (uo-sel (usse-ops cpu)) ,k))))
+       (vec4-splat (lane 32 (usse-load cpu ,k (ash 1 ,c) (rep-of ,k)) ,c)))))
+
 (defmacro usse-write-repeats (v float)
   `(dotimes (%r (+ 1 (uo-count (usse-ops cpu))))
      (when (= (usse-exc cpu) 0)
@@ -65,6 +74,9 @@
 
 (defmacro usse-vec-write (v) `(usse-write-repeats ,v 1))
 (defmacro usse-int-write (v) `(usse-write-repeats ,v 0))
+;; a move: the destination's type says float or integer
+(defmacro usse-any-write (v)
+  `(usse-write-repeats ,v (if (usse-float-type-p (aref (uo-type (usse-ops cpu)) 0)) 1 0)))
 
 ;; hooks a harness defines again: a texture read and a derivative (here 0: one invocation has no
 ;; neighbours and no texture)

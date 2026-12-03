@@ -21,7 +21,7 @@
     (low-words64
      (list (low-nmad 'v32nmad-add :dest-n 2) (low-nmad 'v16nmad-mul :dest-n 4) (low-nmad 'v32nmad-dot :dest-n 6)
            (low-asm 'vcomp-exp :mask 15 :dest-n 8 :src1-bank 2 :src-comp 2)
-           (low-asm 'vmov :data-type 5 :move-type 1 :test2 1 :comp-sel 1 :src0-bank 1 :src0-n 0 :dest-n 10 :src1-bank 2
+           (low-asm 'vmovc :data-type 5 :move-type 1 :test2 1 :comp-sel 1 :src0-bank 1 :src0-n 0 :dest-n 10 :src1-bank 2
                     :src1-n 2 :src0-swiz 4 :src2-bank 2 :src2-n 4 :mask 15)
            (low-asm 'vpck :src-fmt 6 :dest-fmt 0 :scale 1 :mask 15 :src1-bank 2 :src1-n 2 :src2-bank 2 :src2-n 2 :sel1 1 :sel2 2
                     :sel3 3 :dest-n 24)

@@ -94,7 +94,14 @@ one front-end per pair:
   covers an SPU lane map with several of the integer tiles, cheapest
   first. A pattern variable binds any subtree, which is covered in turn,
   and the memoised cover with the lowest cost wins; `rsxspv.lisp` covers
-  the RSX programs' lane maps with the float tiles;
+  the RSX programs' lane maps with the float tiles, `ussespv.lisp` the PS
+  Vita's USSE programs' with the float and the integer tiles;
+* a host operation undefined for some operands, a tile body
+  `(if GUARD (undefined w) DEFINED)` (the SPIR-V shifts at a shift of the
+  width or more), covers a guest form that DEFINED matches when GUARD under
+  the binding is false for every value (`tile-defined-body`,
+  `guard-false-p` in `tile.lisp`: `(>= x n)` with x provably below n, as
+  `(logand b 31)` is below 32); otherwise it never matches;
 * `ppcx86.lisp` (PowerPC -> x86-64): below;
 * `prove.lisp`: every covering proved by SAT (below);
 * `verify.lisp`: what every pair checks its plans with: `prove-writes`,

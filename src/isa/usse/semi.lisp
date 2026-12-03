@@ -171,16 +171,9 @@
 
 ;;; ---- the integer multiply-adds: src0 * src1 + src2, modulo 2^32 -----------------------------------------
 
-(defmacro imad-write (a-mask b-mask c-mask)
-  "src0 * src1 + src2 of the components the masks name, the first of each (Imad), each repeat"
-  `(dotimes (%r (+ 1 (uo-count (usse-ops cpu))))
-     (when (= (usse-exc cpu) 0)
-       (let ((a (usse-load cpu 1 ,a-mask (rep-of 1))) (b (usse-load cpu 2 ,b-mask (rep-of 2)))
-             (c (usse-load cpu 3 ,c-mask (rep-of 3))))
-         (usse-store cpu 0
-                     (vec4-splat (wrap 32 (+ (* (lane 32 a (if (= ,a-mask 2) 1 0)) (lane 32 b (if (= ,b-mask 2) 1 0)))
-                                             (lane 32 c (if (= ,c-mask 2) 1 0)))))
-                     1 (rep-of 0) 0)))))
+;; the components the multiply-add reads of src0, src1, src2 (0, or 1 for a high half or byte), for USSE-SRCN
+(defmacro imad-select (a b c)
+  `(setf (aref (uo-sel (usse-ops cpu)) 1) ,a (aref (uo-sel (usse-ops cpu)) 2) ,b (aref (uo-sel (usse-ops cpu)) 3) ,c))
 
 (defun ops-imad (o insn src0-ext)
   (declare (type usse-ops o) (type (unsigned-byte 64) insn) (type (unsigned-byte 1) src0-ext))
@@ -200,9 +193,10 @@
     (dotimes (k 4) (set-type o k type))
     (when (= src1-format 1) (set-type o 2 bytes))
     (when (= src2-format 1) (set-type o 3 bytes))
+    (imad-select 0 (if (and (= src1-format 1) (= sel1h 1)) 1 0) (if (and (= src2-format 1) (= sel2h 1)) 1 0))
     (if (or (> src1-format 1) (> src2-format 1))
         (usse-unsupported cpu +why-encoding+)
-        (imad-write 1 (if (and (= src1-format 1) (= sel1h 1)) 2 1) (if (and (= src2-format 1) (= sel2h 1)) 2 1)))))
+        (usse-int-write (vmap 32 (lambda (a b c) (wrap 32 (+ (wrap 32 (* a b)) c))) (usse-srcn 1) (usse-srcn 2) (usse-srcn 3))))))
 
 (defusse i32mad "10101 pred:2 src0-high:1 . nosched:1 src1-high:1 src2-high:1 dest-ext:1 end:1 src1-ext:1 src2-ext:1 0 repeat-count:3 is-signed:1 is-sat:1 00 src2-type:2 000 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src0-n:7 src1-n:7 src2-n:7"
   (:doc "src0 * src1 + src2 of 16-bit sources (the high half where each says; src2 of type 2 a 32-bit one), a 32-bit
@@ -211,22 +205,29 @@
     (ops-imad o insn 0)
     (set-type o 0 wide) (set-type o 1 narrow) (set-type o 2 narrow) (set-type o 3 (if (= src2-type 2) wide narrow))
     (usse-set-mult o 1 1 1 1)
-    (imad-write (if (= src0-high 1) 2 1) (if (= src1-high 1) 2 1) (if (and (/= src2-type 2) (= src2-high 1)) 2 1))))
+    (imad-select src0-high src1-high (if (/= src2-type 2) src2-high 0))
+    (usse-int-write (vmap 32 (lambda (a b c) (wrap 32 (+ (wrap 32 (* a b)) c))) (usse-srcn 1) (usse-srcn 2) (usse-srcn 3)))))
 
-(defusse i32mad2 "11010 pred:3 . nosched:1 sn:2 dest-ext:1 end:1 src1-ext:1 src2-ext:1 src0-ext:1 count:3 00 is-signed:1 neg1:1 neg2:1 0000 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src0-n:7 src1-n:7 src2-n:7"
-  (:doc "src0 * src1 + src2 of 32-bit integers, src1 and src2 negated where they say; sn passes src2 through
-         (Vita3K's hardware tests)")
-  (let* ((o (usse-ops cpu)) (type (if (= is-signed 1) +t-i32+ +t-u32+)))
-    (ops-imad o insn src0-ext)
+(defun ops-i32mad2 (o insn)
+  (declare (type usse-ops o) (type (unsigned-byte 64) insn))
+  (let ((type (if (= (bit1 41) 1) +t-i32+ +t-u32+)))
+    (ops-imad o insn (bit1 47))
     (dotimes (k 4) (set-type o k type))
-    (when (= neg1 1) (add-flags o 2 +f-neg+))
-    (when (= neg2 1) (add-flags o 3 +f-neg+))
-    (usse-set-mult o 1 1 1 1)
-    (if (/= sn 0)
-        (dotimes (%r (+ 1 count))
-          (when (= (usse-exc cpu) 0)
-            (usse-store cpu 0 (vec4-splat (lane 32 (usse-load cpu 3 1 (rep-of 3)) 0)) 1 (rep-of 0) 0)))
-        (imad-write 1 1 1))))
+    (when (= (bit1 40) 1) (add-flags o 2 +f-neg+))
+    (when (= (bit1 39) 1) (add-flags o 3 +f-neg+))
+    (usse-set-mult o 1 1 1 1))
+  nil)
+
+(defusse i32mad2 "11010 pred:3 . nosched:1 00 dest-ext:1 end:1 src1-ext:1 src2-ext:1 src0-ext:1 count:3 00 is-signed:1 neg1:1 neg2:1 0000 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src0-n:7 src1-n:7 src2-n:7"
+  (:doc "src0 * src1 + src2 of 32-bit integers, src1 and src2 negated where they say")
+  (ops-i32mad2 (usse-ops cpu) insn)
+  (usse-int-write (vmap 32 (lambda (a b c) (wrap 32 (+ (wrap 32 (* a b)) c))) (usse-src 1) (usse-src 2) (usse-src 3))))
+
+;; sn (any value but 0) passes src2 through (Vita3K's hardware tests); the decoder takes I32MAD2 for 0
+(defusse i32mad2-sn "11010 pred:3 . nosched:1 sn:2 dest-ext:1 end:1 src1-ext:1 src2-ext:1 src0-ext:1 count:3 00 is-signed:1 neg1:1 neg2:1 0000 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src0-n:7 src1-n:7 src2-n:7"
+  (:doc "src2 (negated where it says)")
+  (ops-i32mad2 (usse-ops cpu) insn)
+  (usse-int-write (vmap 32 (lambda (c) c) (usse-src 3))))
 
 ;; Vita3K's pattern (usse_translator_entry.cpp); no source gives what it computes
 (defusse i8mad "10011 pred:2 cmod1:1 skipinv:1 nosched:1 csel0:2 dest-ext:1 end:1 src1-ext:1 src2-ext:1 cmod2:1 repeat-count:3 saturated:1 cmod0:1 asel0:1 amod2:1 amod1:1 amod0:1 csel1:1 csel2:1 src0-neg:1 src0-bank:1 dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src0-n:7 src1-n:7 src2-n:7"

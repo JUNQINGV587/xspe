@@ -191,7 +191,7 @@ banks of 32-bit registers, read in a type per operand. Facts from
 | Where | What |
 |---|---|
 | `src/isa/usse` | the state, the operand model, 54 encodings and their semantics, `usse-run`, the GXP format (`gxp-parse`, `gxp-run`) |
-| `src/isel/ussespv.lisp` | the pair at build time: 19 operations covered by SPIR-V tiles (VMAD, VMAD2, the NMAD operations but the dot product and the derivatives, VCOMP, VBW's AND OR XOR) |
+| `src/isel/ussespv.lisp` | the pair at build time: 27 of 56 operations covered by SPIR-V tiles (VMAD, VMAD2, the NMAD operations but the dot product and the derivatives, VCOMP, VMOV, VBW but its rotate, the integer multiply-adds); src/isa/usse/README.md says why each other one is not |
 | `src/isel/ussespvt.lisp` | the translator at run time: the operands through the ISA's own decode, the guard, the blocks, the interface; what no tile covers, by hand, each with its reason |
 | `src/isel/ussespvx.lisp` | `ussespv-program`: modules per program, stage and key, cached (32) |
 
@@ -201,7 +201,7 @@ texture coordinates 4-13); Position from O0-3 with no viewport transform;
 the colour at location 0; the default uniform buffer as vec4s in set 1
 (binding 0 vertex, 1 fragment) into SA; textures in set 0, binding u.
 
-Not done: VDUAL, SOP2, SOP2M, SOP3, VLDST, the SMP gathers and queries in
+Not done: SOP2M, SOP3, VLDST, the SMP gathers and queries in
 SPIR-V (the interpreter has them); a program that reads its pixel's colour;
 integer vertex attributes; the call and return. A program with one of them
 gets no module, and the module's `usm-why` says which.

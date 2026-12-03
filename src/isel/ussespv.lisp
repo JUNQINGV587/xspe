@@ -35,7 +35,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(ussespv-plans print-ussespv-plans *ussespv-fenv*))
 
-  (dolist (m '("USSE-SRC" "USSE-SRCC" "VBW-SRC" "USSE-VEC-WRITE" "USSE-INT-WRITE"))
+  (dolist (m '("USSE-SRC" "USSE-SRCC" "USSE-SRCN" "VBW-SRC" "USSE-VEC-WRITE" "USSE-INT-WRITE" "USSE-ANY-WRITE"))
     (pushnew m *vocabulary-macros* :test #'string=))
 
   (defparameter *ussespv-fenv* '(:denorm :preserve :nan :preserve)
@@ -49,19 +49,22 @@
           (t (mapcar #'ussespv-fmap form))))
 
   (defun ussespv-leaf-p (x)
-    (and (consp x) (member (symbol-name (car x)) '("USSE-SRC" "USSE-SRCC" "VBW-SRC") :test #'string=)))
+    (and (consp x) (member (symbol-name (car x)) '("USSE-SRC" "USSE-SRCC" "USSE-SRCN" "VBW-SRC") :test #'string=)))
 
   (defun ussespv-write (body)
     "the write form of a body, (USSE-VEC-WRITE v) or (USSE-INT-WRITE v), wherever it is in BODY, or nil"
     (cond ((atom body) nil)
-          ((and (symbolp (car body)) (member (symbol-name (car body)) '("USSE-VEC-WRITE" "USSE-INT-WRITE") :test #'string=))
+          ((and (symbolp (car body))
+                (member (symbol-name (car body)) '("USSE-VEC-WRITE" "USSE-INT-WRITE" "USSE-ANY-WRITE") :test #'string=))
            body)
           (t (some #'ussespv-write body))))
 
   (defun ussespv-kind (insn)
-    "the lane kind of INSN's result: :f32, :u32, or nil when it writes no lane map"
+    "the lane kind of INSN's result: :f32, :u32, :any (a move: the destination's type), or nil when it writes
+     no lane map"
     (let ((w (ussespv-write (insn-body insn))))
-      (and w (if (string= (symbol-name (car w)) "USSE-VEC-WRITE") :f32 :u32))))
+      (and w (let ((n (symbol-name (car w))))
+               (cond ((string= n "USSE-VEC-WRITE") :f32) ((string= n "USSE-ANY-WRITE") :any) (t :u32))))))
 
   (defun ussespv-lane-map (insn)
     "-> lane params, the lane body, the source forms, or nil (LANE-MAP of its write)"
@@ -97,7 +100,7 @@
     (or *ussespv-plans*
         (let* ((insns (isa-insn-list 'isa.usse::usse))
                (fl (remove-if-not (lambda (i) (eq (ussespv-kind i) :f32)) insns))
-               (in (remove-if-not (lambda (i) (eq (ussespv-kind i) :u32)) insns))
+               (in (remove-if-not (lambda (i) (member (ussespv-kind i) '(:u32 :any))) insns))
                (ts (append (lane-tilings fl #'ussespv-lane-map (spv-float-host *ussespv-fenv*) :f32)
                            (lane-tilings in #'ussespv-lane-map (ussespv-int-host) :u32))))
           (setq *ussespv-uncovered* nil
@@ -144,8 +147,8 @@
                               (list (first step)
                                     (spv-emit-step (list* (first step) (second step) (mapcar #'arg (cddr step)))
                                                    (lambda (op)
-                                                     (cond ((and (stringp op) (or (search "Equal" op) (search "Less" op)
-                                                                                  (search "Greater" op) (search "Logical" op)))
+                                                     (cond ((and (stringp op) (or (search "Equal" op) (search "Less" op) (search "Greater" op)
+                                                                                  (eql 0 (search "OpLogical" op))))
                                                             '(isa.spirv::sps-t-v4bool sh))
                                                            ((eq kind :f32) '(isa.spirv::sps-t-v4f32 sh))
                                                            (t '(isa.spirv::sps-t-v4i32 sh)))))))
@@ -154,14 +157,14 @@
 
 ;; (USSESPV-PLAN sh index s0 s1 s2): the id of the result of instruction INDEX (its decoder's number) on the
 ;; source ids (s0 s1 s2: the slots 1 2 3, v4f32 or v4i32 as the result's kind), 0 when it has no plan;
-;; (USSESPV-KIND index): 1 a float result, 2 an integer one, 0 none
+;; (USSESPV-KIND-OF index): 1 a float result, 2 an integer one, 3 a move (the destination's type), 0 none
 (defmacro define-ussespv-emitters ()
   (let ((cases nil) (kinds nil))
     (dolist (p (ussespv-plans))
       (let ((index (insn-index (find-insn 'isa.usse::usse (first p)))))
         (when (third p)
           (push `(,index ,(ussespv-case-body (fourth p) (fifth p) (second p))) cases)
-          (push `(,index ,(if (eq (second p) :f32) 1 2)) kinds))))
+          (push `(,index ,(case (second p) (:f32 1) (:u32 2) (t 3))) kinds))))
     `(progn
        (defun ussespv-plan (sh index s0 s1 s2)
          "the matched SPIR-V of USSE instruction INDEX on the source ids -> the result id, 0 for none"

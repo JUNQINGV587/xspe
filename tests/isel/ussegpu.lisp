@@ -85,7 +85,7 @@
                 (asm 'vcomp-log :mask 3 :dest-n 20 :src1-bank 2 :src1-n 2 :src1-mod 2 :src-comp 1)
                 (asm 'vcomp-exp :mask 15 :dest-n 22 :src1-bank 2 :src-comp 2)
                 (asm 'vmov :data-type 5 :dest-n 24 :src1-bank 2 :src1-n 6 :src0-swiz 4 :mask 15)
-                (asm 'vmov :data-type 5 :move-type 1 :test2 1 :comp-sel 1 :src0-bank 1 :src0-n 0 :dest-n 25 :src1-bank 2
+                (asm 'vmovc :data-type 5 :move-type 1 :test2 1 :comp-sel 1 :src0-bank 1 :src0-n 0 :dest-n 25 :src1-bank 2
                      :src1-n 2 :src0-swiz 4 :src2-bank 2 :src2-n 4 :mask 15)
                 ;; the internal registers 0 and 1 from pa0-3 and pa8-11, then VDP and VMAD on them
                 (asm 'vmov :data-type 5 :dest-n 60 :src1-bank 2 :src1-n 0 :src0-swiz 4 :mask 15)
@@ -129,6 +129,25 @@
                      :src2-bank 2 :src2-n 8 :dest-n 8)
                 (nmad 'v32nmad-add :dest-n 10 :pred 2))           ; P1
           0 (float-inputs))
+
+;;; VDUAL (an add into the unified store, an RCP into an internal register; a MAD into the internal register, a
+;;; reciprocal into the unified store) and SOP2 on colour bytes
+(run-case "dual"
+          (list (asm 'vmov :data-type 5 :dest-n 60 :src1-bank 2 :src1-n 0 :src0-swiz 4 :mask 15)
+                (asm 'vmov :data-type 5 :dest-n 61 :src1-bank 2 :src1-n 4 :src0-swiz 4 :mask 15)
+                (asm 'vdual :comp-count-type 1 :op1 4 :op1-ext 1 :op2 7 :prim-ustore 1 :src-config 2 :gpi0-slot-num 0
+                     :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4 :unified-store-slot-bank 2 :unified-store-swiz 4
+                     :prim-dest-num-gpi 2 :write-mask-non-gpi 7 :prim-dest-num 2)
+                (asm 'vdual :comp-count-type 1 :op1 0 :op2 7 :prim-ustore 0 :src-config 0 :gpi1-slot-num 1 :gpi1-swiz 4
+                     :gpi2-slot-num-bit-1 1 :unified-store-slot-bank 2 :unified-store-slot-num 8 :unified-store-swiz 4
+                     :prim-dest-num-gpi 3 :write-mask-non-gpi 7 :prim-dest-num 4)
+                (asm 'sop2 :src1-bank 2 :src1-n 16 :src2-bank 2 :src2-n 17 :dest-n 20 :cmod1 1 :csel1 0 :csel2 2 :amod1 1
+                     :asel1 0 :asel2 2 :cop 0 :aop 3)
+                (asm 'sop2 :src1-bank 2 :src1-n 18 :src2-bank 2 :src2-n 19 :dest-n 21 :csel1 3 :csel2 4 :cop 1 :aop 2
+                     :mod1 1 :amod2 1))
+          0 (mapcar (lambda (inv) (append (subseq inv 0 16) (loop for i below 4 collect (logior #x3F000000 (rnd 23)))
+                                          (subseq inv 20)))
+                    (float-inputs)))
 
 ;;; a fragment program: P0 = pa0 < 0, a kill under it, then a sum
 (run-case "kill"

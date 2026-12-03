@@ -57,6 +57,8 @@
   (mask 0 :type (unsigned-byte 8))      ; the components written
   (smask 0 :type (unsigned-byte 8))     ; the components the sources read
   (comp 0 :type (unsigned-byte 8))      ; the one component a scalar source reads (VCOMP)
+  (sel (make-array 12 :element-type '(unsigned-byte 8) :initial-element 0) ; each slot's component (USSE-SRCN)
+   :type (simple-array (unsigned-byte 8) (12)))
   (count 0 :type (unsigned-byte 8))     ; the repeats after the first
   (mode 4 :type (unsigned-byte 8))      ; the repeat mode (R_EXTERNAL ... R_SLMSI; 4 none)
   ;; SMLSI's and SMBO's increments: operand which (0 src0, 1 src1, 2 src2, 3 dest) at repeat i is

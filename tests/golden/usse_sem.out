@@ -1,5 +1,5 @@
-decoder: 54 instructions, 864 words decoded as the most specific encoding
+decoder: 56 instructions, 896 words decoded as the most specific encoding
 13 encodings' fixed bits as Vita3K's patterns
-928 checks
+960 checks
 PASS
 [exit 0]
