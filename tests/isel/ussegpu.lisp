@@ -157,6 +157,15 @@
                 (nmad 'v32nmad-add :dest-n 2))
           1 (float-inputs))
 
+;;; VPCK's split F32 layout (src1's x y, then src2's: pa2 pa3 pa6 pa7 into t40-43), and a repeat whose source
+;;; increment is negative (SMLSI src1 -2: the second VMOV reads two registers below the first, pa8 then pa4)
+(run-case "repeat"
+          (list (asm 'vpck :src-fmt 6 :dest-fmt 6 :mask 15 :src1-bank 2 :src1-n 1 :src2-bank 2 :src2-n 3 :sel1 1 :sel2 2
+                     :sel3 3 :dest-n 40)
+                (asm 'smlsi :dest-inc 1 :src0-inc 1 :src1-inc #xFE :src2-inc 1)
+                (asm 'vmov :data-type 5 :repeat-count 1 :dest-n 22 :src1-bank 2 :src1-n 4 :src0-swiz 4 :mask 3))
+          0 (float-inputs))
+
 (with-open-file (f (format nil "~A/cases" *rsxgpu-dir*) :direction :output :if-exists :supersede)
   (dolist (c (reverse *cases*)) (format f "~A~%" c)))
 (format t "~D cases written~%" (length *cases*))

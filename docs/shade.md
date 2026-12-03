@@ -224,9 +224,10 @@ set 0, a fragment program's unit u at binding u, a vertex program's at
 16 + u.
 
 Not done: SOP2M, SOP3, VLDST, the SMP gathers and queries in
-SPIR-V (the interpreter has them); a program that reads its pixel's colour;
-integer vertex attributes; the call and return. A program with one of them
-gets no module, and the module's `usm-why` says which.
+SPIR-V (the interpreter has them); a program that reads its pixel's colour
+(why 33: the presenter has no input attachment); integer vertex attributes;
+the call and return. A program with one of them gets no module, and the
+module's `usm-why` says which (`ussespv-say-why` names it).
 
 | Test | What |
 |---|---|

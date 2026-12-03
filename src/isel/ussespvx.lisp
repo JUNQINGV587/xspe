@@ -21,7 +21,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(ussespv-program ussespv-module usm-words usm-count usm-iface usm-hash usm-stage usm-why usm-fail-op
-            usm-fail-pc *ussespv-cache* usc-made usc-failed usc-hits ussespv-cache-reset)))
+            usm-fail-pc *ussespv-cache* usc-made usc-failed usc-hits ussespv-cache-reset ussespv-say-why)))
 
 (defmacro ussespv-modules () 32)
 (defmacro ussespv-module-words () 32768)
@@ -50,6 +50,29 @@
   "forget every module"
   (let ((c *ussespv-cache*))
     (setf (usc-n c) 0 (usc-next c) 0 (usc-made c) 0 (usc-failed c) 0 (usc-hits c) 0))
+  nil)
+
+(defun ussespv-say-why (m)
+  "the reason module M was not made, as words on the console: the reason, its instruction's name and place"
+  (declare (type ussespv-module m))
+  (case (usm-why m)
+    (1 (host-write-string "an operand bank no source describes"))
+    (2 (host-write-string "a register past its bank"))
+    (3 (host-write-string "an undefined swizzle channel"))
+    (4 (host-write-string "a type with no layout"))
+    (5 (host-write-string "a float stored to an integer register or the reverse"))
+    (6 (host-write-string "an encoding whose meaning no source gives, or no program"))
+    (7 (host-write-string "a constant register past the tables"))
+    (32 (host-write-string "an instruction not translated"))
+    (33 (host-write-string "it reads its pixel's colour (no input attachment)"))
+    (34 (host-write-string "a varying of a kind not translated"))
+    (35 (host-write-string "a texture read past the coordinates or the units"))
+    (otherwise (host-write-string "?")))
+  (when (>= (usm-fail-op m) 0)
+    (host-write-string ": ")
+    (isa.usse:usse-insn-name (usm-fail-op m))
+    (host-write-string " at word ")
+    (host-write-udec (usm-fail-pc m)))
   nil)
 
 (defun ussespv-iface-copy (to from)

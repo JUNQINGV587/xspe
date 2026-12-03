@@ -138,7 +138,10 @@
 (defmacro ux-m (x) `(isa.spirv::sps-m (ux-sh ,x)))
 (defmacro ux-sp (x) `(ux-sh ,x))
 
-(defconstant +ussespv-why-refused+ 32)  ; + an instruction the translator does not write
+(defconstant +ussespv-why-refused+ 32)  ; an instruction the translator does not write (UX-FAIL-OP names it)
+(defconstant +ussespv-why-color+ 33)    ; a fragment program that reads its pixel's colour (no input attachment)
+(defconstant +ussespv-why-varying+ 34)  ; a varying of a kind not translated (sprite coordinates, fixed point)
+(defconstant +ussespv-why-texread+ 35)  ; a non-dependent texture read past the coordinates or the units
 
 (defun ussespv-fail (x why)
   "the translation fails, WHY the first reason kept"
@@ -251,7 +254,7 @@
   "component K of the registers from word BASE of BANK in TYPE: an f32 id (float types) or an i32 id"
   (declare (type usse-xl x) (type u8 bank type) (type u32 base) (type (unsigned-byte 2) k))
   (let* ((sh (ux-sh x)) (m (ux-m x)) (per (isa.usse:usse-packed-count type))
-         (w (ux-load-word x bank (+ base (floor k per)))) (at (mod k per)))
+         (w (ux-load-word x bank (wrap 32 (+ base (floor k per))))) (at (mod k per)))
     (case type
       (5 (ux-f-of-i x w))
       ((2 8) w)
@@ -297,8 +300,9 @@
                             (t (ux-i x (wrap 32 (fcvt-to-int :f32 :rtz (isa.usse:usse-const-bits num ch 2) -2147483648 2147483647))))))
                      ((= bank isa.usse:+b-imm+) (if (= float 1) (ux-f x (int-to-f :f32 :rne num)) (ux-i x num)))
                      ((> bank isa.usse:+b-internal+) (ussespv-fail x 1) (ux-i x 0))
-                     (int (ux-component x bank (* 4 (+ num shift)) ch type))
-                     (t (ux-component x bank (+ num shift) ch type)))
+                     ;; a negative repeat increment wraps, as the interpreter's USSE-LOAD
+                     (int (ux-component x bank (wrap 32 (* 4 (+ num shift))) ch type))
+                     (t (ux-component x bank (wrap 32 (+ num shift)) ch type)))
                (aref (isa.usse:uo-flags o) k) float)))
 
 (defun ux-float-slot-p (x k)
@@ -346,10 +350,10 @@
          (type (if int (if (isa.usse:usse-float-type-p type) isa.usse:+t-f32+ (if (isa.usse:usse-signed-type-p type) isa.usse:+t-i32+ isa.usse:+t-u32+)) type)))
     (cond ((/= (if (isa.usse:usse-float-type-p type) 1 0) float) (ussespv-fail x 5))
           ((> bank isa.usse:+b-internal+) (ussespv-fail x 1))
-          (t (let ((base (if int (* 4 (+ num shift)) (+ num shift))) (per (isa.usse:usse-packed-count type)))
+          (t (let ((base (wrap 32 (if int (* 4 (+ num shift)) (+ num shift)))) (per (isa.usse:usse-packed-count type)))
                (dotimes (c 4)
                  (when (logbitp c mask)
-                   (ux-store1 x bank (+ base (floor c per)) (mod c per) type
+                   (ux-store1 x bank (wrap 32 (+ base (floor c per))) (mod c per) type
                               (isa.spirv:spv-op (ux-m x) OpCompositeExtract (if (= float 1) (ux-tf x) (ux-ti x)) :new v c))))))))
   nil)
 
@@ -577,6 +581,12 @@
   (declare (type usse-xl x) (type (unsigned-byte 2) n) (type u32 b))
   (ux-store-word x 5 n (ux-select x (ux-ti x) b (ux-i x 1) (ux-i x 0))))
 
+(defun ux-vpck-lane (x lo hi ch)
+  "VPCK's split F32 layout: channel CH of the range LO.x LO.y HI.x HI.y (v4f32 ids), or its constant -> an f32 id"
+  (declare (type usse-xl x) (type u32 lo hi) (type (unsigned-byte 4) ch))
+  (case ch (0 (ux-get x lo 0 1)) (1 (ux-get x lo 1 1)) (2 (ux-get x hi 0 1)) (3 (ux-get x hi 1 1))
+    (otherwise (ux-f x (isa.usse:usse-swizzle-constant ch 1)))))
+
 (defun ux-refuse (x)
   (declare (type usse-xl x))
   (ussespv-fail x +ussespv-why-refused+)
@@ -637,14 +647,28 @@
                                                           (ux-get x a 3 float) (ux-get x b 3 float)))))
                        (isa.usse:uo-mask o) (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o)) float)))))
       (vpck
-       ;; the simple layout only (src1's components); the split F32 layout of two registers is refused
-       (if (= (isa.usse::ops-vpck o insn) 1)
-           (ux-refuse x)
-           (let ((st (aref (isa.usse:uo-type o) 2)) (dt (aref (isa.usse:uo-type o) 0)) (scale (ldb (byte 1 18) insn)))
-             (dotimes (r (+ 1 (isa.usse:uo-count o)) 1)
-               (ux-store x 0 (ux-convert x (ux-load x 2 (isa.usse:uo-mask o) (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o))) st dt scale)
-                         (isa.usse:uo-mask o) (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o))
-                         (if (isa.usse:usse-float-type-p dt) 1 0))))))
+       ;; src1's components; or, the split F32 layout, src1's x y then src2's x y as one range of four, the
+       ;; selectors picking from it (slots 4 and 5 copies of src1 and src2, as the interpreter's VPCK)
+       (let* ((split (isa.usse::ops-vpck o insn))
+              (st (aref (isa.usse:uo-type o) 2)) (dt (aref (isa.usse:uo-type o) 0)) (scale (ldb (byte 1 18) insn))
+              (s (aref (isa.usse:uo-swz o) 2)))
+         (when (= split 1)
+           (dotimes (k 2)
+             (let ((from (+ k 2)) (to (+ k 4)))
+               (setf (aref (isa.usse:uo-bank o) to) (aref (isa.usse:uo-bank o) from)
+                     (aref (isa.usse:uo-num o) to) (aref (isa.usse:uo-num o) from)
+                     (aref (isa.usse:uo-type o) to) st (aref (isa.usse:uo-swz o) to) #x3210 (aref (isa.usse:uo-flags o) to) 0))))
+         (dotimes (r (+ 1 (isa.usse:uo-count o)) 1)
+           (let ((v (if (= split 1)
+                        (let ((lo (ux-load x 4 3 (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o))))
+                              (hi (ux-load x 5 3 (isa.usse:usse-rep o 3 r 2 (isa.usse:uo-mode o)))))
+                          (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new
+                                            (ux-vpck-lane x lo hi (ldb (byte 4 0) s)) (ux-vpck-lane x lo hi (ldb (byte 4 4) s))
+                                            (ux-vpck-lane x lo hi (ldb (byte 4 8) s)) (ux-vpck-lane x lo hi (ldb (byte 4 12) s))))
+                        (ux-load x 2 (isa.usse:uo-mask o) (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o))))))
+             (ux-store x 0 (ux-convert x v st dt scale)
+                       (isa.usse:uo-mask o) (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o))
+                       (if (isa.usse:usse-float-type-p dt) 1 0))))))
       (vbw-rol
        ;; no SPIR-V rotate; two shifts are undefined at a rotate by 0, which the select takes apart
        (let ((bits (if (= (ldb (byte 1 34) insn) 1) 16 32)))
@@ -1106,7 +1130,7 @@
                              (t isa.usse:+t-f32+)))
                  (regs (+ (ldb (byte 2 4) size) 1)) (n (+ (ldb (byte 2 22) info) 1)))
             (if (or (= loc 99) (= it #x10000000) (logbitp 30 id))
-                (ussespv-fail x +ussespv-why-refused+)
+                (ussespv-fail x +ussespv-why-varying+)
                 (let ((slot (if (= loc 0) 20 loc)))
                   (if (= loc 0)
                       (shade-iface-input f slot (gfx-code shade-slot frag-coord) 0 0)
@@ -1117,7 +1141,7 @@
         (let ((coord (logand info #x40F)))
           (when (/= coord #xF)
             (if (or (>= coord 10) (>= resource 16))
-                (ussespv-fail x +ussespv-why-refused+)
+                (ussespv-fail x +ussespv-why-texread+)
                 (let* ((ct (ldb (byte 2 4) components))
                        (format (aref (usk-tex-format (ux-key x)) resource))
                        (type (case ct (3 isa.usse:+t-f32+) (2 isa.usse:+t-f16+) (otherwise (isa.usse:usse-tex-component-type format))))
@@ -1203,7 +1227,7 @@
   (let* ((g (isa.usse:gxp-parse addr)) (sh (ux-sh x)) (frag (isa.usse:gxp-fragment g)))
     (ux-begin x (if (= frag 1) (gfx-code shade-stage fragment) (gfx-code shade-stage vertex)))
     (cond ((= (isa.usse:gxp-valid g) 0) (ussespv-fail x 6))
-          ((logbitp 7 (isa.usse:gxp-flags g)) (ussespv-fail x +ussespv-why-refused+)) ; reads its pixel's colour
+          ((logbitp 7 (isa.usse:gxp-flags g)) (ussespv-fail x +ussespv-why-color+)) ; reads its pixel's colour
           (t
            (when (and (= frag 1) (logbitp 4 (isa.usse:gxp-flags g)))
              (let ((f (isa.spirv::sps-iface sh)))
