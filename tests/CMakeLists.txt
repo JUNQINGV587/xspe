@@ -680,6 +680,8 @@ xspe_lower_run(lower_ashovf ashovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lowe
 set_tests_properties(lower_ashovf PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
 # a signed 64-bit quotient that needs 65 bits (-2^63 / -1, the JVM's ldiv) wraps, it does not trap
 xspe_lower_test(divovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/divovf.lisp)
+# rotates by run-time counts lowered as one rotate (lw_rot), against the evaluator and an unmatched form
+xspe_lower_test(rotate ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rotate.lisp)
 # the PS3 machine's lowered tests (its areas are in the build only when it is the machine)
 if(XSPE_MACHINE STREQUAL "ps3")
 xspe_lower_test(loader ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${XSPE_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)

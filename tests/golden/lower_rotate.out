@@ -1,0 +1,4 @@
+rotates same 1680, different 0
+not rotates, same as the evaluator 12 of 12
+a count of 200 on 128 bits: DCBA9876543210000000000000000000
+a 128-bit value rotated as 64 bits by 8: 0000000000000000FFFFFFFFFFFFFFFE

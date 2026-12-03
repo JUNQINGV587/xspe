@@ -303,6 +303,10 @@ package `CORE` (or `CL-USER`).
 * Shifts by a run-time count whose type is small (a 5-bit field, say) get
   a bounded result width. `ldb`/`dpb` accept run-time positions and sizes,
   checked to stay within 64, 128 or 256 bits.
+* A rotate, `(logior (ash v s) (ash v (- s K)))` modulo at most 2^K (CORE's
+  `rotl` and `rotr`), is one `kit_rotl` or `kit_rotl128` when K is at most
+  64 or is 128, `v` an unsigned variable of at most K bits and `s` an
+  unsigned variable no greater than K: no sign test on either count.
 * Constants up to 256 bits have a run-time value (`kit_mk256`); a constant
   expression whose steps are wider is folded. CORE's `sext` of more than
   128 bits complements the complement's field instead of subtracting
