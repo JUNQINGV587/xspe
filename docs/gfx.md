@@ -100,6 +100,46 @@ COLCLAMP off). The PS1's semi-transparency modes are four of its cases
 (the GS's PABE; on the PS1 a textured pixel's texel bit 15, its 1-bit
 alpha in `a1b5g5r5`).
 
+### Combine stages
+
+A fixed-function colour combiner (the Voodoo's TMUs' texture combine units
+and its colour and alpha combine units, the N64's colour combiner) is a
+list of `stage`s, each one equation per channel on values in 0..1:
+
+    out = clamp((A - B) * C + D),  C as 1 - C with c-complement,  out as 1 - out with invert
+
+with A, B, C, D of `combine-source`: `zero`, `one`, `shade` (the iterated
+colour), `texel0`, `texel1`, `constant0`, `constant1`, `previous` (the
+stage before), `depth`, `lod`, `lod-fraction`, `w`, and each colour's
+`-alpha` (its alpha in every channel). Colour and alpha have their own
+operands. `stage count` 0 means no stages: TEXTURE 0's `function` then
+says what a texel does (the PS1, the GS). The Voodoo's: its last TMU's
+texture combine is stage 0 (other = `zero`, local = `texel1`), TMU0's next
+(other = `previous`, local = `texel0`), then fbzColorPath's (other: `shade`,
+`previous` or `constant1`; local: `shade` or `constant0`); A is other or
+`zero`, B local or `zero`, D `zero`, local or its alpha
+(src/isa/voodoo/sem.lisp). The Voodoo's factor is complemented when its
+reverse-blend bit is 0 ([SST1] 5.16): c-complement is NOT reverse-blend.
+The hardware's arithmetic (9-bit signed difference, the factor plus one,
+truncation) is the reference's (src/isa/voodoo/raster.lisp); `stage`
+states only what is combined.
+
+Around the stages: `chroma-key` (a pixel whose colour equals the key is
+not drawn), `stipple` (a 32-bit mask, rotated each pixel or indexed by
+position), `fog` with `source` (a vertex's fog, the `fog-table`, the
+iterated alpha, depth or w) and the Voodoo's controls `add-zero`,
+`mult-zero` and `constant`; `fog-table` is 64 entries of a factor (8.0)
+and a step to the next (6.2), indexed by the exponent and high mantissa
+bits of the W-buffer's float. `depth kind`: `z`, or `w-float` (1/w as a
+4.12 float: the Voodoo's W-buffer, [SST1] 5.19); `depth source-constant`
+tests `depth constant` (zaColor) instead of the pixel's. `raster
+dither-rule`: `add` (the matrix value added to the 8-bit channel, then
+truncated: the PS1's) or `ordered` (the channel scaled to the narrow
+levels against a threshold: the Voodoo's), `dither-size` 4 or 2.
+`coordinates origin-bottom` with `origin-height`: y grows up (fbzMode bit
+17). The blend factor `color-before-fog` is the source colour before the
+fog unit (the Voodoo's A_COLORBEFOREFOG, a destination factor).
+
 ### Texels
 
 A texture is a format (`texfmt.lisp` code), an address, a layout, a pitch
@@ -131,7 +171,10 @@ interpolate: `vulkan` (pixel centres, the top-left rule, perspective-
 correct: the RSX), `psx-spans` (the PS1's: spans stepped by a 16.16 DDA
 from the top vertex, pixels whose top-left corner is inside, colours and
 texel coordinates in 20.12 from the first vertex), `gs-corners` (the GS's:
-pixel corners in 12.4 less XYOFFSET, the top-left rule).
+pixel corners in 12.4 less XYOFFSET, the top-left rule), `voodoo` (pixel
+centres in 12.4, the top-left rule; every parameter is its start value at
+vertex A stepped by d/dx and d/dy, from vertex A's pixel or, with subpixel
+correction, from its exact position: [SST1] 5.15, 9.4).
 
 ## Exactness
 

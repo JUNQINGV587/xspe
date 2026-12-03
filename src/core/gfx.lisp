@@ -189,7 +189,8 @@
 (defgfxenum blend-factor zero one src-color one-minus-src-color dst-color one-minus-dst-color
   src-alpha one-minus-src-alpha dst-alpha one-minus-dst-alpha constant-color
   one-minus-constant-color constant-alpha one-minus-constant-alpha src-alpha-saturate
-  src1-color one-minus-src1-color src1-alpha one-minus-src1-alpha)
+  src1-color one-minus-src1-color src1-alpha one-minus-src1-alpha
+  color-before-fog)                                     ; the source colour before the fog unit (the Voodoo's A_COLORBEFOREFOG)
 (defgfxenum blend-op add subtract reverse-subtract min max
   add-signed reverse-add-signed reverse-subtract-signed) ; the RSX's: (x - 0.5) terms, see src/isa/rsx
 (defgfxenum shade-model smooth flat)                    ; RSX; Vulkan: flat interpolation in the shader
@@ -216,7 +217,27 @@
 ;; rule, perspective-correct); the PS1's (spans stepped by a 16.16 DDA from the top vertex, pixels
 ;; whose top-left corner is inside, attributes in 20.12 from the first vertex:
 ;; src/isa/psxgpu/raster.lisp); the GS's (pixel corners in 12.4, the top-left rule: src/isa/gs/draw.lisp)
-(defgfxenum raster-rules vulkan psx-spans gs-corners)
+;; the Voodoo's: pixel centres in 12.4, the top-left rule, every attribute stepped by whole pixels from
+;; the pixel of vertex A by its d/dx and d/dy (src/isa/voodoo/raster.lisp)
+(defgfxenum raster-rules vulkan psx-spans gs-corners voodoo)
+;; how dithering narrows an 8-bit channel: ADD the matrix value to it, then truncate (the PS1's);
+;; ORDERED, the channel scaled to the narrow levels against a threshold of 16 steps (the Voodoo's)
+(defgfxenum dither-rule add ordered)
+;; the operands of a combine stage (STAGE): what a fixed-function colour combiner reads. SHADE the
+;; iterated (Gouraud) colour, TEXEL0/1 a texture unit's texel, CONSTANT0/1 two constant colours, PREVIOUS
+;; the stage before, DEPTH the iterated depth's high bits, LOD and LOD-FRACTION the level of detail;
+;; -ALPHA the alpha of the same source, in every channel (the Voodoo's combine units and its TMUs'
+;; texture combine units, the N64's colour combiner)
+(defgfxenum combine-source
+  zero one shade shade-alpha texel0 texel0-alpha texel1 texel1-alpha constant0 constant0-alpha
+  constant1 constant1-alpha previous previous-alpha depth lod lod-fraction w)
+;; what the fog factor comes from: a vertex's FOG (the GS's), a table indexed by 1/w (the Voodoo's),
+;; the iterated alpha, the iterated depth's high bits, the iterated w's integer bits
+(defgfxenum fog-source vertex table iterated-alpha iterated-depth iterated-w)
+;; what the depth buffer holds: the iterated z, or 1/w as a 4.12 float (the Voodoo's W-buffer)
+(defgfxenum depth-kind z w-float)
+;; a pixel mask: none, a 32-bit pattern rotated a pixel at a time, a 8 x 4 pattern by position
+(defgfxenum stipple-mode none rotate pattern)
 ;; what a texel does to the fragment's colour Cf (the GS's TFX, the PS1's raw and modulated textures):
 ;; modulate Ct * Cf / 128 (saturated), decal Ct, highlight Ct * Cf / 128 + Af, highlight2 the same
 ;; with the texel's alpha; channels as integers (128 is 1.0)
@@ -256,6 +277,7 @@
     (shade-model (enum shade-model)) (point-size f32 1.0)  ; Vulkan: both in the shaders
     (rules (enum raster-rules))                         ; coverage and interpolation
     (dither u1)                                         ; the dither matrix added before a narrow target
+    (dither-rule (enum dither-rule)) (dither-size u8 4) ; how, and a 4 x 4 or a 2 x 2 matrix
     (line-skip u8))                                     ; 0 every line, 2 even lines skipped, 3 odd (GS SCANMSK)
   ;; the coordinates of immediate vertices (below): OFFSET is what the GPU
   ;; adds to a vertex as it receives it (the PS1's drawing offset; the GS's
@@ -263,12 +285,15 @@
   ;; have XY-FRACTION fractional bits (PS1 0, GS 4), texel coordinates
   ;; UV-FRACTION; PERSPECTIVE: textures are addressed by S T Q instead
   (coordinates (:part :pre-rasterization)
-    (offset-x s32) (offset-y s32) (xy-fraction u8) (uv-fraction u8) (perspective u1))
+    (offset-x s32) (offset-y s32) (xy-fraction u8) (uv-fraction u8) (perspective u1)
+    ;; y grows up from row ORIGIN-HEIGHT - 1 (the Voodoo's fbzMode bit 17, fbiInit3's Y origin)
+    (origin-bottom u1) (origin-height u16))
   (depth-bias (:part :pre-rasterization)
     (enable u1) (constant f32) (clamp f32) (slope f32))
   ;; per-fragment tests
   (depth (:part :fragment-shader)
-    (test u1) (write u1) (compare (enum compare-op)) (bounds-test u1) (bounds-min f32) (bounds-max f32 1.0))
+    (test u1) (write u1) (compare (enum compare-op)) (bounds-test u1) (bounds-min f32) (bounds-max f32 1.0)
+    (kind (enum depth-kind)) (source-constant u1) (constant u16)) ; SOURCE-CONSTANT: CONSTANT is tested, not the pixel's
   (stencil (:part :fragment-shader)
     (test u1))
   (alpha-test (:part :fragment-shader)                  ; RSX; Vulkan: a discard in the fragment shader
@@ -311,9 +336,31 @@
   ;; when RASTER DITHER is on: element x + 4y for pixel (x mod 4, y mod 4)
   (dither-matrix (:index 16 :part :fragment-output)
     (value s8))
-  ;; fog: the colour mixed with by a vertex's FOG (255 none: the GS's)
+  ;; fog: the colour mixed with by a factor f from SOURCE (a vertex's FOG, 255 none: the GS's):
+  ;; Cout = f * Cfog + (1 - f) * Cin, the first term 0 with ADD-ZERO, the second with MULT-ZERO;
+  ;; CONSTANT: Cout = Cin + Cfog (the Voodoo's fogMode bits 1, 2, 5)
   (fog (:part :fragment-shader)
+    (enable u1) (r u8) (g u8) (b u8) (source (enum fog-source)) (add-zero u1) (mult-zero u1) (constant u1))
+  ;; the fog factor of a table SOURCE: entry i (8.0) and the step to entry i+1 (6.2), indexed by the
+  ;; exponent and the high mantissa bits of 1/w, the step scaled by the low ones (the Voodoo's fogTable)
+  (fog-table (:index 64 :part :fragment-shader)
+    (value u8) (delta u8))
+  ;; combine stages, in order: out = clamp((A - B) * C + D) on each channel, of the operands of
+  ;; COMBINE-SOURCE (as 0..1), C as 1 - C with C-COMPLEMENT, out as 1 - out with INVERT; stage i reads
+  ;; stage i - 1's result as PREVIOUS. COUNT 0: no stages, the texture function of TEXTURE 0 instead
+  ;; (the PS1's, the GS's). The Voodoo: its TMUs' texture combine units, the last TMU first, then the
+  ;; colour and alpha combine units of fbzColorPath (src/isa/voodoo/sem.lisp)
+  (stage (:index 4 :count t :part :fragment-shader)
+    (color-a (enum combine-source)) (color-b (enum combine-source)) (color-c (enum combine-source))
+    (color-c-complement u1) (color-d (enum combine-source)) (color-invert u1)
+    (alpha-a (enum combine-source)) (alpha-b (enum combine-source)) (alpha-c (enum combine-source))
+    (alpha-c-complement u1) (alpha-d (enum combine-source)) (alpha-invert u1))
+  ;; a colour key: a pixel whose colour after texturing (before the combine) is R G B is not drawn
+  (chroma-key (:part :fragment-shader)
     (enable u1) (r u8) (g u8) (b u8))
+  ;; a pixel mask (the Voodoo's stipple register): MODE, the 32 bits of PATTERN
+  (stipple (:part :fragment-shader)
+    (mode (enum stipple-mode)) (pattern u32))
   ;; render targets: formats belong to the pipeline, views and area to the pass.
   ;; ADDRESS fields are guest memory (an RSX surface or buffer lives at an
   ;; effective address; 0 for none); views and buffers are host identities.
