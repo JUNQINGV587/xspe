@@ -494,6 +494,7 @@ do for the other machines (`--headless`, `--no-gpu`, `--frames`, `--insns`,
 |---|---|
 | `--update DIR` | the game's update folder |
 | `--frames N` | stop after N vblanks (60 a virtual second) |
+| `--frame-hashes` | say each shown frame's 64-bit hash (headless: its pixels read back), what test vita_gxm checks |
 | `--log N` | 1 the loader's summary, module starts, threads, unknown imports at their first call; 2 every import's binding, the files opened, memory blocks, the threads and HLE call counts at the end; 3 every HLE call and every unknown call |
 
 The guest's clock is its instructions at 444 MHz; an HLE call counts as
@@ -502,6 +503,13 @@ the same every time. ux0: and savedata0: are directories below the
 platform's root (`KIT_FS_ROOT`/`--fs-root`): `vita/ux0/...`, the save data
 in `vita/ux0/user/00/savedata/<title ID>`. Pad 0 is the PS3's table's
 keyboard and gamepad (L1 and R1 are the Vita's L and R).
+
+The GPU (src/isa/gxm) draws through the presenter (src/isel/gxmvk*.lisp):
+SceGxm's scenes and draws become the abstract graphics state; a frame buffer
+the GPU drew is shown from its image. At the end of a run it says its draws
+and why any was skipped, its programs and textures (`gxmvk:` lines). Until
+the USSE translation merges, programs are a stub's flat colours (positions
+taken as clip coordinates, a sampled texture when the program has a sampler).
 
 ```sh
 # LittleBigPlanet with its update, 5 million instructions

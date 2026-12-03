@@ -296,7 +296,13 @@ they belong to.
   not have (sceKernelGetStdin, sceKernelGetStdout, sceKernelGetStderr,
   sceKernelGetModuleInfoByAddr, _sceUlobjMgrRegisterLibultProtocolRevision,
   sceDisplayGetVcount), looked up as of 2026-12-02. [SCARLETNX]'s NIDs are
-  vita-headers'.
+  vita-headers'. `include/psp2/gxm.h` at commit
+  `c00157c2abd6dfa05c126e7f2f4efb29e8431ba6` (2026-12-02): SceGxm's error
+  codes and enumerations (texture, colour, depth and attribute formats and
+  their swizzles, the texture types, filters and address modes, depth and
+  stencil functions and operations, cull, polygon, region clip and primitive
+  modes, blend factors and functions, the parameter categories, types and
+  semantics) and its structures' layouts (src/isa/gxm, src/sys/vita/hle/gxm.lisp).
 - **[VITATOOLCHAIN]** vitasdk, vita-toolchain, https://github.com/vitasdk/vita-toolchain,
   `src/sce-elf.h` (MIT): the layouts of `sce_module_info_raw`, the import
   and export entries (`sce_module_imports_raw`, `_short_raw`,
@@ -553,7 +559,14 @@ code is never translated or copied. Cite the file and the commit.
   read for facts only, through [SCARLETNX], whose image.c follows its
   `vita3k/modules` relocation and import stub handling (the stub that the
   loader fills with MOVW, MOVT and BX R12) and whose GXM and USSE parts are
-  ported from it. Nothing of it is in src/sys/vita.
+  ported from it. Nothing of it is in src/sys/vita. The PS Vita GPU's facts
+  (src/isa/gxm: the swizzled and tiled layouts, the levels' and cube faces'
+  places, SceGxmTexture's control words, the GXP header and parameters) come
+  through [SCARLETNX]'s src/vita/gpu at commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (2026-11-29: gxm.h, gxp.h,
+  texture.h, render.c, swizzle.glsl), which cites Vita3K at commit f68b6ee
+  (*unverified* here: Vita3K itself was not read); its src/vita/hle/gxm.c
+  for SceGxm's answers (src/sys/vita/hle/gxm.lisp, written again in Lisp).
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with

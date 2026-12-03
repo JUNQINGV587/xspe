@@ -70,6 +70,12 @@ The last three are the format primitives (`defgfxread`: they read, through a for
 | targets | `color-target`, `depth-target` (formats), `attachment`, `depth-attachment` (address, pitch, `layout`), `pass` | surfaces in memory (linear or swizzled) | VRAM: `a1b5g5r5` at 0, pitch 2048 | FRAME, ZBUF: PSM in local memory |
 | lines | `raster line-skip` | - | - | SCANMSK |
 
+The PS Vita's GPU (src/isa/gxm, derive.lisp) writes the same groups from
+SceGxm's state: colour target 0 and the depth target (layouts `linear`,
+`tile32`, `morton-yx`), the viewport (a negative height flips y; the depth
+window from z offset and scale), the region clip as scissor 0, both stencil
+faces, blend 0, and the textures' units 0..15 (fragment) and 16..19 (vertex).
+
 ### Combining
 
 Vulkan's blending (`blend`: source and destination factors, an operation)

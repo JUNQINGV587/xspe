@@ -27,7 +27,8 @@ of the system's functions, their names and arguments, is generated from its
 | `loader/link.lisp` | the imports bound: a loaded module's export first (LLE), else the HLE (`hle-resolve`), else an unknown thunk; import stubs filled with MOVW, MOVT, BX R12; variable imports relocated |
 | `loader/boot.lisp` | a game: the update over the game (app0:), the title ID (param.sfo), the eboot and `sce_module/`'s libc, libfios2, libult and libsmart, linked, the summary |
 | `cpu.lisp` | the run loop: the A32 interpreter, the thunks (the kit's own, the HLE's, unknown imports), guest calls, the start chain (each module_start on the main thread, then the program's), the HLE's hooks |
-| `display.lisp` | the frame buffer, vblanks on the guest's clock, a frame shown through the presenter |
+| `gpu.lisp` | the GPU in the machine (its state is src/isa/gxm's): its time (a scene done 50 us plus 2 us a draw after the previous), the values it writes when that time comes (a scene's notifications), its events derived and drawn (src/isel/gxmvk.lisp) |
+| `display.lisp` | the frame buffer, vblanks on the guest's clock, a frame shown through the presenter: the GPU's image of it when the GPU drew it; `--frame-hashes` |
 | `main.lisp` | the binary: a game's folder and its update, the run interface's hooks |
 | `hle/hle.lisp` | `defvhle`: a system function by name, its arguments read where AAPCS32 puts them (from the NID table), its result written back; `defvhle-nid`, `defvhle-todo`; the VFP registers' hooks |
 | `hle/mem.lisp` | the kernel's objects (UIDs, names), memory blocks in user memory and CDRAM |
@@ -36,6 +37,7 @@ of the system's functions, their names and arguments, is generated from its
 | `hle/io.lisp` | files: app0: over the update and the game, ux0: and savedata0: below the platform's root, the TTY |
 | `hle/clib.lisp` | SceLibKernel's sceClib*: memory and strings, mspaces (a heap kept in the caller's memory), formatted output with variadic arguments |
 | `hle/sys.lisp` | the display (frame buffer, vblank waits), the pad, AppUtil and AppMgr, power, Fios2Kernel |
+| `hle/gxm.lisp` | SceGxm, the GPU's driver: initialize and the display queue (its thread runs the callback at the vblank after the GPU has done the entry's scenes), memory, one context and its uniform rings, render targets, surfaces, scenes, the draw state, draws and precomputed draws, the shader patcher, the programs' queries, textures' control words, notifications |
 | `hle/last.lisp` | the dispatch (`define-vita-dispatch`) |
 
 ## Memory and time

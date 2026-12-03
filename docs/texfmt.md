@@ -95,6 +95,12 @@ a register holds, and each repack is code generated for its format pair.
   (`texfmt-morton-2d`, `texfmt-morton-3d`); power-of-two sizes; levels
   packed; cube faces aligned to 128 bytes.
 * **Cube maps**: six faces, each with its whole mip chain.
+* **The PS Vita** (src/isa/gxm/layout.lisp): `morton-yx` (Z order with y in
+  bit 0, its swizzled textures and surfaces) and `tile32` (32 x 32 tiles of
+  rows). Each is one integer form: a Lisp function, and the source of the
+  presenter's compute shader (src/isel/gxmvktx.lisp) that lays a level out in
+  rows on the GPU after each element is converted by its plan in the guest's
+  order; P8 and P4 palettes are looked up by the same shader.
 * **Tiled regions** (`cellGcmSetTile`): nothing to do. Tiling is the memory
   controller's: the RSX and the CPU both address tiled memory linearly, so
   guest memory always holds the linear image.
