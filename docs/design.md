@@ -188,6 +188,7 @@ src/isa/rv64      RISC-V RV64: the skeleton of a new ISA in both roles (gen/ fro
 src/isa/mips      MIPS: the PS1's R3000A and the PS2's R5900 as models of one description (gen/ from binutils)
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
+src/isa/rdp       the N64's RDP: its commands as an ISA, TMEM, the rasteriser and pixel pipeline drawing into RDRAM
 src/isa/gcn       AMD GCN (gfx7, the PS4's GPU): formats and opcodes (gen/ from AMD's guide, tools/gcngen)
 src/isa/usse      the PS Vita's GPU shaders (the SGX543's USSE): the operand model, the encodings and
                   semantics, the interpreter, GXP programs (gxp.lisp)

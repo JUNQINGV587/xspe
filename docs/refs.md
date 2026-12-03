@@ -528,7 +528,10 @@ they belong to.
   into the Lisp, not only read for facts: the VR4300 interpreter, COP0,
   TLB, COP1 and caches (src/cpu), the RSP's scalar and vector units
   (src/rsp: rsp_core.c, rsp_vu.c), the RDP's command decoder, rasteriser,
-  TMEM and pixel pipeline (src/rdp: rdp.c, rdp_raster.c, rdp_tmem.c), the
+  TMEM and pixel pipeline (src/rdp: rdp.c, rdp_raster.c, rdp_tmem.c, and
+  rdp_render.c's tail; src/isa/rdp, whose tests take the expectations of
+  its tests/test_rdp.c, some of them console measurements with the
+  snapper64 test ROMs that Aether64 reports), the
   memory map and the RCP's interfaces, the PIF and the boot (src/memory,
   src/interfaces, src/core). Its recompilers, its Vulkan RDP, its
   frontend and its texture packs are not used. Each file that translates

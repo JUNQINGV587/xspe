@@ -1,0 +1,130 @@
+# src/isa/rdp: the N64's RDP, described as an ISA
+
+The Reality Display Processor of the N64's RCP reads a list of 64-bit
+command words from RDRAM (or the RSP's DMEM) and draws into RDRAM:
+triangles that the RSP has set up as edges, rectangles, fills and copies,
+textured from its 4 KiB TMEM, through a colour combiner, a blender and a
+Z buffer ([N64BREW] "Reality Display Processor"). This is the behaviour
+model of [AETHER64]'s software rasteriser (src/rdp: rdp.c, rdp_raster.c,
+rdp_tmem.c, rdp_render.c's tail; include/aether64/rdp.h,
+src/rdp/rdp_internal.h, src/memory/rdram.c), translated: what it writes to
+RDRAM, bit for bit. Its Vulkan renderer, its upscaling and widescreen
+layout, its texture packs and its threads are not translated.
+
+Package `ISA.RDP` (uses `CL` and `CORE`). Pair name: `rdp`.
+
+| File | Role |
+|---|---|
+| `package.lisp` | the package and its exports |
+| `state.lisp` | the machine (`rdp`): render state, the eight tiles (SoA), TMEM, the command buffer, the counters, RDRAM's hidden bits and their accessors; the per-primitive context (`rpx`); the tables (coverage, blender divider, Z format, dither) |
+| `tmem.lisp` | Load Block, Load Tile, Load TLUT one 64-bit word a step; the texture unit: shift, clamp, mirror, mask, every format and size, TLUT, point and bilinear (three-tap) filter, mid-texel, the convert unit (YUV); copy mode's texels |
+| `pixel.lisp` | the pixel pipeline: colour and Z image access, Z compress and test (the four Z modes), the combiner (one or two cycles), chroma key, coverage and alpha, alpha compare, the blender and its divider, dither (magic square, Bayer, noise) |
+| `raster.lisp` | the rasteriser: the edge walker (quarter rows, the chip's bit tests), coverage, attribute setup and correction, spans; triangles, fill and texture rectangles, fill and copy mode; the fill-mode triangle queue (LLE) |
+| `cmd.lisp` | `defisa rdp`, `defrdp` (an encoding plus the words the command takes), every command |
+| `exec.lisp` | `rdp-words`, `rdp-execute`, `rdp-run`, `rdp-process`, `rdp-sync-full`, `rdp-flush`; the tail (LLE) |
+
+## The command form
+
+```lisp
+(defrdp triangle "..001 shade:1 tex:1 zbuf:1 lft:1 . level:3 tile:3 .. yl:14 .. ym:14 .. yh:14"
+    (:words (+ 4 (* 8 shade) (* 8 tex) (* 2 zbuf)))
+  (:doc "Triangle (08h-0Fh) ...")
+  (px-init cpu tile tex (rdp-seq cpu))
+  (draw-triangle cpu ...))       ; CPU the rdp, INSN the first word, (word i) word I
+```
+
+The encoding is the first word's, MSB first; bits 63-62 are not decoded.
+`:words` is a form over the fields (as `src/isa/psxgpu`'s `defgp0`).
+`rdp-words` and `rdp-execute` are decision trees built from the table.
+An opcode that no command has does nothing.
+
+## The interface for the machine
+
+```lisp
+(make-rdp)                       ; one per machine; set (rdp-rdram-size r) to 4 or 8 MiB
+(rdp-reset r)                    ; power-on: render state, tiles, TMEM; keeps RDRAM's hidden bits
+(rdp-process r start end xbus)   ; -> the new DPC_CURRENT (u32)
+(rdp-flush r)                    ; draw what the RDP still holds (vertical blank, before RDRAM is read)
+(rdp-sync-full)                  ; notinline, empty: define it again (below)
+(rdp-hidden-write32 r addr word mask) (rdp-hidden-read32 r addr)
+(rdp-hidden-ref r addr) (rdp-hidden-set r addr v)
+(rdp-commands r) (rdp-pixels r)  ; commands run, pixels written (u64)
+```
+
+`rdp-process` reads the words from START up to END: from RDRAM at
+physical `addr & FFFFF8h` (0 past RDRAM), or with XBUS 1 from SP DMEM at
+`0400_0000h + (addr & FF8h)`, through `mem-read` (big-endian guest
+memory). Each complete command runs; the words of a command not yet
+complete stay in the buffer (`rdp-cmd-len`) for the next call, so a list
+can be split anywhere. The result is the new CURRENT. It never goes
+back: an END below START reads nothing. Drawing writes RDRAM through
+`mem-write` at `address & FFFFFFh`.
+
+The DP command registers (DPC_START, END, CURRENT, STATUS, CLOCK,
+BUFBUSY, PIPEBUSY, TMEM) belong to the machine. [AETHER64] rdp.c
+`rdp_reg_write`, which the machine follows:
+
+- START: taken only when STATUS.START_VALID is clear (`value &
+  FFFFF8h`); START_VALID is then set.
+- END: `value & FFFFF8h`; if START_VALID, CURRENT = START and
+  START_VALID is cleared; PIPE_BUSY and START_GCLK are set; then, unless
+  STATUS.FREEZE, `CURRENT = (rdp-process r CURRENT END XBUS_DMEM_DMA)`.
+- STATUS writes: bits 0/1 clear/set XBUS_DMEM_DMA, 2/3 FREEZE (clearing
+  it runs the list again), 4/5 FLUSH; 6, 7, 8 zero the TMEM, PIPEBUSY,
+  BUFBUSY counters; 9 zeroes CLOCK (cycles of the 62.5 MHz RCP clock
+  since then, 24 bits).
+- `rdp-sync-full`: the machine defines it again (`defun` after this
+  package) to clear PIPE_BUSY and START_GCLK and raise MI_INTR_DP.
+
+The span registers (DPS_*, the span buffer test) are not described.
+
+### The hidden bits
+
+RDRAM's bytes have nine bits; the RDP uses the ninth bits of each 16-bit
+word (a 16-bit pixel's low coverage bits, a Z entry's low depth-range
+bits). They are stored in the RDP, in `(rdp-hidden r)`, one byte for each
+16-bit word of RDRAM (index `addr >> 1`; bit 1 the word's first byte,
+bit 0 its second), 4 MiB for 8 MiB of RDRAM; the guest memory of core
+has eight bits a byte. Other writers of RDRAM (CPU, RSP DMA, PI DMA,
+SI DMA) must call `rdp-hidden-write32` for each 32-bit word they write
+(each byte written takes the lowest bit of its 16-bit lane, as
+rdram_hidden_write32 does); `rdp-hidden-read32` gives what a read that
+sees them sees. `rdp-reset` keeps them.
+
+## HLE and LLE
+
+What commercial games use is in both modes. These parts are LLE only
+(`build-case (:hle ...) (t ...)`, each with a `;; LLE:` comment):
+
+- **The tail** (cmd.lisp, exec.lisp, raster.lisp `window-row`): the
+  pixel pipeline runs behind the command decoder, so a Set Env Color right
+  after a fill rectangle in 1- or 2-cycle mode (no Sync Pipe between)
+  colours the rectangle's last pixels. The rectangle waits; each Set Env
+  Color cuts a piece off its end; the next other command (or
+  `rdp-flush`) draws the pieces. Measured with snapper64 on a console
+  (as [AETHER64] reports it). No game is known to depend on it.
+- **The fill-mode triangle queue** (raster.lisp `fill-span-queued`):
+  right-major fill-mode triangles into a 32-bit image write their spans
+  from a queue of byte masks, which leaves gaps and delayed lines. HLE
+  fills every pixel of each span.
+
+The shade of a triangle without a shade block (every shade word reads as
+the command's first) is in both modes: it costs nothing.
+
+## Not described
+
+- LOD and mip-mapping: [AETHER64] has none; the LOD fraction inputs are
+  the primitive's.
+- The chip's own noise generator: the noise is a hash of the command
+  number and the pixel, as in [AETHER64].
+- The interlace fields of Set Scissor; the span buffer registers.
+- Timing: the DP's counters and how long a list takes.
+
+## Tests
+
+`tests/isa/rdp`: `asm.lisp` builds the command words; `draw.lisp` runs
+command lists through `rdp-process` and checks pixels against values
+derived by hand from [N64BREW] and against [AETHER64]'s tests/test_rdp.c
+(some measured on a console); each image is hashed into the golden file.
+`rdp_draw` evaluates it, `lower_rdp_draw` runs it lowered to C;
+`rdp_hle` and `lower_rdp_hle` do the same in a build with `:hle`.
