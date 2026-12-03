@@ -24,4 +24,14 @@
     ;; assembling (asm.lisp)
     #:usse-assemble #:usse-disassemble
     ;; GXP programs (gxp.lisp)
-    #:gxp #:make-gxp #:gxp-parse #:gxp-run))
+    #:gxp #:make-gxp #:gxp-parse #:gxp-run #:gxp-setup #:gxp-hash #:*gxp* #:gxp-at
+    #:gxp-addr #:gxp-valid #:gxp-fragment #:gxp-flags #:gxp-param-count #:gxp-params #:gxp-varyings
+    #:gxp-primary-regs #:gxp-secondary-regs #:gxp-temp-regs #:gxp-primary-count #:gxp-primary
+    #:gxp-secondary-count #:gxp-secondary #:gxp-default-uniforms #:gxp-literal-data #:gxp-literal-bytes
+    #:gxp-literal-count #:gxp-literals #:gxp-ubuf-count #:gxp-ubufs #:gxp-dep-count #:gxp-deps
+    #:gxp-container-count #:gxp-containers #:gxp-vo1 #:gxp-vo2 #:gxp-out-reg #:gxp-out-type #:gxp-in-count
+    #:gxp-inputs #:gxp-sa-base #:gxp-param #:gxp-param-name #:gxp-param-category #:gxp-param-type
+    #:gxp-param-components #:gxp-param-container #:gxp-param-semantic #:gxp-param-semantic-index
+    #:gxp-param-array-size #:gxp-param-resource #:gxp-container #:gxp-param-store-type #:gxp-sampler-cube
+    #:usse-tex-component-type #:usse-tex-components #:usse-gather #:usse-tex-format #:usse-query
+    #:usse-load #:usse-store #:usse-ops-begin #:usse-convert #:usse-to-float1 #:usse-to-int1 #:usse-write-mask))

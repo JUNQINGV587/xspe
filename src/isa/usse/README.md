@@ -19,12 +19,13 @@ of the SGX from Imagination is used. What no source gives is marked
 | `state.lisp` | `defisa usse`, the state: the banks temp, pa, sa, out (256 words each), fpi (the internal registers, 4 of 4 words), the predicates P0-P3, the index registers, the link register; `defregs`, `defexceptions` (`:illegal`, `:unsupported`), `defcontrol`, `defmem` |
 | `ops.lisp` | the operand model: bank decode, doubled registers, internal registers, the FPCONSTANT tables, swizzles, types, loads, stores, conversions, repeats |
 | `defusse.lisp` | `defusse`, the forms of a body (`usse-src`, `usse-srcc`, `usse-vec-write`, `usse-int-write`), the texture and derivative hooks |
-| `semf.lisp` | VMAD, VMAD2, V32NMAD and V16NMAD (an encoding for each ALU operation), VDP, VCOMP (one for each operation) |
+| `semf.lisp` | VMAD, VMAD2, V32NMAD and V16NMAD (an encoding for each ALU operation), VDP, VCOMP (one for each operation), VDUAL |
 | `semd.lisp` | VMOV, VPCK, LIMM, SMLSI, SMBO, PHAS, NOP, SPEC |
 | `semi.lisp` | VBW (one encoding for each operation), SOP2, SOP2M, SOP3, I16MAD, I32MAD, I32MAD2; I8MAD and I8MAD2 decode and are refused |
 | `semt.lisp` | VTST, VTSTMSK |
 | `semm.lisp` | VLDST (loads and stores of guest memory), SMP (reads, gathers, queries, cubes), KILL, DEPTHF, BR (and its call form) |
 | `exec.lisp` | the decoder, the executor, the guard predicate, `usse-step`, `usse-run` |
+| `gxp.lisp` | the GXP program in guest memory: `gxp-parse`, its tables, `gxp-setup`, `gxp-run`, `gxp-hash` |
 | `asm.lisp` | `usse-assemble`, `usse-disassemble`, the field helpers of the tests |
 
 ## The choice: committed Lisp, written from usse.decode

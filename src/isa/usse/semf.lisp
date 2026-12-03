@@ -178,3 +178,133 @@
 (defvcomp vcomp-rsq 1 "1 / sqrt(x)" (fmap (a) (fdiv :f32 :rne (one) (fsqrt :f32 :rne a)) (usse-srcc 2)))
 (defvcomp vcomp-log 2 "log2(x)" (fmap (a) (flog2 :f32 a) (usse-srcc 2)))
 (defvcomp vcomp-exp 3 "2^x, 1.0 for a NaN" (fmap (a) (if (fnan-p :f32 a) (one) (fexp2 :f32 a)) (usse-srcc 2)))
+
+;;; ---- VDUAL: two operations that share their register reads --------------------------------------------
+;;; ScarletNX's execute_VDUAL and its back end's dual_op1_layout,
+;;; dual_op2_layout, dual_source and dual_swizzle (usse_float_spirv.h, from
+;;; Vita3K's alu.cpp). Operation codes: 0 and 8 a * b + c, 1 a . b, 2 a . a,
+;;; 3 and 10 a * b, 4 and 9 a + b, 5 a, 6 RSQ, 7 RCP, 8 MAD, 11 FRC (a -
+;;; floor(b)), 12 EXP (1.0 for a NaN), 13 LOG; op1 into the unified store or
+;;; the internal register (prim_ustore), op2 into the other, both written
+;;; after both are computed. Slots: 0 the unified destination, 1 the
+;;; internal one, 2-4 op1's sources, 5-7 op2's.
+
+(defun dual-sources (code) (declare (type (unsigned-byte 4) code))
+  (case code ((0 8) 3) ((1 3 4 9 10 11) 2) (otherwise 1)))
+(defun dual-vector-load (code) (declare (type (unsigned-byte 4) code)) (<= code 5))
+(defun dual-vector-store (code) (declare (type (unsigned-byte 4) code)) (or (= code 0) (= code 3) (= code 4) (= code 5)))
+
+(defun dual-swizzle (s extended vec4)
+  "dual_swizzle: the vec3 and vec4 tables, standard and extended"
+  (declare (type (unsigned-byte 4) s) (type (unsigned-byte 1) extended vec4))
+  (cond ((and (= vec4 1) (= extended 0))
+         (case s (0 (swz 0 0 0 0)) (1 (swz 1 1 1 1)) (2 (swz 2 2 2 2)) (3 (swz 3 3 3 3)) (4 (swz 0 1 2 3))
+           (5 (swz 1 2 3 3)) (6 (swz 0 1 2 2)) (7 (swz 0 0 1 2)) (8 (swz 0 1 0 1)) (9 (swz 0 1 3 2))
+           (10 (swz 2 0 1 3)) (11 (swz 2 3 2 3)) (12 (swz 4 4 4 4)) (13 (swz 7 7 7 7)) (14 (swz 5 5 5 5))
+           (otherwise (swz 6 6 6 6))))
+        ((= vec4 1)
+         (case s (0 (swz 1 2 0 3)) (1 (swz 2 3 0 1)) (2 (swz 0 2 3 1)) (3 (swz 1 1 3 3)) (4 (swz 3 1 2 3))
+           (5 (swz 3 2 3 2)) (6 (swz 0 1 2 0)) (7 (swz 2 2 3 3)) (8 (swz 0 3 2 0)) (9 (swz 1 1 1 0))
+           (10 (swz 1 1 1 2)) (11 (swz 2 3 2 3)) (12 (swz 1 2 0 2)) (13 (swz 0 0 1 1)) (14 (swz 0 2 3 3))
+           (otherwise (swz 0 1 2 5))))
+        ((= extended 0)
+         (case s (0 (swz 0 0 0 0)) (1 (swz 1 1 1 0)) (2 (swz 2 2 2 0)) (3 (swz 3 3 3 0)) (4 (swz 0 1 2 0))
+           (5 (swz 1 2 3 0)) (6 (swz 0 0 1 0)) (7 (swz 0 1 0 0)) (8 (swz 1 1 0 0)) (9 (swz 1 1 2 0))
+           (10 (swz 2 0 1 0)) (11 (swz 0 2 1 0)) (12 (swz 4 4 4 0)) (13 (swz 7 7 7 0)) (14 (swz 5 5 5 0))
+           (otherwise (swz 6 6 6 0))))
+        (t (case s (0 (swz 0 1 1 0)) (1 (swz 1 0 1 0)) (2 (swz 0 0 2 0)) (3 (swz 1 0 0 0)) (4 (swz 0 1 4 0))
+             (5 (swz 0 5 4 0)) (6 (swz 0 2 1 0)) (7 (swz 1 2 0 0)) (8 (swz 2 1 0 0)) (9 (swz 2 2 1 0))
+             (10 (swz 0 1 5 0)) (otherwise (swz 8 8 8 8))))))
+
+;; the source layouts: 0-2 the internal registers 0-2, 3 the unified store, 4 none; three a byte each
+(defun dual-op1-layout (count config)
+  "-> the three sources of op1 (a byte each, the first lowest), #x040404 for none"
+  (declare (type (unsigned-byte 2) count config))
+  (case count
+    (1 (case config (0 #x040403) (1 #x040400) (2 #x040401) (otherwise #x040402)))
+    (2 (case config (0 #x040103) (1 #x040300) (2 #x040100) (otherwise #x040404)))
+    (3 (case config (0 #x020103) (1 #x020300) (2 #x030100) (otherwise #x020100)))
+    (otherwise #x040404)))
+
+(defun dual-op2-layout (first count config)
+  (declare (type (unsigned-byte 2) first count config))
+  (cond ((= first 1)
+         (case count
+           (1 (if (= config 0) #x040400 #x040403))
+           (2 (case config (0 #x040100) (1 #x040103) (2 #x040300) (otherwise #x040301)))
+           (otherwise (case config (0 #x020100) (1 #x020103) (2 #x020300) (otherwise #x010300)))))
+        ((= first 2)
+         (cond ((and (= count 1) (< config 3)) (case config (0 #x040400) (1 #x040401) (otherwise #x040403)))
+               ((and (= count 2) (< config 3)) (case config (0 #x040200) (1 #x040201) (otherwise #x040302)))
+               (t #x040404)))
+        ((and (= first 3) (= count 1)) (case config (0 #x040400) (1 #x040401) (2 #x040402) (otherwise #x040403)))
+        (t #x040404)))
+
+(defun dual-source (o insn k id first type vector)
+  "slot K := the VDUAL source ID (dual_source)"
+  (declare (type usse-ops o) (type (unsigned-byte 64) insn) (type (unsigned-byte 4) k) (type (unsigned-byte 8) id type)
+           (type (unsigned-byte 2) first) (type (unsigned-byte 1) vector))
+  (let ((cct (bit1 59)))
+    (case id
+      (3 (usse-src12 o k (fld 0 7) (fld 30 2) 0 vector (if (= vector 1) 8 7))
+         (set-swz o k (dual-swizzle (fld 48 4) (if (and (< first 2) (= (bit1 15) 1)) 1 0) cct))
+         (when (and (< first 2) (= (bit1 14) 1)) (add-flags o k +f-abs+))
+         (when (= (bit1 47) 1) (add-flags o k +f-neg+)))
+      (0 (usse-slot o k (fld 10 2) +b-internal+) (set-swz o k (dual-swizzle (fld 38 4) 0 cct)))
+      (1 (usse-slot o k (fld 12 2) +b-internal+) (set-swz o k (dual-swizzle (fld 34 4) (bit1 52) cct))
+         (when (= (bit1 58) 1) (add-flags o k +f-neg+)))
+      (otherwise (usse-slot o k (if (>= first 2) (logior (ash (bit1 15) 1) (bit1 14)) 2) +b-internal+)))
+    (set-type o k type))
+  nil)
+
+(defun dual-mask (bank vector cct f16)
+  (declare (type (unsigned-byte 8) bank) (type (unsigned-byte 1) cct f16))
+  (cond ((= bank +b-internal+) (if (= cct 1) 15 7)) (vector (if (= f16 1) 15 3)) (t (if (= f16 1) 3 1))))
+
+(defun dual-alu (cpu code base count wmask cct)
+  "VDUAL operation CODE of the sources in slots BASE.. -> a vec4"
+  (declare (type usse cpu) (type (unsigned-byte 4) code base count wmask) (type (unsigned-byte 1) cct))
+  (let* ((dot (or (= code 1) (= code 2)))
+         (smask (if (dual-vector-load code) (if dot (if (= cct 1) 15 7) wmask) 1))
+         (a (usse-load cpu base smask 0))
+         (b (if (> count 1) (usse-load cpu (+ base 1) smask 0) 0))
+         (c (if (> count 2) (usse-load cpu (+ base 2) smask 0) 0)))
+    (case code
+      (1 (vec4-splat (vec4-dot (if (= cct 1) 4 3) a b)))
+      (2 (vec4-splat (vec4-dot (if (= cct 1) 4 3) a a)))
+      (5 a)
+      ((0 8) (fmap (x y z) (fadd :f32 :rne (fmul :f32 :rne x y) z) a b c))
+      ((3 10) (fmap (x y) (fmul :f32 :rne x y) a b))
+      ((4 9) (fmap (x y) (fadd :f32 :rne x y) a b))
+      (11 (fmap (x y) (fsub :f32 :rne x (fround-int :f32 :rdn y)) a b))
+      (6 (vec4-splat (fdiv :f32 :rne (one) (fsqrt :f32 :rne (lane 32 a 0)))))
+      (7 (vec4-splat (fdiv :f32 :rne (one) (lane 32 a 0))))
+      (12 (vec4-splat (let ((e (fexp2 :f32 (lane 32 a 0)))) (if (fnan-p :f32 e) (one) e))))
+      (otherwise (vec4-splat (flog2 :f32 (lane 32 a 0)))))))
+
+(defusse vdual "0010 comp-count-type:1 gpi1-neg:1 sv-pred:2 skipinv:1 op1-ext:1 type-f16:1 gpi1-swiz-ext:1 unified-store-swiz:4 unified-store-neg:1 op1:3 op2-ext:1 prim-ustore:1 gpi0-swiz:4 gpi1-swiz:4 prim-dest-bank:2 unified-store-slot-bank:2 prim-dest-num-gpi:2 prim-dest-num:7 op2:3 src-config:2 gpi2-slot-num-bit-1:1 gpi2-slot-num-bit-0:1 gpi1-slot-num:2 gpi0-slot-num:2 write-mask-non-gpi:3 unified-store-slot-num:7"
+  (:doc "two operations on shared sources, one into the unified store, one into an internal register")
+  (let* ((o (usse-ops cpu)) (cct comp-count-type) (ustore (= prim-ustore 1))
+         (c1 (+ (if (and (= cct 0) (= op1-ext 1)) 8 0) op1)) (c2 (+ (* 8 op2-ext) op2))
+         (type (if (= type-f16 1) +t-f16+ +t-f32+)))
+    (if (or (>= c1 14) (= c2 0) (>= c2 14))
+        (usse-unsupported cpu +why-encoding+)
+        (let* ((n1 (dual-sources c1)) (n2 (dual-sources c2))
+               (l1 (dual-op1-layout n1 src-config)) (l2 (dual-op2-layout n1 n2 src-config))
+               (uvec (if ustore (dual-vector-store c1) (dual-vector-store c2))))
+          (usse-internal o 1 prim-dest-num-gpi 0 type)
+          (usse-dest o 0 prim-dest-num prim-dest-bank 0 (if uvec 1 0) (if uvec 8 7))
+          (set-type o 0 type)
+          (if (or (= (ldb (byte 8 0) l1) 4) (= (ldb (byte 8 0) l2) 4)
+                  (and (> n1 1) (= (ldb (byte 8 8) l1) 4)) (and (> n1 2) (= (ldb (byte 8 16) l1) 4))
+                  (and (> n2 1) (= (ldb (byte 8 8) l2) 4)) (and (> n2 2) (= (ldb (byte 8 16) l2) 4)))
+              (usse-unsupported cpu +why-encoding+)
+              (let* ((fixed (+ write-mask-non-gpi (if (and (= cct 1) (= op1-ext 1)) 8 0)))
+                     (m1 (if ustore (dual-mask (aref (uo-bank o) 0) (dual-vector-store c1) cct type-f16) fixed))
+                     (m2 (if ustore fixed (dual-mask (aref (uo-bank o) 0) (dual-vector-store c2) cct type-f16))))
+                (dotimes (i n1) (dual-source o insn (+ 2 i) (ldb (byte 8 (* 8 i)) l1) n1 type (if (dual-vector-load c1) 1 0)))
+                (dotimes (i n2) (dual-source o insn (+ 5 i) (ldb (byte 8 (* 8 i)) l2) n1 type (if (dual-vector-load c2) 1 0)))
+                (let ((r1 (dual-alu cpu c1 2 n1 m1 cct)) (r2 (dual-alu cpu c2 5 n2 m2 cct)))
+                  (when (= (usse-exc cpu) 0)
+                    (usse-store cpu (if ustore 0 1) r1 m1 0 1)
+                    (usse-store cpu (if ustore 1 0) r2 m2 0 1)))))))))

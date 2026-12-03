@@ -142,6 +142,17 @@
           :reset nil)
 (check "vdp: 1 + 1 + 6 into y" (temps 0 2) '(0.0 8.0))
 
+;; VDUAL: op1 GPI0 + GPI1 (vec4) into the unified store (temp, x y: an F32 vector store takes two), op2 the
+;; reciprocal of the unified source pa0's x into GPI2 (the fixed mask 7 + 8)
+(usse-reset *cpu* 0) (pa-floats 4)
+(set-floats (usse-fpi *cpu*) 0 1 2 3 4 10 20 30 40)
+(run-prog (list (usse-assemble 'vdual :comp-count-type 1 :op1 4 :op1-ext 1 :op2 7 :prim-ustore 1 :src-config 2
+                               :gpi0-slot-num 0 :gpi0-swiz 4 :gpi1-slot-num 1 :gpi1-swiz 4 :unified-store-slot-bank 2
+                               :unified-store-swiz 4 :prim-dest-num-gpi 2 :write-mask-non-gpi 7))
+          :reset nil)
+(check "vdual add | rcp" (list (temps 0 3) (bank-floats (usse-fpi *cpu*) 8 4))
+       '((11.0 22.0 0.0) (0.25 0.25 0.25 0.25)))
+
 ;;; ---- moves ------------------------------------------------------------------------------------------
 
 (run-prog (list (apply #'usse-assemble 'limm :dest-n 5 (limm-fields #xDEADBEEF))))
