@@ -2,8 +2,12 @@
 # The recompiler for the CPU host (x86-64): the guest-neutral core, with
 # the pair glue of the build's guest (<guest>x86m.lisp, its register map,
 # before the emitter; <guest>x86.lisp, its emitters and run loops, last).
+# (none in a build whose guests run in their interpreters only, XSPE_MACHINE_INTERP)
 set(xspe_rec_pairs)
 foreach(guest ${XSPE_GUESTS})
+    if(XSPE_MACHINE_INTERP)
+        break()
+    endif()
     if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/${guest}${XSPE_HOST}.lisp)
         list(APPEND xspe_rec_pairs ${guest}${XSPE_HOST})
     endif()

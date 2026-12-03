@@ -17,6 +17,11 @@
 ;;;;               guest instruction, taken in this order (the caller-saved
 ;;;;               first: a block saves rbx and rbp only when it needs that
 ;;;;               many); rax and rdi are also the call sequence's
+;;;;   :gpr-bits   (not a role) the width of a guest GPR in its state struct,
+;;;;               64 when absent; a narrower one is loaded zero-extended
+;;;;   :pc-bits    (not a role) the width of its pc and npc, 64 when absent
+;;;;   :slot-shift (not a role) the block table hashes the block's key from
+;;;;               this bit (the instructions' alignment; 2 when absent: words)
 
 (in-package :rec)
 
@@ -40,6 +45,17 @@
   (defun regmap (role)
     (or (cdr (assoc role *rec-regmap*)) (error "no register has role ~S" role)))
 
+  (defun regmap-value (key default)
+    "the guest's value KEY of the map (:gpr-bits: the width of its GPRs in
+     its state, :pc-bits: of its pc and npc), DEFAULT when it gives none"
+    (let ((e (assoc key *rec-regmap*))) (if e (second e) default)))
+
+  (defvar *rec-statics* nil
+    "the guest's static values besides its fields and PC, which its plans
+     and guards name, as ((symbol form) ...): FORM, a run-time global the
+     translator sets, gives the value when an instruction is translated
+     (AArch32's ITSTATE)")
+
   (defun regmap-numbers (role) (mapcar #'host-reg-number (regmap role)))
 
   ;; the map's invariants: the GPR roles do not overlap, RSP has none, the
@@ -60,6 +76,19 @@
 (defmacro rec-reg (role &optional (i 0))
   "the number of the I-th register of ROLE (a constant)"
   (nth i (regmap-numbers role)))
+
+(defmacro rec-gpr-bits ()
+  "the width of a guest GPR in its state (a constant)"
+  (regmap-value :gpr-bits 64))
+
+(defmacro rec-slot-shift ()
+  "the block table hashes a block's key from this bit on (the alignment of
+   an instruction; 2 when the map gives none)"
+  (regmap-value :slot-shift 2))
+
+(defmacro rec-pc-bits ()
+  "the width of the guest's pc and npc in its state (a constant)"
+  (regmap-value :pc-bits 64))
 
 (defmacro define-regmap (table)
   "install TABLE as the register map, check it, make its run-time tables"

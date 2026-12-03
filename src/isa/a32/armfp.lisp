@@ -22,7 +22,9 @@
 ;;;;  * the IEEE flags of a primitive are FPSCR's cumulative ones as they are:
 ;;;;    IOC DZC OFC UFC IXC at bits 0-4 are `fflags`' invalid, divide by zero,
 ;;;;    overflow, underflow, inexact. Neither model traps, so a flag is only
-;;;;    set (FP-RAISE).
+;;;;    set (FP-RAISE); an hle build sets none (a build constant: no game
+;;;;    reads them, docs/design.md "HLE and LLE"), and computes a primitive's
+;;;;    flags only for C.FZ's test of a tiny result.
 ;;;;
 ;;;; Each function takes the state (for the flags) and C, the FPSCR value it
 ;;;; runs under: the FPSCR for the VFP, the "standard FPSCR value" for
@@ -35,8 +37,11 @@
 
 (in-package :isa.a32)
 
-;; the FPSCR's cumulative flags: set those of mask X (the `fflags` mask, IDC 128)
-(defmacro fp-raise (x) `(set-reg fpscr (logior (reg fpscr) ,x)))
+;; the FPSCR's cumulative flags: set those of mask X (the `fflags` mask, IDC
+;; 128). An hle build leaves them out (docs/design.md, "HLE and LLE": float
+;; flags no game reads): X is not computed, and the flags stay as they are
+(defmacro fp-raise (x)
+  (if (build-has :hle) nil `(set-reg fpscr (logior (reg fpscr) ,x))))
 
 ;; StandardFPSCRValue(): AHP from the FPSCR, DN and FZ set, RMode 00
 (defmacro fp-std () `(logior (logand (reg fpscr) #x04000000) #x03000000))
@@ -107,10 +112,16 @@
 ;; subnormal) to a zero of its sign, UFC alone
 (defmacro fp-out (fmt c r fl)
   (let ((v (gensym "R")) (f (gensym "FL")))
-    `(let ((,v ,r) (,f ,fl))
-       (if (and (fz-p ,c) (or (fsubnormal-p ,fmt ,v) (/= (logand ,f 8) 0)))
-           (progn (fp-raise 8) (logand ,v ,(ash 1 (reduce #'+ (float-format fmt)))))
-           (progn (fp-raise ,f) ,v)))))
+    (if (build-has :hle)
+        ;; no cumulative flags: FL only for C.FZ's test of a tiny result
+        `(let ((,v ,r))
+           (if (and (fz-p ,c) (or (fsubnormal-p ,fmt ,v) (/= (logand ,fl 8) 0)))
+               (logand ,v ,(ash 1 (reduce #'+ (float-format fmt))))
+               ,v))
+        `(let ((,v ,r) (,f ,fl))
+           (if (and (fz-p ,c) (or (fsubnormal-p ,fmt ,v) (/= (logand ,f 8) 0)))
+               (progn (fp-raise 8) (logand ,v ,(ash 1 (reduce #'+ (float-format fmt)))))
+               (progn (fp-raise ,f) ,v))))))
 
 ;; a binary operation OP (fadd fsub fmul fdiv) of A and B under C
 (defmacro fp-op2 (op fmt c a b)

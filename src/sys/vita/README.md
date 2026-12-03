@@ -4,7 +4,10 @@
 `XSPE_MACHINE=vita`. Packages `SYS.VITA` (the machine, and its HLE in its
 own area) and `SYS.VITA.MAIN` (the binary's entry). The Vita's CPU is a
 Cortex-A9 running A32, T32 and T16: the guest `a32` (src/isa/a32),
-interpreted (`XSPE_MACHINE_INTERP`). The machine is a behaviour model of the
+interpreted (`XSPE_MACHINE_INTERP`, the default). A build with
+`-DXSPE_MACHINE_INTERP=OFF` recompiles it to x86-64 instead (the pair
+`a32x86`, docs/rec.md "AArch32"): not complete yet, "Open items" below.
+The machine is a behaviour model of the
 console: its memory map, its loader of SELF and SCE ELF modules, the start of
 a process, the display; the system's software (the kernel, the libraries a
 game imports by NID) is high-level emulated in `hle/`, a detachable area
@@ -26,7 +29,7 @@ of the system's functions, their names and arguments, is generated from its
 | `loader/module.lisp` | a module placed (ET_SCE_EXEC at its addresses, ET_SCE_RELEXEC at an origin), relocated, its module info, its exports |
 | `loader/link.lisp` | the imports bound: a loaded module's export first (LLE), else the HLE (`hle-resolve`), else an unknown thunk; import stubs filled with MOVW, MOVT, BX R12; variable imports relocated |
 | `loader/boot.lisp` | a game: the update over the game (app0:), the title ID (param.sfo), the eboot and `sce_module/`'s libc, libfios2, libult and libsmart, linked, the summary |
-| `cpu.lisp` | the run loop: the A32 interpreter, the thunks (the kit's own, the HLE's, unknown imports), guest calls, the start chain (each module_start on the main thread, then the program's), the HLE's hooks |
+| `cpu.lisp` | the run loop: the CPU's steps (`cpu-steps`: the interpreter, or a recompiled block, src/rec/a32x86.lisp), the thunks (the kit's own, the HLE's, unknown imports), guest calls, the start chain (each module_start on the main thread, then the program's), the HLE's hooks |
 | `gpu.lisp` | the GPU in the machine (its state is src/isa/gxm's): its time (a scene done 50 us plus 2 us a draw after the previous), the values it writes when that time comes (a scene's notifications), its events derived and drawn (src/isel/gxmvk.lisp) |
 | `display.lisp` | the frame buffer, vblanks on the guest's clock, a frame shown through the presenter: the GPU's image of it when the GPU drew it; `--frame-hashes` |
 | `main.lisp` | the binary: a game's folder and its update, the run interface's hooks |
@@ -110,6 +113,21 @@ not known yet.
 
 ## Open items
 
+- The recompiler (`-DXSPE_MACHINE_INTERP=OFF`, the pair `a32x86`) is not
+  complete, so the default build interprets. What is known:
+  - mov-r-a1's plans (MOV, register, with a shift) are wrong: they agree on
+    0 of 8 samples, and the prover refutes two coverings (a ROR of an
+    immediate count). The cover's choice between the shift types is the
+    suspect; not found yet.
+  - The check of ldr-l-t1's plans on samples (`tests/isel/a32.lisp`) stops
+    in ctil with "unbound variable: CPU"; `isel_a32` is disabled until it
+    runs, and it has no golden file.
+  - Five coverings (add-i-t3, cmp-i-t2, mov-i-t2) are not proved: the
+    prover does not know the test EQL.
+  - A recompiled run of a game (`vita_game_gxm`) is not the interpreter's
+    run: 0 draws and 1 frame shown, where the interpreter makes 547 draws
+    and shows 122 frames. The hash of the state (`--state-hash`) is the
+    check of a fix: the two builds must give the same hash.
 - An MP4 demuxer (ScarletNX's is FFmpeg's, `src/vita/hle/mp4.c`): with it,
   the movies play through the media layer's H.264 and AAC decoders, and
   `hle/movie.lisp` gives their streams and units instead of an empty movie.

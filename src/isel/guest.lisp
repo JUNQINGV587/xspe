@@ -32,7 +32,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(guest-register-fields guest-flag-field-p guest-assumptions guest-variant-assumptions
             guest-writes guest-guards field-position merge-field-writes guest-uwidth-leaf
-            guest-scratch-registers lane-write lane-map))
+            guest-scratch-registers static-uwidth-leaf static-unchanged lane-write lane-map))
 
   (defun asm-operand-names (insn)
     "the names of the fields INSN's assembler form takes as operands"
@@ -184,6 +184,50 @@
         (cond ((and (consp x) (eq (car x) :reg)) (and (integerp w) w))
               ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
               (t nil)))))
+
+  ;; a place a pair's front has no target for may still be written only
+  ;; under static conditions (an exception for an unknown SPR, PowerPC's
+  ;; mtspr): the instruction is native where it keeps its value
+  (defun static-unchanged (old v)
+    "a static test under which V, a place's new value, is its OLD value (t:
+     always), or nil when there is none"
+    (cond ((equal v old) t)
+          ((and (consp v) (eq (car v) 'if) (= (length v) 4) (static-p (second v)))
+           (let ((a (static-unchanged old (third v))) (b (static-unchanged old (fourth v))))
+             (cond ((and (eq a t) (eq b t)) t)
+                   ((and (null a) (null b)) nil)
+                   ((null a) (if (eq b t) `(not ,(second v)) `(and (not ,(second v)) ,b)))
+                   ((null b) (if (eq a t) (second v) `(and ,(second v) ,a)))
+                   (t `(if ,(second v) ,a ,b)))))
+          (t nil)))
+
+  ;; the width of a leaf of a CPU pair's expressions (the cover's
+  ;; *UWIDTH-LEAF*), the same for every guest: a register its width, a state
+  ;; slot its own, a field its own, and a static value the bits of its range
+  (defun static-uwidth-leaf (x slots reg-width)
+    "the width of leaf X: a GPR or a register held in the state (:reg, :fpr)
+     REG-WIDTH, a slot of SLOTS ((name . width) ...) its width, a field its
+     width (*FIELD-WIDTHS*), a static value, a shift of one by a static
+     count or a field put in at a static place the bits of its range; else
+     nil"
+    (cond ((and (consp x) (member (car x) '(:reg :fpr))) reg-width)
+          ((and (consp x) (eq (car x) :slot)) (cdr (assoc (second x) slots)))
+          ((symbolp x) (cdr (assoc x *field-widths*)))
+          ((and (consp x) (static-p x))
+           (multiple-value-bind (lo hi) (const-range x)
+             (and lo (>= lo 0) (max 1 (integer-length hi)))))
+          ;; a shift by a static count
+          ((and (consp x) (eq (car x) 'ash) (static-p (third x)) (not (integerp (third x))))
+           (let ((w (uwidth (second x))))
+             (multiple-value-bind (lo hi) (const-range (third x))
+               (and w lo (max 1 (+ w hi))))))
+          ;; a field put in at a static place
+          ((and (consp x) (eq (car x) 'dpb) (consp (third x)) (eq (car (third x)) 'byte)
+                (integerp (second (third x))) (static-p (third (third x))))
+           (let ((w (uwidth (fourth x))))
+             (multiple-value-bind (lo hi) (const-range (third (third x)))
+               (and w lo (>= lo 0) (max w (+ (second (third x)) hi))))))
+          (t nil)))
 
   ;; ---- lane maps ---------------------------------------------------------------------
 

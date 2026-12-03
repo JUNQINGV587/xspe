@@ -98,6 +98,20 @@
   (+ (slot-offset ppu fpr) (* 8 f)))
 
 (defun rec-pc-off () (slot-offset ppu pc))
+
+;; the translator's hooks (block.lisp): every instruction is a word, the
+;; PPU has one mode, no static state
+(defun rec-insn-bytes (insn) (declare (type u32 insn) (ignore insn)) 4)
+(defun rec-block-begin (key) (declare (type u64 key) (ignore key)) nil)
+(defun rec-insn-done (insn fallback) (declare (type u32 insn) (type u8 fallback) (ignore insn fallback)) nil)
+(defun rec-block-end-sync () nil)
+(defun rec-count-one (insn) (declare (type u32 insn)) (rec-native insn nil))
+(defun rec-emit-one (at i insn)
+  "INSN at AT, the block's I-th: native, or through the interpreter -> true when native"
+  (declare (type u64 at) (type u32 i insn))
+  (if (rec-native insn t)
+      t
+      (progn (rec-emit-fallback at i insn) nil)))
 (defun rec-npc-off () (slot-offset ppu npc))
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (ppu-pc cpu); true when the block must be left (an exception,

@@ -139,7 +139,7 @@ run-time dispatch on it.
 | Switch | Variable | Set by | What it does |
 |---|---|---|---|
 | `hle` | `XSPE_HLE` | the mode (hle on, lle off) | the machine's HLE areas (`XSPE_MACHINE_HLE_AREAS`) are in the build |
-| `interp` | `XSPE_MACHINE_INTERP` | the machine (PS1, PS2, PS4, Switch, Vita) | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed |
+| `interp` | `XSPE_MACHINE_INTERP` | the machine (PS1, PS2, PS4, Switch, Vita); the user's `-DXSPE_MACHINE_INTERP=OFF` builds the Vita's recompiler, not complete yet (`src/sys/vita/README.md`) | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed, and none is loaded |
 | `mips-bus` | `XSPE_MIPS_BUS` | the machine (PS1, PS2) | the MIPS models' loads, stores and fetches go through the machine's memory map (`src/isa/mips/bus.lisp`) |
 | `threads-host` | `XSPE_THREADS_HOST` | `XSPE_THREADS` (`sched`, the default, or `host`) | the guest threads of the thread machinery (`src/sched`) run on host threads in parallel, one machine lock for the HLE; off, the deterministic scheduler runs them in turn on one host thread. The build model's `:threads` is `XSPE_THREADS` |
 | `a64-cas` | `XSPE_A64_CAS` | `XSPE_THREADS=host` | A64's store-exclusives (STXR, STXP and their ordered forms) are host compare-and-swaps on the wide space (`src/isa/a64/ldst.lisp`, core's `cas-mem`), in the stripe of their line (`line-locked`), so that guest threads on host threads keep their atomics |

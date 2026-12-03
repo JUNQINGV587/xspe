@@ -59,6 +59,33 @@ elseif(NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
         endif()
         list(INSERT kit_lisp ${at} ${kit_plans})
     endif()
+    # the AArch32 -> x86-64 plans, the same way, searched in parts at once
+    # (src/isel/a32x86.lisp, DUMP-A32-X86-TILINGS's SHARD)
+    if("a32x86" IN_LIST xspe_isel_host_pairs)
+        set(a32_shards 3)
+        set(a32_plans)
+        set(a32_plans_in ${XSPE_CORE} ${XSPE_A32} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+            ${PROJECT_SOURCE_DIR}/src/isel/a32x86.lisp)
+        math(EXPR a32_last "${a32_shards} - 1")
+        foreach(k RANGE ${a32_last})
+            set(out ${XSPE_GEN_DIR}/a32x86pl${k}.lisp)
+            set(script ${XSPE_GEN_DIR}/a32x86pl${k}.in.lisp)
+            file(WRITE ${script} "(in-package :isel)\n(dump-a32-x86-tilings ${k} ${a32_shards})\n")
+            add_custom_command(OUTPUT ${out}
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${a32_plans_in}"
+                    -DSCRIPT=${script} -DOUT=${out} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                DEPENDS ctil ${a32_plans_in} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                    ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+                COMMENT "isel: the AArch32 -> x86-64 plans, part ${k}"
+                VERBATIM)
+            list(APPEND a32_plans ${out})
+        endforeach()
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/rec/package.lisp at)
+        if(at LESS 0)
+            message(FATAL_ERROR "kit.cmake: no src/rec/package.lisp in XSPE_LISP")
+        endif()
+        list(INSERT kit_lisp ${at} ${a32_plans})
+    endif()
     add_custom_command(OUTPUT ${kit_c}
         COMMAND $<TARGET_FILE:ctil> --emit ${kit_c} -R unix,vulkan --prefix ${XSPE_PREFIX} ${kit_lisp} ${XSPE_MAIN}
         DEPENDS ctil vk_limits ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp

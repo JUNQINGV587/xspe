@@ -104,3 +104,12 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_ussespv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# AArch32 -> x86-64 (src/isel/a32x86.lisp): the plans of the instructions
+# a32names.lisp lists, checked on samples, the conditions' plans, and each
+# covering proved by SAT (a32x86p.lisp); on the Vita's model, a9, whatever the
+# build's XSPE_A32_MODEL
+list(TRANSFORM XSPE_A32 REPLACE "/model/${XSPE_A32_MODEL}\\.lisp$" "/model/a9.lisp" OUTPUT_VARIABLE isel_a32_a9)
+set(isel_a32x86_lisp ${XSPE_CORE} ${isel_a32_a9} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A32X86}
+    ${CMAKE_CURRENT_LIST_DIR}/a32names.lisp)
+xspe_eval_test(isel_a32 ${isel_a32x86_lisp} ${CMAKE_CURRENT_LIST_DIR}/a32.lisp)
+xspe_eval_test(isel_prove_a32 ${isel_a32x86_lisp} ${CMAKE_CURRENT_LIST_DIR}/provea32.lisp)

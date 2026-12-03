@@ -65,7 +65,8 @@
       ((:gpr :reg) (state-width isa (core::rf-name (gpr-file isa))))
       (:rf (state-width isa (second target)))
       (:fpr (state-width isa :fpr))
-      (:slot (third target))))
+      (:slot (third target))
+      (:field (fourth target))))
 
   (defun host-plan-expr (plan host &rest keys)
     "PLAN-EXPR of PLAN with HOST's (a table) tiles, a search's included, and
@@ -182,7 +183,8 @@
   (defparameter *verify-base* #x100000
     "where a register an access's address reads points, in VERIFY-PLANS's samples")
 
-  (defun verify-plans (insn plans samples &key guards assume traps host (image #'identity) slots files)
+  (defun verify-plans (insn plans samples &key guards assume traps host (image #'identity) slots files
+                                                statics slot-value bytes registers)
     "-> how many of SAMPLES random runs (header) of guest instruction INSN
      its PLANS ((target . plan) ..., of HOST's tiles: a host table) do alike,
      and how many the plans applied to (a static choice may leave the
@@ -190,17 +192,24 @@
      GUARDS: the field tests the plans hold under; TRAPS: the plans' trap
      conditions (each 1 when the guest raises); IMAGE: a guest register's
      value as the host holds it; SLOTS ((name . width) ...) and FILES
-     (names): the other state the plans read or write"
+     (names): the other state the plans read or write; STATICS ((name .
+     value) ...): values the plans and the guards hold besides the fields
+     (a guest's static state, AArch32's ITSTATE); SLOT-VALUE (name value)
+     -> the sampled value of slot NAME made to agree with them; BYTES: the
+     instruction's length, for an ISA of variable length; REGISTERS: the
+     GPRs sampled (1 to REGISTERS), for an ISA whose register fields are
+     not all fields of its instructions (read through a variable)"
     (let* ((isa (insn-isa insn))
            (gpr (gpr-file isa)) (gname (core::rf-name gpr)) (gw (state-width isa gname))
-           (nregs (1+ (length (register-field-names isa))))
+           (nregs (or registers (1+ (length (register-field-names isa)))))
            (zero (core::rf-zero gpr))
            (control (find-control isa))
-           ;; a sample's pc: a multiple of the instruction size (of 2 bytes, the
-           ;; smallest unit, for a variable-length ISA: the 680x0's)
-           (bytes (let ((b (getf control :insn-bytes))) (if (integerp b) b 2)))
+           ;; a sample's pc: a multiple of the instruction size: an explicit
+           ;; BYTES, else the control's, else 2 bytes (the smallest unit, for a
+           ;; variable-length ISA: the 680x0's)
+           (bytes (or bytes (let ((b (getf control :insn-bytes))) (if (integerp b) b 2))))
            (fields (mapcar #'first (insn-fields insn)))
-           (args (cons 'pc fields))
+           (args (append (cons 'pc fields) (mapcar #'car statics)))
            (plan-fns (mapcar (lambda (w)
                                (state-function (host-plan-expr (cdr w) host
                                                                :uncovered '(throw 'uncovered :none) :traps t)
@@ -230,10 +239,10 @@
                                              (insn-fields insn))))
                        (let ((vs (draw)))
                          (dotimes (i 256 vs)
-                           (when (apply guard-fn nil 0 vs) (return vs))
+                           (when (apply guard-fn nil 0 (append vs (mapcar (function cdr) statics))) (return vs))
                            (setq vs (draw))))))
                  (pc (+ #x10000 (* bytes (rnd 16))))
-                 (vals (cons pc fv))
+                 (vals (append (cons pc fv) (mapcar #'cdr statics)))
                  (field-reg (lambda (f) (nth (position f fields) fv)))
                  (regs (loop for r from 1 to nregs collect (cons r (rnd gw))))
                  (addr-regs (remove 0 (mapcar field-reg address-fields)))
@@ -251,7 +260,9 @@
                              (mapcar (lambda (r) (if (= (car r) (second src)) (cons (car r) v) r)) regs))
                            regs))
                  (regs (if zero (cons (cons zero 0) regs) (cons (cons 0 (rnd gw)) regs)))
-                 (sl (mapcar (lambda (x) (cons (car x) (if (string= (symbol-name (car x)) "NPC") (+ pc bytes) (rnd (cdr x)))))
+                 (sl (mapcar (lambda (x)
+                               (let ((v (if (string= (symbol-name (car x)) "NPC") (+ pc bytes) (rnd (cdr x)))))
+                                 (cons (car x) (if slot-value (funcall slot-value (car x) v) v))))
                              slots))
                  (fl (loop for name in files
                            append (let ((w (state-width isa name)))
@@ -312,13 +323,21 @@
                                               (when (or (eq (apply fn host-view vals) :none) *host-trapped*
                                                         (not (equal (span-bytes) want)))
                                                 (setq good nil)))
-                                            (push (cons (target-key isa target fields fv)
-                                                        (ldb (byte (if (member (car target) '(:gpr :reg))
-                                                                       64
-                                                                       (target-width isa target))
-                                                                   0)
-                                                             v))
-                                                  expect)))
+                                            (if (eq (car target) :field)
+                                                ;; a field of a slot: put in the slot's expected value
+                                                (let* ((k (cons (symbol-name (second target)) 0))
+                                                       (e (or (assoc k expect :test #'equal)
+                                                              (let ((e (cons k (cdr (assoc k state :test #'equal)))))
+                                                                (push e expect)
+                                                                e))))
+                                                  (setf (cdr e) (dpb v (byte (fourth target) (third target)) (cdr e))))
+                                                (push (cons (target-key isa target fields fv)
+                                                            (ldb (byte (if (member (car target) '(:gpr :reg))
+                                                                           64
+                                                                           (target-width isa target))
+                                                                       0)
+                                                                 v))
+                                                      expect))))
                                (dolist (e expect)
                                  (unless (assoc (car e) state :test #'equal)
                                    (error "~A writes ~A ~D, which the samples do not hold (VERIFY-PLANS's SLOTS, FILES)"

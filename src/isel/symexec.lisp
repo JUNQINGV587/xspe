@@ -46,12 +46,22 @@
           ((eq (car x) 'quote) nil)
           (t (some #'free-symbols-p (cdr x)))))
 
+  (defun core-macro-p (f)
+    "is F a macro of the core vocabulary with no effect (BIT-AT, BIT-FIELD,
+     B2I ...), whose value on constants is a constant?"
+    (and (symbolp f) (macro-function f) (symbol-package f)
+         (string= (package-name (symbol-package f)) "CORE")
+         (not (member (symbol-name f) *effectful-vocabulary* :test #'string=))))
+
   (defun plain-calls-p (x)
-    "is X built only of calls to ordinary functions, numbers and quoted data?"
+    "is X built only of calls to ordinary functions (or the core
+     vocabulary's pure macros: a field's bit of a constant is one), numbers
+     and quoted data?"
     (cond ((atom x) t)
           ((eq (car x) 'quote) t)
           (t (and (symbolp (car x)) (not (keywordp (car x))) (fboundp (car x))
-                  (not (macro-function (car x))) (not (special-operator-p (car x)))
+                  (or (not (macro-function (car x))) (core-macro-p (car x)))
+                  (not (special-operator-p (car x)))
                   (every #'plain-calls-p (cdr x))))))
 
   (defun fold-test (test)
@@ -60,6 +70,12 @@
       (if (or (free-symbols-p x) (not (consp x)) (not (plain-calls-p x)))
           (cond ((null x) :false) ((eq x t) :true) ((integerp x) :true) (t :unknown))
           (if (eval x) :true :false))))
+
+  (defun state-name-arg-p (form k)
+    "is the K-th argument of FORM a name: the file of (:rf F n) or (:flag F
+     f [i]), the field of the latter (docs/norm.md: names, not values)"
+    (or (and (eq (car form) :rf) (= k 0))
+        (and (eq (car form) :flag) (< k 2))))
 
   (defun snapshot (env) (mapcar (lambda (b) (cons (car b) (car (cdr b)))) env))
   (defun restore (env snap) (loop for b in env for s in snap do (setf (car (cdr b)) (cdr s))))
@@ -127,15 +143,12 @@
                do (multiple-value-setq (v w) (sx e env w))
                   (let ((where (cond ((and (consp place) (eq (car place) :reg))
                                       (list :reg (sx (second place) env w)))
-                                     ;; a flags field: its register and field are names, not
-                                     ;; variables (a body's variable may be called V too)
-                                     ((and (consp place) (eq (car place) :flag))
-                                      (list :place (list* :flag (second place) (third place)
-                                                          (mapcar (lambda (a) (sx a env w)) (cdddr place)))))
-                                     ;; the place itself, its arguments evaluated
+                                     ;; the place itself, its arguments evaluated (a
+                                     ;; register's and a field's names are names)
                                      ((consp place)
                                       (list :place (cons (car place)
-                                                         (mapcar (lambda (a) (sx a env w)) (cdr place)))))
+                                                         (loop for a in (cdr place) for k from 0
+                                                               collect (if (state-name-arg-p place k) a (sx a env w))))))
                                      (t (list :place (sx place env w))))))
                     (push (cons where v) w)))
          (values v w)))
@@ -189,10 +202,12 @@
       ((and (symbolp (car form)) (special-operator-p (car form)))
        (throw 'unsupported :unsupported))
       (t
-       ;; (:flag F f [i]): F and f are names, not variables
-       (let ((args (if (eq (car form) :flag) (list (third form) (second form)) nil)))
-         (dolist (a (if (eq (car form) :flag) (cdddr form) (cdr form)))
-           (multiple-value-bind (v w2) (sx a env w) (setq w w2) (push v args)))
+       (let ((args nil) (k 0))
+         (dolist (a (cdr form))
+           (if (state-name-arg-p form k)
+               (push a args)
+               (multiple-value-bind (v w2) (sx a env w) (setq w w2) (push v args)))
+           (setq k (+ k 1)))
          (let ((call (cons (car form) (nreverse args))))
            ;; a read of a place written before reads what was written
            (let ((written (and (or (member (car call) '(:reg :rf :flag)) (member (car call) *pure-fns*)

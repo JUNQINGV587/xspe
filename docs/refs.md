@@ -767,6 +767,16 @@ they belong to.
   Support for Programming Languages and Operating Systems (ASPLOS XII)*,
   pp. 394–403, 2006. doi:10.1145/1168857.1168906. Equivalence-checked
   rewrite rules, guest-to-host translation by learned rules.
+- **[HD13]** H. S. Warren, Jr. *Hacker's Delight*, 2nd edition.
+  Addison-Wesley, 2013. ISBN 978-0-321-84268-8. Section 2-13, "Overflow
+  Detection": the signed overflow of a sum or a difference from the signs of
+  the operands and the result (the rewrites `add-overflow-signs` and
+  `add-overflow-sub` of src/isel/tile.lisp).
+- **[FNV]** G. Fowler, L. C. Noll, K.-P. Vo, D. Eastlake. The FNV
+  Non-Cryptographic Hash Algorithm. IETF Internet-Draft
+  draft-eastlake-fnv *(revision unverified)*. FNV-1a 64 (offset basis
+  0xCBF29CE484222325, prime 0x100000001B3), applied to 64-bit words: the
+  Vita's `--state-hash` (src/sys/vita/main.lisp).
 - **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
   *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
   dynamic binary translation with a code cache (src/rec).

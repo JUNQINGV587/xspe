@@ -29,24 +29,9 @@
 
   ;; the x86-64 host layer (x86.lisp): its tiles, flags, costs
   (defun ppu-uwidth-leaf (x)
-    (cond ((and (consp x) (member (car x) '(:reg :fpr))) 64)
-          ((and (consp x) (eq (car x) :slot)) (cdr (assoc (second x) *ppu-slots*)))
-          ((symbolp x) (cdr (assoc x *field-widths*)))
-          ((and (consp x) (static-p x))
-           (multiple-value-bind (lo hi) (const-range x)
-             (and lo (>= lo 0) (max 1 (integer-length hi)))))
-          ;; a shift by a static count
-          ((and (consp x) (eq (car x) 'ash) (static-p (third x)) (not (integerp (third x))))
-           (let ((w (uwidth (second x))))
-             (multiple-value-bind (lo hi) (const-range (third x))
-               (and w lo (max 1 (+ w hi))))))
-          ;; a field put in at a static place
-          ((and (consp x) (eq (car x) 'dpb) (consp (third x)) (eq (car (third x)) 'byte)
-                (integerp (second (third x))) (static-p (third (third x))))
-           (let ((w (uwidth (fourth x))))
-             (multiple-value-bind (lo hi) (const-range (third (third x)))
-               (and w lo (>= lo 0) (max w (+ (second (third x)) hi))))))
-          (t nil)))
+    "the width of a leaf of a PPU expression: a GPR or FPR 64 bits, a slot
+     its width (*PPU-SLOTS*), a static value its range (STATIC-UWIDTH-LEAF)"
+    (static-uwidth-leaf x *ppu-slots* 64))
 
 
   ;; ---- PPU instructions -----------------------------------------------------------
@@ -195,19 +180,6 @@
                        (unless (eq g t) (push g guards))))
                     ((eq target :fail) (return (values :fail nil)))
                     (t (push (cons target (funcall memory-model (ppu-state-view v))) out)))))))))
-
-  (defun static-unchanged (old v)
-    "a static test under which V, a place's new value, is its OLD value (t:
-     always), or nil when there is none"
-    (cond ((equal v old) t)
-          ((and (consp v) (eq (car v) 'if) (= (length v) 4) (static-p (second v)))
-           (let ((a (static-unchanged old (third v))) (b (static-unchanged old (fourth v))))
-             (cond ((and (eq a t) (eq b t)) t)
-                   ((and (null a) (null b)) nil)
-                   ((null a) (if (eq b t) `(not ,(second v)) `(and (not ,(second v)) ,b)))
-                   ((null b) (if (eq a t) (second v) `(and ,(second v) ,a)))
-                   (t `(if ,(second v) ,a ,b)))))
-          (t nil)))
 
   (defun ppu-guards (insn &optional (base (guest-assumptions insn)))
     "GUEST-GUARDS of INSN's PPU-WRITES under BASE"

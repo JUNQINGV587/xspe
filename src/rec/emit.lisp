@@ -77,13 +77,23 @@
   (unless (= dst src)
     (rec-x86 (x86-form-index 'mov.r/m64.r64) src dst 0 0)))
 
+(defun rec-x86-ctx-imm (form disp imm)
+  "form FORM with the memory operand [context + DISP] and the immediate IMM"
+  (declare (type u32 form disp) (type u64 imm))
+  (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form 0 (rec-reg :context) 16 1 disp 0 imm))
+  nil)
+
+;; a guest GPR narrower than 64 bits (rec-gpr-bits) is held zero-extended:
+;; MOV r32, r/m32 clears the high half
 (defun rec-load-gpr (r g)
   (declare (type u8 r g))
-  (rec-x86-ctx (x86-form-index 'mov.r64.r/m64) r (rec-gpr-off g)))
+  (rec-x86-ctx (if (= (rec-gpr-bits) 64) (x86-form-index 'mov.r64.r/m64) (x86-form-index 'mov.r32.r/m32))
+               r (rec-gpr-off g)))
 
 (defun rec-store-gpr (g r)
   (declare (type u8 r g))
-  (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) r (rec-gpr-off g)))
+  (rec-x86-ctx (if (= (rec-gpr-bits) 64) (x86-form-index 'mov.r/m64.r64) (x86-form-index 'mov.r/m32.r32))
+               r (rec-gpr-off g)))
 
 (defun rec-state-in (off width)
   "a temporary loaded with the WIDTH-bit (32 or 64) state slot at OFF"
@@ -92,7 +102,10 @@
     (rec-x86-ctx (if (= width 64) (x86-form-index 'mov.r64.r/m64) (x86-form-index 'mov.r32.r/m32)) r off)
     r))
 
-(declaim (type u8 *rec-npc-set*) (type u64 *rec-insn-pc*))
+(declaim (type u8 *rec-npc-set* *rec-writes-npc*) (type u64 *rec-insn-pc*))
+(defparameter *rec-writes-npc* 0
+  "1: the variant an emitter's count pass chose writes npc (a branch: its
+   block ends there)")
 (defparameter *rec-npc-set* 0 "1: an instruction of the block set npc natively")
 (defparameter *rec-insn-pc* 0 "the guest address of the instruction being translated")
 
@@ -108,6 +121,30 @@
   (declare (type u32 off) (type u64 v))
   (rec-x86 (x86-form-index 'mov.r64.imm64) 0 0 0 v)
   (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) 0 off))
+
+(defun rec-store-pc (off v)
+  "the guest's pc or npc at [context + OFF] = V (rec-pc-bits wide)"
+  (declare (type u32 off) (type u64 v))
+  (if (= (rec-pc-bits) 64)
+      (rec-store-u64 off v)
+      (rec-x86-ctx-imm (x86-form-index 'mov.r/m32.imm32) off (wrap 32 v))))
+
+(defun rec-state-field-out (off pos width r bit)
+  "the WIDTH-bit field at POS of the 32-bit state slot at OFF = register R
+   (BIT 1: R holds 0 or 1 already, a SETcc's); the other bits kept. R is a
+   plan's result: a temporary is shifted in place, an alias copied first"
+  (declare (type u32 off) (type u8 pos width r bit))
+  (let ((v r) (mask (wrap 32 (ash (- (ash 1 width) 1) pos))))
+    (declare (type u8 v) (type u64 mask))
+    (unless (rec-temp-p r)
+      (setq v (rec-temp))
+      (rec-mov v r))
+    (when (and (= bit 0) (< width 32))
+      (rec-x86 (x86-form-index 'and.r/m32.imm32) 0 v 0 (- (ash 1 width) 1)))
+    (when (> pos 0) (rec-x86 (x86-form-index 'shl.r/m32.imm8) 0 v 0 pos))
+    (rec-x86-ctx-imm (x86-form-index 'and.r/m32.imm32) off (wrap 32 (lognot mask)))
+    (rec-x86-ctx (x86-form-index 'or.r/m32.r32) v off)
+    nil))
 
 ;;; ---- guest registers in host registers ----------------------------------------------------------
 
@@ -346,10 +383,13 @@
   (declare (type u64 pc) (type u32 n))
   (rec-flush-dirty)
   (if (= *rec-npc-set* 1)
-      (progn (rec-x86-ctx (x86-form-index 'mov.r64.r/m64) 0 (rec-npc-off))
-             (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) 0 (rec-pc-off)))
-      (progn (rec-store-u64 (rec-pc-off) pc)
-             (rec-store-u64 (rec-npc-off) pc)))
+      (if (= (rec-pc-bits) 64)
+          (progn (rec-x86-ctx (x86-form-index 'mov.r64.r/m64) 0 (rec-npc-off))
+                 (rec-x86-ctx (x86-form-index 'mov.r/m64.r64) 0 (rec-pc-off)))
+          (progn (rec-x86-ctx (x86-form-index 'mov.r32.r/m32) 0 (rec-npc-off))
+                 (rec-x86-ctx (x86-form-index 'mov.r/m32.r32) 0 (rec-pc-off))))
+      (progn (rec-store-pc (rec-pc-off) pc)
+             (rec-store-pc (rec-npc-off) pc)))
   (rec-x86 (x86-form-index 'mov.r32.imm32) 0 0 0 n)
   (rec-emit-epilogue))
 
@@ -360,7 +400,7 @@
    leaves the block with I + 1 run"
   (declare (type u64 pc) (type u32 i insn))
   (rec-flush-dirty)
-  (rec-store-u64 (rec-pc-off) pc)
+  (rec-store-pc (rec-pc-off) pc)
   ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
   (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :membase) 0 0)
   (rec-x86 (x86-form-index 'push.r64) 0 (rec-reg :context) 0 0)

@@ -336,6 +336,8 @@
               (let ((out (case (car target)
                            (:gpr `((rec-gpr-out ,(second target) ,root)))
                            (:slot `((rec-state-out (rec-state-off ,(second target)) ,(third target) ,root)))
+                           (:field `((rec-state-field-out (rec-state-off ,(second target)) ,(third target)
+                                                          ,(fourth target) ,root ,(if (cc-root-p plan) 1 0))))
                            (:fpr `((rec-state-out (rec-fpr-off ,(second target)) 64 ,root)))
                            (t nil))))
                 (push (if same `(unless ,same ,@forms) `(progn ,@forms)) emit)
@@ -344,13 +346,40 @@
                    (append (loop for w in writes when (eq (caar w) :gpr) collect (second (car w)))
                            (mapcan (lambda (w) (plan-gprs (cdr w))) writes)))))
         (values (append (nreverse emit) (nreverse commit))
-                `((rec-need-temps ,(writes-temps writes))
+                `(,@(loop for w in writes
+                          when (and (eq (caar w) :slot) (string= (symbol-name (second (car w))) "NPC"))
+                            collect (let ((same (plan-same (cdr w) (car w))))
+                                      (cond ((eq same t) nil)
+                                            (same `(unless ,same (setq *rec-writes-npc* 1)))
+                                            (t '(setq *rec-writes-npc* 1)))))
+                  (rec-need-temps ,(+ (writes-temps writes)
+                                      ;; a field's commit copies an alias to a temporary
+                                      (if (find :field writes :key #'caar) 1 0)))
                   ,@(mapcar (lambda (g) `(rec-count ,g)) gprs))
                 vars))))
 
+  (defun cc-root-p (plan)
+    "is PLAN's result a SETcc's (0 or 1)?"
+    (and (consp plan) (eq (car plan) :op) (consp (second plan)) (eq (car (second plan)) :cc)
+         (= (length (fourth plan)) 2)))
+
   (defun variant-fits-p (variant)
     "do the variant's plans fit in the scratch registers?"
-    (<= (writes-temps (third variant)) +rec-nscratch+))
+    (<= (+ (writes-temps (third variant)) (if (find :field (third variant) :key #'caar) 1 0)) +rec-nscratch+))
+
+  (defun gen-value-emitter (fn plan)
+    "(FN emit) for PLAN, a 64-bit value of the guest's state (no fields):
+     with EMIT its forms, -> the register holding it; without, the scratch
+     registers it takes -> that count"
+    (multiple-value-bind (forms root vars) (gen-plan plan :i64 255)
+      `(defun ,fn (emit)
+         (if emit
+             (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
+               (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
+                        (ignorable ,@(mapcar #'car vars)))
+               ,@forms
+               ,root)
+             ,(plan-temps plan :i64)))))
 
   (defun gen-emitter (fn insn variants)
     "(FN insn emit) for INSN's VARIANTS ((cost guards writes assume) ...):
@@ -359,9 +388,10 @@
     (let ((fields (insn-fields insn)))
       `(defun ,fn (insn emit)
          (declare (type u32 insn) (ignorable insn))
-         (let ((isel::pc *rec-insn-pc*)
+         (let ((isel::pc *rec-insn-pc*) ,@*rec-statics*
                ,@(mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) fields))
-           (declare (type u64 isel::pc) (ignorable isel::pc ,@(mapcar #'first fields)))
+           (declare (type u64 isel::pc ,@(mapcar #'first *rec-statics*))
+                    (ignorable isel::pc ,@(mapcar #'first *rec-statics*) ,@(mapcar #'first fields)))
            (cond
              ,@(loop for v in variants
                      when (variant-fits-p v)

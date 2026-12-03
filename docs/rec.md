@@ -13,6 +13,7 @@ plan calls the interpreter. So coverage only changes speed, never results.
 | `emit.lisp` | placing guest registers in host registers; trampolines; interpreter calls |
 | `gen.lisp` | `gen-emitter`: a run-time emitter from an isel plan |
 | `block.lisp` | translating blocks, the block table |
+| `a32x86m.lisp`, `a32x86.lisp` | the AArch32 guest's map and glue (below, "AArch32") |
 | `ppcx86.lisp` | the PowerPC guest's glue (it makes `REC` use `ISA.PPC`): `define-ppu-emitters` and the decode dispatch, its state offsets, the `rec_step` entry, `host-code-run`, `rec-run`, `rec-run-one`, the scheduler's step |
 
 Everything but `ppcx86m.lisp` and `ppcx86.lisp` (the pair PowerPC/x86-64,
@@ -222,6 +223,48 @@ cost model), the interpreter being the lowered `ppu-step`:
 | instructions run in blocks natively (GTA SA) | 40.9% | 62.7% |
 | `rec_bench` alu (47 M covered instructions) | x4.28 | x4.15 |
 | `rec_bench` sum (1.3 M, loads, a compare and a branch) | x1.68 | x1.51 |
+
+## AArch32 (the PS Vita)
+
+Status: not complete. The Vita's default build interprets; a build with
+`-DXSPE_MACHINE_INTERP=OFF` has this recompiler. Its known gaps (wrong
+plans of mov-r-a1, a recompiled game run that is not the interpreter's)
+are in `src/sys/vita/README.md`, "Open items".
+
+The second guest: A32, T32 and T16 on one state (`src/isa/a32`), the pair
+`src/isel/a32x86.lisp` (the front, as the PowerPC's) and
+`src/rec/a32x86m.lisp`, `a32x86.lisp` (the map and the glue). The generic
+parts gained what a second guest needs, each a constant of the build:
+
+| Need | Where |
+|---|---|
+| a 32-bit GPR and pc in the state (loaded zero-extended) | `define-regmap`'s `(:gpr-bits 32)`, `(:pc-bits 32)`; `rec-load-gpr`, `rec-store-pc` |
+| instructions of 2 or 4 bytes; blocks of one instruction set and IT state | `block.lisp`'s hooks: `rec-insn-bytes`, `rec-block-begin` (the block's key: the address, the T bit at 32, ITSTATE at 33), `rec-insn-done`, `rec-block-end-sync`, `rec-count-one`, `rec-emit-one` |
+| Thumb blocks at halfwords | the block table's hash of the key from bit `(:slot-shift 1)` |
+| a static value besides the fields (ITSTATE) | `*rec-statics*`, bound in each emitter |
+| a field of a state word (the CPSR's N Z C V, T, IT) | the target `(:field slot pos width)`, committed by `rec-state-field-out` |
+| a branch only under a static choice (`MOV PC, Rm` but not `MOV R1, Rm`) | the npc's unchanged branch is the place itself, so `plan-same` leaves the write out and the block goes on |
+
+**Flags as registers.** Each of N, Z, C and V is a place of its own in the
+plans (docs/norm.md, topic 2): an instruction's flags are four writes, each
+covered on its own (N: SUB then BT and SETB; Z: SETE; C: CMP and SETBE; V
+from the operands' signs [HD13]) and put in the CPSR word.
+
+**Conditions and the IT block.** A plan is made for the condition AL (A32's
+cond field 14; a Thumb instruction's ITSTATE with its condition AL). Before a
+conditional instruction's plan the block tests its condition, itself a plan
+(`a32-cond-plans`: `condition-holds` covered with BT, SETcc, CMP, AND), and
+jumps over the plan when it fails. The translator follows ITSTATE through
+the block (`it-advance`, IT's own write); the CPSR's IT bits are written
+only before an interpreted instruction and at the block's end.
+
+**The run loop.** `src/sys/vita/cpu.lisp` runs the instructions at the pc
+through `cpu-steps`, which `a32x86.lisp` redefines: a block when it fits in
+what is left of the run's budget, else one interpreted step. The HLE's
+thunks are addresses the loop dispatches before it runs a block, so their
+calls and the scheduler's thread switches (which copy the state struct)
+see an exact state, and a run gives the same instruction count as the
+interpreter.
 
 ## Next
 

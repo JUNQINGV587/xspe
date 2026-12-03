@@ -43,6 +43,14 @@
 ;; (AArch32_ITAdvance): IT itself runs outside one, so the ITSTATE it
 ;; writes is kept for the next instruction; an instruction that raises
 ;; leaves it, as the rest of the state.
+;; AArch32_ITAdvance: ITSTATE after an instruction of an IT block (its
+;; ITSTATE IT, ITSTATE<3:0> not 0): the block ends after the last, else the
+;; mask moves up by one. The step and the recompiler (which follows the IT
+;; block when it translates) share it.
+(defun it-advance (it)
+  (declare (type (unsigned-byte 8) it))
+  (if (= (logand it 7) 0) 0 (logior (logand it #xE0) (logand (ash it 1) 31))))
+
 (defun arm-step (cpu)
   (declare (type arm cpu))
   (with-isa (a32)
@@ -64,7 +72,7 @@
                   (t16-execute cpu hw)))
             (when (= (arm-exc cpu) 0)
               (when in-block
-                (set-itstate (if (= (logand it 7) 0) 0 (logior (logand it #xE0) (logand (ash it 1) 31)))))
+                (set-itstate (it-advance it)))
               (step-end)))))))
 
 ;; step until pc = STOP, an exception, or MAX steps; -> the steps run

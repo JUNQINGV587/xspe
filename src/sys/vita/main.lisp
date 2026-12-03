@@ -13,13 +13,47 @@
 
 (in-package :sys.vita.main)
 
-(declaim (type u32 *opt-update*) (type u64 *opt-hashes*))
+(declaim (type u32 *opt-update*) (type u64 *opt-hashes* *opt-state-hash*))
 (defparameter *opt-update* arg-none)
 (defparameter *opt-hashes* 0)
+(defparameter *opt-state-hash* 0)
 
 (define-machine-options "IMAGE: a Vita game's folder (eboot.bin, sce_module/, sce_sys/), as ux0:app/<title ID>"
   (:path "--update" *opt-update* "DIR" "the game's update (ux0:patch/<title ID>: its eboot.bin and files over the game's)")
-  (:flag "--frame-hashes" *opt-hashes* "say each shown frame's hash (headless: its pixels read back)"))
+  (:flag "--frame-hashes" *opt-hashes* "say each shown frame's hash (headless: its pixels read back)")
+  (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the CPU's registers and of guest memory"))
+
+;; the recompiler's counts, in a build that has it (src/rec, docs/rec.md)
+(defmacro rec-say-summary ()
+  (let ((p (find-package :rec)))
+    (when (and p (find-symbol "*REC-RAN*" p))
+      (flet ((s (n) (find-symbol n p)))
+        `(progn
+           (say 1 "run: blocks " (udec ,(s "*REC-BLOCKS*")) ", entered " (udec ,(s "*REC-ENTERED*"))
+                ", native " (udec ,(s "*REC-NATIVE*")) ", interpreted " (udec ,(s "*REC-FALLBACK*")))
+           (say 1 "run: instructions in blocks " (udec ,(s "*REC-RAN*")) ", native " (udec ,(s "*REC-RAN-NATIVE*"))))))))
+
+(defmacro rec-reset-if-any ()
+  (let ((p (find-package :rec)))
+    (when (and p (find-symbol "REC-RESET" p)) `(,(find-symbol "REC-RESET" p)))))
+
+;; a hash of the state a recompiled run must leave as the interpreter does:
+;; the CPU's registers, and guest memory from the modules to the end of
+;; CDRAM (params.lisp), by 64-bit words (FNV-1a's step [FNV])
+(defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
+
+(defun state-hash ()
+  (let ((h #xCBF29CE484222325) (c *cpu*) (a +module-base+))
+    (declare (type u64 h a))
+    (dotimes (i 15) (hash-mix h (aref (arm-r c) i)))
+    (hash-mix h (arm-pc c))
+    (hash-mix h (arm-cpsr c))
+    (hash-mix h (arm-fpscr c))
+    (dotimes (i 32) (hash-mix h (aref (arm-d c) i)))
+    (loop while (< a +cdram-end+)
+          do (hash-mix h (mem-read 64 a :le))
+             (setq a (+ a 8)))
+    h))
 
 (define-state :packages (:sys.vita))
 
@@ -27,7 +61,7 @@
   (setq *fmt-verbose* (min *opt-log* 3) *dsp-hash* (if (= *opt-hashes* 1) 1 0)))
 
 (defun machine-size () (+ 960 (* 65536 544)))
-(defun machine-loaded () (apply-options) nil)
+(defun machine-loaded () (apply-options) (rec-reset-if-any) nil)
 (defun machine-frames () *dsp-vblanks*)
 (defun machine-insns () *cpu-insns*)
 (defun machine-clock () (floor *cpu-insns* +insns-per-usec+))
@@ -63,6 +97,9 @@
   (say 0 "run: instructions " (udec *cpu-insns*) ", vblanks " (udec *dsp-vblanks*) ", frame buffers set "
        (udec *dsp-flips*) ", shown " (udec *dsp-shown*))
   (say 0 "run: hle todo calls " (udec *hle-todo-calls*) ", unknown calls " (udec *hle-unknown-calls*)
-       ", virtual " (udec (floor *cpu-insns* 444000)) " ms, real " (udec (floor real-us 1000)) " ms"))
+       ", virtual " (udec (floor *cpu-insns* 444000)) " ms, real " (udec (floor real-us 1000)) " ms")
+  (rec-say-summary)
+  (when (= *opt-state-hash* 1)
+    (say 0 "run: state hash " (hex (state-hash) 16))))
 
 (define-machine-entry)

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The PlayStation Vita (README.md): its CPU is a Cortex-A9 running A32, T32 and T16 (src/isa/a32 as a guest,
-# interpreted: no A32 -> x86-64 pair yet). The machine's own area (src/sys/vita: the memory map, the loader of
-# SELF and SCE ELF modules, the CPU's run loop, the display) has no family to share with; its HLE (the OS's
-# libraries by NID, the kernel's threads, files, the system's services) is an area of its own, sys/vita/hle: an HLE
-# area (docs/design.md, "Build switches"), in the build with the hle switch on (XSPE_MODE=hle, the default).
+# interpreted by default; -DXSPE_MACHINE_INTERP=OFF builds the recompiler to x86-64 instead, the pair a32x86:
+# src/isel/a32x86*.lisp, src/rec/a32x86*.lisp, not complete yet: README.md, "Gaps"). The machine's own area
+# (src/sys/vita: the memory map, the loader of SELF and SCE ELF modules, the CPU's run loop, the display) has no
+# family to share with; its HLE (the OS's libraries by NID, the kernel's threads, files, the system's services)
+# is an area of its own, sys/vita/hle: an HLE area (docs/design.md, "Build switches"), in the build with the hle
+# switch on (XSPE_MODE=hle, the default).
 # XSPE_MODE=lle leaves it out: the machine loads the game and runs it raw, every import of the system unresolved.
 set(XSPE_GUESTS a32 usse gxm)
 set(XSPE_MACHINE_INTERP ON)

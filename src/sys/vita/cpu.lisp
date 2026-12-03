@@ -1,7 +1,8 @@
 ;;;; cpu.lisp - the CPU: the A32/Thumb interpreter's state, the kit's thunks, calls into guest code, the start.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; One AArch32 state (*CPU*, src/isa/a32) runs the guest, interpreted:
+;;;; One AArch32 state (*CPU*, src/isa/a32) runs the guest, interpreted or
+;;;; recompiled (CPU-STEPS, src/rec/a32x86.lisp):
 ;;;; the thread on the CPU (the HLE's scheduler, hle/thread.lisp, keeps the
 ;;;; others' registers). (cpu-run n) runs at most N instructions -> a stop
 ;;;; code: +CPU-GO+ (N done), +CPU-RETURNED+ (a guest call returned, below),
@@ -218,6 +219,29 @@
 
 ;;; ---- running ----------------------------------------------------------------------------------
 
+;; The ordinary instructions at the pc: at most MAX (> 0) of them -> how many
+;; ran. The interpreter steps one; the recompiler (src/rec/a32x86.lisp,
+;; loaded after this) redefines it to run a block of recompiled code. A
+;; block never holds a thunk (an address the loop below dispatches first).
+(defun cpu-trace (c)
+  (when (< *cpu-insns* 1000000)
+    (let ((h 0))
+      (declare (type u64 h))
+      (dotimes (i 15) (setq h (wrap 64 (* (logxor h (aref (arm-r c) i)) #x100000001B3))))
+      (setq h (wrap 64 (* (logxor h (arm-cpsr c)) #x100000001B3)))
+      (host-write-string "t ") (host-write-udec *cpu-insns*) (host-write-string " ")
+      (host-write-hex (arm-pc c) 8) (host-write-string " ") (host-write-hex h 16)
+      (when (and (> *cpu-insns* 7130) (< *cpu-insns* 7170))
+        (dotimes (i 15) (host-write-string " ") (host-write-hex (aref (arm-r c) i) 8))
+        (host-write-string " ") (host-write-hex (arm-cpsr c) 8))
+      (host-newline)))
+  nil)
+(defun cpu-steps (c max)
+  (declare (type arm c) (type u64 max) (ignore max))
+  (cpu-trace c)
+  (arm-step c)
+  1)
+
 (defun cpu-run (n)
   "run at most N instructions -> +CPU-GO+, +CPU-RETURNED+ or +CPU-STOP+"
   (declare (type u64 n))
@@ -235,8 +259,8 @@
                          (when (= *cpu-stopped* 1) (setq r +cpu-stop+))))
                    (progn
                      (setf (aref *cpu-trail* (wrap 4 *cpu-insns*)) pc)
-                     (arm-step c)
-                     (setq k (+ k 1) *cpu-insns* (+ *cpu-insns* 1))
+                     (let ((m (cpu-steps c (- n k))))
+                       (setq k (+ k m) *cpu-insns* (+ *cpu-insns* m)))
                      (unless (= (arm-exc c) 0)
                        (say-stop)
                        (setq *cpu-stopped* 1 *cpu-faulted* 1 *exit-code* 1 r +cpu-stop+))))))

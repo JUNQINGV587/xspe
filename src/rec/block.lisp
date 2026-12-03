@@ -1,21 +1,28 @@
 ;;;; block.lisp - translating blocks, and the block table.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; What the guest provides (its pair glue, ppcx86.lisp): (rec-fetch addr) its instruction
-;;;; word at ADDR, (rec-native insn emit) its emitters (gen.lisp),
+;;;; What the guest provides (its pair glue, ppcx86.lisp, a32x86.lisp):
+;;;; (rec-fetch addr) its instruction word at ADDR, (rec-insn-bytes insn) its
+;;;; length, (rec-count-one insn) and (rec-emit-one at i insn) the first and
+;;;; second pass of one instruction (its emitters, gen.lisp, or an
+;;;; interpreter call: rec-emit-one -> true when native),
 ;;;; (rec-ends-block-p insn), (rec-hook-p insn) (an instruction its run loop
-;;;; dispatches itself, which only starts a block), and the hooks emit.lisp
-;;;; lists.
+;;;; dispatches itself, which only starts a block), (rec-block-begin key)
+;;;; (the mode a block is translated in: a block is keyed by its address and
+;;;; that key, which holds the address), (rec-insn-done insn fallback) (after
+;;;; each instruction of a pass: its static state follows),
+;;;; (rec-block-end-sync) (the state made exact before the block's end),
+;;;; and the hooks emit.lisp lists.
 ;;;;
 ;;;; A block is the straight run of guest instructions from its address up
 ;;;; to the first that may change the flow of control (rec-ends-block-p), at
 ;;;; most +rec-max-insns+. Its translation takes two passes: one counts the
 ;;;; guest GPRs the native instructions use and gives the most used ones the
 ;;;; alias registers, the other writes the code. Blocks are kept in a
-;;;; hash table keyed by guest address (open addressing, linear probing): a
-;;;; block stays found as long as its code is in the region, so it is
-;;;; translated once until the region or the table is full, when everything is
-;;;; dropped. Guest code is assumed not to change once run (no invalidation
+;;;; hash table keyed by guest address and mode (rec-block-begin's key;
+;;;; open addressing, linear probing): a block stays found as long as its
+;;;; code is in the region, so it is translated once until the region or the
+;;;; table is full, when everything is dropped. Guest code is assumed not to change once run (no invalidation
 ;;;; yet; rec-reset drops every block).
 
 (in-package :rec)
@@ -39,7 +46,7 @@
                *rec-resets*))
 
 (defparameter *rec-tag* (make-array 1048576 :element-type '(unsigned-byte 64) :initial-element 0)
-  "the guest address + 1 of the block in each slot (0: none)")
+  "the key (the guest address, and its mode) + 1 of the block in each slot (0: none)")
 (defparameter *rec-entry* (make-array 1048576 :element-type '(unsigned-byte 32) :initial-element 0)
   "the block's entry, an offset in the code region")
 (defparameter *rec-len* (make-array 1048576 :element-type '(unsigned-byte 8) :initial-element 0)
@@ -62,58 +69,69 @@
   (host-code-reset)
   nil)
 
-(defun rec-slot (pc)
-  "the slot of the block at PC, or the empty slot it would take: probing
-   from a multiplicative hash of its word address, so that code at any
-   stride spreads over the table"
-  (declare (type u64 pc))
-  (let ((s (ash (wrap 64 (* (ldb (byte 30 2) pc) #x9E3779B97F4A7C15)) (- +rec-slot-bits+ 64)))
-        (key (wrap 64 (+ pc 1))))
+(defun rec-slot (key)
+  "the slot of the block of KEY (its guest address, and its mode:
+   rec-block-begin), or the empty slot it would take: probing from a
+   multiplicative hash of the key from bit (rec-slot-shift) on (the
+   instructions' alignment), so that code at any stride spreads over the
+   table"
+  (declare (type u64 key))
+  (let ((s (ash (wrap 64 (* (ash key (- (rec-slot-shift))) #x9E3779B97F4A7C15)) (- +rec-slot-bits+ 64)))
+        (tag (wrap 64 (+ key 1))))
     (declare (type u32 s))
     (loop
-      (let ((tag (aref *rec-tag* s)))
-        (when (or (= tag key) (= tag 0)) (return s)))
+      (let ((at (aref *rec-tag* s)))
+        (when (or (= at tag) (= at 0)) (return s)))
       (setq s (logand (+ s 1) (- +rec-slots+ 1))))))
 
-(defun rec-translate (pc)
-  "translate the block at guest address PC -> its slot"
-  (declare (type u64 pc))
-  (let ((n 0) (end nil))
-    (declare (type u32 n))
+(defun rec-translate (pc key)
+  "translate the block at guest address PC, in the guest's mode KEY (its
+   instruction set, its static state: rec-block-begin) -> its slot"
+  (declare (type u64 pc key))
+  (let ((n 0) (end nil) (at pc))
+    (declare (type u32 n) (type u64 at))
     ;; pass 1: the block's extent and its register uses
     (dotimes (g 32) (setf (aref *rec-uses* g) 0))
     (setq *rec-temps-max* 0)
+    (rec-block-begin key)
     (loop
       (when (or end (>= n +rec-max-insns+)) (return))
-      (let ((insn (rec-fetch (wrap 64 (+ pc (* 4 n))))))
+      (let ((insn (rec-fetch at)))
         (if (and (> n 0) (rec-hook-p insn))
             (setq end t)                ; a hook starts its own block
             (progn
-              (setq *rec-insn-pc* (wrap 64 (+ pc (* 4 n))))
-              (rec-native insn nil)
+              (setq *rec-insn-pc* at)
+              (rec-count-one insn)
               (setq end (rec-ends-block-p insn))
-              (setq n (+ n 1))))))
+              (rec-insn-done insn 0)
+              (setq at (wrap 64 (+ at (rec-insn-bytes insn))) n (+ n 1))))))
     (rec-choose-hot)
     ;; pass 2: the code
+    (rec-block-begin key)
     (let ((entry (rec-emit-prologue)) (mask 0))
       (declare (type u64 mask))
+      (setq at pc)
       (dotimes (i n)
-        (let* ((at (wrap 64 (+ pc (* 4 i)))) (insn (rec-fetch at)))
+        (let ((insn (rec-fetch at)))
           (rec-begin-insn)
           (setq *rec-insn-pc* at)
-          (if (rec-native insn t)
-              (setq *rec-native* (+ *rec-native* 1) mask (logior mask (ash 1 i)))
-              (progn (rec-emit-fallback at i insn)
-                     (setq *rec-fallback* (+ *rec-fallback* 1))))))
-      (rec-emit-end (wrap 64 (+ pc (* 4 n))) n)
-      (let ((at (if (>= *rec-held* +rec-held-max+) +code-full+ (host-code-commit *rec-code* *rec-pos*))))
-        (when (= at +code-full+)
+          (if (rec-emit-one at i insn)
+              (progn (setq *rec-native* (+ *rec-native* 1) mask (logior mask (ash 1 i)))
+                     (rec-insn-done insn 0))
+              (progn (setq *rec-fallback* (+ *rec-fallback* 1))
+                     (rec-insn-done insn 1)))
+          (setq at (wrap 64 (+ at (rec-insn-bytes insn))))))
+      (rec-block-end-sync)
+      (rec-emit-end at n)
+      (let ((code (if (>= *rec-held* +rec-held-max+) +code-full+ (host-code-commit *rec-code* *rec-pos*))))
+        (when (= code +code-full+)
           (rec-reset)
           (setq *rec-resets* (+ *rec-resets* 1))
-          (setq at (host-code-commit *rec-code* *rec-pos*)))
-        (let ((slot (rec-slot pc)))
-          (setf (aref *rec-tag* slot) (wrap 64 (+ pc 1))
-                (aref *rec-entry* slot) (+ at entry)
+          (setq code (host-code-commit *rec-code* *rec-pos*)))
+        ;; the slot after the reset, if any: the probe starts again in an empty table
+        (let ((slot (rec-slot key)))
+          (setf (aref *rec-tag* slot) (wrap 64 (+ key 1))
+                (aref *rec-entry* slot) (+ code entry)
                 (aref *rec-len* slot) n
                 (aref *rec-mask* slot) mask)
           (setq *rec-held* (+ *rec-held* 1) *rec-blocks* (+ *rec-blocks* 1))
@@ -129,11 +147,16 @@
                                           (logand (aref *rec-mask* slot) (- (ash 1 n) 1))))))
   n)
 
-(defun rec-lookup (pc)
-  "the slot of the block at PC, translated if need be"
-  (declare (type u64 pc))
-  (let ((slot (rec-slot pc)))
-    (if (= (aref *rec-tag* slot) (wrap 64 (+ pc 1)))
+(defun rec-lookup-key (pc key)
+  "the slot of the block at PC in the guest's mode KEY, translated if need be"
+  (declare (type u64 pc key))
+  (let ((slot (rec-slot key)))
+    (if (= (aref *rec-tag* slot) (wrap 64 (+ key 1)))
         slot
-        (rec-translate pc))))
+        (rec-translate pc key))))
+
+(defun rec-lookup (pc)
+  "the slot of the block at PC (a guest of one mode: the key is the address)"
+  (declare (type u64 pc))
+  (rec-lookup-key pc pc))
 

@@ -55,6 +55,19 @@
           unless (eq b :fail)
             collect (sublis b replacement)))
 
+  (defun rewrite-normal (expr names)
+    "EXPR with the rewrites NAMES applied bottom-up wherever they match (the
+     first that matches at each node): a normal form for an expression whose
+     parts the cover sees only under views it cannot see through"
+    (if (or (atom expr) (eq (car expr) 'quote))
+        expr
+        (let ((x (cons (car expr) (mapcar (lambda (y) (rewrite-normal y names)) (cdr expr)))))
+          (loop for (name vars pattern replacement) in *rewrites*
+                when (member name names)
+                  do (let ((b (unify pattern x vars nil)))
+                       (unless (eq b :fail) (return-from rewrite-normal (rewrite-normal (sublis b replacement) names)))))
+          x)))
+
   (defun explicit-conditions (form)
     "(if TEST a b) as (if (= (b2i TEST) 1) a b), recursively"
     (cond ((atom form) form)
@@ -486,6 +499,8 @@
           ((member (car x) *never-static*) nil)
           ((member (car x) *pure-fns*) nil)
           ((and (eq (car x) 'byte) (= (length x) 3)) (and (static-p (second x)) (static-p (third x))))
+          ;; a choice of static values on a static test (CL's OR and AND expand to it)
+          ((and (eq (car x) 'if) (<= 3 (length x) 4)) (every #'static-p (cdr x)))
           (t (and (fboundp (car x)) (every #'static-p (cdr x))))))
 
   ;; ---- decisions made at translation ----------------------------------------
@@ -649,3 +664,55 @@
 (defrewrite wrapped-complement-inc-is-neg (w a)
   (wrap w (+ (wrap w (lognot a)) 1))
   (wrap w (- a)))
+
+;; AArch32's AddWithCarry (Arm ARM J1.1.3) spells a subtraction b - a as b +
+;; ~a + 1, the complement second, with its carry in written out
+(defrewrite complement-second-add-is-sub (w a b)
+  (wrap w (+ b (wrap w (lognot a)) 1))
+  (wrap w (- b a)))
+
+(defrewrite carry-out-sub-second (w a b)
+  (carry-out w b (wrap w (lognot a)) 1)
+  (b2i (<= (wrap w a) (wrap w b))))
+
+;; the carry out of a w-bit addition with no carry in
+(defrewrite carry-out-compare-cin (w a b)
+  (carry-out w a b 0)
+  (b2i (< (wrap w (+ a b)) (wrap w a))))
+
+;; the signed overflow of a w-bit addition: the operands' signs agree and the
+;; sum's differs [HD13, 2-13]
+(defrewrite add-overflow-signs (w a b)
+  (add-overflow w a b 0)
+  (bit-at (logand (logxor (wrap w a) (wrap w (+ a b))) (logxor (wrap w b) (wrap w (+ a b)))) (- w 1)))
+
+;; the signed overflow of b - a: the operands' signs differ and the
+;; difference's differs from b's [HD13, 2-13]
+(defrewrite add-overflow-sub (w a b)
+  (add-overflow w b (wrap w (lognot a)) 1)
+  (bit-at (logand (logxor (wrap w a) (wrap w b)) (logxor (wrap w b) (wrap w (- b a)))) (- w 1)))
+
+;; a bit's complement: 1 - bit k of x is 1 when the bit is 0 (AArch32's
+;; conditions negate a flag so, state.lisp's CONDITION-HOLDS)
+(defrewrite bit-complement (x k)
+  (- 1 (bit-at x k))
+  (b2i (= (bit-at x k) 0)))
+
+;; a test of a 0/1 value against 1 is the test itself
+(defrewrite b2i-is-one (tt)
+  (b2i (= (b2i tt) 1))
+  (b2i tt))
+
+;; 1 - a is 1 exactly when a is 0
+(defrewrite one-minus-is-one (a)
+  (b2i (= (- 1 a) 1))
+  (b2i (= a 0)))
+
+;; a 0/1 value is 0 exactly when its test fails
+(defrewrite b2i-is-zero (tt)
+  (b2i (= (b2i tt) 0))
+  (b2i (not tt)))
+
+(defrewrite not-equal (a b)
+  (b2i (not (= a b)))
+  (b2i (/= a b)))
