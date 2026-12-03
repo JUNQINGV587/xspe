@@ -197,6 +197,7 @@ set_tests_properties(lower_basic_perturbed PROPERTIES LABELS golden
     ENVIRONMENT "MALLOC_PERTURB_=165;MALLOC_MMAP_THRESHOLD_=67108864")
 xspe_lower_test(toy ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/toy.lisp)
 xspe_lower_test(vec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/vec.lisp)
+xspe_lower_test(deepif ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/deepif.lisp)
 xspe_lower_test(wmem ${XSPE_CORE} ${xspe_tests}/core/wmem.lisp)
 xspe_lower_test(norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/norm.lisp)
 
