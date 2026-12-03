@@ -200,6 +200,23 @@
                          (car sub)
                          :any))))))
 
+  ;; A host operation undefined for some operands, (if GUARD (undefined w) DEFINED), still covers a guest
+  ;; form whose operands are provably outside GUARD: DEFINED is the pattern, and the guard under the
+  ;; binding must be false for every value of the bound operands (a shift by (logand b 31) is below the
+  ;; width). Otherwise it never matches (match.lisp: a defined guest result is never made undefined).
+  (defun tile-defined-body (tile)
+    "-> the body a tile matches with, and the guard under which it is undefined (nil: none)"
+    (let ((b (getf tile :body)))
+      (if (and (consp b) (eq (car b) 'if) (= (length b) 4) (consp (third b))
+               (member (car (third b)) '(undefined undefined-behavior)))
+          (values (fourth b) (second b))
+          (values b nil))))
+
+  (defun guard-false-p (g)
+    "G (a guard with the operands bound) is false for every value: (>= x n) with x provably below n"
+    (and (consp g) (eq (car g) '>=) (integerp (third g))
+         (let ((w (uwidth (second g)))) (and w (<= (ash 1 w) (third g))))))
+
   (defun tiles-for (expr)
     "the tiles whose body could match EXPR: those of its shape, those whose
      first operand is an operand (any shape below the head), and bare
@@ -209,7 +226,7 @@
       (unless (eq (car *tile-index*) tiles)
         (let ((table (make-hash-table :test 'equal)) (any nil))
           (dolist (tl (reverse tiles))
-            (let ((k (tile-key (getf tl :body))))
+            (let ((k (tile-key (tile-defined-body tl))))
               (if (eq k :any) (push tl any) (push tl (gethash k table)))))
           (setq *tile-index* (list tiles table any))))
       (let ((k (tile-key expr)) (table (second *tile-index*)))
@@ -270,7 +287,9 @@
         (unless (eql best 0)
           (dolist (tile (tiles-for expr))
             (when (equal (getf tile :rkind) kind)
-              (let ((b (unify (getf tile :body) expr (getf tile :params) nil)))
+              (let ((b (multiple-value-bind (body guard) (tile-defined-body tile)
+                         (let ((b (unify body expr (getf tile :params) nil)))
+                           (if (or (eq b :fail) (null guard) (guard-false-p (sublis b guard))) b :fail)))))
                 (unless (eq b :fail)
                   (let ((total (funcall *tile-cost* (getf tile :op) (getf tile :rkind))) (plans nil) (ok t))
                     (loop for p in (getf tile :params) for k in (getf tile :okinds)
