@@ -7,7 +7,8 @@
 ;;;;
 ;;;; A step: an interrupt the CPU can take is taken (vr4300-interrupt-p,
 ;;;; vr4300-take-interrupt: the MI's line is Cause.IP2, mi.lisp; Count's
-;;;; match IP7), else one instruction runs (vr4300-step); then *CPI*
+;;;; match IP7), else one instruction runs (vr4300-step; an exception it
+;;;; leaves in mips-exc is taken, vr4300-take-exception); then *CPI*
 ;;;; PClocks pass: Count advances (vr4300-count), the RSP falls that much
 ;;;; further behind and catches up a burst at a time (sp.lisp), and the
 ;;;; events due run (RUN-EVENTS), each with *NOW* at its own deadline, in
@@ -52,20 +53,46 @@
     (when (= *n64-stop* 0) (setq *n64-stop* 1)))
   nil)
 
+(declaim (type u64 *trace-at* *trace-left*))
+(defparameter *trace-at* 0)             ; --trace-at: the instruction count the trace starts at
+(defparameter *trace-left* 0)           ; --trace: instructions still to print
+
+(defun trace-line (cpu)
+  "the instruction about to run: count, pc, its word (through vr4300-vtop), the pending exception"
+  (let* ((pc (mips-pc cpu)) (p (vr4300-vtop cpu (wrap 64 (sext 32 pc)))))
+    (say 0 "trace " (udec *insns*) " pc " (hex pc 8) " insn "
+         (hex (if (< p #x100000000) (mips-bus-read32 (wrap 32 p)) 0) 8)
+         " sr " (hex (aref (mips-cop0 cpu) 12) 8) " cause " (hex (aref (mips-cop0 cpu) 13) 8)))
+  (setq *trace-left* (- *trace-left* 1))
+  nil)
+
+;; one step of the machine; TRACE: the instruction printed first (a loop of its own: no cost
+;; to the loop without it)
+(defmacro n64-step (cpu cpi trace)
+  `(progn
+     ,@(when trace '((when (and (>= *insns* *trace-at*) (/= *trace-left* 0)) (trace-line cpu))))
+     (if (vr4300-interrupt-p ,cpu)
+         (vr4300-take-interrupt ,cpu)
+         (progn
+           (vr4300-step ,cpu)
+           (when (/= (mips-exc ,cpu) 0) (vr4300-take-exception ,cpu))))
+     (vr4300-count ,cpu ,cpi)
+     (rsp-advance ,cpi)
+     (setq *now* (+ *now* ,cpi) *insns* (+ *insns* 1))
+     (when (>= *now* *next-event*)
+       (run-events)
+       (n64-limits))
+     (when (and (/= *insn-limit* 0) (>= *insns* *insn-limit*)) (n64-limits))))
+
 (defun n64-run ()
   "run the machine until a limit (*FRAME-LIMIT*, *INSN-LIMIT*): *N64-STOP* then says why"
   (let ((cpu *cpu*) (cpi *cpi*))
     (declare (type u32 cpi))
-    (loop
-      (when (/= *n64-stop* 0) (return))
-      (if (vr4300-interrupt-p cpu)
-          (vr4300-take-interrupt cpu)
-          (vr4300-step cpu))
-      (vr4300-count cpu cpi)
-      (rsp-advance cpi)
-      (setq *now* (+ *now* cpi) *insns* (+ *insns* 1))
-      (when (>= *now* *next-event*)
-        (run-events)
-        (n64-limits))
-      (when (and (/= *insn-limit* 0) (>= *insns* *insn-limit*)) (n64-limits))))
+    (if (/= *trace-left* 0)
+        (loop
+          (when (/= *n64-stop* 0) (return))
+          (n64-step cpu cpi t))
+        (loop
+          (when (/= *n64-stop* 0) (return))
+          (n64-step cpu cpi nil))))
   nil)

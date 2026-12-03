@@ -2,17 +2,16 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :sys.n64
-  (:use :cl :core :lib :isa.mips)
+  (:use :cl :core :lib :isa.mips :isa.rdp)
   (:export
     ;; the machine and its clock (sched.lisp, loop.lisp)
     #:*cpu* #:*rsp* #:*rdp* #:*now* #:*insns* #:*frames* #:*cpi* #:*n64-stop* #:*frame-limit*
-    #:*insn-limit* #:+cpu-hz+ #:n64-run #:n64-reset #:run-events
+    #:*insn-limit* #:+cpu-hz+ #:*trace-at* #:*trace-left* #:n64-run #:n64-reset #:run-events
     ;; interrupts (mi.lisp)
     #:mi-raise #:mi-clear #:+mi-sp+ #:+mi-si+ #:+mi-ai+ #:+mi-vi+ #:+mi-pi+ #:+mi-dp+ #:*mi-intr* #:*mi-mask*
     #:*mi-mode*
     ;; memory (rdram.lisp, bus.lisp)
-    #:*rdram-size* #:+dmem+ #:+imem+ #:+rom-base+ #:+pif-rom+ #:+pif-ram+ #:rdram-hidden-read32
-    #:rdram-hidden-write32 #:bus-read32 #:bus-write32
+    #:*rdram-size* #:+dmem+ #:+imem+ #:+rom-base+ #:+pif-rom+ #:+pif-ram+ #:bus-read32 #:bus-write32
     ;; the cartridge (cart.lisp)
     #:cart-load #:*rom-size* #:*cic* #:*tv* #:*save-type* #:cart-crc1 #:cart-entry #:cart-say
     #:cart-resolve

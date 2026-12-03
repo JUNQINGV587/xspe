@@ -75,6 +75,8 @@
   (setq *now* 0 *insns* 0 *frames* 0 *n64-stop* 0)
   (rdram-reset-chips 0)
   (vr4300-reset *cpu*)
+  (setf (rdp-rdram-size *rdp*) *rdram-size*)
+  (rdp-reset *rdp*)                     ; keeps RDRAM's hidden bits
   (sp-reset)
   (dp-reset)
   (mi-reset)

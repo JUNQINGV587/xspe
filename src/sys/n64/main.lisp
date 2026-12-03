@@ -23,7 +23,9 @@
 
 (in-package :sys.n64.main)
 
-(declaim (type u64 *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio*))
+(declaim (type u64 *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio*))
+(defparameter *opt-trace* 0)
+(defparameter *opt-trace-at* 0)
 (defparameter *opt-hash* 0)
 (defparameter *opt-cpi* 1)
 (defparameter *opt-every* 1)
@@ -44,6 +46,8 @@
      (:number "--tv" *opt-tv* "N" "the TV standard: 1 PAL, 2 NTSC, 3 MPAL (default: from the country)")
      (:flag "--saves" *opt-saves* "the saves in files: FS-ROOT/n64/<CRC1>.sra, .eep, .mpk")
      (:flag "--no-audio" *opt-quiet-audio* "no audio out")
+     (:number "--trace" *opt-trace* "N" "print the CPU's next N instructions (pc, word, Status, Cause)")
+     (:number "--trace-at" *opt-trace-at* "N" "start --trace at the Nth instruction")
      ,@more))
 
 ;; LLE: the PIF ROM (--pif: a user's image, run from the reset vector)
@@ -60,7 +64,8 @@
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
   (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* (max 1 (min 64 *opt-cpi*))
-        *present-every* (max 1 *opt-every*) *audio-on* (if (= *opt-quiet-audio* 1) 0 1)))
+        *present-every* (max 1 *opt-every*) *audio-on* (if (= *opt-quiet-audio* 1) 0 1)
+        *trace-left* *opt-trace* *trace-at* *opt-trace-at*))
 
 (defun virtual-usec ()
   "the machine's time in microseconds (93.75 PClocks each)"

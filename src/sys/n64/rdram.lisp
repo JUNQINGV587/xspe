@@ -12,7 +12,10 @@
 ;;;; memory at +HIDDEN-BASE+ + paddr / 2, outside the N64's physical map. A
 ;;;; CPU write drives them with the lowest data bit of each 16-bit lane it
 ;;;; writes; in the MI's ebus test mode a read of RDRAM answers with the
-;;;; four hidden bits of the word instead (bus.lisp).
+;;;; four hidden bits of the word instead (bus.lisp). The RDP owns them
+;;;; (src/isa/rdp/state.lisp: rdp-hidden-write32, rdp-hidden-read32); the
+;;;; machine's writers call its functions, and its RDRAM size follows
+;;;; *RDRAM-SIZE* (n64-reset).
 ;;;;
 ;;;; The chips' registers (0x03F0_0000): 03F0_0000h + 400h * ID reaches the
 ;;;; chip whose DeviceId is ID, where IDs count MiB and a chip ignores the
@@ -38,35 +41,10 @@
 
 (defconstant +rdram-4mb+ #x400000)
 (defconstant +rdram-8mb+ #x800000)
-(defconstant +hidden-base+ #x20000000)  ; the hidden bits, paddr / 2 (machine-private guest memory)
+(defconstant +hidden-base+ +rdp-hidden-base+)  ; the hidden bits, paddr / 2: the RDP's (src/isa/rdp)
 
 (declaim (type u32 *rdram-size*))
 (defparameter *rdram-size* +rdram-8mb+)
-
-;;; ---- the hidden bits ------------------------------------------------------------------------------
-
-(defun rdram-hidden-write32 (p word mask)
-  "a write of the bytes MASK selects of WORD at P: their ninth bits from each 16-bit lane's bit 0"
-  (declare (type u32 p word mask))
-  (let ((a (logand p #xFFFFFFFC)))
-    (when (< a *rdram-size*)
-      (dotimes (k 2)
-        (let* ((shift (* 16 (- 1 k))) (bit (logand (ash word (- shift)) 1)) (m (ash mask (- shift)))
-               (h (+ +hidden-base+ (ash a -1) k)) (v (mem-read 8 h)))
-          (declare (type u32 shift bit m h) (type u8 v))
-          (when (/= (logand m #xFF00) 0) (setq v (logior (logand v 1) (ash bit 1))))
-          (when (/= (logand m #xFF) 0) (setq v (logior (logand v 2) bit)))
-          (mem-write 8 h v)))))
-  nil)
-
-(defun rdram-hidden-read32 (p)
-  "the four ninth bits of the word at P, the first byte's in bit 3"
-  (declare (type u32 p))
-  (let ((a (logand p #xFFFFFFFC)))
-    (if (>= a *rdram-size*)
-        0
-        (let ((h (+ +hidden-base+ (ash a -1))))
-          (logior (ash (logand (mem-read 8 h) 3) 2) (logand (mem-read 8 (+ h 1)) 3))))))
 
 ;;; ---- the chips' registers ------------------------------------------------------------------------
 

@@ -96,9 +96,9 @@
 (defun ebus-read (p size)
   "the hidden bits as a SIZE-byte read at P sees them in the ebus test mode"
   (declare (type u32 p size))
-  (let ((bits (rdram-hidden-read32 p)))
+  (let ((bits (rdp-hidden-read32 *rdp* p)))
     (cond ((= size 4) bits)
-          ((= size 8) (logior (ash bits 32) (rdram-hidden-read32 (+ p 4))))
+          ((= size 8) (logior (ash bits 32) (rdp-hidden-read32 *rdp* (+ p 4))))
           (t (logand (ash bits (- (* 8 (- 4 size (logand p 3))))) (- (ash 1 (* 8 size)) 1))))))
 
 (defun mips-bus-read8 (a)
@@ -131,7 +131,7 @@
 
 (defmacro hidden-write (a word mask)
   ;; LLE: the ninth bits a CPU write drives (only the boot ROM and test programs read them back)
-  `(build-case (:hle nil) (t (rdram-hidden-write32 ,a ,word ,mask))))
+  `(build-case (:hle nil) (t (rdp-hidden-write32 *rdp* ,a ,word ,mask))))
 
 (defun mips-bus-write8 (a v)
   (declare (type u32 a) (type u8 v))
@@ -161,8 +161,8 @@
          (mem-write 64 a v)
          (hidden-write a (wrap 32 (ash v -32)) #xFFFFFFFF)
          (hidden-write (+ a 4) (wrap 32 v) #xFFFFFFFF))
-        (t (bus-write32 a (wrap 32 (ash v -32)) #xFFFFFFFF)
-           (bus-write32 (+ a 4) (wrap 32 v) #xFFFFFFFF)))
+        ;; a device sees one 32-bit write: the upper word ([AETHER64] r4300.c phys_store64)
+        (t (bus-write32 a (wrap 32 (ash v -32)) #xFFFFFFFF)))
   nil)
 
 (defun mips-bus-write128 (a v) (declare (type u32 a) (type u128 v) (ignore a v)) nil)
@@ -184,5 +184,8 @@
   (let ((r (logand n 15)))
     (if (< r 8)
         (sp-reg-write (+ #x04040000 (* 4 r)) v)
-        (dp-reg-write (+ #x04100000 (* 4 (- r 8))) v)))
+        (dp-reg-write (+ #x04100000 (* 4 (- r 8))) v))
+    ;; a write that halted the RSP ends its run after this instruction
+    (when (and (= r 4) (/= (logand *sp-status* sp-halt) 0))
+      (setf (mips-exc *rsp*) +rsp-halt+)))
   nil)

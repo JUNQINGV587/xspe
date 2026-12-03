@@ -76,6 +76,7 @@
   "a field ended: the pads, the saves, the picture shown and hashed"
   (pad-update)
   (n64-saves-flush)
+  (rdp-flush *rdp*)                     ; what the RDP still holds, drawn before the VI reads it
   (when (= (mod *frames* *present-every*) 0)
     (n64-show))
   (when (and (/= *hash-every* 0) (= (mod *frames* *hash-every*) 0))

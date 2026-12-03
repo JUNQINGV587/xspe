@@ -22,9 +22,3 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/boot.lisp
     ${CMAKE_CURRENT_LIST_DIR}/present.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loop.lisp)
-# until the processors are on the branch (machine.cmake): their contract's stub
-if(XSPE_N64_STUB)
-    list(FIND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/package.lisp n64_at)
-    math(EXPR n64_at "${n64_at} + 1")
-    list(INSERT XSPE_LISP ${n64_at} ${PROJECT_SOURCE_DIR}/tests/sys/n64/stub.lisp)
-endif()

@@ -148,8 +148,8 @@
   (fresh)
   (mips-bus-write32 #x200 #x00010100)       ; lanes 0001h (bit 1) and 0100h (bit 0)
   (build-case
-    (:hle (check "HLE: CPU writes leave the ninth bits" (rdram-hidden-read32 #x200) 0))
-    (t (check "the ninth bits of 0001_0100h" (rdram-hidden-read32 #x200) #xC)
+    (:hle (check "HLE: CPU writes leave the ninth bits" (rdp-hidden-read32 *rdp* #x200) 0))
+    (t (check "the ninth bits of 0001_0100h" (rdp-hidden-read32 *rdp* #x200) #xC)
        (wr32 #x04300000 (ash 1 10))           ; ebus test mode on
        (check "ebus test mode: a word read" (mips-bus-read32 #x200) #xC)
        (check "and a byte read of byte 0" (mips-bus-read8 #x200) 0)
@@ -511,7 +511,7 @@
 
 (defun test-dp ()
   (fresh)
-  (let ((before (rdp-words *rdp*)))
+  (let ((before (rdp-commands *rdp*)))
     (mem-write 64 #x6000 #x2700000000000000)         ; sync pipe
     (mem-write 64 #x6008 #x2600000000000000)         ; sync load
     (mem-write 64 #x6010 #x2900000000000000)         ; sync full
@@ -519,7 +519,7 @@
     (check "DPC_STATUS: START_VALID" (logand (rd32 #x0410000C) #x400) #x400)
     (wr32 #x04100004 #x6018)
     (check "DPC_CURRENT at the end" (rd32 #x04100008) #x6018)
-    (check "three words to the RDP" (- (rdp-words *rdp*) before) 3)
+    (check "three words to the RDP" (- (rdp-commands *rdp*) before) 3)
     (check "SYNC_FULL: the DP interrupt" (irq-p +mi-dp+) 1)
     (check "and the pipeline idle" (logand (rd32 #x0410000C) #x28) 0)
     (wr32 #x04300000 (ash 1 11))

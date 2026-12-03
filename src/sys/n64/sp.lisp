@@ -34,7 +34,9 @@
 ;;;; timing of its interrupt. Its own accesses to these registers (its
 ;;;; COP0, RSP-COP0-READ and -WRITE) come from inside the burst. A BREAK
 ;;;; (+exc-break+ in mips-exc) halts it, sets BROKE and, with interrupt on
-;;;; break, raises the SP interrupt.
+;;;; break, raises the SP interrupt; an MTC0 of its own that halts it
+;;;; leaves +rsp-halt+ (bus.lisp), which ends the burst. The machine clears
+;;;; mips-exc before the RSP runs again.
 ;;;;
 ;;;; LLE only: nothing.
 
@@ -68,7 +70,7 @@
   (setq *sp-mem-addr* 0 *sp-dram-addr* 0 *sp-rd-len* 0 *sp-wr-len* 0 *sp-status* sp-halt *sp-semaphore* 0
         *rsp-pending* 0 *rsp-budget* 0 *rsp-in-burst* 0 *rsp-insns* 0)
   (dotimes (i 1024) (mem-write 64 (+ +dmem+ (* 8 i)) 0))
-  (mips-reset *rsp* 0)
+  (rsp-set-pc *rsp* 0)
   nil)
 
 ;;; ---- the RSP's runs ------------------------------------------------------------------------------
@@ -89,9 +91,11 @@
         (loop while (>= *rsp-budget* 3) do
           (setq *rsp-budget* (- *rsp-budget* 3) *rsp-insns* (+ *rsp-insns* 1))
           (rsp-step *rsp*)
-          (when (= (mips-exc *rsp*) +exc-break+)
-            (setf (mips-exc *rsp*) 0)
-            (rsp-break))
+          ;; a stop request: BREAK, or its own MTC0 that halted it (+rsp-halt+, rsp-cop0-write)
+          (let ((e (mips-exc *rsp*)))
+            (when (/= e 0)
+              (setf (mips-exc *rsp*) 0)
+              (when (= e +exc-break+) (rsp-break))))
           (when (/= (logand *sp-status* sp-halt) 0)
             (setq *rsp-budget* 0)))))
   nil)
@@ -189,7 +193,7 @@
   (declare (type u32 p v))
   (rsp-sync)
   (if (>= p #x04080000)
-      (unless (logbitp 2 p) (mips-reset *rsp* (logand v #xFFC)))
+      (unless (logbitp 2 p) (rsp-set-pc *rsp* (logand v #xFFC)))
       (case (ash (logand p #x1F) -2)
         (0 (setq *sp-mem-addr* (logand v #x1FF8)))
         (1 (setq *sp-dram-addr* (logand v #x00FFFFF8)))

@@ -17,15 +17,5 @@ set(XSPE_MACHINE_AREAS)
 # switches: interpreted, the CPU's accesses through the memory map
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MIPS_BUS ON)
-# Until the processors are on this branch (branch n64: the vr4300 and rsp
-# models, src/isa/rdp), the machine's own files and their tests are built
-# with the MIPS models that are there and tests/sys/n64/stub.lisp in place
-# of the processors' contract; the binary needs them.
-if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/../../isa/mips/model/vr4300.lisp
-   OR NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/../../isa/rdp/files.cmake)
-    set(XSPE_GUESTS mips)
-    set(XSPE_MIPS_MODELS r3000a)
-    set(XSPE_N64_STUB ON)
-endif()
 # the binary only: the picture shown through the presenter, the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
