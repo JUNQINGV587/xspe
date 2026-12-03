@@ -2,7 +2,8 @@
 
 Package `ISA.I386`. IA-32 as a flat 32-bit program sees it: eight 32-bit
 registers, EFLAGS, EIP, 32-bit addresses, every segment's base 0 except FS
-and GS ([SDM] Vol. 1, 3.4; Vol. 3A, 3.2.1). It is a description of its own
+and GS (the SDM's Vol. 1, 3.4 and Vol. 3A, 3.2.1, not the pinned Vol. 2:
+*(unverified)*). It is a description of its own
 (its state, its forms, its models) on the machinery of `src/isa/x86`:
 `defx86.lisp`'s modes (this is the mode `:i386`), `fp.lisp`'s SSE float
 rules and the encoding word. It can be a guest (`guest.lisp`) and a CPU

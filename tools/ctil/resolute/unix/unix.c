@@ -1375,6 +1375,13 @@ void CTIL_N(host_sleep_usec)(uint64_t us)
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
 
+void CTIL_N(host_mem_alias)(uint64_t ea)
+{
+	fprintf(stderr, CTIL_NAME ": guest address %016llx: its bits 59:28 are dropped by the {4:28} host map\n",
+	        (unsigned long long)ea);
+	abort();
+}
+
 /* SIGTERM and SIGINT ask the run to stop (host_stop_requested), whatever
    SDL does with them (its handlers only queue an event, which nobody reads
    while the guest does not flip). If the run has not ended STOP_GRACE

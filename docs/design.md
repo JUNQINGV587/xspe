@@ -42,6 +42,7 @@ executables when they load. See [meta.md](meta.md).
 | Tables of another project | The Switch's tables (the SVCs from ScarletNX's `hos.svc`, later its IPC interfaces and hooks) are generated at build time from the ScarletNX tree that `XSPE_SCARLETNX_DIR` names (`cmake/horizon.cmake`), and so is the Vita's NID table (the names and signatures of the system's functions, from its Vita driver's `.hook` specs: `cmake/vita.cmake`, `tools/vnidgen`): not pinned to a ScarletNX commit, as the two repositories change at different times, and the output (`<build>/gen/`) not committed. |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
 | HLE and LLE | A machine's high-level emulation is a layer that can be detached. A build is in **hle** mode (firmware and system software high-level emulated; the transpiler may skip guarantees that skew timing or cost speed while what the guest sees stays correct, e.g. float flags no game reads, cycle-accurate compounds on a constrained host) or in **lle** mode (the machine modelled in full, running its own software "raw", as system emulation does). The PS1, PS2 and PS3 are hle only for now; the PS4, the Switch and the Vita have both modes (in lle the Vita loads its game and runs it with every system import unresolved); no machine may make its loader, CPU, memory map or GPU depend on its HLE layer. See "Build switches". |
+| Guest addresses on a 32-bit host | The user's decision (2026-12, through the lead agent, for the i386 host): a 64-bit guest with no translation of its own maps to the flat 4 GiB as **{4:28}**, `host = (guest >> 60) << 28 \| (guest & #x0FFFFFFF)`: 16 regions of 256 MiB; bits 59:28 are dropped and alias, checked only in a build with the switch `mem-alias-check` (a Debug build), at no cost in a release build. A machine may give its own map instead (core's `defmem-host-map`). The map is a build-time choice (`XSPE_HOST_MAP`: `flat`, `r4o28`, `xor:<hex>`), and it is semantics (core's `host-ea`, in every `mem`, `set-mem` and `cas-mem`), so tiles emit it and proofs cover it. The user's further hint: prefer an XOR transform (`guest XOR k`, one instruction, its own inverse, no table) where a machine's regions allow it, and let the cost model choose when more than one map is correct. A `flat` build (every host but i386, the default) expands exactly as before. See "Guest addresses on a 32-bit host" below. |
 | Game content | Never in the tree. No code, data or assets of a game or a console's firmware are committed: executables, shader or microcode programs, textures, audio, disc sectors, BIOS images, nor listings or dumps of them, in sources, tests or golden files. A test that needs a game reads it from a user-supplied path at test time and is skipped when it is absent; what may be committed is what we computed about it: frame or state hashes, counts, pad scripts. See [tests.md](tests.md), "Game content". |
 
 ## Guests, hosts and machines
@@ -140,11 +141,38 @@ run-time dispatch on it.
 | `threads-host` | `XSPE_THREADS_HOST` | `XSPE_THREADS` (`sched`, the default, or `host`) | the guest threads of the thread machinery (`src/sched`) run on host threads in parallel, one machine lock for the HLE; off, the deterministic scheduler runs them in turn on one host thread. The build model's `:threads` is `XSPE_THREADS` |
 | `a64-cas` | `XSPE_A64_CAS` | `XSPE_THREADS=host` | A64's store-exclusives (STXR, STXP and their ordered forms) are host compare-and-swaps on the wide space (`src/isa/a64/ldst.lisp`, core's `cas-mem`), in the stripe of their line (`line-locked`), so that guest threads on host threads keep their atomics |
 | `ppc-cas` | `XSPE_PPC_CAS` | `XSPE_THREADS=host` | the PowerPC's `stwcx.` and `stdcx.` are host compare-and-swaps (`src/isa/ppc/ldst.lisp`) |
+| `mem-alias-check` | `XSPE_MEM_ALIAS_CHECK` | a Debug build (`CMAKE_BUILD_TYPE=Debug`) | a guest address whose bits 59:28 the {4:28} host map drops calls `host-mem-alias`, which stops the program (`src/core/mem.lisp`, `host-ea`); off, no check is emitted |
 | `spu-cas` | `XSPE_SPU_CAS` | `XSPE_THREADS=host` | the SPU's getllar, putllc and putlluc take the stripe of their 128-byte line (core's `line-locked`), as the A64's and the PowerPC's store-exclusives do under their switches; a plain store of another thread can still fall between a putllc's compare and its copy |
 
 Configure prints the outcome (`-- Build switches: machine ps1, mode hle, on:
 :hle :interp :mips-bus`), and `build.lisp`'s header says where each value
 came from. A new switch is one `xspe_switch` line and a row here.
+
+## Guest addresses on a 32-bit host
+
+A 64-bit host reserves the guest's flat 4 GiB (or a wide space) in its own
+address space. A 32-bit host (`XSPE_HOST=i386`) cannot: its whole address
+space is 4 GiB, and its program, libraries and stack are in it. So the
+flat memory's offset of a guest address is a build-time choice, the build
+model's `:host-map` (`XSPE_HOST_MAP`, `cmake/switch.cmake`), and core's
+`host-ea` (`src/core/mem.lisp`) computes it inside `mem`, `set-mem` and
+`cas-mem`:
+
+| Map | Offset | Cost (i386) | Aliasing |
+|---|---|---|---|
+| `flat` (default but on i386) | `guest mod 2^32` | none | a 64-bit guest's bits 63:32 (as before) |
+| `r4o28` (default on i386) | `(guest >> 60) << 28 \| (guest & #x0FFFFFFF)` | shift, mask, or: about 4 | bits 59:28; `mem-alias-check` stops on it |
+| `xor:<k>` | `(guest XOR k) mod 2^32` | one XOR, folded into the address when k is a displacement | none in 32 bits: a bijection |
+| a machine's (`defmem-host-map`) | the machine's macro | the machine's | the machine's |
+
+{4:28} is the generic map, for a 64-bit guest whose machine gives none.
+XOR relocates but never compresses: it is a bijection, so which addresses
+alias after bits are dropped does not depend on k. It moves a guest's
+regions away from the host's own (its program, libraries, stack) at the
+price of one instruction. A machine with 32-bit effective addresses (the
+PS3's PPU) aliases all of its addresses under {4:28} (all are region 0) and
+needs its own map: the options are in `docs/handoffs/i386.md` (local) and
+the i386 round's report. Tests: `x86_hostmap_{flat,r4o28,xor,alias,hook}`.
 
 ## Layout
 

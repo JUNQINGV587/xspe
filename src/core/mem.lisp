@@ -177,16 +177,89 @@
   (defun bus-fn (prefix dir n)
     (intern (format nil "~A-~A~D" (symbol-name prefix) dir n) (symbol-package prefix))))
 
-(defmacro defmem (state &key (order :be) (addr-width 32) bus space)
+(defmacro defmem (state &key (order :be) (addr-width 32) bus space host-map)
   "declare the memory of the ISA of state type STATE: its byte ORDER (a
    keyword or a model form), ADDR-WIDTH, and optionally a machine's BUS or
-   the wide SPACE's bits"
+   the wide SPACE's bits, and a machine's HOST-MAP (a macro: guest address ->
+   32-bit host offset) for a build whose host map is not :flat"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (setf (gethash ',state *mems*) '(:order ,order :addr-width ,addr-width :bus ,bus :space ,space))
+     (setf (gethash ',state *mems*)
+           (list :order ',order :addr-width ,addr-width :bus ',bus :space ,space
+                 ;; a machine's DEFMEM-HOST-MAP may come first
+                 :host-map (or ',host-map (getf (gethash ',state *mems*) :host-map))))
      ',state))
 
 (defmacro ea (x &environment env)
   `(wrap ,(getf (env-mem env `(ea ,x)) :addr-width) ,x))
+
+;;; ---- the host map: a guest address to an offset in the flat 4 GiB -------------------
+;;;
+;;; The flat memory's accesses (MEM-READ, MEM-WRITE, MEM-CAS) take a 32-bit
+;;; offset. How a guest address becomes that offset is chosen at build time
+;;; (the build model's :host-map, XSPE_HOST_MAP, cmake/switch.cmake) and is
+;;; semantics: (host-ea a) expands in MEM, SET-MEM and CAS-MEM, so every
+;;; tile that reads or writes memory computes it and every proof of a tile
+;;; covers it (docs/design.md, "Guest addresses on a 32-bit host"):
+;;;
+;;;   :flat     the low 32 bits (every build before the i386 host; the PS3's
+;;;             PPU, whose effective addresses are 32 bits, and every 32-bit
+;;;             guest)
+;;;   :r4o28    the generic map for a 64-bit guest with no translation of
+;;;             its own on a 32-bit host, the user's {4:28}:
+;;;               host = (guest >> 60) << 28 | (guest & #x0FFFFFFF)
+;;;             16 regions of 256 MiB. Bits 59:28 are dropped: two addresses
+;;;             that differ only there alias. A build with the switch
+;;;             mem-alias-check (on in a Debug build) calls host-mem-alias for
+;;;             such an address; a release build has no check and no cost.
+;;;   (:xor K)  host = (guest XOR K) mod 2^32: relocation by one XOR, its own
+;;;             inverse, no table; K a build-time constant
+;;;
+;;; A machine whose memory map is not the generic one gives its own: DEFMEM's
+;;; :host-map NAME, a macro (NAME a) -> the 32-bit offset in core's
+;;; vocabulary. It is used only in a build whose map is not :flat, so the
+;;; machine's x86-64 builds are unchanged.
+
+;; (defmem-host-map state name): the machine's own map for the memory of state type STATE (src/sys/<m>),
+;; a macro NAME: (NAME a) -> the 32-bit offset; used in a build whose map is not :flat
+(defmacro defmem-host-map (state name)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setf (getf (gethash ',state *mems*) :host-map) ',name)
+     ',state))
+
+(defhost host-mem-alias ((ea (unsigned-byte 64))) nil
+  (error "guest address ~X: its bits 59:28 are dropped by the {4:28} host map (they alias)" ea))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun host-map-kind ()
+    "the build's host map: :flat, :r4o28 or (:xor k)"
+    (let ((v (getf (find-model 'build nil) :host-map :flat)))
+      (cond ((member v '(:flat :r4o28)) v)
+            ((and (consp v) (eq (car v) :xor) (integerp (second v))) v)
+            (t (error "the build's :host-map ~S: :flat, :r4o28 or (:xor k)" v))))))
+
+(defmacro host-ea-r4o28 (a)
+  "the generic {4:28} map of a 64-bit guest address"
+  `(logior (ash (ldb (byte 4 60) ,a) 28) (ldb (byte 28 0) ,a)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun host-ea-form (a env)
+    "the offset form of MEM, SET-MEM and CAS-MEM: (ea A) as before in a :flat build, else (host-ea A)"
+    (declare (ignore env))
+    (if (eq (host-map-kind) :flat) `(ea ,a) `(host-ea ,a))))
+
+(defmacro host-ea (a &environment env)
+  "guest address A (wrapped to the ISA's address width) -> the 32-bit offset in the flat memory"
+  (let* ((m (env-mem env '(host-ea))) (map (host-map-kind)) (aw (getf m :addr-width)))
+    (cond ((eq map :flat) `(ea ,a))
+          ((getf m :host-map) `(,(getf m :host-map) (wrap ,aw ,a)))
+          ((consp map) `(ldb (byte 32 0) (logxor (wrap ,aw ,a) ,(second map))))
+          ((<= aw 32) `(wrap 32 ,a))
+          ((member :mem-alias-check (build-features))
+           (let ((g (gensym "EA")))
+             `(let ((,g (wrap ,aw ,a)))
+                (unless (= (ldb (byte 32 28) ,g) 0) (host-mem-alias ,g))
+                (host-ea-r4o28 ,g))))
+          (t `(host-ea-r4o28 (wrap ,aw ,a))))))
 
 (defmacro mem-order (&environment env)
   (mem-order-key (getf (env-mem env '(mem-order)) :order) env))
@@ -196,14 +269,14 @@
     (cond ((getf m :bus) `(,(bus-fn (getf m :bus) "READ" n) (wrap 32 ,a)))
           ((getf m :space)
            `(wmem-read ,n (ldb (byte ,(getf m :space) 0) ,a) ,(mem-order-key (getf m :order) env)))
-          (t `(mem-read ,n (ea ,a) ,(mem-order-key (getf m :order) env))))))
+          (t `(mem-read ,n ,(host-ea-form a env) ,(mem-order-key (getf m :order) env))))))
 
 (defmacro set-mem (n a v &environment env)
   (let ((m (env-mem env `(set-mem ,n))))
     (cond ((getf m :bus) `(,(bus-fn (getf m :bus) "WRITE" n) (wrap 32 ,a) (wrap ,n ,v)))
           ((getf m :space)
            `(wmem-write ,n (ldb (byte ,(getf m :space) 0) ,a) ,v ,(mem-order-key (getf m :order) env)))
-          (t `(mem-write ,n (ea ,a) ,v ,(mem-order-key (getf m :order) env))))))
+          (t `(mem-write ,n ,(host-ea-form a env) ,v ,(mem-order-key (getf m :order) env))))))
 
 ;;; ---- compare-and-swap ------------------------------------------------------------
 ;;;
@@ -266,7 +339,7 @@
     (cond ((getf m :bus) (error "CAS-MEM: no compare-and-swap through a machine's bus"))
           ((getf m :space)
            `(wmem-cas ,n (ldb (byte ,(getf m :space) 0) ,a) ,old ,new ,(mem-order-key (getf m :order) env)))
-          (t `(mem-cas ,n (ea ,a) ,old ,new ,(mem-order-key (getf m :order) env))))))
+          (t `(mem-cas ,n ,(host-ea-form a env) ,old ,new ,(mem-order-key (getf m :order) env))))))
 
 (defmacro cas-mem128 (a oldlo oldhi newlo newhi &environment env)
   (let ((m (env-mem env '(cas-mem128))))

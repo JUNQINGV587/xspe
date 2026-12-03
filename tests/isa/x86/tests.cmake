@@ -55,3 +55,12 @@ endif()
 if("x86" IN_LIST XSPE_GUESTS)
     xspe_eval_test(x86_step ${XSPE_CORE} ${XSPE_X86} ${x86_t}/sem.lisp ${x86_t}/step.lisp)
 endif()
+
+# the host maps of a 32-bit CPU host (src/core/mem.lisp, HOST-EA) on an x86-64 guest's stores and
+# loads: flat, the generic {4:28}, an XOR, {4:28} with mem-alias-check (stops at the alias), and a
+# machine's own map (DEFMEM-HOST-MAP) over {4:28}
+foreach(m flat r4o28 xor alias hook)
+    # the ISA's package first: a machine's map names its state type
+    xspe_eval_test(x86_hostmap_${m} ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isa/x86/package.lisp ${x86_t}/map-${m}.lisp
+        ${XSPE_X86} ${x86_t}/hostmap.lisp)
+endforeach()

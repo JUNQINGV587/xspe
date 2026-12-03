@@ -1,0 +1,4 @@
+host map :r4o28
+an address whose bits 59:28 are not zero:
+ctil: <src>/src/core/mem.lisp:230: guest address 7123456780001230: its bits 59:28 are dropped by the {4:28} host map (they alias): (ERROR "guest address ~X: its bits 59:28 are dropped by the {4:28} host map (they alias)" EA)
+[exit 1]

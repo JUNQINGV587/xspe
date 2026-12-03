@@ -52,7 +52,16 @@ they belong to.
   Developer's Manual, Volume 2: Instruction Set Reference*, order number
   325383-093US. PDF SHA-256
   `d137a7887787bbb06c1a8b8bafd51958d8d2e16b4dff987a03226c845cca1516`. Every
-  x86-64 form in src/isa/x86/gen (tools/sdmgen; cpmfile `intel-sdm-vol2`).
+  x86-64 form in src/isa/x86/gen (tools/sdmgen; cpmfile `intel-sdm-vol2`),
+  and every IA-32 form in src/isa/i386/gen (`sdmgen --mode 32`: the rows
+  whose "Compat/Leg Mode" column is Valid). The IA-32 models' features
+  (src/isa/i386/model.lisp) quote the instruction pages: BSWAP, CMPXCHG,
+  XADD, INVD, INVLPG, WBINVD ("introduced in the Intel486 processor
+  family"), CPUID, CMPXCHG8B (CPUID.01H:EDX.CX8), RDTSC (.TSC), RDMSR and
+  WRMSR (.MSR), CMOVcc and FCMOVcc (.CMOV), FCOMI/FUCOMI, RDPMC ("introduced
+  in the Pentium Pro processor and the Pentium processor with MMX
+  technology"), SYSENTER/SYSEXIT (.SEP), FXSAVE/FXRSTOR (.FXSR), and NOP's
+  multi-byte form ("CPUID.01H:EAX[Bytes 11:8] = 0110B or 1111B").
 - **[SPIRV]** The Khronos Group. *SPIR-V* machine-readable grammars, from
   KhronosGroup/SPIRV-Headers commit `496543121ce6419f23d6fa5d7194ba66c36212d2`
   (core grammar, and `extinst.glsl.std.450.grammar.json` version 100
@@ -859,7 +868,10 @@ code is never translated or copied. Cite the file and the commit.
   which LLVM's r5900 does not enable). LLVM's r5900 has MIPS III but not the
   EE's own instructions: those are checked against [PCSX2]'s decode tables;
   its mips1 has no rfe, cfc2, ctc2, bc2f, bc2t: those are checked against
-  [PSXSPX]'s encoding table.
+  [PSXSPX]'s encoding table. And LLVM 19.1.7, `llvm-mc -triple=i386 -x86-asm-syntax=intel
+  -show-encoding` and `llvm-mc -disassemble -triple=i386` (the FreeBSD
+  package `llvm19`): the IA-32 bytes of tests/isa/i386/enc.lisp, step.lisp
+  and lower.lisp, apart from the SDM's tables that sdmgen reads.
 
 ## Measurements
 

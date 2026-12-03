@@ -78,6 +78,7 @@
     #:avgr #:absdiff #:cls #:bitrev #:mulh
     ;; memory and byte order (mem.lisp): docs/norm.md, topic 8
     #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
+    #:host-ea #:host-ea-r4o28 #:host-mem-alias #:host-map-kind #:defmem-host-map
     ;; CPU models (model.lisp): docs/norm.md, topic 9
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
     #:build-case #:build-has #:build-value

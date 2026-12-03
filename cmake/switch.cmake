@@ -119,10 +119,35 @@ xspe_switch(ppc-cas VAR XSPE_PPC_CAS DEFAULT ${xspe_threads_host}
     DOC "the PowerPC's store-conditionals are host compare-and-swaps (src/isa/ppc/ldst.lisp): on with XSPE_THREADS=host")
 xspe_switch(spu-cas VAR XSPE_SPU_CAS DEFAULT ${xspe_threads_host}
     DOC "the SPU's getllar, putllc and putlluc take their line's stripe (src/isa/spu/mfc.lisp): on with XSPE_THREADS=host")
+# a Debug build checks the {4:28} host map's aliasing (src/core/mem.lisp, HOST-EA); a release build has no check
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(xspe_alias_check ON)
+else()
+    set(xspe_alias_check OFF)
+endif()
+xspe_switch(mem-alias-check VAR XSPE_MEM_ALIAS_CHECK DEFAULT ${xspe_alias_check}
+    DOC "a guest address whose bits 59:28 the {4:28} host map drops stops the program (HOST-EA): no cost when off")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK
     DOC "the PS4's flipped GPU-drawn buffers are copied back to guest memory (re-tiled) at every flip: waits for the device")
 
 # ---- <build>/gen/build.lisp ----
+
+# the host map: how a guest address becomes an offset in the flat 4 GiB (src/core/mem.lisp, HOST-EA):
+# flat (the low 32 bits), r4o28 (the {4:28} map of a 64-bit guest), or xor:<hex> (guest XOR k). A
+# 32-bit CPU host (XSPE_HOST=i386) defaults to r4o28, every other to flat.
+if(XSPE_HOST STREQUAL "i386")
+    set(xspe_host_map_default r4o28)
+else()
+    set(xspe_host_map_default flat)
+endif()
+set(XSPE_HOST_MAP ${xspe_host_map_default} CACHE STRING "the host map: flat, r4o28 or xor:<hex> (src/core/mem.lisp)")
+if(XSPE_HOST_MAP MATCHES "^(flat|r4o28)$")
+    set(xspe_host_map_lisp ":${XSPE_HOST_MAP}")
+elseif(XSPE_HOST_MAP MATCHES "^xor:([0-9A-Fa-f]+)$")
+    set(xspe_host_map_lisp "(:xor #x${CMAKE_MATCH_1})")
+else()
+    message(FATAL_ERROR "XSPE_HOST_MAP=${XSPE_HOST_MAP}: flat, r4o28 or xor:<hex>")
+endif()
 
 if(NOT XSPE_GEN_DIR)
     set(XSPE_GEN_DIR ${CMAKE_BINARY_DIR}/gen)
@@ -148,6 +173,7 @@ string(CONCAT xspe_build_text
     "${xspe_doc}"
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${XSPE_MACHINE} :mode :${XSPE_MODE} :threads :${XSPE_THREADS}\n"
+    "  :host-map ${xspe_host_map_lisp}\n"
     "  :features (${xspe_on}))\n")
 # rewritten only when it changes, so that a reconfigure does not retranspile
 file(WRITE ${XSPE_BUILD_LISP}.new "${xspe_build_text}")

@@ -1,0 +1,4 @@
+host map :r4o28
+the machine's map core::test-host-map
+2 checks, 0 failed
+[exit 0]

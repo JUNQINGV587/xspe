@@ -294,6 +294,9 @@ void CTIL_N(host_cas_lock)(void);
 /* the stripe of the 128-byte line that holds EA (src/core/mem.lisp,
  * LINE-LOCKED): the reservation stores of a line take it, so that they are
  * atomic with each other (the SPU's putllc compares and copies 128 bytes) */
+/* core's HOST-MEM-ALIAS (src/core/mem.lisp): a guest address whose bits 59:28 the {4:28} host map
+ * drops, in a build with the switch mem-alias-check; reports it and aborts */
+void CTIL_N(host_mem_alias)(uint64_t ea);
 void CTIL_N(host_line_lock)(uint64_t ea);
 void CTIL_N(host_line_unlock)(uint64_t ea);
 void CTIL_N(host_cas_unlock)(void);
