@@ -1358,6 +1358,24 @@ uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 static FILE *dump_file;
 static unsigned dump_words, dump_count[4];
 
+/* KIT_PS1_GPU_RECORD=FILE: every GPU port word as a Lisp form (w PORT WORD) */
+static FILE *gpu_record;
+static int gpu_record_state;            /* 0 not yet opened, 1 open, 2 off */
+
+void CTIL_N(host_ps1_gpu_record)(uint32_t port, uint32_t w)
+{
+	if (gpu_record_state == 0) {
+		const char *path = getenv(CTIL_ENV("PS1_GPU_RECORD"));
+		gpu_record = path && *path ? fopen(path, "w") : NULL;
+		gpu_record_state = gpu_record ? 1 : 2;
+	}
+	if (gpu_record_state == 1) {
+		fprintf(gpu_record, "(w %u %u)\n", (unsigned)port, (unsigned)w);
+		if (port == 2)
+			fflush(gpu_record);
+	}
+}
+
 int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id)
 {
 	const char *dir = getenv(CTIL_ENV("RSX_DUMP"));

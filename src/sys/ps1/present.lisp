@@ -45,6 +45,7 @@
 (defun ps1-vblank ()
   "a frame: shown, hashed when asked"
   (setq *frames* (+ *frames* 1))
+  (host-ps1-gpu-record 2 *frames*)
   (when (= (mod *frames* *present-every*) 0)
     (ps1-show))
   (when (and (/= *hash-every* 0) (= (mod *frames* *hash-every*) 0))

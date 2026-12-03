@@ -99,7 +99,7 @@
   (declare (type u8 ch) (type u32 w))
   (case ch
     (0 (mdec-dma-write w))
-    (2 (gp0-write *gpu* w))
+    (2 (host-ps1-gpu-record 0 w) (gp0-write *gpu* w))
     (4 (spu-dma-write w))
     (t nil))
   nil)
