@@ -61,6 +61,10 @@ the checkout lives. A mismatch leaves the output in
   writes with `tests/golden/spirv_module_val.spv` and runs `spirv-val` on it.
 
 All golden tests carry the label `golden`.
+A test that takes minutes on the build machine also carries the label
+`slow` (`set_property(TEST name APPEND PROPERTY LABELS slow)`), so that a
+quick run can leave it out: `ctest -LE slow`. Today: `voodoo_combine`
+(the combine matcher's search and proofs, about 9 minutes).
 
 ### Accepting new output
 

@@ -518,6 +518,12 @@ they belong to.
   the clamp bit (5.17), fogMode bits 6-7 (5.18), triangle setup (5.69-5.85),
   the 6-bit tile count (5.53), the performance figures of section 2.
 
+- **[VDGAPS]** *Open gaps, not sources*: figures src/isa/voodoo uses
+  with no source yet. The cost of one register write (cost.lisp `:state`:
+  1 graphics clock, one FIFO entry) is neither in [SST1] nor in [V2SPEC]
+  and was not measured (no card on the build server). To close: measure
+  on a card, or find a 3dfx figure.
+
 ### Nintendo 64 (src/sys/n64, src/isa/mips models vr4300 and rsp, src/isa/rdp)
 
 - **[AETHER64]** Aether64, an N64 emulator in C23, local checkout

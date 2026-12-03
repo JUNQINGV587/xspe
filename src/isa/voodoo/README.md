@@ -24,6 +24,11 @@ that rasterizes into memory.
 src/isel/vd.lisp matches a guest's colour combination onto the colour
 combine unit by search and proof (`vd-combine-match`).
 
+## Open gaps
+
+* The cost of a register write (cost.lisp `:state`, 1 clock) is not
+  measured and has no source (refs.md [VDGAPS]).
+
 ## What the reference does not do
 
 Counted by `vd-refuse` (state.lisp), not silently wrong: the bilinear

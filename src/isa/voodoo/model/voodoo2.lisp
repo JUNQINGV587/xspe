@@ -18,7 +18,7 @@
 
 (in-package :isa.voodoo)
 
-(defmodel voodoo2 :family voodoo :isa voodoo
+(defmodel voodoo2 :family voodoo :isa voodoo :role :gpu
   :doc "3dfx Voodoo2: one Chuck, two Bruces"
   :endian :little
   :features (:fastfill-2x :setup :clamp :tmu-rgb-factor :fog-dither)

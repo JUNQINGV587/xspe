@@ -1,4 +1,4 @@
-;;;; model.lisp - CPU models: one mechanism, several models per build, resolved at transpile time.
+;;;; model.lisp - CPU and GPU models: one mechanism, several models per build, resolved at transpile time.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; docs/norm.md, topic 9. What a specification leaves to the implementation,
@@ -12,7 +12,11 @@
 ;;;;   (defmodel host :family x86 :isa x86 :role :host :features (:sse2 :avx2))
 ;;;;
 ;;;; :role is :cpu (the default), :host (the CPU the build is for: which host
-;;;; forms exist) or :cost (a cost model, cost.lisp, registers itself so).
+;;;; forms exist), :gpu (a GPU device the build drives, whose instructions are
+;;;; its commands and register writes: src/isa/voodoo's boards; assisted by the
+;;;; build's CPU host, docs/gfx.md "Hybrid GPUs") or :cost (a cost model,
+;;;; cost.lisp, registers itself so). The ISA of a :cpu, :host or :gpu model
+;;;; resolves MODEL-CASE and the others to it.
 ;;;; Every model file loaded is a model of the build: the MIPS models
 ;;;; coexist, each its own ISA; PowerPC's build loads one, under the ISA PPU.
 ;;;; :isa may list several ISAs that share one state and one model (AArch32's
@@ -59,7 +63,7 @@
       (unless (getf props :role) (setf (getf props :role) :cpu))
       (setq *models* (cons (cons name props)
                            (remove name *models* :key #'car :test #'same-name-p)))
-      (when (member (getf props :role) '(:cpu :host))
+      (when (member (getf props :role) '(:cpu :host :gpu))
         (let ((isas (getf props :isa)))
           (dolist (isa (if (listp isas) isas (list isas)))
             (setf (gethash isa *isa-models*) name))))

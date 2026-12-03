@@ -17,7 +17,7 @@
 
 (in-package :isa.voodoo)
 
-(defmodel sst1 :family voodoo :isa voodoo
+(defmodel sst1 :family voodoo :isa voodoo :role :gpu
   :doc "3dfx Voodoo Graphics (SST-1): one FBI, one TREX"
   :endian :little
   :features (:fastfill-2x)

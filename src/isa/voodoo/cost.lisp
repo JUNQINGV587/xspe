@@ -10,8 +10,8 @@
 ;;;;   :fill      a FASTFILL pixel: 1/2 ([SST1] 2, 3.3: two pixels a clock; [V2SPEC] 2: 150
 ;;;;              Mpixels/s)
 ;;;;   :setup     a triangle's setup: 7, 16 with subpixel correction ([SST1] 5.16, bit 26)
-;;;;   :state     a register write: one FIFO entry. *Unverified*: neither specification gives a
-;;;;              figure; set to 1 clock (the FBI takes one entry a clock), so a state change
+;;;;   :state     a register write: one FIFO entry. AN OPEN GAP (refs.md [VDGAPS]): not
+;;;;              measured, and neither specification gives a figure; set to 1 clock (the FBI takes one entry a clock), so a state change
 ;;;;              is cheap against any draw, as the specifications' advice to batch by state
 ;;;;              ([SST1] 3) is about the CPU's PCI writes, not the card
 ;;;;   :pci-write one 32-bit PCI write of the host, in graphics clocks: the 33 MHz bus's clock,
