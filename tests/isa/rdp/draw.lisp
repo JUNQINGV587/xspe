@@ -176,10 +176,12 @@
 (defun case-untextured ()
   ;; [AETHER64] test_untextured_triangle_takes_a_texel: a triangle without texture
   ;; coordinates still gets a texel when the combiner takes one: S = T = W = 0; with
-  ;; perspective W 0 overflows the divider to the clamped tile's last texel
+  ;; perspective W 0 overflows the divider to the clamped tile's last texel. A third
+  ;; triangle in 1-cycle mode takes TEX1 as D (cycle 1's 3-bit field at bits 8-6, beside
+  ;; cycle 0's alpha D, here 1): it takes the texel too (1-cycle mode's TEX1 is TEX0)
   (let ((red #xF801) (green #x07C1) (blue #x003F))
     (dotimes (i 16) (mem-write 16 (+ +tex+ (* 2 i)) (cond ((= i 0) red) ((= i 15) blue) (t green))))
-    (clear-mem *r* +fb+ (* 320 50 2))
+    (clear-mem *r* +fb+ (* 320 70 2))
     (emit (c-color-image +fmt-rgba+ +siz-16+ 320 +fb+))
     (emit (c-scissor 0 0 (* 4 320) (* 4 240)))
     (emit (c-tex-image +fmt-rgba+ +siz-16+ 4 +tex+))
@@ -193,12 +195,17 @@
         (emit (c-other-modes (logior #x080000000000 (ash persp 51))))
         (emit (logior (op #x08) (ash 1 55) (field yl 32 14) (field yh 16 14) yh))
         (emit #x006E0000FFFC0000) (emit #x005A000000000000) (emit #x006E000000000000)))
+    (emit (c-combine2 15 15 31 1 7 7 7 1  15 15 31 2 7 7 7 6))
+    (emit (logior (op #x08) (ash 1 55) (field 176 32 14) (field 160 16 14) 160))
+    (emit #x006E0000FFFC0000) (emit #x005A000000000000) (emit #x006E000000000000)
     (emit (c-sync-full))
     (run-list *r*)
     (check "untextured, perspective: the last texel" (logand (px16 320 94 1) #xFFFE) (logand blue #xFFFE))
     (check "untextured, no perspective: the first" (logand (px16 320 94 21) #xFFFE) (logand red #xFFFE))
-    (check "untextured: nothing else" (logand (px16 320 94 41) #xFFFE) 0)
-    (done "untextured triangles (aether64)" +fb+ (* 320 25 2))))
+    (check "untextured, TEX1 as D in 1-cycle mode: the first" (logand (px16 320 94 41) #xFFFE)
+           (logand red #xFFFE))
+    (check "untextured: nothing else" (logand (px16 320 94 61) #xFFFE) 0)
+    (done "untextured triangles (aether64)" +fb+ (* 320 50 2))))
 
 ;;; ---- textured rectangles, every format ----------------------------------------------------------
 ;;; A 4 x 2 texture drawn 1:1 (DsDx = DtDy = 1.0) at (8, 4), point sampled, filter cycle 0 on

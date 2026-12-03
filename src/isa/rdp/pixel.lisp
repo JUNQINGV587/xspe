@@ -323,6 +323,13 @@
          (cvg (aref *cvg-count* mask)) (cvbit (logbitp 7 mask))
          (sz (correct-attributes rdp mask cvg)))
     (declare (type u32 sz) (type u8 cvg))
+    ;; the combiner's per-pixel inputs start at 0 ([AETHER64]'s cc_in): COMBINED in 1-cycle
+    ;; mode, the texels without texture, the "previous texel" the convert unit reads
+    (dotimes (k 4)
+      (setf (cc-ref cc +cc-combined+ k) 0 (cc-ref cc +cc-tex0+ k) 0 (cc-ref cc +cc-tex1+ k) 0))
+    (splat cc (* 4 +cc-combined-a+) 0)
+    (splat cc (* 4 +cc-tex0-a+) 0)
+    (splat cc (* 4 +cc-tex1-a+) 0)
     (splat cc (* 4 +cc-noise+) (logior (ash (logand (pixel-noise seq x y 0) 7) 6) #x20))
     (splat cc (* 4 +cc-shade-a+) (cc-ref cc +cc-shade+ 3))
     (when (on (px-z-prim px))

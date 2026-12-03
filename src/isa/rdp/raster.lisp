@@ -63,7 +63,8 @@
 (defmacro takes-texel (cm ra rb rc rd aa ab ac ad)
   "whether a combiner cycle (its selectors' bit places in combine word CM) takes a texel or
    a texel's alpha"
-  `(or ,@(mapcar (lambda (p) `(case (ldb (byte 4 ,p) ,cm) ((1 2) t))) (list ra rb rd))
+  `(or ,@(mapcar (lambda (p) `(case (ldb (byte 4 ,p) ,cm) ((1 2) t))) (list ra rb))
+       (case (ldb (byte 3 ,rd) ,cm) ((1 2) t))
        ,@(mapcar (lambda (p) `(case (ldb (byte 3 ,p) ,cm) ((1 2) t))) (list aa ab ac ad))
        (case (ldb (byte 5 ,rc) ,cm) ((1 2 8 9) t))))
 

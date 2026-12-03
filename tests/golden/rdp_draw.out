@@ -6,7 +6,7 @@ fill i8 1..6 hash 8697E67357DEEE44
 shaded triangle rgba32 hash 2F63F2A11C3CB8E5
 flat sloped triangle rgba16 hash 2A4B58A501E9D9AF
 unshaded triangle (aether64, console) hash 75ED271B07452B47
-untextured triangles (aether64) hash 535F1A89514AED75
+untextured triangles (aether64) hash AA6ADE0848B3844D
 texture rgba16 hash FAD1AF7C25335C45
 texture rgba32 hash BCD5CFF4558363AF
 texture ia16 hash 1178427A25085453
@@ -34,5 +34,5 @@ tail: synced hash 63C918A878B9FC65
 span past the row's end hash D8A4C342D673FDCD
 fill-mode triangle rgba32 hash 759148A90493E10B
 failed checks 0
-commands 330, pixels 1975
+commands 332, pixels 2031
 [exit 0]
