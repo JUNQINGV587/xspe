@@ -78,6 +78,14 @@
   (cond ((ref-host-file h) (setf (aref *ref-host-handles* h) nil) 0)
         (t host-file-ebadf)))
 
+;; entry INDEX of the host directory named by the LEN bytes at PATH, by name
+;; in byte order: its name (at most MAX bytes, no NUL) at guest NAME -> its
+;; length, plus #x10000 for a directory; HOST-FILE-ENOENT past the last
+;; (unix: as host-fs-dirent lists the platform's file system). Reference: no
+;; directory.
+(defhost host-file-dirent ((path u32) (len u32) (index u32) (name u32) (max u32)) s32
+  host-file-enoent)
+
 ;;; ---- console -----------------------------------------------------------------------
 
 ;; write the LEN guest bytes at EA to the console as text (a title, a path)

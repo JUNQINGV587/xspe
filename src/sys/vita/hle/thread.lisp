@@ -11,9 +11,12 @@
 ;;;; 444 an microsecond); when every thread waits, it jumps to the first
 ;;;; wake-up, the display's vblanks done on the way. This is the Orbis HLE's
 ;;;; scheduler (src/sys/orbis/hle/thread.lisp) on the A32 state. The
-;;;; console's scheduler is preemptive by priority on three cores; priorities
-;;;; are kept, not used yet. ScarletNX's runtime also runs one guest thread
-;;;; at a time [SCARLETNX src/vita/runtime/run.c].
+;;;; console's kernel runs the ready threads of the best priority on its
+;;;; three cores; here the next thread is the ready one of the best priority
+;;;; (round robin among equals), and a ready thread that did not run for 8
+;;;; slices runs next, for the cores this single CPU does not have
+;;;; (thread-pick). ScarletNX's runtime also runs one guest thread at a time
+;;;; [SCARLETNX src/vita/runtime/run.c].
 ;;;;
 ;;;; Blocking. A call that must wait marks its thread blocked on (KIND
 ;;;; OBJECT), optionally until a time, and switches threads leaving the
@@ -129,15 +132,38 @@
                (<= (aref *thr-wake-at* i) *cpu-insns*))
       (setf (aref *thr-state* i) +thr-run+ (aref *thr-timed-out* i) 1 (aref *thr-wake-at* i) 0))))
 
+(defconstant +starve-slices+ 8)
+(declaim (type (simple-array u32 (64)) *thr-waited*))
+(defparameter *thr-waited* (make-array 64 :element-type 'u32 :initial-element 0))   ; slices runnable, not run
+
+(defun thread-eff-prio (i)
+  "thread I's priority, lower first: the user's 64 to 191; one relative to the default
+   (#x10000000 set: SCE_KERNEL_DEFAULT_PRIORITY_USER #x10000100 and around it) from 160 (unverified)"
+  (declare (type u32 i))
+  (let ((p (aref *thr-prio* i)))
+    (if (logbitp 28 p) (wrap 32 (+ 160 (logand p #xFFFF) (- #x100))) p)))
+
 (defun thread-pick ()
-  "the runnable thread after the current one (itself last), or 64"
-  (let ((r +max-threads+))
-    (declare (type u32 r))
+  "the runnable thread to run next, or 64: the one of the best priority, the one after the current
+   first among equals (the current one last); but a thread runnable for +STARVE-SLICES+ slices without
+   running goes first (the console's three cores would have run it)"
+  (let ((r +max-threads+) (best #xFFFFFFFF) (starved +max-threads+))
+    (declare (type u32 r best starved))
     (dotimes (k *thr-count*)
       (let ((i (mod (+ *cur-thread* 1 k) *thr-count*)))
         (declare (type u32 i))
-        (when (and (= r +max-threads+) (= (aref *thr-state* i) +thr-run+)) (setq r i))))
-    r))
+        (when (= (aref *thr-state* i) +thr-run+)
+          (when (and (= starved +max-threads+) (>= (aref *thr-waited* i) +starve-slices+)) (setq starved i))
+          (when (< (thread-eff-prio i) best) (setq best (thread-eff-prio i) r i)))))
+    (if (< starved +max-threads+) starved r)))
+
+(defun thread-aged (n)
+  "thread N runs: each other runnable thread waited one slice more"
+  (declare (type u32 n))
+  (dotimes (i *thr-count*)
+    (setf (aref *thr-waited* i)
+          (if (and (/= i n) (= (aref *thr-state* i) +thr-run+)) (wrap 32 (+ (aref *thr-waited* i) 1)) 0)))
+  nil)
 
 (defun thread-next ()
   "the runnable thread after the current one (itself last), or 64; with none, the clock jumps to
@@ -177,10 +203,12 @@
               (progn (say 0 "kernel: every thread waits: a deadlock") (setq *cpu-faulted* 1))
               (say 1 "kernel: every thread has exited"))
           (setq *cpu-stopped* 1))
-        (unless (= n *cur-thread*)
-          (thread-save *cur-thread*)
-          (setq *cur-thread* n)
-          (thread-load n)))
+        (progn
+          (thread-aged n)
+          (unless (= n *cur-thread*)
+            (thread-save *cur-thread*)
+            (setq *cur-thread* n)
+            (thread-load n))))
     (setq *slice-end* (wrap 64 (+ *cpu-insns* +slice+)))
     nil))
 

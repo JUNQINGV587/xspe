@@ -760,17 +760,17 @@ static int fs_name_cmp(const void *a, const void *b)
 }
 
 /* entry INDEX of the directory, sorted by name, without . and .. */
-int32_t CTIL_N(host_fs_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
+/* entry INDEX of the host directory P, by name in byte order: its name (at
+   most MAX bytes) at guest NAME -> its length, | 0x10000 for a directory */
+static int32_t dir_entry(const char *p, uint32_t index, uint32_t name, uint32_t max)
 {
-	char p[4096], q[4096];
+	char q[4096];
 	char **names = NULL;
 	size_t n = 0, cap = 0, i;
 	struct dirent *e;
 	struct stat st;
 	int32_t r = FS_ENOENT;
 	DIR *d;
-	if (!fs_path(path, len, p, sizeof p))
-		return FS_EINVAL;
 	if (stat(p, &st) != 0)
 		return fs_error(errno);
 	if (!S_ISDIR(st.st_mode))
@@ -807,6 +807,23 @@ int32_t CTIL_N(host_fs_dirent)(uint32_t path, uint32_t len, uint32_t index, uint
 		free(names[i]);
 	free(names);
 	return r;
+}
+
+int32_t CTIL_N(host_fs_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
+{
+	char p[4096];
+	if (!fs_path(path, len, p, sizeof p))
+		return FS_EINVAL;
+	return dir_entry(p, index, name, max);
+}
+
+/* the same, of a host directory named by its own path (a game's folder) */
+int32_t CTIL_N(host_file_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
+{
+	char p[4096];
+	if (!guest_string(path, len, p, sizeof p))
+		return FS_EINVAL;
+	return dir_entry(p, index, name, max);
 }
 
 int64_t CTIL_N(host_fs_mtime)(uint32_t path, uint32_t len)

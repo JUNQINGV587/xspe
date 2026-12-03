@@ -40,6 +40,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     # vita_fixtures): SceFiber, SceTouch, SceMotion, SceCtrl, SceNpTrophy, SceAppUtil, SceSysmodule, SceCommonDialog
     file(READ ${vt_t}/sys.txt vt_sys)
     string(STRIP "${vt_sys}" vt_sys)
+    string(REGEX REPLACE "([][+.*?()^$|\\\\])" "\\\\\\1" vt_sys "${vt_sys}")
     string(REPLACE "\n" "\n.*" vt_sys "${vt_sys}")
     add_test(NAME vita_sys COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 20M
         --pad-script ${vt_t}/sys.pad --fs-root ${vt_out}/fs ${vt_out}/app/TEST00002)

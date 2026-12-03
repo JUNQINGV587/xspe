@@ -56,6 +56,7 @@ void CTIL_N(host_process_exit)(int32_t status);
 uint64_t CTIL_N(host_pad_state)(uint32_t port);
 uint32_t CTIL_N(host_pad_axes)(uint32_t port);
 uint64_t CTIL_N(host_pointer)(uint32_t panel);
+int32_t CTIL_N(host_file_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max);
 void CTIL_N(host_pad_script_step)(uint64_t frame);
 uint32_t CTIL_N(host_control_read)(uint64_t frame);
 uint64_t CTIL_N(host_control_arg)(void);

@@ -19,8 +19,11 @@
 ;;;;
 ;;;; Formatted output (sceClibPrintf, Snprintf, Vsnprintf): %d %i %u %x %X %o
 ;;;; %p %c %s %%, with the flags - 0 + space #, a width and a precision (also
-;;;; *), and the h l ll z j t length modifiers; a float conversion (%f %e %g
-;;;; %a) prints its bits in hex, marked. A variadic call's arguments are in
+;;;; *), and the h l ll z j t length modifiers; %f %F %e %E %g %G %a %A of a
+;;;; double as C99 7.19.6.1 says, exactly: the double m 2^e is the decimal
+;;;; m 5^-e / 10^-e (or the integer m 2^e), its every digit made with a big
+;;;; integer, then rounded to the precision at that digit, ties to even (the
+;;;; rounding of the default mode); infinities and NaNs as inf and nan.
 ;;;; the core registers after the fixed ones and on the stack (the base
 ;;;; standard [AAPCS32] 6.1.2): the registers are written below the stack
 ;;;; pointer, where they are contiguous with the stacked ones, as a va_list
@@ -242,6 +245,236 @@
       (when (= left 1) (dotimes (i pad) (fo-put 32)))))
   nil)
 
+;;; ---- doubles: the exact decimal digits ------------------------------------------------------------
+
+(declaim (type (simple-array u32 (96)) *bn*) (type u32 *bn-n*)
+         (type (simple-array u8 (1200)) *fd*) (type (simple-array u8 (1500)) *fo-body*)
+         (type (signed-byte 32) *fd-n* *fd-point*) (type u32 *fo-blen*))
+(defparameter *bn* (make-array 96 :element-type 'u32 :initial-element 0))   ; a big integer, 32 bits a limb, low first
+(defparameter *bn-n* 0)
+(defparameter *fd* (make-array 1200 :element-type 'u8 :initial-element 0))  ; decimal digits (0-9), the first the top
+(defparameter *fd-n* 0)
+(defparameter *fd-point* 0)        ; the digits before the decimal point
+(defparameter *fo-body* (make-array 1500 :element-type 'u8 :initial-element 0))
+(defparameter *fo-blen* 0)
+
+(defun bn-mul (k)
+  "*BN* times K"
+  (declare (type u32 k))
+  (let ((carry 0))
+    (declare (type u64 carry))
+    (dotimes (i *bn-n*)
+      (let ((v (+ (* (aref *bn* i) k) carry)))
+        (setf (aref *bn* i) (wrap 32 v))
+        (setq carry (ash v -32))))
+    (when (and (/= carry 0) (< *bn-n* 96))
+      (setf (aref *bn* *bn-n*) (wrap 32 carry))
+      (setq *bn-n* (+ *bn-n* 1))))
+  nil)
+
+(defun bn-div (d)
+  "*BN* divided by D -> the remainder"
+  (declare (type u32 d))
+  (let ((r 0))
+    (declare (type u64 r))
+    (dotimes (j *bn-n*)
+      (let* ((i (- *bn-n* j 1)) (v (logior (ash r 32) (aref *bn* i))))
+        (setf (aref *bn* i) (wrap 32 (floor v d)))
+        (setq r (mod v d))))
+    (loop while (and (> *bn-n* 0) (= (aref *bn* (- *bn-n* 1)) 0)) do (setq *bn-n* (- *bn-n* 1)))
+    (wrap 32 r)))
+
+(defun fd-digits (bits)
+  "the exact decimal digits of the finite double BITS' magnitude into *FD*, *FD-POINT* of them before
+   the point (at least one)"
+  (declare (type u64 bits))
+  (let* ((be (ldb (byte 11 52) bits)) (m (logior (ldb (byte 52 0) bits) (if (= be 0) 0 (ash 1 52))))
+         (e (- (if (= be 0) 1 be) 1075)) (k (if (< e 0) (- e) 0)))
+    (declare (type (signed-byte 32) e k))
+    (setf (aref *bn* 0) (wrap 32 m) (aref *bn* 1) (wrap 32 (ash m -32)))
+    (setq *bn-n* 2)
+    (if (< e 0)
+        (let ((left k))
+          (declare (type (signed-byte 32) left))
+          (loop while (>= left 13) do (bn-mul 1220703125) (setq left (- left 13)))   ; 5^13
+          (dotimes (i left) (bn-mul 5)))
+        (let ((left e))
+          (declare (type (signed-byte 32) left))
+          (loop while (>= left 31) do (bn-mul #x80000000) (setq left (- left 31)))
+          (bn-mul (ash 1 left))))
+    (loop while (and (> *bn-n* 0) (= (aref *bn* (- *bn-n* 1)) 0)) do (setq *bn-n* (- *bn-n* 1)))
+    ;; the digits from the bottom, nine at a time, then turned round
+    (let ((n 0))
+      (declare (type (signed-byte 32) n))
+      (loop (let ((r (bn-div 1000000000)))
+              (dotimes (i 9) (setf (aref *fd* n) (mod r 10)) (setq r (floor r 10) n (+ n 1)))
+              (when (= *bn-n* 0) (return))))
+      ;; at least one digit before the point
+      (loop while (< n (+ k 1)) do (setf (aref *fd* n) 0) (setq n (+ n 1)))
+      (loop while (and (> n (+ k 1)) (= (aref *fd* (- n 1)) 0)) do (setq n (- n 1)))
+      (dotimes (i (floor n 2))
+        (let ((x (aref *fd* i))) (setf (aref *fd* i) (aref *fd* (- n i 1)) (aref *fd* (- n i 1)) x)))
+      (setq *fd-n* n *fd-point* (- n k))))
+  nil)
+
+(defun fd-round (keep)
+  "round *FD* to its first KEEP digits (KEEP may pass its end: zeros), ties to even; a carry out of the
+   first digit adds one before it (the point moves)"
+  (declare (type (signed-byte 32) keep))
+  (if (>= keep *fd-n*)
+      (progn (loop while (< *fd-n* (min keep 1199)) do (setf (aref *fd* *fd-n*) 0) (setq *fd-n* (+ *fd-n* 1))) nil)
+      (let ((up 0))
+        (declare (type u32 up))
+        (when (>= keep 0)
+          (let ((d (aref *fd* keep)) (rest 0))
+            (declare (type u32 rest))
+            (loop for i from (+ keep 1) below *fd-n* do (when (/= (aref *fd* i) 0) (setq rest 1)))
+            (setq up (cond ((> d 5) 1) ((< d 5) 0) ((= rest 1) 1)
+                           ((= keep 0) 0) ((logbitp 0 (aref *fd* (- keep 1))) 1) (t 0)))))
+        (setq *fd-n* (max keep 0))
+        (when (= up 1)
+          (let ((i (- keep 1)) (carry 1))
+            (declare (type (signed-byte 32) i) (type u32 carry))
+            (loop while (and (= carry 1) (>= i 0)) do
+              (if (= (aref *fd* i) 9) (progn (setf (aref *fd* i) 0) (setq i (- i 1)))
+                  (progn (setf (aref *fd* i) (+ (aref *fd* i) 1)) (setq carry 0))))
+            (when (= carry 1)
+              (loop for j from *fd-n* downto 1 do (setf (aref *fd* j) (aref *fd* (- j 1))))
+              (setf (aref *fd* 0) 1)
+              (setq *fd-n* (+ *fd-n* 1) *fd-point* (+ *fd-point* 1)))))
+        nil)))
+
+(defun fb-put (c) (declare (type u32 c)) (when (< *fo-blen* 1500) (setf (aref *fo-body* *fo-blen*) c) (setq *fo-blen* (+ *fo-blen* 1))) nil)
+(defun fd-at (i) (declare (type (signed-byte 32) i)) (if (and (>= i 0) (< i *fd-n*)) (+ 48 (aref *fd* i)) 48))
+
+(defun ff-fixed (prec alt)
+  "*FD* (rounded) as ddd.ddd with PREC digits after the point, into the body"
+  (declare (type u32 prec alt))
+  (dotimes (i (max *fd-point* 1)) (fb-put (if (<= *fd-point* 0) 48 (fd-at i))))
+  (when (or (> prec 0) (= alt 1)) (fb-put 46))
+  (dotimes (i prec) (fb-put (fd-at (+ *fd-point* i))))
+  nil)
+
+(defun ff-first ()
+  "the first nonzero digit of *FD*, or -1 for zero"
+  (let ((f -1))
+    (declare (type (signed-byte 32) f))
+    (dotimes (i *fd-n*) (when (and (< f 0) (/= (aref *fd* i) 0)) (setq f i)))
+    f))
+
+(defun ff-exp (prec alt upper x)
+  "*FD* (rounded to PREC + 1 digits from its first nonzero one) as d.ddde+XX, its exponent X"
+  (declare (type u32 prec alt upper) (type (signed-byte 32) x))
+  (let ((f (max 0 (ff-first))))
+    (fb-put (fd-at f))
+    (when (or (> prec 0) (= alt 1)) (fb-put 46))
+    (dotimes (i prec) (fb-put (fd-at (+ f 1 i))))
+    (fb-put (if (= upper 1) 69 101))
+    (fb-put (if (< x 0) 45 43))
+    (let ((a (abs x)))
+      (when (< a 10) (fb-put 48))
+      (when (>= a 100) (fb-put (+ 48 (floor a 100))))
+      (when (>= a 10) (fb-put (+ 48 (mod (floor a 10) 10))))
+      (fb-put (+ 48 (mod a 10)))))
+  nil)
+
+(defun ff-e-round (prec)
+  "round *FD* to PREC + 1 significant digits -> the decimal exponent of the first"
+  (declare (type u32 prec))
+  (let ((f (ff-first)))
+    (if (< f 0)
+        0
+        (progn (fd-round (+ f prec 1))
+               (let ((g (ff-first))) (- *fd-point* g 1))))))
+
+(defun ff-strip (alt)
+  "%g: the trailing zeros of the fraction dropped, and the point with them, unless ALT"
+  (declare (type u32 alt))
+  (unless (= alt 1)
+    (let ((dot *fo-blen*) (end *fo-blen*))
+      (declare (type u32 dot end))
+      (dotimes (i *fo-blen*) (when (= (aref *fo-body* i) 46) (setq dot i)))
+      ;; the exponent's part, if any, stays
+      (dotimes (i *fo-blen*) (when (and (= end *fo-blen*) (or (= (aref *fo-body* i) 101) (= (aref *fo-body* i) 69))) (setq end i)))
+      (when (< dot end)
+        (let ((last end))
+          (declare (type u32 last))
+          (loop while (and (> last (+ dot 1)) (= (aref *fo-body* (- last 1)) 48)) do (setq last (- last 1)))
+          (when (= last (+ dot 1)) (setq last dot))
+          (let ((cut (- end last)))
+            (when (> cut 0)
+              (loop for i from end below *fo-blen* do (setf (aref *fo-body* (- i cut)) (aref *fo-body* i)))
+              (setq *fo-blen* (- *fo-blen* cut))))))))
+  nil)
+
+(defun ff-hex (bits prec upper)
+  "%a: 0x1.hhhp+d (0x0. for a subnormal), PREC hex digits (#xFFFFFFFF: as many as it needs), rounded
+   ties to even"
+  (declare (type u64 bits) (type u32 prec upper))
+  (let* ((be (ldb (byte 11 52) bits)) (frac (ldb (byte 52 0) bits)) (lead (if (= be 0) 0 1))
+         (x (if (and (= be 0) (= frac 0)) 0 (- (if (= be 0) 1 be) 1023))) (digits 13))
+    (declare (type u64 frac) (type u32 lead digits) (type (signed-byte 32) x))
+    (if (= prec #xFFFFFFFF)
+        (loop while (and (> digits 0) (= (logand frac #xF) 0) (/= frac 0)) do (setq frac (ash frac -4) digits (- digits 1)))
+        (when (< prec 13)
+          (let* ((drop (* 4 (- 13 prec))) (rest (ldb (byte drop 0) frac)) (half (ash 1 (- drop 1))) (q (ash frac (- drop))))
+            (declare (type u64 rest half q))
+            (when (or (> rest half) (and (= rest half) (logbitp 0 q))) (setq q (+ q 1)))
+            (when (logbitp (* 4 prec) q) (setq lead (+ lead 1) q (ldb (byte (* 4 prec) 0) q)))
+            (setq frac q digits prec))))
+    (when (and (= frac 0) (/= prec #xFFFFFFFF) (< prec 13)) (setq digits prec))
+    (when (and (= frac 0) (= prec #xFFFFFFFF)) (setq digits 0))
+    (fb-put 48) (fb-put (if (= upper 1) 88 120))
+    (fb-put (+ 48 lead))
+    (when (> (if (and (/= prec #xFFFFFFFF) (> prec 13)) prec digits) 0) (fb-put 46))
+    (dotimes (i digits)
+      (let ((d (ldb (byte 4 (* 4 (- digits i 1))) frac)))
+        (fb-put (if (< d 10) (+ 48 d) (+ (if (= upper 1) 55 87) d)))))
+    (when (and (/= prec #xFFFFFFFF) (> prec 13)) (dotimes (i (- prec 13)) (fb-put 48)))
+    (fb-put (if (= upper 1) 80 112))
+    (fb-put (if (< x 0) 45 43))
+    (let ((a (abs x)) (n 0))
+      (declare (type u32 n))
+      (loop (setf (aref *fo-digits* n) (+ 48 (mod a 10))) (setq n (+ n 1) a (floor a 10)) (when (= a 0) (return)))
+      (dotimes (i n) (fb-put (aref *fo-digits* (- n i 1))))))
+  nil)
+
+(defun fo-float (bits k width prec left zero plus space alt)
+  "the double BITS by conversion K (f F e E g G a A), padded and signed as the flags say"
+  (declare (type u64 bits) (type u32 k width prec left zero plus space alt))
+  (let* ((neg (logbitp 63 bits)) (upper (if (or (= k 70) (= k 69) (= k 71) (= k 65)) 1 0))
+         (be (ldb (byte 11 52) bits)) (finite (/= be 2047))
+         (sign (cond (neg 45) ((= plus 1) 43) ((= space 1) 32) (t 0))))
+    (setq *fo-blen* 0)
+    (cond ((not finite)
+           (if (= (ldb (byte 52 0) bits) 0)
+               (if (= upper 1) (progn (fb-put 73) (fb-put 78) (fb-put 70)) (progn (fb-put 105) (fb-put 110) (fb-put 102)))
+               (if (= upper 1) (progn (fb-put 78) (fb-put 65) (fb-put 78)) (progn (fb-put 110) (fb-put 97) (fb-put 110))))
+           (setq zero 0))
+          ((or (= k 97) (= k 65)) (ff-hex bits prec upper))
+          (t
+           (fd-digits bits)
+           (let ((p (if (= prec #xFFFFFFFF) 6 prec)))
+             (case k
+               ((102 70) (fd-round (+ *fd-point* p)) (ff-fixed p alt))
+               ((101 69) (ff-exp p alt upper (ff-e-round p)))
+               (t (let* ((pg (max p 1)) (x (ff-e-round (- pg 1))))
+                    (if (and (< x pg) (>= x -4))
+                        (progn (fd-digits bits) (fd-round (+ *fd-point* (- pg 1 x))) (ff-fixed (wrap 32 (- pg 1 x)) alt))
+                        (ff-exp (- pg 1) alt upper x))
+                    (ff-strip alt)))))))
+    (let* ((hex (or (= k 97) (= k 65))) (n (+ *fo-blen* (if (= sign 0) 0 1)))
+           (pad (if (> width n) (- width n) 0)) (zpad (and (= zero 1) (= left 0))))
+      (unless (or (= left 1) zpad) (dotimes (i pad) (fo-put 32)))
+      (unless (= sign 0) (fo-put sign))
+      (if (and zpad finite)
+          (progn (when hex (fo-put (aref *fo-body* 0)) (fo-put (aref *fo-body* 1)))
+                 (dotimes (i pad) (fo-put 48))
+                 (loop for i from (if hex 2 0) below *fo-blen* do (fo-put (aref *fo-body* i))))
+          (dotimes (i *fo-blen*) (fo-put (aref *fo-body* i))))
+      (when (= left 1) (dotimes (i pad) (fo-put 32)))))
+  nil)
+
 (defun format-out (fmt)
   "the format at FMT with the arguments at *FO-VA* -> the characters it makes"
   (declare (type u32 fmt))
@@ -300,11 +533,7 @@
                             (dotimes (i n) (fo-put (mem-read 8 (+ s i)))))
                         (when (= left 1) (dotimes (i pad) (fo-put 32)))))
                  ((102 70 101 69 103 71 97 65)
-                  ;; a double: its bits, marked (no float formatting yet)
-                  (let ((v (fo-arg64)))
-                    (fo-put 60) (fo-put 102) (fo-put 58)
-                    (fo-number v 16 0 0 16 #xFFFFFFFF 0 1 0 0 0)
-                    (fo-put 62)))
+                  (fo-float (fo-arg64) k width prec left zero plus space alt))
                  (37 (fo-put 37))
                  (t (fo-put 37) (fo-put k)))))))))
     (when (and (/= *fo-dst* 0) (> *fo-cap* 0)) (mem-write 8 (+ *fo-dst* (min *fo-n* (- *fo-cap* 1))) 0))

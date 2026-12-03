@@ -1,7 +1,8 @@
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @ sys.s - a fixed-address Vita program that calls the HLE's system functions from a table (vita_sys).
 @ Its module_start walks `calls`: each entry is the stub to call (or 1: read the word at r0's value), the four
-@ register arguments (r0 0xFFFFFFFF: the result of the call before), four stack arguments and a label; it prints "vita_sys label result" with sceClibPrintf for each,
+@ register arguments (r0 0xFFFFFFFF: the result of the call before), four stack arguments and a label (or 2: print
+@ the string at r0's value, between brackets); it prints "vita_sys label result" with sceClibPrintf for each,
 @ then returns 0, the program's exit status. A fiber's entry (fiber_entry) is the other code. Our own code: no game
 @ content. The expected lines are tests/sys/vita/sys.txt; tests/sys/vita/sys.pad is the pad script the test runs
 @ with. The NIDs are vita-headers' db/360 [VITAHEADERS].
@@ -93,6 +94,9 @@ ents:
         imp s_libctime, 0x0039BE45      @ sceKernelLibcTime
         imp s_camopen, 0xA462F801       @ sceCameraOpen
         imp s_rmdir, 0xE9F91EC8         @ sceIoRmdir
+        imp s_snpf, 0x8CBA03D5          @ sceClibSnprintf
+        imp s_dopen, 0xA9283DD0         @ sceIoDopen
+        imp s_dread, 0x9C8B6624         @ sceIoDread
         imp s_ldstart, 0x2DCC4AFA       @ sceKernelLoadStartModule
         imp s_stopunld, 0x2415F8A4      @ sceKernelStopUnloadModule
         .arm
@@ -104,12 +108,19 @@ nids_end:
         .thumb
         .thumb_func
 main_start:
-        push {r4-r7, lr}
+        push {r3-r7, lr}            @ six words: the stack stays 8-aligned (AAPCS32)
         ldr r4, =calls
 1:      ldr r5, [r4]
         cmp r5, #0
         beq 9f
-        cmp r5, #1
+        cmp r5, #2
+        bne 6f
+        ldr r2, [r4, #4]
+        ldr r1, [r4, #36]
+        ldr r0, =fmt_str
+        blx s_printf
+        b 7f
+6:      cmp r5, #1
         bne 2f
         ldr r0, [r4, #4]
         ldr r0, [r0]
@@ -137,10 +148,10 @@ main_start:
         ldr r1, [r4, #36]
         ldr r0, =fmt_line
         blx s_printf
-        adds r4, r4, #40
+7:      adds r4, r4, #40
         b 1b
 9:      movs r0, #0
-        pop {r4-r7, pc}
+        pop {r3-r7, pc}
 
 @ fiber_entry(argOnInitialize, argOnRunTo): returns their sum to the thread, then, run again, keeps what that run
 @ gave in fiber_got and ends
@@ -168,6 +179,7 @@ netctl_cb:
         .ltorg
 
 fmt_line:   .asciz "vita_sys %s %x\n"
+fmt_str:    .asciz "vita_sys %s [%s]\n"
 fname:      .asciz "testfiber"
 commid:     .asciz "NPWR00000"
             .byte 0, 0
@@ -178,6 +190,20 @@ msgtext:    .asciz "sys.s asks"
 ip_text:    .asciz "10.1.2.3"
 path_nodir: .asciz "ux0:data/none"
 path_mod:   .asciz "app0:sce_module/mod.suprx"
+path_app0:  .asciz "app0:"
+fmt_f0:     .asciz "%.17g"
+fmt_f1:     .asciz "%e"
+fmt_f2:     .asciz "%010.3f"
+fmt_f3:     .asciz "%a"
+fmt_f4:     .asciz "%g"
+fmt_f5:     .asciz "%.0f %.0f"
+fmt_f6:     .asciz "%f %G"
+fmt_f7:     .asciz "%#.3g"
+fmt_f8:     .asciz "%g"
+fmt_f9:     .asciz "%.3a"
+fmt_f10:     .asciz "%.30f"
+fmt_f11:     .asciz "%g"
+fmt_f12:     .asciz "%-8.1e|"
 path_vs0:   .asciz "vs0:sys/external/libpgf.suprx"
 sockname:   .asciz "sys.s"
         .align 2
@@ -297,6 +323,43 @@ calls:
         t mod.stopunload, s_stopunld, -1, 0, 0, 0, 0, word1
         t mod.value, s_modval
         t mod.sysmodule, s_ldstart, path_vs0, 0, 0, 0, 0, word1
+        @ app0:'s listing: eboot.bin, sce_module, sce_sys, then the end
+        t dir.open, s_dopen, path_app0
+        t dir.read1, s_dread, -1, buf
+        t dir.name1, 2, buf + 0x58
+        t dir.mode1, 1, buf
+        t dir.read2, s_dread, 4, buf
+        t dir.name2, 2, buf + 0x58
+        t dir.read3, s_dread, 4, buf
+        t dir.name3, 2, buf + 0x58
+        t dir.read4, s_dread, 4, buf
+        @ the printf family's doubles (the expected text is the C library's of the host)
+        t printf.0, s_snpf, buf, 64, fmt_f0, 0, 0x9999999a, 0x3fb99999
+        t printf.0.text, 2, buf
+        t printf.1, s_snpf, buf, 64, fmt_f1, 0, 0x9fbe76c9, 0x40fe240c
+        t printf.1.text, 2, buf
+        t printf.2, s_snpf, buf, 64, fmt_f2, 0, 0, 0xc0040000
+        t printf.2.text, 2, buf
+        t printf.3, s_snpf, buf, 64, fmt_f3, 0, 0, 0x3ff00000
+        t printf.3.text, 2, buf
+        t printf.4, s_snpf, buf, 64, fmt_f4, 0, 0x88e368f1, 0x3ee4f8b5
+        t printf.4.text, 2, buf
+        t printf.5, s_snpf, buf, 64, fmt_f5, 0, 0, 0x40040000, 0, 0x400c0000
+        t printf.5.text, 2, buf
+        t printf.6, s_snpf, buf, 64, fmt_f6, 0, 0, 0x7ff00000, 0, 0x7ff80000
+        t printf.6.text, 2, buf
+        t printf.7, s_snpf, buf, 64, fmt_f7, 0, 0, 0x3ff00000
+        t printf.7.text, 2, buf
+        t printf.8, s_snpf, buf, 64, fmt_f8, 0, 0x54000000, 0x419d6f34
+        t printf.8.text, 2, buf
+        t printf.9, s_snpf, buf, 64, fmt_f9, 0, 0x55555555, 0x3fd55555
+        t printf.9.text, 2, buf
+        t printf.10, s_snpf, buf, 64, fmt_f10, 0, 0x0c924223, 0x3bc79ca1
+        t printf.10.text, 2, buf
+        t printf.11, s_snpf, buf, 64, fmt_f11, 0, 0xeb1c432d, 0x3f1a36e2
+        t printf.11.text, 2, buf
+        t printf.12, s_snpf, buf, 64, fmt_f12, 0, 0x1eb851ec, 0x4023eb85
+        t printf.12.text, 2, buf
         .word 0
 
 name_test:  .asciz "SceTest"

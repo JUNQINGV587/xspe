@@ -22,8 +22,9 @@
 ;;;; (SCE_S_IFDIR #x1000, SCE_S_IFREG #x2000, and the permission bits), st_attr,
 ;;;; st_size (64 bits at 8), the three SceDateTimes from #x10. A directory
 ;;;; listing's SceIoDirent is a SceIoStat, then the name (256 bytes) at #x58.
-;;;; Listing an app0: directory is not done yet (its host path is not below
-;;;; the platform's root).
+;;;; An app0: directory lists the update's entries, then the game's that the
+;;;; update does not have, each by name in byte order (the host's
+;;;; host-file-dirent).
 
 (in-package :sys.vita)
 
@@ -47,6 +48,8 @@
 (defconstant +fd-app+ 1)           ; an app0: file: a host file, its position kept here
 (defconstant +fd-fs+ 2)            ; a host-fs file
 (defconstant +fd-dir+ 3)           ; a host-fs directory being listed: the path kept, the next index
+(defconstant +fd-appdir+ 4)        ; an app0: directory: its path in the game kept, the next index (bit 32:
+                                   ; the game's entries, after the update's)
 (defconstant +io-paths+ (+ +kdata-base+ #x8000))   ; a directory's path, 256 bytes a descriptor
 (defconstant +io-scratch+ (+ +kdata-base+ #x7000))
 
@@ -257,11 +260,38 @@
     (setq *stage-top* top)
     (if (< r 0) (io-error (fs-errno r)) 0)))
 
+(defun app-rel (path)
+  "the start of the app0: guest PATH's path in the game (after the device and leading slashes)"
+  (declare (type u32 path))
+  (let ((rest (if (bytes= path "app0:") (+ path 5) path)))
+    (loop while (= (mem-read 8 rest) 47) do (setq rest (+ rest 1)))
+    rest))
+
+(defun app-dir-path (top rel n name name-len)
+  "TOP's (the update's or the game's folder) REL (N bytes)/NAME (NAME-LEN bytes, 0: none) in the staging
+   area -> its address; *IO-LEN* its length"
+  (declare (type u32 top rel n name name-len))
+  (let* ((tl (if (= top +game-patch+) *game-patch-len* *game-app-len*)) (p (stage-alloc (+ tl n name-len 3))) (k tl))
+    (declare (type u32 k))
+    (guest-move p top tl)
+    (when (> n 0) (mem-write 8 (+ p k) 47) (guest-move (+ p k 1) rel n) (setq k (+ k 1 n)))
+    (when (> name-len 0) (mem-write 8 (+ p k) 47) (guest-move (+ p k 1) name name-len) (setq k (+ k 1 name-len)))
+    (setq *io-len* k)
+    p))
+
 (defvhle "sceIoDopen" (dirname)
   (let* ((top *stage-top*) (p (io-path dirname)) (fd (fd-new)) (r (io-error 2)))
     (declare (type u64 r))
     (cond ((= fd 0) (setq r (io-error 24)))
-          ((= *io-dev* 0) (say 1 "io: TODO the listing of an app0: directory"))
+          ((= *io-dev* 0)
+           (let* ((rel (app-rel dirname)) (n (min 255 (cstr-len rel 255)))
+                  (in-patch (and (/= *game-patch-len* 0)
+                                 (= (host-file-p (app-dir-path +game-patch+ rel n 0 0) *io-len*) 1)))
+                  (in-app (= (host-file-p (app-dir-path +game-app+ rel n 0 0) *io-len*) 1)))
+             (when (or in-patch in-app)
+               (guest-move (+ +io-paths+ (* 256 fd)) rel n)
+               (setf (aref *fd-kind* fd) +fd-appdir+ (aref *fd-len* fd) n (aref *fd-pos* fd) (if in-patch 0 #x100000000))
+               (setq r fd))))
           ((= (host-fs-stat p *io-len*) +host-fs-isdir+)
            (guest-move (+ +io-paths+ (* 256 fd)) p (min *io-len* 255))
            (setf (aref *fd-kind* fd) +fd-dir+ (aref *fd-len* fd) (min *io-len* 255) (aref *fd-pos* fd) 0)
@@ -270,20 +300,48 @@
     (say-path "dopen" dirname r)
     r))
 
+(defun app-dread (fd out)
+  "the next entry of the app0: directory FD into OUT -> 1, or 0 at its end"
+  (declare (type u32 fd out))
+  (let ((top *stage-top*) (rel (+ +io-paths+ (* 256 fd))) (n (aref *fd-len* fd)) (got 0) (name (+ out #x58)))
+    (declare (type u32 got))
+    (loop while (= got 0) do
+      (let* ((pos (aref *fd-pos* fd)) (game (logbitp 32 pos)) (i (wrap 32 pos))
+             (d (app-dir-path (if game +game-app+ +game-patch+) rel n 0 0))
+             (e (host-file-dirent d *io-len* i name 255)))
+        (cond ((< e 0)
+               (if game (return) (setf (aref *fd-pos* fd) #x100000000)))
+              (t (setf (aref *fd-pos* fd) (+ pos 1))
+                 (let ((k (logand e #xFFFF)))
+                   ;; the game's entry that the update has too was listed already
+                   (unless (and game (/= *game-patch-len* 0)
+                                (= (host-file-p (app-dir-path +game-patch+ rel n name k) *io-len*) 1))
+                     (mem-write 8 (+ name k) 0)
+                     (if (/= (logand e +host-fs-dirent-dir+) 0)
+                         (stat-write out +mode-dir+ 0)
+                         (let* ((f (app-dir-path (if game +game-app+ +game-patch+) rel n name k))
+                                (h (host-file-open f *io-len*)))
+                           (stat-write out +mode-file+ (if (< h 0) 0 (max 0 (host-file-size h))))
+                           (when (>= h 0) (host-file-close h))))
+                     (setq got 1)))))))
+    (setq *stage-top* top)
+    got))
+
 (defvhle "sceIoDread" (fd out)
-  (if (or (not (fd-ok fd)) (/= (aref *fd-kind* fd) +fd-dir+))
-      (io-error 9)
-      (let ((r (host-fs-dirent (+ +io-paths+ (* 256 fd)) (aref *fd-len* fd) (wrap 32 (aref *fd-pos* fd))
-                               (+ out #x58) 255)))
-        (if (< r 0)
-            0
-            (progn
-              (mem-write 8 (+ out #x58 (logand r #xFFFF)) 0)
-              (stat-write out (if (/= (logand r +host-fs-dirent-dir+) 0) +mode-dir+ +mode-file+) 0)
-              (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) 1))
-              1)))))
+  (cond ((not (fd-ok fd)) (io-error 9))
+        ((= (aref *fd-kind* fd) +fd-appdir+) (app-dread fd out))
+        ((/= (aref *fd-kind* fd) +fd-dir+) (io-error 9))
+        (t (let ((r (host-fs-dirent (+ +io-paths+ (* 256 fd)) (aref *fd-len* fd) (wrap 32 (aref *fd-pos* fd))
+                                    (+ out #x58) 255)))
+             (if (< r 0)
+                 0
+                 (progn
+                   (mem-write 8 (+ out #x58 (logand r #xFFFF)) 0)
+                   (stat-write out (if (/= (logand r +host-fs-dirent-dir+) 0) +mode-dir+ +mode-file+) 0)
+                   (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) 1))
+                   1))))))
 
 (defvhle "sceIoDclose" (fd)
-  (if (or (not (fd-ok fd)) (/= (aref *fd-kind* fd) +fd-dir+))
+  (if (or (not (fd-ok fd)) (and (/= (aref *fd-kind* fd) +fd-dir+) (/= (aref *fd-kind* fd) +fd-appdir+)))
       (io-error 9)
       (progn (setf (aref *fd-kind* fd) +fd-free+) 0)))

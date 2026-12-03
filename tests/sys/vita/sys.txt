@@ -69,7 +69,7 @@ vita_sys msg.term2 80020411
 vita_sys net.htonl 100007f
 vita_sys net.pton 1
 vita_sys net.pton.addr 302010a
-vita_sys net.ntop 81002500
+vita_sys net.ntop 81003500
 vita_sys net.ntop.text 312e3031
 vita_sys net.socket1 1
 vita_sys net.socket2 2
@@ -98,3 +98,38 @@ vita_sys mod.status 48
 vita_sys mod.stopunload 0
 vita_sys mod.value 77
 vita_sys mod.sysmodule 20003
+vita_sys dir.open 4
+vita_sys dir.read1 1
+vita_sys dir.name1 [eboot.bin]
+vita_sys dir.mode1 21b6
+vita_sys dir.read2 1
+vita_sys dir.name2 [sce_module]
+vita_sys dir.read3 1
+vita_sys dir.name3 [sce_sys]
+vita_sys dir.read4 0
+vita_sys printf.0 13
+vita_sys printf.0.text [0.10000000000000001]
+vita_sys printf.1 c
+vita_sys printf.1.text [1.234568e+05]
+vita_sys printf.2 a
+vita_sys printf.2.text [-00002.500]
+vita_sys printf.3 6
+vita_sys printf.3.text [0x1p+0]
+vita_sys printf.4 5
+vita_sys printf.4.text [1e-05]
+vita_sys printf.5 3
+vita_sys printf.5.text [2 4]
+vita_sys printf.6 7
+vita_sys printf.6.text [inf NAN]
+vita_sys printf.7 4
+vita_sys printf.7.text [1.00]
+vita_sys printf.8 b
+vita_sys printf.8.text [1.23457e+08]
+vita_sys printf.9 a
+vita_sys printf.9.text [0x1.555p-2]
+vita_sys printf.10 20
+vita_sys printf.10.text [0.000000000000000000010000000000]
+vita_sys printf.11 6
+vita_sys printf.11.text [0.0001]
+vita_sys printf.12 9
+vita_sys printf.12.text [1.0e+01 |]
