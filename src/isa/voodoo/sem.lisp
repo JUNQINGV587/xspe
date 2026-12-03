@@ -206,14 +206,13 @@
   (vd-store "stipple")
   (setf (gs stipple pattern) v))
 
-(defvdfun vd-clip-gfx (vd gfx)
-  (declare (type vd vd) (type gfx gfx))
-  (let ((lr (vd-r vd "clipLeftRight")) (ly (vd-r vd "clipLowYHighY")))
-    (setf (gs scissor 0 x) (ldb (byte 10 16) lr) (gs scissor 0 width) (max 0 (- (ldb (byte 10 0) lr) (ldb (byte 10 16) lr)))
-          (gs scissor 0 y) (ldb (byte 10 16) ly) (gs scissor 0 height) (max 0 (- (ldb (byte 10 0) ly) (ldb (byte 10 16) ly))))))
-
-(defvd clipLeftRight (vd-store "clipLeftRight") (vd-clip-gfx vd gfx))
-(defvd clipLowYHighY (vd-store "clipLowYHighY") (vd-clip-gfx vd gfx))
+;; the clip rectangle ([SST1] 5.21): left 25:16 inclusive, right 9:0 exclusive; low Y and high Y
+(defvd clipLeftRight
+  (vd-store "clipLeftRight")
+  (setf (gs scissor 0 x) (ldb (byte 10 16) v) (gs scissor 0 width) (max 0 (- (ldb (byte 10 0) v) (ldb (byte 10 16) v)))))
+(defvd clipLowYHighY
+  (vd-store "clipLowYHighY")
+  (setf (gs scissor 0 y) (ldb (byte 10 16) v) (gs scissor 0 height) (max 0 (- (ldb (byte 10 0) v) (ldb (byte 10 16) v)))))
 
 ;;; fbzColorPath: the colour and alpha combine units as the last stage ([SST1] 5.16)
 (defmacro vd-source (sel kind)

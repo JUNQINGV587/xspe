@@ -401,10 +401,12 @@
     (when (= (vd-field lfbMode pipeline lm) 1) (vd-refuse vd lfb-pipeline))
     (case fmt
       (0 (vd-pixel-set vd buf x sy v))
+      ;; lanes ([SST1] 5.20): 0 ARGB, 1 ABGR (red in the low bits), 2 RGBA, 3 BGRA
       ((1 2) (macrolet ((x5 (c) `(let ((c ,c)) (logior (ash c 3) (ash c -2)))))
-               (vd-pixel-set vd buf x sy
-                             (vd-dither vd x sy (vd-argb #xFF (x5 (ldb (byte 5 10) v)) (x5 (ldb (byte 5 5) v))
-                                                         (x5 (ldb (byte 5 0) v)))))))
+               (let* ((lanes (vd-field lfbMode lanes lm)) (hi (x5 (ldb (byte 5 10) v))) (lo (x5 (ldb (byte 5 0) v))))
+                 (vd-pixel-set vd buf x sy
+                               (vd-dither vd x sy (vd-argb #xFF (if (= (logand lanes 1) 1) lo hi) (x5 (ldb (byte 5 5) v))
+                                                           (if (= (logand lanes 1) 1) hi lo)))))))
       (15 (vd-pixel-set vd 2 x sy v))
       (t (vd-refuse vd lfb-format)))
     nil))

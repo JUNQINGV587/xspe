@@ -1,0 +1,13 @@
+depth less-or-equal, test and write: FBZMODE=#x470
+  refused NIL; wrong after the writes: NIL
+the scissor 16,8 100x50 and clipping on: CLIPLEFTRIGHT=#x100074 CLIPLOWYHIGHY=#x8003A FBZMODE=#x471
+  refused NIL; wrong after the writes: NIL
+blend src-alpha, one-minus-src-alpha: ALPHAMODE=#x5110
+  refused NIL; wrong after the writes: NIL
+fog by iterated alpha, colour (1, 2, 3): FOGMODE=#x9 FOGCOLOR=#x10203
+  refused NIL; wrong after the writes: NIL
+a dither of 2x2, the stipple pattern: FBZMODE=#x1D75
+  refused NIL; wrong after the writes: NIL
+refused: a blend subtract, a stencil test: ALPHAMODE=#x5110
+  refused ("no Voodoo register writes it" "no value of ALPHAMODE gives it (fields NIL)"); wrong after the writes: NIL
+[exit 0]

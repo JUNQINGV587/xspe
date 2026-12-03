@@ -7,8 +7,8 @@ FOGCOLOR :state: 3 writes fog.r fog.g fog.b
 ZACOLOR :state: 2 writes depth.constant depth-bias.constant
 CHROMAKEY :state: 3 writes chroma-key.r chroma-key.g chroma-key.b
 STIPPLE :state: 1 writes stipple.pattern
-CLIPLEFTRIGHT :state: 4 writes scissor.x scissor.width scissor.y scissor.height
-CLIPLOWYHIGHY :state: 4 writes scissor.x scissor.width scissor.y scissor.height
+CLIPLEFTRIGHT :state: 2 writes scissor.x scissor.width
+CLIPLOWYHIGHY :state: 2 writes scissor.y scissor.height
 FBZCOLORPATH :state: 13 writes stage.color-a stage.color-b stage.color-c stage.color-c-complement
 TEXTUREMODE :state: 25 writes texture.enable texture.kind texture.format texture.address
 TLOD :state: 25 writes texture.enable texture.kind texture.format texture.address
