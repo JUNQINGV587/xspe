@@ -83,6 +83,7 @@ void CTIL_N(host_audio_period)(uint64_t counter);
  * PCM and pictures to pixels, through FFmpeg's libavcodec and libswscale
  * when the build has it (CTIL_HAVE_FFMPEG) */
 int32_t CTIL_N(host_media_open)(uint32_t codec);
+int32_t CTIL_N(host_media_open_config)(uint32_t codec, uint32_t ea, uint32_t n, uint32_t align);
 void CTIL_N(host_media_close)(uint32_t h);
 void CTIL_N(host_media_put)(uint32_t h, uint32_t i, uint32_t b);
 int32_t CTIL_N(host_media_decode)(uint32_t h, uint32_t n);

@@ -17,8 +17,8 @@
     #:*ref-host-files* #:*ref-host-handles* #:*ref-host-args* #:ref-octets #:ref-host-file-put
     #:ref-host-file-slurp #:ref-host-string #:ref-host-file
     #:media-mp3 #:media-atrac3 #:media-atrac3plus #:host-media-unbuilt #:host-media-unknown #:host-media-full
-    #:host-media-invalid #:host-media-open #:host-media-close #:host-media-put #:host-media-decode
-    #:host-media-channels #:host-media-sample #:media-jpeg #:media-pixel-argb #:media-pixel-rgba
+    #:host-media-invalid #:host-media-open #:host-media-open-config #:host-media-close #:host-media-put #:host-media-decode
+    #:host-media-channels #:host-media-sample #:media-jpeg #:media-atrac9 #:media-aac #:media-h264 #:media-pixel-argb #:media-pixel-rgba
     #:host-media-input #:host-media-width #:host-media-height #:host-media-image
     #:media-pixel-rgb #:media-pixel-grey #:host-media-components #:host-media-color #:media-color-other
     #:media-color-grey #:media-color-ycbcr #:media-color-rgb

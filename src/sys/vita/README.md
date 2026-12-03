@@ -32,12 +32,25 @@ of the system's functions, their names and arguments, is generated from its
 | `main.lisp` | the binary: a game's folder and its update, the run interface's hooks |
 | `hle/hle.lisp` | `defvhle`: a system function by name, its arguments read where AAPCS32 puts them (from the NID table), its result written back; `defvhle-nid`, `defvhle-todo`; the VFP registers' hooks |
 | `hle/mem.lisp` | the kernel's objects (UIDs, names), memory blocks in user memory and CDRAM |
-| `hle/thread.lisp` | the threads on a deterministic scheduler (blocking calls made again when woken), TLS areas and TPIDRURO, semaphores, mutexes, lightweight mutexes and conditions, event flags, conditions, reader-writer locks, thread signals |
+| `nidmore.lisp` | the names of 717 system functions that ScarletNX's specs lack, from vita-headers' db/360 |
+| `hle/thread.lisp` | the threads on a deterministic scheduler by priority (blocking calls made again when woken), TLS areas and TPIDRURO, semaphores, mutexes, lightweight mutexes and conditions, event flags, conditions, reader-writer locks, thread signals |
+| `hle/guest.lisp`, `hle/resume.lisp` | guest code the HLE calls (callbacks, module starts) as a tail call, and the continuation when it returns |
+| `hle/fiber.lisp` | SceFiber: fibers' contexts kept as a thread switch keeps them |
 | `hle/kernel.lisp` | the process parameters, the standard streams, time (process and RTC), the modules (list, info), SceSysmodule, the system's exported variables |
 | `hle/io.lisp` | files: app0: over the update and the game, ux0: and savedata0: below the platform's root, the TTY |
 | `hle/clib.lisp` | SceLibKernel's sceClib*: memory and strings, mspaces (a heap kept in the caller's memory), formatted output with variadic arguments |
 | `hle/sys.lisp` | the display (frame buffer, vblank waits), the pad, AppUtil and AppMgr, power, Fios2Kernel |
 | `hle/gxm.lisp` | SceGxm, the GPU's driver: initialize and the display queue (its thread runs the callback at the vblank after the GPU has done the entry's scenes), memory, one context and its uniform rings, render targets, surfaces, scenes, the draw state, draws and precomputed draws, the shader patcher, the programs' queries, textures' control words, notifications |
+| `hle/input.lisp` | SceTouch (the host's pointer), SceMotion (a console at rest), SceCtrl's other calls |
+| `hle/audio.lisp` | SceAudio's ports paced by the guest's clock, mixed into the host's sink; SceAudioIn (silence) |
+| `hle/ngs.lisp` | SceNgs: racks, voices, patches, PCM and HE-ADPCM players, the busses, the master's output |
+| `hle/audiodec.lisp` | SceAudiodec (ATRAC9, AAC, MP3 through the media layer), SceCodecEngine's memory |
+| `hle/movie.lisp` | SceMp4 and SceVideodec: refused (no MP4 demuxer yet) |
+| `hle/apputil.lisp`, `hle/trophy.lisp` | save data, safe memory, add-on content, SceRegMgr; SceNpTrophy from the game's own trophy pack |
+| `hle/dialog.lisp` | the common dialogs, answered as a player would; SceIme |
+| `hle/net.lisp` | the network offline: flight mode, signed out of PSN; the console's own datagrams |
+| `hle/misc.lisp` | libc's time and abort, I/O's other calls, no camera, LiveArea, Fios2's overlays |
+| `hle/module.lisp` | the module manager: a game's own modules loaded, started, stopped and unloaded as guest code |
 | `hle/last.lisp` | the dispatch (`define-vita-dispatch`) |
 
 ## Memory and time

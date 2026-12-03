@@ -47,7 +47,7 @@ set(xspe_ffmpeg_args
     --disable-avformat
     --disable-swresample
     --disable-iconv
-    --enable-decoder=mp3,atrac3,atrac3p,mjpeg
+    --enable-decoder=mp3,atrac3,atrac3p,mjpeg,atrac9,aac,h264
     --cc=${CMAKE_C_COMPILER}
     --ar=${CMAKE_AR}
     --ranlib=${CMAKE_RANLIB}

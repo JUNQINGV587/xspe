@@ -60,10 +60,11 @@ static int media_room(struct media *m, uint32_t n)
 	return 0;
 }
 
-int32_t CTIL_N(host_media_open)(uint32_t codec)
+/* a decoder of CODEC; EXTRA (N bytes, copied) its extradata and ALIGN its block_align when not 0 */
+static int32_t media_open(uint32_t codec, const uint8_t *extra, uint32_t n, uint32_t align)
 {
 	/* the fixed-point MP3 decoder: the 16-bit samples the consoles' codecs give */
-	static const char *const names[] = {NULL, "mp3", "atrac3", "atrac3p", "mjpeg"};
+	static const char *const names[] = {NULL, "mp3", "atrac3", "atrac3p", "mjpeg", "atrac9", "aac", "h264"};
 	const AVCodec *c = codec < sizeof names / sizeof names[0] && names[codec]
 		? avcodec_find_decoder_by_name(names[codec]) : NULL;
 	uint32_t h;
@@ -76,8 +77,17 @@ int32_t CTIL_N(host_media_open)(uint32_t codec)
 	media[h].ctx = avcodec_alloc_context3(c);
 	media[h].pkt = av_packet_alloc();
 	media[h].frame = av_frame_alloc();
-	if (!media[h].ctx || !media[h].pkt || !media[h].frame || avcodec_open2(media[h].ctx, c, NULL) < 0 ||
-	    media_room(&media[h], 4096) < 0) {
+	if (media[h].ctx && n) {
+		media[h].ctx->extradata = av_mallocz((size_t)n + AV_INPUT_BUFFER_PADDING_SIZE);
+		if (media[h].ctx->extradata) {
+			memcpy(media[h].ctx->extradata, extra, n);
+			media[h].ctx->extradata_size = (int)n;
+		}
+	}
+	if (media[h].ctx && align)
+		media[h].ctx->block_align = (int)align;
+	if (!media[h].ctx || !media[h].pkt || !media[h].frame || (n && !media[h].ctx->extradata) ||
+	    avcodec_open2(media[h].ctx, c, NULL) < 0 || media_room(&media[h], 4096) < 0) {
 		avcodec_free_context(&media[h].ctx);
 		av_packet_free(&media[h].pkt);
 		av_frame_free(&media[h].frame);
@@ -87,6 +97,18 @@ int32_t CTIL_N(host_media_open)(uint32_t codec)
 		return MEDIA_UNKNOWN;
 	}
 	return (int32_t)h;
+}
+
+int32_t CTIL_N(host_media_open)(uint32_t codec)
+{
+	return media_open(codec, NULL, 0, 0);
+}
+
+int32_t CTIL_N(host_media_open_config)(uint32_t codec, uint32_t ea, uint32_t n, uint32_t align)
+{
+	if (n > 256 || n > ((uint64_t)1 << 32) - ea)
+		return MEDIA_INVALID;
+	return media_open(codec, CTIL_N(mem) + ea, n, align);
 }
 
 void CTIL_N(host_media_close)(uint32_t h)
@@ -255,6 +277,15 @@ int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32
 int32_t CTIL_N(host_media_open)(uint32_t codec)
 {
 	(void)codec;
+	return MEDIA_UNBUILT;
+}
+
+int32_t CTIL_N(host_media_open_config)(uint32_t codec, uint32_t ea, uint32_t n, uint32_t align)
+{
+	(void)codec;
+	(void)ea;
+	(void)n;
+	(void)align;
 	return MEDIA_UNBUILT;
 }
 

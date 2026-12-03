@@ -4,7 +4,8 @@
 ;;;; Any machine's HLE decodes the codecs its firmware carried through these
 ;;;; host interfaces; the unix resolute's media.c decodes with FFmpeg's
 ;;;; libavcodec, and converts pixels with its libswscale, when the build has
-;;;; it (XSPE_WITH_FFMPEG). A decoder is a handle (>= 0) that keeps its state
+;;;; it (XSPE_WITH_FFMPEG). A codec that needs its configuration (ATRAC9,
+;;;; AAC's raw frames) is opened with it (HOST-MEDIA-OPEN-CONFIG). A decoder is a handle (>= 0) that keeps its state
 ;;;; from packet to packet (MP3's layer III frames borrow bits from the
 ;;;; frames before them). Its input is staged a byte at a time
 ;;;; (HOST-MEDIA-PUT: from an SPU's local store, say) or from guest memory
@@ -27,6 +28,9 @@
 (defconstant media-atrac3 2)
 (defconstant media-atrac3plus 3)
 (defconstant media-jpeg 4)
+(defconstant media-atrac9 5)            ; the PS Vita's: its configuration through HOST-MEDIA-OPEN-CONFIG
+(defconstant media-aac 6)               ; raw frames (an AudioSpecificConfig) or ADTS
+(defconstant media-h264 7)              ; Annex B access units
 
 ;; the pixel formats of HOST-MEDIA-IMAGE, in this byte order in memory: 4 bytes a pixel, then RGB in 3 and grey in 1
 (defconstant media-pixel-argb 1)
@@ -58,6 +62,15 @@
 
 (defhost host-media-close ((h u32)) nil
   nil)
+
+;; a decoder of CODEC with its configuration: the N bytes at guest EA as the codec's extra data (FFmpeg's
+;; extradata: ATRAC9's 12 bytes, a version word then its 4-byte configuration; AAC's AudioSpecificConfig), and
+;; ALIGN as its block size (ATRAC9's superframe), 0 for none -> its handle, or a negative HOST-MEDIA- code.
+;; Reference: as HOST-MEDIA-OPEN, for the audio codecs
+(defhost host-media-open-config ((codec u32) (ea u32) (n u32) (align u32)) s32
+  (if (or (= codec media-mp3) (= codec media-atrac9) (= codec media-aac))
+      (progn (setq *ref-media-open* (+ *ref-media-open* 1)) (- *ref-media-open* 1))
+      host-media-unknown))
 
 ;; byte I of the packet of decoder H
 (defhost host-media-put ((h u32) (i u32) (b u32)) nil
