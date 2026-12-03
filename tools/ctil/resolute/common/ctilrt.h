@@ -29,7 +29,9 @@
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
 #endif
-#if !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
+/* (a 32-bit x86 compiler with SSE2 math evaluates float and double in SSE
+ * registers at their own type, whatever its float.h says: method 0) */
+#if (!defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0) && !(defined(__i386__) && defined(__SSE2_MATH__))
 #error "the generated C needs FLT_EVAL_METHOD 0: float and double operations rounded to their own type"
 #endif
 

@@ -118,19 +118,54 @@ int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id);
 void CTIL_N(host_rsx_dump_word)(uint32_t w);
 void CTIL_N(host_rsx_dump_close)(void);
 
-/* guest main memory (src/core/mem.lisp): 4 GiB reserved at start-up */
+/* guest main memory (src/core/mem.lisp): the offsets core's host-ea gives. A
+ * 64-bit host reserves all 4 GiB at start-up. A 32-bit host (XSPE_HOST=i386)
+ * cannot: its program, libraries and stack share its 4 GiB. Its build chooses
+ * one of two layouts (XSPE_HOST_MEM, cmake/i386host.cmake):
+ *   window   CTIL_MEM_WINDOW bytes (default 1 GiB) reserved at CTIL_N(mem);
+ *            an access past them stops the program (host_mem_outside)
+ *   regions  CTIL_MEM_REGIONS, a mask of the 16 regions of 256 MiB: each one
+ *            mapped at its own host address (MAP_FIXED, refused when the
+ *            host has something there), CTIL_N(mem) is 0, so an offset is a
+ *            host address; an access outside them faults
+ * CTIL_MEM_TOP is the last offset there is. */
 extern uint8_t *CTIL_N(mem);
+#if defined(CTIL_MEM_REGIONS)
+#define CTIL_MEM_TOP 0xFFFFFFFFu
+#elif UINTPTR_MAX > 0xFFFFFFFFu
+#define CTIL_MEM_TOP 0xFFFFFFFFu
+#else
+#ifndef CTIL_MEM_WINDOW
+#define CTIL_MEM_WINDOW (UINT32_C(1) << 30)
+#endif
+#define CTIL_MEM_TOP ((uint32_t)(CTIL_MEM_WINDOW - 1u))
+#define CTIL_MEM_CHECKED 1
+#endif
+#define CTIL_MEM_SIZE ((uint64_t)CTIL_MEM_TOP + 1)
+/* an access at offset EA past the window: reports it and stops */
+void CTIL_N(host_mem_outside)(uint32_t ea);
+/* the host address of offset EA (one byte) */
+static inline uint8_t *CTIL_N(mem_at)(uint32_t ea)
+{
+#ifdef CTIL_MEM_CHECKED
+	if (ea > CTIL_MEM_TOP)
+		CTIL_N(host_mem_outside)(ea);
+#endif
+	return CTIL_N(mem) + ea;
+}
+/* the bytes from offset EA to the top of the memory (0 past it) */
+static inline uint64_t CTIL_N(mem_room)(uint32_t ea) { return ea > CTIL_MEM_TOP ? 0 : CTIL_MEM_SIZE - ea; }
 
 /* a 64-bit FNV-1a hash of guest memory (src/core/mem.lisp) */
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
 
-static inline uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return CTIL_N(mem)[ea]; }
-static inline void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { CTIL_N(mem)[ea] = v; }
+static inline uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return *CTIL_N(mem_at)(ea); }
+static inline void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { *CTIL_N(mem_at)(ea) = v; }
 
 /* Big-endian guest words: one host load or store and a byte swap, except
- * for an access that wraps past the top of the 4 GiB (a byte at a time,
- * as the reference does) */
-#define CTIL_MEM_FITS(ea, n) ((ea) <= 0xFFFFFFFFu - ((n) - 1))
+ * for an access that wraps past the top of the memory (a byte at a time,
+ * as the reference does; past a window's top a byte stops the program) */
+#define CTIL_MEM_FITS(ea, n) ((ea) <= CTIL_MEM_TOP - ((n) - 1))
 
 static inline uint16_t CTIL_N(host_mem_read16)(uint32_t ea)
 {
@@ -139,7 +174,7 @@ static inline uint16_t CTIL_N(host_mem_read16)(uint32_t ea)
 		memcpy(&v, CTIL_N(mem) + ea, 2);
 		return __builtin_bswap16(v);
 	}
-	return (uint16_t)((unsigned)CTIL_N(mem)[ea] << 8 | CTIL_N(mem)[(uint32_t)(ea + 1)]);
+	return (uint16_t)((unsigned)CTIL_N(host_mem_read8)(ea) << 8 | CTIL_N(host_mem_read8)((uint32_t)(ea + 1)));
 }
 
 static inline uint32_t CTIL_N(host_mem_read32)(uint32_t ea)
@@ -169,8 +204,8 @@ static inline void CTIL_N(host_mem_write16)(uint32_t ea, uint16_t v)
 		memcpy(CTIL_N(mem) + ea, &v, 2);
 		return;
 	}
-	CTIL_N(mem)[ea] = (uint8_t)(v >> 8);
-	CTIL_N(mem)[(uint32_t)(ea + 1)] = (uint8_t)v;
+	CTIL_N(host_mem_write8)(ea, (uint8_t)(v >> 8));
+	CTIL_N(host_mem_write8)((uint32_t)(ea + 1), (uint8_t)v);
 }
 
 static inline void CTIL_N(host_mem_write32)(uint32_t ea, uint32_t v)

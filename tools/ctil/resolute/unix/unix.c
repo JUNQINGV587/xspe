@@ -82,7 +82,7 @@ static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
 	if (len >= size)
 		return NULL;
 	for (i = 0; i < len; i++)
-		buf[i] = (char)CTIL_N(mem)[(uint32_t)(ea + i)];
+		buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
 	buf[len] = 0;
 	return buf;
 }
@@ -121,7 +121,7 @@ int64_t CTIL_N(host_file_size)(uint32_t h)
 int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
 {
 	int fd = host_file_fd(h);
-	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
+	uint64_t done = 0, room = CTIL_N(mem_room)(ea);
 	if (fd < 0)
 		return -4;
 	if (n > room)
@@ -151,7 +151,7 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	for (i = 0; i < len; i++)
-		putchar(CTIL_N(mem)[(uint32_t)(ea + i)]);
+		putchar(*CTIL_N(mem_at)((uint32_t)(ea + i)));
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
@@ -162,6 +162,8 @@ int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 	n = strlen(CTIL_N(argv)[i + 1]);
 	if (n > max)
 		n = max;
+	if (n > CTIL_N(mem_room)(ea))
+		n = (size_t)CTIL_N(mem_room)(ea);
 	memcpy(CTIL_N(mem) + ea, CTIL_N(argv)[i + 1], n);
 	return (int32_t)n;
 }
@@ -176,7 +178,7 @@ static int32_t put_hex_key(const char *s, uint32_t ea)
 		unsigned v;
 		if (sscanf(s + 2 * i, "%2x", &v) != 1)
 			return -1;
-		CTIL_N(mem)[(uint32_t)(ea + i)] = (uint8_t)v;
+		*CTIL_N(mem_at)((uint32_t)(ea + i)) = (uint8_t)v;
 	}
 	return 0;
 }
@@ -243,7 +245,7 @@ int32_t CTIL_N(host_npdrm_license)(uint32_t cid, uint32_t ea)
 			size_t k = fread(rap, 1, 16, f);
 			fclose(f);
 			if (k == 16) {
-				memcpy(CTIL_N(mem) + ea, rap, 16);
+				memcpy(CTIL_N(mem_at)(ea + 15) - 15, rap, 16);
 				return 1;
 			}
 		}
@@ -276,7 +278,7 @@ uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len)
 		tty = path && *path ? fopen(path, "ab") : NULL;
 	}
 	for (i = 0; i < len; i++)
-		putc(CTIL_N(mem)[(uint32_t)(ea + i)], tty ? tty : stdout);
+		putc(*CTIL_N(mem_at)((uint32_t)(ea + i)), tty ? tty : stdout);
 	if (tty)
 		fflush(tty);
 	return len;
@@ -665,7 +667,7 @@ int32_t CTIL_N(host_fs_close)(uint32_t h)
 int64_t CTIL_N(host_fs_read)(uint32_t h, uint32_t ea, uint64_t n)
 {
 	int fd = fs_handle(h);
-	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
+	uint64_t done = 0, room = CTIL_N(mem_room)(ea);
 	if (fd < 0)
 		return FS_EBADF;
 	if (n > room)
@@ -684,7 +686,7 @@ int64_t CTIL_N(host_fs_read)(uint32_t h, uint32_t ea, uint64_t n)
 int64_t CTIL_N(host_fs_write)(uint32_t h, uint32_t ea, uint64_t n)
 {
 	int fd = fs_handle(h);
-	uint64_t done = 0, room = ((uint64_t)1 << 32) - ea;
+	uint64_t done = 0, room = CTIL_N(mem_room)(ea);
 	if (fd < 0)
 		return FS_EBADF;
 	if (n > room)
@@ -818,7 +820,8 @@ static int32_t dir_entry(const char *p, uint32_t index, uint32_t name, uint32_t 
 		int m;
 		if (k > max)
 			k = max;
-		memcpy(CTIL_N(mem) + name, names[index], k);
+		if (k)
+			memcpy(CTIL_N(mem_at)((uint32_t)(name + k - 1)) - (k - 1), names[index], k);
 		/* a path cut short would name another entry: not asked about */
 		m = snprintf(q, sizeof q, "%s/%s", p, names[index]);
 		r = (int32_t)k + (m >= 0 && (size_t)m < sizeof q && stat(q, &st) == 0 && S_ISDIR(st.st_mode) ? 0x10000 : 0);
@@ -998,6 +1001,72 @@ static int state_get(FILE *f, void *p, size_t n) { return fread(p, 1, n, f) == n
 
 extern const struct ctil_state_var CTIL_N(state)[];
 
+/* MAP_FIXED that is refused where there is a mapping: FreeBSD's MAP_EXCL, Linux's MAP_FIXED_NOREPLACE */
+#if defined(MAP_EXCL)
+#define MAP_EXCL_IF_ANY MAP_EXCL
+#elif defined(MAP_FIXED_NOREPLACE)
+#define MAP_EXCL_IF_ANY MAP_FIXED_NOREPLACE
+#else
+#define MAP_EXCL_IF_ANY 0
+#endif
+
+/* the residency of each host page of guest memory (mincore's vector), a
+   region not mapped (XSPE_HOST_MEM=regions) none */
+static int mem_resident(char *resident)
+{
+#ifdef CTIL_MEM_REGIONS
+	size_t host_page = (size_t)sysconf(_SC_PAGESIZE), per = ((size_t)1 << 28) / host_page;
+	unsigned r;
+	for (r = 0; r < 16; r++) {
+		if (!(CTIL_MEM_REGIONS & (1u << r)))
+			memset(resident + r * per, 0, per);
+		else if (mincore(CTIL_N(mem) + ((size_t)r << 28), (size_t)1 << 28, (void *)(resident + r * per)) != 0)
+			return -1;
+	}
+	return 0;
+#else
+	return mincore(CTIL_N(mem), (size_t)CTIL_MEM_SIZE, (void *)resident);
+#endif
+}
+
+/* (re)map guest memory, zero: the window or 4 GiB at CTIL_N(mem), or each region; FIXED: over the
+   mapping there is (a state load) -> 0, or -1 */
+static int mem_map(int fixed)
+{
+#ifdef CTIL_MEM_REGIONS
+	unsigned r;
+	for (r = 0; r < 16; r++) {
+		void *at = (void *)((uintptr_t)r << 28), *m;
+		if (!(CTIL_MEM_REGIONS & (1u << r)))
+			continue;
+		/* MAP_EXCL: refused where the host has a mapping, the first time */
+		m = mmap(at, (size_t)1 << 28, PROT_READ | PROT_WRITE,
+			 MAP_PRIVATE | MAP_ANON | MAP_FIXED | (fixed ? 0 : MAP_EXCL_IF_ANY), -1, 0);
+		if (m != at) {
+			fprintf(stderr, CTIL_NAME ": guest memory region %u (%08x..%08x) is not free in this process\n",
+				r, r << 28, (r << 28) | 0x0FFFFFFFu);
+			return -1;
+		}
+	}
+	CTIL_N(mem) = NULL;
+	return 0;
+#else
+	void *m = mmap(fixed ? CTIL_N(mem) : NULL, (size_t)CTIL_MEM_SIZE, PROT_READ | PROT_WRITE,
+		       MAP_PRIVATE | MAP_ANON | (fixed ? MAP_FIXED : 0), -1, 0);
+	if (m == MAP_FAILED)
+		return -1;
+	CTIL_N(mem) = m;
+	return 0;
+#endif
+}
+
+void CTIL_N(host_mem_outside)(uint32_t ea)
+{
+	fprintf(stderr, CTIL_NAME ": guest memory offset %08x is past the window of %llu bytes (XSPE_HOST_MEM)\n", ea,
+		(unsigned long long)CTIL_MEM_SIZE);
+	abort();
+}
+
 int32_t CTIL_N(host_state_save)(void)
 {
 	const char *path = state_path();
@@ -1047,13 +1116,13 @@ int32_t CTIL_N(host_state_save)(void)
 		err |= state_put(f, v->at, v->size);
 	}
 	/* the resident pages that are not all zero */
-	resident = malloc(((size_t)1 << 32) / host_page);
-	if (!resident || mincore(CTIL_N(mem), (size_t)1 << 32, (void *)resident) != 0) {
+	resident = malloc((size_t)(CTIL_MEM_SIZE / host_page));
+	if (!resident || mem_resident(resident) != 0) {
 		free(resident);
 		fclose(f);
 		return -3;
 	}
-	for (i = 0; i < ((size_t)1 << 32) / host_page; i++) {
+	for (i = 0; i < (size_t)(CTIL_MEM_SIZE / host_page); i++) {
 		if (!(resident[i] & 1))
 			continue;
 		for (page = (uint32_t)(i * host_page / STATE_PAGE); page < (i + 1) * host_page / STATE_PAGE; page++) {
@@ -1209,8 +1278,7 @@ int32_t CTIL_N(host_state_load)(void)
 	}
 	free(saved);
 	/* guest memory: a fresh zero mapping, then the saved pages */
-	if (mmap(CTIL_N(mem), (size_t)1 << 32, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) ==
-	    MAP_FAILED)
+	if (mem_map(1) != 0)
 		CTIL_N(trap)("mmap of guest memory failed", "CTIL_N(host_state_load)");
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
@@ -1218,7 +1286,7 @@ int32_t CTIL_N(host_state_load)(void)
 			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
 		if (page == 0xFFFFFFFFu)
 			break;
-		if (page >= ((size_t)1 << 32) / STATE_PAGE ||
+		if (page >= CTIL_MEM_SIZE / STATE_PAGE ||
 		    state_get(f, CTIL_N(mem) + (size_t)page * STATE_PAGE, STATE_PAGE))
 			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
 	}
@@ -1427,12 +1495,10 @@ void CTIL_N(main)(void);
 
 int main(int argc, char **argv)
 {
-	void *m = mmap(NULL, (size_t)1 << 32, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-	if (m == MAP_FAILED) {
+	if (mem_map(0) != 0) {
 		perror(CTIL_NAME ": mmap of guest memory");
 		return 1;
 	}
-	CTIL_N(mem) = m;
 	CTIL_N(argc) = argc;
 	CTIL_N(argv) = argv;
 	stop_handlers();
@@ -1516,7 +1582,7 @@ uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
 	uint64_t h = 0xCBF29CE484222325ull;
 	uint32_t i;
 	for (i = 0; i < bytes; i++)
-		h = (h ^ CTIL_N(mem)[(uint32_t)(ea + i)]) * 0x100000001B3ull;
+		h = (h ^ *CTIL_N(mem_at)((uint32_t)(ea + i))) * 0x100000001B3ull;
 	return h;
 }
 

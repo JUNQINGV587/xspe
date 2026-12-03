@@ -240,6 +240,33 @@ set_tests_properties(core_fltdiff lower_fltdiff PROPERTIES FIXTURES_REQUIRED flt
 # ctil's directed-rounding lowering of fadd, fsub, fmul, ffma, fdiv and fsqrt against the reference
 xspe_lower_test(fltdir ${XSPE_CORE} ${xspe_tests}/core/fltdir.lisp)
 
+# Guest memory on a 32-bit host (tools/ctil/resolute/unix/unix.h, XSPE_HOST_MEM): the window and the
+# regions layouts, built -m32 where the compiler can. The floats are SSE2's here (-msse2 -mfpmath=sse):
+# the x87 lowering of the IEEE primitives is not there yet (ctilrt.h), and this test is of memory only.
+include(CheckCSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-m32 -msse2 -mfpmath=sse")
+set(CMAKE_REQUIRED_LINK_OPTIONS -m32)
+check_c_source_compiles("int main(void) { return 0; }" XSPE_HAVE_M32)
+unset(CMAKE_REQUIRED_FLAGS)
+unset(CMAKE_REQUIRED_LINK_OPTIONS)
+if(XSPE_HAVE_M32)
+    foreach(c window regions past)
+        set(cc ${CMAKE_C_COMPILER} -m32 -msse2 -mfpmath=sse)
+        if(c STREQUAL "regions")
+            list(APPEND cc -DCTIL_MEM_REGIONS=0x18)
+        endif()
+        string(REPLACE ";" "\\;" cc "-DCC=${cc}")
+        add_test(NAME lower_hostmem_${c}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${cc}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+                "-DINPUT=${XSPE_CORE};${xspe_tests}/core/hostmem-${c}.lisp;${xspe_tests}/core/hostmem.lisp"
+                -DNAME=hostmem_${c} -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_hostmem_${c}.out ${xspe_golden_args}
+                -P ${xspe_tests}/lowcmp.cmake)
+    endforeach()
+    # the window's top: the program stops with the offset
+    set_tests_properties(lower_hostmem_past PROPERTIES PASS_REGULAR_EXPRESSION "aborted.: kit: guest memory offset")
+endif()
+
 # Everything at once (the packages keep the areas apart).
 if(XSPE_MACHINE STREQUAL "ps3")       # all.lisp names the PS3's packages
     # the plans before the recompiler, which makes its emitters from them as it loads (cmake/kit.cmake)
