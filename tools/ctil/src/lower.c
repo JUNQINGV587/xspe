@@ -1392,6 +1392,51 @@ static char *mod_fallback(fctx *c, L form, int n)
 }
 
 static char *lw_modw(fctx *c, L form, int n);
+static int binop(L f, const char *name, L *x, L *y);
+
+/* (logior (ash V S) (ash V (- S K))), either order, wanted modulo 2^n for n <= K: V rotated left by S within K
+ * bits when V is an unsigned variable of at most K bits and S an unsigned variable no greater than K (rotl's
+ * expansion, core/bits.lisp). Lowered as one rotate, where the two shifts would each test their count's sign:
+ * uint64_t for n <= 64, kit_u128 above. NULL when FORM is not that, or K is not a width the rotates take
+ * (up to 64, or 128) */
+static char *lw_rot(fctx *c, L form, int n)
+{
+	int pass;
+	if (!CONSP(form) || !sym_is(CAR(form), "LOGIOR") || list_length(CDR(form)) != 2)
+		return NULL;
+	for (pass = 0; pass < 2; pass++) {
+		L a = mexpand(car(CDR(form)), c->fenv), b = mexpand(car(CDR(CDR(form))), c->fenv);
+		L v, s, v2, d, s2, kf;
+		iv k;
+		int kk;
+		cv xv, sv;
+		if (pass) {
+			L t = a;
+			a = b;
+			b = t;
+		}
+		if (!binop(a, "ASH", &v, &s) || !binop(b, "ASH", &v2, &d) || !binop(mexpand(d, c->fenv), "-", &s2, &kf))
+			continue;
+		if (!SYMBOLP(v) || v != v2 || !SYMBOLP(s) || s != s2 || mexpand(v, c->fenv) != v ||
+		    mexpand(s, c->fenv) != s || const_int(c, v, &k) || const_int(c, s, &k) || !const_small(c, kf, &kk))
+			continue;
+		if (!(kk >= 1 && kk <= 64) && kk != 128)
+			continue;
+		if (n > kk)
+			continue;
+		xv = lw(c, v, 1);
+		sv = lw(c, s, 1);
+		/* V below 2^K, and 0 <= S <= K: S has fewer bits than K + 1 needs */
+		if (xv.t->k != LT_INT || xv.t->sgn || xv.t->bits > kk || sv.t->k != LT_INT || sv.t->sgn ||
+		    sv.t->bits > 63 || ((uint64_t)1 << sv.t->bits) - 1 > (uint64_t)kk)
+			continue;
+		if (kk == 128)
+			return fmt(n > 64 ? PFX "rotl128(%s, (uint64_t)(%s))" : PFX "lo64(" PFX "rotl128(%s, (uint64_t)(%s)))",
+				   tow(xv, 128), sv.e);
+		return fmt(PFX "rotl((uint64_t)(%s), (uint64_t)(%s), %d)", xv.e, sv.e, kk);
+	}
+	return NULL;
+}
 
 static char *lw_mod(fctx *c, L form, int n)
 {
@@ -1407,6 +1452,11 @@ static char *lw_mod(fctx *c, L form, int n)
 	if (!CONSP(form) || !SYMBOLP(CAR(form)))
 		return mod_fallback(c, form, n);
 	op = CAR(form);
+	{
+		char *r = lw_rot(c, form, n);
+		if (r)
+			return r;
+	}
 	if (sym_is(op, "+") || sym_is(op, "*") || sym_is(op, "LOGAND") || sym_is(op, "LOGIOR") ||
 	    sym_is(op, "LOGXOR")) {
 		const char *o = sym_is(op, "+") ? " + " : sym_is(op, "*") ? " * " : sym_is(op, "LOGAND") ? " & "
@@ -1637,6 +1687,11 @@ static char *lw_modw(fctx *c, L form, int n)
 	if (!CONSP(form) || !SYMBOLP(CAR(form)))
 		goto fallback;
 	op = CAR(form);
+	if (w == 128) {
+		char *r = lw_rot(c, form, n);
+		if (r)
+			return r;
+	}
 	if (sym_is(op, "+") || sym_is(op, "*") || sym_is(op, "LOGAND") || sym_is(op, "LOGIOR") ||
 	    sym_is(op, "LOGXOR") || sym_is(op, "-")) {
 		const char *h = WN(w, sym_is(op, "+") ? PFX "add128" : sym_is(op, "*") ? PFX "mul128"

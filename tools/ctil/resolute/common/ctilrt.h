@@ -200,6 +200,13 @@ CTIL_INLINE int64_t CTIL_N(sar)(int64_t v, uint64_t n)
 /* logical shift that yields 0 for counts >= 64 (modular arithmetic) */
 CTIL_INLINE uint64_t CTIL_N(shl)(uint64_t v, uint64_t n) { return n >= 64 ? 0 : v << n; }
 CTIL_INLINE uint64_t CTIL_N(shr)(uint64_t v, uint64_t n) { return n >= 64 ? 0 : v >> n; }
+/* V (below 2^N) rotated left by S within N bits (S from 0 to N, N from 1 to 64): lower.c's lw_rot */
+CTIL_INLINE uint64_t CTIL_N(rotl)(uint64_t v, uint64_t s, unsigned n)
+{
+	uint64_t m = n >= 64 ? UINT64_MAX : ((uint64_t)1 << n) - 1;
+	unsigned r = (unsigned)(s % n);
+	return r == 0 ? v : ((v << r) | (v >> (n - r))) & m;
+}
 
 /* (ash x n) modulo 2^64 with a signed count: negative counts shift right
  * arithmetically, which is exact (no bits above 64 are involved) only when
@@ -1068,6 +1075,21 @@ CTIL_INLINE CTIL_N(u128) CTIL_N(shr128)(CTIL_N(u128) a, uint64_t n)
 	if (n == 0)
 		return a;
 	return CTIL_N(mk128)(a.hi >> n, a.lo >> n | a.hi << (64 - n));
+}
+
+/* A rotated left by S within 128 bits (S from 0 to 128): lower.c's lw_rot */
+CTIL_INLINE CTIL_N(u128) CTIL_N(rotl128)(CTIL_N(u128) a, uint64_t s)
+{
+	unsigned r = (unsigned)(s & 127);
+	uint64_t h = a.hi, l = a.lo;
+	if (r >= 64) {
+		h = a.lo;
+		l = a.hi;
+		r -= 64;
+	}
+	if (r == 0)
+		return CTIL_N(mk128)(h, l);
+	return CTIL_N(mk128)(h << r | l >> (64 - r), l << r | h >> (64 - r));
 }
 
 CTIL_INLINE CTIL_N(u128) CTIL_N(shl128_chk)(CTIL_N(u128) a, uint64_t s, unsigned n, const char *w)
