@@ -299,6 +299,7 @@ xspe_lower_test(begather ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/begather
 xspe_lower_test(bescatter ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bescatter.lisp)
 xspe_lower_test(case ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 xspe_lower_test(recurse ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/recurse.lisp)
+xspe_lower_test(mutual ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mutual.lisp)
 # define-state's table: the packages' globals and the variables named, less :except's
 xspe_lower_test(state ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/state.h ${CMAKE_CURRENT_SOURCE_DIR}/lower/state.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/state.c)

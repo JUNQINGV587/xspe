@@ -456,6 +456,9 @@ typedef struct spec {
 	char *cname;
 	int state; /* 0 new, 1 lowering, 2 done */
 	int ret_used_while_lowering;
+	int iters;      /* iterations of lower_spec done (a BOT return after one is real) */
+	int redo;       /* a callee lowered inside this iteration took its unknown return */
+	int provisional; /* lowered with the unknown return of an outer spec in progress */
 	tstore *store;
 	char *code;
 	char *proto;
@@ -2754,7 +2757,16 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 		if (s->state == 1) {
 			s->ret_used_while_lowering = 1;
 			if (!s->ret || s->ret->k == LT_BOT) {
-				c->changed = 1;
+				if (s == c->sp)
+					c->changed = 1;  /* recursion: this spec's next iteration knows it */
+				else if (s->iters == 0) {
+					/* mutual recursion: an outer spec in progress, its return not
+					 * known yet. Iterating this one cannot learn it; the outer one
+					 * iterates again and lowers this one again then. */
+					s->redo = 1;
+					if (c->sp)
+						c->sp->provisional = 1;
+				}
 				emit(c, "%s;", sb_take(&b));
 				return CV("0", lt_k(LT_BOT));
 			}
@@ -4161,6 +4173,8 @@ static void lower_spec(spec *s)
 		c.sp = s;
 		c.fenv = s->fn->u.fn.fenv;
 		s->ret_used_while_lowering = 0;
+		s->redo = 0;
+		s->provisional = 0;
 		for (i = 0, p = params; i < s->nargs; i++, p = CDR(p)) {
 			var *v = bind_local(&c, CAR(p), s->plt[i], 1, NULL);
 			v->c = param_name(CAR(p), i);
@@ -4175,7 +4189,8 @@ static void lower_spec(spec *s)
 		if (r.e && r.t->k != LT_NONE && r.t->k != LT_BOT && ret->k != LT_NONE && ret->k != LT_NIL)
 			emit(&c, "return %s;", conv(&c, r, ret, s->fn));
 		{
-			int changed = c.changed || !lt_same(ret, s->ret);
+			int changed = c.changed || !lt_same(ret, s->ret) || s->redo;
+			s->iters++;
 			s->ret = ret;
 			sb_printf(&proto, "static %s %s(", ret->k == LT_NONE || ret->k == LT_BOT || ret->k == LT_NIL ? "void" : lt_ctype(ret),
 				  s->cname);
@@ -4192,9 +4207,11 @@ static void lower_spec(spec *s)
 	}
 	if (iter == 32)
 		ctil_error(s->fn, "types of %s do not settle", s->sym->u.s.name);
-	if (s->ret->k == LT_BOT)
+	if (s->ret->k == LT_BOT && !s->provisional)
 		s->ret = lt_k(LT_NONE);
-	s->state = 2;
+	/* lowered with an outer spec's unknown return: lowered again at its next call
+	 * (the outer spec's next iteration) or at the end (lower_pending) */
+	s->state = s->provisional ? 0 : 2;
 	code_pkg = save_pkg;
 	lowering_fn = save_fn;
 }
@@ -4481,6 +4498,17 @@ void lower_program(FILE *out, const char *resolutes)
 		for (i = 0; i < n; i++)
 			sb_printf(&wrappers, "%sa%d", i ? ", " : "", i);
 		sb_add(&wrappers, ");\n}\n\n");
+	}
+	/* specs left provisional (state 0) are lowered again, now that what they call is known */
+	for (;;) {
+		spec *q;
+		for (q = specs; q && q->state != 0; q = q->next)
+			;
+		if (!q)
+			break;
+		lower_spec(q);
+		if (q->state == 0)
+			ctil_error(q->fn, "types of %s do not settle", q->sym->u.s.name);
 	}
 	FILE *final = out;
 	out = tmpfile();
