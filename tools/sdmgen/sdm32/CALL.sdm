@@ -21,3 +21,6 @@ IF near call
               FI;
     FI;
 FI;
+IF OperandSize = 16
+    THEN The 16-bit operand size is not read;
+FI;

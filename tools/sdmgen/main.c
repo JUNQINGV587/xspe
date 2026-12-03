@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
     sd_set_pages(&pg);
     sd_forms(&pg, &fs);
     static const char* const what32[3] = {"IA-32 general-purpose instruction forms (32-bit mode)",
-                                          "IA-32 legacy MMX-free SSE forms (32-bit mode)", ""};
+                                          "IA-32 legacy-encoded SSE forms (32-bit mode)", ""};
     for (k = 0; k < 3; ++k) header(&out[k], files[k], sd_mode == 64 ? what[k] : what32[k], rev, sha);
     for (k = 0; k < fs.n; ++k) {
         Form* f = &fs.forms[k];

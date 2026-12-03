@@ -396,7 +396,15 @@ static void forms_of(const Page* p, Forms* out) {
            'Compat/Leg Mode' column (protected mode, Vol. 2A, 3.1.1.1) */
         if (sd_mode == 64 && strcmp(row->c[3], "Valid") && strcmp(row->c[3], "Valid*") && strcmp(row->c[3], "V/N.E."))
             continue;
-        if (sd_mode == 32 && strcmp(row->c[4], "Valid") && strcmp(row->c[4], "Valid*")) continue;
+        if (sd_mode == 32) {
+            /* the x87 pages' tables have no Op/En column ('D9 /5 | FLDCW m2byte | Valid | Valid | ...'): the
+               modes are one cell to the left */
+            const char* m2 = row->c[2];
+            int no_open = !strcmp(m2, "Valid") || !strcmp(m2, "Valid*") || !strcmp(m2, "N.E.") || !strcmp(m2, "Invalid") ||
+                          !strcmp(m2, "N.S.") || !strcmp(m2, "Inv.");
+            const char* compat = no_open ? row->c[3] : row->c[4];
+            if (strcmp(compat, "Valid") && strcmp(compat, "Valid*")) continue;
+        }
         if (strlen(row->c[1]) >= sizeof ins) {
             skip(out, p, row, "an instruction column too long");
             continue;
@@ -535,6 +543,10 @@ static void forms_of(const Page* p, Forms* out) {
             int vec = 0;
             for (k = 0; k < n; ++k) vec |= f.op[k].cls == CL_VEC;
             if (!vec) f.opsize = word_form(f.mnem) ? 16 : f.rex_w || (f.vex && f.vex_w) ? 64 : 32;
+            /* 32-bit mode: a near branch of a rel16 has the 16-bit operand size (the 66H prefix, Vol. 2A, 2.1.1) */
+            if (!vec && sd_mode == 32)
+                for (k = 0; k < n; ++k)
+                    if (f.op[k].cls == CL_REL && f.op[k].width == 16) f.opsize = 16;
             /* PUSH imm16: the operand size is the immediate's */
             if (!vec && !strcmp(f.mnem, "PUSH") && n == 1 && f.op[0].cls == CL_IMM && f.op[0].width == 16) f.opsize = 16;
         }

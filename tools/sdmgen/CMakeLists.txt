@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# sdmgen: the Intel SDM, Volume 2 (pdftotext -layout of the PDF) -> src/isa/x86/gen/*.lisp.
+# sdmgen: the Intel SDM, Volume 2 (pdftotext -layout of the PDF) -> src/isa/x86/gen/*.lisp, and in 32-bit mode src/isa/i386/gen.
 # Built only with -DXSPE_REGEN=ON, where cmake/deps.cmake provides the PDF and pdftotext.
 add_executable(sdmgen main.c util.c pages.c code.c forms.c lisp.c)
 target_compile_options(sdmgen PRIVATE -Wall -Wextra)
@@ -7,6 +7,10 @@ target_compile_options(sdmgen PRIVATE -Wall -Wextra)
 file(GLOB XSPE_SDM_OVERRIDES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sdm/*.sdm)
 list(SORT XSPE_SDM_OVERRIDES)
 set(XSPE_SDM_OVERRIDES ${XSPE_SDM_OVERRIDES} CACHE INTERNAL "the SDM's override pages")
+# 32-bit mode's (src/isa/i386): after the others, each replaces the override of its page
+file(GLOB XSPE_SDM32_OVERRIDES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sdm32/*.sdm)
+list(SORT XSPE_SDM32_OVERRIDES)
+set(XSPE_SDM32_OVERRIDES ${XSPE_SDM32_OVERRIDES} CACHE INTERNAL "the SDM's override pages for 32-bit mode")
 set(XSPE_SDM_TEXT ${CMAKE_CURRENT_BINARY_DIR}/sdm.txt CACHE INTERNAL "pdftotext of the SDM")
 add_custom_command(OUTPUT ${XSPE_SDM_TEXT}
     COMMAND ${XSPE_PDFTOTEXT} -layout ${XSPE_SDM_PDF} ${XSPE_SDM_TEXT}
@@ -20,3 +24,9 @@ add_custom_target(x86-regen
         -o ${PROJECT_SOURCE_DIR}/src/isa/x86/gen ${XSPE_SDM_OVERRIDES}
     DEPENDS sdmgen ${XSPE_SDM_TEXT}
     COMMENT "Regenerating src/isa/x86/gen from the Intel SDM")
+
+add_custom_target(i386-regen
+    COMMAND sdmgen --mode 32 --text ${XSPE_SDM_TEXT} --sha256 ${XSPE_SDM_SHA256}
+        -o ${PROJECT_SOURCE_DIR}/src/isa/i386/gen ${XSPE_SDM_OVERRIDES} ${XSPE_SDM32_OVERRIDES}
+    DEPENDS sdmgen ${XSPE_SDM_TEXT}
+    COMMENT "Regenerating src/isa/i386/gen from the Intel SDM (32-bit mode)")

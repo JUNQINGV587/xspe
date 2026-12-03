@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Regenerate src/isa/x86/gen into the build tree and require identical files.
-# cmake -DSDMGEN=... -DPDFTOTEXT=... -DPDF=... -DSHA=... -DOVERRIDES=... -DOUT=... -DREF=... -P regen.cmake
+# Regenerate src/isa/x86/gen (or with -DMODE=32 src/isa/i386/gen) into the build tree and require identical files.
+# cmake -DSDMGEN=... -DPDFTOTEXT=... -DPDF=... -DSHA=... -DOVERRIDES=... [-DMODE=32] -DOUT=... -DREF=... -P regen.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${PDFTOTEXT} -layout ${PDF} ${OUT}/sdm.txt RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "pdftotext failed (${rc})")
 endif()
-execute_process(COMMAND ${SDMGEN} --text ${OUT}/sdm.txt --sha256 ${SHA} -o ${OUT} ${OVERRIDES} RESULT_VARIABLE rc)
+if(NOT MODE)
+    set(MODE 64)
+endif()
+execute_process(COMMAND ${SDMGEN} --mode ${MODE} --text ${OUT}/sdm.txt --sha256 ${SHA} -o ${OUT} ${OVERRIDES} RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "sdmgen failed (${rc})")
 endif()
@@ -19,6 +22,6 @@ endif()
 foreach(f ${generated})
     execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/${f} ${REF}/${f} RESULT_VARIABLE d)
     if(NOT d EQUAL 0)
-        message(FATAL_ERROR "src/isa/x86/gen/${f} is stale: diff ${OUT}/${f} ${REF}/${f}")
+        message(FATAL_ERROR "${REF}/${f} is stale: diff ${OUT}/${f} ${REF}/${f}")
     endif()
 endforeach()
