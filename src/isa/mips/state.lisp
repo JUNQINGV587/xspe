@@ -49,6 +49,12 @@
 ;;;;  - tlb:   the R5900's 48 TLB entries, 4 words each: PageMask, EntryHi,
 ;;;;           EntryLo0, EntryLo1 (cop0.lisp).
 ;;;;  - vacc:  VU0's accumulator ACC, lanes x y z w (vu0.lisp).
+;;;;  - rspvr rspacc rspvco rspvcc rspvce rspdivin rspdivout rspdph: the
+;;;;           N64 RSP's vector unit (rspvu.lisp): 32 vector registers of 8
+;;;;           16-bit lanes (lane 0 the most significant), the 48-bit
+;;;;           accumulator of each lane, the flags VCO VCC VCE as their
+;;;;           control registers show them, the reciprocal unit's DivIn,
+;;;;           DivOut and DPH.
 ;;;;
 ;;;; Slots may be added, never renamed (the recompiler addresses them by
 ;;;; offset, other areas read them by name).
@@ -101,7 +107,18 @@
   (tlb (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (192)))
   (vacc (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (4))))
+   :type (simple-array (unsigned-byte 32) (4)))
+  ;; the RSP's vector unit (rspvu.lisp)
+  (rspvr (make-array 32 :element-type '(unsigned-byte 128) :initial-element 0)
+   :type (simple-array (unsigned-byte 128) (32)))
+  (rspacc (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (8)))
+  (rspvco 0 :type (unsigned-byte 16))
+  (rspvcc 0 :type (unsigned-byte 16))
+  (rspvce 0 :type (unsigned-byte 8))
+  (rspdivin 0 :type (unsigned-byte 16))
+  (rspdivout 0 :type (unsigned-byte 16))
+  (rspdph 0 :type (unsigned-byte 8)))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has
@@ -143,7 +160,11 @@
   (cop2d :count 32 :width 32)
   (cop2c :count 32 :width 32)
   (vf :count 128 :width 32)
-  (vacc :count 4 :width 32))
+  (vacc :count 4 :width 32)
+  (rspvr :count 32 :width 128)
+  (rspacc :count 8 :width 48 :storage 64)
+  (rspvco :width 16) (rspvcc :width 16) (rspvce :width 8)
+  (rspdivin :width 16) (rspdivout :width 16) (rspdph :width 1 :storage 8))
 
 ;; The helpers below depend on the model: each reads it, through its
 ;; &environment, where it expands (a DEFINSN body, WITH-MIPS-MODEL)

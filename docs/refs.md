@@ -538,6 +538,17 @@ they belong to.
   "Peripheral Interface", "Serial Interface", "PIF-NUS", "Joybus
   Protocol", "Video Interface", "Audio Interface", "MIPS Interface",
   "RDRAM", "VR4300"). *Not pinned (a wiki; read 2026-12).*
+- **[RSPRUIN]** rsp-ruination, "N64 RSP Torture test": an RSP emulated
+  on the N64's CPU, compared with the real RSP (its README). No upstream
+  URL recorded in the copy; local copy
+  `/tank/n64/tests/sources/rsp-ruination` on the build machine, commit
+  `511b8385f922591b976122beeb95a210590d707e`. No licence file: read for
+  facts only. Its rsp_rom.h lists the RSP's reciprocal and inverse
+  square root ROMs, which its model checks against the hardware; tests/isa/mips/rsp.lisp
+  checks the tables built from their formula against it (all 512
+  entries of each agree; its inverse square root index is
+  `index | ((lshift & 1) << 8)`, [AETHER64]'s `(index & 0x1FE) | (shift &
+  1)`, the same entries in another order).
 - **[VR4300UM]** NEC, *VR4300, VR4305, VR4310 64-Bit Microprocessor
   User's Manual*, document U10504EJ7V0UM00 (7th edition). The pipeline,
   COP0, the TLB, exceptions, the FPU and its unimplemented operations,
@@ -927,6 +938,9 @@ code is never translated or copied. Cite the file and the commit.
   -show-encoding` and `llvm-mc -disassemble -triple=i386` (the FreeBSD
   package `llvm19`): the IA-32 bytes of tests/isa/i386/enc.lisp, step.lisp
   and lower.lisp, apart from the SDM's tables that sdmgen reads.
+  `--triple=mips -mcpu=mips3` gives the N64 RSP's scalar words of
+  tests/isa/mips/rsp.lisp (the RSP's own vector words come from
+  [AETHER64]'s tests/test_rsp.c).
 
 ## Measurements
 

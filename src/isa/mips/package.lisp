@@ -31,5 +31,11 @@
     #:r3000a-interrupt-pending-p #:r3000a-sys-step #:r3000a-sys-run #:r3000a-reset
     ;; the R3000A's coprocessor 2, the GTE (gte.lisp): its registers 0-63
     #:gte-read #:gte-write
+    ;; the N64 RSP (model rsp: rsp.lisp, rspvu.lisp): the step and run are
+    ;; exec.lisp's rsp-step, rsp-run
+    #:rsp #:rsp-step #:rsp-run #:rsp-set-pc #:rsp-cop0-read #:rsp-cop0-write #:+rsp-halt+
+    #:+rsp-dmem+ #:+rsp-imem+ #:rsp-load-program
+    #:mips-rspvr #:mips-rspacc #:mips-rspvco #:mips-rspvcc #:mips-rspvce
+    #:mips-rspdivin #:mips-rspdivout #:mips-rspdph
     ;; the host role (enc.lisp)
     #:mips-emit32 #:mips-encoder-name))

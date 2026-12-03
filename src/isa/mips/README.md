@@ -1,4 +1,4 @@
-# src/isa/mips: MIPS, the PS1's R3000A and the PS2's R5900
+# src/isa/mips: MIPS, the PS1's R3000A, the PS2's R5900 and the N64's RSP
 
 Package `ISA.MIPS`. One description of MIPS, instantiated per CPU **model**
 on one abstract machine (the `mips` state struct). Each model is an ISA of
@@ -49,6 +49,10 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `eefloat.lisp` | the EE's single precision (no Inf/NaN/denormals, truncation, +-MAX) as rules around the IEEE primitives (an EE value is exactly a double; the double operation toward zero, then truncated to the EE's format), for the FPU and the VUs |
 | `fpu.lisp` | the R5900's FPU (COP1): moves, arithmetic, ACC, compares, conversions, bc1*, FCR31's flags |
 | `vu0.lisp` | VU0 in macro mode (COP2): every macro instruction of the table, the flags, VU0 data memory, the EE's moves [VUUM] |
+| `model/rsp.lisp` | the N64's RSP: 32-bit, big-endian, `:rsp-vu` (loaded when `rsp` is a model) |
+| `rspenc.lisp` | the RSP's encodings, by hand from [AETHER64]'s decoder: the MIPS ones it shares with `mips1.lisp`, its own (`:own t`: no shared body applies), COP2's moves, 64 vector functions, LWC2/SWC2 |
+| `rsp.lisp` | the RSP's scalar unit: ADD/ADDI/SUB without traps, 12-bit links, DMEM loads and stores, COP0 (`rsp-cop0-read`/`-write`), the fetch, reserved and step hooks, `rsp-set-pc`, `rsp-load-program` [AETHER64] |
+| `rspvu.lisp` | the RSP's vector unit: element selectors, accumulators, VCO/VCC/VCE, every function, the reciprocal ROMs from their formula, the moves, every LWC2/SWC2 form [AETHER64] |
 | `exec.lisp` | per model `M-execute`, `M-decode`, `M-step`, `M-run` (and `M-execute-w` for the load delay); `mips-fetch`, `mips-reset` |
 | `enc.lisp` | per model `(M-enc/<name> field...)` (fields MSB first), `mips-emit32` |
 | `asm.lisp` | `(mips-assemble model program origin)`, `mips-load-program` |
@@ -135,6 +139,64 @@ set).
 * **As a host**: `src/isel/mips.lisp` makes tiles from any model's
   semantics; `src/isel/mipsmips.lisp` pairs R5900 -> R5900 and R3000A ->
   R5900 (docs/isel.md), test `isel_mips`.
+
+## The RSP (the N64's signal processor)
+
+Model `rsp` (`XSPE_MIPS_MODELS` must name it: `r3000a;r5900;rsp`),
+translated from [AETHER64]'s src/rsp (rsp_core.c, rsp_vu.c) with
+[N64BREW] "Reality Signal Processor".
+
+* **Encodings** (`rspenc.lisp`): `defmipsenc ... :in (:rsp)`, bits the RSP
+  does not decode written `.` (SPECIAL by its function field alone, LUI's
+  rs, MFC0's low 11 bits ...). `defmipsenc`'s new `:own t` marks an
+  encoding whose shared `defmips` (without `:only`) must not instantiate
+  for that model; the RSP's own body comes from `rsp.lisp`/`rspvu.lisp`.
+* **Scalar unit** (`rsp.lisp`): MIPS I without multiply/divide, unaligned
+  loads, COP1/COP3 or traps. `mips1.lisp`'s bodies serve where identical.
+  The pc is 12 bits (`mips-pc` 0..FFCh); every target and link is cut to
+  `& FFCh`. IMEM is guest memory at `+rsp-imem+` (0400_1000h), DMEM at
+  `+rsp-dmem+` (0400_0000h) + (address & FFFh), any alignment, wrapping,
+  big-endian, reached directly with `mem-read`/`mem-write` of bytes. A word
+  that no instruction encodes does nothing. COP0 calls the notinline
+  `(rsp-cop0-read n)` / `(rsp-cop0-write n v)` (n = rd & 15); the
+  definitions here are a 16-register store, which a machine replaces.
+* **Stop requests, not exceptions**: BREAK leaves `+exc-break+` in
+  `mips-exc`, a machine that halts the RSP from an MTC0 to SP_STATUS leaves
+  `+rsp-halt+` (255); either way the instruction completes (the pc is past
+  it) and `rsp-run` returns. The machine clears `mips-exc` before it runs
+  the RSP again.
+* **Vector unit** (`rspvu.lisp`): the 32 registers (`mips-rspvr`, u128,
+  lane 0 most significant), the 48-bit accumulators (`mips-rspacc`), VCO,
+  VCC, VCE, DivIn/DivOut/DPH; all 64 function codes (the reserved ones
+  write vs + vt to the accumulator's low slice and zero to vd); the
+  reciprocal and inverse square root ROMs built at load time from their
+  formula (checked against the hardware's in [RSPRUIN]); MFC2/MTC2/CFC2/
+  CTC2; every LWC2/SWC2 form with [AETHER64]'s wrap and misalignment rules.
+* **Exec hooks** added for it (`exec.lisp`): `M-FETCH` (the instruction
+  word, replacing `mips-fetch` and its alignment check) and `M-RESERVED`
+  (the body of an undecoded word, replacing `(raise :illegal)`).
+* **Interface for a machine** (src/sys/n64): `rsp-step`, `rsp-run`,
+  `rsp-set-pc`, `rsp-cop0-read`, `rsp-cop0-write`, `+rsp-halt+`,
+  `+rsp-dmem+`, `+rsp-imem+`, `rsp-load-program` (a test's program into
+  IMEM), the `mips-rsp*` accessors.
+* **HLE/LLE**: nothing here is LLE only; HLE of microcode is a machine's
+  choice (it does not run the RSP).
+
+Tests: `mips_rsp` (encodings against llvm-mc and [AETHER64]'s test
+macros, decoding with undecoded bits set, the scalar unit's differences,
+DMEM wrap, COP0, BREAK, the ROMs against [RSPRUIN], hand-computed values
+for each vector family, vector loads and stores), `mips_rspprog` and
+`lower_mips_rspprog` (programs run to BREAK: [AETHER64]'s loop, branch and
+wrap tests with its expected values, and a vector program), and
+`mips_rspdiff`/`lower_mips_rspdiff` (2000 random vector instructions on
+random states against [AETHER64]'s rsp_vu.c built on the host from
+`XSPE_AETHER64_DIR`; absent without it). The generic `mips_enc`, which
+lists every model, includes the RSP when it is built; `sem`, `sem1`,
+`enc1` and `prog` skip it (MIPS semantics it does not have).
+
+Not described: timing (the vector unit's pipeline, the dual issue, the
+stalls on DMA and on the DP), SP_STATUS's single-step bit, and the
+machine's COP0 registers (src/sys/n64).
 
 ## What a PS2 machine needs from here
 

@@ -28,8 +28,12 @@ foreach(m ${XSPE_MIPS_MODELS})
 endforeach()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defmips.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/opcodes.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/gen/opcodes.lisp)
+# the N64 RSP's hand-written encodings, before the shared bodies that use them
+if(rsp IN_LIST XSPE_MIPS_MODELS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rspenc.lisp)
+endif()
+list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp)
 # the R3000A's own: its coprocessor 0 (the PS1's) and its coprocessor 2, the GTE
 if(r3000a IN_LIST XSPE_MIPS_MODELS)
     list(APPEND XSPE_LISP
@@ -46,6 +50,12 @@ if(r5900 IN_LIST XSPE_MIPS_MODELS)
         ${CMAKE_CURRENT_LIST_DIR}/eefloat.lisp
         ${CMAKE_CURRENT_LIST_DIR}/fpu.lisp
         ${CMAKE_CURRENT_LIST_DIR}/vu0.lisp)
+endif()
+# the N64 RSP's own (its scalar unit, COP0, the vector unit)
+if(rsp IN_LIST XSPE_MIPS_MODELS)
+    list(APPEND XSPE_LISP
+        ${CMAKE_CURRENT_LIST_DIR}/rsp.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rspvu.lisp)
 endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
