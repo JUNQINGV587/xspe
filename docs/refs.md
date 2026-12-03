@@ -456,6 +456,29 @@ they belong to.
   compute units and clock, the memory, the SSD and its decompressor, the
   Tempest audio unit. *Not pinned (a video and a blog post).*
 
+### GPU: the 3dfx Voodoo (src/isa/voodoo)
+
+- **[SST1]** 3dfx Interactive. *SST-1 (a.k.a. Voodoo Graphics) High
+  Performance Graphics Engine for 3D Game Acceleration*, Revision 1.61,
+  December 1, 1999 (`voodoo_graphics.pdf` from
+  http://www.o3one.org/hwdocs/video/voodoo_graphics.pdf, 91 pages, PDF
+  SHA-256 `518d7706c6d3abae26ca06d8eee4dee024308c2df68a7d47235c091763bf4daf`;
+  cpmfile `3dfx-sst1-spec`). Section 2 (the performance figures: cost.lisp),
+  3 (the architecture), 4 (the address space), 5 (every register: the
+  generated src/isa/voodoo/gen/sst1.lisp, tools/vdgen; the fields of
+  fields.lisp by section), 5.15-5.30 (the pixel pipeline: combine.lisp,
+  raster.lisp), 8 (texture memory: the levels' sizes and the download
+  address), 9 (the triangle's equations, subpixel correction).
+- **[V2SPEC]** 3dfx Interactive. *Voodoo2 Graphics High Performance Graphics
+  Engine for 3D Game Acceleration*, Revision 1.16, December 1, 1999
+  (`voodoo2.pdf` from http://www.o3one.org/hwdocs/video/voodoo2.pdf, 132
+  pages, PDF SHA-256
+  `21a9a74e3095ff3b23bc7d93ef73a4ee5f999196a922518d1f8e52489de604f8`;
+  cpmfile `3dfx-voodoo2-spec`). The same sections for the Voodoo2
+  (src/isa/voodoo/gen/voodoo2.lisp, model/voodoo2.lisp): its second TMU,
+  the clamp bit (5.17), fogMode bits 6-7 (5.18), triangle setup (5.69-5.85),
+  the 6-bit tile count (5.53), the performance figures of section 2.
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
@@ -795,6 +818,32 @@ code is never translated or copied. Cite the file and the commit.
   behaviour by src/sys/ps1 (no code taken; MIT, see its `LICENSE.psxe`),
   and the whole emulator built on the host gives the reference frames the
   PS1 machine's were compared with (src/sys/ps1/README.md, "State").
+- **[OPTN64]** optn64, the author's N64 emulator (an i386 core in AT&T
+  assembly with a DOS port), commit `75bdb30` (2026-11-29). Its 3dfx
+  driver, `core/dos/voodoo.s`, `core/dos/voodoo.inc`, `core/dos/vd_kernel.s`
+  and docs/platforms.md ("The 3dfx kernel"), is what a working driver for
+  real cards does; read for facts only, nothing copied. The register
+  offsets of voodoo.inc check the generated tables (tests/isa/voodoo,
+  voodoo_regs); the PCI scan (vendor 121A, devices 0001 and 0002, BAR0 of
+  16 MiB, initEnable at config 0x40), the reset and video set-up order,
+  the 640x480 timings, the PLL writes through dacData and the 150 pages of
+  fbiInit2 are src/isa/voodoo/host.lisp's; its combiner search on four
+  pseudo-random input sets (the guest combine matched by trial, fallbacks
+  counted) is what src/isel/vd.lisp does with a proof instead.
+- **[MAME]** MAME, https://github.com/mamedev/mame, BSD-3-Clause, commit
+  `9827254c` (2026-11-18), `src/devices/video/voodoo.cpp` and
+  `voodoo_render.cpp`. Read for facts only where [SST1] is silent or
+  terse, nothing copied: the dither matrices and the 8-to-5/6-bit dither
+  formulas, which it calls hardware-verified (raster.lisp, `vd-dither`);
+  the start-and-step arithmetic of the iterated parameters from vertex A's
+  pixel (`dx = x - (ax >> 4)`) and the subpixel adjustment (9.4); the
+  W-float formula (`compute_wfloat`); the order of the combine's steps
+  (sub, factor XOR #xFF then + 1, add, clamp, invert) and of the alpha
+  blend's factors (each + 1, AONE 256).
+- **[86BOX]** 86Box, https://github.com/86Box/86Box, GPL-2.0-or-later,
+  commit `3434f88` (2026-11-29), `src/video/vid_voodoo*.c`. Read for facts
+  only, to confirm [MAME]'s where they agree (the fog table's index and
+  blend); nothing copied.
 - **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
   expects, an assembler written apart from riscv-opcodes. Likewise

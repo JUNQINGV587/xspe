@@ -1,0 +1,21 @@
+FBZCOLORPATH: 44 field rows found, 2 not in a model
+FOGMODE: 14 field rows found, 2 not in a model
+ALPHAMODE: 17 field rows found, 1 not in a model
+FBZMODE: 37 field rows found, 1 not in a model
+LFBMODE: 22 field rows found, 0 not in a model
+NOPCMD: 2 field rows found, 0 not in a model
+SWAPBUFFERCMD: 4 field rows found, 0 not in a model
+TEXTUREMODE: 50 field rows found, 0 not in a model
+TLOD: 24 field rows found, 0 not in a model
+TDETAIL: 6 field rows found, 0 not in a model
+FBIINIT1: 7 field rows found, 1 not in a model
+FBIINIT2: 4 field rows found, 0 not in a model
+FBIINIT3: 6 field rows found, 0 not in a model
+FBIINIT6: 1 field rows found, 0 not in a model
+SSETUPMODE: 12 field rows found, 0 not in a model
+optn64's 37 offsets checked in both tables
+sst1: 116 registers, 67 bit tables, the last #x3FC
+voodoo2: 171 registers, 125 bit tables, the last #x3FC
+voodoo2 sSetupMode #x260 sDrawTriCMD #x2A0; sst1 has sSetupMode: NIL
+failures: 0
+[exit 0]

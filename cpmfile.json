@@ -5,6 +5,18 @@
         "url": "https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content",
         "version": "sea-islands-1.3"
     },
+    "3dfx-sst1-spec": {
+        "hash": "6ef527514d5ffffd75ddd0c19f0763a6c79a456eac7eab1cff93ead0a6a067a6def48ab0d95788cb3f693174d7fb9e0573f4ead1779b7589aab51d78f210f8fc",
+        "package": "3dfxSST1",
+        "url": "http://www.o3one.org/hwdocs/video/voodoo_graphics.pdf",
+        "version": "1.61"
+    },
+    "3dfx-voodoo2-spec": {
+        "hash": "89348aed8a89d5642daf3c016bd512b215a249f2ab76cd99209695213d054ea3682ce359ef1cedc41aa3dde2096bc2dc93f5c5912f3235e96055dee7a7637780",
+        "package": "3dfxVoodoo2",
+        "url": "http://www.o3one.org/hwdocs/video/voodoo2.pdf",
+        "version": "1.16"
+    },
     "intel-sdm-vol2": {
         "hash": "39f17472f89512683cf1fa5c04a5790e56b8ee049878741833aa671f92fb825d11e7723a3cb5fd1817c07679dbafb4aec7323006f649691203bbea7d6e4aeb56",
         "package": "IntelSDM",
