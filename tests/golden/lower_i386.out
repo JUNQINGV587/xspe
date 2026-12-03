@@ -1,0 +1,6 @@
+01 C8 46 8B 44 8B 10 BF 44 33 22 11 
+add.r/m32.r32 len 2
+inc.r32 len 1
+mov.r32.r/m32 len 4
+mov.r32.imm32 len 5
+sum 55 stop 0

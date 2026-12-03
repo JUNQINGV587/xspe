@@ -30,3 +30,10 @@ if(XSPE_REGEN AND TARGET sdmgen)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/i386_regen -DREF=${PROJECT_SOURCE_DIR}/src/isa/i386/gen
             -P ${PROJECT_SOURCE_DIR}/tests/isa/x86/regen.cmake)
 endif()
+
+# the guest role's step (guest.lisp) on small programs: the i486 (CMOVcc raises #UD) and the i686
+foreach(m i486 i686)
+    xspe_eval_test(i386_step_${m} ${XSPE_CORE} ${files_${m}} ${i386_src}/guest.lisp ${i386_t}/step.lisp)
+endforeach()
+# the emitter, the decoder and the step lowered to C (the i686)
+xspe_lower_test(i386 ${XSPE_CORE} ${files_i686} ${i386_src}/guest.lisp ${i386_t}/lower.lisp)

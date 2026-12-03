@@ -52,7 +52,7 @@
 ;; Vol. 3A, Table 6-1, as x86-64's (src/isa/x86/state.lisp)
 (defexceptions i386
   :place (i386-fault cpu)
-  :exit (return-from x86-sem nil)
+  :exit (return-from isa.x86::x86-sem nil)
   :kinds ((:divide-error 1) (:debug 2) (:interrupt 3) (:breakpoint 4) (:overflow 5) (:bound 6)
           (:illegal 7) (:cop-unusable 8) (:double-fault 9) (:x87-float 10) (:invalid-tss 11)
           (:segment-not-present 12) (:stack-fault 13) (:protection 14) (:page-fault 15)

@@ -10,6 +10,8 @@
 (defpackage :isa.i386
   (:use :cl :core)
   (:import-from :isa.x86
+    ;; the names of the decoded fields in the arguments x86-call-args writes (guest.lisp)
+    #:rm #:ea #:vvvv
     #:defx86-in #:x86-mode #:define-x86-mode #:register-x86-form #:x86f-absent #:x86-form #:x86-form-p #:x86f-name #:x86f-opcode #:x86f-operands #:x86f-asm
     #:x86f-page #:x86f-opsize #:x86f-vlen #:x86f-cpuid #:x86f-undefined #:x86f-flags-unread #:x86f-unread
     #:x86f-float #:x86f-fn #:x86f-index #:x86f-enc #:x86f-body

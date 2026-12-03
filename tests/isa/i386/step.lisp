@@ -1,0 +1,89 @@
+;;;; step.lisp - the IA-32 guest role's step (src/isa/i386/guest.lisp) on small programs.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The bytes are llvm-mc's (-triple=i386 -x86-asm-syntax=intel -show-encoding), the instruction in each
+;;;; comment. Each program runs until it reaches its END address; the registers and memory it leaves
+;;;; are compared with what the instructions do ([SDM] Vol. 2, each page's Operation).
+
+(in-package :isa.i386)
+
+(defvar *cpu* (make-i386))
+(defvar *checks* 0)
+(defvar *failed* 0)
+
+(defun check (what got want)
+  (setq *checks* (+ *checks* 1))
+  (unless (equal got want)
+    (setq *failed* (+ *failed* 1))
+    (format t "FAIL ~A: got ~S, want ~S~%" what got want)))
+
+(defun gpr (n) (aref (i386-gprs *cpu*) n))
+
+(defun load-bytes (at bytes)
+  (let ((a at)) (dolist (b bytes) (mem-write 8 a b :le) (setq a (+ a 1)))))
+
+(defun fresh (&rest regs)
+  (setq *cpu* (make-i386))
+  (i386-cache-flush)
+  (let ((n 0)) (dolist (v regs) (setf (aref (i386-gprs *cpu*) n) v) (setq n (+ n 1)))))
+
+(defun run-to (at end bytes &optional (limit 1000))
+  "load BYTES at AT, run from AT until EIP is END -> the last stop code"
+  (load-bytes at bytes)
+  (setf (i386-eip *cpu*) at)
+  (let ((st +i386-ok+) (n 0))
+    (loop while (and (= st +i386-ok+) (/= (i386-eip *cpu*) end) (< n limit))
+          do (setq st (i386-step *cpu*) n (+ n 1)))
+    (unless (= st +i386-ok+)
+      (format t "  stopped ~D at ~X on " st (i386-eip *cpu*)) (i386-say-form *i386-last-form*) (terpri))
+    st))
+
+;; sum 1..10:   xor eax, eax (31 C0); mov ecx, 10 (B9 0A 00 00 00);
+;;   l: add eax, ecx (01 C8); dec ecx (49); jne l (75 FB)
+(fresh)
+(check "sum runs" (run-to #x1000 #x100C '(#x31 #xC0 #xB9 #x0A 0 0 0 #x01 #xC8 #x49 #x75 #xFB)) +i386-ok+)
+(check "sum 1..10" (list (gpr 0) (gpr 1)) '(55 0))
+
+;; the stack: mov esp, 0x8000 (BC 00 80 00 00); push 0x12345678 (68 78 56 34 12); call f (E8 02 00 00 00);
+;;   jmp end (EB 03); f: pop ebx (5B); push ebx (53); ret (C3); end:
+(fresh)
+(check "call runs" (run-to #x2000 #x2015 '(#xBC 0 #x80 0 0 #x68 #x78 #x56 #x34 #x12 #xE8 2 0 0 0 #xEB 3 #x5B #x53 #xC3))
+       +i386-ok+)
+(check "call: the return address" (gpr 3) #x200F)
+(check "call: esp" (gpr 4) #x7FFC)
+(check "call: the pushed value" (mem-read 32 #x7FFC :le) #x12345678)
+
+;; rep movsb: mov esi, 0x3100 (BE 00 31 00 00); mov edi, 0x3200 (BF 00 32 00 00); mov ecx, 5 (B9 05 00 00 00);
+;;   cld (FC); rep movsb (F3 A4)
+(fresh)
+(load-bytes #x3100 '(1 2 3 4 5 6))
+(check "rep movsb runs" (run-to #x3000 #x3013 '(#xBE 0 #x31 0 0 #xBF 0 #x32 0 0 #xB9 5 0 0 0 #xFC #xF3 #xA4)) +i386-ok+)
+(check "rep movsb: the bytes" (list (mem-read 32 #x3200 :le) (mem-read 8 #x3204 :le) (mem-read 8 #x3205 :le))
+       (list #x04030201 5 0))
+(check "rep movsb: esi edi ecx" (list (gpr 6) (gpr 7) (gpr 1)) (list #x3105 #x3205 0))
+
+;; AH..BH: mov eax, 0x1234 (B8 34 12 00 00); mov ch, ah (88 E5); movzx edx, ch (0F B6 D5); add ah, 1 (80 C4 01)
+(fresh)
+(check "ah runs" (run-to #x4000 #x400D '(#xB8 #x34 #x12 0 0 #x88 #xE5 #x0F #xB6 #xD5 #x80 #xC4 1)) +i386-ok+)
+(check "ah: eax ecx edx" (list (gpr 0) (gpr 1) (gpr 2)) (list #x1334 #x1200 #x12))
+
+;; the memory operands: mov ebx, 0x5000 (BB 00 50 00 00); mov ecx, 2 (B9 02 00 00 00);
+;;   mov dword ptr [ebx + 4*ecx + 8], 0xCAFE (C7 44 8B 08 FE CA 00 00); mov eax, dword ptr [0x5010] (8B 05 10 50 00 00)
+(fresh)
+(check "mem runs" (run-to #x4100 #x4118 '(#xBB 0 #x50 0 0 #xB9 2 0 0 0 #xC7 #x44 #x8B 8 #xFE #xCA 0 0 #x8B 5 #x10 #x50 0 0))
+       +i386-ok+)
+(check "mem: [0x5010]" (gpr 0) #xCAFE)
+
+;; a form of the model or #UD: cmove eax, ecx (0F 44 C1) is a P6 form; bswap ecx (0F C9) an i486 one
+(fresh 0 #x11223344)
+(let ((st (run-to #x4200 #x4203 '(#x0F #x44 #xC1))))
+  (if (member :cmov (i386-model-features))
+      (check "cmove on a P6" st +i386-ok+)
+      (progn (check "cmove before the P6: a fault" st +i386-fault+)
+             (check "cmove before the P6: #UD" (i386-fault *cpu*) 7))))
+(fresh 0 #x11223344)
+(check "bswap runs" (run-to #x4300 #x4302 '(#x0F #xC9)) +i386-ok+)
+(check "bswap" (gpr 1) #x44332211)
+
+(format t "model ~(~A~): ~D checks, ~D failed~%" (i386-model) *checks* *failed*)
+(unless (= *failed* 0) (error "~D i386 step checks failed" *failed*))

@@ -366,32 +366,6 @@
   nil)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun x86-call-args (f memp)
-    "the arguments of form F's function from the decoded fields (REG RM VVVV EA IMM)"
-    (let* ((ops (remove-if-not #'x86-explicit-p (x86f-operands f)))
-           (imms (count-if (lambda (o) (eq (second o) :imm)) ops))
-           (k 0) (m (and memp (x86-mem-operand (x86f-operands f)))))
-      (mapcar (lambda (o)
-                (ecase (second o)
-                  (:reg 'reg)
-                  (:rm (if (eq o m) 'ea 'rm))
-                  (:opreg 'rm)
-                  (:vvvv 'vvvv)
-                  (:is4 '(ldb (byte 4 4) imm))
-                  (:imm (prog1 (if (< imms 2) 'imm (if (= k 0) '(ldb (byte 32 0) imm) '(ash imm -32)))
-                          (incf k)))))
-              ops)))
-
-  (defun x86-tree-has (x pred)
-    (or (funcall pred x) (and (consp x) (or (x86-tree-has (car x) pred) (x86-tree-has (cdr x) pred)))))
-
-  (defun x86-guest-runnable-p (f)
-    "can form F's functions be lowered: a DPB of a run-time size into a wide value isn't"
-    (not (x86-tree-has (x86f-body f)
-                       (lambda (x) (and (consp x) (eq (car x) 'dpb) (consp (third x)) (eq (car (third x)) 'byte)
-                                        (not (numberp (second (third x))))
-                                        (some (lambda (o) (> (fourth o) 64)) (x86f-operands f)))))))
-
   ;; FXSAVE and FXRSTOR, by opcode (their rows' operand 'm' is misread: the forms have odd names), whose
   ;; Operation is the 512-byte layout of their page's Table 3-53: run on the state there is (the x87
   ;; words; its register stack isn't modelled: its fields 0)

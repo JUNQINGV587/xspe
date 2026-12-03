@@ -60,3 +60,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp)
+# the guest role (a machine whose guests include i386): decoding guest code, the executor, the step
+if("i386" IN_LIST XSPE_GUESTS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest.lisp)
+endif()
