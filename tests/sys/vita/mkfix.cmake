@@ -28,3 +28,8 @@ run(${OUT}/vitapack exec selfz ${OUT}/gxm.elf ${OUT}/app/TEST00003/eboot.bin)
 run(${OUT}/vitapack relexec elf ${OUT}/lib.elf ${OUT}/app/TEST00001/sce_module/libc.suprx)
 file(WRITE ${OUT}/app/TEST00001/eboot.bin "")
 run(${OUT}/vitapack exec self ${OUT}/sys.elf ${OUT}/app/TEST00002/eboot.bin)
+file(MAKE_DIRECTORY ${OUT}/app/TEST00002/sce_sys/trophy/NPWR00000_00)
+run(${OUT}/vitapack trp ${SRC}/tropconf.sfm ${OUT}/app/TEST00002/sce_sys/trophy/NPWR00000_00/TROPHY.TRP)
+# vita_sys's memory card (--fs-root): empty at each run
+file(REMOVE_RECURSE ${OUT}/fs)
+file(MAKE_DIRECTORY ${OUT}/fs)

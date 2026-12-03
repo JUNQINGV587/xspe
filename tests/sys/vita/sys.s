@@ -1,7 +1,7 @@
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @ sys.s - a fixed-address Vita program that calls the HLE's system functions from a table (vita_sys).
 @ Its module_start walks `calls`: each entry is the stub to call (or 1: read the word at r0's value), the four
-@ register arguments, four stack arguments and a label; it prints "vita_sys label result" with sceClibPrintf for each,
+@ register arguments (r0 0xFFFFFFFF: the result before), four stack arguments and a label; it prints "vita_sys label result" with sceClibPrintf for each,
 @ then returns 0, the program's exit status. A fiber's entry (fiber_entry) is the other code. Our own code: no game
 @ content. The expected lines are tests/sys/vita/sys.txt; tests/sys/vita/sys.pad is the pad script the test runs
 @ with. The NIDs are vita-headers' db/360 [VITAHEADERS].
@@ -55,6 +55,28 @@ ents:
         imp s_cneg, 0x104ED1A7          @ sceCtrlPeekBufferNegative
         imp s_cports, 0x324F1B66        @ sceCtrlGetControllerPortInfo
         imp s_cext2, 0x860BF292         @ sceCtrlPeekBufferPositiveExt2
+        imp s_trinit, 0x34516838        @ sceNpTrophyInit
+        imp s_trctx, 0xC49FD33F         @ sceNpTrophyCreateContext
+        imp s_trhandle, 0x4EBC6977      @ sceNpTrophyCreateHandle
+        imp s_trunlock, 0xB397AA24      @ sceNpTrophyUnlockTrophy
+        imp s_trstate, 0xC8D2A4DE       @ sceNpTrophyGetTrophyUnlockState
+        imp s_slotnew, 0x7E8FE96A       @ sceAppUtilSaveDataSlotCreate
+        imp s_slotget, 0x93F0D89F       @ sceAppUtilSaveDataSlotGetParam
+        imp s_datasave, 0x607647BA      @ sceAppUtilSaveDataDataSave
+        imp s_safesave, 0x9D8AC677      @ sceAppUtilSaveSafeMemory
+        imp s_safeload, 0x3424D772      @ sceAppUtilLoadSafeMemory
+        imp s_ioopen, 0x6C60AC61        @ sceIoOpen
+        imp s_ioread, 0xFDB32293        @ sceIoRead
+        imp s_drmopen, 0x2DB7BE3B       @ sceAppUtilDrmOpen
+        imp s_smload, 0x79A0160A        @ sceSysmoduleLoadModule
+        imp s_smis, 0x53099B7A          @ sceSysmoduleIsLoaded
+        imp s_msginit, 0x755FF270       @ sceMsgDialogInit
+        imp s_msgstat, 0x4107019E       @ sceMsgDialogGetStatus
+        imp s_msgres, 0xBB3BFC89        @ sceMsgDialogGetResult
+        imp s_msgterm, 0x81ACF695       @ sceMsgDialogTerm
+        imp s_ncinit, 0xA38A4A0D        @ sceNetCheckDialogInit
+        imp s_ncres, 0xB05FCE9E         @ sceNetCheckDialogGetResult
+        imp s_ncterm, 0x8BE51C15        @ sceNetCheckDialogTerm
         .pushsection .rodata.nids, "a"
 nids_end:
         .popsection
@@ -82,12 +104,16 @@ main_start:
         ldr r0, [r4, #32]
         str r0, [sp, #12]
         ldr r0, [r4, #4]
-        ldr r1, [r4, #8]
+        adds r1, r0, #1
+        bne 4f
+        mov r0, r6
+4:      ldr r1, [r4, #8]
         ldr r2, [r4, #12]
         ldr r3, [r4, #16]
         blx r5
         add sp, sp, #16
-3:      mov r2, r0
+3:      mov r6, r0
+        mov r2, r0
         ldr r1, [r4, #36]
         ldr r0, =fmt_line
         blx s_printf
@@ -113,6 +139,12 @@ fiber_entry:
 
 fmt_line:   .asciz "vita_sys %s %x\n"
 fname:      .asciz "testfiber"
+commid:     .asciz "NPWR00000"
+            .byte 0, 0
+path_data:  .asciz "savedata0:data.bin"
+path_rel:   .asciz "data.bin"
+addcont_id: .asciz "ABCDEFGHIJKLMNOP"
+msgtext:    .asciz "sys.s asks"
         .align 2
 @ the calls: stub (1: read r0's word), r0-r3, the four stack words, the label
 calls:
@@ -145,6 +177,50 @@ calls:
         t ctrl.ports, s_cports, buf
         t ctrl.port0, 1, buf
         t ctrl.ext2.port2, s_cext2, 2, buf, 1
+        @ SceNpTrophy (the pack is tropconf.sfm's: 0 platinum, 1 gold, 2 bronze)
+        t trophy.init, s_trinit
+        t trophy.init2, s_trinit
+        t trophy.context, s_trctx, word0, commid
+        t trophy.context.id, 1, word0
+        t trophy.handle, s_trhandle, word1
+        t trophy.unlock1, s_trunlock, 1, 1, 1, word2
+        t trophy.platinum1, 1, word2
+        t trophy.unlock1.again, s_trunlock, 1, 1, 1, word2
+        t trophy.unlock0, s_trunlock, 1, 1, 0, word2
+        t trophy.unlock2, s_trunlock, 1, 1, 2, word2
+        t trophy.platinum2, 1, word2
+        t trophy.state, s_trstate, 1, 1, buf, word0
+        t trophy.flags, 1, buf
+        t trophy.count, 1, word0
+        @ SceAppUtil: a slot, a file, the safe memory, add-on content; SceSysmodule
+        t save.slot.get, s_slotget, 3, slotp
+        t save.slot.create, s_slotnew, 3, slotp
+        t save.slot.create2, s_slotnew, 3, slotp
+        t save.slot.get2, s_slotget, 3, buf
+        t save.slot.title, 1, buf + 4
+        t save.data, s_datasave, slotfile, savefile, 1, 0, word0
+        t save.open, s_ioopen, path_data, 1, 0
+        t save.read, s_ioread, -1, buf, 16
+        t save.bytes, 1, buf
+        t safe.save, s_safesave, word3, 4, 8, 0
+        t safe.load, s_safeload, buf, 16, 0, 0
+        t safe.word, 1, buf + 8
+        t drm.open, s_drmopen, addcont_id
+        t sysmodule.is, s_smis, 0x22
+        t sysmodule.load, s_smload, 0x22
+        t sysmodule.is2, s_smis, 0x22
+        @ SceCommonDialog
+        t netcheck.init, s_ncinit, buf
+        t msg.busy, s_msginit, msgparam
+        t netcheck.result, s_ncres, buf
+        t netcheck.result.word, 1, buf
+        t netcheck.term, s_ncterm
+        t msg.init, s_msginit, msgparam
+        t msg.status, s_msgstat
+        t msg.result, s_msgres, buf
+        t msg.button, 1, buf + 8
+        t msg.term, s_msgterm
+        t msg.term2, s_msgterm
         .word 0
 
 name_test:  .asciz "SceTest"
@@ -179,6 +255,24 @@ fiber:      .space 128
 fiber_out:  .word 0
 fiber_in:   .word 0
 fiber_got:  .word 0
+word0:      .word 0
+word1:      .word 0
+word2:      .word 0
+word3:      .word 0x12345678
+@ a save data slot's parameters (0x34C bytes: the status, then the title)
+slotp:      .word 0
+            .ascii "Slot three"
+            .space 0x34C - 14
+@ SceAppUtilSaveDataFileSlot (slot 3, its parameters: none given) and one SceAppUtilSaveDataFile (truncate)
+slotfile:   .word 3, 0, 0, 0
+savefile:   .word path_rel, word3, 4, 0, 0, 0, 1, 0
+            .space 0x40 - 32
+@ SceMsgDialogParam: the mode (1, a user message) at 0x50, its SceMsgDialogUserMessageParam at 0x54 (button OK)
+msgparam:   .space 0x50
+            .word 1, msguser
+            .space 0x88 - 0x58
+msguser:    .word 0, msgtext, 0
+            .space 28
         .align 3
 buf:        .space 0x400
         .align 3

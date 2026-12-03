@@ -133,12 +133,33 @@
 
 ;;; ---- modules ------------------------------------------------------------------------------------------
 
-;; SceSysmodule: the system's modules are the HLE's; loading one is answered
-(defvhle "sceSysmoduleLoadModule" ()
-  (say 2 "kernel: system module " (hex (gr 0) 4) " loaded")
+;; SceSysmodule: the system's modules are the HLE's; loading one is answered, and kept for IsLoaded
+;; (SCE_SYSMODULE_LOADED 0, SCE_SYSMODULE_ERROR_UNLOADED #x805A1001) [VITAHEADERS psp2/sysmodule.h]; the
+;; internal IDs (#x80000000 and above) as well
+(declaim (type (simple-array u8 (1024)) *sysmod-loaded*))
+(defparameter *sysmod-loaded* (make-array 1024 :element-type 'u8 :initial-element 0))
+(defun sysmod-row (id) (declare (type u32 id)) (logand (logior id (ash id -21)) 1023))
+(defun sysmod-load (id)
+  (declare (type u32 id))
+  (say 2 "kernel: system module " (hex id 4) " loaded")
+  (setf (aref *sysmod-loaded* (sysmod-row id)) 1)
   0)
-(defvhle "sceSysmoduleUnloadModule" () 0)
-(defvhle "sceSysmoduleIsLoaded" () 0)
+(defun sysmod-unload (id)
+  (declare (type u32 id))
+  (if (= (aref *sysmod-loaded* (sysmod-row id)) 0)
+      #x805A1001
+      (progn (setf (aref *sysmod-loaded* (sysmod-row id)) 0) 0)))
+(defun sysmod-loaded (id)
+  (declare (type u32 id))
+  (if (= (aref *sysmod-loaded* (sysmod-row id)) 1) 0 #x805A1001))
+(defvhle "sceSysmoduleLoadModule" (id) (sysmod-load id))
+(defvhle "sceSysmoduleUnloadModule" (id) (sysmod-unload id))
+(defvhle "sceSysmoduleIsLoaded" (id) (sysmod-loaded id))
+(defvhle "sceSysmoduleLoadModuleInternal" (id) (sysmod-load id))
+(defvhle "sceSysmoduleLoadModuleInternalWithArg" (id) (sysmod-load id))
+(defvhle "sceSysmoduleUnloadModuleInternal" (id) (sysmod-unload id))
+(defvhle "sceSysmoduleUnloadModuleInternalWithArg" (id) (sysmod-unload id))
+(defvhle "sceSysmoduleIsLoadedInternal" (id) (sysmod-loaded id))
 
 (defun module-uid (m) (declare (type u32 m)) (+ #x10001 (* 2 m)))
 

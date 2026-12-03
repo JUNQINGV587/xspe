@@ -10,7 +10,13 @@
    ("SCE\0", version 3; the ELF header at 0xA0, the program headers after it, the segment infos at 0x58's offset: each
    segment's offset, length, compression 1 and encryption 2, plain), as the PS Vita developer wiki's "SELF File Format"
    describes; "selfz" compresses the first segment as a zlib stream of stored DEFLATE blocks (RFC 1950, 1951:
-   compression 2). Our own fixtures only. */
+   compression 2). Our own fixtures only.
+
+   vitapack trp IN.sfm OUT
+
+   writes a trophy pack (TROPHY.TRP: big-endian, the magic 0xDCA24D00, version 1, the file's size, one entry, the
+   entry size 0x40; from 0x40 the entry: its name TROPCONF.SFM in 32 bytes, its offset and size as 64 bits; then the
+   file at 0x80), the layout the HLE reads (src/sys/vita/hle/trophy.lisp) holding the given TROPCONF.SFM. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,12 +88,30 @@ static size_t zlib_stored(const unsigned char* p, size_t n, size_t at) {
     return o - at;
 }
 
+static void wbe(size_t o, uint64_t v, int n) {
+    while (n--) out[o + (size_t)n] = (unsigned char)v, v >>= 8;
+}
+static int trp(const char* from, const char* to) {
+    FILE* f = fopen(from, "rb");
+    size_t n;
+    if (!f) die("cannot read the input");
+    n = fread(out + 0x80, 1, sizeof out - 0x80, f);
+    fclose(f);
+    wbe(0, 0xdca24d00u, 4), wbe(4, 1, 4), wbe(8, 0x80 + n, 8), wbe(16, 1, 4), wbe(20, 0x40, 4);
+    memcpy(out + 0x40, "TROPCONF.SFM", 12);
+    wbe(0x60, 0x80, 8), wbe(0x68, n, 8);
+    f = fopen(to, "wb");
+    if (!f || fwrite(out, 1, 0x80 + n, f) != 0x80 + n) die("cannot write the output");
+    return fclose(f) != 0;
+}
+
 int main(int argc, char** argv) {
     FILE* f;
     uint32_t type, modinfo, rs = 0, re = 0, phoff, phnum, i, n = 0, seg = 0, ph_src[16];
     int self, zlib, rela;
     size_t elf_at, ph_at, info_at, data_at;
-    if (argc != 5) die("usage: vitapack exec|relexec self|selfz|elf IN.elf OUT");
+    if (argc == 4 && !strcmp(argv[1], "trp")) return trp(argv[2], argv[3]);
+    if (argc != 5) die("usage: vitapack exec|relexec self|selfz|elf IN.elf OUT, vitapack trp IN.sfm OUT");
     type = !strcmp(argv[1], "exec") ? 0xfe00 : 0xfe04;
     self = strcmp(argv[2], "elf") != 0, zlib = !strcmp(argv[2], "selfz");
     f = fopen(argv[3], "rb");

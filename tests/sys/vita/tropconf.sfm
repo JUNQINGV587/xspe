@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- vita_sys's trophy set (our own): a platinum, a gold and a bronze -->
+<trophyconf version="1.1" platform="psp2">
+<npcommid>NPWR00000_00</npcommid>
+<trophy id="000" hidden="no" ttype="P" pid="-1"><name>All</name></trophy>
+<trophy id="001" hidden="no" ttype="G" pid="000"><name>One</name></trophy>
+<trophy id="002" hidden="yes" ttype="B" pid="000"><name>Two</name></trophy>
+</trophyconf>
