@@ -177,7 +177,8 @@
 (defvcomp vcomp-rcp 0 "1 / x" (fmap (a) (fdiv :f32 :rne (one) a) (usse-srcc 2)))
 (defvcomp vcomp-rsq 1 "1 / sqrt(x)" (fmap (a) (fdiv :f32 :rne (one) (fsqrt :f32 :rne a)) (usse-srcc 2)))
 (defvcomp vcomp-log 2 "log2(x)" (fmap (a) (flog2 :f32 a) (usse-srcc 2)))
-(defvcomp vcomp-exp 3 "2^x, 1.0 for a NaN" (fmap (a) (if (fnan-p :f32 a) (one) (fexp2 :f32 a)) (usse-srcc 2)))
+;; a NaN is the value not equal to itself
+(defvcomp vcomp-exp 3 "2^x, 1.0 for a NaN" (fmap (a) (if (= (feq :f32 a a) 1) (fexp2 :f32 a) (one)) (usse-srcc 2)))
 
 ;;; ---- VDUAL: two operations that share their register reads --------------------------------------------
 ;;; ScarletNX's execute_VDUAL and its back end's dual_op1_layout,

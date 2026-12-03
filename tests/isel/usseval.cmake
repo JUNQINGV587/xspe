@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# isel_ussespv_val: the USSE translator's modules (tests/isel/usselow.lisp) through spirv-val (Vulkan 1.0).
+# cmake -DCTIL=... -DVAL=... -DINPUT="files" -DOUT=dir -P usseval.cmake. Prints "SKIP: " without spirv-val.
+if(NOT VAL)
+    message("SKIP: no spirv-val")
+    return()
+endif()
+file(REMOVE_RECURSE ${OUT})
+file(MAKE_DIRECTORY ${OUT})
+file(WRITE ${OUT}/dir.lisp "(defvar isel::*usseval-dir* \"${OUT}\")\n")
+list(POP_BACK INPUT test)
+execute_process(COMMAND ${CTIL} --eval ${INPUT} ${OUT}/dir.lisp ${test}
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ctil failed (${rc}): ${out}${err}")
+endif()
+file(GLOB modules ${OUT}/*.spv)
+list(LENGTH modules n)
+if(n EQUAL 0)
+    message(FATAL_ERROR "no module written")
+endif()
+foreach(m ${modules})
+    execute_process(COMMAND ${VAL} --target-env vulkan1.0 ${m} ERROR_VARIABLE err OUTPUT_VARIABLE out RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "spirv-val: ${m}: ${out}${err}")
+    endif()
+endforeach()
+message("${n} modules valid")

@@ -11,7 +11,7 @@
     #:+usse-bank-words+ #:+exc-none+ #:+exc-illegal+ #:+exc-unsupported+
     ;; the operand model (ops.lisp)
     #:usse-ops #:make-usse-ops #:uo-bank #:uo-num #:uo-type #:uo-swz #:uo-flags #:uo-mask #:uo-count #:uo-mode
-    #:uo-mult #:uo-inc #:uo-secondary #:uo-why #:usse-ops-reset-repeats #:usse-rep
+    #:uo-mult #:uo-inc #:uo-secondary #:uo-why #:uo-smask #:uo-comp #:usse-ops-reset-repeats #:usse-rep
     #:+b-temp+ #:+b-pa+ #:+b-out+ #:+b-sa+ #:+b-internal+ #:+b-special+ #:+b-global+ #:+b-const+ #:+b-imm+
     #:+b-index+ #:+b-indexed1+ #:+b-indexed2+ #:+b-pred+ #:+b-invalid+
     #:+t-i8+ #:+t-i16+ #:+t-i32+ #:+t-c10+ #:+t-f16+ #:+t-f32+ #:+t-u8+ #:+t-u16+ #:+t-u32+ #:+t-o8+ #:+t-unk+
