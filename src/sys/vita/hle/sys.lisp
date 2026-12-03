@@ -158,7 +158,9 @@
 ;;; ---- the summary --------------------------------------------------------------------------------------
 
 (defun hle-say-summary ()
+  (mix-flush)                           ; the sound that has played reaches the sink
   (when (>= *fmt-verbose* 2)
     (thread-say-all)
+    (audio-say)
     (hle-write-calls))
   nil)

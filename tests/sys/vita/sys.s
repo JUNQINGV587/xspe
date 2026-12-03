@@ -95,6 +95,11 @@ ents:
         imp s_camopen, 0xA462F801       @ sceCameraOpen
         imp s_rmdir, 0xE9F91EC8         @ sceIoRmdir
         imp s_snpf, 0x8CBA03D5          @ sceClibSnprintf
+        imp s_aopen, 0x5BC341E4         @ sceAudioOutOpenPort
+        imp s_aout, 0x02DB3F5F          @ sceAudioOutOutput
+        imp s_arest, 0x9A5370C4         @ sceAudioOutGetRestSample
+        imp s_aiopen, 0x39B50DC1        @ sceAudioInOpenPort
+        imp s_aiin, 0x638ADD2D          @ sceAudioInInput
         imp s_dopen, 0xA9283DD0         @ sceIoDopen
         imp s_dread, 0x9C8B6624         @ sceIoDread
         imp s_ldstart, 0x2DCC4AFA       @ sceKernelLoadStartModule
@@ -323,6 +328,15 @@ calls:
         t mod.stopunload, s_stopunld, -1, 0, 0, 0, 0, word1
         t mod.value, s_modval
         t mod.sysmodule, s_ldstart, path_vs0, 0, 0, 0, 0, word1
+        @ SceAudio: a port of 256 stereo samples; the second buffer waits for the first to play; SceAudioIn
+        t audio.open, s_aopen, 0, 256, 48000, 1
+        t audio.open.bad, s_aopen, 0, 100, 48000, 1
+        t audio.out1, s_aout, 1, buf
+        t audio.rest1, s_arest, 1
+        t audio.out2, s_aout, 1, buf
+        t audio.rest2, s_arest, 1
+        t audioin.open, s_aiopen, 0, 256, 16000
+        t audioin.input, s_aiin, -1, buf
         @ app0:'s listing: eboot.bin, sce_module, sce_sys, then the end
         t dir.open, s_dopen, path_app0
         t dir.read1, s_dread, -1, buf
