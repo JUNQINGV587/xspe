@@ -603,6 +603,12 @@ they belong to.
   odd at two or more extra bits makes a second rounding exact: the PowerPC
   single-precision instructions on double operands (src/isa/ppc/fpu.lisp
   `fp-round-op`) and vrsqrtefp (vmx.lisp).
+- **[BLINN95]** J. Blinn. "Three Wrongs Make a Right", *IEEE Computer
+  Graphics and Applications* 15(6), November 1995, pp. 90-93,
+  https://doi.org/10.1109/38.469523. The exact 8-bit product x y / 255
+  rounded to nearest as integer steps: i = x y + 128, (i + (i >> 8)) >> 8.
+  The ideal N64-style products of tests/isa/voodoo/combine.lisp, in a form
+  the prover (src/isel/prove.lisp) bit-blasts.
 - **[TSEITIN70]** G. S. Tseitin. On the complexity of derivation in
   propositional calculus. *Studies in Constructive Mathematics and
   Mathematical Logic, Part 2*, pp. 115–125, 1970.

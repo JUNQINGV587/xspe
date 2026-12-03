@@ -1,0 +1,13 @@
+ps1 raw texture: (:exact (:shade-scale 1 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 0 :reverse 0 :add 0 :invert 0) :candidates 1)
+ps1 flat shade: (:exact (:shade-scale 1 :rgbselect 0 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 0 :reverse 0 :add 0 :invert 0) :candidates 1)
+ps1 modulate: (:within 64 (:shade-scale 2 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 1 :mselect 5 :reverse 0 :add 1 :invert 0) :candidates 0)
+ps1 modulate, shade below 128: (:within 1 (:shade-scale 2 :rgbselect 0 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 1 :sub-local 1 :mselect 5 :reverse 0 :add 1 :invert 0) :candidates 0)
+n64 texel0 + shade: (:exact (:shade-scale 1 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 0 :reverse 0 :add 1 :invert 0) :candidates 1)
+n64 texel0 * shade: (:within 1 (:shade-scale 1 :rgbselect 0 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 5 :reverse 1 :add 0 :invert 0) :candidates 0)
+n64 texel0 * texel0-alpha: (:within 1 (:shade-scale 1 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 4 :reverse 1 :add 0 :invert 0) :candidates 0)
+n64 lerp(shade, texel0, texel0-alpha): (:none 1 (:shade-scale 1 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 1 :mselect 4 :reverse 1 :add 1 :invert 0) :prover :unknown)
+n64 lerp(env, shade, texel0): (:none 1 (:shade-scale 1 :rgbselect 0 :aselect 0 :localselect 1 :alocalselect 0 :zero-other 0 :sub-local 1 :mselect 5 :reverse 1 :add 1 :invert 0) :prover :unknown)
+n64 1 - texel0: (:exact (:shade-scale 1 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 0 :reverse 0 :add 0 :invert 1) :candidates 1)
+n64 texel0 - shade, clamped: (:exact (:shade-scale 1 :rgbselect 1 :aselect 0 :localselect 0 :alocalselect 0 :zero-other 0 :sub-local 1 :mselect 0 :reverse 0 :add 0 :invert 0) :candidates 1)
+n64 env: (:exact (:shade-scale 1 :rgbselect 0 :aselect 0 :localselect 1 :alocalselect 0 :zero-other 0 :sub-local 0 :mselect 0 :reverse 1 :add 1 :invert 0) :candidates 1)
+[exit 0]
