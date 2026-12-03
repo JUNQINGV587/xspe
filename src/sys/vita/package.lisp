@@ -9,7 +9,7 @@
 ;;;; too, as the Orbis HLE is in SYS.ORBIS; nothing outside hle/ depends on it.
 
 (defpackage :sys.vita
-  (:use :cl :core :lib :isa.a32)
+  (:use :cl :core :lib :isa.a32 :isa.gxm)
   (:export
     ;; the memory map and the clock (params.lisp)
     #:+thunk-base+ #:+kdata-base+ #:+module-base+ #:+eboot-base+ #:+user-base+ #:+user-end+ #:+cdram-base+
@@ -23,4 +23,6 @@
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*cpu-faulted* #:*exit-code* #:cpu-run #:vita-start #:+cpu-go+ #:+cpu-stop+
     #:say-trail #:hle-tick #:hle-say-summary #:*hle-todo-calls* #:*hle-unknown-calls*
     ;; the display (display.lisp)
+    ;; the GPU (gpu.lisp)
+    #:gpu-tick #:*gpu-done-at* #:*gpu-fences-written*
     #:display-tick #:*dsp-vblanks* #:*dsp-flips* #:*dsp-shown* #:*dsp-next-vblank*))

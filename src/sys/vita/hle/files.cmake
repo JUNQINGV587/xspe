@@ -11,4 +11,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/io.lisp
     ${CMAKE_CURRENT_LIST_DIR}/clib.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gxm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)

@@ -17,4 +17,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/loader/link.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/boot.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/display.lisp)

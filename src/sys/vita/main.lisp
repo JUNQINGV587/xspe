@@ -45,7 +45,7 @@
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
   (let ((r (cpu-run 1000000)))
-    (when (= r +cpu-go+) (hle-tick) (display-tick))
+    (when (= r +cpu-go+) (hle-tick) (gpu-tick) (display-tick))
     (cond ((= r +cpu-go+) +run-go+)
           ((= *cpu-faulted* 1) +run-fault+)
           (t +run-exit+))))

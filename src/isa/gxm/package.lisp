@@ -27,7 +27,8 @@
     #:+tex-swizzled+ #:+tex-cube+ #:+tex-linear+ #:+tex-tiled+ #:+tex-swizzled-arbitrary+
     #:+tex-linear-strided+ #:+tex-cube-arbitrary+
     ;; the machine (state.lisp)
-    #:sgx #:make-sgx #:*sgx* #:sgx-gfx #:gxm-event #:gxm-reset
+    #:sgx #:make-sgx #:*sgx* #:sgx-gfx
+    #:sgx-gfx #:sgx-in-scene #:sgx-target-width #:sgx-target-height #:sgx-target-msaa #:sgx-color-data #:sgx-color-stride #:sgx-color-width #:sgx-color-height #:sgx-color-format #:sgx-color-type #:sgx-color-scale #:sgx-color-gamma #:sgx-depth-format #:sgx-depth-tiled #:sgx-depth-stride #:sgx-depth-data #:sgx-stencil-data #:sgx-depth-background #:sgx-stencil-background #:sgx-depth-load #:sgx-depth-store #:sgx-vertex-gxp #:sgx-fragment-gxp #:sgx-attr-count #:sgx-attr-stream #:sgx-attr-offset #:sgx-attr-format #:sgx-attr-components #:sgx-attr-register #:sgx-stream-count #:sgx-stream-stride #:sgx-stream-source #:sgx-stream-address #:sgx-blend-on #:sgx-blend-info #:sgx-output-format #:sgx-fragment-msaa #:sgx-tex #:sgx-uniform #:sgx-cull #:sgx-two-sided #:sgx-polygon-mode #:sgx-depth-func #:sgx-depth-write #:sgx-stencil-func #:sgx-stencil-fail #:sgx-stencil-zfail #:sgx-stencil-pass #:sgx-stencil-cmask #:sgx-stencil-wmask #:sgx-stencil-ref #:sgx-fragment-enable #:sgx-point-line-width #:sgx-region-mode #:sgx-clip-x0 #:sgx-clip-y0 #:sgx-clip-x1 #:sgx-clip-y1 #:sgx-viewport-on #:sgx-viewport #:sgx-primitive #:sgx-index-format #:sgx-indices #:sgx-count #:sgx-instances #:sgx-scenes #:sgx-draws  #:gxm-event #:gxm-reset
     #:+gxm-event-draw+ #:+gxm-event-scene-begin+ #:+gxm-event-scene-end+
     ;; the derivation (derive.lisp)
     #:gxm-derive #:gxm-derive-texture #:gxm-trace-draw))
