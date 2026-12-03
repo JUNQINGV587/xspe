@@ -73,7 +73,8 @@ The last three are the format primitives (`defgfxread`: they read, through a for
 The PS Vita's GPU (src/isa/gxm, derive.lisp) writes the same groups from
 SceGxm's state: colour target 0 and the depth target (layouts `linear`,
 `tile32`, `morton-yx`), the viewport (a negative height flips y; the depth
-window from z offset and scale), the region clip as scissor 0, both stencil
+range [0, 1], as the translated vertex program applies the z offset and
+scale itself; the pass when the viewport is off), the region clip as scissor 0, both stencil
 faces, blend 0, and the textures' units 0..15 (fragment) and 16..19 (vertex).
 
 ### Combining

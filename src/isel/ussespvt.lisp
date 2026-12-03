@@ -37,15 +37,28 @@
 ;;;; instruction, as ScarletNX's translate_code (SPIR-V's structured
 ;;;; control flow holds whatever the branches do), with a trip limit.
 ;;;;
-;;;; The stage interface (USSE-SHADE-KEY selects the harness):
-;;;;   vertex inputs    attribute parameter i (program order) at location i,
-;;;;                    a vec4 of floats, into PA from its resource register
-;;;;                    in its parameter type
-;;;;   vertex outputs   O0-3 Position; then by the varyings' vo1 and vo2 in
+;;;; The stage interface (USSE-SHADE-KEY selects the harness). The binding
+;;;; contract with the presenter (src/isel/gxmvk.lisp's header has the same
+;;;; list; a change goes into both):
+;;;;   vertex inputs    an attribute parameter's location is its rank among
+;;;;                    the GXP's attribute parameters (program order), a vec4
+;;;;                    of floats, into PA from its resource register in its
+;;;;                    parameter type
+;;;;   data block       set 1 binding 2, a storage buffer of 32-bit words:
+;;;;                    words 0-15 the vertex program's uniform buffers'
+;;;;                    word offsets in the block (container 0-13, 14 the
+;;;;                    default; 0 none), 16-31 the fragment program's, 32
+;;;;                    and 33 the viewport's z offset and scale (f32), 34
+;;;;                    1 when the viewport is on, 35 and 36 the target's
+;;;;                    width and height (f32)
+;;;;   vertex outputs   O0-3 Position, through the viewport transform
+;;;;                    (UX-POSITION: GXM's z turned into Vulkan's [0, w] by
+;;;;                    the viewport's z; window coordinates when the viewport
+;;;;                    is off); then by the varyings' vo1 and vo2 in
 ;;;;                    order: colour 0 location 1, colour 1 location 2, fog 3,
 ;;;;                    texture coordinates 0-9 locations 4-13; point size;
 ;;;;                    an output it does not write is (0 0 0 0) (ScarletNX
-;;;;                    vertex_outputs). No viewport transform: the caller's
+;;;;                    vertex_outputs)
 ;;;;   fragment inputs  the varyings (ScarletNX fragment_inputs): FragCoord,
 ;;;;                    colour 0 location 1, colour 1 location 2, fog 3,
 ;;;;                    texture coordinates 4-13, into PA in their type; the
@@ -53,12 +66,14 @@
 ;;;;                    into PA
 ;;;;   fragment output  location 0: PA (or O with NATIVECOLOR) from the output
 ;;;;                    register, in the output type, as floats
-;;;;   uniforms         the default uniform buffer's words into SA from
-;;;;                    container 14's base: set 1, binding 0 (vertex) or 1
-;;;;                    (fragment), vec4s; the literals and the dependent
-;;;;                    samplers from the GXP's tables
-;;;;   textures         set 0, binding u: texture unit u, 2D or a cube (the
-;;;;                    sampler parameter's semantic index)
+;;;;   uniforms         each container's words (0-13 a uniform buffer, 14 the
+;;;;                    default) into SA from its base register, read from
+;;;;                    the data block at the offset its stage's word gives
+;;;;                    (zeros for an offset of 0); the literals and the
+;;;;                    dependent samplers from the GXP's tables
+;;;;   textures         set 0: a fragment program's texture unit u at binding
+;;;;                    u (0-15), a vertex program's at 16 + u (16-19); 2D or
+;;;;                    a cube (the sampler parameter's semantic index)
 ;;;;   harness          a compute shader on the harness's buffer (shade.lisp):
 ;;;;                    input slots 0-15 PA words 0-63, 16-31 SA words 0-63;
 ;;;;                    output slots 0-7 O words 0-31, 8-23 the temporaries
@@ -115,7 +130,9 @@
       :type (simple-array (unsigned-byte 8) (1025)))
      (label (make-array 1025 :element-type '(unsigned-byte 32) :initial-element 0)
       :type (simple-array (unsigned-byte 32) (1025)))
-     (pc-var 0 :type u32) (trip-var 0 :type u32)))
+     (pc-var 0 :type u32) (trip-var 0 :type u32)
+     ;; the data block (set 1, binding 2): its variable and its words' pointer type, made on first use
+     (data-var 0 :type u32) (data-ptr 0 :type u32)))
 (define-usse-xl)
 
 (defmacro ux-m (x) `(isa.spirv::sps-m (ux-sh ,x)))
@@ -694,8 +711,10 @@
     (isa.usse::usse-src12 o 3 (ldb (byte 7 0) insn) (ldb (byte 2 28) insn) (ldb (byte 1 48) insn) 1 8)
     (setf (aref (isa.usse:uo-type o) 1) ctype (aref (isa.usse:uo-type o) 3) ctype)
     (let* ((dep (if (= (aref (isa.usse:uo-bank o) 2) isa.usse:+b-sa+) (aref (isa.usse:usse-dependent cpu) (logand (aref (isa.usse:uo-num o) 2) 255)) 0))
-           (unit (if (= dep 0) 0 (- dep 1))))
-      (if (or (= dep 0) (> d 3) (/= sb 0))
+           (unit (if (= dep 0) 0 (- dep 1)))
+           ;; the binding: a fragment program's unit u at u, a vertex program's at 16 + u (src/isel/gxmvk.lisp)
+           (bind (if (= (ux-fragment x) 1) unit (+ unit 16))))
+      (if (or (= dep 0) (> d 3) (/= sb 0) (>= bind 20))
           (ux-refuse x)
           (let* ((format (aref (usk-tex-format (ux-key x)) unit))
                  (type (case fconv (2 isa.usse:+t-f16+) (3 isa.usse:+t-f32+) (otherwise (isa.usse:usse-tex-component-type format))))
@@ -708,12 +727,12 @@
                                (gy (if (= d 3) (ux-load x 3 7 1)
                                        (let ((g (ux-load x 3 12 0)))
                                          (isa.spirv:spv-op (ux-m x) OpVectorShuffle (isa.spirv::sps-t-v4f32 sh) :new g g 2 3 0 1)))))
-                           (isa.spirv::sps-sample sh unit dim c (gfx-code shade-lod gradient) 0 gx gy 0)))
+                           (isa.spirv::sps-sample sh bind dim c (gfx-code shade-lod gradient) 0 gx gy 0)))
                       ((1 2) (let ((lod (ux-load1 x 3 0 0)))
                                (if implicit
-                                   (isa.spirv::sps-sample sh unit dim c (gfx-code shade-lod bias) lod 0 0 0)
-                                   (isa.spirv::sps-sample sh unit dim c (gfx-code shade-lod explicit) (if (= lod-mode 1) 0 lod) 0 0 0))))
-                      (otherwise (isa.spirv::sps-sample sh unit dim c (if implicit (gfx-code shade-lod implicit) (gfx-code shade-lod explicit))
+                                   (isa.spirv::sps-sample sh bind dim c (gfx-code shade-lod bias) lod 0 0 0)
+                                   (isa.spirv::sps-sample sh bind dim c (gfx-code shade-lod explicit) (if (= lod-mode 1) 0 lod) 0 0 0))))
+                      (otherwise (isa.spirv::sps-sample sh bind dim c (if implicit (gfx-code shade-lod implicit) (gfx-code shade-lod explicit))
                                                         0 0 0 0)))))
             (isa.usse::usse-slot o 0 (ldb (byte 7 21) insn) bank)
             (setf (aref (isa.usse:uo-type o) 0) type)
@@ -955,6 +974,7 @@
     (setf (isa.spirv::sps-harness sh) (usk-harness (ux-key x)) (isa.spirv::sps-nan-preserve sh) (ussespv-nan-preserve))
     (dotimes (i 6) (setf (aref (ux-bank x) i) 0))
     (setf (ux-why x) 0 (ux-fail-op x) -1 (ux-fail-pc x) 0 (ux-steps x) 0 (ux-depth-var x) 0 (ux-count x) 0
+          (ux-data-var x) 0 (ux-data-ptr x) 0
           (ux-fragment x) (if (= stage (gfx-code shade-stage fragment)) 1 0))
     (isa.usse:usse-reset (ux-cpu x) (ux-fragment x))
     nil))
@@ -1001,18 +1021,43 @@
       (isa.spirv:spv-op (ux-m x) OpConvertSToF (ux-tf x) :new (ux-load-word x 5 i))
       (ux-f-of-i x (ux-load-word x bank i))))
 
+(defun ux-data-word (x i)
+  "word I (an i32 id) of the data block, set 1 binding 2 (a storage buffer of 32-bit words at the draw's
+   dynamic offset, src/isel/gxmvk.lisp) -> an i32 id"
+  (declare (type usse-xl x) (type u32 i))
+  (let ((sh (ux-sh x)) (m (ux-m x)))
+    (when (= (ux-data-var x) 0)
+      (let* ((rt (isa.spirv:spv-op m OpTypeRuntimeArray :new (ux-ti x)))
+             (st (isa.spirv:spv-op m OpTypeStruct :new rt))
+             (ptr (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))
+             (var (isa.spirv:spv-op-in m :types OpVariable ptr :new 'Uniform)))
+        (isa.spirv:spv-op m OpDecorate rt 'ArrayStride 4)
+        (isa.spirv:spv-op m OpMemberDecorate st 0 'Offset 0)
+        (isa.spirv:spv-op m OpMemberDecorate st 0 'NonWritable)
+        (isa.spirv:spv-op m OpDecorate st 'BufferBlock)
+        (isa.spirv:spv-op m OpDecorate var 'DescriptorSet 1)
+        (isa.spirv:spv-op m OpDecorate var 'Binding 2)
+        (setf (ux-data-var x) var (ux-data-ptr x) (isa.spirv:spv-op m OpTypePointer :new 'Uniform (ux-ti x)))))
+    (isa.spirv:spv-op m OpLoad (ux-ti x) :new
+                      (isa.spirv:spv-op m OpAccessChain (ux-data-ptr x) :new (ux-data-var x) (isa.spirv::sps-i32 sh 0) i))))
+
 (defun ux-uniforms (x g)
-  "the default uniform buffer into SA (set 1, binding: the stage), the literals, the dependent samplers"
+  "the uniform buffers into SA: container c's words (0..13, 14 the default) from its base register, read
+   from the data block at the word offset its stage's entry c gives (word 16 s + c; 0: no buffer, zeros);
+   the literals, the dependent samplers"
   (declare (type usse-xl x) (type isa.usse:gxp g))
-  (let* ((sh (ux-sh x)) (f (isa.spirv::sps-iface sh)) (bank (ux-fragment x))
-         (c (isa.usse:gxp-container g 14)))
-    (when (/= c 0)
-      (let ((start (mem-read 16 (+ c 4) :le)) (n (min 256 (mem-read 16 (+ c 6) :le))))
-        (when (> n 0)
-          (setf (aref (sif-bank-size f) bank) (floor (+ n 3) 4))
-          (dotimes (k n)
-            (ux-store-word x isa.usse:+b-sa+ (+ start k)
-                           (ux-i-of-f x (ux-get x (isa.spirv::sps-uniform sh bank (ux-i x (floor k 4))) (mod k 4) 1)))))))
+  (let ((m (ux-m x)))
+    (dotimes (i (min (isa.usse:gxp-container-count g) 64))
+      (let* ((c (+ (isa.usse:gxp-containers g) (* 8 i))) (index (mem-read 16 c :le))
+             (start (mem-read 16 (+ c 4) :le)) (n (min 256 (mem-read 16 (+ c 6) :le))))
+        (when (and (<= index 14) (> n 0))
+          (let* ((off (ux-data-word x (ux-i x (+ (* 16 (ux-fragment x)) index))))
+                 (has (isa.spirv:spv-op m OpINotEqual (ux-tb x) :new off (ux-i x 0))))
+            (dotimes (k (min n (- 256 start)))
+              (ux-store-word x isa.usse:+b-sa+ (+ start k)
+                             (ux-select x (ux-ti x) has
+                                        (ux-data-word x (isa.spirv:spv-op m OpIAdd (ux-ti x) :new off (ux-i x k)))
+                                        (ux-i x 0))))))))
     ;; the literals (constants) and the dependent samplers (the scratch invocation's, at translation)
     (isa.usse:gxp-setup (ux-cpu x) g 0)
     (let ((base (isa.usse:gxp-sa-base g)))
@@ -1022,22 +1067,21 @@
     nil))
 
 (defun ux-vertex-inputs (x g)
-  "each attribute parameter i (in program order) at input location i, a vec4 of floats, into PA"
+  "attribute parameter i (in program order: its rank) at input location i, a vec4 of floats, into PA from
+   its resource register in its parameter type (src/isel/gxmvk.lisp feeds each attribute so)"
   (declare (type usse-xl x) (type isa.usse:gxp g))
-  (let ((sh (ux-sh x)) (f (isa.spirv::sps-iface (ux-sh x))) (slot 0))
-    (declare (type u32 slot))
+  (let ((sh (ux-sh x)) (f (isa.spirv::sps-iface (ux-sh x))) (rank 0))
+    (declare (type u32 rank))
     (dotimes (i (min (isa.usse:gxp-param-count g) 256))
       (let ((p (isa.usse:gxp-param g i)))
-        (when (and (= (isa.usse:gxp-param-category p) 0) (< slot 16))
-          (let* ((type (isa.usse:gxp-param-store-type (isa.usse:gxp-param-type p)))
-                 (total (* (isa.usse:gxp-param-components p) (max 1 (isa.usse:gxp-param-array-size p))))
-                 (res (isa.usse:gxp-param-resource p)))
-            (dotimes (s (min 4 (floor (+ total 3) 4)))
-              (when (< slot 16)
-                (shade-iface-input f slot (gfx-code shade-slot attribute) slot 0)
-                (ux-store-input x isa.usse:+b-pa+ (+ res (floor (* s 4) (isa.usse:usse-packed-count type))) type
-                                (isa.spirv::sps-input sh slot) (min 4 (- total (* 4 s))))
-                (setq slot (+ slot 1))))))))
+        (when (= (isa.usse:gxp-param-category p) 0)
+          (when (< rank 16)
+            (let ((type (isa.usse:gxp-param-store-type (isa.usse:gxp-param-type p)))
+                  (total (* (isa.usse:gxp-param-components p) (max 1 (isa.usse:gxp-param-array-size p)))))
+              (shade-iface-input f rank (gfx-code shade-slot attribute) rank 0)
+              (ux-store-input x isa.usse:+b-pa+ (isa.usse:gxp-param-resource p) type (isa.spirv::sps-input sh rank)
+                              (max 1 (min 4 total)))))
+          (setq rank (+ rank 1)))))
     nil))
 
 (defun ux-varying-location (id)
@@ -1099,7 +1143,7 @@
     (declare (type u32 o))
     (ux-set-slot x 0 0 isa.usse:+b-out+ isa.usse:+t-f32+)
     (shade-iface-output f 0 (gfx-code shade-slot position) 0)
-    (isa.spirv::sps-output sh 0 (ux-load x 0 15 0))
+    (isa.spirv::sps-output sh 0 (ux-position x (ux-load x 0 15 0)))
     (dotimes (i 13)
       (let* ((present (case i (0 (logbitp 11 vo1)) (1 (logbitp 10 vo1)) (2 (logbitp 9 vo1)) (otherwise (/= (ldb (byte 3 (* 3 (- i 3))) vo2) 0))))
              (info (if (>= i 3) (ldb (byte 3 (* 3 (- i 3))) vo2) 0))
@@ -1116,6 +1160,27 @@
       (shade-iface-output f 16 (gfx-code shade-slot point-size) 0)
       (isa.spirv::sps-output sh 16 (ux-load x 0 1 0)))
     nil))
+
+(defun ux-position (x p)
+  "the position P (a v4f32 id) as Vulkan takes it, by the data block's words 32-36 (src/isel/gxmvk.lisp):
+   with the viewport on (word 34), x y as they are (the presenter's Vulkan viewport is GXM's) and z the
+   viewport's depth transform, z' = zscale z + zoffset w (words 33 and 32), so that z' / w = zoffset + zscale
+   z / w, the window's depth, with Vulkan's depth range [0, 1] (the default zoffset = zscale = 0.5 turns
+   [-w, w] into [0, w]); off, x y window coordinates made clip coordinates over the target (words 35 and
+   36, its width and height, the Vulkan viewport (0, 0, width, height)): x' = 2 x / width - w, and z as
+   it is [SCARLETNX src/vita/gpu/usse.c, vertex_outputs]"
+  (declare (type usse-xl x) (type u32 p))
+  (let* ((m (ux-m x)) (f (ux-tf x))
+         (px (ux-get x p 0 1)) (py (ux-get x p 1 1)) (pz (ux-get x p 2 1)) (pw (ux-get x p 3 1))
+         (on (isa.spirv:spv-op m OpINotEqual (ux-tb x) :new (ux-data-word x (ux-i x 34)) (ux-i x 0)))
+         (zo (ux-f-of-i x (ux-data-word x (ux-i x 32)))) (zs (ux-f-of-i x (ux-data-word x (ux-i x 33))))
+         (w (ux-f-of-i x (ux-data-word x (ux-i x 35)))) (h (ux-f-of-i x (ux-data-word x (ux-i x 36))))
+         (two (ux-f x (fconst :f32 2.0)))
+         (sx (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 px two) w) pw))
+         (sy (ux-op2 x 1 (ux-op2 x 3 (ux-op2 x 2 py two) h) pw))
+         (z (ux-op2 x 0 (ux-op2 x 2 zs pz) (ux-op2 x 2 zo pw))))
+    (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 (ux-sh x)) :new
+                      (ux-select x f on px sx) (ux-select x f on py sy) (ux-select x f on z pz) pw)))
 
 (defun ux-fragment-output (x g)
   "the colour at location 0: PA (O with NATIVECOLOR) from the output register, in the output type"

@@ -5,19 +5,13 @@
 ;;;; state at each scene and draw (derive.lisp); what only the Vita's GPU
 ;;;; needs on Vulkan is here, as the PS4's is in pm4vk*.lisp. Package GXMVK.
 ;;;;
-;;;;   programs   each GXP translated (ISEL::USSESPV-PROGRAM: a SPIR-V module and
-;;;;              its SHADE-IFACE) once per stage and key (the vertex program's
-;;;;              attribute formats, the fragment program's texture formats and
-;;;;              output format), cached by the GXP's address and bytes; a
-;;;;              program that fails is remembered and its draws skipped
-;;;;   data       per draw, in the upload buffer, bound as set 1 binding 2 (a
-;;;;              storage buffer at a dynamic offset, host-vkp-bind-gcn): words
-;;;;              0..15 the vertex program's uniform buffers' places (word offsets
-;;;;              from the block, 0 for none: containers 0..13, 14 the default
-;;;;              one), 16..31 the fragment program's, 32 and 33 the viewport's z
-;;;;              offset and scale (f32), 34 1 when the viewport is on; then each
-;;;;              buffer's words as the GXP reads them (src/isa/gxm/gxp.lisp,
-;;;;              GXP-CONTAINER-WORDS), copied from guest memory
+;;;;   programs   each GXP translated (ISEL:USSESPV-PROGRAM: a SPIR-V module and
+;;;;              its SHADE-IFACE) once per stage and key (a USSE-SHADE-KEY: the
+;;;;              attributes' kinds, the texture units' formats, VITA-KEY), the
+;;;;              Vulkan modules cached by the GXP's address, its bytes and the
+;;;;              key's hash; a program that fails is remembered, said once with
+;;;;              its reason (USM-WHY, USM-FAIL-OP, USM-FAIL-PC), and its draws
+;;;;              skipped
 ;;;;   vertices   each attribute of the vertex program at its location (its rank
 ;;;;              among the GXP's attributes: GXP-ATTRIBUTE-LOCATION), binding =
 ;;;;              location, its elements 0..the largest index read (or the
@@ -25,12 +19,39 @@
 ;;;;              format's plan into the upload buffer
 ;;;;   indices    the guest's, copied, 16 or 32-bit
 ;;;;   textures   the units the programs sample (gxmvktx.lisp)
+;;;;
+;;;; The binding contract with the translation (src/isel/ussespvt.lisp's
+;;;; header has the same list; a change goes into both):
+;;;;
+;;;;   attributes  an attribute parameter's input location is its rank among
+;;;;               the GXP's attribute parameters; the shader reads a vec4 of
+;;;;               floats (U8..S16 scaled, the N forms normalised, F16 and F32
+;;;;               floats)
+;;;;   data block  per draw, in the upload buffer, set 1 binding 2 (a storage
+;;;;               buffer at a dynamic offset, host-vkp-bind-gcn), 32-bit words:
+;;;;               0..15 the vertex program's uniform buffers' word offsets in
+;;;;               the block (containers 0..13, 14 the default one; 0 for none),
+;;;;               16..31 the fragment program's, 32 and 33 the viewport's z
+;;;;               offset and scale (f32), 34 1 when the viewport is on, 35 and
+;;;;               36 the pass's width and height (f32); from word 64 each
+;;;;               buffer's words, copied from guest memory: as many as its
+;;;;               container's size in the GXP (what the program loads into SA)
+;;;;               or as its uniforms reach (GXP-CONTAINER-WORDS), whichever is
+;;;;               more
+;;;;   textures    set 0: the fragment program's unit u at binding u (0..15),
+;;;;               the vertex program's unit u at 16 + u (16..19)
+;;;;   transform   the vertex program applies the viewport's z (z' = zscale z +
+;;;;               zoffset w: GXM's [-w, w] into Vulkan's [0, w] for the default
+;;;;               0.5 and 0.5), and with the viewport off turns the window
+;;;;               coordinates into clip coordinates over the pass; the Vulkan
+;;;;               viewport is GXM's x y transform (the pass when off), its
+;;;;               depth range [0, 1]
 ;;;;   targets    the colour surface and the depth/stencil surface as the
 ;;;;              presenter's images, one per address; a scene without force
 ;;;;              load starts with depth and stencil at its background values,
 ;;;;              as the GPU's on-chip depth does; a display buffer that is a
 ;;;;              target is shown from its image (PRESENT-VITA-TARGET-IMAGE)
-;;;;   state      viewport (its depth range clamped to [0, 1]), scissor, cull,
+;;;;   state      viewport, scissor, cull,
 ;;;;              depth, stencil (both faces), blend; polygon modes other than
 ;;;;              fill are drawn filled, counted (*VITA-FILLED*: the feature
 ;;;;              fillModeNonSolid is not in Vulkan's required set); multisampled
@@ -76,6 +97,8 @@
 (defparameter *vita-mod-count* 0)
 (defparameter *vita-mod-next* 0)
 (defparameter *vita-offsets* (make-array 16 :element-type 'u32 :initial-element 0))     ; this draw's bindings
+(declaim (type isel:usse-shade-key *vita-key*))
+(defparameter *vita-key* (isel:make-usse-shade-key))  ; the key of the program translated next (VITA-KEY)
 
 (defun vita-skip (p why)
   (declare (type present p) (type u32 why))
@@ -101,8 +124,8 @@
 ;;; ---- programs ----------------------------------------------------------------------------------------------
 
 (defun vita-module (p gxp stage key)
-  "the module of the GXP at GXP for STAGE (0 vertex, 1 fragment) and KEY -> its cache slot + 1, 0 when
-   it cannot be made"
+  "the module of the GXP at GXP for STAGE (0 vertex, 1 fragment) under *VITA-KEY*, whose hash is KEY (VITA-KEY)
+   -> its cache slot + 1, 0 when it cannot be made"
   (declare (type present p) (type u32 gxp stage) (type u64 key))
   (when (= (gxp-p gxp) 0) (return-from vita-module 0))
   (let ((k (present-mix (present-mix (present-mix (logior gxp (ash stage 32)) key)
@@ -112,7 +135,9 @@
     (dotimes (i *vita-mod-count*)
       (when (= (aref *vita-mod-key* i) k)
         (return-from vita-module (if (= (aref *vita-mod-handle* i) 0) 0 (+ i 1)))))
-    (let* ((n (isel::gxmstub-program gxp stage key)) (h 0)
+    (let* ((mod (isel:ussespv-program gxp (if (= stage 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment))
+                                      *vita-key*))
+           (n (isel:usm-count mod)) (h 0)
            (slot (if (< *vita-mod-count* (vita-modules))
                      (prog1 *vita-mod-count* (setq *vita-mod-count* (+ *vita-mod-count* 1)))
                      (prog1 *vita-mod-next*
@@ -121,7 +146,7 @@
                        (setq *vita-mod-next* (mod (+ *vita-mod-next* 1) (vita-modules)))))))
       (declare (type u32 n slot) (type u64 h))
       (unless (= n 0)
-        (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words isel::*gxmstub-words*))
+        (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words (isel:usm-words mod)))
           (if (= (vka-overflow a) 1)
               (vka-reset a)
               (progn
@@ -130,34 +155,48 @@
                 (vka-reset a)))))
       (if (= h 0)
           (progn (setq *vita-failed* (+ *vita-failed* 1))
-                 (lib:say 1 "gxmvk: the program (stage " (udec stage) ") at " (hex gxp 8)
-                          " is not translated: its draws are skipped"))
+                 (when (>= lib:*fmt-verbose* 1)
+                   (host-write-string "gxmvk: the program (stage ")
+                   (host-write-udec stage)
+                   (host-write-string ") at ")
+                   (host-write-hex gxp 8)
+                   (host-write-string " is not translated: why ")
+                   (host-write-udec (isel:usm-why mod))
+                   (host-write-string ", word ")
+                   (host-write-udec (isel:usm-fail-pc mod))
+                   (host-write-string ", ")
+                   (isa.usse:usse-insn-name (isel:usm-fail-op mod))
+                   (host-write-string "; its draws are skipped")
+                   (host-newline)))
           (setq *vita-made* (+ *vita-made* 1)))
-      (let ((f isel::*gxmstub-iface*))
+      (let ((f (isel:usm-iface mod)))
         (setf (aref *vita-mod-key* slot) k (aref *vita-mod-handle* slot) h
               (aref *vita-mod-in* slot) (sif-in-used f) (aref *vita-mod-samplers* slot) (sif-sampler-used f)))
-      (dotimes (c 15) (setf (aref *vita-mod-words* (+ (* 16 slot) c)) (min 4096 (gxp-container-words gxp c))))
+      ;; each buffer's words: as many as the translation reads into SA (the container's size), or as its
+      ;; uniforms reach, whichever is more
+      (let ((ug (isa.usse:gxp-parse gxp)))
+        (dotimes (c 15)
+          (let ((ct (isa.usse:gxp-container ug c)))
+            (declare (type u32 ct))
+            (setf (aref *vita-mod-words* (+ (* 16 slot) c))
+                  (min 4096 (max (gxp-container-words gxp c) (if (= ct 0) 0 (mem-read 16 (+ ct 6) :le))))))))
       (if (= h 0) 0 (+ slot 1)))))
 
-(defun vita-vertex-key (g)
-  "what a vertex program's translation reads besides its GXP: its attributes' formats and registers"
-  (declare (type sgx g))
-  (let ((h #xCBF29CE484222325))
-    (declare (type u64 h))
-    (dotimes (k (sgx-attr-count g))
-      (setq h (present-mix h (logior (aref (sgx-attr-format g) k) (ash (aref (sgx-attr-components g) k) 8)
-                                     (ash (aref (sgx-attr-register g) k) 16)))))
-    h))
-
-(defun vita-fragment-key (g)
-  "what a fragment program's translation reads besides its GXP: its textures' formats, the output format"
-  (declare (type sgx g))
-  (let ((h (present-mix #xCBF29CE484222325 (sgx-output-format g))))
-    (declare (type u64 h))
-    (dotimes (u 16)
-      (let ((t0 (aref (sgx-tex g) (* 4 u))) (t1 (aref (sgx-tex g) (+ (* 4 u) 1))) (t3 (aref (sgx-tex g) (+ (* 4 u) 3))))
-        (setq h (present-mix h (gxm-tex-format t0 t1 t3)))))
-    h))
+(defun vita-key (g stage)
+  "the translation's key (*VITA-KEY*, a USSE-SHADE-KEY) for STAGE (0 vertex, 1 fragment) from G -> its hash,
+   for the presenter's module cache: each attribute's kind (0, floats: every attribute is fed as its
+   format's plan gives, VITA-VERTEX-INPUT) and the SceGxmTextureFormat of each texture unit the stage
+   reads (a fragment program's units 0-15, a vertex program's 16-19 as its units 0-3)"
+  (declare (type sgx g) (type u32 stage))
+  (let ((k *vita-key*))
+    (dotimes (i 16)
+      (let* ((u (if (= stage 0) (if (< i 4) (+ 16 i) 0) i))
+             (t0 (aref (sgx-tex g) (* 4 u))) (t1 (aref (sgx-tex g) (+ (* 4 u) 1))) (t3 (aref (sgx-tex g) (+ (* 4 u) 3))))
+        (declare (type u32 u))
+        (setf (aref (isel:usk-attr-kind k) i) 0
+              (aref (isel:usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (gxm-tex-format t0 t1 t3)))))
+    (setf (isel:usk-harness k) 0)
+    (isel:ussespv-key-hash k)))
 
 ;;; ---- the data block ----------------------------------------------------------------------------------------
 
@@ -184,6 +223,9 @@
     (host-vkp-put32 (+ at 128) (f32-bits (aref v 4)))
     (host-vkp-put32 (+ at 132) (f32-bits (aref v 5)))
     (host-vkp-put32 (+ at 136) (sgx-viewport-on g))
+    (let ((gfx (sgx-gfx g)))
+      (host-vkp-put32 (+ at 140) (f32-bits (float (gfx-ref gfx pass width) 1.0)))
+      (host-vkp-put32 (+ at 144) (f32-bits (float (gfx-ref gfx pass height) 1.0))))
     (setf (pr-upload p) (+ at (* 4 next)))
     (host-vkp-bind-gcn at)
     1))
@@ -289,8 +331,8 @@
     (when (= (pr-open p) 0) (return-from present-vita-draw nil))
     (present-frame p)
     (let* ((gfx (sgx-gfx g)) (pg *present-gfx*) (a *present-arena*)
-           (vs (vita-module p (sgx-vertex-gxp g) 0 (vita-vertex-key g)))
-           (fs (vita-module p (sgx-fragment-gxp g) 1 (vita-fragment-key g)))
+           (vs (vita-module p (sgx-vertex-gxp g) 0 (vita-key g 0)))
+           (fs (vita-module p (sgx-fragment-gxp g) 1 (vita-key g 1)))
            (textures 0) (last 0))
       (declare (type u32 vs fs textures last))
       (when (or (= vs 0) (= fs 0)) (return-from present-vita-draw (vita-skip p 1)))
@@ -302,7 +344,7 @@
       (setq last (vita-max-index g))
       ;; the textures first: uploads end the rendering
       (setq textures (vita-prepare-textures p g (logior (logand (aref *vita-mod-samplers* (- fs 1)) #xFFFF)
-                                                        (ash (logand (aref *vita-mod-samplers* (- vs 1)) #xF) 16))))
+                                                        (logand (aref *vita-mod-samplers* (- vs 1)) #xF0000))))
       (let ((at (present-align p)) (bytes (* (sgx-count g) (if (= (sgx-index-format g) 0) 2 4))))
         (declare (type u32 at bytes))
         (when (> (+ at bytes) (pr-upload-size p)) (return-from present-vita-draw (vita-skip p 7)))

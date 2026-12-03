@@ -133,10 +133,14 @@ GXP program (what the game gives `sceGxmShaderPatcherRegisterProgram`).
   decoder number and place). The module is the cache's until a later call
   replaces it.
 
-The bindings the module uses: set 1, binding 0 (vertex) or 1 (fragment),
-the default uniform buffer as vec4s (`sif-bank-size` vec4s); set 0, binding
-u, texture unit u (2D, or a cube from the sampler parameter). Inputs and
-outputs: `sif-in-*` and `sif-out-*`, as `docs/shade.md` gives.
+The bindings the module uses (the contract with the presenter, in the
+headers of `src/isel/ussespvt.lisp` and `src/isel/gxmvk.lisp`): set 1,
+binding 2, the draw's data block (a storage buffer of words: each
+container's uniform buffer at a word offset, the viewport's z, its state
+and the pass's size); set 0, binding u, a fragment program's texture unit
+u, a vertex program's at 16 + u (2D, or a cube from the sampler
+parameter). Inputs and outputs: `sif-in-*` and `sif-out-*`, as
+`docs/shade.md` gives.
 
 `(isa.usse:gxp-run cpu g uniforms limit)` runs a program on the reference
 interpreter (tests).

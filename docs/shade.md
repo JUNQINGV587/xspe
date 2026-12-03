@@ -211,11 +211,17 @@ banks of 32-bit registers, read in a type per operand. Facts from
 | `src/isel/ussespvt.lisp` | the translator at run time: the operands through the ISA's own decode, the guard, the blocks, the interface; what no tile covers, by hand, each with its reason |
 | `src/isel/ussespvx.lisp` | `ussespv-program`: modules per program, stage and key, cached (32) |
 
-Interface: attribute parameter i at location i (vec4 floats) into PA;
-the varyings at ScarletNX's locations (colour 0 1, colour 1 2, fog 3,
-texture coordinates 4-13); Position from O0-3 with no viewport transform;
-the colour at location 0; the default uniform buffer as vec4s in set 1
-(binding 0 vertex, 1 fragment) into SA; textures in set 0, binding u.
+Interface (the contract with the presenter's draws, `src/isel/gxmvk.lisp`):
+attribute parameter i (its rank among the attributes) at location i (vec4
+floats) into PA; the varyings at ScarletNX's locations (colour 0 1, colour
+1 2, fog 3, texture coordinates 4-13); Position from O0-3 through the
+viewport's z (`z' = zscale z + zoffset w`), or from window coordinates
+when the viewport is off; the colour at location 0; each container's
+uniform buffer (0-13, 14 the default) into SA from the draw's data block
+(set 1 binding 2, a storage buffer: the buffers' word offsets, the
+viewport's z, its state and the pass's size, then the words); textures in
+set 0, a fragment program's unit u at binding u, a vertex program's at
+16 + u.
 
 Not done: SOP2M, SOP3, VLDST, the SMP gathers and queries in
 SPIR-V (the interpreter has them); a program that reads its pixel's colour;

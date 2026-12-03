@@ -8,9 +8,11 @@
 #   with the sum it computed through the imports (0x11240). Without llvm-mc or ld.lld it is not added.
 # - vita_gxm: gxm.s (our own Thumb code and GXP programs) draws two scenes through SceGxm and its display queue
 #   (a flat triangle; then a quad sampling an 8 x 8 swizzled texture over it), run headless on the device: the
-#   two frames' hashes (--frame-hashes) and the exit status 0x6D. Skipped with no Vulkan device. Its programs are
-#   drawn by the stub of the USSE translation (src/isel/gxmvkus.lisp): at the merge with vita-usse the hashes
-#   change.
+#   two frames' hashes (--frame-hashes) and the exit status 0x6D. Skipped with no Vulkan device. Its programs hold
+#   USSE code (VMOV, LIMM, SMP), translated by src/isel/ussespv*.lisp. The frames were looked at: the triangle
+#   (255, 128, 64) over (48, 517)-(912, 517)-(480, 28); the quad over (240, 136)-(720, 408), texel (x, y) in the
+#   cell x from the left, y from the bottom (v = 0 at NDC y = -0.5, the default viewport's flip). The same hashes
+#   on the GT 1030 and on lavapipe: every colour is exact as a byte.
 # - vita_game: a game the user has (XSPE_TEST_VITA_GAME: its folder, ux0:app/<title ID>, its update beside it), run
 #   for a few million instructions: the loader's counts and image hash as tests/sys/vita/game.txt has them for
 #   LittleBigPlanet (PCSA00017 with its update 1.22). Skipped when the folder is not there.
@@ -34,7 +36,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         --frame-hashes ${vt_out}/app/TEST00003)
     set_tests_properties(vita_gxm PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
         SKIP_REGULAR_EXPRESSION "run: no presenter"
-        PASS_REGULAR_EXPRESSION "frame 2 shown 1 hash 78D5787EAF7F79C5\nframe 3 shown 2 hash 29ED27F381A1B2C5\n.*the program exited \\(0000006D\\)")
+        PASS_REGULAR_EXPRESSION "frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\n.*the program exited \\(0000006D\\)")
     # vita_sys: sys.s calls the HLE's functions from a table and prints each result (tests/sys/vita/sys.txt holds
     # the lines, in order; sys.pad the pad script, tropconf.sfm its trophy set; its memory card emptied by
     # vita_fixtures): SceFiber, SceTouch, SceMotion, SceCtrl, SceNpTrophy, SceAppUtil, SceSysmodule, SceCommonDialog

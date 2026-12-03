@@ -13,10 +13,11 @@
 ;;;;   geometry   the topology (SceGxmPrimitiveType: triangles, lines, points, a
 ;;;;              strip, a fan; triangle edges as triangles), the polygon modes, cull
 ;;;;   viewport   x = xoffset - xscale, width = 2 xscale (y alike, a negative height
-;;;;              flips); depth: min-depth = zoffset - zscale, max-depth = zoffset +
-;;;;              zscale, the range the translated vertex program's z in [0, w]
-;;;;              maps to (it turns the program's [-w, w] into [0, w]). A disabled
-;;;;              viewport takes positions as pixels: the viewport (-1, -1, 2, 2)
+;;;;              flips); depth [0, 1]: the translated vertex program applies the
+;;;;              viewport's z itself (src/isel/ussespvt.lisp, UX-POSITION). A
+;;;;              disabled viewport takes positions as pixels: the viewport (0, 0,
+;;;;              the pass's width and height), the program makes them clip
+;;;;              coordinates over the pass
 ;;;;   scissor    the region clip: OUTSIDE draws inside the rectangle (its bounds
 ;;;;              inclusive), ALL draws nothing (an empty scissor), NONE and INSIDE
 ;;;;              the whole target (INSIDE as Vita3K draws it: whole)
@@ -194,10 +195,10 @@
       (setf (gs viewport count) 1)
       (if (= (sgx-viewport-on g) 1)
           (setf (gs viewport 0 x) (- (aref v 0) (aref v 1)) (gs viewport 0 width) (* 2.0 (aref v 1))
-                (gs viewport 0 y) (- (aref v 2) (aref v 3)) (gs viewport 0 height) (* 2.0 (aref v 3))
-                (gs viewport 0 min-depth) (- (aref v 4) (aref v 5)) (gs viewport 0 max-depth) (+ (aref v 4) (aref v 5)))
-          (setf (gs viewport 0 x) -1.0 (gs viewport 0 width) 2.0 (gs viewport 0 y) -1.0 (gs viewport 0 height) 2.0
-                (gs viewport 0 min-depth) 0.0 (gs viewport 0 max-depth) 1.0)))
+                (gs viewport 0 y) (- (aref v 2) (aref v 3)) (gs viewport 0 height) (* 2.0 (aref v 3)))
+          (setf (gs viewport 0 x) 0.0 (gs viewport 0 width) (float w 1.0) (gs viewport 0 y) 0.0
+                (gs viewport 0 height) (float h 1.0)))
+      (setf (gs viewport 0 min-depth) 0.0 (gs viewport 0 max-depth) 1.0))
     (setf (gs scissor count) 1)
     (case (sgx-region-mode g)
       (#x80000000

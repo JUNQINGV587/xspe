@@ -2,8 +2,8 @@
 @ gxm.s - a Vita program that draws through sceGxm, for test vita_gxm (our own code and programs: no game content).
 @ Its module_start (Thumb) initializes SceGxm (a display queue of 2 entries whose callback sets the frame buffer),
 @ makes a context, a 960 x 544 render target, two colour surfaces (U8U8U8U8 ABGR, linear), registers three GXP
-@ programs written below (a vertex program with a POSITION and a TEXCOORD attribute; a fragment program with no
-@ parameter: the stub's flat colour; one with a sampler on texture unit 0), and an 8 x 8 swizzled U8U8U8U8 texture
+@ programs written below with their USSE code (a vertex program with a POSITION and a TEXCOORD attribute; a fragment
+@ program of one colour; one that reads texture unit 0 at its coordinates), and an 8 x 8 swizzled U8U8U8U8 texture
 @ whose texel (x, y) holds R = 32x + 16, G = 32y + 16, B = 255 where x + y is odd (its words in Z order, y in
 @ bit 0). Scene 1: a flat triangle; scene 2: the triangle and the textured quad over it. Each scene goes to the
 @ display queue; then it waits for the queue and two vertical blanks and returns 0x6D (the exit status).
@@ -270,13 +270,16 @@ texels:
         .word 0xFF0010D0, 0xFFFF30D0, 0xFFFF10F0, 0xFF0030F0, 0xFF0050D0, 0xFFFF70D0, 0xFFFF50F0, 0xFF0070F0
         .word 0xFF009090, 0xFFFFB090, 0xFFFF90B0, 0xFF00B0B0, 0xFF00D090, 0xFFFFF090, 0xFFFFD0B0, 0xFF00F0B0
         .word 0xFF0090D0, 0xFFFFB0D0, 0xFFFF90F0, 0xFF00B0F0, 0xFF00D0D0, 0xFFFFF0D0, 0xFFFFD0F0, 0xFF00F0F0
-@ the GXP programs: the header's magic, size (8), flags (20: bit 0 fragment), parameter count (36) and
-@ offset (40, from its own place), default uniform words (100); 16-byte parameters
+@ the GXP programs (src/isa/usse/gxp.lisp's layout): the header's magic, size (8), flags (20: bit 0 fragment),
+@ parameter count (36) and offset (40), varyings (44), primary program count (60) and offset (64), secondary
+@ program offset (72) and end (76: none), default uniform words (100), dependent sampler count (128) and offset
+@ (132), container count (144) and offset (148); an offset counts from its own field; 16-byte parameters. Their
+@ USSE words come from src/isa/usse/asm.lisp (usse-assemble) and are listed after each word:
+@ the vertex program: O0-O3 the position (PA0 PA1, 0, 1), O4 O5 texture coordinate 0 (PA4 PA5)
         .align 4
 gxp_v:  .word 0x00505847, 0, gxp_v_end - gxp_v, 0, 0, 0, 0, 0, 0, 2, gxp_v_params - (gxp_v + 40)
-        .space 100 - 44
-        .word 0
-        .space 128 - 104
+        .word gxp_v_vary - (gxp_v + 44), 0, 0, 0, 4, gxp_v_code - (gxp_v + 64), 0, 0, 0
+        .space 152 - 80
 gxp_v_params:
         .word name_pos - .
         .byte 0x00, 0x04, 11, 0
@@ -284,25 +287,58 @@ gxp_v_params:
         .word name_tc - .
         .byte 0x00, 0x04, 14, 0
         .word 1, 4
+@ vo1 0 (no colour, fog or point size), vo2 1 (texture coordinate 0: two components)
+gxp_v_vary:
+        .word 0, 0, 0, 0, 0, 1
+gxp_v_code:
+        .quad 0x3800052183000000        @ vmov.f32 o0.xy, pa0.xy
+        .quad 0x3802052181040000        @ vmov.f32 o2.x, #0
+        .quad 0x3802052182040040        @ vmov.f32 o3.x, #1
+        .quad 0x3800052183080080        @ vmov.f32 o4.xy, pa4.xy
 name_pos:   .asciz "position"
 name_tc:    .asciz "texcoord"
         .align 2
 gxp_v_end:
+@ fragment program a: no input; PA0-PA3 the colour (1.0, 128/255, 64/255, 1.0: each exact as a byte, (255, 128,
+@ 64, 255) on every device), the F32 output (type 0, register 0)
         .align 4
-gxp_fa: .word 0x00505847, 0, gxp_fa_end - gxp_fa, 0, 0, 1, 0, 0, 0, 0, 88
-        .space 100 - 44
-        .word 0
-        .space 128 - 104
+gxp_fa: .word 0x00505847, 0, gxp_fa_end - gxp_fa, 0, 0, 1, 0, 0, 0, 0, 0
+        .word gxp_fa_vary - (gxp_fa + 44), 0, 0, 0, 4, gxp_fa_code - (gxp_fa + 64), 0, 0, 0
+        .space 152 - 80
+@ the output register (8), its type (10), no input descriptor (12)
+gxp_fa_vary:
+        .word 0, 0, 0, 0, 0
+gxp_fa_code:
+        .quad 0xFC20F1C200000000        @ limm pa0, #0x3F800000
+        .quad 0xFC20F18200208081        @ limm pa1, #0x3F008081
+        .quad 0xFC20F14200408081        @ limm pa2, #0x3E808081
+        .quad 0xFC20F1C200600000        @ limm pa3, #0x3F800000
+        .align 2
 gxp_fa_end:
+@ fragment program b: texture coordinate 0 into PA0 PA1 (F32), the texture of its sampler (unit 0, a dependent
+@ sampler in SA2) read there into PA0-PA3 as F32, the F32 output
         .align 4
 gxp_fb: .word 0x00505847, 0, gxp_fb_end - gxp_fb, 0, 0, 1, 0, 0, 0, 1, gxp_fb_params - (gxp_fb + 40)
-        .space 100 - 44
-        .word 0
-        .space 128 - 104
+        .word gxp_fb_vary - (gxp_fb + 44), 0, 0, 0, 1, gxp_fb_code - (gxp_fb + 64), 0, 0, 0
+        .space 128 - 80
+        .word 1, gxp_fb_deps - (gxp_fb + 132), 0, 0, 1, gxp_fb_cont - (gxp_fb + 148)
 gxp_fb_params:
         .word name_tex - .
         .byte 0x02, 0x04, 0, 0
         .word 1, 0
+@ the output register 0, type F32; one input descriptor: texture coordinate 0 (id 0), two components (bits 22-23:
+@ 1), F32, no texture read of its own (coordinate field 0xF); one register (size bits 4-5: 1, two words)
+gxp_fb_vary:
+        .word 0, 0, 0, 1, gxp_fb_in - (gxp_fb_vary + 16)
+gxp_fb_in:
+        .word 0x0040000F, 0, 0x10, 0
+@ container 19 (the base of the dependent samplers' registers): SA0; the dependent sampler: texture 0 in SA2
+gxp_fb_cont:
+        .short 19, 0, 0, 0
+gxp_fb_deps:
+        .short 0, 2
+gxp_fb_code:
+        .quad 0xE000C484C0000080        @ smp.2d.f32 pa0, pa0.xy, sa2 (texture 0)
 name_tex:   .asciz "tex"
         .align 2
 gxp_fb_end:

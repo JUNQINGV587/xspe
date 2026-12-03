@@ -356,7 +356,13 @@ they belong to.
   a program's blocks, the GXP interface), `usse_constants.inc` (the
   FPCONSTANT tables), `gxp.h` (the GXP layout), `sail/usse_mem_spirv.h`
   (the gather's register layout and weights). GPL-3.0-or-later; ScarletNX
-  ported them from [VITA3K] (GPL-2.0-or-later).
+  ported them from [VITA3K] (GPL-2.0-or-later). The viewport transform of
+  the vertex outputs (`usse.c` vertex_outputs, `render.c` its push
+  constants): with the viewport on, Vulkan's viewport from GXM's x and y
+  offsets and scales, and z' = zscale z + zoffset w in the program; off,
+  x' = 2 x / width - 1 over the target (xspe takes - w for - 1, the same
+  for w = 1: *(unverified)* for w other than 1, and z kept as it is where
+  ScarletNX writes w).
 - [VITA3K] at commit `f68b6ee` (2026), read for facts: the patterns of
   `vita3k/shader/src/usse_translator_entry.cpp` for SOP3, I8MAD, VLDST,
   SMP, PHAS, NOP, BR, SMLSI, SMBO, KILL, LIMM, DEPTHF and SPEC (tests/isa/usse
