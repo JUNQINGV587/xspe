@@ -29,8 +29,10 @@
 ;;;; after the instruction. Two more hooks replace a part of the step:
 ;;;; M-FETCH (no arguments, CPU bound) gives the instruction word at pc
 ;;;; instead of the alignment check and MIPS-FETCH (the RSP's 12-bit pc into
-;;;; IMEM, rsp.lisp), and M-RESERVED is what a word that no instruction of
-;;;; the model encodes does instead of a reserved instruction exception (the
+;;;; IMEM, rsp.lisp; the VR4300's translated fetch, mmu4k.lisp: after
+;;;; an exception it raises, a misaligned pc or a TLB fault, the step runs
+;;;; nothing more), and M-RESERVED is what a word that no instruction of the
+;;;; model encodes does instead of a reserved instruction exception (the
 ;;;; RSP: nothing).
 ;;;;
 ;;;; The load delay slot, exactly ([R3000] 2.5, [PSXSPX] "Caution - Load
@@ -149,26 +151,33 @@
          (declare (type mips cpu))
          (with-isa (,isa)
            ,@(mips-hook m "STEP-PRE")
-           (,@(if fetch '(progn) '(if (/= (wrap 2 (mips-pc cpu)) 0) (raise :address-error :access :fetch)))
-               (let ((insn ,(or fetch '(mips-fetch (mips-pc cpu))))
-                     ,@(when delay '((r (mips-ldr cpu)) (w 0))))
-                 ,@(when delay
-                     '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))
-                 (step-begin)
-                 ,(if delay
-                      `(setq w (,execute-w cpu insn))
-                      `(,execute cpu insn))
-                 ,@(when delay
-                     ;; the load in flight lands unless the instruction wrote its register
-                     '((when (and (/= r 0) (or (/= (mips-exc cpu) 0) (/= (wrap 5 w) r)))
-                         (setf (aref (mips-gpr cpu) r) (mips-lfv cpu)))
-                       (setf (mips-lfr cpu) 0)))
-                 ,@(mips-hook m "STEP-POST")
-                 (when (= (mips-exc cpu) 0)
-                   (step-end)
-                   ,(if delay
-                        '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu))
-                        '(setf (mips-bd cpu) (mips-jmp cpu))))))))
+           ,(let ((run
+                    `(,@(when delay
+                          '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))
+                      (step-begin)
+                      ,(if delay
+                           `(setq w (,execute-w cpu insn))
+                           `(,execute cpu insn))
+                      ,@(when delay
+                          ;; the load in flight lands unless the instruction wrote its register
+                          '((when (and (/= r 0) (or (/= (mips-exc cpu) 0) (/= (wrap 5 w) r)))
+                              (setf (aref (mips-gpr cpu) r) (mips-lfv cpu)))
+                            (setf (mips-lfr cpu) 0)))
+                      ,@(mips-hook m "STEP-POST")
+                      (when (= (mips-exc cpu) 0)
+                        (step-end)
+                        ,(if delay
+                             '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu))
+                             '(setf (mips-bd cpu) (mips-jmp cpu)))))))
+              (if fetch
+                  `(let ((insn ,fetch)
+                         ,@(when delay '((r (mips-ldr cpu)) (w 0))))
+                     (when (= (mips-exc cpu) 0) ,@run))
+                  `(if (/= (wrap 2 (mips-pc cpu)) 0)
+                       (raise :address-error :access :fetch)
+                       (let ((insn (mips-fetch (mips-pc cpu)))
+                             ,@(when delay '((r (mips-ldr cpu)) (w 0))))
+                         ,@run))))))
        ;; step until pc = STOP, an exception is pending, or MAX steps ran; ->
        ;; the number of steps (the contract of ppu-run, docs/rec.md)
        (defun ,run (cpu stop max)

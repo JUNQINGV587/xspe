@@ -14,7 +14,15 @@
 ;;;; Written for the R3000A only (:only :r3000a), and left to the R5900's own
 ;;;; description: mult/multu (the R5900's encoding has an rd operand, which
 ;;;; it writes too [EEUM]) and lwr (on a 64-bit CPU a partial lwr keeps the
-;;;; register's high half, the R5900's behaviour is its own to describe).
+;;;; register's high half: the R5900's and the VR4300's). The VR4300's
+;;;; mult, multu, div and divu are its own (mips4k.lisp: what its multiplier
+;;;; and divider do with registers that are not sign-extended words), and
+;;;; its sra and srav shift the whole register ([AETHER64] interp.c).
+;;;;
+;;;; Loads and stores reach memory through WITH-VADDR and BYTE-LANE
+;;;; (state.lisp): one body for the little-endian models (an address
+;;;; error for a misaligned address) and the big-endian VR4300, which
+;;;; translates the address first (its TLB exceptions).
 ;;;;
 ;;;; Values [MIPSIV] leaves undefined are the R3000A's, as [PSXSPX] ("CPU ALU
 ;;;; Opcodes", "Multiply/divide") measured them: div and divu by zero, and
@@ -45,6 +53,15 @@
       `(if (= (mips-lfr cpu) ,n) (mips-lfv cpu) (reg gpr ,n))
       `(reg gpr ,n)))
 
+
+;; what SRA and SRAV shift right: the word of GPR N, sign-extended
+;; ([MIPSIV]); the VR4300 shifts the whole 64-bit register and keeps the
+;; low 32 bits, so the high word's bits shift in ([AETHER64] interp.c,
+;; "SRA quirk")
+(defmacro sra-source (n &environment env)
+  (if (eq (env-mips-model env) :vr4300)
+      `(sext 64 (reg gpr ,n))
+      `(sext 32 (reg gpr ,n))))
 
 ;;; ---- arithmetic ([MIPSIV] ADD ADDI ADDU ADDIU SUB SUBU) ------------------------------
 
@@ -128,7 +145,7 @@
 
 ;; SRA: "s <- sa; temp <- (GPR[rt]31)^s || GPR[rt]31..s; GPR[rd] <- sign_extend(temp)"
 (defmips sra (:asm "sra" rd rt sa) (:doc "Shift Word Right Arithmetic")
-  (set-gpr32 rd (ash (sext 32 (reg gpr rt)) (- sa))))
+  (set-gpr32 rd (ash (sra-source rt) (- sa))))
 
 ;; SLLV: "s <- GPR[rs]4..0; temp <- GPR[rt](31-s)..0 || 0^s; GPR[rd] <- sign_extend(temp)"
 (defmips sllv (:asm "sllv" rd rt rs) (:doc "Shift Word Left Logical Variable")
@@ -140,7 +157,7 @@
 
 ;; SRAV: "s <- GPR[rs]4..0; temp <- (GPR[rt]31)^s || GPR[rt]31..s; GPR[rd] <- sign_extend(temp)"
 (defmips srav (:asm "srav" rd rt rs) (:doc "Shift Word Right Arithmetic Variable")
-  (set-gpr32 rd (ash (sext 32 (reg gpr rt)) (- (wrap 5 (reg gpr rs))))))
+  (set-gpr32 rd (ash (sra-source rt) (- (wrap 5 (reg gpr rs))))))
 
 ;;; ---- comparisons ([MIPSIV] SLT SLTU SLTI SLTIU) --------------------------------------
 
@@ -169,8 +186,9 @@
   (let ((p (* (sext 32 (reg gpr rs)) (sext 32 (reg gpr rt)))))
     (progn (set-reg lo (reg32 p)) (set-reg hi (reg32 (ash p -32))))))
 
-;; MULTU: the same, unsigned
-(defmips multu (:only :r3000a) (:asm "multu" rs rt) (:doc "Multiply Unsigned Word")
+;; MULTU: the same, unsigned (the VR4300's too: [AETHER64] interp.c, the
+;; words' product)
+(defmips multu (:only :r3000a :vr4300) (:asm "multu" rs rt) (:doc "Multiply Unsigned Word")
   (let ((p (* (wrap 32 (reg gpr rs)) (wrap 32 (reg gpr rt)))))
     (progn (set-reg lo (reg32 p)) (set-reg hi (reg32 (ash p -32))))))
 
@@ -192,7 +210,8 @@
              (progn (set-reg lo (reg32 q)) (set-reg hi (reg32 (- n (* q d))))))))))
 
 ;; DIVU: the same, unsigned; by zero [PSXSPX]: "divu 0..FFFFFFFFh 0 --> Rs FFFFFFFFh"
-(defmips divu (:only :r3000a) (:asm "divu" rs rt) (:doc "Divide Unsigned Word")
+;; (the VR4300's [AETHER64] interp.c: LO all ones, HI the dividend)
+(defmips divu (:only :r3000a :vr4300) (:asm "divu" rs rt) (:doc "Divide Unsigned Word")
   (let ((n (wrap 32 (reg gpr rs))) (d (wrap 32 (reg gpr rt))))
     (if (= d 0)
         (progn (set-reg lo (reg32 #xFFFFFFFF)) (set-reg hi (reg32 n)))
@@ -215,107 +234,117 @@
 
 ;;; ---- loads ([MIPSIV] LB LBU LH LHU LW LWL LWR) ---------------------------------------
 ;;; "vAddr <- sign_extend(offset) + GPR[base]"; a misaligned address is an
-;;; address error and rt is left as it is ([PSXSPX] "Load instructions")
+;;; address error and rt is left as it is ([PSXSPX] "Load instructions").
+;;; WITH-VADDR (state.lisp) checks the alignment, and on the VR4300
+;;; translates the address (a TLB exception leaves rt as it is too).
 
 ;; LB: "GPR[rt] <- sign_extend(memword7+8*byte..8*byte)"; LBU zero-extends
 (defmips lb (:asm "lb" rt (simm imm) rs) (:doc "Load Byte")
-  (set-reg-load gpr rt (reg32 (sext 8 (mem 8 (vaddr rs imm))))))
+  (with-vaddr (a (vaddr rs imm) :load 1)
+    (set-reg-load gpr rt (reg32 (sext 8 (mem 8 a))))))
 
 (defmips lbu (:asm "lbu" rt (simm imm) rs) (:doc "Load Byte Unsigned")
-  (set-reg-load gpr rt (mem 8 (vaddr rs imm))))
+  (with-vaddr (a (vaddr rs imm) :load 1)
+    (set-reg-load gpr rt (mem 8 a))))
 
 ;; LH: "if vAddr0 /= 0 then SignalException(AddressError) ... GPR[rt] <-
 ;; sign_extend(memword15+8*byte..8*byte)"; LHU zero-extends
 (defmips lh (:asm "lh" rt (simm imm) rs) (:doc "Load Halfword")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 1 a) 0)
-        (raise :address-error :address a :access :load)
-        (set-reg-load gpr rt (reg32 (sext 16 (mem 16 a)))))))
+  (with-vaddr (a (vaddr rs imm) :load 2)
+    (set-reg-load gpr rt (reg32 (sext 16 (mem 16 a))))))
 
 (defmips lhu (:asm "lhu" rt (simm imm) rs) (:doc "Load Halfword Unsigned")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 1 a) 0)
-        (raise :address-error :address a :access :load)
-        (set-reg-load gpr rt (mem 16 a)))))
+  (with-vaddr (a (vaddr rs imm) :load 2)
+    (set-reg-load gpr rt (mem 16 a))))
 
 ;; LW: "if vAddr1..0 /= 0 then SignalException(AddressError) ... GPR[rt] <-
 ;; sign_extend(memword)"
 (defmips lw (:asm "lw" rt (simm imm) rs) (:doc "Load Word")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 2 a) 0)
-        (raise :address-error :address a :access :load)
-        (set-reg-load gpr rt (reg32 (mem 32 a))))))
+  (with-vaddr (a (vaddr rs imm) :load 4)
+    (set-reg-load gpr rt (reg32 (mem 32 a)))))
 
-;; LWL, little-endian: the word containing vAddr, shifted so that the byte
-;; at vAddr is the register's most significant, replaces the register's
-;; high 8 * (byte + 1) bits; the other bits are the register's ([MIPSIV]
-;; LWL, [PSXSPX] "Unaligned Load/Store (Details)": "lwl [N*4+0] transfer
-;; upper 8bit of Rt ... lwl [N*4+3] transfer whole 32bit"). The result is
-;; sign-extended from 32 bits. It merges with a load of rt still in flight
-;; (GPR-INFLIGHT).
+;; LWL: the word containing vAddr, shifted so that the byte at vAddr is the
+;; register's most significant, replaces the register's high 8 * (b + 1)
+;; bits, b the byte's lane in the word (BYTE-LANE: the byte offset in a
+;; little-endian model, 3 minus it in a big-endian one); the other bits
+;; are the register's ([MIPSIV] LWL, [PSXSPX] "Unaligned Load/Store
+;; (Details)": "lwl [N*4+0] transfer upper 8bit of Rt ... lwl [N*4+3]
+;; transfer whole 32bit"; big-endian, [AETHER64] interp.c exec_lwl: "rt =
+;; (mem << 8k) merged over rt's low 8k bits"). The result is sign-extended
+;; from 32 bits. It merges with a load of rt still in flight
+;; (GPR-INFLIGHT). A TLB exception of the word reports vAddr itself.
 (defmips lwl (:asm "lwl" rt (simm imm) rs) (:doc "Load Word Left")
-  (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (m (mem 32 (wrap 32 (- a b)))))
-    (set-reg-load gpr rt (reg32 (logior (wrap 32 (ash m (- 24 (* 8 b))))
-                                    (logand (gpr-inflight rt) (ash #x00FFFFFF (- (* 8 b)))))))))
+  (let* ((va (vaddr rs imm)) (b (byte-lane 2 va)))
+    (with-vaddr (a (- va (wrap 2 va)) :load 4 :aligned t :fault va)
+      (let ((m (mem 32 a)))
+        (set-reg-load gpr rt (reg32 (logior (wrap 32 (ash m (- 24 (* 8 b))))
+                                            (logand (gpr-inflight rt) (ash #x00FFFFFF (- (* 8 b)))))))))))
 
-;; LWR, little-endian: the word containing vAddr, shifted so that the byte
-;; at vAddr is the register's least significant, replaces the register's
-;; low 8 * (4 - byte) bits ("lwr [N*4+0] transfer whole 32bit of Rt ... lwr
-;; [N*4+3] transfer lower 8bit"). The R3000A's; it merges with a load of rt
-;; still in flight.
+;; LWR: the word containing vAddr, shifted so that the byte at vAddr is the
+;; register's least significant, replaces the register's low 8 * (4 - b)
+;; bits ("lwr [N*4+0] transfer whole 32bit of Rt ... lwr [N*4+3] transfer
+;; lower 8bit"). The R3000A's; it merges with a load of rt still in flight.
 (defmips lwr (:only :r3000a) (:asm "lwr" rt (simm imm) rs) (:doc "Load Word Right")
-  (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (m (mem 32 (wrap 32 (- a b)))))
-    (set-reg-load gpr rt (reg32 (logior (ash m (- (* 8 b)))
-                                    (logand (gpr-inflight rt) (wrap 32 (ash #xFFFFFF00 (- 24 (* 8 b))))))))))
+  (let* ((va (vaddr rs imm)) (b (byte-lane 2 va)))
+    (with-vaddr (a (- va (wrap 2 va)) :load 4 :aligned t :fault va)
+      (let ((m (mem 32 a)))
+        (set-reg-load gpr rt (reg32 (logior (ash m (- (* 8 b)))
+                                            (logand (gpr-inflight rt) (wrap 32 (ash #xFFFFFF00 (- 24 (* 8 b))))))))))))
 
-;; LWR on a 64-bit CPU ([MIPSIV] LWR, PCSX2's interpreter [PCSX2]): the
-;; merged word is sign-extended when the whole word was loaded (byte 0);
-;; otherwise only the low 32 bits change and the high 32 keep their value.
-(defmips lwr (:only :r5900) (:asm "lwr" rt (simm imm) rs) (:doc "Load Word Right")
-  (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (m (mem 32 (wrap 32 (- a b))))
-         (w (logior (ash m (- (* 8 b))) (logand (reg gpr rt) (wrap 32 (ash #xFFFFFF00 (- 24 (* 8 b))))))))
-    (if (= b 0)
-        (set-reg gpr rt (wrap 64 (sext 32 w)))
-        (set-reg gpr rt (logior (logand (reg gpr rt) #xFFFFFFFF00000000) (wrap 32 w))))))
+;; LWR on a 64-bit CPU ([MIPSIV] LWR, PCSX2's interpreter [PCSX2], the
+;; VR4300's [AETHER64] interp.c exec_lwr: "only a load that reaches bit 31
+;; sign-extends"): the merged word is sign-extended when the whole word was
+;; loaded (b 0); otherwise only the low 32 bits change and the high 32 keep
+;; their value.
+(defmips lwr (:only :r5900 :vr4300) (:asm "lwr" rt (simm imm) rs) (:doc "Load Word Right")
+  (let* ((va (vaddr rs imm)) (b (byte-lane 2 va)))
+    (with-vaddr (a (- va (wrap 2 va)) :load 4 :aligned t :fault va)
+      (let* ((m (mem 32 a))
+             (w (logior (ash m (- (* 8 b))) (logand (reg gpr rt) (wrap 32 (ash #xFFFFFF00 (- 24 (* 8 b))))))))
+        (if (= b 0)
+            (set-reg gpr rt (wrap 64 (sext 32 w)))
+            (set-reg gpr rt (logior (logand (reg gpr rt) #xFFFFFFFF00000000) (wrap 32 w))))))))
 
 ;;; ---- stores ([MIPSIV] SB SH SW SWL SWR) ------------------------------------------
 
 ;; SB: "memory[vAddr] <- GPR[rt]7..0"
 (defmips sb (:asm "sb" rt (simm imm) rs) (:doc "Store Byte")
-  (set-mem 8 (vaddr rs imm) (wrap 8 (reg gpr rt))))
+  (with-vaddr (a (vaddr rs imm) :store 1)
+    (set-mem 8 a (wrap 8 (reg gpr rt)))))
 
 ;; SH: "if vAddr0 /= 0 then SignalException(AddressError) ... memory[vAddr] <- GPR[rt]15..0"
 (defmips sh (:asm "sh" rt (simm imm) rs) (:doc "Store Halfword")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 1 a) 0)
-        (raise :address-error :address a :access :store)
-        (set-mem 16 a (wrap 16 (reg gpr rt))))))
+  (with-vaddr (a (vaddr rs imm) :store 2)
+    (set-mem 16 a (wrap 16 (reg gpr rt)))))
 
 ;; SW: "memory[vAddr] <- GPR[rt]31..0"
 (defmips sw (:asm "sw" rt (simm imm) rs) (:doc "Store Word")
-  (let ((a (vaddr rs imm)))
-    (if (/= (wrap 2 a) 0)
-        (raise :address-error :address a :access :store)
-        (set-mem 32 a (reg gpr rt)))))
+  (with-vaddr (a (vaddr rs imm) :store 4)
+    (set-mem 32 a (reg gpr rt))))
 
-;; SWL, little-endian: the register's high 8 * (byte + 1) bits to the bytes
-;; of the word from its start up to vAddr ("swl [N*4+0] transfer upper
-;; 8bit of Rt to [N*4+0] ... swl [N*4+3] whole 32bit"); the word's other
-;; bytes are left. Written as a read-modify-write of the aligned word,
-;; which is the same for memory (not for a device register with side
-;; effects on reads, which the machine's memory map handles).
+;; SWL: the register's high 8 * (b + 1) bits to the bytes of the word from
+;; its start up to vAddr ("swl [N*4+0] transfer upper 8bit of Rt to [N*4+0]
+;; ... swl [N*4+3] whole 32bit"; big-endian, [AETHER64] exec_swl: rt >> 8k
+;; to the bytes k..3); the word's other bytes are left. Written as a
+;; read-modify-write of the aligned word, which is the same for memory
+;; (not for a device register with side effects on reads, which the
+;; machine's memory map handles).
 (defmips swl (:asm "swl" rt (simm imm) rs) (:doc "Store Word Left")
-  (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (w (wrap 32 (- a b))) (m (mem 32 w)))
-    (set-mem 32 w (logior (logand m (wrap 32 (ash #xFFFFFF00 (* 8 b))))
-                             (ash (wrap 32 (reg gpr rt)) (- (* 8 b) 24))))))
+  (let* ((va (vaddr rs imm)) (b (byte-lane 2 va)))
+    (with-vaddr (w (- va (wrap 2 va)) :store 4 :aligned t :fault va)
+      (let ((m (mem 32 w)))
+        (set-mem 32 w (logior (logand m (wrap 32 (ash #xFFFFFF00 (* 8 b))))
+                              (ash (wrap 32 (reg gpr rt)) (- (* 8 b) 24))))))))
 
-;; SWR, little-endian: the register's low 8 * (4 - byte) bits to the bytes
-;; of the word from vAddr to its end ("swr [N*4+0] transfer whole 32bit ...
-;; swr [N*4+3] lower 8bit")
+;; SWR: the register's low 8 * (4 - b) bits to the bytes of the word from
+;; vAddr to its end ("swr [N*4+0] transfer whole 32bit ... swr [N*4+3]
+;; lower 8bit")
 (defmips swr (:asm "swr" rt (simm imm) rs) (:doc "Store Word Right")
-  (let* ((a (vaddr rs imm)) (b (wrap 2 a)) (w (wrap 32 (- a b))) (m (mem 32 w)))
-    (set-mem 32 w (logior (logand m (ash #x00FFFFFF (- (* 8 b) 24)))
-                             (wrap 32 (ash (reg gpr rt) (* 8 b)))))))
+  (let* ((va (vaddr rs imm)) (b (byte-lane 2 va)))
+    (with-vaddr (w (- va (wrap 2 va)) :store 4 :aligned t :fault va)
+      (let ((m (mem 32 w)))
+        (set-mem 32 w (logior (logand m (ash #x00FFFFFF (- (* 8 b) 24)))
+                              (wrap 32 (ash (reg gpr rt) (* 8 b)))))))))
 
 ;;; ---- branches and jumps ([MIPSIV] BEQ BNE BLEZ BGTZ BLTZ BGEZ BLTZAL BGEZAL J JAL JR JALR)
 ;;; "the instruction in the delay slot is executed" before the target

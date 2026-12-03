@@ -2,9 +2,9 @@
 # MIPS (src/isa/mips/README.md, docs/isa.md): one description, instantiated
 # for each CPU model of XSPE_MIPS_MODELS (model/<name>.lisp), the PS1's
 # R3000A and the PS2's R5900 by default (a machine narrows it: the PS1
-# needs r3000a only, the PS2 r5900 and r3000a, its IOP). Encodings from
-# binutils (gen/, tools/mipsgen); the guest role (exec, asm) and the host
-# role's encoders (enc).
+# needs r3000a only, the PS2 r5900 and r3000a, its IOP; the N64 vr4300).
+# Encodings from binutils (gen/, tools/mipsgen); the guest role (exec,
+# asm) and the host role's encoders (enc).
 file(GLOB xspe_mips_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_mips_models REPLACE "\\.lisp$" "")
 set(XSPE_MIPS_MODELS r3000a r5900 CACHE STRING "MIPS CPU models: src/isa/mips/model/<model>.lisp, a list")
@@ -13,51 +13,55 @@ foreach(m ${XSPE_MIPS_MODELS})
         message(FATAL_ERROR "XSPE_MIPS_MODELS: no model ${m} (${xspe_mips_models})")
     endif()
 endforeach()
-list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/model.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
-# a machine with a memory map (devices, mirrors) sets XSPE_MIPS_BUS in its
-# machine.cmake: every load, store and fetch then goes through functions it
-# defines again (bus.lisp)
-if(XSPE_MIPS_BUS)
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
-endif()
-foreach(m ${XSPE_MIPS_MODELS})
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/model/${m}.lisp)
-endforeach()
-list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/defmips.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/opcodes.lisp)
-# the N64 RSP's hand-written encodings, before the shared bodies that use them
-if(rsp IN_LIST XSPE_MIPS_MODELS)
-    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rspenc.lisp)
-endif()
-list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/mips1.lisp)
-# the R3000A's own: its coprocessor 0 (the PS1's) and its coprocessor 2, the GTE
-if(r3000a IN_LIST XSPE_MIPS_MODELS)
-    list(APPEND XSPE_LISP
-        ${CMAKE_CURRENT_LIST_DIR}/cop0r3k.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/gte.lisp)
-endif()
-# the R5900's (MIPS III, the EE's own, COP0, MMI, FPU, VU0 macro mode)
-if(r5900 IN_LIST XSPE_MIPS_MODELS)
-    list(APPEND XSPE_LISP
-        ${CMAKE_CURRENT_LIST_DIR}/mips3.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/ee.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/cop0.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/mmi.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/eefloat.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/fpu.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/vu0.lisp)
-endif()
-# the N64 RSP's own (its scalar unit, COP0, the vector unit)
-if(rsp IN_LIST XSPE_MIPS_MODELS)
-    list(APPEND XSPE_LISP
-        ${CMAKE_CURRENT_LIST_DIR}/rsp.lisp
-        ${CMAKE_CURRENT_LIST_DIR}/rspvu.lisp)
-endif()
-list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)
+# xspe_mips_files(<var> <models> <bus>): the files of a description of
+# MODELS (a list of model names) in load order, with the machine's memory
+# map (bus.lisp) when BUS is true. The tests of one model call it for that
+# model alone (tests/isa/mips/tests.cmake: the VR4300's).
+function(xspe_mips_files var models bus)
+    set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
+    set(l ${d}/package.lisp ${d}/model.lisp ${d}/state.lisp)
+    foreach(m ${models})
+        list(APPEND l ${d}/model/${m}.lisp)
+    endforeach()
+    # a machine with a memory map (devices, mirrors) sets XSPE_MIPS_BUS in
+    # its machine.cmake: every load, store and fetch then goes through
+    # functions it defines again (bus.lisp, after the models: their byte order)
+    if(bus)
+        list(APPEND l ${d}/bus.lisp)
+    endif()
+    list(APPEND l ${d}/defmips.lisp ${d}/gen/opcodes.lisp)
+    # the N64 RSP's hand-written encodings, before the shared bodies that use them
+    if(rsp IN_LIST models)
+        list(APPEND l ${d}/rspenc.lisp)
+    endif()
+    # the VR4300's definitions and caches, which the shared loads and stores use
+    if(vr4300 IN_LIST models)
+        list(APPEND l ${d}/vrdefs.lisp ${d}/cache4k.lisp)
+    endif()
+    list(APPEND l ${d}/mips1.lisp)
+    # the R3000A's own: its coprocessor 0 (the PS1's) and its coprocessor 2, the GTE
+    if(r3000a IN_LIST models)
+        list(APPEND l ${d}/cop0r3k.lisp ${d}/gte.lisp)
+    endif()
+    # MIPS III, the R5900's and the VR4300's
+    if(r5900 IN_LIST models OR vr4300 IN_LIST models)
+        list(APPEND l ${d}/mips3.lisp)
+    endif()
+    # the R5900's (the EE's own, COP0, MMI, FPU, VU0 macro mode)
+    if(r5900 IN_LIST models)
+        list(APPEND l ${d}/ee.lisp ${d}/cop0.lisp ${d}/mmi.lisp ${d}/eefloat.lisp
+            ${d}/fpu.lisp ${d}/vu0.lisp)
+    endif()
+    # the N64 RSP's own (its scalar unit, COP0, the vector unit)
+    if(rsp IN_LIST models)
+        list(APPEND l ${d}/rsp.lisp ${d}/rspvu.lisp)
+    endif()
+    # the VR4300's (the N64's: its multiplier, LL/SC, TLB, COP0, FPU)
+    if(vr4300 IN_LIST models)
+        list(APPEND l ${d}/mips4k.lisp ${d}/mmu4k.lisp ${d}/cop0r4k.lisp ${d}/fpu4k.lisp)
+    endif()
+    list(APPEND l ${d}/exec.lisp ${d}/enc.lisp ${d}/asm.lisp)
+    set(${var} ${l} PARENT_SCOPE)
+endfunction()
+xspe_mips_files(xspe_mips_l "${XSPE_MIPS_MODELS}" "${XSPE_MIPS_BUS}")
+list(APPEND XSPE_LISP ${xspe_mips_l})

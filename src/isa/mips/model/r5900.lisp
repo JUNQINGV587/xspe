@@ -16,5 +16,6 @@
   :doc "Toshiba/Sony R5900, the PS2's Emotion Engine core: MIPS III + EE (MMI, VU0 macro)"
   :level 3
   :xlen 64
+  :endian :little
   :features (:mmi :pipe1 :fpu-single :vu0))
 (defisa r5900 :width 32 :endian :little :state mips :doc "MIPS, the model r5900")

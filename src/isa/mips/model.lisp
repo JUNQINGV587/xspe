@@ -28,6 +28,13 @@
 ;;;; per model and instruction and tests no model at run time (docs/design.md,
 ;;;; "Zero cost"). WITH-MIPS-MODEL puts a model's ISA in scope for other code
 ;;;; (exec.lisp's step functions).
+;;;;
+;;;; Byte order: each model says its own (:endian :little or :big, the
+;;;; PS1's and PS2's CPUs little, the N64's VR4300 big). MIPS-ORDER is the
+;;;; order of the model in scope; with only the state MIPS in scope (code
+;;;; outside an instruction: MIPS-LOAD, a loader, a test) it is the order of
+;;;; the build's models, which a build's models share (a mixed build has
+;;;; to name the model: an error otherwise).
 
 (in-package :isa.mips)
 
@@ -49,7 +56,33 @@
 
   (defun env-xlen (env)
     "the GPR width of the model in scope in ENV: 32 or 64"
-    (static-value '(model-value :xlen) env)))
+    (static-value '(model-value :xlen) env))
+
+  (defun env-mips-model (env)
+    "the MIPS model (a keyword) whose ISA is in scope in ENV, or nil (none,
+     or only the state MIPS)"
+    (let* ((x (macroexpand-1 '(%isa) env))
+           (isa (and (consp x) (eq (car x) 'quote) (second x)))
+           (m (and isa (isa-model isa nil))))
+      (and m (intern (symbol-name m) :keyword))))
+
+  (defun mips-model-order (m)
+    "model M's byte order, :le or :be"
+    (ecase (getf (find-model m) :endian :little) ((:little :le) :le) ((:big :be) :be)))
+
+  (defun env-mips-order (env)
+    "the byte order of the model in scope in ENV, else the build's models'"
+    (let ((m (env-mips-model env)))
+      (if m
+          (mips-model-order m)
+          (let ((orders (remove-duplicates (mapcar #'mips-model-order (mips-models)))))
+            (cond ((null orders) :le)
+                  ((null (cdr orders)) (car orders))
+                  (t (error "the MIPS models ~S have different byte orders: name one (WITH-MIPS-MODEL)"
+                            (mips-models)))))))))
+
+;; the byte order of the model in scope (see the header): :le or :be
+(defmacro mips-order (&environment env) (env-mips-order env))
 
 (defmacro with-mips-model ((m) &body body)
   "BODY with model M's ISA (M a keyword) in scope"

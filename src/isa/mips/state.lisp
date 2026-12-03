@@ -55,15 +55,39 @@
 ;;;;           accumulator of each lane, the flags VCO VCC VCE as their
 ;;;;           control registers show them, the reciprocal unit's DivIn,
 ;;;;           DivOut and DPH.
+;;;; The VR4300's (model vr4300; its 32-bit COP0 registers are cop0's):
+;;;;  - cop0w: its 64-bit COP0 registers by number: 4 Context, 8 BadVAddr,
+;;;;           10 EntryHi, 14 EPC, 17 LLAddr, 20 XContext, 30 ErrorEPC.
+;;;;  - tlbw:  its 32 TLB entries, 4 doublewords each: EntryHi (VPN2 less
+;;;;           the mask, R, ASID), EntryLo0, EntryLo1 (PFN C D V), PageMask
+;;;;           with bit 0 the global bit G (mmu4k.lisp).
+;;;;  - fpd:   its 32 FPRs of 64 bits (fpu4k.lisp; FCR31 is fcr31).
+;;;;  - llbit: the LL/SC link; c0latch: the last value written to COP0
+;;;;           (what an unimplemented register reads); cop2l: the latch
+;;;;           behind every COP2 move (it has no COP2).
+;;;;  - cycles: PClock cycles as Count sees them (Count is bits 32..1);
+;;;;           retired: instructions executed (Random follows it);
+;;;;           rndbase rndprev rndpwired: Random's restart after a Wired
+;;;;           write (cop0r4k.lisp).
+;;;;  - re:    7 while reverse endian applies (SR.RE in user mode), else 0.
+;;;;  - ce:    Cause.CE of a pending exception other than coprocessor
+;;;;           unusable (whose raise records its own): COP2's reserved
+;;;;           encodings, CTC1's FPE (cop0r4k.lisp VR4300-TAKE-EXCEPTION).
+;;;;  - cached lastva: the cache attribute and the virtual address of the
+;;;;           last translated data access; ictag icdata dctag dcdata: the
+;;;;           primary caches' tags and lines (cache4k.lisp, LLE).
 ;;;;
 ;;;; Slots may be added, never renamed (the recompiler addresses them by
 ;;;; offset, other areas read them by name).
 ;;;;
-;;;; Memory: both CPUs are used little-endian; the core's guest memory
-;;;; (src/core/mem.lisp) is big-endian, so an access is the byte swap of the
-;;;; core's (MIPS-LOAD, MIPS-STORE), as RV64's. Addresses are 32 bits (the
-;;;; R5900 runs in 32-bit address mode). Mapping segments (kuseg, kseg0,
-;;;; kseg1) and devices to memory is the machine's (src/sys).
+;;;; Memory: each model in its own byte order (model.lisp MIPS-ORDER): the
+;;;; R3000A and the R5900 are used little-endian, so on the core's
+;;;; big-endian guest memory (src/core/mem.lisp) their accesses are byte
+;;;; swaps, as RV64's; the VR4300 is big-endian, as the memory is. For the
+;;;; R3000A and the R5900 addresses are 32 bits (the R5900 runs in 32-bit
+;;;; address mode) and mapping segments (kuseg, kseg0, kseg1) and devices
+;;;; to memory is the machine's (src/sys). The VR4300 translates its own
+;;;; (WITH-VADDR, mmu4k.lisp): its machine sees physical addresses.
 
 (in-package :isa.mips)
 
@@ -118,7 +142,34 @@
   (rspvce 0 :type (unsigned-byte 8))
   (rspdivin 0 :type (unsigned-byte 16))
   (rspdivout 0 :type (unsigned-byte 16))
-  (rspdph 0 :type (unsigned-byte 8)))
+  (rspdph 0 :type (unsigned-byte 8))
+  ;; the VR4300's (cop0r4k.lisp, mmu4k.lisp, cache4k.lisp, fpu4k.lisp)
+  (cop0w (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (tlbw (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (128)))
+  (fpd (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (llbit 0 :type (unsigned-byte 8))
+  (c0latch 0 :type (unsigned-byte 64))
+  (cop2l 0 :type (unsigned-byte 64))
+  (cycles 0 :type (unsigned-byte 64))
+  (retired 0 :type (unsigned-byte 64))
+  (rndbase 0 :type (unsigned-byte 64))
+  (rndprev 0 :type (unsigned-byte 64))
+  (rndpwired 0 :type (unsigned-byte 8))
+  (re 0 :type (unsigned-byte 8))
+  (cached 0 :type (unsigned-byte 8))
+  (lastva 0 :type (unsigned-byte 64))
+  (ictag (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (512)))
+  (icdata (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4096)))
+  (dctag (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (512)))
+  (dcdata (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (2048)))
+  (ce 0 :type (unsigned-byte 8)))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has
@@ -135,6 +186,14 @@
 (defconstant +exc-interrupt+ 9)         ; Int, 0: taken by a model's interrupt check
 (defconstant +exc-ibe+ 10)              ; IBE, 6: a bus error on a fetch (raised by a machine's bus, bus.lisp)
 (defconstant +exc-dbe+ 11)              ; DBE, 7: a bus error on a load or store (the same)
+;; the VR4300's (mmu4k.lisp, fpu4k.lisp): its TLB exceptions, a miss (the
+;; refill vector) apart from an invalid entry (the general vector)
+(defconstant +exc-mod+ 12)              ; Mod, 1: a store to a page whose D is clear
+(defconstant +exc-tlbl+ 13)             ; TLBL, 2: a load or fetch, the entry invalid
+(defconstant +exc-tlbs+ 14)             ; TLBS, 3: a store, the entry invalid
+(defconstant +exc-tlbl-miss+ 15)        ; TLBL, 2: a load or fetch, no entry (refill)
+(defconstant +exc-tlbs-miss+ 16)        ; TLBS, 3: a store, no entry (refill)
+(defconstant +exc-fpe+ 17)              ; FPE, 15: a floating-point exception
 
 ;;; ---- registers -------------------------------------------------------------------
 ;;;
@@ -154,6 +213,8 @@
   (lo :width (model-value :xlen) :storage 64)
   (hi1 :width 64) (lo1 :width 64) (sa :width 32)
   (cop0 :count 32 :width 32)
+  (cop0w :count 32 :width 64)
+  (fpd :count 32 :width 64)
   (fpr :count 32 :width 32)
   (fcr31 :width 32 :fields ((c 23)))
   (facc :width 32)
@@ -193,18 +254,74 @@
 
 ;;; ---- memory ------------------------------------------------------------------------
 ;;;
-;;; docs/norm.md, topic 8: little-endian, 32-bit addresses; instructions use
-;;; core's mem and set-mem. A machine with a memory map declares the memory
-;;; again with its bus (bus.lisp).
+;;; docs/norm.md, topic 8: the model's byte order (MIPS-ORDER, model.lisp),
+;;; 32-bit addresses; instructions use core's mem and set-mem. A machine
+;;; with a memory map declares the memory again with its bus (bus.lisp). The
+;;; bus is a model form: an LLE build's VR4300 reads and writes its data
+;;; through its data cache (cache4k.lisp), whose lines then reach the bus.
 
-(defmem mips :order :le :addr-width 32)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *mips-bus* nil "the prefix of the machine's bus functions (bus.lisp), or nil: the flat memory"))
 
-;; an N-bit access at address A for code outside an instruction (loaders, tests)
+;; the prefix of the functions core's MEM and SET-MEM call, or nil
+(defmacro mips-mem-bus (&environment env)
+  (if (and (eq (env-mips-model env) :vr4300) (not (build-has :hle)))
+      ''vr4300-cache
+      `',*mips-bus*))
+
+(defmem mips :order (mips-order) :addr-width 32 :bus (mips-mem-bus))
+
+;; an N-bit access at address A for code outside an instruction (loaders,
+;; tests), in the build's models' byte order, at a physical address
 (defmacro mips-load (n a) `(with-isa (mips) (mem ,n ,a)))
 (defmacro mips-store (n a v) `(with-isa (mips) (set-mem ,n ,a ,v)))
 
-;; the effective address base + sign-extended offset, 32 bits [MIPSIV] 3.1
-(defmacro vaddr (base offset) `(ea (+ (reg gpr ,base) (sext 16 ,offset))))
+;; the effective address base + sign-extended offset [MIPSIV] 3.1: 32 bits,
+;; or for a model that translates its addresses (the VR4300) the 64-bit
+;; virtual address, which WITH-VADDR turns into a physical one
+(defmacro vaddr (base offset &environment env)
+  (if (static-value '(model-has :translate) env)
+      `(wrap 64 (+ (reg gpr ,base) (sext 16 ,offset)))
+      `(ea (+ (reg gpr ,base) (sext 16 ,offset)))))
+
+;; (with-vaddr (a va access bytes [:aligned t] [:fault named]) body...):
+;; BODY with A the address of the access of BYTES bytes (1 2 4 8) at the
+;; virtual address VA, ACCESS :load or :store. A model that does not
+;; translate (the R3000A, the R5900) raises an address error (BadVAddr) for
+;; a VA not aligned to BYTES, unless :aligned says it is (the word of an
+;; unaligned load), and A is VA. The VR4300 translates VA (mmu4k.lisp
+;; VR4300-TRANSLATE: the alignment, the segment, the TLB; NAMED, by default
+;; VA, is the address its exceptions report) and runs BODY only when that
+;; raised nothing, A the physical address. Either way BODY writes nothing
+;; when the access raises (docs/norm.md, topic 3).
+(defmacro with-vaddr ((a va access bytes &key aligned (fault nil faultp)) &body body &environment env)
+  (let ((body1 (if (cdr body) `(progn ,@body) (car body))))
+    (cond ((static-value '(model-has :translate) env)
+           (let ((v (gensym "VA")))
+             `(let* ((,v ,va)
+                     (,a (vr4300-translate cpu ,v ,(ecase access (:load 0) (:store 1)) ,bytes
+                                           ,(if faultp fault v))))
+                (when (= (mips-exc cpu) 0) ,body1))))
+          ((or aligned (= bytes 1)) `(let ((,a ,va)) ,body1))
+          (t `(let ((,a ,va))
+                (if (/= (wrap ,(integer-length (1- bytes)) ,a) 0)
+                    (raise :address-error :address ,a :access ,access)
+                    ,body1))))))
+
+;; the position, counted in bytes from the least significant, of the byte
+;; at address A in the 2^K-byte word holding it as MEM reads that word: A's
+;; low K bits in a little-endian model, their complement in a big-endian
+;; one (lwl, lwr, ldl ... are written with it once for both orders). The
+;; VR4300's reverse endian (SR.RE in user mode, an LLE build) mirrors it
+;; (mips-re, cop0r4k.lisp).
+(defmacro byte-lane (k a &environment env)
+  (let ((mask (1- (ash 1 k))))
+    (cond ((eq (env-mips-order env) :le) `(wrap ,k ,a))
+          ((static-value '(model-has :translate) env)
+           `(build-case (:hle (logxor (wrap ,k ,a) ,mask))
+                        ;; LLE: reverse endian mirrors the lane (no game runs in user mode)
+                        (t (logxor (wrap ,k ,a) ,mask (logand (mips-re cpu) ,mask)))))
+          (t `(logxor (wrap ,k ,a) ,mask)))))
 
 ;;; ---- control flow ------------------------------------------------------------------
 ;;;
@@ -234,4 +351,7 @@
   :kinds ((:illegal +exc-illegal+) (:syscall +exc-syscall+) (:breakpoint +exc-break+)
           (:overflow +exc-overflow+) (:trap +exc-trap+) (:cop-unusable +exc-cpu+)
           (:address-error (:fetch +exc-adel+) (:load +exc-adel+) (:store +exc-ades+))
-          (:bus-error (:fetch +exc-ibe+) (:load +exc-dbe+) (:store +exc-dbe+))))
+          (:bus-error (:fetch +exc-ibe+) (:load +exc-dbe+) (:store +exc-dbe+))
+          (:tlb-refill (:fetch +exc-tlbl-miss+) (:load +exc-tlbl-miss+) (:store +exc-tlbs-miss+))
+          (:tlb-invalid (:fetch +exc-tlbl+) (:load +exc-tlbl+) (:store +exc-tlbs+))
+          (:tlb-modified +exc-mod+) (:float +exc-fpe+)))

@@ -159,8 +159,9 @@
 ;;;   (mem n a) (set-mem n a v)   an access in the ISA's order at (ea a)
 ;;;   (ea x)                      (wrap addr-width x): the effective address
 ;;;   (mem-order)                 the ISA's order, :be or :le
-;;; With :bus PREFIX, (mem 32 a) is (PREFIX-read32 (wrap 32 a)) and (set-mem
-;;; 32 a v) (PREFIX-write32 (wrap 32 a) (wrap 32 v)): a machine's bus, whose
+;;; With :bus PREFIX (a symbol, or a model form giving one or nil), (mem 32
+;;; a) is (PREFIX-read32 (wrap 32 a)) and (set-mem 32 a v)
+;;; (PREFIX-write32 (wrap 32 a) (wrap 32 v)): a machine's bus, whose
 ;;; functions read and write values in the ISA's order. With :space BITS,
 ;;; the accesses are the wide space's at the low BITS bits of (ea a):
 ;;; (mem 32 a) is (wmem-read 32 (ldb (byte BITS 0) (wrap addr-width a)) order).
@@ -175,7 +176,13 @@
   (defun env-mem (env form) (find-mem (isa-in-scope env form)))
 
   (defun bus-fn (prefix dir n)
-    (intern (format nil "~A-~A~D" (symbol-name prefix) dir n) (symbol-package prefix))))
+    (intern (format nil "~A-~A~D" (symbol-name prefix) dir n) (symbol-package prefix)))
+
+  (defun mem-bus (m env)
+    "the bus prefix of the memory plist M in ENV: its :bus, a symbol or a
+     model form that expands to one (or to nil, no bus)"
+    (let ((b (getf m :bus)))
+      (if (consp b) (static-value b env) b))))
 
 (defmacro defmem (state &key (order :be) (addr-width 32) bus space host-map)
   "declare the memory of the ISA of state type STATE: its byte ORDER (a
@@ -265,15 +272,15 @@
   (mem-order-key (getf (env-mem env '(mem-order)) :order) env))
 
 (defmacro mem (n a &environment env)
-  (let ((m (env-mem env `(mem ,n))))
-    (cond ((getf m :bus) `(,(bus-fn (getf m :bus) "READ" n) (wrap 32 ,a)))
+  (let* ((m (env-mem env `(mem ,n))) (bus (mem-bus m env)))
+    (cond (bus `(,(bus-fn bus "READ" n) (wrap 32 ,a)))
           ((getf m :space)
            `(wmem-read ,n (ldb (byte ,(getf m :space) 0) ,a) ,(mem-order-key (getf m :order) env)))
           (t `(mem-read ,n ,(host-ea-form a env) ,(mem-order-key (getf m :order) env))))))
 
 (defmacro set-mem (n a v &environment env)
-  (let ((m (env-mem env `(set-mem ,n))))
-    (cond ((getf m :bus) `(,(bus-fn (getf m :bus) "WRITE" n) (wrap 32 ,a) (wrap ,n ,v)))
+  (let* ((m (env-mem env `(set-mem ,n))) (bus (mem-bus m env)))
+    (cond (bus `(,(bus-fn bus "WRITE" n) (wrap 32 ,a) (wrap ,n ,v)))
           ((getf m :space)
            `(wmem-write ,n (ldb (byte ,(getf m :space) 0) ,a) ,v ,(mem-order-key (getf m :order) env)))
           (t `(mem-write ,n ,(host-ea-form a env) ,v ,(mem-order-key (getf m :order) env))))))
@@ -336,7 +343,7 @@
 
 (defmacro cas-mem (n a old new &environment env)
   (let ((m (env-mem env `(cas-mem ,n))))
-    (cond ((getf m :bus) (error "CAS-MEM: no compare-and-swap through a machine's bus"))
+    (cond ((mem-bus m env) (error "CAS-MEM: no compare-and-swap through a machine's bus"))
           ((getf m :space)
            `(wmem-cas ,n (ldb (byte ,(getf m :space) 0) ,a) ,old ,new ,(mem-order-key (getf m :order) env)))
           (t `(mem-cas ,n ,(host-ea-form a env) ,old ,new ,(mem-order-key (getf m :order) env))))))
