@@ -89,3 +89,6 @@ vita_sys netctl.check2 0
 vita_sys np.id 0
 vita_sys np.id.platform 32707370
 vita_sys http.template 80431063
+vita_sys libc.time 50e22700
+vita_sys camera.open 802e0010
+vita_sys io.rmdir 80010002

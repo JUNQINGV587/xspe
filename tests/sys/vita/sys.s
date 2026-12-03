@@ -90,6 +90,9 @@ ents:
         imp s_httptpl, 0x62241DAB       @ sceHttpCreateTemplate
         imp s_pton, 0xD5EEB048          @ sceNetInetPton
         imp s_ntop, 0x98839B74          @ sceNetInetNtop
+        imp s_libctime, 0x0039BE45      @ sceKernelLibcTime
+        imp s_camopen, 0xA462F801       @ sceCameraOpen
+        imp s_rmdir, 0xE9F91EC8         @ sceIoRmdir
         .pushsection .rodata.nids, "a"
 nids_end:
         .popsection
@@ -169,6 +172,7 @@ path_rel:   .asciz "data.bin"
 addcont_id: .asciz "ABCDEFGHIJKLMNOP"
 msgtext:    .asciz "sys.s asks"
 ip_text:    .asciz "10.1.2.3"
+path_nodir: .asciz "ux0:data/none"
 sockname:   .asciz "sys.s"
         .align 2
 @ SceNetSockaddrIn: 127.0.0.1:5000, 10.0.0.1:5000
@@ -276,6 +280,10 @@ calls:
         t np.id, s_npid, buf
         t np.id.platform, 1, buf + 0x18
         t http.template, s_httptpl, 0, 2, 1
+        @ libc's time (the RTC's 2013-01-01), the camera, a directory that is not there
+        t libc.time, s_libctime, word0
+        t camera.open, s_camopen, 0
+        t io.rmdir, s_rmdir, path_nodir
         .word 0
 
 name_test:  .asciz "SceTest"
