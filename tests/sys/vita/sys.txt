@@ -1,0 +1,8 @@
+vita_sys fiber.init 0
+vita_sys fiber.run 0
+vita_sys fiber.out 30
+vita_sys fiber.run2 0
+vita_sys fiber.got 5
+vita_sys fiber.self 80590005
+vita_sys fiber.finalize 0
+vita_sys fiber.run3 80590004

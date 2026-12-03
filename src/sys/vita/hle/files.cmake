@@ -7,9 +7,12 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hle.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thread.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/guest.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/fiber.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kernel.lisp
     ${CMAKE_CURRENT_LIST_DIR}/io.lisp
     ${CMAKE_CURRENT_LIST_DIR}/clib.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gxm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/resume.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)

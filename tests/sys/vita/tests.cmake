@@ -31,10 +31,19 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix
         PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations; imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\); variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
     add_test(NAME vita_gxm COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
-        --frame-hashes ${vt_out}/app/TEST00002)
+        --frame-hashes ${vt_out}/app/TEST00003)
     set_tests_properties(vita_gxm PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
         SKIP_REGULAR_EXPRESSION "run: no presenter"
         PASS_REGULAR_EXPRESSION "frame 2 shown 1 hash 78D5787EAF7F79C5\nframe 3 shown 2 hash 29ED27F381A1B2C5\n.*the program exited \\(0000006D\\)")
+    # vita_sys: sys.s calls the HLE's functions from a table and prints each result (tests/sys/vita/sys.txt holds
+    # the lines, in order): SceFiber
+    file(READ ${vt_t}/sys.txt vt_sys)
+    string(STRIP "${vt_sys}" vt_sys)
+    string(REPLACE "\n" "\n.*" vt_sys "${vt_sys}")
+    add_test(NAME vita_sys COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 20M
+        ${vt_out}/app/TEST00002)
+    set_tests_properties(vita_sys PROPERTIES FIXTURES_REQUIRED vita_fix
+        PASS_REGULAR_EXPRESSION "${vt_sys}.*the program exited \\(00000000\\)")
 endif()
 set(XSPE_TEST_VITA_GAME "/tank/vita/LittleBigPlanet/app/PCSA00017" CACHE PATH
     "a Vita game's folder (ux0:app/<title ID>) for vita_game; its update at ../../patch/<title ID>")

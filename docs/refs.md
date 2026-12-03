@@ -303,6 +303,14 @@ they belong to.
   stencil functions and operations, cull, polygon, region clip and primitive
   modes, blend factors and functions, the parameter categories, types and
   semantics) and its structures' layouts (src/isa/gxm, src/sys/vita/hle/gxm.lisp).
+  At commit `c00157c2abd6dfa05c126e7f2f4efb29e8431ba6`
+  (2026-11-11): `db/360/*.yml`, the 717 names of src/sys/vita/nidmore.lisp;
+  `include/psp2/fiber.h`, `touch.h`, `motion.h`, `ctrl.h`, `common_dialog.h`,
+  `message_dialog.h`, `ime_dialog.h`, `savedata_dialog.h`, `apputil.h`,
+  `registrymgr.h`, `sysmodule.h`, `audioout.h`, `audioin.h`, `ngs.h`,
+  `net/*.h`, `np/*.h`, `kernel/modulemgr.h`, `io/dirent.h` and
+  `psp2common/kernel/*.h`: the structures, constants and error codes of the
+  functions in src/sys/vita/hle.
 - **[VITATOOLCHAIN]** vitasdk, vita-toolchain, https://github.com/vitasdk/vita-toolchain,
   `src/sce-elf.h` (MIT): the layouts of `sce_module_info_raw`, the import
   and export entries (`sce_module_imports_raw`, `_short_raw`,

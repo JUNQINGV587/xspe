@@ -11,7 +11,8 @@
 ;;;; loop sees the pc there before it fetches, and does what the thunk is. A
 ;;;; thunk is 16 bytes: the kit's own first (+KIT-THUNKS+ of them: a guest
 ;;;; call's return, the next module_start, the program's exit, a thread's
-;;;; entry returning), then the HLE's functions (link.lisp binds an import to
+;;;; entry returning, and from +K-HLE-FIRST+ the HLE's own: the return of
+;;;; guest code that it calls, hle-kit-thunk), then the HLE's functions (link.lisp binds an import to
 ;;;; its HLE function's thunk), then the unknown imports'. An import's stub
 ;;;; reaches a thunk with BX R12 from a call (BL or BLX), so LR holds the
 ;;;; return address with its Thumb bit: after the HLE function or the unknown
@@ -40,6 +41,7 @@
 (defconstant +k-start-next+ 1)       ; a module_start returned: the next
 (defconstant +k-exit+ 2)             ; the program's start returned: it exits with R0
 (defconstant +k-thread-return+ 3)    ; a thread's entry returned (the HLE's thread-returned)
+(defconstant +k-hle-first+ 4)        ; from here to +kit-thunks+: the HLE's own (hle-kit-thunk)
 (defun kit-thunk (k) (declare (type u32 k)) (+ +thunk-base+ (* 16 k)))
 (defconstant +return-thunk+ +thunk-base+)
 
@@ -54,7 +56,7 @@
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
 (defparameter *cpu-pc-set* 0)        ; 1 when an HLE call set the pc itself: the thunk's return is not done
-(declaim (notinline hle-call hle-tick thread-returned hle-say-summary cpu-set-tpidruro cpu-main-thread))
+(declaim (notinline hle-call hle-tick thread-returned hle-say-summary cpu-set-tpidruro cpu-main-thread hle-kit-thunk))
 (defun hle-call (cpu index)
   "the guest called HLE function INDEX's thunk"
   (declare (type arm cpu) (type u32 index) (ignorable cpu index))
@@ -69,6 +71,14 @@
   nil)
 (defun hle-say-summary ()
   "at a run's end: the HLE's threads and counts"
+  nil)
+(defun hle-kit-thunk (k)
+  "the guest reached the kit's thunk K (+K-HLE-FIRST+ or above), which the HLE uses as a return address
+   of guest code it calls (a callback, a module_start, a fiber's entry): the HLE goes on and sets the
+   pc; without it, the run stops"
+  (declare (type u32 k))
+  (say 0 "vita: kit thunk " (udec k) " is the HLE's, and there is no HLE")
+  (setq *cpu-stopped* 1)
   nil)
 (defun cpu-main-thread (sp tls)
   "the main thread begins with its stack at SP and its TLS area at TLS: the HLE's thread table"
@@ -195,7 +205,7 @@
               (say 1 "vita: the program exited (" (hex (gr 0) 8) ")")
               (setq *cpu-stopped* 1 *exit-code* (gr 0)))
              (3 (thread-returned))                   ; +k-thread-return+
-             (t (say 0 "vita: kit thunk " (udec k) "?") (setq *cpu-stopped* 1))))
+             (t (hle-kit-thunk k))))
           ((< k +unk-first+)
            (setq *cpu-pc-set* 0)
            (hle-call *cpu* (- k +kit-thunks+))
