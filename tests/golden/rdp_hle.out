@@ -1,0 +1,25 @@
+fill rgba16 2..9 x 1..2 hash 5175B3B1B2D589E5
+fill rgba32 1..3 hash 9E6CDC8859DF868B
+fill i8 1..6 hash 8697E67357DEEE44
+1-cycle rectangle rgba16 prim colour hash 4CEFDBC412EA8D45
+shaded triangle rgba32 hash 2F63F2A11C3CB8E5
+flat sloped triangle rgba16 hash 2A4B58A501E9D9AF
+unshaded triangle (aether64, console) hash 75ED271B07452B47
+texture rgba16 hash FAD1AF7C25335C45
+texture rgba32 hash BCD5CFF4558363AF
+texture ia16 hash 1178427A25085453
+texture ia8 hash 55C40F08F128A973
+texture i8 hash B359C48DB2357035
+texture ia4 hash 5372764712799989
+texture i4 hash 70E0C761F3A648AD
+texture ci4 hash A7FD614F75BCF05E
+texture ci8 hash 1D806405D8EE64CB
+copy rgba16 hash 0753A8EAB20D630C
+copy rgba16, alpha compare hash 8A2D8B46B7AA0CA7
+blender: half pixel, half memory hash F879ECD33B0AA725
+z: opaque, primitive depth hash 73FC1D3423AADCCD
+z: the Z image hash EF130D3E7CF9A5DD
+hle: no tail hash 63C918A878B9FC65
+fill-mode triangle rgba32 hash 87A07244ED95EF06
+failed checks 0, sync fulls 22
+[exit 0]
