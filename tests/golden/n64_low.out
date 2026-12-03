@@ -1,0 +1,8 @@
+parse 0
+pc A4000040
+frame 1 hash 836ED7D8F5B7FB25 size 64x48
+frame 2 hash 836ED7D8F5B7FB25 size 64x48
+frame 3 hash 836ED7D8F5B7FB25 size 64x48
+frames 3 insns 4716 mi 10
+pad 01040180 2011F7FE
+[exit 0]

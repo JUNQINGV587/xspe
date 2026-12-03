@@ -1,0 +1,188 @@
+rdram byte 100h: ok
+rdram byte 103h: ok
+read8 101h: ok
+read16 102h: ok
+read32 after write8, write16: ok
+read32 of a write64: ok
+read64: ok
+4 MiB: a read past the end: ok
+DMEM's 8 KiB mirror: ok
+IMEM's mirror: ok
+IMEM in guest memory: ok
+MI_VERSION: ok
+MI_MASK: all six set: ok
+MI_MASK: SP cleared: ok
+the DP line: Cause.IP2: ok
+MI_MODE acknowledges DP: MI_INTERRUPT: ok
+and Cause.IP2: ok
+ROM's first word: ok
+ROM byte 3Eh, in its word: ok
+past the ROM: open bus (LLE), 0 (HLE): ok
+a byte load at offset 2 of a cartridge word: ok
+a halfword load at offset 2: ok
+a halfword load at offset 0: ok
+PIF RAM byte 63: ok
+PIF RAM read back: ok
+chips found: ok
+HLE: the chips' registers read 0: ok
+HLE: CPU writes leave the ninth bits: ok
+detect z64: ok
+detect v64: ok
+detect n64: ok
+detect neither: ok
+format 2: parsed: ok
+format 2: detected: ok
+format 2: made big-endian: ok
+format 3: parsed: ok
+format 3: detected: ok
+format 3: made big-endian: ok
+entry: ok
+CRC1: ok
+PAL from P: ok
+an unknown IPL3: ok
+save: unknown: ok
+NTSC from J: ok
+save from the homebrew header: ok
+save: a known 16 Kbit EEPROM: ok
+cart: the image is too small (2048 bytes, at least 4096)
+too small refused: ok
+CRC-32 of "123456789": ok
+PI DMA: first word: ok
+PI DMA: last word: ok
+PI busy: ok
+no PI interrupt yet: ok
+busy one cycle before the end: ok
+done at the end: ok
+the PI interrupt: ok
+PI_STATUS's interrupt bit: ok
+acknowledged: ok
+misaligned: first byte: ok
+misaligned: 14th byte: ok
+misaligned: the 15th not stored: ok
+misaligned: PI_DRAM_ADDR after: ok
+misaligned: PI_CART_ADDR after: ok
+odd: 5th byte: ok
+odd: no 6th: ok
+odd: PI_DRAM_ADDR: ok
+odd: PI_CART_ADDR (halfwords): ok
+odd: PI_WR_LEN: ok
+SRAM written: dirty: ok
+SRAM byte 100h: ok
+SRAM byte 13Fh: ok
+SRAM read back: ok
+a FlashRAM command: FlashRAM: ok
+FlashRAM: a raw DMA write does not land: ok
+FlashRAM: status mode reads the ID: ok
+erased page 2: ok
+programmed page 2: ok
+status after a program: ok
+SP DMA: row 1: ok
+SP DMA: row 2, 16 skipped: ok
+SP_MEM_ADDR after: ok
+SP_DRAM_ADDR after: ok
+SP_RD_LEN after: ok
+SP DMA from IMEM: ok
+SP halted at reset: ok
+SP_STATUS sets the SP interrupt: ok
+and clears it: ok
+signal 0 set: ok
+clear and set together: nothing: ok
+semaphore: acquired: ok
+semaphore: held: ok
+semaphore: released: ok
+SP_PC 12 bits: ok
+RSP COP0 4: SP_STATUS: ok
+BREAK: halted and broke: ok
+BREAK: the SP interrupt: ok
+SI busy: ok
+SI interrupt: ok
+acknowledged: ok
+answered: ok
+A START: ok
+stick x: ok
+stick y: ok
+channel 1: no device: ok
+the joybus bit cleared: ok
+again: B: ok
+again: stick x: ok
+channel 1 answers: ok
+channel 1: Z: ok
+pak: newly inserted: ok
+pak: present: ok
+pak write: no error: ok
+pak write: CRC: ok
+pak written: ok
+pak dirty: ok
+pak read back: ok
+pak read: CRC: ok
+bad checksum: zeros: ok
+bad checksum: inverted CRC: ok
+status: the address error: ok
+status: cleared: ok
+rumble: newly inserted: ok
+rumble: identified: ok
+rumble: the motor: ok
+EEPROM answers: ok
+EEPROM: 4 Kbit: ok
+EEPROM block 3 written: ok
+block 67 is block 3 on a 4 Kbit part: ok
+its last byte: ok
+no EEPROM: no answer: ok
+ID sum: ok
+ID sum's complement: ok
+device ID: ok
+ID copy at C0h: ok
+page table sum: ok
+free pages: ok
+page table backup: ok
+6105 answer: B4 8B 98 AB 7E 83 38 25 AD 29 23 AB C3 E3 8D
+the control byte cleared: ok
+AI: playing raises the interrupt: ok
+AI busy: ok
+AI not full: ok
+AI_LEN: ok
+AI full: ok
+no interrupt for the queued one: ok
+about half left: ok
+the second started: interrupt: ok
+not full: ok
+its length: ok
+VI: no interrupt yet: ok
+V_CURRENT: ok
+VI interrupt at 512: ok
+acknowledged: ok
+a frame: wrapped at 525: ok
+about 60 Hz: ok
+DPC_STATUS: START_VALID: ok
+DPC_CURRENT at the end: ok
+three words to the RDP: ok
+SYNC_FULL: the DP interrupt: ok
+and the pipeline idle: ok
+acknowledged through MI_MODE: ok
+an END below CURRENT: ok
+and the pipeline busy until a SYNC_FULL: ok
+frozen: CURRENT stays: ok
+unfrozen: run from DMEM: ok
+DMEM's SYNC_FULL: ok
+DPC_CLOCK: 2/3 of PClock: ok
+boot: unknown CIC (IPL3 CRC-32 E8B8467D): taken as a 6102
+boot: an IPL3 of no known CIC (CRC-32 E8B8467D): run from DMEM
+IPL3 boot: the header in DMEM: ok
+IPL2's tail in IMEM: ok
+the CPU at A400_0040h: ok
+s4: NTSC: ok
+s6: the 6102's seed: ok
+sp: ok
+Status: ok
+RI_SELECT: ok
+PI domain 1 latency from the header: ok
+PI domain 1 page size: ok
+RDRAM's size not written for an unknown CIC: ok
+boot: HLE to the entry point 80000400, CIC 2
+--cic: the CPU at the entry point: ok
+the game's first MiB at the entry point: ok
+osMemSize: ok
+osRomBase: ok
+Random: ok
+failures: 0
+[exit 0]
