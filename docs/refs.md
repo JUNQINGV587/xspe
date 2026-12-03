@@ -518,6 +518,31 @@ they belong to.
   the clamp bit (5.17), fogMode bits 6-7 (5.18), triangle setup (5.69-5.85),
   the 6-bit tile count (5.53), the performance figures of section 2.
 
+### Nintendo 64 (src/sys/n64, src/isa/mips models vr4300 and rsp, src/isa/rdp)
+
+- **[AETHER64]** Aether64, an N64 emulator in C23, local checkout
+  `~/aether64` on the build machine, commit
+  `ace421b1979b73f6b2516aca4c6796e4bbddd6b0` (2026-12-03). The checkout
+  has no licence file; its author gave the maintainer permission to use
+  its code in full (2026-12-03), so its behaviour model is translated
+  into the Lisp, not only read for facts: the VR4300 interpreter, COP0,
+  TLB, COP1 and caches (src/cpu), the RSP's scalar and vector units
+  (src/rsp: rsp_core.c, rsp_vu.c), the RDP's command decoder, rasteriser,
+  TMEM and pixel pipeline (src/rdp: rdp.c, rdp_raster.c, rdp_tmem.c), the
+  memory map and the RCP's interfaces, the PIF and the boot (src/memory,
+  src/interfaces, src/core). Its recompilers, its Vulkan RDP, its
+  frontend and its texture packs are not used. Each file that translates
+  it names the source file.
+- **[N64BREW]** N64brew wiki, https://n64brew.dev/wiki/ (the pages
+  "Memory map", "Reality Signal Processor", "Reality Display Processor",
+  "Peripheral Interface", "Serial Interface", "PIF-NUS", "Joybus
+  Protocol", "Video Interface", "Audio Interface", "MIPS Interface",
+  "RDRAM", "VR4300"). *Not pinned (a wiki; read 2026-12).*
+- **[VR4300UM]** NEC, *VR4300, VR4305, VR4310 64-Bit Microprocessor
+  User's Manual*, document U10504EJ7V0UM00 (7th edition). The pipeline,
+  COP0, the TLB, exceptions, the FPU and its unimplemented operations,
+  the caches. *(unverified: the edition is from memory.)*
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of

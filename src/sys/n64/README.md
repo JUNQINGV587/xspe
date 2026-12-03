@@ -1,0 +1,140 @@
+# src/sys/n64: the Nintendo 64
+
+The N64 as a machine of the kit (`-DXSPE_MACHINE=n64`). Its CPU is the NEC
+VR4300 of `src/isa/mips` (model `vr4300`, MIPS III, big-endian). The RCP's
+signal processor, the RSP, is the MIPS model `rsp` of the same ISA, with its
+vector unit as coprocessor 2. The RCP's display processor, the RDP, is the
+ISA of `src/isa/rdp`. This area is the hardware around them: the memory map,
+the RCP's interfaces (MI, VI, AI, PI, RI, SI), the PIF and its joybus, the
+cartridge and its saves, the boot, the clock, the picture.
+
+The behaviour is written from [AETHER64] (an accurate N64 emulator in C23,
+used with its author's permission: its code may be translated), checked
+against [N64BREW] and [VR4300UM] (docs/refs.md). Of [AETHER64] only the
+behaviour model is taken: the interpreters, the RCP, the interfaces. Its
+recompilers, its GPU (Vulkan) RDP, its frontend, texture packs, upscaling,
+widescreen, frames in between and cheats are not.
+
+This file is the plan and the contract of the areas, written before them;
+each area keeps its part up to date.
+
+## HLE and LLE
+
+The machine supports both modes (`XSPE_MACHINE_MODES hle lle`,
+cmake/switch.cmake; `hle` is the default). The rule: **what commercial games
+use is in both modes; what only test programs, homebrew or the boot ROM see
+is LLE only.** An LLE-only behaviour is written with core's build forms, so
+an HLE build has none of its code and no run-time test:
+
+```lisp
+;; LLE: the data cache's lines (no commercial game depends on them)
+(build-case (:hle <the relaxed behaviour, or nothing>)
+            (t <the exact behaviour>))
+```
+
+Each such place starts with a comment `;; LLE: <what, and why it is not
+needed by games>`, and each file lists its LLE-only parts in its header, so
+`grep -rn ';; LLE:' src/isa/mips src/isa/rdp src/sys/n64` is the list.
+Examples (each area decides from [AETHER64] and the rule above):
+
+| In both modes | LLE only |
+|---|---|
+| the TLB, kseg0/kseg1, exceptions, interrupts, Count/Compare | the caches' lines and the CACHE instruction's effects ([AETHER64]'s `--cpu-caches`; a no-op in HLE) |
+| the FPU's IEEE results, FCR31 causes, flags and enables, unimplemented-operation exceptions | 64-bit addressing (KX/SX/UX, xkseg, xkphys), reverse endian (SR.RE) |
+| RDRAM's hidden ninth bits as the RDP uses them (coverage) | RDRAM's registers and sizing as the PIF ROM and IPL3 probe them, open bus |
+| the RSP and its microcode, run as the hardware does (LLE RSP) | DMA corner cases no game uses (misaligned PI DMA's partial words, SI DMA's PIF timing) |
+| the PIF's joybus commands, saves (EEPROM, SRAM, FlashRAM), the Controller Pak | the PIF ROM itself (boot IPL1/IPL2 from a user's file: `--pif FILE`) |
+| HLE boot: IPL1/IPL2 skipped, the cartridge's own IPL3 run from DMEM | |
+
+High-level emulated microcode (an audio or graphics task done in Lisp
+instead of on the RSP) would be an HLE area of its own later
+(`XSPE_MACHINE_HLE_AREAS`); it is not in the first version.
+
+## Memory
+
+The core's guest memory (src/core/mem.lisp) is big-endian, as the N64 is:
+no byte swaps. Everything that is memory lives there at its **physical**
+address; the registers are the machine's (Lisp variables).
+
+| Physical | Size | What | In guest memory |
+|---|---|---|---|
+| `0000_0000h` | 4 or 8 MiB | RDRAM (8 MiB with the Expansion Pak) | yes |
+| `03F0_0000h` | | RDRAM registers | no |
+| `0400_0000h` | 4 KiB | SP DMEM | yes |
+| `0400_1000h` | 4 KiB | SP IMEM | yes |
+| `0404_0000h`, `0408_0000h` | | SP registers, SP PC | no |
+| `0410_0000h`, `0420_0000h` | | DP command and span registers | no |
+| `0430_0000h` ... `0480_0000h` | | MI, VI, AI, PI, RI, SI | no |
+| `0800_0000h` | | SRAM / FlashRAM (cartridge domain 2) | no (the save's buffer) |
+| `1000_0000h` | up to 64 MiB | cartridge ROM | yes |
+| `1FC0_0000h` | 1984 B | PIF ROM (only with `--pif`) | yes |
+| `1FC0_07C0h` | 64 B | PIF RAM | yes |
+
+## The areas and their contracts
+
+### `src/isa/mips`, model `vr4300` (the CPU)
+
+- A model of the one MIPS description (`model/vr4300.lisp`: MIPS III,
+  `:xlen 64`, big-endian). Encodings from binutils (`tools/mipsgen`, target
+  `vr4300:3`). The partial loads and stores (lwl/lwr/ldl/ldr, swl/swr/sdl/
+  sdr) follow the model's byte order.
+- Address translation is the ISA's (the VR4300's COP0 architects it): kseg0
+  and kseg1, kuseg/kseg2 through the 32-entry TLB, the TLB exceptions. So,
+  in an `XSPE_MIPS_BUS` build, `mips-bus-read8 ... -write64` receive
+  **physical** addresses from both N64 models.
+- COP0 (`cop0r4k.lisp`): the registers, mfc0/mtc0/dmfc0/dmtc0, eret, the
+  TLB instructions, `vr4300-take-exception` (vectors, EPC, Cause.BD,
+  SR.EXL/ERL, BEV), `vr4300-reset`, Count/Compare (`vr4300-count` advances
+  Count by cycles, IP7 on a match), Random, and the interrupt lines: the
+  machine sets Cause.IP2 (the MI's line) with `vr4300-set-ip` and checks
+  `vr4300-interrupt-p` before a step (then `vr4300-take-interrupt`).
+- COP1 (`fpu4k.lisp`): MIPS III's FPU, single, double, word and long, FR=0
+  and FR=1, FCR31, the VR4300's unimplemented-operation rules.
+- The run: `vr4300-step`, `vr4300-run` (exec.lisp's `define-mips-cpu`).
+
+### `src/isa/mips`, model `rsp` (the RSP)
+
+- A model of the same description: 32-bit, big-endian, no HI/LO, no
+  multiply or divide, no 64-bit instructions, no exceptions; ADD and ADDI
+  never trap; the PC is 12 bits.
+- Its loads and stores reach DMEM at `0400_0000h + (address & FFFh)` in the
+  guest memory directly (not through the machine's bus), may be misaligned,
+  and wrap at 4 KiB; its fetches read IMEM at `0400_1000h + (pc & FFCh)`.
+- COP0 is the SP's and DP's registers: `(rsp-cop0-read n)` and
+  `(rsp-cop0-write n v)`, declared notinline in the ISA (a store of 16
+  registers there, for its tests) and defined again by the machine.
+- COP2, the vector unit (`rspvu.lisp`): 32 vector registers of 8 lanes, the
+  48-bit accumulators, VCO, VCC, VCE, every computational instruction, the
+  LWC2/SWC2 forms, the reciprocal and square-root tables.
+- BREAK leaves `+exc-break+` in `mips-exc`: the machine halts the RSP
+  (SP_STATUS.HALT and BROKE, the SP interrupt when enabled).
+- The run: `rsp-step`, `rsp-run`.
+
+### `src/isa/rdp` (the RDP)
+
+- Package `ISA.RDP`, state `rdp`. `(rdp-process rdp start end xbus)` reads
+  the command words from guest memory (RDRAM, or DMEM when XBUS is 1),
+  executes the complete commands and keeps a partial one for the next call;
+  it returns the new current address.
+- Every command: the triangles (shade, texture, Z), rectangles, fill and
+  copy, the tile and TMEM commands (LOAD_BLOCK, LOAD_TILE, LOAD_TLUT,
+  SET_TILE, SET_TILE_SIZE), the colour and other modes, the combiner, the
+  blender, Z, dither, chroma key, coverage, scissor, the syncs.
+- It draws into RDRAM (guest memory, big-endian) as the hardware does, with
+  the hidden ninth bits kept where the RDP reads them back.
+- SYNC_FULL calls `(rdp-sync-full)`, notinline, which the machine defines
+  again to raise the DP interrupt.
+
+### `src/sys/n64` (this area)
+
+- `machine.cmake`: guests `mips` (models `vr4300` and `rsp`) and `rdp`,
+  modes `hle lle`, the switches `interp` and `mips-bus`.
+- The bus (`mips-bus-*`, physical), RDRAM, the RCP's interfaces, the PIF,
+  the cartridge (ROM images .z64, .n64 and .v64 to big-endian; the header;
+  the CIC from the IPL3's checksum), the saves, the clock and events, the
+  boot (HLE: the state IPL1/IPL2 leave, then the cartridge's IPL3 runs from
+  DMEM), VI's picture through the presenter and frame hashes, audio out
+  through the platform, `main.lisp`.
+
+Tests are our own programs, assembled from the description; no game or
+firmware goes into git (CLAUDE.md).
