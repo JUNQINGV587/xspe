@@ -165,6 +165,25 @@ int CTIL_N(sdl3_pad)(uint32_t port, uint32_t *digital, uint32_t *axes)
 	return 0;
 }
 
+int CTIL_N(sdl3_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
+{
+	float fx = 0, fy = 0;
+	int w = 0, h = 0;
+	SDL_MouseButtonFlags b;
+	if (!window || panel > 1)
+		return -1;
+	SDL_PumpEvents();
+	b = SDL_GetMouseState(&fx, &fy);
+	if (!(b & (panel ? SDL_BUTTON_RMASK : SDL_BUTTON_LMASK)) || SDL_GetMouseFocus() != window ||
+	    !SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0)
+		return -1;
+	fx = fx < 0 ? 0 : fx > (float)w ? (float)w : fx;
+	fy = fy < 0 ? 0 : fy > (float)h ? (float)h : fy;
+	*x = (uint32_t)(fx / (float)w * 65535.0f + 0.5f);
+	*y = (uint32_t)(fy / (float)h * 65535.0f + 0.5f);
+	return 0;
+}
+
 void CTIL_N(sdl3_close)(void)
 {
 	if (window)

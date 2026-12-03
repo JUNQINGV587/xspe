@@ -87,8 +87,13 @@
     (unless decl (error "defvhle: ~A is not in the NID table (defvhle-nid gives its NID)" name))
     (destructuring-bind (nid fname family ret ret-place args variadic) decl
       (declare (ignore fname family variadic))
+      ;; a spec that declares fewer arguments than the body names (ScarletNX's "f()" for a function it
+      ;; answers without them): the rest are 32-bit, after the declared ones in R0-R3 and on the stack
       (when (> (length params) (length args))
-        (error "defvhle ~A: ~D parameters, the function has ~D" name (length params) (length args)))
+        (unless (loop for a in args for i from 0 always (equal (third a) (list :r i)))
+          (error "defvhle ~A: ~D parameters, the function has ~D" name (length params) (length args)))
+        (setq args (append args (loop for i from (length args) below (length params)
+                                      collect (list "a" :u32 (if (< i 4) (list :r i) (list :stack (* 4 (- i 4)))))))))
       (let ((d (register-vhle name nid nil)))
         `(defun ,(vd-sym d) (cpu)
            (declare (type arm cpu) (ignorable cpu))

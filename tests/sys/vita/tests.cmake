@@ -36,12 +36,12 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         SKIP_REGULAR_EXPRESSION "run: no presenter"
         PASS_REGULAR_EXPRESSION "frame 2 shown 1 hash 78D5787EAF7F79C5\nframe 3 shown 2 hash 29ED27F381A1B2C5\n.*the program exited \\(0000006D\\)")
     # vita_sys: sys.s calls the HLE's functions from a table and prints each result (tests/sys/vita/sys.txt holds
-    # the lines, in order): SceFiber
+    # the lines, in order; sys.pad the pad script): SceFiber, SceTouch, SceMotion, SceCtrl
     file(READ ${vt_t}/sys.txt vt_sys)
     string(STRIP "${vt_sys}" vt_sys)
     string(REPLACE "\n" "\n.*" vt_sys "${vt_sys}")
     add_test(NAME vita_sys COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --insns 20M
-        ${vt_out}/app/TEST00002)
+        --pad-script ${vt_t}/sys.pad ${vt_out}/app/TEST00002)
     set_tests_properties(vita_sys PROPERTIES FIXTURES_REQUIRED vita_fix
         PASS_REGULAR_EXPRESSION "${vt_sys}.*the program exited \\(00000000\\)")
 endif()

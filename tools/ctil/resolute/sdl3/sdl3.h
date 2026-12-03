@@ -29,6 +29,10 @@ void CTIL_N(sdl3_audio_close)(void);
  * << 8, AXES right x, right y, left x, left y from the top byte -> 0, or
  * -1 for no input on PORT */
 int CTIL_N(sdl3_pad)(uint32_t port, uint32_t *digital, uint32_t *axes);
+/* the window's mouse as touch panel PANEL: its left button (PANEL 0) or its
+ * right button (1) held over the window -> 0 with X and Y its place, 0..65535
+ * across the window from the top left; -1 when not held, or no window */
+int CTIL_N(sdl3_pointer)(uint32_t panel, uint32_t *x, uint32_t *y);
 
 #ifdef VK_VERSION_1_0
 /* 1 when a display can be opened (a window makes sense) */

@@ -113,6 +113,14 @@
 (defhost host-pad-axes ((port u32)) u32
   #x80808080)
 
+;; touch PANEL (0 the front, 1 the rear): bit 32 set while it is touched,
+;; then where, x in bits 16..31 and y in bits 0..15, each 0..65535 across
+;; the window from its top left. The unix resolute: a pad script's touch
+;; commands, else SDL 3 (the mouse's left button touches the front, its
+;; right button the rear). Reference: not touched.
+(defhost host-pointer ((panel u32)) u64
+  0)
+
 (defvar *ref-audio-blocks* 0 "Reference only: port blocks the host received")
 (defvar *ref-audio-periods* 0 "Reference only: periods the host played")
 (defvar *ref-audio-sum* 0 "Reference only: the sum of the received samples' bit patterns, mod 2^32")

@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# vita_sys: the front touch panel touched from the start, at the middle of its width and a quarter of its height
+0 touch front .5 .25

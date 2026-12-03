@@ -24,7 +24,7 @@
     #:media-color-grey #:media-color-ycbcr #:media-color-rgb
     #:host-file-open #:host-file-size #:host-file-read #:host-file-close #:host-write-bytes #:host-arg
     ;; pads and the audio sink (hosts.lisp)
-    #:host-pad-state #:host-pad-axes #:host-audio-block #:host-audio-period
+    #:host-pad-state #:host-pad-axes #:host-pointer #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
     ;; AES (aes.lisp)
     #:*aes-iv* #:aes-set-key #:aes-set-key-table #:aes-set-iv #:aes-set-iv-table #:aes-set-iv-zero

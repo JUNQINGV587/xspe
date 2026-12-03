@@ -212,7 +212,9 @@ line, after the number of flips at which it applies; `#` starts a comment.
 900  press cross       # buttons: cross circle square triangle l1 r1 l2 r2 l3 r3
 905  release cross     #          start select up down left right
 1500 stick L 0 -1      # a stick: L or R, x and y from -1 to 1 (y down positive)
-1600 neutral           # nothing pressed, sticks centred
+1550 touch front .5 .5 # a touch panel (the Vita's): front or rear, x and y from 0 to 1 (top left 0 0)
+1555 untouch front
+1600 neutral           # nothing pressed, sticks centred, nothing touched
 ```
 
 A line applies before the scheduler's next slice once that many flips have
@@ -226,7 +228,7 @@ on stdin, one per line, each answered by one line starting with `ok` or
 | Command | |
 |---|---|
 | `run N` | run N more flips; `ok frame F` |
-| `press B`, `release B`, `stick L\|R X Y`, `neutral` | change pad 0 now |
+| `press B`, `release B`, `stick L\|R X Y`, `touch front\|rear X Y`, `untouch front\|rear`, `neutral` | change pad 0 now |
 | `shot` | the shown frame (headless) to `kit-shot.ppm` in the working directory |
 | `status` | frame, instructions, threads, the current thread's pc, draws, skipped draws, shader modules made, failed translations, untranslated instructions; on the PS3 then the RSX's own counts (`rsx draws`, `clears`, `transfers`, `blits`, `cpu frames`), which `--no-gpu` keeps too |
 | `save FILE`, `load FILE` | write the machine's state to FILE, or go on from the one in FILE (below) |
@@ -502,7 +504,10 @@ one. Threads run one at a time on a deterministic scheduler, so a run is
 the same every time. ux0: and savedata0: are directories below the
 platform's root (`KIT_FS_ROOT`/`--fs-root`): `vita/ux0/...`, the save data
 in `vita/ux0/user/00/savedata/<title ID>`. Pad 0 is the PS3's table's
-keyboard and gamepad (L1 and R1 are the Vita's L and R).
+keyboard and gamepad (L1 and R1 are the Vita's L and R). The window's
+mouse touches the front panel with its left button and the rear panel with
+its right button; a pad script touches them with `touch front|rear X Y`.
+The motion sensors report a console at rest, face up.
 
 The GPU (src/isa/gxm) draws through the presenter (src/isel/gxmvk*.lisp):
 SceGxm's scenes and draws become the abstract graphics state; a frame buffer
