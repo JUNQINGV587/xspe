@@ -202,8 +202,10 @@
 (defgfxenum texture-kind none d2 d3 cube d2-shadow cube-shadow) ; 1D is d2 with height 1
 ;; texfmt.lisp: rows, Z order, the GS's local memory (by the format's size; -s PSMCT16S's block
 ;; order, -z the Z formats' blocks, -zs PSMZ16S's); amd-tiled: Liverpool's tile mode TILE-MODE
-;; (src/isa/pm4/tile.lisp)
-(defgfxenum texture-layout linear morton gs-swizzle gs-swizzle-s gs-swizzle-z gs-swizzle-zs amd-tiled)
+;; (src/isa/pm4/tile.lisp); morton-yx: Z order with y in bit 0 (the PS Vita's swizzled textures and
+;; surfaces); tile32: 32 x 32 tiles of rows, the tiles in rows (the PS Vita's tiled ones): src/isa/gxm/layout.lisp
+(defgfxenum texture-layout linear morton gs-swizzle gs-swizzle-s gs-swizzle-z gs-swizzle-zs amd-tiled
+  morton-yx tile32)
 (defgfxenum component-swizzle identity zero one r g b a)
 (defgfxenum address-mode repeat mirrored-repeat clamp-to-edge clamp-to-border mirror-clamp-to-edge
   clamp mirror-once-clamp-to-border mirror-once-clamp    ; the RSX's (GL's CLAMP, mirror once)

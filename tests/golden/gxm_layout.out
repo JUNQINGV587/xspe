@@ -1,0 +1,15 @@
+swizzle 4x4: (0,0)=0 (0,1)=1 (1,0)=2 (1,1)=3 (2,0)=8 (0,2)=4 (3,3)=15
+swizzle 8x2: (1,0)=2 (0,1)=1 (2,0)=4 (7,1)=15
+tiled 64 wide: (33,1)=1057 (0,32)=2048 (31,31)=1023
+swizzle 16x16: duplicates 0, outside 0
+swizzle 32x8: duplicates 0, outside 0
+swizzle 4x64: duplicates 0, outside 0
+tiled 64x64: duplicates 0, outside 0
+levels 64x16 of 7: 5; offsets swizzled 4-byte: 0 4096 5120 5376 5440
+linear 100x10 1-byte: stride 104, level 1 at 2048; tight level stride 104
+bc1 swizzled 64x64 level 1 at 2048, tiled 64x64 4-byte spans 16384
+cube 32x32 4-byte face 6144, 8x8 4-byte 340, one level 16x16 1024
+codes: U8U8U8U8 1500C UBC3 15027 P8 1500C PVRT 0; colour ABGR 15400 ARGB 15401 F16x4 15480 U16 15450; depth S8D24 15201 D16 15200 S8 0; attr F32x3 15326
+swizzle ARGB of U8U8U8U8: 5 4 3 6 ; 1RGB: 5 4 3 2 ; RRRR of U8: 3 3 3 3 
+bytes: U8U8U8 3 UBC1 8 side 4 F16x4 colour 8
+[exit 0]

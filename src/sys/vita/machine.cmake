@@ -5,7 +5,7 @@
 # libraries by NID, the kernel's threads, files, the system's services) is an area of its own, sys/vita/hle: an HLE
 # area (docs/design.md, "Build switches"), in the build with the hle switch on (XSPE_MODE=hle, the default).
 # XSPE_MODE=lle leaves it out: the machine loads the game and runs it raw, every import of the system unresolved.
-set(XSPE_GUESTS a32)
+set(XSPE_GUESTS a32 gxm)
 set(XSPE_MACHINE_INTERP ON)
 # the Vita's CPU model: the Cortex-A9's ARMv7-A, VFPv3-D32 and NEON (src/isa/a32/model/a9.lisp), unless the
 # user's -DXSPE_A32_MODEL says otherwise
