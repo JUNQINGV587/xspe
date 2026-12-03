@@ -45,6 +45,7 @@
 
   (defstruct (x86-form (:conc-name x86f-))
     name opcode operands asm page (opsize 0) (vlen 0) cpuid undefined flags-unread unread float
+    absent ; a form of a mode whose model hasn't its features (src/isa/i386/model.lisp): no function
     fn (index 0) (enc 0)
     body) ; the semantics forms as written (for instruction selection)
 
@@ -206,8 +207,9 @@
                              :undefined (cdr (assoc :undefined options))
                              :flags-unread (cdr (assoc :flags-unread options))
                              :unread (second (assoc :unread options))
+                             :absent (second (assoc :absent options))
                              :float (x86-float-body-p body)
-                             :fn (unless (assoc :unread options) (x86-fn-name name mode))
+                             :fn (unless (or (assoc :unread options) (assoc :absent options)) (x86-fn-name name mode))
                              :body body)))
       (setf (x86f-enc f) (x86-encoding opcode operands (x86f-opsize f) (x86f-vlen f)))
       (if old

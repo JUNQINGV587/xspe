@@ -1,0 +1,114 @@
+;;;; state.lisp - the IA-32 machine state (32-bit protected mode, a flat program) the semantics read and write.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; [SDM] Vol. 1, 3.4: eight 32-bit general-purpose registers (EAX ECX EDX
+;;;; EBX ESP EBP ESI EDI, numbered as the ModRM byte numbers them), EFLAGS,
+;;;; EIP; the x87 FPU's control, status and tag words (Vol. 1, 8.1); with the
+;;;; :sse feature eight xmm registers and MXCSR (Vol. 1, 10.2). The state is
+;;;; that of a flat 32-bit program (Vol. 3A, 3.2.1, "Basic Flat Model"): every
+;;;; segment's base is 0 and its limit 4 GiB, but FS's and GS's bases, which
+;;;; a program's thread data may use (FSBASE, GSBASE); the code and stack
+;;;; segments are 32-bit (CS.D = SS.B = 1), so addresses and the stack
+;;;; pointer are 32 bits. The register files, the exceptions, the memory and
+;;;; the control flow are core's declarations (docs/norm.md); the forms'
+;;;; bodies have the state type I386 in scope (defi386.lisp).
+
+(in-package :isa.i386)
+
+(defstruct (i386 (:conc-name i386-))
+  (gprs (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8)))
+  (xmm (make-array 8 :element-type '(unsigned-byte 128) :initial-element 0)
+   :type (simple-array (unsigned-byte 128) (8)))
+  (eflags 2 :type u32)                            ; bit 1 is reserved and reads 1 ([SDM] Vol. 1, 3.4.3)
+  (mxcsr #x1F80 :type u32)                        ; SSE control and status, at reset (Vol. 1, 10.2.3)
+  ;; the x87 FPU's control, status and tag words, as FNINIT sets them (FINIT/FNINIT's Operation)
+  (fcw #x37F :type u16)
+  (fsw 0 :type u16)
+  (ftw #xFFFF :type u16)
+  (fault 0 :type u8)
+  (mval 0 :type (unsigned-byte 128))              ; a memory-only operand of the register function
+  ;; the guest role: the instruction's address, the next one's (a branch writes it), the FS and GS
+  ;; segment bases
+  (eip 0 :type u32)
+  (neip 0 :type u32)
+  (fsbase 0 :type u32)
+  (gsbase 0 :type u32))
+
+;; the register files ([SDM] Vol. 1, 3.4.1-3.4.3, 8.1, 10.2.3: EFLAGS's status flags and DF, MXCSR and
+;; the x87 words at their architectural positions, LSB-0)
+(defregs i386
+  (gpr :count 8 :width 32 :role :gpr :slot i386-gprs)
+  (xmm :count 8 :width 128 :slot i386-xmm)
+  (eflags :width 32 :role :flags :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (df 10) (of 11)))
+  (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)
+                            (im 7) (dm 8) (zm 9) (om 10) (um 11) (pm 12) (rc 13 2) (ftz 15)))
+  (fcw :width 16 :fields ((im 0) (dm 1) (zm 2) (om 3) (um 4) (pm 5) (pc 8 2) (rc 10 2)))
+  (fsw :width 16 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (sf 6) (es 7) (c0 8) (c1 9) (c2 10)
+                          (top 11 3) (c3 14) (b 15)))
+  (ftw :width 16))
+
+;; the faults a form raises, by meaning, with the code I386-FAULT records: the vector + 1 of [SDM]
+;; Vol. 3A, Table 6-1, as x86-64's (src/isa/x86/state.lisp)
+(defexceptions i386
+  :place (i386-fault cpu)
+  :exit (return-from x86-sem nil)
+  :kinds ((:divide-error 1) (:debug 2) (:interrupt 3) (:breakpoint 4) (:overflow 5) (:bound 6)
+          (:illegal 7) (:cop-unusable 8) (:double-fault 9) (:x87-float 10) (:invalid-tss 11)
+          (:segment-not-present 12) (:stack-fault 13) (:protection 14) (:page-fault 15)
+          (:alignment 16) (:machine-check 17) (:float 18) (:virtualization 19)
+          (:control-protection 20)))
+
+;; memory is little-endian, 32-bit addresses ([SDM] Vol. 1, 1.3.1 and 3.3.4)
+(defmem i386 :order :le :addr-width 32)
+
+;; the control flow of the guest role: EIP the instruction, NEIP the next one, which the step sets from
+;; the decoded length and a branch writes; while an instruction runs, EIP as the SDM reads it is NEIP
+(defcontrol i386 :pc (i386-eip cpu) :npc (i386-neip cpu) :addr-width 32 :insn-bytes :variable)
+
+;; an operand of W bits in memory at EA, and its store
+(defmacro x86-load (w ea) `(mem ,w ,ea))
+(defmacro x86-store (w ea v) `(set-mem ,w ,ea ,v))
+
+;; the time-stamp counter RDTSC reads ([SDM] Vol. 3B, 18.17): the machine's (it defines it again); 0 here
+(declaim (notinline x86-tsc))
+(defun x86-tsc (cpu)
+  (declare (type i386 cpu) (ignorable cpu))
+  0)
+
+;; the segment registers (ES CS SS DS FS GS: 0..5) as MOV r/m16, Sreg and MOV Sreg, r/m16 see them: a flat
+;; program's selectors are not modelled (a selector reads 0, a load changes nothing); a machine defines
+;; them again when its software reads real selectors
+(declaim (notinline x86-sreg x86-set-sreg))
+(defun x86-sreg (cpu n)
+  (declare (type i386 cpu) (type u8 n) (ignorable cpu n))
+  0)
+(defun x86-set-sreg (cpu n v)
+  (declare (type i386 cpu) (type u8 n) (ignorable cpu n v))
+  nil)
+
+;; vector register N (128 bits: no VEX form in IA-32's models), and its write
+(defun x86-vreg (cpu n w)
+  (declare (type i386 cpu) (ignorable w))
+  (with-isa (i386) (reg xmm n)))
+(defun x86-set-vreg (cpu n w v vex)
+  (declare (type i386 cpu) (ignorable w vex))
+  (with-isa (i386) (set-reg xmm n (wrap 128 v)))
+  nil)
+
+;; the memory-only operand's value as W bits, and its write
+(defmacro x86-mem (cpu w) `(ldb (byte ,w 0) (i386-mval ,cpu)))
+(defmacro x86-set-mem (cpu w v) `(progn (setf (i386-mval ,cpu) (ldb (byte ,w 0) ,v)) nil))
+
+;; outside a body (tests): register N as W bits, its write, a status flag
+(defun i386-reg (cpu n w)
+  (declare (type i386 cpu))
+  (with-isa (i386) (wrap w (reg gpr n))))
+(defun i386-set-reg (cpu n w v)
+  (declare (type i386 cpu))
+  (with-isa (i386)
+    (if (= w 32) (set-reg-ext gpr n 32 v :zero) (set-reg-ext gpr n w v :keep))))
+(defun i386-flag (cpu name)
+  "the status flag NAME (cf pf af zf sf of) of CPU"
+  (declare (type i386 cpu))
+  (ldb (byte 1 (ecase name (cf 0) (pf 2) (af 4) (zf 6) (sf 7) (of 11))) (i386-eflags cpu)))

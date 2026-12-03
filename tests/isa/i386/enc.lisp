@@ -1,0 +1,110 @@
+;;;; enc.lisp - the IA-32 emitter's bytes against an independent assembler, and the decoder against the emitter.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The expected bytes are LLVM's (llvm-mc 19 -triple=i386 -x86-asm-syntax=intel -show-encoding) for the
+;;;; instruction in each comment; the displacement-only forms are checked by disassembling them with
+;;;; llvm-mc -disassemble -triple=i386 (LLVM assembles 'mov [4096], eax' as the moffs form A3, which the
+;;;; description doesn't read). Then every form of the model is emitted, decoded and emitted again from
+;;;; what the decoder read: the same encoding word takes the bytes both ways, with 32-bit mode's rules
+;;;; (no REX: 40H-4FH are INC and DEC; mod 00 r/m 101 a displacement alone).
+
+(in-package :isa.i386)
+
+(defvar *buf* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
+(defvar *checks* 0)
+(defvar *failed* 0)
+
+(defun bytes-of (end)
+  (let ((l nil))
+    (dotimes (i end) (push (aref *buf* i) l))
+    (nreverse l)))
+
+(defun check (what got want)
+  (setq *checks* (+ *checks* 1))
+  (unless (equal got want)
+    (setq *failed* (+ *failed* 1))
+    (format t "FAIL ~A: got ~{~2,'0X~^ ~}, want ~{~2,'0X~^ ~}~%" what got want)))
+
+(defmacro emits (what form reg rm imm &rest bytes)
+  `(check ,what (bytes-of (i386-emit *buf* 0 (i386-form-index ,form) ,reg ,rm ,imm)) ',bytes))
+
+(defmacro emits-mem (what form reg base index scale disp imm &rest bytes)
+  `(check ,what (bytes-of (i386-emit-mem *buf* 0 (i386-form-index ,form) ,reg ,base ,index ,scale ,disp ,imm))
+          ',bytes))
+
+(emits "add eax, ecx" add.r/m32.r32 1 0 0 #x01 #xC8)
+(emits "add dl, bh" add.r/m8.r8 7 2 0 #x00 #xFA)
+(emits "inc esi" inc.r32 0 6 0 #x46)
+(emits "dec edi" dec.r32 0 7 0 #x4F)
+(emits "add ebx, 127" add.r/m32.imm8 0 3 #x7F #x83 #xC3 #x7F)
+(emits "add ebx, 0x12345678" add.r/m32.imm32 0 3 #x12345678 #x81 #xC3 #x78 #x56 #x34 #x12)
+(emits "sub ax, cx" sub.r/m16.r16 1 0 0 #x66 #x29 #xC8)
+(emits "imul eax, ecx, 5" imul.r32.r/m32.imm8 0 1 5 #x6B #xC1 #x05)
+(emits "shl eax, cl" shl.r/m32.cl 0 0 0 #xD3 #xE0)
+(emits "bswap esp" bswap.r32 0 4 0 #x0F #xCC)
+(emits "mov edi, 0x11223344" mov.r32.imm32 0 7 #x11223344 #xBF #x44 #x33 #x22 #x11)
+(emits "cmove eax, ecx" cmove.r32.r/m32 0 1 0 #x0F #x44 #xC1)
+(emits "xadd ecx, edx" xadd.r/m32.r32 2 1 0 #x0F #xC1 #xD1)
+(emits "rdtsc" rdtsc 0 0 0 #x0F #x31)
+(emits "cpuid" cpuid 0 0 0 #x0F #xA2)
+(emits "push ebp" push.r32 0 5 0 #x55)
+(emits "pop ebx" pop.r32 0 3 0 #x5B)
+(emits "ud2" ud2 0 0 0 #x0F #x0B)
+(emits "movzx eax, ah" movzx.r32.r/m8 0 4 0 #x0F #xB6 #xC4)
+(emits-mem "cmpxchg8b qword ptr [esi]" cmpxchg8b.m64 0 6 8 1 0 0 #x0F #xC7 #x0E)
+(emits-mem "mov eax, dword ptr [ebx + 4*ecx + 16]" mov.r32.r/m32 0 3 1 4 16 0 #x8B #x44 #x8B #x10)
+(emits-mem "mov eax, dword ptr [esp]" mov.r32.r/m32 0 4 8 1 0 0 #x8B #x04 #x24)
+(emits-mem "mov eax, dword ptr [ebp]" mov.r32.r/m32 0 5 8 1 0 0 #x8B #x45 #x00)
+(emits-mem "lea ecx, [eax + 2*eax]" lea.r32.m 1 0 0 2 0 0 #x8D #x0C #x40)
+(emits-mem "mov byte ptr [ecx + 128], dl" mov.r/m8.r8 2 1 8 1 128 0 #x88 #x91 #x80 #x00 #x00 #x00)
+;; (llvm-mc -disassemble) 'mov dword ptr [4096], eax', 'mov eax, dword ptr [4*ecx + 4096]'
+(emits-mem "mov dword ptr [4096], eax" mov.r/m32.r32 0 8 8 1 4096 0 #x89 #x05 #x00 #x10 #x00 #x00)
+(emits-mem "mov eax, dword ptr [4*ecx + 4096]" mov.r32.r/m32 0 8 1 4 4096 0 #x8B #x04 #x8D #x00 #x10 #x00 #x00)
+#+(or)
+(emits "addps xmm1, xmm2" addps.xmm.xmm/m128 1 2 0 #x0F #x58 #xCA)
+
+;; every form of the model, register and memory, through the decoder and back
+(defvar *insn* (make-i386-insn))
+(defvar *round* 0)
+(defvar *round-failed* 0)
+
+(defun bytes-at (start end)
+  (let ((l nil))
+    (loop for i from start below end do (push (aref *buf* i) l))
+    (nreverse l)))
+
+(defun round-trip (f memp)
+  (let* ((e (x86f-enc f))
+         (i (x86f-index f))
+         (imm (ldb (byte 64 0) #x1122334455667788))
+         (end (if memp
+                  (i386-emit-mem *buf* 0 i 3 6 1 4 -100 imm)
+                  (i386-emit *buf* 0 i 3 2 imm)))
+         (want (bytes-of end)))
+    (declare (ignore e))
+    (setq *round* (+ *round* 1))
+    (let ((g (i386-decode *buf* 0 *insn*)))
+      (if (< g 0)
+          (progn (setq *round-failed* (+ *round-failed* 1))
+                 (format t "FAIL round trip ~(~A~)~:[~; (memory)~]: no form decodes ~{~2,'0X~^ ~}~%" (x86f-name f) memp want))
+          (let* ((again (if (= (i386i-mem *insn*) 1)
+                            (i386-emit-mem *buf* 16 g (i386i-reg *insn*) (i386i-base *insn*) (i386i-index *insn*)
+                                           (i386i-scale *insn*) (i386i-disp *insn*) (i386i-imm *insn*))
+                            (i386-emit *buf* 16 g (i386i-reg *insn*) (i386i-rm *insn*) (i386i-imm *insn*))))
+                 (got (bytes-at 16 again)))
+            (unless (and (equal got want) (= (i386i-len *insn*) end))
+              (setq *round-failed* (+ *round-failed* 1))
+              (format t "FAIL round trip ~(~A~)~:[~; (memory)~]: ~{~2,'0X~^ ~} decodes as ~(~A~), emits ~{~2,'0X~^ ~}~%"
+                      (x86f-name f) memp want (x86f-name (nth g (i386-form-list))) got)))))))
+
+(dolist (f (i386-form-list))
+  (when (i386-form-in-model-p f)
+    (let ((e (x86f-enc f)) (m (isa.x86:x86-mem-operand (x86f-operands f))))
+      ;; a register r/m (or none), unless the r/m is memory only; a memory r/m when it may be one
+      (unless (= (ldb (byte 1 42) e) 1) (round-trip f nil))
+      (when m (round-trip f t)))))
+
+(format t "~D of ~D checks against LLVM failed~%" *failed* *checks*)
+(format t "~D of ~D round trips failed~%" *round-failed* *round*)
+(format t "the model ~(~A~): ~D of ~D forms~%" (i386-model) (count-if #'i386-form-in-model-p (i386-form-list))
+        (length (i386-form-list)))

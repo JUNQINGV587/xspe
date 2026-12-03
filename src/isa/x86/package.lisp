@@ -12,12 +12,16 @@
     #:defx86 #:x86-form #:find-x86-form #:x86-form-list #:x86f-name #:x86f-opcode #:x86f-operands
     #:x86f-asm #:x86f-page #:x86f-opsize #:x86f-vlen #:x86f-cpuid #:x86f-undefined #:x86f-flags-unread
     #:x86f-unread #:x86f-float #:x86f-fn #:x86f-index #:x86f-enc #:x86f-body #:*x86-unread*
+    ;; the machinery's modes (defx86.lisp): IA-32's description (src/isa/i386) is the mode :i386
+    #:defx86-in #:x86-mode #:define-x86-mode #:x86-mode-sym #:x86-form-p #:x86-explicit-p #:x86-mem-operand
+    #:x86-enc-field #:x86f-absent #:register-x86-form #:x86-fn-name #:x86-mem-fn-name #:mxcsr #:fpx
     ;; the build CPU (hostcpu.lisp)
     #:defhostcpu #:x86-host-features #:x86-host-has-p #:x86-form-host-p
     ;; spellings (core candidates)
     #:x86-borrow-out #:x86-sub-overflow #:x86-even-parity #:x86-lane #:x86-vmap256 #:x86-raise
     ;; floating point under MXCSR (fp.lisp)
-    #:x86-fp #:x86-rc #:*x86-fp-forms*
+    #:x86-fp #:x86-rc #:*x86-fp-forms* #:x86-fp-fma #:x86-fp-min #:x86-fp-max #:x86-fp-cvt #:x86-fp-from-int
+    #:x86-fp-to-int #:x86-fp-cmp #:x86-fp-compare #:x86-fp-round #:x86-fp-rcp #:x86-fp-rsqrt #:x86-fp-end
     ;; the emitter and decoder
     #:x86-form-index #:x86-emit #:x86-emit-mem #:x86-decode #:x86-insn #:make-x86-insn
     #:x86i-form #:x86i-reg #:x86i-rm #:x86i-vvvv #:x86i-mem #:x86i-base #:x86i-index #:x86i-scale
