@@ -62,11 +62,13 @@
 (defconstant +gxm-reserve-failed+ #x805B000B)
 (defconstant +gxm-invalid-index-count+ #x805B000D)
 
-(defconstant +gxm-vp-handle+ #x80600000)       ; 4096 vertex programs, 16 bytes apart
-(defconstant +gxm-fp-handle+ #x80680000)       ; 32768 fragment programs
-(defconstant +gxm-target-handle+ #x80700000)   ; 16 render targets
-(defconstant +gxm-sync-handle+ #x80710000)
-(defconstant +gxm-patcher-handle+ #x80720000)
+;; The driver's handles: addresses in the kernel's data range that no area uses (the audio's areas end at +#x521000,
+;; the decoders' start at +#x600000), so that a handle is never an address the HLE writes.
+(defconstant +gxm-vp-handle+ (+ +kdata-base+ #x530000))       ; 4096 vertex programs, 16 bytes apart
+(defconstant +gxm-fp-handle+ (+ +kdata-base+ #x540000))       ; 32768 fragment programs
+(defconstant +gxm-target-handle+ (+ +kdata-base+ #x5C0000))   ; 16 render targets
+(defconstant +gxm-sync-handle+ (+ +kdata-base+ #x5C1000))
+(defconstant +gxm-patcher-handle+ (+ +kdata-base+ #x5C2000))
 (defconstant +gxm-vps+ 4096)
 (defconstant +gxm-fps+ 32768)
 (defconstant +gxm-targets+ 16)
