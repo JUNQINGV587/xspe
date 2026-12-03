@@ -1,0 +1,30 @@
+TRIANGLECMD :draw: 20 writes primitive.topology immediate.count coordinates.xy-fraction coordinates.offset-x
+FTRIANGLECMD :draw: 20 writes primitive.topology immediate.count coordinates.xy-fraction coordinates.offset-x
+FBZMODE :state: 14 writes depth.test depth.write depth.compare depth.kind
+ALPHAMODE :state: 11 writes alpha-test.enable alpha-test.compare alpha-test.reference blend.count
+FOGMODE :state: 5 writes fog.enable fog.source fog.add-zero fog.mult-zero
+FOGCOLOR :state: 3 writes fog.r fog.g fog.b
+ZACOLOR :state: 2 writes depth.constant depth-bias.constant
+CHROMAKEY :state: 3 writes chroma-key.r chroma-key.g chroma-key.b
+STIPPLE :state: 1 writes stipple.pattern
+CLIPLEFTRIGHT :state: 4 writes scissor.x scissor.width scissor.y scissor.height
+CLIPLOWYHIGHY :state: 4 writes scissor.x scissor.width scissor.y scissor.height
+FBZCOLORPATH :state: 13 writes stage.color-a stage.color-b stage.color-c stage.color-c-complement
+TEXTUREMODE :state: 25 writes texture.enable texture.kind texture.format texture.address
+TLOD :state: 25 writes texture.enable texture.kind texture.format texture.address
+TEXBASEADDR :state: 25 writes texture.enable texture.kind texture.format texture.address
+TDETAIL :state: 25 writes texture.enable texture.kind texture.format texture.address
+FASTFILLCMD :fill: 14 writes clear.aspects clear.attachment clear.r clear.g
+SWAPBUFFERCMD :swap: 7 writes flip.buffer flip.address flip.width flip.height
+NOPCMD :state: 0 writes
+(draw) -> (:OP DRAW :COMMAND TRIANGLECMD :COST 7007 :FIXES (:FIRST-INSTANCE 0 :VERTEX-OFFSET 0 :FIRST 0 :INSTANCES 1 :COUNT 3 :KIND 0))
+(draw :kind 0 :count 3) -> (:OP DRAW :COMMAND TRIANGLECMD :COST 7007 :FIXES (:FIRST-INSTANCE 0 :VERTEX-OFFSET 0 :FIRST 0 :INSTANCES 1 :COUNT 3 :KIND 0))
+(draw :kind 1) -> (:OP DRAW :REFUSED "no Voodoo instruction makes draw :kind 1: every one fixes another value (e.g. triangleCMD: direct draws of 3 vertices)")
+(draw :kind 0 :count 4) -> (:OP DRAW :REFUSED "no Voodoo instruction makes draw :kind 0 :count 4: every one fixes another value (e.g. triangleCMD: direct draws of 3 vertices)")
+(draw :instances 2) -> (:OP DRAW :REFUSED "no Voodoo instruction makes draw :instances 2: every one fixes another value (e.g. triangleCMD: direct draws of 3 vertices)")
+(clear :aspects 1) -> (:OP CLEAR :COMMAND FASTFILLCMD :COST 500 :FIXES (:STENCIL 0 :ATTACHMENT 0))
+(clear :aspects 3) -> (:OP CLEAR :COMMAND FASTFILLCMD :COST 500 :FIXES (:STENCIL 0 :ATTACHMENT 0))
+(flip) -> (:OP FLIP :COMMAND SWAPBUFFERCMD :COST 0 :FIXES (:FORMAT 81930))
+(upload) -> (:OP UPLOAD :COMMAND VD-TEX-WRITE :COST 1136 :NOTE "two 16-bit texels or four 8-bit ones a write ([SST1] 8)")
+a 10-pixel triangle: 17007 clocks; 1000 pixels: 1007007; a 640x480 fastfill: 153600500
+[exit 0]

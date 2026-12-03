@@ -26,6 +26,23 @@
   (defun vd-writes (register) (fourth (vd-sem register)))
   (defun vd-sem-fn (register) (intern (format nil "VD-SEM-~:@(~A~)" register) :isa.voodoo)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *vd-helpers* nil "((name . body) ...): the DEFVDFUNs, whose writes count as their callers'")
+  (defun vd-expand-helpers (body)
+    "BODY with each call of a DEFVDFUN replaced by that function's body (for the record only)"
+    (cond ((atom body) body)
+          ((and (symbolp (car body)) (assoc (car body) *vd-helpers*))
+           (cons 'progn (vd-expand-helpers (cdr (assoc (car body) *vd-helpers*)))))
+          ((eq (car body) 'vd-set-stage) (vd-expand-helpers (macroexpand-1 body)))
+          (t (cons (vd-expand-helpers (car body)) (vd-expand-helpers (cdr body)))))))
+
+(defmacro defvdfun (name params &body body)
+  "a DEFUN whose abstract-state writes count as those of the DEFVDs that call it"
+  `(progn
+     (eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *vd-helpers* (cons (cons ',name ',body) (remove ',name *vd-helpers* :key #'car))))
+     (defun ,name ,params ,@body)))
+
 (defmacro defvd (register &rest options-and-body)
   (let ((cost :state) (body options-and-body))
     (loop while (and (consp (car body)) (keywordp (caar body)))
@@ -33,7 +50,7 @@
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (setq *vd-sems* (append (remove ',register *vd-sems* :key #'car)
-                                 (list (list ',register ,cost ',body ',(gfx-collect-writes body))))))
+                                 (list (list ',register ,cost ',body ',(gfx-collect-writes (vd-expand-helpers body)))))))
        (defun ,(vd-sem-fn register) (vd v chip)
          (declare (type vd vd) (type u32 v) (type u8 chip) (ignorable chip))
          (let ((gfx (vd-gfx vd)))
@@ -93,7 +110,7 @@
   (let ((ax (aref (vd-vtx vd) 0)) (ay (aref (vd-vtx vd) 1)))
     (vd-s64 (+ (vd-p vd p 0) (ash (+ (vd-s64 (* (- x ax) (vd-p vd p 1))) (vd-s64 (* (- y ay) (vd-p vd p 2)))) -4)))))
 
-(defun vd-gfx-triangle (vd gfx)
+(defvdfun vd-gfx-triangle (vd gfx)
   (declare (type vd vd) (type gfx gfx))
   (setf (gs primitive topology) (gfx-code topology triangle-list) (gs immediate count) 3
         (gs coordinates xy-fraction) 4 (gs coordinates offset-x) 0 (gs coordinates offset-y) 0
@@ -106,15 +123,16 @@
               (gs immediate i color) (logior (c8 +vd-r+) (ash (c8 +vd-g+) 8) (ash (c8 +vd-b+) 16) (ash (c8 +vd-a+) 24))
               (gs immediate i s) (* (vd-plane-at vd +vd-s0+ x y) (/ 1.0 4294967296.0))
               (gs immediate i tt) (* (vd-plane-at vd +vd-t0+ x y) (/ 1.0 4294967296.0))
-              (gs immediate i q) (* (vd-plane-at vd +vd-w0+ x y) (/ 1.0 4294967296.0))))))
-  (gfx-draw gfx (gfx-code draw-kind direct) 3 1 0 0 0))
+              (gs immediate i q) (* (vd-plane-at vd +vd-w0+ x y) (/ 1.0 4294967296.0)))))))
 
 (defvd triangleCMD (:cost :draw)
   (vd-gfx-triangle vd gfx)
+  (gfx-draw gfx (gfx-code draw-kind direct) 3 1 0 0 0)
   (vd-triangle vd))
 
 (defvd ftriangleCMD (:cost :draw)
   (vd-gfx-triangle vd gfx)
+  (gfx-draw gfx (gfx-code draw-kind direct) 3 1 0 0 0)
   (vd-triangle vd))
 
 ;;; ---- the pixel pipeline's state --------------------------------------------------------------
@@ -188,7 +206,7 @@
   (vd-store "stipple")
   (setf (gs stipple pattern) v))
 
-(defun vd-clip-gfx (vd gfx)
+(defvdfun vd-clip-gfx (vd gfx)
   (declare (type vd vd) (type gfx gfx))
   (let ((lr (vd-r vd "clipLeftRight")) (ly (vd-r vd "clipLowYHighY")))
     (setf (gs scissor 0 x) (ldb (byte 10 16) lr) (gs scissor 0 width) (max 0 (- (ldb (byte 10 0) lr) (ldb (byte 10 16) lr)))
@@ -231,7 +249,7 @@
              (gs stage ,i alpha-d) (add (ldb (byte 2 6) ,ca) ,alocal ,alocal)
              (gs stage ,i alpha-invert) (ldb (byte 1 8) ,ca)))))
 
-(defun vd-stages-gfx (vd gfx)
+(defvdfun vd-stages-gfx (vd gfx)
   "the stages of the abstract state from fbzColorPath and the TMUs' textureMode: TMU1's, TMU0's
    (when texturing), then the colour path's"
   (declare (type vd vd) (type gfx gfx))
@@ -260,7 +278,7 @@
 
 ;;; ---- the TMUs ([SST1] 5.50 - 5.53) ----------------------------------------------------------
 
-(defun vd-texture-gfx (vd gfx tmu)
+(defvdfun vd-texture-gfx (vd gfx tmu)
   "texture unit TMU of the abstract state from its registers"
   (declare (type vd vd) (type gfx gfx) (type u8 tmu))
   (let* ((tm (vd-t vd tmu "textureMode")) (tl (vd-t vd tmu "tLOD"))

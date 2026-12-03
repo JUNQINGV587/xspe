@@ -21,4 +21,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/format.lisp
     ${CMAKE_CURRENT_LIST_DIR}/combine.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/sem.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/plan.lisp)
