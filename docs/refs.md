@@ -327,6 +327,17 @@ they belong to.
 - **[ARMARM]** Arm. *Arm Architecture Reference Manual for A-profile
   architecture*, DDI 0487 K.a: TPIDRURO (CP15 c13, c0, 3), the user
   read-only thread ID register the Vita's kernel points at a thread's TLS.
+- **[FFMPEG]** FFmpeg 9.0.2 (the release cpmfile.json pins, its hash
+  there), LGPL-2.1-or-later, `libavcodec/atrac9tab.h`: ATRAC9's sample
+  rates by index (`at9_tab_samplerates`), samples a frame
+  (`at9_tab_sri_frame_log2`) and channel layouts (`at9_block_layout`),
+  which src/sys/vita/hle/audiodec.lisp reads from a configuration word;
+  `libavcodec/atrac9dec.c`: the extradata it takes (12 bytes, the
+  configuration at 4) and the block size.
+- **[C99]** ISO/IEC 9899:1999, *Programming languages - C*, 7.19.6.1 (the
+  fprintf conversions f F e E g G a A, their flags, width and precision),
+  which src/sys/vita/hle/clib.lisp's formatted output follows; checked
+  against the host's libc on 13 formats (tests/sys/vita/sys.s).
 
 ### The PS Vita's GPU shaders (src/isa/usse, src/isel/ussespv*.lisp)
 
