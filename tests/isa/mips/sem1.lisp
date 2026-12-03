@@ -22,7 +22,8 @@
 
 (defun has (m name) (member name (isa-insn-list (mips-model-isa m)) :key #'insn-name))
 
-(dolist (m (mips-models))
+;; (the RSP, model rsp, has its own tests: rsp.lisp, rspprog.lisp)
+(dolist (m (remove :rsp (mips-models)))
   (let* ((cpu (make-mips)) (x64 (= (mips-model-prop :xlen m) 64))
          (delay (member :load-delay (mips-model-features m))))
     (flet ((r (n) (aref (mips-gpr cpu) n))

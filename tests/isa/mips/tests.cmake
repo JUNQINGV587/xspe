@@ -88,3 +88,39 @@ xspe_eval_test(mips_vu0 ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/vu0.lisp)
 # an R5900 program (MIPS III, MMI, FPU, VU0) evaluated and lowered to C
 xspe_eval_test(mips_eeprog ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/eeprog.lisp ${mips_t}/run.lisp)
 xspe_lower_test(mips_ee ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/eeprog.lisp)
+
+# The N64's RSP (model rsp): its own build of the description with only
+# that model (XSPE_MIPS_RSP), whatever XSPE_MIPS_MODELS holds; the
+# encodings, the scalar unit's own instructions, DMEM and IMEM, the vector
+# unit on values from [AETHER64]'s formulas, and a program run to BREAK
+# (rsp.lisp), evaluated; the program also lowered to C (rspprog.lisp).
+set(xspe_lisp_saved ${XSPE_LISP})
+set(xspe_mips_models_saved ${XSPE_MIPS_MODELS})
+set(XSPE_LISP)
+set(XSPE_MIPS_MODELS rsp)
+include(${PROJECT_SOURCE_DIR}/src/isa/mips/files.cmake)
+set(XSPE_MIPS_RSP ${XSPE_LISP})
+set(XSPE_MIPS_MODELS ${xspe_mips_models_saved})
+set(XSPE_LISP ${xspe_lisp_saved})
+xspe_eval_test(mips_rsp ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rsp.lisp)
+xspe_eval_test(mips_rspprog ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rspprog.lisp ${mips_t}/run.lisp)
+xspe_lower_test(mips_rspprog ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rspprog.lisp)
+
+# The vector unit against the C it was translated from: [AETHER64]'s
+# src/rsp/rsp_vu.c, which rspdiff.c builds on the host from
+# XSPE_AETHER64_DIR into random cases (every instruction of COP2, LWC2 and
+# SWC2 on random states); rspdiff.lisp runs them through the description,
+# evaluated and lowered. Not added when the directory has no rsp_vu.c.
+set(XSPE_AETHER64_DIR $ENV{HOME}/aether64 CACHE PATH
+    "an Aether64 checkout (src/rsp/rsp_vu.c), the reference of the test mips_rspdiff")
+if(EXISTS ${XSPE_AETHER64_DIR}/src/rsp/rsp_vu.c)
+    set(cases ${CMAKE_CURRENT_BINARY_DIR}/mips/rspcases.lisp)
+    add_test(NAME mips_rspdiff_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${XSPE_AETHER64_DIR}/src/rsp
+            "-DCFLAGS=-std=c23;-I${XSPE_AETHER64_DIR}/include" -DSRCS=${mips_t}/rspdiff.c
+            "-DARGS=2000;1" -DOUT=${cases} -P ${mips_t}/refcases.cmake)
+    set_tests_properties(mips_rspdiff_cases PROPERTIES FIXTURES_SETUP mips_rspcases)
+    xspe_eval_test(mips_rspdiff ${XSPE_CORE} ${XSPE_MIPS_RSP} ${cases} ${mips_t}/rspdiff.lisp ${mips_t}/run.lisp)
+    xspe_lower_test(mips_rspdiff ${XSPE_CORE} ${XSPE_MIPS_RSP} ${cases} ${mips_t}/rspdiff.lisp)
+    set_tests_properties(mips_rspdiff lower_mips_rspdiff PROPERTIES FIXTURES_REQUIRED mips_rspcases)
+endif()

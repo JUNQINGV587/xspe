@@ -30,7 +30,8 @@
     (jalr 9 10 #x01404809) (syscall #x12345 #x0048d14c) (break 7 0 #x0007000d)
     (mfc0 2 12 #x40026000) (mtc0 3 13 #x40836800) (rfe #x42000010)))
 
-(dolist (m (mips-models))
+;; (the RSP, model rsp, has its own tests: rsp.lisp, rspprog.lisp)
+(dolist (m (remove :rsp (mips-models)))
   (let ((isa (mips-model-isa m)) (decode (intern (format nil "~A-DECODE" m) :isa.mips))
         (n 0) (skipped nil))
     (dolist (x *llvm-words1*)

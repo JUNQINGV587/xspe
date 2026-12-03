@@ -1,0 +1,113 @@
+;;;; rspdiff.lisp - the RSP's vector unit (rspvu.lisp) against the C it was translated from, on random cases.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The cases rspdiff.c generated from [AETHER64]'s rsp_vu.c (loaded before
+;;;; this file as rspcases.lisp) run through rsp-execute, every word of the
+;;;; state compared, and a store's DMEM: the 64 bytes of its window, and
+;;;; every byte outside it still the pattern (mips_rspdiff: ctil --eval with
+;;;; run.lisp calling main; lower_mips_rspdiff: the same as C). Prints the
+;;;; cases per kind (computational, moves, LWC2 and SWC2 by op) and the
+;;;; differences, if any.
+
+(in-package :isa.mips)
+
+(defvar *dcpu* (make-mips))
+(declaim (type mips *dcpu*))
+(defvar *dseen* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 32) (4)) *dseen*))
+
+;; DMEM's pattern, rspdiff.c PATTERN
+(defmacro rsp-pattern (i) `(wrap 8 (+ (* ,i 151) 7)))
+
+(defun rsp-state-word (cpu k)
+  "word K (0-100) of the state as rspdiff.c writes it"
+  (declare (type mips cpu) (type (unsigned-byte 8) k))
+  (cond ((< k 7) (aref (mips-gpr cpu) (+ k 1)))
+        ((< k 71) (lane-be 16 (aref (mips-rspvr cpu) (floor (- k 7) 8)) (mod (- k 7) 8)))
+        ((< k 95) (bit-field (aref (mips-rspacc cpu) (floor (- k 71) 3)) (* 16 (- 2 (mod (- k 71) 3))) 16))
+        ((= k 95) (mips-rspvco cpu))
+        ((= k 96) (mips-rspvcc cpu))
+        ((= k 97) (mips-rspvce cpu))
+        ((= k 98) (mips-rspdivin cpu))
+        ((= k 99) (mips-rspdivout cpu))
+        (t (mips-rspdph cpu))))
+
+(defun rsp-state-set (cpu k v)
+  "set word K (0-100) of the state to V"
+  (declare (type mips cpu) (type (unsigned-byte 8) k) (type (unsigned-byte 32) v))
+  (cond ((< k 7) (setf (aref (mips-gpr cpu) (+ k 1)) v))
+        ((< k 71)
+         (let ((r (floor (- k 7) 8)))
+           (setf (aref (mips-rspvr cpu) r) (set-lane-be 16 (aref (mips-rspvr cpu) r) (mod (- k 7) 8) v))))
+        ((< k 95)
+         (let ((n (floor (- k 71) 3)))
+           (setf (aref (mips-rspacc cpu) n)
+                 (dpb v (byte 16 (* 16 (- 2 (mod (- k 71) 3)))) (aref (mips-rspacc cpu) n)))))
+        ((= k 95) (setf (mips-rspvco cpu) (wrap 16 v)))
+        ((= k 96) (setf (mips-rspvcc cpu) (wrap 16 v)))
+        ((= k 97) (setf (mips-rspvce cpu) (wrap 8 v)))
+        ((= k 98) (setf (mips-rspdivin cpu) (wrap 16 v)))
+        ((= k 99) (setf (mips-rspdivout cpu) (wrap 16 v)))
+        (t (setf (mips-rspdph cpu) (wrap 8 v))))
+  nil)
+
+(defun rsp-diff-show (c word what got want)
+  (declare (type (unsigned-byte 32) c word what got want))
+  (host-write-string "case ")
+  (host-write-dec c)
+  (host-write-string " word ")
+  (host-write-hex word 8)
+  (host-write-string " state word ")
+  (host-write-dec what)
+  (host-write-string ": ")
+  (host-write-hex got 8)
+  (host-write-string ", the reference ")
+  (host-write-hex want 8)
+  (host-newline))
+
+(define-entry main "main" ()
+  (let ((cpu *dcpu*) (bad 0) (shown 0))
+    (dotimes (i 4096) (mem-write 8 (+ +rsp-dmem+ i) (rsp-pattern i)))
+    (dotimes (c +rsp-ncases+)
+      (let* ((base (* c 268)) (word (aref *rsp-cases* base)) (op (ash word -26)) (diff 0))
+        (setf (aref (mips-gpr cpu) 0) 0)
+        (dotimes (k 101) (rsp-state-set cpu k (aref *rsp-cases* (+ base 1 k))))
+        (rsp-set-pc cpu 0)
+        (rsp-execute cpu word)
+        (let ((kind (cond ((= op #x32) 2) ((= op #x3A) 3) ((= (bit-at word 25) 1) 0) (t 1))))
+          (setf (aref *dseen* kind) (+ (aref *dseen* kind) 1)))
+        (dotimes (k 101)
+          (let ((got (rsp-state-word cpu k)) (want (aref *rsp-cases* (+ base 102 k))))
+            (unless (= got want)
+              (setq diff 1)
+              (when (< shown 20)
+                (setq shown (+ shown 1))
+                (rsp-diff-show c word k got want)))))
+        (unless (= (aref *rsp-cases* (+ base 203)) #xFFFF)
+          (let ((from (aref *rsp-cases* (+ base 203))))
+            (dotimes (i 4096)
+              (let* ((at (wrap 12 (- i from))) (got (mem-read 8 (+ +rsp-dmem+ i)))
+                     (want (if (< at 64) (aref *rsp-cases* (+ base 204 at)) (rsp-pattern i))))
+                (unless (= got want)
+                  (setq diff 1)
+                  (when (< shown 20)
+                    (setq shown (+ shown 1))
+                    (rsp-diff-show c word (+ 1000 i) got want)))
+                (mem-write 8 (+ +rsp-dmem+ i) (rsp-pattern i))))))
+        (setq bad (+ bad diff))))
+    (host-write-string "cases: computational ")
+    (host-write-dec (aref *dseen* 0))
+    (host-write-string ", moves ")
+    (host-write-dec (aref *dseen* 1))
+    (host-write-string ", loads ")
+    (host-write-dec (aref *dseen* 2))
+    (host-write-string ", stores ")
+    (host-write-dec (aref *dseen* 3))
+    (host-newline)
+    (host-write-dec +rsp-ncases+)
+    (host-write-string " cases, ")
+    (host-write-dec bad)
+    (host-write-string " differ")
+    (host-newline)))
+
+#-ctil (main)

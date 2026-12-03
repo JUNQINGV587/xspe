@@ -11,7 +11,7 @@
 (defconstant +end+ (+ #x10000 (* 4 22)))
 (defparameter *prog*
   (coerce (mips-assemble
-           (first (mips-models))
+           (first (remove :rsp (mips-models)))
            '((addiu 8 0 10) (addiu 9 0 0)
              top (addu 9 9 8) (addiu 8 8 -1) (bne 8 0 top) (sll 0 0 0)    ; r9 = 55, a nop in the slot
              (lui 10 2) (sw 9 8 10) (lw 11 8 10) (addu 12 11 0)          ; r12: r11 before or after the load
@@ -34,7 +34,7 @@
 
 (defmacro define-cpus ()
   `(progn
-     ,@(loop for m in (mips-models)
+     ,@(loop for m in (remove :rsp (mips-models))   ; the RSP: rspprog.lisp
              for v = (intern (format nil "*CPU-~A*" m) :isa.mips)
              collect `(defvar ,v (make-mips))
              collect `(declaim (type mips ,v)))))
@@ -42,7 +42,7 @@
 
 (defmacro run-models ()
   `(progn
-     ,@(loop for m in (mips-models)
+     ,@(loop for m in (remove :rsp (mips-models))
              collect `(let ((cpu ,(intern (format nil "*CPU-~A*" m) :isa.mips)))
                         (dotimes (i (length *prog*))
                           (mips-store 32 (+ +org+ (* 4 i)) (aref *prog* i)))

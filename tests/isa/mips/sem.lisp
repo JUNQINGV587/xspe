@@ -18,7 +18,8 @@
   (format t "~(~6A~) ~28A ~16,'0X~:[  WRONG, want ~16,'0X~;~]~%" m what got (= got expected) expected)
   (unless (= got expected) (incf *fails*)))
 
-(dolist (m (mips-models))
+;; (the RSP, model rsp, has its own tests: rsp.lisp, rspprog.lisp)
+(dolist (m (remove :rsp (mips-models)))
   (let* ((cpu (make-mips)) (x64 (= (mips-model-prop :xlen m) 64)))
     (flet ((r (n) (aref (mips-gpr cpu) n))
            (setr (n v) (setf (aref (mips-gpr cpu) n) v))
