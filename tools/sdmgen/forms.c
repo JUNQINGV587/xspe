@@ -392,8 +392,11 @@ static void forms_of(const Page* p, Forms* out) {
                 w->c[2][sp - row->c[2]] = 0;
             }
         }
-        /* BSWAP r32's 'Valid*' (a footnote's mark), CMOVG r64's 'V/N.E.' (erratum E-7) */
-        if (strcmp(row->c[3], "Valid") && strcmp(row->c[3], "Valid*") && strcmp(row->c[3], "V/N.E.")) continue;
+        /* BSWAP r32's 'Valid*' (a footnote's mark), CMOVG r64's 'V/N.E.' (erratum E-7); in 32-bit mode the
+           'Compat/Leg Mode' column (protected mode, Vol. 2A, 3.1.1.1) */
+        if (sd_mode == 64 && strcmp(row->c[3], "Valid") && strcmp(row->c[3], "Valid*") && strcmp(row->c[3], "V/N.E."))
+            continue;
+        if (sd_mode == 32 && strcmp(row->c[4], "Valid") && strcmp(row->c[4], "Valid*")) continue;
         if (strlen(row->c[1]) >= sizeof ins) {
             skip(out, p, row, "an instruction column too long");
             continue;
@@ -435,6 +438,9 @@ static void forms_of(const Page* p, Forms* out) {
             continue;
         }
         why = parse_opcode(&f, row->c[0]);
+        /* 32-bit mode has no REX prefix (Vol. 2A, 2.2.1); its VEX forms (AVX) no model of i386 has */
+        if (!why && sd_mode == 32 && f.rex_w) why = "REX.W: 64-bit mode only";
+        if (!why && sd_mode == 32 && f.vex) why = "VEX (AVX): no i386 model has it";
         if (why) {
             skip(out, p, row, why);
             continue;
@@ -544,7 +550,7 @@ static void forms_of(const Page* p, Forms* out) {
         }
         /* in 64-bit mode near branches and the instructions that reference RSP implicitly have a 64-bit operand size
            by default (Vol. 1, 3.6.1, "Operand Size and Address Size in 64-Bit Mode"): their 32-bit rows are 64 */
-        if (f.opsize == 32 && !f.vlen &&
+        if (sd_mode == 64 && f.opsize == 32 && !f.vlen &&
             (!strcmp(f.mnem, "CALL") || !strcmp(f.mnem, "JMP") || !strcmp(f.mnem, "RET") || !strcmp(f.mnem, "PUSH") ||
              !strcmp(f.mnem, "POP") || !strcmp(f.mnem, "LEAVE") || !strcmp(f.mnem, "ENTER") ||
              !strcmp(f.mnem, "PUSHFQ") || !strcmp(f.mnem, "POPFQ") ||

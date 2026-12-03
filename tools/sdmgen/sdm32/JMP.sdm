@@ -1,0 +1,20 @@
+# JMP—Jump -- override
+# 32-bit mode (sdmgen --mode 32), erratum L-20 as in tools/sdmgen/sdm/JMP.sdm: the near jump of a 32-bit operand
+# size as the page writes it ('tempEIP := EIP + DEST', 'tempEIP := DEST'), the code segment limit check (a flat
+# segment's limit is 4 GiB, Vol. 3A, 3.2.1) and CET's tracker (off) left out. The 16-bit jumps stay unread.
+@operation
+IF near jump
+    IF OperandSize = 32
+          THEN
+              IF near relative jump
+               THEN
+                   tempEIP := EIP + DEST; (* EIP is instruction following JMP instruction*)
+               ELSE (* Near absolute jump *)
+                   tempEIP := DEST;
+              FI;
+              EIP := tempEIP;
+    FI;
+FI;
+IF OperandSize = 16
+    THEN The 16-bit operand size is not read;
+FI;

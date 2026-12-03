@@ -1,0 +1,22 @@
+# RET—Return from Procedure -- override
+# 32-bit mode (sdmgen --mode 32), erratum L-22 as in tools/sdmgen/sdm/RET.sdm: the near return of a 32-bit operand
+# size as the page writes it, with its immediate, the shadow stack (CET: off) and the stack-limit checks a flat
+# segment never fails left out; the far returns (CB, CA) stay unread.
+@operation
+IF instruction = near return
+     THEN;
+         IF OperandSize = 32
+              THEN
+                   EIP := Pop();
+         FI;
+        IF instruction has immediate operand
+              THEN (* Release parameters from stack *)
+                   IF StackAddressSize = 32
+                        THEN
+                             ESP := ESP + SRC;
+                   FI;
+        FI;
+FI;
+IF instruction = far return
+     THEN #GP(0);
+FI;

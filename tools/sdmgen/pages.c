@@ -719,9 +719,9 @@ int sd_pages(const char* text_path, const char* const* override_paths, int overr
         } else
             key = dup_s(name);
         seen[nseen++] = key;
+        /* the last override of the page replaces the others (sdm32's after sdm's, sdmgen --mode 32) */
         for (j = 0; j < (size_t)override_count; ++j)
-            if (!strcmp(ovs[j].name, key)) ov = &ovs[j];
-        if (ov) ov->used = 1;
+            if (!strcmp(ovs[j].name, key)) ov = &ovs[j], ov->used = 1;
         buf_str(&o, "# ");
         buf_str(&o, title);
         buf_str(&o, " -- Intel SDM 325383-");

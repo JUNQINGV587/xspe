@@ -238,6 +238,8 @@ static Local* new_local(Cx* c, const char* name) {
             if (!strcmp(l->lisp, k_reserved[i])) clash = 1;
         for (i = 0; i < 16; ++i)
             if (ieq(l->lisp, k_gpr64[i])) clash = 1;
+        for (i = 0; i < 8 && sd_mode == 32; ++i)
+            if (ieq(l->lisp, k_gpr32[i])) clash = 1;
         for (i = 0; i < c->nloc - 1; ++i)
             if (!strcmp(c->loc[i].lisp, l->lisp)) clash = 1;
         if (clash) {
@@ -310,8 +312,8 @@ static int string_form(Cx* c) {
 static const char* string_operand(Cx* c, const char* n) {
     int scas = !strncmp(c->f->mnem, "SCAS", 4);
     if (!string_form(c)) return NULL;
-    if (ieq(n, "DEST") || ieq(n, "SRC2") || (scas && ieq(n, "SRC"))) return "rdi";
-    if (ieq(n, "SRC") || ieq(n, "SRC1")) return "rsi";
+    if (ieq(n, "DEST") || ieq(n, "SRC2") || (scas && ieq(n, "SRC"))) return sd_mode == 64 ? "rdi" : "edi";
+    if (ieq(n, "SRC") || ieq(n, "SRC1")) return sd_mode == 64 ? "rsi" : "esi";
     return NULL;
 }
 
@@ -334,7 +336,8 @@ static int element_of(const char* n, char* base, size_t cap) {
 
 static int gpr_of(const char* n, int* w, int* lo) {
     int k;
-    for (k = 0; k < 16; ++k)
+    /* 32-bit mode has eight 32-bit registers: RAX..R15 name none (Vol. 1, 3.4.1) */
+    for (k = 0; k < 16 && sd_mode == 64; ++k)
         if (!strcmp(n, k_gpr64[k])) return *w = 64, *lo = 0, k;
     for (k = 0; k < 8; ++k) {
         if (!strcmp(n, k_gpr32[k])) return *w = 32, *lo = 0, k;
@@ -347,7 +350,7 @@ static int gpr_of(const char* n, int* w, int* lo) {
     return -1;
 }
 static char* gpr_lisp(int k) {
-    char* s = fmt("%s", k_gpr64[k]);
+    char* s = fmt("%s", sd_mode == 64 ? k_gpr64[k] : k_gpr32[k]);
     char* p;
     for (p = s; *p; ++p)
         if (*p >= 'A' && *p <= 'Z') *p = (char)(*p - 'A' + 'a');
@@ -425,7 +428,7 @@ static V read_name(Cx* c, const char* n) {
     k = gpr_of(n, &w, &lo);
     if (k >= 0) {
         char* r = gpr_lisp(k);
-        if (w == 64) return vbits(64, r);
+        if (w == sd_mode) return vbits(w, r);
         if (lo) return vbits(w, fmt("(bit-field %s %d %d)", r, lo, w));
         return vbits(w, fmt("(wrap %d %s)", w, r));
     }
@@ -434,7 +437,9 @@ static V read_name(Cx* c, const char* n) {
     /* the instruction pointer: in 64-bit mode RIP, which during an instruction holds the next instruction's address
        (Vol. 1, 3.5.1; JMP's 'RIP is instruction following JMP instruction'); EIP its low half, which the 64-bit paths
        don't use apart. defx86 binds rip to the next instruction's address and makes a write of it the branch */
-    if (!strcmp(n, "RIP") || !strcmp(n, "EIP")) return vbits(64, "rip");
+    if (sd_mode == 64 && (!strcmp(n, "RIP") || !strcmp(n, "EIP"))) return vbits(64, "rip");
+    /* 32-bit mode: EIP, the next instruction's address while an instruction runs (Vol. 1, 3.5) */
+    if (sd_mode == 32 && !strcmp(n, "EIP")) return vbits(32, "eip");
     /* the guest's mode: 64-bit mode (IA-32e, which is protected mode: PE = 1, VM = 0, Vol. 3A, 9.8.5), user code
        (CPL = 3) */
     if (!strcmp(n, "PE") || !strcmp(n, "CR0.PE")) return vconst(1);
@@ -450,9 +455,11 @@ static V read_name(Cx* c, const char* n) {
     if (!strcmp(n, "MXCSR")) return vbits(32, "mxcsr");
     if (fpu_pointer(n)) return vconst(0);
     /* the direction flag, RFLAGS bit 10 (Vol. 1, 3.4.3.2): a field of rflags of its own, not a status flag */
-    if (!strcmp(n, "DF") || !strcmp(n, "EFLAGS.DF") || !strcmp(n, "RFLAGS.DF")) return vbits(1, "(reg-field rflags df)");
+    if (!strcmp(n, "DF") || !strcmp(n, "EFLAGS.DF") || !strcmp(n, "RFLAGS.DF"))
+        return vbits(1, sd_mode == 64 ? "(reg-field rflags df)" : "(reg-field eflags df)");
     /* PUSHF's RFLAGS: the register (the status flags and DF the model keeps, bit 1 set) */
-    if (!strcmp(n, "RFLAGS") || !strcmp(n, "EFLAGS")) return vbits(64, "(reg rflags)");
+    if (sd_mode == 64 && (!strcmp(n, "RFLAGS") || !strcmp(n, "EFLAGS"))) return vbits(64, "(reg rflags)");
+    if (sd_mode == 32 && !strcmp(n, "EFLAGS")) return vbits(32, "(reg eflags)");
     if (!strcmp(n, "IOPL")) return vconst(0); /* a user process's (Vol. 3A, 2.3) */
     if (!strcmp(n, "VM")) return vconst(0);
     if (!strcmp(n, "CPL")) return vconst(3);
@@ -460,9 +467,12 @@ static V read_name(Cx* c, const char* n) {
         if (!c->f->opsize) unreadable(c, "an operand size of a vector form");
         return vconst(c->f->opsize);
     }
-    if (!strcmp(n, "AddressSize") || !strcmp(n, "StackAddrSize") || !strcmp(n, "StackAddressSize")) return vconst(64);
+    /* the address and stack sizes: 64 in 64-bit mode; a flat 32-bit program's code and stack segments are 32-bit
+       (Vol. 1, 3.6; the D flag and the B flag set, Vol. 3A, 3.4.5) */
+    if (!strcmp(n, "AddressSize") || !strcmp(n, "StackAddrSize") || !strcmp(n, "StackAddressSize")) return vconst(sd_mode);
     if (!strcmp(n, "NumberOfOperands")) return vconst(c->f->nops);
-    if (!strcmp(n, "CS.L") || !strcmp(n, "IA32_EFER.LMA")) return vconst(1);
+    if (!strcmp(n, "CS.L") || !strcmp(n, "IA32_EFER.LMA")) return vconst(sd_mode == 64);
+    if (sd_mode == 32 && (!strcmp(n, "CS.D") || !strcmp(n, "SS.B"))) return vconst(1);
     if (!strcmp(n, "REX.W")) return vconst(c->f->rex_w);
     if (!strcmp(n, "VEX.W")) return vconst(c->f->vex_w);
     if (!strcmp(n, "VEX.W1")) return vconst(c->f->vex && c->f->vex_w);
@@ -733,7 +743,7 @@ static V call(Cx* c, const char* fn, unsigned args) {
         /* LEA's: the address of its memory operand, which defx86's memory form binds as <operand>-ea */
         k = operand_of(c, c->code->nodes[args].text);
         if (k < 0 || c->f->op[k].cls != CL_MEM) return unreadable(c, "an EffectiveAddress of no memory operand"), vnone();
-        return vbits(64, fmt("%s-ea", c->f->op[k].name));
+        return vbits(sd_mode, fmt("%s-ea", c->f->op[k].name));
     }
     if (!strcmp(fn, "Pop") && !args) {
         /* RET's 'RIP := Pop()': the quadword at RSP, RSP after it (64-bit mode: 8 bytes, Vol. 1, 6.2.5) */
@@ -741,6 +751,14 @@ static V call(Cx* c, const char* fn, unsigned args) {
         if (!c->out) return unreadable(c, "a Pop it can't place"), vnone();
         t = new_local(c, "popped");
         if (!t) return vnone();
+        if (sd_mode == 32) {
+            /* 32-bit mode: the operand size's bytes at ESP (Vol. 1, 6.2.5; a 32-bit stack) */
+            int w = c->f->opsize ? c->f->opsize : 32;
+            t->declared = 1, t->k = K_BITS, t->w = w;
+            emit(c->out, c->ind, fmt("(setq %s (mem %d esp))", t->lisp, w));
+            emit(c->out, c->ind, fmt("(setq esp (wrap 32 (+ esp %d)))", w / 8));
+            return vbits(w, t->lisp);
+        }
         t->declared = 1, t->k = K_BITS, t->w = 64;
         emit(c->out, c->ind, fmt("(setq %s (mem 64 rsp))", t->lisp));
         emit(c->out, c->ind, "(setq rsp (wrap 64 (+ rsp 8)))");
@@ -1003,7 +1021,7 @@ static V prose_atom(Cx* c, const char* t0) {
     while (n && (buf[n - 1] == ' ' || buf[n - 1] == ')')) buf[--n] = 0;
     if (ihas(buf, "64 - bit mode") || ihas(buf, "64-bit mode") || ihas(buf, "ia - 32e mode") || ihas(buf, "ia-32e mode") ||
         ihas(buf, "64 - Bit Mode"))
-        return vconst(1);
+        return vconst(sd_mode == 64);
     if (c->fp && (strstr(buf, " OP3 ") || strstr(buf, " OP5 "))) {
         /* CMPSD's 'DEST[63:0] OP3 SRC[63:0]': the predicate the page's CASE gives OP3 (imm8[2:0]) or OP5
            (imm8[4:0]), x86-fp-cmp */
@@ -1314,7 +1332,7 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
             if (k >= 0) {
                 char* r = gpr_lisp(k);
                 st->var[0] = r, st->n = 1, st->w = w;
-                if (w == 64) st->val[0] = as_bits(v, 64), st->readback = r;
+                if (w == sd_mode) st->val[0] = as_bits(v, w), st->readback = r;
                 else if (w == 32) st->val[0] = as_bits(v, 32), st->readback = fmt("(wrap 32 %s)", r);
                 else {
                     st->val[0] = fmt("(dpb %s (byte %d %d) %s)", as_int(v), w, lo, r);
@@ -1322,8 +1340,12 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
                 }
                 return 1;
             }
-            if (!strcmp(n->text, "RIP") || !strcmp(n->text, "EIP")) {
+            if (sd_mode == 64 && (!strcmp(n->text, "RIP") || !strcmp(n->text, "EIP"))) {
                 st->var[0] = "rip", st->val[0] = as_bits(v, 64), st->n = 1, st->w = 0;
+                return 1;
+            }
+            if (sd_mode == 32 && !strcmp(n->text, "EIP")) {
+                st->var[0] = "eip", st->val[0] = as_bits(v, 32), st->n = 1, st->w = 0;
                 return 1;
             }
             if (!strcmp(n->text, "MXCSR")) {
@@ -1570,11 +1592,11 @@ static void assign(Cx* c, Buf* out, int ind, unsigned s) {
     if (t->kind == X_NAME && (!strcmp(t->text, "RFLAGS") || !strcmp(t->text, "EFLAGS"))) {
         /* POPF's 'RFLAGS := Pop()' at CPL 3: the bits it may write that the model keeps, the status flags and DF
            (bits 0 2 4 6 7 10 11), bit 1 set */
-        emit(out, ind, fmt("(set-reg rflags (logior 2 (logand %s #xCD5)))", as_int(v)));
+        emit(out, ind, fmt("(set-reg %s (logior 2 (logand %s #xCD5)))", sd_mode == 64 ? "rflags" : "eflags", as_int(v)));
         return;
     }
     if (t->kind == X_NAME && (!strcmp(t->text, "DF") || !strcmp(t->text, "EFLAGS.DF") || !strcmp(t->text, "RFLAGS.DF"))) {
-        emit(out, ind, fmt("(set-reg-field rflags df %s)", as_bits(v, 1)));
+        emit(out, ind, fmt("(set-reg-field %s df %s)", sd_mode == 64 ? "rflags" : "eflags", as_bits(v, 1)));
         return;
     }
     if (t->kind == X_INDEX && c->code->nodes[t->a].kind == X_NAME && !strcmp(c->code->nodes[t->a].text, "Memory")) {
@@ -2131,8 +2153,14 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             /* CALL's 'Push(RIP)': RSP less 8, the quadword there (64-bit mode, Vol. 1, 6.2.5); PUSHF's
                'push (EFLAGS)' of its operand size */
             V v = eval(c, d->a);
-            int w = tx[0] == 'P' ? 64 : c->f->opsize ? c->f->opsize : 64;
+            int w = tx[0] == 'P' && sd_mode == 64 ? 64 : c->f->opsize ? c->f->opsize : sd_mode;
             if (v.k == K_NONE) return;
+            if (sd_mode == 32) {
+                /* 32-bit mode: ESP less the operand size's bytes (Vol. 1, 6.2.5) */
+                emit(out, ind, fmt("(setq esp (wrap 32 (- esp %d)))", w / 8));
+                emit(out, ind, fmt("(set-mem %d esp %s)", w, as_bits(v, w)));
+                return;
+            }
             emit(out, ind, fmt("(setq rsp (wrap 64 (- rsp %d)))", w / 8));
             emit(out, ind, fmt("(set-mem %d rsp %s)", w, as_bits(v, w)));
             return;

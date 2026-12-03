@@ -1,0 +1,34 @@
+# CMPS/CMPSB/CMPSW/CMPSD/CMPSQ—Compare String Operands -- override
+# 32-bit mode (sdmgen --mode 32): the override of tools/sdmgen/sdm (erratum L-25) for the non-64-bit modes'
+# part, at a 32-bit address size (ESI, EDI: Vol. 1, 3.6), without the quadword case (no RSI, RDI, RAX).
+@operation
+temp := SRC1 - SRC2;
+SetStatusFlags(temp);
+IF (Byte comparison)
+    THEN IF DF = 0
+         THEN
+              ESI := ESI + 1;
+              EDI := EDI + 1;
+         ELSE
+              ESI := ESI – 1;
+              EDI := EDI – 1;
+         FI;
+    ELSE IF (Word comparison)
+         THEN IF DF = 0
+              THEN
+                   ESI := ESI + 2;
+                   EDI := EDI + 2;
+              ELSE
+                   ESI := ESI – 2;
+                   EDI := EDI – 2;
+              FI;
+    ELSE IF (Doubleword comparison)
+         THEN IF DF = 0
+              THEN
+                   ESI := ESI + 4;
+                   EDI := EDI + 4;
+              ELSE
+                   ESI := ESI – 4;
+                   EDI := EDI – 4;
+              FI;
+FI;

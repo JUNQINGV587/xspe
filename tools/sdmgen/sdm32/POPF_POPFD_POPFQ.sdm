@@ -1,0 +1,11 @@
+# POPF/POPFD/POPFQ—Pop Stack Into RFLAGS Register -- override
+# 32-bit mode (sdmgen --mode 32), erratum L-32 as in tools/sdmgen/sdm: the 32-bit pop at CPL 3 > IOPL (a user
+# process): the bits that pop may change (the reader keeps those the model holds: the status flags and DF). The
+# 16-bit form stays unread.
+@operation
+IF (Operandsize = 32)
+     THEN EFLAGS := Pop(); (* 32-bit pop *)
+FI;
+IF OperandSize = 16
+    THEN The 16-bit operand size is not read;
+FI;

@@ -1,0 +1,23 @@
+# CALL—Call Procedure -- override
+# 32-bit mode (sdmgen --mode 32), erratum L-21 as in tools/sdmgen/sdm/CALL.sdm: the near calls of a 32-bit operand
+# size as the page writes them, the shadow stack (CET: off) and the checks a flat segment never fails (the code
+# segment limit, the stack's room: Vol. 3A, 5.3) left out. The 16-bit calls (66H) stay unread.
+@operation
+IF near call
+    THEN IF near relative call
+         THEN
+             IF OperandSize = 32
+                  THEN
+                       tempEIP := EIP + DEST; (* DEST is rel32 *)
+                       Push(EIP);
+                       EIP := tempEIP;
+             FI;
+         ELSE (* Near absolute call *)
+              IF OperandSize = 32
+                   THEN
+                        tempEIP := DEST; (* DEST is r/m32 *)
+                        Push(EIP);
+                        EIP := tempEIP;
+              FI;
+    FI;
+FI;

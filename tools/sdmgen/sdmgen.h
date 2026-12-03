@@ -16,6 +16,10 @@
 
 typedef unsigned long long XU64;
 
+/* the mode the forms are read for: 64 (64-bit mode, src/isa/x86) or 32 (protected mode with 32-bit code and stack
+   segments, a flat IA-32 program: src/isa/i386); main.c's --mode */
+extern int sd_mode;
+
 /* ---- util.c ---- */
 void* sd_alloc(size_t size);
 char* sd_read(const char* path, size_t* size);

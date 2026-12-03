@@ -1,0 +1,12 @@
+# PUSHF/PUSHFD/PUSHFQ—Push RFLAGS Register Onto the Stack -- override
+# 32-bit mode (sdmgen --mode 32), erratum L-31 as in tools/sdmgen/sdm: the page's first case (protected mode, VM =
+# 0) for a 32-bit operand size, as it writes it. The 16-bit forms stay unread.
+@operation
+IF OperandSize = 32
+    THEN
+         push (EFLAGS AND 00FCFFFFH);
+         (* VM and RF EFLAG bits are cleared in image stored on the stack *)
+FI;
+IF OperandSize = 16
+    THEN The 16-bit operand size is not read;
+FI;

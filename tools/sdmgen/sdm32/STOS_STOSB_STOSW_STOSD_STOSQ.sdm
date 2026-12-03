@@ -1,0 +1,26 @@
+# STOS/STOSB/STOSW/STOSD/STOSQ—Store String -- override
+# 32-bit mode (sdmgen --mode 32): the override of tools/sdmgen/sdm (erratum L-25) for the non-64-bit modes'
+# part, at a 32-bit address size (ESI, EDI: Vol. 1, 3.6), without the quadword case (no RSI, RDI, RAX).
+@operation
+IF (Byte store)
+    THEN
+         DEST := AL;
+         IF DF = 0
+             THEN EDI := EDI + 1;
+             ELSE EDI := EDI – 1;
+         FI;
+    ELSE IF (Word store)
+         THEN
+              DEST := AX;
+              IF DF = 0
+                  THEN EDI := EDI + 2;
+                  ELSE EDI := EDI – 2;
+              FI;
+    ELSE IF (Doubleword store)
+         THEN
+              DEST := EAX;
+              IF DF = 0
+                  THEN EDI := EDI + 4;
+                  ELSE EDI := EDI – 4;
+              FI;
+FI;
