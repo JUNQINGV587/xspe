@@ -11,7 +11,6 @@
 ;;;;
 ;;;;   rdram-size  bytes of RDRAM at physical 0 (4 or 8 MiB; the machine
 ;;;;               sets it): the RDP reads 0 past it and writes nothing
-;;;;   hidden      RDRAM's ninth bits, two to each 16-bit word (below)
 ;;;;   tmem        TMEM, 4 KiB, as big-endian 16-bit words (tmem.lisp)
 ;;;;   cmd cmd-len the words of a command not yet complete (exec.lisp)
 ;;;;   other-modes combine fill-color fog blend prim env prim-*, convert,
@@ -30,10 +29,12 @@
 ;;;; The hidden bits. RDRAM's bytes are nine bits wide; the CPU does not
 ;;;; see the ninth, the RDP uses the two of each 16-bit word: the low
 ;;;; coverage bits of a 16-bit pixel and the low bits of a Z entry's depth
-;;;; range ([AETHER64] rdp_raster.c "Memory access"). They live here, in
-;;;; the RDP, one byte for each 16-bit word of RDRAM (bit 1 the first
-;;;; byte's, bit 0 the second's): the RDP is their only reader, and the
-;;;; guest memory of core holds eight bits a byte. Every other writer of
+;;;; range ([AETHER64] rdp_raster.c "Memory access"). They live in guest
+;;;; memory at +RDP-HIDDEN-BASE+ (2000_0000h) + address / 2, one byte for
+;;;; each 16-bit word of RDRAM (bit 1 the first byte's, bit 0 the
+;;;; second's), where the machine (src/sys/n64, its +hidden-base+) keeps
+;;;; them too: the guest memory of core holds eight bits a byte, and the
+;;;; place is outside the N64's physical space. Every other writer of
 ;;;; RDRAM (the CPU, the RSP's and PI's DMA) sets the bits of the bytes it
 ;;;; writes to the lowest bit of their 16-bit lane: the machine calls
 ;;;; RDP-HIDDEN-WRITE32 for that, as [AETHER64]'s memory/rdram.c
@@ -214,8 +215,6 @@
 
 (defstruct (rdp (:conc-name rdp-))
   (rdram-size #x800000 :type u32)
-  (hidden (make-array #x400000 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (#x400000)))
   (tmem (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (4096)))
   (cmd (make-array 44 :element-type '(unsigned-byte 64) :initial-element 0)
@@ -327,18 +326,23 @@
   (let ((a (logand addr #xFFFFFF)))
     (if (< a (rdp-rdram-size rdp)) (mem-read 8 a) 0)))
 
+;; the hidden byte of 16-bit word I (= address >> 1), in guest memory at +RDP-HIDDEN-BASE+ + I
+(defconstant +rdp-hidden-base+ #x20000000)
+(defmacro hid (i) `(mem-read 8 (+ +rdp-hidden-base+ ,i)))
+(defmacro set-hid (i v) `(mem-write 8 (+ +rdp-hidden-base+ ,i) ,v))
+
 (defun rdp-hidden-ref (rdp addr)
   "the two hidden bits of the 16-bit word at ADDR (bit 1 its first byte's), 0 past RDRAM"
   (declare (type rdp rdp) (type u32 addr))
   (let ((a (logand addr #xFFFFFF)))
-    (if (< a (rdp-rdram-size rdp)) (logand (aref (rdp-hidden rdp) (ash a -1)) 3) 0)))
+    (if (< a (rdp-rdram-size rdp)) (logand (hid (ash a -1)) 3) 0)))
 
 (defun rdp-hidden-set (rdp addr v)
   "the hidden bits of the 16-bit word at ADDR are V (two bits)"
   (declare (type rdp rdp) (type u32 addr) (type u8 v))
   (let ((a (logand addr #xFFFFFF)))
     (when (< a (rdp-rdram-size rdp))
-      (setf (aref (rdp-hidden rdp) (ash a -1)) (logand v 3)))
+      (set-hid (ash a -1) (logand v 3)))
     nil))
 
 (defun rdp-hidden-write32 (rdp addr word mask)
@@ -346,24 +350,24 @@
    byte written takes the lowest bit of its 16-bit lane as its ninth ([AETHER64]
    memory/rdram.c rdram_hidden_write32)"
   (declare (type rdp rdp) (type u32 addr word mask))
-  (let ((a (logand addr #xFFFFFC)) (h (rdp-hidden rdp)))
+  (let ((a (logand addr #xFFFFFC)))
     (when (< a (rdp-rdram-size rdp))
       (dotimes (k 2)
         (let* ((shift (* 16 (- 1 k))) (bit (logand (ash word (- shift)) 1))
                (m (ash mask (- shift))) (i (+ (ash a -1) k)))
           (when (/= (logand m #xFF00) 0)
-            (setf (aref h i) (logior (logand (aref h i) (logxor #xFF 2)) (ash bit 1))))
+            (set-hid i (logior (logand (hid i) (logxor #xFF 2)) (ash bit 1))))
           (when (/= (logand m #xFF) 0)
-            (setf (aref h i) (logior (logand (aref h i) (logxor #xFF 1)) bit))))))
+            (set-hid i (logior (logand (hid i) (logxor #xFF 1)) bit))))))
     nil))
 
 (defun rdp-hidden-read32 (rdp addr)
   "the four hidden bits of the 32-bit word at ADDR, its first byte's highest ([AETHER64]
    rdram_hidden_read32)"
   (declare (type rdp rdp) (type u32 addr))
-  (let ((a (logand addr #xFFFFFC)) (h (rdp-hidden rdp)))
+  (let ((a (logand addr #xFFFFFC)))
     (if (< a (rdp-rdram-size rdp))
-        (logior (ash (logand (aref h (ash a -1)) 3) 2) (logand (aref h (+ (ash a -1) 1)) 3))
+        (logior (ash (logand (hid (ash a -1)) 3) 2) (logand (hid (+ (ash a -1) 1)) 3))
         0)))
 
 (defun store16 (rdp addr v hidden)
@@ -372,7 +376,7 @@
   (let ((a (logand addr #xFFFFFE)))
     (when (in-rdram rdp a 2)
       (mem-write 16 a v)
-      (setf (aref (rdp-hidden rdp) (ash a -1)) hidden))
+      (set-hid (ash a -1) hidden))
     nil))
 
 (defun store8 (rdp addr v)
@@ -382,7 +386,7 @@
     (when (< a (rdp-rdram-size rdp))
       (mem-write 8 a v)
       (when (logbitp 0 a)
-        (setf (aref (rdp-hidden rdp) (ash a -1)) (if (logbitp 0 v) 3 0))))
+        (set-hid (ash a -1) (if (logbitp 0 v) 3 0))))
     nil))
 
 ;;; ---- tables ([AETHER64] rdp_raster.c rdp_raster_init, the Z format) ------------------------

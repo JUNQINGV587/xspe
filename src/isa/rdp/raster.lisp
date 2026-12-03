@@ -199,7 +199,7 @@
   "one 64-bit word WD of a row at ROW of fill colour under byte mask M (bit 7 the first byte);
    a byte's ninth bit follows bit 0 of the 16-bit lane written"
   (declare (type rdp rdp) (type u32 row) (type s32 wd) (type u8 m))
-  (let* ((px (rdp-px rdp)) (fill (rdp-fill-color rdp)) (h (rdp-hidden rdp)))
+  (let* ((px (rdp-px rdp)) (fill (rdp-fill-color rdp)))
     (dotimes (b 8)
       (when (and (logbitp (- 7 b) m) (< (+ (* wd 2) (ash b -2)) (px-fb-width px)))
         (let ((a (logand (+ row (* wd 8) b) #xFFFFFF)))
@@ -207,7 +207,7 @@
             (mem-write 8 a (ldb (byte 8 (- 24 (* 8 (logand b 3)))) fill))
             (let ((lane (ldb (byte 1 (if (logbitp 1 b) 0 16)) fill))
                   (which (if (logbitp 0 a) 1 2)) (i (ash a -1)))
-              (setf (aref h i) (if (= lane 1) (logior (aref h i) which) (logand (aref h i) (logxor #xFF which)))))))))
+              (set-hid i (if (= lane 1) (logior (hid i) which) (logand (hid i) (logxor #xFF which)))))))))
     nil))
 
 (defun fill-q-push (px count first last reader-waiting)

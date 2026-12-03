@@ -49,7 +49,7 @@
           (t
            (let* ((a (logand (wrap 32 (+ fb (* index 2))) #xFFFFFE))
                   (ok (in-rdram rdp a 2))
-                  (v (if ok (mem-read 16 a) 0)) (hid (if ok (logand (aref (rdp-hidden rdp) (ash a -1)) 3) 0)))
+                  (v (if ok (mem-read 16 a) 0)) (hid (if ok (logand (hid (ash a -1)) 3) 0)))
              (if (= (px-fb-format px) +fmt-rgba+)
                  (set-colour bl (* 4 +bl-mem+) (logand (ash v -8) #xF8) (logand (ash v -3) #xF8)
                              (logand (ash v 2) #xF8) 0)
@@ -155,7 +155,7 @@
       (unless (in-rdram rdp a 2)
         (setf (px-zblend px) plain)
         (return-from z-test nil))
-      (let* ((zval (mem-read 16 a)) (hid (logand (aref (rdp-hidden rdp) (ash a -1)) 3))
+      (let* ((zval (mem-read 16 a)) (hid (logand (hid (ash a -1)) 3))
              (oz (z-decompress zval))
              (rawdz (logior (ash (logand zval 3) 2) hid))
              (dzmem (ash 1 rawdz))

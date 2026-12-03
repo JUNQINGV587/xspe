@@ -82,10 +82,11 @@ The span registers (DPS_*, the span buffer test) are not described.
 
 RDRAM's bytes have nine bits; the RDP uses the ninth bits of each 16-bit
 word (a 16-bit pixel's low coverage bits, a Z entry's low depth-range
-bits). They are stored in the RDP, in `(rdp-hidden r)`, one byte for each
-16-bit word of RDRAM (index `addr >> 1`; bit 1 the word's first byte,
-bit 0 its second), 4 MiB for 8 MiB of RDRAM; the guest memory of core
-has eight bits a byte. Other writers of RDRAM (CPU, RSP DMA, PI DMA,
+bits). They are stored in guest memory at `+rdp-hidden-base+` (2000_0000h) +
+`addr >> 1`, one byte for each 16-bit word of RDRAM (bit 1 the word's
+first byte, bit 0 its second), 4 MiB for 8 MiB of RDRAM; the machine
+keeps them at the same place (`SYS.N64`'s `+hidden-base+`). The guest
+memory of core has eight bits a byte. Other writers of RDRAM (CPU, RSP DMA, PI DMA,
 SI DMA) must call `rdp-hidden-write32` for each 32-bit word they write
 (each byte written takes the lowest bit of its 16-bit lane, as
 rdram_hidden_write32 does); `rdp-hidden-read32` gives what a read that
