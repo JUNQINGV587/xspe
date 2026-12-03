@@ -127,6 +127,8 @@ vita_sys ngs.update2 0
 vita_sys ngs.info2 0
 vita_sys ngs.info2.state 0
 vita_sys audiodec.mp3 
+vita_sys timer.new 40010003
+vita_sys timer.start 0
 vita_sys dir.open 4
 vita_sys dir.read1 1
 vita_sys dir.name1 [eboot.bin]

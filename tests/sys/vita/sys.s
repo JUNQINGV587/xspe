@@ -112,6 +112,8 @@ ents:
         imp s_ngsstate, 0xC9B8C0B4      @ sceNgsVoiceGetStateData
         imp s_ngsinfo, 0x5551410D       @ sceNgsVoiceGetInfo
         imp s_adcreate, 0x4DFD3AAA      @ sceAudiodecCreateDecoder
+        imp s_tmnew, 0x2255B2A5         @ sceKernelCreateTimer
+        imp s_tmstart, 0x48091E0C       @ sceKernelStartTimer
         imp s_dopen, 0xA9283DD0         @ sceIoDopen
         imp s_dread, 0x9C8B6624         @ sceIoDread
         imp s_ldstart, 0x2DCC4AFA       @ sceKernelLoadStartModule
@@ -380,6 +382,9 @@ calls:
         t ngs.info2.state, 1, buf
         @ SceAudiodec: an MP3 decoder (made by the media layer; without FFmpeg, API_FAIL)
         t audiodec.mp3, s_adcreate, ad_ctrl, 0x1004
+        @ a timer: made, started
+        t timer.new, s_tmnew, sockname
+        t timer.start, s_tmstart, -1
         @ app0:'s listing: eboot.bin, sce_module, sce_sys, then the end
         t dir.open, s_dopen, path_app0
         t dir.read1, s_dread, -1, buf

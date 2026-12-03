@@ -151,3 +151,61 @@
 (defvhle "SceUlobjDbg_D7F0F610" () 0)
 (defvhle "SceUlobjDbg_F9C0F5DA" () 0)
 (defvhle "_sceRazorCpuWriteFiberUltPkt" () 0)
+
+;;; ---- timers: a UID's elapsed microseconds on the guest's clock ------------------------------------------
+;;; [VITAHEADERS psp2/kernel/threadmgr.h] An object of kind +obj-timer+: a and b the time kept (64 bits),
+;;; c and d the time it started at plus 1 (0: stopped)
+
+(defconstant +obj-timer+ 12)
+(defun timer-now (o)
+  "timer row O's time, microseconds"
+  (declare (type u32 o))
+  (let ((kept (logior (aref *obj-a* o) (ash (aref *obj-b* o) 32)))
+        (start (logior (aref *obj-c* o) (ash (aref *obj-d* o) 32))))
+    (if (= start 0) kept (+ kept (- (process-usec) (- start 1))))))
+(defun timer-set (o v run)
+  (declare (type u32 o run) (type u64 v))
+  (let ((s (if (= run 1) (+ (process-usec) 1) 0)))
+    (setf (aref *obj-a* o) (ldb (byte 32 0) v) (aref *obj-b* o) (ldb (byte 32 32) v)
+          (aref *obj-c* o) (ldb (byte 32 0) s) (aref *obj-d* o) (ldb (byte 32 32) s)))
+  nil)
+(defmacro with-timer ((o uid) &body body)
+  `(let ((,o (obj-of ,uid +obj-timer+))) (if (= ,o +max-objects+) +kerr-unknown-uid+ (progn ,@body))))
+
+(defvhle "sceKernelCreateTimer" (name)
+  (let ((o (obj-new +obj-timer+ name))) (if (= o +max-objects+) +kerr-no-memory+ (obj-uid o))))
+(defvhle "sceKernelDeleteTimer" (uid) (with-timer (o uid) (obj-delete o) 0))
+;; start and stop: 0, or 1 when it was so already (unverified: the console's answer)
+(defvhle "sceKernelStartTimer" (uid)
+  (with-timer (o uid) (if (/= (logior (aref *obj-c* o) (aref *obj-d* o)) 0) 1 (progn (timer-set o (timer-now o) 1) 0))))
+(defvhle "sceKernelStopTimer" (uid)
+  (with-timer (o uid) (if (= (logior (aref *obj-c* o) (aref *obj-d* o)) 0) 1 (progn (timer-set o (timer-now o) 0) 0))))
+(defvhle "sceKernelGetTimerTimeWide" (uid)
+  (let ((o (obj-of uid +obj-timer+))) (if (= o +max-objects+) 0 (timer-now o))))
+(defvhle "sceKernelSetTimerTimeWide" (uid time)
+  (let ((o (obj-of uid +obj-timer+)))
+    (if (= o +max-objects+)
+        0
+        (let ((old (timer-now o)))
+          (timer-set o time (if (= (logior (aref *obj-c* o) (aref *obj-d* o)) 0) 0 1))
+          old))))
+
+;;; ---- ScePgf: the system's fonts, which this console does not have ---------------------------------------
+;;; [SCARLETNX misc.c] sceFontNewLib and sceFontOpen give no handle, SCE_FONT_ERROR_HANDLER_OPEN_FAILED
+;;; (#x80460005) where the error goes; the rest fail with it
+
+(defvhle "sceFontNewLib" (params err) (unless (= err 0) (mem-write 32 err #x80460005 :le)) 0)
+(defvhle "sceFontOpen" (lib index mode err) (unless (= err 0) (mem-write 32 err #x80460005 :le)) 0)
+(defvhle "sceFontDoneLib" () 0)
+(defvhle "sceFontClose" () 0)
+(defvhle "sceFontGetCharInfo" () #x80460005)
+(defvhle "sceFontGetCharGlyphImage" () #x80460005)
+
+;; the other name of _sceAppMgrGetAppState (sys.lisp): nothing pending
+(defvhle "__sceAppMgrGetAppState" (state size) (if (= state 0) #x80802016 (progn (guest-zero state (min size 128)) 0)))
+;; another program in the game's place, which the kit can't start: the run ends, said
+(defvhle "sceAppMgrLoadExec" (path)
+  (say 0 "appmgr: the game starts another program (" (text path (cstr-len path 200)) "): the run ends")
+  (setq *cpu-stopped* 1 *cpu-pc-set* 1)
+  0)
+(defvhle-todo "sceKernelCancelSema")
