@@ -62,6 +62,36 @@ they belong to.
   in the Pentium Pro processor and the Pentium processor with MMX
   technology"), SYSENTER/SYSEXIT (.SEP), FXSAVE/FXRSTOR (.FXSR), and NOP's
   multi-byte form ("CPUID.01H:EAX[Bytes 11:8] = 0110B or 1111B").
+- **[AGNER]** Agner Fog. *Instruction tables: Lists of instruction
+  latencies, throughputs and micro-operation breakdowns for Intel, AMD, and
+  VIA CPUs*, last updated 2025-09-20,
+  https://www.agner.org/optimize/instruction_tables.pdf, PDF SHA-256
+  `6b9b58d1177884f9dcb5b88fbb4ac43135565a4295e76101464d1a5d286fe25a`
+  (cpmfile `agner-instruction-tables`). The IA-32 cost models
+  src/isa/i386/cost/p5.lisp ("Intel Pentium and Pentium MMX", pages
+  178-180: clocks and U/V pairability) and p6.lisp ("Intel Pentium II and
+  Pentium III", pages 182-184: uops per port, latency, reciprocal
+  throughput).
+- **[I486PRM]** Intel Corporation. *Intel486 Microprocessor Family
+  Programmer's Reference Manual*, 1992, as scanned by bitsavers
+  (`components/intel/80486/1992_Intel_486_Programmers_Reference_Manual.pdf`),
+  PDF SHA-256
+  `d86207aaebd9b10464f2058efc61559e6141d3b072db100e89bfe17c8187e143`
+  (cpmfile `intel-i486-prm`). The IA-32 cost model
+  src/isa/i386/cost/i486.lisp: Table 10.1 "Intel486 Microprocessor Integer
+  Clock Count Summary" (appendix E) and the clocks of the chapter 26
+  instruction pages.
+- **[HOTSPOT]** OpenJDK, tag `jdk-17-ga`,
+  `src/hotspot/cpu/x86/stubGenerator_x86_32.cpp` lines 3870-3876: the JVM's
+  strict double multiply and divide on the x87 scale an operand by 2^-15360
+  and the result by 2^+15360 (`_fpu_subnormal_bias1`, `_fpu_subnormal_bias2`),
+  so that a subnormal result is rounded once. The evidence for the x87
+  sequences of an IEEE double product and quotient (docs/handoffs/i386.md).
+- **[FIGUEROA95]** S. A. Figueroa. "When is double rounding innocuous?",
+  *ACM SIGNUM Newsletter* 30(3), 1995, doi:10.1145/221332.221334: a single's
+  + - * / and square root computed at 53 bits and rounded again to 24 give
+  the single's result; the evidence that a single-precision operation on the
+  x87 at 53-bit precision needs no fix-up (as ~/optn64's docs/cpu.md says).
 - **[SPIRV]** The Khronos Group. *SPIR-V* machine-readable grammars, from
   KhronosGroup/SPIRV-Headers commit `496543121ce6419f23d6fa5d7194ba66c36212d2`
   (core grammar, and `extinst.glsl.std.450.grammar.json` version 100

@@ -23,6 +23,18 @@
         "url": "https://cdrdv2.intel.com/v1/dl/getContent/671110",
         "version": "325383-093US"
     },
+    "agner-instruction-tables": {
+        "hash": "3e99777a8b4a14fa789cae6e7f6a49d3496e5533d8fb7ded394ea3b77412722921597ef9670607b3cfec6d28d11d1916836270ae47e1d51ac4700556a2243269",
+        "package": "AgnerFog",
+        "url": "https://www.agner.org/optimize/instruction_tables.pdf",
+        "version": "2025-09-20"
+    },
+    "intel-i486-prm": {
+        "hash": "0d2a56116c47f6399307f24a208cae8736081d595116677a43134a873099690aa584b1265867d2da87f08d8c11e989dc57616bd733bdced07bd2d43fc174dc98",
+        "package": "IntelI486PRM",
+        "url": "http://bitsavers.trailing-edge.com/components/intel/80486/1992_Intel_486_Programmers_Reference_Manual.pdf",
+        "version": "1992"
+    },
     "amd-rdna2-isa": {
         "hash": "b4ab02d8962e51eeea64ac3b9eccb0aadc966013f062ecdb17ea1760ad7c0f03be3b0326269e0ddc977ffecb719ba40f26f5d88d2a3b41f66054e710bbe40121",
         "package": "AMD-RDNA2-ISA",

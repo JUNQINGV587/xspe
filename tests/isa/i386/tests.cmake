@@ -37,3 +37,6 @@ foreach(m i486 i686)
 endforeach()
 # the emitter, the decoder and the step lowered to C (the i686)
 xspe_lower_test(i386 ${XSPE_CORE} ${files_i686} ${i386_src}/guest.lisp ${i386_t}/lower.lisp)
+# the cost models of the host role (cost.lisp, cost/<model>.lisp)
+xspe_eval_test(i386_cost ${XSPE_CORE} ${files_i686} ${i386_src}/cost/i486.lisp ${i386_src}/cost/p5.lisp
+    ${i386_src}/cost/p6.lisp ${i386_src}/cost.lisp ${i386_t}/cost.lisp)

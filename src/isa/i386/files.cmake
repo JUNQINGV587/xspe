@@ -64,3 +64,11 @@ list(APPEND XSPE_LISP
 if("i386" IN_LIST XSPE_GUESTS)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest.lisp)
 endif()
+# the host role (XSPE_HOST=i386): the model's cost model (cost.lisp; cost/<model>.lisp sets *cost-cpu*)
+set(xspe_i386_cost_i486 i486)
+set(xspe_i386_cost_i586 p5)
+set(xspe_i386_cost_i686 p6)
+if(XSPE_HOST STREQUAL "i386")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost/${xspe_i386_cost_${XSPE_I386_MODEL}}.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+endif()

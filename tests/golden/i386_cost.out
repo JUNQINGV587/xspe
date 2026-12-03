@@ -1,0 +1,38 @@
+intel486:
+  add.r/m32.r32 on intel486: alu, latency 1, reciprocal throughput 1, 1001 units
+  lea.r32.m on intel486: lea, latency 1, reciprocal throughput 1, 1001 units
+  shl.r/m32.imm8 on intel486: shift, latency 2, reciprocal throughput 2, 2002 units
+  shl.r/m32.cl on intel486: shiftcl, latency 3, reciprocal throughput 3, 3003 units
+  imul.r32.r/m32 on intel486: imul, latency 26, reciprocal throughput 26, 26026 units
+  div.r/m32 on intel486: div32, latency 40, reciprocal throughput 40, 40040 units
+  adc.r/m32.r32 on intel486: adc, latency 1, reciprocal throughput 1, 1001 units
+  mov.r32.r/m32 on intel486: load, latency 1, reciprocal throughput 1, 1001 units
+  bswap.r32 on intel486: alu, latency 1, reciprocal throughput 1, 1001 units
+  fldcw.m2byte on intel486: fldcw, latency 4, reciprocal throughput 4, 4004 units
+  651 forms of the model priced, 140 of them as :libm (no class)
+p5:
+  add.r/m32.r32 on p5: alu, latency 1, reciprocal throughput 0.5, 501 units
+  lea.r32.m on p5: lea, latency 1, reciprocal throughput 0.5, 501 units
+  shl.r/m32.imm8 on p5: shift, latency 1, reciprocal throughput 0.5, 501 units
+  shl.r/m32.cl on p5: shiftcl, latency 4, reciprocal throughput 4, 4004 units
+  imul.r32.r/m32 on p5: imul, latency 9, reciprocal throughput 9, 9009 units
+  div.r/m32 on p5: div32, latency 41, reciprocal throughput 41, 41041 units
+  adc.r/m32.r32 on p5: adc, latency 1, reciprocal throughput 0.5, 501 units
+  mov.r32.r/m32 on p5: load, latency 1, reciprocal throughput 0.5, 501 units
+  bswap.r32 on p5: alu, latency 1, reciprocal throughput 0.5, 501 units
+  fldcw.m2byte on p5: fldcw, latency 8, reciprocal throughput 8, 8008 units
+  651 forms of the model priced, 140 of them as :libm (no class)
+p6:
+  add.r/m32.r32 on p6: alu, latency 1, reciprocal throughput 0.5, 501 units
+  lea.r32.m on p6: lea, latency 1, reciprocal throughput 1, 1001 units
+  shl.r/m32.imm8 on p6: shift, latency 1, reciprocal throughput 1, 1001 units
+  shl.r/m32.cl on p6: shiftcl, latency 1, reciprocal throughput 1, 1001 units
+  imul.r32.r/m32 on p6: imul, latency 4, reciprocal throughput 1, 1004 units
+  div.r/m32 on p6: div32, latency 39, reciprocal throughput 37, 37039 units
+  adc.r/m32.r32 on p6: adc, latency 2, reciprocal throughput 1, 1002 units
+  mov.r32.r/m32 on p6: load, latency 3, reciprocal throughput 1, 1003 units
+  bswap.r32 on p6: alu, latency 1, reciprocal throughput 0.5, 501 units
+  fldcw.m2byte on p6: fldcw, latency 10, reciprocal throughput 10, 10010 units
+  651 forms of the model priced, 140 of them as :libm (no class)
+p5: add 501 units, setcc 1001 units
+[exit 0]
