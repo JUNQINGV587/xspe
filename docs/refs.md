@@ -314,6 +314,30 @@ they belong to.
   architecture*, DDI 0487 K.a: TPIDRURO (CP15 c13, c0, 3), the user
   read-only thread ID register the Vita's kernel points at a thread's TLS.
 
+### The PS Vita's GPU shaders (src/isa/usse, src/isel/ussespv*.lisp)
+
+- [SCARLETNX] at commit `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`
+  (2026-11-29), its `src/vita/gpu/`: `usse.decode` (the encodings, which
+  are Vita3K's patterns: written as src/isa/usse's DEFUSSE strings),
+  `sail/usse*.sail` (what each instruction computes, the operand decode of
+  each: written by hand as the OPS- functions and bodies), `usse.c` (the
+  operand model: banks, doubled registers, the internal registers, the
+  swizzle tables, loads, stores, packing, repeats, predicates, the walk of
+  a program's blocks, the GXP interface), `usse_constants.inc` (the
+  FPCONSTANT tables), `gxp.h` (the GXP layout), `sail/usse_mem_spirv.h`
+  (the gather's register layout and weights). GPL-3.0-or-later; ScarletNX
+  ported them from [VITA3K] (GPL-2.0-or-later).
+- [VITA3K] at commit `f68b6ee` (2026), read for facts: the patterns of
+  `vita3k/shader/src/usse_translator_entry.cpp` for SOP3, I8MAD, VLDST,
+  SMP, PHAS, NOP, BR, SMLSI, SMBO, KILL, LIMM, DEPTHF and SPEC (tests/isa/usse
+  checks the fixed bits of ours against them); `translator/alu.cpp` sop3
+  (its operands, selectors, complements and operations); `translator/data.cpp`
+  vldst (the store: op 2, src2 the data, the address and REG_INDEX_BASE);
+  `translator/texture.cpp` smp (sb_mode 2 ".info", dim 3 a cube). Vita3K
+  has no semantics for I8MAD, I8MAD2, a call or a return: xspe refuses them.
+- No document of the SGX's USSE from Imagination is used: none is public.
+  What no source gives is marked *(unverified)* in the files.
+
 ### AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9)
 
 - **[INSTRS32]** sail-arm's AArch32 instructions,
@@ -524,7 +548,8 @@ they belong to.
 These are read for facts only (encodings, numbers, observed behaviour); their
 code is never translated or copied. Cite the file and the commit.
 
-- **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later:
+- **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
+  commit `f68b6ee` for the shader facts (src/isa/usse, above):
   read for facts only, through [SCARLETNX], whose image.c follows its
   `vita3k/modules` relocation and import stub handling (the stub that the
   loader fills with MOVW, MOVT and BX R12) and whose GXM and USSE parts are

@@ -157,6 +157,8 @@ src/isa/mips      MIPS: the PS1's R3000A and the PS2's R5900 as models of one de
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
 src/isa/gcn       AMD GCN (gfx7, the PS4's GPU): formats and opcodes (gen/ from AMD's guide, tools/gcngen)
+src/isa/usse      the PS Vita's GPU shaders (the SGX543's USSE): the operand model, the encodings and
+                  semantics, the interpreter, GXP programs (gxp.lisp)
 src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) and the VIF
 src/isa/rdna      AMD RDNA (gfx10), the PS5 GPU's shaders: a wave's state and the encoding families (a stub)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
