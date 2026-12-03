@@ -1,0 +1,24 @@
+;;;; package.lisp - the SYS.N64 package: the Nintendo 64's hardware around its CPU, RSP and RDP.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :sys.n64
+  (:use :cl :core :lib :isa.mips)
+  (:export
+    ;; the machine and its clock (sched.lisp, loop.lisp)
+    #:*cpu* #:*rsp* #:*rdp* #:*now* #:*insns* #:*frames* #:*cpi* #:*n64-stop* #:*frame-limit*
+    #:*insn-limit* #:+cpu-hz+ #:n64-run #:n64-reset #:run-events
+    ;; interrupts (mi.lisp)
+    #:mi-raise #:mi-clear #:+mi-sp+ #:+mi-si+ #:+mi-ai+ #:+mi-vi+ #:+mi-pi+ #:+mi-dp+ #:*mi-intr* #:*mi-mask*
+    #:*mi-mode*
+    ;; memory (rdram.lisp, bus.lisp)
+    #:*rdram-size* #:+dmem+ #:+imem+ #:+rom-base+ #:+pif-rom+ #:+pif-ram+ #:rdram-hidden-read32
+    #:rdram-hidden-write32 #:bus-read32 #:bus-write32
+    ;; the cartridge (cart.lisp)
+    #:cart-load #:*rom-size* #:*cic* #:*tv* #:*save-type* #:cart-crc1 #:cart-entry #:cart-say
+    #:cart-resolve
+    ;; power on, boot, saves (boot.lisp, save.lisp)
+    #:n64-power-on #:n64-hle-boot #:n64-load-pif #:n64-saves-open #:n64-saves-flush #:*rsp-insns*
+    ;; the picture (present.lisp)
+    #:n64-frame-hash #:n64-show #:*hash-every* #:*present-every*
+    ;; audio (ai.lisp)
+    #:*audio-on*))

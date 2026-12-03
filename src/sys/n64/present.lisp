@@ -1,0 +1,85 @@
+;;;; present.lisp - the N64's picture: the frame buffer the VI scans out, hashed and handed to whoever shows it, once a field.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; From [AETHER64] src/interfaces/vi.c (vi_capture, native_pixel). The
+;;;; picture is the frame buffer at VI_ORIGIN, VI_WIDTH pixels a row, of the
+;;;; type in VI_CTRL (2: 16-bit RGBA 5551, 3: 32-bit RGBA 8888; 0 and 1
+;;;; show nothing). Its size is the active span (H_VIDEO, V_VIDEO in
+;;;; half-lines) scaled by X_SCALE and Y_SCALE (2.10 fixed point, source
+;;;; pixels an output pixel); a width of 0 or past the row is the row, a
+;;;; height of 0 or past 576 is 240. A pixel past RDRAM is black. The VI's
+;;;; filters (anti-aliasing, dither, divot, gamma) are not applied (as in
+;;;; [AETHER64]).
+;;;;
+;;;; At each field's end (N64-VBLANK): the pads read from the platform, the
+;;;; saves that changed written back, the picture hashed every *HASH-EVERY*
+;;;; frames (what the tests compare: a 64-bit FNV-1a of its #xRRGGBBAA
+;;;; pixels; it needs no GPU) and shown one frame in *PRESENT-EVERY* by
+;;;; N64-SHOW, which the binary defines again over the presenter
+;;;; (show.lisp); the machine alone shows nothing.
+;;;;
+;;;; LLE only: nothing.
+
+(in-package :sys.n64)
+
+(defconstant +picture-max+ (* 640 576))
+
+(declaim (type u64 *hash-every* *present-every*))
+(defparameter *hash-every* 0)
+(defparameter *present-every* 1)
+
+(defun vi-picture-size ()
+  "the picture's width + 65536 * height, or 0 when the VI shows nothing"
+  (let* ((type (logand (aref *vi* vi-ctrl) 3)) (stride (logand (aref *vi* vi-width) #xFFF)))
+    (if (or (< type 2) (= stride 0))
+        0
+        (let* ((hv (aref *vi* vi-h-video)) (vv (aref *vi* vi-v-video))
+               (h-span (logand (- (logand hv #x3FF) (logand (ash hv -16) #x3FF)) #xFFFFFFFF))
+               (v-span (ash (logand (- (logand vv #x3FF) (logand (ash vv -16) #x3FF)) #xFFFFFFFF) -1))
+               (w (ash (* h-span (logand (aref *vi* vi-x-scale) #xFFF)) -10))
+               (h (ash (* v-span (logand (aref *vi* vi-y-scale) #xFFF)) -10)))
+          (declare (type u64 h-span v-span w h))
+          (when (or (= w 0) (> w stride)) (setq w stride))
+          (when (or (= h 0) (> h 576)) (setq h 240))
+          (loop while (and (> (* w h) +picture-max+) (> h 0)) do (setq h (- h 1)))
+          (+ w (* 65536 h))))))
+
+(defun vi-pixel (x y)
+  "the frame buffer's pixel X, Y as #xRRGGBBAA (opaque black past RDRAM)"
+  (declare (type u32 x y))
+  (let* ((bpp (if (= (logand (aref *vi* vi-ctrl) 3) 3) 4 2))
+         (a (+ (logand (aref *vi* vi-origin) #xFFFFFF) (* (+ (* y (logand (aref *vi* vi-width) #xFFF)) x) bpp))))
+    (declare (type u32 bpp) (type u64 a))
+    (cond ((> (+ a bpp) *rdram-size*) #xFF)
+          ((= bpp 4) (logior (mem-read 32 a) #xFF))
+          (t (let* ((v (mem-read 16 a))
+                    (r (logand (ash v -11) 31)) (g (logand (ash v -6) 31)) (b (logand (ash v -1) 31)))
+               (logior (ash (logior (ash r 3) (ash r -2)) 24) (ash (logior (ash g 3) (ash g -2)) 16)
+                       (ash (logior (ash b 3) (ash b -2)) 8) #xFF))))))
+
+(defun n64-frame-hash ()
+  "a 64-bit FNV-1a hash of the picture's pixels"
+  (let* ((s (vi-picture-size)) (w (logand s #xFFFF)) (h (ash s -16)) (hash #xCBF29CE484222325))
+    (declare (type u64 hash))
+    (dotimes (y h)
+      (dotimes (x w)
+        (setq hash (wrap 64 (* (logxor hash (vi-pixel x y)) #x100000001B3)))))
+    hash))
+
+;; the binary defines it again (show.lisp): no direct calls
+(declaim (notinline n64-show))
+(defun n64-show ()
+  "show the picture: nothing without a presenter"
+  nil)
+
+(defun n64-vblank ()
+  "a field ended: the pads, the saves, the picture shown and hashed"
+  (pad-update)
+  (n64-saves-flush)
+  (when (= (mod *frames* *present-every*) 0)
+    (n64-show))
+  (when (and (/= *hash-every* 0) (= (mod *frames* *hash-every*) 0))
+    (let ((s (vi-picture-size)))
+      (say 0 "frame " (udec *frames*) " hash " (hex (n64-frame-hash) 16) " size "
+           (udec (logand s #xFFFF)) "x" (udec (ash s -16)))))
+  nil)
