@@ -10,6 +10,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/params.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nidtab.lisp
     ${XSPE_VITA_NID_LISP}
+    ${CMAKE_CURRENT_LIST_DIR}/nidmore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nidname.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/self.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/reloc.lisp
