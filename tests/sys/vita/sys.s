@@ -77,6 +77,19 @@ ents:
         imp s_ncinit, 0xA38A4A0D        @ sceNetCheckDialogInit
         imp s_ncres, 0xB05FCE9E         @ sceNetCheckDialogGetResult
         imp s_ncterm, 0x8BE51C15        @ sceNetCheckDialogTerm
+        imp s_htonl, 0x4C30B03C         @ sceNetHtonl
+        imp s_socket, 0xF084FCE3        @ sceNetSocket
+        imp s_bind, 0x1296A94B          @ sceNetBind
+        imp s_sendto, 0x52DB31D5        @ sceNetSendto
+        imp s_recvfrom, 0xB226138B      @ sceNetRecvfrom
+        imp s_recv, 0x023643B7          @ sceNetRecv
+        imp s_ctlstate, 0x6D26AC68      @ sceNetCtlInetGetState
+        imp s_ctlreg, 0xEAEE6185        @ sceNetCtlInetRegisterCallback
+        imp s_ctlcheck, 0xDFFC3ED4      @ sceNetCtlCheckCallback
+        imp s_npid, 0x3C94B4B4          @ sceNpManagerGetNpId
+        imp s_httptpl, 0x62241DAB       @ sceHttpCreateTemplate
+        imp s_pton, 0xD5EEB048          @ sceNetInetPton
+        imp s_ntop, 0x98839B74          @ sceNetInetNtop
         .pushsection .rodata.nids, "a"
 nids_end:
         .popsection
@@ -135,6 +148,16 @@ fiber_entry:
         ldr r1, =fiber_got
         str r0, [r1]
         pop {r4, pc}
+
+@ netctl_cb(event, argument): keeps event | argument << 8 in cb_got, returns 0
+        .thumb_func
+netctl_cb:
+        lsls r1, r1, #8
+        orrs r0, r0, r1
+        ldr r1, =cb_got
+        str r0, [r1]
+        movs r0, #0
+        bx lr
         .ltorg
 
 fmt_line:   .asciz "vita_sys %s %x\n"
@@ -145,6 +168,14 @@ path_data:  .asciz "savedata0:data.bin"
 path_rel:   .asciz "data.bin"
 addcont_id: .asciz "ABCDEFGHIJKLMNOP"
 msgtext:    .asciz "sys.s asks"
+ip_text:    .asciz "10.1.2.3"
+sockname:   .asciz "sys.s"
+        .align 2
+@ SceNetSockaddrIn: 127.0.0.1:5000, 10.0.0.1:5000
+sa_local:   .byte 16, 2, 0x13, 0x88, 127, 0, 0, 1
+            .space 8
+sa_far:     .byte 16, 2, 0x13, 0x88, 10, 0, 0, 1
+            .space 8
         .align 2
 @ the calls: stub (1: read r0's word), r0-r3, the four stack words, the label
 calls:
@@ -221,6 +252,30 @@ calls:
         t msg.button, 1, buf + 8
         t msg.term, s_msgterm
         t msg.term2, s_msgterm
+        @ the network: byte order, addresses, the console's own datagrams, SceNetCtl's callback, NP, HTTP
+        t net.htonl, s_htonl, 0x7F000001
+        t net.pton, s_pton, 2, ip_text, word0
+        t net.pton.addr, 1, word0
+        t net.ntop, s_ntop, 2, word0, buf, 16
+        t net.ntop.text, 1, buf
+        t net.socket1, s_socket, sockname, 2, 2, 0
+        t net.socket2, s_socket, sockname, 2, 2, 0
+        t net.bind, s_bind, 1, sa_local, 16
+        t net.sendto, s_sendto, 2, word3, 4, 0, sa_local, 16
+        t net.recvfrom, s_recvfrom, 1, buf, 16, 0, sa_from, word1
+        t net.recvfrom.bytes, 1, buf
+        t net.recvfrom.port, 1, sa_from
+        t net.recv.empty, s_recv, 1, buf, 16, 0x80
+        t net.sendto.far, s_sendto, 2, word3, 4, 0, sa_far, 16
+        t netctl.state, s_ctlstate, word0
+        t netctl.state.word, 1, word0
+        t netctl.register, s_ctlreg, netctl_cb, 0x55, word0
+        t netctl.check, s_ctlcheck
+        t netctl.told, 1, cb_got
+        t netctl.check2, s_ctlcheck
+        t np.id, s_npid, buf
+        t np.id.platform, 1, buf + 0x18
+        t http.template, s_httptpl, 0, 2, 1
         .word 0
 
 name_test:  .asciz "SceTest"
@@ -259,6 +314,8 @@ word0:      .word 0
 word1:      .word 0
 word2:      .word 0
 word3:      .word 0x12345678
+cb_got:     .word 0
+sa_from:    .space 16
 @ a save data slot's parameters (0x34C bytes: the status, then the title)
 slotp:      .word 0
             .ascii "Slot three"

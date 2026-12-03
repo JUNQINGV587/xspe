@@ -20,6 +20,7 @@
           (setf (aref *cont-top* i) (- top 1))
           (setq *cpu-pc-set* 0)
           (let ((v (case kind
+                     (3 (netctl-next ret a))                 ; +cont-netctl+
                      (t (progn a b r)))))
             (when (= *cpu-pc-set* 0)
               (setf (gr 0) (wrap 32 v))
