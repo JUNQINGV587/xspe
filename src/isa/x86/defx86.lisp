@@ -31,6 +31,13 @@
 ;;;; writes it with the forms of fp.lisp (x86-fp ...: core's IEEE primitives
 ;;;; under MXCSR's rules); it also has MXCSR and FPX, this instruction's
 ;;;; exceptions, and ends as fp.lisp's X86-FP-END says. X86F-FLOAT is true of it.
+;;;;
+;;;; The machinery serves two descriptions, each a mode (X86-MODE): x86-64
+;;;; here (:x86, package ISA.X86, the state X86, 16 GPRs of 64 bits, RFLAGS,
+;;;; RIP) and IA-32 (:i386, src/isa/i386: package ISA.I386, the state I386,
+;;;; 8 GPRs of 32 bits, EFLAGS, EIP), whose DEFX86 is (defx86-in :i386 ...).
+;;;; A mode has its own forms, its own registry and its own functions, interned
+;;;; in its package; the encoding word and the semantics' template are shared.
 
 (in-package :isa.x86)
 
@@ -43,6 +50,32 @@
 
   (defvar *x86-forms* (make-hash-table :test 'eq))
   (defvar *x86-form-list* nil "the forms, last defined first")
+
+  ;; a description the machinery serves (above): its package, its state's type, its GPRs' names (in
+  ;; register-number order) and width, its flags register, its instruction pointer, the type of an
+  ;; effective address, and its forms
+  (defstruct x86-mode
+    key package state gprs (width 64) flags pc (ea-type 'u64)
+    (forms (make-hash-table :test 'eq)) (list nil))
+
+  (defvar *x86-modes* nil)
+
+  (defun define-x86-mode (key &rest args)
+    (let ((m (apply #'make-x86-mode :key key args)))
+      (setq *x86-modes* (cons (cons key m) (remove key *x86-modes* :key #'car)))
+      m))
+
+  (defun x86-mode (&optional (key :x86))
+    (or (cdr (assoc key *x86-modes*)) (error "no x86 mode ~S" key)))
+
+  (defun x86-mode-sym (mode name)
+    "the symbol NAME (a string) of MODE's package"
+    (intern name (x86-mode-package mode)))
+
+  ;; x86-64: the forms are *x86-forms* and *x86-form-list*
+  (define-x86-mode :x86 :package :isa.x86 :state 'x86
+    :gprs '(rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15)
+    :width 64 :flags 'rflags :pc 'rip :ea-type 'u64 :forms *x86-forms*)
 
   ;; the encoding word's fields: (name width position)
   (defparameter *x86-enc-fields*
@@ -148,22 +181,23 @@
               (setq word (dpb (second tail) (byte width pos) word))))
           word))))
 
-  (defun x86-fn-name (name)
-    (intern (concatenate 'string "X86/" (symbol-name name)) :isa.x86))
+  (defun x86-fn-name (name &optional (mode (x86-mode)))
+    (x86-mode-sym mode (concatenate 'string "X86/" (symbol-name name))))
 
-  (defun x86-mem-fn-name (name)
+  (defun x86-mem-fn-name (name &optional (mode (x86-mode)))
     "the function of form NAME's memory form (its r/m operand memory)"
-    (intern (concatenate 'string "X86M/" (symbol-name name)) :isa.x86))
+    (x86-mode-sym mode (concatenate 'string "X86M/" (symbol-name name))))
 
-  (defun x86-arg-name (operand)
-    (intern (concatenate 'string (symbol-name (first operand)) "-N") :isa.x86))
+  (defun x86-arg-name (operand &optional (mode (x86-mode)))
+    (x86-mode-sym mode (concatenate 'string (symbol-name (first operand)) "-N")))
 
   (defun x86-explicit-p (operand)
     "an operand the form's function takes (not an implicit register or 1)"
     (not (eq (second operand) :fixed)))
 
-  (defun register-x86-form (name opcode operands options &optional body)
-    (let* ((old (gethash name *x86-forms*))
+  (defun register-x86-form (name opcode operands options &optional body (mode (x86-mode)))
+    (let* ((forms (x86-mode-forms mode))
+           (old (gethash name forms))
            (f (make-x86-form :name name :opcode opcode :operands operands
                              :asm (second (assoc :asm options)) :page (second (assoc :page options))
                              :opsize (or (second (assoc :opsize options)) 0)
@@ -173,15 +207,16 @@
                              :flags-unread (cdr (assoc :flags-unread options))
                              :unread (second (assoc :unread options))
                              :float (x86-float-body-p body)
-                             :fn (unless (assoc :unread options) (x86-fn-name name))
+                             :fn (unless (assoc :unread options) (x86-fn-name name mode))
                              :body body)))
       (setf (x86f-enc f) (x86-encoding opcode operands (x86f-opsize f) (x86f-vlen f)))
       (if old
           (progn (setf (x86f-index f) (x86f-index old))
-                 (setq *x86-form-list* (substitute f old *x86-form-list*)))
-          (progn (setf (x86f-index f) (length *x86-form-list*))
-                 (push f *x86-form-list*)))
-      (setf (gethash name *x86-forms*) f)))
+                 (setf (x86-mode-list mode) (substitute f old (x86-mode-list mode))))
+          (progn (setf (x86f-index f) (length (x86-mode-list mode)))
+                 (push f (x86-mode-list mode))))
+      (when (eq (x86-mode-key mode) :x86) (setq *x86-form-list* (x86-mode-list mode)))
+      (setf (gethash name forms) f)))
 
   (defun x86-float-body-p (body)
     "does BODY name one of the floating-point forms of fp.lisp?"
@@ -189,10 +224,10 @@
           ((atom body) nil)
           (t (or (x86-float-body-p (car body)) (x86-float-body-p (cdr body))))))
 
-  (defun find-x86-form (name)
-    (or (gethash name *x86-forms*) (error "unknown x86 form ~S" name)))
+  (defun find-x86-form (name &optional (mode (x86-mode)))
+    (or (gethash name (x86-mode-forms mode)) (error "unknown x86 form ~S" name)))
 
-  (defun x86-form-list () (reverse *x86-form-list*))
+  (defun x86-form-list (&optional (mode (x86-mode))) (reverse (x86-mode-list mode)))
 
   (defun x86-body-symbols (form written all)
     "the symbols FORM sets (SETQ, PSETQ) into WRITTEN and mentions into ALL (lists), as two values"
@@ -215,115 +250,129 @@
     "the operand of form operands O that may be memory: the r/m with :mem, or of class mem; nil"
     (find-if (lambda (o) (and (eq (second o) :rm) (or (eq (third o) 'mem) (getf (nthcdr 5 o) :mem)))) o))
 
-  (defun x86-ea-name (o)
-    (intern (concatenate 'string (symbol-name (first o)) "-EA") :isa.x86))
+  (defun x86-ea-name (o &optional (mode (x86-mode)))
+    (x86-mode-sym mode (concatenate 'string (symbol-name (first o)) "-EA")))
 
   (defun x86-mem-width (o)
     "the bits an operand that is memory occupies there"
     (if (eq (third o) 'mem) (fourth o) (or (getf (nthcdr 5 o) :mem) (fourth o))))
 
-  (defun x86-operand-read (o vex &optional memop)
+  (defun x86-operand-read (o vex &optional memop (mode (x86-mode)))
     (declare (ignore vex))
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore name access))
-      (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o))))
+      (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o mode))))
         (if (eq o memop)
             ;; the memory form: the operand's bits in memory at its address, zero extended to its width
-            `(x86-load ,(x86-mem-width o) ,(x86-ea-name o))
+            `(,(x86-mode-sym mode "X86-LOAD") ,(x86-mem-width o) ,(x86-ea-name o mode))
         (ecase class
           (gpr `(wrap ,width (reg gpr ,n)))
-          (vec `(x86-vreg cpu ,n ,width))
-          (sreg `(x86-sreg cpu ,n))
-          (mem `(x86-mem cpu ,width))
+          (vec `(,(x86-mode-sym mode "X86-VREG") cpu ,n ,width))
+          (sreg `(,(x86-mode-sym mode "X86-SREG") cpu ,n))
+          (mem `(,(x86-mode-sym mode "X86-MEM") cpu ,width))
           (one 1)
           ((imm rel) (if (getf opts :sext)
                          `(wrap ,(getf opts :sext) (sext ,width ,n))
                          n)))))))
 
-  (defun x86-operand-write (o vex &optional memop)
+  (defun x86-operand-write (o vex &optional memop (mode (x86-mode)))
     (destructuring-bind (name role class width access &rest opts) o
       (declare (ignore access))
-      (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o))))
+      (let ((n (if (eq role :fixed) (getf opts :fixed 0) (x86-arg-name o mode))))
         (if (eq o memop)
-            `(x86-store ,(x86-mem-width o) ,(x86-ea-name o) ,name)
+            `(,(x86-mode-sym mode "X86-STORE") ,(x86-mem-width o) ,(x86-ea-name o mode) ,name)
         (ecase class
-          ;; a 32-bit write zero extends, an 8- or 16-bit one keeps the rest ([SDM] Vol. 1, 3.4.1.1)
+          ;; a 32-bit write zero extends, an 8- or 16-bit one keeps the rest ([SDM] Vol. 1, 3.4.1.1; in
+          ;; 32-bit mode a 32-bit write is the whole register)
           (gpr `(set-reg-ext gpr ,n ,width ,name ,(if (>= width 32) :zero :keep)))
-          (vec `(x86-set-vreg cpu ,n ,width ,name ,vex))
-          (sreg `(x86-set-sreg cpu ,n ,name))
-          (mem `(x86-set-mem cpu ,width ,name))
+          (vec `(,(x86-mode-sym mode "X86-SET-VREG") cpu ,n ,width ,name ,vex))
+          (sreg `(,(x86-mode-sym mode "X86-SET-SREG") cpu ,n ,name))
+          (mem `(,(x86-mode-sym mode "X86-SET-MEM") cpu ,width ,name))
           ((imm rel one) (error "a write to the immediate ~S" name)))))))
 
-  (defun x86-semantics (operands body vex &optional memop)
+  (defun x86-semantics (operands body vex &optional memop (mode (x86-mode)))
     "the function body of a form: its register form, or with MEMOP (an operand) its memory form, where
      that operand is memory at the address <name>-EA"
     (multiple-value-bind (written all) (x86-body-symbols body nil nil)
-      (let* ((ops (remove-if-not (lambda (o) (member (first o) all)) operands))
-             (regs (remove-if-not (lambda (r) (member r all)) *x86-gpr-names*))
-             (flags (remove-if-not (lambda (f) (member f all)) *x86-flag-names*))
-             (fpu (remove-if-not (lambda (r) (member r all)) *x86-fpu-names*))
-             (fp (x86-float-body-p body))
-             ;; the next instruction's address (a branch writes it: x86-rip-write)
-             (rip (member 'rip all))
-             ;; an operand's address (LEA's EffectiveAddress) in the register form: none
-             (eas (unless memop
-                    (loop for o in operands when (member (x86-ea-name o) all) collect (list (x86-ea-name o) 0))))
-             (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex memop))) ops)
-                           (mapcar (lambda (r) (list r `(reg gpr ,(position r *x86-gpr-names*)))) regs)
-                           (mapcar (lambda (f) (list f `(reg-field rflags ,f))) flags)
-                           (mapcar (lambda (r) (list r `(reg ,r))) fpu)
-                           (when rip '((rip (link-address))))
-                           ;; is the r/m operand a register (INSERTPS's 'SRC = REG')
-                           (when (member 'rm-reg-p all) `((rm-reg-p ,(if memop 0 1))))
-                           eas
-                           (when fp '((mxcsr (reg mxcsr)) (fpx 0)))
-                           ;; MXCSR itself (LDMXCSR, STMXCSR)
-                           (when (and (not fp) (member 'mxcsr all)) '((mxcsr (reg mxcsr))))))
-             (wflags (remove-if-not (lambda (f) (member f written)) flags)))
-        `(with-isa (x86)
-          (let ,vars
-           (declare (ignorable ,@(mapcar #'first vars)))
-           (block x86-sem
-             ,@body
-             ,@(when fp '((x86-fp-end)))
-             ,@(loop for o in ops
-                     when (and (member (first o) written) (not (member (third o) '(imm rel one))))
-                       collect (x86-operand-write o vex memop))
-             ,@(loop for r in regs when (member r written)
-                     collect `(set-reg gpr ,(position r *x86-gpr-names*) (wrap 64 ,r)))
-             ,@(loop for r in fpu when (member r written) collect `(set-reg ,r (wrap 16 ,r)))
-             ;; a branch: the next instruction is where RIP was set (docs/norm.md, topic 4)
-             ,@(when (and rip (member 'rip written)) '((branch-to rip)))
-             ;; the flags the body set: one write of RFLAGS's fields (docs/norm.md, topic 2)
-             ,@(when wflags `((set-reg-fields rflags ,@(loop for f in wflags append (list f f)))))
-             ,@(when (or fp (member 'mxcsr written)) '((set-reg mxcsr mxcsr)))
-             nil)))))))
+      (flet ((sym (name) (x86-mode-sym mode name)))
+        (let* ((gprs (x86-mode-gprs mode))
+               (width (x86-mode-width mode))
+               (flagreg (x86-mode-flags mode))
+               (pc (x86-mode-pc mode))
+               (mxcsr (sym "MXCSR")) (fpx (sym "FPX"))
+               (ops (remove-if-not (lambda (o) (member (first o) all)) operands))
+               (regs (remove-if-not (lambda (r) (member r all)) gprs))
+               (flags (remove-if-not (lambda (f) (member f all)) (mapcar #'sym '("CF" "PF" "AF" "ZF" "SF" "OF"))))
+               (fpu (remove-if-not (lambda (r) (member r all)) (mapcar #'sym '("FCW" "FSW" "FTW"))))
+               (fp (x86-float-body-p body))
+               ;; the next instruction's address (a branch writes it: x86-rip-write)
+               (rip (member pc all))
+               ;; an operand's address (LEA's EffectiveAddress) in the register form: none
+               (eas (unless memop
+                      (loop for o in operands when (member (x86-ea-name o mode) all)
+                            collect (list (x86-ea-name o mode) 0))))
+               (rm-reg-p (sym "RM-REG-P"))
+               (vars (append (mapcar (lambda (o) (list (first o) (x86-operand-read o vex memop mode))) ops)
+                             (mapcar (lambda (r) (list r `(reg gpr ,(position r gprs)))) regs)
+                             (mapcar (lambda (f) (list f `(reg-field ,flagreg ,f))) flags)
+                             (mapcar (lambda (r) (list r `(reg ,r))) fpu)
+                             (when rip `((,pc (link-address))))
+                             ;; is the r/m operand a register (INSERTPS's 'SRC = REG')
+                             (when (member rm-reg-p all) `((,rm-reg-p ,(if memop 0 1))))
+                             eas
+                             (when fp `((,mxcsr (reg ,mxcsr)) (,fpx 0)))
+                             ;; MXCSR itself (LDMXCSR, STMXCSR)
+                             (when (and (not fp) (member mxcsr all)) `((,mxcsr (reg ,mxcsr))))))
+               (wflags (remove-if-not (lambda (f) (member f written)) flags)))
+          `(with-isa (,(x86-mode-state mode))
+            (let ,vars
+             (declare (ignorable ,@(mapcar #'first vars)))
+             (block x86-sem
+               ,@body
+               ,@(when fp '((x86-fp-end)))
+               ,@(loop for o in ops
+                       when (and (member (first o) written) (not (member (third o) '(imm rel one))))
+                         collect (x86-operand-write o vex memop mode))
+               ,@(loop for r in regs when (member r written)
+                       collect `(set-reg gpr ,(position r gprs) (wrap ,width ,r)))
+               ,@(loop for r in fpu when (member r written) collect `(set-reg ,r (wrap 16 ,r)))
+               ;; a branch: the next instruction is where RIP was set (docs/norm.md, topic 4)
+               ,@(when (and rip (member pc written)) `((branch-to ,pc)))
+               ;; the flags the body set: one write of RFLAGS's fields (docs/norm.md, topic 2)
+               ,@(when wflags `((set-reg-fields ,flagreg ,@(loop for f in wflags append (list f f)))))
+               ,@(when (or fp (member mxcsr written)) `((set-reg ,mxcsr ,mxcsr)))
+               nil))))))))
 
 ;; deprecated: (x86-raise de) is (raise :divide-error), core's raise of the
 ;; fault by its meaning (state.lisp's defexceptions); nothing is written back
 (defmacro x86-raise (name)
   `(raise ,(x86-fault-kind name)))
 
-(defmacro defx86 (name opcode operands &rest options-and-body)
-  (let ((options nil) (body options-and-body))
+(defmacro defx86-in (key name opcode operands &rest options-and-body)
+  "a form of the description KEY (:x86, :i386): DEFX86's expansion"
+  (let ((options nil) (body options-and-body) (mode (x86-mode key)))
     (loop while (and (consp (car body)) (keywordp (caar body)))
           do (push (pop body) options))
     (setq options (nreverse options))
-    (let ((vex (search "VEX." opcode)))
+    (let ((vex (search "VEX." opcode))
+          (args (lambda (o) (x86-arg-name o mode))))
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
-           (register-x86-form ',name ,opcode ',operands ',options ',body))
+           (register-x86-form ',name ,opcode ',operands ',options ',body (x86-mode ,key)))
          ,@(unless (assoc :unread options)
-             `((defun ,(x86-fn-name name) (cpu ,@(mapcar #'x86-arg-name (remove-if-not #'x86-explicit-p operands)))
-                 (declare (type x86 cpu))
-                 ,(x86-semantics operands body (if vex t nil)))))
+             `((defun ,(x86-fn-name name mode) (cpu ,@(mapcar args (remove-if-not #'x86-explicit-p operands)))
+                 (declare (type ,(x86-mode-state mode) cpu))
+                 ,(x86-semantics operands body (if vex t nil) nil mode))))
          ;; the memory form: the guest's r/m operand is memory (x86-load, x86-store at its address,
          ;; which the function takes in the operand's place)
          ,@(let ((m (x86-mem-operand operands)))
              (when (and m (not (assoc :unread options)))
-               `((defun ,(x86-mem-fn-name name)
-                     (cpu ,@(mapcar (lambda (o) (if (eq o m) (x86-ea-name o) (x86-arg-name o)))
+               `((defun ,(x86-mem-fn-name name mode)
+                     (cpu ,@(mapcar (lambda (o) (if (eq o m) (x86-ea-name o mode) (x86-arg-name o mode)))
                                     (remove-if-not #'x86-explicit-p operands)))
-                   (declare (type x86 cpu) (type u64 ,(x86-ea-name m)))
-                   ,(x86-semantics operands body (if vex t nil) m)))))
+                   (declare (type ,(x86-mode-state mode) cpu) (type ,(x86-mode-ea-type mode) ,(x86-ea-name m mode)))
+                   ,(x86-semantics operands body (if vex t nil) m mode)))))
          ',name))))
+
+(defmacro defx86 (name opcode operands &rest options-and-body)
+  `(defx86-in :x86 ,name ,opcode ,operands ,@options-and-body))
