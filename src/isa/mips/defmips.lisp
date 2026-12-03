@@ -59,12 +59,24 @@
     "every encoding read (of model M): ((name encoding models args pinfo) ...) in order"
     (remove-if-not (lambda (e) (or (null m) (member m (third e)))) (reverse *mips-encodings*))))
 
+;; a later DEFMIPSENC of a name replaces the earlier entries of that name
+;; for its models (fpu.lisp's R5900 sqrt.s takes the R5900 out of the
+;; generated entry it shares with the VR4300)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-encodings-without (name models)
+    "*MIPS-ENCODINGS* with MODELS taken out of the entries of NAME (an entry left with none dropped)"
+    (let ((out nil))
+      (dolist (e (reverse *mips-encodings*) out)
+        (if (eq (first e) name)
+            (let ((left (remove-if (lambda (m) (member m models)) (third e))))
+              (when left (push (list* (first e) (second e) left (cdddr e)) out)))
+            (push e out))))))
+
 (defmacro defmipsenc (name encoding &key in args pinfo own)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *mips-encodings*
            (cons (list ',name ,encoding ',in ,args ',pinfo ',own)
-                 (remove-if (lambda (e) (and (eq (first e) ',name) (equal (third e) ',in)))
-                            *mips-encodings*)))
+                 (mips-encodings-without ',name ',in)))
      ',name))
 
 (defmacro defmips (name &rest options-and-body)

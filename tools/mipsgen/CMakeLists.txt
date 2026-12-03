@@ -10,7 +10,7 @@ string(JSON XSPE_BINUTILS_VERSION GET "${xspe_cpm_json}" binutils version)
 # src/isa/mips/model (the PS1's R3000A is MIPS I; the PS2's R5900 is MIPS
 # III with the EE's own instructions, INSN_5900). Add a model's target here
 # and regenerate.
-set(XSPE_MIPSGEN_ARGS -v ${XSPE_BINUTILS_VERSION} -t r3000a:1 -t r5900:3:INSN_5900 CACHE INTERNAL "")
+set(XSPE_MIPSGEN_ARGS -v ${XSPE_BINUTILS_VERSION} -t r3000a:1 -t r5900:3:INSN_5900 -t vr4300:3 CACHE INTERNAL "")
 
 # rewrite the committed file (then review and commit it)
 add_custom_target(mips-regen
