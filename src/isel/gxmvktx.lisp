@@ -79,7 +79,8 @@
   (let ((c *vita-tc*))
     (dotimes (i (vtc-view-count c))
       (unless (= (aref (vtc-view-handle c) i) 0) (vk-destroy-image-view (pr-device p) (aref (vtc-view-handle c) i))))
-    (dotimes (i (vtc-sampler-count c)) (vk-destroy-sampler (pr-device p) (aref (vtc-sampler-handle c) i))))
+    (dotimes (i (vtc-sampler-count c)) (vk-destroy-sampler (pr-device p) (aref (vtc-sampler-handle c) i)))
+    (unless (= (vtc-detile c) 0) (host-vk-destroy-pipeline (pr-device p) (vtc-detile c) 0)))
   (vita-textures-reset))
 
 (defun vita-textures-say ()
@@ -215,7 +216,9 @@
               (dotimes (i n) (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i)))
               (let ((module (vk-emit-shader-module a (pr-device p) code (* 4 n))))
                 (unless (= module 0)
-                  (setf (vtc-detile c) (host-vkp-compute-pipeline module)))))
+                  (setf (vtc-detile c) (host-vkp-compute-pipeline module))
+                  ;; the pipeline keeps what it needs of the module
+                  (host-vk-destroy-shader-module (pr-device p) module 0))))
             (vka-reset a)))))
     (vtc-detile c)))
 
@@ -563,6 +566,11 @@
     (dotimes (u 20)
       (when (logbitp u mask)
         (gxm-derive-texture g gfx u)
+        (lib:say 2 "gxmvk: texture " (udec u) " at " (hex (gfx-ref gfx texture u address) 8) " "
+                 (udec (gfx-ref gfx texture u width)) "x" (udec (gfx-ref gfx texture u height)) " format "
+                 (hex (gfx-ref gfx texture u format) 1) " layout " (udec (gfx-ref gfx texture u layout)) " levels "
+                 (udec (gfx-ref gfx texture u levels)) " host " (hex (vk-format-of (gfx-ref gfx texture u format) :texture) 1)
+                 " enable " (udec (gfx-ref gfx texture u enable)))
         (vita-prepare-unit p gfx u))))
   mask)
 

@@ -13,16 +13,18 @@
 
 (in-package :sys.vita.main)
 
-(declaim (type u32 *opt-update*))
+(declaim (type u32 *opt-update*) (type u64 *opt-hashes*))
 (defparameter *opt-update* arg-none)
+(defparameter *opt-hashes* 0)
 
 (define-machine-options "IMAGE: a Vita game's folder (eboot.bin, sce_module/, sce_sys/), as ux0:app/<title ID>"
-  (:path "--update" *opt-update* "DIR" "the game's update (ux0:patch/<title ID>: its eboot.bin and files over the game's)"))
+  (:path "--update" *opt-update* "DIR" "the game's update (ux0:patch/<title ID>: its eboot.bin and files over the game's)")
+  (:flag "--frame-hashes" *opt-hashes* "say each shown frame's hash (headless: its pixels read back)"))
 
 (define-state :packages (:sys.vita))
 
 (defun apply-options ()
-  (setq *fmt-verbose* (min *opt-log* 3)))
+  (setq *fmt-verbose* (min *opt-log* 3) *dsp-hash* (if (= *opt-hashes* 1) 1 0)))
 
 (defun machine-size () (+ 960 (* 65536 544)))
 (defun machine-loaded () (apply-options) nil)

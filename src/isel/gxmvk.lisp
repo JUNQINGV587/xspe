@@ -303,8 +303,6 @@
       ;; the textures first: uploads end the rendering
       (setq textures (vita-prepare-textures p g (logior (logand (aref *vita-mod-samplers* (- fs 1)) #xFFFF)
                                                         (ash (logand (aref *vita-mod-samplers* (- vs 1)) #xF) 16))))
-      (when (= (vita-vertex-input p g pg last (aref *vita-mod-in* (- vs 1))) 1)
-        (return-from present-vita-draw (vita-skip p 3)))
       (let ((at (present-align p)) (bytes (* (sgx-count g) (if (= (sgx-index-format g) 0) 2 4))))
         (declare (type u32 at bytes))
         (when (> (+ at bytes) (pr-upload-size p)) (return-from present-vita-draw (vita-skip p 7)))
@@ -313,6 +311,9 @@
         (when (= (present-pass p gfx) 0) (return-from present-vita-draw (vita-skip p 4)))
         ;; the pipeline's state: the derived state, with the host's formats, modules, one sample
         (vita-copy-state pg gfx)
+        ;; the vertex input over the copy (the derived state has none)
+        (when (= (vita-vertex-input p g pg last (aref *vita-mod-in* (- vs 1))) 1)
+          (return-from present-vita-draw (vita-skip p 3)))
         (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format (gfx-ref gfx color-target 0 format)))
         (when (= (aref (pr-pass-color p) 0) 0) (setf (gfx-ref pg color-target 0 format) 0))
         (setf (gfx-ref pg program vertex) (aref *vita-mod-handle* (- vs 1))

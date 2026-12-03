@@ -3,7 +3,8 @@
 # links with module.ld, vitapack (vitapack.c) makes the Vita modules. -DMC= -DLD= -DCC= -DSRC= -DOUT=. The game's
 # folder is OUT/app/TEST00001, holding an empty eboot.bin (the update's is the one to load) and sce_module/libc.suprx
 # (lib.s, a relocatable module as a plain ELF); its update OUT/patch/TEST00001 holds the eboot.bin (main.s, a
-# fixed-address module in a SELF with its text segment zlib-compressed).
+# fixed-address module in a SELF with its text segment zlib-compressed). OUT/app/TEST00002 holds vita_gxm's program
+# (gxm.s), with no update.
 function(run)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
@@ -11,12 +12,16 @@ function(run)
     endif()
 endfunction()
 file(MAKE_DIRECTORY ${OUT}/app/TEST00001/sce_module ${OUT}/patch/TEST00001)
-foreach(m lib main)
+foreach(m lib main gxm)
     run(${MC} --triple=thumbv7a -filetype=obj -o ${OUT}/${m}.o ${SRC}/${m}.s)
 endforeach()
 run(${LD} -T ${SRC}/module.ld --defsym=BASE=0 -o ${OUT}/lib.elf ${OUT}/lib.o)
 run(${LD} -T ${SRC}/module.ld --defsym=BASE=0x81000000 -o ${OUT}/main.elf ${OUT}/main.o)
 run(${CC} -std=c99 -Wall -Wextra -Werror -O1 -o ${OUT}/vitapack ${SRC}/vitapack.c)
 run(${OUT}/vitapack exec selfz ${OUT}/main.elf ${OUT}/patch/TEST00001/eboot.bin)
+# vita_gxm's game: gxm.s alone, at the game's place (no update)
+run(${LD} -T ${SRC}/module.ld --defsym=BASE=0x81000000 -o ${OUT}/gxm.elf ${OUT}/gxm.o)
+file(MAKE_DIRECTORY ${OUT}/app/TEST00002)
+run(${OUT}/vitapack exec selfz ${OUT}/gxm.elf ${OUT}/app/TEST00002/eboot.bin)
 run(${OUT}/vitapack relexec elf ${OUT}/lib.elf ${OUT}/app/TEST00001/sce_module/libc.suprx)
 file(WRITE ${OUT}/app/TEST00001/eboot.bin "")

@@ -25,4 +25,4 @@
     ;; the display (display.lisp)
     ;; the GPU (gpu.lisp)
     #:gpu-tick #:*gpu-done-at* #:*gpu-fences-written*
-    #:display-tick #:*dsp-vblanks* #:*dsp-flips* #:*dsp-shown* #:*dsp-next-vblank*))
+    #:display-tick #:*dsp-vblanks* #:*dsp-flips* #:*dsp-shown* #:*dsp-next-vblank* #:*dsp-hash*))

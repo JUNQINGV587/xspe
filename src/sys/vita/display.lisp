@@ -35,6 +35,18 @@
 (defparameter *dsp-flips* 0)       ; frame buffers set
 (defparameter *dsp-shown* 0)       ; frames shown through the presenter
 (defparameter *dsp-next-vblank* +dsp-refresh-insns+)
+(declaim (type u32 *dsp-hash*))
+(defparameter *dsp-hash* 0)        ; 1: each shown frame's hash said (--frame-hashes)
+
+(defun display-say-hash ()
+  "the shown frame (offscreen) as a 64-bit FNV-1a hash of its pixels' R G B A, said"
+  (let ((h #xCBF29CE484222325))
+    (declare (type u64 h))
+    (dotimes (y +dsp-height+)
+      (dotimes (x +dsp-width+)
+        (setq h (wrap 64 (* (logxor h (present:host-vkp-pixel x y)) #x100000001B3)))))
+    (say 0 "frame " (udec *dsp-vblanks*) " shown " (udec *dsp-shown*) " hash " (hex h 16)))
+  nil)
 
 (defun display-set (base pitch format width height)
   "the frame buffer the next vblank shows (BASE 0: none, the screen black)"
@@ -59,6 +71,7 @@
     (when (and (/= base 0) (/= (gxmvk:present-vita-target-image base) 0))
       (present:present-frame-end present:*present* (gxmvk:present-vita-target-image base))
       (setq *dsp-shown* (+ *dsp-shown* 1))
+      (when (= *dsp-hash* 1) (display-say-hash))
       (return-from display-show 1))
     (if (or (= base 0) (= w 0) (= h 0) (= (present:present-picture w h) 0))
         0
@@ -69,6 +82,7 @@
                                            (display-rgba (mem-read 32 (wrap 32 (+ base (* 4 (+ x (* y *dsp-pitch*))))) :le)))))
           (present:present-show)
           (setq *dsp-shown* (+ *dsp-shown* 1))
+          (when (= *dsp-hash* 1) (display-say-hash))
           1))))
 
 (declaim (notinline display-tick))

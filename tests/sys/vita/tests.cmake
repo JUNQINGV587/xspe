@@ -6,6 +6,11 @@
 #   (ABS32 in both segments, a Thumb MOVW/MOVT pair, read back with --peek); both module_starts run, the program
 #   prints a line it formatted with sceClibSnprintf (variadic arguments in registers and on the stack) and exits
 #   with the sum it computed through the imports (0x11240). Without llvm-mc or ld.lld it is not added.
+# - vita_gxm: gxm.s (our own Thumb code and GXP programs) draws two scenes through SceGxm and its display queue
+#   (a flat triangle; then a quad sampling an 8 x 8 swizzled texture over it), run headless on the device: the
+#   two frames' hashes (--frame-hashes) and the exit status 0x6D. Skipped with no Vulkan device. Its programs are
+#   drawn by the stub of the USSE translation (src/isel/gxmvkus.lisp): at the merge with vita-usse the hashes
+#   change.
 # - vita_game: a game the user has (XSPE_TEST_VITA_GAME: its folder, ux0:app/<title ID>, its update beside it), run
 #   for a few million instructions: the loader's counts and image hash as tests/sys/vita/game.txt has them for
 #   LittleBigPlanet (PCSA00017 with its update 1.22). Skipped when the folder is not there.
@@ -25,6 +30,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         --peek 0x71001000 ${vt_out}/app/TEST00001)
     set_tests_properties(vita_load PROPERTIES FIXTURES_REQUIRED vita_fix
         PASS_REGULAR_EXPRESSION "2 modules, 5 exports, 13 relocations; imports: 2 from modules, 3 HLE, 1 unknown \\(1 functions\\); variables: 1 from modules, 0 HLE, 0 unknown.*unknown SceNope::NID DEADBEEF.*vita_load: \\[abc -42 0001f z  \\|\\].*the program exited \\(00011240\\).*peek 71001000 00001234\npeek 71001004 00000007\npeek 71001008 71000005")
+    add_test(NAME vita_gxm COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
+        --frame-hashes ${vt_out}/app/TEST00002)
+    set_tests_properties(vita_gxm PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
+        SKIP_REGULAR_EXPRESSION "run: no presenter"
+        PASS_REGULAR_EXPRESSION "frame 2 shown 1 hash 78D5787EAF7F79C5\nframe 3 shown 2 hash 29ED27F381A1B2C5\n.*the program exited \\(0000006D\\)")
 endif()
 set(XSPE_TEST_VITA_GAME "/tank/vita/LittleBigPlanet/app/PCSA00017" CACHE PATH
     "a Vita game's folder (ux0:app/<title ID>) for vita_game; its update at ../../patch/<title ID>")
