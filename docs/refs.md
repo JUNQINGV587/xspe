@@ -941,6 +941,9 @@ code is never translated or copied. Cite the file and the commit.
   `--triple=mips -mcpu=mips3` gives the N64 RSP's scalar words of
   tests/isa/mips/rsp.lisp (the RSP's own vector words come from
   [AETHER64]'s tests/test_rsp.c).
+  `--triple=mips64 -mcpu=mips3` (llvm-mc23) gives the VR4300's words of
+  tests/isa/mips/vrenc.lisp (MIPS III big-endian, its FPU, COP0 and the
+  TLB instructions).
 
 ## Measurements
 

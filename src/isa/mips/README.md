@@ -1,4 +1,4 @@
-# src/isa/mips: MIPS, the PS1's R3000A, the PS2's R5900 and the N64's RSP
+# src/isa/mips: MIPS, the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP
 
 Package `ISA.MIPS`. One description of MIPS, instantiated per CPU **model**
 on one abstract machine (the `mips` state struct). Each model is an ISA of
@@ -9,9 +9,10 @@ both can be hosts: the PS2 can run the PS1's code, as its IOP does.
 See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 
 * **Encodings:** generated from GNU binutils' opcode table [BINUTILS] by
-  `tools/mipsgen` into `gen/opcodes.lisp` (committed): 501 encodings,
+  `tools/mipsgen` into `gen/opcodes.lisp` (committed): 526 encodings,
   152 of them the R3000A's (MIPS I), 439 the R5900's (MIPS III and the EE's
-  MMI, VU0 macro mode, its FPU), each tagged with its models (`:in`). The
+  MMI, VU0 macro mode, its FPU), 233 the VR4300's (MIPS III, target
+  `vr4300:3`), each tagged with its models (`:in`). The
   same name can have different encodings in different models (`mult`, the
   `c.cond.s` compares). The PS1 GTE's 22 command encodings, which binutils
   lacks, are written by hand in `gte.lisp` from [PSXSPX].
@@ -34,15 +35,22 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 |---|---|
 | `package.lisp` | `ISA.MIPS` and its exports |
 | `model.lisp` | `mips-models`, `mips-model-isa`, `mips-model-prop`, `with-mips-model`, `env-xlen` over core's models |
-| `state.lisp` | the `mips` struct and its `defregs mips` (GPRs XLEN bits wide in 64-bit slots, r0 hard-wired; HI/LO; the R5900's upper halves, HI1/LO1, SA, FPU and VU0 registers; COP0; COP2 data and control), read and written with core's `reg`/`set-reg` (docs/norm.md, topic 1); the model helpers over them `set-gpr32` (`set-reg-ext ... :sign`), `set-gprx`, `xgpr`, `sgpr`, `xwrap`, `reg32`; `defmem mips` (little-endian, 32-bit addresses; a machine's `bus.lisp` declares it again with its bus) for core's `mem`/`set-mem`, `vaddr` over `ea`, `mips-load`/`mips-store` for code outside an instruction; `defcontrol mips` (one delay slot, the load delay of a model with `:load-delay`) for core's `branch-to`, `nullify`, `link-address`, `set-reg-load`, with `branch-target` over `pc-rel`; the exception codes and `defexceptions mips` for core's `raise` (BadVAddr and Cause.CE recorded) |
+| `state.lisp` | the `mips` struct and its `defregs mips` (GPRs XLEN bits wide in 64-bit slots, r0 hard-wired; HI/LO; the R5900's upper halves, HI1/LO1, SA, FPU and VU0 registers; COP0; COP2 data and control), read and written with core's `reg`/`set-reg` (docs/norm.md, topic 1); the model helpers over them `set-gpr32` (`set-reg-ext ... :sign`), `set-gprx`, `xgpr`, `sgpr`, `xwrap`, `reg32`; `defmem mips` (the models' byte order, `(mips-order)`, 32-bit addresses; a machine's `bus.lisp` declares it again with its bus; an LLE VR4300 reaches it through its data cache), `with-vaddr` (the VR4300 translates, the others check alignment) and `byte-lane` (lwl/lwr ... in the model's byte order) for core's `mem`/`set-mem`, `vaddr` over `ea`, `mips-load`/`mips-store` for code outside an instruction; `defcontrol mips` (one delay slot, the load delay of a model with `:load-delay`) for core's `branch-to`, `nullify`, `link-address`, `set-reg-load`, with `branch-target` over `pc-rel`; the exception codes and `defexceptions mips` for core's `raise` (BadVAddr and Cause.CE recorded) |
 | `model/r3000a.lisp` | the PS1's CPU: MIPS I, 32-bit, `:load-delay`, `:gte` |
 | `model/r5900.lisp` | the PS2's EE core: MIPS III, 64-bit, `:mmi`, `:pipe1`, `:fpu-single`, `:vu0` |
+| `model/vr4300.lisp` | the N64's CPU: MIPS III, 64-bit, big-endian, `:translate`, `:fpu64`, `:caches` (not a default model: its own tests) |
+| `vrdefs.lisp` | the VR4300's Status/Cause bits, `vr4300-mode`, `with-cop`, the physical accesses (loaded before `mips1.lisp` when `vr4300` is a model) |
+| `cache4k.lisp` | the VR4300's caches (LLE only): lines, fills, write-backs, `vr4300-cache-op`, CACHE [AETHER64] |
+| `mips4k.lisp` | the VR4300's own integer instructions: MULT/DIV's 35-bit operands, DMULT/DDIV, LL/SC/LLD/SCD, the COP2 latch [AETHER64] |
+| `mmu4k.lisp` | the VR4300's translation: segments, the 32-entry TLB, address and TLB exceptions, `vr4300-translate`, `vr4300-vtop`, the fetch [AETHER64] |
+| `cop0r4k.lisp` | the VR4300's COP0: registers and moves, Random, TLB instructions, ERET, `vr4300-take-exception`, interrupts, `vr4300-count`, `vr4300-reset` [AETHER64] |
+| `fpu4k.lisp` | the VR4300's FPU: MIPS III's S/D/W/L, FR=0/1, FCR31, the unimplemented-operation rules [AETHER64] |
 | `defmips.lisp` | `defmipsenc` (the table), `defmips` (semantics, per model) |
 | `gen/opcodes.lisp` | the encodings (generated, do not edit) |
 | `mips1.lisp` | MIPS I semantics, for every model, quoting [MIPSIV] and [PSXSPX] |
 | `cop0r3k.lisp` | the R3000A's coprocessor 0 (mfc0, mtc0, rfe, the absent coprocessors 1 and 3), `r3000a-take-exception`, `r3000a-interrupt`, `r3000a-sys-step`/`-run`, `r3000a-reset` (loaded when `r3000a` is a model) |
 | `gte.lisp` | the R3000A's coprocessor 2, the PS1's GTE: registers, moves, the 22 commands and their encodings (loaded when `r3000a` is a model) |
-| `mips3.lisp` | the R5900's MIPS II/III/IV: 64-bit arithmetic and shifts, ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz, sync, pref, cache [MIPSIV] |
+| `mips3.lisp` | MIPS II/III/IV of the R5900 and the VR4300: 64-bit arithmetic and shifts (`op64`: reserved in the VR4300's 32-bit user mode), ld/sd/lwu/ldl/ldr/sdl/sdr, branch likely, traps, movn/movz/pref (R5900), sync, cache (R5900) [MIPSIV] |
 | `ee.lisp` | the R5900's own: 3-operand mult/multu, div/divu, madd/maddu, pipeline 1 (mult1 ... mtlo1 on hi1/lo1), SA (mfsa, mtsa, mtsab, mtsah), lq/sq; `gprq`/`set-gprq` (128-bit GPRs) [EECORE] [EEUM] |
 | `cop0.lisp` | the R5900's COP0: mfc0/mtc0, the debug and counter moves, eret, ei/di, bc0*, the TLB instructions; `r5900-take-exception`, `r5900-take-level2`, `r5900-interrupt-p`, `r5900-take-interrupt`, `r5900-reset-cop0` [EEUM] |
 | `mmi.lisp` | the multimedia instructions (all of the table's) on 128-bit GPRs, HI and LO; lane order stated [EECORE] |
@@ -140,6 +148,68 @@ set).
   semantics; `src/isel/mipsmips.lisp` pairs R5900 -> R5900 and R3000A ->
   R5900 (docs/isel.md), test `isel_mips`.
 
+## The VR4300 (the N64's CPU)
+
+Model `vr4300` (`model/vr4300.lisp`: MIPS III, `:xlen 64`, `:endian
+:big`), translated from [AETHER64] (src/cpu/r4300.c, interp.c, cop0.c,
+cop1.c, mmu.c, cache.c, cpu_internal.h, include/aether64/r4300.h; not its
+JIT or disassembler) with [VR4300UM] and [MIPSIV]. It is not a default
+model: a build of it (the N64's) names it alone or with `rsp`
+(`XSPE_MIPS_MODELS=vr4300;rsp`), and its tests build a description of
+`vr4300` alone (`xspe_mips_files`, files.cmake).
+
+* **Byte order.** Each model file gives `:endian` (the R3000A and R5900
+  `:little`, the VR4300 `:big`); `(mips-order)` is the order of the model
+  in scope, else the build's models' (a mixed build must name the model).
+  `defmem mips` and the flat bus's defaults follow it; `byte-lane` gives
+  lwl/lwr/swl/swr/ldl/ldr/sdl/sdr the byte's lane in either order. The
+  R3000A's and R5900's results are unchanged.
+* **Shared bodies.** mips1.lisp and mips3.lisp serve the VR4300 too:
+  `vaddr` is 64 bits wide with `:translate`; `with-vaddr` translates
+  every load and store (`vr4300-translate`), so the machine's bus sees
+  **physical** addresses; sra/srav shift all 64 bits of rt
+  (`sra-source`); `op64` reserves the 64-bit operations in 32-bit user
+  and supervisor mode. multu/divu are shared with the R3000A; mult/div
+  (35-bit operands), dmult/ddiv, ll/sc/lld/scd and the COP2 latch are
+  mips4k.lisp's.
+* **COP0** (`cop0r4k.lisp`): 32-bit registers in `mips-cop0`, 64-bit ones
+  in `mips-cop0w`; Count is `mips-cycles` / 2, Random follows
+  `mips-retired` (the step counts); masks as [AETHER64]'s cop0_write.
+* **The TLB** (`mmu4k.lisp`): 32 entries of 4 doublewords in `mips-tlbw`
+  (EntryHi less the mask, EntryLo0, EntryLo1, PageMask with G in bit 0);
+  refill (vector 0), invalid and modified exceptions, BadVAddr, Context,
+  XContext and EntryHi latched.
+* **The FPU** (`fpu4k.lisp`): `mips-fpd`, FR=0/1, FCR31 in `mips-fcr31`,
+  core's IEEE primitives with the VR4300's rules (legacy NaNs, denormal
+  and quiet-NaN operands unimplemented, tiny results unimplemented or
+  flushed with FS, integer conversion limits, CTC1's immediate trap).
+* **The step.** `vr4300-step`/`vr4300-run` fetch through the TLB (the
+  hook `VR4300-FETCH`); an exception stays in `mips-exc` until the
+  machine calls `vr4300-take-exception`.
+
+What a machine calls (src/sys/n64/README.md): `(vr4300-reset cpu)`,
+`(vr4300-step cpu)`, `(vr4300-run cpu stop max)`,
+`(vr4300-take-exception cpu)`, `(vr4300-interrupt-p cpu)` then
+`(vr4300-take-interrupt cpu)`, `(vr4300-set-ip cpu line on)` (ON 1 or
+0: Cause.IP<line>, the MI's line 2), `(vr4300-count cpu cycles)`
+(PClocks; IP7 when Count passes Compare), `(vr4300-vtop cpu va)`. The
+pc is the 32-bit virtual address (`mips-reset` takes #xA4000040); it is
+sign-extended to 64 bits where the CPU needs it (EPC, translation).
+
+**HLE and LLE.** Each place where they differ is a `(build-case (:hle
+...) (t ...))` with a `;; LLE:` comment; each file lists its own in its
+header. LLE only: the caches and CACHE (cache4k.lisp), 64-bit addressing
+and the modes' segment checks (mmu4k.lisp), SR.RE (reverse endian), the
+XTLB refill vector, COP0 unusable and the 64-bit operations reserved in
+user mode (vrdefs.lisp, mips3.lisp), unimplemented COP0 registers
+reading the last value written, CTC1's FPE taking the next instruction's
+Cause.CE.
+
+**Not described.** Cycle counts (per instruction, cache misses, the
+FPU's operand-dependent latencies); fetching from a 64-bit segment (the
+pc slots are 32 bits); watch exceptions, NMI and soft reset; MULT/DIV
+when bits 63 and 31 of the divisor differ (unexplained on hardware).
+
 ## The RSP (the N64's signal processor)
 
 Model `rsp` (`XSPE_MIPS_MODELS` must name it: `r3000a;r5900;rsp`),
@@ -214,6 +284,8 @@ VU1; and run the IOP as an R3000A beside the EE.
 1. Check that the encoding is in `gen/opcodes.lisp` for the model (`:in`).
    An instruction no machine-readable source has (the GTE's commands) gets
    a hand-written `defmipsenc` beside its semantics, citing its source.
+   A later `defmipsenc` of a name takes its models out of the earlier
+   entries of that name (fpu.lisp's R5900 sqrt.s, cop0r4k.lisp's rfe).
 2. Write `(defmips name (:asm "mnemonic" operand...) (:doc "...") body)`,
    quoting the manual. Use the model helpers of `state.lisp` for anything
    whose meaning depends on the register width or the load delay, and

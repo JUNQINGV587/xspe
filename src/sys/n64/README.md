@@ -88,6 +88,14 @@ address; the registers are the machine's (Lisp variables).
   Count by cycles, IP7 on a match), Random, and the interrupt lines: the
   machine sets Cause.IP2 (the MI's line) with `vr4300-set-ip` and checks
   `vr4300-interrupt-p` before a step (then `vr4300-take-interrupt`).
+  The signatures: `(vr4300-reset cpu)`, `(vr4300-set-ip cpu line on)` (ON
+  1 or 0, an integer: Cause bit 8+LINE), `(vr4300-interrupt-p cpu)` (t or
+  nil), `(vr4300-take-interrupt cpu)`, `(vr4300-count cpu cycles)`
+  (PClocks), `(vr4300-take-exception cpu)` after a step that left
+  `mips-exc` set (nothing when none), and `(vr4300-vtop cpu va)`: the
+  physical address of a virtual one without side effects, #x100000000
+  when it has none (for HLE). `mips-pc` holds the 32-bit virtual address
+  (#xA4000040 for `mips-reset`).
 - COP1 (`fpu4k.lisp`): MIPS III's FPU, single, double, word and long, FR=0
   and FR=1, FCR31, the VR4300's unimplemented-operation rules.
 - The run: `vr4300-step`, `vr4300-run` (exec.lisp's `define-mips-cpu`).
