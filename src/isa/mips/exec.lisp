@@ -26,7 +26,12 @@
 ;;;; R3000A-TAKE-EXCEPTION, or a test). A model can add to its step by
 ;;;; defining the macros M-STEP-PRE and M-STEP-POST (no arguments, CPU
 ;;;; bound) in its own files, before this one: they run before the fetch and
-;;;; after the instruction.
+;;;; after the instruction. Two more hooks replace a part of the step:
+;;;; M-FETCH (no arguments, CPU bound) gives the instruction word at pc
+;;;; instead of the alignment check and MIPS-FETCH (the RSP's 12-bit pc into
+;;;; IMEM, rsp.lisp), and M-RESERVED is what a word that no instruction of
+;;;; the model encodes does instead of a reserved instruction exception (the
+;;;; RSP: nothing).
 ;;;;
 ;;;; The load delay slot, exactly ([R3000] 2.5, [PSXSPX] "Caution - Load
 ;;;; Delay", "Unaligned Load/Store"). A load (core's SET-REG-LOAD) leaves its
@@ -127,11 +132,12 @@
         (execute (mips-sym m "EXECUTE")) (decode (mips-sym m "DECODE"))
         (execute-w (mips-sym m "EXECUTE-W"))
         (illegal (mips-sym m "ILLEGAL")) (step (mips-sym m "STEP")) (run (mips-sym m "RUN"))
-        (delay (model-has-all m '(:load-delay))))
+        (delay (model-has-all m '(:load-delay)))
+        (fetch (car (mips-hook m "FETCH"))))
     `(progn
        (defun ,illegal (cpu insn)
          (declare (type mips cpu) (type (unsigned-byte 32) insn) (ignore insn))
-         (with-isa (,isa) (raise :illegal)))
+         (with-isa (,isa) ,@(or (mips-hook m "RESERVED") '((raise :illegal)))))
        (define-executor ,execute ,isa :illegal ,illegal)
        (define-decoder ,decode ,isa)
        ,@(when delay
@@ -143,9 +149,8 @@
          (declare (type mips cpu))
          (with-isa (,isa)
            ,@(mips-hook m "STEP-PRE")
-           (if (/= (wrap 2 (mips-pc cpu)) 0)
-               (raise :address-error :access :fetch)
-               (let ((insn (mips-fetch (mips-pc cpu)))
+           (,@(if fetch '(progn) '(if (/= (wrap 2 (mips-pc cpu)) 0) (raise :address-error :access :fetch)))
+               (let ((insn ,(or fetch '(mips-fetch (mips-pc cpu))))
                      ,@(when delay '((r (mips-ldr cpu)) (w 0))))
                  ,@(when delay
                      '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))

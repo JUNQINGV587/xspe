@@ -32,11 +32,16 @@
 ;;;;   (:only :r5900 ...)   instantiate only for these models
 ;;;; A model whose table has no such instruction gets none, silently: the
 ;;;; R3000A has no lq, and a DEFMIPS of lq is the R5900's only.
+;;;; A hand-written DEFMIPSENC with :own t says that the model's
+;;;; instruction of that name has semantics of its own, which differ from
+;;;; the shared body: a DEFMIPS without :only then skips that model, and the
+;;;; model's own DEFMIPS (:only) gives them (the RSP's add, which never
+;;;; traps, and its loads into DMEM, rspenc.lisp).
 
 (in-package :isa.mips)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *mips-encodings* nil "((name encoding models args pinfo) ...), the last defined first")
+  (defvar *mips-encodings* nil "((name encoding models args pinfo own) ...), the last defined first")
 
   (defun mips-encoding-entry (name m)
     "the table entry of instruction NAME in model M, or nil"
@@ -46,14 +51,18 @@
     "the encoding string of NAME in model M, or nil"
     (second (mips-encoding-entry name m)))
 
+  (defun mips-encoding-own (name m)
+    "true when model M's NAME has semantics of its own (DEFMIPSENC :own)"
+    (sixth (mips-encoding-entry name m)))
+
   (defun mips-encodings (&optional m)
     "every encoding read (of model M): ((name encoding models args pinfo) ...) in order"
     (remove-if-not (lambda (e) (or (null m) (member m (third e)))) (reverse *mips-encodings*))))
 
-(defmacro defmipsenc (name encoding &key in args pinfo)
+(defmacro defmipsenc (name encoding &key in args pinfo own)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *mips-encodings*
-           (cons (list ',name ,encoding ',in ,args ',pinfo)
+           (cons (list ',name ,encoding ',in ,args ',pinfo ',own)
                  (remove-if (lambda (e) (and (eq (first e) ',name) (equal (third e) ',in)))
                             *mips-encodings*)))
      ',name))
@@ -67,6 +76,6 @@
     `(progn
        ,@(loop for m in (mips-models)
                for enc = (mips-encoding name m)
-               when (and enc (or (null only) (member m only)))
+               when (and enc (if only (member m only) (not (mips-encoding-own name m))))
                  collect `(definsn ,(mips-model-isa m) ,name ,enc ,@opts ,@body))
        ',name)))
