@@ -43,7 +43,7 @@
     #:mips-rspvr #:mips-rspacc #:mips-rspvco #:mips-rspvcc #:mips-rspvce
     #:mips-rspdivin #:mips-rspdivout #:mips-rspdph
     ;; the VR4300's (mmu4k.lisp, cop0r4k.lisp, cache4k.lisp, fpu4k.lisp)
-    #:vr4300-reset #:vr4300-take-exception #:vr4300-exc-code #:vr4300-interrupt-p
+    #:vr4300-reset #:vr4300-step #:vr4300-run #:vr4300-take-exception #:vr4300-exc-code #:vr4300-interrupt-p
     #:vr4300-take-interrupt #:vr4300-set-ip #:vr4300-count #:vr4300-random
     #:vr4300-cop0-read #:vr4300-cop0-write #:vr4300-tlb-write #:vr4300-lookup
     #:vr4300-translate #:vr4300-vtop #:vr4300-fetch-word #:vr4300-cache-op
