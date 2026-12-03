@@ -15,6 +15,7 @@ front-end, named `<guest><host>`. The pairs (the PS3's, and RV64's identity pair
 | RV64 (`src/isa/rv64`) | RV64 | the same description: the identity pair, showing one ISA in both roles ([isa.md](isa.md)) | `src/isel/rv64.lisp` (the host layer), `src/isel/rv64rv64.lisp` |
 | MIPS: the R5900 (`src/isa/mips`, the PS2's EE) and the R3000A (the PS1's CPU) | the R5900 | the same description, another model: R5900 -> R5900 (identity) and R3000A -> R5900 (the PS1's code on the PS2's EE) | `src/isel/mips.lisp` (the host layer, any model), `src/isel/mipsmips.lisp` |
 | RSX vertex and fragment programs (`src/isa/rsx/vp.lisp`, `fp.lisp`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/rsxspv.lisp`, `rsxspvt.lisp` ([shade.md](shade.md)) |
+| PS Vita USSE programs (`src/isa/usse`) | SPIR-V (graphics) | `src/isa/spirv`, the pipeline in `shade.lisp` | `src/isel/ussespv.lisp`, `ussespvt.lisp`, `ussespvx.lisp` ([shade.md](shade.md), "The PS Vita's programs") |
 
 The two CPU pairs are symmetrical. In both, the host ISA is modelled in full:
 every host instruction has its encoding and its semantics as a `definsn` body

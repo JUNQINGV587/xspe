@@ -182,6 +182,37 @@ the hash of the program's code (fragment constants left out) and the key's.
 Per draw it uploads the vertex constants and parameters and the fragment
 program's constants (read from guest memory at their slots), and binds them.
 
+## The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)
+
+The SGX543's USSE programs (src/isa/usse/README.md) are 64-bit words over
+banks of 32-bit registers, read in a type per operand. Facts from
+[SCARLETNX] and [VITA3K] (refs.md).
+
+| Where | What |
+|---|---|
+| `src/isa/usse` | the state, the operand model, 54 encodings and their semantics, `usse-run`, the GXP format (`gxp-parse`, `gxp-run`) |
+| `src/isel/ussespv.lisp` | the pair at build time: 19 operations covered by SPIR-V tiles (VMAD, VMAD2, the NMAD operations but the dot product and the derivatives, VCOMP, VBW's AND OR XOR) |
+| `src/isel/ussespvt.lisp` | the translator at run time: the operands through the ISA's own decode, the guard, the blocks, the interface; what no tile covers, by hand, each with its reason |
+| `src/isel/ussespvx.lisp` | `ussespv-program`: modules per program, stage and key, cached (32) |
+
+Interface: attribute parameter i at location i (vec4 floats) into PA;
+the varyings at ScarletNX's locations (colour 0 1, colour 1 2, fog 3,
+texture coordinates 4-13); Position from O0-3 with no viewport transform;
+the colour at location 0; the default uniform buffer as vec4s in set 1
+(binding 0 vertex, 1 fragment) into SA; textures in set 0, binding u.
+
+Not done: VDUAL, SOP2, SOP2M, SOP3, VLDST, the SMP gathers and queries in
+SPIR-V (the interpreter has them); a program that reads its pixel's colour;
+integer vertex attributes; the call and return. A program with one of them
+gets no module, and the module's `usm-why` says which.
+
+| Test | What |
+|---|---|
+| `usse_sem`, `usse_prog`, `lower_usse`, `usse_gxp` | the decoder, the encodings against Vita3K's patterns, each instruction on values, a program evaluated and lowered, a GXP program parsed and run |
+| `isel_ussespv` | the plans, each against the USSE semantics on samples |
+| `lower_ussespv`, `isel_ussespv_val` | the translator lowered to C, its modules through `spirv-val` |
+| `isel_ussespv_gpu` | three programs on 64 invocations: the interpreter against the device |
+
 ## Tests
 
 | Test | What |

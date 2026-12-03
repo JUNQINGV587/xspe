@@ -78,3 +78,39 @@ Choices *(unverified)*, which the maintainer can change:
 - The index registers and the indexed banks as operands, the global
   registers: refused (`:unsupported`, `usse-why`).
 - The return from a call.
+
+## The interface for sceGxm (branch `vita-gxm`)
+
+Two entry points. The sceGxm side calls them with the guest address of a
+GXP program (what the game gives `sceGxmShaderPatcherRegisterProgram`).
+
+- `(isa.usse:gxp-parse addr)` -> a `gxp` struct: the parsed header of the
+  program at `addr`, its tables' offsets as guest addresses. It is
+  `isa.usse:*gxp*`, which the next call fills again. Fields: `gxp-valid`
+  (the magic is there), `gxp-fragment`, `gxp-flags`, `gxp-param-count`,
+  `gxp-params`, `gxp-primary-count`, `gxp-primary`, `gxp-secondary-count`,
+  `gxp-secondary`, `gxp-default-uniforms`, `gxp-literal-count`,
+  `gxp-literals`, `gxp-dep-count`, `gxp-deps`, `gxp-ubuf-count`,
+  `gxp-ubufs`, `gxp-container-count`, `gxp-containers`, `gxp-vo1`,
+  `gxp-vo2`, `gxp-out-reg`, `gxp-out-type`, `gxp-in-count`, `gxp-inputs`,
+  `gxp-sa-base`. A parameter: `(gxp-param g i)` and `gxp-param-name`,
+  `-category`, `-type`, `-components`, `-container`, `-semantic`,
+  `-semantic-index`, `-array-size`, `-resource`. `(gxp-container g index)`,
+  `(gxp-hash g)`.
+- `(isel:ussespv-program addr stage key)` -> an `isel:ussespv-module`: the
+  SPIR-V words (`usm-words`, `usm-count`) and the stage interface
+  (`usm-iface`, a `shade-iface`) of the program for `stage` (a
+  `shade-stage` code) under `key` (an `isel:usse-shade-key`: `usk-attr-kind`,
+  the kind of each attribute, 0 floats; `usk-tex-format`, each texture
+  unit's `SceGxmTextureFormat`). A count of 0: no module. Then `usm-why`,
+  `usm-fail-op` and `usm-fail-pc` say why (an instruction refused, its
+  decoder number and place). The module is the cache's until a later call
+  replaces it.
+
+The bindings the module uses: set 1, binding 0 (vertex) or 1 (fragment),
+the default uniform buffer as vec4s (`sif-bank-size` vec4s); set 0, binding
+u, texture unit u (2D, or a cube from the sampler parameter). Inputs and
+outputs: `sif-in-*` and `sif-out-*`, as `docs/shade.md` gives.
+
+`(isa.usse:gxp-run cpu g uniforms limit)` runs a program on the reference
+interpreter (tests).
