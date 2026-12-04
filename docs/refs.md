@@ -1181,6 +1181,16 @@ code is never translated or copied. Cite the file and the commit.
   fbiInit2 are src/isa/voodoo/host.lisp's and display.lisp's; its combiner search on four
   pseudo-random input sets (the guest combine matched by trial, fallbacks
   counted) is what src/isel/vd.lisp does with a proof instead.
+  Its loader `dos/o64.asm` (O64.COM, nasm Intel syntax) is taken, at the
+  user's word (the author's own project), and translated to AT&T syntax as
+  tools/dosload/dosload.S: the CPU and FPU checks, XMS, the demand paging
+  and region table, rm_call, the clock, ring 3 with a TSS, the report.
+  The file and console calls, X_MAPFILE of any file, mkdir and the exit
+  port are this tree's (tools/dosload/README.md). The disk making of
+  `dos/mkdisks.sh` and the 86Box driving of `dos/run86.py` are redone in
+  tools/dosload/dos86.py; its `dos/86box.patch` (port 0xE9 to a file, the
+  exit port 0xEA, the manager's screenshot/key/regs) is what the DOS tests
+  need in 86Box.
 - **[MAME]** MAME, https://github.com/mamedev/mame, BSD-3-Clause, commit
   `9827254c` (2026-11-18), `src/devices/video/voodoo.cpp` and
   `voodoo_render.cpp`. Read for facts only where [SST1] is silent or
@@ -1194,7 +1204,16 @@ code is never translated or copied. Cite the file and the commit.
 - **[86BOX]** 86Box, https://github.com/86Box/86Box, GPL-2.0-or-later,
   commit `3434f88` (2026-11-29), `src/video/vid_voodoo*.c`. Read for facts
   only, to confirm [MAME]'s where they agree (the fog table's index and
-  blend); nothing copied.
+  blend); nothing copied. The same tree, built with [OPTN64]'s
+  `dos/86box.patch`, runs the DOS tests (tools/dosload/dos86.py): machine
+  `alfredo` (Intel Classic/PCI, i486DX2-66), its `voodoo_2` card, and its
+  SoftFloat x87 (`fpu_softfloat = 1`; the default x87 rounded a 64-bit
+  FILD to 53 bits in tests/lower/x87.lisp case 4).
+- **[FREEDOS]** FreeDOS 1.4, the "LiteUSB" image `FD14-LiteUSB.zip`
+  (`FD14LITE.img`: kernel 2043, FreeCOM 0.86, HimemX 3.38), the DOS of the
+  DOS tests; tools/dosload/dos86.py makes its boot disk from the zip,
+  outside the tree. The loader's INT 21h and XMS calls are [OPTN64]'s,
+  plus INT 21h 39h (mkdir) for the guest file system.
 - **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
   expects, an assembler written apart from riscv-opcodes. Likewise
