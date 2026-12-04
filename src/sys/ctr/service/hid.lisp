@@ -18,7 +18,8 @@
 ;;;; 3DS's by position (unverified): circle A, cross B, triangle X, square Y,
 ;;;; L1 L, R1 R, L2 ZL, R2 ZR; the left stick is the circle pad (#x9C at its
 ;;;; rim, the direction bits past 40 of it, as Azahar's). The host's pointer
-;;;; on the whole window is the touch screen's 320 x 240.
+;;;; on the window's lower half, under the upper screen's middle 320 of 400, is
+;;;; the touch screen (a pad script's touch front X Y, as the nds takes it).
 
 (in-package :sys.ctr.hle)
 
@@ -102,6 +103,14 @@
     (declare (type s32 d))
     (floor (* (max -127 d) #x9C) 127)))
 
+;; the pen: the pointer on the window's lower half (the run interface's touch front, as the nds takes it),
+;; the lower screen 320 pixels wide centred under the upper's 400
+(defun pen-down (p)
+  (declare (type u64 p))
+  (let ((x (ash (* (ldb (byte 16 16) p) 400) -16)))
+    (declare (type u32 x))
+    (if (and (logbitp 32 p) (>= (ldb (byte 16 0) p) #x8000) (>= x 40) (< x 360)) 1 0)))
+
 (defun hid-sample ()
   "a pad and touch sample in the block, the pad events signaled"
   (let ((va (if (= *hid-block* 0) 0 (oa *hid-block*))))
@@ -110,7 +119,7 @@
       (setq *hid-samples* (+ *hid-samples* 1))
       (let* ((pad (host-pad-state 0)) (axes (host-pad-axes 0))
              (x (axis (ash axes -8))) (y (- 0 (axis axes)))
-             (state (logior (pad-buttons pad) (stick-directions x y) (if (logbitp 32 (host-pointer 0)) #x100000 0)))
+             (state (logior (pad-buttons pad) (stick-directions x y) (if (= (pen-down (host-pointer 0)) 1) #x100000 0)))
              (i *hid-pad-index*) (e (+ va #x28 (* i #x10)))
              (old (rd32 (+ va #x28 (* (logand (+ i 7) 7) #x10)))) (changed (logxor state old)))
         (declare (type u64 pad) (type u32 axes state i e old changed) (type s32 x y))
@@ -122,11 +131,11 @@
         (wr32 (+ va #x1C) state)
         (hid-advance va 0 i)
         (setq *hid-pad-index* (logand (+ i 1) 7)))
-      (let* ((p (host-pointer 0)) (i *hid-touch-index*) (e (+ va #xA8 #x20 (* i 8))))
+      (let* ((p (host-pointer 0)) (i *hid-touch-index*) (e (+ va #xA8 #x20 (* i 8))) (down (= (pen-down p) 1)))
         (declare (type u64 p) (type u32 i e))
-        (wr16 e (floor (* (logand (ash p -16) #xFFFF) 320) 65536))
-        (wr16 (+ e 2) (floor (* (logand p #xFFFF) 240) 65536))
-        (wr32 (+ e 4) (if (logbitp 32 p) 1 0))
+        (wr16 e (if down (- (ash (* (ldb (byte 16 16) p) 400) -16) 40) 0))
+        (wr16 (+ e 2) (if down (ash (* (- (ldb (byte 16 0) p) #x8000) 480) -16) 0))
+        (wr32 (+ e 4) (if down 1 0))
         (hid-advance va #xA8 i)
         (setq *hid-touch-index* (logand (+ i 1) 7)))
       (signal-obj (aref *hid-events* 1))
