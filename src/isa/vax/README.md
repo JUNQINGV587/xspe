@@ -44,7 +44,7 @@ but vax780e, where it is a trap (the property `:float-errors`, `fpu.lisp`).
 | `exc.lisp` | exception and interrupt delivery through the SCB, change mode, the emulation frame |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-vax-cpu`) |
 | `enc.lisp` | the host role's encoders: each opcode's bytes, a specifier's first byte |
-| `cost.lisp` | prices by core's generic CPU model, from what each body does |
+| `cost.lisp` | each model's cycles per class of instruction (estimates, unverified), the host's prices from them |
 | `asm.lisp` | `vax-assemble`: a two-pass assembler of forms, for the tests' programs |
 
 ## Use

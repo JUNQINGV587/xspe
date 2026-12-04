@@ -22,6 +22,7 @@
   :pa-bits 32
   :sid #x13000000
   :iprs ()
+  :cycle-factor 55
   :float-errors :fault
   :emulated (:crc :decimal)
   :features (:f-float :d-float :g-float :movc :string))

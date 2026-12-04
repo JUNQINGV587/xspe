@@ -43,6 +43,8 @@
 ;;;;   :emulated   the groups the emulation exception serves (above)
 ;;;;   :float-errors  :fault or :trap: what a floating overflow, underflow
 ;;;;               or divide by zero is (fpu.lisp)
+;;;;   :cycle-factor  the model's cycles per instruction against the
+;;;;               VAX-11/780's, a percentage (cost.lisp, estimates)
 ;;;;
 ;;;; Everything is chosen at transpile time: the generated C has one
 ;;;; function per model and instruction and tests no model at run time

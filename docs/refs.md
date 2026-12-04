@@ -937,6 +937,13 @@ taken from them is marked *(unverified)* in the files, except where
 - **[VAXHB]** Digital Equipment Corporation. *VAX Architecture Handbook*,
   1981 (the VAX-11/780 era's description of the same architecture: the
   instruction set without the subsets). *(unverified, as above.)*
+- **[EMER84]** Joel S. Emer and Douglas W. Clark. "A Characterization of
+  Processor Performance in the VAX-11/780". *Proceedings of the 11th
+  International Symposium on Computer Architecture (ISCA)*, 1984,
+  pp. 301-310. doi:10.1145/800015.808199. A paper (no licence of its own
+  applies: its numbers are used, not its text): the 780's cycles per
+  instruction group, the base of `src/isa/vax/cost.lisp`'s estimates.
+  *(unverified: from memory; no copy was at hand.)*
 
 ### The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)
 
