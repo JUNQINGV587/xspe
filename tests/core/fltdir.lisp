@@ -90,16 +90,16 @@
 ;; says which: 3 * the mode's code + 0 result, 1 flags, 2 flags before, and
 ;; 15 + 2 * the code + 0 result, 1 flags for the mode as a value
 (defmacro fd-check (op ref fmt &rest args)
-  (destructuring-bind (we wm) (float-format fmt)
+  (let ((fd (float-desc fmt)))
     `(progn
        ,@(loop for (kw code) in '((:rne 0) (:rtz 2) (:rup 3) (:rdn 4))
-               append `((fd-same ,(* 3 code) (,op ,fmt ,kw ,@args) (,ref ,we ,wm ,code ,@args 0))
-                        (fd-same ,(+ (* 3 code) 1) (fflags ,op ,fmt ,kw ,@args) (,ref ,we ,wm ,code ,@args 1))
+               append `((fd-same ,(* 3 code) (,op ,fmt ,kw ,@args) (,ref ,fd ,code ,@args 0))
+                        (fd-same ,(+ (* 3 code) 1) (fflags ,op ,fmt ,kw ,@args) (,ref ,fd ,code ,@args 1))
                         (fd-same ,(+ (* 3 code) 2) (fflags ,op ,fmt ,kw ,@args :tiny :before)
-                                 (,ref ,we ,wm ,code ,@args 2))))
+                                 (,ref ,fd ,code ,@args 2))))
        (dotimes (rm 5)
-         (fd-same (+ 15 (* 2 rm)) (,op ,fmt rm ,@args) (,ref ,we ,wm rm ,@args 0))
-         (fd-same (+ 16 (* 2 rm)) (fflags ,op ,fmt rm ,@args) (,ref ,we ,wm rm ,@args 1))))))
+         (fd-same (+ 15 (* 2 rm)) (,op ,fmt rm ,@args) (,ref ,fd rm ,@args 0))
+         (fd-same (+ 16 (* 2 rm)) (fflags ,op ,fmt rm ,@args) (,ref ,fd rm ,@args 1))))))
 
 (defmacro fd-define (name op ref fmt n)
   (let ((w (if (eq fmt :f32) 32 64)))
@@ -111,7 +111,7 @@
               (c ,(if (= n 3)
                       `(if (= (bit-at (fd-rand) 0) 0)
                            (fd-operand ,w)
-                           (fd-near ,w (fneg ,fmt (ieee-mul ,@(float-format fmt) 0 a b 0))))
+                           (fd-near ,w (fneg ,fmt (ieee-mul ,(float-desc fmt) 0 a b 0))))
                       0)))
          (declare (type (unsigned-byte ,w) a b c))
          (setf (aref *fd-ops* 0) a (aref *fd-ops* 1) b (aref *fd-ops* 2) c)

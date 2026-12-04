@@ -15,7 +15,23 @@ prover) compares their rules, and the primitive means the same everywhere.
   floats: a float register holds bits everywhere in the kit. An operand
   must fit its format's width (wrap a wider register first: `(wrap 32 x)`).
 * `fmt` is a constant keyword: `:f16` (binary16), `:bf16` (bfloat16), `:f32`
-  (binary32), `:f64` (binary64). x87's `:f80` can come later.
+  (binary32), `:f64` (binary64), and the 680x0's extended format
+  `:ext68k` with `:ext68k/24` and `:ext68k/53` (below). x87's extended
+  format can come later, as one more rule set.
+* A format is an encoding and a rounding (`*float-formats*`,
+  `*float-format-rules*`). The encoding: the exponent and fraction widths,
+  and whether the integer bit is stored. The rounding: the precision and
+  the exponent range of a result. An interchange format rounds to its own.
+  `:ext68k` (M68000PM 1.6.2) is 80 bits: sign, a 15-bit exponent, a stored
+  integer bit and 63 fraction bits. Its exponent 0 is 2^-16383, not
+  2^-16382: the integer bit may be 1 there, and a denormal is
+  0.f * 2^-16383. An infinity's integer bit is 0. An unnormal operand (a
+  stored integer bit of 0 above exponent 0) is read as its value; results
+  are canonical. `:ext68k/24` and `:ext68k/53` have the same encoding, but
+  round to binary32's or binary64's precision and exponent range (the
+  680x0's rounding precision; Motorola's M68040 FPSP denormalizes at those
+  thresholds). `ffma` has no extended form: its exact product needs 2p
+  bits.
 * `rm`, the rounding mode, is a keyword or an expression of the state giving
   its code:
 
@@ -52,6 +68,10 @@ prover) compares their rules, and the primitive means the same everywhere.
 | `(fquiet fmt a)` | the NaN `a` with its quiet bit set (payload kept) |
 | `(fdefault-nan fmt)` | the kit's canonical quiet NaN: sign 0, the quiet bit only |
 | `(fdaz fmt a)`, `(fftz fmt r)` | non-IEEE: a subnormal input read as a zero of its sign (denormals are zero), a subnormal result written as one (flush to zero) |
+| `(fround-parts fmt rm sign exp sig)` | the exact value `(-1)^sign * sig * 2^exp` rounded to `fmt`: what an ISA computes exactly its own way (a scale, a decimal conversion) rounds as the primitives do |
+| `(fsig fmt a)`, `(fexp fmt a)` | a finite `a` is `(-1)^sign * (fsig fmt a) * 2^(fexp fmt a)` |
+| `(fcanon fmt a)` | `a`, exact, with its integer bit set where the exponent allows (an unnormal normalized); `a` in the other formats |
+| `(finfinity fmt sign)` | the infinity of the sign |
 | `(fflags op args...)` | the IEEE exceptions `op` raises on `args`, its own argument list, as a mask: invalid 1, divide-by-zero 2, overflow 4, underflow 8, inexact 16 (`+fflag-invalid+` ... `+fflag-inexact+`) |
 
 `fflags` takes the primitive's own arguments: `(fflags fadd :f64 rm a b)`,
@@ -102,7 +122,8 @@ said so in its file with its reference.
 The primitives are macros. Each expands, its format and constant rounding
 mode resolved, to a call of an exact reference function on integers
 (`ieee-add`, `ieee-mul`, `ieee-fma`, ... in `float.lisp`), parametrised by
-the format's exponent and fraction widths. An operand is unpacked to (sign,
+the format as one integer (`float-desc`: the widths, the integer bit, the
+rounding precision and range), a constant that ctil specialises and folds. An operand is unpacked to (sign,
 exponent, significand), the exact result is formed (or one with a sticky bit
 below enough guard bits: the aligned sum keeps at most 128 bits, the
 quotient p+7 bits, the root p+3), and `ieee-round` rounds it in any mode,
@@ -186,6 +207,17 @@ state.
   where the helpers' choices change (subnormals, around 2^(emin + p), near
   overflow, cancellations, alignments and ties), every mode as a constant and
   as a value, results and flags with both tininess rules.
+
+* `core_extdiff` and `lower_extdiff`: `tests/core/extdiff.c`, built with
+  GNU MPFR [MPFR] where it is installed, writes random `:ext68k` cases
+  (denormals, exponent 0 with the integer bit 1, unnormals, near overflow
+  and underflow, cancellations) in four modes and three rounding
+  precisions: add, sub, mul, div, sqrt, rem, round to integer, the
+  conversions from and to f64/f32 and integers, the comparison. MPFR rounds
+  each once to the precision in the format's exponent range
+  (`mpfr_check_range`, `mpfr_subnormalize`); tininess is after rounding.
+  `tests/core/extdiff.lisp` checks results and `fflags`, evaluated and
+  lowered.
 
 ## The ISAs
 

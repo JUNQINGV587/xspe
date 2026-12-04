@@ -658,6 +658,30 @@ they belong to.
   decimal adjust (ABCD, SBCD, NBCD) for digits that are not decimal, with
   its copyright and license lines. Its byte order for PACK and UNPK with
   -(An) differs from the description's (bcd.lisp).
+- **[FPSP040]** Motorola. *M68040 Software Package* (FPSP), Copyright
+  1990-1994 Motorola Inc., files dated 1991 (`round.sa 3.4 7/29/91`,
+  `x_ovfl.sa 3.5 7/1/91`), as distributed in Linux 7.3.0-rc5
+  `arch/m68k/fpsp040` (the checkout in
+  /archive/menix/src/alpha-ports/os/src/kernel). Motorola's own emulation of
+  what the 68040's FPU leaves out: the rounding to single and double
+  precision with their exponent ranges (`round.S` denorm, `sgl_thresh`
+  $3F81, `dbl_thresh` $3C01; `util.S` ovf_res), the unimplemented
+  instructions and data types, the frames of FSAVE.
+- **[IFPSP060]** Motorola. *M68060 Software Package* (FPSP, ISP), Copyright
+  1993-1996 Motorola Inc., in the same Linux tree, `arch/m68k/ifpsp060`
+  (`fpsp.sa`, `isp.sa`, `fplsp.doc`): the 68060's unimplemented
+  floating-point and integer instructions and their exception frames.
+- **[MPFR]** The GNU MPFR library, version 4.2.2 (`/usr/local`, FreeBSD
+  package), https://www.mpfr.org: correctly rounded arbitrary precision.
+  tests/core/extdiff.c takes the 680x0 extended format's reference values
+  from it.
+- **[QEMU-M68K]** QEMU, version 11.1.90, commit
+  `6883fb508cb7a93e2e7b44c0582bfd9fc2196d4d` (~/QEMU): `target/m68k`
+  (cpu.c sets `floatx80_pseudo_denormal_valid` and
+  `floatx80_default_inf_int_bit_is_zero` for the 680x0) and
+  `fpu/softfloat-parts.c.inc` (canonicalize: exponent 0 with the integer
+  bit 1 is a normal number of the 680x0's extended format). A cross-check
+  of the format's rules, not the source of the description.
 
 ### File formats and algorithms
 

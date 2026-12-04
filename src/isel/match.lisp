@@ -147,7 +147,7 @@
     "a sign-bit primitive as the bit operation it is: fabs a (wrap n a), fneg
      a (logxor a 2^n), -|a| (logior a 2^n); n the sign bit's position"
     (let* ((name (symbol-name (car form)))
-           (n (reduce #'+ (cdr (assoc (second form) *float-formats*))))
+           (n (float-sign-bit (second form)))
            (a (third form)))
       (cond ((string= name "FABS") `(wrap ,n ,a))
             ((and (string= name "FNEG") (consp a) (sign-bit-primitive-p (car a))

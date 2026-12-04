@@ -240,6 +240,24 @@ set_tests_properties(core_fltdiff lower_fltdiff PROPERTIES FIXTURES_REQUIRED flt
 # ctil's directed-rounding lowering of fadd, fsub, fmul, ffma, fdiv and fsqrt against the reference
 xspe_lower_test(fltdir ${XSPE_CORE} ${xspe_tests}/core/fltdir.lisp)
 
+# The primitives on the 680x0's extended format (:ext68k, :ext68k/24, :ext68k/53) against GNU MPFR:
+# tests/core/extdiff.c writes random cases with MPFR's results and flags, checked evaluated and
+# lowered. Skipped where MPFR is not installed.
+find_path(XSPE_MPFR_INCLUDE mpfr.h)
+find_library(XSPE_MPFR_LIB mpfr)
+find_library(XSPE_GMP_LIB gmp)
+if(XSPE_MPFR_INCLUDE AND XSPE_MPFR_LIB AND XSPE_GMP_LIB)
+    set(ext_cases ${CMAKE_CURRENT_BINARY_DIR}/core/extcases.lisp)
+    add_test(NAME core_extdiff_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DFLAGS=-I${XSPE_MPFR_INCLUDE}
+            "-DLIBS=${XSPE_MPFR_LIB};${XSPE_GMP_LIB}" -DSRC=${xspe_tests}/core/extdiff.c "-DARGS=100;1"
+            -DOUT=${ext_cases} -P ${xspe_tests}/core/fltcases.cmake)
+    set_tests_properties(core_extdiff_cases PROPERTIES FIXTURES_SETUP ext_cases)
+    xspe_eval_test(core_extdiff ${XSPE_CORE} ${ext_cases} ${xspe_tests}/core/extdiff.lisp ${xspe_tests}/core/run.lisp)
+    xspe_lower_test(extdiff ${XSPE_CORE} ${ext_cases} ${xspe_tests}/core/extdiff.lisp)
+    set_tests_properties(core_extdiff lower_extdiff PROPERTIES FIXTURES_REQUIRED ext_cases)
+endif()
+
 # Guest memory on a 32-bit host (tools/ctil/resolute/unix/unix.h, XSPE_HOST_MEM): the window and the
 # regions layouts, built -m32 where the compiler can. The floats are SSE2's here (-msse2 -mfpmath=sse):
 # the x87 lowering of the IEEE primitives is not there yet (ctilrt.h), and this test is of memory only.
