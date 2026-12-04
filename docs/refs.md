@@ -1334,6 +1334,26 @@ code is never translated or copied. Cite the file and the commit.
   texture.h, render.c, swizzle.glsl), which cites Vita3K at commit f68b6ee
   (*unverified* here: Vita3K itself was not read); its src/vita/hle/gxm.c
   for SceGxm's answers (src/sys/vita/hle/gxm.lisp, written again in Lisp).
+- **[AZAHAR]** Azahar, https://github.com/azahar-emu/azahar, GPL-2.0-or-later,
+  commit `a4b335e`: the 3DS's GPU (video_core/pica: pica_core.cpp,
+  shader_setup.cpp, shader_unit.cpp, packed_attribute.h, pica_types.h,
+  regs_*.h; video_core/shader/shader_interpreter.cpp), read through
+  [SCARLETNX]'s port at commit `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`
+  (src/3ds/gpu: pica.c, pica.h, shader.c, draw.c, raster.c, texture.c,
+  lighting.c, transfer.c), which names that commit (*unverified* here:
+  Azahar itself was not read). src/isa/pica and src/sys/ctr/gpu*.lisp take
+  their facts from it and write them again in Lisp.
+- **[NIHSTRO]** nihstro, Tony Wasserka, https://github.com/neobrain/nihstro,
+  BSD-3-Clause: include/nihstro/shader_bytecode.h, the PICA200 shader's
+  opcodes, instruction formats and operand descriptors, as [SCARLETNX]'s
+  src/3ds/gpu/pica.decode copies them at commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (nihstro's own commit is not
+  named there: *unverified*). src/isa/pica/sem.lisp, ops.lisp.
+- **[3DBREW]** 3dbrew, https://www.3dbrew.org, the pages "GPU/Internal
+  Registers", "GPU/External Registers" and "GPU/Shader Instruction Set".
+  Not read for this work: a fact cited with this key was written from
+  memory and is marked *(unverified)* where it is used (src/isa/pica,
+  src/sys/ctr/gpu*.lisp).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,

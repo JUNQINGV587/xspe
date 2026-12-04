@@ -1,0 +1,24 @@
+;;;; package.lisp - the ISA.PICA package: the PICA200's shader ISA and its command processor (the 3DS's GPU).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :isa.pica
+  (:use :cl :core)
+  (:export
+    ;; the shader unit's state (state.lisp)
+    #:pica #:make-pica #:pica-p #:pica-code #:pica-opdesc #:pica-unif #:pica-bools #:pica-ints #:pica-input
+    #:pica-temp #:pica-out #:pica-bank #:pica-addr #:pica-cc #:pica-pc #:pica-npc #:pica-exc #:pica-why
+    #:pica-done #:pica-steps #:pica-unknown #:pica-geometry #:pica-emit-vertex #:pica-emit-prim
+    #:pica-emit-winding #:pica-emits #:pica-reset #:pica-reset-registers
+    #:+pica-code-words+ #:+pica-opdescs+ #:+pica-uniforms+
+    #:+exc-none+ #:+exc-illegal+ #:+exc-unsupported+ #:+why-none+ #:+why-dst+ #:+why-litp+
+    ;; registers as vec4s (state.lisp)
+    #:pica-input-ref #:pica-set-input #:pica-temp-ref #:pica-set-temp #:pica-out-ref #:pica-set-out
+    #:pica-unif-ref #:pica-set-unif #:pica-int-ref
+    ;; the float formats (float.lisp)
+    #:pica-float->f32 #:pica-f24->f32 #:pica-f16->f32 #:pica-f20->f32 #:pica-f31->f32 #:pica-f32->f24
+    #:pica-mul #:pica-mul-lane #:pica-to-s32
+    ;; operands, encodings, semantics, the guest role (ops.lisp, sem.lisp, exec.lisp)
+    #:defpica #:pica-src #:pica-write #:pica-operand-value #:pica-pattern-sel #:pica-source #:pica-store
+    #:pica-execute #:pica-decode #:pica-step #:pica-run #:pica-emit #:pica-insn-name
+    ;; assembling (asm.lisp)
+    #:pica-assemble #:pica-disassemble #:pica-opdesc-word))
