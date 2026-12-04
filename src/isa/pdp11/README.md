@@ -44,6 +44,8 @@ named in `model.lisp`.
 | `exc.lisp` | the trap requests in priority order, the vectors, the entry, interrupts |
 | `exec.lisp` | the guest role: executor, decoder, step, run, start (`define-pdp11-cpu`) |
 | `asm.lisp` | `pdp11-assemble`: words from the same encodings, for tests |
+| `enc.lisp` | the host role's encoders: `pdp11-enc/NAME`, `pdp11-enc-spec`, `pdp11-emit16` |
+| `cost.lisp` | each model's instruction times from [PDP11PH] Appendix B (the 11/34A and the 11/70; others a gap) |
 
 ## State and the step
 
@@ -74,4 +76,6 @@ CSM follows [PDP11AH] Table 5-1 (the maintainer chose the handbook).
 - The CIS, the microcode instructions (LDUB, MED, XFC).
 - The LSI-11's FMUL/FDIV push of one word under R6 ([PDP11AH] Appendix
   B item 22).
-- The encoders, the costs, the host role and the pdp11->pdp11 pair.
+- Timing tables of the LSI-11, the 11/45 and the J-11 (cost.lisp), and
+  the FP11's times.
+- The host role's isel tiles and the pdp11->pdp11 pair.

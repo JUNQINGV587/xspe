@@ -22,7 +22,7 @@ function(xspe_pdp11_files var models)
     endforeach()
     list(APPEND l ${d}/state.lisp ${d}/defpdp11.lisp ${d}/gen/opcodes.lisp ${d}/mmu.lisp ${d}/ea.lisp
         ${d}/alu.lisp ${d}/eis.lisp ${d}/flow.lisp ${d}/fpp.lisp ${d}/exc.lisp ${d}/exec.lisp
-        ${d}/asm.lisp)
+        ${d}/asm.lisp ${d}/enc.lisp ${d}/cost.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_pdp11_files(xspe_pdp11_l "${XSPE_PDP11_MODELS}")

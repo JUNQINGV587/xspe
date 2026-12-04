@@ -331,3 +331,10 @@ Each target maps its own forms onto classes:
   operations are priced at their 32-bit class, as ucas does. The calibration
   measured `x_i64add` at 2.02 and `x_i64mul` at 15.5, but the model does not
   use them.
+* An instruction whose time is a sum over its operands' addressing modes
+  (the PDP-11's SRC Time + DST Time + EF Time, [PDP11PH] Appendix B) has
+  no form in core's cost model: the generic CPU model prices a body by
+  its kinds of operation, and COST-SEM-KINDS does not see an operand's
+  mode. src/isa/pdp11/cost.lisp keeps each model's table as facts of its
+  own (`pdp11-insn-time`, nanoseconds); core is unchanged (the
+  maintainer's decision).
