@@ -24,6 +24,18 @@ that rasterizes into memory.
 src/isel/vd.lisp matches a guest's colour combination onto the colour
 combine unit by search and proof (`vd-combine-match`).
 
+## The hybrid with the CPU host
+
+The Voodoo plans with the build's CPU host as an assist (docs/gfx.md, "A
+GPU with a CPU assist"): the SST-1's triangle setup, CLUT expansion and
+texture conversion, blends no sequence of passes makes, LFB transfers.
+Each side is priced by its own cost model (this directory's cost.lisp for
+the card and the bus; the host's `:role :cpu` model for the CPU). Done:
+the state planner (splan.lisp), the blend match over one pass and over
+sequences (src/isel/psxgpuvd.lisp), CPU triangle setup and LFB transfers
+in the PS1 pair. Not done: the cost comparison itself (the pair takes the
+CPU setup always, the SST-1's only form), CLUT expansion, the CPU blend.
+
 ## MS-DOS
 
 The Voodoo is the GPU of the planned MS-DOS port (an i386 host). Ready:

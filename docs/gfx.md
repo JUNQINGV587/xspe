@@ -164,6 +164,54 @@ swizzled textures), and the GS's local memory `gs-swizzle` (`-s` PSMCT16S's
 block order, `-z` the Z formats', `-zs` PSMZ16S's), whose addresses are
 `texfmt-gs-addr32/16/8/4` [GSUM], checked against [PCSX2]'s tables.
 
+## A GPU with a CPU assist (the Voodoo)
+
+A model of role `:gpu` (core/model.lisp) is a graphics host that does not
+run the guest's CPU. The Voodoo (src/isa/voodoo) is the first. It has no
+form for some of the guest's operations, and some it does at a higher cost
+than the build's CPU host (`XSPE_HOST`: x86-64, i386, ppc, any). The plan
+for a guest operation is therefore a hybrid: a part on the GPU, a part on
+the CPU, and the bus between them. Both parts are described forms with a
+cost; nothing is a hand-written path:
+
+| side | its forms | its cost |
+|---|---|---|
+| GPU | DEFVD register writes (src/isa/voodoo/sem.lisp) | src/isa/voodoo/cost.lisp, graphics clocks |
+| CPU | the guest-side Lisp of the same meaning (the gfx state's own semantics: the PS1's CLUT lookup, the plane equations, a blend's arithmetic) | the CPU host's cost model (`:role :cpu`, e.g. src/isa/x86/cost/*.lisp, src/core/cost/generic.lisp) |
+| bus | a PCI write of a word (`:pci-write`), a texel download (`:texel-download`), an LFB read | cost.lisp, 33 MHz PCI over the core clock |
+
+The planner prices each split and takes the cheapest that is exact (or
+refuses with the reason). The candidates, and why:
+
+- **Triangle setup.** The SST-1 takes start values and gradients
+  ([SST1] 5.7-5.10); the Voodoo2 can also take vertices (`sSetupMode`,
+  [V2SPEC]). On the SST-1 the CPU computes the plane equations: about 30
+  multiplies and one divide a triangle on the host's model, plus 25 to 30
+  PCI words. On the Voodoo2 the setup unit costs `:setup` (7 clocks) and
+  fewer words. The planner compares these; on a fast host and the SST-1 the
+  CPU part is the only form.
+- **Palette expansion and texture conversion.** The Voodoo samples only
+  its own formats (format.lisp: no 4-bit CLUT index, no PS1 15-bit
+  ABGR1555). The CPU side expands the index through the CLUT and repacks;
+  the cost is the host's per-texel cost plus `:texel-download` for each
+  texel. The planner must also price the alternative (an 8-bit palette
+  texture, format P8, when the model has it) and keep a converted texture
+  while its source is not written again.
+- **A blend or combine with no form.** First the GPU's own sequences: a
+  search over several passes of the same primitive (src/isel/psxgpuvd.lisp,
+  VD-BLEND-SEQUENCE). The PS1's B - F is three passes: 255 - B with a
+  white source and factor one-minus-destination, then + F, then 255 - x
+  again; exact on all 65536 pairs. When no sequence exists, the CPU side:
+  an LFB read of the covered pixels, the guest's equation on the CPU, an
+  LFB write; priced at the pixel count times (LFB read + host arithmetic +
+  `:pci-write`).
+- **LFB reads and writes.** A guest's writes to VRAM other than by drawing
+  (uploads, fills outside the drawing area, copies) are LFB writes from the
+  CPU side ([SST1] 5.20, format and lanes by planning lfbMode).
+
+The CPU side's cost comes from whatever cost model the CPU host has, so an
+i386 under MS-DOS without SSE (x87 only) needs no special case.
+
 ## Rasterization rules
 
 `raster rules` says how primitives cover pixels and attributes
