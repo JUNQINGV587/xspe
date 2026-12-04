@@ -5,7 +5,7 @@ ev4   addl/v writes the result                     FFFFFFFF80000000
 ev4   addl/v arithmetic trap                       0000000000000004
 ev4   addl/v summary IOV                           0000000000000040
 ev4   addl/v write mask r3                         0000000000000008
-ev4   addl/v pc at the instruction                 0000000000001000
+ev4   addl/v trap PC                               0000000000001004
 ev4   negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev4   s4addq                                       0000000000000016
 ev4   s8subl                                       FFFFFFFFFFFFFFFE
@@ -52,6 +52,10 @@ ev4   ldah                                         FFFFFFFFFFFF0000
 ev4   stq_c succeeds                               0000000000000001
 ev4   stq_c again fails                            0000000000000000
 ev4   the first store only                         000000000000004D
+ev4   own store to the locked range: stq_c fails   0000000000000000
+ev4   and stores nothing                           0000000000000000
+ev4   stq_c to another range: refused              0000000000000004
+ev4   stq_c to another range: stopped              0000000000000003
 ev4   beq taken                                    0000000000000000
 ev4   beq target                                   0000000000000002
 ev4   bne not taken                                0000000000001004
@@ -65,13 +69,17 @@ ev4   call_pal callsys: pending                    0000000000000005
 ev4   call_pal function                            0000000000000083
 ev4   call_pal #x40: OPCDEC                        0000000000000001
 ev4   opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev4   rpcc counts                                  0000000000000001
+ev4   rpcc counts the cycles of RPCC               0000000000000001
+ev4   rpcc counts MULQ's cycles                    0000000000000018
 ev4   ctpop without CIX: OPCDEC                    0000000000000001
 ev4   addt 1+2                                     4008000000000000
 ev4   adds 1.5+1.5                                 4008000000000000
 ev4   divt 1/0: trap                               0000000000000004
 ev4   divt 1/0: DZE                                0000000000000004
 ev4   divt 1/0: write mask f3                      0000000800000000
+ev4   shadow: both traps' mask                     0000001800000000
+ev4   shadow: pc at the TRAPB                      0000000000001008
+ev4   shadow: trap PC                              0000000000001008
 ev4   divt/sui 1/0: DZE and SWC                    0000000000000005
 ev4   mult underflow: true zero                    0000000000000000
 ev4   mult underflow: no trap                      0000000000000000
@@ -85,6 +93,9 @@ ev4   cvttq/c no /V: no trap                       0000000000000000
 ev4   cvtqt -3                                     C008000000000000
 ev4   cmptlt 1<2                                   4000000000000000
 ev4   cmptle NaN: INV                              0000000000000002
+ev4   addt two quiet NaNs: Fb's                    FFF8000000000002
+ev4   mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev4   addt signaling NaN: INV                      0000000000000002
 ev4   cmpteq quiet NaN: false, no trap             0000000000000000
 ev4   cvtql -5                                     C7FFFFFF60000000
 ev4   cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -119,7 +130,7 @@ ev45  addl/v writes the result                     FFFFFFFF80000000
 ev45  addl/v arithmetic trap                       0000000000000004
 ev45  addl/v summary IOV                           0000000000000040
 ev45  addl/v write mask r3                         0000000000000008
-ev45  addl/v pc at the instruction                 0000000000001000
+ev45  addl/v trap PC                               0000000000001004
 ev45  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev45  s4addq                                       0000000000000016
 ev45  s8subl                                       FFFFFFFFFFFFFFFE
@@ -166,6 +177,10 @@ ev45  ldah                                         FFFFFFFFFFFF0000
 ev45  stq_c succeeds                               0000000000000001
 ev45  stq_c again fails                            0000000000000000
 ev45  the first store only                         000000000000004D
+ev45  own store to the locked range: stq_c fails   0000000000000000
+ev45  and stores nothing                           0000000000000000
+ev45  stq_c to another range: refused              0000000000000004
+ev45  stq_c to another range: stopped              0000000000000003
 ev45  beq taken                                    0000000000000000
 ev45  beq target                                   0000000000000002
 ev45  bne not taken                                0000000000001004
@@ -179,13 +194,17 @@ ev45  call_pal callsys: pending                    0000000000000005
 ev45  call_pal function                            0000000000000083
 ev45  call_pal #x40: OPCDEC                        0000000000000001
 ev45  opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev45  rpcc counts                                  0000000000000001
+ev45  rpcc counts the cycles of RPCC               0000000000000001
+ev45  rpcc counts MULQ's cycles                    0000000000000018
 ev45  ctpop without CIX: OPCDEC                    0000000000000001
 ev45  addt 1+2                                     4008000000000000
 ev45  adds 1.5+1.5                                 4008000000000000
 ev45  divt 1/0: trap                               0000000000000004
 ev45  divt 1/0: DZE                                0000000000000004
 ev45  divt 1/0: write mask f3                      0000000800000000
+ev45  shadow: both traps' mask                     0000001800000000
+ev45  shadow: pc at the TRAPB                      0000000000001008
+ev45  shadow: trap PC                              0000000000001008
 ev45  divt/sui 1/0: DZE and SWC                    0000000000000005
 ev45  mult underflow: true zero                    0000000000000000
 ev45  mult underflow: no trap                      0000000000000000
@@ -199,6 +218,9 @@ ev45  cvttq/c no /V: no trap                       0000000000000000
 ev45  cvtqt -3                                     C008000000000000
 ev45  cmptlt 1<2                                   4000000000000000
 ev45  cmptle NaN: INV                              0000000000000002
+ev45  addt two quiet NaNs: Fb's                    FFF8000000000002
+ev45  mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev45  addt signaling NaN: INV                      0000000000000002
 ev45  cmpteq quiet NaN: false, no trap             0000000000000000
 ev45  cvtql -5                                     C7FFFFFF60000000
 ev45  cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -233,7 +255,7 @@ ev5   addl/v writes the result                     FFFFFFFF80000000
 ev5   addl/v arithmetic trap                       0000000000000004
 ev5   addl/v summary IOV                           0000000000000040
 ev5   addl/v write mask r3                         0000000000000008
-ev5   addl/v pc at the instruction                 0000000000001000
+ev5   addl/v trap PC                               0000000000001004
 ev5   negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev5   s4addq                                       0000000000000016
 ev5   s8subl                                       FFFFFFFFFFFFFFFE
@@ -280,6 +302,10 @@ ev5   ldah                                         FFFFFFFFFFFF0000
 ev5   stq_c succeeds                               0000000000000001
 ev5   stq_c again fails                            0000000000000000
 ev5   the first store only                         000000000000004D
+ev5   own store to the locked range: stq_c fails   0000000000000000
+ev5   and stores nothing                           0000000000000000
+ev5   stq_c to another range: refused              0000000000000004
+ev5   stq_c to another range: stopped              0000000000000003
 ev5   beq taken                                    0000000000000000
 ev5   beq target                                   0000000000000002
 ev5   bne not taken                                0000000000001004
@@ -293,13 +319,17 @@ ev5   call_pal callsys: pending                    0000000000000005
 ev5   call_pal function                            0000000000000083
 ev5   call_pal #x40: OPCDEC                        0000000000000001
 ev5   opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev5   rpcc counts                                  0000000000000001
+ev5   rpcc counts the cycles of RPCC               0000000000000001
+ev5   rpcc counts MULQ's cycles                    0000000000000009
 ev5   ctpop without CIX: OPCDEC                    0000000000000001
 ev5   addt 1+2                                     4008000000000000
 ev5   adds 1.5+1.5                                 4008000000000000
 ev5   divt 1/0: trap                               0000000000000004
 ev5   divt 1/0: DZE                                0000000000000004
 ev5   divt 1/0: write mask f3                      0000000800000000
+ev5   shadow: both traps' mask                     0000001800000000
+ev5   shadow: pc at the TRAPB                      0000000000001008
+ev5   shadow: trap PC                              0000000000001008
 ev5   divt/sui 1/0: DZE and SWC                    0000000000000005
 ev5   mult underflow: true zero                    0000000000000000
 ev5   mult underflow: no trap                      0000000000000000
@@ -313,6 +343,9 @@ ev5   cvttq/c no /V: no trap                       0000000000000000
 ev5   cvtqt -3                                     C008000000000000
 ev5   cmptlt 1<2                                   4000000000000000
 ev5   cmptle NaN: INV                              0000000000000002
+ev5   addt two quiet NaNs: Fb's                    FFF8000000000002
+ev5   mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev5   addt signaling NaN: INV                      0000000000000002
 ev5   cmpteq quiet NaN: false, no trap             0000000000000000
 ev5   cvtql -5                                     C7FFFFFF60000000
 ev5   cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -347,7 +380,7 @@ ev56  addl/v writes the result                     FFFFFFFF80000000
 ev56  addl/v arithmetic trap                       0000000000000004
 ev56  addl/v summary IOV                           0000000000000040
 ev56  addl/v write mask r3                         0000000000000008
-ev56  addl/v pc at the instruction                 0000000000001000
+ev56  addl/v trap PC                               0000000000001004
 ev56  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev56  s4addq                                       0000000000000016
 ev56  s8subl                                       FFFFFFFFFFFFFFFE
@@ -394,6 +427,10 @@ ev56  ldah                                         FFFFFFFFFFFF0000
 ev56  stq_c succeeds                               0000000000000001
 ev56  stq_c again fails                            0000000000000000
 ev56  the first store only                         000000000000004D
+ev56  own store to the locked range: stq_c fails   0000000000000000
+ev56  and stores nothing                           0000000000000000
+ev56  stq_c to another range: refused              0000000000000004
+ev56  stq_c to another range: stopped              0000000000000003
 ev56  beq taken                                    0000000000000000
 ev56  beq target                                   0000000000000002
 ev56  bne not taken                                0000000000001004
@@ -407,7 +444,8 @@ ev56  call_pal callsys: pending                    0000000000000005
 ev56  call_pal function                            0000000000000083
 ev56  call_pal #x40: OPCDEC                        0000000000000001
 ev56  opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev56  rpcc counts                                  0000000000000001
+ev56  rpcc counts the cycles of RPCC               0000000000000001
+ev56  rpcc counts MULQ's cycles                    0000000000000009
 ev56  sextb                                        FFFFFFFFFFFFFF80
 ev56  stw unaligned: fault                         0000000000000003
 ev56  ldbu                                         00000000000000FE
@@ -418,6 +456,9 @@ ev56  adds 1.5+1.5                                 4008000000000000
 ev56  divt 1/0: trap                               0000000000000004
 ev56  divt 1/0: DZE                                0000000000000004
 ev56  divt 1/0: write mask f3                      0000000800000000
+ev56  shadow: both traps' mask                     0000001800000000
+ev56  shadow: pc at the TRAPB                      0000000000001008
+ev56  shadow: trap PC                              0000000000001008
 ev56  divt/sui 1/0: DZE and SWC                    0000000000000005
 ev56  mult underflow: true zero                    0000000000000000
 ev56  mult underflow: no trap                      0000000000000000
@@ -431,6 +472,9 @@ ev56  cvttq/c no /V: no trap                       0000000000000000
 ev56  cvtqt -3                                     C008000000000000
 ev56  cmptlt 1<2                                   4000000000000000
 ev56  cmptle NaN: INV                              0000000000000002
+ev56  addt two quiet NaNs: Fb's                    FFF8000000000002
+ev56  mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev56  addt signaling NaN: INV                      0000000000000002
 ev56  cmpteq quiet NaN: false, no trap             0000000000000000
 ev56  cvtql -5                                     C7FFFFFF60000000
 ev56  cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -465,7 +509,7 @@ pca56 addl/v writes the result                     FFFFFFFF80000000
 pca56 addl/v arithmetic trap                       0000000000000004
 pca56 addl/v summary IOV                           0000000000000040
 pca56 addl/v write mask r3                         0000000000000008
-pca56 addl/v pc at the instruction                 0000000000001000
+pca56 addl/v trap PC                               0000000000001004
 pca56 negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 pca56 s4addq                                       0000000000000016
 pca56 s8subl                                       FFFFFFFFFFFFFFFE
@@ -512,6 +556,10 @@ pca56 ldah                                         FFFFFFFFFFFF0000
 pca56 stq_c succeeds                               0000000000000001
 pca56 stq_c again fails                            0000000000000000
 pca56 the first store only                         000000000000004D
+pca56 own store to the locked range: stq_c fails   0000000000000000
+pca56 and stores nothing                           0000000000000000
+pca56 stq_c to another range: refused              0000000000000004
+pca56 stq_c to another range: stopped              0000000000000003
 pca56 beq taken                                    0000000000000000
 pca56 beq target                                   0000000000000002
 pca56 bne not taken                                0000000000001004
@@ -525,7 +573,8 @@ pca56 call_pal callsys: pending                    0000000000000005
 pca56 call_pal function                            0000000000000083
 pca56 call_pal #x40: OPCDEC                        0000000000000001
 pca56 opcode 1B outside PAL mode: OPCDEC           0000000000000001
-pca56 rpcc counts                                  0000000000000001
+pca56 rpcc counts the cycles of RPCC               0000000000000001
+pca56 rpcc counts MULQ's cycles                    0000000000000009
 pca56 sextb                                        FFFFFFFFFFFFFF80
 pca56 stw unaligned: fault                         0000000000000003
 pca56 ldbu                                         00000000000000FE
@@ -541,6 +590,9 @@ pca56 adds 1.5+1.5                                 4008000000000000
 pca56 divt 1/0: trap                               0000000000000004
 pca56 divt 1/0: DZE                                0000000000000004
 pca56 divt 1/0: write mask f3                      0000000800000000
+pca56 shadow: both traps' mask                     0000001800000000
+pca56 shadow: pc at the TRAPB                      0000000000001008
+pca56 shadow: trap PC                              0000000000001008
 pca56 divt/sui 1/0: DZE and SWC                    0000000000000005
 pca56 mult underflow: true zero                    0000000000000000
 pca56 mult underflow: no trap                      0000000000000000
@@ -554,6 +606,9 @@ pca56 cvttq/c no /V: no trap                       0000000000000000
 pca56 cvtqt -3                                     C008000000000000
 pca56 cmptlt 1<2                                   4000000000000000
 pca56 cmptle NaN: INV                              0000000000000002
+pca56 addt two quiet NaNs: Fb's                    FFF8000000000002
+pca56 mult quiet NaN in Fa: Fa's                   7FF8000000000001
+pca56 addt signaling NaN: INV                      0000000000000002
 pca56 cmpteq quiet NaN: false, no trap             0000000000000000
 pca56 cvtql -5                                     C7FFFFFF60000000
 pca56 cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -588,7 +643,7 @@ ev6   addl/v writes the result                     FFFFFFFF80000000
 ev6   addl/v arithmetic trap                       0000000000000004
 ev6   addl/v summary IOV                           0000000000000040
 ev6   addl/v write mask r3                         0000000000000008
-ev6   addl/v pc at the instruction                 0000000000001000
+ev6   addl/v trap PC                               0000000000001004
 ev6   negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev6   s4addq                                       0000000000000016
 ev6   s8subl                                       FFFFFFFFFFFFFFFE
@@ -635,6 +690,10 @@ ev6   ldah                                         FFFFFFFFFFFF0000
 ev6   stq_c succeeds                               0000000000000001
 ev6   stq_c again fails                            0000000000000000
 ev6   the first store only                         000000000000004D
+ev6   own store to the locked range: stq_c fails   0000000000000000
+ev6   and stores nothing                           0000000000000000
+ev6   stq_c to another range: refused              0000000000000004
+ev6   stq_c to another range: stopped              0000000000000003
 ev6   beq taken                                    0000000000000000
 ev6   beq target                                   0000000000000002
 ev6   bne not taken                                0000000000001004
@@ -648,7 +707,8 @@ ev6   call_pal callsys: pending                    0000000000000005
 ev6   call_pal function                            0000000000000083
 ev6   call_pal #x40: OPCDEC                        0000000000000001
 ev6   opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev6   rpcc counts                                  0000000000000001
+ev6   rpcc counts the cycles of RPCC               0000000000000001
+ev6   rpcc counts MULQ's cycles                    0000000000000002
 ev6   sextb                                        FFFFFFFFFFFFFF80
 ev6   stw unaligned: fault                         0000000000000003
 ev6   ldbu                                         00000000000000FE
@@ -669,6 +729,8 @@ ev6   adds 1.5+1.5                                 4008000000000000
 ev6   divt 1/0: trap                               0000000000000004
 ev6   divt 1/0: DZE                                0000000000000004
 ev6   divt 1/0: write mask f3                      0000000800000000
+ev6   precise: the first trap's mask               0000000800000000
+ev6   precise: pc at the trigger                   0000000000001000
 ev6   divt/sui 1/0: DZE and SWC                    0000000000000005
 ev6   mult underflow: true zero                    0000000000000000
 ev6   mult underflow: no trap                      0000000000000000
@@ -682,6 +744,9 @@ ev6   cvttq/c no /V: no trap                       0000000000000000
 ev6   cvtqt -3                                     C008000000000000
 ev6   cmptlt 1<2                                   4000000000000000
 ev6   cmptle NaN: INV                              0000000000000002
+ev6   addt two quiet NaNs: Fb's                    FFF8000000000002
+ev6   mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev6   addt signaling NaN: INV                      0000000000000002
 ev6   cmpteq quiet NaN: false, no trap             0000000000000000
 ev6   cvtql -5                                     C7FFFFFF60000000
 ev6   cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -716,7 +781,7 @@ ev67  addl/v writes the result                     FFFFFFFF80000000
 ev67  addl/v arithmetic trap                       0000000000000004
 ev67  addl/v summary IOV                           0000000000000040
 ev67  addl/v write mask r3                         0000000000000008
-ev67  addl/v pc at the instruction                 0000000000001000
+ev67  addl/v trap PC                               0000000000001004
 ev67  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev67  s4addq                                       0000000000000016
 ev67  s8subl                                       FFFFFFFFFFFFFFFE
@@ -763,6 +828,10 @@ ev67  ldah                                         FFFFFFFFFFFF0000
 ev67  stq_c succeeds                               0000000000000001
 ev67  stq_c again fails                            0000000000000000
 ev67  the first store only                         000000000000004D
+ev67  own store to the locked range: stq_c fails   0000000000000000
+ev67  and stores nothing                           0000000000000000
+ev67  stq_c to another range: refused              0000000000000004
+ev67  stq_c to another range: stopped              0000000000000003
 ev67  beq taken                                    0000000000000000
 ev67  beq target                                   0000000000000002
 ev67  bne not taken                                0000000000001004
@@ -776,7 +845,8 @@ ev67  call_pal callsys: pending                    0000000000000005
 ev67  call_pal function                            0000000000000083
 ev67  call_pal #x40: OPCDEC                        0000000000000001
 ev67  opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev67  rpcc counts                                  0000000000000001
+ev67  rpcc counts the cycles of RPCC               0000000000000001
+ev67  rpcc counts MULQ's cycles                    0000000000000002
 ev67  sextb                                        FFFFFFFFFFFFFF80
 ev67  stw unaligned: fault                         0000000000000003
 ev67  ldbu                                         00000000000000FE
@@ -799,6 +869,8 @@ ev67  adds 1.5+1.5                                 4008000000000000
 ev67  divt 1/0: trap                               0000000000000004
 ev67  divt 1/0: DZE                                0000000000000004
 ev67  divt 1/0: write mask f3                      0000000800000000
+ev67  precise: the first trap's mask               0000000800000000
+ev67  precise: pc at the trigger                   0000000000001000
 ev67  divt/sui 1/0: DZE and SWC                    0000000000000005
 ev67  mult underflow: true zero                    0000000000000000
 ev67  mult underflow: no trap                      0000000000000000
@@ -812,6 +884,9 @@ ev67  cvttq/c no /V: no trap                       0000000000000000
 ev67  cvtqt -3                                     C008000000000000
 ev67  cmptlt 1<2                                   4000000000000000
 ev67  cmptle NaN: INV                              0000000000000002
+ev67  addt two quiet NaNs: Fb's                    FFF8000000000002
+ev67  mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev67  addt signaling NaN: INV                      0000000000000002
 ev67  cmpteq quiet NaN: false, no trap             0000000000000000
 ev67  cvtql -5                                     C7FFFFFF60000000
 ev67  cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -846,7 +921,7 @@ ev68  addl/v writes the result                     FFFFFFFF80000000
 ev68  addl/v arithmetic trap                       0000000000000004
 ev68  addl/v summary IOV                           0000000000000040
 ev68  addl/v write mask r3                         0000000000000008
-ev68  addl/v pc at the instruction                 0000000000001000
+ev68  addl/v trap PC                               0000000000001004
 ev68  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
 ev68  s4addq                                       0000000000000016
 ev68  s8subl                                       FFFFFFFFFFFFFFFE
@@ -893,6 +968,10 @@ ev68  ldah                                         FFFFFFFFFFFF0000
 ev68  stq_c succeeds                               0000000000000001
 ev68  stq_c again fails                            0000000000000000
 ev68  the first store only                         000000000000004D
+ev68  own store to the locked range: stq_c fails   0000000000000000
+ev68  and stores nothing                           0000000000000000
+ev68  stq_c to another range: refused              0000000000000004
+ev68  stq_c to another range: stopped              0000000000000003
 ev68  beq taken                                    0000000000000000
 ev68  beq target                                   0000000000000002
 ev68  bne not taken                                0000000000001004
@@ -906,7 +985,8 @@ ev68  call_pal callsys: pending                    0000000000000005
 ev68  call_pal function                            0000000000000083
 ev68  call_pal #x40: OPCDEC                        0000000000000001
 ev68  opcode 1B outside PAL mode: OPCDEC           0000000000000001
-ev68  rpcc counts                                  0000000000000001
+ev68  rpcc counts the cycles of RPCC               0000000000000001
+ev68  rpcc counts MULQ's cycles                    0000000000000002
 ev68  sextb                                        FFFFFFFFFFFFFF80
 ev68  stw unaligned: fault                         0000000000000003
 ev68  ldbu                                         00000000000000FE
@@ -929,6 +1009,8 @@ ev68  adds 1.5+1.5                                 4008000000000000
 ev68  divt 1/0: trap                               0000000000000004
 ev68  divt 1/0: DZE                                0000000000000004
 ev68  divt 1/0: write mask f3                      0000000800000000
+ev68  precise: the first trap's mask               0000000800000000
+ev68  precise: pc at the trigger                   0000000000001000
 ev68  divt/sui 1/0: DZE and SWC                    0000000000000005
 ev68  mult underflow: true zero                    0000000000000000
 ev68  mult underflow: no trap                      0000000000000000
@@ -942,6 +1024,9 @@ ev68  cvttq/c no /V: no trap                       0000000000000000
 ev68  cvtqt -3                                     C008000000000000
 ev68  cmptlt 1<2                                   4000000000000000
 ev68  cmptle NaN: INV                              0000000000000002
+ev68  addt two quiet NaNs: Fb's                    FFF8000000000002
+ev68  mult quiet NaN in Fa: Fa's                   7FF8000000000001
+ev68  addt signaling NaN: INV                      0000000000000002
 ev68  cmpteq quiet NaN: false, no trap             0000000000000000
 ev68  cvtql -5                                     C7FFFFFF60000000
 ev68  cvtlq back                                   FFFFFFFFFFFFFFFB
@@ -969,5 +1054,5 @@ ev68  cvtqg -7                                     C03C000000000000
 ev68  cvtgq back                                   FFFFFFFFFFFFFFF9
 ev68  cmpglt -7<1: 0.5 in G                        4000000000000000
 ev68  cvtgf rounds to 24 bits                      402A934F00000000
-971 checks, 0 wrong
+1056 checks, 0 wrong
 [exit 0]

@@ -3,20 +3,20 @@ all   alpha-emit32 returns pos + 4                 000000000000000C
 all   alpha-emit32 little-endian                   000000006BFA8001
 all   alpha-emit32 byte 0                          0000000000000001
 ev4   cycles: addq 1 sll 2 cmoveq 2 mulq 23 umulh 23 ldq 3 stq 1 beq 1 ret 1 addt 6 divt/sud 63 sqrtt  ctpop  perr  ftoit 
-ev4   generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 
+ev4   prices: addq 1001 sll 1002 mulq 23023 ldq 1003 stq 1001 beq 1001 addt 1006 divt 63063 sqrtt 
 ev45  cycles: addq 1 sll 2 cmoveq 2 mulq 23 umulh 23 ldq 3 stq 1 beq 1 ret 1 addt 6 divt/sud 63 sqrtt  ctpop  perr  ftoit 
-ev45  generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 
+ev45  prices: addq 1001 sll 1002 mulq 23023 ldq 1003 stq 1001 beq 1001 addt 1006 divt 63063 sqrtt 
 ev5   cycles: addq 1 sll 1 cmoveq 2 mulq 12 umulh 14 ldq 2 stq 1 beq 1 ret 1 addt 4 divt/sud 22 sqrtt  ctpop  perr  ftoit 
-ev5   generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 
+ev5   prices: addq 1001 sll 1001 mulq 8012 ldq 1002 stq 1001 beq 1001 addt 1004 divt 22022 sqrtt 
 ev56  cycles: addq 1 sll 1 cmoveq 2 mulq 12 umulh 14 ldq 2 stq 1 beq 1 ret 1 addt 4 divt/sud 22 sqrtt  ctpop  perr  ftoit 
-ev56  generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 
+ev56  prices: addq 1001 sll 1001 mulq 8012 ldq 1002 stq 1001 beq 1001 addt 1004 divt 22022 sqrtt 
 pca56 cycles: addq 1 sll 1 cmoveq 2 mulq 12 umulh 14 ldq 2 stq 1 beq 1 ret 1 addt 4 divt/sud 22 sqrtt  ctpop  perr 2 ftoit 
-pca56 generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 
+pca56 prices: addq 1001 sll 1001 mulq 8012 ldq 1002 stq 1001 beq 1001 addt 1004 divt 22022 sqrtt 
 ev6   cycles: addq 1 sll 1 cmoveq 2 mulq 7 umulh 7 ldq 3 stq 1 beq 1 ret 1 addt 4 divt/sud 15 sqrtt 33 ctpop  perr 3 ftoit 3
-ev6   generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 377
+ev6   prices: addq 1001 sll 1001 mulq 1007 ldq 1003 stq 1001 beq 1001 addt 1004 divt 15015 sqrtt 33033
 ev67  cycles: addq 1 sll 1 cmoveq 2 mulq 7 umulh 7 ldq 3 stq 1 beq 1 ret 1 addt 4 divt/sud 15 sqrtt 33 ctpop 3 perr 3 ftoit 3
-ev67  generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 377
+ev67  prices: addq 1001 sll 1001 mulq 1007 ldq 1003 stq 1001 beq 1001 addt 1004 divt 15015 sqrtt 33033
 ev68  cycles: addq 1 sll 1 cmoveq 2 mulq 7 umulh 7 ldq 3 stq 1 beq 1 ret 1 addt 4 divt/sud 15 sqrtt 33 ctpop 3 perr 3 ftoit 3
-ev68  generic: addq 377 sll 501 mulq 1003 ldq 377 stq 377 beq 501 addt 377 divt 377 sqrtt 377
+ev68  prices: addq 1001 sll 1001 mulq 1007 ldq 1003 stq 1001 beq 1001 addt 1004 divt 15015 sqrtt 33033
 600 checks, 0 wrong
 [exit 0]
