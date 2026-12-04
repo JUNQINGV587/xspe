@@ -45,7 +45,7 @@ of the system's functions, their names and arguments, is generated from its
 | `hle/audio.lisp` | SceAudio's ports paced by the guest's clock, mixed into the host's sink; SceAudioIn (silence) |
 | `hle/ngs.lisp` | SceNgs: racks, voices, patches, PCM and HE-ADPCM players, the busses, the master's output |
 | `hle/audiodec.lisp` | SceAudiodec (ATRAC9, AAC, MP3 through the media layer), SceCodecEngine's memory |
-| `hle/movie.lisp` | SceMp4 and SceVideodec: refused (no MP4 demuxer yet) |
+| `hle/movie.lisp` | SceMp4 and SceVideodec: each movie at its end when it starts (no MP4 demuxer yet) |
 | `hle/apputil.lisp`, `hle/trophy.lisp` | save data, safe memory, add-on content, SceRegMgr; SceNpTrophy from the game's own trophy pack |
 | `hle/dialog.lisp` | the common dialogs, answered as a player would; SceIme |
 | `hle/net.lisp` | the network offline: flight mode, signed out of PSN; the console's own datagrams |
@@ -98,8 +98,18 @@ both segments; its exit status is the sum of what it read through them.
 
 ## Where LittleBigPlanet gets to
 
-With its update (1.22): the loader places the eboot and the shipped libc,
-libfios2 and libult and binds 780 imports (103 to the shipped modules);
-their module_starts run, and the eboot's start runs, with no unknown call,
-until libc's first VFP instruction (VMSR FPSCR, 10585 instructions in):
-src/isa/a32 does not describe VFP, NEON, the exclusives or CP15 yet.
+With its update (1.22), headless on the GT 1030 (the presenter, the USSE
+translation): the epilepsy warning, "Sony Computer Entertainment
+presents", the autosave notice, then its intro movie at about 19700M
+instructions (frame 330). The movie is at its end when it starts
+(`hle/movie.lisp`): its player's demuxer thread ends, the video decoder is
+stopped, and the game draws one textured quad a frame (a 4 x 4 texture),
+a white screen, to 60000M at least. Its player's controller, video and
+audio threads go on polling (sceKernelDelayThread): what they wait for is
+not known yet.
+
+## Open items
+
+- An MP4 demuxer (ScarletNX's is FFmpeg's, `src/vita/hle/mp4.c`): with it,
+  the movies play through the media layer's H.264 and AAC decoders, and
+  `hle/movie.lisp` gives their streams and units instead of an empty movie.
