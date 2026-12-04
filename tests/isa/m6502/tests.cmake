@@ -18,15 +18,23 @@ xspe_lower_test(m6502_prog ${XSPE_CORE} ${m6502_sem_l} ${m6502_t}/prog.lisp)
 # SingleStepTests (XSPE_M6502_SST, cmake/deps.cmake): a set of the
 # checkout, the model it runs on, the file suffix, the registers. 4 cases
 # of each opcode, every 97th of its 10000: the full sets (1.8 GB of JSON)
-# stay out of ctest. Without the data one test says SKIP.
+# stay out of ctest. The data is a test input (tests/input.cmake):
+# XSPE_M6502_SST=ON fetches it into XSPE_SST65X02_DIR, or the variable names
+# a checkout; empty leaves the tests out, a checkout without a set stops
+# configure.
+include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+xspe_test_input(XSPE_SST65X02_DIR PATH "a SingleStepTests/65x02 checkout (XSPE_M6502_SST=ON fetches it)"
+    m6502_sst_6502 m6502_sst_nes6502 m6502_sst_wdc65c02 m6502_sst_rockwell65c02 m6502_sst_synertek65c02)
 set(m6502_sst_sets
     "6502|mos6502|.json|pc,s,a,x,y,p"
     "nes6502|rp2a03|.json|pc,s,a,x,y,p"
     "wdc65c02|w65c02s|.json|pc,s,a,x,y,p"
     "rockwell65c02|r65c02|.json|pc,s,a,x,y,p"
     "synertek65c02|sy65c02|.json|pc,s,a,x,y,p")
-set(m6502_sst_have OFF)
 foreach(s ${m6502_sst_sets})
+    if(NOT XSPE_SST65X02_DIR_GIVEN)
+        break()
+    endif()
     string(REPLACE "|" ";" s "${s}")
     list(GET s 0 set)
     list(GET s 1 model)
@@ -34,9 +42,8 @@ foreach(s ${m6502_sst_sets})
     list(GET s 3 regs)
     set(dir ${XSPE_SST65X02_DIR}/${set}/v1)
     if(NOT EXISTS ${dir}/a9${suffix})
-        continue()
+        message(FATAL_ERROR "XSPE_SST65X02_DIR=${XSPE_SST65X02_DIR} has no ${set}/v1 (the m6502_sst_${set} tests need it)")
     endif()
-    set(m6502_sst_have ON)
     set(cases ${CMAKE_CURRENT_BINARY_DIR}/m6502/sst_${set}.lisp)
     add_test(NAME m6502_sst_${set}_cases
         COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DSST=${m6502_t}/sst.c -DDIR=${dir}
@@ -48,8 +55,3 @@ foreach(s ${m6502_sst_sets})
     xspe_lower_test(m6502_sst_${set} ${XSPE_CORE} ${l} ${cases} ${m6502_t}/sstdiff.lisp)
     set_tests_properties(m6502_sst_${set} lower_m6502_sst_${set} PROPERTIES FIXTURES_REQUIRED m6502_sst_${set})
 endforeach()
-if(NOT m6502_sst_have)
-    add_test(NAME m6502_sst COMMAND ${CMAKE_COMMAND} -E echo
-        "SKIP: no SingleStepTests (configure with -DXSPE_M6502_SST=ON)")
-    set_tests_properties(m6502_sst PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
-endif()

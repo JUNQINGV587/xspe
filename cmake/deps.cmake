@@ -120,7 +120,7 @@ endif()
 # family, the per-instruction states and bus cycles the tests m6502_sst_*
 # compare the description with (tests/isa/m6502/tests.cmake). Large (2.3
 # GB in the CPM cache): fetched only with XSPE_M6502_SST=ON; the tests
-# sample it (4 cases per opcode) and skip without it. XSPE_SST65X02_DIR and
+# sample it (4 cases per opcode) and are left out without it. XSPE_SST65X02_DIR and
 # XSPE_SST65816_DIR may name checkouts instead.
 option(XSPE_M6502_SST "Fetch the SingleStepTests of the 6502 family (65x02, 65816) for the m6502_sst tests" OFF)
 if(XSPE_M6502_SST)
