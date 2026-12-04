@@ -494,8 +494,9 @@
             (aref (px-e-dy px) index) (sext 32 (logior (ash (half 5) 16) (half 7)))))
     nil))
 
-(defun draw-triangle (rdp op)
-  "a triangle command (OP 08h-0Fh: shade, texture, Z) in the command buffer"
+(defun triangle-setup (rdp op)
+  "the edges and attributes of a triangle command (OP 08h-0Fh: shade, texture, Z) in the
+   command buffer into the primitive's context (PX-E-...); a host pair reads them there"
   (declare (type rdp rdp) (type u8 op))
   (let* ((px (rdp-px rdp)) (cmd (rdp-cmd rdp))
          (w0 (aref cmd 0)) (w1 (aref cmd 1)) (w2 (aref cmd 2)) (w3 (aref cmd 3))
@@ -522,7 +523,13 @@
         (let ((z0 (aref cmd q)) (z1 (aref cmd (+ q 1))))
           (setf (aref (px-e-v px) 7) (sext 32 (ash z0 -32)) (aref (px-e-dx px) 7) (sext 32 z0)
                 (aref (px-e-de px) 7) (sext 32 (ash z1 -32)) (aref (px-e-dy px) 7) (sext 32 z1)))))
-    (walk-edges rdp)))
+    nil))
+
+(defun draw-triangle (rdp op)
+  "a triangle command (OP 08h-0Fh: shade, texture, Z) in the command buffer"
+  (declare (type rdp rdp) (type u8 op))
+  (triangle-setup rdp op)
+  (walk-edges rdp))
 
 (defun rect-edges (rdp w)
   "a rectangle (W its first word) as a primitive with two vertical edges, the left one major;
@@ -554,9 +561,9 @@
             (px-win-lo px) window-lo (px-win-hi px) window-hi)))
   (walk-edges rdp))
 
-(defun draw-tex-rect (rdp flip)
-  "Texture Rectangle (FLIP: S and T swapped) in the command buffer: S and T s10.5, the steps
-   s5.10; as span values texels carry 21 fraction bits"
+(defun tex-rect-setup (rdp flip)
+  "Texture Rectangle (FLIP: S and T swapped) in the command buffer into the primitive's
+   context: S and T s10.5, the steps s5.10; as span values texels carry 21 fraction bits"
   (declare (type rdp rdp) (type u8 flip))
   (let* ((px (rdp-px rdp)) (w1 (aref (rdp-cmd rdp) 1))
          (s (sext 16 (ldb (byte 16 48) w1))) (tt (sext 16 (ldb (byte 16 32) w1)))
@@ -566,7 +573,13 @@
     (if (on flip)
         (setf (aref (px-e-dx px) 5) dt (aref (px-e-de px) 4) ds (aref (px-e-dy px) 4) ds)
         (setf (aref (px-e-dx px) 4) ds (aref (px-e-de px) 5) dt (aref (px-e-dy px) 5) dt))
-    (walk-edges rdp)))
+    nil))
+
+(defun draw-tex-rect (rdp flip)
+  "Texture Rectangle (FLIP: S and T swapped) in the command buffer"
+  (declare (type rdp rdp) (type u8 flip))
+  (tex-rect-setup rdp flip)
+  (walk-edges rdp))
 
 (defun copy-pixel (rdp x y s tt k)
   "copy mode: texel K of the step at (S, TT) to (X, Y) untouched; with alpha compare a texel of
