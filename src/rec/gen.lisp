@@ -379,6 +379,7 @@
                            (:field `((rec-state-field-out (rec-state-off ,(second target)) ,(third target)
                                                           ,(fourth target) ,root ,(if (cc-root-p plan) 1 0))))
                            (:fpr `((rec-state-out (rec-fpr-off ,(second target)) 64 ,root)))
+                           (:keep `((rec-keep ,(second target) ,root)))
                            (t nil))))
                 (if (then-write-p w)
                     ;; after every other commit: its plan reads them

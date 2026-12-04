@@ -73,6 +73,35 @@
                          x (subst `(ldb (byte ,w ,pos) insn) f x)))
           x))))
 
+  (defun load-defs ()
+    "the loads a block runs natively (src/isel/mipsi386.lisp,
+     VR4300-I386-LOAD-VARIANTS): REC-LOAD-BITS (the access's bits, 0 none),
+     REC-LOAD-ADDR (the address plans: (:keep 0) its low half, (:keep 1)
+     the base's guard), REC-LOAD-VALUE (the value plans, the loaded word as
+     (:reg 64) and (:reg 96))"
+    (let ((defs nil) (bits nil) (addrs nil) (values nil))
+      (dolist (row (vr4300-i386-load-variants 'isa.mips::vr4300))
+        (destructuring-bind (name n avs vvs) row
+          (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
+            (let* ((i (find-insn 'isa.mips::vr4300 name)) (k (insn-index i))
+                   (fa (intern (format nil "REC-LOAD-ADDR/~A" (symbol-name name)) :rec))
+                   (fv (intern (format nil "REC-LOAD-VALUE/~A" (symbol-name name)) :rec)))
+              (push (gen-emitter fa i avs) defs)
+              (push (gen-emitter fv i vvs) defs)
+              (push `(,k ,n) bits)
+              (push `(,k (,fa insn emit)) addrs)
+              (push `(,k (,fv insn emit)) values)))))
+      `(,@(nreverse defs)
+        (defun rec-load-bits (insn)
+          (declare (type u32 insn))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse bits) (t 0)))
+        (defun rec-load-addr (insn emit)
+          (declare (type u32 insn))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse addrs) (t nil)))
+        (defun rec-load-value (insn emit)
+          (declare (type u32 insn))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse values) (t nil))))))
+
   (defun vaddr-defs ()
     "REC-VADDR: the 64-bit address a load or store accesses, 1 for another
      instruction (no access is at an odd address and of a word: never
@@ -156,6 +185,7 @@
          (case (isa.mips::vr4300-decode insn) (,outside t) (t nil)))
        ,@(branch-defs)
        ,@(vaddr-defs)
+       ,@(load-defs)
        (defun rec-ends-block-p (insn) (declare (type u32 insn) (ignore insn)) nil)
        (defun rec-hook-p (insn) (declare (type u32 insn) (ignore insn)) nil)
        (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -242,9 +272,83 @@
 
 (defun rec-count-one (insn)
   (declare (type u32 insn))
-  (if (/= (rec-branch-kind insn) 0)
-      (progn (rec-branch-cond insn nil) (rec-need-temps 1) t)
-      (rec-native insn nil)))
+  (cond ((/= (rec-branch-kind insn) 0) (rec-branch-cond insn nil) (rec-need-temps 1) t)
+        ((/= (rec-load-bits insn) 0) (rec-load-addr insn nil) (rec-load-value insn nil) (rec-need-temps 3) t)
+        (t (rec-native insn nil))))
+
+;;; A load from RDRAM. The machine's host map (src/sys/n64/rdram.lisp): a
+;;; KSEG0 or KSEG1 address whose physical one is in RDRAM is at the host
+;;; address mem + (address AND 1FFFFFFFh), its bytes in the guest's order
+;;; (big-endian): ((va AND DFFFFFFFh) - 80000000h) below the RDRAM's size
+;;; selects it. The block computes the address and the base's guard
+;;; (REC-LOAD-ADDR, plans), tests them and the alignment, loads and swaps
+;;; the bytes, and gives the word to the value's plans (REC-LOAD-VALUE);
+;;; any other access (a device, a TLB-mapped or misaligned address, an
+;;; address not sign-extended) is the interpreter's, called from the block
+;;; (REC-STEP), as before.
+
+(defun rec-patch32 (at)
+  "the rel32 of the jump whose displacement is at AT: to here"
+  (declare (type u32 at))
+  (let ((d (wrap 32 (- *rec-pos* (+ at 4)))))
+    (dotimes (k 4) (setf (aref *rec-code* (+ at k)) (ldb (byte 8 (* 8 k)) d))))
+  nil)
+
+(defun rec-emit-load (at i insn)
+  "load INSN at AT, the block's I-th: from RDRAM natively, else through the interpreter"
+  (declare (type u64 at) (type u32 i insn))
+  (let ((n (rec-load-bits insn)) (base (host-mem-base)) (p1 0) (p2 0) (p3 0) (pj 0))
+    (declare (type u32 n base p1 p2 p3 pj))
+    (rec-flush-dirty)
+    (setq *rec-reserved* 0)
+    (rec-load-addr insn t)
+    (let ((k0 (aref *rec-kept* 0)) (k1 (aref *rec-kept* 1)))
+      ;; the guard, the alignment, the range
+      (rec-x86 (rec-form test.r/m32.r32) k1 k1 0 0)
+      (rec-x86 (rec-form je.rel32) 0 0 0 0)
+      (setq p1 (- *rec-pos* 4))
+      (when (> n 8)
+        (rec-x86 (rec-form test.r/m32.imm32) 0 k0 0 (- (ash n -3) 1))
+        (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+        (setq p2 (- *rec-pos* 4)))
+      (rec-mov k1 k0)
+      (rec-x86 (rec-form and.r/m32.imm32) 0 k1 0 #xDFFFFFFF)
+      (rec-x86 (rec-form sub.r/m32.imm32) 0 k1 0 #x80000000)
+      (rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 sys.n64::*rdram-size*)
+      (rec-x86 (rec-form jae.rel32) 0 0 0 0)
+      (setq p3 (- *rec-pos* 4))
+      ;; the bytes, big-endian
+      (case n
+        (8 (rec-emit-m (rec-form movzx.r32.r/m8) k0 k1 (rec-no-index) 1 base 0 0))
+        (16 (rec-emit-m (rec-form movzx.r32.r/m16) k0 k1 (rec-no-index) 1 base 0 0)
+            (rec-x86 (rec-form bswap.r32) 0 k0 0 0)
+            (rec-x86 (rec-form shr.r/m32.imm8) 0 k0 0 16))
+        (32 (rec-emit-m (rec-form mov.r32.r/m32) k0 k1 (rec-no-index) 1 base 0 0)
+            (rec-x86 (rec-form bswap.r32) 0 k0 0 0))
+        (t (rec-emit-m (rec-form mov.r32.r/m32) k0 k1 (rec-no-index) 1 (wrap 32 (+ base 4)) 0 0)
+           (rec-x86 (rec-form bswap.r32) 0 k0 0 0)
+           (rec-emit-m (rec-form mov.r32.r/m32) k1 k1 (rec-no-index) 1 base 0 0)
+           (rec-x86 (rec-form bswap.r32) 0 k1 0 0)))
+      ;; the value's plans
+      (setf (aref *rec-loaded* 0) k0 (aref *rec-loaded* 1) k1)
+      (setq *rec-reserved* 0)
+      (rec-reserve k0)
+      (when (= n 64) (rec-reserve k1))
+      (rec-load-value insn t)
+      (setq *rec-reserved* 0)
+      (let ((dirty *rec-dirty*))
+        (declare (type u64 dirty))
+        (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+        (setq pj (- *rec-pos* 4))
+        ;; the interpreter's way; after it the aliases are what the state
+        ;; holds, so the native way's dirty ones stay right
+        (rec-patch32 p1)
+        (when (> n 8) (rec-patch32 p2))
+        (rec-patch32 p3)
+        (rec-emit-fallback at i insn)
+        (setq *rec-dirty* dirty))
+      (rec-patch32 pj)))
+  t)
 
 (defun rec-branch-link-out (insn npc)
   "the branch's link, a static value, to its register's halves"
@@ -314,6 +418,7 @@
            (rec-emit-fallback at i insn)
            nil)))
     ((/= (rec-branch-kind insn) 0) (rec-emit-branch at i insn))
+    ((/= (rec-load-bits insn) 0) (rec-emit-load at i insn))
     ((rec-native insn t) t)
     (t (rec-emit-fallback at i insn) nil)))
 
@@ -472,22 +577,45 @@
                                 (let ((n (logand (- b 2) #xFFFFFFFE)))
                                   (setq *rec-idle* (+ *rec-idle* n))
                                   (+ n 2)))))))))
-            (t
-             (rec-code-check)
-             (let* ((slot (rec-lookup pc)) (len (aref *rec-len* slot)))
-               (if (and (> len 0) (<= len (sys.n64::n64-budget cpu cpi)))
-                   (let ((n (progn (setq *rec-entered* (+ *rec-entered* 1))
-                                   (host-code-run (aref *rec-entry* slot) cpu))))
-                     (declare (type u32 n))
-                     (when (= *rec-unrun* 1)
-                       ;; it left before its last instruction, a device access
-                       (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
-                     (rec-count-run slot n)
-                     (sys.n64::n64-exception cpu)
-                     (if (= n 0)
-                         (progn (setq *rec-step-next* 0) (rec-step-one cpu))
-                         n))
-                   (rec-step-one cpu))))))))
+            (t (rec-run-blocks cpu (sys.n64::n64-budget cpu cpi)))))))
+
+;; Blocks one after the other, in one step of the run loop: as long as the
+;; next block fits in what is left of BUDGET (nothing the CPU would see
+;; happens before its end: N64-BUDGET) and the last one left nothing for
+;; the loop to do: no exception, no interrupt to take, no instruction to
+;; step (a device access, a delay slot, code outside RDRAM, a self-loop).
+;; The RSP then runs after them all (as after one block, loop.lisp): what
+;; the CPU sees of it comes through the devices, and each device access
+;; first returns to the loop.
+(defun rec-run-blocks (cpu budget)
+  "run blocks from the pc (above) -> the instructions run (one stepped
+   when no block fits)"
+  (declare (type isa.mips::mips cpu) (type u32 budget))
+  (let ((total 0) (go t))
+    (declare (type u32 total))
+    (loop
+      (unless go (return))
+      (setq go nil)
+      (rec-code-check)
+      (let* ((pc (isa.mips::mips-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+        (when (and (> len 0) (<= len (- budget total)))
+          (let ((n (progn (setq *rec-entered* (+ *rec-entered* 1))
+                          (host-code-run (aref *rec-entry* slot) cpu))))
+            (declare (type u32 n))
+            (when (= *rec-unrun* 1)
+              ;; it left before its last instruction, a device access
+              (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
+            (rec-count-run slot n)
+            (setq total (+ total n))
+            (if (/= (isa.mips::mips-exc cpu) 0)
+                (sys.n64::n64-exception cpu)
+                (let ((at (isa.mips::mips-pc cpu)))
+                  (setq go (and (= *rec-step-next* 0) (= (isa.mips::mips-bd cpu) 0)
+                                (/= (rec-phys at) #xFFFFFFFF) (= (rec-self-loop at) 0)
+                                (not (isa.mips::vr4300-interrupt-p cpu))))))))))
+    (if (= total 0)
+        (progn (setq *rec-step-next* 0) (rec-step-one cpu))
+        total)))
 
 (defun rec-summary ()
   "the recompiler's counts, after the run's summary"

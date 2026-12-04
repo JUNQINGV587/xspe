@@ -5,6 +5,9 @@
 ;;;; (unix resolute: mmapped, written while read-write and then made
 ;;;; read-execute, so no page is writable and executable at once).
 ;;;;
+;;;;   (host-mem-base)              the host address of guest memory's offset
+;;;;                                0 (32 bits: an IA-32 host's, which a block
+;;;;                                adds to an offset; 0 in a Lisp)
 ;;;;   (host-code-reset)            forget every block
 ;;;;   (host-code-commit buf len)   copy LEN bytes of BUF into the region ->
 ;;;;                                their offset (16-byte aligned), or
@@ -34,3 +37,6 @@
         +code-full+
         (progn (setq *ref-code-used* (* 16 (ceiling (+ at len) 16)))
                at))))
+
+(defhost host-mem-base () u32
+  0)

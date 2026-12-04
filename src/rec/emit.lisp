@@ -229,8 +229,40 @@
 (declaim (type u32 *rec-tfree*))
 (defparameter *rec-tfree* 0 "a bit per scratch register (by its index in *rec-scratch*) that is free")
 
+(declaim (type u8 *rec-reserved*) (type (simple-array u8 (2)) *rec-kept* *rec-loaded*))
+(defparameter *rec-reserved* 0
+  "scratch registers (a bit per index in *rec-scratch*) that a guest's glue
+   holds across an emitter's start (rec-keep, a loaded value)")
+(defparameter *rec-kept* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the registers of a plan's (:keep n) results")
+(defparameter *rec-loaded* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the registers a guest's glue loaded a value into: what a plan reads as
+   (:reg 64), its low half, and (:reg 96), its high half")
+
 (defun rec-begin-insn ()
-  (setq *rec-ntemp* 0 *rec-tfree* (- (ash 1 +rec-nscratch+) 1))
+  (setq *rec-ntemp* 0 *rec-tfree* (logand (- (ash 1 +rec-nscratch+) 1) (lognot *rec-reserved*)))
+  nil)
+
+(defun rec-reserve (r)
+  "scratch register R stays taken across the next emitter's start"
+  (declare (type u8 r))
+  (dotimes (i +rec-nscratch+)
+    (when (= (aref *rec-scratch* i) r)
+      (setq *rec-reserved* (logior *rec-reserved* (ash 1 i))
+            *rec-tfree* (logand *rec-tfree* (lognot (ash 1 i))))))
+  nil)
+
+(defun rec-keep (n r)
+  "a plan's (:keep N) result in R: kept in a temporary (copied when R is an
+   alias), reserved for the glue"
+  (declare (type u8 n r))
+  (let ((k r))
+    (declare (type u8 k))
+    (unless (rec-temp-p r)
+      (setq k (rec-temp))
+      (rec-mov k r))
+    (setf (aref *rec-kept* n) k)
+    (rec-reserve k))
   nil)
 
 (defun rec-temp ()
@@ -309,9 +341,10 @@
   (and (< r 16) (logbitp r +rec-scratch-mask+)))
 
 (defun rec-count (g)
-  "count a use of guest GPR G (the translator's first pass)"
+  "count a use of guest GPR G (the translator's first pass; none for a
+   loaded value, g 64 and up)"
   (declare (type u8 g))
-  (when (< (aref *rec-uses* g) 255)
+  (when (and (< g (rec-ngprs)) (< (aref *rec-uses* g) 255))
     (setf (aref *rec-uses* g) (+ (aref *rec-uses* g) 1)))
   nil)
 
@@ -324,12 +357,15 @@
 (defun rec-gpr-in (g)
   "a host register holding guest GPR G: its alias, or a temporary loaded from the state"
   (declare (type u8 g))
-  (let ((a (aref *rec-alias* g)))
-    (if (/= a +no-reg+)
-        a
-        (let ((r (rec-temp)))
-          (rec-load-gpr r g)
-          r))))
+  (if (>= g (rec-ngprs))
+      ;; a loaded value (rec-loaded)
+      (aref *rec-loaded* (if (< g 96) 0 1))
+      (let ((a (aref *rec-alias* g)))
+        (if (/= a +no-reg+)
+            a
+            (let ((r (rec-temp)))
+              (rec-load-gpr r g)
+              r)))))
 
 (defun rec-const-in (v)
   "a temporary holding the constant V"

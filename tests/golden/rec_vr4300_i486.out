@@ -78,4 +78,4 @@ prog 38 budget 1000: state F1F39B46B5F5C57E same
 prog 38 budget 6: state F1F39B46B5F5C57E same
 prog 39 budget 1000: state 741C4025817E4A32 same
 prog 39 budget 7: state 741C4025817E4A32 same
-blocks 1153, run 516; instructions native 2091, interpreted 32345; branches 422 (native slots 149)
+blocks 1153, run 516; instructions native 2392, interpreted 32044; branches 422 (native slots 149)

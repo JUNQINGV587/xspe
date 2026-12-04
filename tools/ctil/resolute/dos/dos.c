@@ -766,6 +766,10 @@ uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len)
 	return at;
 }
 
+/* the host address of guest memory's offset 0, for an IA-32 host's blocks
+ * (src/rec/hosts.lisp); a 64-bit host's is not 32 bits and is not used */
+uint32_t CTIL_N(host_mem_base)(void) { return (uint32_t)(uintptr_t)CTIL_N(mem); }
+
 uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 {
 	uint32_t (*fn)(void *, uint8_t *);

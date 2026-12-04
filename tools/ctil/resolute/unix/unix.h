@@ -104,6 +104,8 @@ int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32
 void CTIL_N(host_code_reset)(void);
 uint32_t CTIL_N(host_code_commit)(const uint8_t *buf, uint32_t len);
 uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu);
+/* the host address of guest memory, 32 bits (an IA-32 host's blocks) */
+uint32_t CTIL_N(host_mem_base)(void);
 
 /* an emulator binary (src/run/hosts.lisp): the command line byte by byte,
  * options that are settings (environment variables <PREFIX>_<NAME>), real
