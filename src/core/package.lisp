@@ -93,7 +93,8 @@
     ;; DEC's floating formats F, D, G, H (decflt.lisp, docs/float.md)
     #:*dec-float-formats* #:dec-canon #:dec-sign #:dec-exp #:dec-frac #:dec-zero-p #:dec-reserved-p
     #:dec-sig #:dec-uexp #:dec-pack #:dec-negate #:dec-mag #:dec-key #:dec-result #:with-dec-arith
-    #:with-dec-convert #:dec-round-sig #:dec-round-shift #:dec-shr-sticky #:dec-mul-shr #:dec-div-shl
+    #:with-dec-convert #:dec-round-sig #:dec-round-shift #:dec-shr-sticky #:dec-mul-shr #:dec-mul-floor #:dec-div-shl
+    #:dec-bits #:dec-we #:dec-wf #:dec-bias #:dec-precision #:dec-emax
     #:+dec-ok+ #:+dec-overflow+ #:+dec-underflow+
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

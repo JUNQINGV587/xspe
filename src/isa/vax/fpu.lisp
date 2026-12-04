@@ -25,8 +25,8 @@
 ;;;;     by the moves).
 ;;;;
 ;;;; H is computed as F, D and G are: core's kit keeps its 113-bit
-;;;; significands exact in 64-bit limbs. EMOD and POLY have no semantics
-;;;; yet (refused as undescribed).
+;;;; significands exact in 64-bit limbs. EMOD and POLY (at the end) are
+;;;; from [VAXARM87], the first edition of the manual (EY-3459E-DP), read.
 
 (in-package :isa.vax)
 
@@ -197,3 +197,155 @@
 (def-cvt-to-int cvtrgl :dec-g 32 t)
 (def-cvt-to-int cvthb :dec-h 8 nil) (def-cvt-to-int cvthw :dec-h 16 nil) (def-cvt-to-int cvthl :dec-h 32 nil)
 (def-cvt-to-int cvtrhl :dec-h 32 t)
+
+;;; ---- EMOD and POLY ---------------------------------------------------------------------
+;;;
+;;; [VAXARM87] (EY-3459E-DP), "EMOD" and "POLY", pp. 128-137.
+
+(defconstant +unpred-poly-ro+ 12)          ; POLY: a zero argument and a reserved coefficient
+(defconstant +refused-poly-trap+ 10)       ; POLY's floating overflow where errors are traps
+
+;; the integer of N bits nearest zero of TT * 2^E (TT >= 0) with sign S: the
+;; low N bits, and whether the integer fits (the overflow when it does not)
+(defmacro int-part-low (tt e) `(cond ((>= ,e 32) 0) ((>= ,e 0) (wrap 32 (ash (wrap 32 ,tt) ,e)))
+                                     ((<= ,e -128) 0) (t (wrap 32 (ash ,tt ,e)))))
+(defmacro int-part-fits (tt e s)
+  `(let ((len (cond ((>= ,e 0) (+ (integer-length ,tt) ,e)) ((<= ,e -128) 0)
+                    (t (integer-length (ash ,tt ,e))))))
+     (or (<= len 31)
+         (and (= ,s 1) (= len 32)
+              (if (>= ,e 0) (= (logcount ,tt) 1) (= (logcount (ash ,tt ,e)) 1))))))
+;; the fraction bits of TT * 2^E (below the unit)
+(defmacro frac-part (tt e) `(cond ((>= ,e 0) 0) ((<= ,e -128) ,tt) (t (bit-field ,tt 0 (- ,e)))))
+
+;; EMODx mulr, mulrx, muld, int, fract: the multiplier extended by EXT low
+;; fraction bits (mulrx's bits from POS), the exact product truncated
+;; (before normalization) to a fraction of W bits; int its integer part,
+;; fract its fraction part, rounded, of the same sign. N and Z from fract,
+;; V the integer overflow (int its low bits, then the overflow trap under
+;; PSL<IV>). A floating underflow of fract: the fault under PSL<FU>, else
+;; int and fract 0. Floating overflow cannot happen (fract < 1; rounded, it
+;; may be 1).
+(defmacro def-emod (name fmt ext pos w)
+  (let ((shift (- (+ (* 2 (dec-precision fmt)) ext) w)))
+    `(defvax ,name (mulr mulrx muld int fract)
+       (:doc ,(format nil "~A mulr, mulrx, muld, int.wl, fract" name))
+       (dec-check (,fmt mulr muld)
+         (if (or (= (dec-exp ,fmt mulr) 0) (= (dec-exp ,fmt muld) 0))
+             (progn (put int 0) (put fract 0) (set-reg-fields psl n 0 z 1 v 0 c 0))
+             (let* ((s (logxor (dec-sign ,fmt mulr) (dec-sign ,fmt muld)))
+                    (a (logior (ash (dec-sig ,fmt mulr) ,ext) (bit-field mulrx ,pos ,ext)))
+                    (tt (dec-mul-floor a (dec-sig ,fmt muld) ,shift))
+                    (e (+ (dec-uexp ,fmt mulr) (dec-uexp ,fmt muld) ,(- shift ext)))
+                    (low (int-part-low tt e))
+                    (ival (wrap 32 (if (= s 1) (- low) low)))
+                    (ovf (b2i (not (int-part-fits tt e s)))))
+               (dec-result ((r st) ,fmt s e (frac-part tt e))
+                 (cond ((/= st +dec-underflow+)
+                        (put int ival) (put fract r)
+                        (set-reg-fields psl n (dec-sign ,fmt r) z (b2i (= (dec-exp ,fmt r) 0)) v ovf c 0)
+                        (overflow-trap))
+                       ((= (reg-field psl fu) 1) (float-error :underflow fract ,fmt))
+                       (t (put int 0) (put fract 0) (set-reg-fields psl n 0 z 1 v 0 c 0))))))))))
+
+(def-emod emodf :dec-f 8 0 32)
+(def-emod emodd :dec-d 8 0 64)
+(def-emod emodg :dec-g 11 5 64)
+(def-emod emodh :dec-h 15 1 128)
+
+;; one step of POLY: ARG * ACC truncated to a fraction of W bits, plus C
+;; aligned and truncated to W bits below the larger exponent, as sign and
+;; magnitude at the unit 2^U (BODY with S, U and MAG; nothing reserved)
+(defmacro with-poly-step ((s u mag) fmt w arg acc c &body body)
+  (let ((p (dec-precision fmt)) (bias (dec-bias fmt)))
+    `(let* ((ma (dec-sig ,fmt ,arg)) (m3 (dec-sig ,fmt ,acc)) (mc (dec-sig ,fmt ,c))
+            (sp (logxor (dec-sign ,fmt ,arg) (dec-sign ,fmt ,acc))) (sc (dec-sign ,fmt ,c))
+            (tm (if (or (= ma 0) (= m3 0)) 0 (dec-mul-floor ma m3 ,(- (* 2 p) w))))
+            (ep (- (+ (dec-exp ,fmt ,arg) (dec-exp ,fmt ,acc)) ,(* 2 bias)))
+            (ec (- (dec-exp ,fmt ,c) ,bias))
+            (emax (cond ((= tm 0) ec) ((= mc 0) ep) (t (max ep ec))))
+            (,u (- emax ,w))
+            ;; the product at the unit 2^u: floor and whether bits were lost
+            (dp (- emax ep))
+            (qp (cond ((= tm 0) 0) ((>= dp 128) 0) (t (ash tm (- dp)))))
+            (rp (b2i (and (/= tm 0) (if (>= dp 128) t (/= (bit-field tm 0 dp) 0)))))
+            ;; the coefficient at the unit 2^u
+            (dc (- (- ec ,p) ,u))
+            (qc (cond ((= mc 0) 0) ((>= dc 0) (ash mc dc)) ((<= dc -128) 0) (t (ash mc dc))))
+            (rc (b2i (and (/= mc 0) (< dc 0) (if (<= dc -128) t (/= (bit-field mc 0 (- dc)) 0)))))
+            ;; the sum truncated: at most one of rp, rc is 1
+            (pbig (or (> qp qc) (and (= qp qc) (>= rp rc))))
+            (,s (cond ((= tm 0) sc) ((= mc 0) sp) ((= sp sc) sp) (pbig sp) (t sc)))
+            (,mag (cond ((= sp sc) (+ qp qc))
+                        (pbig (- qp qc (if (and (= rc 1) (= rp 0)) 1 0)))
+                        (t (- qc qp (if (and (= rp 1) (= rc 0)) 1 0))))))
+       ,@body)))
+
+;; POLYx arg, degree, tbladdr: Horner's method over the DEGREE + 1
+;; coefficients from TBLADDR (the highest order first), each step one
+;; multiply truncated, one add truncated, then normalized and rounded; the
+;; range checked after each step: an overflow is the fault; an underflow
+;; the fault under PSL<FU>, else the step's result 0 and the evaluation
+;; goes on. A degree past 31 or a reserved argument or coefficient is the
+;; reserved operand fault (with a zero argument, whether a reserved
+;; coefficient past C[0] faults is UNPREDICTABLE: named, refused). The
+;; result in R0 (R1'R0, R3'R2'R1'R0), R3 (R5 for H) the table's end, the
+;; others 0; POLYH also stores ARG in the 16 bytes below SP.
+;;
+;; A VAX may suspend POLY with PSL<FPD> and its state in R0-R5 after an
+;; interrupt; the description takes interrupts between instructions and a
+;; fault restores everything (FPD clear), so POLY begun with FPD set is
+;; refused (+refused-fpd+). Where floating errors are traps (vax780e) an
+;; underflow under FU is the trap at the end, the codes from the result
+;; [VAXARM87] p. 232; an overflow there is not described: refused
+;; (+refused-poly-trap+).
+(defmacro def-poly (name fmt w)
+  (let* ((n (dec-bits fmt)) (bytes (/ n 8)))
+    `(defvax ,name (arg degree tbladdr)
+       (:doc ,(format nil "~A arg, degree.rw, tbladdr.ab" name))
+       (no-fpd
+         (if (> degree 31)
+             (raise :reserved-operand)
+             (dec-check (,fmt arg)
+               (let ((acc (rd ,n tbladdr)) (a (wrap 32 (+ tbladdr ,bytes))) (k degree) (und 0))
+                 (when (dec-reserved-p ,fmt acc) (raise :reserved-operand))
+                 (loop while (> k 0)
+                       do (let ((c (rd ,n a)))
+                            (when (dec-reserved-p ,fmt c)
+                              (if (= (dec-exp ,fmt arg) 0)
+                                  (unpredictable +unpred-poly-ro+)
+                                  (raise :reserved-operand)))
+                            (with-poly-step (s u mag) ,fmt ,w arg acc c
+                              (dec-result ((r st) ,fmt s u mag)
+                                (cond ((= st +dec-ok+) (setq acc r))
+                                      ((= st +dec-overflow+) (poly-overflow))
+                                      ((= (reg-field psl fu) 0) (setq acc 0))
+                                      (t (poly-underflow) (setq acc 0 und 1)))))
+                            (setq k (- k 1) a (wrap 32 (+ a ,bytes)))))
+                 ,@(ecase fmt
+                     (:dec-f `((set-reg r 0 acc) (set-reg r 1 0) (set-reg r 2 0) (set-reg r 3 a)))
+                     ((:dec-d :dec-g)
+                      `((set-reg r 0 (wrap 32 acc)) (set-reg r 1 (bit-field acc 32 32)) (set-reg r 2 0)
+                        (set-reg r 3 a) (set-reg r 4 0) (set-reg r 5 0)))
+                     (:dec-h `((wr 128 (wrap 32 (- (reg r 14) 16)) arg)
+                               (set-reg r 0 (wrap 32 acc)) (set-reg r 1 (bit-field acc 32 32))
+                               (set-reg r 2 (bit-field acc 64 32)) (set-reg r 3 (bit-field acc 96 32))
+                               (set-reg r 4 0) (set-reg r 5 a))))
+                 (cc-float ,fmt acc)
+                 (when (= und 1) (arith-trap +arith-flt-und-trap+)))))))))
+
+;; a POLY step's floating overflow and underflow (under FU), as the model
+;; takes floating errors
+(defmacro poly-overflow (&environment env)
+  (ecase (static-value '(model-value :float-errors) env)
+    (:fault `(float-fault +arith-flt-ovf+))
+    (:trap `(refuse +refused-poly-trap+))))
+(defmacro poly-underflow (&environment env)
+  (ecase (static-value '(model-value :float-errors) env)
+    (:fault `(float-fault +arith-flt-und+))
+    (:trap nil)))
+
+(def-poly polyf :dec-f 31)
+(def-poly polyd :dec-d 63)
+(def-poly polyg :dec-g 63)
+(def-poly polyh :dec-h 127)

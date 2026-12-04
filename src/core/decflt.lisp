@@ -166,6 +166,22 @@
          (high (+ (* a1 b1) (ash mid -64) (ash c -64))))
     (wrap 128 (logior (ash high (- 128 k)) (ash low (- k)) (b2i (/= (bit-field low 0 k) 0))))))
 
+(defun dec-mul-floor (a b k)
+  "A * B (each below 2^128) shifted right K bits (0-255) and truncated, the
+   result below 2^128: an exact product in four 64-bit limbs, for what an
+   ISA truncates at its own width (the VAX's EMOD and POLY)"
+  (declare (type (unsigned-byte 128) a b) (type (unsigned-byte 8) k))
+  (let* ((a0 (wrap 64 a)) (a1 (ash a -64)) (b0 (wrap 64 b)) (b1 (ash b -64))
+         (p00 (* a0 b0)) (p01 (* a0 b1)) (p10 (* a1 b0)) (p11 (* a1 b1))
+         (c1 (+ (ash p00 -64) (wrap 64 p01) (wrap 64 p10)))
+         (c2 (+ (ash c1 -64) (ash p01 -64) (ash p10 -64) (wrap 64 p11)))
+         (c3 (+ (ash c2 -64) (ash p11 -64)))
+         (lo (logior (ash (wrap 64 c1) 64) (wrap 64 p00)))
+         (hi (wrap 128 (logior (ash (wrap 64 c3) 64) (wrap 64 c2)))))
+    (cond ((= k 0) lo)
+          ((>= k 128) (ash hi (- 128 k)))
+          (t (wrap 128 (logior (ash hi (- 128 k)) (ash lo (- k))))))))
+
 (defun dec-div-shl (a b n)
   "A * 2^N / B (B > 0, A < 2B) truncated, the remainder's being nonzero ORed
    into bit 0"
