@@ -1,0 +1,131 @@
+;;;; priv.lisp - AArch32's privileged instructions: LDM and STM of the User bank, LDM's exception return, SRS, RFE, CPS, SETEND.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The instructions a privileged mode runs (mode.lisp), on a model with
+;;;; :privileged; the Sail's roots leave them out (docs/a32-from-sail.md,
+;;;; "The source"), so their encodings are here, from [ARMARM7] (A8.8.59
+;;;; LDM (exception return), A8.8.60 LDM (User registers), A8.8.200 STM
+;;;; (User registers), B9.3.13 RFE, B9.3.16 SRS, B9.3.2 CPS, A8.8.161
+;;;; SETEND) and [ARMARM5] (A4.1.21-A4.1.23, A4.1.98 ...). In User and System
+;;;; modes, which have no SPSR, LDM's exception return, the ^ forms, SRS and
+;;;; RFE are UNPREDICTABLE (:unpredictable); CPS does nothing in User mode.
+;;;; MRS and MSR of the CPSR and the SPSR are sys.lisp's, the exception
+;;;; return of MOVS and SUBS pc int.lisp's (DP-WRITE).
+;;;;
+;;;; SETEND BE, and an MSR that sets CPSR.E, are refused (:unpredictable,
+;;;; the machine says so): big-endian data has no form here (DEFMEM's
+;;;; order is a constant of the build). SETEND LE does nothing.
+
+(in-package :isa.a32)
+
+(defa32enc ldm-e-a1 "cond:4 100 p:1 u:1 1 w:1 1 rn:4 1 register_list:15" :set a32 :sail nil)
+(defa32enc ldm-u-a1 "cond:4 100 p:1 u:1 1 w:1 1 rn:4 0 register_list:15" :set a32 :sail nil)
+(defa32enc stm-u-a1 "cond:4 100 p:1 u:1 1 w:1 0 rn:4 register_list:16" :set a32 :sail nil)
+(defa32enc srs-a1 "1111100 p:1 u:1 1 w:1 0 110100000101000 mode:5" :set a32 :sail nil)
+(defa32enc rfe-a1 "1111100 p:1 u:1 0 w:1 1 rn:4 0000101000000000" :set a32 :sail nil)
+(defa32enc cps-a1 "111100010000 imod:2 m:1 0 0000000 a:1 i:1 f:1 0 mode:5" :set a32 :sail nil)
+(defa32enc setend-a1 "1111000100000001000000 e:1 000000000" :set a32 :sail nil)
+(defa32enc cps-t1 "10110110011 im:1 0 a:1 i:1 f:1" :set t16 :sail nil)
+(defa32enc setend-t1 "101101100101 e:1 000" :set t16 :sail nil)
+
+;; P:U, the addressing mode of a list: 00 DA, 01 IA, 10 DB, 11 IB
+(defmacro pu-mode-case (p u count base &rest forms)
+  "FORMS with START and WBACK bound to the list's first address and Rn's write-back
+   value for each of the four modes"
+  `(let ((start (cond ((and (= ,p 0) (= ,u 0)) (list-start ,base ,count :da))
+                      ((= ,p 0) (list-start ,base ,count :ia))
+                      ((= ,u 0) (list-start ,base ,count :db))
+                      (t (list-start ,base ,count :ib))))
+         (wback (if (= ,u 1) (list-wback ,base ,count :ia) (list-wback ,base ,count :da))))
+     ,@forms))
+
+;; (each-listed (k list addr) form): FORM for each register K (0-14, a
+;; constant in it) of LIST, lowest first, ADDR advanced a word after each
+(defmacro each-listed ((k list addr) form)
+  `(progn ,@(loop for n below 15
+                  collect `(when (= (bit-at ,list ,n) 1)
+                             ,(sublis (list (cons k n)) form)
+                             (setq ,addr (wrap 32 (+ ,addr 4)))))))
+
+(defmacro in-user-or-system () `(= (arm-bank-of (reg cpsr)) 0))
+
+;;; ---- LDM and STM of the User bank, LDM's exception return ([ARMARM5] A4.1.21-22, A4.1.98) ----
+;; LDM (exception return): the list's registers of the current mode, the
+;; write-back, then the pc with CPSR := SPSR
+(defa32 ldm-e-a1 (:feature :privileged)
+  (if (or (= rn 15) (and (= w 1) (= (bit-at register_list rn) 1)) (in-user-or-system))
+      (raise :unpredictable)
+      (let* ((base (r rn)) (count (+ 1 (popcnt 15 register_list))))
+        (pu-mode-case p u count base
+          (let ((addr (list-address start)))
+            (each-listed (k register_list addr) (set-r k (mem 32 addr)))
+            (when (= w 1) (set-r rn wback))
+            (exception-return-to (mem 32 addr)))))))
+
+;; LDM (User registers): R0-R14 of User mode; no write-back
+(defa32 ldm-u-a1 (:feature :privileged)
+  (if (or (= w 1) (= rn 15) (= register_list 0) (in-user-or-system))
+      (raise :unpredictable)
+      (let* ((base (r rn)) (count (popcnt 15 register_list)))
+        (pu-mode-case p u count base
+          (let ((addr (list-address start)))
+            (each-listed (k register_list addr) (arm-set-user-r cpu k (mem 32 addr))))))))
+
+;; STM (User registers): R0-R14 of User mode, and the pc; no write-back
+(defa32 stm-u-a1 (:feature :privileged)
+  (if (or (= w 1) (= rn 15) (= register_list 0) (in-user-or-system))
+      (raise :unpredictable)
+      (let* ((base (r rn)) (count (popcnt 16 register_list)))
+        (pu-mode-case p u count base
+          (let ((addr (list-address start)))
+            (each-listed (k register_list addr) (set-mem 32 addr (arm-user-r cpu k)))
+            (when (= (bit-at register_list 15) 1) (set-mem 32 addr (r 15))))))))
+
+;;; ---- SRS, RFE (ARMv6: [ARMARM7] B9.3.16, B9.3.13) ----------------------------------------------
+;; SRS: LR and SPSR of the current mode to the stack of MODE (its R13), two words
+(defa32 srs-a1 (:feature :privileged :armv6)
+  (if (or (in-user-or-system) (= (arm-bank-of mode) 0))
+      (raise :unpredictable)
+      (let ((base (arm-mode-r13 cpu mode)))
+        (pu-mode-case p u 2 base
+          (set-mem 32 start (r 14))
+          (set-mem 32 (wrap 32 (+ start 4)) (arm-spsr-of cpu))
+          (when (= w 1) (arm-set-mode-r13 cpu mode wback))))))
+
+;; RFE: the pc and the CPSR from two words at Rn; Rn's write-back first (it is the current mode's)
+(defa32 rfe-a1 (:feature :privileged :armv6)
+  (if (or (= rn 15) (in-user-or-system))
+      (raise :unpredictable)
+      (let ((base (r rn)))
+        (pu-mode-case p u 2 base
+          (let ((new-pc (mem 32 start)) (new-cpsr (mem 32 (wrap 32 (+ start 4)))))
+            (when (= w 1) (set-r rn wback))
+            (arm-write-cpsr cpu new-cpsr)
+            (branch-to (logand new-pc (if (= (reg-field cpsr thumb) 1) #xFFFFFFFE #xFFFFFFFC))))))))
+
+;;; ---- CPS, SETEND (ARMv6) ---------------------------------------------------------------------
+;; CPS: IMOD 10 clears the A, I, F bits chosen, 11 sets them; M changes the
+;; mode; nothing in User mode. IMOD 01, a mode without M, flags without an
+;; IMOD and an empty change are UNPREDICTABLE
+(defmacro cps-op (enable disable chg-mode a i f mode)
+  `(unless (= (logand (reg cpsr) 31) +mode-usr+)
+     (let* ((bits (logior (ash ,a 8) (ash ,i 7) (ash ,f 6)))
+            (c (cond (,disable (logior (reg cpsr) bits))
+                     (,enable (logand (reg cpsr) (logxor bits #xFFFFFFFF)))
+                     (t (reg cpsr)))))
+       (if ,chg-mode
+           (arm-write-cpsr cpu (logior (logand c #xFFFFFFE0) ,mode))
+           (set-reg cpsr c)))))
+(defa32 cps-a1 (:feature :privileged :armv6)
+  (if (or (= imod 1) (and (= imod 0) (= m 0)) (and (= m 0) (/= mode 0))
+          (and (< imod 2) (/= (logior a i f) 0)))
+      (raise :unpredictable)
+      (cps-op (= imod 2) (= imod 3) (= m 1) a i f mode)))
+(deft16 cps-t1 (:feature :privileged :armv6)
+  (if (= (logior a i f) 0)
+      (raise :unpredictable)
+      (cps-op (= im 0) (= im 1) nil a i f 0)))
+
+;; SETEND: LE does nothing; BE refused (the header)
+(defa32 setend-a1 (:feature :privileged :armv6) (when (= e 1) (raise :unpredictable)))
+(deft16 setend-t1 (:feature :privileged :armv6) (when (= e 1) (raise :unpredictable)))

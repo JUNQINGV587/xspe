@@ -9,11 +9,12 @@
 ;;;; VFPv3 (VMOV (immediate), VCVT (fixed point)), no half-precision
 ;;;; conversions, no Advanced SIMD, no Thumb-2: Thumb's BL and BLX
 ;;;; (immediate) are two 16-bit instructions (:bl-halves), as they are
-;;;; before ARMv6T2 ([ARMARM7] A6.1). The differences are tabled in
+;;;; before ARMv6T2 ([ARMARM7] A6.1). It runs every processor mode
+;;;; (:privileged, mode.lisp), with ARMv6's CPS, SRS, RFE and SETEND. The differences are tabled in
 ;;;; docs/a32-from-sail.md ("The models").
 
 (in-package :isa.a32)
 
 (defmodel arm11 :family a32 :isa (a32 t32 t16)
   :doc "ARM11 MPCore: ARMv6K, ARM and Thumb-1, VFPv2-D16"
-  :features (:armv5t :armv5te :armv6 :armv6k :vfp :bl-halves))
+  :features (:armv5t :armv5te :armv6 :armv6k :vfp :privileged :bl-halves))

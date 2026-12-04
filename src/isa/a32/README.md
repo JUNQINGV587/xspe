@@ -18,6 +18,8 @@ functions; each encoding adds its decode.
 | `model/a57.lisp`, `model/a9.lisp` | the CPU models, one per build: `defmodel` of the ISAs `a32`, `t32`, `t16` with their features (`:armv8`, `:vfpv4`, `:idiv`, `:crc32`, `:crypto`, `:generic-timer`: the a57 has them, the a9 none; both have every feature of arch.lisp); docs/a32-from-sail.md, "The models" |
 | `model/arm7tdmi.lisp`, `model/arm946e.lisp`, `model/arm11.lisp` | the DS's ARM7 (ARMv4T), the DS's ARM9 (ARMv5TE) and the 3DS's ARM11 MPCore (ARMv6K, VFPv2-D16): fewer of arch.lisp's features, and `:bl-halves` |
 | `arch.lisp` | the architecture version each encoding needs (`:armv5t`, `:armv5te`, `:armv6`, `:armv6k`, `:thumb2`, `:armv7`, `:vfp`, `:vfpv3`, `:fp16`, `:neon`), which `defa32`, `deft32`, `deft16` add to the encoding's features |
+| `mode.lisp` | the privileged state (`:privileged`): the modes, the banked registers (the file holds the current mode's view, `bank` the others'), the SPSRs, exception entry (`arm-enter-exception`, `arm-take-exception`), the IRQ and FIQ lines (`arm-take-interrupt`, which the step calls), exception return, reset |
+| `priv.lisp` | the privileged instructions the Sail's roots leave out: LDM (exception return), LDM and STM (User registers), SRS, RFE, CPS (A32, T16), SETEND (LE; BE refused) |
 | `state.lisp` | `defisa a32`, `t32`, `t16` on one state `arm`; `defregs` (`gpr`, R0-R15, 15 the pc place; `cpsr` with N Z C V Q, GE, IT, E, T as `thumb`, M; `d`, D0-D31; `fpscr` with its fields; `tpidrurw`, `tpidruro`), `defexceptions`, `defcontrol` (variable length), `defmem` (little-endian); `r` (R15 the pc + 8 or + 4), the pc writes (`branch-write-pc`, `bx-write-pc`, `alu-write-pc`, `load-write-pc`), ITSTATE, `condition-holds`, the flags of a sum and of a logical result; `dreg`, `sreg` (S0-S31 as halves of D0-D15); the exclusive monitor's slots and `arm-clear-exclusive` |
 | `defa.lisp` | `defa32enc` (a generated encoding), `defa32`, `deft32`, `deft16`: an encoding's body under its condition (A32's cond, Thumb's IT block) |
 | `gen/enc.lisp` | 1020 encodings (477 A32, 462 T32, 81 T16), one for each root of `tools/sailscaf/a32.roots`, from `tools/sailscaf --arm32` |
@@ -58,6 +60,25 @@ neonfp.lisp, neonmem.lisp) do the same for the later groups;
 `a32_a9` checks the a9 model's differences. All but `a32_a9` pin the a57
 model. The semantics have no independent check: this host has no
 qemu-arm.
+
+## The privileged state, for a machine
+
+A model with `:privileged` (arm7tdmi, arm946e, arm11) runs every mode
+(mode.lisp). The a9 and a57 models do not: their state has none of the
+slots below, and their code is the same as before. A machine uses:
+
+| Name | What |
+|---|---|
+| `(setf (arm-irq-line cpu) 1)`, `(setf (arm-fiq-line cpu) 1)` | the IRQ and FIQ inputs, 0 or 1, which the machine drives (level: it sets 0 when the device's request ends). The step takes FIQ, then IRQ, before the next instruction where CPSR.F or CPSR.I is 0 |
+| `(arm-take-interrupt cpu)` | the same check, for a run loop that does not step (a recompiled block's end): 1 when it entered one |
+| `(arm-mode cpu)` | CPSR.M: `+mode-usr+` #x10, `+mode-fiq+`, `+mode-irq+`, `+mode-svc+`, `+mode-abt+`, `+mode-und+`, `+mode-sys+` #x1F |
+| `(arm-cpsr cpu)`, `(arm-write-cpsr cpu value)` | read the CPSR; write it whole, the new mode's registers banked in (never `setf` M directly) |
+| `(arm-spsr-of cpu)`, `(arm-set-spsr-of cpu v)` | the current mode's SPSR |
+| `(arm-user-r cpu n)`, `(arm-set-user-r cpu n v)`, `(arm-mode-r13 cpu mode)`, `(arm-set-mode-r13 cpu mode v)` | a register of another bank (a machine sets each mode's stack so) |
+| `(setf (arm-vbase cpu) #xFFFF0000)` | the vector base: 0 or the high vectors; CP15's V bit writes it on the arm946e and arm11 (cp15.lisp) |
+| `(arm-reset cpu)` | the reset: Supervisor mode, A32, I and F set, the pc at `arm-vbase` |
+| `(arm-take-exception cpu)` | after a step that raised (`arm-exc` not 0): enter its exception (`:illegal` undefined, `:syscall` SWI, `:breakpoint` prefetch abort, `:alignment` data abort) -> 1; 0 for `:unpredictable`, the machine's choice. An HLE machine handles `:syscall` itself instead, and clears `arm-exc` |
+| `(arm-enter-exception cpu vector link)` | enter VECTOR (`+vec-reset+` #x00, `+vec-undef+` #x04, `+vec-svc+` #x08, `+vec-pabt+` #x0C, `+vec-dabt+` #x10, `+vec-irq+` #x18, `+vec-fiq+` #x1C) with LINK in its R14: a data abort a device gives |
 
 ## Candidates: helpers with no core form
 

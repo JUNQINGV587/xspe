@@ -45,7 +45,27 @@
 (defisa t16 :width 16 :endian :little :state arm
   :doc "AArch32 T16 (16-bit Thumb) at EL0")
 
-(defstruct (arm (:conc-name arm-))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a32-has (&rest features)
+    "does the build's AArch32 model have FEATURES? (a constant at transpile time)"
+    (model-has-all (isa-model 'a32) features)))
+
+;; the state; a model with :privileged has the banked registers, the SPSRs,
+;; the IRQ and FIQ lines, the vector base and CP15's registers too
+;; (mode.lisp, cp15.lisp), the others (a9, a57) not
+(defmacro define-arm-state (&rest slots)
+  `(defstruct (arm (:conc-name arm-))
+     ,@slots
+     ,@(when (a32-has :privileged)
+         '((bank (make-array 22 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (22)))  ; R8-R14 of the other modes (mode.lisp)
+           (spsr (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (6)))   ; the SPSR of banks 1-5
+           (irq-line 0 :type (unsigned-byte 1))
+           (fiq-line 0 :type (unsigned-byte 1))
+           (vbase 0 :type (unsigned-byte 32))))))
+
+(define-arm-state
   (r (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (16)))   ; R0-R14; slot 15 is not used (the pc)
   (cpsr #x10 :type (unsigned-byte 32))              ; user mode, A32, IT 0
@@ -74,7 +94,7 @@
   (gpr :count 16 :width 32 :role :gpr :slot arm-r)
   (cpsr :width 32 :role :flags :slot arm-cpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (q 27) (it-lo 25 2) (ge 16 4) (it-hi 10 6)
-                 (e 9) (thumb 5) (m 0 5)))
+                 (e 9) (a 8) (i 7) (f 6) (thumb 5) (m 0 5)))
   (d :count 32 :width 64 :slot arm-d)
   (fpscr :width 32 :role :flags :slot arm-fpscr
          :fields ((n 31) (z 30) (c 29) (v 28) (qc 27) (ahp 26) (dn 25) (fz 24) (rmode 22 2)

@@ -35,6 +35,10 @@
 ;;;;   :neon     Advanced SIMD (and the crypto, which is on its registers)
 ;;;;   :d32      D16-D31: without it an operand there is UNDEFINED (vfp.lisp)
 ;;;;
+;;;; :privileged (mode.lisp) is not an encoding's version: a model with it
+;;;; runs every processor mode (arm7tdmi, arm946e, arm11; a9 and a57 run
+;;;; User mode alone).
+;;;;
 ;;;; :bl-halves is the other way round: an ARMv6T2 or later model does not
 ;;;; have it. Without :thumb2, Thumb's BL and BLX (immediate) are two 16-bit
 ;;;; instructions ([ARMARM5] A7.1.17, thumb-branch.lisp), and the step
@@ -82,10 +86,6 @@
   (defun a32-prefix-p (prefix name)
     (let ((s (symbol-name name)))
       (and (>= (length s) (length prefix)) (string= prefix (subseq s 0 (length prefix))))))
-
-  (defun a32-has (&rest features)
-    "does the build's AArch32 model have FEATURES? (a constant at transpile time)"
-    (model-has-all (isa-model 'a32) features))
 
   (defun a32-arch-features (name set)
     "the model features that encoding NAME of SET needs (the header)"

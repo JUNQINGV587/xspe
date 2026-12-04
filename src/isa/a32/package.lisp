@@ -14,4 +14,12 @@
     ;; the guest role (exec.lisp)
     #:a32-execute #:t32-execute #:t16-execute #:a32-decode #:t32-decode #:t16-decode
     #:a32-uncond-execute #:a32-uncond-decode
-    #:arm-step #:arm-run #:it-advance))
+    #:arm-step #:arm-run #:it-advance
+    ;; the privileged state of a model with :privileged (mode.lisp)
+    #:arm-bank #:arm-spsr #:arm-irq-line #:arm-fiq-line #:arm-vbase
+    #:+mode-usr+ #:+mode-fiq+ #:+mode-irq+ #:+mode-svc+ #:+mode-abt+ #:+mode-und+ #:+mode-sys+
+    #:+vec-reset+ #:+vec-undef+ #:+vec-svc+ #:+vec-pabt+ #:+vec-dabt+ #:+vec-irq+ #:+vec-fiq+
+    #:arm-mode #:arm-bank-of #:arm-switch-mode #:arm-write-cpsr #:arm-spsr-of #:arm-set-spsr-of
+    #:arm-user-r #:arm-set-user-r #:arm-mode-r13 #:arm-set-mode-r13
+    #:arm-enter-exception #:arm-take-exception #:arm-take-interrupt #:arm-exception-return #:arm-reset
+    #:a32-has))

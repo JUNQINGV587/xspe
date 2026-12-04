@@ -22,6 +22,12 @@
 (defmacro list-wback (base count mode)
   (if (member mode '(:ia :ib)) `(wrap 32 (+ ,base (* 4 ,count))) `(wrap 32 (- ,base (* 4 ,count)))))
 
+;; the address of a list's first word as the access uses it: ARMv5 and
+;; ARMv6 with SCTLR.U 0 ignore bits 1-0 ([ARMARM5] A4.1.20: Memory[address
+;; AND 0xFFFFFFFC]); the privileged models' (the a9's and a57's lists raise
+;; :alignment instead, LDM-OP)
+(defmacro list-address (start) `(logand ,start #xFFFFFFFC))
+
 ;;; ---- the execute functions ---------------------------------------------------------
 
 ;; LDM, LDMIB, LDMDA, LDMDB ([instrs32] LDM_Op_A ...): R0-R14 of the list,

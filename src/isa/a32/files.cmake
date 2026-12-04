@@ -20,6 +20,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arch.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shift.lisp
     ${CMAKE_CURRENT_LIST_DIR}/int.lisp
@@ -28,6 +29,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ldm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/branch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/priv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sat.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ext.lisp
     ${CMAKE_CURRENT_LIST_DIR}/thumb-int.lisp

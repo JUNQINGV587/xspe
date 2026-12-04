@@ -26,11 +26,48 @@
        (when (= (bit-at ,k 2) 1)
          (set-reg-field cpsr ge (bit-field ,v 16 4))))))
 
+;; MRS and MSR in a privileged model (mode.lisp): the CPSR whole, and the
+;; current mode's SPSR (R 1; UNPREDICTABLE in User and System modes)
+;; ([ARMARM5] A4.1.38-39). MSR's mask selects bytes (f 31-24, s 23-16,
+;; x 15-8, c 7-0); of the CPSR it writes N Z C V, Q (ARMv5TE), GE and A
+;; (ARMv6), and in a privileged mode I, F and M (a new M changes the bank);
+;; never T (the branches' to change). User mode writes the flags and GE
+;; alone. CPSR.E is refused (priv.lisp): an MSR that sets it is
+;; :unpredictable. The SPSR's bytes are written whole.
+(defmacro msr-cpsr-bits (user)
+  `(logior #xF0000000 (feature-case (:armv5te #x08000000) (t 0))
+           (feature-case (:armv6 #x000F0000) (t 0))
+           ,@(unless user '((feature-case (:armv6 #x100) (t 0)) #xDF))))
+(defmacro msr-priv-op (value mask spsr)
+  `(let* ((v ,value) (k ,mask)
+          (bytes (logior (if (= (bit-at k 3) 1) #xFF000000 0) (if (= (bit-at k 2) 1) #x00FF0000 0)
+                         (if (= (bit-at k 1) 1) #x0000FF00 0) (if (= (bit-at k 0) 1) #x000000FF 0))))
+     (cond ((= ,spsr 1)
+            (if (= (arm-bank-of (reg cpsr)) 0)
+                (raise :unpredictable)
+                (arm-set-spsr-of cpu (logior (logand (arm-spsr-of cpu) (logxor bytes #xFFFFFFFF)) (logand v bytes)))))
+           ((and (= (bit-at k 1) 1) (= (bit-at v 9) 1)) (raise :unpredictable))
+           (t (let ((w (logand bytes (if (= (logand (reg cpsr) 31) +mode-usr+) (msr-cpsr-bits t) (msr-cpsr-bits nil)))))
+                (arm-write-cpsr cpu (logior (logand (reg cpsr) (logxor w #xFFFFFFFF)) (logand v w))))))))
+
+;; the bodies of MRS and MSR: EL0's, or a privileged model's
+(defmacro mrs-a32 ()
+  (if (a32-has :privileged)
+      `(cond ((= rd 15) (raise :unpredictable))
+             ((= r 0) (set-r rd (reg cpsr)))
+             ((= (arm-bank-of (reg cpsr)) 0) (raise :unpredictable))
+             (t (set-r rd (arm-spsr-of cpu))))
+      `(if (or (= rd 15) (= r 1)) (raise :unpredictable) (mrs-op rd))))
+(defmacro msr-a32 (value (&rest unpredictable))
+  (if (a32-has :privileged)
+      `(if (or (= mask 0) ,@unpredictable) (raise :unpredictable) (msr-priv-op ,value mask r))
+      `(if (or (= mask 0) ,@unpredictable (= r 1)) (raise :unpredictable) (msr-op ,value mask))))
+
 ;;; ---- A32 ------------------------------------------------------------------------------
-(defa32 mrs-a1 (if (or (= rd 15) (= r 1)) (raise :unpredictable) (mrs-op rd)))
+(defa32 mrs-a1 (mrs-a32))
 ;; mask 0000 with R 0 is a hint's encoding, taken first
-(defa32 msr-i-a1 (if (or (= mask 0) (= r 1)) (raise :unpredictable) (msr-op (imm-a32) mask)))
-(defa32 msr-r-a1 (if (or (= mask 0) (= rn 15) (= r 1)) (raise :unpredictable) (msr-op (r rn) mask)))
+(defa32 msr-i-a1 (msr-a32 (imm-a32) ()))
+(defa32 msr-r-a1 (msr-a32 (r rn) ((= rn 15))))
 
 (defa32 nop-a1)
 (defa32 yield-a1)

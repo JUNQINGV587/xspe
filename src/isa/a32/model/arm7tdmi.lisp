@@ -9,10 +9,10 @@
 ;;;; the machine's (MRC and MCR reach the CP15 hook; the ARM7TDMI has no
 ;;;; CP15 [ARM7TDMITRM]). Thumb's BL is two 16-bit instructions
 ;;;; (:bl-halves, thumb-branch.lisp), and no Thumb instruction is 32 bits
-;;;; long. The differences are tabled in docs/a32-from-sail.md ("The models").
+;;;; long. It runs every processor mode (:privileged, mode.lisp). The differences are tabled in docs/a32-from-sail.md ("The models").
 
 (in-package :isa.a32)
 
 (defmodel arm7tdmi :family a32 :isa (a32 t32 t16)
   :doc "ARM7TDMI: ARMv4T, ARM and Thumb-1, no coprocessor"
-  :features (:bl-halves))
+  :features (:privileged :bl-halves))

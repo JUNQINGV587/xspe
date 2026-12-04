@@ -37,8 +37,11 @@ and Advanced SIMD. It leaves out SETEND, the coprocessor loads and stores
 (LDC, STC), what a privileged mode or a debugger does (CPS, ERET, HVC, SMC,
 SRS, RFE, the LDM and STM forms of the banked registers, DCPS, HLT), and
 what came after ARMv8.0 (BF16, the FP16 arithmetic, the dot products, the
-complex and matrix forms, VQRDMLAH): neither model has them, so they
-decode as no instruction (UNDEFINED).
+complex and matrix forms, VQRDMLAH): the a9 and a57 models do not have
+them, so they decode as no instruction (UNDEFINED). The privileged models
+(below) have LDM (exception return), LDM and STM (User registers), SRS,
+RFE, CPS and SETEND, whose encodings src/isa/a32/priv.lisp writes by hand
+from [ARMARM7] and [ARMARM5].
 
 ## The encodings
 
@@ -155,6 +158,33 @@ and f32, and Advanced SIMD's VCVT.F16.F32), and trap no FP exception.
 
 The tests pin the model they were written for (`a32_a9` the a9).
 
+## The privileged state
+
+The arm7tdmi, arm946e and arm11 models have the feature `:privileged`:
+every processor mode, the banked registers, the SPSRs, exception entry and
+return, and the IRQ and FIQ lines (src/isa/a32/mode.lisp, priv.lisp;
+[ARMARM5] A2.2-A2.6). The a9 and a57 models run User mode alone, as
+before: their state has no bank, SPSR or line, and the code a build of
+them generates is the same.
+
+The register file holds the current mode's view of R0-R14; the other
+modes' R13 and R14, and FIQ's R8-R12, are in `bank`, and a change of
+CPSR.M exchanges them (`arm-switch-mode`). An instruction reads and writes
+its registers as at User mode; only a mode change pays. MRS reads the
+CPSR whole or the mode's SPSR; MSR writes the bytes its mask selects, the
+mode's rights applied (User mode the flags and GE alone; never T); an
+ALU instruction with S that writes the pc, LDM with ^ and the pc, and RFE
+return from an exception (CPSR := SPSR). The ^ forms without the pc
+reach the User bank. In User and System modes, which have no SPSR, these
+are UNPREDICTABLE.
+
+An instruction raises as at User mode, and the machine chooses: it takes
+the exception at its vector (`arm-take-exception`, the architecture's
+behaviour), or runs it itself (an HLE BIOS's SWI). The step takes a
+pending FIQ, then IRQ, before the next instruction. The vector base is 0
+or #xFFFF0000 (`arm-vbase`, CP15's V bit). src/isa/a32/README.md lists
+the names a machine uses.
+
 ## The condition and the IT block
 
 The Sail runs a decode function's body only `if ConditionPassed()`, its
@@ -253,7 +283,7 @@ fewer bits.
 | Need | Why |
 |---|---|
 | memory order for host threads | DMB, DSB, the acquire and release forms order nothing on the interpreter's one thread; the exclusives compare with plain accesses (A64's gap too) |
-| a big-endian data mode | SETEND, CPSR.E: `defmem`'s order is a constant |
+| a big-endian data mode | SETEND, CPSR.E: `defmem`'s order is a constant. The arm11's SETEND BE, and an MSR that sets E, raise `:unpredictable` as a refusal; SETEND LE does nothing |
 | hints with a meaning | YIELD, WFE, WFI, SEV, SEVL do nothing here; a machine gives them one |
 | the UNPREDICTABLE of ARMv8's unconditional forms in an IT block | VSEL, VRINTA, VMAXNM, CRC32, the crypto ... run under the block's condition in T32 |
 | a check against hardware | the semantics are checked against the pseudocode only (no qemu-arm, no Cortex-A9 or A57 here) |

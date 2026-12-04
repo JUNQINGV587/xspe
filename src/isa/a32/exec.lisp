@@ -59,10 +59,9 @@
 (defmacro thumb32-first-p (hw)
   (if (model-has-all (isa-model 'a32) '(:thumb2)) `(>= (ash ,hw -11) #b11101) nil))
 
-(defun arm-step (cpu)
-  (declare (type arm cpu))
-  (with-isa (a32)
-    (let ((pc (arm-pc cpu)))
+;; one instruction (ARM-STEP's body)
+(defmacro arm-step-insn ()
+  `(let ((pc (arm-pc cpu)))
       (if (= (reg-field cpsr thumb) 0)
           (if (/= (logand pc 3) 0)
               (raise :alignment)
@@ -81,7 +80,16 @@
             (when (= (arm-exc cpu) 0)
               (when in-block
                 (set-itstate (it-advance it)))
-              (step-end)))))))
+              (step-end))))))
+
+;; a privileged model (mode.lisp) takes a pending FIQ or IRQ instead of the
+;; instruction: the interrupt is the step
+(defun arm-step (cpu)
+  (declare (type arm cpu))
+  (with-isa (a32)
+    (feature-case
+      (:privileged (when (= (arm-take-interrupt cpu) 0) (arm-step-insn)))
+      (t (arm-step-insn)))))
 
 ;; step until pc = STOP, an exception, or MAX steps; -> the steps run
 (defun arm-run (cpu stop max)

@@ -17,9 +17,10 @@
 ;; a result into Rd, the pc for Rd 15 (ALUWritePC), with the flags where
 ;; SETFLAGS; S with Rd 15 is ALUExceptionReturn, UNPREDICTABLE at EL0
 ;; (Arm ARM G1.13.4: an exception return from User mode)
+;; (in a privileged model, CPSR := SPSR and the branch: mode.lisp)
 (defmacro dp-write (d r setflags flags)
   `(if (and (= ,d 15) ,setflags)
-       (raise :unpredictable)
+       ,(if (a32-has :privileged) `(exception-return-to ,r) '(raise :unpredictable))
        (if (= ,d 15)
            (alu-write-pc ,r)
            (progn (set-r ,d ,r) (when ,setflags ,flags)))))
