@@ -106,7 +106,7 @@ the tests that skip with no message.
 | --- | --- |
 | The core vocabulary | `src/core/`: `types`, `bits`, `float`, `vec`, `mem`, `regs`, `exc`, `flow`, `model`, `isa`, `host`, `native`, `gfx`, `texfmt`, `shade`, `cost` (`docs/lisp.md`, `docs/norm.md`) |
 | ISAs | `src/isa/<isa>/`, one package each, a `README.md` each. Guests and hosts are roles of a build. Generated encodings are in `gen/`, with their generator in `tools/<x>gen/` or `tools/sailscaf/` (`docs/isa.md`) |
-| Instruction selection | `src/isel/`: `symexec`, `tile`, `match`, `search`, `egraph`, `synth` (CEGIS), `prove` (SAT), `verify`, and one front end for each pair (`ppcx86*.lisp`, `spuspv*.lisp`, `rsxspv*.lisp`, `rv64rv64*.lisp`) (`docs/isel.md`, `docs/meta.md`) |
+| Instruction selection | `src/isel/`: `symexec`, `tile`, `match`, `search`, `egraph`, `synth` (CEGIS), `prove` (SAT), `verify`, and one front end for each pair (`ppcx86*.lisp`, `spuspv*.lisp`, `rsxspv*.lisp`, `rv64rv64*.lisp`, `m65m65.lisp`) (`docs/isel.md`, `docs/meta.md`) |
 | The recompiler | `src/rec/`: `block`, `emit`, `gen`, `regmap`, and the pair glue `ppcx86*.lisp` (`docs/rec.md`) |
 | Cost models | `src/isa/x86/cost/`, `src/isa/spirv/cost/`, `src/core/cost/` from ucas through `tools/costgen` (`docs/cost.md`) |
 | Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx`) |

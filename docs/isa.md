@@ -237,6 +237,14 @@ body in the core vocabulary. isel reads x86 forms through
 `x86f-operands`/`x86f-body`. A new registry needs the same accessors and
 its own tile reader (below).
 
+An ISA whose instruction is an opcode and a few operand bytes can still
+use `definsn`. The 6502 (`src/isa/m6502`) does this: its instruction word
+is the opcode and the bytes after it, little-endian, in a fixed
+`:insn-bits` word. An encoding leaves the bytes that the instruction
+lacks undecoded (`"---------------- 11101010"` for a one-byte NOP), and
+`defcontrol`'s `:insn-bytes :variable` lets the step tell the length to
+`step-begin`.
+
 ### Decoder and executor
 
 ```lisp
@@ -540,7 +548,11 @@ A **tile** is a plist that the generic matcher covers guest expressions with
   variables. A host written with DEFINSN needs no code of its own for this:
   `insn-tiles` (`src/isel/host.lisp`) makes MIPS's and RV64's tiles.
   `x86-tile-variant` (`src/isel/ppcx86.lisp`) adds operand widths, the
-  zero extension of 32-bit writes, and memory operands.
+  zero extension of 32-bit writes, and memory operands. A host with
+  fixed registers and no register fields, such as the 6502
+  (`src/isel/m65.lisp`), reads the same symbolic writes. It makes each
+  register its own kind (`:a`, `:x`, `:y`), treats the flags it writes
+  as clobbers, and drops the step's cycle bookkeeping.
 * **Kinds** are the host's to define, and they say what may bind:
   `:i64` (a 64-bit register), `(:imm w :sext)` (an x86 immediate),
   `(:field w)` (an RV64 encoding field), `:effect`. The host provides
@@ -785,6 +797,12 @@ with it. For AArch64 the same holds with `:features` from the
 architecture's feature names (FEAT_LSE, FEAT_SVE ...) and the
 Armv8.x/v9.x level. A machine sets the default (`set(XSPE_PPC_MODEL cell
 CACHE ...)` in `src/sys/ps3/machine.cmake`).
+
+The 6502 family (`src/isa/m6502`) shows the other way: several models
+loaded together, each one its own ISA on one state, as MIPS does. Its
+features (`:nmos`, `:cmos`, `:bitops`, `:port` ...) select both the
+opcodes (`DEFOP` entries, with `(not F)` for the models without F) and the
+behaviour inside a body (`feature-case`).
 
 ## Tests
 
