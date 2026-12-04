@@ -27,7 +27,8 @@
        (raise :illegal)
        (let* ((base (if (= rn 15) (pc-align4) (r rn)))
               (addr (wrap 32 (if (= u 1) (+ base (ash imm8 2)) (- base (ash imm8 2))))))
-         (cond ((/= (logand addr 3) 0) (raise :alignment))
+         (cond ,@(d16-clauses '(and (= size 3) (= d 1)))
+               ((/= (logand addr 3) 0) (raise :alignment))
                ((= size 2)
                 ,(if store
                      `(set-mem 32 addr (sreg (s-index vd d)))
@@ -48,6 +49,7 @@
           (regs ,(if single 'imm8 '(ash imm8 -1)))
           (size (ash imm8 2)))
      (cond ((or (and (= p 0) (= u 0) (= w 0)) (and (= p u) (= w 1))) (raise :illegal))
+           ,@(unless single (d16-clauses '(> (+ dd regs) 16)))
            ((or (and (= rn 15) (or (= w 1) (not (a32-p))))
                 (= regs 0) ,@(unless single '((> regs 16))) (> (+ dd regs) 32)
                 ,@(unless single '((and (= (logand imm8 1) 1) (> (+ dd regs) 16)))))
@@ -86,13 +88,14 @@
              (progn (set-sreg mm (r rt)) (set-sreg (+ mm 1) (r rt2)))))))
 
 ;; VMOV between two core registers and D[M:Vm] ([instrs32] VMOV_d_Op_A): Rt the low word
+;; (D16-D31 UNDEFINED without :d32)
 (defmacro vmov-d-op ()
-  `(let ((mm (d-index vm m)))
+  `(d16-check (m) (let ((mm (d-index vm m)))
      (if (or (= rt 15) (= rt2 15) (and (= op 1) (= rt rt2)))
          (raise :unpredictable)
          (if (= op 1)
              (let ((v (dreg mm))) (set-r rt (logand v #xFFFFFFFF)) (set-r rt2 (ash v -32)))
-             (set-dreg mm (logior (r rt) (ash (r rt2) 32)))))))
+             (set-dreg mm (logior (r rt) (ash (r rt2) 32))))))))
 
 ;; a VMOV between a core register and a scalar that a model without
 ;; Advanced SIMD does not have: a byte or a halfword (only the word is

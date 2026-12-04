@@ -41,6 +41,11 @@
   `(feature-case (:d32 ,@body)
                  (t (if (or ,@(mapcar (lambda (x) `(= ,x 1)) xs)) (raise :illegal) (progn ,@body)))))
 
+;; the cond clause that makes TEST's D16-D31 access UNDEFINED on a model
+;; without :d32 (none on the others)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun d16-clauses (test) (if (a32-has :d32) nil `((,test (raise :illegal))))))
+
 ;; (vfp-sized ((name v x) ...) [:len t] body...): BODY with each NAME the
 ;; register number its fields V and X give for the size field's precision;
 ;; size 00 and 01 UNDEFINED; :len, a nonzero Len or Stride UNDEFINED too
@@ -132,10 +137,12 @@
 
 ;; VCVT between f64 and f32 ([instrs32] VCVT_ds_Op_A): bit 8 (size<0>) 1,
 ;; f64 to f32 (S[Vd:D] from D[M:Vm]); 0, f32 to f64 (D[D:Vd] from S[Vm:M])
+;; (the D operand in D16-D31 UNDEFINED without :d32)
 (defvfp (vcvt-ds-a1 vcvt-ds-t1)
-  (if (= (bit-at insn 8) 1)
-      (set-sreg (s-index vd d) (fp-d2s cpu (reg fpscr) (dreg (d-index vm m))))
-      (set-dreg (d-index vd d) (fp-s2d cpu (reg fpscr) (sreg (s-index vm m))))))
+  (d16-check ((if (= (bit-at insn 8) 1) m d))
+    (if (= (bit-at insn 8) 1)
+        (set-sreg (s-index vd d) (fp-d2s cpu (reg fpscr) (dreg (d-index vm m))))
+        (set-dreg (d-index vd d) (fp-s2d cpu (reg fpscr) (sreg (s-index vm m)))))))
 
 ;; VCVT, VCVTR between floating point and a 32-bit integer ([instrs32]
 ;; VCVT_iv_Op_A): opc2 1x0 to unsigned, 1x1 to signed, rounding toward zero
