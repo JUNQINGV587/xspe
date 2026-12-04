@@ -17,14 +17,16 @@ set(XSPE_MACHINE_BASE sys/horizon)
 # the modes (cmake/switch.cmake): lle runs the console's own software on the
 # modelled T210 (Hekate, Atmosphère, then Horizon's kernel); mle runs a
 # program on Horizon's kernel and SwIPC services as xspe answers them; hle adds
-# hooks of a game's SDK functions on those (none yet). hle stays the default.
+# the nn hooks of a game's SDK functions on those. hle stays the default.
 set(XSPE_MACHINE_MODES hle mle lle)
 # mle and hle: the kernel's threads and their synchronization, on the thread
 # machinery (src/sys/horizon/kernel, with the SVC table only), IPC, the
 # services and the file system: the binary boots the program on them
 # (main.lisp)
-set(XSPE_MACHINE_AREAS sys/horizon/kernel)
+# hle: the nn hooks (src/sys/horizon/nn) on them
+set(XSPE_MACHINE_AREAS sys/horizon/kernel sys/horizon/nn)
 set(XSPE_MACHINE_SERVICE_AREAS sys/horizon/kernel)
+set(XSPE_MACHINE_HLE_AREAS sys/horizon/nn)
 # the kernel's threads on host threads, unless a run is --deterministic (src/sched)
 set(XSPE_THREADS_HOST ON)
 # lle: the hardware (the devices switch): the devices of src/dev the T210 has,

@@ -67,6 +67,10 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set(XSPE_LISP)
     include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
     set(hz_kernel ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_LISP})
+    # the nn hooks (src/sys/horizon/nn, the hle area) after the kernel, for the tests of the hooks
+    set(XSPE_LISP)
+    include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
+    set(hz_nn ${XSPE_LISP})
     set(XSPE_LISP ${XSPE_LISP_SAVED})
     xspe_eval_test(horizon_kernel ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/kpaths.lisp ${hz_t}/kernprog.lisp ${hz_t}/kernel.lisp)
@@ -95,32 +99,32 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(horizon_amhid_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks from A64 code (src/sys/horizon/nn): nn.s exports functions the table declares, with bodies that
     # answer wrong; the install traps the described ones, and the hooks answer
-    xspe_eval_test(horizon_nn_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_nn_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnrun.lisp)
     set_tests_properties(horizon_nn_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # nn::os's locks and waits (src/sys/horizon/nn/os.lisp, light.lisp): two threads of nnos.s hand a critical
     # section, a condition variable, a semaphore, a message queue and an event to each other
-    xspe_eval_test(horizon_nnos_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_nnos_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnosrun.lisp)
     set_tests_properties(horizon_nnos_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' allocator (src/sys/horizon/nn/alloc.lisp): nnalloc.s's malloc, realloc, calloc,
     # posix_memalign, strdup, free and operator delete, and a free of a pointer of its own
-    xspe_eval_test(horizon_nnalloc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_nnalloc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnallocr.lisp)
     set_tests_properties(horizon_nnalloc_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' memory functions (src/sys/horizon/nn/libc.lisp): nnlibc.s's memcpy and memmove, with
     # ranges that overlap both ways, and memset
-    xspe_eval_test(horizon_nnlibc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_nnlibc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnlibcr.lisp)
     set_tests_properties(horizon_nnlibc_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' string and memory functions (src/sys/horizon/nn/libcstr.lisp): nnstr.s's 55 calls of
     # the comparisons, searches, copies, memset_s, strtok and strtok_r
-    xspe_eval_test(horizon_nnstr_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_nnstr_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnstrr.lisp)
     set_tests_properties(horizon_nnstr_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' character classes, number conversions and integer arithmetic
     # (src/sys/horizon/nn/libcnum.lisp): nnnum.s's calls, with the strtol cases that run their own code
-    xspe_eval_test(horizon_nnnum_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_nnnum_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnnumr.lisp)
     set_tests_properties(horizon_nnnum_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()

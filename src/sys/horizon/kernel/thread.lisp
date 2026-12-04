@@ -265,6 +265,11 @@
   (declare (type a64 cpu) (type (unsigned-byte 32) n) (ignorable cpu n))
   2)
 
+;; the nn hooks put in the program's modules at its boot (boot.lisp): none here; in a build with the hle
+;; switch, src/sys/horizon/nn/dispatch.lisp defines this again
+(declaim (notinline hook-install))
+(defun hook-install () nil)
+
 (defun os-call (slot)
   "the SVC thread SLOT stopped on -> 0, or the SCHED-STOP- code that ends the run"
   (declare (type (unsigned-byte 32) slot))

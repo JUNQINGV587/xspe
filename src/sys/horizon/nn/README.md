@@ -7,9 +7,12 @@ and does what the function does, on the guest's own data. The
 declarations are ScarletNX's `src/nx/nn/hooks.hook` ([SCARLETNX]):
 `tools/hookgen` writes them as Lisp forms into `gen/hooks.lisp`, which is
 committed (the target `horizon_hook_gen`, the test `horizon_hook_regen`).
-The bodies are `defhook` forms here. The area loads inside the kernel's
-(src/sys/horizon/kernel/files.cmake), after IPC and before `boot.lisp`,
-whose `horizon-boot` installs the hooks.
+The bodies are `defhook` forms here. The hooks are the Switch's hle
+(`XSPE_MACHINE_HLE_AREAS`, the `hle` switch: docs/design.md "HLE, MLE and
+LLE"): an area of its own, loaded after the kernel's, in the hle mode only;
+an mle build runs the SDK's own code on the kernel and services. The
+kernel's `horizon-boot` calls `hook-install`, which `dispatch.lisp` defines
+again (the kernel's does nothing), as it does the trap `hook-trap`.
 
 | File | What |
 |---|---|

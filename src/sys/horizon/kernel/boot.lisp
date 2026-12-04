@@ -1,15 +1,17 @@
 ;;;; boot.lisp - the program's launch on the kernel, and its run, for a machine's binary.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A machine's binary calls these in a build that has the kernel (the hle
-;;;; switch; src/sys/nx/main.lisp), after Horizon's loader placed the
-;;;; program. Loaded after every area of the kernel: it uses IPC's, fs's and nn's.
+;;;; A machine's binary calls these in a build that has the kernel (the
+;;;; services switch; src/sys/nx/main.lisp), after Horizon's loader placed the
+;;;; program. Loaded after every area of the kernel: it uses IPC's and fs's.
+;;;; The nn hooks (src/sys/horizon/nn, the hle switch's area) load after it
+;;;; and define HOOK-INSTALL again; without them it does nothing.
 ;;;;
 ;;;;   (horizon-boot entry dir len stack) the kernel, IPC and the services
 ;;;;       reset as on a console fresh from the factory; the file system's
 ;;;;       launch (fs-launch: the temporary storage emptied, the RomFS of the
-;;;;       game folder, the LEN bytes at flat DIR, LEN 0 for none); the nn
-;;;;       hooks put in the program's modules (hook-install); the main
+;;;;       game folder, the LEN bytes at flat DIR, LEN 0 for none); in an hle
+;;;;       build, the nn hooks put in the program's modules (hook-install); the main
 ;;;;       thread ready at ENTRY, its stack pointer at STACK, with the
 ;;;;       NPDM's priority and core -> 0, or 1 (said)
 ;;;;   (horizon-run until max) the services' timed work (services-tick: hid's
@@ -28,7 +30,7 @@
   (kernel-reset)
   (sys.horizon.ipc:ipc-reset)
   (sys.horizon.fs:fs-launch dir len)
-  (sys.horizon.nn:hook-install)
+  (hook-install)
   (if (= (kernel-boot entry 0 stack *npdm-prio* *npdm-core*) 0)
       (progn (say 0 "nx: the kernel could not make the main thread") 1)
       0))
