@@ -111,6 +111,20 @@
 (defconstant +cp15-tpidrprw+ 15)
 (defconstant +cp15-mpidr+ 16)
 
+;; ARMv6's alignment (the arm11: a model with :armv6 and :cp15), from the
+;; control register: U (bit 22) 1, LDR, STR, LDRH, STRH ... reach any
+;; address and LDM, STM, SWP (and LDRD, STRD, the exclusives: always) need
+;; a word-aligned one, else :alignment; U 0, the legacy behaviour of the
+;; older models (ldst.lisp, ldm.lisp); A (bit 1) 1, every unaligned access
+;; raises :alignment ([ARMARM7] appendix "ARMv6 differences", the
+;; alignment table *(unverified: the section from memory)*). The machine
+;; sets U (the 3DS's kernel boots with it 1). The arm7tdmi, arm946e, a9 and
+;; a57 read neither.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun v6-align-p () (a32-has :armv6 :cp15)))
+(defmacro sctlr-u () `(ldb (byte 1 22) (aref (arm-cp15 cpu) +cp15-control+)))
+(defmacro sctlr-a () `(ldb (byte 1 1) (aref (arm-cp15 cpu) +cp15-control+)))
+
 ;; a TCM region register's base and size in bytes
 (defmacro arm-tcm-base (reg) `(logand ,reg #xFFFFF000))
 (defmacro arm-tcm-size (reg) `(ash 512 (logand (ash ,reg -1) 31)))

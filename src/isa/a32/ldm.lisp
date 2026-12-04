@@ -32,9 +32,21 @@
 ;; the access uses it: ARMv7 raises :alignment for one not word-aligned
 ;; (MemS); before ARMv7 its bits 1-0 are ignored (LIST-ADDRESS)
 (defmacro list-aligned ((addr) &body body)
-  (if (a32-has :armv7)
-      `(if (/= (logand ,addr 3) 0) (raise :alignment) (progn ,@body))
-      `(progn (setq ,addr (list-address ,addr)) ,@body)))
+  (cond ((a32-has :armv7) `(if (/= (logand ,addr 3) 0) (raise :alignment) (progn ,@body)))
+        ;; the arm11: SCTLR.U or A 1, :alignment (cp15.lisp)
+        ((v6-align-p)
+         `(if (and (/= (logand ,addr 3) 0) (= (logior (sctlr-u) (sctlr-a)) 1))
+              (raise :alignment)
+              (progn (setq ,addr (list-address ,addr)) ,@body)))
+        (t `(progn (setq ,addr (list-address ,addr)) ,@body))))
+
+;; (with-list-address (addr start) body...): BODY with ADDR the list's
+;; first address, as LIST-ALIGNED gives it (SRS, RFE, LDM and STM (user
+;; registers): priv.lisp)
+(defmacro with-list-address ((addr start) &body body)
+  (if (v6-align-p)
+      `(let ((,addr ,start)) (list-aligned (,addr) ,@body))
+      `(let ((,addr (list-address ,start))) ,@body)))
 
 ;; before ARMv7, LDM's write-back of a base the list loads: ARMv4 keeps the
 ;; loaded value; ARMv5 and ARMv6 write back where the base is the list's

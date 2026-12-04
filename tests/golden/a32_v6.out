@@ -18,6 +18,24 @@ clrex                                        0000000000000000
 movw r0, #1 (ARMv6T2): undefined             0000000000000001
 dmb sy (ARMv7): undefined                    0000000000000001
 ldr r0, [r1] (0x2001): rotated               0000000044112233
+str r3, [r4, #6], U 0: at 0x2004             00000000AABBCCDD
+ldm r1, {r0, r1} (0x2001), U 0: aligned      0000000011223344
+ldr r0, [r1] (0x2001), U 1: unaligned        0000000088112233
+ldrt r0, [r1], #0 (0x2001), U 1              0000000088112233
+ldrh r0, [r1] (0x2001), U 1                  0000000000002233
+ldrsh r0, [r1] (0x2003), U 1                 00000000FFFF8811
+str r3, [r4, #6], U 1: bytes 0x2006-0x2009   00000000CCDD0000
+  the next word                              000000000000AABB
+strh r3, [r4, #1], U 1                       0000000011CCDD44
+ldm r1, {r0, r1} (0x2001), U 1: alignment    0000000000000005
+stm r4, {r2, r3} (0x2002), U 1: alignment    0000000000000005
+swp r0, r3, [r1] (0x2001), U 1: alignment    0000000000000005
+ldrd r2, r3, [r1] (0x2001): alignment        0000000000000005
+ldr r0, [r1] (0x2001), A 1: alignment        0000000000000005
+ldrh r0, [r1] (0x2001), A 1: alignment       0000000000000005
+ldm r1, {r0, r1} (0x2001), A 1: alignment    0000000000000005
+ldrb r0, [r1] (0x2001), A 1                  00000000000000DD
+  no fault                                   0000000000000000
 cps #0x1f: System                            000000000000001F
 cpsid if: I and F                            0000000000000003
 cpsie i, #0x13: Supervisor                   0000000000000013

@@ -57,7 +57,7 @@
       (raise :unpredictable)
       (let* ((base (r rn)) (count (+ 1 (popcnt 15 register_list))))
         (pu-mode-case p u count base
-          (let ((addr (list-address start)))
+          (with-list-address (addr start)
             (each-listed (k register_list addr) (set-r k (mem 32 addr)))
             (when (= w 1) (set-r rn wback))
             (exception-return-to (mem 32 addr)))))))
@@ -86,7 +86,7 @@
       (raise :unpredictable)
       (let* ((base (r rn)) (count (popcnt 15 register_list)))
         (pu-mode-case p u count base
-          (let ((addr (list-address start)))
+          (with-list-address (addr start)
             (each-listed (k register_list addr) (arm-set-user-r cpu k (mem 32 addr)))
             (user-ldm-wback))))))
 
@@ -96,7 +96,7 @@
       (raise :unpredictable)
       (let* ((base (r rn)) (count (popcnt 16 register_list)))
         (pu-mode-case p u count base
-          (let ((addr (list-address start)))
+          (with-list-address (addr start)
             (each-listed (k register_list addr) (set-mem 32 addr (arm-user-r cpu k)))
             (when (= (bit-at register_list 15) 1) (set-mem 32 addr (pc-store-value)))
             (user-stm-wback))))))

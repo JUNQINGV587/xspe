@@ -27,17 +27,35 @@
 ;; A2.8), and a halfword's ignores bit 0 (UNPREDICTABLE there; the choice
 ;; here, the ARMv6 legacy behaviour's *(unverified for the ARM7TDMI, which
 ;; rotates)*). The a9 and a57 read any alignment (SCTLR.A 0)
+;; ARMv6 with CP15 (the arm11) reads SCTLR.U: 1, any alignment (cp15.lisp)
 (defmacro load-value (size addr signed)
-  (let ((v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
-                 ((= size 4) `(rotr 32 (mem 32 (logand ,addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
-                 ((= size 2) `(mem 16 (logand ,addr #xFFFFFFFE)))
-                 (t `(mem 8 ,addr)))))
+  (let* ((legacy (cond ((= size 4) `(rotr 32 (mem 32 (logand ,addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
+                       ((= size 2) `(mem 16 (logand ,addr #xFFFFFFFE)))
+                       (t `(mem 8 ,addr))))
+         (v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
+                  ((and (v6-align-p) (> size 1)) `(if (= (sctlr-u) 1) (mem ,(* 8 size) ,addr) ,legacy))
+                  (t legacy))))
     (if (and signed (< size 4)) `(wrap 32 (sext ,(* 8 size) ,v)) v)))
 
 ;; the address a store of SIZE bytes uses: before ARMv7 the bits below the
 ;; size are ignored ([ARMARM5] A2.8)
 (defmacro store-address (size addr)
-  (if (or (a32-has :armv7) (= size 1)) addr `(logand ,addr ,(if (= size 4) #xFFFFFFFC #xFFFFFFFE))))
+  (let ((legacy `(logand ,addr ,(if (= size 4) #xFFFFFFFC #xFFFFFFFE))))
+    (cond ((or (a32-has :armv7) (= size 1)) addr)
+          ((v6-align-p) `(if (= (sctlr-u) 1) ,addr ,legacy))
+          (t legacy))))
+
+;; (single-aligned (size addr) body...): BODY, or with SCTLR.A 1 (the
+;; arm11) :alignment for an address not aligned to SIZE (LDR, STR, LDRH ...)
+;; (the forms themselves on the other models: their code stays the same)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun single-aligned-forms (size addr body)
+    (if (and (v6-align-p) (> size 1))
+        `((if (and (= (sctlr-a) 1) (/= (logand ,addr ,(- size 1)) 0)) (raise :alignment) (progn ,@body)))
+        body)))
+(defmacro single-aligned ((size addr) &body body)
+  (let ((forms (single-aligned-forms size addr body)))
+    (if (cdr forms) `(progn ,@forms) (car forms))))
 
 ;; the value a store of R15 gives (STR, STM): PC + 8, or the instruction's
 ;; address + 12 where the model's :pc-store-offset is 12 (IMPLEMENTATION
@@ -61,6 +79,7 @@
 (defmacro load-op (size signed tt n offset add index wback)
   (let ((addr (gensym "ADDR")) (oa (gensym "OA")) (data (gensym "DATA")))
     `(with-address (,addr ,oa) (,n ,offset ,add ,index)
+      (single-aligned (,size ,addr)
        (let ((,data (load-value ,size ,addr ,signed)))
          ,(if (= size 4)
               `(if (and (= ,tt 15) (/= (logand ,addr 3) 0))
@@ -70,19 +89,23 @@
                      (if (= ,tt 15) (load-write-pc ,data) (set-r ,tt ,data))))
               `(progn
                  (when ,wback (set-r ,n ,oa))
-                 (set-r ,tt ,data)))))))
+                 (set-r ,tt ,data))))))))
 
 ;; the literal forms ([instrs32] LDR_l_Op_A ...): from Align(PC, 4)
 ;; plus or minus the offset, with no write-back
 (defmacro load-literal-op (size signed tt add imm32)
-  (let ((addr (gensym "ADDR")) (data (gensym "DATA")))
-    `(let* ((,addr (wrap 32 (if ,add (+ (pc-align4) ,imm32) (- (pc-align4) ,imm32))))
-            (,data (load-value ,size ,addr ,signed)))
-       ,(if (= size 4)
-            `(if (and (= ,tt 15) (/= (logand ,addr 3) 0))
-                 (raise :unpredictable)
-                 (if (= ,tt 15) (load-write-pc ,data) (set-r ,tt ,data)))
-            `(set-r ,tt ,data)))))
+  (let* ((addr (gensym "ADDR")) (data (gensym "DATA"))
+         (pc `(wrap 32 (if ,add (+ (pc-align4) ,imm32) (- (pc-align4) ,imm32))))
+         (write (if (= size 4)
+                    `(if (and (= ,tt 15) (/= (logand ,addr 3) 0))
+                         (raise :unpredictable)
+                         (if (= ,tt 15) (load-write-pc ,data) (set-r ,tt ,data)))
+                    `(set-r ,tt ,data))))
+    (if (and (v6-align-p) (> size 1))
+        `(let ((,addr ,pc))
+           (single-aligned (,size ,addr)
+             (let ((,data (load-value ,size ,addr ,signed))) ,write)))
+        `(let* ((,addr ,pc) (,data (load-value ,size ,addr ,signed))) ,write))))
 
 ;; STR, STRB, STRH ([instrs32] STR_i_OpA ... STRH_r_Op_A) and the
 ;; unprivileged forms: Rt (the pc's PCStoreValue, R15) at the address,
@@ -90,8 +113,9 @@
 (defmacro store-op (size tt n offset add index wback)
   (let ((addr (gensym "ADDR")) (oa (gensym "OA")))
     `(with-address (,addr ,oa) (,n ,offset ,add ,index)
-       (set-mem ,(* 8 size) (store-address ,size ,addr) ,(if (= size 4) `(store-r ,tt) `(logand (r ,tt) ,(ones (* 8 size)))))
-       (when ,wback (set-r ,n ,oa)))))
+       ,@(single-aligned-forms size addr
+           `((set-mem ,(* 8 size) (store-address ,size ,addr) ,(if (= size 4) `(store-r ,tt) `(logand (r ,tt) ,(ones (* 8 size)))))
+             (when ,wback (set-r ,n ,oa)))))))
 
 ;; LDRD ([instrs32] LDRD_i_Op_A, LDRD_r_Op_A): Rt from the address, Rt2
 ;; from the next word, then the write-back; MemA: word-aligned. A32's Rt2
@@ -217,6 +241,13 @@
 (defa32 strbt-a2 (unpriv (store-op 1 rt rn (offset-shifted) (u-add) nil t) :reg t))
 (defa32 strht-a1 (unpriv (store-op 2 rt rn (imm8hl) (u-add) nil t)))
 (defa32 strht-a2 (unpriv (store-op 2 rt rn (r rm) (u-add) nil t) :reg t))
+;; (word-aligned (addr) body...): BODY, or on the arm11 with SCTLR.U or A
+;; 1, :alignment for an address not word-aligned (SWP; cp15.lisp)
+(defmacro word-aligned ((addr) &body body)
+  (if (v6-align-p)
+      `(if (and (/= (logand ,addr 3) 0) (= (logior (sctlr-u) (sctlr-a)) 1)) (raise :alignment) (progn ,@body))
+      `(progn ,@body)))
+
 ;;; ---- SWP, SWPB (ARMv4 to ARMv6: :swp; [ARMARM5] A4.1.108-109) ---------------------------
 ;; Rt := the word (rotated as LDR's) or byte at Rn, then Rt2 stored there.
 ;; Rn, Rt or Rt2 15, and Rn = Rt or Rt2, are UNPREDICTABLE. One guest
@@ -228,4 +259,5 @@
     (let ((addr (r rn)) (v (r rt2)))
       (if (= b 1)
           (let ((old (mem 8 addr))) (set-mem 8 addr (logand v #xFF)) (set-r rt old))
-          (let ((old (load-value 4 addr nil))) (set-mem 32 (store-address 4 addr) v) (set-r rt old))))))
+          (word-aligned (addr)
+            (let ((old (load-value 4 addr nil))) (set-mem 32 (store-address 4 addr) v) (set-r rt old)))))))
