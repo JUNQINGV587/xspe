@@ -21,9 +21,11 @@ set(XSPE_MACHINE_HLE_AREAS sys/n64/gfx)
 # switches: interpreted, the CPU's accesses through the memory map
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MIPS_BUS ON)
-# hle: the RDP's drawing goes to the Voodoo2 (the voodoo switch, src/isel/rdpvd.lisp); lle keeps
-# the RDP's own rasteriser
-if(NOT XSPE_MODE STREQUAL "lle")
+# the RDP's drawing goes to the Voodoo2 (the voodoo switch, src/isel/rdpvd.lisp) in an hle build on
+# MS-DOS, where the card is the display. Elsewhere the RDP's own rasteriser draws: without a card the
+# pair runs on the reference Voodoo, slower than the rasteriser and with other pixels.
+# -DXSPE_VOODOO_GPU=ON|OFF decides in any build; lle keeps the rasteriser.
+if(XSPE_PLATFORM STREQUAL "dos" AND NOT XSPE_MODE STREQUAL "lle")
     set(XSPE_VOODOO_GPU ON)
 endif()
 # the binary only: the picture shown through the presenter, the entry
