@@ -15,15 +15,17 @@
 #   3. the mode's preset: HLE, MLE or LLE, by XSPE_MODE;
 #   4. DEFAULT (OFF when not given).
 #
-# The mode, XSPE_MODE, is hle, mle or lle: in hle the machine's firmware and
-# system software are high-level emulated (XSPE_MACHINE_HLE_AREAS are in the
-# build) and the transpiler may skip guarantees that cost speed or skew timing
-# while keeping guest-visible results correct; in lle the machine is modelled
-# in full and runs its own software ("raw", as system emulation); mle is
-# between them: the machine's hardware is modelled as in lle, with the same
-# guarantees (XSPE_MACHINE_DEVICE_AREAS are in the build), but the program
-# starts as the machine's boot chain would leave it, with no boot firmware run
-# and no system software emulated (docs/design.md, "HLE, MLE and LLE"). A
+# The mode, XSPE_MODE, is hle, mle or lle (docs/design.md, "HLE, MLE and LLE"):
+# - lle is full system emulation: the machine modelled in full, running its
+#   own firmware and software ("raw"), cycle accurate where the system needs it;
+# - mle is intermediate emulation, as a traditional emulator, and must support
+#   homebrew: the hardware modelled as in lle, with the same guarantees
+#   (XSPE_MACHINE_DEVICE_AREAS are in the build), but the program starts as the
+#   machine's boot chain would leave it, with no boot firmware run;
+# - hle is a translation layer for commercial games only: the machine's
+#   firmware and system software high-level emulated (XSPE_MACHINE_HLE_AREAS are
+#   in the build), and the transpiler may skip guarantees that cost speed or
+#   skew timing while keeping guest-visible results correct. A
 # machine lists the modes it supports in XSPE_MACHINE_MODES (the first is its
 # default; hle when it lists none).
 #
@@ -46,7 +48,7 @@ if(NOT XSPE_MACHINE_MODES)
 endif()
 list(GET XSPE_MACHINE_MODES 0 xspe_default_mode)
 set(XSPE_MODE ${xspe_default_mode} CACHE STRING
-    "hle (firmware high-level emulated, relaxations allowed), mle (the hardware modelled, the program started directly) or lle (full modelling, raw)")
+    "hle (a translation layer for commercial games), mle (intermediate emulation, as a traditional emulator; homebrew supported) or lle (full system emulation, cycle accurate where needed)")
 set_property(CACHE XSPE_MODE PROPERTY STRINGS hle mle lle)
 if(NOT XSPE_MODE MATCHES "^(hle|mle|lle)$")
     message(FATAL_ERROR "XSPE_MODE=${XSPE_MODE}: hle, mle or lle")

@@ -48,6 +48,11 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 - **When ctil fails on correct Lisp, fix ctil.** Do not flatten, inline by hand or remove a macro to get past a ctil
   limit. Make a minimal case, fix ctil, and add the case to `tests/eval/`, `tests/reader/` or `tests/reject/`
   (the `xspe-ctil` skill).
+- **Know what each mode is for** (`XSPE_MODE`, `docs/design.md`, "HLE, MLE and LLE"):
+  - `lle` is full system emulation. The machine runs its own firmware and software. Where the system needs it, the
+    emulation is cycle accurate.
+  - `mle` is between the two, as a usual emulator is. It must run homebrew.
+  - `hle` is a translation layer. It is only for commercial games. Do not add a part to `hle` only for homebrew.
 - **Zero cost.** A choice between builds is a constant of the generated code (`cmake/switch.cmake`, `defmodel`,
   `model-case`, `build-case`). Do not test the machine, the guest, the CPU model or a switch at run time.
 - **A golden file is not a proof.** It records what ctil printed when someone accepted it. Before you accept new
