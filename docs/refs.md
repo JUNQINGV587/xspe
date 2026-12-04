@@ -466,13 +466,25 @@ they belong to.
   unchanged, their SPDX and copyright lines with them, to
   src/sys/ctr/service/; src/sys/ctr/ipc/gen/ifaces.lisp as committed is
   what `swipcgen --ctr` writes from those copies (cmake/ctr.cmake).
+  The A64 encodings regenerated for the FP, Advanced SIMD, crypto and
+  CRC32 roots (branch a64-simd) were made from commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (2026-11-29): with the
+  roots before that change it gives src/isa/a64/gen byte for byte as
+  the commit above did.
 - **[SAILARM]** sail-arm, https://github.com/rems-project/sail-arm, commit
   `5416ef6b43e9527c38dc71fb752259c1d01a47e1`, the Armv9.4-A model
   (`arm-v9.4-a/src/instrs64.sail`, `v8_base.sail`): Arm's ASL translated to
   Sail, copyright Arm Limited and its authors, BSD-3-Clause-Clear.
   [SCARLETNX]'s `a64.sail` is the part of it that its subsets reach, copied
   as it is. The A64 decode clauses (the encodings of src/isa/a64/gen) and
-  the pseudocode the semantics in src/isa/a64 are written from.
+  the pseudocode the semantics in src/isa/a64 are written from. The A64
+  FP and Advanced SIMD rules of src/isa/a64/fp.lisp are `v8_base.sail`'s
+  FPUnpack, FPProcessNaN(s), FPRoundBase (tininess before rounding, the
+  FZ flush with IDC and UFC, round to odd), FPMulAdd, FPMulX, FPRecpX,
+  FPRoundInt, FPToFixed, FixedToFP, FPConvert, FPRecipEstimate,
+  FPRSqrtEstimate, FPRecipStepFused, FPRSqrtStepFused,
+  UnsignedRecipEstimate, UnsignedRSqrtEstimate, AdvSIMDExpandImm and
+  Reduce, read at this commit.
 - **[EDEN]** Eden, https://git.eden-emu.dev/eden-emu/eden, commit
   `33bd5c78d6f4d97e7c7d6167096e798b82da2c54`,
   `src/shader_recompiler/frontend/maxwell/maxwell.inc` (copyright 2021
@@ -1269,8 +1281,16 @@ effects, rules) and short quotes, never their text as a whole.
 - **[RFC1951]** P. Deutsch. *DEFLATE Compressed Data Format Specification
   version 1.3*. RFC 1951, 1996. Compressed SELF segments (src/lib/inflate.lisp).
 - **[FIPS197]** NIST. *Advanced Encryption Standard (AES)*. FIPS PUB 197.
-  SELF and disc sector decryption (src/lib/aes.lisp).
+  SELF and disc sector decryption (src/lib/aes.lisp). The A64 AESE, AESD,
+  AESMC, AESIMC (src/isa/a64/crypto.lisp); tests/isa/a64/vsem.lisp
+  checks AESE and AESMC on Appendix B's first round (the input, the first
+  round key, the state after ShiftRows and after MixColumns) *(unverified:
+  the bytes written from memory; the result agrees with them, and
+  a64_qemu_vec agrees with qemu-aarch64 on other states)*.
 - **[FIPS180]** NIST. *Secure Hash Standard (SHS)*. FIPS PUB 180-4, 2015.
+  The A64 SHA1C, SHA1P, SHA1M, SHA1H, SHA1SU0, SHA1SU1, SHA256H, SHA256H2,
+  SHA256SU0, SHA256SU1 (src/isa/a64/crypto.lisp) follow its round
+  functions through [SAILARM]'s SHA1hash and SHA256hash.
   SHA-1 for NIDs (src/lib/sha1.lisp); SHA-256 at run time, section 6.2 with
   the constants of 4.2.2 and 5.3.3 worked out from their definitions
   (src/lib/sha256.lisp), for Tegra's SE (src/dev/tegra/se.lisp); the
@@ -1914,6 +1934,22 @@ code is never translated or copied. Cite the file and the commit.
   DOS tests; tools/dosload/dos86.py makes its boot disk from the zip,
   outside the tree. The loader's INT 21h and XMS calls are [OPTN64]'s,
   plus INT 21h 39h (mkdir) for the guest file system.
+- **[LLVMMC-A64]** LLVM 19.1.7, `llvm-mc --triple=aarch64
+  -mattr=+neon,+crypto,+crc -show-encoding` (the FreeBSD package
+  `llvm19-19.1.7_4`, `/usr/local/bin/llvm-mc`): the words of
+  tests/isa/a64/vsem.lisp and vprog.lisp, and the assembler of
+  tests/isa/a64/qemu's simd.s and vec.s.
+- **[QEMU-A64]** QEMU 11.1.2, `qemu-aarch64 -cpu cortex-a57` (the FreeBSD
+  package `qemu-11.1.2_1`, `/usr/local/bin/qemu-aarch64`): the independent
+  check of tests/isa/a64/qemu (a64_qemu, a64_qemu_simd, a64_qemu_vec).
+  Its Arm FP is QEMU's softfloat with Arm's NaN, flush and rounding rules
+  (target/arm), apart from the Sail.
+- **[CRCCAT]** G. Cook. *Catalogue of parametrised CRC algorithms*,
+  https://reveng.sourceforge.io/crc-catalogue/: the check values of
+  "123456789", CBF43926h for CRC-32/ISO-HDLC and E3069283h for
+  CRC-32/ISCSI (CRC-32C), which tests/isa/a64/vsem.lisp expects of CRC32B
+  and CRC32CB from all ones, inverted at the end *(unverified: from
+  memory; the implementation gives them)*.
 - **[LLVMMC]** LLVM 23.1.2, `llvm-mc --triple=riscv64 -show-encoding` (the
   FreeBSD package `llvm23`): the RV64 words that tests/isa/rv64/enc.lisp
   expects, an assembler written apart from riscv-opcodes. Likewise
