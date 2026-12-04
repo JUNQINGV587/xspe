@@ -24,3 +24,8 @@
       (let ((pa (ctr-gsp-va->pa va)))
         (unless (= pa 0) (picavk:present-pica-sync pa bytes))))
   nil)
+
+(defun ctr-gpu-say-host ()
+  "the presenter's draws, skips, textures and write-backs"
+  (picavk:pica-vk-say-status)
+  nil)

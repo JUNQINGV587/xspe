@@ -304,7 +304,13 @@
     (setq *gpu-io-irq* 0)
     m))
 
+(declaim (notinline ctr-gpu-say-host))
+(defun ctr-gpu-say-host ()
+  "the host's side of the GPU at the run's end (gpuvk.lisp: the presenter's draws); here nothing"
+  nil)
+
 (defun gpu-say-summary ()
+  (ctr-gpu-say-host)
   (let ((g (gpu)))
     (say 0 "run: gpu GX commands " (udec *gx-runs*) ", lists " (udec *gx-lists*) ", draws "
          (udec (isa.pica:pg-draws g)) ", triangles " (udec (isa.pica:pb-triangles (isa.pica:pg-batch g)))
