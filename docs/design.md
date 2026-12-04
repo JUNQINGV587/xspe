@@ -204,6 +204,8 @@ src/isa/alpha     DEC Alpha AXP: the EV4 to the EV68 as models of one descriptio
                   tools/alphagen), IEEE and VAX floating point, CALL_PAL into a machine's PAL hook; no machine yet
 src/isa/vax       the DEC VAX: the VAX-11/780, MicroVAX II, VAX 8600 and NVAX as models of one description
                   (gen/ from binutils, tools/vaxgen); a guest ISA, the CPU only, no machine yet
+src/isa/jvm       the Java Virtual Machine: the editions of the specification (JDK 1.0.2 to SE 21) as models of
+                  one description, its stack effects in the opcode table; a guest, its runtime in src/sys/jvm
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
 src/isa/rdp       the N64's RDP: its commands as an ISA, TMEM, the rasteriser and pixel pipeline drawing into RDRAM

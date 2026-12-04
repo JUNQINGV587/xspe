@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Java Virtual Machine (src/isa/jvm): the opcode table against
-# [JVMS21] chapter 7.
+# [JVMS21] chapter 7; the instructions on the specification's values.
 set(jvm_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_jvm_files(jvm_l "jdk102;se21")
 xspe_eval_test(jvm_optab ${XSPE_CORE} ${jvm_l} ${jvm_t}/optab.lisp ${jvm_t}/run.lisp)
+# each instruction on values of the specification, two models, evaluated and lowered
+set(jvm_sem_cases ${jvm_t}/semstack.lisp)
+xspe_eval_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp ${jvm_t}/run.lisp)
+xspe_lower_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp)

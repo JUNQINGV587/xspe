@@ -14,7 +14,12 @@ endforeach()
 # list of model names) in load order. A test of some models calls it.
 function(xspe_jvm_files var models)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
-    set(l ${d}/package.lisp ${d}/optab.lisp)
+    set(l ${d}/package.lisp ${d}/model.lisp)
+    foreach(m ${models})
+        list(APPEND l ${d}/model/${m}.lisp)
+    endforeach()
+    list(APPEND l ${d}/optab.lisp ${d}/state.lisp ${d}/defjvm.lisp ${d}/stack.lisp
+        ${d}/exec.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_jvm_files(xspe_jvm_l "${XSPE_JVM_MODELS}")
