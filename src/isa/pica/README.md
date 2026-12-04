@@ -104,8 +104,9 @@ describe the PICA's register command lists and the registers as GPU state
   the geometry shader is refused by name and counted (`pica-refuse`).
 - Fragment lighting's shadows and bump maps, the procedural texture,
   cube, shadow and projected textures, gas fog and W-buffering: the state
-  is derived without them, each counted and named once. On Vulkan,
-  textures are sampled at level 0 only.
+  is derived without them, each counted and named once. On Vulkan, a
+  D24S8 depth buffer's stencil is cleared to its first pixel's when it is
+  loaded, and not written back.
 
 ## Tests
 
@@ -139,8 +140,10 @@ RGBA8 images, the colour buffer as an RGBA8 image and the depth buffer in
 its own format. Before the CPU reads or writes GPU memory, a colour target
 drawn since its last write-back goes back to memory in its format and 8x8
 tiles; a target the CPU may have changed is loaded again from memory
-before the next draw (colour), or cleared to its first pixel's value
-(depth). The file's header has the full contract.
+before the next draw; a depth target's depth bytes go both ways too,
+in its format (a D24S8 pixel's stencil byte stays). A texture's levels
+(down to 8 x 8) are decoded one after another from its address, with
+the LOD register's levels and bias. The file's header has the full contract.
 
 The shader programs have a SPIR-V translator, not yet used by the draw
 (the vertex shader runs on the CPU, question D). `src/isel/picaspv.lisp`

@@ -1,0 +1,14 @@
+draws 1
+skipped 0
+depth loads 1
+depth write-backs 1
+colour, memory nearer (10,20) FF404040
+colour, memory farther (50,20) FF0000FF
+depth, kept (10,20) 5A280000
+depth, written (50,20) 5A800000
+depth, written (63,63) 5A800000
+draws 4
+skipped 0
+level 0 (16,48) FF0000FF
+level 2 (51,12) FFFF0000
+level 1 (48,48) FF00FF00

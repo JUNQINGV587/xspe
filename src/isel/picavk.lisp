@@ -25,26 +25,29 @@
 ;;;;              (PRESENT-ENV-KEY), cached
 ;;;;   textures   units 0-2 decoded on the CPU (PICA-TEXEL: every format
 ;;;;              with ETC1 and the 4-bit ones) into RGBA8 images, image row
-;;;;              r = memory row r, level 0; cached by address, format and
-;;;;              size, checked by a hash of their bytes once a frame; a unit
-;;;;              at a colour target's address samples the target's image
+;;;;              r = memory row r; every level the unit's LOD register
+;;;;              asks for down to 8 x 8, one after another in memory;
+;;;;              cached by address, format, size and levels, checked by a
+;;;;              hash of their bytes once a frame; a unit at a colour
+;;;;              target's address samples the target's image
 ;;;;   targets    the colour buffer as an RGBA8 image whatever its format
 ;;;;              (the format is applied when the image is written back),
-;;;;              the depth buffer in its own format, one per address
+;;;;              the depth buffer in its own format (the host's nearest),
+;;;;              one per address
 ;;;;   coherence  before the CPU reads or writes GPU memory
 ;;;;              (PRESENT-PICA-SYNC, from the machine's transfers, fills and
-;;;;              vblank), a colour target drawn since its last write-back
-;;;;              is written back to memory in its format and 8x8 tiles, and
-;;;;              every target in the range is marked stale (a new target is
-;;;;              stale too): before the next
-;;;;              draw to it, a stale colour target is loaded from memory, a
-;;;;              stale depth target is cleared to the value of its first
-;;;;              pixel (a MemoryFill's); depth is not written back
+;;;;              vblank), a target drawn since its last write-back is
+;;;;              written back to memory in its format and 8x8 tiles (a
+;;;;              depth target: its depth bytes; a D24S8 pixel's stencil
+;;;;              byte stays), and every target in the range is marked stale
+;;;;              (a new target is stale too): before the next draw to it, a
+;;;;              stale target is loaded from memory (a depth target: its
+;;;;              depth, and its stencil cleared to the first pixel's)
 ;;;;
 ;;;; Not drawn yet (counted and said once): fragment lighting's shadows and
-;;;; bump maps, the procedural texture, cube and shadow textures, mipmaps (level 0
-;;;; only), the stages' 8-bit arithmetic bit for bit, a depth target read by
-;;;; the CPU.
+;;;; bump maps, the procedural texture, cube and shadow textures, the
+;;;; stages' 8-bit arithmetic bit for bit, the stencil written back or
+;;;; loaded pixel by pixel.
 ;;;;
 ;;;; The machine calls PRESENT-PICA-DRAW from ISA.PICA:PICA-TRIANGLES and
 ;;;; PRESENT-PICA-SYNC from its CTR-GPU-SYNC (src/sys/ctr/gpuvk.lisp).
@@ -52,7 +55,7 @@
 (defpackage :picavk
   (:use :cl :core :isa.vk :present)
   (:export #:present-pica-draw #:present-pica-sync #:pica-vk-say-status
-           #:*pv-draws* #:*pv-skips* #:*pv-writebacks* #:*pv-loads*))
+           #:*pv-draws* #:*pv-skips* #:*pv-writebacks* #:*pv-loads* #:*pv-depth-writebacks* #:*pv-depth-loads*))
 
 (in-package :picavk)
 
@@ -63,6 +66,7 @@
 (defmacro pv-views () 64)
 
 (declaim (type u32 *pv-draws* *pv-skips* *pv-why* *pv-writebacks* *pv-loads* *pv-pending* *pv-vs*
+               *pv-depth-writebacks* *pv-depth-loads*
                *pv-mod-count* *pv-mod-next* *pv-tex-count* *pv-tex-next* *pv-tex-decoded* *pv-smp-count*
                *pv-smp-next* *pv-view-count* *pv-view-next* *pv-dummy*)
          (type (simple-array u32 (9)) *pv-why-count*)
@@ -82,6 +86,8 @@
 (defparameter *pv-why-count* (make-array 9 :element-type 'u32 :initial-element 0))
 (defparameter *pv-writebacks* 0)         ; colour targets written back to memory
 (defparameter *pv-loads* 0)              ; colour targets loaded from memory
+(defparameter *pv-depth-writebacks* 0)   ; depth targets written back
+(defparameter *pv-depth-loads* 0)        ; depth targets loaded from memory
 (defparameter *pv-pending* 0)            ; 1: draws recorded since the last flush
 (defparameter *pv-vs* 0)                 ; the vertex shader's module: its slot + 1
 ;; per presenter image: drawn since its write-back, stale (memory is newer), its PICA format
@@ -190,6 +196,92 @@
     (declare (type u32 image f bpp))
     (* (aref (pr-target-width p) i) (aref (pr-target-height p) i) (max bpp 1))))
 
+(defun pv-depth-texel (vkf)
+  "the bytes of a texel of the depth aspect of Vulkan format VKF in a copy to or from a buffer"
+  (declare (type u32 vkf))
+  (if (or (= vkf (vk-value VK_FORMAT_D16_UNORM)) (= vkf (vk-value VK_FORMAT_D16_UNORM_S8_UINT))) 2 4))
+
+(defun pv-depth-float-p (vkf)
+  (declare (type u32 vkf))
+  (or (= vkf (vk-value VK_FORMAT_D32_SFLOAT)) (= vkf (vk-value VK_FORMAT_D32_SFLOAT_S8_UINT))))
+
+(defun pv-depth-bits (n)
+  "the depth bits of PICA depth format N"
+  (declare (type u32 n))
+  (if (= n 0) 16 24))
+
+(defun pv-depth-to-pica (vkf texel n)
+  "a depth TEXEL of Vulkan format VKF (as a buffer copy holds it) as PICA depth format N's value"
+  (declare (type u32 vkf texel n))
+  (let* ((bits (pv-depth-bits n)) (top (- (ash 1 bits) 1)))
+    (declare (type u32 bits top))
+    (cond ((pv-depth-float-p vkf)
+           (let ((d (min 1.0 (max 0.0 (bits-f32 texel)))))
+             (declare (type single-float d))
+             (min top (truncate (+ (* d (float top 1.0)) 0.5)))))
+          ((= (pv-depth-texel vkf) 2)
+           (if (= bits 16) (ldb (byte 16 0) texel) (logior (ash (ldb (byte 16 0) texel) 8) (ldb (byte 8 8) texel))))
+          (t (let ((v (ldb (byte 24 0) texel)))
+               (if (= bits 24) v (ash v -8)))))))
+
+(defun pv-depth-from-pica (vkf v n)
+  "PICA depth format N's value V as a texel of Vulkan format VKF's depth aspect"
+  (declare (type u32 vkf v n))
+  (let* ((bits (pv-depth-bits n)) (top (- (ash 1 bits) 1)) (v (min v top)))
+    (declare (type u32 bits top v))
+    (cond ((pv-depth-float-p vkf) (f32-bits (/ (float v 1.0) (float top 1.0))))
+          ((= (pv-depth-texel vkf) 2) (if (= bits 16) v (ash v -8)))
+          (t (if (= bits 24) v (logior (ash v 8) (ash v -8)))))))
+
+(defun pv-write-back-depth (p i)
+  "depth target slot I into memory, in its format and 8x8 tiles: the depth bytes (a D24S8 pixel's stencil
+   byte stays as memory has it)"
+  (declare (type present p) (type u32 i))
+  (let* ((image (aref (pr-target-image p) i)) (w (aref (pr-target-width p) i)) (h (aref (pr-target-height p) i))
+         (address (wrap 32 (aref (pr-target-address p) i))) (n (- (aref *pv-format* image) #x100))
+         (vkf (present-surface-vk-format (+ #x17200 n))) (tb (pv-depth-texel vkf))
+         (bpp (isa.pica:pica-depth-bytes n)))
+    (declare (type u32 image w h address n vkf tb bpp))
+    (when (or (= bpp 0) (> (* tb w h) (* 16 1024 1024))) (return-from pv-write-back-depth nil))
+    (present-end-pass p)
+    (present-frame p)
+    (unless (= (host-vkp-read-image image w h 0 tb) 0) (return-from pv-write-back-depth nil))
+    (present-flush p)
+    (host-vkp-wait)
+    (setq *pv-pending* 0 *pv-depth-writebacks* (wrap 32 (+ *pv-depth-writebacks* 1)))
+    (dotimes (y h)
+      (dotimes (x w)
+        (pv-write-bytes (wrap 32 (+ address (isa.pica:pica-tile8-offset x y w bpp))) (min bpp 3)
+                        (pv-depth-to-pica vkf (host-vkp-get (* tb (+ x (* y w))) tb) n)))))
+  nil)
+
+(defun pv-load-depth (p image address w h n)
+  "a stale depth target IMAGE's depth loaded from memory at ADDRESS (PICA depth format N, W x H) -> 1, 0 when
+   there is no room"
+  (declare (type present p) (type u32 image address w h n))
+  (let* ((vkf (present-surface-vk-format (+ #x17200 n))) (tb (pv-depth-texel vkf))
+         (bpp (isa.pica:pica-depth-bytes n)) (bytes (* tb w h)))
+    (declare (type u32 vkf tb bpp bytes))
+    (when (= bpp 0) (return-from pv-load-depth 0))
+    (present-end-pass p)
+    (present-upload-room p (+ bytes 16))
+    (let ((at (present-align p)))
+      (declare (type u32 at))
+      (when (> (+ at bytes) (pr-upload-size p)) (return-from pv-load-depth 0))
+      (dotimes (y h)
+        (dotimes (x w)
+          (let ((v (pv-depth-from-pica
+                    vkf (ldb (byte (pv-depth-bits n) 0)
+                             (pv-read-bytes (wrap 32 (+ address (isa.pica:pica-tile8-offset x y w bpp))) bpp))
+                    n))
+                (o (+ at (* tb (+ x (* y w))))))
+            (declare (type u32 v o))
+            (if (= tb 2) (host-vkp-put16 o v) (host-vkp-put32 o v)))))
+      (setf (pr-upload p) (+ at bytes))
+      (host-vkp-texture-copy image 0 0 w h 1 at)
+      (setq *pv-depth-loads* (wrap 32 (+ *pv-depth-loads* 1)))
+      1)))
+
 (defun pv-write-back (p i)
   "colour target slot I into memory, in its format and 8x8 tiles"
   (declare (type present p) (type u32 i))
@@ -223,7 +315,7 @@
         (when (and (< image (pv-images)) (/= image 0)
                    (or (= bytes 0) (and (< pa end) (< start (+ pa bytes)))))
           (when (= (aref *pv-dirty* image) 1)
-            (when (< (aref *pv-format* image) #x100) (pv-write-back p i))
+            (if (< (aref *pv-format* image) #x100) (pv-write-back p i) (pv-write-back-depth p i))
             (setf (aref *pv-dirty* image) 0))
           (unless (= bytes 0) (setf (aref *pv-stale* image) 1)))))
     (when (= *pv-pending* 1)
@@ -308,24 +400,57 @@
   (declare (type u32 n w h))
   (* (isa.pica:pica-tile-bytes n) (floor w 8) (floor h 8)))
 
-(defun pv-decode (p image address n w h)
-  "the texture at ADDRESS (format N, W x H) decoded into IMAGE -> 1, or 0 when there is no room"
-  (declare (type present p) (type u32 image address n w h))
+(defun pv-levels (w h levels)
+  "the levels of a W x H texture that LEVELS asks for and that are 8 x 8 or larger (a level is at least a
+   tile)"
+  (declare (type u32 w h levels))
+  (let ((n 1))
+    (declare (type u32 n))
+    (loop (when (or (>= n levels) (< (ash w (- n)) 8) (< (ash h (- n)) 8)) (return))
+          (setq n (+ n 1)))
+    n))
+
+(defun pv-level-offset (n w h k)
+  "the byte offset of level K of a W x H texture of format N: the levels one after another, each half the
+   last's width and height [3DBREW] \"GPU/Internal Registers\" (TEXUNITn_ADDR1 is level 0's) *(unverified)*"
+  (declare (type u32 n w h k))
+  (let ((at 0))
+    (declare (type u32 at))
+    (dotimes (i k at) (setq at (+ at (pv-texture-bytes n (ash w (- i)) (ash h (- i))))))))
+
+(defun pv-decode (p image address n w h level)
+  "LEVEL of the texture at ADDRESS (format N, level 0 W x H) decoded into IMAGE -> 1, or 0 when there is no
+   room"
+  (declare (type present p) (type u32 image address n w h level))
+  (let ((address (wrap 32 (+ address (pv-level-offset n w h level)))) (w (ash w (- level))) (h (ash h (- level))))
+    (declare (type u32 address w h))
+    (pv-decode-at p image address n w h level)))
+
+(defun pv-decode-at (p image address n w h level)
+  (declare (type present p) (type u32 image address n w h level))
   (let ((bytes (* 4 w h)))
     (declare (type u32 bytes))
     (present-end-pass p)
     (present-upload-room p (+ bytes 16))
     (let ((at (present-align p)))
       (declare (type u32 at))
-      (when (> (+ at bytes) (pr-upload-size p)) (return-from pv-decode 0))
+      (when (> (+ at bytes) (pr-upload-size p)) (return-from pv-decode-at 0))
       (dotimes (y h)
         (dotimes (x w)
           (host-vkp-put32 (+ at (* 4 (+ x (* y w)))) (isa.pica:pica-texel address w n x y))))
       (setf (pr-upload p) (+ at bytes))
-      (host-vkp-texture-copy image 0 0 w h 1 at)
-      (host-vkp-image-use image 1)
+      (host-vkp-texture-copy image level 0 w h 1 at)
       (setq *pv-tex-decoded* (wrap 32 (+ *pv-tex-decoded* 1)))
       1)))
+
+(defun pv-decode-levels (p image address n w h levels)
+  "LEVELS levels of the texture at ADDRESS into IMAGE, then sampled -> 1, or 0 when one had no room"
+  (declare (type present p) (type u32 image address n w h levels))
+  (let ((ok 1))
+    (declare (type u32 ok))
+    (dotimes (k levels) (when (= (pv-decode p image address n w h k) 0) (setq ok 0)))
+    (host-vkp-image-use image 1)
+    ok))
 
 (defun pv-forget-views (p image)
   (declare (type present p) (type u32 image))
@@ -335,13 +460,13 @@
       (setf (aref *pv-view-image* i) 0 (aref *pv-view-key* i) 0 (aref *pv-view-handle* i) 0)))
   nil)
 
-(defun pv-view (p image)
-  "an RGBA view of IMAGE, from the cache or made -> its handle, 0 on failure"
-  (declare (type present p) (type u32 image))
+(defun pv-view (p image levels)
+  "an RGBA view of IMAGE's LEVELS levels, from the cache or made -> its handle, 0 on failure"
+  (declare (type present p) (type u32 image levels))
   (dotimes (i *pv-view-count*)
     (when (= (aref *pv-view-image* i) image) (return-from pv-view (aref *pv-view-handle* i))))
   (let ((v (vk-emit-image-view *present-arena* (pr-device p) (host-vkp-image-handle image) +pv-rgba8+
-                               (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) 1 1)))
+                               (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) levels 1)))
     (vka-reset *present-arena*)
     (unless (= v 0)
       (let ((slot (if (< *pv-view-count* (pv-views))
@@ -365,16 +490,17 @@
         (host-vkp-texture-copy image 0 0 1 1 1 at))
       (host-vkp-image-use image 1)
       (setq *pv-dummy* image)))
-  (pv-view p *pv-dummy*))
+  (pv-view p *pv-dummy* 1))
 
 (defun pv-texture-image (p g u)
   "unit U's image, decoded when new or changed -> the image, 0 when it cannot be made"
   (declare (type present p) (type gfx g) (type u8 u))
   (let* ((address (gfx-ref g texture u address)) (n (- (gfx-ref g texture u format) #x17000))
          (w (gfx-ref g texture u width)) (h (gfx-ref g texture u height))
-         (key (logior n (ash w 8) (ash h 20))) (frame (+ (pr-frames p) 1)) (slot #xFFFFFFFF)
-         (bytes (pv-texture-bytes n w h)))
-    (declare (type u32 address n w h slot bytes) (type u64 key))
+         (levels (pv-levels w h (gfx-ref g texture u levels)))
+         (key (logior n (ash w 8) (ash h 20) (ash levels 32))) (frame (+ (pr-frames p) 1)) (slot #xFFFFFFFF)
+         (bytes (pv-level-offset n w h levels)))
+    (declare (type u32 address n w h levels slot bytes) (type u64 key))
     (when (or (> n 13) (= w 0) (= h 0) (> w 1024) (> h 1024) (= bytes 0)) (return-from pv-texture-image 0))
     (dotimes (i *pv-tex-count*)
       (when (and (= slot #xFFFFFFFF) (= (aref *pv-tex-address* i) address) (= (aref *pv-tex-key* i) key))
@@ -386,7 +512,7 @@
             (let ((hash (pv-texture-hash address bytes)))
               (unless (= hash (aref *pv-tex-hash* slot))
                 (setf (aref *pv-tex-hash* slot) hash)
-                (when (= (pv-decode p (aref *pv-tex-image* slot) address n w h) 0)
+                (when (= (pv-decode-levels p (aref *pv-tex-image* slot) address n w h levels) 0)
                   (setf (aref *pv-tex-hash* slot) 0)))))
           (aref *pv-tex-image* slot))
         (progn
@@ -400,10 +526,10 @@
           (unless (= (aref *pv-tex-image* slot) 0)
             (pv-forget-views p (aref *pv-tex-image* slot))
             (host-vkp-image-free (aref *pv-tex-image* slot)))
-          (let ((image (host-vkp-texture w h 1 1 1 +pv-rgba8+ 0)))
+          (let ((image (host-vkp-texture w h 1 1 levels +pv-rgba8+ 0)))
             (setf (aref *pv-tex-address* slot) address (aref *pv-tex-key* slot) key (aref *pv-tex-image* slot) image
                   (aref *pv-tex-checked* slot) frame (aref *pv-tex-hash* slot) (pv-texture-hash address bytes))
-            (when (or (= image 0) (= (pv-decode p image address n w h) 0))
+            (when (or (= image 0) (= (pv-decode-levels p image address n w h levels) 0))
               (setf (aref *pv-tex-address* slot) 0 (aref *pv-tex-key* slot) 0)
               (return-from pv-texture-image 0))
             image)))))
@@ -411,11 +537,18 @@
 (defun pv-sampler (p g u)
   "the VkSampler of sampler U, from the cache or made"
   (declare (type present p) (type gfx g) (type u8 u))
-  (let ((key (present-mix (present-mix #xCBF29CE484222325
+  (let* ((k0 (present-mix (present-mix #xCBF29CE484222325
                                        (logior (gfx-ref g sampler u address-u) (ash (gfx-ref g sampler u address-v) 8)
                                                (ash (gfx-ref g sampler u min-filter) 16)
-                                               (ash (gfx-ref g sampler u mag-filter) 24)))
-                          (logior (f32-bits (gfx-ref g sampler u border-r)) (ash (f32-bits (gfx-ref g sampler u border-a)) 32)))))
+                                               (ash (gfx-ref g sampler u mag-filter) 24)
+                                               (ash (gfx-ref g sampler u mipmap-mode) 32)))
+                          (logior (f32-bits (gfx-ref g sampler u border-r)) (ash (f32-bits (gfx-ref g sampler u border-a)) 32))))
+         (k1 (present-mix k0 (logior (f32-bits (gfx-ref g sampler u border-g))
+                                     (ash (f32-bits (gfx-ref g sampler u border-b)) 32))))
+         (k2 (present-mix k1 (logior (f32-bits (gfx-ref g sampler u min-lod))
+                                     (ash (f32-bits (gfx-ref g sampler u max-lod)) 32))))
+         (key (present-mix k2 (f32-bits (gfx-ref g sampler u lod-bias)))))
+    (declare (type u64 k0 k1 k2))
     (declare (type u64 key))
     (dotimes (i *pv-smp-count*)
       (when (= (aref *pv-smp-key* i) key) (return-from pv-sampler (aref *pv-smp-handle* i))))
@@ -452,9 +585,13 @@
                   (present-end-pass p)
                   (host-vkp-image-use target 1)
                   (setf (aref (pr-sampled p) target) 1))
-                (setf (aref *pv-views* u) (pv-view p target)))
+                (setf (aref *pv-views* u) (pv-view p target 1)))
               (let ((image (pv-texture-image p g u)))
-                (setf (aref *pv-views* u) (if (= image 0) (pv-dummy p) (pv-view p image)))))))
+                (setf (aref *pv-views* u)
+                      (if (= image 0)
+                          (pv-dummy p)
+                          (pv-view p image (pv-levels (gfx-ref g texture u width) (gfx-ref g texture u height)
+                                                      (gfx-ref g texture u levels)))))))))
     (setf (aref *pv-samplers* u) (pv-sampler p g u)))
   (let ((m 0))
     (declare (type u32 m))
@@ -594,7 +731,10 @@
         (pv-note-target dimg (+ #x100 dn))
         (when (and (/= dimg 0) (< dimg (pv-images)) (= (aref *pv-stale* dimg) 1))
           (setf (aref *pv-stale* dimg) 0)
-          (setq clear-depth 1 fill (pv-depth-fill daddr dn))))
+          ;; the depth from memory; the stencil (D24S8) cleared to the first pixel's, or both when the
+          ;; load had no room
+          (setq fill (pv-depth-fill daddr dn)
+                clear-depth (if (= (pv-load-depth p dimg daddr w h dn) 1) (if (= dn 3) 2 0) 1))))
       ;; modules and textures first: uploads end the rendering
       (when (= *pv-vs* 0) (setq *pv-vs* (pv-module p gfx 0)))
       (let ((fs (pv-module p gfx 1)))
@@ -605,8 +745,8 @@
         (setq vertices (pv-vertices p b))
         (when (= vertices #xFFFFFFFF) (return-from present-pica-draw (pv-skip p 3)))
         (when (= (present-pass p gfx) 0) (return-from present-pica-draw (pv-skip p 4)))
-        (when (and (= clear-depth 1) (/= (pr-pass-depth p) 0))
-          (let ((aspects (logior 2 (if (= dn 3) 4 0))))
+        (when (and (/= clear-depth 0) (/= (pr-pass-depth p) 0))
+          (let ((aspects (logior (if (= clear-depth 1) 2 0) (if (= dn 3) 4 0))))
             (declare (type u32 aspects))
             (gfx-clear pg aspects 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (ldb (byte 32 0) fill))))
                        (ldb (byte 8 32) fill) 0 0 w h)
@@ -657,6 +797,8 @@
           (vk-emit-draw a cb (isa.pica:pb-count b) 1 0 0))
         (vka-reset a)
         (unless (or (= cimg 0) (>= cimg (pv-images))) (setf (aref *pv-dirty* cimg) 1))
+        (unless (or (= dimg 0) (>= dimg (pv-images)) (= (pr-pass-depth p) 0) (= (gfx-ref pg depth write) 0))
+          (setf (aref *pv-dirty* dimg) 1))
         (setq *pv-pending* 1 *pv-draws* (+ *pv-draws* 1))
         (setf (pr-draws p) (+ (pr-draws p) 1)))))
   nil)
@@ -668,5 +810,6 @@
            (udec (aref *pv-why-count* 3)) ", pass " (udec (aref *pv-why-count* 4)) ", pipeline "
            (udec (aref *pv-why-count* 5)) ", viewport " (udec (aref *pv-why-count* 6)) ", descriptors "
            (udec (aref *pv-why-count* 8)) "), fragment modules " (udec *pv-mod-count*) ", textures decoded "
-           (udec *pv-tex-decoded*) ", write-backs " (udec *pv-writebacks*) ", loads " (udec *pv-loads*))
+           (udec *pv-tex-decoded*) ", write-backs " (udec *pv-writebacks*) ", loads " (udec *pv-loads*)
+           ", depth write-backs " (udec *pv-depth-writebacks*) ", depth loads " (udec *pv-depth-loads*))
   nil)

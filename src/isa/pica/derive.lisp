@@ -184,6 +184,9 @@
           (gs sampler u mipmap-mode) (if (= mip 1) (gfx-code mipmap-mode linear) (gfx-code mipmap-mode nearest))
           (gs sampler u min-lod) (float (ldb (byte 4 24) lod) 1.0)
           (gs sampler u max-lod) (float (ldb (byte 4 16) lod) 1.0)
+          ;; the bias: a signed fixed point of 13 bits, 8 of them fractional [AZAHAR] (TexturingRegs'
+          ;; TextureConfig lod.bias, / 256) *(unverified)*
+          (gs sampler u lod-bias) (/ (float (sext 13 (ldb (byte 13 0) lod)) 1.0) 256.0)
           (gs sampler u border-r) (/ (float (ldb (byte 8 0) border) 1.0) 255.0)
           (gs sampler u border-g) (/ (float (ldb (byte 8 8) border) 1.0) 255.0)
           (gs sampler u border-b) (/ (float (ldb (byte 8 16) border) 1.0) 255.0)
