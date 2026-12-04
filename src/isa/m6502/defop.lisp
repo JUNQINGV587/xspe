@@ -12,7 +12,8 @@
 ;;;;     (load-r +ra+ v))
 ;;;;
 ;;;; An entry is (mode opcode feature...): the models whose features include
-;;;; all of FEATURES (after the DEFOP's own, (defop (lax :undoc) ...)) have it.
+;;;; all of FEATURES (after the DEFOP's own, (defop (lax :undoc) ...)) have it;
+;;;; a feature (not F) asks for the models without F.
 ;;;; For each loaded model (model.lisp) and each of its entries DEFOP is a
 ;;;; DEFINSN of the model's ISA named MNEMONIC-MODE (LDA-ABSX; an opcode
 ;;;; suffix, NOP-IMP-1A, where a name is taken), whose encoding is the
@@ -104,8 +105,14 @@
           base)))
 
   (defun m6502-entry-models (features)
-    "the build's models whose features include FEATURES"
-    (remove-if-not (lambda (m) (every (lambda (f) (m6502-model-has m f)) features)) (m6502-models)))
+    "the build's models whose features include FEATURES; a feature (not F)
+     takes the models without F"
+    (remove-if-not (lambda (m)
+                     (every (lambda (f) (if (consp f)
+                                            (not (m6502-model-has m (second f)))
+                                            (m6502-model-has m f)))
+                            features))
+                   (m6502-models)))
 
   ;; the body of an entry: the mode's cycles and the access's around BODY
   (defun m6502-operand-form (mode access body)

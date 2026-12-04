@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The 6502 family (src/isa/m6502): semantics on sample values per model,
-# and every model against Tom Harte's SingleStepTests ([SST65X02],
+# a program assembled and run by every model, and the models against Tom Harte's SingleStepTests ([SST65X02],
 # [SST65816]), sampled, every bus cycle compared, evaluated and lowered.
 set(m6502_t ${CMAKE_CURRENT_LIST_DIR})
-xspe_m6502_files(m6502_sem_l "mos6502;mos6507;mos6510;mos8500;mos8502;rp2a03;rp2a07" ON)
+set(m6502_all mos6502 mos6507 mos6510 mos8500 mos8502 rp2a03 rp2a07 w65c02s r65c02 sy65c02 g65sc02)
+xspe_m6502_files(m6502_sem_l "${m6502_all}" ON)
 xspe_eval_test(m6502_sem ${XSPE_CORE} ${m6502_sem_l} ${m6502_t}/sem.lisp ${m6502_t}/run.lisp)
+# one program assembled for every model (asm.lisp), run, evaluated and lowered
+xspe_eval_test(m6502_prog ${XSPE_CORE} ${m6502_sem_l} ${m6502_t}/prog.lisp ${m6502_t}/run.lisp)
+xspe_lower_test(m6502_prog ${XSPE_CORE} ${m6502_sem_l} ${m6502_t}/prog.lisp)
 
 # SingleStepTests (XSPE_M6502_SST, cmake/deps.cmake): a set of the
 # checkout, the model it runs on, the file suffix, the registers. 4 cases
@@ -12,7 +16,10 @@ xspe_eval_test(m6502_sem ${XSPE_CORE} ${m6502_sem_l} ${m6502_t}/sem.lisp ${m6502
 # stay out of ctest. Without the data one test says SKIP.
 set(m6502_sst_sets
     "6502|mos6502|.json|pc,s,a,x,y,p"
-    "nes6502|rp2a03|.json|pc,s,a,x,y,p")
+    "nes6502|rp2a03|.json|pc,s,a,x,y,p"
+    "wdc65c02|w65c02s|.json|pc,s,a,x,y,p"
+    "rockwell65c02|r65c02|.json|pc,s,a,x,y,p"
+    "synertek65c02|sy65c02|.json|pc,s,a,x,y,p")
 set(m6502_sst_have OFF)
 foreach(s ${m6502_sst_sets})
     string(REPLACE "|" ";" s "${s}")

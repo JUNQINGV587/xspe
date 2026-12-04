@@ -176,17 +176,18 @@
 
 ;; JMP (a): the NMOS core does not carry into the pointer's high byte, so
 ;; JMP ($xxFF) reads its high byte from $xx00 [MCS6500] appendix A, "JMP"
-;; note; the 65C02 adds the carry and a cycle [W65C02S] table 5-7, which
-;; reads the high byte's address again [SST65X02]
+;; note; the 65C02 adds the carry and a cycle [W65C02S] table 5-7: it
+;; reads the NMOS core's address first, then the carried one [SST65X02]
 (defop jmp "Jump to New Location" :none ((:ind #x6C))
   (fetch 1) (fetch 2)
   (feature-case
     (:nmos (let* ((lo (bus-rd addr))
                   (hi (bus-rd (logior (logand addr #xFF00) (wrap 8 (+ addr 1))))))
              (branch-to (logior lo (ash hi 8)))))
-    (t (let* ((lo (bus-rd addr)) (hi (bus-rd (+ addr 1))))
-         (bus-rd (+ addr 1))
-         (branch-to (logior lo (ash hi 8)))))))
+    (t (let ((lo (bus-rd addr)))
+         (bus-rd (logior (logand addr #xFF00) (wrap 8 (+ addr 1))))
+         (let ((hi (bus-rd (+ addr 1))))
+           (branch-to (logior lo (ash hi 8))))))))
 
 ;; JSR: the return address pushed is the JSR's last byte, the high byte
 ;; first; the operand's high byte is read last [64DOC]

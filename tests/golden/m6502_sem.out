@@ -18,5 +18,16 @@ mos6510 ddr a=07 x=00 y=00 p=20 s=FD pc=0206 cyc=8
 mos6507 a13 a=42 x=00 y=00 p=20 s=FD pc=0203 cyc=4
 mos8502 port a=BF x=00 y=00 p=A0 s=FD pc=020A cyc=13
 rp2a07 sbc-d a=FF x=00 y=00 p=A8 s=FD pc=0202 cyc=2
+w65c02s adc-d99 a=00 x=00 y=00 p=2B s=FD pc=0202 cyc=3
+w65c02s sbc-d a=99 x=00 y=00 p=A8 s=FD pc=0202 cyc=3
+w65c02s jmp-ind a=00 x=00 y=00 p=20 s=FD pc=1234 cyc=6
+w65c02s brk a=00 x=00 y=00 p=24 s=FA pc=3000 cyc=7
+w65c02s bit-imm a=7F x=00 y=00 p=22 s=FD pc=0202 cyc=2
+w65c02s tsb a=FF x=00 y=00 p=A0 s=FD pc=0204 cyc=8
+w65c02s stz a=00 x=00 y=00 p=22 s=FD pc=0204 cyc=6
+w65c02s phx-ply a=00 x=81 y=81 p=A0 s=FD pc=0202 cyc=7
+r65c02 smb-bbs a=00 x=00 y=00 p=20 s=FD pc=0207 cyc=11
+sy65c02 nop-b7 a=00 x=00 y=00 p=22 s=FD pc=0204 cyc=7
+w65c02s wai a=00 x=00 y=00 p=20 s=FD pc=0201 cyc=4
 mos6502 noport a=07 x=00 y=00 p=20 s=FD pc=0206 cyc=8
 [exit 0]

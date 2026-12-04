@@ -88,6 +88,28 @@
   (sem :mos8502 "port" (0 0 0 #x20) 5 (#xA9 #x40 #x85 #x00 #xA9 #x00 #x85 #x01 #xA5 #x01))
   ;; the 2A07 (PAL NES) has no decimal mode either [NESDEV]
   (sem :rp2a07 "sbc-d" (#x00 0 0 #x29) 1 (#xE9 #x01))
+  ;; the 65C02: decimal 99+01 with valid flags, Z set, N clear, one cycle more [W65C02S] [DECIMAL]
+  (sem :w65c02s "adc-d99" (#x99 0 0 #x28) 1 (#x69 #x01))
+  ;; decimal 00-01 = 99: N set from the result [DECIMAL] seq. 4
+  (sem :w65c02s "sbc-d" (#x00 0 0 #x29) 1 (#xE9 #x01))
+  ;; JMP ($02FF) carries into the high byte: the pointer at $02FF/$0300 [W65C02S]
+  (sem :w65c02s "jmp-ind" (0 0 0 #x20) 1 (#x6C #xFF #x02) ((#x2FF . #x34) (#x300 . #x12)))
+  ;; BRK clears D on the 65C02 [W65C02S]
+  (sem :w65c02s "brk" (0 0 0 #x28) 1 (#x00 #xEA) ((#xFFFE . #x00) (#xFFFF . #x30)))
+  ;; BIT #$80 with A=$7F: Z set, N and V kept clear [W65C02S]
+  (sem :w65c02s "bit-imm" (#x7F 0 0 #x20) 1 (#x89 #x80))
+  ;; TSB $10: $0F or A=$F0 -> $FF; LDA $10 reads the byte back [W65C02S]
+  (sem :w65c02s "tsb" (#xF0 0 0 #x20) 2 (#x04 #x10 #xA5 #x10) ((#x10 . #x0F)))
+  ;; STZ $10 then LDA $10: zero [W65C02S]
+  (sem :w65c02s "stz" (#xFF 0 0 #x20) 2 (#x64 #x10 #xA5 #x10) ((#x10 . #x5A)))
+  ;; PHX, PLY: Y = X [W65C02S]
+  (sem :w65c02s "phx-ply" (0 #x81 0 #x20) 2 (#xDA #x7A))
+  ;; SMB3 $10, BBS3 $10 taken by +2 to $0207 [R65C02]
+  (sem :r65c02 "smb-bbs" (0 0 0 #x20) 2 (#xB7 #x10 #xBF #x10 #x02) ((#x10 . #x00)))
+  ;; on the SY65C02 $B7 is a NOP that reads zero page: $10 is kept [SST65X02]
+  (sem :sy65c02 "nop-b7" (0 0 0 #x20) 2 (#xB7 #x10 #xA5 #x10) ((#x10 . #x00)))
+  ;; WAI halts the W65C02S; the next step is an idle cycle [W65C02S]
+  (sem :w65c02s "wai" (0 0 0 #x20) 2 (#xCB #xEA))
   ;; the 6502 has no port: $01 is memory
   (sem :mos6502 "noport" (0 0 0 #x20) 3 (#xA9 #x07 #x85 #x01 #xA5 #x01)))
 

@@ -286,6 +286,15 @@ int main(int argc, char **argv) {
         snprintf(path, sizeof path, "%s/%02x%s", dir, op, suffix);
         size_t len;
         char *text = slurp(path, &len);
+        /* an empty file: no cases of the opcode (wdc65c02's WAI and STP) */
+        size_t k = 0;
+        while (k < len && isspace((unsigned char)text[k]))
+            k++;
+        if (k == len) {
+            fprintf(stderr, "sst: %s has no cases\n", path);
+            free(text);
+            continue;
+        }
         src = text;
         srclen = len;
         pos = 0;

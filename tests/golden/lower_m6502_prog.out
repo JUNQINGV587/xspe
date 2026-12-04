@@ -1,0 +1,22 @@
+mos6502: 53 bytes, 71 steps, 206 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+mos6507: 53 bytes, 71 steps, 206 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+mos6510: 53 bytes, 71 steps, 206 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+mos8500: 53 bytes, 71 steps, 206 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+mos8502: 53 bytes, 71 steps, 206 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+rp2a03: 53 bytes, 71 steps, 206 cycles
+ 37 3C 98 37 3C 98 a=37 x=00 y=00 p=27 s=FD
+rp2a07: 53 bytes, 71 steps, 206 cycles
+ 37 3C 98 37 3C 98 a=37 x=00 y=00 p=27 s=FD
+w65c02s: 53 bytes, 71 steps, 207 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+r65c02: 53 bytes, 71 steps, 207 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+sy65c02: 53 bytes, 71 steps, 207 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
+g65sc02: 53 bytes, 71 steps, 207 cycles
+ 37 42 98 37 42 98 a=37 x=00 y=00 p=27 s=FD
