@@ -25,8 +25,8 @@
 ;;;; SR.MD, RB and BL <- 1, PC <- VBR + #x100 (#x400 for a TLB miss, #x600
 ;;;; for an interrupt). SPC is the instruction's own address, or the
 ;;;; branch's when it is in a delay slot; for TRAPA the next instruction.
-;;;; An address error or a TLB exception also writes TEA (the address)
-;;;; and PTEH.VPN (its page). The codes: TLB miss #x040 (read) #x060
+;;;; An address error or a TLB exception also writes TEA (the address);
+;;;; a TLB exception PTEH.VPN (its page) too. The codes: TLB miss #x040 (read) #x060
 ;;;; (write), initial page write #x080, TLB protection #x0A0 #x0C0, address
 ;;;; error #x0E0 #x100, FPU #x120, TLB multiple hit #x140, TRAPA #x160,
 ;;;; illegal #x180, slot illegal #x1A0, NMI #x1C0, FPU disable #x800, slot
@@ -103,8 +103,9 @@
                          (t (sh-pc cpu)))))
           (setf (sh-expevt cpu) (expevt-of code))
           (when (and (>= code +exc-addr-load+) (<= code +exc-initial-write+) (/= code +exc-trapa+))
-            (setf (sh-tea cpu) (sh-faddr cpu)
-                  (sh-pteh cpu) (logior (logand (sh-faddr cpu) #xFFFFFC00) (logand (sh-pteh cpu) #xFF))))
+            (setf (sh-tea cpu) (sh-faddr cpu)))
+          (when (and (>= code +exc-tlb-load+) (<= code +exc-initial-write+))
+            (setf (sh-pteh cpu) (logior (logand (sh-faddr cpu) #xFFFFFC00) (logand (sh-pteh cpu) #xFF))))
           (enter-34 spc (if (or (= code +exc-tlb-load+) (= code +exc-tlb-store+) (= code +exc-tlb-fetch+))
                             #x400 #x100)))))))
   0)

@@ -139,6 +139,7 @@
 (defconstant +refused-sh3-mmu+ 2)         ; the SH-3's MMU (mmu.lisp)
 (defconstant +refused-fpu-trap+ 3)        ; an enabled FPU exception's trap (fpu.lisp)
 (defconstant +refused-blocked+ 4)         ; an exception while SR.BL = 1 in the HLE build (exc.lisp)
+(defconstant +refused-utlb-assoc+ 5)      ; an associative write of the UTLB address array (mmu.lisp)
 
 ;;; ---- registers -------------------------------------------------------------------
 ;;;

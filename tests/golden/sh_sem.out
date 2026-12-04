@@ -181,5 +181,199 @@ sh2  no interrupt before the slot             00000001
 sh2  the slot ran, pc the target              00001004
 sh2  then the interrupt                       00005000
 sh2  pushed pc the target                     00001004
-183 checks, 0 wrong
+sh3  add r1,r2                                00000003
+sh3  add #-1,r3                               FFFFFFFF
+sh3  addc result                              00000001
+sh3  addc carry                               00000001
+sh3  addv result                              80000000
+sh3  addv overflow                            00000001
+sh3  subc result                              FFFFFFFF
+sh3  subc borrow                              00000001
+sh3  subv result                              7FFFFFFF
+sh3  subv underflow                           00000001
+sh3  negc 0                                   00000000
+sh3  negc 0 borrow                            00000000
+sh3  negc 1                                   FFFFFFFF
+sh3  negc 1 borrow                            00000001
+sh3  cmp/eq #-128,r0                          00000001
+sh3  cmp/ge -1 >= 1                           00000000
+sh3  cmp/hs ffffffff >= 1                     00000001
+sh3  cmp/str one byte equal                   00000001
+sh3  cmp/str no byte equal                    00000000
+sh3  and #f0,r0                               00000070
+sh3  tst #1,r0                                00000001
+sh3  not                                      F0F0F0F0
+sh3  exts.b                                   FFFFFF80
+sh3  extu.w                                   0000ABCD
+sh3  swap.b                                   11224433
+sh3  swap.w                                   33441122
+sh3  xtrct                                    33445566
+sh3  shar                                     C0000000
+sh3  shar T                                   00000001
+sh3  rotcl                                    00000001
+sh3  rotcl T                                  00000001
+sh3  rotcr                                    80000000
+sh3  rotcr T                                  00000001
+sh3  rotr                                     80000000
+sh3  shlr16                                   00001234
+sh3  muls.w -1 * 2                            FFFFFFFE
+sh3  mulu.w ffff * ffff                       FFFE0001
+sh3  movt 0                                   00000000
+sh3  movt 1                                   00000001
+sh3  div0s M                                  00000001
+sh3  div0s Q                                  00000000
+sh3  div0s T                                  00000001
+sh3  div1 x16 quotient                        000037CD
+sh3  div0s/div1 signed -100/7                 FFFFFFF2
+sh3  mac.w -2*5 + 3*7                         0000000B
+sh3  mac.w mach                               00000000
+sh3  mac.w rn                                 00003004
+sh3  mac.w S=1 saturates                      7FFFFFFF
+sh3  mac.w S=1 overflow mach                  00000001
+sh3  tas.b T                                  00000001
+sh3  tas.b byte                               00000080
+sh3  mov.l r15,@-r15 stores the old r15       00008000
+sh3  mov.l r15,@-r15 r15                      00007FFC
+sh3  mov.b sign-extends                       FFFFFF9C
+sh3  mov.w @r1+,r2                            00001234
+sh3  mov.w @r1+ r1                            00002002
+sh3  mov.l @r1+,r1 keeps the load             CAFEBABE
+sh3  mov.l @(disp,pc) at pc 2 mod 4           12345678
+sh3  mova                                     00001004
+sh3  mov.w @(disp,pc)                         FFFF8001
+sh3  mov.l r2,@(12,r1)                        DEAD0001
+sh3  mov.b @(disp,gbr),r0                     FFFFFF80
+sh3  or.b #imm,@(r0,gbr)                      0000003F
+sh3  bra + slot                               00000003
+sh3  bsr pr                                   00001004
+sh3  bsr pc                                   00001006
+sh3  bt no slot                               00000002
+sh3  bt not taken                             00000003
+sh3  bt/s + slot                              00000003
+sh3  braf pc + 4 + rn                         00001008
+sh3  dmuls.l mach                             FFFFFFFF
+sh3  dmuls.l macl                             FFFFFFFE
+sh3  dmulu.l mach                             00000001
+sh3  dmulu.l macl                             FFFFFFFE
+sh3  mul.l                                    00020001
+sh3  mac.l -1*3 mach                          FFFFFFFF
+sh3  mac.l macl                               FFFFFFFD
+sh3  jsr pr                                   00001004
+sh3  jsr slot                                 00000001
+sh3  shad -4                                  F8000000
+sh3  shad -32                                 FFFFFFFF
+sh3  shld -32                                 00000000
+sh3  shld 3                                   00000008
+sh3  bank 1 r0 then back                      00000001
+sh3  stc r0_bank1                             00000007
+sh3  trapa pc vbr+100                         00004100
+sh3  trapa spc                                00001002
+sh3  trapa expevt                             00000160
+sh3  trapa tra                                00000010
+sh3  trapa sr md rb bl                        70000000
+sh3  slot illegal expevt                      000001A0
+sh3  slot illegal spc = branch                00001000
+sh3  interrupt vbr+600                        00004600
+sh3  interrupt intevt                         00000200
+sh3  rte to spc                               00003000
+sh3  rte sr                                   40000001
+sh3  user stc vbr illegal                     00000180
+sh4  add r1,r2                                00000003
+sh4  add #-1,r3                               FFFFFFFF
+sh4  addc result                              00000001
+sh4  addc carry                               00000001
+sh4  addv result                              80000000
+sh4  addv overflow                            00000001
+sh4  subc result                              FFFFFFFF
+sh4  subc borrow                              00000001
+sh4  subv result                              7FFFFFFF
+sh4  subv underflow                           00000001
+sh4  negc 0                                   00000000
+sh4  negc 0 borrow                            00000000
+sh4  negc 1                                   FFFFFFFF
+sh4  negc 1 borrow                            00000001
+sh4  cmp/eq #-128,r0                          00000001
+sh4  cmp/ge -1 >= 1                           00000000
+sh4  cmp/hs ffffffff >= 1                     00000001
+sh4  cmp/str one byte equal                   00000001
+sh4  cmp/str no byte equal                    00000000
+sh4  and #f0,r0                               00000070
+sh4  tst #1,r0                                00000001
+sh4  not                                      F0F0F0F0
+sh4  exts.b                                   FFFFFF80
+sh4  extu.w                                   0000ABCD
+sh4  swap.b                                   11224433
+sh4  swap.w                                   33441122
+sh4  xtrct                                    33445566
+sh4  shar                                     C0000000
+sh4  shar T                                   00000001
+sh4  rotcl                                    00000001
+sh4  rotcl T                                  00000001
+sh4  rotcr                                    80000000
+sh4  rotcr T                                  00000001
+sh4  rotr                                     80000000
+sh4  shlr16                                   00001234
+sh4  muls.w -1 * 2                            FFFFFFFE
+sh4  mulu.w ffff * ffff                       FFFE0001
+sh4  movt 0                                   00000000
+sh4  movt 1                                   00000001
+sh4  div0s M                                  00000001
+sh4  div0s Q                                  00000000
+sh4  div0s T                                  00000001
+sh4  div1 x16 quotient                        000037CD
+sh4  div0s/div1 signed -100/7                 FFFFFFF2
+sh4  mac.w -2*5 + 3*7                         0000000B
+sh4  mac.w mach                               00000000
+sh4  mac.w rn                                 00003004
+sh4  mac.w S=1 saturates                      7FFFFFFF
+sh4  mac.w S=1 overflow mach                  00000001
+sh4  tas.b T                                  00000001
+sh4  tas.b byte                               00000080
+sh4  mov.l r15,@-r15 stores the old r15       00008000
+sh4  mov.l r15,@-r15 r15                      00007FFC
+sh4  mov.b sign-extends                       FFFFFF9C
+sh4  mov.w @r1+,r2                            00001234
+sh4  mov.w @r1+ r1                            00002002
+sh4  mov.l @r1+,r1 keeps the load             CAFEBABE
+sh4  mov.l @(disp,pc) at pc 2 mod 4           12345678
+sh4  mova                                     00001004
+sh4  mov.w @(disp,pc)                         FFFF8001
+sh4  mov.l r2,@(12,r1)                        DEAD0001
+sh4  mov.b @(disp,gbr),r0                     00000041
+sh4  or.b #imm,@(r0,gbr)                      0000003F
+sh4  bra + slot                               00000003
+sh4  bsr pr                                   00001004
+sh4  bsr pc                                   00001006
+sh4  bt no slot                               00000002
+sh4  bt not taken                             00000003
+sh4  bt/s + slot                              00000003
+sh4  braf pc + 4 + rn                         00001008
+sh4  dmuls.l mach                             FFFFFFFF
+sh4  dmuls.l macl                             FFFFFFFE
+sh4  dmulu.l mach                             00000001
+sh4  dmulu.l macl                             FFFFFFFE
+sh4  mul.l                                    00020001
+sh4  mac.l -1*3 mach                          FFFFFFFF
+sh4  mac.l macl                               FFFFFFFD
+sh4  jsr pr                                   00001004
+sh4  jsr slot                                 00000001
+sh4  shad -4                                  F8000000
+sh4  shad -32                                 FFFFFFFF
+sh4  shld -32                                 00000000
+sh4  shld 3                                   00000008
+sh4  bank 1 r0 then back                      00000001
+sh4  stc r0_bank1                             00000007
+sh4  trapa pc vbr+100                         00004100
+sh4  trapa spc                                00001002
+sh4  trapa expevt                             00000160
+sh4  trapa tra                                00000010
+sh4  trapa sr md rb bl                        70000000
+sh4  slot illegal expevt                      000001A0
+sh4  slot illegal spc = branch                00001000
+sh4  interrupt vbr+600                        00004600
+sh4  interrupt intevt                         00000200
+sh4  rte to spc                               00003000
+sh4  rte sr                                   40000001
+sh4  user stc vbr illegal                     00000180
+377 checks, 0 wrong
 [exit 0]

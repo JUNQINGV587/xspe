@@ -1,0 +1,37 @@
+sh3  sh3 pteh                                 12345678
+sh3  sh3 pteh read                            12345678
+sh3  sh3 at=1 refused                         00000002
+sh3  sh3 at=1 stops                           00000003
+sh4  p1 read                                  11223344
+sh4  p2 read                                  11223344
+sh4  p0 at=0                                  00000055
+sh4  mmucr at, ti reads 0                     00000101
+sh4  mmucr read                               00000101
+sh4  ti invalidates                           00000000
+sh4  ldtlb entry urc 5                        00400000
+sh4  translated read                          0000CAFE
+sh4  1k page                                  00000077
+sh4  miss pc                                  8C004400
+sh4  miss expevt                              00000040
+sh4  miss tea                                 00500004
+sh4  miss pteh keeps asid                     00500012
+sh4  miss spc                                 8C001000
+sh4  write miss expevt                        00000060
+sh4  initial write expevt                     00000080
+sh4  initial write pc                         8C004100
+sh4  protection write expevt                  000000C0
+sh4  asid miss                                00000040
+sh4  user p1 address error                    000000E0
+sh4  user p1 tea                              8C002000
+sh4  user fetch in p1 address error           000000E0
+sh4  user fetch tea                           8C001000
+sh4  user privileged page expevt              000000A0
+sh4  user privileged page spc                 00001000
+sh4  sq flush word 0                          AAAA0001
+sh4  sq flush word 7                          BBBB0002
+sh4  oc ram read back (a[16] ignored)         00005A5A
+sh4  oc ram not memory                        00000000
+sh4  utlb address array                       00ABC305
+sh4  utlb address array sets d v              00000104
+35 checks, 0 wrong
+[exit 0]

@@ -217,10 +217,10 @@
     (want m "shld -32" (rr cpu 2) 0))
   (with-case (m ((shld.m.n 2 1))) ((set-rr cpu 1 3) (set-rr cpu 2 #x80000001))
     (want m "shld 3" (rr cpu 2) 8))
-  (with-case (m ((ldc.n.sr 1) (mov.i.n 0 7) (ldc.n.sr 2) (stc.bank.n 3 0)) :steps 4)
+  (with-case (m ((ldc.n.sr 8) (mov.i.n 0 7) (ldc.n.sr 9) (stc.bank.n 3 0)) :steps 4)
       ((set-rr cpu 0 1)
-       (set-rr cpu 1 #x60000000)                      ; MD 1, RB 1
-       (set-rr cpu 2 #x40000000))                     ; MD 1, RB 0
+       (set-rr cpu 8 #x60000000)                      ; MD 1, RB 1 (r8 is not banked)
+       (set-rr cpu 9 #x40000000))                     ; MD 1, RB 0
     (want m "bank 1 r0 then back" (rr cpu 0) 1)
     (want m "stc r0_bank1" (rr cpu 3) 7))
   (with-case (m ((trapa.i 4)) :steps 1) ((setf (sh-vbr cpu) #x4000))

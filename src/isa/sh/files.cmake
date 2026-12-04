@@ -5,7 +5,7 @@
 # (gen/, tools/shgen); the guest role (exec, exc, asm).
 file(GLOB xspe_sh_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_sh_models REPLACE "\\.lisp$" "")
-set(XSPE_SH_MODELS sh1 sh2 CACHE STRING "SuperH CPU models: src/isa/sh/model/<model>.lisp, a list")
+set(XSPE_SH_MODELS sh1 sh2 sh3 sh4 CACHE STRING "SuperH CPU models: src/isa/sh/model/<model>.lisp, a list")
 foreach(m ${XSPE_SH_MODELS})
     if(NOT m IN_LIST xspe_sh_models)
         message(FATAL_ERROR "XSPE_SH_MODELS: no model ${m} (${xspe_sh_models})")
@@ -20,7 +20,7 @@ function(xspe_sh_files var models)
         list(APPEND l ${d}/model/${m}.lisp)
     endforeach()
     list(APPEND l ${d}/state.lisp ${d}/defsh.lisp ${d}/gen/opcodes.lisp ${d}/alu.lisp ${d}/move.lisp
-        ${d}/flow.lisp ${d}/exc.lisp ${d}/exec.lisp ${d}/asm.lisp)
+        ${d}/flow.lisp ${d}/mmu.lisp ${d}/exc.lisp ${d}/exec.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_sh_files(xspe_sh_l "${XSPE_SH_MODELS}")

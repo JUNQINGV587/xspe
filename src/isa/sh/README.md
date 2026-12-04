@@ -10,6 +10,14 @@ default). A model's differences are `prop-case`, `feature-case` and
 |---|---|---|---|---|---|
 | sh1 | 1 | big | SH7032 class | - | - |
 | sh2 | 2 | big | SH7604 (the Saturn's two CPUs) | - | - |
+| sh3 | 3 | big | SH7708/SH7709 class | - | SH-3's (refused when on) |
+| sh4 | 4 | little | SH7750/SH7091 (the Dreamcast's) | single and double | UTLB, store queues |
+
+The levels: 1 and 2 have one register bank, the vector table exceptions
+and the SR and PC stack frame. 3 and 4 add the second bank of R0-R7, SSR,
+SPC, user and privileged mode, EXPEVT/INTEVT and the VBR offsets, the
+address spaces P0-P4 and the MMU. The SH-3 is bi-endian: the model takes
+big-endian; a little-endian SH-3 is a second model file.
 
 This description is of the CPU only: the instructions, the registers,
 delay slots, exception and interrupt entry, reset. The machine supplies
@@ -25,6 +33,7 @@ the rest (see "The boundary").
 | `alu.lisp` | arithmetic, logic, compare, shifts, multiply, MAC, DIV0/DIV1 |
 | `move.lisp` | MOV in every addressing mode, MOVA, the cache hints |
 | `flow.lisp` | the branches (delayed and not), RTE, TRAPA, SLEEP, LDC/STC/LDS/STS |
+| `mmu.lisp` | level 3 and 4 accesses: P0-P4, the UTLB, the CCN registers, the store queues and PREF, the operand cache RAM, LDTLB |
 | `exc.lisp` | exception and interrupt entry per level, reset |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-sh-cpu`) |
 | `asm.lisp` | `sh-assemble`: words from the same encodings, for tests |
@@ -54,6 +63,13 @@ The CPU core only. These are the machine's, outside this description:
   number of an interrupt), the DMAC, the FRT, the WDT, the SCI, the
   division unit (DVSR/DVDNT), the BSC, the cache controller (CCR) and its
   address areas (the cache-through, purge, address and data arrays);
+- the SH7750's on-chip modules (Dreamcast): the INTC and its IRL decoding
+  (it gives the INTEVT code of an interrupt), the TMU, the RTC, the DMAC,
+  the SCIF and SCI, the BSC, the CPG, the UBC (BASRA and BASRB), the
+  H-UDI: their registers in P4 go to the bus at their full address;
+- the level 3 and 4 bus: it sees the 29-bit physical address of P0-P3 and
+  the full address of P4 outside the CCN registers, the store queues and
+  the TLB arrays;
 - the bus behind the address mask (level 1 and 2: an address below
   `#x40000000` is masked with `#xC7FFFFFF`, as the SH7604 and SH7032 see it
   [MAME]; above it the full address goes to the bus, where the machine
@@ -64,14 +80,25 @@ The CPU core only. These are the machine's, outside this description:
 `XSPE_MODE` selects with `build-case`. The LLE build alone has:
 
 - the address error of a misaligned access (word or longword) and of an
-  odd PC (`align-check`, state.lisp).
+  odd PC (`align-check`, state.lisp);
+- the manual reset that an exception with SR.BL = 1, or a TLB multiple
+  hit, makes (exc.lisp): the HLE build refuses it (`+refused-blocked+`).
 
 ## Not described yet (named)
 
 - the SH-2E, SH2-DSP, SH-2A, SH-3E, SH3-DSP, SH-4A, SH4AL-DSP (binutils'
   other architecture sets): no model;
 - the SH-2's cache: the cache-through and purge areas are the machine's
-  bus (see "The boundary").
+  bus (see "The boundary");
+- the SH-3's MMU: refused when MMUCR.AT = 1 (`+refused-sh3-mmu+`);
+- the SH-4's ITLB as its own table (a fetch translates through the
+  UTLB), MMUCR.URC's advance on each UTLB access, an associative write
+  of the UTLB address array (refused, `+refused-utlb-assoc+`);
+- the caches of level 3 and 4: OCBI, OCBP, OCBWB do nothing, MOVCA.L is
+  a store, the cache arrays read 0 (the operand cache RAM mode is
+  described);
+- the user break controller and the debug registers (DBR is a register
+  only).
 
 ## Regenerating gen/
 
@@ -82,4 +109,4 @@ and the test `sh_regen`; `ninja sh-regen` rewrites `gen/opcodes.lisp`.
 
 `tests/isa/sh`: `sh_sem` (hand-worked values per model), `sh_enc` (every
 table encoding of every model, every 16-bit word, hand-checked words),
-`sh_prog` and `lower_sh` (a program evaluated and lowered to C).
+`sh_mmu` (level 3 and 4 memory), `sh_prog` and `lower_sh` (a program evaluated and lowered to C).

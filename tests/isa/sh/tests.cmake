@@ -5,6 +5,8 @@
 # against a fresh run of shgen.
 set(sh_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(sh_sem ${XSPE_CORE} ${XSPE_SH} ${sh_t}/run.lisp ${sh_t}/sem.lisp)
+# level 3 and 4 memory: P0-P4, the control registers, the UTLB, the store queues, the OC RAM
+xspe_eval_test(sh_mmu ${XSPE_CORE} ${XSPE_SH} ${sh_t}/run.lisp ${sh_t}/mmu.lisp)
 # every table encoding and every 16-bit word, per model
 xspe_eval_test(sh_enc ${XSPE_CORE} ${XSPE_SH} ${sh_t}/run.lisp ${sh_t}/enc.lisp)
 # a program assembled by sh-assemble, run by every model: evaluated and lowered to C
