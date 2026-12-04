@@ -21,7 +21,8 @@ function(xspe_vax_files var models)
         list(APPEND l ${d}/model/${m}.lisp)
     endforeach()
     list(APPEND l ${d}/state.lisp ${d}/mmu.lisp ${d}/defvax.lisp ${d}/gen/opcodes.lisp ${d}/spec.lisp
-        ${d}/exc.lisp ${d}/exec.lisp)
+        ${d}/exc.lisp ${d}/alu.lisp ${d}/flow.lisp ${d}/bits.lisp ${d}/queue.lisp
+        ${d}/sys.lisp ${d}/exec.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_vax_files(xspe_vax_l "${XSPE_VAX_MODELS}")

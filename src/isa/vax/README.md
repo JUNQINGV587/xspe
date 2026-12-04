@@ -27,6 +27,11 @@ Each file marks its facts so.
 | `mmu.lisp` | P0, P1 and S0 page tables, 512-byte pages, protection codes, ACV and TNV faults, the accesses of a body |
 | `defvax.lisp`, `gen/opcodes.lisp` | the opcodes (generated from binutils by `tools/vaxgen`), `defvax`: the operands evaluated in order, the subset of the model |
 | `spec.lisp` | the operand specifiers: every addressing mode as one decoder driven by the access and data type |
+| `alu.lisp` | moves, integer arithmetic and logic, conversions, shifts, EMUL/EDIV, INDEX |
+| `flow.lisp` | branches, JMP/JSB/BSB/RSB, ACB/AOB/SOB, CASE, CALLG/CALLS/RET and the entry mask, PUSHR/POPR |
+| `bits.lisp` | the variable-length bit fields and the branches on a bit |
+| `queue.lisp` | INSQUE/REMQUE and the self-relative interlocked queues |
+| `sys.lisp` | HALT BPT NOP XFC, CHMx and REI, MTPR/MFPR, PROBE, LDPCTX/SVPCTX, MOVPSL, BISPSW/BICPSW |
 | `exc.lisp` | exception and interrupt delivery through the SCB, change mode, the emulation frame |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-vax-cpu`) |
 
