@@ -19,10 +19,15 @@
 ;;;;       reserved instruction fault, whose handler marks #x10 and goes on
 ;;;;       after the H part
 ;;;;   R7  the integer overflow trap's type code (1), PSL<IV> set by BISPSW
-;;;;   R8  memory management on (S0 and P0 tables, identity): a read of a
-;;;;       page whose PTE is invalid takes TNV, the handler validates it
-;;;;       and REI runs the read again: the value read (#xCAFE)
-;;;;   R9  the TNV fault parameter (0: a read)
+;;;;   R8  memory management on (S0 and P0 tables, identity): MOVC3 of 8
+;;;;       bytes from the end of a valid page into one whose PTE is
+;;;;       invalid takes TNV, the handler validates it and REI runs the
+;;;;       MOVC3 again: the second longword moved (#xCAFE)
+;;;;   R9  the TNV fault parameter (0: a read), plus #x100 when the
+;;;;       stacked PSL has FPD set (an LLE build: the MOVC3 had moved the
+;;;;       first 4 bytes and goes on from R0-R5; an HLE build runs it whole
+;;;;       after translating both pages, so no FPD), plus the first
+;;;;       longword moved (#x12345678)
 ;;;;   R10 a software interrupt at IPL 3 requested by MTPR to SIRR, taken
 ;;;;       when MTPR lowers IPL: the handler's mark (#x33)
 ;;;;   R11 a CHMK from user mode: its code (9)
@@ -84,7 +89,9 @@
       (mtpr (imm #x8000) 12) (mtpr 128 13)           ; SBR SLR
       (mtpr (imm #x80009000) 8) (mtpr 128 9)         ; P0BR P0LR
       (mtpr 1 56)                                    ; MAPEN
-      (movl (abs #x8000C800) (pcrel v8))
+      (movl (imm #x12345678) (abs #xC7FC))          ; the last longword of page 99
+      (movc3 8 (abs #x8000C7FC) (pcrel mv))          ; across into page 100
+      (movl (pcrel mv2) (pcrel v8)) (addl2 (pcrel mv) (pcrel v9))
       (mtpr 0 56)
       ;; R10: a software interrupt
       (mtpr 3 20) (mtpr 0 18) (nop)
@@ -96,6 +103,8 @@
       ;; the handlers (aligned for their vectors)
       (align 4) h-ovf (movl (inc 14) (pcrel v7)) (clrl (r 10)) (rei)
       (align 4) h-tnv (movl (inc 14) (pcrel v9)) (addl2 4 (r 14))
+      (pushl (r 0)) (extzv 27 1 (disp 8 14) (r 0)) (ashl 8 (r 0) (r 0)) (bisl2 (r 0) (pcrel v9))
+      (movl (inc 14) (r 0))
       (bisl2 (imm #x80000000) (abs #x8190)) (rei)
       (align 4) h-bpt
       (movl (pcrel v0) (r 0)) (movl (pcrel v1) (r 1)) (movl (pcrel v2) (r 2))
@@ -110,13 +119,13 @@
       (align 4)
       v0 (long 0) v1 (long 0) v2 (long 0) v3 (long 0) v4 (long 0) v5 (long 0) v6 (long 0)
       v7 (long 0) v8 (long 0) v9 (long 0) v10 (long 0) v11 (long 0) v12 (long 0) v13 (long 0)
-      emu (long 0) hx (long 0 0 0 0) hy (long 0 0 0 0)
+      emu (long 0) hx (long 0 0 0 0) hy (long 0 0 0 0) mv (long 0) mv2 (long 0)
       s1 (byte 118 97 120 33) buf (long 0)
       pk1 (byte #x12 #x3C) pk2 (byte #x45 #x6C))
     +org+)
    'vector))
-(defconstant +prog-bytes+ 860)
-(declaim (type (simple-array (unsigned-byte 8) (860)) *prog*))
+(defconstant +prog-bytes+ 920)
+(declaim (type (simple-array (unsigned-byte 8) (920)) *prog*))
 
 (defun show-reg (name v)
   (declare (type (unsigned-byte 32) v))
