@@ -31,9 +31,8 @@ prover) compares their rules, and the primitive means the same everywhere.
   round to binary32's or binary64's precision and exponent range (the
   680x0's rounding precision; Motorola's M68040 FPSP denormalizes at those
   thresholds). `:ext68k/sgl` rounds to single precision in the extended
-  exponent range (FSGLMUL, FSGLDIV); `:ext68k/p53` and `:ext68k/p56` to 53
-  and 56 bits there (formats whose values the extended format holds
-  exactly). The VAX computes its formats with the DEC kit instead (below,
+  exponent range (FSGLMUL, FSGLDIV); `:ext68k/p53` to 53 bits there (a
+  format whose values the extended format holds exactly). The VAX computes its formats with the DEC kit instead (below,
   "DEC's formats"). The Alpha's VAX G and D arithmetic also
   computes in `:ext68k/p53`, and its F arithmetic in `:ext68k/sgl`
   (`src/isa/alpha/vax.lisp`). `ffma` has no extended form: its exact product needs 2p
