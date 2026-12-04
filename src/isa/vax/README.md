@@ -32,6 +32,8 @@ Each file marks its facts so.
 | `bits.lisp` | the variable-length bit fields and the branches on a bit |
 | `queue.lisp` | INSQUE/REMQUE and the self-relative interlocked queues |
 | `sys.lisp` | HALT BPT NOP XFC, CHMx and REI, MTPR/MFPR, PROBE, LDPCTX/SVPCTX, MOVPSL, BISPSW/BICPSW |
+| `string.lisp` | the character string instructions and CRC, each page translated before a byte moves |
+| `decimal.lisp` | the packed decimal arithmetic, moves, comparisons, conversions with longwords, ASHP |
 | `exc.lisp` | exception and interrupt delivery through the SCB, change mode, the emulation frame |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-vax-cpu`) |
 
