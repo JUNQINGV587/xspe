@@ -17,7 +17,8 @@
 ;;;; 0Dh start and stop channels, captures and alarms, 0Eh-10h a channel's
 ;;;; setup (wave, square, noise), 11h a capture's, 12h an alarm's, 14h-19h
 ;;;; the channels' volume and pan, the surround, the master volume and pan,
-;;;; the mixer's outputs, 1Dh the shared block. An alarm due is answered over
+;;;; the mixer's outputs, 1Ah-1Bh the channels the game locks, 1Dh the shared
+;;;; block. An alarm due is answered over
 ;;;; the FIFO (7 | (number | parameter << 8) << 6) and set again by its
 ;;;; repeat, in units of 64 bus cycles. Each tick: the channels set up on the
 ;;;; hardware, the lists run, the sequences ticked, the channels' envelopes,
@@ -174,6 +175,16 @@
                    (spu-write 8 (chan-reg i 2) (if (>= *master-pan* 0) (u8! *master-pan*) (aref *chan-pan* i)))))
            (#x19 (spu-write 8 #x04000501 (logior (logand (spu-read 8 #x04000501) #x80) (logand a0 3) (ash (logand a1 3) 2)
                                                  (ash (logand a2 1) 4) (ash (logand a3 1) 5))))
+           ;; 1Ah and 1Bh: the channels of mask A0 locked for the game's own use, and unlocked (the SDK's
+           ;; SND_LockChannel and SND_UnlockChannel *(unverified)*: neither melonDS nor [SCARLETNX-NDS]
+           ;; describes them; the three games tried lock 0Ah, the channels 1 and 3 the captures use): a
+           ;; sequence's note on a channel locked ends, and the sequences take no locked channel
+           (#x1A (setq *snd-locked* (logand (logior *snd-locked* a0) #xFFFF))
+                 (dotimes (i 16)
+                   (when (and (logbitp i a0) (logbitp 0 (aref *c-flags* i)))
+                     (stop-channel i 0)
+                     (channel-gone i))))
+           (#x1B (setq *snd-locked* (logand *snd-locked* (lognot a0))))
            (#x1D (setq *snd-shared* a0))
            (t (snd-say-unknown cmd)))))
   nil)
@@ -193,6 +204,9 @@
                             (1 (setq cmd (early-command cmd)))
                             (2 (when (>= cmd 2) (setq cmd (+ cmd 3))))
                             (t nil))
+                          (say 2 "arm7 sound: command " (hex cmd 2) " " (hex (snd-rd32 (+ list 8)) 8) " "
+                               (hex (snd-rd32 (+ list 12)) 8) " " (hex (snd-rd32 (+ list 16)) 8) " "
+                               (hex (snd-rd32 (+ list 20)) 8))
                           (snd-command cmd (snd-rd32 (+ list 8)) (snd-rd32 (+ list 12)) (snd-rd32 (+ list 16))
                                        (snd-rd32 (+ list 20)))
                           (setq list next n (+ n 1))))
@@ -242,6 +256,7 @@
 
 (defun sound-reset ()
   (snd-state-reset)
+  (setq *snd-locked* 0)
   (setq *snd-queued* 0 *snd-lists* 0 *snd-commands* 0 *snd-unknown* 0)
   (dotimes (i 8)
     (setf (aref *alarm-due* i) +ev-never+ (aref *alarm-delay* i) 0 (aref *alarm-repeat* i) 0 (aref *alarm-param* i) 0

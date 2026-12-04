@@ -378,10 +378,14 @@
 
 (defun voldiv-shift (d) (declare (type u32 d)) (case d (0 0) (1 1) (2 2) (t 4)))
 
+;; the channels the game took for itself (command 1Ah): the sequences do not take them
+(declaim (type u32 *snd-locked*))
+(defparameter *snd-locked* 0)
+
 (defun allocate-channel (mask prio tr)
   "the channel of MASK a note of priority PRIO takes for track TR -> its index, or -1"
   (declare (type u32 mask prio tr))
-  (let ((m (logand mask #xFFF5)) (ret -1))
+  (let ((m (logand mask #xFFF5 (lognot *snd-locked*))) (ret -1))
     (declare (type u32 m) (type s32 ret))
     (dotimes (i 16)
       (let ((id (chan-order i)))
