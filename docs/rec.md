@@ -285,13 +285,19 @@ imm32), cdecl calls and 7 registers.
 |---|---|
 | the pair: a register as two 32-bit halves, `(:reg g)` the low half and `(:reg (+ 32 g))` the high half | `src/isel/mipsi386.lisp`, "The VR4300: 64-bit registers in two halves" (`vr4300-split`) |
 | the fact "high = sign of low", proved per plan; then the high half is `SAR 31` of the new low half, a `(:gpr-then n)` write after the other commits | `vr4300-sext-p`, `gen.lisp` |
-| EBP the state; EBX ESI EDI three hot registers; EAX ECX EDX temporaries; no membase | `src/rec/mipsi386m.lisp` |
-| blocks of straight code at KSEG0/KSEG1 RDRAM addresses; an instruction that writes the pc, Status or the TLB, or that can raise, is outside a block | `src/rec/mipsi386.lisp`, `vr4300-outside-p` |
-| the run loop: a block when it fits in the budget (next event, Count = Compare, the limits), else one step | `cpu-steps`, `src/sys/n64/loop.lisp` |
+| EBP the state; ESI EDI two hot registers; EAX ECX EDX EBX four temporaries (a 64-bit compare holds four values; SETcc writes only these four); no membase | `src/rec/mipsi386m.lisp` |
+| the block table: 2^16 slots (1.3 MiB) on IA-32, for a 16 MiB i486; 2^20 on x86-64 | the register map's `:slot-bits`, `src/rec/block.lisp` |
+| blocks at aligned KSEG0/KSEG1 RDRAM addresses; COP0 moves, TLB, CACHE and register jumps are outside a block; an instruction that leaves the straight path (an exception, a jump, an interrupt, code written) leaves the block | `src/rec/mipsi386.lisp`, `vr4300-outside-p`, `rec-step` |
+| branches and their delay slots in a block: the condition from the branch's symexec (16 of 16 proved), the next pc selected without a jump (NEG, AND, ADD); a likely branch not taken leaves before its slot | `vr4300-branch-info` (isel), `rec-emit-branch` |
+| loads from RDRAM in a block: the address and a guard (the base sign-extended) as plans; then the test that the address is KSEG0/KSEG1 RDRAM and aligned, a load from guest memory and BSWAP; any other access through the interpreter (7 of 7 loads proved) | `vr4300-load-info` (isel), `rec-emit-load`, `host-mem-base` |
+| a device access (not RDRAM) leaves the block before the instruction; the loop steps it | `rec-io-p`, `*rec-unrun*` |
+| the run loop: blocks one after another while they fit in the budget (next event, Count = Compare, the limits), else one step | `cpu-steps`, `rec-run-blocks`, `src/sys/n64/loop.lisp` |
 | code written in RDRAM (CPU, PI, SP DMA) drops the blocks that can hold it, per 256-byte line | `src/sys/n64/rdram.lisp`, `rec-code-check` |
 
 **The self-loop.** `J .` or `B .` with a NOP in its delay slot does
-nothing until an interrupt. The run loop runs an even number of its
+nothing until an interrupt. A conditional branch to itself (a register
+poll) is stepped once with its slot; when it is taken, the rest of the
+budget runs at once in the same way. The run loop runs an even number of its
 instructions at once: the budget, so Count, the events and the
 instruction count are those of stepping. This is a named recognition of
 an instruction pair (as [OPTN64] docs/cpu.md, "Function units": an idle
@@ -301,57 +307,67 @@ exit). It is not a peephole: the result is the same state as stepping.
 between its instructions. An MMIO load in a block sees the devices as
 they were at the start of the block. Both are also true of [OPTN64].
 
-**Coverage.** The isel covers and proves 18 of 27 integer instructions
-(`isel_vr4300i386`): ADDU ADDIU SUBU AND OR XOR NOR ANDI ORI XORI LUI
-SLL SRL SLT SLTU SLTIU DSLL32 DSRA32. Of these, the emitters take 11:
-the plans of the others need more than 3 temporaries (the count is
-conservative). Not covered: SRA SLTI DADDU DADDIU DSUBU DSLL DSRL DSRA
-DSRL32. Trapping instructions (ADD, ADDI, SUB, DADD) do not split.
+**Coverage.** The isel covers and proves 19 of 28 integer instructions
+(`isel_vr4300i386`): ADDU ADDIU SUB SUBU AND OR XOR NOR ANDI ORI XORI
+LUI SLL SRL SLT SLTU SLTIU DSLL32 DSRA32. The emitters take 18 (not SUB:
+its overflow trap is the interpreter's). Not covered: SRA SLTI DADDU
+DADDIU DSUBU DSLL DSRL DSRA DSRL32 (they need ADC/SBB and SHRD/SHLD
+tiles on IA-32). Also proved: the 16 branch conditions and 7 loads (LB
+LBU LH LHU LW LD LWU). Stores (SB SH SW SD) are in blocks, but call the
+interpreter.
 
-**Tests.** `rec_vr4300_i486`: 40 random programs of 48 instructions,
-each run whole and then with small budgets, as i486 code
-(`-m32 -march=i486`): 80 of 80 end in the interpreter's state. Paper
-Mario, 300 frames, `--deterministic`: the same frame hashes and the same
-instruction count as the interpreter build.
+**Tests.** `rec_vr4300_i486`: 40 random programs of 48 instructions
+with forward branches, each run whole and then with small budgets, as
+i486 code (`-m32 -march=i486`), and a jump to an unaligned address: 81
+of 81 end in the interpreter's state. Paper Mario, Mario Party, Ocarina
+of Time and Smash Bros., 300 frames, `--deterministic`: the same frame
+hashes as the interpreter build. n64-systemtest (and its -extended and
+-hacktarux builds), 1500 frames: the same output and frame hashes as
+the interpreter build.
 
-**Speed.** FreeBSD/32 build on the server's CPU, `--no-gpu
---deterministic --no-audio`, 600 frames. [OPTN64] is its FreeBSD/32
-build (`~/.cache/optn64-b`), the same frames.
+**Speed.** FreeBSD/32 builds on the server's CPU, both measured the same
+way: 600 frames, no window, real time of the whole run (boot included).
+xspe: `kit --no-gpu --deterministic --no-audio --frames 600`; a frame is
+a VI field (`*frames*`, `src/sys/n64/vi.lisp`). [OPTN64] (master
+75bdb30): its debug shim (`--headless --frames 600`, no pacing) with its
+release HLE core, built in `~/.cache/optn64-b`; a frame is one image the
+core sends at each VI field (`vi_present`, `core/hle/rcp.s`); frame
+skipping is off (`SKIP` 0). The server had other work (load 5): the
+times vary by about 4 %.
 
 | Game | xspe rec, ms/frame | [OPTN64], ms/frame | guest instructions in blocks / native / stepped (M) | self-loop (M) |
 |---|---|---|---|---|
-| Paper Mario | 13.7 | 2.6 | 27.3 / 7.9 / 56.8 | 1042 |
-| Mario Party | 3.7 | 2.3 | 30.4 / 10.3 / 25.5 | 1071 |
-| Ocarina of Time | 45.6 | 4.35 | 58.4 / 30.0 / 88.3 | 980 |
-| Smash Bros. | 60.7 | 6.3 | 59.4 / 27.9 / 76.9 | 804 |
+| Paper Mario | 6.2 | 3.2 | 46.8 / 26.1 / 2.7 | 1077 |
+| Mario Party | 1.35 | 2.2 | 51.0 / 28.6 / 4.9 | 1071 |
+| Ocarina of Time | 31 | 4.1 | 139.8 / 87.6 / 7.2 | 980 |
+| Smash Bros. | 58 | 6.1 | 128.6 / 81.0 / 8.0 | 804 |
 
-xspe does not beat [OPTN64]. The reasons, from `pmcstat -P instructions`
-(300 frames):
+Before the branches, loads and batched blocks were in (the same
+measure): Paper Mario 13.7, Mario Party 3.7, Ocarina of Time 45.6, Smash
+Bros. 60.7 ms/frame. xspe is faster than [OPTN64] in Mario Party only.
+The reasons, from `pmcstat -P instructions` (Ocarina of Time):
 
-1. The RDP. xspe's HLE build runs the RSP's microcode (LLE, 212 M RSP
-   instructions in Smash) and rasterizes each pixel (`rdp::shade-pixel`,
-   `walk-edges`): 45 % (PM) to 61 % (Smash) of the host instructions.
-   [OPTN64] runs the display lists in HLE (`core/hle/gfx.s`). This is
-   not the CPU's recompiler.
-2. The stepped instructions. A block ends before each branch, and the
-   loop steps the branch and its delay slot in the interpreter: 2 to 3
-   stepped for each block instruction. `vr4300-step` and the loop
-   (`n64-run`) are 48 % (PM) of the host instructions.
-3. Loads and stores call the interpreter (no host map yet).
+1. The RDP. xspe's HLE build runs the RSP's microcode (LLE) and
+   rasterizes each pixel (`rdp::shade-pixel`, `walk-edges`): about 55 %
+   of the host instructions. [OPTN64] runs the display lists in HLE
+   (`core/hle/gfx.s`). This is not the CPU's recompiler.
+2. The interpreter calls in blocks: stores, 64-bit arithmetic, shifts by
+   a register, the multiplier, COP1. With the stepped instructions they
+   are about 14 % of the host instructions.
 
 **Comparison with [OPTN64].** The techniques of [OPTN64] docs/cpu.md,
 and how xspe describes them:
 
 | Technique | [OPTN64] | xspe |
 |---|---|---|
-| guest r29/r30 in ESP/EBP | fixed by hand | the regmap's aliases; the choice is free (EBX ESI EDI now) |
+| guest r29/r30 in ESP/EBP | fixed by hand | the regmap's aliases; the choice is free (ESI EDI now) |
 | lazy high words: a tag word, `cmove` at each 64-bit use | hand-written invariant; inexact for a 32-bit use of a 64-bit value | the fact "high = sign of low" proved per plan by SAT; exact always |
 | per-instruction templates (copy-and-patch) | `tools/mips.spec`, 27 variants per template | plans searched from the semantics and the i486 cost model; one emitter per instruction |
 | `alt` templates (`rs = rt`, `rt = 0`) | by hand | static fields in the plan search (`static-p`, `const-range`) |
 | fused `lui` + `addiu` / `ori` | `try_fuse` | not yet; a block-level plan of two instructions is describable (the pair's semantics composed) |
 | fused prologue / epilogue as PUSH / POP | `try_fuse` | not describable now: PUSH moves ESP, which is a guest register only in [OPTN64]'s map |
-| absolute loads at constant KSEG0 addresses | identity map at host 80000000h | not describable: xspe does not own the host's address space (a fixed host address is a host fact, not a machine fact); the host map (G4) gives `[table[va >> 12] + va]` |
-| function units, block chaining, `jr $ra` lookup inline | yes | not yet: blocks end at branches |
+| absolute loads at constant KSEG0 addresses | identity map at host 80000000h | not describable: xspe does not own the host's address space (a fixed host address is a host fact, not a machine fact); a load from RDRAM adds guest memory's host address (`host-mem-base`) as the displacement, after a range test |
+| function units, block chaining, `jr $ra` lookup inline | yes | branches inside blocks; the run loop runs blocks one after another (no direct jumps between blocks yet) |
 | idle `beq $0,$0,.` | ends the slice | the self-loop recognition, named |
 | code tracking per 256-byte line | yes (`line_code`) | yes (`*code-lines*`) |
 | overflow traps, address errors | not modelled | modelled: those instructions stay in the interpreter |
