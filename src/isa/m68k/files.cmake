@@ -23,7 +23,7 @@ function(xspe_m68k_files var models)
     endforeach()
     list(APPEND l ${d}/state.lisp ${d}/defm68k.lisp ${d}/gen/opcodes.lisp ${d}/ea.lisp
         ${d}/mmu.lisp ${d}/alu.lisp ${d}/move.lisp ${d}/shift.lisp ${d}/bits.lisp ${d}/bcd.lisp
-        ${d}/flow.lisp ${d}/sys.lisp ${d}/exc.lisp ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp ${d}/cost.lisp)
+        ${d}/flow.lisp ${d}/sys.lisp ${d}/fpu.lisp ${d}/exc.lisp ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp ${d}/cost.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_m68k_files(xspe_m68k_l "${XSPE_M68K_MODELS}")

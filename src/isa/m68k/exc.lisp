@@ -81,7 +81,7 @@
 (defmacro post-insn-p (c)
   `(let ((c ,c))
      (or (= c +exc-zero-divide+) (= c +exc-chk+) (= c +exc-trapv+) (= c +exc-trace+)
-         (= c +exc-trap+) (and (>= c 48) (<= c 54)))))
+         (= c +exc-trap+) (and (>= c 48) (<= c 54)) (= c +exc-fp-unimp+))))
 
 ;; does code C use the address-carrying format 2 (the 68020 and later)?
 (defmacro format2-p (c)
@@ -196,7 +196,10 @@
                   ;; format 4: the EA (not computed: 0) and the instruction's PC
                   (with-frame (sp 16) (frame-head sp oldsr pc 4 vec) (fw32 sp 8 0) (fw32 sp 12 (m68k-pc cpu))))
                  ((format2-p code)
-                  (with-frame (sp 12) (frame-head sp oldsr pc 2 vec) (fw32 sp 8 (m68k-pc cpu))))
+                  ;; the instruction's address; an unimplemented FP instruction's
+                  ;; <ea> ([IFPSP060] fpsp.S, fpu.lisp)
+                  (with-frame (sp 12) (frame-head sp oldsr pc 2 vec)
+                    (fw32 sp 8 (if (= code +exc-fp-unimp+) (m68k-faddr cpu) (m68k-pc cpu)))))
                  (t (with-frame (sp 8) (frame-head sp oldsr pc 0 vec)))))))
     (exit-if-raised)
     (vector-jump vec)

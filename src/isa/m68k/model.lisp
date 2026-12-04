@@ -11,7 +11,7 @@
 ;;;; (gen/opcodes.lisp) has it, its body resolved for that model:
 ;;;;
 ;;;;   (defmodel m68030 :family m68k :level 2 :addr-bits 32 :frames :m68020
-;;;;     :fpu :6888x :mmu :68030 :features (:vbr :msp :t0 ...))
+;;;;     :fpu :68882 :mmu :68030 :features (:vbr :msp :t0 ...))
 ;;;;   (defisa m68030 :width 32 :endian :big :state m68k)
 ;;;;
 ;;;; What differs between the models is a property or a feature, read in a
@@ -26,7 +26,8 @@
 ;;;;   :frames     the stack frames of exceptions: :m68000 :m68010 :m68020
 ;;;;               (68020 and 68030) :m68040 :m68060 :cpu32 :scc68070 (exc.lisp)
 ;;;;   :sr-mask    the status register bits the model implements
-;;;;   :fpu        nil (none), :6888x (a 68881/68882 coprocessor at ID 1), :m68040
+;;;;   :fpu        nil (none), :68881 or :68882 (a coprocessor at ID 1; they differ in
+;;;;               their FSAVE frames), :m68040
 ;;;;               or :m68060 (the built-in subsets, fpu.lisp)
 ;;;;   :mmu        nil (none), :68851 (with a 68020), :68030, :68040, :68060 (mmu.lisp)
 ;;;;   :cacr-mask  the CACR bits the model implements

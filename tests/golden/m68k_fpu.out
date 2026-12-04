@@ -1,0 +1,484 @@
+m68020   fadd 1+2                             4000C000000000000000
+m68020   fadd fpsr                            00000000
+m68020   fadd fpiar                           00001000
+m68020   fadd pc                              00001004
+m68020   fdiv 1/3                             3FFDAAAAAAAAAAAAAAAB
+m68020   fdiv 1/3 fpsr INEX2 INEX             00000208
+m68020   fdiv 1/3 rz                          3FFDAAAAAAAAAAAAAAAA
+m68020   fdiv 1/3 single                      3FFDAAAAAB0000000000
+m68020   fdiv 1/3 double                      3FFDAAAAAAAAAAAAA800
+m68020   fsqrt 2                              3FFFB504F333F9DE6484
+m68020   fsqrt fpsr                           00000208
+m68020   fmove.l -5                           C001A000000000000000
+m68020   fmove.l -5 fpsr N                    08000000
+m68020   fmove.l (a0) 7                       4001E000000000000000
+m68020   fmove.s 1/3                          3FFDAAAAAB0000000000
+m68020   fmove.s fpsr                         00000000
+m68020   fabs -1                              3FFF8000000000000000
+m68020   fabs fpsr                            00000000
+m68020   fneg 1                               BFFF8000000000000000
+m68020   fneg fpsr N                          08000000
+m68020   ftst +0: Z                           04000000
+m68020   ftst -inf: N I                       0A000000
+m68020   fcmp 1,2: N                          08000000
+m68020   fcmp keeps fp0                       3FFF8000000000000000
+m68020   fcmp 2,2: Z                          04000000
+m68020   fcmp snan: NAN SNAN IOP              01004080
+m68020   fadd nan,snan: dest's                7FFFC000000000000123
+m68020   fadd nan,snan: fpsr                  01004080
+m68020   inf-inf: default NaN                 7FFFFFFFFFFFFFFFFFFF
+m68020   inf-inf: NAN OPERR IOP               01002080
+m68020   1/0                                  7FFF0000000000000000
+m68020   1/0 fpsr I DZ                        02000410
+m68020   fsgldiv 1/3                          3FFDAAAAAB0000000000
+m68020   fsgldiv fpsr                         00000208
+m68020   fsgldiv 2^-16000/3                   17DAAAAAB0000000000
+m68020   fsglmul trunc                        3FFF8000000000000000
+m68020   fdiv INEX2 enabled: refused          00000003
+m68020   fdiv INEX2 enabled: refusal          0000000B
+m68020   fmove.l 2.5                          00000002
+m68020   fmove.l 2.5 fpsr                     00000208
+m68020   fmove.l fpiar                        00001000
+m68020   fmove.d hi                           3FD55555
+m68020   fmove.d lo                           55555555
+m68020   fmove.d fpsr                         00000208
+m68020   fmove.x se                           C0010000
+m68020   fmove.x hi                           A0000000
+m68020   fmove.x lo                           00000001
+m68020   fmove.p: refused                     00000003
+m68020   fmove.p: refusal                     00000007
+m68030   fadd 1+2                             4000C000000000000000
+m68030   fadd fpsr                            00000000
+m68030   fadd fpiar                           00001000
+m68030   fadd pc                              00001004
+m68030   fdiv 1/3                             3FFDAAAAAAAAAAAAAAAB
+m68030   fdiv 1/3 fpsr INEX2 INEX             00000208
+m68030   fdiv 1/3 rz                          3FFDAAAAAAAAAAAAAAAA
+m68030   fdiv 1/3 single                      3FFDAAAAAB0000000000
+m68030   fdiv 1/3 double                      3FFDAAAAAAAAAAAAA800
+m68030   fsqrt 2                              3FFFB504F333F9DE6484
+m68030   fsqrt fpsr                           00000208
+m68030   fmove.l -5                           C001A000000000000000
+m68030   fmove.l -5 fpsr N                    08000000
+m68030   fmove.l (a0) 7                       4001E000000000000000
+m68030   fmove.s 1/3                          3FFDAAAAAB0000000000
+m68030   fmove.s fpsr                         00000000
+m68030   fabs -1                              3FFF8000000000000000
+m68030   fabs fpsr                            00000000
+m68030   fneg 1                               BFFF8000000000000000
+m68030   fneg fpsr N                          08000000
+m68030   ftst +0: Z                           04000000
+m68030   ftst -inf: N I                       0A000000
+m68030   fcmp 1,2: N                          08000000
+m68030   fcmp keeps fp0                       3FFF8000000000000000
+m68030   fcmp 2,2: Z                          04000000
+m68030   fcmp snan: NAN SNAN IOP              01004080
+m68030   fadd nan,snan: dest's                7FFFC000000000000123
+m68030   fadd nan,snan: fpsr                  01004080
+m68030   inf-inf: default NaN                 7FFFFFFFFFFFFFFFFFFF
+m68030   inf-inf: NAN OPERR IOP               01002080
+m68030   1/0                                  7FFF0000000000000000
+m68030   1/0 fpsr I DZ                        02000410
+m68030   fsgldiv 1/3                          3FFDAAAAAB0000000000
+m68030   fsgldiv fpsr                         00000208
+m68030   fsgldiv 2^-16000/3                   17DAAAAAB0000000000
+m68030   fsglmul trunc                        3FFF8000000000000000
+m68030   fdiv INEX2 enabled: refused          00000003
+m68030   fdiv INEX2 enabled: refusal          0000000B
+m68030   fmove.l 2.5                          00000002
+m68030   fmove.l 2.5 fpsr                     00000208
+m68030   fmove.l fpiar                        00001000
+m68030   fmove.d hi                           3FD55555
+m68030   fmove.d lo                           55555555
+m68030   fmove.d fpsr                         00000208
+m68030   fmove.x se                           C0010000
+m68030   fmove.x hi                           A0000000
+m68030   fmove.x lo                           00000001
+m68030   fmove.p: refused                     00000003
+m68030   fmove.p: refusal                     00000007
+m68040   fadd 1+2                             4000C000000000000000
+m68040   fadd fpsr                            00000000
+m68040   fadd fpiar                           00001000
+m68040   fadd pc                              00001004
+m68040   fdiv 1/3                             3FFDAAAAAAAAAAAAAAAB
+m68040   fdiv 1/3 fpsr INEX2 INEX             00000208
+m68040   fdiv 1/3 rz                          3FFDAAAAAAAAAAAAAAAA
+m68040   fdiv 1/3 single                      3FFDAAAAAB0000000000
+m68040   fdiv 1/3 double                      3FFDAAAAAAAAAAAAA800
+m68040   fsqrt 2                              3FFFB504F333F9DE6484
+m68040   fsqrt fpsr                           00000208
+m68040   fmove.l -5                           C001A000000000000000
+m68040   fmove.l -5 fpsr N                    08000000
+m68040   fmove.l (a0) 7                       4001E000000000000000
+m68040   fmove.s 1/3                          3FFDAAAAAB0000000000
+m68040   fmove.s fpsr                         00000000
+m68040   fabs -1                              3FFF8000000000000000
+m68040   fabs fpsr                            00000000
+m68040   fneg 1                               BFFF8000000000000000
+m68040   fneg fpsr N                          08000000
+m68040   ftst +0: Z                           04000000
+m68040   ftst -inf: N I                       0A000000
+m68040   fcmp 1,2: N                          08000000
+m68040   fcmp keeps fp0                       3FFF8000000000000000
+m68040   fcmp 2,2: Z                          04000000
+m68040   fcmp snan: NAN SNAN IOP              01004080
+m68040   fadd nan,snan: dest's                7FFFC000000000000123
+m68040   fadd nan,snan: fpsr                  01004080
+m68040   inf-inf: default NaN                 7FFFFFFFFFFFFFFFFFFF
+m68040   inf-inf: NAN OPERR IOP               01002080
+m68040   1/0                                  7FFF0000000000000000
+m68040   1/0 fpsr I DZ                        02000410
+m68040   fsgldiv 1/3                          3FFDAAAAAB0000000000
+m68040   fsgldiv fpsr                         00000208
+m68040   fsgldiv 2^-16000/3                   17DAAAAAB0000000000
+m68040   fsglmul trunc                        3FFF8000000000000000
+m68040   fdiv INEX2 enabled: refused          00000003
+m68040   fdiv INEX2 enabled: refusal          0000000B
+m68040   fmove.l 2.5                          00000002
+m68040   fmove.l 2.5 fpsr                     00000208
+m68040   fmove.l fpiar                        00001000
+m68040   fmove.d hi                           3FD55555
+m68040   fmove.d lo                           55555555
+m68040   fmove.d fpsr                         00000208
+m68040   fmove.x se                           C0010000
+m68040   fmove.x hi                           A0000000
+m68040   fmove.x lo                           00000001
+m68040   fmove.p: refused                     00000003
+m68040   fmove.p: refusal                     00000007
+m68060   fadd 1+2                             4000C000000000000000
+m68060   fadd fpsr                            00000000
+m68060   fadd fpiar                           00001000
+m68060   fadd pc                              00001004
+m68060   fdiv 1/3                             3FFDAAAAAAAAAAAAAAAB
+m68060   fdiv 1/3 fpsr INEX2 INEX             00000208
+m68060   fdiv 1/3 rz                          3FFDAAAAAAAAAAAAAAAA
+m68060   fdiv 1/3 single                      3FFDAAAAAB0000000000
+m68060   fdiv 1/3 double                      3FFDAAAAAAAAAAAAA800
+m68060   fsqrt 2                              3FFFB504F333F9DE6484
+m68060   fsqrt fpsr                           00000208
+m68060   fmove.l -5                           C001A000000000000000
+m68060   fmove.l -5 fpsr N                    08000000
+m68060   fmove.l (a0) 7                       4001E000000000000000
+m68060   fmove.s 1/3                          3FFDAAAAAB0000000000
+m68060   fmove.s fpsr                         00000000
+m68060   fabs -1                              3FFF8000000000000000
+m68060   fabs fpsr                            00000000
+m68060   fneg 1                               BFFF8000000000000000
+m68060   fneg fpsr N                          08000000
+m68060   ftst +0: Z                           04000000
+m68060   ftst -inf: N I                       0A000000
+m68060   fcmp 1,2: N                          08000000
+m68060   fcmp keeps fp0                       3FFF8000000000000000
+m68060   fcmp 2,2: Z                          04000000
+m68060   fcmp snan: NAN SNAN IOP              01004080
+m68060   fadd nan,snan: dest's                7FFFC000000000000123
+m68060   fadd nan,snan: fpsr                  01004080
+m68060   inf-inf: default NaN                 7FFFFFFFFFFFFFFFFFFF
+m68060   inf-inf: NAN OPERR IOP               01002080
+m68060   1/0                                  7FFF0000000000000000
+m68060   1/0 fpsr I DZ                        02000410
+m68060   fsgldiv 1/3                          3FFDAAAAAB0000000000
+m68060   fsgldiv fpsr                         00000208
+m68060   fsgldiv 2^-16000/3                   17DAAAAAB0000000000
+m68060   fsglmul trunc                        3FFF8000000000000000
+m68060   fdiv INEX2 enabled: refused          00000003
+m68060   fdiv INEX2 enabled: refusal          0000000B
+m68060   fmove.l 2.5                          00000002
+m68060   fmove.l 2.5 fpsr                     00000208
+m68060   fmove.l fpiar                        00001000
+m68060   fmove.d hi                           3FD55555
+m68060   fmove.d lo                           55555555
+m68060   fmove.d fpsr                         00000208
+m68060   fmove.x se                           C0010000
+m68060   fmove.x hi                           A0000000
+m68060   fmove.x lo                           00000001
+m68060   fmove.p: refused                     00000003
+m68060   fmove.p: refusal                     00000007
+m68020   fmove.l 2^40                         7FFFFFFF
+m68020   fmove.l 2^40 OPERR IOP               00002080
+m68020   fmove.l -2^40                        80000000
+m68020   fmove.l nan: mantissa                C1234567
+m68020   fmove.l nan fpsr                     00002080
+m68020   fmove.w 40000                        12347FFF
+m68020   2^-16382/2                           8000000000000000
+m68020   2^-16382/2 fpsr                      00000000
+m68020   2^-16383/2                           4000000000000000
+m68020   2^-16383/2 fpsr UNFL                 00000800
+m68020   (2^-16383+)/2                        4000000000000000
+m68020   (2^-16383+)/2 fpsr                   00000A28
+m68020   fmod 10,3                            3FFF8000000000000000
+m68020   fmod 10,3 q 3                        00030000
+m68020   fmod 11,3                            40008000000000000000
+m68020   fmod 11,3 q 3                        00030000
+m68020   fmod -10,3                           BFFF8000000000000000
+m68020   fmod -10,3 N q -3                    08830000
+m68020   frem 11,3                            BFFF8000000000000000
+m68020   frem 11,3 N q 4                      08040000
+m68020   frem 2^100,3                         3FFF8000000000000000
+m68020   frem 2^100,3 q                       00550000
+m68020   fint 2.5                             40008000000000000000
+m68020   fint fpsr                            00000208
+m68020   fintrz -2.75                         C0008000000000000000
+m68020   fintrz fpsr                          08000208
+m68020   fgetexp 10                           4000C000000000000000
+m68020   fgetman 10                           3FFFA000000000000000
+m68020   fscale 1,3                           40028000000000000000
+m68020   fmovecr pi                           4000C90FDAA22168C235
+m68020   fmovecr pi fpsr                      00000208
+m68020   fmovecr pi rz                        4000C90FDAA22168C234
+m68020   fmovecr 1                            3FFF8000000000000000
+m68020   fmovecr 1 fpsr                       00000000
+m68020   fmovecr 10^128 double                41A893BA47C980E99000
+m68020   fmovecr #16: refused                 00000003
+m68020   fmovecr #16: refusal                 00000007
+m68020   fsin: refused                        00000003
+m68020   fsin: refusal                        00000007
+m68030   fmove.l 2^40                         7FFFFFFF
+m68030   fmove.l 2^40 OPERR IOP               00002080
+m68030   fmove.l -2^40                        80000000
+m68030   fmove.l nan: mantissa                C1234567
+m68030   fmove.l nan fpsr                     00002080
+m68030   fmove.w 40000                        12347FFF
+m68030   2^-16382/2                           8000000000000000
+m68030   2^-16382/2 fpsr                      00000000
+m68030   2^-16383/2                           4000000000000000
+m68030   2^-16383/2 fpsr UNFL                 00000800
+m68030   (2^-16383+)/2                        4000000000000000
+m68030   (2^-16383+)/2 fpsr                   00000A28
+m68030   fmod 10,3                            3FFF8000000000000000
+m68030   fmod 10,3 q 3                        00030000
+m68030   fmod 11,3                            40008000000000000000
+m68030   fmod 11,3 q 3                        00030000
+m68030   fmod -10,3                           BFFF8000000000000000
+m68030   fmod -10,3 N q -3                    08830000
+m68030   frem 11,3                            BFFF8000000000000000
+m68030   frem 11,3 N q 4                      08040000
+m68030   frem 2^100,3                         3FFF8000000000000000
+m68030   frem 2^100,3 q                       00550000
+m68030   fint 2.5                             40008000000000000000
+m68030   fint fpsr                            00000208
+m68030   fintrz -2.75                         C0008000000000000000
+m68030   fintrz fpsr                          08000208
+m68030   fgetexp 10                           4000C000000000000000
+m68030   fgetman 10                           3FFFA000000000000000
+m68030   fscale 1,3                           40028000000000000000
+m68030   fmovecr pi                           4000C90FDAA22168C235
+m68030   fmovecr pi fpsr                      00000208
+m68030   fmovecr pi rz                        4000C90FDAA22168C234
+m68030   fmovecr 1                            3FFF8000000000000000
+m68030   fmovecr 1 fpsr                       00000000
+m68030   fmovecr 10^128 double                41A893BA47C980E99000
+m68030   fmovecr #16: refused                 00000003
+m68030   fmovecr #16: refusal                 00000007
+m68030   fsin: refused                        00000003
+m68030   fsin: refusal                        00000007
+m68040   fsadd                                40008000000000000000
+m68040   fsadd fpsr                           00000208
+m68040   fdmul                                3FFDAAAAAAAAAAAAA800
+m68040   fsin: vector 11                      0000202C
+m68040   fsin: stacked PC                     00001004
+m68040   fsin: format 2                       0000202C
+m68040   fsin: <ea>                           00000000
+m68040   fsin: FPIAR                          00001000
+m68040   fmovecr: vector 11                   0000202C
+m68040   fmovecr: stacked PC                  00001004
+m68040   fmovecr: format 2                    0000202C
+m68040   fmovecr: <ea>                        00000000
+m68040   fmovecr: FPIAR                       00001000
+m68040   fmod.l (a0): vector 11               0000202C
+m68040   fmod.l (a0): stacked PC              00001004
+m68040   fmod.l (a0): format 2                0000202C
+m68040   fmod.l (a0): <ea>                    00003000
+m68040   fmod.l (a0): FPIAR                   00001000
+m68040   fadd denormal: refused               00000003
+m68040   fadd denormal: refusal               0000000C
+m68060   fsadd                                40008000000000000000
+m68060   fsadd fpsr                           00000208
+m68060   fdmul                                3FFDAAAAAAAAAAAAA800
+m68060   fsin: vector 11                      0000202C
+m68060   fsin: stacked PC                     00001004
+m68060   fsin: format 2                       0000202C
+m68060   fsin: <ea>                           00000000
+m68060   fsin: FPIAR                          00001000
+m68060   fmovecr: vector 11                   0000202C
+m68060   fmovecr: stacked PC                  00001004
+m68060   fmovecr: format 2                    0000202C
+m68060   fmovecr: <ea>                        00000000
+m68060   fmovecr: FPIAR                       00001000
+m68060   fmod.l (a0): vector 11               0000202C
+m68060   fmod.l (a0): stacked PC              00001004
+m68060   fmod.l (a0): format 2                0000202C
+m68060   fmod.l (a0): <ea>                    00003000
+m68060   fmod.l (a0): FPIAR                   00001000
+m68060   fadd denormal: refused               00000003
+m68060   fadd denormal: refusal               0000000C
+m68040   fint: vector 11                      0000202C
+m68040   fint: stacked PC                     00001004
+m68040   fint: format 2                       0000202C
+m68040   fint: <ea>                           00000000
+m68040   fint: FPIAR                          00001000
+m68060   fint 2.5                             40008000000000000000
+m68040   unimp frame: sp                      00007FC8
+m68040   unimp frame: head                    41280000
+m68040   unimp frame: STAG                    00000000
+m68040   unimp frame: CMDREG1B                00000421
+m68040   unimp frame: E1                      00000004
+m68040   unimp frame: FPTEMP se               40020000
+m68040   unimp frame: FPTEMP hi               A0000000
+m68040   unimp frame: ETEMP se                40000000
+m68040   unimp frame: ETEMP hi                C0000000
+m68060   fseq: vector 11                      0000202C
+m68060   fseq: stacked PC                     00001004
+m68060   fseq: format 2                       0000202C
+m68060   fseq: <ea>                           00000000
+m68060   fseq: FPIAR                          00001000
+m68060   fmove.x #imm: vector 60              000020F0
+m68060   fmovem.x d1: vector 60               000020F0
+m68020   fbeq Z: taken                        00001010
+m68020   fbeq: not taken                      00001004
+m68020   fbgt NaN: not taken                  00001004
+m68020   fbgt NaN: BSUN IOP                   01008080
+m68020   fbun NaN: taken                      00001010
+m68020   fbun NaN: fpsr                       01000000
+m68030   fbeq Z: taken                        00001010
+m68030   fbeq: not taken                      00001004
+m68030   fbgt NaN: not taken                  00001004
+m68030   fbgt NaN: BSUN IOP                   01008080
+m68030   fbun NaN: taken                      00001010
+m68030   fbun NaN: fpsr                       01000000
+m68040   fbeq Z: taken                        00001010
+m68040   fbeq: not taken                      00001004
+m68040   fbgt NaN: not taken                  00001004
+m68040   fbgt NaN: BSUN IOP                   01008080
+m68040   fbun NaN: taken                      00001010
+m68040   fbun NaN: fpsr                       01000000
+m68060   fbeq Z: taken                        00001010
+m68060   fbeq: not taken                      00001004
+m68060   fbgt NaN: not taken                  00001004
+m68060   fbgt NaN: BSUN IOP                   01008080
+m68060   fbun NaN: taken                      00001010
+m68060   fbun NaN: fpsr                       01000000
+m68020   fseq Z                               123456FF
+m68020   fdbne: d0                            00000004
+m68020   fdbne: branch                        00001002
+m68020   fdbne: d0 -1                         0001FFFF
+m68020   fdbne: falls                         00001006
+m68020   fdbne true: d0 kept                  00000005
+m68020   fdbne true: falls                    00001006
+m68020   ftrapeq: vector 7                    0000201C
+m68030   fseq Z                               123456FF
+m68030   fdbne: d0                            00000004
+m68030   fdbne: branch                        00001002
+m68030   fdbne: d0 -1                         0001FFFF
+m68030   fdbne: falls                         00001006
+m68030   fdbne true: d0 kept                  00000005
+m68030   fdbne true: falls                    00001006
+m68030   ftrapeq: vector 7                    0000201C
+m68040   fseq Z                               123456FF
+m68040   fdbne: d0                            00000004
+m68040   fdbne: branch                        00001002
+m68040   fdbne: d0 -1                         0001FFFF
+m68040   fdbne: falls                         00001006
+m68040   fdbne true: d0 kept                  00000005
+m68040   fdbne true: falls                    00001006
+m68040   ftrapeq: vector 7                    0000201C
+m68020   fmove.l fpcr,d0                      00000030
+m68020   fmove.l d0,fpcr: mask                0000FFF0
+m68020   fmovem.l sp                          00007FF8
+m68020   fmovem.l fpcr                        00000010
+m68020   fmovem.l fpsr                        08000000
+m68020   fmovem.x sp                          00007FE8
+m68020   fmovem.x fp0                         3FFF0000
+m68020   fmovem.x fp1                         40000000
+m68020   fmovem.x fp1 hi                      80000000
+m68020   fmovem.x (sp)+ fp0                   4002A000000000000000
+m68020   fmovem.x (sp)+ fp1                   C001A000000000000000
+m68020   fmovem.x (sp)+ sp                    00007018
+m68030   fmove.l fpcr,d0                      00000030
+m68030   fmove.l d0,fpcr: mask                0000FFF0
+m68030   fmovem.l sp                          00007FF8
+m68030   fmovem.l fpcr                        00000010
+m68030   fmovem.l fpsr                        08000000
+m68030   fmovem.x sp                          00007FE8
+m68030   fmovem.x fp0                         3FFF0000
+m68030   fmovem.x fp1                         40000000
+m68030   fmovem.x fp1 hi                      80000000
+m68030   fmovem.x (sp)+ fp0                   4002A000000000000000
+m68030   fmovem.x (sp)+ fp1                   C001A000000000000000
+m68030   fmovem.x (sp)+ sp                    00007018
+m68040   fmove.l fpcr,d0                      00000030
+m68040   fmove.l d0,fpcr: mask                0000FFF0
+m68040   fmovem.l sp                          00007FF8
+m68040   fmovem.l fpcr                        00000010
+m68040   fmovem.l fpsr                        08000000
+m68040   fmovem.x sp                          00007FE8
+m68040   fmovem.x fp0                         3FFF0000
+m68040   fmovem.x fp1                         40000000
+m68040   fmovem.x fp1 hi                      80000000
+m68040   fmovem.x (sp)+ fp0                   4002A000000000000000
+m68040   fmovem.x (sp)+ fp1                   C001A000000000000000
+m68040   fmovem.x (sp)+ sp                    00007018
+m68060   fmove.l fpcr,d0                      00000030
+m68060   fmove.l d0,fpcr: mask                0000FFF0
+m68060   fmovem.l sp                          00007FF8
+m68060   fmovem.l fpcr                        00000010
+m68060   fmovem.l fpsr                        08000000
+m68060   fmovem.x sp                          00007FE8
+m68060   fmovem.x fp0                         3FFF0000
+m68060   fmovem.x fp1                         40000000
+m68060   fmovem.x fp1 hi                      80000000
+m68060   fmovem.x (sp)+ fp0                   4002A000000000000000
+m68060   fmovem.x (sp)+ fp1                   C001A000000000000000
+m68060   fmovem.x (sp)+ sp                    00007018
+m68020   fsave null: sp                       00007FFC
+m68020   fsave null: 0                        00000000
+m68020   idle 68881: sp                       00007FE4
+m68020   idle 68881: head                     1F180000
+m68020   idle 68881: BIU                      08000000
+m68020   frestore null: fpcr                  00000000
+m68020   frestore null: fp0                   7FFFFFFFFFFFFFFFFFFF
+m68020   frestore null: sp                    00007004
+m68020   fsave user: vector 8                 00002020
+m68030   fsave null: sp                       00007FFC
+m68030   fsave null: 0                        00000000
+m68030   idle 68882: sp                       00007FC4
+m68030   idle 68882: head                     1F380000
+m68030   idle 68882: BIU                      08000000
+m68030   frestore null: fpcr                  00000000
+m68030   frestore null: fp0                   7FFFFFFFFFFFFFFFFFFF
+m68030   frestore null: sp                    00007004
+m68030   fsave user: vector 8                 00002020
+m68040   fsave null: sp                       00007FFC
+m68040   fsave null: 0                        00000000
+m68040   idle 68040: sp                       00007FFC
+m68040   idle 68040: head                     41000000
+m68040   frestore null: fpcr                  00000000
+m68040   frestore null: fp0                   7FFFFFFFFFFFFFFFFFFF
+m68040   frestore null: sp                    00007004
+m68040   fsave user: vector 8                 00002020
+m68060   fsave null: sp                       00007FF4
+m68060   fsave null: 0                        00000000
+m68060   idle 68060: sp                       00007FF4
+m68060   idle 68060: byte 2                   00000060
+m68060   frestore null: fpcr                  00000000
+m68060   frestore null: fp0                   7FFFFFFFFFFFFFFFFFFF
+m68060   frestore null: sp                    0000700C
+m68060   fsave user: vector 8                 00002020
+m68020   frestore 68882 frame: vector 14      00002038
+m68030   frestore idle: sp                    0000703C
+m68020   frestore busy: refused               00000003
+m68020   frestore busy: refusal               0000000D
+m68020   reset: null                          00000000
+m68020   reset: fpcr                          00000000
+m68020   reset: fp7                           7FFFFFFFFFFFFFFFFFFF
+m68030   reset: null                          00000000
+m68030   reset: fpcr                          00000000
+m68030   reset: fp7                           7FFFFFFFFFFFFFFFFFFF
+m68040   reset: null                          00000000
+m68040   reset: fpcr                          00000000
+m68040   reset: fp7                           7FFFFFFFFFFFFFFFFFFF
+m68060   reset: null                          00000000
+m68060   reset: fpcr                          00000000
+m68060   reset: fp7                           7FFFFFFFFFFFFFFFFFFF
+482 checks, 0 wrong
+[exit 0]

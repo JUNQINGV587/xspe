@@ -12,8 +12,8 @@ fork of the description for a model.
 | m68000, m68008, scc68070 | 0 | 24 (68008: 20) | - | - | 68000 |
 | m68010 | 1 | 24 | - | - | 0, 8 |
 | cpu32 | 1 | 24 | - | - | 0, 2, C |
-| m68ec020, m68020 | 2 | 24, 32 | 68881/2 (68020) | 68851 (68020) | 0, 1, 2, 9, A, B |
-| m68ec030, m68030 | 2 | 32 | 68881/2 (68030) | own (68030) | 0, 1, 2, 9, A, B |
+| m68ec020, m68020 | 2 | 24, 32 | 68881 (68020) | 68851 (68020) | 0, 1, 2, 9, A, B |
+| m68ec030, m68030 | 2 | 32 | 68882 (68030) | own (68030) | 0, 1, 2, 9, A, B |
 | m68ec040, m68lc040, m68040 | 2 | 32 | 68040 subset | 68040 (not EC) | 0, 1, 2, 3, 4, 7 |
 | m68ec060, m68lc060, m68060 | 2 | 32 | 68060 subset | 68060 (not EC) | 0, 2, 3, 4 |
 
@@ -27,6 +27,7 @@ fork of the description for a model.
 | `ea.lisp` | the 12 effective address modes, the brief and full extension words |
 | `alu.lisp`, `move.lisp`, `shift.lisp`, `bits.lisp`, `bcd.lisp` | the integer instructions |
 | `flow.lisp`, `sys.lisp` | program control, the system instructions |
+| `fpu.lisp` | the FPU: the 68881/68882, the 68040's and 68060's subsets and their traps |
 | `mmu.lisp` | the accesses of the models with an MMU |
 | `exc.lisp` | exception processing, the frames of each model, RTE, interrupts, trace |
 | `exec.lisp` | per model: executor, decoder, step, run; illegal and refused encodings |
@@ -50,8 +51,12 @@ described yet. Then `m68k-refused` names it (`+refused-...+`, state.lisp).
 ## Not described yet (refused, named)
 
 - CALLM/RTM (68020), BGND (CPU32), HALT (68060), TBL* (CPU32).
-- The FPU instructions and the MMU's (translation enabled, PMOVE, PTEST,
-  PFLUSH, PLOAD).
+- The FPU (fpu.lisp): packed decimal, the transcendental operations
+  (FSIN, FETOX ...), FMOVECR's undocumented offsets (`+refused-fpu+`); an
+  enabled FP exception (`+refused-fp-trap+`); on the 68040 and 68060 an
+  unsupported data type and an overflow or underflow
+  (`+refused-fp-unsupp+`); FRESTORE of a busy frame (`+refused-fp-busy+`).
+- The MMU's (translation enabled, PMOVE, PTEST, PFLUSH, PLOAD).
 - Trace on change of flow (T0), and a fault while a frame is pushed (except
   the double bus fault, which halts).
 
@@ -88,4 +93,6 @@ test `m68k_regen` checks that the committed file is current.
 `tests/isa/m68k`: `m68k_sem` (results, condition codes, exceptions and frames
 for each model), `m68k_enc` (decoder and encoders against GNU as),
 `m68k_prog` and `lower_m68k` (a program run by every model, evaluated and
-lowered to C), `m68k_regen`. `tests/isel`: `isel_m68k` (the host role).
+lowered to C), `m68k_fpu` (the FPU per model: results, FPSR, the
+conditionals, FSAVE frames, the 68040/060 traps), `m68k_fpuprog` and
+`lower_m68k_fpu` (an FPU program, evaluated and lowered), `m68k_regen`. `tests/isel`: `isel_m68k` (the host role).

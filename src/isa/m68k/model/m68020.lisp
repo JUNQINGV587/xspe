@@ -1,4 +1,4 @@
-;;;; m68020.lisp - the 680x0 model m68020: the MC68020 with a 68881/68882 FPU and a 68851 PMMU as coprocessors.
+;;;; m68020.lisp - the 680x0 model m68020: the MC68020 with a 68881 FPU and a 68851 PMMU as coprocessors.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; [MC68020UM] [MC68881UM] [MC68851UM]: the full 68020 system of a Macintosh II
@@ -8,12 +8,12 @@
 (in-package :isa.m68k)
 
 (defmodel m68020 :family m68k
-  :doc "the MC68020 with a 68881/68882 FPU and a 68851 PMMU as coprocessors"
+  :doc "the MC68020 with a 68881 FPU and a 68851 PMMU as coprocessors"
   :level 2
   :addr-bits 32
   :frames :m68020
   :sr-mask #xF71F
-  :fpu :6888x
+  :fpu :68881
   :mmu :68851
   :cacr-mask #xF
   :features (:vbr :msp :t0 :caar :scaled :full-ext :mul64))

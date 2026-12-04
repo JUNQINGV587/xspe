@@ -671,6 +671,12 @@ they belong to.
   1993-1996 Motorola Inc., in the same Linux tree, `arch/m68k/ifpsp060`
   (`fpsp.sa`, `isp.sa`, `fplsp.doc`): the 68060's unimplemented
   floating-point and integer instructions and their exception frames.
+- **[LINUX-M68K-SIGNAL]** Linux 7.3.0-rc5, `arch/m68k/kernel/signal.c`
+  (the tree of [FPSP040]): the FSAVE frames Linux accepts, by FPU: 68881
+  version $1F, idle $18 and busy $B4 bytes; 68882 idle $38 and busy $D4;
+  68040 version $41, $00 $28 $60; 68060 the frame type in byte 2 ($00
+  null, $60 idle, $E0 exception); bit 27 of a 6888x frame's last long
+  (set: no exception pending). src/isa/m68k/fpu.lisp's frames.
 - **[MPFR]** The GNU MPFR library, version 4.2.2 (`/usr/local`, FreeBSD
   package), https://www.mpfr.org: correctly rounded arbitrary precision.
   tests/core/extdiff.c takes the 680x0 extended format's reference values

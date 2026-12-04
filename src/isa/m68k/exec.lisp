@@ -178,9 +178,11 @@
 
 ;; the processor's reset [M68000PM] 6.2.? "Reset": SR #x2700 (T cleared, S
 ;; set, IPL 7, M cleared), VBR 0, the SSP from vector 0 and the PC from
-;; vector 1 (supervisor program space)
+;; vector 1 (supervisor program space); the FPU null, FPCR FPSR FPIAR 0,
+;; FP0-FP7 NaNs (fpu.lisp: the same as FRESTORE of a null frame)
 (defm68kfn reset ()
   (setf (m68k-exc cpu) 0 (m68k-stop cpu) 0 (m68k-refused cpu) 0)
+  (fp-reset)
   (set-reg sr #x2700)
   (set-reg vbr 0)
   (let ((sp (rd-fc 32 0 6)) (pc (rd-fc 32 4 6)))

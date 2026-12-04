@@ -79,6 +79,10 @@
   (fpcr 0 :type (unsigned-byte 32))
   (fpsr 0 :type (unsigned-byte 32))
   (fpiar 0 :type (unsigned-byte 32))
+  (fpstate 0 :type (unsigned-byte 2))      ; 0 null (reset), 1 idle, 2 the 68040's unimplemented instruction
+  (fpcmd 0 :type (unsigned-byte 16))       ; that instruction's command word, its destination and source
+  (fpftemp 0 :type (unsigned-byte 128))
+  (fpetemp 0 :type (unsigned-byte 128))
   ;; the MMUs' (mmu.lisp)
   (tc 0 :type (unsigned-byte 32))
   (crp 0 :type (unsigned-byte 64))
@@ -142,6 +146,10 @@
 (defconstant +refused-fpu+ 7)              ; an FPU instruction not described yet (fpu.lisp)
 (defconstant +refused-mmu+ 8)              ; an MMU operation not described yet (mmu.lisp)
 (defconstant +refused-cop+ 9)              ; a coprocessor other than the FPU and the MMU (exec.lisp)
+;; 10 is exec.lisp's +refused-undescribed+
+(defconstant +refused-fp-trap+ 11)         ; an enabled FP exception (fpu.lisp)
+(defconstant +refused-fp-unsupp+ 12)       ; 68040/060: an unsupported data type, a forced OVFL/UNFL trap (fpu.lisp)
+(defconstant +refused-fp-busy+ 13)         ; FRESTORE of a busy frame (fpu.lisp)
 
 ;;; ---- registers -------------------------------------------------------------------
 ;;;
