@@ -12,13 +12,13 @@
 ;;;; command's address (0 ends the list), its number, four arguments; at a
 ;;;; list's end the driver counts it in the shared block's first word, which
 ;;;; the library waits on. The commands: the sequences (0 play, 1 stop, 2
-;;;; prepare, 3 start, 6 and 7 a sequence's and its tracks' parameters, 9 the
+;;;; prepare, 3 start, 4 pause, 6 and 7 a sequence's and its tracks' parameters, 9 the
 ;;;; tracks' channels: seq.lisp), 0Ah a variable of the shared block, 0Ch and
 ;;;; 0Dh start and stop channels, captures and alarms, 0Eh-10h a channel's
 ;;;; setup (wave, square, noise), 11h a capture's, 12h an alarm's, 14h-19h
 ;;;; the channels' volume and pan, the surround, the master volume and pan,
 ;;;; the mixer's outputs, 1Ah-1Bh the channels the game locks, 1Dh the shared
-;;;; block. An alarm due is answered over
+;;;; block, 1Eh-20h the memory a game frees. An alarm due is answered over
 ;;;; the FIFO (7 | (number | parameter << 8) << 6) and set again by its
 ;;;; repeat, in units of 64 bus cycles. Each tick: the channels set up on the
 ;;;; hardware, the lists run, the sequences ticked, the channels' envelopes,
@@ -82,6 +82,11 @@
   (when (once 52) (say 1 "arm7 sound: command " (hex cmd 2) " is not described: skipped (counted)"))
   nil)
 
+(defun seq-data (sq)
+  "the note data sequence SQ reads (its first track's), 0 when none"
+  (declare (type u32 sq))
+  (let ((tr (seq-track sq 0))) (declare (type s32 tr)) (if (< tr 0) 0 (aref *t-notebuf* tr))))
+
 (defun snd-command (cmd a0 a1 a2 a3)
   (declare (type u32 cmd a0 a1 a2 a3))
   (setq *snd-commands* (+ *snd-commands* 1))
@@ -97,6 +102,14 @@
                   (snd-wr32 (+ *snd-shared* 4) (logand (snd-rd32 (+ *snd-shared* 4)) (lognot (ash 1 a0)))))))
            (2 (prepare-sequence a0 a1 a2 a3))
            (3 (setf (aref *q-flags* a0) (logior (aref *q-flags* a0) 2)))
+           ;; 4: sequence A0 paused (A1 1) or going on (0): its tracks' notes end, its ticks stop *(unverified)*
+           (4 (if (= (logand a1 1) 1)
+                  (progn (setf (aref *q-flags* a0) (logior (aref *q-flags* a0) 4))
+                         (dotimes (i 16)
+                           (let ((tr (seq-track a0 i)))
+                             (declare (type s32 tr))
+                             (when (>= tr 0) (finish-track tr a0 -1)))))
+                  (setf (aref *q-flags* a0) (logand (aref *q-flags* a0) (lognot 4)))))
            (6 (case (logior (ash a3 8) a1)
                 (#x104 (setf (aref *q-pan* a0) (u8! a2)))
                 (#x105 (setf (aref *q-vol* a0) (u8! a2)))
@@ -186,6 +199,20 @@
                      (channel-gone i))))
            (#x1B (setq *snd-locked* (logand *snd-locked* (lognot a0))))
            (#x1D (setq *snd-shared* a0))
+           ;; 1Eh-20h: the game frees the memory from A0 to A1 that held a sequence's data, a bank, waves:
+           ;; the sequences that read it end, the channels that play from it stop *(unverified)*: the
+           ;; bounds are melonDS's reading of 20h; the games send each before their next sequence
+           ((#x1E #x1F)
+            (dotimes (i 16)
+              (when (logbitp 0 (aref *q-flags* i))
+                (let ((at (if (= cmd #x1F) (aref *q-sbnk* i) (seq-data i))))
+                  (declare (type u32 at))
+                  (when (and (>= at a0) (< at a1)) (finish-sequence i))))))
+           (#x20 (dotimes (i 16)
+                   (when (and (logbitp 0 (aref *c-flags* i)) (= (aref *c-type* i) 0)
+                              (>= (aref *c-addr* i) a0) (< (aref *c-addr* i) a1))
+                     (stop-channel i 0)
+                     (channel-gone i))))
            (t (snd-say-unknown cmd)))))
   nil)
 
