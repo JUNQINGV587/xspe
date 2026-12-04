@@ -16,7 +16,7 @@ The modes (`XSPE_MODE`, docs/design.md "HLE, MLE and LLE"):
 |---|---|---|
 | `lle` | the console's own software on the modelled T210: Hekate, Atmosphère's fusee, then (with the CCPLEX) Exosphère, Horizon's kernel and its system modules | the `devices` and `boot-direct` switches: src/dev, sys/nx/soc, sys/nx/bpmp |
 | `mle` | a program (a game or homebrew) on Horizon's kernel and SwIPC services as xspe answers them, as a traditional emulator | the `services` switch: src/sys/horizon/kernel (IPC, the services, the file system inside it) |
-| `hle` (the default) | as mle, with hooks of the game's SDK functions (none yet), commercial games only | the `services` and `hle` switches |
+| `hle` (the default) | as mle, with the nn hooks of the game's SDK functions (src/sys/horizon/nn: nn::os, the allocators, the C library), commercial games only | the `services` and `hle` switches: src/sys/horizon/nn after the kernel |
 
 In mle and hle the binary takes an NRO or an ExeFS folder, loads and
 relocates it in the wide space; the step that boots the kernel resets the
