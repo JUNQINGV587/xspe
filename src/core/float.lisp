@@ -95,7 +95,9 @@
 ;;; the precision and the exponent range of binary32 or binary64: Motorola's
 ;;; M68040 FPSP denormalizes it at sgl_thresh $3F81 and dbl_thresh $3C01
 ;;; (round.S, denorm) and gives an overflow the largest single or double
-;;; (util.S, ovf_res). [FPSP040]
+;;; (util.S, ovf_res). [FPSP040] :ext68k/sgl rounds to single precision in
+;;; the extended exponent range: FSGLMUL and FSGLDIV (M68000PM 4, QEMU's
+;;; fsglmul/fsgldiv helpers).
 ;;;
 ;;; The reference functions take the format as one integer (FLOAT-DESC), a
 ;;; constant wherever a primitive is written, so ctil specialises each
@@ -104,15 +106,17 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *float-formats*
     '((:f16 5 10) (:bf16 8 7) (:f32 8 23) (:f64 11 52)
-      (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63))
+      (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63) (:ext68k/sgl 15 63))
     "each format keyword with its exponent and fraction widths (the fraction
      without a stored integer bit)")
   (defparameter *float-format-rules*
-    '((:ext68k :explicit t) (:ext68k/24 :explicit t :round :f32) (:ext68k/53 :explicit t :round :f64))
+    '((:ext68k :explicit t) (:ext68k/24 :explicit t :round :f32) (:ext68k/53 :explicit t :round :f64)
+      (:ext68k/sgl :explicit t :precision 24))
     "the rules of the formats that are not interchange formats: :explicit,
      the integer bit is stored, with the 680x0's rules; :round, the
      interchange format whose precision and exponent range a result is
-     rounded to")
+     rounded to; :precision, a precision less than the encoding's, with the
+     encoding's own exponent range")
   (defparameter *rounding-modes* '(:rne :rna :rtz :rup :rdn)
     "the rounding modes in the order of their codes 0..4: to nearest ties to even,
      to nearest ties away, toward zero, toward +infinity, toward -infinity")
@@ -132,7 +136,9 @@
      5-11, 1 in bit 12 for a stored integer bit, the rounding precision in
      13-19, the exponent width of the rounding range in 20-24"
     (destructuring-bind (we wm) (float-format fmt)
-      (destructuring-bind (rwe rwm) (let ((r (float-rule fmt :round))) (if r (float-format r) (list we wm)))
+      (destructuring-bind (rwe rwm)
+          (let ((r (float-rule fmt :round)) (p (float-rule fmt :precision)))
+            (cond (r (float-format r)) (p (list we (1- p))) (t (list we wm))))
         (logior we (ash wm 5) (ash (if (float-rule fmt :explicit) 1 0) 12) (ash (1+ rwm) 13) (ash rwe 20)))))
   (defun rounding-form (rm)
     "the code of the rounding mode keyword RM, or RM itself: an expression giving 0..4"

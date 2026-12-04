@@ -1,5 +1,6 @@
 ;; The IEEE primitives on the 680x0's extended format (:ext68k, and its
-;; rounding to single and double precision, :ext68k/24 and :ext68k/53)
+;; rounding to single and double precision, :ext68k/24 and :ext68k/53, and
+;; to single precision in the extended range, :ext68k/sgl)
 ;; against GNU MPFR: the random cases extdiff.c generated (loaded before
 ;; this file as extcases.lisp), each primitive's result and its fflags
 ;; (tininess after rounding) compared. core_extdiff evaluates the reference
@@ -38,7 +39,8 @@
   (case prec
     (0 (ext-ops :ext68k))
     (1 (ext-ops :ext68k/24))
-    (t (ext-ops :ext68k/53))))
+    (2 (ext-ops :ext68k/53))
+    (t (ext-ops :ext68k/sgl))))
 
 (defun ext-show (c what got want)
   (host-write-string "case ")

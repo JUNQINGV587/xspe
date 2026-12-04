@@ -30,7 +30,8 @@ prover) compares their rules, and the primitive means the same everywhere.
   are canonical. `:ext68k/24` and `:ext68k/53` have the same encoding, but
   round to binary32's or binary64's precision and exponent range (the
   680x0's rounding precision; Motorola's M68040 FPSP denormalizes at those
-  thresholds). `ffma` has no extended form: its exact product needs 2p
+  thresholds). `:ext68k/sgl` rounds to single precision in the extended
+  exponent range (FSGLMUL, FSGLDIV). `ffma` has no extended form: its exact product needs 2p
   bits.
 * `rm`, the rounding mode, is a keyword or an expression of the state giving
   its code:
@@ -211,7 +212,7 @@ state.
 * `core_extdiff` and `lower_extdiff`: `tests/core/extdiff.c`, built with
   GNU MPFR [MPFR] where it is installed, writes random `:ext68k` cases
   (denormals, exponent 0 with the integer bit 1, unnormals, near overflow
-  and underflow, cancellations) in four modes and three rounding
+  and underflow, cancellations) in four modes and four rounding
   precisions: add, sub, mul, div, sqrt, rem, round to integer, the
   conversions from and to f64/f32 and integers, the comparison. MPFR rounds
   each once to the precision in the format's exponent range
