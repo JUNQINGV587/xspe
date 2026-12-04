@@ -154,13 +154,22 @@
             ;; ROM: a retail header does not name it, and the game finds it only by
             ;; asking the joybus (EEPROM) or the PI (SRAM, FlashRAM). These game
             ;; IDs are boards fitted with the 16 Kbit EEPROM, a hardware fact of
-            ;; those cartridges ([AETHER64] src/memory/cart.c, its list of
-            ;; 16 Kbit EEPROM games): B7 Banjo-Tooie, DO Donkey Kong 64, FU
-            ;; Conker's Bad Fur Day, MX Excitebike 64, PD Perfect Dark, YS
-            ;; Yoshi's Story. Every other retail board is "unknown" (cart-say
+            ;; those cartridges: [AETHER64]'s list (src/memory/cart.c) and the
+            ;; games [MAME]'s software list (hash/n64.xml) notes as "Requires
+            ;; [16KB EEPROM]" (Mario Party 3's board: U2 BK16D). 2M Madden NFL
+            ;; 2002, 3D Doraemon 3, B7 Banjo-Tooie, CZ Custom Robo V2, D2
+            ;; Doraemon 2, DO Donkey Kong 64, EP Star Wars Episode I Racer, EV
+            ;; Neon Genesis Evangelion, FU Conker's Bad Fur Day, M8 Mario Tennis,
+            ;; MV Mario Party 3, MX Excitebike 64, PD Perfect Dark, R7 Robot
+            ;; Ponkottsu 64, RZ Ridge Racer 64, UB Ultraman Battle Collection 64,
+            ;; YS Yoshi's Story. Every other retail board is "unknown" (cart-say
             ;; says so; n64-reset then fits a 4 Kbit EEPROM, and SRAM or
-            ;; FlashRAM answer on the PI, as [AETHER64] does).
-            ((#x4237 #x444F #x4655 #x4D58 #x5044 #x5953) +save-eeprom-16k+)
+            ;; FlashRAM answer on the PI, as [AETHER64] does). A 16 Kbit game
+            ;; given the 4 Kbit part can stop at boot (Mario Party 3 halts in
+            ;; its own check).
+            ((#x324D #x3344 #x4237 #x435A #x4432 #x444F #x4550 #x4556 #x4655
+              #x4D38 #x4D56 #x4D58 #x5044 #x5237 #x525A #x5542 #x5953)
+             +save-eeprom-16k+)
             (t +save-unknown+))))))
 
 (defun cart-entry () (mem-read 32 (+ +rom-base+ 8)))

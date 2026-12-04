@@ -217,6 +217,10 @@
   (mem-write 16 (+ +rom-base+ #x3C) #x5044)          ; "PD"
   (cart-parse #x1000)
   (check "save: a known 16 Kbit EEPROM" *save-type* +save-eeprom-16k+)
+  ;; Mario Party 3 ("MV"): with a 4 Kbit EEPROM it stops at boot (its own check, a halt loop)
+  (mem-write 16 (+ +rom-base+ #x3C) #x4D56)
+  (cart-parse #x1000)
+  (check "save: Mario Party 3's 16 Kbit EEPROM" *save-type* +save-eeprom-16k+)
   (check "too small refused" (cart-parse #x800) fmt-e-format)
   (check "CRC-32 of \"123456789\"" (progn (dotimes (i 9) (mem-write 8 (+ #x100000 i) (+ 49 i))) (crc32 #x100000 9))
          #xCBF43926))

@@ -1447,7 +1447,10 @@ code is never translated or copied. Cite the file and the commit.
   pixel (`dx = x - (ax >> 4)`) and the subpixel adjustment (9.4); the
   W-float formula (`compute_wfloat`); the order of the combine's steps
   (sub, factor XOR #xFF then + 1, add, clamp, invert) and of the alpha
-  blend's factors (each + 1, AONE 256).
+  blend's factors (each + 1, AONE 256). Its N64 software list
+  `hash/n64.xml`, same commit: the games it notes as "Requires [16KB
+  EEPROM]" and Mario Party 3's board parts (U2 BK16D), for the 16 Kbit
+  EEPROM boards (src/sys/n64/cart.lisp, `find-save-type`).
 - **[86BOX]** 86Box, https://github.com/86Box/86Box, GPL-2.0-or-later,
   commit `3434f88` (2026-11-29), `src/video/vid_voodoo*.c`. Read for facts
   only, to confirm [MAME]'s where they agree (the fog table's index and
