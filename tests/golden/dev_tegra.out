@@ -36,9 +36,17 @@ ok sd CMD18 of 2 blocks: transfer complete, block count 0
 ok sd CMD18: blocks 2 and 3
 ok sd CMD17 by ADMA2: transfer complete
 ok sd CMD17 by ADMA2: block 0
-sdcard: writes refused: the host interface has no file write yet
-sdhci: transfers from memory to the card are refused: the card takes no writes yet
+sdcard: writes refused: the card has no write overlay
 ok sd CMD24: refused (write protected), data timeout
+ok sd CMD25 of 2 blocks into the overlay: transfer complete
+ok sd overlay: 2 blocks written
+ok sd overlay: block 0 from the image, 1 and 2 as written
+ok sparse: inserted
+ok sparse: its chunks and capacity
+ok sparse: RAW, its second sector
+ok sparse: FILL
+ok sparse: DONT_CARE reads zeros
+ok sparse: the RAW after the CRC32 chunk
 ok dc: no picture before the activation request
 ok dc: the request taken at once
 ok dc: window A shown, 4 by 2

@@ -42,17 +42,18 @@
 ;;;;
 ;;;; A command goes to the card when the card has bus power and the SD
 ;;;; clock, else it times out; a command the card does not answer times out
-;;;; unless it expects no response. A read command with data moves the card's
-;;;; blocks into memory at once, by SDMA (stopping at each boundary until
+;;;; unless it expects no response. A data command moves its blocks at
+;;;; once, the card's into memory for a read, memory's to the card for a
+;;;; write (the card's write overlay, src/dev/sdcard), by SDMA (stopping at each boundary until
 ;;;; the address register is written again, with the DMA interrupt) or by
 ;;;; ADMA2 descriptors (valid 0, end 1, interrupt 2, action 5:4: nop,
 ;;;; transfer, link); the block count counts down; transfer complete ends
 ;;;; it, after CMD12 when the transfer mode asks for it (its response in
 ;;;; RESP word 3). The tuning command (CMD19, CMD21) with execute tuning
 ;;;; set reads one tuning block: buffer read ready, execute tuning cleared,
-;;;; the sampling clock selected. Writes from memory to the card and
-;;;; transfers through the buffer port (no DMA) are refused, said once, with
-;;;; a data timeout.
+;;;; the sampling clock selected. A write the card refuses (no overlay) has
+;;;; a data timeout; transfers through the buffer port (no DMA) are
+;;;; refused, said once, with a data timeout.
 
 (in-package :dev.sdhci)
 
@@ -160,16 +161,24 @@
         (setf (sdhci-r h #x1C) (aref (sd-resp card) 0)))))
   (sdhci-raise h +int-xfer+))
 
+(defun sdhci-to-card-p (h)
+  "the transfer moves memory to the card (the transfer mode's read bit, 4, clear)"
+  (declare (type sdhci h))
+  (not (logbitp 4 (sdhci-r h #x0C))))
+
 (defun sdhci-sdma (h)
   "SDMA from the current address: blocks until the transfer ends or crosses a boundary"
   (declare (type sdhci h))
   (let* ((card (sdhci-card h)) (bs (sdhci-blksize h))
          (boundary (ash 4096 (ldb (byte 3 12) (sdhci-r h #x04)))) (stop 0))
     (loop while (and (= stop 0) (> (sdhci-left h) 0)) do
-      (if (= (sd-data-read card (sdhci-stage h)) 0)
+      (if (= (if (sdhci-to-card-p h)
+                 (progn (dev-dma-to-flat (sdhci-addr h) (sdhci-stage h) bs) (sd-data-write card (sdhci-stage h)))
+                 (sd-data-read card (sdhci-stage h)))
+             0)
           (progn (sdhci-error h +err-data-timeout+) (setf (sdhci-left h) 0 (sdhci-paused h) 0) (setq stop 2))
           (progn
-            (dev-dma-from-flat (sdhci-addr h) (sdhci-stage h) bs)
+            (unless (sdhci-to-card-p h) (dev-dma-from-flat (sdhci-addr h) (sdhci-stage h) bs))
             (setf (sdhci-addr h) (+ (sdhci-addr h) bs) (sdhci-left h) (- (sdhci-left h) 1))
             (sdhci-count-down h)
             (when (and (> (sdhci-left h) 0) (= (mod (sdhci-addr h) boundary) 0))
@@ -196,13 +205,21 @@
                (sdhci-error h +err-adma+) (setq done 1))
               ((= act 3) (setq d a))                               ; link
               (t (when (= act 2)                                   ; transfer
-                   (dotimes (i n)
-                     (when (= used have)
-                       (setq have (sd-data-read card (sdhci-stage h)) used 0)
-                       (when (= have 0) (setq have 1)              ; the card ran dry: zeros
-                         (mem-write 8 (sdhci-stage h) 0)))
-                     (dev-dma-write8 (+ a i) (mem-read 8 (+ (sdhci-stage h) used)))
-                     (setq used (+ used 1))))
+                   (if (sdhci-to-card-p h)
+                       ;; to the card: the bytes gathered, a block each 512
+                       (dotimes (i n)
+                         (mem-write 8 (+ (sdhci-stage h) used) (dev-dma-read8 (+ a i)))
+                         (setq used (+ used 1))
+                         (when (= used 512)
+                           (when (= (sd-data-write card (sdhci-stage h)) 0) (setq have 1))
+                           (setq used 0)))
+                       (dotimes (i n)
+                         (when (= used have)
+                           (setq have (sd-data-read card (sdhci-stage h)) used 0)
+                           (when (= have 0) (setq have 1)              ; the card ran dry: zeros
+                             (mem-write 8 (sdhci-stage h) 0)))
+                         (dev-dma-write8 (+ a i) (mem-read 8 (+ (sdhci-stage h) used)))
+                         (setq used (+ used 1)))))
                  (when (logbitp 2 attr) (sdhci-raise h +int-dma+))
                  (if (logbitp 1 attr) (setq done 2) (setq d (+ d dsize)))))))
     (setf (sdhci-r h #x58) (ldb (byte 32 0) d))
@@ -213,8 +230,8 @@
   "the data phase of the command just sent"
   (declare (type sdhci h))
   (let ((mode (ldb (byte 16 0) (sdhci-r h #x0C))))
-    (cond ((not (logbitp 4 mode))
-           (dev-refuse h 0 "sdhci: transfers from memory to the card are refused: the card takes no writes yet")
+    (cond ((and (not (logbitp 4 mode)) (= (sd-data-size (sdhci-card h)) 0))
+           ;; to the card, which takes nothing (writes refused): no data, the data timeout
            (sdhci-error h +err-data-timeout+))
           ((not (logbitp 0 mode))
            (dev-refuse h 1 "sdhci: transfers through the buffer data port (no DMA) are not described yet")

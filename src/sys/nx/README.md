@@ -29,7 +29,8 @@ FUSE as baseline devices with what their drivers wait for), and the board
 around them (the SD card in SDMMC1 with its detect pin PZ1, the charger,
 fuel gauge and temperature sensor on I2C1, the PMIC, its RTC and the CPU
 and GPU regulators on I2C5). The binary takes a payload and `--sd FILE`
-(a raw disk image): soc/boot.lisp places the payload in IRAM at
+(the card's backing image: a raw disk image or an Android sparse image,
+`img2simg`, so a large card needs no large file): soc/boot.lisp places the payload in IRAM at
 4001_0000h, as RCM does, with the SoC at reset.
 
 The BPMP (sys/nx/bpmp) runs the payload: an ARM7TDMI (src/isa/a32, the
@@ -48,8 +49,9 @@ missing.
 The TSEC's Falcon is not described (its ISA, and the
 signed firmware it runs): STARTCPU halts it at once. The SE does AES (ECB,
 CBC, OFB, CTR, key slots), SHA-256 and a random source of its own; RSA, the
-SRK and the context save are refused. SD writes are refused (the host
-interface has no file write). The devices are tested without a CPU
+SRK and the context save are refused. SD writes go to an overlay in the
+wide space (sparse: memory only for the blocks written), for the run:
+the backing image is never written. The devices are tested without a CPU
 (tests/dev/tegra), driven as Hekate's drivers drive them.
 
 ## Plan

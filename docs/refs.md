@@ -1160,6 +1160,17 @@ effects, rules) and short quotes, never their text as a whole.
   (src/lib/sha256.lisp), for Tegra's SE (src/dev/tegra/se.lisp); the
   examples "abc" and the two-block message are tests/dev/tegra's expected
   digests (also what OpenSSL 3 and FreeBSD's sha256(1) give).
+- **[SIMG]** The Android Open Source Project. libsparse's
+  `sparse_format.h` (Apache-2.0), the Android sparse image format,
+  https://raw.githubusercontent.com/aosp-mirror/platform_system_core/main/libsparse/sparse_format.h
+  read on 2026-12-04 at `refs/heads/main` (no commit could be pinned: the
+  log is refused to automated reads): the 28-byte little-endian header
+  (magic ED26FF3Ah, version 1.0, header and chunk header sizes, block size,
+  blocks, chunks, checksum) and the 12-byte chunk header (RAW CAC1h, FILL
+  CAC2h with 4 bytes of pattern, DONT_CARE CAC3h, CRC32 CAC4h; the chunk's
+  blocks and its bytes with the header). An SD card's backing image
+  (src/dev/sdcard); the images the tests and the runs read were made by
+  img2simg of FreeBSD's android-tools 37.0.0.
 - **[SP800-38A]** M. Dworkin. *Recommendation for Block Cipher Modes of
   Operation: Methods and Techniques*. NIST Special Publication 800-38A,
   December 2001. The CBC-AES128 (F.2.1, F.2.2) and CTR-AES128 (F.5.1)

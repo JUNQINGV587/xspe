@@ -176,7 +176,47 @@
       (check "sd CMD17 by ADMA2: transfer complete" (logand st 2) 2)
       (check "sd CMD17 by ADMA2: block 0" (get-phys #x80004000 8) (subseq img 0 8)))
     (check "sd CMD24: refused (write protected), data timeout"
-           (logbitp 20 (sd-cmd s 24 0 2 1 #x01)) t)))
+           (logbitp 20 (sd-cmd s 24 0 2 1 #x01)) t)
+    ;; the write overlay: CMD25 of 2 blocks by SDMA from 8000_6000h, then read back by CMD18
+    (sd-set-overlay (sdhci-card s) #x4000000000)
+    (put-phys #x80006000 (loop for i below 1024 collect (logand (* 7 i) #xFF)))
+    (tsdmmc-write s #x28 #x0F00 +all+)
+    (tsdmmc-write s #x04 (logior 512 (ash 2 16)) +all+)
+    (tsdmmc-write s #x00 #x80006000 +all+)
+    (check "sd CMD25 of 2 blocks into the overlay: transfer complete"
+           (logand (sd-cmd s 25 1 2 1 #x27) 2) 2)
+    (check "sd overlay: 2 blocks written" (sd-written (sdhci-card s)) 2)
+    (tsdmmc-write s #x04 (logior 512 (ash 3 16)) +all+)
+    (tsdmmc-write s #x00 #x80008000 +all+)
+    (sd-cmd s 18 0 2 1 #x37)
+    (check "sd overlay: block 0 from the image, 1 and 2 as written"
+           (list (get-phys #x80008000 4) (get-phys #x80008200 4) (get-phys #x80008400 4))
+           (list (subseq img 0 4) '(0 7 14 21) (list (logand (* 7 512) #xFF) (logand (* 7 513) #xFF)
+                                                    (logand (* 7 514) #xFF) (logand (* 7 515) #xFF))))))
+
+(defun le (n bytes) (loop for i below bytes collect (ldb (byte 8 (* 8 i)) n)))
+
+(defun test-sparse ()
+  "an Android sparse image ([SIMG]) of 4096-byte blocks: RAW 1 block, FILL 2 blocks, DONT_CARE 1, CRC32, RAW 1"
+  (let* ((s (make-tegra-sdmmc)) (name (stage-alloc 64))
+         (raw0 (loop for i below 4096 collect (mod i 253))) (raw4 (loop for i below 4096 collect (mod (* 3 i) 256)))
+         (simg (append (le #xED26FF3A 4) (le 1 2) (le 0 2) (le 28 2) (le 12 2) (le 4096 4) (le 5 4) (le 5 4) (le 0 4)
+                       (le #xCAC1 2) (le 0 2) (le 1 4) (le (+ 12 4096) 4) raw0
+                       (le #xCAC2 2) (le 0 2) (le 2 4) (le 16 4) (le #xA5A55A5A 4)
+                       (le #xCAC3 2) (le 0 2) (le 1 4) (le 12 4)
+                       (le #xCAC4 2) (le 0 2) (le 0 4) (le 16 4) (le 0 4)
+                       (le #xCAC1 2) (le 0 2) (le 1 4) (le (+ 12 4096) 4) raw4)))
+    (ref-host-file-put "/test/sd.simg" simg)
+    (loop for ch across "/test/sd.simg" for k from 0 do (mem-write 8 (+ name k) (char-code ch)))
+    (check "sparse: inserted" (sd-insert (sdhci-card s) name 13) 1)
+    (check "sparse: its chunks and capacity" (list (sd-sparse (sdhci-card s)) (sd-chunks (sdhci-card s)) (sd-bytes (sdhci-card s)))
+           '(1 4 20480))
+    (let ((c (sdhci-card s)) (ea (stage-alloc 512)))
+      (flet ((blk (n k) (dev.sdcard::sd-block-read c n ea) (loop for i below k collect (mem-read 8 (+ ea i)))))
+        (check "sparse: RAW, its second sector" (blk 1 4) (subseq raw0 512 516))
+        (check "sparse: FILL" (blk 9 8) '(#x5A #x5A #xA5 #xA5 #x5A #x5A #xA5 #xA5))
+        (check "sparse: DONT_CARE reads zeros" (blk 25 4) '(0 0 0 0))
+        (check "sparse: the RAW after the CRC32 chunk" (blk 33 4) (subseq raw4 512 516))))))
 
 ;;; ---- DC -------------------------------------------------------------------------------------------
 
@@ -330,7 +370,7 @@
 
 (defun tegra-main ()
   (host-wmem-reserve 39)
-  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-dc) (test-dsi) (test-se) (test-tsec)
+  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-dc) (test-dsi) (test-se) (test-tsec)
   nil)
 
 (tegra-main)

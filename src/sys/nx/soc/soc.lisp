@@ -53,6 +53,7 @@
 (defconstant +iram-size+ #x40000)
 (defconstant +dram+ #x80000000)
 (defconstant +frame-us+ 16667)
+(defconstant +sd-overlay-base+ #x4000000000)   ; the SD card's write overlay in the wide space
 
 (declaim (type tegra-mc *mc*) (type tegra-emc *emc0* *emc1*) (type tegra-dc *dc*) (type tegra-dsi *dsi*)
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*)
@@ -126,10 +127,14 @@
   nil)
 
 (defun soc-insert-sd (path len)
-  "the SD card's image: the host file named by the LEN bytes at flat PATH -> 1, 0 when it cannot be opened"
+  "the SD card's backing image (raw or Android sparse): the host file named by the LEN bytes at flat PATH,
+   its writes held in an overlay for the run -> 1, 0 when it cannot be opened"
   (declare (type u32 path len))
   (let ((r (sd-insert (sdhci-card *sdmmc1*) path len)))
-    (when (= r 1) (tgpio-drive *gpio* +port-z+ 2 0))
+    (when (= r 1)
+      (tgpio-drive *gpio* +port-z+ 2 0)
+      ;; the card's writes: an overlay in the wide space, sparse, for the run (src/dev/sdcard)
+      (sd-set-overlay (sdhci-card *sdmmc1*) +sd-overlay-base+))
     r))
 
 (defun soc-advance (us)

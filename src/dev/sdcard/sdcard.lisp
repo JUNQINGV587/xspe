@@ -24,11 +24,24 @@
 ;;;; ILLEGAL_COMMAND (22), CURRENT_STATE (12:9), READY_FOR_DATA (8),
 ;;;; APP_CMD (5).
 ;;;;
-;;;; The card's contents are a host file (an image of the card, sector 0
-;;;; first), read on demand; past its end the card reads zeros up to the
-;;;; capacity its CSD gives (whole 512 KiB units). Writes are refused: the
-;;;; host interface has no file write yet (WP_VIOLATION in the status, said
-;;;; once). The card's registers (CID, CSD, SCR, the SD status and the
+;;;; The card's contents: a backing image, read on demand, under a write
+;;;; overlay.
+;;;;   * The backing image is a host file: a raw image of the card (sector
+;;;;     0 first; past its end the card reads zeros up to the capacity its
+;;;;     CSD gives, whole 512 KiB units), or an Android sparse image
+;;;;     ([SIMG]: img2simg's output), which holds only the blocks with data
+;;;;     and gives the card's whole capacity in its header, so a large card
+;;;;     costs only its data. A sparse image's chunks are indexed at insert
+;;;;     (SD-SPARSE-INDEX, in staging): RAW (the blocks in the file), FILL (a
+;;;;     32-bit pattern), DONT_CARE (zeros); CRC32 chunks hold no blocks.
+;;;;   * The overlay holds what the host writes (CMD24, CMD25), in the wide
+;;;;     space from the base the machine gives (SD-SET-OVERLAY): the block at
+;;;;     byte offset N of the card at BASE + N, a bit a block from BASE +
+;;;;     +SD-OVERLAY-MAP+ saying it was written. The wide space is sparse:
+;;;;     only the blocks written take memory, and nothing reaches the host's
+;;;;     disk: the backing image is never written, and the writes last the
+;;;;     run. Without an overlay writes are refused (WP_VIOLATION in the
+;;;;     status, said once). The card's registers (CID, CSD, SCR, the SD status and the
 ;;;; switch status) hold the model's own values, set out below: a 3.0
 ;;;; card, UHS-I up to SDR104, speed class 10, UHS grade 1.
 ;;;;
@@ -58,6 +71,7 @@
 (defconstant +sd-src-none+ 0)
 (defconstant +sd-src-buf+ 1)
 (defconstant +sd-src-blocks+ 2)
+(defconstant +sd-src-write+ 3)     ; the card takes blocks (CMD24, CMD25)
 
 (defconstant +r1-out-of-range+ #x80000000)
 (defconstant +r1-wp-violation+ #x04000000)
@@ -91,20 +105,134 @@
   (buflen 0 :type (unsigned-byte 32))
   (addr 0 :type (unsigned-byte 64))       ; the next block
   (left 0 :type (unsigned-byte 32))       ; blocks still to send, #xFFFFFFFF until CMD12
-  (said 0 :type (unsigned-byte 32)))      ; the refusals said, a bit each
+  (said 0 :type (unsigned-byte 32))       ; the refusals said, a bit each
+  (sparse 0 :type (unsigned-byte 32))     ; 1: the backing image is an Android sparse image
+  (index 0 :type (unsigned-byte 32))      ; its chunks' index in the flat space, 32 bytes each
+  (chunks 0 :type (unsigned-byte 32))     ; the chunks indexed
+  (overlay 0 :type (unsigned-byte 64))    ; the write overlay's base in the wide space, 0 none
+  (written 0 :type (unsigned-byte 64)))   ; blocks written to the overlay
+
+(defconstant +simg-magic+ #xED26FF3A)
+(defconstant +simg-raw+ #xCAC1)
+(defconstant +simg-fill+ #xCAC2)
+(defconstant +simg-dont-care+ #xCAC3)
+(defconstant +simg-crc32+ #xCAC4)
+(defconstant +sd-overlay-map+ #x2000000000)   ; the written bits, 128 GiB above the overlay's base
+(defconstant +sd-overlay-max+ #x2000000000)   ; the largest card an overlay takes
+
+(defun sd-sparse-index (c h)
+  "index the Android sparse image open as H ([SIMG]: a 28-byte header, then chunks of a 12-byte header and
+   their data) -> its capacity in bytes, 0 when it is not one this reads"
+  (declare (type sdcard c) (type (signed-byte 32) h))
+  (let ((hd (stage-alloc 64)))
+    (host-file-read h 0 hd 28)
+    (let ((fhs (mem-read 16 (+ hd 8) :le)) (chs (mem-read 16 (+ hd 10) :le))
+          (bsz (mem-read 32 (+ hd 12) :le)) (blks (mem-read 32 (+ hd 16) :le))
+          (n (mem-read 32 (+ hd 20) :le)))
+      (if (or (/= (mem-read 16 (+ hd 4) :le) 1) (< fhs 28) (< chs 12) (= bsz 0) (/= (mod bsz 512) 0)
+              (> n #x100000))
+          (progn (say 0 "sdcard: an Android sparse image this does not read (version, header sizes, block "
+                      "size not a multiple of 512, or over a million chunks)")
+                 0)
+          (let ((ix (stage-alloc (* 32 (max n 1)))) (foff fhs) (coff 0) (k 0))
+            (dotimes (i n)
+              (host-file-read h foff hd 12)
+              (let ((type (mem-read 16 hd :le)) (cnt (mem-read 32 (+ hd 4) :le)) (tot (mem-read 32 (+ hd 8) :le))
+                    (len (* (mem-read 32 (+ hd 4) :le) bsz)))
+                (declare (ignorable cnt))
+                (unless (= type +simg-crc32+)
+                  (mem-write 64 (+ ix (* 32 k)) coff :le)
+                  (mem-write 64 (+ ix (* 32 k) 8) len :le)
+                  (mem-write 32 (+ ix (* 32 k) 16) type :le)
+                  (if (= type +simg-fill+)
+                      (progn (host-file-read h (+ foff chs) hd 4)
+                             (mem-write 64 (+ ix (* 32 k) 24) (mem-read 32 hd :le) :le))
+                      (mem-write 64 (+ ix (* 32 k) 24) (+ foff chs) :le))
+                  (setq coff (+ coff len) k (+ k 1)))
+                (setq foff (+ foff tot))))
+            (setf (sd-index c) ix (sd-chunks c) k (sd-sparse c) 1)
+            (* bsz blks))))))
 
 (defun sd-insert (c path len)
-  "the card's image: the host file named by the LEN bytes at flat PATH -> 1, 0 when it cannot be opened"
+  "the card's backing image: the host file named by the LEN bytes at flat PATH, raw or an Android sparse
+   image -> 1, 0 when it cannot be opened or read"
   (declare (type sdcard c) (type u32 path len))
   (let ((h (host-file-open path len)))
     (if (< h 0)
         0
-        (let ((n (host-file-size h)))
-          (setf (sd-file c) h (sd-bytes c) n
-                ;; whole 512 KiB units of the CSD's C_SIZE, at least one
-                (sd-blocks c) (* 1024 (max 1 (floor (+ n (- (* 1024 512) 1)) (* 1024 512)))))
-          (sd-power-up c)
-          1))))
+        (let ((magic (stage-alloc 64)) (n (host-file-size h)))
+          (setf (sd-sparse c) 0 (sd-chunks c) 0)
+          (host-file-read h 0 magic 4)
+          (when (and (>= n 28) (= (mem-read 32 magic :le) +simg-magic+))
+            (setq n (sd-sparse-index c h)))
+          (if (= n 0)
+              (progn (host-file-close h) 0)
+              (progn
+                (setf (sd-file c) h (sd-bytes c) n
+                      ;; whole 512 KiB units of the CSD's C_SIZE, at least one
+                      (sd-blocks c) (* 1024 (max 1 (floor (+ n (- (* 1024 512) 1)) (* 1024 512)))))
+                (sd-power-up c)
+                1))))))
+
+(defun sd-set-overlay (c base)
+  "the write overlay at BASE in the wide space (sparse: nothing taken until written); 0: writes refused"
+  (declare (type sdcard c) (type u64 base))
+  (if (> (* 512 (sd-blocks c)) +sd-overlay-max+)
+      (say 0 "sdcard: a card over 128 GiB takes no overlay: writes refused")
+      (setf (sd-overlay c) base))
+  nil)
+
+;;; ---- the image: the backing image under the overlay ---------------------------------------------
+
+(defun sd-written-p (c blk)
+  (declare (type sdcard c) (type u64 blk))
+  (and (/= (sd-overlay c) 0)
+       (logbitp (logand blk 7) (wmem-read 8 (+ (sd-overlay c) +sd-overlay-map+ (ash blk -3)) :le))))
+
+(defun sd-chunk-of (c off)
+  "the index entry of the chunk holding byte OFF of a sparse image, its flat address; 0 when none does"
+  (declare (type sdcard c) (type u64 off))
+  (let ((lo 0) (hi (sd-chunks c)) (ix (sd-index c)))
+    (loop while (< lo hi) do
+      (let* ((mid (ash (+ lo hi) -1)) (e (+ ix (* 32 mid))) (start (mem-read 64 e :le)))
+        (cond ((< off start) (setq hi mid))
+              ((>= off (+ start (mem-read 64 (+ e 8) :le))) (setq lo (+ mid 1)))
+              (t (setq lo mid hi mid)))))
+    (if (and (< lo (sd-chunks c))
+             (let ((e (+ ix (* 32 lo)))) (and (>= off (mem-read 64 e :le))
+                                               (< off (+ (mem-read 64 e :le) (mem-read 64 (+ e 8) :le))))))
+        (+ ix (* 32 lo))
+        0)))
+
+(defun sd-block-read (c blk ea)
+  "the card's block BLK (512 bytes) to the flat space at EA"
+  (declare (type sdcard c) (type u64 blk) (type u32 ea))
+  (let ((off (* blk 512)))
+    (cond ((sd-written-p c blk)
+           (dotimes (i 512) (mem-write 8 (+ ea i) (wmem-read 8 (+ (sd-overlay c) off i)))))
+          ((= (sd-sparse c) 1)
+           (let ((e (sd-chunk-of c off)))
+             (if (= e 0)
+                 (dotimes (i 512) (mem-write 8 (+ ea i) 0))
+                 (let ((type (mem-read 32 (+ e 16) :le)) (d (mem-read 64 (+ e 24) :le)))
+                   (cond ((= type +simg-raw+) (host-file-read (sd-file c) (+ d (- off (mem-read 64 e :le))) ea 512))
+                         ((= type +simg-fill+) (dotimes (i 512) (mem-write 8 (+ ea i) (ldb (byte 8 (* 8 (logand i 3))) d))))
+                         (t (dotimes (i 512) (mem-write 8 (+ ea i) 0))))))))
+          (t (dotimes (i 512) (mem-write 8 (+ ea i) 0))
+             (when (< off (sd-bytes c))
+               (host-file-read (sd-file c) off ea (min 512 (- (sd-bytes c) off)))))))
+  nil)
+
+(defun sd-block-write (c blk ea)
+  "512 bytes at flat EA to the card's block BLK, in the overlay"
+  (declare (type sdcard c) (type u64 blk) (type u32 ea))
+  (let ((base (sd-overlay c)) (off (* blk 512)))
+    (dotimes (i 512) (wmem-write 8 (+ base off i) (mem-read 8 (+ ea i))))
+    (unless (sd-written-p c blk)
+      (setf (sd-written c) (+ (sd-written c) 1))
+      (let ((m (+ base +sd-overlay-map+ (ash blk -3))))
+        (wmem-write 8 m (logior (wmem-read 8 m :le) (ash 1 (logand blk 7))) :le))))
+  nil)
 
 (defun sd-present-p (c)
   (declare (type sdcard c))
@@ -328,14 +456,21 @@
                         (sd-illegal c)))
         ((= cmd 23) (if (= st +sd-tran+) (progn (setf (sd-count c) arg) (sd-r1 c)) (sd-illegal c)))
         ((or (= cmd 24) (= cmd 25))
-         (if (= st +sd-tran+)
-             (progn
-               (unless (logbitp 0 (sd-said c))
-                 (setf (sd-said c) (logior (sd-said c) 1))
-                 (say 0 "sdcard: writes refused: the host interface has no file write yet"))
-               (setf (sd-errors c) (logior (sd-errors c) +r1-wp-violation+))
-               (sd-r1 c))
-             (sd-illegal c)))
+         (cond ((/= st +sd-tran+) (sd-illegal c))
+               ((= (sd-overlay c) 0)
+                (unless (logbitp 0 (sd-said c))
+                  (setf (sd-said c) (logior (sd-said c) 1))
+                  (say 0 "sdcard: writes refused: the card has no write overlay"))
+                (setf (sd-errors c) (logior (sd-errors c) +r1-wp-violation+))
+                (sd-r1 c))
+               ((>= arg (sd-blocks c))
+                (setf (sd-errors c) (logior (sd-errors c) +r1-out-of-range+))
+                (sd-r1 c))
+               (t (let ((r (sd-r1 c))
+                        (n (if (= cmd 24) 1 (if (= (sd-count c) 0) #xFFFFFFFF (sd-count c)))))
+                    (setf (sd-count c) 0 (sd-addr c) arg (sd-left c) n (sd-src c) +sd-src-write+
+                          (sd-state c) +sd-rcv+)
+                    r))))
         ((= cmd 55) (if (or (= (sd-state c) +sd-idle+) (= (ldb (byte 16 16) arg) (sd-rca c)))
                         (progn (setf (sd-app c) 1) (sd-r1 c))
                         +sd-rsp-none+))
@@ -347,7 +482,7 @@
   "the bytes of the next block the card sends: 512, a register's length, or 0 when it sends nothing"
   (declare (type sdcard c))
   (cond ((= (sd-src c) +sd-src-buf+) (sd-buflen c))
-        ((and (= (sd-src c) +sd-src-blocks+) (/= (sd-left c) 0)) 512)
+        ((and (or (= (sd-src c) +sd-src-blocks+) (= (sd-src c) +sd-src-write+)) (/= (sd-left c) 0)) 512)
         (t 0)))
 
 (defun sd-data-read (c ea)
@@ -359,10 +494,8 @@
            (setf (sd-src c) +sd-src-none+)
            n))
         ((and (= (sd-src c) +sd-src-blocks+) (/= (sd-left c) 0))
-         (let ((off (* (sd-addr c) 512)))
-           (dotimes (i 512) (mem-write 8 (+ ea i) 0))
-           (when (< off (sd-bytes c))
-             (host-file-read (sd-file c) off ea (min 512 (- (sd-bytes c) off))))
+         (progn
+           (sd-block-read c (sd-addr c) ea)
            (setf (sd-addr c) (+ (sd-addr c) 1))
            (when (/= (sd-left c) #xFFFFFFFF) (setf (sd-left c) (- (sd-left c) 1)))
            (when (= (sd-left c) 0) (setf (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
@@ -371,3 +504,18 @@
                    (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
            512))
         (t 0)))
+
+(defun sd-data-write (c ea)
+  "the host's next block, 512 bytes at flat EA, to the card -> 512, or 0 when the card takes none"
+  (declare (type sdcard c) (type u32 ea))
+  (if (and (= (sd-src c) +sd-src-write+) (/= (sd-left c) 0))
+      (progn
+        (sd-block-write c (sd-addr c) ea)
+        (setf (sd-addr c) (+ (sd-addr c) 1))
+        (when (/= (sd-left c) #xFFFFFFFF) (setf (sd-left c) (- (sd-left c) 1)))
+        (when (= (sd-left c) 0) (setf (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
+        (when (and (/= (sd-left c) 0) (>= (sd-addr c) (sd-blocks c)))
+          (setf (sd-errors c) (logior (sd-errors c) +r1-out-of-range+)
+                (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
+        512)
+      0))
