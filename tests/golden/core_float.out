@@ -130,4 +130,6 @@ default NaN bf16: ok
 daz: ok
 daz normal: ok
 ftz: ok
+sig and unit exponent of 1.5 f64: ok
+sig and unit exponent of the least subnormal ext: ok
 [exit 0]

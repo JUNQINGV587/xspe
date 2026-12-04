@@ -89,6 +89,6 @@
     #:fnan-p #:fsnan-p #:finf-p #:fzero-p #:fsubnormal-p #:fsign #:fquiet #:fdefault-nan #:fflags
     #:fdaz #:fftz #:+fflag-invalid+ #:+fflag-divzero+ #:+fflag-overflow+ #:+fflag-underflow+
     #:+fflag-inexact+ #:*float-formats* #:*rounding-modes* #:float-format
-    #:float-sign-bit #:float-desc #:fround-parts #:fsig #:fexp #:fcanon #:finfinity
+    #:float-sign-bit #:float-desc #:fround-parts #:fsig #:funit-exp #:fcanon #:finfinity
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address))

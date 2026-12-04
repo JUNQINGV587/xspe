@@ -175,3 +175,8 @@
 (chk "daz" (fdaz :f32 #x80000001) #x80000000)
 (chk "daz normal" (fdaz :f32 +smin+) +smin+)
 (chk "ftz" (fftz :f64 (fmul :f64 :rne +dmin+ #x3FE0000000000000)) 0)
+
+;; the parts of a finite value; FUNIT-EXP is not shade.lisp's FEXP (e^A)
+(chk "sig and unit exponent of 1.5 f64" (list (fsig :f64 #x3FF8000000000000) (funit-exp :f64 #x3FF8000000000000))
+     (list #x18000000000000 -52))
+(chk "sig and unit exponent of the least subnormal ext" (list (fsig :ext68k 1) (funit-exp :ext68k 1)) (list 1 -16446))

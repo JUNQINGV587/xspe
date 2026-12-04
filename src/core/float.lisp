@@ -660,10 +660,10 @@
 (defmacro fsubnormal-p (fmt a) `(ieee-subnormal-p ,(float-desc fmt) ,a))
 (defmacro fsign (fmt a) `(bit-at ,a ,(float-sign-bit fmt)))  ; core's bit-at
 
-;; the parts of a finite value: (-1)^sign * (fsig fmt a) * 2^(fexp fmt a),
+;; the parts of a finite value: (-1)^sign * (fsig fmt a) * 2^(funit-exp fmt a),
 ;; and the value with its integer bit set where the exponent allows
 (defmacro fsig (fmt a) "the significand of the finite A, an integer" `(ieee-sig ,(float-desc fmt) ,a))
-(defmacro fexp (fmt a) "the exponent of the unit of A's significand" `(ieee-exp ,(float-desc fmt) ,a))
+(defmacro funit-exp (fmt a) "the exponent of the unit of A's significand (not shade.lisp's FEXP, e^A)" `(ieee-exp ,(float-desc fmt) ,a))
 (defmacro fcanon (fmt a)
   "A, exact, normalized where its integer bit is stored (an unnormal); else A"
   `(ieee-canon ,(float-desc fmt) ,a))

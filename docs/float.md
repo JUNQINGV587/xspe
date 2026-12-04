@@ -70,7 +70,7 @@ prover) compares their rules, and the primitive means the same everywhere.
 | `(fdefault-nan fmt)` | the kit's canonical quiet NaN: sign 0, the quiet bit only |
 | `(fdaz fmt a)`, `(fftz fmt r)` | non-IEEE: a subnormal input read as a zero of its sign (denormals are zero), a subnormal result written as one (flush to zero) |
 | `(fround-parts fmt rm sign exp sig)` | the exact value `(-1)^sign * sig * 2^exp` rounded to `fmt`: what an ISA computes exactly its own way (a scale, a decimal conversion) rounds as the primitives do |
-| `(fsig fmt a)`, `(fexp fmt a)` | a finite `a` is `(-1)^sign * (fsig fmt a) * 2^(fexp fmt a)` |
+| `(fsig fmt a)`, `(funit-exp fmt a)` | a finite `a` is `(-1)^sign * (fsig fmt a) * 2^(funit-exp fmt a)` |
 | `(fcanon fmt a)` | `a`, exact, with its integer bit set where the exponent allows (an unnormal normalized); `a` in the other formats |
 | `(finfinity fmt sign)` | the infinity of the sign |
 | `(fflags op args...)` | the IEEE exceptions `op` raises on `args`, its own argument list, as a mask: invalid 1, divide-by-zero 2, overflow 4, underflow 8, inexact 16 (`+fflag-invalid+` ... `+fflag-inexact+`) |
