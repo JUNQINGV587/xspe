@@ -865,6 +865,51 @@ they belong to.
   their tables; the Lisp is written again from them. The ROM headers of
   the clone were deleted and nothing of it is in the repository.
 
+### DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)
+
+None of the manuals below was at hand when src/isa/alpha was written. The
+order numbers, editions and section numbers are from memory, and each fact
+taken from them is marked *(unverified)* in the files, except where
+[BINUTILS]'s table or its testsuite gives it.
+
+- **[BINUTILS]** (above) also gives `opcodes/alpha-opc.c` (with
+  `include/opcode/alpha.h`), the Alpha opcode table (GPL-3.0-or-later):
+  every encoding in src/isa/alpha/gen/opcodes.lisp (tools/alphagen, which
+  compiles the table as it is), the operand fields, and each entry's
+  extension tag (`AXP_OPCODE_BASE`, `BWX`, `CIX`, `MAX`; the chip-specific
+  PALcode entries `EV4`, `EV5`, `EV6` are left out). The decoding authority
+  of the description. Its comments name its own sources: the Alpha
+  Architecture Handbook EC-QD2KB-TE version 2 and version 3, the 21064
+  HRM EC-Q9ZUA-TE (June 1994) and the 21164 HRM EC-QAEQB-TE (April 1995).
+  Its testsuite, `gas/testsuite/gas/alpha/fp.s` and `fp.d` (the same
+  release), gives the bytes of one value in the T, D, G, S and F formats,
+  written by hand by its authors: an independent check of the memory
+  formats (tests/isa/alpha).
+- **[AAH]** Digital Equipment Corporation (Compaq). *Alpha Architecture
+  Handbook*, Version 4, order number EC-QD2KC-TE, October 1998. The
+  instruction formats (chapter 3), the instructions and their operation
+  (4), the floating-point formats, qualifiers, FPCR and arithmetic traps
+  (4.7), the memory model, LDx_L/STx_C and the lock flag (5), the PALcode
+  instructions (6), the AMASK bits and IMPLVER values (4.11, appendix D),
+  the opcode summary (appendix C). *(unverified: not at hand.)*
+- **[AARM]** R. L. Sites, R. T. Witek (eds.). *Alpha Architecture
+  Reference Manual*, third edition, Digital Press, 1998, ISBN
+  1-55558-202-8. The same architecture with the OpenVMS and Tru64 UNIX
+  PALcode interfaces, which the description does not hard-wire (the
+  machine's PAL hook). *(unverified: not at hand.)*
+- **[EV4HRM]** Digital. *DECchip 21064 and DECchip 21064A Alpha AXP
+  Microprocessors Hardware Reference Manual*, EC-Q9ZUA-TE, June 1994: the
+  21064's (EV4) and 21064A's (EV45) instruction latencies and issue
+  rules. *(unverified: not at hand.)*
+- **[EV5HRM]** Digital. *Alpha 21164 Microprocessor Hardware Reference
+  Manual*, EC-QAEQB-TE, 1995 (and later editions for the 21164A, EV56,
+  and the 21164PC, PCA56): the 21164's latencies (its chapter 2, "Instruction
+  latencies"), the cycle counter. *(unverified: not at hand.)*
+- **[EV6HRM]** Compaq. *Alpha 21264 Microprocessor Hardware Reference
+  Manual*, EC-RJRZA-TE, July 1999: the 21264's (EV6, and EV67/EV68 in
+  the later 21264A/B documents) latencies, the cycle counter's format.
+  *(unverified: not at hand.)*
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of

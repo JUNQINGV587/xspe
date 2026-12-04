@@ -116,6 +116,8 @@ if(XSPE_REGEN)
     set(XSPE_M68K_OPC "${binutils_SOURCE_DIR}/opcodes/m68k-opc.c" CACHE INTERNAL "binutils' 680x0 opcode table")
     # the PDP-11 encodings (src/isa/pdp11/gen, tools/pdp11gen): the same binutils
     set(XSPE_PDP11_OPC "${binutils_SOURCE_DIR}/opcodes/pdp11-opc.c" CACHE INTERNAL "binutils' PDP-11 opcode table")
+    # the Alpha encodings (src/isa/alpha/gen, tools/alphagen): the same binutils
+    set(XSPE_ALPHA_OPC "${binutils_SOURCE_DIR}/opcodes/alpha-opc.c" CACHE INTERNAL "binutils' Alpha opcode table")
 endif()
 
 # Test data (not generator inputs): Tom Harte's SingleStepTests for the 6502
