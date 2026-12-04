@@ -92,6 +92,11 @@
 (want "wfi: halted" (arm-halted *cpu*) 1)
 (setf (arm-halted *cpu*) 0)
 
+;; STM ^ with write-back: UNPREDICTABLE on ARMv6
+(run #xF1020013 'cps-a1)
+(run #xE9E07FFC 'stm-u-a1)
+(want "stmib r0!, {r2-r14}^: unpredictable" (exc) +exc-unpredictable+)
+
 ;;; ---- CP15
 (run #xF102001F 'cps-a1)
 (run #xF1020013 'cps-a1)

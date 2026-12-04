@@ -62,24 +62,44 @@
             (when (= w 1) (set-r rn wback))
             (exception-return-to (mem 32 addr)))))))
 
-;; LDM (User registers): R0-R14 of User mode; no write-back
+;; LDM and STM (User registers) with write-back. [ARMARM5] A4.1.22 and
+;; A4.1.98 make W 1 UNPREDICTABLE, and so does ARMv6 and later (the arm11
+;; raises :unpredictable). The ARM7TDMI and the ARM946E-S (the models
+;; without :armv6) transfer the User bank's registers and write the new
+;; base into the CURRENT mode's Rn, after the transfer, as any LDM and
+;; STM: [SCARLETNX]'s src/nds/cpu/cpu.c (block_transfer) and melonDS do so
+;; *(unverified against a TRM)*; the DS SDK's context save (STMIB r0!,
+;; {r2-r14}^) depends on it. An LDM ^ that loads its (unbanked) base
+;; keeps the rule of an LDM (LEGACY-LDM-WBACK-P); an STM ^ stores the
+;; base's value before the write-back.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun user-wback-p () (and (a32-has :privileged) (not (a32-has :armv6)))))
+;; W 1 UNPREDICTABLE (ARMv6), or the write-back of the current mode's Rn
+(defmacro user-w-unpredictable () (if (user-wback-p) nil '(= w 1)))
+(defmacro user-ldm-wback ()
+  (and (user-wback-p) '(when (and (= w 1) (legacy-ldm-wback-p register_list rn)) (set-r rn wback))))
+(defmacro user-stm-wback () (and (user-wback-p) '(when (= w 1) (set-r rn wback))))
+
+;; LDM (User registers): R0-R14 of User mode
 (defa32 ldm-u-a1 (:feature :privileged)
-  (if (or (= w 1) (= rn 15) (= register_list 0) (in-user-or-system))
+  (if (or (user-w-unpredictable) (= rn 15) (= register_list 0) (in-user-or-system))
       (raise :unpredictable)
       (let* ((base (r rn)) (count (popcnt 15 register_list)))
         (pu-mode-case p u count base
           (let ((addr (list-address start)))
-            (each-listed (k register_list addr) (arm-set-user-r cpu k (mem 32 addr))))))))
+            (each-listed (k register_list addr) (arm-set-user-r cpu k (mem 32 addr)))
+            (user-ldm-wback))))))
 
-;; STM (User registers): R0-R14 of User mode, and the pc; no write-back
+;; STM (User registers): R0-R14 of User mode, and the pc
 (defa32 stm-u-a1 (:feature :privileged)
-  (if (or (= w 1) (= rn 15) (= register_list 0) (in-user-or-system))
+  (if (or (user-w-unpredictable) (= rn 15) (= register_list 0) (in-user-or-system))
       (raise :unpredictable)
       (let* ((base (r rn)) (count (popcnt 16 register_list)))
         (pu-mode-case p u count base
           (let ((addr (list-address start)))
             (each-listed (k register_list addr) (set-mem 32 addr (arm-user-r cpu k)))
-            (when (= (bit-at register_list 15) 1) (set-mem 32 addr (r 15))))))))
+            (when (= (bit-at register_list 15) 1) (set-mem 32 addr (pc-store-value)))
+            (user-stm-wback))))))
 
 ;;; ---- SRS, RFE (ARMv6: [ARMARM7] B9.3.16, B9.3.13) ----------------------------------------------
 ;; SRS: LR and SPSR of the current mode to the stack of MODE (its R13), two words

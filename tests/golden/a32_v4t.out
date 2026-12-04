@@ -66,6 +66,15 @@ svc with the high vectors: pc                00000000FFFF0008
 msr cpsr_c, #0x10: User                      0000000000000010
 msr cpsr_fc, r0 in User mode: the flags      000000000000000F
   still User                                 0000000000000010
+msr cpsr_c, #0xd2: IRQ                       0000000000000012
+stmib r0!, {r2-r14}^: r2 at r0 + 4           0000000000000022
+  User's sp                                  0000000000001313
+  User's lr                                  0000000000001414
+  r0 written back                            0000000000002534
+  sp_irq kept                                0000000000004444
+ldmia r0!, {r2-r14}^: User's sp              0000000000001300
+  sp_irq kept                                0000000000004444
+  r0 written back                            0000000000002538
 bl, the first half: lr                       0000000000003004
   pc                                         0000000000001002
 bl, the second half: pc                      0000000000003004

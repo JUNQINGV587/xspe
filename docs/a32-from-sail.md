@@ -135,6 +135,7 @@ the body expands ([ARMARM5]):
 | LDM's and STM's address | without `:armv7` | bits 1-0 ignored; the a9 and a57 raise `:alignment` |
 | a load of the pc (LDR, LDM, Thumb's POP) | without `:armv5t` | a branch in the current state (no interworking); ARMv5T interworks |
 | LDM's write-back of a base it loads | without `:armv7` | ARMv4 keeps the loaded value; ARMv5 and ARMv6 write back where the base is the only register or not the last *(unverified)*; ARMv7 UNPREDICTABLE |
+| LDM and STM ^ (User registers) with write-back | `:privileged` without `:armv6` | the User bank transferred, the new base written to the current mode's Rn after it ([ARMARM5]: UNPREDICTABLE; the ARM7TDMI's and ARM946E-S's behaviour as [SCARLETNX] and melonDS have it *(unverified)*); the arm11 raises `:unpredictable` |
 | STM of the base, not the lowest, with write-back | without `:armv7` | the written-back value *(unverified)*; ARMv7 UNKNOWN |
 | a store of R15 (STR, STM) | `:pc-store-offset 12` (arm7tdmi) | the instruction's address + 12; else + 8 *(unverified for the ARM7TDMI)* |
 | MRC, MCR to p14 and p15 | `:privileged` without `:cp15` | UNDEFINED (the ARM7TDMI has no CP15) |

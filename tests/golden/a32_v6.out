@@ -32,6 +32,7 @@ setend be: refused                           0000000000000002
 setend le: nothing                           0000000000000000
 yield: nothing                               0000000000000000
 wfi: halted                                  0000000000000001
+stmib r0!, {r2-r14}^: unpredictable          0000000000000002
 cps #0x13 from System: Supervisor            0000000000000013
 mrc p15, 0, r0, c0, c0, 5: the CPU ID        0000000080000F01
 mcr ... c13, c0, 4: TPIDRPRW                 0000000000000099

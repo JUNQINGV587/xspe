@@ -43,6 +43,15 @@ mcr ... c7, c0, 4: halted                    0000000000000001
   the next instruction ran                   0000000000000005
 mrc ... c0, c0, 0 in User mode: undefined    0000000000000001
   taken at the high vectors                  00000000FFFF0004
+msr cpsr_c, #0xd2: IRQ                       0000000000000012
+stmib r0!, {r2-r14}^: r2 at r0 + 4           0000000000000022
+  User's sp                                  0000000000001313
+  User's lr                                  0000000000001414
+  r0 written back                            0000000000002534
+  sp_irq kept                                0000000000004444
+ldmia r0!, {r2-r14}^: User's sp              0000000000001300
+  sp_irq kept                                0000000000004444
+  r0 written back                            0000000000002538
 blx #0x2000 (Thumb halves): pc               0000000000003004
   A32                                        0000000000000000
   lr                                         0000000000001005
