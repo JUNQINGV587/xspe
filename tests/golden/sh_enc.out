@@ -1,0 +1,3 @@
+sh1: 133 encodings, 52168 words decode, 13368 illegal, 37 hand words, 0 wrong
+sh2: 142 encodings, 53752 words decode, 11784 illegal, 46 hand words, 0 wrong
+[exit 0]

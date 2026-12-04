@@ -751,6 +751,41 @@ they belong to.
   `307c63f5673c8c6b861c52f71ddb89212a227480`, MIT licence. The same for
   the 65C816, emulation and native mode (`sst-65816`).
 
+### Hitachi/Renesas SuperH (src/isa/sh: the SH-1, SH-2, SH-3, SH-4)
+
+- **[BINUTILS]** (above) also gives `opcodes/sh-opc.h`, the SuperH opcode
+  table (GPL-3.0-or-later): every encoding in src/isa/sh/gen/opcodes.lisp
+  (tools/shgen, which includes the table as it is) and the architecture
+  sets that have it (binutils' `arch_sh1` ... `arch_sh4`, joined by
+  `SH_MERGE_ARCH_SET_VALID`). The decoding authority of the description.
+- **[SH1SH2PM]** Hitachi. *SH-1/SH-2 Programming Manual* (the SH7000 and
+  SH7600 series), ADE-602-063 (1st edition, 1996), also published as
+  Renesas *SH-1/SH-2/SH-DSP Software Manual* REJ09B0171. The instructions
+  and their operation (chapter 6), the instruction codes, SR, exception
+  processing (vector table, stack frame of SR and PC), the DIV1 examples.
+  *(unverified: not at hand; the document numbers and chapters are from
+  memory, each fact so marked in the files.)*
+- **[SH3SM]** Hitachi. *SH-3/SH-3E/SH3-DSP Programming Manual*,
+  ADE-602-096 (1998), Renesas REJ09B0317. The banked registers, SSR/SPC,
+  EXPEVT/INTEVT/TRA, the VBR offsets. *(unverified.)*
+- **[SH4SM]** Renesas. *SH-4 Software Manual*, REJ09B0318-0600 (Rev. 6.00,
+  2006). The SH-4's instructions (chapter 9), the FPU and FPSCR (6), the
+  MMU, UTLB and store queues (3), the exception codes and SPC rules (5),
+  the operand cache and its RAM mode (4). *(unverified.)*
+- **[MAME]** (below, the same commit `9827254c29b32cbb3bfc7b34e7f362354d3ee318`,
+  2026-11-18) also gives `src/devices/cpu/sh`: `sh.cpp` (the common
+  interpreter, BSD-3-Clause, David Haywood), `sh2.cpp`, `sh7604.cpp`,
+  `sh7032.cpp` (BSD-3-Clause, Juergen Buchmueller, R. Belmont, Angelo
+  Salese), `sh4.cpp`, `sh4comn.cpp`, `sh3comn.cpp` (BSD-3-Clause, R.
+  Belmont) and `sh4fpu.cpp` (MIT, Stefanos Kornilios Mitsis Poiitidis, R.
+  Belmont). Its behaviour is described again in Lisp where the manuals
+  are not at hand: MAC.W and MAC.L saturation, DIV1, the address masks of
+  the SH7604 and SH7032, the RTE and LDC.L SR order, the SH-4's exception
+  codes, the CCN register addresses of the SH-3 and SH-4, the store queue
+  flush (PREFM). src/isa/sh/fpu.lisp translates `sh4fpu.cpp`'s FIPR, FTRV,
+  FSCA and FSRRA bit for bit (its tables included) under its MIT license,
+  with its copyright lines. Its cycle comments are the cost model's.
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
