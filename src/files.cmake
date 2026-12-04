@@ -59,6 +59,11 @@ include(${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
 # <build>/gen/build.lisp, the build as a model (docs/design.md, "Build switches")
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/switch.cmake)
 list(APPEND XSPE_LISP ${XSPE_BUILD_LISP})
+# the voodoo switch: the Voodoo a GPU host beside Vulkan (its files, and the guests' pairs with it,
+# src/isel/rdpvd.lisp)
+if(XSPE_VOODOO_GPU)
+    list(APPEND XSPE_GPU_ISAS voodoo)
+endif()
 
 # XSPE_<ISA>: every ISA's own files (src/isa/<isa>/files.cmake), whether or
 # not the build gives it a role: tests load an ISA outside the build's roles

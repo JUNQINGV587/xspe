@@ -140,6 +140,8 @@ xspe_switch(n64-gfx VAR XSPE_N64_GFX_HLE HLE ON LLE OFF
     DOC "the N64's graphics tasks of a known microcode done in HLE, not on the RSP (src/sys/n64/gfx)")
 xspe_switch(n64-gfx-check VAR XSPE_N64_GFX_CHECK
     DOC "each graphics task the HLE does also runs on the RSP first; their RDP commands are compared (src/sys/n64/gfx)")
+xspe_switch(voodoo VAR XSPE_VOODOO_GPU
+    DOC "the N64 RDP's drawing goes to a 3dfx Voodoo2 (src/isel/rdpvd.lisp; the card, or the reference without one): the Voodoo in the build as a GPU host")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK
     DOC "the PS4's flipped GPU-drawn buffers are copied back to guest memory (re-tiled) at every flip: waits for the device")
 xspe_switch(isel-superopt VAR XSPE_ISEL_SUPEROPT DEFAULT ON

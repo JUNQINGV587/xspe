@@ -93,6 +93,27 @@ elseif(NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
         endif()
         list(INSERT kit_lisp ${at} ${a32_plans})
     endif()
+    # the Voodoo2 pair's table of the units (src/isel/rdpvd.lisp), made once per change of what it
+    # depends on (cmake/rdpvdkeys.lisp) and loaded before rdpvd.lisp
+    list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp at)
+    if(at GREATER_EQUAL 0)
+        set(kit_keys ${XSPE_GEN_DIR}/rdpvdkeys.lisp)
+        set(kit_keys_in ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_RDP} ${XSPE_VOODOO} ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp)
+        add_custom_command(OUTPUT ${kit_keys}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_keys_in}"
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp -DOUT=${kit_keys}
+                -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_keys_in} ${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+                ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "isel: the Voodoo2 pair's table of the units"
+            VERBATIM)
+        list(INSERT kit_lisp ${at} ${kit_keys})
+    endif()
+    # the Voodoo's PCI and window (src/isa/voodoo/host.lisp): the dos resolute has them, on unix
+    # the voodoo resolute
+    if(XSPE_VOODOO_GPU AND NOT XSPE_PLATFORM STREQUAL "dos")
+        set(xspe_resolutes ${xspe_resolutes},voodoo)
+    endif()
     add_custom_command(OUTPUT ${kit_c}
         COMMAND $<TARGET_FILE:ctil> --emit ${kit_c} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} ${kit_lisp} ${XSPE_MAIN}
         DEPENDS ctil vk_limits ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
@@ -107,6 +128,9 @@ elseif(NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
     else()
         set(xspe_gpu_rt ${xspe_rt}/nogpu/nogpu.c)
     endif()
+    if(XSPE_VOODOO_GPU)
+        list(APPEND xspe_gpu_rt ${xspe_rt}/voodoo/voodoo.c)
+    endif()
     add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_gpu_rt})
     target_compile_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_C_FLAGS})
     target_link_options(${XSPE_PREFIX} PRIVATE ${XSPE_HOST_LINK_FLAGS})
@@ -116,7 +140,7 @@ elseif(NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
     target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${xspe_rt}/vulkan
-        ${XSPE_GEN_DIR})
+        ${xspe_rt}/voodoo ${XSPE_GEN_DIR})
     if(XSPE_WITH_VULKAN)
         target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_VULKAN_INCLUDE})
     endif()

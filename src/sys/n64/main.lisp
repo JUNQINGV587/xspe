@@ -35,6 +35,8 @@
 (defparameter *opt-tv* 0)
 (defparameter *opt-saves* 0)
 (defparameter *opt-quiet-audio* 0)
+(declaim (type u32 *opt-rdp-software*))
+(defparameter *opt-rdp-software* 0)
 
 ;; the options of both modes, and those the mode adds
 (defmacro n64-options (&rest more)
@@ -54,6 +56,8 @@
 
 ;; LLE: the PIF ROM (--pif: a user's image, run from the reset vector)
 (build-case
+  (:voodoo (n64-options (:flag "--rdp-software" *opt-rdp-software*
+                               "the RDP draws with its own rasteriser, not through the Voodoo2")))
   (:hle (n64-options))
   (t (declaim (type u32 *opt-pif*))
      (defparameter *opt-pif* arg-none)
@@ -81,6 +85,30 @@
 (defun machine-insns () *insns*)
 (defun machine-peek (address) (declare (type u32 address)) (bus-read32 (logand address #x1FFFFFFC)))
 
+;; the Voodoo2 pair (the voodoo switch, src/isel/rdpvd.lisp): its package is in the build only
+;; with the switch, so its functions and counts are found by name
+(defmacro n64-pair (name &rest args)
+  (let ((f (and (find-package :isa.voodoo) (find-symbol name :isa.voodoo))))
+    (and f `(,f ,@args))))
+
+(defmacro n64-pair-summary ()
+  "the pair's totals and its counts by reason (*RV-REASONS*: the largest value where the text
+   has one)"
+  (let ((reasons (and (find-package :isa.voodoo) (find-symbol "*RV-REASONS*" :isa.voodoo))))
+    (when reasons
+      (flet ((v (name) (find-symbol name :isa.voodoo)))
+        `(when (= *opt-rdp-software* 0)
+           (say 1 "rdpvd: Voodoo writes " (udec ,(v "*RV-WRITES*")) ", LFB pixels up " (udec ,(v "*RV-LFB-UP*"))
+                " down " (udec ,(v "*RV-LFB-DOWN*")) ", texels " (udec ,(v "*RV-TEXELS*")))
+           ,@(loop for (nil kind text) in (symbol-value reasons) for i from 0
+                   collect (let ((at (search "~D" text)))
+                             `(unless (= (aref ,(v "*RV-COUNT*") ,i) 0)
+                                (say 1 "rdpvd: " ,(string-downcase (symbol-name kind)) " "
+                                     ,@(if at
+                                           `(,(subseq text 0 at) (udec (aref ,(v "*RV-COUNT-MAX*") ,i)) ,(subseq text (+ at 2)))
+                                           (list text))
+                                     ": " (udec (aref ,(v "*RV-COUNT*") ,i)))))))))))
+
 (defun machine-boot ()
   (apply-options)
   (setq *rdram-size* (if (= *opt-rdram* 4) #x400000 #x800000))
@@ -90,6 +118,10 @@
       (cart-say)
       (cart-resolve (min *opt-cic* 7) (min *opt-tv* 3))
       (n64-reset)
+      ;; the RDP's drawing to the Voodoo2: the card, or the reference without one
+      (when (= *opt-rdp-software* 0)
+        (n64-pair "VD-DISPLAY-OPEN")
+        (n64-pair "RV-INSTALL" *rdp*))
       (build-case
         (:hle (n64-hle-boot (min *opt-cic* 7)))
         (t (if (= *opt-pif* arg-none)
@@ -157,6 +189,7 @@
     (host-newline)
     (n64-rec-summary)
     (n64-gfx-summary)
+    (n64-pair-summary)
     (say 2 "run: mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " cause " (hex (aref (mips-cop0 *cpu*) 13) 8))))
 
