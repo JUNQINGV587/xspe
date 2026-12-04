@@ -45,12 +45,24 @@ named in `model.lisp`.
 | `exec.lisp` | the guest role: executor, decoder, step, run, start (`define-pdp11-cpu`) |
 | `asm.lisp` | `pdp11-assemble`: words from the same encodings, for tests |
 | `enc.lisp` | the host role's encoders: `pdp11-enc/NAME`, `pdp11-enc-spec`, `pdp11-emit16` |
-| `cost.lisp` | each model's instruction times from [PDP11PH] Appendix B (the 11/34A and the 11/70; others a gap) |
+| `cost.lisp` | each model's instruction times: [PDP11PH] Appendix B (11/34A, 11/70), [LSI11PH], [PDP1145H], [KDJ11AUG] |
+
+## Instruction selection
+
+ss and dd are operand specifiers (`defspecifiers` in state.lisp, core
+isa.lisp): the mode in bits 5-3, the register in bits 2-0. `with-operand`
+(ea.lisp) reads mode 0 as the field's register, `(reg-n dd)`, so isel
+(src/isel/guest.lisp) takes such a field as a register field where the
+mode is 0, with the guards `(< dd 8)` and `(/= dd 7)` (R7 is the PC).
+r is declared a specifier with no mode bits, for its `(/= r 7)`. The
+maintainer chose this field kind in the generic isel (option 1), so
+that the VAX's specifiers can use it later. src/isel/p11.lisp is the
+host layer; p11p11.lisp the pairs (isel_p11).
 
 ## State and the step
 
-R7 is the PC: the `defcontrol` place `npc`, as A32's R15. `gpr` and
-`set-gpr` read and write R0-R7; slot 7 of the register file is unused,
+R7 is the PC: the `defcontrol` place `npc`, as A32's R15. `reg-n` and
+`set-reg-n` read and write R0-R7; slot 7 of the register file is unused,
 and a write of R7 is a branch. The step follows [SIMH]'s loop: serve a
 trap request or an interrupt, else fetch, step R7 and execute. A raise
 becomes a trap request served before the next instruction.
@@ -76,10 +88,13 @@ CSM follows [PDP11AH] Table 5-1 (the maintainer chose the handbook).
 - The CIS, the microcode instructions (LDUB, MED, XFC).
 - The LSI-11's FMUL/FDIV push of one word under R6 ([PDP11AH] Appendix
   B item 22).
-- Timing tables of the LSI-11, the 11/45 and the J-11 (cost.lisp), and
-  the FP11's times.
-- The host role's tiles: src/isel/p11.lisp and the pair p11p11.lisp
-  exist (pair name p11), but no instruction is a tile yet: every
-  instruction with a general operand reads it through M-OPERAND, which
-  symexec does not see into, and isel's assumptions know register and
-  flag fields, not a 6-bit operand specifier (isel_p11: 0 tiles).
+- The FP11's and the FIS's times (cost.lisp); the J-11's HALT, RESET
+  and WAIT ("TBD" in [KDJ11AUG]). The 11/45's times are the core
+  memory column.
+- The host role covers the register forms only (mode 0 of ss and dd):
+  an operand in memory goes through M-OPERAND, which symexec does not
+  see into. The condition codes are not covered (as the 680x0's CCR).
+  A host register allocator must not give R6 or R7 to a tile (no tile
+  says so yet).
+- Instructions that read C (ADC, SBC, ROL, ROR) and those with two
+  results (MUL, DIV, ASHC) are no tiles.

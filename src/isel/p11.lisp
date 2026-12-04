@@ -13,13 +13,16 @@
 ;;;;    (:clobbers (:psw)). An instruction that reads C (ADC, SBC, ROR,
 ;;;;    ROL) reads other state and is no tile.
 ;;;;  - R0-R6 are the GPRs, 16 bits; R7 is the PC (state.lisp), so a write
-;;;;    of a register field is a branch when the field is 7.
-;;;;  - The operands. Every instruction with a general operand (the fields
-;;;;    ss, dd) computes its location through its model's function
-;;;;    M-OPERAND (ea.lisp), a call symexec cannot see into, and the EIS
-;;;;    and XOR too: such instructions are no tiles yet. Gap: the register
-;;;;    forms (mode 0) as tiles, when the operand is read symbolically;
-;;;;    the README's open questions name the choices.
+;;;;    of a register field is a branch when the field is 7: the guards
+;;;;    (/= dd 7), (/= r 7) leave it out. Gap: a host register allocator
+;;;;    must not give R6 or R7 to a tile's operand; no tile says so yet.
+;;;;  - The operands. ss and dd are operand specifiers (DEFSPECIFIERS,
+;;;;    guest.lisp): where the mode is 0 (the guard (< dd 8)) the body
+;;;;    reads and writes the field's register (ea.lisp's WITH-OPERAND), so
+;;;;    the register forms are tiles. Another mode goes through the
+;;;;    model's M-OPERAND, a call symexec does not see into: no tile.
+;;;;  - An instruction that traps in every instance the assumptions allow
+;;;;    (WRTLCK, whose register mode is illegal) has no result.
 ;;;;
 ;;;; Prices: src/isa/pdp11/cost.lisp (each model's instruction times from
 ;;;; [PDP11PH] Appendix B, in ns; 1 where a model has no table).
@@ -41,7 +44,12 @@
      it writes a condition code; nil when it writes anything else or reads
      other state (C)"
     (multiple-value-bind (w traps) (guest-writes insn (guest-assumptions insn) :traps t)
-      (let* ((psw (some #'psw-write-p w))
+      (let* ((always (let ((*assume* (guest-assumptions insn)))
+                       ;; a trap every instance takes (WRTLCK's register
+                       ;; mode, under the mode 0 of its specifier): no result
+                       (some (lambda (tr) (eq (fold-test tr) :true)) traps)))
+             (w (if always nil w))
+             (psw (some #'psw-write-p w))
              (w (remove-if #'psw-write-p w))
              (key (car (first w))) (e (cdr (first w))))
         (when (and (= (length w) 1) (not (eq e :unknown)) (consp key) (not (member :unknown traps))

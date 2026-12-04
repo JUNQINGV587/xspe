@@ -129,7 +129,7 @@
          (let ((n (second form)) (v (canon (fourth form))))
            (list 'mem-write n (canon (third form))
                  (if (core::mem-swap-p n (fifth form) nil) (list 'bswap n (list 'wrap n v)) v))))
-        ((member op *canon-expand* :test #'string=) (canon (macroexpand-1 form)))
+        ((member op *canon-expand* :test #'string=) (canon (macroexpand-1 form *canon-env*)))
         (t :none))))
 
   (defun insn-canon (insn)
@@ -166,12 +166,34 @@
         (let ((norm (canon-norm form)))
           (if (eq norm :none) (canon-1 form) norm))))
 
+  ;; A MACROLET in a body (the PDP-11's WITH-OPERAND, which tells the
+  ;; forms inside which specifier field an operand's location comes from)
+  ;; is read as its body, the macros in it expanded in an environment with
+  ;; the local macros (*CANON-ENV*): what the transpiler expands them in.
+  (defvar *canon-macrolets* nil "the MACROLET definitions around the form CANON reads, outermost first")
+  (defvar *canon-env* nil "the macro environment of those definitions, or nil")
+
+  (defmacro %canon-env (&environment e) `',e)
+
+  (defun canon-env (defs)
+    "the macro environment of the MACROLET definition lists DEFS, outermost first"
+    (eval (reduce (lambda (d inner) `(macrolet ,d ,inner)) defs
+                  :from-end t :initial-value '(%canon-env))))
+
+  (defun local-macro-p (sym)
+    (some (lambda (d) (assoc sym d)) *canon-macrolets*))
+
   (defun canon-1 (form)
     (cond ((atom form) form)
           ((eq (car form) 'quote) form)
+          ((eq (car form) 'macrolet)
+           (let* ((*canon-macrolets* (append *canon-macrolets* (list (second form))))
+                  (*canon-env* (canon-env *canon-macrolets*)))
+             (cons 'progn (mapcar #'canon (remove-if #'declare-form-p (cddr form))))))
           ((and (symbolp (car form)) (string= (symbol-name (car form)) "GPR"))
            (list :reg (canon (second form))))
-          ((area-macro-p (car form)) (canon (macroexpand-1 form)))
+          ((or (area-macro-p (car form)) (local-macro-p (car form)))
+           (canon (macroexpand-1 form *canon-env*)))
           ((sign-bit-primitive-p (car form)) (canon (sign-bit-form form)))
           ((eq (car form) 'lambda)
            (list* 'lambda (second form)

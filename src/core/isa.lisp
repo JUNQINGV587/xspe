@@ -26,6 +26,16 @@
 ;;;; a DEFINSN that uses them wraps itself in WITH-ISA; a tool reading a
 ;;;; body outside an expansion (isel) binds *ISA-CONTEXT*.
 ;;;;
+;;;; Operand specifier fields: (defspecifiers STATE (f :reg R :mode M) ...)
+;;;; declares that field F of STATE's instructions is an operand
+;;;; specifier of M+R bits, its low R bits a register number and its high
+;;;; M bits an addressing mode, mode 0 being that register itself (the
+;;;; PDP-11's ss and dd; M is 0 for a register field any of whose values
+;;;; may name a register unlike the others, the PDP-11's r and R7). A body
+;;;; uses F as a register where the mode is 0; instruction selection takes
+;;;; F as a register field under the assumption that the mode is 0, and
+;;;; tries each register it may name (src/isel/guest.lisp).
+;;;;
 ;;;; (define-executor ppu-execute ppu :illegal ppu-illegal) defines
 ;;;; (ppu-execute cpu insn), which decodes insn and runs its semantics; and
 ;;;; (define-decoder ppu-decode ppu) defines (ppu-decode insn) -> the insn's
@@ -206,6 +216,16 @@
           (error "~S needs an ISA in scope: use it in a DEFINSN body or WITH-ISA"
                  (or form 'this-form)))))
 
+  (defvar *specifiers* (make-hash-table :test 'eq)
+    "a state type -> its operand specifier fields ((name :reg r :mode m) ...)")
+
+  (defun find-specifier (isa field)
+    "-> the register bits and the mode bits of FIELD, an operand specifier
+     field of ISA (DEFSPECIFIERS), or nil"
+    (let ((s (find (symbol-name field) (gethash (isa-key isa) *specifiers*)
+                   :key (lambda (x) (symbol-name (car x))) :test #'string=)))
+      (and s (values (getf (cdr s) :reg) (getf (cdr s) :mode)))))
+
   (defun isa-key (isa)
     "the symbol the ISA's declarations are kept under: its state type when
      ISA is a DEFISA (the MIPS models share theirs), else ISA itself"
@@ -236,6 +256,15 @@
   "BODY with ISA (a DEFISA name, or a state type) in scope for the core
    forms that depend on it"
   `(macrolet ((%isa () '',isa)) ,@body))
+
+(defmacro defspecifiers (state &rest specs)
+  "declare STATE's operand specifier fields (the header): (f :reg r :mode m) ..."
+  (dolist (x specs)
+    (unless (and (integerp (getf (cdr x) :reg)) (integerp (getf (cdr x) :mode)))
+      (error "DEFSPECIFIERS ~S: ~S needs :reg and :mode bits" state x)))
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setf (gethash ',state *specifiers*) ',specs)
+     ',state))
 
 (defmacro defisa (name &key (width 32) (endian :big) state doc)
   `(eval-when (:compile-toplevel :load-toplevel :execute)

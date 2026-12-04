@@ -115,6 +115,6 @@
   (mcall set-psw #o340)
   (set-reg mmr0 0)
   (set-reg mmr3 0)
-  (set-gpr 6 (wrap 16 sp))
+  (set-reg-n 6 (wrap 16 sp))
   (setf (pdp11-pc cpu) (wrap 16 pc) (pdp11-npc cpu) (wrap 16 pc))
   0)

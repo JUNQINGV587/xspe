@@ -1,4 +1,4 @@
-;;;; cost.lisp - what a PDP-11 instruction takes on each model: the Processor Handbook's timing tables as facts.
+;;;; cost.lisp - what a PDP-11 instruction takes on each model: the handbooks' timing tables as facts.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A PDP-11's time is a sum over its addressing modes [PDP11PH] (1979)
@@ -12,22 +12,38 @@
 ;;;;           (pdp1134, pdp1134f)
 ;;;;   :kb11c  8.5, the PDP-11/70, all reads cache hits (a miss adds
 ;;;;           1020 per read cycle) (pdp1170, pdp1170f)
+;;;;   :kd11f  [LSI11PH] Appendix B, B.1, the LSI-11 (lsi11, lsi11kev):
+;;;;           Basic Time by DST mode 0 and 1-7, plus SRC and DST Time,
+;;;;           words and bytes apart; the KEV11's EIS with its own SRC
+;;;;           Time. "Times are typical; processor timing can vary
+;;;;           +-20%"
+;;;;   :kb11a  [PDP1145H] Appendix B, B.1, the PDP-11/45, the core column
+;;;;           (MOS and bipolar memory are faster), laid out as the 11/70's
+;;;;           (pdp1145, pdp1145f)
+;;;;   :kdj11a [KDJ11AUG] Appendix A, Tables A-1 to A-6, the KDJ11-A
+;;;;           (j11): reads from the cache; the memory write time of a
+;;;;           write ("+" in the tables) is not added. The modes' times
+;;;;           are those of R0-R6 (the PC's differ: an immediate, mode 27,
+;;;;           is cheaper). HALT, RESET and WAIT are "TBD" there: no row
 ;;;;
-;;;; A row: names, then :ef (the EF time; on the 11/70 a double operand's
-;;;; three columns: SRC and DST mode 0, SRC mode 1-7 and DST mode 0, DST
-;;;; mode 1-7), :src t (add the SRC time), :dst CLASS (add the DST time of
-;;;; that class), :by-dst (the whole time by DST mode), :by-dst-src (MOV on
+;;;; A row: names, then :ef (the EF time; two values: by DST mode 0 and
+;;;; 1-7; three, on the 11/45 and 11/70, a double operand's columns: SRC
+;;;; and DST mode 0, SRC mode 1-7 and DST mode 0, DST mode 1-7), :src t
+;;;; (add the SRC time) or :src KEY (the SRC times under KEY: the
+;;;; LSI-11's bytes, its EIS), :dst CLASS (add the DST time of that class), :by-dst (the whole time by DST mode), :by-dst-src (MOV on
 ;;;; the 11/70: EF by DST mode, for SRC mode 0 and 1-7), :taken/:not (a
-;;;; branch). A byte instruction is its word instruction's row. The
+;;;; branch). A byte instruction is its word instruction's row unless a
+;;;; row names it (the LSI-11's). The
 ;;;; handbook's additions per bit or per shift (MUL, ASH, ASHC), for an odd
 ;;;; byte, for a DST of R7, and DIV's range are not added: the row is the
 ;;;; least time.
 ;;;;
-;;;; Gaps: the LSI-11 (lsi11, lsi11kev), the 11/45 (pdp1145, pdp1145f) and
-;;;; the J-11 have no table here (the 1979 handbook has none; the LSI-11
-;;;; and 11/45 handbooks are at bitsavers, not yet read): their price is
-;;;; nil. The FP11's times (B.2's FP11-A table, 8.5's FP11-C) are not
-;;;; entered: the FP11 is not described yet. Core's generic cost model
+;;;; Some rows are not the least time: the LSI-11's DIV (78 us, the only
+;;;; figure, "Worst Case"), its MUL (24 us, both operands under 256), the
+;;;; J-11's DIV (34 cycles, "Other"; by zero is 5). Gaps: the FP11's and
+;;;; the FIS's times ([PDP11PH] B.2's FP11-A table, 8.5's FP11-C,
+;;;; [PDP1145H] B.3, [LSI11PH] B.1's FIS, [KDJ11AUG] Table A-13) are not
+;;;; entered: neither is described yet. Core's generic cost model
 ;;;; prices a body by its kinds of operation (docs/cost.md); a time by
 ;;;; addressing mode has no form there (docs/cost.md, "Known gaps").
 
@@ -91,11 +107,100 @@
         ((rts) :ef 1050) ((mark) :ef 900) ((rti rtt) :ef 1500)
         ((nop clc clv clz cln ccc sec sev sez sen scc) :ef 600)
         ((halt) :ef 1050) ((wait) :ef 450) ((reset) :ef 10000000)
-        ((iot emt sys bpt) :ef 3300) ((spl) :ef 600))))
+        ((iot emt sys bpt) :ef 3300) ((spl) :ef 600)))
+      (:kd11f
+       :src (0 1400 1400 3500 2100 4200 4200 6300)
+       :src8 (0 1050 1050 3150 1750 3850 3850 5950)
+       :srceis (350 2100 2800 3150 2800 3850 3850 5600)
+       :dst ((:word 0 2100 2100 4200 2800 4900 4900 6650)
+             (:byte 0 1750 1750 4200 2450 4900 4550 7000)
+             (:jmp 0 700 1400 2100 1400 2800 2800 4900))
+       :rows
+       (((mov) :ef (3500 2450) :src t :dst :word)
+        ((add xor sub bic bis) :ef (3500 4200) :src t :dst :word)
+        ((cmp bit) :ef (3500 3150) :src t :dst :word)
+        ((movb bicb bisb) :ef (3850 3850) :src :src8 :dst :byte)
+        ((cmpb bitb) :ef (3150 2800) :src :src8 :dst :byte)
+        ((clr) :ef (3850 4200) :dst :word)
+        ((inc adc dec sbc) :ef (4200 4900) :dst :word)
+        ((com neg) :ef (4200 4550) :dst :word)
+        ((rol asl) :ef (3850 4550) :dst :word)
+        ((tst) :ef (4200 3850) :dst :word)
+        ((ror) :ef (5250 5950) :dst :word)
+        ((asr) :ef (5600 6300) :dst :word)
+        ((clrb comb negb rolb aslb) :ef (3850 4200) :dst :byte)
+        ((incb decb sbcb adcb) :ef (3850 4550) :dst :byte)
+        ((tstb) :ef (3850 3500) :dst :byte)
+        ((rorb) :ef (4200 4900) :dst :byte)
+        ((asrb) :ef (4550 5950) :dst :byte)
+        ((swab) :ef (4200 3850) :dst :word)
+        ((sxt) :ef (5950 6650) :dst :word)
+        ((mfps) :ef (4900 6650) :dst :byte)
+        ((mtps) :ef (7000 7000) :dst :byte)
+        ((jmp) :ef 3500 :dst :jmp) ((jsr) :ef 5250 :dst :jmp)
+        ((br bne beq bpl bmi bvc bvs bcc bcs bge blt bgt ble bhi blos) :taken 3500 :not 3500)
+        ((sob) :taken 4900 :not 4200)
+        ((nop clc clv clz cln ccc sec sev sez sen scc) :ef 3500)
+        ((rts) :ef 5250) ((mark) :ef 11550) ((rti rtt) :ef 8750)
+        ((emt sys) :ef 16800) ((iot bpt) :ef 18550)
+        ((wait) :ef 6300) ((halt) :ef 5600) ((reset) :ef 105950)
+        ((mul) :ef 24000 :src :srceis) ((div) :ef 78000 :src :srceis)
+        ((ash ashc) :ef 10100 :src :srceis)))
+      (:kb11a
+       :src (0 830 830 1810 980 1960 1730 2710)
+       :dst ((:modify 0 830 830 1810 980 1960 1730 2710))
+       :rows
+       (((add sub bic bis) :ef (900 1050 2000) :src t :dst :modify)
+        ((cmp bit) :ef (900 1050 1130) :src t :dst :modify)
+        ((xor) :ef (900 900 2000) :src t :dst :modify)
+        ((mov) :src t :by-dst-src ((900 1050) (2000 1950) (2000 1950) (2980 3050) (2150 2030)
+                                   (3130 3130) (2900 3050) (3880 3960)))
+        ((clr com inc dec adc sbc rol asl swab sxt ror asr) :ef (900 2000) :dst :modify)
+        ((neg) :ef (1280 2180) :dst :modify)
+        ((tst) :ef (900 1130) :dst :modify)
+        ((ash ashc) :ef (1280 1430) :dst :modify)
+        ((mul) :ef 3830 :src t) ((div) :ef 7830 :src t)
+        ((mfpi mfpd) :ef 2180 :src t)
+        ((mtpi mtpd) :by-dst (2030 2930 2930 4030 3010 4110 4030 5010))
+        ((br bne beq bpl bmi bvc bvs bcc bcs bge blt bgt ble bhi blos) :taken 1130 :not 900)
+        ((sob) :taken 1130 :not 1280)
+        ((jmp) :by-dst (nil 1430 1430 2260 1430 2410 2180 3160))
+        ((jsr) :by-dst (nil 2630 2630 3460 2630 3610 3380 4360))
+        ((rts) :ef 2110) ((mark) :ef 2030) ((rti rtt) :ef 3160)
+        ((nop clc clv clz cln ccc sec sev sez sen scc) :ef 1130)
+        ((halt) :ef 1050) ((wait) :ef 450) ((reset) :ef 10000000)
+        ((iot emt sys bpt) :ef 5260) ((spl) :ef 1130)))
+      (:kdj11a
+       :src (0 534 534 1068 801 1335 1068 1602)
+       :dst ((:read1 0 534 534 1068 801 1335 1068 1602)
+             (:read2 0 801 801 1335 1068 1602 1335 1869)
+             (:write 0 534 534 1068 801 1335 1068 1602)
+             (:modify 0 801 801 1335 1068 1602 1335 1869))
+       :rows
+       (((add sub bic bis xor) :ef 267 :src t :dst :modify)
+        ((cmp bit) :ef 267 :src t :dst :read2)
+        ((mov) :ef 267 :src t :dst :write)
+        ((clr sxt mfps) :ef 267 :dst :write)
+        ((swab com inc dec neg adc sbc rol ror asl asr) :ef 267 :dst :modify)
+        ((tst) :ef 267 :dst :read1)
+        ((mfpi mfpd) :ef 1335 :dst :read1) ((mtps) :ef 2136 :dst :read1)
+        ((mtpi mtpd) :ef 801 :dst :write) ((csm) :ef 7476 :dst :read1)
+        ((mul) :ef 5874 :dst :read1) ((div) :ef 9078 :dst :read1)
+        ((ash) :ef 1068 :dst :read1) ((ashc) :ef 1335 :dst :read1)
+        ((br bne beq bpl bmi bvc bvs bcc bcs bge blt bgt ble bhi blos) :taken 1068 :not 534)
+        ((sob) :taken 1335 :not 801)
+        ((iot emt sys bpt) :ef 5340) ((mark) :ef 2670)
+        ((jmp) :by-dst (nil 1068 1602 1335 1335 1602 1602 1869))
+        ((jsr) :by-dst (nil 2403 2670 2670 2670 2937 2670 3204))
+        ((rts) :ef 1602) ((rti rtt) :ef 2403)
+        ((mfpt) :ef 534) ((nop clc clv clz cln ccc sec sev sez sen scc) :ef 801)
+        ((spl) :ef 1869))))
     "the timing tables (header)")
 
   (defparameter *pdp11-model-timing*
-    '((:pdp1134 . :kd11e) (:pdp1134f . :kd11e) (:pdp1170 . :kb11c) (:pdp1170f . :kb11c))
+    '((:lsi11 . :kd11f) (:lsi11kev . :kd11f) (:pdp1134 . :kd11e) (:pdp1134f . :kd11e)
+      (:pdp1145 . :kb11a) (:pdp1145f . :kb11a) (:pdp1170 . :kb11c) (:pdp1170f . :kb11c)
+      (:j11 . :kdj11a))
     "the table of each model that has one")
 
   (defun pdp11-word-name (name)
@@ -112,8 +217,10 @@
      M has no table or the table no row for NAME (header)"
     (let* ((tab (cdr (assoc (cdr (assoc m *pdp11-model-timing*)) *pdp11-timing*)))
            (w (pdp11-word-name name))
-           (row (and tab (find-if (lambda (r) (member (symbol-name w) (first r) :test #'string= :key #'symbol-name))
-                                  (getf tab :rows)))))
+           (row (and tab (flet ((row-of (n) (find-if (lambda (r) (member (symbol-name n) (first r) :test #'string=
+                                                                          :key #'symbol-name))
+                                                        (getf tab :rows))))
+                           (or (row-of name) (row-of w))))))
       (when row
         (let* ((p (rest row)) (ef (getf p :ef)) (cls (getf p :dst)))
           (cond
@@ -126,7 +233,7 @@
                         ((> dst 0) (third ef))
                         ((> src 0) (second ef))
                         (t (first ef)))
-                  (if (getf p :src) (nth src (getf tab :src)) 0)
+                  (let ((k (getf p :src))) (if k (nth src (getf tab (if (eq k t) :src k))) 0))
                   (if cls (nth dst (rest (assoc cls (getf tab :dst)))) 0))))))))
 
   (defun pdp11-insn-cost-units (m name)

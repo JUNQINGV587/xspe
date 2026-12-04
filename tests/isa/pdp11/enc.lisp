@@ -3,11 +3,14 @@
 ;;;;
 ;;;; Each encoder (enc.lisp) with its fields set to a pattern gives the
 ;;;; encoding's match bits with the fields in place. The prices
-;;;; (cost.lisp) of a few rows per model with a table [PDP11PH] (1979)
-;;;; Appendix B, in ns, "-" without a fact: the 11/34A's ADD X(R),Y(R) is
-;;;; 2.57 + 3.10 + 2.03 usec; the 11/70's is 0.60 + 0.60 + 1.20, where the
-;;;; handbook's worked example of 2.55 is PC-relative (its note C adds
-;;;; 0.15 for a DST of R7, not added here, cost.lisp).
+;;;; (cost.lisp) of a few rows per model, in ns, "-" without a fact
+;;;; ([PDP11PH] (1979) Appendix B, [LSI11PH], [PDP1145H] and [KDJ11AUG]
+;;;; for the LSI-11, the 11/45 and the J-11): the 11/34A's ADD X(R),Y(R)
+;;;; is 2.57 + 3.10 + 2.03 usec; the 11/70's is 0.60 + 0.60 + 1.20, where
+;;;; the handbook's worked example of 2.55 is PC-relative (its note C adds
+;;;; 0.15 for a DST of R7, not added here, cost.lisp); the LSI-11's is
+;;;; 4.20 + 4.90 + 4.20; the J-11's 1068 + 1335 + 267 ns. A model's table
+;;;; prices an instruction it lacks too (the LSI-11's MUL is the KEV11's).
 
 (in-package :isa.pdp11)
 

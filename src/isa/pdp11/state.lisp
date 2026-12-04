@@ -41,10 +41,10 @@
 ;;;; instruction writes only where the handbook writes them.
 ;;;;
 ;;;; Control flow (docs/norm.md topic 4): no delay slot. pc is the
-;;;; instruction's address; npc is R7 (gpr, set-gpr), which the step sets past the
-;;;; instruction word (step-begin 2) and which an index word, an immediate
-;;;; or an absolute address advances, so that an operand's PC is the
-;;;; address of the next word [PDP11AH] 3.4. A branch's offset is from
+;;;; instruction's address; npc is R7 (reg-n, set-reg-n), which the step
+;;;; sets past the instruction word (step-begin 2) and which an index
+;;;; word, an immediate or an absolute address advances, so that an
+;;;; operand's PC is the address of the next word [PDP11AH] 3.4. A branch's offset is from
 ;;;; the updated PC (:rel-base :npc).
 ;;;;
 ;;;; Exceptions (docs/norm.md, topic 3): a body raises by kind; the code is
@@ -143,7 +143,7 @@
 ;;; [SIMH] pdp11_defs.h FPS_V_*.
 
 (defregs pdp11
-  (r :count 8 :width 16 :role :gpr)      ; slot 7 unused: R7 is npc (gpr below)
+  (r :count 8 :width 16 :role :gpr)      ; slot 7 unused: R7 is npc (reg-n below)
   (rset :count 6 :width 16)
   (stk :count 4 :width 16)
   (psw :width 16 :role :flags
@@ -169,19 +169,36 @@
 (defcontrol pdp11 :pc (pdp11-pc cpu) :npc (pdp11-npc cpu) :addr-width 16 :insn-bytes :variable
   :rel-base :npc)
 
-;; R_n as an instruction reads it: R7 is npc, the PC past the words read so far
-(defmacro gpr (n)
-  (if (integerp n)
-      (if (= n 7) '(pdp11-npc cpu) `(reg r ,n))
+;; ss and dd are operand specifiers: the mode in bits 5-3, the register in
+;; bits 2-0 (ea.lisp); r, the register of XOR, JSR, SOB and the EIS, is
+;; one with no mode bits: any of its values may name R7, the PC
+(defspecifiers pdp11 (ss :reg 3 :mode 3) (dd :reg 3 :mode 3) (r :reg 3 :mode 0))
+
+;; R_n as an instruction reads it: R7 is npc, the PC past the words read so far.
+;; A field or a variable is used as it is, (reg r f), so that instruction
+;; selection sees a register field (src/isel/guest.lisp). Not named GPR:
+;; isel reads a GPR form as the register file's own register, which R7 is
+;; not
+(defmacro reg-n (n &environment env)
+  (setq n (macroexpand n env))
+  (cond
+    ((integerp n) (if (= n 7) '(pdp11-npc cpu) `(reg r ,n)))
+    ((symbolp n) `(if (= ,n 7) (pdp11-npc cpu) (reg r ,n)))
+    (t
       (let ((g (gensym "N")))
-        `(let ((,g ,n)) (if (= ,g 7) (pdp11-npc cpu) (reg r ,g))))))
+        `(let ((,g ,n)) (if (= ,g 7) (pdp11-npc cpu) (reg r ,g)))))))
 
 ;; R_n <- V: a write of R7 is a jump (branch-to)
-(defmacro set-gpr (n v)
-  (if (integerp n)
-      (if (= n 7) `(branch-to ,v) `(set-reg r ,n ,v))
+(defmacro set-reg-n (n v &environment env)
+  (setq n (macroexpand n env))
+  (cond
+    ((integerp n) (if (= n 7) `(branch-to ,v) `(set-reg r ,n ,v)))
+    ((symbolp n)
+     (let ((x (gensym "V")))
+       `(let ((,x ,v)) (if (= ,n 7) (branch-to ,x) (set-reg r ,n ,x)))))
+    (t
       (let ((g (gensym "N")) (x (gensym "V")))
-        `(let ((,g ,n) (,x ,v)) (if (= ,g 7) (branch-to ,x) (set-reg r ,g ,x))))))
+        `(let ((,g ,n) (,x ,v)) (if (= ,g 7) (branch-to ,x) (set-reg r ,g ,x)))))))
 
 ;;; ---- exceptions --------------------------------------------------------------------
 ;;;
@@ -259,8 +276,8 @@
 (defmacro wrb (va sp v) `(progn (mcall write8 (wrap 16 ,va) ,sp (wrap 8 ,v)) (exit-if-raised)))
 
 (defmacro fetch-word ()
-  `(let ((w (rdw (gpr 7) (space-i))))
-     (set-gpr 7 (+ (gpr 7) 2))
+  `(let ((w (rdw (reg-n 7) (space-i))))
+     (set-reg-n 7 (+ (reg-n 7) 2))
      w))
 
 ;;; ---- the PSW --------------------------------------------------------------------
@@ -275,21 +292,21 @@
   (let* ((old (reg psw)) (new (logand v (model-value :psw-mask)))
          (ocm (bit-field old 14 2)) (ncm (bit-field new 14 2)))
     (when (/= ocm ncm)
-      (set-reg stk ocm (gpr 6))
-      (set-gpr 6 (reg stk ncm)))
+      (set-reg stk ocm (reg-n 6))
+      (set-reg-n 6 (reg stk ncm)))
     (when (and (model-has :regsets) (/= (bit-at old 11) (bit-at new 11)))
       (dotimes (i 6)
-        (let ((x (gpr i)))
-          (set-gpr i (reg rset i))
+        (let ((x (reg-n i)))
+          (set-reg-n i (reg rset i))
           (set-reg rset i x))))
     (set-reg psw new)
     0))
 
 ;; the stack pointer of MODE wherever it is: R6 when it is the current
 ;; mode, else its slot (MFPI SP, MTPI SP, a trap's pushes)
-(defmacro mode-sp (mode) `(let ((m ,mode)) (if (= m (cur-mode)) (gpr 6) (reg stk m))))
+(defmacro mode-sp (mode) `(let ((m ,mode)) (if (= m (cur-mode)) (reg-n 6) (reg stk m))))
 (defmacro set-mode-sp (mode v)
-  `(let ((m ,mode) (x ,v)) (if (= m (cur-mode)) (set-gpr 6 x) (set-reg stk m x))))
+  `(let ((m ,mode) (x ,v)) (if (= m (cur-mode)) (set-reg-n 6 x) (set-reg stk m x))))
 
 ;;; ---- the kernel stack limit -----------------------------------------------------
 ;;;
@@ -314,8 +331,8 @@
 ;; push V on the current mode's stack (JSR, MFPx): R6 stepped and noted
 ;; (MMR1, undo), the limit checked, the word written
 (defmacro push-word (v)
-  `(let ((sp (wrap 16 (- (gpr 6) 2))) (x ,v))
-     (set-gpr 6 sp)
+  `(let ((sp (wrap 16 (- (reg-n 6) 2))) (x ,v))
+     (set-reg-n 6 sp)
      (note-reg-change 6 -2)
      (stack-check sp)
      (wrw sp (space-d) x)))

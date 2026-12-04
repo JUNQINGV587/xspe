@@ -36,7 +36,27 @@
 
 (in-package :isa.pdp11)
 
-(defmacro loc-reg-p (loc) `(= (bit-at ,loc 23) 1))
+;; The LOC of an operand WITH-OPERAND bound knows its specifier field:
+;; mode 0 is the register the field's low bits name, read and written as
+;; that field ((reg-n dd), (set-reg-n dd v)). Instruction selection then sees
+;; a register field where the mode is 0 (src/isel/guest.lisp, the
+;; operand specifier fields; DEFSPECIFIERS below).
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun operand-specs (env)
+    "the LOCs WITH-OPERAND bound around ENV: ((loc . specifier field) ...)"
+    (let ((x (macroexpand-1 '(%operand-specs) env)))
+      (if (and (consp x) (eq (car x) 'quote)) (second x) nil))))
+
+(defmacro %operand-specs () ''())
+
+(defmacro loc-reg-p (loc &environment env)
+  (let ((s (cdr (assoc loc (operand-specs env)))))
+    (if s `(< ,s 8) `(= (bit-at ,loc 23) 1))))
+
+;; the register number of a register LOC
+(defmacro loc-rn (loc &environment env)
+  (or (cdr (assoc loc (operand-specs env))) `(wrap 3 ,loc)))
+
 (defmacro loc-space (loc) `(bit-field ,loc 16 6))
 (defmacro loc-va (loc) `(wrap 16 ,loc))
 (defmacro make-loc-mem (sp va) `(logior (ash ,sp 16) (wrap 16 ,va)))
@@ -50,41 +70,42 @@
          (step (cond ((= rn 7) 2) ((and (= rn 6) (= bytes 1)) 2) (t bytes))))
     (case mode
       (0 (make-loc-reg rn))
-      (1 (make-loc-mem sp (gpr rn)))
-      (2 (let ((a (gpr rn)))
-           (set-gpr rn (wrap 16 (+ a step)))
+      (1 (make-loc-mem sp (reg-n rn)))
+      (2 (let ((a (reg-n rn)))
+           (set-reg-n rn (wrap 16 (+ a step)))
            (note-reg-change rn step)
            (make-loc-mem sp a)))
-      (3 (let ((a (gpr rn)))
-           (set-gpr rn (wrap 16 (+ a 2)))
+      (3 (let ((a (reg-n rn)))
+           (set-reg-n rn (wrap 16 (+ a 2)))
            (note-reg-change rn 2)
            (make-loc-mem (space-d) (rdw a sp))))
-      (4 (let ((a (wrap 16 (- (gpr rn) step))))
-           (set-gpr rn a)
+      (4 (let ((a (wrap 16 (- (reg-n rn) step))))
+           (set-reg-n rn a)
            (note-reg-change rn (- step))
            (when (= rn 6) (stack-check a))
            (make-loc-mem sp a)))
-      (5 (let ((a (wrap 16 (- (gpr rn) 2))))
-           (set-gpr rn a)
+      (5 (let ((a (wrap 16 (- (reg-n rn) 2))))
+           (set-reg-n rn a)
            (note-reg-change rn -2)
            (when (= rn 6) (stack-check a))
            (make-loc-mem (space-d) (rdw a sp))))
       (6 (let ((x (fetch-word)))
-           (make-loc-mem (space-d) (+ (gpr rn) x))))
+           (make-loc-mem (space-d) (+ (reg-n rn) x))))
       (t (let ((x (fetch-word)))
-           (make-loc-mem (space-d) (rdw (+ (gpr rn) x) (space-d))))))))
+           (make-loc-mem (space-d) (rdw (+ (reg-n rn) x) (space-d))))))))
 
 ;; the operand SPEC of a SZ-bit (8 or 16) instruction: its LOC bound to
 ;; LOC in BODY, the body left when it raised
-(defmacro with-operand ((loc spec sz) &body body)
-  `(let ((,loc (mcall operand ,spec ,(/ sz 8))))
-     (exit-if-raised)
-     ,@body))
+(defmacro with-operand ((loc spec sz) &body body &environment env)
+  `(let ((,loc (if (< ,spec 8) (make-loc-reg ,spec) (mcall operand ,spec ,(/ sz 8)))))
+     (when (>= ,spec 8) (exit-if-raised))
+     (macrolet ((%operand-specs () '',(acons loc spec (remove loc (operand-specs env) :key #'car))))
+       ,@body)))
 
 ;; the SZ-bit value at LOC: a register's low byte for a byte
 (defmacro loc-read (sz loc)
   `(if (loc-reg-p ,loc)
-       (wrap ,sz (gpr (wrap 3 ,loc)))
+       (wrap ,sz (reg-n (loc-rn ,loc)))
        ,(if (= sz 8)
             `(rdb (loc-va ,loc) (loc-space ,loc))
             `(rdw (loc-va ,loc) (loc-space ,loc)))))
@@ -95,8 +116,7 @@
 (defmacro loc-write (sz loc v)
   `(let ((x ,v))
      (if (loc-reg-p ,loc)
-         (let ((rn (wrap 3 ,loc)))
-           (set-gpr rn ,(if (= sz 8) `(logior (logand (gpr rn) #xFF00) (wrap 8 x)) `(wrap 16 x))))
+         (set-reg-n (loc-rn ,loc) ,(if (= sz 8) `(logior (logand (reg-n (loc-rn ,loc)) #xFF00) (wrap 8 x)) `(wrap 16 x)))
          ,(if (= sz 8)
               `(wrb (loc-va ,loc) (loc-space ,loc) x)
               `(wrw (loc-va ,loc) (loc-space ,loc) x)))))

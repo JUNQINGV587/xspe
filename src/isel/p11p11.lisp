@@ -10,8 +10,8 @@
 ;;;; (its interpreter function) on random registers and fields
 ;;;; (VERIFY-P11). The condition codes are not covered ("psw not
 ;;;; covered"), as the 680x0's CCR. Both sides have 16-bit registers: a
-;;;; guest register is the host's. Gap: p11.lisp's (an operand through
-;;;; M-OPERAND is no tile and no result).
+;;;; guest register is the host's. Gap: p11.lisp's (an operand in memory,
+;;;; through M-OPERAND, is no tile and no result: the register forms only).
 
 (in-package :isel)
 

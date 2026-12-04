@@ -118,6 +118,15 @@ PowerPC's `(RA|0)` is not a zero register: r0 is an ordinary GPR, and only
 some operand positions read 0 for it. That is spelled at the operand,
 `(reg0 gpr ra)`.
 
+An instruction field that is an operand specifier, an addressing mode
+and a register, is declared once: `(defspecifiers pdp11 (ss :reg 3
+:mode 3) (dd :reg 3 :mode 3) (r :reg 3 :mode 0))` (core `isa.lisp`).
+Where the mode is 0 the body reads and writes the field as a register,
+`(reg r dd)`; isel takes the field as a register field there, with the
+guard `(< dd 8)`, and tries each register the field may name (a guard
+`(/= dd 7)` where R7, the PC, differs). A field with no mode bits is a
+plain register field whose values are all tried.
+
 ### Reading and writing
 
 | Form | Expands to | Notes |
@@ -575,8 +584,12 @@ expands the areas' macros. With the ISA in scope (`*isa-context*`,
 | `(mem ...)`, `(set-mem ...)`, `(ea x)`, `(insn-pc)`, `(pc-rel o)`, `(link-address)` | expanded for the ISA in scope; an ordered `mem-read`/`mem-write` as the core memory's access, swapped where the order is not the layout's |
 | `(branch-to x)` | expanded for the ISA in scope: the write of `npc` (or of `nnpc` and `:taken`), so a conditional branch is that place chosen between its target and its old value |
 | `(set-reg-load f n v)` | expanded for the ISA in scope: the load in flight's register and value, or the register itself without a load delay |
+| `(macrolet defs body...)` | `(progn body...)`, its macros expanded with DEFS in scope (the PDP-11's `with-operand`) |
 | `(mulh ...)`, `(as-int ...)` | their definitions (`ldb` of the product of the operands read signed or unsigned), until a host tile names `mulh` |
 
+symexec reads a `block` as its body while no `return-from` in it is
+reached (the PDP-11's abort exit, left out where every operand is a
+register); a reached one makes the instruction unsupported.
 symexec records `raise`, `nullify`, `end-block` and `set-mem` as
 effects (never dropped, so an instruction
 with one is not a plain tile), and reads a `(:rf ...)` or `(:flag ...)`

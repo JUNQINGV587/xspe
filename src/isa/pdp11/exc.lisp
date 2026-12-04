@@ -85,11 +85,11 @@
                 (setf (pdp11-refused cpu) +refused-nested+ (pdp11-stop cpu) 3)))
           (progn
             (mcall set-psw (logior (logand npsw (lognot #o30000)) (ash ocm 12)))
-            (set-gpr 6 (wrap 16 (- sp 4)))
+            (set-reg-n 6 (wrap 16 (- sp 4)))
             (setf (pdp11-npc cpu) npc (pdp11-pc cpu) npc)
             ;; (a block of its own: a raise there leaves the check only)
             (when (and (/= trapnum 0) (/= trapnum 12))
-              (block pdp11-sem (stack-check (gpr 6))))
+              (block pdp11-sem (stack-check (reg-n 6))))
             ;; a red zone abort of that check: served next (its SP is 4)
             (when (/= (pdp11-exc cpu) 0)
               (setf (pdp11-exc cpu) 0)

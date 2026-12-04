@@ -23,9 +23,10 @@
 ;;;;  - calls to functions a front-end declares pure (*PURE-FNS*: its state
 ;;;;    struct's readers) are values, not effects;
 ;;;;  - CL macros (when, cond, case, and, or ...) are expanded as they come;
-;;;;  - a block that no return-from in it leaves is its body, (the type x) is
-;;;;    x; any other special operator (loops, block/return, flet ...) makes
-;;;;    the whole program unsupported: every write and variable is :unknown.
+;;;;  - a block is its body while no return-from in it is reached, (the
+;;;;    type x) is x; any other special operator (loops, a return-from
+;;;;    reached, flet ...) makes the whole program unsupported: every write
+;;;;    and variable is :unknown.
 ;;;;
 ;;;; The result is the alist of writes and the final variable values.
 
@@ -108,9 +109,13 @@
       ((atom form) (values form w))
       ((eq (car form) 'quote) (values form w))
       ((eq (car form) 'progn) (sx-body (cdr form) env w))
-      ;; a block that nothing in it leaves (the 680x0's M68K-SEM, whose only
-      ;; exit is a raise, read as a trap): its body
-      ((and (eq (car form) 'block) (not (tree-returns-p (second form) (cddr form))))
+      ;; a block: its body, when nothing in it leaves it (the 680x0's
+      ;; M68K-SEM, whose only exit is a raise, read as a trap) or its exits
+      ;; all lie on ways a folded test leaves out (the PDP-11's PDP11-SEM,
+      ;; left after an access aborted, where each operand is a register); an
+      ;; exit that is reached makes the program unsupported (RETURN-FROM is
+      ;; a special operator, below)
+      ((eq (car form) 'block)
        (sx-body (cddr form) env w))
       ;; (the type x): x's value
       ((eq (car form) 'the) (sx (third form) env w))
@@ -221,12 +226,6 @@
            (when (effectful-p (car form))
              (push (cons (list :effect (car form)) call) w))
            (values call w))))))
-
-  (defun tree-returns-p (name x)
-    "does X hold a (return-from NAME ...)?"
-    (and (consp x) (not (eq (car x) 'quote))
-         (or (and (eq (car x) 'return-from) (eq (second x) name))
-             (some (lambda (y) (tree-returns-p name y)) x))))
 
   (defvar *static-test-p* nil
     "a function (test) -> true when TEST is decided when the instruction is

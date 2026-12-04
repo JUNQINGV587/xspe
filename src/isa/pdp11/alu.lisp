@@ -28,7 +28,7 @@
     (if (env-model-has env :sdsd)
         `(if (and (< ss 8) (>= dd 8))
              (with-operand (,d dd ,sz)
-               (let ((,s (wrap ,sz (gpr ss)))) ,@body))
+               (let ((,s (wrap ,sz (reg-n ss)))) ,@body))
              ,plain)
         plain)))
 
@@ -37,7 +37,7 @@
 (defpdp11* (mov movb) (:doc "MOV(B) src,dst: dst <- src; N Z, V 0")
   (with-src-dst (s d sz)
     (if (and (= sz 8) (loc-reg-p d))
-        (set-gpr (wrap 3 d) (wrap 16 (sext 8 s)))
+        (set-reg-n (loc-rn d) (wrap 16 (sext 8 s)))
         (loc-write sz d s))
     (set-reg-fields psw n (sign-of sz s) z (zero-p s) v 0)))
 
@@ -167,5 +167,5 @@
 
 (defpdp11 xor (:doc "XOR R,dst: dst <- R ^ dst; N Z, V 0")
   (feature-case
-    (:sdsd (with-operand (d dd 16) (let ((s (gpr r))) (xor-body s d))))
-    (t (let ((s (gpr r))) (with-operand (d dd 16) (xor-body s d))))))
+    (:sdsd (with-operand (d dd 16) (let ((s (reg-n r))) (xor-body s d))))
+    (t (let ((s (reg-n r))) (with-operand (d dd 16) (xor-body s d))))))

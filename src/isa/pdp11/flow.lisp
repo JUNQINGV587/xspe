@@ -33,8 +33,8 @@
 (defbranch bcs "BCS (BLO): C = 1" (flag-set-p c))
 
 (defpdp11 sob (:doc "SOB R,off: R <- R - 1; unless 0, PC <- PC - 2 * off")
-  (let ((x (wrap 16 (- (gpr r) 1))))
-    (set-gpr r x)
+  (let ((x (wrap 16 (- (reg-n r) 1))))
+    (set-reg-n r x)
     (when (/= x 0) (branch-to (pc-rel (- (* 2 off)))))))
 
 ;;; ---- jumps and subroutines ------------------------------------------------------
@@ -53,21 +53,21 @@
       (jmp-reg-trap)
       (with-operand (d dd 16)
         (let ((to (loc-address d)))
-          (push-word (gpr r))
-          (set-gpr r (gpr 7))
+          (push-word (reg-n r))
+          (set-reg-n r (reg-n 7))
           (branch-to to)))))
 
 (defpdp11 rts (:doc "RTS R: PC <- R, R <- (SP)+")
-  (let* ((sp (gpr 6)) (v (rdw sp (space-d))))
-    (branch-to (gpr r))
-    (unless (= r 6) (set-gpr 6 (wrap 16 (+ sp 2))))
-    (set-gpr r v)))
+  (let* ((sp (reg-n 6)) (v (rdw sp (space-d))))
+    (branch-to (reg-n r))
+    (unless (= r 6) (set-reg-n 6 (wrap 16 (+ sp 2))))
+    (set-reg-n r v)))
 
 (defpdp11 mark (:doc "MARK n: SP <- PC + 2n, PC <- R5, R5 <- (SP)+")
-  (let* ((a (wrap 16 (+ (gpr 7) (* 2 n)))) (v (rdw a (space-d))))
-    (branch-to (gpr 5))
-    (set-gpr 5 v)
-    (set-gpr 6 (wrap 16 (+ a 2)))))
+  (let* ((a (wrap 16 (+ (reg-n 7) (* 2 n)))) (v (rdw a (space-d))))
+    (branch-to (reg-n 5))
+    (set-reg-n 5 v)
+    (set-reg-n 6 (wrap 16 (+ a 2)))))
 
 ;;; ---- trap instructions ----------------------------------------------------------
 
@@ -82,8 +82,8 @@
 ;; (the trace of the next instruction for RTT) [PDP11AH] 4.? "RTT"
 ;; *(unverified)*.
 (defmacro return-from-interrupt (rti)
-  `(let* ((sp (gpr 6)) (npc (rdw sp (space-d))) (npsw (rdw (+ sp 2) (space-d))))
-     (set-gpr 6 (wrap 16 (+ sp 4)))
+  `(let* ((sp (reg-n 6)) (npc (rdw sp (space-d))) (npsw (rdw (+ sp 2) (space-d))))
+     (set-reg-n 6 (wrap 16 (+ sp 4)))
      (mcall set-psw (if (kernel-p)
                         npsw
                         (logior (logand npsw (lognot #o174340))
@@ -120,7 +120,7 @@
   (when (kernel-p) (set-reg-field psw pri n)))
 
 (defpdp11 mfpt (:doc "MFPT: R0 <- the processor type")
-  (set-gpr 0 (model-value :mfpt)))
+  (set-reg-n 0 (model-value :mfpt)))
 
 ;; the condition code operators 000240-000277: bit 4 set or clear, bits
 ;; 3-0 the flags N Z V C (NOP is 000240, CCC 000257, SCC 000277)
@@ -152,7 +152,7 @@
   (with-operand (d dd 8)
     (let ((x (wrap 8 (reg psw))))
       (if (loc-reg-p d)
-          (set-gpr (wrap 3 d) (wrap 16 (sext 8 x)))
+          (set-reg-n (loc-rn d) (wrap 16 (sext 8 x)))
           (loc-write 8 d x))
       (set-reg-fields psw n (bit-at x 7) z (zero-p x) v 0))))
 
@@ -166,7 +166,7 @@
       (let ((pm (reg-field psw pm)))
         (with-operand (d dd 16)
           (let ((x (if (loc-reg-p d)
-                       (let ((rn (wrap 3 d))) (if (= rn 6) (mode-sp pm) (gpr rn)))
+                       (let ((rn (loc-rn d))) (if (= rn 6) (mode-sp pm) (reg-n rn)))
                        (rdw (loc-va d) ,(if d-space
                                             `(space-d-of pm)
                                             `(if (and (= pm +user+) (= (cur-mode) +user+))
@@ -178,13 +178,13 @@
 (defmacro move-to-previous (d-space)
   `(feature-case
      (:mxpy
-      (let* ((pm (reg-field psw pm)) (sp (gpr 6)) (x (rdw sp (space-d))))
-        (set-gpr 6 (wrap 16 (+ sp 2)))
+      (let* ((pm (reg-field psw pm)) (sp (reg-n 6)) (x (rdw sp (space-d))))
+        (set-reg-n 6 (wrap 16 (+ sp 2)))
         (note-reg-change 6 2)
         (with-operand (d dd 16)
           (set-reg-fields psw n (sign-of 16 x) z (zero-p x) v 0)
           (if (loc-reg-p d)
-              (let ((rn (wrap 3 d))) (if (= rn 6) (set-mode-sp pm x) (set-gpr rn x)))
+              (let ((rn (loc-rn d))) (if (= rn 6) (set-mode-sp pm x) (set-reg-n rn x)))
               (wrw (loc-va d) ,(if d-space `(space-d-of pm) `(space-of pm 0)) x)))))
      (t (raise :illegal))))
 
@@ -212,14 +212,14 @@
 (defpdp11 csm (:doc "CSM src: call supervisor mode")
   (if (and (= (bit-at (reg mmr3) 3) 1) (not (kernel-p)))
       (with-operand (d dd 16)
-        (let* ((x (loc-read 16 d)) (sp (gpr 6)) (ssp (space-d-of +super+))
+        (let* ((x (loc-read 16 d)) (sp (reg-n 6)) (ssp (space-d-of +super+))
                (opsw (logand (reg psw) (lognot 15))) (cm (cur-mode))
                (npc (rdw #o10 (space-of +super+ 0))))
           (wrw (- sp 2) ssp opsw)
-          (wrw (- sp 4) ssp (gpr 7))
+          (wrw (- sp 4) ssp (reg-n 7))
           (wrw (- sp 6) ssp x)
           (mcall set-psw (logior (logand opsw (lognot #o170020)) (ash +super+ 14) (ash cm 12)))
-          (set-gpr 6 (wrap 16 (- sp 6)))
+          (set-reg-n 6 (wrap 16 (- sp 6)))
           (branch-to npc)))
       (raise :illegal)))
 
@@ -231,13 +231,13 @@
       (with-operand (d dd 16)
         (let ((x (loc-read 16 d)))
           (set-reg-fields psw n (sign-of 16 x) z (zero-p x) v 0 c (bit-at x 0))
-          (set-gpr 0 x)
+          (set-reg-n 0 x)
           (loc-write 16 d (logior x 1))))))
 
 (defpdp11 wrtlck (:doc "WRTLCK dst: dst <- R0; N Z of R0, V 0")
   (if (< dd 8)
       (raise :illegal)
       (with-operand (d dd 16)
-        (let ((x (gpr 0)))
+        (let ((x (reg-n 0)))
           (set-reg-fields psw n (sign-of 16 x) z (zero-p x) v 0)
           (loc-write 16 d x)))))

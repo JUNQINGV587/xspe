@@ -866,6 +866,23 @@ they belong to.
   `PDP-11_Handbook1979.pdf`). The "Floating Point Processors" chapter:
   which FP11 each processor takes (FP11-A the 11/34A's, FP11-C the
   11/70's), the guard bits and error bounds, LDEXP and LDFPS per option.
+- **[LSI11PH]** Digital Equipment Corporation. *LSI-11 Processor
+  Handbook* (Microcomputer Processor Handbook), copyright 1975, the
+  1975-76 edition (bitsavers
+  `pdf/dec/pdp11/handbooks/LSI-11_Processor_Handbook_1975-76.pdf`, read
+  outside the repository). Appendix B, B.1 "LSI-11 Instruction
+  Execution Time": the SRC and DST times by mode, the Basic Times, the
+  KEV11's EIS and FIS times.
+- **[PDP1145H]** Digital Equipment Corporation. *PDP-11/45 Processor
+  Handbook*, copyright 1973 (bitsavers
+  `pdf/dec/pdp11/handbooks/PDP-1145_Handbook_1973.pdf`). Appendix B,
+  B.1 "Instruction Execution Time" (pages 217-223: SRC, DST and EF
+  times for bipolar, MOS and core memory), B.3 the FPP's.
+- **[KDJ11AUG]** Digital Equipment Corporation. *KDJ11-A CPU Module
+  User's Guide*, EK-KDJ1A-UG-002, 2nd edition, June 1986 (bitsavers
+  `pdf/dec/pdp11/1173/EK-KDJ1A-UG-002_KDJ11-A_CPU_Module_Users_Guide_2ed_Jun86.pdf`).
+  Appendix A "Instruction Timing", Tables A-1 to A-6 (the base set, in
+  ns and microcode cycles of 267 ns) and A-13 (the FPJ11's).
 - **[FP11]** Digital Equipment Corporation. *FP11-B Floating Point
   Processor Maintenance Manual* and the FPP chapter of [PDP11PH]. The F and
   D formats, FPS, FEC. *(unverified; the FPP is not described yet.)*

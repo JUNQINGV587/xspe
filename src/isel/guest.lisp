@@ -17,6 +17,11 @@
 ;;;;     reads, and each flag field 0;
 ;;;;     a variant changes one of them (a flag set, a register field 0: (RA|0)
 ;;;;     reads 0);
+;;;;   - an operand specifier field (DEFSPECIFIERS: an addressing mode and a
+;;;;     register, the PDP-11's ss and dd) is a register field where its
+;;;;     mode is 0: the body uses it as a register there, its assumed value
+;;;;     is a register field's, and its guards are mode 0, (< dd 8), and the
+;;;;     registers it may not name ((/= dd 7): the PDP-11's PC);
 ;;;;   - the guards are the field tests under which an instruction writes what
 ;;;;     the assumptions gave (GUEST-GUARDS);
 ;;;;   - a field of a register (:flag F f [i]) is the bits DEFREGS declares
@@ -117,6 +122,20 @@
                                (equal (funcall writes insn (cons (cons f alt) (remove a base))) w0))
                      (push guard guards))))
             (cond ((guest-flag-field-p insn f) (try (- 1 v) `(= ,f ,v)))
+                  ;; an operand specifier: its mode 0, and each other
+                  ;; register its low bits can name (the PDP-11's R7, the PC)
+                  ((find-specifier (insn-isa insn) f)
+                   (let ((n (ash 1 (find-specifier (insn-isa insn) f))))
+                     (unless (= (nth-value 1 (find-specifier (insn-isa insn) f)) 0)
+                       (push `(< ,f ,n) guards))
+                     (dotimes (k n)
+                       (unless (= k v)
+                         (let ((b (find-if (lambda (b) (and (not (eq b a)) (= (cdr b) k)
+                                                            (not (guest-flag-field-p insn (car b)))))
+                                           base)))
+                           (try k (cond ((null b) `(/= ,f ,k))
+                                        ((string< (symbol-name f) (symbol-name (car b))) `(/= ,f ,(car b)))
+                                        (t `(/= ,(car b) ,f)))))))))
                   ((= v 0) (try 7 `(= ,f 0)))
                   (t
                    (try 0 `(/= ,f 0))
