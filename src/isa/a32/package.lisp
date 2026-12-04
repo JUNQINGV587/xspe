@@ -29,4 +29,7 @@
     #:arm-mode #:arm-bank-of #:arm-switch-mode #:arm-write-cpsr #:arm-spsr-of #:arm-set-spsr-of
     #:arm-user-r #:arm-set-user-r #:arm-mode-r13 #:arm-set-mode-r13
     #:arm-enter-exception #:arm-take-exception #:arm-take-interrupt #:arm-exception-return #:arm-reset
-    #:a32-has))
+    #:a32-has
+    ;; a machine's bus (bus.lisp, XSPE_A32_BUS): defined again by the machine
+    #:arm-bus-read8 #:arm-bus-read16 #:arm-bus-read32 #:arm-bus-read64
+    #:arm-bus-write8 #:arm-bus-write16 #:arm-bus-write32 #:arm-bus-write64))

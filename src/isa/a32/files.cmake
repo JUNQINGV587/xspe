@@ -17,7 +17,12 @@ endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_A32_MODEL}.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
+# a machine's memory map under the loads, stores and fetches (bus.lisp), before any body expands
+if(XSPE_A32_BUS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
+endif()
+list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mode.lisp
