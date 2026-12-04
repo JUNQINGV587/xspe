@@ -8,6 +8,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shader.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frame.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/envshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp)

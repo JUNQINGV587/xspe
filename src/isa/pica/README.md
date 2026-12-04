@@ -104,7 +104,8 @@ describe the PICA's register command lists and the registers as GPU state
   the geometry shader is refused by name and counted (`pica-refuse`).
 - Fragment lighting, the procedural texture, cube, shadow and projected
   textures, gas fog and W-buffering: the state is derived without them,
-  each counted and named once.
+  each counted and named once. On Vulkan the lighting colours are zero,
+  and textures are sampled at level 0 only.
 
 ## Tests
 
@@ -123,3 +124,20 @@ texture copies, cache flushes), `ctr-gpu-take-irq`, `ctr-lcd-set-fb` and
 `ctr-gpu-vblank` (both screens as one 400 x 480 picture). They replace the
 ctr branch's `gpustub.lisp`. `memstub.lisp` stands in for the ctr branch's
 `ctr-paddr->vaddr` until the branches merge.
+`gpuvk.lisp` binds the two hooks to the pair PICA -> Vulkan
+(`src/isel/picavk.lisp`): `isa.pica:pica-triangles` draws each batch with
+`picavk:present-pica-draw`, and `ctr-gpu-sync` (before a transfer, a fill
+or a vblank) calls `picavk:present-pica-sync` with the physical range.
+Without `gpuvk.lisp` the lists run and the triangles are only counted.
+
+## On Vulkan
+
+`src/isel/picavk.lisp` (package PICAVK) draws a batch: its words as one
+vertex binding, the fragment shader of the texture-environment stages
+(`src/present/envshade.lisp`), units 0-2 decoded with `pica-texel` into
+RGBA8 images, the colour buffer as an RGBA8 image and the depth buffer in
+its own format. Before the CPU reads or writes GPU memory, a colour target
+drawn since its last write-back goes back to memory in its format and 8x8
+tiles; a target the CPU may have changed is loaded again from memory
+before the next draw (colour), or cleared to its first pixel's value
+(depth). The file's header has the full contract.

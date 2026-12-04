@@ -136,6 +136,21 @@ Before the RSX programs were translated, every draw used one pair built with
 It drew a game's geometry as untextured, untransformed, vertex-coloured
 triangles.
 
+### Texture-environment stages (`envshade.lisp`)
+
+A GPU whose fragments are coloured by fixed-function combiner stages (the
+3DS's six TEV stages) says them in the abstract state: `env-stage`,
+`env-buffer`, `fog` of source `depth-lut` with `fog-lut` and `fog-depth`,
+`alpha-test`, textures 0-2. `present-env-module` writes the vertex shader
+(location 0 to `Position` with y and z negated, locations 1-3 through) or
+the fragment shader of a state from those fields: each stage's sources,
+operands and operation as SPIR-V instructions, then the fog and the alpha
+test. `present-env-key` is the hash of the fields the fragment shader is
+written from, for a cache. What varies per draw (the stages' constants, the
+buffer's first colour, the fog colour and table, the alpha reference) is
+read from the draw's data block (set 1, binding 2). The file's header has
+the binding contract. The pair `src/isel/picavk.lisp` uses it.
+
 ### Skipped
 
 Counted in `pr-skipped`: a draw without a fragment program or whose
@@ -226,6 +241,7 @@ names the words), bound at a dynamic offset.
 | `present_gpu` | the same lowered with the unix and vulkan resolutes, run offscreen on the real device: the counts and six pixels of the shown frame against `gpu.out`; the frame is left in `build/tests/present/present.ppm`. Skipped without a device |
 | `present_cleartrace` | `clearmask.lisp` (a clear, then a clear of green and alpha on the left half) against the reference device and model: the first clear is `vkCmdClearAttachments`, the second a draw of 6 vertices whose attachment 0 writes only green and alpha |
 | `present_cleargpu` | the same on the real device: the left half keeps the first clear's red and blue (`20338011` against `204080FF`). Skipped without a device |
+| `present_picagpu` | `picagpu.lisp`: a PICA200 triangle (src/isel/picavk.lisp) over a grey RGBA8 colour buffer in guest memory, written back in 8x8 tiles; five pixels read from memory against `present_picagpu.out`. In a build with the PICA and Vulkan; skipped without a device |
 | `present_sdl3` | the device layer with the window and the sdl3 resolute compile |
 | `present_raster` | 3000 random PS1 GP0 commands (every polygon, line and rectangle flag, the drawing environment, fills, copies, transfers) through the PS1 GPU, each primitive also drawn by `raster.lisp` on the real device; at 7 checkpoints all of VRAM read back and compared with the reference rasterizer's (`raster.out`). Skipped without a device |
 

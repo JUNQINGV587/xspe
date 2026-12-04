@@ -1,0 +1,11 @@
+draws 2
+skipped 0
+loads 1
+write-backs 1
+inside, left (2,32) FF7E0A78
+inside, bottom (32,61) FF0A8174
+inside, corner (1,62) FF0606F3
+texture's top (60,4) FF00FFFF
+texture's top (32,2) FF00FFFF
+texture's bottom (61,40) FFFFFF00
+texture's bottom (61,60) FFFFFF00

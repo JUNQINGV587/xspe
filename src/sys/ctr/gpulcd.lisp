@@ -63,9 +63,10 @@
 (defun ctr-gpu-vblank ()
   "a vblank: both screens shown"
   (setq *lcd-vblanks* (wrap 32 (+ *lcd-vblanks* 1)))
+  ;; the GPU's targets into memory first: the picture takes the upload buffer from its start
+  (ctr-gpu-sync 0 0)
   (when (and (or (= (aref *lcd* 3) 1) (= (aref *lcd* 7) 1))
              (= (present:present-picture +lcd-width+ +lcd-height+) 1))
-    (ctr-gpu-sync 0 0)
     (dotimes (i (* +lcd-width+ 240))               ; the bottom screen's sides
       (present:present-picture-put (+ i (* 240 +lcd-width+)) #xFF000000))
     (lcd-screen 0 0 400)
