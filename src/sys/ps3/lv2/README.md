@@ -207,7 +207,8 @@ cellVideoOut state/resolution/configure; cellPad init/data/info2; cellGcmSys
 (the RSX's driver: init, the system mode's IO space of 256 or 512 MiB, IO map, labels and reports, the command buffer
 and its wrap, display buffers, flips and flip status, handlers, tiles,
 z-cull; `gcm-service` runs the FIFO, see src/isa/rsx/README.md); cellFs
-open/read/write/lseek/close/stat/fstat/mkdir with a sandboxed path check.
+open/read/write/lseek/close/stat/fstat/mkdir with a sandboxed path check
+(a path on no mount is refused with CELL_ENOTMOUNTED and said, with the mounts).
 
 TODO: interrupt threads, the raw lwcond syscalls (113, 115, 116),
 `_sys_lwmutex_unlock2`, priority inheritance, printf family, heap, stopping and unloading PRX modules, the scheduler calling
