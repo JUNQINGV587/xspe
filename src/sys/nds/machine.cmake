@@ -8,7 +8,7 @@
 # mode now): sys/nds/bios, the ARM9 BIOS's calls and its interrupt vector, and sys/nds/arm7, the ARM7's
 # answers over the IPC FIFO (the firmware, the clock, the touch screen, the power chip, the microphone, the save
 # memory, the sound driver). As [SCARLETNX-NDS] has it, no ARM7 runs: its program is loaded and kept, not run.
-set(XSPE_GUESTS a32)
+set(XSPE_GUESTS a32 ndsgx nds2d)
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_A32_BUS ON)
 # the DS's ARM9: ARMv5TE, the ARM946E-S with its CP15 (src/isa/a32/model/arm946e.lisp), unless the user's

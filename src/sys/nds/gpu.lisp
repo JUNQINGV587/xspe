@@ -4,7 +4,7 @@
 ;;;; The glue between the nds board and the display areas: engine A and B
 ;;;; (src/isa/nds2d) and the 3D engine (src/isa/ndsgx). The board calls:
 ;;;;
-;;;;   (nds-gpu-reset)                     at power on
+;;;;   (nds-gpu-reset)                     at power on (the state at load is the same)
 ;;;;   (nds-gpu-io-read width addr)        the display registers: 4000000h-400006Fh (engine A,
 ;;;;   (nds-gpu-io-write width addr v)     DISP3DCNT at 4000060h), 4001000h-400106Fh (engine B),
 ;;;;                                       4000304h POWCNT1, 4000320h-40006A3h (the 3D engine,
@@ -35,9 +35,9 @@
          (type u32 *powcnt1*) (type u64 *gpu-frames*))
 (defvar *nds-gx* (isa.ndsgx:make-gx))
 (defvar *nds-ea* (isa.nds2d:make-e2d))
-(defvar *nds-eb* (isa.nds2d:make-e2d))
+(defvar *nds-eb* (isa.nds2d:make-e2d :id 1))
 (defvar *nds-frame* (make-array 98304 :element-type '(unsigned-byte 32) :initial-element 0))
-(defvar *powcnt1* 0)
+(defvar *powcnt1* #x820F)                ; as nds-gpu-reset leaves it
 (defvar *gpu-frames* 0)
 
 ;;; ---- the areas' hooks over the board's memories ----

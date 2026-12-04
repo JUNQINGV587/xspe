@@ -1,12 +1,13 @@
-;;;; boardstub.lisp - STUB: the nds board's names the display needs, until branch nds has them (the lead removes it).
+;;;; boardfix.lisp - the nds board's names the display glue needs, for testing the glue without the machine.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The agreed interface (ndsctr-brief): the board owns the SYS.NDS
-;;;; package, the VRAM spaces (src/sys/nds/vram.lisp), palette RAM, OAM
-;;;; and the IRQ. Each stub reads 0 (VRAM, palette, OAM through the test
-;;;; arrays below when a test fills them), counts its calls and says "not
-;;;; described yet" one time. Not part of the machine: at the merge the
-;;;; board's own definitions replace this file.
+;;;; The agreed interface (ndsctr-brief): the board (branch nds, src/sys/nds)
+;;;; owns the SYS.NDS package, the VRAM spaces (vram.lisp), palette RAM, OAM
+;;;; and the IRQ. This fixture stands in for them so that board.lisp tests
+;;;; src/sys/nds/gpu.lisp alone: the package, the space constants with the
+;;;; board's values, and accessors that read 0 (board.lisp defines them
+;;;; again over its arrays), each counting its calls and saying "not
+;;;; described yet" one time.
 
 (defpackage :sys.nds
   (:use :cl :core)
@@ -21,16 +22,16 @@
 (in-package :sys.nds)
 
 (defconstant +vram-bga+ 0)
-(defconstant +vram-obja+ 1)
-(defconstant +vram-bgb+ 2)
+(defconstant +vram-bgb+ 1)
+(defconstant +vram-obja+ 2)
 (defconstant +vram-objb+ 3)
 (defconstant +vram-lcdc+ 4)
-(defconstant +vram-tex+ 5)
-(defconstant +vram-texpal+ 6)
-(defconstant +vram-bgexta+ 7)
-(defconstant +vram-objexta+ 8)
-(defconstant +vram-bgextb+ 9)
-(defconstant +vram-objextb+ 10)
+(defconstant +vram-bgexta+ 5)
+(defconstant +vram-bgextb+ 6)
+(defconstant +vram-objexta+ 7)
+(defconstant +vram-objextb+ 8)
+(defconstant +vram-tex+ 9)
+(defconstant +vram-texpal+ 10)
 
 (declaim (type (simple-array (unsigned-byte 64) (5)) *stub-calls*))
 (defvar *stub-calls* (make-array 5 :element-type '(unsigned-byte 64) :initial-element 0))
@@ -38,7 +39,7 @@
 (defun stub-call (k)
   (declare (type u8 k))
   (when (= (aref *stub-calls* k) 0)
-    (host-write-string "boardstub: ")
+    (host-write-string "boardfix: ")
     (host-write-string (case k (0 "nds-vram-read") (1 "nds-vram-write") (2 "nds-pal-read") (3 "nds-oam-read")
                          (t "nds-irq-raise")))
     (host-write-string " is not described yet")

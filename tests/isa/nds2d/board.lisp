@@ -3,8 +3,7 @@
 ;;;;
 ;;;; The board's memories and IRQ are the test's own: NDS-VRAM-READ,
 ;;;; NDS-PAL-READ, NDS-OAM-READ and NDS-IRQ-RAISE defined again over arrays
-;;;; (as the board defines them; boardstub.lisp holds the stubs until branch
-;;;; nds has them). Each label holds the value worked out by hand.
+;;;; (boardfix.lisp stands in for the board's package and accessors). Each label holds the value worked out by hand.
 
 (in-package :sys.nds)
 
