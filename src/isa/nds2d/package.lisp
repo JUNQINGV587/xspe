@@ -9,5 +9,5 @@
     #:e2d-frame-start #:e2d-vram #:e2d-vram-write #:e2d-pal #:e2d-oam #:e2d-3d
     #:+sp-bg+ #:+sp-obj+ #:+sp-bgext+ #:+sp-objext+ #:+sp-lcdc+
     #:e2d-dispcnt #:e2d-capcnt #:e2d-lines #:e2d-captured
-    ;; a line (line.lisp)
-    #:e2d-line #:e2d-rgb6))
+    ;; a line (line.lisp, cap.lisp)
+    #:e2d-line #:e2d-rgb6 #:e2d-capture-line))

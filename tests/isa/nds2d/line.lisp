@@ -138,6 +138,15 @@
     (put-hex "engine B off (3F3F3F) " (out b 0))
     (setf (e2d-on b) 1) (w b #x00 (ash 1 16)) (e2d-line b 0)
     (put-hex "engine B's backdrop blue (3E0000) " (out b 0))
+    ;; a capture of 256 x 64 of source A (graphics) into bank B: the text BG's red at x 0 as 1Fh with alpha
+    (w a #x08 (logior (ash 1 8) 1))
+    (w a #x00 (logior (ash 1 8) (ash 1 16)))
+    (w a #x64 (logior (ash 1 16) (ash 1 20) (ash 1 31)))
+    (e2d-frame-start a)
+    (dotimes (y 192) (e2d-line a y))
+    (put-hex "captured line 0 x 0 red (801F) " (e2d-vram a 16 +sp-lcdc+ #x20000))
+    (put-hex "captured line 63 x 200 green (83E0) " (e2d-vram a 16 +sp-lcdc+ (+ #x20000 (* 2 (+ (* 63 256) 200)))))
+    (put-hex "DISPCAPCNT bit 31 after the capture (0) " (bit-at (e2d-capcnt a) 31))
     ;; a frame of every part: an extended 256-colour bitmap BG3 rotated, an affine object, BG2 affine,
     ;; mosaic, both windows, darken
     (dotimes (i 65536) (setf (aref *vr* (+ #x10000 i)) (logand (* i 7) #xFF)))

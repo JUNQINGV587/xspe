@@ -278,6 +278,7 @@
     (when (and (= (e2d-on e) 1) (or (= display 1) (= capturing 1)))
       (e2d-objects e line)
       (dotimes (x 256) (setf (aref (e2d-shown e) x) (graphics e x line))))
+    (when (and (= (e2d-on e) 1) (= capturing 1)) (e2d-capture-line e line))
     (dotimes (x 256)
       (setq c (cond ((= (e2d-on e) 0) (if (= (e2d-id e) 0) 0 #x3F3F3F))
                     ((= display 0) #x3F3F3F)

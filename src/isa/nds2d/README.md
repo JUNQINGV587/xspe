@@ -21,6 +21,7 @@ Package `ISA.NDS2D` (uses `CL` and `CORE`). Pair name: `nds2d`.
 | `package.lisp` | the package and its exports |
 | `state.lisp` | the engine (`e2d`): its registers, BG2's and BG3's reference points, the main memory display's frame; the hooks; `e2d-io-read`, `e2d-io-write`, `e2d-frame-start` |
 | `obj.lisp` | the objects of a line: normal, affine and double-size, 16 and 256 colours (extended palettes), bitmap objects, the object window, mosaic |
+| `cap.lisp` | engine A's display capture: its graphics or the 3D picture, VRAM or the main memory display, or the two blended, into an LCDC bank |
 | `line.lisp` | `e2d-line`: the backgrounds (text, affine, extended map and bitmap, large), the 3D BG0, priorities, windows, the blends, BLDCNT's effects, the display modes, the master brightness |
 
 ## The interface for the machine
@@ -51,6 +52,6 @@ picture's anti-aliased edges (src/isa/ndsgx's gap).
 `nds2d_line`, `lower_nds2d_line`: lines whose labels hold the value worked
 out by hand (text BGs and scroll, an object, a window, alpha, brighten,
 master brightness, the 3D BG0 and its alpha, the VRAM and main memory
-display modes, engine B), then a frame of every part (a rotated extended
+display modes, engine B, a capture into bank B), then a frame of every part (a rotated extended
 bitmap, an affine BG, an affine object, mosaic, both windows, darken)
 hashed; evaluated and lowered, the same output.
