@@ -340,9 +340,10 @@
     (splat cc (* 4 +cc-shade-a+) (cc-ref cc +cc-shade+ 3))
     (when (on (px-z-prim px))
       (setq sz (ash (logand (rdp-prim-z rdp) #x7FFF) 3)))
-    ;; the texels: for every pixel when the combiner takes one, coordinates or not (without
-    ;; them S, T and W are 0)
-    (when (on (px-texels px))
+    ;; the texels: the texture unit works for every pixel, whether the primitive brought
+    ;; coordinates or not (without them S, T and W are 0: Ocarina of Time's tunic lapels take
+    ;; one texel, [AETHER64])
+    (progn
       (let* ((s (aref fr 4)) (tt (aref fr 5)) (fw (aref fr 6)) (w (if (<= fw 0) 1 fw)))
         (declare (type s32 s tt))
         (cond ((and (on (px-persp px)) (<= fw 0))

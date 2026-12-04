@@ -89,7 +89,7 @@
 (defun rdp-fill-now (rdp w)
   "Fill Rectangle W drawn whole"
   (declare (type rdp rdp) (type u64 w))
-  (px-init rdp 0 0 (rdp-seq rdp))
+  (px-init rdp 0 (rdp-seq rdp))
   (draw-fill-rect rdp w -1 0))
 
 (defun reads-env (mux cycle)
@@ -123,7 +123,7 @@
     (let ((env (rdp-env rdp)) (n (rdp-tail-n rdp)) (cut (rdp-tail-cut rdp)))
       (loop for k from 0 to n do
         (setf (rdp-env rdp) (aref (rdp-tail-env rdp) k))
-        (px-init rdp 0 0 (aref (rdp-tail-seq rdp) k))
+        (px-init rdp 0 (aref (rdp-tail-seq rdp) k))
         (cond ((= n 0) (draw-fill-rect rdp (rdp-tail-rect rdp) -1 0))
               ((= k 0) (draw-fill-rect rdp (rdp-tail-rect rdp) (aref cut 1) #x7FFFFFFF))
               (t (draw-fill-rect rdp (rdp-tail-rect rdp) (if (< k n) (aref cut (+ k 1)) 0) (aref cut k)))))

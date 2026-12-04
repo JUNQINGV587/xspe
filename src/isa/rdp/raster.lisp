@@ -60,18 +60,9 @@
          (case x (0 +cc-lod-frac+) (6 +cc-prim-lod-frac+) (7 +cc-zero+) (t x))
          (case x (6 +cc-one+) (7 +cc-zero+) (t x)))))
 
-(defmacro takes-texel (cm ra rb rc rd aa ab ac ad)
-  "whether a combiner cycle (its selectors' bit places in combine word CM) takes a texel or
-   a texel's alpha"
-  `(or ,@(mapcar (lambda (p) `(case (ldb (byte 4 ,p) ,cm) ((1 2) t))) (list ra rb))
-       (case (ldb (byte 3 ,rd) ,cm) ((1 2) t))
-       ,@(mapcar (lambda (p) `(case (ldb (byte 3 ,p) ,cm) ((1 2) t))) (list aa ab ac ad))
-       (case (ldb (byte 5 ,rc) ,cm) ((1 2 8 9) t))))
-
-(defun px-init (rdp tile texture seq)
-  "the primitive's context from the render state: TILE its first tile, TEXTURE whether it
-   brought texture coordinates, SEQ its command number"
-  (declare (type rdp rdp) (type u8 tile texture) (type u32 seq))
+(defun px-init (rdp tile seq)
+  "the primitive's context from the render state: TILE its first tile, SEQ its command number"
+  (declare (type rdp rdp) (type u8 tile) (type u32 seq))
   (let* ((px (rdp-px rdp)) (cm (rdp-combine rdp)) (om (rdp-other-modes rdp))
          (mux (px-mux px)) (cc (px-cc px)) (bl (px-bl px)) (cycle (ldb (byte 2 52) om)))
     (setf (px-cycle px) cycle (px-tile px) tile (px-seq px) seq)
@@ -84,12 +75,6 @@
           (aref mux 10) (rgb-in 2 (ldb (byte 5 32) cm)) (aref mux 11) (rgb-in 3 (ldb (byte 3 6) cm))
           (aref mux 12) (alpha-in 0 (ldb (byte 3 21) cm)) (aref mux 13) (alpha-in 1 (ldb (byte 3 3) cm))
           (aref mux 14) (alpha-in 2 (ldb (byte 3 18) cm)) (aref mux 15) (alpha-in 3 (ldb (byte 3 0) cm)))
-    ;; the texture unit works for every pixel when the combiner takes a texel, whether the
-    ;; primitive brought coordinates or not (Ocarina of Time's tunic lapels, [AETHER64])
-    (setf (px-texels px)
-          (bool (or (on texture)
-                    (takes-texel cm 37 24 32 6 21 3 18 0)
-                    (and (= cycle +cycle-2+) (takes-texel cm 52 28 47 15 44 12 41 9)))))
     (dotimes (k 2)
       (setf (aref (px-blm px) (* 4 k)) (ldb (byte 2 (- 30 (* 2 k))) om)
             (aref (px-blm px) (+ (* 4 k) 1)) (ldb (byte 2 (- 26 (* 2 k))) om)
@@ -147,7 +132,7 @@
           (when (= m +cc-lod-frac+) (setq lod t))))
       (when (or (= (px-rgb-dither px) 2) (= (px-alpha-dither px) 2)) (setq noise t))
       (when (or lod (/= (ldb (byte 3 48) om) 0)) (rdp-gap rdp +gap-lod+))
-      (when (and (on (px-persp px)) (on (px-texels px))) (rdp-gap rdp +gap-divide+)))
+      (when (on (px-persp px)) (rdp-gap rdp +gap-divide+)))
     (when noise (rdp-gap rdp +gap-noise+))
     nil))
 

@@ -29,7 +29,7 @@ Package `ISA.RDP` (uses `CL` and `CORE`). Pair name: `rdp`.
 (defrdp triangle "..001 shade:1 tex:1 zbuf:1 lft:1 . level:3 tile:3 .. yl:14 .. ym:14 .. yh:14"
     (:words (+ 4 (* 8 shade) (* 8 tex) (* 2 zbuf)))
   (:doc "Triangle (08h-0Fh) ...")
-  (px-init cpu tile tex (rdp-seq cpu))
+  (px-init cpu tile (rdp-seq cpu))
   (draw-triangle cpu ...))       ; CPU the rdp, INSN the first word, (word i) word I
 ```
 

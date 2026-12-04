@@ -110,7 +110,7 @@
 ;;; per-pixel path allocates nothing (raster.lisp, pixel.lisp).
 
 (defstruct (rpx (:conc-name px-))
-  (cycle 0 :type u8) (texels 0 :type u8) (tile 0 :type u8) (seq 0 :type u32)
+  (cycle 0 :type u8) (tile 0 :type u8) (seq 0 :type u32)
   ;; the combiner's selectors as places in the colour bank: (+ (* 8 cycle) k), k 0-3 the
   ;; colour's A B C D, 4-7 alpha's
   (mux (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)

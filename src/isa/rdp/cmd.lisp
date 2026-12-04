@@ -51,12 +51,12 @@
 (defrdp triangle "..001 shade:1 tex:1 zbuf:1 lft:1 . level:3 tile:3 .. yl:14 .. ym:14 .. yh:14"
     (:words (+ 4 (* 8 shade) (* 8 tex) (* 2 zbuf)))
   (:doc "Triangle (08h-0Fh): edges, then shade, texture and Z coefficients as the bits say")
-  (px-init cpu tile tex (rdp-seq cpu))
+  (px-init cpu tile (rdp-seq cpu))
   (draw-triangle cpu (logior (ash shade 2) (ash tex 1) zbuf)))
 
 (defrdp texture-rectangle "..10010 flip:1 xl:12 yl:12 ..... tile:3 xh:12 yh:12" (:words 2)
   (:doc "Texture Rectangle (24h), Texture Rectangle Flip (25h): word 1 S, T, DsDx, DtDy")
-  (px-init cpu tile 1 (rdp-seq cpu))
+  (px-init cpu tile (rdp-seq cpu))
   (draw-tex-rect cpu flip))
 
 (defrdp fill-rectangle "..110110 xl:12 yl:12 ........ xh:12 yh:12" ()
