@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # vaxgen: binutils' include/opcode/vax.h -> src/isa/vax/gen/opcodes.lisp.
 # Built only with -DXSPE_REGEN=ON, where cmake/deps.cmake provides binutils.
-# The table is included as it is.
+# The table is included corrected by errata.cmake (vaxgen.c checks it).
+include(${CMAKE_CURRENT_LIST_DIR}/errata.cmake)
+xspe_vax_errata(${XSPE_BINUTILS_DIR}/include/opcode/vax.h ${CMAKE_CURRENT_BINARY_DIR}/include)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${XSPE_BINUTILS_DIR}/include/opcode/vax.h)
 add_executable(vaxgen vaxgen.c)
-target_include_directories(vaxgen PRIVATE ${XSPE_BINUTILS_DIR}/include)
+target_include_directories(vaxgen BEFORE PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/include ${XSPE_BINUTILS_DIR}/include)
 target_compile_options(vaxgen PRIVATE -Wall -Wextra)
 
 file(READ ${PROJECT_SOURCE_DIR}/cpmfile.json xspe_cpm_json)

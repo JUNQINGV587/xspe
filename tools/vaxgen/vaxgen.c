@@ -31,9 +31,12 @@
    sizes; vaxgen stops otherwise.
 
    Errata. A line of binutils' table that the VAX Architecture Reference
-   Manual contradicts is corrected here, each by an entry of ERRATA with
-   its reason; vaxgen stops when the table no longer has the wrong line
-   (a newer binutils fixed it), so that the entry goes:
+   Manual contradicts is corrected in the header vaxgen is built with
+   (errata.cmake writes a copy of vax.h with each line replaced, and
+   stops when binutils' header no longer has the wrong line). ERRATA
+   lists the same corrections, each with its reason, as a check: vaxgen
+   stops when its input still has a wrong line (the copy was not used)
+   or has neither (the table changed):
      cvtgf  "rgwh" -> "rgwf": CVTGF converts G_floating to F_floating
             [VAXARM], "CVT" *(unverified)*.
 
@@ -59,15 +62,17 @@ static const struct {
 };
 #define NERRATA ((int)(sizeof errata / sizeof errata[0]))
 
-/* the operand string of entry I, corrected */
+/* the operand string of entry I, checked against ERRATA: the corrected
+   header's */
 static const char *args_of(int i)
 {
 	int e;
 	for (e = 0; e < NERRATA; e++)
 		if (strcmp(votstrs[i].name, errata[e].name) == 0) {
-			if (strcmp(votstrs[i].detail.args, errata[e].wrong) != 0)
-				die("erratum no longer applies (binutils fixed it?):", errata[e].name);
-			return errata[e].right;
+			if (strcmp(votstrs[i].detail.args, errata[e].wrong) == 0)
+				die("built with binutils' uncorrected header (errata.cmake):", errata[e].name);
+			if (strcmp(votstrs[i].detail.args, errata[e].right) != 0)
+				die("an erratum's line is neither the wrong nor the right one:", errata[e].name);
 		}
 	return votstrs[i].detail.args;
 }
