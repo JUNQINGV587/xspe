@@ -8,8 +8,9 @@
 ;;;; core waits in WFI or WFE and nothing wakes it (A64-WAKE); else an
 ;;;; interrupt pending and unmasked, taken (A64-TAKE-INTERRUPT); else the
 ;;;; Illegal State exception when PSTATE.IL is set (AArch64.CheckIllegalState);
-;;;; else the fetch (a PC alignment fault or an Instruction Abort is taken)
-;;;; and the instruction, whose exception, if it raises one, is taken
+;;;; else the fetch (a PC alignment fault or an Instruction Abort is taken);
+;;;; for a SIMD&FP instruction that CPACR_EL1, CPTR_EL2 or CPTR_EL3 disables,
+;;;; the trap (EC #x07); else the instruction, whose exception, if it raises one, is taken
 ;;;; (A64-TAKE-RAISED). So A64-EXC is 0 after a step, but for a refusal
 ;;;; (+EXC-REFUSED+, A64-REFUSED), which stops A64-RUN.
 
@@ -23,6 +24,13 @@
       (t (raise :illegal)))))
 
 (define-executor a64-execute a64 :illegal a64-illegal)
+
+;; a57: the word is a SIMD&FP instruction, by the A64 encoding's top level
+;; ([SAILARM]'s decode tree, op0 = bits 28-25): x111 data processing of
+;; SIMD&FP, or x1x0 a load or store with V (bit 26) set -> 1 or 0
+(defmacro a64-fp-insn (insn)
+  `(let ((op0 (bit-field ,insn 25 4)))
+     (if (or (= (logand op0 7) 7) (and (= (logand op0 5) 4) (= (bit-at ,insn 26) 1))) 1 0)))
 (define-decoder a64-decode a64)
 
 (defun a64-step (cpu)
@@ -39,11 +47,15 @@
          (let ((insn (a64-fetch cpu (a64-pc cpu))))
            (if (/= (a64-exc cpu) 0)
                (a64-take-raised cpu 0)
-               (progn
-                 (setf (a64-unpriv cpu) 0)
-                 (step-begin)
-                 (a64-execute cpu insn)
-                 (if (= (a64-exc cpu) 0) (step-end) (a64-take-raised cpu insn)))))))
+               (let ((tel (if (= (a64-fp-insn insn) 1) (a64-fp-trap cpu) 0)))
+                 (if (and (/= tel 0) (>= (a64-decode insn) 0))
+                     ;; AArch64.CheckFPAdvSIMDEnabled, first in every SIMD&FP instruction
+                     (a64-take cpu tel 0 +ec-fp+ #x1E00000 0 0 (a64-pc cpu))
+                     (progn
+                       (setf (a64-unpriv cpu) 0)
+                       (step-begin)
+                       (a64-execute cpu insn)
+                       (if (= (a64-exc cpu) 0) (step-end) (a64-take-raised cpu insn)))))))))
       (t
        (let ((insn (mem 32 (a64-pc cpu))))
          (step-begin)

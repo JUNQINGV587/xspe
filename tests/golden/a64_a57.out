@@ -44,6 +44,11 @@ hvc #7, SCR_EL3.HCE 0: UNDEFINED             0000000000000000
 hvc #7, HCE 1: to EL2 +#x400                 0000000000200400
   ESR_EL2: EC #x16, IL, imm16                000000005A000007
   ELR_EL2: past it                           0000000040001004
+fmov d0, x1, CPACR_EL1.FPEN 00: EC #x07      000000001FE00000
+  ELR_EL1: the fmov                          0000000040001000
+  FPEN 11: it runs                           0000000040001004
+ldr q0, [x1]: the low half                   1111111122222222
+  the high half                              3333333344444444
 ldr x0, [sp], SP 8-aligned, SCTLR.SA: #x26   0000000000000026
 ldxr x0; stxr w2, x0: status 0               0000000000000000
   stored                                     0000000000001234
