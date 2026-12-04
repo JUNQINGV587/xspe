@@ -96,7 +96,6 @@
 ;; FCR31.RM as core's rounding mode code (float.lisp: 0 nearest even, 2
 ;; toward zero, 3 toward +inf, 4 toward -inf)
 (defmacro fp-rm () '(case (wrap 2 (mips-fcr31 cpu)) (0 0) (1 2) (2 3) (t 4)))
-(defmacro fp-rm-nearest-p () '(= (wrap 2 (mips-fcr31 cpu)) 0))
 
 (defmacro fp-clear-cause ()
   '(setf (mips-fcr31 cpu) (logand (mips-fcr31 cpu) (wrap 32 (lognot +f4-cause+)))))
@@ -203,14 +202,13 @@
 
 ;;; ---- arithmetic ([AETHER64] fp_arith): ADD SUB MUL DIV SQRT ABS NEG ------------------
 
-;; OP of core (fadd ...) on fs and ft in FCR31's rounding mode (round to
-;; nearest even written apart: the host's floats)
+;; OP of core (fadd ...) on fs and ft in FCR31's rounding mode
 (defmacro fp-binary (fmt op)
   `(with-cop 1
      (fp-clear-cause)
      (let ((a (fs-val ,fmt fs)) (b (ft-val ,fmt ft)))
        (when (fp-operands-ok ,fmt a b)
-         (fp-result ,fmt (if (fp-rm-nearest-p) (,op ,fmt :rne a b) (,op ,fmt (fp-rm) a b))
+         (fp-result ,fmt (,op ,fmt (fp-rm) a b)
                     (fflags ,op ,fmt (fp-rm) a b :tiny :after))))))
 
 (defmips add.s (:only :vr4300) (:asm "add.s" fd fs ft) (:doc "Floating Point Add, single")
@@ -235,7 +233,7 @@
      (fp-clear-cause)
      (let ((a (fs-val ,fmt fs)))
        (when (fp-operands-ok ,fmt a a)
-         (fp-result ,fmt (if (fp-rm-nearest-p) (fsqrt ,fmt :rne a) (fsqrt ,fmt (fp-rm) a))
+         (fp-result ,fmt (fsqrt ,fmt (fp-rm) a)
                     (fflags fsqrt ,fmt (fp-rm) a :tiny :after))))))
 
 (defmips sqrt.s (:only :vr4300) (:asm "sqrt.s" fd fs) (:doc "Floating Point Square Root, single")
