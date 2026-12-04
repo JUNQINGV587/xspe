@@ -787,6 +787,8 @@ int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id)
 void CTIL_N(host_rsx_dump_word)(uint32_t w) { (void)w; }
 void CTIL_N(host_rsx_dump_close)(void) {}
 void CTIL_N(host_ps1_gpu_record)(uint32_t port, uint32_t w) { (void)port, (void)w; }
+uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame) { (void)frame; return 0; }
+void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b) { (void)kind, (void)a, (void)b; }
 
 /* ---- guest memory, the wide space, compare-and-swap (one thread: no locks) ---- */
 

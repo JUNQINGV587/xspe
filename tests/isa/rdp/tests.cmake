@@ -19,3 +19,14 @@ xspe_lower_test(rdp_hle ${XSPE_CORE} ${rdp_t}/hlebuild.lisp ${XSPE_RDP} ${rdp_t}
 xspe_eval_test(rdp_gaps ${XSPE_CORE} ${XSPE_RDP} ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp ${rdp_t}/gaps.lisp
     ${rdp_t}/run.lisp)
 xspe_lower_test(rdp_gaps ${XSPE_CORE} ${XSPE_RDP} ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp ${rdp_t}/gaps.lisp)
+
+# The RDP's pair with the Voodoo2 (src/isel/rdpvd.lisp) in an hle build: draw.lisp's lists drawn
+# by the pair into the reference Voodoo and by the rasteriser, compared, with the pair's counts
+# of what it mapped, approximated and refused (vd_rdp).
+if("voodoo" IN_LIST XSPE_ISAS)
+    xspe_eval_test(vd_rdp ${XSPE_CORE} ${rdp_t}/hlebuild.lisp ${XSPE_RDP} ${XSPE_VOODOO}
+        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/vd.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp
+        ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp ${PROJECT_SOURCE_DIR}/tests/isel/rdpvd.lisp)
+    set_tests_properties(vd_rdp PROPERTIES TIMEOUT 600)
+endif()
