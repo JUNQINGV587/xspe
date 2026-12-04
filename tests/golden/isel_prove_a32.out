@@ -24,11 +24,11 @@ ldr-i-a1/3: proved
 b-a1: proved
 bl-i-a1: proved
 bx-a1: proved
-add-i-t3: unsupported "a test the prover does not know: EQL"
-add-i-t3/2: unsupported "a test the prover does not know: EQL"
-cmp-i-t2: unsupported "a test the prover does not know: EQL"
-mov-i-t2: unsupported "a test the prover does not know: EQL"
-mov-i-t2/2: unsupported "a test the prover does not know: EQL"
+add-i-t3: proved
+add-i-t3/2: proved
+cmp-i-t2: proved
+mov-i-t2: proved
+mov-i-t2/2: proved
 ldr-i-t3: proved
 ldr-i-t4: proved
 ldr-i-t4/2: proved
@@ -95,6 +95,6 @@ cbnz-t1: proved
 it-t1: proved
 it-t1/2: proved
 it-t1/3: proved
-a32 -> x86-64: 82 coverings, 77 proved, 0 refuted, 0 unknown, 5 unsupported
-a32 -> x86-64: 38 proved only under the variant's register numbers
+a32 -> x86-64: 82 coverings, 82 proved, 0 refuted, 0 unknown, 0 unsupported
+a32 -> x86-64: 42 proved only under the variant's register numbers
 [exit 0]

@@ -91,7 +91,12 @@
     (show "wide[a] = vi[a] (false)"
           (prove-same '(:rf core::wide a) '(:rf core::vi a) :fields '((a . 2))))
     (show "a 16-bit vi register is below 2^16"
-          (prove-same '(b2i (< (:rf core::vi a) 65536)) 1 :fields '((a . 2)))))
+          (prove-same '(b2i (< (:rf core::vi a) 65536)) 1 :fields '((a . 2))))
+    ;; CASE's test is EQL (AArch32's T32ExpandImm); unsupported before the fix
+    (show "eql of integers is ="
+          (prove-same '(if (eql (:rf core::vi a) '3) 1 0) '(b2i (= (:rf core::vi a) 3)) :fields '((a . 2))))
+    (show "eql of integers is = (false)"
+          (prove-same '(if (eql (:rf core::vi a) '3) 1 0) '(b2i (= (:rf core::vi a) 2)) :fields '((a . 2)))))
   (format t "no ISA in scope: ~(~A~)~%"
           (car (let ((*prove-isa* nil)) (prove-same '(:rf core::acc) '(:rf core::acc))))))
 
