@@ -798,6 +798,32 @@ uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
 	return h;
 }
 
+void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes)
+{
+	/* the whole pages go back to the loader (X_DISCARD): they come again as zero pages when
+	 * touched, so memory that is not used takes no frames; the parts of pages at the ends get
+	 * zeros written */
+	uint32_t head, tail;
+	if (bytes == 0)
+		return;
+	if (bytes - 1u > CTIL_MEM_TOP || !CTIL_MEM_FITS(ea, bytes)) {
+		while (bytes-- > 0)
+			*CTIL_N(mem_at)(ea++) = 0;
+		return;
+	}
+	head = (uint32_t)(-ea & 0xFFFu);
+	if (head >= bytes) {
+		memset(CTIL_N(mem) + ea, 0, bytes);
+		return;
+	}
+	memset(CTIL_N(mem) + ea, 0, head);
+	ea += head, bytes -= head;
+	tail = bytes & 0xFFFu;
+	if (bytes > tail)
+		dos_sys(DOS_X_DISCARD, DOS_MEM_BASE + ea, bytes - tail, 0, 0);
+	memset(CTIL_N(mem) + ea + (bytes - tail), 0, tail);
+}
+
 void CTIL_N(host_wmem_reserve)(uint8_t bits)
 {
 	if (CTIL_N(wmem))

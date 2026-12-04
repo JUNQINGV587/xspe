@@ -1729,6 +1729,17 @@ uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
 	return h;
 }
 
+void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes)
+{
+	/* memset where it fits in the memory, else a byte at a time (the wrap, a window's top) */
+	if (bytes != 0 && bytes - 1u <= CTIL_MEM_TOP && CTIL_MEM_FITS(ea, bytes)) {
+		memset(CTIL_N(mem) + ea, 0, bytes);
+		return;
+	}
+	while (bytes-- > 0)
+		*CTIL_N(mem_at)(ea++) = 0;
+}
+
 /* ---- the thread machinery's host mode (src/sched/host.lisp) ---- */
 
 /* the slots (src/sched/table.lisp, THREAD-MAX), the run loop, then the units

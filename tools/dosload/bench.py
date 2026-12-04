@@ -7,7 +7,7 @@
 KIT.ELF is the binary of an XSPE_PLATFORM=dos build (measure an XSPE_MODE=hle one: the HLE is the
 measure of speed on DOS); IMAGE goes on the data disk. The run is tools/dosload/dos86.py's: the 486
 is an Intel Classic/PCI with an i486DX2-66 and, by default, 16 MiB (--mem: the interpreted N64 uses
-13.3 MiB of it; a recompiled one needs 64 MiB for the recompiler's block table) and a Voodoo2 that
+9.4 MiB of it in the 240p Test Suite; a recompiled one needs 64 MiB for the recompiler's block table) and a Voodoo2 that
 shows the frames. The kit
 runs FRAMES frames with --deterministic --no-gpu --log 1 --frame-hash FRAMES; its "run:" summary
 gives the real time, measured inside the guest by the loader's clock (the PIT on the 486, the TSC

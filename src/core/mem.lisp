@@ -386,3 +386,15 @@
   (let ((h #xCBF29CE484222325))
     (dotimes (i bytes h)
       (setq h (ldb (byte 64 0) (* (logxor h (host-mem-read8 (ldb (byte 32 0) (+ ea i)))) #x100000001B3))))))
+;; BYTES of guest memory at EA become zero: what a machine's power on (or a
+;; clear) gives. The host chooses how: a write of zeros, or pages that it
+;; gives back and that come again as zeros when they are next touched (the
+;; DOS loader). The reference drops the whole pages, as the latter.
+(defhost host-mem-zero ((ea (unsigned-byte 32)) (bytes (unsigned-byte 32))) nil
+  (let ((i 0))
+    (loop while (< i bytes)
+          do (let ((a (ldb (byte 32 0) (+ ea i))))
+               (if (and (= (logand a 4095) 0) (<= (+ i 4096) bytes))
+                   (progn (remhash (ash a -12) *guest-memory*) (setq i (+ i 4096)))
+                   (progn (host-mem-write8 a 0) (setq i (+ i 1))))))
+    nil))

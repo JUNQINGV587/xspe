@@ -49,12 +49,6 @@
                 :initial-contents '(#x3C0DBFC0 #x8DA807FC #x25AD07C0 #x31080080
                                     #x5500FFFC #x3C0DBFC0 #x8DA80024 #x3C0BB000)))
 
-(defun zero64 (ea n)
-  "N guest bytes at EA cleared (both multiples of 8)"
-  (declare (type u32 ea n))
-  (dotimes (i (ash n -3)) (mem-write 64 (+ ea (* 8 i)) 0))
-  nil)
-
 (defmacro gpr (n) `(aref (mips-gpr *cpu*) ,n))
 (defmacro cop0 (n) `(aref (mips-cop0 *cpu*) ,n))
 
@@ -62,8 +56,8 @@
   "what stays across resets, at power on: RDRAM and its hidden bits clear (the console's are not
    defined at power on; zero is the kit's choice, the same every run), the EEPROM erased, blank
    Controller Paks, a pad in port 1 with one"
-  (zero64 0 *rdram-size*)
-  (zero64 +hidden-base+ (ash *rdram-size* -1))
+  (host-mem-zero 0 *rdram-size*)                 ; the host's zero bytes (src/core/mem.lisp)
+  (host-mem-zero +hidden-base+ (ash *rdram-size* -1))
   (dotimes (i 256) (mem-write 64 (+ +eeprom-mem+ (* 8 i)) #xFFFFFFFFFFFFFFFF))
   (dotimes (port 4)
     (mempak-format port)

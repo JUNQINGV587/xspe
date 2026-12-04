@@ -165,6 +165,8 @@ static inline uint64_t CTIL_N(mem_room)(uint32_t ea) { return ea > CTIL_MEM_TOP 
 
 /* a 64-bit FNV-1a hash of guest memory (src/core/mem.lisp) */
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
+/* BYTES of guest memory at EA become zero (src/core/mem.lisp) */
+void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes);
 
 static inline uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return *CTIL_N(mem_at)(ea); }
 static inline void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { *CTIL_N(mem_at)(ea) = v; }

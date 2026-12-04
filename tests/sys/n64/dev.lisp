@@ -30,7 +30,7 @@
 
 (defun make-rom (size entry country)
   "a minimal ROM image at +ROM-BASE+ (big-endian header, ENTRY, COUNTRY), as aether64's tests make it"
-  (zero64 +rom-base+ size)
+  (host-mem-zero +rom-base+ size)
   (mem-write 32 +rom-base+ #x80371240)
   (mem-write 32 (+ +rom-base+ 4) #xF)
   (mem-write 32 (+ +rom-base+ 8) entry)
@@ -340,7 +340,7 @@
   (setf (aref *pad-buttons* 0) #x9000 (aref *pad-x* 0) -12 (aref *pad-y* 0) 80)
   ;; channel 0 reads the buttons (tx 1, rx 4), channel 1 the same (no device), the end
   (let ((block '(#x01 #x04 #x01 #xFF #xFF #xFF #xFF #x01 #x04 #x01 #xFF #xFF #xFF #xFF #xFE)))
-    (zero64 #x3000 64)
+    (host-mem-zero #x3000 64)
     (loop for b in block for i from 0 do (mem-write 8 (+ #x3000 i) b))
     (mem-write 8 (+ #x3000 63) 1))
   (wr32 #x04800000 #x3000)
