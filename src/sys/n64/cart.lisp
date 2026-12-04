@@ -150,8 +150,16 @@
           (if (< u 7) (+ u 1) +save-unknown+))      ; none, 4K, 16K, SRAM 256K, 768K, FlashRAM, SRAM 1M
         (let ((id (logior (ash c0 8) c1)))
           (case id
-            ;; B7 Banjo-Tooie, DO Donkey Kong 64, FU Conker's Bad Fur Day,
-            ;; MX Excitebike 64, PD Perfect Dark, YS Yoshi's Story
+            ;; The save chip is a part on the cartridge's board, not data in its
+            ;; ROM: a retail header does not name it, and the game finds it only by
+            ;; asking the joybus (EEPROM) or the PI (SRAM, FlashRAM). These game
+            ;; IDs are boards fitted with the 16 Kbit EEPROM, a hardware fact of
+            ;; those cartridges ([AETHER64] src/memory/cart.c, its list of
+            ;; 16 Kbit EEPROM games): B7 Banjo-Tooie, DO Donkey Kong 64, FU
+            ;; Conker's Bad Fur Day, MX Excitebike 64, PD Perfect Dark, YS
+            ;; Yoshi's Story. Every other retail board is "unknown" (cart-say
+            ;; says so; n64-reset then fits a 4 Kbit EEPROM, and SRAM or
+            ;; FlashRAM answer on the PI, as [AETHER64] does).
             ((#x4237 #x444F #x4655 #x4D58 #x5044 #x5953) +save-eeprom-16k+)
             (t +save-unknown+))))))
 
@@ -201,6 +209,8 @@
        (text (+ +rom-base+ #x3B) (cstr-len (+ +rom-base+ #x3B) 4)) "] v"
        (udec (mem-read 8 (+ +rom-base+ #x3F))) ", " (udec (ash *rom-size* -10)) " KiB, "
        (udec *rom-format*) " (1 z64, 2 v64, 3 n64)")
+  (when (= *save-type* +save-unknown+)
+    (say 1 "cart: the board's save chip is unknown: a 4 Kbit EEPROM on the joybus, SRAM or FlashRAM on the PI"))
   (say 1 "cart: entry " (hex (cart-entry) 8) ", CRC " (hex (cart-crc1) 8) " " (hex (cart-crc2) 8)
        ", IPL3 CRC-32 " (hex *boot-crc* 8) ", CIC " (udec *cart-cic*) " (0 unknown), TV " (udec *cart-tv*)
        ", save " (udec *save-type*))

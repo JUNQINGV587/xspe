@@ -15,7 +15,8 @@
 ;;;;                        interrupt (12); written: acknowledges it
 ;;;;
 ;;;; The data moves at once; the DMA ends (the SI interrupt) 4096 PClocks
-;;;; later ([AETHER64]'s round figure for the slow serial link).
+;;;; later ([AETHER64]'s round figure for the slow serial link; a gap: the
+;;;; joybus's real timing per byte is not described).
 ;;;;
 ;;;; Not modelled: the 4-byte transfers (as in [AETHER64]; refused, said
 ;;;; once). LLE only: nothing.

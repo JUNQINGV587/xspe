@@ -83,7 +83,6 @@
 
 (defun dp-reg-read (p)
   (declare (type u32 p))
-  (rsp-sync)                            ; the RSP drives these too
   (case (ash (logand p #x1F) -2)
     (0 *dpc-start*)
     (1 *dpc-end*)
@@ -96,7 +95,6 @@
 
 (defun dp-reg-write (p v)
   (declare (type u32 p v))
-  (rsp-sync)
   (case (ash (logand p #x1F) -2)
     (0 (when (= (logand *dpc-status* dpc-start-valid) 0)
          (setq *dpc-start* (logand v #x00FFFFF8)))

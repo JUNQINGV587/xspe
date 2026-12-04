@@ -45,10 +45,14 @@
   (mem-write 8 (+ +rom-base+ #x3F) 1))
 
 (defun fresh ()
-  "a machine as aether64's tests start one: power on, reset, 8 MiB"
+  "a machine as aether64's tests start one: reset, 8 MiB; the EEPROM and the Controller Paks as at
+   power on. RDRAM keeps what earlier cases wrote (a reset does; power on, which clears it, runs
+   once, in DEV-MAIN): each case writes what it reads"
   (setq *rdram-size* #x800000 *rom-size* 0 *save-type* 0 *cart-cic* 0)
   (cart-resolve 0 0)
-  (n64-power-on)
+  (dotimes (i 256) (mem-write 64 (+ +eeprom-mem+ (* 8 i)) #xFFFFFFFFFFFFFFFF))
+  (dotimes (port 4) (mempak-format port) (setf (aref *pad-on* port) (if (= port 0) 1 0)))
+  (pif-set-pak 0 pak-memory)
   (n64-reset))
 
 (defun test-bus ()
@@ -571,6 +575,8 @@
   (check "Random" (aref (mips-cop0 *cpu*) 1) 31))
 
 (defun dev-main ()
+  (setq *rdram-size* #x800000)
+  (n64-power-on)
   (test-bus)
   (test-rdram-regs)
   (test-hidden)

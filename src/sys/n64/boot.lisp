@@ -59,7 +59,11 @@
 (defmacro cop0 (n) `(aref (mips-cop0 *cpu*) ,n))
 
 (defun n64-power-on ()
-  "what stays across resets, at power on: the EEPROM erased, blank Controller Paks, a pad in port 1 with one"
+  "what stays across resets, at power on: RDRAM and its hidden bits clear (the console's are not
+   defined at power on; zero is the kit's choice, the same every run), the EEPROM erased, blank
+   Controller Paks, a pad in port 1 with one"
+  (zero64 0 *rdram-size*)
+  (zero64 +hidden-base+ (ash *rdram-size* -1))
   (dotimes (i 256) (mem-write 64 (+ +eeprom-mem+ (* 8 i)) #xFFFFFFFFFFFFFFFF))
   (dotimes (port 4)
     (mempak-format port)
@@ -68,9 +72,9 @@
   nil)
 
 (defun n64-reset ()
-  "the machine reset: the CPU at the reset vector, every device in its reset state. RDRAM and its
-   hidden bits are as they were: zero at power on, where the platform's guest memory starts zeroed
-   (aether64 clears them at each reset; the kit resets once, at power on)"
+  "the machine reset: the CPU at the reset vector, every device in its reset state. RDRAM keeps
+   what it holds, as across the console's reset button (games read osResetType and keep data in
+   RDRAM over it; [AETHER64] n64_reset clears it, which the console does not)"
   (sched-reset)
   (setq *now* 0 *insns* 0 *frames* 0 *n64-stop* 0)
   (rdram-reset-chips 0)

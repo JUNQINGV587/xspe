@@ -6,10 +6,14 @@
 ;;;; type in VI_CTRL (2: 16-bit RGBA 5551, 3: 32-bit RGBA 8888; 0 and 1
 ;;;; show nothing). Its size is the active span (H_VIDEO, V_VIDEO in
 ;;;; half-lines) scaled by X_SCALE and Y_SCALE (2.10 fixed point, source
-;;;; pixels an output pixel); a width of 0 or past the row is the row, a
-;;;; height of 0 or past 576 is 240. A pixel past RDRAM is black. The VI's
-;;;; filters (anti-aliasing, dither, divot, gamma) are not applied (as in
-;;;; [AETHER64]).
+;;;; pixels an output pixel). A scale that gives no pixels shows nothing,
+;;;; and a picture larger than 640 x 576 is refused (said once), where
+;;;; [AETHER64]'s capture made up a size (the row, 240 lines); a width past
+;;;; the row reads on into the next row, as the frame buffer lies in RDRAM.
+;;;; A pixel past RDRAM is black. Not described (a gap): the VI's filters
+;;;; (anti-aliasing, dither, divot, gamma), its resampling of a scaled
+;;;; picture, and the second field of an interlaced picture (one field is
+;;;; shown, as in [AETHER64]).
 ;;;;
 ;;;; At each field's end (N64-VBLANK): the pads read from the platform, the
 ;;;; saves that changed written back, the picture hashed every *HASH-EVERY*
@@ -28,8 +32,12 @@
 (defparameter *hash-every* 0)
 (defparameter *present-every* 1)
 
+(declaim (type u8 *picture-refused*))
+(defparameter *picture-refused* 0)
+
 (defun vi-picture-size ()
-  "the picture's width + 65536 * height, or 0 when the VI shows nothing"
+  "the picture's width + 65536 * height, or 0 when the VI shows nothing: blank, no line width, a
+   scale that gives no pixels, or a picture larger than the presenter's (said once, not cut)"
   (let* ((type (logand (aref *vi* vi-ctrl) 3)) (stride (logand (aref *vi* vi-width) #xFFF)))
     (if (or (< type 2) (= stride 0))
         0
@@ -39,10 +47,14 @@
                (w (ash (* h-span (logand (aref *vi* vi-x-scale) #xFFF)) -10))
                (h (ash (* v-span (logand (aref *vi* vi-y-scale) #xFFF)) -10)))
           (declare (type u64 h-span v-span w h))
-          (when (or (= w 0) (> w stride)) (setq w stride))
-          (when (or (= h 0) (> h 576)) (setq h 240))
-          (loop while (and (> (* w h) +picture-max+) (> h 0)) do (setq h (- h 1)))
-          (+ w (* 65536 h))))))
+          (cond ((or (= w 0) (= h 0)) 0)
+                ((> (* w h) +picture-max+)
+                 (when (= *picture-refused* 0)
+                   (setq *picture-refused* 1)
+                   (say 0 "vi: a picture of " (udec w) "x" (udec h) " is larger than "
+                        (udec +picture-max+) " pixels: not shown"))
+                 0)
+                (t (+ w (* 65536 h))))))))
 
 (defun vi-pixel (x y)
   "the frame buffer's pixel X, Y as #xRRGGBBAA (opaque black past RDRAM)"

@@ -18,7 +18,9 @@
 ;;;; costs (PWD + 1) + (RLS + 1) RCP cycles, plus (LAT + 1) for each page of
 ;;;; 2^(PGS + 2) bytes; a transfer also takes 34 PClocks to start and 42
 ;;;; for each block it delivers ([AETHER64]'s fit to hardware). The data
-;;;; is copied at once, the end (the PI interrupt) comes after that time.
+;;;; is copied at once, the end (the PI interrupt) comes after that time
+;;;; (a gap: RDRAM filling block by block over that time is not described;
+;;;; a reader that looks before the end sees all of it).
 ;;;;
 ;;;; Cartridge -> RDRAM goes in blocks of at most 128 bytes, each ending on
 ;;;; an 8-byte RDRAM boundary and never crossing a 2 KiB RDRAM row, and is
@@ -140,34 +142,25 @@
   (declare (type u32 len))
   (let ((dram (logand *pi-dram* #x00FFFFFE)) (cart (logand *pi-cart* #xFFFFFFFE)))
     (declare (type u32 dram cart))
-    (if (and (= (logand dram 7) 0) (= (logand len 1) 0) (>= len 128) (in-rom-p cart)
-             (< (- cart +rom-base+) *rom-size*) (<= len (- *rom-size* (- cart +rom-base+)))
-             (<= (+ dram len) *rdram-size*))
-        ;; the usual case, an aligned destination and a range of ROM: a copy
-        (progn
-          (guest-move dram cart len)
-          (setq *pi-dram* (logand (logand (+ dram len 7) #xFFFFFFF8) #x00FFFFFF)
-                *pi-cart* (wrap 32 (+ cart len)) *pi-wr-len* 127)
-          (ceiling len 128))
-        (let ((remaining len) (max-block 128) (blocks 0) (first 1))
-          (declare (type (signed-byte 32) remaining max-block) (type u32 blocks) (type u8 first))
-          (loop while (> remaining 0) do
-            (let* ((gap (logand dram 7)) (row-left (- #x800 (logand dram #x7FF)))
-                   (fetched (min remaining (min (- max-block gap) row-left)))
-                   (pairs (logand (+ fetched 1) -2))          ; fetched in halfwords
-                   (stored (- fetched gap)))                  ; the last GAP bytes are dropped
-              (declare (type (signed-byte 32) gap row-left fetched pairs stored))
-              (unless (and (= first 1) (< fetched (- 127 gap)))
-                (setq stored (logand (+ stored 1) -2)))       ; whole pairs
-              (dotimes (i stored)
-                (when (< dram *rdram-size*) (mem-write 8 dram (cart-byte (+ cart i))))
-                (setq dram (+ dram 1)))
-              (setq cart (wrap 32 (+ cart pairs)) remaining (- remaining pairs)
-                    dram (logand (+ dram 7) #xFFFFFFF8)
-                    *pi-wr-len* (if (<= fetched 8) (- 127 gap) 127)
-                    first 0 max-block (if (< row-left 8) (- 128 gap) 128) blocks (+ blocks 1))))
-          (setq *pi-dram* (logand dram #x00FFFFFF) *pi-cart* cart)
-          blocks))))
+    (let ((remaining len) (max-block 128) (blocks 0) (first 1))
+      (declare (type (signed-byte 32) remaining max-block) (type u32 blocks) (type u8 first))
+      (loop while (> remaining 0) do
+        (let* ((gap (logand dram 7)) (row-left (- #x800 (logand dram #x7FF)))
+               (fetched (min remaining (min (- max-block gap) row-left)))
+               (pairs (logand (+ fetched 1) -2))          ; fetched in halfwords
+               (stored (- fetched gap)))                  ; the last GAP bytes are dropped
+          (declare (type (signed-byte 32) gap row-left fetched pairs stored))
+          (unless (and (= first 1) (< fetched (- 127 gap)))
+            (setq stored (logand (+ stored 1) -2)))       ; whole pairs
+          (dotimes (i stored)
+            (when (< dram *rdram-size*) (mem-write 8 dram (cart-byte (+ cart i))))
+            (setq dram (+ dram 1)))
+          (setq cart (wrap 32 (+ cart pairs)) remaining (- remaining pairs)
+                dram (logand (+ dram 7) #xFFFFFFF8)
+                *pi-wr-len* (if (<= fetched 8) (- 127 gap) 127)
+                first 0 max-block (if (< row-left 8) (- 128 gap) 128) blocks (+ blocks 1))))
+      (setq *pi-dram* (logand dram #x00FFFFFF) *pi-cart* cart)
+      blocks)))
 
 (defun pi-start-dma (to-rdram len-reg)
   (declare (type u8 to-rdram) (type u32 len-reg))

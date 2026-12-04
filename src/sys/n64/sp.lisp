@@ -23,20 +23,19 @@
 ;;;; A DMA length register packs three fields: bits 11:0 the bytes of a row
 ;;;; less one (rounded up to 8), 19:12 the rows less one, 31:20 the RDRAM
 ;;;; bytes skipped between rows. The SP side wraps in its 4 KiB bank. The
-;;;; DMA is done at once; then the address registers point past it and the
+;;;; DMA is done at once (a gap: its time, and DMA_BUSY while it runs, are
+;;;; not described); then the address registers point past it and the
 ;;;; length reads FF8h with the count 0.
 ;;;;
 ;;;; The RSP (src/isa/mips, model rsp) runs at the RCP's clock, 2/3 of the
-;;;; CPU's. It runs in bursts: it may fall up to 96 PClocks behind the CPU
-;;;; (*RSP-PENDING*), then runs them in one go; anything that looks at it
-;;;; from outside (its registers and memories, the DP's registers) first
-;;;; makes it catch up (RSP-SYNC), so the lag is never seen beyond the
-;;;; timing of its interrupt. Its own accesses to these registers (its
-;;;; COP0, RSP-COP0-READ and -WRITE) come from inside the burst. A BREAK
-;;;; (+exc-break+ in mips-exc) halts it, sets BROKE and, with interrupt on
-;;;; break, raises the SP interrupt; an MTC0 of its own that halts it
-;;;; leaves +rsp-halt+ (bus.lisp), which ends the burst. The machine clears
-;;;; mips-exc before the RSP runs again.
+;;;; CPU's: after each CPU step of N PClocks it gets 2N/3 RCP cycles, one
+;;;; instruction a cycle (its pipeline's stalls are not described), so the
+;;;; two processors run in step. Its own accesses to these registers (its
+;;;; COP0, RSP-COP0-READ and -WRITE) and its DMEM and IMEM are the same
+;;;; state the CPU sees. A BREAK (+exc-break+ in mips-exc) halts it, sets
+;;;; BROKE and, with interrupt on break, raises the SP interrupt; an MTC0 of
+;;;; its own that halts it leaves +rsp-halt+ (bus.lisp), which ends its
+;;;; run. The machine clears mips-exc before the RSP runs again.
 ;;;;
 ;;;; LLE only: nothing.
 
@@ -44,7 +43,6 @@
 
 (defconstant +dmem+ #x04000000)
 (defconstant +imem+ #x04001000)
-(defconstant +rsp-burst+ 96)
 
 (defconstant sp-halt #x1)
 (defconstant sp-broke #x2)
@@ -53,22 +51,20 @@
 (defconstant sp-intr-break #x40)
 
 (declaim (type u32 *sp-mem-addr* *sp-dram-addr* *sp-rd-len* *sp-wr-len* *sp-status* *sp-semaphore*
-               *rsp-pending* *rsp-budget*)
-         (type u8 *rsp-in-burst*) (type u64 *rsp-insns*))
+               *rsp-budget*)
+         (type u64 *rsp-insns*))
 (defparameter *sp-mem-addr* 0)
 (defparameter *sp-dram-addr* 0)
 (defparameter *sp-rd-len* 0)
 (defparameter *sp-wr-len* 0)
 (defparameter *sp-status* sp-halt)
 (defparameter *sp-semaphore* 0)
-(defparameter *rsp-pending* 0)         ; PClocks the RSP has yet to run for
 (defparameter *rsp-budget* 0)          ; RCP cycles owed, in thirds of a PClock
-(defparameter *rsp-in-burst* 0)        ; 1: the RSP is running (its own register accesses do not sync)
 (defparameter *rsp-insns* 0)
 
 (defun sp-reset ()
   (setq *sp-mem-addr* 0 *sp-dram-addr* 0 *sp-rd-len* 0 *sp-wr-len* 0 *sp-status* sp-halt *sp-semaphore* 0
-        *rsp-pending* 0 *rsp-budget* 0 *rsp-in-burst* 0 *rsp-insns* 0)
+        *rsp-budget* 0 *rsp-insns* 0)
   (dotimes (i 1024) (mem-write 64 (+ +dmem+ (* 8 i)) 0))
   (rsp-set-pc *rsp* 0)
   nil)
@@ -100,32 +96,20 @@
             (setq *rsp-budget* 0)))))
   nil)
 
-(defun rsp-sync ()
-  "the RSP caught up with the CPU (before anything looks at it from outside)"
-  (when (and (= *rsp-in-burst* 0) (/= *rsp-pending* 0))
-    (let ((c *rsp-pending*))
-      (setq *rsp-pending* 0 *rsp-in-burst* 1)
-      (rsp-run-cycles c)
-      (setq *rsp-in-burst* 0)))
-  nil)
-
 (defmacro rsp-advance (cycles)
-  "the CPU spent CYCLES: the RSP falls behind, and catches up a burst at a time"
+  "the CPU spent CYCLES PClocks: the RSP runs as many RCP cycles, unless halted"
   `(when (= (logand *sp-status* sp-halt) 0)
-     (setq *rsp-pending* (+ *rsp-pending* ,cycles))
-     (when (>= *rsp-pending* +rsp-burst+) (rsp-sync))))
+     (rsp-run-cycles ,cycles)))
 
 ;;; ---- the memories, the registers, DMA ------------------------------------------------------------
 
 (defun sp-mem-read (p)
   "the CPU's word of DMEM or IMEM (mirrored)"
   (declare (type u32 p))
-  (rsp-sync)
   (mem-read 32 (+ +dmem+ (logand p #x1FFC))))
 
 (defun sp-mem-write (p v mask)
   (declare (type u32 p v mask))
-  (rsp-sync)
   (let ((a (+ +dmem+ (logand p #x1FFC))))
     (mem-write 32 a (logior (logand (mem-read 32 a) (lognot mask)) (logand v mask))))
   nil)
@@ -176,7 +160,6 @@
 
 (defun sp-reg-read (p)
   (declare (type u32 p))
-  (rsp-sync)
   (if (>= p #x04080000)
       (if (logbitp 2 p) 0 (logand (mips-pc *rsp*) #xFFC))     ; SP_PC, SP_IBIST
       (case (ash (logand p #x1F) -2)
@@ -191,7 +174,6 @@
 
 (defun sp-reg-write (p v)
   (declare (type u32 p v))
-  (rsp-sync)
   (if (>= p #x04080000)
       (unless (logbitp 2 p) (rsp-set-pc *rsp* (logand v #xFFC)))
       (case (ash (logand p #x1F) -2)
