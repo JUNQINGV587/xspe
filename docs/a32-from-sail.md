@@ -245,7 +245,8 @@ C, with the same output. `a32_sync`, `a32_vfp`, `a32_neonint`,
 barriers and CP15, the VFP, and Advanced SIMD (`--triple armv8a` with
 `-mattr=+neon,+vfp4,+d32,+fp-armv8,+crc,+crypto`), the crypto checked whole
 against [FIPS197]'s and [FIPS180]'s vectors; `a32_a9` runs the a9
-model's differences. Each pins its model. There is no differential
+model's differences, and `a32_v4t`, `a32_v5` and `a32_v6` the
+arm7tdmi's, arm946e's and arm11's (their privileged state and CP15 too). Each pins its model. There is no differential
 check: this host has no qemu-arm (nor qemu-aarch64, which A64's tests
 also lack).
 

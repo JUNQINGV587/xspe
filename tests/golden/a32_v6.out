@@ -1,0 +1,72 @@
+reset: Supervisor, A I F set                 00000000000001D3
+rev r0, r1                                   0000000044332211
+uxtb16 r0, r1                                0000000000220044
+uadd8 r0, r1, r2                             0000000002000304
+  GE                                         0000000000000004
+sel r0, r1, r2: byte 2 from r1               0000000011BB3344
+smlad r0, r1, r2, r3: 3*5 + 2*4 + 10         0000000000000021
+ssat r0, #8, r1 (300)                        000000000000007F
+  Q                                          0000000000000001
+ldrex r0, [r1]                               0000000000000007
+strex r2, r3, [r1]: stored                   0000000000000000
+  the word                                   0000000000000009
+ldrexb r0, [r1]                              0000000000000009
+strexh r2, r3, [r1] after ldrexb: fails      0000000000000001
+ldrexd r4, r5, [r1]: r4                      0000000000000009
+  r5                                         0000000000000055
+clrex                                        0000000000000000
+movw r0, #1 (ARMv6T2): undefined             0000000000000001
+dmb sy (ARMv7): undefined                    0000000000000001
+ldr r0, [r1] (0x2001): rotated               0000000044112233
+cps #0x1f: System                            000000000000001F
+cpsid if: I and F                            0000000000000003
+cpsie i, #0x13: Supervisor                   0000000000000013
+  I clear, F kept                            0000000000000001
+srsdb sp!, #0x13: lr                         0000000000001234
+  spsr                                       000000000000001F
+  sp written back                            00000000000023F8
+rfeia r0!: pc                                0000000000001234
+  System                                     000000000000001F
+  r0 written back                            0000000000002400
+setend be: refused                           0000000000000002
+setend le: nothing                           0000000000000000
+yield: nothing                               0000000000000000
+wfi: halted                                  0000000000000001
+cps #0x13 from System: Supervisor            0000000000000013
+mrc p15, 0, r0, c0, c0, 5: the CPU ID        0000000080000F01
+mcr ... c13, c0, 4: TPIDRPRW                 0000000000000099
+mcr ... c1, c0, 0: control                   0000000000052078
+  V: the high vectors                        00000000FFFF0000
+mcr ... c1, c0, 0 with B: refused            0000000000000002
+mcr ... c8, c7, 0: the TLB, nothing          0000000000000000
+mcr ... c7, c0, 4: halted                    0000000000000001
+cps #0x10: User                              0000000000000010
+mcr, mrc ... c13, c0, 2 in User mode: TPIDRURW 000000000000ABCD
+mrc ... c13, c0, 3 in User mode: TPIDRURO    0000000000000077
+mcr ... c7, c10, 5 (DMB) in User mode        0000000000000000
+mcr ... c13, c0, 4 in User mode: undefined   0000000000000001
+cps in User mode: nothing                    0000000000000010
+vadd.f64 d0, d1, d2                          4008000000000000
+vadd.f64 d16, d1, d2: undefined              0000000000000001
+vldr d16, [r1]: undefined                    0000000000000001
+vldr d1, [r1]                                0000000200000001
+vldmia r1, {d14-d17}: undefined              0000000000000001
+vmov r0, r1, d16: undefined                  0000000000000001
+vmov r0, r1, d2: r1                          0000000040000000
+vcvt.f32.f64 s0, d16: undefined              0000000000000001
+vmov.32 r0, d0[1]                            0000000040080000
+vmov.s8 r0, d0[1] (Advanced SIMD): undefined 0000000000000001
+vmov.f32 s0, #1.0 (VFPv3): undefined         0000000000000001
+vcvtb.f32.f16 s0, s1: undefined              0000000000000001
+cps in User mode, again: nothing             0000000000000010
+cpsid i (Thumb)                              0000000000000001
+setend be (Thumb): refused                   0000000000000002
+rev r0, r1 (Thumb)                           0000000044332211
+sxtb r0, r1 (Thumb)                          00000000FFFFFF80
+bl #0x2000 (Thumb halves): pc                0000000000003004
+  lr                                         0000000000001005
+477 A32 encodings, 247 with semantics
+462 T32 encodings, 0 with semantics
+81 T16 encodings, 78 with semantics
+PASS
+[exit 0]

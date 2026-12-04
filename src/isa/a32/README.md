@@ -64,8 +64,10 @@ LDM's write-back, the store of R15, SWP, the modes, banks, exceptions,
 the IRQ and FIQ lines, the exception returns, Thumb's BL halves), and
 `a32_v5` the arm946e's (the DSP additions, BLX, the interworking load of
 the pc, LDM's ARMv5 write-back, CP15 and its hook, the wait for
-interrupt, Thumb's BLX halves). All but `a32_a9`, `a32_v4t` and
-`a32_v5` pin the a57 model. The semantics have no independent check: this host has no
+interrupt, Thumb's BLX halves), and `a32_v6` the arm11's (the media
+instructions, the exclusives of each size, CPS, SRS, RFE, SETEND, WFI,
+CP15's thread ID registers in User mode, VFPv2 with D16-D31 UNDEFINED). All but `a32_a9`, `a32_v4t`,
+`a32_v5` and `a32_v6` pin the a57 model. The semantics have no independent check: this host has no
 qemu-arm.
 
 ## The privileged state, for a machine
