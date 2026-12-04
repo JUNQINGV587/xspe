@@ -510,7 +510,24 @@ they belong to.
   FPRoundInt, FPToFixed, FixedToFP, FPConvert, FPRecipEstimate,
   FPRSqrtEstimate, FPRecipStepFused, FPRSqrtStepFused,
   UnsignedRecipEstimate, UnsignedRSqrtEstimate, AdvSIMDExpandImm and
-  Reduce, read at this commit.
+  Reduce, read at this commit. For the
+  a57 model (src/isa/a64/el.lisp, mmu.lisp, sys.lisp, sreg.lisp):
+  `v8_base.sail`'s AArch64.TakeException, ExceptionClass,
+  AArch64.ExceptionReturn and IllegalExceptionReturn, the
+  TakePhysical*/Virtual* interrupt functions and
+  PendingUnmasked*Interrupts, CheckForSMCUndefOrTrap, AArch64.CheckForWFxTrap,
+  AArch64.S1Translate, S1Walk, S1DisabledOutput, S1DirectBasePermissions,
+  AArch64.EncodePAR, CheckSPAlignment, AArch64.UnalignedAccessFaults and
+  the timer's IsTimerConditionMet; the system registers' access rules
+  from their accessor functions.
+- **[QEMU-SYS]** qemu-system-aarch64 11.1.2 (FreeBSD package), `-M
+  virt,secure=on,virtualization=on -cpu cortex-a57`: the a57 model's
+  cross-check (tests/isa/a64/qsys); from the [QEMU-M68K] tree,
+  `target/arm/cpu-max.c`'s `aarch64_aa32_a57_init` (from `cpu64.c`'s
+  `aarch64_a57_initfn`) and `cortex-regs.c` give the ID and IMPDEF register values
+  of src/isa/a64/model/a57.lisp (QEMU's MIDR is r1p0, #x411FD070; the
+  Switch's r1p1, #x411FD071, *(unverified)*; QEMU's L1 data cache
+  CCSIDR has 4 ways, [A57TRM]'s 2 *(unverified)*).
 - **[EDEN]** Eden, https://git.eden-emu.dev/eden-emu/eden, commit
   `33bd5c78d6f4d97e7c7d6167096e798b82da2c54`,
   `src/shader_recompiler/frontend/maxwell/maxwell.inc` (copyright 2021

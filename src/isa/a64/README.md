@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# A64: AArch64 at EL0
+# A64: AArch64 at EL0, and the privileged Cortex-A57
 
-The Switch 2's CPU runs A64 code at EL0. The description is made as
+The Switch 2's CPU runs A64 code at EL0; the Switch's Cortex-A57s run its
+firmware at EL3 and its kernel at EL1 (the a57 model, below). The description is made as
 [docs/a64-from-sail.md](../../../docs/a64-from-sail.md) says: the encodings
 come from the decode clauses of ScarletNX's `a64.sail` ([SCARLETNX] in
 docs/refs.md: sail-arm's Armv9.4-A model, [SAILARM], BSD-3-Clause-Clear,
@@ -11,9 +12,15 @@ the semantics are written by hand in the normalized vocabulary
 
 | File | Contents |
 |---|---|
+| `model/el0.lisp` | the default model: EL0 only, SVC raises `:syscall` for the HLE system; the ordered accesses after ARMv8.0 (`:lor`, `:rcpc`, `:rcpc2`) |
+| `model/a57.lisp` | the Cortex-A57 (r1p1): features `:el2 :el3 :mmu`; MIDR, CTR, DCZID, CLIDR, CCSIDR, the AArch64 and AArch32 ID registers, the PA size, the SCTLR resets |
+| `sreg.lisp` | `*a57-sysregs*`: every system register of the a57 model, its encoding, access rule, kind and reset; `when-a64-has`; the slot indices `+sr-...+` |
 | `state.lisp` | `defisa a64`; `defregs` (`gpr`, 32 registers of 64 bits, 31 the SP; `nzcv`, a flags register; `vreg`, V0-V31 of 128 bits; `fpcr` with AHP, DN, FZ, RMode; `fpsr` with QC and the cumulative flags), `defexceptions`, `defcontrol`, `defmem` (little-endian); register 31 as ZR or SP (`xreg`, `xreg-sp`, `set-x`, `set-x-sp`); the flags of a sum and of a logical result |
+| `el.lisp` | a57: PSTATE, the banked SPs, exception entry (`a64-take`), the routing of synchronous exceptions, IRQ, FIQ, SError and the virtual ones, ERET and the illegal return, WFI and WFE, the timers' outputs, the reset |
+| `bus.lisp` | a57: `a64-bus-read8` .. `a64-bus-write64` (PA, NS) and `a64-excl-global`, notinline: the machine's |
+| `mmu.lisp` | a57: stage 1 translation of the 4 KiB granule (EL1&0, EL2, EL3), the TLB, the data accesses of the bodies (`a64-va-read8` ..), the fetch, AT, DC ZVA |
 | `defa.lisp` | `defa64enc` (a generated encoding), `defa64`, `defa64w` (the 32-bit and 64-bit encodings of one body) |
-| `gen/enc.lisp` | 816 encodings, one for each root decode clause of ScarletNX's `a64.roots` and of `tools/sailscaf/a64.roots` (B and BL, UDF, and every ARMv8.0 FP, Advanced SIMD, crypto and CRC32 clause), two where `sf` is free (`-32`, `-64`), from `tools/sailscaf --a64`. A second decode function of one name gets a suffix: the scalar (sisd) form keeps the plain name (`add-advsimd`), the vector form is `-single-simd`, `-int-simd` ... |
+| `gen/enc.lisp` | 821 encodings, one for each root decode clause of ScarletNX's `a64.roots` and of `tools/sailscaf/a64.roots` (B and BL; ERET, HVC, SMC, MSR (immediate), SYSL for the a57 model; UDF, and every ARMv8.0 FP, Advanced SIMD, crypto and CRC32 clause), two where `sf` is free (`-32`, `-64`), from `tools/sailscaf --a64`. A second decode function of one name gets a suffix: the scalar (sisd) form keeps the plain name (`add-advsimd`), the vector form is `-single-simd`, `-int-simd` ... |
 | `gen/stubs.lisp` | not loaded: each encoding's decode and execute functions as comments, the Sail primitives they reach with their norm forms, and a `(todo)` body |
 | `int.lisp` | ADD, ADDS, SUB, SUBS (immediate, shifted register, extended register), ADC, ADCS, SBC, SBCS, AND, ANDS, ORR, EOR (immediate), AND, ANDS, ORR, EOR, EON, BIC, BICS, ORN (shifted register), LSLV, LSRV, ASRV, RORV, CLS, CLZ, RBIT, REV, REV16, REV32, UDF |
 | `move.lisp` | MOVZ, MOVN, MOVK; SBFM, BFM, UBFM (LSL, LSR, ASR, SBFX, UBFX, BFI, BFXIL, SXTB, UXTH ... are these); EXTR (ROR immediate) |
@@ -32,6 +39,7 @@ the semantics are written by hand in the normalized vocabulary
 | `vperm.lisp` | DUP, INS, SMOV, UMOV, ZIP1/2, UZP1/2, TRN1/2, EXT, TBL, TBX, MOVI, MVNI, ORR, BIC (immediate), FMOV (vector, immediate) |
 | `vfp.lisp` | the vector and scalar Advanced SIMD FP: three same (FADD ... FMLA, FMLS, FMULX, FABD, FRECPS, FRSQRTS, the compares), the compares against zero, FABS, FNEG, FSQRT, FRINT*, FRECPE, FRSQRTE, FRECPX, the conversions (FCVT* to integers, SCVTF, UCVTF, the fixed-point forms, FCVTL, FCVTN, FCVTXN), pairwise, across lanes (FMAXV ...), by element (FMUL, FMULX, FMLA, FMLS) |
 | `crypto.lisp` | CRC32B/H/W/X, CRC32CB/H/W/X; AESE, AESD, AESMC, AESIMC; SHA1C, SHA1P, SHA1M, SHA1H, SHA1SU0, SHA1SU1, SHA256H, SHA256H2, SHA256SU0, SHA256SU1 (the rules and tables of src/isa/a32/crypto.lisp, kept apart so that a32 does not change) |
+| `sys.lisp` (a57) | MRS, MSR of every register of `*a57-sysregs*` by its access rule (UNDEFINED, or the trap EC #x18 to the EL that controls it), MSR (immediate), SYS (TLBI, AT, DC, IC), WFI, WFE, SEV, SEVL, ERET, HVC, SMC; `fp-access-check` (CPACR, CPTR) for the FP and SIMD bodies |
 | `exec.lisp` | the executor, the decoder, the step and the run loop |
 
 Tests (`tests/isa/a64`): `a64_sys` runs the system instructions,
@@ -69,6 +77,49 @@ CHKFEAT, CLRBHB, GCSB, ESB, DGH, CSDB, FRINT32X/Z, FRINT64X/Z, FJCVTZS
 and BFCVT. The roots leave out FEAT_FP16's half-precision arithmetic,
 BF16, the dot products, FCMLA, FCADD, FMLAL, SQRDMLAH, SHA512, SHA3, SM3
 and SM4 (tools/sailscaf/a64.roots names them).
+
+## Models
+
+`XSPE_A64_MODEL` (src/isa/a64/files.cmake) is `el0` (the default) or
+`a57`; the nx machine's lle mode selects `a57` (src/sys/nx/machine.cmake).
+The choice is made when the description is built (`feature-case`,
+`when-a64-has`): the el0 model has none of the a57 model's slots, bodies
+or tests, and runs as before.
+
+The a57 model is a Cortex-A57 at EL0 to EL3, all AArch64, after
+[SAILARM]'s `v8_base.sail` (ARMv8.0: no PAN, no LSE, no hardware Access
+flag, no RAS). Each core is an `a64` structure; the machine makes four,
+steps them in turn and sets their inputs:
+
+| Name | For the machine |
+|---|---|
+| `a64-mpidr`, `a64-rvbar` | set before `a64-reset`: MPIDR_EL1 (#x80000000 + Aff0 0-3 on the Switch), RVBAR_EL3 |
+| `a64-reset` | the cold reset: EL3h, D A I F, the pc at RVBAR_EL3, the registers' reset values |
+| `a64-step`, `a64-run` | one step (an interrupt taken, or an instruction; nothing while waiting), steps to a pc |
+| `a64-irq`, `a64-fiq`, `a64-serror`, `a64-virq`, `a64-vfiq` | the inputs, levels (1 asserted), routed by SCR_EL3 and HCR_EL2 |
+| `a64-wait`, `a64-event` | 1 in WFI, 2 in WFE (a step does nothing until an interrupt pends, or for WFE the event register); the event register, which another core's SEV sets |
+| `a64-send-event` | notinline: SEV's message to the other cores (nothing by default) |
+| `a64-counter` | notinline: the system counter (CNTPCT_EL0), the machine's |
+| `a64-timer-lines` | the timers' outputs: bit 0 CNTPS (PPI 29), 1 CNTP (30), 2 CNTV (27), 3 CNTHP (26) |
+| `a64-bus-read8`..`64` (pa ns), `a64-bus-write8`..`64` (pa ns v) | notinline: every physical access, fetches and table walks too, with its NS attribute (0 Secure) |
+| `a64-excl-global` (cpu pa ns size store) | notinline: the global exclusive monitor; 1 (pass) by default |
+| `a64-exc`, `a64-refused` | after a step: 0, or `+exc-refused+` and what was refused |
+
+The a57 model refuses, by name (`a64-refused`), what it does not
+describe: AArch32 at any EL (`+refused-aarch32+`), the 16 KiB and 64 KiB
+granules (`+refused-granule+`), stage 2 translation
+(`+refused-stage2+`), big-endian data (`+refused-bigend+`). Not there:
+the debug exceptions (breakpoints, watchpoints, single step: their
+registers are state only), the PMU's counting (its registers are state),
+the caches (maintenance by VA translates and faults, nothing more).
+
+Tests of the a57 model: `a64_a57` (the inputs, WFI and WFE, the timers,
+the TLB, the exclusives, the refusals, four cores), `a64_a57prog` and
+`lower_a57` (reset to EL0 and back through the MMU, evaluated and lowered
+to C), and `a64_qsys` (`qsys/`): `prog.s` from reset through EL3, EL1 and
+EL0, the MMU's faults, AT, DC ZVA and TLBI, in qemu-system-aarch64 -M
+virt,secure=on,virtualization=on -cpu cortex-a57 and in the interpreter,
+70 words compared.
 
 ## Candidates: helpers and primitives with no core form
 
