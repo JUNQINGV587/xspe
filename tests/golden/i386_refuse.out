@@ -1,3 +1,3 @@
 emitting cmove on the i486
-ctil: <src>/src/isa/i386/defi386.lisp:54: the i386 form cmove.r32.r/m32 needs (:CMOV), which the model i486 hasn't: (ERROR "~A" WHY)
+ctil: <src>/src/isa/i386/defi386.lisp:<line>: the i386 form cmove.r32.r/m32 needs (:CMOV), which the model i486 hasn't: (ERROR "~A" WHY)
 [exit 1]

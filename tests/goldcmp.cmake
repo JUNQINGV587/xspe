@@ -6,14 +6,17 @@
 # Before either, the host-specific parts of <text> are normalised: the
 # build directory (-DBIN=...) becomes <bin>, then the source tree
 # (-DSRC=...) becomes <src>, so that golden files do not depend on where
-# the checkout lives. A mismatch leaves what came out in <expected>.got
-# under the build directory's tests/golden.
+# the checkout lives; and the line number after a <src> file in a message
+# (ctil's "<src>/src/core/mem.lisp:237:") becomes <line>, so that an edit
+# above that line does not change the golden file. A mismatch leaves what
+# came out in <expected>.got under the build directory's tests/golden.
 function(golden_check text expected)
     if(BIN)
         string(REPLACE "${BIN}" "<bin>" text "${text}")
     endif()
     if(SRC)
         string(REPLACE "${SRC}" "<src>" text "${text}")
+        string(REGEX REPLACE "(<src>/[^:\n ]+):[0-9]+:" "\\1:<line>:" text "${text}")
     endif()
     if(ACCEPT)
         file(WRITE "${expected}" "${text}")
