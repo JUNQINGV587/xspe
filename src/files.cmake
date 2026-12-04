@@ -44,7 +44,9 @@ set(XSPE_CORE ${XSPE_LISP})
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
 # XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which
-# XSPE_MACHINE_HLE_AREAS are high-level emulation, XSPE_MACHINE_MODES, and the
+# XSPE_MACHINE_HLE_AREAS are high-level emulation and XSPE_MACHINE_DEVICE_AREAS
+# the modelled hardware (src/dev/<device>, or the machine's own bus),
+# XSPE_MACHINE_MODES, and the
 # switches it sets (cmake/switch.cmake). A second inclusion (the tests pin
 # other selections) starts the switches over, so that the machine's are told
 # apart from the defaults again.
@@ -53,6 +55,7 @@ foreach(s ${XSPE_SWITCHES})
 endforeach()
 set(XSPE_MACHINE_MODES)
 set(XSPE_MACHINE_HLE_AREAS)
+set(XSPE_MACHINE_DEVICE_AREAS)
 set(XSPE_MACHINE_BASE)
 include(${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
 # the build's switches, decided now: each switch's variable ON or OFF, and
@@ -102,9 +105,21 @@ set(xspe_machine_areas ${XSPE_MACHINE_AREAS})
 if(NOT XSPE_HLE AND XSPE_MACHINE_HLE_AREAS)
     list(REMOVE_ITEM xspe_machine_areas ${XSPE_MACHINE_HLE_AREAS})
 endif()
+# the machine's device areas only in a build with the devices switch on (the mle and lle modes): the
+# shared devices (dev/<device>) right after the machine's base, its own (sys/<machine>/...) with its areas
+set(xspe_device_shared)
+if(XSPE_DEVICES)
+    foreach(area ${XSPE_MACHINE_DEVICE_AREAS})
+        if(area MATCHES "^dev/")
+            list(APPEND xspe_device_shared ${area})
+        else()
+            list(APPEND xspe_machine_areas ${area})
+        endif()
+    endforeach()
+endif()
 # XSPE_MACHINE_BASE: areas a machine shares with others of its family, loaded
 # before the machine's own (src/sys/orbis for the PS4 and the PS5)
-list(APPEND xspe_areas present isel ${XSPE_MACHINE_BASE} sys/${XSPE_MACHINE} ${xspe_machine_areas} rec run)
+list(APPEND xspe_areas present isel ${XSPE_MACHINE_BASE} ${xspe_device_shared} sys/${XSPE_MACHINE} ${xspe_machine_areas} rec run)
 foreach(area ${xspe_areas})
     get_filename_component(name ${area} NAME)
     string(TOUPPER ${name} AREA)

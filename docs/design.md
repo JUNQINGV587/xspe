@@ -41,7 +41,7 @@ executables when they load. See [meta.md](meta.md).
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DXSPE_REGEN=ON`). The one run-time dependency is the kit's media layer: FFmpeg's decoders for the large codecs (MP3, ATRAC3, ATRAC3plus, JPEG, and the PS Vita's ATRAC9, AAC and H.264; LGPL-2.1+), built from the pinned source at configure time behind the `defhost`s of `src/lib/media.lisp` (`-DXSPE_WITH_FFMPEG=OFF` leaves them out). A format a few hundred lines of Lisp decode, such as PNG over `src/lib/inflate.lisp`, stays in Lisp. |
 | Tables of another project | The Switch's tables (the SVCs from ScarletNX's `hos.svc`, later its hooks) are generated at build time from the ScarletNX tree that `XSPE_SCARLETNX_DIR` names (`cmake/horizon.cmake`), and so is the Vita's NID table (the names and signatures of the system's functions, from its Vita driver's `.hook` specs: `cmake/vita.cmake`, `tools/vnidgen`): not pinned to a ScarletNX commit, as the two repositories change at different times, and the output (`<build>/gen/`) not committed. The IPC interfaces are the exception: `tools/swipcgen` writes them from ScarletNX's `.swipc` files into `src/sys/horizon/ipc/gen/ifaces.lisp`, which is committed as the ISAs' `gen/` files are (the target `horizon_ipc_gen`, the test `horizon_ipc_regen`), so that the services' bodies and their table change together (the maintainer's choice, PR #108). |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
-| HLE and LLE | A machine's high-level emulation is a layer that can be detached. A build is in **hle** mode (firmware and system software high-level emulated; the transpiler may skip guarantees that skew timing or cost speed while what the guest sees stays correct, e.g. float flags no game reads, cycle-accurate compounds on a constrained host) or in **lle** mode (the machine modelled in full, running its own software "raw", as system emulation does). The PS1, PS2 and PS3 are hle only for now; the PS4, the Switch and the Vita have both modes (in lle the Vita loads its game and runs it with every system import unresolved); no machine may make its loader, CPU, memory map or GPU depend on its HLE layer. See "Build switches". |
+| HLE, MLE and LLE | A machine's high-level emulation is a layer that can be detached. A build is in **hle** mode (firmware and system software high-level emulated; the transpiler may skip guarantees that skew timing or cost speed while what the guest sees stays correct, e.g. float flags no game reads, cycle-accurate compounds on a constrained host), in **mle** mode (run things accurately without emulating the whole system: the machine's hardware devices modelled from `src/dev`, a program started as the boot chain leaves it, with no boot firmware run; the Switch runs a payload such as Hekate's on its T210 this way) or in **lle** mode (the machine modelled in full, running its own software "raw", as system emulation does). Devices are named by their hardware codenames and derive from a generic family in `src/dev` (`dev` the baseline register file; `gpio`, `fb`, `sdhci`, the `i2c` bus and its chips), since devices vary widely: Tegra's blocks are `src/dev/tegra`. The PS1, PS2 and PS3 are hle only for now; the PS4, the Switch and the Vita have both modes (in lle the Vita loads its game and runs it with every system import unresolved); no machine may make its loader, CPU, memory map or GPU depend on its HLE layer. See "Build switches". |
 | Guest addresses on a 32-bit host | The user's decision (2026-12, through the lead agent, for the i386 host): a 64-bit guest with no translation of its own maps to the flat 4 GiB as **{4:28}**, `host = (guest >> 60) << 28 \| (guest & #x0FFFFFFF)`: 16 regions of 256 MiB; bits 59:28 are dropped and alias, checked only in a build with the switch `mem-alias-check` (a Debug build), at no cost in a release build. A machine may give its own map instead (core's `defmem-host-map`). The map is a build-time choice (`XSPE_HOST_MAP`: `flat`, `r4o28`, `xor:<hex>`), and it is semantics (core's `host-ea`, in every `mem`, `set-mem` and `cas-mem`), so tiles emit it and proofs cover it. The user's further hint: prefer an XOR transform (`guest XOR k`, one instruction, its own inverse, no table) where a machine's regions allow it, and let the cost model choose when more than one map is correct. A `flat` build (every host but i386, the default) expands exactly as before. See "Guest addresses on a 32-bit host" below. |
 | Game content | Never in the tree. No code, data or assets of a game or a console's firmware are committed: executables, shader or microcode programs, textures, audio, disc sectors, BIOS images, nor listings or dumps of them, in sources, tests or golden files. A test that needs a game reads it from a user-supplied path at test time and is skipped when it is absent; what may be committed is what we computed about it: frame or state hashes, counts, pad scripts. See [tests.md](tests.md), "Game content". |
 
@@ -111,16 +111,18 @@ What a build turns on or off is decided at build time, by one mechanism
 run-time dispatch on it.
 
 * **A switch** is declared once, in `cmake/switch.cmake`, with
-  `xspe_switch(<name> VAR <variable> DOC <text> [DEFAULT ..] [HLE ..] [LLE ..])`.
+  `xspe_switch(<name> VAR <variable> DOC <text> [DEFAULT ..] [HLE ..] [MLE ..] [LLE ..])`.
   Its value is, first match wins: the user's `-D<variable>=ON|OFF`; the
   machine's `set(<variable> ON|OFF)` in its `machine.cmake`; the mode's preset;
   its default (off).
-* **The mode** is `XSPE_MODE`, `hle` or `lle` (the Decisions table): a preset
+* **The mode** is `XSPE_MODE`, `hle`, `mle` or `lle` (the Decisions table): a preset
   of switch defaults. A machine lists the modes it supports in
   `XSPE_MACHINE_MODES`, its default first (`hle` when it lists none); asking
   for another fails at configure time. The areas in `XSPE_MACHINE_HLE_AREAS`
   (the PS1's `sys/ps1/bios`, the PS3's `sys/ps3/lv2`) are in the build only
-  with the `hle` switch on.
+  with the `hle` switch on; those in `XSPE_MACHINE_DEVICE_AREAS` only with the
+  `devices` switch on (the shared `dev/*` areas right after the machine's
+  base, its own with its areas).
 * **For CMake**, each switch's variable is `ON` or `OFF` after the machine's
   `machine.cmake`; areas test it (`src/isa/mips/files.cmake` loads `bus.lisp`
   under `XSPE_MIPS_BUS`).
@@ -140,7 +142,9 @@ run-time dispatch on it.
 
 | Switch | Variable | Set by | What it does |
 |---|---|---|---|
-| `hle` | `XSPE_HLE` | the mode (hle on, lle off) | the machine's HLE areas (`XSPE_MACHINE_HLE_AREAS`) are in the build |
+| `hle` | `XSPE_HLE` | the mode (hle on, mle and lle off) | the machine's HLE areas (`XSPE_MACHINE_HLE_AREAS`) are in the build |
+| `devices` | `XSPE_DEVICES` | the mode (mle and lle on, hle off) | the machine's hardware devices are modelled: its `XSPE_MACHINE_DEVICE_AREAS` (`src/dev/*` and the machine's bus, the Switch's `sys/nx/soc`) are in the build |
+| `boot-direct` | `XSPE_BOOT_DIRECT` | the mode (mle on, hle and lle off) | the program starts as the machine's boot chain leaves it (its place, the devices at reset), with no boot firmware run: the Switch places a payload in IRAM (`src/sys/nx/soc/boot.lisp`) |
 | `interp` | `XSPE_MACHINE_INTERP` | the machine (PS1, PS2, PS4, Switch, Vita); the user's `-DXSPE_MACHINE_INTERP=OFF` builds the Vita's recompiler, not complete yet (`src/sys/vita/README.md`) | the guests run in their interpreters only: no isel pair or recompiler onto the CPU host is needed, and none is loaded |
 | `mips-bus` | `XSPE_MIPS_BUS` | the machine (PS1, PS2) | the MIPS models' loads, stores and fetches go through the machine's memory map (`src/isa/mips/bus.lisp`) |
 | `a32-bus` | `XSPE_A32_BUS` | the machine (Nintendo DS) | AArch32's loads, stores and fetches go through the machine's memory map (`src/isa/a32/bus.lisp`) |

@@ -6,22 +6,26 @@
 # A switch is declared once, here, with xspe_switch:
 #
 #   xspe_switch(<name> VAR <cmake variable> DOC <text>
-#               [DEFAULT ON|OFF] [HLE ON|OFF] [LLE ON|OFF])
+#               [DEFAULT ON|OFF] [HLE ON|OFF] [MLE ON|OFF] [LLE ON|OFF])
 #
 # and its value is, first match wins:
 #
 #   1. the user's: -D<variable>=ON|OFF (the cache);
 #   2. the machine's: set(<variable> ON|OFF) in its machine.cmake;
-#   3. the mode's preset: HLE or LLE, by XSPE_MODE;
+#   3. the mode's preset: HLE, MLE or LLE, by XSPE_MODE;
 #   4. DEFAULT (OFF when not given).
 #
-# The mode, XSPE_MODE, is hle or lle: in hle the machine's firmware and system
-# software are high-level emulated (XSPE_MACHINE_HLE_AREAS are in the build) and
-# the transpiler may skip guarantees that cost speed or skew timing while
-# keeping guest-visible results correct; in lle the machine is modelled in full
-# and runs its own software ("raw", as system emulation). A machine lists the
-# modes it supports in XSPE_MACHINE_MODES (the first is its default; hle when
-# it lists none).
+# The mode, XSPE_MODE, is hle, mle or lle: in hle the machine's firmware and
+# system software are high-level emulated (XSPE_MACHINE_HLE_AREAS are in the
+# build) and the transpiler may skip guarantees that cost speed or skew timing
+# while keeping guest-visible results correct; in lle the machine is modelled
+# in full and runs its own software ("raw", as system emulation); mle is
+# between them: the machine's hardware is modelled as in lle, with the same
+# guarantees (XSPE_MACHINE_DEVICE_AREAS are in the build), but the program
+# starts as the machine's boot chain would leave it, with no boot firmware run
+# and no system software emulated (docs/design.md, "HLE, MLE and LLE"). A
+# machine lists the modes it supports in XSPE_MACHINE_MODES (the first is its
+# default; hle when it lists none).
 #
 # The result, for CMake, is each switch's variable set to ON or OFF; for the
 # Lisp, <build>/gen/build.lisp: the build as a model,
@@ -42,10 +46,10 @@ if(NOT XSPE_MACHINE_MODES)
 endif()
 list(GET XSPE_MACHINE_MODES 0 xspe_default_mode)
 set(XSPE_MODE ${xspe_default_mode} CACHE STRING
-    "hle (firmware high-level emulated, relaxations allowed) or lle (full modelling, raw)")
-set_property(CACHE XSPE_MODE PROPERTY STRINGS hle lle)
-if(NOT XSPE_MODE MATCHES "^(hle|lle)$")
-    message(FATAL_ERROR "XSPE_MODE=${XSPE_MODE}: hle or lle")
+    "hle (firmware high-level emulated, relaxations allowed), mle (the hardware modelled, the program started directly) or lle (full modelling, raw)")
+set_property(CACHE XSPE_MODE PROPERTY STRINGS hle mle lle)
+if(NOT XSPE_MODE MATCHES "^(hle|mle|lle)$")
+    message(FATAL_ERROR "XSPE_MODE=${XSPE_MODE}: hle, mle or lle")
 endif()
 if(NOT XSPE_MODE IN_LIST XSPE_MACHINE_MODES)
     message(FATAL_ERROR "XSPE_MODE=${XSPE_MODE}: the machine ${XSPE_MACHINE} supports ${XSPE_MACHINE_MODES} "
@@ -54,7 +58,7 @@ endif()
 
 # a macro, so that the switch's variable is set in the including scope
 macro(xspe_switch name)
-    cmake_parse_arguments(xs "" "VAR;DOC;DEFAULT;HLE;LLE" "" ${ARGN})
+    cmake_parse_arguments(xs "" "VAR;DOC;DEFAULT;HLE;MLE;LLE" "" ${ARGN})
     if(NOT xs_VAR OR NOT xs_DOC)
         message(FATAL_ERROR "xspe_switch(${name}): VAR and DOC are required")
     endif()
@@ -69,6 +73,9 @@ macro(xspe_switch name)
     elseif(XSPE_MODE STREQUAL "hle" AND DEFINED xs_HLE)
         set(xs_value ${xs_HLE})
         set(xs_from "the hle preset")
+    elseif(XSPE_MODE STREQUAL "mle" AND DEFINED xs_MLE)
+        set(xs_value ${xs_MLE})
+        set(xs_from "the mle preset")
     elseif(XSPE_MODE STREQUAL "lle" AND DEFINED xs_LLE)
         set(xs_value ${xs_LLE})
         set(xs_from "the lle preset")
@@ -96,8 +103,12 @@ xspe_threads_map()
 
 # ---- the switches ----
 
-xspe_switch(hle VAR XSPE_HLE HLE ON LLE OFF
+xspe_switch(hle VAR XSPE_HLE HLE ON MLE OFF LLE OFF
     DOC "the machine's firmware and system software high-level emulated: XSPE_MACHINE_HLE_AREAS are in the build")
+xspe_switch(devices VAR XSPE_DEVICES HLE OFF MLE ON LLE ON
+    DOC "the machine's hardware devices modelled (src/dev and the machine's bus): XSPE_MACHINE_DEVICE_AREAS are in the build")
+xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT HLE OFF MLE ON LLE OFF
+    DOC "the program starts as the machine's boot chain leaves it (its place, registers, clocks), with no boot firmware run")
 xspe_switch(interp VAR XSPE_MACHINE_INTERP
     DOC "the guests run in their interpreters only: the binary needs no isel pair and no recompiler onto the CPU host")
 xspe_switch(mips-bus VAR XSPE_MIPS_BUS
@@ -138,7 +149,7 @@ xspe_switch(mem-alias-check VAR XSPE_MEM_ALIAS_CHECK DEFAULT ${xspe_alias_check}
     DOC "a guest address whose bits 59:28 the {4:28} host map drops stops the program (HOST-EA): no cost when off")
 # the N64's graphics microcode high-level emulated (src/sys/n64/gfx): an HLE build has it; off, the
 # RSP runs every microcode (the reference its RDP commands are compared with)
-xspe_switch(n64-gfx VAR XSPE_N64_GFX_HLE HLE ON LLE OFF
+xspe_switch(n64-gfx VAR XSPE_N64_GFX_HLE HLE ON MLE OFF LLE OFF
     DOC "the N64's graphics tasks of a known microcode done in HLE, not on the RSP (src/sys/n64/gfx)")
 xspe_switch(n64-gfx-check VAR XSPE_N64_GFX_CHECK
     DOC "each graphics task the HLE does also runs on the RSP first; their RDP commands are compared (src/sys/n64/gfx)")
