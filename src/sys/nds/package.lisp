@@ -24,5 +24,5 @@
     #:nds-gpu-io-read #:nds-gpu-io-write #:nds-gpu-line #:nds-gpu-vblank #:nds-gx-fifo-wants-dma
     ;; the card (card.lisp), the boot (boot.lisp), the run (cpu.lisp)
     #:nds-load-card #:nds-card-say #:nds-boot #:nds-run-frame #:nds-say-summary
-    #:nds-keys-update #:nds-display-hash #:*cpu* #:say-trail #:nds-power-on #:*frame-done*
+    #:nds-keys-update #:nds-frame-hash #:*cpu* #:say-trail #:nds-power-on #:*frame-done*
     #:*opt-saves* #:*nds-deterministic* #:+main-base+ #:+main-size+))

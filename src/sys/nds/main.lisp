@@ -21,7 +21,7 @@
 (define-machine-options "IMAGE: a DS card image (.nds)"
   (:path "--bios7" *opt-bios7* "FILE" "the DS's ARM7 BIOS (16 KiB): decrypts a card image's encrypted secure area")
   (:flag "--saves" *opt-saves* "the card's save memory in a file: FS-ROOT/nds/<game code>.sav")
-  (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (the VRAM, the palettes and the OAM)")
+  (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (its pixels, both screens)")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the ARM9's registers and of main memory"))
 
 (defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
@@ -64,7 +64,7 @@
   (nds-keys-update)
   (nds-run-frame)
   (when (and (= *opt-hashes* 1) (= *frame-done* 1))
-    (say 0 "frame " (udec *frames*) " hash " (hex (nds-display-hash) 16)))
+    (say 0 "frame " (udec *frames*) " hash " (hex (nds-frame-hash) 16)))
   (case *nds-stop*
     (0 +run-go+)
     ((1 2) +run-exit+)

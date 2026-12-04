@@ -209,16 +209,3 @@
 
 ;; FNV-1a's step over a 64-bit word [FNV]
 (defmacro fnv-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
-
-(defun nds-display-hash ()
-  "a 64-bit hash of what the screens are made from: the nine banks, the palettes and the OAM (the frame's
-   pixels are the GPU's, which ndsgpu hashes)"
-  (let ((h #xCBF29CE484222325) (i 0))
-    (declare (type u64 h) (type u32 i))
-    (loop while (< i +vram-size+) do (fnv-mix h (mem-read 64 (+ +vram-store+ i) :le)) (setq i (+ i 8)))
-    (setq i 0)
-    (loop while (< i +pal-size+)
-          do (fnv-mix h (mem-read 64 (+ +pal-base+ i) :le))
-             (fnv-mix h (mem-read 64 (+ +oam-base+ i) :le))
-             (setq i (+ i 8)))
-    h))
