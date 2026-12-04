@@ -81,7 +81,17 @@ leaves the destination UNPREDICTABLE, written as `(undefined 64)`.
 - Prices: `alpha-insn-cost-units` gives 1000 per cycle of repeat rate
   plus the latency, from the same tables (not core's generic CPU model).
 
-There are no isel tiles and no Alpha -> Alpha pair yet.
+- Tiles: `src/isel/alpha.lisp` takes each instruction's one write from
+  its semantics (`symexec`). The cycle counter's write and a store's
+  clearing of the lock fall away from it as clobbers (`:pcc`, `:lock`).
+- The pair Alpha -> Alpha: `src/isel/alphaalpha.lisp`, test `isel_alpha`
+  (EV67 on itself, EV4 and EV56 on EV67, EV5 on itself).
+
+Gaps: no FP instruction is a tile (F is not a GPR class of the matcher,
+and an FP operation also writes FPCR and the trap state). A /V
+instruction on a model before EV6 holds its trap in the shadow and is
+no tile. There is no Alpha recompiler back end (`src/rec`) and no
+`XSPE_HOST=alpha` build.
 
 ## HLE and LLE
 
