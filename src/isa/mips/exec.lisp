@@ -53,7 +53,13 @@
 ;;;; exact even when the slot writes the value the register already held.
 ;;;; An instruction that raises an exception writes nothing: the load lands.
 ;;;; The branch bit gives Cause.BD for the slot of a branch not taken too
-;;;; (bd 1, bt 0), as the R3000A sets it; in the other models bd is set by a
+;;;; (bd 1, bt 0), as the R3000A sets it.
+;;;;
+;;;; A model with :slot-bd (the VR4300) gets the same mark from its own tree,
+;;;; M-EXECUTE-W whose leaves return 1 for a branch or jump that cannot
+;;;; nullify (BRANCH-TO and no NULLIFY in its body), else 0: bd is that bit
+;;;; or jmp, so the slot of a branch not taken is a delay slot, and a likely
+;;;; branch makes one only when taken. In the other models bd is set by a
 ;;;; taken branch only.
 
 (in-package :isa.mips)
@@ -129,12 +135,21 @@
       `(progn (,(insn-fn i) cpu insn)
               ,(if branch (if (integerp dest) (+ 32 dest) `(+ 32 ,dest)) dest)))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-slot-leaf (i)
+    "the leaf of M-EXECUTE-W for instruction I in a :slot-bd model: run it,
+     -> 1 if it is a branch or jump that cannot nullify its slot, else 0"
+    (let ((body (mips-expand-own (insn-body i) (insn-isa i))))
+      `(progn (,(insn-fn i) cpu insn)
+              ,(if (and (mips-body-has body 'branch-to) (not (mips-body-has body 'nullify))) 1 0)))))
+
 (defmacro define-mips-cpu (m)
   (let ((isa (mips-model-isa m))
         (execute (mips-sym m "EXECUTE")) (decode (mips-sym m "DECODE"))
         (execute-w (mips-sym m "EXECUTE-W"))
         (illegal (mips-sym m "ILLEGAL")) (step (mips-sym m "STEP")) (run (mips-sym m "RUN"))
         (delay (model-has-all m '(:load-delay)))
+        (slot (model-has-all m '(:slot-bd)))
         (fetch (car (mips-hook m "FETCH"))))
     `(progn
        (defun ,illegal (cpu insn)
@@ -142,11 +157,13 @@
          (with-isa (,isa) ,@(or (mips-hook m "RESERVED") '((raise :illegal)))))
        (define-executor ,execute ,isa :illegal ,illegal)
        (define-decoder ,decode ,isa)
-       ,@(when delay
-           ;; M-execute that also returns what the instruction wrote (header)
+       ,@(when (or delay slot)
+           ;; M-execute that also returns what the instruction wrote, or
+           ;; whether it makes a delay slot (header)
            `((defun ,execute-w (cpu insn)
                (declare (type mips cpu) (type (unsigned-byte 32) insn))
-               ,(decode-tree (isa-insn-list isa) 0 #'mips-delay-leaf `(progn (,illegal cpu insn) 0)))))
+               ,(decode-tree (isa-insn-list isa) 0 (if delay #'mips-delay-leaf #'mips-slot-leaf)
+                             `(progn (,illegal cpu insn) 0)))))
        (defun ,step (cpu)
          (declare (type mips cpu))
          (with-isa (,isa)
@@ -155,7 +172,7 @@
                     `(,@(when delay
                           '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))
                       (step-begin)
-                      ,(if delay
+                      ,(if (or delay slot)
                            `(setq w (,execute-w cpu insn))
                            `(,execute cpu insn))
                       ,@(when delay
@@ -166,17 +183,19 @@
                       ,@(mips-hook m "STEP-POST")
                       (when (= (mips-exc cpu) 0)
                         (step-end)
-                        ,(if delay
-                             '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu))
-                             '(setf (mips-bd cpu) (mips-jmp cpu)))))))
+                        ,(cond (delay '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu)))
+                               (slot '(setf (mips-bd cpu) (logior w (mips-jmp cpu))))
+                               (t '(setf (mips-bd cpu) (mips-jmp cpu))))))))
               (if fetch
                   `(let ((insn ,fetch)
-                         ,@(when delay '((r (mips-ldr cpu)) (w 0))))
+                         ,@(cond (delay '((r (mips-ldr cpu)) (w 0)))
+                                (slot '((w 0)))))
                      (when (= (mips-exc cpu) 0) ,@run))
                   `(if (/= (wrap 2 (mips-pc cpu)) 0)
                        (raise :address-error :access :fetch)
                        (let ((insn (mips-fetch (mips-pc cpu)))
-                             ,@(when delay '((r (mips-ldr cpu)) (w 0))))
+                             ,@(cond (delay '((r (mips-ldr cpu)) (w 0)))
+                                     (slot '((w 0)))))
                          ,@run))))))
        ;; step until pc = STOP, an exception is pending, or MAX steps ran; ->
        ;; the number of steps (the contract of ppu-run, docs/rec.md)

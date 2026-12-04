@@ -1,0 +1,93 @@
+;;;; vrgap.lisp - VR4300 branches in delay slots, Cause.BD of a branch not taken.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Each section is its own program in kseg1 (code at physical 1000h,
+;;;; 2000h, ...), run through VR4300-STEP and VR4300-TAKE-EXCEPTION as a
+;;;; machine runs it.
+;;;;   - a branch in another branch's delay slot: its target and its link
+;;;;     are formed from the next instruction's address, the first branch's
+;;;;     target ([AETHER64] src/cpu/interp.c branch_target, worked by hand);
+;;;;   - a branch not taken still makes a delay slot (Cause.BD, EPC the
+;;;;     branch); a likely branch not taken makes none ([AETHER64]
+;;;;     src/cpu/cpu_internal.h cpu_branch, cpu_branch_likely).
+;;;; LLE build.
+
+(in-package :isa.mips)
+
+(defvar *vr-fails* 0)
+
+(defun vr-want (what got expected)
+  (format t "~48A ~X~:[  WRONG, want ~X~;~]~%" what got (eql got expected) expected)
+  (unless (eql got expected) (incf *vr-fails*)))
+
+(defun vr-enc (name &rest fields) (apply #'isa-encode 'vr4300 name fields))
+
+(defun vr-program (pa words)
+  "put the instruction WORDS at the physical address PA"
+  (let ((a pa))
+    (dolist (w words) (mem-write 32 a w) (incf a 4))))
+
+(defun vr-steps (cpu n)
+  "N steps, each exception taken as the machine takes it"
+  (dotimes (i n)
+    (vr4300-step cpu)
+    (vr4300-take-exception cpu)))
+
+(defun exccode (cpu) (ldb (byte 5 2) (aref (mips-cop0 cpu) 13)))
+
+(defun fresh ()
+  "a VR4300 after reset, in kernel mode with ERL and BEV clear"
+  (let ((cpu (make-mips)))
+    (vr4300-reset cpu)
+    (setf (aref (mips-cop0 cpu) 12) #x34000000)
+    cpu))
+
+(defmacro r (n) `(aref (mips-gpr cpu) ,n))
+(defmacro c0 (n) `(aref (mips-cop0 cpu) ,n))
+(defmacro c0w (n) `(aref (mips-cop0w cpu) ,n))
+
+;;; ---- a branch in a delay slot: target and link from the next instruction ----
+(let ((cpu (fresh)))
+  ;; A0001000 beq -> A0001014; its slot A0001004 beq +8: from A0001014 (the
+  ;; next instruction) A0001034, not A0001028 (its own address + 4)
+  (vr-program #x1000 (list (vr-enc 'beq :rs 0 :rt 0 :offset 4)
+                           (vr-enc 'beq :rs 0 :rt 0 :offset 8)))
+  (vr-program #x1014 (list (vr-enc 'addiu :rt 8 :rs 0 :imm 1)))
+  (vr-program #x1028 (list (vr-enc 'addiu :rt 10 :rs 0 :imm 3)))
+  (vr-program #x1034 (list (vr-enc 'addiu :rt 9 :rs 0 :imm 2)))
+  (mips-reset cpu #xA0001000)
+  (vr-steps cpu 3)
+  (vr-want "branch in a slot: the first target ran" (r 8) 1)
+  (vr-want "branch in a slot: pc, its target" (mips-pc cpu) #xA0001034)
+  (vr-steps cpu 1)
+  (vr-want "branch in a slot: its target ran" (r 9) 2)
+  (vr-want "branch in a slot: not its pc + 4 + 32" (r 10) 0))
+
+(let ((cpu (fresh)))
+  ;; A0002000 beq -> A0002014; its slot bgezal: the link is A0002014 + 4
+  (vr-program #x2000 (list (vr-enc 'beq :rs 0 :rt 0 :offset 4)
+                           (vr-enc 'bgezal :rs 0 :offset 8)))
+  (mips-reset cpu #xA0002000)
+  (vr-steps cpu 2)
+  (vr-want "bgezal in a slot: link, the next + 4" (r 31) #xFFFFFFFFA0002018)
+  (vr-want "bgezal in a slot: target" (mips-nnpc cpu) #xA0002034))
+
+;;; ---- Cause.BD: a branch not taken ---------------------------------------
+(let ((cpu (fresh)))
+  (vr-program #x3000 (list (vr-enc 'bne :rs 0 :rt 0 :offset 3) (vr-enc 'syscall)))
+  (mips-reset cpu #xA0003000)
+  (vr-steps cpu 2)
+  (vr-want "syscall in a not-taken slot: EPC the branch" (c0w 14) #xFFFFFFFFA0003000)
+  (vr-want "syscall in a not-taken slot: BD" (ldb (byte 1 31) (c0 13)) 1))
+
+(let ((cpu (fresh)))
+  (vr-program #x3100 (list (vr-enc 'bnel :rs 0 :rt 0 :offset 3)
+                           (vr-enc 'addiu :rt 8 :rs 0 :imm 1)
+                           (vr-enc 'syscall)))
+  (mips-reset cpu #xA0003100)
+  (vr-steps cpu 2)
+  (vr-want "bnel not taken: slot skipped" (r 8) 0)
+  (vr-want "bnel not taken: EPC the syscall" (c0w 14) #xFFFFFFFFA0003108)
+  (vr-want "bnel not taken: no BD" (ldb (byte 1 31) (c0 13)) 0))
+
+(format t "vr4300 gaps: ~D wrong~%" *vr-fails*)

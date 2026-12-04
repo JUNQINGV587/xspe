@@ -186,6 +186,12 @@ model: a build of it (the N64's) names it alone or with `rsp`
 * **The step.** `vr4300-step`/`vr4300-run` fetch through the TLB (the
   hook `VR4300-FETCH`); an exception stays in `mips-exc` until the
   machine calls `vr4300-take-exception`.
+* **Branches** (the features `:rel-npc`, `:slot-bd`). A branch's target
+  and a link are formed from the next instruction's address (core's
+  `:rel-base :npc`): for a branch in another branch's delay slot, that is
+  the first branch's target ([AETHER64] interp.c branch_target). Every
+  branch and jump makes the next instruction a delay slot (Cause.BD),
+  taken or not; a likely branch not taken makes none.
 
 What a machine calls (src/sys/n64/README.md): `(vr4300-reset cpu)`,
 `(vr4300-step cpu)`, `(vr4300-run cpu stop max)`,

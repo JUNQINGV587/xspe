@@ -17,9 +17,18 @@
 ;;;;   (branch-to target)       the next instruction (delay 0) or the one after the
 ;;;;                            delay slot (delay 1) is at TARGET, wrapped to the
 ;;;;                            address width (aligned down with :align)
-;;;;   (pc-rel offset)          a relative target: pc (:rel-base :pc) or the delay
-;;;;                            slot's address (:next) plus OFFSET
-;;;;   (link-address)           the return address, past the delay slot
+;;;;   (pc-rel offset)          a relative target: pc (:rel-base :pc), the delay
+;;;;                            slot's address as pc + insn-bytes (:next), or
+;;;;                            the next instruction's address npc (:npc) plus
+;;;;                            OFFSET
+;;;;   (link-address)           the return address, past the delay slot: from
+;;;;                            pc, or from npc with :rel-base :npc
+;;;;
+;;;; :next and :npc differ only for a branch in another branch's delay slot,
+;;;; whose next instruction is the first branch's target: a CPU that forms
+;;;; its targets and links from the next instruction's address (the VR4300,
+;;;; src/isa/mips) declares :npc. :rel-base may be a model form that
+;;;; expands to the keyword (STATIC-VALUE), for an ISA whose models differ.
 ;;;;   (nullify)                a branch-likely not taken: its delay slot is skipped
 ;;;;   (set-reg-load f n v)     a load into a register, through the load delay slot
 ;;;;                            where one is in effect
@@ -47,7 +56,7 @@
   "declare the ISA's control flow (see the header): the places of PC, NPC and
    NNPC (with a delay slot), TAKEN (1 when a branch was taken), DELAY (0 or 1),
    LOAD-DELAY (:reg place :value place :when test), ADDR-WIDTH, ALIGN,
-   INSN-BYTES, REL-BASE (:pc or :next)"
+   INSN-BYTES, REL-BASE (:pc, :next or :npc, or a model form giving one)"
   (declare (ignore props))
   (unless (member delay '(0 1)) (error "DEFCONTROL ~S: :delay is 0 or 1" state))
   (when (and (= delay 1) (null nnpc)) (error "DEFCONTROL ~S: a delay slot needs :nnpc" state))
@@ -72,17 +81,26 @@
                       ,@(when (getf c :taken) (list (getf c :taken) 1)))
                 nil))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun control-rel-base (c env)
+    "the :rel-base of control plist C in ENV: a keyword, or a model form giving one"
+    (let ((b (getf c :rel-base)))
+      (if (consp b) (static-value b env) b))))
+
 (defmacro pc-rel (offset &environment env)
   (let ((c (env-control env `(pc-rel ,offset))))
-    (ecase (getf c :rel-base)
+    (ecase (control-rel-base c env)
       (:pc `(+ ,(getf c :pc) ,offset))
-      (:next `(+ ,(getf c :pc) ,(getf c :insn-bytes) ,offset)))))
+      (:next `(+ ,(getf c :pc) ,(getf c :insn-bytes) ,offset))
+      (:npc `(+ ,(control-place c :npc '(pc-rel)) ,offset)))))
 
 (defmacro link-address (&environment env)
   (let ((c (env-control env '(link-address))))
-    (if (eq (getf c :insn-bytes) :variable)
-        (getf c :npc)          ; variable length: the step set npc to the next instruction
-        `(+ ,(getf c :pc) ,(* (getf c :insn-bytes) (1+ (getf c :delay)))))))
+    (cond ((eq (getf c :insn-bytes) :variable)
+           (getf c :npc))      ; variable length: the step set npc to the next instruction
+          ((eq (control-rel-base c env) :npc)
+           `(+ ,(getf c :npc) ,(* (getf c :insn-bytes) (getf c :delay))))
+          (t `(+ ,(getf c :pc) ,(* (getf c :insn-bytes) (1+ (getf c :delay))))))))
 
 (defmacro nullify (&environment env)
   (let ((c (env-control env '(nullify))))

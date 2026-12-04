@@ -393,13 +393,14 @@
     (when c (branch-to (branch-target offset)))))
 
 ;; J: "PC <- PC(GPRLEN-1)..28 || instr_index || 0^2", PC the delay slot's
+;; (PC-REL: the next instruction's address with :rel-npc)
 (defmips j (:asm "j" (j-abs target)) (:doc "Jump")
-  (branch-to (logior (logand (+ (insn-pc) 4) #xF0000000) (ash target 2))))
+  (branch-to (logior (logand (pc-rel 0) #xF0000000) (ash target 2))))
 
 ;; JAL: as J, and "GPR[31] <- PC + 8"
 (defmips jal (:asm "jal" (j-abs target)) (:doc "Jump and Link")
   (set-reg gpr 31 (reg32 (link-address)))
-  (branch-to (logior (logand (+ (insn-pc) 4) #xF0000000) (ash target 2))))
+  (branch-to (logior (logand (pc-rel 0) #xF0000000) (ash target 2))))
 
 ;; JR: "temp <- GPR[rs]; PC <- temp" (an address with its low two bits set
 ;; raises an address error at the fetch, exec.lisp)

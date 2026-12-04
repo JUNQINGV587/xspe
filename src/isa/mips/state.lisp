@@ -333,7 +333,13 @@
 
 (defcontrol mips :pc (mips-pc cpu) :npc (mips-npc cpu) :nnpc (mips-nnpc cpu) :taken (mips-jmp cpu)
   :delay 1 :load-delay (:reg (mips-ldr cpu) :value (mips-ldv cpu) :when (model-has :load-delay))
-  :addr-width 32 :insn-bytes 4 :rel-base :next)
+  :addr-width 32 :insn-bytes 4 :rel-base (mips-rel-base))
+
+;; the base of a relative target and of a link: the delay slot's address as
+;; the branch's own plus 4 (:next), or with :rel-npc the next instruction's
+;; address (:npc; vr4300.lisp)
+(defmacro mips-rel-base (&environment env)
+  (if (static-value '(model-has :rel-npc) env) :npc :next))
 
 ;; a PC-relative branch's target: the delay slot's address plus offset * 4
 (defmacro branch-target (offset) `(pc-rel (ash (sext 16 ,offset) 2)))

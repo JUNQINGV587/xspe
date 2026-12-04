@@ -1,0 +1,13 @@
+branch in a slot: the first target ran           1
+branch in a slot: pc, its target                 A0001034
+branch in a slot: its target ran                 2
+branch in a slot: not its pc + 4 + 32            0
+bgezal in a slot: link, the next + 4             FFFFFFFFA0002018
+bgezal in a slot: target                         A0002034
+syscall in a not-taken slot: EPC the branch      FFFFFFFFA0003000
+syscall in a not-taken slot: BD                  1
+bnel not taken: slot skipped                     0
+bnel not taken: EPC the syscall                  FFFFFFFFA0003108
+bnel not taken: no BD                            0
+vr4300 gaps: 0 wrong
+[exit 0]

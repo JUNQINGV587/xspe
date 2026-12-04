@@ -330,7 +330,7 @@ MIPS, converted, reads its traps through it (`symexec-traps`).
   :delay 1                               ; branch delay slots: 0 or 1
   :load-delay (:reg (mips-ldr cpu) :value (mips-ldv cpu) :when (model-has :load-delay))
   :addr-width 32 :insn-bytes 4
-  :rel-base :next)                       ; a relative target is from the delay slot's address
+  :rel-base (mips-rel-base))             ; :next, or :npc for the VR4300 (a model form)
 
 (defcontrol ppu :pc (ppu-pc cpu) :npc (ppu-npc cpu) :addr-width 64 :insn-bytes 4 :rel-base :pc)
 (defcontrol spu :pc (spu-pc cpu) :npc (spu-npc cpu) :addr-width 18 :align 4 :insn-bytes 4 :rel-base :pc)
@@ -347,8 +347,8 @@ instruction, and with no exception pending moves the chain forward.
 |---|---|
 | `(insn-pc)` | the pc place's value |
 | `(branch-to target)` | delay 0: `npc` <- `(wrap addr-width target)` (aligned down with `:align`); delay 1: `nnpc` <- that, and `:taken` <- 1 |
-| `(pc-rel offset)` | `(+ base offset)`, base the pc (`:rel-base :pc`) or the next instruction's address (`:next`, MIPS); unwrapped: `branch-to` wraps |
-| `(link-address)` | pc + bytes × (1 + delay): the return address past the delay slot |
+| `(pc-rel offset)` | `(+ base offset)`, base the pc (`:rel-base :pc`), the delay slot's address as pc + bytes (`:next`, MIPS), or the next instruction's address npc (`:npc`, the VR4300: they differ for a branch in another branch's delay slot); `:rel-base` may be a model form giving the keyword; unwrapped: `branch-to` wraps |
+| `(link-address)` | pc + bytes × (1 + delay), or npc + bytes × delay with `:rel-base :npc`: the return address past the delay slot |
 | `(nullify)` | delay 1 only: the delay slot is not executed (a branch-likely not taken) |
 | `(set-reg-load file n v)` | with a load delay in effect (`:load-delay`'s `:when`): the in-flight register and value (a load to register 0 is dropped); else `(set-reg file n v)` |
 | `(end-block)` | nothing at run time: a marker that the instruction ends a translation block although it writes no pc (a context synchronizing instruction, an `mtmsr`) |

@@ -12,6 +12,17 @@
 ;;;;                with words and longs, FR=0 and FR=1 (fpu4k.lisp)
 ;;;;   :caches      the 16 KiB instruction and 8 KiB data caches and CACHE
 ;;;;                (cache4k.lisp; an LLE build only, src/sys/n64/README.md)
+;;;;   :rel-npc     a branch's target and a link are formed from the next
+;;;;                instruction's address (npc), not from the branch's own
+;;;;                address plus 4: they differ for a branch in another
+;;;;                branch's delay slot, whose next instruction is the first
+;;;;                branch's target ([AETHER64] src/cpu/interp.c,
+;;;;                branch_target; state.lisp MIPS-REL-BASE)
+;;;;   :slot-bd     every branch and jump makes the next instruction a delay
+;;;;                slot (Cause.BD), taken or not; a likely branch not taken
+;;;;                skips its slot and makes none ([AETHER64]
+;;;;                src/cpu/cpu_internal.h, cpu_branch, cpu_branch_likely;
+;;;;                exec.lisp)
 ;;;; Its coprocessor 0 is cop0r4k.lisp, its integer instructions that differ
 ;;;; from MIPS I/III's mips4k.lisp. It has no load delay slot (loads
 ;;;; interlock) and no coprocessor 2 (the moves reach one latch).
@@ -23,5 +34,5 @@
   :level 3
   :xlen 64
   :endian :big
-  :features (:translate :fpu64 :caches))
+  :features (:translate :fpu64 :caches :rel-npc :slot-bd))
 (defisa vr4300 :width 32 :endian :big :state mips :doc "MIPS, the model vr4300")
