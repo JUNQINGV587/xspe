@@ -34,12 +34,16 @@
     "GUEST-GUARDS of what INSN writes when no trap condition holds"
     (guest-guards insn (lambda (i a) (guest-writes i a :traps t))))
 
-  (defun insn-pair-tilings (guest host &key (result #'insn-pair-result) uwidth)
+  (defun insn-pair-tilings (guest host &key (result #'insn-pair-result) uwidth static-fields)
     "for each GUEST instruction RESULT gives a value of (-> dest, value and
      trap conditions in HOST's terms): (name cost plan dest guards
      traps), cost and plan nil when no covering exists. HOST: a host table;
      its tiles that can trap are left out for an instruction that cannot;
-     with UWIDTH, a leaf's width is the guest's (GUEST-UWIDTH-LEAF)"
+     with UWIDTH t, a leaf's width is the guest's (GUEST-UWIDTH-LEAF), with
+     a function, what it gives for the instruction (the pair's view of the
+     guest's registers); with STATIC-FIELDS, the instruction's fields are
+     known when it is translated (*FIELD-WIDTHS*: a recompiler's host takes
+     them as immediates or constants)"
     (let* ((all (funcall (host-entry host :tiles)))
            (safe (remove-if (lambda (tl) (getf tl :traps)) all))
            (out nil))
@@ -48,7 +52,12 @@
           (multiple-value-bind (dest e traps) (funcall result insn)
             (when e
               (let ((*tile-source* (if traps (lambda () all) (lambda () safe)))
-                    (*uwidth-leaf* (if uwidth (guest-uwidth-leaf insn) *uwidth-leaf*)))
+                    (*uwidth-leaf* (cond ((functionp uwidth) (funcall uwidth insn))
+                                         (uwidth (guest-uwidth-leaf insn))
+                                         (t *uwidth-leaf*)))
+                    (*field-widths* (if static-fields
+                                        (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
+                                        *field-widths*)))
                 (multiple-value-bind (cost plan guards)
                     (one-write-result insn
                                       (lambda (i) (list (list (guest-assumptions i)

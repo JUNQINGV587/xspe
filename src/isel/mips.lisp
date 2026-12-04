@@ -41,12 +41,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(mips-writes mips-bind-target))
-
-  (defun mips-writes (insn &optional (assume (guest-assumptions insn)))
-    "what INSN writes when no trap condition holds, latest first, and its trap
-     conditions: GUEST-WRITES with the traps apart"
-    (guest-writes insn assume :traps t))
+  (export '(mips-bind-target))
 
   ;; ---- the normal form -----------------------------------------------------------
 

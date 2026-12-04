@@ -32,14 +32,6 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
-  ;; the host's memory read is an N-bit value (UWIDTH)
-  (pushnew 'x86-mem *sized-forms*)
-
-  (defparameter *x86-flag-names* '("CF" "OF" "SF" "ZF" "PF" "AF" "MVAL"))
-
-  (defun x86-flag-p (x)
-    (and (symbolp x) (member (symbol-name x) *x86-flag-names* :test #'string=)))
-
   (defparameter *x86-implicit-gprs* '("RAX" "RCX" "RDX" "RBX" "RSI" "RDI")
     "the registers a form may read or write without naming them as operands")
 
@@ -57,59 +49,16 @@
              (list :imm width (if (member :sext opts) :sext :zext)))
             (t nil))))
 
-  (defun x86-mem-operand-p (o)
-    "can operand O be memory: an r/m that may be (:mem w), or memory only"
-    (and (eq (second o) :rm)
-         (or (eq (third o) 'isa.x86::mem) (getf (nthcdr 5 o) :mem))))
-
-  (defun x86-mem-width (o) (or (getf (nthcdr 5 o) :mem) (fourth o)))
-
   ;; ---- guest memory as the host sees it ----------------------------------------
   ;; The unix resolute maps the guest's 4 GiB effective address space flat,
   ;; at membase (docs/rec.md): guest address a is host address membase +
-  ;; (wrap 32 a), and the host is little-endian. (x86-mem w a) is the w-bit
-  ;; little-endian value there, (x86-store w a v) writes one. An x86 form's
+  ;; (wrap 32 a), and the host is little-endian: (x86-mem w a) and
+  ;; (x86-store w a v), host.lisp's, which IA-32 shares. An x86 form's
   ;; memory operand is [membase + a], the address a in a register.
-
-  (defun x86-mem (w a)
-    "the W-bit little-endian value at guest address A (verification)"
-    (let ((v 0))
-      (dotimes (i (floor w 8) v)
-        (setq v (logior v (ash (mem-read 8 (+ a i)) (* 8 i)))))))
-
-  (defun x86-store (w a v)
-    "write V's low W bits little-endian at guest address A (verification)"
-    (dotimes (i (floor w 8) nil)
-      (mem-write 8 (+ a i) (ldb (byte 8 (* 8 i)) v))))
-
-  (defun strip-operand-wraps (e ops)
-    "drop (wrap w o) of an operand O where only its low w bits are used
-     anyway (under a (wrap v ...), v <= w, through modular operations)"
-    (labels ((walk (x m)
-               (cond ((atom x) x)
-                     ((and (eq (car x) 'wrap) (integerp (second x)) (symbolp (third x))
-                           (member (third x) ops) m (<= m (second x)))
-                      (third x))
-                     ((and (eq (car x) 'wrap) (integerp (second x)))
-                      (list 'wrap (second x) (walk (third x) (if m (min m (second x)) (second x)))))
-                     ((member (car x) '(+ - * logand logior logxor lognot))
-                      (cons (car x) (mapcar (lambda (y) (walk y m)) (cdr x))))
-                     ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-                      (list 'ash (walk (second x) m) (third x)))
-                     (t (cons (car x) (mapcar (lambda (y) (walk y nil)) (cdr x)))))))
-      (walk e nil)))
 
   (defvar *x86-tiles* nil
     "the tiles of every form, made once per process, or set by the build's file (<build>/gen/x86tiles.lisp,
      cmake/x86tiles.lisp: making them samples every flag pair)")
-
-  (defun x86-weakly-ordered-p (f)
-    "a non-temporal or direct store (MOVNTI, MOVDIRI, ...): the same value,
-     but outside the ordering of ordinary stores, which the semantics do not
-     model; never selected"
-    (let ((n (symbol-name (isa.x86:x86f-name f))))
-      (or (and (>= (length n) 5) (string= (subseq n 0 5) "MOVNT"))
-          (and (>= (length n) 7) (string= (subseq n 0 7) "MOVDIRI")))))
 
   (defun x86-tile-variant (f mem)
     "the tile of form F, its operand MEM (or nil) being memory: a load (MEM
@@ -183,11 +132,6 @@
     (let ((m (find-if #'x86-mem-operand-p (isa.x86:x86f-operands f))))
       (remove nil (list (x86-tile-variant f nil) (and m (x86-tile-variant f m))))))
 
-  (defun free-flags-p (e)
-    (cond ((x86-flag-p e) t)
-          ((consp e) (some #'free-flags-p e))
-          (t nil)))
-
   ;; ---- flags as tile operands -------------------------------------------------
   ;; A form that only sets flags (CMP, TEST, BT: a producer) and one that
   ;; reads them (SETcc, CMOVcc: a consumer) make one tile: the producer's
@@ -208,13 +152,6 @@
          (isa.x86:x86-form-host-p f)
          (isa.x86::x86-form-cost-units (isa.x86:x86f-name f))))
 
-  (defun x86-flag-values (f)
-    "-> alist flag symbol -> its expression over F's operand names"
-    (let ((w (symexec (isa.x86:x86f-body f)
-                      (mapcar (lambda (o) (cons (first o) (first o))) (isa.x86:x86f-operands f)))))
-      (loop for (k . v) in w
-            when (and (x86-flag-p k) (not (eq v :unknown))) collect (cons k v))))
-
   (defun x86-cc-condition (f)
     "the condition (over flag symbols) under which consumer F (SETcc r/m8,
      CMOVcc r64, r/m64) sets 1 or moves; nil for other forms"
@@ -229,66 +166,6 @@
               (declare (ignore w))
               (let ((v (second (assoc (first dest) env))))
                 (and (consp v) (eq (car v) 'if) (= (length v) 4) (second v)))))))))
-
-  (defun x86-operand-value-range (o)
-    "-> lo, hi of the values operand O's name stands for in a semantics body"
-    (destructuring-bind (name role class width access &rest opts) o
-      (declare (ignore name role access))
-      (if (eq class 'isa.x86::imm)
-          (if (member :sext opts)
-              (values (- (ash 1 (1- width))) (1- (ash 1 (1- width))))
-              (values 0 (1- (ash 1 width))))
-          (values 0 (1- (ash 1 (min width 64)))))))
-
-  (defun x86-cc-candidates (x y w)
-    "canonical comparisons of operands X and Y read at width W"
-    (let* ((a `(wrap ,w ,x)) (b `(wrap ,w ,y)) (sa `(sext ,w ,a)) (sb `(sext ,w ,b)) (ab `(logand ,a ,b)))
-      (list `(< ,sa ,sb) `(<= ,sa ,sb) `(> ,sa ,sb) `(>= ,sa ,sb)
-            `(< ,a ,b) `(<= ,a ,b) `(> ,a ,b) `(>= ,a ,b) `(= ,a ,b) `(/= ,a ,b)
-            `(= ,ab 0) `(/= ,ab 0) `(< (sext ,w ,ab) 0) `(>= (sext ,w ,ab) 0)
-            `(= (bit-at ,a (logand ,y ,(1- w))) 1) `(= (bit-at ,a (logand ,y ,(1- w))) 0))))
-
-  (defun x86-cc-samples (o)
-    "edge and random values for operand O"
-    (multiple-value-bind (lo hi) (x86-operand-value-range o)
-      (let ((w (fourth o)))
-        (remove-if-not (lambda (v) (<= lo v hi))
-                       (append (list 0 1 2 hi lo (ash hi -1) (1- (ash 1 (1- w))) (ash 1 (1- w)) (1+ (ash 1 (1- w)))
-                                     (1- hi) (max lo -1))
-                               (loop repeat 12 collect (+ lo (mod (rnd 64) (1+ (- hi lo))))))))))
-
-  (defun x86-cc-seed (producer consumer)
-    "RND's seed for the samples that tell what CONSUMER reads of PRODUCER's flags: from the two
-     forms' names alone, so that the pair's tile does not depend on what ran before it, nor what
-     runs after it on whether the tiles were made or loaded"
-    (let ((s 12345))
-      (dolist (n (list (symbol-name (isa.x86:x86f-name producer)) (symbol-name (isa.x86:x86f-name consumer))) s)
-        (dotimes (i (length n))
-          (setq s (mod (+ (* s 31) (char-code (char n i))) 2147483648))))))
-
-  (defun x86-cc-canon (producer cond)
-    "the canonical comparison of PRODUCER's operands that COND (over flag
-     symbols) is once the producer's flags are put in, or nil"
-    (let* ((ops (isa.x86:x86f-operands producer))
-           (x (first (first ops))) (y (first (second ops)))
-           (w (fourth (first ops)))
-           (flags (x86-flag-values producer))
-           (composed (sublis flags cond))
-           (xs (x86-cc-samples (first ops))) (ys (x86-cc-samples (second ops)))
-           (pairs nil))
-      (when (and (not (free-flags-p composed)) (not (mentions-p composed '(:unknown))))
-        (multiple-value-bind (lo hi) (x86-operand-value-range (second ops))
-          (dolist (a xs)
-            (dolist (b (cons a ys))
-              (when (<= lo b hi) (push (cons a b) pairs)))))
-        ;; the composed condition's value on each pair, once
-        (let* ((fn (eval `(function (lambda (,x ,y) (if ,composed 1 0)))))
-               (want (mapcar (lambda (p) (funcall fn (car p) (cdr p))) pairs)))
-          (dolist (c (x86-cc-candidates x y w) nil)
-            (let ((g (eval `(function (lambda (,x ,y) (if ,c 1 0))))))
-              (when (loop for p in pairs for v in want
-                          always (= v (funcall g (car p) (cdr p))))
-                (return c))))))))
 
   (defun x86-cc-tiles ()
     "the producer/consumer tiles"
@@ -579,38 +456,6 @@
                            (and (>= lo 0) (< hi (ash 1 (second kind)))))))))
           (t nil)))
 
-    (defun modular-only-p (var form)
-    "is every use of VAR in FORM under (wrap w ...) (w <= 64) through + - *,
-     the logic operations and left shifts only?"
-    (labels ((walk (x modular)
-               (cond ((eq x var) modular)
-                     ((atom x) t)
-                     ((and (eq (car x) 'wrap) (integerp (second x)) (<= (second x) 64))
-                      (walk (third x) t))
-                     ((member (car x) '(+ - * logand logior logxor lognot))
-                      (every (lambda (y) (walk y modular)) (cdr x)))
-                     ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-                      (walk (second x) modular))
-                     (t (every (lambda (y) (walk y nil)) (cdr x))))))
-      (walk form nil)))
-
-  (defun modular-width (var form)
-    "w when every use of VAR in FORM is under a (wrap v ...), v <= w, through
-     + - *, the logic operations and left shifts only (the largest such v);
-     else nil"
-    (let ((most 0))
-      (labels ((walk (x m)
-                 (cond ((eq x var) (if m (progn (setq most (max most m)) t) nil))
-                       ((atom x) t)
-                       ((and (eq (car x) 'wrap) (integerp (second x)))
-                        (walk (third x) (if m (min m (second x)) (second x))))
-                       ((member (car x) '(+ - * logand logior logxor lognot))
-                        (every (lambda (y) (walk y m)) (cdr x)))
-                       ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
-                        (walk (second x) m))
-                       (t (every (lambda (y) (walk y nil)) (cdr x))))))
-        (and (walk form nil) (> most 0) most))))
-
   (defun x86-bind-target (tile var kind sub)
     "a 64-bit register operand holds (wrap 64 SUB): sound when SUB is a 64-bit
      value or the tile only uses the operand modulo 2^64"
@@ -641,84 +486,6 @@
                       (and lo (>= lo (- (ash 1 63))) (< hi (ash 1 63))))))
            (simp `(wrap 64 ,sub)))
           (t :reject)))
-
-  (defun signed-only-p (var w form)
-    "is every use of VAR in FORM as (sext W VAR)?"
-    (cond ((eq form var) nil)
-          ((atom form) t)
-          ((and (eq (car form) 'sext) (eql (second form) w) (eq (third form) var)) t)
-          (t (every (lambda (y) (signed-only-p var w y)) (cdr form)))))
-
-  (defun signed-64-only-p (var form) (signed-only-p var 64 form))
-
-  (defun view-chain (p vars)
-    "-> the views of a variable P is ((wrap k) (sext k) (logand m) ...,
-     outermost first) and the variable, or nil"
-    (let ((views nil))
-      (loop
-        (cond ((member p vars) (return (values (nreverse views) p)))
-              ((and (consp p) (member (car p) '(wrap sext)) (= (length p) 3) (integerp (second p)))
-               (push (list (car p) (second p)) views) (setq p (third p)))
-              ((and (consp p) (eq (car p) 'logand) (= (length p) 3) (integerp (third p)) (> (third p) 0)
-                    (= (logand (third p) (1+ (third p))) 0))
-               (push (list 'logand (third p)) views) (setq p (second p)))
-              (t (return nil))))))
-
-  (defun view-maps-p (views l h lo hi)
-    "do VIEWS (outermost first), applied to every value of [L, H], give
-     exactly [LO, HI] (each one the identity or, for a wrap, a shift by its
-     modulus)?"
-    (let ((vs (reverse views)))
-      (loop
-        (when (null vs) (return (and (= l lo) (= h hi))))
-        (let ((op (first (car vs))) (k (second (car vs))))
-          ;; (sext k (wrap k x)) is x on the signed k-bit range
-          (when (and (eq op 'wrap) (equal (second vs) (list 'sext k)))
-            (setq op 'sext vs (cdr vs)))
-          (case op
-            (sext (unless (and (>= l (- (ash 1 (1- k)))) (< h (ash 1 (1- k)))) (return nil)))
-            (logand (unless (and (>= l 0) (<= h k)) (return nil)))
-            (wrap (cond ((and (>= l 0) (< h (ash 1 k))))
-                        ((and (< h 0) (>= l (- (ash 1 k)))) (incf l (ash 1 k)) (incf h (ash 1 k)))
-                        (t (return nil)))))
-          (setq vs (cdr vs))))))
-
-  (defun x86-unify-hook (pattern subject vars bindings)
-    "an operand under views ((sext 32 v), (wrap 5 v), (logand v 31) ...)
-     binds a subject that fits them: one known to fit (wrap k v)'s k bits,
-     or a static value the views give back (a negative immediate for a
-     wrapped one: (wrap 64 (sext 8 v)) binds 2^64 - 4 as -4)"
-    (multiple-value-bind (views var) (view-chain pattern vars)
-      (cond ((and (consp pattern) (eq (car pattern) '-) (= (length pattern) 2) (static-p subject))
-             ;; a negated operand ((- (logand count 31)), a right shift)
-             ;; binds the negated value
-             (x86-unify-hook (second pattern) (simp `(- ,subject)) vars bindings))
-            ((or (null views) (assoc var bindings)) :none)
-            ((and (= (length views) 1) (eq (car (first views)) 'wrap) (not (static-p subject))
-                  (uwidth subject) (<= (uwidth subject) (second (first views))))
-             (acons var subject bindings))
-            ;; (logand v 2^k-1) (a shift count read modulo 2^k): a value of k
-            ;; bits, or the register whose low k bits the subject is
-            ((and (= (length views) 1) (eq (car (first views)) 'logand) (not (static-p subject)))
-             (let ((k (integer-length (second (first views)))))
-               (cond ((and (consp subject) (eq (car subject) 'wrap) (eql (second subject) k)
-                           (uwidth (third subject)) (<= (uwidth (third subject)) 64))
-                      (acons var (third subject) bindings))
-                     ((and (consp subject) (eq (car subject) 'bit-field) (eql (third subject) 0)
-                           (eql (fourth subject) k) (uwidth (second subject)) (<= (uwidth (second subject)) 64))
-                      (acons var (second subject) bindings))
-                     ((and (uwidth subject) (<= (uwidth subject) k)) (acons var subject bindings))
-                     (t :none))))
-            ((static-p subject)
-             (multiple-value-bind (lo hi) (const-range subject)
-               (cond ((null lo) :none)
-                     ((view-maps-p views lo hi lo hi) (acons var subject bindings))
-                     ((and (eq (car (first views)) 'wrap)
-                           (let ((m (ash 1 (second (first views)))))
-                             (view-maps-p views (- lo m) (- hi m) lo hi)))
-                      (acons var `(- ,subject ,(ash 1 (second (first views)))) bindings))
-                     (t :none))))
-            (t :none))))
 
   (defun x86-leaf-cost (expr kind)
     "a constant as a 64-bit register operand is loaded first (MOV r64, imm64),

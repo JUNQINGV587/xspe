@@ -60,6 +60,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp)
+# the host layer's family (src/isel/files.cmake): IA-32 shares x86-64's form reading (src/isel/host-x86.lisp)
+set(XSPE_ISEL_FAMILY_i386 x86)
 # the guest role (a machine whose guests include i386): decoding guest code, the executor, the step
 if("i386" IN_LIST XSPE_GUESTS)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest.lisp)

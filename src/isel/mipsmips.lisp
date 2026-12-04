@@ -50,40 +50,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(mips-mips-tilings verify-mips print-mips-mips))
 
-  (defun mips-model-key (isa) (intern (symbol-name isa) :keyword))
-
-  (defun mips-xlen (isa) (isa.mips:mips-model-prop :xlen (mips-model-key isa)))
-
-  ;; ---- the guest side ------------------------------------------------------------
-
-  (defun drop-place-reads (w)
-    "the writes W without the accessor calls symexec records for the places
-     of (setf (accessor cpu) ...) (an (:effect f) whose value is (f cpu)
-     when (:place (f cpu)) is written)"
-    (remove-if (lambda (x)
-                 (and (consp (car x)) (eq (car (car x)) :effect) (consp (cdr x))
-                      (assoc (list :place (cdr x)) w :test #'equal)))
-               w))
-
-  (defun mips-guest-raw (insn)
-    "-> the register field INSN writes (nil for a store), its value, its
-     trap conditions, all in the guest's terms; nil when it writes anything
-     else, or reads a register other than a GPR. A load in flight (the
-     R3000A's mips-ldr/mips-ldv) counts as writing its register."
-    (multiple-value-bind (w traps) (mips-writes insn)
-      (let* ((w (drop-place-reads w))
-             (ldr (find '(:place (isa.mips:mips-ldr cpu)) w :key #'car :test #'equal))
-             (ldv (find '(:place (isa.mips:mips-ldv cpu)) w :key #'car :test #'equal)))
-        (unless (or (member :unknown traps) (some (lambda (p) (reads-other-state-p (cdr p))) w)
-                    (some #'reads-other-state-p traps))
-          (cond
-            ((and ldr ldv (= (length w) 2) (symbolp (cdr ldr)) (not (eq (cdr ldv) :unknown)))
-             (values (cdr ldr) (cdr ldv) traps t))
-            ((and (= (length w) 1) (not (eq (cdr (first w)) :unknown)) (consp (car (first w))))
-             (let ((key (car (first w))) (e (cdr (first w))))
-               (cond ((and (eq (car key) :reg) (symbolp (second key))) (values (second key) e traps t))
-                     ((and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))
-                      (values nil e traps t))))))))))
+  ;; ---- the guest side (guest-mips.lisp: what an instruction writes) ----------------
 
   (defun mips-image (x)
     "a 32-bit guest's expression X (registers read as (wrap 32 (:reg r)))
