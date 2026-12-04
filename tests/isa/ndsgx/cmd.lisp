@@ -137,6 +137,22 @@
     (gx-vblank g)
     (show "a textured quad over the screen: x 10 white (1F3F3F3F), x 200 green (1F003F00)" (list (pix 10 100) (pix 200 100)))
     (show "polygons drawn (2), frames (2)" (list (gx-draws g) (gx-frames g)))
+    ;; a palette texture: 16 colours, 8 x 8 at 800h, every texel index 1; PLTT_BASE 10h: the palette
+    ;; at byte 100h (x 16), entry 1 at 102h red; white vertices: modulate keeps it, (64*64-1)>>6 = 3F
+    (dotimes (i 32) (setf (aref *tex* (+ #x800 i)) #x11))
+    (setf (aref *pal* #x102) #x1F (aref *pal* #x103) 0)
+    (gx-io-write g 32 #x060 1)
+    (cmd #x2A (logior #x100 (ash 3 26) (ash 3 16)))
+    (cmd #x2B #x10)
+    (cmd #x29 (logior #xC0 (ash 31 16) (ash 5 24)))
+    (cmd #x40 1) (cmd #x20 #x7FFF)
+    (cmd #x22 0) (vtx -4096 -4096 0)
+    (cmd #x22 (ash 8 4)) (vtx 4096 -4096 0)
+    (cmd #x22 (logior (ash 8 4) (ash (ash 8 4) 16))) (vtx 4096 4096 0)
+    (cmd #x22 (ash (ash 8 4) 16)) (vtx -4096 4096 0)
+    (cmd #x50 0)
+    (gx-vblank g)
+    (show "a 16-colour texture, PLTT_BASE 10h: its entry 1 red at byte 102h (1F00003F)" (pix 100 100))
     ;; translucency: alpha 15 over the quad's white, blending on: (63*16 + 63*16)/32 = 3F red keeps 3F...
     (gx-io-write g 32 #x060 8)               ; blending on, textures off
     (cmd #x29 (logior #xC0 (ash 31 16) (ash 3 24)))
