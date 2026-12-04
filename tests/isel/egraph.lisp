@@ -11,7 +11,8 @@
 ;;    sext, carry-out) at 8, 16, 32 and 64, its shift counts (the second of
 ;;    ash) at 0, 1, 7 and 63, where its condition allows them. An axiom that
 ;;    holds only for operands of its own width (unsigned, as a rewrite of
-;;    carry-out reads them) is proved there, and says so.
+;;    carry-out reads them) is proved there, and says so. An operand that
+;;    the axiom uses as a test (b2i's, not's) is a test of a 72-bit operand.
 (defparameter *axiom-widths* '(8 16 32 64))
 (defparameter *axiom-shifts* '(0 1 7 63))
 
@@ -39,12 +40,28 @@
     (remove-if-not (lambda (a) (or (null when) (apply when (mapcar (lambda (v) (cdr (assoc v a))) vars))))
                    out)))
 
+(defun axiom-tests (vars forms)
+  "the VARS that FORMS use as a test (the operand of b2i or not), not a value"
+  (let ((out nil))
+    (labels ((walk (y)
+               (when (and (consp y) (not (eq (car y) 'quote)))
+                 (when (and (member (car y) '(b2i not)) (member (second y) vars))
+                   (pushnew (second y) out))
+                 (mapc #'walk (cdr y)))))
+      (mapc #'walk forms))
+    out))
+
 (defun prove-axiom-instance (vars lhs rhs inst own)
   "the status of LHS = RHS under INST, every other var an operand: a 72-bit
-   signed integer, or (OWN) an unsigned value of the instance's first width"
+   signed integer, or (OWN) an unsigned value of the instance's first width;
+   a var used as a test, a test of such an operand (that it is not 0)"
   (let* ((ops (remove-if (lambda (v) (assoc v inst)) vars))
+         (tests (axiom-tests vars (list lhs rhs)))
          (w (cdr (first inst)))
-         (alist (append inst (mapcar (lambda (v) (cons v (if own `(wrap ,w ,v) `(sext 72 ,v)))) ops))))
+         (alist (append inst (mapcar (lambda (v)
+                                       (let ((x (if own `(wrap ,w ,v) `(sext 72 ,v))))
+                                         (cons v (if (member v tests) `(/= ,x 0) x))))
+                                     ops))))
     (prove-same (sublis alist lhs) (sublis alist rhs) :fields (mapcar (lambda (v) (cons v 72)) ops))))
 
 (defun prove-axiom (ax)
@@ -77,7 +94,10 @@
   (format t "axioms: ~D, ~D not proved~%" n bad)
   ;; the check refutes a false one
   (format t "a false axiom, (a | b) & m = a | (b & m): ~(~A~)~%"
-          (car (prove-axiom '(wrong (a b m) (logand (logior a b) m) (logior a (logand b m)) nil)))))
+          (car (prove-axiom '(wrong (a b m) (logand (logior a b) m) (logior a (logand b m)) nil))))
+  ;; and one whose operand is a test
+  (format t "a false axiom on a test, b2i (b2i t = 1) = b2i (not t): ~(~A~)~%"
+          (car (prove-axiom '(wrong (tt) (b2i (= (b2i tt) 1)) (b2i (not tt)) nil)))))
 
 ;; 2. Saturation joins what the axioms connect: subf's ~a + b + 1 and b - a
 ;;    end in one class. rlwinm's write, which did not saturate in minutes
