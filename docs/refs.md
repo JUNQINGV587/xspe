@@ -354,7 +354,11 @@ they belong to.
   behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
   `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
   irrst, dsp, csnd, font: what each command answers; ported from Azahar's
-  services, GPL-2.0-or-later); and `tools/swipc/ctr.inc`, whose check and
+  services, GPL-2.0-or-later); `src/3ds/audio/dsp.c`, `source.c`,
+  `mixers.c`, `mix.c`, `csnd.c` and `internal.h` (the DSP's firmware
+  pipeline in high level, its shared memory and the CSND hardware, which
+  src/sys/ctr/audio ports; ported from Azahar's audio_core,
+  GPL-2.0-or-later); and `tools/swipc/ctr.inc`, whose check and
   layout of a CTR command tools/swipcgen's `--ctr` mode ports. The CTR
   `.swipc` files `src/3ds/services/apt.swipc`, `file.swipc`, `fs.swipc`,
   `hid.swipc`, `irrst.swipc`, `ptm.swipc` and `srv.swipc` are copied

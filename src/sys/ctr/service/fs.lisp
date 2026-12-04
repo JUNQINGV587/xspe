@@ -150,7 +150,8 @@
                (let ((n (archive-root 4 0)))
                  (host-fs-mkdir *fs-buf* 4) (host-fs-mkdir *fs-buf* 9) (host-fs-mkdir *fs-buf* n)))
              (when (= id 9)
-               (let ((n (put-literal *fs-buf* "/3ds/sdmc"))) (host-fs-mkdir *fs-buf* 4) (host-fs-mkdir *fs-buf* n)))
+               (let ((n (put-literal *fs-buf* "/3ds/sdmc"))) (host-fs-mkdir *fs-buf* 4) (host-fs-mkdir *fs-buf* n))
+               (dsp-component-file *fs-buf*))
              a))))
 
 ;; OpenArchive(ID, path type, path size, the path as static buffer 0) -> the handle (u64)

@@ -1,7 +1,7 @@
-;;;; misc.lisp - cfg, ptm, ndm, ac, ir:rst, and the sound services as named gaps: dsp::DSP and csnd:SND.
+;;;; misc.lisp - cfg, ptm, ndm, ac, ir:rst, and csnd:SND as a named gap.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; After ScarletNX's src/3ds/services/cfg.c, system.c, ac.c, irrst.c, dsp.c
+;;;; After ScarletNX's src/3ds/services/cfg.c, system.c, ac.c, irrst.c
 ;;;; and csnd.c ([SCARLETNX], which follow Azahar's) (unverified):
 ;;;;
 ;;;;   cfg:u (cfg:s, cfg:i)  the configuration blocks a game reads: English, the
@@ -12,9 +12,6 @@
 ;;;;   ac:u                  no Wi-Fi
 ;;;;   ir:rst                the Circle Pad Pro's block and event: nothing is
 ;;;;                         plugged in, the block stays zeros
-;;;;   dsp::DSP              a named gap: the DSP and its firmware are not
-;;;;                         described. LoadComponent answers that none is
-;;;;                         loaded; the events are given and never signaled
 ;;;;   csnd:SND              a named gap: its block and mutex are given, nothing plays
 
 (in-package :sys.ctr.hle)
@@ -22,7 +19,6 @@
 (defctr-interface "xspe::ctr::cfg" :services ("cfg:u" "cfg:s" "cfg:i") :commands ())
 (defctr-interface "xspe::ctr::ndm" :services ("ndm:u") :commands ())
 (defctr-interface "xspe::ctr::ac" :services ("ac:u" "ac:i") :commands ())
-(defctr-interface "xspe::ctr::dsp" :services ("dsp::DSP") :commands ())
 (defctr-interface "xspe::ctr::csnd" :services ("csnd:SND") :commands ())
 (ctr-alias "ptm:u" "snx::ctr::ptm")
 (ctr-alias "ptm:s" "snx::ctr::ptm")
@@ -144,50 +140,15 @@
 (defctr-service "snx::ctr::irrst" initialize +ok+)
 (defctr-service "snx::ctr::irrst" shutdown +ok+)
 
-;;; ---- the sound services: named gaps ----------------------------------------------------------------
+;;; ---- csnd:SND: a named gap ------------------------------------------------------------------------
 
-(declaim (type u32 *dsp-sem* *csnd-mutex* *csnd-block*))
-(defparameter *dsp-sem* 0)
+(declaim (type u32 *csnd-mutex* *csnd-block*))
 (defparameter *csnd-mutex* 0)
 (defparameter *csnd-block* 0)
 
 (defun sound-gap ()
   (when (first-time-p #x10000030)
-    (say 0 "ctr: the DSP and the sound services are not described yet (a named gap): nothing plays")))
-
-;; LoadComponent(size, program mask, data mask, the component mapped for reading) -> loaded: 0
-(defctr-command "xspe::ctr::dsp" #x11 (2 2)
-  (sound-gap)
-  (let ((desc (in 4)) (ea (in 5))) (out 2 0) (out 3 desc) (out 4 ea))
-  +ok+)
-;; UnloadComponent, SetSemaphore, SetSemaphoreMask, FlushDataCache, InvalidateDataCache,
-;; RegisterInterruptEvents, WriteProcessPipe, ForceHeadphoneOut
-(defctr-command "xspe::ctr::dsp" #x12 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x7 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x17 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x13 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x14 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x15 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #xD (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x20 (1 0) +ok+)
-;; RecvData -> 1 (the DSP is stopped), RecvDataIsReady -> 1, GetHeadphoneStatus -> 0
-(defctr-command "xspe::ctr::dsp" #x1 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::dsp" #x2 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::dsp" #x1F (2 0) (out 2 0) +ok+)
-;; ConvertProcessAddressFromDspDram(address) -> the DSP's words in DSP RAM's second half
-(defctr-command "xspe::ctr::dsp" #xC (2 0) (out 2 (+ #x1FF40000 (* 2 (in 1)))) +ok+)
-;; GetSemaphoreEventHandle -> an event no DSP signals
-(defctr-command "xspe::ctr::dsp" #x16 (1 2)
-  (when (= *dsp-sem* 0) (setq *dsp-sem* (event-new 0)))
-  (out 2 0) (out 3 (copy-handle *dsp-sem*))
-  +ok+)
-;; ReadPipeIfPossible(channel, peer, size) -> 0 bytes, receive buffer 0
-(defun ipc-dsp-10 ()
-  (let ((to (receive-buffer 0)))
-    (out 0 #x00100082) (out 1 0) (out 2 0) (out 3 2) (out 4 to))
-  nil)
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (ctr-body-add "xspe::ctr::dsp" #x10 'ipc-dsp-10))
+    (say 0 "ctr: csnd:SND is not described yet (a named gap): nothing it plays is heard")))
 
 ;; Initialize(the block's size, offsets) -> the mutex and the block, copied
 (defctr-command "xspe::ctr::csnd" #x1 (1 3)
@@ -212,5 +173,5 @@
 (defctr-command "xspe::ctr::csnd" #x7 (2 0) (out 2 0) +ok+)
 
 (defun misc-reset ()
-  (setq *irrst-block* 0 *irrst-event* 0 *dsp-sem* 0 *csnd-mutex* 0 *csnd-block* 0)
+  (setq *irrst-block* 0 *irrst-event* 0 *csnd-mutex* 0 *csnd-block* 0)
   nil)
