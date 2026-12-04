@@ -37,6 +37,8 @@
     #:*png-unknown*
     ;; SHA-1, at compile time (sha1.lisp)
     #:sha1-bytes #:string-octets #:sha1-hex
+    ;; SHA-256, at run time (sha256.lisp)
+    #:sha256-init #:sha256-block
     ;; ELF64 (elf.lisp)
     #:elf-magic #:pt-load #:pt-tls #:et-exec #:em-ppc64 #:elf64-shdr-size #:elf64-ehdr #:elf64-phdr
     #:*elf-low* #:*elf-high* #:elf-check #:elf-phdr #:elf-load-segments
