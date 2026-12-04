@@ -1,0 +1,74 @@
+;;;; boardstub.lisp - STUB: the nds board's names the display needs, until branch nds has them (the lead removes it).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The agreed interface (ndsctr-brief): the board owns the SYS.NDS
+;;;; package, the VRAM spaces (src/sys/nds/vram.lisp), palette RAM, OAM
+;;;; and the IRQ. Each stub reads 0 (VRAM, palette, OAM through the test
+;;;; arrays below when a test fills them), counts its calls and says "not
+;;;; described yet" one time. Not part of the machine: at the merge the
+;;;; board's own definitions replace this file.
+
+(defpackage :sys.nds
+  (:use :cl :core)
+  (:export
+    #:+vram-bga+ #:+vram-obja+ #:+vram-bgb+ #:+vram-objb+ #:+vram-lcdc+ #:+vram-tex+ #:+vram-texpal+
+    #:+vram-bgexta+ #:+vram-objexta+ #:+vram-bgextb+ #:+vram-objextb+
+    #:nds-vram-read #:nds-vram-write #:nds-pal-read #:nds-oam-read #:nds-irq-raise
+    ;; the display (gpu.lisp)
+    #:nds-gpu-io-read #:nds-gpu-io-write #:nds-gpu-line #:nds-gpu-vblank #:nds-gx-fifo-wants-dma
+    #:nds-gpu-reset #:nds-gpu-show #:nds-frame-hash #:*nds-frame* #:*nds-gx* #:*nds-ea* #:*nds-eb*))
+
+(in-package :sys.nds)
+
+(defconstant +vram-bga+ 0)
+(defconstant +vram-obja+ 1)
+(defconstant +vram-bgb+ 2)
+(defconstant +vram-objb+ 3)
+(defconstant +vram-lcdc+ 4)
+(defconstant +vram-tex+ 5)
+(defconstant +vram-texpal+ 6)
+(defconstant +vram-bgexta+ 7)
+(defconstant +vram-objexta+ 8)
+(defconstant +vram-bgextb+ 9)
+(defconstant +vram-objextb+ 10)
+
+(declaim (type (simple-array (unsigned-byte 64) (5)) *stub-calls*))
+(defvar *stub-calls* (make-array 5 :element-type '(unsigned-byte 64) :initial-element 0))
+
+(defun stub-call (k)
+  (declare (type u8 k))
+  (when (= (aref *stub-calls* k) 0)
+    (host-write-string "boardstub: ")
+    (host-write-string (case k (0 "nds-vram-read") (1 "nds-vram-write") (2 "nds-pal-read") (3 "nds-oam-read")
+                         (t "nds-irq-raise")))
+    (host-write-string " is not described yet")
+    (host-newline))
+  (setf (aref *stub-calls* k) (wrap 64 (+ (aref *stub-calls* k) 1)))
+  nil)
+
+(declaim (notinline nds-vram-read nds-vram-write nds-pal-read nds-oam-read nds-irq-raise))
+
+(defun nds-vram-read (width space offset)
+  (declare (type u8 width space) (type u32 offset) (ignorable width space offset))
+  (stub-call 0)
+  0)
+
+(defun nds-vram-write (width space offset value)
+  (declare (type u8 width space) (type u32 offset value) (ignorable width space offset value))
+  (stub-call 1)
+  nil)
+
+(defun nds-pal-read (width offset)
+  (declare (type u8 width) (type u32 offset) (ignorable width offset))
+  (stub-call 2)
+  0)
+
+(defun nds-oam-read (width offset)
+  (declare (type u8 width) (type u32 offset) (ignorable width offset))
+  (stub-call 3)
+  0)
+
+(defun nds-irq-raise (bit)
+  (declare (type u8 bit) (ignorable bit))
+  (stub-call 4)
+  nil)

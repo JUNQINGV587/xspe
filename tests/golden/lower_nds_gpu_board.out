@@ -1,0 +1,11 @@
+DISPCNT read back (10108) 00010108
+POWCNT1 after reset (820F) 0000820F
+first frame: A's centre green (3E00) 00003E00
+second frame: the triangle red (3F) 0000003F
+  outside it, A's backdrop green (3E00) 00003E00
+  the lower screen, B's backdrop blue (3E0000) 003E0000
+A below: lower screen's triangle red (3F) 0000003F
+  the upper screen blue (3E0000) 003E0000
+GXFIFO IRQs over a frame, one a line and one at the vblank (264 = 108h) 00000108
+geometry FIFO DMA wanted with the FIFO empty (1) 00000001
+frame hash D0F5A514B953A6A5
