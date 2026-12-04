@@ -83,6 +83,28 @@
   (vr-steps cpu 1)
   (vr-want "eviction: the dirty line written back" (mem-read 32 #x2028) #xDD223344))
 
+;;; ---- a load into r0 makes its access ([N64SYSTEMTEST] cop0 "data cache: Write back
+;;; (Using LB 8kb+15 later)", rdram "SWL": the load's line evicts the dirty one)
+(let ((cpu (fresh)))
+  (mem-write 32 #x6000 #x11111111)
+  (setf (r 16) #xFFFFFFFF80006000 (r 4) #x1234)
+  (vr-program #x1000 (list (vr-enc 'sw :rt 4 :rs 16 :imm 0)
+                           (vr-enc 'lb :rt 0 :rs 16 :imm #x200F)))  ; 8 KiB + 15: the same index
+  (mips-reset cpu #xA0001000)
+  (vr-steps cpu 2)
+  (vr-want "lb into r0, 8 KiB later: the line written back" (mem-read 32 #x6000) #x1234)
+  ;; SWL into a line filled again after a load into r0 took its index
+  (mem-write 32 #x6000 #x01234567) (mem-write 32 #x6004 #x89ABCDEF)
+  (setf (r 5) #xFEDCBA9876543210 (r 17) #xFFFFFFFF80006001)
+  (vr-program #x1000 (list (vr-enc 'ld :rt 0 :rs 16 :imm #x2000)
+                           (vr-enc 'swl :rt 5 :rs 17 :imm 0)
+                           (vr-enc 'ld :rt 0 :rs 16 :imm #x2000)
+                           (vr-enc 'ld :rt 8 :rs 16 :imm 0)))
+  (mips-reset cpu #xA0001000)
+  (vr-steps cpu 4)
+  (vr-want "swl at offset 1, cached: the doubleword" (r 8) #x0176543289ABCDEF)
+  (vr-want "  memory after the eviction" (mem-read 32 #x6000) #x01765432))
+
 ;;; ---- the dirty bit and the tag operations ([AETHER64] test_data_cache_dirty_flag) ---
 (let ((cpu (fresh)))
   (mem-write 32 #x2000 #x11111111) (mem-write 32 #x2010 0)

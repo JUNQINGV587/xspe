@@ -594,6 +594,17 @@ they belong to.
   entries of each agree; its inverse square root index is
   `index | ((lshift & 1) << 8)`, [AETHER64]'s `(index & 0x1FE) | (shift &
   1)`, the same entries in another order).
+- **[N64SYSTEMTEST]** n64-systemtest (lemmy-64, MIT licence), the fork
+  https://github.com/hacktarux/nemu64-test, commit
+  `f9246a8b27659fd9d920f94ccce9b7fa216564c5` (2026-11-16); local copy
+  `/tank/n64/tests/sources/nemu64-test` on the build machine. Its ROM
+  (`/tank/n64/tests/n64-systemtest.z64`, local only) runs its tests on
+  the console and prints each failure; its sources give the behaviour
+  each test expects, measured on hardware: the COP0 and COP2 decoding
+  (src/tests/exception_instructions/reserved.rs, cop_unusable), the
+  partial-word stores (rdram), the narrow stores to the RCP's memories
+  and registers (pif_memory, sp_memory, cart_memory/write.rs,
+  mi/repeat.rs), the caches (cop0). Read for facts; no code taken.
 - **[VR4300UM]** NEC, *VR4300, VR4305, VR4310 64-Bit Microprocessor
   User's Manual*, document U10504EJ7V0UM00 (7th edition). The pipeline,
   COP0, the TLB, exceptions, the FPU and its unimplemented operations,

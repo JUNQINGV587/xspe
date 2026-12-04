@@ -13,6 +13,9 @@ sb then lw through the line                      FFFFFFFFDD223344
 ld through the line                              DD22334466778899
   memory unchanged                               11223344
 eviction: the dirty line written back            DD223344
+lb into r0, 8 KiB later: the line written back   1234
+swl at offset 1, cached: the doubleword          176543289ABCDEF
+  memory after the eviction                      1765432
 index wb inv of a clean line: memory kept        22222222
 invalidated dirty line: not written              0
 store tag, hit write back: written               22222222

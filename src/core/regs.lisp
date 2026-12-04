@@ -15,7 +15,8 @@
 ;;;;
 ;;;; which expand, for the ISA in scope (isa.lisp, WITH-ISA), into the
 ;;;; state's accessors: (reg gpr n) is (aref (rv64-x cpu) n), and set-reg of
-;;;; a file with a hard-wired zero register (:zero) drops a write to it. The
+;;;; a file with a hard-wired zero register (:zero) drops a write to it (the
+;;;; value is still computed: a load into it still makes its access). The
 ;;;; table (FIND-REGS) is what isel, the verifier and a recompiler's register
 ;;;; map read. A file's width may be a model form ((model-value :xlen)),
 ;;;; resolved for the model in scope.
@@ -106,7 +107,9 @@
     `(let ((,g ,n)) (if (= ,g 0) 0 (reg ,file ,g)))))
 
 ;; (set-reg file n v) / (set-reg file v): write a value of the file's width;
-;; a write to a :zero register is dropped
+;; a write to a :zero register is dropped; its value is computed all the
+;; same, before the test, so what computing it does (a load's access of
+;; memory or of a device) happens for the zero register too
 (defmacro set-reg (file n-or-v &optional (v nil v-p) &environment env)
   (let ((f (env-file env file `(set-reg ,file))))
     (cond ((not (rf-count f))
@@ -114,11 +117,11 @@
            `(progn (setf (,(rf-slot f) cpu) ,n-or-v) nil))
           ((not v-p) (error "(set-reg ~S n v) needs a register number and a value" file))
           ((rf-zero f)
-           (if (atom n-or-v)
-               `(unless (= ,n-or-v ,(rf-zero f)) (setf (aref (,(rf-slot f) cpu) ,n-or-v) ,v))
-               (let ((g (gensym "N")))
-                 `(let ((,g ,n-or-v))
-                    (unless (= ,g ,(rf-zero f)) (setf (aref (,(rf-slot f) cpu) ,g) ,v))))))
+           (let* ((g (if (atom n-or-v) n-or-v (gensym "N")))
+                  (x (if (atom v) v (gensym "V")))
+                  (binds (append (unless (atom n-or-v) `((,g ,n-or-v))) (unless (atom v) `((,x ,v)))))
+                  (w `(unless (= ,g ,(rf-zero f)) (setf (aref (,(rf-slot f) cpu) ,g) ,x))))
+             (if binds `(let ,binds ,w) w)))
           (t `(progn (setf (aref (,(rf-slot f) cpu) ,n-or-v) ,v) nil)))))
 
 ;; (set-reg-ext file n w v how) / (set-reg-ext file w v how): a W-bit result
