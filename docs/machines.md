@@ -19,6 +19,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo Switch | `nx` | `src/sys/nx` |
 | Nintendo 64 | `n64` | `src/sys/n64` |
 | Nintendo DS | `nds` | `src/sys/nds` |
+| Nintendo 3DS | `ctr` | `src/sys/ctr` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
 
 ## Skeletons
@@ -27,7 +28,6 @@ checks that it does). Replace both when the machine's first area is written.
 |---|---|---|---|
 | Panasonic 3DO Interactive Multiplayer | `threedo` | ARM | the ISA is in xspe, this CPU's model is not |
 | Zeebo | `zeebo` | ARM | the ISA is in xspe, this CPU's model is not |
-| Nintendo 3DS | `ctr` | ARM | the ISA is in xspe, this CPU's model is not |
 | Nintendo Game Boy Advance | `gba` | ARM | the ISA is in xspe, this CPU's model is not |
 | Nokia N-Gage | `ngage` | ARM | the ISA is in xspe, this CPU's model is not |
 | Generic Android arm64 phone | `android` | ARM | the CPU is in xspe |

@@ -1,50 +1,86 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/ctr: Nintendo 3DS (a skeleton)
+# src/sys/ctr: Nintendo 3DS
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=ctr` stops at configure time (`machine.cmake`) and names what is missing.
+`XSPE_MACHINE=ctr`. It runs a 3DS application on the ARM11 with Horizon's kernel and its
+services as HLE. Its references are ScarletNX's `src/3ds` and its `docs/platforms/3ds`
+(`[SCARLETNX]`, docs/refs.md) and 3DBrew's pages (`[3DBREW]`). Facts from them are marked
+*(unverified)* where they are not checked against the console.
 
-The facts below are from general knowledge and are not checked against a source yet; each
-becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
-"To check" marks the ones most in doubt.
+```
+cmake -S . -B build-ctr -G Ninja -DXSPE_MACHINE=ctr
+cmake --build build-ctr
+build-ctr/kit --headless --deterministic --frames 300 Game.cia
+```
 
-CPU status: the ISA is in xspe, this CPU's model is not.
+`IMAGE` is a CIA (`.cia`), an NCSD (`.3ds`, `.cci`), an NCCH (`.cxi`) or a 3DSX (`.3dsx`).
+It must not be encrypted. The loader refuses an encrypted NCCH or CIA content by name, because
+its keys are not described yet.
 
 ## The hardware
 
-- CPUs: ARM11 MPCore (ARMv6K), 2 cores at 268 MHz (New 3DS: 4 at 804 MHz); ARM946E-S (ARMv5TE) for security; ARM7TDMI for DS and GBA software
-- Memory: 128 MiB FCRAM (New 3DS: 256), 6 MiB VRAM
-- GPU: DMP PICA200
-- OS: Horizon (the 3DS's; not the Switch's `src/sys/horizon`, though related)
+- CPUs: the ARM11 MPCore (ARMv6K) runs the application: 2 cores at 268 MHz (the New 3DS has 4
+  at 804 MHz). The ARM946E-S does security and the ARM7TDMI runs DS and GBA software. Neither
+  is emulated: the services that would talk to them are HLE.
+- Memory: 128 MiB of FCRAM (the New 3DS has 256) and 6 MiB of VRAM.
+- GPU: the DMP PICA200. It is the `pica` branch's guest. Until that branch merges,
+  `gpustub.lisp` stands in for its functions.
 
-## What xspe has for it
+## Layout
 
-- `src/isa/a32` (ARMv7-A `a9`, `a57`)
+| Area | Mode | What |
+|---|---|---|
+| `src/sys/ctr` | always | memory map (`params.lisp`); page states and FCRAM's pages, `ctr-paddr->vaddr` (`mem.lisp`); loader (`loader/`: BLZ, NCCH and ExeFS, CIA, NCSD, 3DSX, SMDH, the RomFS's place, the process's start); CPU run loop and the SVC (`cpu.lisp`); GPU stand-ins (`gpustub.lisp`); entry (`main.lisp`) |
+| `src/sys/ctr/kernel` | hle | Horizon's kernel: SVCs, threads, synchronization objects, handles, memory, and the CTR IPC with the services (`ipc/`, `service/`) |
 
-## What is missing, in order
+`XSPE_MODE=lle` (`XSPE_MACHINE_HLE_AREAS`) leaves the kernel out. The machine then loads the
+program and runs it raw, up to its first SVC, where it stops with "no kernel".
 
-1. An ARMv6K model of `src/isa/a32` (ARM11 MPCore: ARMv6 media instructions, LDREX/STREX of every size, VFPv2)
-2. An HLE of the 3DS's Horizon: its SVCs and its services over IPC (fs, gsp, hid, apt, ...); the loader of NCCH/ExeFS/CXI
-3. PICA200 as a guest GPU: its command lists and its vertex shader ISA (a new ISA area)
-4. LLE of the ARM9 and its crypto only if HLE is not enough
+## The CPU
 
-## Quirks to keep in mind
+The model is `XSPE_A32_MODEL`, which defaults to `a9` for now. The ARM11's ARMv6K model
+(`arm11`) is the armold branch's. When it lands, the default becomes `arm11`.
 
-- Game images are encrypted: AES keys are needed (local only)
-- The services' IPC command headers say how many normal and translate parameters follow
+An SVC stops the state with its pc at the instruction. The run loop reads its immediate, moves
+the pc past it and calls the kernel's `ctr-svc`. The thread's TLS slot is at
+`#x1FF82000 + #x200 * slot`, and TPIDRURO points at it.
+
+The guest's time is one tick per instruction at 268111856 Hz. It jumps ahead when no thread
+is ready. A frame is a vblank, 1/60 s of that clock.
+
+## Memory
+
+The application's virtual space is the core's flat 4 GiB, as `params.lisp` lays it out.
+The flat space has no aliases, but the console maps every FCRAM page twice: at its mapping and
+in the linear heap. The machine keeps the linear heap's pages at the bottom of the
+application's region and other mappings' pages at its top. A physical address of the latter
+leads to the virtual address it is mapped at (`ctr-paddr->vaddr`).
+
+What needs a true alias is refused by name: `ControlMemory` MAP and UNMAP, and a memory block
+mapped at a second address.
+
+## IPC and the services
+
+The CTR IPC is a command of 64 words at TLS + `#x80` (ScarletNX's `docs/platforms/3ds/ipc.md`).
+ScarletNX's CTR `.swipc` files are copied as they are into `service/`, and
+`tools/swipcgen --ctr` generates `ipc/gen/ifaces.lisp` from them. The target `ctr_ipc_gen`
+makes it again. The commands that the `.swipc` files do not list are written in Lisp in each
+service's file, as ScarletNX writes them in C.
+
+Services: `srv:`, `APT:U`/`APT:A`/`APT:S`, `fs:USER` (with the RomFS, SDMC and save data on the
+host below `KIT_FS_ROOT`), `hid:USER`/`hid:SPVR`, `ir:rst`, `gsp::Gpu`, `cfg:u`/`cfg:s`/`cfg:i`,
+`ptm:u`/`ptm:sysm`, `ndm:u`, `ac:u`, `csnd:SND`, and `dsp::DSP`. The DSP is a named gap: its
+firmware is not loaded and nothing plays. A service name that the kit does not have gets a
+stand-in session. That session answers each command with success, and says so once per name.
+
+## Gaps
+
+- The PICA200 (the `pica` branch): until it lands, nothing is drawn.
+- The DSP's audio, cameras, networking, NFC and the applets.
+- Encrypted content: its keys and their derivation.
+- Page aliasing (see Memory).
+- A second core: application threads asking for core 1 run on core 0.
 
 ## Inputs
 
-- AES keys and game images (local only, never in git)
-- No game, ROM, BIOS, firmware or key goes into git; tests take them through `xspe_test_input`
-  (`tests/input.cmake`) or are left out (`docs/tests.md`).
-
-## Where to start
-
-- `docs/design.md`, "Guests, hosts and machines": what a machine area holds and how a build selects it
-- `src/sys/ps5`: a stub machine on an existing guest (machine.cmake, package.lisp, main.lisp, README.md)
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/tests.md`: tests take their inputs through `xspe_test_input`, or are left out
-- `CLAUDE.md`: describe, don't hack; refuse what is not described, by name; cite sources in `docs/refs.md`
-- `docs/machines.md`: every machine and its state
+Applications and keys come from local paths given on the command line. No game, ROM, firmware
+or key goes into git. A golden file holds only hashes and counts (`docs/tests.md`).
