@@ -127,7 +127,11 @@
 ;; the frame of a bus or address error (CODE 2 or 3 with the access bits)
 (defm68kfn fault-frame ((code (unsigned-byte 16)) (oldsr (unsigned-byte 16)) (vec (unsigned-byte 8)))
   (let ((pc (m68k-pc cpu)) (fa (m68k-faddr cpu)) (fc (fault-fc code oldsr))
-        (rw (if (fault-write-p code) 0 1)))
+        (rw (if (fault-write-p code) 0 1))
+        ;; an MMU fault's status bits (mmu.lisp), 0 for a bus error
+        (mmu (m68k-fssw cpu)))
+    (declare (ignorable mmu))
+    (setf (m68k-fssw cpu) 0)
     (prop-case :frames
       ((:m68000 :scc68070)
        (with-frame (sp 14)
@@ -154,23 +158,24 @@
              (fw32 sp 16 fa))))
       (:m68040
        ;; an address error (an odd PC): format 2; an access error: format 7,
-       ;; SSW RW 8, TM 2-0 (the FC)
+       ;; SSW ATC 10 (an MMU fault), RW 8, TM 2-0 (the FC)
        (if (= vec 3)
            (with-frame (sp 12) (frame-head sp oldsr pc 2 vec) (fw32 sp 8 fa))
            (with-frame (sp 60)
              (frame-head sp oldsr pc 7 vec)
              (fw32 sp 8 fa)
-             (fw16 sp 12 (logior (ash rw 8) fc))
+             (fw16 sp 12 (logior mmu (ash rw 8) fc))
              (fw32 sp 20 fa))))
       (:m68060
        ;; access error: format 4, 8 the address, 12 the FSLW (RW 24-23: 01
-       ;; write 10 read, TM 18-16) *(unverified)*
+       ;; write 10 read, TM 18-16) *(unverified)*; an MMU fault's IO PF SP WP
+       ;; (15 9 8 7, [LINUX-M68K-TRAPS] MMU060_*)
        (if (= vec 3)
            (with-frame (sp 12) (frame-head sp oldsr pc 2 vec) (fw32 sp 8 fa))
            (with-frame (sp 16)
              (frame-head sp oldsr pc 4 vec)
              (fw32 sp 8 fa)
-             (fw32 sp 12 (logior (ash (if (= rw 1) 2 1) 23) (ash fc 16))))))
+             (fw32 sp 12 (logior mmu (ash (if (= rw 1) 2 1) 23) (ash fc 16))))))
       (t
        ;; CPU32: format C, 8 the address, 16 the instruction's PC, 22 SSW (RW 6, FC 2-0)
        (with-frame (sp 24)

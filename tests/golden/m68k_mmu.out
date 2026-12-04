@@ -1,0 +1,49 @@
+m68040   read: d0                             CAFEBABE
+m68040   read: root U                         0001020B
+m68040   read: pointer U                      0001040B
+m68040   read: page U                         00050009
+m68040   write: memory                        12345678
+m68040   write: page U M                      00050019
+m68040   8K: d0                               0BADF00D
+m68040   dtt: d0                              600DCAFE
+m68040   off: d0                              600DCAFE
+m68040   invalid: vector 2                    00002008
+m68040   invalid: fault address               80401000
+m68040   invalid: SSW                         00000505
+m68040   write protect: vector 2              00002008
+m68040   write protect: fault address         80402000
+m68040   write protect: SSW                   00000405
+m68040   supervisor: vector 2                 00002008
+m68040   supervisor: fault address            80403000
+m68040   supervisor: SSW                      00000501
+m68040   pflusha user: vector 8               00002020
+m68040   pflusha                              00001002
+m68060   read: d0                             CAFEBABE
+m68060   read: root U                         0001020B
+m68060   read: pointer U                      0001040B
+m68060   read: page U                         00050009
+m68060   write: memory                        12345678
+m68060   write: page U M                      00050019
+m68060   8K: d0                               0BADF00D
+m68060   dtt: d0                              600DCAFE
+m68060   off: d0                              600DCAFE
+m68060   invalid: vector 2                    00002008
+m68060   invalid: fault address               80401000
+m68060   invalid: FSLW                        01050200
+m68060   write protect: vector 2              00002008
+m68060   write protect: fault address         80402000
+m68060   write protect: FSLW                  00850080
+m68060   supervisor: vector 2                 00002008
+m68060   supervisor: fault address            80403000
+m68060   supervisor: FSLW                     01010100
+m68060   pflusha user: vector 8               00002020
+m68060   pflusha                              00001002
+m68040   ptestr: mmusr                        00051005
+m68040   ptestr invalid: mmusr                00000000
+m68040   ptestr tt: mmusr T R                 80401003
+m68060   plpar: a0                            00050010
+m68060   plpar invalid: vector 2              00002008
+m68060   plpar invalid: fault address         80401000
+m68060   plpar invalid: FSLW                  01050200
+47 checks, 0 wrong
+[exit 0]

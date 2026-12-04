@@ -671,6 +671,11 @@ they belong to.
   1993-1996 Motorola Inc., in the same Linux tree, `arch/m68k/ifpsp060`
   (`fpsp.sa`, `isp.sa`, `fplsp.doc`): the 68060's unimplemented
   floating-point and integer instructions and their exception frames.
+- **[LINUX-M68K-TRAPS]** Linux 7.3.0-rc5, `arch/m68k/include/asm/traps.h`
+  and `arch/m68k/kernel/traps.c` (the tree of [FPSP040]): the 68040's
+  SSW bits (ATC_040 $400, RW_040 $100, TM_040 7) and the 68060's FSLW
+  bits (MMU060_PF $200, _SP $100, _WP $80, _IO $8000, RW 24-23) that the
+  kernel's access error handlers read. src/isa/m68k/mmu.lisp's faults.
 - **[LINUX-M68K-SIGNAL]** Linux 7.3.0-rc5, `arch/m68k/kernel/signal.c`
   (the tree of [FPSP040]): the FSAVE frames Linux accepts, by FPU: 68881
   version $1F, idle $18 and busy $B4 bytes; 68882 idle $38 and busy $D4;

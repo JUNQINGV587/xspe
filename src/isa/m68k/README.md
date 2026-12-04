@@ -56,7 +56,10 @@ described yet. Then `m68k-refused` names it (`+refused-...+`, state.lisp).
   enabled FP exception (`+refused-fp-trap+`); on the 68040 and 68060 an
   unsupported data type and an overflow or underflow
   (`+refused-fp-unsupp+`); FRESTORE of a busy frame (`+refused-fp-busy+`).
-- The MMU's (translation enabled, PMOVE, PTEST, PFLUSH, PLOAD).
+- The 68851's and 68030's MMU (translation enabled, PMOVE, PTEST, PFLUSH,
+  PLOAD). The 68040's and 68060's MMU is described (mmu.lisp) without its
+  address translation cache, and an access that crosses a page is
+  translated by its first address.
 - Trace on change of flow (T0), and a fault while a frame is pushed (except
   the double bus fault, which halts).
 
@@ -95,4 +98,5 @@ for each model), `m68k_enc` (decoder and encoders against GNU as),
 `m68k_prog` and `lower_m68k` (a program run by every model, evaluated and
 lowered to C), `m68k_fpu` (the FPU per model: results, FPSR, the
 conditionals, FSAVE frames, the 68040/060 traps), `m68k_fpuprog` and
-`lower_m68k_fpu` (an FPU program, evaluated and lowered), `m68k_regen`. `tests/isel`: `isel_m68k` (the host role).
+`lower_m68k_fpu` (an FPU program, evaluated and lowered), `m68k_mmu` (the
+68040's and 68060's MMU), `m68k_regen`. `tests/isel`: `isel_m68k` (the host role).

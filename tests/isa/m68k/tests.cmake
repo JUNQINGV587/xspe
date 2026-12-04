@@ -6,6 +6,8 @@ set(m68k_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(m68k_sem ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/sem.lisp)
 # the FPU: results, FPSR, conditionals, FSAVE frames, the 68040/060 traps
 xspe_eval_test(m68k_fpu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/fpu.lisp)
+# the 68040's and 68060's MMU: transparent translation, the table search, faults
+xspe_eval_test(m68k_mmu ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/mmu.lisp)
 # a program assembled by m68k-assemble, run by every model: evaluated and lowered to C
 xspe_eval_test(m68k_prog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp ${m68k_t}/main.lisp)
 xspe_lower_test(m68k ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp)
