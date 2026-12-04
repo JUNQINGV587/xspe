@@ -3,7 +3,8 @@
 # CPU accesses go through its memory map, src/isa/mips/bus.lisp): the
 # hardware on hand-made cases (n64_dev; in an lle build n64_dev_lle, whose
 # LLE-only cases differ), and the machine as a program, evaluated and
-# lowered (n64_low, lower_n64_low).
+# lowered (n64_low, lower_n64_low); the run's stop at a refusal of the
+# CPU's description (n64_refuse).
 if(XSPE_MACHINE STREQUAL "n64")
     set(n64_t ${CMAKE_CURRENT_LIST_DIR})
     set(n64_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP} ${XSPE_N64})
@@ -14,6 +15,7 @@ if(XSPE_MACHINE STREQUAL "n64")
     endif()
     xspe_eval_test(n64_low ${n64_lisp} ${n64_t}/low.lisp ${n64_t}/run.lisp)
     xspe_lower_test(n64_low ${n64_lisp} ${n64_t}/low.lisp)
+    xspe_eval_test(n64_refuse ${n64_lisp} ${n64_t}/refuse.lisp)
 endif()
 
 # a cartridge the user has (never in git): the binary boots it and runs

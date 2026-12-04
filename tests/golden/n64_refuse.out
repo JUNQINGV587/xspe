@@ -1,0 +1,3 @@
+vr4300: a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused (the pc is 32 bits)
+stop 3 insns 1 exc 18 why 0 pc A0001000
+[exit 0]

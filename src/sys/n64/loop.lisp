@@ -8,7 +8,8 @@
 ;;;; A step: an interrupt the CPU can take is taken (vr4300-interrupt-p,
 ;;;; vr4300-take-interrupt: the MI's line is Cause.IP2, mi.lisp; Count's
 ;;;; match IP7), else one instruction runs (vr4300-step; an exception it
-;;;; leaves in mips-exc is taken, vr4300-take-exception); then *CPI*
+;;;; leaves in mips-exc is taken, vr4300-take-exception, and one that the
+;;;; description refuses, +exc-unsupported+, stops the run); then *CPI*
 ;;;; PClocks pass: Count advances (vr4300-count), the RSP runs as many
 ;;;; (sp.lisp), and the
 ;;;; events due run (RUN-EVENTS), each with *NOW* at its own deadline, in
@@ -83,7 +84,10 @@
           (vr4300-take-interrupt cpu)
           (progn
             (vr4300-step cpu)
-            (when (/= (mips-exc cpu) 0) (vr4300-take-exception cpu))))
+            (when (/= (mips-exc cpu) 0)
+              (vr4300-take-exception cpu)
+              ;; a thing the CPU's description refuses (said, src/isa/mips/README.md): a fault
+              (when (= (mips-exc cpu) +exc-unsupported+) (setq *n64-stop* 3)))))
       (vr4300-count cpu cpi)
       (rsp-advance cpi)
       (setq *now* (+ *now* cpi) *insns* (+ *insns* 1))
