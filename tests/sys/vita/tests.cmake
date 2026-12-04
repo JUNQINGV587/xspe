@@ -64,7 +64,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         --frame-hashes ${vt_out}/app/TEST00003)
     set_tests_properties(vita_gxm_no_push PROPERTIES FIXTURES_REQUIRED vita_fix RUN_SERIAL TRUE
         ENVIRONMENT "KIT_VK_OFF=VK_KHR_push_descriptor" SKIP_REGULAR_EXPRESSION "run: no presenter"
-        PASS_REGULAR_EXPRESSION "VK_KHR_push_descriptor off \\(KIT_VK_OFF\\).*frame 2 shown 1 hash CBA23C303AFD73C5\\nframe 3 shown 2 hash 5DAB4A8023561CC5\\nframe 4 shown 3 hash 14DD7CA721AE67C5\\nframe 5 shown 4 hash 113A8FC35AD72AC5\\n.*the program exited \\(0000006D\\)")
+        PASS_REGULAR_EXPRESSION "VK_KHR_push_descriptor off \\(KIT_VK_OFF\\).*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n.*the program exited \\(0000006D\\)")
     # vita_gxm_split: the same with the upload buffer in eight allocations (KIT_VK_UPLOAD_CHUNK=32,
     # tools/ctil/resolute/vulkan/present.c's make_upload): the same frames
     add_test(NAME vita_gxm_split COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --deterministic --insns 50M
