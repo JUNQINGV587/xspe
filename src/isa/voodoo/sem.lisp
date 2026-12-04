@@ -206,13 +206,16 @@
   (vd-store "stipple")
   (setf (gs stipple pattern) v))
 
-;; the clip rectangle ([SST1] 5.21): left 25:16 inclusive, right 9:0 exclusive; low Y and high Y
+;; the clip rectangle ([SST1] 5.21): left 25:16 inclusive, right 9:0 exclusive; low Y and high
+;; Y. The Voodoo2's edges are 12 bits ([V2SPEC]: 27:16 and 11:0)
 (defvd clipLeftRight
   (vd-store "clipLeftRight")
-  (setf (gs scissor 0 x) (ldb (byte 10 16) v) (gs scissor 0 width) (max 0 (- (ldb (byte 10 0) v) (ldb (byte 10 16) v)))))
+  (setf (gs scissor 0 x) (ldb (byte +vd-clip-bits+ 16) v)
+        (gs scissor 0 width) (max 0 (- (ldb (byte +vd-clip-bits+ 0) v) (ldb (byte +vd-clip-bits+ 16) v)))))
 (defvd clipLowYHighY
   (vd-store "clipLowYHighY")
-  (setf (gs scissor 0 y) (ldb (byte 10 16) v) (gs scissor 0 height) (max 0 (- (ldb (byte 10 0) v) (ldb (byte 10 16) v)))))
+  (setf (gs scissor 0 y) (ldb (byte +vd-clip-bits+ 16) v)
+        (gs scissor 0 height) (max 0 (- (ldb (byte +vd-clip-bits+ 0) v) (ldb (byte +vd-clip-bits+ 16) v)))))
 
 ;;; fbzColorPath: the colour and alpha combine units as the last stage ([SST1] 5.16)
 (defmacro vd-source (sel kind)

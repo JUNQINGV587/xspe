@@ -34,6 +34,8 @@
 (defconstant +vd-fb-words+ (ash (with-model (voodoo) (model-value :fb-bytes)) -1))
 (defconstant +vd-tex-bytes+ (with-model (voodoo) (model-value :tex-bytes)))
 (defconstant +vd-tmus+ (with-model (voodoo) (model-value :tmus)))
+;; the clip registers' edge width ([SST1] 5.21: 10 bits; [V2SPEC]: 12)
+(defconstant +vd-clip-bits+ (with-model (voodoo) (model-value :clip-bits)))
 
 ;; what the reference refuses or approximates, by kind: VD-REFUSE counts them
 (defconstant +vd-refuse-kinds+ 12)

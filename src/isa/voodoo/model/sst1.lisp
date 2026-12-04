@@ -4,6 +4,7 @@
 ;;;; [SST1] Revision 1.61. What this board is, of what the specification allows:
 ;;;;   :tmus 1            one TREX (section 3.1: one to three; the common boards had one)
 ;;;;   :clock-mhz 50      the graphics clock of the performance figures (section 2)
+;;;;   :clip-bits 10      the clip registers' edges, 9:0 and 25:16 (5.21)
 ;;;;   :fb-bytes          4 MiB of frame buffer memory, the maximum (3.3, "Memory Architecture")
 ;;;;   :tex-bytes         4 MiB of texture memory for the TREX (3.3: 1 to 8 MiB)
 ;;;;   :max-width 960     fbiInit1 bits 7:4 hold the tiles across divided by 2, 15 at most, a tile
@@ -23,6 +24,7 @@
   :features (:fastfill-2x)
   :tmus 1
   :clock-mhz 50
+  :clip-bits 10
   :fb-bytes #x400000
   :tex-bytes #x400000
   :max-width 960

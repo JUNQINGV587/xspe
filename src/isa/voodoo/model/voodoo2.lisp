@@ -4,6 +4,7 @@
 ;;;; [V2SPEC] Revision 1.16. What this board is:
 ;;;;   :tmus 2            two texture units (section 1: "two texture mapping units")
 ;;;;   :clock-mhz 75      the graphics clock of the performance figures (section 2)
+;;;;   :clip-bits 12      the clip registers' edges, 11:0 and 27:16
 ;;;;   :fb-bytes          4 MiB of frame buffer memory (section 1: up to 4 MiB)
 ;;;;   :tex-bytes         4 MiB of texture memory for each TMU
 ;;;;   :max-width 2016    the tiles across are a 6-bit number {fbiInit1[24], fbiInit1[7:4],
@@ -24,6 +25,7 @@
   :features (:fastfill-2x :setup :clamp :tmu-rgb-factor :fog-dither)
   :tmus 2
   :clock-mhz 75
+  :clip-bits 12
   :fb-bytes #x400000
   :tex-bytes #x400000
   :max-width 2016
