@@ -931,3 +931,16 @@
 (defrewrite not-equal (a b)
   (b2i (not (= a b)))
   (b2i (/= a b)))
+
+;; unordered: a comparison is unordered when an operand is a NaN, and a value
+;; is unequal to itself exactly when it is a NaN (IEEE 754-2019, 5.11): so
+;; "x or y is a NaN" is "x /= x or y /= y", and "x or 0 is a NaN" is "x /= x".
+;; A host with ordered equality and a logical or covers FUNORD so (the
+;; PICA's multiply, src/isa/pica/float.lisp's PICA-MUL-LANE)
+(defrewrite unordered-is-self-unequal (x y)
+  (funord :f32 x y)
+  (logior (- 1 (feq :f32 x x)) (- 1 (feq :f32 y y))))
+
+(defrewrite unordered-zero-is-self-unequal (x)
+  (funord :f32 x 0)
+  (- 1 (feq :f32 x x)))

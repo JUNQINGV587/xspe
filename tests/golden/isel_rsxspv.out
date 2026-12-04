@@ -52,6 +52,6 @@ rsx-fp divsq [52013] (%1 (GLSL "FAbs") (:|fp-src| 0)) (%2 "OpFOrdLessThan" 0 %1)
 rsx-vpv: 24 operations, 17 covered by SPIR-V operations; by hand: vnop vdp3 vdph vdp4 vdst varl vtxl
 rsx-vps: 21 operations, 8 covered by SPIR-V operations; by hand: snop sexp slog slit sbra sbri scal scli sret sbrb sclb spsh spop
 rsx-fp: 67 operations, 26 covered by SPIR-V operations; by hand: nop dp3 dp4 dst kil pk4 up4 ddx ddy tex txp txd lit pk2 up2 pkb upb pk16 up16 bem pkg upg dp2a txl txb texbem txpbem bemlum refl timeswtex dp2 nrm lif fenct fencb brk cal ife loop rep ret
-tiles: 21, their normal forms agree with the SPIR-V semantics
+tiles: 24, their normal forms agree with the SPIR-V semantics
 coverings: 51, verified on 80 samples each: 51
 [exit 0]

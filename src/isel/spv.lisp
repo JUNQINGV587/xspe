@@ -124,7 +124,7 @@
   (defvar *spv-float-tiles* nil "((fenv . tiles) ...)")
 
   (defun spv-float-tiles (fenv)
-    "float operations on vec4, ordered comparisons to bvec4, the select,
+    "float operations on vec4, ordered comparisons to bvec4, the select, the logical operations on bvec4,
      under the float environment FENV"
     (or (cdr (assoc fenv *spv-float-tiles* :test #'equal))
         (let ((tiles (remove nil
@@ -137,7 +137,11 @@
                               (mapcar (lambda (op) (spv-tile op :bool '(:f32 :f32) :fenv fenv))
                                       '("OpFOrdEqual" "OpFOrdNotEqual" "OpFUnordNotEqual" "OpFOrdLessThan"
                                         "OpFOrdGreaterThan" "OpFOrdLessThanEqual" "OpFOrdGreaterThanEqual"))
-                              (list (spv-tile "OpSelect" :f32 '(:bool :f32 :f32) :fenv fenv))))))
+                              (list (spv-tile "OpSelect" :f32 '(:bool :f32 :f32) :fenv fenv)
+                                    ;; the logical operations on the comparisons' bvec4s
+                                    (spv-tile "OpLogicalNot" :bool '(:bool) :ops nil)
+                                    (spv-tile "OpLogicalAnd" :bool '(:bool :bool) :ops nil)
+                                    (spv-tile "OpLogicalOr" :bool '(:bool :bool) :ops nil))))))
           (push (cons fenv tiles) *spv-float-tiles*)
           tiles)))
 

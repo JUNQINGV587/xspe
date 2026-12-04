@@ -18,8 +18,12 @@
 ;;;; The pair's policy is ussespv's (docs/shade.md): Vulkan's precision is
 ;;;; accepted for division and the transcendental functions; an undefined
 ;;;; host result never matches, so MIN and MAX (a compare and a select) and
-;;;; the PICA's multiply (0 * inf = +0, a DEFLANE no single tile is) are
-;;;; covered as their bodies say or not at all.
+;;;; the PICA's multiply (0 * inf = +0) are covered as their bodies say or
+;;;; not at all. The multiply is a DEFLANE (PICA-MUL-LANE), inlined into the
+;;;; lane map; its NaN tests (FUNORD) are covered through two declared
+;;;; rewrites (tile.lisp: a value is unordered with itself exactly when it is
+;;;; a NaN) by OpFUnordNotEqual and OpLogicalOr, so MUL, MAD and MADI are
+;;;; OpFMul, three self-compares, an or and two selects (and OpFAdd).
 ;;;;
 ;;;; What no tile covers (the dot products, MOVA, CMP, the flow control, the
 ;;;; emitter) is the run-time translator's, which is not written yet:
@@ -43,6 +47,15 @@
           ((eq (car form) 'fmap) (picaspv-fmap (macroexpand-1 form)))
           (t (mapcar #'picaspv-fmap form))))
 
+  (defun picaspv-inline-lanes (x)
+    "X with the lane functions (DEFLANE) it calls inlined: the PICA's multiply (PICA-MUL-LANE) is one"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((assoc (car x) *shade-lanes*)
+           (destructuring-bind (params body) (rest (assoc (car x) *shade-lanes*))
+             (picaspv-inline-lanes (sublis (mapcar #'cons params (mapcar #'picaspv-inline-lanes (rest x))) body))))
+          (t (mapcar #'picaspv-inline-lanes x))))
+
   (defun picaspv-leaf-p (x)
     (and (consp x) (member (symbol-name (car x)) '("PICA-SRC" "PICA-SRCX") :test #'string=)))
 
@@ -61,7 +74,7 @@
     "-> lane params, the lane body, the source forms, or nil (LANE-MAP of its write's value)"
     (let ((w (picaspv-write (insn-body insn))))
       (when (and w (picaspv-kind insn))
-        (lane-map (canon (picaspv-fmap (third w))) (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
+        (lane-map (canon (picaspv-inline-lanes (canon (picaspv-fmap (third w))))) (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
                   :operand-p #'picaspv-leaf-p))))
 
   (defun picaspv-ssa (plan)

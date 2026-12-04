@@ -44,12 +44,15 @@
             (dolist (step ssa)
               (destructuring-bind (var op &rest args) step
                 (let* ((cmp (and (stringp op) (or (search "Equal" op) (search "Less" op) (search "Greater" op))))
+                       (logical (and (stringp op) (eql 0 (search "OpLogical" op))))
                        (sel (equal op "OpSelect"))
-                       (fn (eval `(function ,(isa.spirv:spv-sem-lambda
-                                              op (if cmp 'isa.spirv::bool ty)
-                                              :ops (cond (cmp (list ty ty)) (sel (list 'isa.spirv::bool ty ty))
-                                                         (t (make-list (length args) :initial-element ty)))
-                                              :fenv *picaspv-fenv*)))))
+                       (fn (eval `(function ,(if logical
+                                                 (isa.spirv:spv-sem-lambda op 'isa.spirv::bool)
+                                                 (isa.spirv:spv-sem-lambda
+                                                  op (if cmp 'isa.spirv::bool ty)
+                                                  :ops (cond (cmp (list ty ty)) (sel (list 'isa.spirv::bool ty ty))
+                                                             (t (make-list (length args) :initial-element ty)))
+                                                  :fenv *picaspv-fenv*))))))
                   (push (cons var (apply fn (mapcar #'arg args))) env))))
             (cdr (first env)))))))
 
