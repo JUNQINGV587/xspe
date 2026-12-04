@@ -26,7 +26,8 @@ include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 if(XSPE_MACHINE STREQUAL "n64")
     xspe_test_input(XSPE_TEST_N64_ROM FILEPATH "an N64 ROM image for the game run gamerun_n64_rom" gamerun_n64_rom)
 endif()
-if(XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_N64_ROM_GIVEN)
+if(XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_N64_ROM_GIVEN
+        AND NOT XSPE_PLATFORM STREQUAL "dos")
     add_custom_target(gamerun_n64_rom
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROM=${XSPE_TEST_N64_ROM}" -DFRAMES=60
             -P ${CMAKE_CURRENT_LIST_DIR}/rom.cmake
