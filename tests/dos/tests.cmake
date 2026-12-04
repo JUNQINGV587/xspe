@@ -50,7 +50,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
 endif()
 
 # The game run of a DOS build (XSPE_PLATFORM=dos) of the N64: the cartridge XSPE_TEST_N64_ROM booted in
-# 86Box on the 486 (32 MiB, the Voodoo2 showing the frames), 60 frames, the run's lines, the ms a
+# 86Box on the 486 (16 MiB, the Voodoo2 showing the frames), 60 frames, the run's lines, the ms a
 # frame and the last frame's hash (tools/dosload/bench.py). The DOS builds are measured in hle
 # (XSPE_MODE=hle, the machine's default).
 if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_N64_ROM_GIVEN

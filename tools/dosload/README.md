@@ -68,7 +68,7 @@ dos86.py needs: the 86Box binary with [OPTN64]'s `dos/86box.patch`
 (`FREEDOS_ZIP`, default `~/mb/FD14-LiteUSB.zip`). It makes the disks in
 `XSPE_DOS_CACHE` (default `~/.cache/xspe-dos`, not tmpfs): `boot.img`
 (FreeDOS, once) and `data.img` (FAT32, the `--data` files, under a lock).
-The console is `<out>/con.txt`. Give `--mem 32768` for the N64 (16 MiB is too little). The machine settings: `machine = alfredo`,
+The console is `<out>/con.txt`. The interpreted N64 runs in 16 MiB. A recompiled one needs `--mem 65536`. The machine settings: `machine = alfredo`,
 `cpu_family = i486dx2`, `cpu_speed = 66666666`, `cpu_multi = 2`,
 `fpu_softfloat = 1`, `mem_size = 16384`, `gfxcard = cl_gd5430_pci`;
 `--voodoo` adds `voodoo = 1` and `[3Dfx Voodoo Graphics] type = voodoo_2`.

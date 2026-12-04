@@ -571,8 +571,10 @@ The N64 shows its pictures on a 3dfx Voodoo2 when there is one
 (src/sys/n64/showvd.lisp). Without one, it runs and does not show them.
 `--frame-hash` does not need the card. No audio, no pads, no save
 states on DOS. In 86Box (tools/dosload/dos86.py, bench.py), on the
-Intel Classic/PCI with an i486DX2-66, 32 MiB and a Voodoo2, the
-interpreted hle build gives the same frame hashes as the FreeBSD build.
+Intel Classic/PCI with an i486DX2-66 and a Voodoo2, the interpreted hle
+build gives the same frame hashes as the FreeBSD build. It uses 13.3 MiB of
+a 16 MiB machine: 12 MiB of that is RDRAM and its hidden bits, which power
+on writes as zeros (src/sys/n64/boot.lisp), so every page is touched.
 It runs at about 0.1 M guest instructions a second:
 
 | Image | Frames | Real time | ms a frame |
@@ -580,7 +582,12 @@ It runs at about 0.1 M guest instructions a second:
 | n64-systemtest | 30 | 289.7 s | 9656 |
 | 240p Test Suite | 31 | 590.9 s | 19060 |
 
-(Boot included. The real time is the guest's: the loader's PIT clock.)
+(Boot included. The real time is the guest's: the loader's PIT clock.
+16 MiB and 32 MiB give the same times.) The recompiled build
+(`-DXSPE_MACHINE_INTERP=OFF`) gives the same hashes. It needs a 64 MiB
+machine for the recompiler's block table, and in the first 5 frames of the
+240p Test Suite it takes 19178 ms a frame (12170 interpreted): those frames
+are mostly translation.
 `gamerun_n64_dos` (tests/dos/tests.cmake) runs `XSPE_TEST_N64_ROM` for 60
 frames on that machine.
 

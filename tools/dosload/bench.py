@@ -6,8 +6,9 @@
 
 KIT.ELF is the binary of an XSPE_PLATFORM=dos build (measure an XSPE_MODE=hle one: the HLE is the
 measure of speed on DOS); IMAGE goes on the data disk. The run is tools/dosload/dos86.py's: the 486
-is an Intel Classic/PCI with an i486DX2-66 and, by default, 32 MiB (--mem; 16 MiB is too few for
-the N64's 8 MiB of RDRAM, the binary and its tables) and a Voodoo2 that shows the frames. The kit
+is an Intel Classic/PCI with an i486DX2-66 and, by default, 16 MiB (--mem: the interpreted N64 uses
+13.3 MiB of it; a recompiled one needs 64 MiB for the recompiler's block table) and a Voodoo2 that
+shows the frames. The kit
 runs FRAMES frames with --deterministic --no-gpu --log 1 --frame-hash FRAMES; its "run:" summary
 gives the real time, measured inside the guest by the loader's clock (the PIT on the 486, the TSC
 on the p5). It prints that, the ms a frame (boot included), the last frame's hash (the same as
@@ -21,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-m', '--machine', default='486')
-    ap.add_argument('--mem', type=int, default=32768)
+    ap.add_argument('--mem', type=int, default=16384)
     ap.add_argument('--no-voodoo', action='store_true')
     ap.add_argument('-o', '--out', default='work/bench')
     ap.add_argument('--loader', default=None)
