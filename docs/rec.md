@@ -227,9 +227,9 @@ cost model), the interpreter being the lowered `ppu-step`:
 ## AArch32 (the PS Vita)
 
 Status: not complete. The Vita's default build interprets; a build with
-`-DXSPE_MACHINE_INTERP=OFF` has this recompiler. Its known gaps (wrong
-plans of mov-r-a1, a recompiled game run that is not the interpreter's)
-are in `src/sys/vita/README.md`, "Open items".
+`-DXSPE_MACHINE_INTERP=OFF` has this recompiler. Its known gap (a
+recompiled game run that is not the interpreter's) is in
+`src/sys/vita/README.md`, "Open items".
 
 The second guest: A32, T32 and T16 on one state (`src/isa/a32`), the pair
 `src/isel/a32x86.lisp` (the front, as the PowerPC's) and
