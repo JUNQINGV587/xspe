@@ -675,6 +675,39 @@ tests/sys/vita/tests.cmake; its game runs (docs/tests.md, "Game runs"):
 `gamerun_vita_game` and `gamerun_vita_game_gxm`, registered when
 `XSPE_TEST_VITA_GAME` is given.
 
+## A synthetic emuMMC
+
+An `nx` build in `mle` mode (src/sys/nx/README.md) boots a payload such as
+Hekate, and Atmosphère's fusee after it. fusee reads the console's eMMC,
+which xspe does not have: `tools/emummc` makes an emuMMC for it instead,
+from a "stripped firmware" (a folder of a firmware's NCAs, the files of a
+system update, not an image of a console's eMMC) and a keys file:
+
+```sh
+build/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd sd.img -o sd.simg
+build/kit --headless --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
+```
+
+`sd.simg` is the SD card image `sd.img` (an MBR, a FAT32 first partition:
+Hekate and Atmosphère's release) with the emuMMC after it, at the first 16
+MiB boundary, and `emummc/emummc.ini` on its FAT32 naming that sector
+(Atmosphère's partition emuMMC). It is a sparse image: about the
+firmware's size on disk, 30 GiB as a card. Without `--sd`, the output is
+the emuMMC alone (BOOT0, BOOT1, the user area), for a card's sector of
+your own.
+
+The emuMMC holds what a console's eMMC does where the firmware gives it:
+the BCTs and package1 in BOOT0 and BOOT1, a GPT with the 32 GB eMMC's
+partitions, package2 in BCPKG2-1 to -4, and SYSTEM and USER as FAT32
+volumes encrypted with the keys file's `bis_key_02` and `bis_key_03`,
+SYSTEM holding every NCA where ncm looks for it (Atmosphère's ncm builds
+its content database from them). Not made: PRODINFO and PRODINFOF (the
+console's calibration), SAFE, the repair BCPKG2s and the keyblobs.
+`--mariko` takes Mariko's package1 and BCT, `--exfat` the exFAT boot
+packages. The keys file needs `header_key`, the `key_area_key_system_NN`
+of the firmware's NCAs and the two BIS keys. The firmware, the keys and
+the image are a console's content: they stay on this machine.
+
 ## The JVM
 
 A build with `-DXSPE_MACHINE=jvm` makes a binary that runs the static

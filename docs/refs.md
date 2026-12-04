@@ -507,6 +507,16 @@ they belong to.
   facts are checked against [SCARLETNX]'s loader.c, hos.svc, ipc.c and
   result_codes.inc). The executable formats of src/sys/horizon/loader, the
   SVC numbers, the message format and the results of src/sys/horizon/ipc.
+  For tools/emummc, read 2026-12-04: "Flash Filesystem" (revision 15580:
+  the user area's GPT partitions of the 32 GB eMMC, their offsets, sizes,
+  type GUIDs and BIS keys, the backup header at 747BFFE00h; BOOT0's BCTs,
+  package1 and keyblobs, BOOT1's safe mode package1; AES-XTS with
+  4000h-byte sectors and the big-endian tweak; BCPKG2's BootConfig then
+  package2, from 0100000000000819 and 010000000000081A, or 081B and 081C
+  with exFAT), "NCA" (revision 15590: the header's XTS and its fields, the
+  section headers) and "Package1" (revision 15594: Erista's header, its
+  build date at 10h; Mariko's at 170h). The facts were checked against a
+  firmware's NCAs (every header decrypts to NCA3, its RomFS files read).
 
 ### PlayStation Vita (src/sys/vita)
 
@@ -1277,6 +1287,27 @@ effects, rules) and short quotes, never their text as a whole.
   blocks and its bytes with the header). An SD card's backing image
   (src/dev/sdcard); the images the tests and the runs read were made by
   img2simg of FreeBSD's android-tools 37.0.0.
+- **[HACTOOL]** SciresM. hactool 1.4.0, https://github.com/SciresM/hactool,
+  ISC, commit `1d64a83450e025622f3468c28fc4164dad2c5ef6`, as [SCARLETNX]
+  vendors it (src/nx/runtime/driver/hactool at ScarletNX commit
+  `6ad95d2d07d7ad1adef79a80e3a12c5e800f3a5c`), read 2026-12-04 for facts:
+  nca.c (an AES-CTR section's counter: the section header's 8 bytes at 140h
+  reversed, then the big-endian offset over 16), nca.h and ivfc.h (the IVFC
+  header at 8 of a section header, its six levels, the RomFS at the last's
+  offset; the RomFS header and its directory and file entries). Used by
+  tools/emummc (nca.c); none of its code is in xspe.
+- **[FATGEN]** Microsoft. *FAT: General Overview of On-Disk Format*
+  (fatgen103), version 1.03, 2000-12-06 *(unverified: from memory)*: the
+  FAT32 boot sector and BPB, the FSInfo sector, the 28-bit FAT entries,
+  the directory entries and long names. tools/emummc's volumes (fat32.c)
+  are checked by FreeBSD 15's fsck_msdosfs and by mtools 4.0.48, which
+  read them as FAT32 without complaint.
+- **[UEFI]** UEFI Forum. *Unified Extensible Firmware Interface
+  Specification*, chapter 5, "GUID Partition Table (GPT) Disk Layout"
+  *(unverified: from memory, version not checked)*: the protective MBR,
+  the 92-byte header at LBA 1 and its backup at the last LBA, 128 entries
+  of 128 bytes, the CRC-32s; a GUID's first three fields little-endian.
+  tools/emummc (emummc.c).
 - **[SP800-38A]** M. Dworkin. *Recommendation for Block Cipher Modes of
   Operation: Methods and Techniques*. NIST Special Publication 800-38A,
   December 2001. The CBC-AES128 (F.2.1, F.2.2) and CTR-AES128 (F.5.1)
@@ -1493,7 +1524,24 @@ code is never translated or copied. Cite the file and the commit.
   include/exosphere/pkg1/pkg1_se_key_slots.hpp (the keygen's key slots 12
   and 13), and fusee/program/source (the order of fusee's boot, its eMMC
   and SD reads, its framebuffer at C040_0000h). Used by src/dev/tegra
-  (tsec.lisp) and src/sys/nx/soc; nothing of its code is in xspe.
+  (tsec.lisp) and src/sys/nx/soc; nothing of its code is in xspe. For
+  tools/emummc, the same commit read 2026-12-04:
+  fusee/program/source/fusee_emummc.cpp (a partition emuMMC: BOOT0's 4 MiB
+  at the sector, the user area 8 MiB after it to the card's end; the GPT
+  read at 200h of the user area; the partition BCPKG2-1-Normal-Main by its
+  name), fusee_setup_horizon.cpp (emummc/emummc.ini's [emummc] keys
+  enabled, sector, path, id, nintendo_path; package1 read at 100000h of
+  BOOT0, its version byte at 1Fh and build date at 10h; the BootConfig then
+  package2 in BCPKG2; Erista's warmboot firmware from fusee's own package),
+  libraries/libexosphere/include/exosphere/pkg2.hpp (StorageLayout: 16 KiB
+  of BootConfig, then package2), and
+  libraries/libstratosphere/source/ncm: ncm_make_path.cpp (a system
+  content's path, /<XXXXXXXX>/<id>.nca, XXXXXXXX the first byte of the
+  SHA-256 of the 16-byte content id, for FAT with 16 KiB clusters),
+  ncm_content_storage_impl.cpp (the folder /registered) and
+  ncm_content_manager_impl.cpp (the system content meta database rebuilt
+  from the registered contents when its save, 8000000000000120h, is
+  missing or empty).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,

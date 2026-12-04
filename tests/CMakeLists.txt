@@ -222,6 +222,8 @@ foreach(area lib ${xspe_test_areas} ${xspe_present_tests} ${xspe_ps3_tests} isel
 endforeach()
 # xcc's tests are on their own line: the list of areas above changes often
 include(${CMAKE_CURRENT_SOURCE_DIR}/xcc/tests.cmake)
+# tools/emummc's
+include(${CMAKE_CURRENT_SOURCE_DIR}/emummc/tests.cmake)
 # the skeleton machines stop a build and name their README (docs/machines.md)
 include(${CMAKE_CURRENT_SOURCE_DIR}/sys/skeleton.cmake)
 

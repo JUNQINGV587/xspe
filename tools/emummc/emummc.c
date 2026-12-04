@@ -1,0 +1,428 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* emummc - a synthetic emuMMC for Atmosphère from a "stripped firmware": a folder of a firmware's NCAs (the files
+   of a system update, not an image of a console's eMMC) and a keys file.
+
+     emummc --fw DIR --keys FILE -o OUT.simg [--sd SD.img] [--mariko] [--exfat]
+
+   OUT is an Android sparse image ([SIMG]). With --sd it is that SD card image (an MBR, FAT32 first partition)
+   followed, at the first 16 MiB boundary after it, by the emuMMC as Atmosphère's partition-based emuMMC lays it out
+   ([AMS] fusee_emummc.cpp: BOOT0's 4 MiB, then 4 MiB (BOOT1), then the user area to the card's end), with
+   emummc/emummc.ini on the FAT32 naming its sector. Without --sd OUT is the emuMMC alone (BOOT0, BOOT1, the user
+   area), to put at a sector of a card.
+
+   What is made ([SWITCHBREW] "Flash Filesystem", the 32 GB eMMC):
+   - BOOT0: the BCT of the normal (0100000000000819) and the safe mode (010000000000081A) BootImagePackage, each with
+     its backup (0, 4000h, 8000h, C000h), and the normal package1 and its backup (100000h, 140000h); fusee reads
+     package1 at 100000h for the firmware's version ([AMS] fusee_setup_horizon.cpp). The keyblobs (180000h) are
+     console-unique and are not made: fusee does not read them for 6.2.0 and later.
+   - BOOT1: the safe mode package1 and its backup (0, 40000h).
+   - The user area: a GPT (a protective MBR, the header and 128 entries, a backup at the end) with the eleven
+     partitions; BCPKG2-1/-2 hold the normal package2 after an empty BootConfig (4000h), BCPKG2-3/-4 the safe mode
+     one; SYSTEM (BIS key 2) and USER (BIS key 3) are FAT32 volumes, AES-XTS with the keys file's bis_key_02 and
+     bis_key_03 (4000h-byte sectors, the Switch's tweak), clusters of 16 KiB; SYSTEM holds every NCA of the
+     firmware at Contents/registered/<XXXXXXXX>/<content id>.nca, XXXXXXXX the first byte of the SHA-256 of the
+     16-byte content id ([AMS] ncm_make_path.cpp, MakeSha256HierarchicalContentFilePath_ForFat16KCluster), and an
+     empty Contents/placehld; no save data: Atmosphère's ncm builds the content meta database from the registered
+     contents when its save is missing or empty ([AMS] ncm_content_manager_impl.cpp,
+     IsNeedRebuildSystemContentMetaDatabase).
+   - Not made, each a named gap: PRODINFO and PRODINFOF (the console's calibration, unique to it), SAFE (64 MiB holds
+     too few clusters of 16 KiB for FAT32), BCPKG2-5/-6 (repair), the keyblobs.
+
+   The firmware, the keys and the output are a console's content: they stay on this machine (CLAUDE.md). */
+#include "crypt.h"
+#include "fat32.h"
+#include "image.h"
+#include "nca.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#define MiB (1ull << 20)
+#define USER_SIZE 0x747C00000ull /* the 32 GB eMMC's user area: its backup GPT header at 747BFFE00h */
+
+static const char *const usage =
+    "usage: emummc --fw DIR --keys FILE -o OUT.simg [--sd SD.img] [--mariko] [--exfat]\n"
+    "  DIR     a firmware's NCAs (a system update's files, \"stripped firmware\")\n"
+    "  FILE    a keys file (name = hex): header_key, key_area_key_system_NN, bis_key_02, bis_key_03\n"
+    "  --sd    an SD card image (MBR, FAT32 first partition) to put the emuMMC after, with emummc/emummc.ini\n"
+    "  --mariko  package1 and the BCT for Mariko (a/), not Erista (nx/)\n"
+    "  --exfat   the exFAT BootImagePackages (081B, 081C)\n";
+
+static void die(const char *fmt, const char *a)
+{
+    fprintf(stderr, "emummc: ");
+    fprintf(stderr, fmt, a);
+    fprintf(stderr, "\n");
+    exit(1);
+}
+
+typedef struct {
+    char path[1024];
+    uint8_t id[16];
+    uint64_t size;
+    uint64_t title;
+    uint8_t type;
+} content;
+
+typedef struct {
+    const char *want; /* the file in the RomFS */
+    uint64_t off, size;
+} romfs_pick;
+
+static void pick_fn(void *ud, const char *path, uint64_t off, uint64_t size)
+{
+    for (romfs_pick *p = ud; p->want; p++)
+        if (!strcmp(p->want, path)) {
+            p->off = off;
+            p->size = size;
+        }
+}
+
+typedef struct {
+    uint8_t *bct, *pk1, *pk2;
+    uint64_t nbct, npk1, npk2;
+} bootpkg;
+
+static uint8_t *read_section_file(nca *c, uint64_t off, uint64_t n)
+{
+    uint8_t *b = malloc(n ? n : 1);
+    if (!b || nca_read(c, 0, off, b, n))
+        die("%s: cannot read a RomFS file", c->path);
+    return b;
+}
+
+static void load_bootpkg(const content *ct, const keyset *k, int mariko, bootpkg *out)
+{
+    nca c;
+    char err[256];
+    if (nca_open(&c, ct->path, k, err, sizeof err))
+        die("%s", err);
+    romfs_pick p[] = {{mariko ? "a/bct" : "nx/bct", 0, 0}, {mariko ? "a/package1" : "nx/package1", 0, 0},
+                      {"nx/package2", 0, 0}, {NULL, 0, 0}};
+    if (romfs_walk(&c, 0, pick_fn, p, err, sizeof err))
+        die("%s", err);
+    for (int i = 0; i < 3; i++)
+        if (!p[i].size)
+            die("the BootImagePackage has no %s", p[i].want);
+    if (p[0].size > 0x4000 || p[1].size > 0x40000 || p[2].size > 0x800000 - 0x4000)
+        die("%s: a boot file is larger than its place", ct->path);
+    out->bct = read_section_file(&c, p[0].off, out->nbct = p[0].size);
+    out->pk1 = read_section_file(&c, p[1].off, out->npk1 = p[1].size);
+    out->pk2 = read_section_file(&c, p[2].off, out->npk2 = p[2].size);
+    nca_close(&c);
+}
+
+static int content_id(const char *name, uint8_t id[16])
+{
+    for (int i = 0; i < 16; i++) {
+        int hi = name[2 * i], lo = name[2 * i + 1];
+        if (!isxdigit(hi) || !isxdigit(lo))
+            return -1;
+        id[i] = (uint8_t)((isdigit(hi) ? hi - '0' : tolower(hi) - 'a' + 10) << 4 |
+                          (isdigit(lo) ? lo - '0' : tolower(lo) - 'a' + 10));
+    }
+    return strcmp(name + 32, ".nca") && strcmp(name + 32, ".cnmt.nca") ? -1 : 0;
+}
+
+static int content_cmp(const void *a, const void *b)
+{
+    return memcmp(((const content *)a)->id, ((const content *)b)->id, 16);
+}
+
+/* a GPT partition entry: the type GUID as switchbrew writes it */
+typedef struct {
+    const char *name, *type;
+    uint64_t off, size;
+} gpt_part;
+
+static const gpt_part parts[] = {
+    {"PRODINFO", "98109E25-64E2-4C95-8A77-414916F5BCEB", 0x4400, 0x3FBC00},
+    {"PRODINFOF", "F3056AEC-5449-494C-9F2C-5FDCB75B6E6E", 0x400000, 0x400000},
+    {"BCPKG2-1-Normal-Main", "5365DE36-911B-4BB4-8FF9-AA1EBCD73990", 0x800000, 0x800000},
+    {"BCPKG2-2-Normal-Sub", "8455717B-BD2B-4162-8454-91695218FC38", 0x1000000, 0x800000},
+    {"BCPKG2-3-SafeMode-Main", "8ED6C9A6-9C48-490B-BBEB-001D17A4C0F7", 0x1800000, 0x800000},
+    {"BCPKG2-4-SafeMode-Sub", "5E99751C-56C9-47CC-AA30-B65039888917", 0x2000000, 0x800000},
+    {"BCPKG2-5-Repair-Main", "C447D9A2-24B7-468A-98C8-595CD077165A", 0x2800000, 0x800000},
+    {"BCPKG2-6-Repair-Sub", "9586E1A1-3AA2-4C90-91B3-2F4A5195B4D2", 0x3000000, 0x800000},
+    {"SAFE", "A44F9F6B-4ED3-441F-A34A-56AAA136BC6A", 0x3800000, 0x4000000},
+    {"SYSTEM", "ACB0CDF0-4F72-432D-AA0D-5388C733B224", 0x7800000, 0xA0000000},
+    {"USER", "2B777F63-E842-47AF-94C4-25A7F18B2280", 0xA7800000, 0x680000000},
+};
+#define NPARTS (sizeof parts / sizeof parts[0])
+
+static void w16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void w32(uint8_t *p, uint32_t v) { w16(p, v & 0xFFFF); w16(p + 2, v >> 16); }
+static void w64(uint8_t *p, uint64_t v) { w32(p, (uint32_t)v); w32(p + 4, (uint32_t)(v >> 32)); }
+
+/* a GUID's text to its 16 bytes: the first three fields little-endian ([UEFI] appendix A) */
+static void guid_bytes(const char *s, uint8_t g[16])
+{
+    uint8_t raw[16];
+    int n = 0;
+    for (const char *p = s; *p && n < 16; p++)
+        if (isxdigit((unsigned char)p[0]) && isxdigit((unsigned char)p[1])) {
+            unsigned v;
+            sscanf(p, "%2x", &v);
+            raw[n++] = (uint8_t)v;
+            p++;
+        }
+    static const int order[16] = {3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15};
+    for (int i = 0; i < 16; i++)
+        g[i] = raw[order[i]];
+}
+
+/* a unique GUID made from a name: repeatable, version 4's bits set */
+static void guid_made(const char *name, uint8_t g[16])
+{
+    uint8_t h[32];
+    char buf[128];
+    snprintf(buf, sizeof buf, "xspe emummc %s", name);
+    sha256(buf, strlen(buf), h);
+    memcpy(g, h, 16);
+    g[7] = (uint8_t)((g[7] & 0x0F) | 0x40);
+    g[8] = (uint8_t)((g[8] & 0x3F) | 0x80);
+}
+
+/* the GPT ([UEFI] chapter 5): the protective MBR and the primary header and entries (34 sectors) in PRI, the
+   backup entries and header (33 sectors) in BAK */
+static void make_gpt(uint8_t *pri, uint8_t *bak)
+{
+    const uint64_t lbas = USER_SIZE / 512;
+    uint8_t *mbr = pri;
+    mbr[446 + 4] = 0xEE;
+    w32(mbr + 446 + 8, 1);
+    w32(mbr + 446 + 12, lbas - 1 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(lbas - 1));
+    mbr[446 + 2] = 0x02;
+    mbr[446 + 5] = mbr[446 + 6] = mbr[446 + 7] = 0xFF;
+    mbr[510] = 0x55;
+    mbr[511] = 0xAA;
+    uint8_t *ents = pri + 1024;
+    for (size_t i = 0; i < NPARTS; i++) {
+        uint8_t *e = ents + 128 * i;
+        guid_bytes(parts[i].type, e);
+        guid_made(parts[i].name, e + 16);
+        w64(e + 32, parts[i].off / 512);
+        w64(e + 40, (parts[i].off + parts[i].size) / 512 - 1);
+        for (size_t c = 0; parts[i].name[c]; c++)
+            w16(e + 56 + 2 * c, (uint8_t)parts[i].name[c]);
+    }
+    uint32_t ecrc = crc32(ents, 128 * 128);
+    memcpy(bak, ents, 128 * 128);
+    for (int b = 0; b < 2; b++) {
+        uint8_t *h = b ? bak + 32 * 512 : pri + 512;
+        memcpy(h, "EFI PART", 8);
+        w32(h + 8, 0x00010000);
+        w32(h + 12, 92);
+        w64(h + 24, b ? lbas - 1 : 1);
+        w64(h + 32, b ? 1 : lbas - 1);
+        w64(h + 40, 34);
+        w64(h + 48, lbas - 34);
+        guid_made("disk", h + 56);
+        w64(h + 72, b ? lbas - 33 : 2);
+        w32(h + 80, 128);
+        w32(h + 84, 128);
+        w32(h + 88, ecrc);
+        w32(h + 16, crc32(h, 92));
+    }
+}
+
+static uint8_t *copy_at(uint64_t len, const void *src, uint64_t n)
+{
+    uint8_t *b = calloc(1, len);
+    memcpy(b, src, n);
+    return b;
+}
+
+static uint64_t up4k(uint64_t n) { return (n + 4095) & ~4095ull; }
+
+int main(int argc, char **argv)
+{
+    const char *fw = NULL, *keysf = NULL, *out = NULL, *sd = NULL;
+    int mariko = 0, exfat = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--fw") && i + 1 < argc)
+            fw = argv[++i];
+        else if (!strcmp(argv[i], "--keys") && i + 1 < argc)
+            keysf = argv[++i];
+        else if (!strcmp(argv[i], "-o") && i + 1 < argc)
+            out = argv[++i];
+        else if (!strcmp(argv[i], "--sd") && i + 1 < argc)
+            sd = argv[++i];
+        else if (!strcmp(argv[i], "--mariko"))
+            mariko = 1;
+        else if (!strcmp(argv[i], "--exfat"))
+            exfat = 1;
+        else {
+            fputs(usage, stderr);
+            return 2;
+        }
+    }
+    if (!fw || !keysf || !out) {
+        fputs(usage, stderr);
+        return 2;
+    }
+    keyset k;
+    if (keys_load(&k, keysf))
+        die("cannot read the keys file %s", keysf);
+    const uint8_t *bis2 = keys_get(&k, "bis_key_02", 32), *bis3 = keys_get(&k, "bis_key_03", 32);
+    if (!bis2 || !bis3)
+        die("%s has no bis_key_02 or bis_key_03 (32 bytes each)", keysf);
+
+    /* the firmware's contents */
+    DIR *d = opendir(fw);
+    if (!d)
+        die("cannot open the firmware folder %s", fw);
+    content *cs = NULL;
+    size_t ncs = 0, cap = 0;
+    struct dirent *de;
+    while ((de = readdir(d))) {
+        size_t l = strlen(de->d_name);
+        if (l < 4 || strcmp(de->d_name + l - 4, ".nca"))
+            continue;
+        if (ncs == cap)
+            cs = realloc(cs, (cap = cap ? 2 * cap : 256) * sizeof *cs);
+        content *c = &cs[ncs];
+        snprintf(c->path, sizeof c->path, "%s/%s", fw, de->d_name);
+        if (content_id(de->d_name, c->id))
+            die("%s: not named <content id>.nca", de->d_name);
+        nca n;
+        char err[256];
+        if (nca_open(&n, c->path, &k, err, sizeof err)) {
+            fprintf(stderr, "emummc: %s: %s\n", c->path, err);
+            exit(1);
+        }
+        struct stat st;
+        fstat(fileno(n.f), &st);
+        c->size = (uint64_t)st.st_size;
+        c->title = n.title;
+        c->type = n.type;
+        nca_close(&n);
+        ncs++;
+    }
+    closedir(d);
+    if (!ncs)
+        die("%s holds no NCA", fw);
+    qsort(cs, ncs, sizeof *cs, content_cmp);
+    const content *normal = NULL, *safe = NULL, *sysver = NULL;
+    for (size_t i = 0; i < ncs; i++) {
+        if (cs[i].type != 4)
+            continue;
+        if (cs[i].title == (exfat ? 0x010000000000081Bull : 0x0100000000000819ull))
+            normal = &cs[i];
+        if (cs[i].title == (exfat ? 0x010000000000081Cull : 0x010000000000081Aull))
+            safe = &cs[i];
+        if (cs[i].title == 0x0100000000000809ull)
+            sysver = &cs[i];
+    }
+    if (!normal || !safe)
+        die("the firmware has no %s BootImagePackage (data NCAs 0100000000000819/081A, or 081B/081C)",
+            exfat ? "exFAT" : "normal or safe mode");
+    bootpkg bn, bs;
+    load_bootpkg(normal, &k, mariko, &bn);
+    load_bootpkg(safe, &k, mariko, &bs);
+
+    /* the image: the SD card's bytes first when there is one */
+    image img;
+    memset(&img, 0, sizeof img);
+    uint64_t E = 0, fat_base = 0;
+    if (sd) {
+        img.base = fopen(sd, "rb");
+        if (!img.base)
+            die("cannot open the SD card image %s", sd);
+        struct stat st;
+        fstat(fileno(img.base), &st);
+        img.base_size = (uint64_t)st.st_size;
+        uint8_t mbr[512];
+        if (img_read_base(&img, 0, mbr, 512) || mbr[510] != 0x55 || mbr[511] != 0xAA ||
+            (mbr[446 + 4] != 0x0B && mbr[446 + 4] != 0x0C))
+            die("%s: no MBR with a FAT32 first partition (type 0Bh or 0Ch)", sd);
+        fat_base = 512ull * (mbr[446 + 8] | mbr[446 + 9] << 8 | mbr[446 + 10] << 16 | (uint32_t)mbr[446 + 11] << 24);
+        E = (img.base_size + 16 * MiB - 1) / (16 * MiB) * (16 * MiB);
+    }
+    const uint64_t U = E + 8 * MiB;
+    img.size = U + USER_SIZE;
+
+    /* BOOT0 and BOOT1 */
+    uint8_t *bct = calloc(1, 0x10000);
+    memcpy(bct, bn.bct, bn.nbct);
+    memcpy(bct + 0x4000, bs.bct, bs.nbct);
+    memcpy(bct + 0x8000, bn.bct, bn.nbct);
+    memcpy(bct + 0xC000, bs.bct, bs.nbct);
+    img_mem(&img, E, bct, 0x10000, NULL, 0);
+    uint8_t *pk1 = calloc(1, 0x80000);
+    memcpy(pk1, bn.pk1, bn.npk1);
+    memcpy(pk1 + 0x40000, bn.pk1, bn.npk1);
+    img_mem(&img, E + 0x100000, pk1, 0x80000, NULL, 0);
+    uint8_t *spk1 = calloc(1, 0x80000);
+    memcpy(spk1, bs.pk1, bs.npk1);
+    memcpy(spk1 + 0x40000, bs.pk1, bs.npk1);
+    img_mem(&img, E + 4 * MiB, spk1, 0x80000, NULL, 0);
+
+    /* the GPT; BCPKG2-1 to -4 */
+    uint8_t *pri = calloc(1, 0x5000), *bak = calloc(1, 0x5000);
+    make_gpt(pri, bak + 0x5000 - 33 * 512);
+    img_mem(&img, U, pri, 0x5000, NULL, 0);
+    img_mem(&img, U + USER_SIZE - 0x5000, bak, 0x5000, NULL, 0);
+    for (int i = 0; i < 4; i++) {
+        const bootpkg *b = i < 2 ? &bn : &bs;
+        img_mem(&img, U + parts[2 + i].off + 0x4000, copy_at(up4k(b->npk2), b->pk2, b->npk2), up4k(b->npk2), NULL,
+                0);
+    }
+
+    /* SYSTEM and USER */
+    char err[256] = "";
+    fat_node *sys = fat_root();
+    fat_node *contents = fat_dir(sys, "Contents");
+    fat_node *reg = fat_dir(contents, "registered");
+    fat_dir(contents, "placehld");
+    for (size_t i = 0; i < ncs; i++) {
+        uint8_t h[32];
+        char dn[16], fn[48];
+        sha256(cs[i].id, 16, h);
+        snprintf(dn, sizeof dn, "%08X", h[0]);
+        for (int j = 0; j < 16; j++)
+            snprintf(fn + 2 * j, 3, "%02x", cs[i].id[j]);
+        strcat(fn, ".nca");
+        fat_file(fat_dir(reg, dn), fn, cs[i].path, cs[i].size);
+    }
+    if (fat_make(&img, U + parts[9].off, parts[9].size, 0x4000, bis2, sys, "SYSTEM", err, sizeof err) ||
+        fat_make(&img, U + parts[10].off, parts[10].size, 0x4000, bis3, fat_root(), "USER", err, sizeof err))
+        die("%s", err);
+
+    /* the SD card's emummc.ini */
+    char ini[256];
+    snprintf(ini, sizeof ini,
+             "[emummc]\nenabled=1\nsector=0x%llx\npath=emuMMC/SYN1\nid=0x0000\nnintendo_path=emuMMC/SYN1/Nintendo\n",
+             (unsigned long long)(E / 512));
+    if (sd && fat_put(&img, fat_base, "emummc", "emummc.ini", ini, (uint32_t)strlen(ini), err, sizeof err))
+        die("%s", err);
+
+    if (img_write_simg(&img, out, err, sizeof err))
+        die("%s", err);
+
+    /* what was made */
+    const uint8_t *h1 = bn.pk1 + (mariko ? 0x170 : 0);
+    printf("emummc: %zu NCAs from %s", ncs, fw);
+    if (sysver) {
+        nca n;
+        uint8_t v[3];
+        romfs_pick p[] = {{"file", 0, 0}, {NULL, 0, 0}};
+        if (!nca_open(&n, sysver->path, &k, err, sizeof err) && !romfs_walk(&n, 0, pick_fn, p, err, sizeof err) &&
+            p[0].size >= 3 && !nca_read(&n, 0, p[0].off, v, 3))
+            printf(" (system version %u.%u.%u)", v[0], v[1], v[2]);
+        if (n.f)
+            nca_close(&n);
+    }
+    printf("; %s package1 %.14s\n", mariko ? "Mariko" : "Erista", (const char *)h1 + 0x10);
+    printf("emummc: %s: %s%llu MiB, the emuMMC at sector 0x%llx\n", out, sd ? "the SD card, " : "",
+           (unsigned long long)(img.size / MiB), (unsigned long long)(E / 512));
+    if (sd)
+        printf("emummc: emummc/emummc.ini written on the SD card's FAT32\n");
+    else
+        printf("emummc: put it at a sector S of a card, then emummc/emummc.ini:\n%s", ini);
+    printf("emummc: not made: PRODINFO, PRODINFOF (console-unique), SAFE, BCPKG2-5/-6, the keyblobs\n");
+    return 0;
+}

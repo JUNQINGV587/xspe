@@ -56,13 +56,19 @@ run directly, with the release on the card and `--keys`: it brings up
 the PMIC, DRAM (its memory training), the display (its framebuffer at
 C040_0000h), mounts the card, reads `atmosphere/package3`, runs the
 TSEC's keygen (the HLE answer above) and derives its keys, its master
-key test vector passing; then it stops at the eMMC (SDMMC4 has no card),
-its fatal screen saying so. What it reads next comes from the console's
-NAND: package1 from BOOT0, package2 from the BCPKG2 partition (or an
-emuMMC on the card). The fuses read as an Icosa in production
-(RESERVED_ODM4 204h).
+key test vector passing. Without an emuMMC it stops at the eMMC (SDMMC4
+has no card), its fatal screen saying so. With the synthetic emuMMC of
+tools/emummc on the card (docs/run.md, "A synthetic emuMMC": made from a
+firmware's NCAs, 23.0.0's tried) it reads emummc.ini, package1 from
+BOOT0 (the firmware's version), the BootConfig and package2 from
+BCPKG2-1, decrypts package2, loads Stratosphère and configures Exosphère,
+its splash on the screen; then it waits for the secure monitor, which
+runs on the CCPLEX (not described: no CCPLEX for now). The fuses read as
+an Icosa in production (RESERVED_ODM4 204h).
 
     build-nxmle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
+    build-nxmle/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd ams.img -o sd.simg
+    build-nxmle/kit --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
 
     build-nxmle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
 
