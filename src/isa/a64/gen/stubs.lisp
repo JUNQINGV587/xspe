@@ -7,6 +7,42 @@
 
 (in-package :isa.a64)
 
+;;; ---- decode_abs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd ----
+;; function decode_abs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         if neg then {
+;;             element = negate(element)
+;;         } else {
+;;             element = Abs(element)
+;;         };
+;;         result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 abs-advsimd (:doc "abs-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt negate Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_abs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_simd ----
 ;; function decode_abs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_simd (Rd, Rn, size, U, Q) = {
 ;;     let 'd = UInt(Rd);
@@ -36,8 +72,44 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 abs-advsimd (:doc "abs-advsimd")
+(defa64 abs-advsimd-int-simd (:doc "abs-advsimd-int-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt negate Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_neg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd ----
+;; function decode_neg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         if neg then {
+;;             element = negate(element)
+;;         } else {
+;;             element = Abs(element)
+;;         };
+;;         result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 neg-advsimd (:doc "neg-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt negate Abs Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   SInt: (sext n x)
   ;;   ZeroExtend: the value (bits are unsigned)
@@ -72,7 +144,7 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 neg-advsimd (:doc "neg-advsimd")
+(defa64 neg-advsimd-int-simd (:doc "neg-advsimd-int-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt negate Abs Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   SInt: (sext n x)
@@ -223,6 +295,44 @@
 (defa64 sbcs-64 (:doc "sbcs-64")
   (todo))
 
+;;; ---- decode_add_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd ----
+;; function decode_add_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let sub_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd(d, datasize, elements, esize, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd (d, datasize, elements, esize, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if sub_op then {
+;;             result = Elem_set(result, e, esize, element1 - element2)
+;;         } else {
+;;             result = Elem_set(result, e, esize, element1 + element2)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 add-advsimd (:doc "add-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_add_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_simd ----
 ;; function decode_add_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_simd (Rd, Rn, Rm, size, U, Q) = {
 ;;     let 'd = UInt(Rd);
@@ -255,8 +365,46 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 add-advsimd (:doc "add-advsimd")
+(defa64 add-advsimd-single-simd (:doc "add-advsimd-single-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd ----
+;; function decode_sub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let sub_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd(d, datasize, elements, esize, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd (d, datasize, elements, esize, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if sub_op then {
+;;             result = Elem_set(result, e, esize, element1 - element2)
+;;         } else {
+;;             result = Elem_set(result, e, esize, element1 + element2)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sub-advsimd (:doc "sub-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
@@ -293,7 +441,7 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 sub-advsimd (:doc "sub-advsimd")
+(defa64 sub-advsimd-single-simd (:doc "sub-advsimd-single-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
@@ -939,6 +1087,178 @@
 (defa64 subs-addsub-ext-64 (:doc "subs-addsub-ext-64")
   (todo))
 
+;;; ---- decode_addhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow ----
+;; function decode_addhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let round : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow(d, datasize, elements, esize, m, n, part, round, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (d, datasize, elements, esize, m, n, part, round, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits(2 * 'datasize) = V_read(m, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, 2 * esize));
+;;         element2 = UInt(Elem_read(operand2, e, 2 * esize));
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         sum = RShr(sum, esize, round);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 addhn-advsimd (:doc "addhn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_raddhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow ----
+;; function decode_raddhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let round : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow(d, datasize, elements, esize, m, n, part, round, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (d, datasize, elements, esize, m, n, part, round, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits(2 * 'datasize) = V_read(m, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, 2 * esize));
+;;         element2 = UInt(Elem_read(operand2, e, 2 * esize));
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         sum = RShr(sum, esize, round);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 raddhn-advsimd (:doc "raddhn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_rsubhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow ----
+;; function decode_rsubhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let round : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow(d, datasize, elements, esize, m, n, part, round, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (d, datasize, elements, esize, m, n, part, round, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits(2 * 'datasize) = V_read(m, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, 2 * esize));
+;;         element2 = UInt(Elem_read(operand2, e, 2 * esize));
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         sum = RShr(sum, esize, round);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 rsubhn-advsimd (:doc "rsubhn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow ----
+;; function decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let round : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow(d, datasize, elements, esize, m, n, part, round, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (d, datasize, elements, esize, m, n, part, round, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits(2 * 'datasize) = V_read(m, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, 2 * esize));
+;;         element2 = UInt(Elem_read(operand2, e, 2 * esize));
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         sum = RShr(sum, esize, round);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 subhn-advsimd (:doc "subhn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_addp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_pair ----
 ;; function decode_addp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_pair (Rd, Rn, Rm, size, Q) = {
 ;;     let 'd = UInt(Rd);
@@ -969,6 +1289,31 @@
 ;; }
 (defa64 addp-advsimd-vec (:doc "addp-advsimd-vec")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_addp_advsimd_pair_aarch64_instrs_vector_reduce_add_sisd ----
+;; function decode_addp_advsimd_pair_aarch64_instrs_vector_reduce_add_sisd (Rd, Rn, size) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize * 2;
+;;     let 'elements = 2;
+;;     let op : ReduceOp = ReduceOp_ADD;
+;;     execute_aarch64_instrs_vector_reduce_add_sisd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_add_sisd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     assert(constraint('datasize >= 'esize));
+;;     V_set(d, esize) = Reduce(op, operand, esize)
+;; }
+(defa64 addp-advsimd-pair (:doc "addp-advsimd-pair")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined ZeroExtend IsFeatureImplemented not_bool DIV FPMinNum FPMaxNum FPMin FPMax FPAdd
   ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
@@ -1051,6 +1396,116 @@
   ;;   UInt: the field's value
   ;;   Zeros: 0
   ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round ----
+;; function decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round (Rd, Rn, D) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveAESExt()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let decrypt : bool = D == 0b1;
+;;     execute_aarch64_instrs_vector_crypto_aes_round(d, decrypt, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_aes_round (d, decrypt, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand1 : bits(128) = V_read(d, 128);
+;;     let operand2 : bits(128) = V_read(n, 128);
+;;     result : bits(128) = EOR(operand1, operand2);
+;;     if decrypt then {
+;;         result = AESInvSubBytes(AESInvShiftRows(result))
+;;     } else {
+;;         result = AESSubBytes(AESShiftRows(result))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 aesd-advsimd (:doc "aesd-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR AESInvSubBytes AESSubBytes ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round ----
+;; function decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round (Rd, Rn, D) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveAESExt()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let decrypt : bool = D == 0b1;
+;;     execute_aarch64_instrs_vector_crypto_aes_round(d, decrypt, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_aes_round (d, decrypt, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand1 : bits(128) = V_read(d, 128);
+;;     let operand2 : bits(128) = V_read(n, 128);
+;;     result : bits(128) = EOR(operand1, operand2);
+;;     if decrypt then {
+;;         result = AESInvSubBytes(AESInvShiftRows(result))
+;;     } else {
+;;         result = AESSubBytes(AESShiftRows(result))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 aese-advsimd (:doc "aese-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR AESInvSubBytes AESSubBytes ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_aesimc_advsimd_aarch64_instrs_vector_crypto_aes_mix ----
+;; function decode_aesimc_advsimd_aarch64_instrs_vector_crypto_aes_mix (Rd, Rn, D) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveAESExt()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let decrypt : bool = D == 0b1;
+;;     execute_aarch64_instrs_vector_crypto_aes_mix(d, decrypt, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_aes_mix (d, decrypt, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand : bits(128) = V_read(n, 128);
+;;     result : bits(128) = undefined;
+;;     if decrypt then {
+;;         result = AESInvMixColumns(operand)
+;;     } else {
+;;         result = AESMixColumns(operand)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 aesimc-advsimd (:doc "aesimc-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined AESInvMixColumns AESMixColumns ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix ----
+;; function decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix (Rd, Rn, D) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveAESExt()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let decrypt : bool = D == 0b1;
+;;     execute_aarch64_instrs_vector_crypto_aes_mix(d, decrypt, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_aes_mix (d, decrypt, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand : bits(128) = V_read(n, 128);
+;;     result : bits(128) = undefined;
+;;     if decrypt then {
+;;         result = AESInvMixColumns(operand)
+;;     } else {
+;;         result = AESMixColumns(operand)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 aesmc-advsimd (:doc "aesmc-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined AESInvMixColumns AESMixColumns ZeroExtend
+  ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -1368,6 +1823,162 @@
   ;;   IsZeroBit: (b2i (= x 0))
   (todo))
 (defa64 orr-log-imm-64 (:doc "orr-log-imm-64")
+  (todo))
+
+;;; ---- decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr ----
+;; function decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd, Rn, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let invert : bool = [size[0]] == 0b1;
+;;     let op : LogicalOp = if [size[1]] == 0b1 then LogicalOp_ORR else
+;;       LogicalOp_AND;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr(d, datasize, invert, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (d, datasize, invert, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     if invert then {
+;;         operand2 = not_vec(operand2)
+;;     };
+;;     match op {
+;;       LogicalOp_AND => {
+;;           result = operand1 & operand2
+;;       },
+;;       LogicalOp_ORR => {
+;;           result = operand1 | operand2
+;;       },
+;;       _ => ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 and-advsimd (:doc "and-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV not_vec ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_bic_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr ----
+;; function decode_bic_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd, Rn, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let invert : bool = [size[0]] == 0b1;
+;;     let op : LogicalOp = if [size[1]] == 0b1 then LogicalOp_ORR else
+;;       LogicalOp_AND;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr(d, datasize, invert, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (d, datasize, invert, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     if invert then {
+;;         operand2 = not_vec(operand2)
+;;     };
+;;     match op {
+;;       LogicalOp_AND => {
+;;           result = operand1 & operand2
+;;       },
+;;       LogicalOp_ORR => {
+;;           result = operand1 | operand2
+;;       },
+;;       _ => ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 bic-advsimd-reg (:doc "bic-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt DIV not_vec ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_orn_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr ----
+;; function decode_orn_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd, Rn, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let invert : bool = [size[0]] == 0b1;
+;;     let op : LogicalOp = if [size[1]] == 0b1 then LogicalOp_ORR else
+;;       LogicalOp_AND;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr(d, datasize, invert, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (d, datasize, invert, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     if invert then {
+;;         operand2 = not_vec(operand2)
+;;     };
+;;     match op {
+;;       LogicalOp_AND => {
+;;           result = operand1 & operand2
+;;       },
+;;       LogicalOp_ORR => {
+;;           result = operand1 | operand2
+;;       },
+;;       _ => ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 orn-advsimd (:doc "orn-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV not_vec ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_orr_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr ----
+;; function decode_orr_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd, Rn, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let invert : bool = [size[0]] == 0b1;
+;;     let op : LogicalOp = if [size[1]] == 0b1 then LogicalOp_ORR else
+;;       LogicalOp_AND;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr(d, datasize, invert, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (d, datasize, invert, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     if invert then {
+;;         operand2 = not_vec(operand2)
+;;     };
+;;     match op {
+;;       LogicalOp_AND => {
+;;           result = operand1 & operand2
+;;       },
+;;       LogicalOp_ORR => {
+;;           result = operand1 | operand2
+;;       },
+;;       _ => ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 orr-advsimd-reg (:doc "orr-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt DIV not_vec ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg ----
@@ -2632,6 +3243,624 @@
   ;;   Zeros: 0
   (todo))
 (defa64 ubfm-64 (:doc "ubfm-64")
+  (todo))
+
+;;; ---- decode_bic_advsimd_imm_aarch64_instrs_vector_logical ----
+;; function decode_bic_advsimd_imm_aarch64_instrs_vector_logical (Rd, h, g, f, e, d, cmode, c, b, a, op, Q) = {
+;;     let 'rd = UInt(Rd);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     operation : ImmediateOp = undefined;
+;;     match cmode @ op {
+;;       [bitzero, _, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitzero, _, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitzero, _, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitzero, _, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitzero, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitone, bitzero, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitone, bitzero, _, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitone, bitzero, _, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitone, bitone, bitzero, _] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11110 => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11111 => {
+;;           if Q == 0b0 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           operation = ImmediateOp_MOVI
+;;       }
+;;     };
+;;     let operation = operation;
+;;     let imm64 : bits(64) = AdvSIMDExpandImm(op, cmode, ((((((a @ b) @ c) @ d) @ e) @ f) @ g) @ h);
+;;     let imm : bits('datasize) = Replicate(imm64, DIV(datasize, 64));
+;;     execute_aarch64_instrs_vector_logical(datasize, imm, operation, rd)
+;; }
+;; function execute_aarch64_instrs_vector_logical (datasize, imm, operation, rd) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand : bits('datasize) = undefined;
+;;     result : bits('datasize) = undefined;
+;;     match operation {
+;;       ImmediateOp_MOVI => {
+;;           result = imm
+;;       },
+;;       ImmediateOp_MVNI => {
+;;           result = not_vec(imm)
+;;       },
+;;       ImmediateOp_ORR => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand | imm
+;;       },
+;;       ImmediateOp_BIC => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand & not_vec(imm)
+;;       }
+;;     };
+;;     V_set(rd, datasize) = result
+;; }
+(defa64 bic-advsimd-imm (:doc "bic-advsimd-imm")
+  ;; fixed in part by the clause: (bit-field insn 12 4), the Sail's cmode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Replicate Ones not_vec ReservedEncoding DIV ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Replicate: a candidate: no core form
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_movi_advsimd_aarch64_instrs_vector_logical ----
+;; function decode_movi_advsimd_aarch64_instrs_vector_logical (Rd, h, g, f, e, d, cmode, c, b, a, op, Q) = {
+;;     let 'rd = UInt(Rd);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     operation : ImmediateOp = undefined;
+;;     match cmode @ op {
+;;       [bitzero, _, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitzero, _, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitzero, _, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitzero, _, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitzero, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitone, bitzero, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitone, bitzero, _, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitone, bitzero, _, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitone, bitone, bitzero, _] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11110 => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11111 => {
+;;           if Q == 0b0 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           operation = ImmediateOp_MOVI
+;;       }
+;;     };
+;;     let operation = operation;
+;;     let imm64 : bits(64) = AdvSIMDExpandImm(op, cmode, ((((((a @ b) @ c) @ d) @ e) @ f) @ g) @ h);
+;;     let imm : bits('datasize) = Replicate(imm64, DIV(datasize, 64));
+;;     execute_aarch64_instrs_vector_logical(datasize, imm, operation, rd)
+;; }
+;; function execute_aarch64_instrs_vector_logical (datasize, imm, operation, rd) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand : bits('datasize) = undefined;
+;;     result : bits('datasize) = undefined;
+;;     match operation {
+;;       ImmediateOp_MOVI => {
+;;           result = imm
+;;       },
+;;       ImmediateOp_MVNI => {
+;;           result = not_vec(imm)
+;;       },
+;;       ImmediateOp_ORR => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand | imm
+;;       },
+;;       ImmediateOp_BIC => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand & not_vec(imm)
+;;       }
+;;     };
+;;     V_set(rd, datasize) = result
+;; }
+(defa64 movi-advsimd (:doc "movi-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Replicate Ones not_vec ReservedEncoding DIV ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Replicate: a candidate: no core form
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_mvni_advsimd_aarch64_instrs_vector_logical ----
+;; function decode_mvni_advsimd_aarch64_instrs_vector_logical (Rd, h, g, f, e, d, cmode, c, b, a, op, Q) = {
+;;     let 'rd = UInt(Rd);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     operation : ImmediateOp = undefined;
+;;     match cmode @ op {
+;;       [bitzero, _, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitzero, _, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitzero, _, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitzero, _, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitzero, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitone, bitzero, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitone, bitzero, _, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitone, bitzero, _, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitone, bitone, bitzero, _] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11110 => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11111 => {
+;;           if Q == 0b0 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           operation = ImmediateOp_MOVI
+;;       }
+;;     };
+;;     let operation = operation;
+;;     let imm64 : bits(64) = AdvSIMDExpandImm(op, cmode, ((((((a @ b) @ c) @ d) @ e) @ f) @ g) @ h);
+;;     let imm : bits('datasize) = Replicate(imm64, DIV(datasize, 64));
+;;     execute_aarch64_instrs_vector_logical(datasize, imm, operation, rd)
+;; }
+;; function execute_aarch64_instrs_vector_logical (datasize, imm, operation, rd) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand : bits('datasize) = undefined;
+;;     result : bits('datasize) = undefined;
+;;     match operation {
+;;       ImmediateOp_MOVI => {
+;;           result = imm
+;;       },
+;;       ImmediateOp_MVNI => {
+;;           result = not_vec(imm)
+;;       },
+;;       ImmediateOp_ORR => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand | imm
+;;       },
+;;       ImmediateOp_BIC => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand & not_vec(imm)
+;;       }
+;;     };
+;;     V_set(rd, datasize) = result
+;; }
+(defa64 mvni-advsimd (:doc "mvni-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Replicate Ones not_vec ReservedEncoding DIV ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Replicate: a candidate: no core form
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_orr_advsimd_imm_aarch64_instrs_vector_logical ----
+;; function decode_orr_advsimd_imm_aarch64_instrs_vector_logical (Rd, h, g, f, e, d, cmode, c, b, a, op, Q) = {
+;;     let 'rd = UInt(Rd);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     operation : ImmediateOp = undefined;
+;;     match cmode @ op {
+;;       [bitzero, _, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitzero, _, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitzero, _, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitzero, _, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitzero, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitone, bitzero, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitone, bitzero, _, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitone, bitzero, _, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitone, bitone, bitzero, _] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11110 => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11111 => {
+;;           if Q == 0b0 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           operation = ImmediateOp_MOVI
+;;       }
+;;     };
+;;     let operation = operation;
+;;     let imm64 : bits(64) = AdvSIMDExpandImm(op, cmode, ((((((a @ b) @ c) @ d) @ e) @ f) @ g) @ h);
+;;     let imm : bits('datasize) = Replicate(imm64, DIV(datasize, 64));
+;;     execute_aarch64_instrs_vector_logical(datasize, imm, operation, rd)
+;; }
+;; function execute_aarch64_instrs_vector_logical (datasize, imm, operation, rd) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand : bits('datasize) = undefined;
+;;     result : bits('datasize) = undefined;
+;;     match operation {
+;;       ImmediateOp_MOVI => {
+;;           result = imm
+;;       },
+;;       ImmediateOp_MVNI => {
+;;           result = not_vec(imm)
+;;       },
+;;       ImmediateOp_ORR => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand | imm
+;;       },
+;;       ImmediateOp_BIC => {
+;;           let operand : bits('datasize) = V_read(rd, datasize);
+;;           result = operand & not_vec(imm)
+;;       }
+;;     };
+;;     V_set(rd, datasize) = result
+;; }
+(defa64 orr-advsimd-imm (:doc "orr-advsimd-imm")
+  ;; fixed in part by the clause: (bit-field insn 12 4), the Sail's cmode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Replicate Ones not_vec ReservedEncoding DIV ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Replicate: a candidate: no core form
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor ----
+;; function decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd, Rn, Rm, opc2, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     op : VBitOp = undefined;
+;;     match opc2 {
+;;       0b00 => {
+;;           op = VBitOp_VEOR
+;;       },
+;;       0b01 => {
+;;           op = VBitOp_VBSL
+;;       },
+;;       0b10 => {
+;;           op = VBitOp_VBIT
+;;       },
+;;       0b11 => {
+;;           op = VBitOp_VBIF
+;;       }
+;;     };
+;;     let op = op;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor(d, datasize, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (d, datasize, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand1 : bits('datasize) = undefined;
+;;     operand2 : bits('datasize) = undefined;
+;;     operand3 : bits('datasize) = undefined;
+;;     let operand4 : bits('datasize) = V_read(n, datasize);
+;;     match op {
+;;       VBitOp_VEOR => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = Zeros(datasize);
+;;           operand3 = Ones(datasize)
+;;       },
+;;       VBitOp_VBSL => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(d, datasize)
+;;       },
+;;       VBitOp_VBIT => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(m, datasize)
+;;       },
+;;       VBitOp_VBIF => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = not_vec(V_read(m, datasize))
+;;       }
+;;     };
+;;     let operand3 = operand3;
+;;     let operand2 = operand2;
+;;     let operand1 = operand1;
+;;     V_set(d, datasize) = EOR(operand1, EOR(operand2, operand4) & operand3)
+;; }
+(defa64 bif-advsimd (:doc "bif-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Zeros Ones not_vec ZeroExtend EOR
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_bit_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor ----
+;; function decode_bit_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd, Rn, Rm, opc2, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     op : VBitOp = undefined;
+;;     match opc2 {
+;;       0b00 => {
+;;           op = VBitOp_VEOR
+;;       },
+;;       0b01 => {
+;;           op = VBitOp_VBSL
+;;       },
+;;       0b10 => {
+;;           op = VBitOp_VBIT
+;;       },
+;;       0b11 => {
+;;           op = VBitOp_VBIF
+;;       }
+;;     };
+;;     let op = op;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor(d, datasize, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (d, datasize, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand1 : bits('datasize) = undefined;
+;;     operand2 : bits('datasize) = undefined;
+;;     operand3 : bits('datasize) = undefined;
+;;     let operand4 : bits('datasize) = V_read(n, datasize);
+;;     match op {
+;;       VBitOp_VEOR => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = Zeros(datasize);
+;;           operand3 = Ones(datasize)
+;;       },
+;;       VBitOp_VBSL => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(d, datasize)
+;;       },
+;;       VBitOp_VBIT => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(m, datasize)
+;;       },
+;;       VBitOp_VBIF => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = not_vec(V_read(m, datasize))
+;;       }
+;;     };
+;;     let operand3 = operand3;
+;;     let operand2 = operand2;
+;;     let operand1 = operand1;
+;;     V_set(d, datasize) = EOR(operand1, EOR(operand2, operand4) & operand3)
+;; }
+(defa64 bit-advsimd (:doc "bit-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Zeros Ones not_vec ZeroExtend EOR
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_bsl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor ----
+;; function decode_bsl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd, Rn, Rm, opc2, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     op : VBitOp = undefined;
+;;     match opc2 {
+;;       0b00 => {
+;;           op = VBitOp_VEOR
+;;       },
+;;       0b01 => {
+;;           op = VBitOp_VBSL
+;;       },
+;;       0b10 => {
+;;           op = VBitOp_VBIT
+;;       },
+;;       0b11 => {
+;;           op = VBitOp_VBIF
+;;       }
+;;     };
+;;     let op = op;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor(d, datasize, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (d, datasize, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand1 : bits('datasize) = undefined;
+;;     operand2 : bits('datasize) = undefined;
+;;     operand3 : bits('datasize) = undefined;
+;;     let operand4 : bits('datasize) = V_read(n, datasize);
+;;     match op {
+;;       VBitOp_VEOR => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = Zeros(datasize);
+;;           operand3 = Ones(datasize)
+;;       },
+;;       VBitOp_VBSL => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(d, datasize)
+;;       },
+;;       VBitOp_VBIT => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(m, datasize)
+;;       },
+;;       VBitOp_VBIF => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = not_vec(V_read(m, datasize))
+;;       }
+;;     };
+;;     let operand3 = operand3;
+;;     let operand2 = operand2;
+;;     let operand1 = operand1;
+;;     V_set(d, datasize) = EOR(operand1, EOR(operand2, operand4) & operand3)
+;; }
+(defa64 bsl-advsimd (:doc "bsl-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Zeros Ones not_vec ZeroExtend EOR
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_eor_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor ----
+;; function decode_eor_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd, Rn, Rm, opc2, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     op : VBitOp = undefined;
+;;     match opc2 {
+;;       0b00 => {
+;;           op = VBitOp_VEOR
+;;       },
+;;       0b01 => {
+;;           op = VBitOp_VBSL
+;;       },
+;;       0b10 => {
+;;           op = VBitOp_VBIT
+;;       },
+;;       0b11 => {
+;;           op = VBitOp_VBIF
+;;       }
+;;     };
+;;     let op = op;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor(d, datasize, m, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (d, datasize, m, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     operand1 : bits('datasize) = undefined;
+;;     operand2 : bits('datasize) = undefined;
+;;     operand3 : bits('datasize) = undefined;
+;;     let operand4 : bits('datasize) = V_read(n, datasize);
+;;     match op {
+;;       VBitOp_VEOR => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = Zeros(datasize);
+;;           operand3 = Ones(datasize)
+;;       },
+;;       VBitOp_VBSL => {
+;;           operand1 = V_read(m, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(d, datasize)
+;;       },
+;;       VBitOp_VBIT => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = V_read(m, datasize)
+;;       },
+;;       VBitOp_VBIF => {
+;;           operand1 = V_read(d, datasize);
+;;           operand2 = operand1;
+;;           operand3 = not_vec(V_read(m, datasize))
+;;       }
+;;     };
+;;     let operand3 = operand3;
+;;     let operand2 = operand2;
+;;     let operand1 = operand1;
+;;     V_set(d, datasize) = EOR(operand1, EOR(operand2, operand4) & operand3)
+;; }
+(defa64 eor-advsimd (:doc "eor-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Zeros Ones not_vec ZeroExtend EOR
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_blr_aarch64_instrs_branch_unconditional_register ----
@@ -5316,6 +6545,78 @@
   ;; the Sail's primitives it reaches: ProcessorID ClearExclusiveLocal
   (todo))
 
+;;; ---- decode_cls_advsimd_aarch64_instrs_vector_arithmetic_unary_clsz ----
+;; function decode_cls_advsimd_aarch64_instrs_vector_arithmetic_unary_clsz (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let countop : CountOp = if U == 0b1 then CountOp_CLZ else CountOp_CLS;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_clsz(countop, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_clsz (countop, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     count : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if countop == CountOp_CLS then {
+;;             count = CountLeadingSignBits(Elem_read(operand, e, esize))
+;;         } else {
+;;             count = CountLeadingZeroBits(Elem_read(operand, e, esize))
+;;         };
+;;         result = Elem_set(result, e, esize, count[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cls-advsimd (:doc "cls-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read CountLeadingSignBits CountLeadingZeroBits Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   CountLeadingSignBits: (cls n x)
+  ;;   CountLeadingZeroBits: (clz n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_clz_advsimd_aarch64_instrs_vector_arithmetic_unary_clsz ----
+;; function decode_clz_advsimd_aarch64_instrs_vector_arithmetic_unary_clsz (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let countop : CountOp = if U == 0b1 then CountOp_CLZ else CountOp_CLS;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_clsz(countop, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_clsz (countop, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     count : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if countop == CountOp_CLS then {
+;;             count = CountLeadingSignBits(Elem_read(operand, e, esize))
+;;         } else {
+;;             count = CountLeadingZeroBits(Elem_read(operand, e, esize))
+;;         };
+;;         result = Elem_set(result, e, esize, count[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 clz-advsimd (:doc "clz-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read CountLeadingSignBits CountLeadingZeroBits Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   CountLeadingSignBits: (cls n x)
+  ;;   CountLeadingZeroBits: (clz n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_cls_int_aarch64_instrs_integer_arithmetic_cnt ----
 ;; function decode_cls_int_aarch64_instrs_integer_arithmetic_cnt (Rd, Rn, op, sf) = {
 ;;     let 'd = UInt(Rd);
@@ -5376,6 +6677,586 @@
 (defa64 clz-int-64 (:doc "clz-int-64")
   (todo))
 
+;;; ---- decode_cmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd ----
+;; function decode_cmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (Rd, Rn, op, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmeq-advsimd-zero (:doc "cmeq-advsimd-zero")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd ----
+;; function decode_cmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmeq-advsimd-zero-bulk-simd (:doc "cmeq-advsimd-zero-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd ----
+;; function decode_cmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (Rd, Rn, op, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmge-advsimd-zero (:doc "cmge-advsimd-zero")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd ----
+;; function decode_cmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmge-advsimd-zero-bulk-simd (:doc "cmge-advsimd-zero-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd ----
+;; function decode_cmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (Rd, Rn, op, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmgt-advsimd-zero (:doc "cmgt-advsimd-zero")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd ----
+;; function decode_cmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmgt-advsimd-zero-bulk-simd (:doc "cmgt-advsimd-zero-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd ----
+;; function decode_cmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (Rd, Rn, op, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmle-advsimd (:doc "cmle-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd ----
+;; function decode_cmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_simd (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmle-advsimd-bulk-simd (:doc "cmle-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd ----
+;; function decode_cmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let and_test : bool = U == 0b0;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd(and_test, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd (and_test, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if and_test then {
+;;             test_passed = not_bool(IsZero(element1 & element2))
+;;         } else {
+;;             test_passed = element1 == element2
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmeq-advsimd-reg (:doc "cmeq-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read IsZero not_bool Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_cmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_simd ----
 ;; function decode_cmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_simd (Rd, Rn, Rm, size, U, Q) = {
 ;;     let 'd = UInt(Rd);
@@ -5411,8 +7292,52 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 cmeq-advsimd-reg (:doc "cmeq-advsimd-reg")
+(defa64 cmeq-advsimd-reg-bitwise-simd (:doc "cmeq-advsimd-reg-bitwise-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read IsZero not_bool Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   IsZero: (= x 0)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmtst_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd ----
+;; function decode_cmtst_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let and_test : bool = U == 0b0;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd(and_test, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_sisd (and_test, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if and_test then {
+;;             test_passed = not_bool(IsZero(element1 & element2))
+;;         } else {
+;;             test_passed = element1 == element2
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmtst-advsimd (:doc "cmtst-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read IsZero not_bool Ones Zeros Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   IsZero: (= x 0)
   ;;   Ones: (ones n)
@@ -5455,10 +7380,51 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 cmtst-advsimd (:doc "cmtst-advsimd")
+(defa64 cmtst-advsimd-bitwise-simd (:doc "cmtst-advsimd-bitwise-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read IsZero not_bool Ones Zeros Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   IsZero: (= x 0)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmge_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd ----
+;; function decode_cmge_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (Rd, Rn, eq, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let cmp_eq : bool = eq == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd(cmp_eq, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (cmp_eq, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         test_passed = if cmp_eq then element1 >= element2 else
+;;           element1 > element2;
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmge-advsimd-reg (:doc "cmge-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
   ;;   Ones: (ones n)
   ;;   Zeros: 0
   ;;   ZeroExtend: the value (bits are unsigned)
@@ -5497,8 +7463,49 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 cmge-advsimd-reg (:doc "cmge-advsimd-reg")
+(defa64 cmge-advsimd-reg-int-simd (:doc "cmge-advsimd-reg-int-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmgt_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd ----
+;; function decode_cmgt_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (Rd, Rn, eq, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let cmp_eq : bool = eq == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd(cmp_eq, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (cmp_eq, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         test_passed = if cmp_eq then element1 >= element2 else
+;;           element1 > element2;
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmgt-advsimd-reg (:doc "cmgt-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   Ones: (ones n)
   ;;   Zeros: 0
@@ -5538,8 +7545,49 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 cmgt-advsimd-reg (:doc "cmgt-advsimd-reg")
+(defa64 cmgt-advsimd-reg-int-simd (:doc "cmgt-advsimd-reg-int-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmhi_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd ----
+;; function decode_cmhi_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (Rd, Rn, eq, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let cmp_eq : bool = eq == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd(cmp_eq, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (cmp_eq, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         test_passed = if cmp_eq then element1 >= element2 else
+;;           element1 > element2;
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmhi-advsimd (:doc "cmhi-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   Ones: (ones n)
   ;;   Zeros: 0
@@ -5579,8 +7627,49 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 cmhi-advsimd (:doc "cmhi-advsimd")
+(defa64 cmhi-advsimd-int-simd (:doc "cmhi-advsimd-int-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmhs_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd ----
+;; function decode_cmhs_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (Rd, Rn, eq, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let cmp_eq : bool = eq == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd(cmp_eq, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_sisd (cmp_eq, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         test_passed = if cmp_eq then element1 >= element2 else
+;;           element1 > element2;
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmhs-advsimd (:doc "cmhs-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   Ones: (ones n)
   ;;   Zeros: 0
@@ -5620,11 +7709,144 @@
 ;;     };
 ;;     V_set(d, datasize) = result
 ;; }
-(defa64 cmhs-advsimd (:doc "cmhs-advsimd")
+(defa64 cmhs-advsimd-int-simd (:doc "cmhs-advsimd-int-simd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Ones Zeros Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   Ones: (ones n)
   ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_sisd ----
+;; function decode_cmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_sisd (Rd, Rn, size) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let comparison : CompareOp = CompareOp_LT;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmlt-advsimd (:doc "cmlt-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_simd ----
+;; function decode_cmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_simd (Rd, Rn, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let comparison : CompareOp = CompareOp_LT;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_int_lessthan_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = element > 0
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = element >= 0
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = element == 0
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = element <= 0
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = element < 0
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cmlt-advsimd-lessthan-simd (:doc "cmlt-advsimd-lessthan-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt Ones Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   Ones: (ones n)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_cnt_advsimd_aarch64_instrs_vector_arithmetic_unary_cnt ----
+;; function decode_cnt_advsimd_aarch64_instrs_vector_arithmetic_unary_cnt (Rd, Rn, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size != 0b00 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 8);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cnt(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cnt (d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     count : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         count = BitCount(Elem_read(operand, e, esize));
+;;         result = Elem_set(result, e, esize, count[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 cnt-advsimd (:doc "cnt-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read BitCount Elem_set ZeroExtend
+  ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -5993,6 +8215,137 @@
   ;; the Sail's primitives it reaches: SpeculativeStoreBypassBarrierToVA SpeculativeStoreBypassBarrierToPA IsFeatureImplemented FailTransaction not_bool DataSynchronizationBarrier
   (todo))
 
+;;; ---- decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd ----
+;; function decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (Rd, Rn, imm5) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'size = LowestSetBit(imm5);
+;;     if size > 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     assert(constraint(0 <= 'size + 1));
+;;     let 'index = UInt(imm5[4 .. size + 1]);
+;;     let 'idxdsize = if [imm5[4]] == 0b1 then 128 else 64;
+;;     let 'esize = (8 << size);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     assert(constraint(('esize in {8, 16, 32, 64, 128, 256} & 'datasize in {8, 16, 32, 64, 128, 256})));
+;;     execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd(d, datasize, elements, esize, idxdsize, index, n)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (d, datasize, elements, esize, idxdsize, index, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('idxdsize) = V_read(n, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     let element : bits('esize) = Elem_read(operand, index, esize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, element)
+;;     };
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     V_set(d, datasize) = result
+;; }
+(defa64 dup-advsimd-elt (:doc "dup-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt LowestSetBit Error_Undefined Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_simd ----
+;; function decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_simd (Rd, Rn, imm5, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'size = LowestSetBit(imm5);
+;;     if size > 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     assert(constraint(0 <= 'size + 1));
+;;     let 'index = UInt(imm5[4 .. size + 1]);
+;;     let 'idxdsize = if [imm5[4]] == 0b1 then 128 else 64;
+;;     if size == 3 & Q == 0b0 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << size);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     assert(constraint('esize in {8, 16, 32, 64, 128, 256}));
+;;     execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd(d, datasize, elements, esize, idxdsize, index, n)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (d, datasize, elements, esize, idxdsize, index, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('idxdsize) = V_read(n, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     let element : bits('esize) = Elem_read(operand, index, esize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, element)
+;;     };
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     V_set(d, datasize) = result
+;; }
+(defa64 dup-advsimd-elt-dup-simd (:doc "dup-advsimd-elt-dup-simd")
+  ;; the Sail's primitives it reaches: UInt LowestSetBit Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_dup_advsimd_gen_aarch64_instrs_vector_transfer_integer_dup ----
+;; function decode_dup_advsimd_gen_aarch64_instrs_vector_transfer_integer_dup (Rd, Rn, imm5, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'size = LowestSetBit(imm5);
+;;     if size > 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if size == 3 & Q == 0b0 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << size);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     assert(constraint('esize in {8, 16, 32, 64, 128, 256}));
+;;     execute_aarch64_instrs_vector_transfer_integer_dup(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_integer_dup (d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     let element : bits('esize) = X_read(n, esize);
+;;     result : bits('datasize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, element)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 dup-advsimd-gen (:doc "dup-advsimd-gen")
+  ;; the Sail's primitives it reaches: UInt LowestSetBit Error_Undefined DIV _R Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ext_advsimd_aarch64_instrs_vector_transfer_vector_extract ----
+;; function decode_ext_advsimd_aarch64_instrs_vector_transfer_vector_extract (Rd, Rn, imm4, Rm, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if Q == 0b0 & [imm4[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'position = (UInt(imm4) << 3);
+;;     execute_aarch64_instrs_vector_transfer_vector_extract(d, datasize, m, n, position)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_extract (d, datasize, m, n, position) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let hi : bits('datasize) = V_read(m, datasize);
+;;     let lo : bits('datasize) = V_read(n, datasize);
+;;     let concat : bits('datasize * 2) = hi @ lo;
+;;     assert(constraint((0 <= 'position & 'position + 'datasize - 1 < 'datasize * 2)));
+;;     V_set(d, datasize) = concat[position + datasize - 1 .. position]
+;; }
+(defa64 ext-advsimd (:doc "ext-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate ----
 ;; function decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate (Rd, Rn, imms, Rm, N, sf) = {
 ;;     let 'd = UInt(Rd);
@@ -6023,6 +8376,81 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 (defa64 extr-64 (:doc "extr-64")
+  (todo))
+
+;;; ---- decode_fabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp_sisd ----
+;; function decode_fabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp_sisd (Rd, Rn, Rm, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let abs : bool = true;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp16_sisd(abs, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp16_sisd (abs, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     diff : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         diff = FPSub(element1, element2, fpcr);
+;;         result = Elem_set(result, e, esize, if abs then FPAbs(diff) else diff)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fabd-advsimd (:doc "fabd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPSub not_bool IsFeatureImplemented FPUnpack__1 Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp_simd ----
+;; function decode_fabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp_simd (Rd, Rn, Rm, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let abs : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp16_sisd(abs, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp16_sisd (abs, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     diff : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         diff = FPSub(element1, element2, fpcr);
+;;         result = Elem_set(result, e, esize, if abs then FPAbs(diff) else diff)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fabd-advsimd-fp-simd (:doc "fabd-advsimd-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPSub not_bool IsFeatureImplemented FPUnpack__1 Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_fabs_float_aarch64_instrs_float_arithmetic_unary ----
@@ -6309,6 +8737,983 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_fabs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_float ----
+;; function decode_fabs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_float (Rd, Rn, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_fp16(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_fp16 (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         if neg then {
+;;             element = FPNeg(element)
+;;         } else {
+;;             element = FPAbs(element)
+;;         };
+;;         result = Elem_set(result, e, esize, element)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fabs-advsimd (:doc "fabs-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read not_bool IsFeatureImplemented FPUnpack__1 not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fneg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_float ----
+;; function decode_fneg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_float (Rd, Rn, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_fp16(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_fp16 (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         if neg then {
+;;             element = FPNeg(element)
+;;         } else {
+;;             element = FPAbs(element)
+;;         };
+;;         result = Elem_set(result, e, esize, element)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fneg-advsimd (:doc "fneg-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read not_bool IsFeatureImplemented FPUnpack__1 not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_facge_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd ----
+;; function decode_facge_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd (Rd, Rn, ac, Rm, sz, E, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 facge-advsimd (:doc "facge-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_facge_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd ----
+;; function decode_facge_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd (Rd, Rn, ac, Rm, sz, E, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 facge-advsimd-fp-simd (:doc "facge-advsimd-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_facgt_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd ----
+;; function decode_facgt_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd (Rd, Rn, ac, Rm, sz, E, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 facgt-advsimd (:doc "facgt-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_facgt_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd ----
+;; function decode_facgt_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd (Rd, Rn, ac, Rm, sz, E, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 facgt-advsimd-fp-simd (:doc "facgt-advsimd-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd ----
+;; function decode_fcmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd (Rd, Rn, ac, Rm, sz, E, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcmeq-advsimd-reg (:doc "fcmeq-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd ----
+;; function decode_fcmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd (Rd, Rn, ac, Rm, sz, E, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcmeq-advsimd-reg-fp-simd (:doc "fcmeq-advsimd-reg-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmge_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd ----
+;; function decode_fcmge_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd (Rd, Rn, ac, Rm, sz, E, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcmge-advsimd-reg (:doc "fcmge-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmge_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd ----
+;; function decode_fcmge_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd (Rd, Rn, ac, Rm, sz, E, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcmge-advsimd-reg-fp-simd (:doc "fcmge-advsimd-reg-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmgt_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd ----
+;; function decode_fcmgt_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_sisd (Rd, Rn, ac, Rm, sz, E, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcmgt-advsimd-reg (:doc "fcmgt-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmgt_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd ----
+;; function decode_fcmgt_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp_simd (Rd, Rn, ac, Rm, sz, E, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     cmp : CompareOp = undefined;
+;;     abs : bool = undefined;
+;;     match (E @ U) @ ac {
+;;       0b000 => {
+;;           cmp = CompareOp_EQ;
+;;           abs = false
+;;       },
+;;       0b010 => {
+;;           cmp = CompareOp_GE;
+;;           abs = false
+;;       },
+;;       0b011 => {
+;;           cmp = CompareOp_GE;
+;;           abs = true
+;;       },
+;;       0b110 => {
+;;           cmp = CompareOp_GT;
+;;           abs = false
+;;       },
+;;       0b111 => {
+;;           cmp = CompareOp_GT;
+;;           abs = true
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let abs = abs;
+;;     let cmp = cmp;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd(abs, cmp, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_fp16_sisd (abs, cmp, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(m, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if abs then {
+;;             element1 = FPAbs(element1);
+;;             element2 = FPAbs(element2)
+;;         };
+;;         match cmp {
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element1, element2, fpcr)
+;;           },
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element1, element2, fpcr)
+;;           },
+;;           _ => ()
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcmgt-advsimd-reg-fp-simd (:doc "fcmgt-advsimd-reg-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read not_bool IsFeatureImplemented FPUnpack__1 FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp ----
+;; function decode_fadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp (Rd, Rn, Rm, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp16(d, datasize, elements, esize, m, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp16 (d, datasize, elements, esize, m, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         result = Elem_set(result, e, esize, FPAdd(element1, element2, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fadd-advsimd (:doc "fadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_faddp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp ----
+;; function decode_faddp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp (Rd, Rn, Rm, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp16(d, datasize, elements, esize, m, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_fp16 (d, datasize, elements, esize, m, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         result = Elem_set(result, e, esize, FPAdd(element1, element2, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 faddp-advsimd-vec (:doc "faddp-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_fadd_float_aarch64_instrs_float_arithmetic_add_sub ----
 ;; function decode_fadd_float_aarch64_instrs_float_arithmetic_add_sub (Rd, Rn, op, Rm, ftype) = {
 ;;     let 'd = UInt(Rd);
@@ -6404,6 +9809,28 @@
   ;; the Sail's primitives it reaches: UInt Error_Undefined IsFeatureImplemented Zeros FPSub Elem_set FPAdd ZeroExtend
   ;;   UInt: the field's value
   ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_faddp_advsimd_pair_aarch64_instrs_vector_reduce_fp_add_sisd ----
+;; function decode_faddp_advsimd_pair_aarch64_instrs_vector_reduce_fp_add_sisd (Rd, Rn, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize * 2;
+;;     let 'elements = 2;
+;;     let op : ReduceOp = ReduceOp_FADD;
+;;     execute_aarch64_instrs_vector_reduce_fp16_add_sisd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_add_sisd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     assert(constraint('datasize >= 'esize));
+;;     V_set(d, esize) = Reduce(op, operand, esize)
+;; }
+(defa64 faddp-advsimd-pair (:doc "faddp-advsimd-pair")
+  ;; the Sail's primitives it reaches: UInt ZeroExtend IsFeatureImplemented not_bool DIV FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -6507,6 +9934,631 @@
 (defa64 fccmpe-float (:doc "fccmpe-float")
   ;; the Sail's primitives it reaches: UInt Error_Undefined IsFeatureImplemented not_bool FPCompare SPESampleAddOpOther
   ;;   UInt: the field's value
+  (todo))
+
+;;; ---- decode_fcmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd ----
+;; function decode_fcmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd (Rd, Rn, op, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmeq-advsimd-zero (:doc "fcmeq-advsimd-zero")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd ----
+;; function decode_fcmeq_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd (Rd, Rn, op, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmeq-advsimd-zero-bulk-simd (:doc "fcmeq-advsimd-zero-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd ----
+;; function decode_fcmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd (Rd, Rn, op, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmge-advsimd-zero (:doc "fcmge-advsimd-zero")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd ----
+;; function decode_fcmge_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd (Rd, Rn, op, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmge-advsimd-zero-bulk-simd (:doc "fcmge-advsimd-zero-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd ----
+;; function decode_fcmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd (Rd, Rn, op, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmgt-advsimd-zero (:doc "fcmgt-advsimd-zero")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd ----
+;; function decode_fcmgt_advsimd_zero_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd (Rd, Rn, op, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmgt-advsimd-zero-bulk-simd (:doc "fcmgt-advsimd-zero-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd ----
+;; function decode_fcmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_sisd (Rd, Rn, op, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmle-advsimd (:doc "fcmle-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd ----
+;; function decode_fcmle_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_bulk_simd (Rd, Rn, op, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     comparison : CompareOp = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           comparison = CompareOp_GT
+;;       },
+;;       0b01 => {
+;;           comparison = CompareOp_GE
+;;       },
+;;       0b10 => {
+;;           comparison = CompareOp_EQ
+;;       },
+;;       0b11 => {
+;;           comparison = CompareOp_LE
+;;       }
+;;     };
+;;     let comparison = comparison;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_bulk_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmle-advsimd-bulk-simd (:doc "fcmle-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_lessthan_sisd ----
+;; function decode_fcmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_lessthan_sisd (Rd, Rn, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let comparison : CompareOp = CompareOp_LT;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_lessthan_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_lessthan_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmlt-advsimd (:doc "fcmlt-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_lessthan_simd ----
+;; function decode_fcmlt_advsimd_aarch64_instrs_vector_arithmetic_unary_cmp_float_lessthan_simd (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let comparison : CompareOp = CompareOp_LT;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_lessthan_sisd(comparison, d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_cmp_fp16_lessthan_sisd (comparison, d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zero : bits('esize) = FPZero(0b0, esize);
+;;     element : bits('esize) = undefined;
+;;     test_passed : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         match comparison {
+;;           CompareOp_GT => {
+;;               test_passed = FPCompareGT(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_GE => {
+;;               test_passed = FPCompareGE(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_EQ => {
+;;               test_passed = FPCompareEQ(element, zero, FPCR_read())
+;;           },
+;;           CompareOp_LE => {
+;;               test_passed = FPCompareGE(zero, element, FPCR_read())
+;;           },
+;;           CompareOp_LT => {
+;;               test_passed = FPCompareGT(zero, element, FPCR_read())
+;;           }
+;;         };
+;;         result = Elem_set(result, e, esize, if test_passed then Ones(esize) else
+;;           Zeros(esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fcmlt-advsimd-lessthan-simd (:doc "fcmlt-advsimd-lessthan-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPCompare Ones Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Ones: (ones n)
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_fcmp_float_aarch64_instrs_float_compare_uncond ----
@@ -6689,6 +10741,136 @@
 ;; }
 (defa64 fcvt-float (:doc "fcvt-float")
   ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros FPConvert__1 Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtas_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_sisd ----
+;; function decode_fcvtas_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_sisd (Rd, Rn, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPRounding_TIEAWAY;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtas-advsimd (:doc "fcvtas-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtas_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_simd ----
+;; function decode_fcvtas_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_simd (Rd, Rn, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPRounding_TIEAWAY;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtas-advsimd-tieaway-simd (:doc "fcvtas-advsimd-tieaway-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtau_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_sisd ----
+;; function decode_fcvtau_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_sisd (Rd, Rn, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPRounding_TIEAWAY;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtau-advsimd (:doc "fcvtau-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtau_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_simd ----
+;; function decode_fcvtau_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_tieaway_simd (Rd, Rn, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPRounding_TIEAWAY;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_tieaway_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtau-advsimd-tieaway-simd (:doc "fcvtau-advsimd-tieaway-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   Zeros: 0
   ;;   ZeroExtend: the value (bits are unsigned)
@@ -8866,6 +13048,648 @@
 (defa64 ucvtf-float-int-64 (:doc "ucvtf-float-int-64")
   (todo))
 
+;;; ---- decode_fcvtl_advsimd_aarch64_instrs_vector_arithmetic_unary_float_widen ----
+;; function decode_fcvtl_advsimd_aarch64_instrs_vector_arithmetic_unary_float_widen (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (16 << UInt(sz));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     assert(constraint('esize in {16, 32}));
+;;     execute_aarch64_instrs_vector_arithmetic_unary_float_widen(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_float_widen (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = Vpart_read(n, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, 2 * esize, FPConvert__1(Elem_read(operand, e, esize), FPCR_read(), 2 * esize))
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 fcvtl-advsimd (:doc "fcvtl-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Elem_read FPConvert__1 Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtms_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtms_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtms-advsimd (:doc "fcvtms-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtms_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtms_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtms-advsimd-bulk-simd (:doc "fcvtms-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtmu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtmu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtmu-advsimd (:doc "fcvtmu-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtmu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtmu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtmu-advsimd-bulk-simd (:doc "fcvtmu-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtns_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtns_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtns-advsimd (:doc "fcvtns-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtns_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtns_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtns-advsimd-bulk-simd (:doc "fcvtns-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtnu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtnu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtnu-advsimd (:doc "fcvtnu-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtnu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtnu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtnu-advsimd-bulk-simd (:doc "fcvtnu-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtps_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtps_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtps-advsimd (:doc "fcvtps-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtps_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtps_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtps-advsimd-bulk-simd (:doc "fcvtps-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtpu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtpu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtpu-advsimd (:doc "fcvtpu-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtpu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtpu_advsimd_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtpu-advsimd-bulk-simd (:doc "fcvtpu-advsimd-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzs_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtzs_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzs-advsimd-int (:doc "fcvtzs-advsimd-int")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzs_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtzs_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzs-advsimd-int-bulk-simd (:doc "fcvtzs-advsimd-int-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzu_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd ----
+;; function decode_fcvtzu_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_sisd (Rd, Rn, o1, sz, o2, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzu-advsimd-int (:doc "fcvtzu-advsimd-int")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzu_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd ----
+;; function decode_fcvtzu_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_float_bulk_simd (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : FPRounding = FPDecodeRounding(o1 @ o2);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd(d, datasize, elements, esize, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_float_bulk_sisd (d, datasize, elements, esize, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzu-advsimd-int-bulk-simd (:doc "fcvtzu-advsimd-int-bulk-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_narrow ----
+;; function decode_fcvtn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_narrow (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (16 << UInt(sz));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     assert(constraint('esize in {16, 32}));
+;;     execute_aarch64_instrs_vector_arithmetic_unary_float_narrow(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_float_narrow (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, FPConvert__1(Elem_read(operand, e, 2 * esize), FPCR_read(), esize))
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 fcvtn-advsimd (:doc "fcvtn-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Elem_read FPConvert__1 Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtxn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_xtn_sisd ----
+;; function decode_fcvtxn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_xtn_sisd (Rd, Rn, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if sz == 0b0 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = 32;
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_float_xtn_sisd(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_float_xtn_sisd (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, FPConvert(Elem_read(operand, e, 2 * esize), fpcr, FPRounding_ODD, esize))
+;;     };
+;;     if merge then {
+;;         V_set(d, 128) = result
+;;     } else {
+;;         Vpart_set(d, part, datasize) = Elem_read(result, 0, datasize)
+;;     }
+;; }
+(defa64 fcvtxn-advsimd (:doc "fcvtxn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read FPConvert Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtxn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_xtn_simd ----
+;; function decode_fcvtxn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_xtn_simd (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if sz == 0b0 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = 32;
+;;     let 'datasize = 64;
+;;     let 'elements = 2;
+;;     let 'part = UInt(Q);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_float_xtn_sisd(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_float_xtn_sisd (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, FPConvert(Elem_read(operand, e, 2 * esize), fpcr, FPRounding_ODD, esize))
+;;     };
+;;     if merge then {
+;;         V_set(d, 128) = result
+;;     } else {
+;;         Vpart_set(d, part, datasize) = Elem_read(result, 0, datasize)
+;;     }
+;; }
+(defa64 fcvtxn-advsimd-xtn-simd (:doc "fcvtxn-advsimd-xtn-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read FPConvert Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_fcvtzs_float_fix_aarch64_instrs_float_convert_fix ----
 ;; function decode_fcvtzs_float_fix_aarch64_instrs_float_convert_fix (Rd, Rn, scale, opcode, rmode, ftype, sf) = {
 ;;     let 'd = UInt(Rd);
@@ -9192,6 +14016,263 @@
   ;;   Zeros: 0
   (todo))
 (defa64 ucvtf-float-fix-64 (:doc "ucvtf-float-fix-64")
+  (todo))
+
+;;; ---- decode_fcvtzs_advsimd_fix_aarch64_instrs_vector_shift_conv_float_sisd ----
+;; function decode_fcvtzs_advsimd_fix_aarch64_instrs_vector_shift_conv_float_sisd (Rd, Rn, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRounding_ZERO;
+;;     execute_aarch64_instrs_vector_shift_conv_float_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_float_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzs-advsimd-fix (:doc "fcvtzs-advsimd-fix")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzs_advsimd_fix_aarch64_instrs_vector_shift_conv_float_simd ----
+;; function decode_fcvtzs_advsimd_fix_aarch64_instrs_vector_shift_conv_float_simd (Rd, Rn, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRounding_ZERO;
+;;     execute_aarch64_instrs_vector_shift_conv_float_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_float_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzs-advsimd-fix-float-simd (:doc "fcvtzs-advsimd-fix-float-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See IsFeatureImplemented not_bool Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzu_advsimd_fix_aarch64_instrs_vector_shift_conv_float_sisd ----
+;; function decode_fcvtzu_advsimd_fix_aarch64_instrs_vector_shift_conv_float_sisd (Rd, Rn, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRounding_ZERO;
+;;     execute_aarch64_instrs_vector_shift_conv_float_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_float_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzu-advsimd-fix (:doc "fcvtzu-advsimd-fix")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fcvtzu_advsimd_fix_aarch64_instrs_vector_shift_conv_float_simd ----
+;; function decode_fcvtzu_advsimd_fix_aarch64_instrs_vector_shift_conv_float_simd (Rd, Rn, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRounding_ZERO;
+;;     execute_aarch64_instrs_vector_shift_conv_float_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_float_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPToFixed(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fcvtzu-advsimd-fix-float-simd (:doc "fcvtzu-advsimd-fix-float-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See IsFeatureImplemented not_bool Error_Undefined DIV Zeros Elem_read FPToFixed Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fdiv_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_div ----
+;; function decode_fdiv_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_div (Rd, Rn, Rm, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_div_fp16(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_div_fp16 (d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPDiv(element1, element2, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fdiv-advsimd (:doc "fdiv-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPDiv Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_fdiv_float_aarch64_instrs_float_arithmetic_div ----
@@ -9750,6 +14831,918 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_fmax_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 ----
+;; function decode_fmax_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMin(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMax(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmax-advsimd (:doc "fmax-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMin Elem_set FPMax ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 ----
+;; function decode_fmaxp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMin(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMax(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmaxp-advsimd-vec (:doc "fmaxp-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMin Elem_set FPMax ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmin_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 ----
+;; function decode_fmin_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMin(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMax(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmin-advsimd (:doc "fmin-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMin Elem_set FPMax ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 ----
+;; function decode_fminp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_1985 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_1985 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMin(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMax(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fminp-advsimd-vec (:doc "fminp-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMin Elem_set FPMax ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxnm_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 ----
+;; function decode_fmaxnm_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMinNum(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMaxNum(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmaxnm-advsimd (:doc "fmaxnm-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMinNum Elem_set FPMaxNum ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxnmp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 ----
+;; function decode_fmaxnmp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMinNum(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMaxNum(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmaxnmp-advsimd-vec (:doc "fmaxnmp-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMinNum Elem_set FPMaxNum ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminnm_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 ----
+;; function decode_fminnm_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMinNum(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMaxNum(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fminnm-advsimd (:doc "fminnm-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMinNum Elem_set FPMaxNum ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminnmp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 ----
+;; function decode_fminnmp_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp_2008 (Rd, Rn, Rm, sz, o1, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let pair : bool = U == 0b1;
+;;     let minimum : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008(d, datasize, elements, esize, m, minimum, n, pair)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_fp16_2008 (d, datasize, elements, esize, m, minimum, n, pair) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let concat : bits(2 * 'datasize) = operand2 @ operand1;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         if pair then {
+;;             element1 = Elem_read(concat, 2 * e, esize);
+;;             element2 = Elem_read(concat, 2 * e + 1, esize)
+;;         } else {
+;;             element1 = Elem_read(operand1, e, esize);
+;;             element2 = Elem_read(operand2, e, esize)
+;;         };
+;;         if minimum then {
+;;             result = Elem_set(result, e, esize, FPMinNum(element1, element2, FPCR_read()))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMaxNum(element1, element2, FPCR_read()))
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fminnmp-advsimd-vec (:doc "fminnmp-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMinNum Elem_set FPMaxNum ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxnmp_advsimd_pair_aarch64_instrs_vector_reduce_fp_maxnm_sisd ----
+;; function decode_fmaxnmp_advsimd_pair_aarch64_instrs_vector_reduce_fp_maxnm_sisd (Rd, Rn, sz, o1) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize * 2;
+;;     let 'elements = 2;
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMINNUM else ReduceOp_FMAXNUM;
+;;     execute_aarch64_instrs_vector_reduce_fp16_maxnm_sisd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_maxnm_sisd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let altfp : bool = false;
+;;     assert(constraint('datasize >= 'esize));
+;;     V_set(d, esize) = Reduce__1(op, operand, esize, altfp)
+;; }
+(defa64 fmaxnmp-advsimd-pair (:doc "fmaxnmp-advsimd-pair")
+  ;; the Sail's primitives it reaches: UInt ZeroExtend DIV FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminnmp_advsimd_pair_aarch64_instrs_vector_reduce_fp_maxnm_sisd ----
+;; function decode_fminnmp_advsimd_pair_aarch64_instrs_vector_reduce_fp_maxnm_sisd (Rd, Rn, sz, o1) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize * 2;
+;;     let 'elements = 2;
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMINNUM else ReduceOp_FMAXNUM;
+;;     execute_aarch64_instrs_vector_reduce_fp16_maxnm_sisd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_maxnm_sisd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let altfp : bool = false;
+;;     assert(constraint('datasize >= 'esize));
+;;     V_set(d, esize) = Reduce__1(op, operand, esize, altfp)
+;; }
+(defa64 fminnmp-advsimd-pair (:doc "fminnmp-advsimd-pair")
+  ;; the Sail's primitives it reaches: UInt ZeroExtend DIV FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxnmv_advsimd_aarch64_instrs_vector_reduce_fp_maxnm_simd ----
+;; function decode_fmaxnmv_advsimd_aarch64_instrs_vector_reduce_fp_maxnm_simd (Rd, Rn, sz, o1, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) != 0b01 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMINNUM else ReduceOp_FMAXNUM;
+;;     execute_aarch64_instrs_vector_reduce_fp16_maxnm_simd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_maxnm_simd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let altfp : bool = false;
+;;     V_set(d, esize) = Reduce__1(op, operand, esize, altfp)
+;; }
+(defa64 fmaxnmv-advsimd (:doc "fmaxnmv-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV ZeroExtend FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminnmv_advsimd_aarch64_instrs_vector_reduce_fp_maxnm_simd ----
+;; function decode_fminnmv_advsimd_aarch64_instrs_vector_reduce_fp_maxnm_simd (Rd, Rn, sz, o1, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) != 0b01 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMINNUM else ReduceOp_FMAXNUM;
+;;     execute_aarch64_instrs_vector_reduce_fp16_maxnm_simd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_maxnm_simd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let altfp : bool = false;
+;;     V_set(d, esize) = Reduce__1(op, operand, esize, altfp)
+;; }
+(defa64 fminnmv-advsimd (:doc "fminnmv-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV ZeroExtend FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxp_advsimd_pair_aarch64_instrs_vector_reduce_fp_max_sisd ----
+;; function decode_fmaxp_advsimd_pair_aarch64_instrs_vector_reduce_fp_max_sisd (Rd, Rn, sz, o1) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize * 2;
+;;     let 'elements = 2;
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMIN else ReduceOp_FMAX;
+;;     execute_aarch64_instrs_vector_reduce_fp16_max_sisd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_max_sisd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     assert(constraint('datasize >= 'esize));
+;;     V_set(d, esize) = Reduce(op, operand, esize)
+;; }
+(defa64 fmaxp-advsimd-pair (:doc "fmaxp-advsimd-pair")
+  ;; the Sail's primitives it reaches: UInt ZeroExtend IsFeatureImplemented not_bool DIV FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminp_advsimd_pair_aarch64_instrs_vector_reduce_fp_max_sisd ----
+;; function decode_fminp_advsimd_pair_aarch64_instrs_vector_reduce_fp_max_sisd (Rd, Rn, sz, o1) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize * 2;
+;;     let 'elements = 2;
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMIN else ReduceOp_FMAX;
+;;     execute_aarch64_instrs_vector_reduce_fp16_max_sisd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_max_sisd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     assert(constraint('datasize >= 'esize));
+;;     V_set(d, esize) = Reduce(op, operand, esize)
+;; }
+(defa64 fminp-advsimd-pair (:doc "fminp-advsimd-pair")
+  ;; the Sail's primitives it reaches: UInt ZeroExtend IsFeatureImplemented not_bool DIV FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmaxv_advsimd_aarch64_instrs_vector_reduce_fp_max_simd ----
+;; function decode_fmaxv_advsimd_aarch64_instrs_vector_reduce_fp_max_simd (Rd, Rn, sz, o1, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) != 0b01 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMIN else ReduceOp_FMAX;
+;;     execute_aarch64_instrs_vector_reduce_fp16_max_simd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_max_simd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     V_set(d, esize) = Reduce(op, operand, esize)
+;; }
+(defa64 fmaxv-advsimd (:doc "fmaxv-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV ZeroExtend IsFeatureImplemented not_bool FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fminv_advsimd_aarch64_instrs_vector_reduce_fp_max_simd ----
+;; function decode_fminv_advsimd_aarch64_instrs_vector_reduce_fp_max_simd (Rd, Rn, sz, o1, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) != 0b01 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let op : ReduceOp = if o1 == 0b1 then ReduceOp_FMIN else ReduceOp_FMAX;
+;;     execute_aarch64_instrs_vector_reduce_fp16_max_simd(d, datasize, esize, n, op)
+;; }
+;; function execute_aarch64_instrs_vector_reduce_fp16_max_simd (d, datasize, esize, n, op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     V_set(d, esize) = Reduce(op, operand, esize)
+;; }
+(defa64 fminv-advsimd (:doc "fminv-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV ZeroExtend IsFeatureImplemented not_bool FPMinNum FPMaxNum FPMin FPMax FPAdd
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_sisd ----
+;; function decode_fmla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_sisd (Rd, Rn, H, o2, Rm, M, L, sz) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if sub_op then {
+;;             element1 = FPNeg(element1)
+;;         };
+;;         result = Elem_set(result, e, esize, FPMulAdd(Elem_read(operand3, e, esize), element1, element2, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmla-advsimd-elt (:doc "fmla-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read Zeros not_bool IsFeatureImplemented FPUnpack__1 not_vec FPMulAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_simd ----
+;; function decode_fmla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_simd (Rd, Rn, H, o2, Rm, M, L, sz, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if sub_op then {
+;;             element1 = FPNeg(element1)
+;;         };
+;;         result = Elem_set(result, e, esize, FPMulAdd(Elem_read(operand3, e, esize), element1, element2, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmla-advsimd-elt-fp-simd (:doc "fmla-advsimd-elt-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Zeros not_bool IsFeatureImplemented FPUnpack__1 not_vec FPMulAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmls_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_sisd ----
+;; function decode_fmls_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_sisd (Rd, Rn, H, o2, Rm, M, L, sz) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if sub_op then {
+;;             element1 = FPNeg(element1)
+;;         };
+;;         result = Elem_set(result, e, esize, FPMulAdd(Elem_read(operand3, e, esize), element1, element2, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmls-advsimd-elt (:doc "fmls-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read Zeros not_bool IsFeatureImplemented FPUnpack__1 not_vec FPMulAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmls_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_simd ----
+;; function decode_fmls_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp_simd (Rd, Rn, H, o2, Rm, M, L, sz, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if sub_op then {
+;;             element1 = FPNeg(element1)
+;;         };
+;;         result = Elem_set(result, e, esize, FPMulAdd(Elem_read(operand3, e, esize), element1, element2, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmls-advsimd-elt-fp-simd (:doc "fmls-advsimd-elt-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Zeros not_bool IsFeatureImplemented FPUnpack__1 not_vec FPMulAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_fused ----
+;; function decode_fmla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_fused (Rd, Rn, Rm, sz, op, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = op == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_fused(d, datasize, elements, esize, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_fused (d, datasize, elements, esize, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if sub_op then {
+;;             element1 = FPNeg(element1)
+;;         };
+;;         result = Elem_set(result, e, esize, FPMulAdd(Elem_read(operand3, e, esize), element1, element2, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmla-advsimd-vec (:doc "fmla-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read not_bool IsFeatureImplemented FPUnpack__1 not_vec FPMulAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmls_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_fused ----
+;; function decode_fmls_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_fused (Rd, Rn, Rm, sz, op, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = op == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_fused(d, datasize, elements, esize, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_fused (d, datasize, elements, esize, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if sub_op then {
+;;             element1 = FPNeg(element1)
+;;         };
+;;         result = Elem_set(result, e, esize, FPMulAdd(Elem_read(operand3, e, esize), element1, element2, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmls-advsimd-vec (:doc "fmls-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read not_bool IsFeatureImplemented FPUnpack__1 not_vec FPMulAdd Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmov_advsimd_aarch64_instrs_vector_logical ----
+;; function decode_fmov_advsimd_aarch64_instrs_vector_logical (Rd, h, g, f, e, d, cmode, c, b, a, op, Q) = {
+;;     let 'rd = UInt(Rd);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     operation : ImmediateOp = undefined;
+;;     match cmode @ op {
+;;       [bitzero, _, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitzero, _, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitzero, _, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitzero, _, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitzero, _, bitzero, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitzero, _, bitone, bitzero] => {
+;;           operation = ImmediateOp_ORR
+;;       },
+;;       [bitone, bitzero, _, bitone, bitone] => {
+;;           operation = ImmediateOp_BIC
+;;       },
+;;       [bitone, bitone, bitzero, _, bitzero] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       [bitone, bitone, bitzero, _, bitone] => {
+;;           operation = ImmediateOp_MVNI
+;;       },
+;;       [bitone, bitone, bitone, bitzero, _] => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11110 => {
+;;           operation = ImmediateOp_MOVI
+;;       },
+;;       0b11111 => {
+;;           if Q == 0b0 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           operation = ImmediateOp_MOVI
+;;       }
+;;     };
+;;     let operation = operation;
+;;     let imm64 : bits(64) = AdvSIMDExpandImm(op, cmode, ((((((a @ b) @ c) @ d) @ e) @ f) @ g) @ h);
+;;     let imm : bits('datasize) = Replicate(imm64, DIV(datasize, 64));
+;;     execute_aarch64_instrs_vector_fp16_movi(datasize, imm, rd)
+;; }
+;; function execute_aarch64_instrs_vector_fp16_movi (datasize, imm, rd) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     V_set(rd, datasize) = imm
+;; }
+(defa64 fmov-advsimd (:doc "fmov-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Replicate Ones not_vec ReservedEncoding DIV ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   Replicate: a candidate: no core form
+  ;;   Ones: (ones n)
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_fmov_float_imm_aarch64_instrs_float_move_fp_imm ----
 ;; function decode_fmov_float_imm_aarch64_instrs_float_move_fp_imm (Rd, imm8, ftype) = {
 ;;     let 'd = UInt(Rd);
@@ -9786,6 +15779,39 @@
   ;;   not_vec: (wrap n (lognot x))
   ;;   Replicate: a candidate: no core form
   ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmul_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_product ----
+;; function decode_fmul_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_product (Rd, Rn, Rm, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_product(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_product (d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPMul(element1, element2, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fmul-advsimd-vec (:doc "fmul-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPMul Elem_set ZeroExtend
+  ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -9886,6 +15912,466 @@
   ;;   UInt: the field's value
   ;;   Zeros: 0
   ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_sisd ----
+;; function decode_fmul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_sisd (Rd, Rn, H, Rm, M, L, sz, U) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let mulx_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, mulx_op, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, mulx_op, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if mulx_op then {
+;;             result = Elem_set(result, e, esize, FPMulX(element1, element2, fpcr))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMul(element1, element2, fpcr))
+;;         }
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmul-advsimd-elt (:doc "fmul-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read Zeros FPMulX Elem_set FPMul ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_simd ----
+;; function decode_fmul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_simd (Rd, Rn, H, Rm, M, L, sz, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let mulx_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, mulx_op, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, mulx_op, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if mulx_op then {
+;;             result = Elem_set(result, e, esize, FPMulX(element1, element2, fpcr))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMul(element1, element2, fpcr))
+;;         }
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmul-advsimd-elt-fp-simd (:doc "fmul-advsimd-elt-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Zeros FPMulX Elem_set FPMul ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmulx_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_sisd ----
+;; function decode_fmulx_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_sisd (Rd, Rn, H, Rm, M, L, sz, U) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let mulx_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, mulx_op, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, mulx_op, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if mulx_op then {
+;;             result = Elem_set(result, e, esize, FPMulX(element1, element2, fpcr))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMul(element1, element2, fpcr))
+;;         }
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmulx-advsimd-elt (:doc "fmulx-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read Zeros FPMulX Elem_set FPMul ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmulx_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_simd ----
+;; function decode_fmulx_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_fp_simd (Rd, Rn, H, Rm, M, L, sz, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 3) = undefined;
+;;     let Rmhi : bits(1) = M;
+;;     match sz @ L {
+;;       [bitzero, _] => {
+;;           index = UInt(H @ L)
+;;       },
+;;       0b10 => {
+;;           index = UInt(H)
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let mulx_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd(d, datasize, elements, esize, idxdsize, index, m, mulx_op, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_fp16_sisd (d, datasize, elements, esize, idxdsize, index, m, mulx_op, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     element1 : bits('esize) = undefined;
+;;     let element2 : bits('esize) = Elem_read(operand2, index, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         if mulx_op then {
+;;             result = Elem_set(result, e, esize, FPMulX(element1, element2, fpcr))
+;;         } else {
+;;             result = Elem_set(result, e, esize, FPMul(element1, element2, fpcr))
+;;         }
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmulx-advsimd-elt-fp-simd (:doc "fmulx-advsimd-elt-fp-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Zeros FPMulX Elem_set FPMul ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmulx_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_extended_sisd ----
+;; function decode_fmulx_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_extended_sisd (Rd, Rn, Rm, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_extended_sisd(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_extended_sisd (d, datasize, elements, esize, m, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPMulX(element1, element2, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmulx-advsimd-vec (:doc "fmulx-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPMulX Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fmulx_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_extended_simd ----
+;; function decode_fmulx_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp_extended_simd (Rd, Rn, Rm, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_extended_sisd(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_fp16_extended_sisd (d, datasize, elements, esize, m, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPMulX(element1, element2, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 fmulx-advsimd-vec-extended-simd (:doc "fmulx-advsimd-vec-extended-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPMulX Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frecpe_advsimd_aarch64_instrs_vector_arithmetic_unary_special_recip_float_sisd ----
+;; function decode_frecpe_advsimd_aarch64_instrs_vector_arithmetic_unary_special_recip_float_sisd (Rd, Rn, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_recip_fp16_sisd(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_recip_fp16_sisd (d, datasize, elements, esize, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRecipEstimate(element, FPCR_read()))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frecpe-advsimd (:doc "frecpe-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPRecipEstimate Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frecpe_advsimd_aarch64_instrs_vector_arithmetic_unary_special_recip_float_simd ----
+;; function decode_frecpe_advsimd_aarch64_instrs_vector_arithmetic_unary_special_recip_float_simd (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_recip_fp16_sisd(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_recip_fp16_sisd (d, datasize, elements, esize, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRecipEstimate(element, FPCR_read()))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frecpe-advsimd-float-simd (:doc "frecpe-advsimd-float-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPRecipEstimate Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frecps_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_recps_sisd ----
+;; function decode_frecps_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_recps_sisd (Rd, Rn, Rm, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_recps_fp16_sisd(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_recps_fp16_sisd (d, datasize, elements, esize, m, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPRecipStepFused(element1, element2))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frecps-advsimd (:doc "frecps-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPRecipStepFused Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frecps_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_recps_simd ----
+;; function decode_frecps_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_recps_simd (Rd, Rn, Rm, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_recps_fp16_sisd(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_recps_fp16_sisd (d, datasize, elements, esize, m, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPRecipStepFused(element1, element2))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frecps-advsimd-recps-simd (:doc "frecps-advsimd-recps-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPRecipStepFused Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frecpx_advsimd_aarch64_instrs_vector_arithmetic_unary_special_frecpx ----
+;; function decode_frecpx_advsimd_aarch64_instrs_vector_arithmetic_unary_special_frecpx (Rd, Rn, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_frecpx_fp16(d, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_frecpx_fp16 (d, esize, n) = {
+;;     CheckFPEnabled64();
+;;     let operand : bits('esize) = V_read(n, esize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     result = Elem_set(result, 0, esize, FPRecpX(operand, fpcr));
+;;     V_set(d, 128) = result
+;; }
+(defa64 frecpx-advsimd (:doc "frecpx-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros FPRecpX Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -10054,6 +16540,356 @@
   ;; the Sail's primitives it reaches: IsFeatureImplemented not_bool Error_Undefined UInt FPRoundingMode Zeros FPRoundIntN Elem_set ZeroExtend
   ;;   UInt: the field's value
   ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frinta_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frinta_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frinta-advsimd (:doc "frinta-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frinti_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frinti_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frinti-advsimd (:doc "frinti-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frintm_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frintm_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frintm-advsimd (:doc "frintm-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frintn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frintn_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frintn-advsimd (:doc "frintn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frintp_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frintp_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frintp-advsimd (:doc "frintp-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frintx_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frintx_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frintx-advsimd (:doc "frintx-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frintz_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round ----
+;; function decode_frintz_advsimd_aarch64_instrs_vector_arithmetic_unary_float_round (Rd, Rn, o1, sz, o2, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     exact : bool = false;
+;;     rounding : FPRounding = undefined;
+;;     match (U @ o1) @ o2 {
+;;       [bitzero, _, _] => {
+;;           rounding = FPDecodeRounding(o1 @ o2)
+;;       },
+;;       0b100 => {
+;;           rounding = FPRounding_TIEAWAY
+;;       },
+;;       0b101 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b110 => {
+;;           rounding = FPRoundingMode(FPCR_read());
+;;           exact = true
+;;       },
+;;       0b111 => {
+;;           rounding = FPRoundingMode(FPCR_read())
+;;       }
+;;     };
+;;     let rounding = rounding;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_round(d, datasize, elements, esize, exact, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_round (d, datasize, elements, esize, exact, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRoundInt(element, FPCR_read(), rounding, exact))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 frintz-advsimd (:doc "frintz-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV FPRoundingMode Elem_read FPRoundInt Elem_set ZeroExtend
+  ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -10498,8 +17334,361 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_frsqrte_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_float_sisd ----
+;; function decode_frsqrte_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_float_sisd (Rd, Rn, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_fp16_sisd(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_fp16_sisd (d, datasize, elements, esize, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRSqrtEstimate(element, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frsqrte-advsimd (:doc "frsqrte-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPRSqrtEstimate Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frsqrte_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_float_simd ----
+;; function decode_frsqrte_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_float_simd (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_fp16_sisd(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_fp16_sisd (d, datasize, elements, esize, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPRSqrtEstimate(element, fpcr))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frsqrte-advsimd-float-simd (:doc "frsqrte-advsimd-float-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPRSqrtEstimate Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frsqrts_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_sisd ----
+;; function decode_frsqrts_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_sisd (Rd, Rn, Rm, sz) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_fp16_sisd(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_fp16_sisd (d, datasize, elements, esize, m, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPRSqrtStepFused(element1, element2))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frsqrts-advsimd (:doc "frsqrts-advsimd")
+  ;; the Sail's primitives it reaches: UInt Zeros Elem_read FPRSqrtStepFused Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_frsqrts_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_simd ----
+;; function decode_frsqrts_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_simd (Rd, Rn, Rm, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_fp16_sisd(d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_rsqrts_fp16_sisd (d, datasize, elements, esize, m, n) = {
+;;     if elements == 1 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(n, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, esize, FPRSqrtStepFused(element1, element2))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 frsqrts-advsimd-rsqrts-simd (:doc "frsqrts-advsimd-rsqrts-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read FPRSqrtStepFused Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fsqrt_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt ----
+;; function decode_fsqrt_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_fp16(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_fp16 (d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FPSqrt(element, FPCR_read()))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fsqrt-advsimd (:doc "fsqrt-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPSqrt Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_fsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp_simd ----
+;; function decode_fsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp_simd (Rd, Rn, Rm, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let abs : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp16_simd(abs, d, datasize, elements, esize, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_fp16_simd (abs, d, datasize, elements, esize, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     diff : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     result : bits('datasize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         diff = FPSub(element1, element2, fpcr);
+;;         result = Elem_set(result, e, esize, if abs then FPAbs(diff) else diff)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 fsub-advsimd (:doc "fsub-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read FPSub not_bool IsFeatureImplemented FPUnpack__1 Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_hlt_aarch64_instrs_system_exceptions_debug_halt ----
 (defa64 hlt (:doc "hlt")
+  (todo))
+
+;;; ---- decode_ins_advsimd_elt_aarch64_instrs_vector_transfer_vector_insert ----
+;; function decode_ins_advsimd_elt_aarch64_instrs_vector_transfer_vector_insert (Rd, Rn, imm4, imm5) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'size = LowestSetBit(imm5);
+;;     if size > 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     assert(constraint(0 <= 'size + 1));
+;;     let 'dst_index = UInt(imm5[4 .. size + 1]);
+;;     assert(constraint(0 <= 'size));
+;;     let 'src_index = UInt(imm4[3 .. size]);
+;;     let 'idxdsize = if [imm4[3]] == 0b1 then 128 else 64;
+;;     let 'esize = (8 << size);
+;;     match esize {
+;;       8 => {
+;;           match idxdsize {
+;;             64 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 8, 64, n, src_index)
+;;             },
+;;             128 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 8, 128, n, src_index)
+;;             },
+;;             _ => {
+;;                 assert(false)
+;;             }
+;;           }
+;;       },
+;;       16 => {
+;;           match idxdsize {
+;;             64 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 16, 64, n, src_index)
+;;             },
+;;             128 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 16, 128, n, src_index)
+;;             },
+;;             _ => {
+;;                 assert(false)
+;;             }
+;;           }
+;;       },
+;;       32 => {
+;;           match idxdsize {
+;;             64 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 32, 64, n, src_index)
+;;             },
+;;             128 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 32, 128, n, src_index)
+;;             },
+;;             _ => {
+;;                 assert(false)
+;;             }
+;;           }
+;;       },
+;;       64 => {
+;;           match idxdsize {
+;;             64 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 64, 64, n, src_index)
+;;             },
+;;             128 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 64, 128, n, src_index)
+;;             },
+;;             _ => {
+;;                 assert(false)
+;;             }
+;;           }
+;;       },
+;;       128 => {
+;;           match idxdsize {
+;;             64 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 128, 64, n, src_index)
+;;             },
+;;             128 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 128, 128, n, src_index)
+;;             },
+;;             _ => {
+;;                 assert(false)
+;;             }
+;;           }
+;;       },
+;;       256 => {
+;;           match idxdsize {
+;;             64 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 256, 64, n, src_index)
+;;             },
+;;             128 => {
+;;                 execute_aarch64_instrs_vector_transfer_vector_insert(d, dst_index, 256, 128, n, src_index)
+;;             },
+;;             _ => {
+;;                 assert(false)
+;;             }
+;;           }
+;;       },
+;;       _ => {
+;;           assert(false)
+;;       }
+;;     }
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_insert (d, dst_index, esize, idxdsize, n, src_index) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('idxdsize) = V_read(n, idxdsize);
+;;     result : bits(128) = V_read(d, 128);
+;;     result = Elem_set(result, dst_index, esize, Elem_read(operand, src_index, esize));
+;;     V_set(d, 128) = result
+;; }
+(defa64 ins-advsimd-elt (:doc "ins-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt LowestSetBit Error_Undefined Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ins_advsimd_gen_aarch64_instrs_vector_transfer_integer_insert ----
+;; function decode_ins_advsimd_gen_aarch64_instrs_vector_transfer_integer_insert (Rd, Rn, imm5) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'size = LowestSetBit(imm5);
+;;     if size > 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     assert(constraint(0 <= 'size + 1));
+;;     let 'index = UInt(imm5[4 .. size + 1]);
+;;     let 'esize = (8 << size);
+;;     let 'datasize = 128;
+;;     assert(constraint('esize in {8, 16, 32, 64, 128, 256}));
+;;     execute_aarch64_instrs_vector_transfer_integer_insert(d, datasize, esize, index, n)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_integer_insert (d, datasize, esize, index, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     let element : bits('esize) = X_read(n, esize);
+;;     result : bits('datasize) = V_read(d, datasize);
+;;     result = Elem_set(result, index, esize, element);
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ins-advsimd-gen (:doc "ins-advsimd-gen")
+  ;; the Sail's primitives it reaches: UInt LowestSetBit Error_Undefined _R Zeros Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_isb_aarch64_instrs_system_barriers_isb ----
@@ -10518,6 +17707,4506 @@
 ;; }
 (defa64 isb (:doc "isb")
   ;; the Sail's primitives it reaches: InstructionSynchronizationBarrier IsFeatureImplemented BRBEBranchOnISB BRBEISB SPEISB
+  (todo))
+
+;;; ---- decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld1-advsimd-sngl (:doc "ld1-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld1-advsimd-sngl-post-inc (:doc "ld1-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld1r_advsimd_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld1r_advsimd_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld1r-advsimd (:doc "ld1r-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld1r_advsimd_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld1r_advsimd_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld1r-advsimd-post-inc (:doc "ld1r-advsimd-post-inc")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld2_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld2_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld2-advsimd-sngl (:doc "ld2-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld2_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld2_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld2-advsimd-sngl-post-inc (:doc "ld2-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld2r_advsimd_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld2r_advsimd_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld2r-advsimd (:doc "ld2r-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld2r_advsimd_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld2r_advsimd_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld2r-advsimd-post-inc (:doc "ld2r-advsimd-post-inc")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld3_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld3_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld3-advsimd-sngl (:doc "ld3-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld3_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld3_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld3-advsimd-sngl-post-inc (:doc "ld3-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld3r_advsimd_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld3r_advsimd_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld3r-advsimd (:doc "ld3r-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld3r_advsimd_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld3r_advsimd_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld3r-advsimd-post-inc (:doc "ld3r-advsimd-post-inc")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld4-advsimd-sngl (:doc "ld4-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld4-advsimd-sngl-post-inc (:doc "ld4-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld4r_advsimd_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_ld4r_advsimd_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld4r-advsimd (:doc "ld4r-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld4r_advsimd_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_ld4r_advsimd_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld4r-advsimd-post-inc (:doc "ld4r-advsimd-post-inc")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st1-advsimd-sngl (:doc "st1-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st1-advsimd-sngl-post-inc (:doc "st1-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st2_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_st2_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st2-advsimd-sngl (:doc "st2-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st2_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_st2_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st2-advsimd-sngl-post-inc (:doc "st2-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st3_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_st3_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st3-advsimd-sngl (:doc "st3-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st3_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_st3_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st3-advsimd-sngl-post-inc (:doc "st3-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb ----
+;; function decode_st4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt, Rn, size, S, opcode, o2, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st4-advsimd-sngl (:doc "st4-advsimd-sngl")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_st4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc ----
+;; function decode_st4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt, Rn, size, S, opcode, Rm, R, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let 'init_scale = UInt(opcode[2 .. 1]);
+;;     scale : int = init_scale;
+;;     let 'selem = UInt([opcode[0]] @ R) + 1;
+;;     replicate : bool = false;
+;;     index : int = undefined;
+;;     match scale {
+;;       3 => {
+;;           if L == 0b0 | S == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           scale = UInt(size);
+;;           replicate = true
+;;       },
+;;       0 => {
+;;           index = UInt((Q @ S) @ size)
+;;       },
+;;       1 => {
+;;           if [size[0]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           index = UInt((Q @ S) @ [size[1]])
+;;       },
+;;       2 => {
+;;           if [size[1]] == 0b1 then {
+;;               throw(Error_Undefined())
+;;           };
+;;           if [size[0]] == 0b0 then {
+;;               index = UInt(Q @ S)
+;;           } else {
+;;               if S == 0b1 then {
+;;                   throw(Error_Undefined())
+;;               };
+;;               index = UInt(Q);
+;;               scale = 3
+;;           }
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'scale = scale;
+;;     let 'index = index;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << scale);
+;;     assert(constraint('esize in {8, 16, 32, 64}));
+;;     execute_aarch64_instrs_memory_vector_single_no_wb(datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_single_no_wb (datasize, esize, index, m, memop, n, nontemporal, replicate, selem, t__arg, tagchecked, wback) = {
+;;     t : int = t__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits(128) = undefined;
+;;     element : bits('esize) = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     if replicate then {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             element = Mem_read(address + offs, ebytes, accdesc);
+;;             V_set(t, datasize) = Replicate(element, DIV(datasize, esize));
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     } else {
+;;         foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;             rval = V_read(t, 128);
+;;             if memop == MemOp_LOAD then {
+;;                 rval = Elem_set(rval, index, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                 V_set(t, 128) = rval
+;;             } else {
+;;                 Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, index, esize)
+;;             };
+;;             offs = offs + ebytes;
+;;             t = MOD(t + 1, 32)
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st4-advsimd-sngl-post-inc (:doc "st4-advsimd-sngl-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 13 3), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV IsFeatureImplemented _R Zeros GuestExclusiveValue GuestMemRead ZeroExtend Replicate MOD Elem_set GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld1-advsimd-mult (:doc "ld1-advsimd-mult")
+  ;; fixed in part by the clause: (bit-field insn 12 4), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld1-advsimd-mult-post-inc (:doc "ld1-advsimd-mult-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 12 4), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld2_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_ld2_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld2-advsimd-mult (:doc "ld2-advsimd-mult")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld2_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_ld2_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld2-advsimd-mult-post-inc (:doc "ld2-advsimd-mult-post-inc")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld3_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_ld3_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld3-advsimd-mult (:doc "ld3-advsimd-mult")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld3_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_ld3_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld3-advsimd-mult-post-inc (:doc "ld3-advsimd-mult-post-inc")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld4_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_ld4_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld4-advsimd-mult (:doc "ld4-advsimd-mult")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ld4_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_ld4_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 ld4-advsimd-mult-post-inc (:doc "ld4-advsimd-mult-post-inc")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_st1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st1-advsimd-mult (:doc "st1-advsimd-mult")
+  ;; fixed in part by the clause: (bit-field insn 12 4), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_st1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st1-advsimd-mult-post-inc (:doc "st1-advsimd-mult-post-inc")
+  ;; fixed in part by the clause: (bit-field insn 12 4), the Sail's opcode
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st2_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_st2_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st2-advsimd-mult (:doc "st2-advsimd-mult")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st2_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_st2_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st2-advsimd-mult-post-inc (:doc "st2-advsimd-mult-post-inc")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st3_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_st3_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st3-advsimd-mult (:doc "st3-advsimd-mult")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st3_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_st3_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st3-advsimd-mult-post-inc (:doc "st3-advsimd-mult-post-inc")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st4_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb ----
+;; function decode_st4_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt, Rn, size, opcode, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = __UNKNOWN_integer();
+;;     let wback : bool = false;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st4-advsimd-mult (:doc "st4-advsimd-mult")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_st4_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc ----
+;; function decode_st4_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt, Rn, size, opcode, Rm, L, Q) = {
+;;     let 't = UInt(Rt);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let wback : bool = true;
+;;     let nontemporal : bool = false;
+;;     let tagchecked : bool = wback | n != 31;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'esize = (8 << UInt(size));
+;;     let 'elements = DIV(datasize, esize);
+;;     rpt : {1, 2, 3, 4} = 1;
+;;     selem : {1, 2, 3, 4} = 1;
+;;     match opcode {
+;;       0b0000 => {
+;;           rpt = 1;
+;;           selem = 4
+;;       },
+;;       0b0010 => {
+;;           rpt = 4;
+;;           selem = 1
+;;       },
+;;       0b0100 => {
+;;           rpt = 1;
+;;           selem = 3
+;;       },
+;;       0b0110 => {
+;;           rpt = 3;
+;;           selem = 1
+;;       },
+;;       0b0111 => {
+;;           rpt = 1;
+;;           selem = 1
+;;       },
+;;       0b1000 => {
+;;           rpt = 1;
+;;           selem = 2
+;;       },
+;;       0b1010 => {
+;;           rpt = 2;
+;;           selem = 1
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'selem = selem;
+;;     let 'rpt = rpt;
+;;     if (size @ Q) == 0b110 & selem != 1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_memory_vector_multiple_no_wb(datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize, elements, esize, m, memop, n, nontemporal, rpt, selem, t, tagchecked, wback) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     address : bits(64) = undefined;
+;;     rval : bits('datasize) = undefined;
+;;     tt : int = undefined;
+;;     let 'ebytes = DIV(esize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     offs : bits(64) = Zeros(64);
+;;     foreach (r from 0 to (rpt - 1) by 1 in inc) {
+;;         foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;             tt = MOD(t + r, 32);
+;;             foreach (s from 0 to (selem - 1) by 1 in inc) {
+;;                 let 'tt = tt in
+;;                   {
+;;                       rval = V_read(tt, datasize)
+;;                   };
+;;                 let 'tt = tt in
+;;                   {
+;;                       if memop == MemOp_LOAD then {
+;;                           rval = Elem_set(rval, e, esize, Mem_read(address + offs, ebytes, accdesc));
+;;                           V_set(tt, datasize) = rval
+;;                       } else {
+;;                           Mem_set(address + offs, ebytes, accdesc) = Elem_read(rval, e, esize)
+;;                       }
+;;                   };
+;;                 offs = offs + ebytes;
+;;                 tt = MOD(tt + 1, 32)
+;;             }
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     if wback then {
+;;         if m != 31 then {
+;;             offs = X_read(m, 64)
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address + offs
+;;         } else {
+;;             X_set(n, 64) = address + offs
+;;         }
+;;     };
+;;     ()
+;; }
+(defa64 st4-advsimd-mult-post-inc (:doc "st4-advsimd-mult-post-inc")
+  ;; the Sail's primitives it reaches: UInt DIV Error_Undefined IsFeatureImplemented _R Zeros MOD GuestExclusiveValue GuestMemRead Elem_set ZeroExtend GuestStoreExclusive GuestMemWrite Elem_read
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_ldadd_aarch64_instrs_memory_atomicops_ld ----
@@ -17482,6 +29171,782 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_ldnp_fpsimd_aarch64_instrs_memory_pair_simdfp_no_alloc ----
+;; function decode_ldnp_fpsimd_aarch64_instrs_memory_pair_simdfp_no_alloc (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = true;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_no_alloc(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_no_alloc (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldnp-fpsimd (:doc "ldnp-fpsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_stnp_fpsimd_aarch64_instrs_memory_pair_simdfp_no_alloc ----
+;; function decode_stnp_fpsimd_aarch64_instrs_memory_pair_simdfp_no_alloc (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = true;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_no_alloc(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_no_alloc (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 stnp-fpsimd (:doc "stnp-fpsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx ----
+;; function decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = true;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_post_idx(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldp-fpsimd (:doc "ldp-fpsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx ----
+;; function decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = false;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_post_idx(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldp-fpsimd-pre-idx (:doc "ldp-fpsimd-pre-idx")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset ----
+;; function decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_post_idx(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldp-fpsimd-simdfp-offset (:doc "ldp-fpsimd-simdfp-offset")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx ----
+;; function decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = true;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_post_idx(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 stp-fpsimd (:doc "stp-fpsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx ----
+;; function decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = false;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_post_idx(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 stp-fpsimd-pre-idx (:doc "stp-fpsimd-pre-idx")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset ----
+;; function decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt, Rn, Rt2, imm7, L, opc) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 't2 = UInt(Rt2);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if L == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     if opc == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'scale = 2 + UInt(opc);
+;;     let 'datasize = (8 << scale);
+;;     let offset : bits(64) = LSL(SignExtend(imm7, 64), scale);
+;;     let tagchecked : bool = wback | n != 31;
+;;     rt_unknown : bool = false;
+;;     if memop == MemOp_LOAD & t == t2 then {
+;;         let c : Constraint = ConstrainUnpredictable(Unpredictable_LDPOVERLAP);
+;;         assert(c == Constraint_UNKNOWN | c == Constraint_UNDEF | c == Constraint_NOP);
+;;         match c {
+;;           Constraint_UNKNOWN => {
+;;               rt_unknown = true
+;;           },
+;;           Constraint_UNDEF => {
+;;               throw(Error_Undefined())
+;;           },
+;;           Constraint_NOP => {
+;;               EndOfInstruction()
+;;           },
+;;           _ => ()
+;;         }
+;;     };
+;;     assert(constraint('datasize in {32, 64, 128, 256}));
+;;     execute_aarch64_instrs_memory_pair_simdfp_post_idx(datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize, memop, n, nontemporal, offset, postindex, rt_unknown, t, t2, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data1 : bits('datasize) = undefined;
+;;     data2 : bits('datasize) = undefined;
+;;     let 'dbytes = DIV(datasize, 8);
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data1 : bits('datasize) = V_read(t, datasize);
+;;           let data2 : bits('datasize) = V_read(t2, datasize);
+;;           Mem_set(address + 0, dbytes, accdesc) = data1;
+;;           Mem_set(address + dbytes, dbytes, accdesc) = data2
+;;       },
+;;       MemOp_LOAD => {
+;;           data1 : bits('datasize) = Mem_read(address + 0, dbytes, accdesc);
+;;           data2 : bits('datasize) = Mem_read(address + dbytes, dbytes, accdesc);
+;;           if rt_unknown then {
+;;               data1 = __UNKNOWN_bits(datasize);
+;;               data2 = __UNKNOWN_bits(datasize)
+;;           };
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data1;
+;;           V_set(t2, datasize) = data2
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 stp-fpsimd-simdfp-offset (:doc "stp-fpsimd-simdfp-offset")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend LSL EndOfInstruction DIV IsFeatureImplemented _R Zeros not_bool GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx ----
 ;; function decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt, Rn, Rt2, imm7, L, opc) = {
 ;;     wback : bool = true;
@@ -19045,6 +31510,420 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx ----
+;; function decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (Rt, Rn, imm9, opc, size) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = true;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = SignExtend(imm9, 64);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldr-imm-fpsimd (:doc "ldr-imm-fpsimd")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_pre_idx ----
+;; function decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_pre_idx (Rt, Rn, imm9, opc, size) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = SignExtend(imm9, 64);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldr-imm-fpsimd-pre-idx (:doc "ldr-imm-fpsimd-pre-idx")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned ----
+;; function decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned (Rt, Rn, imm12, opc, size) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = LSL(ZeroExtend(imm12, 64), scale);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldr-imm-fpsimd-immediate-unsigned (:doc "ldr-imm-fpsimd-immediate-unsigned")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined ZeroExtend LSL IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  (todo))
+
+;;; ---- decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx ----
+;; function decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (Rt, Rn, imm9, opc, size) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = true;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = SignExtend(imm9, 64);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 str-imm-fpsimd (:doc "str-imm-fpsimd")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_pre_idx ----
+;; function decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_pre_idx (Rt, Rn, imm9, opc, size) = {
+;;     let wback : bool = true;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = SignExtend(imm9, 64);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 str-imm-fpsimd-pre-idx (:doc "str-imm-fpsimd-pre-idx")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned ----
+;; function decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned (Rt, Rn, imm12, opc, size) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = LSL(ZeroExtend(imm12, 64), scale);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 str-imm-fpsimd-immediate-unsigned (:doc "str-imm-fpsimd-immediate-unsigned")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined ZeroExtend LSL IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   Zeros: 0
+  (todo))
+
 ;;; ---- decode_ldr_lit_gen_aarch64_instrs_memory_literal_general ----
 ;; function decode_ldr_lit_gen_aarch64_instrs_memory_literal_general (Rt, imm19, opc) = {
 ;;     let 't = UInt(Rt);
@@ -19215,6 +32094,49 @@
 ;; }
 (defa64 prfm-lit (:doc "prfm-lit")
   ;; the Sail's primitives it reaches: UInt SignExtend not_bool IsFeatureImplemented GuestExclusiveValue GuestMemRead _R ZeroExtend SPESampleGeneralPurposeLoadStore
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldr_lit_fpsimd_aarch64_instrs_memory_literal_simdfp ----
+;; function decode_ldr_lit_fpsimd_aarch64_instrs_memory_literal_simdfp (Rt, imm19, opc) = {
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     size : {4, 8, 16} = 4;
+;;     match opc {
+;;       0b00 => {
+;;           size = 4
+;;       },
+;;       0b01 => {
+;;           size = 8
+;;       },
+;;       0b10 => {
+;;           size = 16
+;;       },
+;;       0b11 => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'size = size;
+;;     let offset : bits(64) = SignExtend(imm19 @ 0b00, 64);
+;;     let tagchecked : bool = false;
+;;     execute_aarch64_instrs_memory_literal_simdfp(nontemporal, offset, size, t, tagchecked)
+;; }
+;; function execute_aarch64_instrs_memory_literal_simdfp (nontemporal, offset, size, t, tagchecked) = {
+;;     let address : bits(64) = PC_read() + offset;
+;;     let privileged : bool = PSTATE.EL != EL0;
+;;     CheckFPEnabled64();
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(MemOp_LOAD, nontemporal, tagchecked);
+;;     let data : bits('size * 8) = Mem_read(address, size, accdesc);
+;;     V_set(t, size * 8) = data;
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldr-lit-fpsimd (:doc "ldr-lit-fpsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented GuestExclusiveValue GuestMemRead ZeroExtend
   ;;   UInt: the field's value
   ;;   SignExtend: (wrap n (sext m x))
   ;;   ZeroExtend: the value (bits are unsigned)
@@ -24678,6 +37600,154 @@
   ;;   SignExtend: (wrap n (sext m x))
   (todo))
 
+;;; ---- decode_ldr_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register ----
+;; function decode_ldr_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register (Rt, Rn, S, option_name, Rm, opc, size) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [option_name[1]] == 0b0 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let extend_type : ExtendType = DecodeRegExtend(option_name);
+;;     let 'shift = if S == 0b1 then scale else 0;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 'm = UInt(Rm);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH;
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_register(datasize, extend_type, m, memop, n, nontemporal, postindex, shift, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_register (datasize, extend_type, m, memop, n, nontemporal, postindex, shift, t, tagchecked, wback) = {
+;;     let offset : bits(64) = ExtendReg(m, extend_type, shift, 64);
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldr-reg-fpsimd (:doc "ldr-reg-fpsimd")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined _R Zeros Min Extend IsFeatureImplemented not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register ----
+;; function decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register (Rt, Rn, S, option_name, Rm, opc, size) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [option_name[1]] == 0b0 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let extend_type : ExtendType = DecodeRegExtend(option_name);
+;;     let 'shift = if S == 0b1 then scale else 0;
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let 'm = UInt(Rm);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH;
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_register(datasize, extend_type, m, memop, n, nontemporal, postindex, shift, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_register (datasize, extend_type, m, memop, n, nontemporal, postindex, shift, t, tagchecked, wback) = {
+;;     let offset : bits(64) = ExtendReg(m, extend_type, shift, 64);
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 str-reg-fpsimd (:doc "str-reg-fpsimd")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined _R Zeros Min Extend IsFeatureImplemented not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_ldra_aarch64_instrs_memory_single_general_immediate_signed_pac ----
 ;; function decode_ldra_aarch64_instrs_memory_single_general_immediate_signed_pac (Rt, Rn, W, imm9, S, M, size) = {
 ;;     if not_bool(HavePACExt()) | size != 0b11 then {
@@ -26058,6 +39128,144 @@
 ;; }
 (defa64 sttrh (:doc "sttrh")
   ;; the Sail's primitives it reaches: UInt SignExtend Error_Undefined EndOfInstruction not_bool IsFeatureImplemented _R Zeros DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend SPESampleGeneralPurposeLoadStore
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ldur_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal ----
+;; function decode_ldur_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal (Rt, Rn, imm9, opc, size) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = SignExtend(imm9, 64);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 ldur-fpsimd (:doc "ldur-fpsimd")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SignExtend: (wrap n (sext m x))
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_stur_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal ----
+;; function decode_stur_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal (Rt, Rn, imm9, opc, size) = {
+;;     let wback : bool = false;
+;;     let postindex : bool = false;
+;;     let 'scale = UInt([opc[1]] @ size);
+;;     if scale > 4 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let offset : bits(64) = SignExtend(imm9, 64);
+;;     let 'n = UInt(Rn);
+;;     let 't = UInt(Rt);
+;;     let nontemporal : bool = false;
+;;     let memop : MemOp = if [opc[0]] == 0b1 then MemOp_LOAD else MemOp_STORE;
+;;     let 'datasize = (8 << scale);
+;;     let tagchecked : bool = memop != MemOp_PREFETCH & (wback | n != 31);
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128, 256, 512, 1024}));
+;;     execute_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal(datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback)
+;; }
+;; function execute_aarch64_instrs_memory_single_simdfp_immediate_signed_offset_normal (datasize, memop, n, nontemporal, offset, postindex, t, tagchecked, wback) = {
+;;     CheckFPEnabled64();
+;;     address : bits(64) = undefined;
+;;     data : bits('datasize) = undefined;
+;;     let accdesc : AccessDescriptor = CreateAccDescASIMD(memop, nontemporal, tagchecked);
+;;     if n == 31 then {
+;;         CheckSPAlignment();
+;;         address = SP_read()
+;;     } else {
+;;         address = X_read(n, 64)
+;;     };
+;;     if not_bool(postindex) then {
+;;         address = address + offset
+;;     };
+;;     match memop {
+;;       MemOp_STORE => {
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           let data : bits('datasize) = V_read(t, datasize);
+;;           Mem_set(address, DIV(datasize, 8), accdesc) = data
+;;       },
+;;       MemOp_LOAD => {
+;;           let data : bits('datasize) = Mem_read(address, DIV(datasize, 8), accdesc);
+;;           assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;           V_set(t, datasize) = data
+;;       },
+;;       _ => ()
+;;     };
+;;     if wback then {
+;;         if postindex then {
+;;             address = address + offset
+;;         };
+;;         if n == 31 then {
+;;             SP_set() = address
+;;         } else {
+;;             X_set(n, 64) = address
+;;         }
+;;     };
+;;     if SPESampleInFlight then {
+;;         SPESampleSIMDFPLoadStore()
+;;     };
+;;     ()
+;; }
+(defa64 stur-fpsimd (:doc "stur-fpsimd")
+  ;; fixed in part by the clause: (bit-field insn 22 2), the Sail's opc
+  ;; the Sail's primitives it reaches: UInt Error_Undefined SignExtend IsFeatureImplemented _R Zeros not_bool DIV GuestStoreExclusive GuestMemWrite GuestExclusiveValue GuestMemRead ZeroExtend
   ;;   UInt: the field's value
   ;;   SignExtend: (wrap n (sext m x))
   ;;   Zeros: 0
@@ -27614,6 +40822,198 @@
 (defa64 msub-64 (:doc "msub-64")
   (todo))
 
+;;; ---- decode_mla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum ----
+;; function decode_mla_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum(d, datasize, elements, esize, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum (d, datasize, elements, esize, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     product : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         product = (UInt(element1) * UInt(element2))[esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) + product)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 mla-advsimd-vec (:doc "mla-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_mls_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum ----
+;; function decode_mls_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum(d, datasize, elements, esize, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_accum (d, datasize, elements, esize, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     product : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         product = (UInt(element1) * UInt(element2))[esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) + product)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 mls-advsimd-vec (:doc "mls-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_mla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int ----
+;; function decode_mla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int (Rd, Rn, H, o2, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int(d, datasize, elements, esize, idxdsize, index, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int (d, datasize, elements, esize, idxdsize, index, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits('esize) = undefined;
+;;     let 'element2 = UInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, esize));
+;;         product = (element1 * element2)[esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) + product)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 mla-advsimd-elt (:doc "mla-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_mls_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int ----
+;; function decode_mls_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int (Rd, Rn, H, o2, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int(d, datasize, elements, esize, idxdsize, index, m, n, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int (d, datasize, elements, esize, idxdsize, index, m, n, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits('esize) = undefined;
+;;     let 'element2 = UInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, esize));
+;;         product = (element1 * element2)[esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, esize, Elem_read(operand3, e, esize) + product)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 mls-advsimd-elt (:doc "mls-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide ----
 ;; function decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide (Rd, imm16, hw, opc, sf) = {
 ;;     let 'd = UInt(Rd);
@@ -27821,6 +41221,127 @@
   ;;   Zeros: 0
   ;;   ZeroExtend: the value (bits are unsigned)
   ;;   LSL: (wrap n (ash x k))
+  (todo))
+
+;;; ---- decode_pmul_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_product ----
+;; function decode_pmul_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_product (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if U == 0b1 & size != 0b00 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let poly : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_product(d, datasize, elements, esize, m, n, poly)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_product (d, datasize, elements, esize, m, n, poly) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     product : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         if poly then {
+;;             product = PolynomialMult(element1, element2)[esize - 1 .. 0]
+;;         } else {
+;;             product = (UInt(element1) * UInt(element2))[esize - 1 .. 0]
+;;         };
+;;         result = Elem_set(result, e, esize, product)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 pmul-advsimd (:doc "pmul-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Zeros ZeroExtend LSL EOR Elem_set
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  (todo))
+
+;;; ---- decode_mul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_int ----
+;; function decode_mul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_int (Rd, Rn, H, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_int(d, datasize, elements, esize, idxdsize, index, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_int (d, datasize, elements, esize, idxdsize, index, m, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits('esize) = undefined;
+;;     let 'element2 = UInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = UInt(Elem_read(operand1, e, esize));
+;;         product = (element1 * element2)[esize - 1 .. 0];
+;;         result = Elem_set(result, e, esize, product)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 mul-advsimd-elt (:doc "mul-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_not_advsimd_aarch64_instrs_vector_arithmetic_unary_not ----
+;; function decode_not_advsimd_aarch64_instrs_vector_arithmetic_unary_not (Rd, Rn, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 8);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_not(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_not (d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, not_vec(element))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 not-advsimd (:doc "not-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Elem_read not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_pacda_aarch64_instrs_integer_pac_pacda_dp_1src ----
@@ -28138,6 +41659,45 @@
   ;;   Zeros: 0
   (todo))
 
+;;; ---- decode_pmull_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_mul_poly ----
+;; function decode_pmull_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_mul_poly (Rd, Rn, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b01 | size == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if size == 0b11 & not_bool(HaveBit128PMULLExt()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_poly(d, datasize, elements, esize, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_poly (d, datasize, elements, esize, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : bits('esize) = undefined;
+;;     element2 : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = Elem_read(operand1, e, esize);
+;;         element2 = Elem_read(operand2, e, esize);
+;;         result = Elem_set(result, e, 2 * esize, PolynomialMult(element1, element2))
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 pmull-advsimd (:doc "pmull-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined IsFeatureImplemented not_bool DIV Elem_read Zeros ZeroExtend LSL EOR Elem_set
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   LSL: (wrap n (ash x k))
+  (todo))
+
 ;;; ---- decode_prfm_imm_aarch64_instrs_memory_single_general_immediate_unsigned ----
 ;; function decode_prfm_imm_aarch64_instrs_memory_single_general_immediate_unsigned (Rt, Rn, imm12, opc, size) = {
 ;;     wback : bool = false;
@@ -28285,6 +41845,36 @@
   ;;   LSL: (wrap n (ash x k))
   ;;   Zeros: 0
   ;;   SignExtend: (wrap n (sext m x))
+  (todo))
+
+;;; ---- decode_rbit_advsimd_aarch64_instrs_vector_arithmetic_unary_rbit ----
+;; function decode_rbit_advsimd_aarch64_instrs_vector_arithmetic_unary_rbit (Rd, Rn, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = 8;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 8);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_rbit(d, datasize, elements, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_rbit (d, datasize, elements, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits('esize) = undefined;
+;;     rev : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         foreach (i from 0 to (esize - 1) by 1 in inc) {
+;;             rev[esize - 1 - i] = Bit([element[i]])
+;;         };
+;;         result = Elem_set(result, e, esize, rev)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 rbit-advsimd (:doc "rbit-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Elem_read Bit Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_rbit_int_aarch64_instrs_integer_arithmetic_rbit ----
@@ -28485,6 +42075,168 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_rev16_advsimd_aarch64_instrs_vector_arithmetic_unary_rev ----
+;; function decode_rev16_advsimd_aarch64_instrs_vector_arithmetic_unary_rev (Rd, Rn, o0, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let op : bits(2) = o0 @ U;
+;;     if UInt(op) + UInt(size) >= 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     container_size : {16, 32, 64} = 16;
+;;     match op {
+;;       0b10 => {
+;;           container_size = 16
+;;       },
+;;       0b01 => {
+;;           container_size = 32
+;;       },
+;;       0b00 => {
+;;           container_size = 64
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'container_size = container_size;
+;;     let 'containers = DIV(datasize, container_size);
+;;     let 'elements_per_container = DIV(container_size, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_rev(containers, d, datasize, elements_per_container, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_rev (containers, d, datasize, elements_per_container, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = 0;
+;;     rev_element : int = undefined;
+;;     foreach (c from 0 to (containers - 1) by 1 in inc) {
+;;         rev_element = element + elements_per_container - 1;
+;;         foreach (e from 0 to (elements_per_container - 1) by 1 in inc) {
+;;             let 'rev_element = rev_element in
+;;               {
+;;                   let 'element = element;
+;;                   result = Elem_set(result, rev_element, esize, Elem_read(operand, element, esize))
+;;               };
+;;             element = element + 1;
+;;             rev_element = rev_element - 1
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 rev16-advsimd (:doc "rev16-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_rev32_advsimd_aarch64_instrs_vector_arithmetic_unary_rev ----
+;; function decode_rev32_advsimd_aarch64_instrs_vector_arithmetic_unary_rev (Rd, Rn, o0, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let op : bits(2) = o0 @ U;
+;;     if UInt(op) + UInt(size) >= 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     container_size : {16, 32, 64} = 16;
+;;     match op {
+;;       0b10 => {
+;;           container_size = 16
+;;       },
+;;       0b01 => {
+;;           container_size = 32
+;;       },
+;;       0b00 => {
+;;           container_size = 64
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'container_size = container_size;
+;;     let 'containers = DIV(datasize, container_size);
+;;     let 'elements_per_container = DIV(container_size, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_rev(containers, d, datasize, elements_per_container, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_rev (containers, d, datasize, elements_per_container, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = 0;
+;;     rev_element : int = undefined;
+;;     foreach (c from 0 to (containers - 1) by 1 in inc) {
+;;         rev_element = element + elements_per_container - 1;
+;;         foreach (e from 0 to (elements_per_container - 1) by 1 in inc) {
+;;             let 'rev_element = rev_element in
+;;               {
+;;                   let 'element = element;
+;;                   result = Elem_set(result, rev_element, esize, Elem_read(operand, element, esize))
+;;               };
+;;             element = element + 1;
+;;             rev_element = rev_element - 1
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 rev32-advsimd (:doc "rev32-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_rev64_advsimd_aarch64_instrs_vector_arithmetic_unary_rev ----
+;; function decode_rev64_advsimd_aarch64_instrs_vector_arithmetic_unary_rev (Rd, Rn, o0, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let op : bits(2) = o0 @ U;
+;;     if UInt(op) + UInt(size) >= 3 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     container_size : {16, 32, 64} = 16;
+;;     match op {
+;;       0b10 => {
+;;           container_size = 16
+;;       },
+;;       0b01 => {
+;;           container_size = 32
+;;       },
+;;       0b00 => {
+;;           container_size = 64
+;;       },
+;;       _ => ()
+;;     };
+;;     let 'container_size = container_size;
+;;     let 'containers = DIV(datasize, container_size);
+;;     let 'elements_per_container = DIV(container_size, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_rev(containers, d, datasize, elements_per_container, esize, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_rev (containers, d, datasize, elements_per_container, esize, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = 0;
+;;     rev_element : int = undefined;
+;;     foreach (c from 0 to (containers - 1) by 1 in inc) {
+;;         rev_element = element + elements_per_container - 1;
+;;         foreach (e from 0 to (elements_per_container - 1) by 1 in inc) {
+;;             let 'rev_element = rev_element in
+;;               {
+;;                   let 'element = element;
+;;                   result = Elem_set(result, rev_element, esize, Elem_read(operand, element, esize))
+;;               };
+;;             element = element + 1;
+;;             rev_element = rev_element - 1
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 rev64-advsimd (:doc "rev64-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_rmif_aarch64_instrs_integer_flags_rmif ----
 ;; function decode_rmif_aarch64_instrs_integer_flags_rmif (mask, Rn, imm6, sf) = {
 ;;     if not_bool(HaveFlagManipulateExt()) | sf != 0b1 then {
@@ -28515,6 +42267,736 @@
   ;; the Sail's primitives it reaches: IsFeatureImplemented not_bool Error_Undefined UInt _R Zeros
   ;;   UInt: the field's value
   ;;   Zeros: 0
+  (todo))
+
+;;; ---- decode_rshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_logical ----
+;; function decode_rshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_logical (Rd, Rn, op, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_logical(d, datasize, elements, esize, n, part, round, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_logical (d, datasize, elements, esize, n, part, round, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(UInt(Elem_read(operand, e, 2 * esize)), shift, round);
+;;         result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 rshrn-advsimd (:doc "rshrn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_shrn_advsimd_aarch64_instrs_vector_shift_right_narrow_logical ----
+;; function decode_shrn_advsimd_aarch64_instrs_vector_shift_right_narrow_logical (Rd, Rn, op, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_logical(d, datasize, elements, esize, n, part, round, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_logical (d, datasize, elements, esize, n, part, round, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(UInt(Elem_read(operand, e, 2 * esize)), shift, round);
+;;         result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 shrn-advsimd (:doc "shrn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_saba_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff ----
+;; function decode_saba_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff (Rd, Rn, ac, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let accumulate : bool = ac == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff(accumulate, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff (accumulate, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits('esize) = undefined;
+;;     result : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[esize - 1 .. 0];
+;;         result = Elem_set(result, e, esize, Elem_read(result, e, esize) + absdiff)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 saba-advsimd (:doc "saba-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff ----
+;; function decode_sabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff (Rd, Rn, ac, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let accumulate : bool = ac == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff(accumulate, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff (accumulate, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits('esize) = undefined;
+;;     result : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[esize - 1 .. 0];
+;;         result = Elem_set(result, e, esize, Elem_read(result, e, esize) + absdiff)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sabd-advsimd (:doc "sabd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uaba_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff ----
+;; function decode_uaba_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff (Rd, Rn, ac, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let accumulate : bool = ac == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff(accumulate, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff (accumulate, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits('esize) = undefined;
+;;     result : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[esize - 1 .. 0];
+;;         result = Elem_set(result, e, esize, Elem_read(result, e, esize) + absdiff)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uaba-advsimd (:doc "uaba-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff ----
+;; function decode_uabd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_diff (Rd, Rn, ac, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let accumulate : bool = ac == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff(accumulate, d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_diff (accumulate, d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits('esize) = undefined;
+;;     result : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[esize - 1 .. 0];
+;;         result = Elem_set(result, e, esize, Elem_read(result, e, esize) + absdiff)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uabd-advsimd (:doc "uabd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sabal_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff ----
+;; function decode_sabal_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff (Rd, Rn, op, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let accumulate : bool = op == 0b0;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff(accumulate, d, datasize, elements, esize, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff (accumulate, d, datasize, elements, esize, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits(2 * 'esize) = undefined;
+;;     result : bits(2 * 'datasize) = if accumulate then V_read(d, 2 * datasize)
+;;     else
+;;       Zeros(2 * datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[2 * esize - 1 .. 0];
+;;         result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + absdiff)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sabal-advsimd (:doc "sabal-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sabdl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff ----
+;; function decode_sabdl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff (Rd, Rn, op, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let accumulate : bool = op == 0b0;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff(accumulate, d, datasize, elements, esize, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff (accumulate, d, datasize, elements, esize, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits(2 * 'esize) = undefined;
+;;     result : bits(2 * 'datasize) = if accumulate then V_read(d, 2 * datasize)
+;;     else
+;;       Zeros(2 * datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[2 * esize - 1 .. 0];
+;;         result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + absdiff)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sabdl-advsimd (:doc "sabdl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uabal_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff ----
+;; function decode_uabal_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff (Rd, Rn, op, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let accumulate : bool = op == 0b0;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff(accumulate, d, datasize, elements, esize, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff (accumulate, d, datasize, elements, esize, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits(2 * 'esize) = undefined;
+;;     result : bits(2 * 'datasize) = if accumulate then V_read(d, 2 * datasize)
+;;     else
+;;       Zeros(2 * datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[2 * esize - 1 .. 0];
+;;         result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + absdiff)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 uabal-advsimd (:doc "uabal-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uabdl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff ----
+;; function decode_uabdl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_diff (Rd, Rn, op, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let accumulate : bool = op == 0b0;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff(accumulate, d, datasize, elements, esize, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_diff (accumulate, d, datasize, elements, esize, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     absdiff : bits(2 * 'esize) = undefined;
+;;     result : bits(2 * 'datasize) = if accumulate then V_read(d, 2 * datasize)
+;;     else
+;;       Zeros(2 * datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         absdiff = Abs(element1 - element2)[2 * esize - 1 .. 0];
+;;         result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + absdiff)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 uabdl-advsimd (:doc "uabdl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros Elem_read asl_Int Abs Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sadalp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise ----
+;; function decode_sadalp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 2 * esize);
+;;     let acc : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise(acc, d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise (acc, d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sum : bits(2 * 'esize) = undefined;
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     if acc then {
+;;         result = V_read(d, datasize)
+;;     };
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, 2 * e + 0, esize), is_unsigned);
+;;         op2 = asl_Int(Elem_read(operand, 2 * e + 1, esize), is_unsigned);
+;;         sum = (op1 + op2)[2 * esize - 1 .. 0];
+;;         if acc then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + sum)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, sum)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sadalp-advsimd (:doc "sadalp-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_saddlp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise ----
+;; function decode_saddlp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 2 * esize);
+;;     let acc : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise(acc, d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise (acc, d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sum : bits(2 * 'esize) = undefined;
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     if acc then {
+;;         result = V_read(d, datasize)
+;;     };
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, 2 * e + 0, esize), is_unsigned);
+;;         op2 = asl_Int(Elem_read(operand, 2 * e + 1, esize), is_unsigned);
+;;         sum = (op1 + op2)[2 * esize - 1 .. 0];
+;;         if acc then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + sum)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, sum)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 saddlp-advsimd (:doc "saddlp-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uadalp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise ----
+;; function decode_uadalp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 2 * esize);
+;;     let acc : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise(acc, d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise (acc, d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sum : bits(2 * 'esize) = undefined;
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     if acc then {
+;;         result = V_read(d, datasize)
+;;     };
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, 2 * e + 0, esize), is_unsigned);
+;;         op2 = asl_Int(Elem_read(operand, 2 * e + 1, esize), is_unsigned);
+;;         sum = (op1 + op2)[2 * esize - 1 .. 0];
+;;         if acc then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + sum)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, sum)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uadalp-advsimd (:doc "uadalp-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uaddlp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise ----
+;; function decode_uaddlp_advsimd_aarch64_instrs_vector_arithmetic_unary_add_pairwise (Rd, Rn, op, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 2 * esize);
+;;     let acc : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise(acc, d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_pairwise (acc, d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sum : bits(2 * 'esize) = undefined;
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     if acc then {
+;;         result = V_read(d, datasize)
+;;     };
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, 2 * e + 0, esize), is_unsigned);
+;;         op2 = asl_Int(Elem_read(operand, 2 * e + 1, esize), is_unsigned);
+;;         sum = (op1 + op2)[2 * esize - 1 .. 0];
+;;         if acc then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(result, e, 2 * esize) + sum)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, sum)
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uaddlp-advsimd (:doc "uaddlp-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_saddl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long ----
+;; function decode_saddl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 saddl-advsimd (:doc "saddl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ssubl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long ----
+;; function decode_ssubl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 ssubl-advsimd (:doc "ssubl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uaddl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long ----
+;; function decode_uaddl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 uaddl-advsimd (:doc "uaddl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_usubl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long ----
+;; function decode_usubl_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_long (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 usubl-advsimd (:doc "usubl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_saddlv_advsimd_aarch64_instrs_vector_reduce_add_long ----
@@ -28578,6 +43060,528 @@
 (defa64 uaddlv-advsimd (:doc "uaddlv-advsimd")
   ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int ZeroExtend
   ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_saddw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide ----
+;; function decode_saddw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, 2 * esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 saddw-advsimd (:doc "saddw-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ssubw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide ----
+;; function decode_ssubw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, 2 * esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 ssubw-advsimd (:doc "ssubw-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uaddw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide ----
+;; function decode_uaddw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, 2 * esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 uaddw-advsimd (:doc "uaddw-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_usubw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide ----
+;; function decode_usubw_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_wide (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, 2 * esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         if sub_op then {
+;;             sum = element1 - element2
+;;         } else {
+;;             sum = element1 + element2
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, sum[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 usubw-advsimd (:doc "usubw-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_scvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_sisd ----
+;; function decode_scvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_sisd (Rd, Rn, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRoundingMode(FPCR_read());
+;;     execute_aarch64_instrs_vector_shift_conv_int_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_int_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 scvtf-advsimd-fix (:doc "scvtf-advsimd-fix")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined FPRoundingMode Zeros Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_scvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_simd ----
+;; function decode_scvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_simd (Rd, Rn, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRoundingMode(FPCR_read());
+;;     execute_aarch64_instrs_vector_shift_conv_int_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_int_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 scvtf-advsimd-fix-int-simd (:doc "scvtf-advsimd-fix-int-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See IsFeatureImplemented not_bool Error_Undefined DIV FPRoundingMode Zeros Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ucvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_sisd ----
+;; function decode_ucvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_sisd (Rd, Rn, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRoundingMode(FPCR_read());
+;;     execute_aarch64_instrs_vector_shift_conv_int_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_int_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 ucvtf-advsimd-fix (:doc "ucvtf-advsimd-fix")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined FPRoundingMode Zeros Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ucvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_simd ----
+;; function decode_ucvtf_advsimd_fix_aarch64_instrs_vector_shift_conv_int_simd (Rd, Rn, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if (match immh {
+;;       [bitzero, bitzero, bitzero, _] => true,
+;;       _ => false
+;;     }) : bool | (match immh {
+;;       [bitzero, bitzero, bitone, _] => true,
+;;       _ => false
+;;     }) : bool & not_bool(HaveFP16Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = if (match immh {
+;;       [bitone, _, _, _] => true,
+;;       _ => false
+;;     }) : bool then
+;;       64
+;;     else
+;;       if (match immh {
+;;         [bitzero, bitone, _, _] => true,
+;;         _ => false
+;;       }) : bool then
+;;         32
+;;       else
+;;         16;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'fracbits = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : FPRounding = FPRoundingMode(FPCR_read());
+;;     execute_aarch64_instrs_vector_shift_conv_int_sisd(d, datasize, elements, esize, fracbits, n, rounding, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_conv_int_sisd (d, datasize, elements, esize, fracbits, n, rounding, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     element : bits('esize) = undefined;
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, fracbits, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 ucvtf-advsimd-fix-int-simd (:doc "ucvtf-advsimd-fix-int-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See IsFeatureImplemented not_bool Error_Undefined DIV FPRoundingMode Zeros Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_scvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_sisd ----
+;; function decode_scvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_sisd (Rd, Rn, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     let rounding : FPRounding = FPRoundingMode(fpcr);
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 scvtf-advsimd-int (:doc "scvtf-advsimd-int")
+  ;; the Sail's primitives it reaches: UInt Zeros FPRoundingMode Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_scvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_simd ----
+;; function decode_scvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_simd (Rd, Rn, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     let rounding : FPRounding = FPRoundingMode(fpcr);
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 scvtf-advsimd-int-int-simd (:doc "scvtf-advsimd-int-int-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros FPRoundingMode Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ucvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_sisd ----
+;; function decode_ucvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_sisd (Rd, Rn, sz, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     let rounding : FPRounding = FPRoundingMode(fpcr);
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 ucvtf-advsimd-int (:doc "ucvtf-advsimd-int")
+  ;; the Sail's primitives it reaches: UInt Zeros FPRoundingMode Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ucvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_simd ----
+;; function decode_ucvtf_advsimd_int_aarch64_instrs_vector_arithmetic_unary_float_conv_int_simd (Rd, Rn, sz, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (sz @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (32 << UInt(sz));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_fp16_conv_int_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let fpcr : FPCRType = FPCR_read();
+;;     let merge : bool = elements == 1 & IsMerging(fpcr);
+;;     result : bits(128) = if merge then V_read(d, 128) else Zeros(128);
+;;     let rounding : FPRounding = FPRoundingMode(fpcr);
+;;     element : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, esize);
+;;         result = Elem_set(result, e, esize, FixedToFP(element, 0, is_unsigned, fpcr, rounding, esize))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 ucvtf-advsimd-int-int-simd (:doc "ucvtf-advsimd-int-int-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Zeros FPRoundingMode Elem_read FixedToFP Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -28662,6 +43666,627 @@
   ;; the Sail's primitives it reaches: IsFeatureImplemented not_bool Error_Undefined UInt _R Zeros EOR
   ;;   UInt: the field's value
   ;;   Zeros: 0
+  (todo))
+
+;;; ---- decode_sha1c_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose ----
+;; function decode_sha1c_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose (Rd, Rn, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA1Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose(d, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose (d, m, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     x : bits(128) = V_read(d, 128);
+;;     y : bits(32) = V_read(n, 32);
+;;     let w : bits(128) = V_read(m, 128);
+;;     t : bits(32) = undefined;
+;;     foreach (e from 0 to 3 by 1 in inc) {
+;;         t = SHAchoose(x[63 .. 32], x[95 .. 64], x[127 .. 96]);
+;;         y = y + ROL(x[31 .. 0], 5) + t + Elem_read(w, e, 32);
+;;         x[63 .. 32] = ROL(x[63 .. 32], 30);
+;;         (y @ x) = ROL(y @ x, 32)
+;;     };
+;;     V_set(d, 128) = x
+;; }
+(defa64 sha1c-advsimd (:doc "sha1c-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR ROR Elem_read ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha1h_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_hash ----
+;; function decode_sha1h_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_hash (Rd, Rn) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveSHA1Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha2op_sha1_hash(d, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha2op_sha1_hash (d, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand : bits(32) = V_read(n, 32);
+;;     V_set(d, 32) = ROL(operand, 30)
+;; }
+(defa64 sha1h-advsimd (:doc "sha1h-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined ZeroExtend ROR
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   ROR: (rotr n x k)
+  (todo))
+
+;;; ---- decode_sha1m_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority ----
+;; function decode_sha1m_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority (Rd, Rn, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA1Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority(d, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority (d, m, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     x : bits(128) = V_read(d, 128);
+;;     y : bits(32) = V_read(n, 32);
+;;     let w : bits(128) = V_read(m, 128);
+;;     t : bits(32) = undefined;
+;;     foreach (e from 0 to 3 by 1 in inc) {
+;;         t = SHAmajority(x[63 .. 32], x[95 .. 64], x[127 .. 96]);
+;;         y = y + ROL(x[31 .. 0], 5) + t + Elem_read(w, e, 32);
+;;         x[63 .. 32] = ROL(x[63 .. 32], 30);
+;;         (y @ x) = ROL(y @ x, 32)
+;;     };
+;;     V_set(d, 128) = x
+;; }
+(defa64 sha1m-advsimd (:doc "sha1m-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined ROR Elem_read ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha1p_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity ----
+;; function decode_sha1p_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity (Rd, Rn, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA1Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity(d, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity (d, m, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     x : bits(128) = V_read(d, 128);
+;;     y : bits(32) = V_read(n, 32);
+;;     let w : bits(128) = V_read(m, 128);
+;;     t : bits(32) = undefined;
+;;     foreach (e from 0 to 3 by 1 in inc) {
+;;         t = SHAparity(x[63 .. 32], x[95 .. 64], x[127 .. 96]);
+;;         y = y + ROL(x[31 .. 0], 5) + t + Elem_read(w, e, 32);
+;;         x[63 .. 32] = ROL(x[63 .. 32], 30);
+;;         (y @ x) = ROL(y @ x, 32)
+;;     };
+;;     V_set(d, 128) = x
+;; }
+(defa64 sha1p-advsimd (:doc "sha1p-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR ROR Elem_read ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha1su0_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 ----
+;; function decode_sha1su0_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 (Rd, Rn, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA1Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha1_sched0(d, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 (d, m, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand1 : bits(128) = V_read(d, 128);
+;;     let operand2 : bits(128) = V_read(n, 128);
+;;     let operand3 : bits(128) = V_read(m, 128);
+;;     result : bits(128) = operand2[63 .. 0] @ operand1[127 .. 64];
+;;     let result : bits(128) = EOR(EOR(result, operand1), operand3);
+;;     V_set(d, 128) = result
+;; }
+(defa64 sha1su0-advsimd (:doc "sha1su0-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha1su1_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 ----
+;; function decode_sha1su1_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 (Rd, Rn) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveSHA1Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha2op_sha1_sched1(d, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 (d, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand1 : bits(128) = V_read(d, 128);
+;;     let operand2 : bits(128) = V_read(n, 128);
+;;     result : bits(128) = undefined;
+;;     let T : bits(128) = EOR(operand1, LSR(operand2, 32));
+;;     result[31 .. 0] = ROL(T[31 .. 0], 1);
+;;     result[63 .. 32] = ROL(T[63 .. 32], 1);
+;;     result[95 .. 64] = ROL(T[95 .. 64], 1);
+;;     result[127 .. 96] = EOR(ROL(T[127 .. 96], 1), ROL(T[31 .. 0], 2));
+;;     V_set(d, 128) = result
+;; }
+(defa64 sha1su1-advsimd (:doc "sha1su1-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined LSR EOR ROR ZeroExtend
+  ;;   UInt: the field's value
+  ;;   LSR: (ash x (- k))
+  ;;   ROR: (rotr n x k)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha256h_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash ----
+;; function decode_sha256h_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash (Rd, Rn, P, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA256Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let part1 : bool = P == 0b0;
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha256_hash(d, m, n, part1)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha256_hash (d, m, n, part1) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     result : bits(128) = undefined;
+;;     if part1 then {
+;;         result = SHA256hash(V_read(d, 128), V_read(n, 128), V_read(m, 128), true)
+;;     } else {
+;;         result = SHA256hash(V_read(n, 128), V_read(d, 128), V_read(m, 128), false)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 sha256h-advsimd (:doc "sha256h-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR ROR Elem_read ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha256h2_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash ----
+;; function decode_sha256h2_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash (Rd, Rn, P, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA256Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let part1 : bool = P == 0b0;
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha256_hash(d, m, n, part1)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha256_hash (d, m, n, part1) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     result : bits(128) = undefined;
+;;     if part1 then {
+;;         result = SHA256hash(V_read(d, 128), V_read(n, 128), V_read(m, 128), true)
+;;     } else {
+;;         result = SHA256hash(V_read(n, 128), V_read(d, 128), V_read(m, 128), false)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 sha256h2-advsimd (:doc "sha256h2-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined EOR ROR Elem_read ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha256su0_advsimd_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 ----
+;; function decode_sha256su0_advsimd_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 (Rd, Rn) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if not_bool(HaveSHA256Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha2op_sha256_sched0(d, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 (d, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand1 : bits(128) = V_read(d, 128);
+;;     let operand2 : bits(128) = V_read(n, 128);
+;;     result : bits(128) = undefined;
+;;     let T : bits(128) = operand2[31 .. 0] @ operand1[127 .. 32];
+;;     elt : bits(32) = undefined;
+;;     foreach (e from 0 to 3 by 1 in inc) {
+;;         elt = Elem_read(T, e, 32);
+;;         elt = EOR(EOR(ROR(elt, 7), ROR(elt, 18)), LSR(elt, 3));
+;;         result = Elem_set(result, e, 32, elt + Elem_read(operand1, e, 32))
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 sha256su0-advsimd (:doc "sha256su0-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined Elem_read ROR EOR LSR Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   LSR: (ash x (- k))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sha256su1_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 ----
+;; function decode_sha256su1_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 (Rd, Rn, Rm) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if not_bool(HaveSHA256Ext()) then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_crypto_sha3op_sha256_sched1(d, m, n)
+;; }
+;; function execute_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 (d, m, n) = {
+;;     AArch64_CheckFPAdvSIMDEnabled();
+;;     let operand1 : bits(128) = V_read(d, 128);
+;;     let operand2 : bits(128) = V_read(n, 128);
+;;     let operand3 : bits(128) = V_read(m, 128);
+;;     result : bits(128) = undefined;
+;;     let T0 : bits(128) = operand3[31 .. 0] @ operand2[127 .. 32];
+;;     elt : bits(32) = undefined;
+;;     T1 : bits(64) = operand3[127 .. 64];
+;;     foreach (e from 0 to 1 by 1 in inc) {
+;;         elt = Elem_read(T1, e, 32);
+;;         elt = EOR(EOR(ROR(elt, 17), ROR(elt, 19)), LSR(elt, 10));
+;;         elt = elt + Elem_read(operand1, e, 32) + Elem_read(T0, e, 32);
+;;         result = Elem_set(result, e, 32, elt)
+;;     };
+;;     let T1 : bits(64) = result[63 .. 0];
+;;     foreach (e from 2 to 3 by 1 in inc) {
+;;         elt = Elem_read(T1, e - 2, 32);
+;;         elt = EOR(EOR(ROR(elt, 17), ROR(elt, 19)), LSR(elt, 10));
+;;         elt = elt + Elem_read(operand1, e, 32) + Elem_read(T0, e, 32);
+;;         result = Elem_set(result, e, 32, elt)
+;;     };
+;;     V_set(d, 128) = result
+;; }
+(defa64 sha256su1-advsimd (:doc "sha256su1-advsimd")
+  ;; the Sail's primitives it reaches: UInt IsFeatureImplemented not_bool Error_Undefined Elem_read ROR EOR LSR Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ROR: (rotr n x k)
+  ;;   LSR: (ash x (- k))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_shadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating ----
+;; function decode_shadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = ((element1 + element2) >> 1);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 shadd-advsimd (:doc "shadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uhadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating ----
+;; function decode_uhadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_truncating (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = ((element1 + element2) >> 1);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uhadd-advsimd (:doc "uhadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_shl_advsimd_aarch64_instrs_vector_shift_left_sisd ----
+;; function decode_shl_advsimd_aarch64_instrs_vector_shift_left_sisd (Rd, Rn, immb, immh) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     execute_aarch64_instrs_vector_shift_left_sisd(d, datasize, elements, esize, n, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sisd (d, datasize, elements, esize, n, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         result = Elem_set(result, e, esize, LSL(Elem_read(operand, e, esize), shift))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 shl-advsimd (:doc "shl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read LSL Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   LSL: (wrap n (ash x k))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_shl_advsimd_aarch64_instrs_vector_shift_left_simd ----
+;; function decode_shl_advsimd_aarch64_instrs_vector_shift_left_simd (Rd, Rn, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     execute_aarch64_instrs_vector_shift_left_sisd(d, datasize, elements, esize, n, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sisd (d, datasize, elements, esize, n, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         result = Elem_set(result, e, esize, LSL(Elem_read(operand, e, esize), shift))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 shl-advsimd-left-simd (:doc "shl-advsimd-left-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read LSL Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_shll_advsimd_aarch64_instrs_vector_arithmetic_unary_shift ----
+;; function decode_shll_advsimd_aarch64_instrs_vector_arithmetic_unary_shift (Rd, Rn, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize;
+;;     let is_unsigned : bool = false;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_shift(d, datasize, elements, esize, n, part, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_shift (d, datasize, elements, esize, n, part, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = Vpart_read(n, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), is_unsigned) << shift);
+;;         result = Elem_set(result, e, 2 * esize, element[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 shll-advsimd (:doc "shll-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_shsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int ----
+;; function decode_shsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     diff : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         diff = ((element1 - element2) >> 1);
+;;         result = Elem_set(result, e, esize, diff[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 shsub-advsimd (:doc "shsub-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uhsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int ----
+;; function decode_uhsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_int (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     diff : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         diff = ((element1 - element2) >> 1);
+;;         result = Elem_set(result, e, esize, diff[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uhsub-advsimd (:doc "uhsub-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_sisd ----
+;; function decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_sisd (Rd, Rn, immb, immh) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     execute_aarch64_instrs_vector_shift_left_insert_sisd(d, datasize, elements, esize, n, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_insert_sisd (d, datasize, elements, esize, n, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     assert(constraint('esize >= 0));
+;;     let mask : bits('esize) = LSL(Ones(esize), shift);
+;;     shifted : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('esize >= 0) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         shifted = LSL(Elem_read(operand, e, esize), shift);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) & not_vec(mask) | shifted)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sli-advsimd (:doc "sli-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Ones LSL Elem_read not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Ones: (ones n)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_simd ----
+;; function decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_simd (Rd, Rn, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     execute_aarch64_instrs_vector_shift_left_insert_sisd(d, datasize, elements, esize, n, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_insert_sisd (d, datasize, elements, esize, n, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     assert(constraint('esize >= 0));
+;;     let mask : bits('esize) = LSL(Ones(esize), shift);
+;;     shifted : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('esize >= 0) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         shifted = LSL(Elem_read(operand, e, esize), shift);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) & not_vec(mask) | shifted)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sli-advsimd-insert-simd (:doc "sli-advsimd-insert-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Ones LSL Elem_read not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Ones: (ones n)
+  ;;   LSL: (wrap n (ash x k))
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
 ;;; ---- decode_smaddl_aarch64_instrs_integer_arithmetic_mul_widening_32_64 ----
@@ -29240,6 +44865,457 @@
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
+;;; ---- decode_smlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum ----
+;; function decode_smlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : bits(2 * 'esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             accum = Elem_read(operand3, e, 2 * esize) - product
+;;         } else {
+;;             accum = Elem_read(operand3, e, 2 * esize) + product
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, accum)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 smlal-advsimd-vec (:doc "smlal-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_smlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum ----
+;; function decode_smlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : bits(2 * 'esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             accum = Elem_read(operand3, e, 2 * esize) - product
+;;         } else {
+;;             accum = Elem_read(operand3, e, 2 * esize) + product
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, accum)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 smlsl-advsimd-vec (:doc "smlsl-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_umlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum ----
+;; function decode_umlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : bits(2 * 'esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             accum = Elem_read(operand3, e, 2 * esize) - product
+;;         } else {
+;;             accum = Elem_read(operand3, e, 2 * esize) + product
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, accum)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 umlal-advsimd-vec (:doc "umlal-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_umlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum ----
+;; function decode_umlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (Rd, Rn, o1, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum(d, datasize, elements, esize, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum (d, datasize, elements, esize, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : bits(2 * 'esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             accum = Elem_read(operand3, e, 2 * esize) - product
+;;         } else {
+;;             accum = Elem_read(operand3, e, 2 * esize) + product
+;;         };
+;;         result = Elem_set(result, e, 2 * esize, accum)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 umlsl-advsimd-vec (:doc "umlsl-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_smlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long ----
+;; function decode_smlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (Rd, Rn, H, o2, Rm, M, L, size, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     let 'element2 = asl_Int(Elem_read(operand2, index, esize), is_unsigned);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) + product)
+;;         }
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 smlal-advsimd-elt (:doc "smlal-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_smlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long ----
+;; function decode_smlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (Rd, Rn, H, o2, Rm, M, L, size, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     let 'element2 = asl_Int(Elem_read(operand2, index, esize), is_unsigned);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) + product)
+;;         }
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 smlsl-advsimd-elt (:doc "smlsl-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_umlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long ----
+;; function decode_umlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (Rd, Rn, H, o2, Rm, M, L, size, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     let 'element2 = asl_Int(Elem_read(operand2, index, esize), is_unsigned);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) + product)
+;;         }
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 umlal-advsimd-elt (:doc "umlal-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_umlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long ----
+;; function decode_umlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (Rd, Rn, H, o2, Rm, M, L, size, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_long (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     let 'element2 = asl_Int(Elem_read(operand2, index, esize), is_unsigned);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         if sub_op then {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) - product)
+;;         } else {
+;;             result = Elem_set(result, e, 2 * esize, Elem_read(operand3, e, 2 * esize) + product)
+;;         }
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 umlsl-advsimd-elt (:doc "umlsl-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_smov_advsimd_aarch64_instrs_vector_transfer_integer_move_signed ----
+;; function decode_smov_advsimd_aarch64_instrs_vector_transfer_integer_move_signed (Rd, Rn, imm5, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     size : {0, 1, 2} = 0;
+;;     match Q @ imm5 {
+;;       [_, _, _, _, _, bitone] => {
+;;           size = 0
+;;       },
+;;       [_, _, _, _, bitone, bitzero] => {
+;;           size = 1
+;;       },
+;;       [bitone, _, _, bitone, bitzero, bitzero] => {
+;;           size = 2
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'size = size;
+;;     let 'idxdsize = if [imm5[4]] == 0b1 then 128 else 64;
+;;     let 'index = UInt(imm5[4 .. size + 1]);
+;;     let 'esize = (8 << size);
+;;     let 'datasize = if Q == 0b1 then 64 else 32;
+;;     assert(constraint('esize in {8, 16, 32}));
+;;     execute_aarch64_instrs_vector_transfer_integer_move_signed(d, datasize, esize, idxdsize, index, n)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_integer_move_signed (d, datasize, esize, idxdsize, index, n) = {
+;;     if index == 0 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand : bits('idxdsize) = V_read(n, idxdsize);
+;;     X_set(d, datasize) = SignExtend(Elem_read(operand, index, esize), datasize)
+;; }
+(defa64 smov-advsimd (:doc "smov-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined _R ZeroExtend Elem_read SignExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  ;;   SignExtend: (wrap n (sext m x))
+  (todo))
+
 ;;; ---- decode_smulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi ----
 ;; function decode_smulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi (Rd, Rn, Ra, Rm, U) = {
 ;;     let 'd = UInt(Rd);
@@ -29287,6 +45363,5083 @@
   ;; the Sail's primitives it reaches: UInt _R Zeros asl_Int ZeroExtend
   ;;   UInt: the field's value
   ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_smull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product ----
+;; function decode_smull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product(d, datasize, elements, esize, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product (d, datasize, elements, esize, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         result = Elem_set(result, e, 2 * esize, (element1 * element2)[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 smull-advsimd-vec (:doc "smull-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_umull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product ----
+;; function decode_umull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product(d, datasize, elements, esize, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product (d, datasize, elements, esize, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         result = Elem_set(result, e, 2 * esize, (element1 * element2)[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 umull-advsimd-vec (:doc "umull-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_smull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_long ----
+;; function decode_smull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_long (Rd, Rn, H, Rm, M, L, size, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_long(d, datasize, elements, esize, idxdsize, index, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_long (d, datasize, elements, esize, idxdsize, index, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     let 'element2 = asl_Int(Elem_read(operand2, index, esize), is_unsigned);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         result = Elem_set(result, e, 2 * esize, product)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 smull-advsimd-elt (:doc "smull-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_umull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_long ----
+;; function decode_umull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_long (Rd, Rn, H, Rm, M, L, size, U, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_long(d, datasize, elements, esize, idxdsize, index, m, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_long (d, datasize, elements, esize, idxdsize, index, m, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     let 'element2 = asl_Int(Elem_read(operand2, index, esize), is_unsigned);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         product = (element1 * element2)[2 * esize - 1 .. 0];
+;;         result = Elem_set(result, e, 2 * esize, product)
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 umull-advsimd-elt (:doc "umull-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqabs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd ----
+;; function decode_sqabs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         if neg then {
+;;             element = negate(element)
+;;         } else {
+;;             element = Abs(element)
+;;         };
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqabs-advsimd (:doc "sqabs-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read SInt negate Abs SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqabs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_simd ----
+;; function decode_sqabs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_simd (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         if neg then {
+;;             element = negate(element)
+;;         } else {
+;;             element = Abs(element)
+;;         };
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqabs-advsimd-sat-simd (:doc "sqabs-advsimd-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt negate Abs SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqneg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd ----
+;; function decode_sqneg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         if neg then {
+;;             element = negate(element)
+;;         } else {
+;;             element = Abs(element)
+;;         };
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqneg-advsimd (:doc "sqneg-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read SInt negate Abs SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqneg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_simd ----
+;; function decode_sqneg_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_simd (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let neg : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd(d, datasize, elements, esize, n, neg)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_diff_neg_sat_sisd (d, datasize, elements, esize, n, neg) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = SInt(Elem_read(operand, e, esize));
+;;         if neg then {
+;;             element = negate(element)
+;;         } else {
+;;             element = Abs(element)
+;;         };
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqneg-advsimd-sat-simd (:doc "sqneg-advsimd-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt negate Abs SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd ----
+;; function decode_sqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = element1 + element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(sum, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqadd-advsimd (:doc "sqadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_simd ----
+;; function decode_sqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_simd (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = element1 + element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(sum, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqadd-advsimd-saturating-simd (:doc "sqadd-advsimd-saturating-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd ----
+;; function decode_uqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = element1 + element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(sum, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqadd-advsimd (:doc "uqadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_simd ----
+;; function decode_uqadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_simd (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = element1 + element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(sum, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqadd-advsimd-saturating-simd (:doc "uqadd-advsimd-saturating-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd ----
+;; function decode_sqdmlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd (Rd, Rn, H, o2, Rm, M, L, size) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlal-advsimd-elt (:doc "sqdmlal-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_simd ----
+;; function decode_sqdmlal_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_simd (Rd, Rn, H, o2, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlal-advsimd-elt-double-simd (:doc "sqdmlal-advsimd-elt-double-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd ----
+;; function decode_sqdmlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd (Rd, Rn, H, o2, Rm, M, L, size) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlsl-advsimd-elt (:doc "sqdmlsl-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_simd ----
+;; function decode_sqdmlsl_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_simd (Rd, Rn, H, o2, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o2 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd(d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_double_sisd (d, datasize, elements, esize, idxdsize, index, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlsl-advsimd-elt-double-simd (:doc "sqdmlsl-advsimd-elt-double-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd ----
+;; function decode_sqdmlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd (Rd, Rn, o1, Rm, size) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b00 | size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let sub_op : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd(d, datasize, elements, esize, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd (d, datasize, elements, esize, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlal-advsimd-vec (:doc "sqdmlal-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_simd ----
+;; function decode_sqdmlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_simd (Rd, Rn, o1, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b00 | size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd(d, datasize, elements, esize, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd (d, datasize, elements, esize, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlal-advsimd-vec-dmacc-simd (:doc "sqdmlal-advsimd-vec-dmacc-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd ----
+;; function decode_sqdmlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd (Rd, Rn, o1, Rm, size) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b00 | size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let sub_op : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd(d, datasize, elements, esize, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd (d, datasize, elements, esize, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlsl-advsimd-vec (:doc "sqdmlsl-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_simd ----
+;; function decode_sqdmlsl_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_simd (Rd, Rn, o1, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b00 | size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let sub_op : bool = o1 == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd(d, datasize, elements, esize, m, n, part, sub_op)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_dmacc_sisd (d, datasize, elements, esize, m, n, part, sub_op) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     let operand3 : bits(2 * 'datasize) = V_read(d, 2 * datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     accum : int = undefined;
+;;     sat1 : bool = undefined;
+;;     sat2 : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         (product, sat1) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         if sub_op then {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) - SInt(product)
+;;         } else {
+;;             accum = SInt(Elem_read(operand3, e, 2 * esize)) + SInt(product)
+;;         };
+;;         let (__tup_0 : bits(2 * 'esize), __tup_1 : bool) =
+;;           SignedSatQ(accum, 2 * esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, 2 * esize, __tup_0);
+;;               sat2 = __tup_1
+;;           };
+;;         if sat1 | sat2 then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmlsl-advsimd-vec-dmacc-simd (:doc "sqdmlsl-advsimd-vec-dmacc-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd ----
+;; function decode_sqdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 | size == 0b00 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd(d, datasize, elements, esize, m, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd (d, datasize, elements, esize, m, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, rounding);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqdmulh-advsimd-vec (:doc "sqdmulh-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_simd ----
+;; function decode_sqdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_simd (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 | size == 0b00 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd(d, datasize, elements, esize, m, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd (d, datasize, elements, esize, m, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, rounding);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqdmulh-advsimd-vec-doubling-simd (:doc "sqdmulh-advsimd-vec-doubling-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd ----
+;; function decode_sqrdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 | size == 0b00 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let rounding : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd(d, datasize, elements, esize, m, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd (d, datasize, elements, esize, m, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, rounding);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqrdmulh-advsimd-vec (:doc "sqrdmulh-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_simd ----
+;; function decode_sqrdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_simd (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 | size == 0b00 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let rounding : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd(d, datasize, elements, esize, m, n, rounding)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_sisd (d, datasize, elements, esize, m, n, rounding) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, rounding);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqrdmulh-advsimd-vec-doubling-simd (:doc "sqrdmulh-advsimd-vec-doubling-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd ----
+;; function decode_sqdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd (Rd, Rn, H, op, Rm, M, L, size) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let round : bool = op == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd(d, datasize, elements, esize, idxdsize, index, m, n, round)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd (d, datasize, elements, esize, idxdsize, index, m, n, round) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqdmulh-advsimd-elt (:doc "sqdmulh-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_simd ----
+;; function decode_sqdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_simd (Rd, Rn, H, op, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let round : bool = op == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd(d, datasize, elements, esize, idxdsize, index, m, n, round)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd (d, datasize, elements, esize, idxdsize, index, m, n, round) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqdmulh-advsimd-elt-high-simd (:doc "sqdmulh-advsimd-elt-high-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd ----
+;; function decode_sqrdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd (Rd, Rn, H, op, Rm, M, L, size) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let round : bool = op == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd(d, datasize, elements, esize, idxdsize, index, m, n, round)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd (d, datasize, elements, esize, idxdsize, index, m, n, round) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqrdmulh-advsimd-elt (:doc "sqrdmulh-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_simd ----
+;; function decode_sqrdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_simd (Rd, Rn, H, op, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let round : bool = op == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd(d, datasize, elements, esize, idxdsize, index, m, n, round)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_high_sisd (d, datasize, elements, esize, idxdsize, index, m, n, round) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : int = undefined;
+;;     sat : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         product = 2 * element1 * element2;
+;;         product = RShr(product, esize, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SignedSatQ(product, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqrdmulh-advsimd-elt-high-simd (:doc "sqrdmulh-advsimd-elt-high-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_sisd ----
+;; function decode_sqdmull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_sisd (Rd, Rn, Rm, size) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b00 | size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_sisd(d, datasize, elements, esize, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_sisd (d, datasize, elements, esize, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         (product, sat) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         result = Elem_set(result, e, 2 * esize, product);
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmull-advsimd-vec (:doc "sqdmull-advsimd-vec")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_simd ----
+;; function decode_sqdmull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_simd (Rd, Rn, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b00 | size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_sisd(d, datasize, elements, esize, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_disparate_mul_double_sisd (d, datasize, elements, esize, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('datasize) = Vpart_read(m, part, datasize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         element2 = SInt(Elem_read(operand2, e, esize));
+;;         (product, sat) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         result = Elem_set(result, e, 2 * esize, product);
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmull-advsimd-vec-double-simd (:doc "sqdmull-advsimd-vec-double-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_double_sisd ----
+;; function decode_sqdmull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_double_sisd (Rd, Rn, H, Rm, M, L, size) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_double_sisd(d, datasize, elements, esize, idxdsize, index, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_double_sisd (d, datasize, elements, esize, idxdsize, index, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         (product, sat) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         result = Elem_set(result, e, 2 * esize, product);
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmull-advsimd-elt (:doc "sqdmull-advsimd-elt")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqdmull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_double_simd ----
+;; function decode_sqdmull_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_double_simd (Rd, Rn, H, Rm, M, L, size, Q) = {
+;;     let 'idxdsize = if H == 0b1 then 128 else 64;
+;;     index : range(0, 7) = undefined;
+;;     Rmhi : bits(1) = undefined;
+;;     match size {
+;;       0b01 => {
+;;           index = UInt((H @ L) @ M);
+;;           Rmhi = 0b0
+;;       },
+;;       0b10 => {
+;;           index = UInt(H @ L);
+;;           Rmhi = M
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let Rmhi = Rmhi;
+;;     let 'index = index;
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rmhi @ Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_binary_element_mul_double_sisd(d, datasize, elements, esize, idxdsize, index, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_element_mul_double_sisd (d, datasize, elements, esize, idxdsize, index, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = Vpart_read(n, part, datasize);
+;;     let operand2 : bits('idxdsize) = V_read(m, idxdsize);
+;;     result : bits(2 * 'datasize) = undefined;
+;;     element1 : int = undefined;
+;;     product : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     let 'element2 = SInt(Elem_read(operand2, index, esize));
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = SInt(Elem_read(operand1, e, esize));
+;;         (product, sat) = SignedSatQ(2 * element1 * element2, 2 * esize);
+;;         result = Elem_set(result, e, 2 * esize, product);
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, 2 * datasize) = result
+;; }
+(defa64 sqdmull-advsimd-elt-double-simd (:doc "sqdmull-advsimd-elt-double-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt SignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_sqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqrshl-advsimd (:doc "sqrshl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_sqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqrshl-advsimd-shift-simd (:doc "sqrshl-advsimd-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_sqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqshl-advsimd-reg (:doc "sqshl-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_sqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqshl-advsimd-reg-shift-simd (:doc "sqshl-advsimd-reg-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_srshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srshl-advsimd (:doc "srshl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_srshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srshl-advsimd-shift-simd (:doc "srshl-advsimd-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_sshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sshl-advsimd (:doc "sshl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_sshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sshl-advsimd-shift-simd (:doc "sshl-advsimd-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_uqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqrshl-advsimd (:doc "uqrshl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_uqrshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqrshl-advsimd-shift-simd (:doc "uqrshl-advsimd-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_uqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqshl-advsimd-reg (:doc "uqshl-advsimd-reg")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_uqshl_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqshl-advsimd-reg-shift-simd (:doc "uqshl-advsimd-reg-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_urshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_urshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 urshl-advsimd (:doc "urshl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_urshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_urshl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 urshl-advsimd-shift-simd (:doc "urshl-advsimd-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ushl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd ----
+;; function decode_ushl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (Rd, Rn, S, R, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     if S == 0b0 & size != 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ushl-advsimd (:doc "ushl-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ushl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd ----
+;; function decode_ushl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_shift_simd (Rd, Rn, S, R, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let rounding : bool = R == 0b1;
+;;     let saturating : bool = S == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd(d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_shift_sisd (d, datasize, elements, esize, m, n, rounding, saturating, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element : int = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         shift : int = SInt(Elem_read(operand2, e, esize)[7 .. 0]);
+;;         if shift >= 0 then {
+;;             element = (element << shift)
+;;         } else {
+;;             let 'shift = negate(shift);
+;;             element = RShr(element, shift, rounding)
+;;         };
+;;         let 'element = element;
+;;         if saturating then {
+;;             let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;               SatQ(element, esize, is_unsigned)
+;;             in
+;;               {
+;;                   result = Elem_set(result, e, esize, __tup_0);
+;;                   sat = __tup_1
+;;               };
+;;             if sat then {
+;;                 FPSR[QC] = 0b1
+;;             };
+;;             ()
+;;         } else {
+;;             result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;         }
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ushl-advsimd-shift-simd (:doc "ushl-advsimd-shift-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SInt negate SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd ----
+;; function decode_sqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64})));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqrshrn-advsimd (:doc "sqrshrn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd ----
+;; function decode_sqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqrshrn-advsimd-uniform-simd (:doc "sqrshrn-advsimd-uniform-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd ----
+;; function decode_sqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64})));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqshrn-advsimd (:doc "sqshrn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd ----
+;; function decode_sqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqshrn-advsimd-uniform-simd (:doc "sqshrn-advsimd-uniform-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd ----
+;; function decode_uqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64})));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 uqrshrn-advsimd (:doc "uqrshrn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd ----
+;; function decode_uqrshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 uqrshrn-advsimd-uniform-simd (:doc "uqrshrn-advsimd-uniform-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd ----
+;; function decode_uqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64})));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 uqshrn-advsimd (:doc "uqshrn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd ----
+;; function decode_uqshrn_advsimd_aarch64_instrs_vector_shift_right_narrow_uniform_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd(d, datasize, elements, esize, n, part, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_uniform_sisd (d, datasize, elements, esize, n, part, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(asl_Int(Elem_read(operand, e, 2 * esize), is_unsigned), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 uqshrn-advsimd-uniform-simd (:doc "uqshrn-advsimd-uniform-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd ----
+;; function decode_sqrshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd (Rd, Rn, op, immb, immh) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64})));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd(d, datasize, elements, esize, n, part, round, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd (d, datasize, elements, esize, n, part, round, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(SInt(Elem_read(operand, e, 2 * esize)), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           UnsignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqrshrun-advsimd (:doc "sqrshrun-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read SInt UnsignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqrshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_simd ----
+;; function decode_sqrshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_simd (Rd, Rn, op, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd(d, datasize, elements, esize, n, part, round, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd (d, datasize, elements, esize, n, part, round, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(SInt(Elem_read(operand, e, 2 * esize)), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           UnsignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqrshrun-advsimd-nonuniform-simd (:doc "sqrshrun-advsimd-nonuniform-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read SInt UnsignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd ----
+;; function decode_sqshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd (Rd, Rn, op, immb, immh) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'part = 0;
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64})));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd(d, datasize, elements, esize, n, part, round, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd (d, datasize, elements, esize, n, part, round, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(SInt(Elem_read(operand, e, 2 * esize)), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           UnsignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqshrun-advsimd (:doc "sqshrun-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read SInt UnsignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_simd ----
+;; function decode_sqshrun_advsimd_aarch64_instrs_vector_shift_right_narrow_nonuniform_simd (Rd, Rn, op, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = 2 * esize - UInt(immh @ immb);
+;;     let round : bool = op == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd(d, datasize, elements, esize, n, part, round, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_narrow_nonuniform_sisd (d, datasize, elements, esize, n, part, round, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize * 2) = V_read(n, datasize * 2);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = RShr(SInt(Elem_read(operand, e, 2 * esize)), shift, round);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           UnsignedSatQ(element, esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqshrun-advsimd-nonuniform-simd (:doc "sqshrun-advsimd-nonuniform-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read SInt UnsignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_sisd ----
+;; function decode_sqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     src_unsigned : bool = undefined;
+;;     dst_unsigned : bool = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b01 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = true
+;;       },
+;;       0b10 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = false
+;;       },
+;;       0b11 => {
+;;           src_unsigned = true;
+;;           dst_unsigned = true
+;;       }
+;;     };
+;;     let dst_unsigned = dst_unsigned;
+;;     let src_unsigned = src_unsigned;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64, 128})));
+;;     execute_aarch64_instrs_vector_shift_left_sat_sisd(d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sat_sisd (d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), src_unsigned) << shift);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, dst_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqshl-advsimd-imm (:doc "sqshl-advsimd-imm")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_simd ----
+;; function decode_sqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     src_unsigned : bool = undefined;
+;;     dst_unsigned : bool = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b01 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = true
+;;       },
+;;       0b10 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = false
+;;       },
+;;       0b11 => {
+;;           src_unsigned = true;
+;;           dst_unsigned = true
+;;       }
+;;     };
+;;     let dst_unsigned = dst_unsigned;
+;;     let src_unsigned = src_unsigned;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_left_sat_sisd(d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sat_sisd (d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), src_unsigned) << shift);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, dst_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqshl-advsimd-imm-sat-simd (:doc "sqshl-advsimd-imm-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshlu_advsimd_aarch64_instrs_vector_shift_left_sat_sisd ----
+;; function decode_sqshlu_advsimd_aarch64_instrs_vector_shift_left_sat_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     src_unsigned : bool = undefined;
+;;     dst_unsigned : bool = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b01 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = true
+;;       },
+;;       0b10 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = false
+;;       },
+;;       0b11 => {
+;;           src_unsigned = true;
+;;           dst_unsigned = true
+;;       }
+;;     };
+;;     let dst_unsigned = dst_unsigned;
+;;     let src_unsigned = src_unsigned;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64, 128})));
+;;     execute_aarch64_instrs_vector_shift_left_sat_sisd(d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sat_sisd (d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), src_unsigned) << shift);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, dst_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqshlu-advsimd (:doc "sqshlu-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqshlu_advsimd_aarch64_instrs_vector_shift_left_sat_simd ----
+;; function decode_sqshlu_advsimd_aarch64_instrs_vector_shift_left_sat_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     src_unsigned : bool = undefined;
+;;     dst_unsigned : bool = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b01 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = true
+;;       },
+;;       0b10 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = false
+;;       },
+;;       0b11 => {
+;;           src_unsigned = true;
+;;           dst_unsigned = true
+;;       }
+;;     };
+;;     let dst_unsigned = dst_unsigned;
+;;     let src_unsigned = src_unsigned;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_left_sat_sisd(d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sat_sisd (d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), src_unsigned) << shift);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, dst_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqshlu-advsimd-sat-simd (:doc "sqshlu-advsimd-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_sisd ----
+;; function decode_uqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_sisd (Rd, Rn, op, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     src_unsigned : bool = undefined;
+;;     dst_unsigned : bool = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b01 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = true
+;;       },
+;;       0b10 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = false
+;;       },
+;;       0b11 => {
+;;           src_unsigned = true;
+;;           dst_unsigned = true
+;;       }
+;;     };
+;;     let dst_unsigned = dst_unsigned;
+;;     let src_unsigned = src_unsigned;
+;;     assert(constraint(('esize in {4, 8, 16, 32, 64} & 'datasize in {4, 8, 16, 32, 64, 128})));
+;;     execute_aarch64_instrs_vector_shift_left_sat_sisd(d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sat_sisd (d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), src_unsigned) << shift);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, dst_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqshl-advsimd-imm (:doc "uqshl-advsimd-imm")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined HighestSetBit Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_simd ----
+;; function decode_uqshl_advsimd_imm_aarch64_instrs_vector_shift_left_sat_simd (Rd, Rn, op, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     src_unsigned : bool = undefined;
+;;     dst_unsigned : bool = undefined;
+;;     match op @ U {
+;;       0b00 => {
+;;           throw(Error_Undefined())
+;;       },
+;;       0b01 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = true
+;;       },
+;;       0b10 => {
+;;           src_unsigned = false;
+;;           dst_unsigned = false
+;;       },
+;;       0b11 => {
+;;           src_unsigned = true;
+;;           dst_unsigned = true
+;;       }
+;;     };
+;;     let dst_unsigned = dst_unsigned;
+;;     let src_unsigned = src_unsigned;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_left_sat_sisd(d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_sat_sisd (d, datasize, dst_unsigned, elements, esize, n, shift, src_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), src_unsigned) << shift);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(element, esize, dst_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqshl-advsimd-imm-sat-simd (:doc "uqshl-advsimd-imm-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd ----
+;; function decode_sqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     diff : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         diff = element1 - element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(diff, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqsub-advsimd (:doc "sqsub-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_simd ----
+;; function decode_sqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_simd (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     diff : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         diff = element1 - element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(diff, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sqsub-advsimd-saturating-simd (:doc "sqsub-advsimd-saturating-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd ----
+;; function decode_uqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd (Rd, Rn, Rm, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     diff : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         diff = element1 - element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(diff, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqsub-advsimd (:doc "uqsub-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_simd ----
+;; function decode_uqsub_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_simd (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_sub_saturating_sisd (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     diff : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         diff = element1 - element2;
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(diff, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uqsub-advsimd-saturating-simd (:doc "uqsub-advsimd-saturating-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd ----
+;; function decode_sqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'part = 0;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd(d, datasize, elements, esize, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd (d, datasize, elements, esize, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(asl_Int(element, is_unsigned), esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqxtn-advsimd (:doc "sqxtn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_simd ----
+;; function decode_sqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_simd (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd(d, datasize, elements, esize, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd (d, datasize, elements, esize, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(asl_Int(element, is_unsigned), esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqxtn-advsimd-sat-simd (:doc "sqxtn-advsimd-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd ----
+;; function decode_uqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'part = 0;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd(d, datasize, elements, esize, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd (d, datasize, elements, esize, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(asl_Int(element, is_unsigned), esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 uqxtn-advsimd (:doc "uqxtn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_simd ----
+;; function decode_uqxtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sat_simd (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd(d, datasize, elements, esize, n, part, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_sat_sisd (d, datasize, elements, esize, n, part, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(asl_Int(element, is_unsigned), esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 uqxtn-advsimd-sat-simd (:doc "uqxtn-advsimd-sat-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqxtun_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_sisd ----
+;; function decode_sqxtun_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_sisd (Rd, Rn, size) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'part = 0;
+;;     let 'elements = 1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_sisd(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_sisd (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           UnsignedSatQ(SInt(element), esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqxtun-advsimd (:doc "sqxtun-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Elem_read SInt UnsignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sqxtun_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_simd ----
+;; function decode_sqxtun_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_simd (Rd, Rn, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_sisd(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_sqxtun_sisd (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           UnsignedSatQ(SInt(element), esize)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 sqxtun-advsimd-sqxtun-simd (:doc "sqxtun-advsimd-sqxtun-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read SInt UnsignedSatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   SInt: (sext n x)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srhadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding ----
+;; function decode_srhadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = ((element1 + element2 + 1) >> 1);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srhadd-advsimd (:doc "srhadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_urhadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding ----
+;; function decode_urhadd_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding (Rd, Rn, Rm, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding(d, datasize, elements, esize, m, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_binary_uniform_add_halving_rounding (d, datasize, elements, esize, m, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element1 : int = undefined;
+;;     element2 : int = undefined;
+;;     sum : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element1 = asl_Int(Elem_read(operand1, e, esize), is_unsigned);
+;;         element2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         sum = ((element1 + element2 + 1) >> 1);
+;;         result = Elem_set(result, e, esize, sum[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 urhadd-advsimd (:doc "urhadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sri_advsimd_aarch64_instrs_vector_shift_right_insert_sisd ----
+;; function decode_sri_advsimd_aarch64_instrs_vector_shift_right_insert_sisd (Rd, Rn, immb, immh) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     execute_aarch64_instrs_vector_shift_right_insert_sisd(d, datasize, elements, esize, n, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_insert_sisd (d, datasize, elements, esize, n, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     assert(constraint('esize >= 0));
+;;     let mask : bits('esize) = LSR(Ones(esize), shift);
+;;     shifted : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('esize >= 0) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         shifted = LSR(Elem_read(operand, e, esize), shift);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) & not_vec(mask) | shifted)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sri-advsimd (:doc "sri-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Ones LSR Elem_read not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Ones: (ones n)
+  ;;   LSR: (ash x (- k))
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sri_advsimd_aarch64_instrs_vector_shift_right_insert_simd ----
+;; function decode_sri_advsimd_aarch64_instrs_vector_shift_right_insert_simd (Rd, Rn, immb, immh, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     execute_aarch64_instrs_vector_shift_right_insert_sisd(d, datasize, elements, esize, n, shift)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_insert_sisd (d, datasize, elements, esize, n, shift) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     result : bits('datasize) = undefined;
+;;     assert(constraint('esize >= 0));
+;;     let mask : bits('esize) = LSR(Ones(esize), shift);
+;;     shifted : bits('esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('esize >= 0) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         shifted = LSR(Elem_read(operand, e, esize), shift);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) & not_vec(mask) | shifted)
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sri-advsimd-insert-simd (:doc "sri-advsimd-insert-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Ones LSR Elem_read not_vec Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Ones: (ones n)
+  ;;   LSR: (ash x (- k))
+  ;;   not_vec: (wrap n (lognot x))
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srshr_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_srshr_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srshr-advsimd (:doc "srshr-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srshr_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_srshr_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srshr-advsimd-right-simd (:doc "srshr-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srsra_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_srsra_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srsra-advsimd (:doc "srsra-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_srsra_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_srsra_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 srsra-advsimd-right-simd (:doc "srsra-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sshr_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_sshr_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sshr-advsimd (:doc "sshr-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sshr_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_sshr_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 sshr-advsimd-right-simd (:doc "sshr-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ssra_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_ssra_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ssra-advsimd (:doc "ssra-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ssra_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_ssra_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ssra-advsimd-right-simd (:doc "ssra-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_urshr_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_urshr_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 urshr-advsimd (:doc "urshr-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_urshr_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_urshr_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 urshr-advsimd-right-simd (:doc "urshr-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ursra_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_ursra_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ursra-advsimd (:doc "ursra-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ursra_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_ursra_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ursra-advsimd-right-simd (:doc "ursra-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ushr_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_ushr_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ushr-advsimd (:doc "ushr-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ushr_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_ushr_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ushr-advsimd-right-simd (:doc "ushr-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_usra_advsimd_aarch64_instrs_vector_shift_right_sisd ----
+;; function decode_usra_advsimd_aarch64_instrs_vector_shift_right_sisd (Rd, Rn, o0, o1, immb, immh, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if [immh[3]] != 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << 3);
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 usra-advsimd (:doc "usra-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_usra_advsimd_aarch64_instrs_vector_shift_right_simd ----
+;; function decode_usra_advsimd_aarch64_instrs_vector_shift_right_simd (Rd, Rn, o0, o1, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if ([immh[3]] @ Q) == 0b10 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = esize * 2 - UInt(immh @ immb);
+;;     let is_unsigned : bool = U == 0b1;
+;;     let round : bool = o1 == 0b1;
+;;     let accumulate : bool = o0 == 0b1;
+;;     execute_aarch64_instrs_vector_shift_right_sisd(accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_right_sisd (accumulate, d, datasize, elements, esize, n, round, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     assert(constraint('datasize in {8, 16, 32, 64, 128}));
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : int = undefined;
+;;     let operand2 : bits('datasize) = if accumulate then V_read(d, datasize) else
+;;       Zeros(datasize);
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         assert(constraint('esize >= 0));
+;;         assert(constraint(('loop_e * 'esize <= 'loop_e * 'esize + 'esize - 1 | not(('loop_e >= 0 & ('loop_e + 1) * 'esize <= 'datasize)) | not('datasize in {8, 16, 32, 64, 128}))));
+;;         element = RShr(asl_Int(Elem_read(operand, e, esize), is_unsigned), shift, round);
+;;         result = Elem_set(result, e, esize, Elem_read(operand2, e, esize) + element[esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 usra-advsimd-right-simd (:doc "usra-advsimd-right-simd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Zeros Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_sshll_advsimd_aarch64_instrs_vector_shift_left_long ----
+;; function decode_sshll_advsimd_aarch64_instrs_vector_shift_left_long (Rd, Rn, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_left_long(d, datasize, elements, esize, n, part, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_long (d, datasize, elements, esize, n, part, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = Vpart_read(n, part, datasize);
+;;     result : bits('datasize * 2) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), is_unsigned) << shift);
+;;         result = Elem_set(result, e, 2 * esize, element[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize * 2) = result
+;; }
+(defa64 sshll-advsimd (:doc "sshll-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ushll_advsimd_aarch64_instrs_vector_shift_left_long ----
+;; function decode_ushll_advsimd_aarch64_instrs_vector_shift_left_long (Rd, Rn, immb, immh, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if immh == 0b0000 then {
+;;         throw(Error_See("asimdimm"))
+;;     };
+;;     if [immh[3]] == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << HighestSetBit(immh));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'shift = UInt(immh @ immb) - esize;
+;;     let is_unsigned : bool = U == 0b1;
+;;     assert(constraint('esize in {4, 8, 16, 32, 64}));
+;;     execute_aarch64_instrs_vector_shift_left_long(d, datasize, elements, esize, n, part, shift, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_shift_left_long (d, datasize, elements, esize, n, part, shift, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = Vpart_read(n, part, datasize);
+;;     result : bits('datasize * 2) = undefined;
+;;     element : int = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = (asl_Int(Elem_read(operand, e, esize), is_unsigned) << shift);
+;;         result = Elem_set(result, e, 2 * esize, element[2 * esize - 1 .. 0])
+;;     };
+;;     V_set(d, datasize * 2) = result
+;; }
+(defa64 ushll-advsimd (:doc "ushll-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_See Error_Undefined HighestSetBit DIV Elem_read asl_Int Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   HighestSetBit: (- (integer-length x) 1)
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_suqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd ----
+;; function decode_suqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, e, esize), not_bool(is_unsigned));
+;;         op2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(op1 + op2, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 suqadd-advsimd (:doc "suqadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read not_bool asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_suqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_simd ----
+;; function decode_suqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_simd (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, e, esize), not_bool(is_unsigned));
+;;         op2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(op1 + op2, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 suqadd-advsimd-saturating-simd (:doc "suqadd-advsimd-saturating-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read not_bool asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_usqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd ----
+;; function decode_usqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd (Rd, Rn, size, U) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = esize;
+;;     let 'elements = 1;
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, e, esize), not_bool(is_unsigned));
+;;         op2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(op1 + op2, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 usqadd-advsimd (:doc "usqadd-advsimd")
+  ;; the Sail's primitives it reaches: UInt Elem_read not_bool asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_usqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_simd ----
+;; function decode_usqadd_advsimd_aarch64_instrs_vector_arithmetic_unary_add_saturating_simd (Rd, Rn, size, U, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let is_unsigned : bool = U == 0b1;
+;;     execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd(d, datasize, elements, esize, n, is_unsigned)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_add_saturating_sisd (d, datasize, elements, esize, n, is_unsigned) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let operand2 : bits('datasize) = V_read(d, datasize);
+;;     op1 : int = undefined;
+;;     op2 : int = undefined;
+;;     sat : bool = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         op1 = asl_Int(Elem_read(operand, e, esize), not_bool(is_unsigned));
+;;         op2 = asl_Int(Elem_read(operand2, e, esize), is_unsigned);
+;;         let (__tup_0 : bits('esize), __tup_1 : bool) =
+;;           SatQ(op1 + op2, esize, is_unsigned)
+;;         in
+;;           {
+;;               result = Elem_set(result, e, esize, __tup_0);
+;;               sat = __tup_1
+;;           };
+;;         if sat then {
+;;             FPSR[QC] = 0b1
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 usqadd-advsimd-saturating-simd (:doc "usqadd-advsimd-saturating-simd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read not_bool asl_Int SatQ Elem_set ZeroExtend
+  ;;   UInt: the field's value
   ;;   ZeroExtend: the value (bits are unsigned)
   (todo))
 
@@ -29437,6 +50590,86 @@
 (defa64 sys (:doc "sys")
   (todo))
 
+;;; ---- decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table ----
+;; function decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table (Rd, Rn, op, len, Rm, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 8);
+;;     let 'regs = UInt(len) + 1;
+;;     let is_tbl : bool = op == 0b0;
+;;     execute_aarch64_instrs_vector_transfer_vector_table(d, datasize, elements, is_tbl, m, n, regs)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_table (d, datasize, elements, is_tbl, m, n__arg, regs) = {
+;;     n : int = n__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     let indices : bits('datasize) = V_read(m, datasize);
+;;     table : bits(128 * 'regs) = Zeros(128 * regs);
+;;     index : int = undefined;
+;;     foreach (i from 0 to (regs - 1) by 1 in inc) {
+;;         table[128 * i + 127 .. 128 * i] = V_read(n, 128);
+;;         n = MOD(n + 1, 32)
+;;     };
+;;     result : bits('datasize) = if is_tbl then Zeros(datasize) else
+;;       V_read(d, datasize);
+;;     foreach (i from 0 to (elements - 1) by 1 in inc) {
+;;         index = UInt(Elem_read(indices, i, 8));
+;;         let 'index = index;
+;;         if index < 16 * regs then {
+;;             result = Elem_set(result, i, 8, Elem_read(table, index, 8))
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 tbl-advsimd (:doc "tbl-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Zeros MOD Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_tbx_advsimd_aarch64_instrs_vector_transfer_vector_table ----
+;; function decode_tbx_advsimd_aarch64_instrs_vector_transfer_vector_table (Rd, Rn, op, len, Rm, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, 8);
+;;     let 'regs = UInt(len) + 1;
+;;     let is_tbl : bool = op == 0b0;
+;;     execute_aarch64_instrs_vector_transfer_vector_table(d, datasize, elements, is_tbl, m, n, regs)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_table (d, datasize, elements, is_tbl, m, n__arg, regs) = {
+;;     n : int = n__arg;
+;;     CheckFPAdvSIMDEnabled64();
+;;     let indices : bits('datasize) = V_read(m, datasize);
+;;     table : bits(128 * 'regs) = Zeros(128 * regs);
+;;     index : int = undefined;
+;;     foreach (i from 0 to (regs - 1) by 1 in inc) {
+;;         table[128 * i + 127 .. 128 * i] = V_read(n, 128);
+;;         n = MOD(n + 1, 32)
+;;     };
+;;     result : bits('datasize) = if is_tbl then Zeros(datasize) else
+;;       V_read(d, datasize);
+;;     foreach (i from 0 to (elements - 1) by 1 in inc) {
+;;         index = UInt(Elem_read(indices, i, 8));
+;;         let 'index = index;
+;;         if index < 16 * regs then {
+;;             result = Elem_set(result, i, 8, Elem_read(table, index, 8))
+;;         };
+;;         ()
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 tbx-advsimd (:doc "tbx-advsimd")
+  ;; the Sail's primitives it reaches: UInt DIV Zeros MOD Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   Zeros: 0
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_tbnz_aarch64_instrs_branch_conditional_test ----
 ;; function decode_tbnz_aarch64_instrs_branch_conditional_test (Rt, imm14, b40, op, b5) = {
 ;;     let 't = UInt(Rt);
@@ -29489,6 +50722,239 @@
   ;;   Zeros: 0
   (todo))
 
+;;; ---- decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose ----
+;; function decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose (Rd, Rn, op, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'part = UInt(op);
+;;     let 'pairs = DIV(elements, 2);
+;;     execute_aarch64_instrs_vector_transfer_vector_permute_transpose(d, datasize, esize, m, n, pairs, part)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_permute_transpose (d, datasize, esize, m, n, pairs, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     foreach (p from 0 to (pairs - 1) by 1 in inc) {
+;;         result = Elem_set(result, 2 * p + 0, esize, Elem_read(operand1, 2 * p + part, esize));
+;;         result = Elem_set(result, 2 * p + 1, esize, Elem_read(operand2, 2 * p + part, esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 trn1-advsimd (:doc "trn1-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_trn2_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose ----
+;; function decode_trn2_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose (Rd, Rn, op, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'part = UInt(op);
+;;     let 'pairs = DIV(elements, 2);
+;;     execute_aarch64_instrs_vector_transfer_vector_permute_transpose(d, datasize, esize, m, n, pairs, part)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_permute_transpose (d, datasize, esize, m, n, pairs, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     foreach (p from 0 to (pairs - 1) by 1 in inc) {
+;;         result = Elem_set(result, 2 * p + 0, esize, Elem_read(operand1, 2 * p + part, esize));
+;;         result = Elem_set(result, 2 * p + 1, esize, Elem_read(operand2, 2 * p + part, esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 trn2-advsimd (:doc "trn2-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_udf_perm_undef_aarch64_instrs_udf ----
+(defa64 udf-perm-undef (:doc "udf-perm-undef")
+  (todo))
+
+;;; ---- decode_umov_advsimd_aarch64_instrs_vector_transfer_integer_move_unsigned ----
+;; function decode_umov_advsimd_aarch64_instrs_vector_transfer_integer_move_unsigned (Rd, Rn, imm5, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     size : {0, 1, 2, 3} = 0;
+;;     match Q @ imm5 {
+;;       [bitzero, _, _, _, _, bitone] => {
+;;           size = 0
+;;       },
+;;       [bitzero, _, _, _, bitone, bitzero] => {
+;;           size = 1
+;;       },
+;;       [bitzero, _, _, bitone, bitzero, bitzero] => {
+;;           size = 2
+;;       },
+;;       [bitone, _, bitone, bitzero, bitzero, bitzero] => {
+;;           size = 3
+;;       },
+;;       _ => {
+;;           throw(Error_Undefined())
+;;       }
+;;     };
+;;     let 'size = size;
+;;     let 'idxdsize = if [imm5[4]] == 0b1 then 128 else 64;
+;;     let 'index = UInt(imm5[4 .. size + 1]);
+;;     let 'esize = (8 << size);
+;;     let 'datasize = if Q == 0b1 then 64 else 32;
+;;     execute_aarch64_instrs_vector_transfer_integer_move_unsigned(d, datasize, esize, idxdsize, index, n)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_integer_move_unsigned (d, datasize, esize, idxdsize, index, n) = {
+;;     if index == 0 then {
+;;         CheckFPEnabled64()
+;;     } else {
+;;         CheckFPAdvSIMDEnabled64()
+;;     };
+;;     let operand : bits('idxdsize) = V_read(n, idxdsize);
+;;     assert(constraint('datasize >= 'esize));
+;;     X_set(d, datasize) = ZeroExtend(Elem_read(operand, index, esize), datasize)
+;; }
+(defa64 umov-advsimd (:doc "umov-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined _R ZeroExtend Elem_read
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_urecpe_advsimd_aarch64_instrs_vector_arithmetic_unary_special_recip_int ----
+;; function decode_urecpe_advsimd_aarch64_instrs_vector_arithmetic_unary_special_recip_int (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if sz == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = 32;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_recip_int(d, datasize, elements, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_recip_int (d, datasize, elements, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(32) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 32);
+;;         result = Elem_set(result, e, 32, UnsignedRecipEstimate(element))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 urecpe-advsimd (:doc "urecpe-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read UnsignedRecipEstimate Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_ursqrte_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_int ----
+;; function decode_ursqrte_advsimd_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_int (Rd, Rn, sz, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if sz == 0b1 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = 32;
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_int(d, datasize, elements, n)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_special_sqrt_est_int (d, datasize, elements, n) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits('datasize) = V_read(n, datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(32) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 32);
+;;         result = Elem_set(result, e, 32, UnsignedRSqrtEstimate(element))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 ursqrte-advsimd (:doc "ursqrte-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read UnsignedRSqrtEstimate Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uzp1_advsimd_aarch64_instrs_vector_transfer_vector_permute_unzip ----
+;; function decode_uzp1_advsimd_aarch64_instrs_vector_transfer_vector_permute_unzip (Rd, Rn, op, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'part = UInt(op);
+;;     execute_aarch64_instrs_vector_transfer_vector_permute_unzip(d, datasize, elements, esize, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_permute_unzip (d, datasize, elements, esize, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operandl : bits('datasize) = V_read(n, datasize);
+;;     let operandh : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zipped : bits('datasize * 2) = operandh @ operandl;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, Elem_read(zipped, 2 * e + part, esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uzp1-advsimd (:doc "uzp1-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_uzp2_advsimd_aarch64_instrs_vector_transfer_vector_permute_unzip ----
+;; function decode_uzp2_advsimd_aarch64_instrs_vector_transfer_vector_permute_unzip (Rd, Rn, op, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'part = UInt(op);
+;;     execute_aarch64_instrs_vector_transfer_vector_permute_unzip(d, datasize, elements, esize, m, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_permute_unzip (d, datasize, elements, esize, m, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operandl : bits('datasize) = V_read(n, datasize);
+;;     let operandh : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let zipped : bits('datasize * 2) = operandh @ operandl;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         result = Elem_set(result, e, esize, Elem_read(zipped, 2 * e + part, esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 uzp2-advsimd (:doc "uzp2-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
 ;;; ---- decode_xpac_aarch64_instrs_integer_pac_strip_dp_1src ----
 ;; function decode_xpac_aarch64_instrs_integer_pac_strip_dp_1src (Rd, Rn, D) = {
 ;;     let data : bool = D == 0b1;
@@ -29532,4 +50998,100 @@
   ;; the Sail's primitives it reaches: IsFeatureImplemented _R ZeroExtend Replicate
   ;;   ZeroExtend: the value (bits are unsigned)
   ;;   Replicate: a candidate: no core form
+  (todo))
+
+;;; ---- decode_xtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_nosat ----
+;; function decode_xtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_nosat (Rd, Rn, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     if size == 0b11 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = 64;
+;;     let 'part = UInt(Q);
+;;     let 'elements = DIV(datasize, esize);
+;;     execute_aarch64_instrs_vector_arithmetic_unary_extract_nosat(d, datasize, elements, esize, n, part)
+;; }
+;; function execute_aarch64_instrs_vector_arithmetic_unary_extract_nosat (d, datasize, elements, esize, n, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand : bits(2 * 'datasize) = V_read(n, 2 * datasize);
+;;     result : bits('datasize) = undefined;
+;;     element : bits(2 * 'esize) = undefined;
+;;     foreach (e from 0 to (elements - 1) by 1 in inc) {
+;;         element = Elem_read(operand, e, 2 * esize);
+;;         result = Elem_set(result, e, esize, element[esize - 1 .. 0])
+;;     };
+;;     Vpart_set(d, part, datasize) = result
+;; }
+(defa64 xtn-advsimd (:doc "xtn-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_zip1_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip ----
+;; function decode_zip1_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip (Rd, Rn, op, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'part = UInt(op);
+;;     let 'pairs = DIV(elements, 2);
+;;     execute_aarch64_instrs_vector_transfer_vector_permute_zip(d, datasize, esize, m, n, pairs, part)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_permute_zip (d, datasize, esize, m, n, pairs, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let 'base = part * pairs;
+;;     foreach (p from 0 to (pairs - 1) by 1 in inc) {
+;;         result = Elem_set(result, 2 * p + 0, esize, Elem_read(operand1, base + p, esize));
+;;         result = Elem_set(result, 2 * p + 1, esize, Elem_read(operand2, base + p, esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 zip1-advsimd (:doc "zip1-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
+  (todo))
+
+;;; ---- decode_zip2_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip ----
+;; function decode_zip2_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip (Rd, Rn, op, Rm, size, Q) = {
+;;     let 'd = UInt(Rd);
+;;     let 'n = UInt(Rn);
+;;     let 'm = UInt(Rm);
+;;     if (size @ Q) == 0b110 then {
+;;         throw(Error_Undefined())
+;;     };
+;;     let 'esize = (8 << UInt(size));
+;;     let 'datasize = if Q == 0b1 then 128 else 64;
+;;     let 'elements = DIV(datasize, esize);
+;;     let 'part = UInt(op);
+;;     let 'pairs = DIV(elements, 2);
+;;     execute_aarch64_instrs_vector_transfer_vector_permute_zip(d, datasize, esize, m, n, pairs, part)
+;; }
+;; function execute_aarch64_instrs_vector_transfer_vector_permute_zip (d, datasize, esize, m, n, pairs, part) = {
+;;     CheckFPAdvSIMDEnabled64();
+;;     let operand1 : bits('datasize) = V_read(n, datasize);
+;;     let operand2 : bits('datasize) = V_read(m, datasize);
+;;     result : bits('datasize) = undefined;
+;;     let 'base = part * pairs;
+;;     foreach (p from 0 to (pairs - 1) by 1 in inc) {
+;;         result = Elem_set(result, 2 * p + 0, esize, Elem_read(operand1, base + p, esize));
+;;         result = Elem_set(result, 2 * p + 1, esize, Elem_read(operand2, base + p, esize))
+;;     };
+;;     V_set(d, datasize) = result
+;; }
+(defa64 zip2-advsimd (:doc "zip2-advsimd")
+  ;; the Sail's primitives it reaches: UInt Error_Undefined DIV Elem_read Elem_set ZeroExtend
+  ;;   UInt: the field's value
+  ;;   ZeroExtend: the value (bits are unsigned)
   (todo))

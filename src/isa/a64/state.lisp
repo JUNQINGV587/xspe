@@ -19,8 +19,13 @@
 ;;;; the memory still holds that value; every store-exclusive clears it.
 ;;;; SVC raises :syscall and BRK :breakpoint with the pc on the instruction:
 ;;;; the machine reads the immediate from the word there. The EL0 system
-;;;; registers are state slots (sys.lisp). The FP and SIMD registers are not
-;;;; described yet.
+;;;; registers are state slots (sys.lisp). The SIMD and FP registers V0-V31
+;;;; are 128 bits each (Arm ARM B1.2.1): B, H, S, D and Q are their low 8,
+;;;; 16, 32, 64 and 128 bits, and a write of a scalar or of a 64-bit vector
+;;;; clears the bits above it (V_set's ZeroExtend, [SCARLETNX]'s nx.sail).
+;;;; FPCR and FPSR are the Cortex-A57's ([A57TRM]): FPCR's AHP, DN, FZ and
+;;;; RMode (no trap enables, no FZ16: the A57 has no FEAT_FP16), FPSR's
+;;;; N Z C V (AArch32's, kept), QC and the cumulative flags (fp.lisp).
 
 (in-package :isa.a64)
 
@@ -30,6 +35,10 @@
 (defstruct (a64 (:conc-name a64-))
   (x (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (32)))   ; X0-X30, and the SP at 31
+  ;; ---- the SIMD and FP registers (branch a64-simd) ----
+  (v (make-array 32 :element-type '(unsigned-byte 128) :initial-element 0)
+   :type (simple-array (unsigned-byte 128) (32)))  ; V0-V31
+  ;; ---- end of the SIMD and FP registers ----
   (nzcv 0 :type (unsigned-byte 4))
   (pc 0 :type (unsigned-byte 64))
   (npc 0 :type (unsigned-byte 64))
@@ -58,7 +67,12 @@
 (defregs a64
   (gpr :count 32 :width 64 :role :gpr :slot a64-x)
   ;; PSTATE's N Z C V, here as the bits 3 2 1 0 (NZCV's 31-28)
-  (nzcv :width 4 :role :flags :slot a64-nzcv :fields ((v 0) (c 1) (z 2) (n 3))))
+  (nzcv :width 4 :role :flags :slot a64-nzcv :fields ((v 0) (c 1) (z 2) (n 3)))
+  ;; V0-V31, and FPCR and FPSR at their architectural bits (Arm ARM D19)
+  (vreg :count 32 :width 128 :slot a64-v)
+  (fpcr :width 32 :slot a64-fpcr :fields ((ahp 26) (dn 25) (fz 24) (rmode 22 2)))
+  (fpsr :width 32 :role :flags :slot a64-fpsr
+        :fields ((n 31) (z 30) (c 29) (v 28) (qc 27) (idc 7) (ixc 4) (ufc 3) (ofc 2) (dzc 1) (ioc 0))))
 
 (defexceptions a64 :place (a64-exc cpu)
   :kinds ((:illegal +exc-illegal+) (:syscall +exc-syscall+) (:breakpoint +exc-breakpoint+)))
@@ -74,6 +88,12 @@
   (let ((g (gensym "N")))
     `(let ((,g ,n)) (unless (= ,g 31) (set-reg-ext gpr ,g ,w ,v :zero)))))
 (defmacro set-x-sp (n w v) `(set-reg-ext gpr ,n ,w ,v :zero))
+
+;;; the SIMD and FP registers: V[n] whole, its low W bits (B H S D Q), a
+;;; W-bit write (the bits above W cleared)
+(defmacro vreg (n) `(reg vreg ,n))
+(defmacro vget (n w) (if (= w 128) `(reg vreg ,n) `(wrap ,w (reg vreg ,n))))
+(defmacro set-v (n w v) `(set-reg vreg ,n ,(if (= w 128) v `(wrap ,w ,v))))
 
 ;;; the flags of a W-bit result r of a + b + cin (AddWithCarry, Arm ARM J1.1.3),
 ;;; and of a logical result (C and V 0)
