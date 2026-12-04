@@ -37,12 +37,13 @@
 ;;;;   * TMR: TIMERUS_CNTR_1US (10h) is the machine's microseconds;
 ;;;;   * RTC: MILLI_SECONDS (10h) the milliseconds of the current second,
 ;;;;     its read latching SECONDS (08h) into SHADOW_SECONDS (0Ch);
-;;;;   * CAR: a PLL's BASE register (80h ... E8h) reads LOCK (27) while its
+;;;;   * CAR: a PLL's BASE register (80h ... E8h, 5A4h, 5E8h) reads LOCK (27) while its
 ;;;;     ENABLE (30) is set; CLK_ENB_x_SET / _CLR and RST_DEV_x_SET / _CLR
 ;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x;
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
 ;;;;     (the T210; 2 is the T210B01);
-;;;;   * PMC, PINMUX, FUSE: read back what was written.
+;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; the rest 0;
+;;;;   * PMC, PINMUX: read back what was written.
 ;;;; Time passes when the machine says (SOC-ADVANCE): a frame ends on the
 ;;;; display every 16 667 µs (60 Hz).
 
@@ -117,6 +118,9 @@
   ;; the SD slot's card detect: high (pulled up) with no card
   (tgpio-drive *gpio* +port-z+ 2 1)
   (setf (dev-reg *misc* #x804) (logior (ash #x21 8) (ash 1 4)))
+  ;; the fuses: SKU_INFO (110h) 83h, the Switch's T210 (ODIN): Minerva checks it ([HEKATE]
+  ;; modules/hekate_libsys_minerva, mtc_mc_emc_regs.h SKU_ODIN); RESERVED_ODM4 (1D8h) 0: DRAM id 0, an Icosa
+  (setf (dev-reg *fuse* #x110) #x83)
   (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0 *soc-last-unmapped* 0)
   (dotimes (i 6144) (setf (aref *soc-pages-said* i) 0))
   nil)
@@ -142,7 +146,8 @@
 (defun car-read (off)
   (declare (type u32 off))
   (let ((v (dev-read *car* off)))
-    (if (and (or (= off #x80) (= off #x90) (= off #xA0) (= off #xB0) (= off #xC0) (= off #xD0) (= off #xE0) (= off #xE8))
+    (if (and (or (= off #x80) (= off #x90) (= off #xA0) (= off #xB0) (= off #xC0) (= off #xD0) (= off #xE0) (= off #xE8)
+                 (= off #x5A4) (= off #x5E8))
              (logbitp 30 v))
         (logior v (ash 1 27))
         v)))

@@ -60,12 +60,18 @@
         (t 0)))
 
 (defun temc-read (e off)
+  "the DRAM interface settled at once: INTSTATUS (00h) CLKCHANGE_COMPLETE (4); EMC_STATUS (2B4h) no timing
+   update stalled (23), no power-down (5:4), no self-refresh (9:8), the request FIFO empty (0); DIG_DLL_STATUS
+   (2C4h) the DLL locked (15) and its lock done (17) ([HEKATE] modules/hekate_libsys_minerva waits on these)"
   (declare (type tegra-emc e) (type u32 off))
   (cond ((= off #xEC)
          (let ((v (dev-reg e off)))
            (dev-clear-bits e #x2B4 (ash 1 20))
            v))
         ((= off #x28) 0)
+        ((= off #x00) (logior (dev-read e off) #x10))
+        ((= off #x2B4) (logior (logand (dev-read e off) (lognot (logior (ash 1 23) #x330))) 1))
+        ((= off #x2C4) (logior (dev-read e off) #x28000))
         (t (dev-read e off))))
 
 (defun temc-write (e off v mask)
@@ -75,5 +81,6 @@
            (setf (dev-reg e off) (logior (logand w #xFFFF0000) (temc-mode-register (ldb (byte 8 16) w))))
            (dev-set-bits e #x2B4 (ash 1 20))))
         ((= off #x2B4) nil)
+        ((= off #x00) (dev-w1c e off v mask))
         (t (dev-store e off v mask)))
   nil)
