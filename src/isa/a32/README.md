@@ -57,8 +57,11 @@ from the Arm ARM's rules, with each group's edge cases; `a32_prog` and
 output. `a32_sync`, `a32_vfp`, `a32_neonint`, `a32_neonfp` and
 `a32_neonmem` (tdefs.lisp and sync.lisp, vfp.lisp, neonint.lisp,
 neonfp.lisp, neonmem.lisp) do the same for the later groups;
-`a32_a9` checks the a9 model's differences. All but `a32_a9` pin the a57
-model. The semantics have no independent check: this host has no
+`a32_a9` checks the a9 model's differences, and `a32_v4t` the arm7tdmi's
+(ARMv4T: the UNDEFINED ARMv5 words, LDR's rotation, the load of the pc,
+LDM's write-back, the store of R15, SWP, the modes, banks, exceptions,
+the IRQ and FIQ lines, the exception returns, Thumb's BL halves). All but `a32_a9` and `a32_v4t`
+pin the a57 model. The semantics have no independent check: this host has no
 qemu-arm.
 
 ## The privileged state, for a machine

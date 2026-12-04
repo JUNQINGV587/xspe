@@ -1161,5 +1161,5 @@
 
 (dolist (set '(a32 t32 t16))
   (format t "~D ~A encodings, ~D with semantics~%"
-          (count set (a32-encodings) :key #'third) set (length (isa-insns (find-isa set)))))
+          (count-if (lambda (e) (and (eq (third e) set) (fourth e))) (a32-encodings)) set (length (isa-insns (find-isa set)))))
 (format t "~:[FAIL~;PASS~]~%" (= *fails* 0))

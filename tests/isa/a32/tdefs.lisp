@@ -72,9 +72,13 @@
       (setq a (+ a 2))))
   (arm-step *cpu*))
 
-;; the encodings with semantics, per set (printed at the end of a file)
+;; the encodings with semantics, per set (printed at the end of a file):
+;; the Sail's encodings, and the instructions the model defines (the hand
+;; written encodings of the older models, SWP, the BL halves, priv.lisp's,
+;; among them)
 (defun finish ()
   (dolist (set '(a32 t32 t16))
     (format t "~D ~A encodings, ~D with semantics~%"
-            (count set (a32-encodings) :key #'third) set (length (isa-insns (find-isa set)))))
+            (count-if (lambda (e) (and (eq (third e) set) (fourth e))) (a32-encodings))
+            set (length (isa-insns (find-isa set)))))
   (format t "~:[FAIL~;PASS~]~%" (= *fails* 0)))

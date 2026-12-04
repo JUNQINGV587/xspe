@@ -1,0 +1,85 @@
+reset: Supervisor, A32, I and F set          00000000000000D3
+  the pc at the vector base 0                0000000000000000
+clz r0, r1: undefined                        0000000000000001
+blx r1: undefined                            0000000000000001
+qadd r0, r1, r2: undefined                   0000000000000001
+ldrd r0, r1, [r2]: undefined                 0000000000000001
+mrc p15, 0, r0, c1, c0, 0: no CP15, undefined 0000000000000001
+ldr r0, [r1] (0x2001): rotated               0000000044112233
+ldr pc, [r1] (0x3001): pc                    0000000000003000
+  still A32                                  0000000000000000
+ldmia r1!, {r0-r2}: r0                       0000000000000001
+  r1 the loaded value                        0000000000000002
+  r2                                         0000000000000003
+str pc, [r1]: 0x1000 + 12                    000000000000100C
+stmia r1!, {r0-r2}: [0x2024] the new base    000000000000202C
+  r1                                         000000000000202C
+swp r0, r2, [r1]: r0                         00000000AABBCCDD
+  the word                                   0000000000000055
+swpb r0, r2, [r1] (0x2031): r0               0000000000000000
+  the word                                   0000000000003455
+msr cpsr_c, #0x1f: System                    000000000000001F
+  User's r13                                 0000000000000000
+svc #0: raised                               0000000000000003
+  taken                                      0000000000000001
+  Supervisor                                 0000000000000013
+  its r13                                    0000000000003F00
+  lr_svc, the next instruction               0000000000001004
+  the pc, vector 0x08                        0000000000000008
+  I set                                      0000000000000001
+  SPSR_svc's mode                            000000000000001F
+mrs r0, spsr                                 000000000000001F
+movs pc, lr: pc                              0000000000001004
+  System                                     000000000000001F
+  its r13                                    0000000000003E00
+irq: IRQ mode                                0000000000000012
+  lr_irq, the next instruction + 4           0000000000001004
+  the pc, vector 0x18                        0000000000000018
+  I set, F clear                             0000000000000002
+subs pc, lr, #4: pc                          0000000000001000
+  System                                     000000000000001F
+fiq: FIQ mode                                0000000000000011
+  the pc, vector 0x1c                        000000000000001C
+  I and F set                                0000000000000003
+  r8_fiq                                     0000000000000000
+msr cpsr_c, #0x1f: User's r8 back            0000000000000000
+msr cpsr_c, #0xd1: r8_fiq                    0000000000000063
+msr cpsr_c, #0xd3: Supervisor                0000000000000013
+  r8 User's                                  0000000000000058
+msr spsr_fsxc, r0                            000000000000001F
+ldmia sp!, {r0, pc}^: r0                     0000000000000007
+  pc                                         0000000000004000
+  System                                     000000000000001F
+  r13_svc written back                       0000000000002108
+  System's r13                               0000000000003E00
+stmia r0, {sp, lr}^: User's sp               0000000000003E00
+  User's lr                                  0000000000001111
+ldmia r0, {sp, lr}^: User's sp               0000000000003D00
+  User's lr                                  0000000000002222
+  sp_svc kept                                0000000000002108
+movs pc, lr in System mode: unpredictable    0000000000000002
+clz, taken                                   0000000000000001
+  Undefined mode                             000000000000001B
+  lr_und, the next instruction               0000000000001004
+  the pc, vector 0x04                        0000000000000004
+svc with the high vectors: pc                00000000FFFF0008
+msr cpsr_c, #0x10: User                      0000000000000010
+msr cpsr_fc, r0 in User mode: the flags      000000000000000F
+  still User                                 0000000000000010
+bl, the first half: lr                       0000000000003004
+  pc                                         0000000000001002
+bl, the second half: pc                      0000000000003004
+  lr, Thumb                                  0000000000001005
+pop {r0, pc}: pc                             0000000000005000
+  still Thumb                                0000000000000001
+ldr r0, [r1] (Thumb, 0x2001): rotated        0000000044112233
+blx r1 (Thumb): undefined                    0000000000000001
+svc #1 (Thumb): raised                       0000000000000003
+  lr_svc                                     0000000000001002
+  A32                                        0000000000000000
+  SPSR_svc's T                               0000000000000001
+477 A32 encodings, 112 with semantics
+462 T32 encodings, 0 with semantics
+81 T16 encodings, 66 with semantics
+PASS
+[exit 0]
