@@ -1,0 +1,12 @@
+mos6502: 244 opcodes with a count, 0 differ
+mos6507: 244 opcodes with a count, 0 differ
+mos6510: 244 opcodes with a count, 0 differ
+mos8500: 244 opcodes with a count, 0 differ
+mos8502: 244 opcodes with a count, 0 differ
+rp2a03: 244 opcodes with a count, 0 differ
+rp2a07: 244 opcodes with a count, 0 differ
+w65c02s: 256 opcodes with a count, 0 differ
+r65c02: 256 opcodes with a count, 0 differ
+sy65c02: 256 opcodes with a count, 0 differ
+g65sc02: 256 opcodes with a count, 0 differ
+[exit 0]

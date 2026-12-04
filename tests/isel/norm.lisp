@@ -65,6 +65,13 @@
       (let ((w (symexec body)))
         (format t "static: writes ~S guards ~S~%" (reverse w) (reverse *static-guards*))))))
 
+;; A local variable named as a flag field (core::c here, a 6502 body's V) is
+;; not read in the place (:flag F f): the flag written and the flag read stay c
+(let ((*print-pretty* nil))
+  (format t "flag name vs variable: ~S~%"
+          (reverse (symexec '((let ((core::c 7))
+                                (setf (:flag core::flags core::c) (logand core::c (:flag core::flags core::c)))))))))
+
 ;; The prover reads the normalized places (prove.lisp) from the test ISA's
 ;; declarations: a field is its register's bits, a file's registers are one
 ;; register when their numbers are equal, vi0 reads 0

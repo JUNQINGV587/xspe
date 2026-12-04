@@ -44,13 +44,13 @@
 (defop adc "Add Memory to Accumulator with Carry" :read
     ((:imm #x69) (:zp #x65) (:zpx #x75) (:abs #x6D) (:absx #x7D) (:absy #x79)
      (:indx #x61) (:indy #x71) (:zpi #x72 :cmos))
-  (decimal-cycle ea :adc)
+  (decimal-cycle ea :adc this-mode)
   (adc-op v))
 
 (defop sbc "Subtract Memory from Accumulator with Borrow" :read
     ((:imm #xE9) (:zp #xE5) (:zpx #xF5) (:abs #xED) (:absx #xFD) (:absy #xF9)
      (:indx #xE1) (:indy #xF1) (:zpi #xF2 :cmos))
-  (decimal-cycle ea :sbc)
+  (decimal-cycle ea :sbc this-mode)
   (sbc-op v))
 
 (defop and "AND Memory with Accumulator" :read

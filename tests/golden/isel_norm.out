@@ -64,6 +64,7 @@ host ldw: (CORE::RA) (:I64) (BSWAP 32 (MEM-READ 32 (WRAP 16 CORE::RA))) traps ((
 host stw: (CORE::RA CORE::RB) (:I64 :I64) (MEM-WRITE 32 (WRAP 16 CORE::RA) (BSWAP 32 CORE::RB)) traps NIL
 static: writes (((:REG 1) . 5)) guards ((NOT (= K 3)))
 static: writes (((:REG 1) IF (= K 1) 10 20)) guards ((OR (= K 1) (= K 2)))
+flag name vs variable: (((:PLACE (:FLAG CORE::FLAGS CORE::C)) LOGAND 7 (:FLAG CORE::FLAGS CORE::C)))
 flags.c is bit 0 of flags: proved
 flags.crf[i] is bits 28 - 4i of flags: proved
 flags.c is bit 1 of flags (false): refuted

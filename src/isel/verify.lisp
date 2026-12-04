@@ -32,7 +32,8 @@
 ;;;;     instruction's address;
 ;;;;   - the GPRs 1 .. n+1, n the number of the ISA's register field names
 ;;;;     (GUEST-ASSUMPTIONS gives them 1 .. n; one more, which no field
-;;;;     names, must stay as it was), random, and register 0 unless the file
+;;;;     names, must stay as it was; the whole file for an ISA with no
+;;;;     register fields, the 6502), random, and register 0 unless the file
 ;;;;     hard-wires it; a register an access's address reads holds an address
 ;;;;     in memory (*VERIFY-BASE* plus 8 k, misaligned one sample in four;
 ;;;;     any value two samples in eight), every other sample the two lowest
@@ -201,7 +202,11 @@
      not all fields of its instructions (read through a variable)"
     (let* ((isa (insn-isa insn))
            (gpr (gpr-file isa)) (gname (core::rf-name gpr)) (gw (state-width isa gname))
-           (nregs (or registers (1+ (length (register-field-names isa)))))
+           ;; an ISA without register fields (the 6502's A, X, Y): its whole file
+           (nregs (or registers
+                      (if (register-field-names isa)
+                          (1+ (length (register-field-names isa)))
+                          (1- (core::rf-count gpr)))))
            (zero (core::rf-zero gpr))
            (control (find-control isa))
            ;; a sample's pc: a multiple of the instruction size: an explicit

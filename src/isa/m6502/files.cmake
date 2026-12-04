@@ -12,6 +12,9 @@ foreach(m ${XSPE_M6502_MODELS})
         message(FATAL_ERROR "XSPE_M6502_MODELS: no model ${m} (${xspe_m6502_models})")
     endif()
 endforeach()
+# its isel files are src/isel/m65.lisp (the host layer) and m65<host>.lisp,
+# <guest>m65.lisp (pairs): the name "m6502" would be cut by the 8-char rule
+set(XSPE_PAIR_NAME_m6502 m65)
 # xspe_m6502_files(<var> <models> <bus>): the files of a description of
 # MODELS (a list of model names) in load order, with a machine's bus
 # (bus.lisp) when BUS is true. A test of some models calls it for them.
@@ -26,7 +29,7 @@ function(xspe_m6502_files var models bus)
         list(APPEND l ${d}/bus.lisp)
     endif()
     list(APPEND l ${d}/cycle.lisp ${d}/defop.lisp ${d}/alu.lisp ${d}/insns.lisp ${d}/undoc.lisp ${d}/cmos.lisp
-        ${d}/exec.lisp ${d}/asm.lisp)
+        ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp ${d}/cost.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_m6502_files(xspe_m6502_l "${XSPE_M6502_MODELS}" "${XSPE_M6502_BUS}")

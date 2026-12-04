@@ -1,0 +1,57 @@
+mos6502 jmp-abs: 4C 78 56
+mos6502 sta-indy: 91 34
+mos6502 lda-imm: A9 12
+mos6502 bne-rel: D0 9A
+mos6502: 256 encoders, 0 differ
+mos6507 jmp-abs: 4C 78 56
+mos6507 sta-indy: 91 34
+mos6507 lda-imm: A9 12
+mos6507 bne-rel: D0 9A
+mos6507: 256 encoders, 0 differ
+mos6510 jmp-abs: 4C 78 56
+mos6510 sta-indy: 91 34
+mos6510 lda-imm: A9 12
+mos6510 bne-rel: D0 9A
+mos6510: 256 encoders, 0 differ
+mos8500 jmp-abs: 4C 78 56
+mos8500 sta-indy: 91 34
+mos8500 lda-imm: A9 12
+mos8500 bne-rel: D0 9A
+mos8500: 256 encoders, 0 differ
+mos8502 jmp-abs: 4C 78 56
+mos8502 sta-indy: 91 34
+mos8502 lda-imm: A9 12
+mos8502 bne-rel: D0 9A
+mos8502: 256 encoders, 0 differ
+rp2a03 jmp-abs: 4C 78 56
+rp2a03 sta-indy: 91 34
+rp2a03 lda-imm: A9 12
+rp2a03 bne-rel: D0 9A
+rp2a03: 256 encoders, 0 differ
+rp2a07 jmp-abs: 4C 78 56
+rp2a07 sta-indy: 91 34
+rp2a07 lda-imm: A9 12
+rp2a07 bne-rel: D0 9A
+rp2a07: 256 encoders, 0 differ
+w65c02s bbr0-zprel: 0F 34 9A
+w65c02s jmp-abs: 4C 78 56
+w65c02s sta-indy: 91 34
+w65c02s lda-imm: A9 12
+w65c02s bne-rel: D0 9A
+w65c02s: 256 encoders, 0 differ
+r65c02 bbr0-zprel: 0F 34 9A
+r65c02 jmp-abs: 4C 78 56
+r65c02 sta-indy: 91 34
+r65c02 lda-imm: A9 12
+r65c02 bne-rel: D0 9A
+r65c02: 256 encoders, 0 differ
+sy65c02 jmp-abs: 4C 78 56
+sy65c02 sta-indy: 91 34
+sy65c02 lda-imm: A9 12
+sy65c02 bne-rel: D0 9A
+sy65c02: 256 encoders, 0 differ
+g65sc02 jmp-abs: 4C 78 56
+g65sc02 sta-indy: 91 34
+g65sc02 lda-imm: A9 12
+g65sc02 bne-rel: D0 9A
+g65sc02: 256 encoders, 0 differ

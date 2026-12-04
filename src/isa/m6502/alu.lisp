@@ -120,14 +120,14 @@
 ;; operand has no address of its own: [SST65X02] reads a fixed address
 ;; there, per part and operation, which no data sheet gives; the model's
 ;; :dec-imm-adc and :dec-imm-sbc hold them (a model choice, not a fact of a
-;; manual). KIND: :adc or :sbc.
-(defmacro decimal-cycle (ea kind)
+;; manual). KIND: :adc or :sbc; MODE: the entry's (DEFOP's THIS-MODE).
+(defmacro decimal-cycle (ea kind mode)
   `(feature-case
      (:cmos (when (decimal-on)
-              (bus-rd (if (immediate-p)
-                          (model-choice ,(if (eq kind :adc) '(model-value :dec-imm-adc) '(model-value :dec-imm-sbc))
-                                        "[SST65X02]: the decimal cycle of an immediate operand")
-                          ,ea))))
+              (bus-rd ,(if (eq mode :imm)
+                           `(model-choice ,(if (eq kind :adc) '(model-value :dec-imm-adc) '(model-value :dec-imm-sbc))
+                                          "[SST65X02]: the decimal cycle of an immediate operand")
+                           ea))))
      (t nil)))
 
 ;;; ---- compares, logic, shifts -----------------------------------------------------------

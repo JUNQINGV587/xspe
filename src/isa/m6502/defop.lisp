@@ -33,6 +33,9 @@
 ;;;;   :none   BODY does every cycle after the opcode's itself (branches,
 ;;;;           jumps, the stack, BRK)
 ;;;;
+;;;; In BODY the symbol THIS-MODE is the entry's mode (a keyword), for a
+;;;; macro that differs by mode when it expands (alu.lisp DECIMAL-CYCLE).
+;;;;
 ;;;; The cycles are [64DOC]'s for the NMOS core and [W65C02S]'s for the
 ;;;; 65C02 (cycle.lisp), checked against [SST65X02]. The table of every
 ;;;; operation (M6502-OPS) is what the decoder's lengths, the assembler, the
@@ -132,8 +135,7 @@
                 ((:rmw :rmws) `(progn (fetch 1) (let ((v (reg-a))) (set-r8 +ra+ (progn ,@body)))))))
         (:imm (ecase access
                 (:read `(progn (fetch 1) (let ((v imm) (ea (wrap 16 (+ (insn-pc) 1))))
-                                           (declare (ignorable ea))
-                                           (macrolet ((immediate-p () t)) ,@body))))))
+                                           (declare (ignorable ea)) ,@body)))))
         (:zp `(progn (fetch 1) ,(with-ea '(zpa zp))))
         (:zpx `(progn (fetch 1) (zp-index-dummy) ,(with-ea '(zpa (+ zp (reg-x))))))
         (:zpy `(progn (fetch 1) (zp-index-dummy) ,(with-ea '(zpa (+ zp (reg-y))))))
@@ -146,10 +148,6 @@
         (:zpi `(progn (fetch 1) ,(with-ea '(zp-word zp))))
         ((:rel :ind :absxi :zprel)
          (error "DEFOP: the mode ~S takes the access :none" mode)))))))
-
-;; true in the body of an immediate-operand entry (bound there by a
-;; MACROLET), false elsewhere: a build-time choice
-(defmacro immediate-p () nil)
 
 ;; the cycle between a zero-page indexed address's base and its sum: a
 ;; read of the base [64DOC] "Zero page indexed addressing", on the 65C02
@@ -202,7 +200,7 @@
                      ,(m6502-encoding mode opcode (m6502-model-prop m :insn-bits))
                      (:asm ,(string-downcase (symbol-name mnemonic)) ,mode ,@(m6502-mode-operands mode))
                      (:doc ,doc)
-                     ,(m6502-operand-form mode access body))
+                     ,(m6502-operand-form mode access (subst mode 'this-mode body)))
                   forms)))))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
