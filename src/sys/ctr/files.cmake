@@ -5,4 +5,7 @@
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/params.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mem.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/mem.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/blz.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/ncch.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/cia.lisp)
