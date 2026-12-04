@@ -1,0 +1,13 @@
+j11 -> j11: 0 j11 tiles (prices: the model's times, ns)
+j11: 0 instructions with one register result or a store, 0 covered
+not covered:
+141 others: no result to cover (an effective address, control flow, other state)
+lsi11 -> j11: 0 j11 tiles (prices: the model's times, ns)
+lsi11: 0 instructions with one register result or a store, 0 covered
+not covered:
+106 others: no result to cover (an effective address, control flow, other state)
+pdp1170 -> pdp1170: 0 pdp1170 tiles (prices: the model's times, ns)
+pdp1170: 0 instructions with one register result or a store, 0 covered
+not covered:
+109 others: no result to cover (an effective address, control flow, other state)
+[exit 0]

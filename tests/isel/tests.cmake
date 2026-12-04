@@ -221,6 +221,10 @@ xspe_eval_test(isel_m68k ${XSPE_CORE} ${XSPE_M68K} ${XSPE_ISEL_CORE} ${XSPE_ISEL
 # (src/isel/sh.lisp, shsh.lisp), every covering against the guest instruction on random inputs
 xspe_eval_test(isel_sh ${XSPE_CORE} ${XSPE_SH} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SH} ${XSPE_ISEL_SHSH}
     ${CMAKE_CURRENT_LIST_DIR}/sh.lisp)
+# PDP-11 -> PDP-11: the J-11 as its own host and as the LSI-11's, the 11/70 as its own
+# (src/isel/p11.lisp, p11p11.lisp), every covering against the guest instruction on random inputs
+xspe_eval_test(isel_p11 ${XSPE_CORE} ${XSPE_PDP11} ${XSPE_ISEL_CORE} ${XSPE_ISEL_P11} ${XSPE_ISEL_P11P11}
+    ${CMAKE_CURRENT_LIST_DIR}/p11.lisp)
 # USSE programs (the PS Vita's shaders) -> SPIR-V (src/isel/ussespv*.lisp): the plans, each covering against the
 # USSE semantics on samples; the translator evaluated and lowered (the same modules); spirv-val on its modules; the
 # interpreter against the device (the RSX's runner, gpurun.c)

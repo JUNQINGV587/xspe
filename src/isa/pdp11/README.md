@@ -78,4 +78,8 @@ CSM follows [PDP11AH] Table 5-1 (the maintainer chose the handbook).
   B item 22).
 - Timing tables of the LSI-11, the 11/45 and the J-11 (cost.lisp), and
   the FP11's times.
-- The host role's isel tiles and the pdp11->pdp11 pair.
+- The host role's tiles: src/isel/p11.lisp and the pair p11p11.lisp
+  exist (pair name p11), but no instruction is a tile yet: every
+  instruction with a general operand reads it through M-OPERAND, which
+  symexec does not see into, and isel's assumptions know register and
+  flag fields, not a 6-bit operand specifier (isel_p11: 0 tiles).
