@@ -3,9 +3,9 @@
 ;;;;
 ;;;; The agreed interface (ndsctr-brief): the board (branch nds, src/sys/nds)
 ;;;; owns the SYS.NDS package, the VRAM spaces (vram.lisp), palette RAM, OAM
-;;;; and the IRQ. This fixture stands in for them so that board.lisp tests
+;;;; and the IRQ. This fixture stands in for them so that gpuboard.lisp tests
 ;;;; src/sys/nds/gpu.lisp alone: the package, the space constants with the
-;;;; board's values, and accessors that read 0 (board.lisp defines them
+;;;; board's values, and accessors that read 0 (gpuboard.lisp defines them
 ;;;; again over its arrays), each counting its calls and saying "not
 ;;;; described yet" one time.
 

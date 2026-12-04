@@ -5,12 +5,3 @@
 set(nds2d_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(nds2d_line ${XSPE_CORE} ${XSPE_NDS2D} ${nds2d_t}/line.lisp ${nds2d_t}/run.lisp)
 xspe_lower_test(nds2d_line ${XSPE_CORE} ${XSPE_NDS2D} ${nds2d_t}/line.lisp)
-# The glue the nds board drives (src/sys/nds/gpu.lisp, with boardfix.lisp
-# standing in for the board's package and accessors): engine A
-# and B's lines, the 3D picture as BG0, POWCNT1's screen swap, GXFIFO's
-# IRQ, the frame of both screens. Here and not in tests/sys/nds, which is
-# the nds branch's.
-set(nds2d_board ${XSPE_CORE} ${XSPE_NDSGX} ${XSPE_NDS2D} ${nds2d_t}/boardfix.lisp
-    ${PROJECT_SOURCE_DIR}/src/sys/nds/gpu.lisp ${nds2d_t}/board.lisp)
-xspe_eval_test(nds_gpu_board ${nds2d_board} ${nds2d_t}/runboard.lisp)
-xspe_lower_test(nds_gpu_board ${nds2d_board})

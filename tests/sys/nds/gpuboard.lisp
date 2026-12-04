@@ -1,4 +1,4 @@
-;;;; board.lisp - the display's glue (src/sys/nds/gpu.lisp) as the nds board drives it: registers, lines, the vblank.
+;;;; gpuboard.lisp - the display's glue (src/sys/nds/gpu.lisp) as the nds board drives it: registers, lines, the vblank.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The board's memories and IRQ are the test's own: NDS-VRAM-READ,
