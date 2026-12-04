@@ -5,8 +5,8 @@ specification. At build time, ctil (`tools/ctil/`, C99) lowers the description t
 descriptions, ctil and `src/isel` also make a recompiler for each guest and host pair. The binary (`build/kit`)
 holds no Lisp runtime.
 
-The machines are the PS3 (the default), the PS1, the PS2, the N64, the PS4 and the PS5 (a stub). The Switch (`nx`) is on
-Horizon (`src/sys/horizon`).
+The default machine is the PS3. The other machines are the PS1, PS2, PS4, PS5 (a stub), N64 and Vita. The Switch
+(`nx`) is on Horizon (`src/sys/horizon`).
 
 Read `README.md` for the list of documents. `docs/design.md` gives the decisions and the layout. This file holds the
 rules that sessions get wrong, and it points to the skills that hold the procedures.
