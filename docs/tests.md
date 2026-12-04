@@ -15,10 +15,11 @@ audio, disc sectors or BIOS images, and no listings, disassemblies or dumps
 of them, whether in a test's source, a golden file or a fixture. The kit
 cannot distribute them.
 
-* A test that needs a game takes its image from a cache variable
-  (`XSPE_TEST_DISC`, `XSPE_TEST_PS1_DISC`, ...), reads it at test time
-  (into the build tree when something must be extracted, as `mips_disc`
-  extracts its executable), and is skipped when the image is absent.
+* No test needs a game. A game's run is a build target, `gamerun_<name>`,
+  that takes its image from a cache variable (`XSPE_TEST_DISC`,
+  `XSPE_TEST_PS1_CUE`, ...) and is not registered when it is absent; a
+  test's own input is a program of ours, or a test program such as
+  Amberlith or the N64 test ROMs.
 * Golden files of such tests hold only what the kit computed: frame and
   state hashes, counts, timings, the names of HLE functions called. Pad
   scripts are ours and may be committed.

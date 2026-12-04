@@ -64,22 +64,6 @@ if(r3000a IN_LIST XSPE_MIPS_MODELS AND EXISTS ${XSPE_XPS1EMU_DIR}/gte.c)
     endforeach()
 endif()
 
-# Real code: the boot executable of a PS1 disc (XSPE_TEST_PS1_DISC, the
-# MODE2/2352 .bin of its data track; skipped when absent), extracted by
-# psexe.c (only the sectors it needs), decoded word by word and run from its
-# entry until its first BIOS call (disc.lisp). The golden file is
-# Vib-Ribbon (Europe)'s; another disc accepts its own (XSPE_GOLDEN_DIR).
-set(XSPE_TEST_PS1_DISC "/tank/ps1/Vib Ribbon (Europe) (En,Fr,De,Es,It)/Vib-Ribbon (Europe) (En,Fr,De,Es,It) (Track 1).bin"
-    CACHE FILEPATH "a PS1 disc's data track (MODE2/2352 .bin) for the test mips_disc")
-if(r3000a IN_LIST XSPE_MIPS_MODELS AND EXISTS "${XSPE_TEST_PS1_DISC}")
-    set(mips_exe ${CMAKE_CURRENT_BINARY_DIR}/mips/exe.lisp)
-    add_test(NAME mips_disc_exe
-        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${mips_t} -DSRCS=${mips_t}/psexe.c
-            "-DARGS=${XSPE_TEST_PS1_DISC}" -DOUT=${mips_exe} -P ${mips_t}/refcases.cmake)
-    set_tests_properties(mips_disc_exe PROPERTIES FIXTURES_SETUP mips_exe)
-    xspe_eval_test(mips_disc ${XSPE_CORE} ${XSPE_MIPS} ${mips_exe} ${mips_t}/disc.lisp)
-    set_tests_properties(mips_disc PROPERTIES FIXTURES_REQUIRED mips_exe)
-endif()
 xspe_eval_test(mips_mmi ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/mmi.lisp)
 # QFSRV for each byte count, evaluated and lowered: no value past 128 bits on the way
 xspe_eval_test(mips_qfsrv ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/qfsrv.lisp ${mips_t}/run.lisp)

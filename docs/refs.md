@@ -197,7 +197,7 @@ they belong to.
   exec.lisp); coprocessor 0, the exception entry, the interrupt quirk of
   GTE commands (cop0r3k.lisp); the GTE's registers, every command's
   formulas, its saturation, FLAG and the UNR division table (gte.lisp);
-  the PS-X EXE header (tests/isa/mips/psexe.c). The PS1 machine
+  the PS-X EXE header. The PS1 machine
   (src/sys/ps1, src/isa/psxgpu) relies on the chapters "Memory Map",
   "I/O Map", "Interrupts", "DMA Channels", "Timers", "Graphics Processing
   Unit (GPU)" (commands, rendering attributes, masking, wrapping, GPUSTAT,
@@ -1058,7 +1058,7 @@ effects, rules) and short quotes, never their text as a whole.
 - **[ECMA130]** Ecma International. *ECMA-130, Data interchange on read-only
   120 mm optical data disks (CD-ROM)*, 2nd edition, June 1996. The 2352-byte
   raw sector (sync, header, the Mode 2 subheader before 2048 bytes of user
-  data) of a PS1 disc's data track (tests/isa/mips/psexe.c).
+  data) of a PS1 disc's data track (src/sys/ps1/disc.lisp).
 - **[ELF]** *System V Application Binary Interface*, ELF generic ABI (gABI).
   Headers, program headers, TLS (src/lib/elf.lisp). *Edition not pinned.*
 - **[RFC1950]** P. Deutsch, J-L. Gailly. *ZLIB Compressed Data Format

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build a host program that writes a test's data (SRCS, a list:
-# tests/isa/mips/gtediff.c or cpudiff.c with the xps1emu sources they need,
-# or psexe.c) with the host compiler CC, xps1emu's directory XPS1EMU on the
+# tests/isa/mips/gtediff.c or cpudiff.c with the xps1emu sources they need)
+# with the host compiler CC, xps1emu's directory XPS1EMU on the
 # include path and its GTE's exact paths (PSX_GTE_EXACT), and write what it
 # prints for ARGS (a list) to OUT: the cases of mips_gtediff and
-# mips_cpudiff, the disc's executable of mips_disc. CFLAGS (a list,
+# mips_cpudiff. CFLAGS (a list,
 # optional) adds flags: rspdiff.c's C23 and [AETHER64]'s include paths.
 get_filename_component(dir ${OUT} DIRECTORY)
 file(MAKE_DIRECTORY ${dir})

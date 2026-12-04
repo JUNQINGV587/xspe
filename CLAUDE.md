@@ -28,8 +28,8 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
   hooks on each edit, prompt and report, and in the ctest `claude_ste100`.
 - **Nothing of a game or of a firmware goes into git or to a place outside this machine.** Disc images, executables,
   keys, shader or microcode programs, textures, frames, and listings or dumps of them stay local
-  (`docs/tests.md`, "Game content"). A test that needs a game reads it from a cache variable
-  (`XSPE_TEST_DISC`, `XSPE_TEST_PS1_DISC`) and skips when it is not there. A golden file holds only what the kit
+  (`docs/tests.md`, "Game content"). No test needs a game: a game's run is a build target
+  `gamerun_<name>` that reads it from a cache variable (`XSPE_TEST_DISC`, `XSPE_TEST_PS1_CUE`). A golden file holds only what the kit
   computed: hashes, counts, the names of HLE functions. A test program is ours, assembled from the description.
   `.claude/hooks/guard.py` blocks the obvious ways.
 - **Declare the meaning. Do not write a translation by hand.** A special case for one pair or one game, or a

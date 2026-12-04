@@ -84,8 +84,8 @@ generator, and run its regen target.
 
 | Test | It needs | Without it |
 | --- | --- | --- |
-| `kit_disc`, `rec_disc` | `-DXSPE_TEST_DISC=<image>` | skip |
-| `ps1_disc`, `ps1_game`, `mips_disc` | `-DXSPE_TEST_PS1_DISC=<image>` in a PS1 build | skip |
+| `gamerun_kit_disc`, `gamerun_rec_disc` (build targets, not tests) | `-DXSPE_TEST_DISC=<image>` | not registered |
+| `gamerun_ps1_disc`, `gamerun_ps1_game` (build targets, not tests) | `-DXSPE_TEST_PS1_CUE=<cue>` in a PS1 build | not registered |
 | `auto_*` | `-DXSPE_AUTOTESTS=<a ps3autotests checkout>` | skip. The known failures are in `tests/sys/ps3/auto/tests.cmake` |
 | `a64_qemu` | `qemu-aarch64`, `llvm-mc`, `ld.lld`, `llvm-objcopy` | skip without qemu. Not added without the LLVM tools |
 | `horizon_load`, `kit_nx_*` | `llvm-mc`, `ld.lld` (and `XSPE_MACHINE=nx` for `kit_nx_*`) | not added |

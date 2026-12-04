@@ -128,8 +128,7 @@ decoded back), `mips_sem1` (sample values, both models), `mips_delay` and
 [PSXSPX]'s formulas and tables), `mips_gtediff` and `mips_cpudiff` (with
 their `lower_` twins: random GTE commands and random programs against
 xps1emu's gte.c and cpu.c built on the host from `XSPE_XPS1EMU_DIR`; the
-differences found are psxe's, listed in `cpudiff.c`), `mips_disc` (a PS1
-disc's boot executable decoded and run, `XSPE_TEST_PS1_DISC`).
+differences found are psxe's, listed in `cpudiff.c`).
 
 Not described yet: the debug breakpoints (BPC/BDA/DCIC are stored, never
 raised), bus errors (the machine's memory map raises them), cache
@@ -137,8 +136,7 @@ isolation (SR.Isc, the machine's stores), timing (the GTE's and the
 multiplier's cycles, the GTE's store delay, SR.CU2's 2-cycle delay), and
 unused instruction fields: the decoder takes binutils' encodings, which
 require them zero, while the R3000A ignores them ([PSXSPX] "Illegal
-Opcodes"; compiled code has them zero, the Vib-Ribbon executable has none
-set).
+Opcodes"; compiled code has them zero).
 
 ## The R5900 (the PS2's EE core)
 
