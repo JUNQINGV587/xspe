@@ -22,6 +22,7 @@
 (defun frame-reset (cpu)
   (declare (type jvm cpu))
   (dotimes (i 64) (setf (aref (jvm-slots cpu) i) 0))
+  (dotimes (i 256) (mem-write 8 (+ +code+ i) 0))
   (setf (jvm-lp cpu) 0 (jvm-fl cpu) 8 (jvm-sp cpu) (+ 8 +link-slots+) (jvm-depth cpu) 0
         (jvm-pc cpu) +code+ (jvm-npc cpu) +code+ (jvm-cb cpu) +code+ (jvm-cp cpu) 0 (jvm-mth cpu) 0
         (jvm-heap cpu) #x100000 (jvm-hend cpu) #x200000

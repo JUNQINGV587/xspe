@@ -14,6 +14,7 @@ that a matcher can turn the stack code into register code. Nobody translates the
 | `state.lisp` | The state of one thread: the slots of the frames, `lp`, `sp`, `fl`, `pc`, the constant pool and the method. It also gives the object model in guest memory (objects, class, method and field records, the run-time constant pool) and the exception codes. |
 | `defjvm.lisp` | `defjvm`: a body over the stack effect of its row. The operands are read at fixed offsets from `sp`, and the result is written at a fixed offset. |
 | `stack.lisp` | The constants, the loads and stores of locals, the stack instructions and `iinc`. |
+| `arith.lisp` | The arithmetic, logic, shifts, conversions and comparisons of int, long, float and double. Java's `%` of floats is not the IEEE remainder: it is a rule around `frem`. |
 | `exec.lisp` | For each model: the executor, the decoder, the step and the run loop. Also the length of an instruction. |
 | `asm.lisp` | An assembler with Lisp forms (Jasmin-like), for the tests. |
 
