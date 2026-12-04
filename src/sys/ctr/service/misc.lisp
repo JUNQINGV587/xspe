@@ -1,8 +1,8 @@
-;;;; misc.lisp - cfg, ptm, ndm, ac, ir:rst, and csnd:SND as a named gap.
+;;;; misc.lisp - cfg, ptm, ndm, ac, ir:rst.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; After ScarletNX's src/3ds/services/cfg.c, system.c, ac.c, irrst.c
-;;;; and csnd.c ([SCARLETNX], which follow Azahar's) (unverified):
+;;;; After ScarletNX's src/3ds/services/cfg.c, system.c, ac.c and
+;;;; irrst.c ([SCARLETNX], which follow Azahar's) (unverified):
 ;;;;
 ;;;;   cfg:u (cfg:s, cfg:i)  the configuration blocks a game reads: English, the
 ;;;;                         United States, stereo, the 3DS XL; another block is
@@ -12,14 +12,12 @@
 ;;;;   ac:u                  no Wi-Fi
 ;;;;   ir:rst                the Circle Pad Pro's block and event: nothing is
 ;;;;                         plugged in, the block stays zeros
-;;;;   csnd:SND              a named gap: its block and mutex are given, nothing plays
 
 (in-package :sys.ctr.hle)
 
 (defctr-interface "xspe::ctr::cfg" :services ("cfg:u" "cfg:s" "cfg:i") :commands ())
 (defctr-interface "xspe::ctr::ndm" :services ("ndm:u") :commands ())
 (defctr-interface "xspe::ctr::ac" :services ("ac:u" "ac:i") :commands ())
-(defctr-interface "xspe::ctr::csnd" :services ("csnd:SND") :commands ())
 (ctr-alias "ptm:u" "snx::ctr::ptm")
 (ctr-alias "ptm:s" "snx::ctr::ptm")
 
@@ -140,38 +138,6 @@
 (defctr-service "snx::ctr::irrst" initialize +ok+)
 (defctr-service "snx::ctr::irrst" shutdown +ok+)
 
-;;; ---- csnd:SND: a named gap ------------------------------------------------------------------------
-
-(declaim (type u32 *csnd-mutex* *csnd-block*))
-(defparameter *csnd-mutex* 0)
-(defparameter *csnd-block* 0)
-
-(defun sound-gap ()
-  (when (first-time-p #x10000030)
-    (say 0 "ctr: csnd:SND is not described yet (a named gap): nothing it plays is heard")))
-
-;; Initialize(the block's size, offsets) -> the mutex and the block, copied
-(defctr-command "xspe::ctr::csnd" #x1 (1 3)
-  (sound-gap)
-  (let ((size (in 1)))
-    (when (= *csnd-mutex* 0)
-      (setq *csnd-mutex* (obj-new +o-mutex+) *csnd-block* (block-sys (max size #x1000)))
-      (unless (= *csnd-mutex* 0) (obj-ref *csnd-mutex*))
-      (unless (= *csnd-block* 0) (obj-ref *csnd-block*))))
-  (out 2 #x4000000) (out 3 (copy-handle *csnd-mutex*)) (out 4 (copy-handle *csnd-block*))
-  +ok+)
-;; Shutdown, ExecuteCommands, ReleaseSoundChannels, ReleaseCapUnit, the caches
-(defctr-command "xspe::ctr::csnd" #x2 (1 0) +ok+)
-(defctr-command "xspe::ctr::csnd" #x3 (1 0) +ok+)
-(defctr-command "xspe::ctr::csnd" #x6 (1 0) +ok+)
-(defctr-command "xspe::ctr::csnd" #x8 (1 0) +ok+)
-(defctr-command "xspe::ctr::csnd" #x9 (1 0) +ok+)
-(defctr-command "xspe::ctr::csnd" #xA (1 0) +ok+)
-(defctr-command "xspe::ctr::csnd" #xB (1 0) +ok+)
-;; AcquireSoundChannels -> the channels 8 to 31, AcquireCapUnit -> 0
-(defctr-command "xspe::ctr::csnd" #x5 (2 0) (out 2 #xFFFFFF00) +ok+)
-(defctr-command "xspe::ctr::csnd" #x7 (2 0) (out 2 0) +ok+)
-
 (defun misc-reset ()
-  (setq *irrst-block* 0 *irrst-event* 0 *csnd-mutex* 0 *csnd-block* 0)
+  (setq *irrst-block* 0 *irrst-event* 0)
   nil)
