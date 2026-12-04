@@ -3898,7 +3898,11 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		y = lw(c, car(CDR(a)), 1);
 		need_int(x, form);
 		need_int(y, form);
-		if (is_wide(x) || is_wide(y)) {
+		/* a signed quotient of 64-bit operands needs 65 bits (-2^63 / -1 is
+		 * 2^63): it is computed in the wide class, as a wider operand's is */
+		if (is_wide(x) || is_wide(y) ||
+		    ((x.t->sgn || y.t->sgn) && n[0] != 'M' && n[0] != 'R' &&
+		     x.t->bits + (!x.t->sgn) >= 64)) {
 			int sgn = x.t->sgn || y.t->sgn;
 			int kind = n[0] == 'F' ? 0 : n[0] == 'T' ? 1 : n[0] == 'C' ? 2 : n[0] == 'M' ? 3 : 4;
 			int bits = (x.t->bits > y.t->bits ? x.t->bits : y.t->bits) + (sgn ? 1 : 0);
