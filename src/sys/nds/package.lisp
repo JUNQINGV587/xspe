@@ -25,4 +25,4 @@
     ;; the card (card.lisp), the boot (boot.lisp), the run (cpu.lisp)
     #:nds-load-card #:nds-card-say #:nds-boot #:nds-run-frame #:nds-say-summary
     #:nds-keys-update #:nds-frame-hash #:*cpu* #:say-trail #:nds-power-on #:*frame-done*
-    #:*opt-saves* #:*nds-deterministic* #:+main-base+ #:+main-size+))
+    #:*opt-saves* #:*opt-watch* #:*nds-deterministic* #:+main-base+ #:+main-size+))

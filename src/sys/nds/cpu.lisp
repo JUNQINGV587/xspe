@@ -170,3 +170,11 @@
        (udec *arm7-unanswered*) "; card commands " (udec *card-commands*) "; DMA units " (udec *dma-units*)
        "; unknown registers " (udec *io-unknown*))
   nil)
+
+(defun watch-say (width a v)
+  "--watch: a write of the ARM9 to the word watched, with its pc and lr"
+  (declare (type u8 width) (type u32 a v))
+  (say 0 "watch: " (udec width) " bits " (hex v 8) " at " (hex a 8) ", frame " (udec *frames*) ", pc "
+       (hex (arm-pc *cpu*) 8) ", lr " (hex (aref (arm-r *cpu*) 14) 8) ", r4 " (hex (aref (arm-r *cpu*) 4) 8)
+       ", r5 " (hex (aref (arm-r *cpu*) 5) 8))
+  nil)

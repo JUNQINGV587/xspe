@@ -20,6 +20,7 @@
 
 (define-machine-options "IMAGE: a DS card image (.nds)"
   (:path "--bios7" *opt-bios7* "FILE" "the DS's ARM7 BIOS (16 KiB): decrypts a card image's encrypted secure area")
+  (:number "--watch" *opt-watch* "ADDR" "say each write of the ARM9 to the word at ADDR: its width, value, frame and pc")
   (:flag "--saves" *opt-saves* "the card's save memory in a file: FS-ROOT/nds/<game code>.sav")
   (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (its pixels, both screens)")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the ARM9's registers and of main memory"))

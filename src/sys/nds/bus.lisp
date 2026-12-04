@@ -81,9 +81,15 @@
           ((= (ash a -24) 4) (io-read width a))
           (t (let ((g (mem-addr a))) (plain-read width g))))))
 
+;; --watch: a write to the word watched (cpu.lisp says it, with the pc)
+(declaim (notinline watch-say))
+(defun watch-say (width a v) (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
+
 (defun bus-write (width a v)
   "WIDTH bits of V at A as the ARM9 writes them"
   (declare (type u8 width) (type u32 a v))
+  (when (and (/= *opt-watch* 0) (= (logand a #xFFFFFFFC) (logand *opt-watch* #xFFFFFFFC)))
+    (watch-say width a v))
   (let ((t0 (tcm-addr a)))
     (cond ((/= t0 0) (mem-wr width t0 v))
           ((= (ash a -24) 4) (io-write width a v))

@@ -114,6 +114,8 @@
 ;; from the guest's time)
 (declaim (type u64 *opt-saves*) (type u8 *nds-deterministic*))
 (defparameter *opt-saves* 0)
+(declaim (type u64 *opt-watch*))
+(defparameter *opt-watch* 0)            ; --watch: the ARM9's writes to the word at this address said; 0 none
 (defparameter *nds-deterministic* 0)
 
 (declaim (notinline bios-call bios-reset arm7-send arm7-sync arm7-line arm7-tick arm7-alarm arm7-reset
