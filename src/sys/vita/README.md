@@ -123,12 +123,13 @@ not known yet.
     sample satisfies (0/0): blx-r-t1 in an IT block but not its last
     instruction, and it-t1 in an IT block, where the Arm ARM makes them
     UNPREDICTABLE.
-  - A recompiled run of a game (`gamerun_vita_game_gxm`) is not the interpreter's
-    run: 0 draws and 1 frame shown, where the interpreter makes 547 draws
-    and shows 122 frames. The hash of the state (`--state-hash`) is the
-    check of a fix: the two builds must give the same hash. These numbers
-    are from before the fix of mov-r-a1's plans (ASR and ROR were RRX);
-    the run was not made again.
+  - A recompiled run of a game (`gamerun_vita_game_gxm`, a build with
+    `-DXSPE_MACHINE_INTERP=OFF`) now passes: 634 draws, 6 modules, 139
+    frames shown in 9054 M instructions (LittleBigPlanet, PCSA00017 1.22,
+    GT 1030). Before the fix of mov-r-a1's plans (ASR and ROR were
+    covered as RRX) it made 0 draws and showed 1 frame. Not yet checked:
+    that the recompiled run's state is the interpreter's at the same
+    instruction (`--state-hash` of the two builds).
 - An MP4 demuxer (ScarletNX's is FFmpeg's, `src/vita/hle/mp4.c`): with it,
   the movies play through the media layer's H.264 and AAC decoders, and
   `hle/movie.lisp` gives their streams and units instead of an empty movie.
