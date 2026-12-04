@@ -21,13 +21,23 @@
 ;;;; LDx_L sets the lock flag and records the lock range of the address
 ;;;; (the model's :lock-range). STx_C stores and writes 1 to Ra when the
 ;;;; flag is set and the address is in the recorded range, else stores
-;;;; nothing and writes 0; it clears the flag either way [AAH] 4.2.? and
-;;;; 5.5 *(unverified)*. A STx_C to another range than the LDx_L's is
-;;;; UNPREDICTABLE in the handbook: it fails here (model-choice). Another
-;;;; processor's or a device's write to the range clears the flag: that is
-;;;; the machine's (alpha-lock is a slot of the state). A store of this
-;;;; processor to the range between them is UNPREDICTABLE in the handbook
-;;;; *(unverified)*: it does not clear the flag here.
+;;;; nothing and writes 0; it clears the flag either way [AAH] 4.2.5 and
+;;;; 5.5 *(unverified)*. Another processor's or a device's write to the
+;;;; range clears the flag: that is the machine's (alpha-lock is a slot of
+;;;; the state).
+;;;;
+;;;; Two cases between LDx_L and STx_C (decision I; [AAH] 4.2.5
+;;;; *(unverified: from memory, the handbook not at hand)*):
+;;;;
+;;;;   - a store of this processor to the locked range: the handbook, as
+;;;;     remembered, does not call it UNPREDICTABLE; it says that another
+;;;;     memory access of the processor between the two "may always fail on
+;;;;     some implementations", so the STx_C may fail. The description
+;;;;     takes that outcome: such a store (st, state.lisp) clears the lock
+;;;;     flag, and the STx_C fails. The maintainer chose (b) on this reading.
+;;;;   - a STx_C to another range than the LDx_L's with the flag set: its
+;;;;     outcome is UNPREDICTABLE in the handbook *(unverified)*: refused
+;;;;     (+refused-unpredictable+), never a guessed success or failure.
 
 (in-package :isa.alpha)
 
@@ -165,7 +175,7 @@
 (defalpha ldq_u (:doc "Load Unaligned Quadword") (set-reg r ra (mem 64 (logandc2 (mem-va) 7))))
 (defalpha stl (:doc "Store Longword") (st 32 (mem-va) (reg r ra)))
 (defalpha stq (:doc "Store Quadword") (st 64 (mem-va) (reg r ra)))
-(defalpha stq_u (:doc "Store Unaligned Quadword") (set-mem 64 (logandc2 (mem-va) 7) (reg r ra)))
+(defalpha stq_u (:doc "Store Unaligned Quadword") (st 64 (logandc2 (mem-va) 7) (reg r ra)))
 
 ;; BWX
 (defalpha ldbu (:doc "Load Zero-Extended Byte") (set-reg r ra (ld 8 (mem-va))))
@@ -186,7 +196,9 @@
   `(defalpha ,name (:doc ,doc)
      (let ((va (mem-va)))
        (aligned-check ,n va :store)
-       (if (and (= (reg lock) 1) (= (logandc2 va (- (model-value :lock-range) 1)) (reg lock-addr)))
+       (when (and (= (reg lock) 1) (/= (logandc2 va (- (model-value :lock-range) 1)) (reg lock-addr)))
+         (refuse +refused-unpredictable+))
+       (if (= (reg lock) 1)
            (progn (set-mem ,n va (wrap ,n (reg r ra)))
                   (set-reg r ra 1))
            (set-reg r ra 0))

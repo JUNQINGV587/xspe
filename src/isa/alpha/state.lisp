@@ -104,6 +104,7 @@
 (defconstant +refused-undescribed+ 1)     ; an encoding of the table without semantics (exec.lisp)
 (defconstant +refused-pal-mode+ 2)        ; CALL_PAL in an LLE build: PAL mode (pal.lisp)
 (defconstant +refused-no-pal+ 3)          ; CALL_PAL with no PAL hook of a machine (pal.lisp)
+(defconstant +refused-unpredictable+ 4)   ; an outcome the handbook leaves UNPREDICTABLE (int.lisp: STx_C)
 
 ;;; the exception summary of an arithmetic trap (header)
 (defconstant +sum-swc+ 1)
@@ -188,8 +189,12 @@
        (aligned-check ,n ,g :load)
        (mem ,n ,g))))
 
+;; a store of this processor to the locked range clears the lock flag
+;; (int.lisp, decision I)
 (defmacro st (n va v)
   (let ((g (gensym "VA")))
     `(let ((,g (wrap 64 ,va)))
        (aligned-check ,n ,g :store)
+       (when (and (= (reg lock) 1) (= (logandc2 ,g (- (model-value :lock-range) 1)) (reg lock-addr)))
+         (set-reg lock 0))
        (set-mem ,n ,g (wrap ,n ,v)))))
