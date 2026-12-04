@@ -910,6 +910,29 @@ taken from them is marked *(unverified)* in the files, except where
   the later 21264A/B documents) latencies, the cycle counter's format.
   *(unverified: not at hand.)*
 
+### DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)
+
+- **[BINUTILS]** (above) also gives `include/opcode/vax.h`, the VAX
+  opcode table `votstrs[]` (GPL-3.0-or-later): every opcode in
+  src/isa/vax/gen/opcodes.lisp (tools/vaxgen, which includes the table as
+  it is), its mnemonics and its operand string (the access type and data
+  type of each operand). The decoding authority of the description, with
+  vaxgen's errata (one line the manual contradicts: CVTGF's destination).
+- **[VAXARM]** Digital Equipment Corporation. *VAX Architecture Reference
+  Manual*, second edition, edited by Richard A. Brunner, Digital Press,
+  1991, ISBN 1-55558-033-2 (the first edition, 1987, edited by Timothy E.
+  Leonard). The data types and the F, D, G and H floating formats, the
+  operand specifiers and their UNPREDICTABLE cases, every instruction's
+  operation and condition codes, the PSL, exceptions and interrupts and
+  the SCB, memory management (P0, P1 and S0 page tables, 512-byte pages),
+  the processor registers, and the subsets (the MicroVAX subset and its
+  emulated instructions). *(unverified: read from memory, not from a copy
+  at hand; the editor of the second edition, the chapters and every fact
+  so marked in the files are from memory.)*
+- **[VAXHB]** Digital Equipment Corporation. *VAX Architecture Handbook*,
+  1981 (the VAX-11/780 era's description of the same architecture: the
+  instruction set without the subsets). *(unverified, as above.)*
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
