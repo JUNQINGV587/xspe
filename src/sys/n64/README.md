@@ -104,8 +104,10 @@ address; the registers are the machine's (Lisp variables).
   description refuses, stays: the machine stops, `mips-why` names the
   gap, src/isa/mips/README.md), and `(vr4300-vtop cpu va)`: the
   physical address of a virtual one without side effects, #x100000000
-  when it has none (for HLE). `mips-pc` holds the 32-bit virtual address
-  (#xA4000040 for `mips-reset`).
+  when it has none (for HLE). `mips-pc` holds the low 32 bits of the
+  virtual address (#xA4000040 for `mips-reset`); in an LLE build the pc
+  is 64 bits, its upper word in `mips-pcx` XORed with the sign extension
+  (0 for a 32-bit address; src/isa/mips/README.md, "The VR4300").
 - COP1 (`fpu4k.lisp`): MIPS III's FPU, single, double, word and long, FR=0
   and FR=1, FCR31, the VR4300's unimplemented-operation rules.
 - The run: `vr4300-step`, `vr4300-run` (exec.lisp's `define-mips-cpu`).

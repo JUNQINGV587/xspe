@@ -61,6 +61,13 @@
 ;;;; or jmp, so the slot of a branch not taken is a delay slot, and a likely
 ;;;; branch makes one only when taken. In the other models bd is set by a
 ;;;; taken branch only.
+;;;;
+;;;; A model with :pc64 (the VR4300, in an LLE build) keeps the upper words
+;;;; of its 64-bit pc, npc and nnpc (state.lisp VR-PC64) in step with the
+;;;; slots: after STEP-BEGIN nnpcx is that of npc + 4, a branch sets its
+;;;; target's (JUMP-TARGET), a likely branch not taken (its leaf returns 2,
+;;;; jmp 0) moves npcx as NULLIFY moved npc, and STEP-END's moves are made
+;;;; on the x words too.
 
 (in-package :isa.mips)
 
@@ -138,10 +145,13 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun mips-slot-leaf (i)
     "the leaf of M-EXECUTE-W for instruction I in a :slot-bd model: run it,
-     -> 1 if it is a branch or jump that cannot nullify its slot, else 0"
+     -> 1 if it is a branch or jump that cannot nullify its slot, 2 if it
+     can (a likely branch), else 0"
     (let ((body (mips-expand-own (insn-body i) (insn-isa i))))
       `(progn (,(insn-fn i) cpu insn)
-              ,(if (and (mips-body-has body 'branch-to) (not (mips-body-has body 'nullify))) 1 0)))))
+              ,(cond ((not (mips-body-has body 'branch-to)) 0)
+                     ((mips-body-has body 'nullify) 2)
+                     (t 1))))))
 
 (defmacro define-mips-cpu (m)
   (let ((isa (mips-model-isa m))
@@ -150,6 +160,7 @@
         (illegal (mips-sym m "ILLEGAL")) (step (mips-sym m "STEP")) (run (mips-sym m "RUN"))
         (delay (model-has-all m '(:load-delay)))
         (slot (model-has-all m '(:slot-bd)))
+        (pc64 (model-has-all m '(:pc64)))
         (fetch (car (mips-hook m "FETCH"))))
     `(progn
        (defun ,illegal (cpu insn)
@@ -172,9 +183,21 @@
                     `(,@(when delay
                           '((setf (mips-lfr cpu) r (mips-lfv cpu) (mips-ldv cpu) (mips-ldr cpu) 0)))
                       (step-begin)
+                      ,@(when pc64
+                          ;; LLE: the 64-bit pc's x words (state.lisp VR-PC64): nnpc's
+                          ;; follows npc's, a branch sets its target's (JUMP-TARGET)
+                          '((build-case (:hle nil)
+                                        (t (setf (mips-nnpcx cpu) (vr-seq-x (mips-npc cpu) (mips-npcx cpu)))))))
                       ,(if (or delay slot)
                            `(setq w (,execute-w cpu insn))
                            `(,execute cpu insn))
+                      ,@(when pc64
+                          ;; LLE: a likely branch not taken skipped its slot (NULLIFY):
+                          ;; npc took nnpc's place, and nnpc is 4 past it
+                          '((build-case (:hle nil)
+                                        (t (when (and (= w 2) (= (mips-jmp cpu) 0))
+                                             (setf (mips-npcx cpu) (mips-nnpcx cpu)
+                                                   (mips-nnpcx cpu) (vr-seq-x (mips-npc cpu) (mips-npcx cpu))))))))
                       ,@(when delay
                           ;; the load in flight lands unless the instruction wrote its register
                           '((when (and (/= r 0) (or (/= (mips-exc cpu) 0) (/= (wrap 5 w) r)))
@@ -183,8 +206,12 @@
                       ,@(mips-hook m "STEP-POST")
                       (when (= (mips-exc cpu) 0)
                         (step-end)
+                        ,@(when pc64
+                            '((build-case (:hle nil)
+                                          (t (setf (mips-pcx cpu) (mips-npcx cpu)
+                                                   (mips-npcx cpu) (mips-nnpcx cpu))))))
                         ,(cond (delay '(setf (mips-bd cpu) (bit-at w 5) (mips-bt cpu) (mips-jmp cpu)))
-                               (slot '(setf (mips-bd cpu) (logior w (mips-jmp cpu))))
+                               (slot '(setf (mips-bd cpu) (logior (logand w 1) (mips-jmp cpu))))
                                (t '(setf (mips-bd cpu) (mips-jmp cpu))))))))
               (if fetch
                   `(let ((insn ,fetch)
@@ -214,10 +241,16 @@
 (define-mips-cpus)
 
 (defun mips-reset (cpu pc)
-  "start CPU at PC: npc and nnpc follow it, nothing pending"
+  "start CPU at PC: npc and nnpc follow it, nothing pending (a VR4300's
+   64-bit pc: PC sign-extended, npc and nnpc 4 and 8 past it)"
   (declare (type mips cpu) (type (unsigned-byte 32) pc))
   (setf (mips-pc cpu) pc
         (mips-npc cpu) (wrap 32 (+ pc 4))
         (mips-nnpc cpu) (wrap 32 (+ pc 8))
         (mips-bd cpu) 0 (mips-jmp cpu) 0 (mips-ldr cpu) 0 (mips-exc cpu) 0
-        (mips-lfr cpu) 0 (mips-bt cpu) 0))
+        (mips-lfr cpu) 0 (mips-bt cpu) 0
+        (mips-pcx cpu) 0
+        ;; LLE: a VR4300's 64-bit npc and nnpc follow the sign-extended PC
+        ;; (state.lisp VR-PC64; from 7FFF_FFFCh they are not sign-extended)
+        (mips-npcx cpu) (build-case (:hle 0) (t (vr-x (wrap 64 (+ (sext 32 pc) 4)))))
+        (mips-nnpcx cpu) (build-case (:hle 0) (t (vr-x (wrap 64 (+ (sext 32 pc) 8)))))))

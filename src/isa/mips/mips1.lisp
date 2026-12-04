@@ -385,23 +385,23 @@
 ;; value before linking")
 (defmips bltzal (:asm "bltzal" rs (b-rel offset)) (:doc "Branch on Less Than Zero and Link")
   (let ((c (< (sgpr rs) 0)))
-    (set-reg gpr 31 (reg32 (link-address)))
+    (set-reg gpr 31 (link-value))
     (when c (branch-to (branch-target offset)))))
 
 (defmips bgezal (:asm "bgezal" rs (b-rel offset)) (:doc "Branch on Greater Than or Equal to Zero and Link")
   (let ((c (>= (sgpr rs) 0)))
-    (set-reg gpr 31 (reg32 (link-address)))
+    (set-reg gpr 31 (link-value))
     (when c (branch-to (branch-target offset)))))
 
 ;; J: "PC <- PC(GPRLEN-1)..28 || instr_index || 0^2", PC the delay slot's
 ;; (PC-REL: the next instruction's address with :rel-npc)
 (defmips j (:asm "j" (j-abs target)) (:doc "Jump")
-  (branch-to (logior (logand (pc-rel 0) #xF0000000) (ash target 2))))
+  (branch-to (j-target target)))
 
 ;; JAL: as J, and "GPR[31] <- PC + 8"
 (defmips jal (:asm "jal" (j-abs target)) (:doc "Jump and Link")
-  (set-reg gpr 31 (reg32 (link-address)))
-  (branch-to (logior (logand (pc-rel 0) #xF0000000) (ash target 2))))
+  (set-reg gpr 31 (link-value))
+  (branch-to (j-target target)))
 
 ;; JR: "temp <- GPR[rs]; PC <- temp" (an address with its low two bits set
 ;; raises an address error at the fetch, exec.lisp)
@@ -412,7 +412,7 @@
 ;; before rd is written
 (defmips jalr (:asm "jalr" rd rs) (:doc "Jump and Link Register")
   (let ((target (jump-target (reg gpr rs))))
-    (set-reg gpr rd (reg32 (link-address)))
+    (set-reg gpr rd (link-value))
     (branch-to target)))
 
 ;;; ---- exceptions ([MIPSIV] SYSCALL BREAK) --------------------------------------------

@@ -23,11 +23,12 @@
 ;;;;                skips its slot and makes none ([AETHER64]
 ;;;;                src/cpu/cpu_internal.h, cpu_branch, cpu_branch_likely;
 ;;;;                exec.lisp)
-;;;;   :pc64        the pc is 64 bits, held in the 32-bit pc slots: a jump,
-;;;;                a branch or an ERET to an address that is not a
+;;;;   :pc64        the pc is 64 bits: the 32-bit pc slots with the x words
+;;;;                pcx, npcx, nnpcx (state.lisp VR-PC64, JUMP-TARGET;
+;;;;                exec.lisp). An HLE build's is 32 bits: a jump, a
+;;;;                branch or an ERET to an address that is not a
 ;;;;                sign-extended 32-bit one, and a fall-through from
-;;;;                7FFF_FFFCh, are refused (state.lisp JUMP-TARGET,
-;;;;                vrdefs.lisp VR4300-PC-TARGET, mmu4k.lisp)
+;;;;                7FFF_FFFCh, are refused (vrdefs.lisp VR4300-PC-TARGET)
 ;;;; Its coprocessor 0 is cop0r4k.lisp, its integer instructions that differ
 ;;;; from MIPS I/III's mips4k.lisp. It has no load delay slot (loads
 ;;;; interlock) and no coprocessor 2 (the moves reach one latch).

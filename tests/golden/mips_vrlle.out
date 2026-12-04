@@ -53,5 +53,28 @@ xkseg: through the TLB (a miss)                  2
 xkuseg beyond 2^40: none                         1
 xksseg refill with KX: the XTLB vector           80000080
   XContext R 1                                   1
+jr to xkphys: the code ran                       1
+  pc's slot                                      5004
+  pc's x word                                    90000000
+jal in xkphys: the link, 64 bits                 900000000000500C
+  the target keeps the upper bits                90000000
+  the target's slot                              5010
+beq in xkphys, beql not taken: the pc            5024
+  the beq's target                               0
+  the pc's x word                                90000000
+syscall in xkphys: ExcCode 8                     8
+  EPC, 64 bits                                   9000000000005024
+  the vector: x word 0                           0
+eret to a 64-bit EPC: the code ran               3
+  the pc                                         502C
+  the pc's x word                                90000000
+jr to 1_00000000h without KX: AdEL               4
+  BadVAddr                                       100000000
+  EPC                                            100000000
+7FFF_FFFCh: ran                                  80000000
+  the next pc's x word                           FFFFFFFF
+0000_0000_8000_0000h: AdEL                       4
+  BadVAddr                                       80000000
+  EPC                                            80000000
 vr4300 lle: 0 wrong
 [exit 0]

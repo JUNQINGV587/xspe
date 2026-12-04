@@ -230,12 +230,12 @@
 ;; the condition reads rs before the link writes r31
 (defmips bltzall (:asm "bltzall" rs (b-rel offset)) (:doc "Branch on Less Than Zero and Link Likely")
   (let ((c (< (sgpr rs) 0)))
-    (set-reg gpr 31 (reg32 (link-address)))
+    (set-reg gpr 31 (link-value))
     (if c (branch-to (branch-target offset)) (nullify))))
 
 (defmips bgezall (:asm "bgezall" rs (b-rel offset)) (:doc "Branch on Greater Than or Equal to Zero and Link Likely")
   (let ((c (>= (sgpr rs) 0)))
-    (set-reg gpr 31 (reg32 (link-address)))
+    (set-reg gpr 31 (link-value))
     (if c (branch-to (branch-target offset)) (nullify))))
 
 ;;; ---- traps ([MIPSIV] TEQ TGE TGEU TLT TLTU TNE and the immediate forms, MIPS II) ---

@@ -28,9 +28,10 @@
 ;;;;
 ;;;; LLE only (';; LLE:'):
 ;;;;   - 64-bit addressing: with KX, SX or UX the segments xkuseg, xksseg,
-;;;;     xkphys and xkseg. The pc stays 32 bits (exec.lisp): a pc that is
-;;;;     not a sign-extended 32-bit address is refused (vrdefs.lisp, gap
-;;;;     +vr-gap-pc64+), so no instruction is fetched from a 64-bit segment.
+;;;;     xkphys and xkseg, for loads, stores and fetches: the pc is 64 bits
+;;;;     (state.lisp VR-PC64). An HLE build's pc is 32 bits: a pc that is
+;;;;     not a sign-extended 32-bit address is refused there (vrdefs.lisp,
+;;;;     gap +vr-gap-pc64+).
 ;;;;     An HLE build describes 32-bit kernel mode (an address that is
 ;;;;     not sign-extended an address error, as games can make one), and
 ;;;;     xkphys with KX, which it maps without the checks (libdragon
@@ -194,11 +195,12 @@
   "the instruction word at pc: translated (its exceptions raised, then 0),
    read through the instruction cache in an LLE build"
   (declare (type mips cpu))
-  ;; the instruction at 7FFF_FFFCh falls through to 0000_0000_8000_0000h
-  ;; unless a branch took it elsewhere: not a 32-bit pc
-  (when (and (= (mips-pc cpu) #x7FFFFFFC) (= (mips-jmp cpu) 0))
-    (vr4300-refuse cpu +vr-gap-pc64+))
-  (let* ((va (wrap 64 (sext 32 (mips-pc cpu))))
+  ;; HLE: the instruction at 7FFF_FFFCh falls through to
+  ;; 0000_0000_8000_0000h unless a branch took it elsewhere: not a 32-bit pc
+  (build-case (:hle (when (and (= (mips-pc cpu) #x7FFFFFFC) (= (mips-jmp cpu) 0))
+                      (vr4300-refuse cpu +vr-gap-pc64+)))
+              (t nil))
+  (let* ((va (vr-pc64 (mips-pc cpu) (mips-pcx cpu)))
          (pa (if (= (mips-exc cpu) 0) (vr4300-translate cpu va 2 4 va) 0)))
     (if (/= (mips-exc cpu) 0)
         0

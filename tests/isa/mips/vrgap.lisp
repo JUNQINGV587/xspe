@@ -13,7 +13,8 @@
 ;;;;   - the gaps (src/isa/mips/vrdefs.lisp): each is counted in mips-gaps
 ;;;;     and named one time in the output; a refused one stays pending as
 ;;;;     +exc-unsupported+ with mips-why.
-;;;; LLE build. tests/isa/mips/vrgaph.lisp has the HLE build's own gap.
+;;;; LLE build. tests/isa/mips/vrgaph.lisp has the HLE build's own gaps
+;;;; (its pc of 32 bits; tests/isa/mips/vrlle.lisp the LLE build's 64-bit pc).
 
 (in-package :isa.mips)
 
@@ -106,36 +107,6 @@
   (setf (r 2) #xFFFFFFFF80000000)
   (vr4300-execute cpu (vr-enc 'div :rs 1 :rt 2))
   (vr-want "div by a sign-extended word: not counted" (aref (mips-gaps cpu) +vr-gap-div-sign+) 2))
-
-;;; ---- refused: a pc that is not a sign-extended 32-bit address -------------
-(let ((cpu (fresh)))
-  ;; JR to 1_0000_0000h
-  (vr-program #x5000 (list (vr-enc 'jr :rs 1) 0))
-  (setf (r 1) #x100000000)
-  (mips-reset cpu #xA0005000)
-  (vr-steps cpu 1)
-  (vr-want "jr 1_00000000h: refused" (mips-exc cpu) +exc-unsupported+)
-  (vr-want "jr 1_00000000h: why" (mips-why cpu) +vr-gap-pc64+)
-  (vr-want "jr 1_00000000h: pc at the jr" (mips-pc cpu) #xA0005000)
-  (vr-want "jr 1_00000000h: no vector taken" (logand (c0 12) 2) 0)
-  ;; ERET to an EPC of 64 bits
-  (setf (mips-exc cpu) 0 (c0 12) (logior (c0 12) 2) (c0w 14) #x123456780)
-  (vr-program #x5100 (list (vr-enc 'eret)))
-  (mips-reset cpu #xA0005100)
-  (vr-steps cpu 1)
-  (vr-want "eret to 1_23456780h: refused" (mips-exc cpu) +exc-unsupported+)
-  (vr-want "eret to 1_23456780h: EXL kept" (logand (c0 12) 2) 2)
-  ;; a branch from 7FFF_FFF0h to 0000_0000_8000_0034h
-  (setf (mips-exc cpu) 0 (c0 12) #x34000000)
-  (mips-reset cpu #x7FFFFFF0)
-  (vr4300-execute cpu (vr-enc 'beq :rs 0 :rt 0 :offset #x10))
-  (vr-want "beq to 0_80000034h: refused" (mips-exc cpu) +exc-unsupported+)
-  ;; the instruction at 7FFF_FFFCh falls through to 0000_0000_8000_0000h
-  (setf (mips-exc cpu) 0)
-  (mips-reset cpu #x7FFFFFFC)
-  (vr4300-step cpu)
-  (vr-want "fall-through from 7FFFFFFCh: refused" (mips-exc cpu) +exc-unsupported+)
-  (vr-want "pc64: counted four times, named one time" (aref (mips-gaps cpu) +vr-gap-pc64+) 4))
 
 ;;; ---- counted: WatchLo and Status.KSU 3 -----------------------------------
 (let ((cpu (fresh)))

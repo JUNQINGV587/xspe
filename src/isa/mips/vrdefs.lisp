@@ -74,7 +74,7 @@
 ;;; instruction complete as [AETHER64] does. Each one is counted in
 ;;; mips-gaps, and the first time it occurs the kit says its name.
 
-(defconstant +vr-gap-pc64+ 0)           ; refused: a pc that is not a sign-extended 32-bit address
+(defconstant +vr-gap-pc64+ 0)           ; refused (HLE): a pc that is not a sign-extended 32-bit address
 (defconstant +vr-gap-hle-mode+ 1)       ; refused: an HLE build's access outside 32-bit kernel mode
 (defconstant +vr-gap-div-sign+ 2)       ; counted: DIV, bits 63 and 31 of the divisor differ
 (defconstant +vr-gap-watch+ 3)          ; counted: WatchLo enables a watch, no exception is raised
@@ -84,7 +84,7 @@
   "say the name of gap N"
   (declare (type (unsigned-byte 8) n))
   (case n
-    (0 (host-write-string "a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused (the pc is 32 bits)"))
+    (0 (host-write-string "an HLE build's pc is 32 bits: a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused"))
     (1 (host-write-string "an HLE build describes only 32-bit kernel mode and xkphys: an access in another mode, or with KX at another 64-bit address, is refused"))
     (2 (host-write-string "DIV with bits 63 and 31 of the divisor different: the console's quotient is not known, LO and HI are aether64's"))
     (3 (host-write-string "WatchLo enables a watch: the watch exception is not described, none is raised"))
@@ -111,10 +111,14 @@
 (defmacro vr-addr32-p (v) `(= ,v (wrap 64 (sext 32 ,v))))
 
 (defun vr4300-pc-target (cpu v)
-  "the pc slot's value (32 bits) for the 64-bit target address V; when V
-   is not a sign-extended 32-bit address, refused (+vr-gap-pc64+)"
+  "the pc slot's value (32 bits) for the 64-bit target address V, its x
+   word to nnpcx (state.lisp VR-PC64); in an HLE build, a V that is not a
+   sign-extended 32-bit address is refused (+vr-gap-pc64+)"
   (declare (type mips cpu) (type (unsigned-byte 64) v))
-  (unless (vr-addr32-p v) (vr4300-refuse cpu +vr-gap-pc64+))
+  (build-case
+    (:hle (unless (vr-addr32-p v) (vr4300-refuse cpu +vr-gap-pc64+)))
+    ;; LLE: the 64-bit pc (no game runs from a 64-bit address)
+    (t (setf (mips-nnpcx cpu) (vr-x v))))
   (wrap 32 v))
 
 ;;; ---- physical memory ------------------------------------------------------------------

@@ -2,10 +2,10 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Our own program in RDRAM (physical 1000h, run from kseg1): a JR to
-;;;; 1_0000_0000h, a target that the 32-bit pc slots cannot hold. The
+;;;; 1_0000_0000h, a target that an HLE build's 32-bit pc cannot hold. The
 ;;;; VR4300 refuses it (+exc-unsupported+, the gap +vr-gap-pc64+, said one
 ;;;; time: src/isa/mips/vrdefs.lisp), and N64-RUN stops with *N64-STOP* 3
-;;;; after that one step, not at the instruction limit.
+;;;; after that one step, not at the instruction limit. HLE build only.
 
 (in-package :sys.n64)
 

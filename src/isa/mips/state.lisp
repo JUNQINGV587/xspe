@@ -79,6 +79,10 @@
 ;;;;  - why:   with +exc-unsupported+ pending, the gap that the kit refused;
 ;;;;           gaps: how many times each gap occurred (vrdefs.lisp
 ;;;;           VR4300-GAP).
+;;;;  - pcx npcx nnpcx: the upper words of its 64-bit pc, npc and nnpc,
+;;;;           XORed with the sign extension of the 32-bit slot: 0 for a
+;;;;           sign-extended 32-bit address, so pc, npc and nnpc keep their
+;;;;           meaning (an LLE build's; always 0 in HLE: VR-PC64 below).
 ;;;;
 ;;;; Slots may be added, never renamed (the recompiler addresses them by
 ;;;; offset, other areas read them by name).
@@ -175,7 +179,10 @@
   (ce 0 :type (unsigned-byte 8))
   (why 0 :type (unsigned-byte 8))
   (gaps (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (8))))
+   :type (simple-array (unsigned-byte 32) (8)))
+  (pcx 0 :type (unsigned-byte 32))
+  (npcx 0 :type (unsigned-byte 32))
+  (nnpcx 0 :type (unsigned-byte 32)))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has
@@ -387,20 +394,56 @@
 (defmacro mips-rel-base (&environment env)
   (if (static-value '(model-has :rel-npc) env) :npc :next))
 
+;;; The 64-bit pc of :pc64 (the VR4300). Its pc, npc and nnpc are 64-bit
+;;; addresses, held as the 32-bit slots and the words pcx, npcx, nnpcx: the
+;;; address is (sign_extend(slot) XOR (x << 32)), so x is 0 for a
+;;; sign-extended 32-bit address. An LLE build describes them (exec.lisp
+;;; keeps the x words in step with the slots, VR4300-PC-TARGET sets a
+;;; branch's); an HLE build describes 32-bit addresses only (x stays 0, and
+;;; a target that is not sign-extended is refused, vrdefs.lisp).
+
+;; the 64-bit address of the slot value LO with its x word X
+(defmacro vr-pc64 (lo x)
+  `(build-case (:hle (wrap 64 (sext 32 ,lo)))
+               ;; LLE: the 64-bit pc (no game runs from a 64-bit address)
+               (t (wrap 64 (logxor (sext 32 ,lo) (ash ,x 32))))))
+
+;; the x word of the 64-bit address V
+(defmacro vr-x (v) (let ((g (gensym "V"))) `(let ((,g ,v)) (wrap 32 (ash (logxor ,g (wrap 64 (sext 32 ,g))) -32)))))
+
+;; the x word of the address 4 past the slot value LO with x word X
+(defmacro vr-seq-x (lo x) `(vr-x (wrap 64 (+ (vr-pc64 ,lo ,x) 4))))
+
 ;; a PC-relative branch's target: the delay slot's address plus offset * 4.
-;; With :pc64 (the VR4300) the address is 64 bits, its sign-extended pc plus
-;; the offset, held in the 32-bit pc slots: JUMP-TARGET refuses one that is
-;; not a sign-extended 32-bit address (vrdefs.lisp VR4300-PC-TARGET)
+;; With :pc64 (the VR4300) the address is 64 bits, the next instruction's
+;; 64-bit address (npc, :rel-npc) plus the offset (JUMP-TARGET)
 (defmacro branch-target (offset &environment env)
   (if (static-value '(model-has :pc64) env)
-      `(jump-target (wrap 64 (+ (sext 32 (pc-rel 0)) (sext 18 (ash ,offset 2)))))
+      `(jump-target (wrap 64 (+ (vr-pc64 (mips-npc cpu) (mips-npcx cpu)) (sext 18 (ash ,offset 2)))))
       `(pc-rel (ash (sext 16 ,offset) 2))))
 
 ;; a jump's target V (a register's value, a branch's address): itself, or
-;; with :pc64 its 32-bit pc slot value, refused when V is not a sign-extended
-;; 32-bit address
+;; with :pc64 its 32-bit pc slot value, its x word in nnpcx (vrdefs.lisp
+;; VR4300-PC-TARGET)
 (defmacro jump-target (v &environment env)
   (if (static-value '(model-has :pc64) env) `(vr4300-pc-target cpu ,v) v))
+
+;; J's and JAL's target: "PC <- PC(GPRLEN-1)..28 || instr_index || 0^2",
+;; PC the delay slot's (PC-REL: the next instruction's with :rel-npc), all
+;; 64 bits of it with :pc64
+(defmacro j-target (index &environment env)
+  (if (static-value '(model-has :pc64) env)
+      `(jump-target (logior (logand (vr-pc64 (mips-npc cpu) (mips-npcx cpu)) #xFFFFFFFFF0000000) (ash ,index 2)))
+      `(logior (logand (pc-rel 0) #xF0000000) (ash ,index 2))))
+
+;; the return address a link writes: the address past the delay slot, as
+;; an XLEN-bit register value; with :pc64 the 64-bit npc plus 4
+(defmacro link-value (&environment env)
+  (if (static-value '(model-has :pc64) env)
+      `(build-case (:hle (reg32 (link-address)))
+                   ;; LLE: the 64-bit pc
+                   (t (wrap 64 (+ (vr-pc64 (mips-npc cpu) (mips-npcx cpu)) 4))))
+      `(reg32 (link-address))))
 
 ;;; ---- exceptions ----------------------------------------------------------------
 ;;;

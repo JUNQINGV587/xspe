@@ -222,8 +222,13 @@ model: a build of it (the N64's) names it alone or with `rsp`
   that is the first branch's target ([AETHER64] interp.c branch_target).
   Every branch and jump makes the next instruction a delay slot
   (Cause.BD), taken or not; a likely branch not taken makes none. The pc
-  is 64 bits, held in the 32-bit pc slots: a target that is not a
-  sign-extended 32-bit address is refused (below).
+  is 64 bits: the 32-bit slots pc, npc and nnpc with the words pcx,
+  npcx and nnpcx, the upper word XORed with the slot's sign extension (0
+  for a sign-extended 32-bit address; state.lisp `vr-pc64`). Branches,
+  jumps, links, ERET, EPC and the fetch use all 64 bits, so code runs
+  from xkphys, xkseg and xkuseg, and a fall-through crosses 7FFF_FFFCh
+  and FFFF_FFFCh as the hardware's does (an LLE build; an HLE build's pc
+  is 32 bits, a refused gap below).
 
 What a machine calls (src/sys/n64/README.md): `(vr4300-reset cpu)`,
 `(vr4300-step cpu)`, `(vr4300-run cpu stop max)`,
@@ -251,7 +256,7 @@ stops.
 
 | Gap | | What |
 | --- | --- | --- |
-| `+vr-gap-pc64+` | refused | a jump, a branch, an ERET or the fall-through from 7FFF_FFFCh to an address that is not a sign-extended 32-bit one (the pc slots are 32 bits), so no fetch from a 64-bit segment |
+| `+vr-gap-pc64+` | refused | in an HLE build, a jump, a branch, an ERET or the fall-through from 7FFF_FFFCh to an address that is not a sign-extended 32-bit one (an HLE build's pc is 32 bits; an LLE build's is 64) |
 | `+vr-gap-hle-mode+` | refused | in an HLE build, an access (a fetch, a load, a store) outside 32-bit kernel mode, or with KX at a 64-bit address outside xkphys (without KX an address that is not sign-extended is an address error, in both builds) |
 | `+vr-gap-div-sign+` | counted | DIV when bits 63 and 31 of the divisor differ (unexplained on hardware): [AETHER64]'s values |
 | `+vr-gap-watch+` | counted | a WatchLo write with R or W set: no watch exception is raised |

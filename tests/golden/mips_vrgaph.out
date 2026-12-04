@@ -7,5 +7,15 @@ user lw: nothing loaded                      0
 xkphys lw: the word                          12345678
 xkuseg lw: refused                           12
 counted twice, named one time                2
+vr4300: an HLE build's pc is 32 bits: a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused
+jr 1_00000000h: refused                      12
+jr 1_00000000h: why                          0
+jr 1_00000000h: pc at the jr                 A0005000
+jr 1_00000000h: no vector taken              0
+eret to 1_23456780h: refused                 12
+eret to 1_23456780h: EXL kept                2
+beq to 0_80000034h: refused                  12
+fall-through from 7FFFFFFCh: refused         12
+pc64: counted four times, named one time     4
 vr4300 hle gaps: 0 wrong
 [exit 0]

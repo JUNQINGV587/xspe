@@ -37,8 +37,9 @@
 ;;;; Not described: the watch exception (WatchLo/WatchHi are stored; a
 ;;;; WatchLo with R or W set is a counted gap, vrdefs.lisp), the NMI and
 ;;;; soft reset, the cycles of an exception and of COP0 writes. Status.KSU
-;;;; 3 (undefined) is user mode, a counted gap. ERET to an EPC that is not
-;;;; a sign-extended 32-bit address is refused (the pc is 32 bits).
+;;;; 3 (undefined) is user mode, a counted gap. In an HLE build, ERET to an
+;;;; EPC that is not a sign-extended 32-bit address is refused (its pc is 32
+;;;; bits); an LLE build's pc is 64 bits (state.lisp VR-PC64).
 ;;;; VR4300-TAKE-EXCEPTION leaves +exc-unsupported+ (a refusal) pending.
 
 (in-package :isa.mips)
@@ -247,14 +248,18 @@
     (let* ((c (mips-cop0 cpu)) (s (aref c 12))
            (erl (/= (logand s +vr-erl+) 0))
            (v (aref (mips-cop0w cpu) (if erl 30 14))))
-      (if (vr-addr32-p v)
+      (if (build-case (:hle (vr-addr32-p v)) (t t))
           (let ((target (wrap 32 v)))
             (setf (aref c 12) (logand s (wrap 32 (lognot (if erl +vr-erl+ +vr-exl+))))
                   (mips-npc cpu) target
                   (mips-nnpc cpu) (wrap 32 (+ target 4))
                   (mips-llbit cpu) 0)
+            ;; LLE: the 64-bit pc's x words (state.lisp VR-PC64)
+            (build-case (:hle nil)
+                        (t (setf (mips-npcx cpu) (vr-x v)
+                                 (mips-nnpcx cpu) (vr-seq-x target (vr-x v)))))
             (vr4300-mode-changed cpu))
-          ;; a 64-bit EPC: the pc is 32 bits
+          ;; HLE: a 64-bit EPC: the pc is 32 bits
           (vr4300-refuse cpu +vr-gap-pc64+)))))
 
 ;;; ---- exceptions ([AETHER64] r4300.c cpu_exception) ---------------------------------
@@ -289,9 +294,9 @@
            (ce (if (= exc +exc-cpu+) (ldb (byte 2 28) cause) (mips-ce cpu))))
       (unless exl
         (if (= (mips-bd cpu) 1)
-            (setf (aref w 14) (wrap 64 (sext 32 (wrap 32 (- (mips-pc cpu) 4))))
+            (setf (aref w 14) (wrap 64 (- (vr-pc64 (mips-pc cpu) (mips-pcx cpu)) 4))
                   cause (logior cause +vr-bd+))
-            (setf (aref w 14) (wrap 64 (sext 32 (mips-pc cpu)))
+            (setf (aref w 14) (vr-pc64 (mips-pc cpu) (mips-pcx cpu))
                   cause (logand cause (wrap 32 (lognot +vr-bd+))))))
       (setf (aref c 13) (logior (logand cause (wrap 32 (lognot #x3000007C)))
                                 (ash (vr4300-exc-code exc) 2) (ash ce 28))

@@ -15,7 +15,10 @@ if(XSPE_MACHINE STREQUAL "n64")
     endif()
     xspe_eval_test(n64_low ${n64_lisp} ${n64_t}/low.lisp ${n64_t}/run.lisp)
     xspe_lower_test(n64_low ${n64_lisp} ${n64_t}/low.lisp)
-    xspe_eval_test(n64_refuse ${n64_lisp} ${n64_t}/refuse.lisp)
+    if(NOT XSPE_MODE STREQUAL "lle")
+        # an HLE build's refusal: an LLE build's pc is 64 bits
+        xspe_eval_test(n64_refuse ${n64_lisp} ${n64_t}/refuse.lisp)
+    endif()
 endif()
 
 # a cartridge the user has (never in git): the binary boots it and runs

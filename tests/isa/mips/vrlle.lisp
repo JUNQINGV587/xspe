@@ -252,4 +252,69 @@
   (vr-want "xksseg refill with KX: the XTLB vector" (mips-pc cpu) #x80000080)
   (vr-want "  XContext R 1" (ldb (byte 2 31) (c0w 20)) 1))
 
+;;; ---- the 64-bit pc ([VR4300UM] ch. 5: code runs from the 64-bit segments) -----------
+(let ((cpu (fresh)))
+  (setf (c0 12) (logior #x34000000 #x80))         ; KX
+  ;; code at pa 5000h, run from xkphys 9000_0000_0000_5000h (uncached)
+  (vr-program #x1000 (list (vr-enc 'jr :rs 16) 0))
+  (vr-program #x5000 (list (vr-enc 'addiu :rt 8 :rs 0 :imm 1)
+                           (vr-enc 'jal :target (ash #x5010 -2))
+                           0 0
+                           (vr-enc 'beq :rs 0 :rt 0 :offset 2)   ; to 501Ch
+                           0
+                           (vr-enc 'addiu :rt 9 :rs 0 :imm 5)    ; jumped over
+                           (vr-enc 'beql :rs 0 :rt 8 :offset 4)  ; not taken: its slot skipped
+                           (vr-enc 'addiu :rt 9 :rs 0 :imm 7)
+                           (vr-enc 'syscall)
+                           (vr-enc 'addiu :rt 10 :rs 0 :imm 3)))
+  (vr-program #x180 (list (vr-enc 'eret)))
+  (setf (r 16) #x9000000000005000 (r 9) 0 (r 10) 0)
+  (mips-reset cpu #xA0001000)
+  (vr-steps cpu 3)
+  (vr-want "jr to xkphys: the code ran" (r 8) 1)
+  (vr-want "  pc's slot" (mips-pc cpu) #x5004)
+  (vr-want "  pc's x word" (mips-pcx cpu) #x90000000)
+  (vr-steps cpu 2)
+  (vr-want "jal in xkphys: the link, 64 bits" (r 31) #x900000000000500C)
+  (vr-want "  the target keeps the upper bits" (mips-pcx cpu) #x90000000)
+  (vr-want "  the target's slot" (mips-pc cpu) #x5010)
+  (vr-steps cpu 3)
+  (vr-want "beq in xkphys, beql not taken: the pc" (mips-pc cpu) #x5024)
+  (vr-want "  the beq's target" (r 9) 0)
+  (vr-want "  the pc's x word" (mips-pcx cpu) #x90000000)
+  (vr-steps cpu 1)
+  (vr-want "syscall in xkphys: ExcCode 8" (exccode cpu) 8)
+  (vr-want "  EPC, 64 bits" (c0w 14) #x9000000000005024)
+  (vr-want "  the vector: x word 0" (mips-pcx cpu) 0)
+  (setf (c0w 14) #x9000000000005028)
+  (vr-steps cpu 2)
+  (vr-want "eret to a 64-bit EPC: the code ran" (r 10) 3)
+  (vr-want "  the pc" (mips-pc cpu) #x502C)
+  (vr-want "  the pc's x word" (mips-pcx cpu) #x90000000))
+
+(let ((cpu (fresh)))
+  ;; without KX, a jump to 1_0000_0000h: an address error at the fetch
+  (vr-program #x1000 (list (vr-enc 'jr :rs 16) 0))
+  (setf (r 16) #x100000000)
+  (mips-reset cpu #xA0001000)
+  (vr-steps cpu 3)
+  (vr-want "jr to 1_00000000h without KX: AdEL" (exccode cpu) 4)
+  (vr-want "  BadVAddr" (c0w 8) #x100000000)
+  (vr-want "  EPC" (c0w 14) #x100000000)
+  ;; the fall-through from 0000_0000_7FFF_FFFCh to 0000_0000_8000_0000h,
+  ;; which is not a sign-extended address: 7FFF_F000h mapped to pa 6000h
+  (setf (aref (mips-tlbw cpu) 0) #x7FFFE000
+        (aref (mips-tlbw cpu) 2) (logior (ash (ash #x6000 -12) 6) #x10 4 2)
+        (aref (mips-tlbw cpu) 3) 1
+        (c0 12) #x34000000)
+  (mem-write 32 #x6FFC 0)
+  (mips-reset cpu #x7FFFFFFC)
+  (vr-steps cpu 1)
+  (vr-want "7FFF_FFFCh: ran" (mips-pc cpu) #x80000000)
+  (vr-want "  the next pc's x word" (mips-pcx cpu) #xFFFFFFFF)
+  (vr-steps cpu 1)
+  (vr-want "0000_0000_8000_0000h: AdEL" (exccode cpu) 4)
+  (vr-want "  BadVAddr" (c0w 8) #x80000000)
+  (vr-want "  EPC" (c0w 14) #x80000000))
+
 (format t "vr4300 lle: ~D wrong~%" *vr-fails*)
