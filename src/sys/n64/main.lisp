@@ -134,6 +134,7 @@
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (when (= *opt-vi-shot* 1) (n64-vi-shot))
+  (n64-show-close)
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", RSP instructions " (udec *rsp-insns*)
          ", frames " (udec *frames*) ", pc " (hex (mips-pc *cpu*) 8))

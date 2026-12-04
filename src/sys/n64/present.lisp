@@ -79,9 +79,12 @@
     hash))
 
 ;; the binary defines it again (show.lisp): no direct calls
-(declaim (notinline n64-show))
+(declaim (notinline n64-show n64-show-close))
 (defun n64-show ()
   "show the picture: nothing without a presenter"
+  nil)
+(defun n64-show-close ()
+  "the run ended: what showed the pictures given back (showvd.lisp: the monitor to the VGA card)"
   nil)
 
 (defun n64-vblank ()

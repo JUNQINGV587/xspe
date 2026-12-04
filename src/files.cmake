@@ -83,6 +83,10 @@ set(xspe_areas lib)
 foreach(isa ${XSPE_GUESTS} ${XSPE_HOST} ${XSPE_GPU_ISAS})
     list(APPEND xspe_areas isa/${isa})
 endforeach()
+# MS-DOS (XSPE_PLATFORM=dos) shows the pictures on a 3dfx Voodoo2 (src/isa/voodoo/display.lisp)
+if(XSPE_PLATFORM STREQUAL "dos")
+    list(APPEND xspe_areas isa/voodoo)
+endif()
 list(REMOVE_DUPLICATES xspe_areas)
 # the presenter (src/present: the abstract graphics state on Vulkan, for
 # every machine) before isel, whose GPU pairs with vk lower a GPU's own
