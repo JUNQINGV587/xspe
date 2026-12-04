@@ -35,7 +35,7 @@
 
 (in-package :isa.alpha)
 
-(defalpha call_pal (:doc "Call Privileged Architecture Library")
+(defalpha call_pal (:doc "Call Privileged Architecture Library") (:shadow-end t)
   (if (or (< palfn #x40) (and (>= palfn #x80) (< palfn #xC0)))
       (progn (setf (alpha-palfn cpu) palfn)
              (raise :call-pal))

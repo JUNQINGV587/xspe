@@ -209,7 +209,7 @@
 ;;; ---- branches and jumps --------------------------------------------------------------
 
 (defmacro defbr (name doc test)
-  `(defalpha ,name (:doc ,doc)
+  `(defalpha ,name (:doc ,doc) (:shadow-end t)
      (let ((a (reg r ra)))
        (declare (ignorable a))
        (when ,test (branch-to (br-target))))))
@@ -223,11 +223,11 @@
 (defbr blbs "Branch if Low Bit Set" (= (bit-at a 0) 1))
 
 ;; BR and BSR differ only in their branch prediction hint
-(defalpha br (:doc "Unconditional Branch")
+(defalpha br (:doc "Unconditional Branch") (:shadow-end t)
   (let ((tg (br-target)))
     (set-reg r ra (link-address))
     (branch-to tg)))
-(defalpha bsr (:doc "Branch to Subroutine")
+(defalpha bsr (:doc "Branch to Subroutine") (:shadow-end t)
   (let ((tg (br-target)))
     (set-reg r ra (link-address))
     (branch-to tg)))
@@ -236,7 +236,7 @@
 ;; PC <- tmp (Rb is read before Ra is written); they differ only in their
 ;; hints to the return stack
 (defmacro defjump (name doc)
-  `(defalpha ,name (:doc ,doc)
+  `(defalpha ,name (:doc ,doc) (:shadow-end t)
      (let ((tg (logandc2 (reg r rb) 3)))
        (set-reg r ra (link-address))
        (branch-to tg))))
@@ -261,8 +261,8 @@
 
 (defalpha mb (:doc "Memory Barrier") 0)
 (defalpha wmb (:doc "Write Memory Barrier") 0)
-(defalpha trapb (:doc "Trap Barrier") 0)
-(defalpha excb (:doc "Exception Barrier") 0)
+(defalpha trapb (:doc "Trap Barrier") (:shadow-end t) 0)
+(defalpha excb (:doc "Exception Barrier") (:shadow-end t) 0)
 (defalpha fetch (:doc "Prefetch Data") 0)
 (defalpha fetch_m (:doc "Prefetch Data, Modify Intent") 0)
 (defalpha ecb (:doc "Evict Data Cache Block") 0)

@@ -53,15 +53,21 @@ The machine delivers it to its PALcode.
 
 ## Traps
 
-Alpha arithmetic traps are imprecise. Here a trap is reported at its own
-instruction, with the exception summary (`alpha-exc-sum`: SWC INV DZE OVF
-UNF INE IOV) and the register write mask (`alpha-exc-mask`: bit n for Rn,
-bit 32+n for Fn). An integer /V instruction writes its result, then
-traps. An FP trap leaves the destination UNPREDICTABLE, written as
-`(undefined 64)`. Each file names the UNPREDICTABLE cases. A real
-pre-EV6 chip may report the trap several instructions later. Software
-that cares puts TRAPB after the instruction, and /S asks for software
-completion.
+Alpha arithmetic traps are imprecise. The model property
+`:precise-traps` selects how they are reported, and ctil resolves it
+when it transpiles, so the choice costs nothing at run time (state.lisp).
+
+- **ev6, ev67, ev68:** a trap is reported at its own instruction, and
+  the trap PC (`alpha-faddr`) is the next instruction.
+- **ev4 to pca56:** a trap is held in its shadow. Further traps add to
+  the exception summary (`alpha-exc-sum`: SWC INV DZE OVF UNF INE IOV)
+  and the register write mask (`alpha-exc-mask`: bit n for Rn, bit 32+n
+  for Fn). The held trap is taken at the next TRAPB, EXCB, CALL_PAL,
+  branch or jump, before that instruction runs; the trap PC is that
+  instruction.
+
+An integer /V instruction writes its result, then traps. An FP trap
+leaves the destination UNPREDICTABLE, written as `(undefined 64)`.
 
 ## As a host
 
@@ -107,8 +113,6 @@ No PALcode or SRM image is part of the repository.
 - PAL mode and the chips' HW_ instructions (HW_MFPR, HW_MTPR, HW_LD,
   HW_ST, HW_REI). These are opcodes 19, 1B, 1D, 1E and 1F, which are
   OPCDEC here.
-- Delayed trap reporting and the trap shadow. Traps are reported at their
-  instruction.
 - The cycle counter counts instructions, not cycles.
 - Literal forms of SEXTB/SEXTW, CTxx and the MVI ops: binutils' table has
   none.

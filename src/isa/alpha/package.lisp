@@ -11,7 +11,7 @@
     #:alpha #:make-alpha #:alpha-p #:copy-alpha
     #:alpha-r #:alpha-f #:alpha-pc #:alpha-npc #:alpha-fpcr #:alpha-lock #:alpha-lock-addr
     #:alpha-pcc #:alpha-intr #:alpha-exc #:alpha-faddr #:alpha-exc-sum #:alpha-exc-mask
-    #:alpha-palfn #:alpha-stop #:alpha-refused
+    #:alpha-shadow #:alpha-palfn #:alpha-stop #:alpha-refused
     ;; the encodings (defalpha.lisp, gen/opcodes.lisp)
     #:defalphaenc #:defalpha #:alpha-encoding #:alpha-encodings
     ;; the guest role (exec.lisp, pal.lisp, asm.lisp), per model: ev5-step, ev6-run ...

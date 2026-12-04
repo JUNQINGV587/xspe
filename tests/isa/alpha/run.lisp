@@ -23,7 +23,8 @@
     cpu))
 
 (defun steps (m cpu &optional (n 1))
-  (dotimes (i n) (funcall (mfn m "STEP") cpu))
+  "up to N steps of CPU, until an exception is pending or it stops"
+  (funcall (mfn m "RUN") cpu n)
   cpu)
 
 (defun rr (cpu n) (aref (alpha-r cpu) n))

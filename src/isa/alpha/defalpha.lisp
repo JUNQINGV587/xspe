@@ -82,13 +82,17 @@
     (setq opts (nreverse opts))
     (unless (find name *alpha-encodings* :key #'first)
       (error "DEFALPHA ~S: no such encoding in gen/opcodes.lisp" name))
-    `(progn
-       ,@(loop for m in (alpha-models)
-               for e = (alpha-encoding-entry name m)
-               when e
-                 collect `(definsn ,(alpha-model-isa m) ,name ,(second e) ,@opts
-                            (block alpha-sem ,@body 0)))
-       ',name)))
+    ;; :shadow-end t: the instruction ends a trap shadow (state.lisp): a
+    ;; trap held in it is taken before the instruction runs
+    (let ((ends (second (assoc :shadow-end opts))))
+      (setq opts (remove :shadow-end opts :key #'first))
+      `(progn
+         ,@(loop for m in (alpha-models)
+                 for e = (alpha-encoding-entry name m)
+                 when e
+                   collect `(definsn ,(alpha-model-isa m) ,name ,(second e) ,@opts
+                              (block alpha-sem ,@(when ends '((shadow-end))) ,@body 0)))
+         ',name))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun alpha-lit-name (name)

@@ -303,7 +303,7 @@
 ;;; ---- floating branches ------------------------------------------------------------
 
 (defmacro deffbr (name doc test)
-  `(defalpha ,name (:doc ,doc)
+  `(defalpha ,name (:doc ,doc) (:shadow-end t)
      (let* ((a (reg f fa)) (neg (= (bit-at a 63) 1)) (zero (= (wrap 63 a) 0)))
        (declare (ignorable neg zero))
        (when ,test (branch-to (br-target))))))

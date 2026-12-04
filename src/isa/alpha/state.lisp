@@ -19,6 +19,7 @@
 ;;;;   exc faddr    a pending exception and its address, for the step
 ;;;;   exc-sum exc-mask  an arithmetic trap's exception summary and register
 ;;;;                write mask (below)
+;;;;   shadow       1 while a trap is held in its shadow (below)
 ;;;;   palfn        CALL_PAL's function, for the PAL hook (pal.lisp)
 ;;;;   stop refused a stop and a refusal (exec.lisp)
 ;;;;
@@ -45,24 +46,37 @@
 ;;;;
 ;;;; The arithmetic traps are imprecise [AAH] 4.7.7 and 5.? *(unverified)*:
 ;;;; the trap is reported at some instruction after the one that caused
-;;;; it, before the next TRAPB or EXCB, and the instructions in between
-;;;; (the trap shadow) may have run. The PALcode gives the operating system
-;;;; the exception summary (bit 0 SWC, software completion requested; 1
-;;;; INV; 2 DZE; 3 OVF; 4 UNF; 5 INE; 6 IOV) and the register write mask
-;;;; (bit n for Rn, bit 32 + n for Fn: the registers that the trapping
-;;;; instructions wrote). What the description does: the trap is reported
-;;;; at the instruction that caused it, which is one of the points the
-;;;; architecture allows (the shadow is empty), with exc-sum and exc-mask
-;;;; set for it; pc stays at the instruction (the run-loop contract), and
-;;;; the machine gives the operating system the trap PC pc + 4. Where the
-;;;; destination is written before the trap (an integer /V: the truncated
-;;;; result [AAH] 4.2 *(unverified)*) the body writes it and then raises.
-;;;; What is UNPREDICTABLE: the destination of a floating-point
-;;;; instruction that traps (written (undefined 64), ieee.lisp), and on a
-;;;; machine with a real trap shadow, which instructions after the trigger
-;;;; ran; a program that keeps the rules of software completion (no
-;;;; register of the shadow read or written again before the TRAPB) sees
-;;;; no difference.
+;;;; it, no later than the next TRAPB or EXCB, and the instructions in
+;;;; between (the trap shadow) may have run. The PALcode gives the
+;;;; operating system the exception summary (bit 0 SWC, software
+;;;; completion requested; 1 INV; 2 DZE; 3 OVF; 4 UNF; 5 INE; 6 IOV) and
+;;;; the register write mask (bit n for Rn, bit 32 + n for Fn: the
+;;;; registers that the trapping instructions wrote). Decision E (the
+;;;; maintainer chose it): a model property, resolved when the description
+;;;; is transpiled (zero cost):
+;;;;
+;;;;   :precise-traps (ev6, ev67, ev68; [EV6HRM] *(unverified)*)
+;;;;                  the trap is reported at the instruction that caused
+;;;;                  it: exc-sum and exc-mask are its own, pc stays at the
+;;;;                  instruction (the run-loop contract) and the trap PC,
+;;;;                  where the program goes on, is pc + 4 (faddr)
+;;;;   the others     (ev4 to pca56) the trap is held: the instruction
+;;;;                  completes, exc-sum and exc-mask gather it (an OR with
+;;;;                  those of earlier traps held in the same shadow) and
+;;;;                  shadow is 1. The shadow ends at the next TRAPB, EXCB,
+;;;;                  CALL_PAL, branch or jump (defalpha's :shadow-end): it
+;;;;                  raises the held trap before it runs, pc at it, and
+;;;;                  the trap PC is that pc (faddr). Where in the shadow a
+;;;;                  chip reports is the chip's; the end of the shadow is
+;;;;                  the latest point the rules of software completion let
+;;;;                  it, and a program that keeps them (no register of the
+;;;;                  shadow read or written again before the TRAPB, no
+;;;;                  branch out of it) sees no difference.
+;;;;
+;;;; Where the destination is written before the trap (an integer /V: the
+;;;; truncated result [AAH] 4.2 *(unverified)*) the body writes it and then
+;;;; traps. What is UNPREDICTABLE: the destination of a floating-point
+;;;; instruction that traps (written (undefined 64), ieee.lisp).
 ;;;;
 ;;;; Memory (topic 8): little-endian, 64-bit virtual addresses. The core's
 ;;;; flat space takes an address modulo 2^32; the translation of a
@@ -87,6 +101,7 @@
   (faddr 0 :type (unsigned-byte 64))
   (exc-sum 0 :type (unsigned-byte 64))
   (exc-mask 0 :type (unsigned-byte 64))
+  (shadow 0 :type (unsigned-byte 8))
   (palfn 0 :type (unsigned-byte 32))
   (stop 0 :type (unsigned-byte 8))
   (refused 0 :type (unsigned-byte 8)))
@@ -158,11 +173,33 @@
 
 ;; an arithmetic trap (header): the summary SUM (with SWC when the
 ;; instruction asks for software completion) and the destination's bit
-;; MASKBIT of the register write mask, then the raise
+;; MASKBIT of the register write mask; reported now (:precise-traps) or
+;; held in the shadow. Either way the body ends.
 (defmacro arith-trap (kind sum maskbit)
-  `(progn (setf (alpha-exc-sum cpu) ,sum
-                (alpha-exc-mask cpu) (ash 1 ,maskbit))
-          (raise ,kind)))
+  `(feature-case
+    (:precise-traps
+     (setf (alpha-exc-sum cpu) ,sum
+           (alpha-exc-mask cpu) (ash 1 ,maskbit)
+           (alpha-faddr cpu) (wrap 64 (+ (insn-pc) 4)))
+     (raise ,kind))
+    (t
+     (if (= (alpha-shadow cpu) 0)
+         (setf (alpha-exc-sum cpu) ,sum
+               (alpha-exc-mask cpu) (ash 1 ,maskbit))
+         (setf (alpha-exc-sum cpu) (logior (alpha-exc-sum cpu) ,sum)
+               (alpha-exc-mask cpu) (logior (alpha-exc-mask cpu) (ash 1 ,maskbit))))
+     (setf (alpha-shadow cpu) 1)
+     (return-from alpha-sem 0))))
+
+;; the end of a trap shadow (header): a held trap is raised before the
+;; instruction runs, with the trap PC at it
+(defmacro shadow-end ()
+  `(feature-case
+    (:precise-traps nil)
+    (t (when (= (alpha-shadow cpu) 1)
+         (setf (alpha-shadow cpu) 0
+               (alpha-faddr cpu) (insn-pc))
+         (raise :float)))))
 
 ;;; ---- memory ------------------------------------------------------------------------
 ;;;
