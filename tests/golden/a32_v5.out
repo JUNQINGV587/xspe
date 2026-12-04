@@ -1,0 +1,57 @@
+reset: Supervisor, I and F set               00000000000000D3
+clz r0, r1                                   0000000000000008
+qadd r0, r1, r2: saturated                   000000007FFFFFFF
+  Q                                          0000000000000001
+qdsub r0, r1, r2: 0 - sat(2 * r2)            0000000080000001
+smlabb r0, r1, r2, r3: -2 * 7 + 100          0000000000000056
+smulwb r0, r1, r2: (0x10000 * -2) >> 16      00000000FFFFFFFE
+ldrd r0, r1, [r2]: r0                        000000000000000A
+  r1                                         000000000000000B
+pld [r1]: nothing                            0000000000000000
+bkpt #0                                      0000000000000004
+blx r1 (0x2001): pc                          0000000000002000
+  Thumb                                      0000000000000001
+  lr                                         0000000000001004
+blx #0x1100: pc                              0000000000002108
+  Thumb                                      0000000000000001
+ldr pc, [r1] (0x3001): pc                    0000000000003000
+  Thumb                                      0000000000000001
+ldmia r1!, {r0-r2}: r1 written back          000000000000200C
+ldmia r2!, {r0-r2}: r2 the loaded value      0000000000000003
+rev r0, r1: undefined                        0000000000000001
+ldrex r0, [r1]: undefined                    0000000000000001
+swp r0, r2, [r1]                             0000000000000007
+mrc p15, 0, r0, c0, c0, 0: main ID           0000000041059461
+mrc ... c1, c0, 0: control at reset          0000000000000078
+mcr ... c1, c0, 0: the hook's key            0000000000000100
+  its value                                  000000000001207D
+  V: the high vectors                        00000000FFFF0000
+mrc ... c1, c0, 0                            000000000001207D
+mcr ... c9, c1, 0: the hook's key            0000000000000910
+mrc ... c9, c1, 0: the DTCM region           000000000080000A
+  its base                                   0000000000800000
+  its size                                   0000000000004000
+mcr ... c9, c1, 1: the ITCM region masked    000000000000003E
+mcr, mrc ... c6, c3, 0: region 3             000000000400002B
+mcr ... c7, c5, 0: a cache operation, nothing 0000000000000000
+mcr ... c15, c0, 0: undefined                0000000000000001
+mrc p15, 0, apsr_nzcv, c0, c0, 0: NZCV       0000000000000004
+mcr ... c7, c0, 4: halted                    0000000000000001
+  the hook's key                             0000000000000704
+  a step while halted: the pc kept           0000000000001004
+  the IRQ line, masked: awake                0000000000000000
+  the next instruction ran                   0000000000000005
+mrc ... c0, c0, 0 in User mode: undefined    0000000000000001
+  taken at the high vectors                  00000000FFFF0004
+blx #0x2000 (Thumb halves): pc               0000000000003004
+  A32                                        0000000000000000
+  lr                                         0000000000001005
+blx r1 (Thumb): pc                           0000000000002000
+  A32                                        0000000000000000
+pop {r0, pc} (0x5000): pc                    0000000000005000
+  interworks to A32                          0000000000000000
+477 A32 encodings, 135 with semantics
+462 T32 encodings, 0 with semantics
+81 T16 encodings, 69 with semantics
+PASS
+[exit 0]

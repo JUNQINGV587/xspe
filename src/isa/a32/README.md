@@ -61,8 +61,11 @@ neonfp.lisp, neonmem.lisp) do the same for the later groups;
 `a32_a9` checks the a9 model's differences, and `a32_v4t` the arm7tdmi's
 (ARMv4T: the UNDEFINED ARMv5 words, LDR's rotation, the load of the pc,
 LDM's write-back, the store of R15, SWP, the modes, banks, exceptions,
-the IRQ and FIQ lines, the exception returns, Thumb's BL halves). All but `a32_a9` and `a32_v4t`
-pin the a57 model. The semantics have no independent check: this host has no
+the IRQ and FIQ lines, the exception returns, Thumb's BL halves), and
+`a32_v5` the arm946e's (the DSP additions, BLX, the interworking load of
+the pc, LDM's ARMv5 write-back, CP15 and its hook, the wait for
+interrupt, Thumb's BLX halves). All but `a32_a9`, `a32_v4t` and
+`a32_v5` pin the a57 model. The semantics have no independent check: this host has no
 qemu-arm.
 
 ## The privileged state, for a machine
