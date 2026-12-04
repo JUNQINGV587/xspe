@@ -1,0 +1,22 @@
+mos6502 adc-v a=A0 x=00 y=00 p=E0 s=FD pc=0202 cyc=2
+mos6502 adc-d a=05 x=00 y=00 p=E9 s=FD pc=0202 cyc=2
+mos6502 adc-d99 a=00 x=00 y=00 p=A9 s=FD pc=0202 cyc=2
+rp2a03 adc-d99 a=9A x=00 y=00 p=A8 s=FD pc=0202 cyc=2
+mos6502 sbc-d a=99 x=00 y=00 p=A8 s=FD pc=0202 cyc=2
+mos6502 cmp a=40 x=00 y=00 p=A0 s=FD pc=0202 cyc=2
+mos6502 jmp-ind a=00 x=00 y=00 p=20 s=FD pc=6C34 cyc=5
+mos6502 brk a=00 x=00 y=00 p=24 s=FA pc=3000 cyc=7
+mos6502 brk-stack a=02 x=00 y=00 p=24 s=FA pc=0205 cyc=11
+mos6502 jsr-rts a=00 x=00 y=00 p=20 s=FD pc=0203 cyc=12
+mos6502 lax a=81 x=81 y=00 p=A0 s=FD pc=0202 cyc=3
+mos6502 dcp a=10 x=00 y=00 p=23 s=FD pc=0202 cyc=5
+mos6502 arr a=FF x=00 y=00 p=A1 s=FD pc=0202 cyc=2
+mos6502 sbx a=1F x=0F y=00 p=21 s=FD pc=0202 cyc=2
+mos6502 jam a=00 x=00 y=00 p=20 s=FD pc=0201 cyc=6
+mos6510 port a=FD x=00 y=00 p=A0 s=FD pc=020A cyc=13
+mos6510 ddr a=07 x=00 y=00 p=20 s=FD pc=0206 cyc=8
+mos6507 a13 a=42 x=00 y=00 p=20 s=FD pc=0203 cyc=4
+mos8502 port a=BF x=00 y=00 p=A0 s=FD pc=020A cyc=13
+rp2a07 sbc-d a=FF x=00 y=00 p=A8 s=FD pc=0202 cyc=2
+mos6502 noport a=07 x=00 y=00 p=20 s=FD pc=0206 cyc=8
+[exit 0]

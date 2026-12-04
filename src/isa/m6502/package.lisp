@@ -1,0 +1,23 @@
+;;;; package.lisp - the ISA.M6502 package: the MOS 6502 family, every model of one description; its state contract.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :isa.m6502
+  (:use :cl :core)
+  (:export
+    ;; the state (state.lisp): the contract with a machine (the C64's, later)
+    #:m6502 #:make-m6502 #:m6502-state-p #:copy-m6502
+    #:m6502-r #:m6502-s #:m6502-p #:m6502-pc #:m6502-npc #:m6502-pbr #:m6502-dbr #:m6502-d
+    #:m6502-e #:m6502-b #:m6502-mpr #:m6502-spd #:m6502-ddr #:m6502-por #:m6502-pin
+    #:m6502-cyc #:m6502-irq #:m6502-nmi #:m6502-rst #:m6502-ipoll #:m6502-halt #:m6502-exc
+    #:+ra+ #:+rx+ #:+ry+ #:+rz+
+    #:+halt-run+ #:+halt-wai+ #:+halt-stp+ #:+halt-jam+
+    ;; the models (model.lisp)
+    #:m6502-models #:m6502-model-isa #:m6502-model-prop #:with-m6502-model
+    ;; the encodings and the facts of each opcode (defop.lisp)
+    #:m6502-ops #:m6502-op #:m6502-op-name #:m6502-op-opcode #:m6502-op-mode #:m6502-op-access
+    #:m6502-op-models #:m6502-op-mnemonic #:m6502-mode-length #:m6502-op-cycles
+    #:m6502-model-opcodes
+    ;; the guest role (exec.lisp, asm.lisp)
+    #:m6502-reset #:m6502-assemble #:m6502-load-program
+    ;; the host role (enc.lisp, cost.lisp)
+    #:m6502-encoder-name #:m6502-emit #:m6502-insn-cost #:m6502-insn-cost-units))

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The 6502 family (src/isa/m6502): semantics on sample values per model,
+# and every model against Tom Harte's SingleStepTests ([SST65X02],
+# [SST65816]), sampled, every bus cycle compared, evaluated and lowered.
+set(m6502_t ${CMAKE_CURRENT_LIST_DIR})
+xspe_m6502_files(m6502_sem_l "mos6502;mos6507;mos6510;mos8500;mos8502;rp2a03;rp2a07" ON)
+xspe_eval_test(m6502_sem ${XSPE_CORE} ${m6502_sem_l} ${m6502_t}/sem.lisp ${m6502_t}/run.lisp)
+
+# SingleStepTests (XSPE_M6502_SST, cmake/deps.cmake): a set of the
+# checkout, the model it runs on, the file suffix, the registers. 4 cases
+# of each opcode, every 97th of its 10000: the full sets (1.8 GB of JSON)
+# stay out of ctest. Without the data one test says SKIP.
+set(m6502_sst_sets
+    "6502|mos6502|.json|pc,s,a,x,y,p"
+    "nes6502|rp2a03|.json|pc,s,a,x,y,p")
+set(m6502_sst_have OFF)
+foreach(s ${m6502_sst_sets})
+    string(REPLACE "|" ";" s "${s}")
+    list(GET s 0 set)
+    list(GET s 1 model)
+    list(GET s 2 suffix)
+    list(GET s 3 regs)
+    set(dir ${XSPE_SST65X02_DIR}/${set}/v1)
+    if(NOT EXISTS ${dir}/a9${suffix})
+        continue()
+    endif()
+    set(m6502_sst_have ON)
+    set(cases ${CMAKE_CURRENT_BINARY_DIR}/m6502/sst_${set}.lisp)
+    add_test(NAME m6502_sst_${set}_cases
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DSST=${m6502_t}/sst.c -DDIR=${dir}
+            -DSUFFIX=${suffix} -DREGS=${regs} -DN=4 -DSTRIDE=97 -DNAME=${set} -DOUT=${cases}
+            -P ${m6502_t}/sstcases.cmake)
+    set_tests_properties(m6502_sst_${set}_cases PROPERTIES FIXTURES_SETUP m6502_sst_${set})
+    xspe_m6502_files(l ${model} ON)
+    xspe_eval_test(m6502_sst_${set} ${XSPE_CORE} ${l} ${cases} ${m6502_t}/sstdiff.lisp ${m6502_t}/run.lisp)
+    xspe_lower_test(m6502_sst_${set} ${XSPE_CORE} ${l} ${cases} ${m6502_t}/sstdiff.lisp)
+    set_tests_properties(m6502_sst_${set} lower_m6502_sst_${set} PROPERTIES FIXTURES_REQUIRED m6502_sst_${set})
+endforeach()
+if(NOT m6502_sst_have)
+    add_test(NAME m6502_sst COMMAND ${CMAKE_COMMAND} -E echo
+        "SKIP: no SingleStepTests (configure with -DXSPE_M6502_SST=ON)")
+    set_tests_properties(m6502_sst PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+endif()

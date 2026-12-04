@@ -694,6 +694,63 @@ they belong to.
   bit 1 is a normal number of the 680x0's extended format). A cross-check
   of the format's rules, not the source of the description.
 
+### The 6502 family (src/isa/m6502)
+
+- **[MCS6500]** MOS Technology, Inc. *MCS6500 Microcomputer Family
+  Programming Manual*, publication 6500-50A, January 1976. The registers,
+  the flags, every documented instruction and mode (appendix A, B), the
+  decimal mode, the interrupts and BRK, the stack, JMP ($xxFF).
+- **[64DOC]** J. West, M. Mäkelä. *Documentation for the NMOS 65xx/85xx
+  Instruction Set* ("64doc"), the text of 1994-06-03 *(unverified: the
+  date is from memory)*. Each instruction's cycles and bus addresses on
+  the NMOS core, the dummy reads and writes, the branch timing, the
+  interrupt poll and the NMI hijack.
+- **[NMOS-NMS]** groepaz. *No More Secrets: NMOS 6510 Unintended Opcodes*,
+  version 0.99, 2024-12-24 *(unverified: the version is from memory)*.
+  The undocumented opcodes, their flags, the unstable ones (ANE, LXA,
+  SHA, SHX, SHY, TAS) and their "magic" constant, the JAMs.
+- **[DECIMAL]** B. Clark. *Decimal Mode*, 6502.org tutorial,
+  http://www.6502.org/tutorials/decimal_mode.html, revision of 2004
+  *(unverified: the revision is from memory)*. The decimal ADC and SBC
+  of each core as sequences (appendix A: seq. 1, 2 for N, V on the 6502,
+  3 for its SBC, 4 for the 65C02's), N, V and Z per core.
+- **[MOS6510]** MOS Technology. *6510 Microprocessor with I/O* data sheet
+  *(unverified: the revision is from memory)*. The on-chip port P0-P5 at
+  $0000 (direction) and $0001 (data).
+- **[MOS6507]** MOS Technology. *MCS6500 Microprocessors* data sheet (the
+  6502-6507 family) *(unverified: the revision is from memory)*. The
+  6507's 13 address lines and its missing IRQ and NMI pins.
+- **[MOS8502]** Commodore Semiconductor Group. *8502 Microprocessor with
+  I/O* data sheet *(unverified: the revision is from memory)*. The
+  7-bit port of the C128's CPU.
+- **[NESDEV]** NESdev wiki, https://www.nesdev.org/wiki/ (the pages
+  "CPU", "CPU unofficial opcodes", "CPU interrupts"). *Not pinned (a wiki;
+  read 2026-12).* The 2A03 and 2A07: the NMOS core without decimal mode.
+- **[W65C02S]** The Western Design Center, Inc. *W65C02S 8-bit
+  Microprocessor* data sheet *(unverified: the revision is from memory)*.
+  The 65C02's instructions and modes (table 5-2), its cycles and bus
+  (table 5-7), WAI and STP, the decimal mode's extra cycle.
+- **[R65C02]** Rockwell International. *R65C00/21 and R65C29
+  Microprocessors* data sheet *(unverified: the revision is from
+  memory)*. RMB, SMB, BBR, BBS.
+- **[W65C816S]** The Western Design Center, Inc. *W65C816S 8/16-bit
+  Microprocessor* data sheet *(unverified: the revision is from memory)*.
+- **[HUC6280]** Hudson Soft. *HuC6280 CMOS 8-bit Microprocessor Hardware
+  Manual* *(unverified: the edition is from memory)*.
+- **[SST65X02]** T. Harte et al. *SingleStepTests/65x02*,
+  https://github.com/SingleStepTests/65x02, commit
+  `2f6980a2d95757486c7bee24355c360e40e2a224`, MIT licence. 10000 random
+  single instructions per opcode for the sets 6502, nes6502, wdc65c02,
+  rockwell65c02 and synertek65c02: the state and memory before and after
+  and every bus cycle. Fetched through cpmfile.json (`sst-65x02`); the
+  tests m6502_sst_* sample it (tests/isa/m6502/sst.c). Facts the data
+  gives and no data sheet does (the 65C02's bus addresses of its dummy
+  cycles, the ANE and LXA constant $EE) cite it.
+- **[SST65816]** T. Harte et al. *SingleStepTests/65816*,
+  https://github.com/SingleStepTests/65816, commit
+  `307c63f5673c8c6b861c52f71ddb89212a227480`, MIT licence. The same for
+  the 65C816, emulation and native mode (`sst-65816`).
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of

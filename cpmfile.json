@@ -62,6 +62,18 @@
         "repo": "KhronosGroup/Vulkan-Headers",
         "version": "v1.4.367"
     },
+    "sst-65x02": {
+        "hash": "0e9b91bc0c9cc876da0939159c55e7902c7bbb0b7296914ec4c882672002ed57229a7f6cc4131eb78c99cf8aa1c289111fdf39e9ffe2e22155ad48a5eec17f08",
+        "package": "sst65x02",
+        "repo": "SingleStepTests/65x02",
+        "version": "2f6980a2d95757486c7bee24355c360e40e2a224"
+    },
+    "sst-65816": {
+        "hash": "20e6f42f63d95ac611e43d2e873ddeca1a6eaec4a9109502b23b3e8f4a965636213d524210cca9bc94c4d9ac5febe507b4bbc06e6708501f8536478e4f43b215",
+        "package": "sst65816",
+        "repo": "SingleStepTests/65816",
+        "version": "307c63f5673c8c6b861c52f71ddb89212a227480"
+    },
     "riscv-opcodes": {
         "hash": "1db6a76198fc26d8192afaaa8998c74dfb9179d7dea41372d2f51d537fd4212f2f49debe557221ba4cab044f7ff3303c7788cd9f5ee4a054ebc341986e7041dc",
         "package": "riscv-opcodes",

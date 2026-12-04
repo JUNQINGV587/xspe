@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The MOS 6502 family (src/isa/m6502/README.md, docs/isa.md): one
+# description, instantiated for each CPU model of XSPE_M6502_MODELS
+# (model/<name>.lisp), each its own ISA on one state. A machine narrows the
+# list (the C64: mos6510) and sets XSPE_M6502_BUS for its memory map
+# (bus.lisp). The guest role (exec, asm) and the host role (enc, cost).
+file(GLOB xspe_m6502_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
+list(TRANSFORM xspe_m6502_models REPLACE "\\.lisp$" "")
+set(XSPE_M6502_MODELS mos6502 CACHE STRING "6502 family CPU models: src/isa/m6502/model/<model>.lisp, a list")
+foreach(m ${XSPE_M6502_MODELS})
+    if(NOT m IN_LIST xspe_m6502_models)
+        message(FATAL_ERROR "XSPE_M6502_MODELS: no model ${m} (${xspe_m6502_models})")
+    endif()
+endforeach()
+# xspe_m6502_files(<var> <models> <bus>): the files of a description of
+# MODELS (a list of model names) in load order, with a machine's bus
+# (bus.lisp) when BUS is true. A test of some models calls it for them.
+function(xspe_m6502_files var models bus)
+    set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
+    set(l ${d}/package.lisp ${d}/model.lisp)
+    foreach(m ${models})
+        list(APPEND l ${d}/model/${m}.lisp)
+    endforeach()
+    list(APPEND l ${d}/state.lisp)
+    if(bus)
+        list(APPEND l ${d}/bus.lisp)
+    endif()
+    list(APPEND l ${d}/cycle.lisp ${d}/defop.lisp ${d}/alu.lisp ${d}/insns.lisp ${d}/undoc.lisp
+        ${d}/exec.lisp)
+    set(${var} ${l} PARENT_SCOPE)
+endfunction()
+xspe_m6502_files(xspe_m6502_l "${XSPE_M6502_MODELS}" "${XSPE_M6502_BUS}")
+list(APPEND XSPE_LISP ${xspe_m6502_l})

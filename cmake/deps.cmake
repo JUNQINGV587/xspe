@@ -115,3 +115,23 @@ if(XSPE_REGEN)
     set(XSPE_BINUTILS_DIR "${binutils_SOURCE_DIR}" CACHE INTERNAL "binutils' sources")
     set(XSPE_M68K_OPC "${binutils_SOURCE_DIR}/opcodes/m68k-opc.c" CACHE INTERNAL "binutils' 680x0 opcode table")
 endif()
+
+# Test data (not generator inputs): Tom Harte's SingleStepTests for the 6502
+# family, the per-instruction states and bus cycles the tests m6502_sst_*
+# compare the description with (tests/isa/m6502/tests.cmake). Large (2.3
+# GB in the CPM cache): fetched only with XSPE_M6502_SST=ON; the tests
+# sample it (4 cases per opcode) and skip without it. XSPE_SST65X02_DIR and
+# XSPE_SST65816_DIR may name checkouts instead.
+option(XSPE_M6502_SST "Fetch the SingleStepTests of the 6502 family (65x02, 65816) for the m6502_sst tests" OFF)
+if(XSPE_M6502_SST)
+    if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
+        set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
+    endif()
+    list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/cpmutil")
+    include(CPMUtil)
+    AddJsonPackage(NAME sst-65x02 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_SST65X02_DIR "${sst65x02_SOURCE_DIR}" CACHE PATH "a SingleStepTests/65x02 checkout" FORCE)
+    AddJsonPackage(NAME sst-65816 DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_SST65816_DIR "${sst65816_SOURCE_DIR}" CACHE PATH "a SingleStepTests/65816 checkout" FORCE)
+    message(STATUS "SingleStepTests: ${XSPE_SST65X02_DIR} ${XSPE_SST65816_DIR}")
+endif()
