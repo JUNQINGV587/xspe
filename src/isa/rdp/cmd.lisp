@@ -90,17 +90,17 @@
 
 (defrdp load-tlut "..110000 sl:12 tl:12 ..... tile:3 sh:12 th:12" ()
   (:doc "Load TLUT (30h): palette entries SL..SH (10.2) of the texture image into the tile")
-  (with-pair cpu (pair-tmem-load cpu))
+  (with-pair cpu (pair-tmem-load cpu insn 0))
   (tmem-load-tlut cpu insn))
 
 (defrdp load-block "..110011 sl:12 tl:12 ..... tile:3 sh:12 dxt:12" ()
   (:doc "Load Block (33h): texels SL..SH of row TL, T stepped by DxT a 64-bit word")
-  (with-pair cpu (pair-tmem-load cpu))
+  (with-pair cpu (pair-tmem-load cpu insn 1))
   (tmem-load-block cpu insn))
 
 (defrdp load-tile "..110100 sl:12 tl:12 ..... tile:3 sh:12 th:12" ()
   (:doc "Load Tile (34h): the rectangle SL,TL..SH,TH (10.2) of the texture image")
-  (with-pair cpu (pair-tmem-load cpu))
+  (with-pair cpu (pair-tmem-load cpu insn 2))
   (tmem-load-tile cpu insn))
 
 ;;; ---- the render state -----------------------------------------------------------------------

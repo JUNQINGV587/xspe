@@ -391,6 +391,24 @@
   (unless (box-empty +box-zi-dirty+) (rv-write-back r +box-zi-dirty+ 1) (box-clear +box-zi-dirty+))
   nil)
 
+(defun rv-image-reads (z a0 a1)
+  "can bytes A0..A1 (half-open, physical) hold pixels of the drawn box of the colour image
+   (Z 1: the Z image)?"
+  (declare (type u8 z) (type u64 a0 a1))
+  (let ((b (if (= z 1) +box-zi-dirty+ +box-ci-dirty+)))
+    (and (not (box-empty b))
+         (or (> a1 #x1000000)          ; past 16 MiB: it wraps, taken as reading anything
+             (let ((i0 (rv-pixel-address z 0 (box b 1))) (i1 (rv-pixel-address z 0 (box b 3))))
+               (or (> i0 i1)           ; the image wraps
+                   (and (< a0 i1) (< i0 a1))))))))
+
+(defun rv-flush-read (r a0 a1)
+  "what the Voodoo drew written back, of the images that bytes A0..A1 can hold"
+  (declare (type isa.rdp::rdp r) (type u64 a0 a1))
+  (when (rv-image-reads 0 a0 a1) (rv-write-back r +box-ci-dirty+ 0) (box-clear +box-ci-dirty+))
+  (when (rv-image-reads 1 a0 a1) (rv-write-back r +box-zi-dirty+ 1) (box-clear +box-zi-dirty+))
+  nil)
+
 (defun rv-drop (r)
   "written back, and the Voodoo's copies dropped (RDRAM may change under them)"
   (declare (type isa.rdp::rdp r))
@@ -1924,10 +1942,21 @@
       (rv-fill-rect r w)
       (rv-draw r +rv-rect-kind+ w)))
 
-(defun isa.rdp::pair-tmem-load (r)
-  "before a TMEM load: the image may be what the load reads, written back first"
-  (declare (type isa.rdp::rdp r))
-  (rv-flush r)
+(defun isa.rdp::pair-tmem-load (r w kind)
+  "before a TMEM load (command word W; KIND 0 Load TLUT, 1 Load Block, 2 Load Tile): an image
+   the Voodoo drew into written back first if the load can read it"
+  (declare (type isa.rdp::rdp r) (type u64 w) (type u8 kind))
+  (let* ((sl (ldb (byte 12 44) w)) (tl (ldb (byte 12 32) w)) (sh (ldb (byte 12 12) w))
+         (th (ldb (byte 12 0) w))
+         (stride (ash (* (isa.rdp::rdp-ti-width r) (ash 4 (isa.rdp::rdp-ti-size r))) -3))
+         (base (isa.rdp::rdp-ti-addr r)) (a0 0) (a1 0))
+    (declare (type u64 sl tl sh th stride base a0 a1))
+    ;; the bytes it can read, a little more than less: whole rows, and a Load Block's run at
+    ;; up to 8 bytes a texel
+    (if (= kind 1)
+        (setq a0 (+ base (* tl stride)) a1 (+ a0 (* (+ (- sh (min sh sl)) 1) 8) 8))
+        (setq a0 (+ base (* (ash tl -2) stride)) a1 (+ base (* (+ (ash th -2) 1) stride) 8)))
+    (rv-flush-read r a0 a1))
   (setq *rv-tex-gen* (wrap 32 (+ *rv-tex-gen* 1)))
   nil)
 

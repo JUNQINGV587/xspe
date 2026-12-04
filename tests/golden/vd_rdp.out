@@ -96,4 +96,7 @@ z: the Z image: 0 lists, 0 of 0 pixels differ: 0 drawn by one, colour within 0, 
   mapped rect (bake): 1
 fill-mode triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
   refused a fill-mode triangle: 1
+an image loaded as a texture in its list: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped fill rectangle: 1
+  mapped copy rectangle (copy): 1
 [exit 0]

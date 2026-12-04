@@ -121,4 +121,23 @@
 (case-z)
 (case-2cycle)
 (case-fill-triangle)
+
+(defun case-image-texture ()
+  "a rectangle drawn into the image, then (no Sync Full between) loaded from it as a
+   texture and copied 8 pixels across: the pair writes back what it drew before the load"
+  (setup +fmt-rgba+ +siz-16+ 32 +mode-fill+)
+  (emit (c-fill-color #xF83FF83F))
+  (emit (c-fill-rect 0 0 (* 4 3) (* 4 1)))
+  (emit (c-other-modes +mode-copy+))
+  (emit (c-tex-image +fmt-rgba+ +siz-16+ 32 +fb+))
+  (emit (c-set-tile +fmt-rgba+ +siz-16+ 1 0 7 0 0 0 0 0))
+  (emit (c-tile-cmd #x34 7 0 0 12 4))
+  (emit (c-set-tile +fmt-rgba+ +siz-16+ 1 0 0 0 0 0 0 0))
+  (emit (c-tile-cmd #x32 0 0 0 12 4))
+  (emit (c-tex-rect 0 (* 4 8) 0 (* 4 11) (* 4 1) 0))
+  (emit (c-tex-coords 0 0 #x1000 #x400))
+  (emit (c-sync-full))
+  (run-list *r*)
+  (done "an image loaded as a texture in its list" +fb+ (* 32 6 2)))
+(case-image-texture)
 (setq *bad* *checked*)
