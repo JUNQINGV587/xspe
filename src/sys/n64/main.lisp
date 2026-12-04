@@ -108,7 +108,15 @@
   (declare (type u64 until) (ignore until))
   (setq *frame-limit* (+ *frames* 1) *insn-limit* *opt-insns* *n64-stop* 0)
   (n64-run)
-  +run-go+)
+  (if (= *n64-stop* 3)
+      ;; the CPU's description refused a thing (src/isa/mips/vrdefs.lisp): its gap named
+      (progn (host-write-string "run: the VR4300 refused at pc ")
+             (host-write-hex (mips-pc *cpu*) 8)
+             (host-write-string ": ")
+             (vr4300-gap-name (mips-why *cpu*))
+             (host-newline)
+             +run-fault+)
+      +run-go+))
 
 (defun machine-loaded ()
   (apply-options)

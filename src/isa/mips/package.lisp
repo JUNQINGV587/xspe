@@ -16,7 +16,7 @@
     #:mips-cop0w #:mips-tlbw #:mips-fpd #:mips-llbit #:mips-c0latch #:mips-cop2l
     #:mips-cycles #:mips-retired #:mips-rndbase #:mips-rndprev #:mips-rndpwired
     #:mips-re #:mips-cached #:mips-lastva #:mips-ictag #:mips-icdata #:mips-dctag
-    #:mips-dcdata #:mips-ce #:mips-why #:mips-gaps
+    #:mips-dcdata #:mips-ce #:mips-why #:mips-gaps #:vr4300-gap-name
     #:+exc-none+ #:+exc-illegal+ #:+exc-syscall+ #:+exc-break+ #:+exc-overflow+
     #:+exc-adel+ #:+exc-ades+ #:+exc-trap+ #:+exc-cpu+ #:+exc-ibe+ #:+exc-dbe+
     #:+exc-mod+ #:+exc-tlbl+ #:+exc-tlbs+ #:+exc-tlbl-miss+ #:+exc-tlbs-miss+ #:+exc-fpe+
