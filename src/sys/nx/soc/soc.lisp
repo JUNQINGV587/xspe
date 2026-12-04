@@ -45,7 +45,27 @@
 ;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; RESERVED_ODM4 (1D8h)
 ;;;;     204h, an Icosa in production; the rest 0;
 ;;;;   * KFUSE: STATE (80h) done, its CRC passed;
-;;;;   * PMC, PINMUX: read back what was written.
+;;;;   * PMC: PWRGATE_TOGGLE (30h) with START (8) turns the power partition
+;;;;     its PARTID (4:0) names on or off in PWRGATE_STATUS (38h) at once,
+;;;;     START reading 0 ([AMS] fusee_cpu.cpp PowerOnPartition waits on
+;;;;     both); the rest reads back what was written;
+;;;;   * PINMUX: reads back what was written.
+;;;; The CCPLEX's blocks (the four Cortex-A57s' side; [AMS] fusee_cpu.cpp's
+;;;; SetupCpu and StartCpu, secmon_memory_layout.hpp's windows):
+;;;;   * GIC (5004_1000h distributor, 5004_2000h CPU interface): src/dev/gic,
+;;;;     each access with the CPU (SOC-CPU) and security (SOC-NS) the bus is
+;;;;     given (the BPMP's: CPU 0, secure);
+;;;;   * FLOW (6000_7000h): RAM_REPAIR (40h) REQ (0) is done at once, STS
+;;;;     (1) set; the rest reads back what was written;
+;;;;   * SB (6000_C000h): AA64_RESET_LOW (230h, bit 0 a flag) and HIGH
+;;;;     (234h) are the CPUs' reset vector (SOC-CPU-RESET-VECTOR);
+;;;;   * CAR's RST_CPUG_CMPLX_SET (450h) and _CLR (454h): the CPU complex's
+;;;;     resets, all held at power on: CPURESETn (n), CORERESETn (16+n),
+;;;;     NONCPURESET (29); SOC-CPU-RUNNING says when core n is out of reset
+;;;;     and powered (CRAIL 0, C0NC 15 and its CEn: 14, 9, 10, 11);
+;;;;   * SysCtr0 (700F_0000h): the system counter at CNTFID0 (20h; fusee
+;;;;     writes 19.2 MHz), counting from CNTCV0/1 (08h, 0Ch) while CNTCR
+;;;;     (00h) EN (0) is set (SOC-COUNTER: the CPUs' generic timers read it).
 ;;;; Time passes when the machine says (SOC-ADVANCE): a frame ends on the
 ;;;; display every 16 667 µs (60 Hz).
 
@@ -61,7 +81,8 @@
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
-         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache*)
+         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*)
+         (type gic *gic*) (type u32 *cpug-rst* *soc-cpu* *soc-ns*) (type u64 *ctr-base* *ctr-us*)
          (type u64 *soc-us* *soc-next-frame* *dram-size*) (type u32 *soc-unmapped*))
 (defparameter *mc* (make-tegra-mc))
 (defparameter *emc0* (make-tegra-emc))
@@ -89,6 +110,15 @@
 (defparameter *pinmux* (make-dev))
 (defparameter *fuse* (make-dev))
 (defparameter *bpcache* (make-dev))     ; the BPMP's cache controller
+(defparameter *gic* (make-gic))
+(defparameter *flow* (make-dev))        ; the flow controller
+(defparameter *sb* (make-dev))          ; the secure boot block
+(defparameter *sysctr* (make-dev))      ; the system counter
+(defparameter *cpug-rst* #xFFFFFFFF)    ; RST_CPUG_CMPLX: the CPU complex's resets, 1 held
+(defparameter *soc-cpu* 0)              ; the CPU of the access the bus makes (for the GIC's banks)
+(defparameter *soc-ns* 0)               ; its security: 1 non-secure
+(defparameter *ctr-base* 0)             ; SysCtr0's count at *CTR-US*
+(defparameter *ctr-us* 0)
 ;; the keys a TSEC keygen firmware leaves in the SE (an HLE answer, an open issue: dev/tegra/tsec.lisp):
 ;; words 0-3 the TSEC key (slot 12), 4-7 the TSEC root key (slot 13), from --keys (soc/boot.lisp)
 (declaim (type (simple-array (unsigned-byte 32) (8)) *tsec-keys*))
@@ -105,12 +135,14 @@
 (defmacro soc-reset-devices ()
   `(progn ,@(mapcar (lambda (d) `(dev-reset ,d))
                     '(*mc* *emc0* *emc1* *dc* *dsi* *se* *tsec* *gpio* *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*
-                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache*))))
+                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*))))
 
 (defun soc-reset ()
   "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
    their buses, the time at 0"
   (soc-reset-devices)
+  (gic-reset *gic*)
+  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
   (tse-attach *se*)
@@ -181,11 +213,80 @@
 (defun car-write (off v mask)
   (declare (type u32 off v mask))
   (let ((sc (car-set-clr off)))
-    (if (= sc #xFFFF)
-        (dev-store *car* off v mask)
-        (if (logbitp 16 sc)
-            (dev-set-bits *car* (ldb (byte 16 0) sc) (logand v mask))
-            (dev-clear-bits *car* (ldb (byte 16 0) sc) (logand v mask)))))
+    (cond ((= off #x450) (setq *cpug-rst* (logior *cpug-rst* (logand v mask))))
+          ((= off #x454)
+           (let ((was (logior (soc-cpu-running 0) (ash (soc-cpu-running 1) 1) (ash (soc-cpu-running 2) 2)
+                              (ash (soc-cpu-running 3) 3))))
+             (setq *cpug-rst* (logand *cpug-rst* (wrap 32 (lognot (logand v mask)))))
+             (dotimes (n 4)
+               (when (and (= (soc-cpu-running n) 1) (not (logbitp n was)))
+                 (say 1 "nx soc: CCPLEX core " (udec n) " out of reset at " (hex (soc-cpu-reset-vector) 10))))))
+          ((= sc #xFFFF)
+           (dev-store *car* off v mask))
+          ((logbitp 16 sc) (dev-set-bits *car* (ldb (byte 16 0) sc) (logand v mask)))
+          (t (dev-clear-bits *car* (ldb (byte 16 0) sc) (logand v mask)))))
+  nil)
+
+;;; ---- the CCPLEX's blocks ------------------------------------------------------------------------
+
+(defun pmc-read (off)
+  (declare (type u32 off))
+  (if (= off #x30) (logand (dev-read *pmc* off) (lognot #x100)) (dev-read *pmc* off)))
+
+(defun pmc-write (off v mask)
+  (declare (type u32 off v mask))
+  (dev-store *pmc* off v mask)
+  (when (and (= off #x30) (logbitp 8 (dev-reg *pmc* off)))
+    (let ((b (ash 1 (ldb (byte 5 0) (dev-reg *pmc* off)))))
+      (setf (dev-reg *pmc* #x38) (logxor (dev-reg *pmc* #x38) b))
+      (dev-clear-bits *pmc* off #x100)))
+  nil)
+
+(defun flow-write (off v mask)
+  (declare (type u32 off v mask))
+  (dev-store *flow* off v mask)
+  (when (and (= off #x40) (logbitp 0 (dev-reg *flow* off)))
+    (dev-set-bits *flow* off 2))
+  nil)
+
+(defun soc-cpu-reset-vector ()
+  "the CPUs' AArch64 reset vector as SB_AA64_RESET_LOW and _HIGH hold it"
+  (logior (ash (dev-reg *sb* #x234) 32) (logand (dev-reg *sb* #x230) (lognot 3))))
+
+(defun soc-cpu-running (n)
+  "1 when core N (0-3) of the CCPLEX is out of reset and powered: CPURESETn, CORERESETn and NONCPURESET clear;
+   the partitions CRAIL, C0NC and the core's CEn on"
+  (declare (type u32 n))
+  (let ((ce (cond ((= n 0) 14) ((= n 1) 9) ((= n 2) 10) (t 11)))
+        (pg (dev-reg *pmc* #x38)))
+    (if (and (not (logbitp n *cpug-rst*)) (not (logbitp (+ 16 n) *cpug-rst*)) (not (logbitp 29 *cpug-rst*))
+             (logbitp 0 pg) (logbitp 15 pg) (logbitp ce pg))
+        1 0)))
+
+(defun ctr-ticks (us)
+  "the 19.2 MHz counts in US microseconds"
+  (declare (type u64 us))
+  (floor (* us 96) 5))
+
+(defun soc-counter ()
+  "SysCtr0's count now: the CPUs' generic counter"
+  (if (logbitp 0 (dev-reg *sysctr* 0))
+      (wrap 64 (+ *ctr-base* (- (ctr-ticks *soc-us*) (ctr-ticks *ctr-us*))))
+      *ctr-base*))
+
+(defun sysctr-read (off)
+  (declare (type u32 off))
+  (cond ((= off #x08) (ldb (byte 32 0) (soc-counter)))
+        ((= off #x0C) (ldb (byte 32 32) (soc-counter)))
+        (t (dev-read *sysctr* off))))
+
+(defun sysctr-write (off v mask)
+  (declare (type u32 off v mask))
+  (let ((now (soc-counter)))
+    (cond ((= off #x08) (setq *ctr-base* (logior (logand now (ash #xFFFFFFFF 32)) (dev-merge (ldb (byte 32 0) now) v mask))))
+          ((= off #x0C) (setq *ctr-base* (logior (ash (dev-merge (ldb (byte 32 32) now) v mask) 32) (ldb (byte 32 0) now))))
+          (t (setq *ctr-base* now) (dev-store *sysctr* off v mask)))
+    (setq *ctr-us* *soc-us*))
   nil)
 
 (defun rtc-read (off)
@@ -277,6 +378,8 @@
     (cond ((and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (dev-dma-read32 w))
           ((and (>= w +dram+) (< w (+ +dram+ *dram-size*))) (dev-dma-read32 w))
           ((and (>= w #x50040000) (< w #x50041000)) (dev-read *bpcache* (logand w #xFFF)))
+          ((and (>= w #x50041000) (< w #x50042000)) (gic-dist-read *gic* *soc-cpu* *soc-ns* (logand w #xFFF)))
+          ((and (>= w #x50042000) (< w #x50044000)) (gic-cpu-read *gic* *soc-cpu* *soc-ns* (logand w #x1FFF)))
           ((and (>= w #x54200000) (< w #x54240000)) (tdc-read *dc* (logand w #x3FFFF)))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-read *dsi* (logand w #x3FFFF)))
           ((and (>= w #x54500000) (< w #x54540000)) (ttsec-read *tsec* (logand w #x3FFFF)))
@@ -285,12 +388,15 @@
           ((and (>= w #x60005000) (< w #x60006000))
            (if (= (logand w #xFFF) #x10) (wrap 32 *soc-us*) (dev-read *tmr* (logand w #xFFF))))
           ((and (>= w #x60006000) (< w #x60007000)) (car-read (logand w #xFFF)))
+          ((and (>= w #x60007000) (< w #x60008000)) (dev-read *flow* (logand w #xFFF)))
+          ((and (>= w #x6000C000) (< w #x6000D000)) (dev-read *sb* (logand w #xFFF)))
           ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-read *gpio* (logand w #xFFF)))
           ((and (>= w #x70000000) (< w #x70001000)) (dev-read *misc* (logand w #xFFF)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-read w))
           ((and (>= w #x7000E000) (< w #x7000E400)) (rtc-read (logand w #x3FF)))
-          ((and (>= w #x7000E400) (< w #x7000F000)) (dev-read *pmc* (- w #x7000E400)))
+          ((and (>= w #x7000E400) (< w #x7000F000)) (pmc-read (- w #x7000E400)))
+          ((and (>= w #x700F0000) (< w #x700F1000)) (sysctr-read (logand w #xFFF)))
           ((and (>= w #x7000F800) (< w #x70010000)) (dev-read *fuse* (logand w #x7FF)))
           ((and (>= w #x70012000) (< w #x70014000)) (tse-read *se* (logand w #x1FFF)))
           ((or (and (>= w #x70019000) (< w #x7001A000)) (and (>= w #x7001C000) (< w #x7001E000)))
@@ -309,6 +415,8 @@
     (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*))))
            (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask)))
           ((and (>= w #x50040000) (< w #x50041000)) (bpcache-write (logand w #xFFF) v mask))
+          ((and (>= w #x50041000) (< w #x50042000)) (gic-dist-write *gic* *soc-cpu* *soc-ns* (logand w #xFFF) v mask))
+          ((and (>= w #x50042000) (< w #x50044000)) (gic-cpu-write *gic* *soc-cpu* *soc-ns* (logand w #x1FFF) v mask))
           ((and (>= w #x54200000) (< w #x54240000)) (tdc-write *dc* (logand w #x3FFFF) v mask))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
           ((and (>= w #x54500000) (< w #x54540000))
@@ -317,13 +425,16 @@
              (unless (= n (ttsec-answered *tsec*)) (soc-tsec-keys))))
           ((and (>= w #x60005000) (< w #x60006000)) (dev-store *tmr* (logand w #xFFF) v mask))
           ((and (>= w #x60006000) (< w #x60007000)) (car-write (logand w #xFFF) v mask))
+          ((and (>= w #x60007000) (< w #x60008000)) (flow-write (logand w #xFFF) v mask))
+          ((and (>= w #x6000C000) (< w #x6000D000)) (dev-store *sb* (logand w #xFFF) v mask))
           ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-write *gpio* (logand w #xFFF) v mask))
           ((and (>= w #x70000000) (< w #x70001000))
            (unless (= (logand w #xFFF) #x804) (dev-store *misc* (logand w #xFFF) v mask)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-write w v mask))
           ((and (>= w #x7000E000) (< w #x7000E400)) (dev-store *rtc* (logand w #x3FF) v mask))
-          ((and (>= w #x7000E400) (< w #x7000F000)) (dev-store *pmc* (- w #x7000E400) v mask))
+          ((and (>= w #x7000E400) (< w #x7000F000)) (pmc-write (- w #x7000E400) v mask))
+          ((and (>= w #x700F0000) (< w #x700F1000)) (sysctr-write (logand w #xFFF) v mask))
           ((and (>= w #x7000F800) (< w #x70010000)) (dev-store *fuse* (logand w #x7FF) v mask))
           ((and (>= w #x70012000) (< w #x70014000)) (tse-write *se* (logand w #x1FFF) v mask))
           ((or (and (>= w #x70019000) (< w #x7001A000)) (and (>= w #x7001C000) (< w #x7001E000)))

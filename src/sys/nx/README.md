@@ -62,8 +62,12 @@ tools/emummc on the card (docs/run.md, "A synthetic emuMMC": made from a
 firmware's NCAs, 23.0.0's tried) it reads emummc.ini, package1 from
 BOOT0 (the firmware's version), the BootConfig and package2 from
 BCPKG2-1, decrypts package2, loads Stratosphère and configures Exosphère,
-its splash on the screen; then it waits for the secure monitor, which
-runs on the CCPLEX (not described: no CCPLEX for now). The fuses read as
+its splash on the screen; it powers the CCPLEX on (the PMC's partitions,
+the flow controller's RAM repair), sets the reset vector and takes core 0
+out of reset at Exosphère's start, 4003_0000h (said with --log 1); then
+it waits for the secure monitor, which runs on core 0: the CCPLEX's
+blocks are on the bus (the GIC-400, src/dev/gic; the flow controller, SB,
+SysCtr0), its Cortex-A57s are not run yet (src/isa/a64 runs EL0 only). The fuses read as
 an Icosa in production (RESERVED_ODM4 204h).
 
     build-nxmle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
