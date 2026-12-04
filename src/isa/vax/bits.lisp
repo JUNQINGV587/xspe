@@ -39,6 +39,11 @@
              (setq v (logior v (ash (rd 8 (wrap 32 (+ a i))) (* 8 i)))))
            (bit-field v o size)))))
 
+;; OLD with its SIZE bits at POS replaced by V's low SIZE bits (SIZE and
+;; POS variable: dpb takes a constant size)
+(defmacro deposit (v size pos old)
+  `(let ((o ,old)) (logxor o (logand (logxor o (ash ,v ,pos)) (ones ,size ,pos)))))
+
 ;; write the low SIZE bits of V into the field at (POS, BASE)
 (defvaxfn field-write ((pos (unsigned-byte 32)) (size (unsigned-byte 8)) (base (unsigned-byte 33))
                        (v (unsigned-byte 32)))
@@ -46,10 +51,10 @@
         ((loc-reg-p base)
          (let ((n (wrap 4 base)))
            (if (<= (+ pos size) 32)
-               (set-reg r n (dpb v (byte size pos) (reg r n)))
+               (set-reg r n (deposit v size pos (reg r n)))
                (if (>= n 14)
                    (unpredictable +unpred-field+)
-                   (let ((x (dpb v (byte size pos) (logior (reg r n) (ash (reg r (+ n 1)) 32)))))
+                   (let ((x (deposit v size pos (logior (reg r n) (ash (reg r (+ n 1)) 32)))))
                      (set-reg r n (wrap 32 x))
                      (set-reg r (+ n 1) (bit-field x 32 32)))))
            0))
@@ -58,7 +63,7 @@
                 (nb (ash (+ o size 7) -3)) (old 0))
            (dotimes (i nb)
              (setq old (logior old (ash (rd 8 (wrap 32 (+ a i))) (* 8 i)))))
-           (let ((x (dpb v (byte size o) old)))
+           (let ((x (deposit v size o old)))
              (dotimes (i nb)
                (wr 8 (wrap 32 (+ a i)) (bit-field x (* 8 i) 8))))
            0))))

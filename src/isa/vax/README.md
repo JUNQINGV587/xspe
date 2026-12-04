@@ -37,6 +37,7 @@ Each file marks its facts so.
 | `fpu.lisp` | the F, D, G and H formats as DEC defines them; F, D and G arithmetic on core's primitives in the extended range, H moves, comparisons and conversions |
 | `exc.lisp` | exception and interrupt delivery through the SCB, change mode, the emulation frame |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-vax-cpu`) |
+| `asm.lisp` | `vax-assemble`: a two-pass assembler of forms, for the tests' programs |
 
 ## Use
 

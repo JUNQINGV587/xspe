@@ -211,15 +211,17 @@
 
 ;; an arithmetic trap or fault of type CODE (+arith-...+): the code is the
 ;; exception's parameter, pushed after the PC [VAXARM] *(unverified)*
+;; these raise and so leave the body; their value, 0, is never seen but
+;; lets them stand where a function's result is (raise's is NIL)
 (defmacro arith-trap (code)
-  `(progn (setf (vax-eparam cpu) ,code) (raise :arith-trap)))
+  `(progn (setf (vax-eparam cpu) ,code) (raise :arith-trap) 0))
 (defmacro float-fault (code)
-  `(progn (setf (vax-eparam cpu) ,code) (raise :float-fault)))
+  `(progn (setf (vax-eparam cpu) ,code) (raise :float-fault) 0))
 
 ;; refuse what is not described yet: WHAT (a +refused-...+) recorded, the
 ;; step stops; never a silent wrong result (CLAUDE.md)
 (defmacro refuse (what)
-  `(progn (setf (vax-refused cpu) ,what) (raise :not-described)))
+  `(progn (setf (vax-refused cpu) ,what) (raise :not-described) 0))
 
 ;; an UNPREDICTABLE case of the architecture: named and refused, not guessed
 (defmacro unpredictable (what)
