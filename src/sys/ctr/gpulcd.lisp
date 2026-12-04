@@ -11,8 +11,13 @@
 ;;;; [3DBREW] "GPU/External Registers" *(unverified)*.
 ;;;;
 ;;;;   (ctr-lcd-set-fb screen left right stride format): SCREEN 0 top, 1
-;;;;     bottom; LEFT and RIGHT physical addresses (RIGHT the stereoscopic
-;;;;     image, not shown); GSP's frame buffer info as the HLE takes it;
+;;;;     bottom; LEFT and RIGHT (RIGHT the stereoscopic image, not shown)
+;;;;     the process's virtual addresses, as GSP's FrameBufferInfo gives
+;;;;     them (libctru's framebuf0_vaddr), held as physical as the LCD
+;;;;     registers hold them: Azahar's SetBufferSwap converts them so
+;;;;     [AZAHAR] (core/hle/service/gsp/gsp_gpu.cpp); an address no
+;;;;     virtual page maps is taken as physical already;
+;;;;   (lcd-pixel screen x y): pixel (X, Y) of SCREEN's frame buffer, ARGB;
 ;;;;   (ctr-gpu-vblank): once a frame: both screens as one 400 x 480 picture,
 ;;;;     the top above, the bottom centred below it, through the presenter
 ;;;;     (src/present/picture.lisp). A screen with no frame buffer is black.
@@ -32,32 +37,35 @@
 (defun ctr-lcd-set-fb (screen left right stride format)
   "the frame buffers screen SCREEN (0 top, 1 bottom) scans out from the next vblank"
   (declare (type u32 screen left right stride format) (ignore right))
-  (let ((at (* 4 (min screen 1))))
-    (setf (aref *lcd* at) left (aref *lcd* (+ at 1)) stride (aref *lcd* (+ at 2)) (ldb (byte 3 0) format)
+  (let ((at (* 4 (min screen 1))) (pa (ctr-vaddr->paddr left)))
+    (setf (aref *lcd* at) (if (= pa 0) left pa) (aref *lcd* (+ at 1)) stride (aref *lcd* (+ at 2)) (ldb (byte 3 0) format)
           (aref *lcd* (+ at 3)) 1))
   (setq *lcd-sets* (wrap 32 (+ *lcd-sets* 1)))
   (say 2 "lcd: screen " (udec screen) " frame buffer " (hex left 8) " stride " (udec stride) " format "
        (hex format 8))
   nil)
 
-(defun lcd-screen (screen x0 w)
-  "screen SCREEN (W pixels wide) into the picture's rows from (* 240 SCREEN), at column X0"
-  (declare (type u32 screen x0 w))
+(defun lcd-pixel (screen x y)
+  "pixel (X, Y) of screen SCREEN's frame buffer as ARGB (opaque); black where it has none"
+  (declare (type u32 screen x y))
   (let* ((at (* 4 screen)) (left (aref *lcd* at)) (fmt (aref *lcd* (+ at 2)))
          (bpp (isa.pica:pica-pixel-bytes fmt))
          (stride (if (/= (aref *lcd* (+ at 1)) 0) (aref *lcd* (+ at 1)) (* 240 bpp)))
-         (va (if (or (= left 0) (= bpp 0)) 0 (ctr-paddr->vaddr left)))
-         (row0 (* 240 screen)))
-    (declare (type u32 left fmt bpp stride va row0))
+         (va (if (or (= left 0) (= bpp 0)) 0 (ctr-paddr->vaddr left))))
+    (declare (type u32 left fmt bpp stride va))
+    (if (= va 0)
+        #xFF000000
+        (logior #xFF000000
+                (isa.pica:pica-pixel-decode fmt (va-read (wrap 32 (+ va (* x stride) (* (- 239 y) bpp))) bpp))))))
+
+(defun lcd-screen (screen x0 w)
+  "screen SCREEN (W pixels wide) into the picture's rows from (* 240 SCREEN), at column X0"
+  (declare (type u32 screen x0 w))
+  (let ((row0 (* 240 screen)))
+    (declare (type u32 row0))
     (dotimes (y 240)
       (dotimes (x w)
-        (present:present-picture-put
-         (+ x0 x (* (+ row0 y) +lcd-width+))
-         (if (= va 0)
-             #xFF000000
-             (logior #xFF000000
-                     (isa.pica:pica-pixel-decode
-                      fmt (va-read (wrap 32 (+ va (* x stride) (* (- 239 y) bpp))) bpp))))))))
+        (present:present-picture-put (+ x0 x (* (+ row0 y) +lcd-width+)) (lcd-pixel screen x y)))))
   nil)
 
 (defun ctr-gpu-vblank ()

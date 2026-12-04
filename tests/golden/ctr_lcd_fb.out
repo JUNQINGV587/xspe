@@ -1,0 +1,9 @@
+top frame buffer at 20000000, bottom at 20100000, shown 1
+picture (0,0) FFFF0000
+picture (399,239) FF00FF00
+picture (200,100) FF4080FF
+picture (1,1) FF000000
+picture (40,240) FF0000FF
+picture (359,479) FF00FF00
+picture (0,240) FF000000
+[exit 0]

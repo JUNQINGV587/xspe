@@ -24,7 +24,7 @@
 ;;;; LCDs', the memory fills' as registers) are counted and said once.
 ;;;;
 ;;;; At each vblank the frame buffer updates are latched (ctr-lcd-set-fb, with
-;;;; the physical addresses the program gave) and every thread gets PDC0 and
+;;;; the virtual addresses the program gave, which it turns physical) and every thread gets PDC0 and
 ;;;; PDC1 and its event.
 
 (in-package :sys.ctr.hle)

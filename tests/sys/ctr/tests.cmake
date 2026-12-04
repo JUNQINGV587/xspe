@@ -9,3 +9,11 @@ if(XSPE_MACHINE STREQUAL "ctr" AND XSPE_REGEN AND TARGET swipcgen)
             -DREF=${PROJECT_SOURCE_DIR}/src/sys/ctr/ipc/gen/ifaces.lisp
             -P ${PROJECT_SOURCE_DIR}/tests/sys/horizon/regen.cmake)
 endif()
+# The LCDs' glue (src/sys/ctr/gpulcd.lisp, with lcdfix.lisp standing in for the presenter's picture, so no
+# machine build is needed): frame buffers given by their virtual addresses, as GSP's SetBufferSwap takes them,
+# shown at a vblank in the picture's layout.
+set(ctr_t ${CMAKE_CURRENT_LIST_DIR})
+set(ctr_src ${PROJECT_SOURCE_DIR}/src/sys/ctr)
+xspe_eval_test(ctr_lcd_fb ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A32} ${XSPE_PICA} ${ctr_t}/lcdfix.lisp
+    ${ctr_src}/package.lisp ${ctr_src}/params.lisp ${ctr_src}/mem.lisp ${ctr_src}/gpu.lisp ${ctr_src}/gpulcd.lisp
+    ${ctr_t}/lcdfb.lisp)
