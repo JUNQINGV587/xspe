@@ -33,7 +33,8 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(mips-i386-tilings verify-mips-i386 prove-mips-i386 print-mips-i386
-            vr4300-i386-variants prove-vr4300-i386 print-vr4300-i386))
+            vr4300-i386-variants prove-vr4300-i386 print-vr4300-i386
+            vr4300-branch-info vr4300-i386-branch-variants print-vr4300-i386-branches))
 
   (defun mips-i386-uwidth (insn)
     "the leaves' widths in the host's terms: a register 32 bits, a field its own"
@@ -191,17 +192,36 @@
                                 (t e))))))
              (w (e) (z `(wrap 32 ,e)))
              (cmp (c)
-               ;; a comparison of 64-bit values as one of their halves
+               ;; a comparison of 64-bit values as one of their halves: = and
+               ;; /= half by half; > <= >= as < with the operands swapped or
+               ;; the result inverted
+               (cond
+                 ((and (consp c) (member (car c) '(= /=)) (= (length c) 3))
+                  (let ((sa (split (second c))) (sb (split (third c))))
+                    (when (and sa sb)
+                      (if (eq (car c) '=)
+                          `(logand (b2i (= ,(w (first sa)) ,(w (first sb)))) (b2i (= ,(w (second sa)) ,(w (second sb)))))
+                          `(logior (b2i (/= ,(w (first sa)) ,(w (first sb)))) (b2i (/= ,(w (second sa)) ,(w (second sb)))))))))
+                 ((and (consp c) (eq (car c) '>) (= (length c) 3)) (cmp `(< ,(third c) ,(second c))))
+                 ((and (consp c) (eq (car c) '<=) (= (length c) 3))
+                  (let ((x (cmp `(< ,(third c) ,(second c))))) (and x `(logxor ,x 1))))
+                 ((and (consp c) (eq (car c) '>=) (= (length c) 3))
+                  (let ((x (cmp `(< ,(second c) ,(third c))))) (and x `(logxor ,x 1))))
+                 (t (lt c))))
+             (lt (c)
                (when (and (consp c) (eq (car c) '<) (= (length c) 3))
                  (let* ((a (second c)) (b (third c))
-                        (signed (and (consp a) (eq (car a) 'sext) (eql (second a) 64)))
+                        (signed (or (and (consp a) (eq (car a) 'sext) (eql (second a) 64))
+                                    (and (consp b) (eq (car b) 'sext) (eql (second b) 64))))
                         (sa (split a)) (sb (split b)))
                    (when (and sa sb)
                      (destructuring-bind (al ah) sa
                        (destructuring-bind (bl bh) sb
                          ;; as a value: (b2i (or p (and q r))) is (logior (b2i p) (logand (b2i q) (b2i r)))
                          `(logior (b2i ,(if signed `(< (sext 32 ,(w ah)) (sext 32 ,(w bh))) `(< ,(w ah) ,(w bh))))
-                                  (logand (b2i (= ,(w ah) ,(w bh))) (b2i (< ,(w al) ,(w bl)))))))))))
+                                  ;; no 32-bit value is below 0 unsigned
+                                  (logand (b2i (= ,(w ah) ,(w bh)))
+                                          ,(if (eql (w bl) 0) 0 `(b2i (< ,(w al) ,(w bl))))))))))))
              (split (x)
                (cond
                  ((and (consp x) (eq (car x) :reg))
@@ -342,6 +362,117 @@
                                       unless (eq (car r) :proved) return r)
                                 (list :proved)))
                         (list name r us)))))
+
+;; The VR4300's branches in a block (src/rec/mipsi386.lisp). What a branch
+;; or jump writes (symexec): jmp, its taken flag, as (if COND 1 jmp) or 1;
+;; nnpc as (if COND (wrap 32 (vr4300-pc-target cpu V)) nnpc) or the target
+;; alone; a link register as a value of npc. In a block, npc is static (the
+;; branch's address + 4), so V and the links are static there, values the
+;; translator computes from the fields and npc (VR4300-BRANCH-INFO gives
+;; them as expressions); only COND reads registers. Its value 0 or 1 is a
+;; plan: (b2i COND) with the registers as halves (VR4300-SPLIT), written to
+;; the nnpc slot, where the block keeps it until it has run the delay slot.
+  (defun vr4300-place-name (target)
+    "the state accessor's name of a (:place (accessor cpu)) target, else nil"
+    (and (consp target) (eq (car target) :place) (consp (second target)) (symbol-name (car (second target)))))
+
+  (defun vr4300-branch-info (insn)
+    "for a branch or jump of the VR4300 whose target is static in a block:
+     (:cond C :target V :links ((field-or-number . value) ...) :likely L),
+     C the condition (t: always), V the 64-bit target address and the link
+     values as expressions of the fields and (mips-npc cpu), L true for a
+     likely branch (NULLIFY); nil for any other instruction"
+    (multiple-value-bind (w traps) (mips-writes insn)
+      (let ((jmp nil) (nnpc nil) (links nil) (likely nil) (ok (null traps)))
+        (dolist (x w)
+          (let ((k (car x)) (v (cdr x)))
+            (cond ((equal (vr4300-place-name k) "MIPS-JMP") (setq jmp v))
+                  ((equal (vr4300-place-name k) "MIPS-NNPC") (setq nnpc v))
+                  ((and (consp k) (eq (car k) :reg)) (push (cons (second k) v) links))
+                  ((and (consp k) (eq (car k) :effect)
+                        (member (symbol-name (second k)) '("MIPS-NPC" "VR4300-PC-TARGET") :test #'string=)))
+                  ((and (consp k) (eq (car k) :effect) (string= (symbol-name (second k)) "NULLIFY"))
+                   (setq likely t))
+                  (t (setq ok nil)))))
+        (labels ((reads-reg-p (e) (cond ((atom e) nil) ((eq (car e) :reg) t) (t (some #'reads-reg-p e))))
+                 (target-of (e)
+                   ;; (wrap 32 (vr4300-pc-target cpu V)) -> V
+                   (and (consp e) (eq (car e) 'wrap) (eql (second e) 32) (consp (third e))
+                        (string= (symbol-name (car (third e))) "VR4300-PC-TARGET")
+                        (third (third e)))))
+          (let* ((cnd (cond ((eql jmp 1) t)
+                            ((and (consp jmp) (eq (car jmp) 'if) (eql (third jmp) 1)) (second jmp))))
+                 (v (cond ((eq cnd t) (target-of nnpc))
+                          ((and (consp nnpc) (eq (car nnpc) 'if) (equal (second nnpc) cnd)) (target-of (third nnpc))))))
+            (when (and ok cnd v (not (reads-reg-p v)) (notany (lambda (l) (reads-reg-p (cdr l))) links))
+              (list :cond cnd :target v :links links :likely likely)))))))
+
+  (defun vr4300-branch-writes (insn)
+    "the write of a conditional branch's condition: ((:slot nnpc 32) . (b2i
+     COND) with the registers as halves), nil for another instruction"
+    (let ((info (vr4300-branch-info insn)))
+      (when (and info (not (eq (getf info :cond) t)))
+        (let ((c (vr4300-split `(b2i ,(getf info :cond)))))
+          (when c
+            (list (cons (list :slot 'nnpc 32) (mips-i386-normal `(wrap 32 ,(first c)) insn))))))))
+
+  (defun vr4300-i386-branch-variants (guest)
+    "(name variants) of each conditional branch of GUEST whose condition
+     (VR4300-BRANCH-WRITES) the build model's tiles cover"
+    (let ((host (isel-host :i386)) (out nil))
+      (with-isel-host (host)
+        (let* ((all (funcall (host-entry host :tiles)))
+               (*tile-source* (lambda () (remove-if (lambda (tl) (getf tl :traps)) all))))
+          (dolist (insn (isa-insn-list guest) (nreverse out))
+            (let ((*uwidth-leaf* (mips-i386-uwidth insn))
+                  (*field-widths* (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
+              (let ((writes (vr4300-branch-writes insn)))
+                (when writes
+                  (push (list (insn-name insn)
+                              (search-variants insn
+                                               (lambda (i) (list (list (guest-assumptions i) writes
+                                                                       (lambda () (insn-pair-guards i)))))
+                                               (normal-cover-strategy *field-widths*)))
+                        out)))))))))
+
+  (defun prove-vr4300-i386-branches (guest rows)
+    "((name status microseconds) ...): the condition plan of each branch of
+     ROWS proved equal to (b2i COND), its registers as halves"
+    (let ((host (isel-host :i386)))
+      (loop for (name variants) in rows
+            for insn = (find-insn guest name)
+            for fields = (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
+            for want = (let ((*field-widths* fields))
+                         (sublis (vr4300-halves insn) `(b2i ,(getf (vr4300-branch-info insn) :cond)) :test #'equal))
+            when variants
+              collect (multiple-value-bind (r us)
+                          (timed
+                            (let ((p (catch 'unprovable (host-plan-expr (cdr (first (third (first variants)))) host))))
+                              (if (and (consp p) (eq (car p) :unsupported))
+                                  p
+                                  (prove-same want `(wrap 32 ,(funcall (host-entry host :operand) :i64 p))
+                                              :fields fields :isa guest))))
+                        (list name r us)))))
+
+  (defun print-vr4300-i386-branches (guest)
+    "the branches and jumps a block holds: their static targets and links,
+     and each conditional one's condition plan, proved"
+    (let ((rows (vr4300-i386-branch-variants guest)) (*print-pretty* nil))
+      (dolist (i (isa-insn-list guest))
+        (let ((info (vr4300-branch-info i)))
+          (when info
+            (format t "~(~A~): ~:[when ~(~S~)~;always~*~]~:[~;, likely~], target ~(~S~)~@[, links ~(~S~)~]~%"
+                    (insn-name i) (eq (getf info :cond) t) (getf info :cond) (getf info :likely)
+                    (getf info :target) (getf info :links)))))
+      (dolist (x rows)
+        (let ((v (first (second x))))
+          (when v
+            (format t "~(~A~) [~D]~%" (first x) (first v))
+            (dolist (w (third v))
+              (format t "  ~(~A~):~{ ~(~A~)~}~%" (car w) (plan-ssa (cdr w)))))))
+      (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second rows)))
+      (prove-report (format nil "~(~A~) -> i386 (~(~A~)), branch conditions" guest (isa.i386::i386-model))
+                    (prove-vr4300-i386-branches guest rows))))
 
   (defun print-vr4300-i386 (guest)
     "every VR4300 instruction with one GPR result: its cheapest variant's

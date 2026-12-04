@@ -3,3 +3,4 @@
 ;; guest's semantics (src/isel/mipsi386.lisp, "The VR4300: 64-bit registers in two halves")
 (in-package :isel)
 (print-vr4300-i386 'isa.mips::vr4300)
+(print-vr4300-i386-branches 'isa.mips::vr4300)

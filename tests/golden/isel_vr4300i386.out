@@ -5,6 +5,9 @@ addu [3003] when (/= rd 0)
 addiu [3003] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
   (gpr-then (+ 32 rt)): (%1 sar.r/m32.imm8 (reg rt) 31)
+sub [3003] when (/= rd 0)
+  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
+  (gpr-then (+ 32 rd)): (%1 sar.r/m32.imm8 (reg rd) 31)
 subu [3003] when (/= rd 0)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
   (gpr-then (+ 32 rd)): (%1 sar.r/m32.imm8 (reg rd) 31)
@@ -53,10 +56,11 @@ dsll32 [3003] when (/= rd 0)
 dsra32 [4004] when (/= rd 0)
   (gpr rd): (%1 sar.r/m32.imm8 (reg (+ 32 rt)) (- (+ 32 (- (+ sa 32)))))
   (gpr-then (+ 32 rd)): (%1 sar.r/m32.imm8 (reg rd) 31)
-vr4300: 27 instructions with one GPR result, 18 covered
+vr4300: 28 instructions with one GPR result, 19 covered
 not covered: sra slti daddu daddiu dsubu dsll dsrl dsra dsrl32
 addu: proved
 addiu: proved
+sub: proved
 subu: proved
 and: proved
 or: proved
@@ -73,5 +77,73 @@ sltu: proved
 sltiu: proved
 dsll32: proved
 dsra32: proved
-vr4300 -> i386 (i486), halves: 18 coverings, 18 proved, 0 refuted, 0 unknown, 0 unsupported
+vr4300 -> i386 (i486), halves: 19 coverings, 19 proved, 0 refuted, 0 unknown, 0 unsupported
+beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+blez: when (<= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bgtz: when (> (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bltz: when (< (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bgez: when (>= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bltzal: when (< (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
+bgezal: when (>= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
+j: always, target (logior (logand (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) 18446744073441116160) (ash isa.mips::target 2))
+jal: always, target (logior (logand (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) 18446744073441116160) (ash isa.mips::target 2)), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
+beql: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bnel: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+blezl: when (<= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bgtzl: when (> (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bltzl: when (< (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bgezl: when (>= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
+bltzall: when (< (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
+bgezall: when (>= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
+beq [13013]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 sete.r/m8) (reg rs) (reg rt)) (%2 (cc cmp.r/m32.r32 sete.r/m8) (reg (+ 32 rs)) (reg (+ 32 rt))) (%3 and.r/m32.r32 %1 %2)
+bne [13013]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 setne.r/m8) (reg rs) (reg rt)) (%2 (cc cmp.r/m32.r32 setne.r/m8) (reg (+ 32 rs)) (reg (+ 32 rt))) (%3 or.r/m32.r32 %1 %2)
+blez [25025]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 setl.r/m8) 0 (reg (+ 32 rs))) (%2 (cc cmp.r/m32.r32 sete.r/m8) 0 (reg (+ 32 rs))) (%3 (cc cmp.r/m32.r32 setb.r/m8) 0 (reg rs)) (%4 and.r/m32.r32 %2 %3) (%5 or.r/m32.r32 %1 %4) (%6 xor.r/m32.r32 %5 1)
+bgtz [23023]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 setl.r/m8) 0 (reg (+ 32 rs))) (%2 (cc cmp.r/m32.r32 sete.r/m8) 0 (reg (+ 32 rs))) (%3 (cc cmp.r/m32.r32 setb.r/m8) 0 (reg rs)) (%4 and.r/m32.r32 %2 %3) (%5 or.r/m32.r32 %1 %4)
+bltz [6006]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0)
+bgez [8008]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0) (%2 xor.r/m32.r32 %1 1)
+bltzal [6006]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0)
+bgezal [8008]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0) (%2 xor.r/m32.r32 %1 1)
+beql [13013]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 sete.r/m8) (reg rs) (reg rt)) (%2 (cc cmp.r/m32.r32 sete.r/m8) (reg (+ 32 rs)) (reg (+ 32 rt))) (%3 and.r/m32.r32 %1 %2)
+bnel [13013]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 setne.r/m8) (reg rs) (reg rt)) (%2 (cc cmp.r/m32.r32 setne.r/m8) (reg (+ 32 rs)) (reg (+ 32 rt))) (%3 or.r/m32.r32 %1 %2)
+blezl [25025]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 setl.r/m8) 0 (reg (+ 32 rs))) (%2 (cc cmp.r/m32.r32 sete.r/m8) 0 (reg (+ 32 rs))) (%3 (cc cmp.r/m32.r32 setb.r/m8) 0 (reg rs)) (%4 and.r/m32.r32 %2 %3) (%5 or.r/m32.r32 %1 %4) (%6 xor.r/m32.r32 %5 1)
+bgtzl [23023]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.r32 setl.r/m8) 0 (reg (+ 32 rs))) (%2 (cc cmp.r/m32.r32 sete.r/m8) 0 (reg (+ 32 rs))) (%3 (cc cmp.r/m32.r32 setb.r/m8) 0 (reg rs)) (%4 and.r/m32.r32 %2 %3) (%5 or.r/m32.r32 %1 %4)
+bltzl [6006]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0)
+bgezl [8008]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0) (%2 xor.r/m32.r32 %1 1)
+bltzall [6006]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0)
+bgezall [8008]
+  (slot nnpc 32): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg (+ 32 rs)) 0) (%2 xor.r/m32.r32 %1 1)
+not covered:
+beq: proved
+bne: proved
+blez: proved
+bgtz: proved
+bltz: proved
+bgez: proved
+bltzal: proved
+bgezal: proved
+beql: proved
+bnel: proved
+blezl: proved
+bgtzl: proved
+bltzl: proved
+bgezl: proved
+bltzall: proved
+bgezall: proved
+vr4300 -> i386 (i486), branch conditions: 16 coverings, 16 proved, 0 refuted, 0 unknown, 0 unsupported
 [exit 0]
