@@ -1,0 +1,41 @@
+;; The Metal run-time emitter lowered by ctil against the generated C trace
+;; resolute (tests/isa/mtl/trace.cmake), and run by ECL against the reference
+;; trace: both must print identical calls and structs.
+
+(in-package :isa.mtl)
+
+(defvar *arena* (make-mtl-arena))
+(declaim (type mtl-arena *arena*))
+(defvar *state* (make-gfx))
+(declaim (type gfx *state*))
+
+(define-entry main "main" ()
+  (let ((a *arena*) (gfx *state*) (cb #xC0FFEE) (dev #xDE71CE) (tbl #xA800000000))
+    (mtla-init a)
+    (set-up-state gfx)
+    (let ((p (mtl-emit-render-pipeline a dev gfx))
+          (ds (mtl-emit-depth-stencil a dev gfx))
+          (enc (mtl-emit-begin-rendering a cb gfx 1)))
+      (mtl-emit-bind-pipeline a enc p)
+      (mtl-emit-bind-depth-stencil a enc ds)
+      (mtl-emit-viewport a enc 0.0 0.0 640.0 360.0 0.0 1.0)
+      (mtl-emit-scissor a enc 8 16 32 64)
+      (mtl-emit-raster a enc (gfx-code cull-mode front) (gfx-code front-face counter-clockwise))
+      (mtl-emit-fill-mode a enc (gfx-code polygon-mode line))
+      (mtl-emit-depth-clip a enc 1)
+      (mtl-emit-depth-bias a enc 1.0 -0.5 0.25)
+      (mtl-emit-depth-bounds a enc 0.1 0.9)
+      (mtl-emit-stencil-reference a enc #x80 #x40)
+      (mtl-emit-blend-constants a enc 1.0 0.5 0.25 0.125)
+      (mtl-emit-vertex-buffer a tbl 1 #xBEEF 24)
+      (mtl-emit-residency-set a cb #x8E51 #xBEEF)
+      (let ((src (mtl-alloc a "uint32_t" 2)))
+        (mtl-set a "uint32_t" src #x6E69616D)
+        (mtl-emit-library a dev src 8))
+      (mtl-emit-draw a enc (gfx-code topology triangle-strip) 0 4 1 0)
+      (mtl-emit-draw-indexed a enc (gfx-code topology triangle-list) 36 (gfx-code index-type uint32)
+                             #xF00D 144 2 -4 1)
+      (mtl-emit-end-rendering a enc))
+    (mtla-reset a)))
+
+#-ctil (progn (setq *mtl-trace* *arena*) (main))

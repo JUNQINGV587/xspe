@@ -20,7 +20,7 @@
     layout)     ; cached (size align ((member offset size) ...))
 
   (defstruct (mtl-member (:conc-name mtlm-))
-    name type (ptr 0) array)
+    name type (ptr 0) array len)
 
   (defstruct (mtl-descriptor (:conc-name mtld-))
     name super header props)
@@ -29,7 +29,7 @@
     name type (ptr 0) readonly copy getter)
 
   (defstruct (mtl-command (:conc-name mtlc-))
-    proto selector result (ret-ptr 0) header params)
+    proto selector result (ret-ptr 0) header params sem)
 
   (defvar *mtl-types* (make-hash-table :test 'equal) "key -> mtl-type")
   (defvar *mtl-type-list* nil "every type, newest first")
@@ -95,7 +95,8 @@
     (let ((o (cddr m)))
       (make-mtl-member :name (first m) :type (second m)
                        :ptr (or (mtl-getf* o :ptr) 0)
-                       :array (mtl-getf* o :array))))
+                       :array (mtl-getf* o :array)
+                       :len (mtl-getf* o :len))))
 
   (defun mtl-parse-prop (p)
     (let ((o (cddr p)))
@@ -122,7 +123,7 @@
               (:handle (values 8 8))
               ((:enum :bitmask) (let ((n (floor (mtlt-base ty) 8))) (values n n)))
               (:basetype (mtl-type-layout (mtlt-base ty)))
-              (:struct (let ((l (mtl-layout ty))) (values (first l) (second l)))))))))
+              ((:struct :desc) (let ((l (mtl-layout ty))) (values (first l) (second l)))))))))
 
   (defun mtl-member-layout (m)
     (multiple-value-bind (size align)

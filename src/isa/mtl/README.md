@@ -1,45 +1,55 @@
-# src/isa/mtl: Metal 4 GPU host ISA tables and limits
+# src/isa/mtl: Metal 4 GPU host ISA
 
-This directory holds the compile-time Apple Metal SDK tables (`gen/`),
-lookup/layout registry (`registry.lisp`), build-time limit and feature
-constants (`limits.lisp`), and Apple GPU family models (`model/apple7.lisp`
-through `model/apple11.lisp`) for the Metal 4 baseline (`MTLGPUFamilyMetal4`,
-`Apple7` and later, `[MTLFST]` Footnote 1).
+This directory describes the Apple Metal 4 API as a host ISA acting on
+`src/core/gfx.lisp`, mirroring `src/isa/vk/` for the `MTLGPUFamilyMetal4`
+baseline (`Apple7` and later, `[MTLFST]` Footnote 1).
 
-## Generation (`tools/mtlgen/`)
+## Core files
 
-- `tools/mtlgen/mtlgen.c`: parses curated Metal 3 and Metal 4 headers from
-  Apple macOS SDK `[MTLSDK]` into `gen/{enums,types,structs,cmds}.lisp` under
-  `-DXSPE_REGEN=ON` (target `mtl_gen` on macOS).
-- `tools/mtlgen/limits.cmake`: encodes `[MTLFST]` (23 October 2026) limits,
-  features, and pixel-format capability tables into `gen/limits.lisp` and
-  `gen/formats.lisp` (target `mtl_limits_gen`, cross-platform).
+- `package.lisp`, `files.cmake`: `ISA.MTL` package and build load order.
+- `registry.lisp`, `limits.lisp`, `model/apple{7..11}.lisp`: compile-time
+  SDK lookup tables, LP64 struct layouts, build-time limit/feature
+  folding (`mtl-limit`, `mtl-feature`, `mtl-family`), and Apple GPU
+  `defmodel` definitions.
+- `layout.lisp`, `arena.lisp`: flat LP64 C bridge structs (`:desc`) for
+  Objective-C descriptor classes and the fixed byte buffer `mtl-arena`
+  (`mtl-alloc`, `mtl-set`, `mtl-read`, supporting 32-bit `float` and
+  64-bit `double`).
+- `defmtl.lisp`: `defmtl` command specification form, `mtl-model`
+  reference interpreter, canonical <-> Metal enum maps (including reversed
+  `MTLWinding` and `MTLColorWriteMask`), and `defmodel` helpers for
+  `MTLStorageMode`, programmable blending, and `MTLResidencySet`.
+- `sem.lisp`: Metal 4 dynamic encoder state, TBDR render pass load/store
+  actions, `MTL4ArgumentTable` buffer/texture/sampler slots, residency,
+  and draw/dispatch commands.
+- `pipe.lisp`: split state baking for `MTLRenderPipelineState` and
+  `MTLDepthStencilState` so depth/stencil changes avoid pipeline switches.
+- `cost.lisp`: `:role :gpu` cost classes, `mtl-state-change-plan`,
+  `mtl-op-plan`, and `mtl-op-case`.
+- `format.lisp`: maps `src/core/texfmt.lisp` formats to `MTLPixelFormat`
+  and `MTLVertexFormat` (with LSB-to-MSB packed layout handling,
+  `Depth32Float_Stencil8` fallback for `D24S8`, and native ASTC/BC).
+- `host.lisp`, `emit.lisp`, `sampler.lisp`: `defhost` declarations,
+  reference trace (`*mtl-trace*`), and static-Lisp run-time emitters.
 
-## Build-time limits (`cmake/mtllimits.cmake`)
+## Generation (`tools/mtlgen/`) and limits (`cmake/mtllimits.cmake`)
 
-- `XSPE_MTL_LIMITS=device|spec`:
-  - `device` (default on macOS with a Metal 4 GPU): compiles and runs
-    `cmake/mtldevice.m` (Objective-C MRC, `-fno-objc-arc`) for `XSPE_MTL_GPU`,
-    validates `supportsMetal4` and `XSPE_MTL_FAMILY`, and writes
-    `<build>/gen/mtllimits.{lisp,h}`, `<build>/gen/mtlformats.lisp`, and
-    `<build>/gen/mtlgpu.cmake`.
-  - `spec` (default on Linux/CI or non-Metal-4 hosts): emits the pinned
-    `[MTLFST]` values for `XSPE_MTL_FAMILY` (`apple7`..`apple11`) with no
-    macOS hardware required.
-- `(mtl-limit name)`, `(mtl-feature name)`, `(mtl-family)`, and
-  `(mtl-family-at-least fam)` expand at compile time so `ctil` folds them to
-  constants with zero run-time tables.
+- `tools/mtlgen/mtlgen.c`: parses Metal 3 and Metal 4 headers from
+  `[MTLSDK]` into `gen/{enums,types,structs,cmds}.lisp` (`-DXSPE_REGEN=ON`).
+- `tools/mtlgen/limits.cmake`: generates `gen/limits.lisp` and
+  `gen/formats.lisp` from `[MTLFST]` (23 October 2026).
+- `XSPE_MTL_LIMITS=device|spec`: runs `cmake/mtldevice.m` on Metal 4
+  hardware or emits pinned `[MTLFST]` tables for `XSPE_MTL_FAMILY`.
 
 ## Validation (`tests/isa/mtl/`)
 
-- `mtl_registry`: checks enums, types, structs, descriptors, commands, and
-  format entries.
-- `mtl_models`: verifies `apple7`..`apple11` `defmodel` entries and
-  `model-has` / `feature-case` folding.
-- `mtl_layout`: checks Lisp LP64 struct sizes and member offsets against
-  `<Metal/Metal.h>` compiled by Clang Objective-C (on macOS).
+- `mtl_registry`, `mtl_models`, `mtl_layout`: validate generated SDK
+  tables, family models, and LP64 C struct layouts against `<Metal/Metal.h>`.
 - `mtl_limits`, `mtl_limits_fold`, `mtl_limits_spec`, `mtl_limits_device`:
-  check limit loading, constant folding in emitted C and `mtllimits.h`,
-  pinned `apple7` spec values, and live Metal device compliance.
-- `mtl_gen_fresh`, `mtl_limits_gen_fresh`: verify committed `gen/` matches a
-  fresh generator run (`-DXSPE_REGEN=ON`).
+  validate constant folding and hardware/spec limits.
+- `mtl_sem`, `mtl_cost`, `mtl_emit_sem`: validate `defmtl` semantics,
+  pipeline/depth-stencil splitting, and cost selection.
+- `mtl_trace` (and `mtl_trace_ecl` under `XSPE_ECL_ORACLE=ON`): lowers
+  the emitter via `ctil --emit` against a generated C trace resolute.
+- `mtl_fmtdiff`: verifies texel, vertex-element, and write-back format
+  plans against canonical `texfmt-texel` values.

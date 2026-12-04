@@ -1,0 +1,21 @@
+((MODE) (SETF (GS RASTER CULL-MODE) (MTL->GFX CULL-MODE MODE)))
+((FRONT-REF BACK-REF) (SETF (GS STENCIL-FACE 0 REFERENCE) FRONT-REF (GS STENCIL-FACE 1 REFERENCE) BACK-REF))
+MTL4RenderCommandEncoder.setViewports:count: writes ((VIEWPORT COUNT) (VIEWPORT X) (VIEWPORT Y) (VIEWPORT WIDTH) (VIEWPORT HEIGHT) (VIEWPORT MIN-DEPTH) (VIEWPORT MAX-DEPTH))
+MTL4RenderCommandEncoder.setFrontFacingWinding: writes ((RASTER FRONT-FACE))
+MTL4RenderCommandEncoder.setTriangleFillMode: writes ((RASTER POLYGON-MODE-FRONT) (RASTER POLYGON-MODE-BACK))
+MTL4ArgumentTable.setAddress:attributeStride:atIndex: writes ((VERTEX-BUFFER BUFFER) (VERTEX-BUFFER OFFSET) (VERTEX-BUFFER SIZE) (VERTEX-BINDING STRIDE))
+MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: writes ((PRIMITIVE TOPOLOGY) (CORE::DRAW CORE::KIND) (CORE::DRAW COUNT) (CORE::DRAW CORE::INSTANCES) (CORE::DRAW FIRST) (CORE::DRAW CORE::VERTEX-OFFSET) (CORE::DRAW CORE::FIRST-INSTANCE) (CORE::DRAW CORE::SERIAL))
+winding ccw->1 cw->0; write-mask #x5->A #xF->F
+back mask #x8->1 #x7->E
+storage transient=3 gpu=2 cpu-gpu=0 prog-blend=T residency=T
+vp0 00000000 00000000 44A00000 44340000 00000000 3F800000; vp1 C1080000 3F000000 count 2
+scissor 4 7 300 200
+cull 2 face 1 poly 1 clamp 1 clip 0 bias 1 blend 3E800000 3F800000 ref 12/34
+vb1 B000 stride 24; desc2 bound 1 tex 7E01 smp 5A01
+residency count 1
+pass 1 1280x720 att0 A0 read 1 mode 2 depth D0 dmode 3 clears 2 aspects 2
+draws 2 kind 1 count 36 base-vtx -4 idx-type 1
+pass after endEncoding 0
+after pipe+ds1: prog 51/52 wmask 5 dtest 1 dwrite 1 dcmp 1
+after ds2: pipe 1 ds 2 prog 51 dtest 1 dwrite 0 dcmp 6 stest 1 fcmp 2
+[exit 0]

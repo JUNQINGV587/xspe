@@ -1,0 +1,23 @@
+MTLDevice.newRenderPipelineStateWithDescriptor:error: @16={81 82 2 @112[{0 16 1 1}{1 8 2 1}] 2 @624[{0 0 31 0}{5 1 29 4}] 3 1 0 0 1 2 @1136[{80 1 4 5 0 1 0 0 15 1 0}{115 0 1 0 0 1 0 0 14 0 0}] 260 260} null
+MTLDevice.newDepthStencilStateWithDescriptor: @1776={1 1 3 1 {0 0 0 0 255 255} {0 0 0 6 255 255}}
+MTL4CommandBuffer.renderCommandEncoderWithDescriptor: @2136={1280 720 1 1 2 @1880[{160 0 0 2 1 2 0 {3FD0000000000000 0000000000000000 0000000000000000 3FF0000000000000}}{161 0 0 2 1 2 0 {3FD0000000000000 0000000000000000 0000000000000000 3FF0000000000000}}] @2040[{208 0 0 2 0 3 3FF0000000000000}] @2088[{208 0 0 2 0 3 0}]}
+MTL4RenderCommandEncoder.setRenderPipelineState: 0
+MTL4RenderCommandEncoder.setDepthStencilState: 0
+MTL4RenderCommandEncoder.setViewports:count: @2200={0000000000000000 0000000000000000 4084000000000000 4076800000000000 0000000000000000 3FF0000000000000} 1
+MTL4RenderCommandEncoder.setScissorRects:count: @2248={8 16 32 64} 1
+MTL4RenderCommandEncoder.setCullMode: 1
+MTL4RenderCommandEncoder.setFrontFacingWinding: 1
+MTL4RenderCommandEncoder.setTriangleFillMode: 1
+MTL4RenderCommandEncoder.setDepthClipMode: 1
+MTL4RenderCommandEncoder.setDepthBias:slopeScale:clamp: 3F800000 BF000000 3E800000
+MTL4RenderCommandEncoder.setDepthTestMinBound:maxBound: 3DCCCCCD 3F666666
+MTL4RenderCommandEncoder.setStencilFrontReferenceValue:backReferenceValue: 128 64
+MTL4RenderCommandEncoder.setBlendColorRed:green:blue:alpha: 3F800000 3F000000 3E800000 3E000000
+MTL4ArgumentTable.setAddress:attributeStride:atIndex: 48879 24 1
+MTLResidencySet.addAllocation: 48879
+MTLResidencySet.commit
+MTL4CommandBuffer.useResidencySet: 36433
+MTLDevice.newLibraryWithSource:options:error: @2280=ptr @2288={@2280 8 0 1} null
+MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: 4 0 4 1 0
+MTL4RenderCommandEncoder.drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferLength:instanceCount:baseVertex:baseInstance: 3 36 1 61453 144 2 -4 1
+MTL4CommandEncoder.endEncoding

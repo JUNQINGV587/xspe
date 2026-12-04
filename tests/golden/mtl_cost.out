@@ -1,0 +1,28 @@
+MTL4RenderCommandEncoder.setViewports:count: :DYNAMIC 1
+MTL4RenderCommandEncoder.setCullMode: :DYNAMIC 1
+MTL4RenderCommandEncoder.setDepthStencilState: :DEPTH-STENCIL 6
+MTL4RenderCommandEncoder.setRenderPipelineState: :PIPELINE 25
+MTL4ArgumentTable.setAddress:attributeStride:atIndex: :BIND 2
+MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: :DRAW 4
+MTL4CommandBuffer.renderCommandEncoderWithDescriptor: :PASS 60
+MTL4CommandEncoder.endEncoding :PASS 60
+MTLDevice.newDepthStencilStateWithDescriptor: :DS-CREATE 200
+MTLDevice.newRenderPipelineStateWithDescriptor:error: :CREATE 100000
+MTL4CommandBuffer.useResidencySet: :BIND 2
+MTL4CommandQueue.addResidencySet: :BIND 2
+((VIEWPORT X) (VIEWPORT WIDTH) (RASTER CULL-MODE) (STENCIL-FACE REFERENCE)) -> (:COST 3 :COMMANDS (("MTL4RenderCommandEncoder" "setViewports:count:") ("MTL4RenderCommandEncoder" "setCullMode:") ("MTL4RenderCommandEncoder" "setStencilFrontReferenceValue:backReferenceValue:")) :DEPTH-STENCIL NIL :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+((DEPTH TEST) (DEPTH COMPARE)) -> (:COST 6 :COMMANDS NIL :DEPTH-STENCIL :SWITCH :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+((DEPTH TEST) (STENCIL-FACE PASS-OP)) -> (:COST 206 :COMMANDS NIL :DEPTH-STENCIL :CREATE :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+((BLEND ENABLE) (RASTER CULL-MODE)) -> (:COST 26 :COMMANDS (("MTL4RenderCommandEncoder" "setCullMode:")) :DEPTH-STENCIL NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY NIL :DATA NIL)
+((PROGRAM VERTEX)) -> (:COST 100025 :COMMANDS NIL :DEPTH-STENCIL NIL :PIPELINE :CREATE :PASS NIL :SHADER-KEY NIL :DATA NIL)
+((VERTEX-BINDING STRIDE) (VERTEX-BUFFER BUFFER)) -> (:COST 2 :COMMANDS (("MTL4ArgumentTable" "setAddress:attributeStride:atIndex:")) :DEPTH-STENCIL NIL :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+((ATTACHMENT VIEW) (PASS WIDTH) (RASTER CULL-MODE)) -> (:COST 121 :COMMANDS (("MTL4RenderCommandEncoder" "setCullMode:")) :DEPTH-STENCIL NIL :PIPELINE NIL :PASS :RESTART :SHADER-KEY NIL :DATA NIL)
+((ALPHA-TEST ENABLE) (LOGIC-OP ENABLE)) -> (:COST 25 :COMMANDS NIL :DEPTH-STENCIL NIL :PIPELINE :SWITCH :PASS NIL :SHADER-KEY ((ALPHA-TEST ENABLE) (LOGIC-OP ENABLE)) :DATA NIL)
+((DEPTH TEST) (DEPTH WRITE)) -> (:COST 3 :COMMANDS NIL :DEPTH-STENCIL :SWITCH :PIPELINE NIL :PASS NIL :SHADER-KEY NIL :DATA NIL)
+draw direct -> (:OP DRAW :COMMAND ("MTL4RenderCommandEncoder" "drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:") :COST 4 :FIXES (:KIND 0 :VERTEX-OFFSET 0))
+draw indexed -> (:OP DRAW :COMMAND ("MTL4RenderCommandEncoder" "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferLength:instanceCount:baseVertex:baseInstance:") :COST 4 :FIXES (:KIND 1 :FIRST 0))
+residency plans -> (2 2)
+texel #x10085 -> (:OP TEXEL :FORMAT 65669 :USE :TEXTURE :HOST "MTLPixelFormatRGBA8Unorm" :TRANSFORM :COPY :COST 32)
+write-back z24s8 #x12102 -> (:OP WRITE-BACK :FORMAT 73986 :USE :DEPTH :HOST "MTLPixelFormatDepth32Float_Stencil8" :TRANSFORM :REPACK :COST 96)
+(COND ((= (MTL-ON "MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:") 1) :DIRECT) (T :NONE))
+[exit 0]

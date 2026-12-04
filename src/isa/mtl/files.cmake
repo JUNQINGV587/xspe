@@ -25,4 +25,14 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/limits.lisp
     ${XSPE_MTL_LIMITS_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/gen/formats.lisp
-    ${XSPE_MTL_FORMATS_LISP})
+    ${XSPE_MTL_FORMATS_LISP}
+    ${CMAKE_CURRENT_LIST_DIR}/format.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/layout.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/arena.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/defmtl.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pipe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/host.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sampler.lisp)

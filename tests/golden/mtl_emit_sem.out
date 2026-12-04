@@ -1,0 +1,7 @@
+pipeline 1 ds 1
+pipe diff: ((CORE::PRIMITIVE CORE::TOPOLOGY))
+ds diff: NIL
+vp0 40400000 3F400000; scissor 8 32; cull 1 face 0 poly 1 clamp 1 ref 11/22
+pass 0 clears 3 (aspects 6) draws 1 count 12 offset -3 vb1 BEEF stride 32
+arena top 2280 overflow 0
+[exit 0]

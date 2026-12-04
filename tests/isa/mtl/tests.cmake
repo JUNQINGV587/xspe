@@ -67,3 +67,28 @@ set_tests_properties(mtl_limits_spec PROPERTIES LABELS golden)
 if(XSPE_MTL_LIMITS STREQUAL "device")
     mtl_limits_test(mtl_limits_device device)
 endif()
+
+# Pinned spec selection (apple7) for deterministic golden tests of semantics,
+# cost model, emitter round-trip, C trace, and format plans
+xspe_mtl_pinned(XSPE_MTL_PINNED spec)
+
+xspe_eval_test(mtl_sem ${XSPE_CORE} ${XSPE_MTL_PINNED} ${mtl_dir}/sem.lisp)
+xspe_eval_test(mtl_cost ${XSPE_CORE} ${XSPE_RSX} ${XSPE_MTL_PINNED} ${mtl_dir}/cost.lisp)
+xspe_eval_test(mtl_emit_sem ${XSPE_CORE} ${XSPE_MTL_PINNED} ${mtl_dir}/state.lisp ${mtl_dir}/emitsem.lisp)
+
+set(mtl_trace_args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} "${XSPE_CC_ARG}"
+    -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+    -DTRACEH=${mtl_dir}/traceh.lisp -DTRACEC=${mtl_dir}/tracec.lisp -DEMIT=${mtl_dir}/emit.lisp)
+set(mtl_trace_lisp ${XSPE_CORE} ${XSPE_MTL_PINNED} ${mtl_dir}/state.lisp)
+add_test(NAME mtl_trace
+    COMMAND ${CMAKE_COMMAND} ${mtl_trace_args} "-DLISP=${mtl_trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtltrace
+        -DEXPECTED=${XSPE_GOLDEN_DIR}/mtl_trace.out ${xspe_golden_args} -P ${mtl_dir}/trace.cmake)
+set_tests_properties(mtl_trace PROPERTIES LABELS golden)
+if(XSPE_ECL_ORACLE)
+    add_test(NAME mtl_trace_ecl
+        COMMAND ${CMAKE_COMMAND} ${mtl_trace_args} "-DLISP=${mtl_trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtltrace_ecl
+            -DECL=${XSPE_ECL} -P ${mtl_dir}/trace.cmake)
+    set_tests_properties(mtl_trace_ecl PROPERTIES LABELS oracle)
+endif()
+
+xspe_eval_test(mtl_fmtdiff ${XSPE_CORE} ${XSPE_RSX} ${XSPE_MTL_PINNED} ${mtl_dir}/fmtdiff.lisp)
