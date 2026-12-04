@@ -933,6 +933,58 @@ taken from them is marked *(unverified)* in the files, except where
   1981 (the VAX-11/780 era's description of the same architecture: the
   instruction set without the subsets). *(unverified, as above.)*
 
+### The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)
+
+The specifications are Oracle's, under the Limited License Grant of
+their front matter: the kit takes facts (opcodes, operands, stack
+effects, rules) and short quotes, never their text as a whole.
+
+- **[JVMS21]** Tim Lindholm, Frank Yellin, Gilad Bracha, Alex Buckley,
+  Daniel Smith. *The Java Virtual Machine Specification, Java SE 21
+  Edition*, 2023-08-23, HTML edition at
+  https://docs.oracle.com/javase/specs/jvms/se21/html/ (read 2026-12-04:
+  `jvms-2.html` SHA-256
+  `2daf4465b92e173300cf363d21be3a8caeada3c36f2832a5e5e13643e6ef0640`,
+  `jvms-4.html`
+  `9128a4c5a68286f1e4a52c584faf73652c6d47de3aeca5196567198795676fa9`,
+  `jvms-6.html`
+  `959f0eff5725d9eef0a23f38cb90112c9a90e8a3873a45a2364cb64531a54818`,
+  `jvms-7.html`
+  `decf8e04016302b04a019fb3d8118a1ccefaa2d5fcc797e3c747d1c03a87d674`).
+  The description of src/isa/jvm: the frames, the value kinds and their
+  slots (2.4 to 2.6), the floating-point rules (2.8), the class file
+  (4.1 to 4.7: src/lib/jclass.lisp), the static constraints (4.9.1), each
+  instruction (6.5) and the opcode table (chapter 7; src/isa/jvm/optab.lisp
+  was compared with `jvms-7.html` line by line).
+- **[JVMS9]** Lindholm, Yellin, Bracha, Buckley. *The Java Virtual
+  Machine Specification, Java SE 9 Edition*, 2017-08-07,
+  https://docs.oracle.com/javase/specs/jvms/se9/html/
+  (`jvms-6.html` SHA-256
+  `fc1629d0de33e05f95c955f7434b626c3764f2a1be38b18540bd2d45d8999bcd`).
+  The first edition whose bastore and ireturn narrow a boolean
+  (src/isa/jvm/model/se9.lisp).
+- **[JVMS8]** The same four. *... Java SE 8 Edition*, 2015-02-13,
+  https://docs.oracle.com/javase/specs/jvms/se8/html/ (`jvms-6.html`
+  SHA-256 `e184c85e612ffcabbeea7e81119a16e49702d7607c42f4c07b01a2a1faf2cbc6`).
+  ACC_SUPER always set (4.1), the value sets of FP-strict and other
+  methods (2.8.2), the editions before 9 (no boolean narrowing).
+- **[JVMS7]** The same four. *... Java SE 7 Edition*, 2013-02-28,
+  https://docs.oracle.com/javase/specs/jvms/se7/html/ (`jvms-6.html`
+  SHA-256 `0e6247e7460d7652d992a34a8a9c4e7856ef7e921cb21a2026fbb9f32059bda4`).
+  invokedynamic's first edition (src/isa/jvm/model/se7.lisp).
+- **[JVMS1]** Tim Lindholm, Frank Yellin. *The Java Virtual Machine
+  Specification*, first edition, Addison-Wesley, 1996 (JDK 1.0.2). *(unverified:
+  not read; the model jdk102 takes its class file versions 45.0 to 45.3
+  from [JVMS21] 4.1, and its instructions as [JVMS21]'s less invokedynamic.)*
+- **[JLS21]** James Gosling, Bill Joy, Guy Steele, Gilad Bracha, Alex
+  Buckley, Daniel Smith, Gavin Bierman. *The Java Language Specification,
+  Java SE 21 Edition*, 2023-08-23,
+  https://docs.oracle.com/javase/specs/jls/se21/html/ (`jls-15.html`
+  SHA-256 `575d903286081248bbd765fc736802c8480fe63e00b4a6b6de141402b4fcaae1`).
+  The numeric rules the instructions refer to: integer division and
+  remainder (15.17.2, 15.17.3: % of floats is not IEEE's remainder), the
+  shifts (15.19), the narrowing conversions (5.1.3).
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
