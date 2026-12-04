@@ -252,7 +252,7 @@ stops.
 | Gap | | What |
 | --- | --- | --- |
 | `+vr-gap-pc64+` | refused | a jump, a branch, an ERET or the fall-through from 7FFF_FFFCh to an address that is not a sign-extended 32-bit one (the pc slots are 32 bits), so no fetch from a 64-bit segment |
-| `+vr-gap-hle-mode+` | refused | in an HLE build, an access (a fetch, a load, a store) outside 32-bit kernel mode and xkphys |
+| `+vr-gap-hle-mode+` | refused | in an HLE build, an access (a fetch, a load, a store) outside 32-bit kernel mode, or with KX at a 64-bit address outside xkphys (without KX an address that is not sign-extended is an address error, in both builds) |
 | `+vr-gap-div-sign+` | counted | DIV when bits 63 and 31 of the divisor differ (unexplained on hardware): [AETHER64]'s values |
 | `+vr-gap-watch+` | counted | a WatchLo write with R or W set: no watch exception is raised |
 | `+vr-gap-ksu3+` | counted | Status.KSU 3 (undefined): user mode, as [AETHER64] |

@@ -85,7 +85,7 @@
   (declare (type (unsigned-byte 8) n))
   (case n
     (0 (host-write-string "a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused (the pc is 32 bits)"))
-    (1 (host-write-string "an HLE build describes only 32-bit kernel mode and xkphys: an access in another mode or at another 64-bit address is refused"))
+    (1 (host-write-string "an HLE build describes only 32-bit kernel mode and xkphys: an access in another mode, or with KX at another 64-bit address, is refused"))
     (2 (host-write-string "DIV with bits 63 and 31 of the divisor different: the console's quotient is not known, LO and HI are aether64's"))
     (3 (host-write-string "WatchLo enables a watch: the watch exception is not described, none is raised"))
     (t (host-write-string "Status.KSU is 3 (undefined): the mode is user mode, as aether64's"))))

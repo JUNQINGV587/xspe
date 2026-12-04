@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; An HLE build describes only 32-bit kernel mode and xkphys
-;;;; (src/isa/mips/mmu4k.lisp). A load in user mode, or at another 64-bit
-;;;; address, is refused: +exc-unsupported+
+;;;; (src/isa/mips/mmu4k.lisp). A load in user mode, or with KX at another
+;;;; 64-bit address, is refused: +exc-unsupported+
 ;;;; with mips-why +vr-gap-hle-mode+, named one time (vrdefs.lisp). Each case
 ;;;; is one instruction through VR4300-EXECUTE. HLE build only (vrhle.lisp).
 

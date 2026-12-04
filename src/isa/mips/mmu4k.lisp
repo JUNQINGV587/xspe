@@ -31,11 +31,12 @@
 ;;;;     xkphys and xkseg. The pc stays 32 bits (exec.lisp): a pc that is
 ;;;;     not a sign-extended 32-bit address is refused (vrdefs.lisp, gap
 ;;;;     +vr-gap-pc64+), so no instruction is fetched from a 64-bit segment.
-;;;;     An HLE build describes 32-bit kernel mode, and xkphys, which it
-;;;;     maps without the checks (libdragon reaches the RCP's registers
-;;;;     there, its io_read and io_write, with KX set): an access in
-;;;;     another mode or at another 64-bit address is refused
-;;;;     (+vr-gap-hle-mode+);
+;;;;     An HLE build describes 32-bit kernel mode (an address that is
+;;;;     not sign-extended an address error, as games can make one), and
+;;;;     xkphys with KX, which it maps without the checks (libdragon
+;;;;     reaches the RCP's registers there, its io_read and io_write, with
+;;;;     KX set): an access in another mode, or with KX at another 64-bit
+;;;;     address, is refused (+vr-gap-hle-mode+);
 ;;;;   - the privilege modes' segment checks (user and supervisor mode);
 ;;;;   - reverse endian (SR.RE in user mode): an access of SIZE bytes at
 ;;;;     the physical address with its low bits XORed with 8 - SIZE;
@@ -75,13 +76,16 @@
   (let ((status (vr-status)) (store (if (= access 1) 1 0)))
     (build-case
       (:hle
-       ;; 32-bit kernel mode: the address's low 32 bits; and xkphys, which
-       ;; libdragon reaches the RCP through (KX set: its io_read and io_write)
+       ;; 32-bit kernel mode: a sign-extended 32-bit address, else an
+       ;; address error without KX; and xkphys, which libdragon reaches the
+       ;; RCP through (KX set: its io_read and io_write)
        (let ((a (wrap 32 va)))
-         (cond ((= (ldb (byte 3 29) a) 4) (logior (- a #x80000000) (ash 1 35)))   ; kseg0
+         (cond ((not (vr-addr32-p va))
+                (if (and (= (ldb (byte 2 62) va) 2) (/= (logand status +vr-kx+) 0))   ; xkphys
+                    (logior a (ash (b2i (/= (ldb (byte 3 59) va) 2)) 35))
+                    (ash 1 32)))
+               ((= (ldb (byte 3 29) a) 4) (logior (- a #x80000000) (ash 1 35)))   ; kseg0
                ((= (ldb (byte 3 29) a) 5) (- a #xA0000000))                       ; kseg1
-               ((= (ldb (byte 2 62) va) 2)                                        ; xkphys
-                (logior a (ash (b2i (/= (ldb (byte 3 59) va) 2)) 35)))
                ((and (< a #x80000000) (/= (logand status +vr-erl+) 0)) a)
                (t (vr4300-tlb-lookup cpu (wrap 64 (sext 32 a)) store)))))
       ;; LLE: the modes' segments and 64-bit addressing (games run in 32-bit kernel mode)
@@ -156,9 +160,13 @@
   (declare (type mips cpu) (type (unsigned-byte 64) va fault) (type (unsigned-byte 8) access bytes))
   (cond
     ((build-case (:hle (or (/= (vr4300-mode (vr-status)) 0)
-                            (and (not (vr-addr32-p va)) (/= (ldb (byte 2 62) va) 2))))
+                            (and (not (vr-addr32-p va)) (/= (ldb (byte 2 62) va) 2)
+                                 (/= (logand (vr-status) +vr-kx+) 0))))
                  (t nil))
-     ;; HLE: only 32-bit kernel mode and xkphys are described
+     ;; HLE: only 32-bit kernel mode (where an address that is not
+     ;; sign-extended is an address error, VR4300-LOOKUP) and xkphys are
+     ;; described: other modes and 64-bit addressing's other segments are
+     ;; refused
      (vr4300-refuse cpu +vr-gap-hle-mode+) 0)
     ((/= (logand va (- bytes 1)) 0)
      (vr4300-address-error cpu fault access) 0)

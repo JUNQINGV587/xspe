@@ -104,6 +104,11 @@ tlbp: a miss sets P                          80000000
 tlbwr: entry 31 (Random)                     3000000
 xkphys with KX: the load                     BADCAFE
 xkphys with KX: no exception                 A0001004
+lw, not sign-extended: AdEL (4)              4
+lw, not sign-extended: BadVAddr              80002000
+lw, not sign-extended: the vector            80000180
+lw, not sign-extended: no refusal            0
+sw, not sign-extended: AdES (5)              5
 tlbp, bits 24..6 set: Index                  1E
 tlbr, bit 21 set: EntryHi                    5000000
 tlbr, bit 21 set: EntryLo0                   1C017

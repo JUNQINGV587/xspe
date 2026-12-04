@@ -371,6 +371,23 @@
   (vr-want "xkphys with KX: the load" (r 8) #x0BADCAFE)
   (vr-want "xkphys with KX: no exception" (mips-pc cpu) #xA0001004))
 
+;;; ---- 32-bit kernel mode: an address that is not sign-extended is an address
+;;; error, in both builds ([N64SYSTEMTEST] "LW with address not sign extended")
+(let ((cpu (fresh)))
+  (setf (r 16) #x80002000 (r 8) 0)                ; 0000_0000_8000_2000h, KX clear
+  (vr-program #x1000 (list (vr-enc 'lw :rt 8 :rs 16 :imm 0)))
+  (vr-at cpu #xA0001000)
+  (vr-steps cpu 1)
+  (vr-want "lw, not sign-extended: AdEL (4)" (exccode cpu) 4)
+  (vr-want "lw, not sign-extended: BadVAddr" (c0w 8) #x80002000)
+  (vr-want "lw, not sign-extended: the vector" (mips-pc cpu) #x80000180)
+  (vr-want "lw, not sign-extended: no refusal" (mips-why cpu) 0)
+  (setf (c0 12) #x34000000)
+  (vr-program #x1000 (list (vr-enc 'sw :rt 8 :rs 16 :imm 0)))
+  (vr-at cpu #xA0001000)
+  (vr-steps cpu 1)
+  (vr-want "sw, not sign-extended: AdES (5)" (exccode cpu) 5))
+
 ;;; ---- COP0 and COP2 decoded by rs and the function field alone ([N64SYSTEMTEST]
 ;;; reserved.rs "CO operand bits", cop_unusable "COP2Usable (DCFC2)", "(DCTC2)")
 (defun vr-run1 (cpu word)

@@ -1,6 +1,6 @@
 kernel lw kseg1: the word                    12345678
 kernel lw kseg1: no exception                0
-vr4300: an HLE build describes only 32-bit kernel mode and xkphys: an access in another mode or at another 64-bit address is refused
+vr4300: an HLE build describes only 32-bit kernel mode and xkphys: an access in another mode, or with KX at another 64-bit address, is refused
 user lw: refused                             12
 user lw: why                                 1
 user lw: nothing loaded                      0
