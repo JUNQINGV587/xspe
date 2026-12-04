@@ -48,7 +48,7 @@ modes made, as the hardware does (MMR1 records them on MMU models).
 - FIS (FADD, FSUB, FMUL, FDIV) and the whole FP11 (F and D formats,
   FEC, the -0 and undefined variable traps, vector 244).
 - The CIS, the microcode instructions (LDUB, MED, XFC).
-- Lowering a program to C (a `lower_` test), the encoders, the costs,
+- The encoders, the costs,
   the host role and the pdp11->pdp11 pair.
 
 ## Open questions

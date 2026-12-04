@@ -1,0 +1,10 @@
+lsi11   ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
+         psw=00E1 pc=0220
+pdp1134 ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
+         psw=00E1 pc=0220
+pdp1145 ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
+         psw=00E1 pc=0220
+pdp1170 ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
+         psw=00E1 pc=0220
+j11     ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
+         psw=00E1 pc=0220

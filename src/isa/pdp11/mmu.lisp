@@ -102,9 +102,7 @@
     (t
      (if (= (bit-at (reg mmr0) 0) 0)
          (if (>= va #o160000) (io-addr va) va)
-         (let* ((idx (apr-index va sp)) (pdr (reg pdr idx)) (acf (bit-field pdr 0 3))
-                (access (if (= write 1) :store :load)))
-           (declare (ignorable access))
+         (let* ((idx (apr-index va sp)) (pdr (reg pdr idx)) (acf (bit-field pdr 0 3)))
            ;; the access control field
            (if (= write 0)
                (if (model-has :mmu-traps)
@@ -126,7 +124,7 @@
                      (t (mmu-abort (logior #o100000 (if (plf-error-p va pdr) #o40000 0)) idx va :store)))))
            ;; the page length
            (when (plf-error-p va pdr)
-             (mmu-abort #o40000 idx va access))
+             (if (= write 1) (mmu-abort #o40000 idx va :store) (mmu-abort #o40000 idx va :load)))
            (when (= write 1)
              (set-reg pdr idx (logior (reg pdr idx) #o100)))
            (let ((pa (+ (ash (reg par idx) 6) (logand va #o17777))))
@@ -152,7 +150,7 @@
            (let ((a (logand pa #o17777)))
              (cond
                ((= a #o17776) 1)
-               ((and (= a #o17774) (eq (model-value :stack-limit) :register)) 2)
+               ((and (= a #o17774) (= (prop-case :stack-limit (:register 1) (t 0)) 1)) 2)
                ((and (= a #o17772) (model-has :pirq)) 3)
                ((= a #o17572) 4) ((= a #o17574) 5) ((= a #o17576) 6)
                ((and (= a #o12516) (/= (model-value :mmr3-mask) 0)) 7)
@@ -161,7 +159,7 @@
                 (let* ((sub (bit-field a 1 4))           ; D * 8 + page
                        (mode (if (>= a #o17600) 3 (if (= (bit-at a 6) 0) 1 0)))
                        (idx (logior (ash mode 4) sub)))
-                  (if (and (= mode 1) (not (eq (model-value :modes) :ksu)))
+                  (if (and (= mode 1) (= (prop-case :modes (:ksu 0) (t 1)) 1))
                       0
                       (logior (if (= (bit-at a 5) 1) #x80 #x40) idx))))
                (t 0))))))))
