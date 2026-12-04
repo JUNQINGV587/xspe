@@ -17,6 +17,7 @@
   :pa-bits 30
   :sid #x08000000
   :iprs (32 33 34 35)
+  :float-errors :fault
   :emulated (:string :crc :decimal)
   :features (:f-float :d-float :g-float :movc))
 (defisa uvax2 :width 16 :endian :little :state vax :doc "VAX, the model uvax2")

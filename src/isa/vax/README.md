@@ -34,7 +34,7 @@ Each file marks its facts so.
 | `sys.lisp` | HALT BPT NOP XFC, CHMx and REI, MTPR/MFPR, PROBE, LDPCTX/SVPCTX, MOVPSL, BISPSW/BICPSW |
 | `string.lisp` | the character string instructions and CRC, each page translated before a byte moves |
 | `decimal.lisp` | the packed decimal arithmetic, moves, comparisons, conversions with longwords, ASHP |
-| `fpu.lisp` | the F, D, G and H formats as DEC defines them; F, D and G arithmetic on core's primitives in the extended range, H moves, comparisons and conversions |
+| `fpu.lisp` | the floating instructions on F, D, G and H, with core's DEC kit (`src/core/decflt.lisp`): the VAX's reserved operand, error and rounding rules |
 | `exc.lisp` | exception and interrupt delivery through the SCB, change mode, the emulation frame |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-vax-cpu`) |
 | `enc.lisp` | the host role's encoders: each opcode's bytes, a specifier's first byte |

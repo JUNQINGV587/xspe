@@ -32,9 +32,9 @@ prover) compares their rules, and the primitive means the same everywhere.
   680x0's rounding precision; Motorola's M68040 FPSP denormalizes at those
   thresholds). `:ext68k/sgl` rounds to single precision in the extended
   exponent range (FSGLMUL, FSGLDIV); `:ext68k/p53` and `:ext68k/p56` to 53
-  and 56 bits there (the VAX's G and D floating formats, whose values the
-  extended format holds exactly: `src/isa/vax/fpu.lisp` checks their own
-  ranges after the rounding). The Alpha's VAX G and D arithmetic also
+  and 56 bits there (formats whose values the extended format holds
+  exactly). The VAX computes its formats with the DEC kit instead (below,
+  "DEC's formats"). The Alpha's VAX G and D arithmetic also
   computes in `:ext68k/p53`, and its F arithmetic in `:ext68k/sgl`
   (`src/isa/alpha/vax.lisp`). `ffma` has no extended form: its exact product needs 2p
   bits.
@@ -122,6 +122,21 @@ explicit rules around the primitives or functions of the ISA, never a private
 soft float. Arithmetic that cannot be written as primitive + rule (the R5900
 adder's one-ulp difference, its multiplier) stays its own exact function,
 said so in its file with its reference.
+
+### DEC's formats
+
+DEC's F, D, G and H floating formats (the VAX, the PDP-11's FP11, the
+Alpha's VAX formats) are not IEEE: no infinities, NaNs or denormals, a
+hidden bit for 0.1f, a dirty zero, a reserved operand, a word-swapped
+layout. They are one kit of their own, `src/core/decflt.lisp`, beside
+the primitives, not a private soft float in each ISA: it describes the
+formats (`:dec-f :dec-d :dec-g :dec-h`: layout, zeros, reserved operand,
+exponent range, rounding `:round` or `:chop`) and computes `with-dec-arith`
+(:add :sub :mul :div) and `with-dec-convert` exactly on integers, rounded
+once by `dec-result`, which gives a status (`+dec-ok+`, `+dec-overflow+`,
+`+dec-underflow+`). H's 113-bit significands multiply in 64-bit limbs.
+Each ISA states its own rules around it: the VAX's reserved operand
+fault, its overflow and underflow faults or traps (`src/isa/vax/fpu.lisp`).
 
 ## The reference implementation
 

@@ -142,7 +142,7 @@
 (defconstant +refused-unpredictable+ 2)    ; an UNPREDICTABLE case (vax-unpred names it)
 (defconstant +refused-compat+ 3)           ; PSL<CM>: PDP-11 compatibility mode (exec.lisp)
 (defconstant +refused-nested+ 4)           ; a fault while an exception is stacked (exc.lisp)
-(defconstant +refused-h-arith+ 5)          ; H_floating multiply, divide, EMOD, POLY (fpu.lisp)
+;; 5 was H_floating arithmetic, now described (fpu.lisp)
 (defconstant +refused-vector+ 6)           ; a halt or WCS vector of the SCB (exc.lisp)
 (defconstant +refused-bus+ 7)              ; a physical address past the model's (state.lisp)
 (defconstant +refused-xfc+ 8)              ; XFC's operands are implementation-defined (sys.lisp)
