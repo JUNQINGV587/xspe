@@ -1,52 +1,44 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/nds: Nintendo DS (a skeleton)
+# src/sys/nds: Nintendo DS
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=nds` stops at configure time (`machine.cmake`) and names what is missing.
+The DS as xspe runs it: the ARM9 (an ARM946E-S, `src/isa/a32`'s model `arm946e`,
+interpreted) runs a game's card image from the state the firmware leaves it in (a direct
+boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX-NDS]'s
+`src/nds` (`docs/refs.md`). Build with `-DXSPE_MACHINE=nds`; run
+`build-nds/kit [--bios7 FILE] [--saves] IMAGE.nds`.
 
-The facts below are from general knowledge and are not checked against a source yet; each
-becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
-"To check" marks the ones most in doubt.
+## Areas
 
-CPU status: the ISA is in xspe, this CPU's model is not.
+| Area | Files | What |
+|---|---|---|
+| `sys/nds` (the machine) | `params.lisp`, `sched.lisp` | the board's constants, its clock (two instructions a bus cycle), its events, IE/IF/IME, the hooks of the HLE areas |
+| | `vram.lisp` | the nine VRAM banks, their mapping from VRAMCNT, the GPU's view (`nds-vram-read`, `-write`, `nds-pal-read`, `nds-oam-read`) |
+| | `bus.lisp` | the ARM9's memory map (`src/isa/a32/bus.lisp`, the a32-bus switch): ITCM, DTCM, main memory, the shared WRAM by WRAMCNT, the registers, palettes, VRAM, OAM |
+| | `timers.lisp`, `dma.lisp` | the four timers (count-up cascade), the four DMA channels and their start modes |
+| | `key1.lisp`, `card.lisp` | the card image's loader (the header, the two programs, the backwards LZ, the module parameters, the overlays and the FAT checked, the secure area: KEY1 only with `--bios7`), the card slot (ROMCTRL, the commands B7h, B8h, 90h, the data port), AUXSPI (nothing answers) |
+| | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
+| | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write` |
+| | `gpustub.lisp` | the GPU's interface until the ndsgpu branch's files: counts its calls, says once that the GPU is not described |
+| | `cpu.lisp`, `boot.lisp`, `main.lisp` | CP15, the run loop (a frame until line 192), the direct boot, the program (options, frame hashes, the state hash) |
+| `sys/nds/bios` (HLE) | `bios.lisp` | the ARM9 BIOS: the IRQ vector's entry and return, the SWIs (Div, Sqrt, CpuSet, CpuFastSet, GetCRC16, BitUnPack, LZ77, Huffman, RL, the diff filters, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost) |
+| `sys/nds/arm7` (HLE) | `pxi.lisp`, `sound.lisp`, `hooks.lisp` | the ARM7's services over the FIFO: the handshake, the firmware's flash, the RTC (the host's clock, UTC), touch, power, mic (silent), the save memory (`--saves`), the sound driver's command lists and alarms; wireless gets no answer |
 
-## The hardware
+The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-call`,
+`arm7-send`, ...): without the hle mode they say what is missing, once.
 
-- CPUs: ARM946E-S (ARMv5TE) at 67 MHz with an MPU and ITCM/DTCM; ARM7TDMI (ARMv4T) at 33 MHz
-- Memory: 4 MiB main RAM, VRAM banks mapped by the program, shared WRAM
-- Video: two 2D engines (A, B) and a 3D engine (a geometry engine and a rasteriser)
-- Media: game cards (encrypted command protocol), a touch screen, Wi-Fi
+## Not described yet
 
-## What xspe has for it
-
-- `src/isa/a32` with its A32 and T16 encodings (ARMv7-A `a9`, `a57`)
-
-## What is missing, in order
-
-1. ARMv4T and ARMv5TE models of `src/isa/a32` (no Thumb-2, no ARMv6 media instructions; ARMv5TE adds CLZ, BLX, QADD..., LDRD/STRD, the DSP multiplies)
-2. The ARM946E-S's CP15: MPU regions, the TCMs and their placement
-3. The memory map of both CPUs, VRAM bank mapping, IPC FIFO, DMA, timers, interrupts
-4. The 2D engines, then the 3D engine
-5. The BIOS calls (SWI) as HLE, or the BIOS run LLE
-
-## Quirks to keep in mind
-
-- ARMv4T's interworking: BX switches state, a load to PC does not on ARMv4T but does on ARMv5T
-- The ARM9's data aborts and the unaligned loads' rotation (pre-ARMv6)
-- The two CPUs' clocks: the ARM9 runs at twice the ARM7's
+- The GPU (2D engines, 3D engine, capture, the display): the ndsgpu branch; until then frames
+  hash VRAM, palettes and OAM.
+- The sound driver's sequence player and the sound hardware: sequences end at once, nothing
+  plays.
+- An LLE mode (the BIOS and firmware run, an ARM7 interpreted).
+- The arm946e model's CP15 hook: until it lands, `cpu.lisp` takes the unconditional A32
+  MRC/MCR p15 that raise as UNDEFINED to its CP15 (`cp15-bridge`).
+- The protection unit's checks, the caches, wait states (the cycle counts are flat).
 
 ## Inputs
 
-- The BIOS and firmware (local only), game images (local only)
-- No game, ROM, BIOS, firmware or key goes into git; tests take them through `xspe_test_input`
-  (`tests/input.cmake`) or are left out (`docs/tests.md`).
-
-## Where to start
-
-- `docs/design.md`, "Guests, hosts and machines": what a machine area holds and how a build selects it
-- `src/sys/ps5`: a stub machine on an existing guest (machine.cmake, package.lisp, main.lisp, README.md)
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/tests.md`: tests take their inputs through `xspe_test_input`, or are left out
-- `CLAUDE.md`: describe, don't hack; refuse what is not described, by name; cite sources in `docs/refs.md`
-- `docs/machines.md`: every machine and its state
+Card images, and the ARM7 BIOS for an encrypted secure area, are the user's: no game, BIOS,
+firmware or key goes into git; tests take them through `xspe_test_input` (`tests/input.cmake`,
+`tests/sys/nds/tests.cmake`).

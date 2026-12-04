@@ -1,0 +1,70 @@
+;;;; params.lisp - the DS's numbers: its clocks, its memories, where the board keeps each memory in guest memory.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The clock and the display's timing are [SCARLETNX-NDS] src/nds/board/nds.h's:
+;;;; the bus clock 33.513982 MHz, a dot 6 of its cycles, a line 355 dots (2130
+;;;; cycles, its horizontal blank from cycle 256 * 6 + 48), a frame 263 lines:
+;;;; 59.8261 frames a second. The ARM9 runs at twice the bus clock.
+;;;;
+;;;; The memories (GBATEK "DS Memory Map" *(unverified)*, as [SCARLETNX-NDS]
+;;;; src/nds/board/memory.c maps them): main memory 4 MiB at 02000000h, the
+;;;; shared work RAM 32 KiB at 03000000h, the ITCM 32 KiB and the DTCM 16 KiB
+;;;; (placed by CP15), the palettes 2 KiB at 05000000h, the OAM 2 KiB at
+;;;; 07000000h, the nine VRAM banks (656 KiB in all) where VRAMCNT puts them.
+;;;;
+;;;; The core's flat guest memory holds them. Main memory, the shared work
+;;;; RAM, the palettes and the OAM are at their own addresses (their first
+;;;; copy: bus.lisp folds a mirror onto it). What has no fixed address of its
+;;;; own (the TCMs, the VRAM banks, the firmware's flash and the save memory
+;;;; of the HLE ARM7, the card image) is kept above the DS's address space,
+;;;; below the loaders' staging area (src/lib/util.lisp, 60000000h): the
+;;;; guest never reaches these addresses except through bus.lisp.
+
+(in-package :sys.nds)
+
+;;; ---- clocks --------------------------------------------------------------------------------------
+
+(defconstant +bus-hz+ 33513982)
+(defconstant +line-cycles+ 2130)
+(defconstant +hblank-cycle+ (+ (* 256 6) 48))
+(defconstant +frame-lines+ 263)
+(defconstant +screen-lines+ 192)
+(defconstant +frame-cycles+ (* +line-cycles+ +frame-lines+))
+
+;;; ---- the memories at their addresses -------------------------------------------------------------
+
+(defconstant +main-base+ #x02000000)
+(defconstant +main-size+ #x400000)
+(defconstant +wram-base+ #x03000000)
+(defconstant +wram-size+ #x8000)
+(defconstant +pal-base+ #x05000000)
+(defconstant +oam-base+ #x07000000)
+(defconstant +pal-size+ #x800)
+(defconstant +itcm-size+ #x8000)
+(defconstant +dtcm-size+ #x4000)
+(defconstant +bios-base+ #xFFFF0000)
+
+;;; ---- the memories kept above the DS's address space ----------------------------------------------
+
+(defconstant +itcm-store+ #x10000000)
+(defconstant +dtcm-store+ #x10008000)
+(defconstant +arm7-wram-store+ #x10010000)  ; the ARM7's own work RAM, 64 KiB (its program may be loaded there)
+(defconstant +vram-store+ #x10100000)       ; the nine banks one after another, as the LCDC space has them
+(defconstant +vram-size+ #xA4000)
+(defconstant +flash-store+ #x10200000)      ; the firmware's flash, 256 KiB (arm7/pxi.lisp)
+(defconstant +flash-size+ #x40000)
+(defconstant +save-store+ #x10300000)       ; the card's save memory, at most 1 MiB (arm7/pxi.lisp)
+(defconstant +save-max+ #x100000)
+(defconstant +card-base+ #x20000000)        ; the card image
+(defconstant +card-max+ #x20000000)         ; 512 MiB, the largest card *(unverified)*
+
+;;; ---- an access of a width known at run time (8, 16 or 32 bits), little-endian ---------------------
+
+;; where main memory's bus address A (02000000h-02FFFFFFh, 4 MiB mirrored) is in guest memory
+(defmacro main-at (a) `(+ +main-base+ (logand ,a (- +main-size+ 1))))
+
+(defmacro mem-rd (width g)
+  `(case ,width (8 (mem-read 8 ,g :le)) (16 (mem-read 16 ,g :le)) (t (mem-read 32 ,g :le))))
+(defmacro mem-wr (width g v)
+  `(case ,width (8 (mem-write 8 ,g (ldb (byte 8 0) ,v) :le)) (16 (mem-write 16 ,g (ldb (byte 16 0) ,v) :le))
+     (t (mem-write 32 ,g ,v :le))))

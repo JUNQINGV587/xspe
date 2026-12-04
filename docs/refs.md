@@ -587,6 +587,26 @@ they belong to.
   registers, its CP15 (control, the thread ID registers, the c7 barrier and
   cache operations).
 
+### Nintendo DS (src/sys/nds)
+
+- **[SCARLETNX-NDS]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (2026-11-29),
+  GPL-3.0-or-later: its DS machine, `src/nds`, which src/sys/nds ports.
+  The board (`board/board.c`, `memory.c`, `io.c`, `lcd.c`, `timers.c`,
+  `dma.c`, `card.c`: the memory map, the VRAM banks' table, the registers,
+  the display's timing, the direct boot's state), the card image's loader
+  (`cartridge/rom.c`: the header, the module parameters, the backwards LZ,
+  the chip ID), the CPU's run loop with the BIOS's interrupt entry and its
+  waiting calls (`cpu/cpu.c`), the HLE BIOS (`bios/bios.c`), and the HLE
+  ARM7 (`hle/pxi.c`, `hle/sound.c`), which ports melonDS's high-level
+  ARM7 (the melonHLE branch at `b42e2f4`, `HLE_Retail/IPC.cpp` and
+  `Sound_Nitro.cpp`, GPL-3.0-or-later, Copyright 2016-2022 melonDS team);
+  the KEY1 decryption of the secure area (`cartridge/key1.c`) ports
+  melonDS's `NDSCart.cpp` at `497aa6c`. The hardware facts it gives (the
+  register layouts, the timing, the BIOS calls) follow GBATEK
+  (https://problemkaputt.de/gbatek.htm), which xspe has not read: each is
+  marked *(unverified)* where it is used.
+
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 
 - **[RDNA2ISA]** Advanced Micro Devices. *"RDNA 2" Instruction Set

@@ -1,0 +1,359 @@
+;;;; io.lisp - the ARM9's registers at 04000000h: the keys, the interrupts, the divider, the square root, the IPC port, and where each other one goes.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; GBATEK's "DS I/O Map" *(unverified)*, as [SCARLETNX-NDS] src/nds/board/io.c
+;;;; has it (the divider's and the FIFO's corner cases are melonDS's NDS.cpp
+;;;; there). A register is a halfword here: a byte's write merges into it and
+;;;; a word's is two halfwords, but for the ports that take a whole word (the
+;;;; IPC send FIFO 04000188h, ROMCTRL 040001A4h, IME 04000208h) and the two
+;;;; read ports (the IPC receive FIFO 04100000h, the card's data 04100010h).
+;;;; The GPU's registers (04000000h-0400006Fh but DISPSTAT and VCOUNT,
+;;;; 04001000h-0400106Fh, POWCNT1 04000304h, 04000320h-040006A3h) go to the
+;;;; GPU's NDS-GPU-IO-READ and -WRITE as they come, at their width.
+;;;;
+;;;; The divider (DIVCNT 04000280h: bits 0-1 the mode, 32/32, 64/32, 64/64;
+;;;; bit 14 a zero denominator; the operands at 04000290h and 04000298h, the
+;;;; quotient and remainder at 040002A0h and 040002A8h) and the square root
+;;;; (SQRTCNT 040002B0h: bit 0 a 64-bit operand; the result at 040002B4h, the
+;;;; operand at 040002B8h) answer at once, never busy. A division by zero
+;;;; gives what the hardware gives, as melonDS has it: the remainder is the
+;;;; numerator, the quotient -1 (or +1 for a negative numerator), in the
+;;;; 32-bit mode with its high word the other way round.
+;;;;
+;;;; The IPC port to the ARM7 (IPCSYNC 04000180h: bits 0-3 what the ARM7
+;;;; shows, 8-11 what the ARM9 shows, 14 its interrupt on; IPCFIFOCNT
+;;;; 04000184h: bit 0 the send FIFO empty, 2 its interrupt, 8 the receive
+;;;; FIFO empty, 9 full, 10 its interrupt, 14 an error, 15 the FIFOs on). A
+;;;; word the ARM9 sends is taken at once by the ARM7's side (ARM7-SEND), so
+;;;; the send FIFO is always empty; the words the ARM7 sends back (NDS-IPC-
+;;;; REPLY) wait in the receive FIFO, 16 words and 48 more that the console
+;;;; would hold on the ARM7's side.
+
+(in-package :sys.nds)
+
+;;; ---- the keys --------------------------------------------------------------------------------------
+
+;; KEYINPUT (04000130h): 0 A, 1 B, 2 Select, 3 Start, 4 Right, 5 Left, 6 Up, 7 Down, 8 R, 9 L, a 0 bit
+;; a key held; KEYCNT (04000132h): the keys of the keypad's interrupt, bit 14 on, bit 15 all of them (AND)
+;; else any (OR). The ARM7's EXTKEYIN: 0 X, 1 Y, 6 the pen up, 7 the hinge closed (arm7/ reads it).
+(declaim (type u16 *keyinput* *keycnt* *extkeyin* *touch-x* *touch-y*) (type u8 *touching*))
+(defparameter *keyinput* #x3FF)
+(defparameter *keycnt* 0)
+(defparameter *extkeyin* #x7F)
+(defparameter *touch-x* 0)               ; the pen on the lower screen, in its pixels
+(defparameter *touch-y* 0)
+(defparameter *touching* 0)
+
+(defun keypad-irq-check ()
+  (when (logbitp 14 *keycnt*)
+    (let ((held (logand (logxor *keyinput* #x3FF) *keycnt* #x3FF)) (want (logand *keycnt* #x3FF)))
+      (when (if (logbitp 15 *keycnt*) (and (/= want 0) (= held want)) (/= held 0))
+        (nds-irq-raise +irq-keypad+))))
+  nil)
+
+(defun nds-keys-update ()
+  "the keys and the pen from the host, once a frame: pad 0 in the DualShock's order (src/lib/hosts.lisp):
+   circle A, cross B, triangle X, square Y, L1 L, R1 R, Start, Select, the D-pad; the pointer on the
+   window's lower half the pen"
+  (let* ((s (host-pad-state 0)) (p (host-pointer 0))
+         (k (logior (if (logbitp 13 s) 1 0) (if (logbitp 14 s) 2 0) (if (logbitp 0 s) 4 0) (if (logbitp 3 s) 8 0)
+                    (if (logbitp 5 s) #x10 0) (if (logbitp 7 s) #x20 0) (if (logbitp 4 s) #x40 0)
+                    (if (logbitp 6 s) #x80 0) (if (logbitp 11 s) #x100 0) (if (logbitp 10 s) #x200 0)))
+         (py (ldb (byte 16 0) p)) (px (ldb (byte 16 16) p)))
+    (declare (type u64 s p) (type u32 k py px))
+    (setq *keyinput* (logxor k #x3FF))
+    (if (and (logbitp 32 p) (>= py #x8000))
+        (setq *touching* 1 *touch-x* (min 255 (ash (* px 256) -16)) *touch-y* (min 191 (ash (* (- py #x8000) 384) -16)))
+        (setq *touching* 0))
+    (setq *extkeyin* (logior (if (logbitp 12 s) 0 1) (if (logbitp 15 s) 0 2) #x3C (if (= *touching* 1) 0 #x40))))
+  (keypad-irq-check)
+  nil)
+
+;;; ---- the divider and the square root -----------------------------------------------------------------
+
+(declaim (type u16 *divcnt* *sqrtcnt*) (type u64 *div-numer* *div-denom* *div-quot* *div-rem* *sqrt-param*)
+         (type u32 *sqrt-result*))
+(defparameter *divcnt* 0)
+(defparameter *sqrtcnt* 0)
+(defparameter *div-numer* 0)
+(defparameter *div-denom* 0)
+(defparameter *div-quot* 0)
+(defparameter *div-rem* 0)
+(defparameter *sqrt-param* 0)
+(defparameter *sqrt-result* 0)
+
+(defun divide ()
+  (setq *divcnt* (if (= *div-denom* 0) (logior *divcnt* #x4000) (logand *divcnt* (lognot #x4000))))
+  (if (= (logand *divcnt* 3) 0)
+      (let ((num (sext 32 (ldb (byte 32 0) *div-numer*))) (den (sext 32 (ldb (byte 32 0) *div-denom*))))
+        (cond ((= den 0)
+               (setq *div-quot* (if (< num 0) #xFFFFFFFF00000001 #x00000000FFFFFFFF) *div-rem* (wrap 64 num)))
+              ((and (= num -2147483648) (= den -1)) (setq *div-quot* #x80000000 *div-rem* 0))
+              (t (setq *div-quot* (wrap 64 (truncate num den)) *div-rem* (wrap 64 (rem num den))))))
+      (let ((num (sext 64 *div-numer*))
+            (den (if (= (logand *divcnt* 3) 2) (sext 64 *div-denom*) (sext 32 (ldb (byte 32 0) *div-denom*)))))
+        (cond ((= den 0) (setq *div-quot* (if (< num 0) 1 #xFFFFFFFFFFFFFFFF) *div-rem* (wrap 64 num)))
+              ((and (= num -9223372036854775808) (= den -1)) (setq *div-quot* #x8000000000000000 *div-rem* 0))
+              (t (setq *div-quot* (wrap 64 (truncate num den)) *div-rem* (wrap 64 (rem num den)))))))
+  nil)
+
+(defun square-root ()
+  "the integer square root, a bit at a time"
+  (let ((v (if (logbitp 0 *sqrtcnt*) *sqrt-param* (ldb (byte 32 0) *sqrt-param*))) (root 0) (bit (ash 1 62)))
+    (declare (type u64 v root bit))
+    (loop while (> bit v) do (setq bit (ash bit -2)))
+    (loop while (/= bit 0)
+          do (if (>= v (+ root bit))
+                 (setq v (- v (+ root bit)) root (+ (ash root -1) bit))
+                 (setq root (ash root -1)))
+             (setq bit (ash bit -2)))
+    (setq *sqrt-result* (ldb (byte 32 0) root)))
+  nil)
+
+(defmacro part16 (v off) `(ldb (byte 16 (* 8 (logand ,off 6))) ,v))
+(defmacro set-part16 (place off half mask)
+  `(let* ((sh (* 8 (logand ,off 6))) (old (ldb (byte 16 sh) ,place)))
+     (setq ,place (dpb (logior (logand old (lognot ,mask)) (logand ,half ,mask)) (byte 16 sh) ,place))))
+
+;;; ---- the IPC port ------------------------------------------------------------------------------------
+
+(declaim (type u16 *ipcsync* *ipcfifocnt*) (type (simple-array u32 (64)) *ipc-recv*)
+         (type u32 *ipc-at* *ipc-count* *ipc-last*) (type u64 *ipc-sent* *ipc-replied*))
+(defparameter *ipcsync* 0)
+(defparameter *ipcfifocnt* 0)
+(defparameter *ipc-recv* (make-array 64 :element-type 'u32 :initial-element 0))
+(defparameter *ipc-at* 0)
+(defparameter *ipc-count* 0)
+(defparameter *ipc-last* 0)              ; what a read of the empty FIFO gives again
+(defparameter *ipc-sent* 0)
+(defparameter *ipc-replied* 0)
+
+(defun nds-ipc-reply (word)
+  "a word from the ARM7 into the FIFO the ARM9 reads"
+  (declare (type u32 word))
+  (if (>= *ipc-count* 64)
+      (when (once 2) (say 0 "nds: the ARM9 reads no answers of the ARM7: one is lost"))
+      (progn
+        (say 3 "ipc: the ARM7 answers " (hex word 8))
+        (setf (aref *ipc-recv* (logand (+ *ipc-at* *ipc-count*) 63)) word)
+        (setq *ipc-count* (+ *ipc-count* 1) *ipc-replied* (+ *ipc-replied* 1))
+        (when (and (= *ipc-count* 1) (logbitp 10 *ipcfifocnt*)) (nds-irq-raise +irq-ipc-recv+))))
+  nil)
+
+(defun nds-ipc-sync-in (v)
+  "what the ARM7 shows in IPCSYNC's bits 0-3"
+  (declare (type u16 v))
+  (setq *ipcsync* (logior (logand *ipcsync* #xFFF0) (logand v 15)))
+  nil)
+
+(defun ipc-status ()
+  (logior *ipcfifocnt* 1 (cond ((= *ipc-count* 0) #x100) ((>= *ipc-count* 16) #x200) (t 0))))
+
+(defun ipc-recv-read ()
+  (cond ((not (logbitp 15 *ipcfifocnt*)) *ipc-last*)
+        ((= *ipc-count* 0) (setq *ipcfifocnt* (logior *ipcfifocnt* #x4000)) *ipc-last*)
+        (t (setq *ipc-last* (aref *ipc-recv* *ipc-at*) *ipc-at* (logand (+ *ipc-at* 1) 63)
+                 *ipc-count* (- *ipc-count* 1))
+           *ipc-last*)))
+
+(defun ipc-send (word)
+  (declare (type u32 word))
+  (when (logbitp 15 *ipcfifocnt*)
+    (setq *ipc-sent* (+ *ipc-sent* 1))
+    (say 3 "ipc: the ARM9 sends " (hex word 8) " at frame " (udec *frames*))
+    (arm7-send word)
+    (when (logbitp 2 *ipcfifocnt*) (nds-irq-raise +irq-ipc-send-empty+)))
+  nil)
+
+(defun ipcfifocnt-write (v mask)
+  (declare (type u16 v mask))
+  (let* ((old *ipcfifocnt*) (nv (logior (logand old (lognot mask)) (logand v mask))) (err (logand old #x4000)))
+    (declare (type u16 old nv err))
+    (when (and (logbitp 2 nv) (not (logbitp 2 old))) (nds-irq-raise +irq-ipc-send-empty+))
+    (when (and (logbitp 10 nv) (not (logbitp 10 old)) (/= *ipc-count* 0)) (nds-irq-raise +irq-ipc-recv+))
+    (when (logbitp 14 nv) (setq err 0))
+    (setq *ipcfifocnt* (logior (logand nv #x8404) err)))
+  nil)
+
+;;; ---- the rest -----------------------------------------------------------------------------------------
+
+(declaim (type u16 *exmemcnt*) (type u8 *postflg*) (type u64 *io-unknown*))
+(defparameter *exmemcnt* #xE880)
+(defparameter *postflg* 1)
+(defparameter *io-unknown* 0)
+
+(defun io-say-unknown (what off v)
+  (declare (type u8 what) (type u32 off v))
+  (setq *io-unknown* (+ *io-unknown* 1))
+  (when (and (>= *fmt-verbose* 2) (< *io-unknown* 32))
+    (if (= what 0)
+        (say 2 "nds io: a read of the unknown register " (hex (+ #x04000000 off) 8))
+        (say 2 "nds io: a write of " (hex v 4) " to the unknown register " (hex (+ #x04000000 off) 8))))
+  nil)
+
+(defun gpu-reg-p (off)
+  "the GPU's register at OFF (04000000h + OFF): the brief's ranges"
+  (declare (type u32 off))
+  (or (and (< off #x70) (/= (logand off #xFFFC) 4))
+      (and (>= off #x1000) (< off #x1070))
+      (and (>= off #x304) (< off #x306))
+      (and (>= off #x320) (< off #x6A4))))
+
+(defun read16 (off)
+  "the halfword register at OFF (even)"
+  (declare (type u32 off))
+  (cond ((= off 4) *dispstat*)
+        ((= off 6) *vcount*)
+        ((and (>= off #xB0) (< off #xE0))
+         (let* ((ch (floor (- off #xB0) 12)) (r (mod (- off #xB0) 12))
+                (v (cond ((< r 4) (aref *dma-src* ch)) ((< r 8) (aref *dma-dst* ch)) (t (aref *dma-cnt* ch)))))
+           (ldb (byte 16 (if (logbitp 1 r) 16 0)) v)))
+        ((and (>= off #xE0) (< off #xF0))
+         (ldb (byte 16 (if (logbitp 1 off) 16 0)) (aref *dma-fill* (ash (- off #xE0) -2))))
+        ((and (>= off #x100) (< off #x110))
+         (let ((i (ash (- off #x100) -2)))
+           (if (logbitp 1 off) (aref *tm-control* i) (timer-read i))))
+        ((and (>= off #x1A8) (< off #x1B0))
+         (logior (aref *card-cmd* (- off #x1A8)) (ash (aref *card-cmd* (- off #x1A7)) 8)))
+        ((and (>= off #x240) (< off #x24A))
+         (let ((lo (- off #x240)))
+           (logior (vramcnt-byte lo) (ash (vramcnt-byte (+ lo 1)) 8))))
+        ((and (>= off #x290) (< off #x298)) (part16 *div-numer* off))
+        ((and (>= off #x298) (< off #x2A0)) (part16 *div-denom* off))
+        ((and (>= off #x2A0) (< off #x2A8)) (part16 *div-quot* off))
+        ((and (>= off #x2A8) (< off #x2B0)) (part16 *div-rem* off))
+        ((and (>= off #x2B8) (< off #x2C0)) (part16 *sqrt-param* off))
+        (t (case off
+             (#x130 *keyinput*)
+             (#x132 *keycnt*)
+             (#x180 *ipcsync*)
+             (#x184 (ipc-status))
+             (#x1A0 *auxspicnt*)
+             (#x1A2 *auxspidata*)
+             (#x1A4 (ldb (byte 16 0) *romctrl*))
+             (#x1A6 (ldb (byte 16 16) *romctrl*))
+             (#x204 *exmemcnt*)
+             (#x208 (logand *ime* 1))
+             (#x20A 0)
+             (#x210 (ldb (byte 16 0) *ie*))
+             (#x212 (ldb (byte 16 16) *ie*))
+             (#x214 (ldb (byte 16 0) *if*))
+             (#x216 (ldb (byte 16 16) *if*))
+             (#x280 *divcnt*)
+             (#x2B0 *sqrtcnt*)
+             (#x2B4 (ldb (byte 16 0) *sqrt-result*))
+             (#x2B6 (ldb (byte 16 16) *sqrt-result*))
+             (#x300 *postflg*)
+             (t (io-say-unknown 0 off 0) 0)))))
+
+(defun vramcnt-byte (i)
+  "byte I (0-9) of 04000240h: VRAMCNT_A..G, WRAMCNT, VRAMCNT_H, I"
+  (declare (type u32 i))
+  (cond ((< i 7) (aref *vramcnt* i)) ((= i 7) *wramcnt*) (t (aref *vramcnt* (- i 1)))))
+
+(defun write16 (off v mask)
+  "the halfword register at OFF (even): the bits MASK of V"
+  (declare (type u32 off) (type u16 v mask))
+  (cond ((= off 4) (dispstat-write v mask))
+        ((= off 6) nil)
+        ((and (>= off #xB0) (< off #xE0))
+         (let* ((ch (floor (- off #xB0) 12)) (r (mod (- off #xB0) 12)) (sh (if (logbitp 1 r) 16 0))
+                (m32 (ash mask sh)) (v32 (ash v sh)))
+           (declare (type u32 m32 v32))
+           (cond ((< r 4) (setf (aref *dma-src* ch) (logior (logand (aref *dma-src* ch) (lognot m32)) (logand v32 m32))))
+                 ((< r 8) (setf (aref *dma-dst* ch) (logior (logand (aref *dma-dst* ch) (lognot m32)) (logand v32 m32))))
+                 (t (let ((c (logior (logand (aref *dma-cnt* ch) (lognot m32)) (logand v32 m32))))
+                      (declare (type u32 c))
+                      (if (logbitp 1 r)
+                          (dma-control-write ch c)
+                          (setf (aref *dma-cnt* ch) (logior (logand (aref *dma-cnt* ch) #x80000000)
+                                                            (logand c #x7FFFFFFF)))))))))
+        ((and (>= off #xE0) (< off #xF0))
+         (let* ((i (ash (- off #xE0) -2)) (sh (if (logbitp 1 off) 16 0)) (m32 (ash mask sh)))
+           (declare (type u32 m32))
+           (setf (aref *dma-fill* i) (logior (logand (aref *dma-fill* i) (lognot m32)) (logand (ash v sh) m32)))))
+        ((and (>= off #x100) (< off #x110))
+         (let ((i (ash (- off #x100) -2)))
+           (if (logbitp 1 off)
+               (timer-write-control i (logior (logand (aref *tm-control* i) (lognot mask)) (logand v mask)))
+               (timer-write-reload i (logior (logand (aref *tm-reload* i) (lognot mask)) (logand v mask))))))
+        ((and (>= off #x1A8) (< off #x1B0))
+         (when (/= (logand mask #xFF) 0) (setf (aref *card-cmd* (- off #x1A8)) (ldb (byte 8 0) v)))
+         (when (/= (logand mask #xFF00) 0) (setf (aref *card-cmd* (- off #x1A7)) (ldb (byte 8 8) v))))
+        ((and (>= off #x240) (< off #x24A))
+         (dotimes (k 2)
+           (when (/= (ldb (byte 8 (* 8 k)) mask) 0)
+             (let ((i (+ (- off #x240) k)) (b (ldb (byte 8 (* 8 k)) v)))
+               (cond ((< i 7) (vramcnt-write i b))
+                     ((= i 7) (setq *wramcnt* (logand b 3)))
+                     (t (vramcnt-write (- i 1) b)))))))
+        ((and (>= off #x290) (< off #x2A0))
+         (if (< off #x298) (set-part16 *div-numer* off v mask) (set-part16 *div-denom* off v mask))
+         (divide))
+        ((and (>= off #x2B8) (< off #x2C0)) (set-part16 *sqrt-param* off v mask) (square-root))
+        (t (case off
+             (#x130 nil)
+             (#x132 (setq *keycnt* (logior (logand *keycnt* (lognot mask)) (logand v mask))) (keypad-irq-check))
+             (#x180 (say 3 "ipc: IPCSYNC " (hex v 4) " at frame " (udec *frames*))
+                    (when (/= (logand mask #xFF00) 0)
+                      (setq *ipcsync* (logior (logand *ipcsync* #x000F) (logand v #x4F00)))
+                      (arm7-sync)))
+             (#x184 (ipcfifocnt-write v mask))
+             (#x1A0 (setq *auxspicnt* (logior (logand *auxspicnt* (lognot mask)) (logand v mask #xE043))))
+             (#x1A2 (when (once 3) (say 1 "nds: the ARM9 drives the card's serial bus (AUXSPI): nothing answers there"))
+                    (setq *auxspidata* #xFF))
+             (#x1A4 (setq *romctrl* (logior (logand *romctrl* #xFFFF0000)
+                                            (logand (logior (logand *romctrl* (lognot mask)) (logand v mask)) #xFFFF))))
+             (#x1A6 (card-romctrl-write
+                     (logior (logand *romctrl* #x7F7FFFFF (lognot (ash mask 16))) (ash (logand v mask) 16))))
+             (#x204 (setq *exmemcnt* (logior (logand *exmemcnt* (lognot mask)) (logand v mask))))
+             (#x208 (when (logbitp 0 mask) (setq *ime* (logand v 1))))
+             (#x20A nil)
+             (#x210 (setq *ie* (logior (logand *ie* (lognot mask)) (logand v mask))))
+             (#x212 (setq *ie* (logior (logand *ie* (lognot (ash mask 16))) (ash (logand v mask) 16))))
+             (#x214 (setq *if* (logand *if* (lognot (logand v mask)))))
+             (#x216 (setq *if* (logand *if* (lognot (ash (logand v mask) 16)))))
+             (#x280 (setq *divcnt* (logior (logand *divcnt* #xC000) (logand v mask 3) (logand *divcnt* (lognot mask) 3)))
+                    (divide))
+             (#x2B0 (setq *sqrtcnt* (logior (logand v mask 1) (logand *sqrtcnt* (lognot mask) 1))) (square-root))
+             (#x300 (when (/= (logand mask #xFF) 0) (setq *postflg* (logior (logand *postflg* 1) (logand v 3)))))
+             (t (io-say-unknown 1 off v)))))
+  nil)
+
+;;; ---- the dispatch ---------------------------------------------------------------------------------------
+
+(defun io-read (width a)
+  "WIDTH bits of the register at A (04xxxxxxh)"
+  (declare (type u8 width) (type u32 a))
+  (let ((off (logand a #xFFFFFF)))
+    (cond ((gpu-reg-p off) (nds-gpu-io-read width a))
+          ((= off #x100000) (ipc-recv-read))
+          ((= off #x100010) (card-data-read))
+          ((>= off #x2000) 0)
+          ((= width 32) (logior (read16 (logand off #xFFFFFC)) (ash (read16 (+ (logand off #xFFFFFC) 2)) 16)))
+          ((= width 16) (read16 off))
+          (t (ldb (byte 8 (* 8 (logand off 1))) (read16 (logand off #xFFFFFE)))))))
+
+(defun io-write (width a v)
+  "WIDTH bits of V to the register at A"
+  (declare (type u8 width) (type u32 a v))
+  (let ((off (logand a #xFFFFFF)))
+    (cond ((gpu-reg-p off) (nds-gpu-io-write width a v))
+          ((>= off #x2000) nil)
+          ((= width 32)
+           (case off
+             (#x188 (ipc-send v))
+             (#x1A4 (card-romctrl-write v))
+             (#x208 (setq *ime* (logand v 1)))
+             (t (write16 off (ldb (byte 16 0) v) #xFFFF)
+                (write16 (+ off 2) (ldb (byte 16 16) v) #xFFFF))))
+          ((= width 16) (write16 off (ldb (byte 16 0) v) #xFFFF))
+          (t (let ((sh (* 8 (logand off 1))))
+               (write16 (logand off #xFFFFFE) (ash (logand v #xFF) sh) (ash #xFF sh))))))
+  nil)
+
+(defun io-reset ()
+  (setq *keyinput* #x3FF *keycnt* 0 *extkeyin* #x7F *touching* 0 *divcnt* 0 *sqrtcnt* 0 *div-numer* 0
+        *div-denom* 0 *div-quot* 0 *div-rem* 0 *sqrt-param* 0 *sqrt-result* 0 *ipcsync* 0 *ipcfifocnt* 0
+        *ipc-at* 0 *ipc-count* 0 *ipc-last* 0 *exmemcnt* #xE880 *postflg* 1 *ime* 0 *ie* 0 *if* 0 *wramcnt* 3)
+  nil)
