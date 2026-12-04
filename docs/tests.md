@@ -143,6 +143,9 @@ alone. Each is a build target, `gamerun_<name>`, registered when its image is gi
 * `gamerun_ps1_disc`, `gamerun_ps1_game`, `gamerun_ps1_game_raster` (`XSPE_TEST_PS1_CUE`),
   `gamerun_ps2_disc`, `gamerun_ps2_disc_3d` (`XSPE_TEST_PS2_DISC`) and `gamerun_n64_rom`
   (`XSPE_TEST_N64_ROM`): frame hashes against their files, as below.
+* `gamerun_vita_game` and `gamerun_vita_game_gxm` (`XSPE_TEST_VITA_GAME`, a game's
+  folder): the loader's counts and image hash (`tests/sys/vita/game.txt`), and the
+  draws and frames of a run with the GPU (`tests/sys/vita/game.cmake`).
 
 * **Another machine's build** (`-DXSPE_MACHINE=ps1`) runs its own tests
   besides the ISAs' and the core's: tests/sys/ps1 (`ps1_dev`, the MDEC

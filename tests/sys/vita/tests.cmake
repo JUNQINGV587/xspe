@@ -26,9 +26,10 @@
 # - vita_gxm_no_push: the same with VK_KHR_push_descriptor off (KIT_VK_OFF): the planner takes the other plan of
 #   the gfx DESCRIPTOR op (src/isa/vk/sampler.lisp: a set of the frame's pool, written and bound), the texture and
 #   the colour read in place included: the same frames.
-# - vita_game: a game the user has (XSPE_TEST_VITA_GAME: its folder, ux0:app/<title ID>, its update beside it), run
-#   for a few million instructions: the loader's counts and image hash as tests/sys/vita/game.txt has them for
-#   LittleBigPlanet (PCSA00017 with its update 1.22). Skipped when the folder is not there.
+# - gamerun_vita_game (a game run, not a test: docs/tests.md): a game the user has (XSPE_TEST_VITA_GAME: its
+#   folder, ux0:app/<title ID>, its update beside it), run for a few million instructions: the loader's counts and
+#   image hash as tests/sys/vita/game.txt has them for LittleBigPlanet (PCSA00017 with its update 1.22).
+#   Registered when XSPE_TEST_VITA_GAME is given.
 if(NOT XSPE_MACHINE STREQUAL "vita" OR NOT TARGET ${XSPE_PREFIX})
     return()
 endif()
@@ -84,21 +85,26 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(vita_sys PROPERTIES FIXTURES_REQUIRED vita_fix
         PASS_REGULAR_EXPRESSION "${vt_sys}.*the program exited \\(00000000\\)")
 endif()
-set(XSPE_TEST_VITA_GAME "/tank/vita/LittleBigPlanet/app/PCSA00017" CACHE PATH
-    "a Vita game's folder (ux0:app/<title ID>) for vita_game; its update at ../../patch/<title ID>")
-file(READ ${vt_t}/game.txt vt_game)
-string(STRIP "${vt_game}" vt_game)
-add_test(NAME vita_game COMMAND ${CMAKE_COMMAND} -E env
-    sh -c "test -d \"$1\" || { echo SKIP: no game at $1; exit 0; }; exec \"$0\" --headless --no-gpu --deterministic --insns 5M \"$1\""
-    $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_VITA_GAME})
-set_tests_properties(vita_game PROPERTIES LABELS disc SKIP_REGULAR_EXPRESSION "SKIP: "
-    PASS_REGULAR_EXPRESSION "${vt_game}")
-# vita_game_gxm: the same game, headless with the GPU, 8000M instructions (its epilepsy warning, whose text
-# programs read their pixel's colour): its draws through SceGxm and the presenter, none skipped, no program
-# failed, frames shown by its display queue (counts only: no frame of a game is kept). On the GT 1030: 547 draws,
-# 6 modules, 122 frames (at 1500M only 36 draws, all clears of black); the counts are not compared exactly
-add_test(NAME vita_game_gxm COMMAND ${CMAKE_COMMAND} -E env
-    sh -c "test -d \"$1\" || { echo SKIP: no game at $1; exit 0; }; exec \"$0\" --headless --deterministic --insns 8000M \"$1\""
-    $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_VITA_GAME})
-set_tests_properties(vita_game_gxm PROPERTIES LABELS disc RUN_SERIAL TRUE SKIP_REGULAR_EXPRESSION "SKIP: |run: no presenter"
-    PASS_REGULAR_EXPRESSION "gxmvk: draws [1-9][0-9][0-9]+, skipped 0 \\(.*modules [0-9]+ made 0 failed.*frame buffers set [0-9]+, shown [1-9][0-9]+")
+include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+xspe_test_input(XSPE_TEST_VITA_GAME PATH
+    "a Vita game's folder (ux0:app/<title ID>, its update at ../../patch/<title ID>) for the game runs gamerun_vita_game and gamerun_vita_game_gxm"
+    gamerun_vita_game gamerun_vita_game_gxm)
+if(XSPE_TEST_VITA_GAME_GIVEN)
+    file(READ ${vt_t}/game.txt vt_game)
+    string(STRIP "${vt_game}" vt_game)
+    add_custom_target(gamerun_vita_game
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DGAME=${XSPE_TEST_VITA_GAME}"
+            "-DARGS=--headless --no-gpu --deterministic --insns 5M" "-DPASS=${vt_game}" -P ${vt_t}/game.cmake
+        DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
+    # gamerun_vita_game_gxm: the same game, headless with the GPU, 8000M instructions (its epilepsy warning,
+    # whose text programs read their pixel's colour): its draws through SceGxm and the presenter, none skipped,
+    # no program failed, frames shown by its display queue (counts only: no frame of a game is kept). On the
+    # GT 1030: 547 draws, 6 modules, 122 frames (at 1500M only 36 draws, all clears of black); the counts are
+    # not compared exactly
+    add_custom_target(gamerun_vita_game_gxm
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DGAME=${XSPE_TEST_VITA_GAME}"
+            "-DARGS=--headless --deterministic --insns 8000M"
+            "-DPASS=gxmvk: draws [1-9][0-9][0-9]+, skipped 0 \\(.*modules [0-9]+ made 0 failed.*frame buffers set [0-9]+, shown [1-9][0-9]+"
+            -P ${vt_t}/game.cmake
+        DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
+endif()

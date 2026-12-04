@@ -96,8 +96,9 @@ made from the directory's assembly (`mkfix.cmake`: llvm-mc, ld.lld and
 over the game's, a relocatable module as a plain ELF, imports bound to the
 module, the HLE and an unknown NID, a variable import, SCE relocations in
 both segments; its exit status is the sum of what it read through them.
-`vita_game` runs a game from `XSPE_TEST_VITA_GAME` when it is there
-(skipped otherwise) and checks the loader's counts and image hash.
+The game run `gamerun_vita_game` (a build target, registered when
+`XSPE_TEST_VITA_GAME` is given) runs that game and checks the loader's
+counts and image hash.
 
 ## Where LittleBigPlanet gets to
 
@@ -124,7 +125,7 @@ not known yet.
     runs, and it has no golden file.
   - Five coverings (add-i-t3, cmp-i-t2, mov-i-t2) are not proved: the
     prover does not know the test EQL.
-  - A recompiled run of a game (`vita_game_gxm`) is not the interpreter's
+  - A recompiled run of a game (`gamerun_vita_game_gxm`) is not the interpreter's
     run: 0 draws and 1 frame shown, where the interpreter makes 547 draws
     and shows 122 frames. The hash of the state (`--state-hash`) is the
     check of a fix: the two builds must give the same hash.

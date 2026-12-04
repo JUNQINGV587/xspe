@@ -607,6 +607,7 @@ did not load, 2 for bad options, 3 for a CPU exception (an instruction the
 interpreter lacks: src/isa/a32 has no VFP, NEON, exclusives or CP15 yet) or
 a deadlock.
 
-Its tests (in a vita build): `vita_load` (fixtures from our own assembly)
-and `vita_game` (label `disc`: `XSPE_TEST_VITA_GAME`, skipped without it),
-tests/sys/vita/tests.cmake.
+Its tests (in a vita build): `vita_load` (fixtures from our own assembly),
+tests/sys/vita/tests.cmake; its game runs (docs/tests.md, "Game runs"):
+`gamerun_vita_game` and `gamerun_vita_game_gxm`, registered when
+`XSPE_TEST_VITA_GAME` is given.
