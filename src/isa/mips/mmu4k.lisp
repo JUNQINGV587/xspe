@@ -29,7 +29,9 @@
 ;;;; LLE only (';; LLE:'):
 ;;;;   - 64-bit addressing: with KX, SX or UX the segments xkuseg, xksseg,
 ;;;;     xkphys and xkseg; an HLE build reads an address as its low 32 bits
-;;;;     sign-extended (games run in 32-bit mode). The PC stays 32 bits in
+;;;;     sign-extended (games run in 32-bit mode), except xkphys, which it
+;;;;     maps without the checks (libdragon reaches the RCP's registers
+;;;;     there, its io_read and io_write, with KX set). The PC stays 32 bits in
 ;;;;     either (exec.lisp): fetching from a 64-bit segment is not described;
 ;;;;   - the privilege modes' segment checks (user and supervisor mode);
 ;;;;   - reverse endian (SR.RE in user mode): an access of SIZE bytes at
@@ -70,10 +72,13 @@
   (let ((status (vr-status)) (store (if (= access 1) 1 0)))
     (build-case
       (:hle
-       ;; 32-bit kernel mode: the address's low 32 bits
+       ;; 32-bit kernel mode: the address's low 32 bits; and xkphys, which
+       ;; libdragon reaches the RCP through (KX set: its io_read and io_write)
        (let ((a (wrap 32 va)))
          (cond ((= (ldb (byte 3 29) a) 4) (logior (- a #x80000000) (ash 1 35)))   ; kseg0
                ((= (ldb (byte 3 29) a) 5) (- a #xA0000000))                       ; kseg1
+               ((= (ldb (byte 2 62) va) 2)                                        ; xkphys
+                (logior a (ash (b2i (/= (ldb (byte 3 59) va) 2)) 35)))
                ((and (< a #x80000000) (/= (logand status +vr-erl+) 0)) a)
                (t (vr4300-tlb-lookup cpu (wrap 64 (sext 32 a)) store)))))
       ;; LLE: the modes' segments and 64-bit addressing (games run in 32-bit kernel mode)

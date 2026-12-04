@@ -360,4 +360,15 @@
   (vr4300-step cpu)
   (vr-want "tlbwr: entry 31 (Random)" (aref (mips-tlbw cpu) (* 4 31)) #x3000000))
 
+;;; ---- xkphys in 32-bit kernel mode with KX (both builds: libdragon's I/O goes there)
+(let ((cpu (fresh)))
+  (mem-write 32 #x2000 #x0BADCAFE)
+  (setf (c0 12) (logior #x34000000 #x80))         ; KX
+  (setf (r 16) #x9000000000002000)                ; xkphys, C 2 (uncached), pa 2000h
+  (vr-program #x1000 (list (vr-enc 'lw :rt 8 :rs 16 :imm 0)))
+  (vr-at cpu #xA0001000)
+  (vr-steps cpu 1)
+  (vr-want "xkphys with KX: the load" (r 8) #x0BADCAFE)
+  (vr-want "xkphys with KX: no exception" (mips-pc cpu) #xA0001004))
+
 (format t "vr4300 cop0: ~D wrong~%" *vr-fails*)

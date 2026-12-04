@@ -102,5 +102,7 @@ tlbr: EntryHi                                1000000
 tlbr: EntryLo1                               14017
 tlbp: a miss sets P                          80000000
 tlbwr: entry 31 (Random)                     3000000
+xkphys with KX: the load                     BADCAFE
+xkphys with KX: no exception                 A0001004
 vr4300 cop0: 0 wrong
 [exit 0]
