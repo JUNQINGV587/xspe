@@ -4,10 +4,13 @@
 ;;;; The first half of the VR4300 -> IA-32 pair (the glue is mipsi386.lisp):
 ;;;; the register map must be known before emit.lisp loads. IA-32 has 7
 ;;;; registers (regmap.lisp): EBP holds the state struct (src/isa/mips/
-;;;; state.lisp), EBX ESI EDI the block's hot guest registers, EAX ECX EDX
-;;;; the plans' temporaries (and what a cdecl call may clobber). There is no
-;;;; membase: the VR4300's loads and stores go through the N64's bus (the
-;;;; mips-bus switch), which no plan covers yet.
+;;;; state.lisp), ESI EDI the block's hot guest registers, EAX ECX EDX EBX
+;;;; the plans' temporaries (EAX ECX EDX are what a cdecl call may
+;;;; clobber). Four temporaries: a 64-bit compare (SLT, SLTU) holds four
+;;;; 32-bit values at once. The temporaries are the four registers with an
+;;;; 8-bit low part, which SETcc writes (ESI and EDI have none). There is
+;;;; no membase: a load from RDRAM adds guest memory's host address as a
+;;;; displacement (mipsi386.lisp, REC-EMIT-LOAD).
 ;;;;
 ;;;; A guest GPR is 64 bits; the plans hold it as two halves of 32 bits
 ;;;; (src/isel/mipsi386.lisp): GPR numbers 0-31 the low halves, 32-63 the
@@ -21,8 +24,8 @@
 (define-regmap
     ((:host :i386)
      (:context ebp)
-     (:gpr-alias ebx esi edi)
-     (:scratch eax ecx edx)
+     (:gpr-alias esi edi)
+     (:scratch eax ecx edx ebx)
      (:gpr-bits 32)
      (:pc-bits 32)
      (:gprs 64)
