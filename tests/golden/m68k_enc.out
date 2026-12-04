@@ -248,5 +248,6 @@ cpu32  tblsw %d1,%d2,%d0                        F801 0842
 cpu32  tblunl %a0@,%d0                          F810 0580
 cpu32  tblsnb %d1,%d2,%d0                       F801 0C02
 3170 decodes
-249 checks, 0 wrong
+249 encodings re-encoded, 0 wrong
+250 checks, 0 wrong
 [exit 0]

@@ -7,6 +7,9 @@
 ;;;; (below); the instruction found must have objdump's mnemonic (the
 ;;;; name's part before the first dot). The names that binutils' table
 ;;;; gives one way and objdump prints another are listed (*aliases*).
+;;;; Then the host role's encoders (enc.lisp): each case's fields, as the
+;;;; decoder of its group's first model reads them, given to
+;;;; m68k-enc/NAME must give GNU as's opcode words back.
 
 (in-package :isa.m68k)
 
@@ -56,5 +59,27 @@
           (when bad (incf *fails*)))))
     (format t "~D decodes~%" n)))
 
+(defun check-encoders ()
+  (let ((n 0) (bad 0))
+    (dolist (c (reverse *cases*))
+      (destructuring-bind (group mn text words) c
+        (declare (ignore mn))
+        (let* ((m (second (assoc group *groups* :test #'string=)))
+               (w (logior (ash (first words) 16) (or (second words) 0)))
+               (idx (funcall (mfn m "DECODE") w))
+               (i (find idx (isa-insn-list (m68k-model-isa m)) :key #'insn-index))
+               (args (mapcar (lambda (f) (ldb (byte (third f) (second f)) w)) (insn-fields i)))
+               (got (apply (m68k-encoder-name (insn-name i)) args))
+               (nw (m68k-insn-words (insn-name i)))
+               (want (if (= nw 2) w (logand w #xFFFF0000))))
+          (incf n)
+          (unless (= (if (= nw 2) got (logand got #xFFFF0000)) want)
+            (incf bad)
+            (format t "encoder ~(~A~) for ~A: ~8,'0X, as: ~8,'0X  WRONG~%" (insn-name i) text got want)))))
+    (incf *checks*)
+    (when (> bad 0) (incf *fails*))
+    (format t "~D encodings re-encoded, ~D wrong~%" n bad)))
+
 (check-cases)
+(check-encoders)
 (summary)
