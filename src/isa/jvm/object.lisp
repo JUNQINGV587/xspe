@@ -260,20 +260,25 @@
 
 ;; the frame left: N slots of value V written at lp, the caller's registers back
 (defmacro leave-frame (n v)
-  `(let ((value ,v) (at (reg lp)))
+  `(let ((value ,v) (at (reg lp))
+         (rpc (link +link-pc+)) (olp (link +link-lp+)) (ofl (link +link-fl+))
+         (ocb (link +link-cb+)) (ocp (link +link-cp+)) (omth (link +link-mth+)))
      (release-lock)
+     ;; the link is read first: with fewer locals than the value's slots,
+     ;; the value is written over the link (a frame of 0 locals has its
+     ;; link at lp)
      ,(case n
         (0 nil)
         (1 `(set-reg slot at (wrap 32 value)))
         (2 `(progn (set-reg slot at (wrap 32 value)) (set-reg slot (wrap 16 (+ at 1)) (ldb (byte 32 32) value)))))
      (if (= (reg depth) 0)
          (progn (setf (jvm-halt cpu) +halt-return+) (set-reg sp (wrap 16 (+ at ,n))))
-         (let ((rpc (link +link-pc+)))
-           (set-reg lp (link +link-lp+))
-           (set-reg cb (link +link-cb+))
-           (set-reg cp (link +link-cp+))
-           (set-reg mth (link +link-mth+))
-           (set-reg fl (link +link-fl+))
+         (progn
+           (set-reg lp olp)
+           (set-reg cb ocb)
+           (set-reg cp ocp)
+           (set-reg mth omth)
+           (set-reg fl ofl)
            (set-reg sp (wrap 16 (+ at ,n)))
            (set-reg depth (wrap 16 (- (reg depth) 1)))
            (branch-to (+ rpc (invoke-length rpc)))))))

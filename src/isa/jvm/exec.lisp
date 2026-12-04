@@ -105,3 +105,8 @@
   `(progn ,@(loop for m in (jvm-models) append (jvm-cpu-forms m))))
 
 (define-jvm-cpus)
+
+;; (jvm-run model cpu max): MODEL's run loop (a keyword of JVM-MODELS), up
+;; to MAX instructions, to a halt or an exception the runtime takes
+(defmacro jvm-run (model cpu max)
+  `(,(jvm-sym (jvm-model-isa model) "RUN") ,cpu ,max))
