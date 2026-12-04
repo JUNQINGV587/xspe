@@ -1,14 +1,18 @@
 @ SPDX-License-Identifier: GPL-3.0-or-later
 @ gxm.s - a Vita program that draws through sceGxm, for test vita_gxm (our own code and programs: no game content).
 @ Its module_start (Thumb) initializes SceGxm (a display queue of 2 entries whose callback sets the frame buffer),
-@ makes a context, a 960 x 544 render target, three colour surfaces (U8U8U8U8 ABGR, linear), registers four GXP
-@ programs written below with their USSE code (a vertex program with a POSITION and a TEXCOORD attribute; a fragment
-@ program of one colour; one that reads texture unit 0 at its coordinates; one that reads its pixel's colour and
-@ swaps its red and blue), and an 8 x 8 swizzled U8U8U8U8 texture whose texel (x, y) holds R = 32x + 16,
-@ G = 32y + 16, B = 255 where x + y is odd (its words in Z order, y in bit 0). Scene 1: a flat triangle; scene 2:
-@ the triangle and the textured quad over it; scene 3: the triangle and the quad of
-@ the third fragment program over it. Each scene goes to the display queue; then it waits for the queue and two
-@ vertical blanks and returns 0x6D (the exit status).
+@ makes a context, a 960 x 544 render target, four colour surfaces (U8U8U8U8 ABGR, linear), a D32F depth surface,
+@ registers six GXP programs written below with their USSE code (a vertex program with a POSITION and a TEXCOORD
+@ attribute; a fragment program of one colour; one that reads texture unit 0 at its coordinates; one that reads its
+@ pixel's colour and swaps its red and blue; the two of scene 4), and an 8 x 8 swizzled U8U8U8U8 texture whose texel
+@ (x, y) holds R = 32x + 16, G = 32y + 16, B = 255 where x + y is odd (its words in Z order, y in bit 0). Scene 1: a
+@ flat triangle; scene 2: the triangle and the textured quad over it; scene 3: the triangle and the quad of the third
+@ fragment program over it; scene 4, with a D32F depth buffer cleared to 1.0 and the depth test LESS: a triangle
+@ (orange) whose z goes from -0.6 at its left corner to 0.6 at its right one (depth 0.2 to 0.8 through the default
+@ viewport), then a quad (blue) at z 0 (depth 0.5) over it, by a fifth program (z from the second attribute's u) and a
+@ sixth (a flat blue): the quad shows where the triangle is deeper than 0.5, its right part, and the triangle in front
+@ of it on the left. Each scene goes to the display queue; then it waits for the queue and two vertical blanks and
+@ returns 0x6D (the exit status).
         .syntax unified
         .arch armv7-a
         .text
@@ -36,6 +40,8 @@ s_add:      .word 0, 0, 0
 s_finish:   .word 0, 0, 0
 s_setfb:    .word 0, 0, 0
 s_vblank:   .word 0, 0, 0
+s_dsinit:   .word 0, 0, 0
+s_depthf:   .word 0, 0, 0
         .thumb
         .thumb_func
 main_start:
@@ -49,7 +55,7 @@ main_start:
         ldr r0, =rt_params
         ldr r1, =v_rt
         blx s_rt
-        @ three colour surfaces: (surface, format 0, type 0, mode 0 | size 0, 960, 544, stride 960, data)
+        @ four colour surfaces: (surface, format 0, type 0, mode 0 | size 0, 960, 544, stride 960, data)
         movs r4, #0
 1:      movs r0, #0
         str r0, [sp]
@@ -74,8 +80,18 @@ main_start:
         str r5, [sp]
         blx s_surf
         adds r4, r4, #1
-        cmp r4, #3
+        cmp r4, #4
         bne 1b
+        @ the depth surface: (surface, D32F, linear, stride 960 | data, background value 0)
+        ldr r0, =0x90A00000
+        str r0, [sp]
+        movs r0, #0
+        str r0, [sp, #4]
+        ldr r0, =v_depth
+        ldr r1, =0x00044000
+        movs r2, #0
+        ldr r3, =960
+        blx s_dsinit
         @ the shader patcher and the programs
         ldr r0, =init_params
         ldr r1, =v_patcher
@@ -98,6 +114,14 @@ main_start:
         ldr r1, =gxp_fc
         ldr r2, =v_id
         blx s_reg
+        mov r0, r4
+        ldr r1, =gxp_vd
+        ldr r2, =v_id
+        blx s_reg
+        mov r0, r4
+        ldr r1, =gxp_fd
+        ldr r2, =v_id
+        blx s_reg
         @ (patcher, program, attributes, 2 | streams, 1, &vp)
         ldr r0, =streams
         str r0, [sp]
@@ -107,6 +131,13 @@ main_start:
         str r0, [sp, #8]
         mov r0, r4
         ldr r1, =gxp_v
+        ldr r2, =attributes
+        movs r3, #2
+        blx s_vprog
+        ldr r0, =v_vpd
+        str r0, [sp, #8]
+        mov r0, r4
+        ldr r1, =gxp_vd
         ldr r2, =attributes
         movs r3, #2
         blx s_vprog
@@ -137,6 +168,16 @@ main_start:
         movs r2, #0
         movs r3, #0
         blx s_fprog
+        ldr r0, =v_vpd
+        ldr r0, [r0]
+        str r0, [sp, #4]
+        ldr r0, =v_fpd
+        str r0, [sp, #8]
+        mov r0, r4
+        ldr r1, =gxp_fd
+        movs r2, #0
+        movs r3, #0
+        blx s_fprog
         @ the texture: (texture, data, U8U8U8U8 ABGR, width 8 | height 8, levels 1)
         movs r0, #8
         str r0, [sp]
@@ -147,7 +188,7 @@ main_start:
         ldr r2, =0x0C000000
         movs r3, #8
         blx s_tex
-        @ two scenes
+        @ three scenes, then the fourth with depth
         movs r6, #0
 2:      ldr r5, =v_ctx
         ldr r5, [r5]
@@ -224,12 +265,82 @@ main_start:
         adds r6, r6, #1
         cmp r6, #3
         bne 2b
+        bl depth_scene
         blx s_finish
         blx s_vblank
         blx s_vblank
         movs r0, #0x6D
         add sp, sp, #32
         pop {r4-r7, pc}
+
+        @ scene 4: surface 3 and the depth surface, the depth test LESS
+        .thumb_func
+depth_scene:
+        push {r4-r7, lr}
+        sub sp, sp, #32
+        ldr r5, =v_ctx
+        ldr r5, [r5]
+        movs r0, #0
+        str r0, [sp]
+        str r0, [sp, #4]
+        ldr r0, =surfaces + 192
+        str r0, [sp, #8]
+        ldr r0, =v_depth
+        str r0, [sp, #12]
+        mov r0, r5
+        movs r1, #0
+        ldr r2, =v_rt
+        ldr r2, [r2]
+        movs r3, #0
+        blx s_begin
+        mov r0, r5
+        ldr r1, =0x00400000
+        blx s_depthf
+        mov r0, r5
+        ldr r1, =v_vpd
+        ldr r1, [r1]
+        blx s_setvp
+        mov r0, r5
+        ldr r1, =v_fpa
+        ldr r1, [r1]
+        blx s_setfp
+        mov r0, r5
+        movs r1, #0
+        ldr r2, =tri_d
+        blx s_stream
+        movs r0, #3
+        str r0, [sp]
+        mov r0, r5
+        movs r1, #0
+        movs r2, #0
+        ldr r3, =idx
+        blx s_draw
+        mov r0, r5
+        ldr r1, =v_fpd
+        ldr r1, [r1]
+        blx s_setfp
+        mov r0, r5
+        movs r1, #0
+        ldr r2, =quad_d
+        blx s_stream
+        movs r0, #6
+        str r0, [sp]
+        mov r0, r5
+        movs r1, #0
+        movs r2, #0
+        ldr r3, =idx
+        blx s_draw
+        mov r0, r5
+        movs r1, #0
+        movs r2, #0
+        blx s_end
+        ldr r2, =dq_data + 12
+        movs r0, #0
+        movs r1, #0
+        blx s_add
+        add sp, sp, #32
+        pop {r4-r7, pc}
+        .ltorg
 
         @ the display queue's callback (its data: the surface's address): that frame buffer shown
         .thumb_func
@@ -270,11 +381,14 @@ attributes: .short 0, 0
             .byte 9, 2
             .short 4
 streams:    .short 16, 0
-dq_data:    .word 0x90000000, 0x90200000, 0x90400000
+dq_data:    .word 0x90000000, 0x90200000, 0x90400000, 0x90600000
 idx:        .short 0, 1, 2, 2, 1, 3
 @ x y u v: a triangle, then a quad (two triangles over its four corners)
 tri:        .float -0.9, -0.9, 0, 0,   0.9, -0.9, 0, 0,   0.0, 0.9, 0, 0
 quad:       .float -0.5, -0.5, 0, 0,   0.5, -0.5, 1, 0,   -0.5, 0.5, 0, 1,   0.5, 0.5, 1, 1
+@ x y z v for scene 4 (z in the u attribute)
+tri_d:      .float -0.9, -0.9, -0.6, 0,   0.9, -0.9, 0.6, 0,   0.0, 0.9, 0, 0
+quad_d:     .float -0.5, -0.5, 0, 0,   0.5, -0.5, 0, 0,   -0.5, 0.5, 0, 0,   0.5, 0.5, 0, 0
 @ the texture's texels in Z order (y in bit 0): the word of (x, y) at index part1by1(x) << 1 | part1by1(y)
         .align 4
 texels:
@@ -315,6 +429,27 @@ name_pos:   .asciz "position"
 name_tc:    .asciz "texcoord"
         .align 2
 gxp_v_end:
+@ vertex program d: as the first, with O2 (z) from PA4 (the second attribute's u)
+        .align 4
+gxp_vd: .word 0x00505847, 0, gxp_vd_end - gxp_vd, 0, 0, 0, 0, 0, 0, 2, gxp_vd_params - (gxp_vd + 40)
+        .word gxp_vd_vary - (gxp_vd + 44), 0, 0, 0, 4, gxp_vd_code - (gxp_vd + 64), 0, 0, 0
+        .space 152 - 80
+gxp_vd_params:
+        .word name_pos - .
+        .byte 0x00, 0x04, 11, 0
+        .word 1, 0
+        .word name_tc - .
+        .byte 0x00, 0x04, 14, 0
+        .word 1, 4
+gxp_vd_vary:
+        .word 0, 0, 0, 0, 0, 1
+gxp_vd_code:
+        .quad 0x3800052183000000        @ vmov.f32 o0.xy, pa0.xy
+        .quad 0x3800052181040080        @ vmov.f32 o2.x, pa4.x
+        .quad 0x3802052182040040        @ vmov.f32 o3.x, #1
+        .quad 0x3800052183080080        @ vmov.f32 o4.xy, pa4.xy
+        .align 2
+gxp_vd_end:
 @ fragment program a: no input; PA0-PA3 the colour (1.0, 128/255, 64/255, 1.0: each exact as a byte, (255, 128,
 @ 64, 255) on every device), the F32 output (type 0, register 0)
         .align 4
@@ -331,6 +466,20 @@ gxp_fa_code:
         .quad 0xFC20F1C200600000        @ limm pa3, #0x3F800000
         .align 2
 gxp_fa_end:
+@ fragment program d: as a, the colour (64/255, 128/255, 1.0, 1.0)
+        .align 4
+gxp_fd: .word 0x00505847, 0, gxp_fd_end - gxp_fd, 0, 0, 1, 0, 0, 0, 0, 0
+        .word gxp_fd_vary - (gxp_fd + 44), 0, 0, 0, 4, gxp_fd_code - (gxp_fd + 64), 0, 0, 0
+        .space 152 - 80
+gxp_fd_vary:
+        .word 0, 0, 0, 0, 0
+gxp_fd_code:
+        .quad 0xFC20F14200008081        @ limm pa0, #0x3E808081
+        .quad 0xFC20F18200208081        @ limm pa1, #0x3F008081
+        .quad 0xFC20F1C200400000        @ limm pa2, #0x3F800000
+        .quad 0xFC20F1C200600000        @ limm pa3, #0x3F800000
+        .align 2
+gxp_fd_end:
 @ fragment program b: texture coordinate 0 into PA0 PA1 (F32), the texture of its sampler (unit 0, a dependent
 @ sampler in SA2) read there into PA0-PA3 as F32, the F32 output
         .align 4
@@ -380,15 +529,15 @@ name_disp:  .asciz "SceDisplay"
         .align 2
 nids_gxm:   .word 0xB0F1E4EC, 0xE84CE5B4, 0x207AF96B, 0xED0F6E25, 0x05032658, 0x2B528462, 0xB7BBA6D5, 0x4ED2E49D
             .word 0xD572D547, 0x8734FF4E, 0x31FF8ABD, 0xAD2F48D9, 0x895DF2E9, 0x29C34DF5, 0xBC059AFC, 0xFE300E2F
-            .word 0xEC5C26B5, 0xB98C5B0D
+            .word 0xEC5C26B5, 0xB98C5B0D, 0xCA9D41D1, 0x14BD831F
 ents_gxm:   .word s_init, s_ctx, s_rt, s_surf, s_patch, s_reg, s_vprog, s_fprog
             .word s_tex, s_begin, s_setvp, s_setfp, s_stream, s_settex, s_draw, s_end
-            .word s_add, s_finish
+            .word s_add, s_finish, s_dsinit, s_depthf
 nids_disp:  .word 0x7A410B64, 0x5795E898
 ents_disp:  .word s_setfb, s_vblank
 @ the import table: the 0x34-byte entries
 imp_top:
-        .short 0x34, 1, 0, 18, 0, 0
+        .short 0x34, 1, 0, 20, 0, 0
         .word 0, 0xF76B66BD, name_gxm, 0, nids_gxm, ents_gxm, 0, 0, 0, 0
         .short 0x34, 1, 0, 2, 0, 0
         .word 0, 0x5ED8F994, name_disp, 0, nids_disp, ents_disp, 0, 0, 0, 0
@@ -421,5 +570,9 @@ v_vp:       .word 0
 v_fpa:      .word 0
 v_fpb:      .word 0
 v_fpc:      .word 0
+v_vpd:      .word 0
+v_fpd:      .word 0
 v_texture:  .space 16
-surfaces:   .space 192
+v_depth:    .space 20
+        .align 2
+surfaces:   .space 256
