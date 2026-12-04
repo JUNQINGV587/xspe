@@ -30,7 +30,8 @@ baseline (`Apple7` and later, `[MTLFST]` Footnote 1).
   and `MTLVertexFormat` (with LSB-to-MSB packed layout handling,
   `Depth32Float_Stencil8` fallback for `D24S8`, and native ASTC/BC).
 - `host.lisp`, `emit.lisp`, `sampler.lisp`: `defhost` declarations,
-  reference trace (`*mtl-trace*`), and static-Lisp run-time emitters.
+  reference trace (`*mtl-trace*`), and static-Lisp run-time emitters
+  (including binary Metal IR library loading via `newLibraryWithData:error:`).
 
 ## Generation (`tools/mtlgen/`) and limits (`cmake/mtllimits.cmake`)
 

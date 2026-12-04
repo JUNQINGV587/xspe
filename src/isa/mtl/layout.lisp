@@ -148,8 +148,6 @@
   ("swizzle" "MTLTextureSwizzleChannels")
   ("storageMode" "MTLStorageMode"))
 
-(mtl-desc-struct "MtlLibraryDesc"
-  ("source" "void" :ptr 1)
-  ("length" "uint32_t")
-  ("mathMode" "MTLMathMode")
-  ("mathFloatingPointFunctions" "MTLMathFloatingPointFunctions"))
+(mtl-desc-struct "MtlLibraryDataDesc"
+  ("data" "void" :ptr 1)
+  ("size" "uint64_t"))

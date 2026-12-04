@@ -85,7 +85,7 @@
       ("MTLDepthStencilDescriptor" . "MtlDepthStencilDesc")
       ("MTLSamplerDescriptor" . "MtlSamplerDesc")
       ("MTLTextureDescriptor" . "MtlTextureViewDesc")
-      ("MTLCompileOptions" . "MtlLibraryDesc"))
+      ("dispatch_data_t" . "MtlLibraryDataDesc"))
     "ObjC descriptor class -> flat LP64 :desc bridge struct in layout.lisp")
 
   (defun mtl-bridge-type (type)
@@ -131,7 +131,7 @@
     (let* ((raw (mtlm-type m))
            (ty (and (= (mtlm-ptr m) 0) (not (mtlm-array m))
                     (not (string= raw "MTLResourceID"))
-                    (mtl-find-type raw nil))))
+                    (mtl-find-type (mtl-bridge-type raw) nil))))
       (if (or (> (mtlm-ptr m) 0) (mtlm-array m)
               (and ty (member (mtlt-kind ty) '(:struct :desc))))
           '(unsigned-byte 64)

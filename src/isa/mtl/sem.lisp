@@ -351,9 +351,10 @@
 
 ;;; ---- object creation -------------------------------------------------------------------------------
 
-(defmtl ("MTLDevice" "newLibraryWithSource:options:error:") (src opts err)
+(defmtl ("MTLDevice" "newLibraryWithData:error:") (data err)
+  "load a binary Metal IR (metallib / AIR) library from memory"
   (:cost :create)
-  (logior #x51B0000000 (mtl-in opts :length)))
+  (logior #x51B0000000 (mtl-in data :size)))
 
 (defmtl ("MTLDevice" "newSamplerStateWithDescriptor:") (desc)
   (:cost :create)

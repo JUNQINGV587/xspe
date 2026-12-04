@@ -228,19 +228,17 @@
              :back-face-stencil.write-mask (gs stencil-face 1 write-mask))
     (host-mtl-device-new-depth-stencil-state-with-descriptor device desc)))
 
-(defun mtl-emit-library (a device source len)
-  "Compile an MSL shader library with safe IEEE math (MTLMathModeSafe, Precise)"
-  (declare (type mtl-arena a) (type (unsigned-byte 64) device source)
-           (type (unsigned-byte 32) len))
-  (let ((opts (mtl-alloc a MtlLibraryDesc)))
+(defun mtl-emit-library (a device code bytes)
+  "Load a binary Metal IR (metallib / AIR) shader library from CODE, BYTES long"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device code)
+           (type (unsigned-byte 64) bytes))
+  (let ((desc (mtl-alloc a MtlLibraryDataDesc)))
     (when (= (mtla-overflow a) 1)
       (return-from mtl-emit-library 0))
-    (mtl-set a MtlLibraryDesc opts
-             :source source
-             :length len
-             :math-mode (mtl-value MTLMathModeSafe)
-             :math-floating-point-functions (mtl-value MTLMathFloatingPointFunctionsPrecise))
-    (host-mtl-device-new-library-with-source-options-error device source opts 0)))
+    (mtl-set a MtlLibraryDataDesc desc
+             :data code
+             :size bytes)
+    (host-mtl-device-new-library-with-data-error device desc 0)))
 
 (defun mtl-emit-residency-set (a cb rset alloc)
   (declare (type mtl-arena a) (type (unsigned-byte 64) cb rset alloc) (ignorable a))

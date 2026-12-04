@@ -186,7 +186,7 @@
   ("MTLDevice" "newSamplerStateWithDescriptor:")
   ("MTLDevice" "newTextureWithDescriptor:")
   ("MTLDevice" "newArgumentTableWithDescriptor:error:")
-  ("MTLDevice" "newLibraryWithSource:options:error:"))
+  ("MTLDevice" "newLibraryWithData:error:"))
 
 ;;; ---- runtime plan switch ---------------------------------------------------------------------------
 

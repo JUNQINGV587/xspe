@@ -17,7 +17,7 @@ MTL4ArgumentTable.setAddress:attributeStride:atIndex: 48879 24 1
 MTLResidencySet.addAllocation: 48879
 MTLResidencySet.commit
 MTL4CommandBuffer.useResidencySet: 36433
-MTLDevice.newLibraryWithSource:options:error: @2280=ptr @2288={@2280 8 0 1} null
+MTLDevice.newLibraryWithData:error: @2288={@2280 8} null
 MTL4RenderCommandEncoder.drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance: 4 0 4 1 0
 MTL4RenderCommandEncoder.drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferLength:instanceCount:baseVertex:baseInstance: 3 36 1 61453 144 2 -4 1
 MTL4CommandEncoder.endEncoding
