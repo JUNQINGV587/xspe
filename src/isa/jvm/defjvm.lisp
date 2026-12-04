@@ -102,12 +102,19 @@
 
   (defun jvm-body-form (o names traps body)
     (let ((pops (jvm-op-pops o)) (pushes (jvm-op-pushes o)))
-      (if (or (eq pops :var) (eq pushes :var))
-          (progn (when names (error "DEFJVM ~A: a :var row names no pops" (jvm-op-mnemonic o)))
-                 (jvm-trap-form traps `(progn ,@body)))
+      (cond
+        ((eq pops :var)
+         (when names (error "DEFJVM ~A: a :var row names no pops" (jvm-op-mnemonic o)))
+         (jvm-trap-form traps `(progn ,@body)))
+        ;; pops known, pushes :var: the operands bound, the body moves sp itself
+        ((eq pushes :var)
+         `(let* ,(jvm-pop-bindings names pops)
+            (declare (ignorable ,@names))
+            ,(jvm-trap-form traps `(progn ,@body))))
+        (t
           `(let* ,(jvm-pop-bindings names pops)
              (declare (ignorable ,@names))
-             ,(jvm-trap-form traps (jvm-push-form pops pushes body)))))))
+             ,(jvm-trap-form traps (jvm-push-form pops pushes body))))))))
 
 ;;; the operand stack, at an offset from sp (-1: the top slot)
 (defmacro stack-u32 (k) `(reg slot (wrap 16 (+ (reg sp) ,k))))

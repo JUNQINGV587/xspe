@@ -11,7 +11,8 @@
 ;;;;
 ;;;; A branch operand is a label or a signed offset; a constant pool
 ;;;; operand is the index. The wide forms are (wide iload 300), (wide iinc
-;;;; 300 -1000). The switches take their tables ([JVMS21] 6.5.tableswitch,
+;;;; 300 -1000). (org n) fills with nop (0) up to the code offset N.
+;;;; The switches take their tables ([JVMS21] 6.5.tableswitch,
 ;;;; 6.5.lookupswitch):
 ;;;;
 ;;;;   (tableswitch default low (label ...))      the labels of low, low + 1, ...
@@ -42,6 +43,9 @@
 
   (defun jvm-asm-length (x at)
     "the bytes of the instruction form X at code offset AT"
+    (when (string-equal (symbol-name (first x)) "ORG")
+      (when (< (second x) at) (error "jvm-assemble: (org ~D) at ~D" (second x) at))
+      (return-from jvm-asm-length (- (second x) at)))
     (let ((o (jvm-asm-row x)))
       (case (jvm-op-mnemonic o)
         (tableswitch (+ 1 (jvm-switch-pad at) 12 (* 4 (length (fourth x)))))
@@ -62,6 +66,8 @@
 
   (defun jvm-asm-insn (model x at labels)
     "the bytes of the instruction form X at code offset AT"
+    (when (string-equal (symbol-name (first x)) "ORG")
+      (return-from jvm-asm-insn (make-list (- (second x) at) :initial-element 0)))
     (let* ((o (jvm-asm-row x)) (ops (jvm-asm-operands x)) (m (jvm-op-mnemonic o)))
       (case m
         ((tableswitch lookupswitch)

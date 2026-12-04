@@ -15,7 +15,8 @@
 (defcases
   ("idiv overflow" 5 ((iconst_1) (bipush 31) (ishl) (iconst_m1) (idiv)))
   ("irem overflow" 5 ((iconst_1) (bipush 31) (ishl) (iconst_m1) (irem)))
-  ;; ArithmeticException: exc 04, pc at idiv (+02), the stack as it was
+  ;; ArithmeticException: an F of fixture.lisp, which no handler of main takes:
+  ;; the thread halts (2) with it uncaught, pc at idiv (+02), the stack as it was
   ("idiv by 0" 3 ((iconst_5) (iconst_0) (idiv)))
   ("lrem by 0" 3 ((lconst_1) (lconst_0) (lrem)))
   ("truncation" 6 ((bipush -7) (iconst_2) (idiv) (bipush -7) (iconst_2) (irem)))

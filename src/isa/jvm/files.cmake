@@ -19,6 +19,7 @@ function(xspe_jvm_files var models)
         list(APPEND l ${d}/model/${m}.lisp)
     endforeach()
     list(APPEND l ${d}/optab.lisp ${d}/state.lisp ${d}/defjvm.lisp ${d}/stack.lisp ${d}/arith.lisp ${d}/flow.lisp
+        ${d}/array.lisp ${d}/object.lisp
         ${d}/exec.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()

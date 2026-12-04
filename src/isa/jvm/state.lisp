@@ -23,6 +23,9 @@
 ;;;;   xcls     the class record of the Throwable the virtual machine
 ;;;;            itself throws for each exception code (+EXC-NULL+ ...), set
 ;;;;            by the runtime; 0 where none is loaded
+;;;;   pcls     the class record of each primitive array class, by its atype
+;;;;            code (4 .. 11), set by the runtime: the class a primitive
+;;;;            array's klass word (its atype) stands for
 ;;;;   exc xarg the exception the last instruction raised, and its argument
 ;;;;   halt     +HALT-RUN+, or why the thread stopped
 ;;;;
@@ -59,14 +62,20 @@
 ;;;;            +28 every proper supertype (class records: classes and
 ;;;;            interfaces) +32 their count +36 the itable (pairs: an
 ;;;;            interface method's key, the method record) +40 its count
-;;;;            +44 the java.lang.Class object (ldc of a Class)
+;;;;            +44 the java.lang.Class object (ldc of a Class) +48 the array
+;;;;            class whose component this class is (anewarray), 0 until
+;;;;            the runtime makes it
 ;;;;   method   +0 code[0]'s address +4 max_locals +8 max_stack +12 the
 ;;;;            arguments' slots (this included) +16 the flags ([JVMS21]
 ;;;;            4.6 ACC_*) +20 its class +24 its vtable index, or its key
 ;;;;            for an interface method +28 the exception table (entries of
-;;;;            4 words: start_pc end_pc handler_pc catch_type, [JVMS21]
-;;;;            4.7.3) +32 its entries +36 the return kind (+RET-VOID+ ...)
-;;;;            +40 the runtime's id of a native method
+;;;;            4 words: start_pc end_pc handler_pc and the catch type's
+;;;;            class record, 0 for any [JVMS21] 4.7.3: the runtime resolves
+;;;;            the catch types when it links the method) +32 its entries
+;;;;            +36 the return kind (+RET-VOID+ ...) +40 the runtime's id of
+;;;;            a native method. A vtable index of #xFFFFFFFF: the method
+;;;;            is not in the vtable (private, or final in Object), and
+;;;;            invokevirtual runs the resolved method
 ;;;;   field    +0 an instance field's offset from the object's address, or
 ;;;;            a static field's address +4 the descriptor's first
 ;;;;            character ([JVMS21] 4.3.2: B C D F I J S Z L [) +8 its class
@@ -96,6 +105,8 @@
   (tid 1 :type (unsigned-byte 32))
   (xcls (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (32)))
+  (pcls (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16)))
   (exc 0 :type (unsigned-byte 8))
   (xarg 0 :type (unsigned-byte 32))
   (halt 0 :type (unsigned-byte 8)))
@@ -121,6 +132,7 @@
 (defconstant +exc-overflow+ 10)         ; java/lang/StackOverflowError
 (defconstant +exc-abstract+ 11)         ; java/lang/AbstractMethodError
 (defconstant +exc-incompat+ 12)         ; java/lang/IncompatibleClassChangeError
+(defconstant +exc-instantiation+ 13)    ; java/lang/InstantiationError (new of an interface or abstract class)
 (defconstant +exc-throw+ 16)            ; athrow: xarg the Throwable
 (defconstant +exc-unresolved+ 17)       ; xarg: the RCP index the runtime must resolve, then run the instruction again
 (defconstant +exc-native+ 18)           ; xarg: a native method's record, which the runtime runs
@@ -129,14 +141,17 @@
 
 ;;; what a +EXC-REFUSED+ names
 (defconstant +refuse-no-heap+ 1)        ; the heap is full and no collector is described (no GC: a gap)
-(defconstant +refuse-ldc-kind+ 2)       ; ldc of a MethodType, MethodHandle or Dynamic constant (no bootstrap)
+(defconstant +refuse-ldc-kind+ 2)       ; ldc2_w of a Dynamic constant (no bootstrap)
+(defconstant +refuse-no-class+ 3)       ; a primitive array whose class (pcls) the runtime has not given
+(defconstant +refuse-no-mirror+ 4)      ; a static synchronized method whose class has no java.lang.Class object yet
 
 (defexceptions jvm :place (jvm-exc cpu) :record ((:address (jvm-xarg cpu) 32))
   :kinds ((:illegal +exc-illegal+) (:null-pointer +exc-null+) (:bound +exc-bound+)
           (:divide-error +exc-arith+) (:negative-size +exc-negsize+) (:array-store +exc-store+)
           (:class-cast +exc-cast+) (:monitor-state +exc-monitor+) (:out-of-memory +exc-oom+)
           (:stack-overflow +exc-overflow+) (:abstract-method +exc-abstract+)
-          (:incompatible-class +exc-incompat+) (:throw +exc-throw+) (:unresolved +exc-unresolved+)
+          (:incompatible-class +exc-incompat+) (:instantiation +exc-instantiation+)
+          (:throw +exc-throw+) (:unresolved +exc-unresolved+)
           (:native +exc-native+) (:monitor-block +exc-block+) (:refused +exc-refused+)))
 
 (defregs jvm
@@ -176,7 +191,8 @@
 (defconstant +class-itable+ 36)
 (defconstant +class-nitable+ 40)
 (defconstant +class-mirror+ 44)
-(defconstant +class-record+ 48)        ; a class record's bytes
+(defconstant +class-arrayof+ 48)       ; the array class of this component, 0 until the runtime makes it
+(defconstant +class-record+ 52)        ; a class record's bytes
 
 (defconstant +method-code+ 0)
 (defconstant +method-locals+ 4)

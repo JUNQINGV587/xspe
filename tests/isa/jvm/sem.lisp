@@ -2,9 +2,10 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each case is a piece of code assembled at compile time (asm.lisp) for
-;;;; each loaded model, run in one frame of 8 locals at code address
-;;;; #x10000 for the steps given, and printed: the exception code, the
-;;;; operand stack's slots from the bottom (a long or a double low word
+;;;; each loaded model, run in the frame of the method main of
+;;;; fixture.lisp (8 locals, its code at #x10000) for the steps given, and
+;;;; printed: the exception code and its argument, a halt, the frames
+;;;; below, the operand stack's first 16 slots from the bottom (a long or a double low word
 ;;;; first, state.lisp) and the locals 0 to 3. The expected values are the
 ;;;; specification's, worked by hand in the comments.
 
@@ -23,8 +24,9 @@
   (declare (type jvm cpu))
   (dotimes (i 64) (setf (aref (jvm-slots cpu) i) 0))
   (dotimes (i 256) (mem-write 8 (+ +code+ i) 0))
+  (fixture cpu)
   (setf (jvm-lp cpu) 0 (jvm-fl cpu) 8 (jvm-sp cpu) (+ 8 +link-slots+) (jvm-depth cpu) 0
-        (jvm-pc cpu) +code+ (jvm-npc cpu) +code+ (jvm-cb cpu) +code+ (jvm-cp cpu) 0 (jvm-mth cpu) 0
+        (jvm-pc cpu) +code+ (jvm-npc cpu) +code+ (jvm-cb cpu) +code+ (jvm-cp cpu) +rcp+ (jvm-mth cpu) +main+
         (jvm-heap cpu) #x100000 (jvm-hend cpu) #x200000
         (jvm-exc cpu) 0 (jvm-xarg cpu) 0 (jvm-halt cpu) 0)
   nil)
@@ -32,11 +34,14 @@
 (defun frame-show (cpu)
   (declare (type jvm cpu))
   (show-hex " exc=" (jvm-exc cpu) 2)
+  (when (/= (jvm-exc cpu) 0) (show-hex " xarg=" (jvm-xarg cpu) 8))
+  (when (/= (jvm-halt cpu) 0) (show-hex " halt=" (jvm-halt cpu) 1) (show-hex " xarg=" (jvm-xarg cpu) 8))
+  (when (/= (jvm-depth cpu) 0) (show-hex " depth=" (jvm-depth cpu) 4))
   (show-hex " pc=+" (wrap 32 (- (jvm-pc cpu) +code+)) 2)
   (host-write-string " stack:")
   (let ((i (+ 8 +link-slots+)))
     (declare (type (unsigned-byte 32) i))
-    (loop (when (>= i (jvm-sp cpu)) (return))
+    (loop (when (or (>= i (jvm-sp cpu)) (>= i (+ 8 +link-slots+ 16))) (return))
           (show-hex " " (aref (jvm-slots cpu) i) 8)
           (setq i (+ i 1))))
   (host-write-string " locals:")

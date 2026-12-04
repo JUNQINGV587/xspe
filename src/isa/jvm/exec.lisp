@@ -28,11 +28,6 @@
 
 (in-package :isa.jvm)
 
-;; the delivery of an exception: none yet, the exception stays pending
-;; with pc at the instruction (object.lisp replaces it with the search of
-;; the exception tables)
-(defmacro deliver () nil)
-
 (defun jvm-illegal (cpu insn)
   (declare (type jvm cpu) (ignore insn))
   (with-isa (jvm) (raise :illegal)))
@@ -97,6 +92,14 @@
               (when (or (/= (jvm-halt cpu) +halt-run+) (/= (jvm-exc cpu) 0) (>= n max)) (return n))
               (,(jvm-sym isa "STEP") cpu)
               (setq n (+ n 1)))))))))
+
+;; every row of the opcode table has its DEFJVM (a row without one would
+;; decode as illegal in silence)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (let ((missing (remove-if (lambda (o) (member (cons (jvm-op-mnemonic o) (jvm-op-wide o)) *jvm-defined* :test #'equal))
+                            (jvm-optab))))
+    (when missing
+      (error "the JVM rows without a DEFJVM: ~{~(~A~)~^ ~}" (mapcar #'jvm-op-name missing)))))
 
 (defmacro define-jvm-cpus ()
   `(progn ,@(loop for m in (jvm-models) append (jvm-cpu-forms m))))
