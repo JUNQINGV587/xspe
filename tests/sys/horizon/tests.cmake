@@ -22,12 +22,13 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(horizon_load PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()
 # In a build of the Switch (XSPE_MACHINE=nx): the emulator binary loads the
-# NRO and the ExeFS and relocates them. With the kernel (the hle switch) the
+# NRO and the ExeFS and relocates them. With the kernel (the services switch) the
 # step that boots it launches the file system and the main thread, which runs
 # on the kernel to its ExitProcess; without, the A64 interpreter runs it to
-# that SVC, where the run ends.
-if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "nx")
-    if(XSPE_HLE)
+# that SVC, where the run ends. An lle binary (boot-direct) takes a payload
+# for the BPMP instead: no program to load.
+if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "nx" AND NOT XSPE_BOOT_DIRECT)
+    if(XSPE_SERVICES)
         set(hz_kit_nro "0 unresolved, 0 unknown\nfs: an NRO has no game folder: no RomFS\nnx: the process exited")
         set(hz_kit_exefs "0 unresolved, 0 unknown\nfs: the game has no RomFS [^\n]*\nnx: the process exited")
     else()
@@ -43,7 +44,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
     endforeach()
     # the step that boots the kernel mounts the game folder's RomFS and empties
     # the temporary storage (kitgame.cmake)
-    if(XSPE_HLE)
+    if(XSPE_SERVICES)
         add_test(NAME kit_nx_game
             COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFIX=${hz_out} -DOUT=${hz_out}/kitgame
                 -P ${hz_t}/kitgame.cmake)

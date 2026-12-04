@@ -49,10 +49,15 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
   limit. Make a minimal case, fix ctil, and add the case to `tests/eval/`, `tests/reader/` or `tests/reject/`
   (the `xspe-ctil` skill).
 - **Know what each mode is for** (`XSPE_MODE`, `docs/design.md`, "HLE, MLE and LLE"):
-  - `lle` is full system emulation. The machine runs its own firmware and software. Where the system needs it, the
-    emulation is cycle accurate.
-  - `mle` is between the two, as a usual emulator is. It must run homebrew.
-  - `hle` is a translation layer. It is only for commercial games. Do not add a part to `hle` only for homebrew.
+  - `lle` is full system emulation. xspe models the hardware. The hardware runs the system's own firmware and boot
+    chain (on the Switch: Hekate, Atmosphère, Horizon's kernel). Where the system needs it, the emulation is cycle
+    accurate.
+  - `mle` is a traditional emulator. The CPU runs the program, and xspe answers the system's kernel and services (on
+    the Switch: the SwIPC services). xspe models no hardware. It must run homebrew.
+  - `hle` uses hooks, as UltraHLE did. xspe replaces known functions of a game (its SDK's) and keeps the services of
+    `mle`. It is only for commercial games. Do not add a part to `hle` only for homebrew.
+  - Only the Switch has this split now. On the other machines, the areas in `XSPE_MACHINE_HLE_AREAS` are still the
+    system's services. They move to `XSPE_MACHINE_SERVICE_AREAS` later.
 - **Zero cost.** A choice between builds is a constant of the generated code (`cmake/switch.cmake`, `defmodel`,
   `model-case`, `build-case`). Do not test the machine, the guest, the CPU model or a switch at run time.
 - **A golden file is not a proof.** It records what ctil printed when someone accepted it. Before you accept new

@@ -1,7 +1,7 @@
-;;;; boot.lisp - the boot-direct start of the Switch (mle): a payload placed where the boot ROM's RCM leaves it.
+;;;; boot.lisp - the boot-direct start of the Switch (lle): a payload placed where the boot ROM's RCM leaves it.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; In a build with the boot-direct switch (mle) the emulator runs no boot
+;;;; In a build with the boot-direct switch (lle) the emulator runs no boot
 ;;;; ROM: IMAGE is a payload (Hekate's, say: a flat binary for the BPMP, an
 ;;;; ARM7TDMI), placed in IRAM at 4001_0000h as the boot ROM's RCM mode
 ;;;; places a payload ([HEKATE] bdk/memory_map.h: IPL_LOAD_ADDR; its link

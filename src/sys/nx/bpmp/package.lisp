@@ -1,4 +1,4 @@
-;;;; package.lisp - the SYS.NX.BPMP package: the T210's boot and power processor, an ARM7TDMI on the SoC's bus (mle).
+;;;; package.lisp - the SYS.NX.BPMP package: the T210's boot and power processor, an ARM7TDMI on the SoC's bus (lle).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :sys.nx.bpmp

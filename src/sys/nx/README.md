@@ -8,21 +8,31 @@ src/sys/horizon/README.md), which the build loads first
 
 Guests: `a64` (the CPU, src/isa/a64, interpreted: `XSPE_MACHINE_INTERP`),
 `sm53` (the GPU's shaders, src/isa/sm53) and `maxwell` (the GPU's channels:
-GPFIFO entries, pushbuffers, its address space; src/isa/maxwell). The binary takes an NRO or an
-ExeFS folder, loads and relocates it in the wide space. In a build with
-the kernel (the hle switch, the default), the step that boots the kernel
-resets the kernel, IPC and the services, launches the file system (the
-temporary storage emptied, the RomFS of the game folder, the parent of the
-ExeFS folder) and runs the main thread on the kernel. In an lle build, the
-main thread runs in the A64 interpreter until its first SVC, where it
-stops. A build with the kernel refuses to load a save state: the state
-does not hold the kernel's yet.
+GPFIFO entries, pushbuffers, its address space; src/isa/maxwell).
 
-## The mle mode: the T210 and the board
+The modes (`XSPE_MODE`, docs/design.md "HLE, MLE and LLE"):
 
-`-DXSPE_MODE=mle` (the `devices` and `boot-direct` switches): no Horizon
+| Mode | What runs | Areas |
+|---|---|---|
+| `lle` | the console's own software on the modelled T210: Hekate, Atmosphère's fusee, then (with the CCPLEX) Exosphère, Horizon's kernel and its system modules | the `devices` and `boot-direct` switches: src/dev, sys/nx/soc, sys/nx/bpmp |
+| `mle` | a program (a game or homebrew) on Horizon's kernel and SwIPC services as xspe answers them, as a traditional emulator | the `services` switch: src/sys/horizon/kernel (IPC, the services, the file system inside it) |
+| `hle` (the default) | as mle, with hooks of the game's SDK functions (none yet), commercial games only | the `services` and `hle` switches |
+
+In mle and hle the binary takes an NRO or an ExeFS folder, loads and
+relocates it in the wide space; the step that boots the kernel resets the
+kernel, IPC and the services, launches the file system (the temporary
+storage emptied, the RomFS of the game folder, the parent of the ExeFS
+folder) and runs the main thread on the kernel. With `-DXSPE_SERVICES=OFF`
+(no kernel, no hardware) the main thread runs in the A64 interpreter until
+its first SVC, where it stops. A build with the kernel refuses to load a
+save state: the state does not hold the kernel's yet.
+
+## The lle mode: the T210 and the board
+
+`-DXSPE_MODE=lle` (the `devices` and `boot-direct` switches): no Horizon
 program, but the hardware a payload such as Hekate's drives, with no boot
-ROM run. `SYS.NX.SOC` (soc/soc.lisp) is the T210 as a bus: IRAM and DRAM
+ROM run (the T210's boot ROM is not described: the payload starts as its
+RCM leaves one). `SYS.NX.SOC` (soc/soc.lisp) is the T210 as a bus: IRAM and DRAM
 in the wide space at their physical addresses, the devices of src/dev in
 their windows (Tegra's blocks, src/dev/tegra: I2C1-6, GPIO, MC and EMC,
 SDMMC1-4, DC, DSI, SE, TSEC; TMR, the RTC, CAR, APB_MISC, PMC, PINMUX and
@@ -70,11 +80,11 @@ blocks are on the bus (the GIC-400, src/dev/gic; the flow controller, SB,
 SysCtr0), its Cortex-A57s are not run yet (src/isa/a64 runs EL0 only). The fuses read as
 an Icosa in production (RESERVED_ODM4 204h).
 
-    build-nxmle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
-    build-nxmle/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd ams.img -o sd.simg
-    build-nxmle/kit --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
+    build-nxlle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
+    build-nxlle/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd ams.img -o sd.simg
+    build-nxlle/kit --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
 
-    build-nxmle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
+    build-nxlle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
 
 The TSEC's Falcon is not described (its ISA, and the
 signed firmware it runs): STARTCPU halts it at once. **Open issue: the
@@ -93,7 +103,8 @@ the backing image is never written. The devices are tested without a CPU
 
 ## Plan
 
-The port of ScarletNX's HLE, in the order of the port plan: the kernel
+The port of ScarletNX's HLE (its kernel and SwIPC services are mle's here;
+its nn hooks hle's), in the order of the port plan: the kernel
 (threads on the thread machinery and their sync are in
 src/sys/horizon/kernel, which the binary runs; handles of other
 objects, memory SVCs, TLS) on the

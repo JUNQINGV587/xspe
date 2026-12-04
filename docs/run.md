@@ -677,7 +677,7 @@ tests/sys/vita/tests.cmake; its game runs (docs/tests.md, "Game runs"):
 
 ## A synthetic emuMMC
 
-An `nx` build in `mle` mode (src/sys/nx/README.md) boots a payload such as
+An `nx` build in `lle` mode (src/sys/nx/README.md) boots a payload such as
 Hekate, and Atmosphère's fusee after it. fusee reads the console's eMMC,
 which xspe does not have: `tools/emummc` makes an emuMMC for it instead,
 from a "stripped firmware" (a folder of a firmware's NCAs, the files of a

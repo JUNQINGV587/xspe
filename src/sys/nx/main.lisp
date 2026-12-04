@@ -9,17 +9,19 @@
 ;;;; wide space. The main thread starts at the first module's base, its
 ;;;; stack pointer at +CODE-BASE+ (the stack grows down below the code).
 ;;;;
-;;;;   * In a build with the kernel (the hle switch, the default), the step
+;;;;   * In a build with the kernel (the services switch: the mle and hle
+;;;;     modes, hle the default), the step
 ;;;;     that boots the kernel (horizon-boot, src/sys/horizon/kernel/boot.lisp)
 ;;;;     resets the kernel, IPC and the services, launches the file system
 ;;;;     (the temporary storage emptied, the RomFS of the game folder: the
 ;;;;     parent of the ExeFS folder, as the extraction leaves it; an NRO has
 ;;;;     none) and makes the main thread. The threads then run on the kernel
 ;;;;     until the process exits or a stop (said).
-;;;;   * In a build without it (lle), the main thread runs in the A64
-;;;;     interpreter until an SVC: there is no kernel, so the run ends there
-;;;;     and says which (src/sys/nx/README.md, "Plan").
-;;;;   * In a build with the boot-direct switch (mle), IMAGE is a payload for
+;;;;   * In a build with neither the kernel nor the hardware
+;;;;     (-DXSPE_SERVICES=OFF), the main thread runs in the A64 interpreter
+;;;;     until an SVC: there is no kernel, so the run ends there and says
+;;;;     which (src/sys/nx/README.md, "Plan").
+;;;;   * In an lle build (the devices and boot-direct switches), IMAGE is a payload for
 ;;;;     the BPMP (Hekate's, say), placed in IRAM with the T210 and the board
 ;;;;     at reset and the SD card's image from --sd (soc/boot.lisp), run by
 ;;;;     the BPMP (bpmp/bpmp.lisp) a frame of the display at a time, the DC's
@@ -46,9 +48,9 @@
   (t (define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")))
 
 ;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
-;; with the kernel only, so its macro is found when this expands, not named where an lle or mle build reads it
+;; with the kernel only, so its macro is found when this expands, not named where a build without it reads it
 (defmacro nx-define-state ()
-  (if (build-has :hle)
+  (if (build-has :services)
       `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.nx))
       `(define-state :packages (:sys.horizon :sys.nx))))
 
@@ -65,7 +67,7 @@
   (build-case (:boot-direct (+ 640 (* 65536 360))) (t (+ 1280 (* 65536 720)))))
 (defun machine-frames () *nx-frames*)
 (defun machine-insns () *nx-insns*)
-(defun machine-clock () (build-case (:hle (horizon-clock)) (t 0)))
+(defun machine-clock () (build-case (:services (horizon-clock)) (t 0)))
 (defun machine-loaded () (apply-options) nil)
 
 (defun nro-name-p (p n)
@@ -138,9 +140,9 @@
                  " unresolved, " (udec *rel-unknown*) " unknown")
             (build-case
               ;; the step that boots the kernel
-              (:hle (let ((d (game-dir p n nro)))
-                      (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
-                        (setq r fmt-e-unsupported))))
+              (:services (let ((d (game-dir p n nro)))
+                           (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
+                             (setq r fmt-e-unsupported))))
               (t (let ((cpu *nx-cpu*))
                    (setf (a64-pc cpu) *program-entry*
                          (aref (a64-x cpu) 31) +stack-top+)))))
@@ -152,9 +154,9 @@
    main thread until an exception, where the run ends"
   (declare (type u64 until) (ignorable until))
   (build-case
-    (:hle (let ((r (horizon-run until 1000000)))
-            (setq *nx-insns* (+ *nx-insns* *horizon-ran*))
-            (case r (0 +run-go+) (1 +run-exit+) (t +run-fault+))))
+    (:services (let ((r (horizon-run until 1000000)))
+                 (setq *nx-insns* (+ *nx-insns* *horizon-ran*))
+                 (case r (0 +run-go+) (1 +run-exit+) (t +run-fault+))))
     (:boot-direct
      (let ((r (nx-run-direct *opt-insns*)))
        (setq *nx-insns* (nx-direct-insns) *nx-frames* (+ *nx-frames* 1))
@@ -182,9 +184,9 @@
    it does not hold the kernel's, IPC's and fs's state"
   (declare (type (signed-byte 32) r))
   (build-case
-    (:hle (if (= r 0)
-              (progn (say 0 "nx: a save state does not hold the kernel's state yet: refused") -4)
-              r))
+    (:services (if (= r 0)
+                   (progn (say 0 "nx: a save state does not hold the kernel's state yet: refused") -4)
+                   r))
     (t r)))
 
 (defun machine-status ()

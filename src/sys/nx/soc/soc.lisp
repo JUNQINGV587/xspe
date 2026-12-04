@@ -1,8 +1,8 @@
 ;;;; soc.lisp - the Switch's Tegra X1 (T210) as a bus: its physical memory map, its devices, the board around them.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The machine's hardware in a build with the devices switch (the mle and
-;;;; lle modes): physical addresses ([HEKATE] bdk/soc/t210.h; the T210 TRM
+;;;; The machine's hardware in a build with the devices switch (the lle
+;;;; mode): physical addresses ([HEKATE] bdk/soc/t210.h; the T210 TRM
 ;;;; "Address Map", not read here: *unverified* beyond that use):
 ;;;;
 ;;;;   4000_0000h  IRAM, 256 KiB             8000_0000h  DRAM

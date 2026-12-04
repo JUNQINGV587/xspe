@@ -16,18 +16,24 @@
 #   4. DEFAULT (OFF when not given).
 #
 # The mode, XSPE_MODE, is hle, mle or lle (docs/design.md, "HLE, MLE and LLE"):
-# - lle is full system emulation: the machine modelled in full, running its
-#   own firmware and software ("raw"), cycle accurate where the system needs it;
+# - lle is full system emulation: the hardware modelled (XSPE_MACHINE_DEVICE_AREAS
+#   are in the build), running the system's own firmware and boot chain (the
+#   Switch: Hekate, Atmosphère, Horizon's kernel and system modules), cycle
+#   accurate where the system needs it;
 # - mle is intermediate emulation, as a traditional emulator, and must support
-#   homebrew: the hardware modelled as in lle, with the same guarantees
-#   (XSPE_MACHINE_DEVICE_AREAS are in the build), but the program starts as the
-#   machine's boot chain would leave it, with no boot firmware run;
-# - hle is a translation layer for commercial games only: the machine's
-#   firmware and system software high-level emulated (XSPE_MACHINE_HLE_AREAS are
-#   in the build), and the transpiler may skip guarantees that cost speed or
-#   skew timing while keeping guest-visible results correct. A
-# machine lists the modes it supports in XSPE_MACHINE_MODES (the first is its
-# default; hle when it lists none).
+#   homebrew: the CPU runs the program, and the system's kernel and services
+#   are answered by xspe (XSPE_MACHINE_SERVICE_AREAS are in the build; the
+#   Switch: Horizon's kernel and its SwIPC services), no hardware modelled;
+# - hle is hooking, as UltraHLE did, for commercial games only: known
+#   functions of a game (those of its SDK) replaced by xspe's own
+#   (XSPE_MACHINE_HLE_AREAS), on the services as in mle, and the transpiler
+#   may skip guarantees that cost speed or skew timing while keeping
+#   guest-visible results correct.
+# Only the Switch is split so yet: the other machines' XSPE_MACHINE_HLE_AREAS
+# still hold their system's services (their BIOS, kernels, libraries), which
+# by these definitions are mle's, and move later. A machine lists the modes it
+# supports in XSPE_MACHINE_MODES (the first is its default; hle when it lists
+# none).
 #
 # The result, for CMake, is each switch's variable set to ON or OFF; for the
 # Lisp, <build>/gen/build.lisp: the build as a model,
@@ -48,7 +54,7 @@ if(NOT XSPE_MACHINE_MODES)
 endif()
 list(GET XSPE_MACHINE_MODES 0 xspe_default_mode)
 set(XSPE_MODE ${xspe_default_mode} CACHE STRING
-    "hle (a translation layer for commercial games), mle (intermediate emulation, as a traditional emulator; homebrew supported) or lle (full system emulation, cycle accurate where needed)")
+    "hle (hooks of a game's functions, commercial games only), mle (a traditional emulator: the system's services answered; homebrew supported) or lle (full system emulation: the hardware running the system's own firmware)")
 set_property(CACHE XSPE_MODE PROPERTY STRINGS hle mle lle)
 if(NOT XSPE_MODE MATCHES "^(hle|mle|lle)$")
     message(FATAL_ERROR "XSPE_MODE=${XSPE_MODE}: hle, mle or lle")
@@ -106,11 +112,13 @@ xspe_threads_map()
 # ---- the switches ----
 
 xspe_switch(hle VAR XSPE_HLE HLE ON MLE OFF LLE OFF
-    DOC "the machine's firmware and system software high-level emulated: XSPE_MACHINE_HLE_AREAS are in the build")
-xspe_switch(devices VAR XSPE_DEVICES HLE OFF MLE ON LLE ON
+    DOC "hooks of a game's functions, commercial games only, guarantees that only cost relaxed: XSPE_MACHINE_HLE_AREAS are in the build")
+xspe_switch(services VAR XSPE_SERVICES HLE ON MLE ON LLE OFF
+    DOC "the system's kernel and services answered by xspe: XSPE_MACHINE_SERVICE_AREAS are in the build")
+xspe_switch(devices VAR XSPE_DEVICES HLE OFF MLE OFF LLE ON
     DOC "the machine's hardware devices modelled (src/dev and the machine's bus): XSPE_MACHINE_DEVICE_AREAS are in the build")
-xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT HLE OFF MLE ON LLE OFF
-    DOC "the program starts as the machine's boot chain leaves it (its place, registers, clocks), with no boot firmware run")
+xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT
+    DOC "with devices: the run starts where a boot ROM the machine does not run leaves its payload (its place, registers, clocks)")
 xspe_switch(interp VAR XSPE_MACHINE_INTERP
     DOC "the guests run in their interpreters only: the binary needs no isel pair and no recompiler onto the CPU host")
 xspe_switch(mips-bus VAR XSPE_MIPS_BUS
