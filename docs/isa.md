@@ -326,8 +326,9 @@ Rules that make matching work:
 expressions over what it reads". It handles `let`, `let*`, `setq`, `psetq`,
 `setf` of a register (`set-reg`, which `canon` makes `(setf (:reg n) v)`) and of other places, `if` (folded when the test is
 constant under the field assumptions, otherwise both branches run), CL
-macros (`when`, `unless`, `cond`, `case`, `and`, `or`), and calls. It
-does **not** handle loops, `block`/`return-from`, `flet`/`labels` or
+macros (`when`, `unless`, `cond`, `case`, `and`, `or`), `(the type x)`
+(as `x`), a `block` that no `return-from` leaves (as its body), and
+calls. It does **not** handle loops, `return-from`, `flet`/`labels` or
 `tagbody`. A body that uses them has no symbolic result: it still runs in
 the interpreter but is never covered or used as a tile. Write
 straight-line semantics where the manual allows it.

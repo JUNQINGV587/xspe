@@ -83,9 +83,10 @@
                        (and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))))
           (values key e traps)))))
 
-  (defun insn-tile (insn)
-    "the tile of INSN (a DEFINSN instruction of a host), or nil"
-    (multiple-value-bind (key e traps) (insn-result insn)
+  (defun insn-tile (insn &optional (result #'insn-result))
+    "the tile of INSN (a DEFINSN instruction of a host), or nil; RESULT
+     gives its one write (INSN-RESULT, or a host layer's own)"
+    (multiple-value-bind (key e traps) (funcall result insn)
       (when key
         (let* ((store (eq (car key) :effect))
                (body (width-normal e insn))
@@ -108,10 +109,12 @@
 
   (defvar *insn-tiles* (make-hash-table :test 'eq) "an ISA -> its tiles")
 
-  (defun insn-tiles (isa)
-    "the tiles of the DEFINSN ISA ISA (a MIPS model, RV64 ...)"
+  (defun insn-tiles (isa &optional (result #'insn-result))
+    "the tiles of the DEFINSN ISA ISA (a MIPS model, RV64 ...), each
+     instruction's write as RESULT gives it (INSN-TILE)"
     (or (gethash isa *insn-tiles*)
-        (setf (gethash isa *insn-tiles*) (remove nil (mapcar #'insn-tile (isa-insn-list isa))))))
+        (setf (gethash isa *insn-tiles*)
+              (remove nil (mapcar (lambda (i) (insn-tile i result)) (isa-insn-list isa))))))
 
   (defun insn-leaf-p (expr kind fields)
     "is EXPR a free operand of KIND: a register for :i64; for (:field w) a

@@ -30,6 +30,9 @@ fork of the description for a model.
 | `mmu.lisp` | the accesses of the models with an MMU |
 | `exc.lisp` | exception processing, the frames of each model, RTE, interrupts, trace |
 | `exec.lisp` | per model: executor, decoder, step, run; illegal and refused encodings |
+| `asm.lisp` | an assembler at compile time (tests, programs) from the same encodings |
+| `enc.lisp` | the run-time encoders (host role): `m68k-enc/NAME`, one per encoding name |
+| `cost.lisp` | the prices of the host role: core's generic CPU model on each body |
 
 ## Use
 
@@ -56,6 +59,25 @@ Other gaps are named in the file headers: the caches are not modelled
 (sys.lisp), and the 68000 stacks an approximate PC for a bus or address
 error (exc.lisp).
 
+## As a host
+
+The 680x0 is also a host (`-DXSPE_HOST=m68k`). The parts:
+
+- Encoders: `enc.lisp` makes `m68k-enc/NAME` from the encodings of
+  `gen/opcodes.lisp`; `m68k-emit16` writes a word big-endian.
+- Tiles: `src/isel/m68k.lisp` takes each instruction's one write from its
+  semantics (`symexec`). The condition codes that an instruction also
+  writes are a clobber (`:clobbers (:ccr)`), not a second result.
+- Prices: `cost.lisp` prices each body with core's generic CPU model
+  (`generic-cpu`). There is no cycle-count model of a 680x0 yet (gap).
+- The pair 680x0 -> 680x0: `src/isel/m68km68k.lisp`, test `isel_m68k`.
+
+Gaps: only 41 instructions have a tile (EXT, SWAP, MOVEQ, the register
+shifts and rotates). An instruction with an effective address operand has
+no symbolic result: its mode is a run-time field. The guest's CCR result is
+not covered (the tiles drop the CCR). There is no 680x0 recompiler
+(`src/rec`) back end yet.
+
 ## Regenerating gen/
 
 Configure with `-DXSPE_REGEN=ON`, then build the target `m68k-regen`. The
@@ -64,4 +86,6 @@ test `m68k_regen` checks that the committed file is current.
 ## Tests
 
 `tests/isa/m68k`: `m68k_sem` (results, condition codes, exceptions and frames
-for each model).
+for each model), `m68k_enc` (decoder and encoders against GNU as),
+`m68k_prog` and `lower_m68k` (a program run by every model, evaluated and
+lowered to C), `m68k_regen`. `tests/isel`: `isel_m68k` (the host role).

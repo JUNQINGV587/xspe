@@ -67,6 +67,10 @@ if(NOT XSPE_MIPS_BUS)
     xspe_eval_test(isel_mips ${XSPE_CORE} ${XSPE_MIPS} ${XSPE_ISEL_CORE} ${XSPE_ISEL_MIPS} ${XSPE_ISEL_MIPSMIPS}
         ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)
 endif()
+# 680x0 -> 680x0: the 68020 as its own host and as the 68000's, the 68060 as its own
+# (src/isel/m68k.lisp, m68km68k.lisp), every covering against the guest instruction on random inputs
+xspe_eval_test(isel_m68k ${XSPE_CORE} ${XSPE_M68K} ${XSPE_ISEL_CORE} ${XSPE_ISEL_M68K} ${XSPE_ISEL_M68KM68K}
+    ${CMAKE_CURRENT_LIST_DIR}/m68k.lisp)
 # USSE programs (the PS Vita's shaders) -> SPIR-V (src/isel/ussespv*.lisp): the plans, each covering against the
 # USSE semantics on samples; the translator evaluated and lowered (the same modules); spirv-val on its modules; the
 # interpreter against the device (the RSX's runner, gpurun.c)

@@ -196,7 +196,9 @@
            (nregs (1+ (length (register-field-names isa))))
            (zero (core::rf-zero gpr))
            (control (find-control isa))
-           (bytes (getf control :insn-bytes))
+           ;; a sample's pc: a multiple of the instruction size (of 2 bytes, the
+           ;; smallest unit, for a variable-length ISA: the 680x0's)
+           (bytes (let ((b (getf control :insn-bytes))) (if (integerp b) b 2)))
            (fields (mapcar #'first (insn-fields insn)))
            (args (cons 'pc fields))
            (plan-fns (mapcar (lambda (w)

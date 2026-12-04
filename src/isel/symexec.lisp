@@ -23,8 +23,9 @@
 ;;;;  - calls to functions a front-end declares pure (*PURE-FNS*: its state
 ;;;;    struct's readers) are values, not effects;
 ;;;;  - CL macros (when, cond, case, and, or ...) are expanded as they come;
-;;;;  - any other special operator (loops, block/return, flet ...) makes the
-;;;;    whole program unsupported: every write and variable is :unknown.
+;;;;  - a block that no return-from in it leaves is its body, (the type x) is
+;;;;    x; any other special operator (loops, block/return, flet ...) makes
+;;;;    the whole program unsupported: every write and variable is :unknown.
 ;;;;
 ;;;; The result is the alist of writes and the final variable values.
 
@@ -91,6 +92,12 @@
       ((atom form) (values form w))
       ((eq (car form) 'quote) (values form w))
       ((eq (car form) 'progn) (sx-body (cdr form) env w))
+      ;; a block that nothing in it leaves (the 680x0's M68K-SEM, whose only
+      ;; exit is a raise, read as a trap): its body
+      ((and (eq (car form) 'block) (not (tree-returns-p (second form) (cddr form))))
+       (sx-body (cddr form) env w))
+      ;; (the type x): x's value
+      ((eq (car form) 'the) (sx (third form) env w))
       ((member (car form) '(let let*))
        (let ((new env))
          (dolist (b (second form))
@@ -120,6 +127,11 @@
                do (multiple-value-setq (v w) (sx e env w))
                   (let ((where (cond ((and (consp place) (eq (car place) :reg))
                                       (list :reg (sx (second place) env w)))
+                                     ;; a flags field: its register and field are names, not
+                                     ;; variables (a body's variable may be called V too)
+                                     ((and (consp place) (eq (car place) :flag))
+                                      (list :place (list* :flag (second place) (third place)
+                                                          (mapcar (lambda (a) (sx a env w)) (cdddr place)))))
                                      ;; the place itself, its arguments evaluated
                                      ((consp place)
                                       (list :place (cons (car place)
@@ -177,8 +189,9 @@
       ((and (symbolp (car form)) (special-operator-p (car form)))
        (throw 'unsupported :unsupported))
       (t
-       (let ((args nil))
-         (dolist (a (cdr form))
+       ;; (:flag F f [i]): F and f are names, not variables
+       (let ((args (if (eq (car form) :flag) (list (third form) (second form)) nil)))
+         (dolist (a (if (eq (car form) :flag) (cdddr form) (cdr form)))
            (multiple-value-bind (v w2) (sx a env w) (setq w w2) (push v args)))
          (let ((call (cons (car form) (nreverse args))))
            ;; a read of a place written before reads what was written
@@ -193,6 +206,12 @@
            (when (effectful-p (car form))
              (push (cons (list :effect (car form)) call) w))
            (values call w))))))
+
+  (defun tree-returns-p (name x)
+    "does X hold a (return-from NAME ...)?"
+    (and (consp x) (not (eq (car x) 'quote))
+         (or (and (eq (car x) 'return-from) (eq (second x) name))
+             (some (lambda (y) (tree-returns-p name y)) x))))
 
   (defvar *static-test-p* nil
     "a function (test) -> true when TEST is decided when the instruction is
