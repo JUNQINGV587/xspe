@@ -8,4 +8,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/blz.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/ncch.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/loader/cia.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/loader/cia.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/loader/boot.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gpustub.lisp)
