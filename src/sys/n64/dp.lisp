@@ -1,4 +1,4 @@
-;;;; dp.lisp - the RDP's command registers (DPC) and span registers (DPS); a command list handed to the RDP.
+;;;; dp.lisp - the RDP's command registers (DPC); its span registers (DPS) passed on; a command list handed to the RDP.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; From [AETHER64] src/rdp/rdp.c, its register interface ([N64BREW]
@@ -27,13 +27,12 @@
 ;;;; pipeline's clock: PIPE_BUSY and START_GCLK stay set until a SYNC_FULL,
 ;;;; which also raises the DP interrupt (RDP-SYNC-FULL).
 ;;;;
-;;;; The span registers at 0420_0000h (04h test mode, 08h the span
-;;;; buffer's address, 0Ch its word; four words an entry: two of colour,
-;;;; eight bits of coverage, one that does not exist) are LLE only: the
-;;;; buffer is the rasterizer's own and only test programs read it; here
-;;;; it keeps what was written to it. In HLE they read 0.
+;;;; The span registers at 0420_0000h (DPS_TBIST, TEST_MODE, BUFTEST_ADDR,
+;;;; BUFTEST_DATA: the rasterizer's own buffer, for test programs) go to the
+;;;; RDP (rdp-span-read, rdp-span-write), which does not describe them: it
+;;;; refuses them, reads 0, and counts and names the gap ('rdp: ...').
 ;;;;
-;;;; LLE only: the span registers.
+;;;; LLE only: nothing.
 
 (in-package :sys.n64)
 
@@ -46,9 +45,8 @@
 (defconstant dpc-start-valid #x400)
 
 (declaim (type u32 *dpc-start* *dpc-end* *dpc-current* *dpc-status* *dpc-bufbusy* *dpc-pipebusy* *dpc-tmem*
-               *dps-test* *dps-addr*)
-         (type u64 *dpc-clock-zero*)
-         (type (simple-array (unsigned-byte 32) (128)) *dps-span*))
+)
+         (type u64 *dpc-clock-zero*))
 (defparameter *dpc-start* 0)
 (defparameter *dpc-end* 0)
 (defparameter *dpc-current* 0)
@@ -57,14 +55,10 @@
 (defparameter *dpc-pipebusy* 0)
 (defparameter *dpc-tmem* 0)
 (defparameter *dpc-clock-zero* 0)
-(defparameter *dps-test* 0)
-(defparameter *dps-addr* 0)
-(defparameter *dps-span* (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun dp-reset ()
   (setq *dpc-start* 0 *dpc-end* 0 *dpc-current* 0 *dpc-status* dpc-cbuf-ready *dpc-bufbusy* 0
-        *dpc-pipebusy* 0 *dpc-tmem* 0 *dpc-clock-zero* 0 *dps-test* 0 *dps-addr* 0)
-  (dotimes (i 128) (setf (aref *dps-span* i) 0))
+        *dpc-pipebusy* 0 *dpc-tmem* 0 *dpc-clock-zero* 0)
   nil)
 
 ;; the RDP's SYNC_FULL (src/isa/rdp declares it notinline; this is the machine's)
@@ -118,29 +112,12 @@
     (t nil))                                      ; the counters are read only
   nil)
 
-(defun span-mask (i)
-  (declare (type u32 i))
-  (case (logand i 3) (2 #xFF) (3 0) (t #xFFFFFFFF)))
-
 (defun dp-span-read (p)
+  "a span register: the RDP's (refused there, a named gap)"
   (declare (type u32 p))
-  ;; LLE: the span registers (the rasterizer's buffer; only test programs read it)
-  (build-case
-    (:hle 0)
-    (t (case (ash (logand p #xF) -2)
-         (1 *dps-test*)
-         (2 *dps-addr*)
-         (3 (logand (aref *dps-span* *dps-addr*) (span-mask *dps-addr*)))
-         (t 0)))))
+  (rdp-span-read *rdp* (logand (ash p -2) 3)))
 
 (defun dp-span-write (p v)
   (declare (type u32 p v))
-  ;; LLE: the span registers (see dp-span-read)
-  (build-case
-    (:hle nil)
-    (t (case (ash (logand p #xF) -2)
-         (1 (setq *dps-test* (logand v 1)))
-         (2 (setq *dps-addr* (logand v #x7F)))
-         (3 (setf (aref *dps-span* *dps-addr*) (logand v (span-mask *dps-addr*))))
-         (t nil))))
+  (rdp-span-write *rdp* (logand (ash p -2) 3) v)
   nil)
