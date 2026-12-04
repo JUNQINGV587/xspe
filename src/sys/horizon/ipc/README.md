@@ -23,10 +23,12 @@ Switchbrew's "IPC Marshalling" ([SWITCHBREW]).
 The interface table is generated, as the ISAs' `gen/` files are:
 
 ```sh
-cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_SCARLETNX_DIR=<a ScarletNX checkout>
+cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_REGEN=ON -DXSPE_SCARLETNX_DIR=<a ScarletNX checkout>
 cmake --build build-nx --target horizon_ipc_gen    # rewrites gen/ifaces.lisp
-cmake -B build-nx -DXSPE_REGEN=ON && ctest --test-dir build-nx -R horizon_ipc_regen
+ctest --test-dir build-nx -R horizon_ipc_regen
 ```
+
+A build without `XSPE_REGEN` reads the committed file and needs no ScarletNX tree.
 
 `swipcgen` reads `types.swipc`, `sm.swipc` and `set.swipc`
 (`XSPE_SWIPCGEN_ARGS`, cmake/horizon.cmake). Each command has its counts,

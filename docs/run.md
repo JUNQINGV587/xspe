@@ -613,13 +613,13 @@ frames on that machine.
 
 A build with `-DXSPE_MACHINE=vita` makes the PS Vita's binary
 (src/sys/vita/README.md): the Cortex-A9's A32 and Thumb interpreted, the
-system's software as HLE by NID. It needs a ScarletNX tree, whose Vita
-driver's `.hook` specs give the NID table (`-DXSPE_SCARLETNX_DIR`,
-docs/design.md, "Tables of another project"); `-DXSPE_MODE=lle` leaves the
-HLE out (every system import unknown).
+system's software as HLE by NID, its NID table made from ScarletNX's Vita
+driver's `.hook` specs and committed (docs/design.md, "Tables of another
+project"); `-DXSPE_MODE=lle` leaves the HLE out (every system import
+unknown).
 
 ```sh
-cmake -S . -B build-vita -DXSPE_MACHINE=vita -DXSPE_SCARLETNX_DIR=$HOME/ScarletNX
+cmake -S . -B build-vita -DXSPE_MACHINE=vita
 cmake --build build-vita --target kit -j3
 build-vita/kit [options] GAME
 ```

@@ -30,6 +30,14 @@
 #   folder, ux0:app/<title ID>, its update beside it), run for a few million instructions: the loader's counts and
 #   image hash as tests/sys/vita/game.txt has them for LittleBigPlanet (PCSA00017 with its update 1.22).
 #   Registered when XSPE_TEST_VITA_GAME is given.
+# The committed NID table (src/sys/vita/gen/nid.lisp) against a fresh run of tools/vnidgen on the ScarletNX tree
+# XSPE_SCARLETNX_DIR names (XSPE_REGEN, cmake/vita.cmake); in any build
+if(XSPE_REGEN AND TARGET vnidgen)
+    add_test(NAME vita_nid_regen
+        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:vnidgen>;--out;@OUT@;${XSPE_VNIDGEN_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vnidgen/nid.lisp -DREF=${XSPE_VITA_NID_LISP}
+            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
+endif()
 if(NOT XSPE_MACHINE STREQUAL "vita" OR NOT TARGET ${XSPE_PREFIX})
     return()
 endif()

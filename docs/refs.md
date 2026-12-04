@@ -293,7 +293,10 @@ they belong to.
   `src/nx/gpu/shader/sail/*.sail` with `sm53.roots` and `sm86.roots`;
   `src/nx/gpu/shader/sm53.decode` (its encodings are [EDEN]'s) and
   `sm86.decode` (its encodings are [NAK]'s); `src/nx/hle/svc/hos.svc`, which
-  the build reads (cmake/horizon.cmake), and `tools/svcgen/svcgen.c`, which
+  tools/svcgen reads (cmake/horizon.cmake: src/sys/horizon/gen/svc.lisp as
+  committed is what it writes from commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`, as is src/sys/vita/gen/nid.lisp
+  from that commit's `src/vita/hle/*.hook`, by tools/vnidgen), and `tools/svcgen/svcgen.c`, which
   xspe's tools/svcgen ports: both carry Eden's `tools/svc_generator.py`
   (its declarations and register allocation, GPL-3.0-or-later and
   GPL-2.0-or-later). `tools/sailscaf/parse.c` and

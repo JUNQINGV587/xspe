@@ -89,7 +89,7 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 | --- | --- |
 | Configure and build (ctil, the tools, the binary `build/kit`) | `cmake -S . -B build -G Ninja && cmake --build build` |
 | Another machine, in its own build folder | `cmake -S . -B build-ps1 -G Ninja -DXSPE_MACHINE=ps1` |
-| The Switch (needs a ScarletNX checkout) | `cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_SCARLETNX_DIR=<checkout>` |
+| The Switch | `cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx` |
 | All tests | `ctest --test-dir build -j3` |
 | Some tests | `ctest --test-dir build -R 'ppu_\|isel_ppu' --output-on-failure` |
 | Accept new golden output | `cmake -B build -DXSPE_ACCEPT=ON && ctest --test-dir build -L golden -R NAME`, then `cmake -B build -DXSPE_ACCEPT=OFF` |

@@ -29,7 +29,8 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `hooks.lisp` | the IPC area's hooks for the services: `services-reset` (each service's reset), `services-tick` (hid's samples), `obj-freed` (fsp-srv's slots, am's storages and lock accessors back when an object's last reference goes) |
 
 To add a service: add its `.swipc` file to `XSPE_SWIPCGEN_ARGS`
-(cmake/horizon.cmake), run the target `horizon_ipc_gen`, then write a file
+(cmake/horizon.cmake), run the target `horizon_ipc_gen` (in a build with
+`-DXSPE_REGEN=ON -DXSPE_SCARLETNX_DIR=...`) and commit the table, then write a file
 of `defservice` forms here and add it to `files.cmake` before `hooks.lisp`;
 a service with state to reset or slots to free adds its part there. A
 `defservice` prefix makes names (PREFIX-COMMAND): choose one that names no

@@ -32,20 +32,21 @@ To add a service, add its `.swipc` file to `XSPE_SWIPCGEN_ARGS` (`cmake/horizon.
 
 | Table | Input in ScarletNX | Generator | Output |
 | --- | --- | --- | --- |
-| the SVCs | `src/nx/hle/svc/hos.svc` | `tools/svcgen` (`cmake/horizon.cmake`) | `<build>/gen/svc.lisp`, read by `src/sys/horizon/svcdef.lisp` |
+| the SVCs | `src/nx/hle/svc/hos.svc` | `tools/svcgen` (target `horizon_svc_gen`) | `src/sys/horizon/gen/svc.lisp`, committed |
 | A64, SM53, SM86 encodings | the Sail and decode files | `tools/sailscaf` (the `xspe-sail` skill) | `src/isa/<isa>/gen/`, committed |
 | IPC interfaces | `src/nx/hle/services/*.swipc` | `tools/swipcgen` (target `horizon_ipc_gen`) | `src/sys/horizon/ipc/gen/ifaces.lisp`, committed |
 | hooks | `*.hook` | not yet | the next steps of the plan |
 
 ```sh
-cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_SCARLETNX_DIR=<a ScarletNX checkout>
+cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_REGEN=ON -DXSPE_SCARLETNX_DIR=<a ScarletNX checkout>
 cmake --build build-nx && ctest --test-dir build-nx -R 'horizon_|kit_nx_|a64' --output-on-failure
 ```
 
-- `XSPE_MACHINE=nx` stops at configure without `XSPE_SCARLETNX_DIR`. Other machines leave the table and its tests
-  out.
-- A new generated table follows `cmake/horizon.cmake`: a generator in `tools/<x>gen/` (C99), an `add_custom_command`
-  into `<build>/gen/`, and a test that loads the output.
+- A build reads the committed tables and needs no ScarletNX tree. `XSPE_REGEN` with `XSPE_SCARLETNX_DIR` adds the
+  `*_gen` targets that rewrite them and the `*_regen` tests that check them; commit what they write.
+- A new generated table follows `cmake/horizon.cmake`: a generator in `tools/<x>gen/` (C99), its output committed under
+  the area's `gen/`, a `*_gen` target that rewrites it and a `*_regen` test (`tests/regenfile.cmake`) that checks it,
+  both only with `XSPE_REGEN`, and a test that loads the output.
 - A generator that ports ScarletNX code keeps its copyright lines and says where it came from. `tools/svcgen/svcgen.c`
   is the example. It carries the ported parts of Eden's `tools/svc_generator.py`, with their licenses.
 - The SVC handlers read the registers of each argument from the table. No handler names a register by hand.
@@ -78,6 +79,6 @@ cmake --build build-nx && ctest --test-dir build-nx -R 'horizon_|kit_nx_|a64' --
 
 - `horizon_load`: an NRO and an ExeFS that `tests/sys/horizon/mkfix.cmake` builds from assembly. It needs `llvm-mc`
   and `ld.lld`. Without them, CMake does not add the test.
-- `horizon_svc`: the SVC table, in a build with `XSPE_SCARLETNX_DIR`. `kit_nx_hello_nro`, `kit_nx_exefs`: the binary of an `nx` build runs the fixtures to
+- `horizon_svc`: the SVC table. `kit_nx_hello_nro`, `kit_nx_exefs`: the binary of an `nx` build runs the fixtures to
   their SVC.
 - A test program is ours, from assembly in `tests/sys/horizon/`. Never use an NSO, an NRO or a RomFS from a game.

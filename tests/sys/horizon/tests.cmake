@@ -50,20 +50,18 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
         set_tests_properties(kit_nx_game PROPERTIES FIXTURES_REQUIRED horizon_fix PASS_REGULAR_EXPRESSION "PASS")
     endif()
 endif()
-# The SVC table the build generates from ScarletNX's hos.svc (cmake/horizon.cmake), when XSPE_SCARLETNX_DIR is set
-if(XSPE_SVC_LISP)
-    set(XSPE_LISP_SAVED ${XSPE_LISP})
-    set(XSPE_LISP)
-    include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
-    set(hz_area_svc ${XSPE_LISP})
-    set(XSPE_LISP ${XSPE_LISP_SAVED})
-    xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_t}/svc.lisp)
-endif()
+# The SVC table (src/sys/horizon/gen/svc.lisp, made from ScarletNX's hos.svc and committed: cmake/horizon.cmake)
+set(XSPE_LISP_SAVED ${XSPE_LISP})
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
+set(hz_area_svc ${XSPE_LISP})
+set(XSPE_LISP ${XSPE_LISP_SAVED})
+xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_t}/svc.lisp)
 # Horizon's kernel on the thread machinery (src/sys/horizon/kernel, with IPC inside it): kern.s's
 # threads, mutexes, condition variables, address arbitration and exclusives,
 # in the deterministic mode (evaluated) and in the host mode (lowered, a host
 # thread for each guest thread; no ECL oracle: the reference has no threads)
-if(XSPE_SVC_LISP AND XSPE_LLVM_MC AND XSPE_LD_LLD)
+if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set(XSPE_LISP_SAVED ${XSPE_LISP})
     set(XSPE_LISP)
     include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
@@ -93,45 +91,51 @@ endif()
 # Horizon's IPC (src/sys/horizon/ipc): CMIF and TIPC messages written into
 # guest memory, served, and the replies of sm, set and set:sys, the kernel's
 # refusals and sf's, the control requests and a domain
-if(XSPE_SVC_LISP)
-    set(XSPE_LISP_SAVED ${XSPE_LISP})
-    set(XSPE_LISP)
-    include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
-    set(hz_kernel_ipc ${XSPE_LISP})
-    set(XSPE_LISP ${XSPE_LISP_SAVED})
-    xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
-        ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
-    # the kernel's events and shared memory (src/sys/horizon/kernel/event.lisp, shmem.lisp), which the
-    # services keep and hand out: their handles, the waits and the maps, with the refusals
-    xspe_eval_test(horizon_kobj ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
-        ${hz_t}/kobj.lisp)
-    # fsp-srv and its storage (src/sys/horizon/service/fsp.lisp, src/sys/horizon/fs): a
-    # synthetic RomFS and save folder, through IStorage, IFileSystem, IFile and IDirectory
-    xspe_eval_test(horizon_fs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
-        ${hz_t}/ipcmsg.lisp ${hz_t}/fs.lisp)
-    # a RomFS of more than 4096 files, its tables sized when the folder is read
-    xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
-        ${hz_t}/fsbig.lisp)
-    # the services a program opens at its boot (src/sys/horizon/service): time, acc, am and hid through
-    # sm, each answer checked against ScarletNX's (svcmsg.lisp's CHECK lines)
-    foreach(svc time acc am hid)
-        xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
-            ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/${svc}svc.lisp)
-    endforeach()
-    # HID's shared memory layout (src/sys/horizon/service/hidlay.lisp), and its golden file against
-    # ScarletNX's hid_layout.h (hidlay.cmake)
-    xspe_eval_test(horizon_hid_layout ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
-        ${hz_t}/hidlay.lisp)
-    if(XSPE_SCARLETNX_DIR)
-        add_test(NAME horizon_hid_layout_scarletnx
-            COMMAND ${CMAKE_COMMAND} -DGOLDEN=${XSPE_GOLDEN_DIR}/horizon_hid_layout.out
-                -DHEADER=${XSPE_SCARLETNX_DIR}/src/nx/hle/services/hid_layout.h -P ${hz_t}/hidlay.cmake)
-        set_tests_properties(horizon_hid_layout_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
-    endif()
+set(XSPE_LISP_SAVED ${XSPE_LISP})
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
+set(hz_kernel_ipc ${XSPE_LISP})
+set(XSPE_LISP ${XSPE_LISP_SAVED})
+xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
+# the kernel's events and shared memory (src/sys/horizon/kernel/event.lisp, shmem.lisp), which the
+# services keep and hand out: their handles, the waits and the maps, with the refusals
+xspe_eval_test(horizon_kobj ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/kobj.lisp)
+# fsp-srv and its storage (src/sys/horizon/service/fsp.lisp, src/sys/horizon/fs): a
+# synthetic RomFS and save folder, through IStorage, IFileSystem, IFile and IDirectory
+xspe_eval_test(horizon_fs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/ipcmsg.lisp ${hz_t}/fs.lisp)
+# a RomFS of more than 4096 files, its tables sized when the folder is read
+xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/fsbig.lisp)
+# the services a program opens at its boot (src/sys/horizon/service): time, acc, am and hid through
+# sm, each answer checked against ScarletNX's (svcmsg.lisp's CHECK lines)
+foreach(svc time acc am hid)
+    xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+        ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/${svc}svc.lisp)
+endforeach()
+# HID's shared memory layout (src/sys/horizon/service/hidlay.lisp), and its golden file against
+# ScarletNX's hid_layout.h (hidlay.cmake)
+xspe_eval_test(horizon_hid_layout ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/hidlay.lisp)
+# (with XSPE_REGEN: a check against another project's sources, as the tables' *_regen tests are)
+if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
+    add_test(NAME horizon_hid_layout_scarletnx
+        COMMAND ${CMAKE_COMMAND} -DGOLDEN=${XSPE_GOLDEN_DIR}/horizon_hid_layout.out
+            -DHEADER=${XSPE_SCARLETNX_DIR}/src/nx/hle/services/hid_layout.h -P ${hz_t}/hidlay.cmake)
+    set_tests_properties(horizon_hid_layout_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 endif()
-# The committed interface table (src/sys/horizon/ipc/gen/ifaces.lisp) against
-# a fresh run of tools/swipcgen on the ScarletNX tree (cmake/horizon.cmake)
-if(XSPE_REGEN AND TARGET swipcgen)
+# The committed tables made from ScarletNX against a fresh run of their generators on the tree XSPE_SCARLETNX_DIR
+# names (XSPE_REGEN, cmake/horizon.cmake): the SVC table (src/sys/horizon/gen/svc.lisp) and the interface table
+# (src/sys/horizon/ipc/gen/ifaces.lisp)
+if(XSPE_REGEN AND TARGET svcgen)
+    add_test(NAME horizon_svc_regen
+        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:svcgen>;--out;@OUT@;${XSPE_SVCGEN_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/svcgen/svc.lisp -DREF=${XSPE_SVC_LISP}
+            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
+endif()
+if(XSPE_REGEN AND TARGET swipcgen AND XSPE_SWIPCGEN_ARGS)
     add_test(NAME horizon_ipc_regen
         COMMAND ${CMAKE_COMMAND} -DSWIPCGEN=$<TARGET_FILE:swipcgen> "-DARGS=${XSPE_SWIPCGEN_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swipcgen

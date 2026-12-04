@@ -15,15 +15,17 @@ game imports by NID) is high-level emulated in `hle/`, a detachable area
 behaviour come from ScarletNX's Vita driver, read, not translated
 (docs/refs.md, [SCARLETNX]).
 
-The build needs a ScarletNX tree (`-DXSPE_SCARLETNX_DIR=...`): the NID table
-of the system's functions, their names and arguments, is generated from its
-`src/vita/hle/*.hook` (`cmake/vita.cmake`, `tools/vnidgen`; not committed).
+The NID table of the system's functions, their names and arguments, is made
+from ScarletNX's `src/vita/hle/*.hook` (`tools/vnidgen`) and committed
+(`gen/nid.lisp`): a build needs no ScarletNX tree. With `-DXSPE_REGEN=ON
+-DXSPE_SCARLETNX_DIR=...` the target `vita_nid_gen` rewrites it and the
+test `vita_nid_regen` checks it (`cmake/vita.cmake`).
 
 | File | What |
 |---|---|
 | `machine.cmake`, `files.cmake`, `package.lisp` | the machine: its guest, its modes (hle, lle), its areas |
 | `params.lisp` | the memory map in the flat 4 GiB (the eboot at #x81000000, the shipped modules from #x71000000, the thunks at #x80000000, the kernel's data, user memory, CDRAM) and the clock (444 MHz) |
-| `nidtab.lisp`, `<build>/gen/vitanid.lisp`, `nidname.lisp` | the NID table: `defvnid` forms (NID, name, family, each argument's AAPCS32 place), read at transpile time; a NID's name at run time |
+| `nidtab.lisp`, `gen/nid.lisp`, `nidname.lisp` | the NID table: `defvnid` forms (NID, name, family, each argument's AAPCS32 place), read at transpile time; a NID's name at run time |
 | `loader/self.lisp` | the SELF container (segment infos: offset, length, zlib, encryption) and the ELF32 headers |
 | `loader/reloc.lisp` | the PT_SCE_RELA streams: the ten entry formats, ARM ELF's relocation codes |
 | `loader/module.lisp` | a module placed (ET_SCE_EXEC at its addresses, ET_SCE_RELEXEC at an origin), relocated, its module info, its exports |

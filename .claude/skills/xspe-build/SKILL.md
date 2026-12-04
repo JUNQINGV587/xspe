@@ -16,7 +16,7 @@ cmake -S . -B build -G Ninja                    # configure: the PS3, x86-64 hos
 cmake --build build                             # ctil, the tools, kit, and what the tests need
 cmake --build build --target kit                # only the binary
 cmake -S . -B build-ps1 -G Ninja -DXSPE_MACHINE=ps1
-cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_SCARLETNX_DIR=<a ScarletNX checkout>
+cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx
 ```
 
 - Do one build at a time on a machine. A build loads all the cores, and the time tests become noise.
@@ -42,7 +42,7 @@ cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_SCARLETNX_DIR=<a Scarle
 | `XSPE_VK_GPU` | `0` | the GPU (index of `vulkaninfo`) of a `device` build |
 | `XSPE_NATIVE_CFLAGS` | `-march=native -mtune=native` | the C flags of each C target |
 | `XSPE_PREFIX` | `kit` | the C prefix and the prefix of the settings (`KIT_*`) |
-| `XSPE_SCARLETNX_DIR` | empty | a ScarletNX checkout. `nx` needs it, and the Sail targets need it |
+| `XSPE_SCARLETNX_DIR` | empty | a ScarletNX checkout: with `XSPE_REGEN`, the input of the tables made from it (SVCs, NIDs, IPC, Sail) |
 | `XSPE_REGEN` | `OFF` | fetch the inputs of the generators, and add the `_regen` tests and the regen targets |
 
 Configure prints the result: `-- Build switches: machine ps1, mode hle, on: :hle :interp :mips-bus`. Read this
@@ -81,8 +81,9 @@ areas.
 
 - `cpmfile.json` pins each input with its version and hash. `cmake/cpmutil` fetches it only with `-DXSPE_REGEN=ON`.
 - `CPM_SOURCE_CACHE` can point at a cache that you already have.
-- The Switch tables come from `XSPE_SCARLETNX_DIR` at build time (`cmake/horizon.cmake`). Nothing pins that
-  checkout, and the output stays in `<build>/gen/`. Do not commit it.
+- Tables made from another project's sources (ScarletNX's SVCs, NIDs and IPC files) are committed. A build reads them;
+  only `-DXSPE_REGEN=ON` with `XSPE_SCARLETNX_DIR` makes them again (`cmake/horizon.cmake`, `cmake/vita.cmake`).
+  What depends on the build machine (the Vulkan limits, the host CPU, the isel plans) stays in `<build>/gen/`.
 - Do not add a dependency for a small decoder. Write it in Lisp. Put a large library behind a `defhost`, and record
   the decision in `docs/design.md`.
 
