@@ -19,17 +19,19 @@ add_test(NAME lower_a64_cas
 set_tests_properties(lower_a64_cas PROPERTIES LABELS golden)
 # the system instructions at EL0: MRS, MSR, DC ZVA, hints and barriers
 xspe_eval_test(a64_sys ${XSPE_CORE} ${XSPE_A64} ${a64_t}/sys.lisp)
-# the groups against qemu-aarch64 -cpu cortex-a57 (qemu/qemu.cmake): skipped without qemu-aarch64
+# the groups against qemu-aarch64 -cpu cortex-a57 (qemu/qemu.cmake): left out, and configure says so,
+# without qemu-aarch64 or the LLVM tools
 find_program(XSPE_QEMU_AARCH64 qemu-aarch64)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LD_LLD ld.lld)
-if(XSPE_LLVM_MC AND XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY)
+if(XSPE_QEMU_AARCH64 AND XSPE_LLVM_MC AND XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY)
     set(a64_qemu_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64})
     string(REPLACE ";" "\;" a64_qemu_lisp "${a64_qemu_lisp}")
     add_test(NAME a64_qemu
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
             -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu -P ${a64_t}/qemu/qemu.cmake)
-    set_tests_properties(a64_qemu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+else()
+    message(STATUS "a64_qemu: not registered, it needs qemu-aarch64, llvm-mc, ld.lld and llvm-objcopy")
 endif()

@@ -2,11 +2,10 @@
 # A64 against qemu-aarch64 (docs/isa.md, "Tests"): body.s run in qemu-aarch64 -cpu cortex-a57 (wrap.s around it,
 # a static program with the host's system calls) and in xspe's interpreter (qemu.lisp, ctil --eval) must leave
 # the same x0-x28.
-# -DQEMU= -DMC= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;lib;a64 files" -DSRC= -DOUT=. Without qemu-aarch64 it
-# says SKIP, which the test takes as a skip.
+# -DQEMU= -DMC= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;lib;a64 files" -DSRC= -DOUT=. tests.cmake registers it
+# only with qemu-aarch64; without one it fails.
 if(NOT QEMU)
-    message("SKIP: no qemu-aarch64 on PATH (XSPE_QEMU_AARCH64)")
-    return()
+    message(FATAL_ERROR "no qemu-aarch64 (XSPE_QEMU_AARCH64)")
 endif()
 function(run)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
