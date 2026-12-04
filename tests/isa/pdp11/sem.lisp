@@ -10,16 +10,6 @@
 
 (in-package :isa.pdp11)
 
-(defun vectors ()
-  (loop for v from 4 to #o374 by 4 do (poke16 v (+ #o4000 v)) (poke16 (+ v 2) #o340)))
-
-(defmacro with-case ((m forms &key (steps 1)) setup &body checks)
-  `(let ((cpu (setup ,m (pdp11-assemble ,m ',forms #o1000))))
-     (declare (ignorable cpu))
-     ,@setup
-     (steps ,m cpu ,steps)
-     ,@checks))
-
 (defun sem-base (m)
   "the double and single operand instructions"
   (with-case (m ((mov (imm 5) r0))) ((set-cc cpu 0))

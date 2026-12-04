@@ -45,5 +45,16 @@
 (defun has (m feature) (member feature (model-features (pdp11-model-isa m))))
 (defun insn-of (m name) (find name (isa-insn-list (pdp11-model-isa m)) :key #'insn-name :test #'string= ))
 
+;; every vector V to a handler at 4000 + V, PSW 340
+(defun vectors ()
+  (loop for v from 4 to #o374 by 4 do (poke16 v (+ #o4000 v)) (poke16 (+ v 2) #o340)))
+
+(defmacro with-case ((m forms &key (steps 1)) setup &body checks)
+  `(let ((cpu (setup ,m (pdp11-assemble ,m ',forms #o1000))))
+     (declare (ignorable cpu))
+     ,@setup
+     (steps ,m cpu ,steps)
+     ,@checks))
+
 (defun summary ()
   (format t "~D checks, ~D wrong~%" *checks* *fails*))

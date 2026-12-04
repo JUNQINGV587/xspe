@@ -4,6 +4,8 @@
 # model differences), a program evaluated and lowered to C, and gen/ against a fresh run of pdp11gen.
 set(pdp11_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(pdp11_sem ${XSPE_CORE} ${XSPE_PDP11} ${pdp11_t}/run.lisp ${pdp11_t}/sem.lisp)
+# relocation on, an MMU abort's MMR0-MMR2, PIRQ, in every model with an MMU
+xspe_eval_test(pdp11_mmu ${XSPE_CORE} ${XSPE_PDP11} ${pdp11_t}/run.lisp ${pdp11_t}/mmu.lisp)
 # a program assembled by pdp11-assemble, run by every model: evaluated and lowered to C
 xspe_eval_test(pdp11_prog ${XSPE_CORE} ${XSPE_PDP11} ${pdp11_t}/prog.lisp ${pdp11_t}/main.lisp)
 xspe_lower_test(pdp11 ${XSPE_CORE} ${XSPE_PDP11} ${pdp11_t}/prog.lisp)

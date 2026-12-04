@@ -1,0 +1,68 @@
+pdp1134  relocation on: MMR0                          000001
+pdp1134  page 1 stores at 100000                      001234
+pdp1134  non-resident: vector 250                     004250
+pdp1134  MMR0: error, page 2, on                      100005
+pdp1134  MMR1: R0 +2                                  000020
+pdp1134  MMR2: the instruction                        001006
+pdp1134  R0 backed out                                040000
+pdp1134  the pc pushed                                001006
+pdp1134f relocation on: MMR0                          000001
+pdp1134f page 1 stores at 100000                      001234
+pdp1134f non-resident: vector 250                     004250
+pdp1134f MMR0: error, page 2, on                      100005
+pdp1134f MMR1: R0 +2                                  000020
+pdp1134f MMR2: the instruction                        001006
+pdp1134f R0 backed out                                040000
+pdp1134f the pc pushed                                001006
+pdp1145  relocation on: MMR0                          000001
+pdp1145  page 1 stores at 100000                      001234
+pdp1145  non-resident: vector 250                     004250
+pdp1145  MMR0: error, page 2, on                      100005
+pdp1145  MMR1: R0 +2                                  000020
+pdp1145  MMR2: the instruction                        001006
+pdp1145  R0 backed out                                040000
+pdp1145  the pc pushed                                001006
+pdp1145  PIRQ level 5                                 020252
+pdp1145  PIRQ: vector 240                             004240
+pdp1145f relocation on: MMR0                          000001
+pdp1145f page 1 stores at 100000                      001234
+pdp1145f non-resident: vector 250                     004250
+pdp1145f MMR0: error, page 2, on                      100005
+pdp1145f MMR1: R0 +2                                  000020
+pdp1145f MMR2: the instruction                        001006
+pdp1145f R0 backed out                                040000
+pdp1145f the pc pushed                                001006
+pdp1145f PIRQ level 5                                 020252
+pdp1145f PIRQ: vector 240                             004240
+pdp1170  relocation on: MMR0                          000001
+pdp1170  page 1 stores at 100000                      001234
+pdp1170  non-resident: vector 250                     004250
+pdp1170  MMR0: error, page 2, on                      100005
+pdp1170  MMR1: R0 +2                                  000020
+pdp1170  MMR2: the instruction                        001006
+pdp1170  R0 backed out                                040000
+pdp1170  the pc pushed                                001006
+pdp1170  PIRQ level 5                                 020252
+pdp1170  PIRQ: vector 240                             004240
+pdp1170f relocation on: MMR0                          000001
+pdp1170f page 1 stores at 100000                      001234
+pdp1170f non-resident: vector 250                     004250
+pdp1170f MMR0: error, page 2, on                      100005
+pdp1170f MMR1: R0 +2                                  000020
+pdp1170f MMR2: the instruction                        001006
+pdp1170f R0 backed out                                040000
+pdp1170f the pc pushed                                001006
+pdp1170f PIRQ level 5                                 020252
+pdp1170f PIRQ: vector 240                             004240
+j11      relocation on: MMR0                          000001
+j11      page 1 stores at 100000                      001234
+j11      non-resident: vector 250                     004250
+j11      MMR0: error, page 2, on                      100005
+j11      MMR1: R0 +2                                  000020
+j11      MMR2: the instruction                        001006
+j11      R0 backed out                                040000
+j11      the pc pushed                                001006
+j11      PIRQ level 5                                 020252
+j11      PIRQ: vector 240                             004240
+66 checks, 0 wrong
+[exit 0]
