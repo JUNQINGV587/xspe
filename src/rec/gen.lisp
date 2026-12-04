@@ -113,7 +113,7 @@
                           (r (new-var 'u8)))
                      (if (= (length args) 2)
                          (progn
-                           (push `(setq ,r (rec-dest ,want 255 ,pa ,pb)) forms)
+                           (push `(setq ,r (rec-cc-dest ,want ,pa ,pb)) forms)
                            (push (form-call producer (list pa (second args))) forms)
                            (push (form-call consumer (list r)) forms)
                            (push (form-call 'isa.x86::movzx.r32.r/m8 (list r r)) forms))
@@ -163,7 +163,7 @@
                        (push `(rec-x86 (rec-form-exact ,consumer) ,(role :reg) ,(role :rm) ,(role :vvvv) ,(role :imm))
                              forms))
                      (when out
-                       (push `(setq ,out (rec-dest ,want 255 255 255)) forms)
+                       (push `(setq ,out (rec-cc-dest ,want 255 255)) forms)
                        (push (form-call (if (eq ckind :cfout) 'isa.x86::setb.r/m8 'isa.x86::seto.r/m8) (list out)) forms)
                        (push (form-call 'isa.x86::movzx.r32.r/m8 (list out out)) forms)
                        (push `(rec-temp-free ,r ,out) forms))
@@ -290,7 +290,28 @@
                    ;; RAX and RDX, which a result in an implicit register
                    ;; passes over (REC-TEMP-AVOIDING)
                    ((and (consp (second plan)) (eq (car (second plan)) :out)) (values (max need (+ held 3)) 1))
+                   ;; the result in an operand's register: SETcc's after
+                   ;; the compare read them (REC-CC-DEST), a two-address
+                   ;; form's in its destination operand's (REC-DEST). Each
+                   ;; operand counts one register, an alias too, so when
+                   ;; the operands are aliases the new temporary is one of
+                   ;; those counted
+                   ((or (and (consp (second plan)) (eq (car (second plan)) :cc) (= (length (fourth plan)) 2))
+                        (result-in-operand-p plan))
+                    (values (max need held 1) 1))
                    (t (values (max need (+ held 1)) 1)))))))
+
+  (defun result-in-operand-p (plan)
+    "is PLAN a form (no flags pair, no implicit result) whose destination
+     is one of its register operands (a two-address form: REC-DEST)?"
+    (let ((op (second plan)))
+      (and (not (and (consp op) (keywordp (car op))))
+           (let* ((tile (tile-of op))
+                  (params (getf tile :params))
+                  (form (rec-find-form (if (consp op) (second op) op)))
+                  (dest (find-if (lambda (o) (member (fifth o) '(:w :rw))) (x86f-operands form)))
+                  (i (and dest (not (getf tile :mem)) (position (first dest) params))))
+             (and i (eq (nth i (fourth plan)) :i64))))))
 
   (defun then-write-p (w) (eq (caar w) :gpr-then))
 

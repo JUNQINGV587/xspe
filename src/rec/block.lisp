@@ -14,7 +14,11 @@
 ;;;; that key, which holds the address), (rec-insn-done insn fallback) (after
 ;;;; each instruction of a pass: its static state follows),
 ;;;; (rec-block-end-sync at) (the state made exact before the block's end,
-;;;; AT the address after it),
+;;;; AT the address after it), (rec-block-end-pc at) (true when it wrote the
+;;;; guest's pc for the block's end itself: after a branch whose delay slot
+;;;; the block holds), (rec-delay-branch-p at insn) (a branch at AT that a
+;;;; block holds with its delay slot, the next instruction, which must be
+;;;; neither outside nor such a branch: the two end the block),
 ;;;; and the hooks emit.lisp lists.
 ;;;;
 ;;;; A block is the straight run of guest instructions from its address up
@@ -110,14 +114,26 @@
     (loop
       (when (or end (>= n +rec-max-insns+)) (return))
       (let ((insn (rec-fetch at)))
-        (if (or (and (> n 0) (rec-hook-p insn)) (rec-outside-p insn))
-            (setq end t)                ; a hook starts its own block; no block holds an outside one
-            (progn
-              (setq *rec-insn-pc* at)
-              (rec-count-one insn)
-              (setq end (rec-ends-block-p insn))
-              (rec-insn-done insn 0)
-              (setq at (wrap 64 (+ at (rec-insn-bytes insn))) n (+ n 1))))))
+        (cond
+          ;; a branch with a delay slot the block holds: it and its slot end the block
+          ((and (rec-delay-branch-p at insn) (<= (+ n 2) +rec-max-insns+)
+                (let* ((sa (wrap 64 (+ at (rec-insn-bytes insn)))) (slot (rec-fetch sa)))
+                  (not (or (rec-outside-p slot) (rec-hook-p slot) (rec-delay-branch-p sa slot)))))
+           (dotimes (k 2)
+             (let ((w (rec-fetch at)))
+               (setq *rec-insn-pc* at)
+               (rec-count-one w)
+               (rec-insn-done w 0)
+               (setq at (wrap 64 (+ at (rec-insn-bytes w))) n (+ n 1))))
+           (setq end t))
+          ((or (and (> n 0) (rec-hook-p insn)) (rec-outside-p insn))
+           (setq end t))                ; a hook starts its own block; no block holds an outside one
+          (t
+           (setq *rec-insn-pc* at)
+           (rec-count-one insn)
+           (setq end (rec-ends-block-p insn))
+           (rec-insn-done insn 0)
+           (setq at (wrap 64 (+ at (rec-insn-bytes insn))) n (+ n 1))))))
     (rec-choose-hot)
     ;; pass 2: the code
     (rec-block-begin key)
@@ -135,7 +151,7 @@
                      (rec-insn-done insn 1)))
           (setq at (wrap 64 (+ at (rec-insn-bytes insn))))))
       (rec-block-end-sync at)
-      (rec-emit-end at n)
+      (rec-emit-end at n (rec-block-end-pc at))
       (let ((code (if (>= *rec-held* +rec-held-max+) +code-full+ (host-code-commit *rec-code* *rec-pos*))))
         (when (= code +code-full+)
           (rec-reset)

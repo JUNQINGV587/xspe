@@ -5,7 +5,8 @@
 ;; same state. Lowered to C with -m32 -march=i486 (tests/rec/tests.cmake)
 ;; the blocks are real IA-32 code.
 ;;
-;; The programs: the instructions with plans (REC-COVERED-NAMES) and others
+;; The programs: the instructions with plans (REC-COVERED-NAMES), forward
+;; branches and jumps of 1 to 4 words (never in a delay slot), and others
 ;; the blocks call the interpreter for (shifts by a register, the
 ;; multiplier, 64-bit ones, LW and SW at r29, which holds a KSEG0 data
 ;; address and which no instruction writes), random register fields (r0
@@ -47,8 +48,32 @@
                                        (if (= (lcg 6) 0) 0 (1+ (lcg 28))))
                                       (t (lcg (ash 1 w)))))))))
 
+  (defparameter *branch-names* '("BEQ" "BNE" "BLEZ" "BGTZ" "BLTZ" "BGEZ" "BEQL" "BNEL" "BLEZL" "BGTZL" "BLTZL"
+                                 "BGEZL" "BLTZAL" "BGEZAL" "J" "JAL"))
+
+  (defun random-branch (i)
+    "a forward branch or jump at the program's I-th word, 1 to 4 words past its slot"
+    (let* ((insn (find-insn 'isa.mips::vr4300 (intern (nth (lcg (length *branch-names*)) *branch-names*) :isa.mips)))
+           (off (1+ (lcg 4))))
+      (apply #'isa-encode 'isa.mips::vr4300 (insn-name insn)
+             (loop for (f nil w) in (insn-fields insn)
+                   for n = (symbol-name f)
+                   append (list (intern n :keyword)
+                                (cond ((string= n "OFFSET") off)
+                                      ((string= n "TARGET")
+                                       (ldb (byte 26 0) (ash (+ #x80000000 +org+ (* 4 (+ i 1 off))) -2)))
+                                      ((member n '("RS" "RT") :test #'string=)
+                                       (if (= (lcg 4) 0) 0 (1+ (lcg 28))))
+                                      (t (lcg (ash 1 w)))))))))
+
   (defun all-programs ()
-    (loop repeat +nrandom+ collect (loop repeat +rlen+ collect (random-insn)))))
+    "straight code with a branch at times (never in a delay slot)"
+    (loop repeat +nrandom+
+          collect (let ((prev nil))
+                    (loop for i below +rlen+
+                          collect (if (and (not prev) (< i (- +rlen+ 2)) (= (lcg 5) 0))
+                                      (progn (setq prev t) (random-branch i))
+                                      (progn (setq prev nil) (random-insn))))))))
 
 (defmacro define-programs ()
   (let* ((progs (all-programs)) (words (apply #'append progs)))
@@ -152,6 +177,8 @@
   (host-write-string ", run ") (host-write-udec *rec-entered*)
   (host-write-string "; instructions native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
+  (host-write-string "; branches ") (host-write-udec *rec-branches*)
+  (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
   (host-newline))
 
 #-ctil (main)

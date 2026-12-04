@@ -8,18 +8,20 @@
 ;;;; 32-bit halves); an instruction with none runs in the interpreter, called
 ;;;; from the block (emit.lisp, rec-emit-fallback).
 ;;;;
-;;;; Blocks and the delay slot. A block is straight code: no block holds an
-;;;; instruction that writes the flow of control (a branch, a jump, ERET:
-;;;; npc, nnpc, the taken flag, the pc) or the system coprocessor's state
-;;;; (MFC0, MTC0, the TLB's, CACHE): REC-OUTSIDE-P, from what each one
-;;;; writes (its symexec). The run loop (sys.n64's CPU-STEPS, redefined
-;;;; here) steps those itself, and the instruction in a delay slot too (bd:
-;;;; the step before it branched), so a block always starts and ends with
-;;;; npc = pc + 4 and nnpc = pc + 8, and Count is exact when an MFC0 reads
-;;;; it. A block runs only from KSEG0 or KSEG1 code in RDRAM (an address
-;;;; whose physical one the CPU's mapping does not change) and marks the
-;;;; pages it read (sys.n64's *CODE-PAGES*): a write to one drops every
-;;;; block before the next runs.
+;;;; Blocks and the delay slot. A block is straight code up to a branch
+;;;; with a static target and its delay slot (below, "The branch at a
+;;;; block's end"); no block holds another instruction that writes the flow
+;;;; of control (JR, JALR, ERET: npc, nnpc, the taken flag, the pc), or
+;;;; moves to or from the system coprocessor (MFC0, MTC0), or works on the
+;;;; TLB or the caches: REC-OUTSIDE-P, from what each one writes (its
+;;;; symexec). The run loop (sys.n64's CPU-STEPS, redefined here) steps
+;;;; those itself, and an instruction in a delay slot when it starts there
+;;;; (bd), so a block always starts with npc = pc + 4 and nnpc = pc + 8, and
+;;;; Count is exact when an MFC0 reads it. A block runs only from KSEG0 or
+;;;; KSEG1 code in RDRAM (an address whose physical one the CPU's mapping
+;;;; does not change) and marks the 256-byte lines it read (sys.n64's
+;;;; *CODE-LINES*): a write to one drops the blocks that may hold it before
+;;;; the next block runs (REC-CODE-CHECK).
 
 (in-package :rec)
 
@@ -35,18 +37,96 @@
       out))
 
   (defparameter *vr4300-outside-names*
-    '("MIPS-NPC" "MIPS-NNPC" "MIPS-JMP" "MIPS-PC" "MIPS-COP0" "VR4300-COP0-WRITE" "VR4300-COP0-READ"
-      "VR4300-PC-TARGET" "NULLIFY" "RAISE" "VR4300-TLB-WRITE" "VR4300-TLB-PROBE" "VR4300-CACHE-OP")
-    "the places and functions whose mention puts an instruction outside the blocks (header);
-     RAISE: an instruction that always raises (SYSCALL, BREAK) only ends a block")
+    '("MIPS-NPC" "MIPS-NNPC" "MIPS-JMP" "MIPS-PC" "VR4300-COP0-WRITE" "VR4300-COP0-READ"
+      "VR4300-PC-TARGET" "NULLIFY" "VR4300-TLB-WRITE" "VR4300-TLB-PROBE" "VR4300-CACHE-OP")
+    "the places and functions whose mention puts an instruction outside the blocks (header)")
 
   (defun vr4300-outside-p (insn)
-    "does VR4300 instruction INSN write the flow of control or COP0's state
-     (header), or have writes symexec cannot tell?"
-    (multiple-value-bind (w traps) (mips-writes insn)
-      (declare (ignore traps))
-      (or (some (lambda (p) (eq (cdr p) :unknown)) w)
-          (intersection (vr4300-writes-names insn) *vr4300-outside-names* :test #'string=)))))
+    "does VR4300 instruction INSN write the flow of control, or move to or
+     from COP0, or work on the TLB or the caches (header)? An exception's
+     record (BadVAddr, Cause) and a store (what symexec cannot tell: memory)
+     are not: the interpreter runs them in a block, which it leaves on an
+     exception (REC-STEP)"
+    (intersection (vr4300-writes-names insn) *vr4300-outside-names* :test #'string=)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vr4300-static-code (e insn)
+    "E, an expression of INSN's fields and (mips-npc cpu) (VR4300-BRANCH-INFO),
+     as code of the variables INSN (the word) and NPC"
+    (let ((x e))
+      (loop for (f pos w) in (insn-fields insn)
+            do (setq x (subst `(ldb (byte ,w ,pos) insn) f x)))
+      (subst 'npc '(isa.mips:mips-npc cpu) x :test #'equal)))
+
+  (defun vr4300-vaddr (insn)
+    "the virtual address a load or store INSN accesses (the address its
+     VR4300-TRANSLATE effect translates), as code of INSN (the word) and
+     CPU; nil for an instruction with no access"
+    (let ((e (cdr (find-if (lambda (w) (and (consp (car w)) (eq (caar w) :effect)
+                                             (string= (symbol-name (second (car w))) "VR4300-TRANSLATE")))
+                           (mips-writes insn)))))
+      (when (and (consp e) (not (eq e :unknown)))
+        (let ((x (third e)))
+          (loop for (f pos w) in (insn-fields insn)
+                do (setq x (subst `(aref (isa.mips::mips-gpr cpu) (ldb (byte ,w ,pos) insn)) (list :reg f) x
+                                  :test #'equal)
+                         x (subst `(ldb (byte ,w ,pos) insn) f x)))
+          x))))
+
+  (defun vaddr-defs ()
+    "REC-VADDR: the 64-bit address a load or store accesses, 1 for another
+     instruction (no access is at an odd address and of a word: never
+     direct, so the caller tells them apart by REC-PHYS's test)"
+    (let ((cases nil))
+      (dolist (i (isa-insn-list 'isa.mips::vr4300))
+        (let ((v (vr4300-vaddr i)))
+          (when v (push `(,(insn-index i) (wrap 64 ,v)) cases))))
+      `((defun rec-vaddr (insn cpu)
+          (declare (type u32 insn) (type isa.mips::mips cpu))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse cases) (t 1))))))
+
+  (defun branch-defs ()
+    "the branches a block holds (src/isel/mipsi386.lisp, VR4300-BRANCH-INFO):
+     REC-BRANCH-KIND (0 none, 1 a condition with a plan, 2 always; + 4
+     likely), REC-BRANCH-COND (the condition's plan, into nnpc),
+     REC-BRANCH-TARGET (the 64-bit target for NPC), REC-BRANCH-LINK-REG and
+     REC-BRANCH-LINK (a link's register, 255 for none, and its value)"
+    (let ((variants (vr4300-i386-branch-variants 'isa.mips::vr4300))
+          (defs nil) (kinds nil) (conds nil) (targets nil) (lregs nil) (lvals nil))
+      (dolist (i (isa-insn-list 'isa.mips::vr4300))
+        (let ((info (vr4300-branch-info i)) (k (insn-index i)))
+          (when info
+            (let* ((always (eq (getf info :cond) t))
+                   (vs (second (assoc (insn-name i) variants)))
+                   (fits (and vs (some #'variant-fits-p vs))))
+              (when (or always fits)
+                (unless always
+                  (let ((fn (intern (format nil "REC-BRANCH-COND/~A" (symbol-name (insn-name i))) :rec)))
+                    (push (gen-emitter fn i vs) defs)
+                    (push `(,k (,fn insn emit)) conds)))
+                (push `(,k ,(+ (if always 2 1) (if (getf info :likely) 4 0))) kinds)
+                (push `(,k ,(vr4300-static-code (getf info :target) i)) targets)
+                (when (getf info :links)
+                  (when (cdr (getf info :links)) (error "~A: more than one link" (insn-name i)))
+                  (let ((l (first (getf info :links))))
+                    (push `(,k ,(vr4300-static-code (car l) i)) lregs)
+                    (push `(,k ,(vr4300-static-code (cdr l) i)) lvals))))))))
+      `(,@(nreverse defs)
+        (defun rec-branch-kind (insn)
+          (declare (type u32 insn))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse kinds) (t 0)))
+        (defun rec-branch-cond (insn emit)
+          (declare (type u32 insn))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse conds) (t nil)))
+        (defun rec-branch-target (insn npc)
+          (declare (type u32 insn npc))
+          (wrap 64 (case (isa.mips::vr4300-decode insn) ,@(nreverse targets) (t 0))))
+        (defun rec-branch-link-reg (insn)
+          (declare (type u32 insn))
+          (case (isa.mips::vr4300-decode insn) ,@(nreverse lregs) (t 255)))
+        (defun rec-branch-link (insn npc)
+          (declare (type u32 insn npc))
+          (wrap 64 (case (isa.mips::vr4300-decode insn) ,@(nreverse lvals) (t 0))))))))
 
 (defmacro define-vr4300-emitters ()
   (let ((defs nil) (cases nil) (names nil) (outside nil))
@@ -74,6 +154,8 @@
        (defun rec-outside-p (insn)
          (declare (type u32 insn))
          (case (isa.mips::vr4300-decode insn) (,outside t) (t nil)))
+       ,@(branch-defs)
+       ,@(vaddr-defs)
        (defun rec-ends-block-p (insn) (declare (type u32 insn) (ignore insn)) nil)
        (defun rec-hook-p (insn) (declare (type u32 insn) (ignore insn)) nil)
        (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -111,32 +193,178 @@
 (defun rec-pc-off () (slot-offset isa.mips::mips isa.mips::pc))
 (defun rec-npc-off () (slot-offset isa.mips::mips isa.mips::npc))
 (defun rec-nnpc-off () (slot-offset isa.mips::mips isa.mips::nnpc))
-(defmacro rec-state-off (slot) (error "the VR4300's plans write no state slot (~S)" slot))
-(defmacro rec-state-width (slot) (error "the VR4300's plans write no state slot (~S)" slot))
+;; the one state slot a plan writes: nnpc, where a block keeps its branch's condition
+(defmacro rec-state-off (slot)
+  (if (string= (symbol-name slot) "NNPC")
+      '(rec-nnpc-off)
+      (error "the VR4300's plans write no state slot ~S but nnpc" slot)))
+(defmacro rec-state-width (slot) (declare (ignore slot)) 32)
 
 ;; the translator's hooks (block.lisp): every instruction is a word, one
 ;; mode (the key is the address), no static state
 (defun rec-insn-bytes (insn) (declare (type u32 insn) (ignore insn)) 4)
-(defun rec-block-begin (key) (declare (type u64 key) (ignore key)) nil)
 (defun rec-insn-done (insn fallback) (declare (type u32 insn) (type u8 fallback) (ignore insn fallback)) nil)
 (defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) nil)
-(defun rec-count-one (insn) (declare (type u32 insn)) (rec-native insn nil))
+
+;;; The branch at a block's end. A branch or jump whose target is static in
+;;; the block (REC-BRANCH-KIND: its address and fields give it) and whose
+;;; condition has a plan is the block's last instruction but one; its delay
+;;; slot is the last (block.lisp, REC-DELAY-BRANCH-P). The block keeps the
+;;; condition, 0 or 1, in the nnpc slot (the plan's write; 1 for a jump)
+;;; while the slot runs, then makes the state the interpreter's after the
+;;; two steps: pc the target or the address past the slot, npc and nnpc
+;;; after it. A likely branch not taken leaves the block before its slot (it
+;;; skips it, NULLIFY). A delay slot that the interpreter runs gets the
+;;; state after the branch's step first (npc the next pc, jmp the
+;;; condition, bd 1), as the step expects in a delay slot.
+
+(declaim (type u8 *rec-br* *rec-br-slot*) (type u32 *rec-br-pc* *rec-br-target*))
+(defparameter *rec-br* 0 "1: the block's branch was translated; the next instruction is its slot")
+(defparameter *rec-br-slot* 0 "1: the block's delay slot is native")
+(defparameter *rec-br-pc* 0 "the block's branch's address")
+(defparameter *rec-br-target* 0 "its target")
+(declaim (type u64 *rec-branches* *rec-slots-native*))
+(defparameter *rec-branches* 0 "branches translated at a block's end")
+(defparameter *rec-slots-native* 0 "of their delay slots, native")
+
+(defun rec-block-begin (key)
+  (declare (type u64 key) (ignore key))
+  (setq *rec-br* 0 *rec-br-slot* 0)
+  nil)
+
+(defun rec-delay-branch-p (at insn)
+  "is INSN at AT a branch a block holds with its slot: a target that is a
+   32-bit address (HLE), no gap (vr4300-pc-target) to refuse"
+  (declare (type u64 at) (type u32 insn))
+  (and (/= (rec-branch-kind insn) 0)
+       (let ((v (rec-branch-target insn (wrap 32 (+ at 4)))))
+         (= v (wrap 64 (sext 32 v))))))
+
+(defun rec-count-one (insn)
+  (declare (type u32 insn))
+  (if (/= (rec-branch-kind insn) 0)
+      (progn (rec-branch-cond insn nil) (rec-need-temps 1) t)
+      (rec-native insn nil)))
+
+(defun rec-branch-link-out (insn npc)
+  "the branch's link, a static value, to its register's halves"
+  (declare (type u32 insn npc))
+  (let ((g (rec-branch-link-reg insn)))
+    (when (and (/= g 255) (/= g 0))
+      (let ((v (rec-branch-link insn npc)))
+        (rec-begin-insn)
+        (let ((r (rec-temp)))
+          (rec-x86 (rec-form mov.r32.imm32) 0 r 0 (wrap 32 v))
+          (rec-gpr-out g r)
+          (rec-x86 (rec-form mov.r32.imm32) 0 r 0 (wrap 32 (ash v -32)))
+          (rec-gpr-out (+ g 32) r)))))
+  nil)
+
+(defun rec-branch-next (r)
+  "host register R (a scratch one) = the pc after the slot: the condition
+   in nnpc selects the target or the address past the slot, branch-free"
+  (declare (type u8 r))
+  (let ((past (wrap 32 (+ *rec-br-pc* 8))))
+    (rec-x86-ctx (rec-form mov.r32.r/m32) r (rec-nnpc-off))
+    (rec-x86 (rec-form neg.r/m32) 0 r 0 0)
+    (rec-x86 (rec-form and.r/m32.imm32) 0 r 0 (wrap 32 (- *rec-br-target* past)))
+    (rec-x86 (rec-form add.r/m32.imm32) 0 r 0 past))
+  nil)
+
+(defun rec-emit-branch (at i insn)
+  "the block's branch at AT, its I-th instruction"
+  (declare (type u64 at) (type u32 i insn))
+  (let ((kind (rec-branch-kind insn)) (npc (wrap 32 (+ at 4))))
+    (setq *rec-branches* (+ *rec-branches* 1))
+    (setq *rec-br* 1 *rec-br-pc* (wrap 32 at) *rec-br-target* (wrap 32 (rec-branch-target insn npc)))
+    (if (= (logand kind 3) 2)
+        (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) (rec-nnpc-off) 1)
+        (rec-branch-cond insn t))
+    (rec-branch-link-out insn npc)
+    (when (/= (logand kind 4) 0)
+      ;; likely, not taken: the slot is skipped; the block ends past it
+      (rec-flush-dirty)
+      (rec-x86-ctx-imm (rec-form cmp.r/m32.imm8) (rec-nnpc-off) 0)
+      (rec-x86 (rec-form jne.rel8) 0 0 0 0)
+      (let ((patch (- *rec-pos* 1)) (past (wrap 32 (+ at 8))))
+        (rec-store-pc (rec-pc-off) past)
+        (rec-npc-sync past)
+        (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (+ i 1))
+        (rec-emit-jmp *rec-exit*)
+        (setf (aref *rec-code* patch) (- *rec-pos* (+ patch 1)))))
+    t))
+
 (defun rec-emit-one (at i insn)
   "INSN at AT, the block's I-th: native, or through the interpreter -> true when native"
   (declare (type u64 at) (type u32 i insn))
-  (if (rec-native insn t)
-      t
-      (progn (rec-emit-fallback at i insn) nil)))
+  (cond
+    ((= *rec-br* 1)
+     ;; the delay slot
+     (setq *rec-br* 2)
+     (if (rec-native insn t)
+         (progn (setq *rec-br-slot* 1 *rec-slots-native* (+ *rec-slots-native* 1)) t)
+         (progn
+           ;; the state after the branch's step: npc the next pc, jmp the condition, bd 1
+           (rec-x86-ctx (rec-form mov.r32.r/m32) 1 (rec-nnpc-off))
+           (rec-x86-ctx (rec-form mov.r/m8.r8) 1 (slot-offset isa.mips::mips isa.mips::jmp))
+           (rec-branch-next 0)
+           (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-npc-off))
+           (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (slot-offset isa.mips::mips isa.mips::bd) 1)
+           (setq *rec-no-sync* 1)
+           (rec-emit-fallback at i insn)
+           nil)))
+    ((/= (rec-branch-kind insn) 0) (rec-emit-branch at i insn))
+    ((rec-native insn t) t)
+    (t (rec-emit-fallback at i insn) nil)))
+
+(defun rec-block-end-pc (at)
+  "after a native delay slot: pc, npc and nnpc from the branch's condition"
+  (declare (type u64 at) (ignore at))
+  (when (= *rec-br-slot* 1)
+    (rec-flush-dirty)
+    (rec-branch-next 0)
+    (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-pc-off))
+    (rec-x86 (rec-form add.r/m32.imm8) 0 0 0 4)
+    (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-npc-off))
+    (rec-x86 (rec-form add.r/m32.imm8) 0 0 0 4)
+    (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-nnpc-off))
+    t))
 
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (mips-pc cpu) (pc, npc and nnpc made exact by the block); true
-;; when the block must be left (an exception, or the instruction went
-;; elsewhere than the next one). INSN, the word, is decoded again by the step.
+;; when the block must be left (an exception, the instruction went
+;; elsewhere than the next one, it wrote translated code, or an interrupt
+;; is to be taken: the run loop takes it before the next step). INSN, the
+;; word, is decoded again by the step.
+(declaim (type u8 *rec-unrun* *rec-step-next*) (type u64 *rec-io-exits*))
+(defparameter *rec-unrun* 0 "1: the block left before its last instruction (REC-STEP)")
+(defparameter *rec-step-next* 0 "1: the run loop steps the next instruction (one a block left unrun)")
+(defparameter *rec-io-exits* 0 "blocks left before a load or store not in RDRAM")
+
+(defun rec-io-p (insn cpu)
+  "does INSN, a load or store, access anything but RDRAM through KSEG0 or
+   KSEG1 (a device, the cartridge, a TLB-mapped address)? (1 from REC-VADDR:
+   no access)"
+  (declare (type u32 insn) (type isa.mips::mips cpu))
+  (let ((v (rec-vaddr insn cpu)))
+    (and (/= v 1)
+         (or (/= v (wrap 64 (sext 32 v))) (= (rec-phys (wrap 32 v)) #xFFFFFFFF)))))
+
 (define-entry rec-step "rec_step" (cpu insn)
-  (declare (type isa.mips::mips cpu) (type u32 insn) (ignore insn))
+  (declare (type isa.mips::mips cpu) (type u32 insn))
   (let ((pc (isa.mips::mips-pc cpu)))
-    (isa.mips::vr4300-step cpu)
-    (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4))))))
+    ;; a device access: the block leaves before it, so that the run loop
+    ;; brings time, the RSP and the events up to it first and steps it
+    (if (rec-io-p insn cpu)
+        (progn (setq *rec-unrun* 1 *rec-io-exits* (+ *rec-io-exits* 1))
+               t)
+        (progn
+          (isa.mips::vr4300-step cpu)
+          (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
+              ;; a store into translated code (the next instruction may be new), or
+              ;; one that raised an interrupt the CPU takes before the next
+              (/= sys.n64::*code-ndirty* 0) (/= sys.n64::*code-overflow* 0)
+              (isa.mips::vr4300-interrupt-p cpu))))))
 
 (defun rec-step-address (insn)
   (declare (type u32 insn) (ignore insn))
@@ -185,24 +413,31 @@
   (setq sys.n64::*code-ndirty* 0)
   nil)
 
-;; The self-loop: a jump to its own address (J to itself, or BEQ r0, r0 with
-;; offset -1: B .) whose delay slot is the canonical NOP (SLL r0, r0, 0, which
-;; writes r0: nothing) leaves the state as it found it but for the pc's two
-;; places and time: each pair of steps is the same. So the run loop runs an
-;; even number of its instructions at once, as many as fit before the next
-;; thing the CPU would see (N64-BUDGET): the same instructions, Count and
-;; events as stepping them, in one step of the loop. A recognition of two
-;; words, named here (CLAUDE.md: a pattern only where the description has
-;; no rule; [OPTN64] core/hle/unit.s finds the same loops); what the words
-;; do is the description's.
-(defun rec-self-loop-p (pc)
-  "is the code at PC (a block's: KSEG0 or KSEG1 in RDRAM) a self-loop (above)?"
+;; The self-loop: a branch or jump to its own address (B ., J to itself, or
+;; a conditional branch with offset -1: a poll of a register, BEQ v0, r0, .)
+;; whose delay slot is the canonical NOP (SLL r0, r0, 0, which writes r0:
+;; nothing). Once it is taken, nothing in the loop changes what it reads (its
+;; condition's registers; a link is the same value each time): each pair of
+;; steps is the same until an interrupt. So the run loop runs an even number
+;; of its instructions at once, as many as fit before the next thing the CPU
+;; would see (N64-BUDGET): the same instructions, Count and events as
+;; stepping them, in one step of the loop. A conditional one is stepped
+;; once first (the branch and its slot), and runs at once only when it was
+;; taken. A recognition of two words, named here (CLAUDE.md: a pattern only
+;; where the description has no rule; [OPTN64] core/hle/unit.s finds
+;; unconditional ones); what the words do is the description's, and the
+;; branch is one the blocks hold (REC-BRANCH-KIND, its static target).
+(defun rec-self-loop (pc)
+  "0: the code at PC (KSEG0 or KSEG1 in RDRAM) is no self-loop (above); 1:
+   an unconditional one; 2: a conditional one"
   (declare (type u64 pc))
   (let ((p (rec-phys pc)))
-    (and (/= p #xFFFFFFFF) (< (+ p 4) sys.n64::*rdram-size*)
-         (let ((w (isa.mips::mips-bus-read32 p)))
-           (and (or (= w #x1000FFFF) (= w (logior #x08000000 (logand (ash pc -2) #x3FFFFFF))))
-                (= (isa.mips::mips-bus-read32 (+ p 4)) 0))))))
+    (if (and (/= p #xFFFFFFFF) (< (+ p 4) sys.n64::*rdram-size*) (= (isa.mips::mips-bus-read32 (+ p 4)) 0))
+        (let* ((w (isa.mips::mips-bus-read32 p)) (kind (rec-branch-kind w)))
+          (if (and (/= kind 0) (= (rec-branch-target w (wrap 32 (+ pc 4))) (wrap 64 (sext 32 pc))))
+              (if (= (logand kind 3) 2) 1 2)
+              0))
+        0)))
 
 (defun rec-step-one (cpu)
   (declare (type isa.mips::mips cpu))
@@ -216,18 +451,42 @@
   (declare (type isa.mips::mips cpu) (type u32 cpi))
   (let ((pc (isa.mips::mips-pc cpu)))
     (progn
-      (cond ((or (= *rec-enabled* 0) (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)) (rec-step-one cpu))
-            ((rec-self-loop-p pc)
-             (let ((n (logand (sys.n64::n64-budget cpu cpi) #xFFFFFFFE)))
-               (if (= n 0) (rec-step-one cpu) (progn (setq *rec-idle* (+ *rec-idle* n)) n))))
+      (cond ((or (= *rec-enabled* 0) (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)
+                 (= *rec-step-next* 1))
+             (setq *rec-step-next* 0)
+             (rec-step-one cpu))
+            ((/= (rec-self-loop pc) 0)
+             (let ((b (sys.n64::n64-budget cpu cpi)))
+               (cond ((< b 4) (rec-step-one cpu))
+                     ((= (rec-self-loop pc) 1)
+                      (let ((n (logand b #xFFFFFFFE))) (setq *rec-idle* (+ *rec-idle* n)) n))
+                     (t
+                      ;; the branch: taken, then its slot, then the rest at once
+                      (rec-step-one cpu)
+                      (if (or (= (isa.mips::mips-jmp cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4))))
+                          1
+                          (progn
+                            (rec-step-one cpu)
+                            (if (/= (isa.mips::mips-pc cpu) pc)
+                                2
+                                (let ((n (logand (- b 2) #xFFFFFFFE)))
+                                  (setq *rec-idle* (+ *rec-idle* n))
+                                  (+ n 2)))))))))
             (t
              (rec-code-check)
              (let* ((slot (rec-lookup pc)) (len (aref *rec-len* slot)))
                (if (and (> len 0) (<= len (sys.n64::n64-budget cpu cpi)))
                    (let ((n (progn (setq *rec-entered* (+ *rec-entered* 1))
-                                   (rec-count-run slot (host-code-run (aref *rec-entry* slot) cpu)))))
+                                   (host-code-run (aref *rec-entry* slot) cpu))))
+                     (declare (type u32 n))
+                     (when (= *rec-unrun* 1)
+                       ;; it left before its last instruction, a device access
+                       (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
+                     (rec-count-run slot n)
                      (sys.n64::n64-exception cpu)
-                     n)
+                     (if (= n 0)
+                         (progn (setq *rec-step-next* 0) (rec-step-one cpu))
+                         n))
                    (rec-step-one cpu))))))))
 
 (defun rec-summary ()
@@ -236,6 +495,9 @@
   (host-write-string " (") (host-write-udec *rec-native*) (host-write-string " native, ")
   (host-write-udec *rec-fallback*) (host-write-string " interpreter calls), resets ") (host-write-udec *rec-resets*)
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
+  (host-write-string ", branches ") (host-write-udec *rec-branches*)
+  (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
+  (host-write-string ", device exits ") (host-write-udec *rec-io-exits*)
   (host-write-string "; ran ") (host-write-udec *rec-entered*) (host-write-string " blocks, ")
   (host-write-udec *rec-ran*) (host-write-string " instructions (") (host-write-udec *rec-ran-native*)
   (host-write-string " native), self-loops ") (host-write-udec *rec-idle*)

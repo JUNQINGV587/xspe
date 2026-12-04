@@ -172,6 +172,10 @@
   "1: the variant an emitter's count pass chose writes npc (a branch: its
    block ends there)")
 (defparameter *rec-npc-set* 0 "1: an instruction of the block set npc natively")
+(declaim (type u8 *rec-no-sync*))
+(defparameter *rec-no-sync* 0
+  "1: the next interpreter call's npc and nnpc are already the guest's (a
+   delay slot after its branch, which set them): no rec-npc-sync")
 (defparameter *rec-insn-pc* 0 "the guest address of the instruction being translated")
 
 (defun rec-state-out (off width r)
@@ -355,6 +359,16 @@
     (when (/= rwin +no-reg+) (rec-mov r rwin))
     r))
 
+(defun rec-cc-dest (want a b)
+  "the register SETcc then MOVZX write, after the compare of A and B: WANT
+   (on IA-32 only EAX ECX EDX EBX have a byte form), else A or B when it is
+   a temporary (the compare has read it), else a new temporary"
+  (declare (type u8 want a b))
+  (cond ((and (/= want +no-reg+) (/= want a) (/= want b) (rec-host-case :x86-64 (t) :i386 ((< want 4)))) want)
+        ((rec-temp-p a) a)
+        ((and (/= b +no-reg+) (rec-temp-p b)) b)
+        (t (rec-temp))))
+
 (defun rec-dest-cmov (want dest a b src)
   "the register CMOVcc writes: DEST copied in first (a move keeps the
    flags), so it may not be A, B (the producer's) or SRC; WANT preferred"
@@ -465,20 +479,23 @@
   (declare (type u32 target))
   (rec-x86 (rec-form jmp.rel32) 0 0 0 (wrap 32 (- target (+ *rec-pos* 5)))))
 
-(defun rec-emit-end (pc n)
+(defun rec-emit-end (pc n done)
   "the block's normal end: store what was written, pc = npc = PC, N run;
-   after a native branch (it set npc), pc = npc"
+   after a native branch (it set npc), pc = npc; DONE true: the guest's
+   glue wrote the pc (rec-block-end-pc)"
   (declare (type u64 pc) (type u32 n))
   (rec-flush-dirty)
-  (if (= *rec-npc-set* 1)
+  (cond
+    (done nil)
+    ((= *rec-npc-set* 1)
       (if (= (rec-pc-bits) 64)
           (progn (rec-x86-ctx (rec-form mov.r64.r/m64) 0 (rec-npc-off))
                  (rec-x86-ctx (rec-form mov.r/m64.r64) 0 (rec-pc-off)))
           (progn (rec-x86-ctx (rec-form mov.r32.r/m32) 0 (rec-npc-off))
-                 (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-pc-off))))
-      (progn (rec-store-pc (rec-pc-off) pc)
-             (rec-store-pc (rec-npc-off) pc)
-             (rec-npc-sync pc)))
+                 (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-pc-off)))))
+    (t (rec-store-pc (rec-pc-off) pc)
+       (rec-store-pc (rec-npc-off) pc)
+       (rec-npc-sync pc)))
   (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n)
   (rec-emit-epilogue))
 
@@ -490,7 +507,9 @@
   (declare (type u64 pc) (type u32 i insn))
   (rec-flush-dirty)
   (rec-store-pc (rec-pc-off) pc)
-  (rec-npc-sync pc)
+  (if (= *rec-no-sync* 1)
+      (setq *rec-no-sync* 0)
+      (rec-npc-sync pc))
   (rec-host-case
     ;; SysV: membase and context are caller-saved; two pushes keep rsp aligned
     :x86-64 ((rec-x86 (rec-form push.r64) 0 (rec-reg :membase) 0 0)
