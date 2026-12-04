@@ -46,11 +46,11 @@ set(XSPE_CC_ARG "-DCC=${xspe_cc_escaped}")
 
 # ctil (Clisp TranspILer): the build-time transpiler (Common Lisp machine description -> C99)
 add_subdirectory(tools/ctil)
-# Horizon's tables from a ScarletNX tree (XSPE_SCARLETNX_DIR), before the binary that loads them;
+# Horizon's tables, made from ScarletNX and committed (remade only with XSPE_REGEN), before the binary that loads them;
 include(cmake/horizon.cmake)
 # the 3DS's IPC interfaces' generator (after horizon.cmake, which may have added swipcgen)
 include(cmake/ctr.cmake)
-# the Vita's NID table from the same tree (XSPE_SCARLETNX_DIR)
+# the Vita's NID table, the same way
 include(cmake/vita.cmake)
 include(cmake/kit.cmake)
 # the MS-DOS loader XSPE.COM (XSPE_PLATFORM=dos programs run under it)
