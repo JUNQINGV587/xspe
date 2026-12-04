@@ -524,7 +524,7 @@ they belong to.
 - No document of the SGX's USSE from Imagination is used: none is public.
   What no source gives is marked *(unverified)* in the files.
 
-### AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9)
+### AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9, the DS's ARM7TDMI and ARM946E-S, the 3DS's ARM11 MPCore)
 
 - **[INSTRS32]** sail-arm's AArch32 instructions,
   `arm-v9.4-a/src/instrs32.sail` at [SAILARM]'s commit
@@ -564,6 +564,28 @@ they belong to.
   https://developer.arm.com/documentation/ddi0488/h/. The a57 model: the
   optional features it has (CRC32, the Cryptographic Extension), no trapped
   FP exceptions.
+- **[ARMARM5]** ARM Limited. *ARM Architecture Reference Manual*, ARM DDI
+  0100I, July 2005 (the ARMv5 and ARMv6 edition) *(unverified: the
+  edition from memory)*. ARMv4T and ARMv5TE as the arm7tdmi and arm946e
+  models are (src/isa/a32/model): the instruction set version of each
+  instruction (A4.1, A7.1), Thumb's BL and BLX (immediate) as two 16-bit
+  instructions (A7.1.17), the processor modes and banked registers (A2.2,
+  A2.3), the exceptions and their vectors (A2.6), the rotated unaligned
+  LDR (A2.8, A4.1.23), the load of the pc without interworking on ARMv4T,
+  SWP and SWPB.
+- **[ARM7TDMITRM]** ARM Limited. *ARM7TDMI Technical Reference Manual*,
+  revision r4p1, ARM DDI 0210C, 2004 *(unverified: the edition from
+  memory)*. The arm7tdmi model: ARMv4T, no coprocessor.
+- **[ARM946TRM]** ARM Limited. *ARM946E-S Technical Reference Manual*,
+  revision r1p1, ARM DDI 0201D *(unverified: the edition from memory)*.
+  The arm946e model and its CP15: the control register (c1), the
+  protection unit's eight regions (c6), the cache and TCM region registers
+  (c9), wait for interrupt (c7, c0, 4).
+- **[ARM11MPTRM]** ARM Limited. *ARM11 MPCore Processor Technical Reference
+  Manual*, revision r2p0, ARM DDI 0360F, 2008 *(unverified: the edition from
+  memory)*. The arm11 model: ARMv6K, the VFP11's VFPv2 with 16 D
+  registers, its CP15 (control, the thread ID registers, the c7 barrier and
+  cache operations).
 
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 

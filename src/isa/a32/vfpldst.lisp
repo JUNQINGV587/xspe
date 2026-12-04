@@ -94,11 +94,22 @@
              (let ((v (dreg mm))) (set-r rt (logand v #xFFFFFFFF)) (set-r rt2 (ash v -32)))
              (set-dreg mm (logior (r rt) (ash (r rt2) 32)))))))
 
+;; a VMOV between a core register and a scalar that a model without
+;; Advanced SIMD does not have: a byte or a halfword (only the word is
+;; VFPv2's, [ARMARM7] A8.8.341), or a D16-D31 one without :d32
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vfp-only-word (sel x)
+    "the cond clauses that make such a VMOV UNDEFINED on this model (none on a9 and a57)"
+    (let ((tests (append (unless (a32-has :neon) `((/= (logand ,sel 11) 0)))
+                         (unless (a32-has :d32) `((= ,x 1))))))
+      (and tests `(((or ,@tests) (raise :illegal)))))))
+
 ;; VMOV from a core register to a scalar ([instrs32] VMOV_rs_Op_A):
 ;; opc1:opc2 1xxx a byte, 0xx1 a halfword, 0x00 a word; 0x10 UNDEFINED
 (defmacro vmov-rs-op ()
   `(let ((dd (d-index vd d)) (sel (logior (ash opc1 2) opc2)))
      (cond ((= (logand sel 11) 2) (raise :illegal))
+           ,@(vfp-only-word 'sel 'd)
            ((= rt 15) (raise :unpredictable))
            ((= (bit-at sel 3) 1)
             (set-dreg dd (set-lane-le 8 (dreg dd) (logand sel 7) (logand (r rt) #xFF))))
@@ -111,6 +122,7 @@
 (defmacro vmov-sr-op ()
   `(let ((nn (d-index vn n)) (sel (logior (ash opc1 2) opc2)))
      (cond ((or (= (logand sel 11) 2) (and (= u 1) (= (logand sel 11) 0))) (raise :illegal))
+           ,@(vfp-only-word 'sel 'n)
            ((= rt 15) (raise :unpredictable))
            ((= (bit-at sel 3) 1)
             (let ((x (lane-le 8 (dreg nn) (logand sel 7)))) (set-r rt (if (= u 1) x (wrap 32 (sext 8 x))))))

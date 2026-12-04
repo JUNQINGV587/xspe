@@ -16,12 +16,14 @@
 ;;;;   :crypto         AESE, AESD, AESMC, AESIMC, SHA1*, SHA256*, VMULL.P64
 ;;;;   :generic-timer  CNTFRQ, CNTVCT, CNTPCT read at EL0 (MRC, MRRC p15)
 ;;;;
-;;;; and its counter's frequency: 19.2 MHz, the Switch's system counter (as
+;;;; and every architecture feature of arch.lisp (:armv5t ... :d32), and its
+;;;; counter's frequency: 19.2 MHz, the Switch's system counter (as
 ;;;; src/isa/a64/sys.lisp).
 
 (in-package :isa.a32)
 
 (defmodel a57 :family a32 :isa (a32 t32 t16)
   :doc "Cortex-A57 AArch32 at EL0: ARMv8.0-A, VFPv4-D32, Advanced SIMD, CRC32, crypto"
-  :features (:armv8 :vfpv4 :idiv :crc32 :crypto :generic-timer)
+  :features (:armv5t :armv5te :armv6 :armv6k :thumb2 :armv7 :vfp :vfpv3 :fp16 :neon :d32
+             :armv8 :vfpv4 :idiv :crc32 :crypto :generic-timer)
   :cntfrq 19200000)

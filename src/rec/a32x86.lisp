@@ -168,7 +168,7 @@
   (if (= *rec-thumb* 0)
       (mem-read 32 addr :le)
       (let ((hw (mem-read 16 addr :le)))
-        (if (>= (ash hw -11) #b11101)
+        (if (isa.a32::thumb32-first-p hw)
             (logior (ash hw 16) (mem-read 16 (wrap 32 (+ addr 2)) :le))
             hw))))
 

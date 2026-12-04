@@ -40,6 +40,35 @@
                       ((it-not-last) (raise :unpredictable))
                       (t (bl-op (sext 25 (logior (ash s 24) (ash (i1) 23) (ash (i2) 22) (ash imm10h 12) (ash imm10l 2))) nil))))
 
+;;; ---- BL and BLX (immediate) as two halves (before ARMv6T2) ----------------------------------
+;; [ARMARM5] A7.1.17: a model without :thumb2 has no 32-bit Thumb
+;; instruction; BL and BLX (immediate) are two 16-bit instructions, H (bits
+;; 12-11) telling which. The first (H 10) puts the high part of the offset
+;; in LR, PC + SignExtend(offset << 12); the second (H 11, BL; H 01, BLX)
+;; branches to LR + (offset << 1) (BLX: word-aligned, to A32) and leaves
+;; the next instruction's address, bit 0 set, in LR. Each half is an
+;; instruction of its own (an exception between them is taken, and a
+;; second half alone runs on whatever LR holds), so the model does not
+;; join them; a pair is what the assembler gives.
+;; The halves are not in the Sail (ARMv8's T32 BL replaced them).
+(defa32enc bl-hi-t1 "11110 offset:11" :set t16 :sail nil)
+(defa32enc bl-lo-t1 "11111 offset:11" :set t16 :sail nil)
+(defa32enc blx-lo-t1 "11101 offset:11" :set t16 :sail nil)
+(deft16 bl-hi-t1 (:feature :bl-halves)
+  (set-r 14 (wrap 32 (+ (pc-value) (sext 23 (ash offset 12))))))
+(deft16 bl-lo-t1 (:feature :bl-halves)
+  (let ((target (wrap 32 (+ (r 14) (ash offset 1)))))
+    (set-r 14 (return-address))
+    (branch-to (logand target #xFFFFFFFE))))
+;; BLX's second half, ARMv5T: offset bit 0 set is UNDEFINED
+(deft16 blx-lo-t1 (:feature :bl-halves :armv5t)
+  (if (= (bit-at offset 0) 1)
+      (raise :illegal)
+      (let ((target (wrap 32 (+ (r 14) (ash offset 1)))))
+        (set-r 14 (return-address))
+        (set-reg-field cpsr thumb 0)
+        (branch-to (logand target #xFFFFFFFC)))))
+
 ;;; ---- BX, BLX (register) --------------------------------------------------------------------
 (deft16 bx-t1 (if (it-not-last) (raise :unpredictable) (bx-op rm)))
 (deft16 blx-r-t1 (if (or (= rm 15) (it-not-last)) (raise :unpredictable) (blx-op rm)))

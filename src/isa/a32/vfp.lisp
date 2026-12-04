@@ -34,6 +34,13 @@
                 '((fmt . :f64) (esize . 64) (vr . dreg) (set-vr . set-dreg)))
             body)))
 
+;; (d16-check (x ...) body...): BODY, or on a model with 16 D registers (no
+;; :d32, VFPv2-D16: the ARM11's VFP11) UNDEFINED where an operand's top bit
+;; X is 1, D16-D31 ([ARMARM7] A2.6.1, "VFPv3-D16")
+(defmacro d16-check ((&rest xs) &body body)
+  `(feature-case (:d32 ,@body)
+                 (t (if (or ,@(mapcar (lambda (x) `(= ,x 1)) xs)) (raise :illegal) (progn ,@body)))))
+
 ;; (vfp-sized ((name v x) ...) [:len t] body...): BODY with each NAME the
 ;; register number its fields V and X give for the size field's precision;
 ;; size 00 and 01 UNDEFINED; :len, a nonzero Len or Stride UNDEFINED too
@@ -44,8 +51,9 @@
          (if (= size 2)
              (let ,(mapcar (lambda (r) `(,(first r) (s-index ,(second r) ,(third r)))) regs)
                ,@(vfp-precision 32 body))
-             (let ,(mapcar (lambda (r) `(,(first r) (d-index ,(second r) ,(third r)))) regs)
-               ,@(vfp-precision 64 body))))))
+             (d16-check ,(mapcar #'third regs)
+               (let ,(mapcar (lambda (r) `(,(first r) (d-index ,(second r) ,(third r)))) regs)
+                 ,@(vfp-precision 64 body)))))))
 
 ;; (defvfp (a32-name t32-name) [(:feature ...)] body...): both encodings
 (defmacro defvfp ((an tn) &body body)

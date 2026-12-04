@@ -91,11 +91,50 @@ so the next fetch raises `:alignment`.
 `XSPE_A32_MODEL` chooses the CPU model at configure time, as
 `XSPE_PPC_MODEL` does (src/isa/a32/files.cmake loads `model/<name>.lisp`,
 a `defmodel` of the ISAs `a32`, `t32` and `t16` together): `a57`, the
-Switch's Cortex-A57 (ARMv8.0-A's AArch32, the default), or `a9`, the PS
-Vita's Cortex-A9 MPCore (ARMv7-A). An encoding the model lacks is not
+Switch's Cortex-A57 (ARMv8.0-A's AArch32, the default), `a9`, the PS
+Vita's Cortex-A9 MPCore (ARMv7-A), `arm7tdmi`, the DS's ARM7 (ARMv4T),
+`arm946e`, the DS's ARM9 (ARMv5TE), or `arm11`, the 3DS's ARM11 MPCore
+(ARMv6K with VFPv2). An encoding the model lacks is not
 defined (`(:feature ...)` on its `defa32`), so it decodes as no
 instruction and raises `:illegal`; a body that differs reads the model
 with `feature-case`. Nothing is decided at run time.
+
+The architecture version each encoding needs is a table
+(src/isa/a32/arch.lisp, from [ARMARM7]'s "Encoding" lines and
+[ARMARM5]): `defa32`, `deft32` and `deft16` add its features to the
+encoding's. An encoding the table does not name is ARMv4T's. The a9 and
+a57 models have every one of these features, so their builds define the
+same instructions as before (their lowered C is the same).
+
+| Feature | a57, a9 | arm11 | arm946e | arm7tdmi | What |
+|---|---|---|---|---|---|
+| `:armv5t` | yes | yes | yes | no | CLZ, BKPT, BLX (immediate, register) |
+| `:armv5te` | yes | yes | yes | no | QADD, QSUB, QDADD, QDSUB, the halfword multiplies, LDRD, STRD, PLD, MCRR, MRRC |
+| `:armv6` | yes | yes | no | no | the media instructions, REV*, the extends, SSAT, USAT, UMAAL, LDREX, STREX |
+| `:armv6k` | yes | yes | no | no | LDREX and STREX of B, H, D; CLREX; A32's YIELD, WFE, WFI, SEV (SEVL a NOP hint) |
+| `:thumb2` | yes | no | no | no | every T32 encoding; A32's MOVW, MOVT, BFC, BFI, SBFX, UBFX, RBIT, MLS, LDRHT, LDRSBT, LDRSHT, STRHT; T16's CBZ, CBNZ, IT, the hints |
+| `:armv7` | yes | no | no | no | DMB, DSB, ISB, PLI |
+| `:vfp` | yes | yes | no | no | VFPv2: the VFP's data processing, loads, stores, moves, VMRS, VMSR |
+| `:vfpv3` | yes | no | no | no | the VFP's VMOV (immediate), VCVT (fixed point) |
+| `:fp16` | yes | no | no | no | VCVTB, VCVTT, VCVT.F16.F32 |
+| `:neon` | yes | no | no | no | Advanced SIMD; without it a VMOV of a byte or halfword scalar is UNDEFINED |
+| `:d32` | yes | no | - | - | D16-D31; without it an operand there is UNDEFINED |
+| `:bl-halves` | no | yes | yes | yes | Thumb's BL and BLX (immediate) as two 16-bit instructions (below) |
+
+Before ARMv6T2 every Thumb instruction is a halfword. Thumb's BL and BLX
+(immediate) are two: the first (bits 15-11 11110) puts PC +
+SignExtend(offset << 12) in LR, the second (11111, BL; 11101, BLX, ARMv5T)
+branches to LR + (offset << 1) and writes the return address ([ARMARM5]
+A7.1.17). The models without `:thumb2` describe them so, as two T16
+instructions (`bl-hi-t1`, `bl-lo-t1`, `blx-lo-t1`, which are not in the
+Sail), and not as one 32-bit pair: each half is an instruction of its own
+on that hardware (an interrupt can come between them, and a second half
+alone branches from whatever LR holds), which a pair does not describe. A
+program that has the usual pair runs the same. The step and the
+recompiler's fetch read 32-bit Thumb instructions only with `:thumb2`
+(`thumb32-first-p`, exec.lisp).
+
+The ARMv7 and ARMv8 differences of a9 and a57:
 
 | Feature | a57 | a9 | What |
 |---|---|---|---|

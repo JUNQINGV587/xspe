@@ -21,6 +21,9 @@
 ;;;; * DEFT32, DEFT16: the body runs where the IT block's condition holds
 ;;;;   (AL outside one). (:own-cond t) leaves the test to the body (B<c>'s T1
 ;;;;   and T3 encodings, which carry their own).
+;;;;
+;;;; Each also gets the model features its architecture version needs
+;;;; (arch.lisp, A32-ARCH-FEATURES): the model defines it only with them.
 
 (in-package :isa.a32)
 
@@ -44,6 +47,8 @@
       (unless (eq set isa) (error "~S is a ~S encoding, not ~S" name set isa))
       (multiple-value-bind (body own-cond) (split-own-cond options-and-body)
         (let* ((options (loop while (and (consp (car body)) (keywordp (caar body))) collect (pop body)))
+               (arch (a32-arch-features name set))
+               (options (if arch (cons (cons :feature arch) options) options))
                (has-cond (search "cond:4" encoding))
                (guarded (cond ((eq isa 'a32)
                                (if has-cond

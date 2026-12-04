@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# AArch32: A32, T32 and T16 at EL0
+# AArch32: A32, T32 and T16
 
 A 32-bit program of a Switch's Cortex-A57 runs AArch32 at EL0, and a PS
-Vita's program the ARMv7-A of its Cortex-A9 at PL0: two CPU models of one
-description (`XSPE_A32_MODEL`, `a57` or `a9`). The
+Vita's program the ARMv7-A of its Cortex-A9 at PL0. The Nintendo DS's
+ARM7TDMI (ARMv4T) and ARM946E-S (ARMv5TE) and the 3DS's ARM11 MPCore
+(ARMv6K) are models of the same description: five CPU models
+(`XSPE_A32_MODEL`: `a57`, `a9`, `arm7tdmi`, `arm946e`, `arm11`). The
 description is made as [docs/a32-from-sail.md](../../../docs/a32-from-sail.md)
 says: the encodings come from the decode clauses of sail-arm's
 `instrs32.sail` (Armv9.4-A, BSD-3-Clause-Clear), and the semantics are
@@ -13,7 +15,9 @@ functions; each encoding adds its decode.
 
 | File | Contents |
 |---|---|
-| `model/a57.lisp`, `model/a9.lisp` | the CPU models, one per build: `defmodel` of the ISAs `a32`, `t32`, `t16` with their features (`:armv8`, `:vfpv4`, `:idiv`, `:crc32`, `:crypto`, `:generic-timer`: the a57 has them, the a9 none); docs/a32-from-sail.md, "The models" |
+| `model/a57.lisp`, `model/a9.lisp` | the CPU models, one per build: `defmodel` of the ISAs `a32`, `t32`, `t16` with their features (`:armv8`, `:vfpv4`, `:idiv`, `:crc32`, `:crypto`, `:generic-timer`: the a57 has them, the a9 none; both have every feature of arch.lisp); docs/a32-from-sail.md, "The models" |
+| `model/arm7tdmi.lisp`, `model/arm946e.lisp`, `model/arm11.lisp` | the DS's ARM7 (ARMv4T), the DS's ARM9 (ARMv5TE) and the 3DS's ARM11 MPCore (ARMv6K, VFPv2-D16): fewer of arch.lisp's features, and `:bl-halves` |
+| `arch.lisp` | the architecture version each encoding needs (`:armv5t`, `:armv5te`, `:armv6`, `:armv6k`, `:thumb2`, `:armv7`, `:vfp`, `:vfpv3`, `:fp16`, `:neon`), which `defa32`, `deft32`, `deft16` add to the encoding's features |
 | `state.lisp` | `defisa a32`, `t32`, `t16` on one state `arm`; `defregs` (`gpr`, R0-R15, 15 the pc place; `cpsr` with N Z C V Q, GE, IT, E, T as `thumb`, M; `d`, D0-D31; `fpscr` with its fields; `tpidrurw`, `tpidruro`), `defexceptions`, `defcontrol` (variable length), `defmem` (little-endian); `r` (R15 the pc + 8 or + 4), the pc writes (`branch-write-pc`, `bx-write-pc`, `alu-write-pc`, `load-write-pc`), ITSTATE, `condition-holds`, the flags of a sum and of a logical result; `dreg`, `sreg` (S0-S31 as halves of D0-D15); the exclusive monitor's slots and `arm-clear-exclusive` |
 | `defa.lisp` | `defa32enc` (a generated encoding), `defa32`, `deft32`, `deft16`: an encoding's body under its condition (A32's cond, Thumb's IT block) |
 | `gen/enc.lisp` | 1020 encodings (477 A32, 462 T32, 81 T16), one for each root of `tools/sailscaf/a32.roots`, from `tools/sailscaf --arm32` |

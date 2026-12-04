@@ -51,6 +51,14 @@
   (declare (type (unsigned-byte 8) it))
   (if (= (logand it 7) 0) 0 (logior (logand it #xE0) (logand (ash it 1) 31))))
 
+;; does a Thumb halfword HW start a 32-bit instruction? Bits 15-11 11101,
+;; 11110 or 11111 (Arm ARM F3.1), on a model with Thumb-2; before ARMv6T2
+;; every Thumb instruction is a halfword, BL's and BLX's halves too
+;; (arch.lisp, :bl-halves). A constant of the model: the step and the
+;; recompiler's fetch share it.
+(defmacro thumb32-first-p (hw)
+  (if (model-has-all (isa-model 'a32) '(:thumb2)) `(>= (ash ,hw -11) #b11101) nil))
+
 (defun arm-step (cpu)
   (declare (type arm cpu))
   (with-isa (a32)
@@ -63,7 +71,7 @@
                 (if (= (ash insn -28) 15) (a32-uncond-execute cpu insn) (a32-execute cpu insn))
                 (when (= (arm-exc cpu) 0) (step-end))))
           (let* ((hw (mem 16 pc)) (it (itstate)) (in-block (/= (logand it 15) 0)))
-            (if (>= (ash hw -11) #b11101)
+            (if (thumb32-first-p hw)
                 (let ((insn (logior (ash hw 16) (mem 16 (wrap 32 (+ pc 2))))))
                   (step-begin 4)
                   (t32-execute cpu insn))
