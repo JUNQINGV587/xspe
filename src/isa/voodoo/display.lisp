@@ -32,6 +32,8 @@
 ;;;; guest GPU):
 ;;;;
 ;;;;   (vd-display-open)          -> 1 the card, 0 the reference; the set-up above
+;;;;   (vd-lfb-in offset)          -> a 32-bit LFB read: two pixels of lfbMode's read buffer
+;;;;   (vd-lfb-in16 x y)           -> one pixel of it, 16 bits
 ;;;;   (vd-display-begin w h)     -> the scale (1, or 2 when W x H fits twice): LFB writes to
 ;;;;                                 the back buffer in RGB 565
 ;;;;   (vd-display-put2 x y c0 c1) two 565 pixels at (X, Y) and (X + 1, Y) of the picture, X
@@ -86,6 +88,24 @@
         ((= offset (vd-reg-at "status"))
          (logior #x3F (ash 1 6) (ash (vd-front *vd-ref*) 10) (ash #xFFFF 12)))
         (t (aref (vd-reg *vd-ref*) (ldb (byte 8 2) offset)))))
+
+(defun vd-lfb-in (offset)
+  "a 32-bit LFB read at OFFSET of BAR0 (from +vd-lfb-base+): pixels (X, Y) in the low half and
+   (X + 1, Y) in the high half of lfbMode's read buffer, 16 bits each ([SST1] 5.20: X in address
+   bits 10:1, Y in bits 20:11); from the card, or else the reference's (vd-lfb-read16). Wait for
+   the card to be idle first (vd-idle) to read what was drawn."
+  (declare (type u32 offset))
+  (if (= *vd-card* 1)
+      (host-vd-read32 offset)
+      (let ((x (ldb (byte 10 1) offset)) (y (ldb (byte 10 11) offset)))
+        (logior (vd-lfb-read16 *vd-ref* x y) (ash (vd-lfb-read16 *vd-ref* (+ x 1) y) 16)))))
+
+(defun vd-lfb-in16 (x y)
+  "pixel (X, Y) of lfbMode's read buffer, 16 bits, through vd-lfb-in"
+  (declare (type u32 x y))
+  (let ((w (vd-lfb-in (+ +vd-lfb-base+ (ash (ldb (byte 10 0) y) 11) (ash (logand x #x3FE) 1)))))
+    (declare (type u32 w))
+    (if (logbitp 0 x) (ldb (byte 16 16) w) (ldb (byte 16 0) w))))
 
 (defun vd-fifo-wait (n)
   "until the PCI FIFO has N free entries (N below 64: [V2SPEC] 5.1, bits 5:0)"

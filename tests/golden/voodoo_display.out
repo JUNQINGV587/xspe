@@ -50,6 +50,10 @@ ok   screen 5,3: F800
 ok   screen 6,3: 1F
 ok   screen 7,3: 1F
 ok   past the picture: 0
+ok   lfb read front 2,0: 7E007E0
+ok   lfb read front 5,3 (16): F800
+ok   lfb read front 7,3 (16): 1F
+ok   lfb read back 0,0: 0
 ok   swaps: 1
 ok   fbiInit0 VGA pass-through off: 0
 0 failed

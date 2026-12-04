@@ -25,4 +25,4 @@
    #:host-vd-write32 #:host-vd-read32 #:vd-card-open
    ;; the card as a display (display.lisp)
    #:vd-display-open #:vd-display-begin #:vd-display-put2 #:vd-display-swap #:vd-display-close
-   #:vd-rgb565 #:vd-out #:vd-in #:vd-fifo-wait #:vd-idle #:*vd-card* #:*vd-ref*))
+   #:vd-rgb565 #:vd-out #:vd-in #:vd-lfb-in #:vd-lfb-in16 #:vd-fifo-wait #:vd-idle #:*vd-card* #:*vd-ref*))
