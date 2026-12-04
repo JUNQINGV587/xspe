@@ -227,6 +227,8 @@ src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) an
 src/isa/rdna      AMD RDNA (gfx10), the PS5 GPU's shaders: a wave's state and the encoding families (a stub)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
                   state the RSX is matched against (gen/ from vk.xml)
+src/isa/mtl       Metal 4 as an ISA: SDK enums, structs, descriptors, protocol
+                  selectors, family models, and build-time limits (gen/ from Metal SDK and [MTLFST])
 src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue,
                   main.lisp (the binary's entry, docs/run.md)
 src/sched         the thread machinery the OS HLE areas (LV2, Horizon's kernel) share: the thread table, the clock, waits,
@@ -265,9 +267,10 @@ src/run           around a machine in the emulator binary: the command line, set
                   pacing to real time; the machine's entry is src/sys/<machine>/main.lisp
 tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/xcc          the C compiler to the C bitcode (C99), built with -DXSPE_BUILD_XCC=ON
-tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, rvgen, costgen)
+tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, mtlgen, rvgen, costgen)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, tests/sys/ps1, ...)
-cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice),
+cmake             cpmutil, the dependency glue, the build's Vulkan and Metal limits
+                  (vklimits, vkdevice, mtllimits, mtldevice),
                   the build's switches (switch.cmake), kit.cmake (the emulator binary)
 docs              this documentation
 ```

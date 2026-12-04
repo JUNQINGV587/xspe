@@ -1,0 +1,28 @@
+source :spec family apple7
+max-vertex-attributes 31
+max-buffer-argument-entries 31
+max-texture-argument-entries 128
+max-sampler-argument-entries 16
+max-set-bytes-length 4096
+max-threads-per-threadgroup 1024
+max-threadgroup-memory-length 32768
+max-explicit-imageblock-length 32768
+max-implicit-imageblock-length 131072
+max-argument-buffer-samplers 996
+max-texture-dimension2d 16384
+max-texture-dimension3d 2048
+max-residency-sets-per-queue 32
+max-residency-sets-per-buffer 32
+max-color-attachments 8
+max-sample-count 4
+max-tile-size-4x (32 16)
+max-tile-size-8x (0 0)
+metal4 T
+unified-memory T
+programmable-blending T
+depth24-stencil8 NIL
+bc-pixel-formats NIL
+int64-atomics NIL
+fp32-denormals NIL
+render-pass-after-fragment-barrier NIL
+fmt Depth24_S8 msaa=NIL; Depth32F_S8 msaa=T filter=NIL; ASTC_4x4 filter=T; BC1 filter=NIL

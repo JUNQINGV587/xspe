@@ -134,6 +134,25 @@ they belong to.
   Std 754-2008. doi:10.1109/IEEESTD.2008.4610935. minNum and maxNum (5.3.1),
   the primitives `fminnum`/`fmaxnum` (src/core/float.lisp).
 
+### Host: Metal (src/isa/mtl)
+
+- **[MTLSDK]** Apple Inc. *Metal.framework SDK Headers*, macOS SDK `27.2`
+  (build `26B118`), `System/Library/Frameworks/Metal.framework/Headers/`:
+  enums, bitmasks, value structs, descriptor classes, and protocol selectors
+  extracted by `tools/mtlgen/mtlgen.c` into
+  `src/isa/mtl/gen/{enums,types,structs,cmds}.lisp`, and probed at configure
+  time by `cmake/mtldevice.m` (`cmake/mtllimits.cmake`).
+- **[MTLFST]** Apple Inc. *Metal Feature Set Tables*, 23 October 2026
+  (`Metal-Feature-Set-Tables.pdf` from
+  https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf, PDF
+  SHA-256
+  `9480a8c27a94e9b5b3d164fe6b96f1739fef8730da8c4b6003d1e7fa826e5fce`):
+  `Apple7` through `Apple11` Metal 4 limits, features, and pixel format
+  capabilities (`tools/mtlgen/limits.cmake`, `src/isa/mtl/gen/limits.lisp`,
+  `src/isa/mtl/gen/formats.lisp`, `src/isa/mtl/model/apple*.lisp`).
+  Footnote 1: `Apple7` is the Metal 4 baseline. Pages 11-15: no
+  `Depth24Unorm_Stencil8` on Apple GPUs.
+
 ### GPU: AMD GCN (src/isa/gcn)
 
 - **[AMDCI]** Advanced Micro Devices. *AMD Sea Islands Series Instruction

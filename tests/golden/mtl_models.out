@@ -1,0 +1,11 @@
+apple7: family=mtl role=gpu gfam=1007 msaa=4 tex2d=16384 samplers=996
+apple8: family=mtl role=gpu gfam=1008 msaa=4 tex2d=16384 samplers=996
+apple9: family=mtl role=gpu gfam=1009 msaa=4 tex2d=16384 samplers=500000
+apple10: family=mtl role=gpu gfam=1010 msaa=8 tex2d=32768 samplers=500000
+apple11: family=mtl role=gpu gfam=1011 msaa=8 tex2d=32768 samplers=500000
+with-model(mtl): (T T :HAS-DENORMALS)
+apple7: metal4=T bc=NIL denorm=NIL
+apple9: bc=T int64-atomics=T denorm=NIL
+apple10: msaa8x=T tex32k=T denorm=NIL
+apple11: denorm=T rgb=T
+[exit 0]

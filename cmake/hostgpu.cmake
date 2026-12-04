@@ -36,3 +36,13 @@ else()
     message(STATUS "Build GPU: Vulkan GPU ${XSPE_VK_GPU}, ${XSPE_VK_DEVICE_NAME}${xspe_hg_ids}, "
         "cost model ${XSPE_HOST_COST_GPU}${xspe_hg_why}")
 endif()
+
+set(XSPE_MTL_DEVICE_NAME "")
+set(XSPE_MTL_REGISTRY_ID "")
+set(XSPE_MTL_DEVICE_FAMILY "${XSPE_MTL_FAMILY}")
+if(XSPE_MTL_LIMITS STREQUAL "device" AND EXISTS ${XSPE_GEN_DIR}/mtlgpu.cmake)
+    include(${XSPE_GEN_DIR}/mtlgpu.cmake)
+    message(STATUS "Build Metal GPU: Metal GPU ${XSPE_MTL_GPU}, ${XSPE_MTL_DEVICE_NAME} (${XSPE_MTL_DEVICE_FAMILY})")
+else()
+    message(STATUS "Build Metal GPU: spec baseline (${XSPE_MTL_FAMILY})")
+endif()

@@ -1,0 +1,15 @@
+RGBA8Unorm 70 Depth32Float_Stencil8 260 ASTC_4x4_LDR 204
+StoragePrivate 20 ColorWriteMaskAll F ShaderRead|RenderTarget 5
+FamilyApple7 1007 FamilyMetal4 5002 4BlendEnabled 1
+MTLViewport: MTLViewport :STRUCT NIL
+MTLPixelFormat: MTLPixelFormat :ENUM 64
+MTLResourceOptions: MTLResourceOptions :BITMASK 64
+MTLDevice: MTLDevice :HANDLE :PROTOCOL
+NSUInteger: NSUInteger :BASETYPE "uint64_t"
+MTL4BufferRange: MTL4BufferRange :STRUCT NIL
+MTLViewport 48, znear at 32; MTL4BufferRange 16, length at 8; MTLTextureSwizzleChannels 4
+MTL4RenderPipelineDescriptor super MTL4PipelineDescriptor props 16
+MTL4RenderCommandEncoder setViewport: -> void (1 params)
+Depth24_S8 (("apple7")); Depth32F_S8 (("apple7" :MSAA :RESOLVE) ("apple9" :FILTER :MSAA :RESOLVE))
+17 structs 78 enums 14 bitmasks 29 handles 29 descriptors 457 commands 78 formats
+[exit 0]
