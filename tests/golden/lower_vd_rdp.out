@@ -1,0 +1,26 @@
+fill rgba16 2..9 x 1..2 hash 5175B3B1B2D589E5 19:1
+fill rgba32 1..3 hash 9E6CDC8859DF868B 18:1
+fill i8 1..6 hash 8697E67357DEEE44 18:1
+1-cycle rectangle rgba16 prim colour hash 4CEFDBC412EA8D45 10:1
+shaded triangle rgba32 hash 2F63F2A11C3CB8E5 14:1
+flat sloped triangle rgba16 hash 438E93DECEAC0215 4:1
+unshaded triangle (aether64, console) hash 75ED271B07452B47 14:1
+texture rgba16 hash FAD1AF7C25335C45 14:2
+texture rgba32 hash BCD5CFF4558363AF 14:2
+texture ia16 hash 1178427A25085453 14:2
+texture ia8 hash 55C40F08F128A973 14:2
+texture i8 hash B359C48DB2357035 14:2
+texture ia4 hash 5372764712799989 14:2
+texture i4 hash 70E0C761F3A648AD 14:2
+texture ci4 hash A7FD614F75BCF05E 14:2
+texture ci8 hash 1D806405D8EE64CB 14:2
+copy rgba16 hash C1F73807E0251488 13:1
+copy rgba16, alpha compare hash 531DA17352789DC3 13:1
+blender: half pixel, half memory hash F879ECD33B0AA725 14:1 18:1
+z: opaque, primitive depth hash 73FC1D3423AADCCD 2:1 14:3 41:1
+z: the Z image hash 8BFB617DDC95CCCD
+mirror and wrap hash 9E2106F69690104D 7:1
+2-cycle combined * env hash A27C3DBC53EC64A5 14:1
+dither: magic square hash 6B9A7AA4120A0FC3 10:1
+fill-mode triangle rgba32 hash 87A07244ED95EF06 14:1
+checks that differ 22; Voodoo writes 435, LFB pixels up 6266 down 400, texels 80

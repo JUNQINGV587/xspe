@@ -41,10 +41,19 @@ CPU setup always, the SST-1's only form), CLUT expansion, the CPU blend.
 
 The RDP's three drawing commands (triangles, texture rectangles, fill
 rectangles) go to the Voodoo2 through `vd-out`. The RDP still decodes
-every command (`triangle-setup`, `tex-rect-setup`, `rect-edges`). The
-pair plans in the evaluator, as the PS1 pair does. A lowered (MS-DOS)
-build does not have it yet. Its header gives the design. Each primitive
-is counted as mapped, approximated or refused, with a name and a reason.
+every command (`triangle-setup`, `tex-rect-setup`, `rect-edges`). In a
+build with the `voodoo` switch, an RDP whose `pair` slot is on sends its
+drawing here (`with-pair` in src/isa/rdp/cmd.lisp and exec.lisp). The
+pair is in the static subset: it lowers to C (`lower_vd_rdp` prints what
+the evaluator prints, `vd_rdp_low`). Its plans are searched when a
+primitive needs one and kept in small caches (64 combiner plans, 32
+blender plans, 64 textures). The combiner's exact match is a look-up in a
+sorted table of the hashes of the units' outputs on 42 samples (31104
+colour and 5184 alpha configurations). The table is made once per build
+(cmake/rdpvdkeys.lisp, about 100 s in the evaluator) and loaded before
+rdpvd.lisp. Its header gives the design. Each primitive is counted as
+mapped, approximated or refused, with a name and a reason
+(`*rv-reasons*`).
 
 Exact on the tests (`vd_rdp`): fill rectangles of one 16-bit colour, and
 fills of the Z image as fastfill. 1-cycle rectangles of a constant.

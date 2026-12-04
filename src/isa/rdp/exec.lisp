@@ -90,7 +90,7 @@
   "Fill Rectangle W drawn whole"
   (declare (type rdp rdp) (type u64 w))
   (px-init rdp 0 (rdp-seq rdp))
-  (draw-fill-rect rdp w -1 0))
+  (with-pair rdp (pair-fill-rect rdp w) (draw-fill-rect rdp w -1 0)))
 
 (defun reads-env (mux cycle)
   "whether combiner cycle CYCLE of combine word MUX reads the environment colour"
@@ -175,6 +175,7 @@
 (defun rdp-process (rdp start end xbus)
   "run the command words from START up to END (DMEM when XBUS is 1); -> the new current address"
   (declare (type rdp rdp) (type u32 start end) (type u8 xbus))
+  (with-pair rdp (pair-list-begin rdp))
   (let ((cur start))
     (declare (type u64 cur))
     (loop while (< cur end) do

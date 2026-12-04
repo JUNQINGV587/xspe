@@ -215,6 +215,7 @@
           (if (< a (rdp-rdram-size rdp))
               (progn
                 (mem-write 8 a (ldb (byte 8 (- 24 (* 8 (logand b 3)))) fill))
+                (with-pair rdp (pair-written a))
                 (let ((lane (ldb (byte 1 (if (logbitp 1 b) 0 16)) fill))
                       (which (if (logbitp 0 a) 1 2)) (i (ash a -1)))
                   (set-hid i (if (= lane 1) (logior (hid i) which) (logand (hid i) (logxor #xFF which))))))

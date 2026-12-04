@@ -1,7 +1,7 @@
 ;;;; rdpvd.lisp - the RDP's command lists drawn by the Voodoo pair, against the RDP's own rasteriser.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Loaded after the RDP (an hle build), the Voodoo, isel's vd.lisp and rdpvd.lisp, and
+;;;; Loaded after the RDP (an hle build with the voodoo switch), the Voodoo and rdpvd.lisp, and
 ;;;; tests/isa/rdp/asm.lisp and draw.lisp (their cases are the command lists). Each list the
 ;;;; cases run (RUN-LIST) goes to two RDPs: *R*, the RDP's rasteriser, and *RV*, whose drawing
 ;;;; goes to the reference Voodoo (src/isa/voodoo/raster.lisp) through the pair, its images
@@ -65,8 +65,10 @@
     (rdp-process *r* +list+ end 0)
     (let ((fb1 (snap +fb+ +cmp-bytes+)) (zb1 (snap +zb+ (* 64 16 2))))
       (unsnap +fb+ +cmp-bytes+ fb0) (unsnap +zb+ (* 64 16 2) zb0)
+      ;; the case wrote RDRAM past the bus: all of it marked as written
+      (isa.voodoo::rv-rdram-written-all)
       (rdp-process *rv* +list+ end 0)
-      (isa.voodoo::rv-sync-full)
+      (isa.voodoo::rv-sync-full *rv*)
       (compare fb0 fb1 zb1)
       (unsnap +fb+ +cmp-bytes+ fb1) (unsnap +zb+ (* 64 16 2) zb1)
       end)))
@@ -77,9 +79,10 @@
   (destructuring-bind (pixels differ steps cvg depth lists one) *stats*
     (format t "~A: ~D lists, ~D of ~D pixels differ: ~D drawn by one, colour within ~D, coverage bits ~D; depth within ~D~%"
             name lists differ pixels one steps cvg depth))
-  (dolist (c (reverse isa.voodoo::*rv-counts*))
+  (dolist (c (isa.voodoo::rv-counts))
     (format t "  ~(~A~) ~A: ~D~%" (car (car c)) (cdr (car c)) (cdr c)))
-  (setq *stats* (list 0 0 0 0 0 0 0) isa.voodoo::*rv-counts* nil)
+  (setq *stats* (list 0 0 0 0 0 0 0))
+  (isa.voodoo::rv-counts-reset)
   nil)
 
 (setq *bad* 0)

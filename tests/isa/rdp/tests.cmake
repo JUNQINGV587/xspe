@@ -24,9 +24,28 @@ xspe_lower_test(rdp_gaps ${XSPE_CORE} ${XSPE_RDP} ${rdp_t}/asm.lisp ${rdp_t}/dra
 # by the pair into the reference Voodoo and by the rasteriser, compared, with the pair's counts
 # of what it mapped, approximated and refused (vd_rdp).
 if("voodoo" IN_LIST XSPE_ISAS)
-    xspe_eval_test(vd_rdp ${XSPE_CORE} ${rdp_t}/hlebuild.lisp ${XSPE_RDP} ${XSPE_VOODOO}
-        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/vd.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp
+    # the pair's table of the units' configurations, made once per build (cmake/rdpvdkeys.lisp)
+    # and loaded before rdpvd.lisp, as the kit's is (cmake/kit.cmake)
+    set(rdpvd_keys ${CMAKE_CURRENT_BINARY_DIR}/rdpvdkeys.lisp)
+    set(rdpvd_keys_in ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_RDP} ${XSPE_VOODOO} ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp)
+    add_custom_command(OUTPUT ${rdpvd_keys}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${rdpvd_keys_in}"
+            -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp -DOUT=${rdpvd_keys}
+            -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        DEPENDS ctil ${rdpvd_keys_in} ${PROJECT_SOURCE_DIR}/cmake/rdpvdkeys.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        COMMENT "isel: the Voodoo2 pair's table of the units, for the tests"
+        VERBATIM)
+    add_custom_target(rdpvd_keys ALL DEPENDS ${rdpvd_keys})
+    set(rdpvd_in ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_RDP} ${XSPE_VOODOO} ${rdpvd_keys}
+        ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp)
+    # the pair lowered: the draw cases through it, the C against the evaluator
+    set(vd_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/voodoo)
+    xspe_eval_test(vd_rdp_low ${rdpvd_in} ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp
+        ${PROJECT_SOURCE_DIR}/tests/isel/rdpvdlow.lisp ${rdp_t}/run.lisp)
+    xspe_lower_test(vd_rdp ${rdpvd_in} ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp
+        ${PROJECT_SOURCE_DIR}/tests/isel/rdpvdlow.lisp ${vd_rt}/voodoo.h ${vd_rt}/voodoo.c)
+    xspe_eval_test(vd_rdp ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_RDP} ${XSPE_VOODOO} ${rdpvd_keys}
+        ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp
         ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp ${PROJECT_SOURCE_DIR}/tests/isel/rdpvd.lisp)
     set_tests_properties(vd_rdp PROPERTIES TIMEOUT 600)
 endif()

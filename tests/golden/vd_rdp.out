@@ -50,7 +50,7 @@ dither: magic square: 1 lists, 6 of 2048 pixels differ: 0 drawn by one, colour w
   mapped rect (direct): 1
 fill-mode triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
   refused a colour image other than 16-bit RGBA: 1
-failed checks 0; Voodoo writes 435, LFB pixels up 400 down 400, texels 80
+failed checks 0; Voodoo writes 435, LFB pixels up 6266 down 400, texels 80
 -- as 16-bit RGBA
 shaded triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
   mapped triangle (direct): 1

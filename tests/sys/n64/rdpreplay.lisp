@@ -8,7 +8,7 @@
 ;;;; VI frame: <*RR-DIR*>/<*RR-NAME*>-NNNNN.ppm, the last colour image drawn (16-bit RGBA, its
 ;;;; width, *RR-HEIGHT* rows), and with the pair its counts and its work on the card. By hand,
 ;;;; not a ctest (a game's lists are not in git):
-;;;;   ctil --eval <core> tests/isa/rdp/hlebuild.lisp <rdp> <voodoo> isel/{package,prove,vd}.lisp \
+;;;;   ctil --eval <core> tests/isa/rdp/vdbuild.lisp <rdp> <voodoo> \
 ;;;;        isel/rdpvd.lisp <settings> tests/sys/n64/rdpreplay.lisp game.rec
 ;;;; <settings>: a file setting *RR-PAIR*, *RR-DIR*, *RR-NAME* before this one.
 
@@ -28,7 +28,7 @@
   (rv-install *rr-rdp*))
 
 (defun isa.rdp::rdp-sync-full ()
-  (when *rr-pair* (rv-sync-full))
+  (when *rr-pair* (rv-sync-full *rr-rdp*))
   nil)
 
 (defun rr-ppm (path)
@@ -43,23 +43,23 @@
         (terpri o)))))
 
 (defun rr-frame (n)
-  (when *rr-pair* (rv-flush))
+  (when *rr-pair* (rv-flush *rr-rdp*))
   (when *rr-ci*
     (rr-ppm (format nil "~A/~A-~5,'0D.ppm" *rr-dir* *rr-name* n)))
   (format t "frame ~D: ~D lists~@[; Voodoo writes ~D, LFB pixels up ~D down ~D, texels ~D~]~%" n *rr-lists*
           (and *rr-pair* *rv-writes*) *rv-lfb-up* *rv-lfb-down* *rv-texels*)
   (when *rr-pair*
     (let ((kinds (list :mapped 0 :approx 0 :refused 0)))
-      (dolist (c *rv-counts*) (incf (getf kinds (car (car c))) (cdr c)))
+      (dolist (c (rv-counts)) (incf (getf kinds (car (car c))) (cdr c)))
       (format t "  mapped ~D, approximated ~D, refused ~D~%" (getf kinds :mapped) (getf kinds :approx) (getf kinds :refused)))
-    (dolist (c (sort (copy-list *rv-counts*) #'> :key #'cdr))
+    (dolist (c (sort (rv-counts) #'> :key #'cdr))
       (format t "  ~(~A~) ~A: ~D~%" (car (car c)) (cdr (car c)) (cdr c)))
-    (setq *rv-counts* nil *rv-writes* 0 *rv-lfb-up* 0 *rv-lfb-down* 0 *rv-texels* 0))
+    (rv-counts-reset) (rv-totals-reset))
   (setq *rr-lists* 0))
 
 (defun rr (kind a b)
   (case kind
-    (1 (mem-write 32 a b))
+    (1 (mem-write 32 a b) (rv-rdram-written a))
     (2 (mem-write 32 (+ isa.rdp:+rdp-hidden-base+ a) b))
     (4 (mem-write 32 (+ #x04000000 a) b))
     (3 (incf *rr-lists*)

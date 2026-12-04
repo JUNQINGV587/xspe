@@ -52,12 +52,13 @@
     (:words (+ 4 (* 8 shade) (* 8 tex) (* 2 zbuf)))
   (:doc "Triangle (08h-0Fh): edges, then shade, texture and Z coefficients as the bits say")
   (px-init cpu tile (rdp-seq cpu))
-  (draw-triangle cpu (logior (ash shade 2) (ash tex 1) zbuf)))
+  (with-pair cpu (pair-triangle cpu (logior (ash shade 2) (ash tex 1) zbuf))
+    (draw-triangle cpu (logior (ash shade 2) (ash tex 1) zbuf))))
 
 (defrdp texture-rectangle "..10010 flip:1 xl:12 yl:12 ..... tile:3 xh:12 yh:12" (:words 2)
   (:doc "Texture Rectangle (24h), Texture Rectangle Flip (25h): word 1 S, T, DsDx, DtDy")
   (px-init cpu tile (rdp-seq cpu))
-  (draw-tex-rect cpu flip))
+  (with-pair cpu (pair-tex-rect cpu flip) (draw-tex-rect cpu flip)))
 
 (defrdp fill-rectangle "..110110 xl:12 yl:12 ........ xh:12 yh:12" ()
   (:doc "Fill Rectangle (36h)")
@@ -84,18 +85,22 @@
 
 (defrdp sync-full "..101001 ........................................................" ()
   (:doc "Sync Full (29h): everything drawn; the machine raises the DP interrupt")
+  (with-pair cpu (pair-sync-full cpu))
   (rdp-sync-full))
 
 (defrdp load-tlut "..110000 sl:12 tl:12 ..... tile:3 sh:12 th:12" ()
   (:doc "Load TLUT (30h): palette entries SL..SH (10.2) of the texture image into the tile")
+  (with-pair cpu (pair-tmem-load cpu))
   (tmem-load-tlut cpu insn))
 
 (defrdp load-block "..110011 sl:12 tl:12 ..... tile:3 sh:12 dxt:12" ()
   (:doc "Load Block (33h): texels SL..SH of row TL, T stepped by DxT a 64-bit word")
+  (with-pair cpu (pair-tmem-load cpu))
   (tmem-load-block cpu insn))
 
 (defrdp load-tile "..110100 sl:12 tl:12 ..... tile:3 sh:12 th:12" ()
   (:doc "Load Tile (34h): the rectangle SL,TL..SH,TH (10.2) of the texture image")
+  (with-pair cpu (pair-tmem-load cpu))
   (tmem-load-tile cpu insn))
 
 ;;; ---- the render state -----------------------------------------------------------------------
