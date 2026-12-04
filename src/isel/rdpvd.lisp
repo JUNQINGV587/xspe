@@ -180,14 +180,6 @@
   (declare (type s32 x y) (type u32 c0 c1))
   (vd-out (+ +vd-lfb-base+ (ash y 11) (ash x 1)) (logior c0 (ash c1 16))))
 
-(defun rv-lfb-in (x y)
-  "the 16-bit words of pixels (X, Y) (low) and (X + 1, Y) (high), X even, of lfbMode's read
-   buffer: the card's LFB read, or the reference's (VD-IN reads registers only)"
-  (declare (type s32 x y))
-  (if (= *vd-card* 1)
-      (host-vd-read32 (+ +vd-lfb-base+ (ash y 11) (ash x 1)))
-      (logior (vd-lfb-read16 *vd-ref* x y) (ash (vd-lfb-read16 *vd-ref* (+ x 1) y) 16))))
-
 ;;; ---- images: the colour image in the back buffer, the Z image in the auxiliary one ------------
 ;;; A box is four s32 (x0 y0 x1 y1), half-open, empty when x0 >= x1. *RV-BOX*: the boxes, four
 ;;; each: +BOX-CI+ the colour image's loaded part, +BOX-CI-DIRTY+ what was drawn into it, the
@@ -374,9 +366,11 @@
 (defun rv-write-back-box (r b z)
   (declare (type isa.rdp::rdp r) (type u8 b z))
   (rv-lfb-mode 0 (if (= z 1) 2 1))
+  ;; what was drawn, done before it is read
+  (vd-idle)
   (loop for y from (box b 1) below (box b 3) do
     (loop for x2 from (logand (box b 0) (lognot 1)) below (box b 2) by 2 do
-      (let ((pair (rv-lfb-in x2 y)))
+      (let ((pair (vd-lfb-in (+ +vd-lfb-base+ (ash y 11) (ash x2 1)))))
         (setq *rv-lfb-down* (wrap 64 (+ *rv-lfb-down* 2)))
         (dotimes (i 2)
           (let* ((x (+ x2 i)) (a (rv-pixel-address z x y)))
