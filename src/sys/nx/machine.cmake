@@ -10,10 +10,14 @@ set(XSPE_MACHINE_BASE sys/horizon)
 # the kernel's threads and their synchronization, on the thread machinery
 # (src/sys/horizon/kernel, with the SVC table only), IPC, the services and the
 # file system: the binary boots the program on them (main.lisp)
-set(XSPE_MACHINE_MODES hle lle)
+set(XSPE_MACHINE_MODES hle lle mle)
 set(XSPE_MACHINE_AREAS sys/horizon/kernel)
 set(XSPE_MACHINE_HLE_AREAS sys/horizon/kernel)
 # the kernel's threads on host threads, unless a run is --deterministic (src/sched)
 set(XSPE_THREADS_HOST ON)
+# the hardware (mle and lle: the devices switch): the devices of src/dev the
+# T210 has, its bus and board (sys/nx/soc); mle starts a payload in IRAM
+# with no boot ROM (the boot-direct switch, sys/nx/soc/boot.lisp)
+set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/i2c dev/gpio dev/fb dev/sdcard dev/sdhci dev/tegra sys/nx/soc)
 # the binary only: the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

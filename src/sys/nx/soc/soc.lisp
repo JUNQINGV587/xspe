@@ -1,0 +1,284 @@
+;;;; soc.lisp - the Switch's Tegra X1 (T210) as a bus: its physical memory map, its devices, the board around them.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The machine's hardware in a build with the devices switch (the mle and
+;;;; lle modes): physical addresses ([HEKATE] bdk/soc/t210.h; the T210 TRM
+;;;; "Address Map", not read here: *unverified* beyond that use):
+;;;;
+;;;;   4000_0000h  IRAM, 256 KiB             8000_0000h  DRAM
+;;;;   5420_0000h  DC (display A)            5430_0000h  DSI
+;;;;   5450_0000h  TSEC                      6000_5000h  TMR
+;;;;   6000_6000h  CAR (clocks and resets)   6000_D000h  GPIO
+;;;;   7000_0000h  APB_MISC                  7000_3000h  PINMUX
+;;;;   7000_C000h  I2C1-6 (at +0, +400h, +500h, +700h, +1000h, +1100h)
+;;;;   7000_E000h  RTC                       7000_E400h  PMC
+;;;;   7000_F800h  FUSE                      7001_2000h  SE
+;;;;   7001_9000h  MC (7001_C000h, 7001_D000h its channels)
+;;;;   7001_B000h  EMC (7001_E000h, 7001_F000h its channels)
+;;;;   700B_0000h  SDMMC1-4 (+200h each)
+;;;;
+;;;; IRAM and DRAM are the core's wide space at their physical addresses
+;;;; (the devices' DMA reaches them there, src/dev/dev). A device window is
+;;;; reached through its device's read and write functions with the byte
+;;;; offset in the window (MC's and EMC's channel windows: MC's reach the
+;;;; one MC, EMC's broadcast window writes both channels and reads the
+;;;; first); any other address reads 0 and drops writes, said once with the
+;;;; first address.
+;;;;
+;;;; The board: SDMMC1 holds the SD card, whose slot drives GPIO PZ1 low
+;;;; while a card is in it; I2C1 has the BQ24193 charger (6Bh), the MAX17050
+;;;; fuel gauge (36h) and the TMP451 sensor (4Ch); I2C5 has the MAX77620 PMIC
+;;;; (3Ch) with its RTC (68h) and the MAX77621 CPU and GPU regulators (1Bh,
+;;;; 1Ch) ([HEKATE]'s bdk/power and bdk/thermal drivers address them so).
+;;;;
+;;;; The SoC's own small blocks are baseline devices (src/dev/dev) with what
+;;;; their drivers wait for:
+;;;;   * TMR: TIMERUS_CNTR_1US (10h) is the machine's microseconds;
+;;;;   * RTC: MILLI_SECONDS (10h) the milliseconds of the current second,
+;;;;     its read latching SECONDS (08h) into SHADOW_SECONDS (0Ch);
+;;;;   * CAR: a PLL's BASE register (80h ... E8h) reads LOCK (27) while its
+;;;;     ENABLE (30) is set; CLK_ENB_x_SET / _CLR and RST_DEV_x_SET / _CLR
+;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x;
+;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
+;;;;     (the T210; 2 is the T210B01);
+;;;;   * PMC, PINMUX, FUSE: read back what was written.
+;;;; Time passes when the machine says (SOC-ADVANCE): a frame ends on the
+;;;; display every 16 667 µs (60 Hz).
+
+(in-package :sys.nx.soc)
+
+(defconstant +iram+ #x40000000)
+(defconstant +iram-size+ #x40000)
+(defconstant +dram+ #x80000000)
+(defconstant +frame-us+ 16667)
+
+(declaim (type tegra-mc *mc*) (type tegra-emc *emc0* *emc1*) (type tegra-dc *dc*) (type tegra-dsi *dsi*)
+         (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*)
+         (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
+         (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
+         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse*)
+         (type u64 *soc-us* *soc-next-frame* *dram-size*) (type u32 *soc-unmapped*))
+(defparameter *mc* (make-tegra-mc))
+(defparameter *emc0* (make-tegra-emc))
+(defparameter *emc1* (make-tegra-emc))
+(defparameter *dc* (make-tegra-dc))
+(defparameter *dsi* (make-tegra-dsi))
+(defparameter *se* (make-tegra-se))
+(defparameter *tsec* (make-tegra-tsec))
+(defparameter *gpio* (make-tegra-gpio))
+(defparameter *i2c1* (make-tegra-i2c))
+(defparameter *i2c2* (make-tegra-i2c))
+(defparameter *i2c3* (make-tegra-i2c))
+(defparameter *i2c4* (make-tegra-i2c))
+(defparameter *i2c5* (make-tegra-i2c))
+(defparameter *i2c6* (make-tegra-i2c))
+(defparameter *sdmmc1* (make-tegra-sdmmc))
+(defparameter *sdmmc2* (make-tegra-sdmmc))
+(defparameter *sdmmc3* (make-tegra-sdmmc))
+(defparameter *sdmmc4* (make-tegra-sdmmc))
+(defparameter *car* (make-dev))
+(defparameter *tmr* (make-dev))
+(defparameter *rtc* (make-dev))
+(defparameter *pmc* (make-dev))
+(defparameter *misc* (make-dev))
+(defparameter *pinmux* (make-dev))
+(defparameter *fuse* (make-dev))
+(defparameter *soc-us* 0)                 ; the machine's time in microseconds
+(defparameter *soc-next-frame* +frame-us+)
+(defparameter *soc-unmapped* 0)           ; accesses that reached no device
+(defparameter *dram-size* #x100000000)    ; 4 GiB, the original Switch's
+
+(defconstant +port-z+ 25)
+
+(defmacro soc-reset-devices ()
+  `(progn ,@(mapcar (lambda (d) `(dev-reset ,d))
+                    '(*mc* *emc0* *emc1* *dc* *dsi* *se* *tsec* *gpio* *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*
+                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse*))))
+
+(defun soc-reset ()
+  "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
+   their buses, the time at 0"
+  (soc-reset-devices)
+  (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
+  (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
+  (tse-attach *se*)
+  (let ((b1 (ti2c-bus *i2c1*)) (b5 (ti2c-bus *i2c5*)))
+    (i2c-attach b1 #x6B +bq24193+)
+    (i2c-attach b1 #x36 +max17050+)
+    (i2c-attach b1 #x4C +tmp451+)
+    (i2c-attach b5 #x3C +max77620+)
+    (i2c-attach b5 #x68 +max77620-rtc+)
+    (i2c-attach b5 #x1B +max77621+)
+    (i2c-attach b5 #x1C +max77621+))
+  ;; the SD slot's card detect: high (pulled up) with no card
+  (tgpio-drive *gpio* +port-z+ 2 1)
+  (setf (dev-reg *misc* #x804) (logior (ash #x21 8) (ash 1 4)))
+  (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0)
+  nil)
+
+(defun soc-insert-sd (path len)
+  "the SD card's image: the host file named by the LEN bytes at flat PATH -> 1, 0 when it cannot be opened"
+  (declare (type u32 path len))
+  (let ((r (sd-insert (sdhci-card *sdmmc1*) path len)))
+    (when (= r 1) (tgpio-drive *gpio* +port-z+ 2 0))
+    r))
+
+(defun soc-advance (us)
+  "US microseconds pass: the display's frames that end in them"
+  (declare (type u64 us))
+  (setq *soc-us* (+ *soc-us* us))
+  (loop while (>= *soc-us* *soc-next-frame*) do
+    (tdc-frame *dc*)
+    (setq *soc-next-frame* (+ *soc-next-frame* +frame-us+)))
+  nil)
+
+;;; ---- the small blocks ------------------------------------------------------------------------
+
+(defun car-read (off)
+  (declare (type u32 off))
+  (let ((v (dev-read *car* off)))
+    (if (and (or (= off #x80) (= off #x90) (= off #xA0) (= off #xB0) (= off #xC0) (= off #xD0) (= off #xE0) (= off #xE8))
+             (logbitp 30 v))
+        (logior v (ash 1 27))
+        v)))
+
+(defun car-set-clr (off)
+  "the register a SET or CLR register at OFF acts on, and 1 for SET, 0 for CLR; #xFFFF when OFF is neither"
+  (declare (type u32 off))
+  (cond ((= off #x300) #x10004) ((= off #x304) #x0004) ((= off #x308) #x10008) ((= off #x30C) #x0008)
+        ((= off #x310) #x1000C) ((= off #x314) #x000C) ((= off #x320) #x10010) ((= off #x324) #x0010)
+        ((= off #x328) #x10014) ((= off #x32C) #x0014) ((= off #x330) #x10018) ((= off #x334) #x0018)
+        ((= off #x430) #x10358) ((= off #x434) #x0358) ((= off #x438) #x1035C) ((= off #x43C) #x035C)
+        ((= off #x440) #x10360) ((= off #x444) #x0360) ((= off #x448) #x10364) ((= off #x44C) #x0364)
+        ((= off #x284) #x10280) ((= off #x288) #x0280) ((= off #x290) #x1028C) ((= off #x294) #x028C)
+        ((= off #x29C) #x10298) ((= off #x2A0) #x0298) ((= off #x2A8) #x102A4) ((= off #x2AC) #x02A4)
+        (t #xFFFF)))
+
+(defun car-write (off v mask)
+  (declare (type u32 off v mask))
+  (let ((sc (car-set-clr off)))
+    (if (= sc #xFFFF)
+        (dev-store *car* off v mask)
+        (if (logbitp 16 sc)
+            (dev-set-bits *car* (ldb (byte 16 0) sc) (logand v mask))
+            (dev-clear-bits *car* (ldb (byte 16 0) sc) (logand v mask)))))
+  nil)
+
+(defun rtc-read (off)
+  (declare (type u32 off))
+  (let ((ms (floor *soc-us* 1000)))
+    (cond ((= off #x08) (wrap 32 (floor ms 1000)))
+          ((= off #x10) (setf (dev-reg *rtc* #x0C) (wrap 32 (floor ms 1000))) (mod ms 1000))
+          (t (dev-read *rtc* off)))))
+
+;;; ---- the bus ---------------------------------------------------------------------------------
+
+(defun soc-unmapped (pa)
+  (declare (type u64 pa))
+  (when (= *soc-unmapped* 0)
+    (say 0 "nx soc: no device at " (hex pa 8) ": reads 0, writes dropped (said once)"))
+  (setq *soc-unmapped* (+ *soc-unmapped* 1))
+  nil)
+
+(defun soc-read32 (pa)
+  "the aligned word at physical PA"
+  (declare (type u64 pa))
+  (let ((w (logand pa (lognot 3))))
+    (cond ((and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (dev-dma-read32 w))
+          ((and (>= w +dram+) (< w (+ +dram+ *dram-size*))) (dev-dma-read32 w))
+          ((and (>= w #x54200000) (< w #x54240000)) (tdc-read *dc* (logand w #x3FFFF)))
+          ((and (>= w #x54300000) (< w #x54340000)) (tdsi-read *dsi* (logand w #x3FFFF)))
+          ((and (>= w #x54500000) (< w #x54540000)) (ttsec-read *tsec* (logand w #x3FFFF)))
+          ((and (>= w #x60005000) (< w #x60006000))
+           (if (= (logand w #xFFF) #x10) (wrap 32 *soc-us*) (dev-read *tmr* (logand w #xFFF))))
+          ((and (>= w #x60006000) (< w #x60007000)) (car-read (logand w #xFFF)))
+          ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-read *gpio* (logand w #xFFF)))
+          ((and (>= w #x70000000) (< w #x70001000)) (dev-read *misc* (logand w #xFFF)))
+          ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
+          ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-read w))
+          ((and (>= w #x7000E000) (< w #x7000E400)) (rtc-read (logand w #x3FF)))
+          ((and (>= w #x7000E400) (< w #x7000E800)) (dev-read *pmc* (logand w #x3FF)))
+          ((and (>= w #x7000F800) (< w #x70010000)) (dev-read *fuse* (logand w #x7FF)))
+          ((and (>= w #x70012000) (< w #x70014000)) (tse-read *se* (logand w #x1FFF)))
+          ((or (and (>= w #x70019000) (< w #x7001A000)) (and (>= w #x7001C000) (< w #x7001E000)))
+           (tmc-read *mc* (logand w #xFFF)))
+          ((and (>= w #x7001B000) (< w #x7001C000)) (temc-read *emc0* (logand w #xFFF)))
+          ((and (>= w #x7001E000) (< w #x7001F000)) (temc-read *emc0* (logand w #xFFF)))
+          ((and (>= w #x7001F000) (< w #x70020000)) (temc-read *emc1* (logand w #xFFF)))
+          ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-read w))
+          (t (soc-unmapped pa) 0))))
+
+(defun soc-write32 (pa v mask)
+  "the byte lanes MASK selects of V to the aligned word at physical PA"
+  (declare (type u64 pa) (type u32 v mask))
+  (let ((w (logand pa (lognot 3))))
+    (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*))))
+           (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask)))
+          ((and (>= w #x54200000) (< w #x54240000)) (tdc-write *dc* (logand w #x3FFFF) v mask))
+          ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
+          ((and (>= w #x54500000) (< w #x54540000)) (ttsec-write *tsec* (logand w #x3FFFF) v mask))
+          ((and (>= w #x60005000) (< w #x60006000)) (dev-store *tmr* (logand w #xFFF) v mask))
+          ((and (>= w #x60006000) (< w #x60007000)) (car-write (logand w #xFFF) v mask))
+          ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-write *gpio* (logand w #xFFF) v mask))
+          ((and (>= w #x70000000) (< w #x70001000))
+           (unless (= (logand w #xFFF) #x804) (dev-store *misc* (logand w #xFFF) v mask)))
+          ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))
+          ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-write w v mask))
+          ((and (>= w #x7000E000) (< w #x7000E400)) (dev-store *rtc* (logand w #x3FF) v mask))
+          ((and (>= w #x7000E400) (< w #x7000E800)) (dev-store *pmc* (logand w #x3FF) v mask))
+          ((and (>= w #x7000F800) (< w #x70010000)) (dev-store *fuse* (logand w #x7FF) v mask))
+          ((and (>= w #x70012000) (< w #x70014000)) (tse-write *se* (logand w #x1FFF) v mask))
+          ((or (and (>= w #x70019000) (< w #x7001A000)) (and (>= w #x7001C000) (< w #x7001E000)))
+           (tmc-write *mc* (logand w #xFFF) v mask))
+          ;; EMC's broadcast window writes both channels
+          ((and (>= w #x7001B000) (< w #x7001C000))
+           (temc-write *emc0* (logand w #xFFF) v mask) (temc-write *emc1* (logand w #xFFF) v mask))
+          ((and (>= w #x7001E000) (< w #x7001F000)) (temc-write *emc0* (logand w #xFFF) v mask))
+          ((and (>= w #x7001F000) (< w #x70020000)) (temc-write *emc1* (logand w #xFFF) v mask))
+          ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-write w v mask))
+          (t (soc-unmapped pa))))
+  nil)
+
+(defun soc-i2c-read (w)
+  (declare (type u64 w))
+  (let ((o (- w #x7000C000)))
+    (cond ((< o #x400) (ti2c-read *i2c1* (logand o #xFF)))
+          ((< o #x500) (ti2c-read *i2c2* (logand o #xFF)))
+          ((< o #x700) (ti2c-read *i2c3* (logand o #xFF)))
+          ((< o #x1000) (ti2c-read *i2c4* (logand o #xFF)))
+          ((< o #x1100) (ti2c-read *i2c5* (logand o #xFF)))
+          (t (ti2c-read *i2c6* (logand o #xFF))))))
+
+(defun soc-i2c-write (w v mask)
+  (declare (type u64 w) (type u32 v mask))
+  (let ((o (- w #x7000C000)))
+    (cond ((< o #x400) (ti2c-write *i2c1* (logand o #xFF) v mask))
+          ((< o #x500) (ti2c-write *i2c2* (logand o #xFF) v mask))
+          ((< o #x700) (ti2c-write *i2c3* (logand o #xFF) v mask))
+          ((< o #x1000) (ti2c-write *i2c4* (logand o #xFF) v mask))
+          ((< o #x1100) (ti2c-write *i2c5* (logand o #xFF) v mask))
+          (t (ti2c-write *i2c6* (logand o #xFF) v mask)))))
+
+(defun soc-sdmmc-read (w)
+  (declare (type u64 w))
+  (let ((o (logand w #x1FF)) (n (ldb (byte 2 9) w)))
+    (cond ((= n 0) (tsdmmc-read *sdmmc1* o)) ((= n 1) (tsdmmc-read *sdmmc2* o))
+          ((= n 2) (tsdmmc-read *sdmmc3* o)) (t (tsdmmc-read *sdmmc4* o)))))
+
+(defun soc-sdmmc-write (w v mask)
+  (declare (type u64 w) (type u32 v mask))
+  (let ((o (logand w #x1FF)) (n (ldb (byte 2 9) w)))
+    (cond ((= n 0) (tsdmmc-write *sdmmc1* o v mask)) ((= n 1) (tsdmmc-write *sdmmc2* o v mask))
+          ((= n 2) (tsdmmc-write *sdmmc3* o v mask)) (t (tsdmmc-write *sdmmc4* o v mask)))))
+
+;;; ---- accesses of 8, 16 and 32 bits, as a CPU makes them ------------------------------------
+
+(defun soc-read (pa size)
+  "SIZE bytes (1, 2, 4) at physical PA, little-endian"
+  (declare (type u64 pa) (type u32 size))
+  (dev-lane-value (soc-read32 pa) pa size))
+
+(defun soc-write (pa size v)
+  "SIZE bytes (1, 2, 4) of V to physical PA"
+  (declare (type u64 pa) (type u32 size v))
+  (soc-write32 pa (wrap 32 (ash v (dev-lane-shift pa))) (dev-lane-mask pa size)))

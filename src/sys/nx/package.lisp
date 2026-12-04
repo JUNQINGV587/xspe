@@ -3,7 +3,9 @@
 
 (defpackage :sys.nx
   (:use :cl :core :lib :isa.a64 :sys.horizon)
-  (:export #:*nx-cpu* #:*nx-insns* #:*nx-frames*))
+  (:export #:*nx-cpu* #:*nx-insns* #:*nx-frames*
+           ;; the boot-direct start, defined in a build with devices (soc/boot.lisp)
+           #:nx-boot-direct #:nx-run-direct))
 
 (in-package :sys.nx)
 

@@ -19,6 +19,10 @@
 ;;;;   * In a build without it (lle), the main thread runs in the A64
 ;;;;     interpreter until an SVC: there is no kernel, so the run ends there
 ;;;;     and says which (src/sys/nx/README.md, "Plan").
+;;;;   * In a build with the boot-direct switch (mle), IMAGE is a payload for
+;;;;     the BPMP (Hekate's, say), placed in IRAM with the T210 and the board
+;;;;     at reset and the SD card's image from --sd (soc/boot.lisp); no
+;;;;     Horizon program is loaded.
 ;;;;
 ;;;; A save state does not hold the kernel's, IPC's and fs's state yet: a
 ;;;; build with the kernel refuses to load one.
@@ -28,7 +32,14 @@
 
 (in-package :sys.nx.main)
 
-(define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")
+(declaim (type u32 *opt-sd*))
+(defparameter *opt-sd* arg-none)
+
+(build-case
+  (:boot-direct
+   (define-machine-options "IMAGE: a payload for the BPMP (as RCM loads one: Hekate's, say)"
+     (:path "--sd" *opt-sd* "FILE" "the SD card's image (a raw disk image), in the slot of SDMMC1")))
+  (t (define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")))
 
 (sched:define-machine-state :packages (:sys.horizon :sys.nx))
 
@@ -79,8 +90,25 @@
         d)
       p))
 
+(defun machine-boot-direct ()
+  "the payload into IRAM, the T210 at reset (soc/boot.lisp): the wide space holds IRAM and DRAM at their
+   physical addresses"
+  (host-wmem-reserve +aspace-bits+)
+  (stage-reset)
+  (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096))
+         (sd (stage-alloc 4096)) (sdn (if (= *opt-sd* arg-none) 0 (host-arg *opt-sd* sd 4096))))
+    (declare (type (signed-byte 32) n sdn))
+    (cond ((<= n 0) fmt-e-io)
+          ((/= (nx-boot-direct p n sd (max sdn 0)) 0) fmt-e-io)
+          (t fmt-ok))))
+
 (defun machine-boot ()
   (apply-options)
+  (build-case
+    (:boot-direct (machine-boot-direct))
+    (t (machine-boot-program))))
+
+(defun machine-boot-program ()
   (host-wmem-reserve +aspace-bits+)
   (stage-reset)
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
@@ -106,13 +134,14 @@
 
 (defun machine-run (until)
   "with the kernel: its threads up to virtual time UNTIL or a million
-   instructions; without: the main thread until an exception, where the run
-   ends"
+   instructions; boot-direct: the BPMP (not yet: the run ends); else: the
+   main thread until an exception, where the run ends"
   (declare (type u64 until) (ignorable until))
   (build-case
     (:hle (let ((r (horizon-run until 1000000)))
             (setq *nx-insns* (+ *nx-insns* *horizon-ran*))
             (case r (0 +run-go+) (1 +run-exit+) (t +run-fault+))))
+    (:boot-direct (nx-run-direct) +run-exit+)
     (t (machine-run-interp))))
 
 (defun machine-run-interp ()
