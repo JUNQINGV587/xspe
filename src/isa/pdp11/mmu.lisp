@@ -40,11 +40,13 @@
 ;;;; (772200-772376 supervisor and kernel, 777600-777676 user: per block
 ;;;; the I PDRs, the D PDRs, the I PARs, the D PARs), each at the top of the
 ;;;; model's physical space [SIMH] pdp11_io.c, pdp11_cpumod.c. A write of a
-;;;; PAR or PDR clears its A and W bits. Gap: every other address of the I/O
+;;;; PAR or PDR clears its A and W bits. Every other address of the I/O
 ;;;; page (the devices, the general registers at 777700, the CPU error
-;;;; register, the 11/70's memory system registers) is plain memory here;
-;;;; the machine's bus is not described (README.md), and so no address is
-;;;; nonexistent (no bus time-out trap).
+;;;; register, the 11/70's memory system registers; on the LSI-11 the
+;;;; whole page, its PSW having no address) is refused
+;;;; (+refused-iopage+): the machine's bus is not described, and the
+;;;; maintainer chose to wait for it rather than take the page as memory.
+;;;; So no address is nonexistent yet (no bus time-out trap).
 
 (in-package :isa.pdp11)
 
@@ -203,6 +205,13 @@
 
 ;;; ---- the accesses ---------------------------------------------------------------
 
+;; the physical address PA is in the I/O page (the top 8 KB)
+(defmacro io-page-p (pa) `(>= ,pa (- (ash 1 (phys-bits)) #o20000)))
+
+;; N, the processor register at PA (cpu-reg), or a refusal when PA is
+;; another address of the I/O page (header)
+(defmacro io-check (pa n) `(when (and (= ,n 0) (io-page-p ,pa)) (refuse +refused-iopage+)))
+
 (defmacro odd-check (va access &environment env)
   (if (env-model-has env :odd-trap)
       `(when (= (bit-at ,va 0) 1) (raise :address-error :address ,va :access ,access))
@@ -212,11 +221,13 @@
   (odd-check va :load)
   (let* ((pa (logandc2 (mcall reloc va sp 0) 1)) (n (mcall cpu-reg pa)))
     (exit-if-raised)
+    (io-check pa n)
     (if (= n 0) (mem 16 pa) (mcall cpu-reg-read n))))
 
 (defpdpfn (read8 (unsigned-byte 8)) ((va (unsigned-byte 16)) (sp (unsigned-byte 8)))
   (let* ((pa (mcall reloc va sp 0)) (n (mcall cpu-reg (logandc2 pa 1))))
     (exit-if-raised)
+    (io-check pa n)
     (if (= n 0) (mem 8 pa) (bit-field (mcall cpu-reg-read n) (* 8 (bit-at pa 0)) 8))))
 
 (defpdpfn write16 ((va (unsigned-byte 16)) (sp (unsigned-byte 8)) (v (unsigned-byte 16)))
@@ -224,6 +235,7 @@
   (let* ((pa (logandc2 (mcall reloc va sp 1) 1)))
     (exit-if-raised)
     (let ((n (mcall cpu-reg pa)))
+      (io-check pa n)
       (if (= n 0) (set-mem 16 pa v) (mcall cpu-reg-write n v))))
   0)
 
@@ -231,6 +243,7 @@
   (let ((pa (mcall reloc va sp 1)))
     (exit-if-raised)
     (let ((n (mcall cpu-reg (logandc2 pa 1))))
+      (io-check pa n)
       (if (= n 0)
           (set-mem 8 pa v)
           (let ((old (mcall cpu-reg-read n)))
@@ -241,13 +254,17 @@
 
 ;;; ---- MMR1 -----------------------------------------------------------------------
 
-;; record that register R changed by DELTA (MMR1: the first change in the
-;; low byte, a second in the high byte), on a model with an MMU, R7 not
-;; recorded [SIMH] calc_MMR1
-(defmacro mmr1-note (r delta &environment env)
-  (if (null (env-model-prop env :mmu))
-      nil
-      `(let ((rr ,r))
-         (when (and (/= rr 7) (mm-update-p))
-           (let ((b (logior (ash (wrap 5 ,delta) 3) rr)) (m (reg mmr1)))
-             (set-reg mmr1 (if (= m 0) b (logior (logand m #xFF) (ash b 8)))))))))
+;; record that register R changed by DELTA: in undo on every model (the
+;; step backs it out at an abort, exec.lisp), in MMR1 on a model with an
+;; MMU while it is not frozen (the first change in the low byte, a second
+;; in the high byte); R7 not recorded [SIMH] calc_MMR1
+(defmacro note-reg-change (r delta &environment env)
+  `(let ((rr ,r))
+     (unless (= rr 7)
+       (let ((b (logior (ash (wrap 5 ,delta) 3) rr)))
+         (let ((u (pdp11-undo cpu)))
+           (setf (pdp11-undo cpu) (if (= u 0) b (logior (logand u #xFF) (ash b 8)))))
+         ,@(when (env-model-prop env :mmu)
+             '((when (mm-update-p)
+                 (let ((m (reg mmr1)))
+                   (set-reg mmr1 (if (= m 0) b (logior (logand m #xFF) (ash b 8))))))))))))

@@ -842,14 +842,19 @@ they belong to.
   the extension sets of each CPU (kd11f, kd11e, kb11, j11). The decoding
   authority of the description.
 - **[PDP11AH]** Digital Equipment Corporation. *PDP-11 Architecture
-  Handbook*, EB-23657-18, 1983. The addressing modes, the instructions
-  and their condition codes (chapter 4), the traps and their vectors, the
-  memory management. *(unverified: not at hand; the order number, the
-  year and the chapters are from memory, each fact so marked in the
-  files.)*
-- **[PDP11PH]** Digital Equipment Corporation. *PDP-11 Processor Handbook*
-  (the 11/04/34/44/60/70 edition, 1979). The model differences table
-  (Appendix), the KT11 registers. *(unverified.)*
+  Handbook*, EB-23657-18, 1983 (the scan at bitsavers,
+  `pdf/dec/pdp11/handbooks/EB-23657-18_PDP-11_Architecture_Handbook_1983.pdf`,
+  read outside the repository). The addressing modes, the instructions
+  and their condition codes (Table 5-1, CSM), the floating point (chapter
+  6: FPS, FEC, the instructions, the accuracy), Appendix B (the family
+  differences table: JMP R, HALT, the PSW address, the FP options, the
+  bus errors), Appendix C (the FIS). Facts the files still mark
+  *(unverified)* were written from memory before the scan was read.
+- **[PDP11PH]** Digital Equipment Corporation. *PDP-11 Processor
+  Handbook*, 1979 (the 11/04/34/44/60/70 edition; bitsavers
+  `PDP-11_Handbook1979.pdf`). The "Floating Point Processors" chapter:
+  which FP11 each processor takes (FP11-A the 11/34A's, FP11-C the
+  11/70's), the guard bits and error bounds, LDEXP and LDFPS per option.
 - **[FP11]** Digital Equipment Corporation. *FP11-B Floating Point
   Processor Maintenance Manual* and the FPP chapter of [PDP11PH]. The F and
   D formats, FPS, FEC. *(unverified; the FPP is not described yet.)*

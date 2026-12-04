@@ -21,18 +21,18 @@
 (in-package :isa.pdp11)
 
 ;; the 32-bit operand of R
-(defmacro reg-pair (rn) `(logior (ash (reg r ,rn) 16) (reg r (logior ,rn 1))))
+(defmacro reg-pair (rn) `(logior (ash (reg r ,rn) 16) (gpr (logior ,rn 1))))
 (defmacro set-reg-pair (rn v)
   `(let ((x ,v))
      (set-reg r ,rn (bit-field x 16 16))
-     (set-reg r (logior ,rn 1) (wrap 16 x))))
+     (set-gpr (logior ,rn 1) (wrap 16 x))))
 
 ;; the source word of an EIS instruction (its ss field)
 (defmacro eis-source ()
   `(with-operand (l ss 16) (loc-read 16 l)))
 
 (defpdp11 mul (:doc "MUL src,R: R:R v 1 <- R * src, signed; N Z C (C: not a 16-bit result), V 0")
-  (let* ((s (eis-source)) (p (* (sext 16 (reg r r)) (sext 16 s))))
+  (let* ((s (eis-source)) (p (* (sext 16 (gpr r)) (sext 16 s))))
     (set-reg-pair r p)
     (set-reg-fields psw n (b2i (< p 0)) z (b2i (= p 0)) v 0
                     c (b2i (or (> p 32767) (< p -32768))))))
@@ -48,8 +48,8 @@
          (if (or (> q 32767) (< q -32768))
              (set-reg-fields psw n (b2i (< q 0)) z (model-choice 0) v 1 c (model-choice 0))
              (progn
-               (set-reg r r (wrap 16 q))
-               (set-reg r (logior r 1) (wrap 16 (rem dvd dvs)))
+               (set-gpr r (wrap 16 q))
+               (set-gpr (logior r 1) (wrap 16 (rem dvd dvs)))
                (set-reg-fields psw n (b2i (< q 0)) z (b2i (= q 0)) v 0 c 0))))))))
 
 ;; an arithmetic shift of the W-bit signed X by the 6-bit count field K
@@ -65,9 +65,9 @@
            (b2i (or (> p ,(1- (ash 1 (1- w)))) (< p ,(- (ash 1 (1- w))))))))))
 
 (defpdp11 ash (:doc "ASH src,R: R shifted by the count src<5:0>; N Z V C")
-  (let* ((k (wrap 6 (eis-source))) (x (sext 16 (reg r r))) (res (ash-result 16 x k))
+  (let* ((k (wrap 6 (eis-source))) (x (sext 16 (gpr r))) (res (ash-result 16 x k))
          (n6 (sext 6 k)))
-    (set-reg r r res)
+    (set-gpr r res)
     (set-reg-fields psw n (bit-at res 15) z (b2i (= res 0)) v (ash-overflow 16 x k)
                     c (cond ((= n6 0) 0)
                             ((> n6 0) (logand 1 (ash x (- n6 16))))

@@ -1,8 +1,8 @@
 ;;;; prog.lisp - a PDP-11 program, assembled by pdp11-assemble, run by every model (evaluated and lowered to C).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The program: a SOB loop (decimal: R1 = 10 + 9 + ... + 1 = 55), MUL by an
-;;;; immediate (R2:R3 = 55 * 1000 = 55000: R2 0, R3 #xD6D8), JSR PC to a
+;;;; The program: a SOB loop (decimal: R1 = 10 + 9 + ... + 1 = 55), a
+;;;; multiply by shifts and an add (R3 = 55 * 9 = 495), JSR PC to a
 ;;;; subroutine (R4 = 5 + 1 = 6), TRAP 0 to a handler at 4000 that sets
 ;;;; R5 = 7 and returns by RTI, a push and pop (R0 = 55), then HALT. Every
 ;;;; model gives the same registers.
@@ -16,7 +16,7 @@
   (defparameter *prog-forms*
     '((mov (imm 10) r0) (clr r1)
       top (add r0 r1) (sob r0 top)
-      (mov r1 r2) (mul r2 (imm 1000))
+      (mov r1 r3) (asl r3) (asl r3) (asl r3) (add r1 r3)
       (mov (imm 5) r4) (jsr pc (rel sub))
       (sys 0)
       (mov r1 (- sp)) (mov (+ sp) r0)
@@ -55,14 +55,14 @@
                         (mem-write 16 #o36 #o340 :le)
                         (,(pdp11-sym m 'start) cpu +org+ #o2000)
                         (let ((n (,(pdp11-sym m 'run) cpu 200)))
-                          (host-write-string ,(format nil "~(~7A~) ran " m))
+                          (host-write-string ,(format nil "~(~8A~) ran " m))
                           (host-write-dec n)
                           (host-write-string " stop ")
                           (host-write-dec (pdp11-stop cpu)))
-                        (dotimes (r 8)
+                        (dotimes (r 7)
                           (show-reg "r" (aref (pdp11-r cpu) r)))
                         (host-newline)
-                        (host-write-string "        ")
+                        (host-write-string "         ")
                         (show-reg "psw" (pdp11-psw cpu))
                         (show-reg "pc" (pdp11-pc cpu))
                         (host-newline)))))

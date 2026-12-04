@@ -38,8 +38,12 @@
 
 (defun want (m what got expected)
   (incf *checks*)
-  (format t "~(~7A~) ~44A ~6,'0O~:[  WRONG, want ~6,'0O~;~]~%" m what got (= got expected) expected)
+  (format t "~(~8A~) ~44A ~6,'0O~:[  WRONG, want ~6,'0O~;~]~%" m what got (= got expected) expected)
   (unless (= got expected) (incf *fails*)))
+
+(defun prop (m key) (model-prop (pdp11-model-isa m) key))
+(defun has (m feature) (member feature (model-features (pdp11-model-isa m))))
+(defun insn-of (m name) (find name (isa-insn-list (pdp11-model-isa m)) :key #'insn-name :test #'string= ))
 
 (defun summary ()
   (format t "~D checks, ~D wrong~%" *checks* *fails*))

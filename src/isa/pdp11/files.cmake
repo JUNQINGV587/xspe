@@ -5,7 +5,7 @@
 # (gen/, tools/pdp11gen); the guest role (exec, exc, asm).
 file(GLOB xspe_pdp11_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_pdp11_models REPLACE "\\.lisp$" "")
-set(XSPE_PDP11_MODELS lsi11 pdp1134 pdp1145 pdp1170 j11 CACHE STRING
+set(XSPE_PDP11_MODELS lsi11 lsi11kev pdp1134 pdp1134f pdp1145 pdp1145f pdp1170 pdp1170f j11 CACHE STRING
     "PDP-11 CPU models: src/isa/pdp11/model/<model>.lisp, a list")
 foreach(m ${XSPE_PDP11_MODELS})
     if(NOT m IN_LIST xspe_pdp11_models)

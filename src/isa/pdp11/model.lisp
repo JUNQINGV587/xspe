@@ -4,7 +4,12 @@
 ;;;; One description serves the family [PDP11AH] [PDP11PH]: the LSI-11
 ;;;; (KD11-F, the 11/03), the 11/34 (KD11-E), the 11/45 (KB11-A), the
 ;;;; 11/70 (KB11-C) and the J-11 (KDJ11-A, the 11/73; the 11/83 and 11/93
-;;;; are the same chip on other boards). Each is a model (core's defmodel,
+;;;; are the same chip on other boards). As for the 680x0, each variant
+;;;; sold is a model of its own (the maintainer chose this): the LSI-11
+;;;; bare and with the KEV11 (lsi11, lsi11kev), the 11/34, 11/45 and 11/70
+;;;; without and with their floating point option (pdp1134 and pdp1134f
+;;;; ...). The J-11 has the FP11 set in its microcode ([PDP11AH] 6): one
+;;;; model. Each is a model (core's defmodel,
 ;;;; docs/norm.md topic 9) and, as the 680x0's, its own ISA of one state
 ;;;; (PDP11): every model file loaded is a model of the build
 ;;;; (XSPE_PDP11_MODELS), and DEFPDP11 (defpdp11.lisp) defines an
@@ -38,7 +43,11 @@
 ;;;;   :jmp-reg-vector  the trap of JMP or JSR to a register: 4 (SIMH
 ;;;;               HAS_JREG4: the LSI-11 and the 11/34) or 10
 ;;;;   :fpu        nil, :fis (the KEV11's FADD FSUB FMUL FDIV), :fp11 (the
-;;;;               FP11 or FPJ11 floating point processor) (fis.lisp, fpp.lisp)
+;;;;               FP11 instruction set) (fis.lisp, fpp.lisp)
+;;;;   :fp-option  which FP11: :fp11a (the 11/34A's), :fp11b (the 11/45's),
+;;;;               :fp11c (the 11/70's), :j11 (the J-11's microcode); nil
+;;;;               without one. Where they differ (LDEXP out of range, the
+;;;;               maintenance mode, MOD's product) fpp.lisp says
 ;;;;   :mfpt       MFPT's processor type (the J-11: 5), or nil
 ;;;; and the features
 ;;;;   :odd-trap   a word access at an odd address traps to 4 (SIMH

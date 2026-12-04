@@ -116,7 +116,7 @@
   (poke16 #o3002 2)
   ;; the model difference: MOV R,(R)+ stores R as it was, or stepped (:sdsd)
   (with-case (m ((mov r0 (+ r0)))) ((set-rr cpu 0 #o3020))
-    (want m "mov r0,(r0)+" (peek16 #o3020) (if (eq m :j11) #o3022 #o3020))))
+    (want m "mov r0,(r0)+" (peek16 #o3020) (if (has m :sdsd) #o3022 #o3020))))
 
 (defun sem-flow (m)
   "branches, subroutines, traps"
@@ -148,7 +148,7 @@
   (with-case (m ((.word #o10)) :steps 2) () (want m "reserved 000010: vector 10" (pdp11-pc cpu) #o4010))
   ;; the model difference: JMP R traps to 4 (LSI-11, 11/34) or 10
   (with-case (m ((jmp r0)) :steps 2) ()
-    (want m "jmp r0" (pdp11-pc cpu) (if (member m '(:lsi11 :pdp1134)) #o4004 #o4010)))
+    (want m "jmp r0" (pdp11-pc cpu) (+ #o4000 (prop m :jmp-reg-vector))))
   ;; RTI from a frame
   (with-case (m ((rti))) ((set-rr cpu 6 #o1774) (poke16 #o1774 #o1234) (poke16 #o1776 #o17))
     (want m "rti pc" (pdp11-pc cpu) #o1234) (want m "rti psw" (logand (pdp11-psw cpu) #o377) #o17)
@@ -156,12 +156,24 @@
   ;; an odd address: a trap to 4, but on the LSI-11 the even word
   (poke16 #o3000 1)
   (with-case (m ((mov (@ r0) r1)) :steps 2) ((set-rr cpu 0 #o3001) (set-rr cpu 1 0))
-    (if (eq m :lsi11)
+    (if (not (has m :odd-trap))
         (want m "odd address reads the even word" (rr cpu 1) 1)
         (want m "odd address traps to 4" (pdp11-pc cpu) #o4004)))
+  ;; an abort is precise: the register an addressing mode stepped is set
+  ;; back and the trap pushes the instruction's address (state.lisp)
+  (when (has m :odd-trap)
+    (with-case (m ((mov (+ r0) r1)) :steps 2) ((set-rr cpu 0 #o3001))
+      (want m "odd abort: r0 backed out" (rr cpu 0) #o3001)
+      (want m "odd abort: the pc pushed" (peek16 #o1774) #o1000)))
+  ;; the red zone (a stack limit register): the kernel SP 4, the frame at 0
+  (when (eq (prop m :stack-limit) :register)
+    (with-case (m ((mov r0 (- sp))) :steps 2) ((set-rr cpu 6 #o302))
+      (want m "red zone: vector 4" (pdp11-pc cpu) #o4004)
+      (want m "red zone: sp" (rr cpu 6) 0)
+      (want m "red zone: the pc pushed" (peek16 0) #o1000)))
   ;; the yellow zone (not the LSI-11): a push below 400, a trap to 4 after it
   (with-case (m ((mov r0 (- sp)) (halt)) :steps 2) ((set-rr cpu 6 #o362) (set-rr cpu 0 #o55))
-    (if (eq m :lsi11)
+    (if (null (prop m :stack-limit))
         (want m "no stack limit" (pdp11-pc cpu) #o1004)
         (progn (want m "yellow zone trap" (pdp11-pc cpu) #o4004)
                (want m "the push done" (peek16 #o360) #o55))))
@@ -170,7 +182,7 @@
     (want m "interrupt at level 5" (pdp11-pc cpu) #o4060) (want m "interrupt psw" (logand (pdp11-psw cpu) #o340) #o340))
   (with-case (m ((nop))) ((setf (pdp11-psw cpu) #o240 (pdp11-irq cpu) 5 (pdp11-ivec cpu) #o60))
     (want m "level 5 masked at priority 5" (pdp11-pc cpu) #o1002))
-  (when (member m '(:pdp1145 :pdp1170 :j11))
+  (when (has m :pirq)
     (with-case (m ((spl 3))) ()
       (want m "spl 3" (logand (pdp11-psw cpu) #o340) #o140)))
   (with-case (m ((halt))) ()
@@ -204,5 +216,6 @@
     (want m "ashc cc N" (cc cpu) #o10)))
 
 (dolist (m (pdp11-models))
-  (sem-base m) (sem-modes m) (sem-flow m) (sem-eis m))
+  (sem-base m) (sem-modes m) (sem-flow m)
+  (when (insn-of m 'mul) (sem-eis m)))
 (summary)

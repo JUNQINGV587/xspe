@@ -1,654 +1,1176 @@
-lsi11   mov #5,r0                                    000005
-lsi11   mov cc                                       000000
-lsi11   movb #200,r1 extends the sign                177600
-lsi11   movb cc                                      000010
-lsi11   add 77777+1                                  100000
-lsi11   add cc N V                                   000012
-lsi11   add 177777+1                                 000000
-lsi11   add cc Z C                                   000005
-lsi11   sub 0-1                                      177777
-lsi11   sub cc N C                                   000011
-lsi11   sub 100000-1                                 077777
-lsi11   sub cc V                                     000002
-lsi11   cmp 1,2 cc N C                               000011
-lsi11   cmp keeps r1                                 000002
-lsi11   cmp 100000,1 cc V                            000002
-lsi11   cmpb low bytes equal cc Z                    000004
-lsi11   bic                                          177760
-lsi11   bic cc N, C kept                             000011
-lsi11   bis                                          000177
-lsi11   bit cc Z                                     000004
-lsi11   clr                                          000000
-lsi11   clr cc Z                                     000004
-lsi11   com 0                                        177777
-lsi11   com cc N C                                   000011
-lsi11   inc 77777                                    100000
-lsi11   inc cc N V, C kept                           000013
-lsi11   dec 100000                                   077777
-lsi11   dec cc V                                     000002
-lsi11   neg 100000                                   100000
-lsi11   neg cc N V C                                 000013
-lsi11   neg 0 cc Z                                   000004
-lsi11   adc 177777+C                                 000000
-lsi11   adc cc Z C                                   000005
-lsi11   sbc 0-C                                      177777
-lsi11   sbc cc N C                                   000011
-lsi11   tst 0 cc Z                                   000004
-lsi11   ror 1                                        000000
-lsi11   ror cc Z V C                                 000007
-lsi11   rol 100000                                   000000
-lsi11   rol cc Z V C                                 000007
-lsi11   asr 100001                                   140000
-lsi11   asr cc N C                                   000011
-lsi11   asl 40000                                    100000
-lsi11   asl cc N V                                   000012
-lsi11   swab 377                                     177400
-lsi11   swab cc Z                                    000004
-lsi11   incb keeps the high byte                     177400
-lsi11   incb cc Z                                    000004
-lsi11   sxt N                                        177777
-lsi11   sxt cc N                                     000010
-lsi11   xor                                          000000
-lsi11   xor cc Z                                     000004
-lsi11   ccc sen sec                                  000011
-lsi11   (r0)+                                        000001
-lsi11   (r0)+ steps 2                                003002
-lsi11   movb (r0)+                                   000002
-lsi11   movb (r0)+ steps 1                           003003
-lsi11   movb (sp)+ steps 2                           003002
-lsi11   -(r0)                                        000002
-lsi11   -(r0) register                               003002
-lsi11   @(r0)+                                       000001
-lsi11   @(r0)+ steps 2                               003012
-lsi11   @-(r0)                                       000001
-lsi11   4(r0)                                        000003
-lsi11   4(r0) pc past the index                      001004
-lsi11   @10(r0)                                      000001
-lsi11   (r0)                                         000004
-lsi11   @#3004                                       000003
-lsi11   relative                                     001234
-lsi11   relative deferred                            000004
-lsi11   two words: source then destination           003000
-lsi11   mov r0,(r0)+                                 003020
-lsi11   beq taken                                    001004
-lsi11   bne not taken                                001002
-lsi11   bgt N=V                                      001004
-lsi11   blos C                                       001004
-lsi11   sob loop                                     000003
-lsi11   sob r1                                       000000
-lsi11   sob falls through                            001004
-lsi11   jsr pc                                       001006
-lsi11   jsr pushes                                   001004
-lsi11   rts pc                                       001004
-lsi11   rts pops                                     002000
-lsi11   jsr r5 links                                 001004
-lsi11   jsr r5 pushes r5                             000123
-lsi11   rts r5                                       000123
-lsi11   emt vector 30                                004030
-lsi11   emt pushes the pc                            001002
-lsi11   emt pushes the psw                           000343
-lsi11   emt new psw                                  000340
-lsi11   trap vector 34                               004034
-lsi11   iot vector 20                                004020
-lsi11   bpt vector 14                                004014
-lsi11   reserved 000010: vector 10                   004010
-lsi11   jmp r0                                       004004
-lsi11   rti pc                                       001234
-lsi11   rti psw                                      000017
-lsi11   rti sp                                       002000
-lsi11   odd address reads the even word              000001
-lsi11   no stack limit                               001004
-lsi11   interrupt at level 5                         004060
-lsi11   interrupt psw                                000340
-lsi11   level 5 masked at priority 5                 001002
-lsi11   halt                                         000002
-lsi11   mul 3*-4 high                                177777
-lsi11   mul low                                      177764
-lsi11   mul cc N                                     000010
-lsi11   mul 400*400                                  000001
-lsi11   mul low 0                                    000000
-lsi11   mul cc C                                     000001
-lsi11   div 15/4                                     000003
-lsi11   div rem                                      000003
-lsi11   div cc                                       000000
-lsi11   div -15/-4                                   000003
-lsi11   div rem -3                                   177775
-lsi11   div by 0 keeps r2                            000000
-lsi11   div by 0 cc Z V C                            000007
-lsi11   div overflow cc V                            000002
-lsi11   ash 1<<3                                     000010
-lsi11   ash cc                                       000000
-lsi11   ash 1>>1                                     000000
-lsi11   ash cc Z C                                   000005
-lsi11   ash 40000<<1 cc N V                          000012
-lsi11   ashc high                                    000001
-lsi11   ashc low                                     000000
-lsi11   ashc cc                                      000000
-lsi11   ashc >>16 high                               177777
-lsi11   ashc >>16 low                                100000
-lsi11   ashc cc N                                    000010
-pdp1134 mov #5,r0                                    000005
-pdp1134 mov cc                                       000000
-pdp1134 movb #200,r1 extends the sign                177600
-pdp1134 movb cc                                      000010
-pdp1134 add 77777+1                                  100000
-pdp1134 add cc N V                                   000012
-pdp1134 add 177777+1                                 000000
-pdp1134 add cc Z C                                   000005
-pdp1134 sub 0-1                                      177777
-pdp1134 sub cc N C                                   000011
-pdp1134 sub 100000-1                                 077777
-pdp1134 sub cc V                                     000002
-pdp1134 cmp 1,2 cc N C                               000011
-pdp1134 cmp keeps r1                                 000002
-pdp1134 cmp 100000,1 cc V                            000002
-pdp1134 cmpb low bytes equal cc Z                    000004
-pdp1134 bic                                          177760
-pdp1134 bic cc N, C kept                             000011
-pdp1134 bis                                          000177
-pdp1134 bit cc Z                                     000004
-pdp1134 clr                                          000000
-pdp1134 clr cc Z                                     000004
-pdp1134 com 0                                        177777
-pdp1134 com cc N C                                   000011
-pdp1134 inc 77777                                    100000
-pdp1134 inc cc N V, C kept                           000013
-pdp1134 dec 100000                                   077777
-pdp1134 dec cc V                                     000002
-pdp1134 neg 100000                                   100000
-pdp1134 neg cc N V C                                 000013
-pdp1134 neg 0 cc Z                                   000004
-pdp1134 adc 177777+C                                 000000
-pdp1134 adc cc Z C                                   000005
-pdp1134 sbc 0-C                                      177777
-pdp1134 sbc cc N C                                   000011
-pdp1134 tst 0 cc Z                                   000004
-pdp1134 ror 1                                        000000
-pdp1134 ror cc Z V C                                 000007
-pdp1134 rol 100000                                   000000
-pdp1134 rol cc Z V C                                 000007
-pdp1134 asr 100001                                   140000
-pdp1134 asr cc N C                                   000011
-pdp1134 asl 40000                                    100000
-pdp1134 asl cc N V                                   000012
-pdp1134 swab 377                                     177400
-pdp1134 swab cc Z                                    000004
-pdp1134 incb keeps the high byte                     177400
-pdp1134 incb cc Z                                    000004
-pdp1134 sxt N                                        177777
-pdp1134 sxt cc N                                     000010
-pdp1134 xor                                          000000
-pdp1134 xor cc Z                                     000004
-pdp1134 ccc sen sec                                  000011
-pdp1134 (r0)+                                        000001
-pdp1134 (r0)+ steps 2                                003002
-pdp1134 movb (r0)+                                   000002
-pdp1134 movb (r0)+ steps 1                           003003
-pdp1134 movb (sp)+ steps 2                           003002
-pdp1134 -(r0)                                        000002
-pdp1134 -(r0) register                               003002
-pdp1134 @(r0)+                                       000001
-pdp1134 @(r0)+ steps 2                               003012
-pdp1134 @-(r0)                                       000001
-pdp1134 4(r0)                                        000003
-pdp1134 4(r0) pc past the index                      001004
-pdp1134 @10(r0)                                      000001
-pdp1134 (r0)                                         000004
-pdp1134 @#3004                                       000003
-pdp1134 relative                                     001234
-pdp1134 relative deferred                            000004
-pdp1134 two words: source then destination           003000
-pdp1134 mov r0,(r0)+                                 003020
-pdp1134 beq taken                                    001004
-pdp1134 bne not taken                                001002
-pdp1134 bgt N=V                                      001004
-pdp1134 blos C                                       001004
-pdp1134 sob loop                                     000003
-pdp1134 sob r1                                       000000
-pdp1134 sob falls through                            001004
-pdp1134 jsr pc                                       001006
-pdp1134 jsr pushes                                   001004
-pdp1134 rts pc                                       001004
-pdp1134 rts pops                                     002000
-pdp1134 jsr r5 links                                 001004
-pdp1134 jsr r5 pushes r5                             000123
-pdp1134 rts r5                                       000123
-pdp1134 emt vector 30                                004030
-pdp1134 emt pushes the pc                            001002
-pdp1134 emt pushes the psw                           000343
-pdp1134 emt new psw                                  000340
-pdp1134 trap vector 34                               004034
-pdp1134 iot vector 20                                004020
-pdp1134 bpt vector 14                                004014
-pdp1134 reserved 000010: vector 10                   004010
-pdp1134 jmp r0                                       004004
-pdp1134 rti pc                                       001234
-pdp1134 rti psw                                      000017
-pdp1134 rti sp                                       002000
-pdp1134 odd address traps to 4                       004004
-pdp1134 yellow zone trap                             004004
-pdp1134 the push done                                000055
-pdp1134 interrupt at level 5                         004060
-pdp1134 interrupt psw                                000340
-pdp1134 level 5 masked at priority 5                 001002
-pdp1134 halt                                         000002
-pdp1134 mul 3*-4 high                                177777
-pdp1134 mul low                                      177764
-pdp1134 mul cc N                                     000010
-pdp1134 mul 400*400                                  000001
-pdp1134 mul low 0                                    000000
-pdp1134 mul cc C                                     000001
-pdp1134 div 15/4                                     000003
-pdp1134 div rem                                      000003
-pdp1134 div cc                                       000000
-pdp1134 div -15/-4                                   000003
-pdp1134 div rem -3                                   177775
-pdp1134 div by 0 keeps r2                            000000
-pdp1134 div by 0 cc Z V C                            000007
-pdp1134 div overflow cc V                            000002
-pdp1134 ash 1<<3                                     000010
-pdp1134 ash cc                                       000000
-pdp1134 ash 1>>1                                     000000
-pdp1134 ash cc Z C                                   000005
-pdp1134 ash 40000<<1 cc N V                          000012
-pdp1134 ashc high                                    000001
-pdp1134 ashc low                                     000000
-pdp1134 ashc cc                                      000000
-pdp1134 ashc >>16 high                               177777
-pdp1134 ashc >>16 low                                100000
-pdp1134 ashc cc N                                    000010
-pdp1145 mov #5,r0                                    000005
-pdp1145 mov cc                                       000000
-pdp1145 movb #200,r1 extends the sign                177600
-pdp1145 movb cc                                      000010
-pdp1145 add 77777+1                                  100000
-pdp1145 add cc N V                                   000012
-pdp1145 add 177777+1                                 000000
-pdp1145 add cc Z C                                   000005
-pdp1145 sub 0-1                                      177777
-pdp1145 sub cc N C                                   000011
-pdp1145 sub 100000-1                                 077777
-pdp1145 sub cc V                                     000002
-pdp1145 cmp 1,2 cc N C                               000011
-pdp1145 cmp keeps r1                                 000002
-pdp1145 cmp 100000,1 cc V                            000002
-pdp1145 cmpb low bytes equal cc Z                    000004
-pdp1145 bic                                          177760
-pdp1145 bic cc N, C kept                             000011
-pdp1145 bis                                          000177
-pdp1145 bit cc Z                                     000004
-pdp1145 clr                                          000000
-pdp1145 clr cc Z                                     000004
-pdp1145 com 0                                        177777
-pdp1145 com cc N C                                   000011
-pdp1145 inc 77777                                    100000
-pdp1145 inc cc N V, C kept                           000013
-pdp1145 dec 100000                                   077777
-pdp1145 dec cc V                                     000002
-pdp1145 neg 100000                                   100000
-pdp1145 neg cc N V C                                 000013
-pdp1145 neg 0 cc Z                                   000004
-pdp1145 adc 177777+C                                 000000
-pdp1145 adc cc Z C                                   000005
-pdp1145 sbc 0-C                                      177777
-pdp1145 sbc cc N C                                   000011
-pdp1145 tst 0 cc Z                                   000004
-pdp1145 ror 1                                        000000
-pdp1145 ror cc Z V C                                 000007
-pdp1145 rol 100000                                   000000
-pdp1145 rol cc Z V C                                 000007
-pdp1145 asr 100001                                   140000
-pdp1145 asr cc N C                                   000011
-pdp1145 asl 40000                                    100000
-pdp1145 asl cc N V                                   000012
-pdp1145 swab 377                                     177400
-pdp1145 swab cc Z                                    000004
-pdp1145 incb keeps the high byte                     177400
-pdp1145 incb cc Z                                    000004
-pdp1145 sxt N                                        177777
-pdp1145 sxt cc N                                     000010
-pdp1145 xor                                          000000
-pdp1145 xor cc Z                                     000004
-pdp1145 ccc sen sec                                  000011
-pdp1145 (r0)+                                        000001
-pdp1145 (r0)+ steps 2                                003002
-pdp1145 movb (r0)+                                   000002
-pdp1145 movb (r0)+ steps 1                           003003
-pdp1145 movb (sp)+ steps 2                           003002
-pdp1145 -(r0)                                        000002
-pdp1145 -(r0) register                               003002
-pdp1145 @(r0)+                                       000001
-pdp1145 @(r0)+ steps 2                               003012
-pdp1145 @-(r0)                                       000001
-pdp1145 4(r0)                                        000003
-pdp1145 4(r0) pc past the index                      001004
-pdp1145 @10(r0)                                      000001
-pdp1145 (r0)                                         000004
-pdp1145 @#3004                                       000003
-pdp1145 relative                                     001234
-pdp1145 relative deferred                            000004
-pdp1145 two words: source then destination           003000
-pdp1145 mov r0,(r0)+                                 003020
-pdp1145 beq taken                                    001004
-pdp1145 bne not taken                                001002
-pdp1145 bgt N=V                                      001004
-pdp1145 blos C                                       001004
-pdp1145 sob loop                                     000003
-pdp1145 sob r1                                       000000
-pdp1145 sob falls through                            001004
-pdp1145 jsr pc                                       001006
-pdp1145 jsr pushes                                   001004
-pdp1145 rts pc                                       001004
-pdp1145 rts pops                                     002000
-pdp1145 jsr r5 links                                 001004
-pdp1145 jsr r5 pushes r5                             000123
-pdp1145 rts r5                                       000123
-pdp1145 emt vector 30                                004030
-pdp1145 emt pushes the pc                            001002
-pdp1145 emt pushes the psw                           000343
-pdp1145 emt new psw                                  000340
-pdp1145 trap vector 34                               004034
-pdp1145 iot vector 20                                004020
-pdp1145 bpt vector 14                                004014
-pdp1145 reserved 000010: vector 10                   004010
-pdp1145 jmp r0                                       004010
-pdp1145 rti pc                                       001234
-pdp1145 rti psw                                      000017
-pdp1145 rti sp                                       002000
-pdp1145 odd address traps to 4                       004004
-pdp1145 yellow zone trap                             004004
-pdp1145 the push done                                000055
-pdp1145 interrupt at level 5                         004060
-pdp1145 interrupt psw                                000340
-pdp1145 level 5 masked at priority 5                 001002
-pdp1145 spl 3                                        000140
-pdp1145 halt                                         000002
-pdp1145 mul 3*-4 high                                177777
-pdp1145 mul low                                      177764
-pdp1145 mul cc N                                     000010
-pdp1145 mul 400*400                                  000001
-pdp1145 mul low 0                                    000000
-pdp1145 mul cc C                                     000001
-pdp1145 div 15/4                                     000003
-pdp1145 div rem                                      000003
-pdp1145 div cc                                       000000
-pdp1145 div -15/-4                                   000003
-pdp1145 div rem -3                                   177775
-pdp1145 div by 0 keeps r2                            000000
-pdp1145 div by 0 cc Z V C                            000007
-pdp1145 div overflow cc V                            000002
-pdp1145 ash 1<<3                                     000010
-pdp1145 ash cc                                       000000
-pdp1145 ash 1>>1                                     000000
-pdp1145 ash cc Z C                                   000005
-pdp1145 ash 40000<<1 cc N V                          000012
-pdp1145 ashc high                                    000001
-pdp1145 ashc low                                     000000
-pdp1145 ashc cc                                      000000
-pdp1145 ashc >>16 high                               177777
-pdp1145 ashc >>16 low                                100000
-pdp1145 ashc cc N                                    000010
-pdp1170 mov #5,r0                                    000005
-pdp1170 mov cc                                       000000
-pdp1170 movb #200,r1 extends the sign                177600
-pdp1170 movb cc                                      000010
-pdp1170 add 77777+1                                  100000
-pdp1170 add cc N V                                   000012
-pdp1170 add 177777+1                                 000000
-pdp1170 add cc Z C                                   000005
-pdp1170 sub 0-1                                      177777
-pdp1170 sub cc N C                                   000011
-pdp1170 sub 100000-1                                 077777
-pdp1170 sub cc V                                     000002
-pdp1170 cmp 1,2 cc N C                               000011
-pdp1170 cmp keeps r1                                 000002
-pdp1170 cmp 100000,1 cc V                            000002
-pdp1170 cmpb low bytes equal cc Z                    000004
-pdp1170 bic                                          177760
-pdp1170 bic cc N, C kept                             000011
-pdp1170 bis                                          000177
-pdp1170 bit cc Z                                     000004
-pdp1170 clr                                          000000
-pdp1170 clr cc Z                                     000004
-pdp1170 com 0                                        177777
-pdp1170 com cc N C                                   000011
-pdp1170 inc 77777                                    100000
-pdp1170 inc cc N V, C kept                           000013
-pdp1170 dec 100000                                   077777
-pdp1170 dec cc V                                     000002
-pdp1170 neg 100000                                   100000
-pdp1170 neg cc N V C                                 000013
-pdp1170 neg 0 cc Z                                   000004
-pdp1170 adc 177777+C                                 000000
-pdp1170 adc cc Z C                                   000005
-pdp1170 sbc 0-C                                      177777
-pdp1170 sbc cc N C                                   000011
-pdp1170 tst 0 cc Z                                   000004
-pdp1170 ror 1                                        000000
-pdp1170 ror cc Z V C                                 000007
-pdp1170 rol 100000                                   000000
-pdp1170 rol cc Z V C                                 000007
-pdp1170 asr 100001                                   140000
-pdp1170 asr cc N C                                   000011
-pdp1170 asl 40000                                    100000
-pdp1170 asl cc N V                                   000012
-pdp1170 swab 377                                     177400
-pdp1170 swab cc Z                                    000004
-pdp1170 incb keeps the high byte                     177400
-pdp1170 incb cc Z                                    000004
-pdp1170 sxt N                                        177777
-pdp1170 sxt cc N                                     000010
-pdp1170 xor                                          000000
-pdp1170 xor cc Z                                     000004
-pdp1170 ccc sen sec                                  000011
-pdp1170 (r0)+                                        000001
-pdp1170 (r0)+ steps 2                                003002
-pdp1170 movb (r0)+                                   000002
-pdp1170 movb (r0)+ steps 1                           003003
-pdp1170 movb (sp)+ steps 2                           003002
-pdp1170 -(r0)                                        000002
-pdp1170 -(r0) register                               003002
-pdp1170 @(r0)+                                       000001
-pdp1170 @(r0)+ steps 2                               003012
-pdp1170 @-(r0)                                       000001
-pdp1170 4(r0)                                        000003
-pdp1170 4(r0) pc past the index                      001004
-pdp1170 @10(r0)                                      000001
-pdp1170 (r0)                                         000004
-pdp1170 @#3004                                       000003
-pdp1170 relative                                     001234
-pdp1170 relative deferred                            000004
-pdp1170 two words: source then destination           003000
-pdp1170 mov r0,(r0)+                                 003020
-pdp1170 beq taken                                    001004
-pdp1170 bne not taken                                001002
-pdp1170 bgt N=V                                      001004
-pdp1170 blos C                                       001004
-pdp1170 sob loop                                     000003
-pdp1170 sob r1                                       000000
-pdp1170 sob falls through                            001004
-pdp1170 jsr pc                                       001006
-pdp1170 jsr pushes                                   001004
-pdp1170 rts pc                                       001004
-pdp1170 rts pops                                     002000
-pdp1170 jsr r5 links                                 001004
-pdp1170 jsr r5 pushes r5                             000123
-pdp1170 rts r5                                       000123
-pdp1170 emt vector 30                                004030
-pdp1170 emt pushes the pc                            001002
-pdp1170 emt pushes the psw                           000343
-pdp1170 emt new psw                                  000340
-pdp1170 trap vector 34                               004034
-pdp1170 iot vector 20                                004020
-pdp1170 bpt vector 14                                004014
-pdp1170 reserved 000010: vector 10                   004010
-pdp1170 jmp r0                                       004010
-pdp1170 rti pc                                       001234
-pdp1170 rti psw                                      000017
-pdp1170 rti sp                                       002000
-pdp1170 odd address traps to 4                       004004
-pdp1170 yellow zone trap                             004004
-pdp1170 the push done                                000055
-pdp1170 interrupt at level 5                         004060
-pdp1170 interrupt psw                                000340
-pdp1170 level 5 masked at priority 5                 001002
-pdp1170 spl 3                                        000140
-pdp1170 halt                                         000002
-pdp1170 mul 3*-4 high                                177777
-pdp1170 mul low                                      177764
-pdp1170 mul cc N                                     000010
-pdp1170 mul 400*400                                  000001
-pdp1170 mul low 0                                    000000
-pdp1170 mul cc C                                     000001
-pdp1170 div 15/4                                     000003
-pdp1170 div rem                                      000003
-pdp1170 div cc                                       000000
-pdp1170 div -15/-4                                   000003
-pdp1170 div rem -3                                   177775
-pdp1170 div by 0 keeps r2                            000000
-pdp1170 div by 0 cc Z V C                            000007
-pdp1170 div overflow cc V                            000002
-pdp1170 ash 1<<3                                     000010
-pdp1170 ash cc                                       000000
-pdp1170 ash 1>>1                                     000000
-pdp1170 ash cc Z C                                   000005
-pdp1170 ash 40000<<1 cc N V                          000012
-pdp1170 ashc high                                    000001
-pdp1170 ashc low                                     000000
-pdp1170 ashc cc                                      000000
-pdp1170 ashc >>16 high                               177777
-pdp1170 ashc >>16 low                                100000
-pdp1170 ashc cc N                                    000010
-j11     mov #5,r0                                    000005
-j11     mov cc                                       000000
-j11     movb #200,r1 extends the sign                177600
-j11     movb cc                                      000010
-j11     add 77777+1                                  100000
-j11     add cc N V                                   000012
-j11     add 177777+1                                 000000
-j11     add cc Z C                                   000005
-j11     sub 0-1                                      177777
-j11     sub cc N C                                   000011
-j11     sub 100000-1                                 077777
-j11     sub cc V                                     000002
-j11     cmp 1,2 cc N C                               000011
-j11     cmp keeps r1                                 000002
-j11     cmp 100000,1 cc V                            000002
-j11     cmpb low bytes equal cc Z                    000004
-j11     bic                                          177760
-j11     bic cc N, C kept                             000011
-j11     bis                                          000177
-j11     bit cc Z                                     000004
-j11     clr                                          000000
-j11     clr cc Z                                     000004
-j11     com 0                                        177777
-j11     com cc N C                                   000011
-j11     inc 77777                                    100000
-j11     inc cc N V, C kept                           000013
-j11     dec 100000                                   077777
-j11     dec cc V                                     000002
-j11     neg 100000                                   100000
-j11     neg cc N V C                                 000013
-j11     neg 0 cc Z                                   000004
-j11     adc 177777+C                                 000000
-j11     adc cc Z C                                   000005
-j11     sbc 0-C                                      177777
-j11     sbc cc N C                                   000011
-j11     tst 0 cc Z                                   000004
-j11     ror 1                                        000000
-j11     ror cc Z V C                                 000007
-j11     rol 100000                                   000000
-j11     rol cc Z V C                                 000007
-j11     asr 100001                                   140000
-j11     asr cc N C                                   000011
-j11     asl 40000                                    100000
-j11     asl cc N V                                   000012
-j11     swab 377                                     177400
-j11     swab cc Z                                    000004
-j11     incb keeps the high byte                     177400
-j11     incb cc Z                                    000004
-j11     sxt N                                        177777
-j11     sxt cc N                                     000010
-j11     xor                                          000000
-j11     xor cc Z                                     000004
-j11     ccc sen sec                                  000011
-j11     (r0)+                                        000001
-j11     (r0)+ steps 2                                003002
-j11     movb (r0)+                                   000002
-j11     movb (r0)+ steps 1                           003003
-j11     movb (sp)+ steps 2                           003002
-j11     -(r0)                                        000002
-j11     -(r0) register                               003002
-j11     @(r0)+                                       000001
-j11     @(r0)+ steps 2                               003012
-j11     @-(r0)                                       000001
-j11     4(r0)                                        000003
-j11     4(r0) pc past the index                      001004
-j11     @10(r0)                                      000001
-j11     (r0)                                         000004
-j11     @#3004                                       000003
-j11     relative                                     001234
-j11     relative deferred                            000004
-j11     two words: source then destination           003000
-j11     mov r0,(r0)+                                 003022
-j11     beq taken                                    001004
-j11     bne not taken                                001002
-j11     bgt N=V                                      001004
-j11     blos C                                       001004
-j11     sob loop                                     000003
-j11     sob r1                                       000000
-j11     sob falls through                            001004
-j11     jsr pc                                       001006
-j11     jsr pushes                                   001004
-j11     rts pc                                       001004
-j11     rts pops                                     002000
-j11     jsr r5 links                                 001004
-j11     jsr r5 pushes r5                             000123
-j11     rts r5                                       000123
-j11     emt vector 30                                004030
-j11     emt pushes the pc                            001002
-j11     emt pushes the psw                           000343
-j11     emt new psw                                  000340
-j11     trap vector 34                               004034
-j11     iot vector 20                                004020
-j11     bpt vector 14                                004014
-j11     reserved 000010: vector 10                   004010
-j11     jmp r0                                       004010
-j11     rti pc                                       001234
-j11     rti psw                                      000017
-j11     rti sp                                       002000
-j11     odd address traps to 4                       004004
-j11     yellow zone trap                             004004
-j11     the push done                                000055
-j11     interrupt at level 5                         004060
-j11     interrupt psw                                000340
-j11     level 5 masked at priority 5                 001002
-j11     spl 3                                        000140
-j11     halt                                         000002
-j11     mul 3*-4 high                                177777
-j11     mul low                                      177764
-j11     mul cc N                                     000010
-j11     mul 400*400                                  000001
-j11     mul low 0                                    000000
-j11     mul cc C                                     000001
-j11     div 15/4                                     000003
-j11     div rem                                      000003
-j11     div cc                                       000000
-j11     div -15/-4                                   000003
-j11     div rem -3                                   177775
-j11     div by 0 keeps r2                            000000
-j11     div by 0 cc Z V C                            000007
-j11     div overflow cc V                            000002
-j11     ash 1<<3                                     000010
-j11     ash cc                                       000000
-j11     ash 1>>1                                     000000
-j11     ash cc Z C                                   000005
-j11     ash 40000<<1 cc N V                          000012
-j11     ashc high                                    000001
-j11     ashc low                                     000000
-j11     ashc cc                                      000000
-j11     ashc >>16 high                               177777
-j11     ashc >>16 low                                100000
-j11     ashc cc N                                    000010
-652 checks, 0 wrong
+lsi11    mov #5,r0                                    000005
+lsi11    mov cc                                       000000
+lsi11    movb #200,r1 extends the sign                177600
+lsi11    movb cc                                      000010
+lsi11    add 77777+1                                  100000
+lsi11    add cc N V                                   000012
+lsi11    add 177777+1                                 000000
+lsi11    add cc Z C                                   000005
+lsi11    sub 0-1                                      177777
+lsi11    sub cc N C                                   000011
+lsi11    sub 100000-1                                 077777
+lsi11    sub cc V                                     000002
+lsi11    cmp 1,2 cc N C                               000011
+lsi11    cmp keeps r1                                 000002
+lsi11    cmp 100000,1 cc V                            000002
+lsi11    cmpb low bytes equal cc Z                    000004
+lsi11    bic                                          177760
+lsi11    bic cc N, C kept                             000011
+lsi11    bis                                          000177
+lsi11    bit cc Z                                     000004
+lsi11    clr                                          000000
+lsi11    clr cc Z                                     000004
+lsi11    com 0                                        177777
+lsi11    com cc N C                                   000011
+lsi11    inc 77777                                    100000
+lsi11    inc cc N V, C kept                           000013
+lsi11    dec 100000                                   077777
+lsi11    dec cc V                                     000002
+lsi11    neg 100000                                   100000
+lsi11    neg cc N V C                                 000013
+lsi11    neg 0 cc Z                                   000004
+lsi11    adc 177777+C                                 000000
+lsi11    adc cc Z C                                   000005
+lsi11    sbc 0-C                                      177777
+lsi11    sbc cc N C                                   000011
+lsi11    tst 0 cc Z                                   000004
+lsi11    ror 1                                        000000
+lsi11    ror cc Z V C                                 000007
+lsi11    rol 100000                                   000000
+lsi11    rol cc Z V C                                 000007
+lsi11    asr 100001                                   140000
+lsi11    asr cc N C                                   000011
+lsi11    asl 40000                                    100000
+lsi11    asl cc N V                                   000012
+lsi11    swab 377                                     177400
+lsi11    swab cc Z                                    000004
+lsi11    incb keeps the high byte                     177400
+lsi11    incb cc Z                                    000004
+lsi11    sxt N                                        177777
+lsi11    sxt cc N                                     000010
+lsi11    xor                                          000000
+lsi11    xor cc Z                                     000004
+lsi11    ccc sen sec                                  000011
+lsi11    (r0)+                                        000001
+lsi11    (r0)+ steps 2                                003002
+lsi11    movb (r0)+                                   000002
+lsi11    movb (r0)+ steps 1                           003003
+lsi11    movb (sp)+ steps 2                           003002
+lsi11    -(r0)                                        000002
+lsi11    -(r0) register                               003002
+lsi11    @(r0)+                                       000001
+lsi11    @(r0)+ steps 2                               003012
+lsi11    @-(r0)                                       000001
+lsi11    4(r0)                                        000003
+lsi11    4(r0) pc past the index                      001004
+lsi11    @10(r0)                                      000001
+lsi11    (r0)                                         000004
+lsi11    @#3004                                       000003
+lsi11    relative                                     001234
+lsi11    relative deferred                            000004
+lsi11    two words: source then destination           003000
+lsi11    mov r0,(r0)+                                 003020
+lsi11    beq taken                                    001004
+lsi11    bne not taken                                001002
+lsi11    bgt N=V                                      001004
+lsi11    blos C                                       001004
+lsi11    sob loop                                     000003
+lsi11    sob r1                                       000000
+lsi11    sob falls through                            001004
+lsi11    jsr pc                                       001006
+lsi11    jsr pushes                                   001004
+lsi11    rts pc                                       001004
+lsi11    rts pops                                     002000
+lsi11    jsr r5 links                                 001004
+lsi11    jsr r5 pushes r5                             000123
+lsi11    rts r5                                       000123
+lsi11    emt vector 30                                004030
+lsi11    emt pushes the pc                            001002
+lsi11    emt pushes the psw                           000343
+lsi11    emt new psw                                  000340
+lsi11    trap vector 34                               004034
+lsi11    iot vector 20                                004020
+lsi11    bpt vector 14                                004014
+lsi11    reserved 000010: vector 10                   004010
+lsi11    jmp r0                                       004004
+lsi11    rti pc                                       001234
+lsi11    rti psw                                      000017
+lsi11    rti sp                                       002000
+lsi11    odd address reads the even word              000001
+lsi11    no stack limit                               001004
+lsi11    interrupt at level 5                         004060
+lsi11    interrupt psw                                000340
+lsi11    level 5 masked at priority 5                 001002
+lsi11    halt                                         000002
+lsi11kev mov #5,r0                                    000005
+lsi11kev mov cc                                       000000
+lsi11kev movb #200,r1 extends the sign                177600
+lsi11kev movb cc                                      000010
+lsi11kev add 77777+1                                  100000
+lsi11kev add cc N V                                   000012
+lsi11kev add 177777+1                                 000000
+lsi11kev add cc Z C                                   000005
+lsi11kev sub 0-1                                      177777
+lsi11kev sub cc N C                                   000011
+lsi11kev sub 100000-1                                 077777
+lsi11kev sub cc V                                     000002
+lsi11kev cmp 1,2 cc N C                               000011
+lsi11kev cmp keeps r1                                 000002
+lsi11kev cmp 100000,1 cc V                            000002
+lsi11kev cmpb low bytes equal cc Z                    000004
+lsi11kev bic                                          177760
+lsi11kev bic cc N, C kept                             000011
+lsi11kev bis                                          000177
+lsi11kev bit cc Z                                     000004
+lsi11kev clr                                          000000
+lsi11kev clr cc Z                                     000004
+lsi11kev com 0                                        177777
+lsi11kev com cc N C                                   000011
+lsi11kev inc 77777                                    100000
+lsi11kev inc cc N V, C kept                           000013
+lsi11kev dec 100000                                   077777
+lsi11kev dec cc V                                     000002
+lsi11kev neg 100000                                   100000
+lsi11kev neg cc N V C                                 000013
+lsi11kev neg 0 cc Z                                   000004
+lsi11kev adc 177777+C                                 000000
+lsi11kev adc cc Z C                                   000005
+lsi11kev sbc 0-C                                      177777
+lsi11kev sbc cc N C                                   000011
+lsi11kev tst 0 cc Z                                   000004
+lsi11kev ror 1                                        000000
+lsi11kev ror cc Z V C                                 000007
+lsi11kev rol 100000                                   000000
+lsi11kev rol cc Z V C                                 000007
+lsi11kev asr 100001                                   140000
+lsi11kev asr cc N C                                   000011
+lsi11kev asl 40000                                    100000
+lsi11kev asl cc N V                                   000012
+lsi11kev swab 377                                     177400
+lsi11kev swab cc Z                                    000004
+lsi11kev incb keeps the high byte                     177400
+lsi11kev incb cc Z                                    000004
+lsi11kev sxt N                                        177777
+lsi11kev sxt cc N                                     000010
+lsi11kev xor                                          000000
+lsi11kev xor cc Z                                     000004
+lsi11kev ccc sen sec                                  000011
+lsi11kev (r0)+                                        000001
+lsi11kev (r0)+ steps 2                                003002
+lsi11kev movb (r0)+                                   000002
+lsi11kev movb (r0)+ steps 1                           003003
+lsi11kev movb (sp)+ steps 2                           003002
+lsi11kev -(r0)                                        000002
+lsi11kev -(r0) register                               003002
+lsi11kev @(r0)+                                       000001
+lsi11kev @(r0)+ steps 2                               003012
+lsi11kev @-(r0)                                       000001
+lsi11kev 4(r0)                                        000003
+lsi11kev 4(r0) pc past the index                      001004
+lsi11kev @10(r0)                                      000001
+lsi11kev (r0)                                         000004
+lsi11kev @#3004                                       000003
+lsi11kev relative                                     001234
+lsi11kev relative deferred                            000004
+lsi11kev two words: source then destination           003000
+lsi11kev mov r0,(r0)+                                 003020
+lsi11kev beq taken                                    001004
+lsi11kev bne not taken                                001002
+lsi11kev bgt N=V                                      001004
+lsi11kev blos C                                       001004
+lsi11kev sob loop                                     000003
+lsi11kev sob r1                                       000000
+lsi11kev sob falls through                            001004
+lsi11kev jsr pc                                       001006
+lsi11kev jsr pushes                                   001004
+lsi11kev rts pc                                       001004
+lsi11kev rts pops                                     002000
+lsi11kev jsr r5 links                                 001004
+lsi11kev jsr r5 pushes r5                             000123
+lsi11kev rts r5                                       000123
+lsi11kev emt vector 30                                004030
+lsi11kev emt pushes the pc                            001002
+lsi11kev emt pushes the psw                           000343
+lsi11kev emt new psw                                  000340
+lsi11kev trap vector 34                               004034
+lsi11kev iot vector 20                                004020
+lsi11kev bpt vector 14                                004014
+lsi11kev reserved 000010: vector 10                   004010
+lsi11kev jmp r0                                       004004
+lsi11kev rti pc                                       001234
+lsi11kev rti psw                                      000017
+lsi11kev rti sp                                       002000
+lsi11kev odd address reads the even word              000001
+lsi11kev no stack limit                               001004
+lsi11kev interrupt at level 5                         004060
+lsi11kev interrupt psw                                000340
+lsi11kev level 5 masked at priority 5                 001002
+lsi11kev halt                                         000002
+lsi11kev mul 3*-4 high                                177777
+lsi11kev mul low                                      177764
+lsi11kev mul cc N                                     000010
+lsi11kev mul 400*400                                  000001
+lsi11kev mul low 0                                    000000
+lsi11kev mul cc C                                     000001
+lsi11kev div 15/4                                     000003
+lsi11kev div rem                                      000003
+lsi11kev div cc                                       000000
+lsi11kev div -15/-4                                   000003
+lsi11kev div rem -3                                   177775
+lsi11kev div by 0 keeps r2                            000000
+lsi11kev div by 0 cc Z V C                            000007
+lsi11kev div overflow cc V                            000002
+lsi11kev ash 1<<3                                     000010
+lsi11kev ash cc                                       000000
+lsi11kev ash 1>>1                                     000000
+lsi11kev ash cc Z C                                   000005
+lsi11kev ash 40000<<1 cc N V                          000012
+lsi11kev ashc high                                    000001
+lsi11kev ashc low                                     000000
+lsi11kev ashc cc                                      000000
+lsi11kev ashc >>16 high                               177777
+lsi11kev ashc >>16 low                                100000
+lsi11kev ashc cc N                                    000010
+pdp1134  mov #5,r0                                    000005
+pdp1134  mov cc                                       000000
+pdp1134  movb #200,r1 extends the sign                177600
+pdp1134  movb cc                                      000010
+pdp1134  add 77777+1                                  100000
+pdp1134  add cc N V                                   000012
+pdp1134  add 177777+1                                 000000
+pdp1134  add cc Z C                                   000005
+pdp1134  sub 0-1                                      177777
+pdp1134  sub cc N C                                   000011
+pdp1134  sub 100000-1                                 077777
+pdp1134  sub cc V                                     000002
+pdp1134  cmp 1,2 cc N C                               000011
+pdp1134  cmp keeps r1                                 000002
+pdp1134  cmp 100000,1 cc V                            000002
+pdp1134  cmpb low bytes equal cc Z                    000004
+pdp1134  bic                                          177760
+pdp1134  bic cc N, C kept                             000011
+pdp1134  bis                                          000177
+pdp1134  bit cc Z                                     000004
+pdp1134  clr                                          000000
+pdp1134  clr cc Z                                     000004
+pdp1134  com 0                                        177777
+pdp1134  com cc N C                                   000011
+pdp1134  inc 77777                                    100000
+pdp1134  inc cc N V, C kept                           000013
+pdp1134  dec 100000                                   077777
+pdp1134  dec cc V                                     000002
+pdp1134  neg 100000                                   100000
+pdp1134  neg cc N V C                                 000013
+pdp1134  neg 0 cc Z                                   000004
+pdp1134  adc 177777+C                                 000000
+pdp1134  adc cc Z C                                   000005
+pdp1134  sbc 0-C                                      177777
+pdp1134  sbc cc N C                                   000011
+pdp1134  tst 0 cc Z                                   000004
+pdp1134  ror 1                                        000000
+pdp1134  ror cc Z V C                                 000007
+pdp1134  rol 100000                                   000000
+pdp1134  rol cc Z V C                                 000007
+pdp1134  asr 100001                                   140000
+pdp1134  asr cc N C                                   000011
+pdp1134  asl 40000                                    100000
+pdp1134  asl cc N V                                   000012
+pdp1134  swab 377                                     177400
+pdp1134  swab cc Z                                    000004
+pdp1134  incb keeps the high byte                     177400
+pdp1134  incb cc Z                                    000004
+pdp1134  sxt N                                        177777
+pdp1134  sxt cc N                                     000010
+pdp1134  xor                                          000000
+pdp1134  xor cc Z                                     000004
+pdp1134  ccc sen sec                                  000011
+pdp1134  (r0)+                                        000001
+pdp1134  (r0)+ steps 2                                003002
+pdp1134  movb (r0)+                                   000002
+pdp1134  movb (r0)+ steps 1                           003003
+pdp1134  movb (sp)+ steps 2                           003002
+pdp1134  -(r0)                                        000002
+pdp1134  -(r0) register                               003002
+pdp1134  @(r0)+                                       000001
+pdp1134  @(r0)+ steps 2                               003012
+pdp1134  @-(r0)                                       000001
+pdp1134  4(r0)                                        000003
+pdp1134  4(r0) pc past the index                      001004
+pdp1134  @10(r0)                                      000001
+pdp1134  (r0)                                         000004
+pdp1134  @#3004                                       000003
+pdp1134  relative                                     001234
+pdp1134  relative deferred                            000004
+pdp1134  two words: source then destination           003000
+pdp1134  mov r0,(r0)+                                 003020
+pdp1134  beq taken                                    001004
+pdp1134  bne not taken                                001002
+pdp1134  bgt N=V                                      001004
+pdp1134  blos C                                       001004
+pdp1134  sob loop                                     000003
+pdp1134  sob r1                                       000000
+pdp1134  sob falls through                            001004
+pdp1134  jsr pc                                       001006
+pdp1134  jsr pushes                                   001004
+pdp1134  rts pc                                       001004
+pdp1134  rts pops                                     002000
+pdp1134  jsr r5 links                                 001004
+pdp1134  jsr r5 pushes r5                             000123
+pdp1134  rts r5                                       000123
+pdp1134  emt vector 30                                004030
+pdp1134  emt pushes the pc                            001002
+pdp1134  emt pushes the psw                           000343
+pdp1134  emt new psw                                  000340
+pdp1134  trap vector 34                               004034
+pdp1134  iot vector 20                                004020
+pdp1134  bpt vector 14                                004014
+pdp1134  reserved 000010: vector 10                   004010
+pdp1134  jmp r0                                       004004
+pdp1134  rti pc                                       001234
+pdp1134  rti psw                                      000017
+pdp1134  rti sp                                       002000
+pdp1134  odd address traps to 4                       004004
+pdp1134  odd abort: r0 backed out                     003001
+pdp1134  odd abort: the pc pushed                     001000
+pdp1134  yellow zone trap                             004004
+pdp1134  the push done                                000055
+pdp1134  interrupt at level 5                         004060
+pdp1134  interrupt psw                                000340
+pdp1134  level 5 masked at priority 5                 001002
+pdp1134  halt                                         000002
+pdp1134  mul 3*-4 high                                177777
+pdp1134  mul low                                      177764
+pdp1134  mul cc N                                     000010
+pdp1134  mul 400*400                                  000001
+pdp1134  mul low 0                                    000000
+pdp1134  mul cc C                                     000001
+pdp1134  div 15/4                                     000003
+pdp1134  div rem                                      000003
+pdp1134  div cc                                       000000
+pdp1134  div -15/-4                                   000003
+pdp1134  div rem -3                                   177775
+pdp1134  div by 0 keeps r2                            000000
+pdp1134  div by 0 cc Z V C                            000007
+pdp1134  div overflow cc V                            000002
+pdp1134  ash 1<<3                                     000010
+pdp1134  ash cc                                       000000
+pdp1134  ash 1>>1                                     000000
+pdp1134  ash cc Z C                                   000005
+pdp1134  ash 40000<<1 cc N V                          000012
+pdp1134  ashc high                                    000001
+pdp1134  ashc low                                     000000
+pdp1134  ashc cc                                      000000
+pdp1134  ashc >>16 high                               177777
+pdp1134  ashc >>16 low                                100000
+pdp1134  ashc cc N                                    000010
+pdp1134f mov #5,r0                                    000005
+pdp1134f mov cc                                       000000
+pdp1134f movb #200,r1 extends the sign                177600
+pdp1134f movb cc                                      000010
+pdp1134f add 77777+1                                  100000
+pdp1134f add cc N V                                   000012
+pdp1134f add 177777+1                                 000000
+pdp1134f add cc Z C                                   000005
+pdp1134f sub 0-1                                      177777
+pdp1134f sub cc N C                                   000011
+pdp1134f sub 100000-1                                 077777
+pdp1134f sub cc V                                     000002
+pdp1134f cmp 1,2 cc N C                               000011
+pdp1134f cmp keeps r1                                 000002
+pdp1134f cmp 100000,1 cc V                            000002
+pdp1134f cmpb low bytes equal cc Z                    000004
+pdp1134f bic                                          177760
+pdp1134f bic cc N, C kept                             000011
+pdp1134f bis                                          000177
+pdp1134f bit cc Z                                     000004
+pdp1134f clr                                          000000
+pdp1134f clr cc Z                                     000004
+pdp1134f com 0                                        177777
+pdp1134f com cc N C                                   000011
+pdp1134f inc 77777                                    100000
+pdp1134f inc cc N V, C kept                           000013
+pdp1134f dec 100000                                   077777
+pdp1134f dec cc V                                     000002
+pdp1134f neg 100000                                   100000
+pdp1134f neg cc N V C                                 000013
+pdp1134f neg 0 cc Z                                   000004
+pdp1134f adc 177777+C                                 000000
+pdp1134f adc cc Z C                                   000005
+pdp1134f sbc 0-C                                      177777
+pdp1134f sbc cc N C                                   000011
+pdp1134f tst 0 cc Z                                   000004
+pdp1134f ror 1                                        000000
+pdp1134f ror cc Z V C                                 000007
+pdp1134f rol 100000                                   000000
+pdp1134f rol cc Z V C                                 000007
+pdp1134f asr 100001                                   140000
+pdp1134f asr cc N C                                   000011
+pdp1134f asl 40000                                    100000
+pdp1134f asl cc N V                                   000012
+pdp1134f swab 377                                     177400
+pdp1134f swab cc Z                                    000004
+pdp1134f incb keeps the high byte                     177400
+pdp1134f incb cc Z                                    000004
+pdp1134f sxt N                                        177777
+pdp1134f sxt cc N                                     000010
+pdp1134f xor                                          000000
+pdp1134f xor cc Z                                     000004
+pdp1134f ccc sen sec                                  000011
+pdp1134f (r0)+                                        000001
+pdp1134f (r0)+ steps 2                                003002
+pdp1134f movb (r0)+                                   000002
+pdp1134f movb (r0)+ steps 1                           003003
+pdp1134f movb (sp)+ steps 2                           003002
+pdp1134f -(r0)                                        000002
+pdp1134f -(r0) register                               003002
+pdp1134f @(r0)+                                       000001
+pdp1134f @(r0)+ steps 2                               003012
+pdp1134f @-(r0)                                       000001
+pdp1134f 4(r0)                                        000003
+pdp1134f 4(r0) pc past the index                      001004
+pdp1134f @10(r0)                                      000001
+pdp1134f (r0)                                         000004
+pdp1134f @#3004                                       000003
+pdp1134f relative                                     001234
+pdp1134f relative deferred                            000004
+pdp1134f two words: source then destination           003000
+pdp1134f mov r0,(r0)+                                 003020
+pdp1134f beq taken                                    001004
+pdp1134f bne not taken                                001002
+pdp1134f bgt N=V                                      001004
+pdp1134f blos C                                       001004
+pdp1134f sob loop                                     000003
+pdp1134f sob r1                                       000000
+pdp1134f sob falls through                            001004
+pdp1134f jsr pc                                       001006
+pdp1134f jsr pushes                                   001004
+pdp1134f rts pc                                       001004
+pdp1134f rts pops                                     002000
+pdp1134f jsr r5 links                                 001004
+pdp1134f jsr r5 pushes r5                             000123
+pdp1134f rts r5                                       000123
+pdp1134f emt vector 30                                004030
+pdp1134f emt pushes the pc                            001002
+pdp1134f emt pushes the psw                           000343
+pdp1134f emt new psw                                  000340
+pdp1134f trap vector 34                               004034
+pdp1134f iot vector 20                                004020
+pdp1134f bpt vector 14                                004014
+pdp1134f reserved 000010: vector 10                   004010
+pdp1134f jmp r0                                       004004
+pdp1134f rti pc                                       001234
+pdp1134f rti psw                                      000017
+pdp1134f rti sp                                       002000
+pdp1134f odd address traps to 4                       004004
+pdp1134f odd abort: r0 backed out                     003001
+pdp1134f odd abort: the pc pushed                     001000
+pdp1134f yellow zone trap                             004004
+pdp1134f the push done                                000055
+pdp1134f interrupt at level 5                         004060
+pdp1134f interrupt psw                                000340
+pdp1134f level 5 masked at priority 5                 001002
+pdp1134f halt                                         000002
+pdp1134f mul 3*-4 high                                177777
+pdp1134f mul low                                      177764
+pdp1134f mul cc N                                     000010
+pdp1134f mul 400*400                                  000001
+pdp1134f mul low 0                                    000000
+pdp1134f mul cc C                                     000001
+pdp1134f div 15/4                                     000003
+pdp1134f div rem                                      000003
+pdp1134f div cc                                       000000
+pdp1134f div -15/-4                                   000003
+pdp1134f div rem -3                                   177775
+pdp1134f div by 0 keeps r2                            000000
+pdp1134f div by 0 cc Z V C                            000007
+pdp1134f div overflow cc V                            000002
+pdp1134f ash 1<<3                                     000010
+pdp1134f ash cc                                       000000
+pdp1134f ash 1>>1                                     000000
+pdp1134f ash cc Z C                                   000005
+pdp1134f ash 40000<<1 cc N V                          000012
+pdp1134f ashc high                                    000001
+pdp1134f ashc low                                     000000
+pdp1134f ashc cc                                      000000
+pdp1134f ashc >>16 high                               177777
+pdp1134f ashc >>16 low                                100000
+pdp1134f ashc cc N                                    000010
+pdp1145  mov #5,r0                                    000005
+pdp1145  mov cc                                       000000
+pdp1145  movb #200,r1 extends the sign                177600
+pdp1145  movb cc                                      000010
+pdp1145  add 77777+1                                  100000
+pdp1145  add cc N V                                   000012
+pdp1145  add 177777+1                                 000000
+pdp1145  add cc Z C                                   000005
+pdp1145  sub 0-1                                      177777
+pdp1145  sub cc N C                                   000011
+pdp1145  sub 100000-1                                 077777
+pdp1145  sub cc V                                     000002
+pdp1145  cmp 1,2 cc N C                               000011
+pdp1145  cmp keeps r1                                 000002
+pdp1145  cmp 100000,1 cc V                            000002
+pdp1145  cmpb low bytes equal cc Z                    000004
+pdp1145  bic                                          177760
+pdp1145  bic cc N, C kept                             000011
+pdp1145  bis                                          000177
+pdp1145  bit cc Z                                     000004
+pdp1145  clr                                          000000
+pdp1145  clr cc Z                                     000004
+pdp1145  com 0                                        177777
+pdp1145  com cc N C                                   000011
+pdp1145  inc 77777                                    100000
+pdp1145  inc cc N V, C kept                           000013
+pdp1145  dec 100000                                   077777
+pdp1145  dec cc V                                     000002
+pdp1145  neg 100000                                   100000
+pdp1145  neg cc N V C                                 000013
+pdp1145  neg 0 cc Z                                   000004
+pdp1145  adc 177777+C                                 000000
+pdp1145  adc cc Z C                                   000005
+pdp1145  sbc 0-C                                      177777
+pdp1145  sbc cc N C                                   000011
+pdp1145  tst 0 cc Z                                   000004
+pdp1145  ror 1                                        000000
+pdp1145  ror cc Z V C                                 000007
+pdp1145  rol 100000                                   000000
+pdp1145  rol cc Z V C                                 000007
+pdp1145  asr 100001                                   140000
+pdp1145  asr cc N C                                   000011
+pdp1145  asl 40000                                    100000
+pdp1145  asl cc N V                                   000012
+pdp1145  swab 377                                     177400
+pdp1145  swab cc Z                                    000004
+pdp1145  incb keeps the high byte                     177400
+pdp1145  incb cc Z                                    000004
+pdp1145  sxt N                                        177777
+pdp1145  sxt cc N                                     000010
+pdp1145  xor                                          000000
+pdp1145  xor cc Z                                     000004
+pdp1145  ccc sen sec                                  000011
+pdp1145  (r0)+                                        000001
+pdp1145  (r0)+ steps 2                                003002
+pdp1145  movb (r0)+                                   000002
+pdp1145  movb (r0)+ steps 1                           003003
+pdp1145  movb (sp)+ steps 2                           003002
+pdp1145  -(r0)                                        000002
+pdp1145  -(r0) register                               003002
+pdp1145  @(r0)+                                       000001
+pdp1145  @(r0)+ steps 2                               003012
+pdp1145  @-(r0)                                       000001
+pdp1145  4(r0)                                        000003
+pdp1145  4(r0) pc past the index                      001004
+pdp1145  @10(r0)                                      000001
+pdp1145  (r0)                                         000004
+pdp1145  @#3004                                       000003
+pdp1145  relative                                     001234
+pdp1145  relative deferred                            000004
+pdp1145  two words: source then destination           003000
+pdp1145  mov r0,(r0)+                                 003020
+pdp1145  beq taken                                    001004
+pdp1145  bne not taken                                001002
+pdp1145  bgt N=V                                      001004
+pdp1145  blos C                                       001004
+pdp1145  sob loop                                     000003
+pdp1145  sob r1                                       000000
+pdp1145  sob falls through                            001004
+pdp1145  jsr pc                                       001006
+pdp1145  jsr pushes                                   001004
+pdp1145  rts pc                                       001004
+pdp1145  rts pops                                     002000
+pdp1145  jsr r5 links                                 001004
+pdp1145  jsr r5 pushes r5                             000123
+pdp1145  rts r5                                       000123
+pdp1145  emt vector 30                                004030
+pdp1145  emt pushes the pc                            001002
+pdp1145  emt pushes the psw                           000343
+pdp1145  emt new psw                                  000340
+pdp1145  trap vector 34                               004034
+pdp1145  iot vector 20                                004020
+pdp1145  bpt vector 14                                004014
+pdp1145  reserved 000010: vector 10                   004010
+pdp1145  jmp r0                                       004010
+pdp1145  rti pc                                       001234
+pdp1145  rti psw                                      000017
+pdp1145  rti sp                                       002000
+pdp1145  odd address traps to 4                       004004
+pdp1145  odd abort: r0 backed out                     003001
+pdp1145  odd abort: the pc pushed                     001000
+pdp1145  red zone: vector 4                           004004
+pdp1145  red zone: sp                                 000000
+pdp1145  red zone: the pc pushed                      001000
+pdp1145  yellow zone trap                             004004
+pdp1145  the push done                                000055
+pdp1145  interrupt at level 5                         004060
+pdp1145  interrupt psw                                000340
+pdp1145  level 5 masked at priority 5                 001002
+pdp1145  spl 3                                        000140
+pdp1145  halt                                         000002
+pdp1145  mul 3*-4 high                                177777
+pdp1145  mul low                                      177764
+pdp1145  mul cc N                                     000010
+pdp1145  mul 400*400                                  000001
+pdp1145  mul low 0                                    000000
+pdp1145  mul cc C                                     000001
+pdp1145  div 15/4                                     000003
+pdp1145  div rem                                      000003
+pdp1145  div cc                                       000000
+pdp1145  div -15/-4                                   000003
+pdp1145  div rem -3                                   177775
+pdp1145  div by 0 keeps r2                            000000
+pdp1145  div by 0 cc Z V C                            000007
+pdp1145  div overflow cc V                            000002
+pdp1145  ash 1<<3                                     000010
+pdp1145  ash cc                                       000000
+pdp1145  ash 1>>1                                     000000
+pdp1145  ash cc Z C                                   000005
+pdp1145  ash 40000<<1 cc N V                          000012
+pdp1145  ashc high                                    000001
+pdp1145  ashc low                                     000000
+pdp1145  ashc cc                                      000000
+pdp1145  ashc >>16 high                               177777
+pdp1145  ashc >>16 low                                100000
+pdp1145  ashc cc N                                    000010
+pdp1145f mov #5,r0                                    000005
+pdp1145f mov cc                                       000000
+pdp1145f movb #200,r1 extends the sign                177600
+pdp1145f movb cc                                      000010
+pdp1145f add 77777+1                                  100000
+pdp1145f add cc N V                                   000012
+pdp1145f add 177777+1                                 000000
+pdp1145f add cc Z C                                   000005
+pdp1145f sub 0-1                                      177777
+pdp1145f sub cc N C                                   000011
+pdp1145f sub 100000-1                                 077777
+pdp1145f sub cc V                                     000002
+pdp1145f cmp 1,2 cc N C                               000011
+pdp1145f cmp keeps r1                                 000002
+pdp1145f cmp 100000,1 cc V                            000002
+pdp1145f cmpb low bytes equal cc Z                    000004
+pdp1145f bic                                          177760
+pdp1145f bic cc N, C kept                             000011
+pdp1145f bis                                          000177
+pdp1145f bit cc Z                                     000004
+pdp1145f clr                                          000000
+pdp1145f clr cc Z                                     000004
+pdp1145f com 0                                        177777
+pdp1145f com cc N C                                   000011
+pdp1145f inc 77777                                    100000
+pdp1145f inc cc N V, C kept                           000013
+pdp1145f dec 100000                                   077777
+pdp1145f dec cc V                                     000002
+pdp1145f neg 100000                                   100000
+pdp1145f neg cc N V C                                 000013
+pdp1145f neg 0 cc Z                                   000004
+pdp1145f adc 177777+C                                 000000
+pdp1145f adc cc Z C                                   000005
+pdp1145f sbc 0-C                                      177777
+pdp1145f sbc cc N C                                   000011
+pdp1145f tst 0 cc Z                                   000004
+pdp1145f ror 1                                        000000
+pdp1145f ror cc Z V C                                 000007
+pdp1145f rol 100000                                   000000
+pdp1145f rol cc Z V C                                 000007
+pdp1145f asr 100001                                   140000
+pdp1145f asr cc N C                                   000011
+pdp1145f asl 40000                                    100000
+pdp1145f asl cc N V                                   000012
+pdp1145f swab 377                                     177400
+pdp1145f swab cc Z                                    000004
+pdp1145f incb keeps the high byte                     177400
+pdp1145f incb cc Z                                    000004
+pdp1145f sxt N                                        177777
+pdp1145f sxt cc N                                     000010
+pdp1145f xor                                          000000
+pdp1145f xor cc Z                                     000004
+pdp1145f ccc sen sec                                  000011
+pdp1145f (r0)+                                        000001
+pdp1145f (r0)+ steps 2                                003002
+pdp1145f movb (r0)+                                   000002
+pdp1145f movb (r0)+ steps 1                           003003
+pdp1145f movb (sp)+ steps 2                           003002
+pdp1145f -(r0)                                        000002
+pdp1145f -(r0) register                               003002
+pdp1145f @(r0)+                                       000001
+pdp1145f @(r0)+ steps 2                               003012
+pdp1145f @-(r0)                                       000001
+pdp1145f 4(r0)                                        000003
+pdp1145f 4(r0) pc past the index                      001004
+pdp1145f @10(r0)                                      000001
+pdp1145f (r0)                                         000004
+pdp1145f @#3004                                       000003
+pdp1145f relative                                     001234
+pdp1145f relative deferred                            000004
+pdp1145f two words: source then destination           003000
+pdp1145f mov r0,(r0)+                                 003020
+pdp1145f beq taken                                    001004
+pdp1145f bne not taken                                001002
+pdp1145f bgt N=V                                      001004
+pdp1145f blos C                                       001004
+pdp1145f sob loop                                     000003
+pdp1145f sob r1                                       000000
+pdp1145f sob falls through                            001004
+pdp1145f jsr pc                                       001006
+pdp1145f jsr pushes                                   001004
+pdp1145f rts pc                                       001004
+pdp1145f rts pops                                     002000
+pdp1145f jsr r5 links                                 001004
+pdp1145f jsr r5 pushes r5                             000123
+pdp1145f rts r5                                       000123
+pdp1145f emt vector 30                                004030
+pdp1145f emt pushes the pc                            001002
+pdp1145f emt pushes the psw                           000343
+pdp1145f emt new psw                                  000340
+pdp1145f trap vector 34                               004034
+pdp1145f iot vector 20                                004020
+pdp1145f bpt vector 14                                004014
+pdp1145f reserved 000010: vector 10                   004010
+pdp1145f jmp r0                                       004010
+pdp1145f rti pc                                       001234
+pdp1145f rti psw                                      000017
+pdp1145f rti sp                                       002000
+pdp1145f odd address traps to 4                       004004
+pdp1145f odd abort: r0 backed out                     003001
+pdp1145f odd abort: the pc pushed                     001000
+pdp1145f red zone: vector 4                           004004
+pdp1145f red zone: sp                                 000000
+pdp1145f red zone: the pc pushed                      001000
+pdp1145f yellow zone trap                             004004
+pdp1145f the push done                                000055
+pdp1145f interrupt at level 5                         004060
+pdp1145f interrupt psw                                000340
+pdp1145f level 5 masked at priority 5                 001002
+pdp1145f spl 3                                        000140
+pdp1145f halt                                         000002
+pdp1145f mul 3*-4 high                                177777
+pdp1145f mul low                                      177764
+pdp1145f mul cc N                                     000010
+pdp1145f mul 400*400                                  000001
+pdp1145f mul low 0                                    000000
+pdp1145f mul cc C                                     000001
+pdp1145f div 15/4                                     000003
+pdp1145f div rem                                      000003
+pdp1145f div cc                                       000000
+pdp1145f div -15/-4                                   000003
+pdp1145f div rem -3                                   177775
+pdp1145f div by 0 keeps r2                            000000
+pdp1145f div by 0 cc Z V C                            000007
+pdp1145f div overflow cc V                            000002
+pdp1145f ash 1<<3                                     000010
+pdp1145f ash cc                                       000000
+pdp1145f ash 1>>1                                     000000
+pdp1145f ash cc Z C                                   000005
+pdp1145f ash 40000<<1 cc N V                          000012
+pdp1145f ashc high                                    000001
+pdp1145f ashc low                                     000000
+pdp1145f ashc cc                                      000000
+pdp1145f ashc >>16 high                               177777
+pdp1145f ashc >>16 low                                100000
+pdp1145f ashc cc N                                    000010
+pdp1170  mov #5,r0                                    000005
+pdp1170  mov cc                                       000000
+pdp1170  movb #200,r1 extends the sign                177600
+pdp1170  movb cc                                      000010
+pdp1170  add 77777+1                                  100000
+pdp1170  add cc N V                                   000012
+pdp1170  add 177777+1                                 000000
+pdp1170  add cc Z C                                   000005
+pdp1170  sub 0-1                                      177777
+pdp1170  sub cc N C                                   000011
+pdp1170  sub 100000-1                                 077777
+pdp1170  sub cc V                                     000002
+pdp1170  cmp 1,2 cc N C                               000011
+pdp1170  cmp keeps r1                                 000002
+pdp1170  cmp 100000,1 cc V                            000002
+pdp1170  cmpb low bytes equal cc Z                    000004
+pdp1170  bic                                          177760
+pdp1170  bic cc N, C kept                             000011
+pdp1170  bis                                          000177
+pdp1170  bit cc Z                                     000004
+pdp1170  clr                                          000000
+pdp1170  clr cc Z                                     000004
+pdp1170  com 0                                        177777
+pdp1170  com cc N C                                   000011
+pdp1170  inc 77777                                    100000
+pdp1170  inc cc N V, C kept                           000013
+pdp1170  dec 100000                                   077777
+pdp1170  dec cc V                                     000002
+pdp1170  neg 100000                                   100000
+pdp1170  neg cc N V C                                 000013
+pdp1170  neg 0 cc Z                                   000004
+pdp1170  adc 177777+C                                 000000
+pdp1170  adc cc Z C                                   000005
+pdp1170  sbc 0-C                                      177777
+pdp1170  sbc cc N C                                   000011
+pdp1170  tst 0 cc Z                                   000004
+pdp1170  ror 1                                        000000
+pdp1170  ror cc Z V C                                 000007
+pdp1170  rol 100000                                   000000
+pdp1170  rol cc Z V C                                 000007
+pdp1170  asr 100001                                   140000
+pdp1170  asr cc N C                                   000011
+pdp1170  asl 40000                                    100000
+pdp1170  asl cc N V                                   000012
+pdp1170  swab 377                                     177400
+pdp1170  swab cc Z                                    000004
+pdp1170  incb keeps the high byte                     177400
+pdp1170  incb cc Z                                    000004
+pdp1170  sxt N                                        177777
+pdp1170  sxt cc N                                     000010
+pdp1170  xor                                          000000
+pdp1170  xor cc Z                                     000004
+pdp1170  ccc sen sec                                  000011
+pdp1170  (r0)+                                        000001
+pdp1170  (r0)+ steps 2                                003002
+pdp1170  movb (r0)+                                   000002
+pdp1170  movb (r0)+ steps 1                           003003
+pdp1170  movb (sp)+ steps 2                           003002
+pdp1170  -(r0)                                        000002
+pdp1170  -(r0) register                               003002
+pdp1170  @(r0)+                                       000001
+pdp1170  @(r0)+ steps 2                               003012
+pdp1170  @-(r0)                                       000001
+pdp1170  4(r0)                                        000003
+pdp1170  4(r0) pc past the index                      001004
+pdp1170  @10(r0)                                      000001
+pdp1170  (r0)                                         000004
+pdp1170  @#3004                                       000003
+pdp1170  relative                                     001234
+pdp1170  relative deferred                            000004
+pdp1170  two words: source then destination           003000
+pdp1170  mov r0,(r0)+                                 003020
+pdp1170  beq taken                                    001004
+pdp1170  bne not taken                                001002
+pdp1170  bgt N=V                                      001004
+pdp1170  blos C                                       001004
+pdp1170  sob loop                                     000003
+pdp1170  sob r1                                       000000
+pdp1170  sob falls through                            001004
+pdp1170  jsr pc                                       001006
+pdp1170  jsr pushes                                   001004
+pdp1170  rts pc                                       001004
+pdp1170  rts pops                                     002000
+pdp1170  jsr r5 links                                 001004
+pdp1170  jsr r5 pushes r5                             000123
+pdp1170  rts r5                                       000123
+pdp1170  emt vector 30                                004030
+pdp1170  emt pushes the pc                            001002
+pdp1170  emt pushes the psw                           000343
+pdp1170  emt new psw                                  000340
+pdp1170  trap vector 34                               004034
+pdp1170  iot vector 20                                004020
+pdp1170  bpt vector 14                                004014
+pdp1170  reserved 000010: vector 10                   004010
+pdp1170  jmp r0                                       004010
+pdp1170  rti pc                                       001234
+pdp1170  rti psw                                      000017
+pdp1170  rti sp                                       002000
+pdp1170  odd address traps to 4                       004004
+pdp1170  odd abort: r0 backed out                     003001
+pdp1170  odd abort: the pc pushed                     001000
+pdp1170  red zone: vector 4                           004004
+pdp1170  red zone: sp                                 000000
+pdp1170  red zone: the pc pushed                      001000
+pdp1170  yellow zone trap                             004004
+pdp1170  the push done                                000055
+pdp1170  interrupt at level 5                         004060
+pdp1170  interrupt psw                                000340
+pdp1170  level 5 masked at priority 5                 001002
+pdp1170  spl 3                                        000140
+pdp1170  halt                                         000002
+pdp1170  mul 3*-4 high                                177777
+pdp1170  mul low                                      177764
+pdp1170  mul cc N                                     000010
+pdp1170  mul 400*400                                  000001
+pdp1170  mul low 0                                    000000
+pdp1170  mul cc C                                     000001
+pdp1170  div 15/4                                     000003
+pdp1170  div rem                                      000003
+pdp1170  div cc                                       000000
+pdp1170  div -15/-4                                   000003
+pdp1170  div rem -3                                   177775
+pdp1170  div by 0 keeps r2                            000000
+pdp1170  div by 0 cc Z V C                            000007
+pdp1170  div overflow cc V                            000002
+pdp1170  ash 1<<3                                     000010
+pdp1170  ash cc                                       000000
+pdp1170  ash 1>>1                                     000000
+pdp1170  ash cc Z C                                   000005
+pdp1170  ash 40000<<1 cc N V                          000012
+pdp1170  ashc high                                    000001
+pdp1170  ashc low                                     000000
+pdp1170  ashc cc                                      000000
+pdp1170  ashc >>16 high                               177777
+pdp1170  ashc >>16 low                                100000
+pdp1170  ashc cc N                                    000010
+pdp1170f mov #5,r0                                    000005
+pdp1170f mov cc                                       000000
+pdp1170f movb #200,r1 extends the sign                177600
+pdp1170f movb cc                                      000010
+pdp1170f add 77777+1                                  100000
+pdp1170f add cc N V                                   000012
+pdp1170f add 177777+1                                 000000
+pdp1170f add cc Z C                                   000005
+pdp1170f sub 0-1                                      177777
+pdp1170f sub cc N C                                   000011
+pdp1170f sub 100000-1                                 077777
+pdp1170f sub cc V                                     000002
+pdp1170f cmp 1,2 cc N C                               000011
+pdp1170f cmp keeps r1                                 000002
+pdp1170f cmp 100000,1 cc V                            000002
+pdp1170f cmpb low bytes equal cc Z                    000004
+pdp1170f bic                                          177760
+pdp1170f bic cc N, C kept                             000011
+pdp1170f bis                                          000177
+pdp1170f bit cc Z                                     000004
+pdp1170f clr                                          000000
+pdp1170f clr cc Z                                     000004
+pdp1170f com 0                                        177777
+pdp1170f com cc N C                                   000011
+pdp1170f inc 77777                                    100000
+pdp1170f inc cc N V, C kept                           000013
+pdp1170f dec 100000                                   077777
+pdp1170f dec cc V                                     000002
+pdp1170f neg 100000                                   100000
+pdp1170f neg cc N V C                                 000013
+pdp1170f neg 0 cc Z                                   000004
+pdp1170f adc 177777+C                                 000000
+pdp1170f adc cc Z C                                   000005
+pdp1170f sbc 0-C                                      177777
+pdp1170f sbc cc N C                                   000011
+pdp1170f tst 0 cc Z                                   000004
+pdp1170f ror 1                                        000000
+pdp1170f ror cc Z V C                                 000007
+pdp1170f rol 100000                                   000000
+pdp1170f rol cc Z V C                                 000007
+pdp1170f asr 100001                                   140000
+pdp1170f asr cc N C                                   000011
+pdp1170f asl 40000                                    100000
+pdp1170f asl cc N V                                   000012
+pdp1170f swab 377                                     177400
+pdp1170f swab cc Z                                    000004
+pdp1170f incb keeps the high byte                     177400
+pdp1170f incb cc Z                                    000004
+pdp1170f sxt N                                        177777
+pdp1170f sxt cc N                                     000010
+pdp1170f xor                                          000000
+pdp1170f xor cc Z                                     000004
+pdp1170f ccc sen sec                                  000011
+pdp1170f (r0)+                                        000001
+pdp1170f (r0)+ steps 2                                003002
+pdp1170f movb (r0)+                                   000002
+pdp1170f movb (r0)+ steps 1                           003003
+pdp1170f movb (sp)+ steps 2                           003002
+pdp1170f -(r0)                                        000002
+pdp1170f -(r0) register                               003002
+pdp1170f @(r0)+                                       000001
+pdp1170f @(r0)+ steps 2                               003012
+pdp1170f @-(r0)                                       000001
+pdp1170f 4(r0)                                        000003
+pdp1170f 4(r0) pc past the index                      001004
+pdp1170f @10(r0)                                      000001
+pdp1170f (r0)                                         000004
+pdp1170f @#3004                                       000003
+pdp1170f relative                                     001234
+pdp1170f relative deferred                            000004
+pdp1170f two words: source then destination           003000
+pdp1170f mov r0,(r0)+                                 003020
+pdp1170f beq taken                                    001004
+pdp1170f bne not taken                                001002
+pdp1170f bgt N=V                                      001004
+pdp1170f blos C                                       001004
+pdp1170f sob loop                                     000003
+pdp1170f sob r1                                       000000
+pdp1170f sob falls through                            001004
+pdp1170f jsr pc                                       001006
+pdp1170f jsr pushes                                   001004
+pdp1170f rts pc                                       001004
+pdp1170f rts pops                                     002000
+pdp1170f jsr r5 links                                 001004
+pdp1170f jsr r5 pushes r5                             000123
+pdp1170f rts r5                                       000123
+pdp1170f emt vector 30                                004030
+pdp1170f emt pushes the pc                            001002
+pdp1170f emt pushes the psw                           000343
+pdp1170f emt new psw                                  000340
+pdp1170f trap vector 34                               004034
+pdp1170f iot vector 20                                004020
+pdp1170f bpt vector 14                                004014
+pdp1170f reserved 000010: vector 10                   004010
+pdp1170f jmp r0                                       004010
+pdp1170f rti pc                                       001234
+pdp1170f rti psw                                      000017
+pdp1170f rti sp                                       002000
+pdp1170f odd address traps to 4                       004004
+pdp1170f odd abort: r0 backed out                     003001
+pdp1170f odd abort: the pc pushed                     001000
+pdp1170f red zone: vector 4                           004004
+pdp1170f red zone: sp                                 000000
+pdp1170f red zone: the pc pushed                      001000
+pdp1170f yellow zone trap                             004004
+pdp1170f the push done                                000055
+pdp1170f interrupt at level 5                         004060
+pdp1170f interrupt psw                                000340
+pdp1170f level 5 masked at priority 5                 001002
+pdp1170f spl 3                                        000140
+pdp1170f halt                                         000002
+pdp1170f mul 3*-4 high                                177777
+pdp1170f mul low                                      177764
+pdp1170f mul cc N                                     000010
+pdp1170f mul 400*400                                  000001
+pdp1170f mul low 0                                    000000
+pdp1170f mul cc C                                     000001
+pdp1170f div 15/4                                     000003
+pdp1170f div rem                                      000003
+pdp1170f div cc                                       000000
+pdp1170f div -15/-4                                   000003
+pdp1170f div rem -3                                   177775
+pdp1170f div by 0 keeps r2                            000000
+pdp1170f div by 0 cc Z V C                            000007
+pdp1170f div overflow cc V                            000002
+pdp1170f ash 1<<3                                     000010
+pdp1170f ash cc                                       000000
+pdp1170f ash 1>>1                                     000000
+pdp1170f ash cc Z C                                   000005
+pdp1170f ash 40000<<1 cc N V                          000012
+pdp1170f ashc high                                    000001
+pdp1170f ashc low                                     000000
+pdp1170f ashc cc                                      000000
+pdp1170f ashc >>16 high                               177777
+pdp1170f ashc >>16 low                                100000
+pdp1170f ashc cc N                                    000010
+j11      mov #5,r0                                    000005
+j11      mov cc                                       000000
+j11      movb #200,r1 extends the sign                177600
+j11      movb cc                                      000010
+j11      add 77777+1                                  100000
+j11      add cc N V                                   000012
+j11      add 177777+1                                 000000
+j11      add cc Z C                                   000005
+j11      sub 0-1                                      177777
+j11      sub cc N C                                   000011
+j11      sub 100000-1                                 077777
+j11      sub cc V                                     000002
+j11      cmp 1,2 cc N C                               000011
+j11      cmp keeps r1                                 000002
+j11      cmp 100000,1 cc V                            000002
+j11      cmpb low bytes equal cc Z                    000004
+j11      bic                                          177760
+j11      bic cc N, C kept                             000011
+j11      bis                                          000177
+j11      bit cc Z                                     000004
+j11      clr                                          000000
+j11      clr cc Z                                     000004
+j11      com 0                                        177777
+j11      com cc N C                                   000011
+j11      inc 77777                                    100000
+j11      inc cc N V, C kept                           000013
+j11      dec 100000                                   077777
+j11      dec cc V                                     000002
+j11      neg 100000                                   100000
+j11      neg cc N V C                                 000013
+j11      neg 0 cc Z                                   000004
+j11      adc 177777+C                                 000000
+j11      adc cc Z C                                   000005
+j11      sbc 0-C                                      177777
+j11      sbc cc N C                                   000011
+j11      tst 0 cc Z                                   000004
+j11      ror 1                                        000000
+j11      ror cc Z V C                                 000007
+j11      rol 100000                                   000000
+j11      rol cc Z V C                                 000007
+j11      asr 100001                                   140000
+j11      asr cc N C                                   000011
+j11      asl 40000                                    100000
+j11      asl cc N V                                   000012
+j11      swab 377                                     177400
+j11      swab cc Z                                    000004
+j11      incb keeps the high byte                     177400
+j11      incb cc Z                                    000004
+j11      sxt N                                        177777
+j11      sxt cc N                                     000010
+j11      xor                                          000000
+j11      xor cc Z                                     000004
+j11      ccc sen sec                                  000011
+j11      (r0)+                                        000001
+j11      (r0)+ steps 2                                003002
+j11      movb (r0)+                                   000002
+j11      movb (r0)+ steps 1                           003003
+j11      movb (sp)+ steps 2                           003002
+j11      -(r0)                                        000002
+j11      -(r0) register                               003002
+j11      @(r0)+                                       000001
+j11      @(r0)+ steps 2                               003012
+j11      @-(r0)                                       000001
+j11      4(r0)                                        000003
+j11      4(r0) pc past the index                      001004
+j11      @10(r0)                                      000001
+j11      (r0)                                         000004
+j11      @#3004                                       000003
+j11      relative                                     001234
+j11      relative deferred                            000004
+j11      two words: source then destination           003000
+j11      mov r0,(r0)+                                 003022
+j11      beq taken                                    001004
+j11      bne not taken                                001002
+j11      bgt N=V                                      001004
+j11      blos C                                       001004
+j11      sob loop                                     000003
+j11      sob r1                                       000000
+j11      sob falls through                            001004
+j11      jsr pc                                       001006
+j11      jsr pushes                                   001004
+j11      rts pc                                       001004
+j11      rts pops                                     002000
+j11      jsr r5 links                                 001004
+j11      jsr r5 pushes r5                             000123
+j11      rts r5                                       000123
+j11      emt vector 30                                004030
+j11      emt pushes the pc                            001002
+j11      emt pushes the psw                           000343
+j11      emt new psw                                  000340
+j11      trap vector 34                               004034
+j11      iot vector 20                                004020
+j11      bpt vector 14                                004014
+j11      reserved 000010: vector 10                   004010
+j11      jmp r0                                       004010
+j11      rti pc                                       001234
+j11      rti psw                                      000017
+j11      rti sp                                       002000
+j11      odd address traps to 4                       004004
+j11      odd abort: r0 backed out                     003001
+j11      odd abort: the pc pushed                     001000
+j11      yellow zone trap                             004004
+j11      the push done                                000055
+j11      interrupt at level 5                         004060
+j11      interrupt psw                                000340
+j11      level 5 masked at priority 5                 001002
+j11      spl 3                                        000140
+j11      halt                                         000002
+j11      mul 3*-4 high                                177777
+j11      mul low                                      177764
+j11      mul cc N                                     000010
+j11      mul 400*400                                  000001
+j11      mul low 0                                    000000
+j11      mul cc C                                     000001
+j11      div 15/4                                     000003
+j11      div rem                                      000003
+j11      div cc                                       000000
+j11      div -15/-4                                   000003
+j11      div rem -3                                   177775
+j11      div by 0 keeps r2                            000000
+j11      div by 0 cc Z V C                            000007
+j11      div overflow cc V                            000002
+j11      ash 1<<3                                     000010
+j11      ash cc                                       000000
+j11      ash 1>>1                                     000000
+j11      ash cc Z C                                   000005
+j11      ash 40000<<1 cc N V                          000012
+j11      ashc high                                    000001
+j11      ashc low                                     000000
+j11      ashc cc                                      000000
+j11      ashc >>16 high                               177777
+j11      ashc >>16 low                                100000
+j11      ashc cc N                                    000010
+1174 checks, 0 wrong
 [exit 0]

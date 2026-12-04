@@ -33,7 +33,7 @@
 (defbranch bcs "BCS (BLO): C = 1" (flag-set-p c))
 
 (defpdp11 sob (:doc "SOB R,off: R <- R - 1; unless 0, PC <- PC - 2 * off")
-  (let ((x (wrap 16 (- (reg r r) 1))))
+  (let ((x (wrap 16 (- (gpr r) 1))))
     (set-gpr r x)
     (when (/= x 0) (branch-to (pc-rel (- (* 2 off)))))))
 
@@ -53,21 +53,21 @@
       (jmp-reg-trap)
       (with-operand (d dd 16)
         (let ((to (loc-address d)))
-          (push-word (reg r r))
-          (set-gpr r (reg r 7))
+          (push-word (gpr r))
+          (set-gpr r (gpr 7))
           (branch-to to)))))
 
 (defpdp11 rts (:doc "RTS R: PC <- R, R <- (SP)+")
-  (let* ((sp (reg r 6)) (v (rdw sp (space-d))))
-    (branch-to (reg r r))
-    (unless (= r 6) (set-reg r 6 (wrap 16 (+ sp 2))))
+  (let* ((sp (gpr 6)) (v (rdw sp (space-d))))
+    (branch-to (gpr r))
+    (unless (= r 6) (set-gpr 6 (wrap 16 (+ sp 2))))
     (set-gpr r v)))
 
 (defpdp11 mark (:doc "MARK n: SP <- PC + 2n, PC <- R5, R5 <- (SP)+")
-  (let* ((a (wrap 16 (+ (reg r 7) (* 2 n)))) (v (rdw a (space-d))))
-    (branch-to (reg r 5))
-    (set-reg r 5 v)
-    (set-reg r 6 (wrap 16 (+ a 2)))))
+  (let* ((a (wrap 16 (+ (gpr 7) (* 2 n)))) (v (rdw a (space-d))))
+    (branch-to (gpr 5))
+    (set-gpr 5 v)
+    (set-gpr 6 (wrap 16 (+ a 2)))))
 
 ;;; ---- trap instructions ----------------------------------------------------------
 
@@ -82,8 +82,8 @@
 ;; (the trace of the next instruction for RTT) [PDP11AH] 4.? "RTT"
 ;; *(unverified)*.
 (defmacro return-from-interrupt (rti)
-  `(let* ((sp (reg r 6)) (npc (rdw sp (space-d))) (npsw (rdw (+ sp 2) (space-d))))
-     (set-reg r 6 (wrap 16 (+ sp 4)))
+  `(let* ((sp (gpr 6)) (npc (rdw sp (space-d))) (npsw (rdw (+ sp 2) (space-d))))
+     (set-gpr 6 (wrap 16 (+ sp 4)))
      (mcall set-psw (if (kernel-p)
                         npsw
                         (logior (logand npsw (lognot #o174340))
@@ -120,7 +120,7 @@
   (when (kernel-p) (set-reg-field psw pri n)))
 
 (defpdp11 mfpt (:doc "MFPT: R0 <- the processor type")
-  (set-reg r 0 (model-value :mfpt)))
+  (set-gpr 0 (model-value :mfpt)))
 
 ;; the condition code operators 000240-000277: bit 4 set or clear, bits
 ;; 3-0 the flags N Z V C (NOP is 000240, CCC 000257, SCC 000277)
@@ -166,7 +166,7 @@
       (let ((pm (reg-field psw pm)))
         (with-operand (d dd 16)
           (let ((x (if (loc-reg-p d)
-                       (let ((rn (wrap 3 d))) (if (= rn 6) (mode-sp pm) (reg r rn)))
+                       (let ((rn (wrap 3 d))) (if (= rn 6) (mode-sp pm) (gpr rn)))
                        (rdw (loc-va d) ,(if d-space
                                             `(space-d-of pm)
                                             `(if (and (= pm +user+) (= (cur-mode) +user+))
@@ -178,9 +178,9 @@
 (defmacro move-to-previous (d-space)
   `(feature-case
      (:mxpy
-      (let* ((pm (reg-field psw pm)) (sp (reg r 6)) (x (rdw sp (space-d))))
-        (set-reg r 6 (wrap 16 (+ sp 2)))
-        (mmr1-note 6 2)
+      (let* ((pm (reg-field psw pm)) (sp (gpr 6)) (x (rdw sp (space-d))))
+        (set-gpr 6 (wrap 16 (+ sp 2)))
+        (note-reg-change 6 2)
         (with-operand (d dd 16)
           (set-reg-fields psw n (sign-of 16 x) z (zero-p x) v 0)
           (if (loc-reg-p d)
@@ -199,25 +199,28 @@
 (defpdp11 mtpi (:doc "MTPI dst: the previous mode's I space word <- (SP)+") (move-to-previous nil))
 (defpdp11 mtpd (:doc "MTPD dst: the previous mode's D space word <- (SP)+") (move-to-previous t))
 
-;; CSM (the J-11): with MMR3 bit 3 set and outside kernel mode, a call to
-;; supervisor mode: the source, the PC and the PSW (its flags cleared)
-;; pushed on the supervisor's stack, the mode supervisor with the previous
-;; mode the current one, T cleared, the PC from supervisor I space's 10,
-;; else a reserved instruction. The pushes are at the current R6, as
-;; [SIMH] (CSM) does *(unverified: [PDP11AH] "CSM" takes the supervisor's
-;; SP)*.
+;; CSM (the J-11), as [PDP11AH] Table 5-1 "CSM" gives it (the maintainer
+;; chose the handbook): with MMR3 bit 3 set and outside kernel mode, the
+;; supervisor SP takes the current SP; the PSW with its condition codes
+;; cleared, the PC and the word the operand addresses are pushed on it
+;; (supervisor D space); the PSW's previous mode takes the current mode,
+;; its current mode supervisor, T 0; the PC the word at 10 "in Supervisor
+;; space" (I space, as [SIMH]); else a trap to 10. The operand is read in
+;; the calling mode *(unverified: the handbook lists "-(SP) <- (dst)"
+;; after the mode change)*. [SIMH] agrees. The word at 10 is read before
+;; anything is written, so that an abort leaves the state as it was.
 (defpdp11 csm (:doc "CSM src: call supervisor mode")
   (if (and (= (bit-at (reg mmr3) 3) 1) (not (kernel-p)))
       (with-operand (d dd 16)
-        (let* ((x (loc-read 16 d)) (sp (reg r 6)) (ssp (space-d-of +super+))
-               (opsw (logand (reg psw) (lognot 15))) (cm (cur-mode)))
+        (let* ((x (loc-read 16 d)) (sp (gpr 6)) (ssp (space-d-of +super+))
+               (opsw (logand (reg psw) (lognot 15))) (cm (cur-mode))
+               (npc (rdw #o10 (space-of +super+ 0))))
           (wrw (- sp 2) ssp opsw)
-          (wrw (- sp 4) ssp (reg r 7))
+          (wrw (- sp 4) ssp (gpr 7))
           (wrw (- sp 6) ssp x)
-          (let ((nsp (wrap 16 (- sp 6))))
-            (mcall set-psw (logior (logand opsw (lognot #o170020)) (ash +super+ 14) (ash cm 12)))
-            (set-reg r 6 nsp)
-            (branch-to (rdw #o10 (space-of +super+ 0))))))
+          (mcall set-psw (logior (logand opsw (lognot #o170020)) (ash +super+ 14) (ash cm 12)))
+          (set-gpr 6 (wrap 16 (- sp 6)))
+          (branch-to npc)))
       (raise :illegal)))
 
 ;; TSTSET and WRTLCK (the J-11's interlocked operations): a memory
@@ -228,13 +231,13 @@
       (with-operand (d dd 16)
         (let ((x (loc-read 16 d)))
           (set-reg-fields psw n (sign-of 16 x) z (zero-p x) v 0 c (bit-at x 0))
-          (set-reg r 0 x)
+          (set-gpr 0 x)
           (loc-write 16 d (logior x 1))))))
 
 (defpdp11 wrtlck (:doc "WRTLCK dst: dst <- R0; N Z of R0, V 0")
   (if (< dd 8)
       (raise :illegal)
       (with-operand (d dd 16)
-        (let ((x (reg r 0)))
+        (let ((x (gpr 0)))
           (set-reg-fields psw n (sign-of 16 x) z (zero-p x) v 0)
           (loc-write 16 d x)))))

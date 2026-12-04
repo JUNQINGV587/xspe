@@ -1,11 +1,19 @@
-lsi11   ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
-         psw=00E1 pc=0220
-pdp1134 ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
-         psw=00E1 pc=0220
-pdp1145 ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
-         psw=00E1 pc=0220
-pdp1170 ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
-         psw=00E1 pc=0220
-j11     ran 35 stop 2 r=0037 r=0037 r=0000 r=D6D8 r=0006 r=0007 r=0400 r=0220
-         psw=00E1 pc=0220
+lsi11    ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+lsi11kev ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+pdp1134  ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+pdp1134f ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+pdp1145  ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+pdp1145f ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+pdp1170  ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+pdp1170f ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
+j11      ran 38 stop 2 r=0037 r=0037 r=0000 r=01EF r=0006 r=0007 r=0400
+          psw=00E0 pc=0224
 [exit 0]

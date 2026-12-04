@@ -11,8 +11,9 @@
 ;;;; requests its trap for after the instruction, MMR1 is cleared and MMR2
 ;;;; takes the PC (an MMU not frozen), the word is fetched at the PC in I
 ;;;; space (an odd PC is an odd address abort), R7 set past it (step-begin
-;;;; 2) and the semantics run. A raise becomes a trap request; the PC
-;;;; is R7 after the instruction, aborted or not (step-end).
+;;;; 2) and the semantics run. A raise becomes a trap request; an abort
+;;;; is backed out first (back-out: the registers and R7 as they were
+;;;; before the instruction). The PC is R7 after the instruction (step-end).
 ;;;;
 ;;;; An encoding of the model's table without semantics is refused
 ;;;; (+refused-undescribed+): the step stops with stop 3 and pdp11-refused
@@ -58,7 +59,7 @@
                 '((when (mm-update-p)
                     (set-reg mmr1 0)
                     (set-reg mmr2 (pdp11-pc cpu)))))
-            (set-reg r 7 (pdp11-pc cpu))
+            (setf (pdp11-npc cpu) (pdp11-pc cpu) (pdp11-undo cpu) 0)
             (let ((w (mcall read16 (pdp11-pc cpu) (space-i))))
               (when (= (pdp11-exc cpu) 0)
                 (setf (pdp11-ir cpu) w)
@@ -69,6 +70,7 @@
                 ((= code +exc-refused+) (setf (pdp11-stop cpu) 3))
                 (t (unless (= code 0)
                      (setf (pdp11-exc cpu) 0)
+                     (when (<= code +exc-par+) (back-out))
                      (request-trap code))
                    (step-end)))))))
        (defun ,run (cpu n)
@@ -79,6 +81,19 @@
            (loop while (and (< k n) (< (pdp11-stop cpu) 2))
                  do (,(pdp11-sym m 'step) cpu) (setq k (+ k 1)))
            k)))))
+
+;; an abort: the registers the addressing modes changed (undo, in MMR1's
+;; form: a byte per change, the register in bits 2-0 and the signed
+;; change in bits 7-3) set back, R7 back to the instruction (state.lisp,
+;; "Exceptions")
+(defmacro back-out ()
+  `(let ((u (pdp11-undo cpu)))
+     (dotimes (k 2)
+       (let ((b (bit-field u (* 8 (- 1 k)) 8)))
+         (unless (= b 0)
+           (let ((rn (wrap 3 b)))
+             (set-reg r rn (wrap 16 (- (reg r rn) (sext 5 (bit-field b 3 5)))))))))
+     (setf (pdp11-undo cpu) 0 (pdp11-npc cpu) (pdp11-pc cpu))))
 
 ;; DEFPDPFN for model M alone
 (defmacro defpdp-1 (m name args &body body)
@@ -100,7 +115,6 @@
   (mcall set-psw #o340)
   (set-reg mmr0 0)
   (set-reg mmr3 0)
-  (set-reg r 6 (wrap 16 sp))
-  (set-reg r 7 (wrap 16 pc))
-  (setf (pdp11-pc cpu) (wrap 16 pc))
+  (set-gpr 6 (wrap 16 sp))
+  (setf (pdp11-pc cpu) (wrap 16 pc) (pdp11-npc cpu) (wrap 16 pc))
   0)

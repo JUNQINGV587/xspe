@@ -7,13 +7,23 @@ is a `defmodel` (`model/<name>.lisp`) and its own ISA on the one state
 `prop-case`, `feature-case` and `model-case` forms, which ctil resolves
 when it transpiles.
 
+Each variant sold is a model of its own, as for the 680x0 (the
+maintainer chose this):
+
 | Model | Modes | MMU | Stack limit | JMP R vector | FP | Table (binutils sets) |
 |---|---|---|---|---|---|---|
-| lsi11 | kernel only | - | - | 4 | FIS (KEV11) | basic leis mxps eis fis |
-| pdp1134 | kernel, user | KT11-D, 18 bits | fixed 400 | 4 | FP11 | basic leis eis mxps fpp |
-| pdp1145 | kernel, super, user | KT11-C, 18 bits | register | 10 | FP11 | basic leis eis spl fpp |
-| pdp1170 | kernel, super, user | KT11-C, 22 bits | register | 10 | FP11 | basic leis eis spl fpp |
-| j11 | kernel, super, user | KDJ11, 22 bits | fixed 400 | 10 | FP11 | basic leis csm eis mfpt mproc mxps spl fpp |
+| lsi11 | kernel only | - | - | 4 | - | basic leis mxps |
+| lsi11kev | kernel only | - | - | 4 | FIS (KEV11) | basic leis mxps eis fis |
+| pdp1134 | kernel, user | KT11-D, 18 bits | fixed 400 | 4 | - | basic leis eis mxps |
+| pdp1134f | kernel, user | KT11-D, 18 bits | fixed 400 | 4 | FP11-A | + fpp |
+| pdp1145 | kernel, super, user | KT11-C, 18 bits | register | 10 | - | basic leis eis spl |
+| pdp1145f | kernel, super, user | KT11-C, 18 bits | register | 10 | FP11-B | + fpp |
+| pdp1170 | kernel, super, user | KT11-C, 22 bits | register | 10 | - | basic leis eis spl |
+| pdp1170f | kernel, super, user | KT11-C, 22 bits | register | 10 | FP11-C | + fpp |
+| j11 | kernel, super, user | KDJ11, 22 bits | fixed 400 | 10 | FP11 (microcode) | basic leis csm eis mfpt mproc mxps spl fpp |
+
+The J-11 has the FP11 set in its microcode [PDP11AH] 6; the FPJ11 only
+makes it faster, so it is one model.
 
 The model sets and register masks are [SIMH]'s (docs/refs.md); each is
 named in `model.lisp`.
@@ -37,21 +47,31 @@ named in `model.lisp`.
 
 ## State and the step
 
-R7 is the `defcontrol` npc place: a write to R7 is a branch. The step
-follows [SIMH]'s loop: serve a trap request or an interrupt, else fetch,
-step R7 and execute. A raise becomes a trap request served before the
-next instruction. An abort keeps the register changes the addressing
-modes made, as the hardware does (MMR1 records them on MMU models).
+R7 is the PC: the `defcontrol` place `npc`, as A32's R15. `gpr` and
+`set-gpr` read and write R0-R7; slot 7 of the register file is unused,
+and a write of R7 is a branch. The step follows [SIMH]'s loop: serve a
+trap request or an interrupt, else fetch, step R7 and execute. A raise
+becomes a trap request served before the next instruction.
+
+Aborts are precise (the maintainer chose the kit's rule): the step backs
+out the register changes of the addressing modes (`undo`, in MMR1's
+form) and sets R7 back to the instruction, so the trap pushes the
+instruction's address. MMR1 and MMR2 still record what the hardware
+records. The processor itself leaves the registers stepped ([PDP11AH]
+Appendix B items 28-30).
+
+The I/O page: the processor's registers (PSW, stack limit, PIRQ,
+MMR0-3, the PARs and PDRs) are described; every other I/O page address
+is refused (`+refused-iopage+`) until a machine describes its bus.
+
+CSM follows [PDP11AH] Table 5-1 (the maintainer chose the handbook).
 
 ## Not described yet (refused, `+refused-undescribed+`)
 
 - FIS (FADD, FSUB, FMUL, FDIV) and the whole FP11 (F and D formats,
-  FEC, the -0 and undefined variable traps, vector 244).
+  FEC, the -0 and undefined variable traps, vector 244): waiting for
+  the shared DEC float formats in core.
 - The CIS, the microcode instructions (LDUB, MED, XFC).
-- The encoders, the costs,
-  the host role and the pdp11->pdp11 pair.
-
-## Open questions
-
-See the final report of the branch `pdp11`; each is also a comment at the
-place it applies (`model-choice`, "design question").
+- The LSI-11's FMUL/FDIV push of one word under R6 ([PDP11AH] Appendix
+  B item 22).
+- The encoders, the costs, the host role and the pdp11->pdp11 pair.

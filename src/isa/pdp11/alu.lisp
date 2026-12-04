@@ -28,7 +28,7 @@
     (if (env-model-has env :sdsd)
         `(if (and (< ss 8) (>= dd 8))
              (with-operand (,d dd ,sz)
-               (let ((,s (wrap ,sz (reg r ss)))) ,@body))
+               (let ((,s (wrap ,sz (gpr ss)))) ,@body))
              ,plain)
         plain)))
 
@@ -167,5 +167,5 @@
 
 (defpdp11 xor (:doc "XOR R,dst: dst <- R ^ dst; N Z, V 0")
   (feature-case
-    (:sdsd (with-operand (d dd 16) (let ((s (reg r r))) (xor-body s d))))
-    (t (let ((s (reg r r))) (with-operand (d dd 16) (xor-body s d))))))
+    (:sdsd (with-operand (d dd 16) (let ((s (gpr r))) (xor-body s d))))
+    (t (let ((s (gpr r))) (with-operand (d dd 16) (xor-body s d))))))

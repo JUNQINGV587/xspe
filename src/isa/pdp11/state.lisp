@@ -4,9 +4,10 @@
 ;;;; One state for every model [PDP11AH] 2, 8, 9. The slots are the
 ;;;; programming model's; a model uses the ones it has (model.lisp):
 ;;;;
-;;;;   r           R0-R7 as the program sees them now: R0-R5 of the register
-;;;;               set in use, R6 the stack pointer of the current mode, R7
-;;;;               the PC. R7 is the control flow's npc (below)
+;;;;   r           R0-R6 as the program sees them now: R0-R5 of the register
+;;;;               set in use, R6 the stack pointer of the current mode.
+;;;;               Slot 7 is not used: R7 is the PC, the control flow's own
+;;;;               place npc (below), as A32's R15 (src/isa/a32/state.lisp)
 ;;;;   rset        R0-R5 of the other register set (PSW bit 11, :regsets):
 ;;;;               a write of the PSW that changes the set exchanges them
 ;;;;   stk         the stack pointers by mode (0 kernel, 1 supervisor, 3
@@ -15,7 +16,11 @@
 ;;;;   psw         C V Z N (bits 0-3), T (4), the priority (7-5), the
 ;;;;               register set (11), the previous mode (13-12) and the
 ;;;;               current mode (15-14); a model keeps the bits of :psw-mask
-;;;;   pc ir       the instruction's address and its word
+;;;;   pc npc ir   the instruction's address, R7 (the PC as the instruction
+;;;;               advances it), the instruction's word
+;;;;   undo        the register changes of the instruction's addressing
+;;;;               modes, as MMR1 records them (mmu.lisp), on every model:
+;;;;               an abort backs them out
 ;;;;   stklim pirq cpuerr    the stack limit, program interrupt request and
 ;;;;               CPU error registers (11/45, 11/70, J-11)
 ;;;;   mmr0-mmr3 par pdr     the MMU (mmu.lisp): 64 PARs and PDRs, indexed
@@ -36,7 +41,7 @@
 ;;;; instruction writes only where the handbook writes them.
 ;;;;
 ;;;; Control flow (docs/norm.md topic 4): no delay slot. pc is the
-;;;; instruction's address; npc is R7, which the step sets past the
+;;;; instruction's address; npc is R7 (gpr, set-gpr), which the step sets past the
 ;;;; instruction word (step-begin 2) and which an index word, an immediate
 ;;;; or an absolute address advances, so that an operand's PC is the
 ;;;; address of the next word [PDP11AH] 3.4. A branch's offset is from
@@ -44,13 +49,16 @@
 ;;;;
 ;;;; Exceptions (docs/norm.md, topic 3): a body raises by kind; the code is
 ;;;; left in exc and the body is left at once (:exit). The step turns the
-;;;; code into a trap request (exc.lisp). An abort (a bus error, an odd
-;;;; address, an MMU abort) leaves what the instruction had done until
-;;;; then, as the processor does: the registers an addressing mode stepped
-;;;; stay stepped, and the MMU's MMR1 and MMR2 record what a handler needs
-;;;; to back the instruction out [PDP11AH] 9.? *(unverified)*. This is the
-;;;; PDP-11's contract, not the kit's general one (README.md, "Open
-;;;; questions").
+;;;; code into a trap request (exc.lisp). An abort (the red zone, an odd
+;;;; address, a bus error, an MMU abort, parity) is precise, as the kit's
+;;;; rule is (the maintainer chose this): the step backs out the register
+;;;; changes the addressing modes made (undo) and sets R7 back to the
+;;;; instruction, so the trap pushes the instruction's own address. The
+;;;; processor leaves the registers stepped and the PC advanced
+;;;; ([PDP11AH] Appendix B items 28-30); its MMR1 and MMR2 still record
+;;;; what it records, for a handler that backs the instruction out itself.
+;;;; A trap (an instruction's own, the yellow zone, the T bit, the FPP's)
+;;;; is not an abort: the instruction has completed.
 ;;;;
 ;;;; Memory (topic 8): little-endian 16-bit words on the core's flat space,
 ;;;; physical addresses of up to 22 bits. A body reaches memory through a
@@ -68,7 +76,9 @@
    :type (simple-array (unsigned-byte 16) (4)))
   (psw 0 :type (unsigned-byte 16))
   (pc 0 :type (unsigned-byte 16))
+  (npc 0 :type (unsigned-byte 16))
   (ir 0 :type (unsigned-byte 16))
+  (undo 0 :type (unsigned-byte 16))
   (exc 0 :type (unsigned-byte 16))
   (faddr 0 :type (unsigned-byte 32))
   (treq 0 :type (unsigned-byte 16))
@@ -123,6 +133,8 @@
 (defconstant +refused-nested+ 2)          ; an abort while a trap's vector is read (exc.lisp)
 (defconstant +refused-cis+ 3)             ; the commercial instruction set (exec.lisp)
 (defconstant +refused-maint+ 4)           ; MMR0's maintenance mode, the MMU's own traps of the 11/45 (mmu.lisp)
+(defconstant +refused-iopage+ 5)          ; an I/O page address that is not a processor register (mmu.lisp)
+(defconstant +refused-fp-variant+ 6)      ; an FP11 behaviour of a variant not described (fpp.lisp)
 
 ;;; ---- registers -------------------------------------------------------------------
 ;;;
@@ -131,7 +143,7 @@
 ;;; [SIMH] pdp11_defs.h FPS_V_*.
 
 (defregs pdp11
-  (r :count 8 :width 16 :role :gpr)
+  (r :count 8 :width 16 :role :gpr)      ; slot 7 unused: R7 is npc (gpr below)
   (rset :count 6 :width 16)
   (stk :count 4 :width 16)
   (psw :width 16 :role :flags
@@ -154,8 +166,22 @@
 
 ;;; ---- control flow ------------------------------------------------------------------
 
-(defcontrol pdp11 :pc (pdp11-pc cpu) :npc (aref (pdp11-r cpu) 7) :addr-width 16 :insn-bytes :variable
+(defcontrol pdp11 :pc (pdp11-pc cpu) :npc (pdp11-npc cpu) :addr-width 16 :insn-bytes :variable
   :rel-base :npc)
+
+;; R_n as an instruction reads it: R7 is npc, the PC past the words read so far
+(defmacro gpr (n)
+  (if (integerp n)
+      (if (= n 7) '(pdp11-npc cpu) `(reg r ,n))
+      (let ((g (gensym "N")))
+        `(let ((,g ,n)) (if (= ,g 7) (pdp11-npc cpu) (reg r ,g))))))
+
+;; R_n <- V: a write of R7 is a jump (branch-to)
+(defmacro set-gpr (n v)
+  (if (integerp n)
+      (if (= n 7) `(branch-to ,v) `(set-reg r ,n ,v))
+      (let ((g (gensym "N")) (x (gensym "V")))
+        `(let ((,g ,n) (,x ,v)) (if (= ,g 7) (branch-to ,x) (set-reg r ,g ,x))))))
 
 ;;; ---- exceptions --------------------------------------------------------------------
 ;;;
@@ -233,8 +259,8 @@
 (defmacro wrb (va sp v) `(progn (mcall write8 (wrap 16 ,va) ,sp (wrap 8 ,v)) (exit-if-raised)))
 
 (defmacro fetch-word ()
-  `(let ((w (rdw (reg r 7) (space-i))))
-     (set-reg r 7 (wrap 16 (+ (reg r 7) 2)))
+  `(let ((w (rdw (gpr 7) (space-i))))
+     (set-gpr 7 (+ (gpr 7) 2))
      w))
 
 ;;; ---- the PSW --------------------------------------------------------------------
@@ -249,21 +275,21 @@
   (let* ((old (reg psw)) (new (logand v (model-value :psw-mask)))
          (ocm (bit-field old 14 2)) (ncm (bit-field new 14 2)))
     (when (/= ocm ncm)
-      (set-reg stk ocm (reg r 6))
-      (set-reg r 6 (reg stk ncm)))
+      (set-reg stk ocm (gpr 6))
+      (set-gpr 6 (reg stk ncm)))
     (when (and (model-has :regsets) (/= (bit-at old 11) (bit-at new 11)))
       (dotimes (i 6)
-        (let ((x (reg r i)))
-          (set-reg r i (reg rset i))
+        (let ((x (gpr i)))
+          (set-gpr i (reg rset i))
           (set-reg rset i x))))
     (set-reg psw new)
     0))
 
 ;; the stack pointer of MODE wherever it is: R6 when it is the current
 ;; mode, else its slot (MFPI SP, MTPI SP, a trap's pushes)
-(defmacro mode-sp (mode) `(let ((m ,mode)) (if (= m (cur-mode)) (reg r 6) (reg stk m))))
+(defmacro mode-sp (mode) `(let ((m ,mode)) (if (= m (cur-mode)) (gpr 6) (reg stk m))))
 (defmacro set-mode-sp (mode v)
-  `(let ((m ,mode) (x ,v)) (if (= m (cur-mode)) (set-reg r 6 x) (set-reg stk m x))))
+  `(let ((m ,mode) (x ,v)) (if (= m (cur-mode)) (set-gpr 6 x) (set-reg stk m x))))
 
 ;;; ---- the kernel stack limit -----------------------------------------------------
 ;;;
@@ -271,7 +297,8 @@
 ;;; reference through the stack (an autodecrement of R6, a push of JSR,
 ;;; MFPx, a trap) below the limit + 400 is a yellow zone trap after the
 ;;; instruction; with a stack limit register (:register) one below the
-;;; limit + 340 is a red zone abort, which sets the kernel SP to 4.
+;;; limit + 340 is a red zone abort: its service sets the kernel SP to 4
+;;; (exc.lisp).
 
 (defmacro stack-check (adr &environment env)
   (ecase (env-model-prop env :stack-limit)
@@ -282,11 +309,13 @@
         (when (and (kernel-p) (< a (+ (reg stklim) #o400)))
           (if (>= a (+ (reg stklim) #o340))
               (request-trap +exc-yel+)
-              (progn (set-reg r 6 4) (raise :stack-red))))))))
+              (raise :stack-red)))))))
 
-;; push V on the current mode's stack (JSR, MFPx)
+;; push V on the current mode's stack (JSR, MFPx): R6 stepped and noted
+;; (MMR1, undo), the limit checked, the word written
 (defmacro push-word (v)
-  `(let ((sp (wrap 16 (- (reg r 6) 2))) (x ,v))
-     (set-reg r 6 sp)
-     (wrw sp (space-d) x)
-     (stack-check sp)))
+  `(let ((sp (wrap 16 (- (gpr 6) 2))) (x ,v))
+     (set-gpr 6 sp)
+     (note-reg-change 6 -2)
+     (stack-check sp)
+     (wrw sp (space-d) x)))
