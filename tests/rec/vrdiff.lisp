@@ -168,7 +168,57 @@
                (host-write-hex hb 16)))
     (host-newline)))
 
+;; A jump to an unaligned address: the fetch there raises an address error
+;; (AdEL) with BadVAddr the target, before any instruction at it runs. A
+;; block must not start at such a pc (the table's key drops its low bits).
+;; The run loop with the recompiler off, then on, from the same state: JR
+;; r8 (r8 = KSEG0 8000100Ah, in the code), its slot a NOP; 200 steps (the
+;; exception vector, 80000180h, is NOPs): the pc, BadVAddr and EPC after.
+(defun unaligned-one (on)
+  (declare (type u32 on))
+  (let ((n 0))
+    (declare (type u32 n))
+    (isa.mips::mips-bus-write32 +org+ #x01000008)
+    (dotimes (i 15) (isa.mips::mips-bus-write32 (+ +org+ (* 4 (+ i 1))) 0))
+    ;; the words from 80001008h read from 8000100Ah and 8000100Eh as ADDIU
+    ;; r9, r9, 1 (a block's own code, no interpreter call), from 80001012h
+    ;; as JR r31, which ends the block early enough for the budget
+    (isa.mips::mips-bus-write32 (+ +org+ 8) #x00002529)
+    (isa.mips::mips-bus-write32 (+ +org+ 12) #x00012529)
+    (isa.mips::mips-bus-write32 (+ +org+ 16) #x000103E0)
+    (isa.mips::mips-bus-write32 (+ +org+ 20) #x00080000)
+    (init *b* 0)
+    (setf (aref (isa.mips::mips-gpr *b*) 8) #xFFFFFFFF8000100A)
+    (setq *rec-enabled* on)
+    (loop
+      (when (>= n 200) (return))
+      (setq sys.n64::*budget* (- 200 n))
+      (setq n (+ n (sys.n64::cpu-steps *b* 1))))
+    (setq *rec-enabled* 1)
+    nil))
+
+(defun unaligned-out (cpu)
+  (declare (type isa.mips::mips cpu))
+  (host-write-string " pc ") (host-write-hex (isa.mips::mips-pc cpu) 8)
+  (host-write-string " BadVAddr ") (host-write-hex (aref (isa.mips::mips-cop0w cpu) 8) 16)
+  (host-write-string " EPC ") (host-write-hex (aref (isa.mips::mips-cop0w cpu) 14) 16))
+
+(defun run-unaligned ()
+  (let ((pc 0) (bad 0) (epc 0))
+    (declare (type u64 pc bad epc))
+    (unaligned-one 0)
+    (setq pc (isa.mips::mips-pc *b*) bad (aref (isa.mips::mips-cop0w *b*) 8) epc (aref (isa.mips::mips-cop0w *b*) 14))
+    (host-write-string "unaligned jump:") (unaligned-out *b*)
+    (rec-reset)
+    (unaligned-one 1)
+    (if (and (= pc (isa.mips::mips-pc *b*)) (= bad (aref (isa.mips::mips-cop0w *b*) 8))
+             (= epc (aref (isa.mips::mips-cop0w *b*) 14)))
+        (host-write-string " same")
+        (progn (host-write-string " DIFFER: rec") (unaligned-out *b*)))
+    (host-newline)))
+
 (define-entry main "main" ()
+  (run-unaligned)
   (dotimes (k +nprogs+)
     (rec-reset)
     (run-one k 1000)

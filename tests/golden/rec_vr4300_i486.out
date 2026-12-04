@@ -1,3 +1,4 @@
+unaligned jump: pc 80000494 BadVAddr FFFFFFFF8000100A EPC FFFFFFFF8000100A same
 prog 0 budget 1000: state 821D54441609261B same
 prog 0 budget 3: state 821D54441609261B same
 prog 1 budget 1000: state AF595BE46F208712 same
@@ -78,4 +79,4 @@ prog 38 budget 1000: state 8F7360B2AF8DE2CB same
 prog 38 budget 6: state 8F7360B2AF8DE2CB same
 prog 39 budget 1000: state D1DE8574A0065B3B same
 prog 39 budget 7: state D1DE8574A0065B3B same
-blocks 1096, run 586; instructions native 2607, interpreted 28025; branches 691 (native slots 262)
+blocks 1105, run 589; instructions native 2607, interpreted 28537; branches 691 (native slots 262)

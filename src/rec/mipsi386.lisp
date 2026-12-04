@@ -196,10 +196,12 @@
 ;;; ---- the state and the step entry ------------------------------------------------------------
 
 (defun rec-phys (pc)
-  "the physical address of PC when it is KSEG0 or KSEG1 code in RDRAM, else #xFFFFFFFF"
+  "the physical address of PC when it is KSEG0 or KSEG1 code in RDRAM, else
+   #xFFFFFFFF. An unaligned PC is not code: its fetch raises an address
+   error (the interpreter's), and no block starts there"
   (declare (type u64 pc))
   (let ((p (logand pc #x1FFFFFFF)))
-    (if (and (>= pc #x80000000) (< pc #xC0000000) (< p sys.n64::*rdram-size*))
+    (if (and (>= pc #x80000000) (< pc #xC0000000) (< p sys.n64::*rdram-size*) (= (logand pc 3) 0))
         p
         #xFFFFFFFF)))
 
