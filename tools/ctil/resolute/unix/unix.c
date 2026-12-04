@@ -623,10 +623,14 @@ static int fs_handle(uint32_t h) { return h < FS_MAX && fs_fd_used[h] ? fs_fd[h]
  * deterministic scheduler) defines the entry fs_clock, which gives the guest's date through
  * host_fs_guest_time, so that a file's time reads the same in every run; with no entry, or a date below 0
  * (host threads), the host's own times stand. */
-#if defined(__GNUC__)
+#if defined(__APPLE__)
+__attribute__((weak)) void CTIL_N(fs_clock)(void) {}
+#elif defined(__GNUC__)
 __attribute__((weak))
-#endif
 void CTIL_N(fs_clock)(void);
+#else
+void CTIL_N(fs_clock)(void);
+#endif
 static int64_t fs_guest_seconds = -1;
 
 void CTIL_N(host_fs_guest_time)(int64_t seconds) { fs_guest_seconds = seconds; }
@@ -1754,10 +1758,14 @@ void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes)
 
 /* the entry of a guest thread's host thread; weak: a program without the
    machinery has none, and never starts a thread */
-#if defined(__GNUC__)
+#if defined(__APPLE__)
+__attribute__((weak)) void CTIL_N(sched_thread)(uint32_t slot) { (void)slot; }
+#elif defined(__GNUC__)
 __attribute__((weak))
-#endif
 void CTIL_N(sched_thread)(uint32_t slot);
+#else
+void CTIL_N(sched_thread)(uint32_t slot);
+#endif
 
 static pthread_mutex_t sched_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sched_cond[SCHED_WHO];
@@ -1769,7 +1777,9 @@ static void sched_init(void)
 	pthread_condattr_t a;
 	int i;
 	pthread_condattr_init(&a);
+#if !defined(__APPLE__)
 	pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
+#endif
 	for (i = 0; i < SCHED_WHO; i++)
 		pthread_cond_init(&sched_cond[i], &a);
 	pthread_condattr_destroy(&a);
@@ -1823,6 +1833,11 @@ void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 		pthread_cond_wait(&sched_cond[who], &sched_lock);
 		return;
 	}
+#if defined(__APPLE__)
+	ts.tv_sec = (time_t)(usec / 1000000u);
+	ts.tv_nsec = (long)(usec % 1000000u) * 1000L;
+	pthread_cond_timedwait_relative_np(&sched_cond[who], &sched_lock, &ts);
+#else
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	ts.tv_sec += (time_t)(usec / 1000000u);
 	ts.tv_nsec += (long)(usec % 1000000u) * 1000;
@@ -1831,6 +1846,7 @@ void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 		ts.tv_nsec -= 1000000000L;
 	}
 	pthread_cond_timedwait(&sched_cond[who], &sched_lock, &ts);
+#endif
 }
 
 void CTIL_N(host_sched_signal)(uint32_t who)
