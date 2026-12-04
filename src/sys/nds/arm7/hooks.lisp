@@ -31,7 +31,13 @@
       (11 (when (= flag 1) (pxi-save data)))
       (12 (when (= data #x1000) (pxi-reply +pxi-os+ #x1000 0)))
       (13 (when (= (logand data #x3F) 1) (pxi-reply +pxi-card+ 1 0)))
-      (15 (when (= data #x10000) (pxi-reply 15 #x10000 0)))
+      ;; the wireless library's loader (its start-up 10000h and its end 20000h): the command back with a
+      ;; result of 0, as the game's receive handler reads it (the command in bits 16-31, the result in 0-7);
+      ;; nothing is loaded, the radio stays off
+      (15 (if (or (= data #x10000) (= data #x20000))
+              (pxi-reply 15 data 0)
+              (progn (setq *pxi-unknown* (+ *pxi-unknown* 1) *arm7-unanswered* (+ *arm7-unanswered* 1))
+                     (when (once 56) (say 0 "arm7: service 15's request " (hex data 8) " is not described")))))
       (t (setq *pxi-unknown* (+ *pxi-unknown* 1) *arm7-unanswered* (+ *arm7-unanswered* 1))
          (when (once (+ 13 (logand service 15)))
            (say 0 "arm7: the game asks service " (udec service) " (" (hex word 8) "), which is not described")))))

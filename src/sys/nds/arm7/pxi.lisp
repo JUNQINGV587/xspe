@@ -267,6 +267,8 @@
              (result 0))
         (declare (type u32 block a b len result))
         (setq *save-words* 0)
+        (say 2 "arm7 save: request " (udec *save-command*) " " (hex a 8) " " (hex b 8) " " (hex len 8) " at frame "
+             (udec *frames*))
         (case *save-command*
           (6 (when (and (<= len +save-max+) (<= a (- +save-max+ len)))
                (dotimes (i len) (dma-write 8 (wrap 32 (+ b i)) (mem-read 8 (+ +save-store+ a i))))))
