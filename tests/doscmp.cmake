@@ -7,7 +7,8 @@
 # cmake -DCTIL=... -DCC=... -DLLD=... -DLIBDIR=... -DRT=<resolute dir> -DLOADER=XSPE.COM
 #       -DDOS86=dos86.py -DPYTHON=... -DBOX=86Box -DROMS=<86Box roms> -DFREEDOS=<FD14-LiteUSB.zip>
 #       -DCACHE=<disk folder> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DEXPECTED=<golden>
-#       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] -P doscmp.cmake
+#       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] -P doscmp.cmake
+# (VOODOO=ON: the machine has a Voodoo2)
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../tools/dosload/dosprog.cmake)
@@ -30,6 +31,9 @@ set(run_args)
 foreach(d ${DATA})
     list(APPEND run_args --data ${d})
 endforeach()
+if(VOODOO)
+    list(APPEND run_args --voodoo)
+endif()
 foreach(e ${ENVS})
     list(APPEND run_args --env ${e})
 endforeach()

@@ -1266,6 +1266,13 @@ code is never translated or copied. Cite the file and the commit.
   `alfredo` (Intel Classic/PCI, i486DX2-66), its `voodoo_2` card, and its
   SoftFloat x87 (`fpu_softfloat = 1`; the default x87 rounded a 64-bit
   FILD to 53 bits in tests/lower/x87.lisp case 4).
+- **[PCI21]** PCI Special Interest Group. *PCI Local Bus Specification*,
+  Revision 2.1, 1 June 1995. Section 3.7.4, the two configuration
+  mechanisms (#1: the address dword at 0CF8h, the data at 0CFCh; #2: the
+  key and function at 0CF8h, the bus at 0CFAh, the space at C000h-CFFFh)
+  and how software finds which one a board has:
+  tools/ctil/resolute/dos/vdpci.c. 86Box's `src/pci.c` [86BOX] implements
+  the same ports.
 - **[MSUN]** FreeBSD 15.1's libm (msun), `/usr/src/lib/msun/src/s_fmaf.c`
   (David Schultz, BSD-2-Clause): its method for a correctly rounded fmaf
   from double arithmetic (the half-way case decided by a sum toward zero),

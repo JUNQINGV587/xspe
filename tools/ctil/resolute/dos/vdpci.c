@@ -1,8 +1,17 @@
 /* vdpci.c - the voodoo primitives (src/isa/voodoo/host.lisp) on MS-DOS: PCI configuration
- * mechanism #1 on ports 0xCF8 and 0xCFC (the program runs with IOPL 3 under the loader), and
- * the card's memory mapped uncached by the loader (X_MAPPHYS: 4 KiB pages with PCD and PWT).
- * [OPTN64] core/dos/voodoo.s scans bus 0 the same way; this scan also takes every function of
- * a device.
+ * space through either mechanism of [PCI21] 3.7.4 (the program runs with IOPL 3 under the
+ * loader), and the card's memory mapped uncached by the loader (X_MAPPHYS: 4 KiB pages with PCD
+ * and PWT).
+ *   mechanism #1: the dword 0x80000000 | bus << 16 | device << 11 | function << 8 | register
+ *                 to port 0xCF8, the data at 0xCFC
+ *   mechanism #2: 0xF0 | function << 1 to port 0xCF8 (the key: non-zero opens the space), the
+ *                 bus to 0xCFA, the data at port 0xC000 | device << 8 | register (devices 0-15
+ *                 only), 0 to 0xCF8 after
+ * Which one the board has is found once, as [PCI21] 3.7.4 says software finds it: 0x80000000
+ * written to 0xCF8 as a dword reads back from a mechanism #1 board; a mechanism #2 board reads
+ * back the 0 bytes written to 0xCF8 and 0xCFA. 86Box's Intel Classic/PCI (i420TX) has #2 only
+ * ([86BOX] src/pci.c, src/machine/m_at_socket3_pci.c). [OPTN64] core/dos/voodoo.s scans bus 0
+ * with #1 only.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include <stdint.h>
@@ -13,6 +22,7 @@
 static volatile uint32_t *window;
 
 static void outl(uint16_t port, uint32_t v) { __asm__ __volatile__("outl %0, %1" : : "a"(v), "Nd"(port)); }
+static void outb(uint16_t port, uint8_t v) { __asm__ __volatile__("outb %0, %1" : : "a"(v), "Nd"(port)); }
 
 static uint32_t inl(uint16_t port)
 {
@@ -21,11 +31,63 @@ static uint32_t inl(uint16_t port)
 	return v;
 }
 
-/* configuration dword REG of the function at A (bus 23:16, device 15:11, function 10:8) */
+static uint8_t inb(uint16_t port)
+{
+	uint8_t v;
+	__asm__ __volatile__("inb %1, %0" : "=a"(v) : "Nd"(port));
+	return v;
+}
+
+/* the board's mechanism: 0 not found yet, 1, 2, or 3 none */
+static uint8_t mech;
+
+static void find_mech(void)
+{
+	uint32_t old;
+	outb(0xCFB, 1); /* (a board that has both: #1, through its PMC bit) */
+	old = inl(0xCF8);
+	outl(0xCF8, 0x80000000u);
+	if (inl(0xCF8) == 0x80000000u) {
+		outl(0xCF8, old);
+		mech = 1;
+		return;
+	}
+	outl(0xCF8, old);
+	outb(0xCF8, 0);
+	outb(0xCFA, 0);
+	mech = inb(0xCF8) == 0 && inb(0xCFA) == 0 ? 2 : 3;
+}
+
+/* the port of configuration dword REG of the function at A (bus 23:16, device 15:11, function
+ * 10:8), its space opened; 0 when the mechanism cannot reach it */
+static uint16_t cfg_open(uint32_t a, uint32_t reg)
+{
+	if (!mech)
+		find_mech();
+	if (mech == 1) {
+		outl(0xCF8, 0x80000000u | (a & 0x00FFFF00u) | (reg & 0xFCu));
+		return 0xCFC;
+	}
+	if (mech == 2 && ((a >> 11) & 31) < 16) {
+		outb(0xCF8, (uint8_t)(0xF0 | ((a >> 8) & 7) << 1));
+		outb(0xCFA, (uint8_t)(a >> 16));
+		return (uint16_t)(0xC000 | ((a >> 11) & 15) << 8 | (reg & 0xFCu));
+	}
+	return 0;
+}
+
+static void cfg_close(void)
+{
+	if (mech == 2)
+		outb(0xCF8, 0);
+}
+
 static uint32_t cfg_read(uint32_t a, uint32_t reg)
 {
-	outl(0xCF8, 0x80000000u | (a & 0x00FFFF00u) | (reg & 0xFCu));
-	return inl(0xCFC);
+	uint16_t port = cfg_open(a, reg);
+	uint32_t v = port ? inl(port) : 0xFFFFFFFFu;
+	cfg_close();
+	return v;
 }
 
 uint32_t CTIL_N(host_pci_find)(uint32_t vendor, uint32_t device)
@@ -41,8 +103,10 @@ uint32_t CTIL_N(host_pci_read32)(uint32_t a, uint32_t reg) { return cfg_read(a, 
 
 void CTIL_N(host_pci_write32)(uint32_t a, uint32_t reg, uint32_t v)
 {
-	outl(0xCF8, 0x80000000u | (a & 0x00FFFF00u) | (reg & 0xFCu));
-	outl(0xCFC, v);
+	uint16_t port = cfg_open(a, reg);
+	if (port)
+		outl(port, v);
+	cfg_close();
 }
 
 uint32_t CTIL_N(host_phys_map)(uint64_t phys, uint32_t bytes)

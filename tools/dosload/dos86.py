@@ -190,15 +190,18 @@ def main():
                 rc = p.returncode
                 break
             now = time.time() - t0
-            if c and keys and now >= keys[0]:
-                keys.pop(0)
-                c.sendall(b'key 01\n')
-            if c and a.shots and now >= nshot:
-                c.sendall(b'screenshot\n')
-                nshot += a.shots
-            if c and a.regs and now >= nregs:
-                c.sendall(b'regs\n')
-                nregs += a.regs
+            try:
+                if c and keys and now >= keys[0]:
+                    keys.pop(0)
+                    c.sendall(b'key 01\n')
+                if c and a.shots and now >= nshot:
+                    c.sendall(b'screenshot\n')
+                    nshot += a.shots
+                if c and a.regs and now >= nregs:
+                    c.sendall(b'regs\n')
+                    nregs += a.regs
+            except OSError:             # (86Box ended meanwhile)
+                c = None
             time.sleep(0.25)
     finally:
         if p.poll() is None:
