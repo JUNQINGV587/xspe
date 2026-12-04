@@ -63,9 +63,30 @@
   (check "rdram byte 103h" (mem-read 8 #x103) 4)
   (check "read8 101h" (mips-bus-read8 #x101) 2)
   (check "read16 102h" (mips-bus-read16 #x102) #x0304)
-  (mips-bus-write8 #x102 #xAA)
-  (mips-bus-write16 #x100 #xBEEF)
+  ;; SB and SH give the data lines, the register shifted to the lanes:
+  ;; RDRAM takes the access's lanes only
+  (mips-bus-write8 #x102 #x3456AA00)          ; SB of 123456AAh at offset 2
+  (mips-bus-write16 #x100 #xBEEF0000)         ; SH of BEEFh at offset 0
   (check "read32 after write8, write16" (mips-bus-read32 #x100) #xBEEFAA04)
+  ;; a device latches the whole word ([N64SYSTEMTEST] sp_memory, pif_memory)
+  (wr32 #x04000004 #xDEADBEEF)
+  (mips-bus-write8 #x04000005 #x56780000)     ; SB of 12345678h at offset 1
+  (check "SB to DMEM: the whole word" (rd32 #x04000004) #x56780000)
+  (wr32 (+ +pif-ram+ 0) #x31E24567)
+  (mips-bus-write16 (+ +pif-ram+ 2) #x424131A2) ; SH of 424131A2h at offset 2
+  (check "SH to PIF RAM: the whole word" (rd32 (+ +pif-ram+ 0)) #x424131A2)
+  (mips-bus-write8 (+ +pif-ram+ 3) #x12345678) ; SB of 12345678h at offset 3
+  (check "SB to PIF RAM: the whole word" (rd32 (+ +pif-ram+ 0)) #x12345678)
+  ;; the CPU's SB and SH drive the register on the lanes ([N64SYSTEMTEST] "spmem: SB", "SH")
+  (wr32 #x04000000 #xDEADBEEF) (wr32 #x04000004 #xDEADBEEF)
+  (wr32 #x1000 (isa-encode 'isa.mips::vr4300 'isa.mips::sb :rt 8 :rs 9 :imm 5))
+  (wr32 #x1004 (isa-encode 'isa.mips::vr4300 'isa.mips::sh :rt 8 :rs 9 :imm 0))
+  (setf (aref (mips-gpr *cpu*) 8) #x12345678 (aref (mips-gpr *cpu*) 9) #xFFFFFFFFA4000000)
+  (mips-reset *cpu* #xA0001000)
+  (vr4300-step *cpu*)
+  (check "the CPU's SB to DMEM: the whole word" (rd32 #x04000004) #x56780000)
+  (vr4300-step *cpu*)
+  (check "the CPU's SH to DMEM: the whole word" (rd32 #x04000000) #x56780000)
   (mips-bus-write64 #x108 #x1122334455667788)
   (check "read32 of a write64" (mips-bus-read32 #x108) #x11223344)
   (check "read64" (mips-bus-read64 #x108) #x1122334455667788)

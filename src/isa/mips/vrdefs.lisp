@@ -133,7 +133,10 @@
       `(,(vr-bus-fn "READ" n) (wrap 32 ,a))
       `(mem-read ,n (wrap 32 ,a) :be)))
 
+;; for N 8 and 16, V is the data lines (state.lisp SET-MEM-LANES)
 (defmacro vr-phys-write (n a v)
-  (if *mips-bus*
-      `(,(vr-bus-fn "WRITE" n) (wrap 32 ,a) (wrap ,n ,v))
-      `(mem-write ,n (wrap 32 ,a) ,v :be)))
+  (cond (*mips-bus* `(,(vr-bus-fn "WRITE" n) (wrap 32 ,a) (wrap ,(if (< n 32) 32 n) ,v)))
+        ((< n 32) (let ((g (gensym "A")))
+                    `(let ((,g (wrap 32 ,a)))
+                       (mem-write ,n ,g (ldb (byte ,n (* 8 (- ,(- 4 (/ n 8)) (logand ,g ,(- 4 (/ n 8)))))) ,v) :be))))
+        (t `(mem-write ,n (wrap 32 ,a) ,v :be))))

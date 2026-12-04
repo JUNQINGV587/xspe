@@ -307,15 +307,16 @@
 
 ;;; ---- stores ([MIPSIV] SB SH SW SWL SWR) ------------------------------------------
 
-;; SB: "memory[vAddr] <- GPR[rt]7..0"
+;; SB: "memory[vAddr] <- GPR[rt]7..0", the register driven on A's byte
+;; lanes (SET-MEM-LANES, state.lisp: what a machine's bus receives)
 (defmips sb (:asm "sb" rt (simm imm) rs) (:doc "Store Byte")
   (with-vaddr (a (vaddr rs imm) :store 1)
-    (set-mem 8 a (wrap 8 (reg gpr rt)))))
+    (set-mem-lanes 8 a (reg gpr rt))))
 
 ;; SH: "if vAddr0 /= 0 then SignalException(AddressError) ... memory[vAddr] <- GPR[rt]15..0"
 (defmips sh (:asm "sh" rt (simm imm) rs) (:doc "Store Halfword")
   (with-vaddr (a (vaddr rs imm) :store 2)
-    (set-mem 16 a (wrap 16 (reg gpr rt)))))
+    (set-mem-lanes 16 a (reg gpr rt))))
 
 ;; SW: "memory[vAddr] <- GPR[rt]31..0"
 (defmips sw (:asm "sw" rt (simm imm) rs) (:doc "Store Word")

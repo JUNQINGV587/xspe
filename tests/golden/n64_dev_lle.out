@@ -3,6 +3,11 @@ rdram byte 103h: ok
 read8 101h: ok
 read16 102h: ok
 read32 after write8, write16: ok
+SB to DMEM: the whole word: ok
+SH to PIF RAM: the whole word: ok
+SB to PIF RAM: the whole word: ok
+the CPU's SB to DMEM: the whole word: ok
+the CPU's SH to DMEM: the whole word: ok
 read32 of a write64: ok
 read64: ok
 4 MiB: a read past the end: ok

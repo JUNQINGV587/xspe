@@ -273,18 +273,54 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *mips-bus* nil "the prefix of the machine's bus functions (bus.lisp), or nil: the flat memory"))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-bus-prefix (env)
+    "the prefix of the functions core's MEM and SET-MEM call for the model
+     in ENV, or nil"
+    (if (and (eq (env-mips-model env) :vr4300) (not (build-has :hle)))
+        'vr4300-cache
+        *mips-bus*)))
+
 ;; the prefix of the functions core's MEM and SET-MEM call, or nil
-(defmacro mips-mem-bus (&environment env)
-  (if (and (eq (env-mips-model env) :vr4300) (not (build-has :hle)))
-      ''vr4300-cache
-      `',*mips-bus*))
+(defmacro mips-mem-bus (&environment env) `',(mips-bus-prefix env))
 
 (defmem mips :order (mips-order) :addr-width 32 :bus (mips-mem-bus))
+
+;; the shift of the lanes of an access of BYTES bytes (1 or 2) at the
+;; address A in the 32-bit word on the data lines, in the model's byte
+;; order (big-endian: byte 0 is the most significant)
+(defmacro lane-shift (bytes a &environment env)
+  (let ((m (- 4 bytes)))
+    (if (eq (env-mips-order env) :le)
+        `(* 8 (logand ,a ,m))
+        `(* 8 (- ,m (logand ,a ,m))))))
+
+;; (set-mem-lanes n a v): the store of SB (N 8) or SH (N 16) of the
+;; register value V at the address A. [MIPSIV] SB: "dataword <-
+;; GPR[rt]63-8*bytesel..0 || 0^(8*bytesel); StoreMemory(uncached, BYTE,
+;; dataword, pAddr, vAddr, DATA)": the CPU drives the register shifted to
+;; A's byte lanes on the data lines, and the access length selects the
+;; lanes that memory takes. A bus (bus.lisp; an LLE VR4300's data cache)
+;; receives the data lines: (PREFIX-writeN A LINES), LINES the 32-bit word
+;; (wrap 32 (ash V (lane-shift N/8 A))). Memory takes A's lanes of it; a
+;; device that latches all 32 lines (the N64's RCP) takes the whole word.
+;; Without a bus, the flat memory's N-bit write.
+(defmacro set-mem-lanes (n a v &environment env)
+  (let ((prefix (mips-bus-prefix env)))
+    (if prefix
+        (let ((g (gensym "A")))
+          `(let ((,g (wrap 32 ,a)))
+             (,(intern (format nil "~A-WRITE~D" (symbol-name prefix) n) (symbol-package prefix))
+              ,g (wrap 32 (ash (wrap 32 ,v) (lane-shift ,(/ n 8) ,g))))))
+        `(set-mem ,n ,a (wrap ,n ,v)))))
 
 ;; an N-bit access at address A for code outside an instruction (loaders,
 ;; tests), in the build's models' byte order, at a physical address
 (defmacro mips-load (n a) `(with-isa (mips) (mem ,n ,a)))
-(defmacro mips-store (n a v) `(with-isa (mips) (set-mem ,n ,a ,v)))
+(defmacro mips-store (n a v)
+  (if (< n 32)
+      `(with-isa (mips) (set-mem-lanes ,n ,a ,v))   ; a bus's narrow write takes the data lines
+      `(with-isa (mips) (set-mem ,n ,a ,v))))
 
 ;; the effective address base + sign-extended offset [MIPSIV] 3.1: 32 bits,
 ;; or for a model that translates its addresses (the VR4300) the 64-bit

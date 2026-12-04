@@ -82,6 +82,14 @@ address; the registers are the machine's (Lisp variables).
   and kseg1, kuseg/kseg2 through the 32-entry TLB, the TLB exceptions. So,
   in an `XSPE_MIPS_BUS` build, `mips-bus-read8 ... -write64` receive
   **physical** addresses from both N64 models.
+- A narrow store gives the bus the data lines (src/isa/mips/README.md, "A
+  machine's bus"): `(mips-bus-write8 pa lines)` and `(mips-bus-write16 pa
+  lines)` receive the 32-bit word the VR4300 drives, its register shifted
+  to the access's byte lanes (big-endian: an SB at offset 1 of 12345678h
+  drives 56780000h). RDRAM takes the access's lanes; the RCP's devices
+  latch all 32 lines, so an SB or SH to SP memory, PIF RAM, the cartridge,
+  a register or MI's repeat mode writes the whole word ([AETHER64]
+  phys_store8, [N64SYSTEMTEST]).
 - COP0 (`cop0r4k.lisp`): the registers, mfc0/mtc0/dmfc0/dmtc0, eret, the
   TLB instructions, `vr4300-take-exception` (vectors, EPC, Cause.BD,
   SR.EXL/ERL, BEV), `vr4300-reset`, Count/Compare (`vr4300-count` advances

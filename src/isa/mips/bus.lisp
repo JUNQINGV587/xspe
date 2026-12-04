@@ -12,7 +12,18 @@
 ;;;; and set-mem in the instructions become
 ;;;;
 ;;;;   (mips-bus-read8 a) .. (mips-bus-read128 a)     -> the value, in MIPS-ORDER
-;;;;   (mips-bus-write8 a v) .. (mips-bus-write128 a v)
+;;;;   (mips-bus-write8 a lines) (mips-bus-write16 a lines)
+;;;;   (mips-bus-write32 a v) .. (mips-bus-write128 a v)
+;;;;
+;;;; A narrow store (SB, SH) gives its bus write the data lines as the CPU
+;;;; drives them, not the byte or halfword alone (state.lisp
+;;;; SET-MEM-LANES, [MIPSIV] SB's dataword): LINES is the 32-bit word on the
+;;;; data lines, the register shifted to A's byte lanes in the model's byte
+;;;; order (LANE-SHIFT), with what the register's lower bits put on the
+;;;; other lanes. The lanes of the access are A's low bits and the width.
+;;;; Memory takes those lanes, (ldb (byte 8 (lane-shift 1 a)) lines); a
+;;;; device that latches every data line takes the whole word (the N64's
+;;;; RCP, src/sys/n64/bus.lisp).
 ;;;;
 ;;;; whose definitions below are the flat memory (what a build without a
 ;;;; bus has, so the ISA's tests print the same with it). They are declared
@@ -37,8 +48,14 @@
 (defun mips-bus-read64 (a) (declare (type u32 a)) (with-isa (mips) (mem-read 64 a (mips-order))))
 (defun mips-bus-read128 (a) (declare (type u32 a)) (with-isa (mips) (mem-read 128 a (mips-order))))
 
-(defun mips-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (mem-write 8 a v) nil)
-(defun mips-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (with-isa (mips) (mem-write 16 a v (mips-order))) nil)
+(defun mips-bus-write8 (a lines)
+  (declare (type u32 a lines))
+  (with-isa (mips) (mem-write 8 a (ldb (byte 8 (lane-shift 1 a)) lines)))
+  nil)
+(defun mips-bus-write16 (a lines)
+  (declare (type u32 a lines))
+  (with-isa (mips) (mem-write 16 a (ldb (byte 16 (lane-shift 2 a)) lines) (mips-order)))
+  nil)
 (defun mips-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (with-isa (mips) (mem-write 32 a v (mips-order))) nil)
 (defun mips-bus-write64 (a v) (declare (type u32 a) (type u64 v)) (with-isa (mips) (mem-write 64 a v (mips-order))) nil)
 (defun mips-bus-write128 (a v) (declare (type u32 a) (type u128 v)) (with-isa (mips) (mem-write 128 a v (mips-order))) nil)

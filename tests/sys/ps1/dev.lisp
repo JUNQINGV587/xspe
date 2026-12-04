@@ -51,31 +51,31 @@
   (say-hex "CHCR after; DICR flag 30 and 31; IRQ3" (list (bit-at (mips-bus-read32 #x1F8010E8) 24)
                                                          (bit-field (mips-bus-read32 #x1F8010F4) 30 2) (bit-at *i-stat* 3)))
   ;; ---- the CD-ROM controller without a disc: GetStat answers, Setloc fails (INT5 80h)
-  (mips-bus-write8 #x1F801800 1)
-  (mips-bus-write8 #x1F801802 #x1F)             ; HINTMSK
-  (mips-bus-write8 #x1F801800 0)
-  (mips-bus-write8 #x1F801801 1)                ; GetStat
+  (bus-store8 #x1F801800 1)
+  (bus-store8 #x1F801802 #x1F)             ; HINTMSK
+  (bus-store8 #x1F801800 0)
+  (bus-store8 #x1F801801 1)                ; GetStat
   (say-hex "HSTS while busy (bit 7)" (bit-at (mips-bus-read8 #x1F801800) 7))
   (advance 60000)
-  (mips-bus-write8 #x1F801800 1)
+  (bus-store8 #x1F801800 1)
   (say-hex "HINTSTS INT3, IRQ2" (list (logand (mips-bus-read8 #x1F801803) 7) (bit-at *i-stat* 2)))
   (say-hex "response stat (no motor)" (mips-bus-read8 #x1F801801))
-  (mips-bus-write8 #x1F801803 7)                ; acknowledge
-  (mips-bus-write8 #x1F801800 0)
-  (mips-bus-write8 #x1F801802 0) (mips-bus-write8 #x1F801802 2) (mips-bus-write8 #x1F801802 0)
-  (mips-bus-write8 #x1F801801 2)                ; Setloc 00:02:00
+  (bus-store8 #x1F801803 7)                ; acknowledge
+  (bus-store8 #x1F801800 0)
+  (bus-store8 #x1F801802 0) (bus-store8 #x1F801802 2) (bus-store8 #x1F801802 0)
+  (bus-store8 #x1F801801 2)                ; Setloc 00:02:00
   (advance 60000)
-  (mips-bus-write8 #x1F801800 1)
+  (bus-store8 #x1F801800 1)
   (say-hex "Setloc without a disc: INT5, stat, error" (list (logand (mips-bus-read8 #x1F801803) 7)
                                                             (mips-bus-read8 #x1F801801) (mips-bus-read8 #x1F801801)))
-  (mips-bus-write8 #x1F801803 7)
+  (bus-store8 #x1F801803 7)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
-  (mips-bus-write16 #x1F80104A #x40)            ; reset
-  (mips-bus-write16 #x1F80104E #x88)
-  (mips-bus-write16 #x1F80104A #x1003)          ; TX enable, DTR (port 1), DSR IRQ
+  (bus-store16 #x1F80104A #x40)            ; reset
+  (bus-store16 #x1F80104E #x88)
+  (bus-store16 #x1F80104A #x1003)          ; TX enable, DTR (port 1), DSR IRQ
   (let ((answers 0))
     (dolist (b '(1 #x42 0 0 0))
-      (mips-bus-write8 #x1F801040 b)
+      (bus-store8 #x1F801040 b)
       (advance 2000)
       (setq answers (logior (ash answers 8) (mips-bus-read8 #x1F801040))))
     (say-hex "pad answers (nothing pressed: switches FFFFh)" answers))
@@ -84,13 +84,13 @@
   (card-open 0)
   (flet ((xfer (bytes)
            (let ((out nil))
-             (mips-bus-write16 #x1F80104A 0)            ; deselected: a new sequence
-             (mips-bus-write16 #x1F80104A #x1003)
+             (bus-store16 #x1F80104A 0)            ; deselected: a new sequence
+             (bus-store16 #x1F80104A #x1003)
              (dolist (b bytes)
-               (mips-bus-write8 #x1F801040 b)
+               (bus-store8 #x1F801040 b)
                (advance 2000)
                (push (mips-bus-read8 #x1F801040) out))
-             (mips-bus-write16 #x1F80104A 0)
+             (bus-store16 #x1F80104A 0)
              (nreverse out))))
     (let ((r (xfer (append '(#x81 #x52 0 0 0 0 0 0 0 0) (make-list 130 :initial-element 0)))))
       (say-hex "card read frame 0: FLAG ID1 ID2, ack, the data's first bytes, end byte"
@@ -102,31 +102,31 @@
     (let ((r (xfer (append '(#x81 #x52 0 0 0 5 0 0 0 0) (make-list 130 :initial-element 0)))))
       (say-hex "read back frame 5: FLAG (no longer new), data 1 2, checksum" (list (nth 1 r) (nth 11 r) (nth 12 r) (nth 138 r)))))
   ;; ---- the SPU: an ADPCM block written by the FIFO, keyed on
-  (mips-bus-write16 #x1F801DAC 4)
-  (mips-bus-write16 #x1F801DAA #xC000)          ; on, unmuted, transfers stopped
-  (mips-bus-write16 #x1F801DA6 #x200)           ; byte 1000h
+  (bus-store16 #x1F801DAC 4)
+  (bus-store16 #x1F801DAA #xC000)          ; on, unmuted, transfers stopped
+  (bus-store16 #x1F801DA6 #x200)           ; byte 1000h
   ;; a block: shift 0 filter 0, loop end + repeat (flags 3), samples 7 -8 alternating
-  (mips-bus-write16 #x1F801DA8 #x0300)
-  (dotimes (k 7) (mips-bus-write16 #x1F801DA8 #x8787))
+  (bus-store16 #x1F801DA8 #x0300)
+  (dotimes (k 7) (bus-store16 #x1F801DA8 #x8787))
   (say-hex "SPU RAM at 1000h" (list (aref *spu-ram* #x1000) (aref *spu-ram* #x1001) (aref *spu-ram* #x1002)))
-  (mips-bus-write16 #x1F801C06 #x200)           ; voice 0 start 1000h
-  (mips-bus-write16 #x1F801C04 #x1000)          ; 44100 Hz
-  (mips-bus-write16 #x1F801C08 #x0000)          ; attack linear, fastest
-  (mips-bus-write16 #x1F801C0A #x0000)
-  (mips-bus-write16 #x1F801C00 #x3FFF)
-  (mips-bus-write16 #x1F801C02 #x3FFF)
-  (mips-bus-write16 #x1F801D88 1)               ; key on
+  (bus-store16 #x1F801C06 #x200)           ; voice 0 start 1000h
+  (bus-store16 #x1F801C04 #x1000)          ; 44100 Hz
+  (bus-store16 #x1F801C08 #x0000)          ; attack linear, fastest
+  (bus-store16 #x1F801C0A #x0000)
+  (bus-store16 #x1F801C00 #x3FFF)
+  (bus-store16 #x1F801C02 #x3FFF)
+  (bus-store16 #x1F801D88 1)               ; key on
   (advance (* 768 40))
   (say-hex "voice 0's ENVX after 40 samples, ENDX" (list (mips-bus-read16 #x1F801C0C) (mips-bus-read16 #x1F801D9C)))
   (say-hex "decoded samples 0 1 (7 << 12, -8 << 12)" (list (logand (aref *v-buf* 3) #xFFFF) (logand (aref *v-buf* 4) #xFFFF)))
   ;; ---- reverb: voice 0 into a work area at 40000h, written with ATTR.7
-  (mips-bus-write16 #x1F801DA2 #x8000)          ; ESA 40000h
+  (bus-store16 #x1F801DA2 #x8000)          ; ESA 40000h
   (dolist (rv '((#x1DD4 #x100) (#x1DD6 #x200) (#x1DE4 #x300) (#x1DE6 #x400) (#x1DD8 #x80) (#x1DDA #x180)
                 (#x1DC4 #x4000) (#x1DC6 #x4000) (#x1DFC #x7FFF) (#x1DFE #x7FFF) (#x1D84 #x7FFF) (#x1D86 #x7FFF)))
-    (mips-bus-write16 (+ #x1F800000 (first rv)) (second rv)))
-  (mips-bus-write16 #x1F801D98 1)               ; EON voice 0
-  (mips-bus-write16 #x1F801DAA #xC080)          ; reverb master enable
-  (mips-bus-write16 #x1F801D88 1)
+    (bus-store16 (+ #x1F800000 (first rv)) (second rv)))
+  (bus-store16 #x1F801D98 1)               ; EON voice 0
+  (bus-store16 #x1F801DAA #xC080)          ; reverb master enable
+  (bus-store16 #x1F801D88 1)
   (advance (* 768 3000))
   (let ((n 0))
     (loop for a from #x40000 below #x80000 do (unless (= (aref *spu-ram* a) 0) (setq n (+ n 1))))

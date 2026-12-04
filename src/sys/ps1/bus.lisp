@@ -201,7 +201,8 @@
                    (t (bus-error))))))
   nil)
 
-(defun mips-bus-write16 (a v)
+(defun bus-store16 (a v)
+  "the CPU's halfword V to A"
   (declare (type u32 a) (type u16 v))
   (cond ((>= a #xC0000000) (bus-error))
         ((isolated-p) nil)
@@ -214,7 +215,8 @@
                    (t (bus-error))))))
   nil)
 
-(defun mips-bus-write8 (a v)
+(defun bus-store8 (a v)
+  "the CPU's byte V to A"
   (declare (type u32 a) (type u8 v))
   (cond ((>= a #xC0000000) (bus-error))
         ((isolated-p) nil)
@@ -226,6 +228,16 @@
                    ((and (>= p #x1FC00000) (< p #x1FC80000)) nil)
                    (t (bus-error))))))
   nil)
+
+;; SB and SH give the bus the data lines (src/isa/mips/bus.lisp): the PS1
+;; takes the halfword or byte of the access's lanes (little-endian)
+(defun mips-bus-write16 (a lines)
+  (declare (type u32 a lines))
+  (bus-store16 a (ldb (byte 16 (* 8 (logand a 2))) lines)))
+
+(defun mips-bus-write8 (a lines)
+  (declare (type u32 a lines))
+  (bus-store8 a (ldb (byte 8 (* 8 (logand a 3))) lines)))
 
 ;; the R3000A has no 64- or 128-bit accesses
 (defun mips-bus-read64 (a) (declare (type u32 a) (ignore a)) (bus-error))

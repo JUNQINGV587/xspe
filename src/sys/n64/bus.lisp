@@ -22,10 +22,11 @@
 ;;;;
 ;;;; Anything else reads 0; writes there are dropped. The RCP's side is word
 ;;;; oriented: a device sees an aligned 32-bit word and, for a write, the
-;;;; mask of the bytes written (a narrower store is a word with its lanes,
-;;;; big-endian: byte 0 is the most significant). RDRAM is read and written
-;;;; directly in the core's guest memory (big-endian, at the physical
-;;;; address). The cartridge bus is 16 bits wide and the PI fetches two
+;;;; mask of the bytes written (big-endian: byte 0 is the most
+;;;; significant). A CPU's SB or SH drives its register on all 32 data
+;;;; lines (MIPS-BUS-WRITE8 below): RDRAM takes the access's lanes, the
+;;;; devices the whole word. RDRAM is read and written directly in the
+;;;; core's guest memory (big-endian, at the physical address). The cartridge bus is 16 bits wide and the PI fetches two
 ;;;; halfwords from the even address it is given: a byte or halfword load
 ;;;; at offset 2 or 3 of a word returns data of the next halfword pair.
 ;;;;
@@ -162,22 +163,30 @@
     (setq *mi-mode* (logand *mi-mode* (lognot #x80))))
   nil)
 
-(defun mips-bus-write8 (a v)
-  (declare (type u32 a) (type u8 v))
+;; SB and SH: LINES is the word the CPU drives on the 32 data lines, the
+;; register shifted to the access's byte lanes (src/isa/mips/bus.lisp).
+;; RDRAM writes only those lanes (and their ninth bits); a repeat write
+;; repeats the whole word; every other device latches all 32 lines, so an
+;; SB or SH to SP memory, PIF RAM, the cartridge or a register writes the
+;; whole word ([AETHER64] r4300.c phys_store8, phys_store16: "outside
+;; RDRAM the bus cannot write part of a word"; [N64SYSTEMTEST] pif_memory,
+;; sp_memory, cart_memory/write.rs, mi/repeat.rs, measured on the console)
+(defun mips-bus-write8 (a lines)
+  (declare (type u32 a lines))
   (let ((s (* 8 (- 3 (logand a 3)))))
-    (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a (ash v s) 0))
-          ((< a *rdram-size*) (mem-write 8 a v) (hidden-write a (ash v s) (ash #xFF s)))
+    (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a lines 0))
+          ((< a *rdram-size*) (mem-write 8 a (ldb (byte 8 s) lines)) (hidden-write a lines (ash #xFF s)))
           ((< a #x03F00000) nil)
-          (t (bus-write32 (logand a #xFFFFFFFC) (ash v s) (ash #xFF s)))))
+          (t (bus-write32 (logand a #xFFFFFFFC) lines #xFFFFFFFF))))
   nil)
 
-(defun mips-bus-write16 (a v)
-  (declare (type u32 a) (type u16 v))
+(defun mips-bus-write16 (a lines)
+  (declare (type u32 a lines))
   (let ((s (* 8 (- 2 (logand a 2)))))
-    (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a (ash v s) 0))
-          ((< a *rdram-size*) (mem-write 16 a v) (hidden-write a (ash v s) (ash #xFFFF s)))
+    (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a lines 0))
+          ((< a *rdram-size*) (mem-write 16 a (ldb (byte 16 s) lines)) (hidden-write a lines (ash #xFFFF s)))
           ((< a #x03F00000) nil)
-          (t (bus-write32 (logand a #xFFFFFFFC) (ash v s) (ash #xFFFF s)))))
+          (t (bus-write32 (logand a #xFFFFFFFC) lines #xFFFFFFFF))))
   nil)
 
 (defun mips-bus-write32 (a v)

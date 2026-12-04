@@ -82,7 +82,9 @@
           (t (logior (ash w 32) (aref (mips-dcdata cpu) (+ k 1))))))))
 
 (defun vr4300-dwrite (cpu n pa v)
-  "an N-bit store of V at PA, through the data cache when cached"
+  "an N-bit store of V at PA, through the data cache when cached; for N 8
+   and 16, V is the data lines (state.lisp SET-MEM-LANES), of which the
+   line takes PA's lanes"
   (declare (type mips cpu) (type (unsigned-byte 8) n) (type (unsigned-byte 32) pa)
            (type (unsigned-byte 64) v))
   (if (= (mips-cached cpu) 0)
@@ -92,8 +94,8 @@
              (k (+ (* i 4) (ldb (byte 2 2) pa)))
              (d (mips-dcdata cpu)))
         (case n
-          (8 (setf (aref d k) (dpb v (byte 8 (* 8 (- 3 (wrap 2 pa)))) (aref d k))))
-          (16 (setf (aref d k) (dpb v (byte 16 (* 16 (- 1 (bit-at pa 1)))) (aref d k))))
+          (8 (let ((s (* 8 (- 3 (wrap 2 pa))))) (setf (aref d k) (dpb (ldb (byte 8 s) v) (byte 8 s) (aref d k)))))
+          (16 (let ((s (* 16 (- 1 (bit-at pa 1))))) (setf (aref d k) (dpb (ldb (byte 16 s) v) (byte 16 s) (aref d k)))))
           (32 (setf (aref d k) (wrap 32 v)))
           (t (setf (aref d k) (wrap 32 (ash v -32)) (aref d (+ k 1)) (wrap 32 v))))))
   nil)

@@ -35,7 +35,7 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 |---|---|
 | `package.lisp` | `ISA.MIPS` and its exports |
 | `model.lisp` | `mips-models`, `mips-model-isa`, `mips-model-prop`, `with-mips-model`, `env-xlen` over core's models |
-| `state.lisp` | the `mips` struct and its `defregs mips` (GPRs XLEN bits wide in 64-bit slots, r0 hard-wired; HI/LO; the R5900's upper halves, HI1/LO1, SA, FPU and VU0 registers; COP0; COP2 data and control), read and written with core's `reg`/`set-reg` (docs/norm.md, topic 1); the model helpers over them `set-gpr32` (`set-reg-ext ... :sign`), `set-gprx`, `xgpr`, `sgpr`, `xwrap`, `reg32`; `defmem mips` (the models' byte order, `(mips-order)`, 32-bit addresses; a machine's `bus.lisp` declares it again with its bus; an LLE VR4300 reaches it through its data cache), `with-vaddr` (the VR4300 translates, the others check alignment) and `byte-lane` (lwl/lwr ... in the model's byte order) for core's `mem`/`set-mem`, `vaddr` over `ea`, `mips-load`/`mips-store` for code outside an instruction; `defcontrol mips` (one delay slot, the load delay of a model with `:load-delay`) for core's `branch-to`, `nullify`, `link-address`, `set-reg-load`, with `branch-target` over `pc-rel`; the exception codes and `defexceptions mips` for core's `raise` (BadVAddr and Cause.CE recorded) |
+| `state.lisp` | the `mips` struct and its `defregs mips` (GPRs XLEN bits wide in 64-bit slots, r0 hard-wired; HI/LO; the R5900's upper halves, HI1/LO1, SA, FPU and VU0 registers; COP0; COP2 data and control), read and written with core's `reg`/`set-reg` (docs/norm.md, topic 1); the model helpers over them `set-gpr32` (`set-reg-ext ... :sign`), `set-gprx`, `xgpr`, `sgpr`, `xwrap`, `reg32`; `defmem mips` (the models' byte order, `(mips-order)`, 32-bit addresses; a machine's `bus.lisp` declares it again with its bus; an LLE VR4300 reaches it through its data cache), `with-vaddr` (the VR4300 translates, the others check alignment) and `byte-lane` (lwl/lwr ... in the model's byte order) for core's `mem`/`set-mem`, `set-mem-lanes` and `lane-shift` (SB's and SH's data lines: "A machine's bus"), `vaddr` over `ea`, `mips-load`/`mips-store` for code outside an instruction; `defcontrol mips` (one delay slot, the load delay of a model with `:load-delay`) for core's `branch-to`, `nullify`, `link-address`, `set-reg-load`, with `branch-target` over `pc-rel`; the exception codes and `defexceptions mips` for core's `raise` (BadVAddr and Cause.CE recorded) |
 | `model/r3000a.lisp` | the PS1's CPU: MIPS I, 32-bit, `:load-delay`, `:gte` |
 | `model/r5900.lisp` | the PS2's EE core: MIPS III, 64-bit, `:mmi`, `:pipe1`, `:fpu-single`, `:vu0` |
 | `model/vr4300.lisp` | the N64's CPU: MIPS III, 64-bit, big-endian, `:translate`, `:fpu64`, `:caches` (not a default model: its own tests) |
@@ -64,6 +64,31 @@ See [docs/isa.md](../../../docs/isa.md) for the general recipe.
 | `exec.lisp` | per model `M-execute`, `M-decode`, `M-step`, `M-run` (and `M-execute-w` for the load delay); `mips-fetch`, `mips-reset` |
 | `enc.lisp` | per model `(M-enc/<name> field...)` (fields MSB first), `mips-emit32` |
 | `asm.lisp` | `(mips-assemble model program origin)`, `mips-load-program` |
+| `bus.lisp` | a machine's bus (`XSPE_MIPS_BUS`): `mips-bus-read8` ... `-write128`, notinline, the flat memory until the machine defines them again (below) |
+
+## A machine's bus
+
+A machine with devices in the address space (the PS1, the PS2, the N64)
+sets `XSPE_MIPS_BUS`; every load, store and fetch of the models then
+calls its functions (bus.lisp): `(mips-bus-readN a)` gives the value in
+the model's byte order, `(mips-bus-write32 a v)`, `-write64` and
+`-write128` take the value. **A narrow store gives the data lines.** SB
+and SH do not hand over the byte or halfword alone:
+`(mips-bus-write8 a lines)` and `(mips-bus-write16 a lines)` receive the
+32-bit word that the CPU drives on its data lines, the register shifted
+to A's byte lanes in the model's byte order, as [MIPSIV]'s SB and SH form
+their dataword ("dataword <- GPR[rt]63-8*bytesel..0 || 0^(8*bytesel)"):
+`(wrap 32 (ash rt (lane-shift bytes a)))` (state.lisp `set-mem-lanes`).
+The lanes of the access are A's low bits and the width; the other lanes
+hold what the register's lower bits put there. Memory takes the access's
+lanes, `(ldb (byte 8 (lane-shift 1 a)) lines)`; a device that latches
+every data line takes the whole word (the N64's RCP: an SB to SP memory,
+PIF RAM, the cartridge or a register writes the whole word,
+src/sys/n64/bus.lisp). The PS1 and the PS2 take the access's lanes, as
+they did when the value alone came. `mips-store` (code outside an
+instruction) gives the lines too. Not described: SWL and SWR to a device
+read the word and write it back (a read-modify-write of the aligned
+word, mips1.lisp), where the VR4300 drives the lanes with a byte mask.
 
 ## The R3000A (the PS1's CPU)
 
