@@ -1401,6 +1401,13 @@ static char *lw_mod(fctx *c, L form, int n)
 						   "%s(%s(%s, (uint64_t)-(int64_t)(%s))))",
 						   kv.e, LO64(wcls(xv)), xv.e, kv.e, LO64(wcls(xv)), WN(wcls(xv), PFX "shr128"), xv.e,
 						   kv.e);
+				if (is_wide(xv))
+					/* a signed value wider than 64 bits likewise, shifted arithmetically
+					   to the right */
+					return fmt("((int64_t)(%s) >= 0 ? " PFX "shl(%s(%s), (uint64_t)(%s)) : "
+						   "%s(%s(%s, (uint64_t)-(int64_t)(%s))))",
+						   kv.e, LO64(wcls(xv)), xv.e, kv.e, LO64(wcls(xv)), WN(wcls(xv), PFX "sar128"), xv.e,
+						   kv.e);
 				if (xv.t->sgn)
 					return fmt(PFX "ash_mod((uint64_t)(%s), (int64_t)(%s))", xv.e, kv.e);
 				return fmt("((int64_t)(%s) >= 0 ? " PFX "shl((uint64_t)(%s), (uint64_t)(%s)) : "
@@ -2208,9 +2215,10 @@ static int paren_depth(const char *e)
 }
 
 /* A chain of IFs as values (a decoder's tree) nests one ?: per IF; past
- * CTIL_IF_DEPTH brackets a C compiler refuses it (clang: 256). Such an IF,
- * and each IF around it, is lowered as statements without nesting: the
- * then-branch jumps past the else-branch (labels ctil_flat_N). */
+ * CTIL_IF_DEPTH brackets a C compiler refuses it (clang: 256), and so with
+ * blocks: an IF whose statements are nested past CTIL_IF_DEPTH / 2 blocks.
+ * Such an IF, and each IF around it, is lowered as statements without
+ * nesting: the then-branch jumps past the else-branch (labels ctil_flat_N). */
 #define CTIL_IF_DEPTH 200
 #define CTIL_FLAT_MARK "ctil_flat_"
 
@@ -2239,6 +2247,22 @@ static cv lw_if(fctx *c, L form, int want)
 	c->ind--;
 	c->out = save;
 	if (!want) {
+		if ((bb.n && strstr(bb.p, CTIL_FLAT_MARK)) || c->ind > CTIL_IF_DEPTH / 2) {
+			/* statements nested past CTIL_IF_DEPTH / 2 blocks (a decoder's
+			   tree of statements): flat, as below */
+			char *done = newtmp(c, CTIL_FLAT_MARK);
+			emit(c, "if (%s) {", cond_text(test.e));
+			if (ba.n)
+				sb_add(c->out, ba.p);
+			emit(c, "\tgoto %s;", done);
+			emit(c, "}");
+			if (bb.n)
+				sb_add(c->out, bb.p);
+			emit(c, "%s:;", done);
+			free(ba.p);
+			free(bb.p);
+			return CV(NULL, lt_k(LT_NONE));
+		}
 		emit(c, "if (%s) {", cond_text(test.e));
 		if (ba.n)
 			sb_add(c->out, ba.p);
@@ -2274,7 +2298,7 @@ static cv lw_if(fctx *c, L form, int want)
 				return CV(t, rt);
 		}
 		if ((bb.n && strstr(bb.p, CTIL_FLAT_MARK)) || paren_depth(a.e) > CTIL_IF_DEPTH / 2 ||
-		    paren_depth(b.e) > CTIL_IF_DEPTH / 2) {
+		    paren_depth(b.e) > CTIL_IF_DEPTH / 2 || c->ind > CTIL_IF_DEPTH / 2) {
 			char *res = newtmp(c, "r"), *done = newtmp(c, CTIL_FLAT_MARK);
 			emit(c, "%s %s;", lt_ctype(rt), res);
 			emit(c, "if (%s) {", cond_text(test.e));

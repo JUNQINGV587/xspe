@@ -29,6 +29,11 @@
   (declare (type (signed-byte 128) w))
   (the (signed-byte 128) (ash w 10)))
 
+(defun shl-wide-mod (w n)
+  "a signed value wider than 64 bits shifted by a count of either sign, modulo 2^64"
+  (declare (type (signed-byte 128) w) (type (signed-byte 64) n))
+  (wrap 64 (ash w n)))
+
 (define-entry main "main" ()
   (setq *x* -5 *n* 3) (show (shl *x* *n*))
   (setq *x* -1 *n* 63) (show (shl *x* *n*))
@@ -39,5 +44,8 @@
   (setq *x* 0 *n* 500) (show (shl *x* *n*))
   (setq *w* -5 *n* 100) (show (shl-wide *w* *n*))
   (setq *w* -5) (show (shl-wide-10 *w*))
+  (setq *w* -5 *n* 4) (show (shl-wide-mod *w* *n*))
+  (setq *w* -80 *n* -4) (show (shl-wide-mod *w* *n*))
+  (setq *w* (- (ash 1 100)) *n* -90) (show (shl-wide-mod *w* *n*))
   nil)
 #-ctil (main)
