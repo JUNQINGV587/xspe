@@ -1,0 +1,69 @@
+reset: pc at RVBAR_EL3                       0000000040000000
+  PSTATE: EL3h, D A I F                      00000000000003CD
+mrs x0, mpidr_el1: the machine's             0000000080000002
+mrs x0, midr_el1: r1p1                       00000000411FD071
+msr csselr_el1, 0; mrs x0, ccsidr_el1: L1D   00000000701FE00A
+mrs x0, s3_0_c15_c0_0: EL3 undefined, EC 0   0000000000000000
+  to VBAR_EL3 + #x200                        0000000000000200
+IRQ at EL1, SCR_EL3.IRQ 0: to EL1 +#x280     0000000000100280
+  ELR_EL1: the pc it came from               0000000040001000
+  SPSR_EL1: EL1h                             0000000000000005
+  PSTATE: EL1h, D A I F                      00000000000003C5
+  masked by PSTATE.I then: nop runs          0000000000100284
+IRQ, SCR_EL3.IRQ 1, I set: to EL3 +#x480     0000000000300480
+  SPSR_EL3: EL1h, D A I F                    00000000000003C5
+FIQ at EL0: to EL1 +#x500                    0000000000100500
+mrs x0, isr_el1: I, the virtual one          0000000000000080
+vIRQ (HCR_EL2.IMO, VI) at EL1: +#x280        0000000000100280
+IRQ with HCR_EL2.IMO: to EL2 +#x480          0000000000200480
+wfi: the core waits                          0000000000000001
+  steps do nothing while it waits            0000000040001004
+  an IRQ, masked, wakes it; nop runs         0000000040001008
+  not waiting                                0000000000000000
+wfi with an IRQ pending: no wait             0000000000000000
+sevl; wfe: the event consumed, no wait       0000000000000000
+wfe: waits                                   0000000000000002
+  steps do nothing                           0000000040001018
+  another core's SEV wakes it                000000004000101C
+wfi at EL0, SCTLR_EL1.nTWI 0: EC 1 to EL1    0000000000000001
+  ISS: CV 1, COND 1110, TI 0                 0000000001E00000
+cntp: count 50, CVAL 100: no output          0000000000000000
+  mrs cntp_ctl_el0: ENABLE                   0000000000000001
+  count 100: CNTP's output (bit 1)           0000000000000002
+  mrs cntp_ctl_el0: ISTATUS                  0000000000000005
+  mrs cntpct_el0: the machine's count        0000000000000064
+  IMASK: no output                           0000000000000000
+  mrs cntp_ctl_el0: ISTATUS, IMASK           0000000000000007
+mrs cntpct_el0 at EL0, CNTKCTL 0: EC #x18    0000000000000018
+  ISS: Op0 3 Op2 1 Op1 3 CRn 14 Rt 0, read   000000000032F801
+eret at EL0: UNDEFINED                       0000000000000000
+eret to EL2 from EL1: illegal, at ELR        0000000040003000
+  PSTATE.IL, EL1 kept                        0000000000100004
+  then the Illegal State exception, EC #x0E  000000000000000E
+hvc #7, SCR_EL3.HCE 0: UNDEFINED             0000000000000000
+hvc #7, HCE 1: to EL2 +#x400                 0000000000200400
+  ESR_EL2: EC #x16, IL, imm16                000000005A000007
+  ELR_EL2: past it                           0000000040001004
+ldr x0, [sp], SP 8-aligned, SCTLR.SA: #x26   0000000000000026
+ldxr x0; stxr w2, x0: status 0               0000000000000000
+  stored                                     0000000000001234
+stxr again, the monitor clear: status 1      0000000000000001
+ldxr x0, [x1] unaligned: Alignment fault     0000000094000021
+  FAR_EL1                                    0000000000008004
+ldar x0, [x1] unaligned: the same            0000000094000021
+ldr x0, [x1] unaligned, MMU off: Device      0000000094000021
+ldr x0, [x1] through the table               000000000000AAAA
+  the table changed, no TLBI: the TLB's      000000000000AAAA
+  tlbi vmalle1: the new one                  000000000000BBBB
+ldr x0, [x1] of the EL1 page at EL1          000000000000CCCC
+ldtr x0, [x1] there: Permission fault, l3    000000009400000F
+TG0 64 KiB: refused, the granule             0000000000000002
+  the step stopped on it                     0000000000000005
+msr sctlr_el1, EE: refused, big-endian       0000000000000004
+eret to AArch32: refused                     0000000000000001
+HCR_EL2.VM: refused, stage 2                 0000000000000003
+core 3: mrs x0, mpidr_el1                    0000000080000003
+core 1: wfe, waits                           0000000000000002
+core 2: sev; core 1 woken                    0000000040000008
+PASS
+[exit 0]
