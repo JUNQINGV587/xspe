@@ -672,11 +672,8 @@ int32_t CTIL_N(host_state_save)(void)
 	REFUSE("save states");
 	return -1;
 }
-int32_t CTIL_N(host_state_load)(void)
-{
-	REFUSE("save states");
-	return -1;
-}
+/* 1: no state was given (none can be: host_state_given is 0), as unix.c answers then */
+int32_t CTIL_N(host_state_load)(void) { return 1; }
 
 /* ---- audio and the media layer: none ---- */
 
