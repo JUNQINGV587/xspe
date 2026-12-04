@@ -2,8 +2,10 @@
 # The PPU recompiler (src/rec): emitters against their isel plans, and
 # recompiled runs (the C ctil emits, whose blocks are real x86-64) against
 # golden output (under XSPE_ECL_ORACLE also against ECL, which interprets).
-# Only for a build whose CPU host has a recompiler (XSPE_REC, docs/isa.md).
-if(NOT XSPE_REC)
+# Only for a build whose CPU host has a recompiler (XSPE_REC, docs/isa.md)
+# and whose guest is the PPU (the Vita's recompiler build has the AArch32
+# guest's glue in XSPE_REC, which these tests do not load).
+if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
 endif()
 set(rec_t ${CMAKE_CURRENT_LIST_DIR})
