@@ -43,11 +43,6 @@
     `(let ((,g ,a))
        (logior ,@(loop for k below 6 collect `(ash (mem 8 (+ ,g ,k)) ,(* 8 (- 5 k))))))))
 
-;; the bytes before a switch's first 4-byte operand: 0 to 3, so that it
-;; is "a multiple of four bytes from the start of the current method"
-;; [JVMS21] 6.5.tableswitch
-(defmacro switch-pad () `(wrap 2 (- 3 (wrap 32 (- (insn-pc) (reg cb))))))
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; the opcodes by their length: ((length opcode ...) ...), the switches apart
   (defun jvm-length-groups (wide)

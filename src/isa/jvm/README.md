@@ -15,6 +15,7 @@ that a matcher can turn the stack code into register code. Nobody translates the
 | `defjvm.lisp` | `defjvm`: a body over the stack effect of its row. The operands are read at fixed offsets from `sp`, and the result is written at a fixed offset. |
 | `stack.lisp` | The constants, the loads and stores of locals, the stack instructions and `iinc`. |
 | `arith.lisp` | The arithmetic, logic, shifts, conversions and comparisons of int, long, float and double. Java's `%` of floats is not the IEEE remainder: it is a rule around `frem`. |
+| `flow.lisp` | The branches, `goto`, `jsr` and `ret`, `tableswitch` and `lookupswitch`. A switch reads its padding and tables from the code in memory. |
 | `exec.lisp` | For each model: the executor, the decoder, the step and the run loop. Also the length of an instruction. |
 | `asm.lisp` | An assembler with Lisp forms (Jasmin-like), for the tests. |
 

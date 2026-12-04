@@ -5,6 +5,6 @@ set(jvm_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_jvm_files(jvm_l "jdk102;se21")
 xspe_eval_test(jvm_optab ${XSPE_CORE} ${jvm_l} ${jvm_t}/optab.lisp ${jvm_t}/run.lisp)
 # each instruction on values of the specification, two models, evaluated and lowered
-set(jvm_sem_cases ${jvm_t}/semstack.lisp ${jvm_t}/semarith.lisp)
+set(jvm_sem_cases ${jvm_t}/cases.lisp ${jvm_t}/semstack.lisp ${jvm_t}/semarith.lisp ${jvm_t}/semflow.lisp)
 xspe_eval_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp ${jvm_t}/run.lisp)
 xspe_lower_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp)

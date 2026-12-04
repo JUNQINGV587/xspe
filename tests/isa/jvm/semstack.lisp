@@ -3,11 +3,6 @@
 
 (in-package :isa.jvm)
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *cases* nil)
-  (defmacro defcases (&rest cs) `(eval-when (:compile-toplevel :load-toplevel :execute)
-                                   (setq *cases* (append *cases* ',cs)))))
-
 (defcases
   ;; -1 5 | 1L | 2.0f | 1.0d | null | -2 -300: FFFFFFFF 5, 1 0, 40000000,
   ;; 0 3FF00000, 0, FFFFFFFE FFFFFED4
