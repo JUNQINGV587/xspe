@@ -15,7 +15,11 @@
 ;;;;     PPF, 5 P3D, 6 DMA);
 ;;;;   (ctr-lcd-set-fb screen left right stride format): a screen's (0 top, 1
 ;;;;     bottom) frame buffers, physical addresses;
-;;;;   (ctr-gpu-vblank): once a frame.
+;;;;   (ctr-gpu-take-irq): after GSP's register writes -> the mask of the GSP
+;;;;     interrupts the GPU raised since the last call (a memory fill or a
+;;;;     transfer started by register);
+;;;;   (ctr-gpu-vblank): once a frame;
+;;;;   (gpu-say-summary): the run's last lines.
 ;;;;
 ;;;; Here none draws. A GX command is not run, and answers the interrupts the
 ;;;; console raises at its end [SCARLETNX src/3ds/services/gsp.c] so that a
@@ -65,6 +69,9 @@
   (declare (type u32 screen left right stride format) (ignore screen left right stride format))
   (setq *fb-sets* (+ *fb-sets* 1))
   nil)
+
+(defun ctr-gpu-take-irq ()
+  0)
 
 (defun ctr-gpu-vblank ()
   nil)

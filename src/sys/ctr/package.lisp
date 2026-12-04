@@ -35,4 +35,4 @@
     #:say-trail #:say-regs #:ctr-svc #:hle-tick #:*event-at* #:gr #:hle-boot #:hle-vblank #:hle-say-summary
     #:cpu-set-tpidruro
     ;; the PICA200's functions (gpustub.lisp, until the pica branch's own)
-    #:ctr-gpu-io-read #:ctr-gpu-io-write #:ctr-gx-run #:ctr-lcd-set-fb #:ctr-gpu-vblank #:gpu-say-summary))
+    #:ctr-gpu-io-read #:ctr-gpu-io-write #:ctr-gx-run #:ctr-lcd-set-fb #:ctr-gpu-vblank #:ctr-gpu-take-irq #:gpu-say-summary))

@@ -1,0 +1,52 @@
+;;;; last.lisp - the services' dispatch, made last, and the kernel's hooks that reach every service.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; DEFINE-CTR-DISPATCH (../ipc/iface.lisp) sees every interface and every
+;;;; command's body once all the services' files are read; then the hooks the
+;;;; machine calls (cpu.lisp, main.lisp) that go to each service: the vblank
+;;;; (GSP's interrupts and frame buffers, HID's sample), a session's end, the
+;;;; run's summary.
+
+(in-package :sys.ctr.hle)
+
+(define-ctr-dispatch)
+
+(defun services-reset ()
+  (srv-reset) (apt-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset)
+  (setq *ipc-count* 0 *ipc-unknown-count* 0 *ipc-todo-count* 0 *said-count* 0 *svc-unknown* 0)
+  nil)
+
+(defun session-gone (o)
+  "session O's last handle closed"
+  (declare (type u32 o))
+  (cond ((= (oa o) (iface-of "xspe::ctr::gsp")) (gsp-gone o))
+        ((or (= (oa o) (iface-of "snx::ctr::file_wire")) (= (oa o) (iface-of "xspe::ctr::dir"))) (fs-gone o)))
+  nil)
+
+;; the services' own timed events: none (HID samples at the vblank)
+(defun svc-next-event () #xFFFFFFFFFFFFFFFF)
+(defun svc-tick (now) (declare (type u64 now) (ignore now)) nil)
+
+(defun hle-vblank ()
+  (shared-time-update)
+  (hid-sample)
+  (gsp-vblank)
+  (schedule)
+  (next-event)
+  nil)
+
+(defun shared-time-update ()
+  "the shared page's date and time, once a frame (the console's every second or so)"
+  (let ((a (+ +shared-page+ #x20)))
+    (wr64 a (+ (* 36524 86400000) (floor *ticks* 268112)))
+    (wr64 (+ a 8) *ticks*))
+  nil)
+
+(defun hle-say-summary ()
+  (when (>= *fmt-verbose* 2) (stuck))
+  (say 0 "run: threads made " (udec *threads-made*) ", objects " (udec *objects-live*) ", IPC requests "
+       (udec *ipc-count*) ", not described " (udec *ipc-unknown-count*) ", without a body "
+       (udec *ipc-todo-count*) ", unknown SVCs " (udec *svc-unknown*))
+  (say 0 "run: fs opens " (udec *fs-opens*) ", reads " (udec *fs-reads*) "; hid samples " (udec *hid-samples*)
+       "; gsp GX commands " (udec *gsp-gx*) " (DMA " (udec *gsp-dma*) "), other registers "
+       (udec *gsp-other-regs*)))

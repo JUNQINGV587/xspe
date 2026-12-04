@@ -1,0 +1,167 @@
+;;;; ipc.lisp - sessions, SendSyncRequest, the srv: port, and the answers of commands the kit does not describe.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A session is an object of the kernel (hle.lisp) whose A is its
+;;;; interface's number (iface.lisp). ConnectToPort gives a session of srv:
+;;;; (the only named port an application connects to); srv:'s
+;;;; GetServiceHandle gives the others (service/srv.lisp).
+;;;;
+;;;; (ipc-request h): SendSyncRequest on the session H names. The request is
+;;;; in the current thread's command buffer (*CB*); its translate words are
+;;;; walked [SCARLETNX src/3ds/ipc/ipc.c] [3DBREW "IPC"] (unverified): a
+;;;; process ID descriptor (#x20) gets the application's ID (#x10) in its
+;;;; word; handles (copied or moved), static buffers, PXI and mapped buffers
+;;;; need nothing more in one process with one address space. Then the
+;;;; command's body runs and writes the reply over the request.
+;;;;
+;;;; A service the kit does not have gets a stand-in session, whose every
+;;;; command answers success and nothing else, said once for each name
+;;;; (README.md, an open question: the console would not give the handle).
+
+(in-package :sys.ctr.hle)
+
+(declaim (type u32 *cb* *ipc-obj* *ipc-cmd* *ipc-count* *ipc-unknown-count* *ipc-todo-count*))
+(defparameter *cb* 0)                ; the command buffer of the request being answered
+(defparameter *ipc-obj* 0)           ; its session
+(defparameter *ipc-cmd* 0)           ; its command's id
+(defparameter *ipc-count* 0)
+(defparameter *ipc-unknown-count* 0)
+(defparameter *ipc-todo-count* 0)
+
+;; the stand-in's interface: no command, every one answered by IPC-UNKNOWN
+(defctr-interface "xspe::ctr::standin" :services () :commands ())
+
+(defun session-new (iface)
+  "a session of interface IFACE -> its object, 0 when the table is full"
+  (declare (type u32 iface))
+  (let ((o (obj-new +o-session+)))
+    (unless (= o 0) (setf (oa o) iface))
+    o))
+
+(defun svc-connect-to-port ()
+  "ConnectToPort(R1 the port's name) -> R1 a session: srv: alone"
+  (let ((a (aref (arm-r *cpu*) 1)))
+    (if (and (bytes= a "srv:") (= (rd8 (+ a 4)) 0))
+        (let ((o (session-new (iface-of "snx::ctr::srv"))))
+          (if (= o 0)
+              +r-out-of-memory+
+              (let ((h (obj-handle o)))
+                (setf (aref (arm-r *cpu*) 1) h)
+                (if (= h 0) +r-out-of-handles+ +ok+))))
+        (progn
+          (say 0 "ctr: ConnectToPort " (text a (cstr-len a 12)) ": the kit has the port srv: alone")
+          +r-not-found+))))
+
+(defun translate-in ()
+  "the request's translate words: a process ID descriptor gets the application's"
+  (let* ((h (rd32 *cb*)) (w (+ 1 (logand (ash h -6) #x3F))) (end (+ w (logand h #x3F))))
+    (declare (type u32 h w end))
+    (loop while (< w end)
+          do (let ((d (rd32 (+ *cb* (* 4 w)))))
+               (cond ((= (logand d #xF) 0)
+                      (when (logbitp 5 d) (wr32 (+ *cb* (* 4 (+ w 1))) #x10))
+                      (setq w (+ w 2 (if (logbitp 5 d) 0 (ash d -26)))))
+                     (t (setq w (+ w 2)))))))
+  nil)
+
+(defun ipc-request (h)
+  "SendSyncRequest(H) -> the SVC's result (the command's own is in the reply)"
+  (declare (type u32 h))
+  (let ((o (handle-of-kind h +o-session+)))
+    (if (= o 0)
+        +r-invalid-handle+
+        (progn
+          (setq *cb* (+ (tls-of *cur*) #x80) *ipc-obj* o *ipc-cmd* (ash (rd32 *cb*) -16)
+                *ipc-count* (+ *ipc-count* 1))
+          (when (>= *fmt-verbose* 3)
+            (host-write-string "ctr: ipc ")
+            (ctr-iface-say (oa o))
+            (say 3 " " (hex (rd32 *cb*) 8)))
+          (translate-in)
+          (ctr-dispatch (oa o) *ipc-cmd*)
+          +ok+))))
+
+(defun ipc-error (r)
+  "the reply: the result R alone"
+  (declare (type u32 r))
+  (wr32 *cb* (logior (ash *ipc-cmd* 16) #x40))
+  (wr32 (+ *cb* 4) r)
+  nil)
+
+(defun say-session-name (o)
+  "the name of session O's service: the stand-in keeps the name it was asked by"
+  (declare (type u32 o))
+  (if (= (oa o) (iface-of "xspe::ctr::standin"))
+      (let ((ea (stage-alloc 16)))
+        (unless (= ea 0)
+          (wr32 ea (oc o)) (wr32 (+ ea 4) (od o)) (wr8 (+ ea 8) 0)
+          (host-write-bytes ea (cstr-len ea 8))))
+      (ctr-iface-say (oa o)))
+  nil)
+
+(defun ipc-unknown (iface cmd)
+  "a command the kit does not describe: success, the result alone; said once"
+  (declare (type u32 iface cmd))
+  (setq *ipc-unknown-count* (+ *ipc-unknown-count* 1))
+  (when (and (>= *fmt-verbose* 1)
+             (first-time-p (logior (ash (if (= iface (iface-of "xspe::ctr::standin")) (+ #x100 (logand (oc *ipc-obj*) #xFF)) iface) 16) cmd)))
+    (host-write-string "ctr: ")
+    (say-session-name *ipc-obj*)
+    (say 1 " command " (hex cmd 4) " (" (hex (rd32 *cb*) 8) ") is not described: answered success (once)"))
+  (ipc-error +ok+)
+  nil)
+
+(defun ipc-todo (iface cmd)
+  "a command the .swipc files lay out and the kit has no body for yet: success, said once"
+  (declare (type u32 iface cmd))
+  (setq *ipc-todo-count* (+ *ipc-todo-count* 1))
+  (when (and (>= *fmt-verbose* 1) (first-time-p (logior (ash iface 16) cmd #x80000000)))
+    (host-write-string "ctr: ")
+    (say-session-name *ipc-obj*)
+    (say 1 " command " (hex cmd 4) " has a layout and no body yet: answered success (once)"))
+  (ipc-error +ok+)
+  nil)
+
+(defun obj-gone (o)
+  "object O has no reference left"
+  (declare (type u32 o))
+  (case (okind o)
+    (2 (let ((i (oa o)))                         ; a thread: free once it ended
+         (when (= (aref *t-state* i) +t-dead+)
+           (setf (aref *t-state* i) +t-free+ (okind o) +o-free+)
+           (setq *objects-live* (- *objects-live* 1)))))
+    (6 (setf (aref *obj-at* o) 0))
+    (9 (session-gone o)))                        ; kernel/last.lisp
+  nil)
+
+;;; ---- buffers -------------------------------------------------------------------------------------
+
+(defun receive-buffer (id)
+  "the address of the caller's static receive buffer ID (its TLS + #x180), 0 for none"
+  (declare (type u32 id))
+  (let ((d (rd32 (+ (tls-of *cur*) #x180 (* 8 id)))))
+    (if (= (logand d #x3C0F) (logior (ash id 10) 2)) (rd32 (+ (tls-of *cur*) #x184 (* 8 id))) 0)))
+
+(defun receive-size (id)
+  (declare (type u32 id))
+  (ash (rd32 (+ (tls-of *cur*) #x180 (* 8 id))) -14))
+
+(defun copy-handle (o)
+  "a new handle to object O for a reply (0 for none)"
+  (declare (type u32 o))
+  (if (= o 0) 0 (handle-new o)))
+
+(defun event-new (reset)
+  "an event object, kept by the kit (a reference) -> its slot"
+  (declare (type u32 reset))
+  (let ((o (obj-new +o-event+)))
+    (unless (= o 0) (setf (ob o) reset) (obj-ref o))
+    o))
+
+(defun signal-obj (o)
+  "event O signaled, its waiters woken"
+  (declare (type u32 o))
+  (when (and (/= o 0) (= (okind o) +o-event+))
+    (setf (oa o) 1)
+    (wake-waiters o))
+  nil)

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The 3DS's HLE (src/sys/ctr/machine.cmake's XSPE_MACHINE_HLE_AREAS): Horizon's kernel (objects and handles, threads,
+# the SVCs), the CTR IPC (../ipc: the interfaces' forms, generated from the .swipc files in ../service, and the
+# requests), the services (../service). The machine (src/sys/ctr) does not depend on it: it calls its hooks
+# (ctr-svc, hle-boot, hle-tick, hle-vblank, hle-say-summary), which do little without it. The last file makes the
+# dispatch.
+list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/hle.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/thread.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/svc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../ipc/iface.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../ipc/gen/ifaces.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../ipc/ipc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/srv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/apt.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/fs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/hid.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/gsp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/misc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/last.lisp)
