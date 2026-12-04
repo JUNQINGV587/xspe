@@ -151,18 +151,46 @@
          (car (find-if (lambda (row) (member (symbol-name op) (cdr row) :key #'symbol-name :test #'string=))
                        *cost-sem-kinds*))))
 
+  (defun cost-sem-expand-p (op)
+    "true when OP names a macro of an ISA's own package: the walker of
+     COST-SEM-KINDS expands it to see the core operations in its body. A
+     macro of CORE or COMMON-LISP keeps its name: the core vocabulary is
+     priced by name (*COST-SEM-KINDS*), not by its expansion"
+    (and (symbolp op)
+         (not (cost-sem-op-kind op))
+         (macro-function op)
+         (let ((pkg (symbol-package op)))
+           (and pkg (not (member (package-name pkg) '("CORE" "COMMON-LISP") :test #'string=))))))
+
+  (defun cost-sem-pow2-p (d)
+    "true when D is a constant power of two: a division by it is a shift and
+     its remainder a mask (a 680x0 rotate's (mod n 32)), not a divide"
+    (and (integerp d) (> d 0) (zerop (logand d (1- d)))))
+
   (defun cost-sem-kinds (body &optional (width 64))
     "the kinds of the operations BODY (semantics forms, unexpanded) performs,
      without duplicates; WIDTH: the integer width of the value in hand (a
-     WRAP or SEXT narrows it), for a division"
+     WRAP or SEXT narrows it), for a division. An ISA's own macro is
+     expanded (COST-SEM-EXPAND-P), and a list in the operator's place (a
+     LET's bindings, a COND's clauses) is walked as well"
     (let ((out nil))
       (labels ((walk (x w)
                  (when (and (consp x) (not (eq (car x) 'quote)))
+                   (cond
+                     ((consp (car x))
+                      (walk (car x) w)
+                      (do ((y (cdr x) (cdr y))) ((not (consp y))) (walk (car y) w)))
+                     ((cost-sem-expand-p (car x))
+                      (walk (macroexpand-1 x) w))
+                     (t (walk-op x w)))))
+               (walk-op (x w)
                    (let* ((op (car x))
                           (name (and (symbolp op) (symbol-name op)))
                           (kind (cost-sem-op-kind op)))
                      (case kind
-                       (:div (setq kind (if (<= w 32) :div32 :div64)))
+                       (:div (setq kind (cond ((not (cost-sem-pow2-p (third x))) (if (<= w 32) :div32 :div64))
+                                              ((member name '("MOD" "REM") :test #'equal) :alu)
+                                              (t :shift))))
                        ((:fdiv :fsqrt)
                         (setq kind (if (eq (second x) :f32)
                                        (if (eq kind :fdiv) :fdiv32 :fsqrt32)
@@ -171,7 +199,7 @@
                      (let ((w (if (and (member name '("WRAP" "SEXT") :test #'equal) (integerp (second x)))
                                   (second x)
                                   w)))
-                       (dolist (y (cdr x)) (walk y w)))))))
+                       (do ((y (cdr x) (cdr y))) ((not (consp y))) (walk (car y) w))))))
         (dolist (form body) (walk form width)))
       (nreverse out)))
 

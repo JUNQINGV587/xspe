@@ -71,4 +71,10 @@ generic-cpu: generic cpu, median of skl skx glc rpl znver1 znver2 znver3 znver4
 ((SET-REG FPR RD (FSQRT :F32 RM (REG FPR RS1)))): (fsqrt32) -> fsqrt32 units 4014
 ((SET-REG GPR RD (REG GPR RS1))): nil -> alu units 377
 ((SET-REG GPR RD 'MEM)): nil -> alu units 377
+((LET ((V (MEM 64 (REG GPR RS1)))) (SET-REG GPR RD V))): (load) -> load units 334
+((SET-REG GPR RD (COSTT::LD64 (REG GPR RS1)))): (load) -> load units 334
+((COND ((= (MEM 8 (REG GPR RS1)) 0) (SET-REG GPR RD 0)))): (alu load) -> load units 334
+((SET-REG GPR RD (MOD (REG GPR RS1) 32))): (alu) -> alu units 377
+((SET-REG GPR RD (FLOOR (REG GPR RS1) 8))): (shift) -> shift units 501
+((SET-REG GPR RD (MOD (REG GPR RS1) 24))): (div64) -> div64 units 9515
 [exit 0]

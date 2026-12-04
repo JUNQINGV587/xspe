@@ -1,134 +1,134 @@
 m68020 -> m68020: 41 m68020 tiles (prices: core's generic CPU model)
-extw.d [377] (%1 extw.d (reg dy)) ccr not covered verified 50/50
-extl.d [377] (%1 extl.d (reg dy)) ccr not covered verified 50/50
-extbl.d [377] (%1 extbl.d (reg dy)) ccr not covered verified 50/50
-swap.d [377] (%1 swap.d (reg dy)) ccr not covered verified 50/50
-moveq.i.d [377] (%1 moveq.i.d my) ccr not covered verified 50/50
-aslb.i.d [377] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
-aslw.i.d [377] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
-asll.i.d [377] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
-aslb.d.d [377] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-aslw.d.d [377] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asll.d.d [377] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrb.i.d [377] (%1 asrb.i.d (reg dy) q) ccr not covered verified 50/50
-asrw.i.d [377] (%1 asrw.i.d (reg dy) q) ccr not covered verified 50/50
-asrl.i.d [377] (%1 asrl.i.d (reg dy) q) ccr not covered verified 50/50
-asrb.d.d [377] (%1 asrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrw.d.d [377] (%1 asrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrl.d.d [377] (%1 asrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lslb.i.d [377] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
-lslw.i.d [377] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
-lsll.i.d [377] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
-lslb.d.d [377] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lslw.d.d [377] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsll.d.d [377] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrb.i.d [377] (%1 lsrb.i.d (reg dy) q) ccr not covered verified 50/50
-lsrw.i.d [377] (%1 lsrw.i.d (reg dy) q) ccr not covered verified 50/50
-lsrl.i.d [377] (%1 lsrl.i.d (reg dy) q) ccr not covered verified 50/50
-lsrb.d.d [377] (%1 lsrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrw.d.d [377] (%1 lsrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrl.d.d [377] (%1 lsrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rolb.i.d [377] (%1 rolb.i.d (reg dy) q) ccr not covered verified 50/50
-rolw.i.d [377] (%1 rolw.i.d (reg dy) q) ccr not covered verified 50/50
-roll.i.d [377] (%1 roll.i.d (reg dy) q) ccr not covered verified 50/50
-rolb.d.d [377] (%1 rolb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rolw.d.d [377] (%1 rolw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-roll.d.d [377] (%1 roll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorb.i.d [377] (%1 rorb.i.d (reg dy) q) ccr not covered verified 50/50
-rorw.i.d [377] (%1 rorw.i.d (reg dy) q) ccr not covered verified 50/50
-rorl.i.d [377] (%1 rorl.i.d (reg dy) q) ccr not covered verified 50/50
-rorb.d.d [377] (%1 rorb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorw.d.d [377] (%1 rorw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorl.d.d [377] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+extw.d [501] (%1 extw.d (reg dy)) ccr not covered verified 50/50
+extl.d [501] (%1 extl.d (reg dy)) ccr not covered verified 50/50
+extbl.d [501] (%1 extbl.d (reg dy)) ccr not covered verified 50/50
+swap.d [501] (%1 swap.d (reg dy)) ccr not covered verified 50/50
+moveq.i.d [501] (%1 moveq.i.d my) ccr not covered verified 50/50
+aslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
+aslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
+asll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
+aslb.d.d [501] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+aslw.d.d [501] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asll.d.d [501] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrb.i.d [501] (%1 asrb.i.d (reg dy) q) ccr not covered verified 50/50
+asrw.i.d [501] (%1 asrw.i.d (reg dy) q) ccr not covered verified 50/50
+asrl.i.d [501] (%1 asrl.i.d (reg dy) q) ccr not covered verified 50/50
+asrb.d.d [501] (%1 asrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrw.d.d [501] (%1 asrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrl.d.d [501] (%1 asrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
+lslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
+lsll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
+lslb.d.d [501] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lslw.d.d [501] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsll.d.d [501] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrb.i.d [501] (%1 lsrb.i.d (reg dy) q) ccr not covered verified 50/50
+lsrw.i.d [501] (%1 lsrw.i.d (reg dy) q) ccr not covered verified 50/50
+lsrl.i.d [501] (%1 lsrl.i.d (reg dy) q) ccr not covered verified 50/50
+lsrb.d.d [501] (%1 lsrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrw.d.d [501] (%1 lsrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrl.d.d [501] (%1 lsrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rolb.i.d [501] (%1 rolb.i.d (reg dy) q) ccr not covered verified 50/50
+rolw.i.d [501] (%1 rolw.i.d (reg dy) q) ccr not covered verified 50/50
+roll.i.d [501] (%1 roll.i.d (reg dy) q) ccr not covered verified 50/50
+rolb.d.d [501] (%1 rolb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rolw.d.d [501] (%1 rolw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+roll.d.d [501] (%1 roll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorb.i.d [501] (%1 rorb.i.d (reg dy) q) ccr not covered verified 50/50
+rorw.i.d [501] (%1 rorw.i.d (reg dy) q) ccr not covered verified 50/50
+rorl.i.d [501] (%1 rorl.i.d (reg dy) q) ccr not covered verified 50/50
+rorb.d.d [501] (%1 rorb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorw.d.d [501] (%1 rorw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorl.d.d [501] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
 m68020: 41 instructions with one data register result or a store, 41 covered
 not covered:
 1089 others: no result to cover (an effective address, control flow, other state)
 m68000 -> m68020: 41 m68020 tiles (prices: core's generic CPU model)
-extw.d [377] (%1 extw.d (reg dy)) ccr not covered verified 50/50
-extl.d [377] (%1 extl.d (reg dy)) ccr not covered verified 50/50
-swap.d [377] (%1 swap.d (reg dy)) ccr not covered verified 50/50
-moveq.i.d [377] (%1 moveq.i.d my) ccr not covered verified 50/50
-aslb.i.d [377] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
-aslw.i.d [377] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
-asll.i.d [377] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
-aslb.d.d [377] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-aslw.d.d [377] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asll.d.d [377] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrb.i.d [377] (%1 asrb.i.d (reg dy) q) ccr not covered verified 50/50
-asrw.i.d [377] (%1 asrw.i.d (reg dy) q) ccr not covered verified 50/50
-asrl.i.d [377] (%1 asrl.i.d (reg dy) q) ccr not covered verified 50/50
-asrb.d.d [377] (%1 asrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrw.d.d [377] (%1 asrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrl.d.d [377] (%1 asrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lslb.i.d [377] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
-lslw.i.d [377] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
-lsll.i.d [377] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
-lslb.d.d [377] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lslw.d.d [377] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsll.d.d [377] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrb.i.d [377] (%1 lsrb.i.d (reg dy) q) ccr not covered verified 50/50
-lsrw.i.d [377] (%1 lsrw.i.d (reg dy) q) ccr not covered verified 50/50
-lsrl.i.d [377] (%1 lsrl.i.d (reg dy) q) ccr not covered verified 50/50
-lsrb.d.d [377] (%1 lsrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrw.d.d [377] (%1 lsrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrl.d.d [377] (%1 lsrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rolb.i.d [377] (%1 rolb.i.d (reg dy) q) ccr not covered verified 50/50
-rolw.i.d [377] (%1 rolw.i.d (reg dy) q) ccr not covered verified 50/50
-roll.i.d [377] (%1 roll.i.d (reg dy) q) ccr not covered verified 50/50
-rolb.d.d [377] (%1 rolb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rolw.d.d [377] (%1 rolw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-roll.d.d [377] (%1 roll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorb.i.d [377] (%1 rorb.i.d (reg dy) q) ccr not covered verified 50/50
-rorw.i.d [377] (%1 rorw.i.d (reg dy) q) ccr not covered verified 50/50
-rorl.i.d [377] (%1 rorl.i.d (reg dy) q) ccr not covered verified 50/50
-rorb.d.d [377] (%1 rorb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorw.d.d [377] (%1 rorw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorl.d.d [377] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+extw.d [501] (%1 extw.d (reg dy)) ccr not covered verified 50/50
+extl.d [501] (%1 extl.d (reg dy)) ccr not covered verified 50/50
+swap.d [501] (%1 swap.d (reg dy)) ccr not covered verified 50/50
+moveq.i.d [501] (%1 moveq.i.d my) ccr not covered verified 50/50
+aslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
+aslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
+asll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
+aslb.d.d [501] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+aslw.d.d [501] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asll.d.d [501] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrb.i.d [501] (%1 asrb.i.d (reg dy) q) ccr not covered verified 50/50
+asrw.i.d [501] (%1 asrw.i.d (reg dy) q) ccr not covered verified 50/50
+asrl.i.d [501] (%1 asrl.i.d (reg dy) q) ccr not covered verified 50/50
+asrb.d.d [501] (%1 asrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrw.d.d [501] (%1 asrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrl.d.d [501] (%1 asrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
+lslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
+lsll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
+lslb.d.d [501] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lslw.d.d [501] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsll.d.d [501] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrb.i.d [501] (%1 lsrb.i.d (reg dy) q) ccr not covered verified 50/50
+lsrw.i.d [501] (%1 lsrw.i.d (reg dy) q) ccr not covered verified 50/50
+lsrl.i.d [501] (%1 lsrl.i.d (reg dy) q) ccr not covered verified 50/50
+lsrb.d.d [501] (%1 lsrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrw.d.d [501] (%1 lsrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrl.d.d [501] (%1 lsrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rolb.i.d [501] (%1 rolb.i.d (reg dy) q) ccr not covered verified 50/50
+rolw.i.d [501] (%1 rolw.i.d (reg dy) q) ccr not covered verified 50/50
+roll.i.d [501] (%1 roll.i.d (reg dy) q) ccr not covered verified 50/50
+rolb.d.d [501] (%1 rolb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rolw.d.d [501] (%1 rolw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+roll.d.d [501] (%1 roll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorb.i.d [501] (%1 rorb.i.d (reg dy) q) ccr not covered verified 50/50
+rorw.i.d [501] (%1 rorw.i.d (reg dy) q) ccr not covered verified 50/50
+rorl.i.d [501] (%1 rorl.i.d (reg dy) q) ccr not covered verified 50/50
+rorb.d.d [501] (%1 rorb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorw.d.d [501] (%1 rorw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorl.d.d [501] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
 m68000: 40 instructions with one data register result or a store, 40 covered
 not covered:
 237 others: no result to cover (an effective address, control flow, other state)
 m68060 -> m68060: 41 m68060 tiles (prices: core's generic CPU model)
-extw.d [377] (%1 extw.d (reg dy)) ccr not covered verified 50/50
-extl.d [377] (%1 extl.d (reg dy)) ccr not covered verified 50/50
-extbl.d [377] (%1 extbl.d (reg dy)) ccr not covered verified 50/50
-swap.d [377] (%1 swap.d (reg dy)) ccr not covered verified 50/50
-moveq.i.d [377] (%1 moveq.i.d my) ccr not covered verified 50/50
-aslb.i.d [377] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
-aslw.i.d [377] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
-asll.i.d [377] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
-aslb.d.d [377] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-aslw.d.d [377] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asll.d.d [377] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrb.i.d [377] (%1 asrb.i.d (reg dy) q) ccr not covered verified 50/50
-asrw.i.d [377] (%1 asrw.i.d (reg dy) q) ccr not covered verified 50/50
-asrl.i.d [377] (%1 asrl.i.d (reg dy) q) ccr not covered verified 50/50
-asrb.d.d [377] (%1 asrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrw.d.d [377] (%1 asrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-asrl.d.d [377] (%1 asrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lslb.i.d [377] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
-lslw.i.d [377] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
-lsll.i.d [377] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
-lslb.d.d [377] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lslw.d.d [377] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsll.d.d [377] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrb.i.d [377] (%1 lsrb.i.d (reg dy) q) ccr not covered verified 50/50
-lsrw.i.d [377] (%1 lsrw.i.d (reg dy) q) ccr not covered verified 50/50
-lsrl.i.d [377] (%1 lsrl.i.d (reg dy) q) ccr not covered verified 50/50
-lsrb.d.d [377] (%1 lsrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrw.d.d [377] (%1 lsrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-lsrl.d.d [377] (%1 lsrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rolb.i.d [377] (%1 rolb.i.d (reg dy) q) ccr not covered verified 50/50
-rolw.i.d [377] (%1 rolw.i.d (reg dy) q) ccr not covered verified 50/50
-roll.i.d [377] (%1 roll.i.d (reg dy) q) ccr not covered verified 50/50
-rolb.d.d [377] (%1 rolb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rolw.d.d [377] (%1 rolw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-roll.d.d [377] (%1 roll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorb.i.d [377] (%1 rorb.i.d (reg dy) q) ccr not covered verified 50/50
-rorw.i.d [377] (%1 rorw.i.d (reg dy) q) ccr not covered verified 50/50
-rorl.i.d [377] (%1 rorl.i.d (reg dy) q) ccr not covered verified 50/50
-rorb.d.d [377] (%1 rorb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorw.d.d [377] (%1 rorw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
-rorl.d.d [377] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+extw.d [501] (%1 extw.d (reg dy)) ccr not covered verified 50/50
+extl.d [501] (%1 extl.d (reg dy)) ccr not covered verified 50/50
+extbl.d [501] (%1 extbl.d (reg dy)) ccr not covered verified 50/50
+swap.d [501] (%1 swap.d (reg dy)) ccr not covered verified 50/50
+moveq.i.d [501] (%1 moveq.i.d my) ccr not covered verified 50/50
+aslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
+aslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
+asll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
+aslb.d.d [501] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+aslw.d.d [501] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asll.d.d [501] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrb.i.d [501] (%1 asrb.i.d (reg dy) q) ccr not covered verified 50/50
+asrw.i.d [501] (%1 asrw.i.d (reg dy) q) ccr not covered verified 50/50
+asrl.i.d [501] (%1 asrl.i.d (reg dy) q) ccr not covered verified 50/50
+asrb.d.d [501] (%1 asrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrw.d.d [501] (%1 asrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+asrl.d.d [501] (%1 asrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
+lslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
+lsll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
+lslb.d.d [501] (%1 aslb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lslw.d.d [501] (%1 aslw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsll.d.d [501] (%1 asll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrb.i.d [501] (%1 lsrb.i.d (reg dy) q) ccr not covered verified 50/50
+lsrw.i.d [501] (%1 lsrw.i.d (reg dy) q) ccr not covered verified 50/50
+lsrl.i.d [501] (%1 lsrl.i.d (reg dy) q) ccr not covered verified 50/50
+lsrb.d.d [501] (%1 lsrb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrw.d.d [501] (%1 lsrw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+lsrl.d.d [501] (%1 lsrl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rolb.i.d [501] (%1 rolb.i.d (reg dy) q) ccr not covered verified 50/50
+rolw.i.d [501] (%1 rolw.i.d (reg dy) q) ccr not covered verified 50/50
+roll.i.d [501] (%1 roll.i.d (reg dy) q) ccr not covered verified 50/50
+rolb.d.d [501] (%1 rolb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rolw.d.d [501] (%1 rolw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+roll.d.d [501] (%1 roll.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorb.i.d [501] (%1 rorb.i.d (reg dy) q) ccr not covered verified 50/50
+rorw.i.d [501] (%1 rorw.i.d (reg dy) q) ccr not covered verified 50/50
+rorl.i.d [501] (%1 rorl.i.d (reg dy) q) ccr not covered verified 50/50
+rorb.d.d [501] (%1 rorb.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorw.d.d [501] (%1 rorw.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
+rorl.d.d [501] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
 m68060: 41 instructions with one data register result or a store, 41 covered
 not covered:
 1076 others: no result to cover (an effective address, control flow, other state)
