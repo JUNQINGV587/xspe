@@ -18,6 +18,7 @@
 
 (defvar *vk-trace* nil "nil, or the arena whose structs the trace of each reference call prints")
 (defvar *vk-reference-model* nil "nil, or the vk-model the reference calls change")
+(defvar *vk-reference-off* nil "the key hashes (VK-KEY-HASH) the reference's host-vk-on turns off")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vk-host-name (name)
@@ -154,3 +155,11 @@
   vkCmdSetColorBlendEquationEXT vkCmdBindPipeline vkCmdBindVertexBuffers vkCmdBindIndexBuffer
   vkCmdBeginRendering vkCmdEndRendering vkCmdDraw vkCmdDrawIndexed vkCreateGraphicsPipelines
   vkCmdClearAttachments vkCreateShaderModule vkDestroyShaderModule vkDestroyPipeline)
+
+;;; ---- what the device takes -------------------------------------------------------------------------
+
+(defhost host-vk-on ((key (unsigned-byte 32))) (unsigned-byte 32)
+  "1 when the device takes the key whose hash is KEY (VK-ON): an extension it was made with, or a command,
+   a feature or a form that no line of the driver table and no KIT_VK_OFF turns off. The reference takes
+   all but the keys of *VK-REFERENCE-OFF*"
+  (if (member key *vk-reference-off*) 0 1))

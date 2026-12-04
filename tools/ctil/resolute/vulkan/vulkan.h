@@ -61,22 +61,28 @@ int32_t CTIL_N(host_vk_create_image_view)(uint64_t device, uint64_t p_create_inf
 void CTIL_N(host_vk_destroy_image_view)(uint64_t device, uint64_t image_view, uint64_t p_allocator);
 void CTIL_N(host_vk_cmd_push_descriptor_set)(uint64_t command_buffer, uint32_t pipeline_bind_point,
 	uint64_t layout, uint32_t set, uint32_t descriptor_write_count, uint64_t p_descriptor_writes);
+int32_t CTIL_N(host_vk_allocate_descriptor_sets)(uint64_t device, uint64_t p_allocate_info,
+	uint64_t p_descriptor_sets);
+void CTIL_N(host_vk_update_descriptor_sets)(uint64_t device, uint32_t descriptor_write_count,
+	uint64_t p_descriptor_writes, uint32_t descriptor_copy_count, uint64_t p_descriptor_copies);
+void CTIL_N(host_vk_cmd_bind_descriptor_sets)(uint64_t command_buffer, uint32_t pipeline_bind_point,
+	uint64_t layout, uint32_t first_set, uint32_t descriptor_set_count, uint64_t p_descriptor_sets,
+	uint32_t dynamic_offset_count, uint64_t p_dynamic_offsets);
+uint32_t CTIL_N(host_vk_on)(uint32_t key);
 
 /* the device layer (present.c, src/present/hosts.lisp) */
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode);
 void CTIL_N(host_vkp_close)(void);
 uint64_t CTIL_N(host_vkp_device)(void);
 uint64_t CTIL_N(host_vkp_pipeline_layout)(void);
-void CTIL_N(host_vkp_bind_textures)(uint64_t command_buffer, uint64_t layout, uint32_t n, uint64_t writes);
+uint64_t CTIL_N(host_vkp_texture_pool)(void);
+uint64_t CTIL_N(host_vkp_texture_set_layout)(void);
 int32_t CTIL_N(host_vkp_poll)(void);
 uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format);
 uint64_t CTIL_N(host_vkp_image_view)(uint32_t image);
 uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k);
 uint32_t CTIL_N(host_vkp_upload_chunk)(void);
-uint32_t CTIL_N(host_vkp_local_read)(void);
-uint32_t CTIL_N(host_vkp_depth_forms)(void);
-uint32_t CTIL_N(host_vkp_color_layout)(void);
-void CTIL_N(host_vkp_pixel_color)(uint64_t command_buffer, uint64_t layout, uint32_t image);
+void CTIL_N(host_vkp_read_barrier)(uint64_t command_buffer);
 uint32_t CTIL_N(host_vkp_upload_size)(void);
 uint32_t CTIL_N(host_vkp_format_features)(uint32_t format);
 void CTIL_N(host_vkp_say_depth_formats)(void);

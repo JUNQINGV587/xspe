@@ -207,3 +207,28 @@ void CTIL_N(host_vk_cmd_push_descriptor_set)(uint64_t command_buffer, uint32_t p
 			(VkPipelineLayout)(uintptr_t)layout, set, descriptor_write_count,
 			(const VkWriteDescriptorSet *)(uintptr_t)p_descriptor_writes);
 }
+
+int32_t CTIL_N(host_vk_allocate_descriptor_sets)(uint64_t device, uint64_t p_allocate_info, uint64_t p_descriptor_sets)
+{
+	return vkAllocateDescriptorSets((VkDevice)(uintptr_t)device,
+		(const VkDescriptorSetAllocateInfo *)(uintptr_t)p_allocate_info,
+		(VkDescriptorSet *)(uintptr_t)p_descriptor_sets);
+}
+
+void CTIL_N(host_vk_update_descriptor_sets)(uint64_t device, uint32_t descriptor_write_count,
+	uint64_t p_descriptor_writes, uint32_t descriptor_copy_count, uint64_t p_descriptor_copies)
+{
+	vkUpdateDescriptorSets((VkDevice)(uintptr_t)device, descriptor_write_count,
+		(const VkWriteDescriptorSet *)(uintptr_t)p_descriptor_writes, descriptor_copy_count,
+		(const VkCopyDescriptorSet *)(uintptr_t)p_descriptor_copies);
+}
+
+void CTIL_N(host_vk_cmd_bind_descriptor_sets)(uint64_t command_buffer, uint32_t pipeline_bind_point,
+	uint64_t layout, uint32_t first_set, uint32_t descriptor_set_count, uint64_t p_descriptor_sets,
+	uint32_t dynamic_offset_count, uint64_t p_dynamic_offsets)
+{
+	vkCmdBindDescriptorSets((VkCommandBuffer)(uintptr_t)command_buffer, (VkPipelineBindPoint)pipeline_bind_point,
+		(VkPipelineLayout)(uintptr_t)layout, first_set, descriptor_set_count,
+		(const VkDescriptorSet *)(uintptr_t)p_descriptor_sets, dynamic_offset_count,
+		(const uint32_t *)(uintptr_t)p_dynamic_offsets);
+}

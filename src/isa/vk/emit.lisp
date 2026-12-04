@@ -84,15 +84,11 @@
            (ignorable a))
   (host-vk-cmd-bind-index-buffer cb buffer offset (gfx->vk index-type type)))
 
-(declaim (type (unsigned-byte 32) *vk-color-layout*))
-(defvar *vk-color-layout* (vk-value VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-  "the VkImageLayout colour attachments are rendered in (the presenter's: GENERAL where a pixel's colour is
-   read in place)")
-
 (defun vk-emit-begin-rendering (a cb gfx clear)
   "begin rendering to the attachments and area of state GFX; with CLEAR (u1)
    the colour attachments load as the colour of (gs clear r..a) and depth as
-   (gs clear depth), else they load their contents"
+   (gs clear depth), else they load their contents. A colour attachment the draws read in place
+   ((gs attachment i read)) is in GENERAL, the others in COLOR_ATTACHMENT_OPTIMAL"
   (declare (type vk-arena a) (type (unsigned-byte 64) cb) (type gfx gfx) (type (unsigned-byte 1) clear))
   (let* ((n (gs color-target count))
          (colors (vk-alloc a VkRenderingAttachmentInfo n))
@@ -103,7 +99,9 @@
     (dotimes (i n)
       (vk-set a VkRenderingAttachmentInfo (vk-elt VkRenderingAttachmentInfo colors i)
               :image-view (gs attachment i view)
-              :image-layout *vk-color-layout*
+              :image-layout (if (= (gs attachment i read) 1)
+                                (vk-value VK_IMAGE_LAYOUT_GENERAL)
+                                (vk-value VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
               :load-op load :store-op (vk-value VK_ATTACHMENT_STORE_OP_STORE)
               :clear-value.color.float32.0 (gs clear r) :clear-value.color.float32.1 (gs clear g)
               :clear-value.color.float32.2 (gs clear b) :clear-value.color.float32.3 (gs clear a)))

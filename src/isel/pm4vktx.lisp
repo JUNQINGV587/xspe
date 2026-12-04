@@ -354,7 +354,7 @@
     mask))
 
 (defun ps4-bind-textures (p mask)
-  "push the prepared units of MASK for the draw (after the pipeline)"
+  "the prepared units of MASK for the draw (after the pipeline)"
   (declare (type present p) (type u32 mask))
   (let ((c *ps4-tc*) (m mask))
     (declare (type u32 m))
@@ -362,14 +362,11 @@
       (dotimes (u 20)
         (when (or (= (aref (ptc-views c) u) 0) (= (aref (ptc-samplers c) u) 0))
           (setq m (logand m (lognot (ash 1 u))))))
-      ;; pushed (VK_KHR_push_descriptor) or, without it, a set of the frame's texture pool, as the
-      ;; RSX's are (src/isel/rsxvktx.lisp present-bind-textures)
-      (if (vk-extension "VK_KHR_push_descriptor")
-          (vk-emit-push-textures *present-arena* (pr-cb p) (pr-layout p) 0 m (ptc-views c) (ptc-samplers c)
-                                 (ptc-layouts c))
-          (let ((writes (vk-texture-writes *present-arena* m (ptc-views c) (ptc-samplers c) (ptc-layouts c))))
-            (declare (type (unsigned-byte 64) writes))
-            (unless (= writes 0)
-              (host-vkp-bind-textures (pr-cb p) (pr-layout p) (logcount m) writes))))
+      ;; by the plan the device takes (VK-EMIT-DESCRIPTORS), as the RSX's are
+      (let ((writes (vk-texture-writes *present-arena* m (ptc-views c) (ptc-samplers c) (ptc-layouts c) 0)))
+        (declare (type (unsigned-byte 64) writes))
+        (unless (= writes 0)
+          (vk-emit-descriptors *present-arena* (pr-cb p) (pr-layout p) (pr-device p) (host-vkp-texture-pool)
+                               (host-vkp-texture-set-layout) (logcount m) writes)))
       (vka-reset *present-arena*)))
   nil)

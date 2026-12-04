@@ -76,7 +76,7 @@
 
 (declaim (type u32 *vita-draws* *vita-skips* *vita-why* *vita-filled* *vita-msaa* *vita-mod-count* *vita-mod-next*
                *vita-made* *vita-failed*)
-         (type (simple-array u32 (8)) *vita-why-count*)
+         (type (simple-array u32 (9)) *vita-why-count*)
          (type (simple-array u64 (512)) *vita-mod-key* *vita-mod-handle*)
          (type (simple-array u32 (512)) *vita-mod-in* *vita-mod-samplers* *vita-mod-color*)
          (type (simple-array u32 (8192)) *vita-mod-words*)
@@ -85,7 +85,7 @@
 (defparameter *vita-skips* 0)
 (defparameter *vita-why* 0)              ; the last skip's reason: 1 program, 2 data, 3 vertices, 4 pass, 5 pipeline,
                                          ; 6 viewport or scissor, 7 indices
-(defparameter *vita-why-count* (make-array 8 :element-type 'u32 :initial-element 0))
+(defparameter *vita-why-count* (make-array 9 :element-type 'u32 :initial-element 0))
 (defparameter *vita-filled* 0)           ; draws with a line or point polygon mode, drawn filled
 (defparameter *vita-msaa* 0)             ; draws to a multisampled target, at one sample
 (defparameter *vita-made* 0)             ; modules translated
@@ -107,7 +107,7 @@
 (defun vita-skip (p why)
   (declare (type present p) (type u32 why))
   (setq *vita-skips* (+ *vita-skips* 1) *vita-why* why)
-  (when (< why 8) (setf (aref *vita-why-count* why) (+ (aref *vita-why-count* why) 1)))
+  (when (< why 9) (setf (aref *vita-why-count* why) (+ (aref *vita-why-count* why) 1)))
   (present-skip p 0)
   nil)
 
@@ -192,9 +192,10 @@
 ;;;   1  in the viewport, its depth range zoffset - zscale .. zoffset + zscale with clip z in [-w, w]
 ;;;      (VK_EXT_depth_clip_control, VK_EXT_depth_range_unrestricted): nothing in the program; the
 ;;;      viewport is set at each draw in both forms.
-;;; The build takes the form its cost models price lower (VITA-DEPTH-FORM-COSTS: the GPU model's units for
-;;; the program's operations, the Vulkan command costs for what each form adds to a draw); the presenter
-;;; takes form 0 where the device or its driver cannot take the build's (host-vkp-depth-forms).
+;;; The forms are ranked when the kit is built, by what their cost models price them (VITA-DEPTH-FORM-COSTS:
+;;; the GPU model's units for the program's operations, the Vulkan command costs for what each form adds
+;;; to a draw); the run takes the cheapest the device takes (VK-ON of what the form needs: the extensions
+;;; it was made with, less what the driver table or KIT_VK_OFF turns off).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vita-depth-form-costs ()
@@ -209,9 +210,21 @@
   "what FORM adds, in cost units (a build-time constant)"
   (nth form (vita-depth-form-costs)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *vita-depth-form-needs*
+    '((0) (1 "VK_EXT_depth_clip_control" "VK_EXT_depth_range_unrestricted"))
+    "each form of the depth transform, and what the device must take for it"))
+
 (defmacro vita-depth-form-preferred ()
   "the form of the depth transform the build's cost models price lower (0 on a tie)"
   (destructuring-bind (c0 c1) (vita-depth-form-costs) (if (< c1 c0) 1 0)))
+
+(defmacro vita-depth-form-pick ()
+  "the cheapest form of the depth transform the device takes (the forms ranked when the kit is built)"
+  (let ((forms (stable-sort (copy-list *vita-depth-form-needs*) #'<
+                            :key (lambda (f) (nth (car f) (vita-depth-form-costs))))))
+    `(cond ,@(mapcar (lambda (f) `((and ,@(mapcar (lambda (e) `(= (vk-on ,e) 1)) (cdr f))) ,(car f))) forms)
+           (t 0))))
 
 (declaim (type u32 *vita-depth-form* *vita-depth-said*))
 (defparameter *vita-depth-form* 0)
@@ -219,7 +232,7 @@
 
 (defun vita-depth-form ()
   "the form of the depth transform this device takes: the build's, or 0"
-  (let* ((want (vita-depth-form-preferred)) (form (if (logbitp want (host-vkp-depth-forms)) want 0)))
+  (let* ((want (vita-depth-form-preferred)) (form (vita-depth-form-pick)))
     (declare (type u32 want form))
     (when (= *vita-depth-said* 0)
       (setq *vita-depth-said* 1)
@@ -248,7 +261,7 @@
         (setf (aref (isel:usk-attr-kind k) i) 0
               (aref (isel:usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (gxm-tex-format t0 t1 t3)))))
     (setq *vita-depth-form* (vita-depth-form))
-    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (if (= (host-vkp-local-read) 1) 1 0)
+    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (if (= (vk-on "VK_KHR_dynamic_rendering_local_read") 1) 1 0)
           (isel:usk-depth-form k) (if (= *vita-depth-form* 1) 1 0))
     (isel:ussespv-key-hash k)))
 
@@ -419,7 +432,10 @@
         (when (> (+ at bytes) (pr-upload-size p)) (return-from present-vita-draw (vita-skip p 7)))
         (host-vkp-put-guest at (sgx-indices g) bytes 0)
         (setf (pr-upload p) (+ at bytes))
-        (when (= (present-pass p gfx) 0) (return-from present-vita-draw (vita-skip p 4)))
+        (setf (pr-want-read p) (aref *vita-mod-color* (- fs 1)))
+        (let ((open (present-pass p gfx)))
+          (setf (pr-want-read p) 0)
+          (when (= open 0) (return-from present-vita-draw (vita-skip p 4))))
         ;; the pipeline's state: the derived state, with the host's formats, modules, one sample
         (vita-copy-state pg gfx)
         ;; the vertex input over the copy (the derived state has none)
@@ -449,10 +465,14 @@
           (unless (= pipeline (pr-pipeline p))
             (vk-emit-bind-pipeline a (pr-cb p) pipeline)
             (setf (pr-pipeline p) pipeline)))
-        (vita-bind-textures p textures)
-        ;; a fragment program that reads its pixel's colour: colour target 0 as its input attachment
-        (when (= (aref *vita-mod-color* (- fs 1)) 1)
-          (host-vkp-pixel-color (pr-cb p) (pr-layout p) (aref (pr-pass-color p) 0)))
+        ;; a fragment program that reads its pixel's colour: colour target 0 as its input attachment (set 0
+        ;; binding 20, with the textures), the earlier writes made visible to its reads
+        (let ((reads (aref *vita-mod-color* (- fs 1))))
+          (when (= (vita-bind-textures p textures
+                                       (if (= reads 1) (host-vkp-image-view (aref (pr-pass-color p) 0)) 0))
+                   0)
+            (return-from present-vita-draw (vita-skip p 8)))
+          (when (= reads 1) (host-vkp-read-barrier (pr-cb p))))
         (let ((cb (pr-cb p)))
           (vk-emit-viewport a cb 0 (gfx-ref gfx viewport 0 x) (gfx-ref gfx viewport 0 y) (gfx-ref gfx viewport 0 width)
                             (gfx-ref gfx viewport 0 height)
@@ -498,7 +518,7 @@
            (udec (aref *vita-why-count* 1)) ", data " (udec (aref *vita-why-count* 2)) ", vertices "
            (udec (aref *vita-why-count* 3)) ", pass " (udec (aref *vita-why-count* 4)) ", pipeline "
            (udec (aref *vita-why-count* 5)) ", viewport " (udec (aref *vita-why-count* 6)) ", indices "
-           (udec (aref *vita-why-count* 7)) "), modules " (udec *vita-made* ) " made " (udec *vita-failed*)
+           (udec (aref *vita-why-count* 7)) ", descriptors " (udec (aref *vita-why-count* 8)) "), modules " (udec *vita-made* ) " made " (udec *vita-failed*)
            " failed, filled " (udec *vita-filled*) ", one-sample " (udec *vita-msaa*))
   (vita-textures-say)
   nil)

@@ -243,12 +243,63 @@ uint64_t CTIL_N(host_vkp_pipeline_layout)(void)
 	return 0;
 }
 
-void CTIL_N(host_vkp_bind_textures)(uint64_t command_buffer, uint64_t layout, uint32_t n, uint64_t writes)
+int32_t CTIL_N(host_vk_allocate_descriptor_sets)(uint64_t device, uint64_t p_allocate_info,
+	uint64_t p_descriptor_sets)
+{
+	(void)device;
+	(void)p_allocate_info;
+	(void)p_descriptor_sets;
+	return -1;
+}
+
+void CTIL_N(host_vk_update_descriptor_sets)(uint64_t device, uint32_t descriptor_write_count,
+	uint64_t p_descriptor_writes, uint32_t descriptor_copy_count, uint64_t p_descriptor_copies)
+{
+	(void)device;
+	(void)descriptor_write_count;
+	(void)p_descriptor_writes;
+	(void)descriptor_copy_count;
+	(void)p_descriptor_copies;
+}
+
+void CTIL_N(host_vk_cmd_bind_descriptor_sets)(uint64_t command_buffer, uint32_t pipeline_bind_point,
+	uint64_t layout, uint32_t first_set, uint32_t descriptor_set_count, uint64_t p_descriptor_sets,
+	uint32_t dynamic_offset_count, uint64_t p_dynamic_offsets)
 {
 	(void)command_buffer;
+	(void)pipeline_bind_point;
 	(void)layout;
-	(void)n;
-	(void)writes;
+	(void)first_set;
+	(void)descriptor_set_count;
+	(void)p_descriptor_sets;
+	(void)dynamic_offset_count;
+	(void)p_dynamic_offsets;
+}
+
+uint32_t CTIL_N(host_vk_on)(uint32_t key)
+{
+	(void)key;
+	return 0;
+}
+
+uint64_t CTIL_N(host_vkp_texture_pool)(void)
+{
+	return 0;
+}
+
+uint64_t CTIL_N(host_vkp_texture_set_layout)(void)
+{
+	return 0;
+}
+
+uint32_t CTIL_N(host_vkp_upload_chunk)(void)
+{
+	return 0;
+}
+
+void CTIL_N(host_vkp_read_barrier)(uint64_t command_buffer)
+{
+	(void)command_buffer;
 }
 
 int32_t CTIL_N(host_vkp_poll)(void)
@@ -270,8 +321,9 @@ uint64_t CTIL_N(host_vkp_image_view)(uint32_t image)
 	return 0;
 }
 
-uint64_t CTIL_N(host_vkp_upload_buffer)(void)
+uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k)
 {
+	(void)k;
 	return 0;
 }
 

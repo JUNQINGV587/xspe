@@ -537,21 +537,19 @@
 
 (defun present-bind-textures (p rsx mask)
   "bind the units in MASK (bit u: unit u) of the prepared units for the draw
-   (after the pipeline): pushed (VK_KHR_push_descriptor), or as a set of
-   the frame's texture pool (host-vkp-bind-textures)"
+   (after the pipeline), by the plan the device takes (VK-EMIT-DESCRIPTORS:
+   pushed, or a set of the frame's texture pool written and bound)"
   (declare (type present p) (type rsx rsx) (type u32 mask) (ignorable rsx))
   (let ((c *texcache*) (m (logand mask #xFFFFF)))
     (declare (type u32 m))
     (dotimes (u (present-units))
       (when (or (= (aref (tc-views c) u) 0) (= (aref (tc-samplers c) u) 0))
         (setq m (logand m (lognot (ash 1 u))))))
-    (if (vk-extension "VK_KHR_push_descriptor")
-        (vk-emit-push-textures *present-arena* (pr-cb p) (pr-layout p) 0 m (tc-views c) (tc-samplers c)
-                               (tc-layouts c))
-        (let ((writes (vk-texture-writes *present-arena* m (tc-views c) (tc-samplers c) (tc-layouts c))))
-          (declare (type (unsigned-byte 64) writes))
-          (unless (= writes 0)
-            (host-vkp-bind-textures (pr-cb p) (pr-layout p) (logcount m) writes))))
+    (let ((writes (vk-texture-writes *present-arena* m (tc-views c) (tc-samplers c) (tc-layouts c) 0)))
+      (declare (type (unsigned-byte 64) writes))
+      (unless (= writes 0)
+        (vk-emit-descriptors *present-arena* (pr-cb p) (pr-layout p) (pr-device p) (host-vkp-texture-pool)
+                             (host-vkp-texture-set-layout) (logcount m) writes)))
     (vka-reset *present-arena*)
     nil))
 

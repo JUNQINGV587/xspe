@@ -198,6 +198,9 @@
   or-reverse copy-inverted or-inverted nand set)
 (defgfxenum index-type uint16 uint32 uint8)
 (defgfxenum input-rate vertex instance)
+;; what a descriptor holds (Vulkan's order)
+(defgfxenum descriptor-type sampler combined-image-sampler sampled-image storage-image uniform-texel-buffer
+  storage-texel-buffer uniform-buffer storage-buffer uniform-buffer-dynamic storage-buffer-dynamic input-attachment)
 (defgfxenum draw-kind direct indexed indirect indexed-indirect)
 ;; textures and samplers
 (defgfxenum texture-kind none d2 d3 cube d2-shadow cube-shadow) ; 1D is d2 with height 1
@@ -370,9 +373,12 @@
   (depth-target (:part :fragment-output)
     (format u32) (stencil-format u32))
   ;; LAYOUT is how a target lies in guest memory (texfmt.lisp): PITCH is
-  ;; the bytes between rows (linear), or the width in pixels (gs-swizzle)
+  ;; the bytes between rows (linear), or the width in pixels (gs-swizzle).
+  ;; READ: the draws of the pass may read the attachment where they write
+  ;; it (an input attachment: the pixel's colour), which its image's
+  ;; layout in the pass allows (Vulkan: GENERAL)
   (attachment (:index 8 :binding t)
-    (view u64) (address u64) (pitch u32) (layout (enum texture-layout)))
+    (view u64) (address u64) (pitch u32) (layout (enum texture-layout)) (read u1))
   (depth-attachment (:binding t)
     (view u64) (stencil-view u64) (address u64) (pitch u32) (layout (enum texture-layout)))
   (pass (:binding t)
@@ -387,6 +393,12 @@
     (buffer u64) (offset u64) (size u64) (type (enum index-type)) (address u64))
   (descriptor-set (:index 8 :binding t)
     (handle u64))
+  ;; the descriptors the draws read: element b is binding b of set 0 (the
+  ;; presenter's: textures 0..19, 20 colour attachment 0 read in place). BOUND
+  ;; 0: none. A sampled image's VIEW, SAMPLER and the image's LAYOUT (a
+  ;; VkImageLayout). However the commands put it there (GFX-DESCRIPTOR)
+  (descriptor (:index 21 :binding t)
+    (bound u1) (type (enum descriptor-type)) (view u64) (sampler u64) (layout u32))
   ;; textures: element i is texture unit i (a guest's numbering; the RSX:
   ;; 0..15 fragment, 16..19 vertex). FORMAT is a format code, ADDRESS guest
   ;; memory; the swizzle selects, for each output R G B A, a channel of the
@@ -567,6 +579,11 @@
   "GFX-CLEAR that writes only the colour channels in MASK (bits R G B A)"
   (gfx-clear gfx aspects attachment r g b a depth stencil x y width height)
   (setf (gs clear write-mask) mask))
+
+(defgfxop descriptor ((binding u8) (type (enum descriptor-type)) (view u64) (sampler u64) (layout u32))
+  "binding BINDING of set 0 as the next draws read it: a TYPE descriptor of VIEW, SAMPLER, image LAYOUT"
+  (setf (gs descriptor binding bound) 1 (gs descriptor binding type) type (gs descriptor binding view) view
+        (gs descriptor binding sampler) sampler (gs descriptor binding layout) layout))
 
 (defgfxop flip ((buffer u8) (address u64) (width u32) (height u32) (pitch u32) (format u32))
   "show the image at guest ADDRESS, WIDTH x HEIGHT, PITCH bytes a row, of surface format

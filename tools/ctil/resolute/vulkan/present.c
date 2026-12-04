@@ -21,26 +21,23 @@
  * store in guest memory. Every image's layout is tracked; host_vkp_image_use
  * moves it to what it is used as next (attachment, sampled, transfer).
  * The pipeline layout's set 0 is the texture set: 20 combined image
- * samplers, pushed per draw (VK_KHR_push_descriptor) or, without it, a set
- * of a per-frame pool written and bound per draw (host_vkp_bind_textures).
+ * samplers. The description's planner puts them there (src/isa/vk/
+ * sampler.lisp, VK-EMIT-DESCRIPTORS): pushed (VK_KHR_push_descriptor; the
+ * set layout then made for pushes), or written into a set of tex_pool
+ * (host_vkp_texture_pool; frame_begin empties it) and bound.
  *
  * A pixel's colour read in place (a Vita fragment program's GXP flag 7):
- * with VK_KHR_dynamic_rendering_local_read and push descriptors, colour
- * targets are rendered in GENERAL and carry INPUT_ATTACHMENT usage, set 0
- * has binding 20 an input attachment (the fragment stage), and
- * host_vkp_pixel_color pushes colour target 0 there and orders the earlier
- * draws' writes before the draw's reads (a by-region barrier in the
- * rendering). Without them host_vkp_local_read says 0 and such a program
- * is not translated.
+ * with VK_KHR_dynamic_rendering_local_read, colour targets carry
+ * INPUT_ATTACHMENT usage and set 0 has binding 20, an input attachment (the
+ * fragment stage). A pass whose draws read their colour has its colour
+ * targets in GENERAL (host_vkp_image_use 5; src/present/frame.lisp), others
+ * in COLOR_ATTACHMENT_OPTIMAL; host_vkp_read_barrier orders the earlier
+ * draws' writes before such a draw's reads (a by-region barrier).
  *
- * A depth transform has two forms (src/isel/gxmvk.lisp, chosen at build
- * time by the cost models): in the vertex program with the viewport's
- * depth range 0..1 (form 0, every device), or in the viewport's depth
- * range with clip z in [-w, w] (form 1: VK_EXT_depth_clip_control and
- * VK_EXT_depth_range_unrestricted). host_vkp_depth_forms says which forms
- * this device can take: those its extensions allow less those
- * depth_form_bugs takes away for its driver (KIT_VK_DEPTH_FORMS=<mask>
- * sets the mask, for a test).
+ * What the device takes (host_vk_on, the description's VK-ON): the
+ * extensions it was made with, and every other key (a command, a feature,
+ * a form) but those the driver table (bans.h) or KIT_VK_OFF turns off.
+ * The planner of the description chooses among the plans that remain.
  *
  * The upload buffer: UPLOAD_SIZE bytes of offsets, one allocation where the
  * device gives one that large, else UPLOAD_SIZE / chunk allocations of a
@@ -53,8 +50,9 @@
  *
  * Environment: KIT_VK_DEVICE=<n> (CTIL_ENV) picks a physical device (default: the
  * first discrete GPU); KIT_VK_UPLOAD_CHUNK=<MB> splits the upload buffer into chunks of
- * at most that size (a test of the split); KIT_PRESENT_DUMP=<dir> writes every headless frame
- * as <dir>/frame-NNNNN.ppm.
+ * at most that size (a test of the split); KIT_VK_OFF=<key>,... turns keys off as the
+ * driver table does (a test of the other plans); KIT_PRESENT_DUMP=<dir> writes every
+ * headless frame as <dir>/frame-NNNNN.ppm.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -64,6 +62,7 @@
 #include <vulkan/vulkan.h>
 
 #include "vulkan.h"
+#include "bans.h"
 #include "swapcopy.h"       /* swap_copy: guest bytes to host bytes, every n reversed */
 #include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
 
@@ -122,13 +121,12 @@ static struct {
 	VkDeviceMemory wb_mem;
 	uint8_t *wb_ptr;
 	VkDescriptorSetLayout tex_layout;
-	int push_descriptor, custom_border, local_read;
-	uint32_t depth_forms;             /* bit f: depth transform form f can be used (host_vkp_depth_forms) */
-	PFN_vkCmdPushDescriptorSetKHR push_set;
+	int push_descriptor, custom_border, local_read, depth_clip, color_write;
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
 	   tex_pool, which frame_begin empties (one frame is in flight) */
 	VkDescriptorPool tex_pool;
-	uint32_t tex_sets;
+	/* what the device takes (host_vk_on): the keys turned off, the extensions it was made with */
+	uint32_t off[64], noff, ext_on[32], next_on;
 	uint32_t no_format;     /* render targets asked for with format 0 */
 	VkBuffer up_buf[UPLOAD_CHUNKS];
 	VkDeviceMemory up_mem[UPLOAD_CHUNKS];
@@ -452,7 +450,7 @@ static void one_shot_end(VkCommandBuffer cb)
 static VkImageLayout attachment_layout(uint32_t format)
 {
 	if (!is_depth(format))
-		return P.local_read ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	return has_stencil(format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
 				   : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 }
@@ -510,34 +508,142 @@ static int pick_device(void)
 	return 0;
 }
 
-/* Drivers whose use of a depth transform form is wrong: the forms each takes away (bit f: form f), with
-   the bug and where it is written down. Form 0 (in the vertex program) is never taken away. No entry:
-   no bug is known with a source (docs/refs.md). */
-static const struct {
-	uint32_t vendor;                  /* VkPhysicalDeviceProperties vendorID */
-	uint32_t driver_min, driver_max;  /* driverVersion, both included */
-	uint32_t forms;                   /* the forms taken away */
-	const char *bug;                  /* the bug, and its source */
-} depth_form_table[] = {
-	{ 0, 0, 0, 0, NULL },
+/* the FNV-1a hash of a key's name, as the description's VK-KEY-HASH */
+static uint32_t key_hash(const char *k)
+{
+	uint32_t h = 0x811C9DC5u;
+	while (*k)
+		h = (h ^ (uint8_t)*k++) * 0x01000193u;
+	return h;
+}
+
+static int key_off(const char *k)
+{
+	uint32_t h = key_hash(k), i;
+	for (i = 0; i < P.noff; i++)
+		if (P.off[i] == h)
+			return 1;
+	return 0;
+}
+
+static void turn_off(const char *k)
+{
+	if (!key_off(k) && P.noff < 64)
+		P.off[P.noff++] = key_hash(k);
+}
+
+static const char *ban_system(void)
+{
+#if defined(__FreeBSD__)
+	return "freebsd";
+#elif defined(__OpenBSD__)
+	return "openbsd";
+#elif defined(__NetBSD__)
+	return "netbsd";
+#elif defined(__ANDROID__)
+	return "android";
+#elif defined(__linux__)
+	return "linux";
+#elif defined(_WIN32)
+	return "windows";
+#elif defined(__APPLE__)
+	return "macos";
+#else
+	return "";
+#endif
+}
+
+/* the driver table's lines that hold for the device, each said; KIT_VK_OFF's keys */
+static void vk_bans_apply(void)
+{
+	VkPhysicalDeviceDriverProperties dp;
+	VkPhysicalDeviceProperties2 pp;
+	struct vk_ban_device d;
+	const char *env = getenv(CTIL_ENV("VK_OFF"));
+	unsigned i, k;
+	memset(&dp, 0, sizeof dp);
+	dp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+	memset(&pp, 0, sizeof pp);
+	pp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+	pp.pNext = &dp;
+	vkGetPhysicalDeviceProperties2(P.pd, &pp);
+	d.driver_id = (uint32_t)dp.driverID;
+	d.driver_version = pp.properties.driverVersion;
+	d.system = ban_system();
+	P.noff = 0;
+	for (i = 0; i < sizeof vk_bans / sizeof vk_bans[0]; i++) {
+		const struct vk_ban *b = &vk_bans[i];
+		int holds = vk_ban_holds(b, &d), off = b->action[0] == 'o', avoidable = 0;
+		if (holds < 0) {
+			fprintf(stderr, "present: driver table line for %s does not read (ScarletNX line %u)\n", b->key,
+				b->line);
+			continue;
+		}
+		if (!holds)
+			continue;
+		for (k = 0; k < sizeof vk_ban_avoidable / sizeof vk_ban_avoidable[0]; k++)
+			if (!strcmp(vk_ban_avoidable[k], b->key))
+				avoidable = 1;
+		if (off)
+			turn_off(b->key);
+		fprintf(stderr, "present: %s %s on this driver (%s %u.%u): it %s (%s; ScarletNX extension_bans.txt:%u)%s\n",
+			b->key, off ? "off" : "said", dp.driverName, (unsigned)(d.driver_version >> 22),
+			(unsigned)(d.driver_version >> 12 & 0x3ffu), b->breaks, b->source, b->line,
+			off && !avoidable ? "; xspe has no other way yet" : "");
+	}
+	while (env && *env) {
+		char key[96];
+		unsigned n = 0;
+		while (*env && *env != ',' && n < sizeof key - 1)
+			key[n++] = *env++;
+		key[n] = 0;
+		if (*env == ',')
+			env++;
+		if (n) {
+			turn_off(key);
+			fprintf(stderr, "present: %s off (KIT_VK_OFF)\n", key);
+		}
+	}
+}
+
+/* NAME, an extension the presenter can use: enabled (added to NAMES) when the device has it and no key
+   turns it off */
+static int want_extension(VkExtensionProperties *ext, uint32_t n, const char *name, const char **names,
+	uint32_t *next)
+{
+	if (!has_extension(ext, n, name) || key_off(name) || P.next_on >= 32)
+		return 0;
+	names[(*next)++] = name;
+	P.ext_on[P.next_on++] = key_hash(name);
+	return 1;
+}
+
+/* the description's VK-ON: 1 when the device takes the key of hash KEY. An extension the presenter
+   can use is taken when the device was made with it; any other key unless it was turned off */
+static const char *const known_extensions[] = {
+	"VK_EXT_depth_clip_enable", "VK_EXT_provoking_vertex", "VK_EXT_color_write_enable",
+	"VK_KHR_line_rasterization", "VK_EXT_line_rasterization", "VK_KHR_swapchain", "VK_KHR_push_descriptor",
+	"VK_EXT_custom_border_color", "VK_EXT_depth_clip_control", "VK_EXT_depth_range_unrestricted",
+	"VK_KHR_dynamic_rendering_local_read",
 };
 
-static void depth_form_bugs(void)
+uint32_t CTIL_N(host_vk_on)(uint32_t key)
 {
-	VkPhysicalDeviceProperties pp;
-	const char *env = getenv(CTIL_ENV("VK_DEPTH_FORMS"));
-	size_t i;
-	vkGetPhysicalDeviceProperties(P.pd, &pp);
-	for (i = 0; i < sizeof depth_form_table / sizeof depth_form_table[0]; i++)
-		if (depth_form_table[i].bug && depth_form_table[i].vendor == pp.vendorID &&
-		    pp.driverVersion >= depth_form_table[i].driver_min && pp.driverVersion <= depth_form_table[i].driver_max &&
-		    (P.depth_forms & depth_form_table[i].forms & ~1u)) {
-			P.depth_forms &= ~(depth_form_table[i].forms & ~1u);
-			fprintf(stderr, "present: depth forms %x not used on this driver: %s\n",
-				(unsigned)depth_form_table[i].forms, depth_form_table[i].bug);
+	uint32_t i;
+	if (!P.open)
+		return 0;
+	for (i = 0; i < P.noff; i++)
+		if (P.off[i] == key)
+			return 0;
+	for (i = 0; i < sizeof known_extensions / sizeof known_extensions[0]; i++)
+		if (key_hash(known_extensions[i]) == key) {
+			uint32_t k;
+			for (k = 0; k < P.next_on; k++)
+				if (P.ext_on[k] == key)
+					return 1;
+			return 0;
 		}
-	if (env)
-		P.depth_forms &= (uint32_t)strtoul(env, NULL, 0) | 1u;
+	return 1;
 }
 
 static int make_device(void)
@@ -574,31 +680,25 @@ static int make_device(void)
 	if (P.family == nq)
 		return -1;
 	vkEnumerateDeviceExtensionProperties(P.pd, NULL, &next_n, ext);
+	vk_bans_apply();
+	P.next_on = 0;
 	/* the pipeline create info of src/isa/vk/emit.lisp chains these */
-	if (has_extension(ext, next_n, "VK_EXT_depth_clip_enable"))
-		names[next++] = "VK_EXT_depth_clip_enable";
-	if (has_extension(ext, next_n, "VK_EXT_provoking_vertex"))
-		names[next++] = "VK_EXT_provoking_vertex";
-	if (has_extension(ext, next_n, "VK_EXT_color_write_enable"))
-		names[next++] = "VK_EXT_color_write_enable";
-	if (has_extension(ext, next_n, "VK_KHR_line_rasterization"))
-		names[next++] = "VK_KHR_line_rasterization";
-	else if (has_extension(ext, next_n, "VK_EXT_line_rasterization"))
-		names[next++] = "VK_EXT_line_rasterization";
+	P.depth_clip = want_extension(ext, next_n, "VK_EXT_depth_clip_enable", names, &next);
+	want_extension(ext, next_n, "VK_EXT_provoking_vertex", names, &next);
+	P.color_write = want_extension(ext, next_n, "VK_EXT_color_write_enable", names, &next);
+	if (!want_extension(ext, next_n, "VK_KHR_line_rasterization", names, &next))
+		want_extension(ext, next_n, "VK_EXT_line_rasterization", names, &next);
 	if (P.window)
-		names[next++] = "VK_KHR_swapchain";
-	/* textures: pushed descriptors, custom border colours (build-time: vklimits.h) */
-#ifdef KIT_VK_EXTENSION_KHR_PUSH_DESCRIPTOR
-	P.push_descriptor = 1;
-	names[next++] = "VK_KHR_push_descriptor";
-#endif
+		want_extension(ext, next_n, "VK_KHR_swapchain", names, &next);
+	/* textures: pushed descriptors (the planner's other plan: a set of tex_pool), custom border colours
+	   (build-time: vklimits.h) */
+	P.push_descriptor = !key_off("vkCmdPushDescriptorSet") &&
+		want_extension(ext, next_n, "VK_KHR_push_descriptor", names, &next);
 #if defined(KIT_VK_EXTENSION_EXT_CUSTOM_BORDER_COLOR) && KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && \
 	KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT
-	P.custom_border = 1;
-	names[next++] = "VK_EXT_custom_border_color";
+	P.custom_border = want_extension(ext, next_n, "VK_EXT_custom_border_color", names, &next);
 #endif
-	/* the depth transform in the viewport (form 1): clip z in [-w, w], any depth range */
-	P.depth_forms = 1;
+	/* the depth transform in the viewport (src/isel/gxmvk.lisp's form 1): clip z in [-w, w], any depth range */
 	memset(&dcc, 0, sizeof dcc);
 	dcc.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT;
 	if (has_extension(ext, next_n, "VK_EXT_depth_clip_control") &&
@@ -607,28 +707,22 @@ static int make_device(void)
 		f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 		f2.pNext = &dcc;
 		vkGetPhysicalDeviceFeatures2(P.pd, &f2);
-		if (dcc.depthClipControl) {
-			P.depth_forms |= 2;
-			names[next++] = "VK_EXT_depth_clip_control";
-			names[next++] = "VK_EXT_depth_range_unrestricted";
-		}
+		if (!dcc.depthClipControl || !want_extension(ext, next_n, "VK_EXT_depth_clip_control", names, &next) ||
+		    !want_extension(ext, next_n, "VK_EXT_depth_range_unrestricted", names, &next))
+			dcc.depthClipControl = VK_FALSE;
 		dcc.pNext = NULL;
 	}
-	depth_form_bugs();
-	/* a pixel's colour read in place: with push descriptors (binding 20 is pushed with the textures' set) */
+	/* a pixel's colour read in place */
 	P.local_read = 0;
 	memset(&lr, 0, sizeof lr);
 	lr.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR;
-	if (P.push_descriptor && has_extension(ext, next_n, "VK_KHR_dynamic_rendering_local_read") &&
-	    !getenv(CTIL_ENV("VK_NO_LOCAL_READ"))) {
+	if (has_extension(ext, next_n, "VK_KHR_dynamic_rendering_local_read")) {
 		memset(&f2, 0, sizeof f2);
 		f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 		f2.pNext = &lr;
 		vkGetPhysicalDeviceFeatures2(P.pd, &f2);
-		if (lr.dynamicRenderingLocalRead) {
-			P.local_read = 1;
-			names[next++] = "VK_KHR_dynamic_rendering_local_read";
-		}
+		if (lr.dynamicRenderingLocalRead)
+			P.local_read = want_extension(ext, next_n, "VK_KHR_dynamic_rendering_local_read", names, &next);
 		lr.pNext = NULL;
 	}
 
@@ -664,9 +758,9 @@ static int make_device(void)
 	f2.features.textureCompressionBC = KIT_VK_FEATURE_TEXTURE_COMPRESSION_BC;
 	f12.samplerMirrorClampToEdge = KIT_VK_FEATURE_SAMPLER_MIRROR_CLAMP_TO_EDGE;
 	f2.features.shaderClipDistance = KIT_VK_FEATURE_SHADER_CLIP_DISTANCE; /* translated vertex programs */
-	if (!has_extension(ext, next_n, "VK_EXT_depth_clip_enable"))
-		f13.pNext = has_extension(ext, next_n, "VK_EXT_color_write_enable") ? (void *)&cw : NULL;
-	else if (!has_extension(ext, next_n, "VK_EXT_color_write_enable"))
+	if (!P.depth_clip)
+		f13.pNext = P.color_write ? (void *)&cw : NULL;
+	else if (!P.color_write)
 		clip.pNext = NULL;
 	memset(&di, 0, sizeof di);
 	di.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -699,10 +793,6 @@ static int make_device(void)
 	}
 	vkGetDeviceQueue(P.dev, P.family, 0, &P.queue);
 	CTIL_N(vk_device) = P.dev;
-	P.push_set = P.push_descriptor ? (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(P.dev,
-		"vkCmdPushDescriptorSetKHR") : NULL;
-	if (!P.push_set)
-		P.local_read = 0;
 	return 0;
 }
 
@@ -763,7 +853,7 @@ static int make_swapchain(void)
 
 /* set 0 of the pipeline layout: TEXTURE_BINDINGS combined image samplers,
    pushed (VK_KHR_push_descriptor) or, without it, a set of tex_pool written
-   and bound per draw (host_vkp_bind_textures) */
+   and bound per draw (the description's planner: VK-EMIT-DESCRIPTORS) */
 static int make_texture_set_layout(void)
 {
 	VkDescriptorSetLayoutBinding b[TEXTURE_BINDINGS + 1];
@@ -776,7 +866,7 @@ static int make_texture_set_layout(void)
 		b[i].descriptorCount = 1;
 		b[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	}
-	/* binding 20: colour target 0 read in place (host_vkp_pixel_color) */
+	/* binding 20: colour target 0 read in place (the description writes it with the textures) */
 	b[TEXTURE_BINDINGS].binding = TEXTURE_BINDINGS;
 	b[TEXTURE_BINDINGS].descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
 	b[TEXTURE_BINDINGS].descriptorCount = 1;
@@ -789,101 +879,50 @@ static int make_texture_set_layout(void)
 	if (vkCreateDescriptorSetLayout(P.dev, &ci, NULL, &P.tex_layout) != VK_SUCCESS)
 		return -1;
 	if (!P.push_descriptor) {
-		VkDescriptorPoolSize ps;
+		VkDescriptorPoolSize ps[2];
 		VkDescriptorPoolCreateInfo pi;
-		ps.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		ps.descriptorCount = TEXTURE_SETS * TEXTURE_BINDINGS;
+		ps[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		ps[0].descriptorCount = TEXTURE_SETS * TEXTURE_BINDINGS;
+		ps[1].type = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+		ps[1].descriptorCount = TEXTURE_SETS;
 		memset(&pi, 0, sizeof pi);
 		pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 		pi.maxSets = TEXTURE_SETS;
-		pi.poolSizeCount = 1;
-		pi.pPoolSizes = &ps;
+		pi.poolSizeCount = P.local_read ? 2 : 1;
+		pi.pPoolSizes = ps;
 		if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.tex_pool) != VK_SUCCESS)
 			return -1;
 	}
 	return 0;
 }
 
-/* the depth transform forms this device takes (bit f: form f; bit 0 always) */
-uint32_t CTIL_N(host_vkp_depth_forms)(void)
+/* the pool of texture sets (0 with push descriptors) and their layout, for the description's
+   VK-EMIT-DESCRIPTORS: a frame that draws more than TEXTURE_SETS times with textures has its later draws'
+   sets refused there */
+uint64_t CTIL_N(host_vkp_texture_pool)(void)
 {
-	return P.open ? P.depth_forms : 1u;
+	return (uint64_t)(uintptr_t)P.tex_pool;
 }
 
-/* 1 when a fragment program may read its pixel's colour (host_vkp_pixel_color) */
-uint32_t CTIL_N(host_vkp_local_read)(void)
+uint64_t CTIL_N(host_vkp_texture_set_layout)(void)
 {
-	return P.open && P.local_read ? 1u : 0u;
+	return (uint64_t)(uintptr_t)P.tex_layout;
 }
 
-/* the VkImageLayout colour targets are rendered in */
-uint32_t CTIL_N(host_vkp_color_layout)(void)
+/* in the rendering, before a draw whose fragment program reads its pixel's colour (set 0's binding 20,
+   the description's): the earlier draws' colour writes made visible to the draw's reads (a by-region
+   barrier; overlapping primitives of one draw read each other's undefined) */
+void CTIL_N(host_vkp_read_barrier)(uint64_t command_buffer)
 {
-	return (uint32_t)attachment_layout(VK_FORMAT_R8G8B8A8_UNORM);
-}
-
-/* in the rendering, before a draw whose fragment program reads its pixel's colour: IMAGE (colour
-   target 0) pushed as set 0's binding 20 of LAYOUT, and the earlier draws' colour writes made
-   visible to the draw's reads (overlapping primitives of one draw read each other's undefined) */
-void CTIL_N(host_vkp_pixel_color)(uint64_t command_buffer, uint64_t layout, uint32_t image)
-{
-	VkDescriptorImageInfo ii;
-	VkWriteDescriptorSet w;
 	VkMemoryBarrier mb;
-	VkCommandBuffer cb = (VkCommandBuffer)(uintptr_t)command_buffer;
-	if (!P.local_read || image == 0 || image > P.nimg || !P.img[image - 1].view)
+	if (!P.local_read)
 		return;
-	memset(&ii, 0, sizeof ii);
-	ii.imageView = P.img[image - 1].view;
-	ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-	memset(&w, 0, sizeof w);
-	w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	w.dstBinding = TEXTURE_BINDINGS;
-	w.descriptorCount = 1;
-	w.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
-	w.pImageInfo = &ii;
-	P.push_set(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, (VkPipelineLayout)(uintptr_t)layout, 0, 1, &w);
 	memset(&mb, 0, sizeof mb);
 	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
 	mb.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 	mb.dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
-	vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-		VK_DEPENDENCY_BY_REGION_BIT, 1, &mb, 0, NULL, 0, NULL);
-}
-
-/* the textures of a draw without push descriptors: the N writes at WRITES
-   (VkWriteDescriptorSet, as for vkCmdPushDescriptorSetKHR) into a new set
-   of tex_pool, bound as set 0 of LAYOUT. A frame that draws more than
-   TEXTURE_SETS times with textures stops the presenter: its draws would
-   read textures that are not there */
-void CTIL_N(host_vkp_bind_textures)(uint64_t command_buffer, uint64_t layout, uint32_t n, uint64_t writes)
-{
-	VkDescriptorSetAllocateInfo ai;
-	VkDescriptorSet set;
-	VkWriteDescriptorSet *w = (VkWriteDescriptorSet *)(uintptr_t)writes;
-	VkResult r;
-	uint32_t i;
-	if (P.push_descriptor) {
-		fprintf(stderr, "present: host_vkp_bind_textures with push descriptors (they are pushed)\n");
-		abort();
-	}
-	memset(&ai, 0, sizeof ai);
-	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	ai.descriptorPool = P.tex_pool;
-	ai.descriptorSetCount = 1;
-	ai.pSetLayouts = &P.tex_layout;
-	r = vkAllocateDescriptorSets(P.dev, &ai, &set);
-	if (r != VK_SUCCESS) {
-		fprintf(stderr, "present: texture set %u of this frame not allocated (%d): the pool holds %u\n",
-			(unsigned)P.tex_sets + 1, (int)r, (unsigned)TEXTURE_SETS);
-		abort();
-	}
-	P.tex_sets++;
-	for (i = 0; i < n; i++)
-		w[i].dstSet = set;
-	vkUpdateDescriptorSets(P.dev, n, w, 0, NULL);
-	vkCmdBindDescriptorSets((VkCommandBuffer)(uintptr_t)command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		(VkPipelineLayout)(uintptr_t)layout, 0, 1, &set, 0, NULL);
+	vkCmdPipelineBarrier((VkCommandBuffer)(uintptr_t)command_buffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_DEPENDENCY_BY_REGION_BIT, 1, &mb, 0, NULL, 0, NULL);
 }
 
 /* set 1 of the pipeline layout, for translated programs: bindings 0 and 1 =
@@ -1225,7 +1264,7 @@ uint32_t CTIL_N(host_vkp_image)(uint32_t width, uint32_t height, uint32_t format
 	usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 	usage |= is_depth(format) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 	if (P.local_read && !is_depth(format))
-		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;   /* read in place (host_vkp_pixel_color) */
+		usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;   /* read in place (set 0 binding 20) */
 	if (storage_ok(format))
 		usage |= VK_IMAGE_USAGE_STORAGE_BIT;     /* a compute program may store to it */
 	t = &P.img[slot];
@@ -1351,10 +1390,8 @@ uint64_t CTIL_N(host_vkp_frame_begin)(void)
 		P.submitted = 0;
 	}
 	/* the last frame's texture sets are free again */
-	if (P.tex_pool) {
+	if (P.tex_pool)
 		vkResetDescriptorPool(P.dev, P.tex_pool, 0);
-		P.tex_sets = 0;
-	}
 	if (P.comp_pool) {
 		vkResetDescriptorPool(P.dev, P.comp_pool, 0);
 		P.comp_sets = 0;
@@ -1631,7 +1668,8 @@ uint64_t CTIL_N(host_vkp_image_handle)(uint32_t image)
 }
 
 /* move IMAGE to what it is used as next, in the frame's commands: 0 attachment, 1 sampled,
-   2 transfer source, 3 transfer destination, 4 storage (GENERAL; outside a rendering) */
+   2 transfer source, 3 transfer destination, 4 storage (GENERAL; outside a rendering), 5 a colour
+   attachment its draws read in place (GENERAL; src/present/frame.lisp) */
 void CTIL_N(host_vkp_image_use)(uint32_t image, uint32_t use)
 {
 	struct target *t;
@@ -1646,6 +1684,7 @@ void CTIL_N(host_vkp_image_use)(uint32_t image, uint32_t use)
 				: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; break;
 	case 2: want = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; break;
 	case 4: want = VK_IMAGE_LAYOUT_GENERAL; break;
+	case 5: want = t->depth ? attachment_layout(t->format) : VK_IMAGE_LAYOUT_GENERAL; break;
 	default: want = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; break;
 	}
 	if (want == t->layout)

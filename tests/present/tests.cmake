@@ -8,6 +8,10 @@ set(present_t ${CMAKE_CURRENT_LIST_DIR})
 add_test(NAME present_swapcopy
     COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/swapcopy.cmake)
+# the driver table (tools/ctil/resolute/vulkan/bans.h) against stand-in devices (no device needed)
+add_test(NAME present_bans
+    COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
 # the RSX frame tests load the PS3 machine's areas (XSPE_PS3): in a PS3 build only
 if(XSPE_MACHINE STREQUAL "ps3")
     set(present_rsx ON)

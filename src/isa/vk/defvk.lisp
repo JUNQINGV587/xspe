@@ -24,7 +24,11 @@
 ;;;;   writes an element (an output handle).
 ;;;; * (vk->gfx kind x) turns a Vulkan enumerant into the canonical code;
 ;;;;   (vk-bool x) a VkBool32 into a u1.
-;;;; * Options before the body: a docstring, (:cost class) (cost.lisp).
+;;;; * Options before the body: a docstring, (:cost class) (cost.lisp),
+;;;;   (:inputs "vkCommand" ...): the commands that make the objects its
+;;;;   parameters name, which a plan that takes it makes first (cost.lisp:
+;;;;   vkCmdBindDescriptorSets binds a set that vkAllocateDescriptorSets
+;;;;   and vkUpdateDescriptorSets made).
 ;;;;
 ;;;; The body is static Lisp. DEFVK records it unexpanded (VK-SEM-BODY) for
 ;;;; the matcher, and the fields it assigns (VK-WRITES); and it defines
@@ -46,7 +50,22 @@
    :type (simple-array gfx (16)))
   (pipe-dynamic (make-array (vk-pipeline-capacity) :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (16)))
-  (pipe-count 0 :type (unsigned-byte 8)))
+  (pipe-count 0 :type (unsigned-byte 8))
+  ;; descriptor set s (handle (VK-SET-HANDLE s)) holds, for binding b at element s * 21 + b, what
+  ;; vkUpdateDescriptorSets wrote there: the descriptor's type + 1 (0: nothing), view, sampler, layout
+  (set-type (make-array (* 16 21) :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (336)))
+  (set-view (make-array (* 16 21) :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (336)))
+  (set-sampler (make-array (* 16 21) :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (336)))
+  (set-layout (make-array (* 16 21) :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (336)))
+  (set-count 0 :type (unsigned-byte 8)))
+
+(defmacro vk-set-capacity () 16)
+(defmacro vk-set-handle (s) `(logior #x5E7000000000 ,s))
+(defmacro vk-set-index (handle) `(logand ,handle #xFF))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -100,7 +119,9 @@
   (let* ((cmd (vk-find-command name))
          (regs (vk-semantic-params cmd))
          (doc (and (stringp (car body)) (cdr body) (pop body)))
-         (cost (and (consp (car body)) (eq (caar body) :cost) (second (pop body))))
+         (options (loop while (and (consp (car body)) (member (caar body) '(:cost :inputs))) collect (pop body)))
+         (cost (second (assoc :cost options)))
+         (inputs (cdr (assoc :inputs options)))
          (fn (vk-sem-fn-name (vkc-name cmd))))
     (unless (= (length params) (length regs))
       (error "~A takes ~D parameters (~{~A~^ ~}), not ~D" (vkc-name cmd) (length regs)
@@ -109,7 +130,7 @@
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
            (setf (vkc-sem (vk-find-command ',name))
-                 (list :params ',params :body ',body :cost ',cost :fn ',fn :doc ,doc
+                 (list :params ',params :body ',body :cost ',cost :inputs ',inputs :fn ',fn :doc ,doc
                        :writes (gfx-collect-writes ',body))))
          (defun ,fn (vk ,@params)
            (declare (type vk-model vk)
@@ -181,6 +202,7 @@
 (define-vk-enum logic-op "VK_LOGIC_OP_")
 (define-vk-enum index-type "VK_INDEX_TYPE_")
 (define-vk-enum input-rate "VK_VERTEX_INPUT_RATE_")
+(define-vk-enum descriptor-type "VK_DESCRIPTOR_TYPE_")
 
 ;;; ---- dynamic states as bits ------------------------------------------------------------------------
 

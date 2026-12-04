@@ -55,6 +55,8 @@
   (pass-depth 0 :type u32)
   (pass-width 0 :type u32)
   (pass-height 0 :type u32)
+  (pass-read 0 :type u1)                ; its colour target 0 is read in place by its draws (GENERAL)
+  (want-read 0 :type u1)                ; the next draw reads its pixel's colour (present-pass)
   (want-color (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (4)))
   ;; render targets: guest surface -> image
@@ -186,7 +188,6 @@
       (unless (= r 0)
         (return-from present-open r)))
     (vka-init a)
-    (setq *vk-color-layout* (host-vkp-color-layout))
     (setf (pr-device p) (host-vkp-device)
           (pr-layout p) (host-vkp-pipeline-layout)
           (pr-upload-total p) (host-vkp-upload-size)
@@ -339,14 +340,24 @@
   (let ((c (vk-format-of code :color)))
     (if (/= c 0) c (vk-format-of code :depth))))
 
-(defun present-image-attach (image)
-  "IMAGE is about to be an attachment again"
-  (declare (type u32 image))
+(defun present-image-attach (image read)
+  "IMAGE is about to be an attachment again: one its draws read in place when READ (GENERAL), else in
+   its attachment layout"
+  (declare (type u32 image) (type u1 read))
   (let ((p *present*))
-    (when (and (/= image 0) (< image (present-max-images)) (= (aref (pr-sampled p) image) 1))
-      (host-vkp-image-use image 0)
-      (setf (aref (pr-sampled p) image) 0)))
+    (unless (= image 0)
+      (host-vkp-image-use image (if (= read 1) 5 0))
+      (when (< image (present-max-images)) (setf (aref (pr-sampled p) image) 0))))
   nil)
+
+;; A draw that reads its pixel's colour needs (gs attachment 0 read): the attachment's layout in the pass.
+;; Only vkCmdBeginRendering sets it (the vk planner's plan: a pass restart), so a rendering open without it
+;; ends and begins again; one open with it serves every draw. Checked when the kit is built.
+(defmacro present-read-restarts ()
+  (let ((plan (isa.vk:vk-state-change-plan '((attachment read)))))
+    (unless (eq (getf plan :pass) :restart)
+      (error "present-pass: (attachment read) is no longer a pass restart: ~S" plan))
+    1))
 
 (defmacro define-present-surface-names ()
   "PRESENT-SURFACE-NAME and PRESENT-SURFACE-DEPTH-P of the guests' surface formats, as case tables"
@@ -465,10 +476,15 @@
       (setq same 0))
     (dotimes (i 4)
       (unless (= (aref want i) (aref (pr-pass-color p) i)) (setq same 0)))
+    (when (and (= (pr-want-read p) 1) (= (pr-pass-read p) 0) (= (present-read-restarts) 1))
+      (setq same 0))
     (when (= same 0)
       (present-end-pass p)
-      (present-image-attach depth)
-      (dotimes (i 4) (present-image-attach (aref want i)))
+      (present-image-attach depth 0)
+      (dotimes (i 4) (present-image-attach (aref want i) (if (= i 0) (pr-want-read p) 0)))
+      (setf (pr-pass-read p) (pr-want-read p))
+      (dotimes (i 8) (setf (gfx-ref pg attachment i read) 0))
+      (setf (gfx-ref pg attachment 0 read) (pr-want-read p))
       (setf (gfx-ref pg color-target count) n
             (gfx-ref pg depth-attachment view) (host-vkp-image-view depth)
             (gfx-ref pg depth-target format) (if (= depth 0) 0 (present-surface-vk-format (gfx-ref g depth-target format)))

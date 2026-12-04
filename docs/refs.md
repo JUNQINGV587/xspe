@@ -385,6 +385,34 @@ they belong to.
 
 ### The PS Vita's GPU shaders (src/isa/usse, src/isel/ussespv*.lisp)
 
+- [SCARLETNX-BANS] ScarletNX at commit `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`,
+  `src/common/gpu/vk/extension_bans.txt` (its driver ban table), with
+  `extension_bans.c` and `.h` (how a line is read and matched),
+  `cmake/vk_extension_bans.cmake`, `tests/vk_extension_bans.c` and
+  `docs/dev/development.md` "Driver bans". ScarletNX is GPL-3.0-or-later
+  (its LICENSE: the GNU GPL version 3), as xspe is. Used as facts, not
+  code: xspe's table (tools/ctil/resolute/vulkan/bans.h) holds the lines
+  whose key the presenter or the translated programs use, each with its
+  ScarletNX line number, ScarletNX's own source for it (Dolphin, ANGLE,
+  yuzu, Eden, ScarletNX issues, Amberlith runs) and what breaks; the
+  numbering of each driver's versions (NVIDIA A<<22|B<<14|C<<6|D, Intel's
+  Windows driver its last two numbers N3<<14|N4, MoltenVK
+  A*10000+B*100+C, the rest VK_MAKE_VERSION) and the driver names of each
+  VkDriverId are ScarletNX's. The matching code is xspe's own. Taken:
+  lines 85, 86 (OpConvertSToF, OpConvertUToF off on Turnip: xspe has no
+  other way yet, said), 87-90 (Fma, OpImageSampleExplicitLod), 163, 164
+  (VK_EXT_custom_border_color), 190-192 (extendedDynamicState,
+  VK_DYNAMIC_STATE_CULL_MODE on Mali), 195-197 (primitiveRestartEnable),
+  198-200 (VkViewport.minDepth), 201 (VK_FORMAT_D32_SFLOAT), 202, 203
+  (vkCmdClearAttachments), 208 (VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT), 216
+  (vkCmdCopyImageToBuffer), 217 (VK_MEMORY_PROPERTY_HOST_CACHED_BIT on
+  Mali), all "warn" but 85 and 86. Not taken: the lines about what xspe
+  does not use (timeline semaphores, geometry shaders, transform
+  feedback, clip and cull distances, scaled vertex formats, compute,
+  topology as dynamic state, 32 vertex bindings, the rasterizer discard
+  state), the "prefer" lines (no plan takes a driver's preference yet),
+  and line 132 (vkCreateGraphicsPipelines off on NVIDIA on unix: pipelines
+  made from several threads at once; xspe makes them on one thread).
 - [SCARLETNX] at commit `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`
   (2026-11-29), its `src/vita/gpu/`: `usse.decode` (the encodings, which
   are Vita3K's patterns: written as src/isa/usse's DEFUSSE strings),
@@ -407,8 +435,10 @@ they belong to.
   depth range with clip z in [-w, w], VkPipelineViewportDepthClipControl-
   CreateInfoEXT's negativeOneToOne ([VKXML]: VK_EXT_depth_clip_control),
   with VK_EXT_depth_range_unrestricted for a range past [0, 1]. No driver
-  bug with either form is known from a source: present.c's
-  depth_form_table has no entry. A fragment program with GXP flag 7
+  bug with either form is known from a source; [SCARLETNX-BANS]'s lines
+  198-200 (VkViewport.minDepth above maxDepth, said on three drivers)
+  touch form 1, which sets minDepth above maxDepth where GXM's z scale is
+  negative. A fragment program with GXP flag 7
   (FRAGCOLOR_USED, `usse.c` 1295-1314: `reads_color`) starts with its
   pixel's colour in O0-O3 in the output type (varyings byte 10), read as a
   SubpassData input attachment (InputAttachmentIndex 0) at (0, 0);
@@ -416,8 +446,12 @@ they belong to.
   place with VK_KHR_dynamic_rendering_local_read: the target in GENERAL with
   INPUT_ATTACHMENT usage, the input attachment written with the draw's
   set, and a by-region barrier (colour attachment writes to input
-  attachment reads) before such a draw. xspe's presenter does the same
-  (tools/ctil/resolute/vulkan/present.c host_vkp_pixel_color); the
+  attachment reads) before such a draw. xspe's presenter does the same,
+  the target in GENERAL only in a pass whose draws read it
+  (src/present/frame.lisp present-pass), the input attachment in set 0
+  with the textures by the planner's plan (src/isa/vk/sampler.lisp
+  VK-EMIT-DESCRIPTORS: pushed, or a set written and bound), the barrier
+  host_vkp_read_barrier (tools/ctil/resolute/vulkan/present.c); the
   Khronos validation layer (Vulkan SDK on fbsd-srv, 2026-12-03) finds no
   error in vita_gxm's three scenes on the GT 1030 and on lavapipe.
 - [VITA3K] at commit `f68b6ee` (2026), read for facts: the patterns of

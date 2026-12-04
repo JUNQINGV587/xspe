@@ -1,0 +1,241 @@
+/* bans.h - the drivers known to break what the presenter uses: the driver table.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * A line names a key (an extension, a feature, a command, a dynamic state, a format, a flag, a SPIR-V
+ * instruction: what the description uses), an action, the driver (a VkDriverId, by the names below), its
+ * versions in the driver's own numbering, the systems, what breaks and where that is known from.
+ *
+ *   off   the key is turned off on that driver: an extension is not enabled, a feature not asked for,
+ *         and host_vk_on answers 0 for the key, so that the description's planner takes another plan
+ *         (src/isa/vk/cost.lisp, VK-OP-CASE). A key that no plan can do without is said, with "xspe has
+ *         no other way yet".
+ *   warn  the line is said in the log; nothing changes.
+ *
+ * Every line that holds for the device is said one time when the device is made (vk_bans_apply).
+ * KIT_VK_OFF=<key>,<key>... turns keys off as an "off" line does (a test of the other plans).
+ *
+ * The lines are ScarletNX's (extension_bans.txt at 9ef32632d; docs/refs.md [SCARLETNX-BANS]): the ones
+ * whose key the presenter or the translated programs use, with ScarletNX's line number. ScarletNX's
+ * "prefer" lines are not taken: no plan here takes a driver's preference yet. The versions use
+ * ScarletNX's numbering of each driver: NVIDIA's A.B.C[.D] (10, 8, 8, 6 bits), Intel's Windows driver
+ * the last two of its four numbers (18 and 14 bits), MoltenVK's A.B.C (A x 10000 + B x 100 + C), every
+ * other driver VK_MAKE_VERSION's A.B.C (10, 10, 12 bits).
+ */
+#ifndef XSPE_VK_BANS_H
+#define XSPE_VK_BANS_H
+#include <stdint.h>
+
+struct vk_ban {
+	const char *key, *action, *driver, *versions, *system, *breaks, *source;
+	unsigned line; /* ScarletNX's extension_bans.txt line */
+};
+
+static const struct vk_ban vk_bans[] = {
+	{ "OpConvertSToF", "off", "turnip", "*", "any",
+	  "truncates a 32-bit signed integer it converts to a float, where the console rounds to nearest even "
+	  "(seen on an Adreno 610)", "Amberlith's intmath suite on an Adreno 610 phone (2026-11-11)", 85 },
+	{ "OpConvertUToF", "off", "turnip", "*", "any",
+	  "truncates a 32-bit unsigned integer it converts to a float, where the console rounds to nearest even "
+	  "(seen on an Adreno 610)", "Amberlith's intmath suite on an Adreno 610 phone (2026-11-11)", 86 },
+	{ "Fma", "warn", "qualcomm", "*", "any",
+	  "rounds an Fma's product before the add, as OpFMul then OpFAdd (seen on an Adreno 830)", "ScarletNX #1654", 87 },
+	{ "Fma", "warn", "turnip", "*", "any",
+	  "rounds an Fma's product before the add, as OpFMul then OpFAdd (seen on an Adreno 610)", "ScarletNX #1654", 88 },
+	{ "OpImageSampleExplicitLod", "warn", "qualcomm", "*", "any",
+	  "picks a Grad sample's level of detail once for each 2x2 quad (seen on an Adreno 830)", "ScarletNX #1916",
+	  89 },
+	{ "OpImageSampleExplicitLod", "warn", "turnip", "*", "any",
+	  "picks a Grad sample's level of detail once for each 2x2 quad (seen on an Adreno 610)", "ScarletNX #1916",
+	  90 },
+	{ "VK_EXT_custom_border_color", "warn", "qualcomm", "*", "any",
+	  "crashed creating samplers with custom border colours in a game (2023); Eden lifted the ban",
+	  "yuzu b2aeb50229 (2023-04-01); lifted in Eden PR 3042 (f7f6a4cde4, 2025-11-21)", 163 },
+	{ "VK_EXT_custom_border_color", "warn", "turnip", "*", "any",
+	  "crashed creating samplers with custom border colours in a game (2023); Eden lifted the ban",
+	  "yuzu b2aeb50229 (2023-04-01); lifted in Eden PR 3042 (f7f6a4cde4, 2025-11-21)", 164 },
+	{ "extendedDynamicState", "warn", "mali", "< 44.1.0", "any",
+	  "has several dynamic state bugs, fixed in r44p1 (r44p0 on Pixels)",
+	  "ANGLE vk_renderer.cpp:6612 (issuetracker.google.com 285124778, 285196249, 286224923, 287318431)", 190 },
+	{ "extendedDynamicState", "warn", "mali", ">= 46.0.0 < 51.0.0", "any",
+	  "has dynamic state regressions on job manager GPUs (Midgard and Bifrost), fixed in r51",
+	  "ANGLE vk_renderer.cpp:6612 (issuetracker.google.com 336411904)", 191 },
+	{ "VK_DYNAMIC_STATE_CULL_MODE", "warn", "mali", "< 52.0.0", "any",
+	  "culls points and lines with the cull mode set by vkCmdSetCullMode (Arm errata SDEN-3735689)",
+	  "ANGLE vk_renderer.cpp:6663", 192 },
+	{ "primitiveRestartEnable", "warn", "mali", "*", "any", "breaks primitive restart",
+	  "Dolphin DriverDetails.cpp:110", 195 },
+	{ "primitiveRestartEnable", "warn", "qualcomm", "*", "any", "breaks primitive restart",
+	  "Dolphin DriverDetails.cpp:152", 196 },
+	{ "primitiveRestartEnable", "warn", "amd-proprietary", "*", "windows",
+	  "resets the GPU with primitive restart on GCN 4", "Dolphin DriverDetails.cpp:108, VulkanContext.cpp:514", 197 },
+	{ "VkViewport.minDepth", "warn", "qualcomm", "*", "any", "breaks a viewport whose minDepth is above its maxDepth",
+	  "Dolphin DriverDetails.cpp:125; Eden's driver bug list:55", 198 },
+	{ "VkViewport.minDepth", "warn", "anv", "*", "any", "breaks a viewport whose minDepth is above its maxDepth",
+	  "Dolphin DriverDetails.cpp:122; Eden's driver bug list:55", 199 },
+	{ "VkViewport.minDepth", "warn", "moltenvk", "*", "any", "breaks a viewport whose minDepth is above its maxDepth",
+	  "Dolphin DriverDetails.cpp:127; Eden's driver bug list:55", 200 },
+	{ "VK_FORMAT_D32_SFLOAT", "warn", "qualcomm", "*", "any", "leaves 32-bit float depth uncleared by a clear",
+	  "Dolphin DriverDetails.cpp:120; Eden's driver bug list:37", 201 },
+	{ "vkCmdClearAttachments", "warn", "nvidia", "*", "any",
+	  "can lock the GPU up clearing part of a multisampled target, several clears in one command buffer",
+	  "Dolphin DriverDetails.cpp:116; Eden's driver bug list:23", 202 },
+	{ "vkCmdClearAttachments", "warn", "qualcomm", "< 512.762.12", "any",
+	  "races clears inside a pass with the draws around them",
+	  "ANGLE vk_renderer.cpp:6380, issuetracker.google.com 166809097", 203 },
+	{ "VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT", "warn", "amd-proprietary", "*", "any",
+	  "breaks cube compatible images on GCN 4 and older GPUs",
+	  "Eden's driver bug list:11; Eden vulkan_device.cpp:615 (4dc69c06f7)", 208 },
+	{ "vkCmdCopyImageToBuffer", "warn", "qualcomm", "*", "any",
+	  "allocates a staging image for each copy from an optimally tiled image, which slows readbacks",
+	  "Dolphin 81c817c54d (2022-09-23), DriverDetails.cpp:163; Eden's driver bug list:36", 216 },
+	{ "VK_MEMORY_PROPERTY_HOST_CACHED_BIT", "warn", "mali", "*", "any",
+	  "reads back through cached memory much slower than through coherent memory",
+	  "Dolphin DriverDetails.cpp:130; Eden's driver bug list:43", 217 },
+};
+
+/* the keys an "off" line can turn off with another plan left: the rest are said with "xspe has no
+   other way yet" */
+static const char *const vk_ban_avoidable[] = {
+	"VK_KHR_push_descriptor", "VK_KHR_dynamic_rendering_local_read", "VK_EXT_depth_clip_control",
+	"VK_EXT_custom_border_color", "VK_EXT_depth_clip_enable", "VK_EXT_provoking_vertex",
+	"VK_EXT_color_write_enable", "VK_KHR_line_rasterization", "VK_EXT_line_rasterization",
+	"vkCmdPushDescriptorSet",
+};
+
+/* the table's driver names, by VkDriverId (ScarletNX's names) */
+static const struct { uint32_t id; const char *name; } vk_ban_drivers[] = {
+	{ 1, "amd-proprietary" }, { 2, "amdvlk" }, { 3, "radv" }, { 4, "nvidia" }, { 5, "intel-windows" },
+	{ 6, "anv" }, { 7, "powervr" }, { 8, "qualcomm" }, { 9, "mali" }, { 10, "swiftshader" }, { 11, "ggp" },
+	{ 12, "broadcom" }, { 13, "lavapipe" }, { 14, "moltenvk" }, { 15, "coreavi" }, { 16, "juice" },
+	{ 17, "verisilicon" }, { 18, "turnip" }, { 19, "v3dv" }, { 20, "panvk" }, { 21, "samsung" },
+	{ 22, "venus" }, { 23, "dozen" }, { 24, "nvk" }, { 25, "powervr-mesa" }, { 26, "honeykrisp" },
+	{ 27, "vulkansc" }, { 28, "kosmickrisp" }, { 29, "gfxstream" }, { 30, "apesoft" },
+};
+
+/* a device as the table reads it */
+struct vk_ban_device {
+	uint32_t driver_id, driver_version;
+	const char *system; /* linux, freebsd, windows, ... */
+};
+
+/* text (n bytes) as a version of driver id's numbering: 1 and *v, or 0 */
+static int vk_ban_version(uint32_t id, const char *text, unsigned n, uint32_t *v)
+{
+	uint32_t part[4] = { 0, 0, 0, 0 }, parts = 0;
+	unsigned at = 0;
+	while (at < n && parts < 4) {
+		uint32_t x = 0, digits = 0;
+		while (at < n && text[at] >= '0' && text[at] <= '9' && digits < 10)
+			x = x * 10 + (uint32_t)(text[at++] - '0'), digits++;
+		if (!digits)
+			return 0;
+		part[parts++] = x;
+		if (at < n && text[at] != '.')
+			return 0;
+		at++;
+	}
+	if (id == 4) { /* NVIDIA */
+		if (parts < 2 || part[0] > 1023 || part[1] > 255 || part[2] > 255 || part[3] > 63)
+			return 0;
+		*v = part[0] << 22 | part[1] << 14 | part[2] << 6 | part[3];
+	} else if (id == 5) { /* Intel's Windows driver: the last two of four */
+		if (parts != 2 && parts != 4)
+			return 0;
+		*v = part[parts - 2] << 14 | (part[parts - 1] & 0x3fffu);
+	} else if (id == 14) { /* MoltenVK */
+		if (parts < 2 || parts > 3)
+			return 0;
+		*v = part[0] * 10000u + part[1] * 100u + part[2];
+	} else {
+		if (parts < 2 || parts > 3 || part[0] > 1023 || part[1] > 1023 || part[2] > 4095)
+			return 0;
+		*v = part[0] << 22 | part[1] << 12 | part[2];
+	}
+	return 1;
+}
+
+static uint32_t vk_ban_driver_id(const char *name)
+{
+	unsigned i;
+	for (i = 0; i < sizeof vk_ban_drivers / sizeof vk_ban_drivers[0]; i++) {
+		const char *a = vk_ban_drivers[i].name, *b = name;
+		while (*a && *a == *b)
+			a++, b++;
+		if (!*a && !*b)
+			return vk_ban_drivers[i].id;
+	}
+	return 0;
+}
+
+/* 1 when the versions of line b (*, or bounds: < V, <= V, >= V, > V, one or two) hold for version v of
+   driver id; -1 when they do not read */
+static int vk_ban_versions_hold(uint32_t id, const char *text, uint32_t v)
+{
+	unsigned at = 0;
+	if (text[0] == '*' && !text[1])
+		return 1;
+	while (text[at]) {
+		int lt = 0, eq = 0;
+		unsigned start;
+		uint32_t bound;
+		while (text[at] == ' ')
+			at++;
+		if (text[at] == '<')
+			lt = 1, at++;
+		else if (text[at] == '>')
+			at++;
+		else
+			return -1;
+		if (text[at] == '=')
+			eq = 1, at++;
+		while (text[at] == ' ')
+			at++;
+		start = at;
+		while (text[at] && text[at] != ' ')
+			at++;
+		if (!vk_ban_version(id, text + start, at - start, &bound))
+			return -1;
+		if (lt ? (eq ? v > bound : v >= bound) : (eq ? v < bound : v <= bound))
+			return 0;
+	}
+	return 1;
+}
+
+/* 1 when the systems of a line (any, or a list) name the system s */
+static int vk_ban_system_holds(const char *text, const char *s)
+{
+	unsigned at = 0, n = 0;
+	if (text[0] == 'a' && text[1] == 'n' && text[2] == 'y' && !text[3])
+		return 1;
+	while (s[n])
+		n++;
+	while (text[at]) {
+		unsigned start;
+		while (text[at] == ' ' || text[at] == ',')
+			at++;
+		start = at;
+		while (text[at] && text[at] != ',' && text[at] != ' ')
+			at++;
+		if (at - start == n) {
+			unsigned i = 0;
+			while (i < n && text[start + i] == s[i])
+				i++;
+			if (i == n)
+				return 1;
+		}
+	}
+	return 0;
+}
+
+/* 1 when line b holds for device d, 0 when not, -1 when the line does not read */
+static int vk_ban_holds(const struct vk_ban *b, const struct vk_ban_device *d)
+{
+	uint32_t id = vk_ban_driver_id(b->driver);
+	if (!id)
+		return -1;
+	if (id != d->driver_id || !vk_ban_system_holds(b->system, d->system))
+		return 0;
+	return vk_ban_versions_hold(id, b->versions, d->driver_version);
+}
+
+#endif

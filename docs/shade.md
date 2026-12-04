@@ -228,8 +228,8 @@ Not done: SOP2M, SOP3, VLDST, the SMP gathers and queries in
 SPIR-V (the interpreter has them); integer vertex attributes; the call and
 return. A program that reads its pixel's colour (GXP flag 7) starts with it
 in O0 in its output type, read as input attachment 0 (set 0 binding 20,
-colour target 0 read in place: VK_KHR_dynamic_rendering_local_read with
-push descriptors, `usk-local-read`); on a device without them it is refused
+colour target 0 read in place: VK_KHR_dynamic_rendering_local_read,
+`usk-local-read`); on a device without it it is refused
 (why 33). A program with one of them gets no module, and the
 module's `usm-why` says which (`ussespv-say-why` names it).
 

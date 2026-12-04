@@ -12,10 +12,10 @@
     #:vk-limit #:vk-feature #:vk-extension
     ;; the run-time emitter and its arena (emit.lisp, arena.lisp, host.lisp, defvk.lisp)
     #:vk-arena #:make-vk-arena #:vka-init #:vka-reset #:vka-overflow #:vk-alloc #:vk-set #:vk-read #:vk-elt
-    #:gfx->vk #:vk-dynamic-bit-of #:*vk-trace* #:*vk-reference-model* #:make-vk-model #:vkm-arena #:vkm-gfx
+    #:gfx->vk #:vk-dynamic-bit-of #:*vk-trace* #:*vk-reference-model* #:*vk-reference-off* #:make-vk-model #:vkm-arena #:vkm-gfx
     #:vk-emit-viewport #:vk-emit-scissor #:vk-emit-depth #:vk-emit-raster #:vk-emit-stencil-reference
     #:vk-emit-blend-constants #:vk-emit-bind-pipeline #:vk-emit-vertex-buffer #:vk-emit-index-buffer
-    #:vk-emit-begin-rendering #:*vk-color-layout* #:vk-emit-end-rendering #:vk-emit-clear #:vk-emit-draw #:vk-emit-draw-indexed
+    #:vk-emit-begin-rendering #:vk-emit-end-rendering #:vk-emit-clear #:vk-emit-draw #:vk-emit-draw-indexed
     #:vk-emit-graphics-pipeline #:vk-emit-shader-module
     #:host-vk-destroy-pipeline #:host-vk-destroy-shader-module
     ;; formats (format.lisp): guest formats lowered to Vulkan's, derived
@@ -23,4 +23,6 @@
     #:*vk-depth-pick* #:*vk-spec-one-of* #:vk-depth-alternatives
     #:vk-srgb-format #:vk-depth-format-p #:vk-format-report #:vk-format-feature-p
     ;; samplers, views, pushed textures (sampler.lisp)
-    #:vk-emit-sampler #:vk-emit-image-view #:vk-texture-writes #:vk-emit-push-textures #:vk-destroy-sampler #:vk-destroy-image-view))
+    #:vk-emit-sampler #:vk-emit-image-view #:vk-texture-writes #:vk-emit-descriptors #:vk-destroy-sampler #:vk-destroy-image-view
+    ;; the plans the device takes (cost.lisp)
+    #:vk-on #:vk-op-case #:vk-op-plans #:host-vk-on #:vk-key-hash))

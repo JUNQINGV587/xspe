@@ -40,9 +40,13 @@ and the PS2 show the pictures their display circuits make
 ### Textures for the shader translation
 
 Set 0 of the pipeline layout holds the textures: 20 combined image
-samplers, pushed per draw (`VK_KHR_push_descriptor`) or, on a build
-without it, written to a set of a per-frame pool (4096 sets, emptied when
-the frame begins) and bound per draw (`host-vkp-bind-textures`); binding u
+samplers, put there by the cheapest plan of the gfx DESCRIPTOR op the
+device takes (src/isa/vk/sampler.lisp `vk-emit-descriptors`, VK-OP-CASE):
+pushed per draw (vkCmdPushDescriptorSet, `VK_KHR_push_descriptor`) or,
+where that is off (no extension, the driver table, `KIT_VK_OFF`), written
+to a set of a per-frame pool (4096 sets, emptied when the frame begins)
+and bound per draw (vkAllocateDescriptorSets, vkUpdateDescriptorSets,
+vkCmdBindDescriptorSets); binding u
 is RSX texture unit u (0..15 fragment, 16..19 vertex). An unset unit is a
 1 x 1 (0, 0, 0, 0) dummy of its kind (a plain 2D one for kind none). A
 texture, depth or not, is sampled in SHADER_READ_ONLY_OPTIMAL; a depth
@@ -53,7 +57,7 @@ render target read as a texture in DEPTH_STENCIL_READ_ONLY_OPTIMAL.
 | `(present-texture-kind rsx u)` | the canonical `texture-kind`: none 0, d2 1, d3 2, cube 3, d2-shadow 4, cube-shadow 5 (1D is d2; shadow: Depth=1 images, `OpImageSampleDref*`) |
 | `(present-texture-control rsx u)` | bits 0..3 BX2 (x*2-1) of R G B A, 4..7 signed, 8..11 sRGB to linear (what no view format does), 12 unnormalised coordinates (divide by the size), 13 alpha kill |
 | `(present-prepare-textures p rsx mask)` | before the rendering: uploads, layouts of the units in MASK, those the programs sample (present-draw calls it) |
-| `(present-bind-textures p rsx mask)` | after the pipeline: push the units in MASK (present-draw passes #xFFFFF until the programs give their mask) |
+| `(present-bind-textures p rsx mask)` | after the pipeline: set 0's units in MASK (present-draw passes #xFFFFF until the programs give their mask) |
 | `(present-texture-view u)`, `(present-texture-sampler u)` | this draw's handles |
 
 ## Using it

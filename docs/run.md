@@ -161,6 +161,8 @@ the unix resolute keeps them as environment variables named
 | `KIT_TTY_OUT` | `--tty` | a file the TTY is appended to |
 | `KIT_BDVD` | | `/dev_bdvd` as a host directory, when booting an executable rather than an image |
 | `KIT_VK_DEVICE` | | the Vulkan physical device by index (default: the build's `XSPE_VK_GPU` in a device build, else the first discrete GPU) |
+| `KIT_VK_OFF` | | keys turned off as the driver table (`tools/ctil/resolute/vulkan/bans.h`) turns them off, a comma list: an extension (`VK_KHR_push_descriptor`, `VK_KHR_dynamic_rendering_local_read`, `VK_EXT_depth_clip_control`, ...) or a command (`vkCmdPushDescriptorSet`); the planner takes another plan (a test of it) |
+| `KIT_VK_UPLOAD_CHUNK` | | the upload buffer in allocations of at most this many MB (a test of the split) |
 | `KIT_AUDIO_OUT` | | write the audio as raw 48 kHz stereo s16le to this file instead of playing it |
 | `KIT_AUDIO` | | `none`: no audio |
 | `KIT_INPUT` | | `none`: no SDL input (pad 0 stays connected, nothing pressed) |

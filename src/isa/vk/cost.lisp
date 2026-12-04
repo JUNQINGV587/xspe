@@ -199,20 +199,99 @@
                 :cost (texfmt-cost p))
           (list :op name :format format :use use :host nil)))))
 
-(defun vk-op-plan (name &rest values)
-  "the cheapest command that makes operation NAME with the parameter VALUES given
-   (:param value ...): one that fixes none of them otherwise. -> (:op name :command c
-   :cost n :fixes (...)), or (:op name :command nil :host :presenter) when no command
-   makes it: the presenter's run time does. A format primitive (texel, vertex-element,
-   write-back: :format code [:use u]) is matched by the format plans (VK-FORMAT-OP-PLAN)"
-  (when (assoc (symbol-name name) *vk-format-op-uses* :test #'string=)
-    (return-from vk-op-plan (vk-format-op-plan name (getf values :format) (getf values :use))))
-  (let ((best nil))
+(defun vk-command-inputs (name)
+  "the commands that make the objects command NAME's parameters name (its DEFVK's :inputs)"
+  (getf (vkc-sem (vk-find-command name)) :inputs))
+
+(defun vk-plan-cost (name)
+  "what making an operation with command NAME costs: the command, and the commands that make its inputs"
+  (+ (vk-cost name) (reduce #'+ (mapcar #'vk-cost (vk-command-inputs name)) :initial-value 0)))
+
+(defun vk-command-requires (name)
+  "the extensions command NAME, or one of its inputs, needs: those of its registry entry
+   (\"VK_KHR_push_descriptor\"), none for a core command"
+  (remove-duplicates
+   (loop for c in (cons name (vk-command-inputs name))
+         append (remove-if-not (lambda (e) (and (> (length e) 3) (string= "VK_" e :end2 3)
+                                                (not (search "_VERSION_" e))))
+                               (vk-split-list (or (vkc-in (vk-find-command c)) ""))))
+   :test #'string=))
+
+(defun vk-split-list (text)
+  "\"a,b+c\" -> (\"a\" \"b\" \"c\")"
+  (let ((out nil) (start 0))
+    (dotimes (i (1+ (length text)) (nreverse (remove "" out :test #'string=)))
+      (when (or (= i (length text)) (member (char text i) '(#\, #\+ #\( #\))))
+        (push (subseq text start i) out)
+        (setq start (1+ i))))))
+
+(defun vk-op-plans (name &rest values)
+  "every command that makes operation NAME with the parameter VALUES given (:param value ...),
+   cheapest first: ((:op name :command c :cost n :fixes (...) :requires (extension ...)) ...).
+   The cost holds the commands that make the command's inputs (VK-PLAN-COST)"
+  (let ((out nil))
     (dolist (m (vk-op-commands name))
       (when (loop for (k v) on values by #'cddr
                   always (let ((fixed (getf (second m) k :free))) (or (eq fixed :free) (eql fixed v))))
-        (when (or (null best) (< (vk-cost (first m)) (vk-cost (first best))))
-          (setq best m))))
-    (if best
-        (list :op name :command (first best) :cost (vk-cost (first best)) :fixes (second best))
-        (list :op name :command nil :host :presenter))))
+        (unless (find (first m) out :key (lambda (p) (getf p :command)) :test #'string=)
+          (push (list :op name :command (first m) :cost (vk-plan-cost (first m)) :fixes (second m)
+                      :requires (vk-command-requires (first m)))
+                out))))
+    (stable-sort (nreverse out) #'< :key (lambda (p) (getf p :cost)))))
+
+(defun vk-op-plan (name &rest values)
+  "the cheapest command that makes operation NAME with the parameter VALUES given
+   (:param value ...): one that fixes none of them otherwise. -> (:op name :command c
+   :cost n :fixes (...) :requires (...)), or (:op name :command nil :host :presenter) when
+   no command makes it: the presenter's run time does. A format primitive (texel,
+   vertex-element, write-back: :format code [:use u]) is matched by the format plans
+   (VK-FORMAT-OP-PLAN). :WITHOUT (command or extension ...) leaves out the commands a
+   device has not, or that need such an extension"
+  (when (assoc (symbol-name name) *vk-format-op-uses* :test #'string=)
+    (return-from vk-op-plan (vk-format-op-plan name (getf values :format) (getf values :use))))
+  (let* ((without (getf values :without))
+         (values (loop for (k v) on values by #'cddr unless (eq k :without) append (list k v)))
+         (best (find-if (lambda (p)
+                          (not (or (member (getf p :command) without :test #'string=)
+                                   (intersection (getf p :requires) without :test #'string=))))
+                        (apply #'vk-op-plans name values))))
+    (or best (list :op name :command nil :host :presenter))))
+
+;;; ---- the plan at run time ---------------------------------------------------------------------------
+;;;
+;;; A device has some commands and extensions, and its driver table (the presenter's) can turn
+;;; some off. VK-OP-CASE makes an operation with the cheapest of its plans the device takes: the
+;;; plans are ranked when the kit is built (VK-OP-PLANS), and each is tried in that order, as the
+;;; device has the command and the extensions it needs (VK-ON: the presenter answers at run time).
+;;; Each clause is (\"vkCommand\" form): the form that records the command (and its inputs). A
+;;; clause whose command does not make the operation is an error; a plan with no clause is left out.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vk-key-hash (key)
+    "the FNV-1a hash (32 bits) of a key's name, as the presenter hashes it (vk_key_hash)"
+    (let ((h #x811C9DC5))
+      (loop for c across key do (setq h (logand (* (logxor h (char-code c)) #x01000193) #xFFFFFFFF)))
+      h)))
+
+(defmacro vk-on (key)
+  "1 when the device takes KEY (an extension, a command, a feature, a form: what the driver table
+   names), else 0: the presenter's answer at run time (host-vk-on)"
+  `(host-vk-on ,(vk-key-hash key)))
+
+(defmacro vk-op-case (op (&rest values) &body clauses)
+  "the cheapest plan of operation OP (with VALUES fixed) that the device takes, as its clause records it;
+   OTHERWISE (a clause (t form)) when it takes none"
+  (let* ((plans (apply #'vk-op-plans op values))
+         (otherwise (cdr (assoc t clauses)))
+         (named (remove t clauses :key #'car)))
+    (dolist (c named)
+      (unless (find (vk-key (car c)) plans :key (lambda (p) (vk-key (getf p :command))) :test #'string=)
+        (error "vk-op-case ~(~a~): ~a does not make it (~{~a~^, ~})" op (car c)
+               (mapcar (lambda (p) (getf p :command)) plans))))
+    `(cond ,@(loop for p in plans
+                   for c = (find (vk-key (getf p :command)) named :key (lambda (c) (vk-key (car c))) :test #'string=)
+                   when c
+                     collect `((and (= (vk-on ,(getf p :command)) 1)
+                                    ,@(mapcar (lambda (e) `(= (vk-on ,e) 1)) (getf p :requires)))
+                               ,@(cdr c)))
+           (t ,@(or otherwise '(nil))))))

@@ -21,7 +21,8 @@
 (define-vk-enum mipmap-mode "VK_SAMPLER_MIPMAP_MODE_")
 (define-vk-enum component-swizzle "VK_COMPONENT_SWIZZLE_")
 
-(define-vk-host vkCreateSampler vkDestroySampler vkCreateImageView vkDestroyImageView vkCmdPushDescriptorSet)
+(define-vk-host vkCreateSampler vkDestroySampler vkCreateImageView vkDestroyImageView vkCmdPushDescriptorSet
+  vkAllocateDescriptorSets vkUpdateDescriptorSets vkCmdBindDescriptorSets)
 
 (defmacro vk-mirror-clamp ()
   "mirror clamp to edge, or clamp to edge without the feature"
@@ -127,19 +128,21 @@
         (vk-read a VkImageView out)
         0)))
 
-(defun vk-texture-writes (a mask views samplers layouts)
+(defun vk-texture-writes (a mask views samplers layouts color-view)
   "-> the VkWriteDescriptorSet (in A) of the combined image samplers of the
    bindings in MASK (bit b: binding b): VIEWS, SAMPLERS and image LAYOUTS
-   (VkImageLayout) per binding, their set left to who writes them; 0 when
-   MASK is empty or A is full"
-  (declare (type vk-arena a) (type u32 mask)
+   (VkImageLayout) per binding; and with COLOR-VIEW not 0, binding 20, the
+   input attachment of the colour attachment read in place (its layout
+   GENERAL: the pass's, src/present/frame.lisp). Their set left to who
+   writes them; 0 when there is none or A is full"
+  (declare (type vk-arena a) (type u32 mask) (type (unsigned-byte 64) color-view)
            (type (simple-array (unsigned-byte 64) (20)) views samplers)
            (type (simple-array (unsigned-byte 32) (20)) layouts))
-  (let* ((n (logcount mask))
+  (let* ((n (+ (logcount mask) (if (= color-view 0) 0 1)))
          (writes (vk-alloc a VkWriteDescriptorSet n))
          (infos (vk-alloc a VkDescriptorImageInfo n))
          (k 0))
-    (declare (type u32 k))
+    (declare (type u32 n k))
     (when (or (= n 0) (= (vka-overflow a) 1))
       (return-from vk-texture-writes 0))
     (dotimes (b 20)
@@ -152,19 +155,50 @@
                   :descriptor-type (vk-value VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
                   :p-image-info info)
           (setq k (+ k 1)))))
+    (unless (= color-view 0)
+      (let ((info (vk-elt VkDescriptorImageInfo infos k)))
+        (vk-set a VkDescriptorImageInfo info :sampler 0 :image-view color-view
+                :image-layout (vk-value VK_IMAGE_LAYOUT_GENERAL))
+        (vk-set a VkWriteDescriptorSet (vk-elt VkWriteDescriptorSet writes k)
+                :dst-binding 20 :descriptor-count 1
+                :descriptor-type (vk-value VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT) :p-image-info info)))
     writes))
 
-(defun vk-emit-push-textures (a cb layout set mask views samplers layouts)
-  "push the combined image samplers of the bindings in MASK (bit b: binding b) of set SET:
-   VIEWS, SAMPLERS and image LAYOUTS (VkImageLayout) per binding (VK_KHR_push_descriptor)"
-  (declare (type vk-arena a) (type (unsigned-byte 64) cb layout) (type u32 set mask)
-           (type (simple-array (unsigned-byte 64) (20)) views samplers)
-           (type (simple-array (unsigned-byte 32) (20)) layouts))
-  (let ((writes (vk-texture-writes a mask views samplers layouts)))
-    (declare (type (unsigned-byte 64) writes))
-    (unless (= writes 0)
-      (host-vk-cmd-push-descriptor-set cb (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS) layout set
-                                       (logcount mask) writes))))
+(defun vk-emit-push-descriptors (a cb layout n writes)
+  "push the N descriptors of WRITES into set 0 of LAYOUT (vkCmdPushDescriptorSet)"
+  (declare (type vk-arena a) (type (unsigned-byte 64) cb layout writes) (type u32 n) (ignorable a))
+  (host-vk-cmd-push-descriptor-set cb (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS) layout 0 n writes)
+  1)
+
+(defun vk-emit-descriptor-set (a cb layout device pool set-layout n writes)
+  "the N descriptors of WRITES in a new set of POOL (of SET-LAYOUT), bound as set 0 of LAYOUT
+   (vkAllocateDescriptorSets, vkUpdateDescriptorSets, vkCmdBindDescriptorSets): 1, or 0 when POOL
+   has no set left or A is full"
+  (declare (type vk-arena a) (type (unsigned-byte 64) cb layout device pool set-layout writes) (type u32 n))
+  (let ((info (vk-alloc a VkDescriptorSetAllocateInfo 1))
+        (sl (vk-alloc a VkDescriptorSetLayout 1))
+        (out (vk-alloc a VkDescriptorSet 1)))
+    (declare (type (unsigned-byte 64) info sl out))
+    (when (or (= (vka-overflow a) 1) (= pool 0))
+      (return-from vk-emit-descriptor-set 0))
+    (vk-set a VkDescriptorSetLayout sl set-layout)
+    (vk-set a VkDescriptorSetAllocateInfo info :descriptor-pool pool :descriptor-set-count 1 :p-set-layouts sl)
+    (unless (= (host-vk-allocate-descriptor-sets device info out) (vk-value VK_SUCCESS))
+      (return-from vk-emit-descriptor-set 0))
+    (let ((set (vk-read a VkDescriptorSet out)))
+      (dotimes (i n)
+        (vk-set a VkWriteDescriptorSet (vk-elt VkWriteDescriptorSet writes i) :dst-set set))
+      (host-vk-update-descriptor-sets device n writes 0 0)
+      (host-vk-cmd-bind-descriptor-sets cb (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS) layout 0 1 out 0 0))
+    1))
+
+(defmacro vk-emit-descriptors (a cb layout device pool set-layout n writes)
+  "set 0's descriptors, N of WRITES, for the next draws (gfx DESCRIPTOR), by the cheapest plan the device
+   takes (VK-OP-CASE): pushed, or a set written and bound. 1, or 0 when none could be made"
+  `(vk-op-case descriptor ()
+     ("vkCmdPushDescriptorSet" (vk-emit-push-descriptors ,a ,cb ,layout ,n ,writes))
+     ("vkCmdBindDescriptorSets" (vk-emit-descriptor-set ,a ,cb ,layout ,device ,pool ,set-layout ,n ,writes))
+     (t 0)))
 
 (defun vk-destroy-sampler (device sampler)
   (declare (type (unsigned-byte 64) device sampler))

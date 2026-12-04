@@ -244,11 +244,75 @@
         (gs index size) size
         (gs index type) (vk->gfx index-type type)))
 
+;;; ---- descriptors ---------------------------------------------------------------------------------
+;;;
+;;; What the draws read is set 0's descriptors (gfx DESCRIPTOR). Two ways put them there: pushed
+;;; (vkCmdPushDescriptorSet), or written into a set (vkAllocateDescriptorSets, vkUpdateDescriptorSets)
+;;; and that set bound (vkCmdBindDescriptorSets). The planner takes either (cost.lisp: VK-OP-PLAN of
+;;; DESCRIPTOR). A write of COUNT descriptors from binding b goes to bindings b, b + 1, ...: Vulkan's
+;;; rule where each binding holds one. Image descriptors only, set 0 only (the presenter's set of textures).
+
+(defmacro vk-write-each ((write binding k) writes count &body body)
+  "BODY for descriptor K of each VkWriteDescriptorSet of WRITES[0..COUNT), WRITE its address, BINDING its binding"
+  `(dotimes (i ,count)
+     (let ((,write (vk-elt VkWriteDescriptorSet ,writes i)))
+       (dotimes (,k (vk-read vk-mem VkWriteDescriptorSet ,write :descriptor-count))
+         (let ((,binding (+ (vk-read vk-mem VkWriteDescriptorSet ,write :dst-binding) ,k)))
+           ,@body)))))
+
+(defmacro vk-write-image (write k field)
+  `(vk-read vk-mem VkDescriptorImageInfo
+            (vk-elt VkDescriptorImageInfo (vk-read vk-mem VkWriteDescriptorSet ,write :p-image-info) ,k) ,field))
+
+(defvk vkCmdPushDescriptorSet (bind-point layout set count writes)
+  "the descriptors of WRITES into set SET as the next draws read them"
+  (when (and (= bind-point (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS)) (= set 0))
+    (vk-write-each (w b k) writes count
+      (when (< b 21)
+        (gfx-descriptor gfx b (vk->gfx descriptor-type (vk-read vk-mem VkWriteDescriptorSet w :descriptor-type))
+                        (vk-write-image w k :image-view) (vk-write-image w k :sampler)
+                        (vk-write-image w k :image-layout))))))
+
+(defvk vkAllocateDescriptorSets (device info sets)
+  "in the model a set is its index, tagged (VK-SET-HANDLE), empty"
+  (:cost :other)
+  (dotimes (i (vk-in info :descriptor-set-count))
+    (let ((s (vkm-set-count vk)))
+      (when (< s (vk-set-capacity))
+        (dotimes (b 21) (setf (aref (vkm-set-type vk) (+ (* s 21) b)) 0))
+        (setf (vkm-set-count vk) (+ s 1))
+        (vk-out sets i (vk-set-handle s)))))
+  (vk-value VK_SUCCESS))
+
+(defvk vkUpdateDescriptorSets (device write-count writes copy-count copies)
+  "the descriptors of WRITES into their sets (copies are not modelled)"
+  (:cost :other)
+  (vk-write-each (w b k) writes write-count
+    (let ((s (vk-set-index (vk-read vk-mem VkWriteDescriptorSet w :dst-set))))
+      (when (and (< b 21) (< s (vk-set-capacity)))
+        (let ((e (+ (* s 21) b)))
+          (setf (aref (vkm-set-type vk) e)
+                (+ 1 (vk->gfx descriptor-type (vk-read vk-mem VkWriteDescriptorSet w :descriptor-type)))
+                (aref (vkm-set-view vk) e) (vk-write-image w k :image-view)
+                (aref (vkm-set-sampler vk) e) (vk-write-image w k :sampler)
+                (aref (vkm-set-layout vk) e) (vk-write-image w k :image-layout)))))))
+
 (defvk vkCmdBindDescriptorSets (bind-point layout first count sets dynamic-count dynamic-offsets)
-  "graphics bind point only; dynamic offsets are not modelled yet"
+  "graphics bind point only; dynamic offsets are not modelled yet. Set 0's descriptors are what the
+   bound set holds"
+  (:inputs "vkAllocateDescriptorSets" "vkUpdateDescriptorSets")
   (when (= bind-point (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS))
     (dotimes (i count)
-      (setf (gs descriptor-set (+ first i) handle) (vk-in sets i)))))
+      (setf (gs descriptor-set (+ first i) handle) (vk-in sets i))
+      (when (= (+ first i) 0)
+        (let ((s (vk-set-index (vk-in sets i))))
+          (when (< s (vk-set-capacity))
+            (dotimes (b 21)
+              (let ((e (+ (* s 21) b)))
+                (if (= (aref (vkm-set-type vk) e) 0)
+                    (setf (gs descriptor b bound) 0)
+                    (gfx-descriptor gfx b (- (aref (vkm-set-type vk) e) 1) (aref (vkm-set-view vk) e)
+                                    (aref (vkm-set-sampler vk) e) (aref (vkm-set-layout vk) e)))))))))))
 
 ;;; ---- render passes ---------------------------------------------------------------------------------
 
@@ -262,10 +326,14 @@
     (setf (gs pass active) 1 (gs pass x) x (gs pass y) y (gs pass width) w (gs pass height) h
           (gs pass layers) (vk-in info :layer-count))
     (dotimes (i 8)
-      (setf (gs attachment i view) 0))
+      (setf (gs attachment i view) 0 (gs attachment i read) 0))
     (dotimes (i (vk-in info :color-attachment-count))
       (let ((c (vk-elt VkRenderingAttachmentInfo colors i)))
-        (setf (gs attachment i view) (vk-read vk-mem VkRenderingAttachmentInfo c :image-view))
+        (setf (gs attachment i view) (vk-read vk-mem VkRenderingAttachmentInfo c :image-view)
+              ;; GENERAL lets the draws read it in place (an input attachment)
+              (gs attachment i read) (if (= (vk-read vk-mem VkRenderingAttachmentInfo c :image-layout)
+                                            (vk-value VK_IMAGE_LAYOUT_GENERAL))
+                                         1 0))
         (when (= (vk-read vk-mem VkRenderingAttachmentInfo c :load-op) (vk-value VK_ATTACHMENT_LOAD_OP_CLEAR))
           (gfx-clear gfx 1 i
                      (vk-read vk-mem VkRenderingAttachmentInfo c :clear-value.color.float32.0)
