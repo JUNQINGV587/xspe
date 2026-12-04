@@ -10,13 +10,19 @@ transpiles.
 | Model | CPU | In hardware | Emulation exception | Reserved instruction |
 |---|---|---|---|---|
 | vax780 | VAX-11/780 | everything (G and H with the KU780 option) | - | - |
+| vax780e | VAX-11/780, first microcode: floating errors are traps | as vax780 | - | - |
 | uvax2 | MicroVAX II (78032 + 78132) | base, F D G, MOVC3/MOVC5 | other strings, CRC, decimal | H, octaword |
 | vax8600 | VAX 8600 | everything | - | - |
 | nvax | NVAX (VAX 6000-600, 7000 era) | base, F D G, strings | CRC, decimal | H, octaword |
 
 The subsets are from memory of [VAXARM]'s chapter on them *(unverified)*,
 as is every fact of this description: no copy of the manual was at hand.
-Each file marks its facts so.
+Each file marks its facts so. Gap (named): the groups of uvax2 and nvax
+are not the exact lists of the manual; they are kept as they are (the
+maintainer's choice) until checked instruction by instruction.
+
+A floating overflow, underflow or divide by zero is a fault on every model
+but vax780e, where it is a trap (the property `:float-errors`, `fpu.lisp`).
 
 ## Files
 

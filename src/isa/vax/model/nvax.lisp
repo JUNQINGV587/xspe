@@ -9,6 +9,11 @@
 ;;;; groups the NVAX leaves to macrocode is from memory)*. 32-bit physical
 ;;;; addresses. SID: CPU type 19 *(unverified)*. The properties and
 ;;;; features are model.lisp's.
+;;;;
+;;;; Gap (named): these groups are not the exact lists of [VAXARM]'s
+;;;; subset chapter, which was not at hand; they are the description's
+;;;; choice from memory, kept as the maintainer chose, until checked
+;;;; against the manual instruction by instruction.
 
 (in-package :isa.vax)
 

@@ -14,7 +14,10 @@
 ;;;;   R5  ADDP4 of two packed decimals then CVTPL (123 + 456 = 579), or
 ;;;;       on the subsets the last opcode the emulation exception stacked
 ;;;;       (CVTPL, #x36)
-;;;;   R6  F: (1 + 2) / 3 * 120 as F, then CVTRFL (120)
+;;;;   R6  F: (1 + 2) / 3 * 120 as F, then to H, times 7 and divided by 7
+;;;;       there, then CVTRHL (120); without H (MicroVAX II, NVAX) the
+;;;;       reserved instruction fault, whose handler marks #x10 and goes on
+;;;;       after the H part
 ;;;;   R7  the integer overflow trap's type code (1), PSL<IV> set by BISPSW
 ;;;;   R8  memory management on (S0 and P0 tables, identity): a read of a
 ;;;;       page whose PTE is invalid takes TNV, the handler validates it
@@ -24,8 +27,11 @@
 ;;;;       when MTPR lowers IPL: the handler's mark (#x33)
 ;;;;   R11 a CHMK from user mode: its code (9)
 ;;;;   R12 the PSL the CHMK handler saw (CUR kernel, PRV user)
+;;;;   R13 the arithmetic exception's type of a MULF2 that overflows: the
+;;;;       fault (8), or the trap (3) on vax780e; the handler clears the
+;;;;       operand, so that the faulting MULF2 runs again
 ;;;; Every model gives these registers but R4 and R5, which follow the
-;;;; subsets (model.lisp).
+;;;; subsets (model.lisp), and R13, which follows :float-errors.
 
 (in-package :isa.vax)
 
@@ -40,6 +46,7 @@
       (moval (pcrel h-chmk) (abs #x440))             ; CHMK
       (moval (pcrel h-sw3) (abs #x48C))              ; software interrupt 3
       (moval (pcrel h-emu) (abs #x4C8))              ; emulation
+      (moval (pcrel h-ri) (abs #x410))               ; reserved instruction
       (mtpr (imm #x6000) 0)                          ; KSP
       (mtpr (imm #x7000) 3)                          ; USP
       ;; R0: a loop
@@ -61,7 +68,10 @@
       (tstl (pcrel emu)) (beql nod) (movl (pcrel emu) (pcrel v5)) (clrl (pcrel emu)) nod
       ;; R6: F
       (addf3 (lit 8) (lit 16) (r 7)) (divf2 (lit 20) (r 7)) (mulf2 (lit 63) (r 7))
-      (cvtrfl (r 7) (pcrel v6))
+      (cvtfh (r 7) (pcrel hx)) (cvtlh 7 (pcrel hy)) (mulh2 (pcrel hy) (pcrel hx)) (divh2 (pcrel hy) (pcrel hx))
+      (cvtrhl (pcrel hx) (pcrel v6)) hdone
+      ;; R13: a floating overflow, a fault or a trap as the model takes it
+      (movl (imm #x7FFF) (r 10)) (mulf2 (r 10) (r 10)) (movl (pcrel v7) (pcrel v13))
       ;; R7: the integer overflow trap
       (bispsw (imm #x20)) (movl (imm #x7FFFFFFF) (r 8)) (incl (r 8)) (bicpsw (imm #x20))
       ;; R8 R9: memory management, the S0 table at #x8000 and the P0 table at #x9000
@@ -84,7 +94,7 @@
       ;; the procedure
       sum (word 0) (addl3 (disp 4 12) (disp 8 12) (r 0)) (ret)
       ;; the handlers (aligned for their vectors)
-      (align 4) h-ovf (movl (inc 14) (pcrel v7)) (rei)
+      (align 4) h-ovf (movl (inc 14) (pcrel v7)) (clrl (r 10)) (rei)
       (align 4) h-tnv (movl (inc 14) (pcrel v9)) (addl2 4 (r 14))
       (bisl2 (imm #x80000000) (abs #x8190)) (rei)
       (align 4) h-bpt
@@ -92,19 +102,21 @@
       (movl (pcrel v3) (r 3)) (movl (pcrel v4) (r 4)) (movl (pcrel v5) (r 5))
       (movl (pcrel v6) (r 6)) (movl (pcrel v7) (r 7)) (movl (pcrel v8) (r 8))
       (movl (pcrel v9) (r 9)) (movl (pcrel v10) (r 10)) (movl (pcrel v11) (r 11))
-      (movl (pcrel v12) (r 12)) (halt)
+      (movl (pcrel v12) (r 12)) (movl (pcrel v13) (r 13)) (halt)
       (align 4) h-chmk (movl (inc 14) (pcrel v11)) (movpsl (pcrel v12)) (rei)
       (align 4) h-sw3 (movl (imm #x33) (pcrel v10)) (rei)
+      (align 4) h-ri (movl (imm #x10) (pcrel v6)) (moval (pcrel hdone) (def 14)) (rei)
       (align 4) h-emu (movl (def 14) (pcrel emu)) (addl2 (imm 40) (r 14)) (rei)
       (align 4)
       v0 (long 0) v1 (long 0) v2 (long 0) v3 (long 0) v4 (long 0) v5 (long 0) v6 (long 0)
-      v7 (long 0) v8 (long 0) v9 (long 0) v10 (long 0) v11 (long 0) v12 (long 0) emu (long 0)
+      v7 (long 0) v8 (long 0) v9 (long 0) v10 (long 0) v11 (long 0) v12 (long 0) v13 (long 0)
+      emu (long 0) hx (long 0 0 0 0) hy (long 0 0 0 0)
       s1 (byte 118 97 120 33) buf (long 0)
       pk1 (byte #x12 #x3C) pk2 (byte #x45 #x6C))
     +org+)
    'vector))
-(defconstant +prog-bytes+ 712)
-(declaim (type (simple-array (unsigned-byte 8) (712)) *prog*))
+(defconstant +prog-bytes+ 860)
+(declaim (type (simple-array (unsigned-byte 8) (860)) *prog*))
 
 (defun show-reg (name v)
   (declare (type (unsigned-byte 32) v))

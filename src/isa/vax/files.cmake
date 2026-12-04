@@ -6,7 +6,7 @@
 # (enc) and prices (cost: core's generic CPU model).
 file(GLOB xspe_vax_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_vax_models REPLACE "\\.lisp$" "")
-set(XSPE_VAX_MODELS vax780 uvax2 vax8600 nvax CACHE STRING "VAX CPU models: src/isa/vax/model/<model>.lisp, a list")
+set(XSPE_VAX_MODELS vax780 vax780e uvax2 vax8600 nvax CACHE STRING "VAX CPU models: src/isa/vax/model/<model>.lisp, a list")
 foreach(m ${XSPE_VAX_MODELS})
     if(NOT m IN_LIST xspe_vax_models)
         message(FATAL_ERROR "XSPE_VAX_MODELS: no model ${m} (${xspe_vax_models})")

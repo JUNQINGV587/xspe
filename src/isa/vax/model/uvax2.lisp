@@ -9,6 +9,11 @@
 ;;;; reserved instruction faults, which the operating system may emulate.
 ;;;; 30-bit physical addresses (the memory and the Q22 bus I/O page). SID: CPU type 8
 ;;;; *(unverified)*. The properties and features are model.lisp's.
+;;;;
+;;;; Gap (named): these groups are not the exact lists of [VAXARM]'s
+;;;; subset chapter, which was not at hand; they are the description's
+;;;; choice from memory, kept as the maintainer chose, until checked
+;;;; against the manual instruction by instruction.
 
 (in-package :isa.vax)
 
