@@ -11,6 +11,7 @@ loader comes from [OPTN64] `dos/o64.asm`, translated to AT&T syntax
 | dosload.ld | The ld.lld script: a flat .COM at 0x100. |
 | dosprog.cmake | `dos_program()`: compile and link a program for the loader. |
 | dos86.py | Run a program in 86Box under FreeDOS, headless. |
+| bench.py | The ms a frame of a DOS emulator binary in 86Box (gamerun_n64_dos). |
 | CMakeLists.txt | Builds XSPE.COM (needs clang and ld.lld). |
 
 ## What the machine needs
@@ -67,15 +68,17 @@ dos86.py needs: the 86Box binary with [OPTN64]'s `dos/86box.patch`
 (`FREEDOS_ZIP`, default `~/mb/FD14-LiteUSB.zip`). It makes the disks in
 `XSPE_DOS_CACHE` (default `~/.cache/xspe-dos`, not tmpfs): `boot.img`
 (FreeDOS, once) and `data.img` (FAT32, the `--data` files, under a lock).
-The console is `<out>/con.txt`. The machine settings: `machine = alfredo`,
+The console is `<out>/con.txt`. Give `--mem 32768` for the N64 (16 MiB is too little). The machine settings: `machine = alfredo`,
 `cpu_family = i486dx2`, `cpu_speed = 66666666`, `cpu_multi = 2`,
 `fpu_softfloat = 1`, `mem_size = 16384`, `gfxcard = cl_gd5430_pci`;
 `--voodoo` adds `voodoo = 1` and `[3Dfx Voodoo Graphics] type = voodoo_2`.
 
 ## The tests
 
-`dos_hello` (tests/dos/hello.lisp) and `lower_x87_dos` (tests/lower/x87.lisp)
-run in 86Box and compare the port 0xE9 output with golden files. Configure
+`dos_hello` (tests/dos/hello.lisp), `lower_x87_dos` (tests/lower/x87.lisp),
+`lower_fltdiff_dos` (tests/core/fltdiff.lisp) and `dos_vdcard`
+(tests/dos/vdcard.lisp, with the Voodoo2) run in 86Box. They compare the
+port 0xE9 output with golden files. Configure
 with `-DXSPE_86BOX=... -DXSPE_86BOX_ROMS=... -DXSPE_FREEDOS_ZIP=...` to
 register them (tests/dos/tests.cmake). Each takes about 35 s.
 
@@ -97,8 +100,11 @@ The dos resolute implements all of `unix.h`. These parts work:
 - The exit status, the fatal-error path (exit 70), a trap.
 - The code cache of the recompiler: `host-code-commit` and `host-code-run`
   at 0x30000000 (128 MiB, paged on use).
-- PCI configuration (ports 0xCF8 and 0xCFC) and uncached physical
-  mappings (X_MAPPHYS): the voodoo primitives of src/isa/voodoo/host.lisp.
+- PCI configuration (mechanism #1 or #2, found at the first use) and
+  uncached physical mappings (X_MAPPHYS): the voodoo primitives of
+  src/isa/voodoo/host.lisp.
+- math.h for the i486 (dosrt.c). Do not link the host's 32-bit libm.a: it
+  uses SSE.
 
 The gaps (each is refused, and said once on the console when used):
 
@@ -113,4 +119,7 @@ The gaps (each is refused, and said once on the console when used):
 - Memory above the XMS block: none. A program that touches more pages
   than the block has frames, and cannot drop clean file pages, stops with
   the report's reason.
-- The N64 build for DOS (XSPE_PLATFORM=dos) is not done yet.
+- Pictures: only through a 3dfx Voodoo2 (the N64: src/sys/n64/showvd.lisp).
+  The presenter (Vulkan) is not there: run with `--no-gpu`.
+- Only the N64 was run on DOS (interpreted, hle; docs/run.md, "MS-DOS").
+  Other machines build the same way, but nobody has run them.

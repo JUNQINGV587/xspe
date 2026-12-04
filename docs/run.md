@@ -546,6 +546,44 @@ DMA, frames and their hashes, evaluated and lowered to C), and with a ROM
 image (`XSPE_TEST_N64_ROM`) the game run `gamerun_n64_rom` (60 frames)
 (tests/sys/n64/tests.cmake).
 
+## MS-DOS
+
+A build with `-DXSPE_PLATFORM=dos -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i486`
+makes the binary for MS-DOS: `<build>/kit.elf`, a static 32-bit ELF. The
+loader `XSPE.COM` runs it (tools/dosload/README.md). clang and ld.lld are
+necessary. The build has no Vulkan, SDL 3, FFmpeg or host threads. Guest
+memory is one window of at most 1 GiB. Measure the speed with an
+`XSPE_MODE=hle` build.
+
+```sh
+cmake -S . -B build-dos -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=dos \
+    -DXSPE_HOST=i386 -DXSPE_I386_MODEL=i486 -DXSPE_MACHINE=n64 -DXSPE_MODE=hle
+cmake --build build-dos --target kit dosload
+```
+
+On DOS (FreeDOS or MS-DOS with HimemX, no EMM386, an i486 with an FPU):
+
+```
+XSPE KIT.ELF --no-gpu D:\240P.Z64
+```
+
+The N64 shows its pictures on a 3dfx Voodoo2 when there is one
+(src/sys/n64/showvd.lisp). Without one, it runs and does not show them.
+`--frame-hash` does not need the card. No audio, no pads, no save
+states on DOS. In 86Box (tools/dosload/dos86.py, bench.py), on the
+Intel Classic/PCI with an i486DX2-66, 32 MiB and a Voodoo2, the
+interpreted hle build gives the same frame hashes as the FreeBSD build.
+It runs at about 0.1 M guest instructions a second:
+
+| Image | Frames | Real time | ms a frame |
+|---|---|---|---|
+| n64-systemtest | 30 | 289.7 s | 9656 |
+| 240p Test Suite | 31 | 590.9 s | 19060 |
+
+(Boot included. The real time is the guest's: the loader's PIT clock.)
+`gamerun_n64_dos` (tests/dos/tests.cmake) runs `XSPE_TEST_N64_ROM` for 60
+frames on that machine.
+
 ## The Vita
 
 A build with `-DXSPE_MACHINE=vita` makes the PS Vita's binary
