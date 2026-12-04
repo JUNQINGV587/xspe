@@ -97,7 +97,12 @@
 ;;; (round.S, denorm) and gives an overflow the largest single or double
 ;;; (util.S, ovf_res). [FPSP040] :ext68k/sgl rounds to single precision in
 ;;; the extended exponent range: FSGLMUL and FSGLDIV (M68000PM 4, QEMU's
-;;; fsglmul/fsgldiv helpers).
+;;; fsglmul/fsgldiv helpers). :ext68k/dbl rounds to double precision in the
+;;; extended exponent range: the Alpha's VAX G and D arithmetic computes in
+;;; it, and in :ext68k/sgl its F arithmetic (src/isa/alpha/vax.lisp): a
+;;; VAX value's exponent is well inside the extended range, so a result is
+;;; rounded only to its precision, and the VAX exponent range is a rule of
+;;; that ISA.
 ;;;
 ;;; The reference functions take the format as one integer (FLOAT-DESC), a
 ;;; constant wherever a primitive is written, so ctil specialises each
@@ -106,12 +111,12 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *float-formats*
     '((:f16 5 10) (:bf16 8 7) (:f32 8 23) (:f64 11 52)
-      (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63) (:ext68k/sgl 15 63))
+      (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63) (:ext68k/sgl 15 63) (:ext68k/dbl 15 63))
     "each format keyword with its exponent and fraction widths (the fraction
      without a stored integer bit)")
   (defparameter *float-format-rules*
     '((:ext68k :explicit t) (:ext68k/24 :explicit t :round :f32) (:ext68k/53 :explicit t :round :f64)
-      (:ext68k/sgl :explicit t :precision 24))
+      (:ext68k/sgl :explicit t :precision 24) (:ext68k/dbl :explicit t :precision 53))
     "the rules of the formats that are not interchange formats: :explicit,
      the integer bit is stored, with the 680x0's rules; :round, the
      interchange format whose precision and exponent range a result is
