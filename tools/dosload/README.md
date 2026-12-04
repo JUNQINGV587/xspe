@@ -36,8 +36,10 @@ Then compile and link it as `dos_program()` in dosprog.cmake does: clang
 -DCTIL_ENV_PREFIX="KIT_" -DCTIL_MEM_WINDOW=0x40000000u` and
 `-I tools/ctil/resolute/{dos,unix,common}`, the files `prog.c`, `dos/dos.c`,
 `dos/dosrt.c`, `dos/vdpci.c`. Link with `ld.lld -m elf_i386 -static -e
-_start --image-base=0x400000` and `/usr/lib32/libm.a`,
-`/usr/lib32/libcompiler_rt.a` (FreeBSD's 32-bit libraries).
+_start --image-base=0x400000` and `/usr/lib32/libcompiler_rt.a` (FreeBSD's
+32-bit compiler runtime: 64-bit division). Do not link `/usr/lib32/libm.a`:
+it uses SSE, which an i486 does not have. dosrt.c has the math.h functions
+that the generated C uses.
 
 On DOS: put XSPE.COM and PROG.ELF in one folder, then
 

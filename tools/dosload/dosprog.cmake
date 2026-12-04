@@ -2,11 +2,11 @@
 # dosprog.cmake: a program for the loader XSPE.COM (tools/dosload/README.md), included by the scripts
 # that make one (tests/doscmp.cmake). The program is a static i386 ELF for the i486, freestanding,
 # linked at 0x400000 (the loader keeps the low 4 MiB for itself and DOS), with the dos resolute
-# (tools/ctil/resolute/dos: dos.c, dosrt.c, vdpci.c) and the 32-bit libm and compiler-rt of the
+# (tools/ctil/resolute/dos: dos.c, dosrt.c, vdpci.c, which has the math.h functions) and the 32-bit compiler-rt of the
 # building system for what the C needs beyond them.
 #
 # dos_program(OUT CC LLD RT LIBDIR CFLAGS... -- SOURCES...): RT is the resolute folder, LIBDIR where
-# libm.a and libcompiler_rt.a are (FreeBSD: /usr/lib32); CFLAGS end at "--".
+# libcompiler_rt.a is (FreeBSD: /usr/lib32); CFLAGS end at "--".
 function(dos_program out cc lld rt libdir)
     set(flags)
     set(srcs)
@@ -36,7 +36,7 @@ function(dos_program out cc lld rt libdir)
         list(APPEND objs ${o})
     endforeach()
     execute_process(COMMAND ${lld} -m elf_i386 -static -e _start --image-base=0x400000 -z max-page-size=4096
-            -z norelro --no-dynamic-linker -o ${out} ${objs} ${libdir}/libm.a ${libdir}/libcompiler_rt.a
+            -z norelro --no-dynamic-linker -o ${out} ${objs} ${libdir}/libcompiler_rt.a
         OUTPUT_VARIABLE lout ERROR_VARIABLE lerr RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "linking ${out} failed (${rc}): ${lerr}${lout}")

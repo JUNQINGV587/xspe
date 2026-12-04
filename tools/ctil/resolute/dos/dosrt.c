@@ -1,9 +1,9 @@
 /* dosrt.c - the C library functions a freestanding DOS program needs: the generated C and the
  * resolutes call memcpy, memset, memmove, memcmp and strlen (C99 7.21), and abort. The
  * compiler also emits calls to memcpy and memset for struct copies and clears. Floating-point
- * functions (math.h) come from the host's 32-bit libm.a and the 64-bit integer helpers
- * (__udivdi3 ...) from its libcompiler_rt.a, linked as archives (tools/dosload/dosprog.cmake);
- * the few math.h functions FreeBSD keeps in its libc instead (fabs, ldexp, modf) are here.
+ * functions (math.h) the generated C and ctilrt.h call are below, for the i486; the 64-bit
+ * integer helpers (__udivdi3 ...) come from the host's 32-bit libcompiler_rt.a
+ * (tools/dosload/dosprog.cmake, cmake/dosplat.cmake).
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include <math.h>
@@ -92,20 +92,103 @@ void abort(void) { dos_fatal("abort", "a resolute"); }
 int errno;
 int *__error(void) { return &errno; }
 
-/* C99 7.12.7.2: |x|, the sign bit cleared */
-double fabs(double x)
+/* ---- math.h, for the i486: the host's 32-bit libm.a is not linked (FreeBSD's uses SSE: fabsf,
+ * fmaf). Each function is C99's (7.12), done with bit operations or one x87 operation; the x87
+ * runs at 53 bits (ctilrt.h, CTIL_N(fpu_init)), round to nearest. ---- */
+
+static uint64_t dbits(double x)
 {
 	uint64_t b;
 	memcpy(&b, &x, 8);
-	b &= ~(1ull << 63);
+	return b;
+}
+static double bitsd(uint64_t b)
+{
+	double x;
 	memcpy(&x, &b, 8);
 	return x;
 }
+static uint32_t fbits(float x)
+{
+	uint32_t b;
+	memcpy(&b, &x, 4);
+	return b;
+}
+static float bitsf(uint32_t b)
+{
+	float x;
+	memcpy(&x, &b, 4);
+	return x;
+}
 
-/* C99 7.12.6.6: x * 2^n (scalbn of libm: FLT_RADIX is 2) */
+/* 7.12.7.2: |x|, the sign bit cleared */
+double fabs(double x) { return bitsd(dbits(x) & ~(1ull << 63)); }
+float fabsf(float x) { return bitsf(fbits(x) & 0x7FFFFFFFu); }
+
+/* 7.12.11.1: x's magnitude, y's sign */
+double copysign(double x, double y) { return bitsd((dbits(x) & ~(1ull << 63)) | (dbits(y) & 1ull << 63)); }
+float copysignf(float x, float y) { return bitsf((fbits(x) & 0x7FFFFFFFu) | (fbits(y) & 0x80000000u)); }
+
+/* 7.12.9.8: x rounded toward zero: the fraction bits below the binary point cleared */
+double trunc(double x)
+{
+	uint64_t b = dbits(x);
+	int e = (int)(b >> 52 & 0x7FF) - 1023;
+	if (e >= 52)
+		return x; /* (integral, or an infinity or a NaN) */
+	if (e < 0)
+		return bitsd(b & 1ull << 63);
+	return bitsd(b & ~((1ull << (52 - e)) - 1));
+}
+float truncf(float x)
+{
+	uint32_t b = fbits(x);
+	int e = (int)(b >> 23 & 0xFF) - 127;
+	if (e >= 23)
+		return x;
+	if (e < 0)
+		return bitsf(b & 0x80000000u);
+	return bitsf(b & ~((1u << (23 - e)) - 1));
+}
+
+/* 7.12.7.5: the square root, FSQRT: correctly rounded at 53 bits; a float's root at 53 bits,
+ * rounded again to 24, is still the correctly rounded one (53 >= 2 * 24 + 2) */
+double sqrt(double x)
+{
+	volatile double r;
+	__asm__("fsqrt" : "=t"(r) : "0"(x));
+	return r;
+}
+float sqrtf(float x)
+{
+	volatile float r = (float)sqrt((double)x);
+	return r;
+}
+
+/* 7.12.6.13: x * 2^n. 2^n is made as an x87 extended (64-bit significand 1 << 63, the exponent
+ * 16383 + n), so the product is exact on the x87 (its exponent range covers every double times
+ * 2^+-2200, past which the result is 0 or an infinity anyway) and the one rounding is the store */
+double scalbn(double x, int n)
+{
+	volatile double r;
+	long double p;
+	unsigned char b[sizeof(long double)] = {0};
+	unsigned e;
+	if (n > 2200)
+		n = 2200;
+	if (n < -2200)
+		n = -2200;
+	e = (unsigned)(16383 + n);
+	b[7] = 0x80;
+	b[8] = (unsigned char)e;
+	b[9] = (unsigned char)(e >> 8);
+	memcpy(&p, b, sizeof p);
+	r = (double)((long double)x * p);
+	return r;
+}
 double ldexp(double x, int n) { return scalbn(x, n); }
 
-/* C99 7.12.6.12: the integral part to *ip (truncated, with x's sign), the fraction returned */
+/* 7.12.6.12: the integral part to *ip (truncated, with x's sign), the fraction returned */
 double modf(double x, double *ip)
 {
 	double t = trunc(x);
@@ -113,8 +196,30 @@ double modf(double x, double *ip)
 	return x - t == x - t ? x - t : copysign(0.0, x); /* (inf - inf: NaN for an infinite x) */
 }
 
-/* the stack protector of the host's libm.a (FreeBSD builds it with -fstack-protector): its guard
- * word and its failure, a fatal error */
-uintptr_t __stack_chk_guard = 0x2F6D3E41u;
-__attribute__((noreturn)) void __stack_chk_fail(void);
-void __stack_chk_fail(void) { dos_fatal("a smashed stack", "the stack protector"); }
+/* the x87 rounding control (control word bits 11:10): 0 nearest, 3 toward zero */
+static void x87_rc(unsigned rc)
+{
+	unsigned short cw;
+	__asm__ __volatile__("fnstcw %0" : "=m"(cw));
+	cw = (unsigned short)((cw & ~0x0C00u) | rc << 10);
+	__asm__ __volatile__("fldcw %0" : : "m"(cw));
+}
+
+/* 7.12.13.1: x * y + z, one rounding. The product is exact in a double (24 + 24 bits); the sum,
+ * rounded to 53 bits, then to 24, is right unless the double lands half-way between two floats
+ * and was inexact: then the sum toward zero says which way the error went, and the last bit
+ * moves that way. The method of FreeBSD's msun s_fmaf.c (David Schultz), FreeBSD 15.1 (/usr/src/lib/msun/src/s_fmaf.c). */
+float fmaf(float x, float y, float z)
+{
+	volatile double xy = (double)x * (double)y;
+	volatile double r = xy + (double)z, a;
+	uint64_t b = dbits(r);
+	if ((b & 0x1FFFFFFFu) != 0x10000000u || (b >> 52 & 0x7FF) == 0x7FF || r - xy == (double)z)
+		return (float)r;
+	x87_rc(3);
+	a = xy + (double)z;
+	x87_rc(0);
+	if (r == a)
+		a = bitsd(dbits(a) + 1);
+	return (float)a;
+}

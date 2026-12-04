@@ -5,13 +5,13 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
-        AND EXISTS /usr/lib32/libm.a)
+        AND EXISTS /usr/lib32/libcompiler_rt.a)
     # a host file of 297900 bytes with a known pattern: read through the loader's file mapping (X_MAPFILE)
     set(dos_data ${CMAKE_CURRENT_BINARY_DIR}/dos/data.bin)
     string(REPEAT "xspe-dos 0123456789abcdef ABCDEFGHIJKLMNOPQRSTUV-\n" 5958 dos_text)
@@ -33,6 +33,14 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
     add_test(NAME lower_x87_dos
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${xspe_tests}/lower/x87.lisp" -DNAME=x87
             -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_x87.out -P ${xspe_tests}/doscmp.cmake)
+    # the IEEE primitives on the i486 under DOS (tests/core/fltdiff.lisp): fmaf, sqrt, sqrtf and the
+    # rest of dosrt.c's math.h, with no SSE (the host's 32-bit libm.a has it). (fltdir.lisp's cases
+    # take longer than 15 minutes on the 486 in 86Box: not here.)
+    add_test(NAME lower_fltdiff_dos
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${flt_cases};${xspe_tests}/core/fltdiff.lisp"
+            -DNAME=fltdiff -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_fltdiff.out -P ${xspe_tests}/doscmp.cmake)
+    set_tests_properties(lower_fltdiff_dos PROPERTIES FIXTURES_REQUIRED flt_cases)
     # one 86Box at a time: they share the data disk's lock and the machine is slow
-    set_tests_properties(dos_hello lower_x87_dos PROPERTIES LABELS "golden;dos" TIMEOUT 1200 RESOURCE_LOCK xspe_86box)
+    set_tests_properties(dos_hello lower_x87_dos lower_fltdiff_dos PROPERTIES
+        LABELS "golden;dos" TIMEOUT 1200 RESOURCE_LOCK xspe_86box)
 endif()

@@ -18,7 +18,7 @@ if(NOT XSPE_HOST_MEM STREQUAL "window" OR XSPE_HOST_MEM_WINDOW GREATER 107374182
     message(FATAL_ERROR "XSPE_PLATFORM=dos: guest memory is one window of at most 1 GiB "
         "(XSPE_HOST_MEM=window, XSPE_HOST_MEM_WINDOW <= 1073741824)")
 endif()
-set(XSPE_DOS_LIBDIR /usr/lib32 CACHE PATH "the 32-bit libm.a and libcompiler_rt.a a DOS binary links (FreeBSD: /usr/lib32)")
+set(XSPE_DOS_LIBDIR /usr/lib32 CACHE PATH "the 32-bit libcompiler_rt.a a DOS binary links (its 64-bit integer division) (FreeBSD: /usr/lib32)")
 
 function(dos_kit_target kit_c)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
@@ -34,6 +34,6 @@ function(dos_kit_target kit_c)
     target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
         -Wl,-e,_start -Wl,--image-base=0x400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)
-    target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_DOS_LIBDIR}/libm.a ${XSPE_DOS_LIBDIR}/libcompiler_rt.a)
+    target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_DOS_LIBDIR}/libcompiler_rt.a)
     add_dependencies(${XSPE_PREFIX} vk_limits)
 endfunction()

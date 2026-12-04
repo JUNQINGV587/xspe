@@ -1266,6 +1266,11 @@ code is never translated or copied. Cite the file and the commit.
   `alfredo` (Intel Classic/PCI, i486DX2-66), its `voodoo_2` card, and its
   SoftFloat x87 (`fpu_softfloat = 1`; the default x87 rounded a 64-bit
   FILD to 53 bits in tests/lower/x87.lisp case 4).
+- **[MSUN]** FreeBSD 15.1's libm (msun), `/usr/src/lib/msun/src/s_fmaf.c`
+  (David Schultz, BSD-2-Clause): its method for a correctly rounded fmaf
+  from double arithmetic (the half-way case decided by a sum toward zero),
+  written again in tools/ctil/resolute/dos/dosrt.c for the i486. The
+  host's 32-bit libm.a is not linked there: it uses SSE.
 - **[FREEDOS]** FreeDOS 1.4, the "LiteUSB" image `FD14-LiteUSB.zip`
   (`FD14LITE.img`: kernel 2043, FreeCOM 0.86, HimemX 3.38), the DOS of the
   DOS tests; tools/dosload/dos86.py makes its boot disk from the zip,
