@@ -16,19 +16,25 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(insn-pair-result insn-pair-guards insn-pair-tilings verify-insn-pair prove-insn-pair
+  (export '(insn-pair-result dest-target insn-pair-guards insn-pair-tilings verify-insn-pair prove-insn-pair
             lane-tilings))
 
   ;; ---- a DEFINSN guest -------------------------------------------------------------
 
   (defun insn-pair-result (insn)
-    "-> the register field INSN writes (nil for a store), its value in normal
+    "-> the register field INSN writes (nil for a store; the target (:rf F
+     f) for a register of the :fpr file, host.lisp), its value in normal
      form (WIDTH-NORMAL), its trap conditions likewise; nil when it writes
      anything else (INSN-RESULT)"
     (multiple-value-bind (key e traps) (insn-result insn)
       (when key
-        (values (and (eq (car key) :reg) (second key)) (width-normal e insn)
+        (values (case (car key) (:reg (second key)) (:rf key) (t nil)) (width-normal e insn)
                 (mapcar (lambda (tr) (width-normal `(b2i ,tr) insn)) traps)))))
+
+  (defun dest-target (dest)
+    "the target of a result's DEST: a register field (:gpr f), a target
+     itself ((:rf F f): the :fpr file), nil a store"
+    (cond ((consp dest) dest) (dest (list :gpr dest)) (t '(:store))))
 
   (defun insn-pair-guards (insn)
     "GUEST-GUARDS of what INSN writes when no trap condition holds"
@@ -63,23 +69,23 @@
                   (multiple-value-bind (cost plan guards)
                       (one-write-result insn
                                         (lambda (i) (list (list (guest-assumptions i)
-                                                                (list (cons (if dest (list :gpr dest) '(:store)) e))
+                                                                (list (cons (dest-target dest) e))
                                                                 (lambda () (insn-pair-guards i)))))
                                         (normal-cover-strategy
                                          (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))
                     (push (list (insn-name insn) cost plan dest guards traps) out))))))))))
 
-  (defun verify-insn-pair (guest host name plan dest traps samples &key (image #'identity))
+  (defun verify-insn-pair (guest host name plan dest traps samples &key (image #'identity) files clobbered)
     "how many of SAMPLES random runs of GUEST instruction NAME agree with
      PLAN on HOST (a host table) (VERIFY-PLANS): the trap conditions TRAPS
      hold exactly when the guest raises, and when it does not, the plan
      traps nowhere and gives the same value of register field DEST (IMAGE:
      a guest register's value as the host holds it) or (DEST nil) the same
-     bytes in memory"
+     bytes in memory. FILES and CLOBBERED as VERIFY-PLANS's"
     (let ((insn (find-insn guest name)))
-      (values (verify-plans insn (list (cons (if dest (list :gpr dest) '(:store)) plan)) samples
+      (values (verify-plans insn (list (cons (dest-target dest) plan)) samples
                             :guards (insn-pair-guards insn) :assume (guest-assumptions insn) :traps traps
-                            :host host :image image))))
+                            :host host :image image :files files :clobbered clobbered))))
 
   (defun prove-insn-pair (guest host tilings)
     "((name status microseconds) ...) for every covering of TILINGS
@@ -91,7 +97,7 @@
             collect (multiple-value-bind (r us)
                         (timed
                           (let ((insn (find-insn guest name)))
-                            (prove-write (if dest (list :gpr dest) '(:store))
+                            (prove-write (dest-target dest)
                                          (cdr (first (guest-writes insn (guest-assumptions insn))))
                                          plan :host host
                                          :fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))

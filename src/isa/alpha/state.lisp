@@ -142,7 +142,7 @@
 
 (defregs alpha
   (r :count 32 :width 64 :zero 31 :role :gpr)
-  (f :count 32 :width 64 :zero 31)
+  (f :count 32 :width 64 :zero 31 :role :fpr)
   (fpcr :width 64 :fields ((dnz 48) (invd 49) (dzed 50) (ovfd 51)
                            (inv 52) (dze 53) (ovf 54) (unf 55) (ine 56) (iov 57)
                            (dyn 58 2) (undz 60) (unfd 61) (ined 62) (sum 63)))

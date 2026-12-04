@@ -57,8 +57,11 @@
                     variants)))))))
 
   (defun write-kind (target)
-    "the cover's kind of a write to TARGET: :effect for memory, else :i64"
-    (if (eq (car target) :store) :effect :i64))
+    "the cover's kind of a write to TARGET: :effect for memory, :fpr for a
+     register of the guest's :fpr file (host.lisp), else :i64"
+    (cond ((eq (car target) :store) :effect)
+          ((and (eq (car target) :rf) *prove-isa* (eq (second target) (fpr-file-name *prove-isa*))) :fpr)
+          (t :i64)))
 
   (defun p2-feg-op-p (x)
     (and (consp x) (symbolp (car x))

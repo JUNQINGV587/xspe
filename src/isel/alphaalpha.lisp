@@ -11,9 +11,13 @@
 ;;;; (VERIFY-ALPHA).
 ;;;;
 ;;;; Not covered by a plan: the guest's cycle counter (a translator adds a
-;;;; block's guest cycles, src/isa/alpha/lat.lisp) and the lock flag a
-;;;; store clears (each such plan says "lock not covered": a translator
-;;;; keeps the guest's lock where an LDx_L/STx_C sequence is live). Both
+;;;; block's guest cycles, src/isa/alpha/lat.lisp), the lock flag a store
+;;;; clears (each such plan says "lock not covered": a translator keeps the
+;;;; guest's lock where an LDx_L/STx_C sequence is live) and the FPCR
+;;;; exception bits an FP operation sets ("fpcr not covered": the host's
+;;;; FPCR holds the guest's). The F registers are the guest's second
+;;;; register class, covered as the GPRs (host.lisp); a sample sets them,
+;;;; and FPCR, when the instruction reads them. Both
 ;;;; sides have 64-bit registers and are little-endian, so a guest register
 ;;;; is the host's and a store needs no image.
 
@@ -28,7 +32,7 @@
      result"
     (multiple-value-bind (key e traps clobbers) (alpha-insn-result insn)
       (when key
-        (values (if (eq (car key) :reg) (second key) nil)
+        (values (case (car key) (:reg (second key)) (:rf key) (t nil))
                 (width-normal e insn)
                 (mapcar (lambda (tr) (width-normal `(b2i ,tr) insn)) traps)
                 clobbers))))
@@ -41,7 +45,22 @@
 
   (defun verify-alpha (guest host name plan dest traps samples)
     "VERIFY-INSN-PAIR of GUEST instruction NAME's PLAN on HOST"
-    (verify-insn-pair guest (alpha-host host) name plan dest traps samples))
+    (verify-insn-pair guest (alpha-host host) name plan dest traps samples
+                      :files (alpha-sampled-files guest name) :clobbered '(fpcr)))
+
+  (defun alpha-sampled-files (guest name)
+    "the files a sample of GUEST instruction NAME sets besides the GPRs: the F
+     registers and FPCR when it reads or writes them"
+    (let* ((insn (find-insn guest name)) (body (insn-canon insn)) (fname (fpr-file-name guest)))
+      (append (and (tree-has-head-p body :rf fname) (list fname))
+              (and (or (tree-has-head-p body :rf 'isa.alpha::fpcr) (tree-has-head-p body :flag 'isa.alpha::fpcr))
+                   (list 'isa.alpha::fpcr)))))
+
+  (defun tree-has-head-p (x head name)
+    "does X hold a form (HEAD NAME ...)?"
+    (and (consp x) (not (eq (car x) 'quote))
+         (or (and (eq (car x) head) (eq (second x) name))
+             (some (lambda (y) (tree-has-head-p y head name)) x))))
 
   (defun print-alpha-alpha (guest host &optional (samples 0))
     "every plan of GUEST on HOST (model ISAs), verified on SAMPLES random inputs"
@@ -51,15 +70,16 @@
       (dolist (x ts)
         (when (second x)
           (let ((i (find-insn guest (first x))))
-            (format t "~(~A~) [~D]~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]~@[ unless~{ ~(~A~)~}~]~:[~; lock not covered~]~@[ verified ~A~]~%"
+            (format t "~(~A~) [~D]~{ ~(~A~)~}~@[ when~{ ~(~A~)~}~]~@[ unless~{ ~(~A~)~}~]~:[~; lock not covered~]~:[~; fpcr not covered~]~@[ verified ~A~]~%"
                     (first x) (second x) (plan-ssa (third x)) (fifth x)
                     (mapcar (lambda (tr) (if (and (consp tr) (eq (car tr) 'b2i)) (second tr) tr)) (sixth x))
                     (member :lock (nth-value 3 (alpha-insn-result i)))
+                    (member :fpcr (nth-value 3 (alpha-insn-result i)))
                     (and (> samples 0)
                          (format nil "~D/~D" (verify-alpha guest host (first x) (third x) (fourth x) (sixth x) samples)
                                  samples))))))
       (format t "~(~A~): ~D instructions with one register result or a store, ~D covered~%"
               guest (length ts) (count-if #'second ts))
       (format t "not covered:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'second ts)))
-      (format t "~D others: no result to cover (floating point, control flow, other state)~%"
+      (format t "~D others: no result to cover (control flow, other state, a trap held in the shadow)~%"
               (count-if-not (lambda (i) (find (insn-name i) ts :key #'first)) (isa-insn-list guest))))))

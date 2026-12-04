@@ -9,6 +9,12 @@
 ;;;; normal form below. Its trap conditions come with it (a tile that can trap
 ;;;; costs 2, the others 1, until the host has a cost model).
 ;;;;
+;;;; A second register class: an ISA's file declared :role :fpr (DEFREGS; the
+;;;; Alpha's F0-F31) is read and written as (:rf F n). Its registers are
+;;;; operands too: a field read or written as (:rf F f) is a register field
+;;;; (guest.lisp), a tile's operand or result of kind :fpr, a leaf (:rf F f)
+;;;; of the guest. An ISA without such a file sees no change.
+;;;;
 ;;;; The normal form: a register value is (wrap W x), W the width of the GPR
 ;;;; file's slot (guest-uwidth-leaf); wraps and sign extensions that cannot
 ;;;; change what is read are dropped (WIDTH-TIDY), as SIMP does, until neither
@@ -18,7 +24,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(tree-has reads-other-state-p width-normal width-tidy insn-result insn-tile insn-tiles
+  (export '(fpr-file-name fpr-place-p tree-has reads-other-state-p width-normal width-tidy insn-result insn-tile insn-tiles
             insn-leaf-p insn-tile-cost insn-operand-value insn-host x86-mem x86-store narrow-masks))
 
   ;; ---- an x86 host's accesses to guest memory ------------------------------------
@@ -46,11 +52,24 @@
     "does TREE contain X (EQUAL)?"
     (or (equal x tree) (and (consp tree) (some (lambda (y) (tree-has x y)) tree))))
 
-  (defun reads-other-state-p (x)
+  (defun fpr-file-name (isa)
+    "the name of ISA's second register class, its DEFREGS file :role :fpr, or nil"
+    (let ((f (and isa (find :fpr (core::find-regs isa) :key #'core::rf-role))))
+      (and f (core::rf-name f))))
+
+  (defun fpr-place-p (x isa)
+    "is X a register of ISA's :fpr file numbered by a field, (:rf F f)?"
+    (let ((name (fpr-file-name isa)))
+      (and name (consp x) (eq (car x) :rf) (eq (second x) name) (consp (cddr x))
+           (symbolp (third x)) (third x) (null (cdddr x)))))
+
+  (defun reads-other-state-p (x &optional isa)
     "does X read a register other than a GPR ((:rf F ...), (:flag F ...)),
-     which tiles do not carry as operands?"
+     which tiles do not carry as operands? With ISA, a register of its :fpr
+     file numbered by a field is an operand, not other state"
     (and (consp x) (not (eq (car x) 'quote))
-         (or (member (car x) '(:rf :flag)) (some #'reads-other-state-p x))))
+         (not (fpr-place-p x isa))
+         (or (member (car x) '(:rf :flag)) (some (lambda (y) (reads-other-state-p y isa)) x))))
 
   (defun strip-low (x n)
     "X with the wraps and sign extensions of width >= N removed where only
@@ -96,6 +115,19 @@
   (defun gpr-slot-width (insn)
     (funcall (guest-uwidth-leaf insn) '(:reg 0)))
 
+  (defun result-key (w isa)
+    "the key of the write W as a result reads it: (:rf F f) for a write of
+     ISA's :fpr file ((:place (:rf F f))), else W's own key"
+    (let ((k (car w)))
+      (if (and (consp k) (eq (car k) :place) (fpr-place-p (second k) isa)) (second k) k)))
+
+  (defun result-key-p (key e)
+    "is KEY, with value E, a result a tile can be: a GPR, a register of the
+     :fpr file (RESULT-KEY), or a store"
+    (or (and (eq (car key) :reg) (symbolp (second key)))
+        (eq (car key) :rf)
+        (and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))))
+
   (defun width-normal (e insn)
     "E, a register value or a store (mem-write n a v) of INSN, in normal form:
      a GPR is its slot's width, a field of INSN as wide as it is"
@@ -108,15 +140,15 @@
             (norm `(wrap ,(gpr-slot-width insn) ,e))))))
 
   (defun insn-result (insn)
-    "-> the key of INSN's one write ((:reg f) or (:effect mem-write)), its
-     value, and the trap conditions (GUEST-WRITES with the traps apart); nil
-     when it writes anything else, or reads a register other than a GPR"
+    "-> the key of INSN's one write ((:reg f), (:rf F f) of the :fpr file, or
+     (:effect mem-write)), its value, and the trap conditions (GUEST-WRITES
+     with the traps apart); nil when it writes anything else, or reads a
+     register other than a GPR or the :fpr file's"
     (multiple-value-bind (w traps) (guest-writes insn (guest-assumptions insn) :traps t)
-      (let ((key (car (first w))) (e (cdr (first w))))
+      (let* ((isa (insn-isa insn)) (key (and w (result-key (first w) isa))) (e (cdr (first w))))
         (when (and (= (length w) 1) (not (eq e :unknown)) (consp key) (not (member :unknown traps))
-                   (not (reads-other-state-p e)) (notany #'reads-other-state-p traps)
-                   (or (and (eq (car key) :reg) (symbolp (second key)))
-                       (and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))))
+                   (not (reads-other-state-p e isa)) (notany (lambda (tr) (reads-other-state-p tr isa)) traps)
+                   (result-key-p key e))
           (values key e traps)))))
 
   (defun insn-tile (insn &optional (result #'insn-result))
@@ -125,20 +157,30 @@
     (multiple-value-bind (key e traps) (funcall result insn)
       (when key
         (let* ((store (eq (car key) :effect))
+               (fname (fpr-file-name (insn-isa insn)))
                (body (width-normal e insn))
                (tr (mapcar (lambda (x) (width-normal `(b2i ,x) insn)) traps))
                (regs (loop for f in (insn-fields insn)
                            when (or (tree-has (list :reg (first f)) body) (tree-has (list :reg (first f)) tr))
                              collect (first f)))
+               ;; the :fpr file's registers it reads (header)
+               (fregs (and fname
+                           (loop for f in (insn-fields insn)
+                                 when (and (not (member (first f) regs))
+                                           (or (tree-has (list :rf fname (first f)) body)
+                                               (tree-has (list :rf fname (first f)) tr)))
+                                   collect (first f))))
                (imms (loop for f in (insn-fields insn)
-                           when (and (not (member (first f) regs))
+                           when (and (not (member (first f) regs)) (not (member (first f) fregs))
                                      (or (tree-has (first f) body) (tree-has (first f) tr)))
                              collect f))
-               (vars (mapcar (lambda (r) (cons (list :reg r) r)) regs)))
+               (vars (append (mapcar (lambda (r) (cons (list :reg r) r)) regs)
+                             (mapcar (lambda (r) (cons (list :rf fname r) r)) fregs))))
           (list :op (insn-name insn)
-                :rkind (if store :effect :i64)
-                :params (append regs (mapcar #'first imms))
+                :rkind (cond (store :effect) ((eq (car key) :rf) :fpr) (t :i64))
+                :params (append regs fregs (mapcar #'first imms))
                 :okinds (append (mapcar (lambda (r) (declare (ignore r)) :i64) regs)
+                                (mapcar (lambda (r) (declare (ignore r)) :fpr) fregs)
                                 (mapcar (lambda (f) (list :field (third f))) imms))
                 :body (sublis vars body :test #'equal)
                 :traps (sublis vars tr :test #'equal))))))
@@ -157,6 +199,8 @@
      guest field of at most w bits (FIELDS: ((name . width) ...)) or a
      constant in [0, 2^w)"
     (cond ((eq kind :i64) (and (consp expr) (eq (car expr) :reg)))
+          ;; the :fpr file's register numbered by a field (header)
+          ((eq kind :fpr) (and (consp expr) (eq (car expr) :rf) (consp (cddr expr)) (symbolp (third expr))))
           ((and (consp kind) (eq (car kind) :field))
            (or (and (integerp expr) (<= 0 expr) (< expr (ash 1 (second kind))))
                (and (symbolp expr) (let ((w (cdr (assoc expr fields)))) (and w (<= w (second kind)))))))
@@ -166,7 +210,7 @@
     "operand X as a DEFINSN host's tile sees it, for an operand of KIND
      (PLAN-EXPR's OPERAND): a register its 64 bits, a field of w bits its
      low w bits"
-    (cond ((eq kind :i64) `(wrap 64 ,x))
+    (cond ((member kind '(:i64 :fpr)) `(wrap 64 ,x))
           ((and (consp kind) (eq (car kind) :field)) `(wrap ,(second kind) ,x))
           (t x)))
 

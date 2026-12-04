@@ -189,7 +189,7 @@
     "where a register an access's address reads points, in VERIFY-PLANS's samples")
 
   (defun verify-plans (insn plans samples &key guards assume traps host (image #'identity) slots files
-                                                statics slot-value bytes registers)
+                                                statics slot-value bytes registers clobbered)
     "-> how many of SAMPLES random runs (header) of guest instruction INSN
      its PLANS ((target . plan) ..., of HOST's tiles: a host table) do alike,
      and how many the plans applied to (a static choice may leave the
@@ -197,13 +197,16 @@
      GUARDS: the field tests the plans hold under; TRAPS: the plans' trap
      conditions (each 1 when the guest raises); IMAGE: a guest register's
      value as the host holds it; SLOTS ((name . width) ...) and FILES
-     (names): the other state the plans read or write; STATICS ((name .
+     (names; a file of one register too): the other state the plans read or write; STATICS ((name .
      value) ...): values the plans and the guards hold besides the fields
      (a guest's static state, AArch32's ITSTATE); SLOT-VALUE (name value)
      -> the sampled value of slot NAME made to agree with them; BYTES: the
      instruction's length, for an ISA of variable length; REGISTERS: the
      GPRs sampled (1 to REGISTERS), for an ISA whose register fields are
-     not all fields of its instructions (read through a variable)"
+     not all fields of its instructions (read through a variable);
+     CLOBBERED (names): sampled registers the plans may leave changed (a
+     host layer's clobbers: the guest's value there is not covered), not
+     compared"
     (let* ((isa (insn-isa insn))
            (gpr (gpr-file isa)) (gname (core::rf-name gpr)) (gw (state-width isa gname))
            ;; an ISA without register fields (the 6502's A, X, Y): its whole file
@@ -275,7 +278,8 @@
                              slots))
                  (fl (loop for name in files
                            append (let ((w (state-width isa name)))
-                                    (loop for r below (core::rf-count (core::regs-file isa name))
+                                    ;; a file of one register (no count): register 0
+                                    (loop for r below (or (core::rf-count (core::regs-file isa name)) 1)
                                           collect (cons (cons name r) (rnd w))))))
                  ;; every sampled register: ((name . n) . value), names as strings
                  (state (append (mapcar (lambda (r) (cons (cons (symbol-name gname) (car r)) (cdr r))) regs)
@@ -354,12 +358,16 @@
                                ;; every sampled register: a target its plan's value, the rest as it was
                                (dolist (x state)
                                  (let ((e (assoc (car x) expect :test #'equal)) (got (actual (car x))))
-                                   (unless (if e
+                                   (unless (if (and (not e)
+                                                    (member (car (car x)) clobbered
+                                                            :test (lambda (a b) (string= a (symbol-name b)))))
+                                               t
+                                               (if e
                                                (= (if (string= (car (car x)) (symbol-name gname))
                                                       (ldb (byte 64 0) (funcall image got))
                                                       got)
                                                   (cdr e))
-                                               (= got (cdr x)))
+                                               (= got (cdr x))))
                                      (setq good nil))))
                                (when good (incf ok)))))))))))))))
 

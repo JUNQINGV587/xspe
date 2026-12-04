@@ -59,11 +59,16 @@
 
   (defun guest-register-fields (insn &optional (body (insn-canon insn)))
     "the fields of INSN that BODY uses as register numbers, in field order"
-    (let ((fields (mapcar #'first (insn-fields insn))) (ld (load-delay-place insn)) (used nil))
+    (let ((fields (mapcar #'first (insn-fields insn))) (ld (load-delay-place insn)) (used nil)
+          (fname (fpr-file-name (insn-isa insn))))
       (labels ((walk (x)
                  (when (and (consp x) (not (eq (car x) 'quote)))
                    (cond ((and (eq (car x) :reg) (member (second x) fields))
                           (pushnew (second x) used))
+                         ;; a register of the :fpr file (host.lisp, a second class)
+                         ((and fname (eq (car x) :rf) (eq (second x) fname) (consp (cddr x))
+                               (member (third x) fields))
+                          (pushnew (third x) used))
                          ((and ld (eq (car x) 'setf))
                           (loop for (place v) on (cdr x) by #'cddr
                                 when (and (equal place ld) (member v fields)) do (pushnew v used))))
@@ -198,9 +203,13 @@
     "a function giving the width of a leaf of INSN's expressions: a GPR its
      file's storage, a field of INSN its own; nil for others"
     (let* ((gpr (find :gpr (core::find-regs (insn-isa insn)) :key #'core::rf-role))
-           (w (and gpr (or (core::rf-storage gpr) (core::rf-width gpr)))))
+           (w (and gpr (or (core::rf-storage gpr) (core::rf-width gpr))))
+           (fpr (find :fpr (core::find-regs (insn-isa insn)) :key #'core::rf-role))
+           (fw (and fpr (or (core::rf-storage fpr) (core::rf-width fpr)))))
       (lambda (x)
         (cond ((and (consp x) (eq (car x) :reg)) (and (integerp w) w))
+              ((and fpr (consp x) (eq (car x) :rf) (eq (second x) (core::rf-name fpr)))
+               (and (integerp fw) fw))
               ((symbolp x) (third (find x (insn-fields insn) :key #'first)))
               (t nil)))))
 

@@ -24,10 +24,16 @@
 ;;;;    EV6 the trap is held in the shadow (state.lisp): the instruction
 ;;;;    writes the summary and the shadow flag, other state, and is no
 ;;;;    tile.
-;;;;  - Floating point. The F registers are a file of their own (:rf f n),
-;;;;    not GPRs, and an IEEE or VAX operation writes FPCR and the trap
-;;;;    state besides Fc: no FP instruction is a tile yet (gap: F as a
-;;;;    second register class of the matcher).
+;;;;  - Floating point. F0-F31 are the ISA's second register class (DEFREGS
+;;;;    :role :fpr; host.lisp): an F register numbered by a field is an
+;;;;    operand or result of kind :fpr. An IEEE or VAX operation reads FPCR
+;;;;    (DNZ, DYN for /D) and sets its exception bits: the tile reads the
+;;;;    host's FPCR, which holds the guest's on an Alpha host (the
+;;;;    maintainer chose decision M: the F file a register class of the
+;;;;    generic matcher), and its write falls away as a clobber
+;;;;    (:clobbers (:fpcr)); a translator keeps a live guest FPCR in the
+;;;;    host's. On a model before the EV6 an FP trap is held in the shadow
+;;;;    (other state): no tile there.
 ;;;;
 ;;;; Prices: src/isa/alpha/cost.lisp (each model's repeat rate and
 ;;;; latency, decision J).
@@ -44,20 +50,37 @@
          (string= (symbol-name (second (second (car w)))) name)
          (null (cddr (second (car w))))))
 
+  (defun fpcr-read-p (x)
+    "is X a read of FPCR or of one of its fields?"
+    (and (consp x) (member (car x) '(:rf :flag)) (symbolp (second x))
+         (string= (symbol-name (second x)) "FPCR")))
+
+  (defun alpha-reads-other-p (x isa)
+    "does X read state a tile does not carry: other than a GPR, an F register
+     numbered by a field, and FPCR (header)?"
+    (labels ((drop (y)
+               (cond ((fpcr-read-p y) 0)
+                     ((or (atom y) (eq (car y) 'quote)) y)
+                     (t (mapcar #'drop y)))))
+      (reads-other-state-p (drop x) isa)))
+
   (defun alpha-insn-result (insn)
-    "-> the key of INSN's one write besides the cycle counter's and the
-     lock's ((:reg f) or (:effect mem-write)), its value, the trap
-     conditions, and the clobbers (:pcc, :lock); nil when it writes anything
-     else or reads other state"
+    "-> the key of INSN's one write besides the cycle counter's, the lock's
+     and FPCR's ((:reg f), (:rf f f) or (:effect mem-write)), its value, the
+     trap conditions, and the clobbers (:pcc, :lock, :fpcr); nil when it
+     writes anything else or reads other state"
     (multiple-value-bind (w traps) (guest-writes insn (guest-assumptions insn) :traps t)
-      (let* ((lock (some (lambda (x) (alpha-rf-write-p x "LOCK")) w))
-             (w (remove-if (lambda (x) (or (alpha-rf-write-p x "PCC") (alpha-rf-write-p x "LOCK"))) w))
-             (key (car (first w))) (e (cdr (first w))))
+      (let* ((isa (insn-isa insn))
+             (lock (some (lambda (x) (alpha-rf-write-p x "LOCK")) w))
+             (fpcr (some (lambda (x) (alpha-rf-write-p x "FPCR")) w))
+             (w (remove-if (lambda (x) (or (alpha-rf-write-p x "PCC") (alpha-rf-write-p x "LOCK")
+                                           (alpha-rf-write-p x "FPCR")))
+                           w))
+             (key (and w (result-key (first w) isa))) (e (cdr (first w))))
         (when (and (= (length w) 1) (not (eq e :unknown)) (consp key) (not (member :unknown traps))
-                   (not (reads-other-state-p e)) (notany #'reads-other-state-p traps)
-                   (or (and (eq (car key) :reg) (symbolp (second key)))
-                       (and (eq (car key) :effect) (eq (second key) 'mem-write) (consp e))))
-          (values key e traps (if lock '(:pcc :lock) '(:pcc)))))))
+                   (not (alpha-reads-other-p e isa)) (notany (lambda (tr) (alpha-reads-other-p tr isa)) traps)
+                   (result-key-p key e))
+          (values key e traps (append '(:pcc) (and lock '(:lock)) (and fpcr '(:fpcr))))))))
 
   (defvar *alpha-tiles* (make-hash-table :test 'eq) "a model's ISA -> its tiles")
 
