@@ -37,29 +37,36 @@
 (defconstant +rec-max-insns+ 64)
 ;; Every block in the region stays in the table, so each is translated once
 ;; per region: a game runs hundreds of thousands of block addresses, which
-;; a table indexed by address bits cannot keep apart.
-(defconstant +rec-slot-bits+ 20)
+;; a table indexed by address bits cannot keep apart. The slot count is the
+;; host's (the register map's :slot-bits): 2^20 slots take 21 MiB, which a
+;; 16 MiB i486 does not have.
+(defconstant +rec-slot-bits+ (rec-slot-bits))
 (defconstant +rec-slots+ (ash 1 +rec-slot-bits+))
 ;; at most half full, where a hit takes 1.5 probes on average; a full table
 ;; drops every block, as a full region does
 (defconstant +rec-held-max+ (ash +rec-slots+ -1))
 
-(declaim (type (simple-array u64 (1048576)) *rec-tag*)
-         (type (simple-array u32 (1048576)) *rec-entry*)
-         (type (simple-array u8 (1048576)) *rec-len*)
-         (type (simple-array u64 (1048576)) *rec-mask*)
-         (type u32 *rec-held*)
+(defmacro define-rec-table ()
+  "the block table's arrays, of +rec-slots+ elements"
+  (let ((n (ash 1 (rec-slot-bits))))
+    `(progn
+       (declaim (type (simple-array u64 (,n)) *rec-tag* *rec-mask*)
+                (type (simple-array u32 (,n)) *rec-entry*)
+                (type (simple-array u8 (,n)) *rec-len*))
+       (defparameter *rec-tag* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0)
+         "the key (the guest address, and its mode) + 1 of the block in each slot (0: none)")
+       (defparameter *rec-entry* (make-array ,n :element-type '(unsigned-byte 32) :initial-element 0)
+         "the block's entry, an offset in the code region")
+       (defparameter *rec-len* (make-array ,n :element-type '(unsigned-byte 8) :initial-element 0)
+         "the block's guest instructions")
+       (defparameter *rec-mask* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0)
+         "which of the block's guest instructions are native (bit i: the i-th)"))))
+
+(define-rec-table)
+(declaim (type u32 *rec-held*)
          (type u64 *rec-blocks* *rec-native* *rec-fallback* *rec-entered* *rec-ran* *rec-ran-native*
                *rec-resets*))
 
-(defparameter *rec-tag* (make-array 1048576 :element-type '(unsigned-byte 64) :initial-element 0)
-  "the key (the guest address, and its mode) + 1 of the block in each slot (0: none)")
-(defparameter *rec-entry* (make-array 1048576 :element-type '(unsigned-byte 32) :initial-element 0)
-  "the block's entry, an offset in the code region")
-(defparameter *rec-len* (make-array 1048576 :element-type '(unsigned-byte 8) :initial-element 0)
-  "the block's guest instructions")
-(defparameter *rec-mask* (make-array 1048576 :element-type '(unsigned-byte 64) :initial-element 0)
-  "which of the block's guest instructions are native (bit i: the i-th)")
 (defparameter *rec-held* 0 "blocks in the table")
 (defparameter *rec-resets* 0 "times the region or the table was full and every block was dropped")
 (defparameter *rec-blocks* 0 "blocks translated")

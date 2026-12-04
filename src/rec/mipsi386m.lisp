@@ -18,6 +18,10 @@
 ;;;; :gpr-bits 32). The pc, npc and nnpc are 32-bit words (an HLE build);
 ;;;; :npc-step 4: between two instructions that do not branch, npc is the
 ;;;; pc + 4 and nnpc the pc + 8 (the delay slot's bookkeeping, exec.lisp).
+;;;;
+;;;; :slot-bits 16: the block table has 65536 slots (1.3 MiB, block.lisp),
+;;;; for a 16 MiB i486 (optn64's target: the N64's 4 MiB RDRAM, its caches
+;;;; and the emulator); at most 32768 blocks before every block is dropped.
 
 (in-package :rec)
 
@@ -29,4 +33,5 @@
      (:gpr-bits 32)
      (:pc-bits 32)
      (:gprs 64)
-     (:npc-step 4)))
+     (:npc-step 4)
+     (:slot-bits 16)))

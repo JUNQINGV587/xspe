@@ -24,6 +24,8 @@
 ;;;;   :pc-bits    (not a role) the width of its pc and npc, 64 when absent
 ;;;;   :slot-shift (not a role) the block table hashes the block's key from
 ;;;;               this bit (the instructions' alignment; 2 when absent: words)
+;;;;   :slot-bits  (not a role) the block table has 2^this slots, 21 bytes
+;;;;               each (block.lisp); 20 when absent (21 MiB)
 ;;;;   :host       (not a role) :x86-64 (when absent) or :i386: the register
 ;;;;               names, the forms' widths and the calling convention (SysV
 ;;;;               AMD64: arguments in rdi, rsi; cdecl: on the stack)
@@ -127,6 +129,12 @@
   "the block table hashes a block's key from this bit on (the alignment of
    an instruction; 2 when the map gives none)"
   (regmap-value :slot-shift 2))
+
+(defmacro rec-slot-bits ()
+  "the block table has 2^this slots (a constant): a fact of the host's
+   memory (the map's :slot-bits; 20 when it gives none). Each slot takes 21
+   bytes (block.lisp)"
+  (regmap-value :slot-bits 20))
 
 (defmacro rec-pc-bits ()
   "the width of the guest's pc and npc in its state (a constant)"
