@@ -398,6 +398,6 @@
          (declare (type arm cpu) (type u64 max))
          (if (= *rec-enabled* 0)
              (progn (arm-step cpu) 1)
-             (progn (,(find-symbol "CPU-TRACE" :sys.vita) cpu) (rec-run-one cpu max)))))))
+             (rec-run-one cpu max))))))
 
 (define-cpu-steps)

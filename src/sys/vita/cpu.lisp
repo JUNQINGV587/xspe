@@ -223,22 +223,8 @@
 ;; ran. The interpreter steps one; the recompiler (src/rec/a32x86.lisp,
 ;; loaded after this) redefines it to run a block of recompiled code. A
 ;; block never holds a thunk (an address the loop below dispatches first).
-(defun cpu-trace (c)
-  (when (< *cpu-insns* 1000000)
-    (let ((h 0))
-      (declare (type u64 h))
-      (dotimes (i 15) (setq h (wrap 64 (* (logxor h (aref (arm-r c) i)) #x100000001B3))))
-      (setq h (wrap 64 (* (logxor h (arm-cpsr c)) #x100000001B3)))
-      (host-write-string "t ") (host-write-udec *cpu-insns*) (host-write-string " ")
-      (host-write-hex (arm-pc c) 8) (host-write-string " ") (host-write-hex h 16)
-      (when (and (> *cpu-insns* 7130) (< *cpu-insns* 7170))
-        (dotimes (i 15) (host-write-string " ") (host-write-hex (aref (arm-r c) i) 8))
-        (host-write-string " ") (host-write-hex (arm-cpsr c) 8))
-      (host-newline)))
-  nil)
 (defun cpu-steps (c max)
   (declare (type arm c) (type u64 max) (ignore max))
-  (cpu-trace c)
   (arm-step c)
   1)
 
