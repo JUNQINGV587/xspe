@@ -40,7 +40,8 @@ it belong to the machine (see "The boundary").
 | `pal.lisp` | CALL_PAL into the machine's PAL hook; the PALcode-reserved opcodes |
 | `exec.lisp` | the guest role: executor, decoder, step, run (`define-alpha-cpu`) |
 | `asm.lisp` | `alpha-assemble`: words from the same encodings, for tests |
-| `enc.lisp`, `cost.lisp` | the host role: `alpha-enc/NAME` encoders and `alpha-emit32`; the 21064/21164/21264 latencies and the generic prices |
+| `lat.lisp` | the 21064/21164/21264 latencies and repeat rates: the cycle counter's count and the prices |
+| `enc.lisp`, `cost.lisp` | the host role: `alpha-enc/NAME` encoders and `alpha-emit32`; the prices |
 
 ## Use
 
@@ -73,13 +74,12 @@ leaves the destination UNPREDICTABLE, written as `(undefined 64)`.
 
 - Encoders: `enc.lisp` makes `alpha-enc/NAME` from the encodings of
   `gen/opcodes.lisp`. `alpha-emit32` writes a word little-endian.
-- Latencies: `alpha-insn-cycles` gives an instruction's latency on a
-  model by its class and the chip generation (IMPLVER), from the
-  hardware reference manuals' tables *(unverified, from memory)*.
-- Prices: `alpha-insn-cost-units` prices each instruction with core's
-  generic CPU model through its semantics. Gap: loads, stores and FP
-  operations sit behind this description's macros, so they are priced
-  as `:alu` (cost.lisp).
+- Latencies: `lat.lisp` gives each instruction's latency and repeat rate
+  on a model, by its class and the chip generation (IMPLVER), from the
+  hardware reference manuals' tables *(unverified, from memory)*. The
+  cycle counter adds each instruction's repeat rate.
+- Prices: `alpha-insn-cost-units` gives 1000 per cycle of repeat rate
+  plus the latency, from the same tables (not core's generic CPU model).
 
 There are no isel tiles and no Alpha -> Alpha pair yet.
 
@@ -113,6 +113,7 @@ No PALcode or SRM image is part of the repository.
 - PAL mode and the chips' HW_ instructions (HW_MFPR, HW_MTPR, HW_LD,
   HW_ST, HW_REI). These are opcodes 19, 1B, 1D, 1E and 1F, which are
   OPCDEC here.
-- The cycle counter counts instructions, not cycles.
+- The cycle counter counts each instruction's repeat rate in order. It
+  has no dual issue, stalls, cache misses or mispredicts.
 - Literal forms of SEXTB/SEXTW, CTxx and the MVI ops: binutils' table has
   none.

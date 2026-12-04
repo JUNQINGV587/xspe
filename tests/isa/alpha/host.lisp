@@ -5,7 +5,7 @@
 ;;;; its fields all 0 and all 1; (2) the encoders give the words binutils'
 ;;;; gas assembled (enc.lisp's test, *binutils-words*, repeated here for
 ;;;; the encoders); (3) alpha-emit32 writes little-endian; (4) per model
-;;;; the latencies (cost.lisp's facts) and the generic prices of a few
+;;;; the latencies (lat.lisp's facts) and the prices (cost.lisp) of a few
 ;;;; instructions.
 
 (in-package :isa.alpha)
@@ -55,7 +55,7 @@
   (format t "~(~5A~) cycles:~{ ~(~A~) ~@[~D~]~}~%" m
           (loop for name in '(addq sll cmoveq mulq umulh ldq stq beq ret addt divt/sud sqrtt ctpop perr ftoit)
                 append (list name (alpha-insn-cycles m name))))
-  (format t "~(~5A~) generic:~{ ~(~A~) ~@[~D~]~}~%" m
+  (format t "~(~5A~) prices:~{ ~(~A~) ~@[~D~]~}~%" m
           (loop for name in '(addq sll mulq ldq stq beq addt divt sqrtt)
                 append (list name (alpha-insn-cost-units m name)))))
 (summary)

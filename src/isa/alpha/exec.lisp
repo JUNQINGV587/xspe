@@ -8,18 +8,16 @@
 ;;;;
 ;;;; A step: the fall-through (core's step-begin), the word fetched at pc
 ;;;; (a little-endian longword; pc is a multiple of 4, as every write of
-;;;; it clears the low bits), the semantics, the cycle counter's count
-;;;; (below). Then with no exception the chain moves on (step-end). A
+;;;; it clears the low bits), the semantics with the cycle counter's
+;;;; count (below). Then with no exception the chain moves on (step-end). A
 ;;;; CALL_PAL goes to the PAL hook in an HLE build (pal.lisp). Every other
 ;;;; exception is left pending in exc with pc at the instruction (the
 ;;;; run-loop contract, docs/isa.md): the machine delivers it (its
 ;;;; PALcode), and M-RUN stops.
 ;;;;
-;;;; The cycle counter's low 32 bits count one for each instruction run:
-;;;; the chips count cycles [AAH] 4.11.? *(unverified)*, which an
-;;;; interpreter does not have. A named gap (README.md); the cost model
-;;;; (cost.lisp) gives each instruction's cycles for a machine that wants
-;;;; them.
+;;;; The cycle counter's low 32 bits count each instruction's cycles
+;;;; (lat.lisp, in defalpha's body): an OPCDEC or a refused encoding counts
+;;;; none.
 ;;;;
 ;;;; An encoding of the model's table without semantics is refused
 ;;;; (+refused-undescribed+): the step stops with stop 3 and
@@ -55,7 +53,6 @@
            (when (< (alpha-stop cpu) 2)
              (step-begin)
              (,execute cpu (mem 32 (insn-pc)))
-             (set-reg pcc (dpb (wrap 32 (+ (reg pcc) 1)) (byte 32 0) (reg pcc)))
              (let ((code (alpha-exc cpu)))
                (cond
                  ((= code 0) (step-end))

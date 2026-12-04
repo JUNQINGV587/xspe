@@ -83,7 +83,8 @@
     (unless (find name *alpha-encodings* :key #'first)
       (error "DEFALPHA ~S: no such encoding in gen/opcodes.lisp" name))
     ;; :shadow-end t: the instruction ends a trap shadow (state.lisp): a
-    ;; trap held in it is taken before the instruction runs
+    ;; trap held in it is taken before the instruction runs. Then the
+    ;; cycle counter's count (lat.lisp), then the body.
     (let ((ends (second (assoc :shadow-end opts))))
       (setq opts (remove :shadow-end opts :key #'first))
       `(progn
@@ -91,7 +92,8 @@
                  for e = (alpha-encoding-entry name m)
                  when e
                    collect `(definsn ,(alpha-model-isa m) ,name ,(second e) ,@opts
-                              (block alpha-sem ,@(when ends '((shadow-end))) ,@body 0)))
+                              (block alpha-sem ,@(when ends '((shadow-end)))
+                                (count-cycles ,m ,name) ,@body 0)))
          ',name))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)

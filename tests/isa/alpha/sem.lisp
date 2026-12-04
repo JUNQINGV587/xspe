@@ -146,7 +146,10 @@
   (with-case (m ((pal1b 0))) ()
     (want m "opcode 1B outside PAL mode: OPCDEC" (alpha-exc cpu) +exc-opcdec+))
   (with-case (m ((rpcc 1 31) (rpcc 2 31)) :steps 2) ()
-    (want m "rpcc counts" (- (rr cpu 2) (rr cpu 1)) 1)))
+    (want m "rpcc counts the cycles of RPCC" (- (rr cpu 2) (rr cpu 1)) (nth-value 1 (alpha-insn-timing m 'rpcc))))
+  (with-case (m ((rpcc 1 31) (mulq 2 2 2) (rpcc 3 31)) :steps 3) ()
+    (want m "rpcc counts MULQ's cycles" (- (rr cpu 3) (rr cpu 1))
+          (+ (nth-value 1 (alpha-insn-timing m 'mulq)) (nth-value 1 (alpha-insn-timing m 'rpcc))))))
 
 (defun sem-ext (m)
   "BWX, FIX, CIX and MVI, where the model has them"

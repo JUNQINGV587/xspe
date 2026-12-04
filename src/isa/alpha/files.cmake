@@ -21,8 +21,8 @@ function(xspe_alpha_files var models)
     foreach(m ${models})
         list(APPEND l ${d}/model/${m}.lisp)
     endforeach()
-    list(APPEND l ${d}/state.lisp ${d}/defalpha.lisp ${d}/gen/opcodes.lisp ${d}/int.lisp ${d}/byte.lisp
-        ${d}/ieee.lisp ${d}/vax.lisp ${d}/pal.lisp ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp
+    list(APPEND l ${d}/state.lisp ${d}/defalpha.lisp ${d}/gen/opcodes.lisp ${d}/lat.lisp ${d}/int.lisp
+        ${d}/byte.lisp ${d}/ieee.lisp ${d}/vax.lisp ${d}/pal.lisp ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp
         ${d}/cost.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
