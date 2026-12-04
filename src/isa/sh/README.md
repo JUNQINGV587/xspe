@@ -33,6 +33,7 @@ the rest (see "The boundary").
 | `alu.lisp` | arithmetic, logic, compare, shifts, multiply, MAC, DIV0/DIV1 |
 | `move.lisp` | MOV in every addressing mode, MOVA, the cache hints |
 | `flow.lisp` | the branches (delayed and not), RTE, TRAPA, SLEEP, LDC/STC/LDS/STS |
+| `fpu.lisp` | the SH-4 FPU: FPSCR and the banks, FMOV and pairs, the IEEE operations on core's primitives, FIPR/FTRV/FSCA/FSRRA bit for bit from MAME |
 | `mmu.lisp` | level 3 and 4 accesses: P0-P4, the UTLB, the CCN registers, the store queues and PREF, the operand cache RAM, LDTLB |
 | `exc.lisp` | exception and interrupt entry per level, reset |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-sh-cpu`) |
@@ -81,6 +82,9 @@ The CPU core only. These are the machine's, outside this description:
 
 - the address error of a misaligned access (word or longword) and of an
   odd PC (`align-check`, state.lisp);
+- the cause and flag fields of the SH-4's IEEE operations (FADD ...
+  FSQRT, FLOAT, FTRC, FCNVxx, FCMP): the HLE build leaves them and
+  refuses an operation while an enable bit of FPSCR is set (fpu.lisp);
 - the manual reset that an exception with SR.BL = 1, or a TLB multiple
   hit, makes (exc.lisp): the HLE build refuses it (`+refused-blocked+`).
 
@@ -97,6 +101,14 @@ The CPU core only. These are the machine's, outside this description:
 - the caches of level 3 and 4: OCBI, OCBP, OCBWB do nothing, MOVCA.L is
   a store, the cache arrays read 0 (the operand cache RAM mode is
   described);
+- FPU exception traps: a cause that an FPSCR enable bit selects, and the
+  FPU error (a denormal operand with FPSCR.DN = 0), are refused
+  (`+refused-fpu-trap+`);
+- a bus interface: an access goes to core's flat memory (defmem) in the
+  model's byte order; a machine that needs the data lines of a byte or
+  word store on its bus (as `mips-bus-write8/16`, src/isa/mips README "A
+  machine's bus") adds that interface first. What the SH-2 and SH-4 drive
+  for a narrow store is not described yet;
 - the user break controller and the debug registers (DBR is a register
   only).
 
@@ -109,4 +121,5 @@ and the test `sh_regen`; `ninja sh-regen` rewrites `gen/opcodes.lisp`.
 
 `tests/isa/sh`: `sh_sem` (hand-worked values per model), `sh_enc` (every
 table encoding of every model, every 16-bit word, hand-checked words),
-`sh_mmu` (level 3 and 4 memory), `sh_prog` and `lower_sh` (a program evaluated and lowered to C).
+`sh_mmu` (level 3 and 4 memory), `sh_fpu` and `sh_fpuprog`/`lower_sh_fpu` (the SH-4 FPU; the
+vectors of FIPR, FTRV, FSCA, FSRRA come from `fpuref/fpuref.cpp` over MAME's sh4fpu.cpp), `sh_prog` and `lower_sh` (a program evaluated and lowered to C).
