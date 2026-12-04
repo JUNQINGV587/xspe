@@ -1,0 +1,195 @@
+;;;; state.lisp - the Alpha state: the register files, FPCR, the lock flag, the cycle counter, control flow, exceptions, memory.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; One state for every model [AAH] 3.1 *(unverified)*:
+;;;;
+;;;;   r            R0-R31, 64 bits; R31 reads as zero and a write to it is
+;;;;                dropped (core's :zero)
+;;;;   f            F0-F31, 64 bits, in the register formats of the
+;;;;                floating-point data types (ieee.lisp, vax.lisp); F31
+;;;;                reads as zero (+0.0 in every format)
+;;;;   pc npc       the instruction and the next one (no delay slot)
+;;;;   fpcr         the floating-point control register (ieee.lisp)
+;;;;   lock lock-addr  the lock flag and the locked range's address of
+;;;;                LDx_L/STx_C (int.lisp)
+;;;;   pcc          the processor cycle counter of RPCC: bits 31-0 the
+;;;;                count, bits 63-32 the offset that the operating system
+;;;;                keeps there [AAH] 4.11.? *(unverified)*
+;;;;   intr         the VAX-compatibility interrupt flag of RC and RS
+;;;;   exc faddr    a pending exception and its address, for the step
+;;;;   exc-sum exc-mask  an arithmetic trap's exception summary and register
+;;;;                write mask (below)
+;;;;   palfn        CALL_PAL's function, for the PAL hook (pal.lisp)
+;;;;   stop refused a stop and a refusal (exec.lisp)
+;;;;
+;;;; Alpha has no condition codes: a compare writes a register [AAH] 4.2.
+;;;;
+;;;; Control flow (docs/norm.md topic 4): no delay slot. A branch's target
+;;;; is the updated PC (the instruction + 4) plus 4 times the displacement
+;;;; (:rel-base :next).
+;;;;
+;;;; Exceptions (docs/norm.md, topic 3): a body raises by kind and the code
+;;;; is left in exc; a raise leaves the body at once (:exit). The kinds:
+;;;;
+;;;;   :illegal       OPCDEC: an encoding no model's table has, a reserved
+;;;;                  CALL_PAL function, a PALcode-reserved opcode outside
+;;;;                  PAL mode
+;;;;   :alignment     an unaligned access of a load or store that requires
+;;;;                  alignment (:address, :access :load or :store)
+;;;;   :float :overflow  an arithmetic trap: a floating-point exception
+;;;;                  (ieee.lisp, vax.lisp) or an integer overflow of a /V
+;;;;                  instruction; exc-sum holds the summary bits and
+;;;;                  exc-mask the registers written (below)
+;;;;   :call-pal      CALL_PAL with a defined function (pal.lisp)
+;;;;   :not-described a refusal (sh-refused names it)
+;;;;
+;;;; The arithmetic traps are imprecise [AAH] 4.7.7 and 5.? *(unverified)*:
+;;;; the trap is reported at some instruction after the one that caused
+;;;; it, before the next TRAPB or EXCB, and the instructions in between
+;;;; (the trap shadow) may have run. The PALcode gives the operating system
+;;;; the exception summary (bit 0 SWC, software completion requested; 1
+;;;; INV; 2 DZE; 3 OVF; 4 UNF; 5 INE; 6 IOV) and the register write mask
+;;;; (bit n for Rn, bit 32 + n for Fn: the registers that the trapping
+;;;; instructions wrote). What the description does: the trap is reported
+;;;; at the instruction that caused it, which is one of the points the
+;;;; architecture allows (the shadow is empty), with exc-sum and exc-mask
+;;;; set for it; pc stays at the instruction (the run-loop contract), and
+;;;; the machine gives the operating system the trap PC pc + 4. Where the
+;;;; destination is written before the trap (an integer /V: the truncated
+;;;; result [AAH] 4.2 *(unverified)*) the body writes it and then raises.
+;;;; What is UNPREDICTABLE: the destination of a floating-point
+;;;; instruction that traps (written (undefined 64), ieee.lisp), and on a
+;;;; machine with a real trap shadow, which instructions after the trigger
+;;;; ran; a program that keeps the rules of software completion (no
+;;;; register of the shadow read or written again before the TRAPB) sees
+;;;; no difference.
+;;;;
+;;;; Memory (topic 8): little-endian, 64-bit virtual addresses. The core's
+;;;; flat space takes an address modulo 2^32; the translation of a
+;;;; 43- to 48-bit virtual address space is the PALcode's and the
+;;;; operating system's, so the machine's (README.md, "The boundary").
+
+(in-package :isa.alpha)
+
+(defstruct (alpha (:conc-name alpha-))
+  (r (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (f (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
+  (pc 0 :type (unsigned-byte 64))
+  (npc 0 :type (unsigned-byte 64))
+  (fpcr 0 :type (unsigned-byte 64))
+  (lock 0 :type (unsigned-byte 8))
+  (lock-addr 0 :type (unsigned-byte 64))
+  (pcc 0 :type (unsigned-byte 64))
+  (intr 0 :type (unsigned-byte 8))
+  (exc 0 :type (unsigned-byte 16))
+  (faddr 0 :type (unsigned-byte 64))
+  (exc-sum 0 :type (unsigned-byte 64))
+  (exc-mask 0 :type (unsigned-byte 64))
+  (palfn 0 :type (unsigned-byte 32))
+  (stop 0 :type (unsigned-byte 8))
+  (refused 0 :type (unsigned-byte 8)))
+
+;;; pending exceptions (alpha-exc): the description's own numbers
+(defconstant +exc-opcdec+ 1)              ; an illegal or reserved instruction
+(defconstant +exc-unalign-load+ 2)        ; an unaligned load
+(defconstant +exc-unalign-store+ 3)       ; an unaligned store
+(defconstant +exc-arith+ 4)               ; an arithmetic trap (exc-sum, exc-mask)
+(defconstant +exc-call-pal+ 5)            ; CALL_PAL (palfn)
+(defconstant +exc-refused+ #x100)         ; not described yet: the step stops (alpha-refused says what)
+
+;;; what a refusal names (alpha-refused): each a thing the description does
+;;; not describe yet, with the reason in the file that refuses it
+(defconstant +refused-undescribed+ 1)     ; an encoding of the table without semantics (exec.lisp)
+(defconstant +refused-pal-mode+ 2)        ; CALL_PAL in an LLE build: PAL mode (pal.lisp)
+(defconstant +refused-no-pal+ 3)          ; CALL_PAL with no PAL hook of a machine (pal.lisp)
+
+;;; the exception summary of an arithmetic trap (header)
+(defconstant +sum-swc+ 1)
+(defconstant +sum-inv+ 2)
+(defconstant +sum-dze+ 4)
+(defconstant +sum-ovf+ 8)
+(defconstant +sum-unf+ 16)
+(defconstant +sum-ine+ 32)
+(defconstant +sum-iov+ 64)
+
+;;; ---- registers -------------------------------------------------------------------
+;;;
+;;; docs/norm.md, topics 1 and 2. FPCR's fields [AAH] 4.7.8 *(unverified)*:
+;;; DNZ 48 (denormal operands to zero), INVD 49, DZED 50, OVFD 51 (trap
+;;; disables), INV 52, DZE 53, OVF 54, UNF 55, INE 56, IOV 57 (the
+;;; exception bits), DYN 58-59 (the dynamic rounding mode: 0 chopped, 1
+;;; minus infinity, 2 normal, 3 plus infinity), UNDZ 60 (underflow to
+;;; zero), UNFD 61, INED 62 (trap disables), SUM 63 (the OR of the
+;;; exception bits). Bits 47-0 read as zero.
+
+(defregs alpha
+  (r :count 32 :width 64 :zero 31 :role :gpr)
+  (f :count 32 :width 64 :zero 31)
+  (fpcr :width 64 :fields ((dnz 48) (invd 49) (dzed 50) (ovfd 51)
+                           (inv 52) (dze 53) (ovf 54) (unf 55) (ine 56) (iov 57)
+                           (dyn 58 2) (undz 60) (unfd 61) (ined 62) (sum 63)))
+  (lock :width 8) (lock-addr :width 64) (pcc :width 64) (intr :width 8))
+
+;; the bits of FPCR that a model has (header): 63-48
+(defconstant +fpcr-mask+ #xFFFF000000000000)
+
+;;; ---- control flow ------------------------------------------------------------------
+
+(defcontrol alpha :pc (alpha-pc cpu) :npc (alpha-npc cpu) :addr-width 64 :insn-bytes 4 :rel-base :next)
+
+;;; ---- exceptions --------------------------------------------------------------------
+
+(defexceptions alpha :place (alpha-exc cpu)
+  :record ((:address (alpha-faddr cpu) 64))
+  :exit (return-from alpha-sem 0)
+  :kinds ((:illegal +exc-opcdec+)
+          (:alignment (:load +exc-unalign-load+) (:store +exc-unalign-store+))
+          (:float +exc-arith+) (:overflow +exc-arith+)
+          (:call-pal +exc-call-pal+)
+          (:not-described +exc-refused+)))
+
+;; refuse what is not described yet: WHAT (a +refused-...+) recorded,
+;; the step stops; never a silent wrong result (CLAUDE.md)
+(defmacro refuse (what)
+  `(progn (setf (alpha-refused cpu) ,what) (raise :not-described)))
+
+;; an arithmetic trap (header): the summary SUM (with SWC when the
+;; instruction asks for software completion) and the destination's bit
+;; MASKBIT of the register write mask, then the raise
+(defmacro arith-trap (kind sum maskbit)
+  `(progn (setf (alpha-exc-sum cpu) ,sum
+                (alpha-exc-mask cpu) (ash 1 ,maskbit))
+          (raise ,kind)))
+
+;;; ---- memory ------------------------------------------------------------------------
+;;;
+;;; docs/norm.md, topic 8. The accesses of a body:
+;;;
+;;;   (ld n va access)   an n-bit read at va (n 8 16 32 64)
+;;;   (st n va v)        an n-bit write
+;;;
+;;; An access of n > 8 bits at an address that is not a multiple of n/8
+;;; is an alignment fault [AAH] 4.? *(unverified)*, except where the body
+;;; aligns the address itself (LDQ_U, STQ_U).
+
+(defmem alpha :order :le :addr-width 64)
+
+(defmacro aligned-check (n va access)
+  (if (= n 8)
+      nil
+      `(when (/= (logand ,va ,(1- (/ n 8))) 0)
+         (raise :alignment :address ,va :access ,access))))
+
+(defmacro ld (n va)
+  (let ((g (gensym "VA")))
+    `(let ((,g (wrap 64 ,va)))
+       (aligned-check ,n ,g :load)
+       (mem ,n ,g))))
+
+(defmacro st (n va v)
+  (let ((g (gensym "VA")))
+    `(let ((,g (wrap 64 ,va)))
+       (aligned-check ,n ,g :store)
+       (set-mem ,n ,g (wrap ,n ,v)))))
