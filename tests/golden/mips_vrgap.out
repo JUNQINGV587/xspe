@@ -9,5 +9,28 @@ syscall in a not-taken slot: BD                  1
 bnel not taken: slot skipped                     0
 bnel not taken: EPC the syscall                  FFFFFFFFA0003108
 bnel not taken: no BD                            0
+vr4300: DIV with bits 63 and 31 of the divisor different: the console's quotient is not known, LO and HI are aether64's
+div 7 / 0_80000000h: counted twice               2
+div 7 / 0_80000000h: lo (aether64's)             0
+div 7 / 0_80000000h: hi (aether64's)             7
+div: no exception                                0
+div by a sign-extended word: not counted         2
+vr4300: a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused (the pc is 32 bits)
+jr 1_00000000h: refused                          12
+jr 1_00000000h: why                              0
+jr 1_00000000h: pc at the jr                     A0005000
+jr 1_00000000h: no vector taken                  0
+eret to 1_23456780h: refused                     12
+eret to 1_23456780h: EXL kept                    2
+beq to 0_80000034h: refused                      12
+fall-through from 7FFFFFFCh: refused             12
+pc64: counted four times, named one time         4
+WatchLo 0: not counted                           0
+vr4300: WatchLo enables a watch: the watch exception is not described, none is raised
+WatchLo with W: counted                          1
+KSU 2 (user): not counted                        0
+vr4300: Status.KSU is 3 (undefined): the mode is user mode, as aether64's
+KSU 3: counted                                   1
+KSU 3: user mode                                 2
 vr4300 gaps: 0 wrong
 [exit 0]

@@ -34,8 +34,12 @@
 ;;;;     written to COP0 (an HLE build reads 0);
 ;;;;   - reverse endian's state (mips-re) kept up to date;
 ;;;;   - the XTLB refill vector (80h) of 64-bit addressing.
-;;;; Not described: the watch exception (WatchLo/WatchHi are stored), the
-;;;; NMI and soft reset, the cycles of an exception and of COP0 writes.
+;;;; Not described: the watch exception (WatchLo/WatchHi are stored; a
+;;;; WatchLo with R or W set is a counted gap, vrdefs.lisp), the NMI and
+;;;; soft reset, the cycles of an exception and of COP0 writes. Status.KSU
+;;;; 3 (undefined) is user mode, a counted gap. ERET to an EPC that is not
+;;;; a sign-extended 32-bit address is refused (the pc is 32 bits).
+;;;; VR4300-TAKE-EXCEPTION leaves +exc-unsupported+ (a refusal) pending.
 
 (in-package :isa.mips)
 
@@ -58,8 +62,11 @@
 ;;; ---- reading and writing the registers ([AETHER64] cop0.c) -----------------------
 
 (defun vr4300-mode-changed (cpu)
-  "after Status changed: reverse endian's state"
+  "after Status changed: KSU 3 counted; reverse endian's state"
   (declare (type mips cpu))
+  (when (and (= (logand (vr-status) +vr-ksu+) +vr-ksu+)
+             (= (logand (vr-status) (logior +vr-exl+ +vr-erl+)) 0))
+    (vr4300-gap cpu +vr-gap-ksu3+))
   (build-case
     (:hle nil)
     ;; LLE: reverse endian (SR.RE) applies in user mode (no game runs in user mode)
@@ -108,7 +115,8 @@
       ((14 30) (setf (aref w n) value))                    ; EPC, ErrorEPC
       (16 (setf (aref c 16) (logior (logand (aref c 16) (wrap 32 (lognot #x0F00800F))) (logand v #x0F00800F))))
       (17 (setf (aref w 17) (logior (logand (aref w 17) #xFFFFFFFF00000000) v)))
-      (18 (setf (aref c 18) (logand v #xFFFFFFFB)))
+      (18 (setf (aref c 18) (logand v #xFFFFFFFB))       ; WatchLo: R (bit 1), W (bit 0)
+          (unless (= (logand v 3) 0) (vr4300-gap cpu +vr-gap-watch+)))
       (19 (setf (aref c 19) (logand v #xF)))
       (20 (setf (aref w 20) (logior (logand value (wrap 64 (lognot #x1FFFFFFFF))) (logand (aref w 20) #x1FFFFFFF0))))
       (26 (setf (aref c 26) (logand v #xFF)))
@@ -211,12 +219,16 @@
   (with-cop 0
     (let* ((c (mips-cop0 cpu)) (s (aref c 12))
            (erl (/= (logand s +vr-erl+) 0))
-           (target (wrap 32 (aref (mips-cop0w cpu) (if erl 30 14)))))
-      (setf (aref c 12) (logand s (wrap 32 (lognot (if erl +vr-erl+ +vr-exl+))))
-            (mips-npc cpu) target
-            (mips-nnpc cpu) (wrap 32 (+ target 4))
-            (mips-llbit cpu) 0)
-      (vr4300-mode-changed cpu))))
+           (v (aref (mips-cop0w cpu) (if erl 30 14))))
+      (if (vr-addr32-p v)
+          (let ((target (wrap 32 v)))
+            (setf (aref c 12) (logand s (wrap 32 (lognot (if erl +vr-erl+ +vr-exl+))))
+                  (mips-npc cpu) target
+                  (mips-nnpc cpu) (wrap 32 (+ target 4))
+                  (mips-llbit cpu) 0)
+            (vr4300-mode-changed cpu))
+          ;; a 64-bit EPC: the pc is 32 bits
+          (vr4300-refuse cpu +vr-gap-pc64+)))))
 
 ;;; ---- exceptions ([AETHER64] r4300.c cpu_exception) ---------------------------------
 
@@ -237,7 +249,7 @@
    for the rest and for any exception with EXL set. Clears mips-exc;
    nothing when none is pending."
   (declare (type mips cpu))
-  (unless (= (mips-exc cpu) 0)
+  (unless (or (= (mips-exc cpu) 0) (= (mips-exc cpu) +exc-unsupported+))
     (let* ((exc (mips-exc cpu)) (c (mips-cop0 cpu)) (w (mips-cop0w cpu))
            (s (aref c 12)) (cause (aref c 13))
            (exl (/= (logand s +vr-exl+) 0))

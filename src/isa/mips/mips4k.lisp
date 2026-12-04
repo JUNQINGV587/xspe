@@ -14,9 +14,10 @@
 ;;;; bit 31 by rt sign-extended from bit 34 ([AETHER64] interp.c, measured
 ;;;; on a console; "when bits 63 and 31 of the divisor differ the console's
 ;;;; quotient is something else again, which nobody has explained yet": not
-;;;; described). Division by zero raises nothing: LO is 1 for a negative
-;;;; dividend, else all ones, and HI the dividend. Their cycles (5, 8, 37,
-;;;; 69) are not described.
+;;;; described, a counted gap: DIV then gives [AETHER64]'s values and the
+;;;; kit says so one time, vrdefs.lisp). Division by zero raises nothing:
+;;;; LO is 1 for a negative dividend, else all ones, and HI the dividend.
+;;;; Their cycles (5, 8, 37, 69) are not described.
 ;;;;
 ;;;; The VR4300 has no coprocessor 2, but with Status.CU2 set its move
 ;;;; instructions read and write one 64-bit latch (mips-cop2l), whatever
@@ -43,6 +44,8 @@
 ;; each sign-extended from 32 bits (-2^31 / -1 gives LO -2^31, HI 0)
 (defmips div (:only :vr4300) (:asm "div" rs rt) (:doc "Divide Word")
   (let ((n (sext 32 (reg gpr rs))) (d (sext 35 (reg gpr rt))))
+    (unless (= (bit-at (reg gpr rt) 63) (bit-at (reg gpr rt) 31))
+      (vr4300-gap cpu +vr-gap-div-sign+))
     (if (= d 0)
         (progn (set-reg lo (if (< n 0) 1 #xFFFFFFFFFFFFFFFF))
                (set-reg hi (reg32 n)))

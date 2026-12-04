@@ -16,10 +16,11 @@
     #:mips-cop0w #:mips-tlbw #:mips-fpd #:mips-llbit #:mips-c0latch #:mips-cop2l
     #:mips-cycles #:mips-retired #:mips-rndbase #:mips-rndprev #:mips-rndpwired
     #:mips-re #:mips-cached #:mips-lastva #:mips-ictag #:mips-icdata #:mips-dctag
-    #:mips-dcdata #:mips-ce
+    #:mips-dcdata #:mips-ce #:mips-why #:mips-gaps
     #:+exc-none+ #:+exc-illegal+ #:+exc-syscall+ #:+exc-break+ #:+exc-overflow+
     #:+exc-adel+ #:+exc-ades+ #:+exc-trap+ #:+exc-cpu+ #:+exc-ibe+ #:+exc-dbe+
     #:+exc-mod+ #:+exc-tlbl+ #:+exc-tlbs+ #:+exc-tlbl-miss+ #:+exc-tlbs-miss+ #:+exc-fpe+
+    #:+exc-unsupported+
     ;; a machine's bus (bus.lisp, XSPE_MIPS_BUS): defined again by the machine
     #:mips-bus-read8 #:mips-bus-read16 #:mips-bus-read32 #:mips-bus-read64 #:mips-bus-read128
     #:mips-bus-write8 #:mips-bus-write16 #:mips-bus-write32 #:mips-bus-write64 #:mips-bus-write128
@@ -47,6 +48,8 @@
     #:vr4300-take-interrupt #:vr4300-set-ip #:vr4300-count #:vr4300-random
     #:vr4300-cop0-read #:vr4300-cop0-write #:vr4300-tlb-write #:vr4300-lookup
     #:vr4300-translate #:vr4300-vtop #:vr4300-fetch-word #:vr4300-cache-op
+    #:vr4300-gap #:vr4300-refuse #:+vr-gap-pc64+ #:+vr-gap-hle-mode+ #:+vr-gap-div-sign+
+    #:+vr-gap-watch+ #:+vr-gap-ksu3+
     #:vr4300-fpr-read32 #:vr4300-fpr-write32 #:vr4300-fpr-read64 #:vr4300-fpr-write64
     ;; the host role (enc.lisp)
     #:mips-emit32 #:mips-encoder-name))

@@ -76,6 +76,9 @@
 ;;;;  - cached lastva: the cache attribute and the virtual address of the
 ;;;;           last translated data access; ictag icdata dctag dcdata: the
 ;;;;           primary caches' tags and lines (cache4k.lisp, LLE).
+;;;;  - why:   with +exc-unsupported+ pending, the gap that the kit refused;
+;;;;           gaps: how many times each gap occurred (vrdefs.lisp
+;;;;           VR4300-GAP).
 ;;;;
 ;;;; Slots may be added, never renamed (the recompiler addresses them by
 ;;;; offset, other areas read them by name).
@@ -169,7 +172,10 @@
    :type (simple-array (unsigned-byte 32) (512)))
   (dcdata (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2048)))
-  (ce 0 :type (unsigned-byte 8)))
+  (ce 0 :type (unsigned-byte 8))
+  (why 0 :type (unsigned-byte 8))
+  (gaps (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8))))
 
 ;;; pending exceptions (mips-exc): the ExcCode of Cause [MIPSIV] 5.2, plus 1
 ;;; for "illegal" (reserved instruction: no instruction of the model has
@@ -194,6 +200,10 @@
 (defconstant +exc-tlbl-miss+ 15)        ; TLBL, 2: a load or fetch, no entry (refill)
 (defconstant +exc-tlbs-miss+ 16)        ; TLBS, 3: a store, no entry (refill)
 (defconstant +exc-fpe+ 17)              ; FPE, 15: a floating-point exception
+;; not the CPU's: the kit refuses a thing that it does not describe (the
+;; VR4300's gaps, vrdefs.lisp: mips-why gives the reason); no exception
+;; vector takes it, it stays in mips-exc and the machine stops
+(defconstant +exc-unsupported+ 18)
 
 ;;; ---- registers -------------------------------------------------------------------
 ;;;
@@ -341,8 +351,20 @@
 (defmacro mips-rel-base (&environment env)
   (if (static-value '(model-has :rel-npc) env) :npc :next))
 
-;; a PC-relative branch's target: the delay slot's address plus offset * 4
-(defmacro branch-target (offset) `(pc-rel (ash (sext 16 ,offset) 2)))
+;; a PC-relative branch's target: the delay slot's address plus offset * 4.
+;; With :pc64 (the VR4300) the address is 64 bits, its sign-extended pc plus
+;; the offset, held in the 32-bit pc slots: JUMP-TARGET refuses one that is
+;; not a sign-extended 32-bit address (vrdefs.lisp VR4300-PC-TARGET)
+(defmacro branch-target (offset &environment env)
+  (if (static-value '(model-has :pc64) env)
+      `(jump-target (wrap 64 (+ (sext 32 (pc-rel 0)) (sext 18 (ash ,offset 2)))))
+      `(pc-rel (ash (sext 16 ,offset) 2))))
+
+;; a jump's target V (a register's value, a branch's address): itself, or
+;; with :pc64 its 32-bit pc slot value, refused when V is not a sign-extended
+;; 32-bit address
+(defmacro jump-target (v &environment env)
+  (if (static-value '(model-has :pc64) env) `(vr4300-pc-target cpu ,v) v))
 
 ;;; ---- exceptions ----------------------------------------------------------------
 ;;;
@@ -360,4 +382,4 @@
           (:bus-error (:fetch +exc-ibe+) (:load +exc-dbe+) (:store +exc-dbe+))
           (:tlb-refill (:fetch +exc-tlbl-miss+) (:load +exc-tlbl-miss+) (:store +exc-tlbs-miss+))
           (:tlb-invalid (:fetch +exc-tlbl+) (:load +exc-tlbl+) (:store +exc-tlbs+))
-          (:tlb-modified +exc-mod+) (:float +exc-fpe+)))
+          (:tlb-modified +exc-mod+) (:float +exc-fpe+) (:unsupported +exc-unsupported+)))

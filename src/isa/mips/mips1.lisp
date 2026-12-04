@@ -405,12 +405,12 @@
 ;; JR: "temp <- GPR[rs]; PC <- temp" (an address with its low two bits set
 ;; raises an address error at the fetch, exec.lisp)
 (defmips jr (:asm "jr" rs) (:doc "Jump Register")
-  (branch-to (reg gpr rs)))
+  (branch-to (jump-target (reg gpr rs))))
 
 ;; JALR: "temp <- GPR[rs]; GPR[rd] <- PC + 8; PC <- temp": rs is read
 ;; before rd is written
 (defmips jalr (:asm "jalr" rd rs) (:doc "Jump and Link Register")
-  (let ((target (reg gpr rs)))
+  (let ((target (jump-target (reg gpr rs))))
     (set-reg gpr rd (reg32 (link-address)))
     (branch-to target)))
 

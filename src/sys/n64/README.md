@@ -92,7 +92,9 @@ address; the registers are the machine's (Lisp variables).
   1 or 0, an integer: Cause bit 8+LINE), `(vr4300-interrupt-p cpu)` (t or
   nil), `(vr4300-take-interrupt cpu)`, `(vr4300-count cpu cycles)`
   (PClocks), `(vr4300-take-exception cpu)` after a step that left
-  `mips-exc` set (nothing when none), and `(vr4300-vtop cpu va)`: the
+  `mips-exc` set (nothing when none; `+exc-unsupported+`, a thing the
+  description refuses, stays: the machine stops, `mips-why` names the
+  gap, src/isa/mips/README.md), and `(vr4300-vtop cpu va)`: the
   physical address of a virtual one without side effects, #x100000000
   when it has none (for HLE). `mips-pc` holds the 32-bit virtual address
   (#xA4000040 for `mips-reset`).

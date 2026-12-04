@@ -1,16 +1,19 @@
-;;;; vrgap.lisp - VR4300 branches in delay slots, Cause.BD of a branch not taken.
+;;;; vrgap.lisp - VR4300 branches in delay slots, Cause.BD of a branch not taken, and the gaps the kit refuses or counts.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each section is its own program in kseg1 (code at physical 1000h,
 ;;;; 2000h, ...), run through VR4300-STEP and VR4300-TAKE-EXCEPTION as a
-;;;; machine runs it.
+;;;; machine runs it, or one instruction through VR4300-EXECUTE.
 ;;;;   - a branch in another branch's delay slot: its target and its link
 ;;;;     are formed from the next instruction's address, the first branch's
 ;;;;     target ([AETHER64] src/cpu/interp.c branch_target, worked by hand);
 ;;;;   - a branch not taken still makes a delay slot (Cause.BD, EPC the
 ;;;;     branch); a likely branch not taken makes none ([AETHER64]
-;;;;     src/cpu/cpu_internal.h cpu_branch, cpu_branch_likely).
-;;;; LLE build.
+;;;;     src/cpu/cpu_internal.h cpu_branch, cpu_branch_likely);
+;;;;   - the gaps (src/isa/mips/vrdefs.lisp): each is counted in mips-gaps
+;;;;     and named one time in the output; a refused one stays pending as
+;;;;     +exc-unsupported+ with mips-why.
+;;;; LLE build. tests/isa/mips/vrgaph.lisp has the HLE build's own gap.
 
 (in-package :isa.mips)
 
@@ -89,5 +92,61 @@
   (vr-want "bnel not taken: slot skipped" (r 8) 0)
   (vr-want "bnel not taken: EPC the syscall" (c0w 14) #xFFFFFFFFA0003108)
   (vr-want "bnel not taken: no BD" (ldb (byte 1 31) (c0 13)) 0))
+
+;;; ---- counted: DIV with bits 63 and 31 of the divisor different -----------
+(let ((cpu (fresh)))
+  (setf (r 1) 7 (r 2) #x80000000)
+  (dotimes (i 2)
+    (mips-reset cpu #xA0004000)
+    (vr4300-execute cpu (vr-enc 'div :rs 1 :rt 2)))
+  (vr-want "div 7 / 0_80000000h: counted twice" (aref (mips-gaps cpu) +vr-gap-div-sign+) 2)
+  (vr-want "div 7 / 0_80000000h: lo (aether64's)" (mips-lo cpu) 0)
+  (vr-want "div 7 / 0_80000000h: hi (aether64's)" (mips-hi cpu) 7)
+  (vr-want "div: no exception" (mips-exc cpu) 0)
+  (setf (r 2) #xFFFFFFFF80000000)
+  (vr4300-execute cpu (vr-enc 'div :rs 1 :rt 2))
+  (vr-want "div by a sign-extended word: not counted" (aref (mips-gaps cpu) +vr-gap-div-sign+) 2))
+
+;;; ---- refused: a pc that is not a sign-extended 32-bit address -------------
+(let ((cpu (fresh)))
+  ;; JR to 1_0000_0000h
+  (vr-program #x5000 (list (vr-enc 'jr :rs 1) 0))
+  (setf (r 1) #x100000000)
+  (mips-reset cpu #xA0005000)
+  (vr-steps cpu 1)
+  (vr-want "jr 1_00000000h: refused" (mips-exc cpu) +exc-unsupported+)
+  (vr-want "jr 1_00000000h: why" (mips-why cpu) +vr-gap-pc64+)
+  (vr-want "jr 1_00000000h: pc at the jr" (mips-pc cpu) #xA0005000)
+  (vr-want "jr 1_00000000h: no vector taken" (logand (c0 12) 2) 0)
+  ;; ERET to an EPC of 64 bits
+  (setf (mips-exc cpu) 0 (c0 12) (logior (c0 12) 2) (c0w 14) #x123456780)
+  (vr-program #x5100 (list (vr-enc 'eret)))
+  (mips-reset cpu #xA0005100)
+  (vr-steps cpu 1)
+  (vr-want "eret to 1_23456780h: refused" (mips-exc cpu) +exc-unsupported+)
+  (vr-want "eret to 1_23456780h: EXL kept" (logand (c0 12) 2) 2)
+  ;; a branch from 7FFF_FFF0h to 0000_0000_8000_0034h
+  (setf (mips-exc cpu) 0 (c0 12) #x34000000)
+  (mips-reset cpu #x7FFFFFF0)
+  (vr4300-execute cpu (vr-enc 'beq :rs 0 :rt 0 :offset #x10))
+  (vr-want "beq to 0_80000034h: refused" (mips-exc cpu) +exc-unsupported+)
+  ;; the instruction at 7FFF_FFFCh falls through to 0000_0000_8000_0000h
+  (setf (mips-exc cpu) 0)
+  (mips-reset cpu #x7FFFFFFC)
+  (vr4300-step cpu)
+  (vr-want "fall-through from 7FFFFFFCh: refused" (mips-exc cpu) +exc-unsupported+)
+  (vr-want "pc64: counted four times, named one time" (aref (mips-gaps cpu) +vr-gap-pc64+) 4))
+
+;;; ---- counted: WatchLo and Status.KSU 3 -----------------------------------
+(let ((cpu (fresh)))
+  (vr4300-cop0-write cpu 18 0)
+  (vr-want "WatchLo 0: not counted" (aref (mips-gaps cpu) +vr-gap-watch+) 0)
+  (vr4300-cop0-write cpu 18 #x1001)
+  (vr-want "WatchLo with W: counted" (aref (mips-gaps cpu) +vr-gap-watch+) 1)
+  (vr4300-cop0-write cpu 12 #x10)
+  (vr-want "KSU 2 (user): not counted" (aref (mips-gaps cpu) +vr-gap-ksu3+) 0)
+  (vr4300-cop0-write cpu 12 #x18)
+  (vr-want "KSU 3: counted" (aref (mips-gaps cpu) +vr-gap-ksu3+) 1)
+  (vr-want "KSU 3: user mode" (vr4300-mode (c0 12)) 2))
 
 (format t "vr4300 gaps: ~D wrong~%" *vr-fails*)

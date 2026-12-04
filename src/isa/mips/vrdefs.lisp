@@ -66,6 +66,57 @@
              ,body1
              (raise :cop-unusable :unit ,n)))))
 
+;;; ---- gaps: what the description refuses or counts ----------------------------------------
+;;;
+;;; A thing that the sources do not describe gets a name, a gap. A refused
+;;; gap raises :unsupported (+exc-unsupported+, mips-why the gap): no
+;;; exception vector takes it, and the machine stops. A counted gap lets the
+;;; instruction complete as [AETHER64] does. Each one is counted in
+;;; mips-gaps, and the first time it occurs the kit says its name.
+
+(defconstant +vr-gap-pc64+ 0)           ; refused: a pc that is not a sign-extended 32-bit address
+(defconstant +vr-gap-hle-mode+ 1)       ; refused: an HLE build's access outside 32-bit kernel mode
+(defconstant +vr-gap-div-sign+ 2)       ; counted: DIV, bits 63 and 31 of the divisor differ
+(defconstant +vr-gap-watch+ 3)          ; counted: WatchLo enables a watch, no exception is raised
+(defconstant +vr-gap-ksu3+ 4)           ; counted: Status.KSU 3 (undefined) runs as user mode
+
+(defun vr4300-gap-name (n)
+  "say the name of gap N"
+  (declare (type (unsigned-byte 8) n))
+  (case n
+    (0 (host-write-string "a jump, a branch, an ERET or a fall-through to an address that is not a sign-extended 32-bit one is refused (the pc is 32 bits)"))
+    (1 (host-write-string "an HLE build describes only 32-bit kernel mode and xkphys: an access in another mode or at another 64-bit address is refused"))
+    (2 (host-write-string "DIV with bits 63 and 31 of the divisor different: the console's quotient is not known, LO and HI are aether64's"))
+    (3 (host-write-string "WatchLo enables a watch: the watch exception is not described, none is raised"))
+    (t (host-write-string "Status.KSU is 3 (undefined): the mode is user mode, as aether64's"))))
+
+(defun vr4300-gap (cpu n)
+  "count gap N; the first time, say its name"
+  (declare (type mips cpu) (type (unsigned-byte 8) n))
+  (let ((k (aref (mips-gaps cpu) n)))
+    (when (= k 0)
+      (host-write-string "vr4300: ") (vr4300-gap-name n) (host-newline))
+    (setf (aref (mips-gaps cpu) n) (min (+ k 1) #xFFFFFFFF))
+    nil))
+
+(defun vr4300-refuse (cpu n)
+  "refuse gap N: count it, and leave +exc-unsupported+ pending with mips-why N"
+  (declare (type mips cpu) (type (unsigned-byte 8) n))
+  (vr4300-gap cpu n)
+  (setf (mips-why cpu) n)
+  (with-isa (vr4300) (raise :unsupported))
+  nil)
+
+;; is the 64-bit address V a sign-extended 32-bit one
+(defmacro vr-addr32-p (v) `(= ,v (wrap 64 (sext 32 ,v))))
+
+(defun vr4300-pc-target (cpu v)
+  "the pc slot's value (32 bits) for the 64-bit target address V; when V
+   is not a sign-extended 32-bit address, refused (+vr-gap-pc64+)"
+  (declare (type mips cpu) (type (unsigned-byte 64) v))
+  (unless (vr-addr32-p v) (vr4300-refuse cpu +vr-gap-pc64+))
+  (wrap 32 v))
+
 ;;; ---- physical memory ------------------------------------------------------------------
 ;;;
 ;;; What the VR4300 reads and writes at a physical address outside an

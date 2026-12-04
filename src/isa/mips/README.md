@@ -186,12 +186,14 @@ model: a build of it (the N64's) names it alone or with `rsp`
 * **The step.** `vr4300-step`/`vr4300-run` fetch through the TLB (the
   hook `VR4300-FETCH`); an exception stays in `mips-exc` until the
   machine calls `vr4300-take-exception`.
-* **Branches** (the features `:rel-npc`, `:slot-bd`). A branch's target
-  and a link are formed from the next instruction's address (core's
-  `:rel-base :npc`): for a branch in another branch's delay slot, that is
-  the first branch's target ([AETHER64] interp.c branch_target). Every
-  branch and jump makes the next instruction a delay slot (Cause.BD),
-  taken or not; a likely branch not taken makes none.
+* **Branches** (the features `:rel-npc`, `:slot-bd`, `:pc64`). A branch's
+  target and a link are formed from the next instruction's address
+  (core's `:rel-base :npc`): for a branch in another branch's delay slot,
+  that is the first branch's target ([AETHER64] interp.c branch_target).
+  Every branch and jump makes the next instruction a delay slot
+  (Cause.BD), taken or not; a likely branch not taken makes none. The pc
+  is 64 bits, held in the 32-bit pc slots: a target that is not a
+  sign-extended 32-bit address is refused (below).
 
 What a machine calls (src/sys/n64/README.md): `(vr4300-reset cpu)`,
 `(vr4300-step cpu)`, `(vr4300-run cpu stop max)`,
@@ -211,10 +213,22 @@ user mode (vrdefs.lisp, mips3.lisp), unimplemented COP0 registers
 reading the last value written, CTC1's FPE taking the next instruction's
 Cause.CE.
 
+**Gaps: refused or counted** (vrdefs.lisp). Each gap has a name
+(`+vr-gap-...+`), a count in `mips-gaps`, and a message the first time.
+A refused gap leaves `+exc-unsupported+` in `mips-exc` with the gap in
+`mips-why`; `vr4300-take-exception` leaves it there, and the machine
+stops.
+
+| Gap | | What |
+| --- | --- | --- |
+| `+vr-gap-pc64+` | refused | a jump, a branch, an ERET or the fall-through from 7FFF_FFFCh to an address that is not a sign-extended 32-bit one (the pc slots are 32 bits), so no fetch from a 64-bit segment |
+| `+vr-gap-hle-mode+` | refused | in an HLE build, an access (a fetch, a load, a store) outside 32-bit kernel mode and xkphys |
+| `+vr-gap-div-sign+` | counted | DIV when bits 63 and 31 of the divisor differ (unexplained on hardware): [AETHER64]'s values |
+| `+vr-gap-watch+` | counted | a WatchLo write with R or W set: no watch exception is raised |
+| `+vr-gap-ksu3+` | counted | Status.KSU 3 (undefined): user mode, as [AETHER64] |
+
 **Not described.** Cycle counts (per instruction, cache misses, the
-FPU's operand-dependent latencies); fetching from a 64-bit segment (the
-pc slots are 32 bits); watch exceptions, NMI and soft reset; MULT/DIV
-when bits 63 and 31 of the divisor differ (unexplained on hardware).
+FPU's operand-dependent latencies); NMI and soft reset.
 
 ## The RSP (the N64's signal processor)
 

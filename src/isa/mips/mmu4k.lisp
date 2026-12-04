@@ -28,11 +28,14 @@
 ;;;;
 ;;;; LLE only (';; LLE:'):
 ;;;;   - 64-bit addressing: with KX, SX or UX the segments xkuseg, xksseg,
-;;;;     xkphys and xkseg; an HLE build reads an address as its low 32 bits
-;;;;     sign-extended (games run in 32-bit mode), except xkphys, which it
+;;;;     xkphys and xkseg. The pc stays 32 bits (exec.lisp): a pc that is
+;;;;     not a sign-extended 32-bit address is refused (vrdefs.lisp, gap
+;;;;     +vr-gap-pc64+), so no instruction is fetched from a 64-bit segment.
+;;;;     An HLE build describes 32-bit kernel mode, and xkphys, which it
 ;;;;     maps without the checks (libdragon reaches the RCP's registers
-;;;;     there, its io_read and io_write, with KX set). The PC stays 32 bits in
-;;;;     either (exec.lisp): fetching from a 64-bit segment is not described;
+;;;;     there, its io_read and io_write, with KX set): an access in
+;;;;     another mode or at another 64-bit address is refused
+;;;;     (+vr-gap-hle-mode+);
 ;;;;   - the privilege modes' segment checks (user and supervisor mode);
 ;;;;   - reverse endian (SR.RE in user mode): an access of SIZE bytes at
 ;;;;     the physical address with its low bits XORed with 8 - SIZE;
@@ -151,8 +154,15 @@
    VA, an unmapped one or a TLB fault raises its exception instead (FAULT
    the address it reports) and gives 0"
   (declare (type mips cpu) (type (unsigned-byte 64) va fault) (type (unsigned-byte 8) access bytes))
-  (if (/= (logand va (- bytes 1)) 0)
-      (progn (vr4300-address-error cpu fault access) 0)
+  (cond
+    ((build-case (:hle (or (/= (vr4300-mode (vr-status)) 0)
+                            (and (not (vr-addr32-p va)) (/= (ldb (byte 2 62) va) 2))))
+                 (t nil))
+     ;; HLE: only 32-bit kernel mode and xkphys are described
+     (vr4300-refuse cpu +vr-gap-hle-mode+) 0)
+    ((/= (logand va (- bytes 1)) 0)
+     (vr4300-address-error cpu fault access) 0)
+    (t
       (let* ((r (vr4300-lookup cpu va access)) (outcome (ldb (byte 3 32) r)))
         (if (/= outcome 0)
             (progn (vr4300-tlb-error cpu fault access outcome) 0)
@@ -160,7 +170,7 @@
               (:hle (wrap 32 r))
               ;; LLE: the data cache's attribute and index, reverse endian's mirror
               (t (setf (mips-cached cpu) (bit-at r 35) (mips-lastva cpu) va)
-                 (logxor (wrap 32 r) (logand (mips-re cpu) (- 8 bytes)))))))))
+                 (logxor (wrap 32 r) (logand (mips-re cpu) (- 8 bytes))))))))))
 
 (defun vr4300-vtop (cpu va)
   "the physical address of the virtual address VA as a load reaches it,
@@ -176,8 +186,12 @@
   "the instruction word at pc: translated (its exceptions raised, then 0),
    read through the instruction cache in an LLE build"
   (declare (type mips cpu))
+  ;; the instruction at 7FFF_FFFCh falls through to 0000_0000_8000_0000h
+  ;; unless a branch took it elsewhere: not a 32-bit pc
+  (when (and (= (mips-pc cpu) #x7FFFFFFC) (= (mips-jmp cpu) 0))
+    (vr4300-refuse cpu +vr-gap-pc64+))
   (let* ((va (wrap 64 (sext 32 (mips-pc cpu))))
-         (pa (vr4300-translate cpu va 2 4 va)))
+         (pa (if (= (mips-exc cpu) 0) (vr4300-translate cpu va 2 4 va) 0)))
     (if (/= (mips-exc cpu) 0)
         0
         (build-case
