@@ -32,10 +32,20 @@ and GPU regulators on I2C5). The binary takes a payload and `--sd FILE`
 (a raw disk image): soc/boot.lisp places the payload in IRAM at
 4001_0000h, as RCM does, with the SoC at reset.
 
-What it does not do yet: run the BPMP. The payload is an ARM7TDMI's; the
-arm7tdmi model of src/isa/a32 and the a32-bus switch (the DS's) are what it
-needs, with the soc's bus under the a32 loads and stores; until then the
-run says so and ends. The TSEC's Falcon is not described (its ISA, and the
+The BPMP (sys/nx/bpmp) runs the payload: an ARM7TDMI (src/isa/a32, the
+model arm7tdmi, with the a32-bus switch) whose every access goes through the
+soc's bus, the machine's time following its instructions; a frame of the
+run is the display's, and the DC's window A goes to the presenter. A device
+page with no block described holds what is written to it, named once with
+`--log 1`. Hekate 6.5.5's payload brings up the clocks, DRAM's controllers,
+the PMIC over I2C, the display (DSI, the panel's id, the DC) and the SD card
+(SDMMC1, FAT32 through its MBR), and shows its console; with an SD card
+without its `bootloader` folder it says the LP0 and Minerva libraries are
+missing.
+
+    build-nxmle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
+
+The TSEC's Falcon is not described (its ISA, and the
 signed firmware it runs): STARTCPU halts it at once. The SE does AES (ECB,
 CBC, OFB, CTR, key slots), SHA-256 and a random source of its own; RSA, the
 SRK and the context save are refused. SD writes are refused (the host

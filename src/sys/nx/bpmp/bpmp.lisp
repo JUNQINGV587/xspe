@@ -1,0 +1,139 @@
+;;;; bpmp.lisp - the BPMP: an ARM7TDMI running the payload from IRAM, its every access on the T210's bus; the display shown.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The T210's boot and power processor is an ARM7TDMI ([HEKATE] runs on
+;;;; it: its link script targets ARMv4T). src/isa/a32 with the model arm7tdmi
+;;;; and the a32-bus switch: ARM-BUS-READ8 .. ARM-BUS-WRITE64 are defined
+;;;; again here over the SoC's bus (SOC-READ, SOC-WRITE, src/sys/nx/soc), so
+;;;; that IRAM, DRAM and every device window are what the CPU reaches. The
+;;;; ARM7TDMI has no unaligned access on its bus: a halfword's or a word's
+;;;; address drops its low bits here (an unaligned LDR's rotation is the
+;;;; model's).
+;;;;
+;;;; The payload starts as RCM leaves it: the CPU at reset (Supervisor mode,
+;;;; ARM state, IRQ and FIQ masked) with the pc at the payload, 4001_0000h.
+;;;;
+;;;; Time: the machine's microseconds (the TMR, the RTC, the display's
+;;;; frames) follow the instructions run, +INSNS-PER-US+ to the microsecond:
+;;;; not the BPMP's 408 MHz (its cycles are not modelled), a rate that keeps
+;;;; a driver's waits short in instructions. A frame of the run loop is the
+;;;; display's, 16 667 µs; at its end the DC's window A, if it shows a
+;;;; picture, goes to the presenter (BPMP-SHOW).
+;;;;
+;;;; An exception the payload raises (an undefined instruction, an SVC, an
+;;;; abort) is taken through the vectors at 0: there is no boot ROM there,
+;;;; so a payload that raises one stops the run, said with the registers.
+
+(in-package :sys.nx.bpmp)
+
+(defconstant +insns-per-us+ 32)
+(defconstant +frame-us+ 16667)
+
+(declaim (type arm *bpmp*) (type u64 *bpmp-insns* *bpmp-next-frame*) (type u32 *bpmp-stop* *bpmp-tick*))
+(defparameter *bpmp* (make-arm))
+(defparameter *bpmp-insns* 0)
+(defparameter *bpmp-next-frame* +frame-us+)
+(defparameter *bpmp-stop* 0)          ; 0 running, 1 a limit, 3 an exception
+(defparameter *bpmp-tick* 0)          ; instructions since the last microsecond
+
+;;; ---- the bus ---------------------------------------------------------------------------------------
+
+(defun arm-bus-read8 (a) (declare (type u32 a)) (soc-read a 1))
+(defun arm-bus-read16 (a) (declare (type u32 a)) (soc-read (logand a #xFFFFFFFE) 2))
+(defun arm-bus-read32 (a) (declare (type u32 a)) (soc-read (logand a #xFFFFFFFC) 4))
+(defun arm-bus-read64 (a)
+  (declare (type u32 a))
+  (let ((w (logand a #xFFFFFFFC)))
+    (logior (soc-read w 4) (ash (soc-read (wrap 32 (+ w 4)) 4) 32))))
+(defun arm-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (soc-write a 1 v) nil)
+(defun arm-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (soc-write (logand a #xFFFFFFFE) 2 v) nil)
+(defun arm-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (soc-write (logand a #xFFFFFFFC) 4 v) nil)
+(defun arm-bus-write64 (a v)
+  (declare (type u32 a) (type u64 v))
+  (let ((w (logand a #xFFFFFFFC)))
+    (soc-write w 4 (ldb (byte 32 0) v))
+    (soc-write (wrap 32 (+ w 4)) 4 (ldb (byte 32 32) v)))
+  nil)
+
+;;; ---- reset and the run loop ------------------------------------------------------------------------
+
+(defun bpmp-reset (pc)
+  "the CPU at reset, its pc at PC"
+  (declare (type u32 pc))
+  (let ((c *bpmp*))
+    (arm-reset c)
+    (setf (arm-pc c) pc (arm-exc c) 0))
+  (setq *bpmp-insns* 0 *bpmp-next-frame* +frame-us+ *bpmp-stop* 0 *bpmp-tick* 0)
+  nil)
+
+(defun bpmp-say-regs ()
+  (let ((c *bpmp*))
+    (host-write-string "bpmp:")
+    (dotimes (i 15) (host-write-string " r") (host-write-udec i) (host-write-string "=") (host-write-hex (aref (arm-r c) i) 8))
+    (host-write-string " cpsr=") (host-write-hex (arm-cpsr c) 8)
+    (host-newline)))
+
+(defun bpmp-stop-exception ()
+  (let* ((c *bpmp*) (pc (arm-pc c)) (e (arm-exc c)))
+    (say 0 "bpmp: exception " (udec e) " (1 undefined, 2 unpredictable, 3 svc, 4 bkpt, 5 alignment) at "
+         (hex pc 8) ": " (hex (if (logbitp 5 (arm-cpsr c)) (soc-read pc 2) (soc-read pc 4)) 8)
+         " after " (udec *bpmp-insns*) " instructions")
+    (bpmp-say-regs)
+    (setq *bpmp-stop* 3))
+  nil)
+
+(defun bpmp-run-frame (limit)
+  "the BPMP until the display's frame ends (16 667 µs of the machine's time), LIMIT instructions in all
+   (0: none) or an exception -> 1 when the frame ended"
+  (declare (type u64 limit))
+  (let ((c *bpmp*))
+    (loop while (and (= *bpmp-stop* 0) (< *soc-us* *bpmp-next-frame*)) do
+      (arm-step c)
+      (setq *bpmp-insns* (+ *bpmp-insns* 1) *bpmp-tick* (+ *bpmp-tick* 1))
+      (when (>= *bpmp-tick* +insns-per-us+)
+        (setq *bpmp-tick* 0)
+        (soc-advance 1))
+      (unless (= (arm-exc c) 0) (bpmp-stop-exception))
+      (when (and (/= limit 0) (>= *bpmp-insns* limit)) (setq *bpmp-stop* 1))))
+  (if (>= *soc-us* *bpmp-next-frame*)
+      (progn (setq *bpmp-next-frame* (+ *bpmp-next-frame* +frame-us+)) (bpmp-show) 1)
+      0))
+
+;;; ---- the display -----------------------------------------------------------------------------------
+
+(defun bpmp-show ()
+  "the DC's window A to the presenter, as the panel shows it; black while it shows nothing"
+  (let ((d *dc*))
+    (if (and (fb-shown-p d) (= (present:present-picture (fb-width d) (fb-height d)) 1))
+        (let ((bpp (if (= (fb-format d) +fb-rgb565+) 2 4)) (i 0))
+          (dotimes (y (fb-height d))
+            (let ((row (+ (fb-addr d) (* y (fb-stride d)))))
+              (dotimes (x (fb-width d))
+                (present:present-picture-put i (logior #xFF000000 (fb-rgba (fb-format d) (+ row (* x bpp)))))
+                (setq i (+ i 1)))))
+          (present:present-show))
+        (present:present-show-black)))
+  nil)
+
+(defun bpmp-say-summary ()
+  (say 0 "bpmp: instructions " (udec *bpmp-insns*) ", machine time " (udec (floor *soc-us* 1000)) " ms, pc "
+       (hex (arm-pc *bpmp*) 8) ", display frames " (udec (fb-frames *dc*)) ", unmapped accesses "
+       (udec *soc-unmapped*) ", the last at " (hex *soc-last-unmapped* 8)
+       "; the last device register read " (hex *soc-last-read* 8))
+  (if (fb-shown-p *dc*)
+      (say 0 "bpmp: the display shows " (udec (fb-width *dc*)) " x " (udec (fb-height *dc*)) " at "
+           (hex (fb-addr *dc*) 8) ", hash " (hex (fb-hash *dc*) 8))
+      (say 0 "bpmp: the display shows nothing")))
+
+;;; ---- the machine's boot-direct hooks (src/sys/nx/main.lisp) -----------------------------------------
+
+(defun nx-cpu-direct-reset () (bpmp-reset #x40010000))
+
+(defun nx-run-direct (limit)
+  "a frame of the BPMP -> 0 go on, 1 a limit reached, 3 an exception"
+  (declare (type u64 limit))
+  (bpmp-run-frame limit)
+  *bpmp-stop*)
+
+(defun nx-direct-insns () *bpmp-insns*)
+(defun nx-direct-summary () (bpmp-say-summary))

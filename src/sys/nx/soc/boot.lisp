@@ -9,12 +9,7 @@
 ;;;; and the SD card's image from --sd. The payload is at most the IRAM
 ;;;; above it (192 KiB).
 ;;;;
-;;;; The BPMP does not run yet: src/isa/a32 has the arm7tdmi model and the
-;;;; a32-bus switch (a machine's map under the a32 loads and stores), but
-;;;; the nx machine has a32 as no guest and puts no bus under it (SOC-READ,
-;;;; SOC-WRITE). NX-RUN-DIRECT says so and ends the run, once the payload
-;;;; is placed. The devices are tested without a CPU
-;;;; (tests/dev, tests/sys/nx), driven as Hekate's drivers drive them.
+;;;; The BPMP runs it (src/sys/nx/bpmp, an ARM7TDMI on this bus).
 
 (in-package :sys.nx.soc)
 
@@ -42,9 +37,3 @@
                     (say 0 "nx: payload of " (udec size) " bytes at " (hex +payload+ 8) ", T210 at reset, SD card in")
                     (say 0 "nx: payload of " (udec size) " bytes at " (hex +payload+ 8) ", T210 at reset, no SD card"))
                 0))))))
-
-(defun nx-run-direct ()
-  "the BPMP from the payload: not yet (the header's reasons) -> 1, the run ends"
-  (say 0 "nx: the BPMP cannot run the payload yet: the nx machine has no a32 guest (the arm7tdmi model) "
-       "with the soc's bus under it")
-  1)

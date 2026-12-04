@@ -22,8 +22,9 @@
 ;;;; reached through its device's read and write functions with the byte
 ;;;; offset in the window (MC's and EMC's channel windows: MC's reach the
 ;;;; one MC, EMC's broadcast window writes both channels and reads the
-;;;; first); any other address reads 0 and drops writes, said once with the
-;;;; first address.
+;;;; first). A device page with no block described (5000_0000h-7FFF_FFFFh)
+;;;; holds what is written to it, in the wide space, its page named once
+;;;; (with --log 1); any other address reads 0 and drops writes.
 ;;;;
 ;;;; The board: SDMMC1 holds the SD card, whose slot drives GPIO PZ1 low
 ;;;; while a card is in it; I2C1 has the BQ24193 charger (6Bh), the MAX17050
@@ -56,7 +57,7 @@
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
-         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse*)
+         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache*)
          (type u64 *soc-us* *soc-next-frame* *dram-size*) (type u32 *soc-unmapped*))
 (defparameter *mc* (make-tegra-mc))
 (defparameter *emc0* (make-tegra-emc))
@@ -83,6 +84,9 @@
 (defparameter *misc* (make-dev))
 (defparameter *pinmux* (make-dev))
 (defparameter *fuse* (make-dev))
+(defparameter *bpcache* (make-dev))     ; the BPMP's cache controller
+(declaim (type u64 *soc-last-read*))
+(defparameter *soc-last-read* 0)        ; the last device register read (where a driver waits)
 (defparameter *soc-us* 0)                 ; the machine's time in microseconds
 (defparameter *soc-next-frame* +frame-us+)
 (defparameter *soc-unmapped* 0)           ; accesses that reached no device
@@ -93,7 +97,7 @@
 (defmacro soc-reset-devices ()
   `(progn ,@(mapcar (lambda (d) `(dev-reset ,d))
                     '(*mc* *emc0* *emc1* *dc* *dsi* *se* *tsec* *gpio* *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*
-                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse*))))
+                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache*))))
 
 (defun soc-reset ()
   "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
@@ -113,7 +117,8 @@
   ;; the SD slot's card detect: high (pulled up) with no card
   (tgpio-drive *gpio* +port-z+ 2 1)
   (setf (dev-reg *misc* #x804) (logior (ash #x21 8) (ash 1 4)))
-  (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0)
+  (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0 *soc-last-unmapped* 0)
+  (dotimes (i 6144) (setf (aref *soc-pages-said* i) 0))
   nil)
 
 (defun soc-insert-sd (path len)
@@ -173,19 +178,45 @@
 
 ;;; ---- the bus ---------------------------------------------------------------------------------
 
+(declaim (type (simple-array (unsigned-byte 32) (6144)) *soc-pages-said*) (type u64 *soc-last-unmapped*))
+(defparameter *soc-pages-said* (make-array 6144 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *soc-last-unmapped* 0)
+
 (defun soc-unmapped (pa)
+  "an access no device takes: its 4 KiB page named once (in 5000_0000h-7FFF_FFFFh: a block not described
+   holds what is written to it, in the wide space)"
   (declare (type u64 pa))
-  (when (= *soc-unmapped* 0)
-    (say 0 "nx soc: no device at " (hex pa 8) ": reads 0, writes dropped (said once)"))
-  (setq *soc-unmapped* (+ *soc-unmapped* 1))
+  (setq *soc-unmapped* (+ *soc-unmapped* 1) *soc-last-unmapped* pa)
+  (if (and (>= pa #x50000000) (< pa #x80000000))
+      (let* ((pg (ash (- pa #x50000000) -12)) (w (ash pg -5)) (b (logand pg 31)))
+        (unless (logbitp b (aref *soc-pages-said* w))
+          (setf (aref *soc-pages-said* w) (logior (aref *soc-pages-said* w) (ash 1 b)))
+          (say 1 "nx soc: no device described at " (hex (logand pa #xFFFFF000) 8) ": its registers hold what is written")))
+      (when (= (logand *soc-unmapped* (- *soc-unmapped* 1)) 0)
+        (say 1 "nx soc: nothing at " (hex pa 8) ": reads 0, writes dropped")))
+  nil)
+
+(defun soc-mmio-plain-p (pa)
+  (declare (type u64 pa))
+  (and (>= pa #x50000000) (< pa #x80000000)))
+
+(defun bpcache-write (off v mask)
+  "the BPMP cache: a maintenance request (MAINT_REQ, 28h) is done at once: INT_RAW_EVENT (48h) MAINT_DONE
+   (0); INT_CLEAR (44h) clears raw events ([HEKATE] bdk/soc/bpmp.c). No cache is modelled"
+  (declare (type u32 off v mask))
+  (cond ((= off #x28) (dev-store *bpcache* off v mask) (dev-set-bits *bpcache* #x48 1))
+        ((= off #x44) (dev-clear-bits *bpcache* #x48 (logand v mask)))
+        (t (dev-store *bpcache* off v mask)))
   nil)
 
 (defun soc-read32 (pa)
   "the aligned word at physical PA"
   (declare (type u64 pa))
+  (unless (or (< pa #x50000000) (>= pa #x80000000)) (setq *soc-last-read* pa))
   (let ((w (logand pa (lognot 3))))
     (cond ((and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (dev-dma-read32 w))
           ((and (>= w +dram+) (< w (+ +dram+ *dram-size*))) (dev-dma-read32 w))
+          ((and (>= w #x50040000) (< w #x50041000)) (dev-read *bpcache* (logand w #xFFF)))
           ((and (>= w #x54200000) (< w #x54240000)) (tdc-read *dc* (logand w #x3FFFF)))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-read *dsi* (logand w #x3FFFF)))
           ((and (>= w #x54500000) (< w #x54540000)) (ttsec-read *tsec* (logand w #x3FFFF)))
@@ -197,7 +228,7 @@
           ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-read w))
           ((and (>= w #x7000E000) (< w #x7000E400)) (rtc-read (logand w #x3FF)))
-          ((and (>= w #x7000E400) (< w #x7000E800)) (dev-read *pmc* (logand w #x3FF)))
+          ((and (>= w #x7000E400) (< w #x7000F000)) (dev-read *pmc* (- w #x7000E400)))
           ((and (>= w #x7000F800) (< w #x70010000)) (dev-read *fuse* (logand w #x7FF)))
           ((and (>= w #x70012000) (< w #x70014000)) (tse-read *se* (logand w #x1FFF)))
           ((or (and (>= w #x70019000) (< w #x7001A000)) (and (>= w #x7001C000) (< w #x7001E000)))
@@ -206,7 +237,7 @@
           ((and (>= w #x7001E000) (< w #x7001F000)) (temc-read *emc0* (logand w #xFFF)))
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-read *emc1* (logand w #xFFF)))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-read w))
-          (t (soc-unmapped pa) 0))))
+          (t (soc-unmapped pa) (if (soc-mmio-plain-p w) (dev-dma-read32 w) 0)))))
 
 (defun soc-write32 (pa v mask)
   "the byte lanes MASK selects of V to the aligned word at physical PA"
@@ -214,6 +245,7 @@
   (let ((w (logand pa (lognot 3))))
     (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*))))
            (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask)))
+          ((and (>= w #x50040000) (< w #x50041000)) (bpcache-write (logand w #xFFF) v mask))
           ((and (>= w #x54200000) (< w #x54240000)) (tdc-write *dc* (logand w #x3FFFF) v mask))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
           ((and (>= w #x54500000) (< w #x54540000)) (ttsec-write *tsec* (logand w #x3FFFF) v mask))
@@ -225,7 +257,7 @@
           ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-write w v mask))
           ((and (>= w #x7000E000) (< w #x7000E400)) (dev-store *rtc* (logand w #x3FF) v mask))
-          ((and (>= w #x7000E400) (< w #x7000E800)) (dev-store *pmc* (logand w #x3FF) v mask))
+          ((and (>= w #x7000E400) (< w #x7000F000)) (dev-store *pmc* (- w #x7000E400) v mask))
           ((and (>= w #x7000F800) (< w #x70010000)) (dev-store *fuse* (logand w #x7FF) v mask))
           ((and (>= w #x70012000) (< w #x70014000)) (tse-write *se* (logand w #x1FFF) v mask))
           ((or (and (>= w #x70019000) (< w #x7001A000)) (and (>= w #x7001C000) (< w #x7001E000)))
@@ -236,7 +268,8 @@
           ((and (>= w #x7001E000) (< w #x7001F000)) (temc-write *emc0* (logand w #xFFF) v mask))
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-write *emc1* (logand w #xFFF) v mask))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-write w v mask))
-          (t (soc-unmapped pa))))
+          (t (soc-unmapped pa)
+             (when (soc-mmio-plain-p w) (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask))))))
   nil)
 
 (defun soc-i2c-read (w)
