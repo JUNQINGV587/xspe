@@ -226,7 +226,7 @@
         +fs-bad-path+
         (case op
           (1 (if (< (host-fs-unlink *fs-buf* n) 0) +fs-not-found+ +ok+))
-          (2 (if (>= (host-fs-stat *fs-buf* n) -3) +fs-exists+ (progn (host-fs-mkdir *fs-buf* n) +ok+)))
+          (2 (if (/= (host-fs-stat *fs-buf* n) -1) +fs-exists+ (progn (host-fs-mkdir *fs-buf* n) +ok+)))
           (t (if (< (host-fs-unlink *fs-buf* n) 0) +fs-not-found+ +ok+))))))
 
 ;; DeleteFile(transaction, archive, path type, size, the path)
