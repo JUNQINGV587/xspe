@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ctil --emit of INPUT, then the C must have a line that matches each regex of MATCH, and none
+# that matches a regex of NOMATCH (a fact of the C that its output does not show).
+# cmake -DCTIL=... -DOUT=<dir> -DNAME=... -DINPUT="a.lisp;b.lisp" -DMATCH="re;..." [-DNOMATCH="re;..."]
+#       -P cmatch.cmake
+file(MAKE_DIRECTORY ${OUT})
+execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${INPUT} ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ctil --emit failed: ${err}")
+endif()
+file(STRINGS ${OUT}/${NAME}.c lines)
+foreach(re ${MATCH})
+    set(found OFF)
+    foreach(l IN LISTS lines)
+        if(l MATCHES "${re}")
+            set(found ON)
+            break()
+        endif()
+    endforeach()
+    if(NOT found)
+        message(FATAL_ERROR "no line of ${OUT}/${NAME}.c matches: ${re}")
+    endif()
+endforeach()
+foreach(re ${NOMATCH})
+    foreach(l IN LISTS lines)
+        if(l MATCHES "${re}")
+            message(FATAL_ERROR "a line of ${OUT}/${NAME}.c matches ${re}: ${l}")
+        endif()
+    endforeach()
+endforeach()

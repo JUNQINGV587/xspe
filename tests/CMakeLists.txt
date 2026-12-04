@@ -221,6 +221,15 @@ add_test(NAME cmake_test_input
         -P ${CMAKE_CURRENT_SOURCE_DIR}/input/check.cmake)
 
 xspe_lower_test(basic ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
+# a large global that is mostly zeros: its values (lower_gzero), and in the C no initialiser for it,
+# so that it is in .bss, and its nonzero leaves stored by a constructor (lower_gzero_c)
+xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
+add_test(NAME lower_gzero_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=gzero_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp"
+        "-DMATCH=^static struct s_core__gz g_core__SgzS\\;$;ctil_globals_init;g_core__SgzS\\.base\\.f_core__id = ;^static uint8_t g_core__Sgz_denseS\\[70000\\] = "
+        "-DNOMATCH=^static struct s_core__gz g_core__SgzS = "
+        -P ${xspe_tests}/cmatch.cmake)
 # the same with every heap block the C library hands back filled with a pattern (glibc's
 # MALLOC_PERTURB_; the threshold keeps ctil's arena chunks off mmap's zeroed pages): ctil
 # reads no record field it did not set

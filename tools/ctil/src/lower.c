@@ -19,6 +19,7 @@
 #include "lower.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -4435,6 +4436,125 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 	}
 }
 
+/* A large global that is mostly zeros (a framebuffer, a table in a struct) is not written out
+ * as an initialiser: C would put all its bytes in .data, in the binary and in memory at load.
+ * It is zero (.bss), and a constructor stores its nonzero leaves. */
+#define GZERO_MIN 65536 /* leaves */
+#define GZERO_MAX 4096	/* nonzero leaves */
+
+/* the leaves of type T, at most LIMIT (then LIMIT) */
+static long leaves_of(lt *t, long limit)
+{
+	long n = 0;
+	if (t->k == LT_ARRAY) {
+		long e = leaves_of(t->elem, limit);
+		return e != 0 && t->n > limit / e ? limit : e * t->n;
+	}
+	if (t->k == LT_STRUCT) {
+		L sl;
+		for (sl = struct_slots(t->sname); CONSP(sl) && n < limit; sl = CDR(sl)) {
+			lt *st = lt_parse(car(CDR(CDR(CAR(sl)))), CAR(sl));
+			n += leaves_of(st, limit - n);
+		}
+		return n < limit ? n : limit;
+	}
+	return 1;
+}
+
+/* the stores of the nonzero leaves of value V of type T at LHS into B; -> their count, or -1
+ * for a value this does not take (wide integers, more than GZERO_MAX) */
+static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long count, L form)
+{
+	switch (t->k) {
+	case LT_INT:
+		if (!INTP(v) || is_wide_t(t))
+			return -1;
+		if (iv_sign(v->u.i) == 0)
+			return count;
+		if (count >= GZERO_MAX)
+			return -1;
+		sb_printf(b, "\t%s = ", lhs);
+		emit_init(b, v, t, form);
+		sb_add(b, ";\n");
+		return count + 1;
+	case LT_BOOL:
+		if (v == NIL)
+			return count;
+		if (count >= GZERO_MAX)
+			return -1;
+		sb_printf(b, "\t%s = 1;\n", lhs);
+		return count + 1;
+	case LT_F32:
+	case LT_F64: {
+		double d = v->kind == K_FLT ? v->u.f.v : iv_to_double(v->u.i);
+		if (d == 0.0 && !signbit(d))
+			return count;
+		if (count >= GZERO_MAX)
+			return -1;
+		sb_printf(b, "\t%s = ", lhs);
+		emit_init(b, v, t, form);
+		sb_add(b, ";\n");
+		return count + 1;
+	}
+	case LT_STRUCT: {
+		L slots, parent, sl;
+		int np, i;
+		if (!sname)
+			sname = t->sname;
+		if (v->kind != K_STRUCT)
+			return -1;
+		slots = struct_slots(sname), parent = struct_parent(sname);
+		np = parent != NIL ? list_length(struct_slots(parent)) : 0;
+		if (parent != NIL) {
+			struct obj pv = *v;
+			pv.u.st.type = parent;
+			count = gzero_stores(b, fmt("%s.base", lhs), &pv, t, parent, count, form);
+			if (count < 0)
+				return -1;
+		}
+		for (i = 0, sl = slots; CONSP(sl); sl = CDR(sl), i++) {
+			lt *st;
+			L sv;
+			if (i < np)
+				continue;
+			st = lt_parse(car(CDR(CDR(CAR(sl)))), CAR(sl));
+			sv = v->u.st.slots[i];
+			count = gzero_stores(b, fmt("%s.%s", lhs, mangle("f_", car(CAR(sl)))), sv, st,
+					     st->k == LT_STRUCT ? st->sname : NULL, count, form);
+			if (count < 0)
+				return -1;
+		}
+		return count;
+	}
+	case LT_ARRAY: {
+		long i, n;
+		if (v->kind == K_STR) {
+			for (i = 0; i < (long)v->u.str.n; i++) {
+				if (v->u.str.p[i] == 0)
+					continue;
+				if (count >= GZERO_MAX)
+					return -1;
+				sb_printf(b, "\t%s[%ld] = %u;\n", lhs, i, (unsigned char)v->u.str.p[i]);
+				count++;
+			}
+			return count;
+		}
+		if (v->kind != K_VEC)
+			return -1;
+		n = (long)v->u.vec.n;
+		for (i = 0; i < n; i++) {
+			count = gzero_stores(b, fmt("%s[%ld]", lhs, i), v->u.vec.p[i], t->elem,
+					     t->elem->k == LT_STRUCT ? t->elem->sname : NULL, count, form);
+			if (count < 0)
+				return -1;
+		}
+		return count;
+	}
+	default:
+		return -1;
+	}
+}
+
 /* ---- program ------------------------------------------------------------------------ */
 
 /* the globals of the description's state (CORE::*CTIL-STATE*, set by
@@ -4500,7 +4620,7 @@ void lower_program(FILE *out, const char *resolutes)
 		entries = sym_in("COMMON-LISP-USER", "*CTIL-ENTRIES*");
 	if (entries == ABSENT)
 		ctil_error(ABSENT, "no entry points (define-entry)");
-	sbuf wrappers = {0, 0, 0}, wprotos = {0, 0, 0};
+	sbuf wrappers = {0, 0, 0}, wprotos = {0, 0, 0}, ginit = {0, 0, 0};
 	spec *s;
 	gvar *g;
 	if (!(SYM_FLAGS(entries) & SF_BOUND) || SYM_VALUE(entries) == NIL)
@@ -4582,6 +4702,23 @@ void lower_program(FILE *out, const char *resolutes)
 	fprintf(out, "\n");
 	for (g = gvars; g; g = g->next) {
 		sbuf b = {0, 0, 0};
+		if ((g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && leaves_of(g->t, GZERO_MIN) >= GZERO_MIN) {
+			sbuf z = {0, 0, 0};
+			if (gzero_stores(&z, g->t->k == LT_ARRAY ? fmt("(%s)", g->cname) : g->cname, SYM_VALUE(g->sym),
+					 g->t, NULL, 0, g->sym) >= 0) {
+				if (g->t->k == LT_STRUCT)
+					fprintf(out, "static struct %s %s;\n", mangle("s_", g->t->sname), g->cname);
+				else
+					fprintf(out, "static %s %s[%ld];\n",
+						g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+									   : lt_ctype(g->t->elem),
+						g->cname, g->t->n);
+				sb_add(&ginit, z.p ? z.p : "");
+				free(z.p);
+				continue;
+			}
+			free(z.p);
+		}
 		emit_init(&b, SYM_VALUE(g->sym), g->t, g->sym);
 		if (g->t->k == LT_STRUCT)
 			fprintf(out, "static struct %s %s = %s;\n", mangle("s_", g->t->sname), g->cname, b.p);
@@ -4593,6 +4730,14 @@ void lower_program(FILE *out, const char *resolutes)
 		else
 			fprintf(out, "static %s %s = %s;\n", lt_ctype(g->t), g->cname, b.p);
 		free(b.p);
+	}
+	if (ginit.p) {
+		/* the nonzero leaves of the large globals (before main: ELF .init_array). The empty asm
+		 * keeps LLVM's GlobalOpt from running the constructor at compile time, which would put
+		 * the stores back into an initialiser in .data */
+		fprintf(out, "\n__attribute__((constructor)) static void ctil_globals_init(void)\n{\n"
+			     "\t__asm__ __volatile__(\"\");\n%s}\n", ginit.p);
+		free(ginit.p);
 	}
 	fprintf(out, "\n");
 	emit_state(out);
