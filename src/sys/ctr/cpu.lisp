@@ -72,6 +72,14 @@
   (setf (arm-tpidruro cpu) v)
   nil)
 
+;; SCTLR.U (CP15 control, bit 22) [ARMARM B4.1.130]: the 3DS's kernel boots the ARM11 with it 1, so
+;; LDR, STR, LDRH and STRH take unaligned addresses (the SDK's code relies on it) [SCARLETNX]
+;; (unverified); a model without :cp15 (a9) has no such bit, and always takes them
+(defmacro cpu-set-unaligned (cpu)
+  (if (a32-has :cp15)
+      `(setf (aref (arm-cp15 ,cpu) +cp15-control+) (logior (aref (arm-cp15 ,cpu) +cp15-control+) #x00400000))
+      nil))
+
 ;;; ---- what went wrong ---------------------------------------------------------------------------------
 
 (declaim (type (simple-array u32 (16)) *cpu-trail*))
@@ -157,6 +165,7 @@
     (dotimes (i 16) (setf (gr i) 0))
     (setf (gr 13) sp (arm-pc c) entry (arm-cpsr c) #x10 (arm-exc c) 0 (arm-fpscr c) #x03C00000)
     (arm-clear-exclusive c)
+    (cpu-set-unaligned c)
     (setq *cpu-insns* 0 *ticks* 0 *cpu-stopped* 0 *cpu-faulted* 0 *cpu-idle* 0 *exit-code* 0
           *event-at* #xFFFFFFFFFFFFFFFF *next-vblank* +frame-ticks+ *vblanks* 0 *svc-count* 0)
     (cpu-set-tpidruro c +tls-base+)
