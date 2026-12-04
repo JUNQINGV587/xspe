@@ -1,0 +1,99 @@
+fill rgba16 2..9 x 1..2: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a fill colour of two different pixels: 1
+fill rgba32 1..3: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused fill mode into an image of 8 or 32 bits: 1
+fill i8 1..6: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused fill mode into an image of 8 or 32 bits: 1
+1-cycle rectangle rgba16 prim colour: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped rect (direct): 1
+shaded triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 1
+flat sloped triangle rgba16: 1 lists, 14 of 2048 pixels differ: 1 drawn by one, colour within 0, coverage bits 13; depth within 0
+  mapped triangle (direct): 1
+unshaded triangle (aether64, console): 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 1
+texture rgba16: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture ia16: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture ia8: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture i8: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture ia4: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture i4: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture ci4: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+texture ci8: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 2
+copy rgba16: 1 lists, 3 of 2048 pixels differ: 1 drawn by one, colour within 0, coverage bits 2; depth within 0
+  mapped copy rectangle (copy): 1
+copy rgba16, alpha compare: 1 lists, 1 of 2048 pixels differ: 1 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped copy rectangle (copy): 1
+blender: half pixel, half memory: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused fill mode into an image of 8 or 32 bits: 1
+  refused a colour image other than 16-bit RGBA: 1
+z: opaque, primitive depth: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  approx +cvg-bit+: a fill colour's coverage bit 0 comes back 1: 1
+  mapped fill rectangle: 1
+  refused a colour image other than 16-bit RGBA: 3
+z: the Z image: 0 lists, 0 of 0 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+mirror and wrap: 1 lists, 6 of 2048 pixels differ: 6 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+2-cycle combined * env: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 1
+dither: magic square: 1 lists, 6 of 2048 pixels differ: 0 drawn by one, colour within 2, coverage bits 0; depth within 0
+  mapped rect (direct): 1
+fill-mode triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a colour image other than 16-bit RGBA: 1
+failed checks 0; Voodoo writes 435, LFB pixels up 400 down 400, texels 80
+-- as 16-bit RGBA
+shaded triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped triangle (direct): 1
+flat sloped triangle rgba16: 1 lists, 14 of 2048 pixels differ: 1 drawn by one, colour within 0, coverage bits 13; depth within 0
+  mapped triangle (direct): 1
+texture rgba16: 1 lists, 3 of 2048 pixels differ: 3 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture rgba32: 1 lists, 4 of 2048 pixels differ: 0 drawn by one, colour within 1, coverage bits 0; depth within 0
+  approx +texel-precision+: no Voodoo format holds the texels: 1
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture ia16: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture ia8: 1 lists, 1 of 2048 pixels differ: 1 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture i8: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture ia4: 1 lists, 3 of 2048 pixels differ: 3 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture i4: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture ci4: 1 lists, 1 of 2048 pixels differ: 1 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+texture ci8: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped tex-rect (direct): 1
+  mapped tex-rect (bake): 1
+blender: half pixel, half memory: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a fill colour of two different pixels: 1
+  approx blender within 1 five-bit steps: 1
+  mapped rect (direct): 1
+z: opaque, primitive depth: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 3
+  mapped fill rectangle (Z image): 1
+  refused a colour image other than 16-bit RGBA: 3
+z: the Z image: 0 lists, 0 of 0 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+2-cycle combined * env: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  mapped rect (bake): 1
+fill-mode triangle rgba32: 1 lists, 0 of 2048 pixels differ: 0 drawn by one, colour within 0, coverage bits 0; depth within 0
+  refused a fill-mode triangle: 1
+[exit 0]

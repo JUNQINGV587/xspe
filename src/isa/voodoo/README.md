@@ -37,6 +37,62 @@ sequences (src/isel/psxgpuvd.lisp), CPU triangle setup and LFB transfers
 in the PS1 pair. Not done: the cost comparison itself (the pair takes the
 CPU setup always, the SST-1's only form), CLUT expansion, the CPU blend.
 
+## The N64 RDP pair (src/isel/rdpvd.lisp)
+
+The RDP's three drawing commands (triangles, texture rectangles, fill
+rectangles) go to the Voodoo2 through `vd-out`. The RDP still decodes
+every command (`triangle-setup`, `tex-rect-setup`, `rect-edges`). The
+pair plans in the evaluator, as the PS1 pair does. A lowered (MS-DOS)
+build does not have it yet. Its header gives the design. Each primitive
+is counted as mapped, approximated or refused, with a name and a reason.
+
+Exact on the tests (`vd_rdp`): fill rectangles of one 16-bit colour, and
+fills of the Z image as fastfill. 1-cycle rectangles of a constant.
+Texture rectangles of every format (RGBA16, RGBA32, IA16/8/4, I8/4,
+CI4/8), wrapped, mirrored and clamped. Copy mode with DsDx 4.
+
+Approximations, each named and measured:
+
+* `+cvg-bit+`: the card has no coverage. A pixel written back gets
+  coverage bit 1 and hidden bits 3. A pixel whose colour does not change
+  keeps its RDRAM coverage.
+* Edges: vertices are in 12.4 and the RDP's edges in s15.16. A sample
+  within 1/32 pixel of an edge can fall on the other side (1 of 2048
+  pixels on the sloped triangle).
+* The combiner: within 1 step of 255 on the test lists and on the three
+  games. The RDP rounds; the Voodoo multiplies by (f + 1) and truncates.
+* The blender: within 1 five-bit step (6 for some Smash blends).
+* Dither: the card's 4x4 ordered dither, not the RDP's magic square
+  (within 2 steps).
+* Z: 16 of the RDP's 18 depth bits (within 3 units of 18-bit depth).
+  Decal is less-or-equal with a bias of -64. The depth range (dz) is not
+  kept.
+* `+texel1+`: in two cycles, texel 1 is taken as texel 0.
+* `+bilinear+`: the RDP's three-point filter is drawn as the card's
+  bilinear filter. The reference samples nearest, so the tests cannot
+  measure this.
+* `+texel-precision+`: texels that no 16-bit format holds go in the format
+  with the least error (RGBA32: within 1 step).
+* Antialiasing is drawn without AA. Coverage times alpha becomes an alpha
+  test at 32.
+
+Refused (the RDP draws them itself; the Voodoo's copy is written back
+first):
+
+* Colour images that are not 16-bit RGBA.
+* Fill mode into 8-bit or 32-bit images, or with two different pixels.
+* Fill-mode triangles.
+* Chroma key, and alpha compare against noise.
+* YUV textures.
+* Textures wider than 256 texels that no window of the primitive's reach
+  fits.
+* Pixels past 640 x 480.
+
+Game frames: the RDP lists are recorded by the binary
+(`KIT_N64_RDP_RECORD`, src/sys/n64/dp.lisp) and replayed by
+tests/sys/n64/rdpreplay.lisp, once through the pair and once through the
+rasteriser.
+
 ## MS-DOS
 
 The Voodoo is the GPU of the planned MS-DOS port (an i386 host). Ready:

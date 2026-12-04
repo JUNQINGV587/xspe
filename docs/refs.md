@@ -1227,7 +1227,17 @@ code is never translated or copied. Cite the file and the commit.
   the 640x480 timings, the PLL writes through dacData and the 150 pages of
   fbiInit2 are src/isa/voodoo/host.lisp's and display.lisp's; its combiner search on four
   pseudo-random input sets (the guest combine matched by trial, fallbacks
-  counted) is what src/isel/vd.lisp does with a proof instead.
+  counted) is what src/isel/vd.lisp does with a proof instead. Its RDP
+  mapping (docs/platforms.md "The 3dfx kernel", core/hle/raster.s,
+  vd_kernel.s) is what src/isel/rdpvd.lisp's design follows, re-derived
+  from src/isa/rdp: the primitive and environment colours in color0 and
+  color1, the shade-free part of the combiner baked into the texture, a
+  texture of one wrap period or the clamp range at a power of two up to
+  256 texels with aspect up to 8:1, the 16-bit texel format chosen by
+  content, a cache of uploaded textures, the blender as alphaMode's
+  factors, the fog unit with the shade alpha, decal depth as a bias,
+  depth fills when the colour image is the Z image, and the colour image
+  read back before a TMEM load.
   Its loader `dos/o64.asm` (O64.COM, nasm Intel syntax) is taken, at the
   user's word (the author's own project), and translated to AT&T syntax as
   tools/dosload/dosload.S: the CPU and FPU checks, XMS, the demand paging
