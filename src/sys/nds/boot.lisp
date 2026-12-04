@@ -66,6 +66,7 @@
   (timers-reset)
   (dma-reset)
   (card-reset)
+  (spu-reset)
   (dotimes (b 9) (setf (aref *vramcnt* b) 0))
   (vram-remap)
   (lcd-reset)

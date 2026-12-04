@@ -52,6 +52,7 @@
            (nds-gpu-vblank)
            (when (logbitp 3 *dispstat*) (nds-irq-raise +irq-vblank+))
            (dma-trigger +dma-vblank+)
+           (spu-run)
            (setq *frames* (+ *frames* 1) *frame-done* 1))
           ((= line (- +frame-lines+ 1))
            (setq *dispstat* (logand *dispstat* (lognot 1))))))
