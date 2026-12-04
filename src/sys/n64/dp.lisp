@@ -32,6 +32,11 @@
 ;;;; RDP (rdp-span-read, rdp-span-write), which does not describe them: it
 ;;;; refuses them, reads 0, and counts and names the gap ('rdp: ...').
 ;;;;
+;;;; The graphics HLE's check (the n64-gfx-check switch, src/sys/n64/gfx):
+;;;; while *DP-CAPTURE* is 1 or 2, a list goes to the capture buffer of
+;;;; that number instead of the RDP (DP-CAPTURE, which also moves CURRENT
+;;;; to END: the RDP looks done with it).
+;;;;
 ;;;; LLE only: nothing.
 
 (in-package :sys.n64)
@@ -97,23 +102,31 @@
           (when (= out 1) (host-n64-rdp-record 2 i w))))))
   nil)
 
+;; the check's capture (src/sys/n64/gfx/check.lisp defines DP-CAPTURE again)
+(declaim (type u8 *dp-capture*))
+(defparameter *dp-capture* 0)
+(declaim (notinline dp-capture))
+(defun dp-capture () nil)
+
 (defun dp-process ()
   "the list from CURRENT to END to the RDP, unless frozen"
   (when (and (= (logand *dpc-status* dpc-freeze) 0) (< *dpc-current* *dpc-end*))
-    (let ((xbus (logand *dpc-status* dpc-xbus)) (rec (host-n64-rdp-recorded *frames*)))
-      (declare (type u32 xbus rec))
-      (when (= rec 1)
-        (unless (= *dp-record-frame* *frames*)
-          (unless (= *dp-record-frame* #xFFFFFFFF) (host-n64-rdp-record 5 *dp-record-frame* 0))
-          (setq *dp-record-frame* *frames*))
-        (dp-record-changes 1)
-        (when (= xbus 1)
-          (loop for a of-type u32 from (logand *dpc-current* #xFF8) below #x1000 by 4 do
-            (host-n64-rdp-record 4 a (mem-read 32 (+ #x04000000 a)))))
-        (host-n64-rdp-record 3 *dpc-current* (logior *dpc-end* (ash xbus 31))))
-      (setq *dpc-current* (rdp-process *rdp* *dpc-current* *dpc-end* xbus))
-      ;; what the RDP wrote is the replay's own
-      (when (= rec 1) (dp-record-changes 0))))
+    (if (build-case (:n64-gfx-check (/= *dp-capture* 0)) (t nil))
+        (dp-capture)
+        (let ((xbus (logand *dpc-status* dpc-xbus)) (rec (host-n64-rdp-recorded *frames*)))
+          (declare (type u32 xbus rec))
+          (when (= rec 1)
+            (unless (= *dp-record-frame* *frames*)
+              (unless (= *dp-record-frame* #xFFFFFFFF) (host-n64-rdp-record 5 *dp-record-frame* 0))
+              (setq *dp-record-frame* *frames*))
+            (dp-record-changes 1)
+            (when (= xbus 1)
+              (loop for a of-type u32 from (logand *dpc-current* #xFF8) below #x1000 by 4 do
+                (host-n64-rdp-record 4 a (mem-read 32 (+ #x04000000 a)))))
+            (host-n64-rdp-record 3 *dpc-current* (logior *dpc-end* (ash xbus 31))))
+          (setq *dpc-current* (rdp-process *rdp* *dpc-current* *dpc-end* xbus))
+          ;; what the RDP wrote is the replay's own
+          (when (= rec 1) (dp-record-changes 0)))))
   nil)
 
 (defun rcp-cycles () (floor (* *now* 2) 3))

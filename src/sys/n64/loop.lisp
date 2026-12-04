@@ -33,7 +33,8 @@
     (1 (pi-dma-event))
     (2 (pi-io-event))
     (3 (si-dma-event))
-    (t (ai-buffer-event)))
+    (4 (ai-buffer-event))
+    (t (rsp-hle-finish)))
   nil)
 
 (defun run-events ()

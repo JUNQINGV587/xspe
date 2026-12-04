@@ -131,6 +131,11 @@
   (let ((f (and (find-package :rec) (find-symbol "REC-SUMMARY" :rec))))
     (and f (fboundp f) `(,f))))
 
+;; the graphics HLE's counts (src/sys/n64/gfx/task.lisp, GFX-SUMMARY), in a build that has it
+(defmacro n64-gfx-summary ()
+  (let ((f (and (find-package :sys.n64.gfx) (find-symbol "GFX-SUMMARY" :sys.n64.gfx))))
+    (and f (fboundp f) `(,f))))
+
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (when (= *opt-vi-shot* 1) (n64-vi-shot))
@@ -151,6 +156,7 @@
     (host-write-string " M instructions/s")
     (host-newline)
     (n64-rec-summary)
+    (n64-gfx-summary)
     (say 2 "run: mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " cause " (hex (aref (mips-cop0 *cpu*) 13) 8))))
 

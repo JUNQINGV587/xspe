@@ -134,6 +134,12 @@ else()
 endif()
 xspe_switch(mem-alias-check VAR XSPE_MEM_ALIAS_CHECK DEFAULT ${xspe_alias_check}
     DOC "a guest address whose bits 59:28 the {4:28} host map drops stops the program (HOST-EA): no cost when off")
+# the N64's graphics microcode high-level emulated (src/sys/n64/gfx): an HLE build has it; off, the
+# RSP runs every microcode (the reference its RDP commands are compared with)
+xspe_switch(n64-gfx VAR XSPE_N64_GFX_HLE HLE ON LLE OFF
+    DOC "the N64's graphics tasks of a known microcode done in HLE, not on the RSP (src/sys/n64/gfx)")
+xspe_switch(n64-gfx-check VAR XSPE_N64_GFX_CHECK
+    DOC "each graphics task the HLE does also runs on the RSP first; their RDP commands are compared (src/sys/n64/gfx)")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK
     DOC "the PS4's flipped GPU-drawn buffers are copied back to guest memory (re-tiled) at every flip: waits for the device")
 xspe_switch(isel-superopt VAR XSPE_ISEL_SUPEROPT DEFAULT ON

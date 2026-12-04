@@ -20,4 +20,9 @@
     ;; the picture (present.lisp)
     #:n64-frame-hash #:n64-vi-shot #:n64-show #:n64-show-close #:*hash-every* #:*present-every*
     ;; audio (ai.lisp)
-    #:*audio-on*))
+    #:*audio-on*
+    ;; for the HLE of RSP tasks (src/sys/n64/gfx): the SP and DP registers, the task's event
+    #:*rsp-hle* #:rsp-hle-start #:rsp-hle-booted #:rsp-hle-finish #:rsp-break
+    #:*sp-status* #:*sp-mem-addr* #:*sp-dram-addr* #:*sp-rd-len* #:*sp-wr-len*
+    #:*dpc-start* #:*dpc-end* #:*dpc-current* #:*dpc-status* #:*dp-capture* #:dp-capture
+    #:sched-in #:ev-sp-task #:mi-update #:sp-dma-written))

@@ -52,11 +52,12 @@
 (defconstant ev-pi-io 2)                ; a CPU write to the cartridge bus has gone out
 (defconstant ev-si-dma 3)               ; an SI DMA completed
 (defconstant ev-ai-buffer 4)            ; the AI finished playing its buffer
-(defconstant ev-count 5)
+(defconstant ev-sp-task 5)              ; an RSP task done in HLE ends (src/sys/n64/gfx)
+(defconstant ev-count 6)
 (defconstant ev-never #xFFFFFFFFFFFFFFFF)
 
-(declaim (type (simple-array (unsigned-byte 64) (5)) *ev-at*))
-(defparameter *ev-at* (make-array 5 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF))
+(declaim (type (simple-array (unsigned-byte 64) (6)) *ev-at*))
+(defparameter *ev-at* (make-array 6 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF))
 
 (defun sched-recompute ()
   (let ((m ev-never))

@@ -37,6 +37,16 @@
 ;;;; its own that halts it leaves +rsp-halt+ (bus.lisp), which ends its
 ;;;; run. The machine clears mips-exc before the RSP runs again.
 ;;;;
+;;;; A task done in HLE (the n64-gfx switch, src/sys/n64/gfx): when the
+;;;; CPU starts the RSP (SP_STATUS's halt cleared), RSP-HLE-START may watch
+;;;; the boot (*RSP-HLE* 2): the RSP runs rspboot, and RSP-HLE-BOOTED sees
+;;;; each step. At the microcode's start the HLE may take the task (1):
+;;;; then the RSP does not run its instructions until RSP-HLE-FINISH, at
+;;;; the event EV-SP-TASK, has done the task and ended it as the microcode
+;;;; would (or given the rest of it to the RSP). These are defined again by
+;;;; the HLE area; here they do nothing. SP-DMA-WRITTEN tells the HLE's
+;;;; check build of each word a DMA writes to RDRAM.
+;;;;
 ;;;; LLE only: nothing.
 
 (in-package :sys.n64)
@@ -61,10 +71,24 @@
 (defparameter *sp-semaphore* 0)
 (defparameter *rsp-budget* 0)          ; RCP cycles owed, in thirds of a PClock
 (defparameter *rsp-insns* 0)
+(declaim (type u8 *rsp-hle*))
+(defparameter *rsp-hle* 0)             ; 1: a task in HLE runs, the RSP's instructions wait;
+                                       ; 2: rspboot runs on the RSP, RSP-HLE-BOOTED sees each step
+
+(declaim (notinline rsp-hle-start rsp-hle-booted rsp-hle-finish))
+(defun rsp-hle-start () 0)             ; defined again by src/sys/n64/gfx: 2 when it watches the boot
+(defun rsp-hle-booted (pc)             ; the RSP stepped from PC: 1 when the HLE takes the task
+  (declare (type u32 pc) (ignore pc))
+  0)
+(defun rsp-hle-finish () nil)          ; the task's end (the event EV-SP-TASK)
+(declaim (notinline sp-dma-written))
+(defun sp-dma-written (a v)              ; the graphics HLE's check: a DMA wrote V at RDRAM A
+  (declare (type u32 a) (type u64 v) (ignore a v))
+  nil)
 
 (defun sp-reset ()
   (setq *sp-mem-addr* 0 *sp-dram-addr* 0 *sp-rd-len* 0 *sp-wr-len* 0 *sp-status* sp-halt *sp-semaphore* 0
-        *rsp-budget* 0 *rsp-insns* 0)
+        *rsp-budget* 0 *rsp-insns* 0 *rsp-hle* 0)
   (dotimes (i 1024) (mem-write 64 (+ +dmem+ (* 8 i)) 0))
   (rsp-set-pc *rsp* 0)
   nil)
@@ -80,20 +104,26 @@
 (defun rsp-run-cycles (cycles)
   "the RSP on by CYCLES PClocks (two RCP cycles for three), or nothing while halted"
   (declare (type u32 cycles))
-  (if (/= (logand *sp-status* sp-halt) 0)
+  (if (or (/= (logand *sp-status* sp-halt) 0) (build-case (:n64-gfx (= *rsp-hle* 1)) (t nil)))
       (setq *rsp-budget* 0)
       (progn
         (setq *rsp-budget* (+ *rsp-budget* (* cycles 2)))
         (loop while (>= *rsp-budget* 3) do
           (setq *rsp-budget* (- *rsp-budget* 3) *rsp-insns* (+ *rsp-insns* 1))
-          (rsp-step *rsp*)
-          ;; a stop request: BREAK, or its own MTC0 that halted it (+rsp-halt+, rsp-cop0-write)
-          (let ((e (mips-exc *rsp*)))
-            (when (/= e 0)
-              (setf (mips-exc *rsp*) 0)
-              (when (= e +exc-break+) (rsp-break))))
-          (when (/= (logand *sp-status* sp-halt) 0)
-            (setq *rsp-budget* 0)))))
+          (let ((pc (mips-pc *rsp*)))
+            (declare (type u32 pc) (ignorable pc))
+            (rsp-step *rsp*)
+            ;; a stop request: BREAK, or its own MTC0 that halted it (+rsp-halt+, rsp-cop0-write)
+            (let ((e (mips-exc *rsp*)))
+              (when (/= e 0)
+                (setf (mips-exc *rsp*) 0)
+                (when (= e +exc-break+) (rsp-break))))
+            (when (/= (logand *sp-status* sp-halt) 0)
+              (setq *rsp-budget* 0))
+            ;; rspboot watched: at the microcode's start the HLE can take the task
+            (build-case (:n64-gfx (when (and (= *rsp-hle* 2) (= (rsp-hle-booted pc) 1))
+                                    (setq *rsp-budget* 0)))
+                        (t nil))))))
   nil)
 
 (defmacro rsp-advance (cycles)
@@ -129,7 +159,10 @@
       (dotimes (k (ash (+ length 1) -3))
         (let ((m (+ bank (logand (+ mem (* 8 k)) #xFFF))) (d (+ dram (* 8 k))))
           (if (= to-rdram 1)
-              (when (< d *rdram-size*) (mem-write 64 d (mem-read 64 m)) (code-write d))
+              (when (< d *rdram-size*)
+                (mem-write 64 d (mem-read 64 m))
+                (code-write d)
+                (build-case (:n64-gfx-check (sp-dma-written d (mem-read 64 m))) (t nil)))
               (mem-write 64 m (if (< d *rdram-size*) (mem-read 64 d) 0)))))
       (setq mem (logand (+ mem length 1) #xFFF) dram (+ dram length 1 skip)))
     (setq *sp-mem-addr* (logior (logand *sp-mem-addr* #x1000) mem)
@@ -147,15 +180,19 @@
 
 (defun sp-status-write (v)
   (declare (type u32 v))
-  (clear-set v 0 1 sp-halt)
-  (when (logbitp 2 v) (setq *sp-status* (logand *sp-status* (lognot sp-broke))))
-  (let ((c (logbitp 3 v)) (s (logbitp 4 v)))
-    (when (and c (not s)) (mi-clear +mi-sp+))
-    (when (and s (not c)) (mi-raise +mi-sp+)))
-  (clear-set v 5 6 #x20)                  ; single step
-  (clear-set v 7 8 sp-intr-break)
-  (dotimes (k 8)
-    (clear-set v (+ 9 (* 2 k)) (+ 10 (* 2 k)) (ash #x80 k)))
+  (let ((start (and (logbitp 0 v) (not (logbitp 1 v)) (/= (logand *sp-status* sp-halt) 0))))
+    (clear-set v 0 1 sp-halt)
+    (when (logbitp 2 v) (setq *sp-status* (logand *sp-status* (lognot sp-broke))))
+    (let ((c (logbitp 3 v)) (s (logbitp 4 v)))
+      (when (and c (not s)) (mi-clear +mi-sp+))
+      (when (and s (not c)) (mi-raise +mi-sp+)))
+    (clear-set v 5 6 #x20)                ; single step
+    (clear-set v 7 8 sp-intr-break)
+    (dotimes (k 8)
+      (clear-set v (+ 9 (* 2 k)) (+ 10 (* 2 k)) (ash #x80 k)))
+    ;; the CPU started the RSP: a task the HLE does takes its place
+    (build-case (:n64-gfx (when (and start (/= *rsp-hle* 1)) (rsp-hle-start)))
+                (t (when start nil))))
   nil)
 
 (defun sp-reg-read (p)
