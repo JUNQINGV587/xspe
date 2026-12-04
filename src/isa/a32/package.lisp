@@ -16,7 +16,11 @@
     #:a32-uncond-execute #:a32-uncond-decode
     #:arm-step #:arm-run #:it-advance
     ;; the privileged state of a model with :privileged (mode.lisp)
-    #:arm-bank #:arm-spsr #:arm-irq-line #:arm-fiq-line #:arm-vbase
+    #:arm-bank #:arm-spsr #:arm-irq-line #:arm-fiq-line #:arm-vbase #:arm-halted
+    ;; CP15 of a model with :cp15 (cp15.lisp)
+    #:arm-cp15 #:arm-cp15-written #:arm-cp15-read #:arm-cp15-write #:arm-tcm-base #:arm-tcm-size
+    #:+cp15-control+ #:+cp15-dcacheable+ #:+cp15-icacheable+ #:+cp15-bufferable+ #:+cp15-dap+
+    #:+cp15-region+ #:+cp15-dlock+ #:+cp15-ilock+ #:+cp15-dtcm+ #:+cp15-itcm+ #:+cp15-trace+
     #:+mode-usr+ #:+mode-fiq+ #:+mode-irq+ #:+mode-svc+ #:+mode-abt+ #:+mode-und+ #:+mode-sys+
     #:+vec-reset+ #:+vec-undef+ #:+vec-svc+ #:+vec-pabt+ #:+vec-dabt+ #:+vec-irq+ #:+vec-fiq+
     #:arm-mode #:arm-bank-of #:arm-switch-mode #:arm-write-cpsr #:arm-spsr-of #:arm-set-spsr-of

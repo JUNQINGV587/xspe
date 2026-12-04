@@ -63,7 +63,11 @@
             :type (simple-array (unsigned-byte 32) (6)))   ; the SPSR of banks 1-5
            (irq-line 0 :type (unsigned-byte 1))
            (fiq-line 0 :type (unsigned-byte 1))
-           (vbase 0 :type (unsigned-byte 32))))))
+           (vbase 0 :type (unsigned-byte 32))
+           (halted 0 :type (unsigned-byte 1))))  ; waiting for an interrupt (mode.lisp)
+     ,@(when (a32-has :cp15)
+         '((cp15 (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+            :type (simple-array (unsigned-byte 32) (32)))))))  ; CP15's registers (cp15.lisp)
 
 (define-arm-state
   (r (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)

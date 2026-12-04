@@ -21,6 +21,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mode.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cp15.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shift.lisp
     ${CMAKE_CURRENT_LIST_DIR}/int.lisp

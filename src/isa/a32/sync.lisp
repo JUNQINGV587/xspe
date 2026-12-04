@@ -101,34 +101,46 @@
          (set-mem ,(* 8 size) addr ,(if (= size 4) `(r ,tt) `(logand (r ,tt) ,(ones (* 8 size))))))))
 
 ;; a privileged model without CP15's description (:cp15) has no
-;; coprocessor: MRC and MCR to p14 and p15 are UNDEFINED (the arm7tdmi;
-;; the arm946e and arm11 until cp15.lisp describes theirs)
+;; coprocessor: MRC and MCR to p14 and p15 are UNDEFINED (the arm7tdmi).
+;; With :cp15 they reach cp15.lisp's registers
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun no-coprocessors-p () (and (a32-has :privileged) (not (a32-has :cp15)))))
 
 ;; MRC ([instrs32] MRC_Op_A): CP15's registers at EL0 into Rt (Rt 15, the
 ;; APSR, is no such register's)
 (defmacro mrc-op (cp opc1 crn crm opc2 tt)
-  (if (no-coprocessors-p)
-      '(raise :illegal)
+  (cond ((no-coprocessors-p) '(raise :illegal))
+        ((a32-has :cp15)
+         `(if (/= ,cp 1)
+              (raise :illegal)
+              (let ((val (arm-cp15-read cpu (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2))))
+                (when (= (arm-exc cpu) 0)
+                  (if (= ,tt 15)
+                      (set-reg-fields cpsr n (bit-at val 31) z (bit-at val 30) c (bit-at val 29) v (bit-at val 28))
+                      (set-r ,tt val))))))
+        (t
   `(let ((key (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2)))
      (cond ((or (/= ,cp 1) (= ,tt 15)) (if (= ,tt 15) (raise :unpredictable) (raise :illegal)))
            ((= key #x0D02) (set-r ,tt (reg tpidrurw)))
            ((= key #x0D03) (set-r ,tt (reg tpidruro)))
            (t (feature-case
                 (:generic-timer (if (= key #x0E00) (set-r ,tt (model-value :cntfrq)) (raise :illegal)))
-                (t (raise :illegal))))))))
+                (t (raise :illegal)))))))))
 
 ;; MCR ([instrs32] MCR_Op_A): Rt into TPIDRURW; the CP15 barriers
 (defmacro mcr-op (cp opc1 crn crm opc2 tt)
-  (if (no-coprocessors-p)
-      '(raise :illegal)
+  (cond ((no-coprocessors-p) '(raise :illegal))
+        ((a32-has :cp15)
+         `(if (/= ,cp 1)
+              (raise :illegal)
+              (arm-cp15-write cpu (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2) (r ,tt))))
+        (t
   `(let ((key (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2)))
      (cond ((/= ,cp 1) (raise :illegal))
            ((= key #x0D02) (set-reg tpidrurw (r ,tt)))
            ((= key #x0754) (end-block))
            ((or (= key #x07A4) (= key #x07A5)) nil)
-           (t (raise :illegal))))))
+           (t (raise :illegal)))))))
 
 ;; MRRC ([instrs32] MRRC_Op_A): the counter, Rt its low word, Rt2 its high
 (defmacro mrrc-op (cp opc1 crm tt t2)

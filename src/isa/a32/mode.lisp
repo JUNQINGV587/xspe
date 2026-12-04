@@ -51,6 +51,10 @@
 ;;;; step takes FIQ, then IRQ, before the next instruction where the line
 ;;;; is 1 and CPSR.F or CPSR.I is 0 (ARM-TAKE-INTERRUPT).
 ;;;;
+;;;; ARM-HALTED (0 or 1) is a wait for interrupt (CP15's c7, c0, 4 or the
+;;;; WFI hint, or a machine's halt register): the step runs nothing until
+;;;; the IRQ or FIQ line is 1, which clears it, masked or not.
+;;;;
 ;;;; Exception return (ARM-EXCEPTION-RETURN, [ARMARM5] A2.6.10): CPSR :=
 ;;;; the mode's SPSR, the bank exchanged; the instruction writes the pc
 ;;;; (MOVS and SUBS pc, LDM with ^ and the pc, RFE: priv.lisp).

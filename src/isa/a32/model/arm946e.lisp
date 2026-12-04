@@ -8,7 +8,9 @@
 ;;;; and :armv5te. No VFP, no Advanced SIMD, nothing of ARMv6 (the media
 ;;;; instructions, the exclusives, the hints) and no Thumb-2: Thumb's BL
 ;;;; and BLX (immediate) are two 16-bit instructions (:bl-halves). The
-;;;; ARM946E-S's CP15 (its MPU and TCMs) is the machine's hook. It runs
+;;;; ARM946E-S's CP15 (:cp15: its control register, protection unit, TCM
+;;;; regions and wait for interrupt) is described in cp15.lisp; what it does
+;;;; to the memory map is the machine's hook, ARM-CP15-WRITTEN. It runs
 ;;;; every processor mode (:privileged, mode.lisp). The
 ;;;; differences are tabled in docs/a32-from-sail.md ("The models").
 
@@ -16,4 +18,4 @@
 
 (defmodel arm946e :family a32 :isa (a32 t32 t16)
   :doc "ARM946E-S: ARMv5TE, ARM and Thumb-1, the DSP additions, no VFP"
-  :features (:armv5t :armv5te :privileged :swp :bl-halves))
+  :features (:armv5t :armv5te :privileged :cp15 :swp :bl-halves))

@@ -83,12 +83,17 @@
               (step-end))))))
 
 ;; a privileged model (mode.lisp) takes a pending FIQ or IRQ instead of the
-;; instruction: the interrupt is the step
+;; instruction: the interrupt is the step. Halted (a wait for interrupt,
+;; ARM-HALTED), it runs nothing until the IRQ or FIQ line is 1, which
+;; wakes it whether or not CPSR.I or F masks it ([ARMARM7] B1.8.13)
 (defun arm-step (cpu)
   (declare (type arm cpu))
   (with-isa (a32)
     (feature-case
-      (:privileged (when (= (arm-take-interrupt cpu) 0) (arm-step-insn)))
+      (:privileged
+       (unless (and (= (arm-halted cpu) 1) (= (logior (arm-irq-line cpu) (arm-fiq-line cpu)) 0))
+         (setf (arm-halted cpu) 0)
+         (when (= (arm-take-interrupt cpu) 0) (arm-step-insn))))
       (t (arm-step-insn)))))
 
 ;; step until pc = STOP, an exception, or MAX steps; -> the steps run

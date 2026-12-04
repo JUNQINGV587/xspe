@@ -138,6 +138,7 @@ the body expands ([ARMARM5]):
 | STM of the base, not the lowest, with write-back | without `:armv7` | the written-back value *(unverified)*; ARMv7 UNKNOWN |
 | a store of R15 (STR, STM) | `:pc-store-offset 12` (arm7tdmi) | the instruction's address + 12; else + 8 *(unverified for the ARM7TDMI)* |
 | MRC, MCR to p14 and p15 | `:privileged` without `:cp15` | UNDEFINED (the ARM7TDMI has no CP15) |
+| MRC, MCR to p15 | `:cp15` (arm946e) | the model's CP15 registers (src/isa/a32/cp15.lisp); User mode UNDEFINED; the machine's hook `arm-cp15-written` after a write |
 
 Before ARMv6T2 every Thumb instruction is a halfword. Thumb's BL and BLX
 (immediate) are two: the first (bits 15-11 11110) puts PC +
