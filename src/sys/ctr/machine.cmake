@@ -8,11 +8,10 @@
 # up to its first SVC.
 set(XSPE_GUESTS a32)
 set(XSPE_MACHINE_INTERP ON)
-# the CPU model: the ARM11 MPCore's ARMv6K is the model to come (src/isa/a32/model/arm11.lisp, the armold
-# branch); until then the Cortex-A9's ARMv7-A (a9.lisp), a superset that runs what an ARMv6K program does,
-# unless the user's -DXSPE_A32_MODEL says otherwise
+# the CPU model: the ARM11 MPCore's ARMv6K with VFPv2 and its CP15 (src/isa/a32/model/arm11.lisp), unless the
+# user's -DXSPE_A32_MODEL says otherwise
 if(NOT DEFINED CACHE{XSPE_A32_MODEL})
-    set(XSPE_A32_MODEL a9 CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp (a57, a9)")
+    set(XSPE_A32_MODEL arm11 CACHE STRING "AArch32 CPU model: src/isa/a32/model/<model>.lisp (arm11, a9, ...)")
 endif()
 set(XSPE_MACHINE_MODES hle lle)
 set(XSPE_MACHINE_AREAS sys/ctr/kernel)

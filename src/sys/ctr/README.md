@@ -37,8 +37,8 @@ program and runs it raw, up to its first SVC, where it stops with "no kernel".
 
 ## The CPU
 
-The model is `XSPE_A32_MODEL`, which defaults to `a9` for now. The ARM11's ARMv6K model
-(`arm11`) is the armold branch's. When it lands, the default becomes `arm11`.
+The model is `XSPE_A32_MODEL`, which defaults to `arm11`: the ARM11 MPCore's ARMv6K with VFPv2
+and its CP15. The kernel keeps TPIDRURO (the TLS slot) and TPIDRURW for each thread.
 
 An SVC stops the state with its pc at the instruction. The run loop reads its immediate, moves
 the pc past it and calls the kernel's `ctr-svc`. The thread's TLS slot is at
