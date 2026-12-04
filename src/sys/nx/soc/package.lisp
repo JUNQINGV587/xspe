@@ -4,7 +4,7 @@
 (defpackage :sys.nx.soc
   (:use :cl :core :lib :dev :dev.i2c :dev.sdcard :dev.sdhci :dev.fb :dev.tegra :sys.nx)
   (:export
-    #:+iram+ #:+iram-size+ #:+dram+ #:*soc-us* #:*soc-unmapped* #:*soc-last-unmapped* #:*soc-last-read*
+    #:+iram+ #:+iram-size+ #:+dram+ #:*soc-us* #:*soc-unmapped* #:*soc-last-unmapped* #:*soc-last-read* #:soc-say-accesses
     #:*mc* #:*emc0* #:*emc1* #:*dc* #:*dsi* #:*se* #:*tsec* #:*gpio* #:*i2c1* #:*i2c5* #:*sdmmc1*
     #:*car* #:*tmr* #:*rtc* #:*pmc* #:*misc*
     #:soc-reset #:soc-insert-sd #:soc-advance #:soc-read32 #:soc-write32 #:soc-read #:soc-write))

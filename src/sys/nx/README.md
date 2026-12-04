@@ -49,10 +49,31 @@ console's panel is mounted (720 x 1280 on its side): 1280 x 720. A jump
 from code to the low page and a stack fallen below IRAM are said once,
 with the registers.
 
+Atmosphère 1.12.2's fusee, from Hekate (`hekate_ipl.ini`: `autoboot=1`,
+`bootwait=0`, an entry with `payload=bootloader/payloads/fusee.bin`) or
+run directly, with the release on the card and `--keys`: it brings up
+the PMIC, DRAM (its memory training), the display (its framebuffer at
+C040_0000h), mounts the card, reads `atmosphere/package3`, runs the
+TSEC's keygen (the HLE answer above) and derives its keys, its master
+key test vector passing; then it stops at the eMMC (SDMMC4 has no card),
+its fatal screen saying so. What it reads next comes from the console's
+NAND: package1 from BOOT0, package2 from the BCPKG2 partition (or an
+emuMMC on the card). The fuses read as an Icosa in production
+(RESERVED_ODM4 204h).
+
+    build-nxmle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
+
     build-nxmle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
 
 The TSEC's Falcon is not described (its ISA, and the
-signed firmware it runs): STARTCPU halts it at once. The SE does AES (ECB,
+signed firmware it runs): STARTCPU halts it at once. **Open issue: the
+TSEC as HLE.** For now, with `--keys FILE` (a keys file, `name = hex`, as
+Lockpick_RCM writes one; it stays outside the tree) holding `tsec_key`
+and a `tsec_root_key_0N`, STARTCPU is answered as a keygen firmware
+succeeds: MAILBOX1 B0B0B0B0h, the Falcon halted, and the SE's key slots
+12 and 13 holding the two keys ([AMS]). The firmware is not run or
+checked. Whether the TSEC stays HLE, or its Falcon is described and its
+firmware run, is not decided. The SE does AES (ECB,
 CBC, OFB, CTR, key slots), SHA-256 and a random source of its own; RSA, the
 SRK and the context save are refused. SD writes go to an overlay in the
 wide space (sparse: memory only for the blocks written), for the run:

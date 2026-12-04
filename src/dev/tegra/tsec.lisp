@@ -20,6 +20,14 @@
 ;;;; model does not have. STARTCPU is refused (said once): the Falcon halts
 ;;;; at once (CPUCTL HALTED) and leaves the mailboxes as they were, so a
 ;;;; driver that waits for a mailbox times out, as on a TSEC that fails.
+;;;;
+;;;; An HLE answer, for now (an open issue: whether the TSEC stays HLE is
+;;;; not decided; src/sys/nx/README.md): with ANSWER set (the board sets it
+;;;; when it has the keys a keygen firmware leaves, sys/nx --keys), STARTCPU
+;;;; halts the Falcon with MAILBOX1 B0B0B0B0h, what Atmosphere's fusee
+;;;; takes for its tsec_keygen's success ([AMS] libexosphere tsec_api.cpp),
+;;;; and counts the answer in ANSWERED; the board puts the keys where the
+;;;; firmware would. Nothing of the firmware is run or checked.
 
 (in-package :dev.tegra)
 
@@ -27,7 +35,9 @@
   (imem (make-array #x8000 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (32768)))
   (dmem (make-array #x4000 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (16384))))
+   :type (simple-array (unsigned-byte 8) (16384)))
+  (answer 0 :type (unsigned-byte 32))      ; 1: STARTCPU answered as a keygen firmware succeeds (HLE)
+  (answered 0 :type (unsigned-byte 32)))   ; the STARTCPUs so answered
 
 (defmacro ttsec-r (t0 off) `(dev-reg ,t0 ,off))
 
@@ -50,6 +60,10 @@
   (declare (type tegra-tsec ts) (type u32 off v mask))
   (dev-store ts off v mask)
   (cond ((= off #x1118) (ttsec-dma ts))
+        ((and (= off #x1100) (logbitp 1 (ttsec-r ts off)) (= (ttsec-answer ts) 1))
+         (dev-refuse ts 1 "tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX1 B0B0B0B0h), "
+                     "the firmware not run (an open issue)")
+         (setf (ttsec-r ts #x1044) #xB0B0B0B0 (ttsec-r ts off) #x10 (ttsec-answered ts) (+ (ttsec-answered ts) 1)))
         ((and (= off #x1100) (logbitp 1 (ttsec-r ts off)))
          (dev-refuse ts 0 "tegra tsec: the Falcon is not described (no ISA, signed firmware): it halts at once")
          (setf (ttsec-r ts off) #x10)))

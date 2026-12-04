@@ -42,7 +42,9 @@
 ;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x;
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
 ;;;;     (the T210; 2 is the T210B01);
-;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; the rest 0;
+;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; RESERVED_ODM4 (1D8h)
+;;;;     204h, an Icosa in production; the rest 0;
+;;;;   * KFUSE: STATE (80h) done, its CRC passed;
 ;;;;   * PMC, PINMUX: read back what was written.
 ;;;; Time passes when the machine says (SOC-ADVANCE): a frame ends on the
 ;;;; display every 16 667 µs (60 Hz).
@@ -87,6 +89,10 @@
 (defparameter *pinmux* (make-dev))
 (defparameter *fuse* (make-dev))
 (defparameter *bpcache* (make-dev))     ; the BPMP's cache controller
+;; the keys a TSEC keygen firmware leaves in the SE (an HLE answer, an open issue: dev/tegra/tsec.lisp):
+;; words 0-3 the TSEC key (slot 12), 4-7 the TSEC root key (slot 13), from --keys (soc/boot.lisp)
+(declaim (type (simple-array (unsigned-byte 32) (8)) *tsec-keys*))
+(defparameter *tsec-keys* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (declaim (type u64 *soc-last-read*))
 (defparameter *soc-last-read* 0)        ; the last device register read (where a driver waits)
 (defparameter *soc-us* 0)                 ; the machine's time in microseconds
@@ -120,8 +126,11 @@
   (tgpio-drive *gpio* +port-z+ 2 1)
   (setf (dev-reg *misc* #x804) (logior (ash #x21 8) (ash 1 4)))
   ;; the fuses: SKU_INFO (110h) 83h, the Switch's T210 (ODIN): Minerva checks it ([HEKATE]
-  ;; modules/hekate_libsys_minerva, mtc_mc_emc_regs.h SKU_ODIN); RESERVED_ODM4 (1D8h) 0: DRAM id 0, an Icosa
+  ;; modules/hekate_libsys_minerva, mtc_mc_emc_regs.h SKU_ODIN)
   (setf (dev-reg *fuse* #x110) #x83)
+  ;; RESERVED_ODM4 (1D8h): 204h, an Icosa (hardware type bit 2) in production (state bit 9), DRAM id 0;
+  ;; Atmosphere's fusee decodes these and stops on an undefined type ([AMS] libexosphere fuse_api.cpp)
+  (setf (dev-reg *fuse* #x1D8) #x204)
   (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0 *soc-last-unmapped* 0)
   (dotimes (i 6144) (setf (aref *soc-pages-said* i) 0))
   nil)
@@ -219,8 +228,49 @@
         (t (dev-store *bpcache* off v mask)))
   nil)
 
+;; the last 64 device accesses (a repeat of the last one not counted): physical address, value, 1 a write;
+;; for the reports of a payload gone wrong (SOC-SAY-ACCESSES)
+(declaim (type (simple-array (unsigned-byte 32) (192)) *soc-ring*) (type u32 *soc-ring-n*))
+(defparameter *soc-ring* (make-array 192 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *soc-ring-n* 0)
+
+(defun soc-note (pa v w)
+  (declare (type u64 pa) (type u32 v w))
+  (unless (or (< pa #x50000000) (>= pa #x80000000) (= pa #x60005010))
+    (let ((last (* 3 (logand (- *soc-ring-n* 1) 63))))
+      (unless (and (> *soc-ring-n* 0) (= (aref *soc-ring* last) (wrap 32 pa))
+                   (= (aref *soc-ring* (+ last 1)) v) (= (aref *soc-ring* (+ last 2)) w))
+        (let ((k (* 3 (logand *soc-ring-n* 63))))
+          (setf (aref *soc-ring* k) (wrap 32 pa) (aref *soc-ring* (+ k 1)) v (aref *soc-ring* (+ k 2)) w)
+          (setq *soc-ring-n* (+ *soc-ring-n* 1))))))
+  nil)
+
+(defun soc-say-accesses ()
+  "the last 64 device accesses, oldest first"
+  (let ((n (min 64 *soc-ring-n*)))
+    (dotimes (j n)
+      (let ((k (* 3 (logand (+ (- *soc-ring-n* n) j) 63))))
+        (say 0 "  " (udec (aref *soc-ring* (+ k 2))) " " (hex (aref *soc-ring* k) 8) " "
+             (hex (aref *soc-ring* (+ k 1)) 8)))))
+  nil)
+
+(defun soc-tsec-keys ()
+  "the SE's key slots 12 (the TSEC key) and 13 (the TSEC root key) as a keygen firmware leaves them ([AMS]
+   libexosphere pkg1_se_key_slots.hpp: AesKeySlot_Tsec, AesKeySlot_TsecRoot): the HLE answer's half on the board"
+  (dotimes (i 8) (setf (aref (tse-keys *se*) (+ (* 16 12) i)) 0 (aref (tse-keys *se*) (+ (* 16 13) i)) 0))
+  (dotimes (i 4)
+    (setf (aref (tse-keys *se*) (+ (* 16 12) i)) (aref *tsec-keys* i)
+          (aref (tse-keys *se*) (+ (* 16 13) i)) (aref *tsec-keys* (+ 4 i))))
+  nil)
+
 (defun soc-read32 (pa)
   "the aligned word at physical PA"
+  (declare (type u64 pa))
+  (let ((v (soc-read32-at pa)))
+    (soc-note pa v 0)
+    v))
+
+(defun soc-read32-at (pa)
   (declare (type u64 pa))
   (unless (or (< pa #x50000000) (>= pa #x80000000)) (setq *soc-last-read* pa))
   (let ((w (logand pa (lognot 3))))
@@ -230,6 +280,8 @@
           ((and (>= w #x54200000) (< w #x54240000)) (tdc-read *dc* (logand w #x3FFFF)))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-read *dsi* (logand w #x3FFFF)))
           ((and (>= w #x54500000) (< w #x54540000)) (ttsec-read *tsec* (logand w #x3FFFF)))
+          ;; KFUSE_STATE: the HDCP key fuses read, their CRC passed (DONE 16, CRCPASS 17)
+          ((= w #x7000FC80) #x30000)
           ((and (>= w #x60005000) (< w #x60006000))
            (if (= (logand w #xFFF) #x10) (wrap 32 *soc-us*) (dev-read *tmr* (logand w #xFFF))))
           ((and (>= w #x60006000) (< w #x60007000)) (car-read (logand w #xFFF)))
@@ -252,13 +304,17 @@
 (defun soc-write32 (pa v mask)
   "the byte lanes MASK selects of V to the aligned word at physical PA"
   (declare (type u64 pa) (type u32 v mask))
+  (soc-note pa v 1)
   (let ((w (logand pa (lognot 3))))
     (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*))))
            (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask)))
           ((and (>= w #x50040000) (< w #x50041000)) (bpcache-write (logand w #xFFF) v mask))
           ((and (>= w #x54200000) (< w #x54240000)) (tdc-write *dc* (logand w #x3FFFF) v mask))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
-          ((and (>= w #x54500000) (< w #x54540000)) (ttsec-write *tsec* (logand w #x3FFFF) v mask))
+          ((and (>= w #x54500000) (< w #x54540000))
+           (let ((n (ttsec-answered *tsec*)))
+             (ttsec-write *tsec* (logand w #x3FFFF) v mask)
+             (unless (= n (ttsec-answered *tsec*)) (soc-tsec-keys))))
           ((and (>= w #x60005000) (< w #x60006000)) (dev-store *tmr* (logand w #xFFF) v mask))
           ((and (>= w #x60006000) (< w #x60007000)) (car-write (logand w #xFFF) v mask))
           ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-write *gpio* (logand w #xFFF) v mask))

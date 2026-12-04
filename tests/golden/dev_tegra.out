@@ -74,4 +74,6 @@ ok tsec DMA: 256 bytes into IMEM at 100h
 ok tsec DMA: idle
 tegra tsec: the Falcon is not described (no ISA, signed firmware): it halts at once
 ok tsec STARTCPU: refused, halted, the mailboxes unchanged
+tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX1 B0B0B0B0h), the firmware not run (an open issue)
+ok tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted
 [exit 0]

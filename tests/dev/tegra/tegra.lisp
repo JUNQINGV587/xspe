@@ -366,7 +366,12 @@
     (check "tsec DMA: idle" (logand (ttsec-read ts #x1118) 2) 2)
     (ttsec-write ts #x1100 2 +all+)
     (check "tsec STARTCPU: refused, halted, the mailboxes unchanged"
-           (list (ttsec-read ts #x1100) (ttsec-read ts #x1040) (ttsec-read ts #x1044)) '(#x10 0 0))))
+           (list (ttsec-read ts #x1100) (ttsec-read ts #x1040) (ttsec-read ts #x1044)) '(#x10 0 0))
+    ;; the HLE answer (an open issue): STARTCPU halts with a keygen firmware's success in MAILBOX1
+    (setf (ttsec-answer ts) 1)
+    (ttsec-write ts #x1100 2 +all+)
+    (check "tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted"
+           (list (ttsec-read ts #x1100) (ttsec-read ts #x1044) (ttsec-answered ts)) '(#x10 #xB0B0B0B0 1))))
 
 (defun tegra-main ()
   (host-wmem-reserve 39)

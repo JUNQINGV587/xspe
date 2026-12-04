@@ -20,4 +20,4 @@
     ;; SE (se.lisp)
     #:tegra-se #:make-tegra-se #:tse-attach #:tse-read #:tse-write #:tse-keys
     ;; TSEC (tsec.lisp)
-    #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem))
+    #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem #:ttsec-answer #:ttsec-answered))

@@ -1366,6 +1366,20 @@ code is never translated or copied. Cite the file and the commit.
   memory and is marked *(unverified)* where it is used (src/isa/pica,
   src/sys/ctr/gpu*.lisp).
 
+- **[AMS]** SciresM and contributors. Atmosphère, a customized firmware
+  for the Nintendo Switch, https://github.com/Atmosphere-NX/Atmosphere,
+  GPL-2.0, master at commit `927c5fcb42f8c7f5b78f5b4812eb7b203809af10`
+  (2026-12-02), read 2026-12-04. Read for facts only:
+  libraries/libexosphere/source/fuse/fuse_api.cpp and fuse_registers.hpp
+  (RESERVED_ODM4's fields: hardware state, type and DRAM id, and the SoC
+  type from the type), tsec/tsec_api.cpp and tsec_registers.hpp (the
+  order RunTsecFirmware drives the TSEC in, KFUSE_STATE's DONE and
+  CRCPASS, MAILBOX1 B0B0B0B0h for success), kfuse/kfuse_registers.hpp,
+  include/exosphere/pkg1/pkg1_se_key_slots.hpp (the keygen's key slots 12
+  and 13), and fusee/program/source (the order of fusee's boot, its eMMC
+  and SD reads, its framebuffer at C040_0000h). Used by src/dev/tegra
+  (tsec.lisp) and src/sys/nx/soc; nothing of its code is in xspe.
+
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
   commit `8e1392df4569ac501a115867056b13c361429e9e` (2026-11-11). Read for
