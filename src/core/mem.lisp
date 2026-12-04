@@ -205,7 +205,8 @@
 ;;;   (mem-order)                 the ISA's order, :be or :le
 ;;; With :bus PREFIX (a symbol, or a model form giving one or nil), (mem 32
 ;;; a) is (PREFIX-read32 (wrap 32 a)) and (set-mem 32 a v)
-;;; (PREFIX-write32 (wrap 32 a) (wrap 32 v)): a machine's bus, whose
+;;; (PREFIX-write32 (wrap 32 a) (wrap 32 v)), the address wrapped to
+;;; :addr-width when it is wider than 32 (A64's 64): a machine's bus, whose
 ;;; functions read and write values in the ISA's order. With :space BITS,
 ;;; the accesses are in a declared secondary space of 2^BITS bytes: the
 ;;; global wide space (WMEM-READ / WMEM-WRITE) when :slot is absent, or a
@@ -342,7 +343,7 @@
 
 (defmacro mem (n a &environment env)
   (let* ((m (env-mem env `(mem ,n))) (bus (mem-bus m env)))
-    (cond (bus `(,(bus-fn bus "READ" n) (wrap 32 ,a)))
+    (cond (bus `(,(bus-fn bus "READ" n) (wrap ,(max 32 (getf m :addr-width)) ,a)))
           ((and (getf m :space) (getf m :slot))
            `(smem-read ,(getf m :slot) ,(getf m :space) ,n (ldb (byte ,(getf m :space) 0) ,a)
                        ,(mem-order-key (getf m :order) env)))
@@ -352,7 +353,7 @@
 
 (defmacro set-mem (n a v &environment env)
   (let* ((m (env-mem env `(set-mem ,n))) (bus (mem-bus m env)))
-    (cond (bus `(,(bus-fn bus "WRITE" n) (wrap 32 ,a) (wrap ,n ,v)))
+    (cond (bus `(,(bus-fn bus "WRITE" n) (wrap ,(max 32 (getf m :addr-width)) ,a) (wrap ,n ,v)))
           ((and (getf m :space) (getf m :slot))
            `(smem-write ,(getf m :slot) ,(getf m :space) ,n (ldb (byte ,(getf m :space) 0) ,a) ,v
                         ,(mem-order-key (getf m :order) env) ,(getf m :write-hook)))

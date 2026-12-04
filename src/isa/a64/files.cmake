@@ -1,11 +1,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# AArch64 A64 at EL0 (docs/a64-from-sail.md, src/isa/a64/README.md): the
+# AArch64 A64 (docs/a64-from-sail.md, src/isa/a64/README.md): the
 # encodings from ScarletNX's a64.sail (gen/, tools/sailscaf --a64), the
-# integer data-processing group by hand, and the guest role (exec).
+# semantics by hand, and the guest role (exec).
 # gen/stubs.lisp is not loaded: it is the scaffold the semantics are copied from.
+#
+# XSPE_A64_MODEL: the CPU model the build loads (model/<name>.lisp, a core defmodel of the ISA a64): el0 (a
+# program at EL0 under an HLE system, Horizon's: the default) or a57 (the Switch's Cortex-A57 at EL0 to EL3,
+# with its MMU, its exceptions and interrupts, every physical access through the machine's bus); a machine
+# sets its default before this (src/sys/nx/machine.cmake: a57 in lle). sreg.lisp, el.lisp, mmu.lisp
+# and bus.lisp are loaded for every model and define nothing without the a57 model's features.
+file(GLOB xspe_a64_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
+list(TRANSFORM xspe_a64_models REPLACE "\\.lisp$" "")
+set(XSPE_A64_MODEL el0 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a57)")
+set_property(CACHE XSPE_A64_MODEL PROPERTY STRINGS ${xspe_a64_models})
+if(NOT XSPE_A64_MODEL IN_LIST xspe_a64_models)
+    message(FATAL_ERROR "XSPE_A64_MODEL=${XSPE_A64_MODEL}: no such model (${xspe_a64_models})")
+endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_A64_MODEL}.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sreg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/el.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bus.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mmu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/int.lisp

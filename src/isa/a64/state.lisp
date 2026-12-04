@@ -32,7 +32,60 @@
 (defisa a64 :width 32 :endian :little :state a64
   :doc "AArch64 A64 at EL0: encodings from ScarletNX's a64.sail, docs/a64-from-sail.md")
 
-(defstruct (a64 (:conc-name a64-))
+(defmacro define-a64-state (&rest slots)
+  `(defstruct (a64 (:conc-name a64-))
+     ,@slots
+     ,@(when (a64-has :el3) (a57-slots))))
+
+;; the a57 model's state (el.lisp, mmu.lisp, sys.lisp): one struct per core
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a57-slots ()
+   `(;; PSTATE but NZCV, in SPSR_ELx's places: SP 0, EL 3-2, F I A D 6-9, IL 20, SS 21
+      (pstate #x3CD :type (unsigned-byte 32))
+      ;; SP_EL0 .. SP_EL3; the one PSTATE selects is X[31], its slot here stale
+      (sp (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0)
+       :type (simple-array (unsigned-byte 64) (4)))
+      ;; the system registers kept as they are written (sreg.lisp, +SR-<NAME>+)
+      (sr (make-array ,(symbol-value (quote +a57-nsr+)) :element-type '(unsigned-byte 64) :initial-element 0)
+       :type (simple-array (unsigned-byte 64) (,(symbol-value (quote +a57-nsr+)))))
+      ;; set by the machine: MPIDR_EL1 (core n of the cluster), RVBAR_EL3 (the reset vector)
+      (mpidr #x80000000 :type (unsigned-byte 64))
+      (rvbar 0 :type (unsigned-byte 64))
+      ;; the inputs the machine drives, 1 asserted: IRQ, FIQ, SError, and the GIC's virtual IRQ and FIQ
+      (irq 0 :type (unsigned-byte 1))
+      (fiq 0 :type (unsigned-byte 1))
+      (serror 0 :type (unsigned-byte 1))
+      (virq 0 :type (unsigned-byte 1))
+      (vfiq 0 :type (unsigned-byte 1))
+      ;; 0 running, 1 in WFI, 2 in WFE (el.lisp); the event register
+      (wait 0 :type (unsigned-byte 2))
+      (event 0 :type (unsigned-byte 1))
+      ;; the synchronous exception an instruction raised (:sync): EC, ISS, FAR (when FARV 1), the target EL
+      ;; (0: the usual routing of A64-ROUTE-LOW), and 1 when it returns past the instruction
+      (xec 0 :type (unsigned-byte 8))
+      (xiss 0 :type (unsigned-byte 32))
+      (xfar 0 :type (unsigned-byte 64))
+      (xfarv 0 :type (unsigned-byte 1))
+      (xel 0 :type (unsigned-byte 2))
+      (xnext 0 :type (unsigned-byte 1))
+      ;; what the description does not describe yet, when the step stopped on :not-described
+      (refused 0 :type (unsigned-byte 8))
+      ;; 1 while LDTR or STTR accesses memory as EL0 does (mmu.lisp)
+      (unpriv 0 :type (unsigned-byte 1))
+      ;; the TLB (mmu.lisp): 64 entries, direct mapped by the VA's page
+      (tlb-va (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
+       :type (simple-array (unsigned-byte 64) (64)))
+      (tlb-pa (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0)
+       :type (simple-array (unsigned-byte 64) (64)))
+      (tlb-ctx (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+       :type (simple-array (unsigned-byte 32) (64)))
+      ;; registers kept as set and clear pairs: the debug claim tags, the PMU's enables and overflows
+      (claim 0 :type (unsigned-byte 8))
+      (pmcnten 0 :type (unsigned-byte 32))
+      (pmovs 0 :type (unsigned-byte 32))
+      (pmint 0 :type (unsigned-byte 32)))))
+
+(define-a64-state
   (x (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (32)))   ; X0-X30, and the SP at 31
   ;; ---- the SIMD and FP registers (branch a64-simd) ----
@@ -63,6 +116,8 @@
 (defconstant +exc-illegal+ 1)
 (defconstant +exc-syscall+ 2)
 (defconstant +exc-breakpoint+ 3)
+(defconstant +exc-sync+ 4)          ; a57: the exception the record slots describe (el.lisp)
+(defconstant +exc-refused+ 5)       ; a57: not described yet, A64-REFUSED says what; the step stops
 
 (defregs a64
   (gpr :count 32 :width 64 :role :gpr :slot a64-x)
@@ -74,10 +129,22 @@
   (fpsr :width 32 :role :flags :slot a64-fpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (qc 27) (idc 7) (ixc 4) (ufc 3) (ofc 2) (dzc 1) (ioc 0))))
 
-(defexceptions a64 :place (a64-exc cpu)
-  :kinds ((:illegal +exc-illegal+) (:syscall +exc-syscall+) (:breakpoint +exc-breakpoint+)))
+(defmacro define-a64-exceptions ()
+  (if (a64-has :el3)
+      ;; a57: a raise leaves the body at once (DEFA64's block A64-SEM), so a fault writes nothing more
+      '(defexceptions a64 :place (a64-exc cpu) :exit (return-from a64-sem 0)
+        :kinds ((:illegal +exc-illegal+) (:syscall +exc-syscall+) (:breakpoint +exc-breakpoint+)
+                (:sync +exc-sync+) (:not-described +exc-refused+)))
+      '(defexceptions a64 :place (a64-exc cpu)
+        :kinds ((:illegal +exc-illegal+) (:syscall +exc-syscall+) (:breakpoint +exc-breakpoint+)))))
+(define-a64-exceptions)
 (defcontrol a64 :pc (a64-pc cpu) :npc (a64-npc cpu) :addr-width 64 :insn-bytes 4 :rel-base :pc)
-(defmem a64 :order :le :addr-width 64 :space 39)
+(defmacro define-a64-mem ()
+  (if (a64-has :mmu)
+      ;; a57: every access a body makes is a virtual address, translated (mmu.lisp's A64-VA-READ8 ..)
+      '(defmem a64 :order :le :addr-width 64 :bus a64-va)
+      '(defmem a64 :order :le :addr-width 64 :space 39)))
+(define-a64-mem)
 
 ;;; register 31 by the encoding: the zero register, or the stack pointer
 (defmacro xreg (n w)

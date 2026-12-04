@@ -32,14 +32,37 @@
 
 ;;; ---- the steps -------------------------------------------------------------------------
 
+;; a57 (mmu.lisp): with Rn the SP, a stack pointer not 16-byte aligned is an SP
+;; alignment fault (EC #x26) when SCTLR_ELx.SA (SA0 at EL0) is set
+;; (CheckSPAlignment); nothing in el0
+(defmacro sp-align-check ()
+  (if (a64-has :el3)
+      '(when (and (= rn 31) (/= (logand (aref (a64-x cpu) 31) 15) 0)
+                  (= (bit-at (let ((el (a64-el cpu)))
+                               (case el (0 (ash (sreg sctlr-el1) -1)) (1 (sreg sctlr-el1)) (2 (sreg sctlr-el2))
+                                     (t (sreg sctlr-el3))))
+                             3)
+                     1))
+        (raise-sync +ec-sp-align+ 0))
+      nil))
+
+;; a57: an access that must be aligned to BYTES (an exclusive, an acquire, a
+;; release: ARMv8.0's AArch64.UnalignedAccessFaults), unaligned, is an
+;; Alignment fault; ACC +acc-write+ for a store; nothing in el0
+(defmacro aligned-check (addr bytes acc)
+  (if (a64-has :el3)
+      `(when (= (a64-check-aligned cpu ,addr ,bytes ,acc) 1) (return-from a64-sem 0))
+      nil))
+
 ;; one register: OP :load, :store or :prefetch, of DATASIZE bits, a load
 ;; into REGSIZE bits (SIGNED: sign-extended), at Xn|SP + OFFSET; MODE
 ;; :offset, :pre (written back) or :post (the address is Xn|SP, Xn|SP +
 ;; OFFSET written back)
-(defmacro ldst1 (op regsize datasize signed offset mode)
-  `(let* ((base (xreg-sp rn 64))
+(defmacro ldst1 (op regsize datasize signed offset mode &optional aligned)
+  `(let* ((base (progn (sp-align-check) (xreg-sp rn 64)))
           (off ,offset)
           (addr ,(if (eq mode :post) 'base '(wrap 64 (+ base off)))))
+     ,@(when aligned `((aligned-check addr ,(floor datasize 8) ,(if (eq op :store) '+acc-write+ 0))))
      ,(ecase op
         (:load `(let ((data (mem ,datasize addr)))
                   (set-x rt ,regsize ,(if signed `(wrap ,regsize (sext ,datasize data)) 'data))))
@@ -54,7 +77,7 @@
 ;; words SIGNED (LDPSW) into 64 bits
 (defmacro ldst2 (op datasize signed offset mode)
   (let ((regsize (if signed 64 datasize)) (bytes (floor datasize 8)))
-    `(let* ((base (xreg-sp rn 64))
+    `(let* ((base (progn (sp-align-check) (xreg-sp rn 64)))
             (off ,offset)
             (addr ,(if (eq mode :post) 'base '(wrap 64 (+ base off)))))
        ,(ecase op
@@ -100,6 +123,8 @@
                  (ldst1 ,op ,regsize ,datasize ,signed (sext 9 imm9) :offset))))
          ,@(when unpriv
              `((defa64x ,(nm "-UNPRIV") ,unpriv ,fixes (:doc ,(format nil "~(~A~), unprivileged (ldtr, sttr)" name))
+                 ;; a57: at EL1 the access has EL0's permissions (mmu.lisp, ACC-EL; the step clears it)
+                 ,@(when (a64-has :el3) '((setf (a64-unpriv cpu) 1)))
                  (ldst1 ,op ,regsize ,datasize ,signed (sext 9 imm9) :offset))))
          ,@(when reg
              `((defa64x ,(nm "-REG") ,reg ,fixes (:doc ,(format nil "~(~A~), register offset" name))
@@ -176,9 +201,21 @@
 
 ;;; ---- the ordered accesses ([a64.sail] execute_..._memory_ordered, _ordered_rcpc,
 ;;; ---- _immediate_signed_offset_lda_stl): plain accesses on the interpreter ---------
+;; LDLAR, STLLR are ARMv8.1's (FEAT_LOR), LDAPR ARMv8.3's (FEAT_LRCPC), LDAPUR
+;; and STLUR ARMv8.4's (FEAT_LRCPC2) [SAILARM]: an instruction of the model
+;; features :lor, :rcpc, :rcpc2 (el0 has them, a57 not: ARMv8.0)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ord-feature (name)
+    (flet ((pre (p) (let ((n (symbol-name name))) (and (>= (length n) (length p)) (string= p (subseq n 0 (length p)))))))
+      (cond ((or (pre "LDLAR") (pre "STLLR")) :lor)
+            ((or (pre "LDAPUR") (pre "STLUR")) :rcpc2)
+            ((pre "LDAPR") :rcpc)
+            (t nil)))))
+
 (defmacro deford (name enc fixes op regsize datasize signed &optional unscaled)
   `(defa64x ,name ,enc ,fixes (:doc ,(string-downcase (symbol-name name)))
-     (ldst1 ,op ,regsize ,datasize ,signed ,(if unscaled '(sext 9 imm9) 0) :offset)))
+     ,@(let ((f (ord-feature name))) (when f `((:feature ,f))))
+     (ldst1 ,op ,regsize ,datasize ,signed ,(if unscaled '(sext 9 imm9) 0) :offset t)))
 
 (deford ldar-32 ldar ((30 0)) :load 32 32 nil)
 (deford ldar-64 ldar ((30 1)) :load 64 64 nil)
@@ -226,14 +263,64 @@
 ;;; the address's 128-byte line (core's line-locked), atomic with the other
 ;;; reservation stores of that line (another ISA's: the PS3's SPU putllc).
 
+;;; In a57 the monitor is the architecture's, on physical addresses
+;;; (AArch64.SetExclusiveMonitors, ExclusiveMonitorsPass): the access must be
+;;; aligned to its whole size; LDXR marks the PA (with NS at bit 48) and the
+;;; size in the local monitor and in the machine's global one
+;;; (A64-EXCL-GLOBAL, bus.lisp); STXR translates its address as a store
+;;; (a fault is taken whether or not it would store), then stores when the
+;;; local monitor holds that PA for a size at least the store's and the
+;;; global one agrees; every STXR clears the local monitor.
+
+(defmacro a57-ldx (regsize datasize pair)
+  (let ((bytes (* (floor datasize 8) (if pair 2 1))))
+    `(let ((addr (progn (sp-align-check) (xreg-sp rn 64))))
+       (aligned-check addr ,bytes 0)
+       ,(if pair
+            `(let* ((lo (mem ,datasize addr)) (hi (mem ,datasize (wrap 64 (+ addr ,(floor datasize 8)))))
+                    (pa (a64-pa-of cpu addr 0)))
+               (setf (a64-excl-on cpu) 1 (a64-excl-addr cpu) pa (a64-excl-size cpu) ,(+ 16 (- (integer-length datasize) 4)))
+               (a64-excl-global cpu (logand pa #xFFFFFFFFFFFF) (bit-at pa 48) ,bytes 0)
+               (set-x rt ,regsize lo)
+               (set-x rt2 ,regsize hi))
+            `(let* ((data (mem ,datasize addr)) (pa (a64-pa-of cpu addr 0)))
+               (setf (a64-excl-on cpu) 1 (a64-excl-addr cpu) pa (a64-excl-size cpu) ,(- (integer-length datasize) 4))
+               (a64-excl-global cpu (logand pa #xFFFFFFFFFFFF) (bit-at pa 48) ,bytes 0)
+               (set-x rt ,regsize data))))))
+
+(defmacro a57-stx (datasize pair)
+  (let ((bytes (* (floor datasize 8) (if pair 2 1))))
+    `(let ((addr (progn (sp-align-check) (xreg-sp rn 64))))
+       (aligned-check addr ,bytes +acc-write+)
+       (let* ((pa (a64-pa-of cpu addr +acc-write+)))
+         (when (/= (a64-exc cpu) 0) (return-from a64-sem 0))
+         (let ((ok (and (= (a64-excl-on cpu) 1) (= (a64-excl-addr cpu) pa)
+                        ,(if pair
+                             `(= (a64-excl-size cpu) ,(+ 16 (- (integer-length datasize) 4)))
+                             `(<= ,(- (integer-length datasize) 4) (logand (a64-excl-size cpu) 3)))
+                        (= (a64-excl-global cpu (logand pa #xFFFFFFFFFFFF) (bit-at pa 48) ,bytes 1) 1))))
+           (setf (a64-excl-on cpu) 0)
+           (when ok
+             ,@(if pair
+                   `((let ((d1 (xreg rt ,datasize)) (d2 (xreg rt2 ,datasize)))
+                       (set-mem ,datasize addr d1)
+                       (set-mem ,datasize (wrap 64 (+ addr ,(floor datasize 8))) d2)))
+                   `((set-mem ,datasize addr (xreg rt ,datasize)))))
+           (set-x rs 32 (if ok 0 1)))))))
+
 (defmacro ldx1 (regsize datasize)
+  (if (a64-has :el3) `(a57-ldx ,regsize ,datasize nil) `(ldx1-el0 ,regsize ,datasize)))
+(defmacro stx1 (datasize)
+  (if (a64-has :el3) `(a57-stx ,datasize nil) `(stx1-el0 ,datasize)))
+
+(defmacro ldx1-el0 (regsize datasize)
   `(let* ((addr (xreg-sp rn 64)) (data (mem ,datasize addr)))
      (setf (a64-excl-on cpu) 1 (a64-excl-addr cpu) addr
            (a64-excl-size cpu) ,(- (integer-length datasize) 4)
            (a64-excl-lo cpu) data (a64-excl-hi cpu) 0)
      (set-x rt ,regsize data)))
 
-(defmacro stx1 (datasize)
+(defmacro stx1-el0 (datasize)
   (if (build-has :a64-cas)
       `(let* ((addr (xreg-sp rn 64))
               (data (xreg rt ,datasize))
@@ -272,6 +359,8 @@
 ;; doublewords two (nx.sail's pair path, cpu.h's ldxp and stxp). A pair's
 ;; store needs the monitor of a pair of its size
 (defmacro ldxp (datasize)
+  (if (a64-has :el3) `(a57-ldx ,datasize ,datasize t) `(ldxp-el0 ,datasize)))
+(defmacro ldxp-el0 (datasize)
   (if (= datasize 32)
       `(let* ((addr (xreg-sp rn 64)) (both (mem 64 addr)))
          (setf (a64-excl-on cpu) 1 (a64-excl-addr cpu) addr (a64-excl-size cpu) 18
@@ -285,7 +374,9 @@
          (set-x rt2 64 hi))))
 
 (defmacro stxp (datasize)
-  (if (build-has :a64-cas) `(stxp-cas ,datasize) `(stxp-plain ,datasize)))
+  (cond ((a64-has :el3) `(a57-stx ,datasize t))
+        ((build-has :a64-cas) `(stxp-cas ,datasize))
+        (t `(stxp-plain ,datasize))))
 
 ;; the pair's store as one compare-and-swap (the a64-cas switch): a pair of
 ;; words is one 64-bit word, a pair of doublewords one of 128 bits

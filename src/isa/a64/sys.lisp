@@ -45,8 +45,10 @@
 (defhost host-a64-counter () (unsigned-byte 64)
   (setq *reference-a64-counter* (wrap 64 (+ *reference-a64-counter* 1))))
 
+(when-a64-has (:el3) (declaim (notinline a64-counter)))
 (defun a64-counter (cpu)
-  "CNTVCT_EL0 for CPU: the host's counter; a machine may redefine it"
+  "CNTPCT_EL0 for CPU: the host's counter; a machine may redefine it (in the a57 model it is
+   declared notinline: the machine's, at its system counter's rate)"
   (declare (type a64 cpu) (ignore cpu))
   (host-a64-counter))
 
@@ -55,27 +57,265 @@
   `(logior (ash ,o0 14) (ash ,op1 11) (ash ,crn 7) (ash ,crm 3) ,op2))
 (defmacro sysreg (op1 crn crm op2) (logior (ash 1 14) (ash op1 11) (ash crn 7) (ash crm 3) op2))
 
+
+;;; ---- the a57 model's system registers (sreg.lisp's table) ------------------------------------
+;;; MRS and MSR at EL0-EL3, each register by its line of *A57-SYSREGS*: the
+;;; access rule (sreg.lisp's header), then the value. A rule that fails is
+;;; UNDEFINED (EC 0) or a trap (EC #x18, the ISS of AArch64.SystemAccessTrap:
+;;; Op0 21-20, Op2 19-17, Op1 16-14, CRn 13-10, Rt 9-5, CRm 4-1, the
+;;; direction 0, 1 a read) to the EL that controls it.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; the value of a :const register, from the model (model/a57.lisp)
+  (defun sr-const-value (name)
+    (let* ((m (isa-model 'a64))
+           (a32 '(id-pfr0-el1 id-pfr1-el1 id-dfr0-el1 id-afr0-el1 id-mmfr0-el1 id-mmfr1-el1 id-mmfr2-el1
+                  id-mmfr3-el1 id-isar0-el1 id-isar1-el1 id-isar2-el1 id-isar3-el1 id-isar4-el1 id-isar5-el1
+                  mvfr0-el1 mvfr1-el1 mvfr2-el1))
+           (a64 '(id-aa64pfr0-el1 id-aa64pfr1-el1 id-aa64dfr0-el1 id-aa64dfr1-el1 id-aa64afr0-el1
+                  id-aa64afr1-el1 id-aa64isar0-el1 id-aa64isar1-el1 id-aa64mmfr0-el1 id-aa64mmfr1-el1)))
+      (cond ((member name a32) (nth (position name a32) (model-prop m :id-a32)))
+            ((member name a64) (nth (position name a64) (model-prop m :id-aa64)))
+            ((eq name 'revidr-el1) (model-prop m :revidr))
+            ((eq name 'ctr-el0) (model-prop m :ctr))
+            ((eq name 'clidr-el1) (model-prop m :clidr))
+            ;; DBGAUTHSTATUS_EL1: Secure and Non-secure invasive and non-invasive debug
+            ;; implemented and enabled *(unverified)*
+            ((eq name 'dbgauthstatus-el1) #xFF)
+            (t 0))))
+
+  (defun sr-key-of (entry) (apply #'sr-key (second entry)))
+
+  ;; the ISS of a trapped MRS (READ t) or MSR, from the body's fields
+  (defun sr-trap-iss (read)
+    `(logior (ash (+ 2 o0) 20) (ash op2 17) (ash op1 14) (ash crn 10) (ash rt 5) (ash crm 1) ,(if read 1 0))))
+
+;; in a57's MRS and MSR bodies: the trap of a register access to EL (0: to EL1 from EL0)
+(defmacro sr-trap (el read) `(raise-sync +ec-sysreg+ ,(sr-trap-iss read) :el ,el))
+
+;; the FP and Advanced SIMD enables at the current EL (CPACR_EL1.FPEN,
+;; CPTR_EL2.TFP, CPTR_EL3.TFP: AArch64.CheckFPAdvSIMDEnabled): the EL an access
+;; traps to (EC #x07), or 0
+(when-a64-has (:el3)
+(defun a64-fp-trap (cpu)
+  (declare (type a64 cpu))
+  (let ((el (a64-el cpu)) (fpen (bit-field (aref (a64-sr cpu) +sr-cpacr-el1+) 20 2)))
+    (cond ((or (and (= el 0) (/= fpen 3)) (and (= el 1) (= (logand fpen 1) 0))) (a64-route-low cpu))
+          ((and (< el 2) (= (a64-el2-enabled cpu) 1) (= (bit-at (aref (a64-sr cpu) +sr-cptr-el2+) 10) 1)) 2)
+          ((and (< el 3) (= (bit-at (aref (a64-sr cpu) +sr-cptr-el3+) 10) 1)) 3)
+          (t 0)))))
+
+;; in a body that uses the FP or SIMD registers, first: in a57, the trap of
+;; A64-FP-TRAP (EC #x07, ISS CV 1, COND 1110); nothing in el0
+(defmacro fp-access-check ()
+  (if (a64-has :el3)
+      '(let ((tel (a64-fp-trap cpu))) (when (/= tel 0) (raise-sync +ec-fp+ #x1E00000 :el tel)))
+      nil))
+
+;; the access rule RULE of a register (sreg.lisp), for a read (READ t) or a write
+(defmacro sr-check (rule read)
+  (flet ((el0-ctl (reg bit) `(when (and (= el 0) (= (bit-at (sreg ,reg) ,bit) 0)) (sr-trap 0 ,read))))
+    (case rule
+      (:el0 nil)
+      (:el1 '(when (< el 1) (raise :illegal)))
+      (:el2 '(when (< el 2) (raise :illegal)))
+      (:el3 '(when (< el 3) (raise :illegal)))
+      (:el0-uct (el0-ctl 'sctlr-el1 15))
+      (:el0-uma (el0-ctl 'sctlr-el1 9))
+      (:el0-fp '(fp-access-check))
+      (:el0-tpidrro (if read nil '(when (= el 0) (raise :illegal))))
+      (:el0-cntfrq (if read
+                       '(when (and (= el 0) (= (logand (sreg cntkctl-el1) 3) 0)) (sr-trap 0 t))
+                       '(when (< el 3) (raise :illegal))))
+      (:el0-cntpct `(progn ,(el0-ctl 'cntkctl-el1 0)
+                           (when (and (< el 2) (= (scr-ns) 1) (= (bit-at (sreg cnthctl-el2) 0) 0)) (sr-trap 2 ,read))))
+      (:el0-cntvct (el0-ctl 'cntkctl-el1 1))
+      (:el0-cntp `(progn ,(el0-ctl 'cntkctl-el1 9)
+                         (when (and (< el 2) (= (scr-ns) 1) (= (bit-at (sreg cnthctl-el2) 1) 0)) (sr-trap 2 ,read))))
+      (:el0-cntv (el0-ctl 'cntkctl-el1 8))
+      (:el0-pmu (el0-ctl 'pmuserenr-el0 0))
+      (:el0-pmuserenr (if read nil '(when (= el 0) (raise :illegal))))
+      (:cntps `(cond ((or (= el 0) (= el 2) (and (= el 1) (= (scr-ns) 1))) (raise :illegal))
+                     ((and (= el 1) (= (bit-at (sreg scr-el3) 11) 0)) (sr-trap 3 ,read))))
+      (t
+       ;; :actlrN: the A57's own, enabled by ACTLR_EL2 and ACTLR_EL3 bit N
+       (let ((n (parse-integer (subseq (symbol-name rule) 5))))
+         `(cond ((= el 0) (raise :illegal))
+                ((and (= el 1) (= (scr-ns) 1) (= (bit-at (sreg actlr-el2) ,n) 0)) (sr-trap 2 ,read))
+                ((and (< el 3) (= (bit-at (sreg actlr-el3) ,n) 0)) (sr-trap 3 ,read))))))))
+
+;; a timer's count: the counter, less CNTVOFF_EL2 for the virtual one
+(defmacro timer-count (virtual)
+  (if virtual '(wrap 64 (- (a64-counter cpu) (sreg cntvoff-el2))) '(a64-counter cpu)))
+
+;; the value MRS reads of the register ENTRY
+(defun sr-read-form (entry)
+  (let ((name (car entry)))
+    (case (sr-kind entry)
+      (:store `(sreg ,name))
+      (:const (sr-const-value name))
+      ;; NS EL1 with EL2 enabled reads VPIDR_EL2 and VMPIDR_EL2
+      (:midr `(if (and (= el 1) (= (scr-ns) 1)) (sreg vpidr-el2) ,(model-prop (isa-model 'a64) :midr)))
+      (:mpidr '(if (and (= el 1) (= (scr-ns) 1)) (sreg vmpidr-el2) (a64-mpidr cpu)))
+      ;; DZP (bit 4): DC ZVA prohibited, at EL0 by SCTLR_EL1.DZE, at EL0 and EL1 by HCR_EL2.TDZ
+      (:dczid `(logior ,(model-prop (isa-model 'a64) :dczid)
+                       (if (or (and (= el 0) (= (bit-at (sreg sctlr-el1) 14) 0))
+                               (and (< el 2) (= (hcr-bit 28) 1)))
+                           16 0)))
+      (:ccsidr (let ((c (model-prop (isa-model 'a64) :ccsidr)))
+                 `(case (logand (sreg csselr-el1) 15) (0 ,(first c)) (1 ,(second c)) (2 ,(third c)) (t 0))))
+      (:sp-el0 '(if (= (logand (a64-pstate cpu) 1) 0) (progn (raise :illegal) 0) (aref (a64-sp cpu) 0)))
+      (:sp-el1 '(a64-sp-of cpu 1))
+      (:sp-el2 '(a64-sp-of cpu 2))
+      (:spsel '(logand (a64-pstate cpu) 1))
+      (:currentel '(logand (a64-pstate cpu) 12))
+      (:nzcv '(ash (reg nzcv) 28))
+      (:daif '(logand (a64-pstate cpu) #x3C0))
+      (:fpcr '(a64-fpcr cpu))
+      (:fpsr '(a64-fpsr cpu))
+      (:tpidr '(a64-tpidr cpu))
+      (:tpidrro '(a64-tpidrro cpu))
+      (:rvbar '(a64-rvbar cpu))
+      ;; ISR_EL1: A I F pending, the virtual ones where HCR_EL2 routes them at EL0 and EL1
+      (:isr '(let* ((v (a64-virtual-pending cpu)) (h (hcr-bit 4)) (f (hcr-bit 3)) (a (hcr-bit 5))
+                    (lo (< el 2)))
+              (logior (ash (if (and lo (= a 1)) (bit-at v 2) (a64-serror cpu)) 8)
+                      (ash (if (and lo (= h 1)) (bit-at v 1) (a64-irq cpu)) 7)
+                      (ash (if (and lo (= f 1)) (bit-at v 0) (a64-fiq cpu)) 6))))
+      (:cntpct '(a64-counter cpu))
+      (:cntvct '(timer-count t))
+      (:tval-p '(wrap 32 (- (sreg cntp-cval-el0) (timer-count nil))))
+      (:tval-v '(wrap 32 (- (sreg cntv-cval-el0) (timer-count t))))
+      (:tval-hp '(wrap 32 (- (sreg cnthp-cval-el2) (timer-count nil))))
+      (:tval-ps '(wrap 32 (- (sreg cntps-cval-el1) (timer-count nil))))
+      (:ctl-p '(timer-ctl (sreg cntp-ctl-el0) (sreg cntp-cval-el0) (timer-count nil)))
+      (:ctl-v '(timer-ctl (sreg cntv-ctl-el0) (sreg cntv-cval-el0) (timer-count t)))
+      (:ctl-hp '(timer-ctl (sreg cnthp-ctl-el2) (sreg cnthp-cval-el2) (timer-count nil)))
+      (:ctl-ps '(timer-ctl (sreg cntps-ctl-el1) (sreg cntps-cval-el1) (timer-count nil)))
+      ((:claim-set :claim-clr) '(a64-claim cpu))
+      ((:pmint-set :pmint-clr) '(a64-pmint cpu))
+      ((:pmcnt-set :pmcnt-clr) '(a64-pmcnten cpu))
+      ((:pmovs-set :pmovs-clr) '(a64-pmovs cpu))
+      (t (error "sr-read-form: ~S" entry)))))
+
+;; MSR's write of V to the register ENTRY
+(defun sr-write-form (entry)
+  (let ((name (car entry)))
+    (case (sr-kind entry)
+      (:store
+       (case name
+         ;; big-endian data is not described: refused at the write of EE or E0E
+         ((sctlr-el1 sctlr-el2 sctlr-el3)
+          `(if (/= (logand v ,(if (eq name 'sctlr-el1) #x3000000 #x2000000)) 0)
+               (progn (a64-refuse cpu +refused-bigend+) (return-from a64-sem 0))
+               (progn (setf (sreg ,name) v) (a64-tlb-flush cpu))))
+         (t `(progn (setf (sreg ,name) v) ,@(when (sr-prop entry :flush) '((a64-tlb-flush cpu)))))))
+      (:sp-el0 '(if (= (logand (a64-pstate cpu) 1) 0) (raise :illegal) (setf (aref (a64-sp cpu) 0) v)))
+      (:sp-el1 '(a64-set-sp-of cpu 1 v))
+      (:sp-el2 '(a64-set-sp-of cpu 2 v))
+      (:spsel '(a64-set-pstate cpu (logior (logand (a64-pstate cpu) #xFFFFFFFE) (logand v 1))))
+      (:nzcv '(set-reg nzcv (bit-field v 28 4)))
+      (:daif '(setf (a64-pstate cpu) (logior (logand (a64-pstate cpu) (wrap 32 (lognot #x3C0))) (logand v #x3C0))))
+      (:fpcr '(setf (a64-fpcr cpu) (logand (wrap 32 v) +a57-fpcr-mask+)))
+      (:fpsr '(setf (a64-fpsr cpu) (logand (wrap 32 v) +a57-fpsr-mask+)))
+      (:tpidr '(setf (a64-tpidr cpu) v))
+      (:tpidrro '(setf (a64-tpidrro cpu) v))
+      ;; TVAL: CVAL := the count + TVAL as a signed 32-bit value
+      (:tval-p '(setf (sreg cntp-cval-el0) (wrap 64 (+ (timer-count nil) (sext 32 (wrap 32 v))))))
+      (:tval-v '(setf (sreg cntv-cval-el0) (wrap 64 (+ (timer-count t) (sext 32 (wrap 32 v))))))
+      (:tval-hp '(setf (sreg cnthp-cval-el2) (wrap 64 (+ (timer-count nil) (sext 32 (wrap 32 v))))))
+      (:tval-ps '(setf (sreg cntps-cval-el1) (wrap 64 (+ (timer-count nil) (sext 32 (wrap 32 v))))))
+      ;; CTL: ENABLE and IMASK kept, ISTATUS read only
+      (:ctl-p '(setf (sreg cntp-ctl-el0) (logand v 3)))
+      (:ctl-v '(setf (sreg cntv-ctl-el0) (logand v 3)))
+      (:ctl-hp '(setf (sreg cnthp-ctl-el2) (logand v 3)))
+      (:ctl-ps '(setf (sreg cntps-ctl-el1) (logand v 3)))
+      ;; OSLAR_EL1.OSLK into OSLSR_EL1 bit 1
+      (:oslar '(setf (sreg oslsr-el1) (logior (logand (sreg oslsr-el1) #xFFFFFFFFFFFFFFFD) (ash (logand v 1) 1))))
+      (:claim-set '(setf (a64-claim cpu) (logior (a64-claim cpu) (logand v #xFF))))
+      (:claim-clr '(setf (a64-claim cpu) (logand (a64-claim cpu) (logxor (logand v #xFF) #xFF))))
+      (:pmint-set '(setf (a64-pmint cpu) (logior (a64-pmint cpu) (wrap 32 v))))
+      (:pmint-clr '(setf (a64-pmint cpu) (logand (a64-pmint cpu) (wrap 32 (lognot v)))))
+      (:pmcnt-set '(setf (a64-pmcnten cpu) (logior (a64-pmcnten cpu) (wrap 32 v))))
+      (:pmcnt-clr '(setf (a64-pmcnten cpu) (logand (a64-pmcnten cpu) (wrap 32 (lognot v)))))
+      (:pmovs-set '(setf (a64-pmovs cpu) (logior (a64-pmovs cpu) (wrap 32 v))))
+      (:pmovs-clr '(setf (a64-pmovs cpu) (logand (a64-pmovs cpu) (wrap 32 (lognot v)))))
+      (:ignore nil)
+      (t (error "sr-write-form: ~S" entry)))))
+
+;; MRS in a57: the register's rule, then its value into Xt
+(defmacro a57-mrs ()
+  `(let ((el (a64-el cpu)))
+     (case (sysreg-key o0 op1 crn crm op2)
+       ,@(loop for e in *a57-sysregs*
+               collect `(,(sr-key-of e)
+                         (sr-check ,(sr-access e) t)
+                         ,(if (sr-prop e :wo)
+                              '(raise :illegal)
+                              `(set-x rt 64 ,(sr-read-form e)))))
+       ;; the ID space not allocated in ARMv8.0 reads as zero at EL1 and above
+       (t (if (and (= o0 1) (= op1 0) (= crn 0) (>= crm 1) (>= el 1))
+              (set-x rt 64 0)
+              (raise :illegal))))))
+
+;; MSR in a57: the register's rule, then V (Xt) into it
+(defmacro a57-msr ()
+  `(let ((el (a64-el cpu)) (v (xreg rt 64)))
+     (case (sysreg-key o0 op1 crn crm op2)
+       ,@(loop for e in *a57-sysregs*
+               collect `(,(sr-key-of e)
+                         (sr-check ,(sr-access e) nil)
+                         ,(if (sr-prop e :ro) '(raise :illegal) (sr-write-form e))))
+       (t (raise :illegal)))))
+
 ;;; ---- MRS, MSR (register) -------------------------------------------------------------
 (defa64 mrs (:doc "mrs")
-  (let ((key (sysreg-key o0 op1 crn crm op2)))
-    (cond ((= key (sysreg 3 4 2 0)) (set-x rt 64 (ash (reg nzcv) 28)))
-          ((= key (sysreg 3 4 4 0)) (set-x rt 64 (a64-fpcr cpu)))
-          ((= key (sysreg 3 4 4 1)) (set-x rt 64 (a64-fpsr cpu)))
-          ((= key (sysreg 3 13 0 2)) (set-x rt 64 (a64-tpidr cpu)))
-          ((= key (sysreg 3 13 0 3)) (set-x rt 64 (a64-tpidrro cpu)))
-          ((= key (sysreg 3 0 0 1)) (set-x rt 64 +a57-ctr+))
-          ((= key (sysreg 3 0 0 7)) (set-x rt 64 +a57-dczid+))
-          ((= key (sysreg 3 14 0 0)) (set-x rt 64 +a64-cntfrq+))
-          ((or (= key (sysreg 3 14 0 1)) (= key (sysreg 3 14 0 2))) (set-x rt 64 (a64-counter cpu)))
-          (t (raise :illegal)))))
+  (feature-case
+    (:el3 (a57-mrs))
+    (t
+     (let ((key (sysreg-key o0 op1 crn crm op2)))
+       (cond ((= key (sysreg 3 4 2 0)) (set-x rt 64 (ash (reg nzcv) 28)))
+             ((= key (sysreg 3 4 4 0)) (set-x rt 64 (a64-fpcr cpu)))
+             ((= key (sysreg 3 4 4 1)) (set-x rt 64 (a64-fpsr cpu)))
+             ((= key (sysreg 3 13 0 2)) (set-x rt 64 (a64-tpidr cpu)))
+             ((= key (sysreg 3 13 0 3)) (set-x rt 64 (a64-tpidrro cpu)))
+             ((= key (sysreg 3 0 0 1)) (set-x rt 64 +a57-ctr+))
+             ((= key (sysreg 3 0 0 7)) (set-x rt 64 +a57-dczid+))
+             ((= key (sysreg 3 14 0 0)) (set-x rt 64 +a64-cntfrq+))
+             ((or (= key (sysreg 3 14 0 1)) (= key (sysreg 3 14 0 2))) (set-x rt 64 (a64-counter cpu)))
+             (t (raise :illegal)))))))
 
 (defa64 msr-reg (:doc "msr")
-  (let ((key (sysreg-key o0 op1 crn crm op2)) (v (xreg rt 64)))
-    (cond ((= key (sysreg 3 4 2 0)) (set-reg nzcv (bit-field v 28 4)))
-          ((= key (sysreg 3 4 4 0)) (setf (a64-fpcr cpu) (logand (wrap 32 v) +a57-fpcr-mask+)))
-          ((= key (sysreg 3 4 4 1)) (setf (a64-fpsr cpu) (logand (wrap 32 v) +a57-fpsr-mask+)))
-          ((= key (sysreg 3 13 0 2)) (setf (a64-tpidr cpu) v))
-          (t (raise :illegal)))))
+  (feature-case
+    (:el3 (a57-msr))
+    (t
+     (let ((key (sysreg-key o0 op1 crn crm op2)) (v (xreg rt 64)))
+       (cond ((= key (sysreg 3 4 2 0)) (set-reg nzcv (bit-field v 28 4)))
+             ((= key (sysreg 3 4 4 0)) (setf (a64-fpcr cpu) (logand (wrap 32 v) +a57-fpcr-mask+)))
+             ((= key (sysreg 3 4 4 1)) (setf (a64-fpsr cpu) (logand (wrap 32 v) +a57-fpsr-mask+)))
+             ((= key (sysreg 3 13 0 2)) (setf (a64-tpidr cpu) v))
+             (t (raise :illegal)))))))
+
+;;; ---- MSR (immediate): PSTATE's SPSel, DAIFSet, DAIFClr (a57) --------------------------
+;; op1 0 op2 5 SPSel (UNDEFINED at EL0); op1 3 op2 6 DAIFSet, 7 DAIFClr (at EL0
+;; with SCTLR_EL1.UMA, else trapped, EC #x18: the ISS of the MSR (register)
+;; form with Op0 0, CRn 4 and Rt 31). ARMv8.0 has no other field (PAN, UAO:
+;; ARMv8.1, 8.2): UNDEFINED
+(when-a64-has (:el3)
+(defa64 msr-imm (:doc "msr pstate field, #imm")
+  (let ((el (a64-el cpu)))
+    (cond ((and (= op1 0) (= op2 5))
+           (if (= el 0)
+               (raise :illegal)
+               (a64-set-pstate cpu (logior (logand (a64-pstate cpu) #xFFFFFFFE) (logand crm 1)))))
+          ((and (= op1 3) (or (= op2 6) (= op2 7)))
+           (when (and (= el 0) (= (bit-at (sreg sctlr-el1) 9) 0))
+             (raise-sync +ec-sysreg+ (logior (ash op2 17) (ash op1 14) (ash 4 10) (ash 31 5) (ash crm 1))))
+           (setf (a64-pstate cpu)
+                 (if (= op2 6)
+                     (logior (a64-pstate cpu) (ash crm 6))
+                     (logand (a64-pstate cpu) (wrap 32 (lognot (ash crm 6)))))))
+          (t (raise :illegal))))))
 
 ;;; ---- SYS: DC ZVA, and the maintenance EL0 may do --------------------------------------
 ;; op1 3, CRn 7: DC ZVA (CRm 4 op2 1) zeroes the 64-byte block at Xt; DC CVAC
@@ -83,21 +323,135 @@
 ;; invalidate a cache the description does not model: nothing. IC IVAU
 ;; tells a recompiler that code changed (to come, with the code cache's
 ;; invalidation). Any other SYS is undefined at EL0.
+;;
+;; In a57, the maintenance of every EL (sys-a57 below): IC IALLUIS, IALLU (EL1),
+;; IC IVAU (EL0 with SCTLR_EL1.UCI), DC IVAC (EL1), DC ISW, CSW, CISW (EL1),
+;; DC ZVA (EL0 with SCTLR_EL1.DZE; trapped to EL2 by HCR_EL2.TDZ), DC CVAC,
+;; CVAU, CIVAC (EL0 with UCI): those by VA translate the address (a fault is a
+;; Data Abort with CM 1) and do nothing else, there being no cache; AT
+;; (mmu.lisp, A64-AT); TLBI, each of ARMv8.0's, empties the TLB. A disabled
+;; EL0 access is trapped to EL1 (EC #x18, the ISS of SYS: Op0 1).
+(when-a64-has (:el3)
+(defmacro sys-trap (el)
+  `(raise-sync +ec-sysreg+ (logior (ash 1 20) (ash op2 17) (ash op1 14) (ash crn 10) (ash rt 5) (ash crm 1)) :el ,el))
+(defmacro sys-el (n) `(when (< (a64-el cpu) ,n) (raise :illegal)))
+
+;; a cache maintenance by VA: translated as ACC at the current EL, a fault an abort
+(defmacro sys-va (acc)
+  `(progn (a64-pa-of cpu (xreg rt 64) (logior +acc-maint+ ,acc))
+          (when (/= (a64-exc cpu) 0) (return-from a64-sem 0))))
+
+(defmacro sys-a57 ()
+  `(let ((el (a64-el cpu)) (k (logior (ash op1 11) (ash crn 7) (ash crm 3) op2)))
+     (cond
+       ;; TLBI (CRn 8): op1 0 at EL1, 4 at EL2, 6 at EL3
+       ((and (= crn 8)
+             (or (and (= op1 0) (or (= crm 3) (= crm 7)) (member-of op2 0 1 2 3 5 7))
+                 (and (= op1 4) (or (= crm 0) (= crm 4)) (member-of op2 1 5))
+                 (and (= op1 4) (or (= crm 3) (= crm 7)) (member-of op2 0 1 4 5 6))
+                 (and (= op1 6) (or (= crm 3) (= crm 7)) (member-of op2 0 1 5))))
+        (sys-el (case op1 (0 1) (4 2) (t 3)))
+        (a64-tlb-flush cpu))
+       ;; AT (CRn 7, CRm 8): op1 0 S1E1R/W, S1E0R/W; 4 S1E2R/W, S12E1R/W, S12E0R/W; 6 S1E3R/W
+       ((and (= crn 7) (= crm 8) (or (and (= op1 0) (< op2 4)) (and (= op1 4) (/= op2 2) (/= op2 3))
+                                    (and (= op1 6) (< op2 2))))
+        (sys-el (case op1 (0 1) (4 2) (t 3)))
+        (a64-at cpu (xreg rt 64)
+                (case op1 (0 (if (< op2 2) 1 0)) (4 (case op2 ((0 1) 2) ((4 5) 1) (t 0))) (t 3))
+                (logand op2 1))
+        (when (/= (a64-exc cpu) 0) (return-from a64-sem 0)))
+       ;; IC IALLUIS, IALLU: no instruction cache to invalidate
+       ((or (= k ,(logior (ash 7 7) (ash 1 3))) (= k ,(logior (ash 7 7) (ash 5 3)))) (sys-el 1))
+       ;; DC ISW, CSW, CISW: no cache
+       ((member-of k ,(logior (ash 7 7) (ash 6 3) 2) ,(logior (ash 7 7) (ash 10 3) 2) ,(logior (ash 7 7) (ash 14 3) 2))
+        (sys-el 1))
+       ;; DC IVAC: an invalidate needs write permission
+       ((= k ,(logior (ash 7 7) (ash 6 3) 1)) (sys-el 1) (sys-va +acc-write+))
+       ;; DC ZVA
+       ((= k ,(logior (ash 3 11) (ash 7 7) (ash 4 3) 1))
+        (when (and (= el 0) (= (bit-at (sreg sctlr-el1) 14) 0)) (sys-trap 0))
+        (when (and (< el 2) (= (hcr-bit 28) 1)) (sys-trap 2))
+        (a64-dc-zva cpu (xreg rt 64))
+        (when (/= (a64-exc cpu) 0) (return-from a64-sem 0)))
+       ;; DC CVAC, CVAU, CIVAC: at EL0 read permission is needed; above, none
+       ((member-of k ,(logior (ash 3 11) (ash 7 7) (ash 10 3) 1) ,(logior (ash 3 11) (ash 7 7) (ash 11 3) 1)
+                   ,(logior (ash 3 11) (ash 7 7) (ash 14 3) 1))
+        (when (and (= el 0) (= (bit-at (sreg sctlr-el1) 26) 0)) (sys-trap 0))
+        (if (= el 0) (sys-va 0) (sys-va +acc-noperm+)))
+       ;; IC IVAU: no permission fault
+       ((= k ,(logior (ash 3 11) (ash 7 7) (ash 5 3) 1))
+        (when (and (= el 0) (= (bit-at (sreg sctlr-el1) 26) 0)) (sys-trap 0))
+        (sys-va +acc-noperm+))
+       (t (raise :illegal)))))
+
+(defmacro member-of (x &rest values) `(or ,@(mapcar (lambda (v) `(= ,x ,v)) values))))
+
 (defa64 sys (:doc "sys")
-  (if (and (= op1 3) (= crn 7))
-      (cond ((and (= crm 4) (= op2 1))
-             (let ((base (logand (xreg rt 64) (wrap 64 (lognot 63)))))
-               (dotimes (i 8) (set-mem 64 (+ base (* 8 i)) 0))))
-            ((and (= op2 1) (or (= crm 5) (= crm 10) (= crm 11) (= crm 12) (= crm 14))) nil)
-            (t (raise :illegal)))
-      (raise :illegal)))
+  (feature-case
+    (:el3 (sys-a57))
+    (t
+     (if (and (= op1 3) (= crn 7))
+         (cond ((and (= crm 4) (= op2 1))
+                (let ((base (logand (xreg rt 64) (wrap 64 (lognot 63)))))
+                  (dotimes (i 8) (set-mem 64 (+ base (* 8 i)) 0))))
+               ((and (= op2 1) (or (= crm 5) (= crm 10) (= crm 11) (= crm 12) (= crm 14))) nil)
+               (t (raise :illegal)))
+         (raise :illegal)))))
 
 ;;; ---- hints and barriers ------------------------------------------------------------
 ;; HINT: NOP, YIELD, WFE, WFI, SEV, SEVL and the PAuth hints, which do nothing
 ;; with PAuth's keys disabled (nx.sail): a machine gives YIELD and WFE a
 ;; meaning at its scheduler. DMB, DSB, ISB: one guest thread runs at a time
 ;; on the interpreter, so a barrier orders nothing more.
-(defa64 hint (:doc "hint") nil)
+;;
+;; In a57 (el.lisp's header): WFE (CRm 0 op2 2), WFI (3) wait or trap, SEV (4)
+;; and SEVL (5) set the event register (SEV: A64-SEND-EVENT too); every other
+;; hint is a NOP in ARMv8.0.
+(defa64 hint (:doc "hint")
+  (feature-case
+    (:el3
+     (when (= crm 0)
+       (case op2
+         (2 (if (= (a64-event cpu) 1)
+                (setf (a64-event cpu) 0)
+                (let ((tel (a64-wfx-trap cpu 1)))
+                  (if (/= tel 0)
+                      (raise-sync +ec-wfx+ #x1E00001 :el tel)
+                      (setf (a64-wait cpu) 2)))))
+         (3 (when (= (a64-interrupt-pending cpu) 0)
+              (let ((tel (a64-wfx-trap cpu 0)))
+                (if (/= tel 0)
+                    (raise-sync +ec-wfx+ #x1E00000 :el tel)
+                    (setf (a64-wait cpu) 1)))))
+         (4 (setf (a64-event cpu) 1) (a64-send-event cpu))
+         (5 (setf (a64-event cpu) 1)))))
+    (t nil)))
 (defa64 dmb (:doc "dmb") nil)
 (defa64 dsb (:doc "dsb") nil)
 (defa64 isb (:doc "isb") nil)
+
+;;; ---- ERET, HVC, SMC (a57) -------------------------------------------------------------
+(when-a64-has (:el3)
+;; ERET ([a64.sail] execute_aarch64_instrs_branch_unconditional_eret): UNDEFINED at EL0
+(defa64 eret (:doc "eret")
+  (if (= (a64-el cpu) 0)
+      (raise :illegal)
+      (let ((pc (a64-eret cpu)))
+        (if (/= (a64-exc cpu) 0) (return-from a64-sem 0) (branch-to pc)))))
+
+;; HVC: UNDEFINED at EL0, at EL1 with EL2 disabled (Secure), or with SCR_EL3.HCE 0;
+;; else to EL2 (EL3 from EL3), returning past it
+(defa64 hvc (:doc "hvc")
+  (let ((el (a64-el cpu)))
+    (if (or (= el 0) (and (= el 1) (= (scr-ns) 0)) (= (bit-at (sreg scr-el3) 8) 0))
+        (raise :illegal)
+        (raise-sync +ec-hvc+ imm16 :el (if (= el 3) 3 2) :next 1))))
+
+;; SMC: UNDEFINED at EL0, and with SCR_EL3.SMD unless HCR_EL2.TSC traps it to EL2
+;; from EL1 (returning to the SMC); else to EL3, returning past it
+(defa64 smc (:doc "smc")
+  (let ((el (a64-el cpu)))
+    (cond ((= el 0) (raise :illegal))
+          ((and (= el 1) (= (hcr-bit 19) 1)) (raise-sync +ec-smc+ imm16 :el 2))
+          ((= (bit-at (sreg scr-el3) 7) 1) (raise :illegal))
+          (t (raise-sync +ec-smc+ imm16 :el 3 :next 1))))))

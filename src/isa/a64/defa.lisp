@@ -62,13 +62,25 @@
                                  (remove ',name *a64-encodings* :key #'first)))
      ',name))
 
+;; a body as DEFINSN takes it. In the a57 model a raise leaves the body at
+;; once (state.lisp's DEFEXCEPTIONS :exit), so the body is in the block
+;; A64-SEM; in el0 it is the body as written (the code of before the models)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a64-body (options-and-body)
+    (let ((opts (loop for f in options-and-body while (and (consp f) (keywordp (car f))) collect f))
+          (body (loop for tail on options-and-body
+                      unless (and (consp (car tail)) (keywordp (caar tail))) return tail)))
+      (if (a64-has :el3)
+          `(,@opts (block a64-sem ,@body 0))
+          options-and-body))))
+
 (defmacro defa64 (name &rest options-and-body)
-  `(definsn a64 ,name ,(a64-encoding name) ,@options-and-body))
+  `(definsn a64 ,name ,(a64-encoding name) ,@(a64-body options-and-body)))
 
 ;; (defa64x name base ((bit value) ...) body...): NAME on BASE's encoding
 ;; with those bits fixed (A64-ENCODING-WITH)
 (defmacro defa64x (name base fixes &rest options-and-body)
-  `(definsn a64 ,name ,(a64-encoding-with base fixes) ,@options-and-body))
+  `(definsn a64 ,name ,(a64-encoding-with base fixes) ,@(a64-body options-and-body)))
 
 ;; (defa64w base (w) body...): base-32 and base-64, W replaced by 32 and 64
 (defmacro defa64w (base (w) &rest body)
