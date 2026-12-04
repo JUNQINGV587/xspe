@@ -102,8 +102,10 @@ describe the PICA's register command lists and the registers as GPU state
   (`+why-dst+`, `+why-litp+`).
 - The geometry shader's emitter is a hook (`pica-emit`). A draw through
   the geometry shader is refused by name and counted (`pica-refuse`).
-- Fragment lighting's shadows and bump maps, the procedural texture,
-  cube, shadow and projected textures, gas fog and W-buffering: the state
+- The procedural texture's mipmap levels (level 0's table offset only)
+  and the noise's exact fixed-point arithmetic (proctex.lisp computes in
+  floats).
+- Fragment lighting's shadows and bump maps, cube, shadow and projected textures, gas fog and W-buffering: the state
   is derived without them, each counted and named once. On Vulkan, a
   D24S8 depth buffer's stencil is cleared to its first pixel's when it is
   loaded, and not written back.

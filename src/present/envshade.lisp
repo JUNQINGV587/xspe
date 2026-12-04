@@ -4,7 +4,7 @@
 ;;;; A GPU whose fragments are coloured by fixed-function combiner stages
 ;;;; says them in the abstract state (src/core/gfx.lisp: ENV-STAGE and
 ;;;; ENV-BUFFER, FOG of source DEPTH-LUT with FOG-LUT and FOG-DEPTH,
-;;;; ALPHA-TEST, textures 0-2). The presenter draws such a state with a
+;;;; ALPHA-TEST, textures 0-2, PROCTEX). The presenter draws such a state with a
 ;;;; fragment shader written from those fields when a pipeline is made: each
 ;;;; stage's sources, operands and operations as SPIR-V instructions, as
 ;;;; gfx.lisp says them. Whatever varies per draw and not per pipeline (the
@@ -31,7 +31,12 @@
 ;;;;                   256 k lighting table k as the 3DS has it (12-bit
 ;;;;                   value, 11-bit difference, its sign in bit 23; d0 0,
 ;;;;                   d1 1, fresnel 3, rb 4, rg 5, rr 6, light n's spot
-;;;;                   8 + n, its distance 16 + n), when lighting is on
+;;;;                   8 + n, its distance 16 + n), when lighting is on;
+;;;;                   6656 on, with the procedural texture on: the noise's
+;;;;                   u and v amplitudes, phases and frequencies (f32),
+;;;;                   the colour table's width less one and offset (f32),
+;;;;                   then its tables (src/isa/pica/proctex.lisp: 896
+;;;;                   words)
 ;;;;
 ;;;; The channels are computed as floats in [0, 1]; the stages' 8-bit
 ;;;; integer arithmetic (a / 255 truncated) is not followed bit for bit.
@@ -368,6 +373,180 @@
           *es-secondary* (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new specular (es-sat 0 sa))))
   nil)
 
+;;; ---- the procedural texture --------------------------------------------------------------------
+;;; src/isa/pica/proctex.lisp's PICA-PROCTEX as SPIR-V, step by step; the modes (clamps, shifts, combiners,
+;;; the noise, the filter, a separate alpha, the coordinates) are the shader's, the numbers and the tables the
+;;; data block's (words +ES-PROCTEX+ on: the header)
+
+(defconstant +es-proctex+ 6656)
+
+(declaim (type (simple-array u32 (4)) *es-pt-ch*))
+(defparameter *es-pt-ch* (make-array 4 :element-type 'u32 :initial-element 0)) ; the linear filter's channels
+
+(defun es-ui (k) (declare (type u32 k)) (es-u32c k))
+(defmacro es-uop (op a b) `(isa.spirv:spv-op (es-m) ,op *es-u32* :new ,a ,b))
+(defun es-f->u (x) (declare (type u32 x)) (isa.spirv:spv-op (es-m) OpConvertFToU *es-u32* :new x))
+(defun es-u->f (x) (declare (type u32 x)) (isa.spirv:spv-op (es-m) OpConvertUToF *es-f32* :new x))
+(defun es-selectf (c a b) (declare (type u32 c a b)) (isa.spirv:spv-op (es-m) OpSelect *es-f32* :new c a b))
+(defun es-selectu (c a b) (declare (type u32 c a b)) (isa.spirv:spv-op (es-m) OpSelect *es-u32* :new c a b))
+(defun es-floor (x) (declare (type u32 x)) (es-glsl1 (isa.spirv::glsl-inst Floor) *es-f32* x))
+(defun es-abs (x) (declare (type u32 x)) (es-glsl1 (isa.spirv::glsl-inst FAbs) *es-f32* x))
+(defun es-sqrt (x) (declare (type u32 x)) (es-glsl1 (isa.spirv::glsl-inst Sqrt) *es-f32* x))
+
+(defun es-pt-word (i)
+  "word I (an u32 id) of the procedural texture's tables"
+  (declare (type u32 i))
+  (es-word (es-uop OpIAdd i (es-ui (+ +es-proctex+ 8)))))
+
+(defun es-nibble (lo hi i)
+  "entry I (an u32 id, 0-15) of a table of 16 nibbles packed into the constants LO (0-7) and HI (8-15)"
+  (declare (type u32 lo hi i))
+  (let ((w (es-selectu (isa.spirv:spv-op (es-m) OpUGreaterThanEqual *es-bool* :new i (es-ui 8)) (es-ui hi) (es-ui lo))))
+    (es-uop OpBitwiseAnd (es-uop OpShiftRightLogical w (es-uop OpIMul (es-uop OpBitwiseAnd i (es-ui 7)) (es-ui 4)))
+            (es-ui 15))))
+
+(defun es-pt-rand1 (v)
+  (declare (type u32 v))
+  (es-uop OpBitwiseXor
+          (es-uop OpBitwiseAnd (es-uop OpIMul (es-uop OpIAdd (es-uop OpUMod v (es-ui 9)) (es-ui 2)) (es-ui 3)) (es-ui 15))
+          (es-nibble #xC7948A40 #xB2FBEDF5 (es-uop OpBitwiseAnd (es-uop OpUDiv v (es-ui 9)) (es-ui 15)))))
+
+(defun es-pt-rand2 (x y)
+  "NoiseRand2D of the u32 ids X and Y -> an f32 id"
+  (declare (type u32 x y))
+  (let* ((m (es-m)) (u2 (es-pt-rand1 x)) (v2 (es-pt-rand1 y))
+         (v2 (es-uop OpIAdd v2 (es-selectu (isa.spirv:spv-op m OpIEqual *es-bool* :new (es-uop OpBitwiseAnd u2 (es-ui 3)) (es-ui 1))
+                                           (es-ui 4) (es-ui 0))))
+         (v2 (es-uop OpBitwiseXor v2 (es-uop OpIMul (es-uop OpBitwiseAnd u2 (es-ui 1)) (es-ui 6))))
+         (v2 (es-uop OpBitwiseAnd (es-uop OpIAdd v2 (es-uop OpIAdd u2 (es-ui 10))) (es-ui 15)))
+         (v2 (es-uop OpBitwiseXor v2 (es-nibble #x54708F2A #xE39D62D5 u2))))
+    (es-add 0 (es-fconst #xBF800000) (es-mul 0 (es-u->f v2) (es-fconst (f32-bits (/ 2.0 15.0)))))))
+
+(defun es-pt-lookup (base x)
+  "the value table at BASE at the f32 X (proctex.lisp's PT-LOOKUP)"
+  (declare (type u32 base x))
+  (let* ((m (es-m))
+         (c (es-mul 0 (es-max 0 x *es-zero*) (es-fconst #x43000000)))
+         (i (isa.spirv:spv-op m OpExtInst *es-u32* :new *es-glsl* (isa.spirv::glsl-inst UMin) (es-f->u c) (es-ui 127)))
+         (frac (es-sub 0 c (es-u->f i)))
+         (w (es-pt-word (es-uop OpIAdd i (es-ui base))))
+         (value (es-mul 0 (es-u->f (es-uop OpBitwiseAnd w (es-ui #xFFF))) (es-fconst (f32-bits (/ 1.0 4095.0)))))
+         (diff (es-mul 0 (isa.spirv:spv-op m OpConvertSToF *es-f32* :new
+                                           (isa.spirv:spv-op m OpShiftRightArithmetic *es-i32* :new
+                                                             (isa.spirv:spv-op m OpBitcast *es-i32* :new
+                                                                               (es-uop OpShiftLeftLogical w (es-ui 8)))
+                                                             (isa.spirv:spv-op m OpConstant *es-i32* :new 20)))
+                       (es-fconst (f32-bits (/ 1.0 4095.0))))))
+    (es-add 0 value (es-mul 0 frac diff))))
+
+(defun es-pt-noise (u v)
+  (declare (type u32 u v))
+  (let* ((x (es-mul 0 (es-mul 0 (es-fconst #x41100000) (es-word-f (+ +es-proctex+ 4)))
+                    (es-abs (es-add 0 u (es-word-f (+ +es-proctex+ 2))))))
+         (y (es-mul 0 (es-mul 0 (es-fconst #x41100000) (es-word-f (+ +es-proctex+ 5)))
+                    (es-abs (es-add 0 v (es-word-f (+ +es-proctex+ 3))))))
+         (xi (es-f->u x)) (yi (es-f->u y)) (xi1 (es-uop OpIAdd xi (es-ui 1))) (yi1 (es-uop OpIAdd yi (es-ui 1)))
+         (xf (es-sub 0 x (es-u->f xi))) (yf (es-sub 0 y (es-u->f yi)))
+         (sum (es-add 0 xf yf))
+         (g0 (es-mul 0 (es-pt-rand2 xi yi) sum))
+         (g1 (es-mul 0 (es-pt-rand2 xi1 yi) (es-sub 0 sum *es-one*)))
+         (g2 (es-mul 0 (es-pt-rand2 xi yi1) (es-sub 0 sum *es-one*)))
+         (g3 (es-mul 0 (es-pt-rand2 xi1 yi1) (es-sub 0 sum (es-fconst #x40000000))))
+         (xn (es-pt-lookup 0 xf)) (yn (es-pt-lookup 0 yf))
+         (nx (es-sub 0 *es-one* xn)) (ny (es-sub 0 *es-one* yn)))
+    (es-add 0 (es-mul 0 (es-add 0 (es-mul 0 g0 nx) (es-mul 0 g1 xn)) ny)
+            (es-mul 0 (es-add 0 (es-mul 0 g2 nx) (es-mul 0 g3 xn)) yn))))
+
+(defun es-pt-shift (x mode clamp)
+  (declare (type u32 x mode clamp))
+  (if (or (= mode 1) (= mode 2))
+      (let ((i (es-f->u x)))
+        (es-mul 0 (es-fconst (if (= clamp 3) #x3F800000 #x3F000000))
+                (es-u->f (es-uop OpUMod (es-uop OpUDiv (if (= mode 2) (es-uop OpIAdd i (es-ui 1)) i) (es-ui 2)) (es-ui 2)))))
+      *es-zero*))
+
+(defun es-pt-clamp (x mode)
+  (declare (type u32 x mode))
+  (let ((m (es-m)))
+    (case mode
+      (0 (es-selectf (isa.spirv:spv-op m OpFOrdGreaterThan *es-bool* :new x *es-one*) *es-zero* x))
+      (1 (es-min 0 x *es-one*))
+      (2 (es-sub 0 x (es-floor x)))
+      (3 (let* ((i (es-f->u x)) (frac (es-sub 0 x (es-u->f i))))
+           (es-selectf (isa.spirv:spv-op m OpIEqual *es-bool* :new (es-uop OpUMod i (es-ui 2)) (es-ui 0))
+                       frac (es-sub 0 *es-one* frac))))
+      (4 (es-selectf (isa.spirv:spv-op m OpFOrdLessThanEqual *es-bool* :new x *es-half*) *es-zero* *es-one*))
+      (otherwise x))))
+
+(defun es-pt-combine (u v combiner)
+  (declare (type u32 u v combiner))
+  (case combiner
+    (0 u)
+    (1 (es-mul 0 u u))
+    (2 v)
+    (3 (es-mul 0 v v))
+    (4 (es-mul 0 (es-add 0 u v) *es-half*))
+    (5 (es-mul 0 (es-add 0 (es-mul 0 u u) (es-mul 0 v v)) *es-half*))
+    (6 (es-min 0 (es-sqrt (es-add 0 (es-mul 0 u u) (es-mul 0 v v))) *es-one*))
+    (7 (es-min 0 u v))
+    (8 (es-max 0 u v))
+    (otherwise (es-min 0 (es-mul 0 (es-add 0 (es-mul 0 (es-add 0 u v) *es-half*)
+                                            (es-sqrt (es-add 0 (es-mul 0 u u) (es-mul 0 v v))))
+                                 *es-half*)
+                       *es-one*))))
+
+(defun es-pt-byte (x)
+  "the f32 id X truncated to a byte, as a channel in [0, 1]"
+  (declare (type u32 x))
+  (es-mul 0 (es-u->f (es-uop OpBitwiseAnd (es-f->u (es-max 0 x *es-zero*)) (es-ui 255)))
+          (es-fconst (f32-bits (/ 1.0 255.0)))))
+
+(defun es-proctex (g t01 t2)
+  "the procedural texture's colour (a vec4 id) at G's coordinates (proctex.lisp's PICA-PROCTEX)"
+  (declare (type gfx g) (type u32 t01 t2))
+  (let* ((m (es-m)) (k (gfx-ref g proctex coordinate))
+         (src (if (= k 2) t2 t01)) (c (if (= k 1) 2 0))
+         (uc (gfx-ref g proctex u-clamp)) (vc (gfx-ref g proctex v-clamp))
+         (u (es-abs (es-chan src c))) (v (es-abs (es-chan src (+ c 1))))
+         (ushift (es-pt-shift v (gfx-ref g proctex u-shift) uc))
+         (vshift (es-pt-shift u (gfx-ref g proctex v-shift) vc)))
+    (declare (type u32 k src c uc vc u v ushift vshift))
+    (when (= (gfx-ref g proctex noise) 1)
+      (let ((n (es-pt-noise u v)) (k4095 (es-fconst (f32-bits (/ 1.0 4095.0)))))
+        (setq u (es-abs (es-add 0 u (es-mul 0 (es-mul 0 n (es-word-f +es-proctex+)) k4095)))
+              v (es-abs (es-add 0 v (es-mul 0 (es-mul 0 n (es-word-f (+ +es-proctex+ 1))) k4095))))))
+    (setq u (es-pt-clamp (es-add 0 u ushift) uc) v (es-pt-clamp (es-add 0 v vshift) vc))
+    (let* ((value (es-pt-lookup 128 (es-pt-combine u v (gfx-ref g proctex color-combiner))))
+           (index (es-max 0 (es-add 0 (es-word-f (+ +es-proctex+ 7)) (es-mul 0 value (es-word-f (+ +es-proctex+ 6))))
+                          *es-zero*))
+           (rgba
+             (if (= (gfx-ref g proctex filter) 1)
+                 (let* ((i (isa.spirv:spv-op m OpExtInst *es-u32* :new *es-glsl* (isa.spirv::glsl-inst UMin)
+                                             (es-f->u index) (es-ui 255)))
+                        (frac (es-sub 0 index (es-u->f i)))
+                        (cw (es-pt-word (es-uop OpIAdd i (es-ui 384))))
+                        (dw (isa.spirv:spv-op m OpBitcast *es-i32* :new (es-pt-word (es-uop OpIAdd i (es-ui 640)))))
+                        (ch *es-pt-ch*))
+                   (dotimes (j 4)
+                     (setf (aref ch j)
+                           (es-pt-byte
+                            (es-add 0 (es-u->f (isa.spirv:spv-op m OpBitFieldUExtract *es-u32* :new cw (es-ui (* 8 j)) (es-ui 8)))
+                                    (es-mul 0 frac (es-mul 0 (es-fconst #x40000000)
+                                                           (isa.spirv:spv-op m OpConvertSToF *es-f32* :new
+                                                                             (isa.spirv:spv-op m OpBitFieldSExtract *es-i32* :new dw
+                                                                                               (es-ui (* 8 j)) (es-ui 8)))))))))
+                   (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new (aref ch 0) (aref ch 1) (aref ch 2) (aref ch 3)))
+                 (es-rgba (es-pt-word (es-uop OpIAdd (isa.spirv:spv-op m OpExtInst *es-u32* :new *es-glsl*
+                                                                       (isa.spirv::glsl-inst UMin)
+                                                                       (es-f->u (es-add 0 index *es-half*)) (es-ui 255))
+                                              (es-ui 384)))))))
+      (declare (type u32 value index rgba))
+      (if (= (gfx-ref g proctex separate-alpha) 1)
+          (let ((a (es-pt-byte (es-mul 0 (es-pt-lookup 256 (es-pt-combine u v (gfx-ref g proctex alpha-combiner)))
+                                       (es-fconst #x437F0000)))))
+            (isa.spirv:spv-op m OpCompositeInsert *es-v4* :new a rgba 3))
+          rgba))))
+
 (defun present-env-key (g)
   "the hash of what the fragment shader of state G is written from"
   (declare (type gfx g))
@@ -386,6 +565,13 @@
                                      (ash (gfx-ref g env-stage s color-scale) 24) (ash (gfx-ref g env-stage s alpha-scale) 32)))))
     (dotimes (u 3)
       (setq h (present-mix h (logior (gfx-ref g texture u enable) (ash (gfx-ref g texture u control) 1)))))
+    (when (= (gfx-ref g proctex enable) 1)
+      (setq h (present-mix h (logior 1 (ash (gfx-ref g proctex coordinate) 1) (ash (gfx-ref g proctex u-clamp) 3)
+                                     (ash (gfx-ref g proctex v-clamp) 6) (ash (gfx-ref g proctex color-combiner) 9)
+                                     (ash (gfx-ref g proctex alpha-combiner) 13)
+                                     (ash (gfx-ref g proctex separate-alpha) 17) (ash (gfx-ref g proctex noise) 18)
+                                     (ash (gfx-ref g proctex u-shift) 19) (ash (gfx-ref g proctex v-shift) 21)
+                                     (ash (gfx-ref g proctex filter) 23)))))
     (when (= (gfx-ref g lighting enable) 1)
       (setq h (present-mix h (logior 1 (ash (gfx-ref g lighting count) 1) (ash (gfx-ref g lighting config) 5)
                                      (ash (gfx-ref g lighting fresnel) 9) (ash (gfx-ref g lighting clamp-highlights) 11)
@@ -536,6 +722,9 @@
                  (coord (isa.spirv:spv-op m OpCompositeConstruct *es-v2* :new sv tv))
                  (si (isa.spirv:spv-op m OpLoad sampled :new (case u (0 s0) (1 s1) (otherwise s2)))))
             (setf (aref textures u) (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si coord)))))
+      ;; the procedural texture (unit 3)
+      (when (= (gfx-ref g proctex enable) 1)
+        (setf (aref textures 3) (es-proctex g t01 t2)))
       ;; the lighting colours
       (setq *es-primary* zero4 *es-secondary* zero4)
       (when (= (gfx-ref g lighting enable) 1)

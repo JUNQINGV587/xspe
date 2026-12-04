@@ -430,6 +430,18 @@
     (z f32) (spot-x f32) (spot-y f32) (spot-z f32) (directional u1)
     (two-sided u1) (geometric0 u1) (geometric1 u1) (spot u1) (distance u1) (distance-bias f32)
     (distance-scale f32))
+  ;; a procedural texture (the 3DS's unit 3): from texture coordinate COORDINATE's |u| and |v|, each
+  ;; shifted (U-SHIFT, V-SHIFT: 0 none, 1 odd, 2 even rows), with NOISE moved by a noise of AMPLITUDE,
+  ;; PHASE and FREQUENCY per axis, clamped (U-CLAMP, V-CLAMP: 0 to zero, 1 to the edge, 2 repeat, 3
+  ;; mirrored repeat, 4 pulse), combined into one value (COLOR-COMBINER, ALPHA-COMBINER: 0 u, 1 u^2, 2 v,
+  ;; 3 v^2, 4 (u + v) / 2, 5 (u^2 + v^2) / 2, 6 min(sqrt(u^2 + v^2), 1), 7 min, 8 max, 9 the
+  ;; rounded max), mapped through a table and looked up in a colour table of WIDTH entries from OFFSET
+  ;; (FILTER: 0 nearest, 1 linear); SEPARATE-ALPHA: alpha by its own combiner and map. The tables are
+  ;; the GPU's own copy (src/isa/pica/proctex.lisp has the computation)
+  (proctex (:part :fragment-shader)
+    (enable u1) (coordinate u8) (u-clamp u8) (v-clamp u8) (color-combiner u8) (alpha-combiner u8)
+    (separate-alpha u1) (noise u1) (u-shift u8) (v-shift u8) (u-amplitude f32) (v-amplitude f32)
+    (u-phase f32) (v-phase f32) (u-frequency f32) (v-frequency f32) (filter u8) (width u32) (offset u32))
   ;; a colour key: a pixel whose colour after texturing (before the combine) is R G B is not drawn
   (chroma-key (:part :fragment-shader)
     (enable u1) (r u8) (g u8) (b u8))

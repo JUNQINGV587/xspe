@@ -39,6 +39,12 @@
 (defconstant +r-tex1-format+ #x096)
 (defconstant +r-tex2+ #x099)
 (defconstant +r-tex2-format+ #x09e)
+(defconstant +r-proctex+ #x0a8)          ; clamps, combiners, separate alpha, noise, shifts
+(defconstant +r-proctex-noise-u+ #x0a9)  ; amplitude (signed 16 bits), phase (float16)
+(defconstant +r-proctex-noise-v+ #x0aa)
+(defconstant +r-proctex-noise-freq+ #x0ab) ; u, v (float16)
+(defconstant +r-proctex-lut+ #x0ac)      ; filter, levels, width
+(defconstant +r-proctex-lut-offset+ #x0ad) ; the colour table's offset per level
 (defconstant +r-proctex-lut-config+ #x0af)
 (defconstant +r-proctex-lut-data+ #x0b0) ; 8 words
 (defconstant +r-tev0+ #x0c0)            ; stages at c0 c8 d0 d8 f0 f8: sources, operands, ops, constant, scale
@@ -114,7 +120,7 @@
 (defconstant +gwhy-none+ 0)
 (defconstant +gwhy-geometry+ 1)         ; a draw through the geometry shader
 (defconstant +gwhy-lighting+ 2)         ; fragment lighting with shadows or a bump map
-(defconstant +gwhy-proctex+ 3)          ; the procedural texture unit (3) on
+(defconstant +gwhy-proctex+ 3)          ; the procedural texture unit (3) on (no longer refused: proctex.lisp)
 (defconstant +gwhy-cube+ 4)             ; a cube, shadow or projected texture in unit 0
 (defconstant +gwhy-texformat+ 5)        ; a texture format the presenter cannot sample as it is (ETC1, I4, A4)
 (defconstant +gwhy-list+ 6)             ; a command list larger than the limit

@@ -24,7 +24,7 @@
 ;;;;               8-10, wrap s 12-14, mip filter bit 24, type 28-30 in unit
 ;;;;               0), levels, the address in 8-byte units, the format; unit
 ;;;;               2 reads texture coordinate 1 with TEX_MAIN bit 13 (CONTROL
-;;;;               1); unit 3 is the procedural texture (not described yet).
+;;;;               1); unit 3 is the procedural texture (PROCTEX: proctex.lisp).
 ;;;;               Rows from the bottom: layout tile8
 ;;;;   combiners   the six TEV stages (sources, operands, operations,
 ;;;;               constant, scales), the buffer's first colour and which
@@ -156,6 +156,35 @@
           (gs env-stage s buffer-alpha) (if (< s 4) (ldb (byte 1 (+ 12 s)) config) 0)))
   nil)
 
+(defun pica-derive-proctex (g gfx)
+  "the procedural texture (TEX_MAIN bit 3; its coordinates bits 8-9) into PROCTEX: the registers #xA8-#xAD
+   as Azahar's TexturingRegs lays them out [AZAHAR] *(unverified)*: #xA8 u clamp 0-2, v clamp 3-5, colour
+   combiner 6-9, alpha combiner 10-13, separate alpha 14, noise 15, u shift 16-17, v shift 18-19; #xA9 and
+   #xAA the noise's amplitude (signed, bits 0-15) and phase (float16, 16-31); #xAB its frequencies (float16:
+   u 0-15, v 16-31); #xAC the filter 0-2 and the width 11-18; #xAD level 0's offset 0-7"
+  (declare (type pica-gpu g) (type gfx gfx))
+  (let ((main (pg-reg g +r-tex-main+)) (pt (pg-reg g +r-proctex+)) (nu (pg-reg g +r-proctex-noise-u+))
+        (nv (pg-reg g +r-proctex-noise-v+)) (nf (pg-reg g +r-proctex-noise-freq+)) (lut (pg-reg g +r-proctex-lut+))
+        (filter (ldb (byte 3 0) (pg-reg g +r-proctex-lut+))))
+    (declare (type u32 main pt nu nv nf lut filter))
+    (setf (gs proctex enable) (ldb (byte 1 3) main)
+          (gs proctex coordinate) (min 2 (ldb (byte 2 8) main))
+          (gs proctex u-clamp) (ldb (byte 3 0) pt) (gs proctex v-clamp) (ldb (byte 3 3) pt)
+          (gs proctex color-combiner) (ldb (byte 4 6) pt) (gs proctex alpha-combiner) (ldb (byte 4 10) pt)
+          (gs proctex separate-alpha) (ldb (byte 1 14) pt) (gs proctex noise) (ldb (byte 1 15) pt)
+          (gs proctex u-shift) (ldb (byte 2 16) pt) (gs proctex v-shift) (ldb (byte 2 18) pt)
+          (gs proctex u-amplitude) (float (sext 16 (ldb (byte 16 0) nu)) 1.0)
+          (gs proctex v-amplitude) (float (sext 16 (ldb (byte 16 0) nv)) 1.0)
+          (gs proctex u-phase) (bits-f32 (pica-f16->f32 (ldb (byte 16 16) nu)))
+          (gs proctex v-phase) (bits-f32 (pica-f16->f32 (ldb (byte 16 16) nv)))
+          (gs proctex u-frequency) (bits-f32 (pica-f16->f32 (ldb (byte 16 0) nf)))
+          (gs proctex v-frequency) (bits-f32 (pica-f16->f32 (ldb (byte 16 16) nf)))
+          ;; linear for Linear, LinearMipmapNearest, LinearMipmapLinear (1, 3, 5)
+          (gs proctex filter) (if (or (= filter 1) (= filter 3) (= filter 5)) 1 0)
+          (gs proctex width) (ldb (byte 8 11) lut)
+          (gs proctex offset) (ldb (byte 8 0) (pg-reg g +r-proctex-lut-offset+))))
+  nil)
+
 (defun pica-derive-texture (g gfx u)
   "texture unit U (0-2) into TEXTURE U and SAMPLER U"
   (declare (type pica-gpu g) (type gfx gfx) (type u32 u))
@@ -283,7 +312,7 @@
          (at (pg-reg g +r-om-alpha-test+)) (fog (pg-reg g +r-fog-mode+)))
     (declare (type u32 w h cfmt zfmt cx cy))
     (pica-derive-lighting g gfx)
-    (when (logbitp 3 (pg-reg g +r-tex-main+)) (pica-refuse g +gwhy-proctex+))
+    (pica-derive-proctex g gfx)
     ;; what is drawn
     (setf (gs primitive topology) (gfx-code topology triangle-list) (gs primitive restart) 0
           (gs program vertex) (pg-vs-version g) (gs program fragment) 0

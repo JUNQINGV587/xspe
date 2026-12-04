@@ -14,4 +14,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/format.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cmd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/derive.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/derive.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/proctex.lisp)

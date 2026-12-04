@@ -24,7 +24,7 @@
     #:pica-assemble #:pica-disassemble #:pica-opdesc-word
     ;; the command processor (regs.lisp, cmd.lisp, draw.lisp, derive.lisp)
     #:pica-gpu #:make-pica-gpu #:pica-gpu-init #:pg-regs #:pg-vs #:pg-gs #:pg-gfx #:pg-irq #:pg-draws #:pg-lists
-    #:pg-batch #:pg-why #:pg-refused #:pg-result #:pg-gfx-indexed #:pg-gfx-vertices #:pg-lut-fog #:pg-lut-light
+    #:pg-batch #:pg-why #:pg-refused #:pg-result #:pg-gfx-indexed #:pg-gfx-vertices #:pg-lut-fog #:pg-lut-light #:pg-lut-proctex #:pica-proctex
     #:pg-lut-writes #:pg-vs-version
     #:pica-batch #:pb-words #:pb-count #:pb-triangles #:+pica-vertex-words+ #:+pica-batch-vertices+
     #:pica-cmd-run #:pica-reg-write #:pica-read32 #:pica-write32 #:pica-triangles #:pica-refuse #:pica-derive

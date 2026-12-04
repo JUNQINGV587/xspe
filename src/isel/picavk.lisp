@@ -45,7 +45,7 @@
 ;;;;              depth, and its stencil cleared to the first pixel's)
 ;;;;
 ;;;; Not drawn yet (counted and said once): fragment lighting's shadows and
-;;;; bump maps, the procedural texture, cube and shadow textures, the
+;;;; bump maps, cube and shadow textures, the
 ;;;; stages' 8-bit arithmetic bit for bit, the stencil written back or
 ;;;; loaded pixel by pixel.
 ;;;;
@@ -616,10 +616,11 @@
 
 ;;; ---- the draw's data ----------------------------------------------------------------------------
 
-(defun pv-data (p g lut)
+(defun pv-data (p g lut ptlut)
   "the data block (envshade.lisp's header) into the upload buffer, bound -> 1, or 0 when there is no room; with
-   lighting on, the lights and the lighting tables (LUT, the GPU's copy)"
-  (declare (type present p) (type gfx g) (type (simple-array u32 (6144)) lut))
+   lighting on, the lights and the lighting tables (LUT, the GPU's copy); with the procedural texture on, its
+   numbers and tables (PTLUT)"
+  (declare (type present p) (type gfx g) (type (simple-array u32 (6144)) lut) (type (simple-array u32 (896)) ptlut))
   ;; the binding's range (present.c's GCN_DATA_BYTES, 16 MB) lies in the chunk
   (present-upload-room p (+ 256 (* 16 1024 1024)))
   (let ((at (logand (+ (pr-upload p) 255) (lognot 255))))
@@ -634,8 +635,21 @@
                       (logior (ldb (byte 16 0) (gfx-ref g fog-lut i value))
                               (ash (ldb (byte 16 0) (gfx-ref g fog-lut i delta)) 16))))
     (host-vkp-put32 (+ at 36) (gfx-ref g lighting ambient))
+    ;; the procedural texture's numbers and tables (envshade.lisp's word 6656 on)
+    (when (= (gfx-ref g proctex enable) 1)
+      (let ((b (+ at (* 4 6656))))
+        (declare (type u32 b))
+        (host-vkp-put32 b (f32-bits (gfx-ref g proctex u-amplitude)))
+        (host-vkp-put32 (+ b 4) (f32-bits (gfx-ref g proctex v-amplitude)))
+        (host-vkp-put32 (+ b 8) (f32-bits (gfx-ref g proctex u-phase)))
+        (host-vkp-put32 (+ b 12) (f32-bits (gfx-ref g proctex v-phase)))
+        (host-vkp-put32 (+ b 16) (f32-bits (gfx-ref g proctex u-frequency)))
+        (host-vkp-put32 (+ b 20) (f32-bits (gfx-ref g proctex v-frequency)))
+        (host-vkp-put32 (+ b 24) (f32-bits (float (- (max (gfx-ref g proctex width) 1) 1) 1.0)))
+        (host-vkp-put32 (+ b 28) (f32-bits (float (gfx-ref g proctex offset) 1.0)))
+        (dotimes (i 896) (host-vkp-put32 (+ b 32 (* 4 i)) (aref ptlut i)))))
     (if (= (gfx-ref g lighting enable) 0)
-        (setf (pr-upload p) (+ at 576))
+        (setf (pr-upload p) (+ at (if (= (gfx-ref g proctex enable) 1) (* 4 (+ 6656 8 896)) 576)))
         (progn
           (dotimes (n 8)
             (let ((b (+ at 640 (* 64 n))))
@@ -653,7 +667,7 @@
               (host-vkp-put32 (+ b 40) (f32-bits (gfx-ref g light n distance-bias)))
               (host-vkp-put32 (+ b 44) (f32-bits (gfx-ref g light n distance-scale)))))
           (dotimes (i 6144) (host-vkp-put32 (+ at 2048 (* 4 i)) (aref lut i)))
-          (setf (pr-upload p) (+ at 2048 (* 4 6144)))))
+          (setf (pr-upload p) (+ at (if (= (gfx-ref g proctex enable) 1) (* 4 (+ 6656 8 896)) (+ 2048 (* 4 6144)))))))
     (host-vkp-bind-gcn at)
     1))
 
@@ -741,7 +755,7 @@
         (declare (type u32 fs))
         (when (or (= *pv-vs* 0) (= fs 0)) (return-from present-pica-draw (pv-skip p 1)))
         (setq textures (pv-prepare-textures p gfx))
-        (when (= (pv-data p gfx (isa.pica:pg-lut-light g)) 0) (return-from present-pica-draw (pv-skip p 2)))
+        (when (= (pv-data p gfx (isa.pica:pg-lut-light g) (isa.pica:pg-lut-proctex g)) 0) (return-from present-pica-draw (pv-skip p 2)))
         (setq vertices (pv-vertices p b))
         (when (= vertices #xFFFFFFFF) (return-from present-pica-draw (pv-skip p 3)))
         (when (= (present-pass p gfx) 0) (return-from present-pica-draw (pv-skip p 4)))
