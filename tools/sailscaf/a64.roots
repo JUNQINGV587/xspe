@@ -415,3 +415,10 @@ root decode_zip1_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip
 root decode_zip2_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip
 # UDF: permanently undefined
 root decode_udf_perm_undef_aarch64_instrs_udf
+# the privileged instructions of a Cortex-A57 at EL1-EL3 (the a57 model, src/isa/a64/el.lisp):
+# exception return, the hypervisor and secure monitor calls, MSR (immediate) of PSTATE, SYSL
+root decode_eret_aarch64_instrs_branch_unconditional_eret
+root decode_hvc_aarch64_instrs_system_exceptions_runtime_hvc
+root decode_smc_aarch64_instrs_system_exceptions_runtime_smc
+root decode_msr_imm_aarch64_instrs_system_register_cpsr
+root decode_sysl_aarch64_instrs_system_sysops
