@@ -112,6 +112,3 @@ No PALcode or SRM image is part of the repository.
 - The cycle counter counts instructions, not cycles.
 - Literal forms of SEXTB/SEXTW, CTxx and the MVI ops: binutils' table has
   none.
-- The FPCR status bits on a trap. The description sets them for every
-  exception it detects. The handbook may leave them to software
-  completion *(unverified)*.

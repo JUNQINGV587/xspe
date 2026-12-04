@@ -890,6 +890,12 @@ taken from them is marked *(unverified)* in the files, except where
   release), gives the bytes of one value in the T, D, G, S and F formats,
   written by hand by its authors: an independent check of the memory
   formats (tests/isa/alpha).
+- **[QEMU-M68K]** (above, the same QEMU tree) also gives `target/alpha`:
+  cpu.c's comments quote [AAH] version 4 on NaN propagation (4.7.10.4:
+  prefer the NaN in Fb, then Fa) and tininess (4.7.5: after rounding), and
+  set the default NaN "sign bit clear, msb frac bit set". A cross-check
+  of those rules and the source of the canonical NaN's sign, not of the
+  description.
 - **[AAH]** Digital Equipment Corporation (Compaq). *Alpha Architecture
   Handbook*, Version 4, order number EC-QD2KC-TE, October 1998. The
   instruction formats (chapter 3), the instructions and their operation

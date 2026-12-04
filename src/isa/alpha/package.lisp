@@ -16,5 +16,7 @@
     #:defalphaenc #:defalpha #:alpha-encoding #:alpha-encodings
     ;; the guest role (exec.lisp, pal.lisp, asm.lisp), per model: ev5-step, ev6-run ...
     #:alpha-pal-hook #:alpha-assemble
+    ;; the canonical quiet NaN, for software completion (ieee.lisp)
+    #:+canonical-nan-t+ #:+canonical-nan-s+
     ;; the host role (enc.lisp, cost.lisp)
     #:alpha-encoder-name #:alpha-emit32 #:alpha-insn-cycles #:alpha-insn-cost-units))

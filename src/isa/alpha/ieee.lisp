@@ -22,10 +22,17 @@
 ;;;;      which software completion (/S) handles [AAH] 4.7.10
 ;;;;   2. the result: the primitive in the rounding mode of the qualifier
 ;;;;      (/C toward zero, /M toward minus infinity, none to nearest even,
-;;;;      /D FPCR.DYN); a NaN operand gives the first NaN operand (Fa, then
-;;;;      Fb) quieted, a NaN from an invalid operation the default NaN of
-;;;;      the primitives (model-choice: the handbook leaves the canonical
-;;;;      NaN to the implementation)
+;;;;      /D FPCR.DYN); a quiet NaN operand gives the NaN of Fb when Fb is
+;;;;      one, else that of Fa ([AAH] 4.7.10.4, as [QEMU-M68K]'s
+;;;;      target/alpha/cpu.c quotes it); a signaling NaN operand is an
+;;;;      invalid operation (3). The canonical quiet NaN (+canonical-nan-t+,
+;;;;      +canonical-nan-s+: sign 0, the fraction's top bit alone) is the
+;;;;      ISA's rule for the NaN an invalid operation without a NaN operand
+;;;;      makes [AAH] 4.7.10 *(unverified: the sign from [QEMU-M68K]'s
+;;;;      default NaN of target/alpha, "sign bit clear, msb frac bit set")*;
+;;;;      as an invalid operation always traps, the chip writes it nowhere
+;;;;      (Fc is UNPREDICTABLE, 4): it is what software completion writes,
+;;;;      for the machine's PALcode or operating system
 ;;;;   3. the exceptions: invalid operation, division by zero and overflow
 ;;;;      always trap; underflow (a nonzero result below the smallest
 ;;;;      normal number) traps with /U, else the result is a true zero (+0);
@@ -34,10 +41,12 @@
 ;;;;      /S, and the register write mask bit of Fc (state.lisp); Fc is
 ;;;;      UNPREDICTABLE: written (undefined 64)
 ;;;;   5. the FPCR exception bits of every exception detected are set, and
-;;;;      SUM with them (model-choice: the handbook lets an implementation
-;;;;      leave them to software completion on a trap)
+;;;;      SUM with them (the maintainer chose this; the handbook may let an
+;;;;      implementation leave them to software completion on a trap
+;;;;      *(unverified)*)
 ;;;;
-;;;; Tininess is detected after rounding (model-choice *(unverified)*).
+;;;; Tininess is detected after rounding: [AAH] 4.7.5, as [QEMU-M68K]'s
+;;;; target/alpha/cpu.c quotes it.
 
 (in-package :isa.alpha)
 
@@ -126,9 +135,14 @@
          (fp-trap traps)
          (set-reg f fc (freg ,fmt (if tiny 0 r))))))
 
-;; the first NaN of X and Y quieted (header, 2)
+;; the canonical quiet NaN in the register layout of S and T (header, 2)
+(defconstant +canonical-nan-t+ #x7FF8000000000000)
+(defconstant +canonical-nan-s+ #x7FF8000000000000)
+
+;; the NaN of operands X (Fa) and Y (Fb), at least one a NaN: Fb's when it
+;; is one, else Fa's, quieted (header, 2)
 (defmacro nan-pick (fmt x y)
-  `(if (fnan-p ,fmt ,x) (fquiet ,fmt ,x) (fquiet ,fmt ,y)))
+  `(if (fnan-p ,fmt ,y) (fquiet ,fmt ,y) (fquiet ,fmt ,x)))
 
 ;; a denormal operand without DNZ: an invalid operation trap (header, 1)
 (defmacro denormal-trap-when (test)
