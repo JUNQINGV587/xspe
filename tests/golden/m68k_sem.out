@@ -1,0 +1,1324 @@
+m68000   add.b d1,d0                          12345668
+m68000   add.b ccr X C                        00000011
+m68000   sub.w d1,d0                          00007FFF
+m68000   sub.w ccr V                          00000002
+m68000   addx.l d1,d0                         00000000
+m68000   addx.l ccr X Z C                     00000015
+m68000   addx.l 1+1 clears Z                  00000000
+m68000   negx.b d0                            000000FF
+m68000   negx.b ccr X N C                     00000019
+m68000   cmp.l ccr X N C                      00000019
+m68000   cmp.l d0 unchanged                   00000005
+m68000   divu.w d1,d0                         00032710
+m68000   divu.w ccr                           00000000
+m68000   divu.w overflow: d0 kept             00100000
+m68000   divu.w overflow: V                   00000002
+m68000   divs.w -7/2                          FFFFFFFD
+m68000   divs.w ccr N                         00000008
+m68000   divu.w /0: vector 5                  00002014
+m68000   divu.w /0: stacked PC                00001002
+m68000   divu.w /0: C clear                   00000000
+m68000   asl.w #3,d0                          000091A0
+m68000   asl.w ccr N V                        0000000A
+m68000   roxr.l d1,d0                         80000000
+m68000   roxr.l ccr X N C                     00000019
+m68000   asr.b #1,d0                          000000C0
+m68000   asr.b ccr X N C                      00000019
+m68000   lsr.l #0: d0                         80000000
+m68000   lsr.l #0: ccr X N                    00000018
+m68000   lsr.l #32: d0                        00000000
+m68000   lsr.l #32: ccr X Z C                 00000015
+m68000   sbcd 00-01-1                         00000098
+m68000   sbcd X C                             00000011
+m68000   abcd 45+38                           00000083
+m68000   abcd X C                             00000000
+m68000   nbcd 01                              00000099
+m68000   nbcd X C                             00000011
+m68000   move.w d0,(a0)+: memory              00008001
+m68000   move.w: a0 + 2                       00003002
+m68000   move.w ccr N                         00000008
+m68000   movem.l: a7                          00007FF4
+m68000   movem.l: d0 at 7FF4                  11111111
+m68000   movem.l: a0 at 7FFC                  33333333
+m68000   movem.w: d2                          FFFF8000
+m68000   movem.w: d3                          00000001
+m68000   movem.w: a7                          00007004
+m68000   bra.s .+4                            00001004
+m68000   bsr.w: pc                            00001100
+m68000   bsr.w: return                        00001004
+m68000   dbf: d0                              00000001
+m68000   dbf: branch                          00000FFE
+m68000   dbf 0: d0.w -1                       0001FFFF
+m68000   dbf 0: falls through                 00001004
+m68000   trap #5: vector 37                   00002094
+m68000   trap #5: stacked PC                  00001002
+m68000   illegal: vector 4                    00002010
+m68000   illegal: stacked PC                  00001000
+m68000   a-line: vector 10                    00002028
+m68000   tas: byte                            00000080
+m68000   tas ccr Z                            00000004
+m68000   stop: waits                          00000001
+m68000   stop: still waits                    00001004
+m68000   irq 1: autovector 25                 00002064
+m68000   irq 1: IPL 1                         00000001
+m68000   irq 1: stacked PC                    00001004
+m68008   add.b d1,d0                          12345668
+m68008   add.b ccr X C                        00000011
+m68008   sub.w d1,d0                          00007FFF
+m68008   sub.w ccr V                          00000002
+m68008   addx.l d1,d0                         00000000
+m68008   addx.l ccr X Z C                     00000015
+m68008   addx.l 1+1 clears Z                  00000000
+m68008   negx.b d0                            000000FF
+m68008   negx.b ccr X N C                     00000019
+m68008   cmp.l ccr X N C                      00000019
+m68008   cmp.l d0 unchanged                   00000005
+m68008   divu.w d1,d0                         00032710
+m68008   divu.w ccr                           00000000
+m68008   divu.w overflow: d0 kept             00100000
+m68008   divu.w overflow: V                   00000002
+m68008   divs.w -7/2                          FFFFFFFD
+m68008   divs.w ccr N                         00000008
+m68008   divu.w /0: vector 5                  00002014
+m68008   divu.w /0: stacked PC                00001002
+m68008   divu.w /0: C clear                   00000000
+m68008   asl.w #3,d0                          000091A0
+m68008   asl.w ccr N V                        0000000A
+m68008   roxr.l d1,d0                         80000000
+m68008   roxr.l ccr X N C                     00000019
+m68008   asr.b #1,d0                          000000C0
+m68008   asr.b ccr X N C                      00000019
+m68008   lsr.l #0: d0                         80000000
+m68008   lsr.l #0: ccr X N                    00000018
+m68008   lsr.l #32: d0                        00000000
+m68008   lsr.l #32: ccr X Z C                 00000015
+m68008   sbcd 00-01-1                         00000098
+m68008   sbcd X C                             00000011
+m68008   abcd 45+38                           00000083
+m68008   abcd X C                             00000000
+m68008   nbcd 01                              00000099
+m68008   nbcd X C                             00000011
+m68008   move.w d0,(a0)+: memory              00008001
+m68008   move.w: a0 + 2                       00003002
+m68008   move.w ccr N                         00000008
+m68008   movem.l: a7                          00007FF4
+m68008   movem.l: d0 at 7FF4                  11111111
+m68008   movem.l: a0 at 7FFC                  33333333
+m68008   movem.w: d2                          FFFF8000
+m68008   movem.w: d3                          00000001
+m68008   movem.w: a7                          00007004
+m68008   bra.s .+4                            00001004
+m68008   bsr.w: pc                            00001100
+m68008   bsr.w: return                        00001004
+m68008   dbf: d0                              00000001
+m68008   dbf: branch                          00000FFE
+m68008   dbf 0: d0.w -1                       0001FFFF
+m68008   dbf 0: falls through                 00001004
+m68008   trap #5: vector 37                   00002094
+m68008   trap #5: stacked PC                  00001002
+m68008   illegal: vector 4                    00002010
+m68008   illegal: stacked PC                  00001000
+m68008   a-line: vector 10                    00002028
+m68008   tas: byte                            00000080
+m68008   tas ccr Z                            00000004
+m68008   stop: waits                          00000001
+m68008   stop: still waits                    00001004
+m68008   irq 1: autovector 25                 00002064
+m68008   irq 1: IPL 1                         00000001
+m68008   irq 1: stacked PC                    00001004
+m68010   add.b d1,d0                          12345668
+m68010   add.b ccr X C                        00000011
+m68010   sub.w d1,d0                          00007FFF
+m68010   sub.w ccr V                          00000002
+m68010   addx.l d1,d0                         00000000
+m68010   addx.l ccr X Z C                     00000015
+m68010   addx.l 1+1 clears Z                  00000000
+m68010   negx.b d0                            000000FF
+m68010   negx.b ccr X N C                     00000019
+m68010   cmp.l ccr X N C                      00000019
+m68010   cmp.l d0 unchanged                   00000005
+m68010   divu.w d1,d0                         00032710
+m68010   divu.w ccr                           00000000
+m68010   divu.w overflow: d0 kept             00100000
+m68010   divu.w overflow: V                   00000002
+m68010   divs.w -7/2                          FFFFFFFD
+m68010   divs.w ccr N                         00000008
+m68010   divu.w /0: vector 5                  00002014
+m68010   divu.w /0: stacked PC                00001002
+m68010   divu.w /0: C clear                   00000000
+m68010   asl.w #3,d0                          000091A0
+m68010   asl.w ccr N V                        0000000A
+m68010   roxr.l d1,d0                         80000000
+m68010   roxr.l ccr X N C                     00000019
+m68010   asr.b #1,d0                          000000C0
+m68010   asr.b ccr X N C                      00000019
+m68010   lsr.l #0: d0                         80000000
+m68010   lsr.l #0: ccr X N                    00000018
+m68010   lsr.l #32: d0                        00000000
+m68010   lsr.l #32: ccr X Z C                 00000015
+m68010   sbcd 00-01-1                         00000098
+m68010   sbcd X C                             00000011
+m68010   abcd 45+38                           00000083
+m68010   abcd X C                             00000000
+m68010   nbcd 01                              00000099
+m68010   nbcd X C                             00000011
+m68010   move.w d0,(a0)+: memory              00008001
+m68010   move.w: a0 + 2                       00003002
+m68010   move.w ccr N                         00000008
+m68010   movem.l: a7                          00007FF4
+m68010   movem.l: d0 at 7FF4                  11111111
+m68010   movem.l: a0 at 7FFC                  33333333
+m68010   movem.w: d2                          FFFF8000
+m68010   movem.w: d3                          00000001
+m68010   movem.w: a7                          00007004
+m68010   bra.s .+4                            00001004
+m68010   bsr.w: pc                            00001100
+m68010   bsr.w: return                        00001004
+m68010   dbf: d0                              00000001
+m68010   dbf: branch                          00000FFE
+m68010   dbf 0: d0.w -1                       0001FFFF
+m68010   dbf 0: falls through                 00001004
+m68010   trap #5: vector 37                   00002094
+m68010   trap #5: stacked PC                  00001002
+m68010   illegal: vector 4                    00002010
+m68010   illegal: stacked PC                  00001000
+m68010   a-line: vector 10                    00002028
+m68010   tas: byte                            00000080
+m68010   tas ccr Z                            00000004
+m68010   stop: waits                          00000001
+m68010   stop: still waits                    00001004
+m68010   irq 1: autovector 25                 00002064
+m68010   irq 1: IPL 1                         00000001
+m68010   irq 1: stacked PC                    00001004
+m68ec020 add.b d1,d0                          12345668
+m68ec020 add.b ccr X C                        00000011
+m68ec020 sub.w d1,d0                          00007FFF
+m68ec020 sub.w ccr V                          00000002
+m68ec020 addx.l d1,d0                         00000000
+m68ec020 addx.l ccr X Z C                     00000015
+m68ec020 addx.l 1+1 clears Z                  00000000
+m68ec020 negx.b d0                            000000FF
+m68ec020 negx.b ccr X N C                     00000019
+m68ec020 cmp.l ccr X N C                      00000019
+m68ec020 cmp.l d0 unchanged                   00000005
+m68ec020 divu.w d1,d0                         00032710
+m68ec020 divu.w ccr                           00000000
+m68ec020 divu.w overflow: d0 kept             00100000
+m68ec020 divu.w overflow: V                   00000002
+m68ec020 divs.w -7/2                          FFFFFFFD
+m68ec020 divs.w ccr N                         00000008
+m68ec020 divu.w /0: vector 5                  00002014
+m68ec020 divu.w /0: stacked PC                00001002
+m68ec020 divu.w /0: C clear                   00000000
+m68ec020 asl.w #3,d0                          000091A0
+m68ec020 asl.w ccr N V                        0000000A
+m68ec020 roxr.l d1,d0                         80000000
+m68ec020 roxr.l ccr X N C                     00000019
+m68ec020 asr.b #1,d0                          000000C0
+m68ec020 asr.b ccr X N C                      00000019
+m68ec020 lsr.l #0: d0                         80000000
+m68ec020 lsr.l #0: ccr X N                    00000018
+m68ec020 lsr.l #32: d0                        00000000
+m68ec020 lsr.l #32: ccr X Z C                 00000015
+m68ec020 sbcd 00-01-1                         00000098
+m68ec020 sbcd X C                             00000011
+m68ec020 abcd 45+38                           00000083
+m68ec020 abcd X C                             00000000
+m68ec020 nbcd 01                              00000099
+m68ec020 nbcd X C                             00000011
+m68ec020 move.w d0,(a0)+: memory              00008001
+m68ec020 move.w: a0 + 2                       00003002
+m68ec020 move.w ccr N                         00000008
+m68ec020 movem.l: a7                          00007FF4
+m68ec020 movem.l: d0 at 7FF4                  11111111
+m68ec020 movem.l: a0 at 7FFC                  33333333
+m68ec020 movem.w: d2                          FFFF8000
+m68ec020 movem.w: d3                          00000001
+m68ec020 movem.w: a7                          00007004
+m68ec020 bra.s .+4                            00001004
+m68ec020 bsr.w: pc                            00001100
+m68ec020 bsr.w: return                        00001004
+m68ec020 dbf: d0                              00000001
+m68ec020 dbf: branch                          00000FFE
+m68ec020 dbf 0: d0.w -1                       0001FFFF
+m68ec020 dbf 0: falls through                 00001004
+m68ec020 trap #5: vector 37                   00002094
+m68ec020 trap #5: stacked PC                  00001002
+m68ec020 illegal: vector 4                    00002010
+m68ec020 illegal: stacked PC                  00001000
+m68ec020 a-line: vector 10                    00002028
+m68ec020 tas: byte                            00000080
+m68ec020 tas ccr Z                            00000004
+m68ec020 stop: waits                          00000001
+m68ec020 stop: still waits                    00001004
+m68ec020 irq 1: autovector 25                 00002064
+m68ec020 irq 1: IPL 1                         00000001
+m68ec020 irq 1: stacked PC                    00001004
+m68ec020 pack d0,d1,#0                        00000035
+m68ec020 unpk d0,d1,#$3030                    00003335
+m68020   add.b d1,d0                          12345668
+m68020   add.b ccr X C                        00000011
+m68020   sub.w d1,d0                          00007FFF
+m68020   sub.w ccr V                          00000002
+m68020   addx.l d1,d0                         00000000
+m68020   addx.l ccr X Z C                     00000015
+m68020   addx.l 1+1 clears Z                  00000000
+m68020   negx.b d0                            000000FF
+m68020   negx.b ccr X N C                     00000019
+m68020   cmp.l ccr X N C                      00000019
+m68020   cmp.l d0 unchanged                   00000005
+m68020   divu.w d1,d0                         00032710
+m68020   divu.w ccr                           00000000
+m68020   divu.w overflow: d0 kept             00100000
+m68020   divu.w overflow: V                   00000002
+m68020   divs.w -7/2                          FFFFFFFD
+m68020   divs.w ccr N                         00000008
+m68020   divu.w /0: vector 5                  00002014
+m68020   divu.w /0: stacked PC                00001002
+m68020   divu.w /0: C clear                   00000000
+m68020   asl.w #3,d0                          000091A0
+m68020   asl.w ccr N V                        0000000A
+m68020   roxr.l d1,d0                         80000000
+m68020   roxr.l ccr X N C                     00000019
+m68020   asr.b #1,d0                          000000C0
+m68020   asr.b ccr X N C                      00000019
+m68020   lsr.l #0: d0                         80000000
+m68020   lsr.l #0: ccr X N                    00000018
+m68020   lsr.l #32: d0                        00000000
+m68020   lsr.l #32: ccr X Z C                 00000015
+m68020   sbcd 00-01-1                         00000098
+m68020   sbcd X C                             00000011
+m68020   abcd 45+38                           00000083
+m68020   abcd X C                             00000000
+m68020   nbcd 01                              00000099
+m68020   nbcd X C                             00000011
+m68020   move.w d0,(a0)+: memory              00008001
+m68020   move.w: a0 + 2                       00003002
+m68020   move.w ccr N                         00000008
+m68020   movem.l: a7                          00007FF4
+m68020   movem.l: d0 at 7FF4                  11111111
+m68020   movem.l: a0 at 7FFC                  33333333
+m68020   movem.w: d2                          FFFF8000
+m68020   movem.w: d3                          00000001
+m68020   movem.w: a7                          00007004
+m68020   bra.s .+4                            00001004
+m68020   bsr.w: pc                            00001100
+m68020   bsr.w: return                        00001004
+m68020   dbf: d0                              00000001
+m68020   dbf: branch                          00000FFE
+m68020   dbf 0: d0.w -1                       0001FFFF
+m68020   dbf 0: falls through                 00001004
+m68020   trap #5: vector 37                   00002094
+m68020   trap #5: stacked PC                  00001002
+m68020   illegal: vector 4                    00002010
+m68020   illegal: stacked PC                  00001000
+m68020   a-line: vector 10                    00002028
+m68020   tas: byte                            00000080
+m68020   tas ccr Z                            00000004
+m68020   stop: waits                          00000001
+m68020   stop: still waits                    00001004
+m68020   irq 1: autovector 25                 00002064
+m68020   irq 1: IPL 1                         00000001
+m68020   irq 1: stacked PC                    00001004
+m68020   pack d0,d1,#0                        00000035
+m68020   unpk d0,d1,#$3030                    00003335
+m68ec030 add.b d1,d0                          12345668
+m68ec030 add.b ccr X C                        00000011
+m68ec030 sub.w d1,d0                          00007FFF
+m68ec030 sub.w ccr V                          00000002
+m68ec030 addx.l d1,d0                         00000000
+m68ec030 addx.l ccr X Z C                     00000015
+m68ec030 addx.l 1+1 clears Z                  00000000
+m68ec030 negx.b d0                            000000FF
+m68ec030 negx.b ccr X N C                     00000019
+m68ec030 cmp.l ccr X N C                      00000019
+m68ec030 cmp.l d0 unchanged                   00000005
+m68ec030 divu.w d1,d0                         00032710
+m68ec030 divu.w ccr                           00000000
+m68ec030 divu.w overflow: d0 kept             00100000
+m68ec030 divu.w overflow: V                   00000002
+m68ec030 divs.w -7/2                          FFFFFFFD
+m68ec030 divs.w ccr N                         00000008
+m68ec030 divu.w /0: vector 5                  00002014
+m68ec030 divu.w /0: stacked PC                00001002
+m68ec030 divu.w /0: C clear                   00000000
+m68ec030 asl.w #3,d0                          000091A0
+m68ec030 asl.w ccr N V                        0000000A
+m68ec030 roxr.l d1,d0                         80000000
+m68ec030 roxr.l ccr X N C                     00000019
+m68ec030 asr.b #1,d0                          000000C0
+m68ec030 asr.b ccr X N C                      00000019
+m68ec030 lsr.l #0: d0                         80000000
+m68ec030 lsr.l #0: ccr X N                    00000018
+m68ec030 lsr.l #32: d0                        00000000
+m68ec030 lsr.l #32: ccr X Z C                 00000015
+m68ec030 sbcd 00-01-1                         00000098
+m68ec030 sbcd X C                             00000011
+m68ec030 abcd 45+38                           00000083
+m68ec030 abcd X C                             00000000
+m68ec030 nbcd 01                              00000099
+m68ec030 nbcd X C                             00000011
+m68ec030 move.w d0,(a0)+: memory              00008001
+m68ec030 move.w: a0 + 2                       00003002
+m68ec030 move.w ccr N                         00000008
+m68ec030 movem.l: a7                          00007FF4
+m68ec030 movem.l: d0 at 7FF4                  11111111
+m68ec030 movem.l: a0 at 7FFC                  33333333
+m68ec030 movem.w: d2                          FFFF8000
+m68ec030 movem.w: d3                          00000001
+m68ec030 movem.w: a7                          00007004
+m68ec030 bra.s .+4                            00001004
+m68ec030 bsr.w: pc                            00001100
+m68ec030 bsr.w: return                        00001004
+m68ec030 dbf: d0                              00000001
+m68ec030 dbf: branch                          00000FFE
+m68ec030 dbf 0: d0.w -1                       0001FFFF
+m68ec030 dbf 0: falls through                 00001004
+m68ec030 trap #5: vector 37                   00002094
+m68ec030 trap #5: stacked PC                  00001002
+m68ec030 illegal: vector 4                    00002010
+m68ec030 illegal: stacked PC                  00001000
+m68ec030 a-line: vector 10                    00002028
+m68ec030 tas: byte                            00000080
+m68ec030 tas ccr Z                            00000004
+m68ec030 stop: waits                          00000001
+m68ec030 stop: still waits                    00001004
+m68ec030 irq 1: autovector 25                 00002064
+m68ec030 irq 1: IPL 1                         00000001
+m68ec030 irq 1: stacked PC                    00001004
+m68ec030 pack d0,d1,#0                        00000035
+m68ec030 unpk d0,d1,#$3030                    00003335
+m68030   add.b d1,d0                          12345668
+m68030   add.b ccr X C                        00000011
+m68030   sub.w d1,d0                          00007FFF
+m68030   sub.w ccr V                          00000002
+m68030   addx.l d1,d0                         00000000
+m68030   addx.l ccr X Z C                     00000015
+m68030   addx.l 1+1 clears Z                  00000000
+m68030   negx.b d0                            000000FF
+m68030   negx.b ccr X N C                     00000019
+m68030   cmp.l ccr X N C                      00000019
+m68030   cmp.l d0 unchanged                   00000005
+m68030   divu.w d1,d0                         00032710
+m68030   divu.w ccr                           00000000
+m68030   divu.w overflow: d0 kept             00100000
+m68030   divu.w overflow: V                   00000002
+m68030   divs.w -7/2                          FFFFFFFD
+m68030   divs.w ccr N                         00000008
+m68030   divu.w /0: vector 5                  00002014
+m68030   divu.w /0: stacked PC                00001002
+m68030   divu.w /0: C clear                   00000000
+m68030   asl.w #3,d0                          000091A0
+m68030   asl.w ccr N V                        0000000A
+m68030   roxr.l d1,d0                         80000000
+m68030   roxr.l ccr X N C                     00000019
+m68030   asr.b #1,d0                          000000C0
+m68030   asr.b ccr X N C                      00000019
+m68030   lsr.l #0: d0                         80000000
+m68030   lsr.l #0: ccr X N                    00000018
+m68030   lsr.l #32: d0                        00000000
+m68030   lsr.l #32: ccr X Z C                 00000015
+m68030   sbcd 00-01-1                         00000098
+m68030   sbcd X C                             00000011
+m68030   abcd 45+38                           00000083
+m68030   abcd X C                             00000000
+m68030   nbcd 01                              00000099
+m68030   nbcd X C                             00000011
+m68030   move.w d0,(a0)+: memory              00008001
+m68030   move.w: a0 + 2                       00003002
+m68030   move.w ccr N                         00000008
+m68030   movem.l: a7                          00007FF4
+m68030   movem.l: d0 at 7FF4                  11111111
+m68030   movem.l: a0 at 7FFC                  33333333
+m68030   movem.w: d2                          FFFF8000
+m68030   movem.w: d3                          00000001
+m68030   movem.w: a7                          00007004
+m68030   bra.s .+4                            00001004
+m68030   bsr.w: pc                            00001100
+m68030   bsr.w: return                        00001004
+m68030   dbf: d0                              00000001
+m68030   dbf: branch                          00000FFE
+m68030   dbf 0: d0.w -1                       0001FFFF
+m68030   dbf 0: falls through                 00001004
+m68030   trap #5: vector 37                   00002094
+m68030   trap #5: stacked PC                  00001002
+m68030   illegal: vector 4                    00002010
+m68030   illegal: stacked PC                  00001000
+m68030   a-line: vector 10                    00002028
+m68030   tas: byte                            00000080
+m68030   tas ccr Z                            00000004
+m68030   stop: waits                          00000001
+m68030   stop: still waits                    00001004
+m68030   irq 1: autovector 25                 00002064
+m68030   irq 1: IPL 1                         00000001
+m68030   irq 1: stacked PC                    00001004
+m68030   pack d0,d1,#0                        00000035
+m68030   unpk d0,d1,#$3030                    00003335
+m68ec040 add.b d1,d0                          12345668
+m68ec040 add.b ccr X C                        00000011
+m68ec040 sub.w d1,d0                          00007FFF
+m68ec040 sub.w ccr V                          00000002
+m68ec040 addx.l d1,d0                         00000000
+m68ec040 addx.l ccr X Z C                     00000015
+m68ec040 addx.l 1+1 clears Z                  00000000
+m68ec040 negx.b d0                            000000FF
+m68ec040 negx.b ccr X N C                     00000019
+m68ec040 cmp.l ccr X N C                      00000019
+m68ec040 cmp.l d0 unchanged                   00000005
+m68ec040 divu.w d1,d0                         00032710
+m68ec040 divu.w ccr                           00000000
+m68ec040 divu.w overflow: d0 kept             00100000
+m68ec040 divu.w overflow: V                   00000002
+m68ec040 divs.w -7/2                          FFFFFFFD
+m68ec040 divs.w ccr N                         00000008
+m68ec040 divu.w /0: vector 5                  00002014
+m68ec040 divu.w /0: stacked PC                00001002
+m68ec040 divu.w /0: C clear                   00000000
+m68ec040 asl.w #3,d0                          000091A0
+m68ec040 asl.w ccr N V                        0000000A
+m68ec040 roxr.l d1,d0                         80000000
+m68ec040 roxr.l ccr X N C                     00000019
+m68ec040 asr.b #1,d0                          000000C0
+m68ec040 asr.b ccr X N C                      00000019
+m68ec040 lsr.l #0: d0                         80000000
+m68ec040 lsr.l #0: ccr X N                    00000018
+m68ec040 lsr.l #32: d0                        00000000
+m68ec040 lsr.l #32: ccr X Z C                 00000015
+m68ec040 sbcd 00-01-1                         00000098
+m68ec040 sbcd X C                             00000011
+m68ec040 abcd 45+38                           00000083
+m68ec040 abcd X C                             00000000
+m68ec040 nbcd 01                              00000099
+m68ec040 nbcd X C                             00000011
+m68ec040 move.w d0,(a0)+: memory              00008001
+m68ec040 move.w: a0 + 2                       00003002
+m68ec040 move.w ccr N                         00000008
+m68ec040 movem.l: a7                          00007FF4
+m68ec040 movem.l: d0 at 7FF4                  11111111
+m68ec040 movem.l: a0 at 7FFC                  33333333
+m68ec040 movem.w: d2                          FFFF8000
+m68ec040 movem.w: d3                          00000001
+m68ec040 movem.w: a7                          00007004
+m68ec040 bra.s .+4                            00001004
+m68ec040 bsr.w: pc                            00001100
+m68ec040 bsr.w: return                        00001004
+m68ec040 dbf: d0                              00000001
+m68ec040 dbf: branch                          00000FFE
+m68ec040 dbf 0: d0.w -1                       0001FFFF
+m68ec040 dbf 0: falls through                 00001004
+m68ec040 trap #5: vector 37                   00002094
+m68ec040 trap #5: stacked PC                  00001002
+m68ec040 illegal: vector 4                    00002010
+m68ec040 illegal: stacked PC                  00001000
+m68ec040 a-line: vector 10                    00002028
+m68ec040 tas: byte                            00000080
+m68ec040 tas ccr Z                            00000004
+m68ec040 stop: waits                          00000001
+m68ec040 stop: still waits                    00001004
+m68ec040 irq 1: autovector 25                 00002064
+m68ec040 irq 1: IPL 1                         00000001
+m68ec040 irq 1: stacked PC                    00001004
+m68ec040 pack d0,d1,#0                        00000035
+m68ec040 unpk d0,d1,#$3030                    00003335
+m68lc040 add.b d1,d0                          12345668
+m68lc040 add.b ccr X C                        00000011
+m68lc040 sub.w d1,d0                          00007FFF
+m68lc040 sub.w ccr V                          00000002
+m68lc040 addx.l d1,d0                         00000000
+m68lc040 addx.l ccr X Z C                     00000015
+m68lc040 addx.l 1+1 clears Z                  00000000
+m68lc040 negx.b d0                            000000FF
+m68lc040 negx.b ccr X N C                     00000019
+m68lc040 cmp.l ccr X N C                      00000019
+m68lc040 cmp.l d0 unchanged                   00000005
+m68lc040 divu.w d1,d0                         00032710
+m68lc040 divu.w ccr                           00000000
+m68lc040 divu.w overflow: d0 kept             00100000
+m68lc040 divu.w overflow: V                   00000002
+m68lc040 divs.w -7/2                          FFFFFFFD
+m68lc040 divs.w ccr N                         00000008
+m68lc040 divu.w /0: vector 5                  00002014
+m68lc040 divu.w /0: stacked PC                00001002
+m68lc040 divu.w /0: C clear                   00000000
+m68lc040 asl.w #3,d0                          000091A0
+m68lc040 asl.w ccr N V                        0000000A
+m68lc040 roxr.l d1,d0                         80000000
+m68lc040 roxr.l ccr X N C                     00000019
+m68lc040 asr.b #1,d0                          000000C0
+m68lc040 asr.b ccr X N C                      00000019
+m68lc040 lsr.l #0: d0                         80000000
+m68lc040 lsr.l #0: ccr X N                    00000018
+m68lc040 lsr.l #32: d0                        00000000
+m68lc040 lsr.l #32: ccr X Z C                 00000015
+m68lc040 sbcd 00-01-1                         00000098
+m68lc040 sbcd X C                             00000011
+m68lc040 abcd 45+38                           00000083
+m68lc040 abcd X C                             00000000
+m68lc040 nbcd 01                              00000099
+m68lc040 nbcd X C                             00000011
+m68lc040 move.w d0,(a0)+: memory              00008001
+m68lc040 move.w: a0 + 2                       00003002
+m68lc040 move.w ccr N                         00000008
+m68lc040 movem.l: a7                          00007FF4
+m68lc040 movem.l: d0 at 7FF4                  11111111
+m68lc040 movem.l: a0 at 7FFC                  33333333
+m68lc040 movem.w: d2                          FFFF8000
+m68lc040 movem.w: d3                          00000001
+m68lc040 movem.w: a7                          00007004
+m68lc040 bra.s .+4                            00001004
+m68lc040 bsr.w: pc                            00001100
+m68lc040 bsr.w: return                        00001004
+m68lc040 dbf: d0                              00000001
+m68lc040 dbf: branch                          00000FFE
+m68lc040 dbf 0: d0.w -1                       0001FFFF
+m68lc040 dbf 0: falls through                 00001004
+m68lc040 trap #5: vector 37                   00002094
+m68lc040 trap #5: stacked PC                  00001002
+m68lc040 illegal: vector 4                    00002010
+m68lc040 illegal: stacked PC                  00001000
+m68lc040 a-line: vector 10                    00002028
+m68lc040 tas: byte                            00000080
+m68lc040 tas ccr Z                            00000004
+m68lc040 stop: waits                          00000001
+m68lc040 stop: still waits                    00001004
+m68lc040 irq 1: autovector 25                 00002064
+m68lc040 irq 1: IPL 1                         00000001
+m68lc040 irq 1: stacked PC                    00001004
+m68lc040 pack d0,d1,#0                        00000035
+m68lc040 unpk d0,d1,#$3030                    00003335
+m68040   add.b d1,d0                          12345668
+m68040   add.b ccr X C                        00000011
+m68040   sub.w d1,d0                          00007FFF
+m68040   sub.w ccr V                          00000002
+m68040   addx.l d1,d0                         00000000
+m68040   addx.l ccr X Z C                     00000015
+m68040   addx.l 1+1 clears Z                  00000000
+m68040   negx.b d0                            000000FF
+m68040   negx.b ccr X N C                     00000019
+m68040   cmp.l ccr X N C                      00000019
+m68040   cmp.l d0 unchanged                   00000005
+m68040   divu.w d1,d0                         00032710
+m68040   divu.w ccr                           00000000
+m68040   divu.w overflow: d0 kept             00100000
+m68040   divu.w overflow: V                   00000002
+m68040   divs.w -7/2                          FFFFFFFD
+m68040   divs.w ccr N                         00000008
+m68040   divu.w /0: vector 5                  00002014
+m68040   divu.w /0: stacked PC                00001002
+m68040   divu.w /0: C clear                   00000000
+m68040   asl.w #3,d0                          000091A0
+m68040   asl.w ccr N V                        0000000A
+m68040   roxr.l d1,d0                         80000000
+m68040   roxr.l ccr X N C                     00000019
+m68040   asr.b #1,d0                          000000C0
+m68040   asr.b ccr X N C                      00000019
+m68040   lsr.l #0: d0                         80000000
+m68040   lsr.l #0: ccr X N                    00000018
+m68040   lsr.l #32: d0                        00000000
+m68040   lsr.l #32: ccr X Z C                 00000015
+m68040   sbcd 00-01-1                         00000098
+m68040   sbcd X C                             00000011
+m68040   abcd 45+38                           00000083
+m68040   abcd X C                             00000000
+m68040   nbcd 01                              00000099
+m68040   nbcd X C                             00000011
+m68040   move.w d0,(a0)+: memory              00008001
+m68040   move.w: a0 + 2                       00003002
+m68040   move.w ccr N                         00000008
+m68040   movem.l: a7                          00007FF4
+m68040   movem.l: d0 at 7FF4                  11111111
+m68040   movem.l: a0 at 7FFC                  33333333
+m68040   movem.w: d2                          FFFF8000
+m68040   movem.w: d3                          00000001
+m68040   movem.w: a7                          00007004
+m68040   bra.s .+4                            00001004
+m68040   bsr.w: pc                            00001100
+m68040   bsr.w: return                        00001004
+m68040   dbf: d0                              00000001
+m68040   dbf: branch                          00000FFE
+m68040   dbf 0: d0.w -1                       0001FFFF
+m68040   dbf 0: falls through                 00001004
+m68040   trap #5: vector 37                   00002094
+m68040   trap #5: stacked PC                  00001002
+m68040   illegal: vector 4                    00002010
+m68040   illegal: stacked PC                  00001000
+m68040   a-line: vector 10                    00002028
+m68040   tas: byte                            00000080
+m68040   tas ccr Z                            00000004
+m68040   stop: waits                          00000001
+m68040   stop: still waits                    00001004
+m68040   irq 1: autovector 25                 00002064
+m68040   irq 1: IPL 1                         00000001
+m68040   irq 1: stacked PC                    00001004
+m68040   pack d0,d1,#0                        00000035
+m68040   unpk d0,d1,#$3030                    00003335
+m68ec060 add.b d1,d0                          12345668
+m68ec060 add.b ccr X C                        00000011
+m68ec060 sub.w d1,d0                          00007FFF
+m68ec060 sub.w ccr V                          00000002
+m68ec060 addx.l d1,d0                         00000000
+m68ec060 addx.l ccr X Z C                     00000015
+m68ec060 addx.l 1+1 clears Z                  00000000
+m68ec060 negx.b d0                            000000FF
+m68ec060 negx.b ccr X N C                     00000019
+m68ec060 cmp.l ccr X N C                      00000019
+m68ec060 cmp.l d0 unchanged                   00000005
+m68ec060 divu.w d1,d0                         00032710
+m68ec060 divu.w ccr                           00000000
+m68ec060 divu.w overflow: d0 kept             00100000
+m68ec060 divu.w overflow: V                   00000002
+m68ec060 divs.w -7/2                          FFFFFFFD
+m68ec060 divs.w ccr N                         00000008
+m68ec060 divu.w /0: vector 5                  00002014
+m68ec060 divu.w /0: stacked PC                00001002
+m68ec060 divu.w /0: C clear                   00000000
+m68ec060 asl.w #3,d0                          000091A0
+m68ec060 asl.w ccr N V                        0000000A
+m68ec060 roxr.l d1,d0                         80000000
+m68ec060 roxr.l ccr X N C                     00000019
+m68ec060 asr.b #1,d0                          000000C0
+m68ec060 asr.b ccr X N C                      00000019
+m68ec060 lsr.l #0: d0                         80000000
+m68ec060 lsr.l #0: ccr X N                    00000018
+m68ec060 lsr.l #32: d0                        00000000
+m68ec060 lsr.l #32: ccr X Z C                 00000015
+m68ec060 sbcd 00-01-1                         00000098
+m68ec060 sbcd X C                             00000011
+m68ec060 abcd 45+38                           00000083
+m68ec060 abcd X C                             00000000
+m68ec060 nbcd 01                              00000099
+m68ec060 nbcd X C                             00000011
+m68ec060 move.w d0,(a0)+: memory              00008001
+m68ec060 move.w: a0 + 2                       00003002
+m68ec060 move.w ccr N                         00000008
+m68ec060 movem.l: a7                          00007FF4
+m68ec060 movem.l: d0 at 7FF4                  11111111
+m68ec060 movem.l: a0 at 7FFC                  33333333
+m68ec060 movem.w: d2                          FFFF8000
+m68ec060 movem.w: d3                          00000001
+m68ec060 movem.w: a7                          00007004
+m68ec060 bra.s .+4                            00001004
+m68ec060 bsr.w: pc                            00001100
+m68ec060 bsr.w: return                        00001004
+m68ec060 dbf: d0                              00000001
+m68ec060 dbf: branch                          00000FFE
+m68ec060 dbf 0: d0.w -1                       0001FFFF
+m68ec060 dbf 0: falls through                 00001004
+m68ec060 trap #5: vector 37                   00002094
+m68ec060 trap #5: stacked PC                  00001002
+m68ec060 illegal: vector 4                    00002010
+m68ec060 illegal: stacked PC                  00001000
+m68ec060 a-line: vector 10                    00002028
+m68ec060 tas: byte                            00000080
+m68ec060 tas ccr Z                            00000004
+m68ec060 stop: waits                          00000001
+m68ec060 stop: still waits                    00001004
+m68ec060 irq 1: autovector 25                 00002064
+m68ec060 irq 1: IPL 1                         00000001
+m68ec060 irq 1: stacked PC                    00001004
+m68ec060 pack d0,d1,#0                        00000035
+m68ec060 unpk d0,d1,#$3030                    00003335
+m68lc060 add.b d1,d0                          12345668
+m68lc060 add.b ccr X C                        00000011
+m68lc060 sub.w d1,d0                          00007FFF
+m68lc060 sub.w ccr V                          00000002
+m68lc060 addx.l d1,d0                         00000000
+m68lc060 addx.l ccr X Z C                     00000015
+m68lc060 addx.l 1+1 clears Z                  00000000
+m68lc060 negx.b d0                            000000FF
+m68lc060 negx.b ccr X N C                     00000019
+m68lc060 cmp.l ccr X N C                      00000019
+m68lc060 cmp.l d0 unchanged                   00000005
+m68lc060 divu.w d1,d0                         00032710
+m68lc060 divu.w ccr                           00000000
+m68lc060 divu.w overflow: d0 kept             00100000
+m68lc060 divu.w overflow: V                   00000002
+m68lc060 divs.w -7/2                          FFFFFFFD
+m68lc060 divs.w ccr N                         00000008
+m68lc060 divu.w /0: vector 5                  00002014
+m68lc060 divu.w /0: stacked PC                00001002
+m68lc060 divu.w /0: C clear                   00000000
+m68lc060 asl.w #3,d0                          000091A0
+m68lc060 asl.w ccr N V                        0000000A
+m68lc060 roxr.l d1,d0                         80000000
+m68lc060 roxr.l ccr X N C                     00000019
+m68lc060 asr.b #1,d0                          000000C0
+m68lc060 asr.b ccr X N C                      00000019
+m68lc060 lsr.l #0: d0                         80000000
+m68lc060 lsr.l #0: ccr X N                    00000018
+m68lc060 lsr.l #32: d0                        00000000
+m68lc060 lsr.l #32: ccr X Z C                 00000015
+m68lc060 sbcd 00-01-1                         00000098
+m68lc060 sbcd X C                             00000011
+m68lc060 abcd 45+38                           00000083
+m68lc060 abcd X C                             00000000
+m68lc060 nbcd 01                              00000099
+m68lc060 nbcd X C                             00000011
+m68lc060 move.w d0,(a0)+: memory              00008001
+m68lc060 move.w: a0 + 2                       00003002
+m68lc060 move.w ccr N                         00000008
+m68lc060 movem.l: a7                          00007FF4
+m68lc060 movem.l: d0 at 7FF4                  11111111
+m68lc060 movem.l: a0 at 7FFC                  33333333
+m68lc060 movem.w: d2                          FFFF8000
+m68lc060 movem.w: d3                          00000001
+m68lc060 movem.w: a7                          00007004
+m68lc060 bra.s .+4                            00001004
+m68lc060 bsr.w: pc                            00001100
+m68lc060 bsr.w: return                        00001004
+m68lc060 dbf: d0                              00000001
+m68lc060 dbf: branch                          00000FFE
+m68lc060 dbf 0: d0.w -1                       0001FFFF
+m68lc060 dbf 0: falls through                 00001004
+m68lc060 trap #5: vector 37                   00002094
+m68lc060 trap #5: stacked PC                  00001002
+m68lc060 illegal: vector 4                    00002010
+m68lc060 illegal: stacked PC                  00001000
+m68lc060 a-line: vector 10                    00002028
+m68lc060 tas: byte                            00000080
+m68lc060 tas ccr Z                            00000004
+m68lc060 stop: waits                          00000001
+m68lc060 stop: still waits                    00001004
+m68lc060 irq 1: autovector 25                 00002064
+m68lc060 irq 1: IPL 1                         00000001
+m68lc060 irq 1: stacked PC                    00001004
+m68lc060 pack d0,d1,#0                        00000035
+m68lc060 unpk d0,d1,#$3030                    00003335
+m68060   add.b d1,d0                          12345668
+m68060   add.b ccr X C                        00000011
+m68060   sub.w d1,d0                          00007FFF
+m68060   sub.w ccr V                          00000002
+m68060   addx.l d1,d0                         00000000
+m68060   addx.l ccr X Z C                     00000015
+m68060   addx.l 1+1 clears Z                  00000000
+m68060   negx.b d0                            000000FF
+m68060   negx.b ccr X N C                     00000019
+m68060   cmp.l ccr X N C                      00000019
+m68060   cmp.l d0 unchanged                   00000005
+m68060   divu.w d1,d0                         00032710
+m68060   divu.w ccr                           00000000
+m68060   divu.w overflow: d0 kept             00100000
+m68060   divu.w overflow: V                   00000002
+m68060   divs.w -7/2                          FFFFFFFD
+m68060   divs.w ccr N                         00000008
+m68060   divu.w /0: vector 5                  00002014
+m68060   divu.w /0: stacked PC                00001002
+m68060   divu.w /0: C clear                   00000000
+m68060   asl.w #3,d0                          000091A0
+m68060   asl.w ccr N V                        0000000A
+m68060   roxr.l d1,d0                         80000000
+m68060   roxr.l ccr X N C                     00000019
+m68060   asr.b #1,d0                          000000C0
+m68060   asr.b ccr X N C                      00000019
+m68060   lsr.l #0: d0                         80000000
+m68060   lsr.l #0: ccr X N                    00000018
+m68060   lsr.l #32: d0                        00000000
+m68060   lsr.l #32: ccr X Z C                 00000015
+m68060   sbcd 00-01-1                         00000098
+m68060   sbcd X C                             00000011
+m68060   abcd 45+38                           00000083
+m68060   abcd X C                             00000000
+m68060   nbcd 01                              00000099
+m68060   nbcd X C                             00000011
+m68060   move.w d0,(a0)+: memory              00008001
+m68060   move.w: a0 + 2                       00003002
+m68060   move.w ccr N                         00000008
+m68060   movem.l: a7                          00007FF4
+m68060   movem.l: d0 at 7FF4                  11111111
+m68060   movem.l: a0 at 7FFC                  33333333
+m68060   movem.w: d2                          FFFF8000
+m68060   movem.w: d3                          00000001
+m68060   movem.w: a7                          00007004
+m68060   bra.s .+4                            00001004
+m68060   bsr.w: pc                            00001100
+m68060   bsr.w: return                        00001004
+m68060   dbf: d0                              00000001
+m68060   dbf: branch                          00000FFE
+m68060   dbf 0: d0.w -1                       0001FFFF
+m68060   dbf 0: falls through                 00001004
+m68060   trap #5: vector 37                   00002094
+m68060   trap #5: stacked PC                  00001002
+m68060   illegal: vector 4                    00002010
+m68060   illegal: stacked PC                  00001000
+m68060   a-line: vector 10                    00002028
+m68060   tas: byte                            00000080
+m68060   tas ccr Z                            00000004
+m68060   stop: waits                          00000001
+m68060   stop: still waits                    00001004
+m68060   irq 1: autovector 25                 00002064
+m68060   irq 1: IPL 1                         00000001
+m68060   irq 1: stacked PC                    00001004
+m68060   pack d0,d1,#0                        00000035
+m68060   unpk d0,d1,#$3030                    00003335
+cpu32    add.b d1,d0                          12345668
+cpu32    add.b ccr X C                        00000011
+cpu32    sub.w d1,d0                          00007FFF
+cpu32    sub.w ccr V                          00000002
+cpu32    addx.l d1,d0                         00000000
+cpu32    addx.l ccr X Z C                     00000015
+cpu32    addx.l 1+1 clears Z                  00000000
+cpu32    negx.b d0                            000000FF
+cpu32    negx.b ccr X N C                     00000019
+cpu32    cmp.l ccr X N C                      00000019
+cpu32    cmp.l d0 unchanged                   00000005
+cpu32    divu.w d1,d0                         00032710
+cpu32    divu.w ccr                           00000000
+cpu32    divu.w overflow: d0 kept             00100000
+cpu32    divu.w overflow: V                   00000002
+cpu32    divs.w -7/2                          FFFFFFFD
+cpu32    divs.w ccr N                         00000008
+cpu32    divu.w /0: vector 5                  00002014
+cpu32    divu.w /0: stacked PC                00001002
+cpu32    divu.w /0: C clear                   00000000
+cpu32    asl.w #3,d0                          000091A0
+cpu32    asl.w ccr N V                        0000000A
+cpu32    roxr.l d1,d0                         80000000
+cpu32    roxr.l ccr X N C                     00000019
+cpu32    asr.b #1,d0                          000000C0
+cpu32    asr.b ccr X N C                      00000019
+cpu32    lsr.l #0: d0                         80000000
+cpu32    lsr.l #0: ccr X N                    00000018
+cpu32    lsr.l #32: d0                        00000000
+cpu32    lsr.l #32: ccr X Z C                 00000015
+cpu32    sbcd 00-01-1                         00000098
+cpu32    sbcd X C                             00000011
+cpu32    abcd 45+38                           00000083
+cpu32    abcd X C                             00000000
+cpu32    nbcd 01                              00000099
+cpu32    nbcd X C                             00000011
+cpu32    move.w d0,(a0)+: memory              00008001
+cpu32    move.w: a0 + 2                       00003002
+cpu32    move.w ccr N                         00000008
+cpu32    movem.l: a7                          00007FF4
+cpu32    movem.l: d0 at 7FF4                  11111111
+cpu32    movem.l: a0 at 7FFC                  33333333
+cpu32    movem.w: d2                          FFFF8000
+cpu32    movem.w: d3                          00000001
+cpu32    movem.w: a7                          00007004
+cpu32    bra.s .+4                            00001004
+cpu32    bsr.w: pc                            00001100
+cpu32    bsr.w: return                        00001004
+cpu32    dbf: d0                              00000001
+cpu32    dbf: branch                          00000FFE
+cpu32    dbf 0: d0.w -1                       0001FFFF
+cpu32    dbf 0: falls through                 00001004
+cpu32    trap #5: vector 37                   00002094
+cpu32    trap #5: stacked PC                  00001002
+cpu32    illegal: vector 4                    00002010
+cpu32    illegal: stacked PC                  00001000
+cpu32    a-line: vector 10                    00002028
+cpu32    tas: byte                            00000080
+cpu32    tas ccr Z                            00000004
+cpu32    stop: waits                          00000001
+cpu32    stop: still waits                    00001004
+cpu32    irq 1: autovector 25                 00002064
+cpu32    irq 1: IPL 1                         00000001
+cpu32    irq 1: stacked PC                    00001004
+scc68070 add.b d1,d0                          12345668
+scc68070 add.b ccr X C                        00000011
+scc68070 sub.w d1,d0                          00007FFF
+scc68070 sub.w ccr V                          00000002
+scc68070 addx.l d1,d0                         00000000
+scc68070 addx.l ccr X Z C                     00000015
+scc68070 addx.l 1+1 clears Z                  00000000
+scc68070 negx.b d0                            000000FF
+scc68070 negx.b ccr X N C                     00000019
+scc68070 cmp.l ccr X N C                      00000019
+scc68070 cmp.l d0 unchanged                   00000005
+scc68070 divu.w d1,d0                         00032710
+scc68070 divu.w ccr                           00000000
+scc68070 divu.w overflow: d0 kept             00100000
+scc68070 divu.w overflow: V                   00000002
+scc68070 divs.w -7/2                          FFFFFFFD
+scc68070 divs.w ccr N                         00000008
+scc68070 divu.w /0: vector 5                  00002014
+scc68070 divu.w /0: stacked PC                00001002
+scc68070 divu.w /0: C clear                   00000000
+scc68070 asl.w #3,d0                          000091A0
+scc68070 asl.w ccr N V                        0000000A
+scc68070 roxr.l d1,d0                         80000000
+scc68070 roxr.l ccr X N C                     00000019
+scc68070 asr.b #1,d0                          000000C0
+scc68070 asr.b ccr X N C                      00000019
+scc68070 lsr.l #0: d0                         80000000
+scc68070 lsr.l #0: ccr X N                    00000018
+scc68070 lsr.l #32: d0                        00000000
+scc68070 lsr.l #32: ccr X Z C                 00000015
+scc68070 sbcd 00-01-1                         00000098
+scc68070 sbcd X C                             00000011
+scc68070 abcd 45+38                           00000083
+scc68070 abcd X C                             00000000
+scc68070 nbcd 01                              00000099
+scc68070 nbcd X C                             00000011
+scc68070 move.w d0,(a0)+: memory              00008001
+scc68070 move.w: a0 + 2                       00003002
+scc68070 move.w ccr N                         00000008
+scc68070 movem.l: a7                          00007FF4
+scc68070 movem.l: d0 at 7FF4                  11111111
+scc68070 movem.l: a0 at 7FFC                  33333333
+scc68070 movem.w: d2                          FFFF8000
+scc68070 movem.w: d3                          00000001
+scc68070 movem.w: a7                          00007004
+scc68070 bra.s .+4                            00001004
+scc68070 bsr.w: pc                            00001100
+scc68070 bsr.w: return                        00001004
+scc68070 dbf: d0                              00000001
+scc68070 dbf: branch                          00000FFE
+scc68070 dbf 0: d0.w -1                       0001FFFF
+scc68070 dbf 0: falls through                 00001004
+scc68070 trap #5: vector 37                   00002094
+scc68070 trap #5: stacked PC                  00001002
+scc68070 illegal: vector 4                    00002010
+scc68070 illegal: stacked PC                  00001000
+scc68070 a-line: vector 10                    00002028
+scc68070 tas: byte                            00000080
+scc68070 tas ccr Z                            00000004
+scc68070 stop: waits                          00000001
+scc68070 stop: still waits                    00001004
+scc68070 irq 1: autovector 25                 00002064
+scc68070 irq 1: IPL 1                         00000001
+scc68070 irq 1: stacked PC                    00001004
+m68000   move.w (odd): vector 3               0000200C
+m68000   move.w (odd): fault address          00003001
+m68000   lea (8,a0,d1.l*2)                    00000118
+m68000   move sr,d0 (user)                    00000004
+m68000   movec vbr,d0: vector 4               00002010
+m68000   trap frame: 6 bytes                  00007FFA
+m68000   chk.w 9 > 5: vector 6                00002018
+m68000   chk.w: N clear                       00000000
+m68000   chk: stacked PC (next)               00001002
+m68008   move.w (odd): vector 3               0000200C
+m68008   move.w (odd): fault address          00003001
+m68008   lea (8,a0,d1.l*2)                    00000118
+m68008   move sr,d0 (user)                    00000004
+m68008   movec vbr,d0: vector 4               00002010
+m68008   trap frame: 6 bytes                  00007FFA
+m68008   chk.w 9 > 5: vector 6                00002018
+m68008   chk.w: N clear                       00000000
+m68008   chk: stacked PC (next)               00001002
+m68010   move.w (odd): vector 3               0000200C
+m68010   move.w (odd): fault address          00003001
+m68010   lea (8,a0,d1.l*2)                    00000118
+m68010   move sr,d0 (user): vector 8          00002020
+m68010   movec vbr,d0                         00000000
+m68010   trap frame: 8 bytes                  00007FF8
+m68010   trap frame: format 0, vector 37      00000094
+m68010   chk.w 9 > 5: vector 6                00002018
+m68010   chk.w: N clear                       00000000
+m68010   chk: stacked PC (next)               00001002
+m68ec020 move.w (odd): read                   00001234
+m68ec020 lea (8,a0,d1.l*2)                    00000128
+m68ec020 move sr,d0 (user): vector 8          00002020
+m68ec020 movec vbr,d0                         00000000
+m68ec020 trap frame: 8 bytes                  00007FF8
+m68ec020 trap frame: format 0, vector 37      00000094
+m68ec020 chk.w 9 > 5: vector 6                00002018
+m68ec020 chk.w: N clear                       00000000
+m68ec020 chk: stacked PC (next)               00001002
+m68ec020 chk: format 2                        00002018
+m68ec020 chk: its address                     00001000
+m68020   move.w (odd): read                   00001234
+m68020   lea (8,a0,d1.l*2)                    00000128
+m68020   move sr,d0 (user): vector 8          00002020
+m68020   movec vbr,d0                         00000000
+m68020   trap frame: 8 bytes                  00007FF8
+m68020   trap frame: format 0, vector 37      00000094
+m68020   chk.w 9 > 5: vector 6                00002018
+m68020   chk.w: N clear                       00000000
+m68020   chk: stacked PC (next)               00001002
+m68020   chk: format 2                        00002018
+m68020   chk: its address                     00001000
+m68ec030 move.w (odd): read                   00001234
+m68ec030 lea (8,a0,d1.l*2)                    00000128
+m68ec030 move sr,d0 (user): vector 8          00002020
+m68ec030 movec vbr,d0                         00000000
+m68ec030 trap frame: 8 bytes                  00007FF8
+m68ec030 trap frame: format 0, vector 37      00000094
+m68ec030 chk.w 9 > 5: vector 6                00002018
+m68ec030 chk.w: N clear                       00000000
+m68ec030 chk: stacked PC (next)               00001002
+m68ec030 chk: format 2                        00002018
+m68ec030 chk: its address                     00001000
+m68030   move.w (odd): read                   00001234
+m68030   lea (8,a0,d1.l*2)                    00000128
+m68030   move sr,d0 (user): vector 8          00002020
+m68030   movec vbr,d0                         00000000
+m68030   trap frame: 8 bytes                  00007FF8
+m68030   trap frame: format 0, vector 37      00000094
+m68030   chk.w 9 > 5: vector 6                00002018
+m68030   chk.w: N clear                       00000000
+m68030   chk: stacked PC (next)               00001002
+m68030   chk: format 2                        00002018
+m68030   chk: its address                     00001000
+m68ec040 move.w (odd): read                   00001234
+m68ec040 lea (8,a0,d1.l*2)                    00000128
+m68ec040 move sr,d0 (user): vector 8          00002020
+m68ec040 movec vbr,d0                         00000000
+m68ec040 trap frame: 8 bytes                  00007FF8
+m68ec040 trap frame: format 0, vector 37      00000094
+m68ec040 chk.w 9 > 5: vector 6                00002018
+m68ec040 chk.w: N clear                       00000000
+m68ec040 chk: stacked PC (next)               00001002
+m68ec040 chk: format 2                        00002018
+m68ec040 chk: its address                     00001000
+m68lc040 move.w (odd): read                   00001234
+m68lc040 lea (8,a0,d1.l*2)                    00000128
+m68lc040 move sr,d0 (user): vector 8          00002020
+m68lc040 movec vbr,d0                         00000000
+m68lc040 trap frame: 8 bytes                  00007FF8
+m68lc040 trap frame: format 0, vector 37      00000094
+m68lc040 chk.w 9 > 5: vector 6                00002018
+m68lc040 chk.w: N clear                       00000000
+m68lc040 chk: stacked PC (next)               00001002
+m68lc040 chk: format 2                        00002018
+m68lc040 chk: its address                     00001000
+m68040   move.w (odd): read                   00001234
+m68040   lea (8,a0,d1.l*2)                    00000128
+m68040   move sr,d0 (user): vector 8          00002020
+m68040   movec vbr,d0                         00000000
+m68040   trap frame: 8 bytes                  00007FF8
+m68040   trap frame: format 0, vector 37      00000094
+m68040   chk.w 9 > 5: vector 6                00002018
+m68040   chk.w: N clear                       00000000
+m68040   chk: stacked PC (next)               00001002
+m68040   chk: format 2                        00002018
+m68040   chk: its address                     00001000
+m68ec060 move.w (odd): read                   00001234
+m68ec060 lea (8,a0,d1.l*2)                    00000128
+m68ec060 move sr,d0 (user): vector 8          00002020
+m68ec060 movec vbr,d0                         00000000
+m68ec060 trap frame: 8 bytes                  00007FF8
+m68ec060 trap frame: format 0, vector 37      00000094
+m68ec060 chk.w 9 > 5: vector 6                00002018
+m68ec060 chk.w: N clear                       00000000
+m68ec060 chk: stacked PC (next)               00001002
+m68ec060 chk: format 2                        00002018
+m68ec060 chk: its address                     00001000
+m68lc060 move.w (odd): read                   00001234
+m68lc060 lea (8,a0,d1.l*2)                    00000128
+m68lc060 move sr,d0 (user): vector 8          00002020
+m68lc060 movec vbr,d0                         00000000
+m68lc060 trap frame: 8 bytes                  00007FF8
+m68lc060 trap frame: format 0, vector 37      00000094
+m68lc060 chk.w 9 > 5: vector 6                00002018
+m68lc060 chk.w: N clear                       00000000
+m68lc060 chk: stacked PC (next)               00001002
+m68lc060 chk: format 2                        00002018
+m68lc060 chk: its address                     00001000
+m68060   move.w (odd): read                   00001234
+m68060   lea (8,a0,d1.l*2)                    00000128
+m68060   move sr,d0 (user): vector 8          00002020
+m68060   movec vbr,d0                         00000000
+m68060   trap frame: 8 bytes                  00007FF8
+m68060   trap frame: format 0, vector 37      00000094
+m68060   chk.w 9 > 5: vector 6                00002018
+m68060   chk.w: N clear                       00000000
+m68060   chk: stacked PC (next)               00001002
+m68060   chk: format 2                        00002018
+m68060   chk: its address                     00001000
+cpu32    move.w (odd): vector 3               0000200C
+cpu32    move.w (odd): fault address          00003001
+cpu32    lea (8,a0,d1.l*2)                    00000128
+cpu32    move sr,d0 (user): vector 8          00002020
+cpu32    movec vbr,d0                         00000000
+cpu32    trap frame: 8 bytes                  00007FF8
+cpu32    trap frame: format 0, vector 37      00000094
+cpu32    chk.w 9 > 5: vector 6                00002018
+cpu32    chk.w: N clear                       00000000
+cpu32    chk: stacked PC (next)               00001002
+cpu32    chk: format 2                        00002018
+cpu32    chk: its address                     00001000
+scc68070 move.w (odd): vector 3               0000200C
+scc68070 move.w (odd): fault address          00003001
+scc68070 lea (8,a0,d1.l*2)                    00000118
+scc68070 move sr,d0 (user)                    00000004
+scc68070 movec vbr,d0: vector 4               00002010
+scc68070 trap frame: 6 bytes                  00007FFA
+scc68070 chk.w 9 > 5: vector 6                00002018
+scc68070 chk.w: N clear                       00000000
+scc68070 chk: stacked PC (next)               00001002
+m68ec020 mulu.l d1,d2:d0 low                  00000001
+m68ec020 mulu.l high                          FFFFFFFE
+m68ec020 mulu.l ccr N                         00000008
+m68ec020 divs.l quotient                      FFFFFFF2
+m68ec020 divs.l remainder                     FFFFFFFE
+m68ec020 divu.l d1,d0                         0000000E
+m68ec020 bfextu d0{4:8}                       00000023
+m68ec020 bfins (a0){0:12}                     0000ABC4
+m68ec020 bfins ccr N                          00000008
+m68ec020 bfffo                                00000007
+m68ec020 move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68ec020 lea ([4,a0],d1.w,12)                 0000301C
+m68ec020 chk2.w 25 in 10..20: vector          00002018
+m68ec020 chk2.w 15 in 10..20: C               00000000
+m68ec020 cas.l equal: written                 00000009
+m68ec020 cas.l ccr Z                          00000004
+m68ec020 trapeq.w: vector 7                   0000201C
+m68ec020 trapeq.w: next PC                    00001004
+m68ec020 movec d0,cacr                        0000000F
+m68020   mulu.l d1,d2:d0 low                  00000001
+m68020   mulu.l high                          FFFFFFFE
+m68020   mulu.l ccr N                         00000008
+m68020   divs.l quotient                      FFFFFFF2
+m68020   divs.l remainder                     FFFFFFFE
+m68020   divu.l d1,d0                         0000000E
+m68020   bfextu d0{4:8}                       00000023
+m68020   bfins (a0){0:12}                     0000ABC4
+m68020   bfins ccr N                          00000008
+m68020   bfffo                                00000007
+m68020   move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68020   lea ([4,a0],d1.w,12)                 0000301C
+m68020   chk2.w 25 in 10..20: vector          00002018
+m68020   chk2.w 15 in 10..20: C               00000000
+m68020   cas.l equal: written                 00000009
+m68020   cas.l ccr Z                          00000004
+m68020   trapeq.w: vector 7                   0000201C
+m68020   trapeq.w: next PC                    00001004
+m68020   movec d0,cacr                        0000000F
+m68ec030 mulu.l d1,d2:d0 low                  00000001
+m68ec030 mulu.l high                          FFFFFFFE
+m68ec030 mulu.l ccr N                         00000008
+m68ec030 divs.l quotient                      FFFFFFF2
+m68ec030 divs.l remainder                     FFFFFFFE
+m68ec030 divu.l d1,d0                         0000000E
+m68ec030 bfextu d0{4:8}                       00000023
+m68ec030 bfins (a0){0:12}                     0000ABC4
+m68ec030 bfins ccr N                          00000008
+m68ec030 bfffo                                00000007
+m68ec030 move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68ec030 lea ([4,a0],d1.w,12)                 0000301C
+m68ec030 chk2.w 25 in 10..20: vector          00002018
+m68ec030 chk2.w 15 in 10..20: C               00000000
+m68ec030 cas.l equal: written                 00000009
+m68ec030 cas.l ccr Z                          00000004
+m68ec030 trapeq.w: vector 7                   0000201C
+m68ec030 trapeq.w: next PC                    00001004
+m68ec030 movec d0,cacr                        00003F1F
+m68030   mulu.l d1,d2:d0 low                  00000001
+m68030   mulu.l high                          FFFFFFFE
+m68030   mulu.l ccr N                         00000008
+m68030   divs.l quotient                      FFFFFFF2
+m68030   divs.l remainder                     FFFFFFFE
+m68030   divu.l d1,d0                         0000000E
+m68030   bfextu d0{4:8}                       00000023
+m68030   bfins (a0){0:12}                     0000ABC4
+m68030   bfins ccr N                          00000008
+m68030   bfffo                                00000007
+m68030   move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68030   lea ([4,a0],d1.w,12)                 0000301C
+m68030   chk2.w 25 in 10..20: vector          00002018
+m68030   chk2.w 15 in 10..20: C               00000000
+m68030   cas.l equal: written                 00000009
+m68030   cas.l ccr Z                          00000004
+m68030   trapeq.w: vector 7                   0000201C
+m68030   trapeq.w: next PC                    00001004
+m68030   movec d0,cacr                        00003F1F
+m68ec040 mulu.l d1,d2:d0 low                  00000001
+m68ec040 mulu.l high                          FFFFFFFE
+m68ec040 mulu.l ccr N                         00000008
+m68ec040 divs.l quotient                      FFFFFFF2
+m68ec040 divs.l remainder                     FFFFFFFE
+m68ec040 divu.l d1,d0                         0000000E
+m68ec040 bfextu d0{4:8}                       00000023
+m68ec040 bfins (a0){0:12}                     0000ABC4
+m68ec040 bfins ccr N                          00000008
+m68ec040 bfffo                                00000007
+m68ec040 move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68ec040 lea ([4,a0],d1.w,12)                 0000301C
+m68ec040 chk2.w 25 in 10..20: vector          00002018
+m68ec040 chk2.w 15 in 10..20: C               00000000
+m68ec040 cas.l equal: written                 00000009
+m68ec040 cas.l ccr Z                          00000004
+m68ec040 trapeq.w: vector 7                   0000201C
+m68ec040 trapeq.w: next PC                    00001004
+m68ec040 movec d0,cacr                        80008000
+m68lc040 mulu.l d1,d2:d0 low                  00000001
+m68lc040 mulu.l high                          FFFFFFFE
+m68lc040 mulu.l ccr N                         00000008
+m68lc040 divs.l quotient                      FFFFFFF2
+m68lc040 divs.l remainder                     FFFFFFFE
+m68lc040 divu.l d1,d0                         0000000E
+m68lc040 bfextu d0{4:8}                       00000023
+m68lc040 bfins (a0){0:12}                     0000ABC4
+m68lc040 bfins ccr N                          00000008
+m68lc040 bfffo                                00000007
+m68lc040 move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68lc040 lea ([4,a0],d1.w,12)                 0000301C
+m68lc040 chk2.w 25 in 10..20: vector          00002018
+m68lc040 chk2.w 15 in 10..20: C               00000000
+m68lc040 cas.l equal: written                 00000009
+m68lc040 cas.l ccr Z                          00000004
+m68lc040 trapeq.w: vector 7                   0000201C
+m68lc040 trapeq.w: next PC                    00001004
+m68lc040 movec d0,cacr                        80008000
+m68040   mulu.l d1,d2:d0 low                  00000001
+m68040   mulu.l high                          FFFFFFFE
+m68040   mulu.l ccr N                         00000008
+m68040   divs.l quotient                      FFFFFFF2
+m68040   divs.l remainder                     FFFFFFFE
+m68040   divu.l d1,d0                         0000000E
+m68040   bfextu d0{4:8}                       00000023
+m68040   bfins (a0){0:12}                     0000ABC4
+m68040   bfins ccr N                          00000008
+m68040   bfffo                                00000007
+m68040   move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68040   lea ([4,a0],d1.w,12)                 0000301C
+m68040   chk2.w 25 in 10..20: vector          00002018
+m68040   chk2.w 15 in 10..20: C               00000000
+m68040   cas.l equal: written                 00000009
+m68040   cas.l ccr Z                          00000004
+m68040   trapeq.w: vector 7                   0000201C
+m68040   trapeq.w: next PC                    00001004
+m68040   movec d0,cacr                        80008000
+m68ec060 mulu.l 64: vector 61                 000020F4
+m68ec060 divs.l 64: vector 61                 000020F4
+m68ec060 divu.l d1,d0                         0000000E
+m68ec060 bfextu d0{4:8}                       00000023
+m68ec060 bfins (a0){0:12}                     0000ABC4
+m68ec060 bfins ccr N                          00000008
+m68ec060 bfffo                                00000007
+m68ec060 move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68ec060 lea ([4,a0],d1.w,12)                 0000301C
+m68ec060 chk2.w 25 in 10..20: vector          000020F4
+m68ec060 cas.l equal: written                 00000009
+m68ec060 cas.l ccr Z                          00000004
+m68ec060 trapeq.w: vector 7                   0000201C
+m68ec060 trapeq.w: next PC                    00001004
+m68ec060 movec d0,cacr                        F8E0E000
+m68lc060 mulu.l 64: vector 61                 000020F4
+m68lc060 divs.l 64: vector 61                 000020F4
+m68lc060 divu.l d1,d0                         0000000E
+m68lc060 bfextu d0{4:8}                       00000023
+m68lc060 bfins (a0){0:12}                     0000ABC4
+m68lc060 bfins ccr N                          00000008
+m68lc060 bfffo                                00000007
+m68lc060 move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68lc060 lea ([4,a0],d1.w,12)                 0000301C
+m68lc060 chk2.w 25 in 10..20: vector          000020F4
+m68lc060 cas.l equal: written                 00000009
+m68lc060 cas.l ccr Z                          00000004
+m68lc060 trapeq.w: vector 7                   0000201C
+m68lc060 trapeq.w: next PC                    00001004
+m68lc060 movec d0,cacr                        F8E0E000
+m68060   mulu.l 64: vector 61                 000020F4
+m68060   divs.l 64: vector 61                 000020F4
+m68060   divu.l d1,d0                         0000000E
+m68060   bfextu d0{4:8}                       00000023
+m68060   bfins (a0){0:12}                     0000ABC4
+m68060   bfins ccr N                          00000008
+m68060   bfffo                                00000007
+m68060   move.l -(a1),(8,a2,d3.w*4)           CAFEF00D
+m68060   lea ([4,a0],d1.w,12)                 0000301C
+m68060   chk2.w 25 in 10..20: vector          000020F4
+m68060   cas.l equal: written                 00000009
+m68060   cas.l ccr Z                          00000004
+m68060   trapeq.w: vector 7                   0000201C
+m68060   trapeq.w: next PC                    00001004
+m68060   movec d0,cacr                        F8E0E000
+m68000   move.w (#x01003000),d0               00005A5A
+m68010   move.w (#x01003000),d0               00005A5A
+m68ec020 move.w (#x01003000),d0               00005A5A
+cpu32    move.w (#x01003000),d0               00005A5A
+m68020   move.w (#x01003000),d0               00000000
+1322 checks, 0 wrong
+[exit 0]
