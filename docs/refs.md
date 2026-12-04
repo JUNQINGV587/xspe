@@ -538,7 +538,9 @@ they belong to.
   it names the source file.
 - **[N64BREW]** N64brew wiki, https://n64brew.dev/wiki/ (the pages
   "Memory map", "Reality Signal Processor", "Reality Display Processor",
-  "Peripheral Interface", "Serial Interface", "PIF-NUS", "Joybus
+  "Reality Display Processor/Pipeline" (read 2026-12-04: it names the
+  copy pipeline's random alpha threshold and the perspective divide, not
+  how the chip makes them), "Peripheral Interface", "Serial Interface", "PIF-NUS", "Joybus
   Protocol", "Video Interface", "Audio Interface", "MIPS Interface",
   "RDRAM", "VR4300"). *Not pinned (a wiki; read 2026-12).*
 - **[RSPRUIN]** rsp-ruination, "N64 RSP Torture test": an RSP emulated

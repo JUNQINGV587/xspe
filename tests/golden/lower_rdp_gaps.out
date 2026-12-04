@@ -1,0 +1,28 @@
+rdp: an opcode that is not a command is refused: no source describes it
+opcode 31h, 05h: counted
+rdp: Set Scissor's interlace field is not described: every row is drawn
+scissor field: counted
+rdp: the span buffer registers are not described: reads give 0
+span registers: counted
+rdp: the chip's noise is not described: a hash of the command and the pixel stands in
+noise: counted
+rdp: the chip's perspective divider is not described: an exact division stands in
+perspective divide: counted
+rdp: LOD is not described: the primitive's tile, LOD fraction 0
+texture LOD: counted
+rdp: a colour image of 4-bit pixels is not described: drawn as 16-bit pixels
+4-bit colour image: counted
+rdp: copy mode into a 32-bit image is not described: nothing is written
+copy mode, 32-bit image: counted
+rdp: a read or write past RDRAM is not described: reads give 0, writes are dropped
+past RDRAM: counted
+opcode 31h, 05h: counted
+scissor field: counted
+span registers: counted
+noise: counted
+perspective divide: counted
+texture LOD: counted
+4-bit colour image: counted
+copy mode, 32-bit image: counted
+past RDRAM: counted
+failed checks 0

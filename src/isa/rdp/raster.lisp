@@ -126,6 +126,29 @@
     (set-colour-u32 bl (* 4 +bl-blend+) (rdp-blend rdp))
     (set-colour-u32 bl (* 4 +bl-fog+) (rdp-fog rdp))
     (setf (px-win-on px) 0)
+    (px-gaps rdp)
+    nil))
+
+(defun px-gaps (rdp)
+  "the gaps (state.lisp) the primitive's modes meet, counted once for the primitive"
+  (declare (type rdp rdp))
+  (let* ((px (rdp-px rdp)) (mux (px-mux px)) (cycle (px-cycle px)) (om (rdp-other-modes rdp))
+         (first (if (= cycle +cycle-2+) 0 8)) (noise nil) (lod nil))
+    (when (= (px-fb-size px) +siz-4+) (rdp-gap rdp +gap-image4+))
+    (when (and (= cycle +cycle-copy+) (= (px-fb-size px) +siz-32+)) (rdp-gap rdp +gap-copy32+))
+    ;; copy mode's alpha compare also takes a random threshold with the dithered alpha
+    ;; ([N64BREW] "Reality Display Processor/Pipeline", the copy pipeline)
+    (when (and (<= cycle +cycle-copy+) (on (px-alpha-cmp px)) (on (px-dither-alpha px)))
+      (setq noise t))
+    (when (<= cycle +cycle-2+)
+      (loop for k from first below 16 do
+        (let ((m (aref mux k)))
+          (when (= m +cc-noise+) (setq noise t))
+          (when (= m +cc-lod-frac+) (setq lod t))))
+      (when (or (= (px-rgb-dither px) 2) (= (px-alpha-dither px) 2)) (setq noise t))
+      (when (or lod (/= (ldb (byte 3 48) om) 0)) (rdp-gap rdp +gap-lod+))
+      (when (and (on (px-persp px)) (on (px-texels px))) (rdp-gap rdp +gap-divide+)))
+    (when noise (rdp-gap rdp +gap-noise+))
     nil))
 
 ;;; ---- the edge walker ------------------------------------------------------------------------
@@ -204,11 +227,13 @@
     (dotimes (b 8)
       (when (and (logbitp (- 7 b) m) (< (+ (* wd 2) (ash b -2)) (px-fb-width px)))
         (let ((a (logand (+ row (* wd 8) b) #xFFFFFF)))
-          (when (< a (rdp-rdram-size rdp))
-            (mem-write 8 a (ldb (byte 8 (- 24 (* 8 (logand b 3)))) fill))
-            (let ((lane (ldb (byte 1 (if (logbitp 1 b) 0 16)) fill))
-                  (which (if (logbitp 0 a) 1 2)) (i (ash a -1)))
-              (set-hid i (if (= lane 1) (logior (hid i) which) (logand (hid i) (logxor #xFF which)))))))))
+          (if (< a (rdp-rdram-size rdp))
+              (progn
+                (mem-write 8 a (ldb (byte 8 (- 24 (* 8 (logand b 3)))) fill))
+                (let ((lane (ldb (byte 1 (if (logbitp 1 b) 0 16)) fill))
+                      (which (if (logbitp 0 a) 1 2)) (i (ash a -1)))
+                  (set-hid i (if (= lane 1) (logior (hid i) which) (logand (hid i) (logxor #xFF which))))))
+              (rdp-gap rdp +gap-beyond+)))))
     nil))
 
 (defun fill-q-push (px count first last reader-waiting)

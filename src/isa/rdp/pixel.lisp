@@ -17,8 +17,13 @@
 ;;;; fill register as it is, copy mode the texels as they are.
 ;;;;
 ;;;; The noise (the combiner's NOISE input, dither 2, the dithered alpha
-;;;; compare) is a hash of the primitive's command number and the pixel,
-;;;; as [AETHER64] has it; the chip's own generator is not modelled.
+;;;; compare) is a stand-in: no source describes the chip's generator
+;;;; ([N64BREW] "Reality Display Processor/Pipeline" names the random
+;;;; threshold only; snapper64 and RDP-Timing-Tests do not measure it), so
+;;;; PIXEL-NOISE is [AETHER64]'s hash of the primitive's command number and
+;;;; the pixel. A primitive that reads it meets the gap +GAP-NOISE+
+;;;; (state.lisp), said one time. The perspective divide is an exact
+;;;; division, the stand-in for the chip's divider (+GAP-DIVIDE+).
 ;;;;
 ;;;; LLE: nothing here. The tail (a Set Env Color that follows a fill
 ;;;; rectangle in 1- or 2-cycle mode with no Sync Pipe between colours the
@@ -40,16 +45,16 @@
     (set-colour bl (* 4 +bl-mem+) 0 0 0 #xE0)
     (cond ((= size +siz-32+)
            (let* ((a (wrap 32 (+ fb (* index 4))))
-                  (v (if (in-rdram rdp a 4) (mem-read 32 (logand a #xFFFFFF)) 0)))
+                  (v (if (in-rdram rdp a 4) (mem-read 32 (logand a #xFFFFFF)) (beyond rdp))))
              (set-colour-u32 bl (* 4 +bl-mem+) v)
              (setq cvg (ldb (byte 3 5) v))))
           ((= size +siz-8+)
-           (let* ((a (wrap 32 (+ fb index))) (v (if (in-rdram rdp a 1) (mem-read 8 (logand a #xFFFFFF)) 0)))
+           (let* ((a (wrap 32 (+ fb index))) (v (if (in-rdram rdp a 1) (mem-read 8 (logand a #xFFFFFF)) (beyond rdp))))
              (set-colour bl (* 4 +bl-mem+) v v v #xE0)))
           (t
            (let* ((a (logand (wrap 32 (+ fb (* index 2))) #xFFFFFE))
                   (ok (in-rdram rdp a 2))
-                  (v (if ok (mem-read 16 a) 0)) (hid (if ok (logand (hid (ash a -1)) 3) 0)))
+                  (v (if ok (mem-read 16 a) (beyond rdp))) (hid (if ok (logand (hid (ash a -1)) 3) 0)))
              (if (= (px-fb-format px) +fmt-rgba+)
                  (set-colour bl (* 4 +bl-mem+) (logand (ash v -8) #xF8) (logand (ash v -3) #xF8)
                              (logand (ash v 2) #xF8) 0)
@@ -153,6 +158,7 @@
       (return-from z-test nil))
     (let ((a (logand (wrap 32 (+ (px-z-addr px) (* (+ (* y (px-fb-width px)) x) 2))) #xFFFFFE)))
       (unless (in-rdram rdp a 2)
+        (rdp-gap rdp +gap-beyond+)
         (setf (px-zblend px) plain)
         (return-from z-test nil))
       (let* ((zval (mem-read 16 a)) (hid (logand (hid (ash a -1)) 3))
@@ -269,8 +275,8 @@
      (if (> (logand x 7) ,d) (if (> x 247) 255 (+ (logand x #xF8) 8)) x)))
 
 (defun pixel-noise (seq x y salt)
-  "the noise of pixel (X, Y) of primitive SEQ: a hash, so that a pixel's value does not depend
-   on the order pixels are drawn in"
+  "STAND-IN (+GAP-NOISE+): the noise of pixel (X, Y) of primitive SEQ as [AETHER64]'s hash, not
+   the chip's generator, which no source describes"
   (declare (type u32 seq salt) (type s32 x y))
   (let ((h (logxor (wrap 32 (* seq #x9E3779B1)) (wrap 32 (* (wrap 32 x) #x85EBCA6B))
                    (wrap 32 (* (wrap 32 y) #xC2B2AE35)) salt)))
@@ -343,6 +349,7 @@
                ;; nothing to divide by: the divider overflows, both come out the largest there is
                (setq s #x7FFF tt #x7FFF))
               ((on (px-persp px))
+               ;; STAND-IN (+gap-divide+): an exact division for the chip's divider
                (setq s (max (- (ash 1 20)) (min (ash 1 20) (truncate (* s 32768) w)))
                      tt (max (- (ash 1 20)) (min (ash 1 20) (truncate (* tt 32768) w)))))
               (t (setq s (sext 16 s) tt (sext 16 tt))))

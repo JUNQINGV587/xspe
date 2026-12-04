@@ -48,9 +48,9 @@
 ;;; ---- the executor -----------------------------------------------------------------------------
 
 (defun rdp-unknown (cpu insn)
-  "an opcode no command has: nothing"
-  (declare (type rdp cpu) (type u64 insn) (ignore cpu insn))
-  nil)
+  "an opcode no command has: refused (no source describes it), counted, said one time"
+  (declare (type rdp cpu) (type u64 insn) (ignore insn))
+  (rdp-gap cpu +gap-opcode+))
 
 (define-executor rdp-execute rdp :illegal rdp-unknown)
 
@@ -170,7 +170,7 @@
   (if (on xbus)
       (mem-read 64 (+ #x04000000 (logand addr #xFF8)))
       (let ((a (logand addr #xFFFFF8)))
-        (if (<= (+ a 8) (rdp-rdram-size rdp)) (mem-read 64 a) 0))))
+        (if (<= (+ a 8) (rdp-rdram-size rdp)) (mem-read 64 a) (beyond rdp)))))
 
 (defun rdp-process (rdp start end xbus)
   "run the command words from START up to END (DMEM when XBUS is 1); -> the new current address"

@@ -91,7 +91,7 @@
 (defconstant +cc-prim-a+ 15)
 (defconstant +cc-shade-a+ 16)
 (defconstant +cc-env-a+ 17)
-(defconstant +cc-lod-frac+ 18)   ; LOD is not modelled ([AETHER64]): 0
+(defconstant +cc-lod-frac+ 18)   ; 0: LOD is the gap +gap-lod+
 (defconstant +cc-prim-lod-frac+ 19)
 (defconstant +cc-k5+ 20)         ; convert K5
 (defconstant +cc-out+ 21)        ; a combiner cycle's result
@@ -280,6 +280,10 @@
    :type (simple-array (unsigned-byte 32) (32)))
   (tail-cut (make-array 32 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (32)))
+  ;; what the description does not do: a count for each gap, and the gaps already said
+  (gaps (make-array 9 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (9)))
+  (said 0 :type u32)
   (px (make-rpx) :type rpx))
 
 (defmacro other-bit (rdp bit) `(ldb (byte 1 ,bit) (rdp-other-modes ,rdp)))
@@ -311,6 +315,87 @@
   (dotimes (i 4096) (setf (aref (rdp-tmem rdp) i) 0))
   nil)
 
+;;; ---- what the description does not do --------------------------------------------------------
+;;; Each gap has a name (below). RDP-GAP counts it each time a command meets it and says it on
+;;; the console the first time ("rdp: " and its reason); RDP-GAP-COUNT gives the count. The
+;;; counts and what was said stay over RDP-RESET (one run says each gap one time).
+;;;
+;;;   +gap-opcode+  an opcode no command has (01h-07h, 10h-23h, 31h): no source says what the
+;;;                 chip does with one; nothing is done
+;;;   +gap-field+   Set Scissor's interlace bits (field on): which rows of the box the chip
+;;;                 then skips is not described; every row is drawn
+;;;   +gap-span+    the span buffer registers (DPS_*): not described; a read gives 0, a write
+;;;                 does nothing (RDP-SPAN-READ, RDP-SPAN-WRITE)
+;;;   +gap-noise+   a primitive that reads noise (the combiner's NOISE, RGB or alpha dither 2,
+;;;                 the dithered alpha compare): no source describes the chip's generator; a
+;;;                 hash of the command number and the pixel ([AETHER64]) stands in for it
+;;;   +gap-divide+  perspective: no source describes the chip's divider (its reciprocal
+;;;                 table *(unverified)*); an exact division ([AETHER64]) stands in for it
+;;;   +gap-lod+     LOD (other modes bits 48-50, texture LOD, sharpen, detail; the combiner's
+;;;                 LOD fraction): not described ([AETHER64] has none); the tile is the
+;;;                 primitive's, the LOD fraction 0
+;;;   +gap-image4+  a colour image of 4-bit pixels: not described; drawn as 16-bit pixels
+;;;   +gap-copy32+  copy mode into a 32-bit colour image: not described; nothing is written
+;;;   +gap-beyond+  a read or write past RDRAM-SIZE: what the chip reads there is not
+;;;                 described; a read gives 0, a write is dropped
+
+(defconstant +gap-opcode+ 0)
+(defconstant +gap-field+ 1)
+(defconstant +gap-span+ 2)
+(defconstant +gap-noise+ 3)
+(defconstant +gap-divide+ 4)
+(defconstant +gap-lod+ 5)
+(defconstant +gap-image4+ 6)
+(defconstant +gap-copy32+ 7)
+(defconstant +gap-beyond+ 8)
+
+(defun gap-say (gap)
+  "the console line of GAP"
+  (declare (type u8 gap))
+  (host-write-string "rdp: ")
+  (case gap
+    (0 (host-write-string "an opcode that is not a command is refused: no source describes it"))
+    (1 (host-write-string "Set Scissor's interlace field is not described: every row is drawn"))
+    (2 (host-write-string "the span buffer registers are not described: reads give 0"))
+    (3 (host-write-string "the chip's noise is not described: a hash of the command and the pixel stands in"))
+    (4 (host-write-string "the chip's perspective divider is not described: an exact division stands in"))
+    (5 (host-write-string "LOD is not described: the primitive's tile, LOD fraction 0"))
+    (6 (host-write-string "a colour image of 4-bit pixels is not described: drawn as 16-bit pixels"))
+    (7 (host-write-string "copy mode into a 32-bit image is not described: nothing is written"))
+    (t (host-write-string "a read or write past RDRAM is not described: reads give 0, writes are dropped")))
+  (host-newline)
+  nil)
+
+(defun rdp-gap (rdp gap)
+  "GAP met once more: counted, and said the first time"
+  (declare (type rdp rdp) (type u8 gap))
+  (setf (aref (rdp-gaps rdp) gap) (wrap 64 (+ (aref (rdp-gaps rdp) gap) 1)))
+  (unless (logbitp gap (rdp-said rdp))
+    (setf (rdp-said rdp) (logior (rdp-said rdp) (ash 1 gap)))
+    (gap-say gap))
+  nil)
+
+(defmacro beyond (rdp)
+  "a read past RDRAM: counted, 0"
+  `(progn (rdp-gap ,rdp +gap-beyond+) 0))
+
+(defun rdp-gap-count (rdp gap)
+  "how many times GAP was met"
+  (declare (type rdp rdp) (type u8 gap))
+  (aref (rdp-gaps rdp) gap))
+
+(defun rdp-span-read (rdp reg)
+  "a read of span register REG (DPS_TBIST, TEST_MODE, BUFTEST_ADDR, BUFTEST_DATA): refused, 0"
+  (declare (type rdp rdp) (type u8 reg) (ignorable reg))
+  (rdp-gap rdp +gap-span+)
+  0)
+
+(defun rdp-span-write (rdp reg value)
+  "a write of VALUE to span register REG: refused"
+  (declare (type rdp rdp) (type u8 reg) (type u32 value) (ignorable reg value))
+  (rdp-gap rdp +gap-span+)
+  nil)
+
 ;;; ---- RDRAM: what the RDP reads and writes ---------------------------------------------------
 ;;; Physical addresses, 24 bits; nothing past RDRAM-SIZE ([AETHER64]
 ;;; rdp_raster.c rdram_at, rdp_tmem.c rdram_byte, rdp.c fetch_word).
@@ -324,7 +409,7 @@
   "the byte at ADDR, 0 past RDRAM"
   (declare (type rdp rdp) (type u32 addr))
   (let ((a (logand addr #xFFFFFF)))
-    (if (< a (rdp-rdram-size rdp)) (mem-read 8 a) 0)))
+    (if (< a (rdp-rdram-size rdp)) (mem-read 8 a) (progn (rdp-gap rdp +gap-beyond+) 0))))
 
 ;; the hidden byte of 16-bit word I (= address >> 1), in guest memory at +RDP-HIDDEN-BASE+ + I
 (defconstant +rdp-hidden-base+ #x20000000)
@@ -374,19 +459,20 @@
   "the RDP's write of 16-bit V and its two hidden bits at ADDR (rounded down to even)"
   (declare (type rdp rdp) (type u32 addr) (type u16 v) (type u8 hidden))
   (let ((a (logand addr #xFFFFFE)))
-    (when (in-rdram rdp a 2)
-      (mem-write 16 a v)
-      (set-hid (ash a -1) hidden))
+    (if (in-rdram rdp a 2)
+        (progn (mem-write 16 a v) (set-hid (ash a -1) hidden))
+        (rdp-gap rdp +gap-beyond+))
     nil))
 
 (defun store8 (rdp addr v)
   "the RDP's write of byte V at ADDR: an odd byte's word takes V's lowest bit as both hidden bits"
   (declare (type rdp rdp) (type u32 addr) (type u8 v))
   (let ((a (logand addr #xFFFFFF)))
-    (when (< a (rdp-rdram-size rdp))
-      (mem-write 8 a v)
-      (when (logbitp 0 a)
-        (set-hid (ash a -1) (if (logbitp 0 v) 3 0))))
+    (if (< a (rdp-rdram-size rdp))
+        (progn (mem-write 8 a v)
+               (when (logbitp 0 a)
+                 (set-hid (ash a -1) (if (logbitp 0 v) 3 0))))
+        (rdp-gap rdp +gap-beyond+))
     nil))
 
 ;;; ---- tables ([AETHER64] rdp_raster.c rdp_raster_init, the Z format) ------------------------

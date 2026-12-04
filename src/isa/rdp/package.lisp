@@ -17,6 +17,10 @@
     ;; the commands (cmd.lisp, exec.lisp)
     #:defrdp #:rdp-words #:rdp-execute #:rdp-command-name #:rdp-run #:rdp-process #:rdp-flush
     #:rdp-sync-full
+    ;; what the description does not do (state.lisp): counted, said one time
+    #:rdp-gap #:rdp-gap-count #:rdp-span-read #:rdp-span-write
+    #:+gap-opcode+ #:+gap-field+ #:+gap-span+ #:+gap-noise+ #:+gap-divide+ #:+gap-lod+
+    #:+gap-image4+ #:+gap-copy32+ #:+gap-beyond+
     ;; the parts, for tests (tmem.lisp, pixel.lisp, raster.lisp)
     #:tmem-load-block #:tmem-load-tile #:tmem-load-tlut #:tex-pipeline
     #:z-compress #:z-decompress))

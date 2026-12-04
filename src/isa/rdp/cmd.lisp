@@ -14,7 +14,8 @@
 ;;;; In a body CPU is the RDP, INSN the first word, (word i) word I of the
 ;;;; command. RDP-WORDS (the words a first word needs) and RDP-EXECUTE are
 ;;;; decision trees generated from the table (exec.lisp). An opcode no
-;;;; encoding covers does nothing ([AETHER64] logs it).
+;;;; encoding covers is refused: the gap +GAP-OPCODE+ (state.lisp), counted
+;;;; and said one time.
 ;;;;
 ;;;; The drawing commands draw at once (raster.lisp); [AETHER64] queues
 ;;;; them and draws in batches, which changes no pixel. The Sync commands
@@ -116,7 +117,8 @@
           (aref kv 3) (sext 9 k3) (aref kv 4) (sext 9 k4) (aref kv 5) (sext 9 k5))))
 
 (defrdp set-scissor "..101101 xh:12 yh:12 ...... field:1 odd:1 xl:12 yl:12" ()
-  (:doc "Set Scissor (2Dh): the box, 10.2 (the interlace field bits are not modelled, as in [AETHER64])")
+  (:doc "Set Scissor (2Dh): the box, 10.2; the interlace field (FIELD 1) is the gap +GAP-FIELD+")
+  (when (on field) (rdp-gap cpu +gap-field+))
   (setf (rdp-scissor-xh cpu) xh (rdp-scissor-yh cpu) yh (rdp-scissor-xl cpu) xl (rdp-scissor-yl cpu) yl))
 
 (defrdp set-prim-depth "..101110 ........................ z:16 dz:16" ()

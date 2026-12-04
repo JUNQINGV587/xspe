@@ -1,3 +1,5 @@
+rdp: a colour image of 4-bit pixels is not described: drawn as 16-bit pixels
+rdp: LOD is not described: the primitive's tile, LOD fraction 0
 command list
 fill rgba16 2..9 x 1..2 hash 5175B3B1B2D589E5
 fill rgba32 1..3 hash 9E6CDC8859DF868B
@@ -6,6 +8,7 @@ fill i8 1..6 hash 8697E67357DEEE44
 shaded triangle rgba32 hash 2F63F2A11C3CB8E5
 flat sloped triangle rgba16 hash 2A4B58A501E9D9AF
 unshaded triangle (aether64, console) hash 75ED271B07452B47
+rdp: the chip's perspective divider is not described: an exact division stands in
 untextured triangles (aether64) hash AA6ADE0848B3844D
 texture rgba16 hash FAD1AF7C25335C45
 texture rgba32 hash BCD5CFF4558363AF

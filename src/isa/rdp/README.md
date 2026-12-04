@@ -36,7 +36,7 @@ Package `ISA.RDP` (uses `CL` and `CORE`). Pair name: `rdp`.
 The encoding is the first word's, MSB first; bits 63-62 are not decoded.
 `:words` is a form over the fields (as `src/isa/psxgpu`'s `defgp0`).
 `rdp-words` and `rdp-execute` are decision trees built from the table.
-An opcode that no command has does nothing.
+An opcode that no command has is refused (the gap `+gap-opcode+`, below).
 
 ## The interface for the machine
 
@@ -49,6 +49,8 @@ An opcode that no command has does nothing.
 (rdp-hidden-write32 r addr word mask) (rdp-hidden-read32 r addr)
 (rdp-hidden-ref r addr) (rdp-hidden-set r addr v)
 (rdp-commands r) (rdp-pixels r)  ; commands run, pixels written (u64)
+(rdp-gap-count r gap)            ; how many times a gap (below) was met
+(rdp-span-read r reg) (rdp-span-write r reg v)   ; DPS_*: refused, the gap +gap-span+
 ```
 
 `rdp-process` reads the words from START up to END: from RDRAM at
@@ -76,7 +78,9 @@ BUFBUSY, PIPEBUSY, TMEM) belong to the machine. [AETHER64] rdp.c
 - `rdp-sync-full`: the machine defines it again (`defun` after this
   package) to clear PIPE_BUSY and START_GCLK and raise MI_INTR_DP.
 
-The span registers (DPS_*, the span buffer test) are not described.
+The span registers (DPS_*, the span buffer test) are not described:
+the machine sends their reads and writes to `rdp-span-read` and
+`rdp-span-write`, which refuse them (a read gives 0).
 
 ### The hidden bits
 
@@ -112,14 +116,34 @@ What commercial games use is in both modes. These parts are LLE only
 The shade of a triangle without a shade block (every shade word reads as
 the command's first) is in both modes: it costs nothing.
 
-## Not described
+## Not described: the gaps
 
-- LOD and mip-mapping: [AETHER64] has none; the LOD fraction inputs are
-  the primitive's.
-- The chip's own noise generator: the noise is a hash of the command
-  number and the pixel, as in [AETHER64].
-- The interlace fields of Set Scissor; the span buffer registers.
-- Timing: the DP's counters and how long a list takes.
+What the description does not do has a name, `+gap-...+` (state.lisp).
+Each time a command meets a gap, `rdp-gap` counts it (`rdp-gap-count`);
+the first time it also writes one line, `rdp: ...`, to the console. The
+counts stay over `rdp-reset`.
+
+| Gap | When | What is done instead |
+|---|---|---|
+| `+gap-opcode+` | an opcode that is no command (01h-07h, 10h-23h, 31h) | refused: nothing |
+| `+gap-field+` | Set Scissor with its interlace field on | every row of the box is drawn |
+| `+gap-span+` | a span register read or written | refused: a read gives 0 |
+| `+gap-noise+` | a primitive that reads noise: the combiner's NOISE, RGB or alpha dither 2, the dithered alpha compare (also in copy mode) | a stand-in: [AETHER64]'s hash of the command number and the pixel |
+| `+gap-divide+` | a perspective primitive with texels | a stand-in: an exact division |
+| `+gap-lod+` | other modes bits 48-50 (texture LOD, sharpen, detail), or the combiner's LOD fraction | the primitive's tile; the LOD fraction is 0 |
+| `+gap-image4+` | a colour image of 4-bit pixels | drawn as 16-bit pixels |
+| `+gap-copy32+` | copy mode into a 32-bit colour image | nothing is written |
+| `+gap-beyond+` | a read or write past `rdp-rdram-size` | a read gives 0, a write is dropped |
+
+The stand-ins are there because no source here describes the hardware:
+[N64BREW] "Reality Display Processor/Pipeline" names the copy pipeline's
+random threshold and the perspective divide but not how the chip makes
+them, and the test-ROM sources (snapper64, RDP-Timing-Tests) do not
+measure them. The chip's divider uses a reciprocal table
+*(unverified)*.
+
+Timing (the DP's counters, how long a list takes) is the machine's, and
+is not described here.
 
 ## Tests
 
@@ -129,3 +153,5 @@ derived by hand from [N64BREW] and against [AETHER64]'s tests/test_rdp.c
 (some measured on a console); each image is hashed into the golden file.
 `rdp_draw` evaluates it, `lower_rdp_draw` runs it lowered to C;
 `rdp_hle` and `lower_rdp_hle` do the same in a build with `:hle`.
+`gaps.lisp` (`rdp_gaps`, `lower_rdp_gaps`) meets each gap with its own
+list and checks its count and its one console line.
