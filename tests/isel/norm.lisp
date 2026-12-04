@@ -103,3 +103,17 @@
 (let ((*print-pretty* nil))
   (format t "verify pc read: ~S~%"
           (state-reads '(wrap 16 (+ (core::nrm-pc core::cpu) (:reg core::ra))) 'core::nrm)))
+
+;; The cover's static split (tile.lisp, STATIC-SPLIT): under (= b 1) false,
+;; a bit b is 0, but a wider b (k of 3 bits, a shift type of 0 to 4) is any
+;; value but 1, so the test (= k 2) stays; before the fix k became 0 there,
+;; and the split lost the choices of k 2 and more (AArch32's ASR and ROR of
+;; mov-r-a1)
+(let ((*print-pretty* nil) (*static-p* #'static-p) (*field-widths* '((k . 3) (b . 1))))
+  (format t "split wide: ~S~%"
+          (static-split '(if (= k 1) (:reg core::ra) (if (= k 2) (:reg core::rb) (+ k (:reg core::rd))))))
+  (format t "split bit: ~S~%"
+          (static-split '(if (= b 1) (:reg core::ra) (+ b (:reg core::rd)))))
+  ;; a BIT-AT is a bit too (CONST-RANGE 0 to 1), as bc's BO bits
+  (format t "split bit-at: ~S~%"
+          (static-split '(if (= (bit-at k 1) 1) (:reg core::ra) (+ (bit-at k 1) (:reg core::rd))))))
