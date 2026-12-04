@@ -21,8 +21,9 @@
 ;;;;     and says which (src/sys/nx/README.md, "Plan").
 ;;;;   * In a build with the boot-direct switch (mle), IMAGE is a payload for
 ;;;;     the BPMP (Hekate's, say), placed in IRAM with the T210 and the board
-;;;;     at reset and the SD card's image from --sd (soc/boot.lisp); no
-;;;;     Horizon program is loaded.
+;;;;     at reset and the SD card's image from --sd (soc/boot.lisp), run by
+;;;;     the BPMP (bpmp/bpmp.lisp) a frame of the display at a time, the DC's
+;;;;     picture shown; no Horizon program is loaded.
 ;;;;
 ;;;; A save state does not hold the kernel's, IPC's and fs's state yet: a
 ;;;; build with the kernel refuses to load one.
@@ -41,7 +42,14 @@
      (:path "--sd" *opt-sd* "FILE" "the SD card's image (a raw disk image), in the slot of SDMMC1")))
   (t (define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")))
 
-(sched:define-machine-state :packages (:sys.horizon :sys.nx))
+;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
+;; with the kernel only, so its macro is found when this expands, not named where an lle or mle build reads it
+(defmacro nx-define-state ()
+  (if (build-has :hle)
+      `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.nx))
+      `(define-state :packages (:sys.horizon :sys.nx))))
+
+(nx-define-state)
 
 ;; the main thread's stack: below the code region
 (defconstant +stack-top+ +code-base+)
@@ -49,7 +57,9 @@
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3)))
 
-(defun machine-size () (+ 1280 (* 65536 720)))
+(defun machine-size ()
+  ;; boot-direct: the panel, 720 x 1280 upright, at half its size
+  (build-case (:boot-direct (+ 360 (* 65536 640))) (t (+ 1280 (* 65536 720)))))
 (defun machine-frames () *nx-frames*)
 (defun machine-insns () *nx-insns*)
 (defun machine-clock () (build-case (:hle (horizon-clock)) (t 0)))
@@ -100,7 +110,7 @@
     (declare (type (signed-byte 32) n sdn))
     (cond ((<= n 0) fmt-e-io)
           ((/= (nx-boot-direct p n sd (max sdn 0)) 0) fmt-e-io)
-          (t fmt-ok))))
+          (t (nx-cpu-direct-reset) fmt-ok))))
 
 (defun machine-boot ()
   (apply-options)
@@ -134,14 +144,17 @@
 
 (defun machine-run (until)
   "with the kernel: its threads up to virtual time UNTIL or a million
-   instructions; boot-direct: the BPMP (not yet: the run ends); else: the
+   instructions; boot-direct: the BPMP for a frame of the display; else: the
    main thread until an exception, where the run ends"
   (declare (type u64 until) (ignorable until))
   (build-case
     (:hle (let ((r (horizon-run until 1000000)))
             (setq *nx-insns* (+ *nx-insns* *horizon-ran*))
             (case r (0 +run-go+) (1 +run-exit+) (t +run-fault+))))
-    (:boot-direct (nx-run-direct) +run-exit+)
+    (:boot-direct
+     (let ((r (nx-run-direct *opt-insns*)))
+       (setq *nx-insns* (nx-direct-insns) *nx-frames* (+ *nx-frames* 1))
+       (case r (0 +run-go+) (1 +run-exit+) (t +run-fault+))))
     (t (machine-run-interp))))
 
 (defun machine-run-interp ()
@@ -175,6 +188,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
+  (build-case (:boot-direct (nx-direct-summary)))
   (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec *nx-frames*)))
 
 (define-machine-entry)
