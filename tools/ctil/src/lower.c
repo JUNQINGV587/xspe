@@ -2286,13 +2286,25 @@ static cv lw_if(fctx *c, L form, int want)
 	{
 		lt *rt = lt_clamp(lt_join(a.t, b.t));
 		if (rt->k == LT_NONE || !a.e || !b.e || a.t->k == LT_NONE || b.t->k == LT_NONE) {
-			/* no usable value: still lower both branches */
+			/* no usable value: still lower both branches, and a branch's
+			   value that is dropped is still evaluated if it may have effects
+			   (a host call's result, say, beside NIL) */
 			emit(c, "if (%s) {", cond_text(test.e));
 			if (ba.n)
 				sb_add(c->out, ba.p);
+			if (a.e && a.t->k != LT_NONE && a.t->k != LT_BOT && !pure_form(c, thenf, 0)) {
+				c->ind++;
+				emit(c, "(void)(%s);", a.e);
+				c->ind--;
+			}
 			emit(c, "} else {");
 			if (bb.n)
 				sb_add(c->out, bb.p);
+			if (b.e && b.t->k != LT_NONE && b.t->k != LT_BOT && !pure_form(c, elsef, 0)) {
+				c->ind++;
+				emit(c, "(void)(%s);", b.e);
+				c->ind--;
+			}
 			emit(c, "}");
 			free(ba.p);
 			free(bb.p);

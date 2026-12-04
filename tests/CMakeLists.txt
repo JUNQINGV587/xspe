@@ -222,6 +222,8 @@ xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 # a macro form shared under two sets of local macros expands once under each, so the
 # types of the function lowering it settle (lower_mexpand)
 xspe_lower_test(mexpand ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mexpand.lisp)
+# a host call's value dropped in a LET's last form beside NIL: the call still made (lower_dropeff)
+xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 add_test(NAME lower_gzero_c
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=gzero_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp"
