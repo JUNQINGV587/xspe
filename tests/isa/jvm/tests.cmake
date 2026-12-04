@@ -11,3 +11,12 @@ xspe_eval_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp 
 xspe_lower_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp)
 # the class reader (src/lib/jclass.lisp) on our own class, assembled
 xspe_eval_test(jvm_clsread ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_t}/jvmtest.lisp ${jvm_t}/clsread.lisp ${jvm_t}/run.lisp)
+# our own class run by the runtime (src/sys/jvm), each model, evaluated and lowered
+set(jvm_saved ${XSPE_LISP})
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/jvm/files.cmake)
+set(jvm_rt ${XSPE_LISP})
+set(XSPE_LISP ${jvm_saved})
+xspe_eval_test(jvm_prog ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_rt} ${jvm_t}/jvmtest.lisp ${jvm_t}/prog.lisp
+    ${jvm_t}/progrun.lisp)
+xspe_lower_test(jvm_prog ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_rt} ${jvm_t}/jvmtest.lisp ${jvm_t}/prog.lisp)

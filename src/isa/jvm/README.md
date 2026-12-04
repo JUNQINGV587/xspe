@@ -19,7 +19,7 @@ that a matcher can turn the stack code into register code. Nobody translates the
 | `array.lisp` | The heap (a bump allocator, no collector), `newarray`, `anewarray`, `multianewarray`, the array loads and stores, `arraylength`, and the assignability test of the supertype lists. |
 | `object.lisp` | `ldc`, the field accesses, the invocations and returns (frames entered and left), `new`, `checkcast`, `instanceof`, `athrow`, the monitors, and the delivery of an exception through the exception tables. |
 | `exec.lisp` | For each model: the executor, the decoder, the step and the run loop. Also the length of an instruction. |
-| `asm.lisp` | An assembler with Lisp forms (Jasmin-like), for the tests. |
+| `asm.lisp` | An assembler with Lisp forms (Jasmin-like), for the tests. Also whole class files (`jvm-class-bytes`). |
 
 ## The instruction word
 
@@ -49,6 +49,14 @@ instruction, the step delivers it (`deliver`, `object.lisp`): an exception of th
 instance of the class in `xcls`, and the exception tables are searched from the current frame outward
 ([JVMS21] 2.10). An exception that no frame catches halts the thread (`+halt-uncaught+`). The other kinds stay
 pending for the runtime: `:unresolved`, `:native`, `:monitor-block`, `:refused` and `:illegal`.
+
+## Checks
+
+The test class `JvmTest` (`tests/isa/jvm/jvmtest.lisp`) is written as Lisp forms and assembled by `asm.lisp` into a
+class file. No `.class` file is in git. To check it against a JDK, write the bytes of `(jvm-class-bytes :se21
+*jvmtest*)` to a scratch directory as `JvmTest.class` and run `java -cp . JvmTest`. With the local java 26 the
+output is the same as the output of `jvm_prog`. `javap -v` gives the same methods and maximums as `jvm_clsread`.
+The semantics are from the specification, not from a JDK.
 
 ## Gaps
 

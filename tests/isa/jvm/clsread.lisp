@@ -15,8 +15,10 @@
     `(make-array ,(length l) :element-type '(unsigned-byte 8) :initial-contents ',l)))
 (defconstant +jvmtest-size+ (length (jvm-class-bytes :se21 *jvmtest*)))
 
-(declaim (type (simple-array (unsigned-byte 8) (*)) *jvmtest-file*))
-(defparameter *jvmtest-file* (jvmtest-octets))
+(defmacro define-jvmtest-file ()
+  `(progn (declaim (type (simple-array (unsigned-byte 8) (,+jvmtest-size+)) *jvmtest-file*))
+          (defparameter *jvmtest-file* (jvmtest-octets))))
+(define-jvmtest-file)
 
 (defconstant +cf+ #x100000)
 (defconstant +ix+ #x200000)
