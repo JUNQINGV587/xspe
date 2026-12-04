@@ -30,6 +30,9 @@
 ;;;; src/isa/mips) declares :npc. :rel-base may be a model form that
 ;;;; expands to the keyword (STATIC-VALUE), for an ISA whose models differ.
 ;;;;   (nullify)                a branch-likely not taken: its delay slot is skipped
+;;;;   (branch-now target)      in an ISA with a delay slot, a branch that has
+;;;;                            none (SuperH's BT and BF): the next instruction
+;;;;                            is at TARGET; in an ISA without one, branch-to
 ;;;;   (set-reg-load f n v)     a load into a register, through the load delay slot
 ;;;;                            where one is in effect
 ;;;;   (end-block)              ends a translation block (nothing at run time)
@@ -108,6 +111,20 @@
     `(progn (setf ,(getf c :npc) ,(getf c :nnpc)
                   ,(getf c :nnpc) (wrap ,(getf c :addr-width) (+ ,(getf c :nnpc) ,(getf c :insn-bytes))))
             nil)))
+
+(defmacro branch-now (target &environment env)
+  (let* ((c (env-control env `(branch-now ,target)))
+         (aw (getf c :addr-width))
+         (to (if (getf c :align)
+                 `(wrap ,aw (logandc2 ,target ,(1- (getf c :align))))
+                 `(wrap ,aw ,target))))
+    (if (= (getf c :delay) 0)
+        `(progn (setf ,(getf c :npc) ,to) nil)
+        (let ((g (gensym "TO")))
+          `(let ((,g ,to))
+             (setf ,(getf c :npc) ,g
+                   ,(getf c :nnpc) (wrap ,aw (+ ,g ,(getf c :insn-bytes))))
+             nil)))))
 
 (defmacro set-reg-load (file n v &environment env)
   (let* ((c (env-control env `(set-reg-load ,file)))

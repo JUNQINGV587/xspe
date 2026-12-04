@@ -51,6 +51,7 @@
 (show '(pc-rel off))
 (show '(link-address))
 (show '(nullify))
+(show '(branch-now x))
 (show '(step-begin))
 (show '(step-end))
 

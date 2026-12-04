@@ -350,6 +350,7 @@ instruction, and with no exception pending moves the chain forward.
 | `(pc-rel offset)` | `(+ base offset)`, base the pc (`:rel-base :pc`), the delay slot's address as pc + bytes (`:next`, MIPS), or the next instruction's address npc (`:npc`, the VR4300: they differ for a branch in another branch's delay slot); `:rel-base` may be a model form giving the keyword; unwrapped: `branch-to` wraps |
 | `(link-address)` | pc + bytes × (1 + delay), or npc + bytes × delay with `:rel-base :npc`: the return address past the delay slot |
 | `(nullify)` | delay 1 only: the delay slot is not executed (a branch-likely not taken) |
+| `(branch-now target)` | delay 0: `branch-to`; delay 1: a branch without a delay slot, `npc` <- target and `nnpc` <- target + bytes, `:taken` not written (SuperH's BT and BF beside its delayed branches) |
 | `(set-reg-load file n v)` | with a load delay in effect (`:load-delay`'s `:when`): the in-flight register and value (a load to register 0 is dropped); else `(set-reg file n v)` |
 | `(end-block)` | nothing at run time: a marker that the instruction ends a translation block although it writes no pc (a context synchronizing instruction, an `mtmsr`) |
 | `(step-begin)` / `(step-end)` | the fall-through before the instruction / the chain moved forward after it (no exception pending) |
@@ -357,7 +358,7 @@ instruction, and with no exception pending moves the chain forward.
 Absolute targets are `(branch-to (logior (logand (insn-pc) hi-mask) ...))`
 as the manual writes them: no form of their own. "Ends a block" is
 derived: an instruction whose body (expanded) contains `branch-to`,
-`nullify`, `raise` or `end-block` ends one.
+`nullify`, `branch-now`, `raise` or `end-block` ends one.
 
 ## 5. Lanes
 
