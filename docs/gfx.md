@@ -77,6 +77,15 @@ range [0, 1], as the translated vertex program applies the z offset and
 scale itself; the pass when the viewport is off), the region clip as scissor 0, both stencil
 faces, blend 0, and the textures' units 0..15 (fragment) and 16..19 (vertex).
 
+The DS's 3D engine (src/isa/ndsgx, render.lisp) says each polygon of its
+render list as a draw: up to 10 `immediate` vertices (a clipped polygon)
+with their `w` for perspective-correct interpolation, topology `polygon`,
+texture 0 in one of its seven formats, the texture functions `toon` and
+`toon-highlight`, the alpha test, blend 0, depth less or equal, fog with
+source `depth-table`, rules `nds-spans`. Its polygon IDs (translucency,
+edges, shadows) and tables stay its own; its reference rasterizer reads
+both.
+
 ### Combining
 
 Vulkan's blending (`blend`: source and destination factors, an operation)

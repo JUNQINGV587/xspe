@@ -222,7 +222,12 @@
 ;; src/isa/psxgpu/raster.lisp); the GS's (pixel corners in 12.4, the top-left rule: src/isa/gs/draw.lisp)
 ;; the Voodoo's: pixel centres in 12.4, the top-left rule, every attribute stepped by whole pixels from
 ;; the pixel of vertex A by its d/dx and d/dy (src/isa/voodoo/raster.lisp)
-(defgfxenum raster-rules vulkan psx-spans gs-corners voodoo)
+(defgfxenum raster-rules vulkan psx-spans gs-corners voodoo
+  ;; the DS's 3D engine: convex polygons of up to 10 vertices drawn as spans between their left and
+  ;; right edges, a line at a time, colours and texel coordinates interpolated along the edges then
+  ;; across the span with the vertices' W (perspective-correct), depth Z linear or W
+  ;; (src/isa/ndsgx/raster.lisp)
+  nds-spans)
 ;; how dithering narrows an 8-bit channel: ADD the matrix value to it, then truncate (the PS1's);
 ;; ORDERED, the channel scaled to the narrow levels against a threshold of 16 steps (the Voodoo's)
 (defgfxenum dither-rule add ordered)
@@ -236,15 +241,18 @@
   constant1 constant1-alpha previous previous-alpha depth lod lod-fraction w)
 ;; what the fog factor comes from: a vertex's FOG (the GS's), a table indexed by 1/w (the Voodoo's),
 ;; the iterated alpha, the iterated depth's high bits, the iterated w's integer bits
-(defgfxenum fog-source vertex table iterated-alpha iterated-depth iterated-w)
+(defgfxenum fog-source vertex table iterated-alpha iterated-depth iterated-w
+  depth-table)                                          ; a table of densities by the pixel's stored depth (the DS's)
 ;; what the depth buffer holds: the iterated z, or 1/w as a 4.12 float (the Voodoo's W-buffer)
 (defgfxenum depth-kind z w-float)
 ;; a pixel mask: none, a 32-bit pattern rotated a pixel at a time, a 8 x 4 pattern by position
 (defgfxenum stipple-mode none rotate pattern)
 ;; what a texel does to the fragment's colour Cf (the GS's TFX, the PS1's raw and modulated textures):
 ;; modulate Ct * Cf / 128 (saturated), decal Ct, highlight Ct * Cf / 128 + Af, highlight2 the same
-;; with the texel's alpha; channels as integers (128 is 1.0)
-(defgfxenum texture-function modulate decal highlight highlight2)
+;; with the texel's alpha; channels as integers (128 is 1.0). TOON: the fragment's colour is a table's
+;; entry by its red channel, then modulated; TOON-HIGHLIGHT: the red channel as grey, modulated, plus
+;; the table's entry (the DS's polygon modes 2, by DISP3DCNT bit 1; src/isa/ndsgx/raster.lisp)
+(defgfxenum texture-function modulate decal highlight highlight2 toon toon-highlight)
 ;; the combine equation's operands: colours A B D, the factor C (below)
 (defgfxenum combine-color source destination zero)
 (defgfxenum combine-alpha source destination fixed)
@@ -435,9 +443,11 @@
   ;; PS1's, the GS's), not in vertex buffers. Positions as COORDINATES says,
   ;; offset added; COLOR #xAABBGGRR; U V texel coordinates (UV-FRACTION),
   ;; S T Q when COORDINATES PERSPECTIVE; FOG 255 no fog. COUNT of them make
-  ;; the next draw (PRIMITIVE TOPOLOGY).
-  (immediate (:index 4 :count t :binding t)
-    (x s32) (y s32) (z u32) (color u32) (u s32) (v s32) (s f32) (tt f32) (q f32 1.0) (fog u8 255))
+  ;; the next draw (PRIMITIVE TOPOLOGY). W: the vertex's W as the GPU keeps it for perspective-correct
+  ;; interpolation, an integer (the DS's, normalised to 16 bits a polygon). 10 of them: the DS's
+  ;; polygons after clipping.
+  (immediate (:index 10 :count t :binding t)
+    (x s32) (y s32) (z u32) (color u32) (u s32) (v s32) (s f32) (tt f32) (q f32 1.0) (fog u8 255) (w u32))
   ;; events
   (draw (:event t)
     (serial u32) (kind (enum draw-kind)) (count u32) (instances u32) (first u32) (vertex-offset s32)

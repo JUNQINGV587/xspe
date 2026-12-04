@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The DS's 3D engine (src/isa/ndsgx): its commands on hand-made cases whose
+# values are worked out by hand in each label (ndsgx_cmd), and a frame
+# through every part, evaluated and lowered, which must print the same
+# counts and hash (ndsgx_frame, lower_ndsgx_frame).
+set(ndsgx_t ${CMAKE_CURRENT_LIST_DIR})
+xspe_eval_test(ndsgx_cmd ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/cmd.lisp)
+xspe_eval_test(ndsgx_frame ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/frame.lisp ${ndsgx_t}/run.lisp)
+xspe_lower_test(ndsgx_frame ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/frame.lisp)

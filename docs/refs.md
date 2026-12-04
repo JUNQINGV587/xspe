@@ -898,6 +898,28 @@ they belong to.
   FSCA and FSRRA bit for bit (its tables included) under its MIT license,
   with its copyright lines. Its cycle comments are the cost model's.
 
+### The Nintendo DS's display (src/isa/ndsgx, src/isa/nds2d, src/sys/nds/gpu*.lisp)
+
+- **[SCARLETNX-NDSGPU]** ScarletNX at commit
+  `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`, GPL-3.0-or-later (as xspe):
+  `src/nds/gpu/gpu3d.c` and `gpu3d_state.h` (the geometry engine, a port of
+  melonDS's GPU3D.cpp, GPL-3.0-or-later, Copyright 2016-2026 melonDS team:
+  the matrix arithmetic, lighting, clipping, the viewport transform, the
+  tests, the command FIFO and its parameter counts, the registers, the
+  swap), `src/nds/gpu/vk/render3d.c` and its shaders (`poly.frag`,
+  `clear.frag`, `post.frag`, `texture.glsl`: the rendering engine's rules
+  and the seven texture formats), `compose.comp` (the 2D engines, the
+  capture, the master brightness) and `docs/platforms/nds/README.md` "The
+  display on the GPU". Mostly unverified against a console: cited as
+  ScarletNX's, not as the console's. src/isa/ndsgx/poly.lisp, mat.lisp and
+  cmd.lisp port gpu3d.c's arithmetic into the description.
+- **[GBATEK]** M. Korth (nocash), *GBATEK - GBA/NDS Technical Info*,
+  https://problemkaputt.de/gbatek.htm, "DS Video", "DS 3D Video" and their
+  sections (the registers' bits, the BG modes, OBJ attributes, the colour
+  effects, the windows, the capture, the master brightness, the rendering
+  rules). Not read for this description: the facts taken from it are from
+  memory and marked *(unverified)* where they are used.
+
 ### DEC PDP-11 (src/isa/pdp11: the LSI-11, 11/34, 11/45, 11/70, J-11)
 
 - **[BINUTILS]** (above) also gives `opcodes/pdp11-opc.c` and
