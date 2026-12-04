@@ -83,21 +83,33 @@
 ;;; (state.lisp's defexceptions :exit); MCALL calls the function of the
 ;;; model in scope. Both are resolved at transpile time.
 
-(defmacro defm68kfn (name args &body body)
-  (let ((decls (loop while (and (consp (car body)) (eq (caar body) 'declare)) collect (pop body))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *m68k-fn-types* (make-hash-table :test #'equal) "a model function's result type, by name"))
+
+;; NAME is a symbol, or (name type) with the type of its result, which
+;; MCALL then declares (the default: (unsigned-byte 32))
+(defmacro defm68kfn (name-spec args &body body)
+  (let ((decls (loop while (and (consp (car body)) (eq (caar body) 'declare)) collect (pop body)))
+        (name (if (consp name-spec) (first name-spec) name-spec))
+        (type (if (consp name-spec) (second name-spec) '(unsigned-byte 32))))
+    (setf (gethash (symbol-name name) *m68k-fn-types*) type)
     `(progn
+       (eval-when (:compile-toplevel :load-toplevel :execute)
+         (setf (gethash ,(symbol-name name) *m68k-fn-types*) ',type))
        ,@(mapcar (lambda (m)
                    `(defun ,(m68k-sym m name) (cpu ,@(mapcar (lambda (a) (if (consp a) (first a) a)) args))
                       (declare (type m68k cpu)
                                ,@(loop for a in args when (consp a) collect `(type ,(second a) ,(first a))))
                       ,@decls
-                      (with-isa (,(m68k-model-isa m))
-                        (block m68k-sem ,@body))))
+                      (the ,type
+                           (with-isa (,(m68k-model-isa m))
+                             (block m68k-sem ,@body)))))
                  (m68k-models))
        ',name)))
 
 (defmacro mcall (name &rest args &environment env)
-  `(,(m68k-sym (isa-in-scope env `(mcall ,name)) name) cpu ,@args))
+  `(the ,(gethash (symbol-name name) *m68k-fn-types* '(unsigned-byte 32))
+        (,(m68k-sym (isa-in-scope env `(mcall ,name)) name) cpu ,@args)))
 
 ;; the clause of CLAUSES whose key (a value or a list of values, t the
 ;; default) holds the model's property KEY: chosen at transpile time

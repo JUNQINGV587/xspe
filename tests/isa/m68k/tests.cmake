@@ -4,6 +4,9 @@
 # as, and gen/ against a fresh run of m68kgen.
 set(m68k_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(m68k_sem ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/run.lisp ${m68k_t}/sem.lisp)
+# a program assembled by m68k-assemble, run by every model: evaluated and lowered to C
+xspe_eval_test(m68k_prog ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp ${m68k_t}/main.lisp)
+xspe_lower_test(m68k ${XSPE_CORE} ${XSPE_M68K} ${m68k_t}/prog.lisp)
 
 # Decoding against the GNU assembler: enc/*.s assembled and disassembled by
 # a 680x0 binutils (XSPE_M68K_TOOLCHAIN, m68k-elf-as and m68k-elf-objdump;

@@ -90,7 +90,7 @@
          (= c +exc-fp-unimp+))))
 
 ;; supervisor mode for an exception: S set, T1 T0 cleared; -> the old SR
-(defm68kfn enter ()
+(defm68kfn (enter (unsigned-byte 16)) ()
   (let ((old (reg sr)))
     (mcall set-sr (logand (logior old #x2000) #x3FFF))
     old))

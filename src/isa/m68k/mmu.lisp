@@ -22,7 +22,7 @@
 
 (defmacro def-mmu-access (n)
   `(progn
-     (defm68kfn ,(intern (format nil "READ~D" n) :isa.m68k) ((a (unsigned-byte 32)) (fc (unsigned-byte 3)))
+     (defm68kfn (,(intern (format nil "READ~D" n) :isa.m68k) (unsigned-byte ,n)) ((a (unsigned-byte 32)) (fc (unsigned-byte 3)))
        (declare (ignorable fc))
        (if (mmu-enabled-p)
            (progn (refuse +refused-mmu+) 0)

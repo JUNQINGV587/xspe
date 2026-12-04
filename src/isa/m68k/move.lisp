@@ -12,20 +12,20 @@
 
 (defm68k* (moveb.ea.ea movew.ea.ea movel.ea.ea)
   (:doc "MOVE <ea>,<ea>")
-  (with-ea (ls ea (/ sz 8))
+  (with-ea (ls ea (ash sz -3))
     (let ((v (loc-read sz ls)))
-      (with-ea (ld dest-ea (/ sz 8))
+      (with-ea (ld dest-ea (ash sz -3))
         (loc-write sz ld v)
         (ccr-logic sz v)))))
 
 (defm68k* (moveaw.ea.a moveal.ea.a)
   (:doc "MOVEA <ea>,An: a word sign-extended, no codes")
-  (with-ea (ls ea (/ sz 8))
+  (with-ea (ls ea (ash sz -3))
     (set-reg a ax (wrap 32 (sext sz (loc-read sz ls))))))
 
 (defm68k moveq.i.d
   (:doc "MOVEQ #<data>,Dn: the byte sign-extended to 32 bits")
-  (let ((v (wrap 32 (sext 8 m))))
+  (let ((v (wrap 32 (sext 8 my))))
     (set-reg d dx v)
     (ccr-logic 32 v)))
 
@@ -80,17 +80,17 @@
         (dotimes (i 16)
           (when (= (bit-at list i) 1)
             (wr sz at (wrap sz (movem-reg i)))
-            (setq at (wrap 32 (+ at (/ sz 8))))))))))
+            (setq at (wrap 32 (+ at (ash sz -3))))))))))
 
 (defm68k* (movemw.list.pd moveml.list.pd)
   (:doc "MOVEM <list>,-(An)")
   (let* ((list (next-word)) (start (reg a ay)) (at start)
          (self (wrap 32 (model-case ((:m68000 :m68008 :m68010 :cpu32 :scc68070) start)
-                                     (t (- start (/ sz 8)))))))
+                                     (t (- start (ash sz -3)))))))
     (dotimes (k 16)
       (when (= (bit-at list k) 1)
         (let ((i (- 15 k)))
-          (setq at (wrap 32 (- at (/ sz 8))))
+          (setq at (wrap 32 (- at (ash sz -3))))
           (wr sz at (wrap sz (if (= i (+ 8 ay)) self (movem-reg i)))))))
     (set-reg a ay at)))
 
@@ -103,7 +103,7 @@
       (dotimes (i 16)
         (when (= (bit-at list i) 1)
           (set-movem-reg i (wrap 32 (sext sz (rd sz at))))
-          (setq at (wrap 32 (+ at (/ sz 8))))))
+          (setq at (wrap 32 (+ at (ash sz -3))))))
       (when post (set-reg a (bit-field ea 0 3) at)))))
 
 ;;; ---- MOVEP: alternate bytes, the high one first [M68000PM] "MOVEP" ----------
@@ -113,7 +113,7 @@
   (feature-case
     (:unimp-int (raise :unimplemented-int))
     (t (let ((at (wrap 32 (+ (reg a ay) (sext 16 (next-word))))) (v 0))
-         (dotimes (k (/ sz 8))
+         (dotimes (k (ash sz -3))
            (setq v (logior (ash v 8) (rd 8 (wrap 32 (+ at (* 2 k)))))))
          (set-dn sz dx v)))))
 
@@ -122,7 +122,7 @@
   (feature-case
     (:unimp-int (raise :unimplemented-int))
     (t (let ((at (wrap 32 (+ (reg a ay) (sext 16 (next-word))))) (v (wrap sz (reg d dx))))
-         (dotimes (k (/ sz 8))
+         (dotimes (k (ash sz -3))
            (wr 8 (wrap 32 (+ at (* 2 k))) (bit-field v (- sz 8 (* 8 k)) 8)))))))
 
 ;;; ---- CCR, SR, USP ------------------------------------------------------------------

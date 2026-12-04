@@ -80,7 +80,7 @@
 (defm68k* (movesb.ea.r movesw.ea.r movesl.ea.r)
   (:doc "MOVES <ea>,Rn")
   (supervisor-only
-    (with-ea (loc ea (/ sz 8))
+    (with-ea (loc ea (ash sz -3))
       (let ((v (rd-fc sz (loc-val loc) (wrap 3 (reg sfc)))))
         (if (= (bit-at r1 3) 1)
             (set-reg a (wrap 3 r1) (wrap 32 (sext sz v)))
@@ -89,7 +89,7 @@
   (:doc "MOVES Rn,<ea>")
   (supervisor-only
     (let ((v (wrap sz (if (= (bit-at r1 3) 1) (reg a (wrap 3 r1)) (reg d (wrap 3 r1))))))
-      (with-ea (loc ea (/ sz 8))
+      (with-ea (loc ea (ash sz -3))
         (wr-fc sz (loc-val loc) v (wrap 3 (reg dfc)))))))
 
 ;;; ---- CAS CAS2 (68020 and later, not the CPU32) ---------------------------------
@@ -101,7 +101,7 @@
 
 (defm68k* (casb.d.d.ea casw.d.d.ea casl.d.d.ea)
   (:doc "CAS Dc,Du,<ea>")
-  (with-ea (loc ea (/ sz 8))
+  (with-ea (loc ea (ash sz -3))
     (if (and (model-has :unimp-int) (> sz 8) (/= (logand (loc-val loc) 1) 0))
         (raise :unimplemented-int)
         (let ((v (loc-read sz loc)) (c (wrap sz (reg d d3))))

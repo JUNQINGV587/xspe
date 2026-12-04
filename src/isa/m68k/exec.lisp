@@ -147,7 +147,7 @@
   `(defun ,(m68k-sym m name) (cpu ,@args)
      (declare (type m68k cpu))
      (with-isa (,(m68k-model-isa m))
-       (block m68k-sem ,@body))))
+       (block m68k-sem ,@body 0))))
 
 ;; a 16-bit read that does not fault: 0 when it would (header)
 (defmacro peek-body (a fc &environment env)
@@ -158,7 +158,7 @@
              v
              (progn (setf (m68k-exc cpu) 0 (m68k-refused cpu) 0) 0)))))
 
-(defm68kfn peek16 ((a (unsigned-byte 32)) (fc (unsigned-byte 3)))
+(defm68kfn (peek16 (unsigned-byte 16)) ((a (unsigned-byte 32)) (fc (unsigned-byte 3)))
   (peek-body a fc))
 
 (defmacro define-m68k-cpus ()

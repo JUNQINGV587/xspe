@@ -56,18 +56,18 @@
 
 ;; the address of an indexed mode from BASE (An, or the PC of its
 ;; extension word); PCREL 1 for 7.3 -> a LOC
-(defm68kfn index-ea ((base (unsigned-byte 32)) (pcrel (unsigned-byte 1)))
+(defm68kfn (index-ea (unsigned-byte 34)) ((base (unsigned-byte 32)) (pcrel (unsigned-byte 1)))
   (let ((ext (next-word)))
     (if (or (= (bit-at ext 8) 0) (not (model-has :full-ext)))
         (if (and (= (bit-at ext 8) 1) (model-has :scaled))
-            (raise :illegal)                  ; CPU32: no full extension word
+            (progn (raise :illegal) 0)        ; CPU32: no full extension word
             (make-loc (+ 2 pcrel) (+ base (sext 8 (wrap 8 ext)) (ext-index ext))))
         ;; the full extension word
         (let* ((bs (bit-at ext 7)) (is (bit-at ext 6))
                (bdsize (bit-field ext 4 2)) (iis (bit-field ext 0 3)))
           (if (or (= bdsize 0) (= (bit-at ext 3) 1)
                   (and (= is 0) (= iis 4)) (and (= is 1) (>= iis 4)))
-              (raise :illegal)
+              (progn (raise :illegal) 0)
               (let* ((bd (case bdsize (2 (wrap 32 (sext 16 (next-word)))) (3 (next-long)) (t 0)))
                      (b (if (= bs 1) 0 base))
                      (x (if (= is 1) 0 (ext-index ext)))
@@ -81,7 +81,7 @@
                       (make-loc 2 (+ ptr (if (= post 1) x 0) od))))))))))
 
 ;; the location of the operand of mode MODE and register REG, BYTES long -> a LOC
-(defm68kfn ea ((mode (unsigned-byte 3)) (r (unsigned-byte 3)) (bytes (unsigned-byte 8)))
+(defm68kfn (ea (unsigned-byte 34)) ((mode (unsigned-byte 3)) (r (unsigned-byte 3)) (bytes (unsigned-byte 8)))
   (let ((step (if (and (= bytes 1) (= r 7)) 2 bytes)))
     (case mode
       (0 (make-loc 0 r))
@@ -103,7 +103,7 @@
            (4 (let ((at (m68k-npc cpu)))
                 (setf (m68k-npc cpu) (wrap 32 (+ at (max bytes 2))))
                 (make-loc 3 (if (= bytes 1) (+ at 1) at))))
-           (t (raise :illegal)))))))
+           (t (progn (raise :illegal) 0)))))))
 
 ;; the general operand in FIELD: EA (bits 5-0, mode then register) or
 ;; DEST-EA (MOVE's bits 11-6, register then mode)
