@@ -48,6 +48,8 @@ set(XSPE_CC_ARG "-DCC=${xspe_cc_escaped}")
 add_subdirectory(tools/ctil)
 # Horizon's tables from a ScarletNX tree (XSPE_SCARLETNX_DIR), before the binary that loads them;
 include(cmake/horizon.cmake)
+# the 3DS's IPC interfaces' generator (after horizon.cmake, which may have added swipcgen)
+include(cmake/ctr.cmake)
 # the Vita's NID table from the same tree (XSPE_SCARLETNX_DIR)
 include(cmake/vita.cmake)
 include(cmake/kit.cmake)

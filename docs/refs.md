@@ -341,7 +341,26 @@ they belong to.
   answers), and `src/vita/hle/*.hook`, which the build reads
   (cmake/vita.cmake, tools/vnidgen, written for xspe): the NIDs, names and
   signatures of the system's functions. Copyright the ScarletNX
-  contributors, GPL-3.0-or-later.
+  contributors, GPL-3.0-or-later. Its Nintendo 3DS driver at the same
+  commit `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (src/sys/ctr):
+  `docs/platforms/3ds/README.md` and `ipc.md`; `src/3ds/loader/cia.c`,
+  `ncch.c`, `romfs.c`, `smdh.c` (the containers, read for facts) and
+  `blz.c` (BLZ, whose algorithm src/sys/ctr/loader/blz.lisp ports; its
+  reference is Citra and Azahar's LZSS helpers, Copyright 2014-2026 Citra
+  Emulator Project / Azahar Emulator Project, GPL-3.0-or-later);
+  `src/3ds/runtime/internal.h` and `process.c` (the memory map, the
+  configuration and shared pages); `src/3ds/kernel/kernel.c` and
+  `thread.c` (the SVCs, the objects, the scheduler and waits, read for
+  behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
+  `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
+  irrst, dsp, csnd: what each command answers; ported from Azahar's
+  services, GPL-2.0-or-later); and `tools/swipc/ctr.inc`, whose check and
+  layout of a CTR command tools/swipcgen's `--ctr` mode ports. The CTR
+  `.swipc` files `src/3ds/services/apt.swipc`, `file.swipc`, `fs.swipc`,
+  `hid.swipc`, `irrst.swipc`, `ptm.swipc` and `srv.swipc` are copied
+  unchanged, their SPDX and copyright lines with them, to
+  src/sys/ctr/service/; src/sys/ctr/ipc/gen/ifaces.lisp as committed is
+  what `swipcgen --ctr` writes from those copies (cmake/ctr.cmake).
 - **[SAILARM]** sail-arm, https://github.com/rems-project/sail-arm, commit
   `5416ef6b43e9527c38dc71fb752259c1d01a47e1`, the Armv9.4-A model
   (`arm-v9.4-a/src/instrs64.sail`, `v8_base.sail`): Arm's ASL translated to
@@ -1146,6 +1165,12 @@ effects, rules) and short quotes, never their text as a whole.
 - **[MORTON66]** G. M. Morton. *A computer oriented geodetic data base and a
   new technique in file sequencing*. Technical report, IBM Ltd., Ottawa, 1966.
   Z-order (Morton) layout of swizzled RSX textures and surfaces.
+- **[3DBREW]** 3DBrew, the Nintendo 3DS wiki, https://www.3dbrew.org/, as
+  [SCARLETNX]'s 3DS sources cite it (not read directly for xspe): "CIA", "Title metadata", "Certificates", "NCSD", "NCCH",
+  "NCCH/Extended Header", "ExeFS", "RomFS", "SMDH", "3DSX Format",
+  "Memory layout", "Configuration Memory", "SVC", "IPC", "HID Shared
+  Memory", "Filesystem services". The layouts of src/sys/ctr's loader and
+  of its kernel's pages and IPC words *(unverified against the console)*.
 
 ## Papers (methods)
 

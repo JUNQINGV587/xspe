@@ -2,7 +2,8 @@
    Copyright 2026 the ScarletNX contributors
    From ScarletNX's tools/swipc/swipc.c ([SCARLETNX] in docs/refs.md): its lexer, its parser of the .swipc language
    (SwIPC's, docs/platforms/nx/ipc.md in ScarletNX) and its layout of each command, unchanged but for C99 and without
-   the 3DS profile; a writer of Lisp in place of its C. */
+   the 3DS profile, which is ScarletNX's tools/swipc/ctr.inc's ported below (--ctr); a writer of Lisp in place of
+   its C. */
 /* swipcgen: Horizon's IPC interfaces for xspe. It reads ScarletNX's .swipc files and writes one Lisp file of
    DEFIPC-INTERFACE forms (src/sys/horizon/ipc/iface.lisp), which is committed (src/sys/horizon/ipc/gen/ifaces.lisp).
    The layout of each command is the generator's, as the SDK's service framework lays it out:
@@ -16,7 +17,9 @@
    For each command it writes its number, its names, the counts the request must send, the raw sizes and each
    argument with its kind and its place.
 
-   Usage: swipcgen --root DIR -o OUT.lisp FILE.swipc... [--root DIR FILE.swipc...]
+   Usage: swipcgen [--ctr] --root DIR -o OUT.lisp FILE.swipc... [--root DIR FILE.swipc...]
+   --ctr reads the 3DS's .swipc files and writes DEFCTR-INTERFACE forms (src/sys/ctr/ipc/iface.lisp) in their
+   word-ordered layout (ctr_check_cmd, write_ctr_iface below), committed as src/sys/ctr/ipc/gen/ifaces.lisp.
    Each FILE is relative to the --root before it (ScarletNX's src/, then xspe's src/ for a file that xspe keeps of
    its own); a file that defines shared types comes first. The header names each FILE, not the roots, which are paths
    of this machine. The output is only rewritten when it changes. */
@@ -127,6 +130,7 @@ static Arg args[MAX_ARGS];
 static File files[MAX_FILES];
 static int ntypes, nfields, nifaces, ncmds, nargs, nfiles;
 static int nbuiltin; /* the builtin types come first: an argument of one names no type of its own */
+static int ctr_mode; /* --ctr: the 3DS's word-ordered IPC (ctr_check_cmd, write_ctr_iface), not CMIF */
 
 /* ============================================================ errors */
 static const char* cur_path = "";
@@ -644,6 +648,51 @@ static void check_cmd(Cmd* c) {
                 fail_at(c->line, "%s: a @stub answers zeros, and cannot give an object or a handle", c->name);
         }
 }
+/* ============================================================ the 3DS's IPC (--ctr)
+   From ScarletNX's tools/swipc/ctr.inc ([SCARLETNX], Copyright 2026 the ScarletNX contributors): its check and
+   layout of a CTR command, in C99. CTR's IPC is not CMIF: a command is 64 words in the thread's TLS + 0x80, the
+   header command id << 16 | normal words << 6 | translate words, the normal words in declaration order (no
+   alignment sorting, no padding), a pid as a translate descriptor (0x20) and its word, handles out as one
+   descriptor ((count - 1) << 26 | 0x10 when moved) for each run of handles of one kind, then the handles. The
+   subset: u32, u64, word-sized bytes, one pid in, copy and move handles out; anything else is refused, as are
+   @stub and @unsorted. A reply's first normal word is the result. */
+static void ctr_check_cmd(Cmd* c) {
+    int i, j, pid = 0, previous_move = -1;
+    unsigned long normal[2] = {0, 0}, translated[2] = {0, 0};
+    if (c->id > 65535) fail_at(c->line, "CTR command id exceeds 16 bits");
+    if (c->stub || c->unsorted) fail_at(c->line, "CTR does not support @stub or @unsorted");
+    for (i = c->arg0; i < c->arg0 + c->nargs; ++i) {
+        Arg* a = &args[i];
+        Type* t = &types[resolve(a->type)];
+        for (j = c->arg0; j < i; ++j)
+            if (!strcmp(args[j].name, a->name)) fail_at(c->line, "two CTR arguments named %s", a->name);
+        a->offset = normal[a->out] + (a->out ? 2 : 1);
+        if (t->kind == TK_PID && !a->out) {
+            if (pid++) fail_at(c->line, "one CTR pid descriptor at most");
+            translated[0] += 2;
+        } else if (t->kind == TK_HANDLE && a->out) {
+            a->index = previous_move != t->move;
+            if (a->index) ++translated[1]; /* one descriptor per contiguous handle kind */
+            a->offset = translated[1]++;
+            previous_move = t->move;
+        } else if (t->kind == TK_INT && !t->is_signed && (t->size == 4 || t->size == 8)) {
+            normal[a->out] += t->size / 4;
+        } else if (t->kind == TK_BYTES && t->size <= 240 && !(t->size & 3)) {
+            normal[a->out] += t->size / 4;
+        } else {
+            fail_at(c->line,
+                    "unsupported CTR wire type (initial subset: u32/u64/word-sized bytes, pid in, handles out)");
+        }
+    }
+    if (normal[0] > 63 || normal[1] + 1 > 63 || translated[1] > 63 || 1 + normal[0] + translated[0] > 64 ||
+        2 + normal[1] + translated[1] > 64)
+        fail_at(c->line, "CTR request/reply exceeds 64 command words");
+    c->in_size = normal[0];
+    c->out_size = normal[1];
+    c->ncopy = (int)translated[1];
+    c->pid = pid;
+}
+
 static void parse_interface(const char* fallback) {
     Iface* f;
     int i;
@@ -715,7 +764,10 @@ static void parse_interface(const char* fallback) {
         }
         expect(';');
         c->nargs = nargs - c->arg0;
-        check_cmd(c);
+        if (ctr_mode)
+            ctr_check_cmd(c);
+        else
+            check_cmd(c);
         ncmds++;
     }
     next();
@@ -903,6 +955,55 @@ static void write_iface(const Iface* f) {
     emit("))\n");
 }
 
+/* one CTR interface: (defctr-interface "name" :services ("srv:" ...) :commands ((ID lisp-name "Name" :normal N
+   :translate T :reply-normal RN :reply-translate RT :args ((lisp-name "name" :in|:out KIND :word W ...) ...)) ...)),
+   each argument at its word of the command buffer (the header is word 0): :u32, :u64 (two words, low first),
+   :bytes :size N, :pid (its descriptor at W - 1), :handle :move 0|1, with :desc-word and :desc for the first
+   handle of a run (its descriptor) */
+static void write_ctr_iface(const Iface* f) {
+    int i, j, k;
+    emit("\n(defctr-interface \"%s\"\n  :services (", f->name);
+    for (i = 0; i < f->nsvc; i++) emit("%s\"%s\"", i ? " " : "", f->svc[i]);
+    emit(")\n  :commands\n  (");
+    for (i = f->cmd0; i < f->cmd0 + f->ncmds; i++) {
+        const Cmd* c = &cmds[i];
+        char ln[NAME_LEN];
+        lisp_name(ln, c->name);
+        emit("%s(#x%lX %s \"%s\" :normal %lu :translate %d :reply-normal %lu :reply-translate %d\n    :args (",
+             i == f->cmd0 ? "" : "\n   ", c->id, ln, c->name, c->in_size, c->pid ? 2 : 0, c->out_size + 1, c->ncopy);
+        for (j = c->arg0; j < c->arg0 + c->nargs; j++) {
+            const Arg* a = &args[j];
+            const Type* t = &types[resolve(a->type)];
+            lisp_name(ln, a->name);
+            emit("\n     (%s \"%s\" %s ", ln, a->name, a->out ? ":out" : ":in");
+            if (t->kind == TK_PID) {
+                emit(":pid :word %lu", c->in_size + 2);
+            } else if (t->kind == TK_HANDLE) {
+                emit(":handle :move %d :word %lu", t->move, c->out_size + 2 + a->offset);
+                if (a->index) {
+                    unsigned long count = 1;
+                    for (k = j + 1; k < c->arg0 + c->nargs; ++k) {
+                        const Type* n = &types[resolve(args[k].type)];
+                        if (!args[k].out || n->kind != TK_HANDLE) continue;
+                        if (n->move != t->move) break;
+                        ++count;
+                    }
+                    emit(" :desc-word %lu :desc #x%lX", c->out_size + 1 + a->offset,
+                         ((count - 1) << 26) | (t->move ? 16ul : 0ul));
+                }
+            } else if (t->kind == TK_BYTES) {
+                emit(":bytes :size %lu :word %lu", t->size, a->offset);
+            } else {
+                emit("%s :word %lu", t->size == 8 ? ":u64" : ":u32", a->offset);
+            }
+            if (a->type >= nbuiltin && types[a->type].name[0]) emit(" :type \"%s\"", types[a->type].name);
+            emit(")");
+        }
+        emit("))");
+    }
+    emit("))\n");
+}
+
 static char* read_file(const char* path) {
     FILE* f = fopen(path, "rb");
     char* d;
@@ -949,6 +1050,8 @@ int main(int argc, char** argv) {
             root = argv[++i];
         } else if (!strcmp(argv[i], "-o") && i + 1 < argc) {
             out = argv[++i];
+        } else if (!strcmp(argv[i], "--ctr") && !nfiles) {
+            ctr_mode = 1;
         } else {
             if (!root || !out) break;
             if (!first) first = i;
@@ -972,10 +1075,31 @@ int main(int argc, char** argv) {
         }
     }
     if (!root || !out || !nfiles) {
-        fprintf(stderr, "usage: swipcgen --root DIR -o OUT.lisp FILE.swipc...\n");
+        fprintf(stderr, "usage: swipcgen [--ctr] --root DIR -o OUT.lisp FILE.swipc...\n");
         return 1;
     }
     check_refs();
+    if (ctr_mode) {
+        emit(";;;; ifaces.lisp - the 3DS's IPC interfaces, generated by tools/swipcgen --ctr: do not edit.\n"
+             ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n"
+             ";;;; Copyright 2026 the ScarletNX contributors\n"
+             ";;;;\n"
+             ";;;; From ScarletNX's CTR .swipc files ([SCARLETNX]), as xspe keeps them:\n;;;; ");
+        for (i = first; i < argc; i++) {
+            if (!strcmp(argv[i], "--root") && i + 1 < argc) {
+                i++;
+                continue;
+            }
+            emit(" %s", argv[i]);
+        }
+        emit("\n;;;; Made again with the target ctr_ipc_gen; the test ctr_ipc_regen\n"
+             ";;;; (XSPE_REGEN) checks this file against a fresh run.\n"
+             ";;;; src/sys/ctr/ipc/iface.lisp reads the forms.\n\n"
+             "(in-package :sys.ctr.hle)\n");
+        for (i = 0; i < nifaces; i++) write_ctr_iface(&ifaces[i]);
+        flush(out);
+        return 0;
+    }
     emit(";;;; ifaces.lisp - Horizon's IPC interfaces, generated by tools/swipcgen: do not edit.\n"
          ";;;; SPDX-License-Identifier: GPL-3.0-or-later\n"
          ";;;; Copyright 2026 the ScarletNX contributors\n"

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Regenerate src/sys/horizon/ipc/gen/ifaces.lisp into the build tree and require an identical file.
+# Regenerate an IPC interface table (REF: src/sys/horizon/ipc/gen/ifaces.lisp, src/sys/ctr/ipc/gen/ifaces.lisp)
+# into the build tree and require an identical file.
 # cmake -DSWIPCGEN=... -DARGS=... -DOUT=... -DREF=... -P regen.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -9,5 +10,5 @@ if(NOT rc EQUAL 0)
 endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/ifaces.lisp ${REF} RESULT_VARIABLE d)
 if(NOT d EQUAL 0)
-    message(FATAL_ERROR "src/sys/horizon/ipc/gen/ifaces.lisp is stale: diff ${OUT}/ifaces.lisp ${REF}")
+    message(FATAL_ERROR "${REF} is stale: diff ${OUT}/ifaces.lisp ${REF}")
 endif()
