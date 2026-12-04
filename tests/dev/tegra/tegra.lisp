@@ -1,0 +1,336 @@
+;;;; tegra.lisp - tests of Tegra's blocks (src/dev/tegra), driven by register sequences as [HEKATE]'s drivers write them.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; No CPU: each block is made, wired as the Switch's board wires it where
+;;;; that matters (the PMIC on an I2C bus, the SD card on an SDMMC), and
+;;;; reached through its read and write functions with byte offsets.
+;;;; Expected values from the standards, not from the model: AES from
+;;;; [FIPS197] appendix C.1 and [SP800-38A] F.2.1 (CBC) and F.5.1 (CTR),
+;;;; SHA-256 from [FIPS180]'s examples ("abc", and the two-block message),
+;;;; the FNV-1a hash ([FNV]) computed here from the pixels written, the
+;;;; MAX77620's CID4 (35h, an Erista OTP: [HEKATE] bdk/power/max77620.h
+;;;; *unverified* in the datasheet), the panel's id (10h 00h 09h, the JDI
+;;;; panel [HEKATE] lists as 0910h).
+
+(in-package :dev.tegra)
+
+(defun check (label got want)
+  (if (equal got want)
+      (format t "ok ~A~%" label)
+      (error "FAIL ~A: got ~S, want ~S" label got want)))
+
+(defconstant +all+ #xFFFFFFFF)
+
+(defun octets (hex)
+  (loop for i from 0 below (length hex) by 2 collect (parse-integer hex :start i :end (+ i 2) :radix 16)))
+
+(defun put-phys (pa bytes) (loop for b in bytes for i from 0 do (dev-dma-write8 (+ pa i) b)))
+(defun get-phys (pa n) (loop for i below n collect (dev-dma-read8 (+ pa i))))
+(defun hexs (bytes) (format nil "~{~(~2,'0x~)~}" bytes))
+
+;;; ---- I2C ------------------------------------------------------------------------------------------
+
+(defun i2c-normal-recv (c addr reg)
+  "a byte of register REG of the slave at ADDR, in normal mode (a write of REG, then a read)"
+  (ti2c-write c #x04 (ash addr 1) +all+)
+  (ti2c-write c #x0C reg +all+)
+  (ti2c-write c #x00 #xA00 +all+)
+  (ti2c-write c #x04 (logior (ash addr 1) 1) +all+)
+  (ti2c-write c #x00 #xA40 +all+)
+  (logand (ti2c-read c #x0C) #xFF))
+
+(defun i2c-packet (c addr size flags &rest payload)
+  "a packet: the three header words, then PAYLOAD's words"
+  (ti2c-write c #x00 #xC00 +all+)
+  (ti2c-write c #x50 #x10 +all+)
+  (ti2c-write c #x50 (- size 1) +all+)
+  (ti2c-write c #x50 (logior (ash addr 1) flags) +all+)
+  (dolist (w payload) (ti2c-write c #x50 w +all+)))
+
+(defun test-i2c ()
+  (let* ((c (make-tegra-i2c)) (b (ti2c-bus c)))
+    (i2c-attach b #x3C +max77620+)
+    (check "i2c normal: MAX77620 CID4 (Erista)" (i2c-normal-recv c #x3C #x5C) #x35)
+    (check "i2c normal: GO clears itself, STATUS 0" (list (logbitp 9 (ti2c-read c 0)) (ti2c-read c #x1C)) '(nil 0))
+    (check "i2c normal: LDO0 CFG2 POK" (logand (i2c-normal-recv c #x3C #x24) 8) 8)
+    (i2c-normal-recv c #x50 0)
+    (check "i2c normal: no slave at 50h: no acknowledge, INT_STATUS 8"
+           (list (logand (ti2c-read c #x1C) #xF) (logand (ti2c-read c #x68) 8)) '(1 8))
+    (ti2c-write c #x68 +all+ +all+)
+    (check "i2c: INT_STATUS is write one to clear" (ti2c-read c #x68) 0)
+    ;; packet mode: register 45h written with A5h, then read back (a write with REP_START, a read)
+    (i2c-packet c #x3C 2 0 #xA545)
+    (check "i2c packet write: PACKET_TRANSFER_STATUS, INT_STATUS"
+           (list (ti2c-read c #x58) (logand (ti2c-read c #x68) #xC0)) (list (logior (ash 1 24) (ash 1 4)) #xC0))
+    (i2c-packet c #x3C 1 (ash 1 16) #x45)
+    (i2c-packet c #x3C 1 (ash 1 19))
+    (check "i2c packet read: one RX word" (logand (ti2c-read c #x60) #xF) 1)
+    (check "i2c packet read: the byte written" (logand (ti2c-read c #x54) #xFF) #xA5)
+    (check "i2c packet read: the FIFO empty" (logand (ti2c-read c #x60) #xF) 0)
+    ;; bus clear: enabled, then a configuration load
+    (ti2c-write c #x84 1 +all+)
+    (ti2c-write c #x8C 1 +all+)
+    (check "i2c bus clear: done, status 1, CONFIG_LOAD reads 0"
+           (list (logand (ti2c-read c #x68) #x800) (ti2c-read c #x88) (ti2c-read c #x8C)) '(#x800 1 0))))
+
+;;; ---- GPIO -----------------------------------------------------------------------------------------
+
+(defun test-gpio ()
+  (let ((g (make-tegra-gpio)) (pz #x604))   ; port Z (25): bank 6, port 1 of it
+    (tgpio-drive g 25 2 1)
+    (tgpio-write g (+ pz #x00) 2 +all+)      ; PZ1 a GPIO, an input
+    (check "gpio: PZ1 reads the board's pull-up" (logand (tgpio-read g (+ pz #x30)) 2) 2)
+    ;; falling edge on PZ1: INT_LVL edge (bit 9), active level low (bit 1 clear)
+    (tgpio-write g (+ pz #x60) (ash 2 8) +all+)
+    (tgpio-write g (+ pz #x50) 2 +all+)
+    (tgpio-drive g 25 2 0)
+    (check "gpio: a card in: PZ1 low, its edge latched, bank 6's line"
+           (list (logand (tgpio-read g (+ pz #x30)) 2) (tgpio-read g (+ pz #x40)) (dev-irq g)) (list 0 2 (ash 1 6)))
+    (tgpio-write g (+ pz #x70) 2 +all+)
+    (check "gpio: INT_CLR clears it, the line drops" (list (tgpio-read g (+ pz #x40)) (dev-irq g)) '(0 0))
+    (tgpio-drive g 25 2 1)
+    (check "gpio: a rising edge does not latch a falling-edge interrupt" (tgpio-read g (+ pz #x40)) 0)
+    ;; masked writes on port A: bits 15:8 select the pins
+    (tgpio-write g #x80 #x0303 +all+)
+    (tgpio-write g #x90 #x0101 +all+)
+    (tgpio-write g #xA0 #x0101 +all+)
+    (tgpio-write g #xA0 #x0200 +all+)
+    (check "gpio: masked CNF, OE, OUT" (list (tgpio-read g #x00) (tgpio-read g #x10) (tgpio-read g #x20)) '(3 1 1))
+    (check "gpio: a driven pin reads what it drives" (logand (tgpio-read g #x30) 1) 1)))
+
+;;; ---- MC and EMC -----------------------------------------------------------------------------------
+
+(defun test-mc ()
+  (let ((m (make-tegra-mc)) (e (make-tegra-emc)))
+    (tmc-write m #x50 4096 +all+)
+    (check "mc: EMEM_CFG, the DRAM's MiB" (tmc-dram-mib m) 4096)
+    (temc-write e #xEC (ash 8 16) +all+)
+    (check "emc: MRR of MR8: EMC_STATUS's MRR_DIVLD" (logbitp 20 (temc-read e #x2B4)) t)
+    (check "emc: MR8's value" (logand (temc-read e #xEC) #xFF) #x10)
+    (check "emc: reading MRR takes the data" (logbitp 20 (temc-read e #x2B4)) nil)
+    (temc-write e #xEC (ash 5 16) +all+)
+    (check "emc: MR5, the vendor" (logand (temc-read e #xEC) #xFF) 1)
+    (temc-write e #x28 1 +all+)
+    (check "emc: TIMING_CONTROL's update done at once" (temc-read e #x28) 0)))
+
+;;; ---- SDMMC and the SD card ------------------------------------------------------------------------
+
+(defun sd-cmd (s idx arg rtype &optional (data 0) (mode 0))
+  "a command as the driver sends it: the argument, then the transfer mode and the command in one word"
+  (tsdmmc-write s #x08 arg +all+)
+  (tsdmmc-write s #x0C (logior mode (ash idx 24) (ash data 21) rtype) +all+)
+  (let ((st (tsdmmc-read s #x30)))
+    (tsdmmc-write s #x30 st +all+)
+    st))
+
+(defun test-sdmmc ()
+  (let* ((s (make-tegra-sdmmc)) (img (loop for i below (* 4 512) collect (mod (+ i (floor i 512)) 251)))
+         (name (stage-alloc 64)))
+    (ref-host-file-put "/test/sd.img" img)
+    (loop for ch across "/test/sd.img" for k from 0 do (mem-write 8 (+ name k) (char-code ch)))
+    (tsdmmc-reset s)
+    (sdhci-attach s)
+    (check "sdmmc: capabilities, version" (list (tsdmmc-read s #x40) (ldb (byte 8 16) (tsdmmc-read s #xFC))) '(#x376CD08C 3))
+    (check "sdmmc: no card: PRNSTS without CARD_INSERTED" (logbitp 16 (tsdmmc-read s #x24)) nil)
+    (check "sdmmc: the card's image opened" (sd-insert (sdhci-card s) name 12) 1)
+    (tsdmmc-write s #x2C 1 +all+)
+    (check "sdmmc: the internal clock stable once enabled" (logand (tsdmmc-read s #x2C) 3) 3)
+    (tsdmmc-write s #x2C 5 +all+)
+    (tsdmmc-write s #x28 #x0F00 +all+)
+    (tsdmmc-write s #x34 +all+ +all+)
+    (check "sdmmc: PRNSTS: inserted, stable, detect, DAT lines high"
+           (logand (tsdmmc-read s #x24) #x1F70000) #x1F70000)
+    ;; the init: CMD0, CMD8, ACMD41 (HCS), CMD2, CMD3, CMD7
+    (sd-cmd s 0 0 0)
+    (check "sd CMD8: the echo" (progn (sd-cmd s 8 #x1AA 2) (logand (tsdmmc-read s #x10) #xFFF)) #x1AA)
+    (sd-cmd s 55 0 2)
+    (sd-cmd s 41 #x40FF8000 2)
+    (check "sd ACMD41: powered up, CCS (SDHC)" (ldb (byte 2 30) (tsdmmc-read s #x10)) 3)
+    (sd-cmd s 2 0 1)
+    (check "sd CMD2: the CID's OID (\"XS\") in RESP bits 111:96" (ldb (byte 16 0) (tsdmmc-read s #x1C)) #x5853)
+    (sd-cmd s 3 0 2)
+    (let ((rca (ldb (byte 16 16) (tsdmmc-read s #x10))))
+      (check "sd CMD3: an RCA" (/= rca 0) t)
+      (sd-cmd s 7 (ash rca 16) 2)
+      (check "sd CMD13: transfer state" (progn (sd-cmd s 13 (ash rca 16) 2) (ldb (byte 4 9) (tsdmmc-read s #x10))) 4))
+    ;; CMD17 by SDMA to 8000_1000h
+    (tsdmmc-write s #x04 512 +all+)
+    (tsdmmc-write s #x00 #x80001000 +all+)
+    (let ((st (sd-cmd s 17 1 2 1 #x11)))
+      (check "sd CMD17 by SDMA: command and transfer complete" (logand st 3) 3)
+      (check "sd CMD17: block 1's bytes" (get-phys #x80001000 8) (subseq img 512 520)))
+    ;; CMD18 of 2 blocks with auto CMD12
+    (tsdmmc-write s #x04 (logior 512 (ash 2 16)) +all+)
+    (tsdmmc-write s #x00 #x80002000 +all+)
+    (let ((st (sd-cmd s 18 2 2 1 #x37)))
+      (check "sd CMD18 of 2 blocks: transfer complete, block count 0" (list (logand st 2) (ldb (byte 16 16) (tsdmmc-read s #x04))) '(2 0))
+      (check "sd CMD18: blocks 2 and 3" (list (get-phys #x80002000 4) (get-phys #x80002200 4))
+             (list (subseq img 1024 1028) (subseq img 1536 1540))))
+    ;; CMD17 by ADMA2: one descriptor, valid, end, transfer
+    (tsdmmc-write s #x28 #x0F10 +all+)
+    (dev-dma-write32 #x80003000 (logior (ash 512 16) #x23))
+    (dev-dma-write32 #x80003004 #x80004000)
+    (tsdmmc-write s #x58 #x80003000 +all+)
+    (tsdmmc-write s #x04 512 +all+)
+    (let ((st (sd-cmd s 17 0 2 1 #x11)))
+      (check "sd CMD17 by ADMA2: transfer complete" (logand st 2) 2)
+      (check "sd CMD17 by ADMA2: block 0" (get-phys #x80004000 8) (subseq img 0 8)))
+    (check "sd CMD24: refused (write protected), data timeout"
+           (logbitp 20 (sd-cmd s 24 0 2 1 #x01)) t)))
+
+;;; ---- DC -------------------------------------------------------------------------------------------
+
+(defun fnv1a (bytes)
+  (let ((h #x811C9DC5))
+    (dolist (b bytes h) (setq h (logand #xFFFFFFFF (* (logxor h b) #x01000193))))))
+
+(defun test-dc ()
+  (let ((d (make-tegra-dc)) (pix nil))
+    ;; four by two B8G8R8A8 pixels (the word AARRGGBB) at 8000_5000h, a stride of 32 bytes
+    (dotimes (y 2)
+      (dotimes (x 4)
+        (let ((r (* 16 x)) (g (* 64 y)) (b (+ x y)))
+          (dev-dma-write32 (+ #x80005000 (* 32 y) (* 4 x)) (logior (ash #xFF 24) (ash r 16) (ash g 8) b))
+          (setq pix (append pix (list r g b #xFF))))))
+    (tdc-write d (* 4 #x42) #x10 +all+)            ; window A
+    (tdc-write d (* 4 #x703) #x0C +all+)
+    (tdc-write d (* 4 #x705) (logior (ash 2 16) 4) +all+)
+    (tdc-write d (* 4 #x70A) 32 +all+)
+    (tdc-write d (* 4 #x800) #x80005000 +all+)
+    (tdc-write d (* 4 #x700) (ash 1 30) +all+)
+    (check "dc: no picture before the activation request" (fb-shown-p d) nil)
+    (tdc-write d (* 4 #x41) 2 +all+)
+    (check "dc: the request taken at once" (tdc-read d (* 4 #x41)) 0)
+    (tdc-write d (* 4 #x32) (ash 1 5) +all+)
+    (check "dc: window A shown, 4 by 2" (list (fb-shown-p d) (fb-width d) (fb-height d)) '(t 4 2))
+    (check "dc: the picture's hash" (fb-hash d) (fnv1a pix))
+    (tdc-write d (* 4 #x39) 2 +all+)
+    (tdc-frame d)
+    (check "dc: a frame: FRAME_END latched, the line up, counted" (list (logand (tdc-read d (* 4 #x37)) 2) (dev-irq d) (fb-frames d)) '(2 1 1))
+    (tdc-write d (* 4 #x37) 6 +all+)
+    (check "dc: INT_STATUS cleared, the line down" (list (tdc-read d (* 4 #x37)) (dev-irq d)) '(0 0))))
+
+;;; ---- DSI ------------------------------------------------------------------------------------------
+
+(defun test-dsi ()
+  (let ((s (make-tegra-dsi)))
+    (tdsi-write s (* 4 #x0A) (logior (ash 3 8) #x37) +all+)    ; SET_MAXIMUM_RETURN_PACKET_SIZE 3
+    (tdsi-write s (* 4 #x13) 2 +all+)
+    (tdsi-write s (* 4 #x0A) (logior (ash 4 8) #x06) +all+)    ; DCS read 04h (the panel's id)
+    (tdsi-write s (* 4 #x13) 2 +all+)
+    (tdsi-write s (* 4 #x13) 0 +all+)
+    (tdsi-write s (* 4 #x0F) 8 +all+)                          ; IMM_BTA
+    (check "dsi: IMM_BTA clears itself" (logand (tdsi-read s (* 4 #x0F)) 8) 0)
+    (check "dsi: three RX words" (tdsi-read s (* 4 #x15)) 3)
+    (check "dsi: the reply: the acknowledge, a long read reply of 3, the id"
+           (list (tdsi-read s (* 4 #x09)) (tdsi-read s (* 4 #x09)) (tdsi-read s (* 4 #x09)))
+           (list #x87 (logior #x1C (ash 3 8)) #x090010))))
+
+;;; ---- SE -------------------------------------------------------------------------------------------
+
+(defun se-key (s slot quad bytes)
+  "BYTES (16) into words QUAD*4.. of SLOT, through KEYTABLE_ADDR and KEYTABLE_DATA"
+  (dotimes (w 4)
+    (tse-write s #x31C (logior (ash slot 4) (* 4 quad) w) +all+)
+    (tse-write s #x320 (loop for k below 4 sum (ash (nth (+ (* 4 w) k) bytes) (* 8 k))) +all+)))
+
+(defun se-ll (pa addr size)
+  (dev-dma-write32 pa 0) (dev-dma-write32 (+ pa 4) addr) (dev-dma-write32 (+ pa 8) size))
+
+(defun se-run (s cfg crypto bytes &optional (dst #x80031000))
+  "an operation over BYTES at 8003_0000h to DST -> INT_STATUS"
+  (put-phys #x80030000 bytes)
+  (se-ll #x80032000 #x80030000 (length bytes))
+  (se-ll #x80032010 dst (length bytes))
+  (tse-write s #x14 cfg +all+)
+  (tse-write s #x304 crypto +all+)
+  (tse-write s #x318 (- (floor (length bytes) 16) 1) +all+)
+  (tse-write s #x18 #x80032000 +all+)
+  (tse-write s #x24 #x80032010 +all+)
+  (tse-write s #x10 +all+ +all+)
+  (tse-write s #x08 1 +all+)
+  (tse-read s #x10))
+
+(defun se-sha (s msg)
+  (let ((n (length msg)))
+    (put-phys #x80030000 msg)
+    (se-ll #x80032000 #x80030000 n)
+    (tse-write s #x14 (logior (ash 5 24) (ash 3 12) (ash 1 2)) +all+)
+    (tse-write s #x204 (* 8 n) +all+)
+    (tse-write s #x214 (* 8 n) +all+)
+    (tse-write s #x200 1 +all+)
+    (tse-write s #x18 #x80032000 +all+)
+    (tse-write s #x08 1 +all+)
+    (format nil "~{~(~8,'0x~)~}" (loop for i below 8 collect (tse-read s (+ #x30 (* 4 i)))))))
+
+(defun test-se ()
+  (let ((s (make-tegra-se)) (enc (logior (ash 1 12))) (dec (logior (ash 1 8))))
+    (tse-attach s)
+    ;; FIPS-197 C.1: AES-128 ECB in slot 3
+    (se-key s 3 0 (octets "000102030405060708090a0b0c0d0e0f"))
+    (check "se ECB encrypt: OP_DONE, IN_DONE, OUT_DONE, no error"
+           (se-run s enc (logior (ash 3 24) (ash 1 8)) (octets "00112233445566778899aabbccddeeff")) #x1A)
+    (check "se ECB encrypt: FIPS-197 C.1" (hexs (get-phys #x80031000 16)) "69c4e0d86a7b0430d8cdb78070b4c55a")
+    (se-run s dec (ash 3 24) (octets "69c4e0d86a7b0430d8cdb78070b4c55a"))
+    (check "se ECB decrypt: back" (hexs (get-phys #x80031000 16)) "00112233445566778899aabbccddeeff")
+    ;; SP 800-38A F.2.1: CBC-AES128, two blocks, the IV in slot 5's original IV
+    (se-key s 5 0 (octets "2b7e151628aed2a6abf7158809cf4f3c"))
+    (se-key s 5 2 (octets "000102030405060708090a0b0c0d0e0f"))
+    (se-run s enc (logior (ash 5 24) (ash 1 8) (ash 2 5) (ash 2 1))
+            (octets "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"))
+    (check "se CBC encrypt: F.2.1" (hexs (get-phys #x80031000 32))
+           "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2")
+    (tse-write s #x31C (logior (ash 5 4) 12) +all+)
+    (check "se CBC: the updated IV, the last block's output" (tse-read s #x320) #x9BCB8650)
+    (se-run s dec (logior (ash 5 24) (ash 3 5) (ash 3 1))
+            (octets "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2"))
+    (check "se CBC decrypt: F.2.2" (hexs (get-phys #x80031000 32))
+           "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51")
+    ;; SP 800-38A F.5.1: CTR-AES128, the counter in LINEAR_CTR
+    (let ((ctr (octets "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")))
+      (dotimes (w 4) (tse-write s (+ #x308 (* 4 w)) (loop for k below 4 sum (ash (nth (+ (* 4 w) k) ctr) (* 8 k))) +all+)))
+    (se-run s enc (logior (ash 5 24) (ash 1 8) (ash 3 1) (ash 3 3) (ash 1 11))
+            (octets "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"))
+    (check "se CTR: F.5.1" (hexs (get-phys #x80031000 32))
+           "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff")
+    (check "se CTR: the counter stepped twice" (tse-read s #x314) #x01FFFDFC)
+    ;; the key slot's read protection
+    (tse-write s (+ #x284 (* 4 3)) 1 +all+)
+    (tse-write s #x31C (logior (ash 3 4) 0) +all+)
+    (check "se KEYTABLE_ACCESS: a protected key reads 0" (tse-read s #x320) 0)
+    ;; SHA-256
+    (check "se SHA-256 \"abc\"" (se-sha s (map 'list #'char-code "abc"))
+           "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    (check "se SHA-256 of FIPS 180's two-block message"
+           (se-sha s (map 'list #'char-code "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))
+           "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+    ;; the random source: two blocks, not the same
+    (se-run s (ash 2 12) (ash 1 3) (make-list 16 :initial-element 0))
+    (let ((a (get-phys #x80031000 16)))
+      (se-run s (ash 2 12) (ash 1 3) (make-list 16 :initial-element 0))
+      (check "se RNG: two blocks differ" (equal a (get-phys #x80031000 16)) nil))
+    (check "se RSA: refused, ERR_STAT"
+           (logand (se-run s (ash 4 12) 0 (make-list 16 :initial-element 0)) #x10000) #x10000)))
+
+;;; ---- TSEC -----------------------------------------------------------------------------------------
+
+(defun test-tsec ()
+  (let ((ts (make-tegra-tsec)))
+    (put-phys #x80040010 '(#xDE #xAD #xBE #xEF))
+    (ttsec-write ts #x1110 (ash #x80040000 -8) +all+)
+    (ttsec-write ts #x1114 #x100 +all+)
+    (ttsec-write ts #x111C 0 +all+)
+    (ttsec-write ts #x1118 (logior (ash 1 4) (ash 6 8)) +all+)
+    (check "tsec DMA: 256 bytes into IMEM at 100h" (loop for i from #x110 below #x114 collect (aref (ttsec-imem ts) i))
+           '(#xDE #xAD #xBE #xEF))
+    (check "tsec DMA: idle" (logand (ttsec-read ts #x1118) 2) 2)
+    (ttsec-write ts #x1100 2 +all+)
+    (check "tsec STARTCPU: refused, halted, the mailboxes unchanged"
+           (list (ttsec-read ts #x1100) (ttsec-read ts #x1040) (ttsec-read ts #x1044)) '(#x10 0 0))))
+
+(defun tegra-main ()
+  (host-wmem-reserve 39)
+  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-dc) (test-dsi) (test-se) (test-tsec)
+  nil)
+
+(tegra-main)

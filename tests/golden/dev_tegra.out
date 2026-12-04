@@ -1,0 +1,69 @@
+ok i2c normal: MAX77620 CID4 (Erista)
+ok i2c normal: GO clears itself, STATUS 0
+ok i2c normal: LDO0 CFG2 POK
+ok i2c normal: no slave at 50h: no acknowledge, INT_STATUS 8
+ok i2c: INT_STATUS is write one to clear
+ok i2c packet write: PACKET_TRANSFER_STATUS, INT_STATUS
+ok i2c packet read: one RX word
+ok i2c packet read: the byte written
+ok i2c packet read: the FIFO empty
+ok i2c bus clear: done, status 1, CONFIG_LOAD reads 0
+ok gpio: PZ1 reads the board's pull-up
+ok gpio: a card in: PZ1 low, its edge latched, bank 6's line
+ok gpio: INT_CLR clears it, the line drops
+ok gpio: a rising edge does not latch a falling-edge interrupt
+ok gpio: masked CNF, OE, OUT
+ok gpio: a driven pin reads what it drives
+ok mc: EMEM_CFG, the DRAM's MiB
+ok emc: MRR of MR8: EMC_STATUS's MRR_DIVLD
+ok emc: MR8's value
+ok emc: reading MRR takes the data
+ok emc: MR5, the vendor
+ok emc: TIMING_CONTROL's update done at once
+ok sdmmc: capabilities, version
+ok sdmmc: no card: PRNSTS without CARD_INSERTED
+ok sdmmc: the card's image opened
+ok sdmmc: the internal clock stable once enabled
+ok sdmmc: PRNSTS: inserted, stable, detect, DAT lines high
+ok sd CMD8: the echo
+ok sd ACMD41: powered up, CCS (SDHC)
+ok sd CMD2: the CID's OID ("XS") in RESP bits 111:96
+ok sd CMD3: an RCA
+ok sd CMD13: transfer state
+ok sd CMD17 by SDMA: command and transfer complete
+ok sd CMD17: block 1's bytes
+ok sd CMD18 of 2 blocks: transfer complete, block count 0
+ok sd CMD18: blocks 2 and 3
+ok sd CMD17 by ADMA2: transfer complete
+ok sd CMD17 by ADMA2: block 0
+sdcard: writes refused: the host interface has no file write yet
+sdhci: transfers from memory to the card are refused: the card takes no writes yet
+ok sd CMD24: refused (write protected), data timeout
+ok dc: no picture before the activation request
+ok dc: the request taken at once
+ok dc: window A shown, 4 by 2
+ok dc: the picture's hash
+ok dc: a frame: FRAME_END latched, the line up, counted
+ok dc: INT_STATUS cleared, the line down
+ok dsi: IMM_BTA clears itself
+ok dsi: three RX words
+ok dsi: the reply: the acknowledge, a long read reply of 3, the id
+ok se ECB encrypt: OP_DONE, IN_DONE, OUT_DONE, no error
+ok se ECB encrypt: FIPS-197 C.1
+ok se ECB decrypt: back
+ok se CBC encrypt: F.2.1
+ok se CBC: the updated IV, the last block's output
+ok se CBC decrypt: F.2.2
+ok se CTR: F.5.1
+ok se CTR: the counter stepped twice
+ok se KEYTABLE_ACCESS: a protected key reads 0
+ok se SHA-256 "abc"
+ok se SHA-256 of FIPS 180's two-block message
+ok se RNG: two blocks differ
+tegra se: RSA is not described
+ok se RSA: refused, ERR_STAT
+ok tsec DMA: 256 bytes into IMEM at 100h
+ok tsec DMA: idle
+tegra tsec: the Falcon is not described (no ISA, signed firmware): it halts at once
+ok tsec STARTCPU: refused, halted, the mailboxes unchanged
+[exit 0]

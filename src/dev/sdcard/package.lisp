@@ -1,0 +1,10 @@
+;;;; package.lisp - the DEV.SDCARD package: an SD memory card on its CMD and DAT lines.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :dev.sdcard
+  (:use :cl :core :lib :dev)
+  (:export
+    #:sdcard #:make-sdcard #:sd-insert #:sd-present-p #:sd-power-up #:sd-command #:sd-resp #:sd-state
+    #:sd-rca #:sd-ocr #:sd-v18 #:sd-width #:sd-access #:sd-blocks #:sd-data-size #:sd-data-read #:sd-src
+    #:sd-left #:+sd-rsp-none+ #:+sd-rsp-48+ #:+sd-rsp-136+ #:+sd-src-none+ #:+sd-src-buf+ #:+sd-src-blocks+
+    #:+sd-idle+ #:+sd-ready+ #:+sd-ident+ #:+sd-stby+ #:+sd-tran+ #:+sd-data+))

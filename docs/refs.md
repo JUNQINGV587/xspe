@@ -1110,7 +1110,17 @@ effects, rules) and short quotes, never their text as a whole.
 - **[FIPS197]** NIST. *Advanced Encryption Standard (AES)*. FIPS PUB 197.
   SELF and disc sector decryption (src/lib/aes.lisp).
 - **[FIPS180]** NIST. *Secure Hash Standard (SHS)*. FIPS PUB 180-4, 2015.
-  SHA-1 for NIDs (src/lib/sha1.lisp).
+  SHA-1 for NIDs (src/lib/sha1.lisp); SHA-256 at run time, section 6.2 with
+  the constants of 4.2.2 and 5.3.3 worked out from their definitions
+  (src/lib/sha256.lisp), for Tegra's SE (src/dev/tegra/se.lisp); the
+  examples "abc" and the two-block message are tests/dev/tegra's expected
+  digests (also what OpenSSL 3 and FreeBSD's sha256(1) give).
+- **[SP800-38A]** M. Dworkin. *Recommendation for Block Cipher Modes of
+  Operation: Methods and Techniques*. NIST Special Publication 800-38A,
+  December 2001. The CBC-AES128 (F.2.1, F.2.2) and CTR-AES128 (F.5.1)
+  vectors of tests/dev/tegra, for Tegra's SE datapath
+  (src/dev/tegra/se.lisp); checked against OpenSSL 3's aes-128-cbc and
+  aes-128-ctr.
 - **[MORTON66]** G. M. Morton. *A computer oriented geodetic data base and a
   new technique in file sequencing*. Technical report, IBM Ltd., Ottawa, 1966.
   Z-order (Morton) layout of swizzled RSX textures and surfaces.
@@ -1261,6 +1271,20 @@ code is never translated or copied. Cite the file and the commit.
   texture.h, render.c, swizzle.glsl), which cites Vita3K at commit f68b6ee
   (*unverified* here: Vita3K itself was not read); its src/vita/hle/gxm.c
   for SceGxm's answers (src/sys/vita/hle/gxm.lisp, written again in Lisp).
+
+- **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
+  bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
+  commit `8e1392df4569ac501a115867056b13c361429e9e` (2026-11-11). Read for
+  facts only: the T210's memory map (bdk/soc/t210.h), and the registers and
+  the order in which its drivers write and wait on them: I2C (bdk/soc/i2c.c),
+  GPIO (bdk/soc/gpio.c), MC and EMC (bdk/mem/mc.c, sdram.c), SDMMC and the SD
+  card (bdk/storage/sdmmc_driver.c, sdmmc_t210.h, sd.c, sd_def.h), the
+  display controller and DSI with the panel ids (bdk/display/di.c, di.h),
+  the SE (bdk/sec/se.c, se_t210.h), the TSEC (bdk/sec/tsec.c, tsec_t210.h),
+  the board's I2C parts and their addresses (bdk/power, bdk/thermal), the
+  payload's load address (bdk/memory_map.h). Used by src/dev/i2c,
+  src/dev/gpio, src/dev/tegra and src/sys/nx/soc; nothing of its code is
+  in xspe.
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with

@@ -1,0 +1,23 @@
+;;;; package.lisp - the DEV.TEGRA package: the blocks of NVIDIA's Tegra SoCs, each derived from its family's baseline.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :dev.tegra
+  (:use :cl :core :lib :dev :dev.i2c :dev.gpio :dev.fb :dev.sdcard :dev.sdhci)
+  (:export
+    ;; I2C (i2c.lisp)
+    #:tegra-i2c #:make-tegra-i2c #:ti2c-bus #:ti2c-read #:ti2c-write
+    ;; GPIO (gpio.lisp)
+    #:tegra-gpio #:make-tegra-gpio #:tgpio-read #:tgpio-write #:tgpio-drive
+    ;; SDMMC (sdmmc.lisp)
+    #:tegra-sdmmc #:make-tegra-sdmmc #:tsdmmc-reset #:tsdmmc-read #:tsdmmc-write
+    ;; MC and EMC (mc.lisp)
+    #:tegra-mc #:make-tegra-mc #:tmc-read #:tmc-write #:tmc-dram-mib
+    #:tegra-emc #:make-tegra-emc #:temc-read #:temc-write
+    ;; DC (dc.lisp)
+    #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame
+    ;; DSI (dsi.lisp)
+    #:tegra-dsi #:make-tegra-dsi #:tdsi-read #:tdsi-write
+    ;; SE (se.lisp)
+    #:tegra-se #:make-tegra-se #:tse-attach #:tse-read #:tse-write #:tse-keys
+    ;; TSEC (tsec.lisp)
+    #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem))
