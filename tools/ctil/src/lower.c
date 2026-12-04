@@ -3861,6 +3861,12 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		if (!x.t->sgn)
 			return x;
 		x = materialise(c, x);
+		if (is_wide(x)) {
+			int w = wcls(x);
+			return CV(fmt("(%s(%s) ? %s(%s, %s) : %s)", WN(w, PFX "neg128p"), x.e, WN(w, PFX "sub128"), wzero(w),
+				      x.e, x.e),
+				  lt_int(0, x.t->bits));
+		}
 		return CV(fmt("((int64_t)(%s) < 0 ? (uint64_t)0 - (uint64_t)(%s) : (uint64_t)(%s))", x.e, x.e, x.e),
 			  lt_int(0, x.t->bits));
 	}
