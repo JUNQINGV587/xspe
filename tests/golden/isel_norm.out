@@ -74,4 +74,5 @@ wide[a] = wide[b] when a = b: proved
 wide[a] = vi[a] (false): refuted
 a 16-bit vi register is below 2^16: proved
 no ISA in scope: unsupported
+verify pc read: (WRAP 16 (+ PC (FUNCALL %STATE 'CORE::GPR CORE::RA)))
 [exit 0]

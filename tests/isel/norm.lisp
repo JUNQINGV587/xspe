@@ -94,3 +94,12 @@
           (prove-same '(b2i (< (:rf core::vi a) 65536)) 1 :fields '((a . 2)))))
   (format t "no ISA in scope: ~(~A~)~%"
           (car (let ((*prove-isa* nil)) (prove-same '(:rf core::acc) '(:rf core::acc))))))
+
+;; The sampling verifier (verify.lisp) reads the guest's state through the
+;; declarations: a read of the pc (DEFCONTROL's :pc place) in an address is
+;; the sample's pc, the variable PC, as for AArch32's literal loads; before
+;; the fix it stayed (nrm-pc cpu), and the sample stopped on "unbound
+;; variable: CPU"
+(let ((*print-pretty* nil))
+  (format t "verify pc read: ~S~%"
+          (state-reads '(wrap 16 (+ (core::nrm-pc core::cpu) (:reg core::ra))) 'core::nrm)))
