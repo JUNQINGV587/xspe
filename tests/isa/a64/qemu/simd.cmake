@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A64's SIMD and FP against qemu-aarch64 (docs/isa.md, "Tests"): simd.s run in qemu-aarch64 -cpu cortex-a57
-# (swrap.s around it) and in xspe's interpreter (simd.lisp, ctil --eval) must write the same records: 32 bytes
-# each, a V register, FPSR and NZCV, after every checked instruction.
-# -DQEMU= -DMC= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;lib;a64 files" -DSRC= -DOUT=. tests.cmake registers it
-# only with qemu-aarch64.
+# A64's SIMD and FP against qemu-aarch64 (docs/isa.md, "Tests"): NAME.s (simd.s: the scalar FP; vec.s: the
+# Advanced SIMD, crypto, CRC32 and the other integer instructions) run in qemu-aarch64 -cpu cortex-a57
+# (swrap.s around its routine `simd`) and in xspe's interpreter (simd.lisp, ctil --eval) must write the same
+# records: 32 bytes each, a V register, FPSR and NZCV, after every checked instruction.
+# -DNAME= -DQEMU= -DMC= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;lib;a64 files" -DSRC= -DOUT=. tests.cmake
+# registers it only with qemu-aarch64.
+if(NOT NAME)
+    set(NAME simd)
+endif()
 if(NOT QEMU)
     message(FATAL_ERROR "no qemu-aarch64 (XSPE_QEMU_AARCH64)")
 endif()
@@ -14,15 +18,15 @@ function(run)
     endif()
 endfunction()
 file(MAKE_DIRECTORY ${OUT})
-run(${MC} --triple=aarch64 -mattr=+neon,+crypto,+crc -filetype=obj -o ${OUT}/simd.o ${SRC}/simd.s)
+run(${MC} --triple=aarch64 -mattr=+neon,+crypto,+crc -filetype=obj -o ${OUT}/${NAME}.o ${SRC}/${NAME}.s)
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "FreeBSD")
     set(sys --defsym=SYS_WRITE=4 --defsym=SYS_EXIT=1)
 else()
     set(sys --defsym=SYS_WRITE=64 --defsym=SYS_EXIT=93)
 endif()
 run(${MC} --triple=aarch64 -filetype=obj ${sys} -o ${OUT}/swrap.o ${SRC}/swrap.s)
-run(${LD} -static -o ${OUT}/sprog ${OUT}/swrap.o ${OUT}/simd.o)
-run(${OBJCOPY} -O binary --only-section=.text ${OUT}/simd.o ${OUT}/simd.bin)
+run(${LD} -static -o ${OUT}/sprog ${OUT}/swrap.o ${OUT}/${NAME}.o)
+run(${OBJCOPY} -O binary --only-section=.text ${OUT}/${NAME}.o ${OUT}/${NAME}.bin)
 execute_process(COMMAND ${QEMU} -cpu cortex-a57 ${OUT}/sprog OUTPUT_FILE ${OUT}/qemu.bin RESULT_VARIABLE rc)
 file(READ ${OUT}/qemu.bin hex HEX)
 string(LENGTH "${hex}" n)
@@ -39,7 +43,7 @@ foreach(rec IN LISTS recs)
     math(EXPR k "${k} + 1")
 endforeach()
 string(REPLACE "\\;" ";" LISP "${LISP}")
-file(WRITE ${OUT}/spaths.lisp "(in-package :isa.a64)\n(defparameter *simd-body* \"${OUT}/simd.bin\")\n")
+file(WRITE ${OUT}/spaths.lisp "(in-package :isa.a64)\n(defparameter *simd-body* \"${OUT}/${NAME}.bin\")\n")
 execute_process(COMMAND ${CTIL} --eval ${LISP} ${OUT}/spaths.lisp ${SRC}/simd.lisp
     OUTPUT_VARIABLE got ERROR_VARIABLE err RESULT_VARIABLE rc)
 file(WRITE ${OUT}/xspe.txt "${got}${err}")

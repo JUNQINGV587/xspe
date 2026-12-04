@@ -3,8 +3,13 @@
 # llvm-mc encoded, and a program evaluated and lowered to C.
 set(a64_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(a64_sem ${XSPE_CORE} ${XSPE_A64} ${a64_t}/sem.lisp)
+# the SIMD and FP, crypto, CRC32 and the other integer instructions on hand-worked values
+xspe_eval_test(a64_vsem ${XSPE_CORE} ${XSPE_A64} ${a64_t}/vsem.lisp)
 xspe_eval_test(a64_prog ${XSPE_CORE} ${XSPE_A64} ${a64_t}/prog.lisp ${a64_t}/run.lisp)
 xspe_lower_test(a64 ${XSPE_CORE} ${XSPE_A64} ${a64_t}/prog.lisp)
+# the same for a program of SIMD and FP instructions
+xspe_eval_test(a64_vprog ${XSPE_CORE} ${XSPE_A64} ${a64_t}/vprog.lisp ${a64_t}/run.lisp)
+xspe_lower_test(a64v ${XSPE_CORE} ${XSPE_A64} ${a64_t}/vprog.lisp)
 # the loads and stores, the exclusives, the ordered accesses, SVC and BRK
 xspe_eval_test(a64_ldst ${XSPE_CORE} ${XSPE_A64} ${a64_t}/ldst.lisp)
 # the store-exclusives as host compare-and-swaps (the a64-cas switch,
@@ -37,6 +42,10 @@ if(XSPE_QEMU_AARCH64 AND XSPE_LLVM_MC AND XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY)
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
             -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_simd -P ${a64_t}/qemu/simd.cmake)
+    add_test(NAME a64_qemu_vec
+        COMMAND ${CMAKE_COMMAND} -DNAME=vec "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
+            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
+            -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_vec -P ${a64_t}/qemu/simd.cmake)
 else()
     message(STATUS "a64_qemu: not registered, it needs qemu-aarch64, llvm-mc, ld.lld and llvm-objcopy")
 endif()

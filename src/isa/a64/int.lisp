@@ -157,6 +157,8 @@
 (defa64w eor-log-shift (w) (logic-shift-body w logxor nil nil))
 (defa64w bic-log-shift (w) (logic-shift-body w logand t nil))
 (defa64w orn-log-shift (w) (logic-shift-body w logior t nil))
+(defa64w eon (w) (logic-shift-body w logxor t nil))
+(defa64w bics (w) (logic-shift-body w logand t t))
 
 ;;; ---- LSLV, LSRV, ASRV, RORV ----------------------------------------------------
 ;; X[n] shifted by X[m] modulo W (both 31 the zero register)
@@ -164,3 +166,39 @@
 (defa64w lsrv (w) (set-x rd w (shift-reg w rn 1 (mod (xreg rm w) w))))
 (defa64w asrv (w) (set-x rd w (shift-reg w rn 2 (mod (xreg rm w) w))))
 (defa64w rorv (w) (set-x rd w (shift-reg w rn 3 (mod (xreg rm w) w))))
+;;; ---- ADC, ADCS, SBC, SBCS (branch a64-simd) --------------------------------------
+;; [a64.sail] execute_aarch64_instrs_integer_arithmetic_add_sub_carry:
+;; AddWithCarry(X[n], X[m] or NOT X[m], PSTATE.C); 31 the zero register
+(defmacro addsub-carry (w sub setflags)
+  `(let* ((a (xreg rn ,w))
+          (b ,(if sub `(wrap ,w (lognot (xreg rm ,w))) `(xreg rm ,w)))
+          (cin (reg-field nzcv c))
+          (r (wrap ,w (+ a b cin))))
+     ,@(when setflags `((set-nzcv-add ,w r a b cin)))
+     (set-x rd ,w r)))
+(defa64w adc (w) (addsub-carry w nil nil))
+(defa64w adcs (w) (addsub-carry w nil t))
+(defa64w sbc (w) (addsub-carry w t nil))
+(defa64w sbcs (w) (addsub-carry w t t))
+
+;;; ---- CLS, CLZ, RBIT, REV, REV16, REV32 ---------------------------------------------
+;; [a64.sail] execute_..._integer_arithmetic_cnt, _rbit, _rev: REV16 and
+;; REV32 reverse the bytes of each halfword and word (BSWAP of each
+;; container). REV's opc (bits 11-10) 10 is REV in the 32-bit form (11
+;; there unallocated); in the 64-bit one 11, 10 being REV32 (rev32-int,
+;; which fixes the bit)
+(defa64w cls-int (w) (set-x rd w (cls w (xreg rn w))))
+(defa64w clz-int (w) (set-x rd w (clz w (xreg rn w))))
+(defa64w rbit-int (w) (set-x rd w (bitrev w (xreg rn w))))
+(defmacro rev-containers (w c x)
+  (let ((v (gensym "X")))
+    `(let ((,v ,x))
+       (logior ,@(loop for k below (floor w c) collect `(ash (bswap ,c (bit-field ,v ,(* k c) ,c)) ,(* k c)))))))
+(defa64 rev-32 (:doc "rev (32-bit)") (if (= (bit-at insn 10) 1) (raise :illegal) (set-x rd 32 (bswap 32 (xreg rn 32)))))
+(defa64 rev-64 (:doc "rev (64-bit)") (set-x rd 64 (bswap 64 (xreg rn 64))))
+(defa64w rev16-int (w) (set-x rd w (rev-containers w 16 (xreg rn w))))
+(defa64 rev32-int (:doc "rev32") (set-x rd 64 (rev-containers 64 32 (xreg rn 64))))
+
+;;; ---- UDF ------------------------------------------------------------------------------
+;; [a64.sail] execute_aarch64_instrs_udf: permanently undefined
+(defa64 udf-perm-undef (:doc "udf") (raise :illegal))

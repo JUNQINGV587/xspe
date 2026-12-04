@@ -18,4 +18,11 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/fp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fpu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vldst.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/simd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vint.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vlong.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vshift.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vperm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vfp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/crypto.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp)

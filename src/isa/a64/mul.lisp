@@ -17,6 +17,10 @@
   (set-x rd 64 (wrap 64 (+ (xreg ra 64) (* (sext 32 (xreg rn 32)) (sext 32 (xreg rm 32)))))))
 (defa64 umaddl (:doc "umaddl")
   (set-x rd 64 (wrap 64 (+ (xreg ra 64) (* (xreg rn 32) (xreg rm 32))))))
+(defa64 smsubl (:doc "smsubl")
+  (set-x rd 64 (wrap 64 (- (xreg ra 64) (* (sext 32 (xreg rn 32)) (sext 32 (xreg rm 32)))))))
+(defa64 umsubl (:doc "umsubl")
+  (set-x rd 64 (wrap 64 (- (xreg ra 64) (* (xreg rn 32) (xreg rm 32))))))
 
 ;;; ---- SMULH, UMULH ([a64.sail] execute_..._mul_widening_64_128hi) ----------------
 ;; the high 64 bits of the 128-bit product, signed or unsigned (the core's MULH)
