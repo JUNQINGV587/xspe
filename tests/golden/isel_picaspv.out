@@ -1,0 +1,16 @@
+add f32 [4006] (%1 "OpFAdd" (:|pica-src| 1) (:|pica-src| 2))
+ex2 f32 [16015] (%1 (GLSL "Exp2") (:|pica-srcx| 1))
+lg2 f32 [16015] (%1 (GLSL "Log2") (:|pica-srcx| 1))
+sge f32 [16000] (%1 "OpFOrdLessThanEqual" (:|pica-src| 2) (:|pica-src| 1)) (%2 "OpSelect" %1 1065353216 0)
+slt f32 [16000] (%1 "OpFOrdLessThan" (:|pica-src| 1) (:|pica-src| 2)) (%2 "OpSelect" %1 1065353216 0)
+flr f32 [12000] (%1 (GLSL "Floor") (:|pica-src| 1))
+max f32 [16000] (%1 "OpFOrdLessThan" (:|pica-src| 2) (:|pica-src| 1)) (%2 "OpSelect" %1 (:|pica-src| 1) (:|pica-src| 2))
+min f32 [16000] (%1 "OpFOrdLessThan" (:|pica-src| 1) (:|pica-src| 2)) (%2 "OpSelect" %1 (:|pica-src| 1) (:|pica-src| 2))
+rcp f32 [12000] (%1 "OpFDiv" 1065353216 (:|pica-srcx| 1))
+rsq f32 [16015] (%1 (GLSL "InverseSqrt") (:|pica-srcx| 1))
+mov f32 [0] (:LEAF (:|pica-src| 1))
+sgei f32 [16000] (%1 "OpFOrdLessThanEqual" (:|pica-src| 2) (:|pica-src| 1)) (%2 "OpSelect" %1 1065353216 0)
+slti f32 [16000] (%1 "OpFOrdLessThan" (:|pica-src| 1) (:|pica-src| 2)) (%2 "OpSelect" %1 1065353216 0)
+pica: 39 operations, 13 covered by SPIR-V operations; by the translator or refused: dp3 dp4 dph dst litp mul mova dphi dsti cmp madi mad break nop end breakc call callc callu ifu ifc loop emit setemit jmpc jmpu
+coverings: 13, 780 samples, each against the PICA semantics
+[exit 0]
