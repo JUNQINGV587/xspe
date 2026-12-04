@@ -832,6 +832,39 @@ they belong to.
   FSCA and FSRRA bit for bit (its tables included) under its MIT license,
   with its copyright lines. Its cycle comments are the cost model's.
 
+### DEC PDP-11 (src/isa/pdp11: the LSI-11, 11/34, 11/45, 11/70, J-11)
+
+- **[BINUTILS]** (above) also gives `opcodes/pdp11-opc.c` and
+  `include/opcode/pdp11.h`, the PDP-11 opcode table (GPL-3.0-or-later):
+  every encoding in src/isa/pdp11/gen/opcodes.lisp (tools/pdp11gen, which
+  links the table as it is) and the extension sets (basic, leis, eis, fis,
+  fpp, csm, mfpt, mproc, mxps, spl, ucode). `gas/config/tc-pdp11.c` gives
+  the extension sets of each CPU (kd11f, kd11e, kb11, j11). The decoding
+  authority of the description.
+- **[PDP11AH]** Digital Equipment Corporation. *PDP-11 Architecture
+  Handbook*, EB-23657-18, 1983. The addressing modes, the instructions
+  and their condition codes (chapter 4), the traps and their vectors, the
+  memory management. *(unverified: not at hand; the order number, the
+  year and the chapters are from memory, each fact so marked in the
+  files.)*
+- **[PDP11PH]** Digital Equipment Corporation. *PDP-11 Processor Handbook*
+  (the 11/04/34/44/60/70 edition, 1979). The model differences table
+  (Appendix), the KT11 registers. *(unverified.)*
+- **[FP11]** Digital Equipment Corporation. *FP11-B Floating Point
+  Processor Maintenance Manual* and the FPP chapter of [PDP11PH]. The F and
+  D formats, FPS, FEC. *(unverified; the FPP is not described yet.)*
+- **[SIMH]** Open SIMH, https://github.com/open-simh/simh, MIT, commit
+  `87eb7d5e96f9ce0ee6ac183e20160e5c486b0712` (2026-09-22), `PDP11/`:
+  `pdp11_defs.h` (the model sets IS_SDSD, HAS_JREG4, HAS_ODD, HAS_HALT4,
+  HAS_MXPY, HAS_STKLF/STKLR, HAS_MMTR, HAS_2REG, HAS_SPL, HAS_MFPT; the
+  trap numbers and priorities), `pdp11_cpumod.h` (the PSW, PAR, PDR, MMR0
+  and MMR3 masks of each model), `pdp11_cpu.c` (the trap tables trap_vec,
+  trap_clear, trap_load_mmr2; relocR/relocW and the access control
+  tables; MUL, DIV, ASH, ASHC; put_PSW; CSM, TSTSET, WRTLCK; the step
+  loop's order) and `pdp11_fp.c` (FPS bits, FEC codes). Read for facts and
+  their tables; the Lisp is written again from them. The ROM headers of
+  the clone were deleted and nothing of it is in the repository.
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of
