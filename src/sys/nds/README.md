@@ -20,12 +20,24 @@ boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX
 | | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
 | | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write` |
 | | `gpu.lisp`, `gpushow.lisp` | the display's glue: the board's calls to the 2D and 3D engines (src/isa/nds2d, src/isa/ndsgx), both screens to the presenter (gpushow.lisp is part of XSPE_MACHINE_MAIN) |
-| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the run loop (a frame until line 192), the direct boot, the program (options, frame hashes of the pixels, the state hash) |
+| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the run loop (a frame until line 192), the direct boot, the program (options, frame hashes of the pixels, the state hash, `--watch ADDR`: the ARM9's writes to a word) |
 | `sys/nds/bios` (HLE) | `bios.lisp` | the ARM9 BIOS: the IRQ vector's entry and return, the SWIs (Div, Sqrt, CpuSet, CpuFastSet, GetCRC16, BitUnPack, LZ77, Huffman, RL, the diff filters, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost) |
 | `sys/nds/arm7` (HLE) | `pxi.lisp`, `sndtab.lisp`, `seq.lisp`, `sound.lisp`, `hooks.lisp` | the ARM7's services over the FIFO: the handshake, the firmware's flash, the RTC (the host's clock, UTC), touch, power, mic (silent), the save memory (`--saves`), the SDK's sound driver (its commands, alarms, the sequence player with its tracks, instruments, envelopes, sweeps and LFOs); wireless gets no answer |
 
 The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-call`,
 `arm7-send`, ...): without the hle mode they say what is missing, once.
+
+## Choices
+
+The maintainer chose:
+
+- B (a): the card's save memory goes to a file only with `--saves`, as `FS-ROOT/nds/<game code>.sav`.
+- C (a): the clock (RTC) is the host's in UTC (the platform gives no time zone); `--deterministic`
+  starts it at 2026-01-01 00:00:00.
+- D (a): the sound driver's commands 04h, 1Ah, 1Bh and 1Eh-20h stay described from the games'
+  own arguments, marked *(unverified)* until a primary source says what they are.
+- E: VRAM banks mapped over one another read as their OR, and WRAMCNT=3 leaves the ARM9 no
+  shared WRAM (it reads 0), as [SCARLETNX-NDS] has them.
 
 ## Not described yet
 
