@@ -511,9 +511,13 @@ shared options mean the same as for the PS3's binary; the N64's own:
 | `--saves` | the cartridge's save and the Controller Paks in files: `FS-ROOT/n64/<CRC1>.sra` (SRAM or FlashRAM), `.eep`, `.mpk` |
 | `--no-audio` | no audio out |
 | `--pif FILE` | (lle builds) a PIF ROM image (1984 bytes), run from the reset vector instead of the HLE boot |
+| `--vi-shot` | at the end, the VI's picture to `FS-ROOT/n64/vi-shot.ppm` (needs no presenter) |
+| `--trace N`, `--trace-at N` | print the CPU's next N instructions (count, pc, word, Status, Cause, BadVAddr, ra) from the Nth |
 
 Time is the machine's clock, PClocks: a run is the same for the same
-image and input. The pad is controller 1, with a Controller Pak: A is
+image and input. Each CPU instruction takes `--cpi` PClocks (its real
+cycle counts are not described); the RSP runs in step, 2/3 of them. Power
+on clears RDRAM; a reset keeps it, as the console's does. The pad is controller 1, with a Controller Pak: A is
 Cross, B Square, Z L2 or R2, L and R L1 and R1, the C buttons the right
 stick (and C-up Triangle, C-down Circle), the stick the left stick. The
 AI's samples go to SDL at 48 kHz, or raw to `KIT_AUDIO_OUT`.
@@ -521,8 +525,8 @@ AI's samples go to SDL at 48 kHz, or raw to `KIT_AUDIO_OUT`.
 The summary:
 
 ```
-run: instructions 94017240, RSP instructions 0, frames 60, pc A4000040
-run: virtual 1.00 s, real 0.13 s; fps emulated 59.82, real 461.53; 723 M instructions/s
+run: instructions 940172400, RSP instructions 118405057, frames 600, pc 80029FC4
+run: virtual 10.02 s, real 18.29 s; fps emulated 59.82, real 32.80; 51 M instructions/s
 ```
 
 The exit status is 0 for a limit, 1 when the image did not boot, 2 for
