@@ -63,6 +63,10 @@
       `(if (or (= mask 0) ,@unpredictable) (raise :unpredictable) (msr-priv-op ,value mask r))
       `(if (or (= mask 0) ,@unpredictable (= r 1)) (raise :unpredictable) (msr-op ,value mask))))
 
+;; WFI in a privileged model: wait for interrupt (ARM-HALTED, mode.lisp);
+;; at EL0 (a9, a57) nothing
+(defmacro wfi-op () (if (a32-has :privileged) '(setf (arm-halted cpu) 1) nil))
+
 ;;; ---- A32 ------------------------------------------------------------------------------
 (defa32 mrs-a1 (mrs-a32))
 ;; mask 0000 with R 0 is a hint's encoding, taken first
@@ -72,7 +76,7 @@
 (defa32 nop-a1)
 (defa32 yield-a1)
 (defa32 wfe-a1)
-(defa32 wfi-a1)
+(defa32 wfi-a1 (wfi-op))
 (defa32 sev-a1)
 (defa32 sevl-a1)
 ;; PLD, PLDW, PLI: no access; PLD (register)'s Rm 15, and Rn 15 for PLDW, are UNPREDICTABLE

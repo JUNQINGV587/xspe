@@ -133,7 +133,10 @@
         ((a32-has :cp15)
          `(if (/= ,cp 1)
               (raise :illegal)
-              (arm-cp15-write cpu (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2) (r ,tt))))
+              (progn
+                (arm-cp15-write cpu (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2) (r ,tt))
+                ;; a CP15 write can change the vectors, the map, the barriers' order: the block ends
+                (end-block))))
         (t
   `(let ((key (logior (ash ,opc1 12) (ash ,crn 8) (ash ,crm 4) ,opc2)))
      (cond ((/= ,cp 1) (raise :illegal))
