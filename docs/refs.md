@@ -559,6 +559,55 @@ they belong to.
   COP0, the TLB, exceptions, the FPU and its unimplemented operations,
   the caches. *(unverified: the edition is from memory.)*
 
+### Motorola 680x0 (src/isa/m68k: the 68000 to the 68060, the CPU32, the SCC68070)
+
+- **[BINUTILS]** (above) also gives `opcodes/m68k-opc.c` (with
+  `include/opcode/m68k.h`), the 680x0 opcode table: every encoding in
+  src/isa/m68k/gen/opcodes.lisp (tools/m68kgen) and each one's processors
+  (binutils' `m68000` ... `m68060`, `cpu32`, `m68881`, `m68851`). Its
+  operand strings give the effective address categories of each operand.
+- **[M68000PM]** Motorola. *M68000 Family Programmer's Reference Manual*,
+  M68000PM/AD REV. 1 (1992). The instructions (chapter 4, the supervisor
+  ones in 6, the FPU's in 5, the MMU's in 6), the condition codes (3),
+  the addressing modes (2), exception processing and the frames (B).
+  *(unverified: read from memory, not from a copy at hand; each fact
+  so marked in the files.)*
+- **[MC68000UM]** Motorola. *M68000 8-/16-/32-Bit Microprocessors User's
+  Manual*, M68000UM/AD REV. 9 (1993): the 68000's, 68008's and 68010's
+  exception processing and frames. *(unverified, as above.)*
+- **[MC68020UM]** Motorola. *MC68020 32-Bit Microprocessor User's Manual*,
+  MC68020UM/AD REV. 2 (1992): the full extension word, the frames
+  (formats 0, 1, 2, 9, A, B), the coprocessor interface. *(unverified.)*
+- **[MC68030UM]** Motorola. *MC68030 Enhanced 32-Bit Microprocessor
+  User's Manual*, MC68030UM/AD REV. 2 (1990): the PMMU, the frames.
+  *(unverified.)*
+- **[MC68040UM]** Motorola. *M68040 User's Manual*, M68040UM/AD REV. 1
+  (1992): the 68040, 68LC040 and 68EC040; the MMU, the access error frame
+  (format 7), the FPU subset and its unimplemented instructions.
+  *(unverified.)*
+- **[MC68060UM]** Motorola. *M68060 User's Manual*, M68060UM/AD REV. 1
+  (1994): the 68060, 68LC060, 68EC060; the unimplemented integer
+  instructions (vector 61), the access error frame (format 4, FSLW).
+  *(unverified.)*
+- **[CPU32RM]** Motorola. *CPU32 Central Processor Unit Reference Manual*,
+  CPU32RM/AD REV. 1 (1990): the CPU32's instructions (TBL, LPSTOP, BGND),
+  frames (format C). *(unverified.)*
+- **[MC68881UM]** Motorola. *MC68881/MC68882 Floating-Point Coprocessor
+  User's Manual*, MC68881UM/AD REV. 2 (1989). *(unverified.)*
+- **[MC68851UM]** Motorola. *MC68851 Paged Memory Management Unit User's
+  Manual*, MC68851UM/AD REV. 1 (1988). *(unverified.)*
+- **[SCC68070UM]** Philips. *SCC68070 User Manual*, part 1 (1991): the
+  SCC68070, a 68000-compatible core. Not at hand: its frames are taken as
+  the 68000's, *(unverified)*.
+- **[MUSASHI]** Karl Stenerud. *Musashi*, version 3.32, a 680x0 emulator in
+  C, MIT license, https://github.com/kstenerud/Musashi, commit
+  `313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd` with xpos's
+  `tools/emu/musashi.patch` (the checkout in ~/xpos/work/obj/emu/musashi).
+  Read as a reference and a cross-check; src/isa/m68k/bcd.lisp ports its
+  decimal adjust (ABCD, SBCD, NBCD) for digits that are not decimal, with
+  its copyright and license lines. Its byte order for PACK and UNPK with
+  -(An) differs from the description's (bcd.lisp).
+
 ### File formats and algorithms
 
 - **[ECMA119]** Ecma International. *ECMA-119, Volume and File Structure of

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Dependencies, pinned in cpmfile.json and fetched through cmake/cpmutil.
 # A normal build needs none of them: what is derived from them (the Lisp of
-# src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen, src/isa/rv64/gen, src/isa/mips/gen) is in the tree. XSPE_REGEN fetches the inputs so
+# src/isa/spirv/gen, src/isa/x86/gen, src/isa/vk/gen, src/isa/rv64/gen, src/isa/mips/gen, src/isa/m68k/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
 option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, binutils) and test the generated Lisp" OFF)
@@ -111,4 +111,7 @@ if(XSPE_REGEN)
     AddJsonPackage(NAME binutils DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_MIPS_OPC "${binutils_SOURCE_DIR}/opcodes/mips-opc.c" CACHE INTERNAL "binutils' MIPS opcode table")
     message(STATUS "MIPS opcode table: ${XSPE_MIPS_OPC}")
+    # the 680x0 encodings (src/isa/m68k/gen, tools/m68kgen): the same binutils
+    set(XSPE_BINUTILS_DIR "${binutils_SOURCE_DIR}" CACHE INTERNAL "binutils' sources")
+    set(XSPE_M68K_OPC "${binutils_SOURCE_DIR}/opcodes/m68k-opc.c" CACHE INTERNAL "binutils' 680x0 opcode table")
 endif()
