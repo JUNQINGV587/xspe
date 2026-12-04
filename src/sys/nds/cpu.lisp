@@ -24,13 +24,10 @@
 ;;;; exception entry, the vector base) is the CPU model's (src/isa/a32/
 ;;;; mode.lisp); the machine drives its IRQ line from IME, IE and IF.
 ;;;;
-;;;; CP15 (GBATEK "ARM CP15 System Control Coprocessor" *(unverified)*,
-;;;; [SCARLETNX-NDS] cpu.c coproc): the IDs, the control register, the TCMs'
-;;;; places (c9,c1,0 the DTCM, c9,c1,1 the ITCM, which bus.lisp reads), the
-;;;; protection unit's regions and the caches' registers (kept, nothing
-;;;; behind them: the interpreter has no cache), the wait for an interrupt.
-;;;; NDS-CP15-READ and NDS-CP15-WRITE are for the CPU model's CP15 hook, which
-;;;; the arm946e model does not call yet (its p15 accesses are UNDEFINED).
+;;;; CP15 is the model's (src/isa/a32/cp15.lisp); its hook ARM-CP15-WRITTEN,
+;;;; defined again here, keeps the bus's copies of the control register and the
+;;;; TCMs' regions (bus.lisp), the vector base, and halts the ARM9 at a wait for
+;;;; an interrupt. The protection unit's regions are kept, not checked.
 
 (in-package :sys.nds)
 
@@ -56,80 +53,24 @@
   nil)
 
 ;;; ---- CP15 ------------------------------------------------------------------------------------------------
+;;; The arm946e model's (src/isa/a32/cp15.lisp): the bus reads the control register and the TCMs' regions
+;;; from the copies here (bus.lisp), which its hook keeps, as each MCR writes them.
 
-(defun cp15-control-set (v)
-  "CP15's control register: its V bit is the vector base"
-  (declare (type u32 v))
-  (setq *cp15-control* v)
-  (setf (arm-vbase *cpu*) (if (logbitp 13 v) +bios-base+ 0))
+(defun cp15-sync ()
+  "the bus's copies of CP15's control register and TCM regions, and the vector base, from the CPU's"
+  (let ((r (arm-cp15 *cpu*)))
+    (setq *cp15-control* (aref r +cp15-control+) *cp15-dtcm* (aref r +cp15-dtcm+) *cp15-itcm* (aref r +cp15-itcm+)))
+  (setf (arm-vbase *cpu*) (if (logbitp 13 *cp15-control*) +bios-base+ 0))
   nil)
 
-(declaim (type (simple-array u32 (16)) *cp15-region*) (type (simple-array u32 (8)) *cp15-misc*))
-(defparameter *cp15-region* (make-array 16 :element-type 'u32 :initial-element 0))  ; c6: 8 data, 8 instruction
-(defparameter *cp15-misc* (make-array 8 :element-type 'u32 :initial-element 0))     ; c2 (2), c3 (2), c5 (4)
-
-(defmacro cp15-misc-index (crn op2)
-  `(if (= ,crn 5) (+ 4 (logand ,op2 3)) (+ (if (= ,crn 3) 2 0) (logand ,op2 1))))
-
-(defun nds-cp15-read (key)
-  "MRC p15 of KEY (opc1 << 12 | CRn << 8 | CRm << 4 | opc2) -> the value"
-  (declare (type u32 key))
-  (let ((crn (ldb (byte 4 8) key)) (crm (ldb (byte 4 4) key)) (op2 (ldb (byte 3 0) key)))
-    (case key
-      ((#x000 #x003 #x004 #x005 #x006 #x007) #x41059461)   ; the main ID
-      (#x001 #x0F0D2112)                                    ; the cache type
-      (#x002 #x00140180)                                    ; the TCMs' sizes
-      (#x100 *cp15-control*)
-      (#x910 *cp15-dtcm*)
-      (#x911 *cp15-itcm*)
-      (t (cond ((/= (ldb (byte 4 12) key) 0) 0)
-               ((and (= crn 6) (< op2 2)) (aref *cp15-region* (+ (* 8 op2) (logand crm 7))))
-               ((or (= crn 2) (= crn 3) (= crn 5)) (aref *cp15-misc* (cp15-misc-index crn op2)))
-               (t 0))))))
-
-(defun nds-cp15-write (key v)
-  "MCR p15 of KEY: V written"
-  (declare (type u32 key v))
-  (let ((crn (ldb (byte 4 8) key)) (crm (ldb (byte 4 4) key)) (op2 (ldb (byte 3 0) key)))
-    (case key
-      (#x100 (cp15-control-set (logior (logand *cp15-control* (lognot #x000FF085)) (logand v #x000FF085))))
-      (#x910 (setq *cp15-dtcm* (logand v #xFFFFF03E)))
-      (#x911 (setq *cp15-itcm* (logand v #x0000003E)))
-      ((#x704 #x782) (setq *halted* 1))                     ; wait for an interrupt
-      (t (cond ((/= (ldb (byte 4 12) key) 0) nil)
-               ((and (= crn 6) (< op2 2)) (setf (aref *cp15-region* (+ (* 8 op2) (logand crm 7))) v))
-               ((or (= crn 2) (= crn 3) (= crn 5)) (setf (aref *cp15-misc* (cp15-misc-index crn op2)) v))
-               ;; the caches' registers (c7) and the lockdowns (c9,c0): nothing behind them
-               (t nil)))))
+(defun arm-cp15-written (cpu key value)
+  "the CPU model's hook: a CP15 register written, or a wait for interrupt (#x0704, #x0782), which halts the
+   ARM9 until IE AND IF is not zero, whatever IME says (the machine's halt, not the model's)"
+  (declare (type arm cpu) (type (unsigned-byte 16) key) (type (unsigned-byte 32) value) (ignore value))
+  (if (or (= key #x0704) (= key #x0782))
+      (setf (arm-halted cpu) 0 *halted* 1)
+      (cp15-sync))
   nil)
-
-;; Until the arm946e model's CP15 hook is in the tree (the armold branch's next step), its MRC and MCR to p15
-;; are UNDEFINED: the machine takes an A32 one that raised so (unconditional ones only) to NDS-CP15-READ and -WRITE here (the encoding:
-;; cond 1110 opc1 L CRn Rt 1111 opc2 1 CRm, [ARMARM5] A4.1.32 and A4.1.42), and goes on after it. This goes
-;; when the hook comes (cp15-bridge's callers then never see p15 raise).
-(declaim (type u64 *cp15-bridged*))
-(defparameter *cp15-bridged* 0)
-
-(defun cp15-bridge (pc)
-  "the A32 MRC or MCR to p15 at PC that raised as UNDEFINED -> T when it was one, done"
-  (declare (type u32 pc))
-  (if (logbitp 5 (arm-cpsr *cpu*))
-      nil
-      (let ((insn (bus-read 32 pc)))
-        (declare (type u32 insn))
-        (if (or (/= (logand insn #x0F000F10) #x0E000F10) (/= (ldb (byte 4 28) insn) 14))
-            nil
-            (let ((key (logior (ash (ldb (byte 3 21) insn) 12) (ash (ldb (byte 4 16) insn) 8)
-                               (ash (ldb (byte 4 0) insn) 4) (ldb (byte 3 5) insn)))
-                  (rt (ldb (byte 4 12) insn)))
-              (declare (type u32 key rt))
-              (setq *cp15-bridged* (+ *cp15-bridged* 1))
-              (setf (arm-exc *cpu*) 0)
-              (if (logbitp 20 insn)
-                  (unless (= rt 15) (setf (gr rt) (nds-cp15-read key)))
-                  (nds-cp15-write key (if (= rt 15) (wrap 32 (+ pc 8)) (gr rt))))
-              (setf (arm-pc *cpu*) (wrap 32 (+ pc 4)))
-              t)))))
 
 ;;; ---- the trail and the stop --------------------------------------------------------------------------------
 
@@ -202,7 +143,6 @@
             (cond ((= (arm-exc c) +exc-syscall+)
                    (setq *swi-count* (+ *swi-count* 1))
                    (arm-take-exception c))
-                  ((and (= (arm-exc c) +exc-illegal+) (cp15-bridge pc)) nil)
                   (t (say-stop) (setq *nds-stop* 3)))))))
   nil)
 
@@ -228,5 +168,5 @@
        ", SWIs " (udec *swi-count*) ", IRQs " (udec *irq-count*) ", pc " (hex (arm-pc *cpu*) 8))
   (say 1 "run: IPC words sent " (udec *ipc-sent*) ", answered " (udec *ipc-replied*) ", unanswered "
        (udec *arm7-unanswered*) "; card commands " (udec *card-commands*) "; DMA units " (udec *dma-units*)
-       "; unknown registers " (udec *io-unknown*) "; CP15 accesses bridged " (udec *cp15-bridged*))
+       "; unknown registers " (udec *io-unknown*))
   nil)

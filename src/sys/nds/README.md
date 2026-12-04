@@ -19,7 +19,7 @@ boot); the ARM7 is not run, its side is answered by an HLE. A port of [SCARLETNX
 | | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
 | | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write` |
 | | `gpustub.lisp` | the GPU's interface until the ndsgpu branch's files: counts its calls, says once that the GPU is not described |
-| | `cpu.lisp`, `boot.lisp`, `main.lisp` | CP15, the run loop (a frame until line 192), the direct boot, the program (options, frame hashes, the state hash) |
+| | `cpu.lisp`, `boot.lisp`, `main.lisp` | the CP15 hook (`arm-cp15-written`: the TCMs, the vectors, the wait for interrupt), the run loop (a frame until line 192), the direct boot, the program (options, frame hashes, the state hash) |
 | `sys/nds/bios` (HLE) | `bios.lisp` | the ARM9 BIOS: the IRQ vector's entry and return, the SWIs (Div, Sqrt, CpuSet, CpuFastSet, GetCRC16, BitUnPack, LZ77, Huffman, RL, the diff filters, WaitByLoop, Halt, IntrWait, VBlankIntrWait, IsDebugger, CustomPost) |
 | `sys/nds/arm7` (HLE) | `pxi.lisp`, `sound.lisp`, `hooks.lisp` | the ARM7's services over the FIFO: the handshake, the firmware's flash, the RTC (the host's clock, UTC), touch, power, mic (silent), the save memory (`--saves`), the sound driver's command lists and alarms; wireless gets no answer |
 
@@ -33,8 +33,6 @@ The machine calls the HLE only through the hooks `sched.lisp` declares (`bios-ca
 - The sound driver's sequence player and the sound hardware: sequences end at once, nothing
   plays.
 - An LLE mode (the BIOS and firmware run, an ARM7 interpreted).
-- The arm946e model's CP15 hook: until it lands, `cpu.lisp` takes the unconditional A32
-  MRC/MCR p15 that raise as UNDEFINED to its CP15 (`cp15-bridge`).
 - The protection unit's checks, the caches, wait states (the cycle counts are flat).
 
 ## Inputs
