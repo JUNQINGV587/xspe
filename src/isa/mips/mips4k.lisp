@@ -130,6 +130,21 @@
               (set-reg gpr rt 0))))))
 
 ;;; ---- coprocessor 2: the latch ([AETHER64] interp.c, case 0x12) ---------------------
+;;; Decoded by the rs field alone, as COP0 (cop0r4k.lisp): the moves do not
+;;; decode bits 10..0, and every other rs value without CO (3 and 7, which
+;;; would be DCFC2 and DCTC2, 8 the branches, 9 to 15) is reserved with
+;;; Cause.CE 2 (C2RSV below; [N64SYSTEMTEST] cop_unusable "COP2Usable
+;;; (DCFC2)": a coprocessor unusable exception without CU2, else RI, CE
+;;; 2). binutils' entries require bits 10..0 zero; these replace them.
+
+(defmipsenc mfc2 "01001000000 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:wr-1 :rd-c2 :lc))
+(defmipsenc dmfc2 "01001000001 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:wr-1 :rd-c2 :lc))
+(defmipsenc cfc2 "01001000010 rt:5 rd:5 ..........." :in (:vr4300) :args "t,g" :pinfo (:wr-1 :rd-c2 :lc))
+(defmipsenc mtc2 "01001000100 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:rd-1 :wr-c2 :wr-cc :cm))
+(defmipsenc dmtc2 "01001000101 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:rd-1 :wr-c2 :wr-cc :cm))
+(defmipsenc ctc2 "01001000110 rt:5 rd:5 ..........." :in (:vr4300) :args "t,g" :pinfo (:rd-1 :wr-cc :cm))
+;; every COP2 word without CO that no entry above or BC2 decodes
+(defmipsenc c2rsv "0100100 ........................." :in (:vr4300) :args "" :pinfo nil)
 
 (defmips mfc2 (:only :vr4300) (:asm "mfc2" rt rd) (:doc "Move Word from Coprocessor 2 (the latch)")
   (with-cop 2 (set-reg gpr rt (reg32 (mips-cop2l cpu)))))
@@ -156,6 +171,8 @@
 (defmips bc2tl (:only :vr4300) (:asm "bc2tl" (b-rel offset)) (:doc "Branch on Coprocessor 2 True Likely (reserved)")
   (cop2-reserved))
 (defmips c2 (:only :vr4300) (:asm "c2" cofun) (:doc "Coprocessor 2 Operation (reserved)")
+  (cop2-reserved))
+(defmips c2rsv (:only :vr4300) (:asm "c2rsv") (:doc "a reserved COP2 rs value (DCFC2, DCTC2 ...)")
   (cop2-reserved))
 
 ;; LWC2, SWC2, LDC2, SDC2: reserved (CE 0) when CU2 is set

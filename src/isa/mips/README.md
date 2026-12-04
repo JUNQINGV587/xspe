@@ -175,6 +175,11 @@ model: a build of it (the N64's) names it alone or with `rsp`
 * **COP0** (`cop0r4k.lisp`): 32-bit registers in `mips-cop0`, 64-bit ones
   in `mips-cop0w`; Count is `mips-cycles` / 2, Random follows
   `mips-retired` (the step counts); masks as [AETHER64]'s cop0_write.
+  COP0 and COP2 are decoded by the rs field and (with CO) the function
+  field alone: the VR4300's own `defmipsenc` lines replace binutils'
+  for its moves, BC0, the TLB instructions, ERET and WAIT, with the bits
+  it does not decode written `.`; COP2's other rs values (DCFC2, DCTC2
+  ...) are `c2rsv`, reserved with Cause.CE 2 ([N64SYSTEMTEST]).
 * **The TLB** (`mmu4k.lisp`): 32 entries of 4 doublewords in `mips-tlbw`
   (EntryHi less the mask, EntryLo0, EntryLo1, PageMask with G in bit 0);
   refill (vector 0), invalid and modified exceptions, BadVAddr, Context,

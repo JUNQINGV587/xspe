@@ -104,5 +104,24 @@ tlbp: a miss sets P                          80000000
 tlbwr: entry 31 (Random)                     3000000
 xkphys with KX: the load                     BADCAFE
 xkphys with KX: no exception                 A0001004
+tlbp, bits 24..6 set: Index                  1E
+tlbr, bit 21 set: EntryHi                    5000000
+tlbr, bit 21 set: EntryLo0                   1C017
+tlbwi, bits 20..6 set: the entry             6000000
+eret, bits 24..21 set: EXL clear             0
+eret, bits 24..21 set: the target ran        2
+function 10h, bits 24..6 set: RI             A
+function 3, bits 24..6 set: no exception     A0001004
+mfc0, bits 10..0 set: Status                 34000000
+bc0f, bits 20..18 set: no exception          A0001004
+cop2 rs 3 without CU2: ExcCode 11            B
+cop2 rs 3 without CU2: CE 2                  2
+cop2 rs 3 with CU2: ExcCode 10               A
+cop2 rs 3 with CU2: CE 2                     2
+cop2 rs 7 without CU2: ExcCode 11            B
+cop2 rs 7 without CU2: CE 2                  2
+cop2 rs 7 with CU2: ExcCode 10               A
+cop2 rs 7 with CU2: CE 2                     2
+dmfc2, bits 10..0 set: the latch             123456789
 vr4300 cop0: 0 wrong
 [exit 0]

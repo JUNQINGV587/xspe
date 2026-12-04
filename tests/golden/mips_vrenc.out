@@ -1,6 +1,6 @@
 vr4300 assembler: 106 words
 vr4300: 106 words as LLVM's, each decoded as its instruction
-vr4300: 236 instructions, round trips: 4720, decoded as another instruction with the word: 0
+vr4300: 237 instructions, round trips: 4717, decoded as another instruction with the word: 23
 vr4300 movn: none
 vr4300 movz: none
 vr4300 pref: none

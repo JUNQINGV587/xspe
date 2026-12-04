@@ -73,8 +73,9 @@
   (format t "vr4300: ~D words as LLVM's, each decoded as its instruction~%" (length words)))
 
 ;; random fields: encode, decode, the same fields; a catch-all (c0, c1, c1x,
-;; c2) decodes as the more specific instruction that has the word: counted
-;; as shadowed
+;; c2, c2rsv) decodes as the more specific instruction that has the word:
+;; counted as shadowed (c2rsv, with no fields, always as mfc2; c0's random
+;; words with a TLB or ERET function, whose bits 24..6 are not decoded)
 (let ((ok 0) (shadowed 0) (seed 7) (isa 'vr4300))
   (flet ((rnd (bits)
            (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648))

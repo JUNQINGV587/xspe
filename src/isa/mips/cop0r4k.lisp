@@ -125,6 +125,33 @@
       (t nil))                                             ; Random, BadVAddr, PRId, CacheErr: read only
     nil))
 
+;;; ---- the decoding ([AETHER64] cop0_execute) -----------------------------------------
+;;; The VR4300 decodes COP0 by its rs field (bits 25..21) alone: the moves
+;;; and CFC0/CTC0 do not decode bits 10..0, the branches on CpCond 0 (rs
+;;; 8) not bits 20..18; with CO (bit 25) set, only the function field
+;;; (bits 5..0) is decoded, so TLBR, TLBWI, TLBWR, TLBP and ERET execute
+;;; whatever bits 24..6 hold, and function 10h (RFE) raises a reserved
+;;; instruction ([N64SYSTEMTEST] reserved.rs "CO operand bits", measured
+;;; on the console). binutils' entries require those bits zero; these
+;;; replace them for the VR4300 (`.`: a bit not decoded).
+
+(defmipsenc mfc0 "01000000000 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:wr-1 :rd-c0 :lc))
+(defmipsenc dmfc0 "01000000001 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:wr-1 :rd-c0 :lc))
+(defmipsenc cfc0 "01000000010 rt:5 rd:5 ..........." :in (:vr4300) :args "t,g" :pinfo (:wr-1 :rd-c0 :lc))
+(defmipsenc mtc0 "01000000100 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:rd-1 :wr-c0 :wr-cc :cm))
+(defmipsenc dmtc0 "01000000101 rt:5 rd:5 ..........." :in (:vr4300) :args "t,G" :pinfo (:rd-1 :wr-c0 :wr-cc :cm))
+(defmipsenc ctc0 "01000000110 rt:5 rd:5 ..........." :in (:vr4300) :args "t,g" :pinfo (:rd-1 :wr-cc :cm))
+(defmipsenc bc0f "01000001000 ...00 offset:16" :in (:vr4300) :args "p" :pinfo (:rd-cc :cbd))
+(defmipsenc bc0t "01000001000 ...01 offset:16" :in (:vr4300) :args "p" :pinfo (:rd-cc :cbd))
+(defmipsenc bc0fl "01000001000 ...10 offset:16" :in (:vr4300) :args "p" :pinfo (:rd-cc :cbl))
+(defmipsenc bc0tl "01000001000 ...11 offset:16" :in (:vr4300) :args "p" :pinfo (:rd-cc :cbl))
+(defmipsenc tlbr "0100001 ................... 000001" :in (:vr4300) :args "" :pinfo (:insn-tlb))
+(defmipsenc tlbwi "0100001 ................... 000010" :in (:vr4300) :args "" :pinfo (:insn-tlb))
+(defmipsenc tlbwr "0100001 ................... 000110" :in (:vr4300) :args "" :pinfo (:insn-tlb))
+(defmipsenc tlbp "0100001 ................... 001000" :in (:vr4300) :args "" :pinfo (:insn-tlb))
+(defmipsenc eret "0100001 ................... 011000" :in (:vr4300) :args "" :pinfo (:nods))
+(defmipsenc wait "0100001 ................... 100000" :in (:vr4300) :args "" :pinfo (:nods))
+
 ;;; ---- the moves ([AETHER64] cop0_execute) ---------------------------------------------
 
 (defmips mfc0 (:only :vr4300) (:asm "mfc0" rt rd) (:doc "Move from System Control Coprocessor")
@@ -158,7 +185,7 @@
 
 ;; RFE, the R3000's: a reserved instruction on the VR4300 (binutils lists
 ;; it for MIPS I only; [AETHER64] cop0_execute)
-(defmipsenc rfe "01000010000000000000000000010000" :in (:vr4300) :args "" :pinfo nil)
+(defmipsenc rfe "0100001 ................... 010000" :in (:vr4300) :args "" :pinfo nil)
 (defmips rfe (:only :vr4300) (:asm "rfe") (:doc "Restore from Exception (reserved)")
   (with-cop 0 (raise :illegal)))
 

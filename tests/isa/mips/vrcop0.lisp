@@ -371,4 +371,57 @@
   (vr-want "xkphys with KX: the load" (r 8) #x0BADCAFE)
   (vr-want "xkphys with KX: no exception" (mips-pc cpu) #xA0001004))
 
+;;; ---- COP0 and COP2 decoded by rs and the function field alone ([N64SYSTEMTEST]
+;;; reserved.rs "CO operand bits", cop_unusable "COP2Usable (DCFC2)", "(DCTC2)")
+(defun vr-run1 (cpu word)
+  "WORD alone at A000_1000h, one step and its exception taken"
+  (vr-program #x1000 (list word))
+  (vr-at cpu #xA0001000)
+  (vr-steps cpu 1))
+
+(let ((cpu (fresh)))
+  (vr-tlb-write cpu 30 #x5000000 (tlb-lo #x700000 t) (tlb-lo #x701000 t) 0)
+  (setf (c0w 10) #x5000000 (c0 0) #x1F)
+  (vr-run1 cpu (logior #x42000008 #x01FFFFC0))            ; tlbp, bits 24..6 set
+  (vr-want "tlbp, bits 24..6 set: Index" (c0 0) 30)
+  (setf (c0w 10) 0 (c0 2) 0)
+  (vr-run1 cpu (logior #x42000001 #x00200000))            ; tlbr, bit 21 set
+  (vr-want "tlbr, bit 21 set: EntryHi" (c0w 10) #x5000000)
+  (vr-want "tlbr, bit 21 set: EntryLo0" (c0 2) (tlb-lo #x700000 t))
+  (setf (c0 0) 29 (c0w 10) #x6000000 (c0 2) (tlb-lo #x800000 t) (c0 3) 0 (c0 5) 0)
+  (vr-run1 cpu (logior #x42000002 #x001FFFC0))            ; tlbwi, bits 20..6 set
+  (vr-want "tlbwi, bits 20..6 set: the entry" (aref (mips-tlbw cpu) (* 4 29)) #x6000000)
+  (setf (c0 12) #x34000002 (c0w 14) #xFFFFFFFFA0002000 (r 9) 0)
+  (vr-program #x2000 (list (vr-enc 'addiu :rt 9 :rs 0 :imm 2)))
+  (vr-program #x1000 (list (logior #x42000018 #x01E00000)))   ; eret, bits 24..21 set
+  (vr-at cpu #xA0001000)
+  (vr-steps cpu 2)
+  (vr-want "eret, bits 24..21 set: EXL clear" (logand (c0 12) 2) 0)
+  (vr-want "eret, bits 24..21 set: the target ran" (r 9) 2)
+  (setf (c0 12) #x34000000)
+  (vr-run1 cpu (logior #x42000010 #x01FFFFC0))            ; function 10h (RFE)
+  (vr-want "function 10h, bits 24..6 set: RI" (exccode cpu) 10)
+  (setf (c0 12) #x34000000)
+  (vr-run1 cpu (logior #x42000003 #x01FFFFC0))            ; function 3: nothing
+  (vr-want "function 3, bits 24..6 set: no exception" (mips-pc cpu) #xA0001004)
+  (vr-run1 cpu (logior (vr-enc 'mfc0 :rt 8 :rd 12) #x7FF))
+  (vr-want "mfc0, bits 10..0 set: Status" (r 8) #x34000000)
+  (vr-run1 cpu (logior (vr-enc 'bc0f :offset 4) (ash 7 18)))
+  (vr-want "bc0f, bits 20..18 set: no exception" (mips-pc cpu) #xA0001004)
+  ;; COP2's rs 3 and 7 (DCFC2, DCTC2): unusable without CU2, else RI; CE 2
+  (dolist (rs '(3 7))
+    (let ((word (logior #x48000000 (ash rs 21) (ash 2 16) (ash 6 11))))
+      (setf (c0 12) #x34000000)
+      (vr-run1 cpu word)
+      (vr-want (format nil "cop2 rs ~D without CU2: ExcCode 11" rs) (exccode cpu) 11)
+      (vr-want (format nil "cop2 rs ~D without CU2: CE 2" rs) (ldb (byte 2 28) (c0 13)) 2)
+      (setf (c0 12) #x74000000)
+      (vr-run1 cpu word)
+      (vr-want (format nil "cop2 rs ~D with CU2: ExcCode 10" rs) (exccode cpu) 10)
+      (vr-want (format nil "cop2 rs ~D with CU2: CE 2" rs) (ldb (byte 2 28) (c0 13)) 2)))
+  (setf (c0 12) #x74000000 (mips-cop2l cpu) #x123456789)
+  (vr-run1 cpu (logior (vr-enc 'dmfc2 :rt 8 :rd 0) #x7FF))
+  (vr-want "dmfc2, bits 10..0 set: the latch" (r 8) #x123456789)
+  (setf (c0 12) #x34000000))
+
 (format t "vr4300 cop0: ~D wrong~%" *vr-fails*)
