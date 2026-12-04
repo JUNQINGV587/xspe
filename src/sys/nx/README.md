@@ -42,7 +42,12 @@ page with no block described holds what is written to it, named once with
 the PMIC over I2C, the display (DSI, the panel's id, the DC) and the SD card
 (SDMMC1, FAT32 through its MBR), and shows its console; with an SD card
 without its `bootloader` folder it says the LP0 and Minerva libraries are
-missing.
+missing; with Hekate's release on the card it trains DRAM (Minerva), shows
+its splash, writes its blocks (the overlay) and goes on into DRAM, where it
+polls the UART (7000_6000h, not described). The picture turns as the
+console's panel is mounted (720 x 1280 on its side): 1280 x 720. A jump
+from code to the low page and a stack fallen below IRAM are said once,
+with the registers.
 
     build-nxmle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
 

@@ -39,7 +39,7 @@
 (build-case
   (:boot-direct
    (define-machine-options "IMAGE: a payload for the BPMP (as RCM loads one: Hekate's, say)"
-     (:path "--sd" *opt-sd* "FILE" "the SD card's image (a raw disk image), in the slot of SDMMC1")))
+     (:path "--sd" *opt-sd* "FILE" "the SD card's backing image, raw or Android sparse (img2simg), in SDMMC1's slot; writes last the run")))
   (t (define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")))
 
 ;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
@@ -58,8 +58,8 @@
   (setq *fmt-verbose* (min *opt-log* 3)))
 
 (defun machine-size ()
-  ;; boot-direct: the panel, 720 x 1280 upright, at half its size
-  (build-case (:boot-direct (+ 360 (* 65536 640))) (t (+ 1280 (* 65536 720)))))
+  ;; boot-direct: the panel as the console shows it, 1280 x 720, at half its size
+  (build-case (:boot-direct (+ 640 (* 65536 360))) (t (+ 1280 (* 65536 720)))))
 (defun machine-frames () *nx-frames*)
 (defun machine-insns () *nx-insns*)
 (defun machine-clock () (build-case (:hle (horizon-clock)) (t 0)))

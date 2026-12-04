@@ -18,7 +18,8 @@
 ;;;; not the BPMP's 408 MHz (its cycles are not modelled), a rate that keeps
 ;;;; a driver's waits short in instructions. A frame of the run loop is the
 ;;;; display's, 16 667 µs; at its end the DC's window A, if it shows a
-;;;; picture, goes to the presenter (BPMP-SHOW).
+;;;; picture, goes to the presenter turned as the console's panel is
+;;;; mounted (BPMP-SHOW).
 ;;;;
 ;;;; An exception the payload raises (an undefined instruction, an SVC, an
 ;;;; abort) is taken through the vectors at 0: there is no boot ROM there,
@@ -82,13 +83,33 @@
     (setq *bpmp-stop* 3))
   nil)
 
+(defparameter *bpmp-wild-said* 0)
+(defparameter *bpmp-sp-said* 0)
+(declaim (type (unsigned-byte 8) *bpmp-sp-said*))
+(declaim (type (unsigned-byte 8) *bpmp-wild-said*))
+
 (defun bpmp-run-frame (limit)
   "the BPMP until the display's frame ends (16 667 µs of the machine's time), LIMIT instructions in all
    (0: none) or an exception -> 1 when the frame ended"
   (declare (type u64 limit))
   (let ((c *bpmp*))
     (loop while (and (= *bpmp-stop* 0) (< *soc-us* *bpmp-next-frame*)) do
-      (arm-step c)
+      (let ((from (arm-pc c)))
+        (arm-step c)
+        ;; the first fall to the boot ROM's low page from code that ran elsewhere: said once, with the
+        ;; registers (a payload's wild jump; the BPMP's code lives in IRAM, DRAM or the boot ROM's high half)
+        (when (and (= *bpmp-sp-said* 0) (< (aref (arm-r c) 13) #x40000000) (>= (aref (arm-r c) 13) #x3F000000))
+          (setq *bpmp-sp-said* 1)
+          (say 0 "bpmp: the stack below IRAM at " (hex from 8) " after " (udec *bpmp-insns*) " instructions")
+          (bpmp-say-regs))
+        (when (and (= *bpmp-wild-said* 0) (< (arm-pc c) #x1000) (>= from #x1000))
+          (setq *bpmp-wild-said* 1)
+          (say 0 "bpmp: a jump from " (hex from 8) " to " (hex (arm-pc c) 8) " after " (udec *bpmp-insns*)
+               " instructions")
+          (bpmp-say-regs)
+          (let ((at (logand (- from #x100) #xFFFFFFFC)))
+            (say 0 "bpmp: the 272 bytes from " (hex at 8) ":")
+            (dotimes (k 68) (say 0 "  " (hex (soc-read (+ at (* 4 k)) 4) 8))))))
       (setq *bpmp-insns* (+ *bpmp-insns* 1) *bpmp-tick* (+ *bpmp-tick* 1))
       (when (>= *bpmp-tick* +insns-per-us+)
         (setq *bpmp-tick* 0)
@@ -102,15 +123,16 @@
 ;;; ---- the display -----------------------------------------------------------------------------------
 
 (defun bpmp-show ()
-  "the DC's window A to the presenter, as the panel shows it; black while it shows nothing"
+  "the DC's window A to the presenter as the console shows it: the 720 x 1280 panel is mounted on its side,
+   so the picture turns a quarter clockwise, 1280 x 720; black while it shows nothing"
   (let ((d *dc*))
-    (if (and (fb-shown-p d) (= (present:present-picture (fb-width d) (fb-height d)) 1))
-        (let ((bpp (if (= (fb-format d) +fb-rgb565+) 2 4)) (i 0))
-          (dotimes (y (fb-height d))
-            (let ((row (+ (fb-addr d) (* y (fb-stride d)))))
-              (dotimes (x (fb-width d))
-                (present:present-picture-put i (logior #xFF000000 (fb-rgba (fb-format d) (+ row (* x bpp)))))
-                (setq i (+ i 1)))))
+    (if (and (fb-shown-p d) (= (present:present-picture (fb-height d) (fb-width d)) 1))
+        (let ((bpp (if (= (fb-format d) +fb-rgb565+) 2 4)) (w (fb-height d)) (h (fb-width d)))
+          ;; the picture's (X, Y) is the window's (Y, height - 1 - X)
+          (dotimes (y h)
+            (dotimes (x w)
+              (present:present-picture-put (+ (* y w) x)
+                (logior #xFF000000 (fb-rgba (fb-format d) (+ (fb-addr d) (* (- w 1 x) (fb-stride d)) (* y bpp)))))))
           (present:present-show))
         (present:present-show-black)))
   nil)
@@ -123,7 +145,11 @@
   (if (fb-shown-p *dc*)
       (say 0 "bpmp: the display shows " (udec (fb-width *dc*)) " x " (udec (fb-height *dc*)) " at "
            (hex (fb-addr *dc*) 8) ", hash " (hex (fb-hash *dc*) 8))
-      (say 0 "bpmp: the display shows nothing")))
+      (say 0 "bpmp: the display shows nothing"))
+  (let ((card (sdhci-card *sdmmc1*)))
+    (when (sd-present-p card)
+      (say 0 "bpmp: the SD card: " (udec (floor (* 512 (sd-blocks card)) 1048576)) " MiB, "
+           (udec (sd-written card)) " blocks written in its overlay"))))
 
 ;;; ---- the machine's boot-direct hooks (src/sys/nx/main.lisp) -----------------------------------------
 
