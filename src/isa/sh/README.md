@@ -38,6 +38,7 @@ the rest (see "The boundary").
 | `exc.lisp` | exception and interrupt entry per level, reset |
 | `exec.lisp` | the guest role: executor, decoder, fetch, step, run (`define-sh-cpu`) |
 | `asm.lisp` | `sh-assemble`: words from the same encodings, for tests |
+| `enc.lisp`, `cost.lisp` | the host role: `sh-enc/NAME` encoders and `sh-emit16`; each model's cycles |
 
 ## Use
 
@@ -75,6 +76,28 @@ The CPU core only. These are the machine's, outside this description:
   `#x40000000` is masked with `#xC7FFFFFF`, as the SH7604 and SH7032 see it
   [MAME]; above it the full address goes to the bus, where the machine
   maps the on-chip modules).
+
+## As a host
+
+The SuperH is also a host for isel. The parts:
+
+- Encoders: `enc.lisp` makes `sh-enc/NAME` from the encodings of
+  `gen/opcodes.lisp`; `sh-emit16` writes a word in a model's byte order.
+- Prices: `cost.lisp` gives each model's cycles per instruction, the
+  timing of [MAME] (one cycle each, the extras of its functions; a
+  conditional branch's taken extra named). Gap: the SH-4's dual issue
+  and latencies ([SH4SM] 8) are not described.
+- Tiles: `src/isel/sh.lisp` takes each instruction's one write from its
+  semantics (`symexec`); the SR bits it also writes (T, Q, M) are a
+  clobber (`:clobbers (:sr)`).
+- The pair SuperH -> SuperH: `src/isel/shsh.lisp`, test `isel_sh` (the
+  SH-2 on itself, the SH-1 on the SH-2, the SH-4 on itself).
+
+Gaps: an instruction that reads T (ADDC, ROTCL, MOVT) or writes only T is
+no tile; the guest's T is not covered. On the SH-3 and SH-4 a load or store
+goes through the MMU's functions, which symexec cannot see into: no memory
+tiles there. A pair of different byte orders covers no store. There is no
+SuperH recompiler (`src/rec`) back end, and no `XSPE_HOST=sh` build yet.
 
 ## HLE and LLE
 

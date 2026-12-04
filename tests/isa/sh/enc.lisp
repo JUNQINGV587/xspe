@@ -7,7 +7,8 @@
 ;;;; decodes to it; (2) each of the 65536 words decodes to an instruction
 ;;;; whose mask and match it fits, or to none (-1) when no entry of the
 ;;;; table fits it; (3) words worked by hand from the manuals' instruction
-;;;; codes [SH1SH2PM] [SH4SM] decode to the named instruction. No SuperH
+;;;; codes [SH1SH2PM] [SH4SM] decode to the named instruction; (4) the
+;;;; host role's encoders (enc.lisp) give each entry's word. No SuperH
 ;;;; assembler is on the build host: the table is binutils' own, so the
 ;;;; check is that the decoder reads the table as binutils does.
 
@@ -60,7 +61,12 @@
                  (fail "~(~A~) encoding ~S, the table ~S" (first e) (insn-encoding i) (second e)))
                 (t (dolist (w (list (insn-match i) (logior (insn-match i) (fields-mask i))))
                      (unless (eq (decoded-name m w) (first e))
-                       (fail "~4,'0X decodes to ~(~A~), not ~(~A~)" w (decoded-name m w) (first e))))))))
+                       (fail "~4,'0X decodes to ~(~A~), not ~(~A~)" w (decoded-name m w) (first e))))
+                   ;; the host role's encoder (enc.lisp) with every field all ones
+                   (let ((w (apply (symbol-function (sh-encoder-name (first e)))
+                                   (mapcar (lambda (f) (1- (ash 1 (third f)))) (insn-fields i)))))
+                     (unless (= w (logior (insn-match i) (fields-mask i)))
+                       (fail "sh-enc/~(~A~) gives ~4,'0X" (first e) w)))))))
       ;; (2) every word
       (dotimes (w 65536)
         (let ((k (funcall (decoder-of m) w)))
@@ -84,3 +90,9 @@
               m n words none hand bad))))
 
 (dolist (m (sh-models)) (enc-model m))
+
+;; the cycle facts of the host role (cost.lisp): a few per model
+(dolist (m (sh-models))
+  (format t "~(~A~) cycles:~{ ~(~A~) ~@[~D~]~@[~S~]~}~%" m
+          (loop for name in '(add.m.n bt.d bra.d mac.w.pim.pin rte trapa.i tas.b.atn shad.m.n)
+                append (multiple-value-bind (c x) (sh-insn-cycles m name) (list name c x)))))

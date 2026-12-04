@@ -21,4 +21,4 @@
     ;; the guest role (exec.lisp, exc.lisp, asm.lisp), per model: sh2-step, sh4-run ...
     #:sh-reset #:sh-assemble
     ;; the host role (enc.lisp, cost.lisp)
-    #:sh-encoder-name #:sh-emit16))
+    #:sh-encoder-name #:sh-emit16 #:sh-insn-cycles #:sh-insn-cost-units))

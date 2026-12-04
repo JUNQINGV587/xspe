@@ -1,0 +1,144 @@
+sh2 -> sh2: 49 sh2 tiles (prices: the model's cycles)
+add.m.n [1] (%1 add.m.n (reg n) (reg m)) verified 50/50
+add.i.n [1] (%1 add.i.n (reg n) i) verified 50/50
+addv.m.n [1] (%1 add.m.n (reg n) (reg m)) sr not covered verified 50/50
+sub.m.n [1] (%1 sub.m.n (reg n) (reg m)) verified 50/50
+subv.m.n [1] (%1 sub.m.n (reg n) (reg m)) sr not covered verified 50/50
+neg.m.n [1] (%1 neg.m.n (reg m)) verified 50/50
+dt.n [1] (%1 dt.n (reg n)) sr not covered verified 50/50
+and.m.n [1] (%1 and.m.n (reg n) (reg m)) verified 50/50
+or.m.n [1] (%1 or.m.n (reg n) (reg m)) verified 50/50
+xor.m.n [1] (%1 xor.m.n (reg n) (reg m)) verified 50/50
+not.m.n [1] (%1 not.m.n (reg m)) verified 50/50
+tas.b.atn [4] (%1 tas.b.atn (reg n)) sr not covered verified 50/50
+exts.b.m.n [1] (%1 exts.b.m.n (reg m)) verified 50/50
+exts.w.m.n [1] (%1 exts.w.m.n (reg m)) verified 50/50
+extu.b.m.n [1] (%1 extu.b.m.n (reg m)) verified 50/50
+extu.w.m.n [1] (%1 extu.w.m.n (reg m)) verified 50/50
+swap.b.m.n [1] (%1 swap.b.m.n (reg m)) verified 50/50
+swap.w.m.n [1] (%1 swap.w.m.n (reg m)) verified 50/50
+xtrct.m.n [1] (%1 xtrct.m.n (reg n) (reg m)) verified 50/50
+shll.n [1] (%1 shll.n (reg n)) sr not covered verified 50/50
+shal.n [1] (%1 shll.n (reg n)) sr not covered verified 50/50
+shlr.n [1] (%1 shlr.n (reg n)) sr not covered verified 50/50
+shar.n [1] (%1 shar.n (reg n)) sr not covered verified 50/50
+rotl.n [1] (%1 rotl.n (reg n)) sr not covered verified 50/50
+rotr.n [1] (%1 rotr.n (reg n)) sr not covered verified 50/50
+shll2.n [1] (%1 shll2.n (reg n)) verified 50/50
+shll8.n [1] (%1 shll8.n (reg n)) verified 50/50
+shll16.n [1] (%1 shll16.n (reg n)) verified 50/50
+shlr2.n [1] (%1 shlr2.n (reg n)) verified 50/50
+shlr8.n [1] (%1 shlr8.n (reg n)) verified 50/50
+shlr16.n [1] (%1 shlr16.n (reg n)) verified 50/50
+mov.m.n [0] verified 50/50
+mov.i.n [1] (%1 mov.i.n i) verified 50/50
+mov.b.m.atn [1] (%1 mov.b.m.atn (reg n) (reg m)) verified 50/50
+mov.b.m.r0n [1] (%1 mov.b.m.r0n (reg n) (reg m)) verified 50/50
+mov.b.atm.n [1] (%1 mov.b.atm.n (reg m)) verified 50/50
+mov.b.r0m.n [1] (%1 mov.b.r0m.n (reg m)) verified 50/50
+mov.b.r0.dispm [1] (%1 mov.b.r0.dispm (reg m) d) verified 50/50
+mov.w.m.atn [3] (%1 mov.w.m.atn (reg n) (reg m)) unless (/= (logand (reg n) 1) 0) verified 50/50
+mov.w.m.r0n [3] (%1 mov.w.m.r0n (reg n) (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg n))) 1) 0) verified 50/50
+mov.w.atm.n [3] (%1 mov.w.atm.n (reg m)) unless (/= (logand (reg m) 1) 0) verified 50/50
+mov.w.r0m.n [3] (%1 mov.w.r0m.n (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg m))) 1) 0) verified 50/50
+mov.w.r0.dispm [3] (%1 mov.w.r0.dispm (reg m) d) unless (/= (logand (wrap 32 (+ (reg m) (* d 2))) 1) 0) verified 50/50
+mov.l.m.atn [3] (%1 mov.l.m.atn (reg n) (reg m)) unless (/= (logand (reg n) 3) 0) verified 50/50
+mov.l.m.r0n [3] (%1 mov.l.m.r0n (reg n) (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg n))) 3) 0) verified 50/50
+mov.l.atm.n [3] (%1 mov.l.atm.n (reg m)) unless (/= (logand (reg m) 3) 0) verified 50/50
+mov.l.r0m.n [3] (%1 mov.l.r0m.n (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg m))) 3) 0) verified 50/50
+mov.l.m.dispn [3] (%1 mov.l.m.dispn (reg n) (reg m) d) unless (/= (logand (wrap 32 (+ (reg n) (* d 4))) 3) 0) verified 50/50
+mov.l.dispm.n [3] (%1 mov.l.dispm.n (reg m) d) unless (/= (logand (wrap 32 (+ (reg m) (* d 4))) 3) 0) verified 50/50
+sh2: 49 instructions with one register result or a store, 49 covered
+not covered:
+93 others: no result to cover (T only, control flow, other state)
+sh1 -> sh2: 49 sh2 tiles (prices: the model's cycles)
+add.m.n [1] (%1 add.m.n (reg n) (reg m)) verified 50/50
+add.i.n [1] (%1 add.i.n (reg n) i) verified 50/50
+addv.m.n [1] (%1 add.m.n (reg n) (reg m)) sr not covered verified 50/50
+sub.m.n [1] (%1 sub.m.n (reg n) (reg m)) verified 50/50
+subv.m.n [1] (%1 sub.m.n (reg n) (reg m)) sr not covered verified 50/50
+neg.m.n [1] (%1 neg.m.n (reg m)) verified 50/50
+and.m.n [1] (%1 and.m.n (reg n) (reg m)) verified 50/50
+or.m.n [1] (%1 or.m.n (reg n) (reg m)) verified 50/50
+xor.m.n [1] (%1 xor.m.n (reg n) (reg m)) verified 50/50
+not.m.n [1] (%1 not.m.n (reg m)) verified 50/50
+tas.b.atn [4] (%1 tas.b.atn (reg n)) sr not covered verified 50/50
+exts.b.m.n [1] (%1 exts.b.m.n (reg m)) verified 50/50
+exts.w.m.n [1] (%1 exts.w.m.n (reg m)) verified 50/50
+extu.b.m.n [1] (%1 extu.b.m.n (reg m)) verified 50/50
+extu.w.m.n [1] (%1 extu.w.m.n (reg m)) verified 50/50
+swap.b.m.n [1] (%1 swap.b.m.n (reg m)) verified 50/50
+swap.w.m.n [1] (%1 swap.w.m.n (reg m)) verified 50/50
+xtrct.m.n [1] (%1 xtrct.m.n (reg n) (reg m)) verified 50/50
+shll.n [1] (%1 shll.n (reg n)) sr not covered verified 50/50
+shal.n [1] (%1 shll.n (reg n)) sr not covered verified 50/50
+shlr.n [1] (%1 shlr.n (reg n)) sr not covered verified 50/50
+shar.n [1] (%1 shar.n (reg n)) sr not covered verified 50/50
+rotl.n [1] (%1 rotl.n (reg n)) sr not covered verified 50/50
+rotr.n [1] (%1 rotr.n (reg n)) sr not covered verified 50/50
+shll2.n [1] (%1 shll2.n (reg n)) verified 50/50
+shll8.n [1] (%1 shll8.n (reg n)) verified 50/50
+shll16.n [1] (%1 shll16.n (reg n)) verified 50/50
+shlr2.n [1] (%1 shlr2.n (reg n)) verified 50/50
+shlr8.n [1] (%1 shlr8.n (reg n)) verified 50/50
+shlr16.n [1] (%1 shlr16.n (reg n)) verified 50/50
+mov.m.n [0] verified 50/50
+mov.i.n [1] (%1 mov.i.n i) verified 50/50
+mov.b.m.atn [1] (%1 mov.b.m.atn (reg n) (reg m)) verified 50/50
+mov.b.m.r0n [1] (%1 mov.b.m.r0n (reg n) (reg m)) verified 50/50
+mov.b.atm.n [1] (%1 mov.b.atm.n (reg m)) verified 50/50
+mov.b.r0m.n [1] (%1 mov.b.r0m.n (reg m)) verified 50/50
+mov.b.r0.dispm [1] (%1 mov.b.r0.dispm (reg m) d) verified 50/50
+mov.w.m.atn [3] (%1 mov.w.m.atn (reg n) (reg m)) unless (/= (logand (reg n) 1) 0) verified 50/50
+mov.w.m.r0n [3] (%1 mov.w.m.r0n (reg n) (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg n))) 1) 0) verified 50/50
+mov.w.atm.n [3] (%1 mov.w.atm.n (reg m)) unless (/= (logand (reg m) 1) 0) verified 50/50
+mov.w.r0m.n [3] (%1 mov.w.r0m.n (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg m))) 1) 0) verified 50/50
+mov.w.r0.dispm [3] (%1 mov.w.r0.dispm (reg m) d) unless (/= (logand (wrap 32 (+ (reg m) (* d 2))) 1) 0) verified 50/50
+mov.l.m.atn [3] (%1 mov.l.m.atn (reg n) (reg m)) unless (/= (logand (reg n) 3) 0) verified 50/50
+mov.l.m.r0n [3] (%1 mov.l.m.r0n (reg n) (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg n))) 3) 0) verified 50/50
+mov.l.atm.n [3] (%1 mov.l.atm.n (reg m)) unless (/= (logand (reg m) 3) 0) verified 50/50
+mov.l.r0m.n [3] (%1 mov.l.r0m.n (reg m)) unless (/= (logand (wrap 32 (+ (reg 0) (reg m))) 3) 0) verified 50/50
+mov.l.m.dispn [3] (%1 mov.l.m.dispn (reg n) (reg m) d) unless (/= (logand (wrap 32 (+ (reg n) (* d 4))) 3) 0) verified 50/50
+mov.l.dispm.n [3] (%1 mov.l.dispm.n (reg m) d) unless (/= (logand (wrap 32 (+ (reg m) (* d 4))) 3) 0) verified 50/50
+sh1: 48 instructions with one register result or a store, 48 covered
+not covered:
+85 others: no result to cover (T only, control flow, other state)
+sh4 -> sh4: 34 sh4 tiles (prices: the model's cycles)
+add.m.n [1] (%1 add.m.n (reg n) (reg m)) verified 50/50
+add.i.n [1] (%1 add.i.n (reg n) i) verified 50/50
+addv.m.n [1] (%1 add.m.n (reg n) (reg m)) sr not covered verified 50/50
+sub.m.n [1] (%1 sub.m.n (reg n) (reg m)) verified 50/50
+subv.m.n [1] (%1 sub.m.n (reg n) (reg m)) sr not covered verified 50/50
+neg.m.n [1] (%1 neg.m.n (reg m)) verified 50/50
+dt.n [1] (%1 dt.n (reg n)) sr not covered verified 50/50
+and.m.n [1] (%1 and.m.n (reg n) (reg m)) verified 50/50
+or.m.n [1] (%1 or.m.n (reg n) (reg m)) verified 50/50
+xor.m.n [1] (%1 xor.m.n (reg n) (reg m)) verified 50/50
+not.m.n [1] (%1 not.m.n (reg m)) verified 50/50
+exts.b.m.n [1] (%1 exts.b.m.n (reg m)) verified 50/50
+exts.w.m.n [1] (%1 exts.w.m.n (reg m)) verified 50/50
+extu.b.m.n [1] (%1 extu.b.m.n (reg m)) verified 50/50
+extu.w.m.n [1] (%1 extu.w.m.n (reg m)) verified 50/50
+swap.b.m.n [1] (%1 swap.b.m.n (reg m)) verified 50/50
+swap.w.m.n [1] (%1 swap.w.m.n (reg m)) verified 50/50
+xtrct.m.n [1] (%1 xtrct.m.n (reg n) (reg m)) verified 50/50
+shll.n [1] (%1 shll.n (reg n)) sr not covered verified 50/50
+shal.n [1] (%1 shll.n (reg n)) sr not covered verified 50/50
+shlr.n [1] (%1 shlr.n (reg n)) sr not covered verified 50/50
+shar.n [1] (%1 shar.n (reg n)) sr not covered verified 50/50
+rotl.n [1] (%1 rotl.n (reg n)) sr not covered verified 50/50
+rotr.n [1] (%1 rotr.n (reg n)) sr not covered verified 50/50
+shll2.n [1] (%1 shll2.n (reg n)) verified 50/50
+shll8.n [1] (%1 shll8.n (reg n)) verified 50/50
+shll16.n [1] (%1 shll16.n (reg n)) verified 50/50
+shlr2.n [1] (%1 shlr2.n (reg n)) verified 50/50
+shlr8.n [1] (%1 shlr8.n (reg n)) verified 50/50
+shlr16.n [1] (%1 shlr16.n (reg n)) verified 50/50
+shad.m.n [1] (%1 shad.m.n (reg n) (reg m)) verified 50/50
+shld.m.n [1] (%1 shld.m.n (reg n) (reg m)) verified 50/50
+mov.m.n [0] verified 50/50
+mov.i.n [1] (%1 mov.i.n i) verified 50/50
+sh4: 34 instructions with one register result or a store, 34 covered
+not covered:
+177 others: no result to cover (T only, control flow, other state)
+[exit 0]
