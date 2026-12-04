@@ -1,0 +1,23 @@
+text BG0: x 0 red (3E), x 200 green (3E00), x 128 green (3E00) 0000003E
+  x 200 00003E00
+  x 128 00003E00
+scrolled 4: x 124 (3E00) x 123 (3E) 00003E00
+  x 123 0000003E
+object at 20..27: x 20 yellow (3E3E), x 28 red (3E) 00003E3E
+  x 28 0000003E
+window 0 x 0-9 objects only: x 5 backdrop (40404), x 10 red (3E) 00040404
+  x 10 0000003E
+BG0 blended 8:8 over the backdrop (20221) 00020221
+BG0 brightened 8 (20203F) 0020203F
+master down 16 (0) 00000000
+master up 8 (1F1F3E) 001F1F3E
+3D opaque blue at x 10 (3F0000) 003F0000
+3D red alpha 15 over BG1 green at x 200 (1F20) 00001F20
+VRAM display: white (3E3E3E) 003E3E3E
+main memory display: x 0 blue (3E0000) x 1 red (3E) x 2 green (3E00) 003E0000
+  x 1 0000003E
+  x 2 00003E00
+engine B off (3F3F3F) 003F3F3F
+engine B's backdrop blue (3E0000) 003E0000
+frame hash CC8E1FEC1B072325 lines 203 captures 0
+[exit 0]
