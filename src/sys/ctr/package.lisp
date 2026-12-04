@@ -5,8 +5,8 @@
 ;;;; physical addresses behind it (params.lisp, mem.lisp), the loader of its
 ;;;; containers (loader/: CIA, NCSD, NCCH, ExeFS, BLZ, RomFS, SMDH, 3DSX), the
 ;;;; ARM11's run loop with the hooks the HLE fills (cpu.lisp: an SVC, a time
-;;;; slice, a vblank), and the stand-ins of the PICA200 branch's functions
-;;;; (gpustub.lisp). Horizon's kernel and its services (src/sys/ctr/kernel,
+;;;; slice, a vblank), and the PICA200's side (gpu.lisp, gpulcd.lisp,
+;;;; gpuvk.lisp). Horizon's kernel and its services (src/sys/ctr/kernel,
 ;;;; ipc, service: package SYS.CTR.HLE) are an HLE area of their own; nothing
 ;;;; here depends on it.
 
@@ -34,5 +34,5 @@
     #:*next-vblank* #:*svc-count* #:+cpu-go+ #:+cpu-stop+ #:+cpu-idle+ #:cpu-run #:ctr-start #:cpu-stop
     #:say-trail #:say-regs #:ctr-svc #:hle-tick #:*event-at* #:gr #:hle-boot #:hle-vblank #:hle-say-summary
     #:cpu-set-tpidruro
-    ;; the PICA200's functions (gpustub.lisp, until the pica branch's own)
+    ;; the PICA200's functions (gpu.lisp, gpulcd.lisp)
     #:ctr-gpu-io-read #:ctr-gpu-io-write #:ctr-gx-run #:ctr-lcd-set-fb #:ctr-gpu-vblank #:ctr-gpu-take-irq #:gpu-say-summary))

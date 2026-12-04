@@ -16,8 +16,8 @@
 ;;;;     #x20.
 ;;;;
 ;;;; TriggerCmdReqQueue runs the queue's commands: RequestDma (0) is a copy
-;;;; here; the others go to the PICA200's (ctr-gx-run, gpustub.lisp until the
-;;;; pica branch's), which gives the interrupts they raise. Those are queued
+;;;; here; the others go to the PICA200's (ctr-gx-run, gpu.lisp), which
+;;;; gives the interrupts they raise. Those are queued
 ;;;; and the thread's event signaled. The GPU's registers (WriteHWRegs and
 ;;;; ReadHWRegs, at #x1EB00000 + their offset) go to ctr-gpu-io-write and
 ;;;; -read when they are the GPU's (#x1EF00000-#x1EF01FFF); the others (the

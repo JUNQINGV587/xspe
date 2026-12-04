@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The PICA200 (src/isa/pica) as the machine sees it, through the
-;;;; functions agreed between the branches (the ctr branch's gpustub.lisp,
-;;;; which this file and gpulcd.lisp replace in the build):
+;;;; functions agreed between the ctr and pica branches (this file and
+;;;; gpulcd.lisp replaced the ctr branch's stand-ins, gpustub.lisp):
 ;;;;
 ;;;;   (ctr-gpu-io-read addr), (ctr-gpu-io-write addr value): a GPU register
 ;;;;     at physical #x1EF00000-#x1EF01FFF: the PICA's 0x300 internal

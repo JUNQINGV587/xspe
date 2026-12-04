@@ -22,14 +22,14 @@ its keys are not described yet.
   at 804 MHz). The ARM946E-S does security and the ARM7TDMI runs DS and GBA software. Neither
   is emulated: the services that would talk to them are HLE.
 - Memory: 128 MiB of FCRAM (the New 3DS has 256) and 6 MiB of VRAM.
-- GPU: the DMP PICA200. It is the `pica` branch's guest. Until that branch merges,
-  `gpustub.lisp` stands in for its functions.
+- GPU: the DMP PICA200: src/isa/pica as a guest (its README), in the machine through
+  `gpu.lisp` and `gpulcd.lisp`, drawn by the pair `src/isel/picavk.lisp` (`gpuvk.lisp`).
 
 ## Layout
 
 | Area | Mode | What |
 |---|---|---|
-| `src/sys/ctr` | always | memory map (`params.lisp`); page states and FCRAM's pages, `ctr-paddr->vaddr` (`mem.lisp`); loader (`loader/`: BLZ, NCCH and ExeFS, CIA, NCSD, 3DSX, SMDH, the RomFS's place, the process's start); CPU run loop and the SVC (`cpu.lisp`); GPU stand-ins (`gpustub.lisp`); entry (`main.lisp`) |
+| `src/sys/ctr` | always | memory map (`params.lisp`); page states and FCRAM's pages, `ctr-paddr->vaddr` (`mem.lisp`); loader (`loader/`: BLZ, NCCH and ExeFS, CIA, NCSD, 3DSX, SMDH, the RomFS's place, the process's start); CPU run loop and the SVC (`cpu.lisp`); the GPU's registers, GX commands and LCDs (`gpu.lisp`, `gpulcd.lisp`), its triangles through the presenter (`gpuvk.lisp`); entry (`main.lisp`) |
 | `src/sys/ctr/kernel` | hle | Horizon's kernel: SVCs, threads, synchronization objects, handles, memory, and the CTR IPC with the services (`ipc/`, `service/`) |
 
 `XSPE_MODE=lle` (`XSPE_MACHINE_HLE_AREAS`) leaves the kernel out. The machine then loads the

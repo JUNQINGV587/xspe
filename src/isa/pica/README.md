@@ -121,9 +121,8 @@ describe the PICA's register command lists and the registers as GPU state
 side: `ctr-gpu-io-read`/`-write` (the registers at physical #x1EF00000),
 `ctr-gx-run` (GSP's GX commands: command lists, fills, display transfers,
 texture copies, cache flushes), `ctr-gpu-take-irq`, `ctr-lcd-set-fb` and
-`ctr-gpu-vblank` (both screens as one 400 x 480 picture). They replace the
-ctr branch's `gpustub.lisp`. `memstub.lisp` stands in for the ctr branch's
-`ctr-paddr->vaddr` until the branches merge.
+`ctr-gpu-vblank` (both screens as one 400 x 480 picture). They replaced
+the ctr branch's stand-ins (`gpustub.lisp`).
 `gpuvk.lisp` binds the two hooks to the pair PICA -> Vulkan
 (`src/isel/picavk.lisp`): `isa.pica:pica-triangles` draws each batch with
 `picavk:present-pica-draw`, and `ctr-gpu-sync` (before a transfer, a fill
