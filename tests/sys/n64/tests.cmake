@@ -4,7 +4,8 @@
 # hardware on hand-made cases (n64_dev; in an lle build n64_dev_lle, whose
 # LLE-only cases differ), and the machine as a program, evaluated and
 # lowered (n64_low, lower_n64_low); the run's stop at a refusal of the
-# CPU's description (n64_refuse).
+# CPU's description (n64_refuse); in an hle build, the graphics microcode
+# in HLE on hand-made display lists (n64_gfx).
 if(XSPE_MACHINE STREQUAL "n64")
     set(n64_t ${CMAKE_CURRENT_LIST_DIR})
     set(n64_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP} ${XSPE_N64})
@@ -19,12 +20,16 @@ if(XSPE_MACHINE STREQUAL "n64")
         # an HLE build's refusal: an LLE build's pc is 64 bits
         xspe_eval_test(n64_refuse ${n64_lisp} ${n64_t}/refuse.lisp)
     endif()
+    if(XSPE_HLE AND XSPE_N64_GFX_HLE)
+        # the graphics microcode in HLE (src/sys/n64/gfx) on hand-made display lists
+        xspe_eval_test(n64_gfx ${n64_lisp} ${XSPE_GFX} ${n64_t}/gfx.lisp)
+    endif()
 endif()
 
 # a cartridge the user has (never in git): the binary boots it and runs
 include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
 if(XSPE_MACHINE STREQUAL "n64")
-    xspe_test_input(XSPE_TEST_N64_ROM FILEPATH "an N64 ROM image for the game run gamerun_n64_rom" gamerun_n64_rom)
+    xspe_test_input(XSPE_TEST_N64_ROM FILEPATH "an N64 ROM image for the game runs gamerun_n64_rom and gamerun_n64_gfx" gamerun_n64_rom gamerun_n64_gfx)
 endif()
 if(XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_N64_ROM_GIVEN
         AND NOT XSPE_PLATFORM STREQUAL "dos")
@@ -32,4 +37,11 @@ if(XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_N64_ROM_G
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROM=${XSPE_TEST_N64_ROM}" -DFRAMES=60
             -P ${CMAKE_CURRENT_LIST_DIR}/rom.cmake
         DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
+    # the graphics HLE against the RSP, task by task (a build with n64-gfx-check)
+    if(XSPE_N64_GFX_CHECK)
+        add_custom_target(gamerun_n64_gfx
+            COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROM=${XSPE_TEST_N64_ROM}" -DFRAMES=600
+                -P ${CMAKE_CURRENT_LIST_DIR}/gfxrom.cmake
+            DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
+    endif()
 endif()

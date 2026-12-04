@@ -655,6 +655,17 @@ they belong to.
   User's Manual*, document U10504EJ7V0UM00 (7th edition). The pipeline,
   COP0, the TLB, exceptions, the FPU and its unimplemented operations,
   the caches. *(unverified: the edition is from memory.)*
+- **[F3DEX2]** Mr-Wiseguy (and contributors), *f3dex2*, a disassembly of
+  Nintendo's F3DEX2 graphics microcode family that rebuilds each version
+  byte for byte, https://github.com/Mr-Wiseguy/f3dex2 commit
+  `bd31393fd02b89e024b043c8c50c9a5a10143fb6` (2026-05-24), licence CC0
+  1.0. `f3dex2.s` (the code and the DMEM data layout: lightBufferMain at
+  0x220, ltBufOfs, movewordTable, the overlay table, task_init, the yield)
+  is transcribed instruction by instruction into src/sys/n64/gfx;
+  `ucodes_database.mk` gives each version's options (the `CFG_` and `BUG_`
+  flags, task.lisp `gfx-ucode-options`); `gbi_internal.h` the vertex
+  layout. No microcode text or data is in git: the HLE reads the game's
+  data from DMEM as rspboot loads it.
 
 ### Motorola 680x0 (src/isa/m68k: the 68000 to the 68060, the CPU32, the SCC68070)
 

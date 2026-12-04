@@ -413,6 +413,7 @@ The functions of the lowered description keep their names
 |---|---|
 | `auto_<name>` (label `auto`) | each ps3autotests program (`-DXSPE_AUTOTESTS`, an RPCS3/ps3autotests checkout) run with `--no-gpu --deterministic`, its TTY or `/app_home/output.txt` against the `.expected` (`tests/sys/ps3/auto`); known failures are listed there |
 | `gamerun_ps2_disc` (a game run, a build target) | a PS2 build: `XSPE_TEST_PS2_DISC` with `--no-gpu --deterministic --frame-hashes` for the frames `tests/sys/ps2/disc.txt` gives; the pictures it lists must appear, and no syscall without HLE be called (`tests/sys/ps2/kitdisc.cmake`; the log stays in `build-ps2/tests/sys/ps2/ps2_disc`) |
+| `gamerun_n64_gfx` (a game run, a build target) | an N64 build with `-DXSPE_N64_GFX_CHECK=ON`: `XSPE_TEST_N64_ROM` for 600 fields with each graphics task run on the RSP and then in HLE from the same state; passes when tasks were compared and none differs (`tests/sys/n64/gfxrom.cmake`, src/sys/n64/gfx/README.md) |
 | `gamerun_kit_disc` (a game run, a build target) | the disc image `XSPE_TEST_DISC` headless and deterministic for 120 flips: at least 100, no call of an unknown import or an HLE function without a body (`tests/sys/ps3/loader/kitdisc.cmake`); the frames stay in `build/tests/kit_disc/frames` |
 
 ## The PS1

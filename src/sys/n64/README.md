@@ -46,9 +46,12 @@ Examples (each area decides from [AETHER64] and the rule above):
 | the PIF's joybus commands, saves (EEPROM, SRAM, FlashRAM), the Controller Pak | the PIF ROM itself (boot IPL1/IPL2 from a user's file: `--pif FILE`) |
 | HLE boot: IPL1/IPL2 skipped, the cartridge's own IPL3 run from DMEM | |
 
-High-level emulated microcode (an audio or graphics task done in Lisp
-instead of on the RSP) would be an HLE area of its own later
-(`XSPE_MACHINE_HLE_AREAS`); it is not in the first version.
+High-level emulated microcode is an HLE area of its own
+(`XSPE_MACHINE_HLE_AREAS`): `src/sys/n64/gfx` does the graphics tasks of
+the F3DEX2 family in Lisp instead of on the RSP, in an HLE build with the
+`n64-gfx` switch (on in HLE, off in LLE; cmake/switch.cmake). An LLE
+build always runs the RSP. Audio tasks run on the RSP in both modes
+(gfx/README.md "Audio"). See src/sys/n64/gfx/README.md.
 
 ## Memory
 
@@ -155,6 +158,17 @@ address; the registers are the machine's (Lisp variables).
   boot (HLE: the state IPL1/IPL2 leave, then the cartridge's IPL3 runs from
   DMEM), VI's picture through the presenter and frame hashes, audio out
   through the platform, `main.lisp`.
+
+### `src/sys/n64/gfx` (the graphics microcode in HLE, an HLE area)
+
+- Package `SYS.N64.GFX`. It defines again the notinline hooks of
+  `sp.lisp` (`rsp-hle-start`, `rsp-hle-booted`, `rsp-hle-finish`) and, in a
+  build with the `n64-gfx-check` switch, of `dp.lisp` (`dp-capture`) and
+  `sp.lisp` (`sp-dma-written`).
+- The task's end is the scheduler's event `ev-sp-task` (`sched.lisp`).
+- Its RDP lists go through DPC_START and DPC_END to `dp-process`, as the
+  RSP's do: the RDP, and a presenter or the Voodoo2 path after it, see one
+  stream.
 
 Tests are our own programs, assembled from the description; no game or
 firmware goes into git (CLAUDE.md).

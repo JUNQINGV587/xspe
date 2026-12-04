@@ -13,9 +13,11 @@ set(XSPE_GUESTS mips rdp)
 set(XSPE_MIPS_MODELS vr4300 rsp)
 # hle (the default): the boot ROM skipped, the cartridge's IPL3 run from
 # DMEM; lle: also what only the boot ROM and test programs see, and --pif
-# (src/sys/n64/README.md, "HLE and LLE"). The HLE has no area of its own.
+# (src/sys/n64/README.md, "HLE and LLE"). The HLE's own area: the graphics
+# microcode in HLE (src/sys/n64/gfx, the n64-gfx switch).
 set(XSPE_MACHINE_MODES hle lle)
-set(XSPE_MACHINE_AREAS)
+set(XSPE_MACHINE_AREAS sys/n64/gfx)
+set(XSPE_MACHINE_HLE_AREAS sys/n64/gfx)
 # switches: interpreted, the CPU's accesses through the memory map
 set(XSPE_MACHINE_INTERP ON)
 set(XSPE_MIPS_BUS ON)

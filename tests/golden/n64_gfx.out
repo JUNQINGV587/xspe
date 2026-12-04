@@ -1,0 +1,38 @@
+pipe sync w0: ok
+pipe sync w1: ok
+prim color w0: ok
+prim color w1: ok
+texture image w0: ok
+texture image w1: segment 1 to physical: ok
+othermode w0: ok
+othermode w1: ok
+segment 1 in the segment table: ok
+othermode in DMEM: ok
+the display list stack empty: ok
+DPC_START at output_buff: ok
+DPC_END after 4 commands: ok
+rdpFifoPos: ok
+SP_STATUS: SIG2 halt broke intr-break: ok
+MI: SP's interrupt: ok
+commands run: ok
+yield: no command run: ok
+yield: the display list's place saved (DMA to RDRAM): ok
+yield: the text's address saved: ok
+yield: DMEM saved (othermode): ok
+yield: SP_STATUS SIG0 SIG1 SIG2 halt broke: ok
+yield: nothing to the RDP: ok
+G_CULLDL, NoN: past -z is not culled: ok
+G_CULLDL, NoN: past -w is culled: ok
+G_CULLDL: past -w is not culled: ok
+G_CULLDL: past -z is culled: ok
+G_CULLDL: past +x is culled: ok
+G_CULLDL: on screen is not culled: ok
+ltBufOfs = lightBufferMain - spFxBase: ok
+boot: 0x07C to 0x080 goes on: ok
+boot: still watched: ok
+n64 gfx: microcode text E6FDA00D at 00200000 not known: on the RSP
+boot: a jump to 0x080, an unknown text: ok
+boot: the RSP goes on: ok
+boot: counted on the RSP: ok
+failures: 0
+[exit 0]
