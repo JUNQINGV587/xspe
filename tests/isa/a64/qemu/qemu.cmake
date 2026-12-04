@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A64 against qemu-aarch64 (docs/isa.md, "Tests"): body.s run in qemu-aarch64 -cpu cortex-a57 (wrap.s around it,
-# a static Linux program) and in xspe's interpreter (qemu.lisp, ctil --eval) must leave the same x0-x28.
+# a static program with the host's system calls) and in xspe's interpreter (qemu.lisp, ctil --eval) must leave
+# the same x0-x28.
 # -DQEMU= -DMC= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;lib;a64 files" -DSRC= -DOUT=. Without qemu-aarch64 it
 # says SKIP, which the test takes as a skip.
 if(NOT QEMU)
@@ -15,7 +16,13 @@ function(run)
 endfunction()
 file(MAKE_DIRECTORY ${OUT})
 run(${MC} --triple=aarch64 -filetype=obj -o ${OUT}/body.o ${SRC}/body.s)
-run(${MC} --triple=aarch64 -filetype=obj -o ${OUT}/wrap.o ${SRC}/wrap.s)
+# qemu's user mode takes the system calls of its host: bsd-user on FreeBSD, linux-user on Linux
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "FreeBSD")
+    set(sys --defsym=SYS_WRITE=4 --defsym=SYS_EXIT=1)
+else()
+    set(sys --defsym=SYS_WRITE=64 --defsym=SYS_EXIT=93)
+endif()
+run(${MC} --triple=aarch64 -filetype=obj ${sys} -o ${OUT}/wrap.o ${SRC}/wrap.s)
 run(${LD} -static -o ${OUT}/prog ${OUT}/wrap.o ${OUT}/body.o)
 run(${OBJCOPY} -O binary --only-section=.text ${OUT}/body.o ${OUT}/body.bin)
 # qemu's x0-x28, as qemu.lisp prints them
@@ -37,6 +44,8 @@ foreach(r RANGE 28)
     string(TOUPPER "${word}" word)
     string(APPEND want "x${r} ${word}\n")
 endforeach()
+# tests.cmake escapes the list's semicolons to keep -DLISP= one argument; they come here as \;
+string(REPLACE "\\;" ";" LISP "${LISP}")
 file(WRITE ${OUT}/paths.lisp "(in-package :isa.a64)\n(defparameter *qemu-body* \"${OUT}/body.bin\")\n")
 execute_process(COMMAND ${CTIL} --eval ${LISP} ${OUT}/paths.lisp ${SRC}/qemu.lisp
     OUTPUT_VARIABLE got ERROR_VARIABLE err RESULT_VARIABLE rc)

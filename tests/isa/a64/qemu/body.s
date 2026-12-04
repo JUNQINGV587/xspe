@@ -45,13 +45,16 @@ body:   sub     sp, sp, #256
         ldr     x22, [x9, w12, sxtw #3]
         ldr     x22, [x9], #8
         sub     x9, x9, #8
-        // the exclusives: a store that succeeds, one after CLREX, a narrow one into a wide value
+        // the exclusives: a store that succeeds, one after CLREX, a halfword pair. Not a
+        // narrow store into a wide load's value: whether it succeeds is CONSTRAINED
+        // UNPREDICTABLE ([ARMARM-A], "Load-Exclusive and Store-Exclusive instruction
+        // usage restrictions"); qemu stores and gives 1, ScarletNX's cpu.h stores and gives 0
         ldxr    x23, [x9]
         stxr    w24, x1, [x9]
         ldxr    x25, [x9]
         clrex
         stxr    w26, x0, [x9]
-        ldaxr   x27, [x9]
+        ldaxrh  w27, [x9]
         stlxrh  w28, w0, [x9]
         ldr     x25, [x9]
         // the ordered accesses

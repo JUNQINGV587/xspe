@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A static Linux program around body.s for qemu-aarch64: it calls body,
+// A static program around body.s for qemu-aarch64: it calls body,
 // writes x0-x28 to stdout as 29 little-endian doublewords and exits 0.
+// SYS_WRITE and SYS_EXIT come from qemu.cmake (--defsym): qemu's user mode
+// takes the host's system calls (linux-user 64 and 93, bsd-user 4 and 1).
         .text
         .global _start
 _start: bl      body
@@ -23,8 +25,8 @@ _start: bl      body
         mov     x0, #1
         mov     x1, sp
         mov     x2, #232
-        mov     x8, #64                 // write
+        mov     x8, #SYS_WRITE
         svc     #0
         mov     x0, #0
-        mov     x8, #93                 // exit
+        mov     x8, #SYS_EXIT
         svc     #0
