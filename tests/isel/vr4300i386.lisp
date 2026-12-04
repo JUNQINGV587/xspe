@@ -4,3 +4,4 @@
 (in-package :isel)
 (print-vr4300-i386 'isa.mips::vr4300)
 (print-vr4300-i386-branches 'isa.mips::vr4300)
+(print-vr4300-i386-loads 'isa.mips::vr4300)
