@@ -9,4 +9,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ops.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/asm.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/asm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/regs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/format.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cmd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/derive.lisp)

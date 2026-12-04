@@ -21,4 +21,15 @@
     #:defpica #:pica-src #:pica-write #:pica-operand-value #:pica-pattern-sel #:pica-source #:pica-store
     #:pica-execute #:pica-decode #:pica-step #:pica-run #:pica-emit #:pica-insn-name
     ;; assembling (asm.lisp)
-    #:pica-assemble #:pica-disassemble #:pica-opdesc-word))
+    #:pica-assemble #:pica-disassemble #:pica-opdesc-word
+    ;; the command processor (regs.lisp, cmd.lisp, draw.lisp, derive.lisp)
+    #:pica-gpu #:make-pica-gpu #:pica-gpu-init #:pg-regs #:pg-vs #:pg-gs #:pg-gfx #:pg-irq #:pg-draws #:pg-lists
+    #:pg-batch #:pg-why #:pg-refused #:pg-result #:pg-gfx-indexed #:pg-gfx-vertices #:pg-lut-fog #:pg-lut-light
+    #:pg-lut-writes #:pg-vs-version
+    #:pica-batch #:pb-words #:pb-count #:pb-triangles #:+pica-vertex-words+ #:+pica-batch-vertices+
+    #:pica-cmd-run #:pica-reg-write #:pica-read32 #:pica-write32 #:pica-triangles #:pica-refuse #:pica-derive
+    #:+pica-ok+ #:+pica-unsupported+ #:+pica-fault+
+    ;; formats (format.lisp)
+    #:pica-texture-format #:pica-color-format #:pica-fb-color-format #:pica-depth-format #:pica-pixel-bytes
+    #:pica-depth-bytes #:pica-morton8 #:pica-tile8-offset #:pica-pixel-decode #:pica-pixel-encode #:pica-rgba
+    #:pica-texel #:pica-etc1 #:pica-tile-bytes))

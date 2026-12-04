@@ -69,17 +69,47 @@ Choices *(unverified)*, which the maintainer can change:
   oldest entry when full; a fourth CALL closing at once leaves the pc;
 - a word of no instruction does nothing (counted in `pica-unknown`).
 
+## The command processor
+
+`regs.lisp`, `cmd.lisp`, `draw.lisp`, `format.lisp` and `derive.lisp`
+describe the PICA's register command lists and the registers as GPU state
+[SCARLETNX] (pica.c, draw.c, raster.c, texture.c, transfer.c) [AZAHAR]:
+
+- `pica-cmd-run g address size`: a list at a physical address. Headers
+  (register, byte enable, count, consecutive bit), the byte masks, and the
+  writes that act: the P3D interrupt and its autostop, the command buffer
+  jumps, the shader units' uniforms (float24 or f32), programs and
+  descriptors (the vertex unit's shared with the geometry unit), the LUTs,
+  the default attributes and immediate mode, the draws.
+- A draw runs the vertex loaders, the index buffer, the vertex shader (this
+  interpreter) and the primitive assembler on the CPU, as Azahar's software
+  path. The triangles go to `pica-triangles g batch` with the abstract
+  state `pica-derive` sets: the viewport, scissor, culling, texture units
+  0-2, the six TEV stages (gfx `env-stage`, `env-buffer`), fog by the LUT
+  (`fog-lut`), alpha, stencil, depth, blending or a logic op, the colour
+  and depth buffers.
+- Formats: texfmt codes #x17000 (textures 0-13), #x17100 (colour buffers,
+  the transfers' numbering), #x17200 (depth); the 8x8 tile layout (gfx
+  `tile8`); ETC1, ETC1A4, I4 and A4 as codecs no host has, decoded by
+  `pica-texel`.
+- Guest memory: `pica-read32` and `pica-write32` (physical addresses), which
+  the machine defines again.
+
 ## Not done
 
 - DST, DSTI, LITP: neither ScarletNX nor Azahar gives what they compute.
   A program that runs one stops with `:unsupported` and `pica-why`
   (`+why-dst+`, `+why-litp+`).
-- The geometry shader's emitter is a hook (`pica-emit`): the command
-  processor defines it again.
+- The geometry shader's emitter is a hook (`pica-emit`). A draw through
+  the geometry shader is refused by name and counted (`pica-refuse`).
+- Fragment lighting, the procedural texture, cube, shadow and projected
+  textures, gas fog and W-buffering: the state is derived without them,
+  each counted and named once.
 
 ## Tests
 
 | Test | What |
 |---|---|
 | `pica_sem` | the decoder, the opcodes against nihstro's, the float formats, each instruction on hand-computed values, the flow control (IF, LOOP, BREAKC, CALL, CALLU, JMPU), the address registers |
+| `pica_cmd` | a command list of our own: uploads, uniforms, a loader, a draw, byte masks, consecutive writes, the interrupt's autostop, the derived state; tiles, pixel codecs, ETC1, a texel |
 | `pica_prog`, `lower_pica` | a vertex shader of our own (a matrix transform, a colour, a loop), evaluated and lowered to C: the same output |

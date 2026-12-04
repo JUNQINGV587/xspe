@@ -207,9 +207,11 @@
 ;; texfmt.lisp: rows, Z order, the GS's local memory (by the format's size; -s PSMCT16S's block
 ;; order, -z the Z formats' blocks, -zs PSMZ16S's); amd-tiled: Liverpool's tile mode TILE-MODE
 ;; (src/isa/pm4/tile.lisp); morton-yx: Z order with y in bit 0 (the PS Vita's swizzled textures and
-;; surfaces); tile32: 32 x 32 tiles of rows, the tiles in rows (the PS Vita's tiled ones): src/isa/gxm/layout.lisp
+;; surfaces); tile32: 32 x 32 tiles of rows, the tiles in rows (the PS Vita's tiled ones): src/isa/gxm/layout.lisp;
+;; tile8: 8 x 8 tiles in Z order inside, the tiles in rows, the rows from the image's bottom up (the 3DS's
+;; textures and render targets): src/isa/pica/format.lisp
 (defgfxenum texture-layout linear morton gs-swizzle gs-swizzle-s gs-swizzle-z gs-swizzle-zs amd-tiled
-  morton-yx tile32)
+  morton-yx tile32 tile8)
 (defgfxenum component-swizzle identity zero one r g b a)
 (defgfxenum address-mode repeat mirrored-repeat clamp-to-edge clamp-to-border mirror-clamp-to-edge
   clamp mirror-once-clamp-to-border mirror-once-clamp    ; the RSX's (GL's CLAMP, mirror once)
@@ -240,9 +242,21 @@
   zero one shade shade-alpha texel0 texel0-alpha texel1 texel1-alpha constant0 constant0-alpha
   constant1 constant1-alpha previous previous-alpha depth lod lod-fraction w)
 ;; what the fog factor comes from: a vertex's FOG (the GS's), a table indexed by 1/w (the Voodoo's),
-;; the iterated alpha, the iterated depth's high bits, the iterated w's integer bits
+;; the iterated alpha, the iterated depth's high bits, the iterated w's integer bits, the FOG-LUT
+;; indexed by the depth (the 3DS's)
 (defgfxenum fog-source vertex table iterated-alpha iterated-depth iterated-w
-  depth-table)                                          ; a table of densities by the pixel's stored depth (the DS's)
+  depth-table                                           ; a table of densities by the pixel's stored depth (the DS's)
+  depth-lut)
+;; a texture-environment combiner (ENV-STAGE, below; OpenGL's texture environment combine): what a
+;; source reads (the iterated colour, fragment lighting's primary and secondary colours, texture units
+;; 0-3, the combiner buffer, the stage's constant, the previous stage), which channels of it an operand
+;; takes, and the operation of the three operands A B C
+(defgfxenum env-source shade lit-primary lit-secondary texture0 texture1 texture2 texture3 buffer constant
+  previous zero)
+(defgfxenum env-operand color one-minus-color alpha one-minus-alpha red one-minus-red green one-minus-green
+  blue one-minus-blue zero)
+(defgfxenum env-op replace modulate add add-signed interpolate subtract dot3-rgb dot3-rgba multiply-add
+  add-multiply)
 ;; what the depth buffer holds: the iterated z, or 1/w as a 4.12 float (the Voodoo's W-buffer)
 (defgfxenum depth-kind z w-float)
 ;; a pixel mask: none, a 32-bit pattern rotated a pixel at a time, a 8 x 4 pattern by position
@@ -366,6 +380,31 @@
     (color-c-complement u1) (color-d (enum combine-source)) (color-invert u1)
     (alpha-a (enum combine-source)) (alpha-b (enum combine-source)) (alpha-c (enum combine-source))
     (alpha-c-complement u1) (alpha-d (enum combine-source)) (alpha-invert u1))
+  ;; texture-environment combiner stages, in order, on 8-bit channels (0..255 as 0..1): each stage reads
+  ;; three operands for colour and three for alpha (ENV-SOURCE, through ENV-OPERAND), combines them by
+  ;; ENV-OP (replace A; modulate A*B; add A+B; add-signed A+B-0.5; interpolate A*C+B*(1-C); subtract A-B;
+  ;; dot3 4((A-0.5).(B-0.5)), in RGB or RGBA; multiply-add A*B+C; add-multiply (A+B)*C), clamps, then
+  ;; multiplies by SCALE (1, 2, 4) and clamps; CONSTANT is the stage's #xAABBGGRR. The buffer (ENV-BUFFER's
+  ;; colour at first) a stage reads is the one the stage before it left: with BUFFER-COLOR (-ALPHA) a
+  ;; stage puts its result's colour (alpha) in the buffer the next stage reads. The 3DS's six TEV stages
+  ;; (src/isa/pica/frag.lisp has the arithmetic). COUNT 0: none
+  (env-stage (:index 6 :count t :part :fragment-shader)
+    (color-source0 (enum env-source)) (color-source1 (enum env-source)) (color-source2 (enum env-source))
+    (color-operand0 (enum env-operand)) (color-operand1 (enum env-operand)) (color-operand2 (enum env-operand))
+    (alpha-source0 (enum env-source)) (alpha-source1 (enum env-source)) (alpha-source2 (enum env-source))
+    (alpha-operand0 (enum env-operand) 2) (alpha-operand1 (enum env-operand) 2) (alpha-operand2 (enum env-operand) 2)
+    (color-op (enum env-op)) (alpha-op (enum env-op)) (color-scale u8 1) (alpha-scale u8 1) (constant u32)
+    (buffer-color u1) (buffer-alpha u1))
+  (env-buffer (:part :fragment-shader)
+    (color u32))
+  ;; fog of source DEPTH-LUT: for the depth d (1 - d with FOG-DEPTH FLIP) times 128, entry i = its whole
+  ;; part, k = VALUE (0..2047 as 0..1) plus DELTA (signed, the same scale) times its fraction, clamped to
+  ;; [0, 1]: the factor of the incoming colour, Cout = k * Cin + (1 - k) * Cfog (FOG's f is 1 - k). The
+  ;; 3DS's fog LUT
+  (fog-lut (:index 128 :part :fragment-shader)
+    (value u16) (delta s16))
+  (fog-depth (:part :fragment-shader)
+    (flip u1))
   ;; a colour key: a pixel whose colour after texturing (before the combine) is R G B is not drawn
   (chroma-key (:part :fragment-shader)
     (enable u1) (r u8) (g u8) (b u8))
