@@ -22,7 +22,7 @@ function(xspe_alpha_files var models)
         list(APPEND l ${d}/model/${m}.lisp)
     endforeach()
     list(APPEND l ${d}/state.lisp ${d}/defalpha.lisp ${d}/gen/opcodes.lisp ${d}/int.lisp ${d}/byte.lisp
-        ${d}/ieee.lisp ${d}/vax.lisp ${d}/pal.lisp ${d}/exec.lisp)
+        ${d}/ieee.lisp ${d}/vax.lisp ${d}/pal.lisp ${d}/exec.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
 xspe_alpha_files(xspe_alpha_l "${XSPE_ALPHA_MODELS}")

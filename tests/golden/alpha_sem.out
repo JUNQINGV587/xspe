@@ -1,0 +1,973 @@
+ev4   addq r1,#5,r2                                0000000000000004
+ev4   addl sign-extends                            FFFFFFFF80000000
+ev4   addl no trap                                 0000000000000000
+ev4   addl/v writes the result                     FFFFFFFF80000000
+ev4   addl/v arithmetic trap                       0000000000000004
+ev4   addl/v summary IOV                           0000000000000040
+ev4   addl/v write mask r3                         0000000000000008
+ev4   addl/v pc at the instruction                 0000000000001000
+ev4   negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev4   s4addq                                       0000000000000016
+ev4   s8subl                                       FFFFFFFFFFFFFFFE
+ev4   mulq 2^32*2^32                               0000000000000000
+ev4   umulh 2^32*2^32                              0000000000000001
+ev4   mulq/v overflow traps                        0000000000000040
+ev4   mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev4   mulq/v no trap                               0000000000000000
+ev4   mull low 32 bits sign-extended               FFFFFFFF80000007
+ev4   cmpbge                                       000000000000007F
+ev4   cmplt -1,0                                   0000000000000001
+ev4   cmpult -1,0                                  0000000000000000
+ev4   cmple 0,#0                                   0000000000000001
+ev4   sll by 67 = by 3                             0000000000000008
+ev4   sra                                          F800000000000000
+ev4   srl                                          0800000000000000
+ev4   bic                                          00000000000000F0
+ev4   not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev4   eqv                                          FFFFFFFFFFFFFFF0
+ev4   cmoveq taken                                 0000000000000009
+ev4   cmovlbs not taken                            0000000000000005
+ev4   a write of r31 dropped                       0000000000000000
+ev4   amask #xFF                                   00000000000000FF
+ev4   implver                                      0000000000000000
+ev4   extbl off 2                                  00000000000000AB
+ev4   extql off 3                                  0000000123456789
+ev4   extwh off 7                                  000000000000EF00
+ev4   extqh off 0                                  0123456789ABCDEF
+ev4   insbl off 3                                  00000000FF000000
+ev4   inswh off 7                                  00000000000000AB
+ev4   insqh off 0                                  0000000000000000
+ev4   mskbl off 1                                  FFFFFFFFFFFF00FF
+ev4   mskqh off 3                                  FFFFFFFFFF000000
+ev4   msklh off 6                                  FFFFFFFFFFFF0000
+ev4   zap #x0F                                     FFFFFFFF00000000
+ev4   zapnot #x0F                                  00000000FFFFFFFF
+ev4   ldl sign-extends                             FFFFFFFF80000000
+ev4   ldq_u aligns                                 80000000FFFFFFF0
+ev4   ldq unaligned: fault                         0000000000000002
+ev4   ldq unaligned: address                       000000000000200D
+ev4   ldq unaligned: r5 not written                0000000000000000
+ev4   lda                                          00000000000000F8
+ev4   ldah                                         FFFFFFFFFFFF0000
+ev4   stq_c succeeds                               0000000000000001
+ev4   stq_c again fails                            0000000000000000
+ev4   the first store only                         000000000000004D
+ev4   beq taken                                    0000000000000000
+ev4   beq target                                   0000000000000002
+ev4   bne not taken                                0000000000001004
+ev4   bsr link                                     0000000000001004
+ev4   bsr target                                   0000000000001008
+ev4   jsr link                                     0000000000001004
+ev4   jsr target, low bits cleared                 0000000000003000
+ev4   jmp r27,(r27): rb read first                 0000000000003000
+ev4   jmp r27,(r27): link                          0000000000001004
+ev4   call_pal callsys: pending                    0000000000000005
+ev4   call_pal function                            0000000000000083
+ev4   call_pal #x40: OPCDEC                        0000000000000001
+ev4   opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev4   rpcc counts                                  0000000000000001
+ev4   ctpop without CIX: OPCDEC                    0000000000000001
+ev4   addt 1+2                                     4008000000000000
+ev4   adds 1.5+1.5                                 4008000000000000
+ev4   divt 1/0: trap                               0000000000000004
+ev4   divt 1/0: DZE                                0000000000000004
+ev4   divt 1/0: write mask f3                      0000000800000000
+ev4   divt/sui 1/0: DZE and SWC                    0000000000000005
+ev4   mult underflow: true zero                    0000000000000000
+ev4   mult underflow: no trap                      0000000000000000
+ev4   mult/u underflow: UNF                        0000000000000010
+ev4   addt denormal operand: INV                   0000000000000002
+ev4   cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev4   cvttq 3.5 (to nearest even)                  0000000000000004
+ev4   cvttq/svc 2^63: IOV                          0000000000000041
+ev4   cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev4   cvttq/c no /V: no trap                       0000000000000000
+ev4   cvtqt -3                                     C008000000000000
+ev4   cmptlt 1<2                                   4000000000000000
+ev4   cmptle NaN: INV                              0000000000000002
+ev4   cmpteq quiet NaN: false, no trap             0000000000000000
+ev4   cvtql -5                                     C7FFFFFF60000000
+ev4   cvtlq back                                   FFFFFFFFFFFFFFFB
+ev4   cvtql/v out of range: IOV                    0000000000000040
+ev4   cvtts rounds to nearest                      3FF0000020000000
+ev4   addt/d, DYN plus infinity                    3FF0000000000001
+ev4   mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev4   cpysn                                        BFF0000000000000
+ev4   fbge -0 taken                                0000000000001008
+ev4   ldg of D bytes                               41549A784BCD1B88
+ev4   ldg of G bytes                               402A934F0979A371
+ev4   ldf of F bytes                               402A934F00000000
+ev4   lds of S bytes                               400A934F00000000
+ev4   cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev4   stg swaps back                               A3710979934F402A
+ev4   stf back                                     FFFFFFFF9A784154
+ev4   addg 1+1                                     4020000000000000
+ev4   addf 1+1                                     4020000000000000
+ev4   subg x-x: true zero                          0000000000000000
+ev4   addg reserved operand: INV                   0000000000000002
+ev4   divg by 0: DZE                               0000000000000004
+ev4   mulf 2^100*2^100: OVF                        0000000000000008
+ev4   mulg 2^100*2^100                             4C90000000000000
+ev4   cvtqg -7                                     C03C000000000000
+ev4   cvtgq back                                   FFFFFFFFFFFFFFF9
+ev4   cmpglt -7<1: 0.5 in G                        4000000000000000
+ev4   cvtgf rounds to 24 bits                      402A934F00000000
+ev45  addq r1,#5,r2                                0000000000000004
+ev45  addl sign-extends                            FFFFFFFF80000000
+ev45  addl no trap                                 0000000000000000
+ev45  addl/v writes the result                     FFFFFFFF80000000
+ev45  addl/v arithmetic trap                       0000000000000004
+ev45  addl/v summary IOV                           0000000000000040
+ev45  addl/v write mask r3                         0000000000000008
+ev45  addl/v pc at the instruction                 0000000000001000
+ev45  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev45  s4addq                                       0000000000000016
+ev45  s8subl                                       FFFFFFFFFFFFFFFE
+ev45  mulq 2^32*2^32                               0000000000000000
+ev45  umulh 2^32*2^32                              0000000000000001
+ev45  mulq/v overflow traps                        0000000000000040
+ev45  mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev45  mulq/v no trap                               0000000000000000
+ev45  mull low 32 bits sign-extended               FFFFFFFF80000007
+ev45  cmpbge                                       000000000000007F
+ev45  cmplt -1,0                                   0000000000000001
+ev45  cmpult -1,0                                  0000000000000000
+ev45  cmple 0,#0                                   0000000000000001
+ev45  sll by 67 = by 3                             0000000000000008
+ev45  sra                                          F800000000000000
+ev45  srl                                          0800000000000000
+ev45  bic                                          00000000000000F0
+ev45  not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev45  eqv                                          FFFFFFFFFFFFFFF0
+ev45  cmoveq taken                                 0000000000000009
+ev45  cmovlbs not taken                            0000000000000005
+ev45  a write of r31 dropped                       0000000000000000
+ev45  amask #xFF                                   00000000000000FF
+ev45  implver                                      0000000000000000
+ev45  extbl off 2                                  00000000000000AB
+ev45  extql off 3                                  0000000123456789
+ev45  extwh off 7                                  000000000000EF00
+ev45  extqh off 0                                  0123456789ABCDEF
+ev45  insbl off 3                                  00000000FF000000
+ev45  inswh off 7                                  00000000000000AB
+ev45  insqh off 0                                  0000000000000000
+ev45  mskbl off 1                                  FFFFFFFFFFFF00FF
+ev45  mskqh off 3                                  FFFFFFFFFF000000
+ev45  msklh off 6                                  FFFFFFFFFFFF0000
+ev45  zap #x0F                                     FFFFFFFF00000000
+ev45  zapnot #x0F                                  00000000FFFFFFFF
+ev45  ldl sign-extends                             FFFFFFFF80000000
+ev45  ldq_u aligns                                 80000000FFFFFFF0
+ev45  ldq unaligned: fault                         0000000000000002
+ev45  ldq unaligned: address                       000000000000200D
+ev45  ldq unaligned: r5 not written                0000000000000000
+ev45  lda                                          00000000000000F8
+ev45  ldah                                         FFFFFFFFFFFF0000
+ev45  stq_c succeeds                               0000000000000001
+ev45  stq_c again fails                            0000000000000000
+ev45  the first store only                         000000000000004D
+ev45  beq taken                                    0000000000000000
+ev45  beq target                                   0000000000000002
+ev45  bne not taken                                0000000000001004
+ev45  bsr link                                     0000000000001004
+ev45  bsr target                                   0000000000001008
+ev45  jsr link                                     0000000000001004
+ev45  jsr target, low bits cleared                 0000000000003000
+ev45  jmp r27,(r27): rb read first                 0000000000003000
+ev45  jmp r27,(r27): link                          0000000000001004
+ev45  call_pal callsys: pending                    0000000000000005
+ev45  call_pal function                            0000000000000083
+ev45  call_pal #x40: OPCDEC                        0000000000000001
+ev45  opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev45  rpcc counts                                  0000000000000001
+ev45  ctpop without CIX: OPCDEC                    0000000000000001
+ev45  addt 1+2                                     4008000000000000
+ev45  adds 1.5+1.5                                 4008000000000000
+ev45  divt 1/0: trap                               0000000000000004
+ev45  divt 1/0: DZE                                0000000000000004
+ev45  divt 1/0: write mask f3                      0000000800000000
+ev45  divt/sui 1/0: DZE and SWC                    0000000000000005
+ev45  mult underflow: true zero                    0000000000000000
+ev45  mult underflow: no trap                      0000000000000000
+ev45  mult/u underflow: UNF                        0000000000000010
+ev45  addt denormal operand: INV                   0000000000000002
+ev45  cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev45  cvttq 3.5 (to nearest even)                  0000000000000004
+ev45  cvttq/svc 2^63: IOV                          0000000000000041
+ev45  cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev45  cvttq/c no /V: no trap                       0000000000000000
+ev45  cvtqt -3                                     C008000000000000
+ev45  cmptlt 1<2                                   4000000000000000
+ev45  cmptle NaN: INV                              0000000000000002
+ev45  cmpteq quiet NaN: false, no trap             0000000000000000
+ev45  cvtql -5                                     C7FFFFFF60000000
+ev45  cvtlq back                                   FFFFFFFFFFFFFFFB
+ev45  cvtql/v out of range: IOV                    0000000000000040
+ev45  cvtts rounds to nearest                      3FF0000020000000
+ev45  addt/d, DYN plus infinity                    3FF0000000000001
+ev45  mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev45  cpysn                                        BFF0000000000000
+ev45  fbge -0 taken                                0000000000001008
+ev45  ldg of D bytes                               41549A784BCD1B88
+ev45  ldg of G bytes                               402A934F0979A371
+ev45  ldf of F bytes                               402A934F00000000
+ev45  lds of S bytes                               400A934F00000000
+ev45  cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev45  stg swaps back                               A3710979934F402A
+ev45  stf back                                     FFFFFFFF9A784154
+ev45  addg 1+1                                     4020000000000000
+ev45  addf 1+1                                     4020000000000000
+ev45  subg x-x: true zero                          0000000000000000
+ev45  addg reserved operand: INV                   0000000000000002
+ev45  divg by 0: DZE                               0000000000000004
+ev45  mulf 2^100*2^100: OVF                        0000000000000008
+ev45  mulg 2^100*2^100                             4C90000000000000
+ev45  cvtqg -7                                     C03C000000000000
+ev45  cvtgq back                                   FFFFFFFFFFFFFFF9
+ev45  cmpglt -7<1: 0.5 in G                        4000000000000000
+ev45  cvtgf rounds to 24 bits                      402A934F00000000
+ev5   addq r1,#5,r2                                0000000000000004
+ev5   addl sign-extends                            FFFFFFFF80000000
+ev5   addl no trap                                 0000000000000000
+ev5   addl/v writes the result                     FFFFFFFF80000000
+ev5   addl/v arithmetic trap                       0000000000000004
+ev5   addl/v summary IOV                           0000000000000040
+ev5   addl/v write mask r3                         0000000000000008
+ev5   addl/v pc at the instruction                 0000000000001000
+ev5   negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev5   s4addq                                       0000000000000016
+ev5   s8subl                                       FFFFFFFFFFFFFFFE
+ev5   mulq 2^32*2^32                               0000000000000000
+ev5   umulh 2^32*2^32                              0000000000000001
+ev5   mulq/v overflow traps                        0000000000000040
+ev5   mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev5   mulq/v no trap                               0000000000000000
+ev5   mull low 32 bits sign-extended               FFFFFFFF80000007
+ev5   cmpbge                                       000000000000007F
+ev5   cmplt -1,0                                   0000000000000001
+ev5   cmpult -1,0                                  0000000000000000
+ev5   cmple 0,#0                                   0000000000000001
+ev5   sll by 67 = by 3                             0000000000000008
+ev5   sra                                          F800000000000000
+ev5   srl                                          0800000000000000
+ev5   bic                                          00000000000000F0
+ev5   not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev5   eqv                                          FFFFFFFFFFFFFFF0
+ev5   cmoveq taken                                 0000000000000009
+ev5   cmovlbs not taken                            0000000000000005
+ev5   a write of r31 dropped                       0000000000000000
+ev5   amask #xFF                                   00000000000000FF
+ev5   implver                                      0000000000000001
+ev5   extbl off 2                                  00000000000000AB
+ev5   extql off 3                                  0000000123456789
+ev5   extwh off 7                                  000000000000EF00
+ev5   extqh off 0                                  0123456789ABCDEF
+ev5   insbl off 3                                  00000000FF000000
+ev5   inswh off 7                                  00000000000000AB
+ev5   insqh off 0                                  0000000000000000
+ev5   mskbl off 1                                  FFFFFFFFFFFF00FF
+ev5   mskqh off 3                                  FFFFFFFFFF000000
+ev5   msklh off 6                                  FFFFFFFFFFFF0000
+ev5   zap #x0F                                     FFFFFFFF00000000
+ev5   zapnot #x0F                                  00000000FFFFFFFF
+ev5   ldl sign-extends                             FFFFFFFF80000000
+ev5   ldq_u aligns                                 80000000FFFFFFF0
+ev5   ldq unaligned: fault                         0000000000000002
+ev5   ldq unaligned: address                       000000000000200D
+ev5   ldq unaligned: r5 not written                0000000000000000
+ev5   lda                                          00000000000000F8
+ev5   ldah                                         FFFFFFFFFFFF0000
+ev5   stq_c succeeds                               0000000000000001
+ev5   stq_c again fails                            0000000000000000
+ev5   the first store only                         000000000000004D
+ev5   beq taken                                    0000000000000000
+ev5   beq target                                   0000000000000002
+ev5   bne not taken                                0000000000001004
+ev5   bsr link                                     0000000000001004
+ev5   bsr target                                   0000000000001008
+ev5   jsr link                                     0000000000001004
+ev5   jsr target, low bits cleared                 0000000000003000
+ev5   jmp r27,(r27): rb read first                 0000000000003000
+ev5   jmp r27,(r27): link                          0000000000001004
+ev5   call_pal callsys: pending                    0000000000000005
+ev5   call_pal function                            0000000000000083
+ev5   call_pal #x40: OPCDEC                        0000000000000001
+ev5   opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev5   rpcc counts                                  0000000000000001
+ev5   ctpop without CIX: OPCDEC                    0000000000000001
+ev5   addt 1+2                                     4008000000000000
+ev5   adds 1.5+1.5                                 4008000000000000
+ev5   divt 1/0: trap                               0000000000000004
+ev5   divt 1/0: DZE                                0000000000000004
+ev5   divt 1/0: write mask f3                      0000000800000000
+ev5   divt/sui 1/0: DZE and SWC                    0000000000000005
+ev5   mult underflow: true zero                    0000000000000000
+ev5   mult underflow: no trap                      0000000000000000
+ev5   mult/u underflow: UNF                        0000000000000010
+ev5   addt denormal operand: INV                   0000000000000002
+ev5   cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev5   cvttq 3.5 (to nearest even)                  0000000000000004
+ev5   cvttq/svc 2^63: IOV                          0000000000000041
+ev5   cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev5   cvttq/c no /V: no trap                       0000000000000000
+ev5   cvtqt -3                                     C008000000000000
+ev5   cmptlt 1<2                                   4000000000000000
+ev5   cmptle NaN: INV                              0000000000000002
+ev5   cmpteq quiet NaN: false, no trap             0000000000000000
+ev5   cvtql -5                                     C7FFFFFF60000000
+ev5   cvtlq back                                   FFFFFFFFFFFFFFFB
+ev5   cvtql/v out of range: IOV                    0000000000000040
+ev5   cvtts rounds to nearest                      3FF0000020000000
+ev5   addt/d, DYN plus infinity                    3FF0000000000001
+ev5   mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev5   cpysn                                        BFF0000000000000
+ev5   fbge -0 taken                                0000000000001008
+ev5   ldg of D bytes                               41549A784BCD1B88
+ev5   ldg of G bytes                               402A934F0979A371
+ev5   ldf of F bytes                               402A934F00000000
+ev5   lds of S bytes                               400A934F00000000
+ev5   cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev5   stg swaps back                               A3710979934F402A
+ev5   stf back                                     FFFFFFFF9A784154
+ev5   addg 1+1                                     4020000000000000
+ev5   addf 1+1                                     4020000000000000
+ev5   subg x-x: true zero                          0000000000000000
+ev5   addg reserved operand: INV                   0000000000000002
+ev5   divg by 0: DZE                               0000000000000004
+ev5   mulf 2^100*2^100: OVF                        0000000000000008
+ev5   mulg 2^100*2^100                             4C90000000000000
+ev5   cvtqg -7                                     C03C000000000000
+ev5   cvtgq back                                   FFFFFFFFFFFFFFF9
+ev5   cmpglt -7<1: 0.5 in G                        4000000000000000
+ev5   cvtgf rounds to 24 bits                      402A934F00000000
+ev56  addq r1,#5,r2                                0000000000000004
+ev56  addl sign-extends                            FFFFFFFF80000000
+ev56  addl no trap                                 0000000000000000
+ev56  addl/v writes the result                     FFFFFFFF80000000
+ev56  addl/v arithmetic trap                       0000000000000004
+ev56  addl/v summary IOV                           0000000000000040
+ev56  addl/v write mask r3                         0000000000000008
+ev56  addl/v pc at the instruction                 0000000000001000
+ev56  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev56  s4addq                                       0000000000000016
+ev56  s8subl                                       FFFFFFFFFFFFFFFE
+ev56  mulq 2^32*2^32                               0000000000000000
+ev56  umulh 2^32*2^32                              0000000000000001
+ev56  mulq/v overflow traps                        0000000000000040
+ev56  mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev56  mulq/v no trap                               0000000000000000
+ev56  mull low 32 bits sign-extended               FFFFFFFF80000007
+ev56  cmpbge                                       000000000000007F
+ev56  cmplt -1,0                                   0000000000000001
+ev56  cmpult -1,0                                  0000000000000000
+ev56  cmple 0,#0                                   0000000000000001
+ev56  sll by 67 = by 3                             0000000000000008
+ev56  sra                                          F800000000000000
+ev56  srl                                          0800000000000000
+ev56  bic                                          00000000000000F0
+ev56  not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev56  eqv                                          FFFFFFFFFFFFFFF0
+ev56  cmoveq taken                                 0000000000000009
+ev56  cmovlbs not taken                            0000000000000005
+ev56  a write of r31 dropped                       0000000000000000
+ev56  amask #xFF                                   00000000000000FE
+ev56  implver                                      0000000000000001
+ev56  extbl off 2                                  00000000000000AB
+ev56  extql off 3                                  0000000123456789
+ev56  extwh off 7                                  000000000000EF00
+ev56  extqh off 0                                  0123456789ABCDEF
+ev56  insbl off 3                                  00000000FF000000
+ev56  inswh off 7                                  00000000000000AB
+ev56  insqh off 0                                  0000000000000000
+ev56  mskbl off 1                                  FFFFFFFFFFFF00FF
+ev56  mskqh off 3                                  FFFFFFFFFF000000
+ev56  msklh off 6                                  FFFFFFFFFFFF0000
+ev56  zap #x0F                                     FFFFFFFF00000000
+ev56  zapnot #x0F                                  00000000FFFFFFFF
+ev56  ldl sign-extends                             FFFFFFFF80000000
+ev56  ldq_u aligns                                 80000000FFFFFFF0
+ev56  ldq unaligned: fault                         0000000000000002
+ev56  ldq unaligned: address                       000000000000200D
+ev56  ldq unaligned: r5 not written                0000000000000000
+ev56  lda                                          00000000000000F8
+ev56  ldah                                         FFFFFFFFFFFF0000
+ev56  stq_c succeeds                               0000000000000001
+ev56  stq_c again fails                            0000000000000000
+ev56  the first store only                         000000000000004D
+ev56  beq taken                                    0000000000000000
+ev56  beq target                                   0000000000000002
+ev56  bne not taken                                0000000000001004
+ev56  bsr link                                     0000000000001004
+ev56  bsr target                                   0000000000001008
+ev56  jsr link                                     0000000000001004
+ev56  jsr target, low bits cleared                 0000000000003000
+ev56  jmp r27,(r27): rb read first                 0000000000003000
+ev56  jmp r27,(r27): link                          0000000000001004
+ev56  call_pal callsys: pending                    0000000000000005
+ev56  call_pal function                            0000000000000083
+ev56  call_pal #x40: OPCDEC                        0000000000000001
+ev56  opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev56  rpcc counts                                  0000000000000001
+ev56  sextb                                        FFFFFFFFFFFFFF80
+ev56  stw unaligned: fault                         0000000000000003
+ev56  ldbu                                         00000000000000FE
+ev56  ldwu                                         000000000000FE00
+ev56  ctpop without CIX: OPCDEC                    0000000000000001
+ev56  addt 1+2                                     4008000000000000
+ev56  adds 1.5+1.5                                 4008000000000000
+ev56  divt 1/0: trap                               0000000000000004
+ev56  divt 1/0: DZE                                0000000000000004
+ev56  divt 1/0: write mask f3                      0000000800000000
+ev56  divt/sui 1/0: DZE and SWC                    0000000000000005
+ev56  mult underflow: true zero                    0000000000000000
+ev56  mult underflow: no trap                      0000000000000000
+ev56  mult/u underflow: UNF                        0000000000000010
+ev56  addt denormal operand: INV                   0000000000000002
+ev56  cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev56  cvttq 3.5 (to nearest even)                  0000000000000004
+ev56  cvttq/svc 2^63: IOV                          0000000000000041
+ev56  cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev56  cvttq/c no /V: no trap                       0000000000000000
+ev56  cvtqt -3                                     C008000000000000
+ev56  cmptlt 1<2                                   4000000000000000
+ev56  cmptle NaN: INV                              0000000000000002
+ev56  cmpteq quiet NaN: false, no trap             0000000000000000
+ev56  cvtql -5                                     C7FFFFFF60000000
+ev56  cvtlq back                                   FFFFFFFFFFFFFFFB
+ev56  cvtql/v out of range: IOV                    0000000000000040
+ev56  cvtts rounds to nearest                      3FF0000020000000
+ev56  addt/d, DYN plus infinity                    3FF0000000000001
+ev56  mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev56  cpysn                                        BFF0000000000000
+ev56  fbge -0 taken                                0000000000001008
+ev56  ldg of D bytes                               41549A784BCD1B88
+ev56  ldg of G bytes                               402A934F0979A371
+ev56  ldf of F bytes                               402A934F00000000
+ev56  lds of S bytes                               400A934F00000000
+ev56  cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev56  stg swaps back                               A3710979934F402A
+ev56  stf back                                     FFFFFFFF9A784154
+ev56  addg 1+1                                     4020000000000000
+ev56  addf 1+1                                     4020000000000000
+ev56  subg x-x: true zero                          0000000000000000
+ev56  addg reserved operand: INV                   0000000000000002
+ev56  divg by 0: DZE                               0000000000000004
+ev56  mulf 2^100*2^100: OVF                        0000000000000008
+ev56  mulg 2^100*2^100                             4C90000000000000
+ev56  cvtqg -7                                     C03C000000000000
+ev56  cvtgq back                                   FFFFFFFFFFFFFFF9
+ev56  cmpglt -7<1: 0.5 in G                        4000000000000000
+ev56  cvtgf rounds to 24 bits                      402A934F00000000
+pca56 addq r1,#5,r2                                0000000000000004
+pca56 addl sign-extends                            FFFFFFFF80000000
+pca56 addl no trap                                 0000000000000000
+pca56 addl/v writes the result                     FFFFFFFF80000000
+pca56 addl/v arithmetic trap                       0000000000000004
+pca56 addl/v summary IOV                           0000000000000040
+pca56 addl/v write mask r3                         0000000000000008
+pca56 addl/v pc at the instruction                 0000000000001000
+pca56 negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+pca56 s4addq                                       0000000000000016
+pca56 s8subl                                       FFFFFFFFFFFFFFFE
+pca56 mulq 2^32*2^32                               0000000000000000
+pca56 umulh 2^32*2^32                              0000000000000001
+pca56 mulq/v overflow traps                        0000000000000040
+pca56 mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+pca56 mulq/v no trap                               0000000000000000
+pca56 mull low 32 bits sign-extended               FFFFFFFF80000007
+pca56 cmpbge                                       000000000000007F
+pca56 cmplt -1,0                                   0000000000000001
+pca56 cmpult -1,0                                  0000000000000000
+pca56 cmple 0,#0                                   0000000000000001
+pca56 sll by 67 = by 3                             0000000000000008
+pca56 sra                                          F800000000000000
+pca56 srl                                          0800000000000000
+pca56 bic                                          00000000000000F0
+pca56 not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+pca56 eqv                                          FFFFFFFFFFFFFFF0
+pca56 cmoveq taken                                 0000000000000009
+pca56 cmovlbs not taken                            0000000000000005
+pca56 a write of r31 dropped                       0000000000000000
+pca56 amask #xFF                                   00000000000000FE
+pca56 implver                                      0000000000000001
+pca56 extbl off 2                                  00000000000000AB
+pca56 extql off 3                                  0000000123456789
+pca56 extwh off 7                                  000000000000EF00
+pca56 extqh off 0                                  0123456789ABCDEF
+pca56 insbl off 3                                  00000000FF000000
+pca56 inswh off 7                                  00000000000000AB
+pca56 insqh off 0                                  0000000000000000
+pca56 mskbl off 1                                  FFFFFFFFFFFF00FF
+pca56 mskqh off 3                                  FFFFFFFFFF000000
+pca56 msklh off 6                                  FFFFFFFFFFFF0000
+pca56 zap #x0F                                     FFFFFFFF00000000
+pca56 zapnot #x0F                                  00000000FFFFFFFF
+pca56 ldl sign-extends                             FFFFFFFF80000000
+pca56 ldq_u aligns                                 80000000FFFFFFF0
+pca56 ldq unaligned: fault                         0000000000000002
+pca56 ldq unaligned: address                       000000000000200D
+pca56 ldq unaligned: r5 not written                0000000000000000
+pca56 lda                                          00000000000000F8
+pca56 ldah                                         FFFFFFFFFFFF0000
+pca56 stq_c succeeds                               0000000000000001
+pca56 stq_c again fails                            0000000000000000
+pca56 the first store only                         000000000000004D
+pca56 beq taken                                    0000000000000000
+pca56 beq target                                   0000000000000002
+pca56 bne not taken                                0000000000001004
+pca56 bsr link                                     0000000000001004
+pca56 bsr target                                   0000000000001008
+pca56 jsr link                                     0000000000001004
+pca56 jsr target, low bits cleared                 0000000000003000
+pca56 jmp r27,(r27): rb read first                 0000000000003000
+pca56 jmp r27,(r27): link                          0000000000001004
+pca56 call_pal callsys: pending                    0000000000000005
+pca56 call_pal function                            0000000000000083
+pca56 call_pal #x40: OPCDEC                        0000000000000001
+pca56 opcode 1B outside PAL mode: OPCDEC           0000000000000001
+pca56 rpcc counts                                  0000000000000001
+pca56 sextb                                        FFFFFFFFFFFFFF80
+pca56 stw unaligned: fault                         0000000000000003
+pca56 ldbu                                         00000000000000FE
+pca56 ldwu                                         000000000000FE00
+pca56 ctpop without CIX: OPCDEC                    0000000000000001
+pca56 perr                                         000000000000010F
+pca56 minsb8                                       0000000000000080
+pca56 maxuw4                                       000000007FFF8000
+pca56 unpkbw                                       0044003300220011
+pca56 pkwb                                         0000000044332211
+pca56 addt 1+2                                     4008000000000000
+pca56 adds 1.5+1.5                                 4008000000000000
+pca56 divt 1/0: trap                               0000000000000004
+pca56 divt 1/0: DZE                                0000000000000004
+pca56 divt 1/0: write mask f3                      0000000800000000
+pca56 divt/sui 1/0: DZE and SWC                    0000000000000005
+pca56 mult underflow: true zero                    0000000000000000
+pca56 mult underflow: no trap                      0000000000000000
+pca56 mult/u underflow: UNF                        0000000000000010
+pca56 addt denormal operand: INV                   0000000000000002
+pca56 cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+pca56 cvttq 3.5 (to nearest even)                  0000000000000004
+pca56 cvttq/svc 2^63: IOV                          0000000000000041
+pca56 cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+pca56 cvttq/c no /V: no trap                       0000000000000000
+pca56 cvtqt -3                                     C008000000000000
+pca56 cmptlt 1<2                                   4000000000000000
+pca56 cmptle NaN: INV                              0000000000000002
+pca56 cmpteq quiet NaN: false, no trap             0000000000000000
+pca56 cvtql -5                                     C7FFFFFF60000000
+pca56 cvtlq back                                   FFFFFFFFFFFFFFFB
+pca56 cvtql/v out of range: IOV                    0000000000000040
+pca56 cvtts rounds to nearest                      3FF0000020000000
+pca56 addt/d, DYN plus infinity                    3FF0000000000001
+pca56 mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+pca56 cpysn                                        BFF0000000000000
+pca56 fbge -0 taken                                0000000000001008
+pca56 ldg of D bytes                               41549A784BCD1B88
+pca56 ldg of G bytes                               402A934F0979A371
+pca56 ldf of F bytes                               402A934F00000000
+pca56 lds of S bytes                               400A934F00000000
+pca56 cvtdg (D 56 bits to G 53)                    402A934F0979A371
+pca56 stg swaps back                               A3710979934F402A
+pca56 stf back                                     FFFFFFFF9A784154
+pca56 addg 1+1                                     4020000000000000
+pca56 addf 1+1                                     4020000000000000
+pca56 subg x-x: true zero                          0000000000000000
+pca56 addg reserved operand: INV                   0000000000000002
+pca56 divg by 0: DZE                               0000000000000004
+pca56 mulf 2^100*2^100: OVF                        0000000000000008
+pca56 mulg 2^100*2^100                             4C90000000000000
+pca56 cvtqg -7                                     C03C000000000000
+pca56 cvtgq back                                   FFFFFFFFFFFFFFF9
+pca56 cmpglt -7<1: 0.5 in G                        4000000000000000
+pca56 cvtgf rounds to 24 bits                      402A934F00000000
+ev6   addq r1,#5,r2                                0000000000000004
+ev6   addl sign-extends                            FFFFFFFF80000000
+ev6   addl no trap                                 0000000000000000
+ev6   addl/v writes the result                     FFFFFFFF80000000
+ev6   addl/v arithmetic trap                       0000000000000004
+ev6   addl/v summary IOV                           0000000000000040
+ev6   addl/v write mask r3                         0000000000000008
+ev6   addl/v pc at the instruction                 0000000000001000
+ev6   negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev6   s4addq                                       0000000000000016
+ev6   s8subl                                       FFFFFFFFFFFFFFFE
+ev6   mulq 2^32*2^32                               0000000000000000
+ev6   umulh 2^32*2^32                              0000000000000001
+ev6   mulq/v overflow traps                        0000000000000040
+ev6   mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev6   mulq/v no trap                               0000000000000000
+ev6   mull low 32 bits sign-extended               FFFFFFFF80000007
+ev6   cmpbge                                       000000000000007F
+ev6   cmplt -1,0                                   0000000000000001
+ev6   cmpult -1,0                                  0000000000000000
+ev6   cmple 0,#0                                   0000000000000001
+ev6   sll by 67 = by 3                             0000000000000008
+ev6   sra                                          F800000000000000
+ev6   srl                                          0800000000000000
+ev6   bic                                          00000000000000F0
+ev6   not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev6   eqv                                          FFFFFFFFFFFFFFF0
+ev6   cmoveq taken                                 0000000000000009
+ev6   cmovlbs not taken                            0000000000000005
+ev6   a write of r31 dropped                       0000000000000000
+ev6   amask #xFF                                   00000000000000FC
+ev6   implver                                      0000000000000002
+ev6   extbl off 2                                  00000000000000AB
+ev6   extql off 3                                  0000000123456789
+ev6   extwh off 7                                  000000000000EF00
+ev6   extqh off 0                                  0123456789ABCDEF
+ev6   insbl off 3                                  00000000FF000000
+ev6   inswh off 7                                  00000000000000AB
+ev6   insqh off 0                                  0000000000000000
+ev6   mskbl off 1                                  FFFFFFFFFFFF00FF
+ev6   mskqh off 3                                  FFFFFFFFFF000000
+ev6   msklh off 6                                  FFFFFFFFFFFF0000
+ev6   zap #x0F                                     FFFFFFFF00000000
+ev6   zapnot #x0F                                  00000000FFFFFFFF
+ev6   ldl sign-extends                             FFFFFFFF80000000
+ev6   ldq_u aligns                                 80000000FFFFFFF0
+ev6   ldq unaligned: fault                         0000000000000002
+ev6   ldq unaligned: address                       000000000000200D
+ev6   ldq unaligned: r5 not written                0000000000000000
+ev6   lda                                          00000000000000F8
+ev6   ldah                                         FFFFFFFFFFFF0000
+ev6   stq_c succeeds                               0000000000000001
+ev6   stq_c again fails                            0000000000000000
+ev6   the first store only                         000000000000004D
+ev6   beq taken                                    0000000000000000
+ev6   beq target                                   0000000000000002
+ev6   bne not taken                                0000000000001004
+ev6   bsr link                                     0000000000001004
+ev6   bsr target                                   0000000000001008
+ev6   jsr link                                     0000000000001004
+ev6   jsr target, low bits cleared                 0000000000003000
+ev6   jmp r27,(r27): rb read first                 0000000000003000
+ev6   jmp r27,(r27): link                          0000000000001004
+ev6   call_pal callsys: pending                    0000000000000005
+ev6   call_pal function                            0000000000000083
+ev6   call_pal #x40: OPCDEC                        0000000000000001
+ev6   opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev6   rpcc counts                                  0000000000000001
+ev6   sextb                                        FFFFFFFFFFFFFF80
+ev6   stw unaligned: fault                         0000000000000003
+ev6   ldbu                                         00000000000000FE
+ev6   ldwu                                         000000000000FE00
+ev6   ctpop without CIX: OPCDEC                    0000000000000001
+ev6   perr                                         000000000000010F
+ev6   minsb8                                       0000000000000080
+ev6   maxuw4                                       000000007FFF8000
+ev6   unpkbw                                       0044003300220011
+ev6   pkwb                                         0000000044332211
+ev6   itofs -1.0                                   BFF0000000000000
+ev6   ftoit                                        BFF0000000000000
+ev6   ftois                                        FFFFFFFFBF800000
+ev6   sqrtt 9.0                                    4008000000000000
+ev6   sqrtg 16.0 (G)                               4030000000000000
+ev6   addt 1+2                                     4008000000000000
+ev6   adds 1.5+1.5                                 4008000000000000
+ev6   divt 1/0: trap                               0000000000000004
+ev6   divt 1/0: DZE                                0000000000000004
+ev6   divt 1/0: write mask f3                      0000000800000000
+ev6   divt/sui 1/0: DZE and SWC                    0000000000000005
+ev6   mult underflow: true zero                    0000000000000000
+ev6   mult underflow: no trap                      0000000000000000
+ev6   mult/u underflow: UNF                        0000000000000010
+ev6   addt denormal operand: INV                   0000000000000002
+ev6   cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev6   cvttq 3.5 (to nearest even)                  0000000000000004
+ev6   cvttq/svc 2^63: IOV                          0000000000000041
+ev6   cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev6   cvttq/c no /V: no trap                       0000000000000000
+ev6   cvtqt -3                                     C008000000000000
+ev6   cmptlt 1<2                                   4000000000000000
+ev6   cmptle NaN: INV                              0000000000000002
+ev6   cmpteq quiet NaN: false, no trap             0000000000000000
+ev6   cvtql -5                                     C7FFFFFF60000000
+ev6   cvtlq back                                   FFFFFFFFFFFFFFFB
+ev6   cvtql/v out of range: IOV                    0000000000000040
+ev6   cvtts rounds to nearest                      3FF0000020000000
+ev6   addt/d, DYN plus infinity                    3FF0000000000001
+ev6   mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev6   cpysn                                        BFF0000000000000
+ev6   fbge -0 taken                                0000000000001008
+ev6   ldg of D bytes                               41549A784BCD1B88
+ev6   ldg of G bytes                               402A934F0979A371
+ev6   ldf of F bytes                               402A934F00000000
+ev6   lds of S bytes                               400A934F00000000
+ev6   cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev6   stg swaps back                               A3710979934F402A
+ev6   stf back                                     FFFFFFFF9A784154
+ev6   addg 1+1                                     4020000000000000
+ev6   addf 1+1                                     4020000000000000
+ev6   subg x-x: true zero                          0000000000000000
+ev6   addg reserved operand: INV                   0000000000000002
+ev6   divg by 0: DZE                               0000000000000004
+ev6   mulf 2^100*2^100: OVF                        0000000000000008
+ev6   mulg 2^100*2^100                             4C90000000000000
+ev6   cvtqg -7                                     C03C000000000000
+ev6   cvtgq back                                   FFFFFFFFFFFFFFF9
+ev6   cmpglt -7<1: 0.5 in G                        4000000000000000
+ev6   cvtgf rounds to 24 bits                      402A934F00000000
+ev67  addq r1,#5,r2                                0000000000000004
+ev67  addl sign-extends                            FFFFFFFF80000000
+ev67  addl no trap                                 0000000000000000
+ev67  addl/v writes the result                     FFFFFFFF80000000
+ev67  addl/v arithmetic trap                       0000000000000004
+ev67  addl/v summary IOV                           0000000000000040
+ev67  addl/v write mask r3                         0000000000000008
+ev67  addl/v pc at the instruction                 0000000000001000
+ev67  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev67  s4addq                                       0000000000000016
+ev67  s8subl                                       FFFFFFFFFFFFFFFE
+ev67  mulq 2^32*2^32                               0000000000000000
+ev67  umulh 2^32*2^32                              0000000000000001
+ev67  mulq/v overflow traps                        0000000000000040
+ev67  mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev67  mulq/v no trap                               0000000000000000
+ev67  mull low 32 bits sign-extended               FFFFFFFF80000007
+ev67  cmpbge                                       000000000000007F
+ev67  cmplt -1,0                                   0000000000000001
+ev67  cmpult -1,0                                  0000000000000000
+ev67  cmple 0,#0                                   0000000000000001
+ev67  sll by 67 = by 3                             0000000000000008
+ev67  sra                                          F800000000000000
+ev67  srl                                          0800000000000000
+ev67  bic                                          00000000000000F0
+ev67  not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev67  eqv                                          FFFFFFFFFFFFFFF0
+ev67  cmoveq taken                                 0000000000000009
+ev67  cmovlbs not taken                            0000000000000005
+ev67  a write of r31 dropped                       0000000000000000
+ev67  amask #xFF                                   00000000000000F8
+ev67  implver                                      0000000000000002
+ev67  extbl off 2                                  00000000000000AB
+ev67  extql off 3                                  0000000123456789
+ev67  extwh off 7                                  000000000000EF00
+ev67  extqh off 0                                  0123456789ABCDEF
+ev67  insbl off 3                                  00000000FF000000
+ev67  inswh off 7                                  00000000000000AB
+ev67  insqh off 0                                  0000000000000000
+ev67  mskbl off 1                                  FFFFFFFFFFFF00FF
+ev67  mskqh off 3                                  FFFFFFFFFF000000
+ev67  msklh off 6                                  FFFFFFFFFFFF0000
+ev67  zap #x0F                                     FFFFFFFF00000000
+ev67  zapnot #x0F                                  00000000FFFFFFFF
+ev67  ldl sign-extends                             FFFFFFFF80000000
+ev67  ldq_u aligns                                 80000000FFFFFFF0
+ev67  ldq unaligned: fault                         0000000000000002
+ev67  ldq unaligned: address                       000000000000200D
+ev67  ldq unaligned: r5 not written                0000000000000000
+ev67  lda                                          00000000000000F8
+ev67  ldah                                         FFFFFFFFFFFF0000
+ev67  stq_c succeeds                               0000000000000001
+ev67  stq_c again fails                            0000000000000000
+ev67  the first store only                         000000000000004D
+ev67  beq taken                                    0000000000000000
+ev67  beq target                                   0000000000000002
+ev67  bne not taken                                0000000000001004
+ev67  bsr link                                     0000000000001004
+ev67  bsr target                                   0000000000001008
+ev67  jsr link                                     0000000000001004
+ev67  jsr target, low bits cleared                 0000000000003000
+ev67  jmp r27,(r27): rb read first                 0000000000003000
+ev67  jmp r27,(r27): link                          0000000000001004
+ev67  call_pal callsys: pending                    0000000000000005
+ev67  call_pal function                            0000000000000083
+ev67  call_pal #x40: OPCDEC                        0000000000000001
+ev67  opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev67  rpcc counts                                  0000000000000001
+ev67  sextb                                        FFFFFFFFFFFFFF80
+ev67  stw unaligned: fault                         0000000000000003
+ev67  ldbu                                         00000000000000FE
+ev67  ldwu                                         000000000000FE00
+ev67  ctpop                                        0000000000000008
+ev67  ctlz                                         0000000000000030
+ev67  cttz 0                                       0000000000000040
+ev67  perr                                         000000000000010F
+ev67  minsb8                                       0000000000000080
+ev67  maxuw4                                       000000007FFF8000
+ev67  unpkbw                                       0044003300220011
+ev67  pkwb                                         0000000044332211
+ev67  itofs -1.0                                   BFF0000000000000
+ev67  ftoit                                        BFF0000000000000
+ev67  ftois                                        FFFFFFFFBF800000
+ev67  sqrtt 9.0                                    4008000000000000
+ev67  sqrtg 16.0 (G)                               4030000000000000
+ev67  addt 1+2                                     4008000000000000
+ev67  adds 1.5+1.5                                 4008000000000000
+ev67  divt 1/0: trap                               0000000000000004
+ev67  divt 1/0: DZE                                0000000000000004
+ev67  divt 1/0: write mask f3                      0000000800000000
+ev67  divt/sui 1/0: DZE and SWC                    0000000000000005
+ev67  mult underflow: true zero                    0000000000000000
+ev67  mult underflow: no trap                      0000000000000000
+ev67  mult/u underflow: UNF                        0000000000000010
+ev67  addt denormal operand: INV                   0000000000000002
+ev67  cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev67  cvttq 3.5 (to nearest even)                  0000000000000004
+ev67  cvttq/svc 2^63: IOV                          0000000000000041
+ev67  cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev67  cvttq/c no /V: no trap                       0000000000000000
+ev67  cvtqt -3                                     C008000000000000
+ev67  cmptlt 1<2                                   4000000000000000
+ev67  cmptle NaN: INV                              0000000000000002
+ev67  cmpteq quiet NaN: false, no trap             0000000000000000
+ev67  cvtql -5                                     C7FFFFFF60000000
+ev67  cvtlq back                                   FFFFFFFFFFFFFFFB
+ev67  cvtql/v out of range: IOV                    0000000000000040
+ev67  cvtts rounds to nearest                      3FF0000020000000
+ev67  addt/d, DYN plus infinity                    3FF0000000000001
+ev67  mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev67  cpysn                                        BFF0000000000000
+ev67  fbge -0 taken                                0000000000001008
+ev67  ldg of D bytes                               41549A784BCD1B88
+ev67  ldg of G bytes                               402A934F0979A371
+ev67  ldf of F bytes                               402A934F00000000
+ev67  lds of S bytes                               400A934F00000000
+ev67  cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev67  stg swaps back                               A3710979934F402A
+ev67  stf back                                     FFFFFFFF9A784154
+ev67  addg 1+1                                     4020000000000000
+ev67  addf 1+1                                     4020000000000000
+ev67  subg x-x: true zero                          0000000000000000
+ev67  addg reserved operand: INV                   0000000000000002
+ev67  divg by 0: DZE                               0000000000000004
+ev67  mulf 2^100*2^100: OVF                        0000000000000008
+ev67  mulg 2^100*2^100                             4C90000000000000
+ev67  cvtqg -7                                     C03C000000000000
+ev67  cvtgq back                                   FFFFFFFFFFFFFFF9
+ev67  cmpglt -7<1: 0.5 in G                        4000000000000000
+ev67  cvtgf rounds to 24 bits                      402A934F00000000
+ev68  addq r1,#5,r2                                0000000000000004
+ev68  addl sign-extends                            FFFFFFFF80000000
+ev68  addl no trap                                 0000000000000000
+ev68  addl/v writes the result                     FFFFFFFF80000000
+ev68  addl/v arithmetic trap                       0000000000000004
+ev68  addl/v summary IOV                           0000000000000040
+ev68  addl/v write mask r3                         0000000000000008
+ev68  addl/v pc at the instruction                 0000000000001000
+ev68  negq (subq r31,r1,r2)                        FFFFFFFFFFFFFFFF
+ev68  s4addq                                       0000000000000016
+ev68  s8subl                                       FFFFFFFFFFFFFFFE
+ev68  mulq 2^32*2^32                               0000000000000000
+ev68  umulh 2^32*2^32                              0000000000000001
+ev68  mulq/v overflow traps                        0000000000000040
+ev68  mulq/v -3*5                                  FFFFFFFFFFFFFFF1
+ev68  mulq/v no trap                               0000000000000000
+ev68  mull low 32 bits sign-extended               FFFFFFFF80000007
+ev68  cmpbge                                       000000000000007F
+ev68  cmplt -1,0                                   0000000000000001
+ev68  cmpult -1,0                                  0000000000000000
+ev68  cmple 0,#0                                   0000000000000001
+ev68  sll by 67 = by 3                             0000000000000008
+ev68  sra                                          F800000000000000
+ev68  srl                                          0800000000000000
+ev68  bic                                          00000000000000F0
+ev68  not (ornot r31,r1,r3)                        FFFFFFFFFFFFFFFF
+ev68  eqv                                          FFFFFFFFFFFFFFF0
+ev68  cmoveq taken                                 0000000000000009
+ev68  cmovlbs not taken                            0000000000000005
+ev68  a write of r31 dropped                       0000000000000000
+ev68  amask #xFF                                   00000000000000F8
+ev68  implver                                      0000000000000002
+ev68  extbl off 2                                  00000000000000AB
+ev68  extql off 3                                  0000000123456789
+ev68  extwh off 7                                  000000000000EF00
+ev68  extqh off 0                                  0123456789ABCDEF
+ev68  insbl off 3                                  00000000FF000000
+ev68  inswh off 7                                  00000000000000AB
+ev68  insqh off 0                                  0000000000000000
+ev68  mskbl off 1                                  FFFFFFFFFFFF00FF
+ev68  mskqh off 3                                  FFFFFFFFFF000000
+ev68  msklh off 6                                  FFFFFFFFFFFF0000
+ev68  zap #x0F                                     FFFFFFFF00000000
+ev68  zapnot #x0F                                  00000000FFFFFFFF
+ev68  ldl sign-extends                             FFFFFFFF80000000
+ev68  ldq_u aligns                                 80000000FFFFFFF0
+ev68  ldq unaligned: fault                         0000000000000002
+ev68  ldq unaligned: address                       000000000000200D
+ev68  ldq unaligned: r5 not written                0000000000000000
+ev68  lda                                          00000000000000F8
+ev68  ldah                                         FFFFFFFFFFFF0000
+ev68  stq_c succeeds                               0000000000000001
+ev68  stq_c again fails                            0000000000000000
+ev68  the first store only                         000000000000004D
+ev68  beq taken                                    0000000000000000
+ev68  beq target                                   0000000000000002
+ev68  bne not taken                                0000000000001004
+ev68  bsr link                                     0000000000001004
+ev68  bsr target                                   0000000000001008
+ev68  jsr link                                     0000000000001004
+ev68  jsr target, low bits cleared                 0000000000003000
+ev68  jmp r27,(r27): rb read first                 0000000000003000
+ev68  jmp r27,(r27): link                          0000000000001004
+ev68  call_pal callsys: pending                    0000000000000005
+ev68  call_pal function                            0000000000000083
+ev68  call_pal #x40: OPCDEC                        0000000000000001
+ev68  opcode 1B outside PAL mode: OPCDEC           0000000000000001
+ev68  rpcc counts                                  0000000000000001
+ev68  sextb                                        FFFFFFFFFFFFFF80
+ev68  stw unaligned: fault                         0000000000000003
+ev68  ldbu                                         00000000000000FE
+ev68  ldwu                                         000000000000FE00
+ev68  ctpop                                        0000000000000008
+ev68  ctlz                                         0000000000000030
+ev68  cttz 0                                       0000000000000040
+ev68  perr                                         000000000000010F
+ev68  minsb8                                       0000000000000080
+ev68  maxuw4                                       000000007FFF8000
+ev68  unpkbw                                       0044003300220011
+ev68  pkwb                                         0000000044332211
+ev68  itofs -1.0                                   BFF0000000000000
+ev68  ftoit                                        BFF0000000000000
+ev68  ftois                                        FFFFFFFFBF800000
+ev68  sqrtt 9.0                                    4008000000000000
+ev68  sqrtg 16.0 (G)                               4030000000000000
+ev68  addt 1+2                                     4008000000000000
+ev68  adds 1.5+1.5                                 4008000000000000
+ev68  divt 1/0: trap                               0000000000000004
+ev68  divt 1/0: DZE                                0000000000000004
+ev68  divt 1/0: write mask f3                      0000000800000000
+ev68  divt/sui 1/0: DZE and SWC                    0000000000000005
+ev68  mult underflow: true zero                    0000000000000000
+ev68  mult underflow: no trap                      0000000000000000
+ev68  mult/u underflow: UNF                        0000000000000010
+ev68  addt denormal operand: INV                   0000000000000002
+ev68  cvttq/c -2.5                                 FFFFFFFFFFFFFFFE
+ev68  cvttq 3.5 (to nearest even)                  0000000000000004
+ev68  cvttq/svc 2^63: IOV                          0000000000000041
+ev68  cvttq/c 2^64+2^12: low 64 bits               0000000000001000
+ev68  cvttq/c no /V: no trap                       0000000000000000
+ev68  cvtqt -3                                     C008000000000000
+ev68  cmptlt 1<2                                   4000000000000000
+ev68  cmptle NaN: INV                              0000000000000002
+ev68  cmpteq quiet NaN: false, no trap             0000000000000000
+ev68  cvtql -5                                     C7FFFFFF60000000
+ev68  cvtlq back                                   FFFFFFFFFFFFFFFB
+ev68  cvtql/v out of range: IOV                    0000000000000040
+ev68  cvtts rounds to nearest                      3FF0000020000000
+ev68  addt/d, DYN plus infinity                    3FF0000000000001
+ev68  mf_fpcr: DYN, INE, SUM; 47-0 zero            8D00000000000000
+ev68  cpysn                                        BFF0000000000000
+ev68  fbge -0 taken                                0000000000001008
+ev68  ldg of D bytes                               41549A784BCD1B88
+ev68  ldg of G bytes                               402A934F0979A371
+ev68  ldf of F bytes                               402A934F00000000
+ev68  lds of S bytes                               400A934F00000000
+ev68  cvtdg (D 56 bits to G 53)                    402A934F0979A371
+ev68  stg swaps back                               A3710979934F402A
+ev68  stf back                                     FFFFFFFF9A784154
+ev68  addg 1+1                                     4020000000000000
+ev68  addf 1+1                                     4020000000000000
+ev68  subg x-x: true zero                          0000000000000000
+ev68  addg reserved operand: INV                   0000000000000002
+ev68  divg by 0: DZE                               0000000000000004
+ev68  mulf 2^100*2^100: OVF                        0000000000000008
+ev68  mulg 2^100*2^100                             4C90000000000000
+ev68  cvtqg -7                                     C03C000000000000
+ev68  cvtgq back                                   FFFFFFFFFFFFFFF9
+ev68  cmpglt -7<1: 0.5 in G                        4000000000000000
+ev68  cvtgf rounds to 24 bits                      402A934F00000000
+971 checks, 0 wrong
+[exit 0]

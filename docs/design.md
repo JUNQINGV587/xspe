@@ -200,6 +200,8 @@ src/isa/sh        Hitachi SuperH: the SH-1, SH-2 (the Saturn's), SH-3 and SH-4 (
                   one description (gen/ from binutils, tools/shgen); the CPU only, no machine yet
 src/isa/pdp11     DEC PDP-11: the LSI-11, 11/34, 11/45, 11/70 and J-11 as models of one description
                   (gen/ from binutils, tools/pdp11gen); a guest ISA, the CPU and MMU only, no machine yet
+src/isa/alpha     DEC Alpha AXP: the EV4 to the EV68 as models of one description (gen/ from binutils,
+                  tools/alphagen), IEEE and VAX floating point, CALL_PAL into a machine's PAL hook; no machine yet
 src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
 src/isa/gs        the PS2's GS: its registers as an ISA, local memory layouts, GIF packets, a reference rasterizer
 src/isa/rdp       the N64's RDP: its commands as an ISA, TMEM, the rasteriser and pixel pipeline drawing into RDRAM
