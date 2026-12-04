@@ -15,8 +15,16 @@ xspe_eval_test(jvm_clsread ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_t}/jvmtest.li
 set(jvm_saved ${XSPE_LISP})
 set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/jvm/files.cmake)
+include(${PROJECT_SOURCE_DIR}/src/sys/jvm/hle/files.cmake)
 set(jvm_rt ${XSPE_LISP})
 set(XSPE_LISP ${jvm_saved})
 xspe_eval_test(jvm_prog ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_rt} ${jvm_t}/jvmtest.lisp ${jvm_t}/prog.lisp
     ${jvm_t}/progrun.lisp)
 xspe_lower_test(jvm_prog ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_rt} ${jvm_t}/jvmtest.lisp ${jvm_t}/prog.lisp)
+# the same without the HLE (lle): the first reference to the class library stops the run
+set(XSPE_LISP)
+include(${PROJECT_SOURCE_DIR}/src/sys/jvm/files.cmake)
+set(jvm_vm ${XSPE_LISP})
+set(XSPE_LISP ${jvm_saved})
+xspe_eval_test(jvm_prog_lle ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_vm} ${jvm_t}/jvmtest.lisp ${jvm_t}/prog.lisp
+    ${jvm_t}/progrun.lisp)

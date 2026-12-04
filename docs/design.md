@@ -237,6 +237,9 @@ src/sys/vita/hle  its HLE by NID: threads and their objects, memory blocks, time
                   the pad, the application's utilities
 src/sys/ps5       the PlayStation 5, a stub: x86-64 as a guest, what differs from the PS4 on the
                   shared Orbis loader and kernel; main.lisp
+src/sys/jvm       the Java Virtual Machine as a machine: one class file loaded and linked around the
+                  instructions of src/isa/jvm, resolution, the run loop; main.lisp
+src/sys/jvm/hle   its HLE: the few classes and natives of the Java SE library (System.out.println)
 src/dev/rcnt      root counters described once, a bank the PS1 and the PS2's IOP each make (their
                   XSPE_MACHINE_BASE); the clocks, events and lines stay the machine's
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown

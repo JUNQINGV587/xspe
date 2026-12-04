@@ -1,4 +1,4 @@
-;;;; package.lisp - the SYS.JVM package: the HLE runtime of the Java Virtual Machine (src/isa/jvm).
+;;;; package.lisp - the SYS.JVM package: the Java Virtual Machine around its instructions (src/isa/jvm), and its HLE.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :sys.jvm
@@ -9,5 +9,7 @@
     #:+rt-ok+ #:+rt-format+ #:+rt-version+ #:+rt-no-class+ #:+rt-no-field+ #:+rt-no-method+
     #:+rt-array-class+ #:+rt-clinit+ #:+rt-cp-kind+ #:+rt-refused+ #:+rt-illegal+ #:+rt-pending+
     #:+rt-no-heap+ #:+rt-no-native+ #:+rt-no-main+ #:+rt-budget+
-    ;; resolution, the natives, the run (rt.lisp)
-    #:rt-resolve #:rt-native #:rt-run #:rt-report))
+    ;; resolution, the natives' calls, the run (rt.lisp)
+    #:rt-resolve #:rt-native #:rt-slice #:rt-going-p #:rt-run #:rt-report
+    ;; guest memory (link.lisp)
+    #:+rt-cf+ #:+rt-cf-room+))

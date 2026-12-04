@@ -1,25 +1,21 @@
-;;;; link.lisp - the runtime's classes: the built-in ones, one class file loaded and linked, the first frame.
+;;;; link.lisp - the virtual machine's class loading: one class file loaded and linked, the first frame, the HLE's hooks.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The HLE layer of the JVM: what the instructions leave to a runtime
+;;;; What the instructions leave to the virtual machine around them
 ;;;; (src/isa/jvm/README.md, "The runtime"). It builds the records of the
-;;;; object model (src/isa/jvm/state.lisp) in guest memory:
-;;;;
-;;;;   - the built-in classes (*RT-BUILTINS*): java.lang.Object, String,
-;;;;     System and java.io.PrintStream, and the Throwables that the
-;;;;     virtual machine throws, with their superclasses ([JVMS21] 2.10,
-;;;;     each instruction's "Run-time Exceptions"); no Java code of them is
-;;;;     run: their few methods are natives (rt.lisp);
-;;;;   - one class from a class file (src/lib/jclass.lisp): its run-time
-;;;;     constant pool, its fields, its methods and their exception tables,
-;;;;     its vtable ([JVMS21] 5.3, 5.4).
+;;;; object model (src/isa/jvm/state.lisp) in guest memory for one class
+;;;; from a class file (src/lib/jclass.lisp): its run-time constant pool,
+;;;; its fields, its methods and their exception tables, its vtable
+;;;; ([JVMS21] 5.3, 5.4), and the classes of the primitive arrays
+;;;; ([JVMS21] 5.3.3). The class library (java.lang and the others) is the
+;;;; HLE's (hle/javase.lisp), reached through the hooks below; without it
+;;;; a reference to the library stops the run.
 ;;;;
 ;;;; What it cannot do yet it does not do: it stops (*RT-STOP*) with a named
 ;;;; reason (+RT-...+ below) and *RT-ARG*. These are gaps: one class file
-;;;; only, superclasses from the built-ins only, no interfaces of its own,
+;;;; only, superclasses from the library only, no interfaces of its own,
 ;;;; no static initializer (<clinit>, [JVMS21] 5.5) run, no array class by
-;;;; name, the strings' modified UTF-8 taken as its bytes (Latin-1), no
-;;;; collector.
+;;;; name, no collector (a full heap stops the run).
 ;;;;
 ;;;; Guest memory: the class file at +RT-CF+, its index (jclass.lisp) at
 ;;;; +RT-IX+, the records from +RT-RECORDS+, the heap from +RT-HEAP+.
@@ -54,7 +50,7 @@
 (defconstant +rt-budget+ 15)       ; the instruction budget ran out
 
 (declaim (type u32 *rt-stop* *rt-arg* *rt-top* *rt-size* *rt-class* *rt-rcp* *rt-fields* *rt-nfields*
-               *rt-methods* *rt-nmethods* *rt-out* *rt-natives*))
+               *rt-methods* *rt-nmethods*))
 (defparameter *rt-stop* 0)
 (defparameter *rt-arg* 0)
 (defparameter *rt-top* 0)          ; the records' next free byte
@@ -65,54 +61,9 @@
 (defparameter *rt-nfields* 0)
 (defparameter *rt-methods* 0)      ; its method records, in the class file's order
 (defparameter *rt-nmethods* 0)
-(defparameter *rt-out* 0)          ; the field record of java.lang.System.out
-(defparameter *rt-natives* 0)      ; the native method records, by id (rt.lisp)
 
 (defmacro stop (why arg) `(progn (setq *rt-stop* ,why *rt-arg* ,arg) 0))
 
-;;; the built-in classes: (name superclass size), in order; the
-;;; superclass is an earlier entry. The Throwables have no fields: their
-;;; message and stack trace are not kept (a gap).
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *rt-builtins*
-    '(("java/lang/Object" nil 16)
-      ("java/lang/String" "java/lang/Object" 24)          ; +16: a byte[] of the characters
-      ("java/lang/System" "java/lang/Object" 16)
-      ("java/io/PrintStream" "java/lang/Object" 16)
-      ("java/lang/Throwable" "java/lang/Object" 16)
-      ("java/lang/Exception" "java/lang/Throwable" 16)
-      ("java/lang/RuntimeException" "java/lang/Exception" 16)
-      ("java/lang/ArithmeticException" "java/lang/RuntimeException" 16)
-      ("java/lang/NullPointerException" "java/lang/RuntimeException" 16)
-      ("java/lang/IndexOutOfBoundsException" "java/lang/RuntimeException" 16)
-      ("java/lang/ArrayIndexOutOfBoundsException" "java/lang/IndexOutOfBoundsException" 16)
-      ("java/lang/NegativeArraySizeException" "java/lang/RuntimeException" 16)
-      ("java/lang/ArrayStoreException" "java/lang/RuntimeException" 16)
-      ("java/lang/ClassCastException" "java/lang/RuntimeException" 16)
-      ("java/lang/IllegalMonitorStateException" "java/lang/RuntimeException" 16)
-      ("java/lang/Error" "java/lang/Throwable" 16)
-      ("java/lang/VirtualMachineError" "java/lang/Error" 16)
-      ("java/lang/OutOfMemoryError" "java/lang/VirtualMachineError" 16)
-      ("java/lang/StackOverflowError" "java/lang/VirtualMachineError" 16)
-      ("java/lang/LinkageError" "java/lang/Error" 16)
-      ("java/lang/IncompatibleClassChangeError" "java/lang/LinkageError" 16)
-      ("java/lang/AbstractMethodError" "java/lang/IncompatibleClassChangeError" 16)
-      ("java/lang/InstantiationError" "java/lang/IncompatibleClassChangeError" 16)))
-  (defun builtin (name) (or (position name *rt-builtins* :key #'first :test #'string=) (error "no built-in ~A" name)))
-  ;; the class the virtual machine throws for each exception code (state.lisp)
-  (defparameter *rt-xcls*
-    '((2 "java/lang/NullPointerException") (3 "java/lang/ArrayIndexOutOfBoundsException")
-      (4 "java/lang/ArithmeticException") (5 "java/lang/NegativeArraySizeException")
-      (6 "java/lang/ArrayStoreException") (7 "java/lang/ClassCastException")
-      (8 "java/lang/IllegalMonitorStateException") (9 "java/lang/OutOfMemoryError")
-      (10 "java/lang/StackOverflowError") (11 "java/lang/AbstractMethodError")
-      (12 "java/lang/IncompatibleClassChangeError") (13 "java/lang/InstantiationError"))))
-
-(defconstant +rt-nbuiltins+ (length *rt-builtins*))
-(defmacro define-classes ()
-  `(progn (declaim (type (simple-array u32 (,+rt-nbuiltins+)) *rt-classes*))
-          (defparameter *rt-classes* (make-array ,+rt-nbuiltins+ :element-type 'u32 :initial-element 0))))
-(define-classes)
 
 ;; N bytes of records, zeroed, 8-aligned -> their address, or 0 (stopped)
 (defun rt-alloc (n)
@@ -154,18 +105,47 @@
       (mem-write 32 (+ c +class-nsupers+) n)
       c)))
 
-;; the class record of the built-in class NAME
-(defmacro bclass (name) `(aref *rt-classes* ,(builtin name)))
+;;; ---- the HLE's hooks (hle/ defines them again in hle mode) -----------------------------
+;;; Without the HLE there is no class library: a reference to one of its
+;;; classes stops the runtime (+RT-NO-CLASS+), the virtual machine's own
+;;; exceptions stay pending (xcls is 0), there is no String and no native.
 
-(defmacro make-builtins ()
-  `(progn ,@(loop for (name super size) in *rt-builtins* for k from 0
-                  collect `(setf (aref *rt-classes* ,k)
-                                 (rt-class ,(if super `(aref *rt-classes* ,(builtin super)) 0) ,size 1 0)))))
-
-(defmacro set-xcls (cpu)
-  `(progn (dotimes (i 32) (setf (aref (jvm-xcls ,cpu) i) 0))
-          ,@(loop for (code name) in *rt-xcls*
-                  collect `(setf (aref (jvm-xcls ,cpu) ,code) (aref *rt-classes* ,(builtin name))))))
+(declaim (notinline hle-classes hle-class-named hle-object hle-xcls hle-start hle-field hle-method
+                    hle-string hle-native hle-class-name))
+(defun hle-classes () "make the library's classes, before a class file is linked" nil)
+(defun hle-class-named (u)
+  "the library's class whose name is the Utf8 entry U, or 0"
+  (declare (type u32 u) (ignorable u))
+  0)
+(defun hle-object () "java.lang.Object's record, or 0" 0)
+(defun hle-xcls (cpu)
+  "the classes of the exceptions the virtual machine throws, in xcls"
+  (declare (type jvm cpu) (ignorable cpu))
+  nil)
+(defun hle-start (cpu)
+  "the library made ready for main -> 1, or 0 (stopped)"
+  (declare (type jvm cpu) (ignorable cpu))
+  1)
+(defun hle-field (i cn name desc)
+  "the library's field of the Fieldref I (its class, name and descriptor: Utf8 entries), or 0"
+  (declare (type u32 i cn name desc) (ignorable i cn name desc))
+  0)
+(defun hle-method (i cn name desc)
+  "the library's method of the Methodref I, or 0"
+  (declare (type u32 i cn name desc) (ignorable i cn name desc))
+  0)
+(defun hle-string (cpu u)
+  "a java.lang.String of the Utf8 entry U, or 0 (stopped)"
+  (declare (type jvm cpu) (type u32 u) (ignorable cpu))
+  (stop +rt-no-class+ u))
+(defun hle-native (cpu m)
+  "run the native method M -> 1, or 0 (stopped)"
+  (declare (type jvm cpu) (type u32 m) (ignorable cpu))
+  (stop +rt-no-native+ m))
+(defun hle-class-name (c)
+  "print the name of the library's class record C -> 1, or 0 when C is not the library's"
+  (declare (type u32 c) (ignorable c))
+  0)
 
 ;;; the class file's names
 
@@ -192,16 +172,16 @@
 
 (defmacro utf8-is (u s) `(jclass-utf8= +rt-cf+ +rt-ix+ ,u ,s))
 
-;; the built-in class whose name is the Utf8 entry U -> its index, or #xFFFF
-(defmacro builtin-named (u)
-  `(cond ,@(loop for (name) in *rt-builtins* for k from 0 collect `((utf8-is ,u ,name) ,k))
-         (t #xFFFF)))
+;; print the Utf8 entry U (its bytes)
+(defun utf8-print (u)
+  (declare (type u32 u))
+  (when (/= (cpo u) 0) (host-write-bytes (+ +rt-cf+ (cpo u) 3) (cf16 (+ (cpo u) 1)))))
 
 ;; the class record that the Utf8 entry U names, or 0 (stopped)
 (defun rt-class-named (u)
   (declare (type u32 u))
-  (let ((k (builtin-named u)))
-    (cond ((/= k #xFFFF) (aref *rt-classes* k))
+  (let ((k (hle-class-named u)))
+    (cond ((/= k 0) k)
           ((utf8-eq u (cp-ref (ixw jclass-ix-this))) *rt-class*)
           ((and (/= (cpo u) 0) (= (cf8 (+ (cpo u) 3)) 91)) (stop +rt-array-class+ u))
           (t (stop +rt-no-class+ u)))))
@@ -338,7 +318,7 @@
    MAX-MAJOR -> 1, or 0 (stopped)"
   (declare (type u32 size max-major))
   (setq *rt-stop* +rt-ok+ *rt-arg* 0 *rt-top* +rt-records+ *rt-size* size)
-  (make-builtins)
+  (hle-classes)
   (let ((r (jclass-parse +rt-cf+ size +rt-ix+ +rt-ix-room+)))
     (cond ((/= r fmt-ok) (stop +rt-format+ (wrap 32 r)))
           ((> (ixw jclass-ix-major) max-major) (stop +rt-version+ (ixw jclass-ix-major)))
@@ -382,12 +362,13 @@
                 (jvm-cb cpu) (mem-read 32 (+ m +method-code+)) (jvm-cp cpu) *rt-rcp* (jvm-mth cpu) m
                 (jvm-heap cpu) +rt-heap+ (jvm-hend cpu) +rt-heap-end+ (jvm-tid cpu) 1
                 (jvm-exc cpu) 0 (jvm-xarg cpu) 0 (jvm-halt cpu) +halt-run+)
-          (set-xcls cpu)
+          (dotimes (i 32) (setf (aref (jvm-xcls cpu) i) 0))
+          (hle-xcls cpu)
           (dotimes (i 16) (setf (aref (jvm-pcls cpu) i) 0))
           ;; the primitive arrays' classes, by atype [JVMS21] 6.5.newarray
           (dotimes (i 8)
-            (let ((c (rt-class (aref *rt-classes* 0) 16 0 0)))
+            (let ((c (rt-class (hle-object) 16 0 0)))
               (when (= c 0) (return-from rt-start 0))
               (mem-write 32 (+ c +class-elem+) (+ i 4))
               (setf (aref (jvm-pcls cpu) (+ i 4)) c)))
-          (rt-system cpu)))))
+          (hle-start cpu)))))

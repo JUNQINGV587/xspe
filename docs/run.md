@@ -658,3 +658,26 @@ Its tests (in a vita build): `vita_load` (fixtures from our own assembly),
 tests/sys/vita/tests.cmake; its game runs (docs/tests.md, "Game runs"):
 `gamerun_vita_game` and `gamerun_vita_game_gxm`, registered when
 `XSPE_TEST_VITA_GAME` is given.
+
+## The JVM
+
+A build with `-DXSPE_MACHINE=jvm` makes a binary that runs the static
+`main` of one Java class file (src/sys/jvm/README.md). The bytecode is
+interpreted as the edition `XSPE_JVM_MODELS` names first (`se21` by
+default) describes it. The class library is HLE: only the few classes and
+natives that print values with `System.out.println`. `-DXSPE_MODE=lle`
+leaves the HLE out: the class loads, and its first reference to the
+library stops the run with the class's name. The machine has no display:
+it runs as with `--no-gpu`, so it needs neither Vulkan nor SDL3.
+
+```sh
+cmake -S . -B build-jvm -DXSPE_MACHINE=jvm -DXSPE_WITH_FFMPEG=OFF -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
+cmake --build build-jvm --target kit -j2
+build-jvm/kit [options] Hello.class
+```
+
+The class file is read through the platform's host files. A "frame" is a
+slice of 1000000 instructions (for `--frames` and the watchdog); the
+virtual clock counts 1000 instructions a microsecond, a nominal rate. A
+run stops with a named reason when the runtime cannot do a thing (a
+second class, `<clinit>`, a full heap, ...), and exits with status 3.

@@ -1,0 +1,5 @@
+jdk102:
+jvm: stopped: class file version 00000031
+se21:
+jvm: stopped: no such class 00000003 java/lang/Object
+[exit 0]
