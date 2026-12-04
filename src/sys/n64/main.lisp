@@ -23,7 +23,8 @@
 
 (in-package :sys.n64.main)
 
-(declaim (type u64 *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio*))
+(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio*))
+(defparameter *opt-vi-shot* 0)
 (defparameter *opt-trace* 0)
 (defparameter *opt-trace-at* 0)
 (defparameter *opt-hash* 0)
@@ -46,6 +47,7 @@
      (:number "--tv" *opt-tv* "N" "the TV standard: 1 PAL, 2 NTSC, 3 MPAL (default: from the country)")
      (:flag "--saves" *opt-saves* "the saves in files: FS-ROOT/n64/<CRC1>.sra, .eep, .mpk")
      (:flag "--no-audio" *opt-quiet-audio* "no audio out")
+     (:flag "--vi-shot" *opt-vi-shot* "at the end: the VI's picture to FS-ROOT/n64/vi-shot.ppm (no presenter needed)")
      (:number "--trace" *opt-trace* "N" "print the CPU's next N instructions (pc, word, Status, Cause)")
      (:number "--trace-at" *opt-trace-at* "N" "start --trace at the Nth instruction")
      ,@more))
@@ -118,6 +120,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (when (= *opt-vi-shot* 1) (n64-vi-shot))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", RSP instructions " (udec *rsp-insns*)
          ", frames " (udec *frames*) ", pc " (hex (mips-pc *cpu*) 8))

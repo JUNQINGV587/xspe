@@ -62,7 +62,8 @@
   (let* ((pc (mips-pc cpu)) (p (vr4300-vtop cpu (wrap 64 (sext 32 pc)))))
     (say 0 "trace " (udec *insns*) " pc " (hex pc 8) " insn "
          (hex (if (< p #x100000000) (mips-bus-read32 (wrap 32 p)) 0) 8)
-         " sr " (hex (aref (mips-cop0 cpu) 12) 8) " cause " (hex (aref (mips-cop0 cpu) 13) 8)))
+         " sr " (hex (aref (mips-cop0 cpu) 12) 8) " cause " (hex (aref (mips-cop0 cpu) 13) 8)
+         " bad " (hex (aref (mips-cop0 cpu) 8) 8) " ra " (hex (wrap 32 (aref (mips-gpr cpu) 31)) 8)))
   (setq *trace-left* (- *trace-left* 1))
   nil)
 

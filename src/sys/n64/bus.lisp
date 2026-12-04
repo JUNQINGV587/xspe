@@ -133,10 +133,40 @@
   ;; LLE: the ninth bits a CPU write drives (only the boot ROM and test programs read them back)
   `(build-case (:hle nil) (t (rdp-hidden-write32 *rdp* ,a ,word ,mask))))
 
+;; MI_MODE's init (repeat) mode, armed by MI_MODE bit 8 (mi.lisp: *MI-MODE* bit 7): the next CPU
+;; store to RDRAM writes its pattern over INIT_LENGTH + 1 bytes from the store's address, within its
+;; 2 KiB row, then disarms ([AETHER64] r4300.c rdram_repeat_write). libdragon's IPL3 and its
+;; sys_hw_memset use it; it refuses to run without it.
+(defmacro repeat-armed-p () `(logbitp 7 *mi-mode*))
+
+(defun rdram-repeat (pa pattern wide)
+  "the repeat write of PATTERN (32 bits, or 64 when WIDE is 1) from PA"
+  (declare (type u32 pa) (type u64 pattern) (type u8 wide))
+  (let ((end (+ (logand pa #xFFFFFFF8) (logand *mi-mode* #x7F) 1)) (row (logand pa #xFFFFF800)))
+    (declare (type u32 end row))
+    (loop for a of-type u32 from pa below end do
+      (let ((at (logior row (logand a #x7FF)))
+            (byte (if (= wide 1)
+                      (ldb (byte 8 (* 8 (- 7 (logand a 7)))) pattern)
+                      (ldb (byte 8 (* 8 (- 3 (logand a 3)))) pattern))))
+        (when (< at *rdram-size*)
+          (mem-write 8 at byte)
+          ;; LLE: the byte's ninth bit, the lowest bit of its 16-bit lane
+          (build-case
+            (:hle nil)
+            (t (let ((low (if (= wide 1)
+                              (ldb (byte 8 (* 8 (- 6 (logand a 6)))) pattern)
+                              (ldb (byte 8 (* 8 (- 2 (logand a 2)))) pattern))))
+                 (rdp-hidden-write32 *rdp* at (ash (logand low 1) (* 8 (- 2 (logand at 2))))
+                                     (ash #xFF (* 8 (- 3 (logand at 3)))))))))))
+    (setq *mi-mode* (logand *mi-mode* (lognot #x80))))
+  nil)
+
 (defun mips-bus-write8 (a v)
   (declare (type u32 a) (type u8 v))
   (let ((s (* 8 (- 3 (logand a 3)))))
-    (cond ((< a *rdram-size*) (mem-write 8 a v) (hidden-write a (ash v s) (ash #xFF s)))
+    (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a (ash v s) 0))
+          ((< a *rdram-size*) (mem-write 8 a v) (hidden-write a (ash v s) (ash #xFF s)))
           ((< a #x03F00000) nil)
           (t (bus-write32 (logand a #xFFFFFFFC) (ash v s) (ash #xFF s)))))
   nil)
@@ -144,20 +174,23 @@
 (defun mips-bus-write16 (a v)
   (declare (type u32 a) (type u16 v))
   (let ((s (* 8 (- 2 (logand a 2)))))
-    (cond ((< a *rdram-size*) (mem-write 16 a v) (hidden-write a (ash v s) (ash #xFFFF s)))
+    (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a (ash v s) 0))
+          ((< a *rdram-size*) (mem-write 16 a v) (hidden-write a (ash v s) (ash #xFFFF s)))
           ((< a #x03F00000) nil)
           (t (bus-write32 (logand a #xFFFFFFFC) (ash v s) (ash #xFFFF s)))))
   nil)
 
 (defun mips-bus-write32 (a v)
   (declare (type u32 a v))
-  (cond ((< a *rdram-size*) (mem-write 32 a v) (hidden-write a v #xFFFFFFFF))
+  (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a v 0))
+        ((< a *rdram-size*) (mem-write 32 a v) (hidden-write a v #xFFFFFFFF))
         (t (bus-write32 (logand a #xFFFFFFFC) v #xFFFFFFFF)))
   nil)
 
 (defun mips-bus-write64 (a v)
   (declare (type u32 a) (type u64 v))
-  (cond ((< a *rdram-size*)
+  (cond ((and (repeat-armed-p) (< a #x03F00000)) (rdram-repeat a v 1))
+        ((< a *rdram-size*)
          (mem-write 64 a v)
          (hidden-write a (wrap 32 (ash v -32)) #xFFFFFFFF)
          (hidden-write (+ a 4) (wrap 32 v) #xFFFFFFFF))

@@ -18,6 +18,6 @@
     ;; power on, boot, saves (boot.lisp, save.lisp)
     #:n64-power-on #:n64-hle-boot #:n64-load-pif #:n64-saves-open #:n64-saves-flush #:*rsp-insns*
     ;; the picture (present.lisp)
-    #:n64-frame-hash #:n64-show #:*hash-every* #:*present-every*
+    #:n64-frame-hash #:n64-vi-shot #:n64-show #:*hash-every* #:*present-every*
     ;; audio (ai.lisp)
     #:*audio-on*))
