@@ -22,18 +22,24 @@
 ;;;;                            lacks is not defined
 ;;;;   (deffp addt body)        every encoding named ADDT or ADDT/qualifiers
 ;;;;                            (addt/c, addt/sui ...), each with its
-;;;;                            qualifiers as constants of its body
+;;;;                            qualifiers as a constant of its body
 ;;;;
 ;;;; The qualifiers are fields of the floating-point operate format's
 ;;;; function (bits 15-5) [AAH] 4.7.9 *(unverified)*, read from each
-;;;; encoding's fixed bits, so a body sees them as constants:
+;;;; encoding's fixed bits. deffp puts them in the body where it says %q,
+;;;; as the list (:q rnd s i u), and a macro that takes them as its Q reads
+;;;; each when it expands, a constant:
 ;;;;
-;;;;   (q-rnd)   bits 12-11: 0 chopped (/C), 1 minus infinity (/M), 2
-;;;;             normal, 3 dynamic (/D, FPCR.DYN)
-;;;;   (q-s)     bit 15: software completion (/S)
-;;;;   (q-i)     bit 14: inexact enable (/I)
-;;;;   (q-u)     bit 13: underflow enable (/U), or integer overflow enable
-;;;;             (/V) in the conversions to an integer
+;;;;   (q-rnd q)   bits 12-11: 0 chopped (/C), 1 minus infinity (/M), 2
+;;;;               normal, 3 dynamic (/D, FPCR.DYN)
+;;;;   (q-s q)     bit 15: software completion (/S)
+;;;;   (q-i q)     bit 14: inexact enable (/I)
+;;;;   (q-u q)     bit 13: underflow enable (/U), or integer overflow enable
+;;;;               (/V) in the conversions to an integer
+;;;;
+;;;; A data argument and not a MACROLET around the body: isel reads a body
+;;;; by expanding this description's macros with no environment
+;;;; (src/isel/match.lisp, CANON), so a macro must not need one.
 
 (in-package :isa.alpha)
 
@@ -112,6 +118,17 @@
            `((defalpha ,lit ,@opts (let ((,b lit)) ,@body))))
        ',name)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun qual-rnd (q) (second q))
+  (defun qual-s (q) (third q))
+  (defun qual-i (q) (fourth q))
+  (defun qual-u (q) (fifth q)))
+
+(defmacro q-rnd (q) (qual-rnd q))
+(defmacro q-s (q) (qual-s q))
+(defmacro q-i (q) (qual-i q))
+(defmacro q-u (q) (qual-u q))
+
 (defmacro deffp (base &rest options-and-body)
   (let ((names (alpha-family base)) (opts nil) (body options-and-body))
     (loop while (and (consp (car body)) (keywordp (caar body)))
@@ -121,12 +138,10 @@
       (error "DEFFP ~S: no such encoding in gen/opcodes.lisp" base))
     `(progn
        ,@(mapcar (lambda (n)
-                   (let* ((w (alpha-match (second (find n *alpha-encodings* :key #'first)))))
+                   (let ((w (alpha-match (second (find n *alpha-encodings* :key #'first)))))
                      `(defalpha ,n ,@opts
-                        (macrolet ((q-rnd () ,(ldb (byte 2 11) w))
-                                   (q-s () ,(ldb (byte 1 15) w))
-                                   (q-i () ,(ldb (byte 1 14) w))
-                                   (q-u () ,(ldb (byte 1 13) w)))
-                          ,@body))))
+                        ,@(subst (list :q (ldb (byte 2 11) w) (ldb (byte 1 15) w)
+                                       (ldb (byte 1 14) w) (ldb (byte 1 13) w))
+                                 '%q body))))
                  names)
        ',base)))

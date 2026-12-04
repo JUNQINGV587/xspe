@@ -14,8 +14,9 @@
 ;;;; an UNPREDICTABLE result in the handbook (whatever that reading gives
 ;;;; here).
 ;;;;
-;;;; An arithmetic instruction, for its qualifiers (defalpha.lisp's q-rnd,
-;;;; q-s, q-i, q-u):
+;;;; An arithmetic instruction, for its qualifiers (Q, the family member's
+;;;; qualifier list that deffp passes as %q; defalpha.lisp's q-rnd, q-s,
+;;;; q-i, q-u read it):
 ;;;;
 ;;;;   1. the operands: with FPCR.DNZ a denormal operand reads as a zero of
 ;;;;      its sign; else a denormal operand is an invalid operation trap,
@@ -86,9 +87,9 @@
      (if (= d 0) 2 (if (= d 1) 4 (if (= d 2) 0 3)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun qual-rm (env)
-    "the rounding mode of the instruction in ENV: a keyword, or the dynamic mode's form"
-    (ecase (static-value '(q-rnd) env)
+  (defun qual-rm (q)
+    "the rounding mode of qualifiers Q: a keyword, or the dynamic mode's form"
+    (ecase (qual-rnd q)
       (0 :rtz) (1 :rdn) (2 :rne) (3 '(dyn-rm)))))
 
 ;;; ---- operands, results, traps -----------------------------------------------------
@@ -118,21 +119,21 @@
 
 ;; the trap of the summary bits TRAPS (nonzero): SWC under /S, Fc
 ;; UNPREDICTABLE (header, 4)
-(defmacro fp-trap (traps)
+(defmacro fp-trap (traps q)
   `(progn (set-reg f fc (undefined 64))
-          (arith-trap :float (logior ,traps (if (= (q-s) 1) +sum-swc+ 0)) (+ 32 fc))))
+          (arith-trap :float (logior ,traps (if (= (q-s ,q) 1) +sum-swc+ 0)) (+ 32 fc))))
 
 ;; the result R of format FMT with the flags FL, written to Fc or trapped
 ;; (header, 3-5)
-(defmacro ieee-finish (fmt r fl)
+(defmacro ieee-finish (fmt r fl q)
   `(let* ((r ,r) (fl ,fl)
           (tiny (or (fsubnormal-p ,fmt r) (/= (logand fl +fflag-underflow+) 0)))
           (sum (logior (flags-sum fl) (if tiny (logior +sum-unf+ +sum-ine+) 0)))
           (traps (logand sum (logior +sum-inv+ +sum-dze+ +sum-ovf+
-                                     (if (= (q-u) 1) +sum-unf+ 0) (if (= (q-i) 1) +sum-ine+ 0)))))
+                                     (if (= (q-u ,q) 1) +sum-unf+ 0) (if (= (q-i ,q) 1) +sum-ine+ 0)))))
      (note-fpcr sum)
      (if (/= traps 0)
-         (fp-trap traps)
+         (fp-trap traps ,q)
          (set-reg f fc (freg ,fmt (if tiny 0 r))))))
 
 ;; the canonical quiet NaN in the register layout of S and T (header, 2)
@@ -145,39 +146,39 @@
   `(if (fnan-p ,fmt ,y) (fquiet ,fmt ,y) (fquiet ,fmt ,x)))
 
 ;; a denormal operand without DNZ: an invalid operation trap (header, 1)
-(defmacro denormal-trap-when (test)
+(defmacro denormal-trap-when (test q)
   `(when ,test
      (note-fpcr +sum-inv+)
-     (fp-trap +sum-inv+)))
+     (fp-trap +sum-inv+ ,q)))
 
 ;;; ---- arithmetic -------------------------------------------------------------------
 
-(defmacro ieee-binop (op fmt &environment env)
-  (let ((rm (qual-rm env)))
+(defmacro ieee-binop (op fmt q)
+  (let ((rm (qual-rm q)))
     `(let ((x (dnz ,fmt (fval ,fmt (reg f fa)))) (y (dnz ,fmt (fval ,fmt (reg f fb)))))
-       (denormal-trap-when (or (fsubnormal-p ,fmt x) (fsubnormal-p ,fmt y)))
+       (denormal-trap-when (or (fsubnormal-p ,fmt x) (fsubnormal-p ,fmt y)) ,q)
        (ieee-finish ,fmt
                     (if (or (fnan-p ,fmt x) (fnan-p ,fmt y)) (nan-pick ,fmt x y) (,op ,fmt ,rm x y))
-                    (fflags ,op ,fmt ,rm x y)))))
+                    (fflags ,op ,fmt ,rm x y) ,q))))
 
-(deffp adds (:doc "Add S_floating") (ieee-binop fadd :f32))
-(deffp subs (:doc "Subtract S_floating") (ieee-binop fsub :f32))
-(deffp muls (:doc "Multiply S_floating") (ieee-binop fmul :f32))
-(deffp divs (:doc "Divide S_floating") (ieee-binop fdiv :f32))
-(deffp addt (:doc "Add T_floating") (ieee-binop fadd :f64))
-(deffp subt (:doc "Subtract T_floating") (ieee-binop fsub :f64))
-(deffp mult (:doc "Multiply T_floating") (ieee-binop fmul :f64))
-(deffp divt (:doc "Divide T_floating") (ieee-binop fdiv :f64))
+(deffp adds (:doc "Add S_floating") (ieee-binop fadd :f32 %q))
+(deffp subs (:doc "Subtract S_floating") (ieee-binop fsub :f32 %q))
+(deffp muls (:doc "Multiply S_floating") (ieee-binop fmul :f32 %q))
+(deffp divs (:doc "Divide S_floating") (ieee-binop fdiv :f32 %q))
+(deffp addt (:doc "Add T_floating") (ieee-binop fadd :f64 %q))
+(deffp subt (:doc "Subtract T_floating") (ieee-binop fsub :f64 %q))
+(deffp mult (:doc "Multiply T_floating") (ieee-binop fmul :f64 %q))
+(deffp divt (:doc "Divide T_floating") (ieee-binop fdiv :f64 %q))
 
 ;; FIX: the square roots of Fb (Fa is F31)
-(defmacro ieee-sqrt-op (fmt &environment env)
-  (let ((rm (qual-rm env)))
+(defmacro ieee-sqrt-op (fmt q)
+  (let ((rm (qual-rm q)))
     `(let ((y (dnz ,fmt (fval ,fmt (reg f fb)))))
-       (denormal-trap-when (fsubnormal-p ,fmt y))
+       (denormal-trap-when (fsubnormal-p ,fmt y) ,q)
        (ieee-finish ,fmt (if (fnan-p ,fmt y) (fquiet ,fmt y) (fsqrt ,fmt ,rm y))
-                    (fflags fsqrt ,fmt ,rm y)))))
-(deffp sqrts (:doc "Square Root S_floating") (ieee-sqrt-op :f32))
-(deffp sqrtt (:doc "Square Root T_floating") (ieee-sqrt-op :f64))
+                    (fflags fsqrt ,fmt ,rm y) ,q))))
+(deffp sqrts (:doc "Square Root S_floating") (ieee-sqrt-op :f32 %q))
+(deffp sqrtt (:doc "Square Root T_floating") (ieee-sqrt-op :f64 %q))
 
 ;;; ---- compares ---------------------------------------------------------------------
 ;;;
@@ -185,59 +186,59 @@
 ;;; CMPTLE are invalid on any NaN operand (IEEE's signaling predicates),
 ;;; CMPTEQ and CMPTUN on a signaling NaN only.
 
-(defmacro ieee-cmp-op (pred signals)
+(defmacro ieee-cmp-op (pred signals q)
   `(let ((x (dnz :f64 (reg f fa))) (y (dnz :f64 (reg f fb))))
-     (denormal-trap-when (or (fsubnormal-p :f64 x) (fsubnormal-p :f64 y)))
+     (denormal-trap-when (or (fsubnormal-p :f64 x) (fsubnormal-p :f64 y)) ,q)
      (let ((inv ,(if signals `(fcmp-signals :f64 ,signals x y) `(b2i (/= (fflags feq :f64 x y) 0)))))
        (note-fpcr (if (= inv 1) +sum-inv+ 0))
        (if (= inv 1)
-           (fp-trap +sum-inv+)
+           (fp-trap +sum-inv+ ,q)
            (set-reg f fc (if (= (,pred :f64 x y) 1) #x4000000000000000 0))))))
 
-(deffp cmpteq (:doc "Compare T_floating Equal") (ieee-cmp-op feq nil))
-(deffp cmptlt (:doc "Compare T_floating Less Than") (ieee-cmp-op flt :lt))
-(deffp cmptle (:doc "Compare T_floating Less Than or Equal") (ieee-cmp-op fle :le))
-(deffp cmptun (:doc "Compare T_floating Unordered") (ieee-cmp-op funord nil))
+(deffp cmpteq (:doc "Compare T_floating Equal") (ieee-cmp-op feq nil %q))
+(deffp cmptlt (:doc "Compare T_floating Less Than") (ieee-cmp-op flt :lt %q))
+(deffp cmptle (:doc "Compare T_floating Less Than or Equal") (ieee-cmp-op fle :le %q))
+(deffp cmptun (:doc "Compare T_floating Unordered") (ieee-cmp-op funord nil %q))
 
 ;;; ---- conversions ------------------------------------------------------------------
 
 ;; CVTTS: T to S, rounded
-(defmacro cvtts-op (&environment env)
-  (let ((rm (qual-rm env)))
+(defmacro cvtts-op (q)
+  (let ((rm (qual-rm q)))
     `(let ((y (dnz :f64 (reg f fb))))
-       (denormal-trap-when (fsubnormal-p :f64 y))
+       (denormal-trap-when (fsubnormal-p :f64 y) ,q)
        (ieee-finish :f32 (if (fnan-p :f64 y) (fcvt :f32 :f64 :rne (fquiet :f64 y)) (fcvt :f32 :f64 ,rm y))
-                    (fflags fcvt :f32 :f64 ,rm y)))))
-(deffp cvtts (:doc "Convert T_floating to S_floating") (cvtts-op))
+                    (fflags fcvt :f32 :f64 ,rm y) ,q))))
+(deffp cvtts (:doc "Convert T_floating to S_floating") (cvtts-op %q))
 
 ;; CVTST: S to T, exact (its only qualifier is /S)
 (deffp cvtst (:doc "Convert S_floating to T_floating")
   (let ((y (dnz :f32 (reg-to-s (reg f fb)))))
-    (denormal-trap-when (fsubnormal-p :f32 y))
+    (denormal-trap-when (fsubnormal-p :f32 y) %q)
     (let ((fl (fflags fcvt :f64 :f32 :rne y)))
       (note-fpcr (flags-sum fl))
       (if (/= (logand fl +fflag-invalid+) 0)
-          (fp-trap +sum-inv+)
+          (fp-trap +sum-inv+ %q)
           (set-reg f fc (fcvt :f64 :f32 :rne y))))))
 
 ;; CVTQS, CVTQT: the quadword integer Fb, rounded (inexact traps with /SUI)
-(defmacro cvtq-op (fmt &environment env)
-  (let ((rm (qual-rm env)))
+(defmacro cvtq-op (fmt q)
+  (let ((rm (qual-rm q)))
     `(let ((i (sext 64 (reg f fb))))
-       (ieee-finish ,fmt (int-to-f ,fmt ,rm i) (fflags int-to-f ,fmt ,rm i)))))
-(deffp cvtqs (:doc "Convert Quadword to S_floating") (cvtq-op :f32))
-(deffp cvtqt (:doc "Convert Quadword to T_floating") (cvtq-op :f64))
+       (ieee-finish ,fmt (int-to-f ,fmt ,rm i) (fflags int-to-f ,fmt ,rm i) ,q))))
+(deffp cvtqs (:doc "Convert Quadword to S_floating") (cvtq-op :f32 %q))
+(deffp cvtqt (:doc "Convert Quadword to T_floating") (cvtq-op :f64 %q))
 
 ;; CVTTQ: T to a quadword integer, rounded. A NaN or an infinity is an
 ;; invalid operation trap. A value outside the quadword range gives the
 ;; low 64 bits of the integer and, with /V, an integer overflow trap;
 ;; inexact traps with /SVI [AAH] 4.10.? *(unverified)*
-(defmacro cvttq-op (&environment env)
-  (let ((rm (qual-rm env)))
+(defmacro cvttq-op (q)
+  (let ((rm (qual-rm q)))
     `(let ((y (dnz :f64 (reg f fb))))
-       (denormal-trap-when (fsubnormal-p :f64 y))
+       (denormal-trap-when (fsubnormal-p :f64 y) ,q)
        (if (or (fnan-p :f64 y) (finf-p :f64 y))
-           (progn (note-fpcr +sum-inv+) (fp-trap +sum-inv+))
+           (progn (note-fpcr +sum-inv+) (fp-trap +sum-inv+ ,q))
            (let* ((z (fround-int :f64 ,rm y))
                   (fl (fflags fround-int :f64 ,rm y))
                   (sig (fsig :f64 z)) (e (funit-exp :f64 z))
@@ -246,12 +247,12 @@
                   (neg (= (fsign :f64 z) 1))
                   (ovf (if neg (or (> n 64) (and (= n 64) (/= mag #x8000000000000000))) (> n 63)))
                   (sum (logior (if ovf +sum-iov+ 0) (if (/= (logand fl +fflag-inexact+) 0) +sum-ine+ 0)))
-                  (traps (logand sum (logior (if (= (q-u) 1) +sum-iov+ 0) (if (= (q-i) 1) +sum-ine+ 0)))))
+                  (traps (logand sum (logior (if (= (q-u ,q) 1) +sum-iov+ 0) (if (= (q-i ,q) 1) +sum-ine+ 0)))))
              (note-fpcr sum)
              (if (/= traps 0)
-                 (fp-trap traps)
+                 (fp-trap traps ,q)
                  (set-reg f fc (wrap 64 (if neg (- mag) mag)))))))))
-(deffp cvttq (:doc "Convert T_floating to Quadword") (cvttq-op))
+(deffp cvttq (:doc "Convert T_floating to Quadword") (cvttq-op %q))
 
 ;; CVTLQ: the longword in Fb's bits 63-62 and 58-29, sign-extended
 (deffp cvtlq (:doc "Convert Longword to Quadword")
@@ -266,8 +267,8 @@
     (set-reg f fc (logior (ash (bit-field v 30 2) 62) (ash (bit-field v 0 30) 29)))
     (when (/= (sext 64 v) (sext 32 v))
       (note-fpcr +sum-iov+)
-      (when (= (q-u) 1)
-        (arith-trap :overflow (logior +sum-iov+ (if (= (q-s) 1) +sum-swc+ 0)) (+ 32 fc))))))
+      (when (= (q-u %q) 1)
+        (arith-trap :overflow (logior +sum-iov+ (if (= (q-s %q) 1) +sum-swc+ 0)) (+ 32 fc))))))
 
 ;;; ---- sign copies, conditional moves, FPCR -----------------------------------------
 
