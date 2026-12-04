@@ -9,7 +9,8 @@
 ;;;; payload. Then no parameter comes: no Home Menu, no applet. The library
 ;;;; applets (the keyboard, the error display) are not described: starting
 ;;;; one is refused by name. AppletUtility answers zeros, but for
-;;;; TryLockTransition (6), which says 1. There is no shared font.
+;;;; TryLockTransition (6), which says 1. The shared font is the open
+;;;; stand-in (font.lisp).
 
 (in-package :sys.ctr.hle)
 
@@ -60,9 +61,11 @@
 (defctr-service "snx::ctr::apt_wire" notify-to-wait +ok+)
 
 (defctr-service "snx::ctr::apt_wire" get-shared-font
-  (when (first-time-p #x10000010)
-    (say 0 "ctr: APT: the shared font is not described yet (it is the system's): refused"))
-  +apt-not-found+)
+  ;; the block (font.lisp), made at the first call; Azahar answers -1 when it has none
+  (when (= *font-block* 0) (setq *font-block* (font-load)))
+  (if (= *font-block* 0)
+      #xFFFFFFFF
+      (progn (setq address (oa *font-block*) font (copy-handle *font-block*)) +ok+)))
 
 (defctr-service "snx::ctr::apt_wire" get-target-platform (setq platform 0) +ok+)
 (defctr-service "snx::ctr::apt_wire" is-new3-ds (setq is-new 0) +ok+)

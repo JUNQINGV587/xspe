@@ -98,7 +98,11 @@
 
 (defun svc-map-memory-block ()
   "MapMemoryBlock(R0 handle, R1 address, R2 own permissions, R3 others')"
-  (let ((o (handle-of-kind (r 0) +o-block+)) (a (r 1)))
+  (let* ((o (handle-of-kind (r 0) +o-block+))
+         ;; address 0: a block of the system's pages goes to their linear heap address, where a service
+         ;; that gives one (APT's shared font) says it is [SCARLETNX src/3ds/services/font.c] (unverified)
+         (a (if (and (= (r 1) 0) (/= o 0) (/= (oc o) 0)) (+ *linear-base* (- (oc o) +fcram-phys+)) (r 1))))
+    (declare (type u32 o a))
     (cond ((= o 0) +r-invalid-handle+)
           ((not (page-aligned-p a)) +r-misaligned-address+)
           ((= (oa o) a) +ok+)

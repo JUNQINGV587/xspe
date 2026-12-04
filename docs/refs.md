@@ -353,7 +353,7 @@ they belong to.
   `thread.c` (the SVCs, the objects, the scheduler and waits, read for
   behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
   `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
-  irrst, dsp, csnd: what each command answers; ported from Azahar's
+  irrst, dsp, csnd, font: what each command answers; ported from Azahar's
   services, GPL-2.0-or-later); and `tools/swipc/ctr.inc`, whose check and
   layout of a CTR command tools/swipcgen's `--ctr` mode ports. The CTR
   `.swipc` files `src/3ds/services/apt.swipc`, `file.swipc`, `fs.swipc`,
@@ -1165,6 +1165,18 @@ effects, rules) and short quotes, never their text as a whole.
 - **[MORTON66]** G. M. Morton. *A computer oriented geodetic data base and a
   new technique in file sequencing*. Technical report, IBM Ltd., Ottawa, 1966.
   Z-order (Morton) layout of swizzled RSX textures and surfaces.
+- **[AZAHARFONT]** Azahar, https://github.com/azahar-emu/azahar, commit
+  `7f1303a8344724598015a3e48a4bc5aef77090fc`:
+  `externals/open_source_archives/include/shared_font.app.romfs.h`, the 3DS
+  shared font system archive's open stand-in that B3n30's
+  citra_system_archives builds (Weiyi Wang's RomFS builder,
+  GPL-2.0-or-later): a RomFS of `cbf_std.bcfnt.lz`, made from Montserrat
+  (SIL Open Font License 1.1) and GNU Unifont 10.0.05 (GPL-2.0-or-later with
+  the font embedding exception). Pinned in cpmfile.json
+  (`azahar-shared-font`, SHA-512) and fetched by cmake/ctr.cmake into the
+  package cache, never into git; tools/ctrfont writes its bytes for APT's
+  GetSharedFont (src/sys/ctr/service/font.lisp), as ScarletNX's
+  cmake/ctr_system_archives.cmake serves it ([SCARLETNX]).
 - **[3DBREW]** 3DBrew, the Nintendo 3DS wiki, https://www.3dbrew.org/, as
   [SCARLETNX]'s 3DS sources cite it (not read directly for xspe): "CIA", "Title metadata", "Certificates", "NCSD", "NCCH",
   "NCCH/Extended Header", "ExeFS", "RomFS", "SMDH", "3DSX Format",

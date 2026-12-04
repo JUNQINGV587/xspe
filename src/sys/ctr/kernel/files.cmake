@@ -12,6 +12,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../ipc/gen/ifaces.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../ipc/ipc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/srv.lisp
+    ${XSPE_CTR_FONT_LISP}
+    ${CMAKE_CURRENT_LIST_DIR}/../service/font.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/apt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/fs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/hid.lisp

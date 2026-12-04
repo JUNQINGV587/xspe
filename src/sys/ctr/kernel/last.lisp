@@ -12,7 +12,7 @@
 (define-ctr-dispatch)
 
 (defun services-reset ()
-  (srv-reset) (apt-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset)
+  (srv-reset) (apt-reset) (font-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset)
   (setq *ipc-count* 0 *ipc-unknown-count* 0 *ipc-todo-count* 0 *said-count* 0 *svc-unknown* 0)
   nil)
 

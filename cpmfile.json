@@ -1,4 +1,10 @@
 {
+    "azahar-shared-font": {
+        "hash": "8cbbee9b953efa265b3a296fb3c84978cf28d60307a0a47bf4f6104783037c40d5f8eb15b2eed5532e7faa57699721a82098384ee68c329466e4333322d456ed",
+        "package": "AzaharSharedFont",
+        "url": "https://raw.githubusercontent.com/azahar-emu/azahar/7f1303a8344724598015a3e48a4bc5aef77090fc/externals/open_source_archives/include/shared_font.app.romfs.h",
+        "version": "7f1303a8344724598015a3e48a4bc5aef77090fc"
+    },
     "amd-gcn-ci-isa": {
         "hash": "25901878594d84854d9456393410b81360771beb221b5b95b4373f940968bbc09e9374ca9edc5df17c4c1d8cd870efc7f1d247241ed4bf99435454c9eb128955",
         "package": "AMDGCNISA",
