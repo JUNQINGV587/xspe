@@ -2,11 +2,7 @@
 # A64 (docs/a64-from-sail.md): the instruction groups on words
 # llvm-mc encoded, and a program evaluated and lowered to C.
 set(a64_t ${CMAKE_CURRENT_LIST_DIR})
-# the files of each model (src/isa/a64/files.cmake, XSPE_A64_MODEL): these tests name theirs
-set(XSPE_A64_EL0 ${XSPE_A64})
-list(TRANSFORM XSPE_A64_EL0 REPLACE "/model/${XSPE_A64_MODEL}\\.lisp$" "/model/el0.lisp")
-set(XSPE_A64_A57 ${XSPE_A64})
-list(TRANSFORM XSPE_A64_A57 REPLACE "/model/${XSPE_A64_MODEL}\\.lisp$" "/model/a57.lisp")
+# each test names its model's files (XSPE_A64_EL0, XSPE_A64_A57: tests/CMakeLists.txt)
 xspe_eval_test(a64_sem ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/sem.lisp)
 # the SIMD and FP, crypto, CRC32 and the other integer instructions on hand-worked values
 xspe_eval_test(a64_vsem ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/vsem.lisp)

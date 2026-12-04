@@ -215,6 +215,12 @@ else()
     set(xspe_ps3_tests)
     set(xspe_ps3_late_tests)
 endif()
+# the A64 files of each model (src/isa/a64/files.cmake, XSPE_A64_MODEL): a test names the model it is
+# written for, el0 (Horizon's HLE, the x86-64 pair) or a57, whichever the build selects
+set(XSPE_A64_EL0 ${XSPE_A64})
+list(TRANSFORM XSPE_A64_EL0 REPLACE "/model/${XSPE_A64_MODEL}\\.lisp$" "/model/el0.lisp")
+set(XSPE_A64_A57 ${XSPE_A64})
+list(TRANSFORM XSPE_A64_A57 REPLACE "/model/${XSPE_A64_MODEL}\\.lisp$" "/model/a57.lisp")
 foreach(area lib ${xspe_test_areas} ${xspe_present_tests} ${xspe_ps3_tests} isel rec run ${xspe_ps3_late_tests} dev/rcnt dev/spu dev/spu2 dev/ohci dev/gic dev/tegra sys/ps1 sys/ps2 sys/n64 sys/nx sys/ps4 sys/ps5 sys/horizon sys/vita sys/nds sys/ctr amberlith)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
         include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)

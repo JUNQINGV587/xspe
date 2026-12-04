@@ -12,7 +12,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DCC=${CMAKE_C_COMPILER}
             -DSRC=${hz_t} -DOUT=${hz_out} -P ${hz_t}/mkfix.cmake)
     set_tests_properties(horizon_fixtures PROPERTIES FIXTURES_SETUP horizon_fix)
-    set(hz_files ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64})
+    set(hz_files ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0})
     set(XSPE_LISP_SAVED ${XSPE_LISP})
     set(XSPE_LISP)
     include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
@@ -57,7 +57,7 @@ set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
 set(hz_area_svc ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
-xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_t}/svc.lisp)
+xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/svc.lisp)
 # Horizon's kernel on the thread machinery (src/sys/horizon/kernel, with IPC inside it): kern.s's
 # threads, mutexes, condition variables, address arbitration and exclusives,
 # in the deterministic mode (evaluated) and in the host mode (lowered, a host
@@ -72,59 +72,59 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     include(${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/files.cmake)
     set(hz_nn ${XSPE_LISP})
     set(XSPE_LISP ${XSPE_LISP_SAVED})
-    xspe_eval_test(horizon_kernel ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_kernel ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/kpaths.lisp ${hz_t}/kernprog.lisp ${hz_t}/kernel.lisp)
     set_tests_properties(horizon_kernel PROPERTIES FIXTURES_REQUIRED horizon_fix)
     add_test(NAME lower_horizon_kernel_host
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_BINARY_DIR}/tests/lower
-            "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/tests/sched/hostmode.lisp;${XSPE_LIB};${XSPE_A64};${hz_area_svc};${hz_kernel};${hz_out}/kpaths.lisp;${hz_t}/kernprog.lisp;${hz_t}/kernhost.lisp"
+            "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/tests/sched/hostmode.lisp;${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_kernel};${hz_out}/kpaths.lisp;${hz_t}/kernprog.lisp;${hz_t}/kernhost.lisp"
             -DNAME=horizon_kernel_host -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_horizon_kernel_host.out ${xspe_golden_args}
             -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(lower_horizon_kernel_host PROPERTIES LABELS golden TIMEOUT 300 FIXTURES_REQUIRED horizon_fix)
     # IPC from A64 code (src/sys/horizon/ipc): ipc.s's main thread opens sm
     # through svcConnectToNamedPort and sends requests to sm and set
-    xspe_eval_test(horizon_ipc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_ipc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/ipaths.lisp ${hz_t}/ipcrun.lisp)
     set_tests_properties(horizon_ipc_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # fsp-srv from A64 code (src/sys/horizon/service/fsp.lisp): fsread.s's main
     # thread opens a synthetic RomFS through sm and fsp-srv, and reads a file of it
-    xspe_eval_test(horizon_fs_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_fs_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/ipaths.lisp ${hz_t}/fsrun.lisp)
     set_tests_properties(horizon_fs_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # am and hid from A64 code (src/sys/horizon/service/am.lisp, hid.lisp): amhid.s's main thread opens the
     # application proxy and its message event, then hid's applet resource and shared memory, and reads Npad No1
-    xspe_eval_test(horizon_amhid_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel}
+    xspe_eval_test(horizon_amhid_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/ipaths.lisp ${hz_t}/amhid.lisp)
     set_tests_properties(horizon_amhid_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks from A64 code (src/sys/horizon/nn): nn.s exports functions the table declares, with bodies that
     # answer wrong; the install traps the described ones, and the hooks answer
-    xspe_eval_test(horizon_nn_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+    xspe_eval_test(horizon_nn_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnrun.lisp)
     set_tests_properties(horizon_nn_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # nn::os's locks and waits (src/sys/horizon/nn/os.lisp, light.lisp): two threads of nnos.s hand a critical
     # section, a condition variable, a semaphore, a message queue and an event to each other
-    xspe_eval_test(horizon_nnos_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+    xspe_eval_test(horizon_nnos_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnosrun.lisp)
     set_tests_properties(horizon_nnos_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' allocator (src/sys/horizon/nn/alloc.lisp): nnalloc.s's malloc, realloc, calloc,
     # posix_memalign, strdup, free and operator delete, and a free of a pointer of its own
-    xspe_eval_test(horizon_nnalloc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+    xspe_eval_test(horizon_nnalloc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnallocr.lisp)
     set_tests_properties(horizon_nnalloc_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' memory functions (src/sys/horizon/nn/libc.lisp): nnlibc.s's memcpy and memmove, with
     # ranges that overlap both ways, and memset
-    xspe_eval_test(horizon_nnlibc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+    xspe_eval_test(horizon_nnlibc_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnlibcr.lisp)
     set_tests_properties(horizon_nnlibc_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' string and memory functions (src/sys/horizon/nn/libcstr.lisp): nnstr.s's 55 calls of
     # the comparisons, searches, copies, memset_s, strtok and strtok_r
-    xspe_eval_test(horizon_nnstr_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+    xspe_eval_test(horizon_nnstr_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnstrr.lisp)
     set_tests_properties(horizon_nnstr_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
     # the nn hooks' character classes, number conversions and integer arithmetic
     # (src/sys/horizon/nn/libcnum.lisp): nnnum.s's calls, with the strtol cases that run their own code
-    xspe_eval_test(horizon_nnnum_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+    xspe_eval_test(horizon_nnnum_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnnumr.lisp)
     set_tests_properties(horizon_nnnum_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()
@@ -136,32 +136,32 @@ set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
 set(hz_kernel_ipc ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
-xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
 # the kernel's events and shared memory (src/sys/horizon/kernel/event.lisp, shmem.lisp), which the
 # services keep and hand out: their handles, the waits and the maps, with the refusals
-xspe_eval_test(horizon_kobj ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_kobj ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/kobj.lisp)
 # fsp-srv and its storage (src/sys/horizon/service/fsp.lisp, src/sys/horizon/fs): a
 # synthetic RomFS and save folder, through IStorage, IFileSystem, IFile and IDirectory
-xspe_eval_test(horizon_fs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_fs ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/fs.lisp)
 # a RomFS of more than 4096 files, its tables sized when the folder is read
-xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_fs_big ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/fsbig.lisp)
 # the services a program opens at its boot (src/sys/horizon/service): time, acc, am and hid through
 # sm, each answer checked against ScarletNX's (svcmsg.lisp's CHECK lines)
 foreach(svc time acc am hid)
-    xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+    xspe_eval_test(horizon_${svc} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
         ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/${svc}svc.lisp)
 endforeach()
 # nvdrv (src/sys/horizon/service/nvdrv.lisp, nvmem.lisp) through sm, with the cases and values of ScarletNX's
 # nvdrv_service.c, and a pushbuffer that a GPU channel of src/isa/maxwell runs
-xspe_eval_test(horizon_nvdrv ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_nvdrv ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/svcmsg.lisp ${hz_t}/nvdrvsvc.lisp)
 # HID's shared memory layout (src/sys/horizon/service/hidlay.lisp), and its golden file against
 # ScarletNX's hid_layout.h (hidlay.cmake)
-xspe_eval_test(horizon_hid_layout ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${hz_area_svc} ${hz_kernel_ipc}
+xspe_eval_test(horizon_hid_layout ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/hidlay.lisp)
 # (with XSPE_REGEN: a check against another project's sources, as the tables' *_regen tests are)
 if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
