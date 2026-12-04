@@ -1,0 +1,175 @@
+se21 -> se21: 61 se21 stack tiles, 20 moves to a local (prices: 1, 2 for a trap)
+aconst_null [1] -> p0: (%1 aconst_null)
+iconst_m1 [1] -> p0: (%1 iconst_m1)
+iconst_0 [1] -> p0: (%1 aconst_null)
+iconst_1 [1] -> p0: (%1 iconst_1)
+iconst_2 [1] -> p0: (%1 iconst_2)
+iconst_3 [1] -> p0: (%1 iconst_3)
+iconst_4 [1] -> p0: (%1 iconst_4)
+iconst_5 [1] -> p0: (%1 iconst_5)
+fconst_0 [1] -> p0: (%1 aconst_null)
+fconst_1 [1] -> p0: (%1 fconst_1)
+fconst_2 [1] -> p0: (%1 fconst_2)
+bipush [1] -> p0: (%1 bipush value)
+sipush [1] -> p0: (%1 sipush value)
+iload [0] -> p0:
+wide-iload [0] -> p0:
+fload [0] -> p0:
+wide-fload [0] -> p0:
+aload [0] -> p0:
+wide-aload [0] -> p0:
+iload_0 [0] -> p0:
+iload_1 [0] -> p0:
+iload_2 [0] -> p0:
+iload_3 [0] -> p0:
+fload_0 [0] -> p0:
+fload_1 [0] -> p0:
+fload_2 [0] -> p0:
+fload_3 [0] -> p0:
+aload_0 [0] -> p0:
+aload_1 [0] -> p0:
+aload_2 [0] -> p0:
+aload_3 [0] -> p0:
+istore [0] -> index:
+wide-istore [0] -> index:
+fstore [0] -> index:
+wide-fstore [0] -> index:
+astore [0] -> index:
+wide-astore [0] -> index:
+istore_0 [0] -> l0:
+istore_1 [0] -> l1:
+istore_2 [0] -> l2:
+istore_3 [0] -> l3:
+fstore_0 [0] -> l0:
+fstore_1 [0] -> l1:
+fstore_2 [0] -> l2:
+fstore_3 [0] -> l3:
+astore_0 [0] -> l0:
+astore_1 [0] -> l1:
+astore_2 [0] -> l2:
+astore_3 [0] -> l3:
+iadd [1] -> s2: (%1 iadd)
+isub [1] -> s2: (%1 isub)
+imul [1] -> s2: (%1 imul)
+ineg [1] -> s1: (%1 ineg)
+ishl [1] -> s2: (%1 ishl)
+ishr [1] -> s2: (%1 ishr)
+iushr [1] -> s2: (%1 iushr)
+iand [1] -> s2: (%1 iand)
+ior [1] -> s2: (%1 ior)
+ixor [1] -> s2: (%1 ixor)
+lcmp [1] -> s4: (%1 lcmp)
+fadd [1] -> s2: (%1 fadd)
+fsub [1] -> s2: (%1 fsub)
+fmul [1] -> s2: (%1 fmul)
+fdiv [1] -> s2: (%1 fdiv)
+frem [1] -> s2: (%1 frem)
+fneg [1] -> s1: (%1 fneg)
+fcmpl [1] -> s2: (%1 fcmpl)
+fcmpg [1] -> s2: (%1 fcmpg)
+dcmpl [1] -> s4: (%1 dcmpl)
+dcmpg [1] -> s4: (%1 dcmpg)
+i2f [1] -> s1: (%1 i2f)
+l2i [1] -> s2: (%1 l2i)
+l2f [1] -> s2: (%1 l2f)
+f2i [1] -> s1: (%1 f2i)
+d2i [1] -> s2: (%1 d2i)
+d2f [1] -> s2: (%1 d2f)
+i2b [1] -> s1: (%1 i2b)
+i2c [1] -> s1: (%1 i2c)
+i2s [1] -> s1: (%1 i2s)
+se21: 81 instructions with one result, 79 covered, none verified
+not covered: iinc wide-iinc
+no result (writes): 67 lconst_0 lconst_1 dconst_0 dconst_1 lload wide-lload dload wide-dload lload_0 lload_1 lload_2 lload_3 dload_0 dload_1 dload_2 dload_3 lstore wide-lstore dstore wide-dstore lstore_0 lstore_1 lstore_2 lstore_3 dstore_0 dstore_1 dstore_2 dstore_3 nop pop pop2 dup dup_x1 dup_x2 dup2 dup2_x1 dup2_x2 swap ladd lsub lmul ldiv lrem lneg lshl lshr lushr land lor lxor dadd dsub dmul ddiv drem dneg i2l i2d l2d f2l f2d d2l laload daload ldc2_w athrow monitorenter
+no result (control): 31 ifeq ifne iflt ifge ifgt ifle if_icmpeq if_icmpne if_icmplt if_icmpge if_icmpgt if_icmple if_acmpeq if_acmpne ifnull ifnonnull goto goto_w jsr jsr_w ret wide-ret tableswitch aastore invokestatic invokespecial invokevirtual invokeinterface invokedynamic checkcast instanceof
+no result (state): 18 idiv irem iaload faload aaload baload caload saload iastore lastore fastore dastore bastore castore sastore arraylength ldc ldc_w
+no result (sp): 2 getstatic getfield
+no result (unknown): 14 lookupswitch newarray anewarray multianewarray putstatic putfield ireturn freturn areturn lreturn dreturn return new monitorexit
+jdk102 -> se21: 61 se21 stack tiles, 20 moves to a local (prices: 1, 2 for a trap)
+aconst_null [1] -> p0: (%1 aconst_null)
+iconst_m1 [1] -> p0: (%1 iconst_m1)
+iconst_0 [1] -> p0: (%1 aconst_null)
+iconst_1 [1] -> p0: (%1 iconst_1)
+iconst_2 [1] -> p0: (%1 iconst_2)
+iconst_3 [1] -> p0: (%1 iconst_3)
+iconst_4 [1] -> p0: (%1 iconst_4)
+iconst_5 [1] -> p0: (%1 iconst_5)
+fconst_0 [1] -> p0: (%1 aconst_null)
+fconst_1 [1] -> p0: (%1 fconst_1)
+fconst_2 [1] -> p0: (%1 fconst_2)
+bipush [1] -> p0: (%1 bipush value)
+sipush [1] -> p0: (%1 sipush value)
+iload [0] -> p0:
+wide-iload [0] -> p0:
+fload [0] -> p0:
+wide-fload [0] -> p0:
+aload [0] -> p0:
+wide-aload [0] -> p0:
+iload_0 [0] -> p0:
+iload_1 [0] -> p0:
+iload_2 [0] -> p0:
+iload_3 [0] -> p0:
+fload_0 [0] -> p0:
+fload_1 [0] -> p0:
+fload_2 [0] -> p0:
+fload_3 [0] -> p0:
+aload_0 [0] -> p0:
+aload_1 [0] -> p0:
+aload_2 [0] -> p0:
+aload_3 [0] -> p0:
+istore [0] -> index:
+wide-istore [0] -> index:
+fstore [0] -> index:
+wide-fstore [0] -> index:
+astore [0] -> index:
+wide-astore [0] -> index:
+istore_0 [0] -> l0:
+istore_1 [0] -> l1:
+istore_2 [0] -> l2:
+istore_3 [0] -> l3:
+fstore_0 [0] -> l0:
+fstore_1 [0] -> l1:
+fstore_2 [0] -> l2:
+fstore_3 [0] -> l3:
+astore_0 [0] -> l0:
+astore_1 [0] -> l1:
+astore_2 [0] -> l2:
+astore_3 [0] -> l3:
+iadd [1] -> s2: (%1 iadd)
+isub [1] -> s2: (%1 isub)
+imul [1] -> s2: (%1 imul)
+ineg [1] -> s1: (%1 ineg)
+ishl [1] -> s2: (%1 ishl)
+ishr [1] -> s2: (%1 ishr)
+iushr [1] -> s2: (%1 iushr)
+iand [1] -> s2: (%1 iand)
+ior [1] -> s2: (%1 ior)
+ixor [1] -> s2: (%1 ixor)
+lcmp [1] -> s4: (%1 lcmp)
+fadd [1] -> s2: (%1 fadd)
+fsub [1] -> s2: (%1 fsub)
+fmul [1] -> s2: (%1 fmul)
+fdiv [1] -> s2: (%1 fdiv)
+frem [1] -> s2: (%1 frem)
+fneg [1] -> s1: (%1 fneg)
+fcmpl [1] -> s2: (%1 fcmpl)
+fcmpg [1] -> s2: (%1 fcmpg)
+dcmpl [1] -> s4: (%1 dcmpl)
+dcmpg [1] -> s4: (%1 dcmpg)
+i2f [1] -> s1: (%1 i2f)
+l2i [1] -> s2: (%1 l2i)
+l2f [1] -> s2: (%1 l2f)
+f2i [1] -> s1: (%1 f2i)
+d2i [1] -> s2: (%1 d2i)
+d2f [1] -> s2: (%1 d2f)
+i2b [1] -> s1: (%1 i2b)
+i2c [1] -> s1: (%1 i2c)
+i2s [1] -> s1: (%1 i2s)
+jdk102: 81 instructions with one result, 79 covered, none verified
+not covered: iinc wide-iinc
+no result (writes): 67 lconst_0 lconst_1 dconst_0 dconst_1 lload wide-lload dload wide-dload lload_0 lload_1 lload_2 lload_3 dload_0 dload_1 dload_2 dload_3 lstore wide-lstore dstore wide-dstore lstore_0 lstore_1 lstore_2 lstore_3 dstore_0 dstore_1 dstore_2 dstore_3 nop pop pop2 dup dup_x1 dup_x2 dup2 dup2_x1 dup2_x2 swap ladd lsub lmul ldiv lrem lneg lshl lshr lushr land lor lxor dadd dsub dmul ddiv drem dneg i2l i2d l2d f2l f2d d2l laload daload ldc2_w athrow monitorenter
+no result (control): 30 ifeq ifne iflt ifge ifgt ifle if_icmpeq if_icmpne if_icmplt if_icmpge if_icmpgt if_icmple if_acmpeq if_acmpne ifnull ifnonnull goto goto_w jsr jsr_w ret wide-ret tableswitch aastore invokestatic invokespecial invokevirtual invokeinterface checkcast instanceof
+no result (state): 18 idiv irem iaload faload aaload baload caload saload iastore lastore fastore dastore bastore castore sastore arraylength ldc ldc_w
+no result (sp): 2 getstatic getfield
+no result (unknown): 14 lookupswitch newarray anewarray multianewarray putstatic putfield ireturn freturn areturn lreturn dreturn return new monitorexit
+[exit 0]
