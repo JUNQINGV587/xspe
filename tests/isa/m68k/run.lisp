@@ -47,5 +47,8 @@
   "a BITS-bit write (8 16 32) of V at A"
   (ecase bits (8 (mem-write 8 a v)) (16 (mem-write 16 a v)) (32 (mem-write 32 a v))))
 
+(defvar *cases* nil "m68k_enc's cases (enccases.cmake)")
+(defun enc-case (group mn text words) (push (list group mn text words) *cases*))
+
 (defun summary ()
   (format t "~D checks, ~D wrong~%" *checks* *fails*))

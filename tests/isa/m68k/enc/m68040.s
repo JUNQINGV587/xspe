@@ -1,0 +1,17 @@
+cinva %bc
+cinvl %dc,(%a0)
+cinvp %ic,(%a1)
+cpusha %dc
+cpushl %bc,(%a0)
+cpushp %ic,(%a0)
+move16 (%a0)+,(%a1)+
+move16 (%a0)+,0x1000
+move16 0x1000,(%a0)+
+move16 (%a0),0x1000
+move16 0x1000,(%a0)
+movec %tc,%d0
+movec %d0,%itt0
+movec %dtt1,%d0
+movec %mmusr,%d0
+movec %urp,%a0
+movec %srp,%d0

@@ -1,0 +1,252 @@
+base   abcd %d1,%d0                             C101
+base   abcd %a1@-,%a0@-                         C109
+base   addb %d1,%d0                             D001
+base   addw %a0@,%d1                            D250
+base   addl %d1,%a0@+                           D398
+base   addaw %d1,%a0                            D0C1
+base   addal %a1@-,%a2                          D5E1
+base   addib #1,%d0                             0600 0001
+base   addiw #4660,%a0@                         0650 1234
+base   addil #305419896,%a0@(4)                 06A8 1234 5678 0004
+base   addql #8,%d0                             5080
+base   addqw #1,%a0                             5248
+base   addxw %d1,%d0                            D141
+base   addxl %a1@-,%a0@-                        D189
+base   andw %d1,%d0                             C041
+base   andl %d1,%a0@                            C390
+base   andib #1,%d0                             0200 0001
+base   andib #1,%ccr                            023C 0001
+base   andiw #9984,%sr                          027C 2700
+base   aslw #3,%d0                              E740
+base   asll %d1,%d0                             E3A0
+base   aslw %a0@                                E1D0
+base   asrb #1,%d0                              E200
+base   bccs 0x42                                6402
+base   bcsw 0x140                               6500 00FE
+base   beqs 0x42                                67FC
+base   bnew 0xffffff46                          6600 FEFE
+base   bhis 0x4e                                6202
+base   blss 0x50                                6302
+base   bvcs 0x52                                6802
+base   bvss 0x54                                6902
+base   bpls 0x56                                6A02
+base   bmis 0x58                                6B02
+base   bges 0x5a                                6C02
+base   blts 0x5c                                6D02
+base   bgts 0x5e                                6E02
+base   bles 0x60                                6F02
+base   bras 0x62                                6002
+base   braw 0x260                               6000 01FE
+base   bsrs 0x68                                6102
+base   bsrw 0x266                               6100 01FE
+base   bchg %d1,%d0                             0340
+base   bchg #3,%a0@                             0850 0003
+base   bclr %d1,%a0@                            0390
+base   bclr #3,%d0                              0880 0003
+base   bset #31,%d0                             08C0 001F
+base   bset %d1,%a0@(4)                         03E8 0004
+base   btst %d1,%d0                             0300
+base   btst #2,%a0@+                            0818 0002
+base   btst %d1,#3                              033C 0003
+base   chkw %d1,%d0                             4181
+base   clrb %d0                                 4200
+base   clrw %a0@                                4250
+base   clrl %a0@-                               42A0
+base   cmpb %d1,%d0                             B001
+base   cmpw %a0@,%d0                            B050
+base   cmpil #5,%d0                             0C80 0000 0005
+base   cmpaw %d1,%a0                            B0C1
+base   cmpal %a1@,%a0                           B1D1
+base   cmpib #1,%d0                             0C00 0001
+base   cmpil #1,%a0@                            0C90 0000 0001
+base   cmpmb %a1@+,%a0@+                        B109
+base   cmpml %a1@+,%a0@+                        B189
+base   dbf %d0,0xaa                             51C8 FFFC
+base   dbf %d1,0xc0                             51C9 000E
+base   dbeq %d0,0xb2                            57C8 FFFC
+base   dbne %d0,0xb6                            56C8 FFFC
+base   divsw %d1,%d0                            81C1
+base   divuw %a0@,%d0                           80D0
+base   eorb %d1,%d0                             B300
+base   eorl %d1,%a0@                            B390
+base   eoriw #-1,%d0                            0A40 FFFF
+base   eorib #31,%ccr                           0A3C 001F
+base   eoriw #8192,%sr                          0A7C 2000
+base   exg %d0,%d1                              C141
+base   exg %a0,%a1                              C149
+base   exg %d0,%a1                              C189
+base   extw %d0                                 4880
+base   extl %d1                                 48C1
+base   illegal                                  4AFC
+base   jmp %a0@                                 4ED0
+base   jmp %a0@(8,%d1:w)                        4EF0 1008
+base   jsr 0x1234                               4EB8 1234
+base   jsr %pc@(0x1e6)                          4EBA 00FE
+base   lea %a0@(4),%a1                          43E8 0004
+base   lea 0x12345678,%a0                       41F9 1234 5678
+base   linkw %fp,#-8                            4E56 FFF8
+base   lslb #1,%d0                              E308
+base   lsrw %d1,%d0                             E268
+base   lslw %a0@                                E3D0
+base   moveb %d1,%d0                            1001
+base   movew %a0@+,%a1@-                        3318
+base   movel #305419896,%d0                     203C 1234 5678
+base   movel %a0@(4,%d1:l),%a1@(8)              2370 1804 0008
+base   movew %d0,0x1234                         31C0 1234
+base   movel 0x12345678,%d0                     2039 1234 5678
+base   movew %pc@(0x128),%d0                    303A 000E
+base   movew %d0,%ccr                           44C0
+base   movew %a0@,%sr                           46D0
+base   movew %sr,%d0                            40C0
+base   movel %a0,%usp                           4E60
+base   movel %usp,%a1                           4E69
+base   moveaw %d0,%a0                           3040
+base   moveal %a0@,%a1                          2250
+base   moveml %d0-%fp,%sp@-                     48E7 FFFE
+base   moveml %sp@+,%d0-%fp                     4CDF 7FFF
+base   movemw %d0/%a0,%a1@                      4891 0101
+base   movemw %a0@(4),%d0-%d1                   4CA8 0003 0004
+base   movepw %a0@(4),%d0                       0108 0004
+base   movepl %d0,%a0@(4)                       01C8 0004
+base   moveq #-1,%d0                            70FF
+base   moveq #127,%d7                           7E7F
+base   mulsw %d1,%d0                            C1C1
+base   muluw #10,%d0                            C0FC 000A
+base   nbcd %d0                                 4800
+base   nbcd %a0@                                4810
+base   negb %d0                                 4400
+base   negl %a0@                                4490
+base   negxw %d0                                4040
+base   nop                                      4E71
+base   notb %d0                                 4600
+base   notl %a0@                                4690
+base   orb %d1,%d0                              8001
+base   orw %d1,%a0@                             8350
+base   oril #1,%d0                              0080 0000 0001
+base   orib #1,%ccr                             003C 0001
+base   oriw #1792,%sr                           007C 0700
+base   pea %a0@                                 4850
+base   pea %a0@(4)                              4868 0004
+base   reset                                    4E70
+base   rolb #1,%d0                              E318
+base   rorl %d1,%d0                             E2B8
+base   rolw %a0@                                E7D0
+base   roxlw #1,%d0                             E350
+base   roxrb %d1,%d0                            E230
+base   roxrw %a0@                               E4D0
+base   rte                                      4E73
+base   rtr                                      4E77
+base   rts                                      4E75
+base   sbcd %d1,%d0                             8101
+base   sbcd %a1@-,%a0@-                         8109
+base   scc %d0                                  54C0
+base   seq %a0@                                 57D0
+base   sf %d0                                   51C0
+base   st %a0@                                  50D0
+base   shi %d0                                  52C0
+base   stop #8192                               4E72 2000
+base   subb %d1,%d0                             9001
+base   subl %a0@,%d1                            9290
+base   subal %d0,%a0                            91C0
+base   subiw #1,%d0                             0440 0001
+base   subqb #1,%d0                             5300
+base   subql #4,%sp                             598F
+base   subxb %d1,%d0                            9101
+base   subxw %a1@-,%a0@-                        9149
+base   swap %d0                                 4840
+base   tas %d0                                  4AC0
+base   tas %a0@                                 4AD0
+base   trap #0                                  4E40
+base   trap #15                                 4E4F
+base   trapv                                    4E76
+base   tstb %d0                                 4A00
+base   tstw %a0@                                4A50
+base   tstl %a0@-                               4AA0
+base   unlk %fp                                 4E5E
+m68010 bkpt 3                                   484B
+m68010 movew %ccr,%d0                           42C0
+m68010 movec %vbr,%d0                           4E7A 0801
+m68010 movec %d1,%sfc                           4E7B 1000
+m68010 movesl %a0@,%d0                          0E90 0000
+m68010 movesw %d1,%a0@                          0E50 1800
+m68010 rtd #8                                   4E74 0008
+m68020 bfchg %d0,4,8                            EAC0 0108
+m68020 bfclr %a0@,%d1,%d2                       ECD0 0862
+m68020 bfexts %d0,0,0,%d1                       EBC0 1000
+m68020 bfextu %a0@,4,8,%d1                      E9D0 1108
+m68020 bfffo %d0,%d2,%d3,%d1                    EDC0 18A3
+m68020 bfins %d1,%a0@,0,12                      EFD0 100C
+m68020 bfset %d0,1,2                            EEC0 0042
+m68020 bftst %a0@,0,8                           E8D0 0008
+m68020 bral 0x10020                             60FF 0000 FFFE
+m68020 bsrl 0x10026                             61FF 0000 FFFE
+m68020 beql 0x1002c                             67FF 0000 FFFE
+m68020 callm #0,%a0@                            06D0 0000
+m68020 rtm %d0                                  06C0
+m68020 casb %d0,%d1,%a0@                        0AD0 0040
+m68020 casw %d0,%d1,%a0@                        0CD0 0040
+m68020 casl %d0,%d1,%a0@                        0ED0 0040
+m68020 cas2w %d0,%d1,%d2,%d3,%a0@,%a1@          0CFC 8080 90C1
+m68020 cas2l %d0,%d1,%d2,%d3,@(%d0),%a1@        0EFC 0080 90C1
+m68020 chkl %d1,%d0                             4101
+m68020 chk2b %a0@,%d0                           00D0 0800
+m68020 chk2l %a0@,%a1                           04D0 9800
+m68020 cmp2w %a0@,%d0                           02D0 0000
+m68020 divsll %d1,%d0,%d0                       4C41 0800
+m68020 divsl %d1,%d2,%d0                        4C41 0C02
+m68020 divsll %d1,%d2,%d0                       4C41 0802
+m68020 divull %d1,%d0,%d0                       4C41 0000
+m68020 divul %d1,%d2,%d0                        4C41 0402
+m68020 divull %d1,%d2,%d0                       4C41 0002
+m68020 extbl %d0                                49C0
+m68020 linkl %fp,#-65536                        480E FFFF 0000
+m68020 mulsl %d1,%d0                            4C01 0800
+m68020 mulsl %d1,%d2,%d0                        4C01 0C02
+m68020 mulul %a0@,%d0                           4C10 0000
+m68020 mulul %d1,%d2,%d0                        4C01 0402
+m68020 pack %d0,%d1,#0                          8340 0000
+m68020 pack %a0@-,%a1@-,#16                     8348 0010
+m68020 unpk %d0,%d1,#12336                      8380 3030
+m68020 unpk %a0@-,%a1@-,#0                      8388 0000
+m68020 trapeq                                   57FC
+m68020 trapnew #1                               56FA 0001
+m68020 trapccl #1                               54FB 0000 0001
+m68020 tstl %a0                                 4A88
+m68020 tstw #1                                  4A7C 0001
+m68020 cmpl %a0@(8,%d1:l:4),%d0                 B0B0 1C08
+m68020 lea %a0@(4)@(c,%d1:w),%a1                43F0 1126 0004 000C
+m68020 lea %a0@(4,%d1:w:2)@(c),%a1              43F0 1322 0004 000C
+m68020 lea @(12345678,%d1:l),%a1                43F0 19B0 1234 5678
+m68020 movec %cacr,%d0                          4E7A 0002
+m68020 movec %d0,%caar                          4E7B 0802
+m68020 movec %msp,%a0                           4E7A 8803
+m68020 movec %isp,%d1                           4E7A 1804
+m68040 cinva bc                                 F4D8
+m68040 cinvl dc,%a0@                            F448
+m68040 cinvp ic,%a1@                            F491
+m68040 cpusha dc                                F478
+m68040 cpushl bc,%a0@                           F4E8
+m68040 cpushp ic,%a0@                           F4B0
+m68040 move16 %a0@+,%a1@+                       F620 9000
+m68040 move16 %a0@+,0x1000                      F600 0000 1000
+m68040 move16 0x1000,%a0@+                      F608 0000 1000
+m68040 move16 %a0@,0x1000                       F610 0000 1000
+m68040 move16 0x1000,%a0@                       F618 0000 1000
+m68040 movec %tc,%d0                            4E7A 0003
+m68040 movec %d0,%itt0                          4E7B 0004
+m68040 movec %dtt1,%d0                          4E7A 0007
+m68040 movec %mmusr,%d0                         4E7A 0805
+m68040 movec %urp,%a0                           4E7A 8806
+m68040 movec %srp,%d0                           4E7A 0807
+m68060 movec %pcr,%d0                           4E7A 0808
+m68060 movec %d0,%buscr                         4E7B 0008
+m68060 lpstop #8192                             F800 01C0 2000
+cpu32  bgnd                                     4AFA
+cpu32  lpstop #8192                             F800 01C0 2000
+cpu32  tblub %a0@,%d0                           F810 0100
+cpu32  tblsw %d1,%d2,%d0                        F801 0842
+cpu32  tblunl %a0@,%d0                          F810 0580
+cpu32  tblsnb %d1,%d2,%d0                       F801 0C02
+3170 decodes
+249 checks, 0 wrong
+[exit 0]
