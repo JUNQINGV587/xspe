@@ -141,3 +141,18 @@ drawn since its last write-back goes back to memory in its format and 8x8
 tiles; a target the CPU may have changed is loaded again from memory
 before the next draw (colour), or cleared to its first pixel's value
 (depth). The file's header has the full contract.
+
+The shader programs have a SPIR-V translator, not yet used by the draw
+(the vertex shader runs on the CPU, question D). `src/isel/picaspv.lisp`
+covers 16 of the 39 operations with SPIR-V operations at build time:
+MUL, MAD and MADI with the PICA's multiply (0 * inf = +0) through two
+declared rewrites of FUNORD (`src/isel/tile.lisp`). The run-time
+translator `src/isel/picaspvt.lisp` (`picaspvt-translate`) writes a
+module from a shader unit's program and descriptors: the plans, the dot
+products from MUL's plan, MOVA, CMP, and the flow control as structured
+SPIR-V (IF a selection, CALL inlined, LOOP a loop), as Azahar's GLSL
+decompiler does [AZAHAR]. Its header has the interface. Tests:
+`isel_picaspv`, `lower_picaspvt`, `isel_picaspvt_val`,
+`isel_picaspvt_gpu` (against the interpreter on the device; with
+SignedZeroInfNanPreserve, which the pinned limits do not declare, the
+0 * inf lanes agree too).

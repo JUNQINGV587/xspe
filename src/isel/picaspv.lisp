@@ -26,7 +26,7 @@
 ;;;; OpFMul, three self-compares, an or and two selects (and OpFAdd).
 ;;;;
 ;;;; What no tile covers (the dot products, MOVA, CMP, the flow control, the
-;;;; emitter) is the run-time translator's, which is not written yet:
+;;;; emitter) is the run-time translator's (picaspvt.lisp), or refused:
 ;;;; *PICASPV-UNCOVERED* names those operations.
 
 (in-package :isel)
