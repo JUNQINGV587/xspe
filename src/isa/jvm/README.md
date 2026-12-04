@@ -63,10 +63,19 @@ The semantics are from the specification, not from a JDK.
 - No verifier. The description assumes verified code: the stack depth at each pc is a constant, and each slot
   holds a value of the kind that the instruction reads. Unverified code cannot write out of the slot array, because
   each slot index wraps at 65536.
-- No garbage collector. A full heap is refused with `+refuse-no-heap+`, not an `OutOfMemoryError`.
-- The constructor of an exception that the virtual machine throws is not run: its message and stack trace are null.
+- No garbage collector. A full heap is refused with `+refuse-no-heap+`, not an `OutOfMemoryError` (the maintainer
+  chose this).
+- The constructor of an exception that the virtual machine throws is not run: its message and stack trace are null
+  (the maintainer chose this).
 - Class initialization (`<clinit>`) and the checks of resolution are the runtime's.
-- `invokedynamic`: one call site for each constant pool entry. [JVMS21] 5.4.3.6 has one for each instruction.
+- `invokedynamic`: one call site for each constant pool entry. [JVMS21] 5.4.3.6 has one for each instruction: two
+  `invokedynamic` instructions with the same entry share one call site here, and so one bootstrap result (the
+  maintainer chose this).
 - `ldc2_w` of a dynamic constant is refused (`+refuse-ldc-kind+`).
 - `invokespecial` and `invokevirtual` with the same Methodref entry: the runtime resolves the entry for one of them.
 - One thread. A monitor that another thread owns raises `:monitor-block` for a scheduler that is not written.
+
+## Not described
+
+- picoJava-II (Sun's Java processor) is not a model, and it is not planned (the maintainer chose this). Its extended
+  opcodes and its stack cache are not described.

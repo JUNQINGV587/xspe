@@ -37,8 +37,12 @@
 ;;;; alike (no instruction can see the difference: [JVMS21] 4.10.2.4
 ;;;; forbids reading half of one).
 ;;;;
-;;;; The declarations are docs/norm.md's: DEFREGS (the slots as one file;
-;;;; lp, sp, fl and the others as single registers), DEFCONTROL (variable
+;;;; The declarations are docs/norm.md's: DEFREGS (the slots as one file,
+;;;; the GPR file (:role :gpr): in verified code an operand is at a fixed
+;;;; offset from sp at each pc ([JVMS21] 4.10.1), so a pair's matcher can
+;;;; give a stack slot a host register (the maintainer chose one flat file
+;;;; with this role over a file per frame); lp, sp, fl and the others as
+;;;; single registers), DEFCONTROL (variable
 ;;;; length: the step gives the length; branch offsets from the opcode's
 ;;;; address, :rel-base :pc [JVMS21] 6.5.goto "the address of the opcode of
 ;;;; this goto instruction"), DEFMEM (big-endian, the class file's order
@@ -155,7 +159,7 @@
           (:native +exc-native+) (:monitor-block +exc-block+) (:refused +exc-refused+)))
 
 (defregs jvm
-  (slot :count 65536 :width 32 :slot jvm-slots
+  (slot :count 65536 :width 32 :role :gpr :slot jvm-slots
         :doc "the frames' local variables, links and operand stacks")
   (lp :width 16 :slot jvm-lp :doc "the current frame's local 0")
   (sp :width 16 :slot jvm-sp :doc "the operand stack's next free slot")
