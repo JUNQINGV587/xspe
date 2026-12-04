@@ -304,7 +304,11 @@ static int st_vk_init(void)
 	if (vkCreateCommandPool(VK.dev, &cpi, NULL, &VK.cpool) != VK_SUCCESS)
 		return st_vk_fail("vkCreateCommandPool failed");
 
-	atexit(st_vk_shutdown);
+	/* No teardown at exit: the process's end frees the instance, the
+	 * device and its memory. vkDestroyInstance from an atexit handler
+	 * has the loader unload the drivers while exit() still has handlers
+	 * to call, and a driver's libraries may have registered some (Mesa's
+	 * lavapipe loads libLLVM, whose handler then runs unmapped). */
 	VK.ready = 1;
 	return 1;
 }
