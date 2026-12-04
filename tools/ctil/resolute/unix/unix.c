@@ -1464,6 +1464,43 @@ void CTIL_N(host_ps1_gpu_record)(uint32_t port, uint32_t w)
 	}
 }
 
+static FILE *rdp_record;
+static int rdp_record_state;            /* 0 not yet opened, 1 open, 2 off */
+static uint32_t rdp_record_from, rdp_record_to;
+
+/* the N64 RDP's lists for a replay (src/sys/n64/dp.lisp): KIT_N64_RDP_RECORD=FILE,
+   KIT_N64_RDP_FRAMES=A-B the frames recorded (default 0-0) */
+static void rdp_record_open(void)
+{
+	const char *path = getenv(CTIL_ENV("N64_RDP_RECORD"));
+	const char *frames = getenv(CTIL_ENV("N64_RDP_FRAMES"));
+	unsigned long from = 0, to = 0;
+	if (frames && sscanf(frames, "%lu-%lu", &from, &to) < 2)
+		to = from;
+	rdp_record_from = (uint32_t)from;
+	rdp_record_to = (uint32_t)to;
+	rdp_record = path && *path ? fopen(path, "w") : NULL;
+	rdp_record_state = rdp_record ? 1 : 2;
+}
+
+uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame)
+{
+	if (rdp_record_state == 0)
+		rdp_record_open();
+	return rdp_record_state == 1 && frame >= rdp_record_from && frame <= rdp_record_to;
+}
+
+void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b)
+{
+	if (rdp_record_state == 0)
+		rdp_record_open();
+	if (rdp_record_state != 1)
+		return;
+	fprintf(rdp_record, "(r %u %u %u)\n", (unsigned)kind, (unsigned)a, (unsigned)b);
+	if (kind == 3 || kind == 5)
+		fflush(rdp_record);
+}
+
 int32_t CTIL_N(host_rsx_dump_open)(uint32_t kind, uint64_t id)
 {
 	const char *dir = getenv(CTIL_ENV("RSX_DUMP"));

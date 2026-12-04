@@ -122,6 +122,8 @@ void CTIL_N(host_rsx_dump_word)(uint32_t w);
 void CTIL_N(host_rsx_dump_close)(void);
 /* the PS1 GPU's port words, recorded (src/sys/ps1/bus.lisp) */
 void CTIL_N(host_ps1_gpu_record)(uint32_t port, uint32_t w);
+uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame);
+void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b);
 
 /* guest main memory (src/core/mem.lisp): the offsets core's host-ea gives. A
  * 64-bit host reserves all 4 GiB at start-up. A 32-bit host (XSPE_HOST=i386)
