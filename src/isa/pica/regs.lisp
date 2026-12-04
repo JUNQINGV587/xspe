@@ -113,7 +113,7 @@
 ;;; why a list stopped or a draw was not drawn (PICA-GPU-WHY), each said once (cmd.lisp, PICA-SAY-WHY)
 (defconstant +gwhy-none+ 0)
 (defconstant +gwhy-geometry+ 1)         ; a draw through the geometry shader
-(defconstant +gwhy-lighting+ 2)         ; fragment lighting on
+(defconstant +gwhy-lighting+ 2)         ; fragment lighting with shadows or a bump map
 (defconstant +gwhy-proctex+ 3)          ; the procedural texture unit (3) on
 (defconstant +gwhy-cube+ 4)             ; a cube, shadow or projected texture in unit 0
 (defconstant +gwhy-texformat+ 5)        ; a texture format the presenter cannot sample as it is (ETC1, I4, A4)

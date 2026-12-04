@@ -102,10 +102,10 @@ describe the PICA's register command lists and the registers as GPU state
   (`+why-dst+`, `+why-litp+`).
 - The geometry shader's emitter is a hook (`pica-emit`). A draw through
   the geometry shader is refused by name and counted (`pica-refuse`).
-- Fragment lighting, the procedural texture, cube, shadow and projected
-  textures, gas fog and W-buffering: the state is derived without them,
-  each counted and named once. On Vulkan the lighting colours are zero,
-  and textures are sampled at level 0 only.
+- Fragment lighting's shadows and bump maps, the procedural texture,
+  cube, shadow and projected textures, gas fog and W-buffering: the state
+  is derived without them, each counted and named once. On Vulkan,
+  textures are sampled at level 0 only.
 
 ## Tests
 
@@ -133,7 +133,8 @@ Without `gpuvk.lisp` the lists run and the triangles are only counted.
 
 `src/isel/picavk.lisp` (package PICAVK) draws a batch: its words as one
 vertex binding, the fragment shader of the texture-environment stages
-(`src/present/envshade.lisp`), units 0-2 decoded with `pica-texel` into
+(`src/present/envshade.lisp`, with the fragment lighting: the lights, their
+colours and the lighting tables in the draw's data block), units 0-2 decoded with `pica-texel` into
 RGBA8 images, the colour buffer as an RGBA8 image and the depth buffer in
 its own format. Before the CPU reads or writes GPU memory, a colour target
 drawn since its last write-back goes back to memory in its format and 8x8

@@ -1,4 +1,4 @@
-draws 2
+draws 3
 skipped 0
 loads 1
 write-backs 1
@@ -9,3 +9,4 @@ texture's top (60,4) FF00FFFF
 texture's top (32,2) FF00FFFF
 texture's bottom (61,40) FFFFFF00
 texture's bottom (61,60) FFFFFF00
+lit (32,36) FFBF7FFF

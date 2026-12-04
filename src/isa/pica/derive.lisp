@@ -37,9 +37,10 @@
 ;;;;   targets     the colour buffer (format, address), the depth buffer,
 ;;;;               FB_SIZE (width, height - 1): tile8 layout, pitch the width
 ;;;;
-;;;; Fragment lighting (LIGHTING_DISABLE bit 0 clear) is not described yet:
-;;;; the draw is drawn with the lighting colours zero, as ScarletNX draws it
-;;;; with lighting off, and counted (PICA-REFUSE).
+;;;; Fragment lighting (LIGHTING_DISABLE bit 0 clear) goes to LIGHTING and
+;;;; LIGHT [SCARLETNX] (src/3ds/gpu/lighting.c, from Azahar's sw_lighting.cpp);
+;;;; its shadows and bump maps are not described yet: counted
+;;;; (PICA-REFUSE), the light drawn without them.
 
 (in-package :isa.pica)
 
@@ -189,6 +190,74 @@
           (gs sampler u border-a) (/ (float (ldb (byte 8 24) border) 1.0) 255.0)))
   nil)
 
+(defun pica-light-color (w)
+  "a light colour register (10-bit fields R G B at bits 20, 10, 0) as #x00BBGGRR"
+  (declare (type u32 w))
+  (logior (min 255 (ldb (byte 10 20) w)) (ash (min 255 (ldb (byte 10 10) w)) 8) (ash (min 255 (ldb (byte 10 0) w)) 16)))
+
+(defun pica-fix13 (v)
+  "a signed 1.1.11 fixed-point value (13 bits) as a single float"
+  (declare (type u32 v))
+  (let ((x (ldb (byte 13 0) v)))
+    (/ (float (if (>= x 4096) (- (float x 1.0) 8192.0) (float x 1.0)) 1.0) 2047.0)))
+
+(defun pica-lut-supported (config k)
+  "factor K (0 d0, 1 d1, 2 spot, 3 fresnel, 4 rb, 5 rg, 6 rr) is in LUT configuration CONFIG [SCARLETNX]"
+  (declare (type u32 config k))
+  (case k
+    (0 (/= config 1))
+    (1 (not (or (= config 0) (= config 1) (= config 5))))
+    (2 (not (or (= config 2) (= config 3))))
+    (3 (not (or (= config 0) (= config 2) (= config 4))))
+    (6 (/= config 3))
+    (otherwise (or (= config 4) (= config 5) (= config 8)))))
+
+(defun pica-derive-lighting (g gfx)
+  "the lighting registers (#x140-#x1D9) into LIGHTING and LIGHT [SCARLETNX] (lighting.c)"
+  (declare (type pica-gpu g) (type gfx gfx))
+  (let* ((on (if (= (ldb (byte 1 0) (pg-reg g +r-lighting-disable+)) 0) 1 0))
+         (c0 (pg-reg g #x1c3)) (c1 (pg-reg g #x1c4)) (config (ldb (byte 4 4) c0))
+         (perm (pg-reg g #x1d9)) (order 0) (enable 0) (absolute 0) (abs-reg (pg-reg g #x1d0)))
+    (declare (type u32 c0 c1 config perm order enable absolute abs-reg))
+    (dotimes (i 8) (setq order (logior order (ash (ldb (byte 3 (* 4 i)) perm) (* 3 i)))))
+    ;; the factors' enables: bit 16 d0, 17 d1, 19 fresnel, 20 rr, 21 rg, 22 rb off; spot per light
+    (dotimes (k 7)
+      (let ((off (case k (0 (ldb (byte 1 16) c1)) (1 (ldb (byte 1 17) c1)) (2 0) (3 (ldb (byte 1 19) c1))
+                   (4 (ldb (byte 1 22) c1)) (5 (ldb (byte 1 21) c1)) (otherwise (ldb (byte 1 20) c1)))))
+        (when (and (= off 0) (pica-lut-supported config k)) (setq enable (logior enable (ash 1 k))))
+        (when (= (ldb (byte 1 (+ 1 (* 4 k))) abs-reg) 0) (setq absolute (logior absolute (ash 1 k))))))
+    (when (and (= on 1) (or (logbitp 0 c0) (/= (ldb (byte 2 28) c0) 0))) (pica-refuse g +gwhy-lighting+))
+    (setf (gs lighting enable) on
+          (gs lighting count) (+ 1 (ldb (byte 3 0) (pg-reg g #x1c2)))
+          (gs lighting order) order (gs lighting config) config
+          (gs lighting ambient) (pica-light-color (pg-reg g #x1c0))
+          (gs lighting fresnel) (ldb (byte 2 2) c0) (gs lighting clamp-highlights) (ldb (byte 1 27) c0)
+          (gs lighting lut-enable) enable (gs lighting lut-input) (logand (pg-reg g #x1d1) #x7777777)
+          (gs lighting lut-absolute) absolute (gs lighting lut-scale) (logand (pg-reg g #x1d2) #x7777777)
+          (gs lighting shadow) (ldb (byte 1 0) c0) (gs lighting bump) (ldb (byte 2 28) c0))
+    (dotimes (n 8)
+      (let ((at (+ #x140 (* 16 n))))
+        (declare (type u32 at))
+        (setf (gs light n specular0) (pica-light-color (pg-reg g at))
+              (gs light n specular1) (pica-light-color (pg-reg g (+ at 1)))
+              (gs light n diffuse) (pica-light-color (pg-reg g (+ at 2)))
+              (gs light n ambient) (pica-light-color (pg-reg g (+ at 3)))
+              (gs light n x) (bits-f32 (pica-f16->f32 (ldb (byte 16 0) (pg-reg g (+ at 4)))))
+              (gs light n y) (bits-f32 (pica-f16->f32 (ldb (byte 16 16) (pg-reg g (+ at 4)))))
+              (gs light n z) (bits-f32 (pica-f16->f32 (ldb (byte 16 0) (pg-reg g (+ at 5)))))
+              (gs light n spot-x) (pica-fix13 (pg-reg g (+ at 6)))
+              (gs light n spot-y) (pica-fix13 (ldb (byte 13 16) (pg-reg g (+ at 6))))
+              (gs light n spot-z) (pica-fix13 (pg-reg g (+ at 7)))
+              (gs light n directional) (ldb (byte 1 0) (pg-reg g (+ at 9)))
+              (gs light n two-sided) (ldb (byte 1 1) (pg-reg g (+ at 9)))
+              (gs light n geometric0) (ldb (byte 1 2) (pg-reg g (+ at 9)))
+              (gs light n geometric1) (ldb (byte 1 3) (pg-reg g (+ at 9)))
+              (gs light n spot) (if (and (not (logbitp (+ 8 n) c1)) (pica-lut-supported config 2)) 1 0)
+              (gs light n distance) (if (logbitp (+ 24 n) c1) 0 1)
+              (gs light n distance-bias) (bits-f32 (pica-f20->f32 (ldb (byte 20 0) (pg-reg g (+ at 10)))))
+              (gs light n distance-scale) (bits-f32 (pica-f20->f32 (ldb (byte 20 0) (pg-reg g (+ at 11))))))))
+    nil))
+
 (defun pica-derive (g)
   "PG-GFX from the registers: the state the batch's triangles are drawn with"
   (declare (type pica-gpu g))
@@ -210,7 +279,7 @@
          (blend (pg-reg g +r-om-blend+)) (bconst (pg-reg g +r-om-blend-const+))
          (at (pg-reg g +r-om-alpha-test+)) (fog (pg-reg g +r-fog-mode+)))
     (declare (type u32 w h cfmt zfmt cx cy))
-    (when (= (ldb (byte 1 0) (pg-reg g +r-lighting-disable+)) 0) (pica-refuse g +gwhy-lighting+))
+    (pica-derive-lighting g gfx)
     (when (logbitp 3 (pg-reg g +r-tex-main+)) (pica-refuse g +gwhy-proctex+))
     ;; what is drawn
     (setf (gs primitive topology) (gfx-code topology triangle-list) (gs primitive restart) 0

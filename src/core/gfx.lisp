@@ -405,6 +405,30 @@
     (value u16) (delta s16))
   (fog-depth (:part :fragment-shader)
     (flip u1))
+  ;; per-fragment lighting (the 3DS's): COUNT lights, light i of the sum being LIGHT (ldb (byte 3 (* 3 i))
+  ;; ORDER); the normal (and tangent) the interpolated quaternion's rotation of +z (+x), the view vector the
+  ;; interpolated one. Each light adds (diffuse (N.L) + ambient) to the primary colour and (specular0 d0 +
+  ;; specular1 d1 (rr rg rb)) to the secondary, both times its spot and distance factors; AMBIENT is added
+  ;; to the primary at the end. A factor is a table of 256 entries (src/isa/pica/derive.lisp: the 3DS's
+  ;; lighting LUTs, read from the GPU's own copy) indexed by an input: input k of LUT-INPUT (4 bits each:
+  ;; 0 N.H, 1 V.H, 2 N.V, 3 L.N, 4 -L.spot, 5 the half vector's projection on the tangent), absolute (|x|
+  ;; or max(x, 0), 0..1) with bit k of LUT-ABSOLUTE or signed (-1..1), times 2^(scale) (LUT-SCALE, 4
+  ;; bits each: 0..3 as 1, 2, 4, 8, 6 0.25, 7 0.5); the factors k: 0 d0, 1 d1, 2 spot, 3 fresnel, 4 rb,
+  ;; 5 rg, 6 rr, each on with bit k of LUT-ENABLE. CONFIG is the LUT configuration (which factors it has).
+  ;; FRESNEL bit 0 (1): the fresnel factor is the primary's (secondary's) alpha. CLAMP-HIGHLIGHTS: no
+  ;; specular where N.L is 0. Shadows and bump maps: SHADOW and BUMP (not drawn yet)
+  (lighting (:part :fragment-shader)
+    (enable u1) (count u8) (order u32) (config u8) (ambient u32) (fresnel u8) (clamp-highlights u1)
+    (lut-enable u8) (lut-input u32) (lut-absolute u8) (lut-scale u32) (shadow u1) (bump u8))
+  ;; a light of LIGHTING: its colours (#x00BBGGRR), position (a direction with DIRECTIONAL), spot
+  ;; direction, the distance factor's table on with DISTANCE (index scale * |L| + bias); TWO-SIDED: |N.L|
+  ;; instead of max(N.L, 0); GEOMETRIC0 (1): specular0 (1) times the geometric factor N.L / |H|^2; SPOT:
+  ;; the spot factor on
+  (light (:index 8 :part :fragment-shader)
+    (specular0 u32) (specular1 u32) (diffuse u32) (ambient u32) (x f32) (y f32)
+    (z f32) (spot-x f32) (spot-y f32) (spot-z f32) (directional u1)
+    (two-sided u1) (geometric0 u1) (geometric1 u1) (spot u1) (distance u1) (distance-bias f32)
+    (distance-scale f32))
   ;; a colour key: a pixel whose colour after texturing (before the combine) is R G B is not drawn
   (chroma-key (:part :fragment-shader)
     (enable u1) (r u8) (g u8) (b u8))

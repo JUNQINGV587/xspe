@@ -12,7 +12,11 @@
 ;;;; second triangle over the upper right half samples an 8 x 8 RGBA8
 ;;;; texture whose memory rows 0-3 are yellow and 4-7 cyan, at s = (x + 1) / 2,
 ;;;; t = (y + 1) / 2: its top shows rows 0-3 (a texture's memory starts with
-;;;; its top row, t = 1) [AZAHAR] (rasterizer: t = height - 1 - t). Lowered
+;;;; its top row, t = 1) [AZAHAR] (rasterizer: t = height - 1 - t). Then a
+;;;; lit triangle over the middle: one directional light along +z, the
+;;;; normal +z (the identity quaternion), the view +z; diffuse (0.5, 0, 0),
+;;;; the ambient (0, 0, 0.25), specular0 white times d0 (a table of 0.5 at
+;;;; N.H); stage 0 adds the primary and the secondary colours. Lowered
 ;;;; with the vulkan resolute (gpu.cmake); prints "SKIP: ..." without a
 ;;;; device.
 
@@ -43,7 +47,8 @@
           (aref w (+ at 3)) (f32-bits 1.0)
           (aref w (+ at 8)) (f32-bits r) (aref w (+ at 9)) (f32-bits g) (aref w (+ at 10)) (f32-bits bl)
           (aref w (+ at 11)) (f32-bits 1.0)
-          (aref w (+ at 12)) (f32-bits (* 0.5 (+ x 1.0))) (aref w (+ at 13)) (f32-bits (* 0.5 (+ y 1.0)))))
+          (aref w (+ at 12)) (f32-bits (* 0.5 (+ x 1.0))) (aref w (+ at 13)) (f32-bits (* 0.5 (+ y 1.0)))
+          (aref w (+ at 7)) (f32-bits 1.0) (aref w (+ at 20)) (f32-bits 1.0)))
   nil)
 
 (defun pixel (label x row)
@@ -113,6 +118,31 @@
           (setf (isa.pica:pb-count b) 3)
           (isa.pica:pica-derive g)
           (present-pica-draw g b)
+          ;; the lit triangle: light 0 directional at +z, d0 on (N.H, absolute), the other factors off
+          (reg isa.pica::+r-tex-main+ 0)
+          (reg isa.pica::+r-lighting-disable+ 0)
+          (reg #x140 (logior (ash 255 20) (ash 255 10) 255))         ; specular0 white
+          (reg #x142 (ash 128 20))                                   ; diffuse (0.5, 0, 0)
+          (reg #x144 0)                                              ; position x 0, y 0
+          (reg #x145 #x3C00)                                         ; z 1.0 (float16)
+          (reg #x149 1)                                              ; directional
+          (reg #x1c0 64)                                             ; ambient (0, 0, 0.25)
+          (reg #x1c2 0)                                              ; one light
+          (reg #x1c3 0)                                              ; configuration 0
+          (reg #x1c4 (logior (ash #xFF 8) (ash #xFF 24) (ash 1 17) (ash 1 19) (ash 7 20)))  ; d0 only
+          (reg #x1d0 0)                                              ; absolute inputs
+          (reg #x1d1 0)                                              ; N.H
+          (reg #x1d2 0)                                              ; scale 1
+          (reg #x1d9 0)                                              ; light 0 first
+          (dotimes (i 256) (setf (aref (isa.pica:pg-lut-light g) i) 2048))
+          (reg isa.pica::+r-tev0+ #x00210021)                         ; lit primary, lit secondary
+          (reg (+ isa.pica::+r-tev0+ 2) #x00020002)                   ; add
+          (vertex b 0 -0.5 -0.5 0.0 0.0 0.0)
+          (vertex b 1 0.5 -0.5 0.0 0.0 0.0)
+          (vertex b 2 0.0 0.5 0.0 0.0 0.0)
+          (setf (isa.pica:pb-count b) 3)
+          (isa.pica:pica-derive g)
+          (present-pica-draw g b)
           (present-pica-sync 0 0)
           (count-line "draws" *pv-draws*)
           (count-line "skipped" *pv-skips*)
@@ -125,4 +155,5 @@
           (pixel "texture's top (32,2)" 32 2)
           (pixel "texture's bottom (61,40)" 61 40)
           (pixel "texture's bottom (61,60)" 61 60)
+          (pixel "lit (32,36)" 32 36)
           (present-close)))))

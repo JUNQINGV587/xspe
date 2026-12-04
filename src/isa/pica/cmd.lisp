@@ -61,7 +61,7 @@
     (host-write-string "pica: not described yet: ")
     (case why
       (1 (host-write-string "a draw through the geometry shader"))
-      (2 (host-write-string "fragment lighting"))
+      (2 (host-write-string "fragment lighting's shadows or bump maps"))
       (3 (host-write-string "the procedural texture unit"))
       (4 (host-write-string "a cube, shadow or projected texture"))
       (5 (host-write-string "a texture format the presenter cannot sample (ETC1, ETC1A4, I4, A4)"))

@@ -14,19 +14,30 @@
 ;;;;
 ;;;;   vertex inputs   location 0 the clip position, 1 the colour, 2 texture
 ;;;;                   coordinates 0 and 1 (s0 t0 s1 t1), 3 texture
-;;;;                   coordinate 2 (s2 t2), each a vec4
+;;;;                   coordinate 2 (s2 t2), 4 the normal's quaternion, 5
+;;;;                   the view vector (x y z), each a vec4
 ;;;;   textures        set 0, binding u: unit u's combined image sampler
 ;;;;                   (u 0-2), sampled at (s, 1 - t): row 0 of the image is
 ;;;;                   the texture's top
 ;;;;   data block      set 1, binding 2 (a storage buffer at a dynamic offset,
 ;;;;                   host-vkp-bind-gcn), 32-bit words: 0-5 the stages'
 ;;;;                   constants (#xAABBGGRR), 6 the buffer's first colour, 7
-;;;;                   the fog colour, 8 the alpha reference (0-255), 16-143
-;;;;                   the fog table (the value in bits 0-15, the signed delta
-;;;;                   in bits 16-31)
+;;;;                   the fog colour, 8 the alpha reference (0-255), 9 the
+;;;;                   lighting's ambient colour, 16-143 the fog table (the
+;;;;                   value in bits 0-15, the signed delta in bits 16-31),
+;;;;                   160 + 16 n light n (specular0, specular1, diffuse,
+;;;;                   ambient, then as floats the position x y z, the spot
+;;;;                   direction x y z, the distance bias and scale), 512 +
+;;;;                   256 k lighting table k as the 3DS has it (12-bit
+;;;;                   value, 11-bit difference, its sign in bit 23; d0 0,
+;;;;                   d1 1, fresnel 3, rb 4, rg 5, rr 6, light n's spot
+;;;;                   8 + n, its distance 16 + n), when lighting is on
 ;;;;
 ;;;; The channels are computed as floats in [0, 1]; the stages' 8-bit
 ;;;; integer arithmetic (a / 255 truncated) is not followed bit for bit.
+;;;; The lighting is [SCARLETNX]'s src/3ds/gpu/lighting.c (from Azahar's
+;;;; sw_lighting.cpp) as SPIR-V: the lights, the inputs and the factors the
+;;;; state has are chosen when the shader is written.
 
 (in-package :present)
 
@@ -182,10 +193,12 @@
 
 (defun es-source (k buffer constant previous color)
   "the vec4 id of env-source K: the iterated COLOR, a texture (*ES-TEXTURES*), the BUFFER, the stage's
-   CONSTANT, the PREVIOUS stage's result; the lighting colours zero (lighting is not drawn here)"
+   CONSTANT, the PREVIOUS stage's result, the lighting's colours (ES-LIGHTING)"
   (declare (type u32 k buffer constant previous color))
   (case k
     (0 color)
+    (1 *es-primary*)
+    (2 *es-secondary*)
     ((3 4 5 6) (aref *es-textures* (- k 3)))
     (7 buffer)
     (8 constant)
@@ -206,6 +219,155 @@
       (6 (isa.spirv:spv-op m OpFOrdGreaterThanEqual *es-bool* :new a b))
       (otherwise (isa.spirv:spv-op m OpConstantTrue *es-bool* :new)))))
 
+;;; ---- fragment lighting --------------------------------------------------------------------------
+
+(declaim (type u32 *es-primary* *es-secondary*))
+(defparameter *es-primary* 0)            ; the lighting's colours (vec4 ids), zero without it
+(defparameter *es-secondary* 0)
+
+(defun es-u32c (k)
+  (declare (type u32 k))
+  (isa.spirv:spv-op (es-m) OpConstant *es-u32* :new k))
+
+(defun es-word-f (k)
+  "word K of the data block as a float"
+  (declare (type u32 k))
+  (isa.spirv:spv-op (es-m) OpBitcast *es-f32* :new (es-word-at k)))
+
+(defun es-words3 (k)
+  "words K, K + 1, K + 2 of the data block as a vec3"
+  (declare (type u32 k))
+  (isa.spirv:spv-op (es-m) OpCompositeConstruct *es-v3* :new (es-word-f k) (es-word-f (+ k 1)) (es-word-f (+ k 2))))
+
+(defun es-glsl1 (inst ty a)
+  (declare (type u32 inst ty a))
+  (isa.spirv:spv-op (es-m) OpExtInst ty :new *es-glsl* inst a))
+
+(defun es-dot (a b) (declare (type u32 a b)) (isa.spirv:spv-op (es-m) OpDot *es-f32* :new a b))
+(defun es-norm (v) (declare (type u32 v)) (es-glsl1 (isa.spirv::glsl-inst Normalize) *es-v3* v))
+(defun es-v3s (v x) (declare (type u32 v x)) (isa.spirv:spv-op (es-m) OpVectorTimesScalar *es-v3* :new v x))
+
+(defun es-rotate (q v)
+  "the vec3 V rotated by the quaternion Q (a vec4: x y z, w): v + 2 cross(q.xyz, cross(q.xyz, v) + v q.w)"
+  (declare (type u32 q v))
+  (let* ((m (es-m)) (qv (es-rgb q))
+         (c (isa.spirv:spv-op m OpExtInst *es-v3* :new *es-glsl* (isa.spirv::glsl-inst Cross) qv v))
+         (tt (es-add 1 c (es-v3s v (es-chan q 3))))
+         (c2 (isa.spirv:spv-op m OpExtInst *es-v3* :new *es-glsl* (isa.spirv::glsl-inst Cross) qv tt)))
+    (es-add 1 v (es-v3s c2 (es-fconst #x40000000)))))
+
+(defun es-lut (table x absolute two-sided scale)
+  "lighting table TABLE at the f32 X: absolute (|X| with TWO-SIDED, else max(X, 0)) over 256 entries, or signed
+   over -128..127; the entry's value plus its signed difference times the fraction, times SCALE (an f32 id)"
+  (declare (type u32 table x absolute two-sided scale))
+  (let* ((m (es-m))
+         (r (if (= absolute 1)
+                (if (= two-sided 1) (es-glsl1 (isa.spirv::glsl-inst FAbs) *es-f32* x) (es-max 0 x *es-zero*))
+                x))
+         (k (es-fconst (if (= absolute 1) #x43800000 #x43000000)))    ; 256, 128
+         (rk (es-mul 0 r k))
+         (f (es-min 0 (es-max 0 (es-glsl1 (isa.spirv::glsl-inst Floor) *es-f32* rk)
+                              (es-fconst (if (= absolute 1) 0 #xC3000000)))     ; 0, -128
+                    (es-fconst (if (= absolute 1) #x437F0000 #x42FE0000))))     ; 255, 127
+         (delta (es-sub 0 rk f))
+         (index (isa.spirv:spv-op m OpBitwiseAnd *es-u32* :new
+                                  (isa.spirv:spv-op m OpBitcast *es-u32* :new (isa.spirv:spv-op m OpConvertFToS *es-i32* :new f))
+                                  (es-u32c 255)))
+         (e (es-word (isa.spirv:spv-op m OpIAdd *es-u32* :new index (es-u32c (+ 512 (* 256 table))))))
+         (value (es-mul 0 (isa.spirv:spv-op m OpConvertUToF *es-f32* :new
+                                            (isa.spirv:spv-op m OpBitwiseAnd *es-u32* :new e (es-u32c #xFFF)))
+                        (es-fconst (f32-bits (/ 1.0 4095.0)))))
+         (diff (es-mul 0 (isa.spirv:spv-op m OpConvertUToF *es-f32* :new
+                                           (isa.spirv:spv-op m OpBitwiseAnd *es-u32* :new
+                                                             (isa.spirv:spv-op m OpShiftRightLogical *es-u32* :new e (es-u32c 12))
+                                                             (es-u32c #x7FF)))
+                       (es-fconst (f32-bits (/ 1.0 2047.0)))))
+         (negative (isa.spirv:spv-op m OpINotEqual *es-bool* :new
+                                     (isa.spirv:spv-op m OpBitwiseAnd *es-u32* :new e (es-u32c #x800000)) (es-u32c 0)))
+         (sdiff (isa.spirv:spv-op m OpSelect *es-f32* :new negative (es-sub 0 *es-zero* diff) diff)))
+    (es-mul 0 (es-add 0 value (es-mul 0 sdiff delta)) scale)))
+
+(defun es-lut-scale (s)
+  "the f32 constant of a table's scale code S"
+  (declare (type u32 s))
+  (es-fconst (case s (1 #x40000000) (2 #x40800000) (3 #x41000000) (6 #x3E800000) (7 #x3F000000)
+               ((4 5) 0) (otherwise #x3F800000))))
+
+(defun es-factor (g k table n l nn v hn tangent spot)
+  "factor K's table TABLE for light N at its input (the vec3 ids L, NN, V, the normalized half vector HN,
+   TANGENT, the light's SPOT direction)"
+  (declare (type gfx g) (type u32 k table n l nn v hn tangent spot))
+  (let* ((input (ldb (byte 4 (* 4 k)) (gfx-ref g lighting lut-input)))
+         (x (case input
+              (0 (es-dot nn hn))
+              (1 (es-dot v hn))
+              (2 (es-dot nn v))
+              (3 (es-dot l nn))
+              (4 (es-dot l spot))
+              (5 (if (= (gfx-ref g lighting config) 8)
+                     (es-dot (es-sub 1 hn (es-v3s nn (es-dot nn hn))) tangent)
+                     *es-zero*))
+              (otherwise *es-zero*))))
+    (es-lut table x (ldb (byte 1 k) (gfx-ref g lighting lut-absolute)) (gfx-ref g light n two-sided)
+            (es-lut-scale (ldb (byte 4 (* 4 k)) (gfx-ref g lighting lut-scale))))))
+
+(defun es-lighting (g q view)
+  "*ES-PRIMARY* and *ES-SECONDARY* of state G's lights at the interpolated quaternion Q and VIEW (vec3)"
+  (declare (type gfx g) (type u32 q view))
+  (let* ((m (es-m)) (qn (isa.spirv:spv-op m OpExtInst *es-v4* :new *es-glsl* (isa.spirv::glsl-inst Normalize) q))
+         (nn (es-rotate qn (isa.spirv:spv-op m OpConstantComposite *es-v3* :new *es-zero* *es-zero* *es-one*)))
+         (tangent (es-rotate qn (isa.spirv:spv-op m OpConstantComposite *es-v3* :new *es-one* *es-zero* *es-zero*)))
+         (v (es-norm view)) (enable (gfx-ref g lighting lut-enable)) (count (min 8 (gfx-ref g lighting count)))
+         (diffuse *es-zero3*) (specular *es-zero3*) (pa *es-one*) (sa *es-one*))
+    (declare (type u32 qn nn tangent v enable count diffuse specular pa sa))
+    (dotimes (li count)
+      (let* ((n (ldb (byte 3 (* 3 li)) (gfx-ref g lighting order))) (at (+ 160 (* 16 n)))
+             (pos (es-words3 (+ at 4)))
+             (lv (if (= (gfx-ref g light n directional) 1) pos (es-add 1 pos view)))
+             (len (es-glsl1 (isa.spirv::glsl-inst Length) *es-f32* lv))
+             (l (es-norm lv))
+             (h (es-add 1 v l)) (hn (es-norm h))
+             (spotdir (es-words3 (+ at 7)))
+             (dist (if (= (gfx-ref g light n distance) 1)
+                       (es-lut (+ 16 n) (es-sat 0 (es-add 0 (es-mul 0 (es-word-f (+ at 11)) len) (es-word-f (+ at 10)))) 1 0
+                               *es-one*)
+                       *es-one*))
+             (spot (if (= (gfx-ref g light n spot) 1) (es-factor g 2 (+ 8 n) n l nn v hn tangent spotdir) *es-one*))
+             (d0 (if (logbitp 0 enable) (es-factor g 0 0 n l nn v hn tangent spotdir) *es-one*))
+             (rr (if (logbitp 6 enable) (es-factor g 6 6 n l nn v hn tangent spotdir) *es-one*))
+             (rg (if (logbitp 5 enable) (es-factor g 5 5 n l nn v hn tangent spotdir) rr))
+             (rb (if (logbitp 4 enable) (es-factor g 4 4 n l nn v hn tangent spotdir) rr))
+             (d1 (if (logbitp 1 enable) (es-factor g 1 1 n l nn v hn tangent spotdir) *es-one*))
+             (s0 (es-v3s (es-rgb (es-rgba (es-word-at at))) d0))
+             (s1 (es-mul 1 (es-v3s (es-rgb (es-rgba (es-word-at (+ at 1)))) d1)
+                         (isa.spirv:spv-op m OpCompositeConstruct *es-v3* :new rr rg rb)))
+             (dot (es-dot l nn))
+             (d (if (= (gfx-ref g light n two-sided) 1) (es-glsl1 (isa.spirv::glsl-inst FAbs) *es-f32* dot) (es-max 0 dot *es-zero*)))
+             (clamp (if (= (gfx-ref g lighting clamp-highlights) 1)
+                        (isa.spirv:spv-op m OpSelect *es-f32* :new (isa.spirv:spv-op m OpFOrdEqual *es-bool* :new d *es-zero*)
+                                          *es-zero* *es-one*)
+                        *es-one*))
+             (atten (es-mul 0 dist spot)))
+        (declare (type u32 n at pos lv len l h hn spotdir dist spot d0 rr rg rb d1 s0 s1 dot d clamp atten))
+        (when (or (= (gfx-ref g light n geometric0) 1) (= (gfx-ref g light n geometric1) 1))
+          (let* ((hh (es-dot h h))
+                 (geo (isa.spirv:spv-op m OpSelect *es-f32* :new (isa.spirv:spv-op m OpFOrdEqual *es-bool* :new hh *es-zero*)
+                                        *es-zero* (es-min 0 (isa.spirv:spv-op m OpFDiv *es-f32* :new d hh) *es-one*))))
+            (when (= (gfx-ref g light n geometric0) 1) (setq s0 (es-v3s s0 geo)))
+            (when (= (gfx-ref g light n geometric1) 1) (setq s1 (es-v3s s1 geo)))))
+        (when (and (= li (- count 1)) (logbitp 3 enable))
+          (let ((fr (es-factor g 3 3 n l nn v hn tangent spotdir)))
+            (when (logbitp 0 (gfx-ref g lighting fresnel)) (setq pa fr))
+            (when (logbitp 1 (gfx-ref g lighting fresnel)) (setq sa fr))))
+        (setq diffuse (es-add 1 diffuse (es-v3s (es-add 1 (es-v3s (es-rgb (es-rgba (es-word-at (+ at 2)))) d)
+                                                       (es-rgb (es-rgba (es-word-at (+ at 3)))))
+                                                atten))
+              specular (es-add 1 specular (es-v3s (es-add 1 s0 s1) (es-mul 0 clamp atten))))))
+    (setq diffuse (es-sat 1 (es-add 1 diffuse (es-rgb (es-rgba (es-word-at 9))))) specular (es-sat 1 specular))
+    (setq *es-primary* (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new diffuse (es-sat 0 pa))
+          *es-secondary* (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new specular (es-sat 0 sa))))
+  nil)
+
 (defun present-env-key (g)
   "the hash of what the fragment shader of state G is written from"
   (declare (type gfx g))
@@ -224,6 +386,16 @@
                                      (ash (gfx-ref g env-stage s color-scale) 24) (ash (gfx-ref g env-stage s alpha-scale) 32)))))
     (dotimes (u 3)
       (setq h (present-mix h (logior (gfx-ref g texture u enable) (ash (gfx-ref g texture u control) 1)))))
+    (when (= (gfx-ref g lighting enable) 1)
+      (setq h (present-mix h (logior 1 (ash (gfx-ref g lighting count) 1) (ash (gfx-ref g lighting config) 5)
+                                     (ash (gfx-ref g lighting fresnel) 9) (ash (gfx-ref g lighting clamp-highlights) 11)
+                                     (ash (gfx-ref g lighting lut-enable) 12) (ash (gfx-ref g lighting lut-absolute) 20)
+                                     (ash (gfx-ref g lighting order) 28))))
+      (setq h (present-mix h (logior (gfx-ref g lighting lut-input) (ash (gfx-ref g lighting lut-scale) 32))))
+      (dotimes (i 8)
+        (setq h (present-mix h (logior (gfx-ref g light i directional) (ash (gfx-ref g light i two-sided) 1)
+                                       (ash (gfx-ref g light i geometric0) 2) (ash (gfx-ref g light i geometric1) 3)
+                                       (ash (gfx-ref g light i spot) 4) (ash (gfx-ref g light i distance) 5))))))
     (present-mix h (logior (gfx-ref g fog enable) (ash (gfx-ref g fog source) 1) (ash (gfx-ref g fog-depth flip) 8)
                            (ash (gfx-ref g alpha-test enable) 9) (ash (gfx-ref g alpha-test compare) 10)))))
 
@@ -256,21 +428,29 @@
          (i1 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (i2 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (i3 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
+         (i4 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
+         (i5 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (pos (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o0 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o1 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o2 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
+         (o3 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
+         (o4 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (one (es-fconst #x3F800000)) (minus (es-fconst #xBF800000))
          (flip (isa.spirv:spv-op m OpConstantComposite *es-v4* :new one minus minus one)))
-    (isa.spirv:spv-op m OpEntryPoint 'Vertex main "main" i0 i1 i2 i3 pos o0 o1 o2)
+    (isa.spirv:spv-op m OpEntryPoint 'Vertex main "main" i0 i1 i2 i3 i4 i5 pos o0 o1 o2 o3 o4)
     (isa.spirv:spv-op m OpDecorate i0 'Location 0)
     (isa.spirv:spv-op m OpDecorate i1 'Location 1)
     (isa.spirv:spv-op m OpDecorate i2 'Location 2)
     (isa.spirv:spv-op m OpDecorate i3 'Location 3)
+    (isa.spirv:spv-op m OpDecorate i4 'Location 4)
+    (isa.spirv:spv-op m OpDecorate i5 'Location 5)
     (isa.spirv:spv-op m OpDecorate pos 'BuiltIn 'Position)
     (isa.spirv:spv-op m OpDecorate o0 'Location 0)
     (isa.spirv:spv-op m OpDecorate o1 'Location 1)
     (isa.spirv:spv-op m OpDecorate o2 'Location 2)
+    (isa.spirv:spv-op m OpDecorate o3 'Location 3)
+    (isa.spirv:spv-op m OpDecorate o4 'Location 4)
     (isa.spirv:spv-op m OpFunction void main 'None fn)
     (isa.spirv:spv-op m OpLabel :new)
     ;; y and z negated: the PICA's clip z runs from 0 to -w, its colour buffer's memory from the top row
@@ -278,6 +458,8 @@
     (isa.spirv:spv-op m OpStore o0 (isa.spirv:spv-op m OpLoad *es-v4* :new i1))
     (isa.spirv:spv-op m OpStore o1 (isa.spirv:spv-op m OpLoad *es-v4* :new i2))
     (isa.spirv:spv-op m OpStore o2 (isa.spirv:spv-op m OpLoad *es-v4* :new i3))
+    (isa.spirv:spv-op m OpStore o3 (isa.spirv:spv-op m OpLoad *es-v4* :new i4))
+    (isa.spirv:spv-op m OpStore o4 (isa.spirv:spv-op m OpLoad *es-v4* :new i5))
     (isa.spirv:spv-op m OpReturn)
     (isa.spirv:spv-op m OpFunctionEnd))
   nil)
@@ -301,6 +483,8 @@
          (tc01 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (tc2 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (frag (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
+         (quat (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
+         (view (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (o0 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (s0 (isa.spirv:spv-op-in m :types OpVariable psampled :new 'UniformConstant))
          (s1 (isa.spirv:spv-op-in m :types OpVariable psampled :new 'UniformConstant))
@@ -312,12 +496,14 @@
           *es-data* (isa.spirv:spv-op-in m :types OpVariable pst :new 'Uniform))
     (setq *es-zero* (es-fconst 0) *es-one* (es-fconst #x3F800000) *es-half* (es-fconst #x3F000000))
     (setq *es-zero3* (es-splat3 *es-zero*) *es-one3* (es-splat3 *es-one*) *es-half3* (es-splat3 *es-half*))
-    (isa.spirv:spv-op m OpEntryPoint 'Fragment main "main" col tc01 tc2 frag o0)
+    (isa.spirv:spv-op m OpEntryPoint 'Fragment main "main" col tc01 tc2 frag quat view o0)
     (isa.spirv:spv-op m OpExecutionMode main 'OriginUpperLeft)
     (isa.spirv:spv-op m OpDecorate col 'Location 0)
     (isa.spirv:spv-op m OpDecorate tc01 'Location 1)
     (isa.spirv:spv-op m OpDecorate tc2 'Location 2)
     (isa.spirv:spv-op m OpDecorate frag 'BuiltIn 'FragCoord)
+    (isa.spirv:spv-op m OpDecorate quat 'Location 3)
+    (isa.spirv:spv-op m OpDecorate view 'Location 4)
     (isa.spirv:spv-op m OpDecorate o0 'Location 0)
     (isa.spirv:spv-op m OpDecorate s0 'DescriptorSet 0)
     (isa.spirv:spv-op m OpDecorate s0 'Binding 0)
@@ -350,6 +536,10 @@
                  (coord (isa.spirv:spv-op m OpCompositeConstruct *es-v2* :new sv tv))
                  (si (isa.spirv:spv-op m OpLoad sampled :new (case u (0 s0) (1 s1) (otherwise s2)))))
             (setf (aref textures u) (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si coord)))))
+      ;; the lighting colours
+      (setq *es-primary* zero4 *es-secondary* zero4)
+      (when (= (gfx-ref g lighting enable) 1)
+        (es-lighting g (isa.spirv:spv-op m OpLoad *es-v4* :new quat) (es-rgb (isa.spirv:spv-op m OpLoad *es-v4* :new view))))
       ;; the stages
       (dotimes (s n)
         (let* ((constant (es-rgba (es-word-at s)))

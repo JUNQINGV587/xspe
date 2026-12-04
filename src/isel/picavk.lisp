@@ -11,7 +11,8 @@
 ;;;;   vertices   the batch's words as they are (24 floats a vertex), one
 ;;;;              binding of stride 96: location 0 the position (words 0-3),
 ;;;;              1 the colour (8-11), 2 texture coordinates 0 and 1
-;;;;              (12-15), 3 texture coordinate 2 (22-23)
+;;;;              (12-15), 3 texture coordinate 2 (22-23), 4 the normal's
+;;;;              quaternion (4-7), 5 the view vector (18-20)
 ;;;;   transform  the vertex shader negates y and z: the PICA's clip z runs
 ;;;;              from 0 to -w, and the colour buffer's memory starts with
 ;;;;              its top row [AZAHAR] (rasterizer: y = height - y)
@@ -40,8 +41,8 @@
 ;;;;              stale depth target is cleared to the value of its first
 ;;;;              pixel (a MemoryFill's); depth is not written back
 ;;;;
-;;;; Not drawn yet (counted and said once): fragment lighting (its colours are
-;;;; zero), the procedural texture, cube and shadow textures, mipmaps (level 0
+;;;; Not drawn yet (counted and said once): fragment lighting's shadows and
+;;;; bump maps, the procedural texture, cube and shadow textures, mipmaps (level 0
 ;;;; only), the stages' 8-bit arithmetic bit for bit, a depth target read by
 ;;;; the CPU.
 ;;;;
@@ -478,9 +479,10 @@
 
 ;;; ---- the draw's data ----------------------------------------------------------------------------
 
-(defun pv-data (p g)
-  "the data block (envshade.lisp's header) into the upload buffer, bound -> 1, or 0 when there is no room"
-  (declare (type present p) (type gfx g))
+(defun pv-data (p g lut)
+  "the data block (envshade.lisp's header) into the upload buffer, bound -> 1, or 0 when there is no room; with
+   lighting on, the lights and the lighting tables (LUT, the GPU's copy)"
+  (declare (type present p) (type gfx g) (type (simple-array u32 (6144)) lut))
   ;; the binding's range (present.c's GCN_DATA_BYTES, 16 MB) lies in the chunk
   (present-upload-room p (+ 256 (* 16 1024 1024)))
   (let ((at (logand (+ (pr-upload p) 255) (lognot 255))))
@@ -494,7 +496,27 @@
       (host-vkp-put32 (+ at 64 (* 4 i))
                       (logior (ldb (byte 16 0) (gfx-ref g fog-lut i value))
                               (ash (ldb (byte 16 0) (gfx-ref g fog-lut i delta)) 16))))
-    (setf (pr-upload p) (+ at 576))
+    (host-vkp-put32 (+ at 36) (gfx-ref g lighting ambient))
+    (if (= (gfx-ref g lighting enable) 0)
+        (setf (pr-upload p) (+ at 576))
+        (progn
+          (dotimes (n 8)
+            (let ((b (+ at 640 (* 64 n))))
+              (declare (type u32 b))
+              (host-vkp-put32 b (gfx-ref g light n specular0))
+              (host-vkp-put32 (+ b 4) (gfx-ref g light n specular1))
+              (host-vkp-put32 (+ b 8) (gfx-ref g light n diffuse))
+              (host-vkp-put32 (+ b 12) (gfx-ref g light n ambient))
+              (host-vkp-put32 (+ b 16) (f32-bits (gfx-ref g light n x)))
+              (host-vkp-put32 (+ b 20) (f32-bits (gfx-ref g light n y)))
+              (host-vkp-put32 (+ b 24) (f32-bits (gfx-ref g light n z)))
+              (host-vkp-put32 (+ b 28) (f32-bits (gfx-ref g light n spot-x)))
+              (host-vkp-put32 (+ b 32) (f32-bits (gfx-ref g light n spot-y)))
+              (host-vkp-put32 (+ b 36) (f32-bits (gfx-ref g light n spot-z)))
+              (host-vkp-put32 (+ b 40) (f32-bits (gfx-ref g light n distance-bias)))
+              (host-vkp-put32 (+ b 44) (f32-bits (gfx-ref g light n distance-scale)))))
+          (dotimes (i 6144) (host-vkp-put32 (+ at 2048 (* 4 i)) (aref lut i)))
+          (setf (pr-upload p) (+ at 2048 (* 4 6144)))))
     (host-vkp-bind-gcn at)
     1))
 
@@ -517,12 +539,13 @@
   (dotimes (i 16)
     (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-binding i stride) 0
           (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex) (gfx-ref pg vertex-binding i divisor) 1))
-  (dotimes (loc 4)
+  (dotimes (loc 6)
     (setf (gfx-ref pg vertex-attribute loc enable) 1 (gfx-ref pg vertex-attribute loc binding) 0
-          (gfx-ref pg vertex-attribute loc format) (if (= loc 3)
-                                                       (vk-value VK_FORMAT_R32G32_SFLOAT)
-                                                       (vk-value VK_FORMAT_R32G32B32A32_SFLOAT))
-          (gfx-ref pg vertex-attribute loc offset) (case loc (0 0) (1 32) (2 48) (otherwise 88))))
+          (gfx-ref pg vertex-attribute loc format) (case loc
+                                                     (3 (vk-value VK_FORMAT_R32G32_SFLOAT))
+                                                     (5 (vk-value VK_FORMAT_R32G32B32_SFLOAT))
+                                                     (otherwise (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)))
+          (gfx-ref pg vertex-attribute loc offset) (case loc (0 0) (1 32) (2 48) (3 88) (4 16) (otherwise 72))))
   (setf (gfx-ref pg vertex-binding 0 stride) (* 4 isa.pica:+pica-vertex-words+)
         (gfx-ref pg vertex-binding count) 1)
   nil)
@@ -578,7 +601,7 @@
         (declare (type u32 fs))
         (when (or (= *pv-vs* 0) (= fs 0)) (return-from present-pica-draw (pv-skip p 1)))
         (setq textures (pv-prepare-textures p gfx))
-        (when (= (pv-data p gfx) 0) (return-from present-pica-draw (pv-skip p 2)))
+        (when (= (pv-data p gfx (isa.pica:pg-lut-light g)) 0) (return-from present-pica-draw (pv-skip p 2)))
         (setq vertices (pv-vertices p b))
         (when (= vertices #xFFFFFFFF) (return-from present-pica-draw (pv-skip p 3)))
         (when (= (present-pass p gfx) 0) (return-from present-pica-draw (pv-skip p 4)))
