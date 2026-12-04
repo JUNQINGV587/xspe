@@ -6,7 +6,7 @@
 # (enc, cost).
 file(GLOB xspe_alpha_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_alpha_models REPLACE "\\.lisp$" "")
-set(XSPE_ALPHA_MODELS ev4 CACHE STRING
+set(XSPE_ALPHA_MODELS ev4 ev45 ev5 ev56 pca56 ev6 ev67 ev68 CACHE STRING
     "Alpha CPU models: src/isa/alpha/model/<model>.lisp, a list")
 foreach(m ${XSPE_ALPHA_MODELS})
     if(NOT m IN_LIST xspe_alpha_models)
