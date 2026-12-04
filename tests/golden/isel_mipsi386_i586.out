@@ -1,0 +1,74 @@
+r3000a -> i386 (i586, cost model p5): 222 tiles
+add [501] (%1 add.r/m32.r32 (reg rs) (reg rt)) unless (= (add-overflow 32 (reg rs) (reg rt)) 1) verified 50/50
+addi [501] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1) verified 50/50
+addu [501] (%1 add.r/m32.r32 (reg rs) (reg rt)) verified 50/50
+addiu [501] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) verified 50/50
+sub [501] (%1 sub.r/m32.r32 (reg rs) (reg rt)) unless (/= (- (sext 32 (reg rs)) (sext 32 (reg rt))) (sext 32 (- (reg rs) (reg rt)))) verified 50/50
+subu [501] (%1 sub.r/m32.r32 (reg rs) (reg rt)) verified 50/50
+and [501] (%1 and.r/m32.r32 (reg rs) (reg rt)) verified 50/50
+or [501] (%1 or.r/m32.r32 (reg rs) (reg rt)) verified 50/50
+xor [501] (%1 xor.r/m32.r32 (reg rs) (reg rt)) verified 50/50
+nor [1002] (%1 or.r/m32.r32 (reg rs) (reg rt)) (%2 not.r/m32 %1) verified 50/50
+andi [501] (%1 and.r/m32.imm32 (reg rs) imm) verified 50/50
+ori [501] (%1 or.r/m32.imm32 (reg rs) imm) verified 50/50
+xori [501] (%1 xor.r/m32.imm32 (reg rs) imm) verified 50/50
+lui [501] verified 50/50
+sll [501] (%1 sal.r/m32.imm8 (reg rt) sa) verified 50/50
+srl [501] (%1 shr.r/m32.imm8 (reg rt) sa) verified 50/50
+sra [501] (%1 sar.r/m32.imm8 (reg rt) sa) verified 50/50
+sllv [4004] (%1 sal.r/m32.cl (reg rt) (reg rs)) verified 50/50
+srlv [4004] (%1 shr.r/m32.cl (reg rt) (reg rs)) verified 50/50
+srav [4004] (%1 sar.r/m32.cl (reg rt) (reg rs)) verified 50/50
+slt [2003] (%1 (cc cmp.r/m32.r32 setl.r/m8) (reg rs) (reg rt)) verified 50/50
+sltu [2003] (%1 (cc cmp.r/m32.r32 setb.r/m8) (reg rs) (reg rt)) verified 50/50
+slti [2003] (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg rs) (wrap 32 (sext 16 imm))) verified 50/50
+sltiu [2003] (%1 (cc cmp.r/m32.imm32 setb.r/m8) (reg rs) (wrap 32 (sext 16 imm))) verified 50/50
+lb [1503] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem movsx.r32.r/m8) %1) verified 50/50
+lbu [1503] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem movzx.r32.r/m8) %1) verified 50/50
+lh [1503] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem movsx.r32.r/m16) %1) unless (/= (wrap 1 (+ (reg rs) imm)) 0) verified 50/50
+lhu [1503] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem movzx.r32.r/m16) %1) unless (/= (wrap 1 (+ (reg rs) imm)) 0) verified 50/50
+lw [1002] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem mov.r32.r/m32) %1) unless (/= (wrap 2 (+ (reg rs) imm)) 0) verified 50/50
+sb [1002] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem mov.r/m8.r8) (reg rt) %1) verified 50/50
+sh [1002] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem mov.r/m16.r16) (reg rt) %1) unless (/= (wrap 1 (+ (reg rs) imm)) 0) verified 50/50
+sw [1002] (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 (mem mov.r/m32.r32) (reg rt) %1) unless (/= (wrap 2 (+ (reg rs) imm)) 0) verified 50/50
+r3000a: 34 instructions with one GPR result or a store, 32 covered
+not covered: swl swr
+add: proved
+addi: proved
+addu: proved
+addiu: proved
+sub: proved
+subu: proved
+and: proved
+or: proved
+xor: proved
+nor: proved
+andi: proved
+ori: proved
+xori: proved
+lui: proved
+sll: proved
+srl: proved
+sra: proved
+sllv: proved
+srlv: proved
+srav: proved
+slt: proved
+sltu: proved
+slti: proved
+sltiu: proved
+lb: proved
+lbu: proved
+lh: proved
+lhu: proved
+lw: proved
+sb: proved
+sh: proved
+sw: proved
+r3000a -> i386 (i586): 32 coverings, 32 proved, 0 refuted, 0 unknown, 0 unsupported
+forms of the plans: add.r/m32.imm32 add.r/m32.r32 and.r/m32.imm32 and.r/m32.r32 cmp.r/m32.imm32 cmp.r/m32.r32 mov.r/m16.r16 mov.r/m32.r32 mov.r/m8.r8 mov.r32.imm32 mov.r32.r/m32 movsx.r32.r/m16 movsx.r32.r/m8 movzx.r32.r/m16 movzx.r32.r/m8 not.r/m32 or.r/m32.imm32 or.r/m32.r32 sal.r/m32.cl sal.r/m32.imm8 sar.r/m32.cl sar.r/m32.imm8 setb.r/m8 setl.r/m8 shr.r/m32.cl shr.r/m32.imm8 sub.r/m32.r32 xor.r/m32.imm32 xor.r/m32.r32
+forms the model i586 has not:
+select (unsigned min): [NIL]
+its forms:
+tiles: 222, CMOVcc pairs among them: 0
+[exit 0]

@@ -66,6 +66,21 @@ xspe_eval_test(isel_x86tiles ${isel_x86_tiles_in} ${CMAKE_CURRENT_LIST_DIR}/x86t
 if(NOT XSPE_MIPS_BUS)
     xspe_eval_test(isel_mips ${XSPE_CORE} ${XSPE_MIPS} ${XSPE_ISEL_CORE} ${XSPE_ISEL_MIPS} ${XSPE_ISEL_MIPSMIPS}
         ${CMAKE_CURRENT_LIST_DIR}/mips.lisp)
+    # R3000A -> IA-32 (src/isel/i386.lisp, mipsi386.lisp): each model's tiles, priced by its cost model (i486:
+    # intel486, i586: p5, i686: p6); every covering sampled and proved; the forms of the plans, each in the
+    # model. Then the host map (:xor k) of the build model: the XOR in the access plans
+    set(xspe_i386_cost_i486 i486)
+    set(xspe_i386_cost_i586 p5)
+    set(xspe_i386_cost_i686 p6)
+    foreach(m i486 i586 i686)
+        i386_files(f ${m} ${PROJECT_SOURCE_DIR}/tests/isa/i386/feat0.lisp)
+        set(mipsi386_${m} ${XSPE_CORE} ${XSPE_MIPS} ${f} ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/${xspe_i386_cost_${m}}.lisp
+            ${PROJECT_SOURCE_DIR}/src/isa/i386/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386})
+        xspe_eval_test(isel_mipsi386_${m} ${mipsi386_${m}} ${CMAKE_CURRENT_LIST_DIR}/mipsi386.lisp)
+    endforeach()
+    list(REMOVE_ITEM mipsi386_i686 ${XSPE_CORE})
+    xspe_eval_test(isel_mipsi386_xor ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/x86/map-xor.lisp ${mipsi386_i686}
+        ${CMAKE_CURRENT_LIST_DIR}/mipsi386x.lisp)
 endif()
 # 680x0 -> 680x0: the 68020 as its own host and as the 68000's, the 68060 as its own
 # (src/isel/m68k.lisp, m68km68k.lisp), every covering against the guest instruction on random inputs

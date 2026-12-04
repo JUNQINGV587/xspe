@@ -1,0 +1,6 @@
+lbu [NIL]
+lw [NIL]
+sb [NIL]
+sw [NIL]
+r3000a -> i386 (xor map): 0 coverings, 0 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]
