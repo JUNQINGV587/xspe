@@ -1178,7 +1178,7 @@ code is never translated or copied. Cite the file and the commit.
   voodoo_regs); the PCI scan (vendor 121A, devices 0001 and 0002, BAR0 of
   16 MiB, initEnable at config 0x40), the reset and video set-up order,
   the 640x480 timings, the PLL writes through dacData and the 150 pages of
-  fbiInit2 are src/isa/voodoo/host.lisp's; its combiner search on four
+  fbiInit2 are src/isa/voodoo/host.lisp's and display.lisp's; its combiner search on four
   pseudo-random input sets (the guest combine matched by trial, fallbacks
   counted) is what src/isel/vd.lisp does with a proof instead.
 - **[MAME]** MAME, https://github.com/mamedev/mame, BSD-3-Clause, commit
