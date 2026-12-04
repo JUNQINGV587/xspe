@@ -28,7 +28,7 @@
 ;;;; operands are exact values of the extended format of the core
 ;;;; (:ext68k: a 15-bit exponent and a stored integer bit, which holds every
 ;;;; VAX value exactly), the primitive rounds to the VAX precision in that
-;;;; range (:ext68k/sgl, 24 bits, for F; :ext68k/dbl, 53 bits, for G), and
+;;;; range (:ext68k/sgl, 24 bits, for F; :ext68k/p53, 53 bits, for G), and
 ;;;; the VAX range is this file's rule:
 ;;;;
 ;;;;   - a reserved operand is an invalid operation trap (INV); a divisor of
@@ -145,7 +145,7 @@
 
 (defmacro vax-binop (op fmt &environment env)
   (let ((rm (ecase (static-value '(q-rnd) env) (0 :rtz) (2 :rna)))
-        (efmt (if (eq fmt :f) :ext68k/sgl :ext68k/dbl)))
+        (efmt (if (eq fmt :f) :ext68k/sgl :ext68k/p53)))
     `(let ((a (reg f fa)) (b (reg f fb)))
        (cond ((or (vax-reserved-p a nil) (vax-reserved-p b nil)) (vax-inv-trap))
              ,@(when (eq op 'fdiv)
@@ -164,7 +164,7 @@
 ;; FIX: the square roots of Fb
 (defmacro vax-sqrt-op (fmt &environment env)
   (let ((rm (ecase (static-value '(q-rnd) env) (0 :rtz) (2 :rna)))
-        (efmt (if (eq fmt :f) :ext68k/sgl :ext68k/dbl)))
+        (efmt (if (eq fmt :f) :ext68k/sgl :ext68k/p53)))
     `(let ((b (reg f fb)))
        (if (or (vax-reserved-p b nil) (and (= (bit-at b 63) 1) (/= (bit-field b 52 11) 0)))
            (vax-inv-trap)
@@ -190,7 +190,7 @@
 ;; CVTGF, CVTDG, CVTGD: Fb of format FROM to TO, rounded to TO's precision
 (defmacro vax-cvt-op (from to &environment env)
   (let ((rm (ecase (static-value '(q-rnd) env) (0 :rtz) (2 :rna)))
-        (efmt (ecase to (:f :ext68k/sgl) (:g :ext68k/dbl) (:d :ext68k))))
+        (efmt (ecase to (:f :ext68k/sgl) (:g :ext68k/p53) (:d :ext68k))))
     `(let ((b (reg f fb)))
        (if (vax-reserved-p b ,(eq from :d))
            (vax-inv-trap)
@@ -202,7 +202,7 @@
 ;; CVTQF, CVTQG: the quadword integer Fb, rounded (always in range)
 (defmacro vax-cvtq-op (to &environment env)
   (let ((rm (ecase (static-value '(q-rnd) env) (0 :rtz) (2 :rna)))
-        (efmt (if (eq to :f) :ext68k/sgl :ext68k/dbl)))
+        (efmt (if (eq to :f) :ext68k/sgl :ext68k/p53)))
     `(vax-finish ,to (int-to-f ,efmt ,rm (sext 64 (reg f fb))))))
 (deffp cvtqf (:doc "Convert Quadword to F_floating") (vax-cvtq-op :f))
 (deffp cvtqg (:doc "Convert Quadword to G_floating") (vax-cvtq-op :g))
