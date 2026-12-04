@@ -299,6 +299,9 @@ if(XSPE_HAVE_I486)
     set_tests_properties(lower_fltdiff_i486 PROPERTIES FIXTURES_REQUIRED flt_cases)
 endif()
 
+# Programs for MS-DOS, run in 86Box (tests/dos/tests.cmake): registered only when 86Box and FreeDOS are given
+include(${xspe_tests}/dos/tests.cmake)
+
 # Guest memory on a 32-bit host (tools/ctil/resolute/unix/unix.h, XSPE_HOST_MEM): the window and the
 # regions layouts, built -m32 where the compiler can. The floats are SSE2's here (-msse2 -mfpmath=sse):
 # this test is of memory only (the x87's are lower_*_i486 above).
