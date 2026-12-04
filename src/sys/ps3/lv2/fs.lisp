@@ -213,8 +213,11 @@
           (disc-lookup (+ ea fs-bdvd-len 1) (- len fs-bdvd-len 1)))
       disc-none))
 
-;; the descriptors of the HLE's own files: the disc's, and the flash codecs of codec.lisp
+;; the descriptors of the HLE's own files: the disc's (1), the flash codecs of codec.lisp, whose
+;; *FS-FD-LBA* is the codec, and the font stand-ins of flash.lisp, whose *FS-FD-LBA* is the stand-in
+;; (an NPDRM data file is kind 3, FS-FD-EDATA below)
 (defconstant fs-fd-flash 2)
+(defconstant fs-fd-font 4)
 
 ;;; ---- NPDRM data files ---------------------------------------------------------------
 ;;; An open whose ARG points at the u64 2 (EDATA) or #x18000000010 (SDATA), SIZE 8 (RPCS3's
@@ -259,7 +262,8 @@
   nil)
 
 (defun fs-disc-fd-p (fd)
-  "T for a descriptor of the disc or of a flash codec: read-only, its position and size kept here"
+  "T for a descriptor of the disc, of a flash codec or of a font stand-in: read-only, its
+   position and size kept here"
   (declare (type (unsigned-byte 32) fd))
   (and (>= (fs-host fd) 0) (/= (aref *fs-fd-disc* (- fd fs-fd-base)) 0)))
 
@@ -283,6 +287,21 @@
     (-8 cell_enotdir)
     (t cell_eio)))
 
+(defun fs-open-own (kind which size flags fd)
+  "open one of the HLE's own files, read-only: a descriptor of KIND (FS-FD-FLASH, FS-FD-FONT)
+   for file WHICH of SIZE bytes, stored at FD -> the call's answer"
+  (declare (type (unsigned-byte 8) kind) (type (unsigned-byte 32) which flags fd) (type (unsigned-byte 64) size))
+  (let ((slot fs-fd-max))
+    (dotimes (i fs-fd-max)
+      (when (and (= slot fs-fd-max) (< (aref *fs-fd-host* i) 0)) (setq slot i)))
+    (cond ((= slot fs-fd-max) cell_emfile)
+          ((/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly) cell_erofs)
+          (t (setf (aref *fs-fd-host* slot) fs-disc-handle (aref *fs-fd-disc* slot) kind
+                   (aref *fs-fd-flags* slot) flags
+                   (aref *fs-fd-lba* slot) which (aref *fs-fd-size* slot) size (aref *fs-fd-pos* slot) 0)
+             (mem-write 32 fd (+ fs-fd-base slot))
+             cell_ok))))
+
 ;;; ---- the LV2 syscalls -------------------------------------------------------------
 ;;;; libfs's cellFs functions are thin wrappers around them (below), and the
 ;;;; SDK's libc (fopen, fwrite, ...) calls them directly.
@@ -291,19 +310,16 @@
   ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option (EDATA and SDATA: edat-open)
   (when (or (= fd 0) (= path 0)) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
-    ;; a codec of the firmware's flash: our image (codec.lisp), read-only
-    (let ((codec (codec-flash-path path len)))
-      (unless (= codec 0)
-      (let ((slot fs-fd-max))
-        (dotimes (i fs-fd-max)
-          (when (and (= slot fs-fd-max) (< (aref *fs-fd-host* i) 0)) (setq slot i)))
-        (cond ((= slot fs-fd-max) (return-from hle cell_emfile))
-              ((/= (logand flags cell_fs_o_accmode) cell_fs_o_rdonly) (return-from hle cell_erofs)))
-        (setf (aref *fs-fd-host* slot) fs-disc-handle (aref *fs-fd-disc* slot) fs-fd-flash
-              (aref *fs-fd-flags* slot) (wrap 32 flags)
-              (aref *fs-fd-lba* slot) codec (aref *fs-fd-size* slot) codec-image-size (aref *fs-fd-pos* slot) 0)
-        (mem-write 32 fd (+ fs-fd-base slot))
-        (return-from hle cell_ok))))
+    ;; a file of the firmware's flash that is ours, read-only: a codec's image (codec.lisp), a
+    ;; font's open stand-in (flash.lisp)
+    (let ((codec (codec-flash-path path len)) (font (flash-font path len)))
+      (cond ((/= codec 0)
+             (return-from hle (fs-open-own fs-fd-flash codec codec-image-size (wrap 32 flags) fd)))
+            ((/= font 0)
+             (let ((size (flash-font-size (- font 1))))
+               (return-from hle (if (< size 0)
+                                    (flash-font-missing path len)
+                                    (fs-open-own fs-fd-font (- font 1) size (wrap 32 flags) fd)))))))
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
     (let ((slot fs-fd-max))
       (dotimes (i fs-fd-max)
@@ -357,6 +373,8 @@
                             (let ((k (min nbytes (- (aref *fs-fd-size* i) pos))))
                               (dotimes (j k) (mem-write 8 (+ buf j) (codec-image-byte (aref *fs-fd-lba* i) (+ pos j))))
                               k))
+                           ((= (aref *fs-fd-disc* i) fs-fd-font)
+                            (flash-font-read (aref *fs-fd-lba* i) pos (min nbytes (- (aref *fs-fd-size* i) pos)) buf))
                            (t (disc-read (aref *fs-fd-lba* i) pos
                                          (min nbytes (- (aref *fs-fd-size* i) pos)) buf)))))
              (cond ((< n 0) cell_eio)
@@ -407,6 +425,12 @@
     (unless (= (codec-flash-path path len) 0)
       (fs-write-stat sb (logior cell_fs_s_ifreg #o444) codec-image-size)
       (return-from hle cell_ok))
+    (let ((font (flash-font path len)))
+      (unless (= font 0)
+        (let ((size (flash-font-size (- font 1))))
+          (when (< size 0) (return-from hle (flash-font-missing path len)))
+          (fs-write-stat sb (logior cell_fs_s_ifreg #o444) size)
+          (return-from hle cell_ok))))
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
     (let ((d (fs-disc-path path len)))
       (cond ((= d disc-not-found) (return-from hle cell_enoent))

@@ -324,6 +324,16 @@ A setting is declared where its option would be: `(:setting "--option"
 `src/run/machine.lisp` or the machine's `main.lisp`. One the resolutes read
 (`CTIL_ENV("NAME")`) and no declaration names fails the test `docs_check`.
 
+## The firmware's fonts
+
+No firmware is needed. A program that reads the firmware's fonts as files
+(`/dev_flash/data/font/SCE-PS3-*.TTF`) gets open fonts in their place, one
+regular face for each script: Noto Sans, Noto Sans JP, Noto Sans SC and Noto
+Sans KR (docs/refs.md [NOTOFONTS]; src/sys/ps3/lv2/README.md, `flash.lisp`).
+The build fetches the four files into the package cache (cmake/ps3.cmake,
+`CPM_SOURCE_CACHE`), which is where the kit reads them; one that could not be
+fetched is refused by the name of the font asked for.
+
 ## Keys
 
 A disc image that is still encrypted needs its disc key (Redump's `.dkey`
