@@ -17,4 +17,4 @@
 
 (defmodel arm11 :family a32 :isa (a32 t32 t16)
   :doc "ARM11 MPCore: ARMv6K, ARM and Thumb-1, VFPv2-D16"
-  :features (:armv5t :armv5te :armv6 :armv6k :vfp :privileged :bl-halves))
+  :features (:armv5t :armv5te :armv6 :armv6k :vfp :privileged :swp :bl-halves))

@@ -123,6 +123,21 @@ same instructions as before (their lowered C is the same).
 | `:neon` | yes | no | no | no | Advanced SIMD; without it a VMOV of a byte or halfword scalar is UNDEFINED |
 | `:d32` | yes | no | - | - | D16-D31; without it an operand there is UNDEFINED |
 | `:bl-halves` | no | yes | yes | yes | Thumb's BL and BLX (immediate) as two 16-bit instructions (below) |
+| `:privileged` | no | yes | yes | yes | every processor mode ("The privileged state") |
+| `:swp` | no | yes | yes | yes | SWP, SWPB (not in the Sail: ldst.lisp) |
+
+What the older architectures do otherwise, decided by the model when
+the body expands ([ARMARM5]):
+
+| Behaviour | Models | Here |
+|---|---|---|
+| a word load from an address not word-aligned | without `:armv7` | the aligned word rotated right by 8 times bits 1-0 (LDR, SWP); a halfword's ignores bit 0; a store's address ignores the bits below its size |
+| LDM's and STM's address | without `:armv7` | bits 1-0 ignored; the a9 and a57 raise `:alignment` |
+| a load of the pc (LDR, LDM, Thumb's POP) | without `:armv5t` | a branch in the current state (no interworking); ARMv5T interworks |
+| LDM's write-back of a base it loads | without `:armv7` | ARMv4 keeps the loaded value; ARMv5 and ARMv6 write back where the base is the only register or not the last *(unverified)*; ARMv7 UNPREDICTABLE |
+| STM of the base, not the lowest, with write-back | without `:armv7` | the written-back value *(unverified)*; ARMv7 UNKNOWN |
+| a store of R15 (STR, STM) | `:pc-store-offset 12` (arm7tdmi) | the instruction's address + 12; else + 8 *(unverified for the ARM7TDMI)* |
+| MRC, MCR to p14 and p15 | `:privileged` without `:cp15` | UNDEFINED (the ARM7TDMI has no CP15) |
 
 Before ARMv6T2 every Thumb instruction is a halfword. Thumb's BL and BLX
 (immediate) are two: the first (bits 15-11 11110) puts PC +

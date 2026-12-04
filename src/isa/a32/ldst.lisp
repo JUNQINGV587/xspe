@@ -21,9 +21,37 @@
        ,@body)))
 
 ;; the value a load of SIZE bytes gives: zero- or sign-extended
+;; Before ARMv7 (ARMv6 with SCTLR.U 0, and earlier: the models without
+;; :armv7) a word load from an address not word-aligned reads the aligned
+;; word rotated right by 8 times the address's bits 1-0 ([ARMARM5] A4.1.23,
+;; A2.8), and a halfword's ignores bit 0 (UNPREDICTABLE there; the choice
+;; here, the ARMv6 legacy behaviour's *(unverified for the ARM7TDMI, which
+;; rotates)*). The a9 and a57 read any alignment (SCTLR.A 0)
 (defmacro load-value (size addr signed)
-  (let ((v `(mem ,(* 8 size) ,addr)))
+  (let ((v (cond ((a32-has :armv7) `(mem ,(* 8 size) ,addr))
+                 ((= size 4) `(rotr 32 (mem 32 (logand ,addr #xFFFFFFFC)) (* 8 (logand ,addr 3))))
+                 ((= size 2) `(mem 16 (logand ,addr #xFFFFFFFE)))
+                 (t `(mem 8 ,addr)))))
     (if (and signed (< size 4)) `(wrap 32 (sext ,(* 8 size) ,v)) v)))
+
+;; the address a store of SIZE bytes uses: before ARMv7 the bits below the
+;; size are ignored ([ARMARM5] A2.8)
+(defmacro store-address (size addr)
+  (if (or (a32-has :armv7) (= size 1)) addr `(logand ,addr ,(if (= size 4) #xFFFFFFFC #xFFFFFFFE))))
+
+;; the value a store of R15 gives (STR, STM): PC + 8, or the instruction's
+;; address + 12 where the model's :pc-store-offset is 12 (IMPLEMENTATION
+;; DEFINED in ARMv4 and ARMv5, [ARMARM5] A2.4.3: the ARM7TDMI's
+;; [ARM7TDMITRM] *(unverified)*)
+(defmacro pc-store-value ()
+  (if (eql (getf (find-model (isa-model 'a32)) :pc-store-offset 8) 12)
+      '(wrap 32 (+ (insn-pc) 12))
+      '(r 15)))
+;; R_read(n) of a register a store writes to memory
+(defmacro store-r (n)
+  (if (eql (getf (find-model (isa-model 'a32)) :pc-store-offset 8) 12)
+      `(if (= ,n 15) (pc-store-value) (r ,n))
+      `(r ,n)))
 
 ;;; ---- the execute functions ---------------------------------------------------------
 
@@ -62,7 +90,7 @@
 (defmacro store-op (size tt n offset add index wback)
   (let ((addr (gensym "ADDR")) (oa (gensym "OA")))
     `(with-address (,addr ,oa) (,n ,offset ,add ,index)
-       (set-mem ,(* 8 size) ,addr ,(if (= size 4) `(r ,tt) `(logand (r ,tt) ,(ones (* 8 size)))))
+       (set-mem ,(* 8 size) (store-address ,size ,addr) ,(if (= size 4) `(store-r ,tt) `(logand (r ,tt) ,(ones (* 8 size)))))
        (when ,wback (set-r ,n ,oa)))))
 
 ;; LDRD ([instrs32] LDRD_i_Op_A, LDRD_r_Op_A): Rt from the address, Rt2
@@ -189,3 +217,15 @@
 (defa32 strbt-a2 (unpriv (store-op 1 rt rn (offset-shifted) (u-add) nil t) :reg t))
 (defa32 strht-a1 (unpriv (store-op 2 rt rn (imm8hl) (u-add) nil t)))
 (defa32 strht-a2 (unpriv (store-op 2 rt rn (r rm) (u-add) nil t) :reg t))
+;;; ---- SWP, SWPB (ARMv4 to ARMv6: :swp; [ARMARM5] A4.1.108-109) ---------------------------
+;; Rt := the word (rotated as LDR's) or byte at Rn, then Rt2 stored there.
+;; Rn, Rt or Rt2 15, and Rn = Rt or Rt2, are UNPREDICTABLE. One guest
+;; thread runs at a time on the interpreter: the two accesses are atomic.
+;; Not in the Sail (ARMv8 removed it)
+(defa32enc swp-a1 "cond:4 00010 b:1 00 rn:4 rt:4 00001001 rt2:4" :set a32 :sail nil)
+(defa32 swp-a1 (:feature :swp)
+  (unpredictable-if (or (= rn 15) (= rt 15) (= rt2 15) (= rn rt) (= rn rt2))
+    (let ((addr (r rn)) (v (r rt2)))
+      (if (= b 1)
+          (let ((old (mem 8 addr))) (set-mem 8 addr (logand v #xFF)) (set-r rt old))
+          (let ((old (load-value 4 addr nil))) (set-mem 32 (store-address 4 addr) v) (set-r rt old))))))

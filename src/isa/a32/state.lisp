@@ -159,8 +159,11 @@
 (defmacro alu-write-pc (address &environment env)
   (if (thumb-in-scope-p env) `(branch-write-pc ,address) `(bx-write-pc ,address)))
 
-;; LoadWritePC: interworking (ARMv5 and later)
-(defmacro load-write-pc (address) `(bx-write-pc ,address))
+;; LoadWritePC: interworking (ARMv5T and later); ARMv4T's load of the pc
+;; is a branch in the current state, bit 0 or bits 1-0 ignored ([ARMARM5]
+;; A4.1.23: LDR, LDM, Thumb's POP)
+(defmacro load-write-pc (address)
+  (if (a32-has :armv5t) `(bx-write-pc ,address) `(branch-write-pc ,address)))
 
 ;;; ---- the IT block (Arm ARM E1.2.4; the Sail's ITSTATE, PSTATE.IT) ------------------
 

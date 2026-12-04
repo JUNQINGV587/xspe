@@ -28,6 +28,24 @@
 ;; :alignment instead, LDM-OP)
 (defmacro list-address (start) `(logand ,start #xFFFFFFFC))
 
+;; (list-aligned (addr) body...): BODY with ADDR a list's first address as
+;; the access uses it: ARMv7 raises :alignment for one not word-aligned
+;; (MemS); before ARMv7 its bits 1-0 are ignored (LIST-ADDRESS)
+(defmacro list-aligned ((addr) &body body)
+  (if (a32-has :armv7)
+      `(if (/= (logand ,addr 3) 0) (raise :alignment) (progn ,@body))
+      `(progn (setq ,addr (list-address ,addr)) ,@body)))
+
+;; before ARMv7, LDM's write-back of a base the list loads: ARMv4 keeps the
+;; loaded value; ARMv5 and ARMv6 write back where the base is the list's
+;; only register or not its last ([SCARLETNX] src/nds/cpu/cpu.c for the
+;; ARM9; the ARM7TDMI's from GBATEK *(unverified)*). A store of the base
+;; that is not the list's lowest stores the written-back value *(unverified)*
+(defmacro legacy-ldm-wback-p (list n)
+  (if (a32-has :armv5t)
+      `(or (= (bit-at ,list ,n) 0) (= ,list (ash 1 ,n)) (>= ,list (ash 2 ,n)))
+      `(= (bit-at ,list ,n) 0)))
+
 ;;; ---- the execute functions ---------------------------------------------------------
 
 ;; LDM, LDMIB, LDMDA, LDMDB ([instrs32] LDM_Op_A ...): R0-R14 of the list,
@@ -35,39 +53,38 @@
 (defmacro ldm-op (n registers wback mode)
   (let ((base (gensym "BASE")) (count (gensym "COUNT")) (addr (gensym "ADDR")) (list (gensym "LIST")))
     `(let* ((,list ,registers) (,base (r ,n)) (,count (popcnt 16 ,list)) (,addr (list-start ,base ,count ,mode)))
-       (if (/= (logand ,addr 3) 0)
-           (raise :alignment)
-           (progn
-             ,@(loop for i below 15
-                     collect `(when (= (bit-at ,list ,i) 1)
-                                (set-r ,i (mem 32 ,addr))
-                                (setq ,addr (wrap 32 (+ ,addr 4)))))
-             (when ,wback
-               (set-r ,n (if (= (bit-at ,list ,n) 0) (list-wback ,base ,count ,mode) (undefined 32))))
-             (when (= (bit-at ,list 15) 1) (load-write-pc (mem 32 ,addr))))))))
+       (list-aligned (,addr)
+         ,@(loop for i below 15
+                 collect `(when (= (bit-at ,list ,i) 1)
+                            (set-r ,i (mem 32 ,addr))
+                            (setq ,addr (wrap 32 (+ ,addr 4)))))
+         (when ,wback
+           ,(if (a32-has :armv7)
+                `(set-r ,n (if (= (bit-at ,list ,n) 0) (list-wback ,base ,count ,mode) (undefined 32)))
+                `(when (legacy-ldm-wback-p ,list ,n) (set-r ,n (list-wback ,base ,count ,mode)))))
+         (when (= (bit-at ,list 15) 1) (load-write-pc (mem 32 ,addr)))))))
 
 ;; STM, STMIB, STMDA, STMDB ([instrs32] STM_Op_A ...): R0-R14 of the list,
 ;; then the pc (PCStoreValue); the write-back of Rn + or - 4n
 (defmacro stm-op (n registers wback mode)
   (let ((base (gensym "BASE")) (count (gensym "COUNT")) (addr (gensym "ADDR")) (list (gensym "LIST")))
     `(let* ((,list ,registers) (,base (r ,n)) (,count (popcnt 16 ,list)) (,addr (list-start ,base ,count ,mode)))
-       (if (/= (logand ,addr 3) 0)
-           (raise :alignment)
-           (progn
-             ,@(loop for i below 15
-                     collect `(when (= (bit-at ,list ,i) 1)
-                                (set-mem 32 ,addr (if (and (= ,i ,n) ,wback (/= ,i (ctz 16 ,list)))
-                                                      (undefined 32)
-                                                      (r ,i)))
-                                (setq ,addr (wrap 32 (+ ,addr 4)))))
-             (when (= (bit-at ,list 15) 1) (set-mem 32 ,addr (r 15)))
-             (when ,wback (set-r ,n (list-wback ,base ,count ,mode))))))))
+       (list-aligned (,addr)
+         ,@(loop for i below 15
+                 collect `(when (= (bit-at ,list ,i) 1)
+                            (set-mem 32 ,addr (if (and (= ,i ,n) ,wback (/= ,i (ctz 16 ,list)))
+                                                  ,(if (a32-has :armv7) '(undefined 32) `(list-wback ,base ,count ,mode))
+                                                  (r ,i)))
+                            (setq ,addr (wrap 32 (+ ,addr 4)))))
+         (when (= (bit-at ,list 15) 1) (set-mem 32 ,addr (pc-store-value)))
+         (when ,wback (set-r ,n (list-wback ,base ,count ,mode)))))))
 
 ;;; ---- A32 ------------------------------------------------------------------------------
 ;; Rn 15 and an empty list are UNPREDICTABLE, and so is a load with
-;; write-back to a register of the list
+;; write-back to a register of the list (before ARMv7, LEGACY-LDM-WBACK-P)
 (defmacro ldm-a32 (mode)
-  `(if (or (= rn 15) (= register-list 0) (and (= w 1) (= (bit-at register-list rn) 1)))
+  `(if (or (= rn 15) (= register-list 0)
+           ,@(when (a32-has :armv7) '((and (= w 1) (= (bit-at register-list rn) 1)))))
        (raise :unpredictable)
        (ldm-op rn register-list (= w 1) ,mode)))
 (defmacro stm-a32 (mode)
