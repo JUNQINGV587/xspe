@@ -6,6 +6,8 @@
 ;;;; "Address Map", not read here: *unverified* beyond that use):
 ;;;;
 ;;;;   4000_0000h  IRAM, 256 KiB             8000_0000h  DRAM
+;;;;   7C01_0000h  TZRAM, 64 KiB (the secure monitor's; [AMS]
+;;;;               secmon_memory_layout.hpp MemoryRegionPhysicalTzram)
 ;;;;   5420_0000h  DC (display A)            5430_0000h  DSI
 ;;;;   5450_0000h  TSEC                      6000_5000h  TMR
 ;;;;   6000_6000h  CAR (clocks and resets)   6000_D000h  GPIO
@@ -17,7 +19,7 @@
 ;;;;   7001_B000h  EMC (7001_E000h, 7001_F000h its channels)
 ;;;;   700B_0000h  SDMMC1-4 (+200h each)
 ;;;;
-;;;; IRAM and DRAM are the core's wide space at their physical addresses
+;;;; IRAM, TZRAM and DRAM are the core's wide space at their physical addresses
 ;;;; (the devices' DMA reaches them there, src/dev/dev). A device window is
 ;;;; reached through its device's read and write functions with the byte
 ;;;; offset in the window (MC's and EMC's channel windows: MC's reach the
@@ -74,6 +76,8 @@
 (defconstant +iram+ #x40000000)
 (defconstant +iram-size+ #x40000)
 (defconstant +dram+ #x80000000)
+(defconstant +tzram+ #x7C010000)
+(defconstant +tzram-size+ #x10000)
 (defconstant +frame-us+ 16667)
 (defconstant +sd-overlay-base+ #x4000000000)   ; the SD card's write overlay in the wide space
 
@@ -337,7 +341,8 @@
 
 (defun soc-note (pa v w)
   (declare (type u64 pa) (type u32 v w))
-  (unless (or (< pa #x50000000) (>= pa #x80000000) (= pa #x60005010))
+  (unless (or (< pa #x50000000) (>= pa #x80000000) (= pa #x60005010)
+              (and (>= pa +tzram+) (< pa (+ +tzram+ +tzram-size+))))
     (let ((last (* 3 (logand (- *soc-ring-n* 1) 63))))
       (unless (and (> *soc-ring-n* 0) (= (aref *soc-ring* last) (wrap 32 pa))
                    (= (aref *soc-ring* (+ last 1)) v) (= (aref *soc-ring* (+ last 2)) w))
@@ -376,6 +381,7 @@
   (unless (or (< pa #x50000000) (>= pa #x80000000)) (setq *soc-last-read* pa))
   (let ((w (logand pa (lognot 3))))
     (cond ((and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (dev-dma-read32 w))
+          ((and (>= w +tzram+) (< w (+ +tzram+ +tzram-size+))) (dev-dma-read32 w))
           ((and (>= w +dram+) (< w (+ +dram+ *dram-size*))) (dev-dma-read32 w))
           ((and (>= w #x50040000) (< w #x50041000)) (dev-read *bpcache* (logand w #xFFF)))
           ((and (>= w #x50041000) (< w #x50042000)) (gic-dist-read *gic* *soc-cpu* *soc-ns* (logand w #xFFF)))
@@ -412,7 +418,8 @@
   (declare (type u64 pa) (type u32 v mask))
   (soc-note pa v 1)
   (let ((w (logand pa (lognot 3))))
-    (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*))))
+    (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*)))
+               (and (>= w +tzram+) (< w (+ +tzram+ +tzram-size+))))
            (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask)))
           ((and (>= w #x50040000) (< w #x50041000)) (bpcache-write (logand w #xFFF) v mask))
           ((and (>= w #x50041000) (< w #x50042000)) (gic-dist-write *gic* *soc-cpu* *soc-ns* (logand w #xFFF) v mask))

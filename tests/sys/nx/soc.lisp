@@ -71,7 +71,15 @@
   (check "GICC_PMR secure" (soc-read32 #x50042004) #x80)
   (check "GICC_IIDR: the GIC-400's" (soc-read32 #x500420FC) #x0202143B))
 
+(defun test-tzram ()
+  (soc-reset)
+  (w32 #x7C01FFFC #xC0FFEE11)
+  (soc-write #x7C010001 1 #xAB)
+  (check "TZRAM: memory, not a device page" (list (soc-read32 #x7C01FFFC) (soc-read #x7C010001 1) *soc-unmapped*)
+         '(#xC0FFEE11 #xAB 0)))
+
 (test-cpu-start)
+(test-tzram)
 (test-sysctr)
 (test-gic-window)
 (format t "nx_soc: all passed~%")
