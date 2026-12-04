@@ -1541,7 +1541,16 @@ code is never translated or copied. Cite the file and the commit.
   ncm_content_storage_impl.cpp (the folder /registered) and
   ncm_content_manager_impl.cpp (the system content meta database rebuilt
   from the registered contents when its save, 8000000000000120h, is
-  missing or empty).
+  missing or empty). For src/dev/gic, the same commit:
+  libraries/libexosphere/source/gic/gic_api.cpp (the GICv2 distributor's
+  and CPU interface's register layouts, the values Exosphère's
+  InitializeCommon and InitializeCoreUnique write: every SPI and SGI/PPI
+  group 1, priorities 80h, GICD_CTLR 1, GICC_CTLR 1D9h, PMR 80h, BPR 7)
+  and include/exosphere/gic.hpp (224 interrupt ids);
+  include/exosphere/secmon/secmon_memory_layout.hpp (the device windows
+  Exosphère maps: the GIC's distributor at 5004_1000h and CPU interface at
+  5004_2000h, the flow controller at 6000_7000h, the exception vectors at
+  6000_F000h, SysCtr0 at 700F_0000h).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -1556,6 +1565,24 @@ code is never translated or copied. Cite the file and the commit.
   payload's load address (bdk/memory_map.h). Used by src/dev/i2c,
   src/dev/gpio, src/dev/tegra and src/sys/nx/soc; nothing of its code is
   in xspe.
+
+- **[GICV2]** Arm Limited. *ARM Generic Interrupt Controller Architecture
+  Specification, GIC architecture version 1.0 and 2.0*, ARM IHI 0048B.b,
+  2013. https://developer.arm.com/documentation/ihi0048/b/ *(unverified:
+  not read here; the rules src/dev/gic states are from memory where
+  [FREEBSDGIC] and [AMS] do not confirm them)*. The distributor, the CPU
+  interface, the Security Extensions' banking and views, IAR's special
+  ids, the binary points, EOImode.
+- **[GIC400TRM]** Arm Limited. *CoreLink GIC-400 Generic Interrupt
+  Controller Technical Reference Manual*, revision r0p1, ARM DDI 0471B,
+  2012. https://developer.arm.com/documentation/ddi0471/b/ *(unverified:
+  not read here)*. GICD_IIDR 0200143Bh, GICC_IIDR 0202143Bh, 5 priority
+  bits, LSPI 31, the PPIs level-sensitive.
+- **[FREEBSDGIC]** The FreeBSD Project. FreeBSD 15.1-RELEASE-p6,
+  sys/arm/arm/gic_common.h and gic.c (BSD-2-Clause), as installed in
+  /usr/src of the build machine. The GICv2 register offsets (GICD_* and
+  GICC_*), the ICFGR trigger bit (1: edge), GICD_TYPER's ITLinesNumber and
+  SecurityExtn (bit 10). Used by src/dev/gic.
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with

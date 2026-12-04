@@ -19,7 +19,7 @@ set(XSPE_THREADS_HOST ON)
 # the hardware (mle and lle: the devices switch): the devices of src/dev the
 # T210 has, its bus and board (sys/nx/soc); mle starts a payload in IRAM
 # with no boot ROM (the boot-direct switch, sys/nx/soc/boot.lisp)
-set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/i2c dev/gpio dev/fb dev/sdcard dev/sdhci dev/tegra sys/nx/soc)
+set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/gic dev/i2c dev/gpio dev/fb dev/sdcard dev/sdhci dev/tegra sys/nx/soc)
 # mle: the BPMP, an ARM7TDMI (src/isa/a32 as a guest, the model arm7tdmi), every access of it through the
 # T210's bus (the a32-bus switch, sys/nx/bpmp)
 if(XSPE_MODE STREQUAL "mle")

@@ -1,0 +1,40 @@
+ok TYPER: 224 ids, 4 CPUs, security extensions
+ok ITARGETSR0-7 read the reading CPU
+ok no line: no FIQ
+ok line high: FIQ on CPU 0 (group 0, FIQEn), not IRQ, not CPU 1
+ok HPPIR secure: 64
+ok IAR secure: 64
+ok taken: FIQ falls (active), RPR 0
+ok IAR again: spurious
+ok EOI with the line still high: pending again, FIQ
+ok EOI with the line low: nothing, RPR idle FFh
+ok GICD_CTLR: non-secure view bit 0 is the group 1 enable; secure sees both
+ok PMR non-secure F0h: kept as F8h, read as F0h
+ok a group 1 priority A0h written non-secure: D0h, read A0h
+ok a group 0 priority: non-secure writes ignored, reads 0
+ok ISENABLER2: the non-secure write enabled only group 1's 64
+ok IGROUPR reads 0 non-secure
+ok GICC_CTLR non-secure bit 0 sets the secure EnableGrp1 (bit 1)
+ok group 1 at D0h under PMR F8h: IRQ
+ok IAR secure without AckCtl: 1022
+ok IAR non-secure: 64
+ok taken: IRQ falls
+ok SGI 5 from CPU 1 to the list {2}: FIQ on CPU 2 only
+ok SPENDSGIR1 at CPU 2: SGI 5's sources {1}
+ok IAR: 5 with source CPU 1 at 12:10
+ok NSATT 1 to a group 0 SGI: not sent
+ok NSATT 0 to a group 1 SGI: not sent
+ok filter self, NSATT 1: SGI 6 at CPU 3 (group 1 there)
+ok BPR at least 2
+ok an edge latched: pending with the line low
+ok IAR: 40
+ok acknowledged: no longer pending
+ok 48h does not preempt 40h (group priorities F8h-masked: 48h > 40h)
+ok 20h preempts 40h
+ok after 41's EOI the running priority is 40h again: 42 still waits
+ok EOI in EOImode: priority dropped, 40 still active
+ok 42 now signalled
+ok DIR deactivates 40
+ok PMR 48h masks 42 (48h is not under it)
+dev_gic: all passed
+[exit 0]
