@@ -17,6 +17,10 @@
 ;;;; Because Metal separates MTLDepthStencilState from MTLRenderPipelineState,
 ;;;; changing depth/stencil state plans a :depth-stencil switch instead of a
 ;;;; render pipeline switch or shader recompilation.
+;;;;
+;;;; Apple M5 native calibration (scarletnx/ucas#653, tests/apple-m5):
+;;;;   render single draw 11000.0 ns vs PSO+DSS switch+draw 182.4 ns (~60.3x,
+;;;;   matching :pass 60); shader ALU/mem/simd rates live in cost/apple-m5.lisp.
 
 (in-package :isa.mtl)
 

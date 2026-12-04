@@ -33,6 +33,7 @@ endfunction()
 # (4318): the GT 1030 (GP108), the RTX 3060 Ti (GA104), the RTX 4090 (AD102;
 # not the 4090 Laptop GPU, an AD103). AMD 0x1002 (4098): the Steam Deck's
 # VanGogh, "AMD Custom GPU 0405" or "0932", "(RADV VANGOGH)" under RADV.
+# Apple 0x106b (4203): the Apple M5 (applegpu_g17g), "Apple M5".
 function(xspe_cost_gpu_for out vendor name src)
     # vendorID, deviceName regex, model
     set(map
@@ -40,7 +41,8 @@ function(xspe_cost_gpu_for out vendor name src)
         4318 "^NVIDIA GeForce RTX 3060 Ti$" ga104
         4318 "^NVIDIA GeForce RTX 4090$" rtx4090
         4098 "VANGOGH" vangogh
-        4098 "^AMD Custom GPU 0(405|932)" vangogh)
+        4098 "^AMD Custom GPU 0(405|932)" vangogh
+        4203 "^Apple M5$" apple-m5)
     set(m generic)
     list(LENGTH map n)
     set(i 0)

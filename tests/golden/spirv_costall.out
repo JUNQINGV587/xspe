@@ -1,71 +1,72 @@
+apple-m5: 1020 2000 990 23270 1000 1000 2000 2960 10970
 ga104: 1135 1704 2700 19260 1004 61684 6807 8940 34480
-generic-gpu: 1015 2516 1850 27995 1004 47032 5410 7908 26595
+generic-gpu: 1025 2026 1000 27490 1004 32379 4015 6875 18710
 gt1030: 1006 3014 1000 28500 1006 32381 4013 6875 15000
 rtx4090: 1025 2024 3060 27490 1004 73834 7997 11300 59870
 vangogh: 933 3948 1000 33370 1005 15965 3950 4440 18710
-generic-gpu: (gt1030 ga104 vangogh rtx4090)
-  atomic-global 49.12 lat NIL median-4
+generic-gpu: (gt1030 ga104 vangogh rtx4090 apple-m5)
+  atomic-global 48.24 lat NIL median-5
   atomic-global-64 264.625 lat NIL median-4
   atomic-global-cas 143.5 lat NIL median-4
   atomic-global-f 138.75 lat NIL median-4
   atomic-global-stream 137.5 lat NIL median-4
-  atomic-shared 7.52 lat NIL median-4
+  atomic-shared 7.32 lat NIL median-5
   atomic-shared-f 24.25 lat NIL median-4
   atomic-shared-same 63.75 lat NIL median-4
-  bank-conflict 4 lat NIL median-4
-  barrier 7.315 lat NIL median-4
-  bitcast 0 lat NIL median-4
-  bitcnt 4.375 lat NIL median-4
-  branch 6.25 lat NIL median-4
-  cmp 1.68 lat NIL median-4
-  conv 2.74 lat NIL median-4
-  diverge 10.51 lat NIL median-4
-  f64 47.0275 lat NIL median-4
-  fadd 1 lat 4.5 median-4
-  fdiv 4.765 lat NIL median-4
+  bank-conflict 3.895 lat NIL median-4
+  barrier 8.05 lat NIL median-5
+  bitcast 0 lat NIL median-5
+  bitcnt 3 lat NIL median-5
+  branch 6.25 lat NIL median-5
+  cmp 1.3 lat NIL median-5
+  conv 2.48 lat NIL median-5
+  diverge 10.26 lat NIL median-5
+  f64 32.375 lat NIL median-5
+  fadd 1 lat 4.5 median-5
+  fdiv 3.68 lat NIL median-5
   fdot2 1 lat NIL median-1
-  fmul 1 lat 4.5 median-4
-  fpow 10.875 lat 26.35 median-4
-  fsqrt 5.395 lat 15.1 median-4
-  ftrans 5.395 lat 16.1 median-4
-  iadd 1.01 lat 5 median-4
-  idiv 27.995 lat NIL median-4
-  idivk 6.17 lat NIL median-4
-  image-load 31.875 lat NIL median-4
-  imul 2.51 lat 6 median-4
-  irem 32.25 lat NIL median-4
-  iremk 13.5 lat NIL median-4
-  load 7.9075 lat NIL median-4
+  fmul 1 lat 4.5 median-5
+  fpow 8 lat 26.35 median-5
+  fsqrt 4 lat 15.1 median-5
+  ftrans 4 lat 16.1 median-5
+  iadd 1.02 lat 5 median-5
+  idiv 27.49 lat NIL median-5
+  idivk 5.42 lat NIL median-5
+  image-load 25.6825 lat NIL median-4
+  imul 2.02 lat 6 median-5
+  irem 31.94 lat NIL median-5
+  iremk 12.69 lat NIL median-5
+  load 6.875 lat NIL median-5
   load-shared 3 lat NIL median-4
   load-stream 80.625 lat NIL median-4
   load-ubo 4.125 lat NIL median-4
   load-ubo-div 148.125 lat NIL median-4
-  logic 1.85 lat NIL median-4
-  minmax 1.78 lat NIL median-4
-  sdiv 36 lat NIL median-4
-  sdivk 21 lat NIL median-4
+  logic 1 lat NIL median-5
+  minmax 1.08 lat NIL median-5
+  sdiv 36 lat NIL median-5
+  sdivk 18.02 lat NIL median-5
   sdot4x8 1.5 lat NIL median-4
   sdot4x8sat 9.75 lat NIL median-4
   sdot8x4 1 lat NIL median-1
   sdot8x4sat 1 lat NIL median-1
-  select 1.8175 lat NIL median-4
-  sg-add 32.625 lat NIL median-4
+  select 1.625 lat NIL median-5
+  sg-add 29.3425 lat NIL median-4
   sg-ballot 0 lat NIL median-4
   sg-deriv 3.25 lat NIL median-4
   sg-quad 1 lat NIL median-1
-  sg-scan 60.25 lat NIL median-4
-  sg-shuffle 4 lat NIL median-4
+  sg-scan 50.7 lat NIL median-4
+  sg-shuffle 5.44 lat NIL median-4
   sg-shuffle-xor 1 lat NIL median-1
-  sg-vote 0 lat NIL median-4
-  shift 1.965 lat 4.5 median-4
-  srem 39.75 lat NIL median-4
-  sremk 25.75 lat NIL median-4
-  store 26.595 lat NIL median-4
+  sg-vote 0.21 lat NIL median-4
+  shift 2 lat 4.5 median-5
+  srem 39.75 lat NIL median-5
+  sremk 25.75 lat NIL median-5
+  store 18.71 lat NIL median-5
   store-shared 3 lat NIL median-4
-  store-stream 111 lat NIL median-4
+  store-stream 95.31 lat NIL median-4
   sudot4x8 2 lat NIL median-3
   sudot4x8sat 13 lat NIL median-3
-  tex-fetch 43.125 lat NIL median-4
+  tex-fetch 32.1975 lat NIL median-4
   tex-sample 21.625 lat NIL median-4
   tex-sample-f32 54.75 lat NIL median-4
   udot4x8 1.5 lat NIL median-4

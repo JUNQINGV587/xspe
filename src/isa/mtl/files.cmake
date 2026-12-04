@@ -33,6 +33,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pipe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cost/apple-m5.lisp
     ${CMAKE_CURRENT_LIST_DIR}/host.lisp
     ${CMAKE_CURRENT_LIST_DIR}/emit.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sampler.lisp)

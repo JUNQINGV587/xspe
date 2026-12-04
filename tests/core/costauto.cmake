@@ -28,6 +28,8 @@ set(gpus
     4098 "AMD Custom GPU 0932 (RADV VANGOGH)" vangogh
     4098 "AMD Custom GPU 0932" vangogh
     4098 "AMD Radeon RX 6800 XT (RADV NAVI21)" generic
+    4203 "Apple M5" apple-m5
+    4203 "Apple M1" generic
     32902 "Intel(R) UHD Graphics 630 (CFL GT2)" generic
     65541 "llvmpipe (LLVM 19.1.7, 256 bits)" generic
     0 "NVIDIA GeForce GT 1030" generic
