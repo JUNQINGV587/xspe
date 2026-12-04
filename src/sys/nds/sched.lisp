@@ -139,5 +139,5 @@
 (defun arm7-alarm () (nds-schedule +ev-arm7-alarm+ +ev-never+) nil)
 (defun arm7-reset () "the ARM7's side at the boot (its devices, its events)" nil)
 (defun arm7-say-summary () nil)
-;; the GPU's counts at a run's end (gpustub.lisp says the stub's)
+;; the GPU's counts at a run's end (a GPU area may define it again)
 (defun gpu-say-summary () nil)

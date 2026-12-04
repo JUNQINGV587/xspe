@@ -13,18 +13,18 @@
 ;;;;   6 A5I3     8 bits: a 3-bit palette index, a 5-bit alpha
 ;;;;   7 direct   16 bits: 5 bits R G B, bit 15 alpha (core's a1b5g5r5)
 ;;;;
-;;;; Palette colours are 15-bit (B G R, 5 bits each). Codes #x17000 + the format number where core
+;;;; Palette colours are 15-bit (B G R, 5 bits each). Codes #x16000 + the format number where core
 ;;;; has no format with the same bits; the packed formats are codecs (their texels are not whole
 ;;;; bytes), as core's index4 is. The rasterizer reads them through GX-TEXEL (usage :raster).
 
 (in-package :isa.ndsgx)
 
-(defconstant +gx-format-base+ #x17000)
+(defconstant +gx-format-base+ #x16000)
 
-(deftexfmt nds-a3i5 (:code #x17001 :usage (:raster) :channels (i 0 0 a)) (8 (a 3 unorm) (i 5 uint)))
-(deftexfmt nds-index2 (:code #x17002 :usage (:raster) :codec "INDEX2" :block (4 1 1)))
-(deftexfmt nds-4x4 (:code #x17005 :usage (:raster) :codec "NDS4X4" :block (4 4 4)))
-(deftexfmt nds-a5i3 (:code #x17006 :usage (:raster) :channels (i 0 0 a)) (8 (a 5 unorm) (i 3 uint)))
+(deftexfmt nds-a3i5 (:code #x16001 :usage (:raster) :channels (i 0 0 a)) (8 (a 3 unorm) (i 5 uint)))
+(deftexfmt nds-index2 (:code #x16002 :usage (:raster) :codec "INDEX2" :block (4 1 1)))
+(deftexfmt nds-4x4 (:code #x16005 :usage (:raster) :codec "NDS4X4" :block (4 4 4)))
+(deftexfmt nds-a5i3 (:code #x16006 :usage (:raster) :channels (i 0 0 a)) (8 (a 5 unorm) (i 3 uint)))
 
 (defun gx-format-code (fmt)
   "the core format code of TEXIMAGE_PARAM's format FMT (0 none)"

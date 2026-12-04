@@ -25,7 +25,7 @@ Package `ISA.NDSGX` (uses `CL` and `CORE`). Pair name: `ndsgx`.
 | `state.lisp` | the machine (`gx`): matrices, stacks, the command port, the vertex store and polygon RAM (SoA), the rendering registers, the picture; the hooks `gx-tex-read`, `gx-texpal-read`; the gaps |
 | `mat.lisp` | the matrix arithmetic (20.12, the 64-bit sums) |
 | `poly.lisp` | vertices, polygon modes and strips, culling, clipping, the viewport, polygon RAM; lighting; the box, position and vector tests |
-| `format.lisp` | the seven texture formats (`deftexfmt`, codes #x17000 and up where core has none) and `gx-texel` |
+| `format.lisp` | the seven texture formats (`deftexfmt`, codes #x16000 and up where core has none) and `gx-texel` |
 | `raster.lisp` | the reference rasterizer: spans, perspective-correct interpolation, textures, the texture functions, depth, translucency by polygon ID, shadows, the rear plane, edge marking, fog |
 | `render.lisp` | each polygon said in the abstract state and drawn (`gx-render`); the picture's hash |
 | `cmd.lisp` | `defisa gx`, `defgx`, every command, `gx-execute`, `gx-params`; the FIFO and the ports; the registers (`gx-io-read`, `gx-io-write`); the swap and `gx-vblank` |

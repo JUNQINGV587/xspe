@@ -20,7 +20,7 @@
     #:nds-vram-read #:nds-vram-write #:nds-pal-read #:nds-oam-read
     #:+vram-bga+ #:+vram-obja+ #:+vram-bgb+ #:+vram-objb+ #:+vram-lcdc+ #:+vram-tex+ #:+vram-texpal+
     #:+vram-bgexta+ #:+vram-objexta+ #:+vram-bgextb+ #:+vram-objextb+
-    ;; the GPU's side (gpustub.lisp; the ndsgpu branch's files define them)
+    ;; the GPU's side (gpu.lisp)
     #:nds-gpu-io-read #:nds-gpu-io-write #:nds-gpu-line #:nds-gpu-vblank #:nds-gx-fifo-wants-dma
     ;; the card (card.lisp), the boot (boot.lisp), the run (cpu.lisp)
     #:nds-load-card #:nds-card-say #:nds-boot #:nds-run-frame #:nds-say-summary

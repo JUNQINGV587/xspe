@@ -20,4 +20,4 @@ set(XSPE_MACHINE_MODES hle)
 set(XSPE_MACHINE_AREAS sys/nds/bios sys/nds/arm7)
 set(XSPE_MACHINE_HLE_AREAS sys/nds/bios sys/nds/arm7)
 # the binary only: the entry
-set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/gpushow.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
