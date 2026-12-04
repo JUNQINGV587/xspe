@@ -40,6 +40,14 @@
     ;; ELF64 (elf.lisp)
     #:elf-magic #:pt-load #:pt-tls #:et-exec #:em-ppc64 #:elf64-shdr-size #:elf64-ehdr #:elf64-phdr
     #:*elf-low* #:*elf-high* #:elf-check #:elf-phdr #:elf-load-segments
+    ;; Java class files (jclass.lisp)
+    #:jclass-magic #:jclass-parse #:*jclass-end* #:jclass-cp-offset #:jclass-utf8= #:ju8 #:ju16 #:ju32
+    #:jclass-ix-minor #:jclass-ix-major #:jclass-ix-cpcount #:jclass-ix-access #:jclass-ix-this #:jclass-ix-super
+    #:jclass-ix-ninterfaces #:jclass-ix-interfaces #:jclass-ix-nfields #:jclass-ix-fields #:jclass-ix-nmethods
+    #:jclass-ix-methods #:jclass-ix-cp #:jclass-ix-size #:jclass-field-size #:jclass-f-access #:jclass-f-name
+    #:jclass-f-desc #:jclass-f-const #:jclass-method-size #:jclass-m-access #:jclass-m-name #:jclass-m-desc
+    #:jclass-m-hascode #:jclass-m-maxstack #:jclass-m-maxlocals #:jclass-m-codelen #:jclass-m-code #:jclass-m-nxtab
+    #:jclass-m-xtab #:jclass-m-smt #:jclass-m-smtlen
     ;; ISO 9660 (iso.lisp)
     #:iso-sector #:*iso-raw-size* #:*iso-raw-skip* #:*iso-handle* #:*iso-sectors* #:*iso-buf* #:*iso-root-lba* #:*iso-root-size*
     #:*iso-joliet-wanted* #:*iso-joliet*

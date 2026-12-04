@@ -9,3 +9,5 @@ set(jvm_sem_cases ${jvm_t}/cases.lisp ${jvm_t}/semstack.lisp ${jvm_t}/semarith.l
     ${jvm_t}/semobj.lisp ${jvm_t}/fixture.lisp)
 xspe_eval_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp ${jvm_t}/run.lisp)
 xspe_lower_test(jvm_sem ${XSPE_CORE} ${jvm_l} ${jvm_sem_cases} ${jvm_t}/sem.lisp)
+# the class reader (src/lib/jclass.lisp) on our own class, assembled
+xspe_eval_test(jvm_clsread ${XSPE_CORE} ${XSPE_LIB} ${jvm_l} ${jvm_t}/jvmtest.lisp ${jvm_t}/clsread.lisp ${jvm_t}/run.lisp)

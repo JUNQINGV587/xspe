@@ -30,6 +30,10 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
+  (defvar *jvm-asm-cp* nil
+    "while a class is assembled (JVM-CLASS-BYTES): a function of a constant
+     pool descriptor -> its index")
+
   (defun jvm-asm-row (x)
     "the row of the instruction form X"
     (if (string-equal (symbol-name (first x)) "WIDE")
@@ -91,9 +95,11 @@
              (error "jvm-assemble: the model ~(~A~) has no ~(~A~)" model m))
            (loop for (name w kind) in fields for v in ops
                  do (setq plist (list* (intern (symbol-name name) :keyword)
-                                       (if (eq kind :branch)
-                                           (jvm-asm-fit name (- (jvm-asm-label v labels) at) w t)
-                                           (jvm-asm-fit name v w (eq kind :imm)))
+                                       (cond ((eq kind :branch) (jvm-asm-fit name (- (jvm-asm-label v labels) at) w t))
+                                             ((and (eq kind :cp) (consp v))
+                                              (unless *jvm-asm-cp* (error "jvm-assemble: ~S outside a class" v))
+                                              (jvm-asm-fit name (funcall *jvm-asm-cp* v) w nil))
+                                             (t (jvm-asm-fit name v w (eq kind :imm))))
                                        plist)))
            (let ((word (apply #'isa-encode (jvm-model-isa model) (jvm-op-name o) plist)))
              (loop for i below (jvm-op-length o) collect (ldb (byte 8 (- 40 (* 8 i))) word))))))))
@@ -104,9 +110,94 @@
       (dolist (x code)
         (if (symbolp x) (push (cons x at) labels) (incf at (jvm-asm-length x at))))
       (setq at 0)
-      (dolist (x code (nreverse bytes))
+      (dolist (x code (values (nreverse bytes) labels))
         (unless (symbolp x)
           (let ((b (jvm-asm-insn model x at labels)))
             (unless (= (length b) (jvm-asm-length x at)) (error "jvm-assemble: the length of ~S" x))
             (dolist (y b) (push y bytes))
             (incf at (length b))))))))
+
+;;; A class file ([JVMS21] chapter 4) around assembled methods. SPEC is
+;;;
+;;;   (:name "T" :super "java/lang/Object" :major 49 :minor 0 :access #x21
+;;;    :fields ((access "name" "descriptor") ...)
+;;;    :methods ((access "name" "descriptor" :stack n :locals n
+;;;               :code (...) :catch ((start end handler "class-or-nil") ...)) ...))
+;;;
+;;; In :code a constant pool operand is a descriptor, entered in the pool
+;;; once: (:int n) (:float bits) (:long n) (:double bits) (:string "s")
+;;; (:class "name") (:field "owner" "name" "desc") (:method ...) (:imethod
+;;; ...). The strings are ASCII (their modified UTF-8 is their bytes,
+;;; 4.4.7). :catch's labels are the code's; the class nil catches any.
+;;; No attribute but Code: a class file of version 49 or below needs no
+;;; StackMapTable (4.10.1: older versions are verified by type inference).
+(eval-when (:compile-toplevel :load-toplevel :execute)
+
+  (defun jvm-u16-bytes (v) (list (ldb (byte 8 8) v) (ldb (byte 8 0) v)))
+
+  (defun jvm-class-bytes (model spec)
+    "the bytes of the class file SPEC (above), its code assembled for MODEL"
+    (let ((pool nil) (count 1))
+      (labels ((entry (d)
+                 (or (cdr (assoc d pool :test #'equal))
+                     (let ((parts (case (first d)
+                                    (:class (list (index (list :utf8 (second d)))))
+                                    (:string (list (index (list :utf8 (second d)))))
+                                    (:nat (list (index (list :utf8 (second d))) (index (list :utf8 (third d)))))
+                                    ((:field :method :imethod)
+                                     (list (index (list :class (second d))) (index (list :nat (third d) (fourth d)))))
+                                    (t nil))))
+                       (let ((i count))
+                         (push (cons d (cons i parts)) pool)
+                         (incf count (if (member (first d) '(:long :double)) 2 1))
+                         (cons i parts)))))
+               (index (d) (car (entry d)))
+               (entry-bytes (d i+parts)
+                 (let ((parts (cdr i+parts)))
+                   (ecase (first d)
+                     (:utf8 (append (list 1) (jvm-u16-bytes (length (second d)))
+                                    (map 'list #'char-code (second d))))
+                     (:int (cons 3 (jvm-u32-bytes (ldb (byte 32 0) (second d)))))
+                     (:float (cons 4 (jvm-u32-bytes (second d))))
+                     (:long (cons 5 (append (jvm-u32-bytes (ldb (byte 32 32) (second d)))
+                                            (jvm-u32-bytes (ldb (byte 32 0) (second d))))))
+                     (:double (cons 6 (append (jvm-u32-bytes (ldb (byte 32 32) (second d)))
+                                              (jvm-u32-bytes (ldb (byte 32 0) (second d))))))
+                     (:class (cons 7 (jvm-u16-bytes (first parts))))
+                     (:string (cons 8 (jvm-u16-bytes (first parts))))
+                     (:field (append (list 9) (jvm-u16-bytes (first parts)) (jvm-u16-bytes (second parts))))
+                     (:method (append (list 10) (jvm-u16-bytes (first parts)) (jvm-u16-bytes (second parts))))
+                     (:imethod (append (list 11) (jvm-u16-bytes (first parts)) (jvm-u16-bytes (second parts))))
+                     (:nat (append (list 12) (jvm-u16-bytes (first parts)) (jvm-u16-bytes (second parts))))))))
+        (let* ((this (index (list :class (getf spec :name))))
+               (super (index (list :class (getf spec :super))))
+               (code-name (index '(:utf8 "Code")))
+               (fields (loop for (acc name desc) in (getf spec :fields)
+                             append (append (jvm-u16-bytes acc) (jvm-u16-bytes (index (list :utf8 name)))
+                                            (jvm-u16-bytes (index (list :utf8 desc))) (jvm-u16-bytes 0))))
+               (methods
+                 (loop for (acc name desc . opts) in (getf spec :methods)
+                       append (multiple-value-bind (code labels)
+                                  (let ((*jvm-asm-cp* #'index)) (jvm-assemble model (getf opts :code)))
+                                (let* ((catch (loop for (s e h c) in (getf opts :catch)
+                                                    append (append (jvm-u16-bytes (cdr (assoc s labels)))
+                                                                   (jvm-u16-bytes (cdr (assoc e labels)))
+                                                                   (jvm-u16-bytes (cdr (assoc h labels)))
+                                                                   (jvm-u16-bytes (if c (index (list :class c)) 0)))))
+                                       (body (append (jvm-u16-bytes (getf opts :stack)) (jvm-u16-bytes (getf opts :locals))
+                                                     (jvm-u32-bytes (length code)) code
+                                                     (jvm-u16-bytes (length (getf opts :catch))) catch
+                                                     (jvm-u16-bytes 0))))
+                                  (append (jvm-u16-bytes acc) (jvm-u16-bytes (index (list :utf8 name)))
+                                          (jvm-u16-bytes (index (list :utf8 desc)))
+                                          (jvm-u16-bytes 1) (jvm-u16-bytes code-name)
+                                          (jvm-u32-bytes (length body)) body))))))
+          (append (jvm-u32-bytes #xCAFEBABE)
+                  (jvm-u16-bytes (getf spec :minor 0)) (jvm-u16-bytes (getf spec :major 49))
+                  (jvm-u16-bytes count)
+                  (loop for (d . i+parts) in (reverse pool) append (entry-bytes d i+parts))
+                  (jvm-u16-bytes (getf spec :access #x21)) (jvm-u16-bytes this) (jvm-u16-bytes super)
+                  (jvm-u16-bytes 0)
+                  (jvm-u16-bytes (length (getf spec :fields))) fields
+                  (jvm-u16-bytes (length (getf spec :methods))) methods
+                  (jvm-u16-bytes 0)))))))

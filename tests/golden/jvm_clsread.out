@@ -1,0 +1,20 @@
+parse: 0
+version 49.0 cp 78 this JvmTest fields 2 methods 11
+ field count I access 0008
+ field v I access 0000
+ method <init>()V code 5 at 0264 stack 1 locals 1 catch 0
+ method get()I code 5 at 0283 stack 1 locals 1 catch 0
+ method sum(I)I code 21 at 02A2 stack 2 locals 3 catch 0
+ method fact(I)J code 17 at 02D1 stack 4 locals 1 catch 0
+ method sw(I)I code 40 at 02FC stack 1 locals 1 catch 0
+ method look(I)I code 34 at 033E stack 1 locals 1 catch 0
+ method div(II)I code 7 at 037A stack 2 locals 2 catch 1
+ method fmod()I code 25 at 03A3 stack 6 locals 0 catch 0
+ method arr()I code 47 at 03D6 stack 4 locals 3 catch 0
+ method sub()I code 13 at 041F stack 1 locals 2 catch 0
+ method main([Ljava/lang/String;)V code 218 at 0446 stack 6 locals 1 catch 0
+short: -2
+no room: -6
+major 66: -7
+magic: -2
+[exit 0]
