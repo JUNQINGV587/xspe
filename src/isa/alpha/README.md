@@ -40,6 +40,7 @@ it belong to the machine (see "The boundary").
 | `pal.lisp` | CALL_PAL into the machine's PAL hook; the PALcode-reserved opcodes |
 | `exec.lisp` | the guest role: executor, decoder, step, run (`define-alpha-cpu`) |
 | `asm.lisp` | `alpha-assemble`: words from the same encodings, for tests |
+| `enc.lisp`, `cost.lisp` | the host role: `alpha-enc/NAME` encoders and `alpha-emit32`; the 21064/21164/21264 latencies and the generic prices |
 
 ## Use
 
@@ -61,6 +62,20 @@ traps. An FP trap leaves the destination UNPREDICTABLE, written as
 pre-EV6 chip may report the trap several instructions later. Software
 that cares puts TRAPB after the instruction, and /S asks for software
 completion.
+
+## As a host
+
+- Encoders: `enc.lisp` makes `alpha-enc/NAME` from the encodings of
+  `gen/opcodes.lisp`. `alpha-emit32` writes a word little-endian.
+- Latencies: `alpha-insn-cycles` gives an instruction's latency on a
+  model by its class and the chip generation (IMPLVER), from the
+  hardware reference manuals' tables *(unverified, from memory)*.
+- Prices: `alpha-insn-cost-units` prices each instruction with core's
+  generic CPU model through its semantics. Gap: loads, stores and FP
+  operations sit behind this description's macros, so they are priced
+  as `:alu` (cost.lisp).
+
+There are no isel tiles and no Alpha -> Alpha pair yet.
 
 ## HLE and LLE
 

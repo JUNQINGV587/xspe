@@ -11,6 +11,8 @@ xspe_eval_test(alpha_enc ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/run.lisp ${alpha_
 # a program assembled by alpha-assemble, run by every model: evaluated and lowered to C
 xspe_eval_test(alpha_prog ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/prog.lisp ${alpha_t}/main.lisp)
 xspe_lower_test(alpha ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/prog.lisp)
+# the host role: every encoder, alpha-emit32, each model's latencies and generic prices
+xspe_eval_test(alpha_host ${XSPE_CORE} ${XSPE_ALPHA} ${alpha_t}/run.lisp ${alpha_t}/host.lisp)
 
 # the committed src/isa/alpha/gen against a fresh run of the generator
 if(XSPE_REGEN AND TARGET alphagen)
