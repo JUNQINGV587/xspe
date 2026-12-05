@@ -25,4 +25,6 @@
     ;; samplers, views, pushed textures (sampler.lisp)
     #:vk-emit-sampler #:vk-emit-image-view #:vk-texture-writes #:vk-emit-descriptors #:vk-destroy-sampler #:vk-destroy-image-view
     ;; the plans the device takes (cost.lisp)
-    #:vk-on #:vk-op-case #:vk-op-plans #:host-vk-on #:vk-key-hash))
+    #:vk-on #:vk-op-case #:vk-op-plans #:host-vk-on #:vk-key-hash
+    ;; a GPU's chip, family and cost model (gpus.lisp)
+    #:vk-gpu-cost-model))

@@ -14,7 +14,7 @@
     ;; cost models (cost.lisp): one per host ISA, chosen at build time
     #:defcostmodel #:cost-entry #:make-cost-entry #:cost-entry-p #:cost-lat #:cost-rtp #:cost-uops
     #:cost-ports #:cost-src #:cost-model #:cost-model-p #:costm-name #:costm-isa #:costm-role #:costm-unit
-    #:costm-doc #:costm-props #:*cost-models* #:*cost-cpu* #:*cost-gpu* #:find-cost-model
+    #:costm-doc #:costm-props #:*cost-models* #:*cost-cpu* #:*cost-gpu* #:*cost-gpu-device* #:find-cost-model
     #:cost-class-entry #:cost-model-classes #:cost-units
     #:defvkcost #:costm-commands #:cost-command-groups #:cost-fit-price #:cost-command-price
     #:*cost-sem-kinds* #:cost-sem-kinds #:cost-sem-entry #:generic-cpu #:generic-gpu

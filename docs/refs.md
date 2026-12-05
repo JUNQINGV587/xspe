@@ -179,6 +179,33 @@ they belong to.
 - **[IEEE754R08]** IEEE. *IEEE Standard for Floating-Point Arithmetic*, IEEE
   Std 754-2008. doi:10.1109/IEEESTD.2008.4610935. minNum and maxNum (5.3.1),
   the primitives `fminnum`/`fmaxnum` (src/core/float.lisp).
+- **[PCIIDS]** The PCI ID Repository. *pci.ids*, version 2025.11.04 (the
+  hwdata file `/usr/share/hwdata/pci.ids`, SHA-256
+  `1781542349b203fcfd86c0c148a14dd88394d7c058ef17619ef952ba20289915`).
+  NVIDIA's deviceIDs of the Pascal, Ampere and Ada chips in src/isa/vk/gpus.lisp
+  (a GPU's name there starts with its chip, GP108, GA104M, AD102GL...), the
+  RDNA2 APUs' (VanGogh, Sephiroth, Rembrandt, Raphael, Mendocino), and the name
+  each device row carries.
+- **[LNXAMDGPU]** Linux v6.18, `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`
+  (SHA-256 `7ee2fe3b3c08045ae0e0c2603fed1043adfd77a9ed4471b7287270edca9e5364`):
+  the PCI table that gives each AMD deviceID its chip, CHIP_SIENNA_CICHLID
+  (NAVI21), CHIP_NAVY_FLOUNDER (NAVI22), CHIP_DIMGREY_CAVEFISH (NAVI23),
+  CHIP_BEIGE_GOBY (NAVI24), CHIP_YELLOW_CARP (REMBRANDT): src/isa/vk/gpus.lisp's
+  RDNA2 rows. Where pci.ids names 0x73e2 otherwise, this table wins.
+- **[MESADEV]** Mesa 26.2.6 (tag `mesa-26.2.6`): `src/amd/common/amd_family.h`
+  (SHA-256 `96a987f4c6f38e3c413070884b0ba0617233eaff7216e9ec8da51dac7bef287a`),
+  the AMD chips by graphics level, RDNA 1 to 4, and their former names;
+  `src/amd/vulkan/radv_physical_device.c` (SHA-256
+  `1488bd83891e16f987f4346f91d9b483cce73669e4c57c5b4a349210084f2ff9`), RADV's
+  device name `"%s (RADV %s%s)"` with the chip's family name;
+  `src/nouveau/vulkan/nvk_physical_device.c` (SHA-256
+  `14f438da36d8804fdfa67d17a5b7e9e5cf2e06a5535b893bd2f2d4a720f8ee48`), NVK's
+  `"%s (NVK %s)"` with the chipset's. The chips, families and drivers of
+  src/isa/vk/gpus.lisp.
+- **[LIBDRMIDS]** libdrm 2.4.134, `data/amdgpu.ids` (file version 1.0.0,
+  SHA-256 `ffd2a8f1bfa755f4d90f537b4969fc4676f116e5af051ce2f18ef93a96d8beb6`):
+  the names RADV gives AMD's devices; 1435 revision AE is "AMD Custom GPU 0932",
+  163F "AMD Custom GPU 0405", the Steam Deck's (src/isa/vk/gpus.lisp's names).
 
 ### Host: Metal (src/isa/mtl)
 

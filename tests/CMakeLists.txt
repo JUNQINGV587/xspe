@@ -152,7 +152,11 @@ endif()
 # the generic CPU cost model (src/core/cost/generic.lisp) and pricing by semantics
 xspe_eval_test(core_cost ${XSPE_CORE} ${xspe_tests}/core/cost.lisp)
 # XSPE_COST_CPU=auto and XSPE_COST_GPU=auto: the model of each CPU core and GPU (cmake/costauto.cmake)
-add_test(NAME cost_auto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${xspe_tests}/core/costauto.cmake)
+add_test(NAME cost_auto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -DGPUCASES=${xspe_tests}/isa/vk/gpucases.lisp -P ${xspe_tests}/core/costauto.cmake)
+# ... and refuses a GPU table it cannot hold to (src/isa/vk/gpus.lisp), the line named
+add_test(NAME cost_auto_table COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_auto_table -P ${xspe_tests}/core/costtable.cmake)
 # the compilers the configure refuses, and the text it says (cmake/compilercheck.cmake)
 add_test(NAME cmake_compiler_check COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/compilercheck.cmake)

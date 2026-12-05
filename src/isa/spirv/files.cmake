@@ -21,6 +21,14 @@ if("spirv" IN_LIST XSPE_GPU_ISAS)
     if(NOT xspe_spirv_cost IN_LIST xspe_gpu_models)
         message(FATAL_ERROR "XSPE_COST_GPU=${xspe_spirv_cost}: no such model (${xspe_gpu_models})")
     endif()
+    # the build's own choice (the cache's; the tests pin theirs in a variable) said once, beside auto's
+    get_property(xspe_gpu_said GLOBAL PROPERTY XSPE_COST_GPU_SAID)
+    if(NOT xspe_gpu_said AND NOT "$CACHE{XSPE_COST_GPU}" STREQUAL "auto"
+       AND NOT "$CACHE{XSPE_COST_GPU}" STREQUAL "${XSPE_HOST_COST_GPU}")
+        set_property(GLOBAL PROPERTY XSPE_COST_GPU_SAID TRUE)
+        message(STATUS "GPU cost model: $CACHE{XSPE_COST_GPU} (XSPE_COST_GPU); auto would take "
+            "${XSPE_HOST_COST_GPU} (${XSPE_HOST_COST_GPU_WHY})")
+    endif()
 endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp

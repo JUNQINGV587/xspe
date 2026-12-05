@@ -12,6 +12,8 @@ list(APPEND XSPE_LISP
     ${XSPE_VK_LIMITS_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/gen/formats.lisp
     ${XSPE_VK_FORMATS_LISP}
+    ${CMAKE_CURRENT_LIST_DIR}/gpus.lisp
+    ${XSPE_GPU_MODEL_LISP}
     ${CMAKE_CURRENT_LIST_DIR}/format.lisp
     ${CMAKE_CURRENT_LIST_DIR}/layout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/arena.lisp

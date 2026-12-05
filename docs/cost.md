@@ -70,22 +70,52 @@ GenuineIntel family 6 model 158, -march=native is 'skylake', 22 x86 features
 **GPU.** `cmake/vkdevice.cmake`'s `vulkaninfo --json` query of
 `XSPE_VK_GPU` (the one the Vulkan limits come from) also writes
 `<build>/gen/vkgpu.cmake`: the device's `deviceName`, `vendorID` and
-`deviceID`. `cmake/hostgpu.cmake` maps the vendor and name to the model
-measured on that card, by the name its driver gives it:
+`deviceID`. A GPU is known by its vendorID and deviceID, and
+`src/isa/vk/gpus.lisp` gives a device's chip (NAVI22, GA104, AD102...), a
+chip's family (RDNA2, Ampere, Ada...) and the model each takes. The build GPU
+takes, in this order:
 
-| vendorID | deviceName | Model |
-|---|---|---|
-| 0x10de (NVIDIA) | `NVIDIA GeForce GT 1030` | `gt1030` |
-| 0x10de | `NVIDIA GeForce RTX 3060 Ti` | `ga104` |
-| 0x10de | `NVIDIA GeForce RTX 4090` (not the Laptop GPU, an AD103) | `rtx4090` |
-| 0x1002 (AMD) | `AMD Custom GPU 0405` or `0932`, or RADV's `(RADV VANGOGH)` | `vangogh` |
-| anything else, no device (`XSPE_VK_LIMITS=spec`), no vulkaninfo | | `generic` |
+1. the model measured on that very device;
+2. else its chip's: a model measured on another device of the same chip. A
+   device the table lacks gets its chip from its name: RADV and NVK write the
+   chip after their own name, `(RADV NAVI21)`, `(NVK AD103)` [MESADEV], and a
+   few names of the measured cards give theirs;
+3. else its family's: a measured chip of the same architecture;
+4. else `generic`, the median of the measured cards; also with no device
+   (`XSPE_VK_LIMITS=spec`) or no vulkaninfo.
 
-Configuring prints the decision (`-- Build GPU: Vulkan GPU 0, NVIDIA GeForce
-GT 1030 (vendor 0x10de, device 0x1d01), cost model gt1030` on fbsd-srv). A new
-GPU needs a new configure.
+| | device (model measured on it) | chip's model | family's model |
+|---|---|---|---|
+| AMD RDNA2 | 1002:73df, RX 6700 XT (`navi22`); 1002:1435, the Steam Deck OLED's VanGogh (`vangogh`) | NAVI22 `navi22`, VANGOGH `vangogh` | `navi22`: NAVI21, NAVI23, NAVI24, REMBRANDT, RAPHAEL_MENDOCINO |
+| NVIDIA Pascal | 10de:1d01, GT 1030 (`gt1030`) | GP108 `gt1030` | `gt1030`: GP100 to GP107 |
+| NVIDIA Ampere | | GA104 `ga104` (an RTX 3060 Ti) | `ga104`: GA100, GA102, GA103, GA106, GA107 |
+| NVIDIA Ada | 10de:2684, RTX 4090 (`rtx4090`) | AD102 `rtx4090` | `rtx4090`: AD103 to AD107 |
+| Apple | | G17G, the Apple M5 (`apple-m5`), by its name | |
+| RDNA1, RDNA3, RDNA3.5, RDNA4, Turing, Blackwell, any other | | | `generic` |
 
-An explicit `-DXSPE_COST_CPU=<model>` or `-DXSPE_COST_GPU=<model>` wins. A
+The table lists every device of the families that have a model, from the
+Linux amdgpu driver's PCI table [LNXAMDGPU] and pci.ids [PCIIDS] (360
+devices); another family's chips are there for their names. Configuring
+prints the model and why: `-- Build GPU: Vulkan GPU 0, AMD Radeon RX 6700
+XT (RADV NAVI22), cost model navi22 (deviceID 1002:73df -> model navi22,
+measured on this device)`; an RX 6800 XT says `deviceID 1002:73bf -> chip
+NAVI21 (no model) -> family RDNA2 -> model navi22`. A new GPU needs a new
+configure.
+
+The choice is xspe's too: `vk-gpu-cost-model` in `src/isa/vk/gpus.lisp`
+resolves the same table in the same order, and `cmake/costauto.cmake` reads
+the table's forms (one a line) to choose the model's file at configure time.
+`<build>/gen/gpumodel.lisp` gives the Lisp what CMake took for the build's
+device, and the build stops, both answers named, when the Lisp takes
+another. The kit's `--help` says it: `gpu cost model: navi22, this GPU's
+(deviceID 1002:73df -> model navi22, measured on this device)`, or, with an
+explicit `-DXSPE_COST_GPU`, the model chosen and the one this GPU would take.
+The tests `cost_auto` (CMake) and `vk_gpus` (Lisp) hold both to the cases of
+`tests/isa/vk/gpucases.lisp`, model and why; `vk_gpus` also checks that every
+model the table names is committed.
+
+An explicit `-DXSPE_COST_CPU=<model>` or `-DXSPE_COST_GPU=<model>` wins
+(configuring says the GPU model chosen and the one `auto` would take). A
 build directory configured before `auto` existed keeps its cached value
 (`znver4`, `gt1030`): `-DXSPE_COST_CPU=auto -DXSPE_COST_GPU=auto` resets it.
 

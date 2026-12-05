@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # XSPE_COST_CPU=auto and XSPE_COST_GPU=auto (cmake/costauto.cmake): what each
-# CPU core and GPU maps to. cmake -DSRC=<source tree> -P costauto.cmake
+# CPU core and GPU maps to.
+# cmake -DSRC=<source tree> -DGPUCASES=<tests/isa/vk/gpucases.lisp> -P costauto.cmake
 cmake_minimum_required(VERSION 3.28)
 include(${SRC}/cmake/costauto.cmake)
 set(failed "")
@@ -16,39 +17,40 @@ foreach(c "skylake;skl" "coffeelake;skl" "cascadelake;skx" "sapphirerapids;glc" 
         string(APPEND failed "\n  cpu '${march}': ${got}, not ${want}")
     endif()
 endforeach()
-# vendorID (decimal), deviceName, the model
-set(gpus
-    4318 "NVIDIA GeForce GT 1030" gt1030
-    4318 "NVIDIA GeForce RTX 3060 Ti" ga104
-    4318 "NVIDIA GeForce RTX 4090" rtx4090
-    4318 "NVIDIA GeForce RTX 4090 Laptop GPU" generic
-    4318 "NVIDIA GeForce RTX 3060" generic
-    4318 "NVIDIA GeForce GTX 1050 Ti" generic
-    4098 "AMD Custom GPU 0405 (RADV VANGOGH)" vangogh
-    4098 "AMD Custom GPU 0932 (RADV VANGOGH)" vangogh
-    4098 "AMD Custom GPU 0932" vangogh
-    4098 "AMD Radeon RX 6800 XT (RADV NAVI21)" generic
-    4203 "Apple M5" apple-m5
-    4203 "Apple M1" generic
-    32902 "Intel(R) UHD Graphics 630 (CFL GT2)" generic
-    65541 "llvmpipe (LLVM 19.1.7, 256 bits)" generic
-    0 "NVIDIA GeForce GT 1030" generic
-    "" "" generic)
-list(LENGTH gpus n)
-set(i 0)
-while(i LESS n)
-    math(EXPR j "${i} + 1")
-    math(EXPR k "${i} + 2")
-    list(GET gpus ${i} vendor)
-    list(GET gpus ${j} name)
-    list(GET gpus ${k} want)
-    xspe_cost_gpu_for(got "${vendor}" "${name}" ${SRC})
-    message(STATUS "gpu ${vendor} '${name}' -> ${got}")
-    if(NOT got STREQUAL want)
-        string(APPEND failed "\n  gpu ${vendor} '${name}': ${got}, not ${want}")
+# each GPU of tests/isa/vk/gpucases.lisp (GPUCASES; vk_gpus holds src/isa/vk/gpus.lisp to the same): the model
+# and why
+file(STRINGS ${GPUCASES} cases REGEX "^\\(gpu-case ")
+list(LENGTH cases ncases)
+if(ncases LESS 10)
+    message(FATAL_ERROR "${GPUCASES}: ${ncases} cases, 10 or more wanted")
+endif()
+function(case_number out v)
+    if(v STREQUAL "nil")
+        set(${out} "" PARENT_SCOPE)
+    elseif(v MATCHES "^#x([0-9a-f]+)$")
+        math(EXPR n "0x${CMAKE_MATCH_1}")
+        set(${out} ${n} PARENT_SCOPE)
+    else()
+        set(${out} ${v} PARENT_SCOPE)
     endif()
-    math(EXPR i "${i} + 3")
-endwhile()
+endfunction()
+foreach(c IN LISTS cases)
+    if(NOT c MATCHES "^\\(gpu-case (nil|#x[0-9a-f]+|[0-9]+) (nil|#x[0-9a-f]+|[0-9]+) \"((\\\\.|[^\"\\\\])*)\" ([a-z0-9-]+) \"(.*)\"\\)$")
+        message(FATAL_ERROR "${GPUCASES}: a case this test does not read: ${c}")
+    endif()
+    set(wmodel ${CMAKE_MATCH_5})
+    set(wwhy "${CMAKE_MATCH_6}")
+    set(name "${CMAKE_MATCH_3}")
+    case_number(vendor ${CMAKE_MATCH_1})
+    case_number(device ${CMAKE_MATCH_2})
+    string(REPLACE "\\\"" "\"" wwhy "${wwhy}")
+    string(REPLACE "\\\"" "\"" name "${name}")
+    xspe_cost_gpu_for(got why "${vendor}" "${device}" "${name}" ${SRC})
+    message(STATUS "gpu ${vendor} ${device} '${name}' -> ${got}: ${why}")
+    if(NOT got STREQUAL wmodel OR NOT why STREQUAL wwhy)
+        string(APPEND failed "\n  gpu ${vendor} ${device} '${name}': ${got} (${why}), not ${wmodel} (${wwhy})")
+    endif()
+endforeach()
 if(failed)
     message(FATAL_ERROR "cost auto mapping:${failed}")
 endif()

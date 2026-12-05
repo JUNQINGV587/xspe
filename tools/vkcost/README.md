@@ -146,9 +146,11 @@ the files of `results/joined` (`device.txt`, `vkcost.csv`, `fits.csv`, `fits.md`
 `prices.csv`, `summary.md`), each run's `clocks.csv` as `clocks-seed1.csv` to
 `clocks-seed5.csv`, and a `report.md`: the machine (GPU, driver, OS, CPU), what
 else ran, the clocks during the runs, and what stands out. `<chip>` is the GPU's
-chip, in lower case, as Mesa's drivers end its name (`(RADV NAVI22)`: `navi22`);
-for a card without one, the vendorID and deviceID of `device.txt`'s `ids:` line
-(`1002-73df`). A cost model then takes the folder ("Into a cost model").
+chip in lower case: `src/isa/vk/gpus.lisp` gives the chip of the deviceID on
+`device.txt`'s `ids:` line, and Mesa's drivers end the device's name with it
+(`(RADV NAVI22)`: `navi22`); for a card the table lacks and no driver names,
+the vendorID and deviceID (`1002-73df`). A cost model then takes the folder
+("Into a cost model").
 
 ## The result folder
 
@@ -207,7 +209,11 @@ each command and group into `src/isa/spirv/cost/<model>.lisp`, with the GPU
 fit and the CPU fit (`cpu_record`, or `cpu` for a call that records nothing).
 `cost-command-price` in `src/core/cost.lisp` prices a command from them
 ([docs/cost.md](../../docs/cost.md)). Regenerate with the target `cost_gen`;
-the test `cost_regen` checks the committed model against `fits.csv`.
+the test `cost_regen` checks the committed model against `fits.csv`. A card
+whose chip no ucas run measured takes the shader rows of a measured chip of its
+family (`navi22` takes `vangogh`'s). The model is then the build's for that
+device, its chip or its family when its name goes in `src/isa/vk/gpus.lisp`
+(docs/cost.md, the paragraph **GPU.**).
 
 Nothing of a game goes into the results: the shaders and the data are the
 program's own.

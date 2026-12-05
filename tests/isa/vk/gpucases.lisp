@@ -1,0 +1,53 @@
+;;;; gpucases.lisp - a GPU's cost model and why, as src/isa/vk/gpus.lisp and cmake/costauto.cmake must give them
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; (gpu-case VENDOR DEVICE NAME MODEL WHY), one a line: vendorID and deviceID (nil: unknown), the driver's name.
+;;;; Read by the tests vk_gpus (tests/isa/vk/gpus.lisp) and cost_auto (tests/core/costauto.cmake).
+
+(in-package :isa.vk)
+
+;; a model measured on the device
+(gpu-case #x1002 #x73df "AMD Radeon RX 6700 XT (RADV NAVI22)" navi22 "deviceID 1002:73df -> model navi22, measured on this device")
+(gpu-case #x1002 #x1435 "AMD Custom GPU 0932 (RADV VANGOGH)" vangogh "deviceID 1002:1435 -> model vangogh, measured on this device")
+(gpu-case #x10de #x1d01 "NVIDIA GeForce GT 1030" gt1030 "deviceID 10de:1d01 -> model gt1030, measured on this device")
+(gpu-case #x10de #x2684 "NVIDIA GeForce RTX 4090" rtx4090 "deviceID 10de:2684 -> model rtx4090, measured on this device")
+;; the chip's model
+(gpu-case #x1002 #x73c3 "AMD Radeon RX 6700 (RADV NAVI22)" navi22 "deviceID 1002:73c3 -> chip NAVI22 -> model navi22")
+(gpu-case #x1002 #x163f "AMD Custom GPU 0405 (RADV VANGOGH)" vangogh "deviceID 1002:163f -> chip VANGOGH -> model vangogh")
+(gpu-case #x10de #x2486 "NVIDIA GeForce RTX 3060 Ti" ga104 "deviceID 10de:2486 -> chip GA104 -> model ga104")
+(gpu-case #x10de #x2487 "NVIDIA GeForce RTX 3060" ga104 "deviceID 10de:2487 -> chip GA104 -> model ga104")
+(gpu-case #x10de #x2685 "NVIDIA GeForce RTX 4090 D" rtx4090 "deviceID 10de:2685 -> chip AD102 -> model rtx4090")
+;; the family's model
+(gpu-case #x1002 #x73bf "AMD Radeon RX 6800 XT (RADV NAVI21)" navi22 "deviceID 1002:73bf -> chip NAVI21 (no model) -> family RDNA2 -> model navi22")
+(gpu-case #x1002 #x73ff "AMD Radeon RX 6600 XT (RADV NAVI23)" navi22 "deviceID 1002:73ff -> chip NAVI23 (no model) -> family RDNA2 -> model navi22")
+(gpu-case #x1002 #x1681 "AMD Radeon 680M (RADV REMBRANDT)" navi22 "deviceID 1002:1681 -> chip REMBRANDT (no model) -> family RDNA2 -> model navi22")
+(gpu-case #x10de #x1c82 "NVIDIA GeForce GTX 1050 Ti" gt1030 "deviceID 10de:1c82 -> chip GP107 (no model) -> family Pascal -> model gt1030")
+(gpu-case #x10de #x2503 "NVIDIA GeForce RTX 3060" ga104 "deviceID 10de:2503 -> chip GA106 (no model) -> family Ampere -> model ga104")
+(gpu-case #x10de #x2757 "NVIDIA GeForce RTX 4090 Laptop GPU" rtx4090 "deviceID 10de:2757 -> chip AD103 (no model) -> family Ada -> model rtx4090")
+;; a device the table lacks: its chip from its driver's name, or a name of the table's
+(gpu-case #x1002 #x7fff "AMD Radeon RX 6900 XTXH (RADV NAVI21)" navi22 "deviceID 1002:7fff is not in src/isa/vk/gpus.lisp; name \"AMD Radeon RX 6900 XTXH (RADV NAVI21)\" -> chip NAVI21 (no model) -> family RDNA2 -> model navi22")
+(gpu-case #x1002 #x7fff "AMD Radeon RX 6700 XT (RADV NAVI22 (LLVM 19.1.7))" navi22 "deviceID 1002:7fff is not in src/isa/vk/gpus.lisp; name \"AMD Radeon RX 6700 XT (RADV NAVI22 (LLVM 19.1.7))\" -> chip NAVI22 -> model navi22")
+(gpu-case #x1002 #x744c "AMD Radeon RX 7900 XTX (RADV NAVI31)" generic "deviceID 1002:744c is not in src/isa/vk/gpus.lisp; name \"AMD Radeon RX 7900 XTX (RADV NAVI31)\" -> chip NAVI31 (no model) -> family RDNA3 (no model) -> generic")
+(gpu-case #x10de #x2c05 "NVIDIA GeForce RTX 5070 Ti (NVK GB203)" generic "deviceID 10de:2c05 is not in src/isa/vk/gpus.lisp; name \"NVIDIA GeForce RTX 5070 Ti (NVK GB203)\" -> chip GB203 (no model) -> family Blackwell (no model) -> generic")
+(gpu-case #x10de #x2c05 "NVIDIA GeForce RTX 5070 Ti (RADV NAVI21)" generic "deviceID 10de:2c05 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce RTX 5070 Ti (RADV NAVI21)\" -> generic")
+(gpu-case #x10de #x1e82 "NVIDIA GeForce RTX 2080" generic "deviceID 10de:1e82 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce RTX 2080\" -> generic")
+(gpu-case #x10de #x1e82 "NVIDIA GeForce RTX 2080 (NVK TU104)" generic "deviceID 10de:1e82 is not in src/isa/vk/gpus.lisp; name \"NVIDIA GeForce RTX 2080 (NVK TU104)\" -> chip TU104 (no model) -> family Turing (no model) -> generic")
+(gpu-case #x8086 #x3e92 "Intel(R) UHD Graphics 630 (CFL GT2)" generic "deviceID 8086:3e92 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name \"Intel(R) UHD Graphics 630 (CFL GT2)\" -> generic")
+(gpu-case #x10005 #x0 "llvmpipe (LLVM 22.1.8, 256 bits)" generic "deviceID 10005:0000 is not in src/isa/vk/gpus.lisp; no chip of src/isa/vk/gpus.lisp in the name \"llvmpipe (LLVM 22.1.8, 256 bits)\" -> generic")
+;; a name with no deviceID, as the mapping by name before the table took it
+(gpu-case #x10de nil "NVIDIA GeForce GT 1030" gt1030 "no deviceID; name \"NVIDIA GeForce GT 1030\" -> chip GP108 -> model gt1030")
+(gpu-case #x10de nil "NVIDIA GeForce RTX 3060 Ti" ga104 "no deviceID; name \"NVIDIA GeForce RTX 3060 Ti\" -> chip GA104 -> model ga104")
+(gpu-case #x10de nil "NVIDIA GeForce RTX 4090" rtx4090 "no deviceID; name \"NVIDIA GeForce RTX 4090\" -> chip AD102 -> model rtx4090")
+(gpu-case #x10de nil "NVIDIA GeForce RTX 4090 Laptop GPU" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce RTX 4090 Laptop GPU\" -> generic")
+(gpu-case #x10de nil "NVIDIA GeForce RTX 3060" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce RTX 3060\" -> generic")
+(gpu-case #x10de nil "NVIDIA GeForce GTX 1050 Ti" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce GTX 1050 Ti\" -> generic")
+(gpu-case #x1002 nil "AMD Custom GPU 0405 (RADV VANGOGH)" vangogh "no deviceID; name \"AMD Custom GPU 0405 (RADV VANGOGH)\" -> chip VANGOGH -> model vangogh")
+(gpu-case #x1002 nil "AMD Custom GPU 0932 (RADV VANGOGH)" vangogh "no deviceID; name \"AMD Custom GPU 0932 (RADV VANGOGH)\" -> chip VANGOGH -> model vangogh")
+(gpu-case #x1002 nil "AMD Custom GPU 0932" vangogh "no deviceID; name \"AMD Custom GPU 0932\" -> chip VANGOGH -> model vangogh")
+(gpu-case #x1002 nil "AMD Radeon RX 6800 XT (RADV NAVI21)" navi22 "no deviceID; name \"AMD Radeon RX 6800 XT (RADV NAVI21)\" -> chip NAVI21 (no model) -> family RDNA2 -> model navi22")
+(gpu-case #x106b nil "Apple M5" apple-m5 "no deviceID; name \"Apple M5\" -> chip G17G -> model apple-m5")
+(gpu-case #x106b nil "Apple M1" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"Apple M1\" -> generic")
+(gpu-case #x8086 nil "Intel(R) UHD Graphics 630 (CFL GT2)" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"Intel(R) UHD Graphics 630 (CFL GT2)\" -> generic")
+(gpu-case 0 nil "NVIDIA GeForce GT 1030" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce GT 1030\" -> generic")
+;; no device (XSPE_VK_LIMITS=spec, no vulkaninfo)
+(gpu-case nil nil "" generic "no Vulkan device -> generic")

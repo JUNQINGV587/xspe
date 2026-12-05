@@ -65,6 +65,8 @@
   (defvar *cost-models* nil "every cost model loaded, the last defined first")
   (defvar *cost-cpu* nil "the CPU host's model the build selected (XSPE_COST_CPU), a symbol")
   (defvar *cost-gpu* nil "the GPU host's model the build selected (XSPE_COST_GPU), a symbol")
+  (defvar *cost-gpu-device* nil
+    "the model of the build's own GPU and why, (model . why), src/isa/vk/gpus.lisp's; nil in a build without Vulkan")
 
   (defun cost-key (name)
     (string-upcase (if (symbolp name) (symbol-name name) name)))

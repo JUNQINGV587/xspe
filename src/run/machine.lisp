@@ -165,6 +165,22 @@
    one the build loads none of is left out, and both leave \"\""
   (format nil "~@[, gpu ~(~A~)~]~@[, cpu ~(~A~)~]" *cost-gpu* *cost-cpu*))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun gpu-model-words ()
+    "--help's line of the build's GPU cost model and why (src/isa/vk/gpus.lisp, *cost-gpu-device*), or nil in a
+     build without Vulkan"
+    (let ((d *cost-gpu-device*))
+      (cond ((null d) nil)
+            ((and *cost-gpu* (string-equal (string *cost-gpu*) (string (car d))))
+             (format nil "gpu cost model: ~(~a~), this GPU's (~a)" (car d) (cdr d)))
+            (t (format nil "gpu cost model: ~(~a~) (-DXSPE_COST_GPU); this GPU's would be ~(~a~) (~a)"
+                       *cost-gpu* (car d) (cdr d)))))))
+
+(defmacro say-gpu-model ()
+  "--help's line of the build's GPU cost model and why, at build time; nothing in a build without Vulkan"
+  (let ((w (gpu-model-words)))
+    (and w `(progn (host-write-string ,w) (host-newline)))))
+
 (defmacro build-modes-words ()
   "the modes the build's machine has, at build time: \"hle, mle, lle\""
   (format nil "~{~(~A~)~^, ~}" (or (build-value :modes nil) (list (build-value :mode :none)))))
@@ -190,6 +206,7 @@
                          "  guest threads: on host threads (the default), or on the deterministic scheduler (--deterministic)"
                          "  guest threads: on the deterministic scheduler (this build carries no host threads)"))
   (host-newline)
+  (say-gpu-model)
   nil)
 
 (defun say-run-mode ()

@@ -84,6 +84,8 @@ function(xspe_vk_pinned var source)
         if(f STREQUAL XSPE_VK_LIMITS_LISP)
             list(APPEND out ${dir}/vklimits.lisp)
         elseif(XSPE_VK_FORMATS_LISP AND f STREQUAL XSPE_VK_FORMATS_LISP)
+        elseif(XSPE_GPU_MODEL_LISP AND f STREQUAL XSPE_GPU_MODEL_LISP)
+            # the build GPU's cost model, which a pinned device is not
         else()
             list(APPEND out ${f})
             if(mode STREQUAL "device" AND f MATCHES "/src/isa/vk/gen/formats\\.lisp$")
