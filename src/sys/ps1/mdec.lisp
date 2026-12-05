@@ -26,7 +26,8 @@
          (type (simple-array (signed-byte 32) (64)) *mdec-blk* *mdec-tmp* *mdec-cr* *mdec-cb*)
          (type (simple-array (unsigned-byte 8) (64)) *zagzig*)
          (type (simple-array (unsigned-byte 8) (768)) *mdec-pix*)
-         (type u32 *mdec-cmd* *mdec-need* *mdec-have* *mdec-out-n* *mdec-out-pos* *mdec-ctrl* *mdec-src*))
+         (type u32 *mdec-cmd* *mdec-need* *mdec-have* *mdec-out-n* *mdec-out-pos* *mdec-ctrl* *mdec-src*
+               *mdec-dropped*))
 (defparameter *mdec-in* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mdec-out* (make-array 131072 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *mdec-iq* (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0))
@@ -43,6 +44,7 @@
 (defparameter *mdec-out-pos* 0)         ; the next one read
 (defparameter *mdec-ctrl* 0)            ; control bits 29-30 (the DMA requests)
 (defparameter *mdec-src* 0)             ; the halfword being decoded
+(defparameter *mdec-dropped* 0)         ; words of this decode past the out FIFO's end
 
 ;; "zagzig[0..63] (reversed zigzag table)" of [PSXSPX]'s zigzag table
 (defparameter *zagzig*
@@ -114,11 +116,13 @@
   "BYTES of *MDEC-PIX* to the out FIFO as words"
   (declare (type u32 bytes))
   (dotimes (w (ash bytes -2))
-    (when (< *mdec-out-n* 131072)
-      (setf (aref *mdec-out* *mdec-out-n*)
-            (logior (aref *mdec-pix* (* 4 w)) (ash (aref *mdec-pix* (+ (* 4 w) 1)) 8)
-                    (ash (aref *mdec-pix* (+ (* 4 w) 2)) 16) (ash (aref *mdec-pix* (+ (* 4 w) 3)) 24)))
-      (setq *mdec-out-n* (+ *mdec-out-n* 1))))
+    (if (< *mdec-out-n* 131072)
+        (progn
+          (setf (aref *mdec-out* *mdec-out-n*)
+                (logior (aref *mdec-pix* (* 4 w)) (ash (aref *mdec-pix* (+ (* 4 w) 1)) 8)
+                        (ash (aref *mdec-pix* (+ (* 4 w) 2)) 16) (ash (aref *mdec-pix* (+ (* 4 w) 3)) 24)))
+          (setq *mdec-out-n* (+ *mdec-out-n* 1)))
+        (setq *mdec-dropped* (+ *mdec-dropped* 1))))
   nil)
 
 (defmacro clamp8s (v)
@@ -174,7 +178,14 @@
 (defun mdec-command-done ()
   (let ((cmd *mdec-cmd*))
     (case (ash cmd -29)
-      (1 (mdec-decode) (dma-retry 1))
+      (1 (let ((before *mdec-out-n*))
+           (setq *mdec-dropped* 0)
+           (mdec-decode)
+           (when (> *mdec-dropped* 0)
+             (say 0 "mdec: the out FIFO is full (131072 words): decode " (hex cmd 8) " made "
+                  (udec (+ (- *mdec-out-n* before) *mdec-dropped*)) " words, " (udec (- *mdec-out-n* before))
+                  " taken, " (udec *mdec-dropped*) " dropped")))
+         (dma-retry 1))
       (2 (dotimes (i (if (logbitp 0 cmd) 128 64))
            (setf (aref *mdec-iq* i) (logand (ash (aref *mdec-in* (ash i -2)) (* -8 (logand i 3))) #xFF))))
       (3 (dotimes (i 64)

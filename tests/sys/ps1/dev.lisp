@@ -191,6 +191,12 @@
   (say-hex "read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28)"
            (list (mips-bus-read32 #x1F801080) *mdec-need* *mdec-out-n* (bit-at (mips-bus-read32 #x1F801824) 28)))
   (mips-bus-write32 #x1F801088 0)
+  ;; a decode past the out FIFO's end says what it dropped: 192 words of one macroblock, 72 of them taken
+  (setq *mdec-out-n* (- 131072 72) *mdec-out-pos* 0)
+  (mips-bus-write32 #x1F801820 #x30000006)
+  (dotimes (i 6) (mips-bus-write32 #x1F801820 #xFE000000))
+  (say-hex "a full out FIFO: its words" *mdec-out-n*)
+  (setq *mdec-out-n* 0 *mdec-out-pos* 0)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)
