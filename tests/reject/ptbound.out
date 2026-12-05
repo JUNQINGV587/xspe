@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: DEFPT BNDT: the table has an arena and no :bounds (:cover BYTES): the build cannot size it: (ERROR "~A: the table has an arena and no :bounds (:cover BYTES): the build cannot size it" WHO)
+[exit 1]

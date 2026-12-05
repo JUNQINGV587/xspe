@@ -1,0 +1,11 @@
+;; SPDX-License-Identifier: GPL-3.0-or-later
+;; the page tables' arenas need more than the build's memory (:mem-size, a DOS host's window)
+(in-package :core)
+(defmodel build :family build :role :build :machine :nx :mode :mle :mem-size #x1000000 :features ())
+(defptentry bud-pde (p 0 0 :present) (next 63 12 :next :shift 12))
+(defptentry bud-pte (p 0 0 :present) (frame 63 12 :target :shift 12))
+(defptfmt bud :va-bits 40 :entry-bytes 8 :page-sizes ((:small 12))
+  :levels ((:pd :entry bud-pde :index (39 27)) (:pt :entry bud-pte :index (26 12))))
+(defun bud-fault (va access level reason) (declare (type u64 va) (type u8 access level reason)) 0)
+(defpt budt :format bud :storage (:arena) :bounds (:cover #x200000000) :form :fine :fault bud-fault)
+(define-entry main "main" () nil)

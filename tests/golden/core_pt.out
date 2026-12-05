@@ -1,0 +1,71 @@
+fine
+ok map 3 small pages: 00000001
+ok translate in the second: 02001234
+ok the kind of the third: 00000007
+ok map a big page: 00000001
+ok translate in the big page: 0300ABCD
+ok map a small page over it: 00000001
+ok the small page: 05000010
+ok the big page's next page: 03005000
+ok its kind: 00000009
+ok the small page's kind: 00000000
+ok after an own unmap, the page over it: 05000000
+  fault at 203000 access 1 level 1 reason 1
+ok and an own page (a fault): 0000DEAD
+ok the new kind: 00000003
+  fault at 100010 access 2 level 1 reason 2
+ok a write to the read-only page: 00000000
+ok a write to the next page: 55667788
+  fault at 101000 access 9 level 1 reason 2
+ok a user read (U/S 0 denies): 0000DEAD
+ok span of 3 pages from +0x800: 00002800
+ok its target: 02000800
+ok span of 4 pages, then a break: 00004000
+ok span cut at its max: 00001800
+ok span across a chunk's edge: 00004000
+ok span after a hole: 00001000
+ok span at the hole: 00000000
+  fault at 101000 access 1 level 1 reason 1
+ok a read at the hole: 0000DEAD
+  full (said once)
+ok a map past the bounds: 00000000
+ok another: 00000000
+ok refusals counted: 00000002
+ok the hooks' calls: 00000004
+ok after a reset, nothing: 00000000
+ok and nothing refused: 00000000
+sparse
+ok map 3 small pages: 00000001
+ok translate in the second: 02001234
+ok the kind of the third: 00000007
+ok map a big page: 00000001
+ok translate in the big page: 0300ABCD
+ok map a small page over it: 00000001
+ok the small page: 05000010
+ok the big page's next page: 03005000
+ok its kind: 00000009
+ok the small page's kind: 00000000
+ok after an own unmap, the page over it: 05000000
+  miss at 203000 access 1
+ok and an own page (a fault): 0000BEEF
+ok the new kind: 00000003
+ok a write to the read-only page: 11223344
+ok a write to the next page: 55667788
+ok a user read (U/S 0 denies): 02001000
+ok span of 3 pages from +0x800: 00002800
+ok its target: 02000800
+ok span of 4 pages, then a break: 00004000
+ok span cut at its max: 00001800
+ok span across a chunk's edge: 00004000
+ok span after a hole: 00001000
+ok span at the hole: 00000000
+  miss at 101000 access 1
+ok a read at the hole: 0000BEEF
+  full (said once)
+ok a map past the bounds: 00000000
+ok another: 00000000
+ok refusals counted: 00000002
+ok the hooks' calls: 00000002
+ok after a reset, nothing: 00000000
+ok and nothing refused: 00000000
+[exit 0]

@@ -32,6 +32,11 @@
     #:host-mem-cas32 #:host-mem-cas64 #:host-wmem-cas8 #:host-wmem-cas16 #:host-wmem-cas32 #:host-wmem-cas64
     #:host-wmem-cas128 #:mem-cas #:wmem-cas #:wmem-cas128 #:cas-mem #:cas-mem128
     #:host-line-lock #:host-line-unlock #:line-locked #:line-stored
+    ;; page tables (pt.lisp)
+    #:defptentry #:defptfmt #:defpt #:pt-build-form #:pt-translate #:pt-read #:pt-write #:pt-span #:pt-entry
+    #:pt-field #:pt-map #:pt-unmap #:pt-protect #:pt-reset #:pt-invalidate #:pt-layout #:pt-set-layout
+    #:pt-full-count #:pt-form #:+pt-read+ #:+pt-write+ #:+pt-exec+ #:+pt-user+ #:+pt-not-present+ #:+pt-denied+
+    #:+pt-reserved+ #:+pt-size+
     ;; worker processes for a long search at build time (worker.lisp)
     #:worker-map #:worker-count #:*workers* #:*worker-counts*
     #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:insn #:insn-asm #:insn-body

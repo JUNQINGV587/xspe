@@ -1,0 +1,39 @@
+fine
+ok a user read: 00080010
+ok A set in the PDE: 00000020
+ok A set in the PTE, not D: 00000020
+ok a user write: CAFEF00D
+ok D set by the write: 00000040
+  #PF CR2 00021000 code 7 level 1
+ok a user write to a read-only page: 00000000
+ok its error code: P W U: 00000007
+ok CR2: 00021000
+ok a supervisor write to it, WP 0: 00081004
+  #PF CR2 00021004 code 3 level 1
+ok the same with WP 1: 00000000
+ok its error code: P W: 00000003
+  #PF CR2 00022000 code 5 level 1
+ok a user read of a supervisor page: 00000000
+ok its error code: P U: 00000005
+  #PF CR2 00023008 code 0 level 1
+ok a read of a page not present: 00000000
+ok its error code: none: 00000000
+  #PF CR2 00400000 code 0 level 0
+ok a read where the PDE is not present: 00000000
+  #PF CR2 00020000 code 7 level 1
+ok a user write under a read-only PDE: 00000000
+ok its error code: P W U: 00000007
+sparse
+ok a user write to a read-only page (no check): 00081000
+ok no A set: 00000000
+  #PF CR2 00023008 code 0 level 1
+ok a read of a page not present: #PF kept: 00000000
+ok its error code and CR2: 02300800
+  #PF CR2 00400000 code 0 level 0
+ok the PDE not present: 00000000
+ok a page before a change: 00080004
+ok the PTE changed, not invalidated: 00080004
+ok after INVLPG: 00090004
+ok another PTE changed: 00081000
+ok after a move to CR3: 00091000
+ok a read through the cache: 12345678

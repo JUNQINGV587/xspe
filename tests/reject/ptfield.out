@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: DEFPTFMT FLD: the fields RO and KIND of the entry FLD-PTE are over the same bits: (ERROR "~A: the fields ~S and ~S of the entry ~S are over the same bits" WHO (GETF F :NAME) (GETF G :NAME) ENTRY)
+[exit 1]

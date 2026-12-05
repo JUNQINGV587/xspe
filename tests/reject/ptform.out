@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: DEFPT FRMT: the :form *FRM-FORM* is not a build constant: (ERROR "~A: the :form ~S is not a build constant" WHO FORM)
+[exit 1]

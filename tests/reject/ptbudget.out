@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: DEFPT BUDT: the page tables' arenas need 16843264 bytes, more than the build's 16777216 bytes of memory (:mem-size): smaller :bounds or the sparse form: (ERROR "~A: the page tables' arenas need ~D bytes, more than the build's ~D bytes of memory (:mem-size): smaller :bounds or the sparse form" WHO *PT-ARENA-BYTES* LIMIT)
+[exit 1]

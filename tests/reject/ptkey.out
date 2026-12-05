@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: DEFPT KEYT: the sparse form's key, the small page's number, has 36 bits: more than 32: (ERROR "~A: the sparse form's key, the small page's number, has ~D bits: more than 32" WHO KB)
+[exit 1]

@@ -1,0 +1,10 @@
+;; SPDX-License-Identifier: GPL-3.0-or-later
+;; a sparse page table whose key, the small page's number, is wider than 32 bits (48 - 12 = 36)
+(in-package :core)
+(defptentry key-pde (p 0 0 :present) (next 51 12 :next :shift 12))
+(defptentry key-pte (p 0 0 :present) (frame 51 12 :target :shift 12))
+(defptfmt keyf :va-bits 48 :entry-bytes 8 :page-sizes ((:small 12))
+  :levels ((:pd :entry key-pde :index (47 21)) (:pt :entry key-pte :index (20 12))))
+(defun key-miss (va access) (declare (type u64 va) (type u8 access)) 0)
+(defpt keyt :format keyf :storage (:arena) :bounds (:cover #x1000000) :form :sparse :miss key-miss)
+(define-entry main "main" () nil)

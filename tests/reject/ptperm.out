@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: PT-FIELD: the field RO (:PERM) of the page table PRMT is not in its sparse form, which keeps only the :sparse-attrs (KIND): (ERROR "PT-FIELD: the field ~S (~S) of the page table ~S is not in its sparse form, which keeps only the :sparse-attrs ~S" N (GETF G :CLASS) TBL (GETF F :SPARSE-ATTRS))
+[exit 1]

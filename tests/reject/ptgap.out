@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: DEFPTFMT GAP: the index of the level :PT for :SMALL pages starts at bit 20, not at bit 21: the index bits have a gap or an overlap: (ERROR "~A: the index of the level ~S for ~S pages starts at bit ~D, not at bit ~D: the index bits have a gap or an overlap" WHO (GETF L :NAME) (FIRST P) (FIRST IX) WANT)
+[exit 1]

@@ -130,6 +130,10 @@ xspe_eval_test(core_fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp ${xspe_
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
+# page tables (src/core/pt.lisp): a toy format in the fine and the sparse form, evaluated and lowered (lower_pt);
+# the i486's 32-bit paging as a guest's table in both forms
+xspe_eval_test(core_pt ${XSPE_CORE} ${xspe_tests}/core/pt.lisp ${xspe_tests}/core/run.lisp)
+xspe_eval_test(core_pt486 ${XSPE_CORE} ${xspe_tests}/core/pt486.lisp ${xspe_tests}/core/run.lisp)
 # BC1, BC2 and BC3 blocks decoded, against the Khronos Data Format spec's equations (src/core/bc.lisp)
 xspe_eval_test(core_bc ${XSPE_CORE} ${xspe_tests}/core/bc.lisp)
 # a texel's canonical value written and read through a format, and the unsigned small floats (src/core/texfmt.lisp)
@@ -316,6 +320,8 @@ xspe_lower_test(deepif ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/deepif.lis
 xspe_lower_test(wmem ${XSPE_CORE} ${xspe_tests}/core/wmem.lisp)
 # the same on the unix resolute: a memory with no file behind it, mapped at both places
 xspe_lower_test(fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp)
+xspe_lower_test(pt ${XSPE_CORE} ${xspe_tests}/core/pt.lisp)
+xspe_lower_test(pt486 ${XSPE_CORE} ${xspe_tests}/core/pt486.lisp)
 xspe_lower_test(norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/norm.lisp)
 
 # The IEEE primitives against the host's C floats: tests/core/fltdiff.c

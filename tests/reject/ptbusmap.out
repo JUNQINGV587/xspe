@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: PT-MAP on the page table BUST, whose storage is (:BUS BUSP 32): the guest writes its own tables: (ERROR "~A on the page table ~S, whose storage is ~S: the guest writes its own tables" WHAT (GETF TB :NAME) (GETF TB :STORAGE))
+[exit 1]
