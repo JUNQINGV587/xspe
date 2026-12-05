@@ -22,7 +22,9 @@ state (the maintainer's answer to question 2 of PR #221).
 |---|---|
 | `package.lisp` | `ISA.MAXWELL` |
 | `host.lisp` | GPFIFO entries, command headers and their modes, the classes, the puller's methods |
-| `mmu.lisp` | the GPU's address space: 40 bits, 4 KiB pages, sorted runs of pages with a PTE kind; map, unmap (all, or one buffer's own pages), set the kind, translate |
+| `params.lisp` | the bounds the build fixes: the GPU maps 2 views of the 4 GiB of DRAM at one time, so its page tables cover 8 GiB |
+| `gen/gmmu.lisp` | the GM20B GMMU's PDE and PTE fields, from nvgpu's `hw_gmmu_gm20b.h` (tools/mxgen `--gmmu`, [NVGPU]) |
+| `mmu.lisp` | the GPU's address space on core's page tables (`src/core/pt.lisp`): 40 bits, the GM20B's two levels with the 64 KiB or 128 KiB big page that ALLOC_AS_EX picks, the fine form (the GM20B's words, nouveau's, with the permission checks) or the sparse form (hle); map, unmap (all, or one buffer's own pages), set the kind, translate |
 | `syncpt.lisp` | the host1x syncpoints (256): their values and promised maxima; the channels' numbers (20 to 127), each the id of its syncpoint |
 | `puller.lisp` | the channels' state, the job queue, the pushbuffer decoder, the puller's methods and waits, `maxwell-run` |
 | `gob.lisp` | the block linear layout: a GOB's offsets, blocks, a byte's offset in a surface (`mx-bl-offset`) and a surface's bytes (`mx-bl-size`); lane functions, so the presenter's detile shader is written from them |

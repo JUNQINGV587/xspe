@@ -6,7 +6,15 @@
 # (ctil --eval, golden output).
 set(maxwell_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(maxwell_puller ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${maxwell_t}/puller.lisp)
+# the same in an hle build (hlebuild.lisp, right after core): the GPU's page tables in the sparse form
+xspe_eval_test(maxwell_puller_hle ${XSPE_CORE} ${maxwell_t}/hlebuild.lisp ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL}
+    ${maxwell_t}/puller.lisp)
 xspe_eval_test(maxwell_engines ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${maxwell_t}/engines.lisp)
+# the GPU's page tables (mmu.lisp on src/core/pt.lisp, gen/gmmu.lisp): the fine form with no build model, its PDE
+# and PTE words against nouveau's; the sparse form in an hle build
+xspe_eval_test(maxwell_gmmu ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${maxwell_t}/gmmu.lisp)
+xspe_eval_test(maxwell_gmmu_hle ${XSPE_CORE} ${maxwell_t}/hlebuild.lisp ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL}
+    ${maxwell_t}/gmmu.lisp)
 # the block linear layout (src/isa/maxwell/gob.lisp): a GOB's offsets and random surfaces' bytes, against the lines
 # blref.c prints from ScarletNX's block linear code (with XSPE_REGEN and a checkout, as the *_regen tests are)
 xspe_eval_test(maxwell_blocklinear ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${maxwell_t}/blocklin.lisp)

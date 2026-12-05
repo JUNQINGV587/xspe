@@ -125,8 +125,8 @@
 
 (defun mx-say-once (bit)
   "T the first time message BIT comes. The bits: 1 to 8 the puller's, 9 and 10 m3d.lisp's, 11 dma.lisp's, 12 to 16
-   the refusals (MX-REFUSE-ONCE), 32 to 41 and 47 draw.lisp's, 42 to 44 blit.lisp's, 45 compute.lisp's,
-   46 and 56 to 60 src/sys/nx/gpuvk.lisp's, 48 to 55 tex.lisp's"
+   the refusals (MX-REFUSE-ONCE), 17 the GMMU's refused access, 32 to 41 and 47 draw.lisp's, 42 to 44 blit.lisp's,
+   45 compute.lisp's, 46 and 56 to 60 src/sys/nx/gpuvk.lisp's, 48 to 55 tex.lisp's"
   (declare (type (unsigned-byte 8) bit))
   (if (logbitp bit *mx-said*) nil (progn (setq *mx-said* (logior *mx-said* (ash 1 bit))) t)))
 
@@ -138,11 +138,25 @@
   (when (mx-say-once 1) (say 0 "maxwell: an access at GPU address 0x" (hex gva 10) ", which is not mapped"))
   nil)
 
+;; the GMMU's hooks (mmu.lisp, src/core/pt.lisp): the fine form's fault, the sparse form's miss. An access the
+;; GMMU refuses is counted and said once, and a read gives 0
+(defun mx-gmmu-fault (gva access level reason)
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 8) access level reason) (ignore access level))
+  (if (= reason +pt-not-present+)
+      (mx-unmapped gva)
+      (progn (setq *mx-unmapped* (+ *mx-unmapped* 1))
+             (when (mx-say-once 17)
+               (say 0 "maxwell: an access at GPU address 0x" (hex gva 10) ", which its PTE does not allow"))))
+  0)
+
+(defun mx-gmmu-miss (gva access)
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 8) access) (ignore access))
+  (mx-unmapped gva)
+  0)
+
 (defun mx-read32 (gva)
   (declare (type (unsigned-byte 64) gva))
-  (let ((cpu (gmmu-translate gva)))
-    (declare (type (unsigned-byte 64) cpu))
-    (if (= cpu 0) (progn (mx-unmapped gva) 0) (wmem-read 32 (ldb (byte 39 0) cpu)))))
+  (pt-read gmmu 32 gva))
 
 (defun mx-wrote (gva bytes)
   "BYTES bytes from GPU address GVA were written by an engine. Here nothing: a consumer of the GPU's writes (the
@@ -152,22 +166,22 @@
 
 (defun mx-write32 (gva v)
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) v))
-  (let ((cpu (gmmu-translate gva)))
-    (declare (type (unsigned-byte 64) cpu))
-    (if (= cpu 0) (mx-unmapped gva) (progn (wmem-write 32 (ldb (byte 39 0) cpu) v) (mx-wrote gva 4))))
+  (let ((refused *mx-unmapped*))
+    (declare (type (unsigned-byte 64) refused))
+    (pt-write gmmu 32 gva v)
+    (when (= refused *mx-unmapped*) (mx-wrote gva 4)))
   nil)
 
 (defun mx-read8 (gva)
   (declare (type (unsigned-byte 64) gva))
-  (let ((cpu (gmmu-translate gva)))
-    (declare (type (unsigned-byte 64) cpu))
-    (if (= cpu 0) (progn (mx-unmapped gva) 0) (wmem-read 8 (ldb (byte 39 0) cpu)))))
+  (pt-read gmmu 8 gva))
 
 (defun mx-write8 (gva v)
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 8) v))
-  (let ((cpu (gmmu-translate gva)))
-    (declare (type (unsigned-byte 64) cpu))
-    (if (= cpu 0) (mx-unmapped gva) (progn (wmem-write 8 (ldb (byte 39 0) cpu) v) (mx-wrote gva 1))))
+  (let ((refused *mx-unmapped*))
+    (declare (type (unsigned-byte 64) refused))
+    (pt-write gmmu 8 gva v)
+    (when (= refused *mx-unmapped*) (mx-wrote gva 1)))
   nil)
 
 ;;; ---- channels ------------------------------------------------------------------------------------------------

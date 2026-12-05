@@ -490,6 +490,7 @@
     (declare (type u32 big) (type u64 start end split))
     (when (= big #x10000) (setq *as-big-bits* 16))
     (when (= big #x20000) (setq *as-big-bits* 17))
+    (gmmu-set-big-page *as-big-bits*)              ; the GPU's tables take the layout of the big page
     (cond ((and (/= start 0) (> end start) (<= end va-end))
            (setq *as-start* start *as-end* end
                  *as-split* (cond ((and (> split start) (< split end)) split) ((= split 0) end) (t va-base))))

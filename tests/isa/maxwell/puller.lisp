@@ -136,16 +136,16 @@
 (gmmu-reset)
 (gmmu-map #x100000 #x2000000 #x10000 0)                 ; 16 pages
 (gmmu-map #x104000 #x3000000 #x2000 #xFE)               ; 2 pages over the middle, block linear
-(check "a mapping over another splits it" (list *gmmu-n* (gmmu-translate #x103FFC) (gmmu-translate #x104010)
+(check "a mapping over another splits it" (list (gmmu-translate #x103FFC) (gmmu-translate #x104010)
                                                 (gmmu-translate #x106000) (gmmu-kind #x105000) (gmmu-kind #x106000))
-       '(3 #x2003FFC #x3000010 #x2006000 #xFE 0))
+       '(#x2003FFC #x3000010 #x2006000 #xFE 0))
 (gmmu-unmap #x100000 #x10000 1 #x2000000)               ; the first buffer's own pages only
-(check "an own unmap leaves what was mapped over it" (list *gmmu-n* (gmmu-translate #x100000) (gmmu-translate #x104000))
-       '(1 0 #x3000000))
+(check "an own unmap leaves what was mapped over it" (list (gmmu-translate #x100000) (gmmu-translate #x104000))
+       '(0 #x3000000))
 (gmmu-set-kind #x105000 #x1000 #xDB)
-(check "a kind set on one page of a run" (list *gmmu-n* (gmmu-kind #x104000) (gmmu-kind #x105000)) '(2 #xFE #xDB))
+(check "a kind set on one page of a run" (list (gmmu-kind #x104000) (gmmu-kind #x105000)) '(#xFE #xDB))
 (gmmu-unmap #x104000 #x2000 0 0)
-(check "an unmap of the range" (list *gmmu-n* (gmmu-translate #x105000)) '(0 0))
+(check "an unmap of the range" (list (gmmu-translate #x105000) (gmmu-kind #x105000)) '(0 0))
 (gmmu-map #xFFFFFFF000 #x5000 #x1000 0)
 (check "the last page of the 40 bits" (gmmu-translate #xFFFFFFFFFC) #x5FFC)
 

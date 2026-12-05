@@ -19,9 +19,9 @@ ok the subchannel's class, the old-mode header skipped: (45463 1)
 ok the counts: (13 0)
 maxwell: channel 29 closed with a job still waiting: it goes
 ok a closed channel's job goes: ( 0 2)
-ok a mapping over another splits it: (3 33570812 50331664 33579008 254 0)
-ok an own unmap leaves what was mapped over it: (1 0 50331648)
-ok a kind set on one page of a run: (2 254 219)
+ok a mapping over another splits it: (33570812 50331664 33579008 254 0)
+ok an own unmap leaves what was mapped over it: (0 50331648)
+ok a kind set on one page of a run: (254 219)
 ok an unmap of the range: (0 0)
 ok the last page of the 40 bits: 24572
 maxwell: all 108 channels are open (NVIDIA's stream library has room for 128 syncpoint ids): a channel is not opened

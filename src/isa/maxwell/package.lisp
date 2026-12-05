@@ -10,8 +10,9 @@
     #:+subchannels+ #:+class-fermi-twod-a+ #:+class-maxwell-b+ #:+class-kepler-compute-b+
     #:+class-kepler-inline-to-memory-b+ #:+class-maxwell-dma-copy-a+ #:+puller-methods+
     ;; the GPU's address space (mmu.lisp)
-    #:+gmmu-va-bits+ #:+gmmu-page+ #:+gmmu-kind-pitch+ #:+gmmu-runs+ #:gmmu-reset #:gmmu-map #:gmmu-unmap
-    #:gmmu-set-kind #:gmmu-translate #:gmmu-kind #:*gmmu-n* #:*gmmu-full*
+    #:+gmmu-va-bits+ #:+gmmu-page+ #:+gmmu-kind-pitch+ #:+gmmu-pool+ #:+gmmu-views+ #:+gmmu-cover+ #:gmmu-reset
+    #:gmmu-map #:gmmu-unmap #:gmmu-set-kind #:gmmu-translate #:gmmu-kind #:gmmu-set-big-page #:gmmu
+    #:gm20b-gmmu-64k #:gm20b-gmmu-128k #:gm20b-pde #:gm20b-pte
     ;; the puller (puller.lisp)
     ;; the syncpoints and the channels' numbers (syncpt.lisp)
     #:+syncpt-ids+ #:+syncpt-first+ #:+channels+ #:+no-syncpt+ #:maxwell-syncpt-read #:maxwell-syncpt-max
