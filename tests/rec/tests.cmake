@@ -72,7 +72,8 @@ xspe_eval_test(rec_poolreads ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CO
 xspe_eval_test(rec_unfit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_t}/unfitm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_t}/unfit.lisp)
-# how the emitter computes a variant's plans: the subplans it computes once
+# how the emitter computes a variant's plans: the subplans it computes once, the order of the operands and the
+# writes, no read of guest memory made twice
 xspe_eval_test(rec_plans ${XSPE_CORE} ${XSPE_PPC} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${rec_core}/package.lisp
     ${rec_core}/regmap.lisp ${rec_core}/ppcx86m.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_t}/plans.lisp)

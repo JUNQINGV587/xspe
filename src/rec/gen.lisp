@@ -18,7 +18,9 @@
 ;;;; a tree: (:op form kind operand-kinds child...) or (:leaf x); its children
 ;;;; are the form's operands in the order of the tile's parameters, and the
 ;;;; form's operand list says which encoding role (reg, rm, vvvv, imm) each
-;;;; one has. The generated code is post-order:
+;;;; one has. The generated code is post-order, the operands computed in that
+;;;; order, or the heaviest first for a variant that does not fit so
+;;;; (WRITES-ORDER):
 ;;;;
 ;;;;   leaf, register      (rec-gpr-in ra)          its alias, or loaded
 ;;;;   leaf, 64-bit const  (rec-const-in value)     MOV r64, imm64
@@ -124,6 +126,32 @@
   (defun writes-pool-operands (writes)
     (mapcar (lambda (w) (cons (car w) (pool-operands (cdr w)))) writes))
 
+  (defvar *operand-order* nil
+    "the order the emitter computes a form's operands in: nil, the tile's; :i64 or :v128, the one
+     that needs the most scratch registers of that class less the one it holds after first, the
+     tile's order between equals (Sethi and Ullman's order for trees), so the operands computed
+     first hold their results the shortest time. WRITES-ORDER says which a variant takes")
+
+  (defparameter *operand-orders* '(nil :i64 :v128)
+    "the operand orders a variant's plans are tried in (*OPERAND-ORDER*), the
+     tile's first: a variant that fits so is emitted as before")
+
+  (defun weight-order (needs)
+    "the indices of NEEDS ((n held) ...), heaviest first: N less HELD, largest first, stable"
+    (mapcar #'car (stable-sort (loop for (n h) in needs for i from 0 collect (cons i (- n h))) #'> :key #'cdr)))
+
+  (defun operand-order (p)
+    "the indices of form P's operands in the order *OPERAND-ORDER* computes them"
+    (if *operand-order*
+        (weight-order (loop for c in (cddddr p) for k in (fourth p)
+                            collect (multiple-value-list (plan-temps c k *operand-order*))))
+        (loop for i below (length (cddddr p)) collect i)))
+
+  (defmacro with-operand-order ((order) &body body)
+    "BODY with the operands computed in ORDER (*OPERAND-ORDER*), and isel's walks of the plans in it"
+    `(let* ((*operand-order* ,order) (isel::*walk-order* (and *operand-order* #'operand-order)))
+       ,@body))
+
   (defun gen-plan (plan kind want &optional share path)
     "-> the forms emitting PLAN (a value of KIND), the variable holding its
      result register (nil for an effect), and the variables to bind (name .
@@ -140,6 +168,12 @@
                  (let ((v (intern (format nil "V~D" (incf n)) :rec)))
                    (push (cons v type) vars)
                    v))
+               (operands (p fn)
+                 "(FN operand kind) for form P's operands in the order they are computed (OPERAND-ORDER)
+                  -> the results in the operands' own order"
+                 (let ((out (make-list (length (cddddr p)))))
+                   (loop for (i c k) in (isel::ordered-operands p) do (setf (nth i out) (funcall fn c k)))
+                   out))
                (leaf (x kind)
                  (cond ((eq kind :v128)
                         (let ((v (new-var 'u8)))
@@ -195,7 +229,7 @@
                   result is dest, then src when the condition holds)"
                  (destructuring-bind ((cc producer consumer) rkind okinds &rest children) (cdr p)
                    (declare (ignore cc rkind))
-                   (let* ((args (loop for c in children for k in okinds collect (node c k 255)))
+                   (let* ((args (operands p (lambda (c k) (node c k 255))))
                           (pa (first args))
                           (pb (if (eq (second okinds) :i64) (second args) 255))
                           (r (new-var 'u8)))
@@ -226,7 +260,7 @@
                    (declare (ignore rkind))
                    (let* ((tile (tile-of (second p)))
                           (params (getf tile :params))
-                          (args (loop for c in children for k in okinds collect (node c k 255)))
+                          (args (operands p (lambda (c k) (node c k 255))))
                           (cform (rec-find-form consumer))
                           (cops (x86f-operands cform))
                           (dest (find-if (lambda (o) (member (fifth o) '(:w :rw))) cops))
@@ -266,7 +300,7 @@
                  (destructuring-bind ((o form result) rkind okinds &rest children) (cdr p)
                    (declare (ignore o rkind))
                    (let* ((params (getf (tile-of (second p)) :params))
-                          (args (loop for c in children for k in okinds collect (node c k 255)))
+                          (args (operands p (lambda (c k) (node c k 255))))
                           (a (nth (position-if #'isel::x86-implicit-gpr-p params) args))
                           (b (nth (position-if-not #'isel::x86-implicit-gpr-p params) args))
                           (r (new-var 'u8)))
@@ -285,7 +319,7 @@
                  (destructuring-bind ((fkind name) rkind okinds &rest children) (cdr p)
                    (declare (ignore rkind))
                    (let* ((params (getf (tile-of (second p)) :params))
-                          (args (loop for c in children for k in okinds collect (node c k 255)))
+                          (args (operands p (lambda (c k) (node c k 255))))
                           (form (if (x86-form-host-p name)
                                     (find-x86-form name)
                                     (error "~S: the build CPU cannot run ~S" (second p) name)))
@@ -393,8 +427,8 @@
                              (name (if (consp op) (second op) op))
                              (params (getf tile :params))
                              (pool (find-if #'mem-leaf-p children))
-                             (args (loop for c in children for k in okinds
-                                         collect (if (or (eq k :space) (mem-leaf-p c)) nil (node c k 255))))
+                             (args (operands p (lambda (c k)
+                                                 (if (or (eq k :space) (mem-leaf-p c)) nil (node c k 255)))))
                              ;; isel selects no form the host cannot run (hostcpu.lisp, the i386 model)
                              (form (rec-find-form name))
                              (ops (x86f-operands form))
@@ -474,19 +508,25 @@
   (defun plan-temps (plan kind &optional (class :i64))
     "-> the most scratch registers of CLASS (:i64 the general ones, :v128
      the XMM ones) PLAN (a value of KIND) holds at once, and how many its
-     result holds (0 or 1). A form's operands are computed in order, each
-     holding its register until the form reads it (then rec-temp-free,
-     rec-vtemp-free); the result is taken after them"
+     result holds (0 or 1). A form's operands are computed in the order
+     *OPERAND-ORDER* gives, each holding its register until the form reads
+     it (then rec-temp-free, rec-vtemp-free); the result is taken after them"
     (cond ((null plan) (values 0 0))
           ((eq (car plan) :leaf) (if (and (eq kind class) (not (mem-leaf-p plan))) (values 1 1) (values 0 0)))
           ((eq (car plan) :static)
            (let ((a (plan-temps (third plan) kind class)) (b (plan-temps (fourth plan) kind class)))
              (values (max a b) (if (eq kind class) 1 0))))
           (t
-           (let ((need 0) (held 0))
-             (loop for c in (cddddr plan) for k in (fourth plan)
-                   do (multiple-value-bind (n h) (plan-temps c k class)
-                        (setq need (max need (+ held n)) held (+ held h))))
+           (let* ((need 0) (held 0)
+                  (needs (loop for c in (cddddr plan) for k in (fourth plan)
+                               collect (multiple-value-list (plan-temps c k class))))
+                  ;; ordered by this class's counts when that is the order's, without counting again
+                  (order (cond ((null *operand-order*) (loop for i below (length needs) collect i))
+                               ((eq *operand-order* class) (weight-order needs))
+                               (t (operand-order plan)))))
+             (dolist (i order)
+               (destructuring-bind (n h) (nth i needs)
+                 (setq need (max need (+ held n)) held (+ held h))))
              (cond ((not (eq kind class)) (values (max need held) 0))
                    ;; RAX and RDX, which a result in an implicit register
                    ;; passes over (REC-TEMP-AVOIDING)
@@ -652,6 +692,32 @@
           (cond ((null o) (push e out))
                 ((> (cdr e) (cdr o)) (setq out (acons (car e) (cdr e) (remove o out :test #'eq)))))))))
 
+  (defun count-sum (a b)
+    "the counts of A and B, each key's added: one after the other"
+    (let ((out (copy-list a)))
+      (dolist (e b out)
+        (let ((o (assoc (car e) out :test #'equal)))
+          (setq out (acons (car e) (+ (cdr e) (if o (cdr o) 0)) (if o (remove o out :test #'eq) out)))))))
+
+  (defun guest-read-p (p)
+    "is plan node P a read of guest memory or of a declared space (a load, not a store)?"
+    (and (eq (car p) :op) (consp (second p)) (member (car (second p)) '(:mem :smem)) (not (eq (third p) :effect))))
+
+  (defun trees-reread-p (writes)
+    "do WRITES' plans as trees compute one read of guest memory twice on a
+     path through their static choices? As trees a repeated subplan is
+     computed again, and another thread may store between the two reads:
+     the instruction would see two values where the guest's reads one"
+    (labels ((reads (p)
+               (cond ((or (null p) (eq (car p) :leaf)) nil)
+                     ((eq (car p) :static) (count-max (reads (third p)) (reads (fourth p))))
+                     (t (let ((sum nil))
+                          (dolist (c (cddddr p)) (setq sum (count-sum sum (reads c))))
+                          (if (guest-read-p p) (count-bump sum p) sum))))))
+      (let ((all nil))
+        (dolist (w writes) (setq all (count-sum all (reads (cdr w)))))
+        (some (lambda (e) (> (cdr e) 1)) all))))
+
   (defun path-uses (writes kind-of)
     "((key . n) ...), KEY (kind . subplan): the most times each subplan of
      WRITES' plans occurs on one path through their static choices, met as
@@ -662,9 +728,9 @@
     (labels ((counted (p kind counts key)
                (if (pool-leaf-p p kind) counts (count-bump counts key)))
              (operands (p seen counts)
-               (loop for c in (cddddr p) for k in (fourth p)
-                     do (multiple-value-bind (s cs) (walk c k seen counts) (setq seen s counts cs)))
-               (values seen counts))
+               (dolist (o (isel::ordered-operands p) (values seen counts))
+                 (multiple-value-bind (s c) (walk (second o) (third o) seen counts)
+                   (setq seen s counts c))))
              (walk (p kind seen counts)
                "-> the subplans met on this path so far, and the counts"
                (cond ((null p) (values seen counts))
@@ -733,18 +799,30 @@
            (<= (getf (cdr share) :values) +rec-pool-insn+) (<= (getf (cdr share) :loads) +rec-pool-insn-loads+)
            share)))
 
+  (defun needs-before (a b)
+    "does need list A ask less than B: fewer XMM scratch registers, then fewer general ones?"
+    (or (< (second a) (second b)) (and (= (second a) (second b)) (< (first a) (first b)))))
+
   (defun variant-needs (variant)
     "what the variant's plans need, as the emitter would write them at its
-     cheapest: (general-scratch xmm-scratch pool-values pool-reads), the
-     shared plans' where they share and hold fewer XMM registers than the
-     trees"
+     cheapest in the operand and write orders that ask least (NEEDS-BEFORE):
+     (general-scratch xmm-scratch pool-values pool-reads)"
+    (first (sort (loop for ws in (write-orders (third variant))
+                       append (mapcar (lambda (o) (with-operand-order (o) (variant-needs-1 (list* (first variant) (second variant) ws (cdddr variant)))))
+                                      *operand-orders*))
+                 #'needs-before)))
+
+  (defun variant-needs-1 (variant)
+    "VARIANT-NEEDS in the operand order bound: the shared plans' where they
+     share and hold fewer XMM registers than the trees"
     (let* ((writes (writes-pool-operands (third variant)))
            (reads (loop for w in writes sum (plan-count (cdr w) #'pool-leaf-p)))
            (tree (list (writes-temps writes) (writes-temps writes :v128) reads reads))
            (share (variant-share-need (third variant)))
            (shared (and share (list (getf (cdr share) :temps) (getf (cdr share) :vtemps)
                                     (getf (cdr share) :values) (getf (cdr share) :loads)))))
-      (if (and shared (or (< (second shared) (second tree))
+      (if (and shared (or (trees-reread-p writes)
+                          (< (second shared) (second tree))
                           (and (= (second shared) (second tree)) (<= (first shared) (first tree)))))
           shared
           tree)))
@@ -755,9 +833,7 @@
      demanding variant needs beside what the map and the pool give"
     (and variants (notany #'variant-fits-p variants)
          (let* ((needs (mapcar #'variant-needs variants))
-                (best (first (sort (copy-list needs)
-                                   (lambda (a b) (or (< (second a) (second b))
-                                                     (and (= (second a) (second b)) (< (first a) (first b))))))))
+                (best (first (sort (copy-list needs) #'needs-before)))
                 (over (loop for need in best
                             for have in (list +rec-nscratch+ +rec-nvscratch+ +rec-pool-insn+ +rec-pool-insn-loads+)
                             for what in '("the map's ~D general scratch registers (needs ~D)"
@@ -766,7 +842,8 @@
                                           "an instruction's ~D pool reads (needs ~D)")
                             when (> need have) collect (format nil what have need))))
            (format nil "rec ~(~A~) ~(~A~): covered by isel, no variant fits ~{~A~^ and ~}: interpreted"
-                   (insn-isa insn) (insn-name insn) over))))
+                   (insn-isa insn) (insn-name insn)
+                   (or over (list "the map but as trees, which would read guest memory twice"))))))
 
   (defun rec-say-unfit (insn variants)
     "print REC-UNFIT-LINE where the emitters are generated -> does a variant fit?"
@@ -775,9 +852,14 @@
       (and variants (null line))))
 
   (defun variant-ops (writes)
-    "the host operations the emitter of WRITES' plans writes, in order: a
-     repeated subplan's once where VARIANT-SHARE shares (what a test of the
-     emitted code expects)"
+    "the host operations the emitter of WRITES' plans writes, in order (in
+     WRITES-ORDER's orders): a repeated subplan's once where VARIANT-SHARE
+     shares (what a test of the emitted code expects)"
+    (multiple-value-bind (order ordered) (writes-order writes)
+      (with-operand-order (order) (variant-ops-1 ordered))))
+
+  (defun variant-ops-1 (writes)
+    "VARIANT-OPS in the operand order bound"
     (if (variant-share writes)
         (let ((kinds (mapcar (lambda (w) (cons (car w) (plan-kind (car w) (cdr w)))) writes)))
           (isel::writes-ops writes (lambda (target) (cdr (assoc target kinds :test #'equal)))))
@@ -785,9 +867,15 @@
 
   (defun gen-variant (writes)
     "-> the forms that emit the variant's WRITES ((target . plan) ...), the
-     forms that count its registers, and its variables. A (:gpr-then n)
-     write (a VR4300's high half from its new low half: src/isel/mipsi386.lisp)
-     is planned and committed after the others' commits"
+     forms that count its registers, and its variables, its operands in
+     WRITES-ORDER's order. A (:gpr-then n) write (a VR4300's high half from
+     its new low half: src/isel/mipsi386.lisp) is planned and committed
+     after the others' commits"
+    (multiple-value-bind (order ordered) (writes-order writes)
+      (with-operand-order (order) (gen-variant-1 ordered))))
+
+  (defun gen-variant-1 (writes)
+    "GEN-VARIANT in the operand order bound"
     (let* ((writes (writes-pool-operands writes))
            (main (remove-if #'then-write-p writes))
            (single (and (= (count :gpr main :key #'caar) 1) (null (remove :gpr main :key #'caar))
@@ -868,16 +956,40 @@
           (some (lambda (w) (> (plan-count (cdr w) #'pool-leaf-p) 0)) writes)
           (some (lambda (w) (> (plan-count (cdr w) #'space-store-p) 0)) writes))))
 
+  (defun write-orders (writes)
+    "WRITES as given, then with the writes other than the stores and the
+     (:gpr-then n) ones in the reverse order: each write's plan runs before
+     any commit, so their order changes what is held at once, not what they
+     compute"
+    (flet ((last-p (w) (or (member (caar w) '(:store :sstore)) (then-write-p w))))
+      (let ((rev (append (reverse (remove-if #'last-p writes)) (remove-if-not #'last-p writes))))
+        (if (equal rev writes) (list writes) (list writes rev)))))
+
+  (defun writes-order (writes)
+    "-> the first operand order of *OPERAND-ORDERS* and write order of
+     WRITE-ORDERS in which WRITES' plans fit (WRITES-FIT-P), the writes in
+     that order, and t; nil, WRITES and nil when none does"
+    (dolist (ws (write-orders writes) (values nil writes nil))
+      (dolist (o *operand-orders*)
+        (when (with-operand-order (o) (writes-fit-p ws)) (return-from writes-order (values o ws t))))))
+
   (defun variant-fits-p (variant)
-    "do the variant's plans fit in the scratch registers, general and XMM
-     (a field's commit takes one more general one), and the static 128-bit
-     values they load in an instruction's share of the pool, as trees or
-     with their repeated subplans computed once?"
-    (let ((writes (writes-pool-operands (third variant))))
+    "do the variant's plans fit in some order (WRITES-ORDER)?"
+    (multiple-value-bind (order writes fits) (writes-order (third variant))
+      (declare (ignore order writes))
+      fits))
+
+  (defun writes-fit-p (writes)
+    "do WRITES' plans, in the operand order bound, fit in the scratch
+     registers, general and XMM (a field's commit takes one more general
+     one), and the static 128-bit values they load in an instruction's share
+     of the pool, as trees or with their repeated subplans computed once?"
+    (let ((writes (writes-pool-operands writes)))
       (or (and (<= (+ (writes-temps writes) (if (find :field writes :key #'caar) 1 0)) +rec-nscratch+)
                (<= (writes-temps writes :v128) +rec-nvscratch+)
                ;; as trees every read may be of a value of its own
-               (<= (loop for w in writes sum (plan-count (cdr w) #'pool-leaf-p)) +rec-pool-insn+))
+               (<= (loop for w in writes sum (plan-count (cdr w) #'pool-leaf-p)) +rec-pool-insn+)
+               (not (trees-reread-p writes)))
           ;; too wide as trees, but not with its repeated subplans computed once
           (and (variant-share writes) t))))
 

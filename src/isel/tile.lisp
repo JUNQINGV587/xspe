@@ -427,6 +427,15 @@
 
   (defvar *walk-static* 0 "inside WALK-SHARED: how many static choices' branches the node being walked is in")
 
+  (defvar *walk-order* nil
+    "the order WALK-SHARED and PLAN-OPS take a form's operands in: nil, the tile's; else a function of
+     the form -> its operands' indices in the order they are computed (the emitter's: src/rec/gen.lisp)")
+
+  (defun ordered-operands (p)
+    "form P's operands as (index operand kind), in the order *WALK-ORDER* computes them"
+    (let ((ops (loop for c in (cddddr p) for k in (fourth p) for i from 0 collect (list i c k))))
+      (if *walk-order* (mapcar (lambda (i) (nth i ops)) (funcall *walk-order* p)) ops)))
+
   (defun walk-shared (writes kind-of fn &optional start enter)
     "walk the plans of WRITES ((target . plan) ...) in the order they are
      computed, calling (FN node kind first args) at each form and leaf after
@@ -442,6 +451,11 @@
       (labels ((before-p (def path) (loop for x on path thereis (eq x def)))
                (known (key path)
                  (find-if (lambda (e) (and (equal (car e) key) (or (null (cdr e)) (before-p (cdr e) path)))) seen))
+               (operands (p path)
+                 "FN's results for form P's operands, walked in the order they are computed, in their own order"
+                 (let ((out (make-list (length (cddddr p)))))
+                   (loop for (i c k) in (ordered-operands p) do (setf (nth i out) (walk c k path)))
+                   out))
                (walk (p kind path)
                  (cond ((null p) nil)
                        ((eq (car p) :static)
@@ -451,13 +465,11 @@
                                          (walk (fourth p) kind (cons (list p 2) path))))))
                        ((not (member kind '(:i64 :v128)))
                         (when (and enter (not (eq (car p) :leaf))) (funcall enter p kind))
-                        (funcall fn p kind t (and (not (eq (car p) :leaf))
-                                                  (loop for c in (cddddr p) for k in (fourth p) collect (walk c k path)))))
+                        (funcall fn p kind t (and (not (eq (car p) :leaf)) (operands p path))))
                        ((known (cons kind p) path) (funcall fn p kind nil nil))
                        (t
                         (when (and enter (not (eq (car p) :leaf))) (funcall enter p kind))
-                        (let ((args (and (not (eq (car p) :leaf))
-                                         (loop for c in (cddddr p) for k in (fourth p) collect (walk c k path)))))
+                        (let ((args (and (not (eq (car p) :leaf)) (operands p path))))
                           (push (cons (cons kind p) path) seen)
                           (funcall fn p kind t args))))))
         (loop for w in (write-order writes)
@@ -545,7 +557,7 @@
     (cond ((null plan) nil)
           ((eq (car plan) :leaf) nil)
           ((eq (car plan) :static) (append (plan-ops (third plan)) (plan-ops (fourth plan))))
-          (t (append (mapcan #'plan-ops (cddddr plan)) (list (second plan))))))
+          (t (append (mapcan (lambda (o) (plan-ops (second o))) (ordered-operands plan)) (list (second plan))))))
 
   (defun plan-static-guards (plan)
     "the conditions under which PLAN has a cover: for each static choice with
