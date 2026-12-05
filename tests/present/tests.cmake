@@ -28,6 +28,8 @@ if(present_rsx)
     xspe_eval_test(present_trace ${present_lisp_pinned} ${present_t}/frame.lisp ${present_t}/trace.lisp)
     # frame.lisp's arrays interleaved: each array to the upload buffer in one call (interleave.lisp)
     xspe_eval_test(present_interleave ${present_lisp_pinned} ${present_t}/interleave.lisp ${present_t}/trace.lisp)
+    # an array drawn again in the same RSX run is not copied again; in the next run it is (reuse.lisp)
+    xspe_eval_test(present_reuse ${present_lisp_pinned} ${present_t}/reuse.lisp ${present_t}/trace.lisp)
     # a target whose surface format has no Vulkan format, named (noformat.lisp)
     xspe_eval_test(present_noformat ${present_lisp_pinned} ${present_t}/noformat.lisp)
     # each draw's textures bound without push descriptors (textrace.lisp)
@@ -57,6 +59,13 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND present_rsx)
             "-DINPUT=${present_lisp_pinned};${present_t}/interleave.lisp" -DEXPECTED=${present_t}/gpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/interleavegpu -P ${present_t}/gpu.cmake)
     set_tests_properties(present_interleavegpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # the arrays reused in a run and copied again in the next: the next run's new colours (reuse.lisp)
+    add_test(NAME present_reusegpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_lisp_pinned};${present_t}/reuse.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_reusegpu.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/reusegpu -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_reusegpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # textures, vertex formats, render to texture, write-back (texgpu.lisp)
     add_test(NAME present_texgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

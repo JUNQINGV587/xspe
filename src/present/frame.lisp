@@ -91,6 +91,7 @@
    :type (simple-array (unsigned-byte 8) (2048)))
   ;; counters
   (frames 0 :type u32)
+  (uploads 0 :type u32)                 ; the upload space begun again (each frame, after a flush): older offsets are gone
   ;; the console's output mode (PRESENT-VIDEO-MODE): its picture's aspect, 0 0 for none (the picture fills the
   ;; shown image), and the place last given to the device layer (PRESENT-PLACE), x | y << 16 | w << 32 | h << 48
   (aspect-w 0 :type u32) (aspect-h 0 :type u32) (place 0 :type u64)
@@ -170,7 +171,7 @@
   (declare (type present p))
   (setf (pr-open p) 0 (pr-quit p) 0 (pr-cb p) 0 (pr-upload p) 0 (pr-pass-open p) 0 (pr-pass-count p) 0
         (pr-pass-depth p) 0 (pr-pass-width p) 0 (pr-pass-height p) 0 (pr-target-count p) 0
-        (pr-target-next p) 0 (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0
+        (pr-target-next p) 0 (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0 (pr-uploads p) 0
         (pr-draws p) 0 (pr-clears p) 0 (pr-skipped p) 0 (pr-pic-image p) 0 (pr-pic-width p) 0
         (pr-pic-height p) 0 (pr-no-format p) 0 (pr-no-format-said p) 0 (pr-aspect-w p) 0 (pr-aspect-h p) 0
         (pr-place p) 0)
@@ -271,7 +272,7 @@
   (declare (type present p))
   (when (= (pr-cb p) 0)
     (setf (pr-cb p) (host-vkp-frame-begin)
-          (pr-pipeline p) 0 (pr-pass-open p) 0)
+          (pr-pipeline p) 0 (pr-pass-open p) 0 (pr-uploads p) (wrap 32 (+ (pr-uploads p) 1)))
     (present-upload-chunk-at p 0)
     ;; the last frame is done (host-vkp-frame-begin waited for it): what it evicted can go
     (present-destroy-retired p))

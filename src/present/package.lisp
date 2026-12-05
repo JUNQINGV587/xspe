@@ -16,7 +16,7 @@
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
     #:pr-pass-color #:pr-pass-read #:pr-want-read #:pr-pass-depth #:pr-pass-width #:pr-pass-height #:pr-pipeline #:pr-sampled
     #:pr-target-address #:pr-target-count #:pr-target-format #:pr-target-width #:pr-target-height
-    #:pr-target-image #:pr-frames #:pr-draws #:pr-clears #:pr-skipped #:pr-skip-why
+    #:pr-target-image #:pr-frames #:pr-uploads #:pr-draws #:pr-clears #:pr-skipped #:pr-skip-why
     ;; pictures a machine makes itself (picture.lisp)
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     #:present-shot

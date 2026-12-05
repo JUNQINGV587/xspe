@@ -23,6 +23,13 @@
 ;;;;
 ;;;; Vertex input has no component swizzle, so a plan keeps the RSX's
 ;;;; component order; missing components read (0, 0, 0, 1).
+;;;;
+;;;; An array the same RSX run already put in the upload buffer (the same
+;;;; address, vertices, stride, format and frequency) is not copied again:
+;;;; inside one run no guest code runs between two draws, and the run's own
+;;;; writes to memory (NV0039 copies, blits) end the reuse. Draws of one
+;;;; buffer took it again each time (69% of the bytes copied in a frame of
+;;;; a battle of game-8cf1ef23).
 
 (in-package :rsxvk)
 
@@ -32,6 +39,29 @@
 (defvar *present-vertex-offsets* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
   "this draw's upload offset of each binding")
 
+;; the arrays uploaded lately, by slot: what each was (address, vertices, stride, format with frequency and
+;; modulo), where it went, and when: the RSX's run, its copies and blits so far, the upload space's begin
+(defconstant +present-array-slots+ 64)
+(declaim (type (simple-array (unsigned-byte 32) (64)) *pa-address* *pa-count* *pa-stride* *pa-format* *pa-offset*
+               *pa-run* *pa-writes* *pa-uploads*))
+(defvar *pa-address* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *pa-count* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *pa-stride* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *pa-format* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *pa-offset* (make-array 64 :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF))
+(defvar *pa-run* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *pa-writes* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *pa-uploads* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun present-array-writes (rsx)
+  "the RSX's own writes to memory so far: its copies and blits"
+  (declare (type rsx rsx))
+  (wrap 32 (+ (rsx-transfers rsx) (rsx-blits rsx))))
+
+(defun present-array-slot (address count)
+  (declare (type u32 address count))
+  (logand (logxor (ash address -4) (ash address -12) count) (- +present-array-slots+ 1)))
+
 (defun present-vertex-element (g i v)
   "the element of array I vertex V reads"
   (declare (type gfx g) (type u8 i) (type u32 v))
@@ -40,17 +70,25 @@
           ((= (gfx-ref g vertex-buffer i modulo) 1) (mod v f))
           (t (floor v f)))))
 
-(defun present-upload-vertices (p g i last)
-  "vertices 0..LAST of array I, converted -> the upload offset, #xFFFFFFFF when there is no room"
-  (declare (type present p) (type gfx g) (type u8 i) (type u32 last))
+(defun present-upload-vertices (p rsx g i last)
+  "vertices 0..LAST of array I, converted, or the place this RSX run already put them -> the upload offset,
+   #xFFFFFFFF when there is no room"
+  (declare (type present p) (type rsx rsx) (type gfx g) (type u8 i) (type u32 last))
   (let* ((code (gfx-ref g vertex-attribute i format))
          (stride (gfx-ref g vertex-binding i stride))
          (address (wrap 32 (gfx-ref g vertex-buffer i address)))
          (gbytes (rsx-format-bytes code))
          (hbytes (vk-format-host-bytes code :vertex))
          (count (if (= stride 0) 1 (+ last 1)))
+         (format (logior code (ash (gfx-ref g vertex-buffer i frequency) 8) (ash (gfx-ref g vertex-buffer i modulo) 31)))
+         (slot (present-array-slot address count))
          (at (present-align p)))
-    (declare (type u32 count))
+    (declare (type u32 count format slot))
+    (when (and (= (aref *pa-address* slot) address) (= (aref *pa-count* slot) count)
+               (= (aref *pa-stride* slot) stride) (= (aref *pa-format* slot) format)
+               (= (aref *pa-run* slot) (rsx-runs rsx)) (= (aref *pa-writes* slot) (present-array-writes rsx))
+               (= (aref *pa-uploads* slot) (pr-uploads p)) (/= (aref *pa-offset* slot) #xFFFFFFFF))
+      (return-from present-upload-vertices (aref *pa-offset* slot)))
     (when (> (+ at (* count hbytes)) (pr-upload-size p))
       (return-from present-upload-vertices #xFFFFFFFF))
     (cond ((and (= stride gbytes) (<= (gfx-ref g vertex-buffer i frequency) 1)
@@ -65,7 +103,10 @@
            (dotimes (v count)
              (present-convert-vertex code (wrap 32 (+ address (* stride (present-vertex-element g i v))))
                                      (+ at (* v hbytes)) 1 gbytes hbytes))))
-    (setf (pr-upload p) (+ at (* count hbytes)))
+    (setf (pr-upload p) (+ at (* count hbytes))
+          (aref *pa-address* slot) address (aref *pa-count* slot) count (aref *pa-stride* slot) stride
+          (aref *pa-format* slot) format (aref *pa-offset* slot) at (aref *pa-run* slot) (rsx-runs rsx)
+          (aref *pa-writes* slot) (present-array-writes rsx) (aref *pa-uploads* slot) (pr-uploads p))
     at))
 
 (defun present-upload-immediate (p rsx i count)
@@ -107,7 +148,7 @@
         (when (and on (= vk 0))
           (return-from present-vertex-input 1))
         (let ((at (cond ((/= immediate 0) (present-upload-immediate p rsx i immediate))
-                        (on (present-upload-vertices p g i last))
+                        (on (present-upload-vertices p rsx g i last))
                         (t (present-vertex-constant p rsx i)))))
           (when (= at #xFFFFFFFF)
             (return-from present-vertex-input 1))

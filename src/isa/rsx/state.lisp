@@ -61,6 +61,7 @@
   (status 0 :type u8)
   (call-return 3 :type u32)             ; 3: no call in progress
   (commands 0 :type u32)                ; commands processed
+  (runs 0 :type u32)                    ; calls of RSX-RUN: no guest code runs inside one between two commands
   ;; the draw being collected between SET_BEGIN_END(primitive) and SET_BEGIN_END(0)
   (draw-open 0 :type u1)
   (draw-kind 0 :type u8)
@@ -157,7 +158,7 @@
      (rsx-fill (rsx-inline-bytes rsx) 260 0)
      (setf (rsx-io-base rsx) 0 (rsx-io-size rsx) 0 (rsx-local-base rsx) #xC0000000
            (rsx-control rsx) 0 (rsx-label-base rsx) 0 (rsx-driver-info rsx) 0 (rsx-status rsx) 0 (rsx-call-return rsx) 3
-           (rsx-commands rsx) 0 (rsx-draw-open rsx) 0 (rsx-draw-kind rsx) 0 (rsx-draw-first rsx) 0
+           (rsx-commands rsx) 0 (rsx-runs rsx) 0 (rsx-draw-open rsx) 0 (rsx-draw-kind rsx) 0 (rsx-draw-first rsx) 0
            (rsx-draw-count rsx) 0 (rsx-immediate-count rsx) 0 (rsx-immediate-lost rsx) 0
            (rsx-immediate-gaps rsx) 0 (rsx-inline-fill rsx) 0 (rsx-program-uploads rsx) 0 (rsx-io-mapped rsx) 0
            (rsx-display-count rsx) 0 (rsx-flips rsx) 0 (rsx-flip-buffer rsx) 0 (rsx-flip-status rsx) 0

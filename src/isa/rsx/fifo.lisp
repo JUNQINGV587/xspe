@@ -76,7 +76,8 @@
    RSX-STATUS tells why it stopped"
   (declare (type rsx rsx) (type u32 limit))
   (let ((n 0) (control (rsx-control rsx)))
-    (setf (rsx-status rsx) +rsx-running+)
+    (setf (rsx-status rsx) +rsx-running+
+          (rsx-runs rsx) (wrap 32 (+ (rsx-runs rsx) 1)))
     (loop
       (let ((get (mem-read 32 (+ control 4)))
             (put (logand (mem-read 32 control) #xFFFFFFFC)))

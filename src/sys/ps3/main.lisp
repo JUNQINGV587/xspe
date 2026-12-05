@@ -302,8 +302,11 @@
 (defun machine-state-check (r) (declare (type (signed-byte 32) r)) (hle-state-after-load r))
 
 (defun machine-loaded ()
-  "a state was loaded: the recompiler starts empty, the options again, the output's mode told again"
+  "a state was loaded: the recompiler starts empty, the options again, the output's mode told again; the arrays
+   the presenter keeps in the upload space for a draw to take again are forgotten, the memory they came from being
+   the state's now"
   (rec:rec-reset)
+  (setf (present:pr-uploads present:*present*) (wrap 32 (+ (present:pr-uploads present:*present*) 1)))
   (setq *video-told* 0)
   (apply-options)
   (watch-begin)
