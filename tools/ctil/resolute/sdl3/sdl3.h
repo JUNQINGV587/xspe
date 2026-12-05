@@ -34,6 +34,16 @@ int CTIL_N(sdl3_pad)(uint32_t port, uint32_t *digital, uint32_t *axes);
  * across the window from the top left; -1 when not held, or no window */
 int CTIL_N(sdl3_pointer)(uint32_t panel, uint32_t *x, uint32_t *y);
 
+/* A picture in memory (the screen resolute, tools/ctil/resolute/screen: a build whose GPU host
+ * is not Vulkan): a window of WIDTH x HEIGHT with a renderer -> 0, or -1; then each picture, R G B
+ * A bytes, WIDTH x HEIGHT, rows packed, scaled to the window -> 0, or -1. sdl3_poll and sdl3_close
+ * serve it too. */
+int CTIL_N(sdl3_open_picture)(uint32_t width, uint32_t height);
+int CTIL_N(sdl3_show_picture)(const uint32_t *rgba, uint32_t width, uint32_t height);
+int CTIL_N(sdl3_available)(void);
+int CTIL_N(sdl3_poll)(void);
+void CTIL_N(sdl3_close)(void);
+
 #ifdef VK_VERSION_1_0
 /* 1 when a display can be opened (a window makes sense) */
 int CTIL_N(sdl3_available)(void);

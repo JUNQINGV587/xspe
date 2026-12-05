@@ -4,9 +4,14 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+/* CTIL_SDL3_NO_VULKAN: a build whose GPU host is not Vulkan (XSPE_GPU=voodoo): no surface */
+#ifndef CTIL_SDL3_NO_VULKAN
 #include <vulkan/vulkan.h>
+#endif
 #include <SDL3/SDL.h>
+#ifndef CTIL_SDL3_NO_VULKAN
 #include <SDL3/SDL_vulkan.h>
+#endif
 
 #include "sdl3.h"
 
@@ -42,6 +47,7 @@ void CTIL_N(sdl3_title)(const char *text)
 		SDL_Log(CTIL_NAME ": SDL_SetWindowTitle(\"%s\"): %s", text, SDL_GetError());
 }
 
+#ifndef CTIL_SDL3_NO_VULKAN
 const char *const *CTIL_N(sdl3_instance_extensions)(uint32_t *count)
 {
 	Uint32 n = 0;
@@ -58,6 +64,7 @@ int CTIL_N(sdl3_surface)(VkInstance instance, VkSurfaceKHR *surface)
 	}
 	return 0;
 }
+#endif
 
 static SDL_Gamepad *gamepad;
 static int input_ready;
@@ -191,8 +198,64 @@ int CTIL_N(sdl3_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
 	return 0;
 }
 
+/* ---- a picture in memory shown in a window (the screen resolute: a GPU host with no Vulkan) ---- */
+
+static SDL_Renderer *renderer;
+static SDL_Texture *picture;
+static uint32_t picture_w, picture_h;
+
+int CTIL_N(sdl3_open_picture)(uint32_t width, uint32_t height)
+{
+	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	if (!SDL_Init(SDL_INIT_VIDEO)) {
+		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
+		return -1;
+	}
+	window = SDL_CreateWindow(CTIL_NAME, (int)width, (int)height, SDL_WINDOW_RESIZABLE);
+	if (!window) {
+		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
+		return -1;
+	}
+	renderer = SDL_CreateRenderer(window, NULL);
+	if (!renderer) {
+		SDL_Log(CTIL_NAME ": SDL_CreateRenderer: %s", SDL_GetError());
+		return -1;
+	}
+	quit = 0;
+	return 0;
+}
+
+int CTIL_N(sdl3_show_picture)(const uint32_t *rgba, uint32_t width, uint32_t height)
+{
+	if (!renderer || width == 0 || height == 0)
+		return -1;
+	if (!picture || picture_w != width || picture_h != height) {
+		if (picture)
+			SDL_DestroyTexture(picture);
+		/* R G B A bytes in memory: SDL's ABGR8888 on a little-endian host */
+		picture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+					    (int)width, (int)height);
+		if (!picture)
+			return -1;
+		SDL_SetTextureScaleMode(picture, SDL_SCALEMODE_NEAREST);
+		picture_w = width;
+		picture_h = height;
+	}
+	SDL_UpdateTexture(picture, NULL, rgba, (int)(width * 4));
+	SDL_RenderClear(renderer);
+	SDL_RenderTexture(renderer, picture, NULL, NULL);
+	SDL_RenderPresent(renderer);
+	return 0;
+}
+
 void CTIL_N(sdl3_close)(void)
 {
+	if (picture)
+		SDL_DestroyTexture(picture);
+	picture = NULL;
+	if (renderer)
+		SDL_DestroyRenderer(renderer);
+	renderer = NULL;
 	if (window)
 		SDL_DestroyWindow(window);
 	window = NULL;
