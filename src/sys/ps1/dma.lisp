@@ -12,7 +12,7 @@
 ;;;; count in 24-31; the end marker has bit 23 set).
 ;;;;
 ;;;; Here a transfer moves its words at once (the devices are always ready:
-;;;; no DREQ is modelled), and completes after one cycle per word (at least
+;;;; no DREQ is modelled but the MDEC's data in, below), and completes after one cycle per word (at least
 ;;;; *DMA-MIN-CYCLES*): then CHCR.24 clears and, when DICR enables it
 ;;;; (bits 16+n and 23), flag 24+n sets; DICR.31 = bit 15 OR (bit 23 AND
 ;;;; flags), and its 0-to-1 transition raises IRQ3. MADR ends as the
@@ -160,18 +160,38 @@
               (dotimes (k words)
                 (ram-write32 (logand addr #x1FFFFC) (if (= k (- words 1)) #xFFFFFF (logand (- addr 4) #xFFFFFF)))
                 (setq addr (wrap 24 (- addr 4))))
-              (dotimes (k words)
-                (if to-dev
-                    (dma-device-write ch (ram-word addr))
-                    (ram-write32 (logand addr #x1FFFFC) (dma-device-read ch)))
-                (setq addr (wrap 24 (+ addr step)))))
+              (if (and (= ch 0) (= sync 1))
+                  (let* ((bs (if (= (logand bcr #xFFFF) 0) #x10000 (logand bcr #xFFFF)))
+                         (ba (if (= (ash bcr -16) 0) #x10000 (ash bcr -16))) (done 0))
+                    (declare (type u32 bs ba done))
+                    (loop while (and (< done ba) (mdec-dreq0)) do
+                      (dotimes (k bs)
+                        (dma-device-write ch (ram-word addr))
+                        (setq addr (wrap 24 (+ addr step))))
+                      (setq done (+ done 1)))
+                    (setq words (* done bs))
+                    (when (< done ba)
+                      (setq *dma-partial* 1)
+                      (setf (aref *dma-madr* ch) addr (aref *dma-bcr* ch) (logior (ash (- ba done) 16) (logand bcr #xFFFF)))))
+                  (dotimes (k words)
+                    (if to-dev
+                        (dma-device-write ch (ram-word addr))
+                        (ram-write32 (logand addr #x1FFFFC) (dma-device-read ch)))
+                    (setq addr (wrap 24 (+ addr step))))))
           (setq moved words)
-          (when (= sync 1)
+          (when (and (= sync 1) (= *dma-partial* 0))
             (setf (aref *dma-madr* ch) addr (aref *dma-bcr* ch) (logand bcr #xFFFF)))))
     moved))
 
-(declaim (notinline mdec-dma-ready))
+(declaim (notinline mdec-dma-ready mdec-dreq0))
 (defun mdec-dma-ready (words) (declare (type u32 words) (ignore words)) t)   ; mdec.lisp
+(defun mdec-dreq0 () t)                                                    ; mdec.lisp
+
+;; SyncMode 1 into the MDEC moves a block while the MDEC asks for data in ([PSXSPX] "MDEC Status Register":
+;; DREQ0, off once "Last word received"): a transfer whose blocks outnumber the command's parameters (a count of
+;; 0, 10000h blocks) stops there, busy, MADR and BCR where it is, and goes on when a command is written
+(declaim (type u8 *dma-partial*))
+(defparameter *dma-partial* 0)
 
 (defun dma-words (ch)
   "the words channel CH's block transfer moves"
@@ -202,15 +222,18 @@
   (declare (type u8 ch))
   (when (dma-start-p ch)
     (setf (aref *dma-chcr* ch) (logand (aref *dma-chcr* ch) (lognot #x10000000)))
+    (setq *dma-partial* 0)
     (let* ((burst (dma-burst-p ch)) (n (dma-run ch)) (cycles (max *dma-min-cycles* n)))
       (declare (type u64 n cycles))
+      (if (= *dma-partial* 1)
+          nil                                         ; still busy: on at the MDEC's next command
       (if burst
           (progn
             (setq *now* (+ *now* cycles))
             (dma-finish ch))
           (progn
             (setf (aref *dma-done-at* ch) (+ *now* cycles))
-            (dma-schedule)))))
+            (dma-schedule))))))
   nil)
 
 (defun dma-read (a)

@@ -154,6 +154,33 @@
       (say-hex "reading, ReadN again: it goes on (the head moved on, not back)" (if (>= *cd-lba* at) 1 0))))
   (setq *disc-open* 0 *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
   (sched-at ev-cdrom ev-never)
+  ;; ---- DMA0 into the MDEC follows its data-in request ([PSXSPX] "MDEC Status Register", DREQ0): a count of 0
+  ;; blocks (10000h) moves the command's parameters and stops there, busy, until the next command
+  (mips-bus-write32 #x1F801824 #x80000000)
+  (mips-bus-write32 #x1F801824 #x60000000)
+  ;; each word a block: DC 0, then the end code FE00h; six a macroblock, 3Ch words ten of them
+  (dotimes (i #x100) (ram-write32 (+ #x20000 (* 4 i)) #xFE000000))
+  (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) 8))
+  (mips-bus-write32 #x1F801820 #x3000003C)      ; decode, 24 bits, 3Ch parameter words
+  (mips-bus-write32 #x1F801080 #x80020000)
+  (mips-bus-write32 #x1F801084 #x00000020)      ; 20h words a block, a count of 0
+  (mips-bus-write32 #x1F801088 #x01000201)
+  (advance 100)
+  (say-hex "MDEC: output words (10 macroblocks); DMA0 still busy, its MADR (2 blocks on)"
+           (list *mdec-out-n* (bit-at (mips-bus-read32 #x1F801088) 24) (mips-bus-read32 #x1F801080)))
+  (loop while (/= *mdec-out-n* 0) do (mips-bus-read32 #x1F801820))
+  (mips-bus-write32 #x1F801820 #x3000003C)      ; the next command: the transfer goes on
+  (advance 100)
+  (say-hex "the next command: output words, MADR (2 more blocks)" (list *mdec-out-n* (mips-bus-read32 #x1F801080)))
+  ;; with the output read out and no command, nothing moves: a DPCR write (it tries every channel, as each
+  ;; DecDCTout of libpress does) leaves the word after the parameters, here a decode of FFFFh words, in RAM
+  (loop while (/= *mdec-out-n* 0) do (mips-bus-read32 #x1F801820))
+  (ram-write32 #x20200 #x3000FFFF)
+  (mips-bus-write32 #x1F8010F0 (mips-bus-read32 #x1F8010F0))
+  (advance 100)
+  (say-hex "read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28)"
+           (list (mips-bus-read32 #x1F801080) *mdec-need* *mdec-out-n* (bit-at (mips-bus-read32 #x1F801824) 28)))
+  (mips-bus-write32 #x1F801088 0)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)
