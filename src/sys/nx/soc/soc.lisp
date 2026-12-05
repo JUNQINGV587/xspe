@@ -85,7 +85,8 @@
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
-         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*)
+         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*)
+         (type u32 *uart-line* *uart-len*)
          (type gic *gic*) (type u32 *cpug-rst* *soc-cpu* *soc-ns*) (type u64 *ctr-base* *ctr-us*)
          (type u64 *soc-us* *soc-next-frame* *dram-size*) (type u32 *soc-unmapped*))
 (defparameter *mc* (make-tegra-mc))
@@ -118,6 +119,9 @@
 (defparameter *flow* (make-dev))        ; the flow controller
 (defparameter *sb* (make-dev))          ; the secure boot block
 (defparameter *sysctr* (make-dev))      ; the system counter
+(defparameter *uart* (make-dev))        ; UART A to E, at 7000_6000h + 0, 40h, 200h, 300h, 400h
+(defparameter *uart-line* 0)            ; the line their transmitters build, a staged buffer (0: none yet)
+(defparameter *uart-len* 0)
 (defparameter *cpug-rst* #xFFFFFFFF)    ; RST_CPUG_CMPLX: the CPU complex's resets, 1 held
 (defparameter *soc-cpu* 0)              ; the CPU of the access the bus makes (for the GIC's banks)
 (defparameter *soc-ns* 0)               ; its security: 1 non-secure
@@ -139,14 +143,14 @@
 (defmacro soc-reset-devices ()
   `(progn ,@(mapcar (lambda (d) `(dev-reset ,d))
                     '(*mc* *emc0* *emc1* *dc* *dsi* *se* *tsec* *gpio* *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*
-                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*))))
+                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*))))
 
 (defun soc-reset ()
   "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
    their buses, the time at 0"
   (soc-reset-devices)
   (gic-reset *gic*)
-  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0)
+  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
   (tse-attach *se*)
@@ -251,6 +255,37 @@
   (dev-store *flow* off v mask)
   (when (and (= off #x40) (logbitp 0 (dev-reg *flow* off)))
     (dev-set-bits *flow* off 2))
+  nil)
+
+;; The UARTs ([HEKATE] bdk/soc/uart.h, [AMS] libexosphere uart_registers.hpp): a 16550 with Tegra's LSR
+;; bits. The line is not modelled: the transmitter is always empty (LSR THRE 5, TMTY 6), the receiver
+;; never has data (LSR RX_FIFO_EMPTY 9, RDR 0). A byte written to THR (offset 0, LCR.DLAB 0) goes into one
+;; line shared by every port, said at a newline (a carriage return dropped) or when 240 bytes long.
+(defun uart-read (off)
+  (declare (type u32 off))
+  (case (logand off #x3F)
+    (#x14 #x260)
+    (0 (if (logbitp 7 (dev-reg *uart* (+ (logand off #xFC0) #xC))) (dev-reg *uart* off) 0))
+    (t (dev-reg *uart* off))))
+
+(defun uart-say-line ()
+  (unless (= *uart-len* 0)
+    (say 0 "nx uart: " (text *uart-line* *uart-len*))
+    (setq *uart-len* 0))
+  nil)
+
+(defun uart-write (off v mask)
+  (declare (type u32 off v mask))
+  (if (and (= (logand off #x3F) 0) (/= (logand mask #xFF) 0)
+           (not (logbitp 7 (dev-reg *uart* (+ (logand off #xFC0) #xC)))))
+      (let ((c (logand v #xFF)))
+        (when (= *uart-line* 0) (setq *uart-line* (stage-alloc 256)))
+        (cond ((= c 10) (uart-say-line))
+              ((= c 13) nil)
+              (t (mem-write 8 (+ *uart-line* *uart-len*) c)
+                 (setq *uart-len* (+ *uart-len* 1))
+                 (when (>= *uart-len* 240) (uart-say-line)))))
+      (dev-store *uart* off v mask))
   nil)
 
 (defun soc-cpu-reset-vector ()
@@ -398,6 +433,7 @@
           ((and (>= w #x6000C000) (< w #x6000D000)) (dev-read *sb* (logand w #xFFF)))
           ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-read *gpio* (logand w #xFFF)))
           ((and (>= w #x70000000) (< w #x70001000)) (dev-read *misc* (logand w #xFFF)))
+          ((and (>= w #x70006000) (< w #x70006500)) (uart-read (logand w #xFFF)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-read w))
           ((and (>= w #x7000E000) (< w #x7000E400)) (rtc-read (logand w #x3FF)))
@@ -438,6 +474,7 @@
           ((and (>= w #x70000000) (< w #x70001000))
            (unless (= (logand w #xFFF) #x804) (dev-store *misc* (logand w #xFFF) v mask)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))
+          ((and (>= w #x70006000) (< w #x70006500)) (uart-write (logand w #xFFF) v mask))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-write w v mask))
           ((and (>= w #x7000E000) (< w #x7000E400)) (dev-store *rtc* (logand w #x3FF) v mask))
           ((and (>= w #x7000E400) (< w #x7000F000)) (pmc-write (- w #x7000E400) v mask))

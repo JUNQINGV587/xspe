@@ -1,0 +1,13 @@
+nx soc: CCPLEX core 0 out of reset at 007C010000
+nx ccplex: core 0 starts at EL3 at 007C010000
+ok core 0 released: MPIDR core 0, the reset vector's first instruction run
+ok core 1 still held
+ok msr rmr_el3: the request
+nx ccplex: core 0 warm reset at 007C010000
+ok wfi with the request: warm reset at the reset vector
+ok held again: no step
+ok core 0's store into the granule: cores 1 and 2 cleared, woken; core 3 (the next granule) not
+ok a core's own store: its mark kept, no event
+ok the store reached memory
+ok SEV: every core's event register
+[exit 0]

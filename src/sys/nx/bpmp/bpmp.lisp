@@ -13,6 +13,9 @@
 ;;;; The payload starts as RCM leaves it: the CPU at reset (Supervisor mode,
 ;;;; ARM state, IRQ and FIQ masked) with the pc at the payload, 4001_0000h.
 ;;;;
+;;;; The CCPLEX (sys/nx/ccplex) runs beside it: an instruction of each of its
+;;;; running cores for each of the BPMP's (CCPLEX-STEP).
+;;;;
 ;;;; Time: the machine's microseconds (the TMR, the RTC, the display's
 ;;;; frames) follow the instructions run, +INSNS-PER-US+ to the microsecond:
 ;;;; not the BPMP's 408 MHz (its cycles are not modelled), a rate that keeps
@@ -65,6 +68,7 @@
     (arm-reset c)
     (setf (arm-pc c) pc (arm-exc c) 0))
   (setq *bpmp-insns* 0 *bpmp-next-frame* +frame-us+ *bpmp-stop* 0 *bpmp-tick* 0)
+  (ccplex-reset)
   nil)
 
 (defun bpmp-say-regs ()
@@ -140,6 +144,7 @@
                " instructions")
           (bpmp-say-regs)
           (bpmp-say-words from)))
+      (ccplex-step)
       (setq *bpmp-insns* (+ *bpmp-insns* 1) *bpmp-tick* (+ *bpmp-tick* 1))
       (when (>= *bpmp-tick* +insns-per-us+)
         (setq *bpmp-tick* 0)
@@ -192,4 +197,4 @@
   *bpmp-stop*)
 
 (defun nx-direct-insns () *bpmp-insns*)
-(defun nx-direct-summary () (bpmp-say-summary))
+(defun nx-direct-summary () (bpmp-say-summary) (ccplex-say-summary))

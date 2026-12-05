@@ -55,7 +55,7 @@ the PMIC over I2C, the display (DSI, the panel's id, the DC) and the SD card
 without its `bootloader` folder it says the LP0 and Minerva libraries are
 missing; with Hekate's release on the card it trains DRAM (Minerva), shows
 its splash, writes its blocks (the overlay) and goes on into DRAM, where it
-polls the UART (7000_6000h, not described). The picture turns as the
+polls the UART (7000_6000h). The picture turns as the
 console's panel is mounted (720 x 1280 on its side): 1280 x 720. A jump
 from code to the low page and a stack fallen below IRAM are said once,
 with the registers.
@@ -74,10 +74,20 @@ BOOT0 (the firmware's version), the BootConfig and package2 from
 BCPKG2-1, decrypts package2, loads Stratosphère and configures Exosphère,
 its splash on the screen; it powers the CCPLEX on (the PMC's partitions,
 the flow controller's RAM repair), sets the reset vector and takes core 0
-out of reset at Exosphère's start, 4003_0000h (said with --log 1); then
-it waits for the secure monitor, which runs on core 0: the CCPLEX's
-blocks are on the bus (the GIC-400, src/dev/gic; the flow controller, SB,
-SysCtr0), its Cortex-A57s are not run yet (src/isa/a64 runs EL0 only). The fuses read as
+out of reset at Exosphère's start, 4003_0000h (said with --log 1).
+
+The CCPLEX (sys/nx/ccplex) runs there: four Cortex-A57s of src/isa/a64's
+a57 model, beside the BPMP, an instruction of each running core for each
+of the BPMP's, on the same bus (the GIC-400, src/dev/gic, with their
+timers on its PPIs; the flow controller, SB, SysCtr0 as their counter).
+Exosphère's loader stub asks for a warm reset (RMR_EL3) and starts again;
+the secure monitor says `OHAYO` on UART A (said as `nx uart:` lines: the
+UARTs transmit at once, never receive), makes the SE's secure reference
+key, checks its sticky bits, releases cores 1 to 3 and enters Horizon's
+kernel at EL1; it starts the system modules at EL0 (SVCs from EL0 are
+seen), and the cores then idle in WFI, taking interrupts. What happens
+next is not looked at yet. The end of a run says each core's pc, EL,
+wait, instructions and ELR/ESR at EL3 and EL1. The fuses read as
 an Icosa in production (RESERVED_ODM4 204h).
 
     build-nxlle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys

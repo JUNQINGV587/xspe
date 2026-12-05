@@ -519,7 +519,10 @@ they belong to.
   AArch64.S1Translate, S1Walk, S1DisabledOutput, S1DirectBasePermissions,
   AArch64.EncodePAR, CheckSPAlignment, AArch64.UnalignedAccessFaults and
   the timer's IsTimerConditionMet; the system registers' access rules
-  from their accessor functions.
+  from their accessor functions; `reset.sail`'s TakeReset (a cold reset
+  sets OSLSR_EL1.OSLK and RMR_EL3.AA64, a warm one keeps them: the warm
+  reset, el.lisp) and `stubs.sail`'s ClearExclusiveByAddress and
+  SendEvent (empty: the system's, src/sys/nx/ccplex).
 - **[QEMU-SYS]** qemu-system-aarch64 11.1.2 (FreeBSD package), `-M
   virt,secure=on,virtualization=on -cpu cortex-a57`: the a57 model's
   cross-check (tests/isa/a64/qsys); from the [QEMU-M68K] tree,
@@ -1588,6 +1591,18 @@ code is never translated or copied. Cite the file and the commit.
   and 13), and fusee/program/source (the order of fusee's boot, its eMMC
   and SD reads, its framebuffer at C040_0000h). Used by src/dev/tegra
   (tsec.lisp) and src/sys/nx/soc; nothing of its code is in xspe. For
+  the CCPLEX, the same commit read 2026-12-05: exosphere/loader_stub
+  (loader_stub.ld: the stub at 4003_0000h; start.s: the warm reset
+  request, RMR_EL3 = 3 then WFI), exosphere/program/source/secmon_setup.cpp
+  (the boot log's OHAYO on the log UART; the expected SE sticky bits and
+  their check, ErrorInfo_InvalidSecurityEngineStickyBits), and
+  libraries/libexosphere: se/se_registers.hpp (the SE's register offsets
+  and SE_SECURITY's bits), se_rng.cpp (RNG into the SRK), se_management.cpp
+  and se_suspend.cpp (which security registers are written and checked),
+  uart/uart_api.cpp and uart_registers.hpp (the LSR bits the log waits
+  on), include/exosphere/pkg1/pkg1_error_types.hpp (the error codes).
+  Used by src/dev/tegra (se.lisp), src/sys/nx/soc (the UARTs) and
+  src/sys/nx/ccplex. For
   tools/emummc, the same commit read 2026-12-04:
   fusee/program/source/fusee_emummc.cpp (a partition emuMMC: BOOT0's 4 MiB
   at the sector, the user area 8 MiB after it to the card's end; the GPT
