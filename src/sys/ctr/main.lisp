@@ -38,7 +38,7 @@
 
 ;; the top screen above the bottom one, as the console's two LCDs: 400x240 and 320x240
 (defun machine-size () (+ 400 (* 65536 480)))
-(defun machine-loaded () (apply-options) nil)
+(defun machine-loaded () (apply-options) (mem-realias) nil)
 (defun machine-frames () *vblanks*)
 (defun machine-insns () *cpu-insns*)
 (defun machine-clock () (floor (* *ticks* 1000000) +cpu-hz+))

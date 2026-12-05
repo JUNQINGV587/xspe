@@ -1,0 +1,39 @@
+the linear base of a kernel before 2.44 14000000
+the code after its pages E12FFF1E
+the code's physical address 23FFE010
+the code at its linear address E12FFF1E
+a heap write at its linear address 11223344
+a linear write at the heap 55667788
+the application's FCRAM in use 00005000
+MAP 00000000
+the target shows the source 11223344
+the source shows the target's write 99AABBCC
+the target's state 00000009
+the source's state 00000008
+the target's physical address is the source's 00000001
+a source outside the heap 00000001
+ranges that overlap 00000002
+a source that is Aliased 00000002
+a target that is not free 00000002
+UNMAP of another pair 00000004
+UNMAP 00000000
+the target after UNMAP 00000000
+the target's state after UNMAP 00000000
+the source after UNMAP 11223344
+the source's state after UNMAP 00000005
+16 pairs 00000000
+the 17th pair 00000003
+the 16th pair's source 0F0F0F0F
+a mirror of the heap 00000001
+the mirror shows the heap 00000000
+the heap shows the mirror's write 01020304
+the mirror's physical address is the heap's 00000001
+the mirror after it goes 00000000
+the heap after it goes 01020304
+a mirror of pages with no FCRAM 00000000
+the heap with no alias 00000000
+the heap after MEM-REALIAS 01020304
+its linear address after MEM-REALIAS 76543210
+the freed page 00000000
+the application's FCRAM in use after FREE 00015000
+[exit 0]

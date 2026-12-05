@@ -21,3 +21,11 @@ xspe_eval_test(ctr_lcd_fb ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A32} ${XSPE_PICA} ${ct
 # an output with gaps, a stream it refuses.
 xspe_eval_test(ctr_y2r ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A32} ${XSPE_PICA}
     ${ctr_src}/package.lisp ${ctr_src}/params.lisp ${ctr_src}/mem.lisp ${ctr_src}/y2r.lisp ${ctr_t}/y2rconv.lisp)
+# FCRAM at its linear address and at each mapping (src/sys/ctr/mem.lisp on core's HOST-FMEM-ALIAS): the loader's
+# and the heap's pages, ControlMemory MAP and UNMAP with their refusals and their table of 16, a memory block at a
+# second address, the aliases made again after a state load, FREE. The reference evaluated, and the unix
+# resolute's memory with no file behind it.
+set(ctr_alias ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A32} ${ctr_src}/package.lisp ${ctr_src}/params.lisp ${ctr_src}/mem.lisp
+    ${ctr_t}/ctralias.lisp)
+xspe_eval_test(ctr_alias ${ctr_alias} ${ctr_t}/aliasr.lisp)
+xspe_lower_run(lower_ctr_alias ctr_alias ${ctr_alias})

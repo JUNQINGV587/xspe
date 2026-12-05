@@ -73,7 +73,6 @@
   (declare (type u32 path len))
   (let ((r (ctr-load-image path len)))
     (when (= r fmt-ok)
-      (setq *linear-base* (if (>= *kernel-version* #x22C) +linear-new+ +linear-old+))
       (say-title)
       (config-init)
       (shared-init)
@@ -83,7 +82,7 @@
       (guest-zero +tls-base+ (* +max-threads+ +tls-slot+))
       (let* ((stack (* +page+ (ceiling (max *stack-size* #x1000) +page+))) (bottom (- +stack-top+ stack)))
         (declare (type u32 stack bottom))
-        (fc-alloc bottom stack)
+        (fc-alloc bottom stack 0)
         (ctr-map bottom stack +ms-private+ (logior +perm-r+ +perm-w+))
         (guest-zero bottom stack)
         (say 1 "ctr: title " (hex *title-id* 16) ", kernel " (hex *kernel-version* 4) ", system mode "

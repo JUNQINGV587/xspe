@@ -113,7 +113,7 @@
         (when (> size 0)
           (guest-move a (+ code off) bytes)
           (when (> size bytes) (host-mem-zero (+ a bytes) (- size bytes)))
-          (fc-alloc a size)
+          (fc-alloc a size 1)
           (ctr-map a size (if (= i 2) +ms-private+ +ms-code+)
                    (case i (0 (logior +perm-r+ +perm-x+)) (1 +perm-r+) (t (logior +perm-r+ +perm-w+)))))
         (setq off (+ off bytes)))))
@@ -165,6 +165,7 @@
                      (let ((d (rd32 (+ x #x370 (* 4 i)))))
                        (setf (aref *kernel-caps* i) d)
                        (when (= (logand (ash d -20) #xFE0) #xFC0) (setq *kernel-version* (logand d #xFFFF)))))
+                   (mem-set-linear *kernel-version*)
                    (exefs-load exefs (logand (rd8 (+ x #xD)) 1) romfs romfs-size))))))))
 
 (defun exefs-load (exefs compressed romfs romfs-size)

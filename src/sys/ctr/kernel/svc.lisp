@@ -26,11 +26,31 @@
 
 (defun page-aligned-p (x) (declare (type u32 x)) (= (logand x #xFFF) 0))
 
+(defun range-held-p (va size)
+  "T when a page of [VA, VA + SIZE) is not plain memory that FREE may take: part of a MAP pair, or a memory
+   block's mapping [SCARLETNX kernel.c, held]"
+  (declare (type u32 va size))
+  (let ((r nil))
+    (dotimes (k (ash (+ size #xFFF) -12))
+      (let ((st (ctr-page-state (+ va (* k +page+)))))
+        (when (or (= st +ms-aliased+) (= st +ms-alias+) (= st +ms-shared+)) (setq r t))))
+    r))
+
+(defun mm-result (m)
+  "the kernel's result of what CTR-ALIAS-MAP or CTR-ALIAS-UNMAP gave"
+  (declare (type u32 m))
+  (case m
+    (0 +ok+)
+    (1 +r-invalid-address+)
+    (2 +r-invalid-state+)
+    (3 +r-out-of-memory+)
+    (t #xD8E007F5)))                          ; not a pair MAP made [SCARLETNX kernel.c, alias]
+
 (defun svc-control-memory ()
   "ControlMemory(R0 operation, R1 address 0, R2 address 1, R3 size, R4 permissions) -> R1 the address"
-  (let* ((op (r 0)) (kind (logand op #xFF)) (linear (logbitp 16 op)) (a0 (r 1)) (size (r 3))
+  (let* ((op (r 0)) (kind (logand op #xFF)) (linear (logbitp 16 op)) (a0 (r 1)) (a1 (r 2)) (size (r 3))
          (perm (logand (r 4) 7)))
-    (declare (type u32 op kind a0 size perm))
+    (declare (type u32 op kind a0 a1 size perm))
     (cond ((not (page-aligned-p a0)) +r-misaligned-address+)
           ((not (page-aligned-p size)) +r-misaligned-size+)
           ((and (= kind +mem-commit+) linear)
@@ -41,20 +61,20 @@
           ((= kind +mem-commit+)
            (cond ((or (< a0 +heap-base+) (> (+ a0 size) +heap-end+)) +r-invalid-address+)
                  ((not (ctr-range-free-p a0 size)) +r-invalid-state+)
-                 ((= (fc-alloc a0 size) 0) +r-out-of-memory+)
+                 ((= (fc-alloc a0 size 0) 0) +r-out-of-memory+)
                  (t (ctr-map a0 size +ms-private+ perm) (host-mem-zero a0 size) (setf (r 1) a0) +ok+)))
           ((= kind +mem-free+)
-           (if (ctr-range-mapped-p a0 size)
+           (if (and (ctr-range-mapped-p a0 size) (not (range-held-p a0 size)))
                (progn (fc-free a0 size) (ctr-unmap a0 size) (setf (r 1) a0) +ok+)
                +r-invalid-state+))
           ((= kind +mem-protect+)
            (if (ctr-range-mapped-p a0 size) (progn (ctr-protect a0 size perm) +ok+) +r-invalid-state+))
+          ;; MAP and UNMAP write no address out; the target shows the source's pages (mem.lisp, aliases)
           ((or (= kind +mem-map+) (= kind +mem-unmap+))
-           ;; the flat space has no aliases (src/sys/ctr/mem.lisp)
-           (when (first-time-p #x10000004)
-             (say 0 "ctr: ControlMemory MAP and UNMAP need page aliasing, which the machine's flat memory does"
-                  " not have: refused"))
-           +r-invalid-combination+)
+           (cond ((not (page-aligned-p a1)) +r-misaligned-address+)
+                 ((= size 0) +ok+)
+                 ((= kind +mem-map+) (mm-result (ctr-alias-map a0 a1 size (logand perm 3))))
+                 (t (mm-result (ctr-alias-unmap a0 a1 size (logand perm 3))))))
           (t +r-invalid-combination+))))
 
 (defun svc-query-memory ()
@@ -80,10 +100,12 @@
 
 (defun block-sys (size)
   "a block of SIZE bytes of the system's FCRAM, for a service, mapped where the application first maps it
-   -> its slot, 0 when none is left"
+   -> its slot, 0 when none is left. Its pages are zero: a service writes them from now on, at the address it
+   is mapped at, and each of its mappings shows them"
   (declare (type u32 size))
-  (let ((p (fc-alloc-sys size)))
-    (if (= p 0) 0 (block-new 0 (* +page+ (ceiling size +page+)) p 3))))
+  (let ((p (fc-alloc-sys size)) (n (* +page+ (ceiling size +page+))))
+    (declare (type u32 p n))
+    (if (= p 0) 0 (progn (host-mem-zero (fc-linear (ash (- p +fcram-phys+) -12)) n) (block-new 0 n p 3)))))
 
 (defun svc-create-memory-block ()
   "CreateMemoryBlock(R0 others' permissions, R1 address, R2 size, R3 own permissions) -> R1 the handle"
@@ -96,8 +118,17 @@
                    (let ((h (obj-handle o)))
                      (if (= h 0) +r-out-of-handles+ (progn (setf (r 1) h) +ok+)))))))))
 
+(defun block-show (o a)
+  "the pages of block O at A: an alias of the system's pages it has, or of the pages behind the application's
+   memory it was made over -> 1, or 0 when they have no FCRAM behind them"
+  (declare (type u32 o a))
+  (if (= (oc o) 0)
+      (ctr-mirror a (oa o) (ob o))
+      (progn (fc-show a (ash (- (oc o) +fcram-phys+) -12) (ash (ob o) -12)) 1)))
+
 (defun svc-map-memory-block ()
-  "MapMemoryBlock(R0 handle, R1 address, R2 own permissions, R3 others')"
+  "MapMemoryBlock(R0 handle, R1 address, R2 own permissions, R3 others'). A block mapped at a second address
+   shows the same pages (mem.lisp, aliases)"
   (let* ((o (handle-of-kind (r 0) +o-block+))
          ;; address 0: a block of the system's pages goes to their linear heap address, where a service
          ;; that gives one (APT's shared font) says it is [SCARLETNX src/3ds/services/font.c] (unverified)
@@ -106,24 +137,41 @@
     (cond ((= o 0) +r-invalid-handle+)
           ((not (page-aligned-p a)) +r-misaligned-address+)
           ((= (oa o) a) +ok+)
-          ((or (/= (oa o) 0) (= (oc o) 0) (= a 0))
-           (when (first-time-p #x10000005)
-             (say 0 "ctr: a memory block mapped at a second address needs page aliasing, which the machine's"
-                  " flat memory does not have: refused"))
-           +r-invalid-combination+)
+          ((= a 0) +r-invalid-address+)
+          ((and (not (linear-p a)) (or (< a +heap-base+) (> (ob o) (- #x20000000 (min a #x20000000)))))
+           +r-invalid-address+)
           ((not (ctr-range-free-p a (ob o))) +r-invalid-state+)
-          (t (setf (oa o) a)
-             (fc-set-va (oc o) (ob o) a)
+          ;; the system's block mapped first: its address. A second address: an entry of the table
+          ((and (/= (oc o) 0) (= (oa o) 0))
+           (setf (oa o) a)
+           (fc-set-va (oc o) (ob o) a)
+           (block-show o a)
+           (ctr-map a (ob o) +ms-shared+ (logand (r 2) 7))
+           +ok+)
+          ((not (view-free-p)) +r-out-of-memory+)
+          ((= (block-show o a) 0) +r-invalid-state+)
+          (t (view-add a (ob o) o)
              (ctr-map a (ob o) +ms-shared+ (logand (r 2) 7))
-             (host-mem-zero a (ob o))         ; a service writes it from now on, where it is mapped
              +ok+))))
 
 (defun svc-unmap-memory-block ()
-  "UnmapMemoryBlock(R0 handle, R1 address)"
-  (let ((o (handle-of-kind (r 0) +o-block+)))
+  "UnmapMemoryBlock(R0 handle, R1 address). The system's block keeps its address while another mapping lives:
+   that mapping's"
+  (let* ((o (handle-of-kind (r 0) +o-block+)) (a (r 1)) (v (if (= o 0) +views+ (view-find a o))))
+    (declare (type u32 o a v))
     (cond ((= o 0) +r-invalid-handle+)
-          ((or (= (oc o) 0) (/= (oa o) (r 1))) +r-invalid-address+)
-          (t (ctr-unmap (oa o) (ob o)) (fc-set-va (oc o) (ob o) 0) (setf (oa o) 0) +ok+))))
+          ((< v +views+)
+           (ctr-unmirror a (ob o)) (ctr-unmap a (ob o)) (setf (aref *view-size* v) 0)
+           +ok+)
+          ((or (= (oc o) 0) (/= (oa o) a)) +r-invalid-address+)
+          (t (ctr-unmirror a (ob o)) (ctr-unmap a (ob o)) (fc-set-va (oc o) (ob o) 0)
+             (let ((w (view-find 0 o)))
+               (declare (type u32 w))
+               (if (= w +views+)
+                   (setf (oa o) 0)
+                   (progn (setf (oa o) (aref *view-va* w) (aref *view-size* w) 0)
+                          (fc-set-va (oc o) (ob o) (oa o)))))
+             +ok+))))
 
 ;;; ---- threads ---------------------------------------------------------------------------------------
 

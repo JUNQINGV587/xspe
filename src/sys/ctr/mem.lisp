@@ -19,14 +19,28 @@
 ;;;;
 ;;;; The linear heap maps FCRAM in order: physical #x20000000 + n is the
 ;;;; linear base + n. On the console every FCRAM page has that address too,
-;;;; a heap page's as well: an alias, which the flat space cannot make. So the
-;;;; linear heap's pages are given from the bottom of the application's
+;;;; a heap page's as well. The machine describes it: FCRAM, at the linear
+;;;; base, is one memory that each mapping of its pages shows
+;;;; (HOST-FMEM-SHARE, MEM-SET-LINEAR), and a mapping's pages are an alias
+;;;; of their linear addresses (HOST-FMEM-ALIAS, FC-SHOW). The page table
+;;;; keeps the FCRAM page behind each page below #x20000000 (*PG-FC*), from
+;;;; which a state load makes the aliases again (MEM-REALIAS).
+;;;;
+;;;; The linear heap's pages are given from the bottom of the application's
 ;;;; region, and the other mappings' (code, stack, heap) from its top down,
 ;;;; where the linear heap reaches last; a physical address of one of those
 ;;;; is at the virtual address it was mapped at (CTR-PADDR->VADDR). The
 ;;;; console's kernel takes the heap's pages from wherever they are free
 ;;;; [SCARLETNX kernel.c, snx_ctr_kernel_memory]: this layout is the
-;;;; machine's, for its want of aliases.
+;;;; machine's, from before it had aliases.
+;;;;
+;;;; ControlMemory MAP and UNMAP (CTR-ALIAS-MAP, CTR-ALIAS-UNMAP) and a memory
+;;;; block's mappings at a second address (CTR-MIRROR, CTR-UNMIRROR,
+;;;; VIEW-ADD) are aliases of the same pages [SCARLETNX
+;;;; src/3ds/kernel/kernel.c, alias, mirror and map_own_block, after
+;;;; Azahar's Process::Map and SharedMemory::Map]. The tables' bounds are
+;;;; ScarletNX's (src/3ds/runtime/internal.h): 16 MAP pairs and 8 mappings
+;;;; at a second address at a time.
 
 (in-package :sys.ctr)
 
@@ -48,6 +62,8 @@
 (defconstant +ms-private+ 5)
 (defconstant +ms-shared+ 6)
 (defconstant +ms-continuous+ 7)
+(defconstant +ms-aliased+ 8)                  ; a ControlMemory MAP's source
+(defconstant +ms-alias+ 9)                    ; its target
 (defconstant +ms-locked+ 11)
 (defconstant +perm-r+ 1)
 (defconstant +perm-w+ 2)
@@ -55,17 +71,29 @@
 
 (defconstant +va-pages+ #x40000)              ; the pages below #x40000000
 (defconstant +fc-pages+ #x8000)               ; FCRAM's pages
-(defconstant +low-pages+ #x10000)             ; the pages below #x10000000: code, heap, stack
+(defconstant +map-pages+ #x20000)             ; the pages below #x20000000: code, heap, stack, blocks, aliases
+(defconstant +pairs+ 16)                      ; ControlMemory MAP pairs at once
+(defconstant +views+ 8)                       ; memory blocks' mappings at a second address at once
 
 (declaim (type (simple-array u8 (#x40000)) *pg-state* *pg-perm*)
-         (type (simple-array u16 (#x10000)) *pg-fc*)
+         (type (simple-array u16 (#x20000)) *pg-fc*)
+         (type (simple-array u32 (16)) *pair-to* *pair-from* *pair-size*)
+         (type (simple-array u32 (8)) *view-va* *view-size* *view-key*)
          (type (simple-array u8 (#x8000)) *fc-owner*)
          (type (simple-array u32 (#x8000)) *fc-va*)
          (type u32 *linear-base* *app-size* *sys-size* *base-size* *fc-sys-next*))
 (defparameter *pg-state* (make-array #x40000 :element-type 'u8 :initial-element 0))
 (defparameter *pg-perm* (make-array #x40000 :element-type 'u8 :initial-element 0))
-;; a page below #x10000000: 1 + the FCRAM page behind it, 0 for none
-(defparameter *pg-fc* (make-array #x10000 :element-type 'u16 :initial-element 0))
+;; a page below #x20000000: 1 + the FCRAM page behind it, 0 for none
+(defparameter *pg-fc* (make-array #x20000 :element-type 'u16 :initial-element 0))
+;; ControlMemory MAP's pairs: the target, the source and the size (0: a free entry)
+(defparameter *pair-to* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *pair-from* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *pair-size* (make-array 16 :element-type 'u32 :initial-element 0))
+;; a memory block's mappings at a second address: the address, the size (0: a free entry) and the block's key
+(defparameter *view-va* (make-array 8 :element-type 'u32 :initial-element 0))
+(defparameter *view-size* (make-array 8 :element-type 'u32 :initial-element 0))
+(defparameter *view-key* (make-array 8 :element-type 'u32 :initial-element 0))
 ;; FCRAM page: 0 free, 1 the linear heap's, 2 another mapping's (at *FC-VA*)
 (defparameter *fc-owner* (make-array #x8000 :element-type 'u8 :initial-element 0))
 (defparameter *fc-va* (make-array #x8000 :element-type 'u32 :initial-element 0))
@@ -81,7 +109,9 @@
 
 (defun mem-reset ()
   (dotimes (i +va-pages+) (setf (aref *pg-state* i) 0 (aref *pg-perm* i) 0))
-  (dotimes (i +low-pages+) (setf (aref *pg-fc* i) 0))
+  (dotimes (i +map-pages+) (setf (aref *pg-fc* i) 0))
+  (dotimes (i +pairs+) (setf (aref *pair-size* i) 0))
+  (dotimes (i +views+) (setf (aref *view-size* i) 0))
   (dotimes (i +fc-pages+) (setf (aref *fc-owner* i) 0 (aref *fc-va* i) 0))
   (setq *fc-sys-next* (floor *app-size* +page+))
   nil)
@@ -151,23 +181,65 @@
     (dotimes (i (floor *app-size* +page+)) (unless (= (aref *fc-owner* i) 0) (setq n (+ n 1))))
     (* n +page+)))
 
-(defun fc-alloc (va size)
-  "SIZE bytes of the application's FCRAM for the mapping at VA (below #x10000000), page by page from the
-   region's top down -> 1, or 0 when there are not enough free pages (nothing taken)"
-  (declare (type u32 va size))
-  (let* ((n (ash (+ size #xFFF) -12)) (top (floor *app-size* +page+)) (free 0) (k 0) (i top))
-    (declare (type u32 n top free k i))
-    (dotimes (j top) (when (= (aref *fc-owner* j) 0) (setq free (+ free 1))))
-    (if (< free n)
+(defun fc-linear (i)
+  "the linear heap's address of FCRAM page I"
+  (declare (type u32 i))
+  (+ *linear-base* (* i +page+)))
+
+(defun linear-p (va)
+  "T when VA is in FCRAM's window at the linear base"
+  (declare (type u32 va))
+  (and (>= va *linear-base*) (< (- va *linear-base*) +fcram-size+)))
+
+(defun mem-set-linear (version)
+  "the linear heap's base of a kernel of VERSION (2.44 or later: +LINEAR-NEW+) [SCARLETNX], and FCRAM there one
+   memory that each mapping of its pages shows: before the loader's first FC-ALLOC"
+  (declare (type u32 version))
+  (setq *linear-base* (if (>= version #x22C) +linear-new+ +linear-old+))
+  (host-fmem-share *linear-base* +fcram-size+)
+  nil)
+
+(defun fc-show (va first n)
+  "VA's N pages show the FCRAM pages from FIRST (an alias of their linear addresses, none in the window), and
+   the page table says so"
+  (declare (type u32 va first n))
+  (unless (linear-p va)
+    (host-fmem-alias va (fc-linear first) (* n +page+))
+    (dotimes (k n)
+      (let ((p (+ (ash va -12) k)))
+        (when (< p +map-pages+) (setf (aref *pg-fc* p) (+ first k 1))))))
+  nil)
+
+(defun fc-alloc (va size keep)
+  "SIZE bytes of the application's FCRAM for the mapping at VA (below #x20000000): the highest free pages of the
+   region, given in their order -> 1, or 0 when there are not enough free pages (nothing taken). VA shows the
+   pages (FC-SHOW); with KEEP 1 they get VA's bytes first (the loader wrote them), else VA's bytes go"
+  (declare (type u32 va size keep))
+  (let* ((n (ash (+ size #xFFF) -12)) (top (floor *app-size* +page+)) (lo top) (got 0))
+    (declare (type u32 n top lo got))
+    ;; the lowest page of the N highest free ones
+    (loop while (and (< got n) (> lo 0))
+          do (setq lo (- lo 1))
+             (when (= (aref *fc-owner* lo) 0) (setq got (+ got 1))))
+    (if (< got n)
         0
-        (progn
-          (loop while (and (< k n) (> i 0))
-                do (setq i (- i 1))
-                   (when (= (aref *fc-owner* i) 0)
-                     (let ((v (+ va (* k +page+))))
-                       (setf (aref *fc-owner* i) +fc-other+ (aref *fc-va* i) v)
-                       (when (< (ash v -12) +low-pages+) (setf (aref *pg-fc* (ash v -12)) (+ i 1))))
-                     (setq k (+ k 1))))
+        (let ((k 0) (run-va 0) (run-first 0) (run-n 0))
+          (declare (type u32 k run-va run-first run-n))
+          (dotimes (j (- top lo))
+            (let ((i (+ lo j)))
+              (declare (type u32 i))
+              (when (= (aref *fc-owner* i) 0)
+                (let ((v (+ va (* k +page+))))
+                  (declare (type u32 v))
+                  (setf (aref *fc-owner* i) +fc-other+ (aref *fc-va* i) v)
+                  (when (= keep 1) (guest-move (fc-linear i) v +page+))
+                  ;; a run of pages that follow each other in FCRAM is one alias
+                  (if (and (> run-n 0) (= i (+ run-first run-n)))
+                      (setq run-n (+ run-n 1))
+                      (progn (unless (= run-n 0) (fc-show run-va run-first run-n))
+                             (setq run-va v run-first i run-n 1)))
+                  (setq k (+ k 1))))))
+          (unless (= run-n 0) (fc-show run-va run-first run-n))
           1))))
 
 (defun fc-alloc-sys (size)
@@ -215,16 +287,17 @@
           (+ *linear-base* (* first +page+))))))
 
 (defun fc-free (va size)
-  "the FCRAM pages behind [VA, VA + SIZE) are free again"
+  "the FCRAM pages behind [VA, VA + SIZE) are free again; VA's pages outside the window are pages of their own"
   (declare (type u32 va size))
   (dotimes (i (ash (+ size #xFFF) -12))
     (let ((v (+ va (* i +page+))))
       (cond ((and (>= v *linear-base*) (< v (+ *linear-base* *app-size*)))
              (setf (aref *fc-owner* (floor (- v *linear-base*) +page+)) 0))
-            ((< (ash v -12) +low-pages+)
+            ((< (ash v -12) +map-pages+)
              (let ((f (aref *pg-fc* (ash v -12))))
                (unless (= f 0)
-                 (setf (aref *fc-owner* (- f 1)) 0 (aref *fc-va* (- f 1)) 0 (aref *pg-fc* (ash v -12)) 0)))))))
+                 (setf (aref *fc-owner* (- f 1)) 0 (aref *fc-va* (- f 1)) 0 (aref *pg-fc* (ash v -12)) 0)
+                 (host-fmem-unalias v +page+)))))))
   nil)
 
 ;;; ---- physical addresses ----------------------------------------------------------------------------
@@ -250,7 +323,7 @@
   (cond ((and (>= va *linear-base*) (< va (+ *linear-base* *app-size*))) (+ +fcram-phys+ (- va *linear-base*)))
         ((and (>= va +vram-base+) (< va (+ +vram-base+ +vram-size+))) (+ +vram-phys+ (- va +vram-base+)))
         ((and (>= va +dspram-base+) (< va (+ +dspram-base+ +dspram-size+))) va)
-        ((< (ash va -12) +low-pages+)
+        ((< (ash va -12) +map-pages+)
          (let ((f (aref *pg-fc* (ash va -12))))
            (if (= f 0) 0 (+ +fcram-phys+ (* (- f 1) +page+) (logand va #xFFF)))))
         (t
@@ -261,3 +334,156 @@
              (when (and (= r 0) (= (aref *fc-owner* i) +fc-other+) (= (aref *fc-va* i) (logand va #xFFFFF000)))
                (setq r (+ +fcram-phys+ (* i +page+) (logand va #xFFF)))))
            r))))
+
+;;; ---- aliases: ControlMemory MAP, a memory block at a second address ---------------------------------
+
+;; what CTR-ALIAS-MAP and CTR-ALIAS-UNMAP give back; the kernel makes them its result codes
+(defconstant +mm-ok+ 0)
+(defconstant +mm-bad-address+ 1)
+(defconstant +mm-bad-state+ 2)
+(defconstant +mm-full+ 3)
+(defconstant +mm-no-pair+ 4)
+
+(defun ctr-mirror (va source size)
+  "the SIZE bytes at VA show the FCRAM pages behind SOURCE (which keeps them) -> 1, or 0 when a page of SOURCE
+   has no FCRAM page behind it (nothing changed)"
+  (declare (type u32 va source size))
+  (let ((n (ash size -12)) (ok 1))
+    (declare (type u32 n ok))
+    (dotimes (k n)
+      (let ((p (ctr-vaddr->paddr (+ source (* k +page+)))))
+        (when (or (< p +fcram-phys+) (>= (- p +fcram-phys+) +fcram-size+)) (setq ok 0))))
+    (when (= ok 1)
+      (dotimes (k n)
+        (fc-show (+ va (* k +page+)) (ash (- (ctr-vaddr->paddr (+ source (* k +page+))) +fcram-phys+) -12) 1)))
+    ok))
+
+(defun ctr-unmirror (va size)
+  "the SIZE bytes at VA no longer show other pages: pages of their own again (none in the window)"
+  (declare (type u32 va size))
+  (unless (linear-p va)
+    (host-fmem-unalias va size)
+    (dotimes (k (ash size -12))
+      (let ((p (+ (ash va -12) k)))
+        (when (< p +map-pages+) (setf (aref *pg-fc* p) 0)))))
+  nil)
+
+(defun overlap-p (a b size)
+  "T when the SIZE bytes at A and at B overlap"
+  (declare (type u32 a b size))
+  (or (< (wrap 32 (- b a)) size) (< (wrap 32 (- a b)) size)))
+
+(defun heap-range-p (va size)
+  (declare (type u32 va size))
+  (and (>= va +heap-base+) (< va +heap-end+) (<= size (- +heap-end+ va))))
+
+(defun heap-private-p (va size)
+  "T when each page of [VA, VA + SIZE) is the heap's own: private, readable and writable, with FCRAM behind it"
+  (declare (type u32 va size))
+  (let ((ok (heap-range-p va size)))
+    (when ok
+      (dotimes (k (ash size -12))
+        (let ((v (+ va (* k +page+))))
+          (unless (and (= (ctr-page-state v) +ms-private+) (= (logand (ctr-page-perm v) 3) 3)
+                       (/= (aref *pg-fc* (ash v -12)) 0))
+            (setq ok nil)))))
+    ok))
+
+(defun pair-find (to from size)
+  "the entry of the MAP pair TO, FROM, SIZE, or +PAIRS+"
+  (declare (type u32 to from size))
+  (let ((r +pairs+))
+    (declare (type u32 r))
+    (dotimes (i +pairs+)
+      (when (and (= r +pairs+) (/= (aref *pair-size* i) 0) (= (aref *pair-to* i) to) (= (aref *pair-from* i) from)
+                 (= (aref *pair-size* i) size))
+        (setq r i)))
+    r))
+
+(defun pair-free ()
+  "a free entry of the MAP pairs, or +PAIRS+"
+  (let ((r +pairs+))
+    (declare (type u32 r))
+    (dotimes (i +pairs+) (when (and (= r +pairs+) (= (aref *pair-size* i) 0)) (setq r i)))
+    r))
+
+(defun ctr-alias-map (target source size perm)
+  "ControlMemory MAP: TARGET shows the heap's pages at SOURCE with PERM. SOURCE becomes Aliased (read and
+   write), TARGET Alias [SCARLETNX kernel.c, alias] -> +MM-OK+, or what refuses it (nothing changed)"
+  (declare (type u32 target source size perm))
+  (cond ((not (heap-range-p source size)) +mm-bad-address+)
+        ((overlap-p target source size) +mm-bad-state+)
+        ((or (> size (- #x20000000 (min target #x20000000))) (not (ctr-range-free-p target size))
+             (not (heap-private-p source size)))
+         +mm-bad-state+)
+        ((= (pair-free) +pairs+) +mm-full+)
+        (t (let ((i (pair-free)))
+             (ctr-mirror target source size)
+             (ctr-map target size +ms-alias+ perm)
+             (ctr-map source size +ms-aliased+ (logior +perm-r+ +perm-w+))
+             (setf (aref *pair-to* i) target (aref *pair-from* i) source (aref *pair-size* i) size)
+             +mm-ok+))))
+
+(defun ctr-alias-unmap (target source size perm)
+  "ControlMemory UNMAP of the pair that MAP made: TARGET free again, SOURCE the heap's own with PERM ->
+   +MM-OK+, or what refuses it (+MM-NO-PAIR+: not a pair that MAP made; nothing changed)"
+  (declare (type u32 target source size perm))
+  (cond ((not (heap-range-p source size)) +mm-bad-address+)
+        ((overlap-p target source size) +mm-bad-state+)
+        (t (let ((i (pair-find target source size)))
+             (if (= i +pairs+)
+                 +mm-no-pair+
+                 (progn
+                   (ctr-unmirror target size)
+                   (ctr-unmap target size)
+                   (ctr-map source size +ms-private+ perm)
+                   (setf (aref *pair-size* i) 0)
+                   +mm-ok+))))))
+
+(defun view-add (va size key)
+  "a memory block's mapping at a second address, VA (SIZE bytes, the block's KEY) -> 1, or 0 when the table is
+   full"
+  (declare (type u32 va size key))
+  (let ((r 0))
+    (declare (type u32 r))
+    (dotimes (i +views+)
+      (when (and (= r 0) (= (aref *view-size* i) 0))
+        (setf (aref *view-va* i) va (aref *view-size* i) size (aref *view-key* i) key)
+        (setq r 1)))
+    r))
+
+(defun view-find (va key)
+  "the entry of block KEY's mapping at VA (VA 0: any of KEY's), or +VIEWS+"
+  (declare (type u32 va key))
+  (let ((r +views+))
+    (declare (type u32 r))
+    (dotimes (i +views+)
+      (when (and (= r +views+) (/= (aref *view-size* i) 0) (= (aref *view-key* i) key)
+                 (or (= va 0) (= (aref *view-va* i) va)))
+        (setq r i)))
+    r))
+
+(defun view-free-p ()
+  "T when the table of mappings at a second address has a free entry"
+  (let ((r nil))
+    (dotimes (i +views+) (when (= (aref *view-size* i) 0) (setq r t)))
+    r))
+
+(defun mem-realias ()
+  "the aliases again after a state load, which gave guest memory with none: FCRAM shared at the linear base,
+   and each page that the page table maps to an FCRAM page outside the window an alias of it"
+  (host-fmem-share *linear-base* +fcram-size+)
+  (let ((run-p 0) (run-f 0) (run-n 0))
+    (declare (type u32 run-p run-f run-n))
+    (dotimes (p +map-pages+)
+      (let ((f (aref *pg-fc* p)))
+        (declare (type u32 f))
+        (if (and (/= f 0) (not (linear-p (* p +page+))))
+            (if (and (> run-n 0) (= p (+ run-p run-n)) (= (- f 1) (+ run-f run-n)))
+                (setq run-n (+ run-n 1))
+                (progn (unless (= run-n 0) (host-fmem-alias (* run-p +page+) (fc-linear run-f) (* run-n +page+)))
+                       (setq run-p p run-f (- f 1) run-n 1)))
+            (progn (unless (= run-n 0) (host-fmem-alias (* run-p +page+) (fc-linear run-f) (* run-n +page+)))
+                   (setq run-n 0)))))
+    (unless (= run-n 0) (host-fmem-alias (* run-p +page+) (fc-linear run-f) (* run-n +page+))))
+  nil)

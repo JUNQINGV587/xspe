@@ -140,9 +140,10 @@
                       (aref *seg-addr* 1) ro-at (aref *seg-pages* 1) ro-pages (aref *seg-size* 1) ro
                       (aref *seg-addr* 2) data-at (aref *seg-pages* 2) data-pages (aref *seg-size* 2) data)
                 (setq *bss-size* 0 *stack-size* #x40000 *main-prio* #x30 *kernel-version* #x22C *system-mode* 0)
+                (mem-set-linear *kernel-version*)
                 (dotimes (i 3)
                   (let ((n (* (aref *seg-pages* i) +page+)))
-                    (fc-alloc (aref *seg-addr* i) n)
+                    (fc-alloc (aref *seg-addr* i) n 1)
                     (ctr-map (aref *seg-addr* i) n (if (= i 2) +ms-private+ +ms-code+)
                              (case i (0 (logior +perm-r+ +perm-x+)) (1 +perm-r+) (t (logior +perm-r+ +perm-w+))))))
                 (when (> hsize #x20)
