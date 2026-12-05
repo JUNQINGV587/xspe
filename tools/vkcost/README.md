@@ -92,8 +92,9 @@ tools/vkcost/run.sh build-vkcost/vkcost results/$(date +%F)      # Linux, BSD
 tools\vkcost\run.ps1 -Bin build-vkcost\vkcost.exe -Out results\2026-12-05   # Windows
 ```
 
-The scripts sample the clocks with `nvidia-smi` every 250 ms (`clocks.csv`) when it
-exists. `vkcost --only SUBSTRING` runs only the cases whose command, variant or
+The scripts sample the clocks every 250 ms into `clocks.csv`: with `nvidia-smi`
+where it exists, else (`run.sh`, Linux) from an AMD card's amdgpu files (shader
+and memory clock, load, temperature, power). `vkcost --only SUBSTRING` runs only the cases whose command, variant or
 pipeline contain it; `--quick` runs N up to 16 and 3 runs; `--runs N` sets the runs
 of each N (1 to 63, 30 by default); `--seed N` shuffles the cases (0, the default,
 keeps their order); `--validate` turns on `VK_LAYER_KHRONOS_validation` (use it
@@ -101,14 +102,9 @@ with `--quick`: the layer changes the CPU times). vkcost measures the first
 discrete GPU, else the first GPU; `device.txt` names it. `vkcost --list` prints
 the version, the case set and every case in it, and needs no GPU.
 
-For a price, run it 5 times with different seeds, and join the runs:
-
-```sh
-for s in 1 2 3 4 5; do tools/vkcost/run.sh build-vkcost/vkcost results/seed$s --seed $s; done
-python tools/vkcost/aggregate.py results/joined results/seed1 results/seed2 results/seed3 results/seed4 results/seed5
-python tools/vkcost/fit.py results/joined        # fits.csv, fits.md
-python tools/vkcost/summarize.py results/joined  # prices.csv, summary.md
-```
+For a price, run it 5 times with different seeds and join the runs with
+`aggregate.py`, then `fit.py` (`fits.csv`, `fits.md`) and `summarize.py`
+(`prices.csv`, `summary.md`): "Run it on your card" has the commands.
 
 `fit.py` fits `cost = A + B1*C1 + B2*C2 + ...` for each command: A is the base
 cost, each Bi the price of one instance of a category Ci (bytes, pixels, colour
@@ -116,6 +112,43 @@ attachments, barriers in one call, sets, vertices, covered pixels, groups, comma
 buffers in a submit). The points are the medians at the largest N, weighted by
 1/y^2. Each coefficient has its standard error, and each group the worst relative
 residual.
+
+## Run it on your card
+
+A card's prices come from five runs on it. Linux or BSD, with the Vulkan loader
+and headers, `glslc`, CMake, a C compiler and Python 3, from the top of xspe:
+
+```sh
+cmake -S tools/vkcost -B build-vkcost -DCMAKE_BUILD_TYPE=Release && cmake --build build-vkcost
+build-vkcost/vkcost --list | head -1
+for s in 1 2 3 4 5; do tools/vkcost/run.sh build-vkcost/vkcost results/seed$s --seed $s || break; done
+python3 tools/vkcost/aggregate.py results/joined results/seed1 results/seed2 results/seed3 results/seed4 results/seed5
+python3 tools/vkcost/fit.py results/joined && python3 tools/vkcost/summarize.py results/joined
+```
+
+Windows, in PowerShell, with MSYS2 ucrt64 or the LunarG SDK:
+
+```powershell
+cmake -S tools\vkcost -B build-vkcost -DCMAKE_BUILD_TYPE=Release; cmake --build build-vkcost
+foreach ($s in 1..5) { tools\vkcost\run.ps1 -Bin build-vkcost\vkcost.exe -Out results\seed$s -Extra "--seed $s" }
+python tools\vkcost\aggregate.py results\joined results\seed1 results\seed2 results\seed3 results\seed4 results\seed5
+python tools\vkcost\fit.py results\joined; python tools\vkcost\summarize.py results\joined
+```
+
+`vkcost --list | head -1` says the version the runs will have. One run takes 7
+minutes on an RTX 4090 and 8.5 on an RX 6700 XT. While they run, close what uses
+the GPU (games, video, a browser playing video, emulators, other compute) and
+build nothing; an open desktop is fine. A laptop stays on its charger, in its
+performance mode.
+
+The results come in by a pull request that adds `tools/vkcost/results/<chip>-<date>/`:
+the files of `results/joined` (`device.txt`, `vkcost.csv`, `fits.csv`, `fits.md`,
+`prices.csv`, `summary.md`), each run's `clocks.csv` as `clocks-seed1.csv` to
+`clocks-seed5.csv`, and a `report.md`: the machine (GPU, driver, OS, CPU), what
+else ran, the clocks during the runs, and what stands out. `<chip>` is the GPU's
+chip, in lower case, as Mesa's drivers end its name (`(RADV NAVI22)`: `navi22`);
+for a card without one, the vendorID and deviceID of `device.txt`'s `ids:` line
+(`1002-73df`). A cost model then takes the folder ("Into a cost model").
 
 ## The result folder
 
