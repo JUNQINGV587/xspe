@@ -25,6 +25,8 @@ marked *(unverified)*.
 | `sem.lisp` | the 39 instructions of pica.decode: arithmetic (formats 1, 1i, 1c, 5, 5i) and flow control (formats 2, 3) |
 | `exec.lisp` | the decoder, the executor, `pica-step` with the scopes' closing, `pica-run` |
 | `asm.lisp` | `pica-assemble`, `pica-opdesc-word`, `pica-disassemble` |
+| `frag.lisp` | the fragment units: the TEV operation, its scale and the blend as declared expressions (`*pica-tev-op-expr*`, `*pica-tev-scale-expr*`, `*pica-blend-expr*`) and the functions made from them; the operand modifiers, the six stages (`pica-tev`), fog, the comparisons, stencil actions, logic ops |
+| `raster.lisp` | the reference PICA200: a batch's triangles clipped, rasterized at pixel centres in 12.4 and coloured into the buffers in memory (`pica-raster-batch`) |
 
 ## The choice: committed Lisp, written from pica.decode
 

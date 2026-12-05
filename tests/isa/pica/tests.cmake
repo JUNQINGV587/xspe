@@ -7,3 +7,6 @@ xspe_eval_test(pica_sem ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_t}/
 xspe_eval_test(pica_prog ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/prog.lisp ${pica_t}/run.lisp)
 xspe_eval_test(pica_cmd ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_t}/cmd.lisp)
 xspe_lower_test(pica ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/prog.lisp)
+# the reference PICA200 (src/isa/pica/raster.lisp, frag.lisp): triangles of our own rasterized into memory,
+# their pixels against hand-worked values
+xspe_eval_test(pica_raster ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_t}/raster.lisp)
