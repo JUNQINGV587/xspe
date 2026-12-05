@@ -6,7 +6,7 @@
 # memory, 2D, copy). dispatch.lisp comes after every file that defines
 # methods. gen/methods.lisp (the classes' methods, from NVIDIA's
 # open-gpu-doc), gen/qmd.lisp (the compute launch descriptor's fields),
-# gen/tex.lisp (the texture header's and the sampler's fields),
+# gen/tex.lisp (the texture header's and the sampler's fields), gen/sph.lisp (the shader program header's),
 # gen/formats.lisp (the formats and their blocks) and gen/gmmu.lisp (the
 # GMMU's entries, from nvgpu) are made by tools/mxgen and committed
 # (tools/mxgen/CMakeLists.txt). params.lisp has the bounds the build fixes.
@@ -27,12 +27,14 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/methods.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/qmd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/tex.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/sph.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fmtgfx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/upload.lisp
     ${CMAKE_CURRENT_LIST_DIR}/m3d.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cbuf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/draw.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tex.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sph.lisp
     ${CMAKE_CURRENT_LIST_DIR}/blit.lisp
     ${CMAKE_CURRENT_LIST_DIR}/compute.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dma.lisp

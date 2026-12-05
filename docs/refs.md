@@ -150,7 +150,12 @@ they belong to.
   TEXHEAD_BL_COMPONENTS_SIZES) and `clb197.h`'s SET_COLOR_TARGET_FORMAT
   and SET_ZT_FORMAT values: the formats, in
   src/isa/maxwell/gen/formats.lisp (tools/mxgen; cpmfile `open-gpu-doc`,
-  fetched only with XSPE_REGEN).
+  fetched only with XSPE_REGEN). `classes/3d/cla097sph.h`: the shader
+  program header's type 1 (SPHV3T1_) and type 2 (SPHV3T2_) fields, in
+  src/isa/maxwell/gen/sph.lisp (tools/mxgen `--sph`); and
+  `Shader-Program-Header/Shader-Program-Header.html`, the header's
+  structure (Tables 8 on: the IMAP and OMAP parts in order) and its
+  fields' meaning, for src/isa/maxwell/sph.lisp.
 - **[NVGPU]** NVIDIA. *nvgpu*, the Tegra GPU driver of Linux for Tegra, as
   OE4T keeps it, https://github.com/OE4T/linux-nvgpu, commit
   `7fbefcbf4b39643ab414454e6e4154865b333757` (tag `l4t/l4t-r32.7.6`,
@@ -685,6 +690,16 @@ they belong to.
   "ld", "st", "ipa", "out", "pixld" and "mov" lines of the attribute and
   system value instructions, sys_sr's names, tabefe8_0's PIXLD values).
   Checked by sm53_witness (XSPE_ENVYTOOLS_DIR).
+- **[MESANVC0]** Mesa's nvc0 driver,
+  `src/gallium/drivers/nouveau/nvc0/nvc0_program.c`, MIT (copyright 2010
+  Christoph Bumiller); read at Mesa commit
+  `aef7195d4f0eb45087c1d3c2baa596595efe6d96` (2026-12-05), file SHA-256
+  `f5b42889c591b69032cc0048f32459760b867e6426b6b10c7dd69f8746775a76`. Facts
+  only: where nvc0_vtgp_gen_header and nvc0_fp_gen_header put the
+  shader program header's map bits for an attribute word (type 1: input
+  word a at hdr[5 + a / 32], output word a at hdr[13 + (a - 0x10) / 32];
+  type 2: two bits for a generic, colour or texture word), and the words
+  of maxwell_sph's headers (hdr[0], hdr[5], hdr[18], hdr[19]).
 
 - **[LZ4BLOCK]** Y. Collet. *LZ4 Block Format Description*,
   `doc/lz4_Block_format.md` of https://github.com/lz4/lz4, tag `v1.10.0`

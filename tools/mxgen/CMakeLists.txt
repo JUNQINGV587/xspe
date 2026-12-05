@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# mxgen: NVIDIA's class headers (open-gpu-doc) -> src/isa/maxwell/gen/methods.lisp, formats.lisp, qmd.lisp and tex.lisp,
+# mxgen: NVIDIA's class headers (open-gpu-doc) -> src/isa/maxwell/gen/methods.lisp, formats.lisp, qmd.lisp, tex.lisp and sph.lisp,
 # and nvgpu's GMMU header -> gen/gmmu.lisp (committed). Built only with -DXSPE_REGEN=ON, where cmake/deps.cmake provides
 # open-gpu-doc and nvgpu. The target maxwell_gen rewrites the files; the tests maxwell_regen, maxwell_formats_regen,
-# maxwell_qmd_regen, maxwell_tex_regen and maxwell_gmmu_regen check them.
+# maxwell_qmd_regen, maxwell_tex_regen, maxwell_sph_regen and maxwell_gmmu_regen check them.
 add_executable(mxgen mxgen.c)
 target_compile_options(mxgen PRIVATE -std=c99 -Wall -Wextra)
 
@@ -28,6 +28,10 @@ set(XSPE_MXGEN_QMD_ARGS --root ${XSPE_OPEN_GPU_DOC_DIR} --version ${XSPE_OPEN_GP
 set(XSPE_MXGEN_TEX_ARGS --root ${XSPE_OPEN_GPU_DOC_DIR} --version ${XSPE_OPEN_GPU_DOC_VERSION}
     tic-bl=classes/3d/clb197tex.h:NVB197_TEXHEAD_BL_ tic-pitch=classes/3d/clb197tex.h:NVB197_TEXHEAD_PITCH_
     tic-1d=classes/3d/clb197tex.h:NVB197_TEXHEAD_1D_ tsc=classes/3d/clb197tex.h:NVB197_TEXSAMP CACHE INTERNAL "")
+# the shader program header: type 1 (the vertex, tessellation and geometry programs') and type 2 (the pixel
+# programs'), as KIND=HEADER:PREFIX
+set(XSPE_MXGEN_SPH_ARGS --root ${XSPE_OPEN_GPU_DOC_DIR} --version ${XSPE_OPEN_GPU_DOC_VERSION}
+    vtg=classes/3d/cla097sph.h:NVA097_SPHV3T1_ ps=classes/3d/cla097sph.h:NVA097_SPHV3T2_ CACHE INTERNAL "")
 # the GMMU's page directory and page table entries of the Switch's GPU, as CHIP=HEADER
 set(XSPE_MXGEN_GMMU_ARGS --root ${XSPE_NVGPU_DIR} --version ${XSPE_NVGPU_VERSION}
     gm20b=drivers/gpu/nvgpu/include/nvgpu/hw/gm20b/hw_gmmu_gm20b.h CACHE INTERNAL "")
@@ -36,6 +40,7 @@ add_custom_target(maxwell_gen
     COMMAND mxgen --formats -o ${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/formats.lisp ${XSPE_MXGEN_FORMAT_ARGS}
     COMMAND mxgen --qmd -o ${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/qmd.lisp ${XSPE_MXGEN_QMD_ARGS}
     COMMAND mxgen --tex -o ${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/tex.lisp ${XSPE_MXGEN_TEX_ARGS}
+    COMMAND mxgen --sph -o ${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/sph.lisp ${XSPE_MXGEN_SPH_ARGS}
     COMMAND mxgen --gmmu -o ${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/gmmu.lisp ${XSPE_MXGEN_GMMU_ARGS}
     COMMENT "Regenerating src/isa/maxwell/gen/*.lisp from open-gpu-doc ${XSPE_OPEN_GPU_DOC_VERSION} and nvgpu ${XSPE_NVGPU_VERSION}"
     VERBATIM)

@@ -91,6 +91,9 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
             -DGOLDEN=${XSPE_GOLDEN_DIR}/maxwell_blcopy.out -P ${maxwell_t}/bxref.cmake)
     set_tests_properties(maxwell_blcopy_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 endif()
+# the shader program header (sph.lisp, gen/sph.lisp): our own headers of both types, their fields, the attribute
+# words their maps name, a dual vertex program's header
+xspe_eval_test(maxwell_sph ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${maxwell_t}/sph.lisp)
 # the texture headers and samplers (tex.lisp, gen/tex.lisp): hand-built words, their fields and the abstract state's
 # units; txref.c prints ScarletNX's tic_decode and tsc_decode of the same words (with a checkout), which must give the
 # lines of maxwell_tex.out before "kit:"
@@ -115,7 +118,8 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     endif()
 endif()
 # the committed class tables (src/isa/maxwell/gen/methods.lisp), formats (gen/formats.lisp) and QMD fields
-# (gen/qmd.lisp), texture header and sampler fields (gen/tex.lisp) against a fresh
+# (gen/qmd.lisp), texture header and sampler fields (gen/tex.lisp) and shader program header fields (gen/sph.lisp)
+# against a fresh
 # run of tools/mxgen on the pinned open-gpu-doc (XSPE_REGEN)
 if(XSPE_REGEN AND TARGET mxgen)
     add_test(NAME maxwell_regen
@@ -137,6 +141,11 @@ if(XSPE_REGEN AND TARGET mxgen)
         COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:mxgen>;--tex;-o;@OUT@;${XSPE_MXGEN_TEX_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxgen-tex/tex.lisp
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/tex.lisp
+            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
+    add_test(NAME maxwell_sph_regen
+        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:mxgen>;--sph;-o;@OUT@;${XSPE_MXGEN_SPH_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxgen-sph/sph.lisp
+            -DREF=${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/sph.lisp
             -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
     # the GMMU's entries (gen/gmmu.lisp) against a fresh run on the pinned nvgpu
     add_test(NAME maxwell_gmmu_regen

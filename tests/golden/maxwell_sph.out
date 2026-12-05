@@ -1,0 +1,44 @@
+vs sph-type                              00000001
+vs shader-type (vertex 1)                00000001
+vs version                               00000003
+vs sass-version                          00000001
+vs local memory low                      00000100
+vs generic-imap-x(0)                     00000001
+vs generic-imap-x(1)                     00000000
+vs imap-vertex-id                        00000001
+vs omap-position-w                       00000001
+vs generic-omap-z(1)                     00000001
+vs input a[0x80]                         00000001
+vs input a[0x8c]                         00000001
+vs input a[0x90]                         00000000
+vs input a[0x2fc]                        00000001
+vs output a[0x70]                        00000001
+vs output a[0x7c]                        00000001
+vs output a[0x80]                        00000000
+vs output a[0x90]                        00000001
+vs output a[0x9c]                        00000001
+vs output a[0x400]                       00000000
+ps sph-type                              00000002
+ps shader-type (pixel 5)                 00000005
+ps kills-pixels                          00000001
+ps generic-imap-w(0) (perspective 2)     00000002
+ps generic-imap-x(1) (constant 1)        00000001
+ps omap-alpha(0)                         00000001
+ps omap-red(1)                           00000000
+ps omap-depth                            00000001
+ps omap-sample-mask                      00000000
+ps input a[0x7c]                         00000001
+ps input a[0x80]                         00000002
+ps input a[0x8c]                         00000002
+ps input a[0x90]                         00000001
+ps input a[0x94]                         00000000
+ps input a[0x2c0]                        00000001
+ps input a[0x300]                        00000000
+ps output a[0x70] (none)                 00000000
+dual local memory low (B's)              00000100
+dual word 13                             0FF0F000
+dual output a[0xa0] (A's generic 2)      00000001
+dual output a[0x90] (B's generic 1)      00000001
+dual input a[0x2fc] (B's vertex id)      00000001
+PASS
+[exit 0]
