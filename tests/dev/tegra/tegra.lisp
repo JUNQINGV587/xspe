@@ -335,9 +335,28 @@
            "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff")
     (check "se CTR: the counter stepped twice" (tse-read s #x314) #x01FFFDFC)
     ;; the key slot's read protection
-    (tse-write s (+ #x284 (* 4 3)) 1 +all+)
     (tse-write s #x31C (logior (ash 3 4) 0) +all+)
+    (check "se KEYTABLE_ACCESS: at reset a key reads back" (tse-read s #x320) #x03020100)
+    (tse-write s (+ #x284 (* 4 3)) #xFFFFFF7E +all+)              ; Hekate's ~flags: KEYREAD off
     (check "se KEYTABLE_ACCESS: a protected key reads 0" (tse-read s #x320) 0)
+    (tse-write s (+ #x284 (* 4 3)) #xFFFFFFFF +all+)
+    (check "se KEYTABLE_ACCESS: sticky, 7 bits" (list (tse-read s (+ #x284 (* 4 3))) (tse-read s #x320)) '(#x7E 0))
+    (tse-write s (+ #x284 (* 4 3)) #x7C +all+)                    ; KEYUPDATE off
+    (tse-write s #x320 #x11111111 +all+)
+    (tse-write s (+ #x284 (* 4 4)) #x7D +all+)                    ; slot 4: KEYREAD on, KEYUPDATE off
+    (tse-write s #x31C (logior (ash 4 4) 0) +all+)
+    (tse-write s #x320 #x22222222 +all+)
+    (check "se KEYTABLE_ACCESS: KEYUPDATE off drops the write" (tse-read s #x320) 0)
+    ;; the security registers: at reset, then sticky (SOFT_SETTING free)
+    (check "se security registers at reset"
+           (mapcar (lambda (o) (tse-read s o)) '(#x000 #x004 #x280 #x40C #x410 #x414))
+           '(#x10005 1 #xFFFF 3 7 7))
+    (tse-write s #x000 #x00001 +all+)
+    (tse-write s #x000 #x10007 +all+)
+    (check "se SE_SECURITY: PERKEY_SETTING sticky, SOFT_SETTING free" (tse-read s #x000) #x10003)
+    (tse-write s #x280 #xFFDF +all+)
+    (tse-write s #x280 #xFFFFFFFF +all+)
+    (check "se CRYPTO_SECURITY_PERKEY: sticky, 16 bits" (tse-read s #x280) #xFFDF)
     ;; SHA-256
     (check "se SHA-256 \"abc\"" (se-sha s (map 'list #'char-code "abc"))
            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
@@ -349,6 +368,12 @@
     (let ((a (get-phys #x80031000 16)))
       (se-run s (ash 2 12) (ash 1 3) (make-list 16 :initial-element 0))
       (check "se RNG: two blocks differ" (equal a (get-phys #x80031000 16)) nil))
+    ;; RNG into the SRK (the secure monitor's start): done, no error, nothing written to memory
+    (put-phys #x80031000 (make-list 16 :initial-element #xAA))
+    (check "se RNG to the SRK: OP_DONE, no ERR_STAT"
+           (logand (se-run s (logior (ash 2 12) (ash 3 2)) (ash 1 3) (make-list 16 :initial-element 0)) #x10010) #x10)
+    (check "se RNG to the SRK: ERR_STATUS 0, memory untouched"
+           (list (tse-read s #x804) (get-phys #x80031000 16)) (list 0 (make-list 16 :initial-element #xAA)))
     (check "se RSA: refused, ERR_STAT"
            (logand (se-run s (ash 4 12) 0 (make-list 16 :initial-element 0)) #x10000) #x10000)))
 

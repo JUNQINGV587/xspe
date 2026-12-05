@@ -64,10 +64,18 @@ ok se CBC: the updated IV, the last block's output
 ok se CBC decrypt: F.2.2
 ok se CTR: F.5.1
 ok se CTR: the counter stepped twice
+ok se KEYTABLE_ACCESS: at reset a key reads back
 ok se KEYTABLE_ACCESS: a protected key reads 0
+ok se KEYTABLE_ACCESS: sticky, 7 bits
+ok se KEYTABLE_ACCESS: KEYUPDATE off drops the write
+ok se security registers at reset
+ok se SE_SECURITY: PERKEY_SETTING sticky, SOFT_SETTING free
+ok se CRYPTO_SECURITY_PERKEY: sticky, 16 bits
 ok se SHA-256 "abc"
 ok se SHA-256 of FIPS 180's two-block message
 ok se RNG: two blocks differ
+ok se RNG to the SRK: OP_DONE, no ERR_STAT
+ok se RNG to the SRK: ERR_STATUS 0, memory untouched
 tegra se: RSA is not described
 ok se RSA: refused, ERR_STAT
 ok tsec DMA: 256 bytes into IMEM at 100h

@@ -19,8 +19,22 @@
 ;;;; AES. Sixteen key slots of sixteen words: the key (0-7), the original
 ;;;; IV (8-11), the updated IV (12-15), written and read through
 ;;;; KEYTABLE_ADDR (31Ch: the slot 7:4, the word 3:0) and KEYTABLE_DATA
-;;;; (320h); KEYTABLE_ACCESS (284h + 4 * slot) bit 0 set forbids reading
-;;;; the key back (it reads 0). CRYPTO_CONFIG (304h) gives the datapath of
+;;;; (320h). KEYTABLE_ACCESS (284h + 4 * slot) gives a slot's rights, 1
+;;;; allowed: KEYREAD (0: else the key reads 0), KEYUPDATE (1: else a write
+;;;; to the key is dropped), OIVREAD (2), OIVUPDATE (3), UIVREAD (4),
+;;;; UIVUPDATE (5) the same for the IVs, KEYUSE (6) ([HEKATE] se_t210.h
+;;;; SE_KEY_TBL_DIS_*, written as ~flags; KEYUSE not looked at here).
+;;;;
+;;;; The security registers are sticky: a write can clear their bits, not
+;;;; set them, until the next reset ([AMS] libexosphere se_suspend.cpp
+;;;; "sticky bits", the values the secure monitor checks; the reset values
+;;;; are all rights given, *unverified*): SE_SECURITY (000h) HARD_SETTING
+;;;; (0) and PERKEY_SETTING (2), reset 1 (ENG_DIS (1) and SOFT_SETTING (16)
+;;;; written freely, reset 0 and 1); TZRAM_SECURITY (004h) bit 0;
+;;;; CRYPTO_SECURITY_PERKEY (280h) a bit per slot; KEYTABLE_ACCESS 7 bits;
+;;;; RSA_SECURITY_PERKEY (40Ch) 2 bits; RSA_KEYTABLE_ACCESS (410h, 414h) 3
+;;;; bits. Who may access them (the secure world only, by PERKEY_SETTING) is
+;;;; not modelled. CRYPTO_CONFIG (304h) gives the datapath of
 ;;;; each 16-byte block: the key slot (27:24), the core (8: encrypt), the
 ;;;; input (4:3: memory, the random source, the last AES output, the
 ;;;; counter at 308h-314h), XOR (2:1: bypass, before the core, after it)
@@ -32,6 +46,9 @@
 ;;;; the last chaining value and the counter its next value (big-endian
 ;;;; over its 16 bytes, *unverified*). The key-slot destination (KEYTABLE_DST,
 ;;;; 330h: the slot 11:8, the quad 1:0) writes the output block into a slot.
+;;;; The SRK destination (3) writes it into the secure reference key, which
+;;;; no register reads back ([AMS] libexosphere se: the secure monitor makes
+;;;; it with RNG at its start; only the context save, refused, uses it).
 ;;;;
 ;;;; SHA-256. The message is the IN list's bytes; MSG_LENGTH (204h) is the
 ;;;; whole message's bits, MSG_LEFT (214h) the bits still to hash counting
@@ -44,7 +61,7 @@
 ;;;; zero key, a block each time (the same numbers on every run).
 ;;;;
 ;;;; Refused, said once: 192-bit keys, SHA modes other than SHA-256, RSA,
-;;;; the SRK and the context save.
+;;;; and the context save.
 
 (in-package :dev.tegra)
 
@@ -56,6 +73,8 @@
   (chain (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (16)))          ; the chaining value
   (rng 0 :type (unsigned-byte 64))                       ; the random source's counter
+  (srk (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4)))          ; the secure reference key
   (stage 0 :type (unsigned-byte 32)))                    ; flat scratch, 128 bytes, from TSE-ATTACH:
                                                          ; 0 a memory block (64 for SHA), 32 the output,
                                                          ; 64 the core's block, 96 a key
@@ -63,9 +82,26 @@
 (defmacro tse-r (s off) `(dev-reg ,s ,off))
 
 (defun tse-attach (s)
+  "after the device's reset: its scratch, and the security registers at their reset values"
   (declare (type tegra-se s))
   (setf (tse-stage s) (stage-alloc 128))
+  (setf (tse-r s #x000) #x10005 (tse-r s #x004) 1 (tse-r s #x280) #xFFFF (tse-r s #x40C) 3
+        (tse-r s #x410) 7 (tse-r s #x414) 7)
+  (dotimes (k 16) (setf (tse-r s (+ #x284 (* 4 k))) #x7F))
   nil)
+
+(defun tse-sticky (s off v mask bits)
+  "a sticky register's write: of BITS, only those already 1 that the write keeps 1"
+  (declare (type tegra-se s) (type u32 off v mask bits))
+  (setf (tse-r s off) (logand (tse-r s off) (dev-merge (tse-r s off) v mask) bits))
+  nil)
+
+(defmacro tse-right (s slot bit)
+  `(logbitp ,bit (tse-r ,s (+ #x284 (* 4 ,slot)))))
+
+;; the right a key-table word needs: the key 0-7, the original IV 8-11, the updated IV 12-15
+(defmacro tse-word-right (w write)
+  `(cond ((< ,w 8) ,(if write 1 0)) ((< ,w 12) ,(if write 3 2)) (t ,(if write 5 4))))
 
 (defun tse-blk (s) (declare (type tegra-se s)) (+ (tse-stage s) 64))   ; one AES block
 (defun tse-key (s) (declare (type tegra-se s)) (+ (tse-stage s) 96))   ; a key, 32 bytes
@@ -166,7 +202,7 @@
          (blk (tse-blk s)) (mem (tse-stage s)) (out (+ (tse-stage s) 32)))
     (cond ((and (= bits 0) (= rng 0))
            (dev-refuse s 0 "tegra se: 192-bit AES keys are not described") (tse-fail s))
-          ((> dst 2) (dev-refuse s 1 "tegra se: the SRK and RSA destinations are not described") (tse-fail s))
+          ((> dst 3) (dev-refuse s 1 "tegra se: the RSA destinations are not described") (tse-fail s))
           (t
            (when (= rng 0) (tse-load-key s slot bits))
            ;; the first chaining value: the original or the updated IV
@@ -199,6 +235,11 @@
                            (t (mem-read 8 (+ mem i))))))
              (when (= input 3) (tse-ctr-next s))
              (cond ((= dst 0) (tse-out s (* 16 b) out 16))
+                   ((= dst 3)
+                    (dotimes (w 4)
+                      (setf (aref (tse-srk s) w)
+                            (logior (mem-read 8 (+ out (* 4 w))) (ash (mem-read 8 (+ out (* 4 w) 1)) 8)
+                                    (ash (mem-read 8 (+ out (* 4 w) 2)) 16) (ash (mem-read 8 (+ out (* 4 w) 3)) 24)))))
                    ((= dst 2)
                     (let* ((kd (tse-r s #x330)) (ks (ldb (byte 4 8) kd)) (q (ldb (byte 2 0) kd)))
                       (dotimes (w 4)
@@ -258,9 +299,9 @@
   (declare (type tegra-se s) (type u32 off))
   (cond ((= off #x320)
          (let* ((a (tse-r s #x31C)) (slot (ldb (byte 4 4) a)) (w (ldb (byte 4 0) a)))
-           (if (and (< w 8) (logbitp 0 (tse-r s (+ #x284 (* 4 slot)))))
-               0
-               (tse-slot-word s slot w))))
+           (if (tse-right s slot (tse-word-right w nil))
+               (tse-slot-word s slot w)
+               0)))
         (t (dev-read s off))))
 
 (defun tse-write (s off v mask)
@@ -275,7 +316,16 @@
         ((= off #x804) (dev-w1c s off v mask))
         ((= off #x320)
          (let* ((a (tse-r s #x31C)) (slot (ldb (byte 4 4) a)) (w (ldb (byte 4 0) a)))
-           (setf (aref (tse-keys s) (+ (* 16 slot) w)) (dev-merge (tse-slot-word s slot w) v mask))))
+           (when (tse-right s slot (tse-word-right w t))
+             (setf (aref (tse-keys s) (+ (* 16 slot) w)) (dev-merge (tse-slot-word s slot w) v mask)))))
+        ((= off #x000)
+         (let ((n (dev-merge (tse-r s off) v mask)))
+           (setf (tse-r s off) (logior (logand n #x10002) (logand (tse-r s off) n 5)))))
+        ((= off #x004) (tse-sticky s off v mask 1))
+        ((= off #x280) (tse-sticky s off v mask #xFFFF))
+        ((and (>= off #x284) (< off #x2C4)) (tse-sticky s off v mask #x7F))
+        ((= off #x40C) (tse-sticky s off v mask 3))
+        ((or (= off #x410) (= off #x414)) (tse-sticky s off v mask 7))
         ((= off #x800) nil)
         (t (dev-store s off v mask)))
   nil)
