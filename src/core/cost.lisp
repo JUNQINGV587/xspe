@@ -230,7 +230,7 @@
 ;;;; the fit cost = A + B1*C1 + B2*C2 ... in ns, of the GPU time and of the
 ;;;; CPU time, as costgen writes them after the model's DEFCOSTMODEL:
 ;;;;
-;;;;   (defvkcost rtx4090 "vkCmdCopyBuffer" "src device-local"
+;;;;   (defvkcost ad102 "vkCmdCopyBuffer" "src device-local"
 ;;;;     :gpu (:points 9 :resid 0.12 :terms ((:a 140 3.1) (:bytes 0.0024 1e-05)))
 ;;;;     :cpu (:points 9 :resid 0.03 :terms ((:a 24 0.2))))
 ;;;;

@@ -6,7 +6,7 @@
 * [The build CPU](#the-build-cpu)
 * [Where the numbers come from](#where-the-numbers-come-from)
 * [The interface](#the-interface)
-* [Coverage (znver4, gt1030; printed by the tests `x86_cost` and `spirv_cost`)](#coverage-znver4-gt1030-printed-by-the-tests-x86_cost-and-spirv_cost)
+* [Coverage (znver4, gp108; printed by the tests `x86_cost` and `spirv_cost`)](#coverage-znver4-gp108-printed-by-the-tests-x86_cost-and-spirv_cost)
 * [Known gaps (ucas data as it is)](#known-gaps-ucas-data-as-it-is)
 
 The matcher ([isel.md](isel.md)) picks the cheapest host translation of each
@@ -16,10 +16,10 @@ class on one machine. The build loads one model per host ISA:
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
 | `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4`; `generic` | `src/isa/x86/cost/<model>.lisp`; `src/core/cost/generic.lisp` |
-| `XSPE_COST_GPU` | `auto` | `gt1030`, `ga104`, `vangogh`, `rtx4090`, `navi22`, `apple-m5`; `generic` | `src/isa/spirv/cost/<model>.lisp` |
+| `XSPE_COST_GPU` | `auto` | `gp108`, `ga104`, `ad102`, `vangogh`, `navi22`, `m5`; `generic` | `src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`; `src/isa/spirv/cost/generic.lisp` |
 
 ```sh
-cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2 -DXSPE_COST_GPU=rtx4090
+cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2 -DXSPE_COST_GPU=ad102
 ```
 
 Only the selected model's file goes into `XSPE_LISP`, plus core's generic
@@ -38,10 +38,11 @@ The choice is a build-time constant: nothing tests the model at run time
 | `skl`, `skx`, `glc`, `rpl` | Intel Skylake client, Skylake-X, Golden Cove, Raptor Lake | ucas: uops.info, Agner Fog, Intel's optimization manual, measured on an i5-9400 |
 | `x86v2`..`x86v4` | the x86-64-v2/v3/v4 levels | ucas: per class the worst of the cores that implement the level |
 | `generic` (CPU) | a core none of the above is | the median of ucas's eight cores, per kind of operation (below) |
-| `gt1030` | NVIDIA GT 1030 (GP108, sm_61) | ucas's prelude, measured on the card (`tests/gt1030`) |
+| `gp108` | NVIDIA GT 1030 (GP108, sm_61) | ucas's prelude `gt1030`, measured on the card (`tests/gt1030`) |
 | `ga104` | NVIDIA RTX 3060 Ti (GA104, sm_86) | ucas's prelude `ga104 : sm86`, measured on the card (`tests/ga104`); sm86's estimates where the fit gives nothing |
 | `vangogh` | AMD Steam Deck GPU (VanGogh, RDNA2) | ucas's prelude `vangogh : rdna2`, measured on the device (`tests/vangogh`, the mean of two runs); rdna2's estimates where the fit gives nothing |
-| `rtx4090` | NVIDIA RTX 4090 (AD102, sm_89) | ucas's fitted block `tests/rtx4090`, on the prelude's `sm86` |
+| `ad102` | NVIDIA RTX 4090 (AD102, sm_89) | ucas's fitted block `tests/rtx4090`, on the prelude's `sm86` |
+| `m5` | Apple M5 GPU (applegpu_g17g, Metal's Apple10) | ucas's fitted block `tests/apple-m5`, measured through MoltenVK |
 | `navi22` | AMD RX 6700 XT (NAVI22, RDNA2) | `vangogh`'s shader rows, latencies included (no ucas run measured the card); its own Vulkan commands (`tools/vkcost/results/amd/rdna2/navi22/rx6700xt/v1`) |
 | `generic` (GPU) | a GPU none of the above is | the median of the four measured cards, per class (below) |
 
@@ -87,11 +88,11 @@ takes, in this order:
 | | device (model measured on it) | chip's model | family's model |
 |---|---|---|---|
 | AMD RDNA2 | 1002:73df, RX 6700 XT (`navi22`); 1002:1435, the Steam Deck OLED's VanGogh (`vangogh`) | NAVI22 `navi22`, VANGOGH `vangogh` | `navi22`: NAVI21, NAVI23, NAVI24, REMBRANDT, RAPHAEL_MENDOCINO |
-| NVIDIA Pascal | 10de:1d01, GT 1030 (`gt1030`) | GP108 `gt1030` | `gt1030`: GP100 to GP107 |
+| NVIDIA Pascal | 10de:1d01, GT 1030 (`gp108`) | GP108 `gp108` | `gp108`: GP100 to GP107 |
 | NVIDIA Ampere | | GA104 `ga104` (an RTX 3060 Ti) | `ga104`: GA100, GA102, GA103, GA106, GA107 |
-| NVIDIA Ada | 10de:2684, RTX 4090 (`rtx4090`) | AD102 `rtx4090` | `rtx4090`: AD103 to AD107 |
-| Apple | | G17G, the Apple M5 (`apple-m5`), by its name | |
-| RDNA1, RDNA3, RDNA3.5, RDNA4, Turing, Blackwell, any other | | | `generic` |
+| NVIDIA Ada | 10de:2684, RTX 4090 (`ad102`) | AD102 `ad102` | `ad102`: AD103 to AD107 |
+| Apple Apple10 | | M5 `m5`, by its name | `m5`: none other yet |
+| RDNA1, RDNA3, RDNA3.5, RDNA4, Turing, Blackwell, Apple7 to 9 and 11 (the M1 to M4, the M6), any other | | | `generic` |
 
 The table lists every device of the families that have a model, from the
 Linux amdgpu driver's PCI table [LNXAMDGPU] and pci.ids [PCIIDS] (360
@@ -117,20 +118,22 @@ model the table names is committed.
 An explicit `-DXSPE_COST_CPU=<model>` or `-DXSPE_COST_GPU=<model>` wins
 (configuring says the GPU model chosen and the one `auto` would take). A
 build directory configured before `auto` existed keeps its cached value
-(`znver4`, `gt1030`): `-DXSPE_COST_CPU=auto -DXSPE_COST_GPU=auto` resets it.
+(`znver4`, `gp108`): `-DXSPE_COST_CPU=auto -DXSPE_COST_GPU=auto` resets it.
+A GPU model is named by its chip; a name it is not refuses the configure,
+with the value given and the models there are (test `cost_auto_table`).
 
 **Why these models.** `znver4` was the user's first default. It has the best
 data: ucas transcribed its rows from AMD's Zen 4 Software Optimization Guide
 and uops.info. ucas derives Zen 1 to 3 from those rows plus about ten latencies
 measured per core (Ryzen 5 3550H, Ryzen 5 3600 and the Steam Deck, Ryzen 7
-5825U), and marks the rest as estimates. `gt1030`, `ga104`, `vangogh` and
-`rtx4090` are the GPU models ucas has measured on the card. `rtx4090`
-(NVIDIA AD102, sm_89) is ucas's fitted block for the RTX 4090
+5825U), and marks the rest as estimates. `gp108`, `ga104`, `vangogh` and
+`ad102` are the GPU models ucas has measured on the card, each named by its
+chip. `ad102` (NVIDIA AD102, sm_89) is ucas's fitted block for the RTX 4090
 (`tests/rtx4090`): 26 classes measured by the GT 1030 corpus. It goes in on
-the prelude's `sm86` (itself on `gt1030`), as ucas's README for the run says
-it should, so whatever the fit does not give comes from there: the signed
+the prelude's `sm86` (itself on ucas's `gt1030`), as ucas's README for the run
+says it should, so whatever the fit does not give comes from there: the signed
 divisions and remainders, the dot forms (sm86's estimates), the memory
-kinds, the subgroup operations and the fusions (gt1030's measurements).
+kinds, the subgroup operations and the fusions (the GT 1030's measurements).
 Those rows say `:inherited`. `ga104` and `vangogh` are ucas's prelude blocks
 of the same kind (24 and 21 classes fitted), on `sm86` and on `rdna2`
 (AMD's published RDNA2 rates, estimates) respectively.
@@ -202,20 +205,20 @@ Each host maps its forms onto kinds:
 
 **GPU** (`src/isa/spirv/cost/generic.lisp`, `generic-gpu`). Per ucas class,
 the **median of the four cards** ucas measured, each as costgen writes it
-(ucas's model with its parent chain): `gt1030`, `ga104`, `vangogh`,
-`rtx4090`. A class some models lack (an unavailable dot form, an
+(ucas's model with its parent chain): `gp108`, `ga104`, `vangogh`,
+`ad102`. A class some models lack (an unavailable dot form, an
 RDNA2-only subgroup exchange) is the median of those that have it; the
 source `:median-N` says how many (4 for every ALU and memory class; 3 for
 `sudot4x8`, which vangogh lacks; 1 for rdna2's `udot8x4`, `sg-shuffle-xor`,
 `sg-quad`, `fdot2`). The latency is the median of the latencies the
 models' reports measured (SM clocks of each card; a comment says how many).
 Parameters, fusions and folds are kept only where all four agree: banks 32,
-4-byte banks, warp 32, subtexel 8, gt1030's nine fusions, no folds (only
-gt1030 measured the f16 round trip). Samples (issue cost relative to fadd):
+4-byte banks, warp 32, subtexel 8, gp108's nine fusions, no folds (only
+gp108 measured the f16 round trip). Samples (issue cost relative to fadd):
 `iadd` 1.01, `imul` 2.51, `logic` 1.85, `idiv` 27.995, `f64` 47.0275,
 `load` 7.9075, `store` 26.595. The memory kinds, subgroup operations and
-signed divisions are gt1030's measurements in all four models (inherited),
-so their medians are gt1030's.
+signed divisions are gp108's measurements in all four models (inherited),
+so their medians are gp108's.
 
 ## The build CPU
 
@@ -240,7 +243,7 @@ of keywords (`sse2;sse4-1;avx;avx2;fma;bmi1;bmi2;movbe`), builds for another
 CPU.
 
 **Tests.** Golden tests that print plans or costs (`isel_*`, `rec_enc`,
-`x86_cost`, `spirv_cost` ...) pin `znver4`, `gt1030` and a CPU with every
+`x86_cost`, `spirv_cost` ...) pin `znver4`, `gp108` and a CPU with every
 feature (`src/isa/x86/hostall.lisp`), so their output does not change with
 the machine. The tests that run the recompiled code (`rec_diff`, `rec_bench`,
 `gamerun_rec_disc`) use the build's own selection, as the kit does.
@@ -259,9 +262,9 @@ file's header names its ucas sources and commit.
   ucas's name for each, ucas's description of the forms it holds, and the
   mnemonic stems of that description.
 * **GPUs**: these models exist only as ucas-language text, `model NAME
-  [: PARENT] { ... }`. `gt1030`, `ga104` (`: sm86`) and `vangogh`
-  (`: rdna2`) are the prelude's (a C string in ucas's `src/parse.c`);
-  `rtx4090` is the fitted block
+  [: PARENT] { ... }`. `gp108` (the prelude's `gt1030`), `ga104` (`: sm86`)
+  and `vangogh` (`: rdna2`) are the prelude's (a C string in ucas's
+  `src/parse.c`); `ad102` is the fitted block
   `tests/rtx4090/results/2026-12-01.model.ucas` on the prelude's `sm86`
   (`gpu_models[]` in costgen.c lists each model's block, parent and report).
   `costgen` transliterates them using the class names in `src/model.c` and
@@ -287,7 +290,7 @@ file's header names its ucas sources and commit.
   GPU time and the CPU time. costgen reads that `fits.csv`
   (`--vkcost tools/vkcost/results`, the `vk` of `gpu_models[]`) and writes
   one `defvkcost` form for each command and group after the model's
-  `defcostmodel`. `rtx4090` and `navi22` have them, from the reference runs of
+  `defcostmodel`. `ad102` and `navi22` have them, from the reference runs of
   `tools/vkcost/results/nvidia/ada/ad102/rtx4090/v1` and
   `amd/rdna2/navi22/rx6700xt/v1` (results by vendor, family, chip, product and
   case set, [their index](../tools/vkcost/results/README.md); `report.md` in
@@ -319,17 +322,17 @@ fresh run.
 A GPU model's Vulkan commands (above), in ns:
 
 ```lisp
-(defvkcost rtx4090 "vkCmdDraw" "trivial, blend off, depth off"
+(defvkcost ad102 "vkCmdDraw" "trivial, blend off, depth off"
   :gpu (:points 8 :resid 0.035 :terms ((:a 2.15903 0.0482) (:vertices 0.0301369 0.000309)
                                         (:pixels 0.00230618 3.56e-05)))
   :cpu (:points 8 :resid 0.027 :terms ((:a 15.8112 0.155) ...)))
 
-(cost-command-price 'rtx4090 "vkCmdDraw" :group "trivial, blend off, depth off"
+(cost-command-price 'ad102 "vkCmdDraw" :group "trivial, blend off, depth off"
                     :counts '(:vertices 3 :pixels 0))           ; -> 2.2, the GPU ns
-(cost-command-price 'rtx4090 "vkCmdDraw" :counts '(:vertices 3)) ; no group: the median of the groups
-(cost-command-price 'rtx4090 "vkQueueSubmit" :group "empty"
+(cost-command-price 'ad102 "vkCmdDraw" :counts '(:vertices 3)) ; no group: the median of the groups
+(cost-command-price 'ad102 "vkQueueSubmit" :group "empty"
                     :counts '(:command-buffers 8) :metric :cpu) ; -> 6670.9, the CPU ns
-(cost-command-groups 'rtx4090 "vkCmdCopyBuffer")                ; -> ("src device-local" "src host-visible")
+(cost-command-groups 'ad102 "vkCmdCopyBuffer")                ; -> ("src device-local" "src host-visible")
 ```
 
 A term is `(category value-ns stderr-ns)`, A's category `:a`; a category
@@ -381,7 +384,7 @@ Each target maps its own forms onto classes:
   (`cost-sem-entry`, "The generic models" above). x86 under `generic-cpu`
   maps its class to a kind the same way it maps a form to a class.
 
-## Coverage (znver4, gt1030; printed by the tests `x86_cost` and `spirv_cost`)
+## Coverage (znver4, gp108; printed by the tests `x86_cost` and `spirv_cost`)
 
 * x86: 1549 of 1840 forms have a class, including 1423 of the 1497 with
   semantics. 555 mnemonics are named by ucas's class descriptions and 213 are
@@ -401,12 +404,12 @@ Each target maps its own forms onto classes:
   ucas. Its kinds lose what one class of a kind costs more than another
   (a shift by CL or RCL is priced as a shift).
 * The generic GPU model's memory, subgroup and signed-division classes are
-  gt1030's alone (every other model inherits them), and its latencies mix
+  gp108's alone (every other model inherits them), and its latencies mix
   the clocks of different cards.
 * The Zen 1 and Zen 3 tables keep Zen 4's AVX-512-only classes (`:vmullq`,
   `:vternlog`...), because ucas strips them only for Zen 2 and Raptor Lake.
   No xspe form uses those classes (there are no EVEX forms).
-* gt1030 lists no 64-bit integer classes (`iadd64`...), so 64-bit integer
+* gp108 lists no 64-bit integer classes (`iadd64`...), so 64-bit integer
   operations are priced at their 32-bit class, as ucas does. The calibration
   measured `x_i64add` at 2.02 and `x_i64mul` at 15.5, but the model does not
   use them.

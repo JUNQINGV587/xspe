@@ -1,4 +1,4 @@
-rtx4090: 195 command fits, 14 groups of vkCmdDraw
+ad102: 195 command fits, 14 groups of vkCmdDraw
 vkCmdDraw (VERTICES 3 PIXELS 0) gpu, trivial: 2.2
 vkCmdDraw (VERTICES 3 PIXELS 0) gpu, heavy: 2.2
 vkCmdDraw (VERTICES 3 PIXELS 0) gpu, median: 2.2

@@ -28,7 +28,7 @@ if(XSPE_VULKAN_INCLUDE)
 endif()
 
 # a GPU's chip, family and cost model (src/isa/vk/gpus.lisp) on the cases cost_auto gives cmake/costauto.cmake
-file(GLOB vk_gpu_models ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/*.lisp)
+file(GLOB_RECURSE vk_gpu_models ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/*.lisp)
 list(SORT vk_gpu_models)
 xspe_eval_test(vk_gpus ${XSPE_CORE} ${XSPE_SPIRV} ${vk_gpu_models} ${XSPE_VK} ${vk_dir}/gpus.lisp ${vk_dir}/gpucases.lisp)
 

@@ -21,8 +21,8 @@
  * SPIR-V: the GPU models exist only as ucas-language text, `model NAME
  *   [: PARENT] { ... }`: the prelude's (a C string in src/parse.c) or a
  *   calibration run's fitted block (tests/<gpu>/results/*.model.ucas).
- *   costgen reads them (gpu_models[]: gt1030 from the prelude; rtx4090,
- *   the RTX 4090's fitted block on the prelude's sm86, as ucas's
+ *   costgen reads them (gpu_models[], each model named by its chip: gp108,
+ *   the prelude's gt1030; ad102, the RTX 4090's fitted block on the prelude's sm86, as ucas's
  *   tests/rtx4090/README.md says it goes in; ga104 and vangogh, the
  *   prelude's measured blocks on its sm86 and rdna2; navi22, a card ucas
  *   did not measure, on vangogh's block), the class names, dot groups
@@ -37,7 +37,7 @@
  *   write_generic_gpu()).
  *
  * Vulkan commands: a GPU model with measured command prices (gpu_models[]'s
- *   vk: rtx4090, navi22) gets them after its classes, from xspe's own tools/vkcost (its
+ *   vk: ad102, navi22) gets them after its classes, from xspe's own tools/vkcost (its
  *   README.md): --vkcost DIR/<vk>/fits.csv, the fit cost = A + B1*C1 + ...
  *   of each command and group, for the GPU time and the CPU time
  *   (write_vk_costs()).  One DEFVKCOST form for each command and group.
@@ -53,6 +53,10 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 #include <math.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -116,10 +120,21 @@ read_file(const char *dir, const char *name)
 static FILE *
 open_out(const char *dir, const char *name)
 {
-	char path[4096];
+	char path[4096], *p;
 	FILE *f;
 
 	snprintf(path, sizeof path, "%s/%s", dir, name);
+	/* the folders NAME names under DIR (a GPU model's vendor/family/) */
+	for (p = path + strlen(dir) + 1; (p = strchr(p, '/')); p++) {
+		*p = 0;
+#ifdef _WIN32
+		if (_mkdir(path) && errno != EEXIST)
+#else
+		if (mkdir(path, 0777) && errno != EEXIST)
+#endif
+			die("%s: %s", path, strerror(errno));
+		*p = '/';
+	}
 	if (!(f = fopen(path, "w")))
 		die("%s: %s", path, strerror(errno));
 	return f;
@@ -612,7 +627,8 @@ c_array(const char *text, const char *marker, char **out, int max, const char *f
  * inherited: they are another card's.
  */
 struct gpu_model {
-	const char *name;	/* xspe's: cost/<name>.lisp */
+	const char *name;	/* xspe's, its chip's: cost/<dir>/<name>.lisp */
+	const char *dir;	/* vendor/family, as src/isa/vk/gpus.lisp names them in lower case */
 	const char *file;	/* the block's file in ucas; NULL: the prelude */
 	const char *block;	/* the block's name there */
 	const char *parent;	/* a prelude model it goes in on; NULL: its own `: P`, if any */
@@ -620,54 +636,56 @@ struct gpu_model {
 	const char *what;	/* the file's title */
 	const char *doc;
 	const char *vk;		/* its Vulkan command prices: --vkcost DIR/<vk>/fits.csv; NULL: none */
+	int other_card;		/* 1: the block was measured on another chip, its rows are that one's */
 };
 
 static const struct gpu_model gpu_models[] = {
-	{"gt1030", NULL, "gt1030", NULL, "tests/gt1030/results/2026-11-11.md",
-	    "SPIR-V cost model gt1030, NVIDIA GeForce GT 1030",
+	/* a model is named by its chip; the block by the card ucas measured */
+	{"gp108", "nvidia/pascal", NULL, "gt1030", NULL, "tests/gt1030/results/2026-11-11.md",
+	    "SPIR-V cost model gp108, NVIDIA GP108 (GeForce GT 1030)",
 	    "NVIDIA GeForce GT 1030 (GP108, sm_61, 3 SMs, warp 32) through SPIR-V, "
 	    "measured on the card (driver 580.178.04) by ucas's tests/gt1030: issue cost "
-	    "per SPIR-V operation relative to fadd", NULL},
+	    "per SPIR-V operation relative to fadd", NULL, 0},
 	/* ucas's tests/rtx4090/README.md: the block "would go in as `ad102 :
 	 * sm86`", the way the measured ga104 goes in on sm86 */
-	{"rtx4090", "tests/rtx4090/results/2026-12-01.model.ucas", "rtx4090_measured", "sm86",
+	{"ad102", "nvidia/ada", "tests/rtx4090/results/2026-12-01.model.ucas", "rtx4090_measured", "sm86",
 	    "tests/rtx4090/results/2026-12-01.md",
-	    "SPIR-V cost model rtx4090, NVIDIA GeForce RTX 4090",
+	    "SPIR-V cost model ad102, NVIDIA AD102 (GeForce RTX 4090)",
 	    "NVIDIA GeForce RTX 4090 (AD102, sm_89, 128 SMs, warp 32) through SPIR-V, "
 	    "measured on the card (driver 621.01, Windows 11, SM clock 2775 MHz) by "
 	    "ucas's tests/gt1030 corpus (tests/rtx4090), on the prelude's sm86 for what "
 	    "the fit does not give: issue cost per SPIR-V operation relative to fadd",
-	    "nvidia/ada/ad102/rtx4090/v1/reference"},
+	    "nvidia/ada/ad102/rtx4090/v1/reference", 0},
 	/* the prelude's measured blocks on its estimates: `model ga104 : sm86`,
 	 * `model vangogh : rdna2` (ucas's tests/ga104, tests/vangogh) */
-	{"ga104", NULL, "ga104", NULL, "tests/ga104/results/2026-11-16/2026-11-16.md",
+	{"ga104", "nvidia/ampere", NULL, "ga104", NULL, "tests/ga104/results/2026-11-16/2026-11-16.md",
 	    "SPIR-V cost model ga104, NVIDIA GeForce RTX 3060 Ti",
 	    "NVIDIA GeForce RTX 3060 Ti (GA104, sm_86, warp 32) through SPIR-V, measured on "
 	    "the card (driver 620.70.06) by ucas's tests/gt1030 corpus (tests/ga104), on the "
 	    "prelude's sm86 for what the fit does not give: issue cost per SPIR-V operation "
-	    "relative to fadd", NULL},
-	{"vangogh", NULL, "vangogh", NULL, "tests/vangogh/results/2026-11-16/2026-11-16.md",
+	    "relative to fadd", NULL, 0},
+	{"vangogh", "amd/rdna2", NULL, "vangogh", NULL, "tests/vangogh/results/2026-11-16/2026-11-16.md",
 	    "SPIR-V cost model vangogh, AMD Steam Deck GPU",
 	    "AMD Custom GPU 0932 of the Steam Deck (VanGogh, gfx10.3 / RDNA2) through SPIR-V, "
 	    "measured on the device (RADV, Mesa 26.x) by ucas's tests/gt1030 corpus "
 	    "(tests/vangogh, the mean of two runs), on the prelude's rdna2 for what the fit "
-	    "does not give: issue cost per SPIR-V operation relative to fadd", NULL},
+	    "does not give: issue cost per SPIR-V operation relative to fadd", NULL, 0},
 	/* the RX 6700 XT: no ucas run measured it, so its shader rows are the
 	 * RDNA2 chip's that ucas measured (`model vangogh : rdna2`), and its
 	 * Vulkan command prices are its own */
-	{"navi22", NULL, "vangogh", NULL, "tests/vangogh/results/2026-11-16/2026-11-16.md",
+	{"navi22", "amd/rdna2", NULL, "vangogh", NULL, "tests/vangogh/results/2026-11-16/2026-11-16.md",
 	    "SPIR-V cost model navi22, AMD Radeon RX 6700 XT",
 	    "AMD Radeon RX 6700 XT (NAVI22, gfx10.3 / RDNA2) through SPIR-V: the shader rows, "
 	    "latencies included, of vangogh, the RDNA2 chip ucas measured (the Steam Deck's "
 	    "VanGogh, the same gfx10.3 compute unit), as no ucas run measured this card; the "
 	    "Vulkan commands measured on the card (RADV, Mesa 26.2.6) by tools/vkcost",
-	    "amd/rdna2/navi22/rx6700xt/v1/reference"},
-	{"apple-m5", "tests/apple-m5/results/2026-12-04.model.ucas", "apple_m5_measured", NULL,
+	    "amd/rdna2/navi22/rx6700xt/v1/reference", 1},
+	{"m5", "apple/apple10", "tests/apple-m5/results/2026-12-04.model.ucas", "apple_m5_measured", NULL,
 	    "tests/apple-m5/results/2026-12-04.md",
-	    "SPIR-V cost model apple-m5, Apple M5 GPU",
+	    "SPIR-V cost model m5, Apple M5 GPU",
 	    "Apple M5 (applegpu_g17g, 10-core GPU, simdgroup 32) through SPIR-V, "
 	    "measured on the device (MoltenVK 1.4.2, macOS 27.2.1) by ucas's tests/gt1030 corpus "
-	    "(tests/apple-m5): issue cost per SPIR-V operation relative to fadd", NULL},
+	    "(tests/apple-m5): issue cost per SPIR-V operation relative to fadd", NULL, 0},
 };
 
 /*
@@ -675,7 +693,7 @@ static const struct gpu_model gpu_models[] = {
  * on the card, each as ucas resolves it (with its parents).  These are the
  * names in gpu_models[].
  */
-static const char *const generic_gpus[] = {"gt1030", "ga104", "vangogh", "rtx4090", "apple-m5"};
+static const char *const generic_gpus[] = {"gp108", "ga104", "vangogh", "ad102", "m5"};
 #define NGENERIC_GPU (int)(sizeof generic_gpus / sizeof generic_gpus[0])
 
 static char *cname[C_NCLASS + 8], *dgroup[8], *pname[MP_NPAR + 8];
@@ -1183,12 +1201,13 @@ write_vk_costs(FILE *f, const struct gpu_model *g)
 static void
 write_gpu_model(const char *dir, const struct gpu_model *g)
 {
-	char file[256], *parent;
+	char file[256], path[512], *parent;
 	FILE *f;
 	int k, first;
 
 	snprintf(file, sizeof file, "%s.lisp", g->name);
-	f = open_out(dir, file);
+	snprintf(path, sizeof path, "%s/%s", g->dir, file);
+	f = open_out(dir, path);
 	parent = read_gpu_model(g);
 	header(f, file, g->what);
 	if (!g->file && parent)
@@ -1229,7 +1248,7 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		    ";;;; model parser). Latencies: %s,\n"
 		    ";;;; the primary tests of one operation (SM clocks a step in one warp).\n",
 		    commit, g->block, g->file, parent, g->results);
-	if (!g->file && strcmp(g->name, g->block))
+	if (g->other_card)
 		fprintf(f, ";;;; Its shader rows, latencies included, are model %s's: no ucas run\n"
 		    ";;;; measured %s (the :doc below says why they fit).\n", g->block, g->name);
 	if (g->vk)

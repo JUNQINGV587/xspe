@@ -1,7 +1,7 @@
 # vkcost
 
 The GPU and CPU price of Vulkan commands on one machine, measured on the card, for
-the Vulkan rows of a GPU cost model (`src/isa/spirv/cost/<gpu>.lisp`,
+the Vulkan rows of a GPU cost model (`src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`,
 [docs/cost.md](../../docs/cost.md); the commands are those of
 [docs/gfx.md](../../docs/gfx.md) and `src/isa/vk`). A standalone Vulkan 1.3 program
 in C99: headless (no surface), nothing of xspe linked in.
@@ -206,12 +206,12 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 ## Into a cost model
 
 The `reference/` of a result folder is what a GPU model uses
-(`nvidia/ada/ad102/rtx4090/v1/reference` for `rtx4090`, with `report.md` above
+(`nvidia/ada/ad102/rtx4090/v1/reference` for `ad102`, with `report.md` above
 it). The `vk` field of the model's entry in `gpu_models[]`
 (`tools/costgen/costgen.c`) names it. A model goes by chip and results by product:
 another product of the chip (an RX 6750 XT beside the RX 6700 XT) adds a result
 folder, and the chip's model takes the reference its maintainers choose. costgen reads its `fits.csv` and writes one `defvkcost` form for
-each command and group into `src/isa/spirv/cost/<model>.lisp`, with the GPU
+each command and group into the model's file, with the GPU
 fit and the CPU fit (`cpu_record`, or `cpu` for a call that records nothing).
 `cost-command-price` in `src/core/cost.lisp` prices a command from them
 ([docs/cost.md](../../docs/cost.md)). Regenerate with the target `cost_gen`;

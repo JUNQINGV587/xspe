@@ -2298,7 +2298,7 @@ code is never translated or copied. Cite the file and the commit.
 ## Measurements
 
 - **[GT1030]** Costs and limits measured on, or reported by, the author's
-  NVIDIA GT 1030: the gt1030 cost model ([UCAS]) and the device limits and
+  NVIDIA GT 1030: the gp108 cost model ([UCAS]) and the device limits and
   format support from `vulkaninfo --json` at build time
   (`XSPE_VK_LIMITS=device`). Its driver 580 (FreeBSD) refuses a
   `vkAllocateMemory` of 256 MB from each memory type but type 7 (the
@@ -2310,7 +2310,7 @@ code is never translated or copied. Cite the file and the commit.
   `tools/ctil/resolute/vulkan/present.c`).
 - **[RTX4090]** Costs measured on an NVIDIA GeForce RTX 4090 (AD102, sm_89;
   driver 621.01, Windows 11, SM clock 2775 MHz) by ucas's GT 1030 corpus,
-  2026-12-01: the rtx4090 cost model ([UCAS], `tests/rtx4090`).
+  2026-12-01: the ad102 cost model ([UCAS], `tests/rtx4090`).
 - **[GA104]** Costs measured on an NVIDIA GeForce RTX 3060 Ti (GA104, sm_86;
   driver 620.70.06) by ucas's GT 1030 corpus, 2026-11-16: the ga104 cost
   model ([UCAS], `tests/ga104`).

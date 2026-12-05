@@ -37,10 +37,10 @@ endif()
 
 # the cost model the build selected (XSPE_COST_GPU), and every committed one
 xspe_eval_test(spirv_cost ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/cost.lisp)
-file(GLOB spv_cost_models ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/*.lisp)
+file(GLOB_RECURSE spv_cost_models ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/*.lisp)
 list(SORT spv_cost_models)
 xspe_eval_test(spirv_costall ${XSPE_CORE} ${XSPE_SPIRV} ${spv_cost_models} ${spv_dir}/costall.lisp)
 # the Vulkan command prices measured on the card (DEFVKCOST, tools/vkcost through costgen)
-xspe_eval_test(spirv_vkcost ${XSPE_CORE} ${XSPE_SPIRV} ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/ga104.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/rtx4090.lisp ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/vangogh.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/navi22.lisp ${spv_dir}/vkcost.lisp)
+set(spv_cost ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost)
+xspe_eval_test(spirv_vkcost ${XSPE_CORE} ${XSPE_SPIRV} ${spv_cost}/nvidia/ampere/ga104.lisp ${spv_cost}/nvidia/ada/ad102.lisp
+    ${spv_cost}/amd/rdna2/vangogh.lisp ${spv_cost}/amd/rdna2/navi22.lisp ${spv_dir}/vkcost.lisp)

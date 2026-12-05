@@ -1,4 +1,4 @@
-;;;; vkcost.lisp - the Vulkan command prices of the rtx4090 and navi22 models (DEFVKCOST, from tools/vkcost).
+;;;; vkcost.lisp - the Vulkan command prices of the ad102 and navi22 models (DEFVKCOST, from tools/vkcost).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isa.spirv)
@@ -7,8 +7,8 @@
   "WHAT and NS rounded to a tenth of a ns, or - for no price"
   (format t "~a: ~a~%" what (if ns (/ (round (* 10 ns)) 10.0) "-")))
 
-(let ((m (find-cost-model 'rtx4090)))
-  (format t "rtx4090: ~a command fits, ~a groups of vkCmdDraw~%"
+(let ((m (find-cost-model 'ad102)))
+  (format t "ad102: ~a command fits, ~a groups of vkCmdDraw~%"
           (length (costm-commands m)) (length (cost-command-groups m "vkCmdDraw")))
   ;; a draw: 3 vertices into one pixel, 1M vertices over half the 1024x1024 target;
   ;; one pipeline's, and the median over the pipelines when it is not known

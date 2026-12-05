@@ -24,7 +24,7 @@ chip (`navi22` takes `rx6700xt`'s reference). The revision does not choose a mod
 |---|---|---|---|---|---|---|---|---|---|---|
 | amd | RDNA2 | NAVI22 | rx6700xt | 1002:73df:c5 | 1 | 2026-12-05 | radv Mesa 26.2.6 | `amd/rdna2/navi22/rx6700xt/v1` | `reference`, `cold` | `navi22` |
 | amd | RDNA2 | NAVI22 | rx6700xt | 1002:73df:c5 | 2 | 2026-12-05 | radv Mesa 26.2.6 | `amd/rdna2/navi22/rx6700xt/v2` | `dispatch-barrier` | |
-| nvidia | Ada | AD102 | rtx4090 | 10de:2684:a1 | 1 | 2026-12-05 | NVIDIA 621.01 | `nvidia/ada/ad102/rtx4090/v1` | `reference` | `rtx4090` |
+| nvidia | Ada | AD102 | rtx4090 | 10de:2684:a1 | 1 | 2026-12-05 | NVIDIA 621.01 | `nvidia/ada/ad102/rtx4090/v1` | `reference` | `ad102` |
 
 The test `vkcost_scripts` holds this table to the folders: a row for every `v<case set>` folder, its runs, and each
 run's `device.txt` (case set, deviceID, revision, date, driver) and folder by the rule above.

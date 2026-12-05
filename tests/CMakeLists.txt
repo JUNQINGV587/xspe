@@ -78,12 +78,12 @@ endforeach()
 # model and the building CPU's features, so they run the code the kit runs.
 # Every other test pins the selection the golden files were made with: the
 # znver4 cost model and a CPU with every feature (src/isa/x86/hostall.lisp),
-# and the gt1030 GPU model, so that printed plans and costs do not change
+# and the gp108 GPU model, so that printed plans and costs do not change
 # with the machine.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 set(XSPE_X86_BUILD ${XSPE_X86})
 set(XSPE_COST_CPU znver4)
-set(XSPE_COST_GPU gt1030)
+set(XSPE_COST_GPU gp108)
 set(XSPE_HOST_CPU_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/hostall.lisp)
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
 # The x86-64 tiles of that pinned selection, made once per build as the kit's are (cmake/kit.cmake)

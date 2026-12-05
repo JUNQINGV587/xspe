@@ -770,7 +770,7 @@ SPIR-V are the example:
   instantiated per type as `vmap` bodies, so that isel matches guest lane
   maps against them (`src/isel/spuspv.lisp`). A module writer
   (`src/isa/spirv/emit.lisp`) is the emitter. GPU cost models take `:role
-  :gpu` (`src/isa/spirv/cost/gt1030.lisp`).
+  :gpu` (`src/isa/spirv/cost/nvidia/pascal/gp108.lisp`).
 * **The API as an ISA** (`src/isa/vk`): commands are instructions and their
   arguments are operands; semantics are effects on the **abstract graphics
   state** (`src/core/gfx.lisp`, `defgfxstate`), which the guest GPU's

@@ -26,6 +26,35 @@ function(xspe_cost_cpu_for out march)
     set(${out} ${m} PARENT_SCOPE)
 endfunction()
 
+# OUT: the SPIR-V cost models under SRC, by name: generic (src/isa/spirv/cost/generic.lisp) and each chip's
+# (src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp); OUT_<name>: its file under src/isa/spirv/cost. Two files of
+# one name stop the configure, both named.
+function(xspe_cost_gpu_models out src)
+    file(GLOB_RECURSE files RELATIVE ${src}/src/isa/spirv/cost ${src}/src/isa/spirv/cost/*.lisp)
+    list(SORT files)
+    set(names)
+    foreach(f IN LISTS files)
+        get_filename_component(n ${f} NAME_WE)
+        if(DEFINED seen_${n})
+            message(FATAL_ERROR "src/isa/spirv/cost: two models named ${n}: ${seen_${n}} and ${f}")
+        endif()
+        set(seen_${n} ${f})
+        set(${out}_${n} ${f} PARENT_SCOPE)
+        list(APPEND names ${n})
+    endforeach()
+    set(${out} ${names} PARENT_SCOPE)
+endfunction()
+
+# Stop the configure, the value given and the models there are named, when NAME is not a SPIR-V cost model under
+# SRC (XSPE_COST_GPU's check; the test cost_auto_table gives it a model's name from before they went by chip)
+function(xspe_cost_gpu_known name src)
+    xspe_cost_gpu_models(models ${src})
+    if(NOT name IN_LIST models)
+        list(JOIN models ", " l)
+        message(FATAL_ERROR "XSPE_COST_GPU=${name}: no such model (${l}; src/isa/spirv/cost)")
+    endif()
+endfunction()
+
 # The table of src/isa/vk/gpus.lisp under SRC, one form a line, into variables of the caller's scope: the
 # drivers (xspe_gpu_drivers), each family's vendor and model (xspe_gpu_family_<F>_vendor, _model), each chip's
 # name, family and model (xspe_gpu_chip_<CHIP in upper case>_name, _family, _model), each device's chip and model
@@ -34,6 +63,7 @@ endfunction()
 # not defined before its use stops the configure, named.
 macro(xspe_gpu_table_read src)
     set(xspe_gpu_file ${src}/src/isa/vk/gpus.lisp)
+    xspe_cost_gpu_models(xspe_gpu_models ${src})
     file(STRINGS ${xspe_gpu_file} xspe_gpu_lines REGEX "^\\(defgpu")
     set(xspe_gpu_drivers)
     set(xspe_gpu_names)
@@ -79,8 +109,8 @@ macro(xspe_gpu_table_read src)
         else()
             message(FATAL_ERROR "${xspe_gpu_file}: a form cmake/costauto.cmake does not read: ${xspe_gpu_l}")
         endif()
-        if(NOT xspe_gpu_m STREQUAL "" AND NOT xspe_gpu_m STREQUAL "nil" AND NOT EXISTS ${src}/src/isa/spirv/cost/${xspe_gpu_m}.lisp)
-            message(FATAL_ERROR "${xspe_gpu_file}: model ${xspe_gpu_m} has no src/isa/spirv/cost/${xspe_gpu_m}.lisp: ${xspe_gpu_l}")
+        if(NOT xspe_gpu_m STREQUAL "" AND NOT xspe_gpu_m STREQUAL "nil" AND NOT xspe_gpu_m IN_LIST xspe_gpu_models)
+            message(FATAL_ERROR "${xspe_gpu_file}: model ${xspe_gpu_m} is not one of src/isa/spirv/cost (${xspe_gpu_models}): ${xspe_gpu_l}")
         endif()
     endforeach()
 endmacro()
@@ -98,9 +128,9 @@ function(xspe_gpu_hex out n)
     set(${out} ${h} PARENT_SCOPE)
 endfunction()
 
-# OUT and WHY: the SPIR-V model (src/isa/spirv/cost/<model>.lisp, under SRC, the source tree) of the GPU vulkaninfo
-# reports as VENDOR and DEVICE (vendorID and deviceID, decimal; "" for unknown) and NAME (deviceName): the model
-# measured on that device, else its chip's, else its family's, else generic; and why, as src/isa/vk/gpus.lisp's
+# OUT and WHY: the SPIR-V model (src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp or generic.lisp, under SRC, the
+# source tree) of the GPU vulkaninfo reports as VENDOR and DEVICE (vendorID and deviceID, decimal; "" for unknown)
+# and NAME (deviceName): the model measured on that device, else its chip's, else its family's, else generic; and why, as src/isa/vk/gpus.lisp's
 # vk-gpu-cost-model says it ("deviceID 1002:73bf -> chip NAVI21 (no model) -> family RDNA2 -> model navi22"). The
 # table and the order are gpus.lisp's; the test cost_auto holds this function and that one to the same cases
 # (tests/isa/vk/gpucases.lisp).

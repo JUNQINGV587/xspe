@@ -3,7 +3,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A GPU is known by its vendorID and deviceID (VkPhysicalDeviceProperties). This table gives a device's chip, a
-;;;; chip's family, and the cost model (src/isa/spirv/cost/<model>.lisp, docs/cost.md) each takes:
+;;;; chip's family, and the cost model (src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp, docs/cost.md) each takes:
 ;;;;
 ;;;;   1. a model measured on that very device (defgpudevice's model);
 ;;;;   2. else its chip's (defgpuchip's model). A device the table lacks gets its chip from its name: the chip a
@@ -154,18 +154,25 @@
 (defgpudriver "NVK")
 
 ;;; families: name, vendorID, the model of a chip of it with none of its own (nil: generic). AMD's are Mesa's
-;;; groups of its chips by graphics level (amd_family.h); NVIDIA's are the architectures the chips' first letters name
+;;; groups of its chips by graphics level (amd_family.h); NVIDIA's are the architectures the chips' first letters name;
+;;; Apple's are Metal's GPU families, each with its chips as src/isa/mtl/model/apple*.lisp gives them [MTLFST]
+;;; (Apple7 the M1, Apple8 the M2, Apple9 the M3 and M4, Apple10 the M5, Apple11 the M6). A model's file is
+;;; src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp, the family and chip in lower case
 (defgpufamily "RDNA1" #x1002 nil)
 (defgpufamily "RDNA2" #x1002 navi22)
 (defgpufamily "RDNA3" #x1002 nil)
 (defgpufamily "RDNA3.5" #x1002 nil)
 (defgpufamily "RDNA4" #x1002 nil)
-(defgpufamily "Pascal" #x10de gt1030)
+(defgpufamily "Pascal" #x10de gp108)
 (defgpufamily "Turing" #x10de nil)
 (defgpufamily "Ampere" #x10de ga104)
-(defgpufamily "Ada" #x10de rtx4090)
+(defgpufamily "Ada" #x10de ad102)
 (defgpufamily "Blackwell" #x10de nil)
-(defgpufamily "Apple" #x106b nil)
+(defgpufamily "Apple7" #x106b nil)
+(defgpufamily "Apple8" #x106b nil)
+(defgpufamily "Apple9" #x106b nil)
+(defgpufamily "Apple10" #x106b m5)
+(defgpufamily "Apple11" #x106b nil)
 
 ;;; chips: name (Mesa's for AMD, the chipset's for NVIDIA), family, the model measured on a device of it (nil: none)
 (defgpuchip "NAVI10" "RDNA1" nil)
@@ -196,7 +203,7 @@
 (defgpuchip "GP104" "Pascal" nil)
 (defgpuchip "GP106" "Pascal" nil)
 (defgpuchip "GP107" "Pascal" nil)
-(defgpuchip "GP108" "Pascal" gt1030)
+(defgpuchip "GP108" "Pascal" gp108)
 (defgpuchip "TU102" "Turing" nil)
 (defgpuchip "TU104" "Turing" nil)
 (defgpuchip "TU106" "Turing" nil)
@@ -208,7 +215,7 @@
 (defgpuchip "GA104" "Ampere" ga104)
 (defgpuchip "GA106" "Ampere" nil)
 (defgpuchip "GA107" "Ampere" nil)
-(defgpuchip "AD102" "Ada" rtx4090)
+(defgpuchip "AD102" "Ada" ad102)
 (defgpuchip "AD103" "Ada" nil)
 (defgpuchip "AD104" "Ada" nil)
 (defgpuchip "AD106" "Ada" nil)
@@ -220,20 +227,31 @@
 (defgpuchip "GB205" "Blackwell" nil)
 (defgpuchip "GB206" "Blackwell" nil)
 (defgpuchip "GB207" "Blackwell" nil)
-(defgpuchip "G17G" "Apple" apple-m5)
+(defgpuchip "M1" "Apple7" nil)
+(defgpuchip "M2" "Apple8" nil)
+(defgpuchip "M3" "Apple9" nil)
+(defgpuchip "M4" "Apple9" nil)
+(defgpuchip "M5" "Apple10" m5)
+(defgpuchip "M6" "Apple11" nil)
 
 ;;; names that give the chip of a device the table lacks: vendorID, :exact or :prefix, the name, the chip. The
-;;; measured cards by the names their drivers give them; the Steam Deck's by libdrm's [LIBDRMIDS]; the Apple M5
-;;; (applegpu_g17g) by MoltenVK's
+;;; measured cards by the names their drivers give them; the Steam Deck's by libdrm's [LIBDRMIDS]; Apple's M chips
+;;; by the name MoltenVK passes on from Metal, "Apple M5" (its GPU applegpu_g17g) and its larger "Apple M5 Max"; the
+;;; other M chips' names are taken to follow the M5's
 (defgpuname #x10de :exact "NVIDIA GeForce GT 1030" "GP108")
 (defgpuname #x10de :exact "NVIDIA GeForce RTX 3060 Ti" "GA104")
 (defgpuname #x10de :exact "NVIDIA GeForce RTX 4090" "AD102")
 (defgpuname #x1002 :prefix "AMD Custom GPU 0405" "VANGOGH")
 (defgpuname #x1002 :prefix "AMD Custom GPU 0932" "VANGOGH")
-(defgpuname #x106b :exact "Apple M5" "G17G")
+(defgpuname #x106b :prefix "Apple M1" "M1")
+(defgpuname #x106b :prefix "Apple M2" "M2")
+(defgpuname #x106b :prefix "Apple M3" "M3")
+(defgpuname #x106b :prefix "Apple M4" "M4")
+(defgpuname #x106b :prefix "Apple M5" "M5")
+(defgpuname #x106b :prefix "Apple M6" "M6")
 
 ;;; devices: vendorID, deviceID, chip, the model measured on that device (nil: none), pci.ids' name. A model on a
-;;; device: gt1030 on 10de:1d01 (its configure line, docs/cost.md), navi22 on 1002:73df (vulkaninfo), rtx4090 on
+;;; device: gp108 on 10de:1d01 (its configure line, docs/cost.md), navi22 on 1002:73df (vulkaninfo), ad102 on
 ;;; 10de:2684 (the measuring machine's PCI id, tools/vkcost/results/nvidia/ada/ad102/rtx4090/v1), vangogh on
 ;;; 1002:1435 by the name its driver gives it ("AMD Custom GPU 0932", libdrm's name of 1435)
 (defgpudevice #x1002 #x1435 "VANGOGH" vangogh "Sephiroth [AMD Custom GPU 0405]")
@@ -381,7 +399,7 @@
 (defgpudevice #x10de #x1ccd "GP107" nil "GP107BM [GeForce GTX 1050 Mobile]")
 (defgpudevice #x10de #x1cfa "GP107" nil "GP107GL [Quadro P2000]")
 (defgpudevice #x10de #x1cfb "GP107" nil "GP107GL [Quadro P1000]")
-(defgpudevice #x10de #x1d01 "GP108" gt1030 "GP108 [GeForce GT 1030]")
+(defgpudevice #x10de #x1d01 "GP108" gp108 "GP108 [GeForce GT 1030]")
 (defgpudevice #x10de #x1d02 "GP108" nil "GP108 [GeForce GT 1010]")
 (defgpudevice #x10de #x1d10 "GP108" nil "GP108M [GeForce MX150]")
 (defgpudevice #x10de #x1d11 "GP108" nil "GP108M [GeForce MX230]")
@@ -535,7 +553,7 @@
 (defgpudevice #x10de #x25fa "GA107" nil "GA107 [RTX A2000 Embedded GPU]")
 (defgpudevice #x10de #x25fb "GA107" nil "GA107 [RTX A500 Embedded GPU]")
 (defgpudevice #x10de #x2681 "AD102" nil "AD102 [RTX TITAN Ada]")
-(defgpudevice #x10de #x2684 "AD102" rtx4090 "AD102 [GeForce RTX 4090]")
+(defgpudevice #x10de #x2684 "AD102" ad102 "AD102 [GeForce RTX 4090]")
 (defgpudevice #x10de #x2685 "AD102" nil "AD102 [GeForce RTX 4090 D]")
 (defgpudevice #x10de #x2689 "AD102" nil "AD102 [GeForce RTX 4070 Ti SUPER]")
 (defgpudevice #x10de #x26af "AD102" nil "AD102 [PG137]")

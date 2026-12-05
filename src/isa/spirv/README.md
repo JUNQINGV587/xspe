@@ -16,7 +16,7 @@ same grammar also drives the run-time encoder that writes modules.
 | `comp.lisp` | Composite and vector operations, `OpBitcast` |
 | `ext450.lisp` | GLSL.std.450: `FindUMsb`, `SAbs`, `FClamp`, `Fma`, rounding, ... |
 | `emit.lisp` | The run-time module builder and encoder |
-| `cost/gt1030.lisp`, `ga104.lisp`, `vangogh.lisp`, `rtx4090.lisp`, `apple-m5.lisp`, `generic.lisp` | The GT 1030, RTX 3060 Ti, Steam Deck, RTX 4090 and Apple M5 cost models, transliterated from ucas (its prelude; the RTX 4090 and Apple M5 fitted blocks) by `tools/costgen`, and the generic model, their median per class; the build loads `XSPE_COST_GPU` (default `auto`: the build GPU's, else `generic`) |
+| `cost/<vendor>/<family>/<chip>.lisp` (`nvidia/pascal/gp108`, `nvidia/ampere/ga104`, `nvidia/ada/ad102`, `amd/rdna2/vangogh`, `amd/rdna2/navi22`, `apple/apple10/m5`), `cost/generic.lisp` | The GT 1030, RTX 3060 Ti, RTX 4090, Steam Deck, RX 6700 XT and Apple M5 cost models, each named by its chip, transliterated from ucas (its prelude; the RTX 4090 and Apple M5 fitted blocks) by `tools/costgen`, and the generic model, their median per class; the build loads `XSPE_COST_GPU` (default `auto`: the build GPU's, else `generic`) |
 | `cost.lisp` | `spv-op-cost`: ucas's class of each operation (from its `spirv.c`) and price ([docs/cost.md](../../../docs/cost.md)) |
 
 ## Grammar (generated)
