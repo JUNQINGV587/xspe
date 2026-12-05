@@ -33,9 +33,57 @@ texture conversion, blends no sequence of passes makes, LFB transfers.
 Each side is priced by its own cost model (this directory's cost.lisp for
 the card and the bus; the host's `:role :cpu` model for the CPU). Done:
 the state planner (splan.lisp), the blend match over one pass and over
-sequences (src/isel/psxgpuvd.lisp), CPU triangle setup and LFB transfers
-in the PS1 pair. Not done: the cost comparison itself (the pair takes the
-CPU setup always, the SST-1's only form), CLUT expansion, the CPU blend.
+sequences, the CPU's triangle setup and LFB transfers, and the cost
+comparison in the presenter (src/present/vdraster.lisp, below). Not done:
+CLUT expansion and texture conversion (a textured primitive is the CPU
+side's, or refused in FULL), the CPU blend (a blend with no sequence: the
+same).
+
+## The GPU host (`-DXSPE_GPU=voodoo`)
+
+With `XSPE_GPU=voodoo` the Voodoo is the build's GPU host in place of
+Vulkan: `XSPE_GPU_ISAS` is `voodoo` alone, and the presenter is
+src/present/vd*.lisp, the same interface as the Vulkan one
+(`present-open`, `present-picture*`, `present-show`, `present-raster-*`,
+`present-shot`). The machines described for it say so in their
+machine.cmake (`XSPE_MACHINE_GPUS`): ps1, n64 and nds; another machine is
+refused at configure time by name.
+
+| Part | What it does |
+|---|---|
+| `vdframe.lisp` | the display (display.lisp), its front buffer the picture: a machine's picture written through the LFB at scale 2 when it fits, black by the planned `clear` (fastfill); with no card the reference's front buffer is read back to the screen resolute (tools/ctil/resolute/screen: an SDL 3 window, or offscreen with `--headless`; `--shot` and `<PREFIX>_PRESENT_DUMP` as on Vulkan) |
+| `vdraster.lisp` | a rasterizer's memory (the PS1's VRAM) in the back buffer, rows of 1024 (`vd-display-layout`); each primitive of the abstract state planned: the state by VD-STATE-PLAN when the presenter is built (DEFINE-VP-STATE bakes each register as an affine form of the gfx fields, checked against the planner), the colour path by VD-COMBINE-MATCH, the blend searched over one pass and sequences of up to 3, the CPU's setup; then the cost comparison |
+| `vdhosts.lisp` | the screen resolute's defhosts |
+
+Two modes, the `vd-hybrid` switch (cmake/switch.cmake, `XSPE_VOODOO_HYBRID`):
+
+* **HYBRID** (the default). What the card cannot draw, and what it draws
+  at a higher price, is the CPU side's: the machine's reference rasterizer
+  has drawn it already (its memory is the one the CPU reads), so the CPU
+  side is an LFB upload of the primitive's rectangle. The card's price is
+  the CPU's setup on the CPU host's model (converted to graphics clocks),
+  19 PCI words a triangle and a clock a pixel, times the passes; the CPU
+  side's is a PCI word for two pixels. The N64's pair (rdpvd) keeps its
+  own CPU side, the RDP's software rasterizer.
+* **FULL** (`-DXSPE_VOODOO_HYBRID=OFF`). Only the card draws. Everything
+  else is refused by name, counted and said once (`present: Voodoo full:
+  refused: ...`, `rdpvd: Voodoo full: refused, not drawn: ...`), and not
+  drawn.
+
+The reasons are a table in vdraster.lisp (`*vp-reasons*`): mapped
+(drawn, nothing in the scissor), the CPU side (cheaper), refused
+(textured, the mask bit, a blend no pass sequence makes, other rules, other
+targets, too large, other topologies), approximated (RGB 565, the card's
+dither, edges, Gouraud steps, lines as parallelograms). The summary at
+exit gives their counts.
+
+The guests' pairs: rdpvd (the N64 RDP) stays guest-specific, as its
+draws need the RDP's own state (TMEM, the combiner's two cycles, the
+colour image in RDRAM) that the abstract state does not hold; it shares
+the display and its registers' shadow (`*vd-shadow*`, `vd-restore`) with
+the presenter. psxgpuvd stays the evaluator's test pair (voodoo_*): the
+presenter's path is its run-time form, its blend helpers
+(`vd-blend-1`, `vd-config-register`) moved here.
 
 ## The N64 RDP pair (src/isel/rdpvd.lisp)
 
@@ -126,6 +174,17 @@ no special case.
 
 * The cost of a register write (cost.lisp `:state`, 1 clock) is not
   measured and has no source (refs.md [VDGAPS]).
+* The CPU cost models give cycles and no clock: the presenter assumes a
+  1000 MHz CPU to convert them to graphics clocks (refs.md [VDGAPS]).
+* The presenter's rows of 1024 pixels (`vd-display-layout 1024 256`) and
+  its triangleCMD of value 0 whatever the winding are checked on the
+  reference only, not on a card (refs.md [VDGAPS]).
+* The NDS's 3D engine has no description for the presenter (rules
+  nds-spans): its picture is the reference rasterizer's, in both modes.
+* The SST-1 cannot hold the PS1's VRAM (rows of 960 at most):
+  `present-raster-open` refuses it, and the PS1 shows pictures.
+* On MS-DOS the screen resolute is stubs: the card is the display, a shot
+  is refused.
 
 ## What the reference does not do
 
@@ -146,4 +205,8 @@ is signed and the sum clamped once (MAME clamps the product to 0..255).
 `voodoo_regs` (the tables against the bit rows and optn64's offsets),
 `voodoo_display` (the display's set-up and a picture on the reference),
 `voodoo_regen` (REGEN builds), `voodoo_raster` (hand-computed pixels),
-`voodoo_plan`, `voodoo_combine` (about 9 minutes), `lower_voodoo_lower`.
+`voodoo_plan`, `voodoo_combine` (about 9 minutes), `lower_voodoo_lower`,
+`voodoo_present` (the presenter in FULL against the PS1 GPU's reference:
+flat rectangles equal pixel for pixel, triangles within 1 edge pixel in
+200, Gouraud within a step, the four semi-transparency modes planned,
+textured and masked refused and not drawn).

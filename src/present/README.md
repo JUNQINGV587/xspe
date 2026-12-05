@@ -1,5 +1,9 @@
 # src/present: the abstract graphics state on Vulkan, shown
 
+(On a 3dfx Voodoo, `-DXSPE_GPU=voodoo`, the same interface is vdpkg.lisp,
+vdhosts.lisp, vdframe.lisp and vdraster.lisp: src/isa/voodoo/README.md,
+"The GPU host".)
+
 The presenter draws what the abstract graphics state says
 (`src/core/gfx.lisp`, [docs/gfx.md](../../docs/gfx.md)), whatever GPU
 wrote it, with Vulkan commands recorded by the emitter of `src/isa/vk`,

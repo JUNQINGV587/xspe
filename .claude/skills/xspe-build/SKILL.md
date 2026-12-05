@@ -34,7 +34,8 @@ cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx
 | --- | --- | --- |
 | `XSPE_MACHINE` | `ps3` | `src/sys/<machine>/machine.cmake`: `ps1`, `ps2`, `ps3`, `ps4`, `ps5`, `nx` |
 | `XSPE_HOST` | `x86` | the CPU host ISA, `src/isa/<host>` |
-| `XSPE_GPU` | `vk` | the GPU host. Only `vk` has a description |
+| `XSPE_GPU` | `vk` | the GPU host: `vk` (Vulkan, SPIR-V) or `voodoo` (a 3dfx Voodoo2: the card through PCI, or the reference Voodoo in memory without one; ps1, n64, nds) |
+| `XSPE_VOODOO_HYBRID` | `ON` | with `XSPE_GPU=voodoo`: HYBRID, the card and the CPU by cost; `OFF` FULL, the card only, the rest refused and counted |
 | `XSPE_MODE` | the first of `XSPE_MACHINE_MODES` | `hle` or `lle`. The PS1, PS2 and PS3 have only `hle` |
 | `XSPE_PPC_MODEL` | `cell` | the PowerPC model, `src/isa/ppc/model/<model>.lisp` |
 | `XSPE_COST_CPU`, `XSPE_COST_GPU` | `auto` | the cost models (`docs/cost.md`, `cmake/costauto.cmake`) |

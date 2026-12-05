@@ -93,7 +93,9 @@ by what things are, not by the PS3:
   recompiler's core name no ISA.
 * **A build** selects the machine (`XSPE_MACHINE`, default `ps3`), the CPU
   host (`XSPE_HOST`, default `x86`) and the GPU host (`XSPE_GPU`, default
-  `vk`); `src/files.cmake` assembles the file list from them.
+  `vk`; `voodoo` a 3dfx Voodoo, its operations planned with the CPU host:
+  src/isa/voodoo/README.md); `src/files.cmake` assembles the file list
+  from them.
 * **Zero cost.** No abstraction may cost speed. ctil joins the guest and
   host descriptions into one program, and every abstraction is resolved at
   build time, by specialisation, constant folding and macro expansion:

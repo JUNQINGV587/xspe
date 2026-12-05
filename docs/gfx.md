@@ -234,6 +234,15 @@ refuses with the reason). The candidates, and why:
 The CPU side's cost comes from whatever cost model the CPU host has, so an
 i386 under MS-DOS without SSE (x87 only) needs no special case.
 
+The presenter on the Voodoo (`-DXSPE_GPU=voodoo`, src/present/vd*.lisp,
+src/isa/voodoo/README.md "The GPU host") does this per primitive of the
+abstract state, for every machine that says it in this state. Two modes
+(the `vd-hybrid` switch): HYBRID takes the cheaper side, and the side the
+card has no form for is the CPU's; FULL draws on the card only and refuses
+the rest by name, counted. The CPU side of a machine whose reference
+rasterizer draws every primitive anyway (the PS1's) is the LFB upload of
+what it drew.
+
 ## Rasterization rules
 
 `raster rules` says how primitives cover pixels and attributes
