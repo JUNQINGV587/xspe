@@ -117,6 +117,16 @@
   (bus-store8 #x1F801803 #x80)
   (say-hex "a Data Request again, no sector since: byte 1" (mips-bus-read8 #x1F801802))
   (bus-store8 #x1F801803 0)
+  ;; ---- CD-DA with Setmode's report (bit 2): a position report (INT1) every 10th sector, for as long as the track
+  ;; plays (300 sectors here: past 255, the report count's old limit)
+  (setq *cd-mode* 4 *cd-npend* 0 *cd-report-n* 0)
+  (let ((reports 0))
+    (dotimes (i 300)
+      (setq *cd-state* 3 *cd-lba* 150 *cd-npend* 0)
+      (cd-sector-event)
+      (when (and (> *cd-npend* 0) (= (aref *cd-pend-type* 0) 1)) (incf reports)))
+    (say-hex "CD-DA, report on: INT1 reports in 300 sectors, the count to the next (a byte)" (list reports *cd-report-n*)))
+  (setq *cd-mode* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)

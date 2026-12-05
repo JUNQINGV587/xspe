@@ -331,8 +331,9 @@
           (disc-read-sector lba buf)
           (unless (= *cd-mute* 1) (cdda-sector buf))
           (when (logbitp 2 *cd-mode*)
-            (setq *cd-report-n* (+ *cd-report-n* 1))
-            (when (= (mod *cd-report-n* 10) 0)
+            ;; sectors since the last report, 0 to 9
+            (setq *cd-report-n* (if (>= *cd-report-n* 9) 0 (+ *cd-report-n* 1)))
+            (when (= *cd-report-n* 0)
               (let* ((s (cd-queue 1 0)) (tr (cd-track-at lba)) (rel (- lba (min lba (disc-track-start tr)))))
                 (cd-push s (cd-stat)) (cd-push s (bcd tr)) (cd-push s 1)
                 (cd-push s (bcd (floor rel 4500))) (cd-push s (logior #x80 (bcd (mod (floor rel 75) 60))))
