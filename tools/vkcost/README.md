@@ -54,8 +54,9 @@ The cases:
 * compound prices: each draw with the pipeline it runs (trivial, medium and heavy
   fragment shaders, blend and depth on and off, 3 to 1M vertices, half the target or
   one pixel) and each dispatch with its compute shader (1 to 16384 groups)
-* pairs and fused forms: barrier + copy, copy + copy against one call with two
-  regions, two barriers against one merged barrier, a reorder of copies and
+* pairs and fused forms: dispatch + compute-to-compute barrier (1 to 1024 groups:
+  a rasterizer's price per primitive drawn as a dispatch), barrier + copy, copy +
+  copy against one call with two regions, two barriers against one merged barrier, a reorder of copies and
   barriers, clear + draw (clear image, load op clear, `vkCmdClearAttachments`),
   bind + draw
 

@@ -2329,6 +2329,27 @@ static void build_cases(void)
 
     /* --- pairs and fused forms --- */
     {
+        /* dispatch + compute->compute barrier: what a rasterizer pays per primitive when each primitive is a dispatch
+         * over what the one before wrote (src/present/raster.lisp), against the dispatch alone above */
+        static const uint32_t pg[] = {1, 16, 64, 1024};
+        const VkMemoryBarrier2 m_ss = membar(ST(COMPUTE_SHADER), AC(SHADER_STORAGE_WRITE), ST(COMPUTE_SHADER),
+                                             AC(SHADER_STORAGE_READ) | AC(SHADER_STORAGE_WRITE));
+        const Case *bs = barrier_case("compute->compute (part)", m_ss, 0, 1);
+        for (size_t i = 0; i < COUNT(pg); i++) {
+            snprintf(v, sizeof v, "%u groups of 64 (part)", pg[i]);
+            Case *d = add("vkCmdDispatch", v, fsname[1], pg[i]);
+            d->body = b_dispatch;
+            d->k[0] = (int)pg[i];
+            d->hidden = 1;
+            snprintf(v, sizeof v, "dispatch %u groups of 64; barrier compute->compute", pg[i]);
+            Case *c = seq("pair dispatch+barrier", v, d, bs, NULL, NULL);
+            c->setup = s_comp;
+            c->pl[0] = Cp[1];
+            snprintf(c->pipe, sizeof c->pipe, "%s", fsname[1]);
+            c->size = pg[i];
+        }
+    }
+    {
         /* barrier + copy, and a reorder: copy A; barrier; copy B; barrier against copy A; copy B; barrier */
         static const uint64_t ps[] = {64, 4096, 262144, 4 * MiB};
         for (size_t i = 0; i < COUNT(ps); i++) {
