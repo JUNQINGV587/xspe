@@ -730,8 +730,13 @@
       (cond ((and k (>= k 0)) (bv-shl-const (blast x env (and need (max 0 (- need k)))) k need))
             (k (bv-shr-const (blast x env (and need (+ need (- k)))) (- k)))
             (t
-             (let* ((cv (blast c env nil)) (sign (svref cv (1- (length cv)))))
-               (cond ((eql sign 0) (bv-shl-var (blast x env need) cv need))
+             ;; a count that is the negation of a value never negative (a host's shift down writes
+             ;; (- (logand count 31))) shifts down only: no shift up to build, which an exact
+             ;; context could not bound
+             (let* ((down (and (consp c) (eq (car c) '-) (= (length c) 2) (blast (second c) env nil)))
+                    (cv (if down (bv-neg down nil) (blast c env nil))) (sign (svref cv (1- (length cv)))))
+               (cond ((and down (eql (svref down (1- (length down))) 0)) (bv-shr-var (blast x env nil) down))
+                     ((eql sign 0) (bv-shl-var (blast x env need) cv need))
                      ((eql sign 1) (bv-shr-var (blast x env nil) (bv-neg cv nil)))
                      (t (let ((v (blast x env nil)))
                           (bv-mux sign (bv-shr-var v (bv-low (bv-neg cv nil) (length cv)))

@@ -61,6 +61,14 @@
       (prove-store-same '(mem-write 32 (:reg a) (:reg b)) '(x86-store 32 (wrap 32 (:reg a)) (bswap 32 (:reg b)))))
 (show "under an assumption: x << k = x * 2^k for k < 8"
       (prove-same '(wrap 64 (ash (:reg a) k)) '(wrap 64 (* (:reg a) (ash 1 k))) :fields '((k . 3))))
+;; a count that is the negation of a value never negative shifts down only, so an exact
+;; context (no wrap around it) takes it: a 32-bit SHR's form, wrapped or not
+(show "a 32-bit value shifted down by a masked count stays in 32 bits"
+      (prove-same '(ash (wrap 32 (:reg a)) (- (logand (:reg b) 31)))
+                  '(wrap 32 (ash (wrap 32 (:reg a)) (- (logand (:reg b) 31))))))
+(show "the count masked to 4 bits (false)"
+      (prove-same '(ash (wrap 32 (:reg a)) (- (logand (:reg b) 31)))
+                  '(ash (wrap 32 (:reg a)) (- (logand (:reg b) 15)))))
 ;; sums and products in any grouping and order are one circuit: proved
 ;; without a search (a budget of one conflict)
 (let ((*prove-budget* 1))

@@ -275,7 +275,11 @@ can differ. Both live in ctil's C, `tools/ctil/src/sat.c`, after ucas's
 * **Integers** are exact, not machine words: a value is a sign-extended
   vector of literals, so `(- x)`, `lognot`, comparisons and right shifts are
   exact on negatives. An operation computes only the low bits its consumer
-  needs (under `(wrap 64 ...)` a product is 64 bits wide).
+  needs (under `(wrap 64 ...)` a product is 64 bits wide). A shift by a
+  count of either sign is built both ways, and its shift up needs a bound:
+  a consumer's width, or a count of 8 bits at most. A count that is the
+  negation of a value never negative (a host's shift down writes `(- (logand
+  c 31))`) shifts down only, so it needs neither.
 * **Sums and products** are built in one order and grouping, nested ones
   flattened, from their operands' shortest vectors: `a * b` and `b * a`,
   `(a + b) + c` and `a + (b + c)` are one circuit, and a product of two

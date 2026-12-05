@@ -12,6 +12,8 @@ big-endian = byte-swapped little-endian: proved
 two loads at different addresses (false): refuted (((:REG A) . 0) (:MEMORY (0 . 0) (1 . 128)))
 a store, either byte order: proved
 under an assumption: x << k = x * 2^k for k < 8: proved
+a 32-bit value shifted down by a masked count stays in 32 bits: proved
+the count masked to 4 bits (false): refuted (((:REG B) . 16) ((:REG A) . 1048576))
 (a + b) + c = a + (b + c), 72-bit signed, no search: proved
 a * b = b * a (32-bit operands, 64-bit product), no search: proved
 mulhw's high word from a 64-bit product read as signed, no search: proved
