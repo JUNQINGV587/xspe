@@ -442,6 +442,13 @@
     (enable u1) (coordinate u8) (u-clamp u8) (v-clamp u8) (color-combiner u8) (alpha-combiner u8)
     (separate-alpha u1) (noise u1) (u-shift u8) (v-shift u8) (u-amplitude f32) (v-amplitude f32)
     (u-phase f32) (v-phase f32) (u-frequency f32) (v-frequency f32) (filter u8) (width u32) (offset u32))
+  ;; the faces of texture 0 when it is a cube (the 3DS's: each face's own ADDRESS, face i the Vulkan layer i:
+  ;; +x -x +y -y +z -z); a shadow texture's BIAS (in the 24-bit depth's units) subtracted from the
+  ;; fragment's depth before the comparison
+  (cube-face (:index 6 :part :fragment-shader)
+    (address u32))
+  (shadow-texture (:part :fragment-shader)
+    (bias u32))
   ;; a colour key: a pixel whose colour after texturing (before the combine) is R G B is not drawn
   (chroma-key (:part :fragment-shader)
     (enable u1) (r u8) (g u8) (b u8))

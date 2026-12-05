@@ -12,7 +12,8 @@
 ;;;;              binding of stride 96: location 0 the position (words 0-3),
 ;;;;              1 the colour (8-11), 2 texture coordinates 0 and 1
 ;;;;              (12-15), 3 texture coordinate 2 (22-23), 4 the normal's
-;;;;              quaternion (4-7), 5 the view vector (18-20)
+;;;;              quaternion (4-7), 5 the view vector (18-20), 6 texture
+;;;;              coordinate 0's w (16)
 ;;;;   transform  the vertex shader negates y and z: the PICA's clip z runs
 ;;;;              from 0 to -w, and the colour buffer's memory starts with
 ;;;;              its top row [AZAHAR] (rasterizer: y = height - y)
@@ -45,8 +46,8 @@
 ;;;;              depth, and its stencil cleared to the first pixel's)
 ;;;;
 ;;;; Not drawn yet (counted and said once): fragment lighting's shadows and
-;;;; bump maps, cube and shadow textures, the
-;;;; stages' 8-bit arithmetic bit for bit, the stencil written back or
+;;;; bump maps, shadow cube textures (drawn as 2D), the shadow rendering
+;;;; mode, the stages' 8-bit arithmetic bit for bit, the stencil written back or
 ;;;; loaded pixel by pixel.
 ;;;;
 ;;;; The machine calls PRESENT-PICA-DRAW from ISA.PICA:PICA-TRIANGLES and
@@ -396,6 +397,18 @@
       (setq h (present-mix h (isa.pica:pica-read32 (wrap 32 (+ address (* 4 i)))))))
     h))
 
+(defun pv-face (g address f)
+  "the address of layer F of a texture at ADDRESS: ADDRESS for 0, else G's cube face F's"
+  (declare (type gfx g) (type u32 address f))
+  (if (= f 0) address (wrap 32 (gfx-ref g cube-face f address))))
+
+(defun pv-texture-hashes (g address bytes layers)
+  "the hash of LAYERS faces (PV-FACE) of BYTES each"
+  (declare (type gfx g) (type u32 address bytes layers))
+  (let ((h 0))
+    (declare (type u64 h))
+    (dotimes (f layers h) (setq h (present-mix h (pv-texture-hash (pv-face g address f) bytes))))))
+
 (defun pv-texture-bytes (n w h)
   (declare (type u32 n w h))
   (* (isa.pica:pica-tile-bytes n) (floor w 8) (floor h 8)))
@@ -418,16 +431,16 @@
     (declare (type u32 at))
     (dotimes (i k at) (setq at (+ at (pv-texture-bytes n (ash w (- i)) (ash h (- i))))))))
 
-(defun pv-decode (p image address n w h level)
-  "LEVEL of the texture at ADDRESS (format N, level 0 W x H) decoded into IMAGE -> 1, or 0 when there is no
-   room"
-  (declare (type present p) (type u32 image address n w h level))
+(defun pv-decode (p image address n w h level layer)
+  "LEVEL of the texture at ADDRESS (format N, level 0 W x H) decoded into IMAGE's LAYER -> 1, or 0 when there
+   is no room"
+  (declare (type present p) (type u32 image address n w h level layer))
   (let ((address (wrap 32 (+ address (pv-level-offset n w h level)))) (w (ash w (- level))) (h (ash h (- level))))
     (declare (type u32 address w h))
-    (pv-decode-at p image address n w h level)))
+    (pv-decode-at p image address n w h level layer)))
 
-(defun pv-decode-at (p image address n w h level)
-  (declare (type present p) (type u32 image address n w h level))
+(defun pv-decode-at (p image address n w h level layer)
+  (declare (type present p) (type u32 image address n w h level layer))
   (let ((bytes (* 4 w h)))
     (declare (type u32 bytes))
     (present-end-pass p)
@@ -439,16 +452,19 @@
         (dotimes (x w)
           (host-vkp-put32 (+ at (* 4 (+ x (* y w)))) (isa.pica:pica-texel address w n x y))))
       (setf (pr-upload p) (+ at bytes))
-      (host-vkp-texture-copy image level 0 w h 1 at)
+      (host-vkp-texture-copy image level layer w h 1 at)
       (setq *pv-tex-decoded* (wrap 32 (+ *pv-tex-decoded* 1)))
       1)))
 
-(defun pv-decode-levels (p image address n w h levels)
-  "LEVELS levels of the texture at ADDRESS into IMAGE, then sampled -> 1, or 0 when one had no room"
-  (declare (type present p) (type u32 image address n w h levels))
+(defun pv-decode-levels (p g image address n w h levels layers)
+  "LEVELS levels of the texture at ADDRESS (with LAYERS 6, a cube: G's other faces) into IMAGE, then sampled -> 1,
+   or 0 when one had no room"
+  (declare (type present p) (type gfx g) (type u32 image address n w h levels layers))
   (let ((ok 1))
     (declare (type u32 ok))
-    (dotimes (k levels) (when (= (pv-decode p image address n w h k) 0) (setq ok 0)))
+    (dotimes (f layers)
+      (dotimes (k levels)
+        (when (= (pv-decode p image (pv-face g address f) n w h k f) 0) (setq ok 0))))
     (host-vkp-image-use image 1)
     ok))
 
@@ -460,13 +476,15 @@
       (setf (aref *pv-view-image* i) 0 (aref *pv-view-key* i) 0 (aref *pv-view-handle* i) 0)))
   nil)
 
-(defun pv-view (p image levels)
-  "an RGBA view of IMAGE's LEVELS levels, from the cache or made -> its handle, 0 on failure"
-  (declare (type present p) (type u32 image levels))
+(defun pv-view (p image levels cube)
+  "an RGBA view of IMAGE's LEVELS levels (CUBE 1: its six layers as a cube), from the cache or made -> its handle,
+   0 on failure"
+  (declare (type present p) (type u32 image levels cube))
   (dotimes (i *pv-view-count*)
     (when (= (aref *pv-view-image* i) image) (return-from pv-view (aref *pv-view-handle* i))))
   (let ((v (vk-emit-image-view *present-arena* (pr-device p) (host-vkp-image-handle image) +pv-rgba8+
-                               (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) levels 1)))
+                               (if (= cube 1) (vk-value VK_IMAGE_VIEW_TYPE_CUBE) (vk-value VK_IMAGE_VIEW_TYPE_2D))
+                               #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) levels (if (= cube 1) 6 1))))
     (vka-reset *present-arena*)
     (unless (= v 0)
       (let ((slot (if (< *pv-view-count* (pv-views))
@@ -490,7 +508,7 @@
         (host-vkp-texture-copy image 0 0 1 1 1 at))
       (host-vkp-image-use image 1)
       (setq *pv-dummy* image)))
-  (pv-view p *pv-dummy* 1))
+  (pv-view p *pv-dummy* 1 0))
 
 (defun pv-texture-image (p g u)
   "unit U's image, decoded when new or changed -> the image, 0 when it cannot be made"
@@ -499,8 +517,11 @@
          (w (gfx-ref g texture u width)) (h (gfx-ref g texture u height))
          (levels (pv-levels w h (gfx-ref g texture u levels)))
          (key (logior n (ash w 8) (ash h 20) (ash levels 32))) (frame (+ (pr-frames p) 1)) (slot #xFFFFFFFF)
-         (bytes (pv-level-offset n w h levels)))
-    (declare (type u32 address n w h levels slot bytes) (type u64 key))
+         (bytes (pv-level-offset n w h levels))
+         (cube (if (and (= u 0) (= (gfx-ref g texture u kind) (gfx-code texture-kind cube))) 1 0))
+         (layers (if (= cube 1) 6 1)))
+    (declare (type u32 address n w h levels slot bytes cube layers) (type u64 key))
+    (setq key (logior key (ash cube 40)))
     (when (or (> n 13) (= w 0) (= h 0) (> w 1024) (> h 1024) (= bytes 0)) (return-from pv-texture-image 0))
     (dotimes (i *pv-tex-count*)
       (when (and (= slot #xFFFFFFFF) (= (aref *pv-tex-address* i) address) (= (aref *pv-tex-key* i) key))
@@ -509,10 +530,10 @@
         (progn
           (unless (= (aref *pv-tex-checked* slot) frame)
             (setf (aref *pv-tex-checked* slot) frame)
-            (let ((hash (pv-texture-hash address bytes)))
+            (let ((hash (pv-texture-hashes g address bytes layers)))
               (unless (= hash (aref *pv-tex-hash* slot))
                 (setf (aref *pv-tex-hash* slot) hash)
-                (when (= (pv-decode-levels p (aref *pv-tex-image* slot) address n w h levels) 0)
+                (when (= (pv-decode-levels p g (aref *pv-tex-image* slot) address n w h levels layers) 0)
                   (setf (aref *pv-tex-hash* slot) 0)))))
           (aref *pv-tex-image* slot))
         (progn
@@ -526,10 +547,10 @@
           (unless (= (aref *pv-tex-image* slot) 0)
             (pv-forget-views p (aref *pv-tex-image* slot))
             (host-vkp-image-free (aref *pv-tex-image* slot)))
-          (let ((image (host-vkp-texture w h 1 1 levels +pv-rgba8+ 0)))
+          (let ((image (host-vkp-texture w h 1 layers levels +pv-rgba8+ cube)))
             (setf (aref *pv-tex-address* slot) address (aref *pv-tex-key* slot) key (aref *pv-tex-image* slot) image
-                  (aref *pv-tex-checked* slot) frame (aref *pv-tex-hash* slot) (pv-texture-hash address bytes))
-            (when (or (= image 0) (= (pv-decode-levels p image address n w h levels) 0))
+                  (aref *pv-tex-checked* slot) frame (aref *pv-tex-hash* slot) (pv-texture-hashes g address bytes layers))
+            (when (or (= image 0) (= (pv-decode-levels p g image address n w h levels layers) 0))
               (setf (aref *pv-tex-address* slot) 0 (aref *pv-tex-key* slot) 0)
               (return-from pv-texture-image 0))
             image)))))
@@ -585,13 +606,14 @@
                   (present-end-pass p)
                   (host-vkp-image-use target 1)
                   (setf (aref (pr-sampled p) target) 1))
-                (setf (aref *pv-views* u) (pv-view p target 1)))
+                (setf (aref *pv-views* u) (pv-view p target 1 0)))
               (let ((image (pv-texture-image p g u)))
                 (setf (aref *pv-views* u)
                       (if (= image 0)
                           (pv-dummy p)
                           (pv-view p image (pv-levels (gfx-ref g texture u width) (gfx-ref g texture u height)
-                                                      (gfx-ref g texture u levels)))))))))
+                                                      (gfx-ref g texture u levels))
+                                   (if (and (= u 0) (= (gfx-ref g texture u kind) (gfx-code texture-kind cube))) 1 0))))))))
     (setf (aref *pv-samplers* u) (pv-sampler p g u)))
   (let ((m 0))
     (declare (type u32 m))
@@ -635,6 +657,9 @@
                       (logior (ldb (byte 16 0) (gfx-ref g fog-lut i value))
                               (ash (ldb (byte 16 0) (gfx-ref g fog-lut i delta)) 16))))
     (host-vkp-put32 (+ at 36) (gfx-ref g lighting ambient))
+    (host-vkp-put32 (+ at 40) (gfx-ref g texture 0 width))
+    (host-vkp-put32 (+ at 44) (gfx-ref g texture 0 height))
+    (host-vkp-put32 (+ at 48) (gfx-ref g shadow-texture bias))
     ;; the procedural texture's numbers and tables (envshade.lisp's word 6656 on)
     (when (= (gfx-ref g proctex enable) 1)
       (let ((b (+ at (* 4 6656))))
@@ -690,13 +715,14 @@
   (dotimes (i 16)
     (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-binding i stride) 0
           (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex) (gfx-ref pg vertex-binding i divisor) 1))
-  (dotimes (loc 6)
+  (dotimes (loc 7)
     (setf (gfx-ref pg vertex-attribute loc enable) 1 (gfx-ref pg vertex-attribute loc binding) 0
           (gfx-ref pg vertex-attribute loc format) (case loc
                                                      (3 (vk-value VK_FORMAT_R32G32_SFLOAT))
                                                      (5 (vk-value VK_FORMAT_R32G32B32_SFLOAT))
+                                                     (6 (vk-value VK_FORMAT_R32_SFLOAT))
                                                      (otherwise (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)))
-          (gfx-ref pg vertex-attribute loc offset) (case loc (0 0) (1 32) (2 48) (3 88) (4 16) (otherwise 72))))
+          (gfx-ref pg vertex-attribute loc offset) (case loc (0 0) (1 32) (2 48) (3 88) (4 16) (5 72) (otherwise 64))))
   (setf (gfx-ref pg vertex-binding 0 stride) (* 4 isa.pica:+pica-vertex-words+)
         (gfx-ref pg vertex-binding count) 1)
   nil)

@@ -105,10 +105,12 @@ describe the PICA's register command lists and the registers as GPU state
 - The procedural texture's mipmap levels (level 0's table offset only)
   and the noise's exact fixed-point arithmetic (proctex.lisp computes in
   floats).
-- Fragment lighting's shadows and bump maps, cube, shadow and projected textures, gas fog and W-buffering: the state
-  is derived without them, each counted and named once. On Vulkan, a
-  D24S8 depth buffer's stencil is cleared to its first pixel's when it is
-  loaded, and not written back.
+- Fragment lighting's shadows and bump maps, a shadow cube texture
+  (drawn as a 2D texture), the shadow rendering mode, gas fog and
+  W-buffering: the state is derived without them, each counted and
+  named once. On Vulkan, a D24S8 depth buffer's stencil is cleared to its
+  first pixel's when it is loaded, and not written back. A cube face's
+  orientation (which row is up) is not checked against hardware.
 
 ## Tests
 

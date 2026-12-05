@@ -46,12 +46,13 @@
 
 (in-package :present)
 
-(declaim (type u32 *es-f32* *es-v2* *es-v3* *es-v4* *es-u32* *es-i32* *es-bool* *es-glsl* *es-data* *es-p-u32*
+(declaim (type u32 *es-f32* *es-v2* *es-v3* *es-v4* *es-v2i* *es-u32* *es-i32* *es-bool* *es-glsl* *es-data* *es-p-u32*
                *es-zero* *es-one* *es-half* *es-zero3* *es-one3* *es-half3*))
 (defparameter *es-f32* 0)
 (defparameter *es-v2* 0)
 (defparameter *es-v3* 0)
 (defparameter *es-v4* 0)
+(defparameter *es-v2i* 0)
 (defparameter *es-u32* 0)
 (defparameter *es-i32* 0)
 (defparameter *es-bool* 0)
@@ -373,6 +374,67 @@
           *es-secondary* (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new specular (es-sat 0 sa))))
   nil)
 
+;;; ---- the shadow texture ------------------------------------------------------------------------
+;;; A 2D shadow texture (unit 0) holds in each RGBA8 texel a depth (r g b: 24 bits) and an intensity (a). The
+;;; fragment's depth is min(|w|, 1) in 24 bits less the bias (data word 12); each of the four texels around
+;;; (s, t) gives its intensity / 255 where its depth is larger, else 0 (a texel outside the texture: 0); the
+;;; four are mixed by the fractions, the result in every channel. Azahar's shadowTexture and CompareShadow
+;;; (the OpenGL renderer's fragment shader) [AZAHAR] *(unverified: from memory)*; the texture's width and
+;;; height are data words 10 and 11
+
+(defun es-shadow-texel (img ix iy w h z)
+  "the comparison at texel (IX, IY) (i32 ids) of IMG, W x H (i32 ids), against the depth Z (f32) -> an f32 id"
+  (declare (type u32 img ix iy w h z))
+  (let* ((m (es-m)) (zero (isa.spirv:spv-op m OpConstant *es-i32* :new 0)) (one (isa.spirv:spv-op m OpConstant *es-i32* :new 1))
+         (inside (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new
+                                   (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new
+                                                     (isa.spirv:spv-op m OpSGreaterThanEqual *es-bool* :new ix zero)
+                                                     (isa.spirv:spv-op m OpSLessThan *es-bool* :new ix w))
+                                   (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new
+                                                     (isa.spirv:spv-op m OpSGreaterThanEqual *es-bool* :new iy zero)
+                                                     (isa.spirv:spv-op m OpSLessThan *es-bool* :new iy h))))
+         (cx (isa.spirv:spv-op m OpExtInst *es-i32* :new *es-glsl* (isa.spirv::glsl-inst SClamp) ix zero
+                               (isa.spirv:spv-op m OpISub *es-i32* :new w one)))
+         (cy (isa.spirv:spv-op m OpExtInst *es-i32* :new *es-glsl* (isa.spirv::glsl-inst SClamp) iy zero
+                               (isa.spirv:spv-op m OpISub *es-i32* :new h one)))
+         (texel (isa.spirv:spv-op m OpImageFetch *es-v4* :new img
+                                  (isa.spirv:spv-op m OpCompositeConstruct *es-v2i* :new cx cy)
+                                  'Lod zero))
+         (k255 (es-fconst #x437F0000))
+         (byte0 (es-floor (es-add 0 (es-mul 0 (es-chan texel 0) k255) *es-half*)))
+         (byte1 (es-floor (es-add 0 (es-mul 0 (es-chan texel 1) k255) *es-half*)))
+         (byte2 (es-floor (es-add 0 (es-mul 0 (es-chan texel 2) k255) *es-half*)))
+         (depth (es-add 0 (es-mul 0 byte0 (es-fconst #x47800000)) (es-add 0 (es-mul 0 byte1 (es-fconst #x43800000)) byte2)))
+         (lit (isa.spirv:spv-op m OpFOrdGreaterThan *es-bool* :new depth z)))
+    (es-selectf (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new inside lit) (es-chan texel 3) *es-zero*)))
+
+(defun es-shadow (image si sv tv w)
+  "the shadow texture SI (of image type IMAGE) at (SV, TV) (the image's coordinates) for the fragment's W -> a
+   vec4 id"
+  (declare (type u32 image si sv tv w))
+  (let* ((m (es-m))
+         (img (isa.spirv:spv-op m OpImage image :new si))
+         (wi (isa.spirv:spv-op m OpBitcast *es-i32* :new (es-word-at 10)))
+         (hi (isa.spirv:spv-op m OpBitcast *es-i32* :new (es-word-at 11)))
+         (z (es-max 0 (es-sub 0 (es-floor (es-mul 0 (es-min 0 (es-abs w) *es-one*) (es-fconst #x4B7FFFFF)))
+                              (es-u->f (es-word-at 12)))
+                    *es-zero*))
+         (x (es-sub 0 (es-mul 0 sv (es-u->f (es-word-at 10))) *es-half*))
+         (y (es-sub 0 (es-mul 0 tv (es-u->f (es-word-at 11))) *es-half*))
+         (fx (es-floor x)) (fy (es-floor y))
+         (ix (isa.spirv:spv-op m OpConvertFToS *es-i32* :new fx)) (iy (isa.spirv:spv-op m OpConvertFToS *es-i32* :new fy))
+         (one (isa.spirv:spv-op m OpConstant *es-i32* :new 1))
+         (ix1 (isa.spirv:spv-op m OpIAdd *es-i32* :new ix one)) (iy1 (isa.spirv:spv-op m OpIAdd *es-i32* :new iy one))
+         (ax (es-sub 0 x fx)) (ay (es-sub 0 y fy))
+         (s00 (es-shadow-texel img ix iy wi hi z)) (s10 (es-shadow-texel img ix1 iy wi hi z))
+         (s01 (es-shadow-texel img ix iy1 wi hi z)) (s11 (es-shadow-texel img ix1 iy1 wi hi z))
+         (mix (isa.spirv::glsl-inst FMix))
+         (r (isa.spirv:spv-op m OpExtInst *es-f32* :new *es-glsl* mix
+                              (isa.spirv:spv-op m OpExtInst *es-f32* :new *es-glsl* mix s00 s10 ax)
+                              (isa.spirv:spv-op m OpExtInst *es-f32* :new *es-glsl* mix s01 s11 ax)
+                              ay)))
+    (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new r r r r)))
+
 ;;; ---- the procedural texture --------------------------------------------------------------------
 ;;; src/isa/pica/proctex.lisp's PICA-PROCTEX as SPIR-V, step by step; the modes (clamps, shifts, combiners,
 ;;; the noise, the filter, a separate alpha, the coordinates) are the shader's, the numbers and the tables the
@@ -564,7 +626,8 @@
                                      (ash (gfx-ref g env-stage s alpha-operand1) 16) (ash (gfx-ref g env-stage s alpha-operand2) 20)
                                      (ash (gfx-ref g env-stage s color-scale) 24) (ash (gfx-ref g env-stage s alpha-scale) 32)))))
     (dotimes (u 3)
-      (setq h (present-mix h (logior (gfx-ref g texture u enable) (ash (gfx-ref g texture u control) 1)))))
+      (setq h (present-mix h (logior (gfx-ref g texture u enable) (ash (gfx-ref g texture u control) 1)
+                                     (ash (gfx-ref g texture u kind) 20)))))
     (when (= (gfx-ref g proctex enable) 1)
       (setq h (present-mix h (logior 1 (ash (gfx-ref g proctex coordinate) 1) (ash (gfx-ref g proctex u-clamp) 3)
                                      (ash (gfx-ref g proctex v-clamp) 6) (ash (gfx-ref g proctex color-combiner) 9)
@@ -598,11 +661,12 @@
         *es-bool* (isa.spirv:spv-op m OpTypeBool :new))
   (setq *es-v2* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 2)
         *es-v3* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 3)
-        *es-v4* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 4))
+        *es-v4* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 4)
+        *es-v2i* (isa.spirv:spv-op m OpTypeVector :new *es-i32* 2))
   nil)
 
 (defun present-env-vertex-shader (m)
-  "the vertex shader: location 0 to Position, locations 1-3 to outputs 0-2"
+  "the vertex shader: location 0 to Position, locations 1-6 to outputs 0-5"
   (declare (type isa.spirv::spv-module m))
   (es-header m)
   (let* ((main (isa.spirv::spv-id m))
@@ -616,27 +680,31 @@
          (i3 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (i4 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (i5 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
+         (i6 (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (pos (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o0 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o1 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o2 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o3 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (o4 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
+         (o5 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
          (one (es-fconst #x3F800000)) (minus (es-fconst #xBF800000))
          (flip (isa.spirv:spv-op m OpConstantComposite *es-v4* :new one minus minus one)))
-    (isa.spirv:spv-op m OpEntryPoint 'Vertex main "main" i0 i1 i2 i3 i4 i5 pos o0 o1 o2 o3 o4)
+    (isa.spirv:spv-op m OpEntryPoint 'Vertex main "main" i0 i1 i2 i3 i4 i5 i6 pos o0 o1 o2 o3 o4 o5)
     (isa.spirv:spv-op m OpDecorate i0 'Location 0)
     (isa.spirv:spv-op m OpDecorate i1 'Location 1)
     (isa.spirv:spv-op m OpDecorate i2 'Location 2)
     (isa.spirv:spv-op m OpDecorate i3 'Location 3)
     (isa.spirv:spv-op m OpDecorate i4 'Location 4)
     (isa.spirv:spv-op m OpDecorate i5 'Location 5)
+    (isa.spirv:spv-op m OpDecorate i6 'Location 6)
     (isa.spirv:spv-op m OpDecorate pos 'BuiltIn 'Position)
     (isa.spirv:spv-op m OpDecorate o0 'Location 0)
     (isa.spirv:spv-op m OpDecorate o1 'Location 1)
     (isa.spirv:spv-op m OpDecorate o2 'Location 2)
     (isa.spirv:spv-op m OpDecorate o3 'Location 3)
     (isa.spirv:spv-op m OpDecorate o4 'Location 4)
+    (isa.spirv:spv-op m OpDecorate o5 'Location 5)
     (isa.spirv:spv-op m OpFunction void main 'None fn)
     (isa.spirv:spv-op m OpLabel :new)
     ;; y and z negated: the PICA's clip z runs from 0 to -w, its colour buffer's memory from the top row
@@ -646,6 +714,7 @@
     (isa.spirv:spv-op m OpStore o2 (isa.spirv:spv-op m OpLoad *es-v4* :new i3))
     (isa.spirv:spv-op m OpStore o3 (isa.spirv:spv-op m OpLoad *es-v4* :new i4))
     (isa.spirv:spv-op m OpStore o4 (isa.spirv:spv-op m OpLoad *es-v4* :new i5))
+    (isa.spirv:spv-op m OpStore o5 (isa.spirv:spv-op m OpLoad *es-v4* :new i6))
     (isa.spirv:spv-op m OpReturn)
     (isa.spirv:spv-op m OpFunctionEnd))
   nil)
@@ -662,6 +731,13 @@
          (image (isa.spirv:spv-op m OpTypeImage :new *es-f32* (isa.spirv::spv-enum Dim "2D") 0 0 0 1 'Unknown))
          (sampled (isa.spirv:spv-op m OpTypeSampledImage :new image))
          (psampled (isa.spirv:spv-op m OpTypePointer :new 'UniformConstant sampled))
+         ;; unit 0 may be a cube
+         (cube (if (= (gfx-ref g texture 0 kind) (gfx-code texture-kind cube)) 1 0))
+         (sampled0 (if (= cube 1)
+                       (isa.spirv:spv-op m OpTypeSampledImage :new
+                                         (isa.spirv:spv-op m OpTypeImage :new *es-f32* (isa.spirv::spv-enum Dim "Cube") 0 0 0 1 'Unknown))
+                       sampled))
+         (psampled0 (if (= cube 1) (isa.spirv:spv-op m OpTypePointer :new 'UniformConstant sampled0) psampled))
          (rt (isa.spirv:spv-op m OpTypeRuntimeArray :new *es-u32*))
          (st (isa.spirv:spv-op m OpTypeStruct :new rt))
          (pst (isa.spirv:spv-op m OpTypePointer :new 'Uniform st))
@@ -671,18 +747,19 @@
          (frag (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (quat (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (view (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
+         (tcw (isa.spirv:spv-op-in m :types OpVariable in :new 'Input))
          (o0 (isa.spirv:spv-op-in m :types OpVariable out :new 'Output))
-         (s0 (isa.spirv:spv-op-in m :types OpVariable psampled :new 'UniformConstant))
+         (s0 (isa.spirv:spv-op-in m :types OpVariable psampled0 :new 'UniformConstant))
          (s1 (isa.spirv:spv-op-in m :types OpVariable psampled :new 'UniformConstant))
          (s2 (isa.spirv:spv-op-in m :types OpVariable psampled :new 'UniformConstant))
          (textures *es-textures*)
          (n (min 6 (gfx-ref g env-stage count))))
-    (declare (type u32 n))
+    (declare (type u32 n cube))
     (setq *es-p-u32* (isa.spirv:spv-op m OpTypePointer :new 'Uniform *es-u32*)
           *es-data* (isa.spirv:spv-op-in m :types OpVariable pst :new 'Uniform))
     (setq *es-zero* (es-fconst 0) *es-one* (es-fconst #x3F800000) *es-half* (es-fconst #x3F000000))
     (setq *es-zero3* (es-splat3 *es-zero*) *es-one3* (es-splat3 *es-one*) *es-half3* (es-splat3 *es-half*))
-    (isa.spirv:spv-op m OpEntryPoint 'Fragment main "main" col tc01 tc2 frag quat view o0)
+    (isa.spirv:spv-op m OpEntryPoint 'Fragment main "main" col tc01 tc2 frag quat view tcw o0)
     (isa.spirv:spv-op m OpExecutionMode main 'OriginUpperLeft)
     (isa.spirv:spv-op m OpDecorate col 'Location 0)
     (isa.spirv:spv-op m OpDecorate tc01 'Location 1)
@@ -690,6 +767,7 @@
     (isa.spirv:spv-op m OpDecorate frag 'BuiltIn 'FragCoord)
     (isa.spirv:spv-op m OpDecorate quat 'Location 3)
     (isa.spirv:spv-op m OpDecorate view 'Location 4)
+    (isa.spirv:spv-op m OpDecorate tcw 'Location 5)
     (isa.spirv:spv-op m OpDecorate o0 'Location 0)
     (isa.spirv:spv-op m OpDecorate s0 'DescriptorSet 0)
     (isa.spirv:spv-op m OpDecorate s0 'Binding 0)
@@ -719,9 +797,25 @@
                  (k (if (= u 1) 2 (if (and (= u 2) (= (gfx-ref g texture u control) 1)) 2 0)))
                  (sv (es-chan src k))
                  (tv (es-sub 0 *es-one* (es-chan src (+ k 1))))
-                 (coord (isa.spirv:spv-op m OpCompositeConstruct *es-v2* :new sv tv))
-                 (si (isa.spirv:spv-op m OpLoad sampled :new (case u (0 s0) (1 s1) (otherwise s2)))))
-            (setf (aref textures u) (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si coord)))))
+                 (w (es-chan (isa.spirv:spv-op m OpLoad *es-v4* :new tcw) 0))
+                 (kind (gfx-ref g texture u kind))
+                 (si (isa.spirv:spv-op m OpLoad (if (= u 0) sampled0 sampled) :new (case u (0 s0) (1 s1) (otherwise s2)))))
+            (declare (type u32 src k sv tv w kind si))
+            ;; divided by w: a projected texture, a shadow texture that is not orthographic
+            (when (and (= u 0) (logbitp 1 (gfx-ref g texture u control)))
+              (let ((s (es-chan src k)) (tt (es-chan src (+ k 1))))
+                (setq sv (isa.spirv:spv-op m OpFDiv *es-f32* :new s w)
+                      tv (es-sub 0 *es-one* (isa.spirv:spv-op m OpFDiv *es-f32* :new tt w)))))
+            (setf (aref textures u)
+                  (cond ((and (= u 0) (= cube 1))
+                         ;; a cube at (s, t, w) [AZAHAR] *(unverified)*
+                         (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si
+                                           (isa.spirv:spv-op m OpCompositeConstruct *es-v3* :new
+                                                             (es-chan src 0) (es-chan src 1) w)))
+                        ((and (= u 0) (= kind (gfx-code texture-kind d2-shadow)))
+                         (es-shadow image si sv tv w))
+                        (t (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si
+                                             (isa.spirv:spv-op m OpCompositeConstruct *es-v2* :new sv tv))))))))
       ;; the procedural texture (unit 3)
       (when (= (gfx-ref g proctex enable) 1)
         (setf (aref textures 3) (es-proctex g t01 t2)))

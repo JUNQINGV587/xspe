@@ -34,6 +34,8 @@
 (defconstant +r-depthmap-enable+ #x06d)
 (defconstant +r-tex-main+ #x080)        ; the units enabled (bits 0-2), unit 3 (procedural, bit 3), coordinates
 (defconstant +r-tex0+ #x081)            ; border, size, parameters, lod, address; then the cube faces at #x086
+(defconstant +r-tex-cube+ #x086)        ; 5 words: the -x +y -y +z -z faces' addresses (bits 0-21)
+(defconstant +r-tex-shadow+ #x08b)      ; orthographic (bit 0), the bias (bits 1-23)
 (defconstant +r-tex0-format+ #x08e)
 (defconstant +r-tex1+ #x091)
 (defconstant +r-tex1-format+ #x096)
@@ -121,7 +123,7 @@
 (defconstant +gwhy-geometry+ 1)         ; a draw through the geometry shader
 (defconstant +gwhy-lighting+ 2)         ; fragment lighting with shadows or a bump map
 (defconstant +gwhy-proctex+ 3)          ; the procedural texture unit (3) on (no longer refused: proctex.lisp)
-(defconstant +gwhy-cube+ 4)             ; a cube, shadow or projected texture in unit 0
+(defconstant +gwhy-cube+ 4)             ; a shadow cube texture in unit 0 (sampled as a 2D texture)
 (defconstant +gwhy-texformat+ 5)        ; a texture format the presenter cannot sample as it is (ETC1, I4, A4)
 (defconstant +gwhy-list+ 6)             ; a command list larger than the limit
 (defconstant +gwhy-shader+ 7)           ; a vertex shader the CPU path refused (DST, LITP)

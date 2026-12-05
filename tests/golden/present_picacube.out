@@ -1,0 +1,14 @@
+draws 9
+skipped 0
+cube +x (4,4) FF0000FF
+cube -x (14,4) FF00FF00
+cube +y (24,4) FFFF0000
+cube -y (34,4) FF00FFFF
+cube +z (44,4) FFFFFF00
+cube -z (54,4) FFFF00FF
+projected, s/w 0.375 (12,20) FFFFFFFF
+projected, s/w 0.875 (28,20) FF000000
+shadow, nearer (10,36) 00000000
+shadow, farther (22,36) 80808080
+shadow biased, nearer (10,52) C0C0C0C0
+shadow biased, farther (22,52) 80808080

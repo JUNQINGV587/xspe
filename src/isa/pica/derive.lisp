@@ -195,9 +195,14 @@
          (type (if (= u 0) (ldb (byte 3 28) param) 0))
          (on (if (and (logbitp u (pg-reg g +r-tex-main+)) (/= address 0) (/= type 5)) 1 0))
          (mip (ldb (byte 1 24) param)))
-    (when (and (= on 1) (/= type 0)) (pica-refuse g +gwhy-cube+))
+    ;; the kind: 0 2D, 1 cube, 2 shadow 2D, 3 projected 2D, 4 shadow cube, 5 off [AZAHAR] (TextureType)
+    ;; *(unverified)*; a shadow cube is not drawn as one yet
+    (when (and (= on 1) (= type 4)) (pica-refuse g +gwhy-cube+))
     (setf (gs texture u enable) on
-          (gs texture u kind) (gfx-code texture-kind d2)
+          (gs texture u kind) (case type
+                                (1 (gfx-code texture-kind cube))
+                                (2 (gfx-code texture-kind d2-shadow))
+                                (otherwise (gfx-code texture-kind d2)))
           (gs texture u format) (pica-texture-format fmt)
           (gs texture u address) address
           (gs texture u layout) (gfx-code texture-layout tile8)
@@ -205,7 +210,11 @@
           (gs texture u height) (ldb (byte 11 0) size)
           (gs texture u pitch) (ldb (byte 11 16) size)
           (gs texture u levels) (+ 1 (ldb (byte 4 16) lod))
-          (gs texture u control) (if (and (= u 2) (logbitp 13 (pg-reg g +r-tex-main+))) 1 0)
+          ;; CONTROL: unit 2's coordinates are texture coordinate 1's (bit 0); unit 0's coordinates are
+          ;; divided by w (bit 1: projected, or a shadow texture's that is not orthographic)
+          (gs texture u control) (logior (if (and (= u 2) (logbitp 13 (pg-reg g +r-tex-main+))) 1 0)
+                                         (if (or (= type 3) (and (= type 2) (not (logbitp 0 (pg-reg g +r-tex-shadow+)))))
+                                             2 0))
           (gs sampler u address-u) (pica-wrap (ldb (byte 3 12) param))
           (gs sampler u address-v) (pica-wrap (ldb (byte 3 8) param))
           (gs sampler u mag-filter) (if (logbitp 1 param) (gfx-code filter linear) (gfx-code filter nearest))
@@ -219,7 +228,19 @@
           (gs sampler u border-r) (/ (float (ldb (byte 8 0) border) 1.0) 255.0)
           (gs sampler u border-g) (/ (float (ldb (byte 8 8) border) 1.0) 255.0)
           (gs sampler u border-b) (/ (float (ldb (byte 8 16) border) 1.0) 255.0)
-          (gs sampler u border-a) (/ (float (ldb (byte 8 24) border) 1.0) 255.0)))
+          (gs sampler u border-a) (/ (float (ldb (byte 8 24) border) 1.0) 255.0))
+    ;; unit 0's cube faces: +x at the unit's address, the others' bits 3-24 from #x86-#x8A and the rest from
+    ;; +x's [AZAHAR] (GetCubePhysicalAddress) *(unverified)*; the shadow bias, its register's bits 1-23
+    ;; shifted left by one [AZAHAR] *(unverified)*
+    (when (= u 0)
+      (let ((main (ldb (byte 28 0) (pg-reg g (+ at 4)))))
+        (declare (type u32 main))
+        (dotimes (f 6)
+          (setf (gs cube-face f address)
+                (if (= f 0)
+                    address
+                    (* 8 (logior (logand main (lognot #x3FFFFF)) (ldb (byte 22 0) (pg-reg g (+ +r-tex-cube+ (- f 1))))))))))
+      (setf (gs shadow-texture bias) (ash (ldb (byte 23 1) (pg-reg g +r-tex-shadow+)) 1))))
   nil)
 
 (defun pica-light-color (w)
