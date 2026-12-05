@@ -535,12 +535,22 @@
   (declare (type (unsigned-byte 64) ea) (ignorable ea))
   nil)
 
-;; a 64-bit FNV-1a hash of BYTES of guest memory at EA: what a cache of
-;; data derived from guest memory (textures) compares to see a change
+;; a 64-bit hash of BYTES of guest memory at EA: what a cache of data
+;; derived from guest memory (textures) compares to see a change
 (defhost host-mem-hash ((ea (unsigned-byte 32)) (bytes (unsigned-byte 32))) (unsigned-byte 64)
-  (let ((h #xCBF29CE484222325))
-    (dotimes (i bytes h)
-      (setq h (ldb (byte 64 0) (* (logxor h (host-mem-read8 (ldb (byte 32 0) (+ ea i)))) #x100000001B3))))))
+  ;; eight bytes a step, so a native one reads a word where it can: each group of eight (the first
+  ;; byte lowest) is mixed in by a multiply and a fold; the bytes past the last group, FNV-1a
+  (let ((h #xCBF29CE484222325) (i 0))
+    (loop while (<= (+ i 8) bytes)
+          do (let ((w 0))
+               (dotimes (k 8)
+                 (setq w (logior w (ash (host-mem-read8 (ldb (byte 32 0) (+ ea i k))) (* 8 k)))))
+               (setq h (ldb (byte 64 0) (* (logxor h w) #x9E3779B97F4A7C15)))
+               (setq h (logxor h (ash h -32)) i (+ i 8))))
+    (loop while (< i bytes)
+          do (setq h (ldb (byte 64 0) (* (logxor h (host-mem-read8 (ldb (byte 32 0) (+ ea i)))) #x100000001B3))
+                   i (+ i 1)))
+    h))
 ;; BYTES of guest memory at EA become zero: what a machine's power on (or a
 ;; clear) gives. The host chooses how: a write of zeros, or pages that it
 ;; gives back and that come again as zeros when they are next touched (the

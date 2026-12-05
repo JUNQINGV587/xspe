@@ -838,9 +838,18 @@ void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b) { (void)
 
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes)
 {
-	uint64_t h = 0xCBF29CE484222325ull;
-	uint32_t i;
-	for (i = 0; i < bytes; i++)
+	/* eight bytes a step (the first byte lowest), then the bytes past the last group (FNV-1a), as
+	   the description's reference */
+	uint64_t h = 0xCBF29CE484222325ull, w;
+	uint32_t i = 0, k;
+	for (; i + 8 <= bytes; i += 8) {
+		w = 0;
+		for (k = 0; k < 8; k++)
+			w |= (uint64_t)*CTIL_N(mem_at)((uint32_t)(ea + i + k)) << (8 * k);
+		h = (h ^ w) * 0x9E3779B97F4A7C15ull;
+		h ^= h >> 32;
+	}
+	for (; i < bytes; i++)
 		h = (h ^ *CTIL_N(mem_at)((uint32_t)(ea + i))) * 0x100000001B3ull;
 	return h;
 }

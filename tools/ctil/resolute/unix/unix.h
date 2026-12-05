@@ -249,7 +249,7 @@ static inline uint8_t *CTIL_N(mem_at)(uint32_t ea)
 /* the bytes from offset EA to the top of the memory (0 past it) */
 static inline uint64_t CTIL_N(mem_room)(uint32_t ea) { return ea > CTIL_MEM_TOP ? 0 : CTIL_MEM_SIZE - ea; }
 
-/* a 64-bit FNV-1a hash of guest memory (src/core/mem.lisp) */
+/* a 64-bit hash of guest memory, eight bytes a step (src/core/mem.lisp) */
 uint64_t CTIL_N(host_mem_hash)(uint32_t ea, uint32_t bytes);
 /* BYTES of guest memory at EA become zero (src/core/mem.lisp) */
 void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes);

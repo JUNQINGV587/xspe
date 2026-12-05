@@ -374,6 +374,9 @@ endif()
 # roundings get wrong (tests/lower/x87.lisp), lowered and run here and as a 32-bit i486 program; and the
 # programs of lower_fltdir and lower_fltdiff as i486 programs, against their golden files.
 xspe_lower_test(x87 ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/x87.lisp)
+# host-mem-hash: the resolute's word-at-a-time hash against the reference's, every length and alignment,
+# and ranges past the top of the memory (tests/lower/memhash.lisp)
+xspe_lower_test(memhash ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/memhash.lisp)
 if(XSPE_HAVE_I486)
     string(REPLACE ";" "\\;" xspe_cc_i486 "-DCC=${CMAKE_C_COMPILER};-m32;-march=i486")
     foreach(t x87 fltdir fltdiff)
