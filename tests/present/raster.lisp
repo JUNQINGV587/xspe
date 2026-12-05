@@ -143,6 +143,20 @@
     (host-newline)
     n))
 
+(defun check-corner ()
+  "the device's lower right quarter of VRAM, read right after CHECK's read with nothing between, against
+   the reference's -> the pixels that differ"
+  (present-raster-read 512 256 512 256)
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (i 131072)
+      (unless (= (host-vkp-get (* 2 i) 2) (vram-ref *g* (+ 512 (logand i 511)) (+ 256 (ash i -9))))
+        (setq n (+ n 1))))
+    (host-write-string "the lower right quarter, read after a read: ")
+    (if (= n 0) (host-write-string "equal") (progn (host-write-udec n) (host-write-string " differ")))
+    (host-newline)
+    n))
+
 (define-entry main "main" ()
   (if (or (/= (present-open 64 32 2) 0) (/= (present-raster-open 1024 512) 0))
       (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
@@ -162,6 +176,7 @@
               ((7 8) (rectangle))
               (t (transfer))))
           (check (+ round 1)))
+        (check-corner)
         (host-write-string "drawn ") (host-write-udec (rs-draws *raster*))
         (host-write-string " skipped ") (host-write-udec (rs-skipped *raster*)) (host-newline)
         (present-close))))

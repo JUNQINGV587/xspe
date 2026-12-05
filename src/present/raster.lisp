@@ -486,6 +486,9 @@
   "the memory's rectangle into the write-back buffer, rows packed, and wait for it -> 0, or -1;
    then (host-vkp-get (* 2 i) 2) is halfword i"
   (declare (type u32 x y w h))
+  ;; the copy goes into a frame the presenter knows of, or PRESENT-FLUSH would not submit it: a read
+  ;; right after another, with nothing drawn between, would give the first one's texels
+  (present-frame *present*)
   (if (or (= (rs-open *raster*) 0) (/= (host-vkp-raster-read x y w h 0) 0))
       -1
       (progn
