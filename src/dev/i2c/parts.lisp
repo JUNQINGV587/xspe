@@ -35,11 +35,19 @@
 ;;; MAX77620 RTC registers as [HEKATE] bdk/rtc/max77620-rtc.h names them:
 ;;; UPDATE0 (04h): WRITE_UPDATE (bit 0) moves the written time registers
 ;;; (07h-0Dh) into the counter, READ_UPDATE (bit 4) the counter into them;
-;;; both bits clear themselves. The counter here is the registers
-;;; themselves: no time passes on it (a clock that ticks is the machine's
-;;; to add, with its time base).
+;;; both bits clear themselves. UPDATE1 (05h): the update done flags, UDF
+;;; (bit 0) for a write update and RBUDF (bit 1) for a read update: an
+;;; update request clears them and sets its own when it is done; a read
+;;; does not clear them. Horizon's pcv, after a read update, polls 05h
+;;; until bit 1 is set (seen in its I2C traffic: 00h, 01h, 10h and 11h each
+;;; polled until its time-out, 02h and FFh taken at the first read); the
+;;; datasheet's RTCUPDATE1 is not read here, so the bit names and UDF's
+;;; place are *(unverified)*. The counter here is the registers themselves:
+;;; no time passes on it (a clock that ticks is the machine's to add, with
+;;; its time base); each update is done at once.
 
 (defconstant +max77620-rtc-update0+ #x04)
+(defconstant +max77620-rtc-update1+ #x05)
 
 (defun max77620-rtc-reset (bus i)
   (declare (type i2c-bus bus) (type u32 i))
@@ -49,7 +57,10 @@
 (defun max77620-rtc-written (bus i reg)
   (declare (type i2c-bus bus) (type u32 i reg))
   (when (= reg +max77620-rtc-update0+)
-    (setf (i2c-reg8 bus i reg) (logand (i2c-reg8 bus i reg) #xEE)))
+    (let ((v (i2c-reg8 bus i reg)))
+      (unless (= (logand v #x11) 0)
+        (setf (i2c-reg8 bus i +max77620-rtc-update1+) (logior (if (logbitp 0 v) 1 0) (if (logbitp 4 v) 2 0))))
+      (setf (i2c-reg8 bus i reg) (logand v #xEE))))
   nil)
 
 ;;; ---- MAX77621: a CPU or GPU regulator ----------------------------------------------------------

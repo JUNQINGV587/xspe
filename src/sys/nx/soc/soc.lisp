@@ -41,7 +41,9 @@
 ;;;;     its read latching SECONDS (08h) into SHADOW_SECONDS (0Ch);
 ;;;;   * CAR: a PLL's BASE register (80h ... E8h, 5A4h, 5E8h) reads LOCK (27) while its
 ;;;;     ENABLE (30) is set; CLK_ENB_x_SET / _CLR and RST_DEV_x_SET / _CLR
-;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x;
+;;;;     set and clear bits of CLK_OUT_ENB_x and RST_DEVICES_x; PLLU_BASE
+;;;;     (C0h) and UTMIP_PLL_CFG0 (480h) start as the boot ROM's USB leaves
+;;;;     them (SOC-RESET);
 ;;;;   * APB_MISC: GP_HIDREV (804h) gives the chip, 21h, major revision 1
 ;;;;     (the T210; 2 is the T210B01);
 ;;;;   * FUSE: SKU_INFO (110h) 83h, the Switch's ODIN; RESERVED_ODM4 (1D8h)
@@ -176,6 +178,12 @@
   ;; RESERVED_ODM4 (1D8h): 204h, an Icosa (hardware type bit 2) in production (state bit 9), DRAM id 0;
   ;; Atmosphere's fusee decodes these and stops on an undefined type ([AMS] libexosphere fuse_api.cpp)
   (setf (dev-reg *fuse* #x1D8) #x204)
+  ;; the USB clocks the boot ROM leaves (its RCM speaks USB): PLLU_BASE (C0h) enabled, DIVP 1, DIVN 25, DIVM 2
+  ;; (480 MHz from 38.4 MHz), and UTMIP_PLL_CFG0 (480h) DIVN 25 (23:16), DIVM 1 (15:8). Horizon's boot
+  ;; checks these values and reboots when they differ ([AMS] boot_check_clock.cpp); that the boot ROM sets
+  ;; them, and PLLU's ENABLE, are *(unverified)*
+  (setf (dev-reg *car* #xC0) (logior (ash 1 30) (ash 1 16) (ash 25 8) 2)
+        (dev-reg *car* #x480) (logior (ash 25 16) (ash 1 8)))
   (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0 *soc-last-unmapped* 0)
   (dotimes (i 6144) (setf (aref *soc-pages-said* i) 0))
   nil)
@@ -204,7 +212,8 @@
   (sd-mmc-insert (sdhci-card *sdmmc4*) path len))
 
 ;; The devices' interrupt lines on the GIC's shared ones (SPI n is interrupt 32 + n): SDMMC1-4 14, 15,
-;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125 ([FREEBSDDT] tegra210.dtsi); the SE 58
+;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125, I2C1-6 38, 84, 92, 120, 53, 63
+;; ([FREEBSDDT] tegra210.dtsi); the SE 58
 ;; ([AMS] secmon_setup.cpp, SecurityEngineInterruptId 90). Told to the GIC when they change, each
 ;; microsecond of the machine's time.
 (declaim (type u32 *soc-lines*))
@@ -227,6 +236,12 @@
     (soc-line 6 32 (logand g 1)) (soc-line 7 33 (logand g 2)) (soc-line 8 34 (logand g 4))
     (soc-line 9 35 (logand g 8)) (soc-line 10 55 (logand g 16)) (soc-line 11 87 (logand g 32))
     (soc-line 12 89 (logand g 64)) (soc-line 13 125 (logand g 128)))
+  (soc-line 14 38 (dev-irq *i2c1*))
+  (soc-line 15 84 (dev-irq *i2c2*))
+  (soc-line 16 92 (dev-irq *i2c3*))
+  (soc-line 17 120 (dev-irq *i2c4*))
+  (soc-line 18 53 (dev-irq *i2c5*))
+  (soc-line 19 63 (dev-irq *i2c6*))
   nil)
 
 (defun soc-advance (us)

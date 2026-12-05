@@ -96,9 +96,18 @@ secure monitor's IRAM and TZRAM) are not translated, a model's choice.
 Key slot 14 holds the SBK from `--keys`' `secure_boot_key`, zeros
 without one: the console is then one of its own, whose device and BIS
 keys differ from the keys file's, and tools/emummc encrypts SYSTEM and
-USER with the BIS key it derives the same way. Boot stops where boot
-asks FS for SystemVersion's data (fsp-srv 202) and gets TargetNotFound:
-the content meta database ncm builds does not hold it yet. The end of a
+USER with the BIS key it derives the same way. ncm builds the content
+meta database from SYSTEM's NCAs, and boot (Atmosphère's) reads
+SystemVersion through FS. Boot's I2C driver waits for the controllers'
+interrupts (src/dev/tegra/i2c.lisp: INTERRUPT_STATUS and _MASK, the
+FIFOs' DATA_REQ levels, a long read streamed through the RX FIFO; the
+lines on the GIC's SPIs 38, 84, 92, 120, 53 and 63); boot checks the USB
+clocks that the boot ROM leaves in CAR (PLLU and UTMIP) and reboots to
+the payload when they differ. Boot stops where it ends its splash
+(FinalizeDisplay): it waits for host1x's sync point 9, which the DC
+increments at each frame, and host1x is not described yet. With
+`--log 2` each I2C transfer is said (`i2c:` lines), with `--log 3` each
+device access of a core at EL0. The end of a
 run says each core's pc, EL,
 wait, instructions and ELR/ESR at EL3 and EL1. The fuses read as
 an Icosa in production (RESERVED_ODM4 204h).

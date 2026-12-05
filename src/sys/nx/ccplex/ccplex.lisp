@@ -81,9 +81,26 @@
           (setf (a64-excl-on c) 0 (a64-event c) 1)))))
   nil)
 
+(defun ccplex-say-device (pa v w)
+  "with --log 3: an access of a core at EL0 to a device (5000_0000h-7FFF_FFFFh): a driver of Horizon's
+   system modules"
+  (declare (type u64 pa v) (type u32 w))
+  (when (and (>= *fmt-verbose* 3) (>= pa #x50000000) (< pa #x80000000)
+             (= (a64-el (aref *ccplex* *soc-cpu*)) 0))
+    (if (= w 1)
+        (say 3 "nx ccplex: core " (udec *soc-cpu*) " asid " (hex (ccplex-asid (aref *ccplex* *soc-cpu*)) 4)
+             " writes " (hex v 8) " to " (hex pa 8))
+        (say 3 "nx ccplex: core " (udec *soc-cpu*) " asid " (hex (ccplex-asid (aref *ccplex* *soc-cpu*)) 4)
+             " reads " (hex v 8) " at " (hex pa 8))))
+  nil)
+
 (defun a64-bus-read8 (pa ns) (declare (type u64 pa) (type u1 ns)) (with-access (ns) (soc-read pa 1)))
 (defun a64-bus-read16 (pa ns) (declare (type u64 pa) (type u1 ns)) (with-access (ns) (soc-read pa 2)))
-(defun a64-bus-read32 (pa ns) (declare (type u64 pa) (type u1 ns)) (with-access (ns) (soc-read pa 4)))
+(defun a64-bus-read32 (pa ns)
+  (declare (type u64 pa) (type u1 ns))
+  (let ((v (with-access (ns) (soc-read pa 4))))
+    (ccplex-say-device pa v 0)
+    v))
 (defun a64-bus-read64 (pa ns)
   (declare (type u64 pa) (type u1 ns))
   (with-access (ns) (logior (soc-read pa 4) (ash (soc-read (+ pa 4) 4) 32))))
@@ -92,7 +109,11 @@
 (defun a64-bus-write16 (pa ns v)
   (declare (type u64 pa) (type u1 ns) (type u16 v)) (ccplex-snoop pa) (with-access (ns) (soc-write pa 2 v)) nil)
 (defun a64-bus-write32 (pa ns v)
-  (declare (type u64 pa) (type u1 ns) (type u32 v)) (ccplex-snoop pa) (with-access (ns) (soc-write pa 4 v)) nil)
+  (declare (type u64 pa) (type u1 ns) (type u32 v))
+  (ccplex-snoop pa)
+  (ccplex-say-device pa v 1)
+  (with-access (ns) (soc-write pa 4 v))
+  nil)
 (defun a64-bus-write64 (pa ns v)
   (declare (type u64 pa) (type u1 ns) (type u64 v))
   (ccplex-snoop pa)
@@ -230,22 +251,24 @@
 
 (defun ccplex-note-entry (n c el)
   "core N (C) just went up from EL to a higher level: an SVC from EL0 counted (and said with --log 2),
-   an SMC said with --log 2"
+   an SMC said with --log 2. An entry to EL1 is synchronous when the core is at VBAR_EL1 + 400h (from a
+   lower level in AArch64); an interrupt leaves ESR_EL1 as it was, so ESR alone does not tell"
   (declare (type u32 n el) (type a64 c))
-  (let ((now (a64-el c)))
-    (cond ((and (= el 0) (= now 1) (= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15))
+  (let* ((now (a64-el c))
+         (sync (= (logand (wrap 64 (- (a64-pc c) (aref (a64-sr c) +sr-vbar-el1+))) #xFFFFFFFFFFFFFF80) #x400)))
+    (cond ((and (= el 0) (= now 1) sync (= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15))
            (let ((imm (logand (aref (a64-sr c) +sr-esr-el1+) #xFF)))
              (setf (aref *ccplex-svcs* imm) (+ (aref *ccplex-svcs* imm) 1))
              (when (and (= imm #x21) (>= *fmt-verbose* 2)) (ccplex-say-ipc n c) (ccplex-wait-reply c))
              (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
                   " svc " (hex imm 2) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
-                  " x0 " (hex (aref (a64-x c) 0) 16) " x1 " (hex (aref (a64-x c) 1) 16))
+                  " x0 " (hex (aref (a64-x c) 0) 16) " x1 " (hex (aref (a64-x c) 1) 16)
+                  " x2 " (hex (aref (a64-x c) 2) 16) " x3 " (hex (aref (a64-x c) 3) 16))
              (when (and (= imm #x1F) (>= *fmt-verbose* 2))
                (say 2 "nx ccplex: the port's name " (hex (ccplex-user-word c (aref (a64-x c) 1)) 8)
                     (hex (ccplex-user-word c (+ (aref (a64-x c) 1) 4)) 8) " (little-endian words)"))))
-          ((and (= el 0) (= now 1) (/= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15)
-                (/= (ash (aref (a64-sr c) +sr-esr-el1+) -26) 0))
-           ;; an exception from EL0 that is no SVC (an interrupt has EC 0 here: not said): an abort, say;
+          ((and (= el 0) (= now 1) sync (/= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15))
+           ;; a synchronous exception from EL0 that is no SVC: an abort, say;
            ;; Atmosphère's aborts store to a magic address with the Result in x0 ([AMS] diag_assertion_impl.cpp)
            (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
                 " EL0 exception ESR " (hex (aref (a64-sr c) +sr-esr-el1+) 8) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)

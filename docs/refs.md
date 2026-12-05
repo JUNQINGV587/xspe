@@ -1915,6 +1915,22 @@ code is never translated or copied. Cite the file and the commit.
   (the order Horizon's FS brings an eMMC up in: CMD0, CMD1 until ready in
   sector mode, CMD2, CMD3, CMD9 with SPEC_VERS 4 or more, CMD7, CMD16,
   SWITCH for the bus width, EXT_CSD, HS200 tuning or HS).
+  The tag 1.12.2 (commit `4e3f37038d9e82dde7054897213ab32b2ecf651f`, the
+  release that the lle boot runs), read 2026-12-05:
+  libraries/libstratosphere/source/i2c/driver/board/nintendo/nx/impl/i2c_bus_accessor.cpp
+  (the packet-mode driver of Horizon's system modules: the interrupt
+  mask for a send and a receive, a receive that waits for the interrupt
+  and then takes FIFO_STATUS's words, a time-out that becomes BusBusy
+  after its retries, the FIFOs' flush polled until its bits are 0) with
+  impl/i2c_i2c_session_impl.cpp, libvapours include/vapours/tegra/tegra_i2c.hpp
+  (FIFO_CONTROL's trigger fields 4:2 and 7:5; INTERRUPT_MASK and
+  INTERRUPT_STATUS's bits 0-7 and 11) and results/i2c_results.hpp (the
+  module 101; BusBusy 2, so 2101-0002, 465h);
+  stratosphere/boot/source: boot_main.cpp (the order of boot's work),
+  boot_check_clock.cpp (PLLU_BASE C0h and UTMIP_PLL_CFG0 480h of CAR
+  checked against the USB clocks, a reboot to the payload when they
+  differ) and boot_power_utils.cpp (that reboot: IRAM cleared through
+  the secure monitor, fusee copied to 4001_0000h, the reboot asked).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -1954,8 +1970,8 @@ code is never translated or copied. Cite the file and the commit.
   carries them, sys/contrib/device-tree/src/arm64/nvidia/tegra210.dtsi
   (GPL-2.0), as installed in /usr/src of the build machine. Read for
   facts only: the T210's shared interrupt numbers (SDMMC1-4 SPI 14, 15,
-  19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125). Used by
-  src/sys/nx/soc.
+  19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125; I2C1-6 38,
+  84, 92, 120, 53, 63). Used by src/sys/nx/soc.
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with

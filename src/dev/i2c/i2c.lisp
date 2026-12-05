@@ -17,7 +17,9 @@
 ;;;;
 ;;;; The bus is what a controller drives: I2C-START answers whether a slave
 ;;;; acknowledged its address, I2C-PUT and I2C-GET move one byte. Time on
-;;;; the bus (100 or 400 kHz) is the controller's to describe.
+;;;; the bus (100 or 400 kHz) is the controller's to describe. With --log 2
+;;;; each transfer is said at its STOP or repeated START: the address, the
+;;;; direction and the first 8 bytes.
 
 (in-package :dev.i2c)
 
@@ -45,7 +47,34 @@
    :type (simple-array (unsigned-byte 8) (8)))           ; a 16-bit register's next byte: 0 low, 1 high
   (cur #xFF :type (unsigned-byte 8))                     ; the slave of the transfer, #xFF none
   (dir 0 :type (unsigned-byte 8))                        ; 0 write, 1 read
-  (first 0 :type (unsigned-byte 8)))                     ; 1 while the next byte written is the pointer
+  (first 0 :type (unsigned-byte 8))                      ; 1 while the next byte written is the pointer
+  ;; the transfer as --log 2 says it: its address (#xFF none), direction, acknowledge, its first 8 bytes
+  (log-addr #xFF :type (unsigned-byte 8))
+  (log-dir 0 :type (unsigned-byte 8))
+  (log-ack 0 :type (unsigned-byte 8))
+  (log-n 0 :type (unsigned-byte 32))
+  (log-bytes 0 :type (unsigned-byte 64)))
+
+(defun i2c-log-byte (bus b)
+  (declare (type i2c-bus bus) (type u32 b))
+  (when (< (i2c-log-n bus) 8)
+    (setf (i2c-log-bytes bus) (logior (i2c-log-bytes bus) (ash (ldb (byte 8 0) b) (* 8 (i2c-log-n bus))))))
+  (setf (i2c-log-n bus) (+ (i2c-log-n bus) 1))
+  nil)
+
+(defun i2c-log-flush (bus)
+  "with --log 2: the transfer that ends (its first 8 bytes, the first in bits 7:0)"
+  (declare (type i2c-bus bus))
+  (when (/= (i2c-log-addr bus) #xFF)
+    (if (= (i2c-log-ack bus) 0)
+        (say 2 "i2c: " (hex (i2c-log-addr bus) 2) "h no acknowledge")
+        (if (= (i2c-log-dir bus) 1)
+            (say 2 "i2c: " (hex (i2c-log-addr bus) 2) "h read " (udec (i2c-log-n bus)) " bytes "
+                 (hex (i2c-log-bytes bus) 16))
+            (say 2 "i2c: " (hex (i2c-log-addr bus) 2) "h write " (udec (i2c-log-n bus)) " bytes "
+                 (hex (i2c-log-bytes bus) 16))))
+    (setf (i2c-log-addr bus) #xFF (i2c-log-n bus) 0 (i2c-log-bytes bus) 0))
+  nil)
 
 (defun i2c-wide-p (kind)
   "a part whose registers are 16 bits, low byte first on the bus"
@@ -96,6 +125,9 @@
   "a START (or repeated START) and the address byte: 7-bit ADDR, READ 1 for a read -> 1 when a slave acknowledged"
   (declare (type i2c-bus bus) (type u32 addr read))
   (let ((i (i2c-find bus addr)))
+    (when (>= *fmt-verbose* 2)
+      (i2c-log-flush bus)
+      (setf (i2c-log-addr bus) (ldb (byte 7 0) addr) (i2c-log-dir bus) read (i2c-log-ack bus) (if (= i #xFF) 0 1)))
     (setf (i2c-cur bus) i (i2c-dir bus) read (i2c-first bus) (if (= read 0) 1 0))
     (when (/= i #xFF) (setf (aref (i2c-half bus) i) 0))
     (if (= i #xFF) 0 1)))
@@ -103,6 +135,7 @@
 (defun i2c-put (bus b)
   "a byte written to the slave of the transfer -> 1 when acknowledged"
   (declare (type i2c-bus bus) (type u32 b))
+  (when (>= *fmt-verbose* 2) (i2c-log-byte bus b))
   (let ((i (i2c-cur bus)))
     (cond ((or (= i #xFF) (= (i2c-dir bus) 1)) 0)
           ((= (i2c-first bus) 1)
@@ -127,6 +160,12 @@
 (defun i2c-get (bus)
   "a byte read from the slave of the transfer (#xFF, the bus left high, when there is none)"
   (declare (type i2c-bus bus))
+  (let ((b (i2c-get-byte bus)))
+    (when (>= *fmt-verbose* 2) (i2c-log-byte bus b))
+    b))
+
+(defun i2c-get-byte (bus)
+  (declare (type i2c-bus bus))
   (let ((i (i2c-cur bus)))
     (if (or (= i #xFF) (= (i2c-dir bus) 0))
         #xFF
@@ -143,6 +182,7 @@
 
 (defun i2c-stop (bus)
   (declare (type i2c-bus bus))
+  (when (>= *fmt-verbose* 2) (i2c-log-flush bus))
   (setf (i2c-cur bus) #xFF)
   nil)
 

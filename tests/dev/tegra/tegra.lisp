@@ -39,6 +39,12 @@
   (ti2c-write c #x00 #xA40 +all+)
   (logand (ti2c-read c #x0C) #xFF))
 
+(defun i2c-normal-send (c addr word)
+  "normal mode: the two bytes of WORD (the register in bits 7:0, its value in 15:8) to the slave at ADDR"
+  (ti2c-write c #x04 (ash addr 1) +all+)
+  (ti2c-write c #x0C word +all+)
+  (ti2c-write c #x00 #xA02 +all+))
+
 (defun i2c-packet (c addr size flags &rest payload)
   "a packet: the three header words, then PAYLOAD's words"
   (ti2c-write c #x00 #xC00 +all+)
@@ -57,7 +63,11 @@
     (check "i2c normal: no slave at 50h: no acknowledge, INT_STATUS 8"
            (list (logand (ti2c-read c #x1C) #xF) (logand (ti2c-read c #x68) 8)) '(1 8))
     (ti2c-write c #x68 +all+ +all+)
-    (check "i2c: INT_STATUS is write one to clear" (ti2c-read c #x68) 0)
+    (check "i2c: INT_STATUS is write one to clear" (logand (ti2c-read c #x68) (lognot 3)) 0)
+    (check "i2c: TFIFO_DATA_REQ follows the empty TX FIFO, RFIFO_DATA_REQ the empty RX FIFO"
+           (logand (ti2c-read c #x68) 3) 2)
+    (ti2c-write c #x5C (ash 7 5) +all+)
+    (check "i2c: FIFO_CONTROL keeps the triggers, its flushes read 0" (ti2c-read c #x5C) (ash 7 5))
     ;; packet mode: register 45h written with A5h, then read back (a write with REP_START, a read)
     (i2c-packet c #x3C 2 0 #xA545)
     (check "i2c packet write: PACKET_TRANSFER_STATUS, INT_STATUS"
@@ -67,6 +77,28 @@
     (check "i2c packet read: one RX word" (logand (ti2c-read c #x60) #xF) 1)
     (check "i2c packet read: the byte written" (logand (ti2c-read c #x54) #xFF) #xA5)
     (check "i2c packet read: the FIFO empty" (logand (ti2c-read c #x60) #xF) 0)
+    ;; the line: the packet's completion, enabled in INTERRUPT_MASK
+    (ti2c-write c #x68 +all+ +all+)
+    (ti2c-write c #x64 #x80 +all+)
+    (check "i2c line: low with nothing complete" (dev-irq c) 0)
+    (i2c-packet c #x3C 1 (ash 1 16) #x00)
+    (ti2c-write c #x68 +all+ +all+)
+    (i2c-packet c #x3C 40 (ash 1 19))
+    (check "i2c long read: the RX FIFO full (8 words), not yet complete"
+           (list (logand (ti2c-read c #x60) #xF) (logand (ti2c-read c #x68) #x80) (dev-irq c)) '(8 0 0))
+    (dotimes (i 8) (ti2c-read c #x54))
+    (check "i2c long read: the last 2 words after the first 8 are read, complete, the line up"
+           (list (logand (ti2c-read c #x60) #xF) (logand (ti2c-read c #x68) #x80) (dev-irq c)) (list 2 #x80 1))
+    (ti2c-write c #x64 0 +all+)
+    (check "i2c line: down when masked" (dev-irq c) 0)
+    ;; the PMIC's RTC: an update request clears itself; UPDATE1 then holds its done flag alone, read or not
+    (i2c-attach b #x68 +max77620-rtc+)
+    (i2c-normal-send c #x68 #x0104)
+    (check "max77620 rtc: WRITE_UPDATE done: UPDATE0 0, UPDATE1 UDF"
+           (list (i2c-normal-recv c #x68 #x04) (i2c-normal-recv c #x68 #x05)) '(0 1))
+    (i2c-normal-send c #x68 #x1004)
+    (check "max77620 rtc: READ_UPDATE done: RBUDF alone, kept after a read"
+           (list (i2c-normal-recv c #x68 #x05) (i2c-normal-recv c #x68 #x05)) '(2 2))
     ;; bus clear: enabled, then a configuration load
     (ti2c-write c #x84 1 +all+)
     (ti2c-write c #x8C 1 +all+)
