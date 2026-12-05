@@ -9,28 +9,42 @@
 ;;;; to the window or, offscreen, to the image the device layer reads back
 ;;;; and, with --dump-frames, writes as a PPM.
 ;;;;
-;;;; --gs gpu: the GS's local memory is kept on the device. A host to local
-;;;; transfer's words go there as they come (GSVK-XFER-WORD) and a shader
-;;;; unpacks them; what the reference draws, or copies local to local, marks
-;;;; its pages newer here (*GS-NEWER*), and those pages go up whole before
-;;;; the device next reads its memory; the picture is made on the device and
-;;;; shown without a read back. The machine's copy (GSM-MEM) is still written
-;;;; by every operation, so it is never older than the device's. The
-;;;; picture's hash is read back only when asked (--frame-hashes, the
-;;;; summary's last picture hash).
+;;;; --gs gpu: the GS's local memory is kept on the device, the truth for
+;;;; what it draws. The primitives are drawn there (GSVK-DRAW, with this
+;;;; build's float semantics: HLE, docs/gfx.md), and their pages marked newer
+;;;; there (*GS-OLDER*: the machine's copy is behind); a primitive the device
+;;;; declines (it samples pages it writes, or writes FRAME and ZBUF on a
+;;;; shared page) is drawn by the reference after those pages come back. A
+;;;; host to local transfer's words go to the device as they come and to the
+;;;; machine's copy; what the reference writes otherwise (a declined
+;;;; primitive, a copy) marks its pages newer here (*GS-NEWER*), and those go
+;;;; up whole before the device next draws or shows. What the reference
+;;;; reads (a CLUT load, a local to host transfer, a copy's source and
+;;;; destination) comes back first when it is newer there: one wait for the
+;;;; device each time. The picture is made on the device and shown without a
+;;;; read back; its hash only when asked (--frame-hashes, the summary's).
 ;;;;
-;;;; --gs check: as gpu, and at every picture the CPU's picture is made too
-;;;; and the device's memory read back: both compared, word for word and hash
-;;;; for hash, any difference said with where it is (exact: the device does
-;;;; what the reference does, integer for integer).
+;;;; --gs check: both draw every primitive; at every picture the CPU's picture
+;;;; is made too, and the device's memory read back and compared word for
+;;;; word, each differing word near (every byte within 2: a float step one
+;;;; apart, doubled at most by modulation or blending; the check does not know
+;;;; a word's format, so a 16-bit pixel's channel one step apart can count as
+;;;; far) or far (the rest: a texel picked one over), said with where it is;
+;;;; then the device's
+;;;; memory is set to the machine's, so each picture's differences are its
+;;;; own.
 
 (in-package :sys.ps2)
 
 (declaim (type u8 *gs-mode* *gs-hash-stale*) (type u32 *gs-image*)
-         (type u64 *gs-checks* *gs-check-words* *gs-check-pictures*)
-         (type (simple-array (unsigned-byte 8) (512)) *gs-newer*))
+         (type u64 *gs-checks* *gs-check-words* *gs-check-pictures* *gs-check-far* *gs-pulls*)
+         (type (simple-array (unsigned-byte 8) (512)) *gs-newer* *gs-older* *gs-want*))
 (defparameter *gs-mode* 0)                ; 0 cpu, 1 gpu, 2 check: the --gs in effect (main.lisp)
 (defvar *gs-newer* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0))
+(defvar *gs-older* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)) ; newer on the device
+(defvar *gs-want* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0))  ; pages a read needs
+(defparameter *gs-check-far* 0)           ; of the words that differed, those beyond the float bounds
+(defparameter *gs-pulls* 0)               ; reads back of pages newer on the device (a wait each)
 (defparameter *gs-image* 0)               ; the device's last picture
 (defparameter *gs-hash-stale* 0)          ; 1: *PIC-HASH* is not the device's last picture's yet
 (defparameter *gs-checks* 0)              ; pictures checked
@@ -89,6 +103,67 @@
             (setq p q)))))
   nil)
 
+;;; ---- pages newer on the device: back before the reference reads them ------------------------------------
+
+(defun gs-pull ()
+  "the pages *GS-WANT* marks that are newer on the device into the machine's copy, in one read back"
+  (let ((lo 512) (hi 0))
+    (declare (type u32 lo hi))
+    (dotimes (p 512)
+      (when (and (= (aref *gs-want* p) 1) (= (aref *gs-older* p) 1))
+        (setq lo (min lo p) hi (max hi p))))
+    (when (<= lo hi)
+      (setq *gs-pulls* (+ *gs-pulls* 1))
+      (if (/= (gsvk:gsvk-read lo (+ 1 (- hi lo))) 0)
+          (say 0 "gs: pages " (udec lo) " to " (udec hi) " were not read back from the device: the reference reads "
+               "older words there")
+          (let ((m (gsm-mem *gsm*)))
+            (loop for p from lo to hi do
+              (when (and (= (aref *gs-want* p) 1) (= (aref *gs-older* p) 1))
+                (dotimes (i 2048)
+                  (setf (aref m (+ (* p 2048) i)) (gsvk:gsvk-word (+ (* (- p lo) 2048) i))))
+                (setf (aref *gs-older* p) 0)))))))
+  nil)
+
+(defun gs-want-all ()
+  (dotimes (p 512) (setf (aref *gs-want* p) 1))
+  nil)
+
+(defun gs-reading (g bp bw psm x0 y0 x1 y1)
+  "the reference reads these pixels: their pages come back first where the device has them newer"
+  (declare (type gsm g) (type u32 bp bw x0 y0 x1 y1) (type u8 psm) (ignorable g))
+  (when (= *gs-mode* 1)
+    (dotimes (p 512) (setf (aref *gs-want* p) 0))
+    (gsvk:gsvk-pages-of *gs-want* bp bw psm x0 y0 x1 y1 1)
+    (gs-pull))
+  nil)
+
+(defun gs-drawn-elsewhere (g)
+  "the primitive drawn on the device (gpu: and not by the reference; check: by both), or by the reference
+   alone when the device declines it"
+  (declare (type gsm g))
+  (if (= *gs-mode* 0)
+      0
+      (progn
+        (gs-sync)
+        (if (= (gsvk:gsvk-draw g) 1)
+            (progn
+              (when (and (= *gs-mode* 1) (<= (gsvk:gsvk-drawn-x0) (gsvk:gsvk-drawn-x1)))
+                (let ((x0 (gsvk:gsvk-drawn-x0)) (y0 (gsvk:gsvk-drawn-y0)) (x1 (gsvk:gsvk-drawn-x1))
+                      (y1 (gsvk:gsvk-drawn-y1)))
+                  (gsvk:gsvk-pages-of *gs-older* (gsvk:gsvk-drawn-fbp) (gsvk:gsvk-drawn-fbw) (gsvk:gsvk-drawn-fpsm)
+                                      x0 y0 x1 y1 1)
+                  (when (= (gsvk:gsvk-drawn-z) 1)
+                    (gsvk:gsvk-pages-of *gs-older* (gsvk:gsvk-drawn-zbp) (gsvk:gsvk-drawn-fbw) (gsvk:gsvk-drawn-zpsm)
+                                        x0 y0 x1 y1 1))))
+              (if (= *gs-mode* 1) 1 2))
+            ;; declined: the reference draws it, over the device's newest pages
+            (progn
+              (when (= *gs-mode* 1)
+                (gs-want-all)
+                (gs-pull))
+              0)))))
+
 ;;; ---- host to local transfers -------------------------------------------------------------------------
 
 (defun gs-transfer-begun (g)
@@ -97,6 +172,9 @@
   (unless (= *gs-mode* 0)
     (let ((bb (aref (gsm-reg g) #x50)) (pos (aref (gsm-reg g) #x51)) (reg (aref (gsm-reg g) #x52)))
       (unless (= (gsvk:gsvk-xfer-begin bb pos reg) 0)
+        (when (= *gs-mode* 1)
+          (gs-want-all)
+          (gs-pull))
         (let* ((dbp (gsf bb 32 14)) (dbw (gsf bb 48 6)) (dpsm (gsf bb 56 6)) (dx (gsf pos 32 11)) (dy (gsf pos 48 11))
                (w (gsf reg 0 12)) (h (gsf reg 32 12))
                (w0 (min w (- 2048 dx))) (h0 (min h (- 2048 dy))) (w1 (- (min w 2048) w0)) (h1 (- (min h 2048) h0)))
@@ -114,27 +192,44 @@
 
 ;;; ---- the picture ---------------------------------------------------------------------------------------
 
+(defun gs-near-p (dev ref)
+  "are two words of local memory within the float bounds: each byte within 2 (HLE, the header)"
+  (declare (type u32 dev ref))
+  (let ((ok 1))
+    (dotimes (k 4)
+      (when (> (abs (- (ldb (byte 8 (* 8 k)) dev) (ldb (byte 8 (* 8 k)) ref))) 2)
+        (setq ok 0)))
+    (= ok 1)))
+
 (defun gs-check ()
-  "--gs check: the device's memory against the machine's, and its picture's hash against the CPU's"
+  "--gs check: the device's memory against the machine's (near and far words), its picture's hash against
+   the CPU's; then the device's memory is set to the machine's"
   (setq *gs-checks* (+ *gs-checks* 1))
-  (let ((hash (gsvk:gsvk-picture-hash *gs-image* *pic-w* *pic-h*)) (bad 0) (first 0))
-    (declare (type u64 hash) (type u32 bad first))
+  (let ((hash (gsvk:gsvk-picture-hash *gs-image* *pic-w* *pic-h*)) (bad 0) (far 0) (first 0))
+    (declare (type u64 hash) (type u32 bad far first))
     (if (/= (gsvk:gsvk-read 0 512) 0)
         (say 0 "gs check picture " (udec *pictures*) ": the device's memory was not read back")
         (let ((m (gsm-mem *gsm*)))
           (dotimes (i 1048576)
-            (unless (= (gsvk:gsvk-word i) (aref m i))
-              (when (= bad 0) (setq first i))
-              (setq bad (+ bad 1))))
+            (let ((d (gsvk:gsvk-word i)) (r (aref m i)))
+              (unless (= d r)
+                (setq bad (+ bad 1))
+                (unless (gs-near-p d r)
+                  (when (= far 0) (setq first i))
+                  (setq far (+ far 1))))))
           (unless (= bad 0)
-            (setq *gs-check-words* (+ *gs-check-words* bad))
-            (say 0 "gs check picture " (udec *pictures*) ": " (udec bad) " words of local memory differ, the first word "
-                 (hex first 5) " (page " (udec (ash first -11)) "): device " (hex (gsvk:gsvk-word first) 8)
-                 " machine " (hex (aref m first) 8)))))
+            (setq *gs-check-words* (+ *gs-check-words* bad) *gs-check-far* (+ *gs-check-far* far))
+            (if (= far 0)
+                (say 1 "gs check picture " (udec *pictures*) ": " (udec bad) " words of local memory differ, all near")
+                (say 0 "gs check picture " (udec *pictures*) ": " (udec bad) " words of local memory differ, " (udec far)
+                     " far, the first far word " (hex first 5) " (page " (udec (ash first -11)) "): device "
+                     (hex (gsvk:gsvk-word first) 8) " machine " (hex (aref m first) 8))))))
     (unless (= hash *pic-hash*)
       (setq *gs-check-pictures* (+ *gs-check-pictures* 1))
-      (say 0 "gs check picture " (udec *pictures*) ": the device's picture hashes " (hex hash 16)
-           ", the machine's " (hex *pic-hash* 16))))
+      (say 1 "gs check picture " (udec *pictures*) ": the device's picture hashes " (hex hash 16)
+           ", the machine's " (hex *pic-hash* 16)))
+    ;; each picture's differences its own: the device starts the next from the machine's memory
+    (dotimes (p 512) (setf (aref *gs-newer* p) 1)))
   nil)
 
 ;; The console's output mode for the presenter (PRESENT-VIDEO-MODE), said again when SetGsCrt's mode or the

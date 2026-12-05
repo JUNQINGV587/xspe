@@ -155,8 +155,8 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--video-aspect ASPECT` | 4:3 | the TV's shape the OSD configuration tells the game (its screen type: `4:3`, `full` or `16:9`) and the window's (16:9 for `full` and `16:9`) |
 | `--osd-video OUT` | component | the video output the OSD configuration tells the game: `component` (Y Cb/Cr, a console with an HDTV's cable: `--video-out auto`) or `rgb` (SCART) |
 | `--console-region REGION` | disc | the console's region in `rom0:ROMVER`: `disc` (the boot file's name: SLUS A, SLES E, SLPS J, SCAJ H), `japan`, `usa`, `europe`, `asia` or `china` |
+| `--gs cpu\|gpu\|check` | gpu where the presenter's device has shaderInt64, else cpu (said) | where the GS's local memory lives and who draws: `cpu`, the machine's reference; `gpu`, the device, which draws the primitives (with the GPU's floats: HLE), takes the transfers and makes the picture, pages coming back only where the reference reads them; `check`, both draw and their memory and picture are compared at every picture (near and far words). An explicit `gpu` or `check` with no such device refuses the run, with why |
 
-| `--gs cpu\|gpu\|check` | gpu where the presenter's device has shaderInt64, else cpu (said) | where the GS's local memory lives: `cpu`, the machine's only; `gpu`, also on the device, which takes the transfers and makes the picture (the reference still draws, its pages uploaded); `check`, as gpu and both compared at every picture. An explicit `gpu` or `check` with no such device refuses the run, with why |
 Its own settings (environment variables; the Option cell has the option that sets one):
 
 <!-- settings -->

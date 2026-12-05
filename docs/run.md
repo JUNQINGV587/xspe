@@ -602,7 +602,7 @@ alone (as ps2link's `execiop`).
 The shared options mean what they do for every machine ("Options of every
 machine"): the GS draws in software with or without a presenter (`--gs`
 keeps its local memory, its transfers and its picture on the presenter's
-device, the default where it has shaderInt64), frames are
+device, which draws there too: the default where it has shaderInt64), frames are
 vertical blanks (59.94 a virtual second), `--dump-frames` writes each new
 picture (a vertical blank whose picture could have changed), and `--peek`
 reads EE memory. `--log N`: 0 quiet, 1 boot, modules, binds and the
@@ -615,9 +615,11 @@ build-ps2/kit --headless --deterministic --frames 1800 --dump-frames /tmp/frames
 ```
 
 The summary: instructions, vertical blanks, pictures, threads, syscalls;
-with `--gs gpu` the dispatches on the device, the pixels transferred there,
-the transfers left to the CPU's copy and the pages uploaded from it (with
-`check`, the pictures checked and what differed); the GS's primitives,
+with `--gs gpu` the primitives drawn on the device and those left to the
+reference, the dispatches, the pixels transferred there, the transfers left
+to the CPU's copy, the pages uploaded from it and the reads back (with
+`check`, the pictures checked and the words that differed, near and far);
+the GS's primitives,
 pixels and transfers, DMA quadwords, VU programs;
 syscalls without a body (*todo*) or unknown, RPC calls and those to
 servers without HLE; virtual and real time. Exit status 0 at a limit or

@@ -19,6 +19,7 @@
 ;;;;   (machine-status)          the control mode's "ok frame ..." line
 ;;;;   (machine-trace frames)    the control mode's trace N -> 0, or -1 when the machine has none
 ;;;;   (machine-before-load)     a state is about to load
+;;;;   (machine-before-save)     a state is about to be saved: what the machine keeps elsewhere (a GPU) into its globals
 ;;;;   (machine-state-check r)   host-state-load gave R -> R, or -4 when the machine refuses the globals the
 ;;;;                             file put in place (they replaced the running machine's), after saying why
 ;;;;   (machine-loaded)          a state was loaded: settings again, host caches reset
@@ -319,8 +320,8 @@
 
 (declaim (notinline machine-boot machine-open machine-frames machine-clock machine-insns machine-run
                     machine-status machine-trace machine-loaded machine-summary machine-peek machine-size machine-stall-dump
-                    machine-before-load machine-state-check machine-deterministic-p machine-options-check
-                    machine-title-id))
+                    machine-before-load machine-before-save machine-state-check machine-deterministic-p
+                    machine-options-check machine-title-id))
 
 (defun machine-boot () -1)
 (defun machine-open () 0)
@@ -338,6 +339,7 @@
 (defun machine-deterministic-p () t)
 (defun machine-options-check () 0)
 (defun machine-before-load () nil)
+(defun machine-before-save () nil)
 (defun machine-state-check (r) (declare (type (signed-byte 32) r)) r)
 (defun machine-summary (real-us) (declare (type u64 real-us) (ignorable real-us)) nil)
 (defun machine-peek (address) (declare (type u32 address) (ignorable address)) 0)
@@ -441,7 +443,7 @@
              (say 0 "ok shot kit-shot.ppm frame " (udec (machine-frames)))))
         (4 (machine-status))
         (6 (unless (state-refused-p "error: save")
-             (let ((r (host-state-save)))
+             (let ((r (progn (machine-before-save) (host-state-save))))
                (if (= r 0)
                    (say 0 "ok saved frame " (udec (machine-frames)))
                    (say 0 "error: the state was not saved (" (dec r) ")")))))
