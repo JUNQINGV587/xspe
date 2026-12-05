@@ -228,6 +228,50 @@
     (setq *sched-stop* code))
   (host-sched-signal thread-max))
 
+;; A guest thread's timed wait (a sleep, a call's timeout) is the HLE's: weak,
+;; it may end late (src/core/wait.lisp). Its thread waits for the deadline
+;; itself and ends the wait there, so neither the run loop's turn nor its
+;; signal stands between the deadline and the thread.
+(defwait guest-timeout :clock clock-now :strength :weak)
+
+(defun sched-host-wait-own (slot)
+  "thread SLOT, waiting with a deadline and the lock held, waits until it is
+   woken or the deadline passes, by the way WAIT-PLAN prices cheapest: a
+   sleep on its host thread (which a wake ends), or a spin with the lock let
+   go, or both. Still waiting past its deadline, it ends its wait itself, as
+   sched-expire would"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((d (aref *thr-deadline* slot)) (now (clock-now)))
+    (declare (type (unsigned-byte 64) d now))
+    (when (> d now)
+      (let* ((ns (* 1000 (min (- d now) #xFFFFFFFF)))
+             (late (host-wait-late))
+             (way (wait-plan ns (wait-price (guest-timeout) :late-weight) late (wait-price (guest-timeout) :pause-ns)
+                             (wait-price (guest-timeout) :mwaitx-ns) (wait-price (guest-timeout) :mwaitx-busy))))
+        (declare (type (unsigned-byte 64) ns late way))
+        ;; the sleep part: on the thread's own wait, which a wake or a stop ends
+        (cond ((= way wait-way-sleep) (host-sched-wait slot (- d now)))
+              ((or (= way wait-way-sleep-pause) (= way wait-way-sleep-mwaitx))
+               (when (> ns (+ late 1000))
+                 (host-sched-wait slot (floor (- ns late) 1000)))))
+        ;; the spin part: the lock let go, no machine state touched
+        (when (and (/= way wait-way-sleep) (= (aref *thr-state* slot) thread-waiting)
+                   (= *sched-stop* sched-stop-running) (= *sched-world-stop* 0))
+          (let ((now2 (clock-now)))
+            (declare (type (unsigned-byte 64) now2))
+            (when (> d now2)
+              (host-sched-unlock)
+              (host-wait-run (* 1000 (min (- d now2) #xFFFFFFFF))
+                             (if (or (= way wait-way-spin-mwaitx) (= way wait-way-sleep-mwaitx))
+                                 wait-way-spin-mwaitx wait-way-spin-pause)
+                             (wait-price (guest-timeout) :mhz))
+              (host-sched-lock)
+              (setq *thr-current* slot))))))
+    (when (and (= (aref *thr-state* slot) thread-waiting) (<= (aref *thr-deadline* slot) (clock-now))
+               (= *sched-stop* sched-stop-running))
+      (os-timeout slot)))
+  nil)
+
 (defun sched-host-thread (slot)
   "the life of the host thread of SLOT"
   (declare (type (unsigned-byte 32) slot))
@@ -236,6 +280,9 @@
     (let ((state (aref *thr-state* slot)))
       (cond
         ((and (/= state thread-ready) (/= state thread-waiting)) (return))
+        ((and (= state thread-waiting) (/= (aref *thr-deadline* slot) no-deadline)
+              (= *sched-stop* sched-stop-running) (= *sched-world-stop* 0))
+         (sched-host-wait-own slot))
         ((or (= state thread-waiting) (/= *sched-stop* sched-stop-running) (= *sched-world-stop* 1))
          (host-sched-wait slot 0))
         (t
