@@ -889,6 +889,16 @@ they belong to.
   has no semantics for I8MAD, I8MAD2, a call or a return: xspe refuses them.
 - No document of the SGX's USSE from Imagination is used: none is public.
   What no source gives is marked *(unverified)* in the files.
+- **[SGXGAPS]** *Open gaps, not sources*: the SGX543MP4+'s timings, which
+  src/isa/usse/cost.lisp uses as a GPU host's cost model (XSPE_GPU=sgx).
+  Neither [SCARLETNX] nor [VITA3K] models them, and no Imagination
+  document of the SGX is public. Every row is *(unverified)*, from the
+  vendor's public statements as remembered: four cores, each with four
+  USSE2 pipelines of two F32 lanes a clock and two texture units; the
+  Vita's GPU clock of 111 MHz (homebrew sets it from 41 to 222 MHz); the
+  costs of a draw command, a state change, a vertex and an upload. To
+  close: measure on a Vita (a homebrew program that times draws and
+  programs of known lengths).
 
 ### Atari 2600 (src/sys/a2600)
 

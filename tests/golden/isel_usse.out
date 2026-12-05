@@ -1,0 +1,20 @@
+mul [500] v32nmad-mul: 1 words
+  08244785A0040002 v32nmad-mul swz-a=1 swz-b=1 src2-swiz=4 mask=15 swz-c=1 dest-bank=1 src1-bank=2 src2-bank=2 swz-d=8 src2-n=2
+mad [500] vmad2: 2 words
+  00209185A0000084 vmad2 src0-swiz2=1 src2-swiz=4 src1-swiz2=1 mask=3 src0-bank=1 dest-bank=1 src1-bank=2 src2-bank=2 src1-n=2 src2-n=4
+  00209185A04010C5 vmad2 src0-swiz2=1 src2-swiz=4 src1-swiz2=1 mask=3 src0-bank=1 dest-bank=1 src1-bank=2 src2-bank=2 dest-n=1 src0-n=1 src1-n=3 src2-n=5
+min [500] v32nmad-min: 1 words
+  08244785A0045002 v32nmad-min swz-a=1 swz-b=1 src2-swiz=4 mask=15 swz-c=1 dest-bank=1 src1-bank=2 src2-bank=2 swz-d=8 src2-n=2
+sum-product [1000] v32nmad-add v32nmad-mul: 2 words
+  08244784A0041002 v32nmad-add swz-a=1 swz-b=1 src2-swiz=4 mask=15 swz-c=1 src1-bank=2 src2-bank=2 swz-d=8 src2-n=2
+  0824478520040004 v32nmad-mul swz-a=1 swz-b=1 src2-swiz=4 mask=15 swz-c=1 dest-bank=1 src2-bank=2 swz-d=8 src2-n=4
+rcp [1000] vcomp-rcp: 4 words
+  3000000180000001 vcomp-rcp dest-bank=1 src1-bank=2 mask=1
+  3000000980000002 vcomp-rcp src-comp=1 dest-bank=1 src1-bank=2 mask=2
+  3000001180000004 vcomp-rcp src-comp=2 dest-bank=1 src1-bank=2 mask=4
+  3000001980000008 vcomp-rcp src-comp=3 dest-bank=1 src1-bank=2 mask=8
+move [0] : 2 words
+  3800052183000000 vmov data-type=5 src0-swiz=4 dest-bank=1 src1-bank=2 mask=3
+  3800052183040040 vmov data-type=5 src0-swiz=4 dest-bank=1 src1-bank=2 mask=3 dest-n=1 src1-n=1
+usse host: 6 bodies, 288 lanes run, each against its body
+[exit 0]

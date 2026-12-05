@@ -267,6 +267,10 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ussegpu -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_ussespv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# The USSE as a host (src/isel/usse.lisp): lane bodies covered by tiles from the USSE's own semantics, the words
+# found by the ISA's decode inverted (src/isa/usse/enc.lisp), run on the USSE's interpreter against the bodies
+xspe_eval_test(isel_usse ${XSPE_CORE} ${XSPE_USSE} ${XSPE_USSE_COST} ${XSPE_ISEL_CORE} ${XSPE_ISEL_USSE}
+    ${CMAKE_CURRENT_LIST_DIR}/usse.lisp)
 # PICA200 programs (the 3DS's shaders) -> SPIR-V (src/isel/picaspv.lisp): the plans, each covering against the
 # PICA semantics on samples
 set(picaspv_lisp ${XSPE_CORE} ${XSPE_PICA} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_PICASPV})
