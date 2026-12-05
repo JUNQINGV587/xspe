@@ -240,14 +240,21 @@ operation ends by setting NPC to the saved LR and r3 to its result. A call
 from anywhere else meanwhile is told it is busy.
 
 **Audio.** A period is 256 samples at 48 kHz (16000/3 us). `audio-update`
-runs the periods due by `host-time-usec 0` (at most 32 at a time, then the
-clock is re-based): each started port's current block goes to
-`host-audio-block` and is cleared, `host-audio-period` ends the period, the
-port moves to its next block and stores its number in its read index (u64,
-which games poll), and each notify event queue the game set gets its
-event (a full queue loses it). Every cellAudio call runs `audio-update`; the run loop
-must call it too (exported), since a game waiting on the read index calls
-nothing. Port buffers (256 KiB each) and read indices live in one HLE
+runs the periods due by the clock (`clock-now`). On the deterministic
+scheduler a late update is the game asleep on the virtual clock, and every
+period due runs at once, 32 at most. On host threads it is the run loop held
+up and the game's mixer with it, its port holding only the blocks it had
+written ahead: there a period due runs when its block is written (a started
+port's has a sample that is not zero), and one whose block is empty only
+half a period after the last. The periods past the 32 owed are forgotten
+(`*audio-forgotten*`; the run's summary says how many, `run: audio: N of M
+periods forgotten ...`). In a period each started port's current block goes
+to `host-audio-block` and is cleared, `host-audio-period` ends the period,
+the port moves to its next block and stores its number in its read index
+(u64, which games poll), and each notify event queue the game set gets its
+event (a full queue loses it). Every cellAudio call runs `audio-update`; the
+run loop must call it too (exported), since a game waiting on the read index
+calls nothing. Port buffers (256 KiB each) and read indices live in one HLE
 arena block.
 
 **cellGame.** The game's PARAM.SFO comes from `(hle-set-game-sfo ea size)`

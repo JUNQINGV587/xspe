@@ -71,6 +71,21 @@
         (check "timestamp" (list (r3 cpu) (= (mem-read 64 out)
                                               (- (aref *audio-port-stamp* 0) (floor (* (- *audio-counter* 1) 16000) 3))))
                (list cell_ok t))))
+    ;; the clock jumps 40 ms past the next period: on the deterministic scheduler the game slept
+    ;; through them, and one update runs all eight, none forgotten
+    (let ((before *audio-counter*))
+      (clock-advance-to (+ (audio-period-start (+ *audio-counter* 1)) 40000))
+      (audio-update)
+      (check "a 40 ms jump runs every period due" (list (- *audio-counter* before) *audio-forgotten*) '(8 0)))
+    ;; the run's summary says nothing with none forgotten; past the 32 one update runs, the rest are, and it says so
+    (audio-say-forgotten)
+    (let ((before *audio-counter*))
+      (clock-advance-to (+ (audio-period-start (+ *audio-counter* 1)) 200000))
+      (audio-update)
+      (check "a 200 ms jump runs 32 periods and forgets the 6 after them"
+             (list (- *audio-counter* before) *audio-forgotten*) '(32 6))
+      (audio-say-forgotten)
+      (setq *audio-forgotten* 0))
     (f32-arg cpu 1 0.5)
     (call cpu au (nid "cellAudioSetPortLevel") 0)
     (check "level" (list (r3 cpu) (aref *audio-port-level* 0)) (list cell_ok (f32-bits 0.5)))

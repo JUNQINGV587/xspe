@@ -17,6 +17,9 @@ ok block tag
 ok first tag
 ok timestamp of a future tag
 ok timestamp
+ok a 40 ms jump runs every period due
+ok a 200 ms jump runs 32 periods and forgets the 6 after them
+run: audio: 6 of 49 periods forgotten (a late update owes 32 at most on the deterministic scheduler)
 ok level
 ok stop
 ok close
