@@ -610,52 +610,45 @@
             0))))
 
 (defmacro define-gxm-setters (&rest rows)
-  "(name accessor-form): a setter of the context's state from its second argument (R1)"
+  "(name command): a setter of the context's state from its second argument (R1), the command's
+   meaning (src/isa/gxm/cmd.lisp)"
   `(progn ,@(mapcar (lambda (r)
                       `(defvhle ,(first r) ()
-                         (when (ctx-ok (gr 0)) (let ((v (gr 1))) (declare (type u32 v)) ,(second r)))
+                         (when (ctx-ok (gr 0)) (,(second r) *sgx* (gr 1)))
                          0))
                     rows)))
 (define-gxm-setters
-  ("sceGxmSetCullMode" (setf (sgx-cull *sgx*) v))
-  ("sceGxmSetTwoSidedEnable" (setf (sgx-two-sided *sgx*) v))
-  ("sceGxmSetFrontPolygonMode" (setf (aref (sgx-polygon-mode *sgx*) 0) v))
-  ("sceGxmSetBackPolygonMode" (setf (aref (sgx-polygon-mode *sgx*) 1) v))
-  ("sceGxmSetFrontDepthFunc" (setf (aref (sgx-depth-func *sgx*) 0) v))
-  ("sceGxmSetBackDepthFunc" (setf (aref (sgx-depth-func *sgx*) 1) v))
-  ("sceGxmSetFrontDepthWriteEnable" (setf (aref (sgx-depth-write *sgx*) 0) v))
-  ("sceGxmSetBackDepthWriteEnable" (setf (aref (sgx-depth-write *sgx*) 1) v))
-  ("sceGxmSetFrontStencilRef" (setf (aref (sgx-stencil-ref *sgx*) 0) v))
-  ("sceGxmSetFrontFragmentProgramEnable" (setf (aref (sgx-fragment-enable *sgx*) 0) v))
-  ("sceGxmSetBackFragmentProgramEnable" (setf (aref (sgx-fragment-enable *sgx*) 1) v))
-  ("sceGxmSetFrontPointLineWidth" (setf (aref (sgx-point-line-width *sgx*) 0) v))
-  ("sceGxmSetViewportEnable" (setf (sgx-viewport-on *sgx*) (if (= v 0) 1 0))))
+  ("sceGxmSetCullMode" gxm-set-cull-mode)
+  ("sceGxmSetTwoSidedEnable" gxm-set-two-sided-enable)
+  ("sceGxmSetFrontPolygonMode" gxm-set-front-polygon-mode)
+  ("sceGxmSetBackPolygonMode" gxm-set-back-polygon-mode)
+  ("sceGxmSetFrontDepthFunc" gxm-set-front-depth-func)
+  ("sceGxmSetBackDepthFunc" gxm-set-back-depth-func)
+  ("sceGxmSetFrontDepthWriteEnable" gxm-set-front-depth-write-enable)
+  ("sceGxmSetBackDepthWriteEnable" gxm-set-back-depth-write-enable)
+  ("sceGxmSetFrontStencilRef" gxm-set-front-stencil-ref)
+  ("sceGxmSetFrontFragmentProgramEnable" gxm-set-front-fragment-program-enable)
+  ("sceGxmSetBackFragmentProgramEnable" gxm-set-back-fragment-program-enable)
+  ("sceGxmSetFrontPointLineWidth" gxm-set-front-point-line-width)
+  ("sceGxmSetViewportEnable" gxm-set-viewport-enable))
 
 ;; (context, func, stencilFail, depthFail, depthPass, compareMask, writeMask)
 (defvhle "sceGxmSetFrontStencilFunc" (context func stencil-fail depth-fail depth-pass compare-mask write-mask)
   (when (ctx-ok context)
-    (let ((g *sgx*))
-      (setf (aref (sgx-stencil-func g) 0) func (aref (sgx-stencil-fail g) 0) stencil-fail
-            (aref (sgx-stencil-zfail g) 0) depth-fail (aref (sgx-stencil-pass g) 0) depth-pass
-            (aref (sgx-stencil-cmask g) 0) compare-mask (aref (sgx-stencil-wmask g) 0) write-mask)))
+    (gxm-set-front-stencil-func *sgx* func stencil-fail depth-fail depth-pass compare-mask write-mask))
   0)
 
 (defvhle "sceGxmSetRegionClip" (context mode x-min y-min x-max y-max)
   (if (ctx-ok context)
-      (let ((g *sgx*))
-        (setf (sgx-region-mode g) mode (sgx-clip-x0 g) x-min (sgx-clip-y0 g) y-min (sgx-clip-x1 g) x-max
-              (sgx-clip-y1 g) y-max)
-        0)
+      (progn (gxm-set-region-clip *sgx* mode x-min y-min x-max y-max) 0)
       +gxm-invalid-pointer+))
 
 ;; the floats in S0..S5, as the hard-float ABI passes them
 (defvhle "sceGxmSetViewport" (context x-offset x-scale y-offset y-scale z-offset z-scale)
   (if (ctx-ok context)
-      (let ((v (sgx-viewport *sgx*)))
-        (setf (aref v 0) (bits-f32 x-offset) (aref v 1) (bits-f32 x-scale) (aref v 2) (bits-f32 y-offset)
-              (aref v 3) (bits-f32 y-scale) (aref v 4) (bits-f32 z-offset) (aref v 5) (bits-f32 z-scale)
-              (sgx-viewport-on *sgx*) 1)
-        0)
+      (progn (gxm-set-viewport *sgx* (bits-f32 x-offset) (bits-f32 x-scale) (bits-f32 y-offset) (bits-f32 y-scale)
+                               (bits-f32 z-offset) (bits-f32 z-scale))
+             0)
       +gxm-invalid-pointer+))
 
 ;; with no occlusion query drawn, every primitive counts as visible: the buffer all ones for the 4 cores
