@@ -151,6 +151,7 @@ machine's own are in its page ("Each machine's page").
 | `--deterministic` | off: time paced | time deterministic: the virtual clock alone, as fast as the host goes, the same run every time; the guest threads on the deterministic scheduler |
 | `--log N` | 1 | 0 quiet, 1 boot and summary, more: the machine's |
 | `--pad-script FILE` | the keyboard and the first gamepad | pad 0 from a script ("Scripted input") |
+| `--pad-route FILE` | none written | a scripted run's input as the guest got it, the live presses merged over the script, as a pad script that replays it ("Scripted input") |
 | `--control` | off | wait for commands on stdin between runs ("Scripted input") |
 | `--control-log FILE` | no log | with `--control`: log the pad commands with their frames, a pad script; refused without `--control` |
 | `--load-state FILE` | none | start from a save state ("Save states") |
@@ -300,6 +301,8 @@ page ("Each machine's page").
 |---|---|---|
 | `KIT_PRESENT_DUMP` | `--dump-frames` | the directory headless frames go to (default: none written) |
 | `KIT_PAD_SCRIPT` | `--pad-script` | a pad script ("Scripted input"; default: none) |
+| `KIT_PAD_ROUTE` | `--pad-route` | where a scripted run's input is written as a pad script ("Scripted input"; default: none written) |
+| `KIT_PAD_LIVE` |  | a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are: the tests' hand (default: none) |
 | `KIT_CONTROL_LOG` | `--control-log` | a file the control mode's pad commands are logged to (default: none) |
 | `KIT_LOAD_STATE` | `--load-state` | a save state to start from (default: none) |
 | `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
