@@ -8,7 +8,6 @@ endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${XSPE_HORIZON_PARAMS}
-    ${CMAKE_CURRENT_LIST_DIR}/alias.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/lz4.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/nso.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader/nro.lisp

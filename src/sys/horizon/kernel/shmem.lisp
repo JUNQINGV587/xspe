@@ -19,7 +19,7 @@
 ;;;;     ScarletNX does. A service writes at (shm-at s), the mapping or the
 ;;;;     backing block.
 ;;;;   * hle (the switch on): MapSharedMemory makes the mapping a second view
-;;;;     of the backing block's pages (HOST-WMEM-ALIAS, ../alias.lisp), with no copy,
+;;;;     of the backing block's pages (HOST-WMEM-ALIAS, src/core/mem.lisp), with no copy,
 ;;;;     and UnmapSharedMemory takes the view away: the range then reads as
 ;;;;     zero. (shm-at s) is always the backing block.
 ;;;;

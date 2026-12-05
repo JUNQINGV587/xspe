@@ -1,4 +1,4 @@
-;; Two views of the same pages of the wide space (src/sys/horizon/alias.lisp), the hle mode's map of a shared
+;; Two views of the same pages of the wide space (src/core/mem.lisp, HOST-WMEM-ALIAS), the hle mode's map of a shared
 ;; memory: evaluated (horizon_alias, the reference) and lowered to C on the unix resolute (lower_horizon_alias,
 ;; a memory with no file behind it mapped at both places). Both print the same.
 (in-package :sys.horizon)

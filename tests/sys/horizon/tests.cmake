@@ -58,7 +58,7 @@ include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
 set(hz_area_svc ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
 xspe_eval_test(horizon_svc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/svc.lisp)
-# two views of the same pages of the wide space (src/sys/horizon/alias.lisp, the hle mode's map of a shared
+# two views of the same pages of the wide space (src/core/mem.lisp, HOST-WMEM-ALIAS: the hle mode's map of a shared
 # memory): the reference evaluated, and the unix resolute's memory with no file behind it, mapped at both places
 set(hz_alias ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/wmalias.lisp)
 xspe_eval_test(horizon_alias ${hz_alias} ${hz_t}/wmaliasr.lisp)

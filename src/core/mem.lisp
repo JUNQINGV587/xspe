@@ -104,8 +104,21 @@
 ;;;
 ;;; A machine whose kernel maps one physical page at two virtual addresses
 ;;; (the 3DS's FCRAM: each page at its linear heap address and at the
-;;; address of its mapping) describes it with an alias. Each argument is on a
-;;; 4 KiB page, the two ranges do not overlap, and a size of 0 does nothing.
+;;; address of its mapping; Horizon's shared memory on the Switch) describes
+;;; it with an alias. Each argument is on a 4 KiB page, the two ranges do not
+;;; overlap, and a size of 0 does nothing.
+;;;
+;;; The wide space:
+;;;
+;;;   * (host-wmem-alias to from size): the SIZE bytes at TO are the pages
+;;;     at FROM from now on: a write at either shows at both. What was at
+;;;     TO goes. FROM has one alias at a time, and at most 16 ranges are
+;;;     FROM of an alias in a run (the unix resolute's table,
+;;;     CTIL_WMEM_ALIASES: one more stops the run, with a message). The
+;;;     Switch's are its kernel's SHM-MAX backing blocks
+;;;     (src/sys/horizon/kernel/shmem.lisp, the shm-alias switch).
+;;;   * (host-wmem-unalias to size): the SIZE bytes at TO are pages of their
+;;;     own again, zeroed. FROM keeps its bytes.
 ;;;
 ;;; The flat memory (the names say FMEM, flat: HOST-MEM-ALIAS is the {4:28}
 ;;; host map's report, below):
@@ -126,11 +139,21 @@
 ;;; A state load gives guest memory with no alias: the machine makes its
 ;;; aliases again from its own tables (MACHINE-LOADED).
 ;;;
-;;; The reference shares the page vectors of *GUEST-MEMORY*. The unix
-;;; resolute maps one memory with no file behind it at both places (on a
-;;; host whose page is larger than 4 KiB, an argument that is not on a host
-;;; page stops the run, with a message). The dos resolute has none: it
-;;; stops the run, with a message.
+;;; The reference shares the page vectors of *GUEST-WIDE-MEMORY* and of
+;;; *GUEST-MEMORY*. The unix resolute maps one memory with no file behind it
+;;; at both places (on a host whose page is larger than 4 KiB, an argument
+;;; that is not on a host page stops the run, with a message). The dos
+;;; resolute has none: it stops the run, with a message.
+
+(defhost host-wmem-alias ((to (unsigned-byte 64)) (from (unsigned-byte 64)) (size (unsigned-byte 64))) nil
+  (dotimes (i (ash size -12))
+    (setf (gethash (+ (ash to -12) i) *guest-wide-memory*) (guest-wide-page (+ from (* i 4096)))))
+  nil)
+
+(defhost host-wmem-unalias ((to (unsigned-byte 64)) (size (unsigned-byte 64))) nil
+  (dotimes (i (ash size -12))
+    (remhash (+ (ash to -12) i) *guest-wide-memory*))
+  nil)
 
 (defhost host-fmem-share ((from (unsigned-byte 32)) (size (unsigned-byte 32))) nil nil)
 

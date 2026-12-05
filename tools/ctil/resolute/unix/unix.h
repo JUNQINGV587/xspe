@@ -403,7 +403,7 @@ void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz);
  * bits before the access. Its accesses are little-endian. */
 extern uint8_t *CTIL_N(wmem);
 void CTIL_N(host_wmem_reserve)(uint8_t bits);
-/* two views of the same pages (src/sys/horizon/alias.lisp, HOST-WMEM-ALIAS): the size bytes at to are
+/* two views of the same pages (src/core/mem.lisp, HOST-WMEM-ALIAS): the size bytes at to are
  * the pages at from until host_wmem_unalias, which gives to pages of its own again, zeroed. Each argument is on
  * a page. The pages at from become one memory with no file behind it, mapped at both places; at most
  * CTIL_WMEM_ALIASES ranges are from of an alias in a run */
