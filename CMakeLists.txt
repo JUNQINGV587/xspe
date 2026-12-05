@@ -11,6 +11,16 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+include(cmake/compilercheck.cmake)
+option(XSPE_ALLOW_LLVM22 "Build with Clang 22 despite its AVX-512 vector shift miscompile (cmake/compilercheck.cmake)" OFF)
+xspe_compiler_check(xspe_cc_error xspe_cc_warning "${CMAKE_C_COMPILER_ID}" "${CMAKE_C_COMPILER_VERSION}"
+                    "${CMAKE_C_COMPILER}" "${XSPE_ALLOW_LLVM22}")
+if(xspe_cc_error)
+    message(FATAL_ERROR "${xspe_cc_error}")
+elseif(xspe_cc_warning)
+    message(WARNING "${xspe_cc_warning}")
+endif()
+
 enable_testing()
 include(cmake/deps.cmake)
 

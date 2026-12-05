@@ -58,6 +58,11 @@ about 20 s, and once built for a toolchain it is kept in `XSPE_DEPS_CACHE`
 when that names a folder. `-DXSPE_WITH_FFMPEG=OFF` leaves it out: every
 decoder then answers that the build has none.
 
+The configure refuses Clang 22: LLVM 22's x86 code generator miscompiles
+vector shifts on AVX-512 targets at -O2 and above, which a build for an
+AVX-512 CPU is (`cmake/compilercheck.cmake` says how). Use Clang 23 or
+later; `-DXSPE_ALLOW_LLVM22=ON` builds with 22 anyway, with a warning.
+
 A build is specific to the system that makes it (README, "Builds are
 specific to the building system"): the C is compiled with
 `XSPE_NATIVE_CFLAGS` (default `-march=native -mtune=native`), and the
