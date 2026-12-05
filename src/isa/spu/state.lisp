@@ -67,6 +67,11 @@
   (mfc-atomic-stat 0 :type (unsigned-byte 32))
   (mfc-atomic-count 0 :type (unsigned-byte 1))
   (mfc-error 0 :type (unsigned-byte 32))       ; command of a faulting DMA, 0 if none
+  ;; that command's LSA, EA and size, and why it was refused (MFC-REFUSED in mfc.lisp)
+  (mfc-fail-lsa 0 :type (unsigned-byte 32))
+  (mfc-fail-ea 0 :type (unsigned-byte 32))
+  (mfc-fail-size 0 :type (unsigned-byte 32))
+  (mfc-fail-why 0 :type (unsigned-byte 8))
   ;; the SPU command queue (16 entries). Commands are performed as they are
   ;; enqueued, so between instructions the queue holds only the lists that
   ;; stalled (their tag marked +mfc-stalled+, with what is left of them)
