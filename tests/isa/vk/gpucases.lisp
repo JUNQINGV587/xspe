@@ -50,5 +50,8 @@
 (gpu-case #x106b nil "Apple M1" generic "no deviceID; name \"Apple M1\" -> chip M1 (no model) -> family Apple7 (no model) -> generic")
 (gpu-case #x8086 nil "Intel(R) UHD Graphics 630 (CFL GT2)" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"Intel(R) UHD Graphics 630 (CFL GT2)\" -> generic")
 (gpu-case 0 nil "NVIDIA GeForce GT 1030" generic "no deviceID; no chip of src/isa/vk/gpus.lisp in the name \"NVIDIA GeForce GT 1030\" -> generic")
+;; phones: Qualcomm's own driver and Turnip give the same chip id
+(gpu-case #x5143 #x44050001 "Adreno (TM) 830" generic "deviceID 5143:44050001 -> chip ADRENO830 (no model) -> family Adreno8 (no model) -> generic")
+(gpu-case #x5143 #x6010000 "Turnip Adreno (TM) 610" generic "deviceID 5143:6010000 -> chip ADRENO610 (no model) -> family Adreno6 (no model) -> generic")
 ;; no device (XSPE_VK_LIMITS=spec, no vulkaninfo)
 (gpu-case nil nil "" generic "no Vulkan device -> generic")

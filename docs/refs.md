@@ -202,6 +202,10 @@ they belong to.
   `14f438da36d8804fdfa67d17a5b7e9e5cf2e06a5535b893bd2f2d4a720f8ee48`), NVK's
   `"%s (NVK %s)"` with the chipset's. The chips, families and drivers of
   src/isa/vk/gpus.lisp.
+- **[MESAFD]** Mesa 26.2.6 (tag `mesa-26.2.6`): `src/freedreno/common/freedreno_devices.py`, the Adreno GPUs by
+  chip id and generation (the 610 as GPUId 610, CHIP.A6XX; the 830 as chip id 0x44050001 from KGSL, CHIP.A8XX), and
+  `src/freedreno/vulkan/tu_device.cc`, Turnip's deviceID (the chip id) and its device name
+  `"Turnip Adreno (TM) %s"`: src/isa/vk/gpus.lisp's Qualcomm rows.
 - **[LIBDRMIDS]** libdrm 2.4.134, `data/amdgpu.ids` (file version 1.0.0,
   SHA-256 `ffd2a8f1bfa755f4d90f537b4969fc4676f116e5af051ce2f18ef93a96d8beb6`):
   the names RADV gives AMD's devices; 1435 revision AE is "AMD Custom GPU 0932",
