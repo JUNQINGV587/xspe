@@ -28,4 +28,9 @@ if(XSPE_MACHINE STREQUAL "nds")
         ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/boot.lisp)
     xspe_eval_test(nds_boot ${nds_boot} ${nds_t}/runboot.lisp)
     xspe_lower_test(nds_boot ${nds_boot})
+    # The HLE ARM7 on requests of its own (arm7.lisp): the sound commands' numbering by SDK build, power request 61h.
+    set(nds_arm7 ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_NDS}
+        ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/arm7.lisp)
+    xspe_eval_test(nds_arm7 ${nds_arm7} ${nds_t}/runarm7.lisp)
+    xspe_lower_test(nds_arm7 ${nds_arm7})
 endif()
