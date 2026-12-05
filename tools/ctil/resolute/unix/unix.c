@@ -369,7 +369,6 @@ static FILE *pad_script, *pad_log;
 static char pad_line[512];
 static int pad_pending;                 /* pad_line holds the next script line */
 static uint64_t pad_line_frame;
-static uint64_t pad_frame;              /* the frame the last command applied at */
 static uint64_t pad_touch[2];           /* the touch panels: host_pointer's value, 0 when not touched */
 
 static uint32_t pad_axis(const char *v)
@@ -499,7 +498,6 @@ uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {
 	char line[512];
 	pad_scripted = pad_scripted ? pad_scripted : 1;
-	pad_frame = frame;
 	if (!fgets(line, sizeof line, stdin))
 		return 0;
 	line[strcspn(line, "\r\n")] = 0;
