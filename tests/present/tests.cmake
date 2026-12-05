@@ -180,6 +180,8 @@ set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_
 xspe_eval_test(present_mxtrace ${present_mx_lisp} ${present_t}/mxgpu.lisp ${present_t}/mxtrace.lisp)
 # the generic texture cache: keys, hits, the GPU engines' writes over an entry, the bound (texcache.lisp)
 xspe_eval_test(present_texcache ${present_mx_lisp} ${present_t}/texcache.lisp)
+# a draw's vertex and constant buffers staged by GPU address, page by page (input.lisp, cbuf.lisp)
+xspe_eval_test(present_mxinput ${present_mx_lisp} ${present_t}/mxinput.lisp)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME present_mxgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

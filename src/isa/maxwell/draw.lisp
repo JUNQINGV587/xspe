@@ -711,7 +711,8 @@
     (mx-derive-raster ch gfx)
     (mx-derive-tests ch gfx)
     (mx-derive-blend ch gfx)
-    (mx-derive-input ch gfx topology))
+    (mx-derive-input ch gfx topology)
+    (mx-derive-constants ch gfx))
   nil)
 
 ;;; ---- the render enable ------------------------------------------------------------------------------------------

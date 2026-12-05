@@ -1,0 +1,86 @@
+;;;; input.lisp - the generic vertex input and constant buffers: a draw's buffers staged from guest memory.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A machine's derivation puts a draw's buffers into the abstract state
+;;;; (src/core/gfx.lisp) by guest address and size: VERTEX-BUFFER b for each
+;;;; VERTEX-BINDING in use, CONSTANT-BUFFER i for each that its programs may
+;;;; read. PRESENT-STAGE-INPUTS copies their bytes into the frame's upload
+;;;; buffer and sets their BUFFER and OFFSET there, as Vulkan binds them
+;;;; (vkCmdBindVertexBuffers, a dynamic uniform buffer). It names no GPU: the
+;;;; bytes come through (PRESENT-GUEST-PUT at address bytes), which does
+;;;; nothing here and which a machine defines again over its own memory (the
+;;;; Switch's GPU addresses: src/sys/nx/gpuvk.lisp).
+;;;;
+;;;;   (present-stage-inputs p gfx) -> the buffers staged; each one that is
+;;;;                                not is counted (*PRESENT-INPUT-REFUSED*)
+;;;;
+;;;; The bound: a vertex buffer or constant buffer of at most
+;;;; +PRESENT-INPUT-MOST+ bytes (64 KiB, a constant buffer's most on every
+;;;; GPU described, and the most of the guest's vertex data that one draw
+;;;; stages; a buffer the derivation gives as larger, as the Switch's
+;;;; streams whose limit is the end of memory, is staged for its first 64 KiB
+;;;; only and counted); offsets aligned to 256 bytes (Vulkan's
+;;;; minUniformBufferOffsetAlignment, at most 256). The upload space is the
+;;;; frame's: a buffer for which it has no room is not staged.
+
+(in-package :present)
+
+(defconstant +present-input-most+ #x10000)
+
+(declaim (type u32 *present-input-staged* *present-input-refused* *present-input-cut*))
+(defparameter *present-input-staged* 0) ; buffers staged
+(defparameter *present-input-refused* 0); buffers not staged: no room, or the machine gave no bytes
+(defparameter *present-input-cut* 0)    ; buffers staged for their first +PRESENT-INPUT-MOST+ bytes only
+
+(defun present-guest-put (at address bytes)
+  "BYTES of guest memory at ADDRESS into the upload space at AT -> 1, or 0 when no machine gives them (here). A
+   machine defines it again over its memory"
+  (declare (type u32 at bytes) (type u64 address) (ignorable at address bytes))
+  0)
+
+(defun present-stage (p address bytes)
+  "BYTES at guest ADDRESS into the upload space -> its offset, or #xFFFFFFFF when not staged"
+  (declare (type present p) (type u64 address) (type u32 bytes))
+  (present-upload-room p (+ bytes 256))
+  (let ((at (logand (+ (pr-upload p) 255) (lognot 255))))
+    (declare (type u32 at))
+    (if (or (> (+ at bytes) (pr-upload-size p)) (= (present-guest-put at address bytes) 0))
+        (progn (setq *present-input-refused* (+ *present-input-refused* 1)) #xFFFFFFFF)
+        (progn (setf (pr-upload p) (+ at bytes)) (setq *present-input-staged* (+ *present-input-staged* 1)) at))))
+
+(defun present-stage-bytes (size)
+  "the bytes a buffer of SIZE is staged for: at most +PRESENT-INPUT-MOST+ (counted when cut)"
+  (declare (type u64 size))
+  (if (> size +present-input-most+)
+      (progn (setq *present-input-cut* (+ *present-input-cut* 1)) +present-input-most+)
+      size))
+
+(defun present-stage-inputs (p gfx)
+  "the vertex buffers of the bindings in use and the constant buffers of GFX staged: their BUFFER and OFFSET set ->
+   the number staged"
+  (declare (type present p) (type gfx gfx))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (b (gfx-ref gfx vertex-binding count))
+      (let ((size (gfx-ref gfx vertex-buffer b size)) (address (gfx-ref gfx vertex-buffer b address)))
+        (declare (type u64 size address))
+        (setf (gfx-ref gfx vertex-buffer b buffer) 0 (gfx-ref gfx vertex-buffer b offset) 0)
+        (unless (or (= size 0) (= address 0))
+          (let ((at (present-stage p address (present-stage-bytes size))))
+            (declare (type u32 at))
+            (unless (= at #xFFFFFFFF)
+              (setf (gfx-ref gfx vertex-buffer b buffer) (present-upload-buffer-of p at)
+                    (gfx-ref gfx vertex-buffer b offset) (present-upload-local p at))
+              (setq n (+ n 1)))))))
+    (dotimes (i 90)
+      (let ((size (gfx-ref gfx constant-buffer i size)) (address (gfx-ref gfx constant-buffer i address)))
+        (declare (type u32 size) (type u64 address))
+        (setf (gfx-ref gfx constant-buffer i buffer) 0 (gfx-ref gfx constant-buffer i offset) 0)
+        (unless (or (= size 0) (= address 0))
+          (let ((at (present-stage p address (present-stage-bytes size))))
+            (declare (type u32 at))
+            (unless (= at #xFFFFFFFF)
+              (setf (gfx-ref gfx constant-buffer i buffer) (present-upload-buffer-of p at)
+                    (gfx-ref gfx constant-buffer i offset) (present-upload-local p at))
+              (setq n (+ n 1)))))))
+    n))

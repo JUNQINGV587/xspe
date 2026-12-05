@@ -1,0 +1,10 @@
+maxwell: a compare function 0x0000 is no value the class header names: it is taken as ScarletNX takes it
+present: depth attachments: VK_FORMAT_D24_UNORM_S8_UINT, the first the device has of the spec's "one of" (VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT)
+maxwell: an access at GPU address 0x0000200000, which is not mapped
+staged 4 (counted 4) refused 0 cut 0
+vertex buffer 0 address 100000 size 256 buffer B0F offset 0
+vertex buffer 1 address 0 size 0 buffer 0 offset 0
+vertex buffer 2 address 10FF80 size 256 buffer B0F offset 100
+constant buffer 0 (group 0 slot 0) address 104000 size 256 buffer B0F offset 200
+constant buffer 75 (group 4 slot 3) address 200000 size 64 buffer B0F offset 300
+[exit 0]

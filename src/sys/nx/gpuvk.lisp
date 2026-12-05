@@ -28,6 +28,16 @@
 ;;;; the address a texture header names: a texture they write over is
 ;;;; uploaded again at its next use. The CPU's stores are not sent yet.
 ;;;;
+;;;; A draw's vertex buffers and constant buffers are named by GPU address
+;;;; in the abstract state; the presenter's generic input (src/present/
+;;;; input.lisp) stages their bytes through PRESENT-GUEST-PUT, which this
+;;;; file defines over the GPU's address space: page by page through the
+;;;; GMMU (the pages of a buffer need not be adjacent in guest memory), a
+;;;; page not mapped read as zeros (counted by the puller's MX-UNMAPPED).
+;;;; The bytes go a word at a time through HOST-VKP-PUT32 (TODO: one copy
+;;;; of a page from the wide space, a host of the device layer, when the
+;;;; open changes to src/present/hosts.lisp are in).
+;;;;
 ;;;; The guest memory behind a target is not read or written, as for the RSX
 ;;;; (src/present/README.md, "Images"): a target the CPU draws or reads
 ;;;; shows the presenter's image only. Nothing shows a target yet: the
@@ -46,6 +56,26 @@
   (when (mx-say-once 46)
     (say 0 "maxwell: a draw is not drawn: its programs are not translated to SPIR-V yet (counted)"))
   nil)
+
+;; the upload space at AT := BYTES from GPU address GVA, a page at a time (the upload buffer zeroed where no page is)
+(defun present::present-guest-put (at gva bytes)
+  (declare (type (unsigned-byte 32) at bytes) (type (unsigned-byte 64) gva))
+  (let ((done 0))
+    (declare (type (unsigned-byte 32) done))
+    (loop while (< done bytes)
+          do (let* ((va (+ gva done)) (n (min (- bytes done) (- 4096 (logand va 4095)))) (cpu (gmmu-translate va)))
+               (declare (type (unsigned-byte 64) va cpu) (type (unsigned-byte 32) n))
+               (if (= cpu 0)
+                   (progn (mx-unmapped va) (dotimes (k n) (present:host-vkp-put8 (+ at done k) 0)))
+                   (let ((a (ldb (byte 39 0) cpu)) (k 0))
+                     (declare (type (unsigned-byte 64) a) (type (unsigned-byte 32) k))
+                     ;; words, then the bytes past the last whole word
+                     (loop while (<= (+ k 4) n)
+                           do (present:host-vkp-put32 (+ at done k) (wmem-read 32 (+ a k))) (setq k (+ k 4)))
+                     (loop while (< k n)
+                           do (present:host-vkp-put8 (+ at done k) (wmem-read 8 (+ a k))) (setq k (+ k 1)))))
+               (setq done (+ done n)))))
+  1)
 
 (defun mx-wrote (gva bytes)
   "an engine's write: the textures over it are invalid"

@@ -164,9 +164,7 @@
   (set-stream-out-buffer-load-write-pointer 1 2) (set-stream-out-buffer-load-write-pointer 1 3)
   draw-texture-src-y0 draw-inline-index4x8
   set-zpass-pixel-count clear-report-value draw-inline-index draw-inline-index2x16
-  set-report-semaphore-d
-  (bind-group-constant-buffer 1 0) (bind-group-constant-buffer 1 1) (bind-group-constant-buffer 1 2)
-  (bind-group-constant-buffer 1 3) (bind-group-constant-buffer 1 4))
+  set-report-semaphore-d)
 
 ;;; ---- the shadow RAM in front of the dispatch ----------------------------------------------------------------------
 
@@ -213,6 +211,7 @@
 (defun mx-3d-reset (ch)
   "channel CH's 3D and 2D registers as a channel starts them, and its shadow RAM the same"
   (declare (type (unsigned-byte 32) ch))
+  (mx-cb-reset ch)                      ; cbuf.lisp: no constant buffer bound
   (dotimes (i 16)
     (setf (reg-3d ch set-viewport-clip-max-z i) +mx-f32-one+
           (reg-3d ch set-viewport-coordinate-swizzle i)

@@ -490,6 +490,14 @@
     (frequency u32) (modulo u1))
   (index (:binding t)
     (buffer u64) (offset u64) (size u64) (type (enum index-type)) (address u64))
+  ;; the constant buffers the programs read (Vulkan's uniform buffers):
+  ;; element i in the guest's numbering (the Switch: bind group s's slot k
+  ;; at 18 s + k, the groups vertex, tessellation control and evaluation,
+  ;; geometry, fragment from s 0). ADDRESS and SIZE in the guest's memory
+  ;; (SIZE 0: none); BUFFER and OFFSET where the presenter staged their
+  ;; bytes (src/present/input.lisp)
+  (constant-buffer (:index 90 :binding t)
+    (address u64) (size u32) (buffer u64) (offset u64))
   (descriptor-set (:index 8 :binding t)
     (handle u64))
   ;; the descriptors the draws read: element b is binding b of set 0 (the

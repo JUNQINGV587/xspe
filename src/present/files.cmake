@@ -15,7 +15,8 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/input.lisp)
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
