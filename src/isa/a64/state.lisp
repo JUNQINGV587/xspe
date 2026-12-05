@@ -60,6 +60,8 @@
       ;; 0 running, 1 in WFI, 2 in WFE (el.lisp); the event register
       (wait 0 :type (unsigned-byte 2))
       (event 0 :type (unsigned-byte 1))
+      ;; the core's warm reset request (WARMRSTREQ): RMR_EL3.RR written 1; the machine resets it (A64-WARM-RESET)
+      (warm-req 0 :type (unsigned-byte 1))
       ;; the synchronous exception an instruction raised (:sync): EC, ISS, FAR (when FARV 1), the target EL
       ;; (0: the usual routing of A64-ROUTE-LOW), and 1 when it returns past the instruction
       (xec 0 :type (unsigned-byte 8))

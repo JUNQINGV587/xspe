@@ -265,4 +265,25 @@
 (ex #xD503201F)
 (want "core 2: sev; core 1 woken" (pc) #x40000008)
 
+;;; ---- RMR_EL3: the warm reset request ---------------------------------------------------
+;; [SAILARM] reset.sail TakeReset: a cold reset sets OSLSR_EL1.OSLK and RMR_EL3.AA64; a warm one keeps both
+(setq *cpu* (make-a64))
+(setf (a64-mpidr *cpu*) #x80000000 (a64-rvbar *cpu*) #x40030000)
+(a64-reset *cpu*)
+(ex #xD53EC041) (want "cold reset: mrs x1, rmr_el3: AA64" (x 1) 1)
+(ex #xD5301182) (want "  mrs x2, oslsr_el1: OSLM 2, OSLK" (x 2) #xA)
+(ex #xD510109F) (ex #xD5301182) (want "msr oslar_el1, xzr: OSLK clear" (x 2) #x8)
+(ex #xD2800060) (ex #xD51EC040)
+(want "msr rmr_el3, x0 (3): RR asks for a warm reset" (a64-warm-req *cpu*) 1)
+(ex #xD53EC041) (want "  RR is not kept: rmr_el3 reads AA64" (x 1) 1)
+(setx 5 #x55)
+(a64-warm-reset *cpu*)
+(want "warm reset: the pc at RVBAR_EL3" (pc) #x40030000)
+(want "  the request done" (a64-warm-req *cpu*) 0)
+(ex #xD5301182) (want "  OSLSR_EL1.OSLK kept (clear)" (x 2) #x8)
+(ex #xD2800040) (ex #xD51EC040)
+(want "msr rmr_el3, x0 (2): AA64 0, RR" (a64-warm-req *cpu*) 1)
+(a64-warm-reset *cpu*)
+(want "warm reset to AArch32: refused" (a64-refused *cpu*) +refused-aarch32+)
+
 (if (= *fails* 0) (format t "PASS~%") (format t "~D FAILED~%" *fails*))

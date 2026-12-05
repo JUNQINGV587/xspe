@@ -70,5 +70,15 @@ HCR_EL2.VM: refused, stage 2                 0000000000000003
 core 3: mrs x0, mpidr_el1                    0000000080000003
 core 1: wfe, waits                           0000000000000002
 core 2: sev; core 1 woken                    0000000040000008
+cold reset: mrs x1, rmr_el3: AA64            0000000000000001
+  mrs x2, oslsr_el1: OSLM 2, OSLK            000000000000000A
+msr oslar_el1, xzr: OSLK clear               0000000000000008
+msr rmr_el3, x0 (3): RR asks for a warm reset 0000000000000001
+  RR is not kept: rmr_el3 reads AA64         0000000000000001
+warm reset: the pc at RVBAR_EL3              0000000040030000
+  the request done                           0000000000000000
+  OSLSR_EL1.OSLK kept (clear)                0000000000000008
+msr rmr_el3, x0 (2): AA64 0, RR              0000000000000001
+warm reset to AArch32: refused               0000000000000001
 PASS
 [exit 0]

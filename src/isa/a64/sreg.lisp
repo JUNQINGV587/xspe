@@ -179,7 +179,7 @@
       (vbar-el2 (3 4 12 0 0) :el2)
       (vbar-el3 (3 6 12 0 0) :el3)
       (rvbar-el3 (3 6 12 0 1) :el3 :rvbar :ro t)
-      (rmr-el3 (3 6 12 0 2) :el3 :store :reset 1)
+      (rmr-el3 (3 6 12 0 2) :el3 :rmr :reset 1)
       ;; thread and context identifiers
       (contextidr-el1 (3 0 13 0 1) :el1)
       (tpidr-el1 (3 0 13 0 4) :el1)
@@ -256,7 +256,7 @@
   (defun sr-prop (entry key) (getf (if (sr-has-kind entry) (cddddr entry) (cdddr entry)) key))
   ;; a register with a slot of A64-SR: :store, and a timer's CTL (its ENABLE and
   ;; IMASK; ISTATUS computed when read)
-  (defun sr-stored (entry) (member (sr-kind entry) '(:store :ctl-p :ctl-v :ctl-hp :ctl-ps)))
+  (defun sr-stored (entry) (member (sr-kind entry) '(:store :ctl-p :ctl-v :ctl-hp :ctl-ps :rmr)))
 
   (defun sr-const-name (entry) (intern (format nil "+SR-~A+" (symbol-name (car entry))) :isa.a64))
 

@@ -437,8 +437,21 @@
     (setf (a64-pstate cpu) #x3CD (a64-nzcv cpu) 0)
     (setf (a64-pc cpu) (a64-rvbar cpu) (a64-npc cpu) (a64-rvbar cpu))
     (setf (a64-exc cpu) 0 (a64-wait cpu) 0 (a64-event cpu) 0 (a64-excl-on cpu) 0 (a64-unpriv cpu) 0
-          (a64-refused cpu) 0 (a64-claim cpu) 0 (a64-pmcnten cpu) 0 (a64-pmovs cpu) 0 (a64-pmint cpu) 0)
+          (a64-warm-req cpu) 0 (a64-refused cpu) 0 (a64-claim cpu) 0 (a64-pmcnten cpu) 0 (a64-pmovs cpu) 0 (a64-pmint cpu) 0)
     (a64-tlb-flush cpu)
     nil))
+
+(defun a64-warm-reset (cpu)
+  "a warm reset ([SAILARM] reset.sail TakeReset with cold false): as the cold one, but OSLSR_EL1.OSLK and
+   RMR_EL3.AA64 keep their values; RMR_EL3.AA64 0 asks for AArch32, refused"
+  (declare (type a64 cpu))
+  (with-isa (a64)
+    (let ((oslk (logand (aref (a64-sr cpu) +sr-oslsr-el1+) 2)) (aa64 (aref (a64-sr cpu) +sr-rmr-el3+)))
+      (a64-reset cpu)
+      (setf (aref (a64-sr cpu) +sr-oslsr-el1+) (logior (logand (aref (a64-sr cpu) +sr-oslsr-el1+) (wrap 64 (lognot 2))) oslk)
+            (aref (a64-sr cpu) +sr-rmr-el3+) aa64)
+      (when (= aa64 0)
+        (setf (a64-exc cpu) +exc-refused+ (a64-refused cpu) +refused-aarch32+))
+      nil)))
 
 ) ; when-a64-has

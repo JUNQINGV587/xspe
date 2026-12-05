@@ -152,7 +152,7 @@
 (defun sr-read-form (entry)
   (let ((name (car entry)))
     (case (sr-kind entry)
-      (:store `(sreg ,name))
+      ((:store :rmr) `(sreg ,name))
       (:const (sr-const-value name))
       ;; NS EL1 with EL2 enabled reads VPIDR_EL2 and VMPIDR_EL2
       (:midr `(if (and (= el 1) (= (scr-ns) 1)) (sreg vpidr-el2) ,(model-prop (isa-model 'a64) :midr)))
@@ -230,6 +230,10 @@
       (:ctl-v '(setf (sreg cntv-ctl-el0) (logand v 3)))
       (:ctl-hp '(setf (sreg cnthp-ctl-el2) (logand v 3)))
       (:ctl-ps '(setf (sreg cntps-ctl-el1) (logand v 3)))
+;; RMR_EL3: AA64 (0) kept; RR (1) requests a warm reset of the core, which the machine does
+      ;; (A64-WARM-REQ, A64-WARM-RESET)
+      (:rmr '(progn (setf (sreg rmr-el3) (logand v 1))
+                    (when (= (bit-at v 1) 1) (setf (a64-warm-req cpu) 1))))
       ;; OSLAR_EL1.OSLK into OSLSR_EL1 bit 1
       (:oslar '(setf (sreg oslsr-el1) (logior (logand (sreg oslsr-el1) #xFFFFFFFFFFFFFFFD) (ash (logand v 1) 1))))
       (:claim-set '(setf (a64-claim cpu) (logior (a64-claim cpu) (logand v #xFF))))
