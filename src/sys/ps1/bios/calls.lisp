@@ -248,15 +248,21 @@
               (if (= (load-exe a0 hdr) 0)
                   (ret 0)
                   (progn (wr32 (+ hdr xh-saddr) a1) (wr32 (+ hdr xh-ssize) a2) (hle-exec hdr 1 0)))))
-      ((#x54 #x71 #x55 #x70) (ret 1))                          ; CdInit, _96_init, _bu_init
-      ((#x56 #x72) (ret-void))                                 ; CdRemove, _96_remove
+      ((#x54 #x71) (cd-intr-install) (ret 1))                 ; _96_init: the CD-ROM's IRQ handler (kernel.lisp)
+      ((#x55 #x70) (ret 1))                                    ; _bu_init
+      ((#x56 #x72) (ret-void))                                 ; _96_remove: it stays ("does NOT work")
       (#x9C (wr32 k-boot-conf a1) (wr32 (+ k-boot-conf 4) a0) (wr32 (+ k-boot-conf 8) a2)   ; SetConf
             (ret-void))
       (#x9D (wr32 a0 (rd32 (+ k-boot-conf 4))) (wr32 a1 (rd32 k-boot-conf))                 ; GetConf
             (wr32 a2 (rd32 (+ k-boot-conf 8)))
             (ret-void))
       (#x9F (ret-void))                                        ; SetMemSize
-      ((#xA2 #xA3) (ret 0))                                    ; EnqueueCdIntr, DequeueCdIntr
+      (#xA2 (cd-intr-install) (ret 0))                         ; EnqueueCdIntr
+      (#xA3 (ret 0))                                           ; DequeueCdIntr: it stays ("does NOT work")
+      (#x94 (wr8 a0 *cd-err1*) (wr8 a1 *cd-err2*) (ret-void)) ; CdromGetInt5errCode(dst1, dst2)
+      (#x9E (let ((old (aref *cd-autoack* (logand a0 1))))      ; SetCdromIrqAutoAbort(type, flag) -> the old flag
+              (setf (aref *cd-autoack* (logand a0 1)) (if (= a1 0) 0 1))
+              (ret old)))
       (#xA5 (dotimes (i a0)                                    ; CdReadSector(count, sector, buffer)
               (iso-read (+ a1 i) 2048 *file-buf*)
               (to-ram (+ a2 (* i 2048)) *file-buf* 2048))

@@ -54,6 +54,7 @@
 (defconstant k-kheap #x7000)
 (defconstant k-kheap-end #x7F00)
 (defconstant k-pseudo-exc #x7F00)
+(defconstant k-cd-intr #x6050)          ; the CD-ROM IRQ handler's chain element (next, func2, func1, 0)
 (defconstant k-exehdr #x7F80)
 ;; boot_cnf_values ([PSXSPX] "set_conf_without_realloc"): num_TCB, num_EvCB, stacktop, which SYSTEM.CNF sets,
 ;; A(9Ch) SetConf changes and A(9Dh) GetConf returns. Games find it without a call: they read the A(9Dh) entry of
@@ -73,6 +74,9 @@
 (defconstant trap-c0 #xBFC100C0)
 (defconstant trap-execret #xBFC10100)
 (defconstant trap-exit #xBFC10104)
+(defconstant trap-cdio-verify #xBFC10108)   ; the CD-ROM IRQ handler's two functions (CD-IO-VERIFY) and its end
+(defconstant trap-cdio-handle #xBFC1010C)
+(defconstant trap-cdio-done #xBFC10110)
 (defconstant trap-a-base #xBFC12000)
 (defconstant trap-b-base #xBFC13000)
 (defconstant trap-c-base #xBFC14000)
@@ -83,6 +87,7 @@
 (defconstant evst-ready #x4000)
 (defconstant evmd-callback #x1000)
 (defconstant evmd-ready #x2000)
+(defconstant evclass-cdrom #xF0000003)
 (defconstant evclass-hwcard #xF0000011)
 (defconstant evclass-exc #xF0000010)
 (defconstant evclass-rcnt #xF2000000)
@@ -426,6 +431,88 @@
         (irq-resume)))
   nil)
 
+;;; ---- the CD-ROM's IRQ handler ------------------------------------------------------------------
+;;;
+;;; [PSXSPX] "BIOS CDROM Functions": before the boot program the BIOS calls _96_init, which puts the
+;;; CD-ROM's IRQ handler in the priority 0 chain (A(A2h) EnqueueCdIntr, "with prio=0 (fixed)"); _96_remove
+;;; and DequeueCdIntr "do NOT work due to SysDeqIntRP bug", so it stays there whatever the program does.
+;;; What it does is [OPENBIOS] cdrom/statemachine.c's (cdromIOVerifier, cdromIOHandler): with IRQ2 enabled
+;;; and set, its first function reads HINTSTS and acknowledges it, takes the response, and the BIOS delivers
+;;; F0000003h events; its second acknowledges IRQ2 and ends the exception, unless A(9Eh)
+;;; SetCdromIrqAutoAbort(0, 0) leaves that to the program. The HLE's own CD functions read the disc without
+;;; the controller, so every interrupt it sees comes from a command the program sent itself: the handler's
+;;; idle state, which takes the status byte and delivers spec 200h; an INT5 gives its two bytes (A(94h))
+;;; and makes it send Init, whose completion it delivers as 8000h (a second INT5 too). Here the events are
+;;; delivered by the second function, before the acknowledge.
+
+(declaim (type u32 *cd-int5* *cd-err1* *cd-err2* *cd-spec* *cdio-ra*)
+         (type (simple-array (unsigned-byte 32) (2)) *cd-autoack*))
+(defparameter *cd-int5* 0)              ; 1: an INT5 made the handler send Init
+(defparameter *cd-err1* 0)              ; the last INT5's two bytes (A(94h) CdromGetInt5errCode)
+(defparameter *cd-err2* 0)
+(defparameter *cd-spec* 0)              ; the event the interrupt just taken delivers, 0 none
+(defparameter *cdio-ra* 0)
+(defparameter *cd-autoack* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 1))   ; A(9Eh): IO, DMA
+
+(defun cd-intr-install ()
+  "the CD-ROM's IRQ handler at the head of the priority 0 chain, unless it is in the chain already"
+  (let* ((head (excb-head 0)) (e (logior k-cd-intr #x80000000)) (cur (rd32 head)) (n 0) (found 0))
+    (declare (type u32 cur n found))
+    (loop while (and (/= cur 0) (< n 64)) do
+      (when (= cur e) (setq found 1))
+      (setq cur (rd32 cur) n (+ n 1)))
+    (when (= found 0)
+      (wr32 (+ e 4) trap-cdio-handle) (wr32 (+ e 8) trap-cdio-verify) (wr32 (+ e 12) 0)
+      (wr32 e (rd32 head))
+      (wr32 head e)))
+  nil)
+
+(defun cd-io-verify ()
+  "the handler's first function: an interrupt of the CD-ROM's taken and acknowledged -> 1, else 0"
+  (if (or (not (logbitp 2 (io-read32 #x1F801074))) (not (logbitp 2 (io-read32 #x1F801070))))
+      (ret 0)
+      (let ((flags 0) (int 0))
+        (declare (type u32 flags int))
+        (io-write8 #x1F801800 1)
+        (setq flags (logand (io-read8 #x1F801803) #x1F) int (logand flags 7))
+        (unless (= int 0) (io-write8 #x1F801800 1) (io-write8 #x1F801803 7))
+        (unless (= (logand flags #x18) 0) (io-write8 #x1F801800 1) (io-write8 #x1F801803 (logand flags #x18)))
+        (setq *cd-spec* 0)
+        (case int
+          (5 (setq *cd-err1* (io-read8 #x1F801801) *cd-err2* (io-read8 #x1F801801))
+             (if (= *cd-int5* 0)
+                 (progn (setq *cd-int5* 1) (io-write8 #x1F801800 0) (io-write8 #x1F801801 #x0A))
+                 (setq *cd-int5* 0 *cd-spec* evspec-error)))
+          (4 (setq *cd-spec* #x200))
+          ((1 2 3)
+           (io-read8 #x1F801801)
+           (cond ((= *cd-int5* 0) (setq *cd-spec* #x200))
+                 ((= int 2) (setq *cd-int5* 0 *cd-spec* evspec-error))
+                 ((= int 1) (setq *cd-spec* #x200)))))
+        (ret 1))))
+
+(defun cd-io-handle ()
+  "the handler's second function: the event, then CD-IO-DONE"
+  (setq *cdio-ra* (reg r-ra))
+  (if (= *cd-spec* 0)
+      (cd-io-done)
+      (let ((spec *cd-spec*))
+        (setq *cd-spec* 0)
+        (deliver-event evclass-cdrom spec trap-cdio-done)))
+  0)
+
+(defun cd-io-done ()
+  "IRQ2 acknowledged and the exception ended (the interrupt's frames dropped), or with the acknowledge off
+   back to the chain"
+  (if (= (aref *cd-autoack* 0) 0)
+      (set-pc *cdio-ra*)
+      (progn
+        (io-write32 #x1F801070 #xFFFFFFFB)
+        (loop while (and (> *nframes* 0) (/= (fr 0) fr-irq)) do (fr-pop))
+        (when (> *nframes* 0) (fr-pop))
+        (return-from-exception)))
+  0)
+
 (defun handle-syscall (tcb)
   (declare (type u32 tcb))
   (let ((sr (rd32 (+ tcb #x94))))
@@ -546,6 +633,9 @@
           ((= pc trap-c0) (dispatch-table k-table-c0 #x20))
           ((= pc trap-execret) (exec-return))
           ((= pc trap-exit) 2)
+          ((= pc trap-cdio-verify) (cd-io-verify) 0)
+          ((= pc trap-cdio-handle) (cd-io-handle))
+          ((= pc trap-cdio-done) (cd-io-done))
           ((= pc +hle-trap-ret+) (hle-resume))
           (t (say 1 "bios: a jump to " (hex pc 8) " (ra " (hex (reg r-ra) 8) ")")
              (ret 0)

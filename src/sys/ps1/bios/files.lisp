@@ -273,6 +273,10 @@
         *pad-buf1* 0 *pad-buf2* 0 *pad-buf-old* 0 *async-n* 0 *rand-seed* #x24040001)
   (dotimes (i 4) (setf (aref *autoack* i) 1))
   (dotimes (i max-fds) (setf (aref *fd-used* i) 0))
+  ;; _96_init, as the BIOS calls it before the boot program
+  (setq *cd-int5* 0 *cd-spec* 0)
+  (setf (aref *cd-autoack* 0) 1 (aref *cd-autoack* 1) 1)
+  (cd-intr-install)
   nil)
 
 (defun start-program (hdr sp)

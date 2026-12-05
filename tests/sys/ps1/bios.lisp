@@ -41,6 +41,11 @@
 ;;;; the file opened again takes a second save in place; erase leaves the
 ;;;; blocks deleted (A1h, A3h); a slot with no card, 10h.
 ;;;;
+;;;; The CD-ROM's IRQ handler the BIOS puts in the priority 0 chain before the
+;;;; boot program ([PSXSPX] "BIOS CDROM Functions"; _96_remove does not take it
+;;;; out): an interrupt of a command the program sent itself is acknowledged
+;;;; in HINTSTS and I_STAT and delivered as F0000003h, spec 200h.
+;;;;
 ;;;; An exception with no handler at each of 1000 instructions: the first 16
 ;;;; said in full, one line that the rest are counted, and at the end the
 ;;;; count by code with the last one.
@@ -244,6 +249,29 @@
   (want "unhandled exceptions counted" *exc-count* 1000)
   (want "of them code 10 (RI)" (aref *exc-by-code* 10) 990)
   (want "and code 4 (AdEL)" (aref *exc-by-code* 4) 10)
+  ;; ---- the CD-ROM's IRQ handler, in the priority 0 chain from the boot: the program's own GetStat raises IRQ2;
+  ;; the handler acknowledges HINTSTS and I_STAT and delivers F0000003h spec 200h, so the interrupt is taken once
+  ;; (without it IRQ2 stays set and comes back after every instruction)
+  (kernel-setup 4 16)
+  (want "the priority 0 chain's head: the handler's element" (rd32 (excb-head 0)) #x80006050)
+  (want "its first function" (rd32 #x80006058) #xBFC10108)
+  (want "_96_remove leaves it" (progn (bios-call #xA #x56 0 0 0) (rd32 (excb-head 0))) #x80006050)
+  (ram-write32 #x10000 #x08004000) (ram-write32 #x10004 0)          ; j 80010000; nop
+  (io-write32 #x1F801074 4) (io-write32 #x1F801070 0)
+  (io-write8 #x1F801800 1) (io-write8 #x1F801802 #x1F)              ; HINTMSK: every INT
+  (set-reg r-a3 0)
+  (let ((ev (b-call #x08 #xF0000003 #x200 #x2000)) (calls 0))
+    (b-call #x0C ev 0 0)
+    (mips-reset *cpu* #x80010000)
+    (setf (cop0r 12) #x401 (cop0r 13) 0)
+    (io-write8 #x1F801800 0) (io-write8 #x1F801801 1)               ; GetStat
+    (setq *frame-limit* (+ *frames* 2) *ps1-stop* 0 calls *bios-calls*)
+    (ps1-run)
+    (setq *frame-limit* 0 *ps1-stop* 0)
+    (want "2 frames on: I_STAT bit 2" (logand (io-read32 #x1F801070) 4) 0)
+    (want "HINTSTS's INT" (progn (io-write8 #x1F801800 1) (logand (io-read8 #x1F801803) 7)) 0)
+    (want "the event F0000003h/200h: ready (TestEvent)" (b-call #x0B ev 0 0) 1)
+    (want "BIOS calls in those 2 frames, under 100" (if (< (- *bios-calls* calls) 100) 1 0) 1))
   (format t "~D wrong~%" *fails*)
   nil)
 
