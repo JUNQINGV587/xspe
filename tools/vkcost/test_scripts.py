@@ -151,10 +151,15 @@ for keys, want in (
         ({"vkcost": "version 1, cases 1", "device": "NVIDIA GeForce RTX 4090 Laptop GPU",
           "ids": "vendorID 0x10de, deviceID 0x2757, revision unknown, discrete"}, "nvidia/ada/ad103/rtx4090laptopgpu/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Adreno (TM) 830",
-          "android": "POCO F8 (ro.product.model), platform sun (ro.board.platform), soc QTI SM8750 "
-                     "(ro.soc.manufacturer, ro.soc.model), Android 16, build X",
+          "android": "POCO F8 Pro (ro.product.marketname), model 2510DPC44G (ro.product.model), platform sun "
+                     "(ro.board.platform), soc Qualcomm SM8750 (ro.soc.manufacturer, ro.soc.model), Android 16, build X",
           "ids": "vendorID 0x5143, deviceID 0x44050001, revision unknown (no PCI address), integrated"},
-         "qualcomm/adreno8/adreno830/pocof8/v1"),
+         "qualcomm/adreno8/adreno830/pocof8pro/v1"),
+        ({"vkcost": "version 1, cases 1", "device": "Turnip Adreno (TM) 610",
+          "android": "M2010J19CG (ro.product.model), platform bengal (ro.board.platform), soc Qualcomm SM6115 "
+                     "(ro.soc.manufacturer, ro.soc.model), Android 17, build X",
+          "ids": "vendorID 0x5143, deviceID 0x6010000, revision unknown (no PCI address), integrated"},
+         "qualcomm/adreno6/adreno610/m2010j19cg/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Intel(R) UHD Graphics 630 (CFL GT2)",
           "ids": "vendorID 0x8086, deviceID 0x3e92, revision 0x02, integrated"}, "intel/unknown/8086-3e92/uhdgraphics630/v1")):
     got = aggregate.result_folder(keys, table)

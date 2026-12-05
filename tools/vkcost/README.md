@@ -154,7 +154,7 @@ python3 tools/vkcost/run-adb.py SERIAL build-vkcost-android/vkcost results/phone
 ```
 
 `SERIAL` is the device's in `adb devices`. On Android, `device.txt` also says the
-phone (`android:` its model, platform, SoC, Android version and build): a phone has
+phone (`android:` the name it is sold under and its model, platform, SoC, Android version and build): a phone has
 no PCI revision, and that line, the vendorID and deviceID and the driver's build
 name it. The driver is the one Android's loader gives to a program of the shell,
 the system's: vkcost needs Vulkan 1.3 and its features, which an old driver may

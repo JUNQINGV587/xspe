@@ -1347,16 +1347,21 @@ static void pci_revision(const char *addr, char *rev, size_t n)
 static void android_words(char *w, size_t n)
 {
 #ifdef __ANDROID__
-    static const char *const keys[] = {"ro.product.model", "ro.board.platform", "ro.soc.manufacturer", "ro.soc.model",
-                                       "ro.build.version.release", "ro.build.id"};
-    char v[6][PROP_VALUE_MAX];
-    for (int i = 0; i < 6; i++)
+    static const char *const keys[] = {"ro.product.marketname", "ro.product.model", "ro.board.platform",
+                                       "ro.soc.manufacturer", "ro.soc.model", "ro.build.version.release",
+                                       "ro.build.id"};
+    char v[7][PROP_VALUE_MAX];
+    for (int i = 0; i < 7; i++)
         if (__system_property_get(keys[i], v[i]) <= 0)
             snprintf(v[i], sizeof v[i], "(none)");
-    snprintf(w, n,
-             "%s (ro.product.model), platform %s (ro.board.platform), soc %s %s (ro.soc.manufacturer, ro.soc.model), "
-             "Android %s, build %s",
-             v[0], v[1], v[2], v[3], v[4], v[5]);
+    /* the name the phone is sold under where it says one ("POCO F8 Pro"), else its model ("2510DPC44G") */
+    if (strcmp(v[0], "(none)"))
+        snprintf(w, n, "%s (ro.product.marketname), model %s (ro.product.model)", v[0], v[1]);
+    else
+        snprintf(w, n, "%s (ro.product.model)", v[1]);
+    size_t l = strlen(w);
+    snprintf(w + l, n - l, ", platform %s (ro.board.platform), soc %s %s (ro.soc.manufacturer, ro.soc.model), "
+             "Android %s, build %s", v[2], v[3], v[4], v[5], v[6]);
 #else
     (void)n;
     *w = 0;

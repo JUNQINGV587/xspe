@@ -95,8 +95,8 @@ def result_folder(keys, t):
     else:
         family, chip = "unknown", (f"{vendor:04x}-{device:04x}" if m else "unknown")
     vend = VENDORS.get(vendor, f"vendor-{vendor:04x}" if vendor is not None else "unknown")
-    # a phone is its product, not its GPU: the model Android names (device.txt's android: line)
-    phone = re.match(r"(.+?) \(ro\.product\.model\)", keys.get("android", ""))
+    # a phone is its product, not its GPU: the name Android gives it (device.txt's android: line)
+    phone = re.match(r"(.+?) \(ro\.product\.(?:marketname|model)\)", keys.get("android", ""))
     product = re.sub(r"[^a-z0-9]", "", phone.group(1).lower()) if phone else product_of(name)
     return f"{vend}/{family}/{chip}/{product}/v{case_set(keys)}"
 
