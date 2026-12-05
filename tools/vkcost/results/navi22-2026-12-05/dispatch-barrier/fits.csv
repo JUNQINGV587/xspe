@@ -1,0 +1,31 @@
+metric,command,group,param,value_ns,stderr_ns,points,max_rel_resid
+gpu,vkCmdBindDescriptorSets,"compute, 1 set, alternate, +dispatch(1) [trivial]",A,7.54,1.01,1,0.000
+cpu_record,vkCmdBindDescriptorSets,"compute, 1 set, alternate, +dispatch(1) [trivial]",A,27.48,3.95,1,0.000
+gpu,vkCmdDispatch,heavy,A,0.322879,0.0135,4,0.001
+gpu,vkCmdDispatch,heavy,groups of 64,14.6369,0.00662,4,0.001
+cpu_record,vkCmdDispatch,heavy,A,14.425,0.288,4,0.040
+cpu_record,vkCmdDispatch,heavy,groups of 64,0.000158177,3.97e-05,4,0.040
+gpu,vkCmdDispatch,trivial,A,6.70201,0.428,4,0.073
+gpu,vkCmdDispatch,trivial,groups of 64,0.594753,0.0216,4,0.073
+cpu_record,vkCmdDispatch,trivial,A,14.1639,0.0519,4,0.007
+cpu_record,vkCmdDispatch,trivial,groups of 64,2.75986e-05,6.47e-06,4,0.007
+gpu,pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute [medium],A,482.24,0.314,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute [medium],A,44.13,0.916,1,0.000
+gpu,vkCmdDispatch,medium,A,8.06164,0.459,4,0.067
+gpu,vkCmdDispatch,medium,groups of 64,0.603109,0.02,4,0.067
+cpu_record,vkCmdDispatch,medium,A,14.2207,0.027,4,0.004
+cpu_record,vkCmdDispatch,medium,groups of 64,5.13043e-05,3.43e-06,4,0.004
+gpu,pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute [medium],A,543.46,0.494,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute [medium],A,44.32,0.804,1,0.000
+gpu,vkCmdBindPipeline,"compute, switch trivial<->medium, +dispatch(1) [trivial|medium]",A,34.23,14.7,1,0.000
+cpu_record,vkCmdBindPipeline,"compute, switch trivial<->medium, +dispatch(1) [trivial|medium]",A,35.54,0.43,1,0.000
+gpu,vkCmdDispatchIndirect,64 groups of 64 [trivial],A,48.3,15.2,1,0.000
+cpu_record,vkCmdDispatchIndirect,64 groups of 64 [trivial],A,13.33,0.125,1,0.000
+gpu,vkCmdBindPipeline,"compute, same pipeline again, +dispatch(1) [trivial]",A,6.84,2.5,1,0.000
+cpu_record,vkCmdBindPipeline,"compute, same pipeline again, +dispatch(1) [trivial]",A,21.79,0.279,1,0.000
+gpu,vkCmdDispatch,"1 group, alone (the +dispatch baseline) [trivial]",A,6.84,0.254,1,0.000
+cpu_record,vkCmdDispatch,"1 group, alone (the +dispatch baseline) [trivial]",A,14.16,0.211,1,0.000
+gpu,pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute [medium],A,562.42,0.58,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute [medium],A,44.56,0.456,1,0.000
+gpu,pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute [medium],A,1411.82,17.9,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute [medium],A,44.47,0.374,1,0.000
