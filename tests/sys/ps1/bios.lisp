@@ -17,6 +17,12 @@
 ;;;; of the A table, takes the address from GetConf's first two opcodes (lui
 ;;;; msw; lw lsw+8) and writes num_TCB, num_EvCB and stacktop there; GetConf
 ;;;; then returns them, and the code raised no exception.
+;;;;
+;;;; The control blocks where the table of tables says ("BIOS Memory Map",
+;;;; "Table of Tables"), as a game that makes them itself leaves them (as
+;;;; SetConf does): C(08h) SysInitMemory moves kernel memory, B(00h) takes
+;;;; from it, and the table's TCB and EvCB entries moved there are where
+;;;; OpenThread, ChangeThread and OpenEvent work.
 
 (in-package :sys.ps1.bios)
 
@@ -30,7 +36,7 @@
   "A(N) or B(N) (TABLE #xA or #xB) with A0..A2, the events raised before it dropped -> v0"
   (setq *async-n* 0)
   (set-reg r-a0 a0) (set-reg r-a1 a1) (set-reg r-a2 a2) (set-reg r-ra #x80001234)
-  (if (= table #xA) (call-a n) (call-b n))
+  (case table (#xA (call-a n)) (#xB (call-b n)) (t (call-c n)))
   (reg r-v0))
 
 (defun b-call (n a0 a1 a2) (bios-call #xB n a0 a1 a2))
@@ -88,6 +94,22 @@
   (want "SetConf(12, 2, 801FFF00h): num_TCB in boot_cnf_values" (rd32 #x80000A00) 2)
   (want "SetConf: num_EvCB" (rd32 #x80000A04) 12)
   (want "SetConf: stacktop" (rd32 #x80000A08) #x801FFF00)
+  ;; ---- the control blocks through the table of tables
+  (kernel-setup 4 16)
+  (bios-call #xC #x08 #xA000E800 #x1000 0)
+  (let ((tcbs (bios-call #xB #x00 (* 2 #xC0) 0 0)) (evcbs (bios-call #xB #x00 (* 4 #x1C) 0 0)))
+    (want "after SysInitMemory(A000E800h, 1000h): B(00h)'s first block" tcbs #xA000E800)
+    (want "and the next, after the 180h of the first" evcbs #xA000E980)
+    (wr32 #x110 tcbs) (wr32 #x114 (* 2 #xC0)) (wr32 #x120 evcbs) (wr32 #x124 (* 4 #x1C))
+    (wr32 tcbs #x4000) (wr32 (+ tcbs #xC0) #x1000) (wr32 (rd32 #x108) (logior (logand tcbs #x1FFFFF) #x80000000))
+    (want "OpenThread takes the table's second TCB" (bios-call #xB #x0E #x80012340 #x801F0000 0) #xFF000001)
+    (want "its pc in that TCB's EPC" (rd32 (+ tcbs #xC0 #x88)) #x80012340)
+    (want "a third: none (the table holds two)" (bios-call #xB #x0E #x80012340 #x801F0000 0) #xFFFFFFFF)
+    (bios-call #xB #x10 #xFF000001 0 0)
+    (want "ChangeThread(FF000001h): the PCB at the table's second TCB" (rd32 (rd32 #x108)) (logior (+ (logand tcbs #x1FFFFF) #xC0) #x80000000))
+    (want "and the thread runs at its pc" (mips-pc *cpu*) #x80012340)
+    (want "OpenEvent: the table's first EvCB" (bios-call #xB #x08 #xF4000001 4 #x2000) #xF1000000)
+    (want "its class in it" (rd32 evcbs) #xF4000001))
   (format t "~D wrong~%" *fails*)
   nil)
 

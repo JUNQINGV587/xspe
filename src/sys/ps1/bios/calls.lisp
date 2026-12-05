@@ -274,9 +274,9 @@
   (let ((a0 (reg r-a0)) (a1 (reg r-a1)) (a2 (reg r-a2)))
     (case n
       (#x00 (let ((sz (logand (+ a0 3) #xFFFFFFFC)))              ; alloc_kernel_memory
-              (if (> (+ *kheap-ptr* sz) k-kheap-end)
+              (if (> (+ *kheap-ptr* sz) *kheap-end*)
                   (ret 0)
-                  (progn (ret (logior *kheap-ptr* #x80000000)) (setq *kheap-ptr* (+ *kheap-ptr* sz))))))
+                  (progn (ret *kheap-ptr*) (setq *kheap-ptr* (wrap 32 (+ *kheap-ptr* sz)))))))
       (#x01 (ret 0))                                           ; free_kernel_memory
       (#x02 (let ((tm (logand a0 3)) (mode 0))                 ; SetRCnt(spec, target, mode)
               (declare (type u32 mode))
@@ -302,7 +302,7 @@
       (#x07 (deliver-event a0 a1 (reg r-ra)))                  ; DeliverEvent
       (#x08 (let ((h #xFFFFFFFF))                              ; OpenEvent(class, spec, mode, func)
               (declare (type u32 h))
-              (dotimes (i *evcb-count*)
+              (dotimes (i (evcb-count))
                 (let ((e (evcb i)))
                   (when (= (rd32 (+ e 4)) evst-free)
                     (wr32 e a0) (wr32 (+ e 8) a1) (wr32 (+ e 12) a2) (wr32 (+ e 16) (reg r-a3))
@@ -331,8 +331,8 @@
                      (ret 1)))
       (#x0E (let ((h #xFFFFFFFF))                              ; OpenThread(pc, sp, gp)
               (declare (type u32 h))
-              (dotimes (i *tcb-count*)
-                (let ((tc (+ k-tcb (* i sizeof-tcb))))
+              (dotimes (i (tcb-count))
+                (let ((tc (tcb-at i)))
                   (when (= (rd32 tc) tcb-free)
                     (wr32 tc tcb-used)
                     (wr32 (+ tc 8 (* 4 r-gp)) a2) (wr32 (+ tc 8 (* 4 r-sp)) a1) (wr32 (+ tc 8 (* 4 r-fp)) a1)
@@ -340,12 +340,12 @@
                     (setq h (logior #xFF000000 i))
                     (return))))
               (ret h)))
-      (#x0F (when (< (logand a0 #xFFFF) *tcb-count*)             ; CloseThread
-              (wr32 (+ k-tcb (* (logand a0 #xFFFF) sizeof-tcb)) tcb-free))
+      (#x0F (when (< (logand a0 #xFFFF) (tcb-count))             ; CloseThread
+              (wr32 (tcb-at (logand a0 #xFFFF)) tcb-free))
             (ret 1))
-      (#x10 (if (>= (logand a0 #xFFFF) *tcb-count*)             ; ChangeThread
+      (#x10 (if (>= (logand a0 #xFFFF) (tcb-count))             ; ChangeThread
                 (ret #xFFFFFFFF)
-                (let ((from (cur-tcb)) (to (+ k-tcb (* (logand a0 #xFFFF) sizeof-tcb))))
+                (let ((from (cur-tcb)) (to (tcb-at (logand a0 #xFFFF))))
                   (set-reg r-v0 1)
                   (save-context from (reg r-ra))
                   (wr32 (+ from #x94) (sr-push (cop0r 12)))
@@ -376,7 +376,7 @@
       (#x17 (return-from-exception))                           ; ReturnFromException
       (#x18 (setq *custom-exit* 0) (ret-void))                 ; ResetEntryInt
       (#x19 (setq *custom-exit* a0) (ret-void))                ; HookEntryInt
-      (#x20 (dotimes (i *evcb-count*)                          ; UnDeliverEvent(class, spec)
+      (#x20 (dotimes (i (evcb-count))                          ; UnDeliverEvent(class, spec)
               (let ((e (evcb i)))
                 (when (and (= (rd32 (+ e 4)) evst-ready) (= (rd32 e) a0) (= (rd32 (+ e 8)) a1)
                            (= (rd32 (+ e 12)) evmd-ready))
@@ -422,11 +422,11 @@
     (case n
       (#x00 (dotimes (i 4) (setf (aref *autoack* i) 1)) (ret 0))   ; EnqueueTimerAndVblankIrqs
       (#x01 (ret 0))                                           ; EnqueueSyscallHandler
-      (#x02 (let ((head (+ k-excb (* (logand a0 3) 8))))       ; SysEnqIntRP(prio, elem)
+      (#x02 (let ((head (excb-head a0)))                       ; SysEnqIntRP(prio, elem)
               (wr32 a1 (rd32 head))
               (wr32 head a1)
               (ret 0)))
-      (#x03 (let* ((prev (+ k-excb (* (logand a0 3) 8))) (cur (rd32 prev)) (guard 0))   ; SysDeqIntRP
+      (#x03 (let* ((prev (excb-head a0)) (cur (rd32 prev)) (guard 0))   ; SysDeqIntRP
               (declare (type u32 prev cur guard))
               (loop while (and (/= cur 0) (< guard 64)) do
                 (when (= cur a1) (wr32 prev (rd32 cur)) (return))
@@ -434,14 +434,15 @@
               (ret 0)))
       (#x04 (let ((r #xFFFFFFFF))                              ; get_free_EvCB_slot
               (declare (type u32 r))
-              (dotimes (i *evcb-count*) (when (= (rd32 (+ (evcb i) 4)) evst-free) (setq r i) (return)))
+              (dotimes (i (evcb-count)) (when (= (rd32 (+ (evcb i) 4)) evst-free) (setq r i) (return)))
               (ret r)))
       (#x05 (let ((r #xFFFFFFFF))                              ; get_free_TCB_slot
               (declare (type u32 r))
-              (dotimes (i *tcb-count*) (when (= (rd32 (+ k-tcb (* i sizeof-tcb))) tcb-free) (setq r i) (return)))
+              (dotimes (i (tcb-count)) (when (= (rd32 (tcb-at i)) tcb-free) (setq r i) (return)))
               (ret r)))
       (#x06 (hle-exception))                                   ; ExceptionHandler
-      ((#x07 #x08 #x09) (ret 0))                               ; InstallExceptionHandlers, SysInitMemory, ...
+      (#x08 (setq *kheap-ptr* a0 *kheap-end* (wrap 32 (+ a0 a1))) (ret 0))   ; SysInitMemory(addr, size)
+      ((#x07 #x09) (ret 0))                                    ; InstallExceptionHandlers, SysInitErrorHandler
       (#x0A (let ((old (aref *autoack* (logand a0 3))))         ; ChangeClearRCnt(t, flag)
               (setf (aref *autoack* (logand a0 3)) a1)
               (ret old)))

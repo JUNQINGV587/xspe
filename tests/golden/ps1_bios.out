@@ -37,5 +37,14 @@ then GetConf: stacktop                                       801FF000
 SetConf(12, 2, 801FFF00h): num_TCB in boot_cnf_values        00000002
 SetConf: num_EvCB                                            0000000C
 SetConf: stacktop                                            801FFF00
+after SysInitMemory(A000E800h, 1000h): B(00h)'s first block  A000E800
+and the next, after the 180h of the first                    A000E980
+OpenThread takes the table's second TCB                      FF000001
+its pc in that TCB's EPC                                     80012340
+a third: none (the table holds two)                          FFFFFFFF
+ChangeThread(FF000001h): the PCB at the table's second TCB   8000E8C0
+and the thread runs at its pc                                80012340
+OpenEvent: the table's first EvCB                            F1000000
+its class in it                                              F4000001
 0 wrong
 [exit 0]

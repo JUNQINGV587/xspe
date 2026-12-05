@@ -99,16 +99,13 @@
 
 ;;; ---- the kernel's state ---------------------------------------------------------------------
 
-(declaim (type u32 *tcb-count* *evcb-count* *evcb-base* *custom-exit* *clear-pad* *pad-started*
-               *pad-buf1* *pad-buf2* *pad-buf-old* *heap-start* *heap-end* *kheap-ptr* *exec-hdr*
+(declaim (type u32 *custom-exit* *clear-pad* *pad-started*
+               *pad-buf1* *pad-buf2* *pad-buf-old* *heap-start* *heap-end* *kheap-ptr* *kheap-end* *exec-hdr*
                *rand-seed* *async-n* *strtok-save*)
          (type (simple-array (unsigned-byte 32) (4)) *autoack*)
          (type (simple-array (unsigned-byte 32) (32)) *async*)
          (type (simple-array (unsigned-byte 8) (2)) *card-status*)
          (type u8 *bios-log*) (type u64 *bios-unknown* *bios-calls*))
-(defparameter *tcb-count* 4)
-(defparameter *evcb-count* 16)
-(defparameter *evcb-base* 0)
 (defparameter *custom-exit* 0)         ; SetCustomExitFromException's jmp_buf, 0 none
 (defparameter *autoack* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 1))
 (defparameter *clear-pad* 1)
@@ -118,7 +115,9 @@
 (defparameter *pad-buf-old* 0)
 (defparameter *heap-start* 0)
 (defparameter *heap-end* 0)
-(defparameter *kheap-ptr* k-kheap)
+;; kernel memory, B(00h) alloc_kernel_memory's: from 7000h to 7F00h at boot, the region C(08h) SysInitMemory gives
+(defparameter *kheap-ptr* (logior k-kheap #x80000000))
+(defparameter *kheap-end* (logior k-kheap-end #x80000000))
 (defparameter *exec-hdr* 0)
 (defparameter *rand-seed* #x24040001)
 (defparameter *async* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -180,6 +179,15 @@
 
 ;;; ---- threads ---------------------------------------------------------------------------------
 
+;; The kernel finds its control blocks as the real one does, through the table of tables at 100h ("BIOS Memory
+;; Map", "Table of Tables": each entry an address and a size in bytes): the ExCB chains at 100h, the PCB at 108h
+;; (whose word is the current TCB), the TCBs at 110h, the EvCBs at 120h. KERNEL-SETUP writes them; a game that
+;; makes its control blocks itself (as SetConf does: C(08h) SysInitMemory, B(00h) for each, then the table) moves
+;; them, and every function follows.
+(defun tcb-count () (floor (rd32 (+ k-threads 4)) sizeof-tcb))
+(defun tcb-at (i) (declare (type u32 i)) (+ (logand (rd32 k-threads) #x1FFFFF) (* i sizeof-tcb)))
+(defun evcb-count () (floor (rd32 (+ k-events 4)) sizeof-evcb))
+(defun excb-head (prio) (declare (type u32 prio)) (+ (logand (rd32 k-handlers) #x1FFFFF) (* (logand prio 3) 8)))
 (defun cur-tcb () (logand (rd32 (rd32 k-process)) #x1FFFFF))
 
 (defun save-context (tcb epc)
@@ -211,18 +219,18 @@
 
 ;;; ---- events ----------------------------------------------------------------------------------
 
-(defun evcb (slot) (declare (type u32 slot)) (+ *evcb-base* (* slot sizeof-evcb)))
+(defun evcb (slot) (declare (type u32 slot)) (+ (logand (rd32 k-events) #x1FFFFF) (* slot sizeof-evcb)))
 
 (defun ev-slot (handle)
   "the EvCB of HANDLE, or -1"
   (declare (type u32 handle))
-  (let ((s (logand handle #xFFFF))) (if (< s *evcb-count*) s -1)))
+  (let ((s (logand handle #xFFFF))) (if (< s (evcb-count)) s -1)))
 
 (defun ev-scan (cls spec from)
   "the enabled events of CLS and SPEC from EvCB FROM on: those without a
    callback become ready; -> the first with a callback (its slot), or -1"
   (declare (type u32 cls spec from))
-  (loop for i from from below *evcb-count* do
+  (loop for i from from below (evcb-count) do
     (let ((e (evcb i)))
       (when (and (= (rd32 (+ e 4)) evst-enabled) (= (rd32 e) cls) (= (rd32 (+ e 8)) spec))
         (if (= (rd32 (+ e 12)) evmd-callback)
@@ -370,7 +378,7 @@
         ;; the chains: an element is next, func2, func1 (6 says the chain's head was read)
         (5 (let ((prio (fr 2)) (elem (fr 3)))
              (cond ((>= prio 4) (setf (fr 1) 7))
-                   ((= (fr 6) 0) (setf (fr 3) (rd32 (+ k-excb (* prio 8))) (fr 6) 1))
+                   ((= (fr 6) 0) (setf (fr 3) (rd32 (excb-head prio)) (fr 6) 1))
                    ((= elem 0) (setf (fr 2) (+ prio 1) (fr 6) 0))
                    (t
                     (let ((func1 (rd32 (+ elem 8))))
@@ -435,7 +443,8 @@
       (0 (set-reg r-sp (- k-stack-top #x20)) (handle-interrupt))
       (8 (handle-syscall tcb))
       (9 (wr32 (+ tcb #x88) (+ epc 4)) (return-from-exception))
-      (t (say 1 "bios: exception " (dec code) " at " (hex epc 8) " badvaddr " (hex (cop0r 8) 8))
+      (t (say 1 "bios: exception " (dec code) " at " (hex epc 8) " badvaddr " (hex (cop0r 8) 8)
+              " ra " (hex (reg r-ra) 8) " sp " (hex (reg r-sp) 8) " tcb " (hex tcb 8))
          (wr32 (+ tcb #x88) (+ epc 4))
          (return-from-exception))))
   nil)
