@@ -102,7 +102,8 @@ of each N (1 to 63, 30 by default); `--seed N` shuffles the cases (0, the defaul
 keeps their order); `--validate` turns on `VK_LAYER_KHRONOS_validation` (use it
 with `--quick`: the layer changes the CPU times); `--driver LIBRARY` (Linux and
 Android) loads that Vulkan driver library itself, through its
-`vk_icdGetInstanceProcAddr` (or `vkGetInstanceProcAddr`), instead of the system
+`vk_icdGetInstanceProcAddr` (or `vkGetInstanceProcAddr`, or on Android the HAL
+module its `HMI` symbol opens as `vk0`), instead of the system
 loader's driver: a Mesa driver of one's own, or Turnip on Android, whose loader
 gives a program of the shell only the system's driver. `device.txt` then says
 `driver-library:` with its path and SHA-256; a library that cannot be read, does
@@ -212,7 +213,7 @@ naming each run in place of `run:` and the first and last run's `measured:`
 
 `device.txt`'s first line says what made the results:
 
-    vkcost: version 2, cases 2 (fingerprint 6ff8ed89c8539916)
+    vkcost: version 3, cases 2 (fingerprint 6ff8ed89c8539916)
 
 **cases** numbers the case set and the method: which rows a run writes and what
 each measures. A case added, removed or changed, a new N, a new default of the
@@ -239,6 +240,12 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 |---|---|---|
 | 1 | vkcost's first version | the first case set |
 | 2 | the dispatch and barrier pair | `pair dispatch+barrier`: a dispatch of 1 to 1024 groups, then a compute-to-compute barrier |
+
+| version | cases | what changed |
+|---|---|---|
+| 1 | 1 | the first |
+| 2 | 2 | the dispatch and barrier pair |
+| 3 | 2 | `driver-id:`, `android:` and `driver-library:` in device.txt, `--driver`, the warm-up's submits kept short for a phone's GPU, the folder made |
 
 ## Into a cost model
 

@@ -117,6 +117,7 @@ OPTFNS(DECL)
 INSTFNS(DECL)
 static PFN_vkGetInstanceProcAddr gipa;
 static PFN_vkCreateInstance p_vkCreateInstance;
+static PFN_vkCreateInstance hal_create_instance; /* an Android HAL driver's own, where its gipa gives none */
 
 /* ---- the device ---- */
 static VkInstance inst;
@@ -142,7 +143,7 @@ static VkPhysicalDeviceDescriptorBufferPropertiesEXT dbprops = {
  * case_set_fingerprint() of that set: vkcost refuses to run when the code's set differs from it,
  * so a change to the cases cannot keep the old number. VKCOST_VERSION numbers the program: any
  * change to what it writes or how it runs, the case set's included. */
-#define VKCOST_VERSION 2
+#define VKCOST_VERSION 3
 #define VKCOST_CASES 2
 #define VKCOST_CASES_FINGERPRINT 0x6ff8ed89c8539916ull
 
@@ -152,6 +153,8 @@ static VkPhysicalDeviceDescriptorBufferPropertiesEXT dbprops = {
 #define VKC_NMAX 4096            /* the largest N of a sweep */
 #define VKC_WARMUP_NS 2e9        /* heavy dispatches before the first case, to bring the clocks up */
 #define VKC_SUBMIT_MAX_NS 300e6  /* a sweep stops before a submit would take longer (the Windows TDR is 2 s) */
+/* the longest submit of the warm-up; not in the fingerprint: the warm-up's shape is no row's meaning */
+#define VKC_WARMUP_SUBMIT_NS 50e6
 #define VKC_CPU_ITER 16          /* submits averaged in one run of a CPU case */
 #define VKC_CPU_BATCH 1000       /* calls that do not block, timed together */
 static const uint32_t vkc_ns[] = {1, 4, 16, 64, 256, 1024, 4096};
@@ -1515,13 +1518,53 @@ static int load_driver(void)
     const char *entry = "vk_icdGetInstanceProcAddr";
     if (!(sym = dlsym(lib, entry)))
         sym = dlsym(lib, entry = "vkGetInstanceProcAddr");
-    if (!sym) {
-        fprintf(stderr, "vkcost: --driver %s exports neither vk_icdGetInstanceProcAddr nor vkGetInstanceProcAddr\n",
-                opt.driver);
+    if (sym) {
+        memcpy(&gipa, &sym, sizeof sym);
+        dev_line("driver-library: %s (sha256 %s, %s, ICD interface %u)", opt.driver, hex, entry, version);
+        return 1;
+    }
+    /* an Android driver is a HAL module (hardware/libhardware's hardware.h and hwvulkan.h): its HMI symbol, whose
+     * open("vk0") gives the device with the driver's vkGetInstanceProcAddr */
+    struct hw_module;
+    struct hw_device {
+        uint32_t tag, version;
+        struct hw_module *module;
+        uintptr_t reserved[12];
+        int (*close)(struct hw_device *);
+    };
+    struct hw_methods {
+        int (*open)(const struct hw_module *, const char *, struct hw_device **);
+    };
+    struct hw_module {
+        uint32_t tag;
+        uint16_t module_api_version, hal_api_version;
+        const char *id, *name, *author;
+        struct hw_methods *methods;
+        void *dso;
+        uintptr_t reserved[32 - 7];
+    };
+    struct hwvulkan_device {
+        struct hw_device common;
+        PFN_vkEnumerateInstanceExtensionProperties EnumerateInstanceExtensionProperties;
+        PFN_vkCreateInstance CreateInstance;
+        PFN_vkGetInstanceProcAddr GetInstanceProcAddr;
+    };
+    struct hw_module *hmi = dlsym(lib, "HMI");
+    struct hw_device *hd = NULL;
+    if (!hmi) {
+        fprintf(stderr, "vkcost: --driver %s exports none of vk_icdGetInstanceProcAddr, vkGetInstanceProcAddr and HMI (an "
+                        "Android Vulkan HAL module)\n", opt.driver);
         return 0;
     }
-    memcpy(&gipa, &sym, sizeof sym);
-    dev_line("driver-library: %s (sha256 %s, %s, ICD interface %u)", opt.driver, hex, entry, version);
+    if (!hmi->methods || !hmi->methods->open || hmi->methods->open(hmi, "vk0", &hd) != 0 || !hd) {
+        fprintf(stderr, "vkcost: --driver %s: its HAL module (HMI, id %s) does not open vk0\n", opt.driver,
+                hmi->id ? hmi->id : "(none)");
+        return 0;
+    }
+    gipa = ((struct hwvulkan_device *)hd)->GetInstanceProcAddr;
+    hal_create_instance = ((struct hwvulkan_device *)hd)->CreateInstance;
+    dev_line("driver-library: %s (sha256 %s, HMI, Android HAL module %s %s, vk0)", opt.driver, hex,
+             hmi->id ? hmi->id : "(no id)", hmi->name ? hmi->name : "(no name)");
     return 1;
 #endif
 }
@@ -1535,6 +1578,8 @@ static void init(void)
     VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
                                 .enabledLayerCount = validate ? 1u : 0u, .ppEnabledLayerNames = &layer};
     p_vkCreateInstance = (PFN_vkCreateInstance)gipa(NULL, "vkCreateInstance");
+    if (!p_vkCreateInstance)
+        p_vkCreateInstance = hal_create_instance;
     if (!p_vkCreateInstance) {
         fprintf(stderr, "vkcost: the driver gives no vkCreateInstance\n");
         exit(1);
@@ -2785,16 +2830,24 @@ static int vkc_measure(const VkcOptions *o, const VkcSink *s)
     init();
     build_cases();
 
-    /* warm the clocks: heavy dispatches */
+    /* warm the clocks: heavy dispatches for VKC_WARMUP_NS, in submits of up to 64 that grow from one while a submit
+     * stays under VKC_WARMUP_SUBMIT_NS: a phone's GPU takes a second over 64, and its watchdog ends the device */
     double t0 = now_ns();
+    int per = 1;
     while (now_ns() - t0 < VKC_WARMUP_NS) {
         begin_cb();
         p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, PL, 0, 1, &setA[0], 0, NULL);
         p_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, Cp[2]);
-        for (int i = 0; i < 64; i++)
+        for (int i = 0; i < per; i++)
             p_vkCmdDispatch(cb, 16384, 1, 1);
         CK(p_vkEndCommandBuffer(cb));
+        double s0 = now_ns();
         submit_wait(cb);
+        double took = now_ns() - s0;
+        if (took < VKC_WARMUP_SUBMIT_NS / 2 && per < 64)
+            per *= 2;
+        else if (took > VKC_WARMUP_SUBMIT_NS && per > 1)
+            per /= 2;
     }
 
     static int order[COUNT(cases)];

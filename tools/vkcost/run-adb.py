@@ -21,7 +21,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REMOTE = "/data/local/tmp/vkcost-run"
 SEEDS = (1, 2, 3, 4, 5)
-SEED_TIMEOUT = 3600  # one run takes 7 to 9 minutes on a desktop card; a phone's GPU is slower
+SEED_TIMEOUT = 10800  # one run takes 7 to 9 minutes on a desktop card; a phone's GPU can take far longer
 KGSL = "/sys/class/kgsl/kgsl-3d0"
 
 

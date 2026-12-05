@@ -9,7 +9,7 @@ file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/text.so "not a library\n")
 set(failed "")
-foreach(c "${OUT}/missing.so;cannot be read" "${OUT}/text.so;does not load: " "${NOTDRIVER};exports neither vk_icdGetInstanceProcAddr nor vkGetInstanceProcAddr")
+foreach(c "${OUT}/missing.so;cannot be read" "${OUT}/text.so;does not load: " "${NOTDRIVER};exports none of vk_icdGetInstanceProcAddr, vkGetInstanceProcAddr and HMI")
     list(GET c 0 lib)
     list(GET c 1 want)
     execute_process(COMMAND ${VKCOST} --out ${OUT}/refused --quick --driver ${lib}
