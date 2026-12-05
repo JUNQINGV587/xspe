@@ -11,6 +11,8 @@
 ;;;;   (mx-zeta-texfmt v)    SET_ZT_FORMAT's V
 ;;;;   (mx-vertex-texfmt k)  SET_VERTEX_ATTRIBUTE_A's COMPONENT_BIT_WIDTHS in
 ;;;;                         bits 5:0, NUMERICAL_TYPE in 8:6, SWAP_R_AND_B in 9
+;;;;   (mx-texture-texfmt k) a texture header's COMPONENTS in bits 6:0 and
+;;;;                         R_DATA_TYPE in 9:7 (tex.lisp)
 ;;;;   (mx-texfmt-gpu c)     the inverse: the GPU's code (or key) of texel format C
 ;;;;
 ;;;; Each gives 0 for a code with no description: the caller refuses it, with a
@@ -42,6 +44,18 @@
 ;;;;     has no description. X8B8G8R8's X is padding, its A 1
 ;;;;   * a name with a double underscore (the depth formats with coverage
 ;;;;     samples) has no description
+;;;;   * a texture format's name (clb197tex.h's COMPONENTS) is read as a
+;;;;     vertex format's: every component has the header's R_DATA_TYPE
+;;;;     (NUM_SNORM_FORCE_FP16 and NUM_UNORM_FORCE_FP16 as SNORM and UNORM:
+;;;;     the force only says how the texture unit holds the value). A depth
+;;;;     name (Z, S) is read as a depth target's, whatever the data types.
+;;;;     A block-compressed name is the codec of the same blocks (DXT1 BC1,
+;;;;     DXT23 BC2, DXT45 BC3, DXN1 BC4, DXN2 BC5, BC6H_SF16 and _UF16 BC6H,
+;;;;     BC7U BC7: [VKXML]'s classes); ETC2, EAC and ASTC have no codec in the
+;;;;     host formats yet, so they have no description; nor has R1, a texel
+;;;;     of one bit, which is no whole byte. G, B and A's data
+;;;;     types are not read: a header whose types differ from R's (but a
+;;;;     depth format's) is refused by tex.lisp, counted and said once
 ;;;;
 ;;;; This agrees with ScarletNX's rt_format and vk_zt_format for every code
 ;;;; they both have but three depth formats, whose bits ScarletNX's Vulkan
@@ -135,6 +149,49 @@
       (num-sscaled sscaled) (num-float sfloat))
     "NUMERICAL_TYPE's values (by name) and the kind of a component")
 
+  (defparameter *mx-texture-kinds*
+    '((num-snorm snorm) (num-unorm unorm) (num-sint sint) (num-uint uint) (num-float sfloat))
+    "R_DATA_TYPE's values (by name) that a texture format is described for, and the kind of a component")
+
+  (defparameter *mx-texture-codecs*
+    '((dxt1 "BC1_RGBA" (r g b a)) (dxt23 "BC2" (r g b a)) (dxt45 "BC3" (r g b a)) (dxn1 "BC4" (r 0 0 1))
+      (dxn2 "BC5" (r g 0 1)) (bc6h-sf16 "BC6H" (r g b 1)) (bc6h-uf16 "BC6H" (r g b 1)) (bc7u "BC7" (r g b a)))
+    "the block-compressed texture formats and the host codec class ([VKXML]) and channels of each")
+
+  (defun mx-texture-type-codes (kind)
+    "the R_DATA_TYPE codes a texture format of component kind KIND is read for (FORCE_FP16 as its plain type)"
+    (let ((vs (mx-tex-header-values 'r-data-type)))
+      (flet ((code (n) (second (find n vs :key (lambda (v) (symbol-name (first v))) :test #'string=))))
+        (remove nil (ecase kind
+                      (snorm (list (code "NUM-SNORM") (code "NUM-SNORM-FORCE-FP16")))
+                      (unorm (list (code "NUM-UNORM") (code "NUM-UNORM-FORCE-FP16")))
+                      (sint (list (code "NUM-SINT")))
+                      (uint (list (code "NUM-UINT")))
+                      (sfloat (list (code "NUM-FLOAT"))))))))
+
+  (defun mx-texture-formats ()
+    "the texture formats: ((name :texture keys :texture channels words codec block) ...), KEYS the COMPONENTS | type
+     << 7 values that name it"
+    (let ((all-types (loop for i below 8 collect i)))
+      (loop for (name code bw bh bits) in (mx-formats-of :texture)
+            for codec = (assoc (symbol-name name) *mx-texture-codecs* :key #'symbol-name :test #'string=)
+            for zeta = (and (not codec) (mx-name-words :zeta name))
+            append (cond (codec
+                          (list (list (format nil "MX-TX-~A" name) :texture
+                                      (mapcar (lambda (ty) (logior code (ash ty 7))) all-types)
+                                      :texture (third codec) nil (second codec) (list bw bh (floor bits 8)))))
+                         ((and zeta (some (lambda (w) (some (lambda (c) (member (first c) '(d s))) (cdr w))) zeta))
+                          (list (list (format nil "MX-TX-~A" name) :texture
+                                      (mapcar (lambda (ty) (logior code (ash ty 7))) all-types) :texture
+                                      (if (some (lambda (w) (assoc 'd (cdr w))) zeta) '(d 0 0 1) '(s 0 0 1)) zeta)))
+                         (t
+                          (loop for (vname kind) in *mx-texture-kinds*
+                                for words = (and (= bw 1) (= bh 1) (mx-name-words :color name :vertex-kind kind))
+                                for keys = (mapcar (lambda (ty) (logior code (ash ty 7))) (mx-texture-type-codes kind))
+                                when (and words keys (= 0 (mod (reduce #'+ (mapcar #'first words)) 8)))
+                                  collect (list (format nil "MX-TX-~A-~A" name kind) :texture keys :texture
+                                                (mx-color-channels words) words)))))))
+
   (defun mx-gfx-formats ()
     "every format this file describes: ((name gpu-kind gpu-code usage channels words) ...), in code order"
     (append
@@ -158,7 +215,8 @@
                                                            (and (assoc 'r fs) (assoc 'b fs)))))
                                        collect (list (format nil "MX-VX-~A-~A~:[~;-SWAP~]" size kind swap)
                                                      :vertex (logior scode (ash tcode 6) (if swap #x200 0))
-                                                     :vertex nil words)))))))
+                                                     :vertex nil words))))
+     (mx-texture-formats))))
 
 (defconstant +mx-texfmt-first+ #x18000)
 
@@ -176,10 +234,11 @@
            (defparameter *mx-gfx-texfmts* ',(mapcar (lambda (f) (list (first f) (third f) (fourth f))) fs)
              "(texel-format-code kind gpu-code) of each format described here"))
          ,@(mapcar (lambda (f)
-                     (destructuring-bind (code name kind gcode usage channels words) f
+                     (destructuring-bind (code name kind gcode usage channels words &optional codec block) f
                        (declare (ignore kind gcode))
                        `(deftexfmt ,(intern name :isa.maxwell)
                             (:code ,code :usage (,usage) ,@(when channels `(:channels ,channels))
+                             ,@(when codec `(:codec ,codec :block ,block))
                              :props (:endian :little))
                           ,@words)))
                    fs)
@@ -187,9 +246,12 @@
          ,(lookup 'mx-zeta-texfmt :zeta "the texel format of depth format V (SET_ZT_FORMAT), 0 for none")
          ,(lookup 'mx-vertex-texfmt :vertex
                   "the texel format of a vertex attribute's key V (widths, type << 6, swap << 9), 0 for none")
+         ,(lookup 'mx-texture-texfmt :texture
+                  "the texel format of a texture header's key V (COMPONENTS, R_DATA_TYPE << 7), 0 for none")
          (defun mx-texfmt-gpu (c)
-           "the GPU's code (a vertex attribute's key) of texel format C, 0 for another"
+           "the GPU's code (a vertex attribute's key; a texture format's first key) of texel format C, 0 for another"
            (declare (type (unsigned-byte 32) c))
-           (case c ,@(mapcar (lambda (f) `(,(first f) ,(fourth f))) fs) (otherwise 0)))))))
+           (case c ,@(mapcar (lambda (f) `(,(first f) ,(let ((k (fourth f))) (if (consp k) (first k) k)))) fs)
+             (otherwise 0)))))))
 
 (define-mx-gfx-formats)

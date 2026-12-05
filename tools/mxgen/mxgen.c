@@ -40,10 +40,18 @@
    each define PREFIX<FIELD> MW(HI:LO), a bit range of the QMD's words (bit 32 w + b is bit b of word w), or
    MW((HI+(i)*S):(LO+(i)*S)), field i of an array S bits apart (HI and LO then of i 0, STRIDE (S)), with the values
    the header names for it. A field must lie in one 32-bit word.
+
+   With --tex it writes the texture header (TIC) and sampler (TSC) fields in the same form
+   (src/isa/maxwell/gen/tex.lisp; tex.lisp reads them):
+     (define-mx-tex KIND "HEADER" "PREFIX"
+       (FIELD HI LO (STRIDE...) (VALUE #xN) ...) ...)
+   A header's fields are MW(HI:LO) as above. A sampler's are PREFIX<W>_<FIELD> HI:LO, bits of its word W (0 to 7):
+   bit 32 W + HI and LO here.
    Usage: mxgen --root DIR --version V -o OUT.lisp ENGINE=HEADER...  (each HEADER relative to DIR, the
           open-gpu-doc tree; the file names each HEADER and V, not DIR, which is a path of this machine)
           mxgen --formats --root DIR --version V -o OUT.lisp KIND=HEADER:PREFIX...
           mxgen --qmd --root DIR --version V -o OUT.lisp ENGINE=HEADER:PREFIX
+          mxgen --tex --root DIR --version V -o OUT.lisp KIND=HEADER:PREFIX...
    The output is only rewritten when it changes. */
 #include <ctype.h>
 #include <stdarg.h>
@@ -326,7 +334,9 @@ static int parse_mw(const char* v, unsigned* hi, unsigned* lo, unsigned* stride)
     return 0;
 }
 
-static void read_qmd(const char* root, const char* engine, const char* spec) {
+/* the fields of PREFIX in HEADER as (FORM ENGINE ...): FORM define-mx-qmd or define-mx-tex. With WORDS, a name of the
+   form PREFIX<W>_<FIELD> with HI:LO is bits HI:LO of word W (the sampler's TEXSAMP0_ADDRESS_U) */
+static void read_fields(const char* root, const char* form, const char* engine, const char* spec, int words) {
     char path[4096], header[1024], line[MAX_LINE], field[MAX_NAME] = {0};
     const char* colon = strchr(spec, ':');
     const char* prefix;
@@ -340,17 +350,23 @@ static void read_qmd(const char* root, const char* engine, const char* spec) {
     snprintf(path, sizeof path, "%s/%s", root, header);
     f = fopen(path, "r");
     if (!f) die("cannot read %s", path);
-    emit("\n(define-mx-qmd :%s \"%s\" \"%s\"", engine, header, prefix);
+    emit("\n(%s :%s \"%s\" \"%s\"", form, engine, header, prefix);
     while (fgets(line, sizeof line, f)) {
         char name[MAX_NAME], value[MAX_NAME];
         unsigned long hex;
-        unsigned hi, lo, stride;
+        unsigned hi, lo, stride = 0;
         lineno++;
         if (sscanf(line, " #define %127s %127s", name, value) != 2 || !starts(name, prefix)) continue;
         if (strchr(name, '(')) *strchr(name, '(') = 0; /* NAME(i): its index is in the value */
         {
             const char* nm = name + strlen(prefix);
             size_t fl = strlen(field);
+            unsigned word = 0;
+            if (words) {
+                if (!isdigit((unsigned char)nm[0]) || nm[1] != '_') die("%s:%d: %s has no word", header, lineno, name);
+                word = (unsigned)(nm[0] - '0');
+                nm += 2;
+            }
             if (in_field && parse_hex(value, &hex) && starts(nm, field) && nm[fl] == '_' &&
                 (fhi - flo == 31 || hex < (1ul << (fhi - flo + 1)))) {
                 emit(" (");
@@ -358,7 +374,9 @@ static void read_qmd(const char* root, const char* engine, const char* spec) {
                 emit(" #x%lX)", hex);
                 continue;
             }
-            if (!parse_mw(value, &hi, &lo, &stride))
+            if (words && parse_range(value, &hi, &lo))
+                hi += 32 * word, lo += 32 * word, stride = 0;
+            else if (words || !parse_mw(value, &hi, &lo, &stride))
                 die("%s:%d: %s is neither a field nor a value", header, lineno, name);
             if (hi / 32 != lo / 32 || hi - lo > 31) die("%s:%d: the field %s is not in one word", header, lineno, name);
             if (in_field) emit(")");
@@ -376,9 +394,18 @@ static void read_qmd(const char* root, const char* engine, const char* spec) {
     emit("))\n");
 }
 
+static void read_qmd(const char* root, const char* engine, const char* spec) {
+    read_fields(root, "define-mx-qmd", engine, spec, 0);
+}
+
+/* a texture header's fields (MW), or with a KIND that starts with "tsc" a sampler's (by word) */
+static void read_tex(const char* root, const char* kind, const char* spec) {
+    read_fields(root, "define-mx-tex", kind, spec, starts(kind, "tsc"));
+}
+
 int main(int argc, char** argv) {
     const char *root = NULL, *version = NULL, *outp = NULL;
-    int formats = 0, qmd = 0;
+    int formats = 0, qmd = 0, tex = 0;
     const char* specs[MAX_CLASSES];
     int nspecs = 0, i;
     FILE* f;
@@ -391,18 +418,22 @@ int main(int argc, char** argv) {
             formats = 1;
         else if (!strcmp(argv[i], "--qmd"))
             qmd = 1;
+        else if (!strcmp(argv[i], "--tex"))
+            tex = 1;
         else if (!strcmp(argv[i], "-o") && i + 1 < argc)
             outp = argv[++i];
         else if (strchr(argv[i], '=') && nspecs < MAX_CLASSES)
             specs[nspecs++] = argv[i];
         else
-            die("usage: mxgen [--formats | --qmd] --root DIR --version V -o OUT.lisp ENGINE=HEADER[:PREFIX]...");
+            die("usage: mxgen [--formats | --qmd | --tex] --root DIR --version V -o OUT.lisp ENGINE=HEADER[:PREFIX]...");
     }
     if (!root || !version || !outp || !nspecs) die("usage: mxgen --root DIR --version V -o OUT.lisp ENGINE=HEADER...");
     out = malloc(MAX_OUT);
     if (!out) die("out of memory");
-    if (formats && qmd) die("--formats and --qmd are two runs");
-    if (qmd)
+    if (formats + qmd + tex > 1) die("--formats, --qmd and --tex are three runs");
+    if (tex)
+        emit(";;;; tex.lisp - the Maxwell texture header's and sampler's fields, generated by tools/mxgen: do not edit.\n");
+    else if (qmd)
         emit(";;;; qmd.lisp - the Maxwell compute class's launch descriptor, generated by tools/mxgen: do not edit.\n");
     else if (formats)
         emit(";;;; formats.lisp - the Maxwell GPU's formats and their blocks, generated by tools/mxgen: do not edit.\n");
@@ -413,7 +444,7 @@ int main(int argc, char** argv) {
     for (i = 0; i < nspecs; i++) {
         char header[1024];
         const char* h = strchr(specs[i], '=') + 1;
-        size_t n = (formats || qmd) && strchr(h, ':') ? (size_t)(strchr(h, ':') - h) : strlen(h);
+        size_t n = (formats || qmd || tex) && strchr(h, ':') ? (size_t)(strchr(h, ':') - h) : strlen(h);
         if (n >= sizeof header) die("bad spec %s", specs[i]);
         memcpy(header, h, n);
         header[n] = 0;
@@ -436,7 +467,12 @@ int main(int argc, char** argv) {
     emit(";;;;   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES\n");
     emit(";;;;   OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN\n");
     emit(";;;;   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n;;;;\n");
-    if (qmd) {
+    if (tex) {
+        emit(";;;; Made again with the target maxwell_gen (XSPE_REGEN); the test maxwell_tex_regen checks this file\n");
+        emit(";;;; against a fresh run. src/isa/maxwell/tex.lisp reads the forms: (define-mx-tex KIND HEADER PREFIX\n");
+        emit(";;;; (FIELD HI LO (STRIDE...) (VALUE N)...)...): bits of the descriptor's words (bit 32 w + b is bit b\n");
+        emit(";;;; of word w).\n\n");
+    } else if (qmd) {
         emit(";;;; Made again with the target maxwell_gen (XSPE_REGEN); the test maxwell_qmd_regen checks this file\n");
         emit(";;;; against a fresh run. src/isa/maxwell/compute.lisp reads the forms: (define-mx-qmd ENGINE HEADER\n");
         emit(";;;; PREFIX (FIELD HI LO (STRIDE...) (VALUE N)...)...): bits of its words, the stride in bits.\n\n");
@@ -458,7 +494,9 @@ int main(int argc, char** argv) {
         if (n == 0 || n >= sizeof engine) die("bad class %s", specs[i]);
         memcpy(engine, specs[i], n);
         engine[n] = 0;
-        if (qmd)
+        if (tex)
+            read_tex(root, engine, eq + 1);
+        else if (qmd)
             read_qmd(root, engine, eq + 1);
         else if (formats)
             read_formats(root, engine, eq + 1);

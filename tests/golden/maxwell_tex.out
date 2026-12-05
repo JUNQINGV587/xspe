@@ -1,0 +1,56 @@
+tic address 123456000 header 3 width 256 height 128 depth 1 type 1 srgb 1 levels 9 bh 2 bd 0 pitch 512 msaa 0 view 0 8
+tsc wrap 0 1 2 compare 0 0 aniso 7 mag 2 min 2 mip 3 red 0 bias -384 lod 0 3328 border 0 0 0 0
+tic address 200001000 header 2 width 100 height 50 depth 1 type 7 srgb 0 levels 1 bh 1 bd 0 pitch 256 msaa 0 view 0 0
+tsc wrap 3 3 3 compare 0 0 aniso 0 mag 1 min 1 mip 1 red 0 bias 0 lod 0 0 border 3F800000 3F000000 3E800000 3F800000
+tic address 300000000 header 3 width 32 height 32 depth 8 type 2 srgb 0 levels 1 bh 1 bd 1 pitch 2304 msaa 0 view 0 0
+tsc wrap 4 5 6 compare 0 0 aniso 0 mag 1 min 1 mip 2 red 1 bias 0 lod 0 0 border 0 0 0 0
+tic address 310000000 header 3 width 64 height 64 depth 1 type 3 srgb 0 levels 7 bh 0 bd 0 pitch 0 msaa 0 view 0 6
+tsc wrap 7 7 7 compare 0 0 aniso 2 mag 3 min 3 mip 3 red 0 bias 0 lod 256 1536 border 0 0 0 0
+tic address 320000000 header 3 width 128 height 128 depth 1 type 1 srgb 0 levels 1 bh 4 bd 0 pitch 1024 msaa 0 view 0 0
+tsc wrap 2 2 2 compare 1 3 aniso 0 mag 2 min 2 mip 1 red 0 bias 0 lod 0 0 border 0 0 0 0
+tic address 0 header 3 width 16 height 16 depth 4 type 5 srgb 0 levels 1 bh 0 bd 0 pitch 0 msaa 0 view 0 0
+tsc wrap 0 0 0 compare 0 0 aniso 0 mag 0 min 0 mip 0 red 0 bias 0 lod 0 0 border 0 0 0 0
+tic address 4000 header 0 width 1024 height 1 depth 1 type 6 srgb 0 levels 1 bh 0 bd 0 pitch 0 msaa 0 view 0 0
+tsc wrap 0 0 0 compare 0 0 aniso 0 mag 0 min 0 mip 0 red 0 bias 0 lod 0 0 border 0 0 0 0
+tic address 0 header 3 width 8 height 8 depth 1 type 1 srgb 0 levels 1 bh 0 bd 0 pitch 0 msaa 0 view 0 0
+tsc wrap 0 0 0 compare 0 0 aniso 0 mag 0 min 0 mip 0 red 0 bias 0 lod 0 0 border 0 0 0 0
+tic address 0 header 3 width 8 height 8 depth 1 type 1 srgb 0 levels 1 bh 0 bd 0 pitch 0 msaa 0 view 0 0
+tsc wrap 0 0 0 compare 0 0 aniso 0 mag 0 min 0 mip 0 red 0 bias 0 lod 0 0 border 0 0 0 0
+tic address 0 header 3 width 8 height 8 depth 1 type 1 srgb 0 levels 1 bh 0 bd 0 pitch 0 msaa 2 view 0 0
+tsc wrap 0 0 0 compare 0 0 aniso 0 mag 0 min 0 mip 0 red 0 bias 0 lod 0 0 border 0 0 0 0
+kit:
+unit 0 kind 1 format 18116 (key 108) address 123456000 layout 10 tile 2 pitch 1024 size 256 128 1 levels 9 swizzle 3 4 5 6 srgb 7 unnormalized 0
+sampler 0 address 0 1 2 compare 0 0 filter 1 1 1 lod -1500 0 13000 anisotropy 16000 border 0 0 0 0
+unit 1 kind 1 format 18121 (key 38C) address 200001000 layout 0 tile 0 pitch 256 size 100 50 1 levels 1 swizzle 3 4 1 2 srgb 0 unnormalized 1
+sampler 1 address 3 3 3 compare 0 0 filter 0 0 2 lod 0 0 0 anisotropy 1000 border 1000 500 250 1000
+maxwell: a sampler's reduction filter (minimum, maximum) is not in the abstract state: averaged
+unit 2 kind 2 format 1814D (key 11D) address 300000000 layout 10 tile 11 pitch 32 size 32 32 8 levels 1 swizzle 3 1 1 2 srgb 0 unnormalized 0
+sampler 2 address 5 4 6 compare 0 0 filter 0 0 0 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+maxwell: a sampler's VCAA magnification filter is not in the abstract state: linear
+unit 3 kind 3 format 18155 (key 24) address 310000000 layout 10 tile 0 pitch 128 size 64 64 1 levels 7 swizzle 3 4 5 6 srgb 0 unnormalized 0
+sampler 3 address 7 7 7 compare 0 0 filter 1 1 1 lod 0 1000 6000 anisotropy 4000 border 0 0 0 0
+unit 4 kind 4 format 1815D (key 29) address 320000000 layout 10 tile 4 pitch 512 size 128 128 1 levels 1 swizzle 3 3 3 3 srgb 0 unnormalized 0
+sampler 4 address 2 2 2 compare 1 3 filter 1 1 2 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+maxwell: an array or buffer texture is refused: the abstract state has no texture layers (counted)
+unit 5 refused (0)
+sampler 5 address 0 0 0 compare 0 0 filter 1 1 2 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+maxwell: a texture header of the one-D buffer or a colour key form is refused (counted)
+unit 6 refused (0)
+sampler 6 address 0 0 0 compare 0 0 filter 1 1 2 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+maxwell: a texture whose components' data types differ is refused (counted)
+unit 7 refused (0)
+sampler 7 address 0 0 0 compare 0 0 filter 1 1 2 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+maxwell: a texture of a format with no description (fmtgfx.lisp) is refused (counted)
+unit 8 refused (0)
+sampler 8 address 0 0 0 compare 0 0 filter 1 1 2 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+maxwell: a multisampled texture is refused (counted)
+unit 9 refused (0)
+sampler 9 address 0 0 0 compare 0 0 filter 1 1 2 lod 0 0 0 anisotropy 1000 border 0 0 0 0
+derived 5 refused 5
+unit 12 kind 1 format 18116 (key 108) address 123456000 layout 10 tile 2 pitch 1024 size 256 128 1 levels 9 swizzle 3 4 5 6 srgb 7 unnormalized 0
+sampler 12 address 0 1 2 compare 0 0 filter 1 1 1 lod -1500 0 13000 anisotropy 16000 border 0 0 0 0
+maxwell: a texture or sampler index past its pool's largest is refused (counted)
+unit 13 refused (0)
+sampler 13 address 0 0 0 compare 0 0 filter 0 0 0 lod 0 0 1000000 anisotropy 1000 border 0 0 0 0
+derived 6 refused 6
+[exit 0]
