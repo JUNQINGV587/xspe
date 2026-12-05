@@ -48,4 +48,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sputhr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/proc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/plat.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sail.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

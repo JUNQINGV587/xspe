@@ -64,4 +64,14 @@ ok memalign at 256 KiB
 lv2: a block of heap 1, 4026531840 bytes at alignment 16: the main region has no room (262144 bytes in use); it answers 0
 ok no room: 0
 ok a deleted heap's id given again
+ok allocator keeps its callbacks
+ok a sound adapter initialized twice
+ok a graphics adapter
+ok INITIALIZED told: the callback with (arg, event, state)
+ok the callback returns: CELL_OK to the game
+ok a sound adapter past the attribute's most
+ok the graphics adapter set
+ok boot: BOOT_TRANSITION told
+ok boot: then the boot call completed
+ok boot returns CELL_OK to the game
 [exit 0]
