@@ -33,6 +33,9 @@
 ;;;;   (machine-options-check)   the options parsed: 0, or -1 after saying
 ;;;;                             (OPTION-ERROR) which the machine refuses
 ;;;;                             together or without another
+;;;;   (machine-title-id)        the game's ID (a disc's serial, a title ID) to the
+;;;;                             window's title being written -> T, or NIL
+;;;;                             when the machine knows none
 ;;;;   (machine-deterministic-p) T when this run's guest threads are on the
 ;;;;                             deterministic scheduler (or the machine has
 ;;;;                             none on host threads): states are saved and
@@ -199,10 +202,12 @@
   nil)
 
 ;;; ---- the window's title ------------------------------------------------------------------------
-;;; "ps3-cell-hle (50 FPS) - paced, host threads, 954cab1, FreeBSD 15.0 clang 22.1.8, <the Vulkan device>, gpu
-;;; ga104, cpu znver4": the build's words (BUILD-TITLE-WORDS) and the frames shown in the last second of real time;
-;;; then, after the hyphen, what a reader of a picture of the window wants to know of the run and the build, in
-;;; this order: the run's time (paced or deterministic) and its guest threads' scheduler, as a run's first line
+;;; "ps3-cell-hle (50 FPS) - NPXX00000 - paced, host threads, 954cab1, FreeBSD 15.0 clang 22.1.8, <the Vulkan
+;;; device>, gpu ga104, cpu znver4": the build's words (BUILD-TITLE-WORDS) and the frames shown in the last second of
+;;; real time; after the first hyphen the game's ID when the machine knows one (MACHINE-TITLE-ID: the PS3's
+;;; PARAM.SFO TITLE_ID, a PS1 or PS2 disc's serial), and no hyphen for it when there is none: as the binary is a
+;;; core, its frontend has the machine and the ID, from which it finds the game's name; then what a reader of a
+;;; picture of the window wants to know of the run and the build, in this order: the run's time (paced or deterministic) and its guest threads' scheduler, as a run's first line
 ;;; has them (SAY-RUN-MODE); the checkout's commit; the host's system and C compiler with their versions; the
 ;;; Vulkan device's name; the GPU and CPU cost models the build selected. A title bar often shows 32 characters
 ;;; or so: the words and the frames come first and fit in 32 (cmake/switch.cmake refuses a build whose words do
@@ -232,6 +237,7 @@
   (title-literal (build-title-words) " (")
   (title-number fps)
   (title-literal " FPS) - ")
+  (when (machine-title-id) (title-literal " - "))
   (if (= *opt-deterministic* 1) (title-literal "deterministic, ") (title-literal "paced, "))
   (if (machine-deterministic-p) (title-literal "deterministic scheduler, ") (title-literal "host threads, "))
   (present:host-vkp-title-fact 2)
@@ -240,6 +246,30 @@
   (title-literal (build-cost-words))
   (present:host-vkp-title 0)
   nil)
+
+(defun title-boot-serial (ea len)
+  "the serial of a PS1 or PS2 disc whose boot file is the LEN bytes at EA (\"cdrom0:\\ABCD_123.45;1\"): its name
+   from four letters and an underscore to the version's semicolon, as ABCD-12345, to the title being written -> T,
+   or NIL (nothing written) for a name of another form"
+  (declare (type u32 ea len))
+  (let ((b 0) (e len))
+    (declare (type u32 b e))
+    (dotimes (i len)
+      (let ((c (mem-read 8 (+ ea i))))
+        (cond ((or (= c 92) (= c 58) (= c 47)) (setq b (+ i 1) e len))
+              ((and (= c 59) (= e len)) (setq e i)))))
+    (let ((ok (if (and (>= e (+ b 6)) (< e (+ b 16)) (= (mem-read 8 (+ ea b 4)) 95)) 1 0)))
+      (when (= ok 1)
+        (dotimes (k 4)
+          (let ((c (logior (mem-read 8 (+ ea b k)) 32)))
+            (unless (and (>= c 97) (<= c 122)) (setq ok 0)))))
+      (when (= ok 1)
+        (loop for i from b below e do
+          (let ((c (mem-read 8 (+ ea i))))
+            (cond ((= c 95) (present:host-vkp-title 45))       ; _ as -
+                  ((= c 46))                                  ; the dot dropped
+                  (t (present:host-vkp-title c))))))
+      (= ok 1))))
 
 (defun title-fps (frames us)
   "FRAMES shown in US microseconds of real time as frames a second, to the nearest"
@@ -270,7 +300,8 @@
 
 (declaim (notinline machine-boot machine-open machine-frames machine-clock machine-insns machine-run
                     machine-status machine-trace machine-loaded machine-summary machine-peek machine-size machine-stall-dump
-                    machine-before-load machine-state-check machine-deterministic-p machine-options-check))
+                    machine-before-load machine-state-check machine-deterministic-p machine-options-check
+                    machine-title-id))
 
 (defun machine-boot () -1)
 (defun machine-open () 0)
@@ -292,6 +323,7 @@
 (defun machine-summary (real-us) (declare (type u64 real-us) (ignorable real-us)) nil)
 (defun machine-peek (address) (declare (type u32 address) (ignorable address)) 0)
 (defun machine-size () "the presenter's default width + 65536 * height" (+ 640 (* 65536 480)))
+(defun machine-title-id () "the game's ID to the window's title being written -> T, or NIL when it has none" nil)
 
 ;;; ---- the run --------------------------------------------------------------------------------
 

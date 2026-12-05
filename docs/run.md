@@ -336,10 +336,14 @@ decrypted already (GTA San Andreas's) needs no key.
 
 With SDL 3 and a display (`DISPLAY` or `WAYLAND_DISPLAY`), the frames are
 shown in a window. Closing it ends the run. Its title says what runs, as
-`ps3-cell-hle (50 FPS) - paced, host threads, 954cab1, FreeBSD 15.0 clang
-22.1.8, <the Vulkan device>, gpu ga104, cpu znver4`: the machine, its main
-CPU's model where the machine names one, and the mode; the frames shown in
-the last second of real time. After the hyphen, in this order: the run's
+`ps3-cell-hle (50 FPS) - NPXX00000 - paced, host threads, 954cab1, FreeBSD
+15.0 clang 22.1.8, <the Vulkan device>, gpu ga104, cpu znver4`: the machine,
+its main CPU's model where the machine names one, and the mode; the frames
+shown in the last second of real time. After the first hyphen, the game's
+ID when the machine knows one (the PS3's PARAM.SFO `TITLE_ID`, the serial
+of a PS1 or PS2 disc's boot file, `ABCD-12345`), and no hyphen for it when
+there is none: the binary is a core, and its frontend finds the game's name
+from the machine and the ID. Then, in this order: the run's
 time (paced or deterministic) and its guest threads' scheduler, as the
 run's first line says them; the checkout's commit (with a `+` when the
 tree had changes not committed); the system and the C compiler the binary

@@ -71,6 +71,7 @@
 (defun machine-clock () (virtual-usec))
 (defun machine-insns () *insns*)
 (defun machine-peek (address) (declare (type u32 address)) (ram-read32 (logand address #x1FFFFC)))
+(defun machine-title-id () (and (/= *boot-path* 0) (title-boot-serial *boot-path* *boot-path-len*)))
 
 (defun machine-options-check ()
   "the options that would be given for nothing -> 0, or -1 after saying which"

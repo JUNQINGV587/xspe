@@ -11,6 +11,10 @@
 ;;;; models the build selected. No "kit". A title bar often shows 32
 ;;;; characters or so, so the first part, to its closing bracket, fits in
 ;;;; 32 with three digits of frames.
+;;;; After the first hyphen, the game's ID when the machine knows one
+;;;; (MACHINE-TITLE-ID; a made-up one here), and nothing, no hyphen, when it
+;;;; does not; TITLE-BOOT-SERIAL makes a PS1 or PS2 disc's serial of its
+;;;; boot file's name (made-up names here).
 ;;;; The test runs in each machine's build with that build's words; what it
 ;;;; prints names none of them, so its golden output is every machine's. A
 ;;;; ps2 build's title and a ps3 build's are spelt out whole below, but for
@@ -26,6 +30,18 @@
 
 ;; the guest threads' scheduler as a machine with host threads decides it (the PS3's main.lisp)
 (defun machine-deterministic-p () (or (= *opt-deterministic* 1) (not (build-has :threads-host))))
+
+;; the game's ID as a machine says it: the serial of the boot file name at #x1000 of *TEST-ID* bytes, none at 0
+(defvar *test-id* 0)
+(defun machine-title-id () (if (= *test-id* 0) nil (title-boot-serial #x1000 *test-id*)))
+
+(defun serial-of (name)
+  "NAME at #x1000 as a boot file's name -> (TITLE-BOOT-SERIAL's answer, what it wrote to the title)"
+  (loop for c across name for k from 0 do (mem-write 8 (+ #x1000 k) (char-code c)))
+  (setq present::*ref-title-chars* nil)
+  (let* ((r (title-boot-serial #x1000 (length name))) (written (coerce (reverse present::*ref-title-chars*) 'string)))
+    (setq present::*ref-title-chars* nil)
+    (list r written)))
 
 (defun title-of (fps)
   "the title RUN-TITLE writes for FPS, as the window takes it"
@@ -69,6 +85,17 @@
                  (subseq (title-of 4294967295) (length words) (+ (length words) 17)))
            (list (format nil " (0 FPS) - ~A" tail) " (7 FPS)" " (1000 FPS)" " (4294967295 FPS)"))
     (check "a title is whole each time: the one before leaves nothing in it" (title-of 50) (format nil "~A (50 FPS) - ~A" words tail))
+    ;; the game's ID after the first hyphen: a boot file's serial (made-up names), none for a name of another form
+    (check "a PS2 disc's boot file: ABCD-12345" (serial-of "cdrom0:\\ABCD_123.45;1") '(t "ABCD-12345"))
+    (check "a PS1 disc's, without a version: WXYZ-00101" (serial-of "cdrom:WXYZ_001.01") '(t "WXYZ-00101"))
+    (check "a name of another form: nothing" (list (serial-of "cdrom:\\PSX.EXE;1") (serial-of "host/game.elf"))
+           '((nil "") (nil "")))
+    (serial-of "cdrom0:\\ABCD_123.45;1")
+    (setq *test-id* 21)
+    (check "with an ID: it after the first hyphen, then the rest"
+           (title-of 50) (format nil "~A (50 FPS) - ABCD-12345 - ~A" words tail))
+    (setq *test-id* 0)
+    (check "without one: no hyphen for it" (title-of 50) (format nil "~A (50 FPS) - ~A" words tail))
     ;; the frames shown in a stretch of real time, to the nearest frame a second
     (check "frames a second: 100 in 2 s, 59 in 1.0005 s, 30 in 0.9 s, none, no time"
            (list (title-fps 100 2000000) (title-fps 59 1000500) (title-fps 30 900000) (title-fps 0 1000000) (title-fps 5 0))

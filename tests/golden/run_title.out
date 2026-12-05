@@ -8,6 +8,11 @@ ok it does not say kit
 ok the first part fits in 32 characters with three digits of frames
 ok the frames: none, one digit, four, the largest
 ok a title is whole each time: the one before leaves nothing in it
+ok a PS2 disc's boot file: ABCD-12345
+ok a PS1 disc's, without a version: WXYZ-00101
+ok a name of another form: nothing
+ok with an ID: it after the first hyphen, then the rest
+ok without one: no hyphen for it
 ok frames a second: 100 in 2 s, 59 in 1.0005 s, 30 in 0.9 s, none, no time
 ok the window opened: no frame yet
 ok half a second later: the title as it was

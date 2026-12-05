@@ -298,6 +298,11 @@
   (setq *path-buf* (stage-alloc 512) *file-buf* (stage-alloc 4096))
   nil)
 
+;; the boot file's path as SYSTEM.CNF's BOOT names it (staging), for the window's title; 0 when none (an EXE side-loaded)
+(declaim (type u32 *boot-path* *boot-path-len*))
+(defparameter *boot-path* 0)
+(defparameter *boot-path-len* 0)
+
 (defun bios-boot ()
   "boot the disc: SYSTEM.CNF's BOOT (else PSX.EXE), TCB, EVENT and STACK -> 0 or an error"
   (bios-hardware)
@@ -334,6 +339,7 @@
     (setq tcbs (max 1 (min 16 tcbs)) evcbs (max 4 evcbs))
     (say 1 "bios: BOOT=" (text boot (cstr-len boot 250)) " TCB=" (udec tcbs) " EVENT=" (udec evcbs)
          " STACK=" (hex sp 8))
+    (setq *boot-path* boot *boot-path-len* (cstr-len boot 250))
     (kernel-setup tcbs evcbs)
     (wr32 (+ k-boot-conf 8) sp)
     ;; the boot path into RAM: the loader reads guest strings

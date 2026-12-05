@@ -49,6 +49,9 @@
 (defun machine-insns () sys.ps2::*ee-insns*)
 (defun machine-peek (address) (declare (type u32 address)) (sys.ps2::mips-bus-read32-peek address))
 (defun machine-loaded () (apply-options) (setq sys.ps2::*video-told* 0) nil)
+(defun machine-title-id ()
+  (and (/= sys.ps2::*boot-path* 0) (= sys.ps2::*boot-irx* 0)
+       (title-boot-serial sys.ps2::*boot-path* sys.ps2::*boot-path-len*)))
 
 (defun machine-boot ()
   (apply-options)
