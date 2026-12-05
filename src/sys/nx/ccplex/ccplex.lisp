@@ -58,6 +58,9 @@
 (defparameter *ccplex-stopped* 0)       ; the cores stopped on a refusal, a bit each
 (declaim (type (simple-array (unsigned-byte 32) (256)) *ccplex-svcs*))
 (defparameter *ccplex-svcs* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)) ; SVCs from EL0 by number
+;; the requests waiting for their replies (--log 2): a thread's TLS and its ASID in each, 0 free
+(declaim (type (simple-array (unsigned-byte 64) (32)) *ccplex-waiting*))
+(defparameter *ccplex-waiting* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))
 
 ;;; ---- the bus ---------------------------------------------------------------------------------------
 
@@ -169,20 +172,57 @@
     (setf (a64-exc c) exc)
     v))
 
-(defun ccplex-say-ipc (n c)
-  "SendSyncRequest's message in the TLS of core N (C), with --log 2: its type, the CMIF command (when its
-   data starts with SFCI), the data's first words after the command, the TIPC body's first words"
-  (declare (type u32 n) (type a64 c))
-  (let* ((tls (a64-tpidrro c)) (w0 (ccplex-user-word c tls)) (w1 (ccplex-user-word c (+ tls 4)))
-         (off 8))
+(defun ccplex-ipc-raw (c tls)
+  "the raw data's address (16-byte aligned, after the HIPC header, the special header and the descriptors) of
+   the message in the TLS at TLS of core C"
+  (declare (type a64 c) (type u64 tls))
+  (let ((w0 (ccplex-user-word c tls)) (w1 (ccplex-user-word c (+ tls 4))) (off 8))
     (declare (type u64 off))
     (when (logbitp 31 w1)
       (let ((sp (ccplex-user-word c (+ tls 8))))
         (setq off (+ 12 (if (logbitp 0 sp) 8 0) (* 4 (+ (ldb (byte 4 1) sp) (ldb (byte 4 5) sp)))))))
     (setq off (+ off (* 8 (ldb (byte 4 16) w0)) (* 12 (+ (ldb (byte 4 20) w0) (ldb (byte 4 24) w0) (ldb (byte 4 28) w0)))))
-    (let ((raw (+ tls (logand (+ off 15) (lognot 15)))))
+    (+ tls (logand (+ off 15) (lognot 15)))))
+
+(defun ccplex-asid (c)
+  (declare (type a64 c))
+  (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)))
+
+(defun ccplex-wait-reply (c)
+  "SendSyncRequest from the thread on core C: its reply said when the thread is back at EL0"
+  (declare (type a64 c))
+  (let ((done 0))
+    (dotimes (i 16)
+      (when (and (= done 0) (= (aref *ccplex-waiting* (* 2 i)) 0))
+        (setf (aref *ccplex-waiting* (* 2 i)) (a64-tpidrro c) (aref *ccplex-waiting* (+ (* 2 i) 1)) (ccplex-asid c))
+        (setq done 1))))
+  nil)
+
+(defun ccplex-note-return (n c)
+  "core N (C) just went down to EL0: when its thread waits for a reply, the reply's raw words said (--log 2):
+   a domain's reply has its object count, then SFCO; SFCO's word 2 the result"
+  (declare (type u32 n) (type a64 c))
+  (dotimes (i 16)
+    (when (and (/= (aref *ccplex-waiting* (* 2 i)) 0) (= (aref *ccplex-waiting* (* 2 i)) (a64-tpidrro c))
+               (= (aref *ccplex-waiting* (+ (* 2 i) 1)) (ccplex-asid c)))
+      (setf (aref *ccplex-waiting* (* 2 i)) 0)
+      (let ((raw (ccplex-ipc-raw c (a64-tpidrro c))))
+        (say 2 "nx ipc: core " (udec n) " asid " (hex (ccplex-asid c) 4) " reply x0 " (hex (aref (a64-x c) 0) 8)
+             " raw " (hex (ccplex-user-word c raw) 8) " " (hex (ccplex-user-word c (+ raw 4)) 8)
+             " " (hex (ccplex-user-word c (+ raw 8)) 8) " " (hex (ccplex-user-word c (+ raw 12)) 8)
+             " " (hex (ccplex-user-word c (+ raw 16)) 8) " " (hex (ccplex-user-word c (+ raw 20)) 8)
+             " " (hex (ccplex-user-word c (+ raw 24)) 8) " " (hex (ccplex-user-word c (+ raw 28)) 8)
+             " " (hex (ccplex-user-word c (+ raw 32)) 8) " " (hex (ccplex-user-word c (+ raw 36)) 8)))))
+  nil)
+
+(defun ccplex-say-ipc (n c)
+  "SendSyncRequest's message in the TLS of core N (C), with --log 2: its type, the CMIF command (when its
+   data starts with SFCI), the data's first words after the command, the TIPC body's first words"
+  (declare (type u32 n) (type a64 c))
+  (let ((tls (a64-tpidrro c)))
+    (let ((raw (ccplex-ipc-raw c tls)))
       (say 2 "nx ipc: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
-           " handle " (hex (aref (a64-x c) 0) 8) " type " (hex (logand w0 #xFFFF) 4)
+           " handle " (hex (aref (a64-x c) 0) 8) " type " (hex (logand (ccplex-user-word c tls) #xFFFF) 4)
            " magic " (hex (ccplex-user-word c raw) 8) " cmd " (hex (ccplex-user-word c (+ raw 8)) 8)
            " domain cmd " (hex (ccplex-user-word c (+ raw 24)) 8) " object " (hex (ccplex-user-word c (+ raw 4)) 8) " d " (hex (ccplex-user-word c (+ raw 16)) 8) (hex (ccplex-user-word c (+ raw 20)) 8)
            " t " (hex (ccplex-user-word c (+ tls 8)) 8) (hex (ccplex-user-word c (+ tls 12)) 8))))
@@ -196,7 +236,7 @@
     (cond ((and (= el 0) (= now 1) (= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15))
            (let ((imm (logand (aref (a64-sr c) +sr-esr-el1+) #xFF)))
              (setf (aref *ccplex-svcs* imm) (+ (aref *ccplex-svcs* imm) 1))
-             (when (and (= imm #x21) (>= *fmt-verbose* 2)) (ccplex-say-ipc n c))
+             (when (and (= imm #x21) (>= *fmt-verbose* 2)) (ccplex-say-ipc n c) (ccplex-wait-reply c))
              (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
                   " svc " (hex imm 2) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
                   " x0 " (hex (aref (a64-x c) 0) 16) " x1 " (hex (aref (a64-x c) 1) 16))
@@ -231,7 +271,9 @@
               (setf (a64-irq c) (gic-irq *gic* n) (a64-fiq c) (gic-fiq *gic* n))
               (let ((el (a64-el c)))
                 (a64-step c)
-                (unless (= (a64-el c) el) (when (> (a64-el c) el) (ccplex-note-entry n c el))))
+                (unless (= (a64-el c) el)
+                  (when (> (a64-el c) el) (ccplex-note-entry n c el))
+                  (when (and (= (a64-el c) 0) (>= *fmt-verbose* 2)) (ccplex-note-return n c))))
               (setq *soc-cpu* 0)
               (setf (aref *ccplex-insns* n) (+ (aref *ccplex-insns* n) 1))
               (when (and (= (a64-warm-req c) 1) (/= (a64-wait c) 0))

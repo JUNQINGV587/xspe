@@ -129,29 +129,42 @@
       (setq n (+ n (ldb (byte 24 0) (dev-dma-read32 (tse-iova s (+ ll 8 (* 8 i))))))))
     n))
 
-(defun tse-ll-addr (s ll k)
-  "the bus address of byte K of the list at LL"
-  (declare (type tegra-se s) (type u32 ll) (type u64 k))
-  (let ((i 0) (r 0) (found 0) (n (+ (dev-dma-read32 (tse-iova s ll)) 1)))
-    (loop while (and (= found 0) (< i n)) do
+(defun tse-ll-copy (s ll k ea n out)
+  "N bytes between byte K of the list at LL and flat EA: OUT 0 from the list to EA, 1 from EA to the list.
+   The list is walked once, a page translated once"
+  (declare (type tegra-se s) (type u32 ll ea n out) (type u64 k))
+  (let ((i 0) (done 0) (vp #xFFFFFFFFFFFFFFFF) (pp 0) (entries (+ (dev-dma-read32 (tse-iova s ll)) 1)))
+    (declare (type u64 vp pp) (type u32 i done))
+    (loop while (and (< done n) (< i entries)) do
       (let ((a (dev-dma-read32 (tse-iova s (+ ll 4 (* 8 i)))))
             (sz (ldb (byte 24 0) (dev-dma-read32 (tse-iova s (+ ll 8 (* 8 i)))))))
-        (if (< k sz) (setq r (+ a k) found 1) (setq k (- k sz) i (+ i 1)))))
-    r))
+        (if (>= k sz)
+            (setq k (- k sz))
+            (progn
+              (loop while (and (< done n) (< k sz)) do
+                (let ((va (+ a k)))
+                  (when (/= (ash va -12) vp)
+                    (setq vp (ash va -12) pp (ash (tse-iova s (ash vp 12)) -12)))
+                  (let ((pa (logior (ash pp 12) (logand va #xFFF))))
+                    (if (= out 0)
+                        (mem-write 8 (+ ea done) (dev-dma-read8 pa))
+                        (dev-dma-write8 pa (mem-read 8 (+ ea done))))))
+                (setq k (+ k 1) done (+ done 1)))
+              (setq k 0)))
+        (setq i (+ i 1))))
+    ;; past the list's end: the bytes read as zeros, writes dropped
+    (when (= out 0) (loop while (< done n) do (mem-write 8 (+ ea done) 0) (setq done (+ done 1)))))
+  nil)
 
 (defun tse-in (s k ea n)
   "N input bytes from byte K of the IN list to flat EA"
   (declare (type tegra-se s) (type u64 k) (type u32 ea n))
-  (let ((ll (tse-r s #x18)))
-    (dotimes (i n) (mem-write 8 (+ ea i) (dev-dma-read8 (tse-iova s (tse-ll-addr s ll (+ k i)))))))
-  nil)
+  (tse-ll-copy s (tse-r s #x18) k ea n 0))
 
 (defun tse-out (s k ea n)
   "N output bytes from flat EA to byte K of the OUT list"
   (declare (type tegra-se s) (type u64 k) (type u32 ea n))
-  (let ((ll (tse-r s #x24)))
-    (dotimes (i n) (dev-dma-write8 (tse-iova s (tse-ll-addr s ll (+ k i))) (mem-read 8 (+ ea i)))))
-  nil)
+  (tse-ll-copy s (tse-r s #x24) k ea n 1))
 
 ;;; ---- key slots -------------------------------------------------------------------------------
 
