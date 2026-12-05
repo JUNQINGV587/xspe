@@ -275,4 +275,7 @@ reference's; on RADV a few words a thousand primitives land a float step
 apart (tests/present `present_gsraster`). The exact form for MLE and LLE
 builds (integer planes set up per primitive) is not written yet: the PS2
 has no MLE or LLE build. A primitive that samples pages it writes, or
-writes FRAME and ZBUF on a shared page, is drawn by the reference.
+writes FRAME and ZBUF on a shared page, is drawn by the reference, unless
+it is a sprite or a triangle whose pages meet only between bands of its
+frame's page rows: the device then draws it band after band, top first,
+as the reference walks its rows.

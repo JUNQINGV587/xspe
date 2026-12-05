@@ -7,9 +7,10 @@
 ;; compared word for word: the build's semantics are HLE's (floats on the device; docs/gfx.md), so a
 ;; differing word is near (each byte within 2) or far; the far words must stay under a bound, and the
 ;; device then starts again from the reference's memory. Primitives the device declines are drawn by the
-;; reference alone and uploaded; a sprite whose pages meet only between its bands of rows (its frame running
-;; into the depth buffer's pages, its texture the frame buffer) is drawn by the device band after band. Lowered with the unix and vulkan resolutes and run on the real device
-;; (gpu.cmake); prints SKIP without one or without shaderInt64 and shaderFloat64.
+;; reference alone and uploaded; a sprite or a triangle whose pages meet only between its bands of rows (a
+;; frame running into the depth buffer's pages, a texture that is the frame buffer, a triangle copying rows it
+;; drew itself) is drawn by the device band after band. Lowered with the unix and vulkan resolutes and run on
+;; the real device (gpu.cmake); prints SKIP without one or without shaderInt64 and shaderFloat64.
 
 (defpackage :present-gsraster-test
   (:use :cl :core :isa.gs :present :gsvk))
@@ -149,6 +150,35 @@
   (gs-write *g* #x03 (logior (* 16 640) (ash (* 16 450) 16)))
   (gs-write *g* #x05 (logior (* 16 (+ 2048 640)) (ash (* 16 (+ 2048 450)) 16))))
 
+(defun feedback-vertex (x y u v)
+  (gs-write *g* #x03 (logior u (ash v 16)))
+  (gs-write *g* #x05 (logior (* 16 (+ 2048 x)) (ash (* 16 (+ 2048 y)) 16))))
+
+(defun feedback-triangles ()
+  "two triangles that sample the frame buffer they draw: the first from 64 pixels to the right in the same
+   rows (left to the reference), the second copies each row from 48 rows above, rows it may have drawn itself
+   (drawn in bands of page rows, as the reference walks its rows)"
+  (gs-write *g* #x1A 1) (gs-write *g* #x18 (logior (ash 2048 4) (ash (ash 2048 4) 32)))
+  (gs-write *g* #x40 (logior 0 (ash 639 16) (ash 0 32) (ash 447 48)))
+  (gs-write *g* #x42 0) (gs-write *g* #x45 0) (gs-write *g* #x4A 0) (gs-write *g* #x22 0) (gs-write *g* #x49 0)
+  ;; FRAME PSMCT32 at block 0, 640 wide; ZBUF not written; TEST ZTE, ALWAYS; the texture the frame itself,
+  ;; 1024 x 512, decal, clamped, nearest
+  (gs-write *g* #x4C (logior 0 (ash 10 16) (ash #x00 24)))
+  (gs-write *g* #x4E (logior 140 (ash 1 24) (ash 1 32)))
+  (gs-write *g* #x47 (logior (ash 1 16) (ash 1 17)))
+  (gs-write *g* #x06 (logior 0 (ash 10 14) (ash #x00 20) (ash 10 26) (ash 9 30) (ash 1 34) (ash 1 35)))
+  (gs-write *g* #x14 0) (gs-write *g* #x08 (logior 1 (ash 1 2)))
+  (gs-write *g* #x00 (logior 3 (ash 1 4) (ash 1 8)))
+  (gs-write *g* #x01 #x80808080)
+  ;; UV at texel centres, so no quotient lands on a texel's edge; the reference's draw of the second goes
+  ;; first, so what the device draws of the first is what the check sees
+  (feedback-vertex 20 100 (+ (* 16 (+ 20 64)) 8) (+ (* 16 100) 8))
+  (feedback-vertex 500 130 (+ (* 16 (+ 500 64)) 8) (+ (* 16 130) 8))
+  (feedback-vertex 300 400 (+ (* 16 (+ 300 64)) 8) (+ (* 16 400) 8))
+  (feedback-vertex 20 100 (+ (* 16 20) 8) (+ (* 16 (- 100 48)) 8))
+  (feedback-vertex 600 130 (+ (* 16 600) 8) (+ (* 16 (- 130 48)) 8))
+  (feedback-vertex 300 400 (+ (* 16 300) 8) (+ (* 16 (- 400 48)) 8)))
+
 ;;; ---- the check -----------------------------------------------------------------------------------------
 
 (defun near-p (d r)
@@ -205,6 +235,7 @@
          (when (= (rnd 8) 0) (state))
          (primitive))
        (spill-sprites)
+       (feedback-triangles)
        (check (+ round 1)))
      ;; the counts of words apart are the driver's (lavapipe's IEEE floats gave none, RADV's 1 near and 8 far
      ;; on 2026-12-05), so only a check past the bound says them

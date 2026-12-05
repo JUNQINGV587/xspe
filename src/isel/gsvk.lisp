@@ -544,6 +544,7 @@
   (drawn 0 :type u64) (declined-draws 0 :type u64)
   (decl-tex 0 :type u64) (decl-fz 0 :type u64) (decl-psm 0 :type u64)  ; declined: by sampling, FRAME/ZBUF, PSM
   (tu0 0 :type u32) (tv0 0 :type u32) (tu1 0 :type u32) (tv1 0 :type u32)  ; the texels it may sample
+  (ru0 0 :type s32) (rv0 0 :type s32) (ru1 0 :type s32) (rv1 0 :type s32)  ; their coordinates' range, gathered
   ;; the primitive's parameters and CLUT, written here and copied into a block a dispatch (a primitive drawn
   ;; in bands of rows is several dispatches of one set of them); banded 1: draw it so
   (sh (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (256)))
@@ -827,42 +828,72 @@
     (2 (max lo (min c hi)))
     (t (if (and (>= c 0) (< c size)) c -1))))
 
+(defun texel-span-begin (v)
+  "an empty range of texel coordinates, for TEXEL-SPAN-NOTE"
+  (declare (type gsvk v))
+  (setf (gv-ru0 v) #x7FFFFFFF (gv-ru1 v) (- #x7FFFFFFF) (gv-rv0 v) #x7FFFFFFF (gv-rv1 v) (- #x7FFFFFFF))
+  nil)
+
+(defun texel-span-note (v fst s tt q tw th)
+  "a point of the primitive into the range: S TT its U V (12.4) when FST is 1, else its S T, divided by Q"
+  (declare (type gsvk v) (type u32 fst tw th) (type single-float s tt q))
+  (let* ((qq (if (= q 0.0) 1.0e-30 q))
+         (su (if (= fst 1) (ash (floor s) -4)
+                 (let ((f (* (/ s qq) (float tw 1.0))))
+                   (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f)))))
+         (sv (if (= fst 1) (ash (floor tt) -4)
+                 (let ((f (* (/ tt qq) (float th 1.0))))
+                   (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f))))))
+    (declare (type s32 su sv))
+    (setf (gv-ru0 v) (min (gv-ru0 v) su) (gv-ru1 v) (max (gv-ru1 v) su)
+          (gv-rv0 v) (min (gv-rv0 v) sv) (gv-rv1 v) (max (gv-rv1 v) sv))
+    ;; a Q of no positive value: S / Q is not bounded by the points' values, so any texel may be read
+    (when (and (= fst 0) (<= q 0.0))
+      (setf (gv-ru0 v) -1000000 (gv-ru1 v) 1000000 (gv-rv0 v) -1000000 (gv-rv1 v) 1000000)))
+  nil)
+
+(defun texel-span-end (g v tw th)
+  "the range gathered a texel wider, kept within the texture by the wrap modes, or all of the texture when a
+   repeat may take it anywhere (or nothing was gathered), into (TU0 TV0 TU1 TV1)"
+  (declare (type gfx g) (type gsvk v) (type u32 tw th))
+  (let* ((none (> (gv-ru0 v) (gv-ru1 v)))
+         (a (clamp-texel (- (gv-ru0 v) 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
+                         (gfx-ref g sampler 0 region-u1)))
+         (b (clamp-texel (+ (gv-ru1 v) 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
+                         (gfx-ref g sampler 0 region-u1)))
+         (c (clamp-texel (- (gv-rv0 v) 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
+                         (gfx-ref g sampler 0 region-v1)))
+         (d (clamp-texel (+ (gv-rv1 v) 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
+                         (gfx-ref g sampler 0 region-v1))))
+    ;; region repeat maps any coordinate inside the texture's region: all of it
+    (if (or none (< a 0) (< b 0) (= (wrap-code (gfx-ref g sampler 0 address-u)) 3))
+        (setf (gv-tu0 v) 0 (gv-tu1 v) (- tw 1))
+        (setf (gv-tu0 v) (min a b) (gv-tu1 v) (max a b)))
+    (if (or none (< c 0) (< d 0) (= (wrap-code (gfx-ref g sampler 0 address-v)) 3))
+        (setf (gv-tv0 v) 0 (gv-tv1 v) (- th 1))
+        (setf (gv-tv0 v) (min c d) (gv-tv1 v) (max c d))))
+  nil)
+
+(defun texel-note-vertex (g v i fst tw th)
+  "immediate vertex I into the range (a sprite's coordinates divided by its second vertex's Q)"
+  (declare (type gfx g) (type gsvk v) (type u32 i fst tw th))
+  (if (= fst 1)
+      (texel-span-note v 1 (float (gfx-ref g immediate i u) 1.0) (float (gfx-ref g immediate i v) 1.0) 1.0 tw th)
+      (texel-span-note v 0 (gfx-ref g immediate i s) (gfx-ref g immediate i tt) (gfx-ref g immediate i q) tw th))
+  nil)
+
 (defun texel-rect (g n tw th)
   "the texels the primitive of N immediate vertices may sample, into (TU0 TV0 TU1 TV1): its vertices'
    coordinates' range a texel wider (a perspective coordinate's extremes are at the vertices), kept within
    the texture by the wrap modes, or all of the texture when a repeat may take it anywhere"
   (declare (type gfx g) (type u32 n tw th))
-  (let ((v *gv*) (fst (- 1 (gfx-ref g coordinates perspective))) (sprite (= n 2))
-        (u0 #x7FFFFFFF) (u1 (- #x7FFFFFFF)) (w0 #x7FFFFFFF) (w1 (- #x7FFFFFFF)))
-    (declare (type s32 u0 u1 w0 w1))
+  (let ((v *gv*) (fst (- 1 (gfx-ref g coordinates perspective))))
+    (texel-span-begin v)
     (dotimes (i n)
-      (let* ((qi (if (and sprite (= fst 0)) (gfx-ref g immediate 1 q) (gfx-ref g immediate i q)))
-             (q (if (= qi 0.0) 1.0e-30 qi))
-             (su (if (= fst 1) (ash (gfx-ref g immediate i u) -4)
-                     (let ((f (* (/ (gfx-ref g immediate i s) q) (float tw 1.0))))
-                       (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f)))))
-             (sv (if (= fst 1) (ash (gfx-ref g immediate i v) -4)
-                     (let ((f (* (/ (gfx-ref g immediate i tt) q) (float th 1.0))))
-                       (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f))))))
-        (setq u0 (min u0 su) u1 (max u1 su) w0 (min w0 sv) w1 (max w1 sv))
-        ;; a Q of no positive value: S / Q is not bounded by the vertices' values, so any texel may be read
-        (when (and (= fst 0) (<= qi 0.0))
-          (setq u0 -1000000 u1 1000000 w0 -1000000 w1 1000000))))
-    (let ((a (clamp-texel (- u0 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
-                          (gfx-ref g sampler 0 region-u1)))
-          (b (clamp-texel (+ u1 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
-                          (gfx-ref g sampler 0 region-u1)))
-          (c (clamp-texel (- w0 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
-                          (gfx-ref g sampler 0 region-v1)))
-          (d (clamp-texel (+ w1 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
-                          (gfx-ref g sampler 0 region-v1))))
-      ;; region repeat maps any coordinate inside the texture's region: all of it
-      (if (or (< a 0) (< b 0) (= (wrap-code (gfx-ref g sampler 0 address-u)) 3))
-          (setf (gv-tu0 v) 0 (gv-tu1 v) (- tw 1))
-          (setf (gv-tu0 v) (min a b) (gv-tu1 v) (max a b)))
-      (if (or (< c 0) (< d 0) (= (wrap-code (gfx-ref g sampler 0 address-v)) 3))
-          (setf (gv-tv0 v) 0 (gv-tv1 v) (- th 1))
-          (setf (gv-tv0 v) (min c d) (gv-tv1 v) (max c d)))))
+      (if (and (= n 2) (= fst 0))
+          (texel-span-note v 0 (gfx-ref g immediate i s) (gfx-ref g immediate i tt) (gfx-ref g immediate 1 q) tw th)
+          (texel-note-vertex g v i fst tw th)))
+    (texel-span-end g v tw th))
   nil)
 (defun gsvk-declined () (gv-declined-draws *gv*))
 (defun gsvk-drawn-x0 () (gv-dx0 *gv*)) (defun gsvk-drawn-y0 () (gv-dy0 *gv*))
@@ -905,7 +936,8 @@
 (defun gsvk-draw (gs)
   "draw the primitive GS's abstract state holds (GS-STATE), as the reference would -> 1 drawn (or nothing
    to draw), 0 declined: a primitive that samples pages it writes, or writes FRAME and ZBUF on a page they
-   share (the reference's pixel order decides those, which parallel invocations do not keep)"
+   share (the reference's pixel order decides those, which parallel invocations do not keep), but a sprite
+   or a triangle where that happens only between bands of FRAME's page rows, drawn band after band"
   (declare (type gsm gs))
   (let* ((v *gv*) (g (gsm-gfx gs)) (n (gfx-ref g immediate count)) (top (gfx-ref g primitive topology))
          (fpsm (psm-of (gfx-ref g color-target 0 format) (gfx-ref g attachment 0 layout)))
@@ -954,13 +986,20 @@
                        (= (gfx-ref g depth-attachment layout) (gfx-code texture-layout gs-swizzle))))
           (setq clash 3))
         (setf (gv-banded v) 0)
-        ;; a sprite whose pages meet only between its rows' bands: drawn band after band, as the reference walks
-        ;; its rows, the order between them kept
-        (when (and (or (= clash 1) (= clash 2)) (= top (gfx-code topology rectangle-list))
-                   (= (sprite-bands-safe-p g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm th px0 py0 px1 py1) 1))
+        ;; a sprite or a triangle whose pages meet only between its rows' bands: drawn band after band, as the
+        ;; reference walks its rows, the order between them kept
+        (when (and (or (= clash 1) (= clash 2))
+                   (or (and (= top (gfx-code topology rectangle-list))
+                            (= (sprite-bands-safe-p g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm th px0 py0 px1 py1) 1))
+                       (and (= top (gfx-code topology triangle-list))
+                            (= (triangle-bands-safe-p g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm tw th
+                                                      px0 py0 px1 py1)
+                               1))))
           (setf (gv-banded v) 1)
           (setq clash 0))
         (unless (= clash 0)
+          ;; the bands' test left a band's texels: the message names the primitive's
+          (when (= tme 1) (texel-rect g n tw th))
           (setf (gv-declined-draws v) (+ (gv-declined-draws v) 1))
           (case clash
             (1 (setf (gv-decl-tex v) (+ (gv-decl-tex v) 1)))
@@ -1050,6 +1089,21 @@
   (declare (type u8 psm))
   (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
 
+(defun band-pages-meet-p (v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm px0 r px1 e)
+  "1 when pixel rows R..E (columns PX0..PX1) write a page that they also sample (the texels TU0..TV1) or
+   write as both FRAME and ZBUF, where the reference's order of pixels within the rows would decide"
+  (declare (type gsvk v) (type u32 fbp fbw zbp zw tme tbp tbw) (type u8 fpsm zpsm tpsm) (type s32 px0 r px1 e))
+  (let ((bp (gv-bp v)) (bz (gv-bz v)) (bt (gv-bt v)) (meet 0))
+    (dotimes (p 512) (setf (aref bp p) 0 (aref bz p) 0 (aref bt p) 0))
+    (gsvk-pages-of bp fbp fbw fpsm px0 r px1 e 1)
+    (when (= zw 1) (gsvk-pages-of bz zbp fbw zpsm px0 r px1 e 1))
+    (when (= tme 1) (gsvk-pages-of bt tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) 1))
+    (dotimes (p 512)
+      (when (or (and (= (aref bt p) 1) (or (= (aref bp p) 1) (= (aref bz p) 1)))
+                (and (= (aref bp p) 1) (= (aref bz p) 1)))
+        (setq meet 1)))
+    meet))
+
 (defun sprite-bands-safe-p (g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm th px0 py0 px1 py1)
   "1 when the sprite's FRAME, ZBUF and texel pages meet only between bands of FRAME's page rows (rows PY0..PY1,
    the texel rows each band samples from the sprite's V by its rows, as GS-SPRITE maps them, a texel wider), 0
@@ -1061,21 +1115,64 @@
          (va (if (= fst 1) (float (gfx-ref g immediate 0 v) 1.0) (/ (gfx-ref g immediate 0 tt) q1)))
          (vb (if (= fst 1) (float (gfx-ref g immediate 1 v) 1.0) (/ (gfx-ref g immediate 1 tt) q1)))
          (y0 (min ya yb)) (y1 (max ya yb)) (v0 (if (<= ya yb) va vb)) (v1 (if (<= ya yb) vb va))
-         (dy (float (max 1 (- y1 y0)) 1.0)) (ph (page-h fpsm)) (r py0) (ok 1)
-         (bp (gv-bp v)) (bz (gv-bz v)) (bt (gv-bt v)))
+         (dy (float (max 1 (- y1 y0)) 1.0)) (ph (page-h fpsm)) (r py0) (ok 1))
     (declare (type s32 ya yb y0 y1 r) (type single-float va vb v0 v1 dy q1))
     (loop while (and (= ok 1) (<= r py1)) do
       (let* ((e (min py1 (- (* ph (+ 1 (floor r ph))) 1))))
-        (dotimes (p 512) (setf (aref bp p) 0 (aref bz p) 0 (aref bt p) 0))
-        (gsvk-pages-of bp fbp fbw fpsm px0 r px1 e 1)
-        (when (= zw 1) (gsvk-pages-of bz zbp fbw zpsm px0 r px1 e 1))
-        (when (= tme 1)
-          (sprite-band-texel-rows g v v0 v1 y0 dy fst th r e)
-          (gsvk-pages-of bt tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) 1))
-        (dotimes (p 512)
-          (when (or (and (= (aref bt p) 1) (or (= (aref bp p) 1) (= (aref bz p) 1)))
-                    (and (= (aref bp p) 1) (= (aref bz p) 1)))
-            (setq ok 0)))
+        (when (= tme 1) (sprite-band-texel-rows g v v0 v1 y0 dy fst th r e))
+        (when (= (band-pages-meet-p v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm px0 r px1 e) 1)
+          (setq ok 0))
+        (setq r (+ e 1))))
+    ok))
+
+(defun triangle-point (g v fst a b y tw th)
+  "the point of the triangle's edge from immediate vertex A to B at Y (12.4, strictly between their Ys) into
+   the texel range: the coordinates are affine along the edge, a perspective one's S, T and Q each"
+  (declare (type gfx g) (type gsvk v) (type u32 fst a b tw th) (type s32 y))
+  (let* ((ya (gfx-ref g immediate a y)) (yb (gfx-ref g immediate b y))
+         (k (/ (float (- y ya) 1.0) (float (- yb ya) 1.0))))
+    (declare (type s32 ya yb) (type single-float k))
+    (if (= fst 1)
+        (let ((ua (float (gfx-ref g immediate a u) 1.0)) (va (float (gfx-ref g immediate a v) 1.0)))
+          (texel-span-note v 1 (+ ua (* k (- (float (gfx-ref g immediate b u) 1.0) ua)))
+                           (+ va (* k (- (float (gfx-ref g immediate b v) 1.0) va))) 1.0 tw th))
+        (let ((sa (gfx-ref g immediate a s)) (ta (gfx-ref g immediate a tt)) (qa (gfx-ref g immediate a q)))
+          (texel-span-note v 0 (+ sa (* k (- (gfx-ref g immediate b s) sa))) (+ ta (* k (- (gfx-ref g immediate b tt) ta)))
+                           (+ qa (* k (- (gfx-ref g immediate b q) qa))) tw th))))
+  nil)
+
+(defun triangle-band-texels (g v r e tw th)
+  "the texels pixel rows R..E of the triangle sample, into TU0..TV1: the coordinates' range over its part
+   between rows R - 1 and E + 1 (its corners: the vertices within, the edges' crossings of the two rows; an
+   affine coordinate's extremes, and a perspective one's where Q stays positive, are at the corners), a texel
+   wider, kept by the wrap modes"
+  (declare (type gfx g) (type gsvk v) (type s32 r e) (type u32 tw th))
+  (let ((fst (- 1 (gfx-ref g coordinates perspective))) (lo (* 16 (- r 1))) (hi (* 16 (+ e 1))))
+    (declare (type s32 lo hi))
+    (texel-span-begin v)
+    (dotimes (i 3)
+      (let ((y (gfx-ref g immediate i y)))
+        (when (and (>= y lo) (<= y hi)) (texel-note-vertex g v i fst tw th))))
+    (dotimes (i 3)
+      (let* ((a i) (b (if (= i 2) 0 (+ i 1))) (ya (gfx-ref g immediate a y)) (yb (gfx-ref g immediate b y)))
+        (declare (type s32 ya yb))
+        (when (or (and (< ya lo) (< lo yb)) (and (< yb lo) (< lo ya))) (triangle-point g v fst a b lo tw th))
+        (when (or (and (< ya hi) (< hi yb)) (and (< yb hi) (< hi ya))) (triangle-point g v fst a b hi tw th))))
+    (texel-span-end g v tw th))
+  nil)
+
+(defun triangle-bands-safe-p (g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm tw th px0 py0 px1 py1)
+  "1 when the triangle's FRAME, ZBUF and texel pages meet only between bands of FRAME's page rows (rows
+   PY0..PY1, each band's texels from TRIANGLE-BAND-TEXELS), 0 when they meet within a band"
+  (declare (type gfx g) (type gsvk v) (type u32 fbp fbw zbp zw tme tbp tbw tw th) (type u8 fpsm zpsm tpsm)
+           (type s32 px0 py0 px1 py1))
+  (let ((ph (page-h fpsm)) (r py0) (ok 1))
+    (declare (type s32 r))
+    (loop while (and (= ok 1) (<= r py1)) do
+      (let ((e (min py1 (- (* ph (+ 1 (floor r ph))) 1))))
+        (when (= tme 1) (triangle-band-texels g v r e tw th))
+        (when (= (band-pages-meet-p v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm px0 r px1 e) 1)
+          (setq ok 0))
         (setq r (+ e 1))))
     ok))
 
@@ -1156,8 +1253,18 @@
              (pv! at :pv-tl0 (if (top-left-p x1 y1 x2 y2) 1 0)) (pv! at :pv-tl1 (if (top-left-p x2 y2 x0 y0) 1 0))
              (pv! at :pv-tl2 (if (top-left-p x0 y0 x1 y1) 1 0))
              (pv! at :pv-area-lo (ldb (byte 32 0) area)) (pv! at :pv-area-hi (ldb (byte 32 32) area))
-             (pv! at :gd-ox bx0) (pv! at :gd-oy by0)
-             (dispatch v (gv-triangle v) at (+ 1 (- bx1 bx0)) (+ 1 (- by1 by0))))))))
+             (pv! at :gd-ox bx0)
+             (if (= (gv-banded v) 0)
+                 (progn (pv! at :gd-oy by0) (dispatch v (gv-triangle v) at (+ 1 (- bx1 bx0)) (+ 1 (- by1 by0))))
+                 ;; in the bands of FRAME's page rows, top first, as the sprite's
+                 (let ((ph (page-h (gv-fpsm v))) (r by0))
+                   (declare (type s32 r))
+                   (loop while (<= r by1) do
+                     (let ((e (min by1 (- (* ph (+ 1 (floor r ph))) 1))))
+                       (pv! at :gd-oy r)
+                       (dispatch v (gv-triangle v) at (+ 1 (- bx1 bx0)) (+ 1 (- e r)))
+                       (setf (gv-bands v) (+ (gv-bands v) 1))
+                       (setq r (+ e 1)))))))))))
     ((= top (gfx-code topology line-list))
      (let ((steps (max 1 (ash (max (abs (- (gfx-ref g immediate 1 x) (gfx-ref g immediate 0 x)))
                                    (abs (- (gfx-ref g immediate 1 y) (gfx-ref g immediate 0 y))))
