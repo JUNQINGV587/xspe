@@ -197,6 +197,24 @@
   (dotimes (i 6) (mips-bus-write32 #x1F801820 #xFE000000))
   (say-hex "a full out FIFO: its words" *mdec-out-n*)
   (setq *mdec-out-n* 0 *mdec-out-pos* 0)
+  ;; ---- the next interrupt waits 2000 cycles after an acknowledge: MotorOn's INT2, due while its INT3 is
+  ;; unacknowledged, comes then, so a handler that clears I_STAT after HINTSTS sees it as a new edge
+  (setq *disc-open* 1 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-int-free-at* 0)
+  (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F)
+  (bus-store8 #x1F801800 0) (bus-store8 #x1F801801 7)     ; MotorOn
+  (advance 200000)                                         ; its INT3
+  (advance 100000)                                         ; and its INT2 due behind it
+  (let ((first (logand *cd-if* 7)))
+    (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 7)
+    (let ((at-once (logand *cd-if* 7)))
+      (advance 1999)
+      (let ((before (logand *cd-if* 7)))
+        (advance 1)
+        (say-hex "MotorOn: its INT, then after the acknowledge at once, 1999 cycles on, 2000 on"
+                 (list first at-once before (logand *cd-if* 7))))))
+  (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F)
+  (setq *disc-open* 0 *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
+  (sched-at ev-cdrom ev-never)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)

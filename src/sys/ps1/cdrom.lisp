@@ -8,8 +8,10 @@
 ;;;; bytes ("CDROM Controller Command Summary"), some later with INT2; the
 ;;;; reads deliver a sector a period (75 a second, 150 at double speed) with
 ;;;; INT1; INT5 reports errors. The interrupts are queued: the next one is
-;;;; delivered once the last is acknowledged (HCLRCTL). IRQ2 is (HINTMSK AND
-;;;; HINTSTS) non-zero.
+;;;; delivered once the last is acknowledged (HCLRCTL), no sooner than
+;;;; CD-INT-GAP cycles after that ("a small delay between the acknowledge and
+;;;; the next interrupt", "Data Request"; mednafen's cdc.c waits 2000). IRQ2
+;;;; is (HINTMSK AND HINTSTS) non-zero.
 ;;;;
 ;;;; A Setloc is unprocessed until a read, a seek or a play takes it ("Seek
 ;;;; Commands"); a read without one goes on if the drive is reading, or, paused,
@@ -36,13 +38,14 @@
 (defconstant cd-period-1x 451584)       ; 33868800 / 75
 (defconstant cd-ack-delay 50401)
 (defconstant cd-init-delay 81102)
+(defconstant cd-int-gap 2000)
 
 (declaim (type u8 *cd-bank* *cd-ie* *cd-if* *cd-pcount* *cd-rcount* *cd-rpos* *cd-busy* *cd-cmd*
                *cd-mode* *cd-state* *cd-motor* *cd-bfrd* *cd-filter-file* *cd-filter-chan* *cd-mute*
                *cd-shell* *cd-npend* *cd-report-n* *cd-setloc-new*)
          (type u32 *cd-lba* *cd-setloc* *cd-data-pos* *cd-data-size* *cd-sector* *cd-data*
                    *cd-ready* *cd-ready-n* *cd-data-n*)
-         (type u64 *cd-ack-at* *cd-next-sector* *cd-ready-at*)
+         (type u64 *cd-ack-at* *cd-next-sector* *cd-ready-at* *cd-int-free-at*)
          (type (simple-array (unsigned-byte 8) (16)) *cd-param* *cd-resp*)
          (type (simple-array (unsigned-byte 8) (4)) *cd-pend-type* *cd-pend-len*)
          (type (simple-array (unsigned-byte 64) (4)) *cd-pend-at*)
@@ -58,6 +61,7 @@
 (defparameter *cd-busy* 0)
 (defparameter *cd-cmd* 0)
 (defparameter *cd-ack-at* #xFFFFFFFFFFFFFFFF)
+(defparameter *cd-int-free-at* 0)       ; the next interrupt no sooner (CD-INT-GAP after an acknowledge)
 (defparameter *cd-mode* 0)
 (defparameter *cd-state* 0)            ; 0 idle, 1 seeking for a read, 2 reading, 3 playing, 4 seeking for play
 (defparameter *cd-motor* 1)
@@ -104,7 +108,7 @@
 (defun cdrom-init ()
   (setq *cd-sector* (stage-alloc 2352) *cd-data* (stage-alloc 2352) *cd-ready* (stage-alloc 2352)
         *cd-lba* 150 *cd-setloc* 150 *cd-setloc-new* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-ie* 0
-        *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
+        *cd-int-free-at* 0 *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
   nil)
 
 ;;; ---- status and interrupts ------------------------------------------------------------------
@@ -170,7 +174,8 @@
 
 (defun cd-deliver ()
   "the first queued interrupt, when it is due and the last one is acknowledged"
-  (when (and (> *cd-npend* 0) (= (logand *cd-if* 7) 0) (<= (aref *cd-pend-at* 0) *now*))
+  (when (and (> *cd-npend* 0) (= (logand *cd-if* 7) 0) (<= (aref *cd-pend-at* 0) *now*)
+             (<= *cd-int-free-at* *now*))
     (setq *cd-if* (logior (logand *cd-if* #x18) (aref *cd-pend-type* 0))
           *cd-rcount* (aref *cd-pend-len* 0) *cd-rpos* 0)
     (dotimes (k 16) (setf (aref *cd-resp* k) (if (< k *cd-rcount*) (aref *cd-pend-bytes* k) 0)))
@@ -189,7 +194,7 @@
   (let ((m (min *cd-ack-at* *cd-next-sector*)))
     (declare (type u64 m))
     (when (and (> *cd-npend* 0) (= (logand *cd-if* 7) 0))
-      (setq m (min m (max *now* (aref *cd-pend-at* 0)))))
+      (setq m (min m (max *now* (aref *cd-pend-at* 0) *cd-int-free-at*))))
     (sched-at ev-cdrom m))
   nil)
 
@@ -441,6 +446,8 @@
            (setq *cd-bfrd* 0 *cd-data-size* 0 *cd-data-pos* 0)))
       ((and (= r 2) (= b 1)) (setq *cd-ie* (logand v #x1F)) (cd-irq-check))   ; HINTMSK
       ((and (= r 3) (= b 1))                                ; HCLRCTL
+       (when (and (/= (logand *cd-if* 7) 0) (= (logand *cd-if* (lognot v) 7) 0))
+         (setq *cd-int-free-at* (+ *now* cd-int-gap)))
        (setq *cd-if* (logand *cd-if* (lognot (logand v #x1F))))
        (when (logbitp 6 v) (setq *cd-pcount* 0))
        (when (= (logand *cd-if* 7) 0) (setq *cd-rcount* 0 *cd-rpos* 0))

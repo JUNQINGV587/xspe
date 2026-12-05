@@ -35,6 +35,7 @@ the next command: output words, MADR (2 more blocks): 780 20200
 read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28): 20200 0 0 0
 mdec: the out FIFO is full (131072 words): decode 30000006 made 192 words, 72 taken, 120 dropped
 a full out FIFO: its words: 20000
+MotorOn: its INT, then after the acknowledge at once, 1999 cycles on, 2000 on: 3 0 0 2
 pad answers (nothing pressed: switches FFFFh): FF415AFFFF
 SIO IRQ7 raised by the acknowledgements, SR.9: 1 1
 card read frame 0: FLAG ID1 ID2, ack, the data's first bytes, end byte: 8 5A 5D 5C 5D 4D 43 47
