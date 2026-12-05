@@ -280,7 +280,6 @@
                    (4 (ldb (byte 1 22) c1)) (5 (ldb (byte 1 21) c1)) (otherwise (ldb (byte 1 20) c1)))))
         (when (and (= off 0) (pica-lut-supported config k)) (setq enable (logior enable (ash 1 k))))
         (when (= (ldb (byte 1 (+ 1 (* 4 k))) abs-reg) 0) (setq absolute (logior absolute (ash 1 k))))))
-    (when (and (= on 1) (or (logbitp 0 c0) (/= (ldb (byte 2 28) c0) 0))) (pica-refuse g +gwhy-lighting+))
     (setf (gs lighting enable) on
           (gs lighting count) (+ 1 (ldb (byte 3 0) (pg-reg g #x1c2)))
           (gs lighting order) order (gs lighting config) config
@@ -288,7 +287,12 @@
           (gs lighting fresnel) (ldb (byte 2 2) c0) (gs lighting clamp-highlights) (ldb (byte 1 27) c0)
           (gs lighting lut-enable) enable (gs lighting lut-input) (logand (pg-reg g #x1d1) #x7777777)
           (gs lighting lut-absolute) absolute (gs lighting lut-scale) (logand (pg-reg g #x1d2) #x7777777)
-          (gs lighting shadow) (ldb (byte 1 0) c0) (gs lighting bump) (ldb (byte 2 28) c0))
+          ;; shadows and bump maps: config0 bit 0 the shadow on, 16-19 primary, secondary, invert, alpha,
+          ;; 22-23 the bump map's unit, 24-25 the shadow's, 28-29 the bump mode, 30 no renormalization;
+          ;; config1 bits 0-7 a light's shadow off [SCARLETNX] (lighting.c snx_ctr_lighting)
+          (gs lighting shadow) (ldb (byte 1 0) c0) (gs lighting bump) (ldb (byte 2 28) c0)
+          (gs lighting shadow-select) (ldb (byte 2 24) c0) (gs lighting shadow-mode) (ldb (byte 4 16) c0)
+          (gs lighting bump-select) (ldb (byte 2 22) c0) (gs lighting bump-renorm) (- 1 (ldb (byte 1 30) c0)))
     (dotimes (n 8)
       (let ((at (+ #x140 (* 16 n))))
         (declare (type u32 at))
@@ -308,6 +312,7 @@
               (gs light n geometric1) (ldb (byte 1 3) (pg-reg g (+ at 9)))
               (gs light n spot) (if (and (not (logbitp (+ 8 n) c1)) (pica-lut-supported config 2)) 1 0)
               (gs light n distance) (if (logbitp (+ 24 n) c1) 0 1)
+              (gs light n shadow) (if (logbitp n c1) 0 1)
               (gs light n distance-bias) (bits-f32 (pica-f20->f32 (ldb (byte 20 0) (pg-reg g (+ at 10)))))
               (gs light n distance-scale) (bits-f32 (pica-f20->f32 (ldb (byte 20 0) (pg-reg g (+ at 11))))))))
     nil))

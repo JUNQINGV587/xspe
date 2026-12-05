@@ -1,0 +1,12 @@
+draws 6
+skipped 0
+shadow, left (16,4) FF408020
+shadow, right (48,4) FFFFFFFF
+inverted, left (16,14) FFBF7FDF
+inverted, right (48,14) FF000000
+light's shadow off, left (16,24) FFFFFFFF
+normal map, +z (16,34) FFFFFFFF
+normal map, +x (48,34) FF000000
+no renorm, +z (16,44) FFFFFFFF
+no renorm, (1, 0, 1) (48,44) FFFFFFFF
+tangent map (48,54) FFFFFFFF

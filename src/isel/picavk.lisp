@@ -45,10 +45,9 @@
 ;;;;              stale target is loaded from memory (a depth target: its
 ;;;;              depth, and its stencil cleared to the first pixel's)
 ;;;;
-;;;; Not drawn yet (counted and said once): fragment lighting's shadows and
-;;;; bump maps, shadow cube textures (drawn as 2D), the shadow rendering
-;;;; mode, the stages' 8-bit arithmetic bit for bit, the stencil written back or
-;;;; loaded pixel by pixel.
+;;;; Not drawn yet (counted and said once): shadow cube textures (drawn
+;;;; as 2D), the shadow rendering mode, the stages' 8-bit arithmetic bit
+;;;; for bit, the stencil written back or loaded pixel by pixel.
 ;;;;
 ;;;; The machine calls PRESENT-PICA-DRAW from ISA.PICA:PICA-TRIANGLES and
 ;;;; PRESENT-PICA-SYNC from its CTR-GPU-SYNC (src/sys/ctr/gpuvk.lisp).

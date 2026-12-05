@@ -417,10 +417,16 @@
   ;; bits each: 0..3 as 1, 2, 4, 8, 6 0.25, 7 0.5); the factors k: 0 d0, 1 d1, 2 spot, 3 fresnel, 4 rb,
   ;; 5 rg, 6 rr, each on with bit k of LUT-ENABLE. CONFIG is the LUT configuration (which factors it has).
   ;; FRESNEL bit 0 (1): the fresnel factor is the primary's (secondary's) alpha. CLAMP-HIGHLIGHTS: no
-  ;; specular where N.L is 0. Shadows and bump maps: SHADOW and BUMP (not drawn yet)
+  ;; specular where N.L is 0. SHADOW: texture SHADOW-SELECT's colour (0-3, 3 the procedural texture) is the
+  ;; shadow, inverted (1 - x) with SHADOW-MODE bit 2; a light whose SHADOW is on has its diffuse term
+  ;; (without the ambient) times it with SHADOW-MODE bit 0, its specular with bit 1; bit 3: the alphas the
+  ;; fresnel bits choose times its alpha. BUMP: texture BUMP-SELECT's colour (2 x - 1) is the surface's
+  ;; normal (1; its z made sqrt(1 - x^2 - y^2) with BUMP-RENORM) or tangent (2), before the quaternion's
+  ;; rotation; 3: both zero
   (lighting (:part :fragment-shader)
     (enable u1) (count u8) (order u32) (config u8) (ambient u32) (fresnel u8) (clamp-highlights u1)
-    (lut-enable u8) (lut-input u32) (lut-absolute u8) (lut-scale u32) (shadow u1) (bump u8))
+    (lut-enable u8) (lut-input u32) (lut-absolute u8) (lut-scale u32) (shadow u1) (bump u8)
+    (shadow-select u8) (shadow-mode u8) (bump-select u8) (bump-renorm u1))
   ;; a light of LIGHTING: its colours (#x00BBGGRR), position (a direction with DIRECTIONAL), spot
   ;; direction, the distance factor's table on with DISTANCE (index scale * |L| + bias); TWO-SIDED: |N.L|
   ;; instead of max(N.L, 0); GEOMETRIC0 (1): specular0 (1) times the geometric factor N.L / |H|^2; SPOT:
@@ -428,7 +434,7 @@
   (light (:index 8 :part :fragment-shader)
     (specular0 u32) (specular1 u32) (diffuse u32) (ambient u32) (x f32) (y f32)
     (z f32) (spot-x f32) (spot-y f32) (spot-z f32) (directional u1)
-    (two-sided u1) (geometric0 u1) (geometric1 u1) (spot u1) (distance u1) (distance-bias f32)
+    (two-sided u1) (geometric0 u1) (geometric1 u1) (spot u1) (distance u1) (shadow u1) (distance-bias f32)
     (distance-scale f32))
   ;; a procedural texture (the 3DS's unit 3): from texture coordinate COORDINATE's |u| and |v|, each
   ;; shifted (U-SHIFT, V-SHIFT: 0 none, 1 odd, 2 even rows), with NOISE moved by a noise of AMPLITUDE,

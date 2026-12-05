@@ -41,8 +41,9 @@
 ;;;; The channels are computed as floats in [0, 1]; the stages' 8-bit
 ;;;; integer arithmetic (a / 255 truncated) is not followed bit for bit.
 ;;;; The lighting is [SCARLETNX]'s src/3ds/gpu/lighting.c (from Azahar's
-;;;; sw_lighting.cpp) as SPIR-V: the lights, the inputs and the factors the
-;;;; state has are chosen when the shader is written.
+;;;; sw_lighting.cpp) as SPIR-V, with its shadow and bump map (a texture
+;;;; unit's colour, sampled before): the lights, the inputs and the factors
+;;;; the state has are chosen when the shader is written.
 
 (in-package :present)
 
@@ -320,11 +321,40 @@
   "*ES-PRIMARY* and *ES-SECONDARY* of state G's lights at the interpolated quaternion Q and VIEW (vec3)"
   (declare (type gfx g) (type u32 q view))
   (let* ((m (es-m)) (qn (isa.spirv:spv-op m OpExtInst *es-v4* :new *es-glsl* (isa.spirv::glsl-inst Normalize) q))
-         (nn (es-rotate qn (isa.spirv:spv-op m OpConstantComposite *es-v3* :new *es-zero* *es-zero* *es-one*)))
-         (tangent (es-rotate qn (isa.spirv:spv-op m OpConstantComposite *es-v3* :new *es-one* *es-zero* *es-zero*)))
+         (z3 (isa.spirv:spv-op m OpConstantComposite *es-v3* :new *es-zero* *es-zero* *es-one*))
+         (x3 (isa.spirv:spv-op m OpConstantComposite *es-v3* :new *es-one* *es-zero* *es-zero*))
+         (bump (gfx-ref g lighting bump))
+         ;; the bump map: the texture's colour as a vector in -1..1 [SCARLETNX] (lighting.c)
+         (bt (if (= bump 0)
+                 0
+                 (es-sub 1 (es-v3s (es-rgb (aref *es-textures* (gfx-ref g lighting bump-select))) (es-fconst #x40000000))
+                         *es-one3*)))
+         (surface (case bump
+                    (0 z3)
+                    (1 (if (= (gfx-ref g lighting bump-renorm) 1)
+                           (let ((bx (es-chan bt 0)) (by (es-chan bt 1)))
+                             (isa.spirv:spv-op m OpCompositeConstruct *es-v3* :new bx by
+                                               (es-sqrt (es-max 0 (es-sub 0 *es-one* (es-add 0 (es-mul 0 bx bx) (es-mul 0 by by)))
+                                                                *es-zero*))))
+                           bt))
+                    (2 z3)
+                    (otherwise *es-zero3*)))
+         (stangent (case bump (0 x3) (1 x3) (2 bt) (otherwise *es-zero3*)))
+         (nn (es-rotate qn surface))
+         (tangent (es-rotate qn stangent))
+         ;; the shadow: a texture's colour, maybe inverted
+         (mode (gfx-ref g lighting shadow-mode))
+         (shadow (if (= (gfx-ref g lighting shadow) 0)
+                     0
+                     (let ((x (aref *es-textures* (gfx-ref g lighting shadow-select))))
+                       (if (logbitp 2 mode)
+                           (isa.spirv:spv-op m OpFSub *es-v4* :new
+                                             (isa.spirv:spv-op m OpConstantComposite *es-v4* :new *es-one* *es-one* *es-one* *es-one*) x)
+                           x))))
+         (shadow3 (if (= shadow 0) 0 (es-rgb shadow)))
          (v (es-norm view)) (enable (gfx-ref g lighting lut-enable)) (count (min 8 (gfx-ref g lighting count)))
          (diffuse *es-zero3*) (specular *es-zero3*) (pa *es-one*) (sa *es-one*))
-    (declare (type u32 qn nn tangent v enable count diffuse specular pa sa))
+    (declare (type u32 qn z3 x3 bump bt surface stangent nn tangent mode shadow shadow3 v enable count diffuse specular pa sa))
     (dotimes (li count)
       (let* ((n (ldb (byte 3 (* 3 li)) (gfx-ref g lighting order))) (at (+ 160 (* 16 n)))
              (pos (es-words3 (+ at 4)))
@@ -364,10 +394,18 @@
           (let ((fr (es-factor g 3 3 n l nn v hn tangent spotdir)))
             (when (logbitp 0 (gfx-ref g lighting fresnel)) (setq pa fr))
             (when (logbitp 1 (gfx-ref g lighting fresnel)) (setq sa fr))))
-        (setq diffuse (es-add 1 diffuse (es-v3s (es-add 1 (es-v3s (es-rgb (es-rgba (es-word-at (+ at 2)))) d)
-                                                       (es-rgb (es-rgba (es-word-at (+ at 3)))))
-                                                atten))
-              specular (es-add 1 specular (es-v3s (es-add 1 s0 s1) (es-mul 0 clamp atten))))))
+        (let* ((lit (and (/= shadow 0) (= (gfx-ref g light n shadow) 1)))
+               (dterm (es-v3s (es-rgb (es-rgba (es-word-at (+ at 2)))) d))
+               (sterm (es-add 1 s0 s1)))
+          (declare (type u32 dterm sterm))
+          ;; the shadow on the diffuse term (not the ambient) and the specular [SCARLETNX] (lighting.c)
+          (when (and lit (logbitp 0 mode)) (setq dterm (es-mul 1 dterm shadow3)))
+          (when (and lit (logbitp 1 mode)) (setq sterm (es-mul 1 sterm shadow3)))
+          (setq diffuse (es-add 1 diffuse (es-v3s (es-add 1 dterm (es-rgb (es-rgba (es-word-at (+ at 3))))) atten))
+                specular (es-add 1 specular (es-v3s sterm (es-mul 0 clamp atten)))))))
+    (when (and (/= shadow 0) (logbitp 3 mode))
+      (when (logbitp 0 (gfx-ref g lighting fresnel)) (setq pa (es-mul 0 pa (es-chan shadow 3))))
+      (when (logbitp 1 (gfx-ref g lighting fresnel)) (setq sa (es-mul 0 sa (es-chan shadow 3)))))
     (setq diffuse (es-sat 1 (es-add 1 diffuse (es-rgb (es-rgba (es-word-at 9))))) specular (es-sat 1 specular))
     (setq *es-primary* (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new diffuse (es-sat 0 pa))
           *es-secondary* (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new specular (es-sat 0 sa))))
@@ -602,10 +640,14 @@
                                      (ash (gfx-ref g lighting lut-enable) 12) (ash (gfx-ref g lighting lut-absolute) 20)
                                      (ash (gfx-ref g lighting order) 28))))
       (setq h (present-mix h (logior (gfx-ref g lighting lut-input) (ash (gfx-ref g lighting lut-scale) 32))))
+      (setq h (present-mix h (logior (gfx-ref g lighting shadow) (ash (gfx-ref g lighting bump) 1)
+                                     (ash (gfx-ref g lighting shadow-select) 3) (ash (gfx-ref g lighting shadow-mode) 5)
+                                     (ash (gfx-ref g lighting bump-select) 9) (ash (gfx-ref g lighting bump-renorm) 11))))
       (dotimes (i 8)
         (setq h (present-mix h (logior (gfx-ref g light i directional) (ash (gfx-ref g light i two-sided) 1)
                                        (ash (gfx-ref g light i geometric0) 2) (ash (gfx-ref g light i geometric1) 3)
-                                       (ash (gfx-ref g light i spot) 4) (ash (gfx-ref g light i distance) 5))))))
+                                       (ash (gfx-ref g light i spot) 4) (ash (gfx-ref g light i distance) 5)
+                                       (ash (gfx-ref g light i shadow) 6))))))
     (present-mix h (logior (gfx-ref g fog enable) (ash (gfx-ref g fog source) 1) (ash (gfx-ref g fog-depth flip) 8)
                            (ash (gfx-ref g alpha-test enable) 9) (ash (gfx-ref g alpha-test compare) 10)))))
 

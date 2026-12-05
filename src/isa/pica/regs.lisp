@@ -121,7 +121,7 @@
 ;;; why a list stopped or a draw was not drawn (PICA-GPU-WHY), each said once (cmd.lisp, PICA-SAY-WHY)
 (defconstant +gwhy-none+ 0)
 (defconstant +gwhy-geometry+ 1)         ; a draw through the geometry shader
-(defconstant +gwhy-lighting+ 2)         ; fragment lighting with shadows or a bump map
+(defconstant +gwhy-lighting+ 2)         ; (no longer refused: fragment lighting's shadows and bump maps are drawn)
 (defconstant +gwhy-proctex+ 3)          ; the procedural texture unit (3) on (no longer refused: proctex.lisp)
 (defconstant +gwhy-cube+ 4)             ; a shadow cube texture in unit 0 (sampled as a 2D texture)
 (defconstant +gwhy-texformat+ 5)        ; a texture format the presenter cannot sample as it is (ETC1, I4, A4)
