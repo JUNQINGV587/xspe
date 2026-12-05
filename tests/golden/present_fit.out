@@ -1,0 +1,9 @@
+ok 4:3 in 1920x1080: pillars of 240
+ok 16:9 in 1280x1024: bars of 152
+ok 16:9 in 1920x1080: all of it
+ok 4:3 in 640x448: 597 wide, rounded
+ok no aspect, or no image: 0
+vkp video-mode 640 480
+vkp show-rect 240 0 1440 1080
+ok the mode's aspect kept
+[exit 0]

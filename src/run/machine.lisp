@@ -58,7 +58,8 @@
 
 (declaim (type u32 *opt-image*)
          (type u64 *opt-headless* *opt-no-gpu* *opt-frames* *opt-insns* *opt-deterministic* *opt-log*
-               *opt-control* *opt-peek* *opt-width* *opt-height* *opt-help* *opt-shot* *opt-watchdog*))
+               *opt-control* *opt-peek* *opt-width* *opt-height* *opt-help* *opt-shot* *opt-watchdog*
+               *opt-video-out* *opt-fullscreen* *opt-video-aspect*))
 (defparameter *opt-image* arg-none)
 (defparameter *opt-headless* 0)
 (defparameter *opt-no-gpu* 0)
@@ -73,6 +74,9 @@
 (defparameter *opt-help* 0)
 (defparameter *opt-watchdog* 60)       ; seconds of running with no new frame; 0: no watchdog
 (defparameter *opt-shot* 0)
+(defparameter *opt-video-out* 0)       ; the index of --video-out's word: 0 auto
+(defparameter *opt-fullscreen* 0)
+(defparameter *opt-video-aspect* 0)    ; the index of --video-aspect's word, in the machine's words (its first: the default)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *shared-options*
@@ -93,6 +97,8 @@
       (:number "--peek" *opt-peek* "ADDR" "at the end: 64 guest words from ADDR (for a disassembler)")
       (:number "--watchdog" *opt-watchdog* "S" "after S seconds of running with no new frame, every guest thread's state, once (default 60; 0: never)")
       (:flag "--shot" *opt-shot* "headless: at the end, the shown frame to kit-shot.ppm")
+      (:word "--video-out" *opt-video-out* "MODE" "the video modes the console offers the game: auto, the best it has (docs/run.md, \"Video out\"; default auto)" ("auto") :setting "VIDEO_OUT")
+      (:flag "--fullscreen" *opt-fullscreen* "the window full screen, at the screen's resolution, the picture in its aspect (default: a window the size of the console's mode)")
       (:flag "--help" *opt-help* "this text"))
     "the options every machine's binary takes")
   ;; the platform's settings that no option sets (the resolutes read them)
@@ -110,8 +116,16 @@
 ;; image, the shared options then the machine's (cli.lisp's forms; its :env
 ;; forms are its settings with no option): PARSE-ARGS and USAGE
 (defmacro define-machine-options (image &rest options)
-  (let ((own (remove :env options :key #'first))
-        (settings (remove :env options :key #'first :test-not #'eq)))
+  "(:video-aspect (W...) \"what\") among OPTIONS: the shared --video-aspect (KIT_VIDEO_ASPECT) takes the machine's
+   words W, the first its default, into *OPT-VIDEO-ASPECT*"
+  (let* ((options (mapcar (lambda (o)
+                            (if (eq (first o) :video-aspect)
+                                (list :word "--video-aspect" '*opt-video-aspect* "ASPECT" (third o) (second o)
+                                      :setting "VIDEO_ASPECT")
+                                o))
+                          options))
+         (own (remove :env options :key #'first))
+         (settings (remove :env options :key #'first :test-not #'eq)))
     `(define-options parse-args usage
        (:arg *opt-image* "IMAGE" ,image)
        (:group "options of every machine:")
@@ -398,6 +412,16 @@
          (option-error
            (host-write-string "--dump-frames (KIT_PRESENT_DUMP) writes the frames the presenter shows, and --no-gpu opens none: no frame would be written"))
          -1)
+        ((and (= *opt-fullscreen* 1) (or (= *opt-headless* 1) (= *opt-no-gpu* 1)))
+         (option-error
+           (host-write-string (if (= *opt-no-gpu* 1)
+                                  "--fullscreen fills the screen with the presenter's window, and --no-gpu opens none"
+                                  "--fullscreen fills the screen with the presenter's window, and --headless opens it offscreen")))
+         -1)
+        ((and (= *opt-fullscreen* 1) (build-case (:gpu-voodoo t) (t nil)))
+         (option-error
+           (host-write-string "--fullscreen is the Vulkan presenter's, and this build shows its pictures on the Voodoo's screen (XSPE_GPU=voodoo)"))
+         -1)
         ((and (= *opt-control* 0) (= (host-setting-given "CONTROL_LOG") 1))
          (option-error
            (host-write-string "--control-log (KIT_CONTROL_LOG) logs the control mode's pad commands, and --control is not given: nothing would be logged"))
@@ -436,7 +460,9 @@
     (let* ((size (machine-size))
            (r (present:present-open (if (= *opt-width* 0) (ldb (byte 16 0) size) *opt-width*)
                                     (if (= *opt-height* 0) (ldb (byte 16 16) size) *opt-height*)
-                                    (if (= *opt-headless* 1) 2 0))))
+                                    ;; a window full screen (4), or of the user's size (8), not the mode's
+                                    (logior (if (= *opt-headless* 1) 2 0) (if (= *opt-fullscreen* 1) 4 0)
+                                            (if (or (/= *opt-width* 0) (/= *opt-height* 0)) 8 0)))))
       (cond ((= r 0) (title-reset) (machine-open))
             ((= r -5)
              (say 0 "run: refused: a display is there and this binary has no window, built without SDL3 "

@@ -23,7 +23,7 @@ int CTIL_N(sdl3_available)(void)
 	return getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL;
 }
 
-int CTIL_N(sdl3_open)(uint32_t width, uint32_t height)
+int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen)
 {
 	/* SIGTERM and SIGINT are the binary's (unix.c's stop_handlers), not an event to poll */
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
@@ -31,14 +31,46 @@ int CTIL_N(sdl3_open)(uint32_t width, uint32_t height)
 		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
 		return -1;
 	}
-	/* its title is the run's to write (sdl3_title), right after it opens */
-	window = SDL_CreateWindow("", (int)width, (int)height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+	/* its title is the run's to write (sdl3_title), right after it opens; full screen is the desktop's mode,
+	   at the screen's resolution */
+	window = SDL_CreateWindow("", (int)width, (int)height,
+				  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
 	if (!window) {
 		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
 		return -1;
 	}
 	quit = 0;
 	return 0;
+}
+
+void CTIL_N(sdl3_fit)(uint32_t width, uint32_t height)
+{
+	SDL_Rect r;
+	uint64_t w = width, h = height;
+	if (!window)
+		return;
+	/* the largest size of the mode's shape within the display's usable area */
+	if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &r) && r.w > 0 && r.h > 0 &&
+	    (w > (uint64_t)r.w || h > (uint64_t)r.h)) {
+		if (w * (uint64_t)r.h > h * (uint64_t)r.w) {
+			h = h * (uint64_t)r.w / w;
+			w = (uint64_t)r.w;
+		} else {
+			w = w * (uint64_t)r.h / h;
+			h = (uint64_t)r.h;
+		}
+	}
+	if (!SDL_SetWindowSize(window, (int)w, (int)h))
+		SDL_Log(CTIL_NAME ": SDL_SetWindowSize(%d, %d): %s", (int)w, (int)h, SDL_GetError());
+}
+
+void CTIL_N(sdl3_pixel_size)(uint32_t *width, uint32_t *height)
+{
+	int w = 0, h = 0;
+	if (window && SDL_GetWindowSizeInPixels(window, &w, &h) && w > 0 && h > 0) {
+		*width = (uint32_t)w;
+		*height = (uint32_t)h;
+	}
 }
 
 void CTIL_N(sdl3_title)(const char *text)

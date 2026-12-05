@@ -64,6 +64,16 @@ refuse("the machine's own refusal" "--check compares what --alpha makes, and --a
 refuse("frames to dump and no presenter"
     "--dump-frames (KIT_PRESENT_DUMP) writes the frames the presenter shows, and --no-gpu opens none: no frame would be written"
     --no-gpu --dump-frames ${OUT}/frames image)
+refuse("a word not among its words" "--shape takes round or square (default round), and was given 'oval'"
+    --shape oval image)
+refuse("a word option at the end" "--shape needs round or square, and the command line ends after it" image --shape)
+refuse("the shared --video-aspect, a word not this machine's" "--video-aspect takes 4:3 or 16:9 (default 4:3), and was given 'full'"
+    --video-aspect full image)
+refuse("--video-out, not auto" "--video-out takes auto (default auto), and was given '720p'" --video-out 720p image)
+refuse("full screen headless" "--fullscreen fills the screen with the presenter's window, and --headless opens it offscreen"
+    --fullscreen --headless image)
+refuse("full screen and no presenter" "--fullscreen fills the screen with the presenter's window, and --no-gpu opens none"
+    --fullscreen --no-gpu image)
 refuse("a control log and no control mode"
     "--control-log (KIT_CONTROL_LOG) logs the control mode's pad commands, and --control is not given: nothing would be logged"
     --no-gpu --control-log ${OUT}/control.log image)
@@ -71,8 +81,31 @@ refuse("a control log and no control mode"
 # the values at a range's ends, and of a list, are taken
 execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --cpi 64 --rdram 4 image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "boot: cpi 64 rdram 4\n" OR NOT err STREQUAL "")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "boot: cpi 64 rdram 4 shape 0 aspect 0 video-out 0\n" OR NOT err STREQUAL "")
     string(APPEND failed "\n  --cpi 64 --rdram 4: exit ${rc}, stderr [${err}]:\n${out}")
+endif()
+
+# a word: given, from its setting, the option over the setting; a setting not among the words is refused, named
+execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --shape square --video-aspect 16:9 --video-out auto image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 1 aspect 1 video-out 0\n")
+    string(APPEND failed "\n  --shape square --video-aspect 16:9: exit ${rc}, stderr [${err}]:\n${out}")
+endif()
+execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_OPTTEST_SHAPE=square KIT_VIDEO_ASPECT=16:9 ${OUT}/options --no-gpu --frames 1 image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 1 aspect 1 video-out 0\n")
+    string(APPEND failed "\n  KIT_OPTTEST_SHAPE=square KIT_VIDEO_ASPECT=16:9: exit ${rc}, stderr [${err}]:\n${out}")
+endif()
+execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_OPTTEST_SHAPE=square ${OUT}/options --no-gpu --frames 1 --shape round image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 0 aspect 0 video-out 0\n")
+    string(APPEND failed "\n  --shape round over KIT_OPTTEST_SHAPE=square: exit ${rc}, stderr [${err}]:\n${out}")
+endif()
+execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_OPTTEST_SHAPE=oval ${OUT}/options --no-gpu --frames 1 image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+set(want "kit: KIT_OPTTEST_SHAPE (--shape) takes round or square (default round), and was given 'oval'${tail}")
+if(NOT rc EQUAL 2 OR NOT out STREQUAL "" OR NOT err STREQUAL "${want}")
+    string(APPEND failed "\n  KIT_OPTTEST_SHAPE=oval: exit ${rc} (wanted 2), stdout [${out}], stderr [${err}], wanted [${want}]")
 endif()
 
 # a setting's file that does not open is said, with the path, why, and what the run does without it
@@ -94,6 +127,8 @@ foreach(want
         "\noptions of every machine:\n  --headless "
         "\n  --dump-frames DIR +headless: write each frame shown as DIR/frame-NNNNN.ppm [(]default: none written[)] [[]KIT_PRESENT_DUMP[]]\n"
         "\noptions of this machine:\n  --alpha +a flag\n  --cpi N +a number of a range [(]default 2[)]\n"
+        "\n  --shape S +a word, round or square [(]default round[)] [[]KIT_OPTTEST_SHAPE[]]\n"
+        "\n  --video-out MODE +the video modes the console offers the game[^\n]* [[]KIT_VIDEO_OUT[]]\n"
         "\nsettings with no option [(]environment variables; an option's is named in [[] []][)]:\n  KIT_VK_DEVICE N "
         "\n  KIT_OPTTEST_RECORD FILE +a setting with no option\n$")
     if(NOT out MATCHES "${want}")
@@ -130,4 +165,4 @@ endif()
 if(failed)
     message(FATAL_ERROR "the command line:${failed}")
 endif()
-message("the command line: 21 refusals, --help and the mode line as wanted")
+message("the command line: 27 refusals, the words and their settings, --help and the mode line as wanted")

@@ -9,6 +9,7 @@
     #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-pipeline #:present-pipeline-key
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-surface-vk-format
     #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close
+    #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     ;; the texture-environment stages as shaders (envshade.lisp)
     #:present-env-key #:present-env-module #:present-target
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size
@@ -26,7 +27,8 @@
     #:present-raster-want-w #:present-raster-want-h
     #:rs-skipped #:rs-dispatches
     ;; the device layer (hosts.lisp), declared once for every machine
-    #:host-vkp-title #:host-vkp-title-fact #:*ref-title* #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-poll
+    #:host-vkp-title #:host-vkp-title-fact #:*ref-title* #:host-vkp-video-mode #:host-vkp-surface-size
+    #:*ref-surface-size* #:host-vkp-show-rect #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-poll
     #:host-vkp-image #:host-vkp-image-view #:host-vkp-upload-buffer #:host-vkp-upload-size #:host-vkp-upload-chunk
     #:host-vkp-read-barrier
     #:host-vkp-put8 #:host-vkp-put16 #:host-vkp-put32 #:host-vkp-frame-begin #:host-vkp-pass-barrier

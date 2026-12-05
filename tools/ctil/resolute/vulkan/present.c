@@ -101,7 +101,10 @@ static struct {
 	VkFence fence;
 	int recording, submitted;
 	uint32_t width, height, frames;
-	/* window */
+	/* the picture's place in the shown image (host_vkp_show_rect): 0 wide, all of it */
+	uint32_t show_x, show_y, show_w, show_h;
+	/* window: full screen, and whether its size follows the console's mode (not when the user gave one) */
+	int fullscreen, follow;
 	VkSurfaceKHR surface;
 	VkSwapchainKHR swapchain;
 	VkImage sc_images[8];
@@ -808,6 +811,8 @@ static int make_device(void)
 }
 
 #ifdef CTIL_HAVE_SDL3
+/* the window's swapchain at the surface's size now; a second call (the window's size changed, or the swapchain is
+ * out of date) makes the new one from the old, which then goes */
 static int make_swapchain(void)
 {
 	VkSurfaceCapabilitiesKHR caps;
@@ -815,6 +820,7 @@ static int make_swapchain(void)
 	uint32_t nf = 32, i;
 	VkSwapchainCreateInfoKHR si;
 	VkSemaphoreCreateInfo sem;
+	VkSwapchainKHR old = P.swapchain;
 	VkResult r;
 	vkGetPhysicalDeviceSurfaceCapabilitiesKHR(P.pd, P.surface, &caps);
 	vkGetPhysicalDeviceSurfaceFormatsKHR(P.pd, P.surface, &nf, formats);
@@ -833,8 +839,10 @@ static int make_swapchain(void)
 		}
 	si.imageExtent = caps.currentExtent;
 	if (si.imageExtent.width == 0xFFFFFFFFu) {
-		si.imageExtent.width = P.width;
-		si.imageExtent.height = P.height;
+		uint32_t w = P.width, h = P.height;
+		CTIL_N(sdl3_pixel_size)(&w, &h);
+		si.imageExtent.width = w;
+		si.imageExtent.height = h;
 	}
 	si.imageArrayLayers = 1;
 	si.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
@@ -843,19 +851,32 @@ static int make_swapchain(void)
 	si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 	si.presentMode = VK_PRESENT_MODE_FIFO_KHR;
 	si.clipped = VK_TRUE;
+	si.oldSwapchain = old;
 	r = vkCreateSwapchainKHR(P.dev, &si, NULL, &P.swapchain);
+	if (old != VK_NULL_HANDLE)
+		vkDestroySwapchainKHR(P.dev, old, NULL);
 	if (r != VK_SUCCESS) {
+		P.swapchain = VK_NULL_HANDLE;
 		fail("vkCreateSwapchainKHR", r);
 		return -1;
 	}
 	P.sc_extent = si.imageExtent;
 	P.sc_count = 8;
 	vkGetSwapchainImagesKHR(P.dev, P.swapchain, &P.sc_count, P.sc_images);
-	memset(&sem, 0, sizeof sem);
-	sem.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-	vkCreateSemaphore(P.dev, &sem, NULL, &P.acquired);
-	vkCreateSemaphore(P.dev, &sem, NULL, &P.rendered);
+	if (P.acquired == VK_NULL_HANDLE) {
+		memset(&sem, 0, sizeof sem);
+		sem.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+		vkCreateSemaphore(P.dev, &sem, NULL, &P.acquired);
+		vkCreateSemaphore(P.dev, &sem, NULL, &P.rendered);
+	}
 	return 0;
+}
+
+/* the swapchain again, once the GPU is done with the old one's images */
+static int remake_swapchain(void)
+{
+	vkDeviceWaitIdle(P.dev);
+	return make_swapchain();
 }
 #endif
 
@@ -1070,16 +1091,20 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	uint32_t next = 0;
 	VkResult r;
 
+	uint32_t kind = mode & 3;
+
 	if (P.open)
 		return 0;
 	memset(&P, 0, sizeof P);
 	P.width = width;
 	P.height = height;
+	P.fullscreen = (mode & 4) != 0;
+	P.follow = (mode & 8) == 0;
 #ifdef CTIL_HAVE_SDL3
-	if (mode == 1 || (mode == 0 && CTIL_N(sdl3_available)())) {
+	if (kind == 1 || (kind == 0 && CTIL_N(sdl3_available)())) {
 		uint32_t n = 0, i;
 		const char *const *se;
-		if (CTIL_N(sdl3_open)(width, height))
+		if (CTIL_N(sdl3_open)(width, height, (uint32_t)P.fullscreen))
 			return -2;
 		se = CTIL_N(sdl3_instance_extensions)(&n);
 		for (i = 0; i < n && next < 8; i++)
@@ -1091,12 +1116,12 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 				getenv(CTIL_ENV("PRESENT_DUMP")));
 	}
 #else
-	if (mode == 1) {
+	if (kind == 1) {
 		fprintf(stderr, "present: no window (built without SDL3)\n");
 		return -2;
 	}
 	/* a display is there and a window is what the run asks for: this build has none to give */
-	if (mode == 0 && (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL))
+	if (kind == 0 && (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL))
 		return -5;
 #endif
 	memset(&app, 0, sizeof app);
@@ -1281,6 +1306,40 @@ void CTIL_N(host_vkp_title)(uint32_t c)
 	if (P.window)
 		CTIL_N(sdl3_title)(title_text);
 #endif
+}
+
+/* the console's output mode is WIDTH x HEIGHT: a window whose size follows it (no --width/--height, not full
+ * screen) takes that size, or the largest of its shape that fits its display's usable area */
+void CTIL_N(host_vkp_video_mode)(uint32_t width, uint32_t height)
+{
+#ifdef CTIL_HAVE_SDL3
+	if (P.window && P.follow && !P.fullscreen && width > 0 && height > 0)
+		CTIL_N(sdl3_fit)(width, height);
+#else
+	(void)width;
+	(void)height;
+#endif
+}
+
+/* the shown image's size now, width + 65536 * height: the window's in pixels, or the offscreen image's */
+uint32_t CTIL_N(host_vkp_surface_size)(void)
+{
+	uint32_t w = P.width, h = P.height;
+#ifdef CTIL_HAVE_SDL3
+	if (P.window)
+		CTIL_N(sdl3_pixel_size)(&w, &h);
+#endif
+	return (w & 0xFFFF) | (h & 0xFFFF) << 16;
+}
+
+/* the frames shown from now on fill X, Y, W x H of the shown image (the rest black); W 0: all of it, as a
+ * rectangle that does not fit the image is */
+void CTIL_N(host_vkp_show_rect)(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+	P.show_x = x;
+	P.show_y = y;
+	P.show_w = w;
+	P.show_h = h;
 }
 
 /* the checkout's commit, from the header cmake/commit.cmake makes at each build of the binary; a binary built
@@ -1505,9 +1564,27 @@ void CTIL_N(host_vkp_pass_barrier)(void)
 		&mb, 0, NULL, 0, NULL);
 }
 
+static void clear_black(VkCommandBuffer cb, VkImage dst);
+
+/* SRC scaled into the picture's place (host_vkp_show_rect) of DST, DW x DH: the rest black */
 static void blit(VkCommandBuffer cb, struct target *src, VkImage dst, uint32_t dw, uint32_t dh)
 {
 	VkImageBlit b;
+	uint32_t x = 0, y = 0, w = dw, h = dh;
+	if (P.show_w != 0 && P.show_x + P.show_w <= dw && P.show_y + P.show_h <= dh) {
+		x = P.show_x, y = P.show_y, w = P.show_w, h = P.show_h;
+		if (w != dw || h != dh) {
+			VkMemoryBarrier mb;
+			clear_black(cb, dst);
+			/* the clear's writes before the blit's, into the same image */
+			memset(&mb, 0, sizeof mb);
+			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+			mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			mb.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb,
+					     0, NULL, 0, NULL);
+		}
+	}
 	memset(&b, 0, sizeof b);
 	b.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	b.srcSubresource.layerCount = 1;
@@ -1516,8 +1593,10 @@ static void blit(VkCommandBuffer cb, struct target *src, VkImage dst, uint32_t d
 	b.srcOffsets[1].z = 1;
 	b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	b.dstSubresource.layerCount = 1;
-	b.dstOffsets[1].x = (int32_t)dw;
-	b.dstOffsets[1].y = (int32_t)dh;
+	b.dstOffsets[0].x = (int32_t)x;
+	b.dstOffsets[0].y = (int32_t)y;
+	b.dstOffsets[1].x = (int32_t)(x + w);
+	b.dstOffsets[1].y = (int32_t)(y + h);
 	b.dstOffsets[1].z = 1;
 	barrier(cb, src->image, src->format, src->layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	vkCmdBlitImage(cb, src->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -1565,7 +1644,14 @@ int32_t CTIL_N(host_vkp_frame_end)(uint32_t image)
 		uint32_t index;
 		VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
 		VkPresentInfoKHR pi;
+		uint32_t pw = P.sc_extent.width, ph = P.sc_extent.height;
+		/* the window's size changed (the console's mode, the user, full screen): a swapchain of its size */
+		CTIL_N(sdl3_pixel_size)(&pw, &ph);
+		if ((pw != P.sc_extent.width || ph != P.sc_extent.height) && pw > 0 && ph > 0)
+			remake_swapchain();
 		r = vkAcquireNextImageKHR(P.dev, P.swapchain, UINT64_MAX, P.acquired, VK_NULL_HANDLE, &index);
+		if (r == VK_ERROR_OUT_OF_DATE_KHR && remake_swapchain() == 0)
+			r = vkAcquireNextImageKHR(P.dev, P.swapchain, UINT64_MAX, P.acquired, VK_NULL_HANDLE, &index);
 		if (r < 0) {
 			vkEndCommandBuffer(P.cb);
 			P.recording = 0;

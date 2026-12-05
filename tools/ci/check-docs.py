@@ -11,8 +11,9 @@ runs, so a new machine is held from the commit that adds it.
   | Option | Default |. Each declared option has a row, each row's options are declared there, and each row
   says a default. A file that declares none has no such table
 - settings: the platform's settings (environment variables KIT_<NAME>) are the declarations' :setting and :env
-  forms. Each is one the resolutes read (CTIL_ENV("<NAME>") in tools/ctil/resolute), and each one they read is
-  declared. The page of the file that declares them has a table under <!-- settings -->, whose header starts
+  forms, and the :setting of a :word option (or a machine's :video-aspect, KIT_VIDEO_ASPECT). Each but a :word's
+  is one the resolutes read (CTIL_ENV("<NAME>") in tools/ctil/resolute), and each one they read is declared; a
+  :word's the description reads itself (src/run/cli.lisp, host-setting-byte). The page of the file that declares them has a table under <!-- settings -->, whose header starts
   | Variable | Option |, with a row for each and no other, and the option that sets it
 - modes: a machine's page has the marker line <!-- modes --> and under it a line with the machine's modes in
   code spans, as its src/sys/<machine>/machine.cmake sets them (XSPE_MACHINE_MODES, in its order; hle when it
@@ -89,7 +90,10 @@ HTML_LINK = re.compile(r'\b(?:src|href)\s*=\s*"([^"]*)"')
 HTML_ANCHOR = re.compile(r'<a\s[^>]*\bname\s*=\s*"([^"]+)"|\bid\s*=\s*"([^"]+)"')
 SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
 LINE_ANCHOR = re.compile(r'^L(\d+)(?:-L(\d+))?$')
-OPTION_FORM = re.compile(r'\(:(flag|number|setting|path)\s+"(--[a-z0-9-]+)"(?:\s+"([A-Z0-9_]+)")?')
+OPTION_FORM = re.compile(r'\(:(flag|number|setting|path|word)\s+"(--[a-z0-9-]+)"(?:\s+"([A-Z0-9_]+)")?')
+# a machine's (:video-aspect (W...) "what"): the shared --video-aspect with the machine's words, its setting
+# VIDEO_ASPECT (src/run/machine.lisp's define-machine-options)
+VIDEO_ASPECT_FORM = re.compile(r'\(:video-aspect\s+\(')
 ENV_FORM = re.compile(r'\(:env\s+"([A-Z0-9_]+)"')
 ENV_READ = re.compile(r'CTIL_ENV\("([A-Z0-9_]+)"\)')
 OPTION_WORD = re.compile(r'(?<![\w-])--[a-z][a-z0-9-]*')
@@ -359,11 +363,36 @@ def lisp_code(text):
     return '\n'.join(out)
 
 
+WORD_SETTING = re.compile(r':setting\s+"([A-Z0-9_]+)"')
+
+
+def form_text(code, at):
+    """the text of the form that opens at AT, to its closing parenthesis (strings skipped)"""
+    depth, quoted, k = 0, False, at
+    while k < len(code):
+        c = code[k]
+        if quoted:
+            if c == '\\':
+                k += 1
+            elif c == '"':
+                quoted = False
+        elif c == '"':
+            quoted = True
+        elif c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+            if depth == 0:
+                return code[at:k + 1]
+        k += 1
+    return code[at:]
+
+
 class Declared:
     """what a Lisp file declares: options[name] = line, settings[NAME] = (line, the option that sets it or '')"""
 
     def __init__(self, path):
-        self.options, self.settings = {}, {}
+        self.options, self.settings, self.described = {}, {}, set()
         if not path.is_file():
             return
         code = lisp_code(path.read_text(encoding='utf-8'))
@@ -372,6 +401,17 @@ class Declared:
             self.options.setdefault(m.group(2), line)
             if m.group(1) == 'setting':
                 self.settings.setdefault(m.group(3), (line, m.group(2)))
+            elif m.group(1) == 'word':
+                w = WORD_SETTING.search(form_text(code, m.start()))
+                if w:
+                    self.settings.setdefault(w.group(1), (line, m.group(2)))
+                    self.described.add(w.group(1))
+        # in a machine's main.lisp only: src/run/machine.lisp names the form where it expands it
+        for m in (VIDEO_ASPECT_FORM.finditer(code) if path.name == 'main.lisp' else ()):
+            line = code.count('\n', 0, m.start()) + 1
+            self.options.setdefault('--video-aspect', line)
+            self.settings.setdefault('VIDEO_ASPECT', (line, '--video-aspect'))
+            self.described.add('VIDEO_ASPECT')
         for m in ENV_FORM.finditer(code):
             self.settings.setdefault(m.group(1), (code.count('\n', 0, m.start()) + 1, ''))
 
@@ -543,6 +583,7 @@ def check_pages(root, decl, failures):
 def check_settings_read(root, decl, failures):
     """each setting the resolutes read is declared, each declared one is read, and one name has one option"""
     declared = {}  # NAME -> (file, line, option)
+    described = set().union(*(d.described for d in decl.values()))
     for name, d in decl.items():
         for s, (line, option) in d.settings.items():
             if s in declared and declared[s][2] != option:
@@ -567,7 +608,7 @@ def check_settings_read(root, decl, failures):
                 f'(:env "{s}" ...) in {SHARED} or the machine\'s main.lisp puts it in --help',
             )
     for s, (file, line, _) in sorted(declared.items()):
-        if s not in read:
+        if s not in read and s not in described:
             failures.add(file, line, f'the setting {s} is declared and no resolute reads it (CTIL_ENV("{s}"))')
 
 

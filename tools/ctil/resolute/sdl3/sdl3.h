@@ -47,8 +47,12 @@ void CTIL_N(sdl3_close)(void);
 #ifdef VK_VERSION_1_0
 /* 1 when a display can be opened (a window makes sense) */
 int CTIL_N(sdl3_available)(void);
-/* open a window of WIDTH x HEIGHT -> 0, or -1 */
-int CTIL_N(sdl3_open)(uint32_t width, uint32_t height);
+/* open a window of WIDTH x HEIGHT, or full screen at the screen's resolution (FULLSCREEN 1) -> 0, or -1 */
+int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen);
+/* the window at WIDTH x HEIGHT, or the largest size of that shape its display's usable area takes */
+void CTIL_N(sdl3_fit)(uint32_t width, uint32_t height);
+/* the window's size in pixels to WIDTH and HEIGHT (left as they are without a window) */
+void CTIL_N(sdl3_pixel_size)(uint32_t *width, uint32_t *height);
 /* the window's title is TEXT from now on; a failure is said */
 void CTIL_N(sdl3_title)(const char *text);
 /* the instance extensions a surface of the window needs */

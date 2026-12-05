@@ -18,6 +18,14 @@
 ;;;;                                            platform setting SETTING
 ;;;;                                            (host-arg-setting: unix's
 ;;;;                                            environment variable KIT_SETTING)
+;;;;   (:word "--name" var "X" "what" (W...))   VAR becomes the index of the next
+;;;;                                            argument in the words W (strings);
+;;;;                                            after them, :setting "SETTING" lets
+;;;;                                            the platform setting SETTING give
+;;;;                                            one of the words when the option is
+;;;;                                            not given (the option wins); :default
+;;;;                                            "TEXT" what a refusal names as the
+;;;;                                            default (else the first word)
 ;;;;   (:path "--name" var "X" "what")          VAR becomes the index of the next
 ;;;;                                            argument (a host path the machine
 ;;;;                                            reads with host-arg), arg-none
@@ -106,6 +114,23 @@
         (host-write-char c)
         (setq k (+ k 1))))))
 
+(defmacro setting-is (name literal)
+  "T when the platform setting NAME (a string literal) is the string LITERAL"
+  `(and ,@(loop for c across literal for k from 0
+                collect `(= (host-setting-byte ,name ,k) ,(char-code c)))
+        (= (host-setting-byte ,name ,(length literal)) -1)))
+
+(defun say-setting (name)
+  "print the platform setting NAME's value"
+  (declare (type string name))
+  (let ((k 0))
+    (declare (type u32 k))
+    (loop
+      (let ((c (host-setting-byte name k)))
+        (when (< c 0) (return))
+        (host-write-char c)
+        (setq k (+ k 1))))))
+
 (defmacro option-error (&rest body)
   "say an error of the command line: BODY writes it, between the binary's name and where the options are listed,
    as one line of the platform's error output"
@@ -158,14 +183,34 @@
                  (format nil "~{~D~^ or ~}" one-of)))
           (t nil))))
 
+(defun word-list (words)
+  "WORDS (strings) as \"a, b or c\", at build time"
+  (let ((s "") (n (length words)))
+    (loop for w in words for k from 0
+          do (setq s (concatenate 'string s (cond ((= k 0) "") ((= k (- n 1)) " or ") (t ", ")) w)))
+    s))
+
+(defun word-given-var (o)
+  "the parse function's local that says a :word option with a setting was given, at build time"
+  (intern (format nil "GIVEN~A" (string-upcase (subseq (second o) 2)))))
+
+(defun word-setting (o) (getf (nthcdr 6 o) :setting))
+(defun word-default (o) "a :word option's default as its usage says it: :default, else its first word"
+  (getf (nthcdr 6 o) :default (first (sixth o))))
+
 (defmacro define-options (parse usage &rest options)
   (let ((i (intern "I")) (text "")
-        (named (remove-if (lambda (o) (member (first o) '(:arg :env :group))) options)))
+        (named (remove-if (lambda (o) (member (first o) '(:arg :env :group))) options))
+        (from-settings (remove-if-not (lambda (o) (and (eq (first o) :word) (word-setting o))) options)))
     (dolist (o options)
       (setq text (concatenate 'string text
                               (ecase (first o)
                                 (:flag (usage-line (second o) nil (fourth o)))
                                 (:number (usage-line (second o) (fourth o) (fifth o)))
+                                (:word (usage-line (second o) (fourth o)
+                                                   (if (word-setting o)
+                                                       (format nil "~A [KIT_~A]" (fifth o) (word-setting o))
+                                                       (fifth o))))
                                 ;; a setting's line names its variable too: either sets it
                                 (:setting (usage-line (second o) (fourth o)
                                                       (format nil "~A [KIT_~A]" (fifth o) (third o))))
@@ -183,10 +228,24 @@
            (host-write-string ,text)
            nil)
          (defun ,parse ()
-           (let ((,i 0))
-             (declare (type u32 ,i))
+           (let ((,i 0) ,@(mapcar (lambda (o) `(,(word-given-var o) 0)) from-settings))
+             (declare (type u32 ,i) ,@(mapcar (lambda (o) `(type u8 ,(word-given-var o))) from-settings))
              (loop
-               (when (= (host-arg-byte ,i 0) -2) (return 0))
+               (when (= (host-arg-byte ,i 0) -2)
+                 ;; a word option not given: its setting's word, when the platform has one
+                 ,@(loop for o in from-settings
+                         collect `(when (and (= ,(word-given-var o) 0) (= (host-setting-given ,(word-setting o)) 1))
+                                    (cond
+                                      ,@(loop for w in (sixth o) for k from 0
+                                              collect `((setting-is ,(word-setting o) ,w) (setq ,(third o) ,k)))
+                                      (t (option-error
+                                           (host-write-string ,(format nil "KIT_~A (~A) takes ~A (default ~A), and was given '"
+                                                                       (word-setting o) (second o) (word-list (sixth o))
+                                                                       (word-default o)))
+                                           (say-setting ,(word-setting o))
+                                           (host-write-string "'"))
+                                         (return -1)))))
+                 (return 0))
                (cond
                  ,@(loop for o in named
                          collect
@@ -215,6 +274,24 @@
                                             (say-arg (+ ,i 1)))
                                           (return -1))))
                                   (setq ,(third o) n ,i (+ ,i 2))))))
+                           (:word
+                            `((arg-is ,i ,(second o))
+                              (when (= (host-arg-byte (+ ,i 1) 0) -2)
+                                (option-error
+                                  (host-write-string ,(format nil "~A needs ~A, and the command line ends after it"
+                                                              (second o) (word-list (sixth o)))))
+                                (return -1))
+                              (cond
+                                ,@(loop for w in (sixth o) for k from 0
+                                        collect `((arg-is (+ ,i 1) ,w) (setq ,(third o) ,k)))
+                                (t (option-error
+                                     (host-write-string ,(format nil "~A takes ~A (default ~A), and was given '" (second o)
+                                                                 (word-list (sixth o)) (word-default o)))
+                                     (say-arg (+ ,i 1))
+                                     (host-write-string "'"))
+                                   (return -1)))
+                              ,@(when (word-setting o) `((setq ,(word-given-var o) 1)))
+                              (setq ,i (+ ,i 2))))
                            (:path
                             `((arg-is ,i ,(second o))
                               (when (= (host-arg-byte (+ ,i 1) 0) -2)

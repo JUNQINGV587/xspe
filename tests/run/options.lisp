@@ -1,14 +1,16 @@
 ;; a machine for the command line's test (options.cmake): it boots nothing and
 ;; shows a frame a turn. Its options are one of each kind the declaration has
 ;; (a flag, numbers with a range and with a list of values, a path, a setting
-;; with no option), and one that the machine refuses without another.
+;; with no option, a word with its setting, the shared --video-aspect's words),
+;; and one that the machine refuses without another.
 
 (defpackage :opttest
   (:use :cl :core :lib :run))
 
 (in-package :opttest)
 
-(declaim (type u64 *opt-alpha* *opt-cpi* *opt-rdram* *opt-check* *opt-test-frames*) (type u32 *opt-bios*))
+(declaim (type u64 *opt-alpha* *opt-cpi* *opt-rdram* *opt-check* *opt-test-frames* *opt-shape*) (type u32 *opt-bios*))
+(defparameter *opt-shape* 0)
 (defparameter *opt-alpha* 0)
 (defparameter *opt-cpi* 2)
 (defparameter *opt-rdram* 8)
@@ -22,6 +24,8 @@
   (:number "--rdram" *opt-rdram* "MIB" "a number of a list (default 8)" :one-of (4 8))
   (:number "--check" *opt-check* "N" "with --alpha: a number the machine refuses without it")
   (:path "--bios" *opt-bios* "FILE" "a path")
+  (:word "--shape" *opt-shape* "S" "a word, round or square (default round)" ("round" "square") :setting "OPTTEST_SHAPE")
+  (:video-aspect ("4:3" "16:9") "the shared --video-aspect, this machine's words (default 4:3)")
   (:env "OPTTEST_RECORD" "FILE" "a setting with no option"))
 
 (defun machine-options-check ()
@@ -35,6 +39,12 @@
   (host-write-udec *opt-cpi*)
   (host-write-string " rdram ")
   (host-write-udec *opt-rdram*)
+  (host-write-string " shape ")
+  (host-write-udec *opt-shape*)
+  (host-write-string " aspect ")
+  (host-write-udec *opt-video-aspect*)
+  (host-write-string " video-out ")
+  (host-write-udec *opt-video-out*)
   (host-newline)
   0)
 

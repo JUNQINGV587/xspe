@@ -11,6 +11,7 @@
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
 * [Keys](#keys)
 * [Window, pad and audio](#window-pad-and-audio)
+* [Video out](#video-out)
 * [Scripted input](#scripted-input)
 * [Save states](#save-states)
 * [Dumps for debugging](#dumps-for-debugging)
@@ -20,6 +21,7 @@
 * [The PS2](#the-ps2)
 * [The PS1](#the-ps1)
 * [The N64](#the-n64)
+* [The Atari 2600](#the-atari-2600)
 * [MS-DOS](#ms-dos)
 * [The Vita](#the-vita)
 * [A synthetic emuMMC](#a-synthetic-emummc)
@@ -157,6 +159,8 @@ machine's own are in its page ("Each machine's page").
 | `--peek ADDR` | 0: none | at the end: 64 guest words from ADDR, for a disassembler |
 | `--watchdog S` | 60 | after S seconds of running with no new frame, every guest thread's state, once; 0: never |
 | `--shot` | off | headless: at the end, the shown frame to `kit-shot.ppm` in the working directory |
+| `--video-out MODE` | auto | the video modes the console offers the game: `auto`, the best it has ("Video out"); the only value so far |
+| `--fullscreen` | off: a window the size of the console's mode | the window full screen, at the screen's resolution, the picture in its aspect; refused with `--headless` and `--no-gpu` |
 | `--help` | off | print the build's machine and mode, the options and the settings, and exit |
 
 Examples:
@@ -298,6 +302,7 @@ page ("Each machine's page").
 | `KIT_PAD_SCRIPT` | `--pad-script` | a pad script ("Scripted input"; default: none) |
 | `KIT_CONTROL_LOG` | `--control-log` | a file the control mode's pad commands are logged to (default: none) |
 | `KIT_LOAD_STATE` | `--load-state` | a save state to start from (default: none) |
+| `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
 | `KIT_FS_ROOT` | `--fs-root` | the guest file systems' root (default `./kit-fs`) |
 | `KIT_VK_DEVICE` |  | the Vulkan physical device by index (default: the build's `XSPE_VK_GPU` in a device build, else the first discrete GPU) |
 | `KIT_VK_OFF` |  | keys turned off as the driver table (`tools/ctil/resolute/vulkan/bans.h`) turns them off, a comma list: an extension (`VK_KHR_push_descriptor`, `VK_KHR_dynamic_rendering_local_read`, `VK_EXT_depth_clip_control`, ...) or a command (`vkCmdPushDescriptorSet`); the planner takes another plan (a test of it; default: none) |
@@ -357,6 +362,29 @@ the hyphen fits in 32 characters, for a title bar that cuts the rest. Pad 0 is t
 In press mode (`cellPadSetPortSetting`) a pressed button reports full
 pressure. The audio is mixed to stereo and played through SDL
 (`src/sys/ps3/lv2/README.md`, "Audio").
+
+## Video out
+
+The console offers the game the video modes its system settings and cables
+give, and the game chooses among them. `--video-out auto` (the default, and
+the only value so far) is the best each console has; the machine's own
+options set each part of it by hand, with auto's values as their defaults,
+so that a frontend that runs the binary as a core sets them too (each has
+its `KIT_` variable). The answer depends on the options alone, never on the
+host's screen: a run with the same options is the same on every machine.
+
+| Machine | `auto` | Its own options |
+|---|---|---|
+| PS3 | a television of 1080 progressive, 16:9, 59.94 Hz, that takes every mode under it: `cellVideoOutGetState` says 1080 until the game configures a mode, `cellVideoOutGetResolutionAvailability` says 1 for 1080, 720, 576 and 480 | `--video-resolution`, `--video-scan`, `--video-aspect`, `--video-refresh` |
+| PS2 | a console with an HDTV's component cable: the OSD configuration says the video output is component (Y Cb/Cr) and the screen 4:3; the kernel takes the mode the game gives `SetGsCrt` (a PAL mode's 50 Hz; the window the size of a DTV mode's picture) | `--video-aspect`, `--osd-video`, `--console-region` |
+| PS1 | nothing to offer: the game sets its GPU's mode, and the console has no video setting it reads | `--video-aspect` (the window only) |
+
+The window follows the mode the game chose: its size is the mode's TV
+picture (1920 x 1080 for the PS3's 1080, 768 x 576 for a PAL picture), or
+the largest of that shape the display's usable area takes, unless `--width`
+or `--height` gave one; `--fullscreen` fills the screen. Each frame is shown
+in the mode's aspect, centred, black around it (`present-video-mode`,
+`src/present/frame.lisp`); a resized window gets a swapchain of its size.
 
 ## Scripted input
 

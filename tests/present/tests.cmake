@@ -12,6 +12,8 @@ add_test(NAME present_swapcopy
 add_test(NAME present_bans
     COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
+# a picture's place for the console's mode: the largest of its aspect, centred; told to the device layer once
+xspe_eval_test(present_fit ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/fit.lisp)
 # the RSX frame tests load the PS3 machine's areas (XSPE_PS3): in a PS3 build only
 if(XSPE_MACHINE STREQUAL "ps3")
     set(present_rsx ON)

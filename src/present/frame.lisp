@@ -91,6 +91,9 @@
    :type (simple-array (unsigned-byte 8) (2048)))
   ;; counters
   (frames 0 :type u32)
+  ;; the console's output mode (PRESENT-VIDEO-MODE): its picture's aspect, 0 0 for none (the picture fills the
+  ;; shown image), and the place last given to the device layer (PRESENT-PLACE), x | y << 16 | w << 32 | h << 48
+  (aspect-w 0 :type u32) (aspect-h 0 :type u32) (place 0 :type u64)
   (draws 0 :type u32)
   (clears 0 :type u32)
   (skipped 0 :type u32)
@@ -169,7 +172,8 @@
         (pr-pass-depth p) 0 (pr-pass-width p) 0 (pr-pass-height p) 0 (pr-target-count p) 0
         (pr-target-next p) 0 (pr-pipe-count p) 0 (pr-pipe-next p) 0 (pr-pipeline p) 0 (pr-frames p) 0
         (pr-draws p) 0 (pr-clears p) 0 (pr-skipped p) 0 (pr-pic-image p) 0 (pr-pic-width p) 0
-        (pr-pic-height p) 0 (pr-no-format p) 0 (pr-no-format-said p) 0)
+        (pr-pic-height p) 0 (pr-no-format p) 0 (pr-no-format-said p) 0 (pr-aspect-w p) 0 (pr-aspect-h p) 0
+        (pr-place p) 0)
   (dotimes (i 8) (setf (aref (pr-skip-why p) i) 0 (aref (pr-no-format-codes p) i) 0))
   (dotimes (i 4) (setf (aref (pr-pass-color p) i) 0))
   (dotimes (i (present-max-images)) (setf (aref (pr-sampled p) i) 0))
@@ -177,8 +181,10 @@
 
 (defun present-open (width height mode)
   "Open the device and a WIDTH x HEIGHT window (MODE 1), an offscreen image
-   (2), or whichever the platform has (0) -> 0, or a negative error. From
-   then on RSX events are presented."
+   (2), or whichever the platform has (0) -> 0, or a negative error; MODE's
+   bit 2 (4): the window full screen, bit 3 (8): its size is the user's, not
+   the console's mode's (PRESENT-VIDEO-MODE). From then on RSX events are
+   presented."
   (declare (type u32 width height mode))
   (let ((p *present*) (a *present-arena*))
     (when (= (pr-open p) 1)
@@ -305,11 +311,52 @@
     (host-vk-destroy-pipeline (pr-device p) (aref (pr-pipe-retired p) i) 0))
   (setf (pr-pipe-retired-count p) 0))
 
+(defun present-video-mode (width height aspect-w aspect-h)
+  "the console's output mode, as the machine sets it (the game's choice, or the console's own): a window
+   whose size follows the mode takes WIDTH x HEIGHT (or the largest of that shape its display takes, the
+   device layer's), and every frame is shown at ASPECT-W:ASPECT-H, centred, black around it; 0 0: the picture
+   fills the shown image"
+  (declare (type u32 width height aspect-w aspect-h))
+  (let ((p *present*))
+    (setf (pr-aspect-w p) aspect-w (pr-aspect-h p) aspect-h)
+    (when (= (pr-open p) 1)
+      (host-vkp-video-mode width height)))
+  nil)
+
+(defun present-fit-rect (sw sh aw ah)
+  "the place of a picture of aspect AW:AH in a shown image SW x SH: the largest of that shape, centred, as x |
+   y << 16 | w << 32 | h << 48; 0 (all of it) when AW or AH is 0"
+  (declare (type u32 sw sh aw ah))
+  (if (or (= aw 0) (= ah 0) (= sw 0) (= sh 0))
+      0
+      (let* ((wide (if (> (* sw ah) (* sh aw)) 1 0))
+             (w (if (= wide 1) (min sw (floor (+ (* sh aw) (floor ah 2)) ah)) sw))
+             (h (if (= wide 1) sh (min sh (floor (+ (* sw ah) (floor aw 2)) aw))))
+             (x (floor (- sw w) 2)) (y (floor (- sh h) 2)))
+        (declare (type u64 w h x y))
+        (logior (ldb (byte 16 0) x) (ash (ldb (byte 16 0) y) 16) (ash (ldb (byte 16 0) w) 32)
+                (ash (ldb (byte 16 0) h) 48)))))
+
+(defun present-place (p)
+  "the picture's place in the shown image for the console's mode, given to the device layer when it changes"
+  (declare (type present p))
+  (let ((place (if (= (pr-aspect-w p) 0)
+                   0
+                   (let ((size (host-vkp-surface-size)))
+                     (present-fit-rect (ldb (byte 16 0) size) (ldb (byte 16 16) size) (pr-aspect-w p) (pr-aspect-h p))))))
+    (declare (type u64 place))
+    (unless (= place (pr-place p))
+      (setf (pr-place p) place)
+      (host-vkp-show-rect (ldb (byte 16 0) place) (ldb (byte 16 16) place) (ldb (byte 16 32) place)
+                          (ldb (byte 16 48) place))))
+  nil)
+
 (defun present-frame-end (p image)
-  "end the frame and show IMAGE (0: black); the window's close is noted"
+  "end the frame and show IMAGE (0: black) in its place (PRESENT-PLACE); the window's close is noted"
   (declare (type present p) (type u32 image))
   (present-frame p)
   (present-end-pass p)
+  (present-place p)
   (host-vkp-frame-end image)
   (setf (pr-cb p) 0 (pr-pipeline p) 0 (pr-frames p) (+ (pr-frames p) 1))
   (when (= (host-vkp-poll) 1)

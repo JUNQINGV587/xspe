@@ -82,7 +82,7 @@
     (return-from present-open 0))
   (setq *vp-card* (if (= (vd-display-use) 1) 1 0))
   ;; with a card the screen is offscreen, for shots only
-  (let ((r (host-scr-open +vd-screen-w+ +vd-screen-h+ (if (= *vp-card* 1) 2 mode))))
+  (let ((r (host-scr-open +vd-screen-w+ +vd-screen-h+ (if (= *vp-card* 1) 2 (logand mode 3)))))
     (declare (type s32 r))
     (when (and (/= r 0) (= *vp-card* 0))
       (return-from present-open r))
@@ -93,6 +93,11 @@
       (host-write-string "present: no Voodoo card: the reference Voodoo draws in memory, its front buffer read back"))
   (host-newline)
   0)
+
+(defun present-video-mode (width height aspect-w aspect-h)
+  "the console's output mode: the Voodoo's screen keeps its size and fills it (no place of the mode's shape yet)"
+  (declare (type u32 width height aspect-w aspect-h) (ignore width height aspect-w aspect-h))
+  nil)
 
 (defun present-poll ()
   "1 once the window was asked to close"

@@ -38,6 +38,14 @@
   (let ((a (gethash name *ref-host-settings*)))
     (if (and a (> (length a) 0)) 1 0)))
 
+;; byte K of the platform setting NAME's value (unix: the environment variable <PREFIX>_NAME) -> 0..255, -1 past
+;; its end, -2 when it has no value
+(defhost host-setting-byte ((name string) (k u32)) s32
+  (let ((a (gethash name *ref-host-settings*)))
+    (cond ((null a) -2)
+          ((>= k (length a)) -1)
+          (t (char-code (char a k))))))
+
 ;; the console text that follows is an error's (ON 1) or the run's again (ON
 ;; 0): unix writes an error's to stderr, after what stdout holds
 (defvar *ref-console-error* 0 "Reference only: 1 while the console text is an error's")

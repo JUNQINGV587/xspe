@@ -18,7 +18,8 @@
     (format t "vkp ~A~{ ~D~}~%" name args)))
 
 ;; MODE 0: a window when a display is there, else offscreen; 1: a window; 2:
-;; offscreen. -> 0, or a negative error: -5 for MODE 0 with a display there
+;; offscreen; plus 4: the window full screen, at the screen's resolution; 8: the
+;; window's size is the user's (it does not follow HOST-VKP-VIDEO-MODE). -> 0, or a negative error: -5 for MODE 0 with a display there
 ;; and a build without SDL3, which has no window to give
 (defhost host-vkp-open ((width u32) (height u32) (mode u32)) s32
   (setq *ref-images* 0)
@@ -114,6 +115,21 @@
 (defhost host-vkp-frame-end ((image u32)) s32
   (present-ref-trace "frame-end" image)
   0)
+
+;; the console's output mode is WIDTH x HEIGHT: a window whose size follows it takes that size (or the largest of its
+;; shape that its display takes); full screen, a size the user gave and offscreen keep theirs
+(defhost host-vkp-video-mode ((width u32) (height u32)) nil
+  (present-ref-trace "video-mode" width height)
+  nil)
+
+;; the shown image's size now, width + 65536 * height (the window's in pixels, or the offscreen image's)
+(defvar *ref-surface-size* (+ 640 (* 65536 480)) "Reference only: the shown image's size")
+(defhost host-vkp-surface-size () u32 *ref-surface-size*)
+
+;; the frames shown from now on fill X, Y, W x H of the shown image, the rest black; W 0: all of it
+(defhost host-vkp-show-rect ((x u32) (y u32) (w u32) (h u32)) nil
+  (present-ref-trace "show-rect" x y w h)
+  nil)
 
 ;; the shown frame, offscreen: pixel (x, y) as R G B A from the top byte
 (defhost host-vkp-pixel ((x u32) (y u32)) u32 0)

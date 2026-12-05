@@ -321,6 +321,21 @@ uint8_t CTIL_N(host_setting_given)(const char *name)
 	return v != NULL && *v != 0;
 }
 
+int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
+{
+	char var[sizeof settings[0].name];
+	const char *v;
+	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(name);
+	if (p + n >= sizeof var)
+		return -2;
+	memcpy(var, CTIL_ENV_PREFIX, p);
+	memcpy(var + p, name, n + 1);
+	v = dos_getenv(var);
+	if (v == NULL || *v == 0)
+		return -2;
+	return k < strlen(v) ? (int32_t)(unsigned char)v[k] : -1;
+}
+
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 {
 	size_t n;

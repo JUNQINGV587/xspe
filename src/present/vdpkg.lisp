@@ -10,7 +10,7 @@
   (:use :cl :core :isa.voodoo)
   (:export
     ;; the presenter (vdframe.lisp)
-    #:present-open #:present-close #:present-poll
+    #:present-open #:present-close #:present-poll #:present-video-mode
     ;; pictures a machine makes itself
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     #:present-shot

@@ -1855,6 +1855,17 @@ uint8_t CTIL_N(host_setting_given)(const char *name)
 	return v != NULL && *v != 0;
 }
 
+int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
+{
+	char var[256];
+	const char *v;
+	snprintf(var, sizeof var, CTIL_ENV("%s"), name);
+	v = getenv(var);
+	if (v == NULL || *v == 0)
+		return -2;
+	return k < strlen(v) ? (int32_t)(unsigned char)v[k] : -1;
+}
+
 uint64_t CTIL_N(host_real_usec)(void)
 {
 	static uint64_t start;
