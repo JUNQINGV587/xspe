@@ -17,4 +17,11 @@ ok dynamic
 ok dynamic data
 ok every code declared
 ok every code declared data
+ok sha1 abc
+ok hmac-sha1 rfc2202 1
+ok hmac-sha1 rfc2202 2
+ok aes-cmac rfc4493 0 bytes
+ok aes-cmac rfc4493 16 bytes
+ok aes-cmac rfc4493 40 bytes
+ok aes-cmac rfc4493 64 bytes
 [exit 0]

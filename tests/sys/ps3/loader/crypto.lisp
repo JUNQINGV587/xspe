@@ -1,5 +1,6 @@
-;; AES (FIPS-197, SP 800-38A vectors) and inflate (zlib streams made by
-;; Python's zlib: stored, fixed and dynamic blocks) over guest memory
+;; AES (FIPS-197, SP 800-38A vectors), SHA-1 (FIPS 180), HMAC-SHA1 (RFC 2202), AES-CMAC
+;; (RFC 4493) and inflate (zlib streams made by Python's zlib: stored, fixed and dynamic blocks)
+;; over guest memory
 (in-package :sys.ps3.loader)
 
 (defconstant buf #x10000)
@@ -64,3 +65,26 @@
 ;; code (HDIST 30), 316 code lengths, using two of them: twenty 'A' (zlib accepts it)
 (check "every code declared" (inflate-hex "7801edfd210900000000206cf3ff29973c01008035660515" 100) 20)
 (check "every code declared data" (peek-string #x40000 20) "AAAAAAAAAAAAAAAAAAAA")
+
+;; SHA-1 (FIPS 180 "abc"), HMAC-SHA1 (RFC 2202 cases 1 and 2), AES-CMAC (RFC 4493: 0, 16, 40, 64 bytes)
+(defun octets (hex)
+  "HEX's octets in an array of 20, zeros after them: the keys the MAC functions take"
+  (let ((a (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)))
+    (loop for x in (hex-octets hex) for i from 0 do (setf (aref a i) x))
+    a))
+(defun hex-of (a n) (format nil "~(~{~2,'0X~}~)" (loop for i below n collect (aref a i))))
+(defparameter *mac-out* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
+(poke-hex buf "616263")
+(sha1-start) (sha1-guest buf 3) (sha1-finish *mac-out*)
+(check "sha1 abc" (hex-of *mac-out* 20) "a9993e364706816aba3e25717850c26c9cd0d89d")
+(poke-hex buf "4869205468657265")
+(hmac-sha1 (octets "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b") 20 buf 8 *mac-out*)
+(check "hmac-sha1 rfc2202 1" (hex-of *mac-out* 20) "b617318655057264e28bc0b6fb378c8ef146be00")
+(poke-hex buf "7768617420646f2079612077616e7420666f72206e6f7468696e673f")
+(hmac-sha1 (octets "4a656665") 4 buf 28 *mac-out*)
+(check "hmac-sha1 rfc2202 2" (hex-of *mac-out* 20) "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79")
+(poke-hex buf "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710")
+(dolist (c '((0 "bb1d6929e95937287fa37d129b756746") (16 "070a16b46b4d4144f79bdd9dd04a287c")
+             (40 "dfa66747de9ae63030ca32611497c827") (64 "51f0bebf7e3b9d92fc49741779363cfe")))
+  (aes-cmac (octets "2b7e151628aed2a6abf7158809cf4f3c") buf (first c) *mac-out*)
+  (check (format nil "aes-cmac rfc4493 ~D bytes" (first c)) (hex-of *mac-out* 16) (second c)))
