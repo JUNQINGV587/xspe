@@ -150,6 +150,16 @@ they belong to.
   and SET_ZT_FORMAT values: the formats, in
   src/isa/maxwell/gen/formats.lisp (tools/mxgen; cpmfile `open-gpu-doc`,
   fetched only with XSPE_REGEN).
+- **[NVGPU]** NVIDIA. *nvgpu*, the Tegra GPU driver of Linux for Tegra, as
+  OE4T keeps it, https://github.com/OE4T/linux-nvgpu, commit
+  `7fbefcbf4b39643ab414454e6e4154865b333757` (tag `l4t/l4t-r32.7.6`,
+  2023-11-10). MIT licence ("Copyright (c) 2014-2018, NVIDIA CORPORATION",
+  in the file). `drivers/gpu/nvgpu/include/nvgpu/hw/gm20b/hw_gmmu_gm20b.h`:
+  the GM20B GMMU's PDE (the big and small table's aperture, address and
+  volatile bits) and PTE (valid, privilege, read_only, the system address,
+  vol, aperture, kind, comptagline, read_disable, write_disable) fields
+  and their values, in src/isa/maxwell/gen/gmmu.lisp (tools/mxgen
+  `--gmmu`; cpmfile `nvgpu`, fetched only with XSPE_REGEN).
 - **[GLSL450]** The Khronos Group. *GLSL.std.450*, the extended instruction
   set specification, version 1.00, revision 2 (its grammar is [SPIRV]'s
   `extinst.glsl.std.450.grammar.json`). The semantics of the GLSL.std.450
@@ -2170,6 +2180,18 @@ code is never translated or copied. Cite the file and the commit.
 - **[ENVYTOOLS]** envytools / nouveau documentation of NVIDIA hardware
   (https://github.com/envytools/envytools), for the NV40-family 3D class the
   RSX derives from. *Commit not pinned yet.*
+
+- **[NOUVEAU-VMM]** nouveau, the NVIDIA driver of Linux, at tag v6.12,
+  `drivers/gpu/drm/nouveau/nvkm/subdev/mmu/`: `vmmgf100.c`
+  (gf100_vmm_valid, gf100_vmm_pgt_pte, gf100_vmm_pgd_pde, gf100_vmm_aper),
+  `vmmgk104.c` (gk104_vmm_lpt_invalid), `vmmgm200.c` and `vmmgm20b.c` (the
+  desc tables of each big page size), `vmm.c`, `vmm.h`. MIT licence
+  ("Copyright 2017 Red Hat Inc.", each .c file). Read as facts, nothing
+  ported: the PTE and PDE words it writes, which agree with [NVGPU]'s
+  fields; the index bits of each level (a directory of 2^13 entries with
+  128 KiB big pages, 2^14 with 64 KiB; 2^15 or 2^14 small and 2^10 big
+  entries under it); the MMU reads the big page's entry before the small
+  ones. src/isa/maxwell/mmu.lisp and tests/isa/maxwell/gmmu.lisp.
 
 - **[XPS1EMU]** xps1emu, the PS1 emulator of the xpos project (its emulation
   core derived from psxe, https://github.com/allkern/psxe, by L. Alarcón,

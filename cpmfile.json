@@ -92,6 +92,12 @@
         "repo": "NVIDIA/open-gpu-doc",
         "version": "9fdf5c4062007929d9f4e6cbad9c9771fe61b880"
     },
+    "nvgpu": {
+        "hash": "05b201b6e177a25a0c3fd450c0f2e58acc841e9c723e13b79f4f3423885ea743ace84409708858b415c31103e61a0ed24480485443c8ef2face6151b4c911723",
+        "package": "nvgpu",
+        "repo": "OE4T/linux-nvgpu",
+        "version": "7fbefcbf4b39643ab414454e6e4154865b333757"
+    },
     "binutils": {
         "hash": "b85d3bbc0e334cf67a96219d3c7c65fbf3e832b2c98a7417bf131f3645a0307057ec81cd2b29ff2563cec53e3d42f73e2c60cc5708e80d4a730efdcc6ae14ad7",
         "package": "binutils",

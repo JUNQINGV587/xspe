@@ -130,4 +130,10 @@ if(XSPE_REGEN AND TARGET mxgen)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxgen-tex/tex.lisp
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/tex.lisp
             -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
+    # the GMMU's entries (gen/gmmu.lisp) against a fresh run on the pinned nvgpu
+    add_test(NAME maxwell_gmmu_regen
+        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:mxgen>;--gmmu;-o;@OUT@;${XSPE_MXGEN_GMMU_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxgen-gmmu/gmmu.lisp
+            -DREF=${PROJECT_SOURCE_DIR}/src/isa/maxwell/gen/gmmu.lisp
+            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
 endif()

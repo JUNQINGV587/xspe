@@ -47,11 +47,27 @@
        (FIELD HI LO (STRIDE...) (VALUE #xN) ...) ...)
    A header's fields are MW(HI:LO) as above. A sampler's are PREFIX<W>_<FIELD> HI:LO, bits of its word W (0 to 7):
    bit 32 W + HI and LO here.
+   With --gmmu it writes the fields of the GMMU's page directory and page table entries instead
+   (src/isa/maxwell/gen/gmmu.lisp; mmu.lisp reads them), from nvgpu's hw_gmmu_<chip>.h ([NVGPU], MIT):
+     (defptentry CHIP-pde (FIELD HI LO [:values ((:VALUE N) ...)]) ...)
+     (defptentry CHIP-pte ...)
+   The header's functions, as NVIDIA writes them:
+     static inline u32 gmmu_pte_kind_w(void) { return 1U; }                 the field's 32-bit word
+     static inline u32 gmmu_pte_kind_f(u32 v) { return (v & 0xffU) << 4U; } its bits in the word
+     static inline u32 gmmu_pte_kind_invalid_v(void) { return 0x000000ffU; } a value
+     static inline u32 gmmu_pte_vol_true_f(void) { return 0x1U; }           a value in place
+     static inline u32 gmmu_pte_comptagline_s(void) { return 17U; }          the field's width
+   A field is a name with a _w function. Its bits come from its _f(v) mask and shift, else from its values in
+   place (the lowest to the highest bit they set) and its _s width. A field whose values are all 0 and that has no
+   _f(v) cannot be placed: it is named in a comment. The _vid address fields go: the T210's GPU has no video
+   memory, and they lie over the _sys address fields. A function of no field (address_shift_v, _size_v) is a
+   constant.
    Usage: mxgen --root DIR --version V -o OUT.lisp ENGINE=HEADER...  (each HEADER relative to DIR, the
           open-gpu-doc tree; the file names each HEADER and V, not DIR, which is a path of this machine)
           mxgen --formats --root DIR --version V -o OUT.lisp KIND=HEADER:PREFIX...
           mxgen --qmd --root DIR --version V -o OUT.lisp ENGINE=HEADER:PREFIX
           mxgen --tex --root DIR --version V -o OUT.lisp KIND=HEADER:PREFIX...
+          mxgen --gmmu --root DIR --version V -o OUT.lisp CHIP=HEADER  (DIR the nvgpu tree)
    The output is only rewritten when it changes. */
 #include <ctype.h>
 #include <stdarg.h>
@@ -403,9 +419,227 @@ static void read_tex(const char* root, const char* kind, const char* spec) {
     read_fields(root, "define-mx-tex", kind, spec, starts(kind, "tsc"));
 }
 
+/* ---- the GMMU's entries (--gmmu) ------------------------------------------------------------------------------- */
+
+#define MAX_FUNCS 256
+
+struct gfunc {
+    char name[MAX_NAME]; /* without "gmmu_" */
+    int arg;             /* takes (u32 v) */
+    char expr[MAX_NAME];
+};
+
+static struct gfunc gfuncs[MAX_FUNCS];
+static int ngfuncs;
+
+/* the header's "static inline u32 NAME(ARGS) { return EXPR; }" functions, in order */
+static void read_gfuncs(const char* root, const char* header) {
+    char path[4096], line[MAX_LINE];
+    FILE* f;
+    struct gfunc* g = NULL;
+    snprintf(path, sizeof path, "%s/%s", root, header);
+    f = fopen(path, "r");
+    if (!f) die("cannot read %s", path);
+    while (fgets(line, sizeof line, f)) {
+        char* p;
+        if (starts(line, "static inline u32 gmmu_")) {
+            char* open = strchr(line, '(');
+            size_t n;
+            if (!open || ngfuncs == MAX_FUNCS) die("%s: a function the generator cannot read: %s", header, line);
+            g = &gfuncs[ngfuncs++];
+            n = (size_t)(open - (line + strlen("static inline u32 gmmu_")));
+            if (n >= MAX_NAME) die("%s: a long name", header);
+            memcpy(g->name, line + strlen("static inline u32 gmmu_"), n);
+            g->name[n] = 0;
+            g->arg = strstr(open, "u32 v") != NULL;
+            g->expr[0] = 0;
+        } else if (g && (p = strstr(line, "return ")) != NULL) {
+            char* end = strchr(p, ';');
+            size_t n;
+            if (!end) die("%s: %s has no ';'", header, g->name);
+            p += strlen("return ");
+            n = (size_t)(end - p);
+            if (n >= MAX_NAME) die("%s: a long expression", header);
+            memcpy(g->expr, p, n);
+            g->expr[n] = 0;
+            g = NULL;
+        }
+    }
+    fclose(f);
+    if (ngfuncs == 0) die("%s has no gmmu_ functions", header);
+}
+
+/* "0x1fU", "17U": 1 and the value */
+static int parse_const(const char* e, unsigned long* v) {
+    char* end;
+    *v = strtoul(e, &end, 0);
+    if (end == e) return 0;
+    if (*end == 'U' || *end == 'u') end++;
+    return *end == 0;
+}
+
+/* "(v & 0xffU) << 4U": 1, the mask and the shift */
+static int parse_mask_shift(const char* e, unsigned long* mask, unsigned* shift) {
+    char* end;
+    if (!starts(e, "(v & ")) return 0;
+    *mask = strtoul(e + 5, &end, 0);
+    if (*end == 'U') end++;
+    if (!starts(end, ") << ")) return 0;
+    *shift = (unsigned)strtoul(end + 5, &end, 0);
+    if (*end == 'U') end++;
+    return *end == 0;
+}
+
+static unsigned low_bit(unsigned long v) {
+    unsigned b = 0;
+    while (!(v & 1ul)) v >>= 1, b++;
+    return b;
+}
+
+static unsigned high_bit(unsigned long v) {
+    unsigned b = 0;
+    while (v >>= 1) b++;
+    return b;
+}
+
+/* the fields of one entry, ENTRY "pde" or "pte", as (defptentry CHIP-ENTRY ...) */
+static void emit_gmmu_entry(const char* chip, const char* entry) {
+    char prefix[16];
+    int i, j;
+    snprintf(prefix, sizeof prefix, "%s_", entry);
+    emit("\n(defptentry %s-%s", chip, entry);
+    for (i = 0; i < ngfuncs; i++) {
+        const char* n = gfuncs[i].name;
+        size_t fl = strlen(n);
+        char field[MAX_NAME];
+        unsigned long word, mask = 0, ored = 0, width = 0;
+        unsigned shift = 0, lo, hi;
+        int placed = 0, has_f = 0, has_s = 0;
+        if (!starts(n, prefix) || fl < 2 || strcmp(n + fl - 2, "_w") != 0) continue;
+        memcpy(field, n + strlen(prefix), fl - 2 - strlen(prefix));
+        field[fl - 2 - strlen(prefix)] = 0;
+        if (!parse_const(gfuncs[i].expr, &word) || word > 1) die("%s: the word of %s is not 0 or 1", entry, field);
+        if (strlen(field) > 4 && !strcmp(field + strlen(field) - 4, "_vid")) {
+            emit("\n  ;; ");
+            emit_name(field);
+            emit(": dropped, video memory's address (the T210 has none; it lies over the _sys address)");
+            continue;
+        }
+        /* its bits */
+        for (j = 0; j < ngfuncs; j++) {
+            const char* m = gfuncs[j].name;
+            size_t pl = strlen(prefix) + strlen(field);
+            unsigned long v;
+            if (!starts(m, prefix) || strncmp(m + strlen(prefix), field, strlen(field)) != 0 || m[pl] != '_') continue;
+            if (!strcmp(m + pl, "_f") && gfuncs[j].arg) {
+                if (!parse_mask_shift(gfuncs[j].expr, &mask, &shift)) die("%s: %s's _f(v) is not (v & M) << S", entry, field);
+                has_f = 1;
+            } else if (!strcmp(m + pl, "_s")) {
+                if (!parse_const(gfuncs[j].expr, &width)) die("%s: %s's _s", entry, field);
+                has_s = 1;
+            } else if (strlen(m + pl) > 2 && !strcmp(m + strlen(m) - 2, "_f") && !gfuncs[j].arg) {
+                if (!parse_const(gfuncs[j].expr, &v)) die("%s: a value of %s", entry, field);
+                ored |= v;
+            }
+        }
+        if (has_f) {
+            unsigned long w = 0;
+            while (mask >> w & 1ul) w++;
+            if (mask >> w) die("%s: the mask of %s has a hole", entry, field);
+            lo = shift;
+            hi = shift + (unsigned)w - 1;
+            placed = 1;
+        } else if (ored) {
+            lo = low_bit(ored);
+            hi = has_s ? lo + (unsigned)width - 1 : high_bit(ored);
+            placed = 1;
+        } else {
+            lo = hi = 0;
+        }
+        if (!placed) {
+            emit("\n  ;; ");
+            emit_name(field);
+            emit(" (word %lu): not placed: the header gives it no mask, and its values are all 0", word);
+            continue;
+        }
+        if (has_s && hi - lo + 1 != width) die("%s: %s's _s %lu and its bits %u:%u differ", entry, field, width, hi, lo);
+        emit("\n  (");
+        emit_name(field);
+        emit(" %lu %lu", word * 32 + hi, word * 32 + lo);
+        /* its values: VALUE_f in place, VALUE_v as numbers */
+        {
+            int nv = 0;
+            for (j = 0; j < ngfuncs; j++) {
+                const char* m = gfuncs[j].name;
+                size_t pl = strlen(prefix) + strlen(field);
+                size_t ml = strlen(m);
+                unsigned long v;
+                char value[MAX_NAME];
+                int in_place;
+                if (gfuncs[j].arg || !starts(m, prefix) || strncmp(m + strlen(prefix), field, strlen(field)) != 0 ||
+                    m[pl] != '_' || ml < pl + 3)
+                    continue;
+                if (!strcmp(m + ml - 2, "_f"))
+                    in_place = 1;
+                else if (!strcmp(m + ml - 2, "_v"))
+                    in_place = 0;
+                else
+                    continue;
+                /* a value of a longer field (vol_small is not a value of vol) */
+                {
+                    int k, longer = 0;
+                    for (k = 0; k < ngfuncs; k++) {
+                        const char* o = gfuncs[k].name;
+                        size_t ol = strlen(o);
+                        if (ol > 2 && !strcmp(o + ol - 2, "_w") && ol - 2 > pl && !strncmp(m, o, ol - 2) && m[ol - 2] == '_')
+                            longer = 1;
+                    }
+                    if (longer) continue;
+                }
+                memcpy(value, m + pl + 1, ml - 2 - pl - 1);
+                value[ml - 2 - pl - 1] = 0;
+                if (!parse_const(gfuncs[j].expr, &v)) die("%s: the value %s of %s", entry, value, field);
+                if (in_place) v >>= lo;
+                emit(nv++ ? " (:" : " :values ((:");
+                emit_name(value);
+                emit(" %lu)", v);
+            }
+            if (nv) emit(")");
+        }
+        emit(")");
+    }
+    emit(")\n");
+}
+
+static void read_gmmu(const char* root, const char* chip, const char* header) {
+    int i;
+    read_gfuncs(root, header);
+    emit_gmmu_entry(chip, "pde");
+    emit_gmmu_entry(chip, "pte");
+    /* the functions of no field: constants */
+    for (i = 0; i < ngfuncs; i++) {
+        const char* n = gfuncs[i].name;
+        unsigned long v;
+        size_t nl = strlen(n);
+        if (gfuncs[i].arg || nl < 3 || strcmp(n + nl - 2, "_v") != 0) continue;
+        if (!strstr(n, "address_shift") && !strstr(n, "__size")) continue;
+        if (!parse_const(gfuncs[i].expr, &v)) die("the constant %s", n);
+        emit("(defconstant +%s-", chip);
+        {
+            char c[MAX_NAME];
+            size_t k, o = 0;
+            for (k = 0; k + 2 < nl && o + 1 < sizeof c; k++)
+                if (!(n[k] == '_' && n[k + 1] == '_')) c[o++] = n[k];
+            c[o] = 0;
+            emit_name(c);
+        }
+        emit("+ %lu)\n", v);
+    }
+}
+
 int main(int argc, char** argv) {
     const char *root = NULL, *version = NULL, *outp = NULL;
-    int formats = 0, qmd = 0, tex = 0;
+    int formats = 0, qmd = 0, tex = 0, gmmu = 0;
     const char* specs[MAX_CLASSES];
     int nspecs = 0, i;
     FILE* f;
@@ -420,18 +654,22 @@ int main(int argc, char** argv) {
             qmd = 1;
         else if (!strcmp(argv[i], "--tex"))
             tex = 1;
+        else if (!strcmp(argv[i], "--gmmu"))
+            gmmu = 1;
         else if (!strcmp(argv[i], "-o") && i + 1 < argc)
             outp = argv[++i];
         else if (strchr(argv[i], '=') && nspecs < MAX_CLASSES)
             specs[nspecs++] = argv[i];
         else
-            die("usage: mxgen [--formats | --qmd | --tex] --root DIR --version V -o OUT.lisp ENGINE=HEADER[:PREFIX]...");
+            die("usage: mxgen [--formats | --qmd | --tex | --gmmu] --root DIR --version V -o OUT.lisp ENGINE=HEADER[:PREFIX]...");
     }
     if (!root || !version || !outp || !nspecs) die("usage: mxgen --root DIR --version V -o OUT.lisp ENGINE=HEADER...");
     out = malloc(MAX_OUT);
     if (!out) die("out of memory");
-    if (formats + qmd + tex > 1) die("--formats, --qmd and --tex are three runs");
-    if (tex)
+    if (formats + qmd + tex + gmmu > 1) die("--formats, --qmd, --tex and --gmmu are separate runs");
+    if (gmmu)
+        emit(";;;; gmmu.lisp - the GM20B GMMU's page directory and page table entries, generated by tools/mxgen: do not edit.\n");
+    else if (tex)
         emit(";;;; tex.lisp - the Maxwell texture header's and sampler's fields, generated by tools/mxgen: do not edit.\n");
     else if (qmd)
         emit(";;;; qmd.lisp - the Maxwell compute class's launch descriptor, generated by tools/mxgen: do not edit.\n");
@@ -440,7 +678,10 @@ int main(int argc, char** argv) {
     else
         emit(";;;; methods.lisp - the Maxwell classes' methods, generated by tools/mxgen: do not edit.\n");
     emit(";;;; SPDX-License-Identifier: GPL-3.0-or-later\n;;;;\n");
-    emit(";;;; From NVIDIA's open-gpu-doc ([OPENGPUDOC]), commit %s, whose files' copyright lines are:\n", version);
+    if (gmmu)
+        emit(";;;; From NVIDIA's nvgpu ([NVGPU]), commit %s, whose file's copyright line is:\n", version);
+    else
+        emit(";;;; From NVIDIA's open-gpu-doc ([OPENGPUDOC]), commit %s, whose files' copyright lines are:\n", version);
     for (i = 0; i < nspecs; i++) {
         char header[1024];
         const char* h = strchr(specs[i], '=') + 1;
@@ -467,7 +708,11 @@ int main(int argc, char** argv) {
     emit(";;;;   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES\n");
     emit(";;;;   OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN\n");
     emit(";;;;   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n;;;;\n");
-    if (tex) {
+    if (gmmu) {
+        emit(";;;; Made again with the target maxwell_gen (XSPE_REGEN); the test maxwell_gmmu_regen checks this file\n");
+        emit(";;;; against a fresh run. src/isa/maxwell/mmu.lisp gives the fields their classes (src/core/pt.lisp):\n");
+        emit(";;;; (defptentry ENTRY (FIELD HI LO [:values ((:VALUE N)...)])...), bits of the 64-bit entry, LSB-0.\n\n");
+    } else if (tex) {
         emit(";;;; Made again with the target maxwell_gen (XSPE_REGEN); the test maxwell_tex_regen checks this file\n");
         emit(";;;; against a fresh run. src/isa/maxwell/tex.lisp reads the forms: (define-mx-tex KIND HEADER PREFIX\n");
         emit(";;;; (FIELD HI LO (STRIDE...) (VALUE N)...)...): bits of the descriptor's words (bit 32 w + b is bit b\n");
@@ -494,7 +739,9 @@ int main(int argc, char** argv) {
         if (n == 0 || n >= sizeof engine) die("bad class %s", specs[i]);
         memcpy(engine, specs[i], n);
         engine[n] = 0;
-        if (tex)
+        if (gmmu)
+            read_gmmu(root, engine, eq + 1);
+        else if (tex)
             read_tex(root, engine, eq + 1);
         else if (qmd)
             read_qmd(root, engine, eq + 1);

@@ -5,7 +5,7 @@
 # src/isa/maxwell/gen) is in the tree. XSPE_REGEN fetches the inputs so
 # the generators and their regeneration tests can run.
 include_guard(GLOBAL)
-option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, binutils) and test the generated Lisp" OFF)
+option(XSPE_REGEN "Fetch generator inputs (SPIR-V grammar, Intel SDM, Vulkan registry and profiles, riscv-opcodes, open-gpu-doc, nvgpu, binutils) and test the generated Lisp" OFF)
 if(XSPE_REGEN)
     if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
         set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
@@ -112,6 +112,10 @@ if(XSPE_REGEN)
     AddJsonPackage(NAME open-gpu-doc DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_OPEN_GPU_DOC_DIR "${open-gpu-doc_SOURCE_DIR}" CACHE INTERNAL "open-gpu-doc")
     message(STATUS "open-gpu-doc: ${XSPE_OPEN_GPU_DOC_DIR}")
+    # the GM20B GMMU's entries (src/isa/maxwell/gen/gmmu.lisp, tools/mxgen --gmmu): nvgpu's hw_gmmu_gm20b.h
+    AddJsonPackage(NAME nvgpu DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
+    set(XSPE_NVGPU_DIR "${nvgpu_SOURCE_DIR}" CACHE INTERNAL "nvgpu")
+    message(STATUS "nvgpu: ${XSPE_NVGPU_DIR}")
 
     # the MIPS encodings (src/isa/mips/gen, tools/mipsgen): GNU binutils' opcode table
     AddJsonPackage(NAME binutils DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
