@@ -333,6 +333,11 @@
   (let ((hc (crc16 #xFFFF +card-base+ #x15E)))
     (unless (= hc *header-crc*)
       (say 1 "card: the header's CRC-16 is " (hex hc 4) ", the header says " (hex *header-crc* 4) " (taken as it is)")))
+  ;; the ROM size used (header 80h, GBATEK "DS Cartridge Header" *(unverified)*): an image cut shorter has lost
+  ;; files, which read as FFh (an open bus) past its end; the game then fails in its own way
+  (when (> (hdr32 #x80) *card-size*)
+    (say 0 "card: the image is " (hex *card-size* 1) " bytes and its header says " (hex (hdr32 #x80) 1)
+         " are used: it is cut short, and its files past the end read as FFh"))
   (cond ((or (> (+ (hdr32 #x20) *arm9-rom-size*) *card-size*) (< *arm9-addr* +main-base+)
              (> (+ *arm9-addr* *arm9-rom-size*) (+ +main-base+ +main-size+))
              (< *arm9-entry* *arm9-addr*) (>= *arm9-entry* (+ *arm9-addr* *arm9-rom-size*))
