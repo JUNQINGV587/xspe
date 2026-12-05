@@ -769,3 +769,121 @@
          (otherwise h)))))
 
 (define-gfx-rewrites)
+
+;;; ---- the state planner: register values from wanted fields, by inverting a description -------
+;;;
+;;; A GPU host whose registers are described as their meaning on this state (a DEFVD body, the
+;;; PICA's derivation) is planned by running that meaning backwards: a register's value that gives
+;;; the wanted fields is searched by probing the description, never written as a mapping
+;;; (docs/gfx.md, "A GPU with a CPU assist"). PROBE is a function of a register value -> the state
+;;; that value gives (the rest of the GPU as it is); a FIELD a bit range (lo . width) of the value.
+;;; Evaluator only: a planner runs where a presenter or a pair is built.
+
+(defun gfx-same (a b)
+  "are two values of a place the same: integers equal, floats of the same bits (a NaN is itself)"
+  (or (eql a b) (and (floatp a) (floatp b) (= (f32-bits a) (f32-bits b)))))
+
+(defun gfx-place-get (gfx place)
+  "the value of PLACE (group [i] field) in GFX"
+  (let* ((group (first place)) (field (car (last place))) (i (and (= (length place) 3) (second place)))
+         (x (funcall (gfx-sym 'gfx group field) gfx)))
+    (if i (aref x i) x)))
+
+(defun gfx-changes-at (probe v f place)
+  "does flipping field F's low bit, or all its bits, in V change PLACE?"
+  (let ((m (ash (- (ash 1 (cdr f)) 1) (car f)))
+        (base (gfx-place-get (funcall probe v) place)))
+    (or (not (gfx-same base (gfx-place-get (funcall probe (logxor v (ash 1 (car f)))) place)))
+        (not (gfx-same base (gfx-place-get (funcall probe (logxor v m)) place))))))
+
+(defun gfx-deps (probe v fields place)
+  "the FIELDS PLACE depends on: those whose change changes it at V, and at V with one of those
+   flipped (a field that matters only when another is set)"
+  (let ((deps (remove-if-not (lambda (f) (gfx-changes-at probe v f place)) fields)))
+    (dolist (d (copy-list deps) deps)
+      (let ((v2 (logxor v (ash (- (ash 1 (cdr d)) 1) (car d)))))
+        (dolist (f fields)
+          (when (and (not (member f deps :test #'equal)) (gfx-changes-at probe v2 f place))
+            (setq deps (append deps (list f)))))))))
+
+(defun gfx-bit-fields (probe v width places)
+  "the fields of a WIDTH-bit value that PLACES read, found by flipping each bit of V and of V's
+   complement: runs of adjacent bits that change the same places -> ((lo . width) ...)"
+  (let ((sig nil))
+    (dotimes (b width)
+      (push (loop for p in places
+                  collect (or (not (gfx-same (gfx-place-get (funcall probe v) p)
+                                        (gfx-place-get (funcall probe (logxor v (ash 1 b))) p)))
+                              (let ((u (logxor v (- (ash 1 width) 1))))
+                                (not (gfx-same (gfx-place-get (funcall probe u) p)
+                                          (gfx-place-get (funcall probe (logxor u (ash 1 b))) p))))))
+            sig))
+    (setq sig (nreverse sig))
+    (let ((out nil) (lo nil))
+      (dotimes (b (+ width 1) (nreverse out))
+        (let ((s (and (< b width) (nth b sig))))
+          (when (and lo (or (= b width) (not (equal s (nth lo sig)))))
+            (push (cons lo (- b lo)) out)
+            (setq lo nil))
+          (when (and (< b width) (some #'identity s) (null lo))
+            (setq lo b)))))))
+
+(defun gfx-solve-monotone (probe v f place target)
+  "a value of the wide field F in V giving TARGET at PLACE, by bisection where the place grows or
+   falls with the field (a float's magnitude, an integer), in each half of the field's sign; a value
+   that is no number (a NaN, an infinity's code) counts as past the end -> the value, or nil"
+  (let* ((bs (byte (cdr f) (car f))) (half (ash 1 (- (cdr f) 1))))
+    (flet ((at (x) (gfx-place-get (funcall probe (dpb x bs v)) place))
+           (num (x) (and (numberp x) (or (not (floatp x)) (= x x)))))
+      (when (num target)
+        (dolist (range (list (cons 0 (- half 1)) (cons half (- (ash 1 (cdr f)) 1))))
+          (let* ((lo (car range)) (hi (cdr range)) (a (at lo)) (m (at (floor (+ lo hi) 2))))
+            (when (and (num a) (num m) (/= a m))
+              (let ((up (< a m)))
+                (loop while (< lo hi)
+                      do (let* ((mid (floor (+ lo hi) 2)) (x (at mid)))
+                           (if (and (num x) (if up (< x target) (> x target))) (setq lo (+ mid 1)) (setq hi mid))))
+                (when (gfx-same (at lo) target) (return-from gfx-solve-monotone (dpb lo bs v)))))))))
+    nil))
+
+(defun gfx-solve-word (probe v fields wants &key (name "the word"))
+  "a value giving WANTS ((place value) ...), from V: the fields each want depends on that are not
+   fixed yet, enumerated when they are 12 bits or fewer, else one field solved as affine (probed
+   at its middle and one above) or by bisection -> (values v refused), REFUSED ((place value why)
+   ...), each why naming NAME"
+  (let ((fixed nil) (refused nil))
+    (dolist (w wants)
+      (let* ((place (first w)) (target (second w))
+             (base (gfx-place-get (funcall probe v) place))
+             (deps (gfx-deps probe v fields place))
+             (free (remove-if (lambda (f) (member f fixed :test #'equal)) deps))
+             (bits (reduce #'+ (mapcar #'cdr free)))
+             (found nil))
+        (cond
+          ((gfx-same base target) (setq found t))
+          ((and free (<= bits 12))
+           (dotimes (k (ash 1 bits))
+             (unless found
+               (let ((x v) (rest k))
+                 (dolist (f free)
+                   (setq x (dpb (ldb (byte (cdr f) 0) rest) (byte (cdr f) (car f)) x)
+                         rest (ash rest (- (cdr f)))))
+                 (when (gfx-same (gfx-place-get (funcall probe x) place) target)
+                   (setq v x found t))))))
+          ((= (length free) 1)
+           (let* ((f (first free)) (bs (byte (cdr f) (car f))) (p (ash 1 (- (cdr f) 1)))
+                  (g0 (gfx-place-get (funcall probe (dpb p bs v)) place))
+                  (g1 (gfx-place-get (funcall probe (dpb (+ p 1) bs v)) place))
+                  (a (and (integerp g0) (integerp g1) (- g1 g0))))
+             (when (and (integerp target) a (/= a 0) (= (mod (- target g0) a) 0))
+               (let ((x (+ p (/ (- target g0) a))))
+                 (when (and (>= x 0) (< x (ash 1 (cdr f)))
+                            (gfx-same (gfx-place-get (funcall probe (dpb x bs v)) place) target))
+                   (setq v (dpb x bs v) found t))))
+             (unless found
+               (let ((x (gfx-solve-monotone probe v f place target)))
+                 (when x (setq v x found t)))))))
+        (if found
+            (setq fixed (append free fixed))
+            (push (list place target (format nil "no value of ~A gives it (fields ~S)" name deps)) refused))))
+    (values v (nreverse refused))))
