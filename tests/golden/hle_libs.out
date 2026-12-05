@@ -74,4 +74,9 @@ ok the graphics adapter set
 ok boot: BOOT_TRANSITION told
 ok boot: then the boot call completed
 ok boot returns CELL_OK to the game
+ok a file cache of 16 bytes
+ok a file cache of 1024 bytes
+ok no configuration: no library
+ok a library of the main region, zeroed
+ok ended: its place given again
 [exit 0]
