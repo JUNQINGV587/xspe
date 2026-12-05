@@ -193,3 +193,47 @@
 (check "system mode with unknown bits" (gcm "cellGcmInitSystemMode" #x12) cell_ok)
 (check "max io at 256 MiB" (hexs (gcm "cellGcmGetMaxIoMapSize")) "10000000")
 (check "map past 256 MiB, refused" (gcm "cellGcmMapEaIoAddress" #x50200000 #x19000000 #x100000) cell_gcm_error_failure)
+
+;;; cellResc, the model of its flip: a source becomes the display buffer of its index and its flip
+;;; is queued in the game's command buffer; the flip status and the wait are GCM's
+(defparameter *resc* (hle-module "cellResc"))
+(defun resc (name &rest args) (apply (function call) *cpu* *resc* (compute-nid name) args) (r3 *cpu*))
+(let ((cfg (+ *m* #x2000)) (out (+ *m* #x2100)) (surf (+ *m* #x2200)) (src (+ *m* #x2300)))
+  (guest-fill cfg 28 0) (mem-write 32 cfg 28) (mem-write 32 (+ cfg 8) (logior 4 8))
+  (check "resc: not initialized" (resc "cellRescSetDisplayMode" 4) cell_resc_error_not_initialized)
+  (check "resc: init" (resc "cellRescInit" cfg) cell_ok)
+  (check "resc: init twice" (resc "cellRescInit" cfg) cell_resc_error_reinitialized)
+  (check "resc: 720p's buffer mode" (list (resc "cellRescVideoOutResolutionId2RescBufferMode" 2 out) (mem-read 32 out))
+         (list cell_ok 4))
+  (check "resc: a mode the configuration lacks" (resc "cellRescSetDisplayMode" 1) cell_resc_error_bad_argument)
+  (check "resc: display mode 720p" (resc "cellRescSetDisplayMode" 4) cell_ok)
+  (guest-fill out 12 #xEE)
+  (check "resc: its buffers need nothing" (list (resc "cellRescGetBufferSize" out (+ out 4) (+ out 8))
+                                               (mem-read 32 out) (mem-read 32 (+ out 4)) (mem-read 32 (+ out 8)))
+         (list cell_ok 0 0 0))
+  (check "resc: a colour buffer not aligned to 128" (resc "cellRescSetBufferAddress" (+ out 4) out out)
+         cell_resc_error_bad_alignment)
+  (guest-fill surf 64 0)
+  (mem-write 8 (+ surf 2) 8) (mem-write 32 (+ surf 8) #x8000) (mem-write 32 (+ surf 24) 256)
+  (mem-write 16 (+ surf 52) 64) (mem-write 16 (+ surf 54) 32)                  ; width, height at 52
+  (check "resc: a GCM surface as a source"
+         (list (resc "cellRescGcmSurface2RescSrc" surf src) (mem-read 32 src) (mem-read 32 (+ src 4))
+               (mem-read 16 (+ src 8)) (mem-read 16 (+ src 10)) (hexs (mem-read 32 (+ src 12))))
+         (list cell_ok 8 256 64 32 "00008000"))
+  (check "resc: source 8" (resc "cellRescSetSrc" 8 src) cell_resc_error_bad_argument)
+  (check "resc: source 1" (resc "cellRescSetSrc" 1 src) cell_ok)
+  (resc "cellRescResetFlipStatus")
+  (check "resc: flip waiting" (resc "cellRescGetFlipStatus") cell_gcm_display_flip_status_waiting)
+  (let ((flips (rsx-flips *gcm-rsx*)) (at (ctx-field 2)))
+    (check "resc: convert and flip source 1" (resc "cellRescSetConvertAndFlip" (ctx) 1) cell_ok)
+    (check "resc: display buffer 1 is the source"
+           (list (hexs (aref (rsx-display-offset *gcm-rsx*) 1)) (aref (rsx-display-pitch *gcm-rsx*) 1)
+                 (aref (rsx-display-width *gcm-rsx*) 1) (aref (rsx-display-height *gcm-rsx*) 1))
+           (list "00008000" 256 64 32))
+    (resc "cellRescSetWaitFlip" (ctx))
+    (check "resc: the wait queued after the flip" (> (ctx-field 2) at) t)
+    (mem-write 32 *gcm-control* (- (ctx-field 2) *io*))         ; the game's flush
+    (gcm-service)
+    (check "resc: flipped to buffer 1, the status done"
+           (list (- (rsx-flips *gcm-rsx*) flips) (rsx-flip-buffer *gcm-rsx*) (resc "cellRescGetFlipStatus"))
+           (list 1 1 cell_gcm_display_flip_status_done))))

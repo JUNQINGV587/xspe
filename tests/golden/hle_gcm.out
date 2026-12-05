@@ -65,4 +65,20 @@ gcm: cellGcmInitSystemMode: mode 0000000000000012 has bits past CELL_GCM_SYSTEM_
 ok system mode with unknown bits
 ok max io at 256 MiB
 ok map past 256 MiB, refused
+ok resc: not initialized
+ok resc: init
+ok resc: init twice
+ok resc: 720p's buffer mode
+ok resc: a mode the configuration lacks
+ok resc: display mode 720p
+ok resc: its buffers need nothing
+ok resc: a colour buffer not aligned to 128
+ok resc: a GCM surface as a source
+ok resc: source 8
+ok resc: source 1
+ok resc: flip waiting
+ok resc: convert and flip source 1
+ok resc: display buffer 1 is the source
+ok resc: the wait queued after the flip
+ok resc: flipped to buffer 1, the status done
 [exit 0]
