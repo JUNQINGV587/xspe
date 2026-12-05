@@ -343,6 +343,11 @@
       (dev-firstfile2)
       (want "the HLE's firstfile2 from the FCB: the name's \"bu00\"" (rd32 #x0FD0) #x30307562)
       (want "and its \":X*\"" (rd32 #x0FD4) #x002A583A)))
+  ;; ---- past 16 events waiting for the next interrupt, the next is said as dropped
+  (setq *async-n* 0)
+  (dotimes (i 17) (post-event #xF4000001 (if (= i 16) #x2000 4)))
+  (want "events waiting after 17 posted" *async-n* 16)
+  (setq *async-n* 0)
   (format t "~D wrong~%" *fails*)
   nil)
 

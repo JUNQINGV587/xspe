@@ -265,9 +265,11 @@
 (defun post-event (cls spec)
   "an event raised by synchronous work: delivered at the next interrupt"
   (declare (type u32 cls spec))
-  (when (< *async-n* 16)
-    (setf (aref *async* (* 2 *async-n*)) cls (aref *async* (+ 1 (* 2 *async-n*))) spec)
-    (setq *async-n* (+ *async-n* 1)))
+  (if (< *async-n* 16)
+      (progn
+        (setf (aref *async* (* 2 *async-n*)) cls (aref *async* (+ 1 (* 2 *async-n*))) spec)
+        (setq *async-n* (+ *async-n* 1)))
+      (say 0 "bios: 16 events already wait for the next interrupt: " (hex cls 8) "/" (hex spec 4) " is dropped"))
   nil)
 
 ;;; ---- continuations ------------------------------------------------------------------------------

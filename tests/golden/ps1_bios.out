@@ -155,5 +155,7 @@ its second, the name past "bu00:"                            80012005
 then back at the caller                                      00000001
 the HLE's firstfile2 from the FCB: the name's "bu00"         30307562
 and its ":X*"                                                002A583A
+bios: 16 events already wait for the next interrupt: F4000001/2000 is dropped
+events waiting after 17 posted                               00000010
 0 wrong
 [exit 0]
