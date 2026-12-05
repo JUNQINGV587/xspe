@@ -1,0 +1,68 @@
+;;;; ppufloats.lisp - the PPU's float instructions under an hle build (the kit's: FPSCR's flags left out), and
+;;;; what keeps each from x86-64 code.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; For each instruction: what it writes (the FPR, CR1 under rc), whether the cover takes the FPR's value, and
+;;;; where it does not, the frontier: the smallest parts of the value with no cover whose own parts all have one
+;;;; (a condition's operands are its parts, not the condition as a value). The yardstick of the float work
+;;;; (docs/isel.md, "Scalar floats"): a line here changes when a step lands.
+
+(in-package :isel)
+
+(defun ppuf-test-values (c)
+  "the value operands of test C (through and, or, not, if; a comparison's and a predicate's operands)"
+  (cond ((atom c) nil)
+        ((member (car c) '(and or not if)) (mapcan #'ppuf-test-values (cdr c)))
+        ((member (car c) '(fzero-p fnan-p finf-p fsnan-p fsubnormal-p)) (list (third c)))
+        (t (remove-if-not #'consp (cdr c)))))
+
+(defun ppuf-frontier (e memo)
+  (let ((out nil) (seen (make-hash-table :test 'equal)))
+    (labels ((covered (x) (or (atom x) (not (null (cover x :i64 nil memo)))))
+             (kids (x) (if (and (eq (car x) 'if) (= (length x) 4))
+                           (append (ppuf-test-values (second x)) (remove-if-not #'consp (cddr x)))
+                           (remove-if-not #'consp (cdr x))))
+             (walk (x)
+               (when (and (consp x) (not (gethash x seen)))
+                 (setf (gethash x seen) t)
+                 (unless (covered x)
+                   (if (every #'covered (kids x))
+                       (push x out)
+                       (mapc #'walk (kids x)))))))
+      (walk e))
+    (reverse out)))
+
+;; RN's read, FPSCR[RN] (bits 0-1 of the slot), as the value the seed folds it to
+(defun ppuf-fold-rn (x rn)
+  (cond ((atom x) x)
+        ((and (eq (car x) 'bit-field) (consp (second x)) (eq (car (second x)) :slot)
+              (string= (symbol-name (second (second x))) "FPSCR") (eql (third x) 0) (eql (fourth x) 2))
+         rn)
+        (t (cons (car x) (mapcar (lambda (y) (ppuf-fold-rn y rn)) (cdr x))))))
+
+(x86-tiles)
+(let ((*print-pretty* nil) (*package* (find-package :isa.ppc)))
+  (dolist (n '(fadd fadds fsub fsubs fmul fmuls fdiv fdivs fsqrt fmadd fmadds fmsub fnmadd fnmsubs frsp fctiwz
+               fcfid fmr fneg fabs fsel))
+    (let* ((insn (find-insn 'isa.ppc::ppu (intern (symbol-name n) :isa.ppc)))
+           (assume (guest-assumptions insn))
+           (*field-widths* (ppu-field-widths insn)))
+      (with-ppu-x86
+        (let* ((today (ppu-effects insn assume))
+               ;; the effects with FPSCR a slot, as a pair that names it would see them
+               (effs (guest-effects 'isa.ppc::ppu insn assume :host (isel-host :x86)
+                                    :slots (guest-slots 'isa.ppc::ppu) :files '(fpr)
+                                    :extra-readers *ppu-extra-readers* :fpr-compat t))
+               (fpr (and (listp effs) (find :fpr effs :key #'caar)))
+               (memo (make-hash-table :test 'equal)))
+          (format t "~(~A~): ~A~%" n
+                  (cond ((listp today) (format nil "the pair takes it: ~(~{~S~^ ~}~)" (mapcar #'car today)))
+                        ((and (listp effs) (mentions-name-p effs "FPSCR")) "not taken: it reads FPSCR, which the pair leaves out")
+                        (t "not taken")))
+          (when fpr
+            (let ((e (static-split (simp `(wrap 64 ,(ppuf-fold-rn (cdr fpr) 0))))))
+              (format t "  with FPSCR[RN] = 0: ~A~%" (if (cover e :i64 nil memo) "covered" "these parts have no cover"))
+              (unless (cover e :i64 nil memo)
+                (dolist (x (ppuf-frontier e memo))
+                  (let ((text (format nil "~(~S~)" x)))
+                    (format t "    ~A~%" (if (> (length text) 240) (concatenate 'string (subseq text 0 240) " ...") text))))))))))))

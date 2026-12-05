@@ -550,7 +550,12 @@ Its forms need AVX-512F, so they are tiles only where the build CPU has it
 state): `isel_x86scalar` lists the tiles under every feature, then under
 a CPU without AVX-512F, which has none of an EVEX form and the rest the
 same. No pair covers with them yet: the PPU's FPRs and FPSCR are the next
-user (an FPR held in an xmm register).
+user (an FPR held in an xmm register). `isel_ppu_floats` is that work's
+yardstick: for each PPU float instruction of an hle build (the kit's), whether
+the pair takes it (today it does not take one that reads FPSCR, which it leaves
+out of its slots) and, with FPSCR[RN] folded to 0 as a seed would, the parts of
+the FPR's value the cover has nothing for (the primitives at `:i64`, the NaN
+paths' `fquiet`, a single's round to odd).
 
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes
