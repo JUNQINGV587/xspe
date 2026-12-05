@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Every instruction of src/isa/rdna/gen/rdna2.lisp through llvm-mc's gfx1030 disassembler (LLVM 19.1.7 or later,
+# Every instruction of a model's table (src/isa/rdna/gen, add) through llvm-mc's disassembler for that gfx (MCPU) (LLVM 19.1.7 or later,
 # [LLVMMC-AMDGPU]): llvm.lisp prints its tries, one line each ("name 0x.. 0x.."); the instruction passes when
 # llvm-mc disassembles one of its tries to its name (LLVM's _e32, _e64, _sdwa, _dpp suffixes are not the name).
-# cmake -DCTIL=... -DLLVM_MC=... -DINPUT="a.lisp;b.lisp" -DOUT=<dir> -P llvm.cmake
+# cmake -DCTIL=... -DLLVM_MC=... -DMCPU=gfx1030 -DINPUT="a.lisp;b.lisp" -DOUT=<dir> -P llvm.cmake
 cmake_policy(SET CMP0057 NEW)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_FILE ${OUT}/tries.txt RESULT_VARIABLE rc)
@@ -22,7 +22,7 @@ foreach(t ${tries})
     string(LENGTH "${name} " skip)
     string(SUBSTRING "${t}" ${skip} -1 bytes)
     file(WRITE ${OUT}/try.txt "${bytes}\n")
-    execute_process(COMMAND ${LLVM_MC} --disassemble --triple=amdgcn -mcpu=gfx1030 ${OUT}/try.txt
+    execute_process(COMMAND ${LLVM_MC} --disassemble --triple=amdgcn -mcpu=${MCPU} ${OUT}/try.txt
         OUTPUT_VARIABLE dis ERROR_VARIABLE err)
     string(REGEX MATCH "\n[ \t]+([a-z0-9_]+)" m "${dis}")
     set(got "${CMAKE_MATCH_1}")
@@ -41,6 +41,6 @@ endforeach()
 list(LENGTH names nn)
 list(LENGTH failed nf)
 if(nf GREATER 0)
-    message(FATAL_ERROR "${nf} of ${nn} RDNA instructions are not llvm-mc's: ${failed}")
+    message(FATAL_ERROR "${nf} of ${nn} RDNA instructions are not llvm-mc ${MCPU}'s: ${failed}")
 endif()
-message(STATUS "PASS: ${nn} RDNA instructions are llvm-mc's")
+message(STATUS "PASS: ${nn} RDNA instructions are llvm-mc ${MCPU}'s")

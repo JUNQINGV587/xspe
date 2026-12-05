@@ -41,6 +41,12 @@
         "url": "http://bitsavers.trailing-edge.com/components/intel/80486/1992_Intel_486_Programmers_Reference_Manual.pdf",
         "version": "1992"
     },
+    "amd-rdna1-isa": {
+        "hash": "3e4cd94f61a285241968468bd975a974f4334d3fdf6c8d45f4b93251f5fd5761c516c3c95fc1133e382ad4b701b8ee59a8a0363749f7df36e2c69b919d81de00",
+        "package": "AMD-RDNA1-ISA",
+        "url": "https://docs.amd.com/api/khub/documents/mU0vhV4IgdmIWSgRqlt70g/content",
+        "version": "2020-09-25"
+    },
     "amd-rdna2-isa": {
         "hash": "b4ab02d8962e51eeea64ac3b9eccb0aadc966013f062ecdb17ea1760ad7c0f03be3b0326269e0ddc977ffecb719ba40f26f5d88d2a3b41f66054e710bbe40121",
         "package": "AMD-RDNA2-ISA",

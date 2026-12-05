@@ -21,10 +21,18 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defrdna.lisp
     ${CMAKE_CURRENT_LIST_DIR}/formats.lisp)
-# the model's opcode table (its :opcodes, gen/<table>.lisp), where it is generated: gfx1013's :rdna1 is not yet
+# the model's opcode table (its :opcodes, gen/<table>.lisp)
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp xspe_rdna_opcodes REGEX ":opcodes :[a-z0-9]+")
 string(REGEX REPLACE ".*:opcodes :([a-z0-9]+).*" "\\1" xspe_rdna_opcodes "${xspe_rdna_opcodes}")
 if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_rdna_opcodes}.lisp)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_rdna_opcodes}.lisp)
 endif()
+# what the model adds to its table (:opcodes-add (name ...), add/<name>.lisp)
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_RDNA_MODEL}.lisp xspe_rdna_add REGEX ":opcodes-add \\(")
+string(REGEX REPLACE ".*:opcodes-add \\(([^)]*)\\).*" "\\1" xspe_rdna_add "${xspe_rdna_add}")
+string(REPLACE ":" "" xspe_rdna_add "${xspe_rdna_add}")
+separate_arguments(xspe_rdna_add)
+foreach(a ${xspe_rdna_add})
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/add/${a}.lisp)
+endforeach()
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)

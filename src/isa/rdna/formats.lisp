@@ -70,7 +70,7 @@
 
 ;;; ---- 13.5 LDS and GDS ----------------------------------------------------------------------
 
-;; erratum R-3: Table 94 gives GDS [16] and OP [24:17]; LLVM 19.1.7's gfx1030
+;; erratum R-3: Table 94 (RDNA 1: 91) gives GDS [16] and OP [24:17]; LLVM 19.1.7's gfx1030
 ;; assembler [LLVMMC-AMDGPU] sets bit 17 for GDS (ds_add_u32 v1, v2 gds: D8020000h)
 ;; and puts the opcode at [25:18], as GCN's DS has them ([AMDCI] 13.5); bit 16 is
 ;; then no field's. Found by the rdna_llvm test (tests/isa/rdna/llvm.cmake).

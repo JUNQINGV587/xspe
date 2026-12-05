@@ -1,4 +1,4 @@
-;;;; llvm.lisp - every instruction of the RDNA 2 table as words for llvm-mc's disassembler (tests/isa/rdna/llvm.cmake).
+;;;; llvm.lisp - every instruction of a model's RDNA table as words for llvm-mc's disassembler (tests/isa/rdna/llvm.cmake).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; One line for each try: the instruction's name, then its words as bytes

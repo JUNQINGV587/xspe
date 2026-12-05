@@ -14,15 +14,19 @@ add_custom_target(gcn-regen
     COMMAND gcngen --text ${XSPE_GCN_TEXT} --sha256 ${XSPE_GCN_SHA256} --family gfx7 -o ${PROJECT_SOURCE_DIR}/src/isa/gcn/gen
     DEPENDS gcngen ${XSPE_GCN_TEXT}
     COMMENT "Regenerating src/isa/gcn/gen from AMD's GCN ISA guide")
-# gfx10: AMD's RDNA 2 guide -> src/isa/rdna/gen/rdna2.lisp (gfx10.c)
-set(XSPE_RDNA2_TEXT ${CMAKE_CURRENT_BINARY_DIR}/rdna2.txt CACHE INTERNAL "pdftotext of the RDNA 2 guide")
-add_custom_command(OUTPUT ${XSPE_RDNA2_TEXT}
-    COMMAND ${XSPE_PDFTOTEXT} -layout ${XSPE_RDNA2_PDF} ${XSPE_RDNA2_TEXT}
-    DEPENDS ${XSPE_RDNA2_PDF}
-    COMMENT "pdftotext of AMD's RDNA 2 ISA guide")
-add_custom_target(rdna2_text ALL DEPENDS ${XSPE_RDNA2_TEXT})
-add_custom_target(rdna-regen
-    COMMAND gcngen --text ${XSPE_RDNA2_TEXT} --sha256 ${XSPE_RDNA2_SHA256} --family gfx10 --model rdna2
-        -o ${PROJECT_SOURCE_DIR}/src/isa/rdna/gen
-    DEPENDS gcngen ${XSPE_RDNA2_TEXT}
-    COMMENT "Regenerating src/isa/rdna/gen from AMD's RDNA 2 ISA guide")
+# gfx10: AMD's RDNA 1 and RDNA 2 guides -> src/isa/rdna/gen/rdna1.lisp, rdna2.lisp (gfx10.c)
+set(xspe_rdna_regen)
+foreach(n 1 2)
+    set(XSPE_RDNA${n}_TEXT ${CMAKE_CURRENT_BINARY_DIR}/rdna${n}.txt CACHE INTERNAL "pdftotext of the RDNA ${n} guide")
+    add_custom_command(OUTPUT ${XSPE_RDNA${n}_TEXT}
+        COMMAND ${XSPE_PDFTOTEXT} -layout ${XSPE_RDNA${n}_PDF} ${XSPE_RDNA${n}_TEXT}
+        DEPENDS ${XSPE_RDNA${n}_PDF}
+        COMMENT "pdftotext of AMD's RDNA ${n} ISA guide")
+    add_custom_target(rdna${n}_text ALL DEPENDS ${XSPE_RDNA${n}_TEXT})
+    list(APPEND xspe_rdna_regen
+        COMMAND gcngen --text ${XSPE_RDNA${n}_TEXT} --sha256 ${XSPE_RDNA${n}_SHA256} --family gfx10 --model rdna${n}
+            -o ${PROJECT_SOURCE_DIR}/src/isa/rdna/gen)
+endforeach()
+add_custom_target(rdna-regen ${xspe_rdna_regen}
+    DEPENDS gcngen ${XSPE_RDNA1_TEXT} ${XSPE_RDNA2_TEXT}
+    COMMENT "Regenerating src/isa/rdna/gen from AMD's RDNA 1 and RDNA 2 ISA guides")

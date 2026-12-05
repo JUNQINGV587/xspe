@@ -11,7 +11,9 @@
 ;;;; (IMAGE_BVH_INTERSECT_RAY, IMAGE_BVH64_INTERSECT_RAY). Which of RDNA 2's
 ;;;; other additions (the dot products, MSAA loads, Add-TID, the clamped
 ;;;; subtract) it has is not established and left out until a source says
-;;;; so. The encoding families are every gfx10 model's (formats.lisp).
+;;;; so. The encoding families are every gfx10 model's (formats.lisp). The
+;;;; opcode table is RDNA 1's guide's [RDNA1ISA] (gen/rdna1.lisp), with the
+;;;; BVH instructions added (:opcodes-add, add/bvh.lisp).
 
 (in-package :isa.rdna)
 
@@ -19,4 +21,5 @@
   :doc "gfx1013: RDNA 1 (gfx10.1) opcodes plus RDNA 2's BVH instructions; the PS5's GPU after AnyPS5"
   :features (:bvh :mac-legacy :madmk)
   :opcodes :rdna1
+  :opcodes-add (:bvh)
   :vgpr-granule-wave64 4)

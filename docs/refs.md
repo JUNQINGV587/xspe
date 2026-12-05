@@ -1041,11 +1041,26 @@ they belong to.
   R-1 to R-3 in src/isa/rdna/README.md. Its licence lets it be read, not
   copied: it is not in the tree.
 
+- **[RDNA1ISA]** Advanced Micro Devices. *"RDNA 1.0" Instruction Set
+  Architecture Reference Guide*, 25 September 2020 (AMD document 70652,
+  `rdna-shader-instruction-set-architecture.pdf`, from AMD's documentation
+  portal: https://docs.amd.com/api/khub/documents/mU0vhV4IgdmIWSgRqlt70g/content;
+  297 pages, PDF SHA-256
+  `8a4ed11ece8e74cc01ad05457dc687dbbdff75a44cf27c80ca73c3f98808d4f5`;
+  cpmfile `amd-rdna1-isa`). Chapter 13's opcode tables (Tables 61-102) and
+  chapter 12.11's VINTRP opcodes, read by tools/gcngen `--family gfx10
+  --model rdna1` into src/isa/rdna/gen/rdna1.lisp (gfx1013's table). Its
+  field tables and VOP3 offsets have RDNA 2's errata R-1 to R-3 too. Its
+  licence lets it be read, not copied: it is not in the tree.
+
 - **[LLVMMC-AMDGPU]** LLVM 19.1.7, `llvm-mc --triple=amdgcn -mcpu=gfx1030`
   with `-show-encoding` and `--disassemble` (the FreeBSD package
   `llvm19-19.1.7_4`, `/usr/local/bin/llvm-mc`): the words of
-  tests/isa/rdna/decode.lisp and lower.lisp; the independent check of
-  every instruction of src/isa/rdna/gen/rdna2.lisp (the test rdna_llvm);
+  tests/isa/rdna/decode.lisp and lower.lisp (the same bytes with
+  `-mcpu=gfx1013`); the independent check of every instruction of the
+  gfx1030 and gfx1013 models (`-mcpu=gfx1030`, `-mcpu=gfx1013`: the tests
+  rdna_llvm_gfx1030, rdna_llvm_gfx1013); gfx1013's BVH instructions, which
+  `-mcpu=gfx1010` refuses (src/isa/rdna/add/bvh.lisp);
   errata R-2 (VINTRP's VOP3 opcodes from 200h) and R-3 (DS's GDS and OP
   one bit higher than Table 94 says).
 
