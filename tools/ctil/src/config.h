@@ -15,45 +15,50 @@
 #define CTIL_IMM_MIN 0LL
 #define CTIL_IMM_MAX 0x7FFFFFFFLL   /* 2^31 - 1; a negative integer and one from 2^31 are bignums */
 
-/* ---- the containers' bounds (objects of each kind alive at once) ---- */
+/* ---- the containers' bounds: the objects of each kind alive at once (between two collections, what
+ * was alive at the last one and what was made since); the evaluator's stack is CTIL_MAX_FRAME_SLOTS of
+ * the conses ---- */
 #ifndef CTIL_MAX_CONS
 #define CTIL_MAX_CONS (1u << 25)
+#endif
+#ifndef CTIL_MAX_FRAME_SLOTS
+#define CTIL_MAX_FRAME_SLOTS (1u << 21)
 #endif
 #ifndef CTIL_MAX_SYMBOLS
 #define CTIL_MAX_SYMBOLS (1u << 20)
 #endif
 #ifndef CTIL_MAX_BIGNUMS
-#define CTIL_MAX_BIGNUMS (1u << 18)
+#define CTIL_MAX_BIGNUMS (1u << 21)
 #endif
 #ifndef CTIL_MAX_FLOATS
-#define CTIL_MAX_FLOATS (1u << 16)
+#define CTIL_MAX_FLOATS (1u << 18)
 #endif
 #ifndef CTIL_MAX_STRINGS
 #define CTIL_MAX_STRINGS (1u << 20)
 #endif
-#ifndef CTIL_MAX_STRING_BYTES
-#define CTIL_MAX_STRING_BYTES (1u << 26)
+#ifndef CTIL_MAX_CHARS
+#define CTIL_MAX_CHARS (1u << 20)
+#endif
+#ifndef CTIL_MAX_PRIMS
+#define CTIL_MAX_PRIMS (1u << 12)
 #endif
 #ifndef CTIL_MAX_CLOSURES
-#define CTIL_MAX_CLOSURES (1u << 18)
+#define CTIL_MAX_CLOSURES (1u << 21)
 #endif
 #ifndef CTIL_MAX_VECTORS
-#define CTIL_MAX_VECTORS (1u << 14)
+#define CTIL_MAX_VECTORS (1u << 16)
 #endif
 #ifndef CTIL_MAX_STRUCTS
 #define CTIL_MAX_STRUCTS (1u << 18)
 #endif
-#ifndef CTIL_MAX_VALUE_SLOTS
-#define CTIL_MAX_VALUE_SLOTS (1u << 22)
-#endif
 #ifndef CTIL_MAX_HASHES
-#define CTIL_MAX_HASHES (1u << 12)
+#define CTIL_MAX_HASHES (1u << 16)
 #endif
-#ifndef CTIL_MAX_HASH_SLOTS
-#define CTIL_MAX_HASH_SLOTS (1u << 22)
+#ifndef CTIL_MAX_STREAMS
+#define CTIL_MAX_STREAMS (1u << 14)
 #endif
-#ifndef CTIL_MAX_FRAME_SLOTS
-#define CTIL_MAX_FRAME_SLOTS (1u << 21)
+#ifndef CTIL_MAX_PACKAGES
+#define CTIL_MAX_PACKAGES (1u << 10)
 #endif
 
 #endif

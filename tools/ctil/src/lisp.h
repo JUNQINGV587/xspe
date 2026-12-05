@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "config.h"
+
 /* ---- fixed-width (512-bit) two's complement integers (portable C99) ---- */
 
 #define IV_WORDS 8
@@ -53,8 +55,8 @@ double iv_to_double(iv a);
 /* ---- objects ---------------------------------------------------------- */
 
 enum kind {
+	K_SYM,  /* first: a handle's kind 0, so that NIL, symbol 0, is the word 0 */
 	K_CONS,
-	K_SYM,
 	K_INT,
 	K_FLT,  /* single or double, see u.f.dbl */
 	K_STR,
@@ -66,10 +68,20 @@ enum kind {
 	K_HASH,   /* hash table (eq/eql/equal) */
 	K_STREAM, /* string or file stream */
 	K_PKG,    /* package */
-	K_FREE = 255 /* a free GC cell */
+	K_NKINDS
 };
 
-typedef struct obj *L;
+/* An object is a uint32_t handle: its top bit clear, bits 27..30 its kind, the low 27 its index in that
+ * kind's container, one array per field (config.h bounds each); its top bit set, an integer immediate
+ * (value.h). The word 0 is NIL, symbol 0. */
+typedef uint32_t L;
+#define CTIL_KIND_SHIFT 27
+#define CTIL_INDEX_MASK 0x07FFFFFFu
+#define H_KIND(x) ((int)((x) >> CTIL_KIND_SHIFT))
+#define H_IDX(x) ((uint32_t)(x) & CTIL_INDEX_MASK)
+#define H_MAKE(k, i) ((L)(((uint32_t)(k) << CTIL_KIND_SHIFT) | (uint32_t)(i)))
+#define IMMP(x) (((x) & CTIL_IMM_BIT) != 0)
+
 typedef L (*prim_fn)(L args, L form);
 typedef struct pkg pkg;
 
@@ -84,127 +96,145 @@ typedef struct pkg pkg;
 #define SF_EXTERNAL 128u  /* external in its home package */
 #define SF_NATIVE 256u    /* the evaluator calls a C version of the Lisp function it names (%NATIVE-EVAL) */
 
-struct obj {
-	unsigned char kind;
-	unsigned char gcmark;
-	unsigned short file; /* source position of conses made by the reader */
-	unsigned line;
-	union {
-		struct {
-			L car, cdr;
-		} c;
-		struct {
-			const char *name;
-			L value;
-			L fn;
-			L plist;
-			unsigned flags;
-			unsigned id; /* stable order for emission */
-			pkg *home;   /* NULL: uninterned */
-		} s;
-		iv i;
-		struct {
-			double v;
-			int dbl;
-		} f;
-		struct {
-			char *p;
-			size_t n;
-		} str;
-		int ch;
-		struct {
-			const char *name;
-			prim_fn fn;
-			int min, max; /* max < 0: &rest */
-		} prim;
-		struct {
-			L name;
-			L params; /* lambda list */
-			L body;
-			L env;   /* lexical environment, see eval.c */
-			L fenv;  /* lexical function environment */
-			L pkg;   /* *PACKAGE* where it was defined: macros in the body
-				  * expand there, as if compiled with its file */
-		} fn;
-		struct {
-			L *p;
-			size_t n;
-		} vec;
-		struct {
-			L type; /* symbol naming the defstruct */
-			L *slots;
-			size_t n;
-		} st;
-		struct {
-			L *keys, *vals;
-			size_t cap, count, tombs; /* tombs: removed slots, still probed */
-			int test; /* 0 eq, 1 eql, 2 equal, 3 equalp */
-		} h;
-		struct {
-			pkg *p;
-		} pk;
-		struct {
-			FILE *f;      /* NULL: string stream */
-			char *buf;    /* string stream contents */
-			size_t n, cap, pos;
-			int input;
-		} sm;
-	} u;
+/* the objects' fields, by kind: index H_IDX(x) of each array of x's kind */
+struct ctil_objs {
+	struct {
+		L *car, *cdr;
+	} cons;
+	struct {
+		const char **name;
+		L *value, *fn, *plist;
+		unsigned *flags;
+		unsigned *id; /* stable order for emission */
+		pkg **home;   /* NULL: uninterned */
+	} sym;
+	struct {
+		iv *v; /* the integers no immediate holds */
+	} i;
+	struct {
+		double *v;
+		int *dbl;
+	} f;
+	struct {
+		char **p;
+		size_t *n;
+	} str;
+	struct {
+		int *code;
+	} ch;
+	struct {
+		const char **name;
+		prim_fn *fn;
+		int *min, *max; /* max < 0: &rest */
+	} prim;
+	struct {
+		L *name;
+		L *params; /* lambda list */
+		L *body;
+		L *env;  /* lexical environment, see eval.c */
+		L *fenv; /* lexical function environment */
+		L *pkg;  /* *PACKAGE* where it was defined: macros in the body expand there, as if compiled with
+			  * its file */
+	} fn;
+	struct {
+		L **p;
+		size_t *n;
+	} vec;
+	struct {
+		L *type; /* symbol naming the defstruct */
+		L **slots;
+		size_t *n;
+	} st;
+	struct {
+		L **keys, **vals;
+		size_t *cap, *count, *tombs; /* tombs: removed slots, still probed */
+		int *test;                   /* 0 eq, 1 eql, 2 equal, 3 equalp */
+	} h;
+	struct {
+		pkg **p;
+	} pk;
+	struct {
+		FILE **f;  /* NULL: string stream */
+		char **buf; /* string stream contents */
+		size_t *n, *cap, *pos;
+		int *input;
+	} sm;
+	unsigned short *file[K_NKINDS]; /* source position of what the reader made */
+	unsigned *line[K_NKINDS];
 };
+extern struct ctil_objs g_objs;
 
 /* No object: what a lookup that found nothing returns, a slot never set. Not NIL, which is an object (the
- * empty list, false): with handles, NIL is the word 0 and ABSENT a handle of its own. */
-#define ABSENT ((L)0)
+ * empty list, false, the word 0): symbol 1, which is never made. */
+#define ABSENT ((L)1)
 
-/* Every field of an object is read and written through these, so that where an object's fields live (one
- * struct per object now, one array per field and kind later) is this block alone. Each is an lvalue. */
-#define KIND(o) ((o)->kind)
-#define OBJ_GCMARK(o) ((o)->gcmark)
-#define OBJ_FILE(o) ((o)->file)
-#define OBJ_LINE(o) ((o)->line)
-#define CAR(x) ((x)->u.c.car)
-#define CDR(x) ((x)->u.c.cdr)
-#define SYM_NAME(o) ((o)->u.s.name)
-#define SYM_VALUE(o) ((o)->u.s.value)
-#define SYM_FN(o) ((o)->u.s.fn)
-#define SYM_PLIST(o) ((o)->u.s.plist)
-#define SYM_FLAGS(o) ((o)->u.s.flags)
-#define SYM_ID(o) ((o)->u.s.id)
-#define SYM_HOME(o) ((o)->u.s.home)
-#define INT_IV(o) ((o)->u.i)
-#define FLT_V(o) ((o)->u.f.v)
-#define FLT_DBL(o) ((o)->u.f.dbl)
-#define STR_P(o) ((o)->u.str.p)
-#define STR_N(o) ((o)->u.str.n)
-#define CHR_CODE(o) ((o)->u.ch)
-#define PRIM_NAME(o) ((o)->u.prim.name)
-#define PRIM_FN(o) ((o)->u.prim.fn)
-#define PRIM_MIN(o) ((o)->u.prim.min)
-#define PRIM_MAX(o) ((o)->u.prim.max)
-#define FN_NAME(o) ((o)->u.fn.name)
-#define FN_PARAMS(o) ((o)->u.fn.params)
-#define FN_BODY(o) ((o)->u.fn.body)
-#define FN_ENV(o) ((o)->u.fn.env)
-#define FN_FENV(o) ((o)->u.fn.fenv)
-#define FN_PKG(o) ((o)->u.fn.pkg)
-#define VEC_P(o) ((o)->u.vec.p)
-#define VEC_N(o) ((o)->u.vec.n)
-#define STRUCT_TYPE(o) ((o)->u.st.type)
-#define STRUCT_SLOTS(o) ((o)->u.st.slots)
-#define STRUCT_N(o) ((o)->u.st.n)
-#define HASH_KEYS(o) ((o)->u.h.keys)
-#define HASH_VALS(o) ((o)->u.h.vals)
-#define HASH_CAP(o) ((o)->u.h.cap)
-#define HASH_COUNT(o) ((o)->u.h.count)
-#define HASH_TOMBS(o) ((o)->u.h.tombs)
-#define HASH_TEST(o) ((o)->u.h.test)
-#define PKG_P(o) ((o)->u.pk.p)
-#define STREAM_F(o) ((o)->u.sm.f)
-#define STREAM_BUF(o) ((o)->u.sm.buf)
-#define STREAM_N(o) ((o)->u.sm.n)
-#define STREAM_CAP(o) ((o)->u.sm.cap)
-#define STREAM_POS(o) ((o)->u.sm.pos)
-#define STREAM_INPUT(o) ((o)->u.sm.input)
+/* Every field of an object is read and written through these, each an lvalue but KIND and INT_IV (an
+ * immediate has neither a kind slot nor an iv slot). */
+static inline int KIND(L o) { return IMMP(o) ? K_INT : H_KIND(o); }
+static inline unsigned short *obj_file_p(L o)
+{
+	static unsigned short none;
+	if (IMMP(o)) {
+		none = 0;
+		return &none;
+	}
+	return &g_objs.file[H_KIND(o)][H_IDX(o)];
+}
+static inline unsigned *obj_line_p(L o)
+{
+	static unsigned none;
+	if (IMMP(o)) {
+		none = 0;
+		return &none;
+	}
+	return &g_objs.line[H_KIND(o)][H_IDX(o)];
+}
+#define OBJ_FILE(o) (*obj_file_p(o))
+#define OBJ_LINE(o) (*obj_line_p(o))
+#define CAR(x) (g_objs.cons.car[H_IDX(x)])
+#define CDR(x) (g_objs.cons.cdr[H_IDX(x)])
+#define SYM_NAME(o) (g_objs.sym.name[H_IDX(o)])
+#define SYM_VALUE(o) (g_objs.sym.value[H_IDX(o)])
+#define SYM_FN(o) (g_objs.sym.fn[H_IDX(o)])
+#define SYM_PLIST(o) (g_objs.sym.plist[H_IDX(o)])
+#define SYM_FLAGS(o) (g_objs.sym.flags[H_IDX(o)])
+#define SYM_ID(o) (g_objs.sym.id[H_IDX(o)])
+#define SYM_HOME(o) (g_objs.sym.home[H_IDX(o)])
+#define FLT_V(o) (g_objs.f.v[H_IDX(o)])
+#define FLT_DBL(o) (g_objs.f.dbl[H_IDX(o)])
+#define STR_P(o) (g_objs.str.p[H_IDX(o)])
+#define STR_N(o) (g_objs.str.n[H_IDX(o)])
+#define CHR_CODE(o) (g_objs.ch.code[H_IDX(o)])
+#define PRIM_NAME(o) (g_objs.prim.name[H_IDX(o)])
+#define PRIM_FN(o) (g_objs.prim.fn[H_IDX(o)])
+#define PRIM_MIN(o) (g_objs.prim.min[H_IDX(o)])
+#define PRIM_MAX(o) (g_objs.prim.max[H_IDX(o)])
+#define FN_NAME(o) (g_objs.fn.name[H_IDX(o)])
+#define FN_PARAMS(o) (g_objs.fn.params[H_IDX(o)])
+#define FN_BODY(o) (g_objs.fn.body[H_IDX(o)])
+#define FN_ENV(o) (g_objs.fn.env[H_IDX(o)])
+#define FN_FENV(o) (g_objs.fn.fenv[H_IDX(o)])
+#define FN_PKG(o) (g_objs.fn.pkg[H_IDX(o)])
+#define VEC_P(o) (g_objs.vec.p[H_IDX(o)])
+#define VEC_N(o) (g_objs.vec.n[H_IDX(o)])
+#define STRUCT_TYPE(o) (g_objs.st.type[H_IDX(o)])
+#define STRUCT_SLOTS(o) (g_objs.st.slots[H_IDX(o)])
+#define STRUCT_N(o) (g_objs.st.n[H_IDX(o)])
+#define HASH_KEYS(o) (g_objs.h.keys[H_IDX(o)])
+#define HASH_VALS(o) (g_objs.h.vals[H_IDX(o)])
+#define HASH_CAP(o) (g_objs.h.cap[H_IDX(o)])
+#define HASH_COUNT(o) (g_objs.h.count[H_IDX(o)])
+#define HASH_TOMBS(o) (g_objs.h.tombs[H_IDX(o)])
+#define HASH_TEST(o) (g_objs.h.test[H_IDX(o)])
+#define PKG_P(o) (g_objs.pk.p[H_IDX(o)])
+#define STREAM_F(o) (g_objs.sm.f[H_IDX(o)])
+#define STREAM_BUF(o) (g_objs.sm.buf[H_IDX(o)])
+#define STREAM_N(o) (g_objs.sm.n[H_IDX(o)])
+#define STREAM_CAP(o) (g_objs.sm.cap[H_IDX(o)])
+#define STREAM_POS(o) (g_objs.sm.pos[H_IDX(o)])
+#define STREAM_INPUT(o) (g_objs.sm.input[H_IDX(o)])
+iv int_iv(L o); /* an integer's value, immediate or not */
+#define INT_IV(o) int_iv(o)
 
 extern L NIL, T;
 /* frequently used symbols */
@@ -221,6 +251,7 @@ extern L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION,
  * malloc'd and freed with their cell. ctil_alloc is a never-freed arena for
  * C-side data (lowering) and must not hold the only reference to a cell. */
 L obj_new(int kind);
+L *absent_slots(size_t n); /* N objects, each ABSENT (zeroed memory would be N NILs) */
 L obj_clone(L o);                 /* shallow copy of a cell (K_FN only) */
 
 /* The evaluator's stack: the conses an evaluation needs only while it runs (a call's argument
@@ -229,8 +260,9 @@ L obj_clone(L o);                 /* shallow copy of a cell (K_FN only) */
  * collector nothing. A form keeps estk_top before it pushes and gives back to it (estk_release) at
  * its end; a non-local exit gives back to its target frame's mark. Whatever could keep one of them
  * past that copies it to the heap first (estk_copy): a closure's environment, a &rest list, LIST,
- * VALUES. The collector stops ctil if a heap object or a root holds one. */
-extern struct obj *estk, *estk_top, *estk_end;
+ * VALUES. The collector stops ctil if a heap object or a root holds one. Its conses are a fixed range of the
+ * cons container's (CTIL_MAX_FRAME_SLOTS of them), so a handle steps through them as an index does. */
+extern L estk, estk_top, estk_end;
 void estk_full(void);
 /* under AddressSanitizer the conses given back are poisoned, so that a read of one is reported
  * where it happens */
@@ -248,15 +280,14 @@ void estk_full(void);
 static inline void estk_release(L mark)
 {
 #ifdef CTIL_ASAN
-	if (estk_top > mark)
-		ASAN_POISON_MEMORY_REGION(mark, (size_t)(estk_top - mark) * sizeof *mark);
+	if (estk_top > mark) {
+		ASAN_POISON_MEMORY_REGION(&CAR(mark), (size_t)(estk_top - mark) * sizeof(L));
+		ASAN_POISON_MEMORY_REGION(&CDR(mark), (size_t)(estk_top - mark) * sizeof(L));
+	}
 #endif
 	estk_top = mark;
 }
-static inline int in_estk(L x)
-{
-	return (uintptr_t)x - (uintptr_t)estk < (uintptr_t)estk_end - (uintptr_t)estk;
-}
+static inline int in_estk(L x) { return (uint32_t)(x - estk) < (uint32_t)(estk_end - estk); }
 static inline L estk_cons(L a, L d)
 {
 	L c;
@@ -264,12 +295,11 @@ static inline L estk_cons(L a, L d)
 		estk_full();
 	c = estk_top++;
 #ifdef CTIL_ASAN
-	ASAN_UNPOISON_MEMORY_REGION(c, sizeof *c);
+	ASAN_UNPOISON_MEMORY_REGION(&CAR(c), sizeof(L));
+	ASAN_UNPOISON_MEMORY_REGION(&CDR(c), sizeof(L));
 #endif
-	KIND(c) = K_CONS;
-	OBJ_GCMARK(c) = 0;
-	OBJ_FILE(c) = 0;
-	OBJ_LINE(c) = 0;
+	g_objs.file[K_CONS][H_IDX(c)] = 0;
+	g_objs.line[K_CONS][H_IDX(c)] = 0;
 	CAR(c) = a;
 	CDR(c) = d;
 	return c;

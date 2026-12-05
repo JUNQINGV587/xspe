@@ -64,6 +64,12 @@ endforeach()
 # or a root stops ctil there
 ctil_golden(eval_estack_gc --eval ${xspe_tests}/eval/estack.out ${xspe_tests}/eval/estack.lisp)
 set_tests_properties(eval_estack_gc PROPERTIES ENVIRONMENT CTIL_GC_STRESS=2000)
+# and every 300 objects: an object the compiler keeps only as its index (the kind's bits masked off) or as
+# a field's address is still kept by the scan of the C stack
+foreach(t basic native coerce)
+    ctil_golden(eval_${t}_gc --eval ${xspe_tests}/eval/${t}.out ${xspe_tests}/eval/${t}.lisp)
+    set_tests_properties(eval_${t}_gc PROPERTIES ENVIRONMENT CTIL_GC_STRESS=300 TIMEOUT 300)
+endforeach()
 file(GLOB eval_rejects RELATIVE ${xspe_tests}/eval ${xspe_tests}/eval/err_*.lisp)
 foreach(f ${eval_rejects})
     get_filename_component(t ${f} NAME_WE)

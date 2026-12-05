@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "lisp.h"
+#include "value.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -39,19 +40,26 @@ char *ctil_strdup(const char *s, size_t n)
 	return r;
 }
 
-/* ---- the garbage-collected heap ------------------------------------------- */
+/* ---- the containers and their collector ---------------------------------------------------------- */
 
-#define CHUNK_CELLS 65536
+/* Each kind's objects are indices of its container: one array per field (struct ctil_objs, lisp.h), each
+ * reserved at the kind's bound (config.h) and never moved, so a handle stays valid and a field's address
+ * too. A slot in use has its residency bit set; the collector marks from the roots (the symbol tables,
+ * the registered variables and root functions, the C stack read as 32-bit words) and gives back every
+ * resident slot left unmarked. */
 
-typedef struct chunk {
-	struct obj *cells;
-	size_t n;
-} chunk;
+struct ctil_objs g_objs;
 
-static chunk *chunks;
-static size_t nchunks, chunks_cap;
-static L free_list;
-static size_t cells_total, cells_free, alloc_since_gc, live_after_gc;
+typedef struct {
+	const char *what, *macro; /* for the bound's error */
+	uint32_t max, top, nfree, first;
+	uint32_t *free;  /* the indices given back, a stack */
+	uint64_t *res;   /* a slot in use */
+	uint64_t *mark;  /* reached at the last mark */
+} box;
+
+static box g_box[K_NKINDS];
+static size_t alloc_since_gc, live_after_gc;
 static char *stack_bottom;
 int gc_enabled;
 static L **roots;
@@ -74,26 +82,159 @@ static size_t mark_sp, mark_cap;
 static int gc_stats = -1;
 static unsigned long gc_count;
 
+#define BIT_GET(a, i) (((a)[(i) >> 6] >> ((i) & 63)) & 1u)
+#define BIT_SET(a, i) ((a)[(i) >> 6] |= (uint64_t)1 << ((i) & 63))
+#define BIT_CLR(a, i) ((a)[(i) >> 6] &= ~((uint64_t)1 << ((i) & 63)))
+
+/* N elements of SIZE bytes, zeroed: the pages a container never reaches are never touched */
+static void *reserve(size_t n, size_t size)
+{
+	void *p = calloc(n ? n : 1, size);
+	if (!p) {
+		fprintf(stderr, "ctil: out of memory reserving %zu objects of %zu bytes\n", n, size);
+		exit(2);
+	}
+	return p;
+}
+
+#define RESERVE(field, n) ((field) = reserve((n), sizeof *(field)))
+
+/* Every array of object fields, by address: a word of the C stack that points into one keeps the object
+ * whose field it points at, as a pointer into a cell kept its cell before handles (a local may hold &CDR(x)
+ * and no longer x). */
+typedef struct {
+	uintptr_t lo, hi;
+	size_t size;
+	int k;
+} field_span;
+
+static field_span g_spans[128];
+static int g_nspans;
+static uintptr_t g_spans_lo = UINTPTR_MAX, g_spans_hi;
+
+static void *field_reserve(int k, size_t n, size_t size)
+{
+	void *p = reserve(n, size);
+	field_span *f;
+	if (g_nspans == (int)(sizeof g_spans / sizeof g_spans[0])) {
+		fprintf(stderr, "ctil: internal error: more than %d arrays of object fields\n", g_nspans);
+		abort();
+	}
+	f = &g_spans[g_nspans++];
+	f->lo = (uintptr_t)p;
+	f->hi = f->lo + n * size;
+	f->size = size;
+	f->k = k;
+	if (f->lo < g_spans_lo)
+		g_spans_lo = f->lo;
+	if (f->hi > g_spans_hi)
+		g_spans_hi = f->hi;
+	return p;
+}
+
+#define FIELDS(k, field, n) ((field) = field_reserve((k), (n), sizeof *(field)))
+
+static int span_cmp(const void *a, const void *b)
+{
+	uintptr_t x = ((const field_span *)a)->lo, y = ((const field_span *)b)->lo;
+	return x < y ? -1 : x > y;
+}
+
+static void box_init(int k, const char *what, const char *macro, uint32_t max)
+{
+	box *b = &g_box[k];
+	b->what = what;
+	b->macro = macro;
+	b->max = max;
+	RESERVE(b->free, max);
+	RESERVE(b->res, (max + 63) / 64);
+	RESERVE(b->mark, (max + 63) / 64);
+	FIELDS(k, g_objs.file[k], max);
+	FIELDS(k, g_objs.line[k], max);
+}
+
+static void objs_init(void)
+{
+	uint32_t n;
+	box_init(K_SYM, "symbol", "CTIL_MAX_SYMBOLS", n = CTIL_MAX_SYMBOLS);
+	FIELDS(K_SYM, g_objs.sym.name, n);
+	FIELDS(K_SYM, g_objs.sym.value, n);
+	FIELDS(K_SYM, g_objs.sym.fn, n);
+	FIELDS(K_SYM, g_objs.sym.plist, n);
+	FIELDS(K_SYM, g_objs.sym.flags, n);
+	FIELDS(K_SYM, g_objs.sym.id, n);
+	FIELDS(K_SYM, g_objs.sym.home, n);
+	box_init(K_CONS, "cons", "CTIL_MAX_CONS", n = CTIL_MAX_CONS);
+	FIELDS(K_CONS, g_objs.cons.car, n);
+	FIELDS(K_CONS, g_objs.cons.cdr, n);
+	box_init(K_INT, "integer", "CTIL_MAX_BIGNUMS", n = CTIL_MAX_BIGNUMS);
+	FIELDS(K_INT, g_objs.i.v, n);
+	box_init(K_FLT, "float", "CTIL_MAX_FLOATS", n = CTIL_MAX_FLOATS);
+	FIELDS(K_FLT, g_objs.f.v, n);
+	FIELDS(K_FLT, g_objs.f.dbl, n);
+	box_init(K_STR, "string", "CTIL_MAX_STRINGS", n = CTIL_MAX_STRINGS);
+	FIELDS(K_STR, g_objs.str.p, n);
+	FIELDS(K_STR, g_objs.str.n, n);
+	box_init(K_CHR, "character", "CTIL_MAX_CHARS", n = CTIL_MAX_CHARS);
+	FIELDS(K_CHR, g_objs.ch.code, n);
+	box_init(K_PRIM, "primitive", "CTIL_MAX_PRIMS", n = CTIL_MAX_PRIMS);
+	FIELDS(K_PRIM, g_objs.prim.name, n);
+	FIELDS(K_PRIM, g_objs.prim.fn, n);
+	FIELDS(K_PRIM, g_objs.prim.min, n);
+	FIELDS(K_PRIM, g_objs.prim.max, n);
+	box_init(K_FN, "closure", "CTIL_MAX_CLOSURES", n = CTIL_MAX_CLOSURES);
+	FIELDS(K_FN, g_objs.fn.name, n);
+	FIELDS(K_FN, g_objs.fn.params, n);
+	FIELDS(K_FN, g_objs.fn.body, n);
+	FIELDS(K_FN, g_objs.fn.env, n);
+	FIELDS(K_FN, g_objs.fn.fenv, n);
+	FIELDS(K_FN, g_objs.fn.pkg, n);
+	box_init(K_VEC, "vector", "CTIL_MAX_VECTORS", n = CTIL_MAX_VECTORS);
+	FIELDS(K_VEC, g_objs.vec.p, n);
+	FIELDS(K_VEC, g_objs.vec.n, n);
+	box_init(K_STRUCT, "structure", "CTIL_MAX_STRUCTS", n = CTIL_MAX_STRUCTS);
+	FIELDS(K_STRUCT, g_objs.st.type, n);
+	FIELDS(K_STRUCT, g_objs.st.slots, n);
+	FIELDS(K_STRUCT, g_objs.st.n, n);
+	box_init(K_HASH, "hash table", "CTIL_MAX_HASHES", n = CTIL_MAX_HASHES);
+	FIELDS(K_HASH, g_objs.h.keys, n);
+	FIELDS(K_HASH, g_objs.h.vals, n);
+	FIELDS(K_HASH, g_objs.h.cap, n);
+	FIELDS(K_HASH, g_objs.h.count, n);
+	FIELDS(K_HASH, g_objs.h.tombs, n);
+	FIELDS(K_HASH, g_objs.h.test, n);
+	box_init(K_STREAM, "stream", "CTIL_MAX_STREAMS", n = CTIL_MAX_STREAMS);
+	FIELDS(K_STREAM, g_objs.sm.f, n);
+	FIELDS(K_STREAM, g_objs.sm.buf, n);
+	FIELDS(K_STREAM, g_objs.sm.n, n);
+	FIELDS(K_STREAM, g_objs.sm.cap, n);
+	FIELDS(K_STREAM, g_objs.sm.pos, n);
+	FIELDS(K_STREAM, g_objs.sm.input, n);
+	box_init(K_PKG, "package", "CTIL_MAX_PACKAGES", n = CTIL_MAX_PACKAGES);
+	FIELDS(K_PKG, g_objs.pk.p, n);
+	qsort(g_spans, (size_t)g_nspans, sizeof g_spans[0], span_cmp);
+	/* symbol 0 is NIL, the first symbol made; symbol 1 is ABSENT, never made, never given back */
+	BIT_SET(g_box[K_SYM].res, 1);
+	/* cons 0 unused (a handle that stands out), then the evaluator's stack */
+	g_box[K_CONS].first = g_box[K_CONS].top = 1 + CTIL_MAX_FRAME_SLOTS;
+}
+
 /* ---- the evaluator's stack (lisp.h) ------------------------------------------ */
 
-/* a recursion as deep as the C stack allows takes well under a tenth of it; the pages it never
- * reaches are never touched */
-#define ESTK_CELLS (1u << 21)
-
-struct obj *estk, *estk_top, *estk_end;
+L estk, estk_top, estk_end;
 
 void estk_full(void)
 {
-	ctil_error(ABSENT, "the evaluator's stack is full: all %u of its conses hold argument lists and "
-			 "bindings of forms still running (a recursion with no end?)",
-		   ESTK_CELLS);
+	ctil_error(ABSENT, "the evaluator's stack is full: all %u of its conses (CTIL_MAX_FRAME_SLOTS) hold argument "
+			   "lists and bindings of forms still running (a recursion with no end?)",
+		   (unsigned)CTIL_MAX_FRAME_SLOTS);
 }
 
 /* what the conses still on the stack hold */
 static void estk_mark(void)
 {
 	L c;
-	for (c = estk; c < estk_top; c++) {
+	for (c = estk; c != estk_top; c++) {
 		if (!in_estk(CAR(c)))
 			gc_mark(CAR(c));
 		if (!in_estk(CDR(c)))
@@ -106,9 +247,9 @@ static void estk_mark(void)
 static void estk_escaped(L o)
 {
 	fprintf(stderr,
-		"ctil: internal error: a heap object or a root holds cons %zu of the evaluator's stack (%zu in use), "
+		"ctil: internal error: a heap object or a root holds cons %u of the evaluator's stack (%u in use), "
 		"which a form running at %s:%u or below it pushed: an argument list or binding kept past its form\n",
-		(size_t)(o - estk), (size_t)(estk_top - estk),
+		(unsigned)(o - estk), (unsigned)(estk_top - estk),
 		ctil_cur_form != ABSENT && OBJ_LINE(ctil_cur_form) ? ctil_file_name(OBJ_FILE(ctil_cur_form)) : "?",
 		ctil_cur_form != ABSENT ? OBJ_LINE(ctil_cur_form) : 0);
 	abort();
@@ -133,17 +274,14 @@ L estk_copy(L x)
 
 void gc_init(void *bottom)
 {
+	objs_init();
 	stack_bottom = bottom;
 	gc_enabled = 1;
-	estk = malloc(ESTK_CELLS * sizeof *estk);
-	if (estk == ABSENT) {
-		fputs("ctil: out of memory\n", stderr);
-		exit(2);
-	}
-	estk_top = estk;
-	estk_end = estk + ESTK_CELLS;
+	estk = estk_top = H_MAKE(K_CONS, 1);
+	estk_end = estk + CTIL_MAX_FRAME_SLOTS;
 #ifdef CTIL_ASAN
-	ASAN_POISON_MEMORY_REGION(estk, ESTK_CELLS * sizeof *estk);
+	ASAN_POISON_MEMORY_REGION(&CAR(estk), CTIL_MAX_FRAME_SLOTS * sizeof(L));
+	ASAN_POISON_MEMORY_REGION(&CDR(estk), CTIL_MAX_FRAME_SLOTS * sizeof(L));
 #endif
 	gc_root_fn(estk_mark);
 }
@@ -166,56 +304,6 @@ void gc_root_fn(void (*fn)(void))
 	root_fns[nroot_fns++] = fn;
 }
 
-static void add_chunk(void)
-{
-	chunk c;
-	size_t i, j;
-	c.n = CHUNK_CELLS;
-	c.cells = malloc(c.n * sizeof(struct obj));
-	if (c.cells == ABSENT) {
-		fputs("ctil: out of memory\n", stderr);
-		exit(2);
-	}
-	for (i = 0; i < c.n; i++) {
-		KIND(&c.cells[i]) = K_FREE;
-		CAR(&c.cells[i]) = free_list;
-		free_list = &c.cells[i];
-	}
-	if (nchunks == chunks_cap) {
-		chunks_cap = chunks_cap ? chunks_cap * 2 : 64;
-		chunks = realloc(chunks, chunks_cap * sizeof *chunks);
-	}
-	/* keep chunks sorted by address for the conservative lookup */
-	for (i = 0; i < nchunks && chunks[i].cells < c.cells; i++)
-		;
-	for (j = nchunks; j > i; j--)
-		chunks[j] = chunks[j - 1];
-	chunks[i] = c;
-	nchunks++;
-	cells_total += c.n;
-	cells_free += c.n;
-}
-
-/* the cell containing address p, or NULL */
-static L cell_of(const void *p)
-{
-	size_t lo = 0, hi = nchunks;
-	const char *a = p;
-	while (lo < hi) {
-		size_t mid = (lo + hi) / 2;
-		const char *base = (const char *)chunks[mid].cells;
-		if (a < base)
-			hi = mid;
-		else if (a >= base + chunks[mid].n * sizeof(struct obj))
-			lo = mid + 1;
-		else {
-			L c = &chunks[mid].cells[(size_t)(a - base) / sizeof(struct obj)];
-			return KIND(c) == K_FREE ? ABSENT : c;
-		}
-	}
-	return ABSENT;
-}
-
 static void push_mark(L o)
 {
 	if (mark_sp == mark_cap) {
@@ -225,16 +313,20 @@ static void push_mark(L o)
 	mark_stack[mark_sp++] = o;
 }
 
+/* O, an object in use, is marked (and what it holds after it) */
 void gc_mark(L o)
 {
-	if (o == ABSENT || OBJ_GCMARK(o) || KIND(o) == K_FREE)
+	box *b;
+	uint32_t i;
+	if (IMMP(o) || o == ABSENT || H_KIND(o) >= K_NKINDS)
 		return;
-	if (cell_of(o) == ABSENT) {
-		if (in_estk(o))
-			estk_escaped(o);
-		return; /* not a heap cell (static or arena object) */
-	}
-	OBJ_GCMARK(o) = 1;
+	if (in_estk(o))
+		estk_escaped(o);
+	b = &g_box[H_KIND(o)];
+	i = H_IDX(o);
+	if (i >= b->top || !BIT_GET(b->res, i) || BIT_GET(b->mark, i))
+		return;
+	BIT_SET(b->mark, i);
 	push_mark(o);
 }
 
@@ -284,14 +376,50 @@ static void trace(L o)
 /* the scan reads every word of the C stack, the sanitizer's redzones between locals too */
 __attribute__((no_sanitize("address")))
 #endif
+/* What a local may keep of an object, which the compiler chooses: its handle, in any register-sized half
+ * of a slot; its index alone (H_IDX of it, the kind's bits gone); or the address of one of its fields. So
+ * every 32-bit word between FROM and TO that is a handle marks that object, one that is an index marks the
+ * object of that index of every kind, and every pointer-sized word that points into an array of object
+ * fields marks the object of that field. A word that only looks like one keeps an object a while more. */
 static void scan_range(const void *from, const void *to)
 {
-	const char *p = from, *e = to;
-	uintptr_t a = ((uintptr_t)p + sizeof(void *) - 1) & ~(uintptr_t)(sizeof(void *) - 1);
-	for (p = (const char *)a; p + sizeof(void *) <= e; p += sizeof(void *)) {
-		void *w;
+	const char *p, *e = to;
+	uintptr_t a = ((uintptr_t)from + sizeof(uint32_t) - 1) & ~(uintptr_t)(sizeof(uint32_t) - 1);
+	for (p = (const char *)a; p + sizeof(uint32_t) <= e; p += sizeof(uint32_t)) {
+		uint32_t w;
 		memcpy(&w, p, sizeof w);
-		gc_mark(cell_of(w));
+		if (IMMP(w) || w == ABSENT)
+			continue;
+		if (w <= CTIL_INDEX_MASK) {
+			/* an index with no kind (a local the compiler keeps as H_IDX(x), not x): the object of that
+			 * index in every container */
+			int k;
+			for (k = 0; k < K_NKINDS; k++)
+				if (!in_estk(H_MAKE(k, w)))
+					gc_mark(H_MAKE(k, w));
+		} else if (H_KIND(w) < K_NKINDS && !in_estk(w))
+			gc_mark(w);
+	}
+	a = ((uintptr_t)from + sizeof(uintptr_t) - 1) & ~(uintptr_t)(sizeof(uintptr_t) - 1);
+	for (p = (const char *)a; p + sizeof(uintptr_t) <= e; p += sizeof(uintptr_t)) {
+		uintptr_t w;
+		int lo = 0, hi = g_nspans;
+		memcpy(&w, p, sizeof w);
+		if (w < g_spans_lo || w >= g_spans_hi)
+			continue;
+		while (lo < hi) {
+			int mid = (lo + hi) / 2;
+			if (w < g_spans[mid].lo)
+				hi = mid;
+			else if (w >= g_spans[mid].hi)
+				lo = mid + 1;
+			else {
+				L o = H_MAKE(g_spans[mid].k, (w - g_spans[mid].lo) / g_spans[mid].size);
+				if (!in_estk(o))
+					gc_mark(o);
+				break;
+			}
+		}
 	}
 }
 
@@ -325,9 +453,19 @@ static void finalize(L o)
 	}
 }
 
+static size_t live_count(void)
+{
+	size_t n = 0;
+	int k;
+	for (k = 0; k < K_NKINDS; k++)
+		n += g_box[k].top - g_box[k].first - g_box[k].nfree;
+	return n;
+}
+
 static void gc_collect_inner(void)
 {
-	size_t i, j, freed = 0;
+	size_t i;
+	int k;
 	char here;
 	for (i = 0; i < npre_fns; i++)
 		pre_fns[i]();
@@ -344,46 +482,74 @@ static void gc_collect_inner(void)
 	}
 	while (mark_sp)
 		trace(mark_stack[--mark_sp]);
-	/* sweep */
-	free_list = ABSENT;
-	for (i = 0; i < nchunks; i++)
-		for (j = 0; j < chunks[i].n; j++) {
-			L c = &chunks[i].cells[j];
-			if (KIND(c) == K_FREE) {
-				CAR(c) = free_list;
-				free_list = c;
-				freed++;
-			} else if (!OBJ_GCMARK(c)) {
-				finalize(c);
-				KIND(c) = K_FREE;
-				CAR(c) = free_list;
-				free_list = c;
-				freed++;
-			} else
-				OBJ_GCMARK(c) = 0;
+	/* sweep: a resident slot left unmarked goes back */
+	for (k = 0; k < K_NKINDS; k++) {
+		box *b = &g_box[k];
+		uint32_t w, nw = (b->top + 63) / 64;
+		for (w = b->first / 64; w < nw; w++) {
+			uint64_t dead = b->res[w] & ~b->mark[w];
+			if (k == K_SYM && w == 0)
+				dead &= ~(uint64_t)2; /* ABSENT */
+			while (dead) {
+				uint32_t i2 = w * 64 + (uint32_t)__builtin_ctzll(dead);
+				dead &= dead - 1;
+				if (i2 < b->first)
+					continue;
+				finalize(H_MAKE(k, i2));
+				BIT_CLR(b->res, i2);
+				b->free[b->nfree++] = i2;
+			}
+			b->mark[w] = 0;
 		}
-	cells_free = freed;
-	live_after_gc = cells_total - freed;
+	}
+	live_after_gc = live_count();
 	alloc_since_gc = 0;
 	gc_count++;
 	if (gc_stats < 0)
 		gc_stats = getenv("CTIL_GC_STATS") != NULL;
 	if (gc_stats)
-		fprintf(stderr, "ctil: gc %lu: %zu live cells of %zu (%zu MiB)\n", gc_count, live_after_gc, cells_total,
-			cells_total * sizeof(struct obj) >> 20);
+		fprintf(stderr, "ctil: gc %lu: %zu live objects\n", gc_count, live_after_gc);
 }
 
 void gc_collect(void)
 {
-	jmp_buf regs; /* spill callee-saved registers onto the stack */
-	if (setjmp(regs) == 0)
-		gc_collect_inner();
+	/* every callee-saved register onto this frame, as it is: setjmp's copy mangles some (rbp on x86-64),
+	 * and a handle may live in one */
+	__builtin_unwind_init();
+	gc_collect_inner();
 }
 
 static long gc_stress = -1; /* CTIL_GC_STRESS=N: collect every N allocations */
 
+/* a slot of kind K's container, all its fields 0 but its objects ABSENT */
+static uint32_t slot_new(int k)
+{
+	box *b = &g_box[k];
+	uint32_t i;
+	if (b->nfree)
+		i = b->free[--b->nfree];
+	else if (b->top < b->max) {
+		if (k == K_SYM && b->top == 1)
+			b->top = 2; /* ABSENT's */
+		i = b->top++;
+	} else {
+		if (gc_enabled)
+			gc_collect();
+		if (b->nfree)
+			i = b->free[--b->nfree];
+		else
+			ctil_error(ABSENT, "the %s container is full: %s is %u, and all %u are in use after a collection",
+				   b->what, b->macro, (unsigned)b->max, (unsigned)(b->top - b->first));
+	}
+	BIT_SET(b->res, i);
+	g_objs.file[k][i] = 0;
+	g_objs.line[k][i] = 0;
+	return i;
+}
+
 L obj_new(int kind)
 {
+	uint32_t i;
 	L o;
 	if (gc_stress < 0) {
 		const char *e = getenv("CTIL_GC_STRESS");
@@ -391,37 +557,114 @@ L obj_new(int kind)
 	}
 	if (gc_stress > 0 && gc_enabled && alloc_since_gc >= (size_t)gc_stress)
 		gc_collect();
-	/* when the free cells run out, collect only once twice the live data
-	 * (and at least 2M cells) has been allocated since the last collection;
-	 * otherwise grow the heap. The cost of a collection is then spread over
-	 * that many allocations. */
-	if (free_list == ABSENT) {
-		size_t due = 2 * live_after_gc > 2000000 ? 2 * live_after_gc : 2000000;
-		if (gc_enabled && alloc_since_gc >= due)
-			gc_collect();
-		while (free_list == ABSENT || cells_free < cells_total / 2)
-			add_chunk();
-	}
-	o = free_list;
-	free_list = CAR(o);
-	cells_free--;
+	/* collect once twice the live data (and at least 2M objects) has been made since the last
+	 * collection: its cost is spread over that many allocations */
+	if (gc_enabled && alloc_since_gc >= (2 * live_after_gc > 2000000 ? 2 * live_after_gc : 2000000))
+		gc_collect();
+	i = slot_new(kind);
 	alloc_since_gc++;
-	memset(o, 0, sizeof *o);
-	KIND(o) = (unsigned char)kind;
+	o = H_MAKE(kind, i);
+	switch (kind) {
+	case K_SYM:
+		SYM_NAME(o) = NULL;
+		SYM_VALUE(o) = SYM_FN(o) = SYM_PLIST(o) = ABSENT;
+		SYM_FLAGS(o) = SYM_ID(o) = 0;
+		SYM_HOME(o) = NULL;
+		break;
+	case K_CONS:
+		CAR(o) = CDR(o) = ABSENT;
+		break;
+	case K_INT:
+		memset(&g_objs.i.v[i], 0, sizeof g_objs.i.v[i]);
+		break;
+	case K_FLT:
+		FLT_V(o) = 0;
+		FLT_DBL(o) = 0;
+		break;
+	case K_STR:
+		STR_P(o) = NULL;
+		STR_N(o) = 0;
+		break;
+	case K_CHR:
+		CHR_CODE(o) = 0;
+		break;
+	case K_PRIM:
+		PRIM_NAME(o) = NULL;
+		PRIM_FN(o) = NULL;
+		PRIM_MIN(o) = PRIM_MAX(o) = 0;
+		break;
+	case K_FN:
+		FN_NAME(o) = FN_PARAMS(o) = FN_BODY(o) = FN_ENV(o) = FN_FENV(o) = FN_PKG(o) = ABSENT;
+		break;
+	case K_VEC:
+		VEC_P(o) = NULL;
+		VEC_N(o) = 0;
+		break;
+	case K_STRUCT:
+		STRUCT_TYPE(o) = ABSENT;
+		STRUCT_SLOTS(o) = NULL;
+		STRUCT_N(o) = 0;
+		break;
+	case K_HASH:
+		HASH_KEYS(o) = HASH_VALS(o) = NULL;
+		HASH_CAP(o) = HASH_COUNT(o) = HASH_TOMBS(o) = 0;
+		HASH_TEST(o) = 0;
+		break;
+	case K_STREAM:
+		STREAM_F(o) = NULL;
+		STREAM_BUF(o) = NULL;
+		STREAM_N(o) = STREAM_CAP(o) = STREAM_POS(o) = 0;
+		STREAM_INPUT(o) = 0;
+		break;
+	case K_PKG:
+		PKG_P(o) = NULL;
+		break;
+	default:
+		break;
+	}
 	return o;
 }
 
+/* a shallow copy of a closure or a structure (the structure's slots are its caller's to copy) */
 L obj_clone(L o)
 {
 	L c = obj_new(KIND(o));
-	unsigned char k = KIND(c);
-	*c = *o;
-	KIND(c) = k;
-	OBJ_GCMARK(c) = 0;
+	switch (KIND(o)) {
+	case K_FN:
+		FN_NAME(c) = FN_NAME(o);
+		FN_PARAMS(c) = FN_PARAMS(o);
+		FN_BODY(c) = FN_BODY(o);
+		FN_ENV(c) = FN_ENV(o);
+		FN_FENV(c) = FN_FENV(o);
+		FN_PKG(c) = FN_PKG(o);
+		break;
+	case K_STRUCT:
+		STRUCT_TYPE(c) = STRUCT_TYPE(o);
+		STRUCT_SLOTS(c) = STRUCT_SLOTS(o);
+		STRUCT_N(c) = STRUCT_N(o);
+		break;
+	default:
+		ctil_error(o, "internal: obj_clone of a kind it does not copy");
+	}
+	OBJ_FILE(c) = OBJ_FILE(o);
+	OBJ_LINE(c) = OBJ_LINE(o);
 	return c;
 }
 
 static L new_obj(int kind) { return obj_new(kind); }
+
+L *absent_slots(size_t n)
+{
+	L *p = malloc((n ? n : 1) * sizeof *p);
+	size_t i;
+	if (!p) {
+		fputs("ctil: out of memory\n", stderr);
+		exit(2);
+	}
+	for (i = 0; i < n; i++)
+		p[i] = ABSENT;
+	return p;
+}
 
 L NIL, T;
 L S_QUOTE, S_QUASI, S_UNQUOTE, S_UNQUOTE_SPLICING, S_FUNCTION, S_LAMBDA,
@@ -434,41 +677,50 @@ L cons(L a, L d)
 	CAR(o) = a;
 	CDR(o) = d;
 	if (ctil_cur_form != ABSENT) {
-		OBJ_FILE(o) = OBJ_FILE(ctil_cur_form);
-		OBJ_LINE(o) = OBJ_LINE(ctil_cur_form);
+		g_objs.file[K_CONS][H_IDX(o)] = OBJ_FILE(ctil_cur_form);
+		g_objs.line[K_CONS][H_IDX(o)] = OBJ_LINE(ctil_cur_form);
 	}
 	return o;
 }
 
+/* the integers from -256 to -1 were shared objects before immediates: they still are */
 #define SMALL_MIN (-256)
-#define SMALL_MAX 1023
-static L small_ints[SMALL_MAX - SMALL_MIN + 1];
+static L small_negs[-SMALL_MIN];
 
-static void mark_small_ints(void)
+static void mark_small_negs(void)
 {
 	int i;
-	for (i = 0; i <= SMALL_MAX - SMALL_MIN; i++)
-		gc_mark(small_ints[i]);
+	for (i = 0; i < -SMALL_MIN; i++)
+		gc_mark(small_negs[i]);
+}
+
+iv int_iv(L o)
+{
+	if (IMMP(o))
+		return iv_from_i64(ctil_imm_decode(o));
+	return g_objs.i.v[H_IDX(o)];
 }
 
 L mk_int(iv v)
 {
 	L o;
-	if (iv_fits_i64(v) && iv_to_i64(v) >= SMALL_MIN && iv_to_i64(v) <= SMALL_MAX) {
+	if (iv_fits_i64(v) && ctil_imm_fits(iv_to_i64(v)))
+		return ctil_imm_encode(iv_to_i64(v));
+	if (iv_fits_i64(v) && iv_to_i64(v) >= SMALL_MIN && iv_to_i64(v) < 0) {
 		int k = (int)iv_to_i64(v) - SMALL_MIN;
-		if (small_ints[k] == ABSENT) {
+		if (small_negs[k] == ABSENT || small_negs[k] == 0) {
 			static int rooted;
 			if (!rooted) {
 				rooted = 1;
-				gc_root_fn(mark_small_ints);
+				gc_root_fn(mark_small_negs);
 			}
-			small_ints[k] = new_obj(K_INT);
-			INT_IV(small_ints[k]) = v;
+			small_negs[k] = new_obj(K_INT);
+			g_objs.i.v[H_IDX(small_negs[k])] = v;
 		}
-		return small_ints[k];
+		return small_negs[k];
 	}
 	o = new_obj(K_INT);
-	INT_IV(o) = v;
+	g_objs.i.v[H_IDX(o)] = v;
 	return o;
 }
 
@@ -589,7 +841,7 @@ static void tab_put(pkg *p, L sym)
 		L *old = p->tab;
 		size_t oc = p->cap, j;
 		p->cap = p->cap ? p->cap * 2 : 1024;
-		p->tab = calloc(p->cap, sizeof(L));
+		p->tab = absent_slots(p->cap);
 		p->count = 0;
 		for (j = 0; j < oc; j++)
 			if (old[j] != ABSENT)

@@ -20,7 +20,7 @@ enum { G_MEMO, G_PARENT, G_NODES, G_USES, G_OPS, G_KONST, G_STATIC, G_UW, G_DIRT
 static const char *const slot_names[G_NSLOTS] = {"MEMO", "PARENT", "NODES", "USES",  "OPS",  "KONST",
 						 "STATIC", "UW",     "DIRTY", "TERMS", "NEXT", "COUNT"};
 static int slot_ix[G_NSLOTS];
-static L eg_type;					    /* the structure type SLOT_IX was read from */
+static L eg_type = ABSENT;					    /* the structure type SLOT_IX was read from */
 static L k_leaf, k_class, k_term, k_none, k_fail;	    /* keywords */
 static L s_analyse = ABSENT, s_leaf_static_p = ABSENT, s_never = ABSENT, s_pure = ABSENT,
     s_hook = ABSENT; /* EGRAPH.LISP's package's */

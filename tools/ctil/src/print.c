@@ -156,7 +156,8 @@ static int circ_kind(L x)
 
 static size_t circ_slot(L x)
 {
-	size_t i = (size_t)(((uintptr_t)x >> 4) * 0x9E3779B97F4A7C15ull) & (circ.cap - 1);
+	/* a handle's low bits are an index: the product's high half spreads neighbours apart */
+	size_t i = (size_t)(((uint64_t)x * 0x9E3779B97F4A7C15ull) >> 32) & (circ.cap - 1);
 	while (circ.key[i] != ABSENT && circ.key[i] != x)
 		i = (i + 1) & (circ.cap - 1);
 	return i;
@@ -178,9 +179,9 @@ static void circ_add(L x)
 		ctab old = circ;
 		size_t j;
 		circ.cap = old.cap ? old.cap * 2 : 1024;
-		circ.key = calloc(circ.cap, sizeof *circ.key);
+		circ.key = absent_slots(circ.cap);
 		circ.val = calloc(circ.cap, sizeof *circ.val);
-		if (!circ.key || !circ.val)
+		if (!circ.val)
 			ctil_error(ABSENT, "*print-circle*: out of memory");
 		circ.n = 0;
 		for (j = 0; j < old.cap; j++)
@@ -463,7 +464,9 @@ char *print_to_string(L x, int escape)
 	if (!outer && circ_on) {
 		circ_on = 0;
 		if (circ.cap) {
-			memset(circ.key, 0, circ.cap * sizeof *circ.key);
+			size_t j;
+			for (j = 0; j < circ.cap; j++)
+				circ.key[j] = ABSENT;
 			circ.n = 0;
 		}
 	}

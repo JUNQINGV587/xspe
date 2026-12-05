@@ -2267,7 +2267,7 @@ static cv lw_let(fctx *c, L form, int seq)
 					t = lt_int(0, 1); /* a recursive call's result, not known yet: the next pass has it */
 				if (t->k == LT_NONE || t->k == LT_BOT)
 					ctil_error(form, "cannot infer a runtime type for %s", SYM_NAME(syms[i]));
-				v = bind_local(c, syms[i], t, dt != NULL, form);
+				v = bind_local(c, syms[i], t, dt != ABSENT, form);
 				if (t->k == LT_NIL)
 					t = lt_k(LT_BOOL), v->t = t;
 				note_const(c, v, CONSP(CAR(b)) ? car(CDR(CAR(b))) : NIL, form);
@@ -2294,7 +2294,7 @@ static cv lw_let(fctx *c, L form, int seq)
 					t = lt_int(0, 1); /* a recursive call's result, not known yet: the next pass has it */
 				if (t->k == LT_NONE || t->k == LT_BOT)
 					ctil_error(form, "cannot infer a runtime type for %s", SYM_NAME(syms[i]));
-				v = bind_local(c, syms[i], t, dt != NULL, form);
+				v = bind_local(c, syms[i], t, dt != ABSENT, form);
 				note_const(c, v, inits[i], form);
 				emit(c, "%s %s = %s;", lt_ctype(t), v->c, conv(c, vals[i], t, form));
 			}
@@ -4886,10 +4886,8 @@ static void emit_struct_init(sbuf *b, L v, L sname, L form)
 		ctil_error(form, "struct value expected in global initialiser");
 	sb_add(b, "{");
 	if (parent != NIL) {
-		/* the parent's part, from the first np slots */
-		struct obj pv = *v;
-		STRUCT_TYPE(&pv) = parent;
-		emit_struct_init(b, &pv, parent, form);
+		/* the parent's part, from the first np slots: SNAME, not V's type, says the layout */
+		emit_struct_init(b, v, parent, form);
 		sb_add(b, ", ");
 	}
 	for (i = 0, s = slots; CONSP(s); s = CDR(s), i++) {
@@ -5035,9 +5033,8 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 		slots = struct_slots(sname), parent = struct_parent(sname);
 		np = parent != NIL ? list_length(struct_slots(parent)) : 0;
 		if (parent != NIL) {
-			struct obj pv = *v;
-			STRUCT_TYPE(&pv) = parent;
-			count = gzero_stores(b, fmt("%s.base", lhs), &pv, t, parent, count, form);
+			/* the parent's part, from the first slots: SNAME, not V's type, says the layout */
+			count = gzero_stores(b, fmt("%s.base", lhs), v, t, parent, count, form);
 			if (count < 0)
 				return -1;
 		}

@@ -401,7 +401,7 @@ static void fv_walk(L x, L fenv, L *acc)
 
 static int fv_cmp(const void *a, const void *b)
 {
-	uintptr_t x = (uintptr_t) * (const L *)a, y = (uintptr_t) * (const L *)b;
+	L x = *(const L *)a, y = *(const L *)b;
 	return x < y ? -1 : x > y;
 }
 
@@ -446,7 +446,7 @@ static int fv_has(L set, L x)
 		size_t m = lo + (hi - lo) / 2;
 		if (VEC_P(set)[m] == x)
 			return 1;
-		if ((uintptr_t)VEC_P(set)[m] < (uintptr_t)x)
+		if (VEC_P(set)[m] < x)
 			lo = m + 1;
 		else
 			hi = m;
@@ -465,10 +465,13 @@ static L closed_env;
  * the part already on the heap shared as it is. */
 static L closure_env(L env, L key, L params, L body, L fenv, L shadows)
 {
-	L head = NIL, tail = NIL, e, set;
+	L head = NIL, tail = NIL, e, set, stk = estk_top;
 	if (!in_estk(env))
 		return env;
 	set = fv_set(key, params, body, fenv, shadows);
+	/* the set's cache entry goes at the next collection, and the loop below reads only its array: the
+	 * evaluator's stack keeps it until the end */
+	estk_cons(set, NIL);
 #define CE_PUSH(x)                                                                                         \
 	do {                                                                                               \
 		L c_ = cons((x), NIL);                                                                     \
@@ -505,6 +508,7 @@ static L closure_env(L env, L key, L params, L body, L fenv, L shadows)
 		}
 	}
 #undef CE_PUSH
+	estk_release(stk);
 	if (tail == NIL)
 		return e != NIL ? e : closed_env;
 	CDR(tail) = e;

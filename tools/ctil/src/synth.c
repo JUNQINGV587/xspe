@@ -77,7 +77,7 @@ static int slot_count(L t)
 
 static int layouts(L sample_type)
 {
-	static L done_sample;
+	static L done_sample = ABSENT;
 	if (v_n == 0) {
 		v_cost = slot_of(s_val, "COST");
 		v_plan = slot_of(s_val, "PLAN");

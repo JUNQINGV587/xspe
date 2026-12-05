@@ -30,13 +30,10 @@ void reader_init(reader *r, const char *text, size_t n, int file)
 
 static void rerr(reader *r, const char *msg)
 {
-	static struct obj where;
-	KIND(&where) = K_CONS;
-	OBJ_FILE(&where) = (unsigned short)r->file;
-	OBJ_LINE(&where) = r->line;
-	CAR(&where) = ABSENT;
-	CDR(&where) = NIL;
-	ctil_error(&where, "read error: %s", msg);
+	L where = cons(ABSENT, NIL); /* a form whose position is the reader's */
+	OBJ_FILE(where) = (unsigned short)r->file;
+	OBJ_LINE(where) = r->line;
+	ctil_error(where, "read error: %s", msg);
 }
 
 static int peekc(reader *r) { return r->p < r->end ? (unsigned char)*r->p : -1; }

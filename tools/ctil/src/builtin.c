@@ -1677,7 +1677,7 @@ static unsigned long hash_obj(L x, int test)
 	default:
 		break;
 	}
-	return (unsigned long)(uintptr_t)x >> 4;
+	return (unsigned long)x * 2654435761u; /* a handle's low bits are an index: spread them */
 }
 
 static int hash_test(L a, L b, int test)
@@ -1690,7 +1690,7 @@ L mk_hash(int test)
 	L h = obj_new(K_HASH);
 	HASH_TEST(h) = test;
 	HASH_CAP(h) = 16;
-	HASH_KEYS(h) = calloc(16, sizeof(L));
+	HASH_KEYS(h) = absent_slots(16);
 	HASH_VALS(h) = calloc(16, sizeof(L));
 	return h;
 }
@@ -1738,7 +1738,7 @@ void hash_put(L h, L key, L val)
 		size_t oc = HASH_CAP(h), j;
 		if ((HASH_COUNT(h) + 1) * 4 > HASH_CAP(h))
 			HASH_CAP(h) *= 2;
-		HASH_KEYS(h) = calloc(HASH_CAP(h), sizeof(L));
+		HASH_KEYS(h) = absent_slots(HASH_CAP(h));
 		HASH_VALS(h) = calloc(HASH_CAP(h), sizeof(L));
 		HASH_COUNT(h) = 0;
 		HASH_TOMBS(h) = 0;
@@ -1804,7 +1804,9 @@ DEF(p_remhash) { return BOOL(hash_rem(A1, A0)); }
 
 DEF(p_clrhash)
 {
-	memset(HASH_KEYS(A0), 0, HASH_CAP(A0) * sizeof(L));
+	size_t i;
+	for (i = 0; i < HASH_CAP(A0); i++)
+		HASH_KEYS(A0)[i] = ABSENT;
 	HASH_COUNT(A0) = 0;
 	HASH_TOMBS(A0) = 0;
 	return A0;
@@ -2590,7 +2592,7 @@ DEF(p_warn)
 DEF(p_type_of_kind)
 {
 	/* (%kind x) -> keyword naming the object kind */
-	static const char *names[] = {":CONS", ":SYMBOL", ":INTEGER", ":FLOAT", ":STRING",
+	static const char *names[] = {":SYMBOL", ":CONS", ":INTEGER", ":FLOAT", ":STRING",
 				      ":CHARACTER", ":FUNCTION", ":FUNCTION", ":VECTOR", ":STRUCT",
 				      ":HASH-TABLE", ":STREAM", ":PACKAGE"};
 	L x = A0;

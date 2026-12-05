@@ -372,7 +372,7 @@ NATIVE(blast_native_logic)
 	int64_t need;
 	size_t i;
 	static const char *const gates[] = {"AIG-AND", "AIG-OR", "AIG-XOR"};
-	static L syms[3]; /* the gates' names, in BV-LOGIC's package */
+	static L syms[3] = {ABSENT, ABSENT, ABSENT}; /* the gates' names, in BV-LOGIC's package */
 	(void)form;
 	if (!nargs(args, a, 4) || !need_of(a[3], &has, &need))
 		return apply_lisp(fn, args);
