@@ -372,7 +372,8 @@
 (defmacro a32 (i) `(ram-read32 (+ args (* 4 ,i))))
 (defmacro r32 (i v) `(unless (or (= ret 0) (< ret-size (* 4 (+ ,i 1)))) (ram-write32 (+ ret (* 4 ,i)) (wrap 32 ,v))))
 
-;; open files of fileio: their disc sector, size and position; *FD-USED* 1 a disc file, 2 the TTY (tty:)
+;; open files of fileio: their disc sector, size and position; *FD-USED* 1 a disc file, 2 the TTY (tty:), 3
+;; rom0:ROMVER (ROMVER-BYTE)
 (declaim (type (simple-array (unsigned-byte 32) (32)) *fd-lba* *fd-size* *fd-pos*)
          (type (simple-array (unsigned-byte 8) (32)) *fd-used*))
 (defparameter *fd-lba* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -397,15 +398,57 @@
                                 46))))
   nil)
 
+;; rom0:ROMVER, the boot ROM's version: 16 bytes, of which readers take 4 (the version, [PS2SDK2]
+;; iop/iLink/iLinkman/src/iLink.c), byte 5 (C a console, D a development one: secrman.c) or 14 (rom0_info.c's
+;; GetRomName: "ROMVER is known to be 16 bytes"): the version's four digits, the region (J Japan, A USA, E Europe, H
+;; Asia, C China: [PCSX2VID] ps2/BiosTools.cpp), the type, the date YYYYMMDD. The HLE's: "0220", the disc's region, C,
+;; "20050620" (version 2.20 of that date, the ROMVER by which a table of [PS2SDK2] iop/deckard/xparam is named;
+;; 576p needs 2.20: [PS2SDK2] ee/graph/src/graph_mode.c), then 0Ah and 00h *(unverified: no reader takes them)*
+(declaim (type (unsigned-byte 8) *romver-said*))
+(defparameter *romver-said* 0)
+
+(defun boot-region ()
+  "ROMVER's region letter for the disc: the boot file's name, its third letter (SLUS, SCUS: U; SLES: E; SLPS,
+   SLPM: P; SCAJ, SLKA: A, K) -> A, E, J or H; a name without one (an executable given by its host path) -> A,
+   said once"
+  (let ((b 0) (n *boot-path-len*))
+    (declare (type (unsigned-byte 32) b n))
+    (dotimes (i n)
+      (let ((c (ram-read8 (+ *boot-path* i)))) (when (or (= c 92) (= c 58) (= c 47)) (setq b (+ i 1)))))
+    (let ((c (if (< (+ b 2) n) (upcase8 (ram-read8 (+ *boot-path* b 2))) 0)))
+      (case c
+        (85 65) (69 69) (80 74) ((65 75) 72)
+        (t (when (= *romver-said* 0)
+             (setq *romver-said* 1)
+             (say 0 "fileio: rom0:ROMVER: the boot file's name " (text (+ *boot-path* b) (- n b))
+                  " has no region letter: the region read is A (USA)"))
+           65)))))
+
+(defun romver-byte (i)
+  "byte I of rom0:ROMVER"
+  (declare (type (unsigned-byte 32) i))
+  (case i
+    (0 48) (1 50) (2 50) (3 48)                     ; "0220"
+    (4 (boot-region))
+    (5 67)                                          ; C
+    (6 50) (7 48) (8 48) (9 53) (10 48) (11 54) (12 50) (13 48)   ; "20050620"
+    (14 10)
+    (t 0)))
+
 (defun fio-open (name)
-  "open the cdrom0: file, or the TTY (tty:), named at flat NAME -> its descriptor, or -2 (not found) or -24 (no
-   descriptor left)"
+  "open the cdrom0: file, the TTY (tty:) or rom0:ROMVER named at flat NAME -> its descriptor, or -2 (not found) or
+   -24 (no descriptor left)"
   (declare (type (unsigned-byte 32) name))
-  (when (bytes= name "tty")                                                         ; tty:, tty0:
-    (let ((fd 0))
+  (when (or (bytes= name "tty") (and (bytes= name "rom0:ROMVER") (= (ram-read8 (+ name 11)) 0)))   ; tty:, tty0:
+    (let ((fd 0) (rom (if (bytes= name "rom0") 1 0)))
       (declare (type (unsigned-byte 32) fd))
       (loop for i from 3 below 32 do (when (= (aref *fd-used* i) 0) (setq fd i) (return)))
-      (return-from fio-open (if (= fd 0) -24 (progn (setf (aref *fd-used* fd) 2) fd)))))
+      (return-from fio-open
+        (cond ((= fd 0) -24)
+              ((= rom 1) (setf (aref *fd-used* fd) 3 (aref *fd-size* fd) 16 (aref *fd-pos* fd) 0)
+                   (when (>= *kern-log* 1) (say 0 "fileio: open rom0:ROMVER -> " (udec fd)))
+                   fd)
+              (t (setf (aref *fd-used* fd) 2) fd)))))
   (if (and (= (ram-read8 name) 99) (= (cd-lookup name (cstr-len name 256)) 0))   ; "c"drom0:
       (let ((fd 0))
         (declare (type (unsigned-byte 32) fd))
@@ -426,6 +469,10 @@
   (case (aref *fd-used* fd)
     (0 -9)
     (2 0)
+    (3 (let ((n (min size (- 16 (min (aref *fd-pos* fd) 16)))))
+         (dotimes (i n) (ram-write8 (+ buf i) (romver-byte (+ (aref *fd-pos* fd) i))))
+         (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) n))
+         n))
     (t
       (let ((n (min size (- (aref *fd-size* fd) (min (aref *fd-pos* fd) (aref *fd-size* fd))))))
         (cd-read-bytes (aref *fd-lba* fd) (aref *fd-pos* fd) n buf)

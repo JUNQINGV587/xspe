@@ -9,4 +9,15 @@ ok its write printed, 13
 ok its read gives nothing
 ok closed: then a write to it is EBADF
 ok a disc file takes no write: EIO
+ok rom0:ROMVER opens
+ok its 16 bytes read
+ok they are 0220EC20050620, 0Ah, 00h
+ok past its end: 0
+ok byte 5 after a seek to 5: C, a console
+ok it takes no write: EIO
+ok closed
+ok rom0:ROMVER opens again
+fileio: rom0:ROMVER: the boot file's name host.elf has no region letter: the region read is A (USA)
+ok an executable's own name: the region A, said above
+ok rom0:ROMVERX is not found
 [exit 0]

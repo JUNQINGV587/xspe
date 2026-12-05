@@ -13,7 +13,7 @@ set(ps2_files ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_GS} ${XSPE_VU} ${XSPE
 xspe_lower_test(ps2_kern ${ps2_files} ${ps2_t}/kern.lisp)
 # SetGsCrt's mode: PAL's vertical blank at 50 Hz, its line of 64 us; NTSC's 59.94 Hz
 xspe_lower_test(ps2_video ${ps2_files} ${ps2_t}/video.lisp)
-# FILEIO's writes: the TTY's descriptors print, a disc file takes none (#121)
+# FILEIO's writes: the TTY's descriptors print, a disc file takes none (#121); rom0:ROMVER's bytes
 xspe_eval_test(ps2_fileio ${ps2_files} ${ps2_t}/fileio.lisp)
 xspe_lower_test(ps2_intc ${ps2_files} ${ps2_t}/intc.lisp)
 xspe_lower_test(ps2_deci2 ${ps2_files} ${ps2_t}/deci2.lisp)

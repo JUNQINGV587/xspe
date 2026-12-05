@@ -51,7 +51,7 @@
 ;;;;   sceCdSearchFile. cdvdman holds the CDVD line (2): a read's end raises
 ;;;;   it, and its handler calls the callback sceCdCallback gave with the
 ;;;;   read's code (1), in the interrupt, as cdvdman.c does.
-;;;; - ioman (18): open, close, read, write, lseek of cdrom0: files through
+;;;; - ioman (18): open, close, read, write, lseek of cdrom0: files and rom0:ROMVER through
 ;;;;   the disc (the HLE's FILEIO descriptors); AddDrv and DelDrv keep a
 ;;;;   module's device, whose files are not reached through ioman yet (an
 ;;;;   open of one answers -19, said once and counted).
@@ -732,7 +732,7 @@
     (declare (type (unsigned-byte 32) a0 a1 a2))
     (case fn
       (4 (let ((name (iop-cstr a0)))                                            ; open(name, flags)
-           (if (bytes= name "cdrom")
+           (if (or (bytes= name "cdrom") (bytes= name "rom0:ROMVER"))
                (iop-return (wrap 32 (fio-open name)))
                (progn (setq *ioman-refused* (+ *ioman-refused* 1))
                       (when (= *ioman-refused* 1)

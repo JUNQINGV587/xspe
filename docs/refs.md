@@ -2079,6 +2079,18 @@ code is never translated or copied. Cite the file and the commit.
   handling with MIE disabled and enabled again), `hub_resets.c` (the
   two ports' resets and their change flags), `usbd_main.c` (the handler
   of the USB line).
+- **[PS2SDK2]** ps2sdk, https://github.com/ps2dev/ps2sdk, commit
+  `50896537637a35f7df44585803bbbc5026e65b23` (2026-12-03), AFL-2.0 /
+  BSD, read for facts: `ee/kernel/include/osd_config.h` (the OSD
+  configuration word: screen type, video output, language),
+  `ee/graph/include/graph.h`, `ee/graph/src/graph_mode.c` and
+  `ee/libgs/include/libgs.h` (the GS's video modes and their numbers;
+  576p only in a BIOS of 2.20 and up), `ee/kernel/src/rom0_info.c`,
+  `iop/iLink/iLinkman/src/iLink.c` and `iop/security/secrman/src/secrman.c`
+  (how rom0:ROMVER is read: 16 bytes, of which 4, byte 5 or 14 are
+  used), `iop/deckard/xparam/src/database_0220_20050620.c.c` (a ROMVER
+  of version 2.20 dated 2005-06-20). Used in src/sys/ps2/iop.lisp
+  (rom0:ROMVER).
 - **[PS2AUTOTESTS]** ps2autotests,
   https://github.com/unknownbrackets/ps2autotests, commit
   `97469ffbed8631277b94e28d01dabd702aa97ef3` (2019-11-16), ISC. Test

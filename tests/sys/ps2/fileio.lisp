@@ -1,4 +1,4 @@
-;;;; fileio.lisp - tests of the HLE FILEIO's writes: the TTY's descriptors print, a disc file takes none.
+;;;; fileio.lisp - tests of the HLE FILEIO: the TTY's descriptors print, a disc file takes no write, rom0:ROMVER reads.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; FILEIO's old protocol (iop.lisp's IOP-FILEIO) called as the EE's
@@ -7,6 +7,10 @@
 ;;;; count, as a console's TTY does; tty: opens a descriptor of its own whose
 ;;;; writes print too and whose reads give nothing; a write to a descriptor
 ;;;; no file has answers -9 (EBADF), one to a disc file -5 (EIO).
+;;;; rom0:ROMVER opens and reads its 16 bytes: version 0220, the region of
+;;;; the boot file's name (its third letter, E: Europe; a made-up name), C a
+;;;; console, the date 20050620, then 0Ah 00h (iop.lisp's ROMVER-BYTE); the
+;;;; region of a name without its letter is A, said once.
 
 (in-package :sys.ps2)
 
@@ -46,6 +50,34 @@
     (check "closed: then a write to it is EBADF" (list (fio 1 fd) (fio 3 fd +text+ 4)) '(0 -9)))
   (setf (aref *fd-used* 5) 1)
   (check "a disc file takes no write: EIO" (fio 3 5 +text+ 4) -5)
+  (setf (aref *fd-used* 5) 0)
+  ;; rom0:ROMVER for a disc whose boot file is cdrom0:\ZZEZ_123.45;1
+  (let ((boot (+ +text+ #x800)))
+    (put-text boot "cdrom0:\\ZZEZ_123.45;1")
+    (setq *boot-path* boot *boot-path-len* 21))
+  (put-text (+ +args+ 4) "rom0:ROMVER")
+  (let ((fd (fio 0 0)))
+    (check "rom0:ROMVER opens" (and (>= fd 3) (< fd 32)) t)
+    (check "its 16 bytes read" (fio 2 fd +text+ 32) 16)
+    (check "they are 0220EC20050620, 0Ah, 00h"
+           (loop for i below 16 collect (ram-read8 (+ +text+ i)))
+           (append (map 'list #'char-code "0220EC20050620") '(10 0)))
+    (check "past its end: 0" (fio 2 fd +text+ 4) 0)
+    (check "byte 5 after a seek to 5: C, a console" (list (fio 4 fd 5 0) (fio 2 fd +text+ 1) (ram-read8 +text+))
+           (list 5 1 67))
+    (check "it takes no write: EIO" (fio 3 fd +text+ 4) -5)
+    (check "closed" (fio 1 fd) 0))
+  (put-text (+ +text+ #x800) "host.elf")
+  (setq *boot-path-len* 8)
+  (put-text (+ +args+ 4) "rom0:ROMVER")               ; the calls above wrote their words over it
+  (let ((fd (fio 0 0)))
+    (check "rom0:ROMVER opens again" (and (>= fd 3) (< fd 32)) t)
+    (fio 2 fd +text+ 16)
+    (check "an executable's own name: the region A, said above" (ram-read8 (+ +text+ 4)) 65)
+    (fio 2 fd +text+ 16)
+    (fio 1 fd))
+  (put-text (+ +args+ 4) "rom0:ROMVERX")
+  (check "rom0:ROMVERX is not found" (fio 0 0) -2)
   nil)
 
 (fileio-main)
