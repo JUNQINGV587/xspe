@@ -23,6 +23,9 @@ REMOTE = "/data/local/tmp/vkcost-run"
 SEEDS = (1, 2, 3, 4, 5)
 SEED_TIMEOUT = 10800  # one run takes 7 to 9 minutes on a desktop card; a phone's GPU can take far longer
 KGSL = "/sys/class/kgsl/kgsl-3d0"
+# kgsl's watchdog, lengthened for the runs where adb is root: a submit kgsl times out loses the device and ends the
+# run. On the POCO M3 (Adreno 610, Turnip) a submit whose median is 0.2 s took 3.1 s once, past drawobj_timeout's 2 s
+KGSL_WATCHDOG = (("dispatch/drawobj_timeout", "30000"), ("ft_long_ib_detect", "0"))
 
 
 def adb(serial, *args, timeout=120, check=True, **kw):
@@ -44,6 +47,32 @@ def sample(serial, path, procs):
         for line in p.stdout:
             clk, _, busy = line.strip().partition(",")
             f.write(time.strftime("%Y-%m-%d %H:%M:%S") + f",{clk},{','.join(busy.split())}\n")
+
+
+def watchdog_lengthen(serial, changed):
+    """with adb root, KGSL_WATCHDOG's values set, each with its old one put in CHANGED as (file, old, new) before the
+    next is touched, so that a stop between them puts back what was changed; nothing without root"""
+    if adb(serial, "shell", "id -u", check=False).stdout.strip() != "0":
+        return
+    for f, new in KGSL_WATCHDOG:
+        path = f"{KGSL}/{f}"
+        old = adb(serial, "shell", f"cat {path} 2>/dev/null", check=False).stdout.strip()
+        if not old:
+            continue
+        changed.append((f, old, new))
+        adb(serial, "shell", f"echo {new} > {path}")
+        got = adb(serial, "shell", f"cat {path}").stdout.strip()
+        if got != new:
+            sys.exit(f"run-adb.py: {path} is {got} after writing {new} to it (it was {old})")
+
+
+def watchdog_restore(serial, changed):
+    for f, old, new in changed:
+        path = f"{KGSL}/{f}"
+        adb(serial, "shell", f"echo {old} > {path}", check=False)
+        got = adb(serial, "shell", f"cat {path}", check=False).stdout.strip()
+        print(f"{path}: {got} again (it was {new} for the runs)" if got == old else
+              f"run-adb.py: {path} is {got}, not its {old} of before the runs: put it back by hand", flush=True)
 
 
 def main():
@@ -71,7 +100,12 @@ def main():
         sys.exit(f"run-adb.py: {serial} already has {REMOTE}: another run's, or one that did not end; nothing done")
     os.makedirs(out, exist_ok=True)
     samplers = []
+    changed = []
     try:
+        watchdog_lengthen(serial, changed)
+        note = ", ".join(f"{f} {old} -> {new}" for f, old, new in changed)
+        if changed:
+            print(f"kgsl watchdog for the runs (adb root): {note}; put back at the end", flush=True)
         adb(serial, "shell", f"mkdir -p {REMOTE}")
         adb(serial, "push", binary, f"{REMOTE}/vkcost", timeout=300)
         adb(serial, "shell", f"chmod 755 {REMOTE}/vkcost")
@@ -99,14 +133,18 @@ def main():
             open(os.path.join(run, "run.txt"), "w").write(f"exit {rc}, {secs} s\n")
             for f in ("device.txt", "vkcost.csv"):
                 adb(serial, "pull", f"{REMOTE}/seed{s}/{f}", os.path.join(run, f), timeout=300)
+            if changed:
+                with open(os.path.join(run, "device.txt"), "a") as d:
+                    d.write(f"kgsl: {note} for the runs (run-adb.py, adb root), put back after them\n")
             print(f"seed {s}: exit {rc} in {secs} s -> {run}", flush=True)
             if rc != 0:
                 sys.exit(f"run-adb.py: seed {s} ended with {rc}; its progress.txt ends: {err.strip()[-300:]}")
     finally:
-        # a run stopped from here (Ctrl-C) leaves no sampler, no vkcost and no folder on the device
+        # a run stopped from here (Ctrl-C) leaves no sampler, no vkcost, no folder and no changed setting on the device
         for p in samplers:
             p.kill()
         adb(serial, "shell", f"pkill -f '^./vkcost --out seed'; rm -r {REMOTE}", check=False)
+        watchdog_restore(serial, changed)
     joined = os.path.join(out, "joined")
     runs = [os.path.join(out, f"seed{s}") for s in SEEDS]
     for script, args in (("aggregate.py", [joined, *runs]), ("fit.py", [joined]), ("summarize.py", [joined])):

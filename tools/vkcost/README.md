@@ -166,7 +166,15 @@ python3 tools/vkcost/run-adb.py SERIAL build-vkcost-android/vkcost results/phone
 `SERIAL` is the device's in `adb devices`. On Android, `device.txt` also says the
 phone (`android:` the name it is sold under, from `ro.product.marketname`, else `ro.product.vendor.marketname`, the property named, and its model, platform, SoC (`ro.soc.model`), Android version and build): a phone has
 no PCI revision, and that line, the vendorID and deviceID and the driver's build
-name it. Android's loader gives a program of the shell the system's driver; vkcost needs
+name it. Where adb is root, `run-adb.py` lengthens kgsl's watchdog for the runs
+(`dispatch/drawobj_timeout` to 30 s, `ft_long_ib_detect` off) and puts both back
+after, also when stopped; `device.txt`'s `kgsl:` line says so. A submit kgsl times
+out loses the device and ends the run, and a phone's GPU now and then takes a
+submit far longer than its median (the POCO M3's Adreno 610 under Turnip: 3.1 s
+for a submit whose median is 0.2 s, past kgsl's 2 s). It changes the phone's
+watchdog, not what a run measures.
+
+Android's loader gives a program of the shell the system's driver; vkcost needs
 Vulkan 1.3 and its features, which an old one may lack (vkCreateDevice says -8,
 VK_ERROR_FEATURE_NOT_PRESENT). Another driver, Turnip, is measured with
 `--driver LIBRARY`, a library on the computer that `run-adb.py` pushes beside
