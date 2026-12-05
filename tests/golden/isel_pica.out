@@ -1,6 +1,6 @@
 pica: 12 tiles: add mul sge slt flr max min mov sgei slti madi mad
-p * k + q (MAD): cost 1, E0008020 mad src2=32 src3=1; 88000000 end: verified 20/20
-p * k + b, two uniforms (MUL, ADD): cost 2, 22020000 mul dest=16 src1=32; 00021800 add src1=33 src2=16; 88000000 end: verified 20/20
-b + p (ADD, swapped): cost 1, 00023000 add src1=35; 88000000 end: verified 20/20
-max(p, q): cost 1, 30000080 max src2=1; 88000000 end: verified 20/20
-floor(p) * k: cost 2, 2E002000 flr dest=16 src1=2; 20027800 mul src1=39 src2=16; 88000000 end: verified 20/20
+p * k + q (MAD): cost 1000, E0008020 mad src2=32 src3=1; 88000000 end: verified 20/20
+p * k + b, two uniforms (MUL, ADD): cost 2000, 22020000 mul dest=16 src1=32; 00021800 add src1=33 src2=16; 88000000 end: verified 20/20
+b + p (ADD, swapped): cost 1000, 00023000 add src1=35; 88000000 end: verified 20/20
+max(p, q): cost 1000, 30000080 max src2=1; 88000000 end: verified 20/20
+floor(p) * k: cost 2000, 2E002000 flr dest=16 src1=2; 20027800 mul src1=39 src2=16; 88000000 end: verified 20/20

@@ -1851,6 +1851,19 @@ code is never translated or copied. Cite the file and the commit.
   Not read for this work: a fact cited with this key was written from
   memory and is marked *(unverified)* where it is used (src/isa/pica,
   src/sys/ctr/gpu*.lisp).
+- **[LIBCTRU]** libctru, devkitPro, https://github.com/devkitPro/libctru,
+  Zlib license: the 3DS's GSP calls a program on the console makes
+  (gspInit, GX_ProcessCommandList, GX_DisplayTransfer, gspWaitForP3D,
+  GSPGPU_FlushDataCache, linearAlloc) and its GPU command list's finish
+  (GPUCMD_Split: a write of the IRQ request register 0x010, the list
+  padded to 16 bytes). Not read for this work: written from memory and
+  *(unverified)*. src/isa/pica/list.lisp, host.lisp.
+- **[PICAGAPS]** *Open gaps, not sources*: the PICA200's costs
+  (src/isa/pica/cost.lisp): 268 MHz, one pixel a clock, four vertex
+  units, one shader instruction a clock, one command word a clock, a
+  setup of 4 clocks. No specification gives them and none was measured
+  (no console on the build server); all are from memory and
+  *(unverified)*. To close: measure on a console with a GPU timer.
 
 - **[AMS]** SciresM and contributors. Atmosphère, a customized firmware
   for the Nintendo Switch, https://github.com/Atmosphere-NX/Atmosphere,

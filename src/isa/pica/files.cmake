@@ -18,4 +18,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/proctex.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frag.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/splan.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/splan.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)

@@ -27,6 +27,8 @@ marked *(unverified)*.
 | `asm.lisp` | `pica-assemble`, `pica-opdesc-word`, `pica-disassemble` |
 | `frag.lisp` | the fragment units: the TEV operation, its scale and the blend as declared expressions (`*pica-tev-op-expr*`, `*pica-tev-scale-expr*`, `*pica-blend-expr*`) and the functions made from them; the operand modifiers, the six stages (`pica-tev`), fog, the comparisons, stencil actions, logic ops |
 | `raster.lisp` | the reference PICA200: a batch's triangles clipped, rasterized at pixel centres in 12.4 and coloured into the buffers in memory (`pica-raster-batch`) |
+| `splan.lisp` | the state planner: wanted abstract gfx state to register values, by inverting `pica-derive` with core's probes (`pica-state-plan`); what no register value gives is refused by name |
+| `cost.lisp` | the `:role :gpu` cost model `pica200` (pixel, shader instruction, setup, register write); every figure an open gap (refs.md [PICAGAPS]) |
 
 ## The choice: committed Lisp, written from pica.decode
 
