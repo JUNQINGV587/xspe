@@ -8,7 +8,8 @@
 ;;;; and a lane-wise operation is a VMAP (FMAP) on both sides.
 ;;;;
 ;;;; At build time, for every USSE operation whose semantics writes a lane
-;;;; map of its sources,
+;;;; map of its sources (read as one by guest-usse.lisp, which the USSE host
+;;;; layer shares),
 ;;;;   (usse-vec-write (fmap (a b) (fmul :f32 :rne a b) (usse-src 2) (usse-src 3)))
 ;;;; the lane body is covered by the SPIR-V host layer's tiles (spv.lisp):
 ;;;; the float tiles under *USSESPV-FENV* for a float destination
@@ -35,43 +36,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(ussespv-plans print-ussespv-plans *ussespv-fenv*))
 
-  (dolist (m '("USSE-SRC" "USSE-SRCC" "USSE-SRCN" "VBW-SRC" "USSE-VEC-WRITE" "USSE-INT-WRITE" "USSE-ANY-WRITE"))
-    (pushnew m *vocabulary-macros* :test #'string=))
-
   (defparameter *ussespv-fenv* '(:denorm :preserve :nan :preserve)
     "the float environment the translated modules are matched under")
-
-  (defun ussespv-fmap (form)
-    "FMAP forms as the VMAP they are"
-    (cond ((atom form) form)
-          ((eq (car form) 'quote) form)
-          ((eq (car form) 'fmap) (ussespv-fmap (macroexpand-1 form)))
-          (t (mapcar #'ussespv-fmap form))))
-
-  (defun ussespv-leaf-p (x)
-    (and (consp x) (member (symbol-name (car x)) '("USSE-SRC" "USSE-SRCC" "USSE-SRCN" "VBW-SRC") :test #'string=)))
-
-  (defun ussespv-write (body)
-    "the write form of a body, (USSE-VEC-WRITE v) or (USSE-INT-WRITE v), wherever it is in BODY, or nil"
-    (cond ((atom body) nil)
-          ((and (symbolp (car body))
-                (member (symbol-name (car body)) '("USSE-VEC-WRITE" "USSE-INT-WRITE" "USSE-ANY-WRITE") :test #'string=))
-           body)
-          (t (some #'ussespv-write body))))
-
-  (defun ussespv-kind (insn)
-    "the lane kind of INSN's result: :f32, :u32, :any (a move: the destination's type), or nil when it writes
-     no lane map"
-    (let ((w (ussespv-write (insn-body insn))))
-      (and w (let ((n (symbol-name (car w))))
-               (cond ((string= n "USSE-VEC-WRITE") :f32) ((string= n "USSE-ANY-WRITE") :any) (t :u32))))))
-
-  (defun ussespv-lane-map (insn)
-    "-> lane params, the lane body, the source forms, or nil (LANE-MAP of its write)"
-    (let ((w (ussespv-write (insn-body insn))))
-      (when w
-        (lane-map (canon (ussespv-fmap (second w))) (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
-                  :operand-p #'ussespv-leaf-p))))
 
   (defun ussespv-int-host ()
     "the host table of the integer tiles (uvec4, compares, selects)"
@@ -99,10 +65,10 @@
     "for each USSE operation: (name kind cost ssa sources) with the SSA plan over lane leaves, or cost nil"
     (or *ussespv-plans*
         (let* ((insns (isa-insn-list 'isa.usse::usse))
-               (fl (remove-if-not (lambda (i) (eq (ussespv-kind i) :f32)) insns))
-               (in (remove-if-not (lambda (i) (member (ussespv-kind i) '(:u32 :any))) insns))
-               (ts (append (lane-tilings fl #'ussespv-lane-map (spv-float-host *ussespv-fenv*) :f32)
-                           (lane-tilings in #'ussespv-lane-map (ussespv-int-host) :u32))))
+               (fl (remove-if-not (lambda (i) (eq (usse-lane-kind i) :f32)) insns))
+               (in (remove-if-not (lambda (i) (member (usse-lane-kind i) '(:u32 :any))) insns))
+               (ts (append (lane-tilings fl #'usse-lane-map (spv-float-host *ussespv-fenv*) :f32)
+                           (lane-tilings in #'usse-lane-map (ussespv-int-host) :u32))))
           (setq *ussespv-uncovered* nil
                 *ussespv-plans*
                 (mapcar (lambda (insn)
@@ -110,11 +76,11 @@
                             (if (and x (second x))
                                 (destructuring-bind (i cost plan params sources) x
                                   (declare (ignore i))
-                                  (list (insn-name insn) (ussespv-kind insn) cost
+                                  (list (insn-name insn) (usse-lane-kind insn) cost
                                         (if (eq (car plan) :leaf) (list (list :leaf (second plan))) (ussespv-ssa plan))
                                         (mapcar #'cons params sources)))
                                 (progn (push (insn-name insn) *ussespv-uncovered*)
-                                       (list (insn-name insn) (ussespv-kind insn) nil nil nil)))))
+                                       (list (insn-name insn) (usse-lane-kind insn) nil nil nil)))))
                         insns)))))
 
   (defun print-ussespv-plans ()

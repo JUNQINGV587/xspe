@@ -402,7 +402,7 @@
                                    ((equal n "USSE-SRCN") (pushnew (cons (second f) :srcn) r :test #'equal))
                                    ((equal n "VBW-SRC") (pushnew (cons 3 :vbw) r :test #'equal))
                                    (t (mapc #'walk f)))))))
-        (walk (ussespv-write (insn-body insn))))
+        (walk (usse-lane-write (insn-body insn))))
       r)))
 
 (defmacro define-ussespv-ops ()

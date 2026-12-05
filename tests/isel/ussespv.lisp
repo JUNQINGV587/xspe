@@ -61,7 +61,7 @@
       (incf plans)
       (let* ((insn (find-insn 'isa.usse::usse (first p))) (kind (second p))
              (inexact (some (lambda (s) (consp (second s))) (fourth p))))
-        (multiple-value-bind (params body) (ussespv-lane-map insn)
+        (multiple-value-bind (params body) (usse-lane-map insn)
           (dotimes (s 60)
             (let* ((vals (loop for i below (length params)
                                collect (sample (if (< s 14) (mod (+ s (* 5 i)) 14) (+ 14 s)) kind)))
