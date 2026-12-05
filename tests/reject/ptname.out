@@ -1,0 +1,2 @@
+ctil: <src>/src/core/pt.lisp:<line>: XSPE_PT_FORMS names the table NOSUCH, which no DEFPT declares: (ERROR "XSPE_PT_FORMS names the table ~A, which no DEFPT declares" (CAR O))
+[exit 1]

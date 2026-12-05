@@ -19,6 +19,8 @@
 ;; calls; ctil emits it as an extern C function named <prefix>_c-name
 ;; (ctil --prefix, default kit: "main" is kit_main).
 (defmacro define-entry (name c-name lambda-list &body body)
+  ;; the build's exceptions to the form of the page tables name only tables that exist (src/core/pt.lisp)
+  (when (fboundp 'pt-forms-check) (funcall 'pt-forms-check))
   `(progn
      (setq *ctil-entries* (cons (cons ',name ,c-name)
                                 (remove ',name *ctil-entries* :key #'car)))

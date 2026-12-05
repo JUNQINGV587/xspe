@@ -189,6 +189,10 @@ xspe_switch(nv-short-wait VAR XSPE_NV_SHORT_WAIT HLE ON MLE OFF LLE OFF
     DOC "nvdrv's blocking syncpoint waits not reached are answered Timeout at once, counted (src/sys/horizon/service/nvdrv.lisp); off, the IPC request parks until the value or the timeout")
 xspe_switch(mme-alu-zero VAR XSPE_MME_ALU_ZERO HLE ON MLE OFF LLE OFF
     DOC "an MME ALU operation that does not exist gives the result 0, as ScarletNX does (src/isa/mme/insn.lisp); off, the word is skipped and counted")
+# the form of the page tables (src/core/pt.lisp, the maintainer's answers to C3): hle takes the sparse form, mle and
+# lle the fine one; XSPE_PT_FORMS gives a table another form, as name=fine or name=sparse (gmmu=fine;i486=sparse)
+xspe_switch(pt-sparse VAR XSPE_PT_SPARSE HLE ON MLE OFF LLE OFF
+    DOC "page tables (src/core/pt.lisp) in the sparse form: an index by u32 on a fixed arena, no permission checks, no faults but a recoverable format's; off, the fine form: each level walked, each permission checked")
 xspe_switch(voodoo VAR XSPE_VOODOO_GPU
     DOC "the N64 RDP's drawing goes to a 3dfx Voodoo2 (src/isel/rdpvd.lisp; the card, or the reference without one): the Voodoo in the build as a GPU host")
 # the GPU host (XSPE_GPU, src/files.cmake) as a switch, so that a description tells the builds apart
@@ -244,6 +248,18 @@ elseif(XSPE_HOST_MAP MATCHES "^xor:([0-9A-Fa-f]+)$")
 else()
     message(FATAL_ERROR "XSPE_HOST_MAP=${XSPE_HOST_MAP}: flat, r4o28 or xor:<hex>")
 endif()
+
+# the exceptions to pt-sparse, for each table: the build model's :pt-forms; a name no DEFPT declares stops the
+# transpiler (src/core/pt.lisp, PT-FORMS-CHECK)
+set(XSPE_PT_FORMS "" CACHE STRING "the page tables whose form is not pt-sparse's: name=fine|sparse;... (src/core/pt.lisp)")
+set(xspe_pt_forms_lisp)
+foreach(f ${XSPE_PT_FORMS})
+    if(NOT f MATCHES "^([a-z0-9-]+)=(fine|sparse)$")
+        message(FATAL_ERROR "XSPE_PT_FORMS: ${f} is not name=fine or name=sparse")
+    endif()
+    list(APPEND xspe_pt_forms_lisp "(${CMAKE_MATCH_1} . :${CMAKE_MATCH_2})")
+endforeach()
+list(JOIN xspe_pt_forms_lisp " " xspe_pt_forms_lisp)
 
 if(NOT XSPE_GEN_DIR)
     set(XSPE_GEN_DIR ${CMAKE_BINARY_DIR}/gen)
@@ -303,6 +319,7 @@ string(CONCAT xspe_build_text
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${XSPE_MACHINE}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size}\n"
+    "  :pt-forms (${xspe_pt_forms_lisp})\n"
     "  :features (${xspe_on}))\n")
 # rewritten only when it changes, so that a reconfigure does not retranspile
 file(WRITE ${XSPE_BUILD_LISP}.new "${xspe_build_text}")
@@ -311,5 +328,15 @@ get_property(xspe_switches_reported GLOBAL PROPERTY XSPE_SWITCHES_REPORTED)
 if(NOT xspe_switches_reported)
     set_property(GLOBAL PROPERTY XSPE_SWITCHES_REPORTED TRUE)
     message(STATUS "Build switches: machine ${XSPE_MACHINE}, mode ${XSPE_MODE}, on: ${xspe_on}")
+    if(XSPE_PT_SPARSE)
+        set(xspe_pt_default sparse)
+    else()
+        set(xspe_pt_default fine)
+    endif()
+    if(XSPE_PT_FORMS)
+        message(STATUS "Page tables: ${xspe_pt_default} (pt-sparse, from ${XSPE_SWITCH_FROM_pt-sparse}), but ${XSPE_PT_FORMS}")
+    else()
+        message(STATUS "Page tables: ${xspe_pt_default} (pt-sparse, from ${XSPE_SWITCH_FROM_pt-sparse})")
+    endif()
     message(STATUS "isel superopt engines: ${XSPE_ISEL_SUPEROPT} (XSPE_ISEL_SUPEROPT, from ${XSPE_SWITCH_FROM_isel-superopt}); STOKE GPU: ${XSPE_STOKE_GPU} (XSPE_STOKE_GPU, from ${XSPE_SWITCH_FROM_stoke-gpu})")
 endif()
