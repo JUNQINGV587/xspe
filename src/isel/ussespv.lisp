@@ -27,7 +27,7 @@
 ;;;; compare and a select). The USSE's own rules are written around the
 ;;;; IEEE primitives in src/isa/usse.
 ;;;;
-;;;; What no tile covers (dot products, derivatives, the moves, packs,
+;;;; What no tile covers (dot products, derivatives, the conditional moves, packs,
 ;;;; tests, colour operations, memory, textures, control) is written in
 ;;;; ussespvt.lisp, each with its reason, and *USSESPV-UNCOVERED* names it.
 

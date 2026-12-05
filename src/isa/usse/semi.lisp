@@ -48,12 +48,14 @@
     (vec4-splat (if (= bits 16) (logand b2 #xFFFF) b2))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun vbw-encoding (op1 op2)
-    (format nil "01 ~3,'0B pred:3 skipinv:1 nosched:1 repeat-sel:1 syncstart:1 dest-ext:1 end:1 src1-ext:1 src2-ext:1 repeat-count:4 invert:1 rot:5 exth:2 ~A partial:1 dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src2-sel:7 src1-n:7 src2-n:7"
-            op1 (if op2 (format nil "~D" op2) "op-2:1"))))
+  (defun vbw-encoding (op1 op2 &optional partial)
+    (format nil "01 ~3,'0B pred:3 skipinv:1 nosched:1 repeat-sel:1 syncstart:1 dest-ext:1 end:1 src1-ext:1 src2-ext:1 repeat-count:4 invert:1 rot:5 exth:2 ~A ~A dest-bank:2 src1-bank:2 src2-bank:2 dest-n:7 src2-sel:7 src1-n:7 src2-n:7"
+            op1 (if op2 (format nil "~D" op2) "op-2:1") (if partial (format nil "~D" partial) "partial:1"))))
 
-(defmacro defvbw (name op1 op2 doc body)
-  `(defusse ,name ,(vbw-encoding op1 op2) (:doc ,doc)
+;; (defvbw name op1 op2 doc body [partial]): PARTIAL 0 or 1 fixes the encoding's partial bit (the 16-bit
+;; operation is then an instruction of its own)
+(defmacro defvbw (name op1 op2 doc body &optional partial)
+  `(defusse ,name ,(vbw-encoding op1 op2 partial) (:doc ,doc)
      (ops-vbw (usse-ops cpu) insn)
      (usse-int-write ,body)))
 
@@ -65,8 +67,17 @@
 (defvbw vbw-xor 3 nil "src1 XOR src2" (vmap 32 (lambda (a b) (logxor a b)) (usse-src 2) (vbw-src)))
 (defvbw vbw-shl 4 0 "src1 shifted left by src2's low five bits"
   (vmap 32 (lambda (a b) (wrap 32 (ash a (logand b 31)))) (usse-src 2) (vbw-src)))
-(defvbw vbw-rol 4 1 "src1 rotated left by src2 (of 16 bits with partial)"
-  (vmap 32 (lambda (a b) (usse-rotl a b (if (= partial 1) 16 32))) (usse-src 2) (vbw-src)))
+(defvbw vbw-rol 4 1 "src1 rotated left by src2's low five bits (USSE-ROTL of 32 bits: two shifts, the right one
+                    by (32 - n) mod 32, which is 0 at n = 0, where both shifts give src1)"
+  (vmap 32 (lambda (a b) (logior (wrap 32 (ash a (logand b 31))) (ash a (- (logand (wrap 32 (- 32 b)) 31)))))
+        (usse-src 2) (vbw-src))
+  0)
+(defvbw vbw-rol16 4 1 "the low 16 bits of src1 rotated left by src2's low four bits (USSE-ROTL of 16 bits, partial)"
+  (vmap 32 (lambda (a b) (logand (logior (wrap 32 (ash (logand a #xFFFF) (logand b 15)))
+                                         (ash (logand a #xFFFF) (- (logand (wrap 32 (- 16 b)) 15))))
+                                 #xFFFF))
+        (usse-src 2) (vbw-src))
+  1)
 (defvbw vbw-shr 5 0 "src1 shifted right by src2's low five bits"
   (vmap 32 (lambda (a b) (ash a (- (logand b 31)))) (usse-src 2) (vbw-src)))
 (defvbw vbw-asr 5 1 "src1 shifted right arithmetically by src2's low five bits"

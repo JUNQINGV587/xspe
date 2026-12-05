@@ -676,12 +676,6 @@
              (ux-store x 0 (ux-convert x v st dt scale)
                        (isa.usse:uo-mask o) (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o))
                        (if (isa.usse:usse-float-type-p dt) 1 0))))))
-      (vbw-rol
-       ;; no SPIR-V rotate; two shifts are undefined at a rotate by 0, which the select takes apart
-       (let ((bits (if (= (ldb (byte 1 34) insn) 1) 16 32)))
-         (dotimes (r (+ 1 (isa.usse:uo-count o)) 1)
-           (let ((a (ux-load1 x 2 0 (isa.usse:usse-rep o 2 r 1 (isa.usse:uo-mode o)))) (b (ux-get x (ux-vbw-src x insn r) 0 0)))
-             (ux-store x 0 (ux-splat x (ux-rotl x a b bits) 0) 1 (isa.usse:usse-rep o 0 r 3 (isa.usse:uo-mode o)) 0)))))
       (vtst
        (let* ((op (isa.usse::usse-test-op (ldb (byte 2 18) insn) (ldb (byte 4 14) insn)))
               (type (isa.usse::usse-test-type (ldb (byte 2 18) insn) (ldb (byte 4 14) insn) (ldb (byte 1 47) insn)))
