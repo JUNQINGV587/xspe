@@ -38,7 +38,8 @@
 ;;;; it by "*"; a second file of the name, or one larger than the free
 ;;;; blocks, is refused with errors 11h and 1Ch; "?" matches in open; an
 ;;;; asynchronous read raises F4000001h and the descriptor's class, spec 4;
-;;;; erase leaves the blocks deleted (A1h, A3h); a slot with no card, 10h.
+;;;; the file opened again takes a second save in place; erase leaves the
+;;;; blocks deleted (A1h, A3h); a slot with no card, 10h.
 
 (in-package :sys.ps1.bios)
 
@@ -211,6 +212,16 @@
     (want "read(fd, buf, 80h) returns at once" (b-call #x34 fd #x80032000 #x80) 0)
     (want "the sector in buf, byte 5" (rd8 #x80032005) 12)
     (want-events "asynchronous read" (list (list #xF4000001 4) (list fd 4)))
+    (b-call #x36 fd 0 0))
+  ;; a second save: the file opened again for writing takes new data, the directory as it was
+  (let ((fd (b-call #x32 #x80040000 2 0)))
+    (want "a second save: open(\"bu00:BASCUS-00000T??T\", 2)" fd 2)
+    (dotimes (i #x80) (wr8 (+ #x80033000 i) #x5A))
+    (want "write(fd, buf, 80h) over the first sector" (b-call #x35 fd #x80033000 #x80) #x80)
+    (want "card frame 64, byte 5, now" (aref *card-data* (+ (* 64 128) 5)) #x5A)
+    (want "block 1 still the file's first" (dir-u32 0 0) #x51)
+    (want "its size still" (dir-u32 0 4) #x4000)
+    (want "its checksum still right" (dir-sum-ok 0) 1)
     (b-call #x36 fd 0 0))
   (want "erase(\"bu00:BASCUS-00000TEST\")" (b-call #x45 #x80040000 0 0) 1)
   (want "block 1: deleted first" (dir-u32 0 0) #xA1)

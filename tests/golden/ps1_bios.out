@@ -95,6 +95,12 @@ asynchronous read: event 0 class                             F4000001
 asynchronous read: event 0 spec                              00000004
 asynchronous read: event 1 class                             00000002
 asynchronous read: event 1 spec                              00000004
+a second save: open("bu00:BASCUS-00000T??T", 2)              00000002
+write(fd, buf, 80h) over the first sector                    00000080
+card frame 64, byte 5, now                                   0000005A
+block 1 still the file's first                               00000051
+its size still                                               00004000
+its checksum still right                                     00000001
 erase("bu00:BASCUS-00000TEST")                               00000001
 block 1: deleted first                                       000000A1
 block 2: deleted last                                        000000A3
