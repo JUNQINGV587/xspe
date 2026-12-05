@@ -103,7 +103,7 @@ it loads.
 |---|---|---|---|
 | `gfx1013` (default) | the PS5's GPU as [ANYPS5] decodes it: RDNA 1 (gfx10.1) opcodes plus RDNA 2's BVH instructions | `:rdna1` (not generated yet) | `:bvh :mac-legacy :madmk` |
 | `gfx1030` | RDNA 2 (gfx10.3), [RDNA2ISA] | `:rdna2` | `:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy` |
-| `xbsx` | the Xbox Series X and S: RDNA 2 [XBSXHC] *(unverified)*; gfx1030's table and features until a source says how the consoles differ | `:rdna2` | as gfx1030 |
+| `xbsx` | the Xbox Series X and S: RDNA 2 [XBSXHC] *(unverified)*, taken as gfx1030 (the maintainer chose, 2026-12-05) | `:rdna2` | as gfx1030 |
 
 The features follow the guide's "Feature Changes in RDNA2 Devices" and
 "Instruction Changes": what RDNA 2 adds, and the RDNA 1 multiply-adds it
