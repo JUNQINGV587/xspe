@@ -42,9 +42,11 @@
 ;;;; blocks deleted (A1h, A3h); a slot with no card, 10h.
 ;;;;
 ;;;; The CD-ROM's IRQ handler the BIOS puts in the priority 0 chain before the
-;;;; boot program ([PSXSPX] "BIOS CDROM Functions"; _96_remove does not take it
-;;;; out): an interrupt of a command the program sent itself is acknowledged
-;;;; in HINTSTS and I_STAT and delivered as F0000003h, spec 200h.
+;;;; boot program ([PSXSPX] "BIOS CDROM Functions"; _96_remove takes it out only
+;;;; as the chain's first element, the SysDeqIntRP bug): an interrupt of a
+;;;; command the program sent itself is acknowledged in HINTSTS and I_STAT and
+;;;; delivered as F0000003h, spec 200h; with the handler removed, a program's
+;;;; HookEntryInt hook gets it.
 ;;;;
 ;;;; An exception with no handler at each of 1000 instructions: the first 16
 ;;;; said in full, one line that the rest are counted, and at the end the
@@ -255,7 +257,13 @@
   (kernel-setup 4 16)
   (want "the priority 0 chain's head: the handler's element" (rd32 (excb-head 0)) #x80006050)
   (want "its first function" (rd32 #x80006058) #xBFC10108)
-  (want "_96_remove leaves it" (progn (bios-call #xA #x56 0 0 0) (rd32 (excb-head 0))) #x80006050)
+  (want "_96_remove: out, the chain's first" (progn (bios-call #xA #x56 0 0 0) (rd32 (excb-head 0))) 0)
+  (want "_96_init: back" (progn (bios-call #xA #x54 0 0 0) (rd32 (excb-head 0))) #x80006050)
+  (bios-call #xC #x02 0 #x80013000 0)                                 ; SysEnqIntRP(0, an element of the program's)
+  (want "_96_remove after the program's element: the chain's head" (progn (bios-call #xA #x56 0 0 0) (rd32 (excb-head 0)))
+        #x80013000)
+  (want "and the handler still after it" (rd32 #x80013000) #x80006050)
+  (bios-call #xC #x03 0 #x80013000 0)                                 ; SysDeqIntRP: the program's out again
   (ram-write32 #x10000 #x08004000) (ram-write32 #x10004 0)          ; j 80010000; nop
   (io-write32 #x1F801074 4) (io-write32 #x1F801070 0)
   (io-write8 #x1F801800 1) (io-write8 #x1F801802 #x1F)              ; HINTMSK: every INT
@@ -272,6 +280,29 @@
     (want "HINTSTS's INT" (progn (io-write8 #x1F801800 1) (logand (io-read8 #x1F801803) 7)) 0)
     (want "the event F0000003h/200h: ready (TestEvent)" (b-call #x0B ev 0 0) 1)
     (want "BIOS calls in those 2 frames, under 100" (if (< (- *bios-calls* calls) 100) 1 0) 1))
+  ;; ---- a program that removes the handler first and takes IRQ2 in its own HookEntryInt hook, as libetc does:
+  ;; the hook gets the INT3 of its GetStat (the handler, left in, ended the exception before the hook)
+  (kernel-setup 4 16)
+  (bios-call #xA #x72 0 0 0)                                          ; _96_remove
+  ;; at 11000h: HINTSTS to [80030000h], acknowledged, IRQ2 acknowledged, then B(17h) ReturnFromException
+  (loop for w in '(#x3C081F80 #x34090001 #xA1091800 #x910A1803 #x3C0B8003 #xAD6A0000 #x34090007 #xA1091803
+                   #x2409FFFB #xAD091070 #x240A00B0 #x01400008 #x24090017)
+        for i from 0 do (ram-write32 (+ #x11000 (* 4 i)) w))
+  (dotimes (i 12) (wr32 (+ #x80012000 (* 4 i)) 0))
+  (wr32 #x80012000 #x80011000) (wr32 #x80012004 #x801FF000)       ; the hook's jmp_buf: pc, sp
+  (wr32 #x80030000 0)
+  (b-call #x19 #x80012000 0 0)                                        ; HookEntryInt
+  (ram-write32 #x10000 #x08004000) (ram-write32 #x10004 0)
+  (io-write32 #x1F801074 4) (io-write32 #x1F801070 0)
+  (io-write8 #x1F801800 1) (io-write8 #x1F801802 #x1F)
+  (mips-reset *cpu* #x80010000)
+  (setf (cop0r 12) #x401 (cop0r 13) 0)
+  (io-write8 #x1F801800 0) (io-write8 #x1F801801 1)                   ; GetStat
+  (setq *frame-limit* (+ *frames* 2) *ps1-stop* 0)
+  (ps1-run)
+  (setq *frame-limit* 0 *ps1-stop* 0)
+  (want "the program's hook: HINTSTS's INT it read" (logand (rd32 #x80030000) 7) 3)
+  (want "I_STAT bit 2" (logand (io-read32 #x1F801070) 4) 0)
   (format t "~D wrong~%" *fails*)
   nil)
 

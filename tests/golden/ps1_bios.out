@@ -130,10 +130,15 @@ of them code 10 (RI)                                         000003DE
 and code 4 (AdEL)                                            0000000A
 the priority 0 chain's head: the handler's element           80006050
 its first function                                           BFC10108
-_96_remove leaves it                                         80006050
+_96_remove: out, the chain's first                           00000000
+_96_init: back                                               80006050
+_96_remove after the program's element: the chain's head     80013000
+and the handler still after it                               80006050
 2 frames on: I_STAT bit 2                                    00000000
 HINTSTS's INT                                                00000000
 the event F0000003h/200h: ready (TestEvent)                  00000001
 BIOS calls in those 2 frames, under 100                      00000001
+the program's hook: HINTSTS's INT it read                    00000003
+I_STAT bit 2                                                 00000000
 0 wrong
 [exit 0]

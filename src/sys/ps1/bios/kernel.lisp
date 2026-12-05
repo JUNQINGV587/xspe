@@ -434,8 +434,11 @@
 ;;; ---- the CD-ROM's IRQ handler ------------------------------------------------------------------
 ;;;
 ;;; [PSXSPX] "BIOS CDROM Functions": before the boot program the BIOS calls _96_init, which puts the
-;;; CD-ROM's IRQ handler in the priority 0 chain (A(A2h) EnqueueCdIntr, "with prio=0 (fixed)"); _96_remove
-;;; and DequeueCdIntr "do NOT work due to SysDeqIntRP bug", so it stays there whatever the program does.
+;;; CD-ROM's IRQ handler in the priority 0 chain (A(A2h) EnqueueCdIntr, "with prio=0 (fixed)"). _96_remove
+;;; and DequeueCdIntr "do NOT work due to SysDeqIntRP bug", which "can remove only the first element in the
+;;; chain": the handler goes when it is still the chain's first (a program's own libetc, called before it
+;;; enqueues anything, takes the CD-ROM's IRQ in its HookEntryInt hook, which runs only when no handler ended
+;;; the exception); after an element the program enqueued later, it stays.
 ;;; What it does is [OPENBIOS] cdrom/statemachine.c's (cdromIOVerifier, cdromIOHandler): with IRQ2 enabled
 ;;; and set, its first function reads HINTSTS and acknowledges it, takes the response, and the BIOS delivers
 ;;; F0000003h events; its second acknowledges IRQ2 and ends the exception, unless A(9Eh)
@@ -465,6 +468,13 @@
       (wr32 (+ e 4) trap-cdio-handle) (wr32 (+ e 8) trap-cdio-verify) (wr32 (+ e 12) 0)
       (wr32 e (rd32 head))
       (wr32 head e)))
+  nil)
+
+(defun cd-intr-remove ()
+  "_96_remove, DequeueCdIntr: the CD-ROM's IRQ handler out of the priority 0 chain when it is its first element"
+  (let ((head (excb-head 0)) (e (logior k-cd-intr #x80000000)))
+    (when (= (rd32 head) e)
+      (wr32 head (rd32 e))))
   nil)
 
 (defun cd-io-verify ()
