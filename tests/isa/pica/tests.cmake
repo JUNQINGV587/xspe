@@ -10,3 +10,6 @@ xspe_lower_test(pica ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/prog.lisp)
 # the reference PICA200 (src/isa/pica/raster.lisp, frag.lisp): triangles of our own rasterized into memory,
 # their pixels against hand-worked values
 xspe_eval_test(pica_raster ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_t}/raster.lisp)
+# the state planner (src/isa/pica/splan.lisp): wanted gfx state -> register writes, derived again and compared
+xspe_eval_test(pica_splan ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_t}/splan.lisp)
+set_tests_properties(pica_splan PROPERTIES TIMEOUT 600)

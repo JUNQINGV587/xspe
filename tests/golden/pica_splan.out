@@ -1,0 +1,13 @@
+depth less-or-equal, test: #x107=#x51
+  refused NIL; wrong after the writes: NIL
+the viewport 1024 x 512: #x041=#x480000 #x043=#x470000
+  refused NIL; wrong after the writes: NIL
+the scissor 16,8 100x50: #x065=#x3 #x066=#x80010 #x067=#x390073
+  refused NIL; wrong after the writes: NIL
+blend src-alpha, one-minus-src-alpha: #x100=#x100 #x101=#x760000
+  refused NIL; wrong after the writes: NIL
+TEV stage 0: modulate of primary and texture 0: #x0C0=#x30 #x0C2=#x1
+  refused NIL; wrong after the writes: NIL
+refused: the fog table:
+  refused ((FOG-LUT 3 VALUE)); wrong after the writes: NIL
+pica_splan: 3 checks passed
