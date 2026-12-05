@@ -6,6 +6,7 @@
 ;;;; "Address Map", not read here: *unverified* beyond that use):
 ;;;;
 ;;;;   4000_0000h  IRAM, 256 KiB             8000_0000h  DRAM
+;;;;   5000_0000h  host1x (its first 16 KiB: the sync points)
 ;;;;   7C01_0000h  TZRAM, 64 KiB (the secure monitor's; [AMS]
 ;;;;               secmon_memory_layout.hpp MemoryRegionPhysicalTzram)
 ;;;;   5420_0000h  DC (display A)            5430_0000h  DSI
@@ -84,7 +85,7 @@
 (defconstant +sd-overlay-base+ #x4000000000)   ; the SD card's write overlay in the wide space
 
 (declaim (type tegra-mc *mc*) (type tegra-emc *emc0* *emc1*) (type tegra-dc *dc*) (type tegra-dsi *dsi*)
-         (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*)
+         (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*) (type tegra-host1x *host1x*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
          (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*)
@@ -98,6 +99,7 @@
 (defparameter *dsi* (make-tegra-dsi))
 (defparameter *se* (make-tegra-se))
 (defparameter *tsec* (make-tegra-tsec))
+(defparameter *host1x* (make-tegra-host1x))
 (defparameter *gpio* (make-tegra-gpio))
 (defparameter *i2c1* (make-tegra-i2c))
 (defparameter *i2c2* (make-tegra-i2c))
@@ -154,6 +156,7 @@
   (soc-reset-devices)
   (dotimes (i 128) (setf (aref (tmc-ptb *mc*) i) 0))
   (gic-reset *gic*)
+  (th1x-reset *host1x*)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
@@ -251,6 +254,11 @@
   (setq *soc-us* (+ *soc-us* us))
   (loop while (>= *soc-us* *soc-next-frame*) do
     (tdc-frame *dc*)
+    (tdc-map *dc* *mc*)
+    ;; the frame's sync point: DC_CMD_CONT_SYNCPT_VSYNC (28h) ENABLE (8), its index (7:0), while the display runs
+    (let ((v (dev-reg *dc* (* 4 #x28))))
+      (when (and (logbitp 8 v) (/= (ldb (byte 2 5) (dev-reg *dc* (* 4 #x32))) 0))
+        (th1x-incr *host1x* (ldb (byte 8 0) v))))
     (setq *soc-next-frame* (+ *soc-next-frame* +frame-us+)))
   nil)
 
@@ -484,6 +492,7 @@
     (cond ((and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (dev-dma-read32 w))
           ((and (>= w +tzram+) (< w (+ +tzram+ +tzram-size+))) (dev-dma-read32 w))
           ((and (>= w +dram+) (< w (+ +dram+ *dram-size*))) (dev-dma-read32 w))
+          ((and (>= w #x50000000) (< w #x50004000)) (th1x-read *host1x* (logand w #x3FFF)))
           ((and (>= w #x50040000) (< w #x50041000)) (dev-read *bpcache* (logand w #xFFF)))
           ((and (>= w #x50041000) (< w #x50042000)) (gic-dist-read *gic* *soc-cpu* *soc-ns* (logand w #xFFF)))
           ((and (>= w #x50042000) (< w #x50044000)) (gic-cpu-read *gic* *soc-cpu* *soc-ns* (logand w #x1FFF)))
@@ -523,10 +532,15 @@
     (cond ((or (and (>= w +iram+) (< w (+ +iram+ +iram-size+))) (and (>= w +dram+) (< w (+ +dram+ *dram-size*)))
                (and (>= w +tzram+) (< w (+ +tzram+ +tzram-size+))))
            (dev-dma-write32 w (dev-merge (dev-dma-read32 w) v mask)))
+          ((and (>= w #x50000000) (< w #x50004000)) (th1x-write *host1x* (logand w #x3FFF) v mask))
           ((and (>= w #x50040000) (< w #x50041000)) (bpcache-write (logand w #xFFF) v mask))
           ((and (>= w #x50041000) (< w #x50042000)) (gic-dist-write *gic* *soc-cpu* *soc-ns* (logand w #xFFF) v mask))
           ((and (>= w #x50042000) (< w #x50044000)) (gic-cpu-write *gic* *soc-cpu* *soc-ns* (logand w #x1FFF) v mask))
-          ((and (>= w #x54200000) (< w #x54240000)) (tdc-write *dc* (logand w #x3FFFF) v mask))
+          ((and (>= w #x54200000) (< w #x54240000))
+           (tdc-write *dc* (logand w #x3FFFF) v mask)
+           ;; DC_CMD_GENERAL_INCR_SYNCPT: its sync point (7:0) incremented; every condition (15:8) taken as met
+           ;; at once *(unverified)*
+           (when (and (= (logand w #x3FFFF) 0) (logbitp 0 mask)) (th1x-incr *host1x* (ldb (byte 8 0) v))))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
           ((and (>= w #x54500000) (< w #x54540000))
            (let ((n (ttsec-answered *tsec*)))

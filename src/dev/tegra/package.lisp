@@ -14,10 +14,12 @@
     #:tegra-mc #:make-tegra-mc #:tmc-read #:tmc-write #:tmc-dram-mib #:tmc-translate #:tmc-ptb
     #:tegra-emc #:make-tegra-emc #:temc-read #:temc-write
     ;; DC (dc.lisp)
-    #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame
+    #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame #:tdc-map
     ;; DSI (dsi.lisp)
     #:tegra-dsi #:make-tegra-dsi #:tdsi-read #:tdsi-write
     ;; SE (se.lisp)
     #:tegra-se #:make-tegra-se #:tse-attach #:tse-read #:tse-write #:tse-keys #:tse-iova
     ;; TSEC (tsec.lisp)
-    #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem #:ttsec-answer #:ttsec-answered))
+    #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem #:ttsec-answer #:ttsec-answered
+    ;; host1x (host1x.lisp)
+    #:tegra-host1x #:make-tegra-host1x #:th1x-reset #:th1x-incr #:th1x-read #:th1x-write))

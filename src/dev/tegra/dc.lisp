@@ -26,6 +26,13 @@
 ;;;; A:B:G:R, B5G6R5 (06h) 5:6:5 (the component order is [HEKATE]'s
 ;;;; framebuffer's: *unverified* against the TRM); any other depth shows
 ;;;; nothing, refused once. The machine ends each frame (TDC-FRAME).
+;;;;
+;;;; The DC is a client of the MC's SMMU (its ASID register MC_SMMU_DC_ASID,
+;;;; 240h: [AMS] tegra_mc.hpp; Horizon's kernel attaches DeviceName_Dc to
+;;;; it, kern_k_device_page_table.cpp): WINBUF_START_ADDR is a device
+;;;; address while the SMMU translates the client. TDC-MAP translates each
+;;;; 4 KiB page of the surface into the scanout's page map, as the DC
+;;;; fetches it; the machine calls it at each frame's end.
 
 (in-package :dev.tegra)
 
@@ -116,4 +123,24 @@
     (setf (fb-frames d) (+ (fb-frames d) 1))
     (setf (tdc-r d #x37) (logior (tdc-r d #x37) #x6))
     (tdc-update-irq d))
+  nil)
+
+(defconstant +dc-asid-reg+ #x240)         ; MC_SMMU_DC_ASID
+
+(defun tdc-map (d m)
+  "the surface's pages through the SMMU of M (the DC's client): the scanout's page map; a surface larger
+   than the map is refused once"
+  (declare (type tegra-dc d) (type tegra-mc m))
+  (if (not (fb-shown-p d))
+      (setf (fb-mapped d) 0)
+      (let* ((first (ash (fb-addr d) -12))
+             (last (ash (+ (fb-addr d) (* (fb-stride d) (fb-height d))) -12))
+             (n (+ (- last first) 1)))
+        (if (> n +fb-map-pages+)
+            (progn (dev-refuse d 1 "tegra dc: a surface of more than 8 MiB is not translated by the SMMU")
+                   (setf (fb-mapped d) 0))
+            (progn
+              (dotimes (i n)
+                (setf (aref (fb-pages d) i) (logand (tmc-translate m +dc-asid-reg+ (ash (+ first i) 12)) (lognot #xFFF))))
+              (setf (fb-page0 d) first (fb-mapped d) 1)))))
   nil)

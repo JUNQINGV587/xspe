@@ -167,7 +167,7 @@
           (dotimes (y h)
             (dotimes (x w)
               (present:present-picture-put (+ (* y w) x)
-                (logior #xFF000000 (fb-rgba (fb-format d) (+ (fb-addr d) (* (- w 1 x) (fb-stride d)) (* y bpp)))))))
+                (logior #xFF000000 (fb-rgba (fb-format d) (fb-pa d (+ (* (- w 1 x) (fb-stride d)) (* y bpp))))))))
           (present:present-show))
         (present:present-show-black)))
   nil)

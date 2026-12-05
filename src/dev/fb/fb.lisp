@@ -12,6 +12,12 @@
 ;;;;   +FB-ABGR8888+  a little-endian word A:B:G:R, bytes R, G, B, A
 ;;;;   +FB-RGB565+    a little-endian halfword R:G:B of 5, 6, 5 bits
 ;;;;
+;;;; The surface's address is the engine's: a physical address, or a device
+;;;; address that an IOMMU translates. An engine behind one fills the page
+;;;; map (FB-PAGES, FB-PAGE0 the first page's number, FB-MAPPED 1) with the
+;;;; physical page of each 4 KiB page of the surface; FB-PA reads through
+;;;; it. A surface larger than the map (8 MiB) is the engine's to refuse.
+;;;;
 ;;;; FB-COPY-RGBA writes the visible pixels to the flat space as bytes R, G,
 ;;;; B, A, line after line (what the presenter takes); FB-HASH is the
 ;;;; 32-bit FNV-1a of those bytes ([FNV]), which tests compare.
@@ -29,7 +35,24 @@
   (stride 0 :type (unsigned-byte 32))     ; bytes from a line to the next
   (format 0 :type (unsigned-byte 32))     ; +FB-...+, 0 none: nothing shown
   (enabled 0 :type (unsigned-byte 32))
-  (frames 0 :type (unsigned-byte 64)))
+  (frames 0 :type (unsigned-byte 64))
+  (mapped 0 :type (unsigned-byte 32))     ; 1: ADDR is a device address, FB-PAGES its pages
+  (page0 0 :type (unsigned-byte 64))      ; the device page number of the map's first page
+  (pages (make-array 2048 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (2048))))   ; each page's physical address
+
+(defconstant +fb-map-pages+ 2048)
+
+(defun fb-pa (f off)
+  "the physical address of byte OFF of the surface: through the page map when the engine has one"
+  (declare (type fb f) (type u64 off))
+  (let ((va (+ (fb-addr f) off)))
+    (if (= (fb-mapped f) 0)
+        va
+        (let ((i (- (ash va -12) (fb-page0 f))))
+          (if (< i +fb-map-pages+)
+              (+ (aref (fb-pages f) i) (ldb (byte 12 0) va))
+              va)))))
 
 (defun fb-bpp (format)
   (declare (type u32 format))
@@ -61,7 +84,7 @@
       (let ((bpp (fb-bpp (fb-format f))) (o ea))
         (dotimes (y (fb-height f))
           (dotimes (x (fb-width f))
-            (let ((p (fb-rgba (fb-format f) (+ (fb-addr f) (* y (fb-stride f)) (* x bpp)))))
+            (let ((p (fb-rgba (fb-format f) (fb-pa f (+ (* y (fb-stride f)) (* x bpp))))))
               (mem-write 32 o p :le)
               (setq o (+ o 4)))))
         (- o ea))))
@@ -75,7 +98,7 @@
         (declare (type u32 h))
         (dotimes (y (fb-height f))
           (dotimes (x (fb-width f))
-            (let ((p (fb-rgba (fb-format f) (+ (fb-addr f) (* y (fb-stride f)) (* x bpp)))))
+            (let ((p (fb-rgba (fb-format f) (fb-pa f (+ (* y (fb-stride f)) (* x bpp))))))
               (dotimes (k 4)
                 (setq h (wrap 32 (* (logxor h (ldb (byte 8 (* 8 k)) p)) #x01000193)))))))
         h)))

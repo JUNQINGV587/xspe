@@ -1930,7 +1930,14 @@ code is never translated or copied. Cite the file and the commit.
   boot_check_clock.cpp (PLLU_BASE C0h and UTMIP_PLL_CFG0 480h of CAR
   checked against the USB clocks, a reboot to the payload when they
   differ) and boot_power_utils.cpp (that reboot: IRAM cleared through
-  the secure monitor, fusee copied to 4001_0000h, the reboot asked).
+  the secure monitor, fusee copied to 4001_0000h, the reboot asked);
+  boot_display.cpp (the splash's framebuffer, 768 x 1280, in a device
+  address space attached to DeviceName_Dc; FinalizeDisplay waits for 5
+  increments of the sync point at 5000_30A4h) with
+  boot_display_config.inc (DC_CMD_CONT_SYNCPT_VSYNC: sync point 9
+  enabled); libmesosphere kern_k_device_page_table.cpp (DeviceName_Dc
+  is the client MC_SMMU_DC_ASID) and libvapours tegra_mc.hpp
+  (MC_SMMU_DC_ASID 240h).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -1947,7 +1954,12 @@ code is never translated or copied. Cite the file and the commit.
   the board's I2C parts and their addresses (bdk/power, bdk/thermal), the
   payload's load address (bdk/memory_map.h). Used by src/dev/i2c,
   src/dev/gpio, src/dev/tegra and src/sys/nx/soc; nothing of its code is
-  in xspe.
+  in xspe. Read again 2026-12-05 (the same commit): bdk/soc/t210.h's host1x
+  (HOST1X_BASE 5000_0000h, HOST1X_CH0_SYNC_BASE 2100h, the sync points
+  from F80h in it, SYNCPT_9 at 24h of them) and bdk/display/di.h
+  (DC_CMD_GENERAL_INCR_SYNCPT 00h: index 7:0, condition 15:8;
+  DC_CMD_CONT_SYNCPT_VSYNC 28h: index 7:0, ENABLE 8). Used by
+  src/dev/tegra (host1x.lisp) and src/sys/nx/soc.
 
 - **[GICV2]** Arm Limited. *ARM Generic Interrupt Controller Architecture
   Specification, GIC architecture version 1.0 and 2.0*, ARM IHI 0048B.b,

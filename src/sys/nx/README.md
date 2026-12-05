@@ -103,9 +103,14 @@ interrupts (src/dev/tegra/i2c.lisp: INTERRUPT_STATUS and _MASK, the
 FIFOs' DATA_REQ levels, a long read streamed through the RX FIFO; the
 lines on the GIC's SPIs 38, 84, 92, 120, 53 and 63); boot checks the USB
 clocks that the boot ROM leaves in CAR (PLLU and UTMIP) and reboots to
-the payload when they differ. Boot stops where it ends its splash
-(FinalizeDisplay): it waits for host1x's sync point 9, which the DC
-increments at each frame, and host1x is not described yet. With
+the payload when they differ. Boot shows its splash: the DC reads its
+window through the MC's SMMU (the DC's client, MC_SMMU_DC_ASID), each
+4 KiB page of the surface translated at each frame; boot then waits for
+5 frames on host1x's sync point 9, which the DC increments at each
+frame (src/dev/tegra/host1x.lisp: only the sync points of host1x), and
+tells pm that boot is done. pm launches boot2's system modules. Boot
+stops where pcv sets a clock in CAR and reads its CLK_ENB_x_SET
+register back as 0: pcv asks for fatal:u, which is not up yet. With
 `--log 2` each I2C transfer is said (`i2c:` lines), with `--log 3` each
 device access of a core at EL0. The end of a
 run says each core's pc, EL,
