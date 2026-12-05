@@ -252,7 +252,7 @@
                   :pv-x0 :pv-y0 :pv-x1 :pv-y1 :pv-x2 :pv-y2 :pv-z0 :pv-z1 :pv-z2 :pv-c0 :pv-c1 :pv-c2
                   :pv-f0 :pv-f1 :pv-f2 :pv-u0 :pv-u1 :pv-u2 :pv-v0 :pv-v1 :pv-v2
                   :pv-s0 :pv-s1 :pv-s2 :pv-t0 :pv-t1 :pv-t2 :pv-q0 :pv-q1 :pv-q2
-                  :pv-tl0 :pv-tl1 :pv-tl2 :pv-area-lo :pv-area-hi :pv-n
+                  :pv-tl0 :pv-tl1 :pv-tl2 :pv-area-lo :pv-area-hi :pv-n :pv-cf
                   :pv-fu0 :pv-fu1 :pv-fv0 :pv-fv1 :pv-fdx :pv-fdy :pv-tw16 :pv-th16)
 
 (defmacro pf (name) `(sx-param (sx-const (sx-param-index ,name))))
@@ -487,7 +487,7 @@
          (zf (sx (f+ z0 (f/ (f+ (f* (f64 e1) (f- (f64 (u64 (pf :pv-z1))) z0)) (f* (f64 e2) (f- (f64 (u64 (pf :pv-z2))) z0)))
                            (f64 area)))))
          (z (sx (i32 (max (i64 0) (min (i64 #xFFFFFFFF) (floor-i64 zf))))))
-         (color (sx (if (= (pf :gd-iip) 1) (gs-lerp-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2) (pf :pv-c2))))
+         (color (sx (if (= (pf :gd-iip) 1) (gs-lerp-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2) (pf :pv-cf))))
          (fog (sx (clamp (floor-i32 (f+ (f+ (f* w0 (f32 (pf :pv-f0))) (f* w1 (f32 (pf :pv-f1)))) (f* w2 (f32 (pf :pv-f2)))))
                          0 255)))
          (u (sx (f+ (f+ (f* w0 (f32 (pf :pv-u0))) (f* w1 (f32 (pf :pv-u1)))) (f* w2 (f32 (pf :pv-u2))))))
@@ -1295,6 +1295,8 @@
              (pv! at :pv-tl0 (if (top-left-p x1 y1 x2 y2) 1 0)) (pv! at :pv-tl1 (if (top-left-p x2 y2 x0 y0) 1 0))
              (pv! at :pv-tl2 (if (top-left-p x0 y0 x1 y1) 1 0))
              (pv! at :pv-area-lo (ldb (byte 32 0) area)) (pv! at :pv-area-hi (ldb (byte 32 32) area))
+             ;; flat: the kicking vertex's colour, the last queued, before the winding's swap (GS-TRIANGLE)
+             (pv! at :pv-cf (gfx-ref g immediate 2 color))
              (pv! at :gd-ox bx0)
              (if (= (gv-banded v) 0)
                  (progn (pv! at :gd-oy by0) (dispatch v (gv-triangle v) at (+ 1 (- bx1 bx0)) (+ 1 (- by1 by0))))
