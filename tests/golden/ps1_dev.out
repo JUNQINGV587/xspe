@@ -21,6 +21,9 @@ an INT1 pending: data 1/0, data 1/13: 0 1
 08h, no ADPCM: audio 1/13, data 2/0: 0 1
 40h, ADPCM without the filter: audio 1/5, a Mode 1 sector: 2 1
 00h: audio 1/5: 1
+Data Request: RDDATA bytes 0 and 1 (the sector's from 18h): 18 19
+the next sector, BFRD still 1: RDDATA byte 0: 58
+a Data Request again, no sector since: byte 1: 59
 pad answers (nothing pressed: switches FFFFh): FF415AFFFF
 SIO IRQ7 raised by the acknowledgements, SR.9: 1 1
 card read frame 0: FLAG ID1 ID2, ack, the data's first bytes, end byte: 8 5A 5D 5C 5D 4D 43 47

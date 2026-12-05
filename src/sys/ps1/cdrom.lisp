@@ -17,9 +17,9 @@
 ;;;; sector one period after its seek. The stat byte: bit 1 the motor, 5
 ;;;; reading, 6 seeking, 7 playing (one of these at a time).
 ;;;;
-;;;; Sectors come from the disc image (disc.lisp) into a sector buffer; HCHPCTL
-;;;; bit 7 (BFRD) makes the last delivered one readable through RDDATA (or
-;;;; DMA3): 800h bytes of user data, or 924h (the whole sector but its sync)
+;;;; Sectors come from the disc image (disc.lisp) into a sector buffer; a write
+;;;; of HCHPCTL with bit 7 (BFRD) makes the last delivered one readable through
+;;;; RDDATA (or DMA3): 800h bytes of user data, or 924h (the whole sector but its sync)
 ;;;; with Setmode bit 5. XA-ADPCM sectors (Mode 2, submode audio + real-time)
 ;;;; go to the XA decoder with Setmode bit 6 instead of the CPU ("Data/ADPCM
 ;;;; Sector Filtering/Delivery"); with the filter (Setmode bit 3) those of
@@ -37,7 +37,7 @@
                *cd-mode* *cd-state* *cd-motor* *cd-bfrd* *cd-filter-file* *cd-filter-chan* *cd-mute*
                *cd-shell* *cd-npend* *cd-report-n*)
          (type u32 *cd-lba* *cd-setloc* *cd-data-pos* *cd-data-size* *cd-sector* *cd-data*
-                   *cd-ready*)
+                   *cd-ready* *cd-ready-n* *cd-data-n*)
          (type u64 *cd-ack-at* *cd-next-sector* *cd-ready-at*)
          (type (simple-array (unsigned-byte 8) (16)) *cd-param* *cd-resp*)
          (type (simple-array (unsigned-byte 8) (4)) *cd-pend-type* *cd-pend-len*)
@@ -70,6 +70,8 @@
 (defparameter *cd-filter-chan* 0)
 (defparameter *cd-mute* 0)
 (defparameter *cd-ready* 0)            ; the last data sector delivered with INT1 (raw)
+(defparameter *cd-ready-n* 0)          ; how many sectors were delivered so
+(defparameter *cd-data-n* 0)           ; and which of them the sector buffer holds
 (defparameter *cd-report-n* 0)
 (defparameter *cd-ready-at* 0)
 ;; queued interrupts: type, the time they are due, their response bytes (16 each)
@@ -97,7 +99,7 @@
 (defun cdrom-init ()
   (setq *cd-sector* (stage-alloc 2352) *cd-data* (stage-alloc 2352) *cd-ready* (stage-alloc 2352)
         *cd-lba* 150 *cd-setloc* 150 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-ie* 0
-        *cd-motor* (if (= *disc-open* 1) 1 0))
+        *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
   nil)
 
 ;;; ---- status and interrupts ------------------------------------------------------------------
@@ -297,6 +299,13 @@
 
 ;;; ---- sectors --------------------------------------------------------------------------------
 
+(defun cd-take-sector (buf)
+  "the raw sector at BUF becomes the one INT1 delivers"
+  (declare (type u32 buf))
+  (guest-move *cd-ready* buf raw-sector)
+  (setq *cd-ready-n* (wrap 32 (+ *cd-ready-n* 1)))
+  nil)
+
 (defun cd-route (mode2 sub file chan)
   "where a read's sector goes: 0 nowhere, 1 the CPU (INT1), 2 the XA-ADPCM decoder. MODE2 1 for a Mode 2 sector
    of a data track; SUB, FILE, CHAN its subheader's submode, file and channel"
@@ -344,7 +353,7 @@
           (case (cd-route (if (and (> tr 0) (= (mem-read 8 (+ buf 15)) 2)) 1 0)
                           (mem-read 8 (+ buf 18)) (mem-read 8 (+ buf 16)) (mem-read 8 (+ buf 17)))
             (2 (xa-sector buf))
-            (1 (guest-move *cd-ready* buf raw-sector)
+            (1 (cd-take-sector buf)
                (cd-drop-int1)
                (cd-int-stat 1 0))))))
   (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ *now* (cd-period))))
@@ -401,9 +410,12 @@
          (setf (aref *cd-param* *cd-pcount*) v)
          (setq *cd-pcount* (+ *cd-pcount* 1))))
       ((and (= r 3) (= b 0))                                ; HCHPCTL
+       ;; [PSXSPX] "CDROM Incoming Data": a Data Request (BFRD 1) "accepts the data for the currently pending
+       ;; interrupt", so one written with BFRD already 1 takes the sector delivered since; for the same sector
+       ;; the buffer goes on where it is
        (if (logbitp 7 v)
-           (when (= *cd-bfrd* 0)
-             (setq *cd-bfrd* 1)
+           (when (or (= *cd-bfrd* 0) (/= *cd-data-n* *cd-ready-n*))
+             (setq *cd-bfrd* 1 *cd-data-n* *cd-ready-n*)
              (let ((whole (logbitp 5 *cd-mode*)))
                (guest-move *cd-data* (+ *cd-ready* (if whole 12 24)) (if whole #x924 #x800))
                (setq *cd-data-size* (if whole #x924 #x800) *cd-data-pos* 0)))

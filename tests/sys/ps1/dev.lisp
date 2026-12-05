@@ -101,6 +101,22 @@
   (say-hex "40h, ADPCM without the filter: audio 1/5, a Mode 1 sector" (list (cd-route 1 #x64 1 5) (cd-route 0 #x64 1 5)))
   (setq *cd-mode* 0)
   (say-hex "00h: audio 1/5" (cd-route 1 #x64 1 5))
+  ;; ---- the sector buffer ([PSXSPX] "CDROM Incoming Data"): each Data Request (HCHPCTL bit 7) takes the sector
+  ;; INT1 delivered last, also with BFRD left at 1 (libcd's sector reads write 80h alone); for the same sector
+  ;; the buffer goes on where it is
+  (dotimes (i 2352) (mem-write 8 (+ *cd-sector* i) (logand i #xFF)))
+  (cd-take-sector *cd-sector*)
+  (bus-store8 #x1F801800 0)
+  (bus-store8 #x1F801803 #x80)
+  (say-hex "Data Request: RDDATA bytes 0 and 1 (the sector's from 18h)"
+           (list (mips-bus-read8 #x1F801802) (mips-bus-read8 #x1F801802)))
+  (dotimes (i 2352) (mem-write 8 (+ *cd-sector* i) (logand (+ i #x40) #xFF)))
+  (cd-take-sector *cd-sector*)
+  (bus-store8 #x1F801803 #x80)
+  (say-hex "the next sector, BFRD still 1: RDDATA byte 0" (mips-bus-read8 #x1F801802))
+  (bus-store8 #x1F801803 #x80)
+  (say-hex "a Data Request again, no sector since: byte 1" (mips-bus-read8 #x1F801802))
+  (bus-store8 #x1F801803 0)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)
