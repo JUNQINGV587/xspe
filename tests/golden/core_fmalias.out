@@ -1,0 +1,19 @@
+to shows from's word CAFEF00D
+from shows to's write 12345678
+to shows from's write ABCD1234
+from's page past the range 00000000
+to after the unalias 00000000
+from after the unalias 12345678
+from after a write at the old to ABCD1234
+a second alias of more pages CAFEF00D
+its third page 77777777
+a shared range keeps its bytes 5A5A5A5A
+an alias of a part 5A5A5A5A
+one part at the other 13579BDF
+the second page at from 2468ACE0
+a zero at to, at from 00000000
+a zero at to, at the other 00000000
+the page after it 2468ACE0
+after a size of 0 2468ACE0
+from after both unaliases 2468ACE0
+[exit 0]

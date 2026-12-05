@@ -897,6 +897,29 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 	dos_fatal("a second view of the wide space's pages", "CTIL_N(host_wmem_unalias)");
 }
 
+/* nor of the flat memory's (src/core/mem.lisp, HOST-FMEM-ALIAS): a machine that needs one stops, with a message */
+void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
+{
+	(void)from;
+	(void)size;
+	dos_fatal("a second view of guest memory's pages", "CTIL_N(host_fmem_share)");
+}
+
+void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
+{
+	(void)to;
+	(void)from;
+	(void)size;
+	dos_fatal("a second view of guest memory's pages", "CTIL_N(host_fmem_alias)");
+}
+
+void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size)
+{
+	(void)to;
+	(void)size;
+	dos_fatal("a second view of guest memory's pages", "CTIL_N(host_fmem_unalias)");
+}
+
 void CTIL_N(host_cas_lock)(void) {}
 void CTIL_N(host_cas_unlock)(void) {}
 void CTIL_N(host_line_lock)(uint64_t ea) { (void)ea; }

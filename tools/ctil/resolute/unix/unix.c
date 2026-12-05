@@ -1323,6 +1323,9 @@ static int mem_resident(char *resident)
 #endif
 }
 
+/* the flat memory's aliases are gone (a state load mapped guest memory again): defined with them, below */
+static void fmem_forget(void);
+
 /* (re)map guest memory, zero: the window or 4 GiB at CTIL_N(mem), or each region; FIXED: over the
    mapping there is (a state load) -> 0, or -1 */
 static int mem_map(int fixed)
@@ -1564,9 +1567,11 @@ int32_t CTIL_N(host_state_load)(void)
 		k += len + 1 + 8 + size;
 	}
 	free(saved);
-	/* guest memory: a fresh zero mapping, then the saved pages */
+	/* guest memory: a fresh zero mapping, with no alias (the machine makes its own again), then the saved
+	   pages */
 	if (mem_map(1) != 0)
 		CTIL_N(trap)("mmap of guest memory failed", "CTIL_N(host_state_load)");
+	fmem_forget();
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
 		if (state_get(f, &page, 4))
@@ -2170,56 +2175,84 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 	CTIL_N(wmem) = m;
 }
 
-/* the ranges that are from of an alias (unix.h): each one memory with no file behind it, mapped at from */
-static struct {
+/* ---- two views of the same pages: aliases (src/core/mem.lisp) ---- */
+
+/* a range that is from of an alias (unix.h): one memory with no file behind it, mapped at from */
+struct alias_range {
 	uint64_t from, size;
 	int fd;
-} wmem_shared[CTIL_WMEM_ALIASES];
-static unsigned wmem_nshared;
+};
 
-static int wmem_share(uint64_t from, uint64_t size)
+/* the memory behind the SIZE bytes at FROM of the space at BASE: the part of a shared range that holds them (its
+   offset in *OFF), else a new range of them, which takes the place of a smaller one at FROM. TABLE has MAX entries,
+   *N of them used. -> its fd */
+static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uint8_t *base, uint64_t from,
+		       uint64_t size, uint64_t *off, const char *who)
 {
 	unsigned i;
 	int fd;
-	void *view;
-	for (i = 0; i < wmem_nshared; i++)
-		if (wmem_shared[i].from == from && wmem_shared[i].size >= size)
-			return wmem_shared[i].fd;
-	for (i = 0; i < wmem_nshared; i++)
-		if (wmem_shared[i].from == from)
+	uint8_t *view;
+	uint64_t k;
+	for (i = 0; i < *n; i++)
+		if (table[i].from <= from && size <= table[i].size && from - table[i].from <= table[i].size - size) {
+			*off = from - table[i].from;
+			return table[i].fd;
+		}
+	for (i = 0; i < *n; i++)
+		if (table[i].from == from)
 			break;
-	if (i == CTIL_WMEM_ALIASES)
-		CTIL_N(trap)("more ranges than CTIL_WMEM_ALIASES are from of an alias", "CTIL_N(host_wmem_alias)");
+	if (i == max)
+		CTIL_N(trap)("more ranges are from of an alias than the resolute's table holds (unix.h)", who);
 #if defined(__linux__)
-	fd = (int)syscall(SYS_memfd_create, "xspe-wmem", 1u /* MFD_CLOEXEC */);
+	fd = (int)syscall(SYS_memfd_create, "xspe-alias", 1u /* MFD_CLOEXEC */);
 #else
-	fd = memfd_create("xspe-wmem", MFD_CLOEXEC);
+	fd = memfd_create("xspe-alias", MFD_CLOEXEC);
 #endif
 	if (fd < 0 || ftruncate(fd, (off_t)size) != 0)
-		CTIL_N(trap)("memfd_create of an alias failed", "CTIL_N(host_wmem_alias)");
-	/* the bytes at from now, then the memory in their place */
+		CTIL_N(trap)("memfd_create of an alias failed", who);
+	/* the bytes at from now, then the memory in their place. A page of zeros is not copied: the memory has
+	   zeros there already, and a page the guest never touched gets no memory */
 	view = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	if (view == MAP_FAILED)
-		CTIL_N(trap)("mmap of an alias failed", "CTIL_N(host_wmem_alias)");
-	memcpy(view, CTIL_N(wmem) + from, size);
+		CTIL_N(trap)("mmap of an alias failed", who);
+	for (k = 0; k < size; k += 4096) {
+		const uint8_t *p = base + from + k;
+		unsigned j;
+		for (j = 0; j < 4096 && p[j] == 0; j++)
+			;
+		if (j < 4096)
+			memcpy(view + k, p, 4096);
+	}
 	munmap(view, size);
-	if (mmap(CTIL_N(wmem) + from, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED)
-		CTIL_N(trap)("mmap of an alias failed", "CTIL_N(host_wmem_alias)");
-	if (i < wmem_nshared)
-		close(wmem_shared[i].fd); /* a smaller memory at from before: its bytes are in the new one */
+	if (mmap(base + from, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED)
+		CTIL_N(trap)("mmap of an alias failed", who);
+	if (i < *n)
+		close(table[i].fd); /* a smaller memory at from before: its bytes are in the new one */
 	else
-		wmem_nshared++;
-	wmem_shared[i].from = from;
-	wmem_shared[i].size = size;
-	wmem_shared[i].fd = fd;
+		(*n)++;
+	table[i].from = from;
+	table[i].size = size;
+	table[i].fd = fd;
+	*off = 0;
 	return fd;
 }
 
+/* the SIZE bytes at TO of the space at BASE show the memory FD from OFF */
+static void alias_map(uint8_t *base, uint64_t to, uint64_t size, int fd, uint64_t off, const char *who)
+{
+	if (mmap(base + to, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, (off_t)off) == MAP_FAILED)
+		CTIL_N(trap)("mmap of an alias failed", who);
+}
+
+static struct alias_range wmem_shared[CTIL_WMEM_ALIASES];
+static unsigned wmem_nshared;
+
 void CTIL_N(host_wmem_alias)(uint64_t to, uint64_t from, uint64_t size)
 {
-	int fd = wmem_share(from, size);
-	if (mmap(CTIL_N(wmem) + to, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED)
-		CTIL_N(trap)("mmap of an alias failed", "CTIL_N(host_wmem_alias)");
+	uint64_t off;
+	int fd = alias_share(wmem_shared, &wmem_nshared, CTIL_WMEM_ALIASES, CTIL_N(wmem), from, size, &off,
+			     "CTIL_N(host_wmem_alias)");
+	alias_map(CTIL_N(wmem), to, size, fd, off, "CTIL_N(host_wmem_alias)");
 }
 
 void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
@@ -2227,6 +2260,70 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 	if (mmap(CTIL_N(wmem) + to, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE,
 		 -1, 0) == MAP_FAILED)
 		CTIL_N(trap)("mmap of an unalias failed", "CTIL_N(host_wmem_unalias)");
+}
+
+/* the flat memory's: the window or the regions bound each range (unix.h), and so does the host's page */
+static struct alias_range fmem_shared[CTIL_FMEM_ALIASES];
+static unsigned fmem_nshared;
+
+static void fmem_check(uint32_t ea, uint32_t size, const char *who)
+{
+	uint64_t host_page = (uint64_t)sysconf(_SC_PAGESIZE);
+	if ((ea | size) & 4095u || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
+		CTIL_N(trap)("an alias of guest memory is not whole pages of it", who);
+	if ((ea | size) & (host_page - 1))
+		CTIL_N(trap)("an alias of guest memory is not on the host's pages, which are larger than 4 KiB", who);
+#ifdef CTIL_MEM_REGIONS
+	{
+		uint32_t r;
+		for (r = ea >> 28; r <= (uint32_t)(((uint64_t)ea + size - 1) >> 28); r++)
+			if (!(CTIL_MEM_REGIONS & (1u << r)))
+				CTIL_N(trap)("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
+	}
+#endif
+}
+
+void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
+{
+	uint64_t off;
+	if (size == 0)
+		return;
+	fmem_check(from, size, "CTIL_N(host_fmem_share)");
+	(void)alias_share(fmem_shared, &fmem_nshared, CTIL_FMEM_ALIASES, CTIL_N(mem), from, size, &off,
+			  "CTIL_N(host_fmem_share)");
+}
+
+void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
+{
+	uint64_t off;
+	int fd;
+	if (size == 0)
+		return;
+	fmem_check(to, size, "CTIL_N(host_fmem_alias)");
+	fmem_check(from, size, "CTIL_N(host_fmem_alias)");
+	fd = alias_share(fmem_shared, &fmem_nshared, CTIL_FMEM_ALIASES, CTIL_N(mem), from, size, &off,
+			 "CTIL_N(host_fmem_alias)");
+	alias_map(CTIL_N(mem), to, size, fd, off, "CTIL_N(host_fmem_alias)");
+}
+
+void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size)
+{
+	if (size == 0)
+		return;
+	fmem_check(to, size, "CTIL_N(host_fmem_unalias)");
+	/* the flags of guest memory's own mapping (mem_map) */
+	if (mmap(CTIL_N(mem) + to, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) ==
+	    MAP_FAILED)
+		CTIL_N(trap)("mmap of an unalias failed", "CTIL_N(host_fmem_unalias)");
+}
+
+/* guest memory is mapped again (a state load): no range is shared, and no alias is left */
+static void fmem_forget(void)
+{
+	unsigned i;
+	for (i = 0; i < fmem_nshared; i++)
+		close(fmem_shared[i].fd);
+	fmem_nshared = 0;
 }
 
 /* the compare-and-swaps the host cannot do in one instruction (unix.h) */

@@ -100,6 +100,50 @@
   (host-wmem-write64 ea (ldb (byte 64 0) value))
   (host-wmem-write64 (ldb (byte 64 0) (+ ea 8)) (ldb (byte 64 64) value)))
 
+;;; ---- two views of the same pages: aliases -------------------------------------------
+;;;
+;;; A machine whose kernel maps one physical page at two virtual addresses
+;;; (the 3DS's FCRAM: each page at its linear heap address and at the
+;;; address of its mapping) describes it with an alias. Each argument is on a
+;;; 4 KiB page, the two ranges do not overlap, and a size of 0 does nothing.
+;;;
+;;; The flat memory (the names say FMEM, flat: HOST-MEM-ALIAS is the {4:28}
+;;; host map's report, below):
+;;;
+;;;   * (host-fmem-share from size): the SIZE bytes at FROM become one memory
+;;;     that later aliases show in part. Their bytes stay. A machine shares
+;;;     its physical memory once, before its first alias; a range that a
+;;;     shared one holds is shared already.
+;;;   * (host-fmem-alias to from size): the SIZE bytes at TO are the pages at
+;;;     FROM from now on: a write at either shows at both. What was at TO
+;;;     goes. FROM in a shared range is a part of it; else FROM becomes a
+;;;     shared range of its own, as HOST-FMEM-SHARE makes one. At most 16
+;;;     ranges are shared in a run (the unix resolute's table,
+;;;     CTIL_FMEM_ALIASES: one more stops the run, with a message).
+;;;   * (host-fmem-unalias to size): the SIZE bytes at TO are pages of their
+;;;     own again, zeroed. FROM keeps its bytes.
+;;;
+;;; A state load gives guest memory with no alias: the machine makes its
+;;; aliases again from its own tables (MACHINE-LOADED).
+;;;
+;;; The reference shares the page vectors of *GUEST-MEMORY*. The unix
+;;; resolute maps one memory with no file behind it at both places (on a
+;;; host whose page is larger than 4 KiB, an argument that is not on a host
+;;; page stops the run, with a message). The dos resolute has none: it
+;;; stops the run, with a message.
+
+(defhost host-fmem-share ((from (unsigned-byte 32)) (size (unsigned-byte 32))) nil nil)
+
+(defhost host-fmem-alias ((to (unsigned-byte 32)) (from (unsigned-byte 32)) (size (unsigned-byte 32))) nil
+  (dotimes (i (ash size -12))
+    (setf (gethash (+ (ash to -12) i) *guest-memory*) (guest-page (+ from (* i 4096)))))
+  nil)
+
+(defhost host-fmem-unalias ((to (unsigned-byte 32)) (size (unsigned-byte 32))) nil
+  (dotimes (i (ash size -12))
+    (remhash (+ (ash to -12) i) *guest-memory*))
+  nil)
+
 ;;; ---- byte order (docs/norm.md, topic 8) ----------------------------------------
 ;;;
 ;;; The order in which an n-bit HOST-MEM-READ assembles bytes is the core
@@ -477,12 +521,15 @@
 ;; BYTES of guest memory at EA become zero: what a machine's power on (or a
 ;; clear) gives. The host chooses how: a write of zeros, or pages that it
 ;; gives back and that come again as zeros when they are next touched (the
-;; DOS loader). The reference drops the whole pages, as the latter.
+;; DOS loader). The reference zeroes a whole page's vector in place, so a
+;; page that an alias shows (HOST-FMEM-ALIAS) stays shared.
 (defhost host-mem-zero ((ea (unsigned-byte 32)) (bytes (unsigned-byte 32))) nil
   (let ((i 0))
     (loop while (< i bytes)
           do (let ((a (ldb (byte 32 0) (+ ea i))))
                (if (and (= (logand a 4095) 0) (<= (+ i 4096) bytes))
-                   (progn (remhash (ash a -12) *guest-memory*) (setq i (+ i 4096)))
+                   (let ((p (gethash (ash a -12) *guest-memory*)))
+                     (when p (dotimes (k 4096) (setf (aref p k) 0)))
+                     (setq i (+ i 4096)))
                    (progn (host-mem-write8 a 0) (setq i (+ i 1))))))
     nil))
