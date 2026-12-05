@@ -1,0 +1,7 @@
+put 64 from 16: 2814675680
+put 32 from 240, the array wrapping: 1862927984
+get 100 to 8: 2507792172
+get 100 to 200, the array wrapping: 1765459436
+put 32 at FFFFFFF0, guest memory wrapping: 364404944
+get 16 from FFFFFFF8: 562982380
+put 0: 0

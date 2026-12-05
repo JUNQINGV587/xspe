@@ -254,10 +254,39 @@ void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes);
 static inline uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return *CTIL_N(mem_at)(ea); }
 static inline void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { *CTIL_N(mem_at)(ea) = v; }
 
+/* N bytes between host memory and guest memory at EA (ctil's %mem-get and %mem-put: an SPU's DMA, a loop
+ * of bytes in the description): one copy where the range does not run past the top, else a byte at a time
+ * as the reference does */
+#define CTIL_MEM_RANGE_FITS(ea, n) ((n) == 0 || (ea) <= CTIL_MEM_TOP - ((n) - 1))
+static inline void CTIL_N(host_mem_get)(uint8_t *dst, uint32_t ea, uint32_t n);
+static inline void CTIL_N(host_mem_put)(const uint8_t *src, uint32_t ea, uint32_t n);
+
 /* Big-endian guest words: one host load or store and a byte swap, except
  * for an access that wraps past the top of the memory (a byte at a time,
  * as the reference does; past a window's top a byte stops the program) */
 #define CTIL_MEM_FITS(ea, n) ((ea) <= CTIL_MEM_TOP - ((n) - 1))
+
+static inline void CTIL_N(host_mem_get)(uint8_t *dst, uint32_t ea, uint32_t n)
+{
+	uint32_t k;
+	if (CTIL_MEM_RANGE_FITS(ea, n)) {
+		memcpy(dst, CTIL_N(mem) + ea, n);
+		return;
+	}
+	for (k = 0; k < n; k++)
+		dst[k] = CTIL_N(host_mem_read8)((uint32_t)(ea + k));
+}
+
+static inline void CTIL_N(host_mem_put)(const uint8_t *src, uint32_t ea, uint32_t n)
+{
+	uint32_t k;
+	if (CTIL_MEM_RANGE_FITS(ea, n)) {
+		memcpy(CTIL_N(mem) + ea, src, n);
+		return;
+	}
+	for (k = 0; k < n; k++)
+		CTIL_N(host_mem_write8)((uint32_t)(ea + k), src[k]);
+}
 
 static inline uint16_t CTIL_N(host_mem_read16)(uint32_t ea)
 {

@@ -3543,6 +3543,126 @@ static L be_scatter_rewrite(fctx *c, L form)
 	}
 }
 
+/* ---- byte copies between a byte array and guest memory -----------------------------------------------
+ *
+ * A loop that copies N bytes between a byte array that wraps at M + 1 (an SPU local store) and guest memory
+ * (an SPU's DMA), a byte at a time:
+ *   (dotimes (i n) (setf (aref a (logand (+ b i) m)) (host-mem-read8 (ldb (byte 32 0) (+ e i)))))     ; get
+ *   (dotimes (i n) (host-mem-write8 (ldb (byte 32 0) (+ e i)) (ldb (byte 8 0) (aref a (logand (+ b i) m)))))
+ * (what (setf (ls-byte ...) (mem-read 8 ...)) and (mem-write 8 ... (ls-byte ...)) expand to), with A, B and E
+ * evaluated once (symbols or integers), is lowered as
+ *   (let* ((#:n n) (#:b (logand b m)))
+ *     (if (<= (+ #:b #:n) (+ m 1))
+ *         (%mem-get a #:b e #:n)     ; or %mem-put: one copy where guest memory has the range, else a byte at a time
+ *         (dotimes (i #:n) BODY)))   ; the loop, where the array wraps */
+
+static int addr_plus_i(L f, L i, L *base)
+{
+	L x1, x2;
+	if (!binop(f, "+", &x1, &x2))
+		return 0;
+	*base = x1 == i ? x2 : x2 == i ? x1 : ABSENT;
+	return *base != ABSENT && (INTP(*base) || (SYMBOLP(*base) && *base != i));
+}
+
+/* (aref A (logand (+ B i) M)) of a byte array of M + 1 elements, M = 2^k - 1: A, B, M in *a, *b, *m */
+static int wrapped_byte(fctx *c, L place, L i, L *a, L *b, L *mf, uint64_t *m)
+{
+	L idx, s, mk;
+	iv mv;
+	int k;
+	for (k = 0; CONSP(place) && !sym_is(CAR(place), "AREF") && k < 8; k++)
+		place = mexpand(place, c->fenv);
+	if (!binop(place, "AREF", a, &idx) || !binop(idx, "LOGAND", &s, &mk))
+		return 0;
+	if (!const_int(c, mk, &mv)) {
+		L t = s; s = mk; mk = t;
+		if (!const_int(c, mk, &mv))
+			return 0;
+	}
+	if (!iv_fits_u64(mv) || (*m = iv_lo(mv)) == 0 || ((*m + 1) & *m) != 0 || *m > ((uint64_t)1 << 32) ||
+	    !addr_plus_i(s, i, b) || tree_has(*a, i))
+		return 0;
+	*mf = mk;
+	{
+		sbuf scratch = {0, 0, 0};
+		sbuf *save = c->out;
+		cv at;
+		c->out = &scratch;
+		at = lw(c, *a, 1);
+		c->out = save;
+		free(scratch.p);
+		return at.t->k == LT_ARRAY && at.t->elem->k == LT_INT && at.t->elem->bits == 8 && !at.t->elem->sgn &&
+		       (uint64_t)at.t->n == *m + 1;
+	}
+}
+
+/* (OP (ldb (byte 32 0) (+ E i)) ...) of the host function OP: E in *e */
+static int guest_byte_at(L f, const char *op, L i, L *e)
+{
+	L bs, x, w, pos;
+	if (!CONSP(f) || !sym_is(CAR(f), op) || !CONSP(CDR(f)) || !binop(car(CDR(f)), "LDB", &bs, &x) ||
+	    !binop(bs, "BYTE", &w, &pos) || !INTP(w) || !iv_eq(INT_IV(w), iv_from_i64(32)) || !INTP(pos) ||
+	    !iv_eq(INT_IV(pos), iv_from_i64(0)))
+		return 0;
+	return addr_plus_i(x, i, e);
+}
+
+static L byte_copy_rewrite(fctx *c, L form)
+{
+	L spec, body, i, n, f, place, val, a = ABSENT, b = ABSENT, mf = ABSENT, e = ABSENT, nn, bb, fallback, prim;
+	uint64_t m;
+	int k;
+	if (memo_get(form, 5) != ABSENT)
+		return ABSENT;
+	if ((fallback = memo_get(form, 9)) != ABSENT)
+		return fallback;
+	spec = car(CDR(form));
+	body = CDR(CDR(form));
+	if (!CONSP(spec) || list_length(spec) != 2 || !SYMBOLP(CAR(spec)) || list_length(body) != 1)
+		return ABSENT;
+	i = CAR(spec);
+	n = car(CDR(spec));
+	f = CAR(body);
+	for (k = 0; CONSP(f) && !sym_is(CAR(f), "SETF") && !sym_is(CAR(f), "HOST-MEM-WRITE8") && k < 8; k++)
+		f = mexpand(f, c->fenv);
+	if (binop(f, "SETF", &place, &val)) {
+		for (k = 0; CONSP(val) && !sym_is(CAR(val), "HOST-MEM-READ8") && k < 8; k++)
+			val = mexpand(val, c->fenv);
+		if (!wrapped_byte(c, place, i, &a, &b, &mf, &m) || !guest_byte_at(val, "HOST-MEM-READ8", i, &e) ||
+		    list_length(val) != 2)
+			return ABSENT;
+		prim = cl_sym("%MEM-GET");
+	} else if (guest_byte_at(f, "HOST-MEM-WRITE8", i, &e) && list_length(f) == 3) {
+		L bs, x, w, pos, v = car(CDR(CDR(f)));
+		if (!binop(v, "LDB", &bs, &x) || !binop(bs, "BYTE", &w, &pos) || !INTP(w) ||
+		    !iv_eq(INT_IV(w), iv_from_i64(8)) || !INTP(pos) || !iv_eq(INT_IV(pos), iv_from_i64(0)) ||
+		    !wrapped_byte(c, x, i, &a, &b, &mf, &m))
+			return ABSENT;
+		prim = cl_sym("%MEM-PUT");
+	} else
+		return ABSENT;
+	if (tree_has(n, i))
+		return ABSENT;
+	nn = make_symbol("N");
+	bb = make_symbol("B");
+	fallback = list3(cl_sym("DOTIMES"), list2(i, nn), CAR(body));
+	OBJ_FILE(fallback) = OBJ_FILE(form);
+	OBJ_LINE(fallback) = OBJ_LINE(form);
+	memo_put(fallback, 5, T);
+	{
+		L m1 = mk_int(iv_add(iv_from_i64((int64_t)m), iv_from_i64(1), &k));
+		L test = list3(cl_sym("<="), list3(cl_sym("+"), bb, nn), m1);
+		L fast = cons(prim, cons(a, cons(bb, list2(e, nn))));
+		L r = list3(cl_sym("LET*"), list2(list2(nn, n), list2(bb, list3(cl_sym("LOGAND"), b, mf))),
+			    list4(cl_sym("IF"), test, fast, fallback));
+		OBJ_FILE(r) = OBJ_FILE(form);
+		OBJ_LINE(r) = OBJ_LINE(form);
+		memo_put(form, 9, r);
+		return r;
+	}
+}
+
 /* ---- weak sections (src/core/lock.lisp) --------------------------------------------
  *
  * (weak-section (LOCK) form else) runs FORM without LOCK where the build
@@ -3825,6 +3945,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			L r = be_gather_rewrite(c, form);
 			if (r == ABSENT)
 				r = be_scatter_rewrite(c, form);
+			if (r == ABSENT)
+				r = byte_copy_rewrite(c, form);
 			if (r != ABSENT)
 				return lw(c, r, want);
 		}
@@ -4401,6 +4523,18 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			ctil_error(form, "%%BE-SCATTER into %s, not a byte array", lt_str(arr.t));
 		emit(c, PFX "be_scatter((uint8_t *)(%s), %ld, %s, %s, %s, %s);", arr.e, arr.t->n, to_dom(b, 0, form),
 		     to_dom(nb, 0, form), conv(c, v, lt_int(0, 128), form), where(form));
+		return CV("0", lt_k(LT_NIL));
+	}
+	if (!strcmp(n, "%MEM-GET") || !strcmp(n, "%MEM-PUT")) { /* (%mem-get a b e n): byte_copy_rewrite's */
+		int get = n[5] == 'G';
+		cv arr = lw(c, car(a), 1), b, e, nb;
+		b = need_int(lw(c, car(CDR(a)), 1), form);
+		e = need_int(lw(c, car(CDR(CDR(a))), 1), form);
+		nb = need_int(lw(c, car(CDR(CDR(CDR(a)))), 1), form);
+		if (arr.t->k != LT_ARRAY || arr.t->elem->k != LT_INT || arr.t->elem->bits != 8 || arr.t->elem->sgn)
+			ctil_error(form, "%s of %s, not a byte array", n, lt_str(arr.t));
+		emit(c, PFX "host_mem_%s((uint8_t *)(%s) + (%s), (uint32_t)(%s), (uint32_t)(%s));", get ? "get" : "put",
+		     arr.e, to_dom(b, 0, form), to_dom(e, 0, form), to_dom(nb, 0, form));
 		return CV("0", lt_k(LT_NIL));
 	}
 	if (!strcmp(n, "%STRUCT-REF"))

@@ -82,10 +82,9 @@
 (defun mfc-transfer (cpu get lsa ea size)
   "copy SIZE bytes between LS address LSA and main memory at EA"
   (declare (type spu cpu) (type (unsigned-byte 32) lsa ea size))
-  (dotimes (i size)
-    (if get
-        (setf (ls-byte (+ lsa i)) (mem-read 8 (+ ea i)))
-        (mem-write 8 (+ ea i) (ls-byte (+ lsa i)))))
+  (if get
+      (dotimes (i size) (setf (ls-byte (+ lsa i)) (mem-read 8 (+ ea i))))
+      (dotimes (i size) (mem-write 8 (+ ea i) (ls-byte (+ lsa i)))))
   (when get (spu-mem-wrote cpu lsa size))
   nil)
 

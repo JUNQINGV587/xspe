@@ -268,6 +268,14 @@ add_test(NAME lower_wait
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/wait.h;${CMAKE_CURRENT_SOURCE_DIR}/lower/wait.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/wait.c"
         -DNAME=wait -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_wait.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_wait PROPERTIES LABELS golden)
+# a byte loop between a byte array that wraps and guest memory (an SPU's DMA): one copy where the array does not
+# wrap, the loop where it does, a byte at a time where guest memory runs past the top; the same sums as the
+# reference's loop (lower_memcopy), and the C has the copies (lower_memcopy_c)
+xspe_lower_test(memcopy ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/memcopy.lisp)
+add_test(NAME lower_memcopy_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=memcopy_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/memcopy.lisp"
+        "-DMATCH=_host_mem_get\\(;_host_mem_put\\(" -P ${xspe_tests}/cmatch.cmake)
 # a host call's value dropped in a LET's last form beside NIL: the call still made (lower_dropeff)
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 add_test(NAME lower_gzero_c
