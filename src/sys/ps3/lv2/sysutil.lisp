@@ -192,6 +192,7 @@
 ;;;; RPCS3's Modules/cellSysutil.cpp and cellSysutil.h [RPCS3] (facts only).
 
 (defconstant cell_sysutil_bgmplayback_error_param #x8002B101)
+(defconstant cell_sysutil_bgmplayback_ex_error_param #x8002D301)
 (defconstant cell_sysutil_bgmplayback_status_stop 1)
 (defconstant cell_sysutil_bgmplayback_status_enable 0)
 (defconstant cell_sysutil_bgmplayback_status_disable 1)
@@ -217,9 +218,16 @@
                           cell_sysutil_bgmplayback_status_disable))
            cell_ok)))
 
+;; the second form: the player's state and 7 reserved bytes, zero (RPCS3's Modules/cellSysutil.cpp)
+(defhle "cellSysutil" "cellSysutilGetBgmPlaybackStatus2" ((status u32))
+  (cond ((= status 0) cell_sysutil_bgmplayback_ex_error_param)
+        (t (guest-fill status 8 0)
+           (mem-write 8 status cell_sysutil_bgmplayback_status_stop)
+           cell_ok)))
+
 ;; cellSysCache: game.lisp; cellSaveData: savedata.lisp; cellAudioOut: avconf.lisp; cellMsgDialog: msgdlg.lisp
 (defhle-todo "cellSysutil"
-  "cellSysutilEnableBgmPlaybackEx" "cellSysutilDisableBgmPlaybackEx" "cellSysutilGetBgmPlaybackStatus2"
+  "cellSysutilEnableBgmPlaybackEx" "cellSysutilDisableBgmPlaybackEx"
   "cellSysutilSetBgmPlaybackExtraParam"
   "cellOskDialogLoadAsync" "cellOskDialogUnloadAsync")
 

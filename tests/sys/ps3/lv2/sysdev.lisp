@@ -219,4 +219,11 @@
   (check "bgm status: stopped, enabled" (list (mem-read 8 st) (mem-read 8 (+ st 1))) (list 1 0))
   (call cpu su (nid "cellSysutilDisableBgmPlayback"))
   (call cpu su (nid "cellSysutilGetBgmPlaybackStatus") st)
-  (check "bgm status: disabled again" (list (r3 cpu) (mem-read 8 st) (mem-read 8 (+ st 1))) (list cell_ok 1 1)))
+  (check "bgm status: disabled again" (list (r3 cpu) (mem-read 8 st) (mem-read 8 (+ st 1))) (list cell_ok 1 1))
+  (call cpu su (nid "cellSysutilGetBgmPlaybackStatus2") 0)
+  (check "bgm status 2: no buffer" (r3 cpu) cell_sysutil_bgmplayback_ex_error_param)
+  (guest-fill st 16 #xEE)
+  (call cpu su (nid "cellSysutilGetBgmPlaybackStatus2") st)
+  (check "bgm status 2: stopped, 7 reserved bytes 0, nothing past them"
+         (list (r3 cpu) (mem-read 8 st) (mem-read 32 (+ st 1)) (mem-read 16 (+ st 5)) (mem-read 8 (+ st 7)) (mem-read 8 (+ st 8)))
+         (list cell_ok 1 0 0 0 #xEE)))

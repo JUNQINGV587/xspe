@@ -64,4 +64,6 @@ ok bgm status: stopped, disabled
 ok bgm enable
 ok bgm status: stopped, enabled
 ok bgm status: disabled again
+ok bgm status 2: no buffer
+ok bgm status 2: stopped, 7 reserved bytes 0, nothing past them
 [exit 0]
