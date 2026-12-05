@@ -7,7 +7,8 @@
 ;;;; away, before the codes after it); GIF_STAT says the mask (M3R
 ;;;; bit 0, M3P bit 1) and, while the channel waits, its request (P3Q) and
 ;;;; the quadwords in the GIF's FIFO (FQC: what the channel has to send, up
-;;;; to 16) [EEUM] "GIF_STAT", "MSKPATH3".
+;;;; to 16) [EEUM] "GIF_STAT", "MSKPATH3". Then the control mode's trace of
+;;;; the GS's primitives (src/sys/ps2/present.lisp).
 
 (in-package :sys.ps2)
 
@@ -112,6 +113,24 @@
   ;; VIF0 has no MSKPATH3
   (io-write128 #x10004000 #x06008000 0)
   (check "VIF0's code #x06 masks nothing" (io-read32 #x10003020) 0)
+  ;; the control mode's trace N: a line per primitive given the GS before frame N, the registers that place
+  ;; and colour it when they changed; none at or past it
+  (setq *gs-trace-until* (+ *vblanks* 1))
+  (isa.gs:gs-write *gsm* #x1A 1)                                    ; PRMODECONT: PRIM's attributes
+  (isa.gs:gs-write *gsm* #x00 (logior 3 (ash 1 3)))                ; PRIM: triangle, Gouraud
+  (dotimes (k 2)
+    (dotimes (i 3)
+      (isa.gs:gs-write *gsm* #x01 (+ #x80402010 i))
+      (isa.gs:gs-write *gsm* #x05 (logior (* 16 (+ 10 (* 8 i) k)) (ash (* 16 (+ 20 (* 5 (logand i 1)))) 16) (ash (+ 5 i) 32)))))
+  (setq *gs-trace-until* *vblanks*)
+  (dotimes (i 3) (isa.gs:gs-write *gsm* #x05 (logior (* 16 (+ 30 i)) (ash (* 16 (+ 40 i)) 16))))
+  (check "two triangles traced, the third past the frame not" *gs-traced* 2)
+  ;; and a VU1 program started while tracing (a NOP pair with E, then a NOP pair)
+  (setq *gs-trace-until* (+ *vblanks* 1))
+  (mem-write 32 +vu1-micro+ (bswap 32 #x8000033C)) (mem-write 32 (+ +vu1-micro+ 4) (bswap 32 #x400002FF))
+  (mem-write 32 (+ +vu1-micro+ 8) (bswap 32 #x8000033C)) (mem-write 32 (+ +vu1-micro+ 12) (bswap 32 #x000002FF))
+  (isa.vu:vif-start-micro *vif1* *vu1* 0)
+  (setq *gs-trace-until* *vblanks*)
   nil)
 
 (gif-main)

@@ -7,7 +7,7 @@
     ;; the machine (state.lisp)
     #:gsm #:make-gsm #:gsm-mem #:gsm-reg #:gsm-priv #:gsm-gfx #:gsm-csr #:gsm-imr #:gsm-draws #:gsm-pixels
     #:gsm-prims #:gsm-xfers #:gsm-events #:gsm-unknown #:gs-reset #:gsf #:+gs-words+
-    #:gs-written #:gs-transfer-begun #:gs-transfer-word #:gs-reading #:gs-drawn-elsewhere #:gsm-clut
+    #:gs-written #:gs-transfer-begun #:gs-transfer-word #:gs-reading #:gs-drawn-elsewhere #:gs-traced #:gsm-clut
     #:+psmct32+ #:+psmct24+ #:+psmct16+ #:+psmct16s+ #:+psmt8+ #:+psmt4+ #:+psmt8h+ #:+psmt4hl+
     #:+psmt4hh+ #:+psmz32+ #:+psmz24+ #:+psmz16+ #:+psmz16s+
     ;; local memory (lmem.lisp)

@@ -141,6 +141,13 @@
           ((= stop 1) +run-exit+)
           (t +run-fault+))))
 
+(defun machine-trace (frames)
+  "the control mode's trace N: a line per GS primitive up to frame FRAMES (src/sys/ps2/present.lisp)"
+  (declare (type u64 frames))
+  (setq sys.ps2::*gs-trace-until* frames)
+  (sys.ps2::vu1-micro-say)
+  0)
+
 (defun machine-status ()
   (say 0 "ok frame " (udec sys.ps2::*vblanks*) " insns " (udec sys.ps2::*ee-insns*)
        " pictures " (udec sys.ps2::*pictures*) " threads " (udec (sys.ps2::thr-count))))

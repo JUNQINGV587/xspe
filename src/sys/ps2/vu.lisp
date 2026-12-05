@@ -132,7 +132,7 @@
   (declare (type isa.vu:vif v) (type isa.vu:vu u) (type (unsigned-byte 32) pc) (ignore v))
   (if (= (isa.vu:vu-id u) 0)
       (vu0-run pc)
-      (isa.vu:vu-run u pc))
+      (progn (vu1-program-traced pc) (isa.vu:vu-run u pc)))
   nil)
 
 (defun vu0-callms-pending ()

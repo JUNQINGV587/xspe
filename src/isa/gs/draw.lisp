@@ -632,6 +632,7 @@
   (declare (type gsm g) (type (unsigned-byte 32) attr))
   (gs-setup g attr)
   (gs-state g attr)
+  (gs-traced g attr)
   (setf (gsm-prims g) (wrap 64 (+ (gsm-prims g) 1)))
   (let ((elsewhere (gs-drawn-elsewhere g)) (d *gd*))
     (when (= elsewhere 1)

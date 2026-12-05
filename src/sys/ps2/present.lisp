@@ -75,3 +75,79 @@
   1)
 
 (defun ps2-frame-hash () *pic-hash*)
+
+;;; ---- the control mode's trace N ---------------------------------------------------------------
+;;; A line per primitive the GS is given before frame N (GS-TRACED): "gs state" when a register that
+;;; places or colours it changed since the last one traced (the context's FRAME ZBUF TEX0 TEX1 CLAMP
+;;; TEST ALPHA SCISSOR FBA, then TEXA, all 64 bits in hex), then "gs prim": the frame, the primitive's
+;;; number, PRIM's attributes (with PRMODE's) and each vertex as queued: X Y in sixteenths of a pixel
+;;; less XYOFFSET, Z, the colour (A B G R), S T Q as their float bits, U V in sixteenths of a texel,
+;;; fog. And "vu1 program" for each program VU1 starts then (its address in bytes, its integer registers
+;;; VI0..VI15), and once, at the
+;;; trace's start, "vu1 micro": its 16 KiB of micro memory, 8 words a line, each pair lower then upper.
+
+(declaim (type (unsigned-byte 64) *gs-trace-until* *gs-traced*)
+         (type (simple-array (unsigned-byte 64) (10)) *gs-trace-regs*))
+(defparameter *gs-trace-until* 0)        ; trace primitives while *vblanks* is below it
+(defparameter *gs-traced* 0)             ; primitives traced
+(defparameter *gs-trace-regs* (make-array 10 :element-type '(unsigned-byte 64) :initial-element 0))
+
+(defun gs-trace-reg (addr)
+  "the register at ADDR as the trace says it"
+  (declare (type (unsigned-byte 8) addr))
+  (aref (gsm-reg *gsm*) addr))
+
+(defun gs-traced (g attr)
+  "the control mode's trace N: the primitive about to be drawn (the header above)"
+  (declare (type gsm g) (type (unsigned-byte 32) attr))
+  (when (< *vblanks* *gs-trace-until*)
+    (let ((ctx (ldb (byte 1 9) attr)) (changed 0) (regs *gs-trace-regs*))
+      (dotimes (k 10)
+        (let ((v (gs-trace-reg (if (= k 9) #x3B
+                                   (+ ctx (case k (0 #x4C) (1 #x4E) (2 #x06) (3 #x14) (4 #x08) (5 #x47) (6 #x42)
+                                                (7 #x40) (t #x4A)))))))
+          (unless (and (= v (aref regs k)) (/= *gs-traced* 0))
+            (setq changed 1))
+          (setf (aref regs k) v)))
+      (when (= changed 1)
+        (host-write-string "gs state ctx ") (host-write-udec ctx)
+        (dotimes (k 10)
+          (host-write-string (case k (0 " frame ") (1 " zbuf ") (2 " tex0 ") (3 " tex1 ") (4 " clamp ") (5 " test ")
+                               (6 " alpha ") (7 " scissor ") (8 " fba ") (t " texa ")))
+          (host-write-hex (aref regs k) 16))
+        (host-newline))
+      (host-write-string "gs prim frame ") (host-write-udec *vblanks*) (host-write-string " n ")
+      (host-write-udec *gs-traced*) (host-write-string " attr ") (host-write-hex attr 3)
+      (dotimes (i (isa.gs::gs-prim-vertices (logand attr 7)))
+        (host-write-string " | ") (host-write-dec (aref (isa.gs::gsm-vx g) i))
+        (host-write-string " ") (host-write-dec (aref (isa.gs::gsm-vy g) i))
+        (host-write-string " z ") (host-write-udec (aref (isa.gs::gsm-vz g) i))
+        (host-write-string " c ") (host-write-hex (aref (isa.gs::gsm-vc g) i) 8)
+        (host-write-string " stq ") (host-write-hex (f32-bits (aref (isa.gs::gsm-vs g) i)) 8)
+        (host-write-string " ") (host-write-hex (f32-bits (aref (isa.gs::gsm-vt g) i)) 8)
+        (host-write-string " ") (host-write-hex (f32-bits (aref (isa.gs::gsm-vq g) i)) 8)
+        (host-write-string " uv ") (host-write-udec (aref (isa.gs::gsm-vu g) i))
+        (host-write-string " ") (host-write-udec (aref (isa.gs::gsm-vv g) i))
+        (host-write-string " f ") (host-write-udec (aref (isa.gs::gsm-vf g) i)))
+      (host-newline)
+      (setq *gs-traced* (+ *gs-traced* 1))))
+  nil)
+
+(defun vu1-micro-say ()
+  "VU1's micro memory as the trace says it"
+  (dotimes (line 512)
+    (host-write-string "vu1 micro ") (host-write-hex (* line 32) 4) (host-write-string ":")
+    (dotimes (k 8)
+      (host-write-string " ") (host-write-hex (bswap 32 (mem-read 32 (+ +vu1-micro+ (* line 32) (* k 4)))) 8))
+    (host-newline))
+  nil)
+
+(defun vu1-program-traced (pc)
+  "a program VU1 starts at PC, said while the trace runs"
+  (declare (type (unsigned-byte 32) pc))
+  (when (< *vblanks* *gs-trace-until*)
+    (host-write-string "vu1 program frame ") (host-write-udec *vblanks*) (host-write-string " pc ")
+    (host-write-hex pc 4) (host-write-string " vi")
+    (dotimes (i 16) (host-write-string " ") (host-write-hex (aref (isa.vu:vu-vi *vu1*) i) 4))
+    (host-newline))
+  nil)

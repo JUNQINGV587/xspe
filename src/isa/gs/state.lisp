@@ -107,7 +107,12 @@
 ;;; A machine defines these again to keep a copy of local memory on a GPU (src/sys/ps2/show.lisp): what
 ;;; the reference wrote, and the words of a host to local transfer, each before the reference takes it.
 
-(declaim (notinline gs-written gs-transfer-begun gs-transfer-word gs-reading gs-drawn-elsewhere))
+(declaim (notinline gs-written gs-transfer-begun gs-transfer-word gs-reading gs-drawn-elsewhere gs-traced))
+
+(defun gs-traced (g attr)
+  "the primitive of attributes ATTR whose vertices are queued is about to be drawn (a machine's trace says it)"
+  (declare (type gsm g) (type (unsigned-byte 32) attr) (ignorable g attr))
+  nil)
 
 (defun gs-reading (g bp bw psm x0 y0 x1 y1)
   "the reference is about to read pixels X0..X1, Y0..Y1 of a buffer (a CLUT load, a local to host or local to
