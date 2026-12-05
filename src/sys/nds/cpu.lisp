@@ -122,7 +122,8 @@
                (0 (lcd-event))
                ((1 2 3 4) (timer-event (- slot 1) at))
                (5 (arm7-tick))
-               (t (arm7-alarm)))))
+               (6 (arm7-alarm))
+               (t (ipc-event)))))
   nil)
 
 

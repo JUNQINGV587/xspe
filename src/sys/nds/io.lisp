@@ -22,12 +22,18 @@
 ;;;;
 ;;;; The IPC port to the ARM7 (IPCSYNC 04000180h: bits 0-3 what the ARM7
 ;;;; shows, 8-11 what the ARM9 shows, 14 its interrupt on; IPCFIFOCNT
-;;;; 04000184h: bit 0 the send FIFO empty, 2 its interrupt, 8 the receive
-;;;; FIFO empty, 9 full, 10 its interrupt, 14 an error, 15 the FIFOs on). A
-;;;; word the ARM9 sends is taken at once by the ARM7's side (ARM7-SEND), so
-;;;; the send FIFO is always empty; the words the ARM7 sends back (NDS-IPC-
-;;;; REPLY) wait in the receive FIFO, 16 words and 48 more that the console
-;;;; would hold on the ARM7's side.
+;;;; 04000184h: bit 0 the send FIFO empty, 1 full, 2 its interrupt, 3 its
+;;;; clear, 8 the receive FIFO empty, 9 full, 10 its interrupt, 14 an error,
+;;;; 15 the FIFOs on). A word the ARM9 sends waits in the send FIFO (16
+;;;; words) until the ARM7's side takes it (ARM7-SEND), +IPC-LATENCY+ bus
+;;;; cycles after the one before it: the ARM7 is a CPU of its own that takes
+;;;; an interrupt and serves the word, never in the same instant. A program's
+;;;; thread that sends a request goes to sleep for its answer and lets the
+;;;; others run, as on the console; an answer at once let none run (Animal
+;;;; Crossing: Wild World's save reads, each done before the call that
+;;;; started it looked, began again for ever). The words the ARM7 sends back
+;;;; (NDS-IPC-REPLY) wait in the receive FIFO, 16 words and 48 more that the
+;;;; console would hold on the ARM7's side.
 
 (in-package :sys.nds)
 
@@ -128,6 +134,15 @@
 (defparameter *ipc-sent* 0)
 (defparameter *ipc-replied* 0)
 
+;; the bus cycles the ARM7 takes for a word the ARM9 sends: its interrupt's entry and its server's dispatch,
+;; a guess *(unverified)* ([SCARLETNX-NDS] hle/pxi.c answers at once); the requests' own work (the save
+;; memory's bus, the firmware's flash) is not timed
+(defconstant +ipc-latency+ 512)
+(declaim (type (simple-array u32 (16)) *ipc-send-q*) (type u32 *ipc-sq-at* *ipc-sq-count*))
+(defparameter *ipc-send-q* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *ipc-sq-at* 0)
+(defparameter *ipc-sq-count* 0)
+
 (defun nds-ipc-reply (word)
   "a word from the ARM7 into the FIFO the ARM9 reads"
   (declare (type u32 word))
@@ -147,7 +162,8 @@
   nil)
 
 (defun ipc-status ()
-  (logior *ipcfifocnt* 1 (cond ((= *ipc-count* 0) #x100) ((>= *ipc-count* 16) #x200) (t 0))))
+  (logior *ipcfifocnt* (cond ((= *ipc-sq-count* 0) 1) ((>= *ipc-sq-count* 16) 2) (t 0))
+          (cond ((= *ipc-count* 0) #x100) ((>= *ipc-count* 16) #x200) (t 0))))
 
 (defun ipc-recv-read ()
   (cond ((not (logbitp 15 *ipcfifocnt*)) *ipc-last*)
@@ -157,19 +173,36 @@
            *ipc-last*)))
 
 (defun ipc-send (word)
+  "a word into the send FIFO: the ARM7 takes it +IPC-LATENCY+ later (IPC-EVENT); a full FIFO's error"
   (declare (type u32 word))
   (when (logbitp 15 *ipcfifocnt*)
-    (setq *ipc-sent* (+ *ipc-sent* 1))
-    (say 3 "ipc: the ARM9 sends " (hex word 8) " at frame " (udec *frames*))
-    (arm7-send word)
-    (when (logbitp 2 *ipcfifocnt*) (nds-irq-raise +irq-ipc-send-empty+)))
+    (if (>= *ipc-sq-count* 16)
+        (setq *ipcfifocnt* (logior *ipcfifocnt* #x4000))
+        (progn
+          (setq *ipc-sent* (+ *ipc-sent* 1))
+          (say 3 "ipc: the ARM9 sends " (hex word 8) " at frame " (udec *frames*))
+          (setf (aref *ipc-send-q* (logand (+ *ipc-sq-at* *ipc-sq-count*) 15)) word)
+          (setq *ipc-sq-count* (+ *ipc-sq-count* 1))
+          (when (= *ipc-sq-count* 1) (nds-schedule +ev-ipc+ (+ *cycles* +ipc-latency+))))))
+  nil)
+
+(defun ipc-event ()
+  "the ARM7 takes the oldest word of the send FIFO; the FIFO's interrupt when it is empty"
+  (unless (= *ipc-sq-count* 0)
+    (let ((w (aref *ipc-send-q* *ipc-sq-at*)))
+      (setq *ipc-sq-at* (logand (+ *ipc-sq-at* 1) 15) *ipc-sq-count* (- *ipc-sq-count* 1))
+      (arm7-send w)))
+  (if (= *ipc-sq-count* 0)
+      (when (logbitp 2 *ipcfifocnt*) (nds-irq-raise +irq-ipc-send-empty+))
+      (nds-schedule +ev-ipc+ (+ *cycles* +ipc-latency+)))
   nil)
 
 (defun ipcfifocnt-write (v mask)
   (declare (type u16 v mask))
   (let* ((old *ipcfifocnt*) (nv (logior (logand old (lognot mask)) (logand v mask))) (err (logand old #x4000)))
     (declare (type u16 old nv err))
-    (when (and (logbitp 2 nv) (not (logbitp 2 old))) (nds-irq-raise +irq-ipc-send-empty+))
+    (when (logbitp 3 nv) (setq *ipc-sq-at* 0 *ipc-sq-count* 0) (nds-schedule +ev-ipc+ +ev-never+))
+    (when (and (logbitp 2 nv) (not (logbitp 2 old)) (= *ipc-sq-count* 0)) (nds-irq-raise +irq-ipc-send-empty+))
     (when (and (logbitp 10 nv) (not (logbitp 10 old)) (/= *ipc-count* 0)) (nds-irq-raise +irq-ipc-recv+))
     (when (logbitp 14 nv) (setq err 0))
     (setq *ipcfifocnt* (logior (logand nv #x8404) err)))
@@ -355,5 +388,5 @@
 (defun io-reset ()
   (setq *keyinput* #x3FF *keycnt* 0 *extkeyin* #x7F *touching* 0 *divcnt* 0 *sqrtcnt* 0 *div-numer* 0
         *div-denom* 0 *div-quot* 0 *div-rem* 0 *sqrt-param* 0 *sqrt-result* 0 *ipcsync* 0 *ipcfifocnt* 0
-        *ipc-at* 0 *ipc-count* 0 *ipc-last* 0 *exmemcnt* #xE880 *postflg* 1 *ime* 0 *ie* 0 *if* 0 *wramcnt* 3)
+        *ipc-at* 0 *ipc-count* 0 *ipc-last* 0 *ipc-sq-at* 0 *ipc-sq-count* 0 *exmemcnt* #xE880 *postflg* 1 *ime* 0 *ie* 0 *if* 0 *wramcnt* 3)
   nil)

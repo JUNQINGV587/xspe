@@ -29,15 +29,16 @@
 (defconstant +ev-timer0+ 1)              ; to 4: the four timers
 (defconstant +ev-arm7-tick+ 5)           ; the HLE ARM7's sound driver's tick
 (defconstant +ev-arm7-alarm+ 6)          ; the first of its alarms due
-(defconstant +ev-count+ 7)
+(defconstant +ev-ipc+ 7)                 ; the ARM7 takes the oldest word the ARM9 sent (io.lisp)
+(defconstant +ev-count+ 8)
 (defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
 
 (declaim (type u64 *cycles* *next-event* *insns* *frames*)
-         (type (simple-array u64 (7)) *ev-at*)
+         (type (simple-array u64 (8)) *ev-at*)
          (type u8 *nds-stop* *frame-done* *halted*))
 (defparameter *cycles* 0)
 (defparameter *next-event* +ev-never+)
-(defparameter *ev-at* (make-array 7 :element-type 'u64 :initial-element +ev-never+))
+(defparameter *ev-at* (make-array 8 :element-type 'u64 :initial-element +ev-never+))
 (defparameter *insns* 0)                 ; ARM9 instructions run
 (defparameter *frames* 0)                ; frames whole (line 192 began)
 (defparameter *nds-stop* 0)              ; 0 the run goes on; 1 a limit; 2 the program ended; 3 a fault
