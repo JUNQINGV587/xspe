@@ -1,0 +1,28 @@
+the ACID's magic at                      0000000000000300
+the Switch's ACID magic at               0000000000000200
+an NRR's header                          00000000000004D0
+an NRR's size at                         00000000000004B8
+load hello.nro                           0000000000000000
+entry                                    0000000008000000
+modules                                  0000000000000001
+  stopped at svc                         0000000000000002
+  svc #0x7                               0000000000000007
+x1: counter                              0123456789ABCDEF
+load the Switch 2 ExeFS                  0000000000000000
+npdm: 64-bit                             0000000000000001
+npdm: stack                              0000000000040000
+npdm: program id                         0100000000001234
+modules                                  0000000000000002
+subsdk0 after main                       0000000008003000
+unresolved                               0000000000000000
+unknown                                  0000000000000000
+  stopped at svc                         0000000000000002
+  svc #0x7                               0000000000000007
+x0: helper_fn(5) = 5 * 3 + 0x40          000000000000004F
+x1: helper_value through main's GOT      0000000000000040
+x2: main's own data, RELATIVE            3333333333333333
+npdm: refused: the NPDM is a Switch program's (its ACID's magic at 0x200): XSPE_MACHINE=nx runs it
+a Switch NPDM refused                    00000000000000-7
+  no module loaded                       0000000000000000
+PASS
+[exit 0]

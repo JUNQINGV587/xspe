@@ -1,0 +1,159 @@
+;;;; main.lisp - the Switch 2 as a program: load a program, run it on Horizon's kernel.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The Switch 2's part of the emulator binary of XSPE_MACHINE=ounce, from
+;;;; the Switch's (src/sys/nx/main.lisp) with no lle mode; the command
+;;;; line's shared options, the run loop and save states are the run
+;;;; interface's (src/run/machine.lisp). IMAGE is an NRO (a name that ends
+;;;; in .nro) or an ExeFS folder (main.npdm, rtld, main, subsdk*, sdk):
+;;;; Horizon's loader (src/sys/horizon/loader) places and relocates it in the
+;;;; wide space, and refuses an NPDM of the Switch by name (params.lisp). The
+;;;; main thread starts at the first module's base, its stack pointer at
+;;;; +CODE-BASE+ (the stack grows down below the code).
+;;;;
+;;;;   * In a build with the kernel (the services switch: the mle and hle
+;;;;     modes, hle the default), the step that boots the kernel
+;;;;     (horizon-boot, src/sys/horizon/kernel/boot.lisp) resets the kernel,
+;;;;     IPC and the services, launches the file system (the temporary
+;;;;     storage emptied, the RomFS of the game folder: the parent of the
+;;;;     ExeFS folder; an NRO has none) and makes the main thread. The threads
+;;;;     then run on the kernel until the process exits or a stop (said).
+;;;;   * In a build with no kernel (-DXSPE_SERVICES=OFF), the main thread runs
+;;;;     in the A64 interpreter until an SVC, where the run ends and says
+;;;;     which.
+;;;;
+;;;; A save state does not hold the kernel's, IPC's and fs's state yet: a
+;;;; build with the kernel refuses to load one.
+
+(defpackage :sys.ounce.main
+  (:use :cl :core :lib :isa.a64 :sys.horizon :sys.ounce :run))
+
+(in-package :sys.ounce.main)
+
+(define-machine-options "IMAGE: a Switch 2 program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")
+
+;; the save state: with the kernel, the thread machinery's too (sched's define-machine-state); sched is loaded
+;; with the kernel only, so its macro is found when this expands, not named where a build without it reads it
+(defmacro ounce-define-state ()
+  (if (build-has :services)
+      `(,(find-symbol "DEFINE-MACHINE-STATE" "SCHED") :packages (:sys.horizon :sys.ounce))
+      `(define-state :packages (:sys.horizon :sys.ounce))))
+
+(ounce-define-state)
+
+;; the main thread's stack: below the code region
+(defconstant +stack-top+ +code-base+)
+
+(defun apply-options ()
+  (setq *fmt-verbose* (min *opt-log* 3)))
+
+(defun machine-size () (+ 1280 (* 65536 720)))
+(defun machine-frames () *ounce-frames*)
+(defun machine-insns () *ounce-insns*)
+(defun machine-clock () (build-case (:services (horizon-clock)) (t 0)))
+(defun machine-loaded () (apply-options) nil)
+
+(defun nro-name-p (p n)
+  (declare (type u32 p n))
+  (and (>= n 4) (= (mem-read 8 (+ p (- n 4))) 46)
+       (= (upcase8 (mem-read 8 (+ p (- n 3)))) 78) (= (upcase8 (mem-read 8 (+ p (- n 2)))) 82)
+       (= (upcase8 (mem-read 8 (+ p (- n 1)))) 79)))
+
+(declaim (type u32 *game-dir-len*))
+(defparameter *game-dir-len* 0)
+
+(defun game-dir-len (p n)
+  "the length of the game folder of the ExeFS folder named by the N bytes at
+   flat P: its parent, \"/\" for a folder at the root. 0 when the name has no
+   \"/\" (the caller gives \".\")"
+  (declare (type u32 p n))
+  (let ((k n))
+    (declare (type u32 k))
+    (loop while (and (> k 1) (= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
+    (loop while (and (> k 0) (/= (mem-read 8 (+ p (- k 1))) 47)) do (setq k (- k 1)))
+    (cond ((= k 0) 0)
+          ((= k 1) 1)
+          (t (- k 1)))))
+
+(defun game-dir (p n nro)
+  "the game folder of the program named by the N bytes at flat P (an NRO
+   when NRO is 1): the parent of the ExeFS folder, as the extraction leaves
+   it, \".\" for a name with no \"/\" -> its flat address; its length in
+   *GAME-DIR-LEN*, 0 for an NRO (it has none)"
+  (declare (type u32 p n nro))
+  (setq *game-dir-len* (if (= nro 1) 0 (game-dir-len p n)))
+  (if (and (= nro 0) (= *game-dir-len* 0))
+      (let ((d (stage-alloc 1)))
+        (setq *game-dir-len* (put-literal d "."))
+        d)
+      p))
+
+(defun machine-boot ()
+  (apply-options)
+  (host-wmem-reserve +aspace-bits+)
+  (stage-reset)
+  (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
+    (if (<= n 0)
+        fmt-e-io
+        (let* ((nro (if (nro-name-p p n) 1 0))
+               (r (if (= nro 1) (program-load-nro p n) (program-load-exefs p n))))
+          (declare (type u32 nro) (type (signed-byte 32) r))
+          (when (= r fmt-ok)
+            (say 0 "ounce: " (udec *mod-count*) " modules from " (hex *program-entry* 10)
+                 "; relocations: " (udec (+ *rel-relative* *rel-relr*)) " relative, "
+                 (udec (+ *rel-abs* *rel-glob* *rel-jump*)) " by symbol, " (udec *rel-unresolved*)
+                 " unresolved, " (udec *rel-unknown*) " unknown")
+            (build-case
+              ;; the step that boots the kernel
+              (:services (let ((d (game-dir p n nro)))
+                           (when (/= (horizon-boot *program-entry* d *game-dir-len* +stack-top+) 0)
+                             (setq r fmt-e-unsupported))))
+              (t (let ((cpu *ounce-cpu*))
+                   (setf (a64-pc cpu) *program-entry*
+                         (aref (a64-x cpu) 31) +stack-top+)))))
+          r))))
+
+(defun machine-run (until)
+  "with the kernel: its threads up to virtual time UNTIL or a million
+   instructions; else: the main thread until an exception, where the run ends"
+  (declare (type u64 until) (ignorable until))
+  (build-case
+    (:services (let ((r (horizon-run until 1000000)))
+                 (setq *ounce-insns* (+ *ounce-insns* *horizon-ran*))
+                 (case r (0 +run-go+) (1 +run-exit+) (t +run-fault+))))
+    (t (machine-run-interp))))
+
+(defun machine-run-interp ()
+  "the main thread in the A64 interpreter until an exception: no kernel, so the run ends there"
+  (let* ((cpu *ounce-cpu*) (n (a64-run cpu 0 1000000)))
+    (setq *ounce-insns* (+ *ounce-insns* n))
+    (cond ((= (a64-exc cpu) 0) +run-go+)
+          ((= (a64-exc cpu) +exc-syscall+)
+           (let ((n (ldb (byte 16 5) (wmem-read 32 (ldb (byte +aspace-bits+ 0) (a64-pc cpu))))))
+             (host-write-string "ounce: svc #")
+             (host-write-hex n 2)
+             (host-write-string " ")
+             (svc-say-name n)
+             (say 0 " at " (hex (a64-pc cpu) 10) ": no kernel in this build"))
+           +run-exit+)
+          (t (say 0 "ounce: exception " (udec (a64-exc cpu)) " at " (hex (a64-pc cpu) 10))
+             +run-fault+))))
+
+(defun machine-state-check (r)
+  "a build with the kernel refuses a state (-4, run.lisp's +STATE-REFUSED+):
+   it does not hold the kernel's, IPC's and fs's state"
+  (declare (type (signed-byte 32) r))
+  (build-case
+    (:services (if (= r 0)
+                   (progn (say 0 "ounce: a save state does not hold the kernel's state yet: refused") -4)
+                   r))
+    (t r)))
+
+(defun machine-status ()
+  (say 0 "ok frame " (udec *ounce-frames*) " insns " (udec *ounce-insns*)))
+
+(defun machine-summary (real-us)
+  (declare (type u64 real-us) (ignorable real-us))
+  (say 0 "run: instructions " (udec *ounce-insns*) ", frames " (udec *ounce-frames*)))
+
+(define-machine-entry)

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Switch 2 machine (src/sys/ounce). ounce_load, in every build: Horizon's
+# loader with the Switch 2's parameters (src/sys/ounce/params.lisp) on the
+# programs of tests/sys/horizon (its horizon_fix fixture, mkfix.cmake): the
+# NRO, the ExeFS with a Switch 2 NPDM (exefs2/) loaded and run to their SVC,
+# the ExeFS with a Switch NPDM (exefs/) refused. Without llvm-mc or ld.lld
+# the tests are not added.
+if(XSPE_LLVM_MC AND XSPE_LD_LLD)
+    set(oz_t ${CMAKE_CURRENT_LIST_DIR})
+    set(oz_fix ${CMAKE_CURRENT_BINARY_DIR}/horizon)
+    set(XSPE_LISP_SAVED ${XSPE_LISP})
+    set(oz_params_build ${XSPE_HORIZON_PARAMS})
+    set(XSPE_LISP)
+    set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/ounce/params.lisp)
+    include(${PROJECT_SOURCE_DIR}/src/sys/horizon/files.cmake)
+    set(oz_area ${XSPE_LISP})
+    set(XSPE_LISP ${XSPE_LISP_SAVED})
+    set(XSPE_HORIZON_PARAMS ${oz_params_build})
+    xspe_eval_test(ounce_load ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${oz_area} ${oz_fix}/paths.lisp
+        ${oz_t}/load.lisp)
+    set_tests_properties(ounce_load PROPERTIES FIXTURES_REQUIRED horizon_fix)
+endif()
+# In a build of the Switch 2 (XSPE_MACHINE=ounce): the emulator binary loads
+# the NRO and the Switch 2 ExeFS, which run on the kernel to their
+# ExitProcess (without the kernel, the A64 interpreter runs them to that
+# SVC), and refuses the Switch's ExeFS by name. A build of the Switch has the
+# other refusal (kit_nx_ounce_refused, tests/sys/horizon).
+if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "ounce")
+    if(XSPE_SERVICES)
+        set(oz_kit_nro "0 unresolved, 0 unknown\nfs: an NRO has no game folder: no RomFS\nnx: the process exited")
+        set(oz_kit_exefs2 "0 unresolved, 0 unknown\nfs: the game has no RomFS [^\n]*\nnx: the process exited")
+    else()
+        set(oz_kit_nro "0 unresolved, 0 unknown\nounce: svc #07 ExitProcess at [0-9A-F]+: no kernel in this build")
+        set(oz_kit_exefs2 "${oz_kit_nro}")
+    endif()
+    set(oz_kit_exefs "npdm: refused: the NPDM is a Switch program's [^\n]*XSPE_MACHINE=nx runs it\nrun: the image did not boot")
+    foreach(p hello.nro exefs2 exefs)
+        string(REPLACE "." "_" pn ${p})
+        set(name kit_ounce_${pn})
+        if(p STREQUAL "exefs2")
+            set(name kit_ounce_exefs)
+        elseif(p STREQUAL "exefs")
+            set(name kit_ounce_nx_refused)
+        endif()
+        add_test(NAME ${name} COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+            --fs-root ${CMAKE_CURRENT_BINARY_DIR}/horizon/kitfs ${CMAKE_CURRENT_BINARY_DIR}/horizon/${p})
+        set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED horizon_fix
+            PASS_REGULAR_EXPRESSION "${oz_kit_${pn}}")
+    endforeach()
+endif()

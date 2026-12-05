@@ -1,0 +1,99 @@
+;;;; params.lisp - the Switch 2's constants for Horizon's shared area: the Switch's, its NPDM and NRR apart.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; src/sys/horizon is shared by the Switch and the Switch 2; what differs
+;;;; is a constant of the machine's params.lisp (XSPE_HORIZON_PARAMS), never
+;;;; a run-time test (docs/design.md, "Zero cost"). The names are those of
+;;;; src/sys/horizon/params.lisp, the Switch's, which says where each value
+;;;; comes from.
+;;;;
+;;;; What differs now, from [SCARLETNX] (docs/platforms/nx/ounce.md, and the
+;;;; files named at each constant):
+;;;;
+;;;;   * the ACID's magic at 0x300, not 0x200 (a signature and a key of
+;;;;     0x180 bytes each), and a Switch NPDM refused by name
+;;;;   * an NRR's fields 0x180 bytes further on, for the same reason
+;;;;
+;;;; The rest is the Switch's value until a later step gives the Switch 2's,
+;;;; with its source: the application pool, the heap and alias regions that
+;;;; GetInfo gives (ScarletNX's svc_mem.c), the 31.25 MHz counter, the GPU's
+;;;; syncpoints and events. A value kept from the Switch is not a fact of the
+;;;; Switch 2.
+
+(in-package :sys.horizon)
+
+(defconstant +aspace-bits+ 39)
+(defconstant +code-base+ #x08000000)
+(defconstant +code-end+ #x2000000000)     ; the end of the code region of a 39-bit space
+(defconstant +stack-size-default+ #x100000)
+(defconstant +max-modules+ 13)            ; rtld, main, subsdk0-9, sdk
+(defconstant +tls-base+ #x06000000)       ; the threads' TLS blocks, 0x200 bytes a slot (the kernel's)
+(defconstant +shm-base+ #x7FF0000000)      ; the backing blocks of shared memory (the kernel's)
+(defconstant +hook-base+ #x7FE0000000)     ; the nn hooks' resume word and trampolines, 64 KiB
+(defconstant +alloc-lo+ #x7800000000)      ; the window of the nn hooks' allocator (malloc's blocks)
+(defconstant +alloc-hi+ #x7FE0000000)
+
+;;; The NPDM's ACID tells the Switch 2's programs from the Switch's. A
+;;; Switch 2 ACID starts with a signature and a key of 0x180 bytes each, so
+;;; its magic "ACID" is at 0x300 of the ACID; a Switch ACID's is at 0x200
+;;; ([SCARLETNX] src/nx/loader/ounce.h, snx_npdm_ounce, and
+;;; docs/platforms/nx/ounce.md; [SWITCHBREW] "NPDM"). This build reads the
+;;; ACID's magic at +ACID-MAGIC+ and refuses a Switch NPDM, its magic at
+;;; +ACID-MAGIC-OTHER+, by *ACID-OTHER*'s name (loader/npdm.lisp).
+
+(defconstant +acid-magic+ #x300)
+(defconstant +acid-magic-other+ #x200)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *acid-other* "a Switch program's (its ACID's magic at 0x200): XSPE_MACHINE=nx runs it"
+    "what the refusal of the other machine's NPDM says"))
+
+;;; An NRR (the list of the hashes of the NROs that nn::ro may load) of the
+;;; Switch 2 has its fields 0x180 bytes further on than the Switch's, past
+;;; its longer keys and signatures: a header of 0x4D0 bytes, the size of
+;;; the NRR at 0x4B8 and its kind at 0x4BC ([SCARLETNX]
+;;; src/nx/hle/services/ldr.c, ro_register_nrr, and src/nx/nn/ro.c). No area
+;;; reads an NRR yet: nn::ro and ldr:ro come later.
+
+(defconstant +nrr-header-size+ #x4D0)       ; 0x350 + 0x180
+(defconstant +nrr-size-at+ #x4B8)          ; 0x338 + 0x180: the NRR's size, then its kind at +4
+
+;;; Hotplug. The build fixes the layout of the machine, and also the list of
+;;; the devices that can attach and detach while a program runs, each with
+;;; its bound: nothing else hotplugs (the maintainer's rule). The Switch's
+;;; list, *HOTPLUG*, as (device bound):
+;;;
+;;;   * npad: the controllers on the Npads. A Pro Controller or a Joy-Con
+;;;     connects to one of No1 to No8, and a Joy-Con attaches to the
+;;;     console (Handheld) or detaches from it. Other never has one.
+;;;   * USB comes later.
+;;;
+;;; The kit does not hotplug yet: the list fixes the bounds that the
+;;; devices size their tables with.
+
+(defconstant +npad-max+ 8)                          ; No1 to No8
+(defconstant +npad-hotplug+ (+ +npad-max+ 1))       ; and Handheld
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *hotplug* `((npad ,+npad-hotplug+))))
+
+;;; The kernel's events (src/sys/horizon/kernel/event.lisp). The build fixes
+;;; the table from the devices: each device has its events at fixed slots
+;;; from the boot on, and no event comes into existence on first use (the
+;;; maintainer's answer to question 3 of PR #221). After them come the
+;;; events that a request makes for one handle or one service object (an
+;;; event that nobody signals, an am lock accessor's): each has a handle
+;;; or an object that keeps it, so the kernel's 128 handles and IPC's 128
+;;; service objects bound them, and the table is never full.
+
+(defconstant +am-events+ 4)               ; am: the message, sleep lock, applet launchable and resolution events
+(defconstant +npad-entries+ (+ +npad-hotplug+ 1))   ; hid: a style set update event for each Npad entry, and Other
+(defconstant +nv-fds+ 256)                ; nvdrv's fds (0 is never one)
+(defconstant +nv-ctrl-slots+ 64)          ; the event slots of an nvhost-ctrl fd
+(defconstant +nv-fd-events+ 4)            ; the events of another fd: ids 1 to 3 (0 is not one)
+(defconstant +ev-requests+ (+ 128 128))   ; the kernel's handles (handle-max), IPC's service objects (obj-max)
+
+(defconstant +ev-am+ 0)
+(defconstant +ev-hid+ (+ +ev-am+ +am-events+))
+(defconstant +ev-nv-ctrl+ (+ +ev-hid+ +npad-entries+))
+(defconstant +ev-nv-fd+ (+ +ev-nv-ctrl+ (* +nv-fds+ +nv-ctrl-slots+)))
+(defconstant +ev-devices+ (+ +ev-nv-fd+ (* +nv-fds+ +nv-fd-events+)))
+(defconstant +event-max+ (+ +ev-devices+ +ev-requests+))

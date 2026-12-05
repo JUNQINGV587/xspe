@@ -6,7 +6,7 @@ descriptions, ctil and `src/isel` also make a recompiler for each guest and host
 holds no Lisp runtime.
 
 The default machine is the PS3. The other machines are the PS1, PS2, PS4, PS5 (a stub), N64 and Vita. The Switch
-(`nx`) is on Horizon (`src/sys/horizon`).
+(`nx`) and the Switch 2 (`ounce`) are on Horizon (`src/sys/horizon`).
 
 Read `README.md` for the list of documents. `docs/design.md` gives the decisions and the layout. This file holds the
 rules that sessions get wrong, and it points to the skills that hold the procedures.
@@ -119,7 +119,7 @@ the tests that skip with no message.
 | Instruction selection | `src/isel/`: `symexec`, `tile`, `match`, `search`, `egraph`, `synth` (CEGIS), `prove` (SAT), `verify`, and one front end for each pair (`ppcx86*.lisp`, `spuspv*.lisp`, `rsxspv*.lisp`, `rv64rv64*.lisp`, `m65m65.lisp`) (`docs/isel.md`, `docs/meta.md`) |
 | The recompiler | `src/rec/`: `block`, `emit`, `gen`, `regmap`, and the pair glue `ppcx86*.lisp` (`docs/rec.md`) |
 | Cost models | `src/isa/x86/cost/`, `src/isa/spirv/cost/`, `src/core/cost/` from ucas through `tools/costgen` (`docs/cost.md`) |
-| Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx`) |
+| Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx` and `ounce`) |
 | The presenter | `src/present/`: the abstract graphics state as Vulkan commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
 | Around a machine | `src/run/`: the command line (`define-options`), the pace to real time, the machine interface. `src/lib/`: ELF, ISO 9660, AES, inflate, PNG, SHA-1, guest structs |
 | ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,sdl3}` (`docs/ctil.md`) |

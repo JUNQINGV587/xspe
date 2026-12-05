@@ -17,6 +17,7 @@ checks that it does). Replace both when the machine's first area is written.
 | PlayStation 5 (a stub) | `ps5` | `src/sys/ps5` |
 | PlayStation Vita | `vita` | `src/sys/vita` |
 | Nintendo Switch | `nx` | `src/sys/nx` |
+| Nintendo Switch 2 (the machine and its loader; the Switch's CPU and GPU for now) | `ounce` | `src/sys/ounce` |
 | Nintendo 64 | `n64` | `src/sys/n64` |
 | Nintendo DS | `nds` | `src/sys/nds` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
