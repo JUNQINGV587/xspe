@@ -117,9 +117,9 @@ static VkPhysicalDeviceDescriptorBufferPropertiesEXT dbprops = {
  * case_set_fingerprint() of that set: vkcost refuses to run when the code's set differs from it,
  * so a change to the cases cannot keep the old number. VKCOST_VERSION numbers the program: any
  * change to what it writes or how it runs, the case set's included. */
-#define VKCOST_VERSION 1
-#define VKCOST_CASES 1
-#define VKCOST_CASES_FINGERPRINT 0x7ccf5a95d58d91a6ull
+#define VKCOST_VERSION 2
+#define VKCOST_CASES 2
+#define VKCOST_CASES_FINGERPRINT 0x6ff8ed89c8539916ull
 
 /* the method's constants, in the fingerprint */
 #define VKC_RUNS_DEFAULT 30      /* timed runs of each N, after one warm-up run */

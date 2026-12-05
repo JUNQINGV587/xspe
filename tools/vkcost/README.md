@@ -177,7 +177,7 @@ naming each run in place of `run:` and the first and last run's `measured:`
 
 `device.txt`'s first line says what made the results:
 
-    vkcost: version 1, cases 1 (fingerprint 7ccf5a95d58d91a6)
+    vkcost: version 2, cases 2 (fingerprint 6ff8ed89c8539916)
 
 **cases** numbers the case set and the method: which rows a run writes and what
 each measures. A case added, removed or changed, a new N, a new default of the
@@ -202,7 +202,8 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 
 | cases | from | what changed |
 |---|---|---|
-| 1 | vkcost's first version | the case set above |
+| 1 | vkcost's first version | the first case set |
+| 2 | the dispatch and barrier pair | `pair dispatch+barrier`: a dispatch of 1 to 1024 groups, then a compute-to-compute barrier |
 
 ## Into a cost model
 
