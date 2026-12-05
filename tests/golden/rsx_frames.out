@@ -10,4 +10,7 @@ ran 7 commands: idle, get 1124 put 1124
 an upload into buffer 0, a scaled blit: flips 7 transfers 3 blits 2 draws 1 clears 1 first draw 2 first content 2 cpu frames 2
 buffer 0 row 1: 11223344 55667788
 after a reset: flips 0 transfers 0 blits 0 draws 0 clears 0 first draw 0 first content 0 cpu frames 0
+at reset: scissor x 0 y 0 width 4096 height 4096
+the viewport clip alone: scissor x 0 y 0 width 1280 height 720
+the scissor alone: scissor x 16 y 8 width 100 height 50
 [exit 0]

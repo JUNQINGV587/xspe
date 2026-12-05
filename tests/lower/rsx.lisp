@@ -132,6 +132,15 @@
     (hex "copy line 2" (mem-read 64 (+ +io+ #x9020)) 16)
     (hex "image" (mem-read 64 (+ +io+ #xA000 64 8)) 16)
     (hex "flips" (logior (ash (rsx-flips r) 8) (rsx-flip-buffer r)) 4)
-    (hex "commands" (rsx-commands r) 4)))
+    (hex "commands" (rsx-commands r) 4)
+    ;; the scissor at reset (x width y height), then with the viewport clip alone set
+    (rsx-reset r)
+    (let ((gfx (rsx-gfx r)))
+      (hex "scissor at reset" (logior (ash (gs scissor 0 x) 48) (ash (gs scissor 0 width) 32)
+                                      (ash (gs scissor 0 y) 16) (gs scissor 0 height)) 16)
+      (rsx-method r #x0A00 (ash 1280 16))
+      (rsx-method r #x0A04 (ash 720 16))
+      (hex "scissor, the viewport clip alone" (logior (ash (gs scissor 0 x) 48) (ash (gs scissor 0 width) 32)
+                                                      (ash (gs scissor 0 y) 16) (gs scissor 0 height)) 16))))
 
 #-ctil (main)

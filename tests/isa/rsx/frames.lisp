@@ -68,3 +68,15 @@
 (format t "buffer 0 row 1: ~8,'0X ~8,'0X~%" (mem-read 32 (+ +fb0+ 32 8)) (mem-read 32 (+ +fb0+ 32 12)))
 (rsx-reset *rsx*)
 (counts "after a reset")
+
+;;; the scissor at reset, and a game that sets only the viewport clip, or only the scissor
+(defun scissor (what)
+  (let ((gfx (rsx-gfx *rsx*)))
+    (format t "~A: scissor x ~D y ~D width ~D height ~D~%" what (gs scissor 0 x) (gs scissor 0 y)
+            (gs scissor 0 width) (gs scissor 0 height))))
+(scissor "at reset")
+(rsx-method *rsx* #x0A00 (ash 1280 16)) (rsx-method *rsx* #x0A04 (ash 720 16))
+(scissor "the viewport clip alone")
+(rsx-reset *rsx*)
+(rsx-method *rsx* #x08C0 (logior 16 (ash 100 16))) (rsx-method *rsx* #x08C4 (logior 8 (ash 50 16)))
+(scissor "the scissor alone")

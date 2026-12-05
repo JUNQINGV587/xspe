@@ -31,3 +31,5 @@ copy line 2 B0B1B2B3B4B50000
 image CAFEF00D12345678
 flips 0101
 commands 002E
+scissor at reset 0000100000001000
+scissor, the viewport clip alone 00000500000002D0

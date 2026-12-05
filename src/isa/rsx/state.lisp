@@ -164,6 +164,7 @@
            (rsx-flip-handlers rsx) 0 (rsx-user-head rsx) 0 (rsx-user-count rsx) 0 (rsx-transfers rsx) 0
            (rsx-blits rsx) 0 (rsx-draws rsx) 0 (rsx-clears rsx) 0 (rsx-first-draw rsx) 0 (rsx-first-content rsx) 0
            (rsx-cpu-frames rsx) 0 (rsx-display-shown rsx) 0)
+     (rsx-reset-clip rsx)
      nil))
 (define-rsx-reset)
 

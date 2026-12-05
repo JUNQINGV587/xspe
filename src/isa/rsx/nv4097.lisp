@@ -203,6 +203,14 @@
     (value)
   (rsx-derive-scissor rsx))
 
+;; at reset the scissor and the viewport clip are x 0, width 4096 on both axes (RPCS3's
+;; rsx_state::reset [RPCS3]): a game that sets only one of them draws within that one
+(defun rsx-reset-clip (rsx)
+  (declare (type rsx rsx))
+  (setf (mreg NV4097_SET_SCISSOR_HORIZONTAL) #x10000000 (mreg NV4097_SET_SCISSOR_VERTICAL) #x10000000
+        (mreg NV4097_SET_VIEWPORT_HORIZONTAL) #x10000000 (mreg NV4097_SET_VIEWPORT_VERTICAL) #x10000000)
+  (rsx-derive-scissor rsx))
+
 ;;; ---- depth and stencil -----------------------------------------------------------------------------
 
 (defmethod-rsx NV4097_SET_DEPTH_TEST_ENABLE #x0A74 (value)
