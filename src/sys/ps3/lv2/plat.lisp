@@ -10,9 +10,10 @@
 ;;;; is on the virtual clock (CLOCK-NOW) and runs the same every time:
 ;;;;
 ;;;;  - GCM-SERVICE runs the FIFO from GET towards PUT (cheap when idle);
-;;;;  - every vblank due by the clock is counted (GCM-VBLANK); with a vblank
-;;;;    handler set, the next vblank is a deadline, so a sleeping game still
-;;;;    sees time pass;
+;;;;  - every vblank due by the clock is counted (GCM-VBLANK), and shows a
+;;;;    VSYNC flip the FIFO waits at; with a vblank handler set or such a
+;;;;    flip, the next vblank is a deadline, so a sleeping game still sees
+;;;;    time pass and the flip shows at the vblank's time;
 ;;;;  - AUDIO-UPDATE runs the audio periods due;
 ;;;;  - a handler call the RSX owes (GCM-NEXT-HANDLER) starts as a thread of
 ;;;;    the highest priority on a stack of its own, running handler(arg) and
@@ -62,7 +63,7 @@
 
 (defun plat-next-deadline ()
   "the next moment the platform has something for the game, or NO-DEADLINE"
-  (if (= *gcm-vblank-handler* 0)
+  (if (and (= *gcm-vblank-handler* 0) (not (gcm-flip-waits-p)))
       no-deadline
       (vblank-time (+ *plat-vblanks* 1))))
 
@@ -108,7 +109,7 @@
     (gcm-service)
     (loop while (>= now (vblank-time (+ *plat-vblanks* 1))) do
       (setq *plat-vblanks* (+ *plat-vblanks* 1))
-      (gcm-vblank))
+      (gcm-vblank (vblank-time *plat-vblanks*)))
     (audio-update)
     (plat-handlers)
     nil))

@@ -84,7 +84,7 @@
 ;;; the last vblank's time
 (let ((cpu (make-cpu)) (gcm (hle-module "cellGcmSys")))
   (clock-advance-to 5000)
-  (gcm-vblank)
+  (gcm-vblank 5000)
   (call cpu gcm (nid "cellGcmGetLastSecondVTime"))
   (check "last vtime" (aref (ppu-gpr cpu) 3) 5000))
 

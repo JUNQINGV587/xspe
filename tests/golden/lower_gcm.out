@@ -4,7 +4,9 @@ map 00000000
   at 00100000
 offset 00223456
 flip status before 00000001
-service 00000001
+service 00000003
+flips before the vblank 00000000
+flip time 0000412B
 flip status 00000000
 flips 00000001
 ref 00000007

@@ -23,13 +23,23 @@ ok report local
 ok flip waiting
 ok nothing ran yet
 ok set flip
-ok flipped
+ok VSYNC: the flip waits
+ok VSYNC: the next vblank is a deadline
+ok VSYNC: still waiting
+ok flipped at the vblank
+ok no deadline without a flip waiting
 ok caught up
 ok clear colour
 ok no handler
+ok no flip handler before the vblank
 ok flip handler
 ok vblank handler
 ok nothing more
+ok HSYNC_WITH_NOISE: at once
+ok VSYNC: at the vblank
+gcm: cellGcmSetFlipMode: mode 7 is none of 1 (HSYNC), 2 (VSYNC) and 3 (HSYNC_WITH_NOISE); flips show at once, as in HSYNC
+ok mode 7: at once (said)
+ok HSYNC: at once
 ok user command, no handler
 ok user handler, first cause
 ok user handler, second cause
@@ -80,5 +90,6 @@ ok resc: flip waiting
 ok resc: convert and flip source 1
 ok resc: display buffer 1 is the source
 ok resc: the wait queued after the flip
+ok resc: the flip waits for the vblank (VSYNC)
 ok resc: flipped to buffer 1, the status done
 [exit 0]

@@ -75,9 +75,18 @@
 (emit *frame*)
 (check "nothing ran yet" (list (control 1) (gfx-clear-serial (rsx-gfx *gcm-rsx*))) (list #x1000 0))
 (check "set flip" (gcm "cellGcmSetFlip" (ctx) 1) cell_ok)
-(check "flipped" (list (gcm "cellGcmGetFlipStatus") (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*)
-                       (gfx-clear-serial (rsx-gfx *gcm-rsx*)) (hexs (control 2)))
-       (list cell_gcm_display_flip_status_done 1 1 1 "00000007"))
+;; the default flip mode is VSYNC: the frame ran, the FIFO waits at the flip for the next vblank
+(check "VSYNC: the flip waits" (list (gcm "cellGcmGetFlipStatus") (rsx-flips *gcm-rsx*) (rsx-status *gcm-rsx*)
+                                     (gfx-clear-serial (rsx-gfx *gcm-rsx*)) (hexs (control 2)))
+       (list cell_gcm_display_flip_status_waiting 0 +rsx-blocked+ 1 "00000007"))
+(check "VSYNC: the next vblank is a deadline" (plat-next-deadline) (vblank-time (+ *plat-vblanks* 1)))
+(gcm-service)
+(check "VSYNC: still waiting" (list (rsx-flips *gcm-rsx*) (rsx-status *gcm-rsx*)) (list 0 +rsx-blocked+))
+(gcm-vblank 16683)
+(check "flipped at the vblank" (list (gcm "cellGcmGetFlipStatus") (rsx-flips *gcm-rsx*) (rsx-flip-buffer *gcm-rsx*)
+                                     (gcm "cellGcmGetLastFlipTime"))
+       (list cell_gcm_display_flip_status_done 1 1 16683))
+(check "no deadline without a flip waiting" (plat-next-deadline) no-deadline)
 (check "caught up" (list (control 0) (control 1) (rsx-status *gcm-rsx*))
        (list (- (ctx-field 2) *io*) (- (ctx-field 2) *io*) +rsx-idle+))
 (check "clear colour" (list (gfx-clear-r (rsx-gfx *gcm-rsx*)) (gfx-clear-a (rsx-gfx *gcm-rsx*)))
@@ -88,10 +97,22 @@
 (gcm "cellGcmSetFlipHandler" #x12340)
 (gcm "cellGcmSetVBlankHandler" #x56780)
 (gcm "cellGcmSetFlip" (ctx) 0)
-(gcm-vblank)
+(check "no flip handler before the vblank" (gcm-next-handler) 0)
+(gcm-vblank 33366)
 (check "flip handler" (list (gcm-next-handler) *gcm-handler-arg*) (list #x12340 1))
-(check "vblank handler" (list (gcm-next-handler) (gcm "cellGcmGetVBlankCount")) (list #x56780 1))
+(check "vblank handler" (list (gcm-next-handler) (gcm "cellGcmGetVBlankCount")) (list #x56780 2))
 (check "nothing more" (gcm-next-handler) 0)
+
+;;; the flip modes: VSYNC waits for the vblank, HSYNC and HSYNC_WITH_NOISE show at once; another value is
+;;; said, and shows at once
+(gcm "cellGcmSetFlipMode" 3)
+(check "HSYNC_WITH_NOISE: at once" (rsx-flip-sync *gcm-rsx*) 0)
+(gcm "cellGcmSetFlipMode" 2)
+(check "VSYNC: at the vblank" (rsx-flip-sync *gcm-rsx*) 1)
+(gcm "cellGcmSetFlipMode" 7)
+(check "mode 7: at once (said)" (rsx-flip-sync *gcm-rsx*) 0)
+(gcm "cellGcmSetFlipMode" 1)
+(check "HSYNC: at once" (rsx-flip-sync *gcm-rsx*) 0)
 
 ;;; the user interrupt: a user command owes the user handler a call with its cause
 (emit (rsx-assemble 0 '((GCM_SET_USER_COMMAND #x10001) (GCM_SET_USER_COMMAND 7))))
@@ -234,6 +255,10 @@
     (check "resc: the wait queued after the flip" (> (ctx-field 2) at) t)
     (mem-write 32 *gcm-control* (- (ctx-field 2) *io*))         ; the game's flush
     (gcm-service)
+    (check "resc: the flip waits for the vblank (VSYNC)"
+           (list (- (rsx-flips *gcm-rsx*) flips) (resc "cellRescGetFlipStatus"))
+           (list 0 cell_gcm_display_flip_status_waiting))
+    (gcm-vblank 50050)
     (check "resc: flipped to buffer 1, the status done"
            (list (- (rsx-flips *gcm-rsx*) flips) (rsx-flip-buffer *gcm-rsx*) (resc "cellRescGetFlipStatus"))
            (list 1 1 cell_gcm_display_flip_status_done))))

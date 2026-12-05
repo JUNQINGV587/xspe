@@ -1,0 +1,17 @@
+stop 6
+6 flips queued at us 1
+  before the first vblank (us) 16683
+flip 1: at us 16683, vblank 1, at its vblank's time 1
+flip 2: at us 33366, vblank 2, at its vblank's time 1
+flip 3: at us 50050, vblank 3, at its vblank's time 1
+flip 4: at us 66733, vblank 4, at its vblank's time 1
+flip 5: at us 83416, vblank 5, at its vblank's time 1
+flip 6: at us 100100, vblank 6, at its vblank's time 1
+flip 7: at us 116783, vblank 7, at its vblank's time 1
+handler calls 7
+wrap 1 returned at us 100286, after the seventh flip showed 0
+wrap 2 returned at us 116783, after the seventh flip showed 1
+wrap 3 returned at us 116968, after the seventh flip showed 1
+rsx status 1
+ref 12
+  the last filler's 12

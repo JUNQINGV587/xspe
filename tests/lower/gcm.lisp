@@ -1,6 +1,7 @@
 ;; cellGcmSys driving the RSX lowered to C: init, the IO map, a frame
 ;; written into the default context, the old flip command, the FIFO run by
-;; gcm-service, flip status and handlers, the segment wrap; against golden output
+;; gcm-service up to the flip, which shows at the vblank (the VSYNC flip
+;; mode), flip status and handlers, the segment wrap; against golden output
 (in-package :sys.ps3.lv2)
 
 ;; the program's addresses as +...+ constants: a short name made a constant in the HLE's package would make
@@ -58,6 +59,10 @@
     (line "flip status before" (call-hle "cellGcmSys" "cellGcmGetFlipStatus" cpu))
     (mem-write 32 *gcm-control* (- (ctx-current) +io+))
     (line "service" (gcm-service))
+    ;; the VSYNC flip mode's: the FIFO waits at the flip until the next vblank
+    (line "flips before the vblank" (rsx-flips *gcm-rsx*))
+    (gcm-vblank 16683)
+    (line "flip time" (call-hle "cellGcmSys" "cellGcmGetLastFlipTime" cpu))
     (line "flip status" (call-hle "cellGcmSys" "cellGcmGetFlipStatus" cpu))
     (line "flips" (rsx-flips *gcm-rsx*))
     (line "ref" (mem-read 32 (+ *gcm-control* 8)))

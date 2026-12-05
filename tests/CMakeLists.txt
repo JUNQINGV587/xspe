@@ -524,6 +524,9 @@ xspe_lower_test(statethr ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethr
 # the PS3's time sources together: a sleep never ends before its time by mftb, lv2's clocks keep pace with it
 xspe_lower_test(ps3time ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/ps3time.lisp)
+# VSYNC flips on the deterministic scheduler: one a vblank, at the vblank's time; a full command buffer waits for the FIFO
+xspe_lower_test(flipvsync ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/flipvsync.lisp)
 # the time of the files the guest changes on the deterministic scheduler: the guest's date, the same in every run
 xspe_lower_test(fstime ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/fstime.lisp)

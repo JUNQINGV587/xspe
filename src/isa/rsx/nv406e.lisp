@@ -113,10 +113,28 @@
     (let ((a (+ (rsx-driver-info rsx) rsx-driver-head-flags (* rsx-driver-head-size i))))
       (mem-write 32 a (logior (mem-read 32 a) #x40000000 (if (< value 32) (ash 1 value) 0))))))
 
+(defun rsx-flip-synced (rsx buffer)
+  "a flip method of display buffer BUFFER: at once, or with FLIP-SYNC 1 once
+   the display's next vblank came (RSX-VBLANK); until then the FIFO waits
+   at it, as at a semaphore"
+  (declare (type rsx rsx) (type u32 buffer))
+  (if (or (= (rsx-flip-sync rsx) 0) (= (rsx-flip-wait rsx) 2))
+      (progn (setf (rsx-flip-wait rsx) 0)
+             (rsx-flip rsx buffer))
+      (setf (rsx-flip-wait rsx) 1 (rsx-status rsx) +rsx-blocked+)))
+
+(defun rsx-vblank (rsx)
+  "the display's vertical blank: the flip the FIFO waits at may show when it
+   next runs -> 1 when a flip waited, else 0"
+  (declare (type rsx rsx))
+  (if (= (rsx-flip-wait rsx) 1)
+      (progn (setf (rsx-flip-wait rsx) 2) 1)
+      0))
+
 (defmethod-rsx GCM_FLIP_HEAD (#xE920 2 4) (value i)
   "flip head I to display buffer VALUE (bits 0..2)"
-  (rsx-flip rsx value))
+  (rsx-flip-synced rsx value))
 
 (defmethod-rsx GCM_FLIP_COMMAND #xFEAC (value)
   "the flip that cellGcmSetFlipCommand writes: display buffer VALUE"
-  (rsx-flip rsx value))
+  (rsx-flip-synced rsx value))

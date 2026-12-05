@@ -26,7 +26,9 @@
 ;;;; Display. The HLE registers up to 8 display buffers (offsets in local
 ;;;; memory); a flip method selects one, marks the flip done (FLIP-STATUS 0,
 ;;;; CELL_GCM_DISPLAY_FLIP_STATUS_DONE) and counts a flip handler call for
-;;;; the HLE to deliver.
+;;;; the HLE to deliver. With FLIP-SYNC 1 (the HLE's VSYNC flip mode) the
+;;;; FIFO waits at a flip method until the display's next vblank, which the
+;;;; HLE says with RSX-VBLANK.
 ;;;;
 ;;;; Events. Each clear, draw and flip calls (RSX-EVENT rsx kind) after the
 ;;;; abstract state records it (gfx-clear, gfx-draw, gfx-flip). Here it
@@ -104,6 +106,8 @@
   (flip-buffer 0 :type u32)
   (flip-status 0 :type u8)              ; 0 done, 1 waiting (cellGcmResetFlipStatus)
   (flip-handlers 0 :type u32)           ; flip handler calls owed to the PPU
+  (flip-sync 0 :type u1)                ; 1: a flip waits for the display's next vblank (the HLE's VSYNC mode)
+  (flip-wait 0 :type u8)                ; 0 none; 1 the FIFO waits at a flip for the vblank; 2 the vblank came
   ;; user interrupts (GCM_SET_USER_COMMAND) owed to the PPU: their causes,
   ;; the oldest at USER-HEAD
   (user-causes (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -162,7 +166,7 @@
            (rsx-draw-count rsx) 0 (rsx-immediate-count rsx) 0 (rsx-immediate-lost rsx) 0
            (rsx-immediate-gaps rsx) 0 (rsx-inline-fill rsx) 0 (rsx-program-uploads rsx) 0 (rsx-io-mapped rsx) 0
            (rsx-display-count rsx) 0 (rsx-flips rsx) 0 (rsx-flip-buffer rsx) 0 (rsx-flip-status rsx) 0
-           (rsx-flip-handlers rsx) 0 (rsx-user-head rsx) 0 (rsx-user-count rsx) 0 (rsx-transfers rsx) 0
+           (rsx-flip-handlers rsx) 0 (rsx-flip-sync rsx) 0 (rsx-flip-wait rsx) 0 (rsx-user-head rsx) 0 (rsx-user-count rsx) 0 (rsx-transfers rsx) 0
            (rsx-blits rsx) 0 (rsx-draws rsx) 0 (rsx-clears rsx) 0 (rsx-first-draw rsx) 0 (rsx-first-content rsx) 0
            (rsx-cpu-frames rsx) 0 (rsx-display-shown rsx) 0)
      (rsx-reset-clip rsx)

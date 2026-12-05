@@ -28,7 +28,14 @@
 ;;;;            the reports at +#x1400, 2048 of 16 bytes).
 ;;;;   display  up to 8 display buffers; a flip method (GCM_FLIP_COMMAND)
 ;;;;            marks the flip done and owes the flip handler a call, which
-;;;;            the scheduler delivers (GCM-NEXT-HANDLER).
+;;;;            the scheduler delivers (GCM-NEXT-HANDLER). In the VSYNC flip
+;;;;            mode (cellGcmSetFlipMode, the default) a flip shows at the
+;;;;            display's next vblank, as the mode's name says (lv1's
+;;;;            display sync, L1GPU_DISPLAY_SYNC_VSYNC in Linux's ps3gpu.h;
+;;;;            PSL1GHT's GCM_FLIP_VSYNC "flip on vertical sync"): the FIFO
+;;;;            waits at the flip until GCM-VBLANK, and the flip's time
+;;;;            (cellGcmGetLastFlipTime) is the vblank's. HSYNC flips show
+;;;;            at once (an hsync is microseconds away).
 ;;;;
 ;;;; *GCM-TRACE* 1 prints each call that configures the RSX, with its
 ;;;; arguments (through the console host interfaces).
@@ -46,7 +53,9 @@
 (defconstant cell_gcm_location_main 1)
 (defconstant cell_gcm_display_flip_status_done 0)
 (defconstant cell_gcm_display_flip_status_waiting 1)
+(defconstant cell_gcm_display_hsync 1)
 (defconstant cell_gcm_display_vsync 2)
+(defconstant cell_gcm_display_hsync_with_noise 3)
 
 (defconstant rsx-local-base #xC0000000)
 (defconstant rsx-local-size #x0F900000)
@@ -140,6 +149,7 @@
         *gcm-vblank-count* 0 *gcm-vblank-handlers* 0 *gcm-handler-arg* 0 *gcm-reserved* 0
         *gcm-command-size* #x400 *gcm-segment-size* #x100 *gcm-last-flip-time* 0
         *gcm-last-vblank-time* 0)
+  (setf (rsx-flip-sync *gcm-rsx*) 1)    ; the VSYNC mode's
   (dotimes (i 4096) (setf (aref *gcm-ea-io* i) #xFFFF)))
 
 ;;; ---- tracing -------------------------------------------------------------------------------------
@@ -209,18 +219,32 @@
    the GCM functions that wait for the RSX call it themselves."
   (if (= *gcm-control* 0)
       +rsx-idle+
-      (progn
+      (let ((flips (rsx-flips *gcm-rsx*)))
         (rsx-run *gcm-rsx* gcm-service-budget)
+        (unless (= flips (rsx-flips *gcm-rsx*))
+          (setq *gcm-last-flip-time* (clock-now)))
         (rsx-status *gcm-rsx*))))
 
-(defun gcm-vblank ()
-  "A vertical blank (60 times a second, from the platform's timer): count it
-   and owe the vblank handler a call"
+(defun gcm-vblank (at)
+  "A vertical blank at virtual time AT (60 times a second, from the
+   platform's timer): count it, owe the vblank handler a call, and show the
+   flip the FIFO waits at (VSYNC), at AT"
+  (declare (type (unsigned-byte 64) at))
   (setq *gcm-vblank-count* (wrap 32 (+ *gcm-vblank-count* 1))
-        *gcm-last-vblank-time* (clock-now))
+        *gcm-last-vblank-time* at)
   (unless (= *gcm-vblank-handler* 0)
     (setq *gcm-vblank-handlers* (wrap 32 (+ *gcm-vblank-handlers* 1))))
+  (when (and (= (rsx-vblank *gcm-rsx*) 1) (/= *gcm-control* 0))
+    (let ((flips (rsx-flips *gcm-rsx*)))
+      (gcm-service)
+      (unless (= flips (rsx-flips *gcm-rsx*))
+        (setq *gcm-last-flip-time* at))
+      (hle-retry-wake *gcm-control*)))   ; a full command buffer waits for the FIFO
   nil)
+
+(defun gcm-flip-waits-p ()
+  "does the FIFO wait at a flip for the next vblank?"
+  (= (rsx-flip-wait *gcm-rsx*) 1))
 
 (defun gcm-next-handler ()
   "The next handler call the RSX owes the PPU -> the OPD of the handler (0
@@ -278,24 +302,41 @@
     (gcm-trace "wrap" current next (rsx-status *gcm-rsx*))
     cell_ok))
 
-(defhle "cellGcmSys" "cellGcmCallback" ((context u32) (count u32))
-  ;; context->callback of the default context: the RSX runs synchronously, so
-  ;; once it has caught up with PUT the next segment is free
-  (gcm-wrap context))
+(defun gcm-next-free-p (context)
+  "has the RSX left the segment after the default context's current one? It
+   may not have when the FIFO waits (a semaphore, a VSYNC flip): the next
+   segment then still holds commands it has to run"
+  (declare (type (unsigned-byte 32) context))
+  (gcm-flush context)
+  (let* ((next (gcm-next-segment (guest-ref cell-gcm-context-data current context)))
+         (from (gcm-io-offset next))
+         (to (gcm-io-offset (+ (logand next (lognot (- gcm-segment 1))) gcm-segment)))
+         (get (guest-ref cell-gcm-control get *gcm-control*)))
+    (not (and (/= (rsx-status *gcm-rsx*) +rsx-idle+) (>= get from) (< get to)))))
 
-(defun gcm-reserve (context words)
-  "room for WORDS words at CONTEXT's current position (wrapping the default context)"
+(defhle "cellGcmSys" "cellGcmCallback" ((context u32) (count u32))
+  ;; context->callback of the default context: the next segment once the RSX
+  ;; has left it; until then the game waits, as the console's callback does
+  (if (gcm-next-free-p context)
+      (gcm-wrap context)
+      (hle-retry cpu *gcm-control*)))
+
+(defun gcm-room-p (context words)
+  "is there room for WORDS words at CONTEXT's current position, wrapping the
+   default context into its next segment when the RSX has left it? NIL: the
+   caller waits (HLE-RETRY) before it writes anything"
   (declare (type (unsigned-byte 32) context words))
-  (when (and (= context *gcm-context*)
-             (> (+ (guest-ref cell-gcm-context-data current context) (* 4 words))
-                (guest-ref cell-gcm-context-data end context)))
-    (gcm-wrap context))
-  nil)
+  (cond ((or (/= context *gcm-context*)
+             (<= (+ (guest-ref cell-gcm-context-data current context) (* 4 words))
+                 (guest-ref cell-gcm-context-data end context)))
+         t)
+        ((gcm-next-free-p context) (gcm-wrap context) t)
+        (t nil)))
 
 (defun gcm-command (context method count a b)
-  "write a command of COUNT (1 or 2) arguments A, B to METHOD at CONTEXT's current position"
+  "write a command of COUNT (1 or 2) arguments A, B to METHOD at CONTEXT's
+   current position, which GCM-ROOM-P made room at"
   (declare (type (unsigned-byte 32) context method count a b))
-  (gcm-reserve context (+ count 1))
   (let ((at (guest-ref cell-gcm-context-data current context)))
     (mem-write 32 at (logior (ash count 18) method))
     (mem-write 32 (+ at 4) a)
@@ -580,7 +621,12 @@
 (defhle "cellGcmSys" "cellGcmSetFlipMode" ((mode u32))
   (:returns void)
   (gcm-trace "cellGcmSetFlipMode" mode)
-  (setq *gcm-flip-mode* mode))
+  (unless (or (= mode cell_gcm_display_hsync) (= mode cell_gcm_display_vsync)
+              (= mode cell_gcm_display_hsync_with_noise))
+    (lib:say 0 "gcm: cellGcmSetFlipMode: mode " (udec mode) " is none of 1 (HSYNC), 2 (VSYNC) and 3"
+             " (HSYNC_WITH_NOISE); flips show at once, as in HSYNC"))
+  (setq *gcm-flip-mode* mode)
+  (setf (rsx-flip-sync *gcm-rsx*) (if (= mode cell_gcm_display_vsync) 1 0)))
 
 (defhle "cellGcmSys" "cellGcmSetFlipHandler" ((handler u32))
   (:returns void)
@@ -606,7 +652,8 @@
   (setq *gcm-graphics-handler* handler))
 
 (defun gcm-prepare-flip (context id)
-  "write the flip of display buffer ID at CONTEXT's current position -> ID, or an error"
+  "write the flip of display buffer ID at CONTEXT's current position, where
+   GCM-ROOM-P made room for 2 words -> ID, or an error"
   (declare (type (unsigned-byte 32) context id))
   (gcm-trace "flip" context id)
   (if (> id 7)
@@ -615,25 +662,26 @@
              id)))
 
 (defhle "cellGcmSys" "cellGcmSetPrepareFlip" ((context u32) (id u32))
-  (gcm-prepare-flip context id))
+  (if (gcm-room-p context 2) (gcm-prepare-flip context id) (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "cellGcmSetFlip" ((context u32) (id u32))
-  ;; the flip and the commands before it go to the RSX now
-  (if (= (gcm-prepare-flip context id) cell_gcm_error_failure)
-      cell_gcm_error_failure
-      (progn (gcm-flush context)
-             (setq *gcm-last-flip-time* (clock-now))
-             cell_ok)))
+  ;; the flip and the commands before it go to the RSX now; the flip's time is
+  ;; when it shows (gcm-service, gcm-vblank)
+  (cond ((not (gcm-room-p context 2)) (hle-retry cpu *gcm-control*))
+        ((= (gcm-prepare-flip context id) cell_gcm_error_failure) cell_gcm_error_failure)
+        (t (gcm-flush context) cell_ok)))
 
 (defhle "cellGcmSys" "_cellGcmSetFlipCommand" ((context u32) (id u32))
   (:returns void)
-  (gcm-prepare-flip context id))
+  (if (gcm-room-p context 2) (gcm-prepare-flip context id) (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "_cellGcmSetFlipCommandWithWaitLabel" ((context u32) (id u32) (label u32) (value u32))
   (:returns void)
-  ;; wait for the label to hold VALUE, then flip
-  (gcm-command context (gcm-method NV406E_SEMAPHORE_OFFSET) 2 (* 16 (ldb (byte 8 0) label)) value)
-  (gcm-prepare-flip context id))
+  ;; wait for the label to hold VALUE, then flip: both in one segment
+  (if (gcm-room-p context 5)
+      (progn (gcm-command context (gcm-method NV406E_SEMAPHORE_OFFSET) 2 (* 16 (ldb (byte 8 0) label)) value)
+             (gcm-prepare-flip context id))
+      (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "cellGcmSetFlipImmediate" ((id u8))
   ;; the flip, without the FIFO: display buffer ID now, the flip handler owed
@@ -646,11 +694,15 @@
 (defhle "cellGcmSys" "cellGcmSetWaitFlip" ((context u32))
   (:returns void)
   ;; the FIFO waits until the last flip is done: label 1 is 0 (rsx-flip clears it)
-  (gcm-command context (gcm-method NV406E_SEMAPHORE_OFFSET) 2 #x10 0))
+  (if (gcm-room-p context 3)
+      (gcm-command context (gcm-method NV406E_SEMAPHORE_OFFSET) 2 #x10 0)
+      (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "cellGcmSetUserCommand" ((context u32) (cause u32))
   (:returns void)
-  (gcm-command context (gcm-method GCM_SET_USER_COMMAND) 1 cause 0))
+  (if (gcm-room-p context 2)
+      (gcm-command context (gcm-method GCM_SET_USER_COMMAND) 1 cause 0)
+      (hle-retry cpu *gcm-control*)))
 
 (defhle "cellGcmSys" "cellGcmGetLastFlipTime" ()
   (:returns u64)
