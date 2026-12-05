@@ -9,14 +9,14 @@
      (defgcnop s_add_u32 sop2 0 "D.u = S0.u + S1.u. SCC = carry out.")
    The field table's errors are mended by the errata below (src/isa/gcn/README.md, "Errata"), each found by a
    check the generator makes (fields that overlap or leave bits out); what it can't read is listed in
-   DIR/unread.lisp with why. --family names the generation: gfx7 here; a gfx10 (RDNA) guide, whose chapter and
-   format names differ, is a family of its own (src/isa/rdna), the same reader with its own section names and
-   errata (k_families). */
+   DIR/unread.lisp with why. --family names the generation: gfx7 here; gfx10 (RDNA, src/isa/rdna), whose guide
+   prints its opcode tables in another layout, is gfx10.c's reader (--model names the file it writes). */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "gfx10.h"
 #include "sem.h"
 
 typedef struct { char name[24]; int lo, w; } Field;
@@ -119,7 +119,7 @@ static int is_noise(const char* l) {
 }
 
 int main(int argc, char** argv) {
-    const char *text = NULL, *sha = NULL, *dir = NULL, *family = "gfx7";
+    const char *text = NULL, *sha = NULL, *dir = NULL, *family = "gfx7", *model = "rdna2";
     FILE* in;
     static char line[4096];
     int i, in_chapter = 0, in_op = 0;
@@ -131,11 +131,13 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--sha256") && i + 1 < argc) sha = argv[++i];
         else if (!strcmp(argv[i], "--family") && i + 1 < argc) family = argv[++i];
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) dir = argv[++i];
+        else if (!strcmp(argv[i], "--model") && i + 1 < argc) model = argv[++i];
     }
+    if (!strcmp(family, "gfx10") && text && sha && dir) return gfx10_main(text, sha, dir, model);
     for (i = 0; k_families[i].family; ++i)
         if (!strcmp(k_families[i].family, family)) fam = &k_families[i];
     if (!text || !sha || !dir || !fam) {
-        fprintf(stderr, "usage: gcngen --text ISA.TXT --sha256 HEX --family gfx7 -o DIR\n");
+        fprintf(stderr, "usage: gcngen --text ISA.TXT --sha256 HEX --family gfx7|gfx10 [--model M] -o DIR\n");
         return 2;
     }
     in = fopen(text, "r");

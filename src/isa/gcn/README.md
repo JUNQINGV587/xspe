@@ -62,9 +62,8 @@ format and an opcode index).
 
 ## Not done yet, and the seams
 
-* gfx10 (RDNA, the PS5): `gcngen --family` selects the generation
-  (`k_families`); an RDNA guide is another family with its own chapter and
-  errata, writing `src/isa/rdna/gen` with the same forms (`defgcnformat`,
-  `defgcnop`), so an RDNA ISA reuses `defgcn.lisp`'s registry and decoder.
+* gfx10 (RDNA, the PS5 and the Xbox Series): `gcngen --family gfx10` is
+  `tools/gcngen/gfx10.c`, which reads the RDNA 2 guide's opcode tables into
+  `src/isa/rdna/gen/rdna2.lisp` (`defrdnaenc`, src/isa/rdna/README.md).
 * The Liverpool command processor (PM4) is its own ISA (to come:
   `src/isa/pm4`), writing the abstract graphics state (docs/gfx.md).
