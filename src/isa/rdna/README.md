@@ -119,6 +119,9 @@ lists none of them until a source says so.
   gfx1013 build decodes no instruction but EXP.
 * Semantics: the wave's lanes under EXEC, in the core's lane vocabulary,
   read from chapter 12's pseudo-code as `tools/gcngen/sem.c` reads GCN's.
+  This is the work that is left for the GPU hosts: from the semantics,
+  ctil and the matcher derive the SPIR-V (and a later Metal) code. A pair
+  declares only what is its own; it is not a hand-written translator.
 * A step function that consumes the literal, DPP/SDWA and NSA dwords; an
-  assembler; a pair to SPIR-V (as `src/isel/gcnspvt.lisp` is GCN's).
+  assembler.
 * A machine for the Xbox Series.
