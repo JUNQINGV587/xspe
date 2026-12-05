@@ -387,6 +387,13 @@
         (fsign (and (eq (second expr) :f64) (list `(ash ,(third expr) -63))))
         (fzero-p (and (eq (second expr) :f64) (list `(= (logand ,(third expr) ,(1- (ash 1 63))) 0))))
         (finf-p (and (eq (second expr) :f64) (list `(= (logand ,(third expr) ,(1- (ash 1 63))) #x7FF0000000000000))))
+        ;; a NaN: the exponent all ones and a fraction; a signaling one with the quiet bit (51) clear; a
+        ;; NaN quieted: that bit set
+        (fnan-p (and (eq (second expr) :f64) (list `(> (logand ,(third expr) ,(1- (ash 1 63))) #x7FF0000000000000))))
+        (fsnan-p (and (eq (second expr) :f64)
+                      (list `(and (> (logand ,(third expr) ,(1- (ash 1 63))) #x7FF0000000000000)
+                                  (= (logand ,(third expr) ,(ash 1 51)) 0)))))
+        (fquiet (and (eq (second expr) :f64) (list `(logior ,(third expr) ,(ash 1 51)))))
         ;; the quiet comparisons of operands that are no NaN: two patterns not
         ;; negative and finite are ordered as the integers they are; any others
         ;; by their order keys (FKEY)
@@ -402,9 +409,11 @@
         (t nil))))
 
   (defun fexact-spell-test (test)
-    "TEST with each float zero test, comparison and compared sign spelled by
-     its bits (FBITS-ALTERNATIVES), a comparison's 1 or 0 read as the test;
-     nil when none of them has such a spelling"
+    "TEST with each float zero, NaN and infinity test, comparison and
+     compared sign spelled by its bits (FBITS-ALTERNATIVES), a comparison's 1
+     or 0 read as the test, and a test of an inexact flag by the operation's
+     directed results (FEXACT-INEXACT-TEST); nil when none of them has such a
+     spelling"
     (let ((changed nil))
       (labels ((spell (x)
                  (cond ((atom x) x)
@@ -417,9 +426,11 @@
                                                                           (first (fbits-alternatives a)))))
                                                             (if alt (progn (setq changed t) alt) a)))
                                               (cdr x))))
-                       ((eq (car x) 'fzero-p)
+                       ((member (car x) '(fzero-p fnan-p fsnan-p finf-p))
                         (let ((alt (first (fbits-alternatives x))))
                           (if alt (progn (setq changed t) alt) x)))
+                       ;; an operation's inexact flag: its two directed results
+                       ((fexact-inexact-test x) (setq changed t) (fexact-inexact-test x))
                        ;; (= (flt ...) 1) and (= (flt ...) 0), fle and feq alike
                        ((and (eq (car x) '=) (= (length x) 3) (member (third x) '(0 1))
                              (consp (second x)) (member (car (second x)) '(flt fle feq)))
@@ -603,6 +614,7 @@
      conditions hold"
     (or
      (fbits-alternatives expr)
+     (let ((c (fexact-mode-choice expr))) (and c (list c)))
      (fexact-int-to-f expr)
      (fexact-truncate expr)
      (fexact-rtz-quotient expr)
@@ -621,7 +633,101 @@
                (fexact-product (fourth expr) (fifth expr)))
       (list `(fadd :f64 ,(third expr) (fmul :f64 :rne ,(fourth expr) ,(fifth expr)) ,(sixth expr))))))
 
-  ;; ---- each exact case sampled in the run that trusts it ----------------------------
+;; ---- a mode that is a value, an inexact flag --------------------------------------
+  ;; Two identities that hold for every operand, with no condition read off the
+  ;; expression:
+  ;;  - an operation whose rounding mode is a value (PowerPC's FPSCR[RN]) is
+  ;;    the choice, by that value, among the operation in each mode the value
+  ;;    can give (FEXACT-MODE-CHOICE): the primitive reads the value as the
+  ;;    code of a mode (ROUNDING-FORM), and the choice gives it that mode;
+  ;;  - an operation's inexact flag (FFLAGS' 16) is set exactly when its
+  ;;    results toward +infinity and toward -infinity differ, unless both are
+  ;;    zeros (FEXACT-INEXACT-TEST). An exact result is one value in every mode
+  ;;    (but the sign of an exact zero sum: x + -x is +0 upward, -0 downward);
+  ;;    an inexact one lies strictly between the two neighbours those modes
+  ;;    give (an overflow gives an infinity and the largest finite value, an
+  ;;    underflow a zero and the smallest subnormal); a NaN is the same NaN in
+  ;;    both, NaN rules reading no mode. PowerPC's single precision rounds to
+  ;;    odd by that flag of an operation toward zero, and x86's forms with a
+  ;;    static rounding give no flags.
+
+  (defparameter *fexact-mode-case* "a mode that is a value, as a choice of modes")
+  (defparameter *fexact-inexact-case* "inexact as two directed results")
+
+  (defun fexact-mode-position (expr)
+    "where an operation's rounding mode is in EXPR: 2 in (op fmt rm . args) of
+     the arithmetic, 3 in (fcvt to from rm x); nil for another form"
+    (and (consp expr)
+         (cond ((and (member (car expr) '(fadd fsub fmul fdiv ffma fsqrt)) (> (length expr) 3)) 2)
+               ((and (eq (car expr) 'fcvt) (= (length expr) 5)) 3)
+               (t nil))))
+
+  (defun fexact-mode-codes (m)
+    "the codes (0 to 4) of the rounding modes the value M can give, ascending,
+     enumerated over the bit fields and instruction fields it reads when they
+     come to 4 bits at most and it reads nothing else; nil otherwise"
+    (let ((parts nil) (other nil))
+      (labels ((walk (x)
+                 (cond ((consp x)
+                        (cond ((eq (car x) 'quote))
+                              ((and (eq (car x) 'bit-field) (integerp (third x)) (integerp (fourth x)))
+                               (pushnew (cons x (fourth x)) parts :test #'equal))
+                              (t (mapc #'walk (cdr x)))))
+                       ((and (symbolp x) x (not (eq x t)))
+                        (let ((w (cdr (assoc x *field-widths*))))
+                          (if w (pushnew (cons x w) parts :test #'equal) (setq other t)))))))
+        (walk m))
+      (let ((bits (reduce #'+ (mapcar #'cdr parts))))
+        (when (and (not other) parts (<= bits 4))
+          (let* ((vars (loop for p in parts collect (gensym "F")))
+                 (fn (eval `(function (lambda ,vars ,(sublis (mapcar (lambda (p v) (cons (car p) v)) parts vars) m :test #'equal)))))
+                 (codes nil))
+            (dotimes (k (ash 1 bits))
+              (let ((args nil) (shift 0))
+                (dolist (p parts)
+                  (push (ldb (byte (cdr p) shift) k) args)
+                  (incf shift (cdr p)))
+                (let ((c (apply fn (nreverse args))))
+                  (unless (and (integerp c) (<= 0 c 4)) (return-from fexact-mode-codes nil))
+                  (pushnew c codes))))
+            (sort codes #'<))))))
+
+  (defun fexact-in-mode (expr at mode)
+    "EXPR with the rounding mode at AT (FEXACT-MODE-POSITION) the keyword MODE"
+    (append (subseq expr 0 at) (list mode) (nthcdr (1+ at) expr)))
+
+  (defun fexact-mode-choice (expr)
+    "EXPR, an operation whose rounding mode is a value M, as the choice among
+     it in each mode M can give: (if (= M c) EXPR-in-c ...), the last code the
+     else; nil for a mode that is a keyword, or a value whose codes are not
+     known (FEXACT-MODE-CODES)"
+    (let ((at (fexact-mode-position expr)))
+      (when at
+        (let* ((m (nth at expr)) (codes (and (not (keywordp m)) (fexact-mode-codes m))))
+          (when codes
+            (let ((r (fexact-in-mode expr at (nth (car (last codes)) *rounding-modes*))))
+              (dolist (c (cdr (reverse codes)) r)
+                (setq r `(if (= ,m ,c) ,(fexact-in-mode expr at (nth c *rounding-modes*)) ,r)))))))))
+
+  (defun fexact-inexact-test (test)
+    "TEST, (/= (logand (fflags OP . ARGS) K) 0) or the same with =, K the
+     inexact flag, as OP's results toward +infinity and toward -infinity
+     differing and not both zeros (or its negation); nil for another test"
+    (when (and (consp test) (member (car test) '(= /=)) (= (length test) 3) (eql (third test) 0)
+               (consp (second test)) (eq (car (second test)) 'logand) (= (length (second test)) 3))
+      (let* ((fl (second (second test))) (k (third (second test)))
+             (kv (cond ((integerp k) k) ((and (symbolp k) (boundp k)) (symbol-value k)) (t nil))))
+        (when (and (eql kv 16) (consp fl) (eq (car fl) 'fflags))
+          (let* ((op (cdr fl))
+                 (op (subseq op 0 (or (position :tiny op) (length op))))
+                 (at (fexact-mode-position op))
+                 (fmt (second op)))
+            (when (and at (member fmt '(:f32 :f64)))
+              (let* ((up (fexact-in-mode op at :rup)) (down (fexact-in-mode op at :rdn))
+                     (differ `(and (not (= ,up ,down)) (not (and (fzero-p ,fmt ,up) (fzero-p ,fmt ,down))))))
+                (if (eq (car test) '/=) differ `(not ,differ)))))))))
+
+    ;; ---- each exact case sampled in the run that trusts it ----------------------------
   ;; The prover reads a guest's float operation through these spellings without
   ;; proving them (it has no IEEE circuits), so a wrong spelling would make a
   ;; wrong proof. FEXACT-CHECK samples each case's spelling, as this file
@@ -685,6 +791,39 @@
                                       (let ((e `(fabs :f64 ,wx))) (list e (funcall spell e)))
                                       (let ((e `(fzero-p :f64 ,wx)))
                                         (list `(b2i ,e) (let ((a (funcall spell e))) (and a `(b2i ,a)))))))))
+                 ;; NaN tests and a quieted NaN by their bits, on patterns with the exponent all ones
+                 ;; (an infinity, a quiet or a signaling NaN of either sign) and on finite ones
+                 (cons "NaN bits"
+                       (fexact-differences
+                        (let ((nx `(logior #x7FF0000000000000 (ash (bit-field x 0 23) 29) (ash (bit-at y 31) 63))))
+                          (loop for v in (list nx wx)
+                                append (append (loop for op in '(fnan-p fsnan-p finf-p)
+                                                     collect (let ((e `(,op :f64 ,v)))
+                                                               (list `(b2i ,e) (let ((a (funcall spell e))) (and a `(b2i ,a))))))
+                                               (list (let ((e `(fquiet :f64 ,v))) (list e (funcall spell e)))))))))
+                 ;; each operation with the mode a value as FPSCR[RN] gives it, on doubles with full
+                 ;; significands (a quotient of two singles) and on the singles
+                 (cons *fexact-mode-case*
+                       (fexact-differences
+                        (let ((m '(if (= (bit-field z 0 2) 0) 0 (+ (bit-field z 0 2) 1)))
+                              (a `(fdiv :f64 :rne ,wx ,wy)) (b `(fdiv :f64 :rne ,wy ,wx)))
+                          (loop for e in (list `(fadd :f64 ,m ,a ,b) `(fsub :f64 ,m ,wx ,a) `(fmul :f64 ,m ,a ,b)
+                                               `(fdiv :f64 ,m ,wx ,wy) `(fsqrt :f64 ,m (fabs :f64 ,a))
+                                               `(ffma :f64 ,m ,a ,b ,wx) `(fcvt :f32 :f64 ,m ,a))
+                                collect (list e (fexact-mode-choice e))))))
+                 ;; each operation's inexact flag toward zero against its two directed results, on
+                 ;; doubles with full significands, on the singles and on the NaN and zero they make
+                 (cons *fexact-inexact-case*
+                       (fexact-differences
+                        (let ((a `(fdiv :f64 :rne ,wx ,wy)) (b `(fdiv :f64 :rne ,wy ,wz)))
+                          (loop for e in (list `(fadd :f64 :rtz ,a ,b) `(fadd :f64 :rtz ,wx ,(list 'fneg :f64 wx))
+                                               `(fsub :f64 :rtz ,a ,wz) `(fmul :f64 :rtz ,a ,b) `(fmul :f64 :rtz ,wx ,wy)
+                                               `(fdiv :f64 :rtz ,wx ,wy) `(fsqrt :f64 :rtz (fabs :f64 ,a))
+                                               `(ffma :f64 :rtz ,a ,b ,wz) `(fcvt :f32 :f64 :rtz ,a))
+                                append (loop for test in (list `(/= (logand (fflags ,@e) +fflag-inexact+) 0)
+                                                               `(= (logand (fflags ,@e :tiny :before) 16) 0))
+                                             collect (list `(b2i ,test)
+                                                           (let ((sp (fexact-inexact-test test))) (and sp `(b2i ,sp)))))))))
                  (cons "truncation by the magic number"
                        (fexact-differences
                         (loop for (lo hi) in '((#x-80000000 #x7FFFFFFF) (0 #xFFFFFFFF))

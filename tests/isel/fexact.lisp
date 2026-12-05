@@ -461,3 +461,54 @@
     ;; the sampled check of the run that trusts the rule
     (let ((c (assoc *fexact-single-read-case* (fexact-check) :test #'string=)))
       (format t "~A, sampled by the run: ~D of ~D differ~%" (car c) (cadr c) (cddr c)))))
+
+;; 8. identities with no condition (fexact.lisp): an operation whose rounding mode is a value
+;; (PowerPC's FPSCR[RN]) is the choice among it in the modes the value can give; an inexact flag
+;; is the operation's two directed results differing, not both zeros; the NaN tests and a quieted
+;; NaN are bits. Each sampled by the run, and the prover takes them, on finite operands (where it
+;; reads a float operation as a function of its operands' bits)
+(let* ((*print-pretty* nil) (*prove-build-mode* :hle)
+       (fields '((d . 64) (e . 64) (fpscr . 32)))
+       (m '(if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)))
+       (finite '(and (/= (bit-field d 52 11) 2047) (/= (bit-field e 52 11) 2047))))
+  (flet ((show (what r) (format t "~A: ~(~S~)~%" what (status-shown r))))
+    (format t "the modes FPSCR[RN] gives, as codes: ~S~%" (fexact-mode-codes m))
+    (format t "  a 3-bit field as the mode (it may give no mode): ~S~%" (fexact-mode-codes '(bit-field fpscr 0 3)))
+    (format t "  a value read from no field: ~S~%" (fexact-mode-codes '(logand d 3)))
+    (format t "a sum in that mode: ~(~S~)~%" (fexact-mode-choice `(fadd :f64 ,m d e)))
+    (format t "  a conversion to single: ~(~S~)~%" (fexact-mode-choice `(fcvt :f32 :f64 ,m d)))
+    (show "the sum in the mode FPSCR[RN] gives = the choice of the four"
+          (prove-same `(fadd :f64 ,m d e)
+                      `(if (= (bit-field fpscr 0 2) 0) (fadd :f64 :rne d e)
+                           (if (= (bit-field fpscr 0 2) 1) (fadd :f64 :rtz d e)
+                               (if (= (bit-field fpscr 0 2) 2) (fadd :f64 :rup d e) (fadd :f64 :rdn d e))))
+                      :fields fields :assume finite))
+    (show "  upward and downward swapped (wrong)"
+          (prove-same `(fadd :f64 ,m d e)
+                      `(if (= (bit-field fpscr 0 2) 0) (fadd :f64 :rne d e)
+                           (if (= (bit-field fpscr 0 2) 1) (fadd :f64 :rtz d e)
+                               (if (= (bit-field fpscr 0 2) 2) (fadd :f64 :rdn d e) (fadd :f64 :rup d e))))
+                      :fields fields :assume finite))
+    (let ((test '(/= (logand (fflags fadd :f64 :rtz d e) +fflag-inexact+) 0)))
+      (format t "an inexact flag toward zero: ~(~S~)~%" (fexact-inexact-test test))
+      (show "  the flag = the two directed sums differ, not both zeros"
+            (prove-same `(b2i ,test)
+                        '(b2i (and (not (= (fadd :f64 :rup d e) (fadd :f64 :rdn d e)))
+                                   (not (and (fzero-p :f64 (fadd :f64 :rup d e)) (fzero-p :f64 (fadd :f64 :rdn d e))))))
+                        :fields fields :assume finite)))
+    (format t "NaN tests by their bits:~{ ~(~S~)~}~%"
+            (mapcar (lambda (op) (first (fbits-alternatives `(,op :f64 d)))) '(fnan-p fsnan-p fquiet)))
+    (show "a signaling NaN = a NaN with its quiet bit clear"
+          (prove-same '(b2i (fsnan-p :f64 d)) '(b2i (and (fnan-p :f64 d) (= (bit-at d 51) 0))) :fields fields))
+    (show "an infinity = its magnitude's bits" 
+          (prove-same '(b2i (finf-p :f64 d)) '(b2i (= (logand d #x7FFFFFFFFFFFFFFF) #x7FF0000000000000)) :fields fields))
+    (show "  a NaN's bits for it (wrong)"
+          (prove-same '(b2i (finf-p :f64 d)) '(b2i (> (logand d #x7FFFFFFFFFFFFFFF) #x7FF0000000000000)) :fields fields))
+    ;; the zero clause is needed: x + -x is an exact +0 upward and -0 downward
+    (let* ((e `(fadd :f64 :rtz ,*wide-x* (fneg :f64 ,*wide-x*)))
+           (r (fexact-differences (list (list `(b2i (/= (logand (fflags ,@e) 16) 0))
+                                              `(b2i (not (= ,(fexact-in-mode e 2 :rup) ,(fexact-in-mode e 2 :rdn)))))))))
+      (format t "  without its zero clause, on x + -x: ~D of ~D differ~%" (car r) (cdr r)))
+    (dolist (name (list "NaN bits" *fexact-mode-case* *fexact-inexact-case*))
+      (let ((c (assoc name (fexact-check) :test #'string=)))
+        (format t "~A, sampled by the run: ~D of ~D differ~%" (car c) (cadr c) (cddr c))))))

@@ -760,6 +760,10 @@
            ((eq op 'or) (let ((r 0)) (dolist (a args r) (setq r (aig-or r (blast-bool a env))))))
            ((eq op 'if)
             (aig-mux (blast-bool (first args) env) (blast-bool (second args) env) (blast-bool (third args) env)))
+           ;; an inexact flag: its operation's two directed results (fexact.lisp)
+           ((and (member op '(= /=)) (fexact-inexact-test x))
+            (pushnew *fexact-inexact-case* *prove-exact* :test #'string=)
+            (blast-bool (fexact-inexact-test x) env))
            ((member op '(= /= < > <= >=))
             (let ((vs (blast-args args env nil)) (r 1))
               (loop for (a b) on vs while b
@@ -798,6 +802,13 @@
               (dotimes (i (1- w) r) (setq r (aig-and r (logxor 1 (bv-bit v i)))))))
            ((and (eq op 'fnan-p) (member (first args) '(:f32 :f64)))
             (bv-fnan (blast (second args) env (float-width (first args))) (float-width (first args))))
+           ;; an infinity: the exponent all ones, no fraction; a signaling NaN: a NaN whose quiet
+           ;; bit (the fraction's top) is clear
+           ((and (member op '(finf-p fsnan-p)) (member (first args) '(:f32 :f64)))
+            (let* ((w (float-width (first args))) (v (blast (second args) env w)) (q (if (= w 64) 51 22)))
+              (if (eq op 'finf-p)
+                  (aig-and (bv-fnonfinite v w) (logxor 1 (bv-fnan v w)))
+                  (aig-and (bv-fnan v w) (logxor 1 (bv-bit v q))))))
            ((eq op 'progn) (let ((r 1)) (dolist (f args r) (setq r (blast-bool f env)))))
            ((and (symbolp op) (macro-function op)) (blast-bool (macroexpand-1 x) env))
            (t (unprovable "a test the prover does not know" op)))))))
@@ -900,8 +911,10 @@
 
   (defun float-exact-spelling (x)
     "-> X spelled by an exact case (FEXACT-ALTERNATIVES' first) and the case's
-     name, or nil; a difference is always the sum of the negated subtrahend"
-    (cond ((and (eq (car x) 'fsub) (= (length x) 5))
+     name, or nil; a difference is always the sum of the negated subtrahend,
+     and an operation whose mode is a value the choice among its modes"
+    (cond ((fexact-mode-choice x) (values (fexact-mode-choice x) *fexact-mode-case*))
+          ((and (eq (car x) 'fsub) (= (length x) 5))
            (values `(fadd ,(second x) ,(third x) ,(fourth x) (fneg ,(second x) ,(fifth x))) nil))
           (t (let ((alt (first (fexact-alternatives x))))
                (and alt (values alt (case (car x)

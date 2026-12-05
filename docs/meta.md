@@ -321,7 +321,14 @@ proved by one of:
   * results that are exact in the target format (a conversion to a wider
     format, a multiplication by a power of two without overflow or
     underflow, negation and absolute value as sign-bit operations);
-  * Sterbenz's lemma (x − y exact when y/2 ≤ x ≤ 2y).
+  * Sterbenz's lemma (x − y exact when y/2 ≤ x ≤ 2y);
+  * identities with no condition (`src/isel/fexact.lisp`): an operation
+    whose rounding mode is a value (PowerPC's FPSCR[RN]) is the choice
+    among it in each mode the value can give; an operation's inexact flag
+    is set exactly when its results toward +infinity and toward -infinity
+    differ and are not both zeros, which a host form with a static
+    rounding and no flags can compute; NaN tests and a quieted NaN are
+    bit operations.
 
   These are proved with an IEEE error model argument written down with
   the rule;
