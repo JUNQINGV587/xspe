@@ -655,6 +655,26 @@ they belong to.
   through it of src/isa/sm86/gen/enc.lisp. The opcodes NAK does not emit
   (FSEL, R2P, I2FP, DEPBAR and four surface forms) are ScarletNX's own,
   from programs it captured, as `sm86.decode`'s header says.
+- **[MESAGM107]** Mesa's codegen for Maxwell,
+  `src/gallium/drivers/nouveau/codegen/nv50_ir_emit_gm107.cpp`, MIT (the
+  notice of `nv50_ir_emit_gm107.cpp`, copyright 2014 Red Hat Inc.); read at
+  Mesa commit `aef7195d4f0eb45087c1d3c2baa596595efe6d96` (2026-12-05), file
+  SHA-256 `9f4a4781afe60ee273892d1a4e294ff37f20f4cefbdcda0956db40865a464c88`.
+  Facts only, nothing ported: the places of the SM53 fields that
+  ScarletNX's Sail does not read (tools/sailscaf/sm53.names): emitBRA,
+  emitCAL, emitPCNT, emitPBK, emitSSY, emitPRET (a target at 20, 24 or 32
+  bits; the constant buffer form's bit 5), emitCond5 (the condition code's
+  test at 0), emitInsn (the guard at 16-19, none for SSY, PBK, PCNT, PRET,
+  CAL and JCAL), and emitBRA's move of a target off a scheduling word.
+  Checked by the test sm53_witness (XSPE_REGEN, XSPE_MESA_DIR).
+- **[ENVYGM107]** envytools' GM107 disassembler, `envydis/gm107.c`, MIT
+  (copyright 2014 Red Hat Inc.); commit
+  `f102b82381f3f11cee113d16374c87091db039d9` (2023-10-26), file SHA-256
+  `97195e120336becb52f4aeabce28fb8ee0ead4c3f30efed10879e309eae3d3e6`. Facts
+  only: the same fields as a second reading of the word (btarg_bf at 20, 24
+  bits; U32_20; S24_20; T(f0f8_0), the condition code's test at 0 and the
+  names of its 32 values; which flow instructions print a predicate).
+  Checked by sm53_witness (XSPE_ENVYTOOLS_DIR).
 
 - **[LZ4BLOCK]** Y. Collet. *LZ4 Block Format Description*,
   `doc/lz4_Block_format.md` of https://github.com/lz4/lz4, tag `v1.10.0`

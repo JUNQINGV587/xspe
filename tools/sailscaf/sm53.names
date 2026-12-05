@@ -222,3 +222,29 @@ MUFU 50:1 sat
 +F2I_I 56:1 imm-sign
 +I2F_I 20:19 imm
 +I2F_I 56:1 imm-sign
+# control flow (sm53_flow.sail): the fields the Sail does not read, as Mesa's GM107 emitter
+# (nv50_ir_emit_gm107.cpp, MIT) and envytools' gm107.c place them: the condition code's test at 0 (emitCond5), a
+# relative target at 20 (24 bits, from the next instruction), an absolute one at 20 (32 bits), the constant buffer
+# form's bit at 5 (PEXIT has none). The test sm53_witness checks each against both. An added field keeps its bits
+# over the narrower fields the Sail reads there; the first added one wins, so JCAL's absolute target comes before
+# CAL's relative one (the key CAL is also the function of JCAL and PRET)
++JCAL 20:32 addr
++CAL 20:24 target
+CAL 5:1 cbuf-form
++JMP 20:32 addr
+JMP 5:1 cbuf-form
++JMP 0:5 cc-test
++BRA 20:24 target
++BRA 5:1 cbuf-form
++BRA 0:5 cc-test
+BRX 20:24 target
++BRX 0:5 cc-test
++BRX 5:1 cbuf-form
++PUSH 20:24 target
++SSY 5:1 cbuf-form
++PBK 5:1 cbuf-form
++PCNT 5:1 cbuf-form
++POP 0:5 cc-test
++RET 0:5 cc-test
++EXIT 0:5 cc-test
++KIL 0:5 cc-test
