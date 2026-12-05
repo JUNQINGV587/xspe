@@ -6,6 +6,12 @@ xspe_eval_test(sm53_prog ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/prog.lisp ${sm53_t}
 xspe_lower_test(sm53 ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/prog.lisp)
 xspe_eval_test(sm53_fp ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/fp.lisp ${sm53_t}/fprun.lisp)
 xspe_lower_run(lower_sm53fp sm53fp ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/fp.lisp)
+# the control flow (flow.lisp) on the warp step with reconvergence: our own programs from the assembler, each lane
+# checked; evaluated and lowered to C (lower_sm53flow), with the same output
+xspe_eval_test(sm53_flow ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/flow.lisp ${sm53_t}/run.lisp)
+xspe_lower_run(lower_sm53flow sm53flow ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/flow.lisp)
+# the assembler (asm.lisp): words against the places of Mesa's GM107 emitter, a program's layout and labels
+xspe_eval_test(sm53_asm ${XSPE_CORE} ${XSPE_SM53} ${sm53_t}/asm.lisp)
 # the fields the Sail does not read (tools/sailscaf/sm53.names) against Mesa's GM107 emitter and envytools'
 # disassembler, field positions only (XSPE_REGEN, with checkouts of both: the maintainer's choice, step 9's Q11 (a))
 set(XSPE_MESA_DIR "" CACHE PATH "a Mesa checkout, for sm53_witness (docs/refs.md [MESAGM107])")

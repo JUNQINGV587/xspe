@@ -63,9 +63,9 @@ ldc.dyn c[2 + 1][8 + 4]          8899AABB
 ldc.s8 c[3][15]                  FFFFFF88
 @P0 lane 0 (P0 true) runs        00000001
 @P0 lane 1 (P0 false) does not   00000000
-step moves pc                    00003008
+step moves pc                    00003010
 mask: lane 0 inactive            00000001
 mask: lane 1 runs                00000002
-252 encodings, 91 with semantics
+252 encodings, 109 with semantics
 PASS
 [exit 0]

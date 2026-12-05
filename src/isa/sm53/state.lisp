@@ -24,6 +24,16 @@
 ;;;; instructions (SHFL, VOTE, BAR, not written yet) are the only ones that
 ;;;; read other lanes, and they will take the warp.
 ;;;;
+;;;; Control flow (flow.lisp): each lane has its own pc and its own copy
+;;;; of the reconvergence stack (CRS: SSY, PBK, PCNT, PEXIT, CAL and PRET
+;;;; push a token, SYNC, BRK, CONT and RET pop to the nearest token of
+;;;; their kind), so a flow body is one lane's too (the maintainer chose
+;;;; this, step 9's question Q1 (a)). The hardware keeps one stack for the
+;;;; warp; the warp step (exec.lisp) gives its reconvergence on top: the
+;;;; lanes with the lowest pc run first, so the lanes that diverged meet
+;;;; again where their pcs are equal. The difference shows only in an
+;;;; instruction that reads other lanes. EXIT and KIL end a lane (DONE).
+;;;;
 ;;;; Memory: global memory is the core's guest memory, little-endian
 ;;;; (DEFMEM: MEM and SET-MEM), at 64-bit addresses that the core takes
 ;;;; modulo 2^32. Shared memory is +SHARED-WORDS+ words (48 KiB), local
@@ -52,15 +62,25 @@
   (lane 0 :type (unsigned-byte 5))      ; its place in the warp
   (pc 0 :type (unsigned-byte 64))
   (npc 0 :type (unsigned-byte 64))
-  (exc 0 :type (unsigned-byte 8)))
+  (exc 0 :type (unsigned-byte 8))
+  ;; the reconvergence (CRS) stack: a token's kind (+crs-sync+ ...) and its target, the depth
+  (crs-kind (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (16)))
+  (crs-target (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (16)))
+  (crs-depth 0 :type (unsigned-byte 8))
+  (done 0 :type (unsigned-byte 1))      ; 1 after EXIT or KIL: the lane runs no more
+  (killed 0 :type (unsigned-byte 1))    ; 1 after KIL: the fragment is discarded
+  (code 0 :type (unsigned-byte 64))     ; the code's first word, a scheduling word (exec.lisp)
+  (region 0 :type (unsigned-byte 64)))  ; the program region, the base of an absolute target
 
 ;;; the warp
 (defstruct (sm53-warp (:conc-name sm53-warp-))
   (lanes (let ((v (make-array 32)))
            (dotimes (i 32 v) (setf (aref v i) (make-sm53 :lane i))))
    :type (simple-array sm53 (32)))
-  (mask #xFFFFFFFF :type (unsigned-byte 32)) ; the active lanes
-  (pc 0 :type (unsigned-byte 64))
+  (mask #xFFFFFFFF :type (unsigned-byte 32)) ; the lanes launched
+  (pc 0 :type (unsigned-byte 64))        ; the pc of the last step (the lowest of the lanes that ran)
   (exc 0 :type (unsigned-byte 8)))       ; a lane's exception, left for the run loop
 
 ;;; what the lanes share: the constant buffers and the block's shared memory
@@ -71,6 +91,17 @@
 
 (defconstant +exc-none+ 0)
 (defconstant +exc-illegal+ 1)
+(defconstant +exc-crs+ 2)             ; a push past +crs-depth+, or a pop with no token of its kind
+(defconstant +exc-refused+ 3)         ; a form the description does not give yet (its body says which)
+
+;;; the CRS stack (flow.lisp): its depth, a bound of the build (the hardware keeps the stack in local memory,
+;;; SHADER_LOCAL_MEMORY_CRS_SIZE of the SPH); the kinds of its tokens
+(defconstant +crs-depth+ 16)
+(defconstant +crs-sync+ 0)            ; SSY, popped by SYNC
+(defconstant +crs-brk+ 1)             ; PBK, popped by BRK
+(defconstant +crs-cont+ 2)            ; PCNT, popped by CONT
+(defconstant +crs-exit+ 3)            ; PEXIT
+(defconstant +crs-call+ 4)            ; CAL, JCAL and PRET, popped by RET
 
 ;;; the register files (docs/norm.md, topics 1 and 2): RZ is a zero
 ;;; register; the predicates are one register, P0-P6 its bits 0-6 and PT
@@ -81,7 +112,8 @@
   ;; the translator's cc_z cc_s cc_c cc_o
   (cc :width 4 :role :flags :slot sm53-cc :fields ((zf 0) (sf 1) (cf 2) (of 3))))
 
-(defexceptions sm53 :place (sm53-exc cpu) :kinds ((:illegal +exc-illegal+)))
+(defexceptions sm53 :place (sm53-exc cpu)
+  :kinds ((:illegal +exc-illegal+) (:crs +exc-crs+) (:not-described +exc-refused+)))
 
 ;; a branch's target counts from the next instruction (Maxwell's BRA)
 (defcontrol sm53 :pc (sm53-pc cpu) :npc (sm53-npc cpu) :addr-width 64 :insn-bytes 8 :rel-base :next)

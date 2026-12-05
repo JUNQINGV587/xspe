@@ -1,0 +1,40 @@
+if: steps 10 exc 0 pc 10068
+  lane 0 r2=10 r3=10 depth 0 done 1 killed 0
+  lane 1 r2=10 r3=11 depth 0 done 1 killed 0
+  lane 2 r2=20 r3=22 depth 0 done 1 killed 0
+  lane 3 r2=20 r3=23 depth 0 done 1 killed 0
+brk: steps 17 exc 0 pc 11048
+  lane 0 r1=0 depth 0 done 1 killed 0
+  lane 1 r1=1 depth 0 done 1 killed 0
+  lane 2 r1=2 depth 0 done 1 killed 0
+  lane 3 r1=3 depth 0 done 1 killed 0
+cont: steps 39 exc 0 pc 12088
+  lane 0 r1=4 r2=6 depth 0 done 1 killed 0
+  lane 1 r1=4 r2=5 depth 0 done 1 killed 0
+  lane 2 r1=4 r2=4 depth 0 done 1 killed 0
+  lane 3 r1=4 r2=3 depth 0 done 1 killed 0
+call: steps 10 exc 0 pc 13038
+  lane 0 r4=8 r5=7 r6=108 r7=9 depth 0 done 1 killed 0
+  lane 1 r4=8 r5=7 r6=108 r7=9 depth 0 done 1 killed 0
+  lane 2 r4=8 r5=7 r6=108 r7=9 depth 0 done 1 killed 0
+  lane 3 r4=8 r5=7 r6=108 r7=9 depth 0 done 1 killed 0
+exit: steps 7 exc 0 pc 14048
+  lane 0 r8=0 depth 0 done 1 killed 0
+  lane 1 r8=5 depth 0 done 1 killed 0
+  lane 2 r8=0 depth 0 done 1 killed 1
+  lane 3 r8=5 depth 0 done 1 killed 0
+jump: steps 14 exc 0 pc 15098
+  lane 0 r9=0 r11=1 r12=55 r13=0 depth 0 done 1 killed 0
+  lane 1 r9=0 r11=1 r12=33 r13=0 depth 0 done 1 killed 0
+  lane 2 r9=0 r11=2 r12=33 r13=0 depth 0 done 1 killed 0
+  lane 3 r9=0 r11=2 r12=33 r13=0 depth 0 done 1 killed 0
+crs: steps 1 exc 2 pc 16008
+  lane 0 r1=0 depth 0 done 0 killed 0
+  lane 1 r1=0 depth 0 done 0 killed 0
+  lane 2 r1=0 depth 0 done 0 killed 0
+  lane 3 r1=0 depth 0 done 0 killed 0
+cbuf: steps 1 exc 3 pc 17008
+  lane 0 r1=0 depth 0 done 0 killed 0
+  lane 1 r1=0 depth 0 done 0 killed 0
+  lane 2 r1=0 depth 0 done 0 killed 0
+  lane 3 r1=0 depth 0 done 0 killed 0
