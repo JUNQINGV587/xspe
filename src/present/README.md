@@ -26,6 +26,7 @@ areas, before `src/isel` (whose pairs use it).
 | `frame.lisp` | the presenter: frames, renderings to the state's targets, clears, pipelines (`present-pass`, `present-clear`, `present-pipeline`, `present-frame-end`); `present-gpu-open`/`-close`, which a GPU's pair defines again |
 | `picture.lisp` | pictures a machine makes itself (a display area read on the CPU), uploaded and shown (`present-picture`, `present-show`) |
 | `sx.lisp` | integer shader expressions: Lisp forms written as SPIR-V instructions when a shader is built (`sx`, `define-sx`, `define-sx-params`) |
+| `texcache.lisp` | the generic texture cache, for every GPU and both hosts: entries by key (address, format, size, levels, layout, tile mode, pitch), a fixed bound of 256 taken over in turn, and page buckets whose write serials make an entry invalid (`texcache-find`, `-uploaded`, `-wrote`) |
 | `raster.lisp` | immediate primitives of the state drawn exactly by compute shaders over a rasterizer's own memory (`present-raster-draw`, `-upload`, `-show`, `-read`) |
 
 | The RSX's pair (`src/isel`) | Role |

@@ -178,6 +178,8 @@ endif()
 set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
     ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk.lisp)
 xspe_eval_test(present_mxtrace ${present_mx_lisp} ${present_t}/mxgpu.lisp ${present_t}/mxtrace.lisp)
+# the generic texture cache: keys, hits, the GPU engines' writes over an entry, the bound (texcache.lisp)
+xspe_eval_test(present_texcache ${present_mx_lisp} ${present_t}/texcache.lisp)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME present_mxgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

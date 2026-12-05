@@ -23,6 +23,11 @@
 ;;;;            skipped draws (reason 0, the programs), and said once
 ;;;;   launch   a compute launch is not run (counted by compute.lisp)
 ;;;;
+;;;; The GPU engines' writes to memory (MX-WROTE, puller.lisp) go to the
+;;;; presenter's texture cache (src/present/texcache.lisp) by GPU address,
+;;;; the address a texture header names: a texture they write over is
+;;;; uploaded again at its next use. The CPU's stores are not sent yet.
+;;;;
 ;;;; The guest memory behind a target is not read or written, as for the RSX
 ;;;; (src/present/README.md, "Images"): a target the CPU draws or reads
 ;;;; shows the presenter's image only. Nothing shows a target yet: the
@@ -40,6 +45,12 @@
   (present:present-skip p 0)
   (when (mx-say-once 46)
     (say 0 "maxwell: a draw is not drawn: its programs are not translated to SPIR-V yet (counted)"))
+  nil)
+
+(defun mx-wrote (gva bytes)
+  "an engine's write: the textures over it are invalid"
+  (declare (type (unsigned-byte 64) gva bytes))
+  (present::texcache-wrote gva bytes)
   nil)
 
 (defun mx-event (ch kind)

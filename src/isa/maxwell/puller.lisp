@@ -144,11 +144,17 @@
     (declare (type (unsigned-byte 64) cpu))
     (if (= cpu 0) (progn (mx-unmapped gva) 0) (wmem-read 32 (ldb (byte 39 0) cpu)))))
 
+(defun mx-wrote (gva bytes)
+  "BYTES bytes from GPU address GVA were written by an engine. Here nothing: a consumer of the GPU's writes (the
+   presenter's texture cache, src/sys/nx/gpuvk.lisp) defines it again"
+  (declare (type (unsigned-byte 64) gva bytes) (ignorable gva bytes))
+  nil)
+
 (defun mx-write32 (gva v)
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) v))
   (let ((cpu (gmmu-translate gva)))
     (declare (type (unsigned-byte 64) cpu))
-    (if (= cpu 0) (mx-unmapped gva) (wmem-write 32 (ldb (byte 39 0) cpu) v)))
+    (if (= cpu 0) (mx-unmapped gva) (progn (wmem-write 32 (ldb (byte 39 0) cpu) v) (mx-wrote gva 4))))
   nil)
 
 (defun mx-read8 (gva)
@@ -161,7 +167,7 @@
   (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 8) v))
   (let ((cpu (gmmu-translate gva)))
     (declare (type (unsigned-byte 64) cpu))
-    (if (= cpu 0) (mx-unmapped gva) (wmem-write 8 (ldb (byte 39 0) cpu) v)))
+    (if (= cpu 0) (mx-unmapped gva) (progn (wmem-write 8 (ldb (byte 39 0) cpu) v) (mx-wrote gva 1))))
   nil)
 
 ;;; ---- channels ------------------------------------------------------------------------------------------------
