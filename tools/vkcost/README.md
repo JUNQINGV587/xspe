@@ -94,8 +94,9 @@ tools\vkcost\run.ps1 -Bin build-vkcost\vkcost.exe -Out results\2026-12-05   # Wi
 
 The scripts sample the clocks every 250 ms into `clocks.csv`: with `nvidia-smi`
 where it exists, else (`run.sh`, Linux) from an AMD card's amdgpu files (shader
-and memory clock, load, temperature, power). `vkcost --only SUBSTRING` runs only the cases whose command, variant or
-pipeline contain it; `--quick` runs N up to 16 and 3 runs; `--runs N` sets the runs
+and memory clock, load, temperature, power). `vkcost --only SUBSTRING` runs
+only the cases whose command, variant or pipeline contain it; `--quick` runs N up
+to 16 and 3 runs; `--runs N` sets the runs
 of each N (1 to 63, 30 by default); `--seed N` shuffles the cases (0, the default,
 keeps their order); `--validate` turns on `VK_LAYER_KHRONOS_validation` (use it
 with `--quick`: the layer changes the CPU times). vkcost measures the first
