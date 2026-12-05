@@ -71,13 +71,7 @@
 ;;; ---- what the encodings and the bodies say, at build time ------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun picaspvt-src-forms (form)
-    "-> (n register-field addressed x-only) of each source form (PICA-SRC, PICA-SRCX) in FORM"
-    (cond ((atom form) nil)
-          ((and (symbolp (car form)) (member (symbol-name (car form)) '("PICA-SRC" "PICA-SRCX") :test #'string=))
-           (list (list (second form) (third form) (if (eql (fourth form) 0) 0 1)
-                       (if (string= (symbol-name (car form)) "PICA-SRCX") 1 0))))
-          (t (loop for f in form append (picaspvt-src-forms f)))))
+  (defun picaspvt-src-forms (form) (pica-source-forms form))
 
   (defparameter *picaspvt-fields* '("DEST" "DESC" "ADDR" "REFX" "REFY" "COND" "NUM" "ID" "CMPX" "CMPY")
     "the fields PX-FIELD reads, by their position in this list"))

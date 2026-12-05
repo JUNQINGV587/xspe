@@ -66,6 +66,7 @@ foreach(host ${XSPE_ISAS})
         endif()
         # the reading of its semantics that its guest role shares (guest-<isa>.lisp), first: one
         # description, matched in both directions
+        # (guest-pica.lisp: the PICA's lane maps; guest-usse.lisp: the USSE's)
         if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/guest-${h}.lisp)
             list(INSERT XSPE_ISEL_${name} 0 ${CMAKE_CURRENT_LIST_DIR}/guest-${h}.lisp)
         endif()

@@ -3,10 +3,9 @@
 ;;;;
 ;;;; The pair front-end of the 3DS's shader units (src/isa/pica) as a guest
 ;;;; and SPIR-V (src/isa/spirv) as a host, over the generic matcher, as
-;;;; ussespv.lisp is for the PS Vita's USSE. A PICA value is a vec4 of f32
-;;;; lanes (core's VEC4), and a lane-wise operation is an FMAP:
-;;;;   (pica-write dest (fmap (a b) (fadd :f32 :rne a b) (pica-src 1 src1 addr) (pica-src 2 src2 0)))
-;;;; At build time the lane body of every operation that writes such a map
+;;;; ussespv.lisp is for the PS Vita's USSE. The PICA's lane maps are
+;;;; guest-pica.lisp's (PICA-LANE-MAP), the same the PICA host's tiles are
+;;;; made of (pica.lisp). At build time the lane body of every operation that writes such a map
 ;;;; is covered by the SPIR-V host layer's float tiles (spv.lisp) under
 ;;;; *PICASPV-FENV*, priced by the GPU cost model; the cheapest cover becomes
 ;;;; a branch of the generated emitter PICASPV-PLAN, which writes those
@@ -34,48 +33,11 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(picaspv-plans print-picaspv-plans *picaspv-fenv* picaspv-lane-map))
 
-  (dolist (m '("PICA-SRC" "PICA-SRCX" "PICA-WRITE"))
-    (pushnew m *vocabulary-macros* :test #'string=))
-
   (defparameter *picaspv-fenv* '(:denorm :preserve :nan :preserve)
     "the float environment the translated modules are matched under")
 
-  (defun picaspv-fmap (form)
-    "FMAP forms as the VMAP they are"
-    (cond ((atom form) form)
-          ((eq (car form) 'quote) form)
-          ((eq (car form) 'fmap) (picaspv-fmap (macroexpand-1 form)))
-          (t (mapcar #'picaspv-fmap form))))
-
-  (defun picaspv-inline-lanes (x)
-    "X with the lane functions (DEFLANE) it calls inlined: the PICA's multiply (PICA-MUL-LANE) is one"
-    (cond ((atom x) x)
-          ((eq (car x) 'quote) x)
-          ((assoc (car x) *shade-lanes*)
-           (destructuring-bind (params body) (rest (assoc (car x) *shade-lanes*))
-             (picaspv-inline-lanes (sublis (mapcar #'cons params (mapcar #'picaspv-inline-lanes (rest x))) body))))
-          (t (mapcar #'picaspv-inline-lanes x))))
-
-  (defun picaspv-leaf-p (x)
-    (and (consp x) (member (symbol-name (car x)) '("PICA-SRC" "PICA-SRCX") :test #'string=)))
-
-  (defun picaspv-write (body)
-    "the (PICA-WRITE dest v) form of a body, wherever it is in BODY, or nil"
-    (cond ((atom body) nil)
-          ((and (symbolp (car body)) (string= (symbol-name (car body)) "PICA-WRITE")) body)
-          (t (some #'picaspv-write body))))
-
-  (defun picaspv-kind (insn)
-    "the lane kind of INSN's result: :f32 when it writes a lane map, else nil"
-    (let ((w (picaspv-write (insn-body insn))))
-      (and w (consp (third w)) (string= (symbol-name (car (third w))) "FMAP") :f32)))
-
-  (defun picaspv-lane-map (insn)
-    "-> lane params, the lane body, the source forms, or nil (LANE-MAP of its write's value)"
-    (let ((w (picaspv-write (insn-body insn))))
-      (when (and w (picaspv-kind insn))
-        (lane-map (canon (picaspv-inline-lanes (canon (picaspv-fmap (third w))))) (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))
-                  :operand-p #'picaspv-leaf-p))))
+  (defun picaspv-kind (insn) (pica-lane-kind insn))
+  (defun picaspv-lane-map (insn) (pica-lane-map insn))
 
   (defun picaspv-ssa (plan)
     "PLAN as SSA, a step that appears again its first variable"
