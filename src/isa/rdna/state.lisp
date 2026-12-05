@@ -27,7 +27,7 @@
 (in-package :isa.rdna)
 
 (defisa rdna :width 32 :endian :little :state rdna
-  :doc "AMD RDNA (gfx10) shader ISA: encodings only, a stub")
+  :doc "AMD RDNA (gfx10) shader ISA: encodings and a decoder, no semantics yet")
 
 (defconstant +rdna-lanes+ 64)           ; lanes of a wave64 (a wave32 uses the first 32)
 (defconstant +rdna-vgprs+ 256)          ; v0-v255

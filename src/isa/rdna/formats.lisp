@@ -70,8 +70,12 @@
 
 ;;; ---- 13.5 LDS and GDS ----------------------------------------------------------------------
 
+;; erratum R-3: Table 94 gives GDS [16] and OP [24:17]; LLVM 19.1.7's gfx1030
+;; assembler [LLVMMC-AMDGPU] sets bit 17 for GDS (ds_add_u32 v1, v2 gds: D8020000h)
+;; and puts the opcode at [25:18], as GCN's DS has them ([AMDCI] 13.5); bit 16 is
+;; then no field's. Found by the rdna_llvm test (tests/isa/rdna/llvm.cmake).
 (defrdnafmt ds 64
-  "vdst:8 data1:8 data0:8 addr:8 | 110110 . op:8 gds:1 offset1:8 offset0:8" :section "13.5.1")
+  "vdst:8 data1:8 data0:8 addr:8 | 110110 op:8 gds:1 . offset1:8 offset0:8" :section "13.5.1, erratum R-3")
 
 ;;; ---- 13.6 Vector memory buffer -----------------------------------------------------------
 
@@ -102,6 +106,44 @@
 
 (defrdnafmt exp 64
   "vsrc3:8 vsrc2:8 vsrc1:8 vsrc0:8 | 111110 ............. vm:1 done:1 compr:1 target:6 en:4" :section "13.9.1")
+;; EXP has no opcode field: it is one instruction (12.17, "EXPORT Instructions")
+(defrdnaenc exp exp 0)
+
+;;; ---- the VOP3 forms of the one-dword vector families -------------------------------------------
+
+;; "Instructions in this format may also be encoded as VOP3 ... The VOP3
+;; opcode is: VOP2 opcode + 0x100" (12.7.1). Errata (README.md, "Errata"):
+;; R-1, 12.8.1 and 12.9.1 also say "VOP2 opcode" for VOP1's and VOPC's own;
+;; R-2, 12.11.1 gives VINTRP + 0x270, but LLVM 19.1.7's gfx1030 assembler
+;; [LLVMMC-AMDGPU] encodes v_interp_p1_f32_e64 as VOP3 opcode 0x200 and
+;; v_interp_mov_f32_e64 as 0x202, and 0x270-0x272 are no instruction's in
+;; Table 83 either way: 0x200 is taken.
+(defrdnavop3 vopc #x000 :section "12.9.1")
+(defrdnavop3 vop2 #x100 :section "12.7.1")
+(defrdnavop3 vop1 #x180 :section "12.8.1")
+(defrdnavop3 vintrp #x200 :section "12.11.1, erratum R-2")
+
+;;; ---- what follows an instruction's own dwords --------------------------------------------------
+
+;; A literal: "Any of the 32-bit microcode formats may use a 32-bit literal
+;; constant, as well VOP3" (6.2), a source of 255; SOPK and SOPP may not
+;; (12.2, 12.5), but S_SETREG_IMM32_B32 takes its data from one (12.2 opcode
+;; 21), and V_FMAMK/FMAAK_F32/F16 take K from one (12.7 opcodes 44, 45, 55,
+;; 56); RDNA 1's V_MADMK/MADAK_F32 too (gfx1013's table, when it is
+;; generated). DPP and SDWA: "setting the SRC0 operand to ... DPP8 or DPP16"
+;; (6.3), SDWA likewise (13.3.7). MIMG: NSA "Number of additional dwords of
+;; instruction: 0 - 3" (8.2.2, Table 39).
+(defrdnatail sop2 :literal (ssrc0 ssrc1) :section "12.1")
+(defrdnatail sop1 :literal (ssrc0) :section "12.3")
+(defrdnatail sopc :literal (ssrc0 ssrc1) :section "12.4")
+(defrdnatail sopk :literal-ops (s_setreg_imm32_b32) :section "12.2")
+(defrdnatail vop2 :literal (src0) :ext src0
+  :literal-ops (v_fmamk_f32 v_fmaak_f32 v_fmamk_f16 v_fmaak_f16 v_madmk_f32 v_madak_f32) :section "12.7")
+(defrdnatail vop1 :literal (src0) :ext src0 :section "12.8")
+(defrdnatail vopc :literal (src0) :ext src0 :section "12.9")
+(defrdnatail vop3a :literal (src0 src1 src2) :section "6.2")
+(defrdnatail vop3p :literal (src0 src1 src2) :section "6.2")
+(defrdnatail mimg :count nsa :section "8.2.2")
 
 ;;; ---- the classifier ----------------------------------------------------------------------------
 

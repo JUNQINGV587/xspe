@@ -43,7 +43,7 @@ Facts from Sony's announcement and Mark Cerny's presentation [ROADPS5]
 | Part | What |
 |---|---|
 | CPU | 8 AMD Zen 2 cores, 2 threads each, at up to 3.5 GHz (the clock varies with the power budget). x86-64 with AVX2: the description is `src/isa/x86` as a guest, as for the PS4's Jaguar cores |
-| GPU | an AMD GPU of the RDNA 2 generation: 36 compute units at up to 2.23 GHz, ray tracing. Its shader ISA is gfx10 (`src/isa/rdna`: the encodings so far) |
+| GPU | an AMD GPU of the RDNA 2 generation: 36 compute units at up to 2.23 GHz, ray tracing. Its shader ISA is gfx10 (`src/isa/rdna`: the encodings, RDNA 2's opcode table and a decoder; no semantics yet) |
 | Memory | 16 GiB GDDR6 on a 256-bit bus (448 GB/s), unified between CPU and GPU, as on the PS4 |
 | Storage | an 825 GB SSD with a hardware decompressor (Kraken) |
 | Audio | the Tempest 3D audio unit (a compute unit adapted for audio) |
@@ -53,7 +53,9 @@ The GPU's ISA level is a model of `src/isa/rdna` (`XSPE_RDNA_MODEL`):
 RDNA 1, gfx10.1, instruction set with RDNA 2's ray-tracing BVH image
 instructions; its `tools/gfx1013_isa_forms.txt`), or `gfx1030`, the
 gfx10.3 of AMD's RDNA 2 guide. Both share every encoding family; they
-differ in opcode tables and features.
+differ in opcode tables and features. Only RDNA 2's table (`:rdna2`) is
+generated so far: a `gfx1013` build decodes no instruction but EXP until
+RDNA 1's guide is pinned and read (`src/isa/rdna/README.md`, "Not done").
 
 ## The system software
 

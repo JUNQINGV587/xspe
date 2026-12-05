@@ -20,11 +20,11 @@
 ;;;;   (defrdnaenc s_add_u32 sop2 0)
 ;;;;
 ;;;; one instruction: its family and opcode (the guide's opcode tables). The
-;;;; opcode table is to be generated from AMD's guides into gen/<model>.lisp
-;;;; (the build's XSPE_RDNA_MODEL), as gen/ files are elsewhere (docs/isa.md,
-;;;; "Generating from a specification"), by a gfx10 variant of the PS4's
-;;;; tools/gcngen. Until then there is none and every instruction decodes to
-;;;; its family only.
+;;;; opcode table is generated from AMD's guides into gen/<table>.lisp (the
+;;;; build's model's :opcodes), as gen/ files are elsewhere (docs/isa.md,
+;;;; "Generating from a specification"), by tools/gcngen --family gfx10.
+;;;; DEFRDNAVOP3 and DEFRDNATAIL (below) declare a family's VOP3 forms and the
+;;;; dwords after its own; decode.lisp makes the decoder from all four.
 ;;;;
 ;;;; At compile time (rdna-format 'sop2) is (name width encoding mask match
 ;;;; fields ext section), with MASK/MATCH the fixed bits and FIELDS ((name
@@ -72,8 +72,10 @@
             (error "no RDNA instruction ~S in the opcode table (gen/<model>.lisp)" name))
       (declare (ignore iname))
       (let* ((f (rdna-format fmt)) (enc (third f))
-             (low (rdna-field-spec fmt 'op)) (lw (third low))
+             (low (assoc 'op (sixth f) :test #'string=)) (lw (if low (third low) 0))
              (hi (assoc 'op-hi (sixth f) :test #'string=)))
+        ;; a family with no opcode field (EXP) is one instruction
+        (unless low (return-from rdna-encoding enc))
         (flet ((bits (v w) (format nil "~v,'0B" w v))
                (subst-field (s name value w)
                  (let* ((tok (format nil "~(~A~):~D" name w)) (at (search tok s)))
@@ -92,6 +94,38 @@
        (setq *rdna-formats* (cons (list ',name ,width ,encoding ,mask ,match ',fields ,ext ,section)
                                   (remove ',name *rdna-formats* :key #'first)))
        ',name)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *rdna-vop3-forms* nil "((format offset section) ...): a family whose opcodes also have a VOP3 form")
+  (defvar *rdna-tails* nil "((format . plist) ...): what follows a family's own dwords (DEFRDNATAIL)")
+  (defun rdna-vop3-forms () (reverse *rdna-vop3-forms*))
+  (defun rdna-tail (fmt key)
+    (getf (cdr (assoc fmt *rdna-tails* :test #'string=)) key)))
+
+;; (defrdnavop3 vop2 #x100 :section "12.7.1"): every opcode N of family FMT is
+;; also the VOP3 (VOP3A) opcode N + OFFSET, the same instruction with VOP3's
+;; source modifiers. The opcode tables do not list these forms.
+(defmacro defrdnavop3 (fmt offset &key section)
+  (rdna-format fmt)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *rdna-vop3-forms* (cons (list ',fmt ,offset ,section)
+                                   (remove ',fmt *rdna-vop3-forms* :key #'first)))
+     ',fmt))
+
+;; (defrdnatail fmt :literal (field ...) :ext field :literal-ops (name ...) :count field :section s):
+;; the dwords that follow an instruction of family FMT. :literal - a 32-bit
+;; literal follows when one of these source fields is 255 (+src-literal+);
+;; :literal-ops - these instructions always take one (an inline constant K);
+;; :ext - this SRC0 field names a DPP16, DPP8 or SDWA dword that follows
+;; (+src-dpp16+, +src-dpp8+, +src-dpp8fi+, +src-sdwa+); :count - this field
+;; is the number of dwords that follow (MIMG's NSA). One literal at most
+;; (an instruction's sources share it).
+(defmacro defrdnatail (fmt &rest plist &key literal literal-ops ext count section)
+  (declare (ignore literal literal-ops ext count section))
+  (rdna-format fmt)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *rdna-tails* (cons (cons ',fmt ',plist) (remove ',fmt *rdna-tails* :key #'first)))
+     ',fmt))
 
 (defmacro defrdnaenc (name format opcode)
   (rdna-format format)

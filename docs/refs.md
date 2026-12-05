@@ -1033,8 +1033,27 @@ they belong to.
   (the wave's state: Table 2, the PC 3.2, EXEC 3.3, STATUS 3.4, SCC 3.8,
   VCC 3.9) for src/isa/rdna/state.lisp; chapter 13 (every microcode
   format's field table, 13.1-13.9, and the operand codes of Tables 63 and
-  75) for src/isa/rdna/formats.lisp. Its licence lets it be read, not
+  75) for src/isa/rdna/formats.lisp; chapter 13's opcode tables (Tables
+  64-105) and chapter 12.11's VINTRP opcodes, read by tools/gcngen
+  `--family gfx10` (gfx10.c) into src/isa/rdna/gen/rdna2.lisp; chapters
+  6.2, 6.3, 8.2.2, 12.1-12.17 for the literal, DPP, SDWA and NSA dwords
+  and the VOP3 forms (formats.lisp, DEFRDNATAIL and DEFRDNAVOP3). Errata
+  R-1 to R-3 in src/isa/rdna/README.md. Its licence lets it be read, not
   copied: it is not in the tree.
+
+- **[LLVMMC-AMDGPU]** LLVM 19.1.7, `llvm-mc --triple=amdgcn -mcpu=gfx1030`
+  with `-show-encoding` and `--disassemble` (the FreeBSD package
+  `llvm19-19.1.7_4`, `/usr/local/bin/llvm-mc`): the words of
+  tests/isa/rdna/decode.lisp and lower.lisp; the independent check of
+  every instruction of src/isa/rdna/gen/rdna2.lisp (the test rdna_llvm);
+  errata R-2 (VINTRP's VOP3 opcodes from 200h) and R-3 (DS's GDS and OP
+  one bit higher than Table 94 says).
+
+- **[XBSXHC]** Microsoft, *Xbox Series X SoC: A Next-Generation Gaming
+  Console*, Hot Chips 32, August 2020 *(unverified: from memory, not
+  read for this work)*: the Xbox Series X GPU is AMD RDNA 2 with
+  hardware ray tracing; the Series S has the same architecture. For
+  src/isa/rdna/model/xbsx.lisp. *Not pinned.*
 
 - **[ROADPS5]** Mark Cerny, *The Road to PS5*, Sony Interactive
   Entertainment, a presentation of 18 March 2020, and Sony's
