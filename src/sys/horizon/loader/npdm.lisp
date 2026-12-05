@@ -5,10 +5,17 @@
 ;;;; instructions; bits 1-3: the address space type, 3 for 39 bits), the main
 ;;;; thread's priority at 0x0E and core at 0x0F, its stack size at 0x1C, the
 ;;;; name at 0x20 (16 bytes), the ACI's offset and size at 0x70 and 0x74; the
-;;;; ACI, "ACI0", has the program id at 0x10. A program without one gets the
+;;;; ACI, "ACI0", has the program id at 0x10; the ACID's offset and size at
+;;;; 0x78 and 0x7C. A program without one gets the
 ;;;; defaults of params.lisp (ScarletNX's default_npdm, after Eden's
 ;;;; program_metadata.cpp, GetDefault). The FAC, the SAC and the kernel
 ;;;; capabilities are not read yet: the HLE kernel will need the last.
+;;;;
+;;;; The ACID tells the machine (params.lisp, +ACID-MAGIC+): its magic at
+;;;; this build's offset is this machine's program; at the other machine's
+;;;; (+ACID-MAGIC-OTHER+) it is refused by name, once, FMT-E-UNSUPPORTED;
+;;;; at neither, the NPDM is malformed. An NPDM with no ACID (a size of 0)
+;;;; tells no machine, and is read as this one's.
 
 (in-package :sys.horizon)
 
@@ -25,6 +32,25 @@
 (defun npdm-default ()
   (setq *npdm-is64* 1 *npdm-aspace* 3 *npdm-prio* 44 *npdm-core* 0 *npdm-stack* +stack-size-default+
         *npdm-title* 0 *npdm-name* 0))
+
+(defmacro say-acid-other ()
+  `(say 0 "npdm: refused: the NPDM is " ,*acid-other*))
+
+(defun npdm-acid-at (f acid acid-size at)
+  "whether the ACID of ACID-SIZE bytes at F + ACID has its magic at AT"
+  (declare (type u32 f acid acid-size at))
+  (and (>= acid-size (+ at 4)) (bytes= (+ f acid at) "ACID")))
+
+(defun npdm-acid-check (f size)
+  "the ACID of the NPDM of SIZE bytes staged at F: this machine's, or none ->
+   FMT-OK; the other machine's -> FMT-E-UNSUPPORTED (said); else FMT-E-FORMAT"
+  (declare (type u32 f size))
+  (let ((acid (f32 f #x78)) (acid-size (f32 f #x7C)))
+    (cond ((= acid-size 0) fmt-ok)
+          ((or (> acid size) (> acid-size (- size acid))) fmt-e-format)
+          ((npdm-acid-at f acid acid-size +acid-magic+) fmt-ok)
+          ((npdm-acid-at f acid acid-size +acid-magic-other+) (say-acid-other) fmt-e-unsupported)
+          (t fmt-e-format))))
 
 (defun npdm-read (f size)
   "read the NPDM of SIZE bytes staged at F -> FMT-OK, or FMT-E-FORMAT"
@@ -43,4 +69,4 @@
                     *npdm-stack* (f32 f #x1C)
                     *npdm-name* (+ f #x20)
                     *npdm-title* (logior (f32 f (+ aci #x10)) (ash (f32 f (+ aci #x14)) 32)))
-              fmt-ok)))))
+              (npdm-acid-check f size))))))

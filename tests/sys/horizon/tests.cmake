@@ -4,6 +4,11 @@
 # nxpack.c), loaded, relocated and run by the A64 interpreter to their SVC.
 # Without llvm-mc or ld.lld the tests are not added.
 set(hz_t ${CMAKE_CURRENT_LIST_DIR})
+# the shared area's tests run with the Switch's parameters in every build,
+# the Switch 2's too (its own are tests/sys/ounce's); the build's again at
+# the end of this file
+set(hz_params_build ${XSPE_HORIZON_PARAMS})
+set(XSPE_HORIZON_PARAMS ${PROJECT_SOURCE_DIR}/src/sys/horizon/params.lisp)
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LD_LLD ld.lld)
 if(XSPE_LLVM_MC AND XSPE_LD_LLD)
@@ -42,6 +47,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
         set_tests_properties(kit_nx_${pn} PROPERTIES FIXTURES_REQUIRED horizon_fix
             PASS_REGULAR_EXPRESSION "${hz_kit_${pn}}")
     endforeach()
+    # the same ExeFS with a Switch 2 NPDM (exefs2/, its ACID's magic at 0x300): refused by name
+    add_test(NAME kit_nx_ounce_refused COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu
+        --fs-root ${hz_out}/kitfs ${hz_out}/exefs2)
+    set_tests_properties(kit_nx_ounce_refused PROPERTIES FIXTURES_REQUIRED horizon_fix PASS_REGULAR_EXPRESSION
+        "npdm: refused: the NPDM is a Switch 2 program's [^\n]*XSPE_MACHINE=ounce runs it\nrun: the image did not boot")
     # the step that boots the kernel mounts the game folder's RomFS and empties
     # the temporary storage (kitgame.cmake)
     if(XSPE_SERVICES)
@@ -204,3 +214,4 @@ if(XSPE_REGEN AND TARGET hookgen)
             -DREF=${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/gen/hooks.lisp
             -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
 endif()
+set(XSPE_HORIZON_PARAMS ${hz_params_build})

@@ -569,7 +569,12 @@ they belong to.
   Project, 2021 and 2022 Skyline Team and Contributors,
   GPL-2.0-or-later) and `tests/nvdrv_service.c`, whose cases and values the
   test horizon_nvdrv repeats (src/sys/horizon/service/nvmem.lisp,
-  nvdrv.lisp).
+  nvdrv.lisp). The Switch 2 ("Ounce" in ScarletNX, src/sys/ounce), at
+  this commit: `docs/platforms/nx/ounce.md` and `src/nx/loader/ounce.h`
+  (an ACID's signature and key of 0x180 bytes each, its magic at 0x300),
+  `src/nx/hle/services/ldr.c` and `src/nx/nn/ro.c` (an NRR's fields
+  0x180 bytes further on), read for facts (src/sys/ounce/params.lisp,
+  src/sys/horizon/params.lisp).
   src/isa/a64/gen/enc.lisp (412 encodings), src/isa/sm53/gen/enc.lisp (252
   forms) and src/isa/sm86/gen/enc.lisp (355 forms) as committed are what
   sailscaf writes from this commit, byte for byte. The input is not pinned

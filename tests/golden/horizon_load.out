@@ -75,5 +75,8 @@ ran                                      0000000000000016
 x0: helper_fn(5) = 5 * 3 + 0x40          000000000000004F
 x1: helper_value through main's GOT      0000000000000040
 x2: main's own data, RELATIVE            3333333333333333
+npdm: refused: the NPDM is a Switch 2 program's (its ACID's magic at 0x300): XSPE_MACHINE=ounce runs it
+a Switch 2 NPDM refused                  00000000000000-7
+  no module loaded                       0000000000000000
 PASS
 [exit 0]

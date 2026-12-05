@@ -4,7 +4,8 @@
 ;; JUMP_SLOT through the PLT) and a variable (GLOB_DAT) from subsdk0. Each is
 ;; loaded, its module table and relocations printed, and run by the A64
 ;; interpreter to its svc #0x7; the registers are what the assembly says it
-;; leaves. Only computed values are printed, no path.
+;; leaves. The same ExeFS with a Switch 2 NPDM (exefs2/) is refused. Only
+;; computed values are printed, no path.
 (in-package :sys.horizon)
 
 (defvar *fails* 0)
@@ -104,5 +105,12 @@
 (want "x0: helper_fn(5) = 5 * 3 + 0x40" (x 0) #x4F)
 (want "x1: helper_value through main's GOT" (x 1) #x40)
 (want "x2: main's own data, RELATIVE" (x 2) #x3333333333333333)
+
+;;; ---- the same ExeFS with a Switch 2 NPDM: refused by name ----
+(stage-reset)
+(fix "exefs2/main.npdm") (fix "exefs2/main") (fix "exefs2/subsdk0")
+(multiple-value-bind (p n) (stage-string (concatenate 'string *fix-dir* "/exefs2"))
+  (want "a Switch 2 NPDM refused" (program-load-exefs p n) fmt-e-unsupported))
+(want "  no module loaded" *mod-count* 0)
 
 (format t "~:[FAIL~;PASS~]~%" (= *fails* 0))

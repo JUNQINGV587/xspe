@@ -32,6 +32,31 @@
 (defconstant +alloc-lo+ #x7800000000)      ; the window of the nn hooks' allocator (malloc's blocks)
 (defconstant +alloc-hi+ #x7FE0000000)
 
+;;; The NPDM's ACID tells the Switch's programs from the Switch 2's. A
+;;; Switch ACID starts with a signature and a key of 0x100 bytes each, so
+;;; its magic "ACID" is at 0x200 of the ACID. A Switch 2 ACID has a
+;;; signature and a key of 0x180 bytes each, so its magic is at 0x300
+;;; ([SCARLETNX] src/nx/loader/ounce.h, snx_npdm_ounce, and
+;;; docs/platforms/nx/ounce.md; [SWITCHBREW] "NPDM"). This build reads the
+;;; ACID's magic at +ACID-MAGIC+ and refuses an NPDM with the magic at
+;;; +ACID-MAGIC-OTHER+, the other machine's, by *ACID-OTHER*'s name
+;;; (loader/npdm.lisp).
+
+(defconstant +acid-magic+ #x200)
+(defconstant +acid-magic-other+ #x300)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *acid-other* "a Switch 2 program's (its ACID's magic at 0x300): XSPE_MACHINE=ounce runs it"
+    "what the refusal of the other machine's NPDM says"))
+
+;;; An NRR (the list of the hashes of the NROs that nn::ro may load) has a
+;;; header of 0x350 bytes, with the size of the NRR at 0x338 and its kind
+;;; at 0x33C ([SCARLETNX] src/nx/hle/services/ldr.c, ro_register_nrr, and
+;;; src/nx/nn/ro.c, RO_NRR_SIZE). No area reads an NRR yet: nn::ro and
+;;; ldr:ro come later.
+
+(defconstant +nrr-header-size+ #x350)
+(defconstant +nrr-size-at+ #x338)          ; the NRR's size, then its kind at +4
+
 ;;; Hotplug. The build fixes the layout of the machine, and also the list of
 ;;; the devices that can attach and detach while a program runs, each with
 ;;; its bound: nothing else hotplugs (the maintainer's rule). The Switch's

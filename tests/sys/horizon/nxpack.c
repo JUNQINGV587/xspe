@@ -5,7 +5,11 @@
  *
  *   nxpack nro IN.elf OUT.nro    the image, uncompressed, its header at 0x10
  *   nxpack nso IN.elf OUT.nso    the three segments, each one LZ4 block
- *   nxpack npdm OUT.npdm         a 64-bit program's NPDM, with an ACI0
+ *   nxpack npdm OUT.npdm         a 64-bit program's NPDM, with an ACI0 and
+ *                                a Switch ACID (its magic at 0x200)
+ *   nxpack npdm2 OUT.npdm        the same with a Switch 2 ACID: a signature
+ *                                and a key of 0x180 bytes each, its magic at
+ *                                0x300 ([SCARLETNX] src/nx/loader/ounce.h)
  *
  * The ELF's three PT_LOADs are the text, the read-only data and the data
  * (module.ld), from address 0, each on a page boundary. The formats are
@@ -160,8 +164,11 @@ static void module_id(uint8_t *p)
 int main(int argc, char **argv)
 {
 	struct module m;
-	if (argc == 3 && !strcmp(argv[1], "npdm")) {
-		uint8_t npdm[0xC0] = {0};
+	if (argc == 3 && (!strcmp(argv[1], "npdm") || !strcmp(argv[1], "npdm2"))) {
+		/* the ACID after the ACI: the signature and the key (zeros here,
+		 * as nothing checks them), the magic, then 0x40 bytes of fields */
+		uint32_t magic = strcmp(argv[1], "npdm2") ? 0x200 : 0x300;
+		uint8_t npdm[0xC0 + 0x300 + 0x40] = {0};
 		memcpy(npdm, "META", 4);
 		npdm[0x0C] = 1 | 3 << 1;        /* 64-bit, a 39-bit space */
 		npdm[0x0E] = 44;                /* the main thread's priority */
@@ -172,11 +179,14 @@ int main(int argc, char **argv)
 		st32(npdm + 0x74, 0x40);
 		memcpy(npdm + 0x80, "ACI0", 4);
 		st64(npdm + 0x90, 0x0100000000001234ull);
-		spit(argv[2], npdm, sizeof npdm);
+		st32(npdm + 0x78, 0xC0);        /* the ACID */
+		st32(npdm + 0x7C, magic + 0x40);
+		memcpy(npdm + 0xC0 + magic, "ACID", 4);
+		spit(argv[2], npdm, 0xC0 + magic + 0x40);
 		return 0;
 	}
 	if (argc != 4 || (strcmp(argv[1], "nro") && strcmp(argv[1], "nso"))) {
-		fprintf(stderr, "usage: nxpack nro|nso IN.elf OUT | nxpack npdm OUT\n");
+		fprintf(stderr, "usage: nxpack nro|nso IN.elf OUT | nxpack npdm|npdm2 OUT\n");
 		return 1;
 	}
 	read_elf(argv[2], &m);
