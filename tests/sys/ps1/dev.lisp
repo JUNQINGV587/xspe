@@ -118,6 +118,9 @@
   (say-hex "the next sector, BFRD still 1: RDDATA byte 0" (mips-bus-read8 #x1F801802))
   (bus-store8 #x1F801803 #x80)
   (say-hex "a Data Request again, no sector since: byte 1" (mips-bus-read8 #x1F801802))
+  (dotimes (i #x7FE) (mips-bus-read8 #x1F801802))
+  (bus-store8 #x1F801803 #x80)
+  (say-hex "the sector read out, a Data Request again: byte 0 of it" (mips-bus-read8 #x1F801802))
   (bus-store8 #x1F801803 0)
   ;; ---- CD-DA with Setmode's report (bit 2): a position report (INT1) every 10th sector, for as long as the track
   ;; plays (300 sectors here: past 255, the report count's old limit)

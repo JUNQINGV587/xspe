@@ -412,10 +412,10 @@
          (setq *cd-pcount* (+ *cd-pcount* 1))))
       ((and (= r 3) (= b 0))                                ; HCHPCTL
        ;; [PSXSPX] "CDROM Incoming Data": a Data Request (BFRD 1) "accepts the data for the currently pending
-       ;; interrupt", so one written with BFRD already 1 takes the sector delivered since; for the same sector
-       ;; the buffer goes on where it is
+       ;; interrupt", so one written with BFRD already 1 takes the sector delivered since, or the last one again
+       ;; when the buffer was read out; for the same sector with bytes left it goes on where it is
        (if (logbitp 7 v)
-           (when (or (= *cd-bfrd* 0) (/= *cd-data-n* *cd-ready-n*))
+           (when (or (= *cd-bfrd* 0) (/= *cd-data-n* *cd-ready-n*) (>= *cd-data-pos* *cd-data-size*))
              (setq *cd-bfrd* 1 *cd-data-n* *cd-ready-n*)
              (let ((whole (logbitp 5 *cd-mode*)))
                (guest-move *cd-data* (+ *cd-ready* (if whole 12 24)) (if whole #x924 #x800))
