@@ -178,6 +178,19 @@
   (present-ref-trace "put-guest" offset ea bytes swap)
   nil)
 
+;; COUNT indices of guest memory at EA, big-endian, 4 bytes each when WIDE is 1
+;; else 2, into the upload buffer at OFFSET as u32, RESTART-INDEX as all ones
+;; when RESTART is 1 -> the largest other index but all ones (0 for none), #xFFFFFFFF when
+;; they do not fit: a draw's index array in one call
+(defhost host-vkp-put-indices ((offset u32) (ea u32) (count u32) (wide u32) (restart u32) (restart-index u32)) u32
+  (present-ref-trace "put-indices" offset ea count wide restart restart-index)
+  (let ((largest 0))
+    (dotimes (k count)
+      (let ((i (if (= wide 1) (mem-read 32 (wrap 32 (+ ea (* 4 k)))) (mem-read 16 (wrap 32 (+ ea (* 2 k)))))))
+        (unless (or (= i #xFFFFFFFF) (and (= restart 1) (= i restart-index)))
+          (setq largest (max largest i)))))
+    largest))
+
 ;; the RSX's 1872 words of transform constants into the upload buffer at
 ;; OFFSET, zeros after them to BYTES: a draw's vertex constant bank in one call
 ;; (the words come from the host's memory: the upload buffer is not read)

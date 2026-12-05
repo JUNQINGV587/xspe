@@ -1904,6 +1904,33 @@ void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, ui
 	swap_copy(q, CTIL_N(mem) + ea, bytes, swap);
 }
 
+/* COUNT indices of guest memory at EA, big-endian, 4 bytes each when WIDE else 2, into the upload buffer at OFFSET as
+   u32, RESTART_INDEX as all ones when RESTART -> the largest other index but all ones (0 for none), 0xFFFFFFFF when they do not fit:
+   a draw's index array in one call rather than a call an index */
+uint32_t CTIL_N(host_vkp_put_indices)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t wide, uint32_t restart,
+	uint32_t restart_index)
+{
+	uint32_t size = wide ? 4 : 2, largest = 0, k;
+	const uint8_t *s;
+	uint8_t *q;
+	if ((uint64_t)count * 4 > 0xFFFFFFFFull || (uint64_t)ea + (uint64_t)count * size > 0x100000000ull)
+		return 0xFFFFFFFFu;
+	q = up_at(offset, count * 4);
+	if (!q)
+		return 0xFFFFFFFFu;
+	s = CTIL_N(mem) + ea;
+	for (k = 0; k < count; k++, s += size) {
+		uint32_t i = wide ? (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3]
+				  : (uint32_t)s[0] << 8 | s[1];
+		if (restart && i == restart_index)
+			i = 0xFFFFFFFFu;
+		else if (i != 0xFFFFFFFFu && i > largest)
+			largest = i;
+		memcpy(q + 4 * (size_t)k, &i, 4);
+	}
+	return largest;
+}
+
 /* BYTES of the upload space at SRC to DST (both of this frame): a block a draw takes again whole */
 /* the RSX's 1872 words of transform constants at OFFSET, zeros after them to BYTES: the words come from the host's
    memory, as the upload buffer is uncached where the GPU is discrete and reading it back is slow */
