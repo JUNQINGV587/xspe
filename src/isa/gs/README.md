@@ -72,6 +72,17 @@ PABE, DIMX dithering on 16-bit buffers, COLCLAMP, FBA, FBMSK. Not yet:
 minification by the LOD and mipmaps (MMAG's filter serves every size), AA1, the
 hardware's exact texel and line rules.
 
+## What a presenter is told
+
+A machine that keeps local memory on a GPU (src/sys/ps2/show.lisp, with
+src/isel/gsvk.lisp) defines three functions again (state.lisp, notinline,
+nothing by default): `gs-written`, the rectangle of a buffer the reference
+wrote (each primitive's bounding box within the scissor, for FRAME and for
+ZBUF when depth is written; a local to local transfer's destination);
+`gs-transfer-begun`, a host to local transfer starts (BITBLTBUF, TRXPOS and
+TRXREG hold it); `gs-transfer-word`, its next 64 bits, before the reference
+stores them.
+
 ## Tests
 
 `gs_gs` (`tests/isa/gs/gs.lisp`): known addresses of each layout, every

@@ -27,7 +27,11 @@
     #:present-raster-want-w #:present-raster-want-h
     #:rs-skipped #:rs-dispatches
     #:present-raster-memory #:present-raster-module-pipeline #:present-raster-block #:present-raster-block-data
-    #:present-raster-data-word #:present-raster-dispatch #:rs-bits
+    #:present-raster-data-word #:present-raster-dispatch #:rs-bits #:present-raster-output
+    ;; integer shader expressions (sx.lisp), for a GPU's pair that writes its own shaders
+    #:sx #:define-sx #:define-sx-params #:sx-param-index #:param #:up #:i64 #:i32 #:shl #:shr #:lsr #:clamp
+    #:sx-begin #:sx-end #:sx-gid #:sx-const #:sx-param #:sx-mem-write #:sx-mem-and #:sx-mem-or #:sx-out-write
+    #:sx-when-begin #:sx-when-end
     ;; the device layer (hosts.lisp), declared once for every machine
     #:host-vkp-title #:host-vkp-title-fact #:*ref-title* #:host-vkp-video-mode #:host-vkp-surface-size
     #:*ref-surface-size* #:host-vkp-show-rect #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-poll

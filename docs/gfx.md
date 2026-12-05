@@ -264,5 +264,8 @@ function; the PS1's with compute shaders that compute each pixel as the
 reference does, so its VRAM on the device equals the reference's
 (tests/present `present_raster`, and the PS1 binary's `--raster-check`),
 except for a primitive that samples texels it draws itself
-([src/present/README.md](../src/present/README.md)). The GS's primitives
-are not drawn on Vulkan yet: its pictures are the reference's.
+([src/present/README.md](../src/present/README.md)). The GS's local memory
+is kept on Vulkan (src/isel/gsvk.lisp, the PS2's `--gs`): its transfers are
+unpacked there and its picture made there, each word as the reference
+writes it; its primitives are still drawn by the reference, whose pages are
+uploaded.

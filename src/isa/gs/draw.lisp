@@ -593,6 +593,23 @@
                   (aref (gsm-vf g) 1)))))
   nil)
 
+(defun gs-say-drawn (g d n)
+  "tell a presenter (GS-WRITTEN) the pixels the primitive of N queued vertices may have written: their
+   bounding box, a pixel wider each way, within the scissor; FRAME's, and ZBUF's when depth is written"
+  (declare (type gsm g) (type gd d) (type (unsigned-byte 8) n))
+  (let ((x0 #x7FFFFFFF) (y0 #x7FFFFFFF) (x1 (- #x7FFFFFFF)) (y1 (- #x7FFFFFFF)))
+    (declare (type (signed-byte 32) x0 y0 x1 y1))
+    (dotimes (i n)
+      (setq x0 (min x0 (aref (gsm-vx g) i)) x1 (max x1 (aref (gsm-vx g) i))
+            y0 (min y0 (aref (gsm-vy g) i)) y1 (max y1 (aref (gsm-vy g) i))))
+    (let ((px0 (max (gd-scx0 d) (- (ash x0 -4) 1))) (px1 (min (gd-scx1 d) (+ (ash x1 -4) 1)))
+          (py0 (max (gd-scy0 d) (- (ash y0 -4) 1))) (py1 (min (gd-scy1 d) (+ (ash y1 -4) 1))))
+      (when (and (<= px0 px1) (<= py0 py1))
+        (gs-written g (gd-fbp d) (gd-fbw d) (gd-fpsm d) px0 py0 px1 py1)
+        (when (and (= (gd-zte d) 1) (= (gd-zmsk d) 0))
+          (gs-written g (gd-zbp d) (gd-fbw d) (gd-zpsm d) px0 py0 px1 py1)))))
+  nil)
+
 (defun gs-draw-prim (g attr)
   "draw the primitive whose vertices are queued, with attributes ATTR"
   (declare (type gsm g) (type (unsigned-byte 32) attr))
@@ -607,7 +624,8 @@
                    (aref (gsm-vf g) 0)))
       ((1 2) (gs-line g d))
       ((3 4 5) (gs-triangle g d))
-      (6 (gs-sprite g d))))
+      (6 (gs-sprite g d)))
+    (gs-say-drawn g d (gs-prim-vertices (logand attr 7))))
   (setf (gsm-draws g) (wrap 64 (+ (gsm-draws g) 1)))
   nil)
 

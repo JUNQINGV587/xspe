@@ -349,6 +349,11 @@
   "the next parameter block in the upload buffer -> its offset (RASTER-BLOCK)"
   (raster-block))
 
+(defun present-raster-output (w h)
+  "the output picture, W x H RGBA8, that a shader writes with SX-OUT-WRITE -> its image number, 0 on failure"
+  (declare (type u32 w h))
+  (host-vkp-raster-output w h))
+
 (defun present-raster-dispatch (pipeline at w h)
   "PIPELINE over W x H invocations (8 x 8 a workgroup; parameters :W and :H set) with the block at AT"
   (declare (type u64 pipeline) (type u32 at w h))

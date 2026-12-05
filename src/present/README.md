@@ -36,6 +36,10 @@ areas, before `src/isel` (whose pairs use it).
 | `rsxvkvx.lisp` | every RSX vertex array as vertex input, converted by its format's plan |
 | `rsxvksf.lisp` | write-back of display buffers, CPU-drawn display buffers |
 
+| The GS's pair (`src/isel`) | Role |
+|---|---|
+| `gsvk.lisp` | the package `GSVK`: the GS's 4 MiB local memory as the raster memory 32 bits wide, the gs-swizzle layouts as `sx` forms, host to local transfers unpacked by a shader from their words (bulk data), pages uploaded from the machine's copy, the display circuits' picture made into the output image, read backs (`gsvk-open`, `gsvk-xfer-*`, `gsvk-upload-pages`, `gsvk-picture`, `gsvk-read`) |
+
 The PS3 machine defines `rsx-event` again over `present-clear`,
 `present-draw` and `present-flip` (`src/sys/ps3/present.lisp`); the PS1
 and the PS2 show the pictures their display circuits make

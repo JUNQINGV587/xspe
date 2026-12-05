@@ -101,6 +101,29 @@
 (defmacro gsm-csr (g) `(aref (gsm-priv ,g) 16))
 (defmacro gsm-imr (g) `(aref (gsm-priv ,g) 17))
 
+;;; ---- what a presenter that keeps local memory is told ---------------------------------------------
+;;; A machine defines these again to keep a copy of local memory on a GPU (src/sys/ps2/show.lisp): what
+;;; the reference wrote, and the words of a host to local transfer, each before the reference takes it.
+
+(declaim (notinline gs-written gs-transfer-begun gs-transfer-word))
+
+(defun gs-written (g bp bw psm x0 y0 x1 y1)
+  "pixels X0..X1, Y0..Y1 (inclusive, each 0..2047) of the buffer at block BP, BW * 64 wide, of format PSM were
+   written by the reference: a primitive drawn, a local to local transfer"
+  (declare (type gsm g) (type (unsigned-byte 32) bp bw x0 y0 x1 y1) (type (unsigned-byte 8) psm)
+           (ignorable g bp bw psm x0 y0 x1 y1))
+  nil)
+
+(defun gs-transfer-begun (g)
+  "a host to local transfer begins: BITBLTBUF, TRXPOS and TRXREG hold it"
+  (declare (type gsm g) (ignorable g))
+  nil)
+
+(defun gs-transfer-word (g value)
+  "64 bits of the host to local transfer arrive (HWREG), before the reference stores them"
+  (declare (type gsm g) (type (unsigned-byte 64) value) (ignorable g value))
+  nil)
+
 (defun gs-reset (g)
   "the GS after a reset: registers zero, CSR's revision and id, IMR all masked, the queue empty"
   (declare (type gsm g))
