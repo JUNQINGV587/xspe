@@ -88,6 +88,19 @@
   (say-hex "Setloc without a disc: INT5, stat, error" (list (logand (mips-bus-read8 #x1F801803) 7)
                                                             (mips-bus-read8 #x1F801801) (mips-bus-read8 #x1F801801)))
   (bus-store8 #x1F801803 7)
+  ;; ---- where a read's sectors go ([PSXSPX] "Data/ADPCM Sector Filtering/Delivery"): 2 the XA decoder, 1 the CPU,
+  ;; 0 nowhere; submode 64h is real-time audio, 0 and 80h (the end of file) data
+  (setq *cd-mode* #xE8 *cd-filter-file* 1 *cd-filter-chan* 13)
+  (say-hex "E8h, filter 1/13: audio 1/13, audio 1/5, data 1/0, data 1/0 EOF"
+           (list (cd-route 1 #x64 1 13) (cd-route 1 #x64 1 5) (cd-route 1 0 1 0) (cd-route 1 #x80 1 0)))
+  (setq *cd-if* 1)
+  (say-hex "an INT1 pending: data 1/0, data 1/13" (list (cd-route 1 0 1 0) (cd-route 1 8 1 13)))
+  (setq *cd-if* 0 *cd-mode* 8)
+  (say-hex "08h, no ADPCM: audio 1/13, data 2/0" (list (cd-route 1 #x64 1 13) (cd-route 1 8 2 0)))
+  (setq *cd-mode* #x40)
+  (say-hex "40h, ADPCM without the filter: audio 1/5, a Mode 1 sector" (list (cd-route 1 #x64 1 5) (cd-route 0 #x64 1 5)))
+  (setq *cd-mode* 0)
+  (say-hex "00h: audio 1/5" (cd-route 1 #x64 1 5))
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)

@@ -22,8 +22,10 @@
 ;;;; DMA3): 800h bytes of user data, or 924h (the whole sector but its sync)
 ;;;; with Setmode bit 5. XA-ADPCM sectors (Mode 2, submode audio + real-time)
 ;;;; go to the XA decoder with Setmode bit 6 instead of the CPU ("Data/ADPCM
-;;;; Sector Filtering/Delivery"); CD-DA plays from Play's position (spu.lisp
-;;;; mixes both).
+;;;; Sector Filtering/Delivery"); with the filter (Setmode bit 3) those of
+;;;; another file or channel go nowhere, while a data sector of any reaches
+;;;; the CPU unless an interrupt is pending. CD-DA plays from Play's position
+;;;; (spu.lisp mixes both).
 
 (in-package :sys.ps1)
 
@@ -295,6 +297,20 @@
 
 ;;; ---- sectors --------------------------------------------------------------------------------
 
+(defun cd-route (mode2 sub file chan)
+  "where a read's sector goes: 0 nowhere, 1 the CPU (INT1), 2 the XA-ADPCM decoder. MODE2 1 for a Mode 2 sector
+   of a data track; SUB, FILE, CHAN its subheader's submode, file and channel"
+  (declare (type u8 mode2 sub file chan))
+  (let* ((audio (and (= mode2 1) (logbitp 2 sub) (logbitp 6 sub)))
+         (filter (logbitp 3 *cd-mode*))
+         (match (or (not filter) (and (= file *cd-filter-file*) (= chan *cd-filter-chan*)))))
+    (cond ((and audio match (logbitp 6 *cd-mode*)) 2)
+          ((and audio filter) 0)
+          ;; [PSXSPX] "Data/ADPCM Sector Filtering/Delivery": the first attempt takes a data sector of any file and
+          ;; channel; only one held back by an interrupt still pending is retried with the filter's
+          ((or match (and (= (logand *cd-if* 7) 0) (= *cd-npend* 0))) 1)
+          (t 0))))
+
 (defun cd-sector-event ()
   "the head reaches the next sector of a read or a play"
   (when (or (= *cd-state* 1) (= *cd-state* 4))
@@ -325,20 +341,12 @@
             (return-from cd-sector-event nil)))
         (let ((tr (disc-read-sector lba buf)))
           (setq *cd-lba* (+ lba 1))
-          (let* ((sub (mem-read 8 (+ buf 18))) (file (mem-read 8 (+ buf 16))) (chan (mem-read 8 (+ buf 17)))
-                 (mode2 (and (> tr 0) (= (mem-read 8 (+ buf 15)) 2)))
-                 (realtime-audio (and mode2 (logbitp 2 sub) (logbitp 6 sub)))
-                 (match (or (not (logbitp 3 *cd-mode*))
-                            (and (= file *cd-filter-file*) (= chan *cd-filter-chan*)))))
-            (cond ((and realtime-audio (logbitp 6 *cd-mode*))
-                   ;; XA-ADPCM: to the decoder, not the CPU
-                   (when match (xa-sector buf)))
-                  ((and realtime-audio (logbitp 3 *cd-mode*)))
-                  ((not match))
-                  (t
-                   (guest-move *cd-ready* buf raw-sector)
-                   (cd-drop-int1)
-                   (cd-int-stat 1 0)))))))
+          (case (cd-route (if (and (> tr 0) (= (mem-read 8 (+ buf 15)) 2)) 1 0)
+                          (mem-read 8 (+ buf 18)) (mem-read 8 (+ buf 16)) (mem-read 8 (+ buf 17)))
+            (2 (xa-sector buf))
+            (1 (guest-move *cd-ready* buf raw-sector)
+               (cd-drop-int1)
+               (cd-int-stat 1 0))))))
   (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ *now* (cd-period))))
   nil)
 
