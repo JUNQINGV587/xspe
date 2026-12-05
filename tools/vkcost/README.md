@@ -81,8 +81,8 @@ Or on its own (it needs only the Vulkan loader and headers, and `glslc`):
 cmake -S tools/vkcost -B build-vkcost -DCMAKE_BUILD_TYPE=Release && cmake --build build-vkcost
 ```
 
-On Windows, the clang, CMake, Ninja and Vulkan packages of MSYS2 ucrt64 (or the
-LunarG SDK) build it the same way.
+On Windows, the clang, CMake, Ninja and Vulkan packages of MSYS2 ucrt64 build it
+("Run it on your card" has the line that ran).
 
 ## Run
 
@@ -138,10 +138,12 @@ python3 tools/vkcost/aggregate.py results/joined results/seed1 results/seed2 res
 python3 tools/vkcost/fit.py results/joined && python3 tools/vkcost/summarize.py results/joined
 ```
 
-Windows, in PowerShell, with MSYS2 ucrt64 or the LunarG SDK:
+Windows, in PowerShell, with MSYS2 ucrt64's `bin` on `PATH` (clang, CMake, Ninja,
+the Vulkan loader and headers, `glslc`); this build line ran on 2026-12-05 for the
+RTX 4090's results:
 
 ```powershell
-cmake -S tools\vkcost -B build-vkcost -DCMAKE_BUILD_TYPE=Release; cmake --build build-vkcost
+cmake -S tools\vkcost -B build-vkcost -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release; cmake --build build-vkcost
 foreach ($s in 1..5) { tools\vkcost\run.ps1 -Bin build-vkcost\vkcost.exe -Out results\seed$s -Extra "--seed $s" }
 python tools\vkcost\aggregate.py results\joined results\seed1 results\seed2 results\seed3 results\seed4 results\seed5
 python tools\vkcost\fit.py results\joined; python tools\vkcost\summarize.py results\joined

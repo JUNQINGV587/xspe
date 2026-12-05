@@ -176,7 +176,7 @@ index = [[c.strip().strip("`") for c in line.strip().strip("|").split("|")]
 head = index[0]
 col = {name: head.index(name) for name in ("deviceID:revision", "cases", "measured", "driver", "folder", "runs")}
 rows = {c[col["folder"]]: c for c in index[1:] if len(c) == len(head) and not c[0].startswith("---")}
-versions = sorted(os.path.relpath(d, RES) for d, subdirs, files in os.walk(RES)
+versions = sorted(os.path.relpath(d, RES).replace(os.sep, "/") for d, subdirs, files in os.walk(RES)
                   if re.match(r"v\d+$", os.path.basename(d)))
 check("results/: folders by version", len(versions) >= 2, versions)
 for v in versions:

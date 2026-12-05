@@ -34,6 +34,8 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <windows.h>
+#include <setupapi.h>
+#include <devguid.h>
 #else
 #include <dlfcn.h>
 #include <sys/utsname.h>
@@ -1363,11 +1365,48 @@ static const char *driver_short(int id)
     return id > 0 && id < (int)COUNT(names) ? names[id] : NULL;
 }
 
+/* REV: the PCI revision in a Windows PNP device id of VENDOR and DEVICE, "PCI\\VEN_10DE&DEV_2684&SUBSYS_167C10DE&REV_A1\\..."
+ * -> 1 with rev "0xa1"; 0 for an id of another device or with no REV_ */
+#if defined(_WIN32) || defined(VKCOST_TEST)
+static int pnp_revision(const char *id, unsigned vendor, unsigned device, char *rev, size_t n)
+{
+    char want[32];
+    snprintf(want, sizeof want, "VEN_%04X&DEV_%04X", vendor, device);
+    const char *at = strstr(id, want), *r = strstr(id, "&REV_");
+    if (!at || !r || !r[5] || !r[6])
+        return 0;
+    unsigned v;
+    char c[3] = {r[5], r[6], 0};
+    if (sscanf(c, "%2x", &v) != 1)
+        return 0;
+    snprintf(rev, n, "0x%02x", v);
+    return 1;
+}
+#endif
+
 /* REV: the PCI revision of the device at ADDR (domain:bus:device.function, "" for unknown), as Linux's sysfs
  * gives it ("0xc5"); "unknown" and why elsewhere. Of one deviceID it tells the products apart (libdrm's
  * amdgpu.ids: 1002:73df is an RX 6750 XT at 0xc0, an RX 6700 XT at 0xc1 or 0xc5, an RX 6700 at 0xdf ...) */
-static void pci_revision(const char *addr, char *rev, size_t n)
+static void pci_revision(const char *addr, unsigned vendor, unsigned device, char *rev, size_t n)
 {
+#ifdef _WIN32
+    /* Windows: the PNP id of the display device of VENDOR and DEVICE (SetupAPI) */
+    (void)addr;
+    snprintf(rev, n, "unknown (no display device of VEN_%04X&DEV_%04X with a REV_ in its PNP id)", vendor, device);
+    HDEVINFO set = SetupDiGetClassDevsA(&GUID_DEVCLASS_DISPLAY, NULL, NULL, DIGCF_PRESENT);
+    if (set == INVALID_HANDLE_VALUE)
+        return;
+    SP_DEVINFO_DATA d = {sizeof d};
+    char id[512];
+    for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &d); i++)
+        if (SetupDiGetDeviceInstanceIdA(set, &d, id, sizeof id, NULL) && pnp_revision(id, vendor, device, rev, n))
+            break;
+    SetupDiDestroyDeviceInfoList(set);
+    return;
+#else
+    (void)vendor;
+    (void)device;
+#endif
     snprintf(rev, n, "unknown (%s)", *addr ? "no sysfs here" : "no PCI address");
 #ifdef __linux__
     char path[96];
@@ -1416,7 +1455,17 @@ static void android_words(char *w, size_t n)
 static void os_words(char *w, size_t n)
 {
 #ifdef _WIN32
-    snprintf(w, n, "Windows");
+    /* RtlGetVersion, which GetVersionEx's compatibility shims do not change */
+    typedef LONG(WINAPI * RtlGetVersionFn)(OSVERSIONINFOW *);
+    OSVERSIONINFOW v = {sizeof v};
+    FARPROC p = GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion");
+    RtlGetVersionFn get;
+    memcpy(&get, &p, sizeof p);
+    if (p && get(&v) == 0)
+        snprintf(w, n, "Windows %lu.%lu.%lu", (unsigned long)v.dwMajorVersion, (unsigned long)v.dwMinorVersion,
+                 (unsigned long)v.dwBuildNumber);
+    else
+        snprintf(w, n, "Windows (RtlGetVersion not found)");
 #else
     struct utsname u;
     if (uname(&u) == 0)
@@ -1426,6 +1475,7 @@ static void os_words(char *w, size_t n)
 #endif
 }
 
+#if !defined(_WIN32) || defined(VKCOST_TEST)
 /* SHA-256 (FIPS 180-4) of the file at PATH into HEX (65 bytes) -> 1, or 0 when it cannot be read */
 static int sha256_file(const char *path, char *hex)
 {
@@ -1488,6 +1538,7 @@ static int sha256_file(const char *path, char *hex)
         snprintf(hex + 8 * i, 9, "%08x", h[i]);
     return !bad;
 }
+#endif
 
 /* the driver's vkGetInstanceProcAddr: the system loader's, or opt.driver's own -> 1; 0 with why said */
 static int load_driver(void)
@@ -1668,7 +1719,7 @@ static void init(void)
     char addr[32] = "", rev[48];
     if (e_pci)
         snprintf(addr, sizeof addr, "%04x:%02x:%02x.%x", pcib.pciDomain, pcib.pciBus, pcib.pciDevice, pcib.pciFunction);
-    pci_revision(addr, rev, sizeof rev);
+    pci_revision(addr, props.vendorID, props.deviceID, rev, sizeof rev);
     dev_line("device: %s", props.deviceName);
     dev_line("ids: vendorID 0x%04x, deviceID 0x%04x, revision %s, %s", props.vendorID, props.deviceID, rev,
              devtype_name(props.deviceType));
@@ -2997,7 +3048,11 @@ int main(int argc, char **argv)
     snprintf(path, sizeof path, "%s", dir);
     for (char *c = path + 1;; c++) { /* DIR and the folders above it */
         char was = *c;
+#ifdef _WIN32
+        if (was == '/' || was == '\\' || was == 0) {
+#else
         if (was == '/' || was == 0) {
+#endif
             *c = 0;
 #ifdef _WIN32
             int bad = _mkdir(path) && errno != EEXIST;
