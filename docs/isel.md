@@ -557,6 +557,14 @@ out of its slots) and, with FPSCR[RN] folded to 0 as a seed would, the parts of
 the FPR's value the cover has nothing for (the primitives at `:i64`, the NaN
 paths' `fquiet`, a single's round to odd).
 
+A guest float register that is a 64-bit leaf (a PPU FPR, which the state
+holds between instructions) reaches those tiles through general registers:
+`x86-scalar-gpr-tiles` makes each one an `:i64` tile `(:xmm form)`, the same
+body over its operands' bits, priced with a VMOVQ (VMOVD for a single) of each
+float operand into an XMM register and one of the result back, which the
+emitter writes (src/rec/gen.lisp, `xmm-node`). A value's tests and choices
+stay integer ones on its bits.
+
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes
 (`x86-vec-widened-cover`): each operand's two halves zero-extended by a

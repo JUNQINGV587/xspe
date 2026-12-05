@@ -23,6 +23,19 @@
     (format t "  ~(~A~) ~(~S ~S~)~:[~; finite~] ~(~S~)~%" (getf tl :op) (getf tl :rkind) (getf tl :okinds)
             (getf tl :finite) (getf tl :body))))
 
+;; on general registers (x86-scalar-gpr-tiles): an :i64 tile per scalar one, priced with its moves; one in the
+;; tiles a guest of 64-bit leaves covers with (x86-scalar-tiles)
+(let* ((gpr (x86-scalar-gpr-tiles))
+       (sd (find '(:xmm isa.x86::vaddsd.xmm.xmm.xmm.rz-sae) gpr :key (lambda (tl) (getf tl :op)) :test #'equal))
+       (si (find '(:xmm isa.x86::vcvtsi2ss.xmm.xmm.r32.rn-sae) gpr :key (lambda (tl) (getf tl :op)) :test #'equal))
+       (*package* (find-package :isa.x86)))
+  (format t "on general registers: ~D tiles, ~D in the scalar tiles~%" (length gpr)
+          (count-if (lambda (tl) (consp (getf tl :op))) (intersection gpr (x86-scalar-tiles))))
+  (dolist (tl (list sd si))
+    (format t "  ~(~S ~S~) widths ~(~S~) result ~D~:[~; finite~], ~D units (~D the form alone)~%"
+            (getf tl :op) (getf tl :body) (getf tl :widths) (getf tl :rwidth) (getf tl :finite)
+            (x86-cost (getf tl :op) :i64) (x86-cost (second (getf tl :op)) nil))))
+
 ;; bound as a lane tile is (x86-finite-bind): a binary64 operand only where it is known finite, a binary32 none
 (let ((bind (x86-finite-bind nil))
       (add (find 'isa.x86::vaddsd.xmm.xmm.xmm.rz-sae *all-tiles* :key (lambda (tl) (getf tl :op))))

@@ -492,6 +492,41 @@
                           when tl collect tl))))
       (cdr *x86-scalar-float-tiles*)))
 
+  ;; ---- scalar floats on general registers ---------------------------------------------
+  ;; A guest's float register that is a 64-bit leaf (a PPU FPR, an :i64 the
+  ;; state holds between instructions) reaches a scalar float tile through
+  ;; general registers: X86-SCALAR-GPR-TILES makes each scalar float tile an
+  ;; :i64 one, (:xmm FORM), the same body over the operands' bits (a single's
+  ;; operand its low 32), which the emitter computes as VMOVQ (VMOVD for a
+  ;; single) of each float operand into a scratch XMM register, the form, and
+  ;; VMOVQ (VMOVD) of its result back (src/rec/gen.lisp, XMM-NODE); its price
+  ;; is theirs (X86-COST). Values stay in the kinds the cover already has,
+  ;; and a float value's tests and choices are integer ones on its bits.
+
+  (defun x86-gpr-float-body (body params widths)
+    "BODY of a scalar float tile over PARAMS read from general registers: a
+     single's operand (width 32) the low 32 bits of its register"
+    (sublis (loop for p in params for w in widths when (eql w 32) collect (cons p `(wrap 32 ,p))) body))
+
+  (defvar *x86-scalar-gpr-tiles* nil "((form list . host features) . the tiles): X86-SCALAR-GPR-TILES' answer")
+
+  (defun x86-scalar-gpr-tiles ()
+    "the scalar float tiles on general registers (above): :widths, each operand's
+     float width (64, 32) or nil for an integer one, :rwidth the result's"
+    (let ((key (cons isa.x86::*x86-form-list* (isa.x86:x86-host-features))))
+      (unless (equal (car *x86-scalar-gpr-tiles*) key)
+        (setq *x86-scalar-gpr-tiles*
+              (cons key
+                    (loop for tl in (x86-scalar-float-tiles)
+                          for params = (getf tl :params)
+                          for widths = (mapcar (lambda (k) (case k (:f64 64) (:f32 32) (t nil))) (getf tl :okinds))
+                          collect (list :op (list :xmm (getf tl :op)) :rkind :i64 :params params
+                                        :okinds (mapcar (constantly :i64) params)
+                                        :body (x86-gpr-float-body (getf tl :body) params widths)
+                                        :widths widths :rwidth (if (eq (getf tl :rkind) :f64) 64 32)
+                                        :finite (getf tl :finite))))))
+      (cdr *x86-scalar-gpr-tiles*)))
+
   (defun x86-finite-p (x)
     "is X, a binary64 lane, known finite (DOUBLE-FACTS: its exponent never 2047)?"
     (multiple-value-bind (z lo hi) (double-facts x)

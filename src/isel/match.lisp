@@ -331,7 +331,8 @@
           ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
           ((member (car x) '(vmap vsplat)) 128)
           ;; a float primitive's result is a pattern of its format
-          ((and (member (car x) '(fadd fsub fmul fdiv ffma fsqrt)) (member (second x) '(:f32 :f64)))
+          ((and (member (car x) '(fadd fsub fmul fdiv ffma fsqrt fround-int int-to-f fcvt))
+                (member (second x) '(:f32 :f64)))
            (if (eq (second x) :f64) 64 32))
           ((eq (car x) 'logand)
            (let ((ws (remove nil (mapcar #'uwidth (cdr x))))) (and ws (reduce #'min ws))))

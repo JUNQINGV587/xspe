@@ -35,6 +35,9 @@
 ;;;;                       a static value from the block's constant pool
 ;;;;                       (rec-vconst-in hi lo); the form's result
 ;;;;                       (rec-vdest ...)
+;;;;   float on GPRs       (:xmm form): each float operand VMOVQ (VMOVD) into
+;;;;                       an XMM temporary, the form, its result VMOVQ (VMOVD)
+;;;;                       back into a general register (XMM-NODE)
 ;;;;   declared space      (:smem form): the r/m is the guest's space at the
 ;;;;                       address (rec-x86-space, the guest's
 ;;;;                       define-rec-space); after a store's instruction is
@@ -351,6 +354,54 @@
                            when (eq k :i64)
                              do (push `(rec-temp-free ,a ,out) forms))
                      out)))
+               (xmm-node (p want)
+                 "a scalar float form on values in general registers (:xmm form,
+                  x86vec.lisp's X86-SCALAR-GPR-TILES): each float operand
+                  copied into a scratch XMM register (VMOVQ, VMOVD for a
+                  single's), the form on them (its destination the XMM
+                  register of its own operand, else of the first float one,
+                  else a new one; an operand the low lane does not read, the
+                  merged source of VSQRTSD, that one too), its result copied
+                  back (VMOVQ, VMOVD) into a general register"
+                 (destructuring-bind ((x name) rkind okinds &rest children) (cdr p)
+                   (declare (ignore x rkind okinds children))
+                   (let* ((tile (tile-of (second p)))
+                          (params (getf tile :params))
+                          (widths (getf tile :widths))
+                          (args (operands p (lambda (c k) (node c k 255))))
+                          (form (rec-find-form name))
+                          (ops (x86f-operands form))
+                          (dest (find-if (lambda (o) (member (fifth o) '(:w :rw))) ops))
+                          (xs (loop for w in widths collect (and w (new-var 'u8))))
+                          (di (position (first dest) params))
+                          (d (if (and di (nth di xs)) (nth di xs) (new-var 'u8)))
+                          (r (new-var 'u8)))
+                     (loop for a in args for w in widths for x in xs
+                           when w
+                             do (push `(setq ,x (rec-vtemp)) forms)
+                                (push (form-call (if (= w 64) 'isa.x86::vmovq.xmm.r64/m64 'isa.x86::vmovd.xmm.r32/m32)
+                                                 (list x a))
+                                      forms)
+                                (push `(rec-temp-free ,a 255) forms))
+                     (unless (member d xs)
+                       (push `(setq ,d ,(or (find-if #'identity xs) '(rec-vtemp))) forms))
+                     (push (form-call name (mapcar (lambda (o)
+                                                     (let ((i (position (first o) params)))
+                                                       (cond ((eq o dest) d)
+                                                             (i (or (nth i xs) (nth i args)))
+                                                             ((eq (third o) 'isa.x86::vec) d)
+                                                             (t 0))))
+                                                   ops))
+                           forms)
+                     (push `(setq ,r (rec-dest ,want 255 255 255)) forms)
+                     (push (form-call (if (eql (getf tile :rwidth) 32) 'isa.x86::vmovd.r32/m32.xmm 'isa.x86::vmovq.r64/m64.xmm)
+                                      (list r d))
+                           forms)
+                     (loop for a in args for w in widths
+                           unless w do (push `(rec-temp-free ,a ,r) forms))
+                     (dolist (x (remove-duplicates (cons d (remove nil xs))))
+                       (push `(rec-vtemp-free ,x 255) forms))
+                     r)))
                (branch (p kind want)
                  "-> the forms of P (nil: none, a guard excludes it) and its result"
                  (let ((saved forms))
@@ -415,6 +466,8 @@
                     (out-node p want))
                    ((and (consp (second p)) (member (car (second p)) '(:cfout1 :ofout1)))
                     (flag-node p want))
+                   ((and (consp (second p)) (eq (car (second p)) :xmm))
+                    (xmm-node p want))
                    ((and (consp (second p)) (not (member (car (second p)) '(:mem :smem))))
                     (error "no emitter for the plan node ~S" (second p)))
                    (t
@@ -527,6 +580,14 @@
              (dolist (i order)
                (destructuring-bind (n h) (nth i needs)
                  (setq need (max need (+ held n)) held (+ held h))))
+             ;; a scalar float form on general registers (XMM-NODE): an XMM register per float
+             ;; operand (one when it has none), its operands' general registers free after them,
+             ;; the result in one of those
+             (when (and (consp (second plan)) (eq (car (second plan)) :xmm))
+               (return-from plan-temps
+                 (if (eq class :v128)
+                     (values (max need (max 1 (count-if #'identity (getf (tile-of (second plan)) :widths)))) 0)
+                     (values (max need held 1) (if (eq kind class) 1 0)))))
              (cond ((not (eq kind class)) (values (max need held) 0))
                    ;; RAX and RDX, which a result in an implicit register
                    ;; passes over (REC-TEMP-AVOIDING)

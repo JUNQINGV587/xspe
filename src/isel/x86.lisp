@@ -275,12 +275,14 @@
   (defun x86-scalar-tiles ()
     "the tiles of the forms with no vector operand, and the pairs: all a
      guest with no 128-bit leaf can use, made without running a vector
-     form's semantics"
+     form's semantics but the scalar float ones' (X86-SCALAR-GPR-TILES)"
     (or *x86-scalar-tiles*
         (setq *x86-scalar-tiles*
               (append (mapcan #'x86-tile (remove-if #'x86-vector-form-p (isa.x86:x86-form-list)))
                       (x86-cc-tiles) (x86-carry-tiles) (x86-flag-out-tiles)
-                      (remove-if-not #'x86-out-emitted-p (x86-out-tiles))))))
+                      (remove-if-not #'x86-out-emitted-p (x86-out-tiles))
+                      ;; the scalar float forms on general registers (x86vec.lisp)
+                      (x86-scalar-gpr-tiles)))))
 
   (defun x86-tiles ()
     (or *x86-tiles*
@@ -626,6 +628,13 @@
      register is refused"
     (cond ((eq kind :space) sub)
           ((and (getf tile :finite) (eq kind :v128)) :reject)
+          ;; a scalar float tile on general registers (:widths): a double operand only known
+          ;; finite, a single never, as X86-FINITE-BIND binds a lane's
+          ((and (getf tile :finite) (eq kind :i64) (getf tile :widths))
+           (let ((w (nth (position var (getf tile :params)) (getf tile :widths))))
+             (cond ((null w) sub)
+                   ((and (= w 64) (x86-finite-p sub)) sub)
+                   (t :reject))))
           ((eq kind :v128)
            (cond ((let ((w (uwidth sub))) (and w (<= w 128))) sub)
                  ((modular-only-p var (getf tile :body) 128) (simp `(wrap 128 ,sub)))
@@ -758,6 +767,15 @@
        (+ (x86-cost (second op) nil)
           (x86-cost (if (eq (car op) :cfout1) 'isa.x86::setb.r/m8 'isa.x86::seto.r/m8) nil)
           (x86-cost 'isa.x86::movzx.r32.r/m8 nil)))
+      ;; a scalar float form on general registers: a VMOVQ (VMOVD) of each float operand into an
+      ;; XMM register and of the result out (x86vec.lisp, X86-SCALAR-GPR-TILES)
+      ((and (consp op) (eq (car op) :xmm))
+       (let ((tile (x86-tile-of-op op)))
+         (+ (x86-cost (second op) nil)
+            (loop for w in (getf tile :widths)
+                  sum (case w (64 (x86-cost 'isa.x86::vmovq.xmm.r64/m64 nil)) (32 (x86-cost 'isa.x86::vmovd.xmm.r32/m32 nil))
+                        (t 0)))
+            (x86-cost (if (eql (getf tile :rwidth) 32) 'isa.x86::vmovd.r32/m32.xmm 'isa.x86::vmovq.r64/m64.xmm) nil))))
       ;; a result in an implicit register: a MOV into each implicit register
       ;; read and one out of the result's
       ((and (consp op) (eq (car op) :out))
@@ -945,7 +963,7 @@
                  ((and (consp op) (member (car op) '(:cc :cf :cfout :ofout)))
                   (x86-mca-note-fallback (second op))
                   (x86-mca-note-fallback (third op)))
-                 ((and (consp op) (member (car op) '(:mem :out)))
+                 ((and (consp op) (member (car op) '(:mem :out :xmm)))
                   (x86-mca-note-fallback (second op)))))
              (walk (p)
                (cond
@@ -1083,6 +1101,18 @@
                            (:ofout
                             (let ((sidx (emit-form 'isa.x86::seto.r/m8 (list qidx))))
                               (emit-form 'isa.x86::movzx.r32.r/m8 (list sidx)))))))
+                      ;; a scalar float form on general registers: each float operand's VMOVQ (VMOVD)
+                      ;; into an XMM register, the form, the result's out
+                      ((and (consp op) (eq (car op) :xmm))
+                       (let* ((tile (x86-tile-of-op op))
+                              (mdeps (loop for w in (getf tile :widths) for d in cdeps
+                                           collect (case w
+                                                     (64 (emit-form 'isa.x86::vmovq.xmm.r64/m64 (list d)))
+                                                     (32 (emit-form 'isa.x86::vmovd.xmm.r32/m32 (list d)))
+                                                     (t d))))
+                              (qidx (emit-form (second op) mdeps)))
+                         (emit-form (if (eql (getf tile :rwidth) 32) 'isa.x86::vmovd.r32/m32.xmm 'isa.x86::vmovq.r64/m64.xmm)
+                                    (list qidx))))
                       ((and (consp op) (eq (car op) :out))
                        (let* ((form (second op))
                               (reg (third op))

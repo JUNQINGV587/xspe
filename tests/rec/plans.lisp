@@ -61,4 +61,16 @@
   ;;    before any commit); the stores stay last
   (let ((writes (list (cons '(:gpr isa.ppc::rt) '(:leaf 1)) (cons '(:gpr isa.ppc::ra) '(:leaf 2))
                       (cons '(:store) '(:leaf 3)))))
-    (format t "the write orders tried:~{ ~S~}~%" (mapcar (lambda (ws) (mapcar #'car ws)) (write-orders writes)))))
+    (format t "the write orders tried:~{ ~S~}~%" (mapcar (lambda (ws) (mapcar #'car ws)) (write-orders writes))))
+  ;; 5. a scalar float form on general registers (:xmm form): each float operand moved into an XMM temporary,
+  ;;    the form, the result moved back to a general register; an XMM register per float operand counted, one
+  ;;    for a form of an integer operand only
+  (dolist (c (list (list "FPR <- FPR + FPR, vaddsd on general registers" '(:fpr isa.ppc::frt)
+                         (op-node '(:xmm isa.x86::vaddsd.xmm.xmm.xmm/m64) '(:leaf (:fpr isa.ppc::fra))
+                                  '(:leaf (:fpr isa.ppc::frb))))
+                   (list "FPR <- a GPR as a double toward zero, vcvtsi2sd {rz-sae}" '(:fpr isa.ppc::frt)
+                         (op-node '(:xmm isa.x86::vcvtsi2sd.xmm.xmm.r64.rz-sae) '(:leaf (:reg isa.ppc::rb))))))
+    (let ((writes (list (cons (second c) (third c)))))
+      (format t "~A: ~D general and ~D XMM registers; forms~{ ~(~A~)~}~%" (first c)
+              (writes-temps writes :i64) (writes-temps writes :v128)
+              (form-heads (gen-variant writes) 'rec-form-exact)))))

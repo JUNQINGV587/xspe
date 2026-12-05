@@ -75,8 +75,7 @@ fctiwz: the pair takes it: (:fpr frt)
   with FPSCR[RN] = 0: these parts have no cover
     (fcvt-to-int :f64 :rtz (:fpr frb) -2147483648 2147483647)
 fcfid: not taken: it reads FPSCR, which the pair leaves out
-  with FPSCR[RN] = 0: these parts have no cover
-    (sext 64 (:fpr frb))
+  with FPSCR[RN] = 0: covered
 fmr: the pair takes it: (:fpr frt)
   with FPSCR[RN] = 0: covered
 fneg: the pair takes it: (:fpr frt)

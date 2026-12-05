@@ -57,6 +57,14 @@
                   ((and (consp op) (eq (car op) :ofout1))
                    (list (second op) 'isa.x86::seto.r/m8 'isa.x86::movzx.r32.r/m8))
                   ((and (consp op) (eq (car op) :mem)) (list (second op)))
+                  ;; a scalar float form on general registers: each float operand's move into an XMM
+                  ;; register, the form, the result's move out
+                  ((and (consp op) (eq (car op) :xmm))
+                   (let ((tile (isel::x86-tile-of op)))
+                     (append (loop for w in (getf tile :widths)
+                                   when w collect (if (= w 64) 'isa.x86::vmovq.xmm.r64/m64 'isa.x86::vmovd.xmm.r32/m32))
+                             (list (second op)
+                                   (if (eql (getf tile :rwidth) 32) 'isa.x86::vmovd.r32/m32.xmm 'isa.x86::vmovq.r64/m64.xmm)))))
                   ((consp op) (error "plan-forms: a node kind this test does not know: ~S" op))
                   (t (list op))))
           (variant-ops (third (second (find name *tilings* :key #'first))))))
