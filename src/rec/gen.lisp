@@ -639,6 +639,55 @@
          (lambda (p kind) (declare (ignore p kind)) (push (list nil) frames)))
         peak)))
 
+  (defun count-bump (counts key)
+    "COUNTS ((key . n) ...) with KEY's one more, COUNTS itself unchanged"
+    (let ((e (assoc key counts :test #'equal)))
+      (if e (acons key (1+ (cdr e)) (remove e counts :test #'eq)) (acons key 1 counts))))
+
+  (defun count-max (a b)
+    "the counts of A and B, each key's the larger: two exclusive branches"
+    (let ((out (copy-list a)))
+      (dolist (e b out)
+        (let ((o (assoc (car e) out :test #'equal)))
+          (cond ((null o) (push e out))
+                ((> (cdr e) (cdr o)) (setq out (acons (car e) (cdr e) (remove o out :test #'eq)))))))))
+
+  (defun path-uses (writes kind-of)
+    "((key . n) ...), KEY (kind . subplan): the most times each subplan of
+     WRITES' plans occurs on one path through their static choices, met as
+     WALK-SHARED meets them (a repeat's operands not again). The emitter
+     writes one branch of a choice, so a subplan in each of two exclusive
+     branches occurs once: shared, it would hold its register for a reader
+     that is never written"
+    (labels ((counted (p kind counts key)
+               (if (pool-leaf-p p kind) counts (count-bump counts key)))
+             (operands (p seen counts)
+               (loop for c in (cddddr p) for k in (fourth p)
+                     do (multiple-value-bind (s cs) (walk c k seen counts) (setq seen s counts cs)))
+               (values seen counts))
+             (walk (p kind seen counts)
+               "-> the subplans met on this path so far, and the counts"
+               (cond ((null p) (values seen counts))
+                     ((eq (car p) :static)
+                      ;; after the choice only what was met before it is known (WALK-SHARED)
+                      (multiple-value-bind (sa a) (walk (third p) kind seen counts)
+                        (declare (ignore sa))
+                        (multiple-value-bind (sb b) (walk (fourth p) kind seen counts)
+                          (declare (ignore sb))
+                          (values seen (count-max a b)))))
+                     ((not (member kind '(:i64 :v128)))
+                      (if (eq (car p) :leaf) (values seen counts) (operands p seen counts)))
+                     (t
+                      (let ((key (cons kind p)))
+                        (if (member key seen :test #'equal)
+                            (values seen (counted p kind counts key))
+                            (multiple-value-bind (s c) (if (eq (car p) :leaf) (values seen counts) (operands p seen counts))
+                              (values (cons key s) (counted p kind c key)))))))))
+      (let ((seen nil) (counts nil))
+        (dolist (w (isel::write-order writes) counts)
+          (multiple-value-bind (s c) (walk (cdr w) (funcall kind-of (car w)) seen counts)
+            (setq seen s counts c))))))
+
   (defun variant-share-need (writes)
     "the subplans WRITES' plans repeat, for GEN-PLAN to compute each once
      ((:share :uses ((key . occurrences) ...) :defs nil :temps n :vtemps n
@@ -649,14 +698,7 @@
      under a static test"
     (let* ((writes (writes-pool-operands writes))
            (kinds (mapcar (lambda (w) (cons (car w) (plan-kind (car w) (cdr w)))) writes))
-           (uses nil))
-      (isel::walk-shared writes (lambda (target) (cdr (assoc target kinds :test #'equal)))
-                         (lambda (p kind first args)
-                           (declare (ignore args))
-                           (when (and (member kind '(:i64 :v128)) (not (eq first :static)) (not (pool-leaf-p p kind)))
-                             (let ((e (assoc (cons kind p) uses :test #'equal)))
-                               (if e (incf (cdr e)) (push (cons (cons kind p) 1) uses))))
-                           nil))
+           (uses (path-uses writes (lambda (target) (cdr (assoc target kinds :test #'equal))))))
       (and (some (lambda (e) (> (cdr e) 1)) uses)
            ;; a write left out under a static test (PLAN-SAME): what it computes is not always there
            (notany (lambda (w)

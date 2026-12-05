@@ -1,0 +1,3 @@
+the rotate in each branch of a static choice: shared no, pins 0
+the rotate before the choice and in a branch: shared yes, pins 1
+[exit 0]

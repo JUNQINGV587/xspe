@@ -136,9 +136,9 @@ rlwimi hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m32.imm8(0,0) mov.r64
 rldicl: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
 rldicl hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
 rldicl hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
-rldicr: mov.r64.r/m64[mem] mov.r/m64.r64(0,1) rol.r/m64.imm8(0,1) mov.r64.imm64(0,2) mov.r/m64.r64(1,6) and.r/m64.r64(2,6) mov.r/m64.r64[mem]
-rldicr hot r4->11 r3->12: mov.r64.r/m64[mem] mov.r/m64.r64(0,1) rol.r/m64.imm8(0,1) mov.r64.imm64(0,2) mov.r/m64.r64(1,11) and.r/m64.r64(2,11)
-rldicr hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,2) and.r/m64.r64(1,2) mov.r/m64.r64[mem]
+rldicr: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
+rldicr hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
+rldicr hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
 rldic: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]
 rldic hot r4->11 r3->12: mov.r64.r/m64[mem] rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) mov.r/m64.r64(0,11) and.r/m64.r64(1,11)
 rldic hot r3->13 r5->14 r6->15: mov.r/m64.r64(15,0) rol.r/m64.imm8(0,0) mov.r64.imm64(0,1) and.r/m64.r64(1,0) mov.r/m64.r64[mem]

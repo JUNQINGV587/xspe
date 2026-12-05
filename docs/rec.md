@@ -127,7 +127,9 @@ A node kind or a leaf the emitter has no code for (a register no slot
 names) stops the build: it is never emitted as the form it names.
 
 **A subplan computed once.** Where a variant's plans repeat a subplan
-([isel.md](isel.md)), its first occurrence leaves its register pinned
+([isel.md](isel.md)) on one path through their static choices
+(`path-uses`: a subplan in each branch of a choice occurs once, as the
+emitter writes one branch), its first occurrence leaves its register pinned
 (`rec-pin`, `rec-vpin`): no form takes a pinned register as its result (a
 two-address form reads it through a copy) and its temporary is not freed. A
 later occurrence emits nothing and reads that register. The last reader
