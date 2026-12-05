@@ -182,6 +182,8 @@ xspe_eval_test(present_mxtrace ${present_mx_lisp} ${present_t}/mxgpu.lisp ${pres
 xspe_eval_test(present_texcache ${present_mx_lisp} ${present_t}/texcache.lisp)
 # a draw's vertex and constant buffers staged by GPU address, page by page (input.lisp, cbuf.lisp)
 xspe_eval_test(present_mxinput ${present_mx_lisp} ${present_t}/mxinput.lisp)
+# a draw's textures and buffers made ready, the draw refused, on the reference device (mxready.lisp)
+xspe_eval_test(present_mxreadytrace ${present_mx_lisp} ${present_t}/mxready.lisp ${present_t}/mxreadytrace.lisp)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME present_mxgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
@@ -197,4 +199,12 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_mxdetile.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxdetile -DVALIDATE=ON -P ${present_t}/gpu.cmake)
     set_tests_properties(present_mxdetile PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # a draw's textures and buffers made ready, the draw refused; the images checked against the CPU (mxready.lisp)
+    add_test(NAME present_mxready
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_mx_lisp};${present_t}/mxready.lisp"
+            -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_mxready.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxready -DVALIDATE=ON -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_mxready PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()

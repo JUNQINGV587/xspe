@@ -41,12 +41,21 @@
 (defun present-stage (p address bytes)
   "BYTES at guest ADDRESS into the upload space -> its offset, or #xFFFFFFFF when not staged"
   (declare (type present p) (type u64 address) (type u32 bytes))
+  (let ((at (present-upload-block p bytes)))
+    (declare (type u32 at))
+    (if (or (= at #xFFFFFFFF) (= (present-guest-put at address bytes) 0))
+        (progn (setq *present-input-refused* (+ *present-input-refused* 1)) #xFFFFFFFF)
+        (progn (setq *present-input-staged* (+ *present-input-staged* 1)) at))))
+
+(defun present-upload-block (p bytes)
+  "BYTES of the upload space, 256-byte aligned -> their offset, or #xFFFFFFFF when the frame has no room"
+  (declare (type present p) (type u32 bytes))
   (present-upload-room p (+ bytes 256))
   (let ((at (logand (+ (pr-upload p) 255) (lognot 255))))
     (declare (type u32 at))
-    (if (or (> (+ at bytes) (pr-upload-size p)) (= (present-guest-put at address bytes) 0))
-        (progn (setq *present-input-refused* (+ *present-input-refused* 1)) #xFFFFFFFF)
-        (progn (setf (pr-upload p) (+ at bytes)) (setq *present-input-staged* (+ *present-input-staged* 1)) at))))
+    (if (> (+ at bytes) (pr-upload-size p))
+        #xFFFFFFFF
+        (progn (setf (pr-upload p) (+ at bytes)) at))))
 
 (defun present-stage-bytes (size)
   "the bytes a buffer of SIZE is staged for: at most +PRESENT-INPUT-MOST+ (counted when cut)"

@@ -1,0 +1,33 @@
+vkp open 64 32 2
+vkp format-features 129
+present: depth attachments: VK_FORMAT_D24_UNORM_S8_UINT, the first the device has of the spec's "one of" (VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT)
+vkp frame-begin
+vkp compute-pipeline
+vkp compute-dispatch 0 0 40 1 1
+vkp texture 64 40 1 1 1 37 0
+vkp image-use 1 3
+vkp texture-copy 1 0 0 64 40 1 16448
+vkp texture 50 20 1 1 1 9 0
+vkp image-use 2 3
+vkp texture-copy 2 0 0 50 20 1 26880
+made 2
+vkp flush
+vkp frame-begin
+again: same image 1
+made 2
+vkp compute-dispatch 0 0 40 1 1
+vkp image-use 1 3
+vkp texture-copy 1 0 0 64 40 1 16448
+written: same image 1
+made 3
+vkp flush
+maxwell: a compare function 0x0000 is no value the class header names: it is taken as ScarletNX takes it
+vkp frame-begin
+maxwell: a draw is not drawn: its programs are not translated to SPIR-V yet (counted)
+unshaded 1
+inputs staged 2
+textures refused 0
+present: textures 2 of 256, uploads 3, hits 1, written over 1, taken over 0
+vkp frame-end 0
+vkp close
+[exit 0]

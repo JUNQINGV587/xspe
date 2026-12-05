@@ -43,6 +43,21 @@
 ;;;; (MX-BL-DETILE, below): its four words are the row's bytes, the rows,
 ;;;; and the block's height and depth (log2 GOBs).
 ;;;;
+;;;; What a draw reads is made ready, though the draw is still refused: at
+;;;; each draw the vertex and constant buffers are staged (MX-VK-READY), and
+;;;; a texture unit by a handle (MX-VK-TEXTURE: which handles a draw reads
+;;;; is its programs' to say, step 9; a caller gives them). A texture goes
+;;;; through the presenter's generic cache: when it is new or written over,
+;;;; level 0 is put into the upload space page by page, laid out by
+;;;; MX-BL-DETILE (block linear) or as it is (pitch, one put a row), and
+;;;; copied into its image. Not made yet (the unit off, counted in
+;;;; *MX-VK-TEX-REFUSED*, said once): a format whose host bytes are not the
+;;;; guest's (a repack: TODO, a compute shader as for the layout), a cube,
+;;;; a level past 0 (said, level 0 made), a texture past the detile's 16 MiB,
+;;;; a texture with no room in the frame's upload space (a block linear one
+;;;; takes a whole 16 MiB window of binding 2: TODO, the window's range
+;;;; made the texture's).
+;;;;
 ;;;; The guest memory behind a target is not read or written, as for the RSX
 ;;;; (src/present/README.md, "Images"): a target the CPU draws or reads
 ;;;; shows the presenter's image only. Nothing shows a target yet: the
@@ -91,11 +106,89 @@
   (present::texcache-wrote gva bytes)
   nil)
 
+(declaim (type (unsigned-byte 64) *mx-vk-tex-refused* *mx-vk-tex-made*))
+(defparameter *mx-vk-tex-refused* 0)    ; texture units the presenter could not make (the reasons above)
+(defparameter *mx-vk-tex-made* 0)       ; images uploaded (new or written over)
+
+(defun mx-vk-tex-refuse (gfx u why)
+  "unit U not made: counted, its reason WHY said once (bits 56 to 59 of the puller's) -> 0"
+  (declare (type gfx gfx) (type (unsigned-byte 32) u) (type (unsigned-byte 8) why))
+  (setf (gs texture u enable) 0)
+  (setq *mx-vk-tex-refused* (+ *mx-vk-tex-refused* 1))
+  (when (mx-say-once (+ 56 why))
+    (case why
+      (0 (say 0 "maxwell: a texture whose host format needs a repack is not made yet (counted)"))
+      (1 (say 0 "maxwell: a cube texture is not made yet (counted)"))
+      (2 (say 0 "maxwell: a texture past 16 MiB of guest bytes, or its image, is not made (counted)"))
+      (otherwise (say 0 "maxwell: a texture with no room in the frame's upload space is not made (counted)"))))
+  0)
+
+(defun mx-vk-texture (p ch u handle)
+  "texture and sampler unit U of *MX-GFX* from HANDLE through channel CH's pools, and its image made or found in
+   the texture cache -> the image, or 0 (refused: the unit off)"
+  (declare (type present:present p) (type (unsigned-byte 32) ch u handle))
+  (present:present-frame p)
+  (let ((gfx *mx-gfx*))
+    (when (= (mx-derive-texture ch u handle) 0) (return-from mx-vk-texture 0))
+    (let* ((code (gs texture u format)) (vkf (isa.vk:vk-format-of code :texture))
+           (comps (logand (mx-texfmt-gpu code) #x7F))
+           (w (gs texture u width)) (h (gs texture u height)) (d (gs texture u depth))
+           (wb (mx-tex-row-bytes comps w)) (rows (mx-tex-block-rows comps h))
+           (bl (= (gs texture u layout) (gfx-code texture-layout block-linear)))
+           (tile (gs texture u tile-mode)) (bh (logand tile 15)) (bd (ash tile -4))
+           (pitch (gs texture u pitch))
+           (size (if bl (mx-bl-size wb rows d bh bd) (* pitch rows d))))
+      (declare (type (unsigned-byte 32) code vkf comps w h d wb rows tile bh bd pitch) (type (unsigned-byte 64) size))
+      (cond ((or (= vkf 0) (/= (isa.vk:vk-format-transform code :texture) 0)) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 0)))
+            ((= (gs texture u kind) (gfx-code texture-kind cube)) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 1)))
+            ((> size (- present::+detile-window+ 64)) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 2))))
+      (when (and (> (gs texture u levels) 1) (mx-say-once 60))
+        (say 0 "maxwell: a texture's levels past 0 are not made yet: level 0 only"))
+      (let ((i (present::texcache-find (gs texture u address) code w h d (gs texture u levels) (gs texture u layout)
+                                      tile pitch size)))
+        (declare (type (unsigned-byte 32) i))
+        (unless (= present::*texcache-evicted* 0) (present:host-vkp-image-free present::*texcache-evicted*))
+        (when (= present::*texcache-fresh* 1)
+          (let ((at (if bl
+                        (present::detile-reserve p size (* wb rows d))
+                        (present::present-upload-block p (* wb rows d))))
+                (dst 0) (image (present::texcache-image i)))
+            (declare (type (unsigned-byte 32) at dst image))
+            (when (= at #xFFFFFFFF) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 3)))
+            (if bl
+                (progn
+                  (present::present-guest-put (+ at 64) (gs texture u address) size)
+                  (setq dst (mx-bl-detile p at wb rows (if (= (logand wb 3) 0) 1 0) wb rows bh bd))
+                  (when (= dst #xFFFFFFFF) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 2))))
+                (progn
+                  ;; pitch rows: as they are, or packed row by row
+                  (setq dst at)
+                  (if (= pitch wb)
+                      (present::present-guest-put at (gs texture u address) size)
+                      (dotimes (r (* rows d))
+                        (present::present-guest-put (+ at (* r wb)) (+ (gs texture u address) (* r pitch)) wb)))))
+            (when (= image 0)
+              (setq image (present:host-vkp-texture w h d 1 1 vkf (if (> d 1) 2 0)))
+              (present::texcache-set-image i image))
+            (when (= image 0) (return-from mx-vk-texture (mx-vk-tex-refuse gfx u 2)))
+            (present:host-vkp-image-use image 3)
+            (present:host-vkp-texture-copy image 0 0 w h d dst)
+            (present::texcache-uploaded i)
+            (setq *mx-vk-tex-made* (+ *mx-vk-tex-made* 1))))
+        (present::texcache-image i)))))
+
+(defun mx-vk-ready (p)
+  "what a draw of *MX-GFX* reads that is not a texture, made ready: its vertex and constant buffers staged"
+  (declare (type present:present p))
+  (present:present-frame p)
+  (present::present-stage-inputs p *mx-gfx*)
+  nil)
+
 (defun mx-event (ch kind)
   "the 3D engine's events while the presenter is open: a clear is recorded into the frame, a draw is refused"
   (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 8) kind) (ignorable ch))
   (let ((p present:*present*))
     (when (= (present:pr-open p) 1)
       (cond ((= kind +mx-event-clear+) (present:present-clear p *mx-gfx*))
-            ((= kind +mx-event-draw+) (mx-vk-unshaded p)))))
+            ((= kind +mx-event-draw+) (mx-vk-ready p) (mx-vk-unshaded p)))))
   nil)
