@@ -93,3 +93,21 @@
   (declare (type u8 other local aother alocal f4 f5) (type u16 cc))
   (vd-combine other local aother alocal f4 f5 (ldb (byte 1 0) cc) (ldb (byte 1 1) cc) (ldb (byte 3 2) cc)
               (ldb (byte 1 5) cc) (ldb (byte 2 6) cc) (ldb (byte 1 8) cc)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vd-config-register (c)
+    "fbzColorPath from a configuration of src/isel/vd.lisp's VD-COMBINE-MATCH (a plist: its keys are
+     fields.lisp's names); at build time too (the presenter's colour path, src/present/vdraster.lisp)"
+    (let ((v 0))
+      (setq v (vd-set-field fbzColorPath rgbselect v (getf c :rgbselect))
+            v (vd-set-field fbzColorPath aselect v (getf c :aselect))
+            v (vd-set-field fbzColorPath cc-localselect v (getf c :localselect))
+            v (vd-set-field fbzColorPath cca-localselect v (getf c :alocalselect))
+            v (vd-set-field fbzColorPath cc-zero-other v (getf c :zero-other))
+            v (vd-set-field fbzColorPath cc-sub-clocal v (getf c :sub-local))
+            v (vd-set-field fbzColorPath cc-mselect v (getf c :mselect))
+            v (vd-set-field fbzColorPath cc-reverse-blend v (getf c :reverse))
+            v (vd-set-field fbzColorPath cc-add-clocal v (logand (getf c :add) 1))
+            v (vd-set-field fbzColorPath cc-add-alocal v (ash (getf c :add) -1))
+            v (vd-set-field fbzColorPath cc-invert-output v (getf c :invert)))
+      v)))

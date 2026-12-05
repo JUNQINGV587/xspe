@@ -49,7 +49,17 @@ void CTIL_N(host_pci_write32)(uint32_t address, uint32_t reg, uint32_t v);
 uint32_t CTIL_N(host_phys_map)(uint64_t phys, uint32_t bytes);
 void CTIL_N(host_phys_unmap)(void);
 void CTIL_N(host_vd_write32)(uint32_t offset, uint32_t v);
+void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v);
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset);
+
+/* the screen resolute's primitives (src/present/vdhosts.lisp; vdpci.c): on MS-DOS the card is the
+ * display, so there is no picture of the reference to show; nothing kept, no shot */
+int32_t CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode);
+void CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba);
+int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height);
+int32_t CTIL_N(host_scr_poll)(void);
+int32_t CTIL_N(host_scr_dump)(const char *path);
+void CTIL_N(host_scr_close)(void);
 
 /* where the loader's regions put what the resolute owns (dos.c) */
 #define DOS_MEM_BASE 0x40000000u  /* guest memory: CTIL_MEM_WINDOW bytes */

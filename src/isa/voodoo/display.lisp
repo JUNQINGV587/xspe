@@ -32,6 +32,12 @@
 ;;;; guest GPU):
 ;;;;
 ;;;;   (vd-display-open)          -> 1 the card, 0 the reference; the set-up above
+;;;;   (vd-display-use)           the same, once: a second user (the presenter after a guest's
+;;;;                                 pair, src/present/vdframe.lisp) finds it open
+;;;;   (vd-out16 offset v)        a 16-bit LFB write: one pixel
+;;;;   (vd-restore name)          register NAME written again with the value last written
+;;;;                                 through VD-OUT (*VD-SHADOW*): a user that changed it for
+;;;;                                 a while gives it back to the user that set it
 ;;;;   (vd-lfb-in offset)          -> a 32-bit LFB read: two pixels of lfbMode's read buffer
 ;;;;   (vd-lfb-in16 x y)           -> one pixel of it, 16 bits
 ;;;;   (vd-display-begin w h)     -> the scale (1, or 2 when W x H fits twice): LFB writes to
@@ -61,6 +67,12 @@
 (defvar *vd-ref* (make-vd))
 (declaim (type u32 *vd-scale*))
 (defparameter *vd-scale* 1)
+(declaim (type u8 *vd-open*))
+(defparameter *vd-open* 0)
+;; the last value written through VD-OUT to each register of the FBI's 256 (offsets below #x400:
+;; the chip field 0), whether to the card or to the reference
+(declaim (type (simple-array u32 (256)) *vd-shadow*))
+(defvar *vd-shadow* (make-array 256 :element-type 'u32 :initial-element 0))
 
 (defmacro vd-reg-at (name) `(vd-reg-address ,name))
 
@@ -69,6 +81,8 @@
    takes two pixels a word, the low half at the lower address ([SST1] 5.20: X in address bits
    10:1, Y in bits 20:11)"
   (declare (type u32 offset v))
+  (when (< offset #x400)
+    (setf (aref *vd-shadow* (ldb (byte 8 2) offset)) v))
   (if (= *vd-card* 1)
       (host-vd-write32 offset v)
       (cond ((< offset +vd-lfb-base+) (vd-write *vd-ref* offset v))
@@ -78,6 +92,19 @@
                (vd-lfb-write16 *vd-ref* (+ x 1) y (ldb (byte 16 16) v))))
             (t (vd-tex-write *vd-ref* offset v))))
   nil)
+
+(defun vd-out16 (offset v)
+  "a 16-bit write at OFFSET of the LFB window: the one pixel (X, Y) of a 16-bit format ([SST1]
+   5.20: X in address bits 10:1, Y in bits 20:11); to the card, or else to the reference"
+  (declare (type u32 offset v))
+  (if (= *vd-card* 1)
+      (host-vd-write16 offset v)
+      (vd-lfb-write16 *vd-ref* (ldb (byte 10 1) offset) (ldb (byte 10 11) offset) (ldb (byte 16 0) v)))
+  nil)
+
+(defmacro vd-restore (name)
+  "register NAME written again with the value last written to it through VD-OUT"
+  `(vd-out (vd-reg-at ,name) (aref *vd-shadow* (ash (vd-reg-at ,name) -2))))
 
 (defun vd-in (offset)
   "a 32-bit read of a register at OFFSET: from the card, or else the reference's: its status
@@ -128,6 +155,27 @@
   (declare (type u32 offset clear set))
   (vd-out offset (logior (logand (vd-in offset) (logxor clear #xFFFFFFFF)) set)))
 
+(defun vd-display-layout (width pages)
+  "rows of WIDTH pixels (a multiple of 32: the Voodoo2's tiles of 32, [V2SPEC] 5.53 fbiInit1
+   bits 7:4 and 24, fbiInit6 bit 30; the SST-1's of 64, [SST1] 5.43), the video reset off; the
+   buffers PAGES of 4 KiB apart (fbiInit2, [V2SPEC] 5.54). The video unit reads the shown
+   buffer's rows at that width: a picture narrower than the rows is shown at their left
+   (unverified on a card for rows wider than the screen)"
+  (declare (type u32 width pages))
+  (let* ((n (with-model (voodoo) (feature-case (:setup (floor width 32)) (t (* 2 (floor width 64))))))
+         (i1 (vd-set-field fbiInit1 tiles (vd-in (vd-reg-at "fbiInit1")) (ldb (byte 4 1) n))))
+    (declare (type u32 n i1))
+    (with-model (voodoo)
+      (feature-case
+        (:setup (setq i1 (vd-set-field fbiInit1 tiles-5 i1 (ldb (byte 1 5) n)))
+                (vd-out (vd-reg-at "fbiInit6")
+                        (vd-set-field fbiInit6 tiles-0 (vd-in (vd-reg-at "fbiInit6")) (ldb (byte 1 0) n))))
+        (t nil)))
+    (vd-out (vd-reg-at "fbiInit1") (vd-set-field fbiInit1 video-reset i1 0)))
+  (vd-out (vd-reg-at "fbiInit2")
+          (vd-set-field fbiInit2 buffer-offset (vd-in (vd-reg-at "fbiInit2")) pages))
+  nil)
+
 (defun vd-video-setup ()
   "steps 1 to 6 of the header: reset, 640 x 480 timing, the dot clock, tiles, buffers, gamma,
    VGA pass-through"
@@ -147,18 +195,7 @@
   (vd-out (vd-reg-at "dacData") (logior (ash 5 8) #x35))
   (vd-out (vd-reg-at "dacData") (logior (ash 5 8) #x2E))
   ;; 4. tiles of 32 pixels across, the video reset off; the buffers' distance
-  (let* ((n (floor +vd-screen-w+ 32))
-         (i1 (vd-set-field fbiInit1 tiles (vd-in (vd-reg-at "fbiInit1")) (ldb (byte 4 1) n))))
-    (declare (type u32 n i1))
-    (with-model (voodoo)
-      (feature-case
-        (:setup (setq i1 (vd-set-field fbiInit1 tiles-5 i1 (ldb (byte 1 5) n)))
-                (vd-out (vd-reg-at "fbiInit6")
-                        (vd-set-field fbiInit6 tiles-0 (vd-in (vd-reg-at "fbiInit6")) (ldb (byte 1 0) n))))
-        (t nil)))
-    (vd-out (vd-reg-at "fbiInit1") (vd-set-field fbiInit1 video-reset i1 0)))
-  (vd-out (vd-reg-at "fbiInit2")
-          (vd-set-field fbiInit2 buffer-offset (vd-in (vd-reg-at "fbiInit2")) +vd-screen-pages+))
+  (vd-display-layout +vd-screen-w+ +vd-screen-pages+)
   ;; 5. gamma: entry i is i * 8, at most 255, for red, green and blue
   (dotimes (i 33)
     (let ((v (min 255 (* i 8))))
@@ -190,9 +227,15 @@
    reference"
   (setq *vd-card* (if (= (vd-card-open) 1) 1 0))
   (when (= *vd-card* 0) (vd-reset *vd-ref*))
+  (dotimes (i 256) (setf (aref *vd-shadow* i) 0))
   (vd-video-setup)
   (vd-display-clear)
+  (setq *vd-open* 1)
   *vd-card*)
+
+(defun vd-display-use ()
+  "the display, opened by the first user only (VD-DISPLAY-OPEN): 1 the card, 0 the reference"
+  (if (= *vd-open* 1) *vd-card* (vd-display-open)))
 
 (defun vd-display-begin (w h)
   "a picture of W x H to come: LFB writes in RGB 565 ([SST1] 5.20 format 0) to the back
@@ -228,6 +271,7 @@
 (defun vd-display-close ()
   "VGA pass-through off: the monitor goes back to the VGA card"
   (vd-modify (vd-reg-at "fbiInit0") 1 0)
+  (setq *vd-open* 0)
   nil)
 
 (defun vd-rgb565 (rgba)

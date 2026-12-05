@@ -121,6 +121,12 @@ void CTIL_N(host_vd_write32)(uint32_t offset, uint32_t v)
         window[offset >> 2] = v;
 }
 
+void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v)
+{
+    if (window)
+        ((volatile uint16_t *)window)[offset >> 1] = (uint16_t)v;
+}
+
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset)
 {
     return window ? window[offset >> 2] : 0;
@@ -132,5 +138,6 @@ void CTIL_N(host_pci_write32)(uint32_t a, uint32_t reg, uint32_t v) { (void)a; (
 uint32_t CTIL_N(host_phys_map)(uint64_t phys, uint32_t bytes) { (void)phys; (void)bytes; return 0; }
 void CTIL_N(host_phys_unmap)(void) {}
 void CTIL_N(host_vd_write32)(uint32_t offset, uint32_t v) { (void)offset; (void)v; }
+void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v) { (void)offset; (void)v; }
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset) { (void)offset; return 0; }
 #endif

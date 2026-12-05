@@ -66,11 +66,6 @@
     (declare (ignorable vd))
     (vd-ch (vd-blend-1 sf df alpha s dd) 0)))
 
-(defun vd-blend-1 (sf df alpha s dd)
-  (let ((src (vd-argb alpha s s s)) (dst (vd-argb 255 dd dd dd)))
-    (logior (ash (vd-clamp (ash (+ (* s (if (= sf 15) (+ (min alpha 1) 1) (vd-blend-factor sf alpha 255 src dst src 0)))
-                                   (* dd (vd-blend-factor df alpha 255 src src src 0))) -8) 0 255) 0))))
-
 (defun vd-blend-match (a b c d)
   "the factors and the alpha that make the PS1's equation exactly on all 65536 pairs, or nil"
   (let ((key (list a b c d)))
@@ -180,22 +175,6 @@
 (defun vd-combine-match-memo (guest)
   (or (cdr (assoc guest *pv-combines* :test #'equal))
       (let ((r (isel::vd-combine-match guest))) (push (cons guest r) *pv-combines*) r)))
-
-(defun vd-config-register (c)
-  "fbzColorPath from a configuration's fields (its keys are fields.lisp's names)"
-  (let ((v 0))
-    (setq v (vd-set-field fbzColorPath rgbselect v (getf c :rgbselect))
-          v (vd-set-field fbzColorPath aselect v (getf c :aselect))
-          v (vd-set-field fbzColorPath cc-localselect v (getf c :localselect))
-          v (vd-set-field fbzColorPath cca-localselect v (getf c :alocalselect))
-          v (vd-set-field fbzColorPath cc-zero-other v (getf c :zero-other))
-          v (vd-set-field fbzColorPath cc-sub-clocal v (getf c :sub-local))
-          v (vd-set-field fbzColorPath cc-mselect v (getf c :mselect))
-          v (vd-set-field fbzColorPath cc-reverse-blend v (getf c :reverse))
-          v (vd-set-field fbzColorPath cc-add-clocal v (logand (getf c :add) 1))
-          v (vd-set-field fbzColorPath cc-add-alocal v (ash (getf c :add) -1))
-          v (vd-set-field fbzColorPath cc-invert-output v (getf c :invert)))
-    v))
 
 ;;; ---- geometry: triangle setup on the CPU ------------------------------------------------
 

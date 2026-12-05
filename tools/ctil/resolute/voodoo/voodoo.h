@@ -17,6 +17,8 @@ void CTIL_N(host_pci_write32)(uint32_t address, uint32_t reg, uint32_t v);
 uint32_t CTIL_N(host_phys_map)(uint64_t phys, uint32_t bytes);
 void CTIL_N(host_phys_unmap)(void);
 void CTIL_N(host_vd_write32)(uint32_t offset, uint32_t v);
+/* a 16-bit write (one LFB pixel of a 16-bit format: [SST1] 5.20, the byte lanes) */
+void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v);
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset);
 
 #endif

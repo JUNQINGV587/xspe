@@ -130,4 +130,53 @@ void CTIL_N(host_vd_write32)(uint32_t offset, uint32_t v)
 		window[offset >> 2] = v;
 }
 
+void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v)
+{
+	if (window)
+		((volatile uint16_t *)window)[offset >> 1] = (uint16_t)v;
+}
+
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset) { return window ? window[offset >> 2] : 0; }
+
+/* the screen resolute's primitives: the card drives the monitor (dos.h) */
+int32_t
+CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode)
+{
+	(void)width;
+	(void)height;
+	(void)mode;
+	return 0;
+}
+
+void
+CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba)
+{
+	(void)i;
+	(void)rgba;
+}
+
+int32_t
+CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
+{
+	(void)width;
+	(void)height;
+	return 0;
+}
+
+int32_t
+CTIL_N(host_scr_poll)(void)
+{
+	return 0;
+}
+
+int32_t
+CTIL_N(host_scr_dump)(const char *path)
+{
+	(void)path;
+	return -1;
+}
+
+void
+CTIL_N(host_scr_close)(void)
+{
+}

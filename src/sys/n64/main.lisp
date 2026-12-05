@@ -122,7 +122,7 @@
       (n64-reset)
       ;; the RDP's drawing to the Voodoo2: the card, or the reference without one
       (when (= *opt-rdp-software* 0)
-        (n64-pair "VD-DISPLAY-OPEN")
+        (n64-pair "VD-DISPLAY-USE")
         (n64-pair "RV-INSTALL" *rdp*))
       (build-case
         (:hle (n64-hle-boot *opt-cic*))

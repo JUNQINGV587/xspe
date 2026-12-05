@@ -17,6 +17,8 @@
 ;;;;   (host-phys-map phys bytes)           ; 1 when the range is mapped, uncached, as the
 ;;;;                                        ; window HOST-VD-WRITE32 and -READ32 reach
 ;;;;   (host-vd-write32 offset v) (host-vd-read32 offset) (host-phys-unmap)
+;;;;   (host-vd-write16 offset v)           ; a 16-bit write: one pixel of a 16-bit LFB format
+;;;;                                        ; ([SST1] 5.20: the byte lanes of a PCI write)
 ;;;;
 ;;;; Resolutes: tools/ctil/resolute/voodoo (FreeBSD: /dev/pci's PCIOCGETCONF, PCIOCREAD,
 ;;;; PCIOCWRITE; /dev/mem's mmap). An MS-DOS resolute gives the same with configuration
@@ -33,6 +35,7 @@
 (defhost host-phys-map ((phys u64) (bytes u32)) u32 0)
 (defhost host-phys-unmap () nil nil)
 (defhost host-vd-write32 ((offset u32) (v u32)) nil nil)
+(defhost host-vd-write16 ((offset u32) (v u32)) nil nil)
 (defhost host-vd-read32 ((offset u32)) u32 0)
 
 ;; the card's model's device number ([SST1] 6, [V2SPEC] 6: the device ID register)

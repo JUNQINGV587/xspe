@@ -214,6 +214,18 @@
     (15 (+ (vd-ch prefog i) 1))             ; destination: A_COLORBEFOREFOG; source: see VD-BLEND
     (t 0)))
 
+(defun vd-blend-1 (sf df alpha s dd)
+  "one channel through alphaMode's blend: a source S of alpha ALPHA over a destination DD whose
+   alpha is 255 (both 0..255), factors SF and DF, as VD-BLEND computes it (the matches of a
+   guest's blend: src/isel/psxgpuvd.lisp, src/present/vdraster.lisp)"
+  (declare (type u8 sf df) (type s32 alpha s dd))
+  (let ((src (wrap 32 (vd-argb alpha s s s))) (dst (wrap 32 (vd-argb 255 dd dd dd))))
+    (declare (type u32 src dst))
+    (vd-clamp (ash (+ (* s (if (= sf 15) (+ (min alpha 1) 1) (vd-blend-factor sf alpha 255 src dst src 0)))
+                      (* dd (vd-blend-factor df alpha 255 src src src 0)))
+                   -8)
+              0 255)))
+
 (defun vd-blend (vd color prefog dst da)
   "alphaMode's blend of COLOR with the pixel DST (ARGB, its alpha DA): S * a + D * b, clamped"
   (declare (type vd vd) (type u32 color prefog dst) (type s32 da))

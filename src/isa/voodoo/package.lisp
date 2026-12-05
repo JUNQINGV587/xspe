@@ -17,12 +17,14 @@
    ;; the combine units, as semantics
    #:vd-cc #:vd-combine #:vd-combine-expr #:vd-combine-config #:vd-combine-configs #:vd-tc
    ;; the reference rasterizer
-   #:vd-pixel #:vd-buffer-base #:vd-row-pixels #:vd-texel #:vd-dither #:vd-fog-alpha #:vd-wfloat
+   #:vd-pixel #:vd-buffer-base #:vd-row-pixels #:vd-texel #:vd-dither #:vd-fog-alpha #:vd-wfloat #:vd-blend-1
    ;; costs and plans
    #:vd-cost #:vd-op-plan #:vd-op-commands #:*vd-cost-classes*
    ;; the platform
    #:host-pci-find #:host-pci-read32 #:host-pci-write32 #:host-phys-map #:host-phys-unmap
-   #:host-vd-write32 #:host-vd-read32 #:vd-card-open
+   #:host-vd-write32 #:host-vd-write16 #:host-vd-read32 #:vd-card-open
    ;; the card as a display (display.lisp)
    #:vd-display-open #:vd-display-begin #:vd-display-put2 #:vd-display-swap #:vd-display-close
-   #:vd-rgb565 #:vd-out #:vd-in #:vd-lfb-in #:vd-lfb-in16 #:vd-fifo-wait #:vd-idle #:*vd-card* #:*vd-ref*))
+   #:vd-rgb565 #:vd-out #:vd-in #:vd-lfb-in #:vd-lfb-in16 #:vd-fifo-wait #:vd-idle #:*vd-card* #:*vd-ref*
+   #:vd-display-use #:vd-display-layout #:vd-out16 #:vd-restore #:*vd-shadow* #:*vd-scale* #:+vd-lfb-base+
+   #:+vd-screen-w+ #:+vd-screen-h+ #:vd-state-plan #:vd-cost-model #:vd-config-register))
