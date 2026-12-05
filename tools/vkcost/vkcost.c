@@ -28,10 +28,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
-#include <time.h>
+#include <sys/utsname.h>
 #endif
 
 #define CK(x)                                                                                      \
@@ -1300,6 +1301,43 @@ static const char *devtype_name(VkPhysicalDeviceType t)
     }
 }
 
+/* REV: the PCI revision of the device at ADDR (domain:bus:device.function, "" for unknown), as Linux's sysfs
+ * gives it ("0xc5"); "unknown" and why elsewhere. Of one deviceID it tells the products apart (libdrm's
+ * amdgpu.ids: 1002:73df is an RX 6750 XT at 0xc0, an RX 6700 XT at 0xc1 or 0xc5, an RX 6700 at 0xdf ...) */
+static void pci_revision(const char *addr, char *rev, size_t n)
+{
+    snprintf(rev, n, "unknown (%s)", *addr ? "no sysfs here" : "no PCI address");
+#ifdef __linux__
+    char path[96];
+    snprintf(path, sizeof path, "/sys/bus/pci/devices/%s/revision", addr);
+    FILE *f = *addr ? fopen(path, "r") : NULL;
+    if (f) {
+        char v[16];
+        if (fgets(v, sizeof v, f)) {
+            v[strcspn(v, "\n")] = 0;
+            snprintf(rev, n, "%s", v);
+        } else
+            snprintf(rev, n, "unknown (%s is empty)", path);
+        fclose(f);
+    } else if (*addr)
+        snprintf(rev, n, "unknown (no %s)", path);
+#endif
+}
+
+/* the system: "Linux 6.18.60-gentoo-dist-bin x86_64" */
+static void os_words(char *w, size_t n)
+{
+#ifdef _WIN32
+    snprintf(w, n, "Windows");
+#else
+    struct utsname u;
+    if (uname(&u) == 0)
+        snprintf(w, n, "%s %s %s", u.sysname, u.release, u.machine);
+    else
+        snprintf(w, n, "unknown (uname failed)");
+#endif
+}
+
 static void init(void)
 {
     const int validate = opt.validate;
@@ -1331,10 +1369,18 @@ static void init(void)
     int e_eds2 = has_ext(ext, ne, VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME);
     int e_db = has_ext(ext, ne, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME);
 
+    int e_pci = has_ext(ext, ne, VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
+
     VkPhysicalDeviceDriverProperties drv = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDevicePCIBusInfoPropertiesEXT pcib = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
     VkPhysicalDeviceProperties2 p2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &drv};
-    if (e_db)
-        drv.pNext = &dbprops;
+    void **ptail = &drv.pNext;
+    if (e_db) {
+        *ptail = &dbprops;
+        ptail = &dbprops.pNext;
+    }
+    if (e_pci)
+        *ptail = &pcib;
     vkGetPhysicalDeviceProperties2(pd, &p2);
     props = p2.properties;
     vkGetPhysicalDeviceMemoryProperties(pd, &memp);
@@ -1367,9 +1413,14 @@ static void init(void)
     has_eds3_mask = e_eds3 && eds3.extendedDynamicState3ColorWriteMask;
     has_descbuf = e_db && dbf.descriptorBuffer;
 
+    char addr[32] = "", rev[48];
+    if (e_pci)
+        snprintf(addr, sizeof addr, "%04x:%02x:%02x.%x", pcib.pciDomain, pcib.pciBus, pcib.pciDevice, pcib.pciFunction);
+    pci_revision(addr, rev, sizeof rev);
     dev_line("device: %s", props.deviceName);
-    dev_line("ids: vendorID 0x%04x, deviceID 0x%04x, %s", props.vendorID, props.deviceID,
+    dev_line("ids: vendorID 0x%04x, deviceID 0x%04x, revision %s, %s", props.vendorID, props.deviceID, rev,
              devtype_name(props.deviceType));
+    dev_line("pci: %s", e_pci ? addr : "unknown (no VK_EXT_pci_bus_info)");
     dev_line("driver: %s %s (driverVersion 0x%08x)", drv.driverName, drv.driverInfo, props.driverVersion);
     dev_line("api: %u.%u.%u", VK_API_VERSION_MAJOR(props.apiVersion),
             VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion));
@@ -2490,10 +2541,16 @@ static int vkc_measure(const VkcOptions *o, const VkcSink *s)
     uint64_t fp = case_set_fingerprint(NULL, NULL);
     if (!case_set_current(fp))
         return 2;
+    char when[32], os[192];
+    time_t now = time(NULL);
+    strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%SZ", gmtime(&now));
+    os_words(os, sizeof os);
     dev_line("vkcost: version %d, cases %d (fingerprint %016llx)", VKCOST_VERSION, VKCOST_CASES,
              (unsigned long long)fp);
+    dev_line("measured: %s", when);
     dev_line("run: runs %d, n 1 to %u, seed %u, only %s, validation %s", opt.runs, opt.nmax, opt.seed,
              opt.only ? opt.only : "(every case)", opt.validate ? "on" : "off");
+    dev_line("os: %s", os);
     init();
     build_cases();
 

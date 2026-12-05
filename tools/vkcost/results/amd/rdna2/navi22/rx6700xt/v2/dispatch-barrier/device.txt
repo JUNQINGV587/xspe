@@ -1,4 +1,7 @@
+vkcost: cases 2 (added: the runs predate the vkcost: line; their tools/vkcost is that of #261's branch, case set 1 and the case "pair dispatch+barrier", fingerprint 6ff8ed89c8539916, case set 2 once #261 records it)
+measured: 2026-12-05T11:56:01Z/2026-12-05T11:57:18Z (added: the 5 runs' starts in the run's log, 08:56:01 to 08:57:18 at UTC-3)
 device: AMD Radeon RX 6700 XT (RADV NAVI22)
+ids: vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete (added: vulkaninfo and Linux's sysfs on the machine of the runs, the same card)
 driver: radv Mesa 26.2.6 (driverVersion 0x06802006)
 api: 1.4.354
 timestampPeriod: 10 ns, timestampComputeAndGraphics 1

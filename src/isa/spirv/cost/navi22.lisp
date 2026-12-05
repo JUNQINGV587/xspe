@@ -10,8 +10,8 @@
 ;;;; the primary tests of one operation (SM clocks a step in one warp).
 ;;;; Its shader rows, latencies included, are model vangogh's: no ucas run
 ;;;; measured navi22 (the :doc below says why they fit).
-;;;; Vulkan commands: tools/vkcost/results/navi22-2026-12-05/fits.csv, xspe's own
-;;;; measurements on the card (tools/vkcost/README.md, report.md beside it).
+;;;; Vulkan commands: tools/vkcost/results/amd/rdna2/navi22/rx6700xt/v1/reference/fits.csv,
+;;;; xspe's own measurements on the card (tools/vkcost/README.md, report.md above it).
 ;;;; Regenerate with cmake -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<ucas> (target cost_gen);
 ;;;; the test cost_regen checks the committed files against a fresh run.
 ;;;;

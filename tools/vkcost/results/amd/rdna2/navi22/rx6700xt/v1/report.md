@@ -1,16 +1,17 @@
 # Vulkan command prices on the RX 6700 XT (NAVI22, 2026-12-05)
 
-Measured with `tools/vkcost` of xspe (its README.md gives the method). These numbers
-are the Vulkan rows of the `navi22` cost model. `fits.csv` gives each command as
-`cost = A + B1*C1 + ...` with standard errors, `prices.csv` the price of each case.
+Measured with `tools/vkcost` of xspe (its README.md gives the method). The numbers
+of `reference/` are the Vulkan rows of the `navi22` cost model. `fits.csv` gives each
+command as `cost = A + B1*C1 + ...` with standard errors, `prices.csv` the price of
+each case.
 
 ## Machine
 
 | | |
 |---|---|
-| GPU | AMD Radeon RX 6700 XT (NAVI22), vendorID 0x1002, deviceID 0x73df, Vulkan 1.4.354 |
+| GPU | AMD Radeon RX 6700 XT (NAVI22), vendorID 0x1002, deviceID 0x73df, PCI revision 0xc5 (libdrm names 73df:c5 an RX 6700 XT), Vulkan 1.4.354 |
 | Driver | RADV, Mesa 26.2.6 (driverVersion 0x06802006), ACO |
-| OS, CPU | Gentoo Linux, kernel 6.18.60; AMD Ryzen 5 7500F |
+| OS, CPU | Gentoo Linux (the runs did not record the kernel); AMD Ryzen 5 7500F |
 | vkcost | built by clang 23.1.6 from `tools/vkcost` as d0e10668 made it (case set 1, README.md "Versions") |
 | Clocks during the runs (amdgpu, 250 ms, samples with the GPU at least 50% busy) | shader median 2620 MHz (p5 2525, max 2625); memory at 96 MHz in 53% of them, 1000 MHz in 26%, 456 or 675 MHz in the rest |
 | Temperature, power | at most 66 C; median 94 W, at most 187 W |
@@ -24,15 +25,16 @@ each held the GPU alone through the machine's lock.
 
 | folder | runs | conditions | used for |
 |---|---|---|---|
-| this folder | 5 (`--seed 1` to `5`), 06:51 to 07:33 | the GPU alone; the CPU split, other sessions' builds on the CPUs the run did not use | the `navi22` model |
-| `cold-3-seeds/` | 3 (`--seed 1` to `3`), 07:57 to 08:22 | the whole machine: the builds ended first and none started. A fourth run was stopped and is left out. Near 08:05, at the end of seed 1, a test of about 5 s on one core ran outside the lock | the check below |
-| `dispatch-barrier/` | 5, `--only ispatch`, 08:56 to 08:57 | as the first, with the vkcost of another branch, which adds the case "pair dispatch+barrier" (a case set after 1) | that case alone |
+| `reference/` | 5 (`--seed 1` to `5`), 06:51 to 07:33 | the GPU alone; the CPU split, other sessions' builds on the CPUs the run did not use | the `navi22` model |
+| `cold/` | 3 (`--seed 1` to `3`), 07:57 to 08:22 | the whole machine: the builds ended first and none started. A fourth run was stopped and is left out. Near 08:05, at the end of seed 1, a test of about 5 s on one core ran outside the lock | the check below |
+| `../v2/dispatch-barrier/` | 5, `--only ispatch`, 08:56 to 08:57 | as the first, with the vkcost of #261's branch, which adds the case "pair dispatch+barrier" (case set 2) | that case alone (`../v2/report.md`) |
 
-The runs are from before vkcost had versions: their `device.txt` has no `vkcost:` or
-`ids:` line (the IDs above are vulkaninfo's), and `aggregate.py` joined them as case
-set `none`. Each joined `device.txt` names its runs. Each run took 500 s.
+The runs are from before vkcost had versions: vkcost wrote no `vkcost:`, `measured:`
+or `ids:` line, and `aggregate.py` joined them as case set `none`. Each joined
+`device.txt` carries those lines now, each marked as added and with its source (the
+runs' log, vulkaninfo, sysfs), and names its runs. Each run took 500 s.
 
-## Main results, against the RTX 4090 (`../rtx4090-2026-12-05`)
+## Main results, against the RTX 4090 (`nvidia/ada/ad102/rtx4090/v1`)
 
 GPU time per command at the largest N, the median of the 5 runs, unless a line says
 otherwise.
@@ -70,7 +72,7 @@ byte cannot give. `prices.csv` has each size's price.
 
 ## The cold run against this one
 
-Over the cases of at least 20 ns, the 3 cold runs' price over this folder's:
+Over the cases of at least 20 ns, the 3 cold runs' price (`cold/`) over the reference's:
 
 | metric | cases | median | p5 .. p95 |
 |---|---|---|---|
@@ -80,19 +82,3 @@ Over the cases of at least 20 ns, the 3 cold runs' price over this folder's:
 
 The builds beside the runs did not move the CPU prices. A GPU price moves by up to a
 fifth between the two joins, either way. The model takes the 5 runs.
-
-## A dispatch followed by a barrier
-
-`dispatch-barrier/`: a dispatch of the medium compute shader followed by a
-compute-to-compute barrier, against the same dispatch left to overlap the next:
-
-| groups of 64 | dispatch alone | dispatch + barrier |
-|---|---|---|
-| 1 | 8.6 ns | 482 ns |
-| 16 | (no case) | 544 ns |
-| 64 | 50 ns | 562 ns |
-| 1024 | 611 ns | 1.41 us |
-
-A barrier after each dispatch costs about half a microsecond: the dispatch drains
-before the next one starts. The `navi22` model does not have it: its case set has
-no such case.

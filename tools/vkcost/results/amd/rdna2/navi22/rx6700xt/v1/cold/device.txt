@@ -1,4 +1,7 @@
+vkcost: cases 1 (added: the runs predate the vkcost: line; their tools/vkcost is d0e10668's, case set 1, fingerprint 7ccf5a95d58d91a6)
+measured: 2026-12-05T10:57:36Z/2026-12-05T11:14:21Z (added: the 3 runs' starts in the run's log, 07:57:36 to 08:14:21 at UTC-3)
 device: AMD Radeon RX 6700 XT (RADV NAVI22)
+ids: vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete (added: vulkaninfo and Linux's sysfs on the machine of the runs, the same card)
 driver: radv Mesa 26.2.6 (driverVersion 0x06802006)
 api: 1.4.354
 timestampPeriod: 10 ns, timestampComputeAndGraphics 1
@@ -253,4 +256,4 @@ extensions (245):
   VK_VALVE_shader_mixed_float_dot_product 1
   VK_VALVE_video_encode_rgb_conversion 1
 queue family 0, timestampValidBits 64
-joined: 5 runs: seed1 (no run: line), seed2 (no run: line), seed3 (no run: line), seed4 (no run: line), seed5 (no run: line)
+joined: 3 runs: seed1 (no run: line), seed2 (no run: line), seed3 (no run: line)

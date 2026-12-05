@@ -10,8 +10,8 @@
 ;;;; model does not list follow ucas's rules (model.c model_new(), parse.c's
 ;;;; model parser). Latencies: tests/rtx4090/results/2026-12-01.md,
 ;;;; the primary tests of one operation (SM clocks a step in one warp).
-;;;; Vulkan commands: tools/vkcost/results/rtx4090-2026-12-05/fits.csv, xspe's own
-;;;; measurements on the card (tools/vkcost/README.md, report.md beside it).
+;;;; Vulkan commands: tools/vkcost/results/nvidia/ada/ad102/rtx4090/v1/reference/fits.csv,
+;;;; xspe's own measurements on the card (tools/vkcost/README.md, report.md above it).
 ;;;; Regenerate with cmake -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<ucas> (target cost_gen);
 ;;;; the test cost_regen checks the committed files against a fresh run.
 ;;;;

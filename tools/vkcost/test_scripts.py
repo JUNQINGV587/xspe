@@ -2,10 +2,13 @@
 """The scripts on small run folders. aggregate.py: runs of one case set and device join; runs of
 different case sets, devices or drivers, a run from before versions among versioned ones, and a
 vkcost.csv of another case set than its device.txt are refused, with each value and its runs named
-and nothing written. fit.py and summarize.py: a joined run of dispatches alone (vkcost --only).
+and nothing written; a join's dates and its folder. fit.py and summarize.py: a joined run of
+dispatches alone (vkcost --only). results/: each run in the folder its device.txt names, and
+results/README.md's table holding a row for each, as its device.txt says.
 usage: python test_scripts.py (exit 0: every check passed)"""
 import csv
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,13 +18,14 @@ failed = []
 
 
 def run_dir(root, name, cases=1, device="AMD Radeon RX 6700 XT (RADV NAVI22)", driver="radv Mesa 26.2.6",
-            ids="vendorID 0x1002, deviceID 0x73df, discrete", csv_cases=None, median=100.0, seed=1):
+            ids="vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete", csv_cases=None, median=100.0, seed=1):
     """a run folder as vkcost writes it; cases None: a run from before versions (no vkcost: line, no column)"""
     d = os.path.join(root, name)
     os.makedirs(d)
     with open(os.path.join(d, "device.txt"), "w") as f:
         if cases is not None:
             f.write(f"vkcost: version {cases}, cases {cases} (fingerprint 7ccf5a95d58d91a6)\n")
+            f.write(f"measured: 2026-12-05T1{seed}:00:00Z\n")
             f.write(f"run: runs 30, n 1 to 4096, seed {seed}, only (every case), validation off\n")
         f.write(f"device: {device}\nids: {ids}\ndriver: {driver}\napi: 1.4.335\n")
     cols = ["command", "variant", "size", "pipeline", "metric", "n", "median_ns", "p5_ns", "p95_ns", "runs"]
@@ -84,6 +88,10 @@ with tempfile.TemporaryDirectory() as t:
     check("device.txt: vkcost: kept, run: lines joined",
           "vkcost: version 1, cases 1" in dev and "joined: 3 runs: a (runs 30, n 1 to 4096, seed 1," in dev
           and "c (runs 30, n 1 to 4096, seed 3," in dev and "\nrun: " not in dev, dev)
+    check("device.txt: measured: the first and the last run's",
+          "\nmeasured: 2026-12-05T11:00:00Z/2026-12-05T13:00:00Z\n" in dev, dev)
+    check("the join's folder in results/",
+          "its folder in tools/vkcost/results: amd/rdna2/navi22/rx6700xt/v1/reference" in msg, msg)
 
     v2 = run_dir(t, "v2", cases=2)
     out = os.path.join(t, "mixed")
@@ -127,5 +135,54 @@ with tempfile.TemporaryDirectory() as t:
     check("fit.py and summarize.py take a run of dispatches alone",
           rc == 0 and rc_fit == 0 and rc_sum == 0 and "No draw case in these runs" in summary
           and "| heavy |" in summary, msg + msg_fit + msg_sum)
+
+
+# the folder of a run by its device.txt, as aggregate.py says it
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True  # no __pycache__ in the source tree
+import aggregate  # noqa: E402
+
+table = aggregate.gpu_table()
+for keys, want in (
+        ({"vkcost": "version 1, cases 1", "device": "AMD Radeon RX 6750 XT (RADV NAVI22)",
+          "ids": "vendorID 0x1002, deviceID 0x73df, revision 0xc0, discrete"}, "amd/rdna2/navi22/rx6750xt/v1"),
+        ({"vkcost": "version 2, cases 2", "device": "AMD Radeon RX 6800 XT (RADV NAVI21)",
+          "ids": "vendorID 0x1002, deviceID 0x7fff, revision 0xc1, discrete"}, "amd/rdna2/navi21/rx6800xt/v2"),
+        ({"vkcost": "version 1, cases 1", "device": "NVIDIA GeForce RTX 4090 Laptop GPU",
+          "ids": "vendorID 0x10de, deviceID 0x2757, revision unknown, discrete"}, "nvidia/ada/ad103/rtx4090laptopgpu/v1"),
+        ({"vkcost": "version 1, cases 1", "device": "Intel(R) UHD Graphics 630 (CFL GT2)",
+          "ids": "vendorID 0x8086, deviceID 0x3e92, revision 0x02, integrated"}, "intel/unknown/8086-3e92/uhdgraphics630/v1")):
+    got = aggregate.result_folder(keys, table)
+    check(f"folder of {keys['device']}", got == want, f"{got}, wanted {want}")
+
+# results/: every run where its device.txt says, and results/README.md's table as the folders and files say
+RES = os.path.join(HERE, "results")
+cells = [[c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+         for line in open(os.path.join(RES, "README.md"), encoding="utf-8")
+         if line.startswith("| ") and not line.startswith("| vendor ")]
+rows = {c[8]: c for c in cells if len(c) == 11}
+versions = sorted(os.path.relpath(os.path.join(d), RES) for d, subdirs, files in os.walk(RES)
+                  if re.match(r"v\d+$", os.path.basename(d)))
+check("results/: folders by version", len(versions) >= 2, versions)
+for v in versions:
+    row = rows.pop(v, None)
+    runs = sorted(r for r in os.listdir(os.path.join(RES, v)) if os.path.isfile(os.path.join(RES, v, r, "device.txt")))
+    if not row:
+        check(f"results/README.md has a row for {v}", False, "none")
+        continue
+    listed = sorted(x.strip(" `") for x in row[9].split(","))
+    check(f"{v}: its runs in the table", runs == listed, f"{runs} against {listed}")
+    for r in runs:
+        _, keys = aggregate.device_lines(os.path.join(RES, v, r))
+        m = re.search(r"vendorID 0x([0-9a-f]+), deviceID 0x([0-9a-f]+), revision (0x([0-9a-f]+)|unknown)",
+                      keys.get("ids", ""))
+        ident = (f"{m.group(1)}:{m.group(2)}" + (f":{m.group(4)}" if m.group(4) else "")) if m else "(no ids:)"
+        got = aggregate.result_folder(keys, table)
+        check(f"{v}/{r}: in the folder its device.txt names", got == v, got)
+        check(f"{v}/{r}: the table's case set, deviceID, date and driver",
+              (aggregate.case_set(keys), ident, keys.get("measured", "")[:10]) == (row[5], row[4], row[6])
+              and keys.get("driver", "").startswith(row[7]),
+              f"{aggregate.case_set(keys)} {ident} {keys.get('measured', '')[:10]} {keys.get('driver')} against {row}")
+check("results/README.md: no row without its folder", not rows, list(rows))
 
 sys.exit(1 if failed else 0)

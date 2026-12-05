@@ -4,7 +4,7 @@ Measured with `tools/vkcost` of xspe (README.md there gives the method in full).
 numbers are for the Vulkan rows of the `rtx4090` cost model, which today prices only
 shader instruction classes. Liz picks the Lisp form. `fits.csv` gives each command as
 `cost = A + B1*C1 + ...` with standard errors, and `prices.csv` gives the raw price of
-each case.
+each case. The files named here are in `reference/`.
 
 ## Machine
 

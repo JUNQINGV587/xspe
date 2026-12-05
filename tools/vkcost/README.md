@@ -142,16 +142,17 @@ the GPU (games, video, a browser playing video, emulators, other compute) and
 build nothing; an open desktop is fine. A laptop stays on its charger, in its
 performance mode.
 
-The results come in by a pull request that adds `tools/vkcost/results/<chip>-<date>/`:
-the files of `results/joined` (`device.txt`, `vkcost.csv`, `fits.csv`, `fits.md`,
-`prices.csv`, `summary.md`), each run's `clocks.csv` as `clocks-seed1.csv` to
-`clocks-seed5.csv`, and a `report.md`: the machine (GPU, driver, OS, CPU), what
-else ran, the clocks during the runs, and what stands out. `<chip>` is the GPU's
-chip in lower case: `src/isa/vk/gpus.lisp` gives the chip of the deviceID on
-`device.txt`'s `ids:` line, and Mesa's drivers end the device's name with it
-(`(RADV NAVI22)`: `navi22`); for a card the table lacks and no driver names,
-the vendorID and deviceID (`1002-73df`). A cost model then takes the folder
-("Into a cost model").
+The results come in by a pull request that adds the folder `aggregate.py` names,
+`tools/vkcost/results/<vendor>/<family>/<chip>/<product>/v<case set>/reference/`
+([results/README.md](results/README.md) has the rule and the index): the files of
+`results/joined` (`device.txt`, `vkcost.csv`, `fits.csv`, `fits.md`, `prices.csv`,
+`summary.md`), each run's `clocks.csv` as `clocks-seed1.csv` to `clocks-seed5.csv`,
+a row of the index, and beside `reference/` a `report.md`: the machine (GPU, driver,
+OS, CPU), what else ran, the clocks during the runs, and what stands out. The folder
+says what was measured, not when: `device.txt` says when (`measured:`, UTC), and the
+deviceID with its PCI revision, which tells the products of one deviceID apart. Runs
+again on the same case set take the place of the old ones; a new case set gets its
+own `v` folder. A cost model then takes the reference ("Into a cost model").
 
 ## The result folder
 
@@ -159,14 +160,16 @@ A run writes one folder, plain text that can be zipped and sent as it is:
 
 | file | what |
 |---|---|
-| `device.txt` | `key: value` lines: `vkcost:` (the version and the case set, below), `run:` (runs, the largest N, seed, `--only`, validation), `device:` (the driver's name for it), `ids:` (vendorID and deviceID in hex, the device type), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
+| `device.txt` | `key: value` lines: `vkcost:` (the version and the case set, below), `measured:` (when the run began, ISO 8601 in UTC), `run:` (runs, the largest N, seed, `--only`, validation), `os:`, `device:` (the driver's name for it), `ids:` (vendorID, deviceID and the PCI revision in hex, where the system gives it, and the device type), `pci:` (the device's PCI address, with VK_EXT_pci_bus_info), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
 | `vkcost.csv` | one row per case, metric and N: `command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs,cases` (the metrics above; `p5_ns` and `p95_ns` are empty for `gpu_slope`; `cases` is the case set) |
 | `progress.txt`, `run.txt` | the run's own output and its exit status and seconds (`run.sh`, `run.ps1`) |
 | `clocks.csv` | the clocks every 250 ms, where the script can read them |
 
 `aggregate.py OUT RUN...` writes a joined folder: `vkcost.csv` with `run_lo_ns`,
 `run_hi_ns` and `nruns` before `cases`, and `device.txt` with a `joined:` line
-naming each run in place of `run:`. `fit.py` adds `fits.csv` and `fits.md`,
+naming each run in place of `run:` and the first and last run's `measured:`
+(`2026-12-05T09:51:47Z/2026-12-05T10:25:05Z`). It also says the folder of
+`results/` the join goes in. `fit.py` adds `fits.csv` and `fits.md`,
 `summarize.py` `prices.csv` and `summary.md`.
 
 ## Versions
@@ -202,10 +205,12 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 
 ## Into a cost model
 
-A result folder that a GPU model uses goes under `tools/vkcost/results/`
-(`rtx4090-2026-12-05` for `rtx4090`), with `report.md` beside the data. The
-`vk` field of the model's entry in `gpu_models[]` (`tools/costgen/costgen.c`)
-names it. costgen reads its `fits.csv` and writes one `defvkcost` form for
+The `reference/` of a result folder is what a GPU model uses
+(`nvidia/ada/ad102/rtx4090/v1/reference` for `rtx4090`, with `report.md` above
+it). The `vk` field of the model's entry in `gpu_models[]`
+(`tools/costgen/costgen.c`) names it. A model goes by chip and results by product:
+another product of the chip (an RX 6750 XT beside the RX 6700 XT) adds a result
+folder, and the chip's model takes the reference its maintainers choose. costgen reads its `fits.csv` and writes one `defvkcost` form for
 each command and group into `src/isa/spirv/cost/<model>.lisp`, with the GPU
 fit and the CPU fit (`cpu_record`, or `cpu` for a call that records nothing).
 `cost-command-price` in `src/core/cost.lisp` prices a command from them

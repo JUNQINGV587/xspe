@@ -234,8 +234,8 @@
 
 ;;; devices: vendorID, deviceID, chip, the model measured on that device (nil: none), pci.ids' name. A model on a
 ;;; device: gt1030 on 10de:1d01 (its configure line, docs/cost.md), navi22 on 1002:73df (vulkaninfo), rtx4090 on
-;;; 10de:2684 and vangogh on 1002:1435 by the names their drivers give them ("NVIDIA GeForce RTX 4090" is pci.ids'
-;;; name of 2684, "AMD Custom GPU 0932" libdrm's of 1435)
+;;; 10de:2684 (the measuring machine's PCI id, tools/vkcost/results/nvidia/ada/ad102/rtx4090/v1), vangogh on
+;;; 1002:1435 by the name its driver gives it ("AMD Custom GPU 0932", libdrm's name of 1435)
 (defgpudevice #x1002 #x1435 "VANGOGH" vangogh "Sephiroth [AMD Custom GPU 0405]")
 (defgpudevice #x1002 #x1506 "RAPHAEL_MENDOCINO" nil "Mendocino [Radeon 610M]")
 (defgpudevice #x1002 #x163f "VANGOGH" nil "VanGogh [AMD Custom GPU 0405]")

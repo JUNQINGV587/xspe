@@ -14,7 +14,11 @@ the message names each value and the runs that have it. A run from before versio
 usage: python aggregate.py OUT_DIR RUN_DIR...   -> OUT_DIR/vkcost.csv, OUT_DIR/device.txt
 columns: those of vkcost.csv (median_ns the median of the run medians, p5_ns and p95_ns the
          medians of the runs' p5 and p95), then run_lo_ns, run_hi_ns, nruns, cases
-device.txt: the first run's, its "run:" line replaced by a "joined:" line naming each run
+device.txt: the first run's, its "run:" line replaced by a "joined:" line naming each run and its
+            "measured:" line by the first and last run's, an ISO 8601 interval
+Then it says the folder of tools/vkcost/results the join goes in (results/README.md):
+<vendor>/<family>/<chip>/<product>/v<case set>/reference, the chip and family from
+src/isa/vk/gpus.lisp.
 """
 import csv
 import os
@@ -22,6 +26,76 @@ import re
 import statistics
 import sys
 from collections import OrderedDict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GPUS = os.path.join(HERE, "..", "..", "src", "isa", "vk", "gpus.lisp")
+VENDORS = {0x1002: "amd", 0x10de: "nvidia", 0x8086: "intel", 0x106b: "apple", 0x5143: "qualcomm", 0x13b5: "arm"}
+BRANDS = {"amd", "ati", "radeon", "nvidia", "geforce", "intel", "intel(r)", "apple"}
+
+
+def gpu_table(path=GPUS):
+    """src/isa/vk/gpus.lisp's drivers, chips (name -> family), devices ((vendor, device) -> chip), names, families
+    (name -> vendor): the forms cmake/costauto.cmake reads, one a line"""
+    t = {"drivers": [], "chips": {}, "devices": {}, "names": [], "families": {}}
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r'\(defgpudriver "([^"]+)"\)$', line.strip())
+        if m:
+            t["drivers"].append(m.group(1))
+        m = re.match(r'\(defgpufamily "([^"]+)" #x([0-9a-f]+) ', line)
+        if m:
+            t["families"][m.group(1)] = int(m.group(2), 16)
+        m = re.match(r'\(defgpuchip "([^"]+)" "([^"]+)" ', line)
+        if m:
+            t["chips"][m.group(1).upper()] = (m.group(1), m.group(2))
+        m = re.match(r'\(defgpudevice #x([0-9a-f]+) #x([0-9a-f]+) "([^"]+)" ', line)
+        if m:
+            t["devices"][(int(m.group(1), 16), int(m.group(2), 16))] = m.group(3).upper()
+        m = re.match(r'\(defgpuname #x([0-9a-f]+) :(exact|prefix) "([^"]+)" "([^"]+)"\)', line)
+        if m:
+            t["names"].append((int(m.group(1), 16), m.group(2), m.group(3), m.group(4).upper()))
+    return t
+
+
+def chip_of(vendor, device, name, t):
+    """the chip of a device, as src/isa/vk/gpus.lisp finds it: its row, else its driver's name, else a name rule;
+    None for none"""
+    if (vendor, device) in t["devices"]:
+        return t["devices"][(vendor, device)]
+    for d in t["drivers"]:
+        m = re.search(r"\(" + re.escape(d) + r" ([^ )]+)", name)
+        if m and m.group(1).upper() in t["chips"]:
+            chip = m.group(1).upper()
+            if vendor is None or t["families"][t["chips"][chip][1]] == vendor:
+                return chip
+    for v, kind, text, chip in t["names"]:
+        if v == vendor and (name == text if kind == "exact" else name.startswith(text)):
+            return chip
+    return None
+
+
+def product_of(name):
+    """the product a device name names: its words before the driver's " (", the brand words dropped, lower case,
+    letters and digits: "AMD Radeon RX 6700 XT (RADV NAVI22)" -> rx6700xt"""
+    words = name.split(" (")[0].split()
+    while words and words[0].lower() in BRANDS:
+        words.pop(0)
+    return re.sub(r"[^a-z0-9]", "", "".join(words).lower()) or "unknown"
+
+
+def result_folder(keys, t):
+    """the folder of tools/vkcost/results a run of device.txt KEYS goes in, without its last part (reference,
+    cold ...): <vendor>/<family>/<chip>/<product>/v<case set>"""
+    m = re.search(r"vendorID 0x([0-9a-f]+), deviceID 0x([0-9a-f]+)", keys.get("ids", ""))
+    vendor, device = (int(m.group(1), 16), int(m.group(2), 16)) if m else (None, None)
+    name = keys.get("device", "")
+    chip = chip_of(vendor, device, name, t)
+    if chip:
+        family = t["chips"][chip][1].lower()
+        chip = chip.lower()
+    else:
+        family, chip = "unknown", (f"{vendor:04x}-{device:04x}" if m else "unknown")
+    vend = VENDORS.get(vendor, f"vendor-{vendor:04x}" if vendor is not None else "unknown")
+    return f"{vend}/{family}/{chip}/{product_of(name)}/v{case_set(keys)}"
 
 
 def device_lines(d):
@@ -102,12 +176,25 @@ def main():
 
     joined = "joined: %d runs: %s" % (len(runs), ", ".join(
         f"{os.path.basename(os.path.normpath(d))} ({k.get('run', 'no run: line')})" for d, _, k in info))
+    when = sorted(k["measured"].split()[0] for _, _, k in info if "measured" in k)
+    measured = f"measured: {when[0]}/{when[-1]}" if when else None
     with open(os.path.join(out, "device.txt"), "w", encoding="utf-8") as o:
         for line in info[0][1]:
-            o.write((joined if line.startswith("run: ") else line) + "\n")
+            if line.startswith("run: "):
+                line = joined
+            elif line.startswith("measured: ") and measured:
+                line = measured
+            o.write(line + "\n")
         if "run" not in info[0][2]:
             o.write(joined + "\n")
     print(f"{len(keys)} rows from {len(runs)} runs of case set {cases} -> {out}/vkcost.csv, {out}/device.txt")
+    if os.path.exists(GPUS):
+        print(f"its folder in tools/vkcost/results: {result_folder(info[0][2], gpu_table())}/reference "
+              "(results/README.md)")
+    else:
+        print(f"its folder in tools/vkcost/results: not said, {GPUS} does not exist (a copy of tools/vkcost "
+              "outside xspe); results/README.md gives the rule")
 
 
-main()
+if __name__ == "__main__":
+    main()

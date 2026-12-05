@@ -637,7 +637,7 @@ static const struct gpu_model gpu_models[] = {
 	    "measured on the card (driver 621.01, Windows 11, SM clock 2775 MHz) by "
 	    "ucas's tests/gt1030 corpus (tests/rtx4090), on the prelude's sm86 for what "
 	    "the fit does not give: issue cost per SPIR-V operation relative to fadd",
-	    "rtx4090-2026-12-05"},
+	    "nvidia/ada/ad102/rtx4090/v1/reference"},
 	/* the prelude's measured blocks on its estimates: `model ga104 : sm86`,
 	 * `model vangogh : rdna2` (ucas's tests/ga104, tests/vangogh) */
 	{"ga104", NULL, "ga104", NULL, "tests/ga104/results/2026-11-16/2026-11-16.md",
@@ -661,7 +661,7 @@ static const struct gpu_model gpu_models[] = {
 	    "latencies included, of vangogh, the RDNA2 chip ucas measured (the Steam Deck's "
 	    "VanGogh, the same gfx10.3 compute unit), as no ucas run measured this card; the "
 	    "Vulkan commands measured on the card (RADV, Mesa 26.2.6) by tools/vkcost",
-	    "navi22-2026-12-05"},
+	    "amd/rdna2/navi22/rx6700xt/v1/reference"},
 	{"apple-m5", "tests/apple-m5/results/2026-12-04.model.ucas", "apple_m5_measured", NULL,
 	    "tests/apple-m5/results/2026-12-04.md",
 	    "SPIR-V cost model apple-m5, Apple M5 GPU",
@@ -1233,8 +1233,8 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		fprintf(f, ";;;; Its shader rows, latencies included, are model %s's: no ucas run\n"
 		    ";;;; measured %s (the :doc below says why they fit).\n", g->block, g->name);
 	if (g->vk)
-		fprintf(f, ";;;; Vulkan commands: tools/vkcost/results/%s/fits.csv, xspe's own\n"
-		    ";;;; measurements on the card (tools/vkcost/README.md, report.md beside it).\n",
+		fprintf(f, ";;;; Vulkan commands: tools/vkcost/results/%s/fits.csv,\n"
+		    ";;;; xspe's own measurements on the card (tools/vkcost/README.md, report.md above it).\n",
 		    g->vk);
 	footer_regen(f);
 	fprintf(f, ";;;;\n"

@@ -42,7 +42,7 @@ The choice is a build-time constant: nothing tests the model at run time
 | `ga104` | NVIDIA RTX 3060 Ti (GA104, sm_86) | ucas's prelude `ga104 : sm86`, measured on the card (`tests/ga104`); sm86's estimates where the fit gives nothing |
 | `vangogh` | AMD Steam Deck GPU (VanGogh, RDNA2) | ucas's prelude `vangogh : rdna2`, measured on the device (`tests/vangogh`, the mean of two runs); rdna2's estimates where the fit gives nothing |
 | `rtx4090` | NVIDIA RTX 4090 (AD102, sm_89) | ucas's fitted block `tests/rtx4090`, on the prelude's `sm86` |
-| `navi22` | AMD RX 6700 XT (NAVI22, RDNA2) | `vangogh`'s shader rows, latencies included (no ucas run measured the card); its own Vulkan commands (`tools/vkcost/results/navi22-2026-12-05`) |
+| `navi22` | AMD RX 6700 XT (NAVI22, RDNA2) | `vangogh`'s shader rows, latencies included (no ucas run measured the card); its own Vulkan commands (`tools/vkcost/results/amd/rdna2/navi22/rx6700xt/v1`) |
 | `generic` (GPU) | a GPU none of the above is | the median of the four measured cards, per class (below) |
 
 Like the Vulkan limits and `-march=native`, the cost models make a build
@@ -287,9 +287,11 @@ file's header names its ucas sources and commit.
   GPU time and the CPU time. costgen reads that `fits.csv`
   (`--vkcost tools/vkcost/results`, the `vk` of `gpu_models[]`) and writes
   one `defvkcost` form for each command and group after the model's
-  `defcostmodel`. `rtx4090` and `navi22` have them, from
-  `tools/vkcost/results/rtx4090-2026-12-05` and `navi22-2026-12-05`
-  (`report.md` in each gives the machine, the clocks and the main numbers).
+  `defcostmodel`. `rtx4090` and `navi22` have them, from the reference runs of
+  `tools/vkcost/results/nvidia/ada/ad102/rtx4090/v1` and
+  `amd/rdna2/navi22/rx6700xt/v1` (results by vendor, family, chip, product and
+  case set, [their index](../tools/vkcost/results/README.md); `report.md` in
+  each gives the machine, the clocks and the main numbers).
   `navi22` is a card ucas did not measure: its shader rows are `vangogh`'s,
   the RDNA2 chip ucas measured (`gpu_models[]` names `vangogh`'s block for it,
   and the file's header says so).
