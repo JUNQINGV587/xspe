@@ -4,8 +4,9 @@
 ;; (rec-reference-run, the interpreter), so both print "same" only when the
 ;; machine code computes what the PPU semantics say.
 ;;
-;; The programs: two written out (a loop over the covered instructions, and
-;; one with memory, calls, floats, vectors and a system call), and random
+;; The programs: three written out (a loop over the covered instructions,
+;; one with memory, calls, floats, vectors and a system call, and fcfid with
+;; FPSCR[RN] switched around it), and random
 ;; ones made at build time: covered instructions with random register
 ;; fields (r0, equal fields), rc and oe set at times (no plan then), other
 ;; integer instructions, forward conditional branches and sc. Memory
@@ -104,7 +105,12 @@
        (sc 0)
        (b end)
        double (add 5 5 5) (blr)
-       end)))
+       end)
+     ;; a seeded instruction (isel's *ppu-seeds*, FPSCR[RN] = 0) both ways: fcfid of 2^53 + 3, a tie, is
+     ;; 2^53 + 4 to nearest (the native code) and 2^53 + 2 toward zero (mtfsfi 7 1: the interpreter)
+     '((lis 6 4) (li 3 1) (sldi 3 3 53) (addi 3 3 3) (std 3 32 6) (lfd 1 32 6)
+       (fcfid 2 1) (mtfsfi 7 1) (fcfid 3 1) (mtfsfi 7 0) (fcfid 4 1)
+       (stfd 2 40 6) (stfd 3 48 6) (stfd 4 56 6))))
 
   (defconstant +nrandom+ 48)
   (defconstant +rlen+ 40)
@@ -166,7 +172,9 @@
     (let ((x (wrap 64 (* (+ (* 64 k) (* 2 i) 1) #x9E3779B97F4A7C15)))
           (y (wrap 64 (* (+ (* 64 k) (* 2 i) 2) #x9E3779B97F4A7C15))))
       (setf (aref (ppu-fpr cpu) i) x (aref (ppu-vr cpu) i) (logior (ash x 64) y))))
-  (setf (ppu-fpscr cpu) 0 (ppu-vscr cpu) 0)
+  ;; FPSCR[RN] 0 in even programs, 1 (toward zero) in odd ones: a seeded instruction (FPSCR[RN] = 0, isel's
+  ;; *ppu-seeds*) runs its native code in the one and the interpreter in the other
+  (setf (ppu-fpscr cpu) (if (= (logand k 1) 1) 1 0) (ppu-vscr cpu) 0)
   (setf (aref (ppu-gpr cpu) 31) +data+ (aref (ppu-gpr cpu) 30) +data+ (aref (ppu-gpr cpu) 29) 24)
   (dotimes (i +window+) (mem-write 64 (+ (- +data+ (* 4 +window+)) (* 8 i)) (wrap 64 (* (+ i 1) #x9E3779B97F4A7C15))))
   (dotimes (i 8) (mem-write 64 (+ +data+ (* 8 i)) 0))

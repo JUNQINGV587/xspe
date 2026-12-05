@@ -37,10 +37,14 @@ xspe_eval_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
 # so the kit's plans, searched once per build (cmake/kit.cmake), when the
 # build makes them
 set(rec_plans)
+set(rec_build)
 if(kit_plans)
     set(rec_plans ${kit_plans})
+    # the kit's plans are searched in the build's selection (its mode: an hle build leaves FPSCR's flags
+    # out of the float instructions, which its plans then compute alone): the interpreter they run against reads it too
+    set(rec_build ${XSPE_BUILD_LISP})
 endif()
-set(rec_lisp ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_REC})
+set(rec_lisp ${XSPE_CORE} ${rec_build} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_REC})
 xspe_lower_run(rec_diff rec_diff ${rec_lisp} ${rec_t}/diff.lisp)
 # four host threads run one program's blocks at once, translating them as they meet them
 xspe_lower_run(rec_threads rec_threads ${rec_lisp} ${rec_t}/threads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)

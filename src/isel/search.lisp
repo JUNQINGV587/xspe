@@ -39,7 +39,7 @@
      the search engines replaced them) plans"
     (let ((variants nil) (*static-memo* (make-hash-table :test 'eq)) (*uwidth-memo* (make-hash-table :test 'eq)))
       (dolist (item (funcall front insn) (nreverse variants))
-        (destructuring-bind (assume effects guards) item
+        (destructuring-bind (assume effects guards &optional seed-guards) item
           (let* ((writes nil) (cost 0) (writes0 nil) (cost0 0) (ok t) (known :unset)
                  (guards-fn (lambda ()
                               (when (eq known :unset)
@@ -61,7 +61,9 @@
               (unless (equal writes0 writes)
                 (let ((c0 (- cost0 (writes-share-saving writes0 #'write-kind))))
                   (when (< c0 cost) (setq cost c0 writes writes0))))
-              (push (list cost (append (funcall guards-fn) (mapcan (lambda (w) (plan-static-guards (cdr w))) writes))
+              ;; a seed's guard (front.lisp) after the field tests: the strategies never saw it
+              (push (list cost (append (funcall guards-fn) seed-guards
+                                       (mapcan (lambda (w) (plan-static-guards (cdr w))) writes))
                           writes assume)
                     variants)))))))
 

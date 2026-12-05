@@ -391,6 +391,19 @@ A pair passes only what it leaves out: the PowerPC its slots without FPSCR
 and VSCR, and its FPRs under the name the recompiler knows (`:fpr-compat`).
 State the pair names no leaf for makes the instruction not native.
 
+**Seeds.** A pair may name fields of slots it leaves out that a machine
+declares a value of (`guest-search :seeds`; the PPU's `*ppu-seeds*`:
+FPSCR[RN], 0 at reset and in the games seen). An instruction whose writes
+read such a slot only through the field is searched with the field folded
+to its value (`guest-seeded-effects`: the mode its float operations take
+becomes `:rne`), and its variant carries the guard `(seed fpscr 0 2 0)`
+after its field tests. The emitter tests the field when the instruction runs
+and the interpreter takes it where the field differs (docs/rec.md). The
+proof runs on the folded effects; the samples start from the reset state,
+whose field must hold the seed (`verify-guest-variant` stops with both
+values when it does not). This is Liz's reading (a) of the seeds: a test
+per instruction, no block specialized and no cache key changed.
+
 **A declared space.** A guest's `(wmem-read n a)` (the wide space) and
 `(smem-read n a BITS)` (a space of 2^BITS bytes in the state) become the
 host's `(x86-smem n (wrap BITS a) SPACE)` and `(x86-sstore ...)`

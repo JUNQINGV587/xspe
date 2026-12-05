@@ -53,6 +53,11 @@
            (*field-widths* (ppu-field-widths insn)))
       (with-ppu-x86
         (let* ((today (ppu-effects insn assume))
+               ;; under the PPU's seed, FPSCR[RN] = 0 (front.lisp, *ppu-seeds*)
+               (seeded (and (not (listp today))
+                            (guest-seeded-effects 'isa.ppc::ppu insn assume *ppu-seeds* :host (isel-host :x86)
+                                                  :slots *ppu-slots* :files '(fpr)
+                                                  :extra-readers *ppu-extra-readers* :fpr-compat t)))
                ;; the effects with FPSCR a slot, as a pair that names it would see them
                (effs (guest-effects 'isa.ppc::ppu insn assume :host (isel-host :x86)
                                     :slots (guest-slots 'isa.ppc::ppu) :files '(fpr)
@@ -61,6 +66,7 @@
                (memo (make-hash-table :test 'equal)))
           (format t "~(~A~): ~A~%" n
                   (cond ((listp today) (format nil "the pair takes it: ~(~{~S~^ ~}~)" (mapcar #'car today)))
+                        ((listp seeded) (format nil "the pair takes it under its seed: ~(~{~S~^ ~}~)" (mapcar #'car seeded)))
                         ((and (listp effs) (mentions-name-p effs "FPSCR")) "not taken: it reads FPSCR, which the pair leaves out")
                         (t "not taken")))
           (when fpr

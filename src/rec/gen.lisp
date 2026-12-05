@@ -1068,6 +1068,20 @@
                ,root)
              ,(plan-temps plan :i64)))))
 
+  (defun seeded-emit (seeds emit)
+    "EMIT, a seeded variant's forms, behind the test of its seed (emit.lisp,
+     REC-SEED-CHECK and REC-SEED-JOIN): one seed, of value 0, as FPSCR[RN]'s"
+    (unless (= (length seeds) 1)
+      (error "a variant of ~D seeds (~S): the emitter tests one" (length seeds) seeds))
+    (destructuring-bind (slot pos width value) (cdr (first seeds))
+      (unless (eql value 0)
+        (error "the seed ~S: the emitter tests a field for 0, this one is ~S" (first seeds) value))
+      (let ((slow (gensym "SLOW")))
+        `((let ((,slow (rec-seed-check (rec-state-off ,slot) ,(ash (- (ash 1 width) 1) pos))))
+            (declare (type u32 ,slow))
+            ,@emit
+            (rec-seed-join ,slow insn))))))
+
   (defun gen-emitter (fn insn variants)
     "(FN insn emit) for INSN's VARIANTS ((cost guards writes assume) ...):
      the first whose guards hold emits (EMIT) or counts its registers -> t;
@@ -1083,14 +1097,15 @@
              ,@(loop for v in variants
                      when (variant-fits-p v)
                        collect (multiple-value-bind (emit count vars) (gen-variant (third v))
-                                 `((and ,@(second v))
-                                   (if emit
-                                       (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
-                                         (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
-                                                  (ignorable ,@(mapcar #'car vars)))
-                                         (rec-begin-insn)
-                                         ,@(and (variant-vec-p v) '((rec-vec-begin)))
-                                         ,@emit)
-                                       (progn ,@count))
-                                   t)))
+                                 (let ((seeds (remove-if-not #'isel::seed-guard-p (second v))))
+                                   `((and ,@(remove-if #'isel::seed-guard-p (second v)))
+                                     (if emit
+                                         (let ,(mapcar (lambda (v) `(,(car v) 0)) vars)
+                                           (declare ,@(mapcar (lambda (v) `(type ,(cdr v) ,(car v))) vars)
+                                                    (ignorable ,@(mapcar #'car vars)))
+                                           (rec-begin-insn)
+                                           ,@(and (variant-vec-p v) '((rec-vec-begin)))
+                                           ,@(if seeds (seeded-emit seeds emit) emit))
+                                         (progn ,@count))
+                                     t))))
              (t nil)))))))

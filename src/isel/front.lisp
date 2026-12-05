@@ -378,17 +378,78 @@
 
   ;; ---- generic front, search, verification and SAT proof -------------------------
 
-  (defun guest-front (isa host &key no-stores slots files extra-readers drop-flags fpr-compat)
-    "front function (insn -> ((assume effects guards) ...)) for SEARCH-VARIANTS,
-     driven entirely from ISA's declarations"
+  ;; ---- seeds ---------------------------------------------------------------------------------
+  ;; A seed (SLOT POS WIDTH VALUE) is a field of a state slot the pair leaves
+  ;; out that a machine declares a value of (PowerPC's FPSCR[RN], 0 at reset
+  ;; and in every game seen: ppcx86.lisp's *PPU-SEEDS*). An instruction that
+  ;; reads that slot only through the field is planned with the field folded
+  ;; to the value (Liz's reading (a)): its variant carries the guard (seed
+  ;; SLOT POS WIDTH VALUE), which the emitter checks when the instruction
+  ;; runs, the interpreter taking it where the field differs (src/rec/gen.lisp,
+  ;; GEN-EMITTER), and which the proof and the samples hold the plans to.
+
+  (defun seed-fold (x seeds)
+    "X with each read of a seed's field, (bit-field (:slot SLOT) POS WIDTH), its value"
+    (cond ((atom x) x)
+          ((and (eq (car x) 'bit-field) (consp (second x)) (eq (car (second x)) :slot))
+           (let ((sd (find-if (lambda (sd) (and (core::same-name-p (first sd) (second (second x)))
+                                                 (eql (second sd) (third x)) (eql (third sd) (fourth x))))
+                              seeds)))
+             (if sd (fourth sd) x)))
+          (t (cons (car x) (mapcar (lambda (y) (seed-fold y seeds)) (cdr x))))))
+
+  (defun seed-guard-p (g) (and (consp g) (eq (car g) 'seed)))
+
+  (defun mentions-slot-p (x slot)
+    "does X read the state slot SLOT, (:slot SLOT ...)?"
+    (cond ((atom x) nil)
+          ((and (eq (car x) :slot) (symbolp (second x)) (core::same-name-p (second x) slot)) t)
+          ((eq (car x) 'quote) nil)
+          (t (some (lambda (y) (mentions-slot-p y slot)) x))))
+
+  (defun guest-seeded-effects (isa insn assume seeds &key host (memory-model nil mp) slots files extra-readers
+                                                         drop-flags fpr-compat)
+    "-> GUEST-EFFECTS of INSN with the slots of SEEDS among SLOTS and their fields
+     folded, and the seed guards the effects read; :fail when they read such a
+     slot otherwise than through a seed's field (or not at all: the plain
+     effects are the instruction's then)"
+    (let* ((extra (loop for sd in seeds
+                        for sl = (find-if (lambda (s) (core::same-name-p (car s) (first sd))) (guest-slots isa))
+                        when (and sl (not (assoc (car sl) slots))) collect sl))
+           (keys (append (list :host host :slots (append slots extra) :files files :extra-readers extra-readers
+                               :drop-flags drop-flags :fpr-compat fpr-compat)
+                         (and mp (list :memory-model memory-model)))))
+      (multiple-value-bind (effects static) (apply #'guest-effects isa insn assume keys)
+        (if (eq effects :fail)
+            (values :fail nil)
+            (let* ((used (remove-if-not (lambda (sd) (mentions-slot-p (mapcar #'cdr effects) (first sd))) seeds))
+                   ;; the field's value folded through what reads it (FPSCR[RN]'s choice of a mode)
+                   (folded (mapcar (lambda (e) (cons (car e) (simp (static-fold (simp (seed-fold (cdr e) used))))))
+                                   effects)))
+              (if (or (null used)
+                      (some (lambda (sd) (mentions-slot-p (mapcar #'cdr folded) (first sd))) used)
+                      (some (lambda (e) (and (eq (car (car e)) :slot)
+                                             (some (lambda (x) (core::same-name-p (car x) (second (car e)))) extra)))
+                            folded))
+                  (values :fail nil)
+                  (values folded static (mapcar (lambda (sd) (cons 'seed sd)) used))))))))
+
+  (defun guest-front (isa host &key no-stores slots files extra-readers drop-flags fpr-compat seeds)
+    "front function (insn -> ((assume effects guards seed-guards) ...)) for
+     SEARCH-VARIANTS, driven entirely from ISA's declarations; with SEEDS, an
+     instruction its slots leave out is planned under them (above)"
     (let ((sl (or slots (guest-slots isa)))
           (fl (if files files (guest-files isa))))
       (lambda (insn)
         (let ((seen nil) (out nil))
           (dolist (assume (guest-variant-assumptions insn) (nreverse out))
-            (multiple-value-bind (effects static-guards)
-                (guest-effects isa insn assume :host host :slots sl :files fl
-                               :extra-readers extra-readers :drop-flags drop-flags :fpr-compat fpr-compat)
+            (multiple-value-bind (effects static-guards seed-guards)
+                (let ((keys (list :host host :slots sl :files fl :extra-readers extra-readers
+                                  :drop-flags drop-flags :fpr-compat fpr-compat)))
+                  (multiple-value-bind (e st) (apply #'guest-effects isa insn assume keys)
+                    (if (and (eq e :fail) seeds)
+                        (apply #'guest-seeded-effects isa insn assume seeds keys)
+                        (values e st nil))))
               (unless (or (eq effects :fail)
                           (member effects seen :test #'equal)
                           (and no-stores (assoc :store effects :test #'equal)))
@@ -397,7 +458,8 @@
                             (let ((a assume) (s static-guards))
                               (lambda ()
                                 (let ((*pure-fns* (guest-readers isa :extra extra-readers)))
-                                  (append (guest-guards insn #'guest-writes a) s)))))
+                                  (append (guest-guards insn #'guest-writes a) s))))
+                            seed-guards)
                       out))))))))
 
   (defvar *guest-tile-sets* nil "((tiles wide space . kept) ...): GUEST-TILES's results")
@@ -505,7 +567,8 @@
       (error "isel: the ~A plans' search ran past its limit of ~D s, ~D of ~D instructions searched"
              (first *pair-search*) *pair-search-limit* done total)))
 
-  (defun guest-search (isa host &key names (strategy :cover) no-stores slots files extra-readers drop-flags fpr-compat)
+  (defun guest-search (isa host &key names (strategy :cover) no-stores slots files extra-readers drop-flags fpr-compat
+                                    seeds)
     "for each instruction of ISA (of NAMES, or all), (name variant ...);
      STRATEGY: :cover, :egraph or :synth (SEARCH-VARIANTS). The
      instructions are searched in WORKER-COUNT workers at once (WORKER-MAP)"
@@ -513,7 +576,7 @@
            (fl (if files files (guest-files isa)))
            (front (guest-front isa host :no-stores (or no-stores (eq strategy :synth))
                                :slots sl :files fl :extra-readers extra-readers
-                               :drop-flags drop-flags :fpr-compat fpr-compat)))
+                               :drop-flags drop-flags :fpr-compat fpr-compat :seeds seeds)))
       (when (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
         (ensure-inferred-rules))
       (with-isel-host (host)
@@ -559,8 +622,18 @@
       (destructuring-bind (cost guards writes assume) variant
         (declare (ignore cost))
         (let ((*pure-fns* (guest-readers isa :extra extra-readers)))
-          (verify-plans (find-insn isa name) writes samples :guards guards :assume assume
-                        :host host :slots sl :files fl)))))
+          ;; the samples' state is the reset one but for SLOTS: a seed's field keeps its reset value, which
+          ;; must be the seed's for the samples to hold the plans to it
+          (dolist (g (remove-if-not #'seed-guard-p guards))
+            (destructuring-bind (slot pos width value) (cdr g)
+              (let* ((make (symbol-function (find-symbol (concatenate 'string "MAKE-" (symbol-name (core::isa-key isa)))
+                                                         (symbol-package (core::isa-key isa)))))
+                     (reset (ldb (byte width pos) (funcall (state-access isa slot) (funcall make) 0))))
+                (unless (= reset value)
+                  (error "the seed ~S: the samples' ~A holds ~D there (its reset value), the seed ~D"
+                         g slot reset value)))))
+          (verify-plans (find-insn isa name) writes samples :guards (remove-if #'seed-guard-p guards)
+                        :assume assume :host host :slots sl :files fl)))))
 
   (defun guest-proof-effects (isa insn guards writes assume &key slots files extra-readers fpr-compat)
     "-> guest writes for SAT proof (memory-model = #'identity) and optional pin assumption"
@@ -569,15 +642,23 @@
                                    (or (guest-flag-field-p insn (car a))
                                        (member (cdr a) (cdr (assoc (car a) specials)))))
                                  assume))
-           (targets (mapcar #'car writes)))
+           (targets (mapcar #'car writes))
+           ;; a seeded variant's (SEARCH-VARIANTS): the effects under its seeds, as it was planned
+           (seeds (mapcar #'cdr (remove-if-not #'seed-guard-p guards)))
+           (guest-effects (if seeds
+                              (lambda (isa insn assume &rest keys)
+                                (multiple-value-bind (e st) (apply #'guest-seeded-effects isa insn assume seeds keys)
+                                  (values e st)))
+                              #'guest-effects))
+           (guards (remove-if #'seed-guard-p guards)))
       (multiple-value-bind (e static)
-          (guest-effects isa insn loose :memory-model #'identity :slots slots :files files
-                         :extra-readers extra-readers :fpr-compat fpr-compat)
+          (funcall guest-effects isa insn loose :memory-model #'identity :slots slots :files files
+                   :extra-readers extra-readers :fpr-compat fpr-compat)
         (if (and (not (eq e :fail)) (equal (mapcar #'car e) targets)
                  (every (lambda (g) (member g guards :test #'equal)) static))
             (values e nil)
-            (values (guest-effects isa insn assume :memory-model #'identity :slots slots :files files
-                                   :extra-readers extra-readers :fpr-compat fpr-compat)
+            (values (funcall guest-effects isa insn assume :memory-model #'identity :slots slots :files files
+                             :extra-readers extra-readers :fpr-compat fpr-compat)
                     `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume)))))))
 
   (defun prove-guest-variant (isa host name variant &key slots files extra-readers fpr-compat)

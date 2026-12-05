@@ -725,6 +725,36 @@
   ;; the block's 128-bit constants, after its last instruction (vec.lisp)
   (rec-pool-flush))
 
+;; A seeded variant (isel's front.lisp: a field of a slot the pair leaves out taken at a value the machine
+;; declares, FPSCR[RN] = 0) is the instruction's native code only where the field has that value: the field is
+;; tested first, the native code runs, and where it differs the interpreter runs the instruction instead
+;; (REC-EMIT-FALLBACK). Both ways start and end with every alias stored (REC-FLUSH-DIRTY; the fallback reloads
+;; them), so the code after them sees the guest registers alike.
+
+(defun rec-seed-check (off mask)
+  "the test of a seed whose value is 0: TEST dword [context + OFF], MASK
+   (the field's bits), then JNZ to the interpreter's way -> where that jump's
+   rel32 ends (REC-SEED-JOIN patches it)"
+  (declare (type u32 off mask))
+  (rec-flush-dirty)
+  (rec-x86-ctx-imm (rec-form test.r/m32.imm32) off mask)
+  (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+  *rec-pos*)
+
+(defun rec-seed-join (slow insn)
+  "after a seeded variant's native code: a jump past the interpreter's way,
+   the interpreter's way (SLOW, REC-SEED-CHECK's jump, lands there), and the
+   two joined"
+  (declare (type u32 slow insn))
+  (rec-flush-dirty)
+  (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+  (let ((done *rec-pos*))
+    (declare (type u32 done))
+    (rec-patch-rel32 slow)
+    (rec-emit-fallback *rec-insn-pc* *rec-insn-index* insn)
+    (rec-patch-rel32 done))
+  nil)
+
 (defun rec-emit-fallback (pc i insn &optional (step (rec-step-address insn)))
   "guest instruction I of the block (at PC, the word INSN) through the
    interpreter: the state is made exact, then the guest's step entry for

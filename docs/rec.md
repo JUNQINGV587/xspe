@@ -542,10 +542,20 @@ the first whose guards hold emits. A variant's writes are computed first
 state, slots with `rec-state-out`. A write whose plan is, under a static
 test, the target's own value is not emitted (mtspr). A native write of
 `npc` (a branch, which ends its block) makes the block's end set pc = npc.
+A seeded variant (docs/isel.md, "Seeds") starts with its seed's test, `TEST
+dword [context + off], mask` and a `JNE`, then its native code and a `JMP`
+past the interpreter's call that the jump lands on (`rec-seed-check`,
+`rec-seed-join`). The native way stores its dirty aliases before the `JMP`;
+the interpreter's call stores them before it and loads the hot ones after,
+so the code after both sees the guest registers alike. `rec_diff` has a
+program that runs fcfid natively, then with FPSCR[RN] = 1 (mtfsfi) through
+the interpreter, then natively again, and runs its odd programs with
+FPSCR[RN] = 1.
 
 Each block keeps a mask of its native instructions, so the run counts the
 instructions blocks ran and how many ran natively (the kit's summary:
-`run: instructions in blocks N, native M`).
+`run: instructions in blocks N, native M`); a seeded instruction counts as
+native whichever way its test takes.
 
 ## Tests
 

@@ -11,6 +11,10 @@
     (guest-slots 'isa.ppc::ppu :exclude '(fpscr vscr))
     "the PPU state slots plans read and write, derived from DEFREGS and DEFCONTROL")
 
+  (defparameter *ppu-seeds* '((fpscr 0 2 0))
+    "the fields of slots the pair leaves out that a plan may take as a seed (front.lisp): FPSCR[RN] (bits 0-1:
+     0 round to nearest, FPSCR's reset value, and the mode games run in), checked when the instruction runs")
+
   (defparameter *ppu-extra-readers*
     (mapcar (lambda (n) (find-symbol n :isa.ppc))
             '("PPU-RESERVE-ADDR" "PPU-RESERVE-VALID" "PPU-RESERVE-DATA"))
@@ -81,7 +85,7 @@
     (guest-search 'isa.ppc::ppu (isel-host :x86)
                   :names names :strategy strategy
                   :slots *ppu-slots* :files '(fpr)
-                  :extra-readers *ppu-extra-readers* :fpr-compat t))
+                  :extra-readers *ppu-extra-readers* :fpr-compat t :seeds *ppu-seeds*))
 
   (defun verify-ppu (name variant samples)
     (verify-guest-variant 'isa.ppc::ppu (isel-host :x86) name variant samples
