@@ -38,6 +38,21 @@
 
 (defconstant +org+ #x4C00)
 
+;; a third job on another page (8, where A's is 4), for SPU 2: a write to one page keeps the other's block
+(defwords *job-c* #x8C40 top (ai 3 3 2) (brnz 5 top))                    ; 2 words
+(defconstant +org-c+ #x8C40)            ; another fast entry than A's (0x4C00)
+
+(defun block-c (inst)
+  "the block of job C of INST at +org-c+, translated (a RET) when the table has none -> its slot"
+  (declare (type u32 inst))
+  (let* ((ls (isa.spu:spu-ls (aref *cpus* inst))) (s (lcode-find inst ls +org-c+)))
+    (declare (type u32 s))
+    (when (= s +lcode-none+)
+      (setf (aref *rec-code* 0) #xC3)
+      (setq *rec-pos* 1)
+      (setq s (lcode-commit inst ls +org-c+ 2 0 3)))
+    s))
+
 (defun load-job (inst which tell)
   "job A (WHICH 0) or B into the local store of INST at +org+, the write
    told to the table when TELL is 1, as the HLE's loader does"
@@ -141,6 +156,20 @@
         (host-write-string ", stale ") (host-write-udec (lcode-stale-count))
         (host-newline))
       (setq *lcode-check* 0)))
+  ;; SPU 2: job A on page 4 and job C on page 8; a write to C's page starts a new epoch that stamps page 8
+  ;; alone: A keeps its fast entry (nothing found by content), C is compared again (found once)
+  (load-job 2 0 1)
+  (let ((cpu (aref *cpus* 2)))
+    (dotimes (i 2) (isa.spu:spu-ls-store cpu (+ +org-c+ (* 4 i)) 4 (aref *job-c* i))))
+  (block-at 2)
+  (block-c 2)
+  (host-write-string "A and C in SPU 2") (show 2 (block-at 2))
+  (host-write-string "a write to C's page: ")
+  (if (lcode-wrote 2 (+ +org-c+ #x100) 16) (host-write-string "new epoch") (host-write-string "nothing"))
+  (host-newline)
+  (host-write-string "A, its page not written") (show 2 (block-at 2))
+  (host-write-string "C, its page written") (show 2 (block-c 2))
+  (host-write-string "C again") (show 2 (block-c 2))
   ;; every block dropped (a full region, a loaded state): the table follows
   (rec-reset)
   (host-write-string "after rec-reset") (show 0 (block-at 0)))

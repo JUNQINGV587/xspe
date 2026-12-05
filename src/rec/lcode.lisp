@@ -23,10 +23,14 @@
 ;;;;     epoch needs no compare. An instance's epoch only grows, so a value is
 ;;;;     never current twice for it;
 ;;;;   - each instance has a mask of the *code pages* (the memory in 64
-;;;;     pages) that hold a block checked in its current epoch. A write that
-;;;;     touches one of them starts a new epoch (and an empty mask): every
-;;;;     block is compared again when next entered, and found again unless
-;;;;     the write changed its words. A write elsewhere costs nothing.
+;;;;     pages) that hold a block checked since that page was last written.
+;;;;     A write that touches one of them starts a new epoch and stamps the
+;;;;     pages it wrote with it, which leave the mask: a block on those pages
+;;;;     is compared again when next entered (a fast entry holds only while
+;;;;     its block's pages are stamped no later than the entry's epoch), and
+;;;;     found again unless the write changed its words; a block on the
+;;;;     other pages keeps its entry. A write elsewhere costs nothing. Links
+;;;;     (hosts.lisp) hold for one epoch: every new one drops them.
 ;;;;
 ;;;; Writes are told with their range: (lcode-wrote instance addr nbytes)
 ;;;; by whoever writes outside a run (the HLE's loader of jobs), and
@@ -137,6 +141,7 @@
        (defconstant +lcode-pool-words+ ,pool)
 
        (declaim (type (simple-array u64 (,instances)) *lcode-epoch* *lcode-pages* *lcode-touched*)
+                (type (simple-array u64 (,(* instances 64))) *lcode-stamp*)
                 (type (simple-array u32 (,nfast)) *lcode-ftag* *lcode-fslot*)
                 (type (simple-array u64 (,nfast)) *lcode-fepoch*)
                 (type (simple-array u32 (,slots)) *lcode-tag* *lcode-at* *lcode-entry* *lcode-cell*)
@@ -151,7 +156,9 @@
        (defparameter *lcode-epoch* (make-array ,instances :element-type '(unsigned-byte 64) :initial-element 0)
          "each instance's current epoch")
        (defparameter *lcode-pages* (make-array ,instances :element-type '(unsigned-byte 64) :initial-element 0)
-         "each instance's code pages: bit p, a block checked in its current epoch lies in page p")
+         "each instance's code pages: bit p, a block checked since page p was last written lies in it")
+       (defparameter *lcode-stamp* (make-array ,(* instances 64) :element-type '(unsigned-byte 64) :initial-element 0)
+         "each instance's pages, 64 after 64: the epoch the page was last written in (a code page)")
        (defparameter *lcode-touched* (make-array ,instances :element-type '(unsigned-byte 64) :initial-element 0)
          "each instance's pages written since its owner cleared them (place.lisp: since a program began)")
        (defparameter *lcode-ftag* (make-array ,nfast :element-type '(unsigned-byte 32) :initial-element 0)
@@ -189,13 +196,24 @@
          (setf (aref tags i) v)
          nil)
 
-       (defun lcode-bump (inst)
-         "a new epoch for instance INST: its blocks are compared again"
-         (declare (type u32 inst))
-         (setf (aref *lcode-epoch* inst) (wrap 64 (+ (aref *lcode-epoch* inst) 1))
-               (aref *lcode-pages* inst) 0)
+       (defun lcode-bump-pages (inst pages)
+         "a new epoch for instance INST that stamps PAGES (a mask): the blocks
+          on them are compared again, the others keep their fast entries"
+         (declare (type u32 inst) (type u64 pages))
+         (let ((e (wrap 64 (+ (aref *lcode-epoch* inst) 1))))
+           (declare (type u64 e))
+           (setf (aref *lcode-epoch* inst) e
+                 (aref *lcode-pages* inst) (logand (aref *lcode-pages* inst) (lognot pages)))
+           (dotimes (p 64)
+             (when (logbitp p pages) (setf (aref *lcode-stamp* (+ (* inst 64) p)) e))))
          (host-rec-count-add +lcode-count-bumps+ 1)
          nil)
+
+       (defun lcode-bump (inst)
+         "a new epoch for instance INST that stamps every page: all its blocks
+          are compared again"
+         (declare (type u32 inst))
+         (lcode-bump-pages inst #xFFFFFFFFFFFFFFFF))
 
        (defun lcode-reset ()
          "drop every block (their code is gone with the region, or the table
@@ -204,7 +222,10 @@
          (dotimes (i +lcode-slots+) (setf (aref *lcode-tag* i) 0))
          (setq *lcode-used* 0 *lcode-held* 0)
          (dotimes (i +lcode-instances+)
-           (setf (aref *lcode-epoch* i) (wrap 64 (+ (aref *lcode-epoch* i) 1)) (aref *lcode-pages* i) 0))
+           (let ((e (wrap 64 (+ (aref *lcode-epoch* i) 1))))
+             (declare (type u64 e))
+             (setf (aref *lcode-epoch* i) e (aref *lcode-pages* i) 0)
+             (dotimes (p 64) (setf (aref *lcode-stamp* (+ (* i 64) p)) e))))
          nil)
 
        ;; a full region drops this table's blocks with block.lisp's
@@ -225,14 +246,14 @@
 
        (defun lcode-wrote (inst addr nbytes)
          "NBYTES were written at ADDR of instance INST's memory -> t when
-          they touched a code page (a new epoch began)"
+          they touched a code page (a new epoch began, those pages stamped)"
          (declare (type u32 inst addr nbytes))
-         (and (> nbytes 0)
-              (let ((pages (lcode-range-pages addr nbytes)))
-                (declare (type u64 pages))
-                (setf (aref *lcode-touched* inst) (logior (aref *lcode-touched* inst) pages))
-                (/= (logand (aref *lcode-pages* inst) pages) 0))
-              (progn (lcode-bump inst) t)))
+         (if (= nbytes 0)
+             nil
+             (let* ((pages (lcode-range-pages addr nbytes)) (hit (logand (aref *lcode-pages* inst) pages)))
+               (declare (type u64 pages hit))
+               (setf (aref *lcode-touched* inst) (logior (aref *lcode-touched* inst) pages))
+               (if (= hit 0) nil (progn (lcode-bump-pages inst hit) t)))))
 
        (defun lcode-written (addr nbytes)
          "the guest's own write (a store, its DMA), for the instance armed by
@@ -302,12 +323,23 @@
          (host-newline)
          nil)
 
+       (defun lcode-fresh-p (inst f pc)
+         "does fast entry F (for PC, its tag checked) hold: were its block's
+          pages (one or two) last written no later than its epoch?"
+         (declare (type u32 inst f pc))
+         (let* ((e (aref *lcode-fepoch* f))
+                (end (+ pc (- (* +lcode-insn-bytes+ (aref *lcode-len* (aref *lcode-fslot* f))) 1)))
+                (p0 (ash (logand pc +lcode-addr-mask+) (- +lcode-page-shift+)))
+                (p1 (ash (logand end +lcode-addr-mask+) (- +lcode-page-shift+))))
+           (declare (type u64 e) (type u32 end p0 p1))
+           (and (<= (aref *lcode-stamp* (+ (* inst 64) p0)) e) (<= (aref *lcode-stamp* (+ (* inst 64) p1)) e))))
+
        (defun lcode-find (inst mem pc)
          "the block of instance INST at PC (its memory MEM), or none: it is
           to be translated (lcode-commit)"
          (declare (type u32 inst pc) (type ,mem-type mem))
          (let* ((f (lcode-fast inst pc))
-                (hit (and (= (aref *lcode-ftag* f) (+ pc 1)) (= (aref *lcode-fepoch* f) (aref *lcode-epoch* inst)))))
+                (hit (and (= (aref *lcode-ftag* f) (+ pc 1)) (lcode-fresh-p inst f pc))))
            (when (and hit (= *lcode-check* 1) (not (lcode-same-p (aref *lcode-fslot* f) mem pc)))
              (lcode-stale inst pc)
              (setq hit nil))
