@@ -88,6 +88,15 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DEXPECTED=${present_t}/raster.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/raster -DVALIDATE=ON
             -P ${present_t}/gpu.cmake)
     set_tests_properties(present_raster PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # sx's 64-bit integers, bulk data (UP) and atomics on a 32-bit raster memory, against Lisp's
+    # arithmetic word for word (sxgpu.lisp); a validation layer's message fails it
+    add_test(NAME present_sxgpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${present_t}/sxgpu.lisp"
+            -DEXPECTED=${present_t}/sxgpu.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sxgpu -DVALIDATE=ON
+            -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_sxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # a PICA200 triangle through the pair PICA -> Vulkan, written back to guest memory in 8x8 tiles
     # (picagpu.lisp); in a build with the PICA (src/isel/picavk.lisp)
     if(XSPE_ISEL_PICAVK)

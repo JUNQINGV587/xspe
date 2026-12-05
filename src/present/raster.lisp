@@ -13,8 +13,10 @@
 ;;;; (tests/present/raster.lisp, and a machine's check mode). Fixed-function
 ;;;; Vulkan rasterization cannot be exact here: pixel centres, its own edge
 ;;;; and interpolation arithmetic, no 5-bit blending on stored channels.
+;;;; The memory is R16_UINT (the PS1's halfwords) or R32_UINT (the GS's
+;;;; words, PRESENT-RASTER-MEMORY with 32): a run opens one.
 ;;;;
-;;;;   (present-raster-open 1024 512)      ; the memory, the shaders
+;;;;   (present-raster-open 1024 512)      ; the memory (16 bits), the PS1's shaders
 ;;;;   (present-raster-draw gfx)           ; the primitive the state holds -> 1 drawn, 0 not
 ;;;;   (present-raster-upload x y w h)     ; after PRESENT-RASTER-PUT16s: memory the GPU wrote otherwise
 ;;;;   (present-raster-show x y w h 24bit) ; the display area as the frame shown
@@ -198,6 +200,7 @@
 
 (defstruct (raster (:conc-name rs-))
   (open 0 :type u8)
+  (memory 0 :type u8) (bits 16 :type u8)                                                 ; the memory opened
   (triangle 0 :type u64) (rectangle 0 :type u64) (line 0 :type u64) (show 0 :type u64)  ; pipelines
   (draws 0 :type u64) (skipped 0 :type u64) (dispatches 0 :type u64))
 
@@ -207,9 +210,14 @@
 (defun raster-pipeline (kind)
   "the compute pipeline of shader KIND (0 triangle, 1 rectangle, 2 line, 3 show) -> its handle, 0 on failure"
   (declare (type u8 kind))
+  (case kind (0 (raster-triangle-shader)) (1 (raster-rectangle-shader)) (2 (raster-line-shader))
+    (t (raster-show-shader)))
+  (present-raster-module-pipeline))
+
+(defun present-raster-module-pipeline ()
+  "the compute pipeline of the shader just built in *PRESENT-SPV* (SX-BEGIN ... SX-END) -> its handle, 0
+   when the module is incomplete (a section full, an id past SX's table) or the device refuses it"
   (let ((m *present-spv*) (words *present-spv-words*) (a *present-arena*) (p *present*))
-    (case kind (0 (raster-triangle-shader)) (1 (raster-rectangle-shader)) (2 (raster-line-shader))
-      (t (raster-show-shader)))
     (let ((n (isa.spirv:spv-finish m words #x00010000)))
       (if (= n 0)
           0
@@ -223,15 +231,26 @@
                     (vka-reset a)
                     (if (= module 0) 0 (host-vkp-raster-pipeline module))))))))))
 
+(defun present-raster-memory (width height bits)
+  "the rasterizer's memory, WIDTH x HEIGHT texels of BITS (16 or 32) bits, powers of two -> 0, or -1
+   without a presenter, -2 when the device layer does not make it (it says why)"
+  (declare (type u32 width height bits))
+  (let ((r *raster*))
+    (cond ((= (pr-open *present*) 0) -1)
+          ((/= (host-vkp-raster-open width height bits) 0) -2)
+          (t
+           (setq *sx-mem-w* width *sx-mem-h* height *sx-mem-bits* bits)
+           (setf (rs-memory r) 1 (rs-bits r) bits)
+           0))))
+
 (defun present-raster-open (width height)
-  "the rasterizer's memory, WIDTH x HEIGHT halfwords, and the shaders -> 0, or negative"
+  "the rasterizer's memory, WIDTH x HEIGHT halfwords, and the PS1's shaders -> 0, or negative"
   (declare (type u32 width height))
   (let ((r *raster*))
     (cond ((= (pr-open *present*) 0) -1)
           ((= (rs-open r) 1) 0)
-          ((/= (host-vkp-raster-open width height) 0) -2)
+          ((/= (present-raster-memory width height 16) 0) -2)
           (t
-           (setq *sx-mem-w* width *sx-mem-h* height)
            (setf (rs-triangle r) (raster-pipeline 0) (rs-rectangle r) (raster-pipeline 1)
                  (rs-line r) (raster-pipeline 2) (rs-show r) (raster-pipeline 3))
            (if (or (= (rs-triangle r) 0) (= (rs-rectangle r) 0) (= (rs-line r) 0) (= (rs-show r) 0))
@@ -295,6 +314,45 @@
     (dotimes (k 16)
       (host-vkp-put32 (+ at (* 4 (+ (sx-param-index :dither) k))) (wrap 32 (gfx-ref g dither-matrix k value))))
     1))
+
+(defun present-raster-block-data (bytes)
+  "a parameter block followed by BYTES of data in the same chunk of the upload buffer, within the range
+   a shader reaches (HOST-VKP-RASTER-DATA-RANGE) -> the block's offset (data at 1024 bytes past it:
+   PRESENT-RASTER-DATA-WORD), or #xFFFFFFFF when BYTES are more than that range holds (said)"
+  (declare (type u32 bytes))
+  (let* ((p *present*) (need (+ 1024 bytes +raster-param-bytes+))
+         (range (min (pr-upload-chunk p) (host-vkp-raster-data-range))))
+    (when (> need range)
+      (host-write-string "present: raster data of ") (host-write-udec bytes)
+      (host-write-string " bytes with its block needs ") (host-write-udec need)
+      (host-write-string " bytes of one upload chunk, of which a shader reaches ") (host-write-udec range)
+      (host-write-string ": not drawn") (host-newline)
+      (return-from present-raster-block-data #xFFFFFFFF))
+    (present-frame p)
+    (present-upload-room p need)
+    (let ((at (logand (+ (pr-upload p) (- +raster-param-bytes+ 1)) (lognot (- +raster-param-bytes+ 1)))))
+      (when (or (> (+ at need) (pr-upload-size p)) (> (+ (present-upload-local p at) need) range))
+        ;; the next chunk's start, or a new frame's when there is none: within the range either way
+        (if (< (pr-upload-size p) (pr-upload-total p))
+            (present-upload-chunk-at p (pr-upload-size p))
+            (progn (present-flush p) (present-frame p)))
+        (setq at (logand (+ (pr-upload p) (- +raster-param-bytes+ 1)) (lognot (- +raster-param-bytes+ 1)))))
+      (setf (pr-upload p) (+ at 1024 bytes))
+      at)))
+
+(defun present-raster-data-word (at)
+  "the index, among the words of its chunk (a shader's (UP K)), of the first data word of the block at AT"
+  (declare (type u32 at))
+  (floor (present-upload-local *present* (+ at 1024)) 4))
+
+(defun present-raster-block ()
+  "the next parameter block in the upload buffer -> its offset (RASTER-BLOCK)"
+  (raster-block))
+
+(defun present-raster-dispatch (pipeline at w h)
+  "PIPELINE over W x H invocations (8 x 8 a workgroup; parameters :W and :H set) with the block at AT"
+  (declare (type u64 pipeline) (type u32 at w h))
+  (raster-dispatch pipeline at w h))
 
 (defun raster-dispatch (pipeline at w h)
   "PIPELINE over W x H invocations with the block at AT"
@@ -438,21 +496,22 @@
 ;;; ---- memory the GPU wrote otherwise; showing ------------------------------------------------------
 
 (defun present-raster-upload-begin (w h)
-  "room for W x H halfwords in the upload buffer -> the offset to PUT16 them at (rows packed)"
+  "room for W x H texels in the upload buffer -> the offset to PUT16 (PUT32 in a 32-bit memory) them at
+   (rows packed)"
   (declare (type u32 w h))
-  (let ((p *present*))
+  (let* ((p *present*) (bytes (* (if (= (rs-bits *raster*) 32) 4 2) w h)))
     (present-frame p)
-    (when (> (+ (pr-upload p) (* 2 w h) 16) (pr-upload-size p))
+    (when (> (+ (pr-upload p) bytes 16) (pr-upload-size p))
       (present-flush p)
       (present-frame p))
     (let ((at (logand (+ (pr-upload p) 15) (lognot 15))))
-      (setf (pr-upload p) (+ at (* 2 w h)))
+      (setf (pr-upload p) (+ at bytes))
       at)))
 
 (defun present-raster-upload (x y w h at)
-  "the halfwords put at AT into the memory's rectangle (X, Y, W, H)"
+  "the texels put at AT into the memory's rectangle (X, Y, W, H)"
   (declare (type u32 x y w h at))
-  (when (= (rs-open *raster*) 1)
+  (when (= (rs-memory *raster*) 1)
     (host-vkp-raster-upload x y w h at))
   nil)
 
@@ -484,12 +543,12 @@
 
 (defun present-raster-read (x y w h)
   "the memory's rectangle into the write-back buffer, rows packed, and wait for it -> 0, or -1;
-   then (host-vkp-get (* 2 i) 2) is halfword i"
+   then (host-vkp-get (* 2 i) 2) is halfword i (a 32-bit memory: (host-vkp-get (* 4 i) 4) word i)"
   (declare (type u32 x y w h))
   ;; the copy goes into a frame the presenter knows of, or PRESENT-FLUSH would not submit it: a read
   ;; right after another, with nothing drawn between, would give the first one's texels
   (present-frame *present*)
-  (if (or (= (rs-open *raster*) 0) (/= (host-vkp-raster-read x y w h 0) 0))
+  (if (or (= (rs-memory *raster*) 0) (/= (host-vkp-raster-read x y w h 0) 0))
       -1
       (progn
         (present-flush *present*)

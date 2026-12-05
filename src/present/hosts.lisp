@@ -241,14 +241,24 @@
   nil)
 
 ;;; ---- the rasterizers' memory (raster.lisp) ------------------------------------------------------
-;;; An R16_UINT image a GPU's own memory is kept in, written by compute
-;;; shaders whose parameters are blocks of the upload buffer; an output
-;;; picture they show. The reference records nothing.
+;;; An R16_UINT or R32_UINT image a GPU's own memory is kept in, written by
+;;; compute shaders whose parameters are blocks of the upload buffer (bulk
+;;; data: the whole chunk a block lies in, binding 3); an output picture
+;;; they show. The reference records nothing.
 
-;; the memory, WIDTH x HEIGHT halfwords, zero -> 0, or negative
-(defhost host-vkp-raster-open ((width u32) (height u32)) s32
-  (present-ref-trace "raster-open" width height)
+;; the memory, WIDTH x HEIGHT texels of BITS (16 or 32) bits, zero -> 0, or negative
+(defhost host-vkp-raster-open ((width u32) (height u32) (bits u32)) s32
+  (present-ref-trace "raster-open" width height bits)
   0)
+
+;; the bytes from an upload chunk's start that a shader's bulk data (binding 3) reaches: the chunk's, or
+;; the device's maxStorageBufferRange when that is less
+(defhost host-vkp-raster-data-range () u32
+  #x8000000)
+
+;; 1 when the device takes shaders with 64-bit integers (shaderInt64), else 0
+(defhost host-vkp-shader-int64 () u32
+  1)
 
 ;; a compute pipeline of shader MODULE in the raster layout -> its handle, 0 on failure; it
 ;; destroys MODULE, and the pipeline lives until the presenter closes
@@ -261,7 +271,7 @@
   (present-ref-trace "raster-dispatch" offset gx gy)
   nil)
 
-;; the upload buffer at OFFSET (W x H halfwords, rows packed) into the memory at (X, Y)
+;; the upload buffer at OFFSET (W x H texels, rows packed) into the memory at (X, Y)
 (defhost host-vkp-raster-upload ((x u32) (y u32) (w u32) (h u32) (offset u32)) nil
   (present-ref-trace "raster-upload" x y w h offset)
   nil)

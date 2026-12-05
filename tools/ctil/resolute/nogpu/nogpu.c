@@ -519,11 +519,22 @@ void CTIL_N(host_vkp_flush)(void)
 {
 }
 
-int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
+int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height, uint32_t bits)
 {
 	(void)width;
 	(void)height;
+	(void)bits;
 	return -1;
+}
+
+uint32_t CTIL_N(host_vkp_shader_int64)(void)
+{
+	return 0;
+}
+
+uint32_t CTIL_N(host_vkp_raster_data_range)(void)
+{
+	return 0;
 }
 
 uint64_t CTIL_N(host_vkp_raster_pipeline)(uint64_t module)

@@ -210,8 +210,10 @@ A GPU that keeps its frame buffer and textures in one memory of its own
 (the PS1's VRAM) says each primitive in the abstract state: immediate
 vertices, the rasterization `rules`, texture 0 and sampler 0, the combine
 equation, the mask bit, dithering, scissor 0, colour target 0. The
-presenter keeps that memory as an R16_UINT storage image (the device
-layer's raster memory, `host-vkp-raster-*`) and draws each primitive with
+presenter keeps that memory as a storage image (the device layer's raster
+memory, `host-vkp-raster-*`): R16_UINT for the PS1's halfwords, or R32_UINT
+for a memory of words (`present-raster-memory 1024 1024 32`: the GS's 4 MiB,
+word i at (i mod 1024, i div 1024)), one a run; and draws each primitive with
 a compute shader over the pixels it may cover; every pixel is computed as
 the rules say, integer for integer, so the image equals the memory the
 GPU's reference rasterizer draws. One dispatch per triangle, rectangle or
@@ -235,7 +237,19 @@ local memory layouts) are counted as skipped (TODO).
 The shaders are built once at `present-raster-open` with `sx`
 (`sx.lisp`): integer forms whose operations become SPIR-V instructions.
 Their parameters are blocks of the upload buffer (`define-sx-params`
-names the words), bound at a dynamic offset.
+names the words), bound at a dynamic offset. Bulk data (a transfer's words,
+a CLUT) follows its block in the same chunk (`present-raster-block-data`),
+which a shader reads as `(up k)`: binding 3 is the whole chunk, or its first
+maxStorageBufferRange bytes when the device's range is less (lavapipe: 128
+MiB of 256). Values are i32 or i64 (`(i64 x)`, `(u64 x)`, `(i32 x)`; an
+operation on both is an i64), so a form computes what Lisp computes on the
+same integers; the 64-bit type and capability are declared at their first
+use, on a device with shaderInt64 (`host-vkp-shader-int64`), and a module
+that asks for them elsewhere is not built (said once). In a 32-bit memory
+`sx-mem-and` and `sx-mem-or` change a word atomically, so two pixels that
+share a word (the GS's 16-bit formats) are each written whole.
+`present-raster-module-pipeline` makes a compute pipeline of the module
+just built; `present-raster-dispatch` runs it.
 
 ## Tests (`tests/present`)
 
@@ -247,7 +261,8 @@ names the words), bound at a dynamic offset.
 | `present_cleargpu` | the same on the real device: the left half keeps the first clear's red and blue (`20338011` against `204080FF`). Skipped without a device |
 | `present_picagpu` | `picagpu.lisp`: a PICA200 triangle (src/isel/picavk.lisp) over a grey RGBA8 colour buffer in guest memory, written back in 8x8 tiles; five pixels read from memory against `present_picagpu.out`. In a build with the PICA and Vulkan; skipped without a device |
 | `present_sdl3` | the device layer with the window and the sdl3 resolute compile |
-| `present_raster` | 3000 random PS1 GP0 commands (every polygon, line and rectangle flag, the drawing environment, fills, copies, transfers) through the PS1 GPU, each primitive also drawn by `raster.lisp` on the real device; at 7 checkpoints all of VRAM read back and compared with the reference rasterizer's (`raster.out`). Skipped without a device |
+| `present_raster` | 3000 random PS1 GP0 commands (every polygon, line and rectangle flag, the drawing environment, fills, copies, transfers) through the PS1 GPU, each primitive also drawn by `raster.lisp` on the real device; at 7 checkpoints all of VRAM read back and compared with the reference rasterizer's, then a quarter of it read right after (`raster.out`). Skipped without a device |
+| `present_sxgpu` | `sxgpu.lisp`: a shader of 64 x 64 invocations mixing 64-bit products, quotients, remainders, shifts, a zero-extension and a 64-bit constant of a word of bulk data and a word of a 32-bit raster memory, then the two 16-bit halves of words written by pairs of invocations with `sx-mem-and`/`sx-mem-or`; the memory read back against the same arithmetic in Lisp (`sxgpu.out`). Skipped without a device or without shaderInt64 |
 
 The frame of `present_gpu`, 64 x 32: the top left half red (the
 triangle), the bottom right 16 x 8 green (the quad), the rest the clear

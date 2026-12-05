@@ -125,6 +125,7 @@ static struct {
 	uint8_t *wb_ptr;
 	VkDescriptorSetLayout tex_layout;
 	int push_descriptor, custom_border, local_read, depth_clip, color_write;
+	int int64;                        /* shaderInt64 on: 64-bit integers in the rasterizers' shaders */
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
 	   tex_pool, which frame_begin empties (one frame is in flight) */
 	VkDescriptorPool tex_pool;
@@ -149,6 +150,8 @@ static struct {
 	VkPipelineLayout raster_layout;
 	VkDescriptorPool raster_pool;
 	VkDescriptorSet raster_set[UPLOAD_CHUNKS];
+	uint32_t raster_data_range;        /* binding 3's bytes from a chunk's start: the chunk, or less when
+	                                      maxStorageBufferRange is (lavapipe: 128 MiB of a 256 MiB chunk) */
 	VkPipeline raster_pipes[RASTER_PIPES]; /* the compute pipelines made, destroyed at close */
 	uint32_t nraster_pipes;
 	/* GCN compute programs (host_vkp_compute_*): set 0 = the textures and storage images, a set of
@@ -678,6 +681,7 @@ static int make_device(void)
 	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
 	VkPhysicalDeviceDepthClipControlFeaturesEXT dcc;
 	VkPhysicalDeviceFeatures2 f2;
+	VkPhysicalDeviceFeatures has;
 	VkResult r;
 
 	vkGetPhysicalDeviceQueueFamilyProperties(P.pd, &nq, qf);
@@ -772,6 +776,10 @@ static int make_device(void)
 	f2.features.textureCompressionBC = KIT_VK_FEATURE_TEXTURE_COMPRESSION_BC;
 	f12.samplerMirrorClampToEdge = KIT_VK_FEATURE_SAMPLER_MIRROR_CLAMP_TO_EDGE;
 	f2.features.shaderClipDistance = KIT_VK_FEATURE_SHADER_CLIP_DISTANCE; /* translated vertex programs */
+	/* the GS's rasterizer (raster.lisp's 32-bit memory) needs it; asked of this device, not the build's */
+	vkGetPhysicalDeviceFeatures(P.pd, &has);
+	f2.features.shaderInt64 = has.shaderInt64;
+	P.int64 = has.shaderInt64 == VK_TRUE;
 	if (!P.depth_clip)
 		f13.pNext = P.color_write ? (void *)&cw : NULL;
 	else if (!P.color_write)
@@ -1951,17 +1959,18 @@ uint32_t CTIL_N(host_vkp_get)(uint32_t offset, uint32_t bytes)
 
 /* ---- the rasterizers' memory ---------------------------------------------------------------------
    A GPU that keeps its frame buffer and textures in one memory of its own (the PS1's VRAM) is
-   drawn by compute shaders (src/present/raster.lisp) into an R16_UINT storage image of that
-   memory, kept in the GENERAL layout. A dispatch reads its parameters from the upload buffer at a
-   dynamic offset (binding 1); a display shader writes the output picture (binding 2, RGBA8), which
-   frame_end shows like any image. */
+   drawn by compute shaders (src/present/raster.lisp) into a storage image of that memory, R16_UINT
+   (the PS1's halfwords) or R32_UINT (the GS's words), kept in the GENERAL layout. A dispatch reads
+   its parameters from the upload buffer at a dynamic offset (binding 1) and bulk data (a transfer's
+   words, a CLUT) from the whole chunk its parameters lie in (binding 3); a display shader writes the
+   output picture (binding 2, RGBA8), which frame_end shows like any image. */
 
 #define RASTER_PARAMS_BYTES 1024
 
-/* the memory: WIDTH x HEIGHT halfwords, zero -> 0, or negative */
-int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
+/* the memory: WIDTH x HEIGHT texels of BITS (16 or 32) bits, zero -> 0, or negative */
+int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height, uint32_t bits)
 {
-	VkDescriptorSetLayoutBinding b[3];
+	VkDescriptorSetLayoutBinding b[4];
 	VkDescriptorSetLayoutCreateInfo dl;
 	VkDescriptorPoolSize ps[3];
 	VkDescriptorPoolCreateInfo pi;
@@ -1969,31 +1978,44 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 	VkPipelineLayoutCreateInfo li;
 	VkImageViewCreateInfo vi;
 	VkDescriptorImageInfo ii;
-	VkDescriptorBufferInfo bi;
-	VkWriteDescriptorSet w[2];
+	VkDescriptorBufferInfo bi, bc;
+	VkWriteDescriptorSet w[3];
 	VkClearColorValue zero;
 	VkImageSubresourceRange range;
 	VkCommandBuffer cb;
+	VkFormat format;
+	VkPhysicalDeviceProperties dp;
 	uint32_t i;
 	if (!P.open)
 		return -1;
-	if (P.raster.image)
-		return 0;
-	if (make_image(&P.raster, width, height, VK_FORMAT_R16_UINT, VK_IMAGE_USAGE_STORAGE_BIT |
+	if (bits != 16 && bits != 32) {
+		fprintf(stderr, "present: raster memory of %u-bit texels: only 16 and 32 are made\n", (unsigned)bits);
+		return -1;
+	}
+	format = bits == 16 ? VK_FORMAT_R16_UINT : VK_FORMAT_R32_UINT;
+	if (P.raster.image) {
+		if (P.raster.format == (uint32_t)format && P.raster.width == width && P.raster.height == height)
+			return 0;
+		fprintf(stderr, "present: raster memory %ux%u of %u-bit texels asked, %ux%u of %u-bit texels already open: a run has one\n",
+			(unsigned)width, (unsigned)height, (unsigned)bits, (unsigned)P.raster.width,
+			(unsigned)P.raster.height, P.raster.format == VK_FORMAT_R16_UINT ? 16u : 32u);
+		return -1;
+	}
+	if (make_image(&P.raster, width, height, format, VK_IMAGE_USAGE_STORAGE_BIT |
 		    VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
 		return -1;
 	memset(&vi, 0, sizeof vi);
 	vi.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	vi.image = P.raster.image;
 	vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	vi.format = VK_FORMAT_R16_UINT;
+	vi.format = format;
 	vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	vi.subresourceRange.levelCount = 1;
 	vi.subresourceRange.layerCount = 1;
 	if (vkCreateImageView(P.dev, &vi, NULL, &P.raster.view) != VK_SUCCESS)
 		return -1;
 	memset(b, 0, sizeof b);
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 4; i++) {
 		b[i].binding = i;
 		b[i].descriptorCount = 1;
 		b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -2001,9 +2023,10 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 	b[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 	b[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 	b[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+	b[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 	memset(&dl, 0, sizeof dl);
 	dl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	dl.bindingCount = 3;
+	dl.bindingCount = 4;
 	dl.pBindings = b;
 	if (vkCreateDescriptorSetLayout(P.dev, &dl, NULL, &P.raster_set_layout) != VK_SUCCESS)
 		return -1;
@@ -2013,16 +2036,22 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 	li.pSetLayouts = &P.raster_set_layout;
 	if (vkCreatePipelineLayout(P.dev, &li, NULL, &P.raster_layout) != VK_SUCCESS)
 		return -1;
+	vkGetPhysicalDeviceProperties(P.pd, &dp);
+	P.raster_data_range = P.up_chunk < dp.limits.maxStorageBufferRange ? P.up_chunk
+		: dp.limits.maxStorageBufferRange & ~3u;
 	ps[0].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 	ps[0].descriptorCount = 2;
 	ps[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 	ps[1].descriptorCount = 1;
+	ps[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+	ps[2].descriptorCount = 1;
 	memset(&pi, 0, sizeof pi);
 	pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	ps[0].descriptorCount *= P.up_n;
 	ps[1].descriptorCount *= P.up_n;
+	ps[2].descriptorCount *= P.up_n;
 	pi.maxSets = P.up_n;
-	pi.poolSizeCount = 2;
+	pi.poolSizeCount = 3;
 	pi.pPoolSizes = ps;
 	if (vkCreateDescriptorPool(P.dev, &pi, NULL, &P.raster_pool) != VK_SUCCESS)
 		return -1;
@@ -2040,9 +2069,12 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 		bi.buffer = P.up_buf[i];
 		bi.offset = 0;
 		bi.range = RASTER_PARAMS_BYTES;
+		bc.buffer = P.up_buf[i];
+		bc.offset = 0;
+		bc.range = P.raster_data_range;
 		memset(w, 0, sizeof w);
-		w[0].sType = w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		w[0].dstSet = w[1].dstSet = P.raster_set[i];
+		w[0].sType = w[1].sType = w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		w[0].dstSet = w[1].dstSet = w[2].dstSet = P.raster_set[i];
 		w[0].dstBinding = 0;
 		w[0].descriptorCount = 1;
 		w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
@@ -2051,7 +2083,11 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 		w[1].descriptorCount = 1;
 		w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 		w[1].pBufferInfo = &bi;
-		vkUpdateDescriptorSets(P.dev, 2, w, 0, NULL);
+		w[2].dstBinding = 3;
+		w[2].descriptorCount = 1;
+		w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		w[2].pBufferInfo = &bc;
+		vkUpdateDescriptorSets(P.dev, 3, w, 0, NULL);
 	}
 	memset(&zero, 0, sizeof zero);
 	memset(&range, 0, sizeof range);
@@ -2069,6 +2105,18 @@ int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height)
 uint64_t CTIL_N(host_vkp_raster_layout)(void)
 {
 	return (uint64_t)(uintptr_t)P.raster_layout;
+}
+
+/* the bytes from a chunk's start that binding 3 reaches: data a shader reads lies there */
+uint32_t CTIL_N(host_vkp_raster_data_range)(void)
+{
+	return P.raster.image ? P.raster_data_range : 0u;
+}
+
+/* 1 when the device was made with shaderInt64 (a shader may declare the Int64 capability) */
+uint32_t CTIL_N(host_vkp_shader_int64)(void)
+{
+	return P.open && P.int64 ? 1u : 0u;
 }
 
 /* a compute pipeline of shader MODULE (entry "main") in the raster layout -> its handle, 0 on failure.
@@ -2143,7 +2191,7 @@ static void raster_transfer_barrier(void)
 		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
 }
 
-/* the upload buffer at OFFSET (W x H halfwords, rows packed) into the memory at (X, Y) */
+/* the upload buffer at OFFSET (W x H texels, rows packed) into the memory at (X, Y) */
 void CTIL_N(host_vkp_raster_upload)(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t offset)
 {
 	VkBufferImageCopy c;
@@ -2169,7 +2217,7 @@ int32_t CTIL_N(host_vkp_raster_read)(uint32_t x, uint32_t y, uint32_t w, uint32_
 {
 	VkBufferImageCopy c;
 	if (!P.raster.image || x + w > P.raster.width || y + h > P.raster.height ||
-	    (uint64_t)offset + (uint64_t)w * h * 2 > WRITEBACK_SIZE)
+	    (uint64_t)offset + (uint64_t)w * h * (P.raster.format == VK_FORMAT_R16_UINT ? 2u : 4u) > WRITEBACK_SIZE)
 		return -1;
 	CTIL_N(host_vkp_frame_begin)();
 	memset(&c, 0, sizeof c);

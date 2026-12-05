@@ -26,6 +26,8 @@
     #:present-raster-put16 #:present-raster-get #:present-raster-want-x #:present-raster-want-y
     #:present-raster-want-w #:present-raster-want-h
     #:rs-skipped #:rs-dispatches
+    #:present-raster-memory #:present-raster-module-pipeline #:present-raster-block #:present-raster-block-data
+    #:present-raster-data-word #:present-raster-dispatch #:rs-bits
     ;; the device layer (hosts.lisp), declared once for every machine
     #:host-vkp-title #:host-vkp-title-fact #:*ref-title* #:host-vkp-video-mode #:host-vkp-surface-size
     #:*ref-surface-size* #:host-vkp-show-rect #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-poll
@@ -37,5 +39,6 @@
     #:host-vkp-read-image #:host-vkp-wait #:host-vkp-get-guest #:host-vkp-get #:host-vkp-bind-programs #:host-vkp-bind-gcn
     #:host-vkp-shade-debug #:host-vkp-flush #:host-vkp-raster-open #:host-vkp-raster-pipeline
     #:host-vkp-raster-dispatch #:host-vkp-raster-upload #:host-vkp-raster-read #:host-vkp-raster-output
+    #:host-vkp-shader-int64 #:host-vkp-raster-data-range
     #:host-vkp-compute-pipeline #:host-vkp-compute-dispatch #:host-vkp-upload-to-guest
     #:*present-trace*))
