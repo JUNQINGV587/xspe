@@ -17,7 +17,7 @@ DEST[127:32] := SRC1[127:32]
 FORM vmovss.xmm.m32
 DEST[31:0] := SRC[31:0]
 DEST[127:32] := 0
-FORM vmovss.xmm.xmm2.xmm
+FORM vmovss.xmm.xmm.xmm~2
 DEST[31:0] := SRC2[31:0]
 DEST[127:32] := SRC1[127:32]
 FORM vmovss.m32.xmm

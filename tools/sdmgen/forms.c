@@ -284,7 +284,8 @@ static int role_of(const char* s, int* read, int* write) {
     }
     if (starts(s, "ModRM:reg")) return R_REG;
     if (starts(s, "ModRM:r/m")) return R_RM;
-    if (starts(s, "VEX.vvvv")) return R_VVVV;
+    /* 'EVEX.vvvv' too, in a VEX row whose Op/En the page shares with an EVEX row (VMOVSD's 11 /r, L-66) */
+    if (starts(s, "VEX.vvvv") || starts(s, "EVEX.vvvv")) return R_VVVV;
     if (starts(s, "imm8[7:4]") || starts(s, "Imm8[7:4]") || starts(s, "is4")) return *read = 1, R_IS4;
     if (starts(s, "imm") || starts(s, "Imm") || starts(s, "iw") || starts(s, "ib") || starts(s, "id") ||
         starts(s, "Offset") || starts(s, "offset"))

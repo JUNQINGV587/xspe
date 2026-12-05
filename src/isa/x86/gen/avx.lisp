@@ -1426,8 +1426,8 @@
   (setq dest (dpb src (byte 64 0) dest))
   (setq dest (dpb 0 (byte 64 64) dest)))
 
-(defx86 vmovsd.xmm.xmm2.xmm "VEX.LIG.F2.0F.WIG 11 /r"
-  ((dest :rm vec 128 :w) (src1 :fixed vec 128 :r :fixed 0) (src2 :reg vec 128 :r))
+(defx86 vmovsd.xmm.xmm.xmm~2 "VEX.LIG.F2.0F.WIG 11 /r"
+  ((dest :rm vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :reg vec 128 :r))
   (:asm "VMOVSD xmm1, xmm2, xmm3") (:page "MOVSD") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (wrap 64 src2) (byte 64 0) dest))
   (setq dest (dpb (bit-field src1 64 64) (byte 64 64) dest)))
@@ -1489,8 +1489,8 @@
   (setq dest (dpb src (byte 32 0) dest))
   (setq dest (dpb 0 (byte 96 32) dest)))
 
-(defx86 vmovss.xmm.xmm2.xmm "VEX.LIG.F3.0F.WIG 11 /r"
-  ((dest :rm vec 128 :w) (src1 :fixed vec 128 :r :fixed 0) (src2 :reg vec 128 :r))
+(defx86 vmovss.xmm.xmm.xmm~2 "VEX.LIG.F3.0F.WIG 11 /r"
+  ((dest :rm vec 128 :w) (src1 :vvvv vec 128 :r) (src2 :reg vec 128 :r))
   (:asm "VMOVSS xmm1, xmm2, xmm3") (:page "MOVSS") (:vlen 128) (:cpuid :avx)
   (setq dest (dpb (wrap 32 src2) (byte 32 0) dest))
   (setq dest (dpb (bit-field src1 32 96) (byte 96 32) dest)))

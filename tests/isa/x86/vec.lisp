@@ -126,5 +126,14 @@
 (x86-run vhaddps.xmm.xmm.xmm/m128 0 1 2)
 (check "vhaddps" (xmm 0) (lanes 32 (f32-bits 3.0) (f32-bits 7.0) (f32-bits 30.0) (f32-bits 70.0)))
 
+;;; VMOVSD and VMOVSS xmm1, xmm2, xmm3 by 11 /r: the low lane from xmm3 (ModRM.reg), the rest from xmm2,
+;;; the VEX.vvvv register (its row shares the EVEX row's Op/En, which says EVEX.vvvv: erratum L-66)
+(fresh (lanes 64 1 2) (lanes 64 3 4) (lanes 64 5 6) (lanes 64 7 8))
+(x86-run vmovsd.xmm.xmm.xmm~2 1 2 3)
+(check "vmovsd 11 /r: the upper half of the vvvv register" (xmm 1) (lanes 64 7 6))
+(fresh (lanes 32 1 2 3 4) (lanes 32 5 6 7 8) (lanes 32 9 10 11 12) (lanes 32 13 14 15 16))
+(x86-run vmovss.xmm.xmm.xmm~2 1 2 3)
+(check "vmovss 11 /r: lanes 1-3 of the vvvv register" (xmm 1) (lanes 32 13 10 11 12))
+
 (format t "~D checks, ~D failed~%" *checks* *failed*)
 (unless (= *failed* 0) (error "~D x86 vector checks failed" *failed*))
