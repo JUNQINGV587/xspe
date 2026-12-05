@@ -21,7 +21,7 @@ generic-cpu: generic cpu, median of skl skx glc rpl znver1 znver2 znver3 znver4
   cvt-f2i from cvtf2i: lat 5.5 rtp 1 uops 2 median-8 units 1006
   mov-f2i from movx2g: lat 3 rtp 1 uops 1 median-8 units 1003
   mov-i2f from movg2x: lat 3 rtp 1 uops 1 median-8 units 1003
-  pause from pause: lat 102.5 rtp 102.5 uops 7.5 median-8 units 102602
+  pause from pause: lat 109.5 rtp 109.5 uops 7.5 median-8 units 109610
   timestamp from rdtsc rdtscp: lat 34 rtp 34 uops 30 median-16 units 34034
   fence from lfence: lat 11.5 rtp 11.5 uops 1.5 median-8 units 11512
   timedwait from mwaitx: lat 1100 rtp 1100 uops 1 median-4 units 1101100
