@@ -2,7 +2,8 @@
 # An emulator binary and SIGTERM (stop.lisp, stop.cmake): it ends, from its
 # run loop or, when the run is stuck, after its grace period. A paced run
 # (pace.lisp, pace.cmake) says whether it kept up with real time. Linked like the
-# kit (the vulkan resolute), so only where Vulkan's headers and library are.
+# kit (the vulkan resolute), so only where Vulkan's headers and library are. A scripted run with a hand on the pad
+# (padlive.lisp, padlive.cmake): the live press merged over the script, and the route it writes.
 # a window's title: the build's words, the frames a second, the host's words; its first part within 32 characters
 # (title.lisp; the build model's words are this build's, so the test runs in every machine's build)
 xspe_eval_test(run_title ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_RUN}
@@ -15,6 +16,14 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_RUN};${CMAKE_CURRENT_LIST_DIR}/stop.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stop -P ${CMAKE_CURRENT_LIST_DIR}/stop.cmake)
     set_tests_properties(run_stop PROPERTIES TIMEOUT 300)
+    # a scripted run with a hand on the pad: the live press merged over the script, said and counted, and the
+    # route as the guest got it, which replays alone
+    add_test(NAME run_padlive
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_RUN};${CMAKE_CURRENT_LIST_DIR}/padlive.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/padlive -P ${CMAKE_CURRENT_LIST_DIR}/padlive.cmake)
+    set_tests_properties(run_padlive PROPERTIES TIMEOUT 300)
     # the watchdog: a run with no new frame gets its stall dump once, and goes on
     add_test(NAME run_watchdog
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}

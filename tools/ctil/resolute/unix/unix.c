@@ -386,10 +386,10 @@ static uint64_t pad_place(const char *v)
 	return (uint64_t)(b < 0 ? 0 : b > 65535 ? 65535 : b);
 }
 
-/* one pad command: press NAME, release NAME, stick L|R X Y (-1..1, y down
-   positive), touch front|rear X Y (0..1 from the top left), untouch
-   front|rear, neutral -> 0, or -1 when it is not a pad command */
-static int pad_command(const char *line)
+/* one pad command onto a pad's state: press NAME, release NAME, stick L|R X Y
+   (-1..1, y down positive), touch front|rear X Y (0..1 from the top left),
+   untouch front|rear, neutral -> 0, or -1 when it is not a pad command */
+static int pad_command_on(const char *line, uint32_t *digital, uint32_t *axes, uint64_t touch[2])
 {
 	char verb[32], a[32], b[32], c[32];
 	size_t i;
@@ -398,9 +398,9 @@ static int pad_command(const char *line)
 		for (i = 0; i < sizeof pad_names / sizeof pad_names[0]; i++)
 			if (!strcmp(a, pad_names[i].name)) {
 				if (verb[0] == 'p')
-					pad_digital |= pad_names[i].bit;
+					*digital |= pad_names[i].bit;
 				else
-					pad_digital &= ~pad_names[i].bit;
+					*digital &= ~pad_names[i].bit;
 				return 0;
 			}
 		return -1;
@@ -408,26 +408,32 @@ static int pad_command(const char *line)
 	if (n == 4 && !strcmp(verb, "stick")) {
 		uint32_t x = pad_axis(b), y = pad_axis(c);
 		if (a[0] == 'L' || a[0] == 'l')
-			pad_axes = (pad_axes & 0xFFFF0000u) | x << 8 | y;
+			*axes = (*axes & 0xFFFF0000u) | x << 8 | y;
 		else
-			pad_axes = (pad_axes & 0x0000FFFFu) | x << 24 | y << 16;
+			*axes = (*axes & 0x0000FFFFu) | x << 24 | y << 16;
 		return 0;
 	}
 	if (n == 4 && !strcmp(verb, "touch") && (!strcmp(a, "front") || !strcmp(a, "rear"))) {
-		pad_touch[a[0] == 'r'] = (uint64_t)1 << 32 | pad_place(b) << 16 | pad_place(c);
+		touch[a[0] == 'r'] = (uint64_t)1 << 32 | pad_place(b) << 16 | pad_place(c);
 		return 0;
 	}
 	if (n == 2 && !strcmp(verb, "untouch") && (!strcmp(a, "front") || !strcmp(a, "rear"))) {
-		pad_touch[a[0] == 'r'] = 0;
+		touch[a[0] == 'r'] = 0;
 		return 0;
 	}
 	if (n >= 1 && !strcmp(verb, "neutral")) {
-		pad_digital = 0;
-		pad_axes = 0x80808080u;
-		pad_touch[0] = pad_touch[1] = 0;
+		*digital = 0;
+		*axes = 0x80808080u;
+		touch[0] = touch[1] = 0;
 		return 0;
 	}
 	return -1;
+}
+
+/* a command onto the script's state (the pad script's, the control mode's) */
+static int pad_command(const char *line)
+{
+	return pad_command_on(line, &pad_digital, &pad_axes, pad_touch);
 }
 
 static void pad_logged(uint64_t frame, const char *line)
@@ -448,7 +454,7 @@ static void pad_logged(uint64_t frame, const char *line)
 
 /* the pad script ($KIT_PAD_SCRIPT): lines "FRAME COMMAND" in frame order, a
    pad command applied once FRAME flips have happened; # starts a comment */
-void CTIL_N(host_pad_script_step)(uint64_t frame)
+static void pad_script_apply(uint64_t frame)
 {
 	if (!pad_script && !pad_pending) {
 		const char *path = getenv(CTIL_ENV("PAD_SCRIPT"));
@@ -484,6 +490,154 @@ void CTIL_N(host_pad_script_step)(uint64_t frame)
 		pad_logged(frame, pad_line);
 		pad_pending = 0;
 	}
+}
+
+/* -- the live keyboard and pad over a script --
+   A scripted run (a pad script, the control mode) still reads the keyboard and
+   the first gamepad, unless KIT_INPUT is none, and merges them over the script
+   each frame: a live press holds its button whatever the script says, a live
+   stick off its centre wins for that stick. Each live press is said on the
+   error stream ("pad: live press NAME at frame N") and counted, and the run
+   ends with "run: touched by hand: N presses". With KIT_PAD_ROUTE (the
+   --pad-route option) the input as the guest got it, script and live merged,
+   is written there as a pad script, so a route played by hand replays.
+   KIT_PAD_LIVE, a pad script read as live input, is the tests' hand. */
+static uint32_t live_digital, live_axes = 0x80808080u;   /* the hand's input this frame */
+static uint64_t live_touch[2];
+static uint32_t merged_digital, merged_axes = 0x80808080u; /* what pad 0 gives the guest */
+static uint32_t route_digital, route_axes = 0x80808080u;   /* the last state the route wrote */
+static uint64_t live_presses;
+static FILE *pad_route, *live_script;
+static char live_line[512];
+static int live_pending, live_tried, route_tried;
+static uint64_t live_line_frame;
+
+static void pad_touched_say(void)
+{
+	printf("run: touched by hand: %" PRIu64 " presses\n", live_presses);
+	fflush(stdout);
+}
+
+/* the tests' hand: KIT_PAD_LIVE's lines due by FRAME onto the live state */
+static void live_script_apply(uint64_t frame)
+{
+	if (!live_tried) {
+		const char *path = getenv(CTIL_ENV("PAD_LIVE"));
+		live_tried = 1;
+		if (path && *path)
+			live_script = setting_file("PAD_LIVE", path, "r", "no live input from a file");
+	}
+	while (live_script) {
+		if (!live_pending) {
+			char *s;
+			if (!fgets(live_line, sizeof live_line, live_script))
+				return;
+			s = strchr(live_line, '#');
+			if (s)
+				*s = 0;
+			s = live_line + strspn(live_line, " \t");
+			if (!*s || *s == '\n')
+				continue;
+			live_line_frame = strtoull(s, &s, 10);
+			memmove(live_line, s + strspn(s, " \t"), strlen(s + strspn(s, " \t")) + 1);
+			live_line[strcspn(live_line, "\n")] = 0;
+			live_pending = 1;
+		}
+		if (live_line_frame > frame)
+			return;
+		if (pad_command_on(live_line, &live_digital, &live_axes, live_touch))
+			fprintf(stderr, "pad live: not a pad command: %s\n", live_line);
+		live_pending = 0;
+	}
+}
+
+#ifdef CTIL_HAVE_SDL3
+static int input_none(void);
+#endif
+
+/* a stick (L: the low 16 bits, R: the high) off its centre by more than a
+   pad's rest wobble */
+static int stick_moved(uint32_t axes, int right)
+{
+	uint32_t x = (axes >> (right ? 24 : 8)) & 0xFF, y = (axes >> (right ? 16 : 0)) & 0xFF;
+	return x + 24 < 0x80 || x > 0x80 + 24 || y + 24 < 0x80 || y > 0x80 + 24;
+}
+
+/* a stick's byte B as the -1..1 a pad script gives it: (B - 127.5) / 127.5 is what pad_axis turns back into B
+   (128 + x * 127.5 = B + 0.5, truncated), with room for the four decimals */
+static void route_stick(uint64_t frame, uint32_t axes, int right)
+{
+	uint32_t x = (axes >> (right ? 24 : 8)) & 0xFF, y = (axes >> (right ? 16 : 0)) & 0xFF;
+	fprintf(pad_route, "%" PRIu64 " stick %c %.4f %.4f\n", frame, right ? 'R' : 'L', ((double)x - 127.5) / 127.5,
+		((double)y - 127.5) / 127.5);
+}
+
+static void pad_merge(uint64_t frame)
+{
+	static uint32_t last_hand;
+	uint32_t was, hand, hand_axes, now;
+	size_t i;
+	live_script_apply(frame);
+	hand = live_digital;
+	hand_axes = live_axes;
+#ifdef CTIL_HAVE_SDL3
+	if (!input_none()) {
+		uint32_t d, a;
+		if (CTIL_N(sdl3_pad)(0, &d, &a) == 0) {
+			hand |= d;
+			if (stick_moved(a, 0))
+				hand_axes = (hand_axes & 0xFFFF0000u) | (a & 0xFFFFu);
+			if (stick_moved(a, 1))
+				hand_axes = (hand_axes & 0x0000FFFFu) | (a & 0xFFFF0000u);
+		}
+	}
+#endif
+	was = last_hand;
+	last_hand = hand;
+	for (i = 0; i < sizeof pad_names / sizeof pad_names[0]; i++)
+		if ((hand & pad_names[i].bit) && !(was & pad_names[i].bit)) {
+			fprintf(stderr, "pad: live press %s at frame %" PRIu64 "\n", pad_names[i].name, frame);
+			live_presses++;
+		}
+	merged_digital = pad_digital | hand;
+	merged_axes = pad_axes;
+	if (stick_moved(hand_axes, 0))
+		merged_axes = (merged_axes & 0xFFFF0000u) | (hand_axes & 0xFFFFu);
+	if (stick_moved(hand_axes, 1))
+		merged_axes = (merged_axes & 0x0000FFFFu) | (hand_axes & 0xFFFF0000u);
+	if (!route_tried) {
+		const char *path = getenv(CTIL_ENV("PAD_ROUTE"));
+		route_tried = 1;
+		if (path && *path)
+			pad_route = setting_file("PAD_ROUTE", path, "w", "the route is not written");
+	}
+	if (!pad_route)
+		return;
+	now = merged_digital;
+	for (i = 0; i < sizeof pad_names / sizeof pad_names[0]; i++)
+		if ((now ^ route_digital) & pad_names[i].bit)
+			fprintf(pad_route, "%" PRIu64 " %s %s\n", frame, now & pad_names[i].bit ? "press" : "release",
+				pad_names[i].name);
+	if ((merged_axes ^ route_axes) & 0xFFFFu)
+		route_stick(frame, merged_axes, 0);
+	if ((merged_axes ^ route_axes) & 0xFFFF0000u)
+		route_stick(frame, merged_axes, 1);
+	route_digital = now;
+	route_axes = merged_axes;
+	fflush(pad_route);
+}
+
+void CTIL_N(host_pad_script_step)(uint64_t frame)
+{
+	static int said;
+	pad_script_apply(frame);
+	if (!pad_scripted)
+		return;
+	if (!said) {
+		said = 1;
+		atexit(pad_touched_say);
+	}
+	pad_merge(frame);
 }
 
 /* the control mode's next command from stdin. Pad commands are applied here
@@ -549,8 +703,8 @@ static int input_none(void)
 static int pad_read(uint32_t port, uint32_t *digital, uint32_t *axes)
 {
 	if (pad_scripted) {
-		*digital = port == 0 ? pad_digital : 0;
-		*axes = port == 0 ? pad_axes : 0x80808080u;
+		*digital = port == 0 ? merged_digital : 0;
+		*axes = port == 0 ? merged_axes : 0x80808080u;
 		return port == 0 ? 0 : -1;
 	}
 #ifdef CTIL_HAVE_SDL3

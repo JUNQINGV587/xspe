@@ -392,8 +392,16 @@ in the mode's aspect, centred, black around it (`present-video-mode`,
 
 ## Scripted input
 
-Without a display or a gamepad, pad 0 can be driven by text, in two ways
-that share one format. When either is used, SDL's pad input is not read.
+Pad 0 can be driven by text, in two ways that share one format. When either
+is used, the keyboard and the first gamepad still reach pad 0 (unless
+`KIT_INPUT` is `none`), merged over the script each frame: a live press holds
+its button whatever the script says, and a live stick off its centre wins for
+that stick. Each live press is said on the error stream (`pad: live press
+cross at frame 412`) and the run ends with `run: touched by hand: N presses`.
+`--pad-route FILE` (setting `PAD_ROUTE`) writes the input as the guest got
+it, script and live presses merged, as a pad script: a route played by hand
+over a script replays from it. `KIT_PAD_LIVE FILE`, a pad script read as live
+input, is the tests' hand.
 
 **Pad scripts** (`--pad-script FILE`, setting `PAD_SCRIPT`): one command per
 line, after the number of flips at which it applies; `#` starts a comment.

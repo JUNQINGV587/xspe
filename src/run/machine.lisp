@@ -90,7 +90,8 @@
       (:setting "--dump-frames" "PRESENT_DUMP" "DIR" "headless: write each frame shown as DIR/frame-NNNNN.ppm (default: none written)")
       (:flag "--deterministic" *opt-deterministic* "time deterministic: the virtual clock alone, as fast as the host goes, the same run every time (default: time paced)")
       (:number "--log" *opt-log* "N" "0 quiet, 1 boot and summary (default), more: the machine's")
-      (:setting "--pad-script" "PAD_SCRIPT" "FILE" "pad 0 from FILE (docs/run.md, \"Scripted input\"; default: the keyboard and the first gamepad)")
+      (:setting "--pad-script" "PAD_SCRIPT" "FILE" "pad 0 from FILE, the keyboard and the first gamepad merged over it (docs/run.md, \"Scripted input\"; default: the keyboard and the first gamepad)")
+      (:setting "--pad-route" "PAD_ROUTE" "FILE" "a scripted run's input as the guest got it, the live presses merged over the script, written as a pad script that replays it (default: none written)")
       (:flag "--control" *opt-control* "commands on stdin: run N, press/release B, stick L|R X Y, shot, status, save F, load F, trace N, quit")
       (:setting "--control-log" "CONTROL_LOG" "FILE" "with --control: log the pad commands with their frames, a pad script (default: no log)")
       (:setting "--load-state" "LOAD_STATE" "FILE" "start from a save state (written by the control mode's save)")
@@ -112,7 +113,8 @@
       (:env "SHADE_DEBUG" "N" "the presenter's shader debug view, the machine's (default 0: none)")
       (:env "AUDIO_OUT" "FILE" "write the audio as raw 48 kHz stereo s16le to FILE instead of playing it")
       (:env "AUDIO" "none" "none: no audio (default: played through SDL)")
-      (:env "INPUT" "none" "none: no SDL input, pad 0 connected with nothing pressed (default: the keyboard and the first gamepad)"))
+      (:env "INPUT" "none" "none: no SDL input, pad 0 connected with nothing pressed (default: the keyboard and the first gamepad)")
+      (:env "PAD_LIVE" "FILE" "a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are (the tests' hand; default: none)"))
     "the settings every machine's binary reads"))
 
 ;; (define-machine-options "what IMAGE is" option...): the command line, the
