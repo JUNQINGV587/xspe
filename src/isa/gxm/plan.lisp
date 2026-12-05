@@ -20,7 +20,9 @@
 ;;;;        reason; G is then the state after those calls
 ;;;;
 ;;;; The other arguments of a call keep their current values (GXM-<NAME>-NOW). A gfx operation is
-;;;; made by the command whose body calls it (GXM-OP-PLAN), as VD-OP-PLAN does.
+;;;; made by the command whose body calls it (GXM-OP-PLAN), as VD-OP-PLAN does; that command's own
+;;;; arguments (a draw's topology, index type, count) are solved the same way. The maintainer chose
+;;;; this: the planner solves them, the presenter does not pass them.
 
 (in-package :isa.gxm)
 
@@ -190,10 +192,33 @@
         (push (list (first w) (second w) "a later call changed it") refused)))
     (values (nreverse calls) (nreverse refused))))
 
-(defun gxm-op-plan (op)
-  "the command that makes the gfx operation OP (its body calls it) -> (values command call-form), or nil"
-  (let ((fn (gfx-sym 'gfx op)))
-    (dolist (cmd *gxm-cmds* nil)
-      (labels ((walk (x) (if (and (consp x) (eq (car x) fn)) x (and (consp x) (some #'walk x)))))
-        (let ((form (walk (gxc-body cmd))))
-          (when form (return (values (gxc-name cmd) form))))))))
+(defun gxm-op-plan (op &optional g wants)
+  "the command that makes the gfx operation OP (its body calls it) -> (values command args refused):
+   with G, its arguments solved so that the call gives WANTS ((place value) ...), the draw's own
+   (the topology, the index type, the count...), each argument not wanted at its current value; G
+   becomes the state after the call. Without G: (values command call-form)"
+  (let* ((fn (gfx-sym 'gfx op))
+         (cmd (find-if (lambda (c)
+                         (labels ((walk (x) (if (and (consp x) (eq (car x) fn)) x (and (consp x) (some #'walk x)))))
+                           (walk (gxc-body c))))
+                       *gxm-cmds*)))
+    (cond
+      ((null cmd) nil)
+      ((null g)
+       (labels ((walk (x) (if (and (consp x) (eq (car x) fn)) x (and (consp x) (some #'walk x)))))
+         (values (gxc-name cmd) (walk (gxc-body cmd)))))
+      (t
+       (let ((args (first (gxm-index-args g cmd))) (held nil) (done nil) (refused nil))
+         (dolist (w wants)
+           (destructuring-bind (place target) w
+             (unless (eql (gxm-probe g cmd args place) target)
+               (multiple-value-bind (a vars)
+                   (multiple-value-bind (a vars) (gxm-solve g cmd args place target held done)
+                     (if a (values a vars) (gxm-solve g cmd args place target nil done)))
+                 (if a
+                     (setq args a held (union held vars :test #'equal))
+                     (push (list place target (format nil "no argument of ~(~A~) gives it" (gxc-name cmd)))
+                           refused))))
+             (push w done)))
+         (apply (gxc-fn cmd) g args)
+         (values (gxc-name cmd) args (nreverse refused)))))))

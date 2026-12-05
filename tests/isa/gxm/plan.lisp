@@ -3,7 +3,8 @@
 ;;;;
 ;;;; Each want planned from a scene on a 640 x 480 surface (src/isa/gxm/plan.lisp), then the calls
 ;;;; run on a fresh state and derived: each want must hold. The draw is found as the command whose
-;;;; body makes it. The topology is refused: SceGxm gives it with each draw (sceGxmDraw), not as state.
+;;;; body makes it. The topology is refused as state: SceGxm gives it with each draw (sceGxmDraw), whose
+;;;; own arguments the planner then solves.
 
 (in-package :isa.gxm)
 
@@ -26,4 +27,12 @@
         (format t "differs ~S: ~S~%" w (gxm-gfx-get (sgx-gfx fresh) (first w)))))
     (format t "gxm plan: ~D wants, ~D calls, ~D refused, ~D differ~%" (length wants) (length calls)
             (length refused) bad))
-  (format t "draw: ~(~A~)~%" (gxm-op-plan 'draw)))
+  (format t "draw: ~(~A~)~%" (gxm-op-plan 'draw))
+  ;; the draw's own arguments: a strip of 4 indices of 32 bits at #x9000
+  (let ((wants '(((primitive topology) 4) ((index type) 1) ((index address) #x9000) ((draw count) 4))))
+    (multiple-value-bind (cmd args refused) (gxm-op-plan 'draw g wants)
+      (format t "~(~A~)~{ ~X~}~%" cmd args)
+      (dolist (r refused) (format t "refused ~S: ~A~%" (first r) (third r)))
+      (gxm-derive g)
+      (format t "draw wants held: ~D of ~D~%"
+              (count-if (lambda (w) (eql (gxm-gfx-get (sgx-gfx g) (first w)) (second w))) wants) (length wants)))))

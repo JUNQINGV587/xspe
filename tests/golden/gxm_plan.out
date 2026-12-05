@@ -7,4 +7,6 @@ set-vertex-program 8000 0 0
 refused (PRIMITIVE TOPOLOGY): no SceGxm state call gives it (a draw gives its own: GXM-OP-PLAN)
 gxm plan: 10 wants, 6 calls, 1 refused, 0 differ
 draw: draw
+draw C000000 1000000 9000 4
+draw wants held: 4 of 4
 [exit 0]
