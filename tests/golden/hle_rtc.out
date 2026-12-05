@@ -23,4 +23,6 @@ ok 1970-01-04 a Sunday
 ok current clock, +90 min
 ok local time (zone 0)
 ok current clock, no date
+ok current tick: 2025-12-02 00:00 UTC
+ok current tick, no address
 [exit 0]

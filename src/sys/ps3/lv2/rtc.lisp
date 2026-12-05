@@ -120,3 +120,10 @@
       (progn (lib:say 1 "cellRtc: no weekday for " (dec year) "-" (dec month) "-" (dec day) ": 0 (Sunday) given")
              0)
       (mod (+ (rtc-days-before-year year) (rtc-month-start year month) day) 7)))
+
+
+;; the current tick, UTC, as RPCS3's Modules/cellRtc.cpp has it: an address the guest cannot
+;; write is refused (here the null one)
+(defhle "cellRtc" "cellRtcGetCurrentTick" ((tick u32))
+  (cond ((= tick 0) cell_rtc_error_invalid_pointer)
+        (t (mem-write 64 tick (rtc-now)) cell_ok)))
