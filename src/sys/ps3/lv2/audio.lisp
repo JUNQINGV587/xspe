@@ -14,6 +14,19 @@
 ;;;; every cellAudio function calls it, and the platform tick (plat.lisp)
 ;;;; calls it as time passes (a game polling the read index calls nothing).
 ;;;;
+;;;; An update that comes late finds several periods due. On the
+;;;; deterministic scheduler that is the game sleeping through them on the
+;;;; virtual clock, and they all run at once (AUDIO-MAX-CATCH-UP at a time).
+;;;; On host threads the clock is the host's, and a late update is the run
+;;;; loop held up, the game's mixer with it: its port holds only the blocks
+;;;; it had written ahead, and periods run at once past those read empty
+;;;; blocks (cuts in the sound). There a period that is due runs when its
+;;;; block is written (a started port's has a sample that is not zero), so
+;;;; the server catches up at once through what the game wrote, however far
+;;;; ahead that is; past it, a period runs half a period after the last one
+;;;; (AUDIO-HOST-GAP), so the game writes again while the server catches up
+;;;; at twice the pace, and a silent port still goes on.
+;;;;
 ;;;; Guest memory: one HLE arena block holds the 8 port buffers (256 KiB
 ;;;; each, the largest port: 8 channels x 32 blocks) and the read indices
 ;;;; (16 bytes apart), as the PS3 lays them out in its audio shared memory.
@@ -45,6 +58,7 @@
 (defconstant audio-area-size #x201000)
 (defconstant audio-period-usec-x3 16000)         ; a period is 16000/3 us
 (defconstant audio-max-catch-up 32)              ; periods run at most per update
+(defconstant audio-host-gap-usec-x3 8000)        ; host threads: half a period between periods whose block is empty
 
 (defconstant audio-closed 0)
 (defconstant audio-opened 1)
@@ -69,7 +83,7 @@
          (type (simple-array (unsigned-byte 64) (8)) *audio-port-attr* *audio-port-counter*
                *audio-port-stamp*)
          (type (unsigned-byte 32) *audio-init* *audio-area*)
-         (type (unsigned-byte 64) *audio-counter* *audio-start-usec*))
+         (type (unsigned-byte 64) *audio-counter* *audio-start-usec* *audio-forgotten* *audio-last-usec*))
 (defparameter *audio-port-state* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *audio-port-channels* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *audio-port-blocks* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -82,6 +96,8 @@
 (defparameter *audio-area* 0)
 (defparameter *audio-counter* 0)       ; periods since cellAudioInit
 (defparameter *audio-start-usec* 0)    ; the clock at period 0
+(defparameter *audio-forgotten* 0)     ; periods due that no update ran, since cellAudioInit
+(defparameter *audio-last-usec* 0)     ; the clock at the last period run
 
 ;;; ---- notify event queues ----------------------------------------------------------
 ;;;; A game names event queues (by their IPC key) that the audio server
@@ -148,7 +164,8 @@
                      (if (logtest flags cell_audio_eventflag_beforemix) (aref *audio-notify-source* i) 0))))))))
 
 (defun audio-reset ()
-  (setq *audio-init* 0 *audio-area* 0 *audio-counter* 0 *audio-start-usec* 0)
+  (setq *audio-init* 0 *audio-area* 0 *audio-counter* 0 *audio-start-usec* 0 *audio-forgotten* 0
+        *audio-last-usec* 0)
   (audio-notify-reset)
   (dotimes (p audio-port-count)
     (setf (aref *audio-port-state* p) audio-closed)))
@@ -201,18 +218,80 @@
   (declare (type (unsigned-byte 64) k))
   (wrap 64 (+ *audio-start-usec* (floor (* (ldb (byte 48 0) k) audio-period-usec-x3) 3))))
 
-;; run the periods that are due by the host clock
+(defun audio-periods-due (now)
+  "the periods due at the clock NOW and not run yet"
+  (declare (type (unsigned-byte 64) now))
+  (let ((next (audio-period-start (+ *audio-counter* 1))))
+    (declare (type (unsigned-byte 64) next))
+    (if (< now next)
+        0
+        (+ 1 (floor (* (- now next) 3) audio-period-usec-x3)))))
+
+(defun audio-forget (n)
+  "the N periods due first are not run: the ones after them keep their times"
+  (declare (type (unsigned-byte 64) n))
+  (setq *audio-forgotten* (wrap 64 (+ *audio-forgotten* n))
+        *audio-start-usec* (wrap 64 (+ *audio-start-usec* (floor (* (ldb (byte 48 0) n) audio-period-usec-x3) 3))))
+  nil)
+
+(defun audio-block-written-p ()
+  "T when the block some started port is at has a sample that is not zero: the game wrote it"
+  (dotimes (p audio-port-count nil)
+    (when (= (aref *audio-port-state* p) audio-started)
+      (let ((b (audio-block-addr p)))
+        (when (dotimes (i (ash (audio-block-bytes p) -3) nil)
+                (unless (= (mem-read 64 (+ b (* 8 i))) 0) (return t)))
+          (return t))))))
+
+(defun audio-update-host (now)
+  "host threads: the periods due whose block is written, at once; one whose block is empty only half a
+   period or more after the last period; the ones past AUDIO-MAX-CATCH-UP forgotten"
+  (declare (type (unsigned-byte 64) now))
+  (let ((due (audio-periods-due now)))
+    (declare (type (unsigned-byte 64) due))
+    (when (> due audio-max-catch-up)
+      (audio-forget (- due audio-max-catch-up))
+      (setq due audio-max-catch-up))
+    (loop
+      (unless (and (> due 0)
+                   (or (>= (* (- now *audio-last-usec*) 3) audio-host-gap-usec-x3) (audio-block-written-p)))
+        (return))
+      (audio-period now)
+      (setq *audio-last-usec* now due (- due 1))))
+  nil)
+
+(defun audio-update-all (now)
+  "the deterministic scheduler: every period due, AUDIO-MAX-CATCH-UP at most; the ones past those forgotten"
+  (declare (type (unsigned-byte 64) now))
+  (let ((n 0))
+    (declare (type (unsigned-byte 32) n))
+    (loop while (and (< n audio-max-catch-up) (>= now (audio-period-start (+ *audio-counter* 1)))) do
+      (audio-period now)
+      (setq n (+ n 1)))
+    ;; far behind (the emulator was stopped): forget the missed periods
+    (when (>= now (audio-period-start (+ *audio-counter* 1)))
+      (setq *audio-forgotten* (wrap 64 (+ *audio-forgotten* (audio-periods-due now)))
+            *audio-start-usec*
+            (wrap 64 (- now (floor (* (ldb (byte 48 0) *audio-counter*) audio-period-usec-x3) 3))))))
+  nil)
+
+;; run the periods that are due by the clock
 (defun audio-update ()
   (when (/= *audio-init* 0)
-    (let ((now (clock-now)) (n 0))
-      (declare (type (unsigned-byte 32) n))
-      (loop while (and (< n audio-max-catch-up) (>= now (audio-period-start (+ *audio-counter* 1)))) do
-        (audio-period now)
-        (setq n (+ n 1)))
-      ;; far behind (the emulator was stopped): forget the missed periods
-      (when (>= now (audio-period-start (+ *audio-counter* 1)))
-        (setq *audio-start-usec*
-              (wrap 64 (- now (floor (* (ldb (byte 48 0) *audio-counter*) audio-period-usec-x3) 3)))))))
+    (if (sched-host-mode-p)
+        (audio-update-host (clock-now))
+        (audio-update-all (clock-now))))
+  nil)
+
+(defun audio-say-forgotten ()
+  "the run's summary line of the periods no update ran, when there are any"
+  (unless (= *audio-forgotten* 0)
+    (if (sched-host-mode-p)
+        (lib:say 0 "run: audio: " (udec *audio-forgotten*) " of " (udec (wrap 64 (+ *audio-counter* *audio-forgotten*)))
+                 " periods forgotten (a late update owes " (udec audio-max-catch-up) " at most on host threads)")
+        (lib:say 0 "run: audio: " (udec *audio-forgotten*) " of " (udec (wrap 64 (+ *audio-counter* *audio-forgotten*)))
+                 " periods forgotten (a late update owes " (udec audio-max-catch-up)
+                 " at most on the deterministic scheduler)")))
   nil)
 
 ;;; ---- functions ------------------------------------------------------------------
@@ -221,7 +300,8 @@
   (when (/= *audio-init* 0) (return-from hle cell_audio_error_already_init))
   (let ((a (hle-alloc audio-area-size #x10000)))
     (when (= a 0) (return-from hle cell_audio_error_audiosystem))
-    (setq *audio-area* a *audio-init* 1 *audio-counter* 0 *audio-start-usec* (clock-now))
+    (setq *audio-area* a *audio-init* 1 *audio-counter* 0 *audio-start-usec* (clock-now) *audio-forgotten* 0
+          *audio-last-usec* 0)
     (audio-notify-reset)
     (dotimes (p audio-port-count) (setf (aref *audio-port-state* p) audio-closed))
     cell_ok))

@@ -331,6 +331,7 @@
     (unless (= (isa.rsx:rsx-first-content *gcm-rsx*) 0)
       (say 0 "run: first flip showing more than one colour: " (udec (isa.rsx:rsx-first-content *gcm-rsx*))))
     (say 0 "run: todo calls " (udec *run-todo*) ", unknown calls " (udec *run-unknown*))
+    (audio-say-forgotten)
     (if (sched:sched-host-mode-p)
         (say 1 "run: the guest's date and the PPU's time base (mftb) are the host's (host threads)")
         (say 1 "run: the guest's date and the PPU's time base (mftb) are the virtual clock's, from "

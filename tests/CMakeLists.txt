@@ -449,6 +449,14 @@ add_test(NAME lower_sched_host
         "-DMEMBERS_OK=by SPU 1 pc [0-9A-F]+: [0-9A-F]+ -> (5A0000)?01$|by SPU 2 pc [0-9A-F]+: [0-9A-F]+ -> (5A0000)?02$"
         -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_sched_host PROPERTIES LABELS golden TIMEOUT 300)
+# cellAudio on host threads: late, the server runs at once the periods whose block is written, the others half a period apart
+add_test(NAME lower_audio_host
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/sched/hostmode.lisp;${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_RSX};${XSPE_LV2};${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/audiohost.lisp"
+        -DNAME=audio_host -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_audio_host.out ${xspe_golden_args}
+        -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(lower_audio_host PROPERTIES LABELS golden TIMEOUT 300)
 # sched-stop-world: a fourth SPU stops the world 50 times while program F runs
 add_test(NAME lower_stop_world
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
