@@ -2146,6 +2146,13 @@ code is never translated or copied. Cite the file and the commit.
   behaviour by src/sys/ps1 (no code taken; MIT, see its `LICENSE.psxe`),
   and the whole emulator built on the host gives the reference frames the
   PS1 machine's were compared with (src/sys/ps1/README.md, "State").
+- **[OPENBIOS]** pcsx-redux, *nugget* (its openbios, a PS1 BIOS written
+  from the original's behaviour), https://github.com/pcsx-redux/nugget,
+  commit `525db01ba673c1e5825b433dfee4933c1923ab7e` (2026-12-04), MIT.
+  Read for behaviour only, the second reference after [PSXSPX] for the
+  HLE BIOS (src/sys/ps1/bios): `openbios/handlers/irq.c` (initTimer, which
+  reads the flags' bit 0 the other way from [PSXSPX] "B(02h) init_timer";
+  the description follows [PSXSPX]).
 - **[OPTN64]** optn64, the author's N64 emulator (an i386 core in AT&T
   assembly with a DOS port), commit `75bdb30` (2026-11-29). Its 3dfx
   driver, `core/dos/voodoo.s`, `core/dos/voodoo.inc`, `core/dos/vd_kernel.s`

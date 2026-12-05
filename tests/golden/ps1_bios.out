@@ -46,5 +46,16 @@ ChangeThread(FF000001h): the PCB at the table's second TCB   8000E8C0
 and the thread runs at its pc                                80012340
 OpenEvent: the table's first EvCB                            F1000000
 its class in it                                              F4000001
+SetRCnt(F2000001h, 15, 1000h) returns                        00000001
+timer 1's MODE: 48h, hblanks 100h, IRQ at the target 10h     00000558
+timer 1's target                                             0000000F
+SetRCnt(F2000000h, 100h, 1001h): MODE, the system clock      00000458
+SetRCnt(F2000002h, 0, 10h): MODE, the gate and bit 8         00000549
+SetRCnt(F2000003h, 0, 0) returns                             00000000
+timer 1 after 14 hblanks                                     0000000E
+and no IRQ5 yet                                              00000000
+after 15: at the target                                      0000000F
+IRQ5                                                         00000020
+after 16: back at 0                                          00000000
 0 wrong
 [exit 0]

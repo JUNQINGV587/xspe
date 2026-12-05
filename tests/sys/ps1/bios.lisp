@@ -1,4 +1,4 @@
-;;;; bios.lisp - the HLE BIOS's functions on hand-made calls: the memory card sector functions and their status.
+;;;; bios.lisp - the HLE BIOS's functions on hand-made calls: memory cards, boot_cnf, the control blocks, the timers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each case sets the argument registers, calls the function of the B
@@ -23,6 +23,11 @@
 ;;;; SetConf does): C(08h) SysInitMemory moves kernel memory, B(00h) takes
 ;;;; from it, and the table's TCB and EvCB entries moved there are where
 ;;;; OpenThread, ChangeThread and OpenEvent work.
+;;;;
+;;;; B(02h) init_timer (SetRCnt) writes the MODE [PSXSPX] gives it, 48h with
+;;;; the flags' bits: bit 0 clear the counter's own clock, which for timer 1
+;;;; is the hblank ("Timers"), so a target of 15 with the IRQ raises IRQ5 at
+;;;; the 15th hblank and restarts the count.
 
 (in-package :sys.ps1.bios)
 
@@ -110,6 +115,25 @@
     (want "and the thread runs at its pc" (mips-pc *cpu*) #x80012340)
     (want "OpenEvent: the table's first EvCB" (bios-call #xB #x08 #xF4000001 4 #x2000) #xF1000000)
     (want "its class in it" (rd32 evcbs) #xF4000001))
+  ;; ---- B(02h) SetRCnt: the MODE it writes (INTF, bit 10, reads 1 after a write), then timer 1 in that mode
+  (ps1-reset)
+  (want "SetRCnt(F2000001h, 15, 1000h) returns" (b-call #x02 #xF2000001 15 #x1000) 1)
+  (want "timer 1's MODE: 48h, hblanks 100h, IRQ at the target 10h" (io-read16 #x1F801114) #x558)
+  (want "timer 1's target" (io-read16 #x1F801118) 15)
+  (b-call #x02 #xF2000000 #x100 #x1001)
+  (want "SetRCnt(F2000000h, 100h, 1001h): MODE, the system clock" (io-read16 #x1F801104) #x458)
+  (b-call #x02 #xF2000002 0 #x10)
+  (want "SetRCnt(F2000002h, 0, 10h): MODE, the gate and bit 8" (io-read16 #x1F801124) #x549)
+  (want "SetRCnt(F2000003h, 0, 0) returns" (b-call #x02 #xF2000003 0 0) 0)
+  ;; hblanks start at cycle 1615 and every 2152.9 cycles (a line, 3413 GPU clocks)
+  (setq *now* 30500) (sys.ps1::run-events)
+  (want "timer 1 after 14 hblanks" (io-read16 #x1F801110) 14)
+  (want "and no IRQ5 yet" (logand (io-read32 #x1F801070) #x20) 0)
+  (setq *now* 32500) (sys.ps1::run-events)
+  (want "after 15: at the target" (io-read16 #x1F801110) 15)
+  (want "IRQ5" (logand (io-read32 #x1F801070) #x20) #x20)
+  (setq *now* 34500) (sys.ps1::run-events)
+  (want "after 16: back at 0" (io-read16 #x1F801110) 0)
   (format t "~D wrong~%" *fails*)
   nil)
 

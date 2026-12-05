@@ -278,17 +278,20 @@
                   (ret 0)
                   (progn (ret *kheap-ptr*) (setq *kheap-ptr* (wrap 32 (+ *kheap-ptr* sz)))))))
       (#x01 (ret 0))                                           ; free_kernel_memory
-      (#x02 (let ((tm (logand a0 3)) (mode 0))                 ; SetRCnt(spec, target, mode)
-              (declare (type u32 mode))
-              (if (= tm 3)
+      (#x02 (let ((tm (logand a0 #xFFFF)) (mode #x48))         ; SetRCnt(spec, target, flags)
+              (declare (type u32 tm mode))
+              ;; [PSXSPX] "B(02h) init_timer": MODE 48h (reset at the target, repeat), flags bit 4 the gate, bit 12
+              ;; the IRQ at the target, bit 0 clear MODE bit 8, the counter's own clock (the dotclock, hblanks,
+              ;; nothing on timer 2, whose divider is bit 9). [OPENBIOS] reads bit 0 the other way; the event classes
+              ;; name the clock flags 0 gives, "F2000001h Root counter 1 (horizontal retrace?)"
+              (if (> tm 2)
                   (ret 0)
                   (progn
                     (io-write16 (rcnt-io tm 4) 0)
                     (io-write16 (rcnt-io tm 8) (logand a1 #xFFFF))
-                    (when (logbitp 12 a2) (setq mode (logior mode #x50)))
-                    (when (logbitp 8 a2) (setq mode (logior mode 8)))
                     (when (logbitp 4 a2) (setq mode (logior mode 1)))
-                    (when (logbitp 0 a2) (setq mode (logior mode (if (= tm 2) #x200 #x100))))
+                    (unless (logbitp 0 a2) (setq mode (logior mode #x100)))
+                    (when (logbitp 12 a2) (setq mode (logior mode #x10)))
                     (io-write16 (rcnt-io tm 4) mode)
                     (ret 1)))))
       (#x03 (ret (if (= (logand a0 3) 3) 0 (io-read16 (rcnt-io (logand a0 3) 0)))))   ; GetRCnt
