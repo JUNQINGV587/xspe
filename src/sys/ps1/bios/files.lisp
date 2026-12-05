@@ -193,6 +193,17 @@
   (wr32 (+ addr 12) 0)
   nil)
 
+(defun getconf-opcodes ()
+  "the first two opcodes of A(9Dh) GetConf in the ROM words its A table entry points to (its trap and the next):
+   lui t0, msw; lw t0, lsw+8(t0), whose immediates give boot_cnf_values (K-BOOT-CONF) to a game that reads them.
+   Only data: the trap runs the HLE's GetConf before any opcode there would"
+  (let* ((conf (logior k-boot-conf #x80000000)) (lo (logand (+ conf 8) #xFFFF))
+         (hi (logand (ash (+ conf 8 #x8000) -16) #xFFFF))
+         (at (logand (+ trap-a-base (* 4 #x9D)) #x1FFFFFFF)))
+    (ram-write32 at (logior #x3C080000 hi))
+    (ram-write32 (+ at 4) (logior #x8D080000 lo))
+    nil))
+
 (defun kernel-setup (tcbs evcbs)
   (declare (type u32 tcbs evcbs))
   (loop for a from 0 below k-end by 4 do (wr32 a 0))
@@ -216,6 +227,8 @@
   (wr32 k-threads (logior k-tcb #x80000000)) (wr32 (+ k-threads 4) (* *tcb-count* sizeof-tcb))
   (wr32 k-events (logior *evcb-base* #x80000000)) (wr32 (+ k-events 4) (* *evcb-count* sizeof-evcb))
   (wr32 k-pcb (logior k-tcb #x80000000))
+  (wr32 k-boot-conf tcbs) (wr32 (+ k-boot-conf 4) evcbs) (wr32 (+ k-boot-conf 8) #x801FFFF0)
+  (getconf-opcodes)
   (wr32 k-tcb tcb-used)
   (loop for i from 1 below *tcb-count* do (wr32 (+ k-tcb (* i sizeof-tcb)) tcb-free))
   ;; "garbage" at address 0 that games read through null pointers (psx-spx, psxhlebios)
@@ -321,7 +334,7 @@
     (say 1 "bios: BOOT=" (text boot (cstr-len boot 250)) " TCB=" (udec tcbs) " EVENT=" (udec evcbs)
          " STACK=" (hex sp 8))
     (kernel-setup tcbs evcbs)
-    (setq *conf-tcb* tcbs *conf-ev* evcbs *conf-sp* sp)
+    (wr32 (+ k-boot-conf 8) sp)
     ;; the boot path into RAM: the loader reads guest strings
     (let ((g #x7E80))
       (dotimes (i 128) (wr8 (+ g i) (mem-read 8 (+ boot i))))

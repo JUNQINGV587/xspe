@@ -250,8 +250,11 @@
                   (progn (wr32 (+ hdr xh-saddr) a1) (wr32 (+ hdr xh-ssize) a2) (hle-exec hdr 1 0)))))
       ((#x54 #x71 #x55 #x70) (ret 1))                          ; CdInit, _96_init, _bu_init
       ((#x56 #x72) (ret-void))                                 ; CdRemove, _96_remove
-      (#x9C (setq *conf-ev* a0 *conf-tcb* a1 *conf-sp* a2) (ret-void))   ; SetConf
-      (#x9D (wr32 a0 *conf-ev*) (wr32 a1 *conf-tcb*) (wr32 a2 *conf-sp*) (ret-void))   ; GetConf
+      (#x9C (wr32 k-boot-conf a1) (wr32 (+ k-boot-conf 4) a0) (wr32 (+ k-boot-conf 8) a2)   ; SetConf
+            (ret-void))
+      (#x9D (wr32 a0 (rd32 (+ k-boot-conf 4))) (wr32 a1 (rd32 k-boot-conf))                 ; GetConf
+            (wr32 a2 (rd32 (+ k-boot-conf 8)))
+            (ret-void))
       (#x9F (ret-void))                                        ; SetMemSize
       ((#xA2 #xA3) (ret 0))                                    ; EnqueueCdIntr, DequeueCdIntr
       (#xA5 (dotimes (i a0)                                    ; CdReadSector(count, sector, buffer)

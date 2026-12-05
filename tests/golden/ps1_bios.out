@@ -27,5 +27,15 @@ card, sector 400h: event 1 class                             F0000011
 card, sector 400h: event 1 spec                              00008000
 card, sector 400h: B(5Ch)(1) _card_status                    00000021
 slot 1 still: B(5Ch)(0) _card_status                         00000011
+GetConf's lui in the A(9Dh) entry's word                     3C088000
+GetConf's lw lsw+8 in the next word                          8D080A08
+set_conf_without_realloc: back at ra                         80020000
+set_conf_without_realloc: Cause's ExcCode                    00000000
+then GetConf: num_EvCB                                       00000009
+then GetConf: num_TCB                                        00000003
+then GetConf: stacktop                                       801FF000
+SetConf(12, 2, 801FFF00h): num_TCB in boot_cnf_values        00000002
+SetConf: num_EvCB                                            0000000C
+SetConf: stacktop                                            801FFF00
 0 wrong
 [exit 0]

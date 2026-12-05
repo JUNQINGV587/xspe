@@ -20,13 +20,14 @@
 ;;;;
 ;;;; Kernel memory (RAM 0000h-FFFFh, "BIOS Memory Map"): 00h-FFh the vectors,
 ;;;; 100h the table of tables (handlers, process, threads, events), 200h
-;;;; the A table, 674h the C table, 874h the B table, 1000h-5FEFh the
-;;;; kernel stack for interrupt handlers, 6000h the four ExCB priority
-;;;; chains, 6040h the PCB (the current TCB), 7000h-7EFFh kernel memory,
-;;;; 7F00h a copy of the exception entry (C(06h) points there: games patch
-;;;; it), 7F80h the boot executable's header, E000h the TCBs then the
-;;;; EvCBs. A TCB is C0h bytes: its status, the 32 registers at 8h, EPC
-;;;; 88h, HI LO SR Cause; an EvCB 1Ch: class, status, spec, mode, func.
+;;;; the A table, 674h the C table, 874h the B table, A00h boot_cnf_values,
+;;;; 1000h-5FEFh the kernel stack for interrupt handlers, 6000h the four
+;;;; ExCB priority chains, 6040h the PCB (the current TCB), 7000h-7EFFh
+;;;; kernel memory, 7F00h a copy of the exception entry (C(06h) points
+;;;; there: games patch it), 7F80h the boot executable's header, E000h the
+;;;; TCBs then the EvCBs. A TCB is C0h bytes: its status, the 32 registers
+;;;; at 8h, EPC 88h, HI LO SR Cause; an EvCB 1Ch: class, status, spec, mode,
+;;;; func.
 ;;;;
 ;;;; Interrupts: the handler saves the current thread's registers, delivers
 ;;;; the vblank and timer events (acknowledging the IRQs unless told not
@@ -54,6 +55,11 @@
 (defconstant k-kheap-end #x7F00)
 (defconstant k-pseudo-exc #x7F00)
 (defconstant k-exehdr #x7F80)
+;; boot_cnf_values ([PSXSPX] "set_conf_without_realloc"): num_TCB, num_EvCB, stacktop, which SYSTEM.CNF sets,
+;; A(9Ch) SetConf changes and A(9Dh) GetConf returns. Games find it without a call: they read the A(9Dh) entry of
+;; the A table and take the address from GetConf's first two opcodes (lui msw; lw lsw+8), then write the three
+;; words there; KERNEL-SETUP puts those opcodes where the entry points (GETCONF-OPCODES)
+(defconstant k-boot-conf #x0A00)
 (defconstant k-tcb #xE000)
 (defconstant k-end #x10000)
 (defconstant sizeof-tcb #xC0)
@@ -95,7 +101,7 @@
 
 (declaim (type u32 *tcb-count* *evcb-count* *evcb-base* *custom-exit* *clear-pad* *pad-started*
                *pad-buf1* *pad-buf2* *pad-buf-old* *heap-start* *heap-end* *kheap-ptr* *exec-hdr*
-               *rand-seed* *conf-tcb* *conf-ev* *conf-sp* *async-n* *strtok-save*)
+               *rand-seed* *async-n* *strtok-save*)
          (type (simple-array (unsigned-byte 32) (4)) *autoack*)
          (type (simple-array (unsigned-byte 32) (32)) *async*)
          (type (simple-array (unsigned-byte 8) (2)) *card-status*)
@@ -115,9 +121,6 @@
 (defparameter *kheap-ptr* k-kheap)
 (defparameter *exec-hdr* 0)
 (defparameter *rand-seed* #x24040001)
-(defparameter *conf-tcb* 4)
-(defparameter *conf-ev* 16)
-(defparameter *conf-sp* #x801FFFF0)
 (defparameter *async* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *async-n* 0)             ; events raised by synchronous work, delivered at the next interrupt
 (defparameter *strtok-save* 0)
