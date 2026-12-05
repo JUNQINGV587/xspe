@@ -29,6 +29,8 @@ marked *(unverified)*.
 | `raster.lisp` | the reference PICA200: a batch's triangles clipped, rasterized at pixel centres in 12.4 and coloured into the buffers in memory (`pica-raster-batch`) |
 | `splan.lisp` | the state planner: wanted abstract gfx state to register values, by inverting `pica-derive` with core's probes (`pica-state-plan`); what no register value gives is refused by name |
 | `cost.lisp` | the `:role :gpu` cost model `pica200` (pixel, shader instruction, setup, register write); every figure an open gap (refs.md [PICAGAPS]) |
+| `list.lisp` | the command list writer, the inverse of `cmd.lisp`'s reader (`pica-list-put`, `pica-list-head`, `pica-list-finish`); a GPU-host file only |
+| `host.lisp` | the platform's defhosts for the PICA as a GPU host (linear memory, flush, submit, wait for P3D, display transfer); the resolute `tools/ctil/resolute/pica` answers "no GPU" on unix; a GPU-host file only |
 
 ## The choice: committed Lisp, written from pica.decode
 

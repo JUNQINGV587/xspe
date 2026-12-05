@@ -20,3 +20,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/splan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+# the files of the PICA as the build's GPU host only (XSPE_GPU=pica, src/files.cmake): the command
+# list writer and the platform's defhosts (a guest build has no pica resolute)
+set(XSPE_PICA_GPU_HOST
+    ${CMAKE_CURRENT_LIST_DIR}/list.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/host.lisp)

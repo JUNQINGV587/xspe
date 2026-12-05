@@ -13,3 +13,5 @@ xspe_eval_test(pica_raster ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_
 # the state planner (src/isa/pica/splan.lisp): wanted gfx state -> register writes, derived again and compared
 xspe_eval_test(pica_splan ${XSPE_CORE} ${XSPE_PICA} ${pica_t}/util.lisp ${pica_t}/splan.lisp)
 set_tests_properties(pica_splan PROPERTIES TIMEOUT 600)
+# the command list writer (src/isa/pica/list.lisp): a list of our own written, then run by the command processor
+xspe_eval_test(pica_list ${XSPE_CORE} ${XSPE_PICA} ${XSPE_PICA_GPU_HOST} ${pica_t}/util.lisp ${pica_t}/list.lisp)
