@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #include <vulkan/vulkan.h>
@@ -194,10 +195,81 @@ void CTIL_N(sdl3_close)(void)
 
 /* ---- audio ---- */
 
+/* The queue between the emulator's blocks and the device's reads is a cushion: too little and a block that
+ * comes late leaves the device with nothing (a gap), too much and the sound trails the picture. Its target starts
+ * at AUDIO_CUSHION_MIN ms. Each time the device asks for more than is queued, the target goes up by what was
+ * missing and a margin, AUDIO_CUSHION_MAX at most, and it comes down AUDIO_CUSHION_FALL ms a second while that
+ * does not happen: a loaded host gets a deep queue, an idle one a short delay.
+ * The queue is brought to the target by the stream's frequency ratio, never by throwing sound away: blocks pile
+ * up while the device opens, and come in a row after the emulator was held up. The ratio follows the queue's
+ * level, smoothed over AUDIO_SMOOTH blocks, and is 1 while the level is within a quarter of the target (SDL then
+ * resamples nothing); past that it moves AUDIO_RATIO_PER_MS a millisecond, AUDIO_RATIO_MIN to AUDIO_RATIO_MAX.
+ * The device starts with the first block: what it takes to begin reading is cushion enough, and any more would
+ * pass the cap. A block is dropped only while over the caller's cap is queued. */
+#define AUDIO_CUSHION_MIN 40.0f
+#define AUDIO_CUSHION_MAX 160.0f
+#define AUDIO_CUSHION_MARGIN 10.0f
+#define AUDIO_CUSHION_FALL 2.0f     /* ms a second */
+#define AUDIO_RATIO_MAX 1.05f
+#define AUDIO_RATIO_MIN 0.97f
+#define AUDIO_RATIO_PER_MS 0.0005f
+#define AUDIO_SMOOTH 128.0f         /* blocks: about 0.7 s */
+#define AUDIO_BLOCKS_A_SECOND 187.5f
+
 static SDL_AudioStream *audio;
+static SDL_AtomicInt audio_missed;                 /* bytes the device asked for and the queue did not have */
+static int audio_started;                          /* the device runs: a block was queued */
+static float audio_target = AUDIO_CUSHION_MIN;     /* ms */
+static float audio_level = AUDIO_CUSHION_MIN;      /* the queue's smoothed level, ms */
+static float audio_ratio = 1.0f, audio_ratio_low = 1.0f, audio_ratio_high = 1.0f, audio_target_high = AUDIO_CUSHION_MIN;
+static unsigned long audio_dropped, audio_underruns;
+static float audio_silence;                        /* ms the device read with nothing queued */
+static uint32_t audio_cap_ms;
+
+float CTIL_N(sdl3_audio_ratio)(float level, float target)
+{
+	float band = target * 0.25f, past = level - target, r = 1.0f;
+	if (past > band)
+		r = 1.0f + (past - band) * AUDIO_RATIO_PER_MS;
+	else if (past < -band)
+		r = 1.0f + (past + band) * AUDIO_RATIO_PER_MS;
+	return r > AUDIO_RATIO_MAX ? AUDIO_RATIO_MAX : r < AUDIO_RATIO_MIN ? AUDIO_RATIO_MIN : r;
+}
+
+float CTIL_N(sdl3_audio_cushion)(float target, float missed)
+{
+	float t = missed > 0.0f ? target + missed + AUDIO_CUSHION_MARGIN : target - AUDIO_CUSHION_FALL / AUDIO_BLOCKS_A_SECOND;
+	return t > AUDIO_CUSHION_MAX ? AUDIO_CUSHION_MAX : t < AUDIO_CUSHION_MIN ? AUDIO_CUSHION_MIN : t;
+}
+
+float CTIL_N(sdl3_audio_rate)(void) { return audio_ratio; }
+float CTIL_N(sdl3_audio_target)(void) { return audio_target; }
+
+/* the device is about to read: MORE bytes are missing from the queue */
+static void SDLCALL audio_wanted(void *userdata, SDL_AudioStream *stream, int more, int total)
+{
+	(void)userdata; (void)stream; (void)total;
+	if (more > 0)
+		SDL_AddAtomicInt(&audio_missed, more);
+}
+
+/* at the end of a run that lost sound or changed the stream's rate: what the sink did, with its values */
+static void audio_report(void)
+{
+	if (!audio_dropped && !audio_underruns && audio_ratio_low == 1.0f && audio_ratio_high == 1.0f)
+		return;
+	printf(CTIL_NAME ": audio out: %lu blocks dropped with over %u ms queued; the device found the queue short %lu "
+			 "times (%.0f ms of silence), its target went from %.0f up to %.0f ms; the stream played at %.3f to "
+			 "%.3f of its rate (%.0f ms queued, target %.0f ms at the end)\n",
+		audio_dropped, (unsigned)audio_cap_ms, audio_underruns, (double)audio_silence, (double)AUDIO_CUSHION_MIN,
+		(double)audio_target_high, (double)audio_ratio_low, (double)audio_ratio_high, (double)audio_level,
+		(double)audio_target);
+	fflush(stdout);
+}
 
 int CTIL_N(sdl3_audio_open)(void)
 {
+	static int reported;
 	SDL_AudioSpec spec;
 	if (audio)
 		return 0;
@@ -208,21 +280,61 @@ int CTIL_N(sdl3_audio_open)(void)
 	spec.format = SDL_AUDIO_S16LE;
 	spec.channels = 2;
 	spec.freq = 48000;
-	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+	/* opened paused: sdl3_audio_push starts the device with the first block */
+	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_wanted, NULL);
 	if (!audio) {
 		SDL_Log(CTIL_NAME ": SDL_OpenAudioDeviceStream: %s", SDL_GetError());
 		return -1;
 	}
-	SDL_ResumeAudioStreamDevice(audio);
+	SDL_SetAtomicInt(&audio_missed, 0);
+	audio_started = 0;
+	audio_target = audio_target_high = audio_level = AUDIO_CUSHION_MIN;
+	audio_ratio = audio_ratio_low = audio_ratio_high = 1.0f;
+	audio_dropped = audio_underruns = 0;
+	audio_silence = 0.0f;
+	if (!reported) {
+		reported = 1;
+		atexit(audio_report);
+	}
 	return 0;
 }
 
 void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms)
 {
-	/* 48000 frames of 4 bytes a second */
-	if (!audio || SDL_GetAudioStreamQueued(audio) > (int)(max_ms * 192))
+	int queued, missed;
+	float r;
+	if (!audio)
 		return;
+	/* 48000 frames of 4 bytes a second: 192 bytes a millisecond */
+	queued = SDL_GetAudioStreamQueued(audio);
+	missed = SDL_SetAtomicInt(&audio_missed, 0);
+	if (missed > 0) {
+		audio_underruns++;
+		audio_silence += (float)missed / 192.0f;
+	}
+	audio_target = CTIL_N(sdl3_audio_cushion)(audio_target, (float)missed / 192.0f);
+	if (audio_target > audio_target_high)
+		audio_target_high = audio_target;
+	audio_level += ((float)queued / 192.0f - audio_level) / AUDIO_SMOOTH;
+	/* in steps of 0.001, so that a level that wanders sets the ratio now and then, not at every block */
+	r = (float)(int)(CTIL_N(sdl3_audio_ratio)(audio_level, audio_target) * 1000.0f + 0.5f) / 1000.0f;
+	if (r != audio_ratio && SDL_SetAudioStreamFrequencyRatio(audio, r)) {
+		audio_ratio = r;
+		if (r < audio_ratio_low)
+			audio_ratio_low = r;
+		if (r > audio_ratio_high)
+			audio_ratio_high = r;
+	}
+	audio_cap_ms = max_ms;
+	if (queued > (int)(max_ms * 192)) {
+		audio_dropped++;
+		return;
+	}
 	SDL_PutAudioStreamData(audio, frames, (int)n);
+	if (!audio_started) {
+		audio_started = 1;
+		SDL_ResumeAudioStreamDevice(audio);
+	}
 }
 
 void CTIL_N(sdl3_audio_close)(void)

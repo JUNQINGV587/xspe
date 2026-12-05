@@ -19,8 +19,19 @@
  * default playback device. */
 /* open the device stream -> 0, or -1 (no audio device: frames are dropped) */
 int CTIL_N(sdl3_audio_open)(void);
-/* queue N bytes of frames; dropped while more than MAX_MS are queued */
+/* queue N bytes of frames; dropped while more than MAX_MS are queued. The device starts with the first block; the
+ * stream's frequency ratio then holds the queue at its target, which each underrun of the device raises (sdl3.c,
+ * "audio") */
 void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms);
+/* the frequency ratio for a queue whose smoothed level is LEVEL ms and whose target is TARGET ms: 1 within a
+ * quarter of the target, 0.97 to 1.05 */
+float CTIL_N(sdl3_audio_ratio)(float level, float target);
+/* the target after a block: raised by MISSED ms and a margin when the device found the queue that short, else
+ * lowered a little; 40 to 160 ms */
+float CTIL_N(sdl3_audio_cushion)(float target, float missed);
+/* the stream's frequency ratio and the queue's target now */
+float CTIL_N(sdl3_audio_rate)(void);
+float CTIL_N(sdl3_audio_target)(void);
 void CTIL_N(sdl3_audio_close)(void);
 
 /* Input (CTIL_HAVE_SDL3: the unix resolute's pads ask here, unless

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The device layer built with the window (CTIL_HAVE_SDL3), the unix resolute
 # with SDL3 audio and the sdl3 resolute compile; the audio out runs on SDL's
-# dummy driver (sdlaudio.c).
+# dummy driver (sdlaudio.c): its cushion, its rate and its cap.
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 foreach(src vulkan/present.c sdl3/sdl3.c unix/unix.c unix/media.c)
@@ -20,6 +20,7 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "sdlaudio: ${err}")
 endif()
 execute_process(COMMAND ${OUT}/sdlaudio OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
-if(NOT rc EQUAL 0 OR NOT out STREQUAL "audio ok\n")
+# its last line is the sink's own, said at the end of a run that lost sound or changed the stream's rate
+if(NOT rc EQUAL 0 OR NOT out MATCHES "^audio ok\n[a-z0-9_]+: audio out: 3[0-9][0-9] blocks dropped with over 200 ms queued; the device found the queue short [0-9]+ times \\([0-9]+ ms of silence\\), its target went from 40 up to 160 ms; the stream played at [01]\\.[0-9][0-9][0-9] to 1\\.050 of its rate \\([0-9]+ ms queued, target 1[0-9][0-9] ms at the end\\)\n$")
     message(FATAL_ERROR "sdlaudio (${rc}): ${out} ${err}")
 endif()
