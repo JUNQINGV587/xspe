@@ -604,8 +604,9 @@
   (defun x86-bind-target (tile var kind sub)
     "a 64-bit GPR holds (wrap 64 SUB), a 128-bit XMM holds (wrap 128 SUB):
      sound when SUB fits or the tile only uses the operand modulo that width;
-     a float tile (:finite) holds for finite operands, which only a lane
-     cover knows (X86-VEC-LANE-COVER), so a whole register is refused"
+     a float tile (:finite) holds where its result is no NaN, which only a
+     lane cover knows of its operands (X86-VEC-LANE-COVER), so a whole
+     register is refused"
     (cond ((eq kind :space) sub)
           ((and (getf tile :finite) (eq kind :v128)) :reject)
           ((eq kind :v128)

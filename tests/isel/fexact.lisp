@@ -189,6 +189,16 @@
           (prove-same '(fmul :f64 :rne d e) '(fmul :f64 :rne d e) :fields doubles))
     (show "  finite operands assumed"
           (prove-same '(fmul :f64 :rne d e) '(fmul :f64 :rne d e) :fields doubles :assume finite))
+    ;; a host form's result is free only where IEEE gives a NaN: an infinity is a value
+    (show "one sum against itself, d any value but a NaN, e finite (d may be an infinity)"
+          (prove-same '(fadd :f64 :rne d e) '(fadd :f64 :rne d e) :fields doubles
+                      :assume '(and (not (fnan-p :f64 d)) (/= (bit-field e 52 11) 2047))))
+    (show "  e any value but a NaN too (an infinity less itself is a NaN)"
+          (prove-same '(fadd :f64 :rne d e) '(fadd :f64 :rne d e) :fields doubles
+                      :assume '(and (not (fnan-p :f64 d)) (not (fnan-p :f64 e)))))
+    (show "one product against itself, no NaN, no zero operand (an infinity times a value)"
+          (prove-same '(fmul :f64 :rne d e) '(fmul :f64 :rne d e) :fields doubles
+                      :assume '(and (not (fnan-p :f64 d)) (not (fnan-p :f64 e)) (not (fzero-p :f64 d)) (not (fzero-p :f64 e)))))
     (show "a fused multiply-add of widened singles = the sum of the product"
           (prove-same `(ffma :f64 :rtz ,*wide-x* ,*wide-y* ,*wide-z*)
                       `(fadd :f64 :rtz (fmul :f64 :rne ,*wide-x* ,*wide-y*) ,*wide-z*) :fields singles))
@@ -329,7 +339,7 @@
                                      ""))
                          "")
                      (if (getf (cddr r) :fed)
-                         (format nil ", ~D host form fed a value not finite~A" (length (getf (cddr r) :fed))
+                         (format nil ", ~D host form fed operands whose result is a NaN~A" (length (getf (cddr r) :fed))
                                  (if (getf (cddr r) :other) " (the sides agree with the primitive's value there)" ""))
                          "")
                      (if (getf (cddr r) :not-run) (format nil ", not run: ~A" (getf (cddr r) :not-run)) "")
@@ -365,8 +375,8 @@
         (show "  a product against itself with a bit flipped (wrong)"
               (prove-same '(fmul :f64 :rne d e) '(logxor (fmul :f64 :rne d e) 1) :fields doubles :assume finite)
               (lambda (d e) (fmul :f64 :rne d e)))
-        ;; a host form fed a value that is not finite is a refutation though the primitives agree
-        (show "  one product against itself, an operand not finite"
+        ;; a host form fed operands whose IEEE result is a NaN is a refutation though the primitives agree
+        (show "  one product against itself, any operands (a NaN, zero times an infinity)"
               (prove-same '(fmul :f64 :rne d e) '(fmul :f64 :rne d e) :fields doubles) nil)))
     ;; the reason says which applied
     (let ((why (lambda (mode)

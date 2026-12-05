@@ -500,11 +500,13 @@ nearest even, no DAZ or FTZ, the exceptions masked. `x86-reset-mxcsr-form`
 reads a form's `x86-fp` and `x86-fp-fma` as the core primitive in `:rne`
 (the FMA forms' negations as `fneg`), and the sums, differences, products
 and fused multiply-adds of xmm operands become `:v128` tiles with their lane
-bodies, marked `:finite`: for finite operands such a form is that primitive,
-but an infinity or a NaN may give another NaN (x86's NaN rule, its
-indefinite NaN). The lane cover binds a `:finite` tile only to binary64
-operands `double-facts` shows finite (`x86-finite-bind`), never to a whole
-register or a single lane (no facts of a single yet).
+bodies, marked `:finite`: where its IEEE result is no NaN such a form is
+that primitive, but where it is one (a NaN operand, an infinity less itself,
+zero times an infinity, 0/0, the root of a negative) x86's NaN rule and its
+indefinite NaN may give another. The lane cover binds a `:finite` tile only
+to binary64 operands `double-facts` shows finite (`x86-finite-bind`: a pair
+of infinities is an invalid operation the bind of one operand cannot see),
+never to a whole register or a single lane (no facts of a single yet).
 
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes
@@ -527,13 +529,15 @@ NaN in a comparison is a test of the operand's bits, on both sides: two
 values are unordered (`funord`) when one is a NaN, and a value equals itself
 (`feq` of one operand twice) unless it is one; so the rewrites of `funord`
 (tile.lisp) are proved as every axiom is (`isel_egraph`). A host form's result is
-free when an operand is not finite, so a plan that may feed an infinity or
-a NaN where the guest's does not is refuted; a result `double-facts` shows
-finite is constrained so. After a proof, a second question asks whether any
-input gives a host float form an operand that is not finite, and the proof
-row says the answer: `host float operands finite` is the lemma that every
-SPU value reaches the host forms finite (a widened single's exponent 255 is
-1151, not 2047), proved by the SAT for all 2^32 values of each lane. The
+free where its IEEE result is a NaN (`bv-fnan-result`: a NaN operand or an
+invalid operation), so a plan that may feed such operands where the guest's
+does not is refuted; an infinity is a value like another (PowerPC's
+arithmetic gives and takes them), and a result `double-facts` shows finite
+is constrained so. After a proof, a second question asks whether any input
+makes a host float form's result a NaN, and the proof row says the answer:
+`host float results no NaN` is the lemma for the SPU, whose values reach the
+host forms finite (a widened single's exponent 255 is 1151, not 2047),
+proved by the SAT for all 2^32 values of each lane. The
 guest is spelled by the exact cases first, and the row names those it used
 (`by the exact cases: exact product`): the proof holds modulo them, and
 `isel_fexact` checks each on samples in every mode. A reader of single

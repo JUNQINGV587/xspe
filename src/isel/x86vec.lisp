@@ -312,14 +312,15 @@
   ;; flags. The kit never changes MXCSR (docs/float.md: no global float
   ;; state), so a recompiled float form runs under its reset value: round to
   ;; nearest even, no DAZ or FTZ, every exception masked, the flags no value
-  ;; depends on. Under it, for finite operands, a sum, difference, product,
+  ;; depends on. Under it a sum, difference, product,
   ;; fused multiply-add, quotient or square root form is the IEEE primitive
-  ;; in :rne (an infinity or a NaN may give another NaN: x86's NaN rule, its
-  ;; indefinite NaN; so do 0/0 and the root of a negative, which the prover
-  ;; leaves free too). Such a
-  ;; tile is :finite: the lane cover binds it only to binary64 operands
-  ;; DOUBLE-FACTS shows finite, and the prover leaves its result free for
-  ;; operands that are not (prove.lisp's floats).
+  ;; in :rne where its result is no NaN (where IEEE gives one, from a NaN
+  ;; operand or an invalid operation such as an infinity less itself, x86's
+  ;; NaN rule and its indefinite NaN may give another). Such a tile is
+  ;; :finite: the lane cover binds it only to binary64 operands DOUBLE-FACTS
+  ;; shows finite (a pair of infinities makes an invalid operation, which
+  ;; the bind of one operand cannot see), and the prover leaves its result
+  ;; free where it may be a NaN (prove.lisp's floats).
 
   (defun x86-reset-mxcsr-form (x)
     "X, a float form's semantics, with each x86-fp and x86-fp-fma (fp.lisp)

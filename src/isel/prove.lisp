@@ -413,12 +413,12 @@
   (defvar *prove-floats* nil "((op fmt rm) operand-vectors . result): the float applications, for FLOAT-ACKERMANN")
   (defvar *prove-exact* nil "the exact cases (fexact.lisp) the question's guest spelling used")
   (defvar *prove-node-memo* (make-hash-table) "plan node number -> its vector (PLAN-EXPR's %PLAN-NODE)")
-  (defvar *prove-host* nil "t while the host's side is blasted: its float forms are the core primitive for finite operands only")
+  (defvar *prove-host* nil "t while the host's side is blasted: its float forms are the core primitive where their result is no NaN")
   (defvar *prove-float-facts* nil "literals: float results DOUBLE-FACTS shows finite are")
   (defvar *prove-run* nil "t while a counterexample is run (RUN-COUNTEREXAMPLE): every input is its value there")
   (defvar *prove-run-inputs* nil "alist: leaf -> its value in the counterexample being run")
   (defvar *prove-run-bytes* nil "((space . ((address . byte) ...)) ...): the memory of the counterexample being run")
-  (defvar *prove-run-fed* nil "the host float forms the run fed a value that is not finite: ((form . operands) ...)")
+  (defvar *prove-run-fed* nil "the host float forms the run fed operands whose IEEE result is a NaN: ((form . operands) ...)")
   (defvar *prove-run-other* nil "t: a host float form fed such a value gives the complement of the primitive's (its result is any value)")
 
   (defun unprovable (why x)
@@ -874,12 +874,14 @@
   ;; function of its operands' bits in a rounding mode: each application is a
   ;; fresh input and FLOAT-ACKERMANN says equal operands give equal results
   ;; (swapped ones too for a sum or a product). A host float form is the
-  ;; core's primitive for finite operands only (its float tiles are :finite):
-  ;; with one that is not, its result is any value, since there a host form
-  ;; and the primitive may differ (a NaN's sign and payload, x86's indefinite
-  ;; NaN for an infinity minus itself), so a plan that may feed one where the
-  ;; guest's does not is refuted. Finite operands of a sum, a difference, a
-  ;; product or a fused multiply-add never make a NaN. A result DOUBLE-FACTS
+  ;; core's primitive where its IEEE result is no NaN: where it is one (an
+  ;; operand is a NaN, or the operation is invalid: BV-FNAN-RESULT) the form's
+  ;; result is any value, since there a host form and the primitive may differ
+  ;; (a NaN's sign and payload, x86's indefinite NaN for an infinity minus
+  ;; itself), so a plan that may feed one such operands where the guest's
+  ;; does not is refuted. An infinity is no NaN: a sum of an infinity and a
+  ;; finite value is that infinity on every host. Finite operands of a sum, a
+  ;; difference, a product or a fused multiply-add never make a NaN. A result DOUBLE-FACTS
   ;; shows finite is constrained so (*PROVE-FLOAT-FACTS*), or a host form fed
   ;; by another's result could never be shown fed a finite value. The sign
   ;; operations are exact bit operations, and so is what IEEE 754-2019, 5.11
@@ -908,6 +910,44 @@
     (let ((f 0))
       (dotimes (i (if (= w 64) 52 23)) (setq f (aig-or f (bv-bit v i))))
       (aig-and (bv-fnonfinite v w) f)))
+
+  (defun bv-finf (v w)
+    "the literal: the W-bit pattern V is an infinity of either sign"
+    (aig-and (bv-fnonfinite v w) (logxor 1 (bv-fnan v w))))
+
+  (defun bv-fnan-result (op operands w)
+    "the literal: OP's IEEE result on OPERANDS (W-bit patterns, the last the
+     operation reads; a mode given as a value before them) is a NaN: an
+     operand is one, or the operation is invalid (an infinity less one of its
+     sign, zero times an infinity, 0/0 and an infinity over one, the root of
+     a negative, a fused product of those or an infinite one less an infinity
+     of its sign); an operation not named here: an operand not finite"
+    (flet ((nan (vs) (let ((r 0)) (dolist (v vs r) (setq r (aig-or r (bv-fnan v w))))))
+           (sign (v) (bv-bit v (1- w)))
+           (inf (v) (bv-finf v w))
+           (zero (v) (bv-fzero v w))
+           (last-n (n) (nthcdr (- (length operands) n) operands)))
+      (case op
+        ((fadd fsub)
+         (destructuring-bind (a b) (last-n 2)
+           (let ((opposite (aig-xor (sign a) (sign b))))
+             (aig-or (nan (list a b))
+                     (aig-and (aig-and (inf a) (inf b)) (if (eq op 'fadd) opposite (logxor 1 opposite)))))))
+        (fmul (destructuring-bind (a b) (last-n 2)
+                (aig-or (nan (list a b)) (aig-or (aig-and (zero a) (inf b)) (aig-and (inf a) (zero b))))))
+        (fdiv (destructuring-bind (a b) (last-n 2)
+                (aig-or (nan (list a b)) (aig-or (aig-and (zero a) (zero b)) (aig-and (inf a) (inf b))))))
+        (fsqrt (destructuring-bind (a) (last-n 1)
+                 (aig-or (nan (list a)) (aig-and (sign a) (logxor 1 (zero a))))))
+        (ffma (destructuring-bind (a b c) (last-n 3)
+                (let* ((invalid-product (aig-or (aig-and (zero a) (inf b)) (aig-and (inf a) (zero b))))
+                       (inf-product (aig-and (aig-or (inf a) (inf b)) (logxor 1 invalid-product))))
+                  (aig-or (nan (list a b c))
+                          (aig-or invalid-product
+                                  (aig-and (aig-and inf-product (inf c))
+                                           (aig-xor (aig-xor (sign a) (sign b)) (sign c))))))))
+        ((flt fle feq fcvt) (nan operands))
+        (t (let ((r 0)) (dolist (v operands r) (setq r (aig-or r (bv-fnonfinite v w)))))))))
 
   (defun float-exact-spelling (x)
     "-> X spelled by an exact case (FEXACT-ALTERNATIVES' first) and the case's
@@ -946,15 +986,7 @@
         (t
          (let* ((rm (and (keywordp (third x)) (third x)))
                 (operands (mapcar (lambda (a) (bv-low (blast a env w) w)) (if rm (cdddr x) (cddr x))))
-                (other (let ((r 0))
-                         (dolist (v operands)
-                           (setq r (aig-or r (bv-fnonfinite v w))))
-                         ;; the operations whose finite operands still make a NaN: 0/0, the root of a negative
-                         (case op
-                           (fdiv (aig-or r (aig-and (bv-fzero (first operands) w) (bv-fzero (second operands) w))))
-                           (fsqrt (aig-or r (aig-and (bv-bit (first operands) (1- w))
-                                                     (logxor 1 (bv-fzero (first operands) w)))))
-                           (t r))))
+                (other (bv-fnan-result op operands w))
                 (rw (if (member op '(flt fle feq)) 1 w))
                 (key (list op fmt rm))
                 (same (find-if (lambda (a) (and (equal (first a) key) (eq (fourth a) *prove-host*)
@@ -976,9 +1008,9 @@
                  ((and (= rw 64) (fnonnan-p x))
                   (pushnew "results no NaN by the operands' facts" *prove-exact* :test #'string=)
                   (push (logxor 1 (bv-fnan result 64)) *prove-float-facts*)))
-           ;; a host form's operand not finite: any value
+           ;; a host form whose result is a NaN: any value
            (let ((out (if *prove-host* (bv-mux other (bv-input rw) result nil) result)))
-             (push (list key operands result *prove-host* out) *prove-floats*)
+             (push (list key operands result *prove-host* out other) *prove-floats*)
              out)))))))
 
   ;; ---- a counterexample run ----------------------------------------------------------
@@ -1012,13 +1044,15 @@
                                  (if (or (and (eq op 'int-to-f) (= i 0)) (and (eq op 'fcvt-to-int) (> i 0)))
                                      k
                                      (ldb (byte w 0) k))))))
-      ;; a host form fed what its tile does not hold for (BLAST-FLOAT's free value)
+      ;; a host form fed what its tile does not hold for (BLAST-FLOAT's free value): operands
+      ;; whose IEEE result is a NaN, or a comparison's NaN operand
       (when (and *prove-host* (member op '(fadd fsub fmul fdiv ffma fsqrt flt fle feq)))
-        (flet ((nonfinite (k) (= (ldb (byte (if (= w 64) 11 8) (if (= w 64) 52 23)) k) (if (= w 64) 2047 255)))
-               (zero (k) (= (ldb (byte (1- w) 0) k) 0)))
-          (when (and (or (some #'nonfinite vals)
-                         (and (eq op 'fdiv) (zero (first vals)) (zero (second vals)))
-                         (and (eq op 'fsqrt) (logbitp (1- w) (first vals)) (not (zero (first vals)))))
+        (flet ((nan (k) (let ((fw (if (= w 64) 52 23)))
+                          (and (= (ldb (byte (if (= w 64) 11 8) fw) k) (if (= w 64) 2047 255))
+                               (/= (ldb (byte fw 0) k) 0)))))
+          (when (and (if (member op '(flt fle feq))
+                         (some #'nan vals)
+                         (nan (ldb (byte w 0) (eval `(,op ,fmt ,@(and rm (list rm)) ,@vals)))))
                      ;; a value against itself is a test of its bits (BLAST-FLOAT)
                      (not (and (eq op 'feq) (= (first vals) (second vals)))))
             (push (cons (list op fmt rm) vals) *prove-run-fed*)
@@ -1034,7 +1068,7 @@
      them and returns their two values (integers, or lists of them), nil for
      one that is no constant; ASSUME: the question's assumption (a test) or
      nil; OTHER: *PROVE-RUN-OTHER*. -> (:values a b fed), FED the host float
-     forms fed a value that is not finite; (:assumption) when the inputs do
+     forms fed operands whose IEEE result is a NaN; (:assumption) when the inputs do
      not hold ASSUME; (:not-run why) when a side cannot be run"
     (let* ((*prove-run-inputs* inputs) (*prove-run-bytes* bytes) (*prove-run-other* other)
            (*prove-run-fed* nil) (*prove-node-memo* (make-hash-table)) (*prove-host* nil)
@@ -1054,8 +1088,8 @@
 
   (defun run-verdict (inputs bytes sides assume)
     "-> (:differ a b fed other) when the sides differ at INPUTS: as they run
-     (OTHER nil), or, where they agree, once a host float form fed a value
-     that is not finite gives another value than the primitive's (OTHER t:
+     (OTHER nil), or, where they agree, once a host float form fed operands
+     whose IEEE result is a NaN gives another value than the primitive's (OTHER t:
      its result there is any value, so the plan is not the guest's);
      (:same a) when they agree whatever such a form gives; else RUN-ONCE's
      (:assumption) or (:not-run why)"
@@ -1190,29 +1224,28 @@
             (run-value-text (first (getf more :values))) (run-value-text (second (getf more :values)))
             (cond ((null (getf more :fed)) "")
                   ((getf more :other)
-                   (format nil "; ~D of the plan's host float forms are fed a value that is not finite: their results there are any value, here the complement of the primitive's (with the primitive's the sides agree)"
+                   (format nil "; ~D of the plan's host float forms are fed operands whose IEEE result is a NaN: their results there are any value, here the complement of the primitive's (with the primitive's the sides agree)"
                            (length (getf more :fed))))
-                  (t (format nil "; ~D of the plan's host float forms are fed a value that is not finite (their results taken as the primitive's)"
+                  (t (format nil "; ~D of the plan's host float forms are fed operands whose IEEE result is a NaN (their results taken as the primitive's)"
                              (length (getf more :fed)))))))
 
   (defun host-float-lemma (context)
-    "-> \"host float operands finite\" when no input, under CONTEXT (the
-     question's assumptions and constraints), gives a host float form an
-     operand that is not finite (the SAT proves it), so its :finite tile
-     holds there; \"a host float operand may not be finite\" when one can (the
+    "-> \"host float results no NaN\" when no input, under CONTEXT (the
+     question's assumptions and constraints), makes a host float form's IEEE
+     result a NaN (BV-FNAN-RESULT; the SAT proves it), so its tile is the
+     primitive there; \"a host float result may be a NaN\" when one can (the
      proof then holds without that form's value), or the budget ran out; nil
      with no host float form"
-    (let ((ops nil))
+    (let ((others nil))
       (dolist (a *prove-floats*)
-        (when (fourth a) (dolist (v (second a)) (push v ops))))
-      (when ops
+        (when (fourth a) (push (sixth a) others)))
+      (when others
         (let ((any 0))
-          ;; each operand is BV-LOW of its format's width: that width and a 0 sign bit
-          (dolist (v ops) (setq any (aig-or any (bv-fnonfinite v (1- (length v))))))
+          (dolist (o others) (setq any (aig-or any o)))
           (case (aig-sat (aig-and context any) *prove-budget*)
-            (:unsat "host float operands finite")
-            (:sat "a host float operand may not be finite")
-            (t "host float operands' finiteness unknown (past the SAT budget)"))))))
+            (:unsat "host float results no NaN")
+            (:sat "a host float result may be a NaN")
+            (t "host float results' NaN unknown (past the SAT budget)"))))))
 
   (defun miter (differ assume &key sides assume-test)
     "solve DIFFER (a literal) under ASSUME and memory as a function; a proof
@@ -1281,8 +1314,8 @@
      some, a float operation was a free function and the model may have given
      one a value IEEE 754 does not, so the counterexample is run
      (RUN-VERDICT): the sides differ there and it is a refutation with both
-     values (:values; :fed the host float forms fed a value that is not
-     finite, and :other when the sides differ only once such a form gives
+     values (:values; :fed the host float forms fed operands whose IEEE
+     result is a NaN, and :other when the sides differ only once such a form gives
      another value than the primitive's). The sides agree there: the
      counterexample was the model's.
      In an hle build (PROVE-BUILD-MODE) the question is then put to
@@ -1373,8 +1406,8 @@
      registers (:reg r) (REG-WIDTH bits), of FIELDS ((symbol . width) ...),
      of the state SLOTS ((name . width) ...: (:slot name) leaves), of ISA's
      other registers (:rf F n) and of memory, where ASSUME (a test, or nil)
-     holds? A is the guest's side, B the host's (its float forms hold for
-     finite operands only)"
+     holds? A is the guest's side, B the host's (its float forms hold where
+     their result is no NaN)"
     (when (and *prove-poly-enabled* (prove-poly-fast a b))
       (incf *prove-poly-hits*)
       (return-from prove-same '(:proved)))

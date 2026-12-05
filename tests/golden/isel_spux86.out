@@ -221,15 +221,15 @@ clgtb: proved
 clgti: proved
 clgthi: proved
 clgtbi: proved
-frest: proved, host float operands finite, by the exact cases: quotient to nearest even under a reader of single precision (0 of 3600 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 2000 sampled differ)
-frsqest: proved, host float operands finite, by the exact cases: RTZ quotient by the FMA residual (0 of 1200 sampled differ), finite results by the operands' facts (0 of 800 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 2000 sampled differ)
+frest: proved, host float results no NaN, by the exact cases: quotient to nearest even under a reader of single precision (0 of 3600 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 2000 sampled differ)
+frsqest: proved, host float results no NaN, by the exact cases: RTZ quotient by the FMA residual (0 of 1200 sampled differ), finite results by the operands' facts (0 of 800 sampled differ), results no NaN by the operands' facts (0 of 400 sampled differ), sign-bit spelling (0 of 2000 sampled differ)
 fi: proved
 fceq: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
 fcgt: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
 fcmeq: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
 fcmgt: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
-cflts: proved, host float operands finite, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 2000 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
-cfltu: proved, host float operands finite, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 2000 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
+cflts: proved, host float results no NaN, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 2000 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
+cfltu: proved, host float results no NaN, by the exact cases: truncation by the magic number (0 of 3200 sampled differ), sign-bit spelling (0 of 2000 sampled differ), finite results by the operands' facts (0 of 800 sampled differ)
 fscrrd: proved
 fscrwr: proved
 lqd: proved

@@ -38,14 +38,17 @@ truncation to [-2147483648, 2147483647] by the magic number: 1 alternative, 0 of
 truncation to [0, 4294967295] by the magic number: 1 alternative, 0 of 300 differ; as a word: 0 of 300 differ
   rounded to nearest, no step toward zero (wrong): 16 of 300 differ
 product of widened singles: 5 trailing zeros, exponents 769..1280; 0 of 300 products outside
-a product of widened singles toward zero = to nearest even: (:proved :exact ("exact product" "finite results by the operands' facts") :lemma "host float operands finite")
-  its operands swapped: (:proved :exact ("exact product" "finite results by the operands' facts") :lemma "host float operands finite")
+a product of widened singles toward zero = to nearest even: (:proved :exact ("exact product" "finite results by the operands' facts") :lemma "host float results no nan")
+  its operands swapped: (:proved :exact ("exact product" "finite results by the operands' facts") :lemma "host float results no nan")
   a sum for the product (wrong): :refuted
   of plain doubles (wrong: not exact): :refuted
 one product of plain doubles against itself (an operand may not be finite): :refuted
-  finite operands assumed: (:proved :lemma "host float operands finite")
-a fused multiply-add of widened singles = the sum of the product: (:proved :exact ("exact product of a fused multiply-add" "twosum step" "finite results by the operands' facts" "sign-bit spelling") :lemma "host float operands finite")
-a difference = the sum of the negated subtrahend: (:proved :exact ("sign-bit spelling") :lemma "host float operands finite")
+  finite operands assumed: (:proved :lemma "host float results no nan")
+one sum against itself, d any value but a NaN, e finite (d may be an infinity): (:proved :lemma "host float results no nan")
+  e any value but a NaN too (an infinity less itself is a NaN): :refuted
+one product against itself, no NaN, no zero operand (an infinity times a value): (:proved :lemma "host float results no nan")
+a fused multiply-add of widened singles = the sum of the product: (:proved :exact ("exact product of a fused multiply-add" "twosum step" "finite results by the operands' facts" "sign-bit spelling") :lemma "host float results no nan")
+a difference = the sum of the negated subtrahend: (:proved :exact ("sign-bit spelling") :lemma "host float results no nan")
   of the subtrahend itself (wrong): :refuted
 unordered = either operand unequal to itself: (:proved)
   of singles: (:proved)
@@ -61,13 +64,13 @@ no NaN, the sign cleared or flipped: T T T T T T T T T T T T T T
   ordered by keys under each: 1 1 1 1 alternative
 a quotient of a constant by its name's name: no NaN T, 1 alternative toward zero
 named parts of a pattern: low zero bits 29, width 61, an exponent's range (896 1151), the word's (NIL), facts (0 896 1151)
-1/x toward zero narrowed, its double named = written in place: (:proved :exact ("quotient to nearest even under a reader of single precision" "results no nan by the operands' facts" "sign-bit spelling") :lemma "host float operands finite")
-  the quotient to nearest even, no step toward zero: (:proved :exact ("quotient to nearest even under a reader of single precision" "results no nan by the operands' facts" "sign-bit spelling") :lemma "host float operands finite")
+1/x toward zero narrowed, its double named = written in place: (:proved :exact ("quotient to nearest even under a reader of single precision" "results no nan by the operands' facts" "sign-bit spelling") :lemma "host float results no nan")
+  the quotient to nearest even, no step toward zero: (:proved :exact ("quotient to nearest even under a reader of single precision" "results no nan by the operands' facts" "sign-bit spelling") :lemma "host float results no nan")
   its field from bit 28, of the quotient to nearest even (no such reader): (:unknown "the counterexample is the model's: both sides")
   the square root's quotient for it (wrong): :refuted
-an unsigned word converted and narrowed, the word named = written in place: (:proved :exact ("exact integer conversion" "sign-bit spelling" "finite results by the operands' facts") :lemma "host float operands finite")
+an unsigned word converted and narrowed, the word named = written in place: (:proved :exact ("exact integer conversion" "sign-bit spelling" "finite results by the operands' facts") :lemma "host float results no nan")
   the signed conversion for it (wrong): :refuted
-1/x toward zero narrowed as written (fabs), its double named = written in place: (:proved :exact ("quotient to nearest even under a reader of single precision" "sign-bit spelling" "results no nan by the operands' facts") :lemma "host float operands finite")
+1/x toward zero narrowed as written (fabs), its double named = written in place: (:proved :exact ("quotient to nearest even under a reader of single precision" "sign-bit spelling" "results no nan by the operands' facts") :lemma "host float results no nan")
   the root's quotient for it (wrong): :refuted
 this build answers as lle
 as an hle build:
@@ -78,7 +81,7 @@ as an hle build:
   a product against the sum (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
   an unsigned word converted against the signed one (wrong): refuted, values differ T, the guest's is the primitive's T, by a sampled input
   a product against itself with a bit flipped (wrong): refuted, values differ T, the guest's is the primitive's T
-  one product against itself, an operand not finite: refuted, values differ T, 1 host form fed a value not finite (the sides agree with the primitive's value there)
+  one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)
 as an lle build:
   an order of two doubles against their keys' order: unknown "the counterexample is the model's: both sides"
   the keys' order against 1, the order assumed: unknown "the counterexample is the model's: its inputs do not hold the question's assumption"
@@ -87,7 +90,7 @@ as an lle build:
   a product against the sum (wrong): unknown "the counterexample is the model's: both sides"
   an unsigned word converted against the signed one (wrong): unknown "the counterexample is the model's: both sides"
   a product against itself with a bit flipped (wrong): refuted, values differ T, the guest's is the primitive's T
-  one product against itself, an operand not finite: refuted, values differ T, 1 host form fed a value not finite (the sides agree with the primitive's value there)
+  one product against itself, any operands (a NaN, zero times an infinity): refuted, values differ T, 1 host form fed operands whose result is a NaN (the sides agree with the primitive's value there)
 the reason's end, hle: an hle build: 32 sampled inputs that hold the assumption run the same on both sides
 the reason's end, lle: an lle build: no sampled input is run
 an order against its keys' order beside an undefined value: refuted, not run: an undefined value
@@ -95,8 +98,8 @@ an order against its keys' order beside an undefined value: refuted, not run: an
 a product against its operands swapped: proved
 the model's: unknown "the counterexample is the model's: both sides give #x1 when run at ((d . 1) (e . 2)); it reads float applications the other side has no pair for, free values in the prover's model: 1 of the guest's 1 (1 not the IEEE value), 0 of the host's 0; an lle build: no sampled input is run"
 wrong: refuted ((D . 1) (E . 2)), run there the guest gives #x5 and the plan #x6
-fed: refuted ((D . 1) (E . 2)), run there the guest gives #x5 and the plan #x6; 1 of the plan's host float forms are fed a value that is not finite (their results taken as the primitive's)
-fed, any value: refuted ((D . 1) (E . 2)), run there the guest gives #x5 and the plan #x6; 1 of the plan's host float forms are fed a value that is not finite: their results there are any value, here the complement of the primitive's (with the primitive's the sides agree)
+fed: refuted ((D . 1) (E . 2)), run there the guest gives #x5 and the plan #x6; 1 of the plan's host float forms are fed operands whose IEEE result is a NaN (their results taken as the primitive's)
+fed, any value: refuted ((D . 1) (E . 2)), run there the guest gives #x5 and the plan #x6; 1 of the plan's host float forms are fed operands whose IEEE result is a NaN: their results there are any value, here the complement of the primitive's (with the primitive's the sides agree)
 sampled: refuted ((D . 3) (E . 4)), a sampled input of an hle build (the model's own counterexample was not the machine's): the guest gives #x7 and the plan #x8
 not run: refuted ((D . 1)), it reads float applications the other side has no pair for, free values in the prover's model: 1 of the guest's 1 (1 not the IEEE value), 0 of the host's 0; not run there: an undefined value
 the report's rows: 6 coverings, 0 proved, 5 refuted, 1 unknown, 0 unsupported
@@ -124,10 +127,10 @@ the modes FPSCR[RN] gives, as codes: (0 2 3 4)
   a value read from no field: NIL
 a sum in that mode: (if (= (if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)) 0) (fadd :f64 :rne d e) (if (= (if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)) 2) (fadd :f64 :rtz d e) (if (= (if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)) 3) (fadd :f64 :rup d e) (fadd :f64 :rdn d e))))
   a conversion to single: (if (= (if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)) 0) (fcvt :f32 :f64 :rne d) (if (= (if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)) 2) (fcvt :f32 :f64 :rtz d) (if (= (if (= (bit-field fpscr 0 2) 0) 0 (+ (bit-field fpscr 0 2) 1)) 3) (fcvt :f32 :f64 :rup d) (fcvt :f32 :f64 :rdn d))))
-the sum in the mode FPSCR[RN] gives = the choice of the four: (:proved :exact ("a mode that is a value, as a choice of modes") :lemma "host float operands finite")
+the sum in the mode FPSCR[RN] gives = the choice of the four: (:proved :exact ("a mode that is a value, as a choice of modes") :lemma "host float results no nan")
   upward and downward swapped (wrong): :refuted
 an inexact flag toward zero: (and (not (= (fadd :f64 :rup d e) (fadd :f64 :rdn d e))) (not (and (fzero-p :f64 (fadd :f64 :rup d e)) (fzero-p :f64 (fadd :f64 :rdn d e)))))
-  the flag = the two directed sums differ, not both zeros: (:proved :exact ("inexact as two directed results") :lemma "host float operands finite")
+  the flag = the two directed sums differ, not both zeros: (:proved :exact ("inexact as two directed results") :lemma "host float results no nan")
 NaN tests by their bits: (> (logand d 9223372036854775807) 9218868437227405312) (and (> (logand d 9223372036854775807) 9218868437227405312) (= (logand d 2251799813685248) 0)) (logior d 2251799813685248)
 a signaling NaN = a NaN with its quiet bit clear: (:proved)
 an infinity = its magnitude's bits: (:proved)

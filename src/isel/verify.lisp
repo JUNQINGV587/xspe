@@ -108,7 +108,7 @@
                      (dolist (c (getf (cdr r) :exact)) (pushnew c exact :test #'string=))
                      ;; the weaker of the writes' lemmas
                      (let ((l (getf (cdr r) :lemma)))
-                       (when (and l (or (null lemma) (string/= l "host float operands finite"))) (setq lemma l))))
+                       (when (and l (or (null lemma) (string/= l "host float results no NaN"))) (setq lemma l))))
                 unless (eq (car r) :proved) return r)
           (append (list :proved) (and exact (list :exact (reverse exact))) (and lemma (list :lemma lemma))))))
 
