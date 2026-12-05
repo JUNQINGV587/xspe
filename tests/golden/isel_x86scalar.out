@@ -219,6 +219,7 @@ every feature: 220 scalar float tiles, 164 of them EVEX
   vfnmsub231ss.xmm.xmm.xmm.rd-sae :f32 (:f32 :f32 :f32) finite (ffma :f32 :rdn (fneg :f32 src2) src3 (fneg :f32 dest))
   vfnmsub231ss.xmm.xmm.xmm.ru-sae :f32 (:f32 :f32 :f32) finite (ffma :f32 :rup (fneg :f32 src2) src3 (fneg :f32 dest))
   vfnmsub231ss.xmm.xmm.xmm.rz-sae :f32 (:f32 :f32 :f32) finite (ffma :f32 :rtz (fneg :f32 src2) src3 (fneg :f32 dest))
+vaddsd {rz-sae} on a guest register: :reject; on 1.0: 4607182418800017408; vaddss {rz-sae} on 1.0f: :reject
 without AVX-512F (Zen 3's features): 56 scalar float tiles, 0 of them EVEX
 the forms of the EVEX tiles the build CPU runs: 0
 the other tiles, the same: yes

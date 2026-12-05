@@ -570,10 +570,10 @@
   (defun x86-finite-bind (outer)
     "a bind target that refuses a float tile's (:finite) operand of 64 bits
      not known finite (X86-FINITE-P), and one of 32 (no facts of a single
-     yet); OUTER otherwise"
+     yet), a lane's or a scalar's (:f64, :f32); OUTER otherwise"
     (lambda (tile var kind sub)
-      (cond ((and (getf tile :finite) (eq kind :lane64) (not (x86-finite-p sub))) :reject)
-            ((and (getf tile :finite) (eq kind :lane32)) :reject)
+      (cond ((and (getf tile :finite) (member kind '(:lane64 :f64)) (not (x86-finite-p sub))) :reject)
+            ((and (getf tile :finite) (member kind '(:lane32 :f32))) :reject)
             (outer (funcall outer tile var kind sub))
             (t sub))))
 
