@@ -532,6 +532,11 @@ uint32_t CTIL_N(host_vkp_shader_int64)(void)
 	return 0;
 }
 
+uint32_t CTIL_N(host_vkp_shader_float64)(void)
+{
+	return 0;
+}
+
 uint32_t CTIL_N(host_vkp_raster_data_range)(void)
 {
 	return 0;

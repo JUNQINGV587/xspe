@@ -256,6 +256,10 @@
 (defhost host-vkp-raster-data-range () u32
   #x8000000)
 
+;; 1 when the device takes shaders with 64-bit floats (shaderFloat64), else 0
+(defhost host-vkp-shader-float64 () u32
+  1)
+
 ;; 1 when the device takes shaders with 64-bit integers (shaderInt64), else 0
 (defhost host-vkp-shader-int64 () u32
   1)

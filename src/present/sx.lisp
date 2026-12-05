@@ -37,6 +37,17 @@
 ;;;; asked of a device without it, the module is left incomplete (said once)
 ;;;; and gives no pipeline.
 ;;;;
+;;;; Floats, for the GPUs whose reference interpolates in floats (the GS
+;;;; in an HLE build, docs/gfx.md): (f32 x) and (f64 x) convert an integer
+;;;; (signed) or the other float, or are a constant of a literal; (bits-f32
+;;;; x) takes an i32's bits as a float; f+ f- f* f/ (the wider float of the
+;;;; two; +, - and * not contracted into fused multiply-adds, so each rounds
+;;;; once as on the CPU; f/ is Vulkan's, 2.5 ULP), f< f<= f> f>= f= (bool),
+;;;; (fmax a b), (fabs x), (ffloor x), and (floor-i32 x) (floor-i64 x): the
+;;;; floor as an integer. 64-bit floats need shaderFloat64, as i64 needs
+;;;; shaderInt64. An operation that mixes an integer and a float, other than
+;;;; these conversions, leaves the module incomplete (said once).
+;;;;
 ;;;; The memory's texels are 16 or 32 bits (*SX-MEM-BITS*: RASTER.LISP's
 ;;;; PRESENT-RASTER-MEMORY). In a 32-bit memory SX-MEM-AND and SX-MEM-OR
 ;;;; change a word atomically: two invocations that each own some of its bits
@@ -46,7 +57,8 @@
 
 (declaim (type u32 *sx-void* *sx-i32* *sx-u32* *sx-bool* *sx-f32* *sx-v2i* *sx-v3u* *sx-v4u* *sx-v4f*
                *sx-p-param* *sx-params* *sx-mem-type* *sx-mem* *sx-mem-image* *sx-out-type* *sx-out*
-               *sx-gid* *sx-mem-w* *sx-mem-h* *sx-mem-bits* *sx-i64* *sx-u64* *sx-up* *sx-p-texel* *sx-said*))
+               *sx-gid* *sx-mem-w* *sx-mem-h* *sx-mem-bits* *sx-i64* *sx-u64* *sx-up* *sx-p-texel* *sx-said*
+               *sx-f64* *sx-glsl*))
 (defparameter *sx-void* 0)
 (defparameter *sx-i32* 0)
 (defparameter *sx-u32* 0)
@@ -74,10 +86,12 @@
 (defparameter *sx-u64* 0)
 (defparameter *sx-up* 0)
 (defparameter *sx-p-texel* 0)
+(defparameter *sx-f64* 0)
+(defparameter *sx-glsl* 0)          ; the GLSL.std.450 import (Floor, FAbs, FMax)
 (defparameter *sx-said* 0)          ; 1 once SX-INCOMPLETE said why a module was not built
 
-;; the width of each id of the module being built: 0 i32, 1 i64, 2 bool (ids past the table: the module
-;; is left incomplete)
+;; the width of each id of the module being built: 0 i32, 1 i64, 2 bool, 3 f32, 4 f64 (ids past the
+;; table: the module is left incomplete)
 (defconstant +sx-kinds+ 65536)
 (declaim (type (simple-array (unsigned-byte 8) (65536)) *sx-kinds*))
 (defvar *sx-kinds* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0))
@@ -95,6 +109,10 @@
   (defparameter *sx-compare*
     '((< . OpSLessThan) (<= . OpSLessThanEqual) (> . OpSGreaterThan) (>= . OpSGreaterThanEqual)
       (= . OpIEqual) (/= . OpINotEqual)))
+  (defparameter *sx-float-binary* '((f+ . OpFAdd) (f- . OpFSub) (f* . OpFMul) (f/ . OpFDiv)))
+  (defparameter *sx-float-compare*
+    '((f< . OpFOrdLessThan) (f<= . OpFOrdLessThanEqual) (f> . OpFOrdGreaterThan) (f>= . OpFOrdGreaterThanEqual)
+      (f= . OpFOrdEqual)))
 
   (defun sx-binop (op a b)
     "the form of OP on the ids of forms A and B, both at the wider of their widths"
@@ -166,6 +184,31 @@
             `(let* ,(mapcar (lambda (b) (list (first b) (sx-compile (second b)))) (first args))
                ,@(butlast (cdr args))
                ,(sx-compile (car (last (cdr args))))))
+           ((assoc head *sx-float-binary*)
+            (let ((x (gensym "A")) (y (gensym "B")) (k (gensym "K")))
+              `(let* ((,x ,(sx-compile (first args))) (,y ,(sx-compile (second args))) (,k (sx-fjoin ,x ,y)))
+                 (sx-exact (sx-note (isa.spirv:spv-op *present-spv* ,(cdr (assoc head *sx-float-binary*)) (sx-type ,k) :new
+                                                      (sx-as ,k ,x) (sx-as ,k ,y))
+                                    ,k)
+                           ,(if (eq head 'f/) 0 1)))))
+           ((assoc head *sx-float-compare*)
+            (let ((x (gensym "A")) (y (gensym "B")) (k (gensym "K")))
+              `(let* ((,x ,(sx-compile (first args))) (,y ,(sx-compile (second args))) (,k (sx-fjoin ,x ,y)))
+                 (sx-note (isa.spirv:spv-op *present-spv* ,(cdr (assoc head *sx-float-compare*)) *sx-bool* :new
+                                            (sx-as ,k ,x) (sx-as ,k ,y))
+                          2))))
+           ((member head '(f32 f64))
+            (if (or (integerp (first args)) (floatp (first args)))
+                (if (eq head 'f32)
+                    `(sx-constf (f32-bits (float ,(first args) 1.0)))
+                    `(sx-constd (f64-bits (float ,(first args) 1.0d0))))
+                `(sx-tofloat ,(if (eq head 'f32) 3 4) ,(sx-compile (first args)))))
+           ((eq head 'bits-f32) `(sx-note (isa.spirv:spv-op *present-spv* OpBitcast *sx-f32* :new ,(sx-compile (first args))) 3))
+           ((eq head 'fmax) `(sx-glsl2 (isa.spirv::glsl-inst FMax) ,(sx-compile (first args)) ,(sx-compile (second args))))
+           ((eq head 'fabs) `(sx-glsl1 (isa.spirv::glsl-inst FAbs) ,(sx-compile (first args))))
+           ((eq head 'ffloor) `(sx-glsl1 (isa.spirv::glsl-inst Floor) ,(sx-compile (first args))))
+           ((eq head 'floor-i32) `(sx-floor-int 0 ,(sx-compile (first args))))
+           ((eq head 'floor-i64) `(sx-floor-int 1 ,(sx-compile (first args))))
            ((eq head 'i64)
             (if (integerp (first args))
                 `(sx-const64 ,(ldb (byte 64 0) (first args)))
@@ -210,10 +253,27 @@
   "the SPIR-V for the integer expression FORM (see the header) -> its id"
   (sx-compile form))
 
+(defconstant +sx-consts+ 4096)
+(declaim (type (simple-array (unsigned-byte 32) (4096)) *sx-cval* *sx-cid*))
+(defvar *sx-cval* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *sx-cid* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0)) ; 0: free
+
 (defun sx-const (v)
-  "an i32 constant"
+  "an i32 constant: one id a value in a module (a table of the module's constants, open addressing), so a
+   large shader's types section holds each value once"
   (declare (type s32 v))
-  (isa.spirv:spv-op *present-spv* OpConstant *sx-i32* :new (wrap 32 v)))
+  (let* ((u (wrap 32 v)) (i (logand (wrap 32 (* u #x9E3779B1)) (- +sx-consts+ 1))) (n 0))
+    (declare (type u32 u i n))
+    (loop
+      (cond ((= (aref *sx-cid* i) 0)
+             (let ((id (isa.spirv:spv-op *present-spv* OpConstant *sx-i32* :new u)))
+               (setf (aref *sx-cval* i) u (aref *sx-cid* i) id)
+               (return id)))
+            ((= (aref *sx-cval* i) u) (return (aref *sx-cid* i)))
+            ((= n +sx-consts+)
+             ;; the table full: a constant of its own
+             (return (isa.spirv:spv-op *present-spv* OpConstant *sx-i32* :new u)))
+            (t (setq i (logand (+ i 1) (- +sx-consts+ 1)) n (+ n 1)))))))
 
 ;;; ---- widths ------------------------------------------------------------------------------------
 
@@ -227,7 +287,9 @@
      (case why
        (0 "present: a shader asked for 64-bit integers, which this device does not take (no shaderInt64): not built")
        (1 "present: a shader has more ids than sx's width table holds (65536): not built")
-       (t "present: a shader changes words of a 16-bit memory atomically, which Vulkan does only on 32-bit texels: not built")))
+       (2 "present: a shader changes words of a 16-bit memory atomically, which Vulkan does only on 32-bit texels: not built")
+       (3 "present: a shader asked for 64-bit floats, which this device does not take (no shaderFloat64): not built")
+       (t "present: a shader mixes an integer and a float with no conversion between them: not built")))
     (host-newline))
   nil)
 
@@ -245,10 +307,14 @@
   (if (< id +sx-kinds+) (aref *sx-kinds* id) 0))
 
 (defun sx-join (a b)
-  "the width of an operation on ids A and B: bool when both are, i64 when either is, else i32"
+  "the width of an operation on ids A and B: bool when both are, i64 when either is, else i32; for two
+   floats (a select) the wider float"
   (declare (type u32 a b))
   (let ((ka (sx-kind a)) (kb (sx-kind b)))
-    (cond ((and (= ka 2) (= kb 2)) 2) ((or (= ka 1) (= kb 1)) 1) (t 0))))
+    (cond ((and (= ka 2) (= kb 2)) 2)
+          ((and (>= ka 3) (>= kb 3)) (if (or (= ka 4) (= kb 4)) 4 3))
+          ((or (= ka 1) (= kb 1)) 1)
+          (t 0))))
 
 (defun sx-i64-type ()
   "the i64 type, declared (with the Int64 capability) at its first use -> its id, 0 without shaderInt64"
@@ -264,13 +330,17 @@
 (defun sx-type (kind)
   "the type id of width KIND"
   (declare (type u8 kind))
-  (case kind (1 (sx-i64-type)) (2 *sx-bool*) (t *sx-i32*)))
+  (case kind (1 (sx-i64-type)) (2 *sx-bool*) (3 *sx-f32*) (4 (sx-f64-type)) (t *sx-i32*)))
 
 (defun sx-as (kind id)
   "ID at width KIND (0 i32, 1 i64): an i32 sign-extended, an i64's low 32 bits; a bool as it is"
   (declare (type u8 kind) (type u32 id))
   (let ((k (sx-kind id)))
     (cond ((or (= k kind) (= k 2) (= kind 2)) id)
+          ((or (>= k 3) (>= kind 3))
+           (if (and (>= k 3) (>= kind 3))
+               (sx-tofloat kind id)
+               (progn (sx-incomplete 4) id)))
           ((= kind 1) (sx-note (isa.spirv:spv-op *present-spv* OpSConvert (sx-i64-type) :new id) 1))
           (t (sx-note (isa.spirv:spv-op *present-spv* OpSConvert *sx-i32* :new id) 0)))))
 
@@ -278,6 +348,77 @@
   "an i64 constant of the 64 bits V"
   (declare (type u64 v))
   (sx-note (isa.spirv:spv-op *present-spv* OpConstant (sx-i64-type) :new (:u64 v)) 1))
+
+(defun sx-f64-type ()
+  "the f64 type, declared (with the Float64 capability) at its first use -> its id, 0 without shaderFloat64"
+  (when (= *sx-f64* 0)
+    (if (= (host-vkp-shader-float64) 0)
+        (sx-incomplete 3)
+        (progn (isa.spirv:spv-op *present-spv* OpCapability 'Float64)
+               (setq *sx-f64* (isa.spirv:spv-op *present-spv* OpTypeFloat :new 64)))))
+  *sx-f64*)
+
+(defun sx-float-p (id) (declare (type u32 id)) (>= (sx-kind id) 3))
+
+(defun sx-fjoin (a b)
+  "the width of a float operation on A and B: f64 when either is, else f32; an integer among them leaves the
+   module incomplete"
+  (declare (type u32 a b))
+  (unless (and (sx-float-p a) (sx-float-p b))
+    (sx-incomplete 4))
+  (if (or (= (sx-kind a) 4) (= (sx-kind b) 4)) 4 3))
+
+(defun sx-exact (id contract)
+  "ID, decorated NoContraction unless CONTRACT is 0 (a float + - * that rounds once, as the CPU's)"
+  (declare (type u32 id contract))
+  (unless (= contract 0)
+    (isa.spirv:spv-op *present-spv* OpDecorate id 'NoContraction))
+  id)
+
+(defun sx-constf (bits)
+  "an f32 constant of the 32 bits BITS"
+  (declare (type u32 bits))
+  (sx-note (isa.spirv:spv-op *present-spv* OpConstant *sx-f32* :new bits) 3))
+
+(defun sx-constd (bits)
+  "an f64 constant of the 64 bits BITS"
+  (declare (type u64 bits))
+  (sx-note (isa.spirv:spv-op *present-spv* OpConstant (sx-f64-type) :new (:u64 bits)) 4))
+
+(defun sx-tofloat (kind id)
+  "ID as the float of width KIND (3 f32, 4 f64): an integer converted (signed), a float widened or narrowed"
+  (declare (type u8 kind) (type u32 id))
+  (let ((k (sx-kind id)) (ty (if (= kind 4) (sx-f64-type) *sx-f32*)))
+    (cond ((= k kind) id)
+          ((>= k 3) (sx-note (isa.spirv:spv-op *present-spv* OpFConvert ty :new id) kind))
+          (t (sx-note (isa.spirv:spv-op *present-spv* OpConvertSToF ty :new id) kind)))))
+
+(defun sx-glsl ()
+  "the GLSL.std.450 import, made at its first use"
+  (when (= *sx-glsl* 0)
+    (setq *sx-glsl* (isa.spirv:spv-op *present-spv* OpExtInstImport :new "GLSL.std.450")))
+  *sx-glsl*)
+
+(defun sx-glsl1 (inst x)
+  "GLSL.std.450's INST of the float X"
+  (declare (type u32 inst x))
+  (let ((k (sx-kind x)))
+    (unless (>= k 3) (sx-incomplete 4))
+    (sx-note (isa.spirv:spv-op *present-spv* OpExtInst (sx-type k) :new (sx-glsl) inst x) k)))
+
+(defun sx-glsl2 (inst a b)
+  "GLSL.std.450's INST of the floats A and B"
+  (declare (type u32 inst a b))
+  (let ((k (sx-fjoin a b)))
+    (sx-note (isa.spirv:spv-op *present-spv* OpExtInst (sx-type k) :new (sx-glsl) inst (sx-as k a) (sx-as k b)) k)))
+
+(defun sx-floor-int (wide x)
+  "the floor of the float X as an i32 (WIDE 0) or an i64 (1)"
+  (declare (type u8 wide) (type u32 x))
+  (let ((f (sx-glsl1 (isa.spirv::glsl-inst Floor) x)))
+    (if (= wide 1)
+        (sx-note (isa.spirv:spv-op *present-spv* OpConvertFToS (sx-i64-type) :new f) 1)
+        (sx-note (isa.spirv:spv-op *present-spv* OpConvertFToS *sx-i32* :new f) 0))))
 
 (defun sx-zext (id)
   "the i32 ID zero-extended to an i64 (an i64 as it is)"
@@ -392,7 +533,8 @@
   (let ((m *present-spv*))
     (present-spv-clear m)
     (dotimes (i +sx-kinds+) (setf (aref *sx-kinds* i) 0))
-    (setq *sx-i64* 0 *sx-u64* 0 *sx-up* 0 *sx-p-texel* 0)
+    (dotimes (i +sx-consts+) (setf (aref *sx-cid* i) 0))
+    (setq *sx-i64* 0 *sx-u64* 0 *sx-up* 0 *sx-p-texel* 0 *sx-f64* 0 *sx-glsl* 0)
     (isa.spirv:spv-op m OpCapability 'Shader)
     (isa.spirv:spv-op m OpCapability 'StorageImageExtendedFormats)
     (isa.spirv:spv-op m OpMemoryModel 'Logical 'GLSL450)

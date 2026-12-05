@@ -4,7 +4,9 @@
 ;; zero-extension and a 64-bit constant of a word of the upload chunk (UP) and
 ;; a word of the memory (MEM), and writes the result to the memory; then each
 ;; pair of invocations writes the two 16-bit halves of one word with SX-MEM-AND
-;; and SX-MEM-OR. The memory read back against the same arithmetic in Lisp,
+;; and SX-MEM-OR; and the float forms (f32 and f64 sums, products, floors,
+;; conversions, FMAX, FABS) of a word and of a float's bits from the upload
+;; chunk. The memory read back against the same arithmetic in Lisp,
 ;; word for word. Lowered with the unix and vulkan resolutes and run on the
 ;; real device (gpu.cmake); prints SKIP without a device or without
 ;; shaderInt64.
@@ -22,10 +24,16 @@
          (r (sx (rem p 977)))
          (z (sx (+ (u64 b) (i64 #x123456789))))
          (w (sx (logxor (i32 (ash q -13)) (i32 r) (i32 (ash p -32)) (i32 (shr z 7)) (truncate a 7))))
+         (fa (sx (f32 (logand a #xFFFFF))))
+         (fb (sx (bits-f32 (up (+ (param 40) 4096 (+ (* y 64) x))))))
+         (f1 (sx (floor-i32 (f* (f+ fa fb) (f- fb (f32 1.5))))))
+         (f2 (sx (i32 (floor-i64 (f* (f64 a) (f64 b))))))
+         (f3 (sx (floor-i32 (fmax (fabs fb) (f/ fa (f32 1024))))))
          (odd (sx (= (logand x 1) 1)))
          (v16 (sx (logand (logxor a b) #xFFFF)))
          (merge (sx-when-begin (sx (and (< x (param :w)) (< y (param :h)))))))
     (sx-mem-write x y w)
+    (sx-mem-write x (sx (+ y 192)) (sx (logxor f1 f2 f3)))
     (sx-mem-and (sx (ash x -1)) (sx (+ y 128)) (sx (if odd #x0000FFFF #xFFFF0000)))
     (sx-mem-or (sx (ash x -1)) (sx (+ y 128)) (sx (if odd (ash v16 16) v16)))
     (sx-when-end merge))
@@ -38,8 +46,9 @@
 
 (declaim (type u32 *seed*))
 (defparameter *seed* #x9E3779B9)
-(declaim (type (simple-array (unsigned-byte 32) (4096)) *a* *b*))
+(declaim (type (simple-array (unsigned-byte 32) (4096)) *a* *b* *fb*))
 (defvar *a* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *fb* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
 (defvar *b* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
 
 (defun rnd ()
@@ -54,6 +63,16 @@
          (q (truncate p (+ (logand a 255) 1))) (r (rem p 977)) (z (+ b #x123456789)))
     (declare (type s64 sa p q r) (type u64 z))
     (logxor (wrap 32 (ash q -13)) (wrap 32 r) (wrap 32 (ash p -32)) (wrap 32 (ash z -7)) (wrap 32 (truncate sa 7)))))
+
+(defun expect-float (a b fbits)
+  "the shader's float word for inputs A, B and the float of bits FBITS, in Lisp's floats"
+  (declare (type u32 a b fbits))
+  (let* ((fa (float (logand a #xFFFFF) 1.0)) (fb (bits-f32 fbits))
+         (f1 (floor (* (+ fa fb) (- fb 1.5))))
+         (f2 (floor (* (float (sext 32 a) 1.0d0) (float (sext 32 b) 1.0d0))))
+         (f3 (floor (max (abs fb) (/ fa 1024.0)))))
+    (declare (type single-float fa fb) (type s64 f1 f2 f3))
+    (logxor (wrap 32 f1) (wrap 32 f2) (wrap 32 f3))))
 
 (defun upload (x y w h)
   "a W x H rectangle of random words into the memory at (X, Y); rows 64.. keep their words in *B*"
@@ -93,12 +112,17 @@
      (let ((pipe (present-raster-module-pipeline)))
        (if (= pipe 0)
            (progn (host-write-string "the shader gave no pipeline") (host-newline))
-           (let ((at (present-raster-block-data (* 4 4096))))
+           (let ((at (present-raster-block-data (* 8 4096))))
              (upload 0 0 64 64) (upload 0 64 64 64) (upload 0 128 32 64)
              (dotimes (i 4096)
                (let ((v (rnd)))
                  (setf (aref *a* i) v)
                  (host-vkp-put32 (+ at 1024 (* 4 i)) v)))
+             ;; floats of magnitude 1 to 128, either sign: their sums and products stay well inside an i32
+             (dotimes (i 4096)
+               (let ((v (logior (ash (+ 127 (mod (rnd) 7)) 23) (logand (rnd) #x7FFFFF))))
+                 (setf (aref *fb* i) (logior (ash (logand (rnd) 1) 31) v))
+                 (host-vkp-put32 (+ at 1024 (* 4 (+ 4096 i))) (aref *fb* i))))
              (host-vkp-put32 (+ at 160) (present-raster-data-word at))
              (present-raster-dispatch pipe at 64 64)
              (let ((bad 0) (first 0) (got 0) (want 0))
@@ -121,5 +145,14 @@
                    (unless (= g e)
                      (when (= bad 0) (setq first i got g want e))
                      (setq bad (+ bad 1)))))
-               (report "halves by atomics" 2048 bad first got want)))))
+               (report "halves by atomics" 2048 bad first got want))
+             (let ((bad 0) (first 0) (got 0) (want 0))
+               (declare (type u32 bad first got want))
+               (present-raster-read 0 192 64 64)
+               (dotimes (i 4096)
+                 (let ((g (host-vkp-get (* 4 i) 4)) (e (expect-float (aref *a* i) (aref *b* i) (aref *fb* i))))
+                   (unless (= g e)
+                     (when (= bad 0) (setq first i got g want e))
+                     (setq bad (+ bad 1)))))
+               (report "floats" 4096 bad first got want)))))
      (present-close))))

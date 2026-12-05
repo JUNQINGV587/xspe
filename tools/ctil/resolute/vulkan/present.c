@@ -126,6 +126,7 @@ static struct {
 	VkDescriptorSetLayout tex_layout;
 	int push_descriptor, custom_border, local_read, depth_clip, color_write;
 	int int64;                        /* shaderInt64 on: 64-bit integers in the rasterizers' shaders */
+	int float64;                      /* shaderFloat64 on: 64-bit floats in them (the GS's HLE depth) */
 	/* without VK_KHR_push_descriptor: each draw's textures are a set of
 	   tex_pool, which frame_begin empties (one frame is in flight) */
 	VkDescriptorPool tex_pool;
@@ -780,6 +781,8 @@ static int make_device(void)
 	vkGetPhysicalDeviceFeatures(P.pd, &has);
 	f2.features.shaderInt64 = has.shaderInt64;
 	P.int64 = has.shaderInt64 == VK_TRUE;
+	f2.features.shaderFloat64 = has.shaderFloat64;
+	P.float64 = has.shaderFloat64 == VK_TRUE;
 	if (!P.depth_clip)
 		f13.pNext = P.color_write ? (void *)&cw : NULL;
 	else if (!P.color_write)
@@ -2111,6 +2114,12 @@ uint64_t CTIL_N(host_vkp_raster_layout)(void)
 uint32_t CTIL_N(host_vkp_raster_data_range)(void)
 {
 	return P.raster.image ? P.raster_data_range : 0u;
+}
+
+/* 1 when the device was made with shaderFloat64 (a shader may declare the Float64 capability) */
+uint32_t CTIL_N(host_vkp_shader_float64)(void)
+{
+	return P.open && P.float64 ? 1u : 0u;
 }
 
 /* 1 when the device was made with shaderInt64 (a shader may declare the Int64 capability) */

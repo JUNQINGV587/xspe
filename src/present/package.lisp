@@ -30,6 +30,8 @@
     #:present-raster-data-word #:present-raster-dispatch #:rs-bits #:present-raster-output
     ;; integer shader expressions (sx.lisp), for a GPU's pair that writes its own shaders
     #:sx #:define-sx #:define-sx-params #:sx-param-index #:param #:up #:i64 #:i32 #:shl #:shr #:lsr #:clamp
+    #:bits-f32 #:f+ #:f- #:f* #:f/ #:f< #:f<= #:f> #:f>= #:f= #:fmax #:fabs #:ffloor #:floor-i32
+    #:floor-i64
     #:sx-begin #:sx-end #:sx-gid #:sx-const #:sx-param #:sx-mem-write #:sx-mem-and #:sx-mem-or #:sx-out-write
     #:sx-when-begin #:sx-when-end
     ;; the device layer (hosts.lisp), declared once for every machine
@@ -43,6 +45,6 @@
     #:host-vkp-read-image #:host-vkp-wait #:host-vkp-get-guest #:host-vkp-get #:host-vkp-bind-programs #:host-vkp-bind-gcn
     #:host-vkp-shade-debug #:host-vkp-flush #:host-vkp-raster-open #:host-vkp-raster-pipeline
     #:host-vkp-raster-dispatch #:host-vkp-raster-upload #:host-vkp-raster-read #:host-vkp-raster-output
-    #:host-vkp-shader-int64 #:host-vkp-raster-data-range
+    #:host-vkp-shader-int64 #:host-vkp-shader-float64 #:host-vkp-raster-data-range
     #:host-vkp-compute-pipeline #:host-vkp-compute-dispatch #:host-vkp-upload-to-guest
     #:*present-trace*))

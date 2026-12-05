@@ -120,6 +120,7 @@ void CTIL_N(host_vkp_flush)(void);
 /* the rasterizers' memory (src/present/raster.lisp) */
 int32_t CTIL_N(host_vkp_raster_open)(uint32_t width, uint32_t height, uint32_t bits);
 uint32_t CTIL_N(host_vkp_shader_int64)(void);
+uint32_t CTIL_N(host_vkp_shader_float64)(void);
 uint32_t CTIL_N(host_vkp_raster_data_range)(void);
 uint64_t CTIL_N(host_vkp_raster_pipeline)(uint64_t module);
 void CTIL_N(host_vkp_raster_dispatch)(uint64_t pipeline, uint32_t offset, uint32_t gx, uint32_t gy);
