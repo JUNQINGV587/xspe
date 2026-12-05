@@ -38,6 +38,11 @@ The maintainer chose:
   own arguments, marked *(unverified)* until a primary source says what they are.
 - E: VRAM banks mapped over one another read as their OR, and WRAMCNT=3 leaves the ARM9 no
   shared WRAM (it reads 0), as [SCARLETNX-NDS] has them.
+- The SDK split (a): SDK 2.0 builds from step 7532h number the sound driver's commands two short
+  from 2 on, those from 4000h to 7531h three short, as the games' traces show; the line moves if a
+  game contradicts it. *(unverified)*
+- Power request 61h (a): the later SDKs' utility, answered 0300E100h as melonDS's melonHLE has it in
+  a branch it does not take. *(unverified)*
 
 ## Not described yet
 
