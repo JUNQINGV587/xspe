@@ -219,19 +219,31 @@
 
 ;;; ---- the power chip, the microphone -----------------------------------------------------------------------
 
+(defun power-utility (op)
+  "the power chip's register 0 after the utility operation OP: the power light, the backlights, the amplifier"
+  (declare (type u32 op))
+  (let ((r0 (aref *power-reg* 0)))
+    (declare (type u8 r0))
+    (setf (aref *power-reg* 0)
+          (case op
+            (1 (logand r0 (lognot #x10))) (2 (logior r0 #x30)) (3 (logior (logand r0 (lognot #x20)) #x10))
+            (4 (logior r0 4)) (5 (logand r0 (lognot 4))) (6 (logior r0 8)) (7 (logand r0 (lognot 8)))
+            (8 (logior r0 #x0C)) (9 (logand r0 (lognot #x0C))) (10 (logior r0 1)) (11 (logand r0 (lognot 1)))
+            (12 (logior r0 2)) (13 (logand r0 (lognot 2))) (t r0))))
+  nil)
+
 (defun pxi-power (data)
+  "a word of service 8. 63h-66h are the utility, a register's write and read, and 66h; 61h is the utility of
+   the later SDKs (melonDS's melonHLE has it in a branch it does not take, its reply E1h for E3h) *(unverified)*"
   (declare (type u32 data))
   (when (pxi-gather 32 data)
-    (let ((cmd (wrap 32 (- (ash (pw 32 0) -8) #x60))) (r0 (aref *power-reg* 0))
+    (let ((cmd (wrap 32 (- (ash (pw 32 0) -8) #x60)))
           (tail (ash (logand (+ (pw 32 1) #x70) #xFF) 8)))
-      (declare (type u32 cmd tail) (type u8 r0))
+      (declare (type u32 cmd tail))
       (case cmd
-        (3 (setf (aref *power-reg* 0)
-                 (case (logand (pw 32 1) #xFF)
-                   (1 (logand r0 (lognot #x10))) (2 (logior r0 #x30)) (3 (logior (logand r0 (lognot #x20)) #x10))
-                   (4 (logior r0 4)) (5 (logand r0 (lognot 4))) (6 (logior r0 8)) (7 (logand r0 (lognot 8)))
-                   (8 (logior r0 #x0C)) (9 (logand r0 (lognot #x0C))) (10 (logior r0 1)) (11 (logand r0 (lognot 1)))
-                   (12 (logior r0 2)) (13 (logand r0 (lognot 2))) (t r0)))
+        (1 (power-utility (logand (pw 32 1) #xFF))
+           (pxi-reply +pxi-power+ #x0300E100 0))
+        (3 (power-utility (logand (pw 32 1) #xFF))
            (pxi-reply +pxi-power+ #x0300E300 0))
         (4 (setf (aref *power-reg* (logand (pw 32 0) 7)) (logand (pw 32 1) #xFF))
            (pxi-reply +pxi-power+ (logior #x03008000 tail) 0))
