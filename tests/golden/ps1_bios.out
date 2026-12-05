@@ -1,0 +1,31 @@
+no card: B(4Eh)(00h, 3Fh, buf) returns                       00000001
+no card: back at ra                                          80001234
+no card: events raised                                       00000002
+no card: event 0 class                                       F4000001
+no card: event 0 spec                                        00000100
+no card: event 1 class                                       F0000011
+no card: event 1 spec                                        00000100
+no card: B(5Ch)(0) _card_status                              00000011
+no card: B(5Dh)(0) _card_wait                                00000011
+no card: B(4Fh)(00h, 0, buf) returns                         00000001
+sector 401h: B(4Eh) returns                                  00000000
+sector 401h: events raised                                   00000000
+sector FFFFFFFFh: B(4Fh) returns                             00000000
+card: B(4Fh)(10h, 3, buf) returns                            00000001
+card: the frame's byte 5 in buf                              00000045
+card: events raised                                          00000002
+card: event 0 class                                          F4000001
+card: event 0 spec                                           00000004
+card: event 1 class                                          F0000011
+card: event 1 spec                                           00000004
+card: B(5Ch)(1) _card_status                                 00000001
+card, sector 400h: B(4Eh)(10h, 400h, buf) returns            00000001
+card, sector 400h: events raised                             00000002
+card, sector 400h: event 0 class                             F4000001
+card, sector 400h: event 0 spec                              00008000
+card, sector 400h: event 1 class                             F0000011
+card, sector 400h: event 1 spec                              00008000
+card, sector 400h: B(5Ch)(1) _card_status                    00000021
+slot 1 still: B(5Ch)(0) _card_status                         00000011
+0 wrong
+[exit 0]

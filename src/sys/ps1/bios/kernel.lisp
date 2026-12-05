@@ -84,6 +84,7 @@
 (defconstant evspec-int 2)
 (defconstant evspec-ioe 4)
 (defconstant evspec-timeout #x100)
+(defconstant evspec-error #x8000)
 (defconstant evspec-syscall #x4000)
 
 (defconstant r-v0 2) (defconstant r-a0 4) (defconstant r-a1 5) (defconstant r-a2 6) (defconstant r-a3 7)
@@ -97,6 +98,7 @@
                *rand-seed* *conf-tcb* *conf-ev* *conf-sp* *async-n* *strtok-save*)
          (type (simple-array (unsigned-byte 32) (4)) *autoack*)
          (type (simple-array (unsigned-byte 32) (32)) *async*)
+         (type (simple-array (unsigned-byte 8) (2)) *card-status*)
          (type u8 *bios-log*) (type u64 *bios-unknown* *bios-calls*))
 (defparameter *tcb-count* 4)
 (defparameter *evcb-count* 16)
@@ -119,6 +121,9 @@
 (defparameter *async* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *async-n* 0)             ; events raised by synchronous work, delivered at the next interrupt
 (defparameter *strtok-save* 0)
+;; each slot's last card operation, as B(5Ch) _card_status answers it: 01h ready, 11h failed (timeout: no card),
+;; 21h failed (error); the HLE ends an operation in the call that starts it, so no busy state shows
+(defparameter *card-status* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 1))
 (defparameter *bios-log* 1)            ; 0 quiet, 1 boot, 2 every call not done
 (defparameter *bios-unknown* 0)        ; calls of functions the HLE does not have
 (defparameter *bios-calls* 0)

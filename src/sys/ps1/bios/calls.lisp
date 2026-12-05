@@ -18,29 +18,42 @@
     (say 0 "bios: no " (hex table 1) "(" (hex n 2) ") ra " (hex (reg r-ra) 8)))
   (ret 0))
 
+(defun card-slot (port) (declare (type u32 port)) (if (logbitp 4 port) 1 0))
+
 (defun card-done (port)
-  "a card operation on PORT (00h or 10h) ends: EvSpIOE with a card, EvSpTIMOUT without"
+  "a card operation on PORT (00h or 10h) ends: EvSpIOE and status 01h with a card, EvSpTIMOUT and 11h without"
   (declare (type u32 port))
-  (let ((spec (if (= (aref *card-on* (if (logbitp 4 port) 1 0)) 1) evspec-ioe evspec-timeout)))
+  (let* ((on (= (aref *card-on* (card-slot port)) 1)) (spec (if on evspec-ioe evspec-timeout)))
+    (setf (aref *card-status* (card-slot port)) (if on 1 #x11))
     (post-event evclass-swcard spec)
     (post-event evclass-hwcard spec)))
 
 (defun card-absent () (card-done 0) (card-done #x10))
 
 (defun card-sector (port sector buf write)
-  "B(4Eh)/B(4Fh): a 128-byte frame of the card on PORT to or from BUF -> 1, 0 without a card"
+  "B(4Eh)/B(4Fh): a 128-byte frame of the card on PORT to or from BUF -> 1, the transfer started, or 0 for a
+   sector past 400h ([PSXSPX] \"BIOS Memory Card Functions\": 0 only \"on invalid sector numbers\", and 400h is
+   taken). How it ended is the event and the status: no card, EvSpTIMOUT and 11h (CARD-DONE); sector 400h,
+   which the card answers with the end byte FFh=BadSector (\"Memory Card Read/Write Commands\"), EvSpERROR and
+   21h"
   (declare (type u32 port sector buf write))
-  (let ((p (if (logbitp 4 port) 1 0)))
-    (if (or (= (aref *card-on* p) 0) (>= sector 1024))
-        (progn (card-done port) 0)
-        (let ((o (+ (* p card-bytes) (* 128 sector))))
-          (dotimes (i 128)
-            (if (= write 1)
-                (setf (aref *card-data* (+ o i)) (rd8 (+ buf i)))
-                (wr8 (+ buf i) (aref *card-data* (+ o i)))))
-          (when (= write 1) (card-save-frame p sector))
-          (card-done port)
-          1))))
+  (let ((p (card-slot port)))
+    (cond ((> sector #x400) 0)
+          ((= (aref *card-on* p) 0) (card-done port) 1)
+          ((= sector #x400)
+           (setf (aref *card-status* p) #x21)
+           (post-event evclass-swcard evspec-error)
+           (post-event evclass-hwcard evspec-error)
+           1)
+          (t
+           (let ((o (+ (* p card-bytes) (* 128 sector))))
+             (dotimes (i 128)
+               (if (= write 1)
+                   (setf (aref *card-data* (+ o i)) (rd8 (+ buf i)))
+                   (wr8 (+ buf i) (aref *card-data* (+ o i)))))
+             (when (= write 1) (card-save-frame p sector))
+             (card-done port)
+             1)))))
 
 (defun gpu-upload (x y w h src)
   (declare (type u32 x y w h src))
@@ -396,8 +409,7 @@
       (#x57 (ret k-table-b0))                                  ; GetB0Table
       ((#x58 #x59) (ret 0))                                    ; get_bu_callback_port, testdevice
       (#x5B (setq *clear-pad* a0) (ret-void))                  ; ChangeClearPad
-      (#x5C (ret 0))                                           ; get_card_status
-      (#x5D (ret 1))                                           ; wait_card_status
+      ((#x5C #x5D) (ret (aref *card-status* (logand a0 1))))   ; _card_status(slot), _card_wait(slot): never busy
       (t (unknown-call #xB n))))
   0)
 

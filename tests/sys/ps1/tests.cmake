@@ -16,6 +16,8 @@ if(XSPE_MACHINE STREQUAL "ps1")
     xspe_eval_test(ps1_spuvoice ${ps1_lisp} ${ps1_t}/spuvoice.lisp)
     # the CPU's instruction fetches through the memory map: the scratchpad, a port, nothing
     xspe_eval_test(ps1_fetch ${ps1_lisp} ${ps1_t}/fetch.lisp)
+    # the HLE BIOS's functions on hand-made calls: the memory card sector functions with and without a card
+    xspe_eval_test(ps1_bios ${ps1_lisp} ${XSPE_BIOS} ${ps1_t}/bios.lisp)
 
     # the MDEC against xps1emu's mdec.c (random colour macroblocks; mdecdiff.c)
     if(EXISTS ${XSPE_XPS1EMU_DIR}/mdec.c)
