@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The cases fpdiff.c had the host CPU compute (fpcases.lisp, loaded before
-;;;; this file) run through the generated forms (core's IEEE primitives under
+;;;; this file; fpcases-evex.lisp for x86_fpdiff_evex) run through the generated forms (core's IEEE primitives under
 ;;;; fp.lisp's MXCSR rules): the operands in registers 0, 1, 2 (vector or
 ;;;; general-purpose as the form's operands are), the immediate, MXCSR as the
 ;;;; case says; the result (COMISD's: ZF, PF, CF) and the MXCSR after are

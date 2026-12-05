@@ -56,38 +56,49 @@
   (+ pos n))
 
 ;; the prefixes and opcode of form E: REX's R X B and the register numbers
-;; given; BYTEREG a byte register 4-7 (SPL..DIL) that needs a REX
+;; given; BYTEREG a byte register 4-7 (SPL..DIL) that needs a REX. An EVEX
+;; form's prefix is 62h and P0 P1 P2 ([SDM] Vol. 2A, 2.7.1, Figure 2-11):
+;; R X B R' 0 mmm, W vvvv 1 pp, z L'L b V' aaa, the register bits inverted;
+;; registers 0-15 (R' V' clear), no opmask (aaa 0), merging (z 0); L'L is
+;; EVEX.RC where EVEX.b is set (embedded rounding), else the length
 (defun x86-emit-head (buf pos e r x b vvvv bytereg)
   (declare (type u64 e) (type u32 pos) (type u1 r x b) (type u4 vvvv))
   (let ((p pos) (map (x86e map e)))
     (declare (type u32 p))
-    (if (= (x86e vex e) 1)
-        (if (and (= x b 0) (= (x86e vexw e) 0) (= map 1))
-            (progn
-              (setf (aref buf p) #xC5)
-              (setf (aref buf (+ p 1))
-                    (logior (ash (- 1 r) 7) (ash (logxor 15 vvvv) 3) (ash (x86e vexl e) 2) (x86e pp e)))
-              (setq p (+ p 2)))
-            (progn
-              (setf (aref buf p) #xC4)
-              (setf (aref buf (+ p 1)) (logior (ash (- 1 r) 7) (ash (- 1 x) 6) (ash (- 1 b) 5) map))
-              (setf (aref buf (+ p 2))
-                    (logior (ash (x86e vexw e) 7) (ash (logxor 15 vvvv) 3) (ash (x86e vexl e) 2) (x86e pp e)))
-              (setq p (+ p 3))))
-        (progn
-          (when (= (x86e p66 e) 1) (setf (aref buf p) #x66) (setq p (+ p 1)))
-          (unless (= (x86e rep e) 0)
-            (setf (aref buf p) (if (= (x86e rep e) 1) #xF3 #xF2))
-            (setq p (+ p 1)))
-          (when (or (= (x86e rexw e) 1) (= r 1) (= x 1) (= b 1) bytereg)
-            (setf (aref buf p) (logior #x40 (ash (x86e rexw e) 3) (ash r 2) (ash x 1) b))
-            (setq p (+ p 1)))
-          (unless (= map 0)
-            (setf (aref buf p) #x0F)
-            (setq p (+ p 1))
-            (unless (= map 1)
-              (setf (aref buf p) (if (= map 2) #x38 #x3A))
-              (setq p (+ p 1))))))
+    (cond ((= (x86e evex e) 1)
+           (setf (aref buf p) #x62)
+           (setf (aref buf (+ p 1)) (logior (ash (- 1 r) 7) (ash (- 1 x) 6) (ash (- 1 b) 5) #x10 map))
+           (setf (aref buf (+ p 2)) (logior (ash (x86e vexw e) 7) (ash (logxor 15 vvvv) 3) 4 (x86e pp e)))
+           (setf (aref buf (+ p 3))
+                 (logior (ash (if (= (x86e evexb e) 1) (x86e rc e) (x86e vexl e)) 5) (ash (x86e evexb e) 4) 8))
+           (setq p (+ p 4)))
+          ((= (x86e vex e) 1)
+           (if (and (= x b 0) (= (x86e vexw e) 0) (= map 1))
+               (progn
+                 (setf (aref buf p) #xC5)
+                 (setf (aref buf (+ p 1))
+                       (logior (ash (- 1 r) 7) (ash (logxor 15 vvvv) 3) (ash (x86e vexl e) 2) (x86e pp e)))
+                 (setq p (+ p 2)))
+               (progn
+                 (setf (aref buf p) #xC4)
+                 (setf (aref buf (+ p 1)) (logior (ash (- 1 r) 7) (ash (- 1 x) 6) (ash (- 1 b) 5) map))
+                 (setf (aref buf (+ p 2))
+                       (logior (ash (x86e vexw e) 7) (ash (logxor 15 vvvv) 3) (ash (x86e vexl e) 2) (x86e pp e)))
+                 (setq p (+ p 3)))))
+          (t
+           (when (= (x86e p66 e) 1) (setf (aref buf p) #x66) (setq p (+ p 1)))
+           (unless (= (x86e rep e) 0)
+             (setf (aref buf p) (if (= (x86e rep e) 1) #xF3 #xF2))
+             (setq p (+ p 1)))
+           (when (or (= (x86e rexw e) 1) (= r 1) (= x 1) (= b 1) bytereg)
+             (setf (aref buf p) (logior #x40 (ash (x86e rexw e) 3) (ash r 2) (ash x 1) b))
+             (setq p (+ p 1)))
+           (unless (= map 0)
+             (setf (aref buf p) #x0F)
+             (setq p (+ p 1))
+             (unless (= map 1)
+               (setf (aref buf p) (if (= map 2) #x38 #x3A))
+               (setq p (+ p 1))))))
     p))
 
 ;; the ModRM's reg field: the register, or the opcode's digit
@@ -112,7 +123,8 @@
          ;; an r/m (or +r) register only where the form has one
          (rmp (or (= (x86e plusr e) 1) (and (/= (x86e modrm e) 0) (< (x86e extra e) 256))))
          (byteregs (or (and (= (x86e modrm e) 9) (x86-byte-reg-p e reg)) (and rmp (x86-byte-reg-p e rm))))
-         (p (x86-emit-head buf pos e regbit 0 (if rmp (ash rm -3) 0) (if (= (x86e vex e) 1) vvvv 0) byteregs)))
+         (p (x86-emit-head buf pos e regbit 0 (if rmp (ash rm -3) 0)
+                           (if (or (= (x86e vex e) 1) (= (x86e evex e) 1)) vvvv 0) byteregs)))
     (declare (type u32 p))
     (if (= (x86e plusr e) 1)
         (progn (setf (aref buf p) (logior (x86e opc e) (logand rm 7))) (setq p (+ p 1)))
@@ -166,14 +178,21 @@
     v))
 
 ;; does form E match the decoded prefix state, opcode byte OPC and ModRM byte?
+;; VEX is the prefix: 0 none, 1 VEX, 2 EVEX; L VEX.L, or EVEX's P2[6:4]
+;; (L'L, then b)
 (defun x86-match-p (e vex p66 rep w l pp map opc modrm)
   (declare (type u64 e))
-  (and (= (x86e vex e) vex)
+  (and (= (+ (x86e vex e) (* 2 (x86e evex e))) vex)
        (= (x86e map e) map)
        (if (= (x86e plusr e) 1) (= (x86e opc e) (logand opc #xF8)) (= (x86e opc e) opc))
-       (if (= vex 1)
+       (if (>= vex 1)
            (and (= (x86e pp e) pp)
-                (or (= (x86e lig e) 1) (= (x86e vexl e) l))
+                (if (= vex 2)
+                    (and (= (x86e evexb e) (logand l 1))
+                         (if (= (x86e evexb e) 1)
+                             (= (x86e rc e) (ash l -1))
+                             (or (= (x86e lig e) 1) (= (x86e vexl e) (ash l -1)))))
+                    (or (= (x86e lig e) 1) (= (x86e vexl e) l)))
                 (or (= (x86e wig e) 1) (= (x86e vexw e) w)))
            (and (= (x86e p66 e) p66) (= (x86e rep e) rep) (= (x86e rexw e) w)))
        (cond ((>= (x86e extra e) 256) (= (- (x86e extra e) 256) modrm))
@@ -181,6 +200,17 @@
              (t (and (or (= (x86e modrm e) 9) (= (- (x86e modrm e) 1) (ldb (byte 3 3) modrm)))
                      (or (= (x86e rmmem e) 0) (/= (ldb (byte 2 6) modrm) 3))
                      (or (= (x86e rmreg e) 0) (= (ldb (byte 2 6) modrm) 3)))))))
+
+(defun x86-evex-map (p0 p1 p2)
+  "the map EVEX's P0 P1 P2 name (EVEX.mmm), or 7, which no form has, when they
+   ask for what no form models: a register 16-31 (R', V' or, the EVEX forms
+   being register-to-register, X set), an opmask (aaa), zeroing (z), or a
+   reserved bit not as [SDM] Vol. 2A, 2.7.1 fixes it (P0[3] 0, P1[2] 1)"
+  (declare (type u8 p0 p1 p2))
+  (if (and (= (ldb (byte 1 6) p0) 1) (= (ldb (byte 1 4) p0) 1) (= (ldb (byte 1 3) p0) 0) (= (ldb (byte 1 2) p1) 1)
+           (= (ldb (byte 1 3) p2) 1) (= (ldb (byte 3 0) p2) 0) (= (ldb (byte 1 7) p2) 0))
+      (ldb (byte 3 0) p0)
+      7))
 
 (defun x86-decode (buf pos insn)
   "the form of the instruction at POS (-1 for none); its operands into INSN"
@@ -204,6 +234,11 @@
              (setq vex 1 r (- 1 (ldb (byte 1 7) v1)) x (- 1 (ldb (byte 1 6) v1)) b (- 1 (ldb (byte 1 5) v1))
                    map (ldb (byte 5 0) v1) w (ldb (byte 1 7) v2) vvvv (logxor 15 (ldb (byte 4 3) v2))
                    l (ldb (byte 1 2) v2) pp (ldb (byte 2 0) v2) p (+ p 3))))
+          ((= (aref buf p) #x62)
+           (let ((p0 (aref buf (+ p 1))) (p1 (aref buf (+ p 2))) (p2 (aref buf (+ p 3))))
+             (setq vex 2 r (- 1 (ldb (byte 1 7) p0)) x (- 1 (ldb (byte 1 6) p0)) b (- 1 (ldb (byte 1 5) p0))
+                   map (x86-evex-map p0 p1 p2) w (ldb (byte 1 7) p1) vvvv (logxor 15 (ldb (byte 4 3) p1))
+                   l (ldb (byte 3 4) p2) pp (ldb (byte 2 0) p1) p (+ p 4))))
           ((= (aref buf p) #x0F)
            (setq map 1 p (+ p 1))
            (when (or (= (aref buf p) #x38) (= (aref buf p) #x3A))

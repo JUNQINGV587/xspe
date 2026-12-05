@@ -22,6 +22,13 @@
 ;;;;   of them is unmasked (bits 7-12), faulting with #XM, MXCSR written and
 ;;;;   the destination not (Vol. 1, 11.5.1 *(unverified)*): (raise :float).
 ;;;;
+;;;; An EVEX form with embedded rounding ({er}: gen/avx512.lisp) gives its
+;;;; forms :er and the rounding EVEX.RC names, as the kit's mode (:rne :rdn
+;;;; :rup :rtz): that mode in MXCSR.RC's place, and the "suppress all
+;;;; exceptions" it implies (Vol. 2A, 2.7.8: "the processor behaves as if all
+;;;; MXCSR masking controls are set"): no flag recorded, no #XM. DAZ and FTZ
+;;;; still apply (x86_fpdiff's EVEX cases, on a CPU with AVX-512F).
+;;;;
 ;;;; defx86 binds MXCSR and FPX for a body that names one of these forms
 ;;;; (*x86-fp-forms*) and appends the end of instruction.
 
@@ -76,22 +83,30 @@
            (t (let ((,r ,result))
                 (if (fnan-p ,fmt ,r) (fneg ,fmt (fdefault-nan ,fmt)) ,r))))))
 
-(defmacro x86-fp (op fmt args)
+(defmacro x86-fp-ftz (fmt r er)
+  "FTZ: the result R (a variable), if it underflows, set to the zero of its
+   sign, with the underflow and precision flags unless ER (embedded rounding,
+   which records none)"
+  `(when (and (= (bit-at mxcsr ,+mxcsr-ftz+) 1) (fsubnormal-p ,fmt ,r))
+     ,@(unless er `((setq fpx (logior fpx (x86-mxcsr-flags (logior +fflag-underflow+ +fflag-inexact+))))))
+     (setq ,r (fftz ,fmt ,r))))
+
+(defmacro x86-fp (op fmt args &key er)
   "the IEEE primitive OP (fadd fsub fmul fdiv fsqrt) of FMT on the source
    values ARGS, in the Operation's order (DEST := SRC1 + SRC2: SRC1 is the
-   first source of the NaN rule), as SSE/AVX compute it under MXCSR"
+   first source of the NaN rule), as SSE/AVX compute it under MXCSR; ER the
+   embedded rounding of an EVEX form (above)"
   (let* ((vs (loop for a in args collect (gensym "S")))
          (ds (loop for a in args collect (gensym "D")))
-         (r (gensym "R")) (f (gensym "F")))
+         (r (gensym "R")) (f (gensym "F"))
+         (rm (or er '(x86-rc mxcsr))))
     `(let* (,@(mapcar #'list vs args)
             ,@(mapcar (lambda (d v) `(,d (x86-daz ,fmt ,v))) ds vs)
-            (,r (,op ,fmt (x86-rc mxcsr) ,@ds))
-            (,f (fflags ,op ,fmt (x86-rc mxcsr) ,@ds)))
-       (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,fmt ,f ,@vs)))
-       ;; FTZ: an underflowing result is a zero, with the underflow and precision flags
-       (when (and (= (bit-at mxcsr ,+mxcsr-ftz+) 1) (fsubnormal-p ,fmt ,r))
-         (setq fpx (logior fpx (x86-mxcsr-flags (logior +fflag-underflow+ +fflag-inexact+)))
-               ,r (fftz ,fmt ,r)))
+            (,r (,op ,fmt ,rm ,@ds)))
+       ,@(unless er
+           `((let ((,f (fflags ,op ,fmt ,rm ,@ds)))
+               (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,fmt ,f ,@vs))))))
+       (x86-fp-ftz ,fmt ,r ,er)
        (x86-nan-first ,fmt ,vs ,r))))
 
 (defmacro x86-fp-end ()
@@ -131,42 +146,43 @@
   "the FMA pages' RoundFPControl_MXCSR(A*B + C) of the sources ARGS (A B C):
    core's ffma, one rounding, in MXCSR's mode; :negate-product and
    :negate-addend for FMSUB's A*B - C, FNMADD's -(A*B) + C, FNMSUB's
-   -(A*B) - C (the sign of the product or of C inverted, NaNs as they are).
-   The NaN rule takes the sources in the expression's order, A, B, C (as the
-   CPU does: x86_fpdiff, the 213 forms; VFMADD213SD's SRC2's NaN before
-   DEST's)"
+   -(A*B) - C (the sign of the product or of C inverted, NaNs as they are);
+   :er MODE the embedded rounding of an EVEX form (above). The NaN rule
+   takes the sources in the expression's order, A, B, C (as the CPU does:
+   x86_fpdiff, the 213 forms; VFMADD213SD's SRC2's NaN before DEST's)"
   (let* ((negp (member :negate-product options))
          (negc (member :negate-addend options))
+         (er (second (member :er options)))
          (vs (loop for a in args collect (gensym "S")))
          (ds (loop for a in args collect (gensym "D")))
          (r (gensym "R")) (f (gensym "F"))
+         (rm (or er '(x86-rc mxcsr)))
          (ops (list (if negp `(fneg ,fmt ,(first ds)) (first ds)) (second ds)
                     (if negc `(fneg ,fmt ,(third ds)) (third ds)))))
     `(let* (,@(mapcar #'list vs args)
             ,@(mapcar (lambda (d v) `(,d (x86-daz ,fmt ,v))) ds vs)
-            (,r (ffma ,fmt (x86-rc mxcsr) ,@ops))
-            (,f (fflags ffma ,fmt (x86-rc mxcsr) ,@ops)))
-       (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,fmt ,f ,@vs)))
-       (when (and (= (bit-at mxcsr ,+mxcsr-ftz+) 1) (fsubnormal-p ,fmt ,r))
-         (setq fpx (logior fpx (x86-mxcsr-flags (logior +fflag-underflow+ +fflag-inexact+)))
-               ,r (fftz ,fmt ,r)))
+            (,r (ffma ,fmt ,rm ,@ops)))
+       ,@(unless er
+           `((let ((,f (fflags ffma ,fmt ,rm ,@ops)))
+               (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,fmt ,f ,@vs))))))
+       (x86-fp-ftz ,fmt ,r ,er)
        (x86-nan-first ,fmt ,vs ,r))))
 
-(defmacro x86-fp-cvt (to from args)
+(defmacro x86-fp-cvt (to from args &key er)
   "CVTSD2SS's Convert_Double_Precision_To_Single_Precision_Floating_Point
    (and the widening one) of the source (ARGS: one): core's fcvt in MXCSR's
-   mode under DAZ and FTZ; a NaN source converted as a NaN, quieted, its sign
-   and the high bits of its payload kept (Vol. 1, 4.8.3.5 *(unverified)*;
-   x86_fpdiff)"
+   mode (ER: the embedded rounding of an EVEX form, above) under DAZ and FTZ;
+   a NaN source converted as a NaN, quieted, its sign and the high bits of
+   its payload kept (Vol. 1, 4.8.3.5 *(unverified)*; x86_fpdiff)"
   (let ((s (gensym "S")) (d (gensym "D")) (r (gensym "R")) (f (gensym "F"))
+        (rm (or er '(x86-rc mxcsr)))
         (fm (second (float-format from))) (tm (second (float-format to))))
     `(let* ((,s ,(first args)) (,d (x86-daz ,from ,s))
-            (,r (fcvt ,to ,from (x86-rc mxcsr) ,d))
-            (,f (fflags fcvt ,to ,from (x86-rc mxcsr) ,d)))
-       (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,from ,f ,s)))
-       (when (and (= (bit-at mxcsr ,+mxcsr-ftz+) 1) (fsubnormal-p ,to ,r))
-         (setq fpx (logior fpx (x86-mxcsr-flags (logior +fflag-underflow+ +fflag-inexact+)))
-               ,r (fftz ,to ,r)))
+            (,r (fcvt ,to ,from ,rm ,d)))
+       ,@(unless er
+           `((let ((,f (fflags fcvt ,to ,from ,rm ,d)))
+               (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,from ,f ,s))))))
+       (x86-fp-ftz ,to ,r ,er)
        (if (fnan-p ,from ,s)
            (logior (fdefault-nan ,to) (ash (fsign ,from ,s) ,(reduce #'+ (float-format to)))
                    ,(if (> tm fm)
@@ -174,33 +190,38 @@
                         `(bit-field ,s ,(- fm tm) ,tm)))
            ,r))))
 
-(defmacro x86-fp-from-int (to args)
+(defmacro x86-fp-from-int (to args &key er)
   "CVTSI2SD's Convert_Integer_To_Double_Precision_Floating_Point of the
    integer (ARGS: one, signed or not as written): core's int-to-f in MXCSR's
-   mode; precision is its only exception"
-  (let ((i (gensym "I")))
+   mode (ER: the embedded rounding of an EVEX form, above); precision is its
+   only exception"
+  (let ((i (gensym "I")) (rm (or er '(x86-rc mxcsr))))
     `(let ((,i ,(first args)))
-       (setq fpx (logior fpx (x86-mxcsr-flags (fflags int-to-f ,to (x86-rc mxcsr) ,i))))
-       (int-to-f ,to (x86-rc mxcsr) ,i))))
+       ,@(unless er `((setq fpx (logior fpx (x86-mxcsr-flags (fflags int-to-f ,to ,rm ,i))))))
+       (int-to-f ,to ,rm ,i))))
 
 (defmacro x86-fp-to-int (from w signedness &rest options-and-args)
   "CVTSD2SI's Convert_Double_Precision_Floating_Point_To_Integer of the
    source (the last argument, a list of one): the integer of W bits it rounds
-   to in MXCSR's mode (:truncate: toward zero, CVTTSD2SI); a NaN or a value
-   out of range is the integer indefinite, 2^(W-1) (unsigned: 2^W - 1), and
-   invalid, as the pages' Description says ('the floating-point invalid
-   exception is raised, and if this exception is masked, the indefinite
-   integer value 80000000H is returned'); else precision if inexact"
+   to in MXCSR's mode (:truncate: toward zero, CVTTSD2SI; :er MODE: the
+   embedded rounding of an EVEX form, above, which records no flag); a NaN
+   or a value out of range is the integer indefinite, 2^(W-1) (unsigned:
+   2^W - 1), and invalid, as the pages' Description says ('the floating-point
+   invalid exception is raised, and if this exception is masked, the
+   indefinite integer value 80000000H is returned'); else precision if
+   inexact"
   (let* ((args (car (last options-and-args)))
          (trunc (member :truncate options-and-args))
+         (er (second (member :er options-and-args)))
          (signed (eq signedness :signed))
          (lo (if signed (- (ash 1 (- w 1))) 0))
          (hi (if signed (- (ash 1 (- w 1)) 1) (- (ash 1 w) 1)))
          (s (gensym "S")) (d (gensym "D")) (rm (gensym "RM")) (v (gensym "V")))
     `(let* ((,s ,(first args)) (,d (x86-daz ,from ,s))
-            (,rm ,(if trunc 2 '(x86-rc mxcsr)))
+            ;; the mode's code: RM is a variable here, which core's primitives read as a code, not a keyword
+            (,rm ,(cond (trunc 2) (er (position er *rounding-modes*)) (t '(x86-rc mxcsr))))
             (,v (fcvt-to-int ,from ,rm ,d ,(- lo 1) ,(+ hi 1))))
-       (setq fpx (logior fpx (x86-mxcsr-flags (fflags fcvt-to-int ,from ,rm ,d ,lo ,hi))))
+       ,@(unless er `((setq fpx (logior fpx (x86-mxcsr-flags (fflags fcvt-to-int ,from ,rm ,d ,lo ,hi))))))
        (if (or (fnan-p ,from ,d) (< ,v ,lo) (> ,v ,hi))
            ,(if signed (ash 1 (- w 1)) (- (ash 1 w) 1))
            (wrap ,w ,v)))))

@@ -73,6 +73,9 @@ typedef struct {
     int fp;          /* the page's arithmetic on 32- and 64-bit lanes is floating point */
     int sig;         /* the page's vector slices are signed integers (its override's '@signed') */
     int used_float;  /* the body has floating-point arithmetic */
+    /* the rounding SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION(EVEX.RC) set, as the kit names it (:rne...): fp.lisp's
+       forms take it as :er, EVEX's embedded rounding with its implied SAE (Vol. 2A, 2.7.8); NULL: MXCSR's */
+    const char* er;
     unsigned prev;   /* the statement before the one being read, in its list */
     unsigned first;  /* the section's first statement */
     /* the page's procedures (PSLLW's LOGICAL_LEFT_SHIFT_WORDS(SRC, COUNT_SRC)), inlined where they are called */
@@ -485,6 +488,10 @@ static V read_name(Cx* c, const char* n) {
     if (!strcmp(n, "VEX.W1")) return vconst(c->f->vex && c->f->vex_w);
     if (!strcmp(n, "VEX.W0")) return vconst(c->f->vex && !c->f->vex_w);
     if (!strcmp(n, "VEX.L")) return vconst(c->f->vex_l);
+    /* an EVEX form's: EVEX.b, set in the forms with embedded rounding (Vol. 2A, 2.7.8); its opmask, k0 (EVEX.aaa =
+       000: 'no masking', every element written, 2.7.3), which an Operation names k1 */
+    if (!strcmp(n, "EVEX.b") && c->f->evex) return vconst(c->f->rc >= 0);
+    if (c->f->evex && n[0] == 'k' && n[1] >= '1' && n[1] <= '7' && !n[2]) return vconst(0xFFFF);
     /* the comparison pages' CMP0 = TRUE; COMISD's results (x86-fp-compare's codes); ROUNDSD's ROUND_CONTROL, its imm8 */
     if (!strcmp(n, "TRUE")) return vbool("t");
     if (!strcmp(n, "FALSE")) return vbool("nil");
@@ -501,13 +508,16 @@ static V read_name(Cx* c, const char* n) {
     return vnone();
 }
 
+/* fp.lisp's option for the rounding SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION set: ' :er :rtz', or nothing */
+static const char* er_option(Cx* c) { return c->er ? fmt(" :er %s", c->er) : ""; }
+
 /* the arithmetic of a floating-point page: an operator on two lanes of 32 or 64 bits, the IEEE primitive of
    src/core/float.lisp under x86's rules (src/isa/x86/fp.lisp: MXCSR's rounding, DAZ, FTZ, NaNs, exceptions) */
 static V float_op(Cx* c, const char* op, V a, V b) {
     int w = a.k == K_BITS ? a.w : b.w;
     const char* prim = op[0] == '+' ? "fadd" : op[0] == '-' ? "fsub" : op[0] == '*' ? "fmul" : "fdiv";
     c->used_float = 1;
-    return vbits(w, fmt("(x86-fp %s :f%d (%s %s))", prim, w, a.s, b.s));
+    return vbits(w, fmt("(x86-fp %s :f%d (%s %s)%s)", prim, w, a.s, b.s, er_option(c)));
 }
 
 static int is_lane_float(Cx* c, V a, V b) {
@@ -649,8 +659,9 @@ static V fused(Cx* c, unsigned x) {
             return unreadable(c, "a fused multiply-add of no float lanes"), vnone();
     }
     c->used_float = 1;
-    return vbits(v[0].w, fmt("(x86-fp-fma :f%d (%s %s %s)%s%s)", v[0].w, v[0].s, v[1].s, v[2].s,
-                             negp ? " :negate-product" : "", e->text[0] == '-' ? " :negate-addend" : ""));
+    return vbits(v[0].w, fmt("(x86-fp-fma :f%d (%s %s %s)%s%s%s)", v[0].w, v[0].s, v[1].s, v[2].s,
+                             negp ? " :negate-product" : "", e->text[0] == '-' ? " :negate-addend" : "",
+                             er_option(c)));
 }
 
 /* a Convert_From_To function's type at S: 32/64 floats ('Single_Precision_Floating_Point', 'Double_Precision'),
@@ -690,10 +701,13 @@ static V convert(Cx* c, const char* fn, V x) {
     if (*p && !trunc) return unreadable(c, "the function %s", fn), vnone();
     if (x.k != K_BITS || (ffl && x.w != fw)) return unreadable(c, "a conversion of no %d-bit value", fw), vnone();
     c->used_float = 1;
-    if (ffl && tfl) return vbits(tw, fmt("(x86-fp-cvt :f%d :f%d (%s))", tw, fw, x.s));
-    if (tfl) return vbits(tw, fmt("(x86-fp-from-int :f%d (%s))", tw, fs ? fmt("(sext %d %s)", x.w, x.s) : x.s));
-    if (ffl) return vbits(tw, fmt("(x86-fp-to-int :f%d %d %s%s (%s))", fw, tw, ts ? ":signed" : ":unsigned",
-                                  trunc ? " :truncate" : "", x.s));
+    if (trunc && c->er) return unreadable(c, "a truncation in an embedded rounding"), vnone();
+    if (ffl && tfl) return vbits(tw, fmt("(x86-fp-cvt :f%d :f%d (%s)%s)", tw, fw, x.s, er_option(c)));
+    if (tfl)
+        return vbits(tw, fmt("(x86-fp-from-int :f%d (%s)%s)", tw, fs ? fmt("(sext %d %s)", x.w, x.s) : x.s,
+                             er_option(c)));
+    if (ffl) return vbits(tw, fmt("(x86-fp-to-int :f%d %d %s%s%s (%s))", fw, tw, ts ? ":signed" : ":unsigned",
+                                  trunc ? " :truncate" : "", er_option(c), x.s));
     return unreadable(c, "the function %s", fn), vnone();
 }
 
@@ -826,6 +840,9 @@ static V call(Cx* c, const char* fn, unsigned args) {
     if (n == 1 && !strncmp(fn, "Convert_", 8) && strstr(fn, "_To_") && !strstr(fn, "fp16")) return convert(c, fn, a[0]);
     /* COMISD's OrderedCompare(DEST[63:0], SRC[63:0]), UCOMISD's UnorderedCompare: x86-fp-compare's code (0
        unordered, 1 greater, 2 less, 3 equal); ROUNDSD's RoundToInteger(SRC[63:0], ROUND_CONTROL): x86-fp-round */
+    if (c->er && (!strcmp(fn, "OrderedCompare") || !strcmp(fn, "UnorderedCompare") || !strcmp(fn, "RoundToInteger") ||
+                  !strcmp(fn, "MIN") || !strcmp(fn, "MAX")))
+        return unreadable(c, "the function %s in an embedded rounding", fn), vnone();
     if (c->fp && n == 2 && (!strcmp(fn, "OrderedCompare") || !strcmp(fn, "UnorderedCompare")) && a[0].k == K_BITS &&
         a[1].k == K_BITS && a[0].w == a[1].w && (a[0].w == 32 || a[0].w == 64)) {
         c->used_float = 1;
@@ -841,7 +858,7 @@ static V call(Cx* c, const char* fn, unsigned args) {
        x86-fp-min and x86-fp-max (src/isa/x86/fp.lisp) */
     if (c->fp && n == 1 && ieq(fn, "SQRT") && a[0].k == K_BITS && (a[0].w == 32 || a[0].w == 64)) {
         c->used_float = 1;
-        return vbits(a[0].w, fmt("(x86-fp fsqrt :f%d (%s))", a[0].w, a[0].s));
+        return vbits(a[0].w, fmt("(x86-fp fsqrt :f%d (%s)%s)", a[0].w, a[0].s, er_option(c)));
     }
     if (c->fp && n == 2 && (!strcmp(fn, "MIN") || !strcmp(fn, "MAX")) && a[0].k == K_BITS && a[1].k == K_BITS &&
         a[0].w == a[1].w && (a[0].w == 32 || a[0].w == 64)) {
@@ -1058,6 +1075,33 @@ static V prose_atom(Cx* c, const char* t0) {
         return vbool(fmt("(= (x86-fp-cmp :f%d (bit-field %s 0 %d) (%s %s)) 1)", v[0].w, as_int(imm), bits, v[0].s, v[1].s));
     }
     if (ieq(buf, "byte operation")) return vconst(c->f->opsize == 8);
+    /* the EVEX sections' 'SRC2 *is a register*' (or '*is register*'): an operand that is never memory is a register;
+       one that may be is when defx86's register function runs (rm-reg-p, INSERTPS's 'SRC = REG') */
+    if (strchr(buf, '*') && (ihas(buf, " is a register") || ihas(buf, " is register"))) {
+        char nm[48];
+        size_t l = strcspn(buf, " *");
+        int k2;
+        if (l >= sizeof nm) return unreadable(c, "a condition in words: %s", buf), vnone();
+        memcpy(nm, buf, l);
+        nm[l] = 0;
+        k2 = operand_of(c, nm);
+        if (k2 < 0) return unreadable(c, "a register test of no operand: %s", buf), vnone();
+        if (!c->f->op[k2].mem) return vconst(1);
+        return vbool("(= rm-reg-p 1)");
+    }
+    /* '*no writemask*': the forms read have none (EVEX.aaa = 000) */
+    if (strchr(buf, '*')) {
+        /* the words between the stars, as the parser spaced them ('* no writemask *') */
+        char w[64];
+        const char* b = buf + strspn(buf, "* ");
+        size_t l = strlen(b);
+        while (l && (b[l - 1] == '*' || b[l - 1] == ' ')) --l;
+        if (l < sizeof w) {
+            memcpy(w, b, l);
+            w[l] = 0;
+            if (ieq(w, "no writemask")) return vconst(c->f->evex);
+        }
+    }
     /* branches: a near one (the far forms' operands, m16:64, are not read as forms); relative when the form has a
        rel operand; RET's near return its C3/C2 opcode, with an immediate C2's */
     if (ieq(buf, "near jump") || ieq(buf, "near call")) return vconst(1);
@@ -2173,6 +2217,23 @@ static void exec(Cx* c, Buf* out, int ind, unsigned s) {
             return;
         }
         if (d->kind == X_NAME && (!strcmp(tx, "FI") || !strcmp(tx, "OD") || !strcmp(tx, "ENDFOR"))) return;
+        /* the EVEX sections' SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION(EVEX.RC): the rounding of the form's embedded
+           rounding, which the float operations after it take (er_option); (MXCSR.RC): MXCSR's */
+        if (d->kind == X_CALL && !strcmp(tx, "SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION") && d->a &&
+            !c->code->nodes[d->a].next && c->code->nodes[d->a].kind == X_NAME) {
+            static const char* const modes[4] = {":rne", ":rdn", ":rup", ":rtz"};
+            const char* arg = c->code->nodes[d->a].text;
+            if (c->rt) return unreadable(c, "a rounding mode chosen at run time");
+            if (!strcmp(arg, "MXCSR.RC")) {
+                c->er = NULL;
+                return;
+            }
+            if (!strcmp(arg, "EVEX.RC") && c->f->rc >= 0) {
+                c->er = modes[c->f->rc];
+                return;
+            }
+            return unreadable(c, "a rounding mode from %s", arg);
+        }
         /* what the model of one thread in order doesn't see: PAUSE's hint, the fences' ordering (Vol. 3A, 9.2: a
            processor's own accesses are seen in order), prefetches (hints, no architectural effect), the multi-byte
            NOP's prose */
@@ -2688,7 +2749,13 @@ static char* section_for(Cx* c, const char* op) {
             int vexw = vex_word(qual);
             int evex = ihas(qual, "evex") && !vexw, vex = vexw, mmx = ihas(qual, "64-bit operand");
             int legacy = ihas(qual, "legacy") || ihas(qual, "sse");
-            if (evex || (mmx && c->f->vlen)) continue;
+            /* an EVEX form's section is one its header says EVEX of ('VADDSD (EVEX Encoded Version)'); no other
+               form's is */
+            if (c->f->evex) {
+                if (!ihas(qual, "evex")) continue;
+                vex = 1, legacy = 0;
+            } else if (evex || (mmx && c->f->vlen))
+                continue;
             /* MOVD's 'MOVD (When Destination Operand is an XMM Register)', 'MOVQ (When Destination Operand is
                r/m64)', 'MOVD (When Source Operand is an MMX Technology or XMM Register)': the destination's or the
                source's class (an MMX register is no form's); a destination's says more than a source's */

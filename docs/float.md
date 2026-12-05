@@ -341,7 +341,10 @@ half a unit under a 30-bit value.
   control, DAZ, FTZ, x86's NaN choice and QNaN indefinite, the exception
   flags and #XM); `x86_fpdiff` checks 91 forms against the building
   machine's CPU on random operands and random MXCSR settings (results and
-  MXCSR equal).
+  MXCSR equal). AVX-512F's scalar forms with embedded rounding
+  (`gen/avx512.lisp`, one per rounding) take the mode they name in
+  MXCSR.RC's place and record no flag (SAE); `x86_fpdiff_evex` checks 132 of
+  them so where the CPU has AVX-512F.
 
 ## Changes to the shared contract
 

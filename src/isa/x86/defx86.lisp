@@ -78,11 +78,13 @@
     :gprs '(rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15)
     :width 64 :flags 'rflags :pc 'rip :ea-type 'u64 :forms *x86-forms*)
 
-  ;; the encoding word's fields: (name width position)
+  ;; the encoding word's fields: (name width position). An EVEX form (AVX-512, [SDM] Vol. 2A, 2.7) has
+  ;; EVEX set and VEX not; its pp, map, W, LIG (EVEX's LLIG) are VEX's fields; EVEXB its EVEX.b and RC the
+  ;; EVEX.RC (EVEX.L'L) of its embedded rounding: 0 RN, 1 RD, 2 RU, 3 RZ (Table 2-38)
   (defparameter *x86-enc-fields*
     '((opc 8 0) (map 2 8) (p66 1 10) (rep 2 11) (rexw 1 13) (vex 1 14) (vexl 1 15) (pp 2 16)
       (vexw 1 18) (modrm 4 19) (plusr 1 23) (imm 4 24) (imm2 4 28) (extra 9 32) (byte 1 41)
-      (rmmem 1 42) (rmreg 1 43) (lig 1 44) (wig 1 45) (is4 1 46)))
+      (rmmem 1 42) (rmreg 1 43) (lig 1 44) (wig 1 45) (is4 1 46) (evex 1 47) (evexb 1 48) (rc 2 49)))
 
   (defun x86-enc-field (name)
     (or (cdr (assoc name *x86-enc-fields*)) (error "no encoding field ~S" name)))
@@ -116,12 +118,19 @@
         (dolist (w (x86-words opcode))
           (cond ((member w '("+" "NP" "NFx") :test #'string=))
                 ((string= w "REX.W") (put 'rexw 1))
-                ((and (> (length w) 4) (string= (subseq w 0 4) "VEX."))
+                ;; an EVEX form's embedded rounding ('{rn-sae}' ... '{rz-sae}', sdmgen's spelling of the
+                ;; assembler's): EVEX.b set, the rounding in EVEX.RC
+                ((member w '("{rn-sae}" "{rd-sae}" "{ru-sae}" "{rz-sae}") :test #'string=)
+                 (put 'evexb 1)
+                 (put 'rc (position w '("{rn-sae}" "{rd-sae}" "{ru-sae}" "{rz-sae}") :test #'string=)))
+                ((or (and (> (length w) 4) (string= (subseq w 0 4) "VEX."))
+                     (and (> (length w) 5) (string= (subseq w 0 5) "EVEX.")))
                  (setq vex t)
-                 (put 'vex 1)
+                 (if (char= (char w 0) #\E) (put 'evex 1) (put 'vex 1))
                  (dolist (p (cdr (x86-split-dots w)))
                    (cond ((member p '("LZ" "L0" "128") :test #'string=) (put 'vexl 0))
-                         ((string= p "LIG") (put 'lig 1))
+                         ((member p '("LIG" "LLIG") :test #'string=) (put 'lig 1))
+                         ((string= p "NP"))
                          ((member p '("L1" "256") :test #'string=) (put 'vexl 1))
                          ((string= p "66") (put 'pp 1))
                          ((string= p "F3") (put 'pp 2))
@@ -132,7 +141,7 @@
                          ((string= p "W1") (put 'vexw 1))
                          ((string= p "W0"))
                          ((string= p "WIG") (put 'wig 1))
-                         (t (error "VEX field ~A in ~S" p opcode)))))
+                         (t (error "VEX or EVEX field ~A in ~S" p opcode)))))
                 ((and (>= (length w) 2) (string= (subseq w 0 2) "/r")) (put 'modrm 9))
                 ((and (= (length w) 2) (char= (char w 0) #\/) (digit-char-p (char w 1) 8))
                  (put 'modrm (1+ (digit-char-p (char w 1)))))

@@ -21,6 +21,7 @@ The forms are not written by hand. `tools/sdmgen` (C99, run only with
 | `gen/gp.lisp` | the general-purpose forms (generated) |
 | `gen/sse.lisp` | the legacy-encoded vector forms (generated) |
 | `gen/avx.lisp` | the VEX forms: AVX, AVX2, BMI1/2, FMA (generated) |
+| `gen/avx512.lisp` | the EVEX forms read: AVX-512F's scalar forms with embedded rounding, one per rounding (generated) |
 | `gen/unread.lisp` | `*x86-unread*`: every form or row not read, with why (generated) |
 | `enc.lisp` | `x86-emit`, `x86-emit-mem`, `x86-decode` over the encoding words |
 | `tables.lisp` | `*x86-enc*`: the encoding word of every form, by index |
@@ -130,6 +131,20 @@ or from a GPR, a store. A form with no class costs ucas's `:libm` estimate.
   form against the building machine's CPU (`tests/isa/x86/fpdiff.c`: its C
   intrinsics on random operands under a random MXCSR): equal results and
   MXCSR.
+* **EVEX** (AVX-512, [SDM] Vol. 2A, 2.7): `gen/avx512.lisp` holds the
+  scalar forms whose rows carry `{er}` (VADDSD, VFMADD231SD, VCVTSD2SS,
+  VCVTSI2SD...), one form per rounding EVEX.RC names, `.rn-sae` ... `.rz-sae`
+  (the opcode column ends with it: `"EVEX.LLIG.F2.0F.W1 58 /r {rz-sae}"`),
+  registers only and without an opmask, as embedded rounding is (2.7.8).
+  The Operation's EVEX section is read: `SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION(EVEX.RC)`
+  gives the float forms `:er` and the mode, which rounds in MXCSR.RC's place
+  and records no flag nor raises #XM ("suppress all exceptions"); DAZ and
+  FTZ still apply (`x86_fpdiff_evex`, on a CPU with AVX-512F: every case as
+  the CPU). The encoding word's `evex`, `evexb`, `rc` fields make the 62h
+  prefix (registers 0-15); the decoder takes no EVEX instruction a form does
+  not model (an opmask, zeroing, registers 16-31, EVEX.b clear). The forms
+  need `:cpuid :avx512f`, which `cmake/hostcpu.c` reports with the OS's
+  AVX-512 state (XCR0[7:5]) and the cost models track (`cost.lisp`).
 * **x87**: the control, status and tag words are registers (`fcw`, `fsw`,
   `ftw`, state.lisp) that `FPUControlWord`, `FPUStatusWord`, `FPUTagWord`
   name; a body that names them binds and writes them back. FLDCW, FNSTCW,
@@ -236,7 +251,7 @@ L-*n* found here.
 | L-43 | MOVDQA, MOVDQU, VMOVDQA, VMOVDQU | (pdftotext) their pages' headings lost: their rows run into MOVDQ2Q's table and take its `DEST := SRC[63:0]` (64 bits moved) | each form's section from its page | `MOVDQ2Q.sdm` |
 | L-44 | PEXTRB/D/Q/W, PINSRB/D/Q/W and their VEX forms | one CASE over the mnemonics, destinations chosen in prose (`IF (DEST = Mem8)`), sections headed in prose or by statements, `write_b_element` (no page defines it); (pdftotext) rows run together | each form's section, an element store for the inserts | `PEXTRB_PEXTRD_PEXTRQ.sdm`, `PEXTRW.sdm`, `PINSRB_PINSRD_PINSRQ.sdm`, `PINSRW.sdm` |
 | L-45 | CMPXCHG8B, CMPXCHG16B | (pdftotext) the two rows in one, the instruction column lost; parts chosen in prose (`IF (64-Bit Mode and OperandSize = 64)`) | a row and a section each | `CMPXCHG8B_CMPXCHG16B.sdm` |
-| L-46 | VCVTSI2SS | the VEX section converts `SRC[63:0]`, a name the three-operand form hasn't (CVTSI2SD's page says `SRC2`): read as SRC1, the xmm register's low bits were converted | `SRC2` | `CVTSI2SS.sdm` |
+| L-46 | VCVTSI2SS, VCVTUSI2SS | the VEX and EVEX sections convert `SRC[63:0]`, a name the three-operand form hasn't (CVTSI2SD's page says `SRC2`): read as SRC1, the xmm register's low bits were converted | `SRC2` | `CVTSI2SS.sdm`, `VCVTUSI2SS.sdm` |
 | L-47 | PMULLW, PMULHW, PMULHUW | no VEX.256 section: the ymm forms took a 128-bit one and never read SRC2 | a FOR over the word lanes per form | `PMULLW.sdm`, `PMULHW.sdm`, `PMULHUW.sdm` |
 | L-48 | PACKUSWB | the VEX.128 section headed by the legacy mnemonic (VPACKUSWB xmm took the legacy section), an empty VEX.256 one | each form's section | `PACKUSWB.sdm` |
 | L-49 | ADD, ADC, AND, OR, SBB, SUB, XOR (AL/AX/EAX/RAX, imm) | the encoding table names the accumulator with no access (`I \| AL/AX/EAX/RAX \| imm8/16/32`): read only, the result went to a copy and was lost | the first operand read and written | `forms.c` |
@@ -255,6 +270,7 @@ L-*n* found here.
 | L-62 | DPPS | `DP_primitive (SRC1, SRC2)` defined on DEST and SRC, called as `DP_Primitive(...)` in an expression; `+0.0` | its statements per form; 0 | `DPPS.sdm` |
 | L-63 | MOVMSKPS, MOVMSKPD | the destination's width chosen in words (`IF DEST = r32 ...`), a name no form has | each form's sign bits, `DEST[31:n] := 0` | the two `.sdm` |
 | L-64 | PMOVMSKB | two Operation sections for each form, `r32`/`r64` chosen in words | each form's byte sign bits, `DEST[31:n] := 0` | `PMOVMSKB.sdm` |
+| L-65 | VFMSUB231SS, VFNMADD231SS, VFNMSUB231SS | the EVEX version reads `SRC3[63:0]` of a single precision operand | `SRC3[31:0]`, as the VEX version and the 132 and 213 forms | `VFMSUB132SS.sdm`, `VFNMADD132SS.sdm`, `VFNMSUB132SS.sdm` |
 | L-66 | VMOVSD, VMOVSS (11 /r, three registers) | the VEX row shares the EVEX row's Op/En, which names `EVEX.vvvv`: read as a fixed register, the merge's upper half came from xmm0 | the VEX.vvvv register (`vmovsd.xmm.xmm.xmm~2`) | `forms.c` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
@@ -287,10 +303,11 @@ without `FI` (PBLENDVB), `DOWN TO` (SHLD), `m := 0, k := 0;` (PDEP),
 
 ## Coverage and TODO
 
-`gen/*.lisp` ends with its counts; `*x86-unread*` lists the rest. EVEX
-(AVX-512), MMX, x87, system and segment operands, VSIB, far pointers and
-branches (`rel`: control flow is the recompiler's, not a semantics) are rows
-not read as forms. Next:
+`gen/*.lisp` ends with its counts; `*x86-unread*` lists the rest. Of EVEX
+(AVX-512), only the scalar forms with embedded rounding are read (below);
+its vector forms, masks, MMX, x87, system and segment operands, VSIB, far
+pointers and branches (`rel`: control flow is the recompiler's, not a
+semantics) are rows not read as forms. Next:
 
 * the procedures some pages call but define under another name
   (`LOGICAL_RIGHT_SHIFT_QWORDS_256b`; a procedure another page defines,

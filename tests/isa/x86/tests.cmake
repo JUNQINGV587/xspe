@@ -49,6 +49,25 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     set_tests_properties(x86_fpdiff_cases PROPERTIES FIXTURES_SETUP x86_fp_cases)
     xspe_eval_test(x86_fpdiff ${XSPE_CORE} ${XSPE_X86} ${x86_fp_cases} ${x86_t}/fpdiff.lisp)
     set_tests_properties(x86_fpdiff PROPERTIES FIXTURES_REQUIRED x86_fp_cases)
+    # the EVEX forms with embedded rounding (gen/avx512.lisp) the same way (fpdiff.c -DFPDIFF_EVEX), where
+    # -march=native has AVX-512F: a CPU without it cannot run them, and the configure says the test is not there
+    include(CheckCSourceCompiles)
+    list(JOIN XSPE_NATIVE_CFLAGS " " CMAKE_REQUIRED_FLAGS)
+    check_c_source_compiles("#ifndef __AVX512F__\n#error no AVX-512F\n#endif\nint main(void) { return 0; }"
+        XSPE_NATIVE_AVX512F)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(XSPE_NATIVE_AVX512F)
+        set(x86_fp_evex_cases ${CMAKE_CURRENT_BINARY_DIR}/x86/fpcases-evex.lisp)
+        add_test(NAME x86_fpdiff_evex_cases
+            COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} "-DFLAGS=${XSPE_NATIVE_CFLAGS};${xspe_strict_fp};-DFPDIFF_EVEX"
+                -DSRC=${x86_t}/fpdiff.c "-DARGS=200;1" -DOUT=${x86_fp_evex_cases} -P ${PROJECT_SOURCE_DIR}/tests/core/fltcases.cmake)
+        set_tests_properties(x86_fpdiff_evex_cases PROPERTIES FIXTURES_SETUP x86_fp_evex_cases)
+        xspe_eval_test(x86_fpdiff_evex ${XSPE_CORE} ${XSPE_X86} ${x86_fp_evex_cases} ${x86_t}/fpdiff.lisp)
+        set_tests_properties(x86_fpdiff_evex PROPERTIES FIXTURES_REQUIRED x86_fp_evex_cases)
+    else()
+        message(STATUS "x86_fpdiff_evex not registered: XSPE_NATIVE_CFLAGS (${XSPE_NATIVE_CFLAGS}) give no AVX-512F "
+            "on this CPU, which the EVEX forms need")
+    endif()
 endif()
 
 # the guest role's step (src/isa/x86/guest.lisp), only where x86 is a guest

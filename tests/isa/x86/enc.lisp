@@ -66,6 +66,18 @@
 (emits "cqo" cqo 0 0 0 0 #x48 #x99)
 (emits "cbw" cbw 0 0 0 0 #x66 #x98)
 (emits "vzeroupper" vzeroupper 0 0 0 0 #xC5 #xF8 #x77)
+;; EVEX with embedded rounding (the forms of gen/avx512.lisp: registers only)
+(emits "vaddsd xmm1, xmm2, xmm3, {rn-sae}" vaddsd.xmm.xmm.xmm.rn-sae 1 3 2 0 #x62 #xF1 #xEF #x18 #x58 #xCB)
+(emits "vaddsd xmm9, xmm10, xmm3, {rz-sae}" vaddsd.xmm.xmm.xmm.rz-sae 9 3 10 0 #x62 #x71 #xAF #x78 #x58 #xCB)
+(emits "vfmadd231sd xmm1, xmm2, xmm11, {rd-sae}" vfmadd231sd.xmm.xmm.xmm.rd-sae 1 11 2 0
+       #x62 #xD2 #xED #x38 #xB9 #xCB)
+(emits "vsqrtss xmm0, xmm1, xmm2, {ru-sae}" vsqrtss.xmm.xmm.xmm.ru-sae 0 2 1 0 #x62 #xF1 #x76 #x58 #x51 #xC2)
+(emits "vcvtsd2si rax, xmm1, {rz-sae}" vcvtsd2si.r64.xmm.rz-sae 0 1 0 0 #x62 #xF1 #xFF #x78 #x2D #xC1)
+(emits "vcvtsd2ss xmm1, xmm2, xmm3, {rd-sae}" vcvtsd2ss.xmm.xmm.xmm.rd-sae 1 3 2 0 #x62 #xF1 #xEF #x38 #x5A #xCB)
+(emits "vcvtss2usi r10d, xmm9, {ru-sae}" vcvtss2usi.r32.xmm.ru-sae 10 9 0 0 #x62 #x51 #x7E #x58 #x79 #xD1)
+(emits "vcvtsi2sd xmm1, xmm2, {rn-sae}, r9" vcvtsi2sd.xmm.xmm.r64.rn-sae 1 9 2 0 #x62 #xD1 #xEF #x18 #x2A #xC9)
+(emits "vcvtsi2ss xmm1, xmm2, {rz-sae}, eax" vcvtsi2ss.xmm.xmm.r32.rz-sae 1 0 2 0 #x62 #xF1 #x6E #x78 #x2A #xC8)
+(emits "vcvtusi2sd xmm1, xmm2, {ru-sae}, r9" vcvtusi2sd.xmm.xmm.r64.ru-sae 1 9 2 0 #x62 #xD1 #xEF #x58 #x7B #xC9)
 (emits-mem "add [rax], rcx" add.r/m64.r64 1 0 16 1 0 0 0 #x48 #x01 #x08)
 (emits-mem "add [rsp + 8], rcx" add.r/m64.r64 1 4 16 1 8 0 0 #x48 #x01 #x4C #x24 #x08)
 (emits-mem "add [rbp], rcx" add.r/m64.r64 1 5 16 1 0 0 0 #x48 #x01 #x4D #x00)
@@ -76,10 +88,29 @@
            #xC5 #xF5 #xFE #x44 #xD8 #xF8)
 (emits-mem "movbe eax, [rcx]" movbe.r32.m32 0 1 16 1 0 0 0 #x0F #x38 #xF0 #x01)
 
+;;; the decoder takes no EVEX instruction a form does not model: an opmask,
+;;; zeroing, a register 16-31 (R', V', X), a reserved bit set otherwise, no
+;;; embedded rounding (EVEX.b clear): no form, where the bytes but that one
+;;; bit are vaddsd xmm1, xmm2, xmm3, {rn-sae}'s
+(let ((insn (make-x86-insn)))
+  (dolist (c '(("an opmask k1" #x62 #xF1 #xEF #x19 #x58 #xCB) ("zeroing" #x62 #xF1 #xEF #x98 #x58 #xCB)
+               ("R' (xmm17)" #x62 #xE1 #xEF #x18 #x58 #xCB) ("V' (xmm18 the source)" #x62 #xF1 #xEF #x10 #x58 #xCB)
+               ("X (xmm19 the r/m)" #x62 #xB1 #xEF #x18 #x58 #xCB) ("P0[3] set" #x62 #xF9 #xEF #x18 #x58 #xCB)
+               ("P1[2] clear" #x62 #xF1 #xEB #x18 #x58 #xCB) ("EVEX.b clear" #x62 #xF1 #xEF #x08 #x58 #xCB)))
+    (loop for b in (cdr c) for k from 0 do (setf (aref *buf* k) b))
+    (let ((form (x86-decode *buf* 0 insn)))
+      (check (format nil "no form for ~A" (car c)) (list (if (< form 0) 'none (x86f-name (nth form (x86-form-list)))))
+             '(none)))))
+
 ;;; every form: emitted (registers 9, 10, 3 and an immediate; memory for a
-;;; memory-only r/m), decoded, emitted again from the decoder's fields
+;;; memory-only r/m), decoded, emitted again from the decoder's fields. An EVEX
+;;; form is a register one: the emitter has no EVEX memory operand (its
+;;; compressed disp8*N, [SDM] Vol. 2A, 2.7.5, is not written)
 (let ((insn (make-x86-insn)) (round 0) (bad 0))
   (dolist (f (x86-form-list))
+    (when (and (= (x86e evex (aref *x86-enc* (x86f-index f))) 1) (x86-mem-operand (x86f-operands f)))
+      (setq bad (+ bad 1))
+      (format t "FAIL ~A: an EVEX form with a memory operand~%" (x86f-name f)))
     (let* ((i (x86f-index f))
            (e (aref *x86-enc* i))
            (mem (= (x86e rmmem e) 1))

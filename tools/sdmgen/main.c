@@ -8,10 +8,11 @@
      gp.lisp      the general-purpose forms (no vector operand)
      sse.lisp     the legacy-encoded vector forms (SSE to SSE4.2, AES, SHA...)
      avx.lisp     the VEX-encoded forms (AVX, AVX2, BMI1/2, FMA...)
+     avx512.lisp  the EVEX-encoded forms read (AVX-512F's scalar forms with embedded rounding)
      unread.lisp  every row of a valid-in-64-bit-mode form whose encoding or semantics is not read, with why
 
    --mode 32 reads the rows valid in protected mode ('Compat/Leg Mode') for src/isa/i386 (package ISA.I386): a flat
-   IA-32 program, 32-bit code and stack segments, no REX and no VEX; DIR then receives gp.lisp, sse.lisp and
+   IA-32 program, 32-bit code and stack segments, no REX, VEX or EVEX; DIR then receives gp.lisp, sse.lisp and
    unread.lisp. An override given after another of the same page replaces it (tools/sdmgen/sdm32).
 
    PAGES, when given, is where the cut pages are written (for reading what the generator read). */
@@ -137,11 +138,12 @@ int main(int argc, char** argv) {
     Buf pages = {0};
     Pages pg;
     Forms fs;
-    unsigned k, counts[3][2] = {{0}};
-    Buf out[3] = {{0}}, un = {0};
-    static const char* const files[3] = {"gp.lisp", "sse.lisp", "avx.lisp"};
-    static const char* const what[3] = {"x86-64 general-purpose instruction forms", "x86-64 legacy SSE forms",
-                                        "x86-64 VEX (AVX, AVX2, BMI) forms"};
+    unsigned k, counts[4][2] = {{0}};
+    Buf out[4] = {{0}}, un = {0};
+    static const char* const files[4] = {"gp.lisp", "sse.lisp", "avx.lisp", "avx512.lisp"};
+    static const char* const what[4] = {"x86-64 general-purpose instruction forms", "x86-64 legacy SSE forms",
+                                        "x86-64 VEX (AVX, AVX2, BMI) forms",
+                                        "x86-64 EVEX (AVX-512) forms: the scalar ones with embedded rounding"};
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--text") && i + 1 < argc) text = argv[++i];
         else if (!strcmp(argv[i], "--sha256") && i + 1 < argc) sha = argv[++i];
@@ -160,19 +162,20 @@ int main(int argc, char** argv) {
     sd_read_pages(pages.s, &pg);
     sd_set_pages(&pg);
     sd_forms(&pg, &fs);
-    static const char* const what32[3] = {"IA-32 general-purpose instruction forms (32-bit mode)",
-                                          "IA-32 legacy-encoded SSE forms (32-bit mode)", ""};
-    for (k = 0; k < 3; ++k) header(&out[k], files[k], sd_mode == 64 ? what[k] : what32[k], rev, sha);
+    static const char* const what32[4] = {"IA-32 general-purpose instruction forms (32-bit mode)",
+                                          "IA-32 legacy-encoded SSE forms (32-bit mode)", "", ""};
+    for (k = 0; k < 4; ++k) header(&out[k], files[k], sd_mode == 64 ? what[k] : what32[k], rev, sha);
     for (k = 0; k < fs.n; ++k) {
         Form* f = &fs.forms[k];
-        int file = f->vex ? 2 : f->vlen ? 1 : 0;
+        int file = f->evex ? 3 : f->vex ? 2 : f->vlen ? 1 : 0;
         defx86(&out[file], f, &counts[file][0], &counts[file][1]);
     }
     header(&un, "unread.lisp", sd_mode == 64 ? "x86-64 rows of the SDM not read, with why" :
                                                "IA-32 (32-bit mode) rows of the SDM not read, with why", rev, sha);
     buf_str(&un, sd_mode == 64 ? ";;; Every row valid in 64-bit mode is" : ";;; Every row valid in 32-bit mode is");
-    buf_str(&un, " a defx86 form (gp, sse, avx) or a row here. A form whose\n"
-                 ";;; semantics is not read is a defx86 with (:unread why); this lists those too, with the rows whose\n"
+    buf_str(&un, sd_mode == 64 ? " a defx86 form (gp, sse, avx, avx512) or a row here. A form whose\n"
+                                 : " a defx86 form (gp, sse, avx) or a row here. A form whose\n");
+    buf_str(&un, ";;; semantics is not read is a defx86 with (:unread why); this lists those too, with the rows whose\n"
                  ";;; encoding or operands are not read.\n\n");
     buf_str(&un, "(defparameter *x86-unread*\n  '(");
     {
@@ -198,8 +201,8 @@ int main(int argc, char** argv) {
         }
     }
     buf_str(&un, "))\n");
-    for (k = 0; k < 3; ++k) {
-        if (sd_mode == 32 && k == 2) continue; /* no VEX forms */
+    for (k = 0; k < 4; ++k) {
+        if (sd_mode == 32 && k >= 2) continue; /* no VEX or EVEX forms */
         buf_fmt(&out[k], ";;; %u forms: %u with semantics, %u unread\n", counts[k][0] + counts[k][1], counts[k][0],
                 counts[k][1]);
         snprintf(path, sizeof path, "%s/%s", dir, files[k]);
@@ -208,8 +211,8 @@ int main(int argc, char** argv) {
     buf_fmt(&un, ";;; %u rows not read as forms\n", fs.nskips);
     snprintf(path, sizeof path, "%s/unread.lisp", dir);
     status |= buf_write(&un, path);
-    fprintf(stderr, "sdmgen: %u forms (gp %u/%u, sse %u/%u, avx %u/%u read), %u rows skipped\n", fs.n, counts[0][0],
-            counts[0][0] + counts[0][1], counts[1][0], counts[1][0] + counts[1][1], counts[2][0],
-            counts[2][0] + counts[2][1], fs.nskips);
+    fprintf(stderr, "sdmgen: %u forms (gp %u/%u, sse %u/%u, avx %u/%u, avx512 %u/%u read), %u rows skipped\n", fs.n,
+            counts[0][0], counts[0][0] + counts[0][1], counts[1][0], counts[1][0] + counts[1][1], counts[2][0],
+            counts[2][0] + counts[2][1], counts[3][0], counts[3][0] + counts[3][1], fs.nskips);
     return status;
 }

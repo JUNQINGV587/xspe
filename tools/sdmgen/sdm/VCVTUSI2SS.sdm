@@ -1,0 +1,20 @@
+# VCVTUSI2SS—Convert Unsigned Integer to Scalar Single Precision Floating-Point Value -- override
+# Erratum L-46 (as CVTSI2SS's page): the section converts 'SRC[63:0]', a name the three-operand form doesn't have; its
+# integer is SRC2 (VCVTUSI2SD's page writes it so, and the Description says 'the second source operand'). Read as SRC1,
+# VCVTUSI2SS converted the low bits of the xmm register (x86_fpdiff_evex). Here the section with SRC2.
+@operation
+VCVTUSI2SS (EVEX Encoded Version)
+IF (SRC2 *is register*) AND (EVEX.b = 1)
+    THEN
+         SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION(EVEX.RC);
+    ELSE
+         SET_ROUNDING_MODE_FOR_THIS_INSTRUCTION(MXCSR.RC);
+FI;
+IF 64-Bit Mode And OperandSize = 64
+THEN
+    DEST[31:0] := Convert_UInteger_To_Single_Precision_Floating_Point(SRC2[63:0]);
+ELSE
+    DEST[31:0] := Convert_UInteger_To_Single_Precision_Floating_Point(SRC2[31:0]);
+FI;
+DEST[127:32] := SRC1[127:32]
+DEST[MAXVL-1:128] := 0

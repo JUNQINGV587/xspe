@@ -87,15 +87,25 @@ static const char* parse_opcode(Form* f, const char* s0) {
             continue;
         }
         if (!strcmp(t, "REX") || starts(t, "REX.R")) return "a REX row (the encoder adds REX where it is needed)";
-        if (starts(t, "EVEX.")) return "EVEX (AVX-512) is not modelled";
-        if (starts(t, "VEX.")) {
-            char* q = t + 4;
+        if (starts(t, "VEX.") || starts(t, "EVEX.")) {
+            /* EVEX's fields as VEX's (Vol. 2A, 2.7.1, Table 2-32): its pp, map and W; 'LLIG', EVEX.L'L ignored,
+               is a scalar form's */
+            int ev = t[0] == 'E';
+            char* q = t + (ev ? 5 : 4);
+            /* 32-bit mode reads no EVEX form (no i386 model has AVX-512) */
+            if (ev && sd_mode == 32) return "EVEX (AVX-512) is not modelled";
             f->vex = 1;
+            f->evex = ev;
             while (*q) {
                 char* dot = strchr(q, '.');
                 size_t l = dot ? (size_t)(dot - q) : strlen(q);
 #define IS(x) (l == strlen(x) && !strncmp(q, x, l))
-                if (IS("LZ") || IS("L0") || IS("128")) f->vex_l = 0;
+                if (ev && (IS("128") || IS("256") || IS("512")))
+                    return "an EVEX vector form: only the scalar forms with embedded rounding ({er}) are read";
+                if (ev && (IS("MAP5") || IS("MAP6"))) return "an EVEX map 5 or 6 form (AVX512-FP16) is not modelled";
+                if (ev && IS("LLIG")) f->vex_l = 0, f->vex_lig = 1;
+                else if (ev && IS("NP")) f->vex_pp = 0;
+                else if (IS("LZ") || IS("L0") || IS("128")) f->vex_l = 0;
                 else if (IS("LIG")) f->vex_l = 0, f->vex_lig = 1;
                 else if (IS("L1") || IS("256")) f->vex_l = 1;
                 else if (IS("66")) f->vex_pp = 1;
@@ -107,12 +117,12 @@ static const char* parse_opcode(Form* f, const char* s0) {
                 else if (IS("W0")) f->vex_w = 0;
                 else if (IS("W1")) f->vex_w = 1;
                 else if (IS("WIG")) f->vex_w = 0, f->vex_wig = 1;
-                else return "a VEX field it can't read";
+                else return ev ? "an EVEX field it can't read" : "a VEX field it can't read";
 #undef IS
                 q += l;
                 if (*q == '.') ++q;
             }
-            if (!f->vex_map) return "a VEX prefix without its map";
+            if (!f->vex_map) return ev ? "an EVEX prefix without its map" : "a VEX prefix without its map";
             f->map = f->vex_map;
             continue;
         }
@@ -294,6 +304,34 @@ static int role_of(const char* s, int* read, int* write) {
     return R_FIXED;
 }
 
+/* an EVEX row's instruction column as its forms read it: the opmask ('{k1}{z}', '{k1}') dropped, the forms having
+   none (EVEX.aaa = 000: no masking, Vol. 2A, 2.7.3), and the operand marked '{er}' a register with the mark
+   removed, embedded rounding being of the register-to-register forms only (2.7.8: 'Static rounding control ...
+   applies only to register-to-register flavor'). 1 when the row has an {er} operand, its last; 0 when it has none;
+   -1 when one is not the last (no row has it so) */
+static int evex_column(char* ins) {
+    char *p, *start, *slash;
+    while ((p = strstr(ins, "{k1}")) != NULL) {
+        char* e = p + 4;
+        if (!strncmp(e, "{z}", 3)) e += 3;
+        while (p > ins && p[-1] == ' ') --p;
+        memmove(p, e, strlen(e) + 1);
+    }
+    p = strstr(ins, "{er}");
+    if (!p) return 0;
+    if (p[4] && strspn(p + 4, " ") != strlen(p + 4)) return -1;
+    while (p > ins && p[-1] == ' ') --p;
+    *p = 0;
+    for (start = p; start > ins && start[-1] != ' ' && start[-1] != ','; --start)
+        ;
+    /* xmm3/m64 -> xmm3, r/m64 -> r64, r64/m64 -> r64 */
+    slash = strchr(start, '/');
+    if (slash && slash[1] == 'm' && slash == start + 1 && start[0] == 'r') memmove(slash, slash + 2, strlen(slash + 2) + 1);
+    else if (slash)
+        *slash = 0;
+    return 1;
+}
+
 /* the 16-bit forms whose rows have no operand to say so: the operand-size prefix the opcode column leaves out */
 static int word_form(const char* m) {
     static const char* const w[] = {"CBW", "CWD", "CMPSW", "LODSW", "MOVSW", "SCASW", "STOSW", "INSW", "OUTSW",
@@ -374,13 +412,14 @@ static void forms_of(const Page* p, Forms* out) {
         Form f;
         char ins[128];
         char* ops[6];
-        int n = 0, k, skipcol = 0;
+        int n = 0, k, skipcol = 0, er = 0;
         const PEnc* enc = NULL;
         const char* why = NULL;
         memset(&f, 0, sizeof f);
         f.page = p;
         f.row = row;
         f.cc = -1;
+        f.rc = -1;
         /* SHLD's 'MRC Valid | N.E.': pdftotext ran the Op/En and the 64-bit mode's cell together, so the modes are
            one cell to the left (S-13) */
         {
@@ -411,6 +450,7 @@ static void forms_of(const Page* p, Forms* out) {
             continue;
         }
         strcpy(ins, row->c[1]);
+        if (starts(row->c[0], "EVEX.")) er = evex_column(ins);
         {
             char* sp = strchr(ins, ' ');
             char* q;
@@ -450,6 +490,10 @@ static void forms_of(const Page* p, Forms* out) {
         /* 32-bit mode has no REX prefix (Vol. 2A, 2.2.1); its VEX forms (AVX) no model of i386 has */
         if (!why && sd_mode == 32 && f.rex_w) why = "REX.W: 64-bit mode only";
         if (!why && sd_mode == 32 && f.vex) why = "VEX (AVX): no i386 model has it";
+        /* of EVEX, the scalar forms whose rounding the instruction fixes (EVEX.b = 1, EVEX.RC), the native code of a
+           guest's operation in a rounding mode of its own; the forms under MXCSR's are VEX's */
+        if (!why && f.evex && !er) why = "an EVEX form without embedded rounding: only the scalar forms with {er} are read";
+        if (!why && f.evex && er < 0) why = "an {er} operand that is not the last";
         if (why) {
             skip(out, p, row, why);
             continue;
@@ -580,7 +624,25 @@ static void forms_of(const Page* p, Forms* out) {
             condition_of(&f, row->c[6]);
         }
         lisp_name(&f);
-        add_form(out, &f);
+        if (!f.evex) {
+            add_form(out, &f);
+            continue;
+        }
+        /* an {er} row: a form per rounding EVEX.RC names, each its own instruction (Vol. 2A, 2.7.8, Table 2-38:
+           '00b: SAE + RNE ... 11b: SAE + RZ'), the mode written as an assembler writes it */
+        for (k = 0; k < 4; ++k) {
+            static const char* const rcs[4] = {"rn-sae", "rd-sae", "ru-sae", "rz-sae"};
+            Form g = f;
+            size_t l;
+            g.rc = k;
+            l = strlen(g.name);
+            snprintf(g.name + l, sizeof g.name - l, ".%s", rcs[k]);
+            l = strlen(g.text);
+            snprintf(g.text + l, sizeof g.text - l, "{%s}", rcs[k]);
+            l = strlen(g.opcode);
+            snprintf(g.opcode + l, sizeof g.opcode - l, " {%s}", rcs[k]);
+            add_form(out, &g);
+        }
     }
 }
 

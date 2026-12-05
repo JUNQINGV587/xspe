@@ -66,8 +66,9 @@
     (:br call ret jmp)
     (:crc32 crc32)
     (:lock xadd cmpxchg)
-    (:cvti2f cvtsi2ss cvtsi2sd)
-    (:cvtf2i cvttss2si cvttsd2si cvtss2si cvtsd2si)
+    ;; the unsigned ones (EVEX only) priced as the signed: an estimate, ucas names only those
+    (:cvti2f cvtsi2ss cvtsi2sd cvtusi2ss cvtusi2sd)
+    (:cvtf2i cvttss2si cvttsd2si cvtss2si cvtsd2si cvtss2usi cvtsd2usi)
     ;; waiting (monitorx and mwaitx, AMD's, have no form here: only the waits price :mwaitx)
     (:pause pause)
     (:rdtsc rdtsc)
@@ -147,7 +148,7 @@
   '((:sse2 . "sse2") (:sse3 . "sse3") (:ssse3 . "ssse3") (:sse4-1 . "sse4.1") (:sse4-2 . "sse4.2")
     (:popcnt . "popcnt") (:lzcnt . "lzcnt") (:bmi1 . "bmi") (:bmi2 . "bmi2") (:avx . "avx")
     (:avx2 . "avx2") (:fma . "fma") (:f16c . "f16c") (:pclmulqdq . "pclmul") (:aes . "aes")
-    (:adx . "adx") (:movbe . "movbe") (:gfni . "gfni") (:vaes . "vaes"))
+    (:adx . "adx") (:movbe . "movbe") (:gfni . "gfni") (:vaes . "vaes") (:avx512f . "avx512f"))
   "a form's CPUID features (:cpuid) that ucas tracks, by ucas's name")
 
 (defvar *x86-mnemonic-classes* (make-hash-table :test 'equal))

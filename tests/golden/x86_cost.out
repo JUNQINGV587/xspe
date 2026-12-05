@@ -28,7 +28,7 @@ vpmaskmovd.m128.xmm.xmm vmaskst x: lat 1 rtp 6 uops 4 [AGU1 AGU2] u units 6001
 movbe.m64.r64 store x: lat 1 rtp 0.5 uops 1 [AGU1 AGU2] d units 501
 cpuid unpriced x: lat 18 rtp 12 uops 20 [ALU0 ALU1 ALU2 ALU3] e units 12018
 movsd unpriced x: lat 18 rtp 12 uops 20 [ALU0 ALU1 ALU2 ALU3] e units 12018
-coverage: 1553 of 1840 forms priced, 1426 of 1497 with semantics; 0 priced but lacking in znver4
+coverage: 1749 of 2044 forms priced, 1622 of 1693 with semantics; 0 priced but lacking in znver4
 alu: 225 forms, 31 mnemonics, added: bswap bt btc btr bts cbw cdq cdqe clc cmc cqo cwd cwde movsx movsxd movzx nop stc xchg
 lea: 3 forms, 1 mnemonics
 shift: 48 forms, 6 mnemonics, added: sal
@@ -49,8 +49,8 @@ load: 7 forms, 2 mnemonics, added: movbe pop
 store: 14 forms, 4 mnemonics, added: movbe movdiri movnti push
 crc32: 5 forms, 1 mnemonics
 lock: 8 forms, 2 mnemonics
-cvti2f: 8 forms, 4 mnemonics
-cvtf2i: 16 forms, 8 mnemonics, added: cvtsd2si vcvtsd2si
+cvti2f: 32 forms, 6 mnemonics, added: vcvtusi2sd vcvtusi2ss
+cvtf2i: 48 forms, 10 mnemonics, added: cvtsd2si vcvtsd2si vcvtsd2usi vcvtss2usi
 movx2g: 4 forms, 4 mnemonics
 movg2x: 4 forms, 4 mnemonics
 pause: 1 forms, 1 mnemonics
@@ -75,19 +75,19 @@ vextr: 12 forms, 10 mnemonics, added: extractps vextractps
 vinsr: 8 forms, 8 mnemonics
 vpmovx: 36 forms, 24 mnemonics
 vhadd: 30 forms, 20 mnemonics, added: haddpd hsubpd hsubps phaddsw vhaddpd vhsubpd vhsubps vphaddsw
-vfadd: 26 forms, 20 mnemonics, added: addsd addsubpd addsubps subpd subsd subss vaddsd vaddsubpd vaddsubps vsubpd vsubsd vsubss
-vfmul: 10 forms, 8 mnemonics, added: mulsd vmulsd
-vfma: 92 forms, 60 mnemonics, added: vfnmsub132pd vfnmsub132ps vfnmsub132sd vfnmsub132ss vfnmsub213pd vfnmsub213ps vfnmsub213sd vfnmsub213ss vfnmsub231pd vfnmsub231ps vfnmsub231sd vfnmsub231ss
-vfdivs: 5 forms, 4 mnemonics
-vfdivd: 5 forms, 4 mnemonics
-vfsqrts: 5 forms, 4 mnemonics
-vfsqrtd: 5 forms, 4 mnemonics
+vfadd: 42 forms, 20 mnemonics, added: addsd addsubpd addsubps subpd subsd subss vaddsd vaddsubpd vaddsubps vsubpd vsubsd vsubss
+vfmul: 18 forms, 8 mnemonics, added: mulsd vmulsd
+vfma: 188 forms, 60 mnemonics, added: vfnmsub132pd vfnmsub132ps vfnmsub132sd vfnmsub132ss vfnmsub213pd vfnmsub213ps vfnmsub213sd vfnmsub213ss vfnmsub231pd vfnmsub231ps vfnmsub231sd vfnmsub231ss
+vfdivs: 9 forms, 4 mnemonics
+vfdivd: 9 forms, 4 mnemonics
+vfsqrts: 9 forms, 4 mnemonics
+vfsqrtd: 9 forms, 4 mnemonics
 vrcp: 10 forms, 8 mnemonics, added: rcpss rsqrtss vrcpss vrsqrtss
 vround: 10 forms, 8 mnemonics, added: roundsd roundss vroundsd vroundss
 vfminmax: 20 forms, 16 mnemonics, added: maxsd maxss minsd minss vmaxsd vmaxss vminsd vminss
 vfcmp: 10 forms, 8 mnemonics, added: cmpsd cmpss vcmpsd vcmpss
 vcvt: 9 forms, 6 mnemonics
-vcvtw: 20 forms, 14 mnemonics, added: cvtsd2ss cvtss2sd cvttpd2dq vcvtph2ps vcvtps2ph vcvtsd2ss vcvtss2sd vcvttpd2dq
+vcvtw: 24 forms, 14 mnemonics, added: cvtsd2ss cvtss2sd cvttpd2dq vcvtph2ps vcvtps2ph vcvtsd2ss vcvtss2sd vcvttpd2dq
 vgf2p8: 5 forms, 4 mnemonics
 pclmul: 2 forms, 2 mnemonics
 aes: 16 forms, 12 mnemonics, added: aesimc aeskeygenassist vaesimc vaeskeygenassist
@@ -96,6 +96,6 @@ vload: 6 forms, 4 mnemonics, added: lddqu movntdqa vlddqu vmovntdqa
 vstore: 9 forms, 6 mnemonics, added: movntdq movntpd movntps vmovntdq vmovntpd vmovntps
 vmaskld: 4 forms, 2 mnemonics, added: vpmaskmovq
 vmaskst: 6 forms, 4 mnemonics, added: maskmovdqu vmaskmovdqu vpmaskmovq
-mnemonics: 559 named by ucas, 213 added
+mnemonics: 559 named by ucas, 217 added
 unpriced with semantics: clac cld cli clui cmpsb cmpsw cmpsd cmpsq cmpxchg8b.m64 cmpxchg16b.m128 emms endbr64 fnclex fninit fldcw.m2byte fnstcw.m2byte fnstsw.m2byte fnstsw.ax jecxz.rel8 jrcxz.rel8 ldmxcsr.m32 leave leave~2 lodsb lodsw lodsd lodsq mfence movsb movsw movsd movsq popf popfq prefetcht0.m8 prefetcht1.m8 prefetcht2.m8 prefetchnta.m8 prefetchit0.m8 prefetchit1.m8 prefetchw.m8 pushf pushfq scasb scasw scasd scasq sfence stac std sti stmxcsr.m32 stosb stosw stosd stosq stui ud01.r32.r/m32 ud1.r32.r/m32 ud2 udb wait fwait wrpkru dpps.xmm.xmm/m128.imm8 sha1msg1.xmm.xmm/m128 vdpps.xmm.xmm.xmm/m128.imm8 vdpps.ymm.ymm.ymm/m256.imm8 vldmxcsr.m32 vstmxcsr.m32 vzeroupper
 [exit 0]

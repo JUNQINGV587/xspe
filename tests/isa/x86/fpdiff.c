@@ -19,6 +19,12 @@
  * form whose destination is not a source: VCMPSD's xmm1 xmm1 xmm2). The FMA
  * forms are 213, written as the instruction (see FMA below).
  *
+ * Built with -DFPDIFF_EVEX it writes the cases of the EVEX forms with
+ * embedded rounding (src/isa/x86/gen/avx512.lisp: each in the four roundings
+ * {rn-sae} ... {rz-sae}) instead, of x86_fpdiff_evex: their MXCSR after shows
+ * the exceptions they suppress, under the same random DAZ and FTZ. That
+ * needs a CPU with AVX-512F (and -march=native to say so).
+ *
  * usage: fpdiff CASES-PER-FORM SEED
  */
 #include <immintrin.h>
@@ -149,6 +155,65 @@ PS(addss, _mm_add_ss(a, b)) PS(subss, _mm_sub_ss(a, b)) PS(mulss, _mm_mul_ss(a, 
 PS(addps, _mm_add_ps(a, b)) PS(subps, _mm_sub_ps(a, b)) PS(mulps, _mm_mul_ps(a, b)) PS(divps, _mm_div_ps(a, b))
 PS(addsubps, _mm_addsub_ps(a, b)) PS(haddps, _mm_hadd_ps(a, b)) PS(hsubps, _mm_hsub_ps(a, b))
 
+#ifdef FPDIFF_EVEX
+#ifndef __AVX512F__
+#error "FPDIFF_EVEX: the compiler's -march=native has no AVX-512F: this CPU cannot run the EVEX forms"
+#endif
+/* each EVEX form in its four roundings: NAME_rn ... NAME_rz from an intrinsic E(r) of the rounding r */
+#define RN_ (_MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC)
+#define RD_ (_MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC)
+#define RU_ (_MM_FROUND_TO_POS_INF | _MM_FROUND_NO_EXC)
+#define RZ_ (_MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC)
+#define ER4(K, name, E) K(name##_rn, E(RN_)) K(name##_rd, E(RD_)) K(name##_ru, E(RU_)) K(name##_rz, E(RZ_))
+#define E_ADDSD(r) _mm_add_round_sd(a, b, r)
+#define E_SUBSD(r) _mm_sub_round_sd(a, b, r)
+#define E_MULSD(r) _mm_mul_round_sd(a, b, r)
+#define E_DIVSD(r) _mm_div_round_sd(a, b, r)
+#define E_SQRTSD(r) _mm_sqrt_round_sd(a, b, r)
+#define E_ADDSS(r) _mm_add_round_ss(a, b, r)
+#define E_SUBSS(r) _mm_sub_round_ss(a, b, r)
+#define E_MULSS(r) _mm_mul_round_ss(a, b, r)
+#define E_DIVSS(r) _mm_div_round_ss(a, b, r)
+#define E_SQRTSS(r) _mm_sqrt_round_ss(a, b, r)
+#define E_CVTSD2SS(r) CS(_mm_cvt_roundsd_ss(AS(a), b, r))
+#define E_CVTSD2SI32(r) ((void)a, CI(_mm_cvtsi64_si128((uint32_t)_mm_cvt_roundsd_si32(b, r))))
+#define E_CVTSD2SI64(r) ((void)a, CI(_mm_cvtsi64_si128(_mm_cvt_roundsd_si64(b, r))))
+#define E_CVTSS2SI32(r) ((void)a, CI(_mm_cvtsi64_si128((uint32_t)_mm_cvt_roundss_si32(AS(b), r))))
+#define E_CVTSS2SI64(r) ((void)a, CI(_mm_cvtsi64_si128(_mm_cvt_roundss_si64(AS(b), r))))
+#define E_CVTSD2USI32(r) ((void)a, CI(_mm_cvtsi64_si128((uint32_t)_mm_cvt_roundsd_u32(b, r))))
+#define E_CVTSD2USI64(r) ((void)a, CI(_mm_cvtsi64_si128((long long)_mm_cvt_roundsd_u64(b, r))))
+#define E_CVTSS2USI32(r) ((void)a, CI(_mm_cvtsi64_si128((uint32_t)_mm_cvt_roundss_u32(AS(b), r))))
+#define E_CVTSS2USI64(r) ((void)a, CI(_mm_cvtsi64_si128((long long)_mm_cvt_roundss_u64(AS(b), r))))
+#define E_CVTSI2SD64(r) _mm_cvt_roundsi64_sd(a, LO(b), r)
+#define E_CVTSI2SS32(r) CS(_mm_cvt_roundsi32_ss(AS(a), (int)LO(b), r))
+#define E_CVTSI2SS64(r) CS(_mm_cvt_roundsi64_ss(AS(a), LO(b), r))
+#define E_CVTUSI2SD64(r) _mm_cvt_roundu64_sd(a, (unsigned long long)LO(b), r)
+#define E_CVTUSI2SS32(r) CS(_mm_cvt_roundu32_ss(AS(a), (unsigned)LO(b), r))
+#define E_CVTUSI2SS64(r) CS(_mm_cvt_roundu64_ss(AS(a), (unsigned long long)LO(b), r))
+ER4(PD, eaddsd, E_ADDSD) ER4(PD, esubsd, E_SUBSD) ER4(PD, emulsd, E_MULSD) ER4(PD, edivsd, E_DIVSD)
+ER4(PD, esqrtsd, E_SQRTSD) ER4(PS, eaddss, E_ADDSS) ER4(PS, esubss, E_SUBSS) ER4(PS, emulss, E_MULSS)
+ER4(PS, edivss, E_DIVSS) ER4(PS, esqrtss, E_SQRTSS) ER4(PD, ecvtsd2ss, E_CVTSD2SS)
+ER4(PD, ecvtsd2si32, E_CVTSD2SI32) ER4(PD, ecvtsd2si64, E_CVTSD2SI64) ER4(PD, ecvtss2si32, E_CVTSS2SI32)
+ER4(PD, ecvtss2si64, E_CVTSS2SI64) ER4(PD, ecvtsd2usi32, E_CVTSD2USI32) ER4(PD, ecvtsd2usi64, E_CVTSD2USI64)
+ER4(PD, ecvtss2usi32, E_CVTSS2USI32) ER4(PD, ecvtss2usi64, E_CVTSS2USI64) ER4(PD, ecvtsi2sd64, E_CVTSI2SD64)
+ER4(PD, ecvtsi2ss32, E_CVTSI2SS32) ER4(PD, ecvtsi2ss64, E_CVTSI2SS64) ER4(PD, ecvtusi2sd64, E_CVTUSI2SD64)
+ER4(PD, ecvtusi2ss32, E_CVTUSI2SS32) ER4(PD, ecvtusi2ss64, E_CVTUSI2SS64)
+/* the FMA forms by the instruction, as FMA above, the rounding first in AT&T's order ('%{' a brace in asm) */
+#define EFMA(type, name, rc) \
+	static type e##name##_##rc(type a, type b, type c) \
+	{ __asm__("v" #name " %{" #rc "-sae%}, %2, %1, %0" : "+x"(a) : "x"(b), "x"(c)); return a; }
+#define EFMA4(type, name) EFMA(type, name, rn) EFMA(type, name, rd) EFMA(type, name, ru) EFMA(type, name, rz)
+EFMA4(__m128d, fmadd213sd) EFMA4(__m128d, fmsub213sd) EFMA4(__m128d, fnmadd213sd) EFMA4(__m128d, fnmsub213sd)
+EFMA4(__m128, fmadd213ss) EFMA4(__m128, fmsub213ss) EFMA4(__m128, fnmadd213ss) EFMA4(__m128, fnmsub213ss)
+/* a table row per rounding: FORM's name with its rounding, the double (D) or single (S) function */
+#define EROW(form, w, D, S, fn) {form ".RN-SAE", w, D(fn##_rn), S(fn##_rn), 0}, {form ".RD-SAE", w, D(fn##_rd), S(fn##_rd), 0}, \
+	{form ".RU-SAE", w, D(fn##_ru), S(fn##_ru), 0}, {form ".RZ-SAE", w, D(fn##_rz), S(fn##_rz), 0}
+#define FD(f) f
+#define FS(f) 0
+#define ND(f) 0
+#define NS(f) f
+#endif
+
 static const struct {
 	const char *form;
 	int w;
@@ -156,6 +221,28 @@ static const struct {
 	fps s;
 	int imm; /* the immediate's bits (0: none); -1: COMISD's flags */
 } forms[] = {
+#ifdef FPDIFF_EVEX
+	EROW("VADDSD.XMM.XMM.XMM", 64, FD, FS, eaddsd), EROW("VSUBSD.XMM.XMM.XMM", 64, FD, FS, esubsd),
+	EROW("VMULSD.XMM.XMM.XMM", 64, FD, FS, emulsd), EROW("VDIVSD.XMM.XMM.XMM", 64, FD, FS, edivsd),
+	EROW("VSQRTSD.XMM.XMM.XMM", 64, FD, FS, esqrtsd),
+	EROW("VADDSS.XMM.XMM.XMM", 32, ND, NS, eaddss), EROW("VSUBSS.XMM.XMM.XMM", 32, ND, NS, esubss),
+	EROW("VMULSS.XMM.XMM.XMM", 32, ND, NS, emulss), EROW("VDIVSS.XMM.XMM.XMM", 32, ND, NS, edivss),
+	EROW("VSQRTSS.XMM.XMM.XMM", 32, ND, NS, esqrtss),
+	EROW("VFMADD213SD.XMM.XMM.XMM", 64, FD, FS, efmadd213sd), EROW("VFMSUB213SD.XMM.XMM.XMM", 64, FD, FS, efmsub213sd),
+	EROW("VFNMADD213SD.XMM.XMM.XMM", 64, FD, FS, efnmadd213sd),
+	EROW("VFNMSUB213SD.XMM.XMM.XMM", 64, FD, FS, efnmsub213sd),
+	EROW("VFMADD213SS.XMM.XMM.XMM", 32, ND, NS, efmadd213ss), EROW("VFMSUB213SS.XMM.XMM.XMM", 32, ND, NS, efmsub213ss),
+	EROW("VFNMADD213SS.XMM.XMM.XMM", 32, ND, NS, efnmadd213ss),
+	EROW("VFNMSUB213SS.XMM.XMM.XMM", 32, ND, NS, efnmsub213ss),
+	EROW("VCVTSD2SS.XMM.XMM.XMM", 64, FD, FS, ecvtsd2ss),
+	EROW("VCVTSD2SI.R32.XMM", 64, FD, FS, ecvtsd2si32), EROW("VCVTSD2SI.R64.XMM", 64, FD, FS, ecvtsd2si64),
+	EROW("VCVTSS2SI.R32.XMM", 32, FD, FS, ecvtss2si32), EROW("VCVTSS2SI.R64.XMM", 32, FD, FS, ecvtss2si64),
+	EROW("VCVTSD2USI.R32.XMM", 64, FD, FS, ecvtsd2usi32), EROW("VCVTSD2USI.R64.XMM", 64, FD, FS, ecvtsd2usi64),
+	EROW("VCVTSS2USI.R32.XMM", 32, FD, FS, ecvtss2usi32), EROW("VCVTSS2USI.R64.XMM", 32, FD, FS, ecvtss2usi64),
+	EROW("VCVTSI2SD.XMM.XMM.R64", 0, FD, FS, ecvtsi2sd64), EROW("VCVTSI2SS.XMM.XMM.R32", 0, FD, FS, ecvtsi2ss32),
+	EROW("VCVTSI2SS.XMM.XMM.R64", 0, FD, FS, ecvtsi2ss64), EROW("VCVTUSI2SD.XMM.XMM.R64", 0, FD, FS, ecvtusi2sd64),
+	EROW("VCVTUSI2SS.XMM.XMM.R32", 0, FD, FS, ecvtusi2ss32), EROW("VCVTUSI2SS.XMM.XMM.R64", 0, FD, FS, ecvtusi2ss64),
+#else
 	{"CMPSD.XMM.XMM/M64.IMM8", 64, cmpsd, 0, 3}, {"CMPPD.XMM.XMM/M128.IMM8", 64, cmppd, 0, 3},
 	{"CMPSS.XMM.XMM/M32.IMM8", 32, 0, cmpss, 3}, {"CMPPS.XMM.XMM/M128.IMM8", 32, 0, cmpps, 3},
 	{"VCMPSD.XMM.XMM.XMM/M64.IMM8", 64, cmpsd, 0, 5}, {"VCMPPD.XMM.XMM.XMM/M128.IMM8", 64, cmppd, 0, 5},
@@ -203,6 +290,7 @@ static const struct {
 	{"CVTTSS2SI.R32.XMM/M32", 32, cvttss2si32, 0, 0}, {"CVTTSS2SI.R64.XMM/M32", 32, cvttss2si64, 0, 0},
 	{"CVTSI2SD.XMM.R32/M32", 0, cvtsi2sd32, 0, 0},   {"CVTSI2SD.XMM.R/M64", 0, cvtsi2sd64, 0, 0},
 	{"CVTSI2SS.XMM.R/M32", 0, cvtsi2ss32, 0, 0},   {"CVTSI2SS.XMM.R/M64", 0, cvtsi2ss64, 0, 0},
+#endif
 };
 
 static volatile uint64_t va[2], vb[2], vc[2];
@@ -226,7 +314,12 @@ int main(int argc, char **argv)
 	int n = argc > 1 ? atoi(argv[1]) : 20, i, k, total = 0;
 	unsigned csr0 = _mm_getcsr();
 	state = argc > 2 ? strtoull(argv[2], NULL, 0) * 0x9E3779B97F4A7C15ull | 1 : 1;
-	printf(";; generated by tests/isa/x86/fpdiff.c (seed %s) on this machine's CPU: see there\n",
+	printf(";; generated by tests/isa/x86/fpdiff.c%s (seed %s) on this machine's CPU: see there\n",
+#ifdef FPDIFF_EVEX
+	       " -DFPDIFF_EVEX",
+#else
+	       "",
+#endif
 	       argc > 2 ? argv[2] : "1");
 	printf("(in-package :isa.x86)\n(defparameter *fp-cases* nil)\n");
 	printf("(defmacro fp-case (&rest c) `(push ',c *fp-cases*))\n");

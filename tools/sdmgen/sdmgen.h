@@ -150,7 +150,7 @@ typedef struct {
     const Page* page;
     const PRow* row;
     char mnem[24];
-    char text[96];  /* the instruction column */
+    char text[96];  /* the instruction column (an EVEX form's without its mask, its {er} the rounding it fixes) */
     char name[64];  /* the Lisp name */
     char opcode[64];
     char feature[40];
@@ -159,8 +159,10 @@ typedef struct {
     Opnd op[5];
     int opsize; /* the operand size: GPR forms, 8 16 32 64; 0 for none */
     int vlen;   /* a vector form's length: 128, 256; 0 none */
-    /* the encoding */
+    /* the encoding; an EVEX form (AVX-512, Vol. 2A, 2.7) sets vex too (its pp, map, W and LIG are VEX's) */
     int vex, vex_l, vex_pp, vex_map, vex_w, vex_wig, vex_lig;
+    int evex;
+    int rc; /* an EVEX form's embedded rounding (EVEX.b = 1, EVEX.RC: 0 RN, 1 RD, 2 RU, 3 RZ), -1 none */
     int p66, prep; /* 66; F3 = 1, F2 = 2 */
     int rex_w;
     int map;       /* 0 one-byte, 1 0F, 2 0F38, 3 0F3A */

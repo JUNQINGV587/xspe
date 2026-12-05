@@ -320,19 +320,25 @@
   ;; :finite: the lane cover binds it only to binary64 operands DOUBLE-FACTS
   ;; shows finite (a pair of infinities makes an invalid operation, which
   ;; the bind of one operand cannot see), and the prover leaves its result
-  ;; free where it may be a NaN (prove.lisp's floats).
+  ;; free where it may be a NaN (prove.lisp's floats). An EVEX form with
+  ;; embedded rounding (gen/avx512.lisp: x86-fp's :er) rounds in the mode
+  ;; it names, with no flag and no exception (SAE): its tile is the same
+  ;; primitive in that mode, a form only a build CPU with AVX-512F has
+  ;; (X86-FORM-HOST-P).
 
   (defun x86-reset-mxcsr-form (x)
     "X, a float form's semantics, with each x86-fp and x86-fp-fma (fp.lisp)
-     as its IEEE primitive in round to nearest even"
+     as its IEEE primitive in round to nearest even, or in the mode an EVEX
+     form's embedded rounding (:er) names"
     (cond ((or (atom x) (eq (car x) 'quote)) x)
           ((and (symbolp (car x)) (string= (symbol-name (car x)) "X86-FP"))
-           (destructuring-bind (op fmt args) (cdr x)
-             `(,op ,fmt :rne ,@(mapcar #'x86-reset-mxcsr-form args))))
+           (destructuring-bind (op fmt args &key (er :rne)) (cdr x)
+             `(,op ,fmt ,er ,@(mapcar #'x86-reset-mxcsr-form args))))
           ((and (symbolp (car x)) (string= (symbol-name (car x)) "X86-FP-FMA"))
            (destructuring-bind (fmt (a b c) &rest opts) (cdr x)
-             (let ((a (x86-reset-mxcsr-form a)) (b (x86-reset-mxcsr-form b)) (c (x86-reset-mxcsr-form c)))
-               `(ffma ,fmt :rne ,(if (member :negate-product opts) `(fneg ,fmt ,a) a) ,b
+             (let ((a (x86-reset-mxcsr-form a)) (b (x86-reset-mxcsr-form b)) (c (x86-reset-mxcsr-form c))
+                   (er (or (second (member :er opts)) :rne)))
+               `(ffma ,fmt ,er ,(if (member :negate-product opts) `(fneg ,fmt ,a) a) ,b
                       ,(if (member :negate-addend opts) `(fneg ,fmt ,c) c)))))
           ((symbolp (car x)) (cons (car x) (mapcar #'x86-reset-mxcsr-form (cdr x))))
           (t (mapcar #'x86-reset-mxcsr-form x))))
