@@ -26,7 +26,9 @@
 
 (defpackage :gsvk
   (:use :cl :core :isa.gs :present)
-  (:export #:gsvk-open #:gsvk-open-p #:gsvk-upload-pages #:gsvk-xfer-begin #:gsvk-xfer-word #:gsvk-xfer-flush
+  (:export #:gsvk-open #:gsvk-open-p #:gsvk-upload-pages #:gsvk-draw #:gsvk-pages-of #:gsvk-drawn #:gsvk-declined
+           #:gsvk-drawn-x0 #:gsvk-drawn-y0 #:gsvk-drawn-x1 #:gsvk-drawn-y1 #:gsvk-drawn-fbp #:gsvk-drawn-fbw
+           #:gsvk-drawn-fpsm #:gsvk-drawn-zbp #:gsvk-drawn-zpsm #:gsvk-drawn-z #:gsvk-xfer-begin #:gsvk-xfer-word #:gsvk-xfer-flush
            #:gsvk-xfer-active-p #:gsvk-picture #:gsvk-picture-hash #:gsvk-read #:gsvk-word
            #:gsvk-dispatches #:gsvk-uploaded-pages #:gsvk-xfer-pixels #:gsvk-xfer-declined))
 
@@ -229,6 +231,304 @@
     (sx-when-end merge))
   (sx-end))
 
+;;; ---- drawing: the reference's primitives and pixel pipeline (draw.lisp), with the GPU's floats ----------
+;;; HLE semantics (docs/gfx.md, "Exactness"; the maintainer's answer of 2026-12-05): every integer step as
+;;; the reference's, its single and double float steps in the GPU's own floats, OpFDiv's 2.5 ULP included,
+;;; so a value the reference floors may land one apart. Coverage, texels, tests and blending are integers.
+;;; A dispatch draws one primitive; its parameters are the context's decoded registers (*GD*'s) and the
+;;; primitive's set-up the CPU made as the reference makes it (the sprite's sorted corners and coordinates,
+;;; the triangle's vertex order, area and top-left edges); the CLUT is bulk data.
+
+(define-sx-params (8 :gd-fbp) :gd-fbw :gd-fkind :gd-fs :gd-fpsm :gd-fbmsk :gd-zbp :gd-zkind :gd-zs :gd-zpsm
+                  :gd-zwrite :gd-zte :gd-ztst :gd-ate :gd-atst :gd-aref :gd-afail :gd-date :gd-datm :gd-abe
+                  :gd-ba :gd-bb :gd-bc :gd-bd :gd-bfix :gd-pabe :gd-fba :gd-clamp :gd-dthe :gd-dimx-lo :gd-dimx-hi
+                  :gd-fge :gd-fogcol :gd-tme :gd-tfx :gd-tcc :gd-tbp :gd-tbw :gd-tkind :gd-tz :gd-ts :gd-tshift
+                  :gd-tmask :gd-tpsm :gd-tw :gd-th :gd-cpsm :gd-csa :gd-wms :gd-wmt :gd-minu :gd-maxu :gd-minv
+                  :gd-maxv :gd-ta0 :gd-ta1 :gd-aem :gd-fst :gd-iip :gd-mmag :gd-scx0 :gd-scx1 :gd-scy0 :gd-scy1
+                  :gd-scanmsk :gd-clut :gd-ox :gd-oy
+                  ;; the primitive: integers, and floats as their bits
+                  :pv-x0 :pv-y0 :pv-x1 :pv-y1 :pv-x2 :pv-y2 :pv-z0 :pv-z1 :pv-z2 :pv-c0 :pv-c1 :pv-c2
+                  :pv-f0 :pv-f1 :pv-f2 :pv-u0 :pv-u1 :pv-u2 :pv-v0 :pv-v1 :pv-v2
+                  :pv-s0 :pv-s1 :pv-s2 :pv-t0 :pv-t1 :pv-t2 :pv-q0 :pv-q1 :pv-q2
+                  :pv-tl0 :pv-tl1 :pv-tl2 :pv-area-lo :pv-area-hi :pv-n
+                  :pv-fu0 :pv-fu1 :pv-fv0 :pv-fv1 :pv-fdx :pv-fdy :pv-tw16 :pv-th16)
+
+(defmacro pf (name) `(sx-param (sx-const (sx-param-index ,name))))
+
+(defun gs-field-read (kind z s shift mask bp bw x y)
+  "the stored bits of pixel (X, Y) of a buffer read through its layout (all ids)"
+  (declare (type u32 kind z s shift mask bp bw x y))
+  (let* ((word (gs-pixel-word kind z s bp bw x y)) (bit *gs-bit*))
+    (sx (logand (lsr (gs-word-at word) (+ bit shift)) mask))))
+
+(defun gs-field-write (kind z s shift mask bp bw x y v)
+  "store V's bits as pixel (X, Y) of a buffer, the word's other bits kept (atomic AND then OR)"
+  (declare (type u32 kind z s shift mask bp bw x y v))
+  (let* ((word (gs-pixel-word kind z s bp bw x y)) (bit *gs-bit*) (at (sx (+ bit shift)))
+         (wx (sx (logand word 1023))) (wy (sx (lsr word 10))))
+    (sx-mem-and wx wy (sx (lognot (shl mask at))))
+    (sx-mem-or wx wy (sx (shl (logand v mask) at))))
+  nil)
+
+(defun gs-expand16 (v)
+  "a 16-bit texel or CLUT entry as A8B8G8R8, alpha from TEXA (GS-EXPAND16)"
+  (declare (type u32 v))
+  (sx (logior (shl (logand v 31) 3) (shl (logand (lsr v 5) 31) 11) (shl (logand (lsr v 10) 31) 19)
+              (shl (if (/= (logand v #x8000) 0) (pf :gd-ta1)
+                       (if (and (= (pf :gd-aem) 1) (= (logand v #x7FFF) 0)) 0 (pf :gd-ta0)))
+                   24))))
+
+(defun gs-clut-color (i)
+  "CLUT entry I as A8B8G8R8"
+  (declare (type u32 i))
+  (let ((e (sx (up (+ (pf :gd-clut) (logand i 255))))))
+    (sx (if (= (pf :gd-cpsm) 0) e (gs-expand16 (sx (logand e #xFFFF)))))))
+
+(defun gs-wrap (c size mode lo hi)
+  "texel coordinate C wrapped by CLAMP's mode (GS-WRAP)"
+  (declare (type u32 c size mode lo hi))
+  (sx (if (= mode 0) (logand c (- size 1))
+          (if (= mode 1) (max 0 (min c (- size 1)))
+              (if (= mode 2) (max lo (min c hi)) (logior (logand c lo) hi))))))
+
+(defun gs-texel-at (u v)
+  "the texel at whole texels (U, V), unwrapped, as A8B8G8R8 (GS-TEXEL-AT, GS-TEXEL)"
+  (declare (type u32 u v))
+  (let* ((wu (gs-wrap u (pf :gd-tw) (pf :gd-wms) (pf :gd-minu) (pf :gd-maxu)))
+         (wv (gs-wrap v (pf :gd-th) (pf :gd-wmt) (pf :gd-minv) (pf :gd-maxv)))
+         (raw (gs-field-read (pf :gd-tkind) (pf :gd-tz) (pf :gd-ts) (pf :gd-tshift) (pf :gd-tmask) (pf :gd-tbp)
+                             (pf :gd-tbw) wu wv))
+         (psm (pf :gd-tpsm)))
+    (sx (if (or (= psm #x00) (= psm #x30)) raw
+            (if (or (= psm #x01) (= psm #x31))
+                (logior raw (shl (if (and (= (pf :gd-aem) 1) (= raw 0)) 0 (pf :gd-ta0)) 24))
+                (if (or (= psm #x02) (= psm #x0A) (= psm #x32) (= psm #x3A)) (gs-expand16 raw)
+                    (if (or (= psm #x13) (= psm #x1B)) (gs-clut-color raw)
+                        (if (or (= psm #x14) (= psm #x24) (= psm #x2C)) (gs-clut-color (sx (+ (* 16 (pf :gd-csa)) raw)))
+                            raw))))))))
+
+(defun gs-bilinear (u v)
+  "the texel at (U, V) in sixteenths, filtered as TEX1's LINEAR (GS-BILINEAR)"
+  (declare (type u32 u v))
+  (let* ((u8 (sx (- u 8))) (v8 (sx (- v 8))) (u0 (sx (ash u8 -4))) (v0 (sx (ash v8 -4)))
+         (fu (sx (logand u8 15))) (fv (sx (logand v8 15)))
+         (t00 (gs-texel-at u0 v0)) (t10 (gs-texel-at (sx (+ u0 1)) v0))
+         (t01 (gs-texel-at u0 (sx (+ v0 1)))) (t11 (gs-texel-at (sx (+ u0 1)) (sx (+ v0 1))))
+         (out (sx 0)))
+    (dotimes (k 4)
+      (let ((sh (sx-const (* 8 k))))
+        (setq out (sx (logior out (shl (ash (+ (* (- 16 fu) (- 16 fv) (logand (lsr t00 sh) 255))
+                                                (* fu (- 16 fv) (logand (lsr t10 sh) 255))
+                                                (* (- 16 fu) fv (logand (lsr t01 sh) 255))
+                                                (* fu fv (logand (lsr t11 sh) 255)))
+                                             -8)
+                                        sh))))))
+    out))
+
+(defun gs-shade (color u v)
+  "COLOR through the texture at (U, V) in sixteenths and TFX (GS-SHADE)"
+  (declare (type u32 color u v))
+  (let* ((t32 (sx (if (= (pf :gd-mmag) 1) (gs-bilinear u v) (gs-texel-at (sx (ash u -4)) (sx (ash v -4))))))
+         (fr (sx (logand color 255))) (fg (sx (logand (lsr color 8) 255))) (fb (sx (logand (lsr color 16) 255)))
+         (fa (sx (lsr color 24)))
+         (tr (sx (logand t32 255))) (tg (sx (logand (lsr t32 8) 255))) (tb (sx (logand (lsr t32 16) 255)))
+         (ta (sx (lsr t32 24))) (tcc (sx (= (pf :gd-tcc) 1))) (tfx (pf :gd-tfx))
+         (m0 (sx (logior (clamp (ash (* fr tr) -7) 0 255) (shl (clamp (ash (* fg tg) -7) 0 255) 8) (shl (clamp (ash (* fb tb) -7) 0 255) 16)
+                         (shl (if tcc (clamp (ash (* fa ta) -7) 0 255) fa) 24))))
+         (m1 (sx (logior (logand t32 #xFFFFFF) (shl (if tcc ta fa) 24))))
+         (h (sx (logior (clamp (+ (ash (* fr tr) -7) fa) 0 255) (shl (clamp (+ (ash (* fg tg) -7) fa) 0 255) 8)
+                        (shl (clamp (+ (ash (* fb tb) -7) fa) 0 255) 16))))
+         (m2 (sx (logior h (shl (if tcc (clamp (+ ta fa) 0 255) fa) 24))))
+         (m3 (sx (logior h (shl (if tcc ta fa) 24)))))
+    (sx (if (= (pf :gd-tme) 0) color (if (= tfx 0) m0 (if (= tfx 1) m1 (if (= tfx 2) m2 m3)))))))
+
+(defun gs-blend-chan (src dc sh blend cf dv)
+  "one channel (at bit SH of the destination colour DC) of the blend ((A - B) * C >> 7) + D where BLEND (a bool
+   id) holds, with the dither value DV added, then clamped or wrapped by COLCLAMP"
+  (declare (type u32 src dc sh blend cf dv))
+  (let* ((d (sx (logand (lsr dc (sx-const sh)) 255)))
+         (sa (sx (if (= (pf :gd-ba) 0) src (if (= (pf :gd-ba) 1) d 0))))
+         (sb (sx (if (= (pf :gd-bb) 0) src (if (= (pf :gd-bb) 1) d 0))))
+         (sd (sx (if (= (pf :gd-bd) 0) src (if (= (pf :gd-bd) 1) d 0))))
+         (v (sx (+ (if blend (+ (ash (* (- sa sb) cf) -7) sd) src) dv))))
+    (sx (if (= (pf :gd-clamp) 1) (clamp v 0 255) (logand v 255)))))
+
+(defun gs-pixel-pipeline (x y z color fog cover)
+  "the pixel pipeline at pixel (X, Y): depth Z, COLOR after the texture function, FOG; nothing written where
+   COVER (a bool id) is false (GS-PIXEL)"
+  (declare (type u32 x y z color fog cover))
+  (let* ((fpsm (pf :gd-fpsm)) (sixteen (sx (or (= fpsm #x02) (= fpsm #x0A))))
+         (inside (sx (and cover (>= x (pf :gd-scx0)) (<= x (pf :gd-scx1)) (>= y (pf :gd-scy0)) (<= y (pf :gd-scy1))
+                          (not (and (= (pf :gd-scanmsk) 2) (= (logand y 1) 0)))
+                          (not (and (= (pf :gd-scanmsk) 3) (= (logand y 1) 1))))))
+         (ux (sx (logand x 2047))) (uy (sx (logand y 2047)))
+         (r0 (sx (logand color 255))) (g0 (sx (logand (lsr color 8) 255))) (b0 (sx (logand (lsr color 16) 255)))
+         (a (sx (lsr color 24)))
+         (fc (pf :gd-fogcol)) (fge (sx (= (pf :gd-fge) 1)))
+         (r (sx (if fge (ash (+ (* fog r0) (* (- 255 fog) (logand fc 255))) -8) r0)))
+         (g (sx (if fge (ash (+ (* fog g0) (* (- 255 fog) (logand (lsr fc 8) 255))) -8) g0)))
+         (b (sx (if fge (ash (+ (* fog b0) (* (- 255 fog) (logand (lsr fc 16) 255))) -8) b0)))
+         ;; the alpha test and AFAIL (0 nothing, 1 FB only, 2 Z only, 3 RGB only)
+         (ar (pf :gd-aref)) (atst (pf :gd-atst))
+         (apass (sx (or (= (pf :gd-ate) 0)
+                        (if (= atst 0) (= 1 0) (if (= atst 1) (= 1 1) (if (= atst 2) (< a ar) (if (= atst 3) (<= a ar)
+                         (if (= atst 4) (= a ar) (if (= atst 5) (>= a ar) (if (= atst 6) (> a ar) (/= a ar)))))))))))
+         (afail (pf :gd-afail))
+         (killed (sx (and (not apass) (= afail 0))))
+         (no-z (sx (and (not apass) (or (= afail 1) (= afail 3)))))
+         (no-fb (sx (and (not apass) (= afail 2))))
+         (rgb-only (sx (and (not apass) (= afail 3))))
+         (dst (gs-field-read (pf :gd-fkind) (sx 0) (pf :gd-fs) (sx 0)
+                             (sx (if sixteen #xFFFF (if (= fpsm #x01) #xFFFFFF #xFFFFFFFF))) (pf :gd-fbp) (pf :gd-fbw) ux uy))
+         ;; the destination alpha test
+         (dbit (sx (if sixteen (logand (lsr dst 15) 1) (lsr dst 31))))
+         (date-fail (sx (and (= (pf :gd-date) 1) (/= fpsm #x01) (/= dbit (pf :gd-datm)))))
+         ;; the depth test: unsigned values, compared as 64-bit ones
+         (zpsm (pf :gd-zpsm))
+         (zv (sx (if (= zpsm #x30) z (if (= zpsm #x31) (i32 (min (u64 z) (i64 #xFFFFFF))) (i32 (min (u64 z) (i64 #xFFFF)))))))
+         (zd (gs-field-read (pf :gd-zkind) (sx 1) (pf :gd-zs) (sx 0)
+                            (sx (if (= zpsm #x30) #xFFFFFFFF (if (= zpsm #x31) #xFFFFFF #xFFFF))) (pf :gd-zbp) (pf :gd-fbw)
+                            ux uy))
+         (ztst (pf :gd-ztst)) (zte (sx (= (pf :gd-zte) 1)))
+         (zfail (sx (and zte (or (= ztst 0) (and (= ztst 2) (< (u64 zv) (u64 zd))) (and (= ztst 3) (<= (u64 zv) (u64 zd)))))))
+         (alive (sx (and inside (not killed) (not date-fail) (not zfail))))
+         (write-z (sx (and alive zte (= (pf :gd-zwrite) 1) (not no-z))))
+         (write-fb (sx (and alive (not no-fb))))
+         ;; blending: Cv = ((A - B) * C >> 7) + D, with PABE
+         (dc (sx (if sixteen (logior (shl (logand dst 31) 3) (shl (logand (lsr dst 5) 31) 11) (shl (logand (lsr dst 10) 31) 19)
+                                     (if (/= (logand dst #x8000) 0) #x80000000 0))
+                     (if (= fpsm #x01) (logand dst #xFFFFFF) dst))))
+         (ad (sx (if (= fpsm #x01) #x80 (lsr dc 24))))
+         (blend (sx (and (= (pf :gd-abe) 1) (or (= (pf :gd-pabe) 0) (/= (logand a #x80) 0)))))
+         (bc (pf :gd-bc)) (cf (sx (if (= bc 0) a (if (= bc 1) ad (pf :gd-bfix)))))
+         (dimx (sx (if (< (logand uy 3) 2) (pf :gd-dimx-lo) (pf :gd-dimx-hi))))
+         (dv0 (sx (logand (lsr dimx (+ (* 16 (logand uy 1)) (* 4 (logand ux 3)))) 7)))
+         (dv (sx (if (and (= (pf :gd-dthe) 1) sixteen) (if (>= dv0 4) (- dv0 8) dv0) 0))))
+    (progn
+      (let* ((cr (gs-blend-chan r dc 0 blend cf dv)) (cg (gs-blend-chan g dc 8 blend cf dv))
+             (cb (gs-blend-chan b dc 16 blend cf dv))
+             (oa (sx (if (= (pf :gd-fba) 1) (logior a #x80) a)))
+             (out (sx (logior cr (shl cg 8) (shl cb 16) (shl oa 24))))
+             (mask (sx (if rgb-only (logior (pf :gd-fbmsk) #xFF000000) (pf :gd-fbmsk))))
+             (v16 (sx (logior (lsr cr 3) (shl (lsr cg 3) 5) (shl (lsr cb 3) 10) (shl (lsr oa 7) 15))))
+             (m16 (sx (logior (logand (lsr mask 3) 31) (shl (logand (lsr mask 11) 31) 5) (shl (logand (lsr mask 19) 31) 10)
+                              (shl (lsr mask 31) 15))))
+             (fbv (sx (if sixteen (logior (logand dst m16) (logand v16 (logand (lognot m16) #xFFFF)))
+                          (logior (logand dst mask) (logand out (lognot mask))))))
+             (zm (sx-when-begin write-z)))
+        (gs-field-write (pf :gd-zkind) (sx 1) (pf :gd-zs) (sx 0)
+                        (sx (if (= zpsm #x30) #xFFFFFFFF (if (= zpsm #x31) #xFFFFFF #xFFFF))) (pf :gd-zbp) (pf :gd-fbw)
+                        ux uy zv)
+        (sx-when-end zm)
+        (let ((fm (sx-when-begin write-fb)))
+          (gs-field-write (pf :gd-fkind) (sx 0) (pf :gd-fs) (sx 0)
+                          (sx (if sixteen #xFFFF (if (= fpsm #x01) #xFFFFFF #xFFFFFFFF))) (pf :gd-fbp) (pf :gd-fbw)
+                          ux uy fbv)
+          (sx-when-end fm)))))
+  nil)
+
+(defun gs-lerp-color (c0 c1 c2 w1 w2)
+  "C0 + W1 (C1 - C0) + W2 (C2 - C0) by channel, floored, saturated (GS-LERP-COLOR); W1 W2 f32 ids"
+  (declare (type u32 c0 c1 c2 w1 w2))
+  (let ((out (sx 0)))
+    (dotimes (k 4)
+      (let* ((sh (sx-const (* 8 k)))
+             (b0 (sx (f32 (logand (lsr c0 sh) 255))))
+             (v (sx (f+ (f+ b0 (f* w1 (f- (f32 (logand (lsr c1 sh) 255)) b0))) (f* w2 (f- (f32 (logand (lsr c2 sh) 255)) b0))))))
+        (setq out (sx (logior out (shl (clamp (floor-i32 v) 0 255) sh))))))
+    out))
+
+(defun gs-texcoord (s q size16)
+  "an ST coordinate S / Q as sixteenths of a texel, SIZE16 the texture's size times 16 as a float (GS-TEXCOORD)"
+  (declare (type u32 s q size16))
+  (let ((tc (sx (if (f= q (f32 0)) (f32 0) (f* (f/ s q) size16)))))
+    (sx (if (f> (fabs tc) (f32 1.0e9)) 0 (floor-i32 tc)))))
+
+(defun gs-sprite-shader ()
+  "a sprite over its pixels from :GD-OX, :GD-OY: corners and coordinates sorted by the CPU (GS-SPRITE)"
+  (sx-begin)
+  (let* ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
+         (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h)))))
+         (fy (sx (f/ (f32 (- (* py 16) (pf :pv-y0))) (bits-f32 (pf :pv-fdy)))))
+         (fv0 (sx (bits-f32 (pf :pv-fv0)))) (tv (sx (f+ fv0 (f* (f- (bits-f32 (pf :pv-fv1)) fv0) fy))))
+         (fx (sx (f/ (f32 (- (* px 16) (pf :pv-x0))) (bits-f32 (pf :pv-fdx)))))
+         (fu0 (sx (bits-f32 (pf :pv-fu0)))) (tu (sx (f+ fu0 (f* (f- (bits-f32 (pf :pv-fu1)) fu0) fx))))
+         (fst (sx (= (pf :gd-fst) 1)))
+         (iu (sx (if fst (floor-i32 tu) (floor-i32 (f* tu (bits-f32 (pf :pv-tw16)))))))
+         (iv (sx (if fst (floor-i32 tv) (floor-i32 (f* tv (bits-f32 (pf :pv-th16)))))))
+         (color (gs-shade (pf :pv-c1) iu iv)))
+    (gs-pixel-pipeline px py (pf :pv-z1) color (pf :pv-f1) inv))
+  (sx-end))
+
+(defun gs-edge (ax ay bx by px py)
+  "twice the signed area of (A, B, P) as an i64 (GS-EDGE)"
+  (declare (type u32 ax ay bx by px py))
+  (sx (- (* (i64 (- bx ax)) (i64 (- py ay))) (* (i64 (- by ay)) (i64 (- px ax))))))
+
+(defun gs-triangle-shader ()
+  "a triangle over its bounding box from :GD-OX, :GD-OY: vertices 0, 1, 2 in the reference's order, its
+   area and top-left edges from the CPU (GS-TRIANGLE)"
+  (sx-begin)
+  (let* ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
+         (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h)))))
+         (sxp (sx (* px 16))) (syp (sx (* py 16)))
+         (x0 (pf :pv-x0)) (y0 (pf :pv-y0)) (x1 (pf :pv-x1)) (y1 (pf :pv-y1)) (x2 (pf :pv-x2)) (y2 (pf :pv-y2))
+         (e0 (gs-edge x1 y1 x2 y2 sxp syp)) (e1 (gs-edge x2 y2 x0 y0 sxp syp)) (e2 (gs-edge x0 y0 x1 y1 sxp syp))
+         (cover (sx (and inv (or (> e0 (i64 0)) (and (= e0 (i64 0)) (= (pf :pv-tl0) 1)))
+                         (or (> e1 (i64 0)) (and (= e1 (i64 0)) (= (pf :pv-tl1) 1)))
+                         (or (> e2 (i64 0)) (and (= e2 (i64 0)) (= (pf :pv-tl2) 1))))))
+         (area (sx (logior (u64 (pf :pv-area-lo)) (shl (i64 (pf :pv-area-hi)) (i64 32)))))
+         (fa (sx (f32 area)))
+         (w0 (sx (f/ (f32 e0) fa))) (w1 (sx (f/ (f32 e1) fa))) (w2 (sx (f/ (f32 e2) fa)))
+         ;; the depth in doubles, from vertex 0's by the other two's differences
+         (z0 (sx (f64 (u64 (pf :pv-z0)))))
+         (zf (sx (f+ z0 (f/ (f+ (f* (f64 e1) (f- (f64 (u64 (pf :pv-z1))) z0)) (f* (f64 e2) (f- (f64 (u64 (pf :pv-z2))) z0)))
+                           (f64 area)))))
+         (z (sx (i32 (max (i64 0) (min (i64 #xFFFFFFFF) (floor-i64 zf))))))
+         (color (sx (if (= (pf :gd-iip) 1) (gs-lerp-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2) (pf :pv-c2))))
+         (fog (sx (clamp (floor-i32 (f+ (f+ (f* w0 (f32 (pf :pv-f0))) (f* w1 (f32 (pf :pv-f1)))) (f* w2 (f32 (pf :pv-f2)))))
+                         0 255)))
+         (u (sx (f+ (f+ (f* w0 (f32 (pf :pv-u0))) (f* w1 (f32 (pf :pv-u1)))) (f* w2 (f32 (pf :pv-u2))))))
+         (v (sx (f+ (f+ (f* w0 (f32 (pf :pv-v0))) (f* w1 (f32 (pf :pv-v1)))) (f* w2 (f32 (pf :pv-v2))))))
+         (s (sx (f+ (f+ (f* w0 (bits-f32 (pf :pv-s0))) (f* w1 (bits-f32 (pf :pv-s1)))) (f* w2 (bits-f32 (pf :pv-s2))))))
+         (tt (sx (f+ (f+ (f* w0 (bits-f32 (pf :pv-t0))) (f* w1 (bits-f32 (pf :pv-t1)))) (f* w2 (bits-f32 (pf :pv-t2))))))
+         (q (sx (f+ (f+ (f* w0 (bits-f32 (pf :pv-q0))) (f* w1 (bits-f32 (pf :pv-q1)))) (f* w2 (bits-f32 (pf :pv-q2))))))
+         (fst (sx (= (pf :gd-fst) 1)))
+         (tw16 (sx (bits-f32 (pf :pv-tw16)))) (th16 (sx (bits-f32 (pf :pv-th16))))
+         (iu (sx (if fst (floor-i32 u) (gs-texcoord s q tw16))))
+         (iv (sx (if fst (floor-i32 v) (gs-texcoord tt q th16))))
+         (shaded (gs-shade color iu iv)))
+    (gs-pixel-pipeline px py z shaded fog cover))
+  (sx-end))
+
+(defun gs-line-shader ()
+  "a line: invocation i its step i of :PV-N (GS-LINE); a point: one step of N 0 (vertex 0 alone)"
+  (sx-begin)
+  (let* ((i (sx-gid 0))
+         (inv (sx (and (< i (param :w)) (= (sx-gid 1) 0))))
+         (point (sx (= (pf :pv-n) 0)))
+         (n (sx (max (pf :pv-n) 1)))
+         (x0 (pf :pv-x0)) (y0 (pf :pv-y0)) (x1 (pf :pv-x1)) (y1 (pf :pv-y1))
+         (w1 (sx (f/ (f32 i) (f32 n)))) (w0 (sx (f- (f32 1) w1)))
+         (px (sx (if point (ash (+ x0 8) -4) (ash (+ x0 (floor-i32 (f* w1 (f32 (- x1 x0)))) 8) -4))))
+         (py (sx (if point (ash (+ y0 8) -4) (ash (+ y0 (floor-i32 (f* w1 (f32 (- y1 y0)))) 8) -4))))
+         (z0 (sx (f64 (u64 (pf :pv-z0)))))
+         (zl (sx (floor-i64 (f+ z0 (f/ (f* (f64 i) (f- (f64 (u64 (pf :pv-z1))) z0)) (f64 n))))))
+         (z (sx (if point (pf :pv-z0) (i32 (max (i64 0) (min (i64 #xFFFFFFFF) zl))))))
+         (zero (sx (f32 0)))
+         (lc (sx (if (= (pf :gd-iip) 1) (gs-lerp-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c1) w1 zero) (pf :pv-c1))))
+         (q (sx (f+ (f* w0 (bits-f32 (pf :pv-q0))) (f* w1 (bits-f32 (pf :pv-q1))))))
+         (ls (sx (f+ (f* w0 (bits-f32 (pf :pv-s0))) (f* w1 (bits-f32 (pf :pv-s1))))))
+         (lt (sx (f+ (f* w0 (bits-f32 (pf :pv-t0))) (f* w1 (bits-f32 (pf :pv-t1))))))
+         (tw16 (sx (bits-f32 (pf :pv-tw16)))) (th16 (sx (bits-f32 (pf :pv-th16))))
+         (fst (sx (= (pf :gd-fst) 1)))
+         (iu (sx (if fst (floor-i32 (f+ (f* w0 (f32 (pf :pv-u0))) (f* w1 (f32 (pf :pv-u1))))) (gs-texcoord ls q tw16))))
+         (iv (sx (if fst (floor-i32 (f+ (f* w0 (f32 (pf :pv-v0))) (f* w1 (f32 (pf :pv-v1))))) (gs-texcoord lt q th16))))
+         ;; a point shades with vertex 0's U V as they are, whatever FST says
+         (color (gs-shade (sx (if point (pf :pv-c0) lc)) (sx (if point (pf :pv-u0) iu)) (sx (if point (pf :pv-v0) iv)))))
+    (gs-pixel-pipeline px py z color (sx (if point (pf :pv-f0) (pf :pv-f1))) inv))
+  (sx-end))
+
 ;;; ---- the pair's state ------------------------------------------------------------------------------
 
 (defconstant +xfer-buffer-words+ 524288)  ; 4 MiB of a transfer's words held before they go to the device
@@ -236,6 +536,18 @@
 (defstruct (gsvk (:conc-name gv-))
   (open 0 :type u8)
   (xfer 0 :type u64) (picture 0 :type u64)                          ; pipelines
+  (sprite 0 :type u64) (triangle 0 :type u64) (line 0 :type u64)
+  ;; the last primitive drawn (GSVK-DRAW): the pixels it may have written, its buffers; counts
+  (dx0 0 :type u32) (dy0 0 :type u32) (dx1 0 :type u32) (dy1 0 :type u32)
+  (fbp 0 :type u32) (fbw 0 :type u32) (fpsm 0 :type u8) (zbp 0 :type u32) (zpsm 0 :type u8) (zw 0 :type u8)
+  (drawn 0 :type u64) (declined-draws 0 :type u64)
+  ;; the pages of the primitive's FRAME, ZBUF and texture, to find where they meet
+  (pages (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (512)))
+  (zpages (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (512)))
+  (tpages (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (512)))
   ;; the transfer being sent: on (0 none), its registers, its pixel count and bits, the pixels already
   ;; dispatched, the bits received after the first word held (BUF), and the bit of BUF its next pixel
   ;; starts at; the words are held here and copied to the upload space when they are dispatched, so no
@@ -251,6 +563,17 @@
 (declaim (type gsvk *gv*))
 (defvar *gv* (make-gsvk))
 
+(defmacro built (name)
+  "the pipeline of the module just built, or 0 after saying which shader it is and its module's size"
+  `(let ((m present::*present-spv*) (pipe (present-raster-module-pipeline)))
+     (when (= pipe 0)
+       (host-write-string ,(format nil "gsvk: the ~A shader was not built: its module has " name))
+       (host-write-udec (isa.spirv::spvm-code-n m)) (host-write-string " words of code, ")
+       (host-write-udec (isa.spirv::spvm-types-n m)) (host-write-string " of types, ")
+       (host-write-udec (isa.spirv::spvm-annot-n m)) (host-write-string " of decorations, overflow ")
+       (host-write-udec (isa.spirv::spvm-overflow m)) (host-newline))
+     pipe))
+
 (defun gsvk-open ()
   "the local memory on the device and the shaders -> 0, or -1 without a device with shaderInt64, -2
    when the memory is not made, -3 when a shader is not"
@@ -260,10 +583,16 @@
           ((/= (present-raster-memory 1024 1024 32) 0) -2)
           (t
            (gsvk-xfer-shader)
-           (setf (gv-xfer v) (present-raster-module-pipeline))
+           (setf (gv-xfer v) (built "transfer"))
            (gsvk-picture-shader)
-           (setf (gv-picture v) (present-raster-module-pipeline))
-           (if (or (= (gv-xfer v) 0) (= (gv-picture v) 0))
+           (setf (gv-picture v) (built "picture"))
+           (gs-sprite-shader)
+           (setf (gv-sprite v) (built "sprite"))
+           (gs-triangle-shader)
+           (setf (gv-triangle v) (built "triangle"))
+           (gs-line-shader)
+           (setf (gv-line v) (built "line"))
+           (if (or (= (gv-xfer v) 0) (= (gv-picture v) 0) (= (gv-sprite v) 0) (= (gv-triangle v) 0) (= (gv-line v) 0))
                -3
                (progn (setf (gv-open v) 1) 0))))))
 
@@ -444,3 +773,234 @@
   "word I of the last GSVK-READ"
   (declare (type u32 i))
   (host-vkp-get (* 4 i) 4))
+
+;;; ---- pages a rectangle of a buffer lies on ----------------------------------------------------------
+
+(defun gsvk-pages-of (pages bp bw psm x0 y0 x1 y1 value)
+  "set PAGES' entries (512, one a page) of the pages pixels X0..X1, Y0..Y1 of a buffer lie on to VALUE"
+  (declare (type (simple-array (unsigned-byte 8) (512)) pages) (type u32 bp bw x0 y0 x1 y1 value) (type u8 psm))
+  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64))
+         (ph (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
+         (across (if (= pw 128) (ash bw -1) bw)) (base (ash bp -5)) (two (/= (logand bp 31) 0)))
+    (loop for py from (floor y0 ph) to (floor y1 ph) do
+      (loop for px from (floor x0 pw) to (floor x1 pw) do
+        (let ((p (logand (+ base (* py across) px) 511)))
+          (setf (aref pages p) value)
+          ;; a buffer that starts within a page reaches into the next one
+          (when two (setf (aref pages (logand (+ p 1) 511)) value))))))
+  nil)
+
+;;; ---- drawing a primitive the abstract state holds ----------------------------------------------------
+
+(defun gsvk-drawn () (gv-drawn *gv*))
+(defun gsvk-declined () (gv-declined-draws *gv*))
+(defun gsvk-drawn-x0 () (gv-dx0 *gv*)) (defun gsvk-drawn-y0 () (gv-dy0 *gv*))
+(defun gsvk-drawn-x1 () (gv-dx1 *gv*)) (defun gsvk-drawn-y1 () (gv-dy1 *gv*))
+(defun gsvk-drawn-fbp () (gv-fbp *gv*)) (defun gsvk-drawn-fbw () (gv-fbw *gv*)) (defun gsvk-drawn-fpsm () (gv-fpsm *gv*))
+(defun gsvk-drawn-zbp () (gv-zbp *gv*)) (defun gsvk-drawn-zpsm () (gv-zpsm *gv*)) (defun gsvk-drawn-z () (gv-zw *gv*))
+
+(defun psm-of (format layout)
+  "the GS's PSM of a buffer of texel FORMAT and LAYOUT (the inverse of draw.lisp's GS-PSM-FORMAT and -LAYOUT)"
+  (declare (type u32 format layout))
+  (cond ((= format (texfmt-code a8b8g8r8)) #x00) ((= format (texfmt-code x8b8g8r8)) #x01)
+        ((= format (texfmt-code a1b5g5r5)) (if (= layout (gfx-code texture-layout gs-swizzle-s)) #x0A #x02))
+        ((= format (texfmt-code index8)) #x13) ((= format (texfmt-code index4)) #x14)
+        ((= format (texfmt-code index8h)) #x1B) ((= format (texfmt-code index4hl)) #x24)
+        ((= format (texfmt-code index4hh)) #x2C) ((= format (texfmt-code d32)) #x30)
+        ((= format (texfmt-code x8d24)) #x31)
+        (t (if (= layout (gfx-code texture-layout gs-swizzle-zs)) #x3A #x32))))
+
+(defun compare-code (op table)
+  "TABLE 0: ATST's number of a compare op (0 never .. 7 not-equal); 1: ZTST's (0 never, 1 always, 2 gequal, 3 greater)"
+  (declare (type u32 op) (type u8 table))
+  (if (= table 1)
+      (cond ((= op (gfx-code compare-op never)) 0) ((= op (gfx-code compare-op always)) 1)
+            ((= op (gfx-code compare-op greater-or-equal)) 2) (t 3))
+      (cond ((= op (gfx-code compare-op never)) 0) ((= op (gfx-code compare-op always)) 1)
+            ((= op (gfx-code compare-op less)) 2) ((= op (gfx-code compare-op less-or-equal)) 3)
+            ((= op (gfx-code compare-op equal)) 4) ((= op (gfx-code compare-op greater-or-equal)) 5)
+            ((= op (gfx-code compare-op greater)) 6) (t 7))))
+
+(defun wrap-code (m)
+  (declare (type u32 m))
+  (cond ((= m (gfx-code address-mode repeat)) 0) ((= m (gfx-code address-mode clamp-to-edge)) 1)
+        ((= m (gfx-code address-mode region-clamp)) 2) (t 3)))
+
+(defmacro pv! (at name value) `(bp! ,at ,name ,value))
+
+(defun gsvk-draw (gs)
+  "draw the primitive GS's abstract state holds (GS-STATE), as the reference would -> 1 drawn (or nothing
+   to draw), 0 declined: a primitive that samples pages it writes, or writes FRAME and ZBUF on a page they
+   share (the reference's pixel order decides those, which parallel invocations do not keep)"
+  (declare (type gsm gs))
+  (let* ((v *gv*) (g (gsm-gfx gs)) (n (gfx-ref g immediate count)) (top (gfx-ref g primitive topology))
+         (fpsm (psm-of (gfx-ref g color-target 0 format) (gfx-ref g attachment 0 layout)))
+         (zpsm (psm-of (gfx-ref g depth-target format) (gfx-ref g depth-attachment layout)))
+         (fbp (floor (gfx-ref g attachment 0 address) 256)) (fbw (floor (gfx-ref g attachment 0 pitch) 64))
+         (zbp (floor (gfx-ref g depth-attachment address) 256))
+         (zte (gfx-ref g depth test)) (zw (if (and (= zte 1) (= (gfx-ref g depth write) 1)) 1 0))
+         (tme (gfx-ref g texture 0 enable))
+         (tpsm (psm-of (gfx-ref g texture 0 format) (gfx-ref g texture 0 layout)))
+         (tbp (floor (gfx-ref g texture 0 address) 256)) (tbw (floor (gfx-ref g texture 0 pitch) 64))
+         (tw (gfx-ref g texture 0 width)) (th (gfx-ref g texture 0 height))
+         (scx0 (gfx-ref g scissor 0 x)) (scy0 (gfx-ref g scissor 0 y))
+         (scx1 (- (+ scx0 (gfx-ref g scissor 0 width)) 1)) (scy1 (- (+ scy0 (gfx-ref g scissor 0 height)) 1))
+         (x0 #x7FFFFFFF) (y0 #x7FFFFFFF) (x1 (- #x7FFFFFFF)) (y1 (- #x7FFFFFFF)) (pages (gv-pages v)))
+    (declare (type s32 x0 y0 x1 y1 scx0 scy0 scx1 scy1))
+    (when (= (gv-open v) 0) (return-from gsvk-draw 0))
+    ;; the pixels it may write: its vertices' box a pixel wider each way, within the scissor
+    (dotimes (i n)
+      (setq x0 (min x0 (gfx-ref g immediate i x)) x1 (max x1 (gfx-ref g immediate i x))
+            y0 (min y0 (gfx-ref g immediate i y)) y1 (max y1 (gfx-ref g immediate i y))))
+    (let ((px0 (max scx0 (- (ash x0 -4) 1))) (px1 (min scx1 (+ (ash x1 -4) 1)))
+          (py0 (max scy0 (- (ash y0 -4) 1))) (py1 (min scy1 (+ (ash y1 -4) 1))))
+      (when (or (> px0 px1) (> py0 py1) (= n 0))
+        (setf (gv-dx0 v) 1 (gv-dx1 v) 0)
+        (return-from gsvk-draw 1))
+      (setf (gv-dx0 v) px0 (gv-dy0 v) py0 (gv-dx1 v) px1 (gv-dy1 v) py1 (gv-fbp v) fbp (gv-fbw v) fbw
+            (gv-fpsm v) fpsm (gv-zbp v) zbp (gv-zpsm v) zpsm (gv-zw v) zw)
+      ;; what the reference's order decides: its texture's pages among those it writes, FRAME's among ZBUF's
+      (let ((zp (gv-zpages v)) (tp (gv-tpages v)) (clash 0))
+        (dotimes (p 512) (setf (aref pages p) 0 (aref zp p) 0 (aref tp p) 0))
+        (gsvk-pages-of pages fbp fbw fpsm px0 py0 px1 py1 1)
+        (when (= zw 1) (gsvk-pages-of zp zbp fbw zpsm px0 py0 px1 py1 1))
+        (when (= tme 1) (gsvk-pages-of tp tbp tbw tpsm 0 0 (- tw 1) (- th 1) 1))
+        (dotimes (p 512)
+          (when (or (and (= (aref tp p) 1) (or (= (aref pages p) 1) (= (aref zp p) 1)))
+                    (and (= (aref pages p) 1) (= (aref zp p) 1)))
+            (setq clash 1)))
+        ;; a PSM the GS has no such format for: GS-STATE says it as d16 in the plain layout, which no Z
+        ;; format has; the reference reads it as words, which the device does not know to do
+        (when (or (and (= (gfx-ref g color-target 0 format) (texfmt-code d16))
+                       (= (gfx-ref g attachment 0 layout) (gfx-code texture-layout gs-swizzle)))
+                  (and (= zte 1) (= (gfx-ref g depth-target format) (texfmt-code d16))
+                       (= (gfx-ref g depth-attachment layout) (gfx-code texture-layout gs-swizzle))))
+          (setq clash 1))
+        (unless (= clash 0)
+          (setf (gv-declined-draws v) (+ (gv-declined-draws v) 1))
+          (return-from gsvk-draw 0)))
+      (gsvk-xfer-flush)
+      (let* ((at (present-raster-block-data 1024)) (indexed (if (= (gfx-ref g texture 0 clut-format) 0) 0 1))
+             (dimx-lo 0) (dimx-hi 0))
+        (declare (type u32 dimx-lo dimx-hi))
+        (when (= at #xFFFFFFFF) (return-from gsvk-draw 0))
+        (dotimes (k 8)
+          (setq dimx-lo (logior dimx-lo (ash (logand (gfx-ref g dither-matrix k value) 7) (* 4 k)))
+                dimx-hi (logior dimx-hi (ash (logand (gfx-ref g dither-matrix (+ k 8) value) 7) (* 4 k)))))
+        (when (and (= tme 1) (= indexed 1))
+          (dotimes (i 256) (host-vkp-put32 (+ at 1024 (* 4 i)) (gfx-ref g clut i value))))
+        (pv! at :gd-fbp fbp) (pv! at :gd-fbw fbw) (pv! at :gd-fkind (gs-psm-kind fpsm)) (pv! at :gd-fs (gs-psm-s fpsm))
+        (pv! at :gd-fpsm fpsm) (pv! at :gd-fbmsk (lognot (gfx-ref g blend 0 write-bits)))
+        (pv! at :gd-zbp zbp) (pv! at :gd-zkind (gs-psm-kind zpsm)) (pv! at :gd-zs (gs-psm-s zpsm)) (pv! at :gd-zpsm zpsm)
+        (pv! at :gd-zwrite (gfx-ref g depth write)) (pv! at :gd-zte zte)
+        (pv! at :gd-ztst (compare-code (gfx-ref g depth compare) 1))
+        (pv! at :gd-ate (gfx-ref g alpha-test enable)) (pv! at :gd-atst (compare-code (gfx-ref g alpha-test compare) 0))
+        (pv! at :gd-aref (floor (+ (* (gfx-ref g alpha-test reference) 255.0) 0.5))) (pv! at :gd-afail (gfx-ref g alpha-test fail))
+        (pv! at :gd-date (gfx-ref g mask-bit test)) (pv! at :gd-datm (gfx-ref g mask-bit pass))
+        (pv! at :gd-abe (gfx-ref g combine enable)) (pv! at :gd-ba (gfx-ref g combine a)) (pv! at :gd-bb (gfx-ref g combine b))
+        (pv! at :gd-bc (gfx-ref g combine c)) (pv! at :gd-bd (gfx-ref g combine d)) (pv! at :gd-bfix (gfx-ref g combine fixed))
+        (pv! at :gd-pabe (if (= (gfx-ref g combine select) (gfx-code combine-select all)) 0 1))
+        (pv! at :gd-fba (gfx-ref g mask-bit force)) (pv! at :gd-clamp (gfx-ref g combine clamp))
+        (pv! at :gd-dthe (gfx-ref g raster dither)) (pv! at :gd-dimx-lo dimx-lo) (pv! at :gd-dimx-hi dimx-hi)
+        (pv! at :gd-fge (gfx-ref g fog enable))
+        (pv! at :gd-fogcol (logior (gfx-ref g fog r) (ash (gfx-ref g fog g) 8) (ash (gfx-ref g fog b) 16)))
+        (pv! at :gd-tme tme) (pv! at :gd-tfx (gfx-ref g texture 0 function)) (pv! at :gd-tcc (gfx-ref g texture 0 use-alpha))
+        (pv! at :gd-tbp tbp) (pv! at :gd-tbw tbw) (pv! at :gd-tkind (gs-psm-kind tpsm)) (pv! at :gd-tz (gs-psm-z tpsm))
+        (pv! at :gd-ts (gs-psm-s tpsm)) (pv! at :gd-tshift (gs-psm-shift tpsm)) (pv! at :gd-tmask (gs-psm-mask tpsm))
+        (pv! at :gd-tpsm tpsm) (pv! at :gd-tw tw) (pv! at :gd-th th)
+        (pv! at :gd-cpsm (if (= (gfx-ref g texture 0 clut-format) (texfmt-code a8b8g8r8)) 0 2))
+        (pv! at :gd-csa (floor (gfx-ref g texture 0 clut-offset) 16))
+        (pv! at :gd-wms (wrap-code (gfx-ref g sampler 0 address-u))) (pv! at :gd-wmt (wrap-code (gfx-ref g sampler 0 address-v)))
+        (pv! at :gd-minu (gfx-ref g sampler 0 region-u0)) (pv! at :gd-maxu (gfx-ref g sampler 0 region-u1))
+        (pv! at :gd-minv (gfx-ref g sampler 0 region-v0)) (pv! at :gd-maxv (gfx-ref g sampler 0 region-v1))
+        (pv! at :gd-ta0 (gfx-ref g texture 0 alpha0)) (pv! at :gd-ta1 (gfx-ref g texture 0 alpha1))
+        (pv! at :gd-aem (gfx-ref g texture 0 black-clear)) (pv! at :gd-fst (- 1 (gfx-ref g coordinates perspective)))
+        (pv! at :gd-iip (if (= (gfx-ref g raster shade-model) (gfx-code shade-model smooth)) 1 0))
+        (pv! at :gd-mmag (if (= (gfx-ref g sampler 0 mag-filter) (gfx-code filter linear)) 1 0))
+        (pv! at :gd-scx0 scx0) (pv! at :gd-scx1 scx1) (pv! at :gd-scy0 scy0) (pv! at :gd-scy1 scy1)
+        (pv! at :gd-scanmsk (gfx-ref g raster line-skip)) (pv! at :gd-clut (present-raster-data-word at))
+        (pv! at :pv-tw16 (f32-bits (float (* 16 tw) 1.0))) (pv! at :pv-th16 (f32-bits (float (* 16 th) 1.0)))
+        (draw-primitive v g at top n scx0 scy0 scx1 scy1)))))
+
+(defun put-vertex (at g dst src)
+  "immediate vertex SRC of the state G as the primitive's vertex DST (0..2) of the block at AT"
+  (declare (type u32 at dst src) (type gfx g))
+  (let ((w (* 4 dst)))
+    ;; the vertex words are three apart in DEFINE-SX-PARAMS's order: x0 y0 x1 y1 x2 y2, then z0 z1 z2 ...
+    (host-vkp-put32 (+ at (* 4 (+ (sx-param-index :pv-x0) (* 2 dst)))) (wrap 32 (gfx-ref g immediate src x)))
+    (host-vkp-put32 (+ at (* 4 (+ (sx-param-index :pv-y0) (* 2 dst)))) (wrap 32 (gfx-ref g immediate src y)))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-z0)) w) (gfx-ref g immediate src z))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-c0)) w) (gfx-ref g immediate src color))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-f0)) w) (gfx-ref g immediate src fog))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-u0)) w) (wrap 32 (gfx-ref g immediate src u)))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-v0)) w) (wrap 32 (gfx-ref g immediate src v)))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-s0)) w) (f32-bits (gfx-ref g immediate src s)))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-t0)) w) (f32-bits (gfx-ref g immediate src tt)))
+    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-q0)) w) (f32-bits (gfx-ref g immediate src q))))
+  nil)
+
+(defun top-left-p (ax ay bx by)
+  "draw.lisp's GS-TOP-LEFT-P"
+  (declare (type s32 ax ay bx by))
+  (or (and (= ay by) (> bx ax)) (> ay by)))
+
+(defun draw-primitive (v g at top n scx0 scy0 scx1 scy1)
+  "the set-up of the reference's GS-SPRITE, GS-TRIANGLE, GS-LINE or the point, and the dispatch -> 1"
+  (declare (type gsvk v) (type gfx g) (type u32 at top n) (type s32 scx0 scy0 scx1 scy1))
+  (dotimes (i n) (put-vertex at g i i))
+  (cond
+    ((= top (gfx-code topology rectangle-list))
+     (let* ((fst (- 1 (gfx-ref g coordinates perspective)))
+            (x0 (gfx-ref g immediate 0 x)) (y0 (gfx-ref g immediate 0 y)) (x1 (gfx-ref g immediate 1 x))
+            (y1 (gfx-ref g immediate 1 y)) (q1 (max 1.0e-30 (gfx-ref g immediate 1 q)))
+            (u0 (if (= fst 1) (float (gfx-ref g immediate 0 u) 1.0) (/ (gfx-ref g immediate 0 s) q1)))
+            (v0 (if (= fst 1) (float (gfx-ref g immediate 0 v) 1.0) (/ (gfx-ref g immediate 0 tt) q1)))
+            (u1 (if (= fst 1) (float (gfx-ref g immediate 1 u) 1.0) (/ (gfx-ref g immediate 1 s) q1)))
+            (v1 (if (= fst 1) (float (gfx-ref g immediate 1 v) 1.0) (/ (gfx-ref g immediate 1 tt) q1))))
+       (declare (type s32 x0 y0 x1 y1) (type single-float q1 u0 v0 u1 v1))
+       (when (> x0 x1) (let ((tx x0) (tu u0)) (setq x0 x1 x1 tx u0 u1 u1 tu)))
+       (when (> y0 y1) (let ((ty y0) (tv v0)) (setq y0 y1 y1 ty v0 v1 v1 tv)))
+       (let ((px0 (max scx0 (ash (+ x0 15) -4))) (px1 (min (+ 1 scx1) (ash (+ x1 15) -4)))
+             (py0 (max scy0 (ash (+ y0 15) -4))) (py1 (min (+ 1 scy1) (ash (+ y1 15) -4))))
+         (when (and (< px0 px1) (< py0 py1))
+           (pv! at :pv-x0 x0) (pv! at :pv-y0 y0) (pv! at :pv-x1 x1) (pv! at :pv-y1 y1)
+           (pv! at :pv-fu0 (f32-bits u0)) (pv! at :pv-fu1 (f32-bits u1)) (pv! at :pv-fv0 (f32-bits v0))
+           (pv! at :pv-fv1 (f32-bits v1)) (pv! at :pv-fdx (f32-bits (float (max 1 (- x1 x0)) 1.0)))
+           (pv! at :pv-fdy (f32-bits (float (max 1 (- y1 y0)) 1.0)))
+           (pv! at :gd-ox px0) (pv! at :gd-oy py0)
+           (dispatch v (gv-sprite v) at (- px1 px0) (- py1 py0))))))
+    ((= top (gfx-code topology triangle-list))
+     (let* ((ax (gfx-ref g immediate 0 x)) (ay (gfx-ref g immediate 0 y)) (i1 1) (i2 2)
+            (area (- (* (- (gfx-ref g immediate 1 x) ax) (- (gfx-ref g immediate 2 y) ay))
+                     (* (- (gfx-ref g immediate 1 y) ay) (- (gfx-ref g immediate 2 x) ax)))))
+       (declare (type s64 area) (type u8 i1 i2))
+       (unless (= area 0)
+         (when (< area 0) (setq i1 2 i2 1 area (- area)))
+         (put-vertex at g 1 i1) (put-vertex at g 2 i2)
+         (let* ((x0 ax) (y0 ay) (x1 (gfx-ref g immediate i1 x)) (y1 (gfx-ref g immediate i1 y))
+                (x2 (gfx-ref g immediate i2 x)) (y2 (gfx-ref g immediate i2 y))
+                (bx0 (max scx0 (ash (+ (min x0 x1 x2) 15) -4))) (bx1 (min scx1 (ash (max x0 x1 x2) -4)))
+                (by0 (max scy0 (ash (+ (min y0 y1 y2) 15) -4))) (by1 (min scy1 (ash (max y0 y1 y2) -4))))
+           (declare (type s32 x0 y0 x1 y1 x2 y2))
+           (when (and (<= bx0 bx1) (<= by0 by1))
+             (pv! at :pv-tl0 (if (top-left-p x1 y1 x2 y2) 1 0)) (pv! at :pv-tl1 (if (top-left-p x2 y2 x0 y0) 1 0))
+             (pv! at :pv-tl2 (if (top-left-p x0 y0 x1 y1) 1 0))
+             (pv! at :pv-area-lo (ldb (byte 32 0) area)) (pv! at :pv-area-hi (ldb (byte 32 32) area))
+             (pv! at :gd-ox bx0) (pv! at :gd-oy by0)
+             (dispatch v (gv-triangle v) at (+ 1 (- bx1 bx0)) (+ 1 (- by1 by0))))))))
+    ((= top (gfx-code topology line-list))
+     (let ((steps (max 1 (ash (max (abs (- (gfx-ref g immediate 1 x) (gfx-ref g immediate 0 x)))
+                                   (abs (- (gfx-ref g immediate 1 y) (gfx-ref g immediate 0 y))))
+                              -4))))
+       (pv! at :pv-n steps)
+       (dispatch v (gv-line v) at steps 1)))
+    (t
+     (pv! at :pv-n 0)
+     (dispatch v (gv-line v) at 1 1)))
+  1)
+
+(defun dispatch (v pipeline at w h)
+  (declare (type gsvk v) (type u64 pipeline) (type u32 at w h))
+  (present-raster-dispatch pipeline at w h)
+  (setf (gv-dispatches v) (+ (gv-dispatches v) 1) (gv-drawn v) (+ (gv-drawn v) 1))
+  nil)

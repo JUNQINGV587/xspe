@@ -267,5 +267,12 @@ except for a primitive that samples texels it draws itself
 ([src/present/README.md](../src/present/README.md)). The GS's local memory
 is kept on Vulkan (src/isel/gsvk.lisp, the PS2's `--gs`): its transfers are
 unpacked there and its picture made there, each word as the reference
-writes it; its primitives are still drawn by the reference, whose pages are
-uploaded.
+writes it, and its primitives drawn there by compute shaders that repeat
+the reference's steps. In an HLE build its float steps are the GPU's own
+floats, OpFDiv's 2.5 ULP included (the maintainer's choice of 2026-12-05):
+on lavapipe, whose floats are IEEE's, the device's memory equals the
+reference's; on RADV a few words a thousand primitives land a float step
+apart (tests/present `present_gsraster`). The exact form for MLE and LLE
+builds (integer planes set up per primitive) is not written yet: the PS2
+has no MLE or LLE build. A primitive that samples pages it writes, or
+writes FRAME and ZBUF on a shared page, is drawn by the reference.
