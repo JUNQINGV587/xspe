@@ -23,7 +23,9 @@
   (irq-raise +irq-vblank+)
   (say-hex "I_STAT after IRQ0, Cause.IP2 masked" (list *i-stat* (bit-at (aref (mips-cop0 *cpu*) 13) 10)))
   (mips-bus-write32 #x1F801074 1)
-  (say-hex "I_MASK 1: Cause.IP2" (bit-at (aref (mips-cop0 *cpu*) 13) 10))
+  (let ((now (bit-at (aref (mips-cop0 *cpu*) 13) 10)))
+    (advance 64)
+    (say-hex "I_MASK 1: Cause.IP2 at once, and 64 cycles after the rise" (list now (bit-at (aref (mips-cop0 *cpu*) 13) 10))))
   (mips-bus-write32 #x1F801070 #xFFFFFFFE)
   (say-hex "acknowledged: I_STAT, Cause.IP2" (list *i-stat* (bit-at (aref (mips-cop0 *cpu*) 13) 10)))
   ;; ---- timer 2, system clock, IRQ at target 100, repeat, reset at target
@@ -190,6 +192,23 @@
     (loop for a from #x40000 below #x80000 do (unless (= (aref *spu-ram* a) 0) (setq n (+ n 1))))
     (say-hex "reverb: work area bytes written (non-zero), output non-zero" (list (if (> n 100) 1 0)
                                                                                  (if (/= *rv-outl* 0) 1 0))))
+  ;; ---- a loop polling I_STAT for the vblank with its interrupt enabled, the handler acknowledging it: with a
+  ;; rise's latency (IRQ-RAISE) the read sees the bit and the interrupt follows it, so the loop sees every rise
+  (ps1-reset)
+  ;; at 80h: lui k0,1F80h; addiu k1,zero,-2; sw k1,1070h(k0); addiu s1,s1,1; mfc0 k0,EPC; nop; jr k0; rfe
+  (loop for w in '(#x3C1A1F80 #x241BFFFE #xAF5B1070 #x26310001 #x401A7000 #x00000000 #x03400008 #x42000010)
+        for i from 0 do (ram-write32 (+ #x80 (* 4 i)) w))
+  ;; at 10000h: lui t0,1F80h; lw t1,1070h(t0); nop; andi t1,t1,1; beq t1,zero,-4; nop; addiu s0,s0,1; b -7; nop
+  (loop for w in '(#x3C081F80 #x8D091070 #x00000000 #x31290001 #x1120FFFC #x00000000 #x26100001 #x1000FFF9 #x00000000)
+        for i from 0 do (ram-write32 (+ #x10000 (* 4 i)) w))
+  (mips-reset *cpu* #x80010000)
+  (setf (aref (mips-cop0 *cpu*) 12) #x401)      ; IEc, IM2
+  (mips-bus-write32 #x1F801074 1)               ; I_MASK: the vblank
+  (setq *frame-limit* 10)
+  (ps1-run)
+  (say-hex "10 frames polled: vblanks, rises the loop saw, interrupts the handler took"
+           (list *vblanks* (aref (mips-gpr *cpu*) 16) (aref (mips-gpr *cpu*) 17)))
+  (setq *frame-limit* 0 *ps1-stop* 0)
   nil)
 
 (dev-main)

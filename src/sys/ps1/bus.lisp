@@ -70,7 +70,7 @@
           ((< o #x50) (sio-read o))
           ((< o #x60) 0)                                  ; SIO1
           ((= o #x60) *ram-size*)
-          ((= o #x70) *i-stat*)
+          ((= o #x70) (irq-stat-read))
           ((= o #x74) *i-mask*)
           ((and (>= o #x80) (< o #x100)) (dma-read o))
           ((and (>= o #x100) (< o #x130)) (rcnt-read o))
@@ -313,7 +313,7 @@
   (r3000a-reset *cpu*)
   (gpu-reset *gpu*)
   (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0
-        *i-stat* 0 *i-mask* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
+        *i-stat* 0 *i-mask* 0 *irq-due* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
         *video-base-cycle* 0 *dpcr* #x07654321 *dicr* 0)
   (dotimes (i ev-count) (setf (aref *ev-at* i) ev-never))
   (dotimes (i 7) (setf (aref *dma-done-at* i) ev-never (aref *dma-chcr* i) 0))

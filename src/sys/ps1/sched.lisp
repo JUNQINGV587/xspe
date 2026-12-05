@@ -22,7 +22,8 @@
 ;;;;
 ;;;; The interrupt controller ([PSXSPX] "Interrupts"): I_STAT (1F801070h,
 ;;;; bits set by the devices, acknowledged by writing 0) and I_MASK
-;;;; (1F801074h); their AND drives the CPU's Cause.IP2 (bit 10).
+;;;; (1F801074h); their AND drives the CPU's Cause.IP2 (bit 10), late by a
+;;;; rise's latency (IRQ-RAISE).
 
 (in-package :sys.ps1)
 
@@ -67,22 +68,11 @@
 (defconstant +irq-spu+ 9)
 (defconstant +irq-pio+ 10)              ; also lightpens
 
-(declaim (type u32 *i-stat* *i-mask*))
+(declaim (type u32 *i-stat* *i-mask*) (type u64 *irq-due*))
 (defparameter *i-stat* 0)
 (defparameter *i-mask* 0)
 
-(defun irq-update ()
-  "Cause.IP2 (bit 10) from I_STAT AND I_MASK"
-  (let ((c (aref (mips-cop0 *cpu*) 13)))
-    (setf (aref (mips-cop0 *cpu*) 13)
-          (if (/= (logand *i-stat* *i-mask*) 0) (logior c #x400) (logand c #xFFFFFBFF))))
-  nil)
 
-(defun irq-raise (n)
-  "interrupt line N of the controller"
-  (declare (type u8 n))
-  (setq *i-stat* (logior *i-stat* (ash 1 n)))
-  (irq-update))
 
 ;;; ---- events ----------------------------------------------------------------------------------
 
@@ -92,11 +82,12 @@
 (defconstant ev-dma 5)
 (defconstant ev-sio 6)
 (defconstant ev-spu 7)
-(defconstant ev-count 8)
+(defconstant ev-irq 8)                  ; a rise's latency ends (IRQ-RAISE)
+(defconstant ev-count 9)
 (defconstant ev-never #xFFFFFFFFFFFFFFFF)
 
-(declaim (type (simple-array (unsigned-byte 64) (8)) *ev-at*))
-(defparameter *ev-at* (make-array 8 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF))
+(declaim (type (simple-array (unsigned-byte 64) (9)) *ev-at*))
+(defparameter *ev-at* (make-array 9 :element-type '(unsigned-byte 64) :initial-element #xFFFFFFFFFFFFFFFF))
 
 (defun sched-recompute ()
   (let ((m ev-never))
@@ -115,6 +106,41 @@
 (defun sched-in (slot cycles)
   (declare (type u8 slot) (type u64 cycles))
   (sched-at slot (+ *now* cycles)))
+
+;;; ---- interrupt latency ---------------------------------------------------------------------
+
+;; A program may poll I_STAT for a line whose interrupt is enabled while the kernel's handler acknowledges it (a
+;; vblank wait with the pad's interrupt on). On the console the loop spends its time in the read of I_STAT, a bus
+;; access the line can rise during: the read returns the bit set and the interrupt is taken once the load is done,
+;; so the handler runs and the loop then sees the bit. Here time moves between instructions, so Cause.IP2 follows
+;; a rise after the first instruction that reads I_STAT with an enabled line set, or +IRQ-LATENCY+ cycles after
+;; the rise, whichever comes first (the PS2's INTC, src/sys/ps2/io.lisp): a polling loop of up to 32
+;; instructions sees every rise. A line that rises while another enabled one is set leaves its time as it is.
+(defconstant +irq-latency+ 64)
+(defparameter *irq-due* 0)              ; the cycle from which Cause.IP2 follows I_STAT AND I_MASK
+
+(defun irq-update ()
+  "Cause.IP2 (bit 10) from I_STAT AND I_MASK once *IRQ-DUE* has come; until then the event at it"
+  (let ((c (aref (mips-cop0 *cpu*) 13)) (on (/= (logand *i-stat* *i-mask*) 0)))
+    (setf (aref (mips-cop0 *cpu*) 13)
+          (if (and on (>= *now* *irq-due*)) (logior c #x400) (logand c #xFFFFFBFF)))
+    (when (and on (> *irq-due* *now*)) (sched-at ev-irq *irq-due*)))
+  nil)
+
+(defun irq-raise (n)
+  "interrupt line N of the controller: a rise while no enabled line is set waits +IRQ-LATENCY+"
+  (declare (type u8 n))
+  (when (and (not (logbitp n *i-stat*)) (= (logand *i-stat* *i-mask*) 0))
+    (setq *irq-due* (+ *now* +irq-latency+)))
+  (setq *i-stat* (logior *i-stat* (ash 1 n)))
+  (irq-update))
+
+(defun irq-stat-read ()
+  "I_STAT as a read sees it: a rise still waiting is taken after the reading instruction"
+  (when (and (/= (logand *i-stat* *i-mask*) 0) (> *irq-due* *now*))
+    (setq *irq-due* *now*)
+    (irq-update))
+  *i-stat*)
 
 ;;; ---- video timing ---------------------------------------------------------------------------
 
@@ -200,7 +226,8 @@
         (4 (cdrom-event))
         (5 (dma-event))
         (6 (sio-event))
-        (t (spu-event)))))
+        (7 (spu-event))
+        (t (irq-update)))))
   nil)
 
 ;;; ---- the devices' ports (defined in their files) ---------------------------------------------
