@@ -61,6 +61,9 @@
     (show "display 640x480 PAL 24-bit" (list (gpu-display-width g) (gpu-display-height g)
                                              (if (gpu-pal-p g) 1 0) (if (gpu-24bit-p g) 1 0)))
     (gp1-write g #x03000000) (show "display on (GPUSTAT.23 0)" (bit-at (gpu-status g) 23))
+    (gp1-write g #x80000000) (gp1-write g #xC3000001)
+    (show "GP1(80h), GP1(C3h) 1: no reset, no display off (GPUSTAT.23, 14-22)"
+          (list (bit-at (gpu-status g) 23) (bit-field (gpu-status g) 14 9)))
     (gp1-write g #x04000002) (show "DMA direction 2: GPUSTAT 29-30, 25 = 28" (list (bit-field (gpu-status g) 29 2) (bit-at (gpu-status g) 25)))
     (gp1-write g #x05000000) (gp1-write g #x05040064)
     (show "display start (100, 256), flips" (list (gpu-disp-x g) (gpu-disp-y g) (gpu-flips g)))

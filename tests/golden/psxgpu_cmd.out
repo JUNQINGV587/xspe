@@ -18,6 +18,7 @@ GP1(10h) 7 version: 2
 GPUSTAT 14-22 after GP1(08h) 37h: 1B8
 display 640x480 PAL 24-bit: 280 1E0 0 1
 display on (GPUSTAT.23 0): 0
+GP1(80h), GP1(C3h) 1: no reset, no display off (GPUSTAT.23, 14-22): 0 1B8
 DMA direction 2: GPUSTAT 29-30, 25 = 28: 2 1
 display start (100, 256), flips: 64 100 1
 GPUSTAT.24 after GP0(1Fh): 1

@@ -2,8 +2,11 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; [PSXSPX] "GPU Display Control Commands (GP1)": one word, the command in
-;;;; bits 24-29 (bits 30-31 are not decoded: "mirrors"), its parameter in
-;;;; bits 0-23. They act at once, past the GP0 FIFO.
+;;;; bits 24-31, its parameter in bits 0-23. They act at once, past the GP0
+;;;; FIFO. Commands 40h-FFh do nothing: psx-spx calls them mirrors of 00h-3Fh,
+;;;; but mednafen's gpu.c found that they "do NOT appear to be mirrors" on its
+;;;; console, and a cheat disc's text renderer writes GP1(80h) before each
+;;;; glyph, which as a reset would turn the display off.
 
 (in-package :isa.psxgpu)
 
@@ -36,41 +39,41 @@
   (setf (gpu-stat gpu) #x14802000)
   nil)
 
-(defgp1 reset "..000000 ........................"
+(defgp1 reset "00000000 ........................"
   (:doc "GP1(00h) Reset GPU")
   (gpu-reset cpu))
 
-(defgp1 reset-buffer "..000001 ........................"
+(defgp1 reset-buffer "00000001 ........................"
   (:doc "GP1(01h) Reset Command Buffer")
   (setf (gpu-count cpu) 0 (gpu-mode cpu) 0))
 
-(defgp1 ack-irq "..000010 ........................"
+(defgp1 ack-irq "00000010 ........................"
   (:doc "GP1(02h) Acknowledge GPU Interrupt (IRQ1)")
   (setf (gpu-irq cpu) 0))
 
-(defgp1 display-enable "..000011 ....................... dmsk:1"
+(defgp1 display-enable "00000011 ....................... dmsk:1"
   (:doc "GP1(03h) Display Enable: 0 on, 1 off (GPUSTAT.23)")
   (setf (gpu-stat cpu) (logior (logand (gpu-stat cpu) #xFF7FFFFF) (ash dmsk 23))))
 
-(defgp1 dma-direction "..000100 ...................... dmd:2"
+(defgp1 dma-direction "00000100 ...................... dmd:2"
   (:doc "GP1(04h) DMA Direction / Data Request (GPUSTAT.29-30)")
   (setf (gpu-stat cpu) (logior (logand (gpu-stat cpu) #x9FFFFFFF) (ash dmd 29))))
 
-(defgp1 display-start "..000101 ..... y:9 x:10"
+(defgp1 display-start "00000101 ..... y:9 x:10"
   (:doc "GP1(05h) Start of Display area (in VRAM); a change counts as a flip")
   (unless (and (= x (gpu-disp-x cpu)) (= y (gpu-disp-y cpu)))
     (setf (gpu-flips cpu) (wrap 64 (+ (gpu-flips cpu) 1))))
   (setf (gpu-disp-x cpu) x (gpu-disp-y cpu) y))
 
-(defgp1 hrange "..000110 x2:12 x1:12"
+(defgp1 hrange "00000110 x2:12 x1:12"
   (:doc "GP1(06h) Horizontal Display range (on Screen), video clocks")
   (setf (gpu-hr1 cpu) x1 (gpu-hr2 cpu) x2))
 
-(defgp1 vrange "..000111 .... y2:10 y1:10"
+(defgp1 vrange "00000111 .... y2:10 y1:10"
   (:doc "GP1(07h) Vertical Display range (on Screen), scanlines")
   (setf (gpu-vr1 cpu) y1 (gpu-vr2 cpu) y2))
 
-(defgp1 display-mode "..001000 ................ rev:1 hr2:1 irs:1 lbs:1 npb:1 vds:1 hds:2"
+(defgp1 display-mode "00001000 ................ rev:1 hr2:1 irs:1 lbs:1 npb:1 vds:1 hds:2"
   (:doc "GP1(08h) Display mode: resolution, PAL, 24-bit, interlace (GPUSTAT.14, 16-22)")
   (setf (gpu-dmode cpu) (logand insn #xFF)
         (gpu-stat cpu) (logior (logand (gpu-stat cpu) #xFF80BFFF)
@@ -80,11 +83,11 @@
 ;; "0 Allow Y coordinates in 512-1023 range": whether a texture page's bit
 ;; 11 can be set after this. GPUSTAT.15 as it is stays ([PS1TESTS]
 ;; gpu/gp0-e1 testUnsetAllowTextureDisablePreservesBit)
-(defgp1 texture-disable "..001001 ....................... allow:1"
+(defgp1 texture-disable "00001001 ....................... allow:1"
   (:doc "GP1(09h) Set VRAM size (v2), \"New Texture Disable\": allows a texture page's bit 11 (GPUSTAT.15)")
   (setf (gpu-y2-allow cpu) allow))
 
-(defgp1 info "..01.... ........................"
+(defgp1 info "0001.... ........................"
   (:doc "GP1(10h-1Fh) Read GPU internal register into GPUREAD (v2 GPU: 7 the version, 2)")
   (case (logand insn 15)
     (2 (setf (gpu-latch cpu) (gpu-window cpu)))
