@@ -22,6 +22,35 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* strtok_r and strdup are POSIX, not C99: the same two, on <string.h> alone */
+static char *next_token(char *s, const char *delim, char **save)
+{
+	char *end;
+	if (!s)
+		s = *save;
+	s += strspn(s, delim);
+	if (!*s) {
+		*save = s;
+		return NULL;
+	}
+	end = s + strcspn(s, delim);
+	if (*end)
+		*end++ = 0;
+	*save = end;
+	return s;
+}
+
+static char *copy_string(const char *s)
+{
+	size_t n = strlen(s) + 1;
+	char *d = malloc(n);
+	if (!d) {
+		fprintf(stderr, "rvgen: out of memory copying %zu bytes\n", n);
+		exit(1);
+	}
+	return memcpy(d, s, n);
+}
+
 static void die(const char *fmt, ...)
 {
 	va_list ap;
@@ -66,7 +95,7 @@ static void read_args(const char *dir)
 	char *text, *line, *save = NULL;
 	snprintf(path, sizeof path, "%s/arg_lut.csv", dir);
 	text = read_file(path);
-	for (line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+	for (line = next_token(text, "\n", &save); line; line = next_token(NULL, "\n", &save)) {
 		char name[32];
 		int msb, lsb;
 		if (sscanf(line, " \"%31[^\"]\" , %d , %d", name, &msb, &lsb) != 3)
@@ -118,8 +147,8 @@ static void emit_insn(FILE *out, const char *ext, char *line, const char *ctx)
 	char *tok, *save = NULL, *name;
 	int t = 0, i;
 	memset(bits, 0, sizeof bits);
-	name = strtok_r(line, " \t", &save);
-	for (tok = strtok_r(NULL, " \t", &save); tok; tok = strtok_r(NULL, " \t", &save), t++) {
+	name = next_token(line, " \t", &save);
+	for (tok = next_token(NULL, " \t", &save); tok; tok = next_token(NULL, " \t", &save), t++) {
 		char *eq = strchr(tok, '=');
 		if (eq) {
 			char *dots = strstr(tok, "..");
@@ -162,7 +191,7 @@ static void emit_insn(FILE *out, const char *ext, char *line, const char *ctx)
 			die("%s: %s: defined twice", ctx, name);
 	if (nnames == MAX_NAMES)
 		die("too many instructions");
-	names[nnames++] = strdup(name);
+	names[nnames++] = copy_string(name);
 
 	fprintf(out, "(defrvenc ");
 	for (const char *p = name; *p; p++)
@@ -197,7 +226,7 @@ static void read_extension(FILE *out, const char *dir, const char *ext)
 	snprintf(path, sizeof path, "%s/extensions/%s", dir, ext);
 	text = read_file(path);
 	fprintf(out, "\n;;; %s\n\n", ext);
-	for (line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+	for (line = next_token(text, "\n", &save); line; line = next_token(NULL, "\n", &save)) {
 		char *p = line;
 		n++;
 		while (*p == ' ' || *p == '\t')
@@ -245,8 +274,8 @@ int main(int argc, char **argv)
 	fprintf(out, ";;;; Do not edit: build with -DXSPE_REGEN=ON and run the target rv64-regen\n");
 	fprintf(out, ";;;; (src/isa/rv64/README.md). Pseudo-instructions are left out.\n\n");
 	fprintf(out, "(in-package :isa.rv64)\n");
-	list = strdup(exts);
-	for (ext = strtok_r(list, ",", &save); ext; ext = strtok_r(NULL, ",", &save))
+	list = copy_string(exts);
+	for (ext = next_token(list, ",", &save); ext; ext = next_token(NULL, ",", &save))
 		read_extension(out, dir, ext);
 	free(list);
 	if (fclose(out) != 0)
