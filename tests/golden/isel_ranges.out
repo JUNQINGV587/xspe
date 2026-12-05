@@ -1,0 +1,23 @@
+width of (bit-field d 52 11): 11, range (0 2047)
+width of (+ (bit-field d 52 11) 896): 12, range (896 2943)
+width of (- 897 (bit-field d 52 11)): NIL, range (-1150 897)
+width of (clz 64 (bit-field s 0 23)): 7, range (41 64)
+width of (- (clz 64 (bit-field s 0 23)) 11): 6, range (30 53)
+width of (if (= (bit-field d 52 11) 0) 0 2047): 11, range (0 2047)
+width of (ash (bit-field d 0 52) (- (wrap 5 n))): 52, range (NIL)
+width of (fsign :f64 d): 1, range (NIL)
+(> (bit-field d 52 11) 896) false: (((bit-field d 52 11) nil . 896))
+(> (- 897 (bit-field d 52 11)) 24) false: (((- 897 (bit-field d 52 11)) nil . 24))
+(< (bit-field d 52 11) 255) true: (((bit-field d 52 11) nil . 254))
+(= (bit-field d 52 11) 0) true: (((bit-field d 52 11) 0 . 0))
+(= (bit-field d 52 11) 0) false: nil
+(if (> (bit-field d 52 11) 896) (> (bit-field d 52 11) 896) (fzero-p :f64 d)) false: (((bit-field d 52 11) nil . 896))
+(if (> (bit-field d 52 11) 0) (< (bit-field d 52 11) 255) nil) true: (((bit-field d 52 11) 1) ((bit-field d 52 11) nil . 254))
+(if (> (bit-field d 52 11) 0) (< (bit-field d 52 11) 255) nil) false: nil
+(< 24 (bit-field d 52 11)) true: (((bit-field d 52 11) 25))
+on its path:
+  (if (or (> (bit-field d 52 11) 896) (fzero-p :f64 d)) (logior (ash (bit-field d 62 2) 30) (bit-field d 29 30)) (logior (ash (fsign :f64 d) 31) (if (> (wrap 10 (- 897 (bit-field d 52 11))) 24) 0 (bit-field (ash (logior 4503599627370496 (bit-field d 0 52)) (- (wrap 5 (- 897 (bit-field d 52 11))))) 29 23))))
+the same again (no second wrap): T
+as written against on its path: 24576 doubles, 0 differ
+the difference alone: (- 897 (bit-field d 52 11))
+[exit 0]

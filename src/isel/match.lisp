@@ -295,9 +295,14 @@
     "UWIDTH's answers for the forms of the instruction being searched (an EQ hash table, or nil: none
      kept), each with the *UWIDTH-LEAF*, *FIELD-WIDTHS* and *SIZED-FORMS* it was found under")
 
+  (defvar *range-facts* nil
+    "((expr lo . hi) ...): what the tests of the choices around the expression being read say of
+     an expression's range (tile.lisp's RANGE-ASSUME; lo or hi nil: not bounded by them)")
+
   (defun uwidth (x)
     "n when X is provably in [0, 2^n), else nil"
-    (if (and *uwidth-memo* (consp x))
+    ;; an answer found under a choice's facts holds in that branch only: not kept
+    (if (and *uwidth-memo* (consp x) (null *range-facts*))
         (let ((m (gethash x *uwidth-memo*)))
           (if (and m (eq (first m) *uwidth-leaf*) (eq (second m) *field-widths*) (eq (third m) *sized-forms*))
               (fourth m)
@@ -317,6 +322,9 @@
           ((and (member (car x) '(wrap)) (integerp (second x))) (second x))
           ((and (eq (car x) 'ldb) (consp (second x)) (integerp (second (second x)))) (second (second x)))
           ((member (car x) '(b2i bit-at carry-out borrow-out add-overflow sub-overflow even-parity)) 1)
+          ;; a bit field is as wide as it says; a float's sign and a float comparison are one bit
+          ((and (eq (car x) 'bit-field) (integerp (fourth x))) (fourth x))
+          ((and (member (car x) '(fsign flt fle feq funord)) (keywordp (second x))) 1)
           ((and (member (car x) *sized-forms*) (integerp (second x))) (second x))
           ((and (member (car x) '(rotl rotr)) (integerp (second x))) (second x))
           ((and (eq (car x) 'clz) (integerp (second x))) (integer-length (second x)))
@@ -331,6 +339,18 @@
            (let ((ws (mapcar #'uwidth (cdr x)))) (and (every #'identity ws) (reduce #'max ws))))
           ((and (eq (car x) 'ash) (integerp (third x)))
            (let ((w (uwidth (second x)))) (and w (max 1 (+ w (third x))))))
+          ;; a shift down by a count that is never negative: no wider than the value shifted
+          ((and (eq (car x) 'ash) (consp (third x)) (eq (car (third x)) '-) (= (length (third x)) 2)
+                (uwidth (second (third x))))
+           (uwidth (second x)))
+          ;; a choice: the wider of its two values
+          ((and (eq (car x) 'if) (= (length x) 4))
+           (let ((a (uwidth (third x))) (b (uwidth (fourth x)))) (and a b (max a b))))
+          ;; an exact sum or difference that is never negative: the width of its largest value
+          ;; (CONST-RANGE: a field's size, a count of leading zeros, constants)
+          ((member (car x) '(+ -))
+           (multiple-value-bind (lo hi) (const-range x)
+             (and lo (>= lo 0) (integer-length hi))))
           (t nil)))
 
   ;; ---- bit permutations: one spelling for a value made of another's bits ----

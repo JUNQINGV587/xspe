@@ -172,8 +172,8 @@ form's shape are `defrewrite` rules, such as `carry-out` as a wrapped sum
 compared with an operand.
 
 Every covering is **proved** by SAT (`src/isel/prove.lisp`, the pair files
-`*p.lisp`; [meta.md](meta.md), "Proofs"): 24 of 24 SPU coverings, 187 of 187
-PPU variants (121 instructions), 9 of 9 RV64 ones. The sampling below stays as a secondary check.
+`*p.lisp`; [meta.md](meta.md), "Proofs"): 24 of 24 SPU coverings, 229 of 229
+PPU variants (143 instructions), 9 of 9 RV64 ones. The sampling below stays as a secondary check.
 Every covering is also **verified** on samples. `tests/isel/tile.lisp` runs the SPU
 instruction and the SPIR-V plan (through the SPIR-V semantics) on
 pseudo-random registers and immediates, half of them with equal operands,
@@ -274,11 +274,29 @@ k)` as `(b2i (= (bit-at x k) 1))`, `dpb` at a static place as mask, shift
 and or, a choice on `and`/`or`/`not` as two choices, Book I's rotl32x
 masked within the low word as a 32-bit rotate).
 
+**Widths on a path.** Whether a subtree is a value of 64 bits or fewer is
+what the cover knows of its width (`uwidth`, match.lisp, with `const-range`,
+tile.lisp): a field's, a wrap's, a bit field's; one bit for a float's sign
+or a float comparison; the value's own for a shift down by a count that is
+never negative; the wider branch's for a choice; the largest value's for an
+exact sum or difference with no negative value in its range. The cover reads
+one expression at a time, so a difference that may be negative has no width
+there, even where the choice around it rules its negative values out: stfs
+shifts a double's fraction down by 897 less its exponent, which is between
+1 and 24 on the path that reaches the shift. `range-assume` writes such a
+difference `(wrap w ...)`, w its width on its path as the choices' tests
+give it (`test-ranges`), and the alternatives take a choice so written: the
+value is the same for every input, since the wrap changes nothing on its
+path and the other branch does not read it (isel_ranges). A bit field is
+also its shift and mask (a `defrewrite`), and the float exact cases'
+spellings of a double's bits (`fexact-alternatives`: the sign is bit 63, a
+zero has no other bit set) are alternatives of the integer vocabulary too.
+lfs and stfs (D, X, update forms) are covered so.
+
 `tests/isel/ppu.lisp` checks every variant against the PPU instruction on
 random inputs drawn so that its guards hold: the whole state (GPRs, slots,
-exceptions, the bytes stored). Today 121 of the 376 PPU instructions have
-native variants (the table below is the integer part; no FPU or VMX
-instruction is covered yet):
+exceptions, the bytes stored). Today 143 of the 376 PPU instructions have
+native variants (no VMX instruction is covered yet):
 
 | PPU | x86-64 |
 |---|---|
@@ -290,13 +308,15 @@ instruction is covered yet):
 | cmp, cmpi, cmpl, cmpli | CMP + SETcc + MOVZX per CR bit, BT + SETB for SO, shifts, the field put in CR |
 | any rc = 1 variant | the same for CR0 |
 | b, bl, bc, bcl, bclr, bclrl, bcctr, bcctrl | npc (and lr, ctr) as slot writes: constants, DEC, TEST/BT + CMOVcc |
-| crand, cror, crxor | BT + SETcc, the bit put in CR |
+| crand, cror, crxor, crnand, crnor, creqv, crandc, crorc | BT + SETcc, the bit put in CR |
+| mcrf | the field shifted and masked, put in CR |
 | mfspr, mtspr (LR, CTR, XER, VRSAVE) | MOV from or to the state slot |
 | loads, stores (D, X, update forms) | ADD r32 (the address), MOVZX / MOVBE / MOV, ADD r64 (the updated base) |
 | adde, addme, addze, subfe, subfme, subfze | BT XER.CA into CF, ADC (NOT first for the subtracts); CA out: BT, ADC, SETB, MOVZX, put in XER |
 | mulhd, mulhdu | IMUL or MUL r/m64, the operand in RAX, RDX out |
 | lfd, stfd (D, X, update forms), stfiwx | the same, the FPR's bits through a GPR: MOVBE r64, m64 then MOV to the state (an FPR is a `(:fpr f)` leaf and target, its double's bits in the state struct) |
 | fmr, fneg, fabs, fnabs | MOV; XOR / AND / OR with the sign bit |
+| lfs, stfs (D, X, update forms) | MOVBE; the single's or the double's fields by SHR, AND, SAL and OR, LZCNT and SHLX (SHRX) for a denormal, CMOVcc among the cases |
 | lhz, lha (D, X, update forms) | MOVZX r32, m16; BSWAP r32; SHR (and MOVSX r64, r/m16) |
 | slw, srw | MOV r32 (zero extension), SHLX / SHRX r64 with the count register itself (counts 32..63 give 0) |
 | addic, addc, subfic, subfc (XER.CA) | the sum, then CMP + SETB / SETBE for the carry, put in XER |

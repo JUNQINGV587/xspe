@@ -161,6 +161,8 @@ crnand: proved
 crnor: proved
 creqv: proved
 crandc: proved
+crorc: proved
+mcrf: proved
 mfspr: proved
 mtspr: proved
 sync: proved
@@ -245,12 +247,24 @@ stwbrx: proved
 stwbrx/2: proved
 stdbrx: proved
 stdbrx/2: proved
+lfs: proved
+lfs/2: proved
+lfsu: proved
+lfsx: proved
+lfsx/2: proved
+lfsux: proved
 lfd: proved
 lfd/2: proved
 lfdu: proved
 lfdx: proved
 lfdx/2: proved
 lfdux: proved
+stfs: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
+stfs/2: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
+stfsu: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
+stfsx: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
+stfsx/2: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
+stfsux: proved, by the exact cases: sign-bit spelling (0 of 2000 sampled differ)
 stfd: proved
 stfd/2: proved
 stfdu: proved
@@ -263,7 +277,7 @@ fmr: proved
 fneg: proved
 fabs: proved
 fnabs: proved
-ppu -> x86-64: 215 coverings, 215 proved, 0 refuted, 0 unknown, 0 unsupported
+ppu -> x86-64: 229 coverings, 229 proved, 0 refuted, 0 unknown, 0 unsupported
 ppu -> x86-64: 0 proved only under the variant's register numbers
 add's plan for subf (false): refuted
 rlwinm's plan for rlwimi (false): refuted

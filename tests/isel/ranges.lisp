@@ -1,0 +1,40 @@
+;; What the cover knows of an exact integer expression's width (src/isel/match.lisp's UWIDTH,
+;; tile.lisp's CONST-RANGE), and the widths a choice's test gives to what its branches read
+;; (TEST-RANGES, RANGE-ASSUME): a cover reads one expression at a time, so a difference that is
+;; never negative on its path is written with its width, and the value is the same for every
+;; input. The PPU's lfs and stfs are covered through these (isel_ppu).
+(in-package :isel)
+
+(let ((*print-pretty* nil)
+      (e '(bit-field d 52 11)))
+  ;; 1. widths with no path: a bit field, a sum of one, a count of leading zeros, a choice, a
+  ;; shift down by a count that is never negative; a difference that may be negative has none
+  (dolist (x (list e `(+ ,e 896) `(- 897 ,e) '(clz 64 (bit-field s 0 23)) '(- (clz 64 (bit-field s 0 23)) 11)
+                   `(if (= ,e 0) 0 2047) `(ash (bit-field d 0 52) (- (wrap 5 n))) '(fsign :f64 d)))
+    (format t "width of ~(~S~): ~S, range ~S~%" x (uwidth x) (multiple-value-list (const-range x))))
+  ;; 2. what a test says of what it compares, true and false, through and/or as symexec writes them
+  (dolist (c (list (list `(> ,e 896) nil) (list `(> (- 897 ,e) 24) nil) (list `(< ,e 255) t) (list `(= ,e 0) t)
+                   (list `(= ,e 0) nil) (list `(if (> ,e 896) (> ,e 896) (fzero-p :f64 d)) nil)
+                   (list `(if (> ,e 0) (< ,e 255) nil) t) (list `(if (> ,e 0) (< ,e 255) nil) nil) (list `(< 24 ,e) t)))
+    (format t "~(~S~) ~:[false~;true~]: ~(~S~)~%" (first c) (second c) (test-ranges (first c) (second c))))
+  ;; 3. the widths on a path: stfs's denormalization, its shift count a difference that is at least
+  ;; 1 where the exponent is at most 896 and at most 24 inside the inner choice
+  (let* ((expr `(if (or (> ,e 896) (fzero-p :f64 d))
+                    (logior (ash (bit-field d 62 2) 30) (bit-field d 29 30))
+                    (logior (ash (fsign :f64 d) 31)
+                            (if (> (- 897 ,e) 24) 0
+                                (bit-field (ash (logior ,(ash 1 52) (bit-field d 0 52)) (- (- 897 ,e))) 29 23)))))
+         (assumed (range-assume expr)))
+    (format t "on its path:~%  ~(~S~)~%" assumed)
+    (format t "the same again (no second wrap): ~A~%" (if (equal (range-assume assumed) assumed) "T" "NIL"))
+    ;; the same value for every input: every exponent with 6 fractions, both signs
+    (let ((fa (eval `(function (lambda (d) ,expr)))) (fb (eval `(function (lambda (d) ,assumed)))) (n 0) (bad 0))
+      (dotimes (x 2048)
+        (dolist (f (list 0 1 (1- (ash 1 52)) (ash 1 51) #x5555555555555 #x8000020000000))
+          (dotimes (s 2)
+            (let ((d (logior (ash s 63) (ash x 52) f)))
+              (incf n)
+              (unless (eql (funcall fa d) (funcall fb d)) (incf bad))))))
+      (format t "as written against on its path: ~D doubles, ~D differ~%" n bad))
+    ;; outside a choice nothing is assumed
+    (format t "the difference alone: ~(~S~)~%" (range-assume `(- 897 ,e)))))

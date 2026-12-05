@@ -152,7 +152,7 @@
     (+ +org+ (* 4 n))))
 
 (defun init (cpu k)
-  "the state program K starts from, and its data"
+  "the state program K starts from (every register the programs read), and its data"
   (declare (type ppu cpu) (type u32 k))
   (dotimes (i 32) (setf (aref (ppu-gpr cpu) i) (aref *init* (+ (* 36 k) i))))
   (setf (ppu-cr cpu) (ldb (byte 32 0) (aref *init* (+ (* 36 k) 32)))
@@ -160,6 +160,13 @@
         (ppu-ctr cpu) (aref *init* (+ (* 36 k) 34))
         (ppu-lr cpu) (aref *init* (+ (* 36 k) 35))
         (ppu-pc cpu) +org+ (ppu-npc cpu) 0 (ppu-exc cpu) 0)
+  ;; the float and vector registers too: a linked pair runs the recompiled program twice, and the
+  ;; second run must not start from the registers the first left
+  (dotimes (i 32)
+    (let ((x (wrap 64 (* (+ (* 64 k) (* 2 i) 1) #x9E3779B97F4A7C15)))
+          (y (wrap 64 (* (+ (* 64 k) (* 2 i) 2) #x9E3779B97F4A7C15))))
+      (setf (aref (ppu-fpr cpu) i) x (aref (ppu-vr cpu) i) (logior (ash x 64) y))))
+  (setf (ppu-fpscr cpu) 0 (ppu-vscr cpu) 0)
   (setf (aref (ppu-gpr cpu) 31) +data+ (aref (ppu-gpr cpu) 30) +data+ (aref (ppu-gpr cpu) 29) 24)
   (dotimes (i +window+) (mem-write 64 (+ (- +data+ (* 4 +window+)) (* 8 i)) (wrap 64 (* (+ i 1) #x9E3779B97F4A7C15))))
   (dotimes (i 8) (mem-write 64 (+ +data+ (* 8 i)) 0))

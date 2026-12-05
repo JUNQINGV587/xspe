@@ -8,8 +8,9 @@
 ;;    saturation applies as axioms) is proved for every value of its
 ;;    operands: each operand any 72-bit signed integer, wider than every width
 ;;    an instance names; its width parameters (the first operand of wrap,
-;;    sext, carry-out) at 8, 16, 32 and 64, its shift counts (the second of
-;;    ash) at 0, 1, 7 and 63, where its condition allows them. An axiom that
+;;    sext, carry-out, the size of a bit field) at 8, 16, 32 and 64, its shift
+;;    counts (the second of ash, the place of a bit field) at 0, 1, 7 and 63,
+;;    where its condition allows them. An axiom that
 ;;    holds only for operands of its own width (unsigned, as a rewrite of
 ;;    carry-out reads them) is proved there, and says so. An operand that
 ;;    the axiom uses as a test (b2i's, not's) is a test of a 72-bit operand.
@@ -25,7 +26,11 @@
                    (cond ((and (member n '("WRAP" "SEXT" "CARRY-OUT" "ADD-OVERFLOW" "SUB-OVERFLOW") :test #'equal) (member (second y) vars))
                           (pushnew (cons (second y) :width) out :test #'equal))
                          ((and (eq (car y) 'ash) (member (third y) vars))
-                          (pushnew (cons (third y) :shift) out :test #'equal))))
+                          (pushnew (cons (third y) :shift) out :test #'equal))
+                         ;; a bit field's place is a count, its size a width
+                         ((and (equal n "BIT-FIELD") (member (third y) vars))
+                          (pushnew (cons (third y) :shift) out :test #'equal)
+                          (when (member (fourth y) vars) (pushnew (cons (fourth y) :width) out :test #'equal)))))
                  (mapc #'walk (cdr y)))))
       (mapc #'walk forms))
     (nreverse out)))

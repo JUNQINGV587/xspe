@@ -605,7 +605,67 @@
      address, known when it is translated) too")
 
   (defun const-range (x)
-    "-> lo, hi of the constant expression X, or nil when unknown"
+    "-> lo, hi of the expression X (a constant's, a field's, a sum's of them ...), or nil when
+     unknown; within what *RANGE-FACTS* say of X where a choice's test bounds it"
+    (let ((fact (and *range-facts* (consp x) (cdr (assoc x *range-facts* :test #'equal)))))
+      (if (null fact)
+          (const-range-1 x)
+          (multiple-value-bind (lo hi) (const-range-1 x)
+            (let ((lo (if (and lo (car fact)) (max lo (car fact)) (or lo (car fact))))
+                  (hi (if (and hi (cdr fact)) (min hi (cdr fact)) (or hi (cdr fact)))))
+              (and lo hi (values lo hi)))))))
+
+  (defun test-ranges (test truth)
+    "-> ((expr lo . hi) ...): what TEST being true (TRUTH) or false says of each expression it
+     compares with a constant, through AND, OR and NOT (symexec writes (and p q) as (if p q nil)
+     and (or p q) as (if p t q) or (if p p q))"
+    (cond ((atom test) nil)
+          ((and (eq (car test) 'if) (= (length test) 4))
+           (destructuring-bind (p q r) (cdr test)
+             (cond ((and (null r) truth) (append (test-ranges p t) (test-ranges q t)))
+                   ((and (or (eq q t) (equal q p)) (not truth)) (append (test-ranges p nil) (test-ranges r nil)))
+                   (t nil))))
+          ((eq (car test) 'and) (and truth (loop for c in (cdr test) append (test-ranges c t))))
+          ((eq (car test) 'or) (and (not truth) (loop for c in (cdr test) append (test-ranges c nil))))
+          ((eq (car test) 'not) (test-ranges (second test) (not truth)))
+          ((and (member (car test) '(> < >= <= =)) (= (length test) 3))
+           (destructuring-bind (op a b) test
+             ;; the constant on the right; with it on the left the comparison reads the other way
+             (when (and (integerp a) (not (integerp b)))
+               (psetq a b b a op (case op (> '<) (< '>) (>= '<=) (<= '>=) (t op))))
+             (and (integerp b) (consp a)
+                  (case (if truth op (case op (> '<=) (< '>=) (>= '<) (<= '>) (t nil)))
+                    (> (list (list* a (1+ b) nil)))
+                    (>= (list (list* a b nil)))
+                    (< (list (list* a nil (1- b))))
+                    (<= (list (list* a nil b)))
+                    (= (list (list* a b b)))
+                    (t nil)))))
+          (t nil)))
+
+  (defun range-assume (x)
+    "X with each sum or difference in it that is never negative where it stands, by the tests
+     of the choices of X around it (TEST-RANGES), and whose width is not known without them,
+     written (wrap w ...), w the width of its largest value there. The same value for every
+     input: the wrap changes nothing in the branch it stands in, and the other branch does not
+     read it. So a cover that reads one expression at a time knows the width a path gives"
+    (cond ((or (atom x) (eq (car x) 'quote)) x)
+          ((and (eq (car x) 'if) (= (length x) 4))
+           ;; the test stands in the branch around this choice: read under that branch's facts
+           (list 'if (range-assume (second x))
+                 (let ((*range-facts* (append (test-ranges (second x) t) *range-facts*))) (range-assume (third x)))
+                 (let ((*range-facts* (append (test-ranges (second x) nil) *range-facts*))) (range-assume (fourth x)))))
+          ;; a sum already written with a width keeps it (the form this function makes)
+          ((and (eq (car x) 'wrap) (integerp (second x)) (consp (third x)) (member (car (third x)) '(+ -)))
+           (list 'wrap (second x) (cons (car (third x)) (mapcar #'range-assume (cdr (third x))))))
+          (t (let ((y (cons (car x) (mapcar #'range-assume (cdr x)))))
+               (if (and *range-facts* (member (car x) '(+ -)) (not (let ((*range-facts* nil)) (uwidth x))))
+                   (multiple-value-bind (lo hi) (const-range x)
+                     (if (and lo (>= lo 0)) (list 'wrap (max 1 (integer-length hi)) y) y))
+                   y)))))
+
+  (defun const-range-1 (x)
+    "CONST-RANGE without the facts of the choices around X"
     (cond ((integerp x) (values x x))
           ((symbolp x)
            (let ((w (cdr (assoc x *field-widths*))))
@@ -625,6 +685,10 @@
           ((member (car x) '(bit-at b2i)) (values 0 1))
           ((and (member (car x) '(bit-field)) (integerp (fourth x)))
            (values 0 (1- (ash 1 (fourth x)))))
+          ;; a count of leading zeros of an n-bit value: at most n, at least n less the value's width
+          ((and (eq (car x) 'clz) (integerp (second x)))
+           (let ((w (uwidth (third x))))
+             (values (if (and w (< w (second x))) (- (second x) w) 0) (second x))))
           ((and (eq (car x) 'ash) (integerp (third x)) (>= (third x) 0))
            (multiple-value-bind (lo hi) (const-range (second x))
              (and lo (values (ash lo (third x)) (ash hi (third x))))))
@@ -856,6 +920,17 @@
                (push (simp `(logior (logand ,(fourth expr) (wrap 64 (lognot (ash ,(1- (ash 1 sz)) ,pos))))
                                     (ash (wrap ,sz ,(second expr)) ,pos)))
                      out))))
+         ;; a choice whose test bounds what a branch reads: that branch with the widths the test
+         ;; gives (RANGE-ASSUME)
+         (when (and (eq (car expr) 'if) (= (length expr) 4))
+           (let ((r (range-assume expr)))
+             (unless (equal r expr) (push r out))))
+         ;; a binary64 pattern in a register: the float exact cases (fexact.lisp: the sign is bit
+         ;; 63, a zero has no other bit set ...), and a choice on a float test as on its bits
+         (dolist (r (fexact-alternatives expr)) (push r out))
+         (when (and (eq (car expr) 'if) (= (length expr) 4))
+           (let ((spelled (fexact-spell-test (second expr))))
+             (when spelled (push `(if ,spelled ,(third expr) ,(fourth expr)) out))))
          (when (and (eq (car expr) 'if) (= (length expr) 4) (consp (second expr)))
            (let ((c (second expr)) (a (third expr)) (b (fourth expr)))
              (cond ((and (eq (car c) 'if) (= (length c) 4) (null (fourth c)))    ; (and p q)
@@ -974,6 +1049,11 @@
 (defrewrite not-equal (a b)
   (b2i (not (= a b)))
   (b2i (/= a b)))
+
+;; a bit field is the value shifted down, then masked
+(defrewrite bit-field-is-shift-and-mask (x k m)
+  (bit-field x k m)
+  (logand (ash x (- k)) (- (ash 1 m) 1)))
 
 ;; unordered: a comparison is unordered when an operand is a NaN, and a value
 ;; is unequal to itself exactly when it is a NaN (IEEE 754-2019, 5.11): so
