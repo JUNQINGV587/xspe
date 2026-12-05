@@ -40,6 +40,10 @@
          rn)
         (t (cons (car x) (mapcar (lambda (y) (ppuf-fold-rn y rn)) (cdr x))))))
 
+;; a folded mode is its keyword, as the tiles spell it
+(format t "simp of modes as codes: ~(~S ~S ~S~)~%" (simp '(fadd :f64 3 a b)) (simp '(fcvt :f32 :f64 2 a))
+        (simp '(fflags fmul :f64 4 a b)))
+
 (x86-tiles)
 (let ((*print-pretty* nil) (*package* (find-package :isa.ppc)))
   (dolist (n '(fadd fadds fsub fsubs fmul fmuls fdiv fdivs fsqrt fmadd fmadds fmsub fnmadd fnmsubs frsp fctiwz

@@ -494,6 +494,18 @@
                            (member (car (third x)) '(wrap sext)) (integerp (second (third x)))
                            (>= (second (third x)) (second x)))
                       (list* (car x) (second x) (third (third x)) (cdddr x)))
+                     ;; a float primitive's rounding mode as a code known (0..4: a guest's mode field
+                     ;; folded, PowerPC's FPSCR[RN] by a seed) is its keyword (core's *rounding-modes*),
+                     ;; the spelling the hosts' tiles have
+                     ((and (member (car x) '(fadd fsub fmul fdiv fsqrt ffma fround-int int-to-f fcvt-to-int))
+                           (integerp (third x)) (<= 0 (third x) 4))
+                      (list* (car x) (second x) (nth (third x) *rounding-modes*) (cdddr x)))
+                     ((and (eq (car x) 'fcvt) (integerp (fourth x)) (<= 0 (fourth x) 4))
+                      (list* 'fcvt (second x) (third x) (nth (fourth x) *rounding-modes*) (cddddr x)))
+                     ((and (eq (car x) 'fflags) (consp (cdr x)) (symbolp (second x))
+                           (let ((k (if (eq (second x) 'fcvt) 4 3))) (and (integerp (nth k x)) (<= 0 (nth k x) 4))))
+                      (let ((k (if (eq (second x) 'fcvt) 4 3)))
+                        (append (subseq x 0 k) (list (nth (nth k x) *rounding-modes*)) (nthcdr (1+ k) x))))
                      ;; arithmetic on constants
                      ((and (member (car x) '(+ - * ash logand logior logxor))
                            (cdr x) (every #'integerp (cdr x))
