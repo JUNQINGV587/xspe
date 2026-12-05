@@ -369,6 +369,15 @@ they belong to.
   memory, drawing and transfers. *Version not pinned (not on the
   server); every fact taken from it was checked against [PCSX2] or
   [PS2TEK].*
+- **[PCSX2VID]** PCSX2, https://github.com/PCSX2/pcsx2, commit
+  `ac2e6bbfa47b5184f96c1874c064377924ebd809` (2026-12-05),
+  GPL-3.0-or-later, read for facts: `pcsx2/R5900OpcodeImpl.cpp` (the
+  modes of the EE kernel's SetGsCrt: 0 and 2 NTSC, 1 and 3 PAL, the
+  DVD, VESA and DTV modes), `pcsx2/Counters.h` and `Counters.cpp` (a PAL
+  frame of 625 lines at 25 a second, the blank of 22.5 NTSC and 24.5 PAL
+  lines), `pcsx2/ps2/BiosTools.cpp` (ROMVER's fields and region letters).
+  Used in src/sys/ps2/run.lisp (the video mode's timing) and iop.lisp
+  (rom0:ROMVER).
 - **[PS2TEK]** psi-rockin, *ps2tek*, https://github.com/psi-rockin/ps2tek,
   commit `1c9166066c3ab9ad089a4d12088acaa9476df4b6` (`index.html`):
   the PS2's memory maps (EE, IOP), registers, DMAC, GIF, VIF, SIF, and

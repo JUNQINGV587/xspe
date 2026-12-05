@@ -169,7 +169,8 @@
     (case an
       (1 nil)                                              ; ResetEE
       (2 (let ((smode2 (logior (if (= (arg 0) 0) 0 1) (if (= (arg 2) 0) 0 2))))   ; SetGsCrt(interlace, mode, field)
-           (gs-priv-write *gsm* #x20 smode2 64)))
+           (gs-priv-write *gsm* #x20 smode2 64)
+           (video-mode-set (logand (arg 1) #xFF))))
       (4 (setq *kern-exit* 1) (setq set 0))                ; Exit
       ((5 8 9) nil)
       ((6 7) (kern-todo n))                                ; LoadExecPS2, ExecPS2
@@ -197,7 +198,7 @@
          (if (not found)
              (setq r -1)
              (progn
-               (setf (aref *alarm-used* i) 1 (aref *alarm-due* i) (+ *ee-cycles* (* (logand (arg 0) #xFFFF) +hsync-cycles+))
+               (setf (aref *alarm-used* i) 1 (aref *alarm-due* i) (+ *ee-cycles* (* (logand (arg 0) #xFFFF) *hsync-cycles*))
                      (aref *alarm-addr* i) (arg 1) (aref *alarm-arg* i) (arg 2) (aref *alarm-gp* i) (gpr32 28)
                      (aref *alarm-time* i) (arg 0))
                (setq r (+ i 1))))))

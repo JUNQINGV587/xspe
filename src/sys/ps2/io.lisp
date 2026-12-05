@@ -42,7 +42,12 @@
 (defvar *gsm* (make-gsm))
 
 (defconstant +ee-hz+ 294912000)
-(defconstant +hsync-cycles+ 18743)       ; an NTSC line: 294.912 MHz / 15734.26 Hz
+;; the video mode's timing, which SetGsCrt sets (VIDEO-MODE-SET, run.lisp): a line, the EE timers' HBLNK clock and
+;; SetAlarm's unit; NTSC's until the program sets a mode
+(defconstant +hsync-ntsc+ 18743)        ; an NTSC line: 294.912 MHz / 15734.26 Hz
+(defconstant +hsync-pal+ 18874)         ; a PAL line: 294.912 MHz / 15625 Hz (625 lines, 25 frames a second)
+(declaim (type (unsigned-byte 32) *hsync-cycles*))
+(defparameter *hsync-cycles* +hsync-ntsc+)
 
 (defmacro io-reg (p) `(aref *io* (ldb (byte 14 2) ,p)))
 
@@ -85,7 +90,7 @@
 (defun tm-div (n)
   "EE cycles per count of timer N"
   (declare (type (unsigned-byte 8) n))
-  (case (logand (aref *tm-mode* n) 3) (0 2) (1 32) (2 512) (t +hsync-cycles+)))
+  (case (logand (aref *tm-mode* n) 3) (0 2) (1 32) (2 512) (t *hsync-cycles*)))
 
 (defun tm-count (n)
   "timer N's count now (unwrapped: past #xFFFF until its event is handled)"

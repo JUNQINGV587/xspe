@@ -1,0 +1,10 @@
+ok PAL: vertical blanks in the first second
+ok PAL: SetGsCrt's mode kept
+ok PAL: cycles of a line (HBLNK, SetAlarm)
+ok PAL: cycles of a vertical blank's period
+ok PAL: cycles of the blank (24.5 lines)
+ok NTSC after PAL: vertical blanks in the second second
+ok NTSC: cycles of a line
+ok NTSC: cycles of a vertical blank's period
+ok nothing todo or unknown
+0 wrong

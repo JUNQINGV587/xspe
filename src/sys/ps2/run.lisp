@@ -4,8 +4,9 @@
 ;;;; Time is the EE's clock on a virtual counter (*EE-CYCLES*): each
 ;;;; instruction counts +EE-CPI+ cycles (an approximation: the R5900's
 ;;;; caches, stalls and dual issue are not modelled). The events on it: the
-;;;; vertical blank of NTSC (59.94 Hz: VBLANK start, INTC line 2, the GS's
-;;;; VSINT and field, the picture; VBLANK end 22 lines later, line 3),
+;;;; vertical blank of the video mode SetGsCrt set (VIDEO-MODE-SET: NTSC's
+;;;; 59.94 Hz, PAL's 50 Hz; VBLANK start, INTC line 2, the GS's VSINT and
+;;;; field, the picture; VBLANK end some lines later, line 3),
 ;;;; the timers' compares and overflows (io.lisp) and the kernel's alarms.
 ;;;; The EE runs in slices that end at the next event, at a syscall or an
 ;;;; exception; between slices interrupts are taken (kern.lisp) and the
@@ -17,14 +18,45 @@
 (in-package :sys.ps2)
 
 (defconstant +ee-cpi+ 2)
-(defconstant +vblank-cycles+ 4920115)     ; 294 912 000 Hz / 59.94 Hz
-(defconstant +vblank-len+ (* 22 18743))
+(defconstant +vblank-ntsc+ 4920115)       ; 294 912 000 Hz / 59.94 Hz
+(defconstant +vblank-pal+ 5898240)        ; 294 912 000 Hz / 50 Hz
 (defconstant +slice+ 2000)                ; instructions in a slice at most: a device the EE programs
                                           ; during a slice (a timer, an interrupt mask) is seen at its end
 
+;; SetGsCrt's mode (its argument's low byte; [PCSX2VID] R5900OpcodeImpl.cpp's SetGsCrt): 0 and 2 NTSC, 1 and 3 PAL,
+;; 72h and 82h a DVD's NTSC, 73h and 83h a DVD's PAL, 1Ah up VESA, 50h 480p, 51h 1080i, 52h 720p, 53h 576p, 54h
+;; 1080p. A PAL mode's vertical blank comes at 50 Hz, its line takes 64 us, its blank is 24.5 lines ([PCSX2VID]
+;; Counters.cpp: 22.5 NTSC, 24.5 PAL; Counters.h: 625 lines a PAL frame, 25 frames a second); the other modes keep NTSC's timing (its blank 22 lines here), as before a
+;; mode is set. Not modelled: the progressive rates of an NTSC or PAL mode that is not interlaced (59.82 and 49.76
+;; Hz there: lines of 263 and 314) and the DTV and VESA modes' own rates
+(defconstant +vblank-len-ntsc+ (* 22 +hsync-ntsc+))
+(defconstant +vblank-len-pal+ (floor (* 49 +hsync-pal+) 2))
+(declaim (type (unsigned-byte 64) *vblank-cycles* *vblank-len*) (type (unsigned-byte 8) *video-mode*))
+(defparameter *video-mode* 2)             ; NTSC until SetGsCrt
+(defparameter *vblank-cycles* +vblank-ntsc+)
+(defparameter *vblank-len* +vblank-len-ntsc+)
+
+(defun video-pal-mode-p (mode)
+  (declare (type (unsigned-byte 8) mode))
+  (or (= mode 1) (= mode 3) (= mode #x73) (= mode #x83)))
+
+(defun video-mode-set (mode)
+  "SetGsCrt's MODE: the vertical blank's period and length and the line's from the next vertical blank on"
+  (declare (type (unsigned-byte 8) mode))
+  (let ((pal (if (video-pal-mode-p mode) 1 0)) (was (if (video-pal-mode-p *video-mode*) 1 0)))
+    (unless (= pal was)
+      (if (= pal 1)
+          (say 1 "kern: SetGsCrt mode " (hex mode 2) ": the vertical blank at 50 Hz (PAL), was 59.94 Hz (NTSC)")
+          (say 1 "kern: SetGsCrt mode " (hex mode 2) ": the vertical blank at 59.94 Hz (NTSC), was 50 Hz (PAL)")))
+    (setq *video-mode* mode
+          *vblank-cycles* (if (= pal 1) +vblank-pal+ +vblank-ntsc+)
+          *vblank-len* (if (= pal 1) +vblank-len-pal+ +vblank-len-ntsc+)
+          *hsync-cycles* (if (= pal 1) +hsync-pal+ +hsync-ntsc+)))
+  nil)
+
 (declaim (type (unsigned-byte 64) *next-vblank* *next-vblank-end* *vblanks* *ee-insns*)
          (type (unsigned-byte 8) *run-stop*))
-(defparameter *next-vblank* +vblank-cycles+)
+(defparameter *next-vblank* +vblank-ntsc+)
 (defparameter *next-vblank-end* #xFFFFFFFFFFFFFFFF)
 (defparameter *vblanks* 0)
 (defparameter *ee-insns* 0)
@@ -48,8 +80,8 @@
   (when (= (ps2-picture) 1)
     (ps2-show))
   (setq *vblanks* (+ *vblanks* 1)
-        *next-vblank-end* (+ *next-vblank* +vblank-len+)
-        *next-vblank* (+ *next-vblank* +vblank-cycles+))
+        *next-vblank-end* (+ *next-vblank* *vblank-len*)
+        *next-vblank* (+ *next-vblank* *vblank-cycles*))
   nil)
 
 (defun run-events ()
