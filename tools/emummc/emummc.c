@@ -20,8 +20,8 @@
      partitions; BCPKG2-1/-2 hold the normal package2 after an empty BootConfig (4000h), BCPKG2-3/-4 the safe mode
      one; SYSTEM (BIS key 2) and USER (BIS key 3, the same key) are FAT32 volumes, AES-XTS with the BIS key
      (4000h-byte sectors, the Switch's tweak), clusters of 16 KiB; SYSTEM holds every NCA of the
-     firmware at Contents/registered/<XXXXXXXX>/<content id>.nca, XXXXXXXX the first byte of the SHA-256 of the
-     16-byte content id ([AMS] ncm_make_path.cpp, MakeSha256HierarchicalContentFilePath_ForFat16KCluster), and an
+     firmware at Contents/registered/<content id>.nca: the built-in system storage is flat ([AMS]
+     ncm_content_manager_impl.cpp: BuiltInSystem's MakeFlatContentFilePath, ncm_make_path.cpp), and an
      empty Contents/placehld; no save data: Atmosphère's ncm builds the content meta database from the registered
      contents when its save is missing or empty ([AMS] ncm_content_manager_impl.cpp,
      IsNeedRebuildSystemContentMetaDatabase).
@@ -436,14 +436,11 @@ int main(int argc, char **argv)
     fat_node *reg = fat_dir(contents, "registered");
     fat_dir(contents, "placehld");
     for (size_t i = 0; i < ncs; i++) {
-        uint8_t h[32];
-        char dn[16], fn[48];
-        sha256(cs[i].id, 16, h);
-        snprintf(dn, sizeof dn, "%08X", h[0]);
+        char fn[48];
         for (int j = 0; j < 16; j++)
             snprintf(fn + 2 * j, 3, "%02x", cs[i].id[j]);
         strcat(fn, ".nca");
-        fat_file(fat_dir(reg, dn), fn, cs[i].path, cs[i].size);
+        fat_file(reg, fn, cs[i].path, cs[i].size);
     }
     if (fat_make(&img, U + parts[9].off, parts[9].size, 0x4000, bis2, sys, "SYSTEM", err, sizeof err) ||
         fat_make(&img, U + parts[10].off, parts[10].size, 0x4000, bis3, fat_root(), "USER", err, sizeof err))

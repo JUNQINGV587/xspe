@@ -1658,11 +1658,13 @@ code is never translated or copied. Cite the file and the commit.
   package2 in BCPKG2; Erista's warmboot firmware from fusee's own package),
   libraries/libexosphere/include/exosphere/pkg2.hpp (StorageLayout: 16 KiB
   of BootConfig, then package2), and
-  libraries/libstratosphere/source/ncm: ncm_make_path.cpp (a system
-  content's path, /<XXXXXXXX>/<id>.nca, XXXXXXXX the first byte of the
+  libraries/libstratosphere/source/ncm: ncm_make_path.cpp (a content's
+  path: flat, /<id>.nca, or under /<XXXXXXXX>, the first byte of the
   SHA-256 of the 16-byte content id, for FAT with 16 KiB clusters),
-  ncm_content_storage_impl.cpp (the folder /registered) and
-  ncm_content_manager_impl.cpp (the system content meta database rebuilt
+  ncm_content_storage_impl.cpp (the folder /registered; the walk that
+  counts the contents goes as deep as the path's folders) and
+  ncm_content_manager_impl.cpp (the built-in system storage flat, the SD
+  card's and the user's hashed; the system content meta database rebuilt
   from the registered contents when its save, 8000000000000120h, is
   missing or empty). For src/dev/gic, the same commit:
   libraries/libexosphere/source/gic/gic_api.cpp (the GICv2 distributor's

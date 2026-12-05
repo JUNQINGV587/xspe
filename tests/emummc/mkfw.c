@@ -7,7 +7,7 @@
      mkfw check DIR OUT   OUT (emummc's sparse image of DIR/sd.img) read back on its own: emummc/emummc.ini on the
                           SD card's FAT32 and its sector; BOOT0's BCTs and package1, BOOT1's; the GPT (its CRCs, the
                           backup, the names); BCPKG2-1 to -4; SYSTEM's FAT32 decrypted with the derived BIS key, every NCA at
-                          Contents/registered/<XXXXXXXX>/<id>.nca, XXXXXXXX the first byte of the SHA-256 of the id,
+                          Contents/registered/<id>.nca (flat, as ncm's BuiltInSystem storage has it),
                           its bytes the firmware's; USER's boot sector with it too. Prints PASS, or what failed.
 
    The ciphers are tools/emummc's; they are checked first against known answers: FIPS 197's appendix C.1, the
@@ -648,9 +648,8 @@ static int check(const char *dir, const char *out)
             sscanf(name + 2 * i, "%2x", &v);
             id[i] = (uint8_t)v;
         }
-        sha256(id, 16, h);
         char path[300], fp[1400];
-        snprintf(path, sizeof path, "Contents/registered/%08X/%.32s.nca", h[0], name);
+        snprintf(path, sizeof path, "Contents/registered/%.32s.nca", name);
         snprintf(fp, sizeof fp, "%s/fw/%s", dir, name);
         uint32_t want_n, got_n = 0;
         uint8_t *want = readall(fp, &want_n), *got = vfile(&sys, path, &got_n);
