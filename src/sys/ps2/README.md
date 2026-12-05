@@ -33,6 +33,7 @@ needed or read.
 | `iopk2.lisp` | the IOP kernel's other libraries the games' modules import, as HLE: dmacman (over the DMA registers), vblank, thfpool, modload, secrman, timrman (over the counters), cdvdman (its callback in the CDVD line's interrupt), ioman |
 | `iopthr.lisp` | the IOP kernel's threads (thbase: priorities, ready queues, preemption, sleep/wakeup, delays and alarms on the IOP's clock), semaphores (thsemap), event flags (thevent) and message boxes (thmsgbx), as ps2sdk's threadman describes them and a console's ps2autotests outputs show them |
 | `present.lisp` | the picture at each vertical blank: read, hashed, shown through the presenter's device layer |
+| `show.lisp` | the binary's only: the picture through the presenter, and, with `--gs gpu` or `check`, the GS's local memory kept on the device (src/isel/gsvk.lisp): transfers sent there, pages the reference wrote uploaded, the picture made there; `check` compares the device's memory and picture with the CPU's at every picture |
 | `run.lisp` | the loop: EE slices, syscalls, interrupts, vertical blanks, timers, the IOP's answers |
 | `main.lisp` | the binary's entry (docs/run.md, "The PS2") |
 
@@ -155,6 +156,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--osd-video OUT` | component | the video output the OSD configuration tells the game: `component` (Y Cb/Cr, a console with an HDTV's cable: `--video-out auto`) or `rgb` (SCART) |
 | `--console-region REGION` | disc | the console's region in `rom0:ROMVER`: `disc` (the boot file's name: SLUS A, SLES E, SLPS J, SCAJ H), `japan`, `usa`, `europe`, `asia` or `china` |
 
+| `--gs cpu\|gpu\|check` | gpu where the presenter's device has shaderInt64, else cpu (said) | where the GS's local memory lives: `cpu`, the machine's only; `gpu`, also on the device, which takes the transfers and makes the picture (the reference still draws, its pages uploaded); `check`, as gpu and both compared at every picture. An explicit `gpu` or `check` with no such device refuses the run, with why |
 Its own settings (environment variables; the Option cell has the option that sets one):
 
 <!-- settings -->

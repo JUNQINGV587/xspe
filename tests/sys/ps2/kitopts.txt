@@ -3,3 +3,6 @@
 --video-aspect stretch no-such-image|--video-aspect takes 4:3, full or 16:9 (default 4:3), and was given 'stretch'
 --osd-video yuv no-such-image|--osd-video takes component or rgb (default component), and was given 'yuv'
 --console-region mars no-such-image|--console-region takes disc, japan, usa, europe, asia or china (default disc), and was given 'mars'
+--gs gpus no-such-image|--gs takes cpu, gpu or check (default gpu where the device has shaderInt64), and was given 'gpus'
+--no-gpu --gs gpu no-such-image|--gs gpu keeps the GS's local memory on the presenter's device, and --no-gpu opens none
+--no-gpu --gs check no-such-image|--gs check keeps the GS's local memory on the presenter's device, and --no-gpu opens none

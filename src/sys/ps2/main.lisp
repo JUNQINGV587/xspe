@@ -14,12 +14,15 @@
 
 (in-package :sys.ps2.main)
 
-(declaim (type u64 *opt-interp* *opt-hashes* *opt-cards* *opt-osd-video* *opt-console-region*))
+(declaim (type u64 *opt-interp* *opt-hashes* *opt-cards* *opt-osd-video* *opt-console-region* *opt-gs*)
+         (type u8 *gs-refused*))
 (defparameter *opt-interp* 0)
 (defparameter *opt-hashes* 0)
 (defparameter *opt-cards* 0)
 (defparameter *opt-osd-video* 0)        ; 0 component, 1 rgb
 (defparameter *opt-console-region* 0)   ; 0 the disc's, then japan usa europe asia china
+(defparameter *opt-gs* 3)               ; --gs: 0 cpu, 1 gpu, 2 check; 3 not given (gpu where it can be)
+(defparameter *gs-refused* 0)           ; 1: --gs asked for the device and it could not be had: nothing runs
 
 (define-machine-options "IMAGE: a PS2 disc image (.iso, or a .bin of 2352-byte sectors), an ELF executable, or an IRX the IOP runs alone (as ps2link's execiop)"
   (:flag "--frame-hashes" *opt-hashes* "say each new picture's size and hash")
@@ -27,7 +30,9 @@
   (:flag "--cards" *opt-cards* "memory cards in both slots: FS-ROOT/ps2/mcard0.bin, mcard1.bin")
   (:video-aspect ("4:3" "full" "16:9") "the TV's shape the OSD configuration tells the game (its screen type) and the window's: 4:3, full or 16:9, the last two shown 16:9 (default 4:3)")
   (:word "--osd-video" *opt-osd-video* "OUT" "the video output the OSD configuration tells the game: component (Y Cb/Cr) or rgb (SCART) (default component)" ("component" "rgb") :setting "OSD_VIDEO")
-  (:word "--console-region" *opt-console-region* "REGION" "the console's region, rom0:ROMVER's letter: disc (the boot file's), japan, usa, europe, asia or china (default disc)" ("disc" "japan" "usa" "europe" "asia" "china") :setting "CONSOLE_REGION"))
+  (:word "--console-region" *opt-console-region* "REGION" "the console's region, rom0:ROMVER's letter: disc (the boot file's), japan, usa, europe, asia or china (default disc)" ("disc" "japan" "usa" "europe" "asia" "china") :setting "CONSOLE_REGION")
+  (:word "--gs" *opt-gs* "MODE" "where the GS's local memory lives: cpu, gpu (its transfers and picture on the presenter's device; the default where it has shaderInt64), check (gpu, and the device's memory and picture compared with the CPU's at every picture)"
+   ("cpu" "gpu" "check") :default "gpu where the device has shaderInt64"))
 
 ;; the machine's state, for save states: the EE, the GS, the VUs, the kernel
 ;; and IOP HLE, the devices; RAM in guest memory
@@ -53,6 +58,45 @@
   (and (/= sys.ps2::*boot-path* 0) (= sys.ps2::*boot-irx* 0)
        (title-boot-serial sys.ps2::*boot-path* sys.ps2::*boot-path-len*)))
 
+(defun machine-options-check ()
+  "the options that would be given for nothing -> 0, or -1 after saying which"
+  (if (and (= *opt-no-gpu* 1) (or (= *opt-gs* 1) (= *opt-gs* 2)))
+      (progn (option-error
+               (host-write-string (if (= *opt-gs* 1) "--gs gpu" "--gs check"))
+               (host-write-string " keeps the GS's local memory on the presenter's device, and --no-gpu opens none"))
+             -1)
+      0))
+
+(defun say-gs-why (r)
+  "why GSVK-OPEN refused with R, after what the line said so far, and the line's end"
+  (declare (type s32 r))
+  (host-write-string (case r (-1 "the device has no shaderInt64") (-2 "the device layer did not make its memory")
+                       (t "a shader was not built")))
+  (host-newline)
+  nil)
+
+(defun machine-open ()
+  "the presenter is open: the GS's local memory goes on its device (--gs gpu or check, or not given), or stays
+   on the CPU; the run says which and why"
+  (unless (= *opt-gs* 0)
+    (setq sys.ps2::*gs-mode* (if (= *opt-gs* 2) 2 1))
+    (let ((r (sys.ps2::gs-open)))
+      (cond ((= r 0)
+             (if (= *opt-gs* 2)
+                 (say 1 "run: gs: local memory, transfers and the picture on the GPU, checked at every picture; drawing on the CPU")
+                 (say 1 "run: gs: local memory, transfers and the picture on the GPU; drawing on the CPU")))
+            ((= *opt-gs* 3)
+             (setq sys.ps2::*gs-mode* 0)
+             (when (>= *fmt-verbose* 1)
+               (host-write-string "run: gs drawn on the CPU: ")
+               (say-gs-why r)))
+            (t
+             (setq sys.ps2::*gs-mode* 0 *gs-refused* 1)
+             (host-write-string (if (= *opt-gs* 1) "run: refused: --gs gpu" "run: refused: --gs check"))
+             (host-write-string " needs the GS's local memory on the device, and ")
+             (say-gs-why r)))))
+  0)
+
 (defun machine-boot ()
   (apply-options)
   (stage-reset)
@@ -73,6 +117,8 @@
 (defun machine-run (until)
   "at most to the next vertical blank (a pad script applies between them)"
   (declare (type u64 until))
+  (unless (= *gs-refused* 0)
+    (return-from machine-run +run-fault+))
   (let ((stop (sys.ps2::ps2-run *opt-insns* (+ sys.ps2::*vblanks* 1)
                                 (if (= until #xFFFFFFFFFFFFFFFF) until (* 294 until)))))
     (cond ((= stop 0) +run-go+)
@@ -99,6 +145,13 @@
     (say 0 "run: instructions " (udec sys.ps2::*ee-insns*) ", vblanks " (udec sys.ps2::*vblanks*)
          ", pictures " (udec sys.ps2::*pictures*) ", threads " (udec (sys.ps2::thr-count))
          ", syscalls " (udec sys.ps2::*kern-syscalls*))
+    (unless (= sys.ps2::*gs-mode* 0)
+      (say 0 "run: gs on the GPU: " (udec (gsvk:gsvk-dispatches)) " dispatches, " (udec (gsvk:gsvk-xfer-pixels))
+           " pixels transferred there, " (udec (gsvk:gsvk-xfer-declined)) " transfers left to the CPU's copy (their pixels"
+           " may share words), " (udec (gsvk:gsvk-uploaded-pages)) " pages uploaded from it")
+      (when (= sys.ps2::*gs-mode* 2)
+        (say 0 "run: gs check: " (udec sys.ps2::*gs-checks*) " pictures, " (udec sys.ps2::*gs-check-words*)
+             " words of local memory differed, " (udec sys.ps2::*gs-check-pictures*) " pictures' hashes differed")))
     (say 0 "run: gs prims " (udec (isa.gs:gsm-prims g)) ", pixels " (udec (isa.gs:gsm-pixels g))
          ", transfers " (udec (isa.gs:gsm-xfers g)) ", dma quadwords " (udec sys.ps2::*dma-qwords*)
          ", vu1 programs " (udec (isa.vu:vu-programs sys.ps2::*vu1*))

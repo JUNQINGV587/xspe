@@ -7,11 +7,14 @@
 ;;;; transfers, the display registers). A new picture is hashed (64-bit
 ;;;; FNV-1a of its bytes: what the tests compare) and shown by PS2-SHOW,
 ;;;; which the binary defines again over the presenter (show.lisp); the
-;;;; machine alone (its tests) shows nothing.
+;;;; machine alone (its tests) shows nothing. With the GS's local memory on
+;;;; the GPU (show.lisp, --gs gpu) the picture is made there: *PIC-CPU* 0
+;;;; leaves the CPU's out, and its hash is the GPU picture's, read back only
+;;;; when asked (--frame-hashes, the run's summary).
 
 (in-package :sys.ps2)
 
-(declaim (type (unsigned-byte 32) *pic-buf* *pic-w* *pic-h* *pictures* *pic-log*)
+(declaim (type (unsigned-byte 32) *pic-buf* *pic-w* *pic-h* *pictures* *pic-log* *pic-cpu*)
          (type (unsigned-byte 64) *pic-key* *pic-hash*))
 (defparameter *pic-buf* 0)               ; staging: 1024 x 1024 RGBA at most
 (defparameter *pic-w* 0)
@@ -20,11 +23,19 @@
 (defparameter *pic-hash* 0)
 (defparameter *pictures* 0)              ; pictures made
 (defparameter *pic-log* 0)               ; 1: say each picture's hash (--frame-hashes)
+(defparameter *pic-cpu* 1)               ; 1: the CPU makes the picture; 0: the GPU does (show.lisp)
 
 ;; the binary defines it again (show.lisp): no direct calls
 (declaim (notinline ps2-show))
+(declaim (notinline ps2-frame-hash))
 (defun ps2-show ()
   "show the last picture: nothing without a presenter"
+  nil)
+
+(defun pic-say ()
+  "--frame-hashes: the last picture's size and hash"
+  (when (= *pic-log* 1)
+    (say 0 "frame " (udec *pictures*) " " (udec *pic-w*) "x" (udec *pic-h*) " hash " (hex *pic-hash* 16)))
   nil)
 
 (defun pic-key ()
@@ -48,6 +59,9 @@
          (hash #xCBF29CE484222325))
     (declare (type (unsigned-byte 64) hash))
     (setq *pic-w* w *pic-h* h)
+    (when (= *pic-cpu* 0)
+      (setq *pictures* (+ *pictures* 1))
+      (return-from ps2-picture 1))
     (dotimes (y h)
       (dotimes (x w)
         (let ((c (gs-display-pixel *gsm* x y)) (a (+ *pic-buf* (* 4 (+ x (* y w))))))
@@ -56,8 +70,7 @@
             (mem-write 32 a rgba)
             (setq hash (wrap 64 (* (logxor hash (ldb (byte 24 8) rgba)) #x100000001B3)))))))
     (setq *pic-hash* hash *pictures* (+ *pictures* 1))
-    (when (= *pic-log* 1)
-      (say 0 "frame " (udec *pictures*) " " (udec w) "x" (udec h) " hash " (hex hash 16))))
+    (pic-say))
   1)
 
 (defun ps2-frame-hash () *pic-hash*)
