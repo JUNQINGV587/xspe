@@ -45,6 +45,9 @@
  * for its own commands (reports, the string buffer, the parser) are stubs
  * here that are never called.
  */
+/* strdup is POSIX's, which -std=c99 declares only with this */
+#define _POSIX_C_SOURCE 200809L
+
 #include "x86.h"
 
 #include <ctype.h>
