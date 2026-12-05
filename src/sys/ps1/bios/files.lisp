@@ -239,6 +239,32 @@
     (ram-write32 (+ at 4) (logior #x8D080000 lo))
     nil))
 
+(defun dcb-entry (n short long flags size own)
+  "device control block N: its short and long names (KSEG0 addresses), flags, sector size; OWN 1 when the HLE's
+   firstfile2 and nextfile are its functions"
+  (declare (type u32 n short long flags size own))
+  (let ((d (+ k-dcb (* n #x50))))
+    (wr32 d short) (wr32 (+ d 4) flags) (wr32 (+ d 8) size) (wr32 (+ d 12) long)
+    (loop for o from #x10 below #x50 by 4 do (wr32 (+ d o) trap-dev-other))
+    (when (= own 1) (wr32 (+ d #x34) trap-dev-firstfile) (wr32 (+ d #x38) trap-dev-nextfile)))
+  nil)
+
+(defun dcb-setup ()
+  "the device control blocks ([PSXSPX] \"Device Control Blocks\"): 150h holds their address, 154h their size
+   (10 of 50h): cdrom, bu and tty, the rest free. A program reads them to patch a device's functions (libcard's
+   _patch_card takes bu's firstfile2), which B(42h) and B(43h) call through. Their firstfile2 and nextfile are the
+   HLE's own; every other function says it is not modelled"
+  (wr32 #x150 (logior k-dcb #x80000000)) (wr32 #x154 (* 10 #x50))
+  (loop for a from k-dcb-text below k-dev-fcb by 4 do (wr32 a 0))
+  ;; "cdrom" "CD-ROM", "bu" "MEMORY CARD", "tty" "CONSOLE", little-endian words
+  (wr32 #x0F20 #x6F726463) (wr32 #x0F24 #x6D) (wr32 #x0F28 #x522D4443) (wr32 #x0F2C #x4D4F)
+  (wr32 #x0F40 #x7562) (wr32 #x0F48 #x4F4D454D) (wr32 #x0F4C #x43205952) (wr32 #x0F50 #x445241)
+  (wr32 #x0F60 #x797474) (wr32 #x0F68 #x534E4F43) (wr32 #x0F6C #x454C4F)
+  (dcb-entry 0 #x80000F20 #x80000F28 #x14 #x800 1)
+  (dcb-entry 1 #x80000F40 #x80000F48 #x14 #x80 1)
+  (dcb-entry 2 #x80000F60 #x80000F68 1 1 0)
+  nil)
+
 (defun kernel-setup (tcbs evcbs)
   (declare (type u32 tcbs evcbs))
   (loop for a from 0 below k-end by 4 do (wr32 a 0))
@@ -264,6 +290,7 @@
   (wr32 k-pcb (logior k-tcb #x80000000))
   (wr32 k-boot-conf tcbs) (wr32 (+ k-boot-conf 4) evcbs) (wr32 (+ k-boot-conf 8) #x801FFFF0)
   (getconf-opcodes)
+  (dcb-setup)
   (wr32 k-tcb tcb-used)
   (loop for i from 1 below tcbs do (wr32 (+ k-tcb (* i sizeof-tcb)) tcb-free))
   ;; "garbage" at address 0 that games read through null pointers (psx-spx, psxhlebios)

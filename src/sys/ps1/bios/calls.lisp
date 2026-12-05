@@ -20,6 +20,111 @@
 
 (defun card-slot (port) (declare (type u32 port)) (if (logbitp 4 port) 1 0))
 
+;;; ---- calls through the device control blocks -------------------------------------------------------
+;;;
+;;; B(42h) firstfile and B(43h) nextfile call the firstfile2 and nextfile of the device the name gives, through its
+;;; DCB ([PSXSPX] "Device Control Blocks" +34h, +38h): a program may have put its own there (libcard's _patch_card
+;;; reads 150h and takes bu's firstfile2, then calls the one it found). That call gets a file control block
+;;; ("File Control Blocks": +04h the card's port, 00h or 10h, +14h the device's flags, +1Ch its DCB) and the name
+;;; past "dev:"; the HLE's own functions, at trap addresses, make the full name again from them.
+
+(declaim (type u32 *dev-last* *dev-port*))
+(defparameter *dev-last* 0)              ; the DCB of the last firstfile, which nextfile goes on with
+(defparameter *dev-port* 0)              ; and its card port (00h, 10h)
+
+(defun dev-dcb (name)
+  "the DCB whose short name NAME starts with, then a digit or ':' -> its kernel address, or 0"
+  (declare (type u32 name))
+  (dotimes (n 10)
+    (let* ((d (+ k-dcb (* n #x50))) (short (rd32 d)) (i 0))
+      (declare (type u32 i))
+      (when (/= short 0)
+        (loop while (and (/= (rd8 (+ short i)) 0) (= (logior (rd8 (+ name i)) 32) (rd8 (+ short i))) (< i 16))
+              do (setq i (+ i 1)))
+        (when (and (> i 0) (= (rd8 (+ short i)) 0)
+                   (let ((c (rd8 (+ name i)))) (or (= c 58) (and (>= c 48) (<= c 57)))))
+          (return-from dev-dcb d)))))
+  0)
+
+(defun dev-path (name)
+  "NAME past its device's ':' (all of it without one)"
+  (declare (type u32 name))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (and (/= (rd8 (+ name i)) 0) (/= (rd8 (+ name i)) 58) (< i 32)) do (setq i (+ i 1)))
+    (if (= (rd8 (+ name i)) 58) (+ name i 1) name)))
+
+(defun dev-call (d func port a1 a2)
+  "the device function FUNC of DCB D, a program's, with a file control block for card PORT, A1 and A2; its
+   result is the BIOS function's"
+  (declare (type u32 d func port a1 a2))
+  (if (/= (fr-push fr-dev) 0)
+      (progn (say 0 "bios: a call through a DCB with " (udec fr-max) " BIOS calls under way: returns 0") (ret 0))
+      (progn
+        (loop for o from 0 below #x2C by 4 do (wr32 (+ k-dev-fcb o) 0))
+        (wr32 (+ k-dev-fcb 4) port)
+        (wr32 (+ k-dev-fcb #x14) (rd32 (+ d 4)))
+        (wr32 (+ k-dev-fcb #x1C) (logior d #x80000000))
+        (setf (fr 4) (reg r-ra) (fr 5) (reg r-sp))
+        (set-reg r-sp (- (reg r-sp) #x20))
+        (set-reg r-a2 a2)
+        (set-call func (logior k-dev-fcb #x80000000) a1)))
+  0)
+
+(defun dev-resume ()
+  "a device function a program put in a DCB returned: its result goes to the caller of B(42h) or B(43h)"
+  (let ((ra (fr 4)) (sp (fr 5)))
+    (fr-pop)
+    (set-reg r-sp sp) (set-pc ra))
+  0)
+
+(defun dev-first (name dirent)
+  "B(42h) firstfile through NAME's DCB"
+  (declare (type u32 name dirent))
+  (let* ((d (dev-dcb name)) (f (if (= d 0) 0 (rd32 (+ d #x34)))))
+    (setq *dev-last* d *dev-port* (if (= (bu-slot name) 1) #x10 0))
+    (if (or (= f 0) (= f trap-dev-firstfile))
+        (ret (f-firstfile name dirent))
+        (dev-call d f *dev-port* (dev-path name) dirent)))
+  0)
+
+(defun dev-next (dirent)
+  "B(43h) nextfile through the DCB of the last firstfile"
+  (declare (type u32 dirent))
+  (let* ((d *dev-last*) (f (if (= d 0) 0 (rd32 (+ d #x38)))))
+    (if (or (= f 0) (= f trap-dev-nextfile))
+        (ret (bu-nextfile dirent))
+        (dev-call d f *dev-port* dirent 0)))
+  0)
+
+(defun dev-firstfile2 ()
+  "the HLE's firstfile2(fcb, name past \"dev:\", direntry) in the cdrom and bu DCBs: the full name again (bu's with
+   the port of the FCB), then firstfile"
+  (let* ((fcb (reg r-a0)) (d (rd32 (+ fcb #x1C))) (short (rd32 d)) (path (reg r-a1)) (o 0))
+    (declare (type u32 o))
+    (loop while (and (/= (rd8 (+ short o)) 0) (< o 8)) do (wr8 (+ k-dev-name o) (rd8 (+ short o))) (setq o (+ o 1)))
+    (when (= (rd32 (+ d 8)) #x80)
+      (wr8 (+ k-dev-name o) (if (= (rd32 (+ fcb 4)) #x10) 49 48)) (wr8 (+ k-dev-name o 1) 48) (setq o (+ o 2)))
+    (wr8 (+ k-dev-name o) 58) (setq o (+ o 1))
+    (let ((i 0))
+      (declare (type u32 i))
+      (loop while (and (/= (rd8 (+ path i)) 0) (< i 40))
+            do (wr8 (+ k-dev-name o) (rd8 (+ path i))) (setq o (+ o 1) i (+ i 1))))
+    (wr8 (+ k-dev-name o) 0)
+    (ret (f-firstfile (logior k-dev-name #x80000000) (reg r-a2))))
+  0)
+
+(defun dev-nextfile2 ()
+  "the HLE's nextfile(fcb, direntry) in the cdrom and bu DCBs"
+  (ret (bu-nextfile (reg r-a1)))
+  0)
+
+(defun dev-other ()
+  "a DCB function the HLE does not model"
+  (say 0 "bios: a device function the HLE does not model (called from " (hex (reg r-ra) 8) "): it returns -1")
+  (ret #xFFFFFFFF)
+  0)
+
 (defun card-done (port)
   "a card operation on PORT (00h or 10h) ends: EvSpIOE and status 01h with a card, EvSpTIMOUT and 11h without"
   (declare (type u32 port))
@@ -408,8 +513,8 @@
       (#x3F (tty-puts a0) (ret 0))                             ; puts
       (#x40 (ret 1))                                           ; cd
       (#x41 (ret (bu-format a0)))                              ; format
-      (#x42 (ret (f-firstfile a0 a1)))                         ; firstfile
-      (#x43 (ret (bu-nextfile a0)))                            ; nextfile: the disc's names match one file
+      (#x42 (dev-first a0 a1))                                 ; firstfile, through the device's DCB
+      (#x43 (dev-next a0))                                     ; nextfile: the disc's names match one file
       (#x44 (ret (bu-rename a0 a1)))                           ; rename
       (#x45 (ret (bu-erase a0)))                               ; erase
       (#x46 (ret 0))                                           ; undelete: fails

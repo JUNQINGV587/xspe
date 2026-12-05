@@ -61,6 +61,12 @@
 ;; the A table and take the address from GetConf's first two opcodes (lui msw; lw lsw+8), then write the three
 ;; words there; KERNEL-SETUP puts those opcodes where the entry points (GETCONF-OPCODES)
 (defconstant k-boot-conf #x0A00)
+;; the device control blocks at 150h's address ([PSXSPX] "Device Control Blocks", 10 of 50h), their names, and the
+;; file control block and the name a call through a device function gives
+(defconstant k-dcb #x0C00)
+(defconstant k-dcb-text #x0F20)
+(defconstant k-dev-fcb #x0FA0)
+(defconstant k-dev-name #x0FD0)
 (defconstant k-tcb #xE000)
 (defconstant k-end #x10000)
 (defconstant sizeof-tcb #xC0)
@@ -77,6 +83,9 @@
 (defconstant trap-cdio-verify #xBFC10108)   ; the CD-ROM IRQ handler's two functions (CD-IO-VERIFY) and its end
 (defconstant trap-cdio-handle #xBFC1010C)
 (defconstant trap-cdio-done #xBFC10110)
+(defconstant trap-dev-firstfile #xBFC10114)  ; the DCB functions the HLE models (DEV-FIRSTFILE2, DEV-NEXTFILE)
+(defconstant trap-dev-nextfile #xBFC10118)
+(defconstant trap-dev-other #xBFC1011C)      ; every other DCB function: said, -1
 (defconstant trap-a-base #xBFC12000)
 (defconstant trap-b-base #xBFC13000)
 (defconstant trap-c-base #xBFC14000)
@@ -274,6 +283,7 @@
 (defconstant fr-irq 1)
 (defconstant fr-deliver 2)
 (defconstant fr-qsort 3)
+(defconstant fr-dev 4)
 (defconstant fr-max 16)
 
 (declaim (type (simple-array (unsigned-byte 32) (128)) *conts*) (type u32 *nframes*))
@@ -615,8 +625,12 @@
     (ret 1))
   0)
 
-(declaim (notinline qsort-resume))
+(declaim (notinline qsort-resume dev-resume dev-firstfile2 dev-nextfile2 dev-other))
 (defun qsort-resume () 0)               ; calls.lisp
+(defun dev-resume () 0)
+(defun dev-firstfile2 () 0)
+(defun dev-nextfile2 () 0)
+(defun dev-other () 0)
 
 (defun hle-resume ()
   "a guest function the BIOS called returned: the frame on top goes on"
@@ -625,6 +639,7 @@
       (case (fr 0)
         (1 (irq-resume))
         (2 (deliver-resume))
+        (4 (dev-resume))
         (t (qsort-resume)))))
 
 (defun ps1-hle-trap ()
@@ -646,6 +661,9 @@
           ((= pc trap-cdio-verify) (cd-io-verify) 0)
           ((= pc trap-cdio-handle) (cd-io-handle))
           ((= pc trap-cdio-done) (cd-io-done))
+          ((= pc trap-dev-firstfile) (dev-firstfile2))
+          ((= pc trap-dev-nextfile) (dev-nextfile2))
+          ((= pc trap-dev-other) (dev-other))
           ((= pc +hle-trap-ret+) (hle-resume))
           (t (say 1 "bios: a jump to " (hex pc 8) " (ra " (hex (reg r-ra) 8) ")")
              (ret 0)

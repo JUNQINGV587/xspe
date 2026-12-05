@@ -144,5 +144,16 @@ CdReadSector(1, 3B5h, buf) returns                           00000001
 the drive's mode                                             00000080
 its head: past the sector read (absolute)                    0000044C
 its Setloc taken                                             00000000
+[150h]: the DCBs                                             80000C00
+[154h]: 10 of 50h                                            00000320
+a DCB named bu                                               00000001
+its sector size                                              00000080
+B(42h) with bu's firstfile2 the program's: its result        00000007
+its first argument, a file control block                     80000FA0
+the FCB's DCB                                                80000C50
+its second, the name past "bu00:"                            80012005
+then back at the caller                                      00000001
+the HLE's firstfile2 from the FCB: the name's "bu00"         30307562
+and its ":X*"                                                002A583A
 0 wrong
 [exit 0]

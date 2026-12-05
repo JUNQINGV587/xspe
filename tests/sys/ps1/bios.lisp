@@ -310,6 +310,39 @@
   (want "the drive's mode" sys.ps1::*cd-mode* #x80)
   (want "its head: past the sector read (absolute)" sys.ps1::*cd-lba* (+ #x3B5 1 150))
   (want "its Setloc taken" sys.ps1::*cd-setloc-new* 0)
+  ;; ---- the device control blocks ([PSXSPX] "Device Control Blocks"): 150h and 154h; a program that puts its own
+  ;; firstfile2 in bu's, as libcard's _patch_card does, gets B(42h)'s call and gives its result
+  (kernel-setup 4 16)
+  (want "[150h]: the DCBs" (rd32 #x150) #x80000C00)
+  (want "[154h]: 10 of 50h" (rd32 #x154) #x320)
+  (let ((bu (loop for n below 10 for d = (+ #xC00 (* n #x50))
+                  when (and (/= (rd32 d) 0) (= (rd8 (rd32 d)) 98) (= (rd8 (+ (rd32 d) 1)) 117) (= (rd8 (+ (rd32 d) 2)) 0))
+                    return d)))
+    (want "a DCB named bu" (if bu 1 0) 1)
+    (when bu
+      (want "its sector size" (rd32 (+ bu 8)) #x80)
+      ;; at 11000h: a0 and a1 to [80030000h] and [80030004h], 7 returned; the caller at 1234h a loop
+      (loop for w in '(#x3C088003 #xAD040000 #xAD050004 #x24020007 #x03E00008 #x00000000)
+            for i from 0 do (ram-write32 (+ #x11000 (* 4 i)) w))
+      (ram-write32 #x1234 #x0800048D) (ram-write32 #x1238 0)
+      (wr32 (+ bu #x34) #x80011000)
+      (ram-write32 #x12000 #x30307562) (ram-write32 #x12004 #x002A583A)          ; "bu00:X*"
+      (set-reg r-sp #x801FF000)
+      (setf (cop0r 12) 0)
+      (b-call #x42 #x80012000 #x80013000 0)
+      (setq *frame-limit* (+ *frames* 1) *ps1-stop* 0)
+      (ps1-run)
+      (setq *frame-limit* 0 *ps1-stop* 0)
+      (want "B(42h) with bu's firstfile2 the program's: its result" (reg r-v0) 7)
+      (want "its first argument, a file control block" (ram-read32 #x30000) #x80000FA0)
+      (want "the FCB's DCB" (rd32 #x0FBC) (logior bu #x80000000))
+      (want "its second, the name past \"bu00:\"" (ram-read32 #x30004) #x80012005)
+      (want "then back at the caller" (if (<= #x80001234 (mips-pc *cpu*) #x80001238) 1 0) 1)
+      ;; the HLE's own firstfile2, which the program's calls, makes the full name again from the FCB
+      (set-reg r-a0 #x80000FA0) (set-reg r-a1 #x80012005) (set-reg r-a2 #x80013000) (set-reg r-ra #x80001234)
+      (dev-firstfile2)
+      (want "the HLE's firstfile2 from the FCB: the name's \"bu00\"" (rd32 #x0FD0) #x30307562)
+      (want "and its \":X*\"" (rd32 #x0FD4) #x002A583A)))
   (format t "~D wrong~%" *fails*)
   nil)
 
