@@ -60,6 +60,9 @@
 ;;;; SE's DRBG: a 128-bit counter from 0, encrypted with AES-128 under the
 ;;;; zero key, a block each time (the same numbers on every run).
 ;;;;
+;;;; Its interrupt (DEV-IRQ): INT_STATUS (010h) and INT_ENABLE (00Ch) share
+;;;; a bit.
+;;;;
 ;;;; Refused, said once: 192-bit keys, SHA modes other than SHA-256, RSA,
 ;;;; and the context save.
 
@@ -328,4 +331,5 @@
         ((or (= off #x410) (= off #x414)) (tse-sticky s off v mask 7))
         ((= off #x800) nil)
         (t (dev-store s off v mask)))
+  (setf (dev-irq s) (if (/= 0 (logand (tse-r s #x10) (tse-r s #x0C))) 1 0))
   nil)

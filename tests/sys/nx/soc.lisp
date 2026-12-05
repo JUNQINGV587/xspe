@@ -78,7 +78,22 @@
   (check "TZRAM: memory, not a device page" (list (soc-read32 #x7C01FFFC) (soc-read #x7C010001 1) *soc-unmapped*)
          '(#xC0FFEE11 #xAB 0)))
 
+(defun test-irq-lines ()
+  "the SE's interrupt (Exosphère's id 90, SPI 58) at the GIC: pending after a microsecond, gone when cleared"
+  (soc-reset)
+  (w32 #x7001200C #x10)                       ; INT_ENABLE: OP_DONE
+  (w32 #x70012014 #x200C)                     ; CONFIG: RNG to the SRK
+  (w32 #x70012304 #x8)                        ; CRYPTO_CONFIG: the random input
+  (w32 #x70012008 1)                          ; OPERATION: START
+  (check "before the microsecond: not pending" (logbitp 26 (soc-read32 #x50041208)) nil)
+  (soc-advance 1)
+  (check "GICD_ISPENDR2 bit 26: id 90 pending" (logbitp 26 (soc-read32 #x50041208)) t)
+  (w32 #x70012010 #x10)                       ; INT_STATUS: OP_DONE cleared
+  (soc-advance 1)
+  (check "cleared: the level line low, not pending" (logbitp 26 (soc-read32 #x50041208)) nil))
+
 (test-cpu-start)
+(test-irq-lines)
 (test-tzram)
 (test-sysctr)
 (test-gic-window)

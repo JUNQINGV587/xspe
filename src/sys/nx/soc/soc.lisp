@@ -150,7 +150,7 @@
    their buses, the time at 0"
   (soc-reset-devices)
   (gic-reset *gic*)
-  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0)
+  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
   (tse-attach *se*)
@@ -186,9 +186,36 @@
       (sd-set-overlay (sdhci-card *sdmmc1*) +sd-overlay-base+))
     r))
 
+;; The devices' interrupt lines on the GIC's shared ones (SPI n is interrupt 32 + n): SDMMC1-4 14, 15,
+;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125 ([FREEBSDDT] tegra210.dtsi); the SE 58
+;; ([AMS] secmon_setup.cpp, SecurityEngineInterruptId 90). Told to the GIC when they change, each
+;; microsecond of the machine's time.
+(declaim (type u32 *soc-lines*))
+(defparameter *soc-lines* 0)
+
+(defmacro soc-line (bit spi level)
+  `(let ((l (if (/= 0 ,level) 1 0)))
+     (unless (= l (ldb (byte 1 ,bit) *soc-lines*))
+       (setq *soc-lines* (logxor *soc-lines* ,(ash 1 bit)))
+       (gic-spi *gic* ,(+ 32 spi) l))))
+
+(defun soc-irqs ()
+  (soc-line 0 14 (dev-irq *sdmmc1*))
+  (soc-line 1 15 (dev-irq *sdmmc2*))
+  (soc-line 2 19 (dev-irq *sdmmc3*))
+  (soc-line 3 31 (dev-irq *sdmmc4*))
+  (soc-line 4 58 (dev-irq *se*))
+  (soc-line 5 73 (dev-irq *dc*))
+  (let ((g (dev-irq *gpio*)))
+    (soc-line 6 32 (logand g 1)) (soc-line 7 33 (logand g 2)) (soc-line 8 34 (logand g 4))
+    (soc-line 9 35 (logand g 8)) (soc-line 10 55 (logand g 16)) (soc-line 11 87 (logand g 32))
+    (soc-line 12 89 (logand g 64)) (soc-line 13 125 (logand g 128)))
+  nil)
+
 (defun soc-advance (us)
-  "US microseconds pass: the display's frames that end in them"
+  "US microseconds pass: the display's frames that end in them; the devices' lines to the GIC"
   (declare (type u64 us))
+  (soc-irqs)
   (setq *soc-us* (+ *soc-us* us))
   (loop while (>= *soc-us* *soc-next-frame*) do
     (tdc-frame *dc*)

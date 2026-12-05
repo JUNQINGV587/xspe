@@ -1700,6 +1700,12 @@ code is never translated or copied. Cite the file and the commit.
   /usr/src of the build machine. The GICv2 register offsets (GICD_* and
   GICC_*), the ICFGR trigger bit (1: edge), GICD_TYPER's ITLinesNumber and
   SecurityExtn (bit 10). Used by src/dev/gic.
+- **[FREEBSDDT]** The Linux kernel's device trees as FreeBSD 15.1-RELEASE-p6
+  carries them, sys/contrib/device-tree/src/arm64/nvidia/tegra210.dtsi
+  (GPL-2.0), as installed in /usr/src of the build machine. Read for
+  facts only: the T210's shared interrupt numbers (SDMMC1-4 SPI 14, 15,
+  19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125). Used by
+  src/sys/nx/soc.
 
 - **[GCCINT11]** Free Software Foundation. *GNU Compiler Collection (GCC)
   Internals*, for GCC 11.1.0, section 18.15 "Condition Code Status" with
