@@ -31,22 +31,18 @@ def adb(serial, *args, timeout=120, check=True, **kw):
     return p
 
 
-def sample(serial, path, stop):
+def sample(serial, path, procs):
     """the GPU's load (gpubusy: busy and total time) and clock (gpuclk, Hz, where readable) every 250 ms, stamped
-    with the computer's clock, until STOP is set"""
+    with the computer's clock, until its adb process (put in PROCS) is killed"""
     loop = (f"while :; do c=$(cat {KGSL}/gpuclk 2>/dev/null); b=$(cat {KGSL}/gpubusy 2>/dev/null); "
             'echo "$c,$b"; sleep 0.25; done')
     with open(path, "w") as f:
         f.write("timestamp,gpuclk_hz,gpubusy_busy,gpubusy_total\n")
         p = subprocess.Popen(["adb", "-s", serial, "shell", loop], stdout=subprocess.PIPE, text=True)
-        try:
-            for line in p.stdout:
-                if stop.is_set():
-                    break
-                clk, _, busy = line.strip().partition(",")
-                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + f",{clk},{','.join(busy.split())}\n")
-        finally:
-            p.kill()
+        procs.append(p)
+        for line in p.stdout:
+            clk, _, busy = line.strip().partition(",")
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S") + f",{clk},{','.join(busy.split())}\n")
 
 
 def main():
@@ -64,6 +60,7 @@ def main():
     if adb(serial, "shell", f"ls -d {REMOTE} 2>/dev/null", check=False).stdout.strip():
         sys.exit(f"run-adb.py: {serial} already has {REMOTE}: another run's, or one that did not end; nothing done")
     os.makedirs(out, exist_ok=True)
+    samplers = []
     try:
         adb(serial, "shell", f"mkdir -p {REMOTE}")
         adb(serial, "push", binary, f"{REMOTE}/vkcost", timeout=300)
@@ -71,8 +68,8 @@ def main():
         for s in SEEDS:
             run = os.path.join(out, f"seed{s}")
             os.makedirs(run, exist_ok=True)
-            stop = threading.Event()
-            sampler = threading.Thread(target=sample, args=(serial, os.path.join(run, "clocks.csv"), stop))
+            sampler = threading.Thread(target=sample, args=(serial, os.path.join(run, "clocks.csv"), samplers),
+                                       daemon=True)
             sampler.start()
             start = time.time()
             cmd = f"cd {REMOTE} && ./vkcost --out seed{s} --seed {s} " + " ".join(f"'{o}'" for o in opts)
@@ -82,7 +79,8 @@ def main():
             except subprocess.TimeoutExpired as e:
                 told = e.stderr.decode() if isinstance(e.stderr, bytes) else (e.stderr or "")
                 rc, err = "timeout", f"{told}\nrun-adb.py: seed {s} still ran after {SEED_TIMEOUT} s"
-            stop.set()
+            for p in samplers:
+                p.kill()
             sampler.join(timeout=10)
             secs = int(time.time() - start)
             open(os.path.join(run, "progress.txt"), "w").write(err)
@@ -93,7 +91,10 @@ def main():
             if rc != 0:
                 sys.exit(f"run-adb.py: seed {s} ended with {rc}; its progress.txt ends: {err.strip()[-300:]}")
     finally:
-        adb(serial, "shell", f"rm -r {REMOTE}", check=False)
+        # a run stopped from here (Ctrl-C) leaves no sampler, no vkcost and no folder on the device
+        for p in samplers:
+            p.kill()
+        adb(serial, "shell", f"pkill -f '^./vkcost --out seed'; rm -r {REMOTE}", check=False)
     joined = os.path.join(out, "joined")
     runs = [os.path.join(out, f"seed{s}") for s in SEEDS]
     for script, args in (("aggregate.py", [joined, *runs]), ("fit.py", [joined]), ("summarize.py", [joined])):
