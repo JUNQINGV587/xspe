@@ -1,8 +1,9 @@
 check 0: within the HLE bounds
+gsvk: a primitive samples pages it writes (the reference draws such ones; this one said once): pixels 501,173 to 529,207, FRAME block 0 width 10 psm 01, ZBUF block 4096 psm 3A written 1, texture block 2048 width 4 psm 24 texels 0,1 to 63,42
 check 1: within the HLE bounds
 check 2: within the HLE bounds
 check 3: within the HLE bounds
 check 4: within the HLE bounds
 check 5: within the HLE bounds
 check 6: within the HLE bounds
-drawn there 857, declined 0
+drawn there 852, in bands 138, declined 2

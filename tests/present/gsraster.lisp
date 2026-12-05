@@ -7,7 +7,8 @@
 ;; compared word for word: the build's semantics are HLE's (floats on the device; docs/gfx.md), so a
 ;; differing word is near (each byte within 2) or far; the far words must stay under a bound, and the
 ;; device then starts again from the reference's memory. Primitives the device declines are drawn by the
-;; reference alone and uploaded. Lowered with the unix and vulkan resolutes and run on the real device
+;; reference alone and uploaded; a sprite whose pages meet only between its bands of rows (its frame running
+;; into the depth buffer's pages, its texture the frame buffer) is drawn by the device band after band. Lowered with the unix and vulkan resolutes and run on the real device
 ;; (gpu.cmake); prints SKIP without one or without shaderInt64 and shaderFloat64.
 
 (defpackage :present-gsraster-test
@@ -86,7 +87,9 @@
     (gs-write *g* #x47 (logior (rnd 2) (ash (rnd 8) 1) (ash (rnd 256) 4) (ash (rnd 4) 12) (ash (if (= (rnd 4) 0) 1 0) 14)
                                (ash (rnd 2) 15) (ash (rnd 2) 16) (ash (rnd 4) 17)))
     (gs-write *g* #x42 (logior (rnd 3) (ash (rnd 3) 2) (ash (rnd 3) 4) (ash (rnd 3) 6) (ash (rnd 256) 32)))
-    (gs-write *g* #x06 (logior (+ 8192 (* 32 (rnd 64))) (ash (+ 1 (rnd 4)) 14) (ash tpsm 20) (ash (+ 3 (rnd 4)) 26)
+    ;; one texture in four is a frame buffer's memory (the other frame, or this one): pages a sprite may write
+    (gs-write *g* #x06 (logior (if (= (rnd 4) 0) (* 2048 (rnd 2)) (+ 8192 (* 32 (rnd 64)))) (ash (+ 1 (rnd 4)) 14)
+                               (ash tpsm 20) (ash (+ 3 (rnd 4)) 26)
                                (ash (+ 3 (rnd 4)) 30) (ash (rnd 2) 34) (ash (rnd 4) 35) (ash (+ 12288 (* 32 (rnd 32))) 37)
                                (ash (if (= (rnd 2) 0) 0 2) 51) (ash (rnd 32) 56) (ash 1 61)))
     (gs-write *g* #x14 (ash (rnd 2) 5))
@@ -118,6 +121,33 @@
     (gs-write *g* #x00 prim)
     (dotimes (i (case kind (0 1) ((1 6) 2) (t 3)))
       (vertex (+ x (rnd 80)) (+ y (rnd 80))))))
+
+(defun spill-sprites ()
+  "two sprites of a game's full screen two rows past a 448-row frame buffer: the first runs into the depth
+   buffer's pages (written), the second samples the frame buffer below it (a previous frame) while its 16-bit
+   frame's last rows land on those pages"
+  (gs-write *g* #x1A 1) (gs-write *g* #x18 (logior (ash 2048 4) (ash (ash 2048 4) 32)))
+  (gs-write *g* #x40 (logior 0 (ash 639 16) (ash 0 32) (ash 449 48)))
+  (gs-write *g* #x42 0) (gs-write *g* #x45 0) (gs-write *g* #x4A 0) (gs-write *g* #x22 0) (gs-write *g* #x49 0)
+  ;; FRAME PSMCT32 at block 0, 640 wide; ZBUF PSMZ24 at block 4480 (page 140: right after 448 rows); TEST ZTE, ALWAYS
+  (gs-write *g* #x4C (logior 0 (ash 10 16) (ash #x00 24)))
+  (gs-write *g* #x4E (logior 140 (ash 1 24)))
+  (gs-write *g* #x47 (logior (ash 1 16) (ash 1 17)))
+  (gs-write *g* #x00 6)
+  (gs-write *g* #x01 (rnd32))
+  (gs-write *g* #x05 (logior (* 16 2048) (ash (* 16 2048) 16) (ash (rnd32) 32)))
+  (gs-write *g* #x05 (logior (* 16 (+ 2048 640)) (ash (* 16 (+ 2048 450)) 16) (ash (rnd32) 32)))
+  ;; FRAME PSMCT16S at block 0; the texture PSMCT24 at block 2240 (page 70), 1024 x 512, UV one to one, clamped
+  (gs-write *g* #x4C (logior 0 (ash 10 16) (ash #x0A 24)))
+  (gs-write *g* #x47 0)
+  (gs-write *g* #x06 (logior 2240 (ash 10 14) (ash #x01 20) (ash 10 26) (ash 9 30) (ash 1 34) (ash 1 35)))
+  (gs-write *g* #x14 0) (gs-write *g* #x08 (logior 1 (ash 1 2)))
+  (gs-write *g* #x00 (logior 6 (ash 1 4) (ash 1 8)))
+  (gs-write *g* #x01 (rnd32))
+  (gs-write *g* #x03 0)
+  (gs-write *g* #x05 (logior (* 16 2048) (ash (* 16 2048) 16)))
+  (gs-write *g* #x03 (logior (* 16 640) (ash (* 16 450) 16)))
+  (gs-write *g* #x05 (logior (* 16 (+ 2048 640)) (ash (* 16 (+ 2048 450)) 16))))
 
 ;;; ---- the check -----------------------------------------------------------------------------------------
 
@@ -174,9 +204,10 @@
        (dotimes (i 200)
          (when (= (rnd 8) 0) (state))
          (primitive))
+       (spill-sprites)
        (check (+ round 1)))
      ;; the counts of words apart are the driver's (lavapipe's IEEE floats gave none, RADV's 1 near and 8 far
      ;; on 2026-12-05), so only a check past the bound says them
-     (host-write-string "drawn there ") (host-write-udec (gsvk-drawn)) (host-write-string ", declined ")
-     (host-write-udec (gsvk-declined)) (host-newline)
+     (host-write-string "drawn there ") (host-write-udec (gsvk-drawn)) (host-write-string ", in bands ")
+     (host-write-udec (gsvk-bands)) (host-write-string ", declined ") (host-write-udec (gsvk-declined)) (host-newline)
      (present-close))))

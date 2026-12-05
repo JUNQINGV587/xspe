@@ -27,7 +27,7 @@
 (defpackage :gsvk
   (:use :cl :core :isa.gs :present)
   (:export #:gsvk-open #:gsvk-open-p #:gsvk-upload-pages #:gsvk-draw #:gsvk-pages-of #:gsvk-drawn #:gsvk-declined
-           #:gsvk-declined-sampling #:gsvk-declined-targets #:gsvk-declined-psm #:gsvk-pages-needed
+           #:gsvk-declined-sampling #:gsvk-declined-targets #:gsvk-declined-psm #:gsvk-pages-needed #:gsvk-bands
            #:gsvk-drawn-x0 #:gsvk-drawn-y0 #:gsvk-drawn-x1 #:gsvk-drawn-y1 #:gsvk-drawn-fbp #:gsvk-drawn-fbw
            #:gsvk-drawn-fpsm #:gsvk-drawn-zbp #:gsvk-drawn-zpsm #:gsvk-drawn-z #:gsvk-xfer-begin #:gsvk-xfer-word #:gsvk-xfer-flush
            #:gsvk-xfer-active-p #:gsvk-picture #:gsvk-picture-hash #:gsvk-read #:gsvk-word
@@ -544,6 +544,14 @@
   (drawn 0 :type u64) (declined-draws 0 :type u64)
   (decl-tex 0 :type u64) (decl-fz 0 :type u64) (decl-psm 0 :type u64)  ; declined: by sampling, FRAME/ZBUF, PSM
   (tu0 0 :type u32) (tv0 0 :type u32) (tu1 0 :type u32) (tv1 0 :type u32)  ; the texels it may sample
+  ;; the primitive's parameters and CLUT, written here and copied into a block a dispatch (a primitive drawn
+  ;; in bands of rows is several dispatches of one set of them); banded 1: draw it so
+  (sh (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (256)))
+  (shc (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (256)))
+  (clut-on 0 :type u8) (banded 0 :type u8) (bands 0 :type u64)
+  (bp (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (512)))
+  (bz (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (512)))
+  (bt (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (512)))
   ;; the pages of the primitive's FRAME, ZBUF and texture, to find where they meet
   (pages (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (512)))
@@ -796,6 +804,7 @@
 ;;; ---- drawing a primitive the abstract state holds ----------------------------------------------------
 
 (defun gsvk-drawn () (gv-drawn *gv*))
+(defun gsvk-bands () (gv-bands *gv*))
 (defun gsvk-declined-sampling () (gv-decl-tex *gv*))
 (defun gsvk-declined-targets () (gv-decl-fz *gv*))
 (defun gsvk-declined-psm () (gv-decl-psm *gv*))
@@ -888,7 +897,10 @@
   (cond ((= m (gfx-code address-mode repeat)) 0) ((= m (gfx-code address-mode clamp-to-edge)) 1)
         ((= m (gfx-code address-mode region-clamp)) 2) (t 3)))
 
-(defmacro pv! (at name value) `(bp! ,at ,name ,value))
+(defmacro pv! (at name value)
+  "parameter NAME of the primitive's parameters (AT names the block they go to, at its dispatch)"
+  (declare (ignorable at))
+  `(setf (aref (gv-sh *gv*) (sx-param-index ,name)) (wrap 32 ,value)))
 
 (defun gsvk-draw (gs)
   "draw the primitive GS's abstract state holds (GS-STATE), as the reference would -> 1 drawn (or nothing
@@ -941,6 +953,13 @@
                   (and (= zte 1) (= (gfx-ref g depth-target format) (texfmt-code d16))
                        (= (gfx-ref g depth-attachment layout) (gfx-code texture-layout gs-swizzle))))
           (setq clash 3))
+        (setf (gv-banded v) 0)
+        ;; a sprite whose pages meet only between its rows' bands: drawn band after band, as the reference walks
+        ;; its rows, the order between them kept
+        (when (and (or (= clash 1) (= clash 2)) (= top (gfx-code topology rectangle-list))
+                   (= (sprite-bands-safe-p g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm th px0 py0 px1 py1) 1))
+          (setf (gv-banded v) 1)
+          (setq clash 0))
         (unless (= clash 0)
           (setf (gv-declined-draws v) (+ (gv-declined-draws v) 1))
           (case clash
@@ -967,15 +986,15 @@
             (host-write-string (if (= tme 1) "" " (not textured)")) (host-newline))
           (return-from gsvk-draw 0)))
       (gsvk-xfer-flush)
-      (let* ((at (present-raster-block-data 1024)) (indexed (if (= (gfx-ref g texture 0 clut-format) 0) 0 1))
+      (let* ((at 0) (indexed (if (= (gfx-ref g texture 0 clut-format) 0) 0 1))
              (dimx-lo 0) (dimx-hi 0))
         (declare (type u32 dimx-lo dimx-hi))
-        (when (= at #xFFFFFFFF) (return-from gsvk-draw 0))
         (dotimes (k 8)
           (setq dimx-lo (logior dimx-lo (ash (logand (gfx-ref g dither-matrix k value) 7) (* 4 k)))
                 dimx-hi (logior dimx-hi (ash (logand (gfx-ref g dither-matrix (+ k 8) value) 7) (* 4 k)))))
-        (when (and (= tme 1) (= indexed 1))
-          (dotimes (i 256) (host-vkp-put32 (+ at 1024 (* 4 i)) (gfx-ref g clut i value))))
+        (setf (gv-clut-on v) (if (and (= tme 1) (= indexed 1)) 1 0))
+        (when (= (gv-clut-on v) 1)
+          (dotimes (i 256) (setf (aref (gv-shc v) i) (gfx-ref g clut i value))))
         (pv! at :gd-fbp fbp) (pv! at :gd-fbw fbw) (pv! at :gd-fkind (gs-psm-kind fpsm)) (pv! at :gd-fs (gs-psm-s fpsm))
         (pv! at :gd-fpsm fpsm) (pv! at :gd-fbmsk (lognot (gfx-ref g blend 0 write-bits)))
         (pv! at :gd-zbp zbp) (pv! at :gd-zkind (gs-psm-kind zpsm)) (pv! at :gd-zs (gs-psm-s zpsm)) (pv! at :gd-zpsm zpsm)
@@ -1005,25 +1024,79 @@
         (pv! at :gd-iip (if (= (gfx-ref g raster shade-model) (gfx-code shade-model smooth)) 1 0))
         (pv! at :gd-mmag (if (= (gfx-ref g sampler 0 mag-filter) (gfx-code filter linear)) 1 0))
         (pv! at :gd-scx0 scx0) (pv! at :gd-scx1 scx1) (pv! at :gd-scy0 scy0) (pv! at :gd-scy1 scy1)
-        (pv! at :gd-scanmsk (gfx-ref g raster line-skip)) (pv! at :gd-clut (present-raster-data-word at))
+        (pv! at :gd-scanmsk (gfx-ref g raster line-skip))
         (pv! at :pv-tw16 (f32-bits (float (* 16 tw) 1.0))) (pv! at :pv-th16 (f32-bits (float (* 16 th) 1.0)))
         (draw-primitive v g at top n scx0 scy0 scx1 scy1)))))
 
 (defun put-vertex (at g dst src)
-  "immediate vertex SRC of the state G as the primitive's vertex DST (0..2) of the block at AT"
-  (declare (type u32 at dst src) (type gfx g))
-  (let ((w (* 4 dst)))
-    ;; the vertex words are three apart in DEFINE-SX-PARAMS's order: x0 y0 x1 y1 x2 y2, then z0 z1 z2 ...
-    (host-vkp-put32 (+ at (* 4 (+ (sx-param-index :pv-x0) (* 2 dst)))) (wrap 32 (gfx-ref g immediate src x)))
-    (host-vkp-put32 (+ at (* 4 (+ (sx-param-index :pv-y0) (* 2 dst)))) (wrap 32 (gfx-ref g immediate src y)))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-z0)) w) (gfx-ref g immediate src z))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-c0)) w) (gfx-ref g immediate src color))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-f0)) w) (gfx-ref g immediate src fog))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-u0)) w) (wrap 32 (gfx-ref g immediate src u)))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-v0)) w) (wrap 32 (gfx-ref g immediate src v)))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-s0)) w) (f32-bits (gfx-ref g immediate src s)))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-t0)) w) (f32-bits (gfx-ref g immediate src tt)))
-    (host-vkp-put32 (+ at (* 4 (sx-param-index :pv-q0)) w) (f32-bits (gfx-ref g immediate src q))))
+  "immediate vertex SRC of the state G as the primitive's vertex DST (0..2) (AT: as PV!)"
+  (declare (type u32 at dst src) (type gfx g) (ignorable at))
+  (let ((sh (gv-sh *gv*)))
+    ;; the vertex words in DEFINE-SX-PARAMS's order: x0 y0 x1 y1 x2 y2, then z0 z1 z2, c0 c1 c2 ...
+    (setf (aref sh (+ (sx-param-index :pv-x0) (* 2 dst))) (wrap 32 (gfx-ref g immediate src x))
+          (aref sh (+ (sx-param-index :pv-y0) (* 2 dst))) (wrap 32 (gfx-ref g immediate src y))
+          (aref sh (+ (sx-param-index :pv-z0) dst)) (gfx-ref g immediate src z)
+          (aref sh (+ (sx-param-index :pv-c0) dst)) (gfx-ref g immediate src color)
+          (aref sh (+ (sx-param-index :pv-f0) dst)) (gfx-ref g immediate src fog)
+          (aref sh (+ (sx-param-index :pv-u0) dst)) (wrap 32 (gfx-ref g immediate src u))
+          (aref sh (+ (sx-param-index :pv-v0) dst)) (wrap 32 (gfx-ref g immediate src v))
+          (aref sh (+ (sx-param-index :pv-s0) dst)) (f32-bits (gfx-ref g immediate src s))
+          (aref sh (+ (sx-param-index :pv-t0) dst)) (f32-bits (gfx-ref g immediate src tt))
+          (aref sh (+ (sx-param-index :pv-q0) dst)) (f32-bits (gfx-ref g immediate src q))))
+  nil)
+
+(defun page-h (psm)
+  "the height in pixels of a page of format PSM"
+  (declare (type u8 psm))
+  (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
+
+(defun sprite-bands-safe-p (g v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm th px0 py0 px1 py1)
+  "1 when the sprite's FRAME, ZBUF and texel pages meet only between bands of FRAME's page rows (rows PY0..PY1,
+   the texel rows each band samples from the sprite's V by its rows, as GS-SPRITE maps them, a texel wider), 0
+   when they meet within a band, where the reference's order of pixels in a row would decide"
+  (declare (type gfx g) (type gsvk v) (type u32 fbp fbw zbp zw tme tbp tbw th) (type u8 fpsm zpsm tpsm)
+           (type s32 px0 py0 px1 py1))
+  (let* ((fst (- 1 (gfx-ref g coordinates perspective)))
+         (ya (gfx-ref g immediate 0 y)) (yb (gfx-ref g immediate 1 y)) (q1 (max 1.0e-30 (gfx-ref g immediate 1 q)))
+         (va (if (= fst 1) (float (gfx-ref g immediate 0 v) 1.0) (/ (gfx-ref g immediate 0 tt) q1)))
+         (vb (if (= fst 1) (float (gfx-ref g immediate 1 v) 1.0) (/ (gfx-ref g immediate 1 tt) q1)))
+         (y0 (min ya yb)) (y1 (max ya yb)) (v0 (if (<= ya yb) va vb)) (v1 (if (<= ya yb) vb va))
+         (dy (float (max 1 (- y1 y0)) 1.0)) (ph (page-h fpsm)) (r py0) (ok 1)
+         (bp (gv-bp v)) (bz (gv-bz v)) (bt (gv-bt v)))
+    (declare (type s32 ya yb y0 y1 r) (type single-float va vb v0 v1 dy q1))
+    (loop while (and (= ok 1) (<= r py1)) do
+      (let* ((e (min py1 (- (* ph (+ 1 (floor r ph))) 1))))
+        (dotimes (p 512) (setf (aref bp p) 0 (aref bz p) 0 (aref bt p) 0))
+        (gsvk-pages-of bp fbp fbw fpsm px0 r px1 e 1)
+        (when (= zw 1) (gsvk-pages-of bz zbp fbw zpsm px0 r px1 e 1))
+        (when (= tme 1)
+          (sprite-band-texel-rows g v v0 v1 y0 dy fst th r e)
+          (gsvk-pages-of bt tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) 1))
+        (dotimes (p 512)
+          (when (or (and (= (aref bt p) 1) (or (= (aref bp p) 1) (= (aref bz p) 1)))
+                    (and (= (aref bp p) 1) (= (aref bz p) 1)))
+            (setq ok 0)))
+        (setq r (+ e 1))))
+    ok))
+
+(defun sprite-texel-row (pr v0 v1 y0 dy fst th)
+  "the texel row GS-SPRITE samples at pixel row PR"
+  (declare (type s32 pr y0) (type single-float v0 v1 dy) (type u32 fst th))
+  (let ((tv (+ v0 (* (- v1 v0) (/ (float (- (* pr 16) y0) 1.0) dy)))))
+    (if (= fst 1) (ash (floor tv) -4) (floor (* tv (float th 1.0))))))
+
+(defun sprite-band-texel-rows (g v v0 v1 y0 dy fst th r e)
+  "the texel rows pixel rows R..E of a sprite sample (V0 V1 its coordinates at rows Y0 and Y0 + DY, 12.4),
+   a texel wider, kept by the wrap mode, into TV0 TV1 (all of the texture when a repeat may take it anywhere)"
+  (declare (type gfx g) (type gsvk v) (type single-float v0 v1 dy) (type s32 y0 r e) (type u32 fst th))
+  (progn
+    (let* ((a (sprite-texel-row r v0 v1 y0 dy fst th)) (b (sprite-texel-row e v0 v1 y0 dy fst th))
+           (mode (wrap-code (gfx-ref g sampler 0 address-v)))
+           (lo (clamp-texel (- (min a b) 1) th mode (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1)))
+           (hi (clamp-texel (+ (max a b) 1) th mode (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1))))
+      (if (or (< lo 0) (< hi 0) (= mode 3))
+          (setf (gv-tv0 v) 0 (gv-tv1 v) (- th 1))
+          (setf (gv-tv0 v) (min lo hi) (gv-tv1 v) (max lo hi)))))
   nil)
 
 (defun top-left-p (ax ay bx by)
@@ -1054,8 +1127,18 @@
            (pv! at :pv-fu0 (f32-bits u0)) (pv! at :pv-fu1 (f32-bits u1)) (pv! at :pv-fv0 (f32-bits v0))
            (pv! at :pv-fv1 (f32-bits v1)) (pv! at :pv-fdx (f32-bits (float (max 1 (- x1 x0)) 1.0)))
            (pv! at :pv-fdy (f32-bits (float (max 1 (- y1 y0)) 1.0)))
-           (pv! at :gd-ox px0) (pv! at :gd-oy py0)
-           (dispatch v (gv-sprite v) at (- px1 px0) (- py1 py0))))))
+           (pv! at :gd-ox px0)
+           (if (= (gv-banded v) 0)
+               (progn (pv! at :gd-oy py0) (dispatch v (gv-sprite v) at (- px1 px0) (- py1 py0)))
+               ;; in the bands of FRAME's page rows, top first: the reference's row order between them
+               (let ((ph (page-h (gv-fpsm v))) (r py0))
+                 (declare (type s32 r))
+                 (loop while (< r py1) do
+                   (let ((e (min py1 (* ph (+ 1 (floor r ph))))))
+                     (pv! at :gd-oy r)
+                     (dispatch v (gv-sprite v) at (- px1 px0) (- e r))
+                     (setf (gv-bands v) (+ (gv-bands v) 1))
+                     (setq r e)))))))))
     ((= top (gfx-code topology triangle-list))
      (let* ((ax (gfx-ref g immediate 0 x)) (ay (gfx-ref g immediate 0 y)) (i1 1) (i2 2)
             (area (- (* (- (gfx-ref g immediate 1 x) ax) (- (gfx-ref g immediate 2 y) ay))
@@ -1084,10 +1167,19 @@
     (t
      (pv! at :pv-n 0)
      (dispatch v (gv-line v) at 1 1)))
+  (setf (gv-drawn v) (+ (gv-drawn v) 1))
   1)
 
 (defun dispatch (v pipeline at w h)
-  (declare (type gsvk v) (type u64 pipeline) (type u32 at w h))
-  (present-raster-dispatch pipeline at w h)
-  (setf (gv-dispatches v) (+ (gv-dispatches v) 1) (gv-drawn v) (+ (gv-drawn v) 1))
-  nil)
+  "PIPELINE over W x H invocations with a block of the primitive's parameters (and its CLUT) -> 1, or 0 when
+   the upload space has no room (said by PRESENT-RASTER-BLOCK-DATA)"
+  (declare (type gsvk v) (type u64 pipeline) (type u32 at w h) (ignorable at))
+  (let ((b (present-raster-block-data 1024)) (sh (gv-sh v)))
+    (when (= b #xFFFFFFFF) (return-from dispatch 0))
+    (setf (aref sh (sx-param-index :gd-clut)) (present-raster-data-word b))
+    (loop for i from 5 to (sx-param-index :pv-th16) do (host-vkp-put32 (+ b (* 4 i)) (aref sh i)))
+    (when (= (gv-clut-on v) 1)
+      (dotimes (i 256) (host-vkp-put32 (+ b 1024 (* 4 i)) (aref (gv-shc v) i))))
+    (present-raster-dispatch pipeline b w h)
+    (setf (gv-dispatches v) (+ (gv-dispatches v) 1)))
+  1)
