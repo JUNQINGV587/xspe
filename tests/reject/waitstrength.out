@@ -1,0 +1,2 @@
+ctil: <src>/src/core/wait.lisp:<line>: DEFWAIT WT-BAD: the strength :FIRM is not :strong or :weak: (ERROR "DEFWAIT ~S: the strength ~S is not :strong or :weak" NAME STRENGTH)
+[exit 1]

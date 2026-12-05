@@ -21,6 +21,10 @@
 #endif
 #include <time.h>
 #include <unistd.h>
+#if defined(__x86_64__) || defined(__i386__)
+#include <cpuid.h>       /* the waits: MONITORX */
+#include <x86intrin.h>   /* the waits: rdtsc, lfence, pause */
+#endif
 
 #include "ctilrt.h"
 #include "unix.h"
@@ -2225,4 +2229,135 @@ uint64_t CTIL_N(host_sched_usec)(void)
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+/* ---- the waits (src/core/wait.lisp) ------------------------------------------------- */
+
+enum { WAY_SLEEP = 1, WAY_SPIN_PAUSE, WAY_SPIN_MWAITX, WAY_SLEEP_PAUSE, WAY_SLEEP_MWAITX };
+
+static uint64_t wait_late_ns;     /* how late a sleep of 100 us ends here: the middle of 15 */
+static uint32_t wait_tsc_mhz;     /* the counter's ticks a microsecond the spins count */
+static int wait_mwaitx;           /* the core has MONITORX */
+
+static uint64_t mono_ns(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+static void sleep_ns(uint64_t ns)
+{
+	struct timespec ts;
+	ts.tv_sec = (time_t)(ns / 1000000000u);
+	ts.tv_nsec = (long)(ns % 1000000000u);
+	while (nanosleep(&ts, &ts) != 0 && errno == EINTR)
+		;
+}
+
+static int cmp_u64(const void *a, const void *b)
+{
+	uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+	return (x > y) - (x < y);
+}
+
+static void wait_measure_late(void)
+{
+	uint64_t late[15];
+	int i;
+	for (i = 0; i < 15; i++) {
+		uint64_t t0 = mono_ns();
+		sleep_ns(100000);
+		late[i] = mono_ns() - t0 - 100000;
+	}
+	qsort(late, 15, sizeof late[0], cmp_u64);
+	wait_late_ns = late[7];
+}
+
+uint64_t CTIL_N(host_wait_late)(void)
+{
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, wait_measure_late);
+	return wait_late_ns;
+}
+
+#if defined(__x86_64__) || defined(__i386__)
+static uint32_t wait_declared;
+
+/* the counter's rate against the monotonic clock over 2 ms, and whether the
+   core has MONITORX; a rate that differs from the build's by more than 2% is
+   said once, with both, and the measured one counts */
+static void wait_check_tsc(void)
+{
+	unsigned a, b, c, d;
+	uint64_t t0 = mono_ns(), k0 = __rdtsc(), t1, k1, mhz;
+	sleep_ns(2000000);
+	t1 = mono_ns();
+	k1 = __rdtsc();
+	mhz = (k1 - k0) * 1000u / (t1 - t0);
+	wait_tsc_mhz = wait_declared;
+	if (mhz * 50 < (uint64_t)wait_declared * 49 || mhz * 50 > (uint64_t)wait_declared * 51) {
+		fprintf(stderr, CTIL_NAME ": the time-stamp counter runs at %llu MHz here, the build declared %u "
+		        "(src/core/wait.lisp, *wait-clock-mhz*, xspe#247): the spins count %llu\n",
+		        (unsigned long long)mhz, (unsigned)wait_declared, (unsigned long long)mhz);
+		wait_tsc_mhz = (uint32_t)mhz;
+	}
+	wait_mwaitx = __get_cpuid(0x80000001, &a, &b, &c, &d) && (c >> 29 & 1);
+}
+
+static void spin_until(uint64_t end_ns, int mwaitx)
+{
+	static volatile uint64_t line[8] __attribute__((aligned(64)));
+	uint64_t now = mono_ns(), k0, ticks;
+	if (now >= end_ns)
+		return;
+	ticks = (end_ns - now) * wait_tsc_mhz / 1000u;
+	k0 = __rdtsc();
+	for (;;) {
+		uint64_t k;
+		_mm_lfence();
+		k = __rdtsc() - k0;
+		if (k >= ticks)
+			return;
+		if (mwaitx) {
+			uint64_t left = ticks - k;
+			__asm__ volatile("monitorx" : : "a"(line), "c"(0), "d"(0));
+			__asm__ volatile("mwaitx" : : "a"(0xf0), "b"((uint32_t)(left < 1000 ? left : 1000)), "c"(2));
+		} else
+			_mm_pause();
+	}
+}
+#endif
+
+void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
+{
+	uint64_t end = mono_ns() + ns, late;
+	if (way == WAY_SLEEP || way < WAY_SLEEP || way > WAY_SLEEP_MWAITX || mhz == 0) {
+		sleep_ns(ns);
+		return;
+	}
+#if defined(__x86_64__) || defined(__i386__)
+	{
+		static pthread_once_t once = PTHREAD_ONCE_INIT;
+		static uint8_t said_mwaitx;
+		int mwaitx = way == WAY_SPIN_MWAITX || way == WAY_SLEEP_MWAITX;
+		wait_declared = mhz;
+		pthread_once(&once, wait_check_tsc);
+		if (mwaitx && !wait_mwaitx) {
+			if (!said_mwaitx++)
+				fprintf(stderr, CTIL_NAME ": a wait priced MWAITX, which this core lacks (no MONITORX): "
+				        "it spins on PAUSE\n");
+			mwaitx = 0;
+		}
+		if (way == WAY_SLEEP_PAUSE || way == WAY_SLEEP_MWAITX) {
+			late = CTIL_N(host_wait_late)();
+			if (ns > late)
+				sleep_ns(ns - late);
+		}
+		spin_until(end, mwaitx);
+	}
+#else
+	(void)late;
+	sleep_ns(ns);
+#endif
 }

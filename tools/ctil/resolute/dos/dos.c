@@ -192,6 +192,19 @@ void CTIL_N(host_sleep_usec)(uint64_t us)
 		;
 }
 
+/* the waits (src/core/wait.lisp): MS-DOS has nobody to give the CPU to, so
+   every way is the same loop on the clock, late by nothing a sleep adds */
+uint64_t CTIL_N(host_wait_late)(void) { return 0; }
+
+void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz)
+{
+	uint64_t end = usec_now() + (ns + 999u) / 1000u;
+	(void)way;
+	(void)mhz;
+	while (usec_now() < end)
+		;
+}
+
 uint64_t CTIL_N(host_time_usec)(uint32_t clock)
 {
 	if (clock != 0)

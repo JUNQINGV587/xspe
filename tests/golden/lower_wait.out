@@ -1,0 +1,24 @@
+a weak wait after work:
+  clock read: 0
+  work: the clock is 1000
+  clock read: 1000
+a strong wait after work:
+  work: the clock is 2000
+  clock read: 2000
+  clock read: 2000
+a weak wait after a read of its clock:
+  clock read: 2000
+  work: the clock is 3000
+  clock read: 3000
+  clock read: 3000
+a weak wait after a host call that is not lock free:
+  a host call no LOCK-FREE-HOSTS lists
+  work: the clock is 4000
+  clock read: 4000
+  clock read: 4000
+the generic model's clock: 0 MHz, its pause turn 0 ns (no spin priced)
+wait 2000 ns, late weight 1: way 3
+wait 1000000 ns, late weight 1: way 5
+wait 2000 ns, late weight 1000000: way 2
+wait 1000000 ns, late weight 1000000: way 4
+no spin priced: wait 2000 ns, late weight 1000000: way 1

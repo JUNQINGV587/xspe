@@ -47,7 +47,8 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/shade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/cost.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/cost/generic.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/core/cost/generic.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/wait.lisp)
 set(XSPE_CORE ${XSPE_LISP})
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),

@@ -2011,10 +2011,145 @@ static var *bind_local(fctx *c, L sym, lt *t, int declared, L key)
 
 /* ---- control forms ---------------------------------------------------------------- */
 
+/* ---- weak waits (src/core/wait.lisp) -----------------------------------------------
+ *
+ * In a body, the first (wait-for (W) usec) of a weak wait starts at the head
+ * of the body: the read of W's clock moves there, so the wait overlaps the
+ * work before it, when that work reads no clock, waits for nothing and calls
+ * no host function but those LOCK-FREE-HOSTS lists (W's clock excepted). The
+ * walk goes into the functions the forms call, every branch taken; the body
+ * becomes (let ((#:start (CLOCK))) f1 ... (wait-until (W) (+ #:start usec)) ...).
+ * A strong wait, and a weak one after work that fails the walk, lower as
+ * written. */
+
+static int core_sym(L s, const char *name);
+static int kw_is(L x, const char *name);
+static L host_entry(L sym);
+static L core_value(const char *name);
+static int hoist_walk(L clock, L form, L fenv, L seen, int depth);
+
+static int hoist_walk_list(L clock, L forms, L fenv, L seen, int depth)
+{
+	for (; CONSP(forms); forms = CDR(forms))
+		if (!hoist_walk(clock, CAR(forms), fenv, seen, depth))
+			return 0;
+	return 1;
+}
+
+static int hoist_walk(L clock, L form, L fenv, L seen, int depth)
+{
+	L op, a, m, f;
+	const char *n;
+	int found;
+	if (!CONSP(form))
+		return 1;
+	if (depth > 2000)
+		return 0;
+	op = CAR(form);
+	a = CDR(form);
+	if (!SYMBOLP(op))
+		return hoist_walk_list(clock, form, fenv, seen, depth + 1);
+	n = SYM_NAME(op);
+	if (op == S_QUOTE || op == S_FUNCTION || op == S_DECLARE || !strcmp(n, "GO"))
+		return 1;
+	if (core_sym(op, "WAIT-FOR") || core_sym(op, "WAIT-UNTIL"))
+		return 0;
+	if (SYM_FLAGS(op) & SF_SPECOP) {
+		if (!strcmp(n, "LET") || !strcmp(n, "LET*")) {
+			L b;
+			for (b = car(a); CONSP(b); b = CDR(b))
+				if (CONSP(CAR(b)) && !hoist_walk(clock, car(CDR(CAR(b))), fenv, seen, depth + 1))
+					return 0;
+			return hoist_walk_list(clock, cdr(a), fenv, seen, depth + 1);
+		}
+		if (!strcmp(n, "MACROLET"))
+			return hoist_walk_list(clock, cdr(a), fenv_add_macrolet(car(a), fenv), seen, depth + 1);
+		if (!strcmp(n, "BLOCK") || !strcmp(n, "RETURN-FROM") || !strcmp(n, "THE") || !strcmp(n, "EVAL-WHEN"))
+			return hoist_walk_list(clock, cdr(a), fenv, seen, depth + 1);
+		return hoist_walk_list(clock, a, fenv, seen, depth + 1);
+	}
+	m = mexpand(form, fenv);
+	if (m != form)
+		return hoist_walk(clock, m, fenv, seen, depth + 1);
+	if (op == clock)
+		return 0;
+	if (host_entry(op) != ABSENT) {
+		for (f = core_value("*CTIL-LOCK-FREE-HOSTS*"); CONSP(f); f = CDR(f))
+			if (CAR(f) == op)
+				break;
+		if (!CONSP(f))
+			return 0;
+	} else if ((SYM_FLAGS(op) & SF_FBOUND) && KIND(SYM_FN(op)) == K_FN) {
+		hash_get(seen, op, &found);
+		if (!found) {
+			L fn = SYM_FN(op);
+			hash_put(seen, op, T);
+			if (!hoist_walk_list(clock, parse_body(FN_BODY(fn), NULL, NULL), FN_FENV(fn), seen, depth + 1))
+				return 0;
+		}
+	}
+	return hoist_walk_list(clock, a, fenv, seen, depth + 1);
+}
+
+static L hoist_seen = ABSENT; /* the functions one hoist's walk went into: a hash table */
+
+/* BODY with the start of its first weak WAIT-FOR at its head, or BODY */
+static L weak_wait_hoist(fctx *c, L body)
+{
+	L memo, p, before = NIL, wf = ABSENT, weakp, findw, clock, start, rest, out;
+	int k;
+	if (!CONSP(body) || !CONSP(CDR(body)))
+		return body;
+	if ((memo = memo_get(body, 8)) != ABSENT)
+		return memo;
+	weakp = sym_in("CORE", "WAIT-WEAK-P");
+	findw = sym_in("CORE", "FIND-WAIT");
+	out = body;
+	for (p = body, k = 0; weakp != ABSENT && findw != ABSENT && CONSP(p); p = CDR(p), k++) {
+		L f = CAR(p);
+		if (CONSP(f) && core_sym(CAR(f), "WAIT-FOR") && CONSP(CDR(f)) && CONSP(car(CDR(f)))) {
+			L name = car(car(CDR(f)));
+			if (k > 0 &&
+			    eval(list3(weakp, list2(S_QUOTE, name), list2(S_QUOTE, f)), NIL, NIL) != NIL)
+				wf = p;
+			break;
+		}
+	}
+	if (wf != ABSENT) {
+		L f = CAR(wf), name = car(car(CDR(f)));
+		L entry = eval(list3(findw, list2(S_QUOTE, name), list2(S_QUOTE, f)), NIL, NIL);
+		clock = ABSENT;
+		for (p = CDR(entry); CONSP(p) && CONSP(CDR(p)); p = CDR(CDR(p)))
+			if (kw_is(CAR(p), "CLOCK"))
+				clock = CAR(CDR(p));
+		if (hoist_seen == ABSENT)
+			gc_root(&hoist_seen);
+		hoist_seen = mk_hash(0);
+		for (p = body; p != wf; p = CDR(p))
+			if (!hoist_walk(clock, CAR(p), c->fenv, hoist_seen, 0))
+				break;
+		if (p == wf && clock != ABSENT) {
+			start = make_symbol("START");
+			for (p = body; p != wf; p = CDR(p))
+				before = cons(CAR(p), before);
+			rest = cons(list3(sym_in("CORE", "WAIT-UNTIL"), car(CDR(f)),
+					  list3(sym_in("COMMON-LISP", "+"), start, car(CDR(CDR(f))))),
+				    CDR(wf));
+			for (; CONSP(before); before = CDR(before))
+				rest = cons(CAR(before), rest);
+			out = list1(cons(sym_in("COMMON-LISP", "LET"),
+					 cons(list1(list2(start, list1(clock))), rest)));
+		}
+	}
+	memo_put(body, 8, out);
+	return out;
+}
+
 /* lower body forms; the last one's value if want */
 static cv lw_progn(fctx *c, L body, int want)
 {
 	cv r = CV("0", lt_k(LT_NIL));
+	body = weak_wait_hoist(c, body);
 	if (body == NIL)
 		return want ? r : CV(NULL, lt_k(LT_NONE));
 	for (; CONSP(body); body = CDR(body)) {

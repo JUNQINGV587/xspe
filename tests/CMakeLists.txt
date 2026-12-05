@@ -260,6 +260,14 @@ set(xspe_weak_test ${CMAKE_CURRENT_SOURCE_DIR}/lower/weak.h ${CMAKE_CURRENT_SOUR
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/weak.c)
 xspe_lower_test(weak ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/weak-on.lisp ${xspe_weak_test})
 xspe_lower_test(weak_off ${XSPE_CORE} ${xspe_weak_test})
+# the waits (src/core/wait.lisp): a weak WAIT-FOR starts at the head of its body over work that reads no clock, a
+# strong one where it is written, and WAIT-PLAN's choices. No ECL oracle: the reference runs the forms as written
+add_test(NAME lower_wait
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/wait.h;${CMAKE_CURRENT_SOURCE_DIR}/lower/wait.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/wait.c"
+        -DNAME=wait -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_wait.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(lower_wait PROPERTIES LABELS golden)
 # a host call's value dropped in a LET's last form beside NIL: the call still made (lower_dropeff)
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
 add_test(NAME lower_gzero_c

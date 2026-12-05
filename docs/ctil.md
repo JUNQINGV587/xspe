@@ -11,6 +11,7 @@
   * [Partial evaluation](#partial-evaluation)
   * [Data and control](#data-and-control)
   * [Weak sections](#weak-sections)
+  * [Weak waits](#weak-waits)
   * [The C prefix](#the-c-prefix)
   * [Resolutes](#resolutes)
 
@@ -198,6 +199,21 @@ without the lock; any other build lowers ELSE and FORM is not in the program.
   guest memory is changed by compare-and-swap or in fields a compare-and-swap
   made the thread's own, and that a `strongly` body checks again under the
   lock what was read before it.
+
+### Weak waits
+
+ctil knows the description's waits (`defwait`, `src/core/wait.lisp`): each is
+`:strong` (lowered as written: the clock read where the form is, the full
+wait) or `:weak` (the HLE's: it may start before the work before it and end
+late). In a body, the first `(wait-for (W) usec)` of a weak wait has its
+clock read moved to the head of the body when the forms before it read no
+clock, wait for nothing and call no host function but those
+`lock-free-hosts` lists (W's clock excepted), going into the functions they
+call, every branch taken: the wait then overlaps that work. Anything else
+lowers as written (`tests/lower/wait.lisp`). How a wait spends its time
+(the OS's sleep, a spin on the time-stamp counter with PAUSE or MWAITX, or a
+sleep then a spin) is `wait-plan`'s choice, priced from the host's cost
+model.
 
 ### The C prefix
 

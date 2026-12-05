@@ -347,6 +347,13 @@ uint32_t CTIL_N(host_sched_self)(void);
 uint8_t CTIL_N(host_sched_held)(void);
 uint64_t CTIL_N(host_sched_usec)(void);
 
+/* the waits (src/core/wait.lisp): how late a sleep ends here, nanoseconds;
+   wait NS nanoseconds by WAY (1 sleep, 2 spin pause, 3 spin mwaitx, 4 and 5
+   the sleep then that spin), the spins counting the time-stamp counter at
+   MHZ ticks a microsecond */
+uint64_t CTIL_N(host_wait_late)(void);
+void CTIL_N(host_wait_run)(uint64_t ns, uint8_t way, uint32_t mhz);
+
 /* the wide space (src/core/mem.lisp): 2^bits bytes reserved by
  * host_wmem_reserve, sparse (the system gives a page memory when it is first
  * touched), with a page past its end so that an access at its top end stays

@@ -87,6 +87,9 @@
     #:build-case #:build-has #:build-value
     ;; the host locks and the sections that run without one (lock.lisp)
     #:deflock #:weak-section #:strongly #:weak-globals #:lock-free-hosts
+    ;; the waits (wait.lisp)
+    #:defwait #:wait-until #:wait-for #:wait-plan #:wait-price #:host-wait-late #:host-wait-run
+    #:wait-way-sleep #:wait-way-spin-pause #:wait-way-spin-mwaitx #:wait-way-sleep-pause #:wait-way-sleep-mwaitx
     #:find-model #:isa-model #:model-prop #:model-features #:model-has-all #:family-models #:*models*
     ;; the IEEE 754 primitives on bit patterns (float.lisp, docs/float.md)
     #:fadd #:fsub #:fmul #:fdiv #:fsqrt #:ffma #:frem #:fround-int #:fmin #:fmax #:fminnum #:fmaxnum
