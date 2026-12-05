@@ -1904,6 +1904,20 @@ void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, ui
 	swap_copy(q, CTIL_N(mem) + ea, bytes, swap);
 }
 
+/* BYTES of the upload space at SRC to DST (both of this frame): a block a draw takes again whole */
+/* the RSX's 1872 words of transform constants at OFFSET, zeros after them to BYTES: the words come from the host's
+   memory, as the upload buffer is uncached where the GPU is discrete and reading it back is slow */
+void CTIL_N(host_vkp_put_constants)(uint32_t offset, const uint32_t *words, uint32_t bytes)
+{
+	const uint32_t n = 1872 * 4;
+	uint8_t *q = up_at(offset, bytes);
+	if (!q)
+		return;
+	memcpy(q, words, bytes < n ? bytes : n);
+	if (bytes > n)
+		memset(q + n, 0, bytes - n);
+}
+
 /* COUNT elements of BYTES of guest memory, STRIDE apart from EA, into the upload buffer STEP apart from OFFSET,
    every SWAP bytes reversed: an array of interleaved vertices, the loop over them here rather than a call each */
 void CTIL_N(host_vkp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,

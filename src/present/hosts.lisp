@@ -178,6 +178,14 @@
   (present-ref-trace "put-guest" offset ea bytes swap)
   nil)
 
+;; the RSX's 1872 words of transform constants into the upload buffer at
+;; OFFSET, zeros after them to BYTES: a draw's vertex constant bank in one call
+;; (the words come from the host's memory: the upload buffer is not read)
+(defhost host-vkp-put-constants ((offset u32) (words (simple-array (unsigned-byte 32) (1872))) (bytes u32)) nil
+  (declare (ignore words))
+  (present-ref-trace "put-constants" offset bytes)
+  nil)
+
 ;; COUNT elements of BYTES of guest memory, STRIDE apart from EA, into the upload
 ;; buffer STEP apart from OFFSET, every SWAP bytes reversed: an array of
 ;; interleaved vertices in one call

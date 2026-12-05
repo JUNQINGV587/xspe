@@ -200,7 +200,8 @@
     (host-vkp-put32 (+ at 28) 0)))
 
 (defun present-program-data (p ps rsx)
-  "the constant banks of the bound pair into the upload buffer, bound -> 1, or 0 when there is no room"
+  "the constant banks of the bound pair into the upload buffer, bound -> 1, or 0 when there is no room. The vertex
+   bank goes in one call from the RSX's array (2048 calls a draw before, at a thousand draws a frame)"
   (declare (type present p) (type present-shaders ps) (type rsx rsx))
   (let ((vp (present-ubo p (* 16 (+ isel:+rsx-vp-params+ 4))))
         (fp (present-ubo p (* 16 (+ isel:+rsx-fp-params+ (present-fp-constants)))))
@@ -208,10 +209,7 @@
     (when (or (= vp #xFFFFFFFF) (= fp #xFFFFFFFF))
       (return-from present-program-data 0))
     ;; vertex: c[0..467] from the RSX, zeros to 511, parameters at 512
-    (dotimes (i (rsx-constant-words))
-      (host-vkp-put32 (+ vp (* 4 i)) (aref (rsx-constants rsx) i)))
-    (loop for i from (rsx-constant-words) below (* 4 isel:+rsx-vp-params+)
-          do (host-vkp-put32 (+ vp (* 4 i)) 0))
+    (host-vkp-put-constants vp (rsx-constants rsx) (* 16 isel:+rsx-vp-params+))
     (let ((at (+ vp (* 16 isel:+rsx-vp-params+))))
       (host-vkp-put32 at (f32-bits (gfx-ref g raster point-size)))
       (host-vkp-put32 (+ at 4) (mreg NV4097_SET_TRANSFORM_BRANCH_BITS))

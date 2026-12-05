@@ -13,6 +13,7 @@ vkCmdClearAttachments 12648430 1 @16={1 0 {{3E008081,3E808081,3F008081,3F800000}
 vkCmdClearAttachments 12648430 1 @16={6 0 {{3F800000,00000000,00000000,00000000}}} 1 @40={{{0 0} {64 32}} 0 1}
 vkCreateShaderModule 14578126 @2472={16 @0 0 2452 @16} null @2512=0
 vkCreateShaderModule 14578126 @960={16 @0 0 940 @16} null @1000=0
+vkp put-constants 0 8192
 vkp bind-programs 0 8448
 vkp put-guest 12544 269484032 48 4
 vkp put-guest 12624 269484288 12 0
@@ -44,6 +45,7 @@ vkCmdBindVertexBuffers 12648430 13 1 @280=2831 @288=12784
 vkCmdBindVertexBuffers 12648430 14 1 @296=2831 @304=12800
 vkCmdBindVertexBuffers 12648430 15 1 @312=2831 @320=12816
 vkCmdDraw 12648430 3 1 0 0
+vkp put-constants 13056 8192
 vkp bind-programs 13056 21504
 vkCmdSetViewport 12648430 0 1 @16={00000000 00000000 42800000 42000000 3F000000 3F800000}
 vkCmdSetScissor 12648430 0 1 @40={{0 0} {64 32}}
@@ -71,6 +73,7 @@ vkCmdBindVertexBuffers 12648430 13 1 @280=2831 @288=25776
 vkCmdBindVertexBuffers 12648430 14 1 @296=2831 @304=25792
 vkCmdBindVertexBuffers 12648430 15 1 @312=2831 @320=25808
 vkCmdDraw 12648430 3 1 0 0
+vkp put-constants 25856 8192
 vkp bind-programs 25856 34304
 vkp put-guest 38432 269484032 112 4
 vkp put-guest 38576 269484288 28 0
@@ -102,6 +105,7 @@ vkCmdBindVertexBuffers 12648430 15 1 @312=2831 @320=38784
 vkCmdBindIndexBuffer 12648430 2831 38400 1
 vkCmdDrawIndexed 12648430 6 1 0 0 0
 first run, commands 28
+vkp put-constants 38912 8192
 vkp bind-programs 38912 47360
 vkp put-guest 51488 269484032 112 4
 vkp put-guest 51632 269484288 28 0
