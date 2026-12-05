@@ -137,7 +137,7 @@
 ;;; cellVideoOut, cellPad
 (let ((cpu (make-cpu)) (su (hle-module "cellSysutil")) (io (hle-module "sys_io")) (p (+ *m* #x800)))
   (call cpu su (nid "cellVideoOutGetState") 0 0 p)
-  (check "video state" (list (r3 cpu) (mem-read 8 p) (mem-read 8 (+ p 8))) (list cell_ok 0 2))
+  (check "video state: the system's 1080 (--video-out auto)" (list (r3 cpu) (mem-read 8 p) (mem-read 8 (+ p 8))) (list cell_ok 0 1))
   (call cpu su (nid "cellVideoOutGetResolution") 2 p)
   (check "resolution" (list (mem-read 16 p) (mem-read 16 (+ p 2))) (list 1280 720))
   (call cpu io (nid "cellPadGetData") 0 p)

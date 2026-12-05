@@ -18,7 +18,7 @@ ok secondary devices
 ok device info
 ok the device's modes: 1080, 720 and 480 at 59.94 Hz, 576 at 50 Hz
 ok device 1
-ok configuration
+ok configuration: the system's 1080 until the game configures one, its pitch 1920 * 4
 ok setting before init
 ok press mode
 ok bad port
@@ -46,12 +46,19 @@ ok mouse data: none
 ok mouse data, no buffer
 ok mouse clear: none
 ok mouse init twice
-ok 720p at 59.94 Hz
+ok 1080 at 59.94 Hz: the system's (--video-out auto)
 ok 59999 vblanks a microsecond before 1001 s
 ok 60000 vblanks in 1001 s
 ok 576 at 50 Hz
 ok 49 vblanks more a microsecond before the next second at 576
 ok 50 vblanks more in a second at 576
+ok auto: 1080, 720, 576, 480 and 1600x1080 available, in AUTO or 16:9
+ok auto: 1080 in 4:3 not; 480 in 4:3; an unknown id not
+ok auto: the device's four modes, 1080 first
+ok a 720 system: its state, 1080 not available, 720 is
+ok a 720 system: three modes, 720 first
+ok 1080 interlaced: the state's scan
+ok a 50 Hz system: 1080 at 50 Hz
 ok bgm status: no buffer
 ok bgm status: stopped, disabled
 ok bgm enable

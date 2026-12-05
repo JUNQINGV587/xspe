@@ -17,6 +17,13 @@
 ;;;; back as 2, and its rectangle is uploaded from the machine's VRAM (the
 ;;;; hybrid's CPU side); a 24-bit display area is shown as a picture.
 ;;;;
+;;;; The console's output mode for the presenter (PRESENT-VIDEO-MODE): a TV's
+;;;; picture, 640x480 for NTSC and 768x576 for PAL whatever the GPU's
+;;;; horizontal resolution (all five fill the same 4:3 picture), in the
+;;;; window's shape --video-aspect gives (4:3, 16:9, or none: stretched),
+;;;; said again when the game changes between NTSC and PAL. The PS1 has no
+;;;; video setting a game reads: --video-out auto changes nothing in it.
+;;;;
 ;;;; With *VK-RASTER* 0 the display area of the machine's VRAM (present.lisp)
 ;;;; becomes a picture of its size (src/present/picture.lisp). Either way
 ;;;; the frame is blitted to the window or, offscreen, to the image the
@@ -24,9 +31,20 @@
 
 (in-package :sys.ps1)
 
-(declaim (type u8 *vk-raster*) (type u64 *raster-check*))
+(declaim (type u8 *vk-raster* *video-aspect* *video-told*) (type u64 *raster-check*))
 (defparameter *vk-raster* 0)
 (defparameter *raster-check* 0)
+(defparameter *video-aspect* 0)         ; --video-aspect: 0 4:3, 1 16:9, 2 stretch
+(defparameter *video-told* 0)           ; the mode last told to the presenter: 0 none, 1 NTSC, 2 PAL
+
+(defun ps1-video-mode ()
+  "the console's output mode to the presenter, when it is not the one told last"
+  (let ((m (if (gpu-pal-p *gpu*) 2 1)))
+    (unless (= m *video-told*)
+      (setq *video-told* m)
+      (present:present-video-mode (if (= m 2) 768 640) (if (= m 2) 576 480)
+                                  (case *video-aspect* (0 4) (1 16) (t 0)) (case *video-aspect* (0 3) (1 9) (t 0)))))
+  nil)
 
 (defun ps1-raster-open ()
   "the presenter's copy of VRAM, from the machine's -> 0, or negative (drawn in software only then)"
@@ -88,6 +106,7 @@
 
 (defun ps1-show ()
   "show the display area (all of VRAM with *SHOW-VRAM*), or black with the display off"
+  (ps1-video-mode)
   (when (and (/= *raster-check* 0) (= *vk-raster* 1) (= (mod *frames* *raster-check*) 0))
     (ps1-raster-check))
   (let* ((s (if (= *show-vram* 1) (+ 1024 (* 65536 512)) (display-size))) (w (logand s #xFFFF)) (h (ash s -16)))

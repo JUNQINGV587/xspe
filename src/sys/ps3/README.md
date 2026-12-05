@@ -38,6 +38,10 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--tty FILE` | stdout | append the guest's TTY to FILE |
 | `--profile` | off | at the end: HLE function and syscall call counts, and where threads spend their slices |
 | `--flip-log` | off | a line per flip: `flip N wall_us W virtual_us V draws D clears C transfers T blits B ppu_us P spu_us S plat_us R`, the host's and the virtual microseconds, the RSX's counts since the previous flip, and the host's microseconds since then in PPU slices, SPU runs and the platform's turns (the RSX and the presenter) |
+| `--video-aspect ASPECT` | 16:9 | the TV's shape the system tells the game (`cellVideoOut`) and the window's: `16:9` or `4:3` |
+| `--video-resolution R` | 1080 | the system's output resolution, the game choosing it or one under it: `1080`, `720`, `576` or `480` (`--video-out auto`: 1080) |
+| `--video-scan SCAN` | progressive | the output's scan: `progressive` or `interlaced` (1080i is 1080 interlaced; refused with 720, which has no interlaced mode) |
+| `--video-refresh HZ` | 59.94, 50 at 576 | the output's refresh rate: `59.94` or `50`; 576 with 59.94 and 480 with 50 are refused |
 | `--watch ADDR[,LEN]` | none | log each write to LEN bytes (4 by default, 1 to 64) from ADDR: the bytes, the writer (a PPU thread, an SPU, the platform), the pc of its instruction or call, before and after; the PPU runs interpreted (recompiled blocks store straight to memory); needs the deterministic scheduler, so it is refused without `--deterministic` in a build with host threads |
 
 Its own settings (environment variables; the Option cell has the option that sets one):
@@ -53,3 +57,7 @@ Its own settings (environment variables; the Option cell has the option that set
 | `KIT_BDVD` |  | `/dev_bdvd` as a host directory, when booting an executable rather than an image |
 | `KIT_RAP_DIR` |  | where an NPDRM content's `<content id>.rap` is looked for (`src/sys/ps3/loader/README.md`) |
 | `KIT_KLICENSEE` |  | an NPDRM klicensee, 32 hex digits (`src/sys/ps3/loader/README.md`) |
+| `KIT_VIDEO_ASPECT` | `--video-aspect` | the system's aspect and the window's shape (default 16:9) |
+| `KIT_VIDEO_RESOLUTION` | `--video-resolution` | the system's output resolution (default 1080) |
+| `KIT_VIDEO_SCAN` | `--video-scan` | the output's scan (default progressive) |
+| `KIT_VIDEO_REFRESH` | `--video-refresh` | the output's refresh rate (default 59.94, 50 at 576) |

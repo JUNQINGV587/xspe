@@ -408,9 +408,11 @@
 (defparameter *romver-said* 0)
 
 (defun boot-region ()
-  "ROMVER's region letter for the disc: the boot file's name, its third letter (SLUS, SCUS: U; SLES: E; SLPS,
-   SLPM: P; SCAJ, SLKA: A, K) -> A, E, J or H; a name without one (an executable given by its host path) -> A,
-   said once"
+  "ROMVER's region letter: --console-region's (Japan J, USA A, Europe E, Asia H, China C), or by default the
+   disc's: the boot file's name, its third letter (SLUS, SCUS: U; SLES: E; SLPS, SLPM: P; SCAJ, SLKA: A, K) -> A,
+   E, J or H; a name without one (an executable given by its host path) -> A, said once"
+  (unless (= *console-region* 0)
+    (return-from boot-region (case *console-region* (1 74) (2 65) (3 69) (4 72) (t 67))))
   (let ((b 0) (n *boot-path-len*))
     (declare (type (unsigned-byte 32) b n))
     (dotimes (i n)

@@ -61,7 +61,8 @@
   (call cpu su (nid "cellVideoOutGetDeviceInfo") 0 1 info)
   (check "device 1" (r3 cpu) cell_video_out_error_device_not_found)
   (call cpu su (nid "cellVideoOutGetConfiguration") 0 info 0)
-  (check "configuration" (list (r3 cpu) (mem-read 8 info) (mem-read 32 (+ info 12))) (list cell_ok 2 5120)))
+  (check "configuration: the system's 1080 until the game configures one, its pitch 1920 * 4"
+         (list (r3 cpu) (mem-read 8 info) (mem-read 32 (+ info 12))) (list cell_ok 1 7680)))
 
 ;;; pads
 (let ((cpu (make-cpu)) (io (hle-module "sys_io")) (data (+ *m* #x800)))
@@ -136,16 +137,16 @@
   (call cpu io (nid "cellMouseInit") 1)
   (check "mouse init twice" (r3 cpu) cell_mouse_error_already_initialized))
 
-;;; the vertical blank at the video mode's refresh rate: 720p is 59.94 Hz, 60000 vblanks in
-;;; 1001 s, and 576 is 50 Hz, from the last vblank before the change ([PS3CON]: 59.9398 a
-;;; second by mftb on a console in a 59.94 Hz mode)
+;;; the vertical blank at the video mode's refresh rate: the system's 1080 is 59.94 Hz, 60000
+;;; vblanks in 1001 s, and 576 is 50 Hz, from the last vblank before the change ([PS3CON]:
+;;; 59.9398 a second by mftb on a console in a 59.94 Hz mode)
 (let ((cpu (make-cpu)) (su (hle-module "cellSysutil")) (gcm (hle-module "cellGcmSys"))
       (state (+ *m* #xC00)) (config (+ *m* #xC40)) (count0 *gcm-vblank-count*))
   (clock-reset)
   (plat-reset)
   (call cpu su (nid "cellVideoOutGetState") 0 0 state)
-  (check "720p at 59.94 Hz" (list (r3 cpu) (mem-read 8 (+ state 8)) (mem-read 16 (+ state 14)))
-         (list cell_ok cell_video_out_resolution_720 1))
+  (check "1080 at 59.94 Hz: the system's (--video-out auto)" (list (r3 cpu) (mem-read 8 (+ state 8)) (mem-read 16 (+ state 14)))
+         (list cell_ok cell_video_out_resolution_1080 1))
   (clock-advance-to 1000999999)
   (plat-tick)
   (call cpu gcm (nid "cellGcmGetVBlankCount"))
@@ -170,6 +171,37 @@
   (check "50 vblanks more in a second at 576" (- (r3 cpu) count0) 60050)
   (mem-write 8 config cell_video_out_resolution_720)
   (call cpu su (nid "cellVideoOutConfigure") cell_video_out_primary config 0 0))
+
+;;; the system's video setting: auto, a television of 1080 progressive 16:9 at 59.94 Hz that takes every mode
+;;; under it; a 720 one; 1080 interlaced; a 50 Hz one
+(defun avail (cpu su id aspect)
+  (call cpu su (nid "cellVideoOutGetResolutionAvailability") cell_video_out_primary id aspect 0)
+  (r3 cpu))
+
+(let ((cpu (make-cpu)) (su (hle-module "cellSysutil")) (state (+ *m* #xC00)) (info (+ *m* #xD00)))
+  (video-system-set 1 1 2 1)
+  (check "auto: 1080, 720, 576, 480 and 1600x1080 available, in AUTO or 16:9"
+         (list (avail cpu su 1 0) (avail cpu su 2 2) (avail cpu su 5 0) (avail cpu su 4 0) (avail cpu su 10 0))
+         (list 1 1 1 1 1))
+  (check "auto: 1080 in 4:3 not; 480 in 4:3; an unknown id not" (list (avail cpu su 1 1) (avail cpu su 4 1) (avail cpu su 7 0))
+         (list 0 1 0))
+  (call cpu su (nid "cellVideoOutGetDeviceInfo") 0 0 info)
+  (check "auto: the device's four modes, 1080 first" (list (r3 cpu) (mem-read 8 (+ info 4)) (mem-read 8 (+ info 32)))
+         (list cell_ok 4 cell_video_out_resolution_1080))
+  (video-system-set 2 1 2 1)
+  (call cpu su (nid "cellVideoOutGetState") 0 0 state)
+  (check "a 720 system: its state, 1080 not available, 720 is"
+         (list (mem-read 8 (+ state 8)) (avail cpu su 1 0) (avail cpu su 2 0)) (list cell_video_out_resolution_720 0 1))
+  (call cpu su (nid "cellVideoOutGetDeviceInfo") 0 0 info)
+  (check "a 720 system: three modes, 720 first" (list (mem-read 8 (+ info 4)) (mem-read 8 (+ info 32)))
+         (list 3 cell_video_out_resolution_720))
+  (video-system-set 1 0 2 1)
+  (call cpu su (nid "cellVideoOutGetState") 0 0 state)
+  (check "1080 interlaced: the state's scan" (list (mem-read 8 (+ state 8)) (mem-read 8 (+ state 9))) (list 1 0))
+  (video-system-set 1 1 2 2)
+  (call cpu su (nid "cellVideoOutGetState") 0 0 state)
+  (check "a 50 Hz system: 1080 at 50 Hz" (mem-read 16 (+ state 14)) cell_video_out_refresh_rate_50hz)
+  (video-system-set 1 1 2 1))
 
 ;;; the system's background music: never playing, enabled when the game says so
 (let ((cpu (make-cpu)) (su (hle-module "cellSysutil")) (st (+ *m* #x900)))

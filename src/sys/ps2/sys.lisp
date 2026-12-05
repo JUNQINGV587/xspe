@@ -16,6 +16,19 @@
 (defmacro peek32 (va) `(ram-read32 (ee-addr ,va)))
 (defmacro poke32 (va v) `(ram-write32 (ee-addr ,va) (wrap 32 ,v)))
 
+;; the OSD configuration GetOsdConfigParam answers ([PS2SDK2] osd_config.h's ConfigParam): bits 1-2 the screen type
+;; (0 4:3, 1 full, 2 16:9: --video-aspect), bit 3 the video output (0 RGB, 1 component Y Cb/Cr: --osd-video, component
+;; for --video-out auto, a console with an HDTV's cable); the rest 0 as before (the language bit 4 Japanese, the
+;; first OSD's version). The console's region for rom0:ROMVER (--console-region): 0 the disc's, 1 to 5 Japan, USA,
+;; Europe, Asia, China (iop.lisp's BOOT-REGION)
+(declaim (type (unsigned-byte 8) *osd-screen* *osd-video* *console-region*))
+(defparameter *osd-screen* 0)
+(defparameter *osd-video* 1)
+(defparameter *console-region* 0)
+
+(defun osd-config-word ()
+  (logior (ash *osd-screen* 1) (ash *osd-video* 3)))
+
 (declaim (type (unsigned-byte 32) *vsync-flag* *vsync-csr* *boot-path* *boot-path-len*))
 (defparameter *vsync-flag* 0)          ; SetVSyncFlag's pointers: 1 and CSR at each vertical blank
 (defparameter *vsync-csr* 0)
@@ -309,7 +322,7 @@
                                 (setq r id))
                          (setq r -1))))
       ((#x4A #x6E) (setq r 0))                                                   ; SetOsdConfigParam(2)
-      (#x4B (unless (= (arg 0) 0) (poke32 (arg 0) 0)) (setq r 0))                ; GetOsdConfigParam: Japanese, 4:3
+      (#x4B (unless (= (arg 0) 0) (poke32 (arg 0) (osd-config-word))) (setq r 0))   ; GetOsdConfigParam
       (#x6F (unless (= (arg 0) 0) (dotimes (i (arg 1)) (ram-write8 (ee-addr (+ (arg 0) i)) 0))) (setq r 0))
       ((#x4C #x4D #x4E #x4F) (setq r 0))                                         ; Get/SetGsH/VParam
       ((#x50 #x51 #x52 #x53) (kern-todo n))                                      ; event flags

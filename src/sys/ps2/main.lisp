@@ -14,15 +14,20 @@
 
 (in-package :sys.ps2.main)
 
-(declaim (type u64 *opt-interp* *opt-hashes* *opt-cards*))
+(declaim (type u64 *opt-interp* *opt-hashes* *opt-cards* *opt-osd-video* *opt-console-region*))
 (defparameter *opt-interp* 0)
 (defparameter *opt-hashes* 0)
 (defparameter *opt-cards* 0)
+(defparameter *opt-osd-video* 0)        ; 0 component, 1 rgb
+(defparameter *opt-console-region* 0)   ; 0 the disc's, then japan usa europe asia china
 
 (define-machine-options "IMAGE: a PS2 disc image (.iso, or a .bin of 2352-byte sectors), an ELF executable, or an IRX the IOP runs alone (as ps2link's execiop)"
   (:flag "--frame-hashes" *opt-hashes* "say each new picture's size and hash")
   (:flag "--interp" *opt-interp* "interpret every instruction (always: no recompiler for the EE yet)")
-  (:flag "--cards" *opt-cards* "memory cards in both slots: FS-ROOT/ps2/mcard0.bin, mcard1.bin"))
+  (:flag "--cards" *opt-cards* "memory cards in both slots: FS-ROOT/ps2/mcard0.bin, mcard1.bin")
+  (:video-aspect ("4:3" "full" "16:9") "the TV's shape the OSD configuration tells the game (its screen type) and the window's: 4:3, full or 16:9, the last two shown 16:9 (default 4:3)")
+  (:word "--osd-video" *opt-osd-video* "OUT" "the video output the OSD configuration tells the game: component (Y Cb/Cr) or rgb (SCART) (default component)" ("component" "rgb") :setting "OSD_VIDEO")
+  (:word "--console-region" *opt-console-region* "REGION" "the console's region, rom0:ROMVER's letter: disc (the boot file's), japan, usa, europe, asia or china (default disc)" ("disc" "japan" "usa" "europe" "asia" "china") :setting "CONSOLE_REGION"))
 
 ;; the machine's state, for save states: the EE, the GS, the VUs, the kernel
 ;; and IOP HLE, the devices; RAM in guest memory
@@ -30,7 +35,9 @@
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 2) *kern-log* (wrap 32 *opt-log*)
-        sys.ps2::*pic-log* (wrap 32 *opt-hashes*)))
+        sys.ps2::*pic-log* (wrap 32 *opt-hashes*)
+        sys.ps2::*osd-screen* (wrap 8 *opt-video-aspect*) sys.ps2::*osd-video* (if (= *opt-osd-video* 0) 1 0)
+        sys.ps2::*console-region* (wrap 8 *opt-console-region*)))
 
 (defun clock-usec () (floor sys.ps2::*ee-cycles* 294))
 
@@ -41,7 +48,7 @@
 (defun machine-clock () (clock-usec))
 (defun machine-insns () sys.ps2::*ee-insns*)
 (defun machine-peek (address) (declare (type u32 address)) (sys.ps2::mips-bus-read32-peek address))
-(defun machine-loaded () (apply-options) nil)
+(defun machine-loaded () (apply-options) (setq sys.ps2::*video-told* 0) nil)
 
 (defun machine-boot ()
   (apply-options)

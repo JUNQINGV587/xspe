@@ -2,3 +2,9 @@
 # between them, then | and the line the binary writes on stderr after "kit: " (exit status 2).
 --quantum 0 no-such-image|--quantum takes 1 or more, and was given 0
 --spu-lockstep --interp no-such-image|--spu-lockstep checks the recompiled SPU blocks, and --interp leaves none: not run
+--video-aspect full no-such-image|--video-aspect takes 16:9 or 4:3 (default 16:9), and was given 'full'
+--video-resolution 2160 no-such-image|--video-resolution takes 1080, 720, 576 or 480 (default 1080), and was given '2160'
+--video-refresh 60 no-such-image|--video-refresh takes 59.94 or 50 (default 59.94, 50 at 576), and was given '60'
+--video-resolution 576 --video-refresh 59.94 no-such-image|--video-resolution 576 is a 50 Hz mode, and --video-refresh 59.94 was given
+--video-resolution 480 --video-refresh 50 no-such-image|--video-resolution 480 is a 59.94 Hz mode, and --video-refresh 50 was given
+--video-resolution 720 --video-scan interlaced no-such-image|--video-resolution 720 has no interlaced mode, and --video-scan interlaced was given

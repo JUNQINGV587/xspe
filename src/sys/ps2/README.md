@@ -151,3 +151,15 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--frame-hashes` | off | say each new picture's size and 64-bit hash (what the game run `gamerun_ps2_disc` checks) |
 | `--interp` | off | interpret every instruction; the EE has no recompiler yet, so a run is the same with and without it |
 | `--cards` | off: no cards | memory cards in both slots: `FS-ROOT/ps2/mcard0.bin` and `mcard1.bin` |
+| `--video-aspect ASPECT` | 4:3 | the TV's shape the OSD configuration tells the game (its screen type: `4:3`, `full` or `16:9`) and the window's (16:9 for `full` and `16:9`) |
+| `--osd-video OUT` | component | the video output the OSD configuration tells the game: `component` (Y Cb/Cr, a console with an HDTV's cable: `--video-out auto`) or `rgb` (SCART) |
+| `--console-region REGION` | disc | the console's region in `rom0:ROMVER`: `disc` (the boot file's name: SLUS A, SLES E, SLPS J, SCAJ H), `japan`, `usa`, `europe`, `asia` or `china` |
+
+Its own settings (environment variables; the Option cell has the option that sets one):
+
+<!-- settings -->
+| Variable | Option | |
+|---|---|---|
+| `KIT_VIDEO_ASPECT` | `--video-aspect` | the OSD's screen type and the window's shape (default 4:3) |
+| `KIT_OSD_VIDEO` | `--osd-video` | the OSD's video output (default component) |
+| `KIT_CONSOLE_REGION` | `--console-region` | `rom0:ROMVER`'s region (default disc) |

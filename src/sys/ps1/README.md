@@ -171,6 +171,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--raster N` | 0 | 1: the GPU's primitives also drawn on Vulkan, exactly (src/present/raster.lisp), and VRAM shown from there; the machine's VRAM stays the reference's; 0 or 1, and 1 is refused with `--no-gpu` |
 | `--raster-check N` | 0: never | every N frames shown, the Vulkan VRAM read back and compared with the reference's (`raster check frame F: VRAM equal`); refused without `--raster 1` |
 | `--cpi N` | 2 | the CPU cycles an instruction counts, 1 to 64 |
+| `--video-aspect ASPECT` | 4:3 | the window's shape for the picture: `4:3`, `16:9`, or `stretch` (it fills the window); the PS1 tells the game nothing, so `--video-out auto` changes nothing in the machine (docs/run.md, "Video out") |
 
 Its own settings (environment variables; the Option cell has the option that sets one):
 
@@ -178,3 +179,4 @@ Its own settings (environment variables; the Option cell has the option that set
 | Variable | Option | |
 |---|---|---|
 | `KIT_PS1_GPU_RECORD` |  | a file every GPU port word is written to, as a Lisp form `(w PORT WORD)`, for a replay |
+| `KIT_VIDEO_ASPECT` | `--video-aspect` | the window's shape for the picture (default 4:3) |

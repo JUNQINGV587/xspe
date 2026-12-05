@@ -1,0 +1,5 @@
+# The machine's own refusals, for the test kit_options (tests/run/kitopts.cmake): the arguments, a space
+# between them, then | and the line the binary writes on stderr after "kit: " (exit status 2).
+--video-aspect stretch no-such-image|--video-aspect takes 4:3, full or 16:9 (default 4:3), and was given 'stretch'
+--osd-video yuv no-such-image|--osd-video takes component or rgb (default component), and was given 'yuv'
+--console-region mars no-such-image|--console-region takes disc, japan, usa, europe, asia or china (default disc), and was given 'mars'

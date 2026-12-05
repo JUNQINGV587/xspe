@@ -7,3 +7,4 @@
 --raster-check 5 no-such-image|--raster-check compares the VRAM --raster 1 draws, and --raster is 0: nothing would be compared
 --no-gpu --raster 1 no-such-image|--raster 1 draws the GPU's primitives on the presenter, and --no-gpu opens none
 --exe --bios no-such-bios no-such-image|--exe side-loads IMAGE with the HLE BIOS, and --bios puts a BIOS image in the ROM: give one
+--video-aspect full no-such-image|--video-aspect takes 4:3, 16:9 or stretch (default 4:3), and was given 'full'

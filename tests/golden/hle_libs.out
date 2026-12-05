@@ -42,7 +42,7 @@ ok offset io
 ok offset none
 ok display buffer
 ok display buffer id
-ok video state
+ok video state: the system's 1080 (--video-out auto)
 ok resolution
 ok pad uninit
 ok pad init

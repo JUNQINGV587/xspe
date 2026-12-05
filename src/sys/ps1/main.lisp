@@ -45,6 +45,7 @@
   (:number "--raster" *opt-raster* "N" "1: the GPU's primitives drawn on the GPU host too (Vulkan: exactly; the Voodoo: planned with the CPU), VRAM shown from there (default 0 on Vulkan, 1 on the Voodoo; 0: in software only)" :range (0 1))
   (:number "--raster-check" *opt-raster-check* "N" "with --raster 1: every N frames, Vulkan's VRAM against the reference's (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "CPU cycles an instruction takes, 1 to 64 (default 2)" :range (1 64))
+  (:video-aspect ("4:3" "16:9" "stretch") "the window's shape for the picture: 4:3, 16:9, or stretch (fills the window); the console tells the game nothing (default 4:3)")
   (:env "PS1_GPU_RECORD" "FILE" "write every GPU port word to FILE as a Lisp form (w PORT WORD), for a replay"))
 
 ;; the machine's state, for save states: the R3000A and the HLE BIOS, the
@@ -56,7 +57,8 @@
   (setq *fmt-verbose* (min *opt-log* 3) *bios-log* (min *opt-log* 3)
         *hash-every* *opt-hash* *cpi* *opt-cpi* *present-every* *opt-every*)
   (setq sys.ps1::*io-trace* (if (>= *opt-log* 4) 1 0) sys.ps1::*show-vram* (if (= *opt-vram* 1) 1 0)
-        *gp0-trace* (if (>= *opt-log* 5) 1 0) sys.ps1::*raster-check* *opt-raster-check*))
+        *gp0-trace* (if (>= *opt-log* 5) 1 0) sys.ps1::*raster-check* *opt-raster-check*
+        sys.ps1::*video-aspect* (wrap 8 *opt-video-aspect*)))
 
 (defun virtual-usec ()
   "the machine's time in microseconds"
@@ -121,8 +123,9 @@
   (if (= *ps1-stop* 2) +run-exit+ +run-go+))
 
 (defun machine-loaded ()
-  "a state was loaded: the options again; the presenter's VRAM from the machine's"
+  "a state was loaded: the options again; the presenter's VRAM from the machine's, the mode told to it again"
   (apply-options)
+  (setq sys.ps1::*video-told* 0)
   (when (= sys.ps1::*vk-raster* 1)
     (sys.ps1::raster-upload 0 0 1024 512))
   nil)

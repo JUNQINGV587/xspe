@@ -1,10 +1,18 @@
 ;;;; vidout.lisp - cellVideoOut (exported by the cellSysutil library).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; One primary output, an HDMI device, enabled, at the configured
-;;;; resolution (720p until the game configures another); no secondary.
-;;;; Its mode's refresh rate (VIDEO-REFRESH-RATE) is the one the vertical
-;;;; blank keeps (plat.lisp): 50 Hz at 576, 59.94 Hz at the others.
+;;;; One primary output, an HDMI device, enabled; no secondary. The system's
+;;;; setting (the binary's --video-out auto, or --video-resolution,
+;;;; --video-scan, --video-aspect, --video-refresh): a television that takes
+;;;; the system's resolution and every one under it, 1080 progressive 16:9 at
+;;;; 59.94 Hz for auto. GetState says the system's mode until the game
+;;;; configures one, then the game's; GetResolutionAvailability says 1 for
+;;;; the system's resolution and those under it (the horizontal-scaled
+;;;; 1080 modes count as 1080), in the system's aspect or AUTO, as a console
+;;;; on such a television ([RPCS3] cellVideoOut.cpp keeps one resolution,
+;;;; available alone). The mode's refresh rate (VIDEO-REFRESH-RATE) is the
+;;;; one the vertical blank keeps (plat.lisp): 50 Hz at 576 and on a 50 Hz
+;;;; system (but at 480), 59.94 Hz else.
 
 (in-package :sys.ps3.lv2)
 
@@ -25,6 +33,7 @@
 (defconstant cell_video_out_output_state_enabled 0)
 (defconstant cell_video_out_output_state_disabled 1)
 (defconstant cell_video_out_aspect_16_9 2)
+(defconstant cell_video_out_scan_mode_interlace 0)
 (defconstant cell_video_out_scan_mode_progressive 1)
 (defconstant cell_video_out_refresh_rate_59_94hz 1)
 (defconstant cell_video_out_refresh_rate_50hz 2)   ; [RPCS3] Modules/cellVideoOut.h
@@ -40,23 +49,40 @@
 (define-guest-struct cell-video-out-configuration
   (resolution-id u8) (format u8) (aspect u8) (reserved u8 9) (pitch u32))
 
-(declaim (type (unsigned-byte 8) *video-resolution-id* *video-aspect*)
+(declaim (type (unsigned-byte 8) *video-resolution-id* *video-aspect* *video-system-id* *video-system-scan*
+               *video-system-aspect* *video-system-refresh*)
          (type (unsigned-byte 32) *video-pitch*))
-(defparameter *video-resolution-id* 2)  ; 720p
+(defparameter *video-resolution-id* 1)  ; the output's resolution: the system's until the game configures one
 (defparameter *video-aspect* 2)         ; 16:9
 (defparameter *video-pitch* 0)          ; set by cellVideoOutConfigure
+;; the system's setting (VIDEO-SYSTEM-SET): its resolution id, scan mode, aspect, refresh rate code
+(defparameter *video-system-id* 1)
+(defparameter *video-system-scan* 1)
+(defparameter *video-system-aspect* 2)
+(defparameter *video-system-refresh* 1)
+
+(defun video-system-set (id scan aspect refresh)
+  "the system's video setting: resolution ID, SCAN mode, ASPECT, REFRESH rate code; the output's mode at boot"
+  (declare (type (unsigned-byte 8) id scan aspect refresh))
+  (setq *video-system-id* id *video-system-scan* scan *video-system-aspect* aspect *video-system-refresh* refresh
+        *video-resolution-id* id *video-aspect* aspect)
+  nil)
 
 (defun video-resolution-width (id)
   (declare (type (unsigned-byte 32) id))
   (case id (1 1920) (2 1280) (4 720) (5 720) (10 1600) (11 1440) (12 1280) (13 960) (t 0)))
 
+(defun video-mode-refresh (id)
+  "the refresh rate code of resolution ID on this system: 50 Hz for 576, 59.94 Hz for 480, else the system's"
+  (declare (type (unsigned-byte 32) id))
+  (cond ((= id cell_video_out_resolution_576) cell_video_out_refresh_rate_50hz)
+        ((= id cell_video_out_resolution_480) cell_video_out_refresh_rate_59_94hz)
+        (t *video-system-refresh*)))
+
 (defun video-refresh-rate ()
-  "the refresh rate of the primary output's mode, a CELL_VIDEO_OUT_REFRESH_RATE_
-   code: 576 lines is the 50 Hz mode, the others are 59.94 Hz, as the device's
-   modes say (cellVideoOutGetDeviceInfo)"
-  (if (= *video-resolution-id* cell_video_out_resolution_576)
-      cell_video_out_refresh_rate_50hz
-      cell_video_out_refresh_rate_59_94hz))
+  "the refresh rate of the primary output's mode, a CELL_VIDEO_OUT_REFRESH_RATE_ code, as the device's modes say
+   (cellVideoOutGetDeviceInfo)"
+  (video-mode-refresh *video-resolution-id*))
 
 (defun video-resolution-height (id)
   (declare (type (unsigned-byte 32) id))
@@ -74,7 +100,11 @@
          (guest-fill state (guest-sizeof cell-video-out-state) 0)
          (guest-set cell-video-out-state state state cell_video_out_output_state_enabled)
          (guest-set cell-video-out-state resolution-id state *video-resolution-id*)
-         (guest-set cell-video-out-state scan-mode state cell_video_out_scan_mode_progressive)
+         ;; the system's scan, but 720's, which is progressive only
+         (guest-set cell-video-out-state scan-mode state
+                    (if (= *video-resolution-id* cell_video_out_resolution_720)
+                        cell_video_out_scan_mode_progressive
+                        *video-system-scan*))
          (guest-set cell-video-out-state aspect state *video-aspect*)
          (guest-set cell-video-out-state refresh-rates state (video-refresh-rate))
          cell_ok)))
@@ -100,10 +130,18 @@
          (setq *video-pitch* (guest-ref cell-video-out-configuration pitch config))
          cell_ok)))
 
+(defun video-available-p (id aspect)
+  "is resolution ID in ASPECT (0 AUTO) a mode the system's television takes: its height at most the system's, its
+   aspect the system's or AUTO (480 and 576 4:3 too, as the device's modes have them)"
+  (declare (type (unsigned-byte 32) id aspect))
+  (let ((h (video-resolution-height id)))
+    (and (/= (video-resolution-width id) 0) (<= h (video-resolution-height *video-system-id*))
+         (or (= aspect 0) (= aspect *video-system-aspect*)
+             (and (= aspect cell_video_out_aspect_4_3) (<= h 576))))))
+
 (defhle "cellSysutil" "cellVideoOutGetResolutionAvailability"
     ((video-out u32) (resolution-id u32) (aspect u32) (option u32))
-  ;; 1 when available: the scaffold offers the common modes
-  (if (and (= video-out cell_video_out_primary) (/= (video-resolution-width resolution-id) 0)) 1 0))
+  (if (and (= video-out cell_video_out_primary) (video-available-p resolution-id aspect)) 1 0))
 
 (defhle "cellSysutil" "cellVideoOutGetConfiguration" ((video-out u32) (config u32) (option u32))
   (cond ((= config 0) cell_video_out_error_illegal_parameter)
@@ -143,13 +181,17 @@
   (available-modes u8 256))              ; 32 CellVideoOutDisplayMode of 8 bytes
 
 (defun video-put-mode (info k id aspect rates)
-  "display mode K of the device info at INFO"
+  "display mode K of the device info at INFO -> K + 1, or K when the system's television does not take it"
   (declare (type (unsigned-byte 32) info k id aspect rates))
+  (unless (video-available-p id aspect)
+    (return-from video-put-mode k))
   (let ((m (+ info (guest-offset cell-video-out-device-info available-modes) (* 8 k))))
     (guest-set cell-video-out-display-mode resolution-id m id)
-    (guest-set cell-video-out-display-mode scan-mode m cell_video_out_scan_mode_progressive)
+    (guest-set cell-video-out-display-mode scan-mode m
+               (if (= id cell_video_out_resolution_720) cell_video_out_scan_mode_progressive *video-system-scan*))
     (guest-set cell-video-out-display-mode aspect m aspect)
-    (guest-set cell-video-out-display-mode refresh-rates m rates)))
+    (guest-set cell-video-out-display-mode refresh-rates m rates))
+  (+ k 1))
 
 (defhle "cellSysutil" "cellVideoOutGetDeviceInfo" ((video-out u32) (device-index u32) (info u32))
   (cond ((= info 0) cell_video_out_error_illegal_parameter)
@@ -171,15 +213,17 @@
          (guest-set cell-video-out-device-info white-x info 320)
          (guest-set cell-video-out-device-info white-y info 337)
          (guest-set cell-video-out-device-info gamma info #x400CCCCD)     ; 2.2f
-         (video-put-mode info 0 cell_video_out_resolution_1080 cell_video_out_aspect_16_9
-                         cell_video_out_refresh_rate_59_94hz)
-         (video-put-mode info 1 cell_video_out_resolution_720 cell_video_out_aspect_16_9
-                         cell_video_out_refresh_rate_59_94hz)
-         (video-put-mode info 2 cell_video_out_resolution_480 cell_video_out_aspect_4_3
-                         cell_video_out_refresh_rate_59_94hz)
-         (video-put-mode info 3 cell_video_out_resolution_576 cell_video_out_aspect_4_3
-                         cell_video_out_refresh_rate_50hz)
-         (guest-set cell-video-out-device-info available-mode-count info 4)
+         (let ((k 0))
+           (declare (type (unsigned-byte 32) k))
+           (setq k (video-put-mode info k cell_video_out_resolution_1080 *video-system-aspect*
+                                   (video-mode-refresh cell_video_out_resolution_1080)))
+           (setq k (video-put-mode info k cell_video_out_resolution_720 *video-system-aspect*
+                                   (video-mode-refresh cell_video_out_resolution_720)))
+           (setq k (video-put-mode info k cell_video_out_resolution_480 cell_video_out_aspect_4_3
+                                   cell_video_out_refresh_rate_59_94hz))
+           (setq k (video-put-mode info k cell_video_out_resolution_576 cell_video_out_aspect_4_3
+                                   cell_video_out_refresh_rate_50hz))
+           (guest-set cell-video-out-device-info available-mode-count info k))
          cell_ok)))
 
 (defhle-todo "cellSysutil" "cellVideoOutRegisterCallback" "cellVideoOutUnregisterCallback")

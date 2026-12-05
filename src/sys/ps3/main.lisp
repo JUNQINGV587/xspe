@@ -40,6 +40,11 @@
 (defparameter *opt-watch* arg-none)    ; the argument ADDR[,LEN] of --watch
 (declaim (type u64 *opt-flip-log*))
 (defparameter *opt-flip-log* 0)
+;; the system's video setting (src/sys/ps3/lv2/vidout.lisp): --video-out auto's, or the one given
+(declaim (type u64 *opt-video-resolution* *opt-video-scan* *opt-video-refresh*))
+(defparameter *opt-video-resolution* 0)  ; 0 1080, 1 720, 2 576, 3 480
+(defparameter *opt-video-scan* 0)        ; 0 progressive, 1 interlaced
+(defparameter *opt-video-refresh* 2)     ; 0 59.94, 1 50, 2 not given: 50 at 576, else 59.94
 
 ;; the flip log's clock (src/sys/ps3/lv2/timeline.lisp)
 (defun sched-usec () (host-real-usec))
@@ -59,6 +64,10 @@
   (:setting "--tty" "TTY_OUT" "FILE" "append the guest's TTY to FILE (default: to stdout)")
   (:flag "--profile" *opt-profile* "at the end: HLE calls and where threads spend their slices")
   (:flag "--flip-log" *opt-flip-log* "a line per flip: wall and virtual time, the RSX's counts, PPU, SPU and platform time")
+  (:video-aspect ("16:9" "4:3") "the TV's shape the system tells the game (cellVideoOut) and the window's: 16:9 or 4:3 (default 16:9)")
+  (:word "--video-resolution" *opt-video-resolution* "R" "the system's output resolution, the game choosing it or one under it: 1080, 720, 576 or 480 (default 1080)" ("1080" "720" "576" "480") :setting "VIDEO_RESOLUTION")
+  (:word "--video-scan" *opt-video-scan* "SCAN" "the output's scan: progressive or interlaced (1080i is 1080 interlaced; 720 has no interlaced mode) (default progressive)" ("progressive" "interlaced") :setting "VIDEO_SCAN")
+  (:word "--video-refresh" *opt-video-refresh* "HZ" "the output's refresh rate: 59.94 or 50 (default 59.94, 50 at 576)" ("59.94" "50") :setting "VIDEO_REFRESH" :default "59.94, 50 at 576")
   (:env "BDVD" "DIR" "/dev_bdvd as a host directory, when IMAGE is an executable (default: the image's disc)")
   (:env "RAP_DIR" "DIR" "where an NPDRM content's <content id>.rap is looked for")
   (:env "KLICENSEE" "HEX" "an NPDRM klicensee, 32 hex digits")
@@ -214,6 +223,15 @@
                     "--spu-lockstep checks the recompiled SPU blocks, and --spu-interp leaves none: not run")
                    (t "--spu-lockstep keeps one interpreter copy for every SPU, and this build runs each SPU on a host thread of its own (XSPE_THREADS_HOST=ON): not run"))))
          -1)
+        ((and (= *opt-video-resolution* 2) (= *opt-video-refresh* 0))
+         (option-error (host-write-string "--video-resolution 576 is a 50 Hz mode, and --video-refresh 59.94 was given"))
+         -1)
+        ((and (= *opt-video-resolution* 3) (= *opt-video-refresh* 1))
+         (option-error (host-write-string "--video-resolution 480 is a 59.94 Hz mode, and --video-refresh 50 was given"))
+         -1)
+        ((and (= *opt-video-resolution* 1) (= *opt-video-scan* 1))
+         (option-error (host-write-string "--video-resolution 720 has no interlaced mode, and --video-scan interlaced was given"))
+         -1)
         ((/= (watch-option) 0) -1)
         ;; the watch checks the PPU's stores between the deterministic scheduler's slices
         ((and (/= *opt-watch* arg-none) (not (machine-deterministic-p)))
@@ -229,6 +247,11 @@
     (say 1 "run: the SPUs interpreted, the PPU recompiled (--spu-interp)"))
   (unless (= rec::*spu-rec-lockstep* 0)
     (say 1 "run: every recompiled SPU block checked against the interpreter (--spu-lockstep)"))
+  ;; the system's video setting, the output's mode until the game configures one
+  (let ((id (case *opt-video-resolution* (0 1) (1 2) (2 5) (t 4))))
+    (sys.ps3.lv2::video-system-set
+      id (if (= *opt-video-scan* 1) 0 1) (if (= *opt-video-aspect* 1) 1 2)
+      (cond ((= *opt-video-refresh* 1) 2) ((= *opt-video-refresh* 0) 1) ((= id 5) 2) (t 1))))
   (let ((r (ldr-boot-arg *cpu* *opt-image*)))
     (when (= r 0)
       (watch-begin)
@@ -236,6 +259,21 @@
     r))
 
 (defun machine-stall-dump () (lv2-stall-report))
+
+;; the output's mode for the presenter (PRESENT-VIDEO-MODE), said again when the game configures another: the
+;; mode's lines in its aspect (1080 16:9: 1920x1080; the horizontal-scaled 1080 modes are 1080 outputs)
+(declaim (type u32 *video-told*))
+(defparameter *video-told* 0)            ; the resolution id | aspect << 8 | 1 << 16 told last, 0 none
+
+(defun video-tell-presenter ()
+  (let ((key (logior sys.ps3.lv2::*video-resolution-id* (ash sys.ps3.lv2::*video-aspect* 8) #x10000)))
+    (unless (= key *video-told*)
+      (setq *video-told* key)
+      (let* ((h (sys.ps3.lv2::video-resolution-height sys.ps3.lv2::*video-resolution-id*))
+             (wide (/= sys.ps3.lv2::*video-aspect* 1)))
+        (present:present-video-mode (if wide (floor (+ (* h 16) 4) 9) (floor (+ (* h 4) 1) 3)) h
+                                    (if wide 16 4) (if wide 9 3)))))
+  nil)
 
 (defun machine-deterministic-p ()
   "the guest threads on the deterministic scheduler: --deterministic, or a build without host threads"
@@ -245,8 +283,9 @@
 (defun machine-state-check (r) (declare (type (signed-byte 32) r)) (hle-state-after-load r))
 
 (defun machine-loaded ()
-  "a state was loaded: the recompiler starts empty, the options again"
+  "a state was loaded: the recompiler starts empty, the options again, the output's mode told again"
   (rec:rec-reset)
+  (setq *video-told* 0)
   (apply-options)
   (watch-begin)
   (setq *time-log* 0)
@@ -256,6 +295,7 @@
 (defun machine-run (until)
   "the threads up to virtual time UNTIL or a chunk of instructions"
   (declare (type u64 until))
+  (video-tell-presenter)
   (setq *sched-until* until)
   (setq *run-total* (+ *run-total* (sched-run *cpu* (run-budget))))
   (let ((stop *sched-stop*))
