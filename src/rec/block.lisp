@@ -213,6 +213,17 @@
     (host-code-link c +code-full+ 0 0)
     c))
 
+(defun rec-new-cells (n)
+  "N link cells in a row for the block being written (a local table's: one
+   per instance, hosts.lisp), emptied -> the first; a row never wraps"
+  (declare (type u32 n))
+  (when (> (+ (logand *rec-cells* (- +code-links+ 1)) n) +code-links+)
+    (setq *rec-cells* (+ *rec-cells* (- +code-links+ (logand *rec-cells* (- +code-links+ 1))))))
+  (let ((c (logand *rec-cells* (- +code-links+ 1))))
+    (setq *rec-cells* (+ *rec-cells* n))
+    (dotimes (i n) (host-code-link-own (+ c i) +code-full+ 0 0 0))
+    c))
+
 (defconstant +rec-no-room+ #xFFFFFFFE "a translation's result when its block did not fit: dropped (rec-room)")
 (declaim (type u8 *rec-room-cause*))
 (defparameter *rec-room-cause* 0 "why the last block dropped for room did not fit (rec-full-cause)")

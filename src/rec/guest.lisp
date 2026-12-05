@@ -32,7 +32,10 @@
 ;;;;
 ;;;; With :chain t its blocks' normal exits link (hosts.lisp): each block
 ;;;; gets a cell, and its run loop runs them with host-code-run-chain and
-;;;; fills the cells (rec-link-last, block.lisp).
+;;;; fills the cells. A local table's block gets a cell per instance, each
+;;;; with the epoch it was filled in, which its exit compares with the
+;;;; instance's (hosts.lisp, emit.lisp's rec-emit-link): a link made before a
+;;;; write to the instance's code is not followed after it.
 ;;;;
 ;;;; Its run loops and its HOST-CODE-RUN (whose state type is its own) stay
 ;;;; in its glue: what "run until" means is the guest's (docs/rec.md).
@@ -122,7 +125,8 @@
            (defun ,(rec-guest-name prefix "COVERED-NAMES") () ',names))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun rec-guest-translator (table chain begin translate lookup fetch hook native ends step-address ib)
+  (defun rec-guest-translator (table chain begin translate lookup fetch hook native ends step-address ib
+                               &optional (guard -1))
     "a guest's translator and lookup: in block.lisp's table (TABLE :address,
      PC a guest address), or in its local code table (:local, lcode.lisp:
      INST its instance, MEM its memory, PC an address in it, wrapping); with
@@ -136,7 +140,8 @@
           "translate the block at PC -> its slot"
           ,decl
           (,begin)
-          (setq *rec-chain* ,(if chain 1 0))
+          (setq *rec-chain* ,(if chain 1 0) *rec-cell-per-inst* ,(if (and chain local) 1 0)
+                *rec-chain-guard* ,guard)
           (let ((n 0) (end nil))
             (declare (type u32 n))
             ;; pass 1: the block's extent and its register uses
@@ -174,8 +179,10 @@
                 (setq i (+ i 1)))
               (setq n i)
               ,@(if local
-                    `((rec-emit-end ,(funcall at 'n) n nil)
-                      (lcode-commit inst mem pc n entry mask))
+                    `((let ((cell ,(if chain '(rec-new-cells +lcode-instances+) 0)))
+                        (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
+                        (rec-emit-end ,(funcall at 'n) n nil)
+                        (lcode-commit inst mem pc n entry mask cell)))
                     `((let ((cell ,(if chain '(rec-new-cell) 0)))
                         (setq *rec-cell-now* cell *rec-native-before* (logcount mask))
                         (rec-emit-end ,(funcall at 'n) n nil)
@@ -213,13 +220,10 @@
                           (if (= r +rec-no-room+) (rec-room gen cause) (return r))))))))))))
 
 (defmacro define-rec-guest (guest &key isa prefix decode fetch plans ends-block-p hook-p step step-default
-                                       (table :address) chain)
+                                       (table :address) chain chain-guard)
   "GUEST's interface for the recompiler (the file's header)"
   (unless (member table '(:address :local))
     (error "define-rec-guest: ~S's :table is ~S, not :address or :local" guest table))
-  (when (and chain (eq table :local))
-    (error "define-rec-guest: ~S links its blocks (:chain t), and a local table (:table :local) gives them no cells"
-           guest))
   (when (eq table :address)
     (when (and *rec-address-guest* (not (eq *rec-address-guest* guest)))
       (error "define-rec-guest: ~S and ~S would share block.lisp's table, which keys blocks by address only"
@@ -263,4 +267,6 @@
            (case (,decode insn)
              ,@(loop for i in insns collect `(,(insn-index i) (entry-address ,(step-name i))))
              (t (entry-address ,step-default))))
-         ,@(rec-guest-translator table chain begin translate lookup fetch hook native ends step-address ib)))))
+         ,@(rec-guest-translator table chain begin translate lookup fetch hook native ends step-address ib
+                                 ;; a byte of the state that must be 0 for an exit to follow its link
+                                 (if chain-guard `(slot-offset ,state ,chain-guard) -1))))))

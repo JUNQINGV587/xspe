@@ -170,5 +170,25 @@
 (defhost host-code-last-cell () u32
   *ref-chain-last*)
 
+;; A local table's blocks (lcode.lisp, :chain t) have a cell per instance, 32 bytes apart, and a
+;; cell holds the instance's epoch it was filled in: an exit follows it only when that epoch is
+;; still the instance's (emit.lisp, rec-emit-link). The run names its instance and the epoch now
+;; (host-code-chain-ctx: the chain record's u32 at 40 and u64 at 48), and fills a cell of its own
+;; instance, which no other host thread reads, whenever it changes (host-code-link-own).
+(declaim (type (simple-array u64 (1048576)) *ref-link-epoch*) (type u32 *ref-chain-inst*) (type u64 *ref-chain-epoch*))
+(defparameter *ref-link-epoch* (make-array 1048576 :element-type '(unsigned-byte 64) :initial-element 0)
+  "reference only: each cell's epoch")
+(defparameter *ref-chain-inst* 0)
+(defparameter *ref-chain-epoch* 0)
+
+(defhost host-code-chain-ctx ((inst u32) (epoch u64)) nil
+  (setq *ref-chain-inst* inst *ref-chain-epoch* epoch)
+  nil)
+
+(defhost host-code-link-own ((cell u32) (entry u32) (pc u64) (len u32) (epoch u64)) nil
+  (setf (aref *ref-link-entry* cell) (if (= entry +code-full+) 0 (wrap 32 (+ entry 1)))
+        (aref *ref-link-pc* cell) pc (aref *ref-link-len* cell) len (aref *ref-link-epoch* cell) epoch)
+  nil)
+
 (defhost host-code-chain-native () u32
   *ref-chain-native*)

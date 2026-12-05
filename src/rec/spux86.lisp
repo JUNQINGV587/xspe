@@ -147,7 +147,7 @@
 
 (define-rec-guest :spu :isa isa.spu::spu :prefix spu-rec :table :local :decode isa.spu:spu-decode
   :fetch spu-rec-fetch :plans (isel:spu-x86-tilings) :ends-block-p spu-ends-block-p :hook-p spu-hook-p
-  :step spu-step-body :step-default spu-rec-step)
+  :step spu-step-body :step-default spu-rec-step :chain t :chain-guard isa.spu::ie)
 
 ;;; ---- running blocks -----------------------------------------------------------------------------
 
@@ -156,6 +156,66 @@
 ;; block's exit rules, for a Lisp that runs no machine code
 (defhost host-code-run-spu ((entry u32) (cpu isa.spu:spu)) u32
   (spu-rec-reference-run entry cpu))
+
+;; the blocks' links (hosts.lisp): the block at ENTRY and those its normal exits link to, within LEFT
+;; instructions, through the cells of the instance the run named (host-code-chain-ctx) whose epoch is
+;; still the instance's; the reference follows them as the exits' code does
+(defhost host-code-run-chain-spu ((entry u32) (cpu isa.spu:spu) (left u32)) u32
+  (spu-rec-reference-chain entry cpu left))
+
+(declaim (type u8 *spu-ref-normal*))
+(defparameter *spu-ref-normal* 0 "reference only: the last block ended normally (its exit may link)")
+
+(defun spu-rec-reference-block (slot cpu)
+  "the block in SLOT run by the interpreter -> its instructions; *spu-ref-normal* 1 when it ended
+   normally: every instruction the interpreter stood in for went on to the next one"
+  (let ((len (aref *lcode-len* slot)) (mask (aref *lcode-mask* slot)) (ls (isa.spu:spu-ls cpu)) (n 0))
+    (setq *spu-ref-normal* 1)
+    (loop
+      (when (>= n len) (return n))
+      (let ((leave (spu-rec-step cpu (spu-rec-fetch ls (isa.spu:spu-pc cpu)))))
+        (setq n (+ n 1))
+        (when (and leave (not (logbitp (- n 1) mask)))
+          (setq *spu-ref-normal* 0)
+          (return n))))))
+
+(defun spu-rec-reference-chain (entry cpu left)
+  (setq *ref-chain-total* 0 *ref-chain-left* left *ref-chain-last* +code-full+ *ref-chain-native* 0)
+  (let* ((inst (host-lcode-unit)) (ls (isa.spu:spu-ls cpu)) (slot (lcode-find inst ls (isa.spu:spu-pc cpu))))
+    (unless (= (aref *lcode-entry* slot) entry)
+      (error "no SPU block at ~X has entry ~D" (isa.spu:spu-pc cpu) entry))
+    (loop
+      (let* ((mask (aref *lcode-mask* slot)) (n (spu-rec-reference-block slot cpu))
+             (native (logcount (if (>= n 64) mask (logand mask (- (ash 1 n) 1))))))
+        (when (= *spu-ref-normal* 0)
+          (setq *ref-chain-native* (+ *ref-chain-native* native))
+          (return (+ *ref-chain-total* n)))
+        (setq *ref-chain-total* (+ *ref-chain-total* n) *ref-chain-left* (- *ref-chain-left* n)
+              *ref-chain-native* (+ *ref-chain-native* native))
+        (let* ((cell (+ (aref *lcode-cell* slot) *ref-chain-inst*)) (e (aref *ref-link-entry* cell))
+               (pc (isa.spu:spu-pc cpu)))
+          (if (and (/= e 0) (= (isa.spu:spu-ie cpu) 0) (= (aref *ref-link-epoch* cell) *ref-chain-epoch*)
+                   (= (aref *ref-link-pc* cell) pc)
+                   (<= (aref *ref-link-len* cell) *ref-chain-left*))
+              (progn
+                (setq slot (lcode-find inst ls pc))
+                (unless (= (aref *lcode-entry* slot) (- e 1))
+                  (error "the SPU link at ~X names entry ~D, the block there has ~D" pc (- e 1)
+                         (aref *lcode-entry* slot))))
+              (progn (setq *ref-chain-last* cell)
+                     (return *ref-chain-total*))))))))
+
+(defun spu-rec-link-pending (inst ls pc slot)
+  "the run at PC (its block in SLOT) follows the exit the last run returned from: that exit's cell,
+   the instance's own, names this block with the instance's epoch now, unless a drop came in between
+   or the block starts with a hook (host-rec-pending-cell, this host thread's)"
+  (declare (type u32 inst pc slot))
+  (let ((cell (host-rec-pending-cell)))
+    (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*)
+               (not (spu-hook-p (spu-rec-fetch ls pc))))
+      (host-code-link-own cell (aref *lcode-entry* slot) pc (aref *lcode-len* slot) (aref *lcode-epoch* inst))))
+  (host-rec-pending-set +code-full+ 0 0)
+  nil)
 
 (defun spu-rec-reference-run (entry cpu)
   (let* ((ls (isa.spu:spu-ls cpu)) (pc (isa.spu:spu-pc cpu))
@@ -220,6 +280,8 @@
   (declare (type isa.spu:spu cpu) (type u32 inst) (type u64 limit))
   (isa.spu:spu-resume cpu)
   (host-lcode-arm inst)
+  ;; a link is filled by the thread that runs its instance: none carries over from another slice
+  (host-rec-pending-set +code-full+ 0 0)
   (let ((ran 0) (ls (isa.spu:spu-ls cpu)))
     (declare (type u64 ran))
     (loop while (and (logtest (isa.spu:spu-status cpu) isa.spu::+spu-running+) (< ran limit)) do
@@ -232,7 +294,19 @@
         (if (<= len (- limit ran))
             (progn
               (when (= *spu-rec-lockstep* 1) (spu-mirror-copy *spu-rec-ref* cpu))
-              (let ((k (lcode-count-run slot (host-code-run-spu (aref *lcode-entry* slot) cpu))))
+              (spu-rec-link-pending inst ls pc slot)
+              (host-code-chain-ctx inst (aref *lcode-epoch* inst))
+              ;; the block and those its exits link to (hosts.lisp), counted as one entry
+              ;; with the interrupts enabled no link is followed (the exits check the same byte): an
+              ;; interrupt is taken between two blocks, here
+              (let ((k (host-code-run-chain-spu (aref *lcode-entry* slot) cpu
+                                                (if (= (isa.spu:spu-ie cpu) 1) len (min (- limit ran) #xFFFFFFFF)))))
+                (declare (type u32 k))
+                (host-rec-count-add +lcode-count-entered+ 1)
+                (host-rec-count-add +lcode-count-ran+ k)
+                (host-rec-count-add +lcode-count-ran-native+ (host-code-chain-native))
+                (when (> k len) (host-rec-count-add +lcode-count-linked+ 1))
+                (host-rec-pending-set (host-code-last-cell) (isa.spu:spu-pc cpu) *rec-gen*)
                 (setf (isa.spu:spu-insn-count cpu) (wrap 64 (+ (isa.spu:spu-insn-count cpu) k)))
                 (host-lcode-leave-set 0)
                 (when (= *spu-rec-lockstep* 1) (spu-rec-check cpu k))

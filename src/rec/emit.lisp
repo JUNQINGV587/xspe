@@ -163,9 +163,18 @@
 
 (defconstant +no-reg+ 255)
 
-(declaim (type u8 *rec-chain*) (type u32 *rec-cell-now*))
+(declaim (type u8 *rec-chain* *rec-cell-per-inst*) (type u32 *rec-cell-now*))
 (defparameter *rec-chain* 0 "1: the guest's blocks link their normal exits (hosts.lisp)")
-(defparameter *rec-cell-now* 0 "the link cell of the block being written")
+(defparameter *rec-cell-now* 0 "the link cell of the block being written (a local table's: its first)")
+(declaim (type (signed-byte 32) *rec-chain-guard*))
+(defparameter *rec-chain-guard* -1
+  "the offset in the guest's state of a byte that must be 0 for a normal exit to follow its link (the SPU's
+   interrupt enable: an interrupt is taken between two blocks, in the run loop), or -1 for none")
+(declaim (type u32 *rec-guard-jump*))
+(defparameter *rec-guard-jump* 0 "where the guard's jump of the exit being written ends (rec-emit-link)")
+(defparameter *rec-cell-per-inst* 0
+  "1: a local table's block, whose cells are one per instance (the chain record's at 40) and hold the
+   instance's epoch, which must be the record's (at 48) for the exit to follow")
 (declaim (type u32 *rec-native-before*))
 (defparameter *rec-native-before* 0
   "of the block's instructions written so far, the native ones (a linked block counts them in the chain record)")
@@ -622,10 +631,23 @@
       (rec-x86-at (rec-form sub.r/m32.imm32) 0 1 4 n)                           ; left -= n
       (rec-x86-at (rec-form add.r/m32.imm32) 0 1 16 *rec-native-before*)        ; its native ones
       (rec-x86 (rec-form mov.r64.imm64) 0 2 0 (host-code-link-at *rec-cell-now*)) ; rdx: the cell
+      (when (>= *rec-chain-guard* 0)
+        (rec-x86-ctx-imm (rec-form cmp.r/m8.imm8) *rec-chain-guard* 0)       ; the guard byte set:
+        (rec-x86 (rec-form jne.rel32) 0 0 0 0)                                 ; back to the run loop
+        (setq *rec-guard-jump* *rec-pos*))
+      (when (= *rec-cell-per-inst* 1)
+        (rec-x86-at (rec-form mov.r32.r/m32) 0 1 40 0)                          ; eax: the instance
+        (rec-x86 (rec-form shl.r/m64.imm8) 0 0 0 5)                             ; its cell, 32 bytes each
+        (rec-x86 (rec-form add.r64.r/m64) 2 0 0 0))
       (rec-x86-at (rec-form mov.r64.r/m64) 0 2 0 0)                             ; rax: its entry
       (rec-x86 (rec-form test.r/m64.r64) 0 0 0 0)
       (rec-x86 (rec-form je.rel32) 0 0 0 0)
-      (let ((none *rec-pos*) (short 0) (other 0))
+      (let ((guard (if (>= *rec-chain-guard* 0) *rec-guard-jump* 0)) (none *rec-pos*) (stale 0) (short 0) (other 0))
+        (when (= *rec-cell-per-inst* 1)
+          (rec-x86-at (rec-form mov.r64.r/m64) 8 2 24 0)                        ; r8: the epoch it was filled in
+          (rec-x86-at (rec-form cmp.r/m64.r64) 8 1 48 0)                        ; the instance's now?
+          (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+          (setq stale *rec-pos*))
         (rec-x86-at (rec-form mov.r32.r/m32) 8 2 16 0)                         ; r8d: its length
         (rec-x86-at (rec-form cmp.r/m32.r32) 8 1 4 0)                          ; left < length?
         (rec-x86 (rec-form jb.rel32) 0 0 0 0)
@@ -642,6 +664,8 @@
         (rec-emit-pops)
         (rec-x86 (rec-form jmp.r/m64) 0 0 0 0)
         (rec-patch-rel32 none)
+        (unless (= guard 0) (rec-patch-rel32 guard))
+        (unless (= stale 0) (rec-patch-rel32 stale))
         (rec-patch-rel32 short)
         (rec-patch-rel32 other)
         (rec-x86-at (rec-form mov.r/m64.r64) 2 1 8 0)                          ; the cell, for the run loop

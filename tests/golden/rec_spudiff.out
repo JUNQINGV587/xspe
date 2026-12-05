@@ -17,6 +17,8 @@ a cached block, then a DMA get over it, no check: ran 1 status 02 pc 00054 same
   stop 0003
 a block rewriting itself: ran 17 status 02 pc 00024 same
   r4 33, stop 0005
+a link, then DMA over the block it leads to: ran 76 status 02 pc 0008C same
+  r4 202, stop 0033, runs that went on through a link 1
 an atomic update: ran 20 status 02 pc 00050 same
   r7 0, memory 01010102
 native, then a stop: ran 4 status 02 pc 06010 same
@@ -35,11 +37,11 @@ a list's stalls by interrupt: ran 41 status 02 pc 00060 same
   stop 0042, handler runs 2, third element 11110008, queue 0
 the decrementer's interrupt: ran 34 status 02 pc 0002C same
   stop 0043, handler runs 1, SRR0 00020
-lockstep: blocks 188, of them up to a call into the machine 84, mismatches 0, stale 0
+lockstep: blocks 197, of them up to a call into the machine 98, mismatches 0, stale 0
 context after the SPU's blocks: gprs 0, aliases 0, pc bytes 4
 after a PPU block: gprs 32, aliases 5, pc bytes 8
-table: translated 100, found by content 20, new epochs 25, blocks run 204, instructions in them 353, natively 255
-run: code cache at the end: region 14 KiB used of 262144 (blocks found by address 0 KiB, by content 14 KiB), table 1 blocks of 524288
-run: code made in the run, dropped blocks too: found by address 0 KiB, by content 14 KiB
+table: translated 115, found by content 31, new epochs 28, blocks run 213, instructions in them 429, natively 292
+run: code cache at the end: region 34 KiB used of 262144 (blocks found by address 0 KiB, by content 34 KiB), table 1 blocks of 524288
+run: code made in the run, dropped blocks too: found by address 0 KiB, by content 34 KiB
 run: code cache at the end: region 0 KiB used of 262144 (blocks found by address 0 KiB, by content 0 KiB), table 0 blocks of 524288
-run: code made in the run, dropped blocks too: found by address 0 KiB, by content 14 KiB
+run: code made in the run, dropped blocks too: found by address 0 KiB, by content 34 KiB

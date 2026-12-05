@@ -120,6 +120,22 @@
   patch (stop 2) (nop) (nop) (nop))
 (defprogram *newcode* 0 (stop 3) (nop) (nop) (nop))
 
+;; a link made, then the code it leads to rewritten under it by DMA: the loop's block (ai, br) links
+;; to body's block and body's back to it, so two laps run chained; then a DMA get puts ai 4 4 100
+;; over body's first word and two more laps run. The loop's exit still names the old body, filled in
+;; the epoch before the get: it must not be followed (r4 ends at 1 + 1 + 100 + 100 = 202, stop 0x33)
+(defprogram *stalelink* 0
+  (il 3 0) (il 4 0) (il 10 2)
+  loop (ai 3 3 1) (br body)
+  (:align 16)
+  body (ai 4 4 1) (nop) (nop) (nop) (ceq 5 3 10) (brz 5 loop)
+  (ila 1 body) (wrch 16 1) (il 2 0) (wrch 17 2) (ilhu 6 3) (wrch 18 6)
+  (il 7 16) (wrch 19 7) (il 8 0) (wrch 20 8) (il 9 #x40) (wrch 21 9)
+  (il 11 1) (wrch 22 11) (il 12 2) (wrch 23 12) (rdch 13 24)
+  (ai 10 10 2) (ceqi 14 10 4) (brnz 14 loop)
+  (stop #x33))
+(defprogram *newbody* 0 (ai 4 4 100) (nop) (nop) (nop))
+
 (defmacro stqd-path ()
   "the path a stqd takes in this build: its plan's, or the interpreter's"
   (if (member "STQD" (mapcar #'symbol-name (spu-rec-covered-names)) :test #'string=)
@@ -244,6 +260,13 @@
   (host-write-string "a block rewriting itself:") (fresh 0) (program 0 *self*) (run-both 0 0 1000)
   (host-write-string "  r4 ") (host-write-udec (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 4)))
   (host-write-string ", stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4) (host-newline)
+  (host-write-string "a link, then DMA over the block it leads to:") (fresh 0) (program 0 *stalelink*)
+  (dotimes (i 4) (mem-write 32 (+ #x30000 (* 4 i)) (aref *newbody* i)))
+  (let ((linked (lcode-linked))) (run-both 0 0 1000)
+    (host-write-string "  r4 ") (host-write-udec (ldb (byte 32 96) (aref (isa.spu:spu-gpr (aref *rec* 0)) 4)))
+    (host-write-string ", stop ") (host-write-hex (isa.spu:spu-stop-code (aref *rec* 0)) 4)
+    (host-write-string ", runs that went on through a link ") (host-write-udec (- (lcode-linked) linked))
+    (host-newline))
   ;; the atomic update in each SPU from the same main memory
   (host-write-string "an atomic update:") (fresh 0) (program 0 *atomic*)
   (isa.spu:spu-start (aref *ref* 0) 0) (isa.spu:spu-start (aref *rec* 0) 0)

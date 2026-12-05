@@ -84,6 +84,7 @@
 (defconstant +lcode-count-entered+ 6 "blocks run")
 (defconstant +lcode-count-ran+ 7 "guest instructions run by blocks")
 (defconstant +lcode-count-ran-native+ 8 "of those, natively")
+(defconstant +lcode-count-linked+ 10 "runs that went on through a link past their first block (after block.lisp's 9)")
 
 (defun lcode-found () (host-rec-count +lcode-count-found+))
 (defun lcode-bumps () (host-rec-count +lcode-count-bumps+))
@@ -91,6 +92,7 @@
 (defun lcode-entered () (host-rec-count +lcode-count-entered+))
 (defun lcode-ran () (host-rec-count +lcode-count-ran+))
 (defun lcode-ran-native () (host-rec-count +lcode-count-ran-native+))
+(defun lcode-linked () (host-rec-count +lcode-count-linked+))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *lcode-mem-type* nil "the type of the build's local code memory (define-local-code's :mem-type)"))
@@ -137,7 +139,7 @@
        (declaim (type (simple-array u64 (,instances)) *lcode-epoch* *lcode-pages* *lcode-touched*)
                 (type (simple-array u32 (,nfast)) *lcode-ftag* *lcode-fslot*)
                 (type (simple-array u64 (,nfast)) *lcode-fepoch*)
-                (type (simple-array u32 (,slots)) *lcode-tag* *lcode-at* *lcode-entry*)
+                (type (simple-array u32 (,slots)) *lcode-tag* *lcode-at* *lcode-entry* *lcode-cell*)
                 (type (simple-array u8 (,slots)) *lcode-len*)
                 (type (simple-array u64 (,slots)) *lcode-mask*)
                 (type (simple-array ,word (,pool)) *lcode-pool*)
@@ -168,6 +170,8 @@
          "the block's entry, an offset in the code region")
        (defparameter *lcode-mask* (make-array ,slots :element-type '(unsigned-byte 64) :initial-element 0)
          "which of the block's guest instructions are native (bit i: the i-th)")
+       (defparameter *lcode-cell* (make-array ,slots :element-type '(unsigned-byte 32) :initial-element 0)
+         "the first of the block's link cells, one per instance (a linking guest's: hosts.lisp)")
        (defparameter *lcode-pool* (make-array ,pool :element-type '(unsigned-byte ,(* 8 (if (<= ib 4) 4 8)))
                                               :initial-element 0)
          "the words of every block, one block after another")
@@ -320,10 +324,10 @@
          (declare (type u32 n))
          (and (< *lcode-held* +lcode-held-max+) (<= (+ *lcode-used* n) +lcode-pool-words+)))
 
-       (defun lcode-insert (inst mem pc n entry mask)
-         "the block of N words at PC of INST, its code at ENTRY in the region
-          and MASK its native instructions -> its slot"
-         (declare (type u32 inst pc n entry) (type u64 mask) (type ,mem-type mem))
+       (defun lcode-insert (inst mem pc n entry mask cell)
+         "the block of N words at PC of INST, its code at ENTRY in the region,
+          MASK its native instructions and CELL its first link cell -> its slot"
+         (declare (type u32 inst pc n entry cell) (type u64 mask) (type ,mem-type mem))
          (let ((s (lcode-home pc)) (at *lcode-used*))
            (declare (type u32 s at))
            (loop (when (= (aref *lcode-tag* s) 0) (return))
@@ -333,22 +337,24 @@
            (setf (aref *lcode-at* s) at
                  (aref *lcode-len* s) n
                  (aref *lcode-entry* s) entry
-                 (aref *lcode-mask* s) mask)
+                 (aref *lcode-mask* s) mask
+                 (aref *lcode-cell* s) cell)
            (host-lcode-tag-set *lcode-tag* s (+ pc 1))
            (setq *lcode-used* (+ at n)
                  *lcode-held* (+ *lcode-held* 1)
                  *lcode-blocks* (wrap 64 (+ *lcode-blocks* 1)))
            (lcode-checked inst pc s)))
 
-       (defun lcode-commit (inst mem pc n entry mask)
+       (defun lcode-commit (inst mem pc n entry mask &optional (cell 0))
          "the block just written in *rec-code* (*rec-pos* bytes, ENTRY its
-          entry in them) for the N words at PC of INST: copied to the
-          region and put in the table -> its slot, or +rec-no-room+ when the
-          region or a table is full. The translation lock held"
-         (declare (type u32 inst pc n entry) (type u64 mask) (type ,mem-type mem))
+          entry in them) for the N words at PC of INST, CELL its first link
+          cell (a linking guest's; 0: none): copied to the region and put in
+          the table -> its slot, or +rec-no-room+ when the region or a table
+          is full. The translation lock held"
+         (declare (type u32 inst pc n entry cell) (type u64 mask) (type ,mem-type mem))
          (if (rec-no-room-p *rec-pos* (if (lcode-room-p n) 0 1))
              +rec-no-room+
-             (lcode-insert inst mem pc n (+ (rec-code-commit +rec-by-content+) entry) mask)))
+             (lcode-insert inst mem pc n (+ (rec-code-commit +rec-by-content+) entry) mask cell)))
 
        (defun lcode-count-run (slot n)
          "count a run of block SLOT that ran N guest instructions (the first N)"

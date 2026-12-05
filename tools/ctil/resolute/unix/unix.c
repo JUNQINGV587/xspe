@@ -1615,7 +1615,10 @@ struct code_link {
 	uint64_t pc;    /* its guest address */
 	uint32_t len;   /* its guest instructions */
 	uint32_t taken; /* 1: filled since it was emptied */
+	uint64_t epoch; /* a local table's: the instance's epoch it was filled in (src/rec/lcode.lisp) */
 };
+/* a block's cells, one per instance, are 32 bytes apart (emit.lisp, rec-emit-link) */
+typedef char code_link_is_32_bytes[sizeof(struct code_link) == 32 ? 1 : -1];
 static struct code_link code_links[CODE_LINKS];
 /* the host threads that ran blocks: with more than one, a filled cell names its block until it is emptied (a
  * thread could read an exit's new pc with its old entry); with one, an exit whose next pc varies is filled again
@@ -1632,7 +1635,10 @@ static __thread struct {
 	uint64_t pending_pc;
 	uint32_t pending_gen;
 	uint32_t unused;
-} code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0, 0};
+	uint32_t inst;   /* a local table's run: its instance, whose cell of a block its exit takes (at 40) */
+	uint32_t unused2;
+	uint64_t epoch;  /* and the instance's epoch, which that cell's must be (at 48) */
+} code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0, 0, 0, 0, 0};
 
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
 {
@@ -1699,6 +1705,35 @@ uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
 	code_chain.native = 0;
 	memcpy(&fn, &p, sizeof fn);
 	return fn(cpu, CTIL_N(mem), &code_chain);
+}
+
+/* a local table's run (src/rec/spux86.lisp): the instance it runs and that instance's epoch now */
+void CTIL_N(host_code_chain_ctx)(uint32_t inst, uint64_t epoch)
+{
+	code_chain.inst = inst;
+	code_chain.epoch = epoch;
+}
+
+/* cell CELL of a local table's block names the block at ENTRY for address PC, LEN instructions,
+ * filled in EPOCH. The cell is one instance's, and only the host thread that runs that instance
+ * reads or fills it, so it is filled again whenever it changes (no code_runners rule); the entry
+ * goes last, after what it vouches for */
+void CTIL_N(host_code_link_own)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len, uint64_t epoch)
+{
+	struct code_link *l;
+	CTIL_CHECK(cell < CODE_LINKS, "link cell out of range", "CTIL_N(host_code_link_own)");
+	l = &code_links[cell];
+	REC_ATOMIC_STORE(&l->entry, 0, __ATOMIC_RELEASE);
+	REC_ATOMIC_STORE(&l->epoch, epoch, __ATOMIC_RELAXED);
+	REC_ATOMIC_STORE(&l->pc, pc, __ATOMIC_RELAXED);
+	REC_ATOMIC_STORE(&l->len, len, __ATOMIC_RELAXED);
+	if (entry != CODE_FULL)
+		REC_ATOMIC_STORE(&l->entry, (uint64_t)(uintptr_t)(code_base + entry), __ATOMIC_RELEASE);
+}
+
+uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t left)
+{
+	return CTIL_N(host_code_run_chain)(entry, cpu, left);
 }
 
 /* of the instructions the last run ran, those its blocks ran natively */
