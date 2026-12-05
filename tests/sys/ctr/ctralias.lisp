@@ -30,6 +30,9 @@
   (show "the code after its pages" (rd32 #x00100010))
   (show "the code's physical address" (ctr-vaddr->paddr #x00100010))
   (show "the code at its linear address" (rd32 (linear-of #x00100010)))
+  ;; a physical address leads to the linear address, where the bytes are too
+  (show "the code's physical address leads to" (ctr-paddr->vaddr (ctr-vaddr->paddr #x00100010)))
+  (show "the bytes there" (rd32 (ctr-paddr->vaddr (ctr-vaddr->paddr #x00100010))))
   ;; a heap of 3 pages: a write at the heap shows at the linear address, and the other way
   (fc-alloc #x08000000 #x3000 0)
   (ctr-map #x08000000 #x3000 +ms-private+ (logior +perm-r+ +perm-w+))

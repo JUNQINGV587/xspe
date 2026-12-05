@@ -2,6 +2,8 @@ the linear base of a kernel before 2.44 14000000
 the code after its pages E12FFF1E
 the code's physical address 23FFE010
 the code at its linear address E12FFF1E
+the code's physical address leads to 17FFE010
+the bytes there E12FFF1E
 a heap write at its linear address 11223344
 a linear write at the heap 55667788
 the application's FCRAM in use 00005000

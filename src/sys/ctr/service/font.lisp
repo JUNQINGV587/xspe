@@ -146,7 +146,6 @@
                                  (cfnt-relocate va (wrap 32 (- va base)))
                                  (put-literal (+ va #x80) "CFNU")
                                  (wr32 va 2) (wr32 (+ va 4) 1) (wr32 (+ va 8) want)
-                                 (fc-set-va phys size va)
                                  (ctr-map va size +ms-shared+ +perm-r+)
                                  (unless (= o 0) (obj-ref o))
                                  (say 1 "ctr: APT: the shared font at " (hex va 8) ", " (udec want) " bytes")

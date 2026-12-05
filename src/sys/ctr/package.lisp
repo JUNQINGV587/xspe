@@ -22,7 +22,7 @@
     #:+ms-free+ #:+ms-io+ #:+ms-static+ #:+ms-code+ #:+ms-private+ #:+ms-shared+ #:+ms-continuous+
     #:+ms-aliased+ #:+ms-alias+ #:+ms-locked+ #:+perm-r+ #:+perm-w+ #:+perm-x+
     #:ctr-map #:ctr-unmap #:ctr-protect #:ctr-page-state #:ctr-page-perm #:ctr-range-free-p #:ctr-range-mapped-p
-    #:ctr-paddr->vaddr #:ctr-vaddr->paddr #:fc-alloc #:fc-alloc-linear #:fc-alloc-sys #:fc-set-va #:fc-free
+    #:ctr-paddr->vaddr #:ctr-vaddr->paddr #:fc-alloc #:fc-alloc-linear #:fc-alloc-sys #:fc-free
     #:fc-used #:mem-reset #:mem-set-mode #:*linear-base* #:*app-size* #:*sys-size* #:*base-size*
     #:fc-linear #:linear-p #:mem-set-linear #:fc-show #:mem-realias #:ctr-mirror #:ctr-unmirror #:ctr-alias-map
     #:ctr-alias-unmap #:+mm-ok+ #:+mm-bad-address+ #:+mm-bad-state+ #:+mm-full+ #:+mm-no-pair+ #:view-add

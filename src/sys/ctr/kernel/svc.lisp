@@ -144,7 +144,6 @@
           ;; the system's block mapped first: its address. A second address: an entry of the table
           ((and (/= (oc o) 0) (= (oa o) 0))
            (setf (oa o) a)
-           (fc-set-va (oc o) (ob o) a)
            (block-show o a)
            (ctr-map a (ob o) +ms-shared+ (logand (r 2) 7))
            +ok+)
@@ -164,13 +163,12 @@
            (ctr-unmirror a (ob o)) (ctr-unmap a (ob o)) (setf (aref *view-size* v) 0)
            +ok+)
           ((or (= (oc o) 0) (/= (oa o) a)) +r-invalid-address+)
-          (t (ctr-unmirror a (ob o)) (ctr-unmap a (ob o)) (fc-set-va (oc o) (ob o) 0)
+          (t (ctr-unmirror a (ob o)) (ctr-unmap a (ob o))
              (let ((w (view-find 0 o)))
                (declare (type u32 w))
                (if (= w +views+)
                    (setf (oa o) 0)
-                   (progn (setf (oa o) (aref *view-va* w) (aref *view-size* w) 0)
-                          (fc-set-va (oc o) (ob o) (oa o)))))
+                   (setf (oa o) (aref *view-va* w) (aref *view-size* w) 0)))
              +ok+))))
 
 ;;; ---- threads ---------------------------------------------------------------------------------------

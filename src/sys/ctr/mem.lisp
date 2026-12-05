@@ -13,8 +13,7 @@
 ;;;;     write 2, execute 4). The flat space enforces neither: the guest's
 ;;;;     accesses are not checked against them.
 ;;;;   * FCRAM's pages: who has each (free, the linear heap, another
-;;;;     mapping), and for a page of another mapping the virtual address it
-;;;;     is at. The application's pages are the first *APP-SIZE* bytes of
+;;;;     mapping). The application's pages are the first *APP-SIZE* bytes of
 ;;;;     FCRAM; the services' blocks (HID's, GSP's) take pages after them.
 ;;;;
 ;;;; The linear heap maps FCRAM in order: physical #x20000000 + n is the
@@ -26,13 +25,12 @@
 ;;;; keeps the FCRAM page behind each page below #x20000000 (*PG-FC*), from
 ;;;; which a state load makes the aliases again (MEM-REALIAS).
 ;;;;
-;;;; The linear heap's pages are given from the bottom of the application's
-;;;; region, and the other mappings' (code, stack, heap) from its top down,
-;;;; where the linear heap reaches last; a physical address of one of those
-;;;; is at the virtual address it was mapped at (CTR-PADDR->VADDR). The
-;;;; console's kernel takes the heap's pages from wherever they are free
-;;;; [SCARLETNX kernel.c, snx_ctr_kernel_memory]: this layout is the
-;;;; machine's, from before it had aliases.
+;;;; So every FCRAM page is at its linear address, whatever maps it, and a
+;;;; physical address leads there (CTR-PADDR->VADDR). The linear heap's
+;;;; pages are given from the bottom of the application's region and the
+;;;; other mappings' (code, stack, heap) from its top down: an order, which
+;;;; nothing depends on. The console's kernel takes the heap's pages from
+;;;; wherever they are free [SCARLETNX kernel.c, snx_ctr_kernel_memory].
 ;;;;
 ;;;; ControlMemory MAP and UNMAP (CTR-ALIAS-MAP, CTR-ALIAS-UNMAP) and a memory
 ;;;; block's mappings at a second address (CTR-MIRROR, CTR-UNMIRROR,
@@ -80,7 +78,6 @@
          (type (simple-array u32 (16)) *pair-to* *pair-from* *pair-size*)
          (type (simple-array u32 (8)) *view-va* *view-size* *view-key*)
          (type (simple-array u8 (#x8000)) *fc-owner*)
-         (type (simple-array u32 (#x8000)) *fc-va*)
          (type u32 *linear-base* *app-size* *sys-size* *base-size* *fc-sys-next*))
 (defparameter *pg-state* (make-array #x40000 :element-type 'u8 :initial-element 0))
 (defparameter *pg-perm* (make-array #x40000 :element-type 'u8 :initial-element 0))
@@ -94,9 +91,8 @@
 (defparameter *view-va* (make-array 8 :element-type 'u32 :initial-element 0))
 (defparameter *view-size* (make-array 8 :element-type 'u32 :initial-element 0))
 (defparameter *view-key* (make-array 8 :element-type 'u32 :initial-element 0))
-;; FCRAM page: 0 free, 1 the linear heap's, 2 another mapping's (at *FC-VA*)
+;; FCRAM page: 0 free, 1 the linear heap's, 2 another mapping's
 (defparameter *fc-owner* (make-array #x8000 :element-type 'u8 :initial-element 0))
-(defparameter *fc-va* (make-array #x8000 :element-type 'u32 :initial-element 0))
 (defparameter *linear-base* +linear-old+)
 ;; the APPLICATION, SYSTEM and BASE regions' sizes (the system mode's)
 (defparameter *app-size* #x4000000)
@@ -112,7 +108,7 @@
   (dotimes (i +map-pages+) (setf (aref *pg-fc* i) 0))
   (dotimes (i +pairs+) (setf (aref *pair-size* i) 0))
   (dotimes (i +views+) (setf (aref *view-size* i) 0))
-  (dotimes (i +fc-pages+) (setf (aref *fc-owner* i) 0 (aref *fc-va* i) 0))
+  (dotimes (i +fc-pages+) (setf (aref *fc-owner* i) 0))
   (setq *fc-sys-next* (floor *app-size* +page+))
   nil)
 
@@ -231,7 +227,7 @@
               (when (= (aref *fc-owner* i) 0)
                 (let ((v (+ va (* k +page+))))
                   (declare (type u32 v))
-                  (setf (aref *fc-owner* i) +fc-other+ (aref *fc-va* i) v)
+                  (setf (aref *fc-owner* i) +fc-other+)
                   (when (= keep 1) (guest-move (fc-linear i) v +page+))
                   ;; a run of pages that follow each other in FCRAM is one alias
                   (if (and (> run-n 0) (= i (+ run-first run-n)))
@@ -250,17 +246,9 @@
     (if (> (+ *fc-sys-next* n) +fc-pages+)
         0
         (let ((first *fc-sys-next*))
-          (dotimes (i n) (setf (aref *fc-owner* (+ first i)) +fc-other+ (aref *fc-va* (+ first i)) 0))
+          (dotimes (i n) (setf (aref *fc-owner* (+ first i)) +fc-other+))
           (setq *fc-sys-next* (+ first n))
           (+ +fcram-phys+ (* first +page+))))))
-
-(defun fc-set-va (paddr size va)
-  "the service's block of SIZE bytes at PADDR is mapped at VA"
-  (declare (type u32 paddr size va))
-  (let ((first (floor (- paddr +fcram-phys+) +page+)))
-    (dotimes (i (ash (+ size #xFFF) -12))
-      (when (< (+ first i) +fc-pages+) (setf (aref *fc-va* (+ first i)) (+ va (* i +page+))))))
-  nil)
 
 (defun fc-alloc-linear (va size)
   "SIZE bytes of the linear heap, at VA (0: the first free run from the bottom) -> its virtual address, 0
@@ -283,7 +271,7 @@
     (if (>= first top)
         0
         (progn
-          (dotimes (i n) (setf (aref *fc-owner* (+ first i)) +fc-linear+ (aref *fc-va* (+ first i)) 0))
+          (dotimes (i n) (setf (aref *fc-owner* (+ first i)) +fc-linear+))
           (+ *linear-base* (* first +page+))))))
 
 (defun fc-free (va size)
@@ -296,7 +284,7 @@
             ((< (ash v -12) +map-pages+)
              (let ((f (aref *pg-fc* (ash v -12))))
                (unless (= f 0)
-                 (setf (aref *fc-owner* (- f 1)) 0 (aref *fc-va* (- f 1)) 0 (aref *pg-fc* (ash v -12)) 0)
+                 (setf (aref *fc-owner* (- f 1)) 0 (aref *pg-fc* (ash v -12)) 0)
                  (host-fmem-unalias v +page+)))))))
   nil)
 
@@ -304,36 +292,23 @@
 
 (defun ctr-paddr->vaddr (paddr)
   "the virtual address where the application sees physical PADDR, 0 when it sees none: VRAM and DSP RAM at
-   their fixed addresses, an FCRAM page of a mapping at that mapping's address, another FCRAM page in the
-   linear heap"
+   their fixed addresses, an FCRAM page at its linear address (each mapping of it shows the same bytes)"
   (declare (type u32 paddr))
   (cond ((and (>= paddr +vram-phys+) (< paddr (+ +vram-phys+ +vram-size+))) (+ +vram-base+ (- paddr +vram-phys+)))
         ((and (>= paddr +dspram-base+) (< paddr (+ +dspram-base+ +dspram-size+))) paddr)
-        ((and (>= paddr +fcram-phys+) (< paddr (+ +fcram-phys+ +fcram-size+)))
-         (let ((i (ash (- paddr +fcram-phys+) -12)))
-           (cond ((and (= (aref *fc-owner* i) +fc-other+) (/= (aref *fc-va* i) 0))
-                  (+ (aref *fc-va* i) (logand paddr #xFFF)))
-                 ((< (- paddr +fcram-phys+) *app-size*) (+ *linear-base* (- paddr +fcram-phys+)))
-                 (t 0))))
+        ((and (>= paddr +fcram-phys+) (< paddr (+ +fcram-phys+ +fcram-size+))) (+ *linear-base* (- paddr +fcram-phys+)))
         (t 0)))
 
 (defun ctr-vaddr->paddr (va)
   "the physical address behind virtual VA, 0 for none"
   (declare (type u32 va))
-  (cond ((and (>= va *linear-base*) (< va (+ *linear-base* *app-size*))) (+ +fcram-phys+ (- va *linear-base*)))
+  (cond ((linear-p va) (+ +fcram-phys+ (- va *linear-base*)))
         ((and (>= va +vram-base+) (< va (+ +vram-base+ +vram-size+))) (+ +vram-phys+ (- va +vram-base+)))
         ((and (>= va +dspram-base+) (< va (+ +dspram-base+ +dspram-size+))) va)
         ((< (ash va -12) +map-pages+)
          (let ((f (aref *pg-fc* (ash va -12))))
            (if (= f 0) 0 (+ +fcram-phys+ (* (- f 1) +page+) (logand va #xFFF)))))
-        (t
-         ;; a service's block, mapped in the shared area: its pages say where
-         (let ((r 0))
-           (declare (type u32 r))
-           (dotimes (i +fc-pages+)
-             (when (and (= r 0) (= (aref *fc-owner* i) +fc-other+) (= (aref *fc-va* i) (logand va #xFFFFF000)))
-               (setq r (+ +fcram-phys+ (* i +page+) (logand va #xFFF)))))
-           r))))
+        (t 0)))
 
 ;;; ---- aliases: ControlMemory MAP, a memory block at a second address ---------------------------------
 
