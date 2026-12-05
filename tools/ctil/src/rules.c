@@ -24,7 +24,7 @@ static void *rules_malloc(size_t sz)
 	void *p = malloc(sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_RULES_STANDALONE
-		ctil_error(NULL, "rules: out of memory");
+		ctil_error(ABSENT, "rules: out of memory");
 #else
 		abort();
 #endif
@@ -37,7 +37,7 @@ static void *rules_calloc(size_t n, size_t sz)
 	void *p = calloc(n ? n : 1, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_RULES_STANDALONE
-		ctil_error(NULL, "rules: out of memory");
+		ctil_error(ABSENT, "rules: out of memory");
 #else
 		abort();
 #endif
@@ -50,7 +50,7 @@ static void *rules_realloc(void *ptr, size_t sz)
 	void *p = realloc(ptr, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_RULES_STANDALONE
-		ctil_error(NULL, "rules: out of memory");
+		ctil_error(ABSENT, "rules: out of memory");
 #else
 		abort();
 #endif
@@ -546,13 +546,13 @@ static int64_t rules_i64(L x, const char *what, L form)
 {
 	if (!INTP(x))
 		ctil_error(form, "%%rules: %s must be integer, got %s", what, print_to_string(x, 1));
-	return (int64_t)iv_lo(x->u.i);
+	return (int64_t)iv_lo(INT_IV(x));
 }
 
 static int rules_flag(L x)
 {
 	if (!truthy(x)) return 0;
-	if (INTP(x) && iv_sign(x->u.i) == 0) return 0;
+	if (INTP(x) && iv_sign(INT_IV(x)) == 0) return 0;
 	return 1;
 }
 

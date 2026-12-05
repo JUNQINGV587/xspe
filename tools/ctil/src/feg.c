@@ -32,7 +32,7 @@ static void *feg_malloc(size_t sz)
 	void *p = malloc(sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_FEG_STANDALONE
-		ctil_error(NULL, "feg: out of memory");
+		ctil_error(ABSENT, "feg: out of memory");
 #else
 		abort();
 #endif
@@ -45,7 +45,7 @@ static void *feg_calloc(size_t n, size_t sz)
 	void *p = calloc(n ? n : 1, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_FEG_STANDALONE
-		ctil_error(NULL, "feg: out of memory");
+		ctil_error(ABSENT, "feg: out of memory");
 #else
 		abort();
 #endif
@@ -58,7 +58,7 @@ static void *feg_realloc(void *ptr, size_t sz)
 	void *p = realloc(ptr, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_FEG_STANDALONE
-		ctil_error(NULL, "feg: out of memory");
+		ctil_error(ABSENT, "feg: out of memory");
 #else
 		abort();
 #endif
@@ -981,7 +981,7 @@ static uint8_t feg_sym_to_op(L sym, L form)
 	if (!SYMBOLP(sym))
 		ctil_error(form, "%%feg: expected op symbol, got %s", print_to_string(sym, 1));
 	/* a keyword's name keeps its colon (obj.c's pkg_intern): the op is the name after it */
-	s = sym->u.s.name[0] == ':' ? sym->u.s.name + 1 : sym->u.s.name;
+	s = SYM_NAME(sym)[0] == ':' ? SYM_NAME(sym) + 1 : SYM_NAME(sym);
 	if (!strcmp(s, "ADD") || !strcmp(s, "+")) return FEG_ADD;
 	if (!strcmp(s, "SUB") || !strcmp(s, "-")) return FEG_SUB;
 	if (!strcmp(s, "MUL") || !strcmp(s, "*")) return FEG_MUL;
@@ -1025,7 +1025,7 @@ static int64_t feg_i64(L x, const char *what, L form)
 {
 	if (!INTP(x))
 		ctil_error(form, "%%feg: %s must be integer, got %s", what, print_to_string(x, 1));
-	return (int64_t)iv_lo(x->u.i);
+	return (int64_t)iv_lo(INT_IV(x));
 }
 
 static int32_t feg_parse_expr(struct ctil_feg *g, L x, L form)
@@ -1034,7 +1034,7 @@ static int32_t feg_parse_expr(struct ctil_feg *g, L x, L form)
 	uint8_t op;
 
 	if (INTP(x))
-		return ctil_feg_add_const(g, (int64_t)iv_lo(x->u.i));
+		return ctil_feg_add_const(g, (int64_t)iv_lo(INT_IV(x)));
 	if (!CONSP(x))
 		ctil_error(form, "%%feg: bad expr %s", print_to_string(x, 1));
 	hd = CAR(x);
@@ -1083,7 +1083,7 @@ static int32_t feg_parse_pat(struct pbuf *pb, L x, L form)
 	uint8_t op;
 
 	if (INTP(x))
-		return pbuf_push(pb, FEG_CONST, 0, 0, (int64_t)iv_lo(x->u.i));
+		return pbuf_push(pb, FEG_CONST, 0, 0, (int64_t)iv_lo(INT_IV(x)));
 	if (!CONSP(x))
 		ctil_error(form, "%%feg: bad pattern %s", print_to_string(x, 1));
 	hd = CAR(x);

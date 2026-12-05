@@ -4998,7 +4998,7 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 	case LT_INT:
 		if (!INTP(v) || is_wide_t(t))
 			return -1;
-		if (iv_sign(v->u.i) == 0)
+		if (iv_sign(INT_IV(v)) == 0)
 			return count;
 		if (count >= GZERO_MAX)
 			return -1;
@@ -5015,7 +5015,7 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 		return count + 1;
 	case LT_F32:
 	case LT_F64: {
-		double d = v->kind == K_FLT ? v->u.f.v : iv_to_double(v->u.i);
+		double d = KIND(v) == K_FLT ? FLT_V(v) : iv_to_double(INT_IV(v));
 		if (d == 0.0 && !signbit(d))
 			return count;
 		if (count >= GZERO_MAX)
@@ -5028,15 +5028,15 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 	case LT_STRUCT: {
 		L slots, parent, sl;
 		int np, i;
-		if (!sname)
+		if (sname == ABSENT)
 			sname = t->sname;
-		if (v->kind != K_STRUCT)
+		if (KIND(v) != K_STRUCT)
 			return -1;
 		slots = struct_slots(sname), parent = struct_parent(sname);
 		np = parent != NIL ? list_length(struct_slots(parent)) : 0;
 		if (parent != NIL) {
 			struct obj pv = *v;
-			pv.u.st.type = parent;
+			STRUCT_TYPE(&pv) = parent;
 			count = gzero_stores(b, fmt("%s.base", lhs), &pv, t, parent, count, form);
 			if (count < 0)
 				return -1;
@@ -5047,9 +5047,9 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 			if (i < np)
 				continue;
 			st = lt_parse(car(CDR(CDR(CAR(sl)))), CAR(sl));
-			sv = v->u.st.slots[i];
+			sv = STRUCT_SLOTS(v)[i];
 			count = gzero_stores(b, fmt("%s.%s", lhs, mangle("f_", car(CAR(sl)))), sv, st,
-					     st->k == LT_STRUCT ? st->sname : NULL, count, form);
+					     st->k == LT_STRUCT ? st->sname : ABSENT, count, form);
 			if (count < 0)
 				return -1;
 		}
@@ -5057,23 +5057,23 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 	}
 	case LT_ARRAY: {
 		long i, n;
-		if (v->kind == K_STR) {
-			for (i = 0; i < (long)v->u.str.n; i++) {
-				if (v->u.str.p[i] == 0)
+		if (KIND(v) == K_STR) {
+			for (i = 0; i < (long)STR_N(v); i++) {
+				if (STR_P(v)[i] == 0)
 					continue;
 				if (count >= GZERO_MAX)
 					return -1;
-				sb_printf(b, "\t%s[%ld] = %u;\n", lhs, i, (unsigned char)v->u.str.p[i]);
+				sb_printf(b, "\t%s[%ld] = %u;\n", lhs, i, (unsigned char)STR_P(v)[i]);
 				count++;
 			}
 			return count;
 		}
-		if (v->kind != K_VEC)
+		if (KIND(v) != K_VEC)
 			return -1;
-		n = (long)v->u.vec.n;
+		n = (long)VEC_N(v);
 		for (i = 0; i < n; i++) {
-			count = gzero_stores(b, fmt("%s[%ld]", lhs, i), v->u.vec.p[i], t->elem,
-					     t->elem->k == LT_STRUCT ? t->elem->sname : NULL, count, form);
+			count = gzero_stores(b, fmt("%s[%ld]", lhs, i), VEC_P(v)[i], t->elem,
+					     t->elem->k == LT_STRUCT ? t->elem->sname : ABSENT, count, form);
 			if (count < 0)
 				return -1;
 		}
@@ -5234,7 +5234,7 @@ void lower_program(FILE *out, const char *resolutes)
 		if ((g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && leaves_of(g->t, GZERO_MIN) >= GZERO_MIN) {
 			sbuf z = {0, 0, 0};
 			if (gzero_stores(&z, g->t->k == LT_ARRAY ? fmt("(%s)", g->cname) : g->cname, SYM_VALUE(g->sym),
-					 g->t, NULL, 0, g->sym) >= 0) {
+					 g->t, ABSENT, 0, g->sym) >= 0) {
 				if (g->t->k == LT_STRUCT)
 					fprintf(out, "static struct %s %s;\n", mangle("s_", g->t->sname), g->cname);
 				else

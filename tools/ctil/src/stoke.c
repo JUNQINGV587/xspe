@@ -769,7 +769,7 @@ static int st_flag(L x)
 {
 	if (x == NIL)
 		return 0;
-	if (INTP(x) && iv_sign(x->u.i) == 0)
+	if (INTP(x) && iv_sign(INT_IV(x)) == 0)
 		return 0;
 	return 1;
 }
@@ -778,7 +778,7 @@ static uint64_t st_u64(L x, L form, const char *what)
 {
 	if (!INTP(x))
 		ctil_error(form, "%s: expected integer", what);
-	return iv_lo(x->u.i);
+	return iv_lo(INT_IV(x));
 }
 
 static int st_parse_op_sym(L sym)
@@ -787,7 +787,7 @@ static int st_parse_op_sym(L sym)
 	int i;
 	if (!SYMBOLP(sym))
 		return -1;
-	s = sym->u.s.name;
+	s = SYM_NAME(sym);
 	if (s[0] == ':')
 		s++;
 	for (i = ST_SO_ADD; i < ST_SO_N; i++) {
@@ -808,12 +808,12 @@ static int st_lower_expr_rec(L expr, struct ctil_stoke_prog *p, int *at,
 	memset(out, 0, sizeof *out);
 	if (INTP(expr)) {
 		out->kind = 2;
-		out->k = iv_lo(expr->u.i) & mask;
+		out->k = iv_lo(INT_IV(expr)) & mask;
 		return 1;
 	}
 	if (!CONSP(expr) || !SYMBOLP(CAR(expr)))
 		return 0;
-	s = CAR(expr)->u.s.name;
+	s = SYM_NAME(CAR(expr));
 	if (s[0] == ':')
 		s++;
 	if (!strcmp(s, "VAR")) {
@@ -821,7 +821,7 @@ static int st_lower_expr_rec(L expr, struct ctil_stoke_prog *p, int *at,
 		int64_t v;
 		if (!INTP(id))
 			return 0;
-		v = iv_to_i64(id->u.i);
+		v = iv_to_i64(INT_IV(id));
 		if (v < 0 || v >= np)
 			return 0;
 		out->kind = 0;
@@ -989,9 +989,9 @@ DEF(p_stoke_search)
 	if (beta_arg != NIL) {
 		double b = 1.0;
 		if (INTP(beta_arg))
-			b = iv_to_double(beta_arg->u.i);
-		else if (beta_arg->kind == K_FLT)
-			b = beta_arg->u.f.v;
+			b = iv_to_double(INT_IV(beta_arg));
+		else if (KIND(beta_arg) == K_FLT)
+			b = FLT_V(beta_arg);
 		if (b <= 0.0)
 			b = 1.0;
 		cfg.beta_q10 = (uint32_t)(b * 1024.0 + 0.5);
@@ -1010,9 +1010,9 @@ DEF(p_stoke_search)
 			if (op <= 0 || op >= ST_SO_N)
 				continue;
 			if (INTP(CDR(entry)))
-				cv = iv_to_double(CDR(entry)->u.i);
-			else if (CDR(entry)->kind == K_FLT)
-				cv = CDR(entry)->u.f.v;
+				cv = iv_to_double(INT_IV(CDR(entry)));
+			else if (KIND(CDR(entry)) == K_FLT)
+				cv = FLT_V(CDR(entry));
 			if (cv < 0.0)
 				cv = 0.0;
 			cfg.op_cost[op] = (uint32_t)(cv * (double)CTIL_ST_COST_UNIT + 0.5);
@@ -1020,7 +1020,7 @@ DEF(p_stoke_search)
 	}
 
 	if (backend_arg != NIL && SYMBOLP(backend_arg)) {
-		const char *bn = backend_arg->u.s.name;
+		const char *bn = SYM_NAME(backend_arg);
 		if (bn[0] == ':')
 			bn++;
 		if (!strcmp(bn, "GPU") || !strcmp(bn, "VULKAN"))

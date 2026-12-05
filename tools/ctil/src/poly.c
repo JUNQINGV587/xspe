@@ -16,7 +16,7 @@ static void *pi_calloc(size_t n, size_t sz)
 	void *p = calloc(n ? n : 1, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_POLY_STANDALONE
-		ctil_error(NULL, "poly: out of memory");
+		ctil_error(ABSENT, "poly: out of memory");
 #else
 		abort();
 #endif
@@ -29,7 +29,7 @@ static void *pi_realloc(void *ptr, size_t sz)
 	void *p = realloc(ptr, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_POLY_STANDALONE
-		ctil_error(NULL, "poly: out of memory");
+		ctil_error(ABSENT, "poly: out of memory");
 #else
 		abort();
 #endif
@@ -383,17 +383,17 @@ static int parse_pexpr(struct pbuf *b, L x, L form)
 	const char *s;
 
 	if (INTP(x))
-		return pbuf_push(b, POP_CONST, -1, -1, (int64_t)iv_lo(x->u.i));
+		return pbuf_push(b, POP_CONST, -1, -1, (int64_t)iv_lo(INT_IV(x)));
 	if (!CONSP(x) || !SYMBOLP(CAR(x)))
 		return -1;
 	hd = CAR(x);
 	/* a keyword's name keeps its colon (obj.c's pkg_intern): the op is the name after it */
-	s = hd->u.s.name[0] == ':' ? hd->u.s.name + 1 : hd->u.s.name;
+	s = SYM_NAME(hd)[0] == ':' ? SYM_NAME(hd) + 1 : SYM_NAME(hd);
 	if (!strcmp(s, "VAR")) {
 		L id = car(CDR(x));
 		if (!INTP(id))
 			return -1;
-		return pbuf_push(b, POP_VAR, (int32_t)iv_to_i64(id->u.i), -1, 0);
+		return pbuf_push(b, POP_VAR, (int32_t)iv_to_i64(INT_IV(id)), -1, 0);
 	}
 	if (!strcmp(s, "NEG")) {
 		int a = parse_pexpr(b, car(CDR(x)), form);
@@ -414,7 +414,7 @@ static int parse_pexpr(struct pbuf *b, L x, L form)
 		int a = parse_pexpr(b, car(CDR(x)), form);
 		if (a < 0 || !INTP(k))
 			return -1;
-		return pbuf_push(b, POP_SHL, a, -1, iv_to_i64(k->u.i));
+		return pbuf_push(b, POP_SHL, a, -1, iv_to_i64(INT_IV(k)));
 	}
 	if (!strcmp(s, "WRAP") || !strcmp(s, "SEXT")) {
 		L w = car(CDR(x));
@@ -422,7 +422,7 @@ static int parse_pexpr(struct pbuf *b, L x, L form)
 		if (a < 0 || !INTP(w))
 			return -1;
 		return pbuf_push(b, !strcmp(s, "WRAP") ? POP_WRAP : POP_SEXT,
-		                 a, (int32_t)iv_to_i64(w->u.i), 0);
+		                 a, (int32_t)iv_to_i64(INT_IV(w)), 0);
 	}
 	return -1;
 }
@@ -435,7 +435,7 @@ static L poly_run_prim(L ea, L eb, L ew, L form, int detailed)
 
 	if (!INTP(ew))
 		ctil_error(form, "%%poly-identity: width must be integer");
-	w = (int)iv_to_i64(ew->u.i);
+	w = (int)iv_to_i64(INT_IV(ew));
 	ra = parse_pexpr(&ba, ea, form);
 	rb = parse_pexpr(&bb, eb, form);
 	if (ra < 0 || rb < 0) {

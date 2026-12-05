@@ -157,7 +157,7 @@ static int circ_kind(L x)
 static size_t circ_slot(L x)
 {
 	size_t i = (size_t)(((uintptr_t)x >> 4) * 0x9E3779B97F4A7C15ull) & (circ.cap - 1);
-	while (circ.key[i] && circ.key[i] != x)
+	while (circ.key[i] != ABSENT && circ.key[i] != x)
 		i = (i + 1) & (circ.cap - 1);
 	return i;
 }
@@ -168,7 +168,7 @@ static int *circ_find(L x)
 	if (!circ.n)
 		return NULL;
 	i = circ_slot(x);
-	return circ.key[i] ? &circ.val[i] : NULL;
+	return circ.key[i] != ABSENT ? &circ.val[i] : NULL;
 }
 
 static void circ_add(L x)
@@ -184,7 +184,7 @@ static void circ_add(L x)
 			ctil_error(ABSENT, "*print-circle*: out of memory");
 		circ.n = 0;
 		for (j = 0; j < old.cap; j++)
-			if (old.key[j]) {
+			if (old.key[j] != ABSENT) {
 				i = circ_slot(old.key[j]);
 				circ.key[i] = old.key[j];
 				circ.val[i] = old.val[j];

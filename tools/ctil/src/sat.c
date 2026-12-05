@@ -717,11 +717,11 @@ static void aig_read_vec(L seq, lit **out, int *len, L form)
 {
 	int n, i;
 	lit *v;
-	if (seq->kind == K_VEC) {
-		n = (int)seq->u.vec.n;
+	if (KIND(seq) == K_VEC) {
+		n = (int)VEC_N(seq);
 		v = xmalloc((size_t)(n ? n : 1) * sizeof *v);
 		for (i = 0; i < n; i++)
-			v[i] = lit_arg(seq->u.vec.p[i], form);
+			v[i] = lit_arg(VEC_P(seq)[i], form);
 	} else {
 		L cur = seq;
 		n = list_length(seq);
@@ -794,8 +794,8 @@ DEF(p_aig_udivrem)
 	vq = mk_vec((size_t)w, NIL);
 	vr = mk_vec((size_t)w, NIL);
 	for (i = 0; i < w; i++) {
-		vq->u.vec.p[i] = lit_obj(aig_mux(bz, L_FALSE, qq[i]));
-		vr->u.vec.p[i] = lit_obj(aig_mux(bz, L_FALSE, r[i]));
+		VEC_P(vq)[i] = lit_obj(aig_mux(bz, L_FALSE, qq[i]));
+		VEC_P(vr)[i] = lit_obj(aig_mux(bz, L_FALSE, r[i]));
 	}
 
 	free(raw_a);

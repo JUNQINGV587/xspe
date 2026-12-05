@@ -32,7 +32,7 @@ static void *fuse_malloc(size_t sz)
 	void *p = malloc(sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_FUSE_STANDALONE
-		ctil_error(NULL, "fuse: out of memory");
+		ctil_error(ABSENT, "fuse: out of memory");
 #else
 		abort();
 #endif
@@ -45,7 +45,7 @@ static void *fuse_calloc(size_t n, size_t sz)
 	void *p = calloc(n ? n : 1, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_FUSE_STANDALONE
-		ctil_error(NULL, "fuse: out of memory");
+		ctil_error(ABSENT, "fuse: out of memory");
 #else
 		abort();
 #endif
@@ -999,7 +999,7 @@ static uint8_t fuse_sym_to_op(L sym, L form)
 	if (!SYMBOLP(sym))
 		ctil_error(form, "%%fuse: expected op symbol, got %s", print_to_string(sym, 1));
 	/* a keyword's name keeps its colon (obj.c's pkg_intern): the op is the name after it */
-	s = sym->u.s.name[0] == ':' ? sym->u.s.name + 1 : sym->u.s.name;
+	s = SYM_NAME(sym)[0] == ':' ? SYM_NAME(sym) + 1 : SYM_NAME(sym);
 	if (!strcmp(s, "NONE"))  return FOP_NONE;
 	if (!strcmp(s, "CONST")) return FOP_CONST;
 	if (!strcmp(s, "VAR"))   return FOP_VAR;
@@ -1027,13 +1027,13 @@ static int64_t fuse_i64(L x, const char *what, L form)
 {
 	if (!INTP(x))
 		ctil_error(form, "%%fuse: %s must be integer, got %s", what, print_to_string(x, 1));
-	return (int64_t)iv_lo(x->u.i);
+	return (int64_t)iv_lo(INT_IV(x));
 }
 
 static double fuse_num(L x, const char *what, L form)
 {
-	if (INTP(x)) return iv_to_double(x->u.i);
-	if (x->kind == K_FLT) return x->u.f.v;
+	if (INTP(x)) return iv_to_double(INT_IV(x));
+	if (KIND(x) == K_FLT) return FLT_V(x);
 	ctil_error(form, "%%fuse: %s must be number, got %s", what, print_to_string(x, 1));
 	return 0.0;
 }
@@ -1041,14 +1041,14 @@ static double fuse_num(L x, const char *what, L form)
 static int fuse_flag(L x)
 {
 	if (!truthy(x)) return 0;
-	if (INTP(x) && iv_sign(x->u.i) == 0) return 0;
+	if (INTP(x) && iv_sign(INT_IV(x)) == 0) return 0;
 	return 1;
 }
 
 /* Parse node list: each node is (op a0 a1 a2 kv own cls pinned [wrap-w]) */
 static void fuse_parse_graph(L seq, struct ctil_fgraph *g, L form)
 {
-	int n = seq->kind == K_VEC ? (int)seq->u.vec.n : list_length(seq);
+	int n = KIND(seq) == K_VEC ? (int)VEC_N(seq) : list_length(seq);
 	L cur = seq;
 	int i, k;
 
@@ -1056,11 +1056,11 @@ static void fuse_parse_graph(L seq, struct ctil_fgraph *g, L form)
 		ctil_error(form, "%%fuse: nodes must be proper list or vector");
 	ctil_fg_init(g, n);
 	for (i = 0; i < n; i++) {
-		L nd = seq->kind == K_VEC ? seq->u.vec.p[i] : CAR(cur);
+		L nd = KIND(seq) == K_VEC ? VEC_P(seq)[i] : CAR(cur);
 		L f[9];
 		int nf = 0;
 		L p = nd;
-		if (seq->kind != K_VEC)
+		if (KIND(seq) != K_VEC)
 			cur = CDR(cur);
 		while (CONSP(p) && nf < 9) {
 			f[nf++] = CAR(p);
@@ -1095,14 +1095,14 @@ DEF(p_fuse_demanded)
 	w = fuse_calloc((size_t)(g.n ? g.n : 1), sizeof *w);
 	cur = A1;
 	for (i = 0; i < g.n; i++) {
-		L wi = A1->kind == K_VEC ? A1->u.vec.p[i] : CAR(cur);
-		if (A1->kind != K_VEC) cur = CDR(cur);
+		L wi = KIND(A1) == K_VEC ? VEC_P(A1)[i] : CAR(cur);
+		if (KIND(A1) != K_VEC) cur = CDR(cur);
 		w[i] = (int)fuse_i64(wi, "width", form);
 	}
 	ctil_fg_demanded(&g, w);
 	out = mk_vec((size_t)g.n, NIL);
 	for (i = 0; i < g.n; i++)
-		out->u.vec.p[i] = mk_int(iv_from_u64(g.dem[i]));
+		VEC_P(out)[i] = mk_int(iv_from_u64(g.dem[i]));
 	free(w);
 	ctil_fg_free(&g);
 	return out;
@@ -1122,10 +1122,10 @@ DEF(p_fuse_ranges)
 	clo = A1;
 	chi = A2;
 	for (i = 0; i < g.n; i++) {
-		L lo_x = A1->kind == K_VEC ? A1->u.vec.p[i] : CAR(clo);
-		L hi_x = A2->kind == K_VEC ? A2->u.vec.p[i] : CAR(chi);
-		if (A1->kind != K_VEC) clo = CDR(clo);
-		if (A2->kind != K_VEC) chi = CDR(chi);
+		L lo_x = KIND(A1) == K_VEC ? VEC_P(A1)[i] : CAR(clo);
+		L hi_x = KIND(A2) == K_VEC ? VEC_P(A2)[i] : CAR(chi);
+		if (KIND(A1) != K_VEC) clo = CDR(clo);
+		if (KIND(A2) != K_VEC) chi = CDR(chi);
 		tlo[i] = fuse_i64(lo_x, "tlo", form);
 		thi[i] = fuse_i64(hi_x, "thi", form);
 	}
@@ -1134,9 +1134,9 @@ DEF(p_fuse_ranges)
 	vlo = mk_vec((size_t)g.n, NIL);
 	vhi = mk_vec((size_t)g.n, NIL);
 	for (i = 0; i < g.n; i++) {
-		vr->u.vec.p[i] = BOOL(g.ranged[i]);
-		vlo->u.vec.p[i] = mk_int64(g.lo[i]);
-		vhi->u.vec.p[i] = mk_int64(g.hi[i]);
+		VEC_P(vr)[i] = BOOL(g.ranged[i]);
+		VEC_P(vlo)[i] = mk_int64(g.lo[i]);
+		VEC_P(vhi)[i] = mk_int64(g.hi[i]);
 	}
 	free(tlo);
 	free(thi);
@@ -1155,7 +1155,7 @@ static int fpbuf_push(struct fpbuf *b, uint8_t op, int a0, int a1, int a2, int64
 		b->cap = b->cap ? b->cap * 2 : 16;
 		b->p = realloc(b->p, (size_t)b->cap * sizeof *b->p);
 		if (!b->p)
-			ctil_error(NULL, "fuse: out of memory");
+			ctil_error(ABSENT, "fuse: out of memory");
 	}
 	memset(&b->p[b->n], 0, sizeof b->p[b->n]);
 	b->p[b->n].op = op;
@@ -1173,7 +1173,7 @@ static int fuse_parse_pat(struct fpbuf *b, L x, L form)
 	int ar;
 
 	if (INTP(x))
-		return fpbuf_push(b, FOP_CONST, -1, -1, -1, (int64_t)iv_lo(x->u.i));
+		return fpbuf_push(b, FOP_CONST, -1, -1, -1, (int64_t)iv_lo(INT_IV(x)));
 	if (!CONSP(x))
 		ctil_error(form, "%%fuse: bad pattern %s", print_to_string(x, 1));
 	hd = CAR(x);
@@ -1258,9 +1258,9 @@ DEF(p_fuse_cover)
 	vfz = mk_vec((size_t)g.n, NIL);
 	vby = mk_vec((size_t)g.n, NIL);
 	for (i = 0; i < g.n; i++) {
-		veff->u.vec.p[i] = mk_flt((double)g.eff[i], 1);
-		vfz->u.vec.p[i] = mk_int64(g.fz[i]);
-		vby->u.vec.p[i] = mk_int64(g.by[i]);
+		VEC_P(veff)[i] = mk_flt((double)g.eff[i], 1);
+		VEC_P(vfz)[i] = mk_int64(g.fz[i]);
+		VEC_P(vby)[i] = mk_int64(g.by[i]);
 	}
 	res = cons(vby, NIL);
 	res = cons(vfz, res);

@@ -17,7 +17,7 @@ static void *hl_calloc(size_t n, size_t sz)
 	void *p = calloc(n ? n : 1, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_HOLES_STANDALONE
-		ctil_error(NULL, "holes: out of memory");
+		ctil_error(ABSENT, "holes: out of memory");
 #else
 		abort();
 #endif
@@ -30,7 +30,7 @@ static void *hl_realloc(void *ptr, size_t sz)
 	void *p = realloc(ptr, sz ? sz : 1);
 	if (!p) {
 #ifndef CTIL_HOLES_STANDALONE
-		ctil_error(NULL, "holes: out of memory");
+		ctil_error(ABSENT, "holes: out of memory");
 #else
 		abort();
 #endif
@@ -648,13 +648,13 @@ static int64_t hl_i64(L x, const char *what, L form)
 {
 	if (!INTP(x))
 		ctil_error(form, "%%holes: %s must be integer", what);
-	return (int64_t)iv_lo(x->u.i);
+	return (int64_t)iv_lo(INT_IV(x));
 }
 
 static int hl_flag(L x)
 {
 	if (!truthy(x)) return 0;
-	if (INTP(x) && iv_sign(x->u.i) == 0) return 0;
+	if (INTP(x) && iv_sign(INT_IV(x)) == 0) return 0;
 	return 1;
 }
 
@@ -662,11 +662,11 @@ static int hl_read_col(L seq, int64_t **out, L form)
 {
 	int n, i;
 	int64_t *v;
-	if (seq->kind == K_VEC) {
-		n = (int)seq->u.vec.n;
+	if (KIND(seq) == K_VEC) {
+		n = (int)VEC_N(seq);
 		v = hl_calloc((size_t)(n ? n : 1), sizeof *v);
 		for (i = 0; i < n; i++)
-			v[i] = hl_i64(seq->u.vec.p[i], "col elem", form);
+			v[i] = hl_i64(VEC_P(seq)[i], "col elem", form);
 	} else {
 		L cur = seq;
 		n = list_length(seq);
@@ -821,8 +821,8 @@ DEF(p_snipdb_points)
 	for (j = 0; j < nin; j++) {
 		L v = mk_vec(CTIL_RULES_P, NIL);
 		for (i = 0; i < CTIL_RULES_P; i++)
-			v->u.vec.p[i] = mk_int(iv_from_u64((uint64_t)pts[(size_t)j * CTIL_RULES_P + i]));
-		out->u.vec.p[j] = v;
+			VEC_P(v)[i] = mk_int(iv_from_u64((uint64_t)pts[(size_t)j * CTIL_RULES_P + i]));
+		VEC_P(out)[j] = v;
 	}
 	return out;
 }

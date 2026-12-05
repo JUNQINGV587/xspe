@@ -359,24 +359,24 @@ double ctil_mca_dag_cost(const struct ctil_mca_uarch *u,
 
 static int64_t mca_i64_arg(L x, const char *what, L form)
 {
-	if (!INTP(x) || !iv_fits_i64(x->u.i))
+	if (!INTP(x) || !iv_fits_i64(INT_IV(x)))
 		ctil_error(form, "%%mca: %s must be an integer, got %s", what, print_to_string(x, 1));
-	return iv_to_i64(x->u.i);
+	return iv_to_i64(INT_IV(x));
 }
 
 static double mca_num_arg(L x, const char *what, L form)
 {
 	if (INTP(x))
-		return iv_to_double(x->u.i);
-	if (x->kind == K_FLT)
-		return x->u.f.v;
+		return iv_to_double(INT_IV(x));
+	if (KIND(x) == K_FLT)
+		return FLT_V(x);
 	ctil_error(form, "%%mca: %s must be a number, got %s", what, print_to_string(x, 1));
 }
 
 static size_t mca_seq_len(L s, const char *what, L form)
 {
-	if (s->kind == K_VEC)
-		return s->u.vec.n;
+	if (KIND(s) == K_VEC)
+		return VEC_N(s);
 	if (LISTP(s)) {
 		int n = list_length(s);
 		if (n < 0)
@@ -390,11 +390,11 @@ static size_t mca_seq_len(L s, const char *what, L form)
 static size_t mca_unpack_fields(L entry, L *fields, size_t maxf, L form)
 {
 	size_t n = 0;
-	if (entry->kind == K_VEC) {
-		n = entry->u.vec.n;
+	if (KIND(entry) == K_VEC) {
+		n = VEC_N(entry);
 		if (n > maxf)
 			ctil_error(form, "%%mca: instruction entry has %zu elements", n);
-		memcpy(fields, entry->u.vec.p, n * sizeof(L));
+		memcpy(fields, VEC_P(entry), n * sizeof(L));
 		return n;
 	}
 	if (LISTP(entry)) {
@@ -440,7 +440,7 @@ static int mca_flag_arg(L x)
 {
 	if (!truthy(x))
 		return 0;
-	if (INTP(x) && iv_sign(x->u.i) == 0)
+	if (INTP(x) && iv_sign(INT_IV(x)) == 0)
 		return 0;
 	return 1;
 }
@@ -458,13 +458,13 @@ static struct ctil_mca_insn *mca_parse_insns(L seq, uint32_t *nout, int loop, L 
 	arr = mca_calloc(n, sizeof *arr);
 
 	for (i = 0; i < n; i++) {
-		L entry = seq->kind == K_VEC ? seq->u.vec.p[i] : CAR(cur);
+		L entry = KIND(seq) == K_VEC ? VEC_P(seq)[i] : CAR(cur);
 		L f[11];
 		size_t nf;
 		int64_t uops, ports;
 		int k;
 
-		if (seq->kind != K_VEC)
+		if (KIND(seq) != K_VEC)
 			cur = CDR(cur);
 		nf = mca_unpack_fields(entry, f, 11, form);
 		if (nf != 7 && nf != 10 && nf != 11) {
@@ -540,7 +540,7 @@ DEF(p_mca_run)
 
 	pvec = mk_vec((size_t)u.nport, NIL);
 	for (p = 0; p < u.nport; p++)
-		pvec->u.vec.p[p] = mk_flt(r.pressure[p], 1);
+		VEC_P(pvec)[p] = mk_flt(r.pressure[p], 1);
 
 	res = cons(pvec, NIL);
 	res = cons(mca_limit_kw(r.limit), res);
