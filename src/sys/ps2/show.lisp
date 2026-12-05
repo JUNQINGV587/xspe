@@ -26,10 +26,11 @@
 ;;;;
 ;;;; --gs check: both draw every primitive; at every picture the CPU's picture
 ;;;; is made too, and the device's memory read back and compared word for
-;;;; word, each differing word near (every byte within 2: a float step one
-;;;; apart, doubled at most by modulation or blending; the check does not know
-;;;; a word's format, so a 16-bit pixel's channel one step apart can count as
-;;;; far) or far (the rest: a texel picked one over), said with where it is;
+;;;; word, each differing word near (a float step apart, by what the device
+;;;; last drew on its page: 32- and 24-bit colours each byte within 2, 16-bit
+;;;; colours each 5-bit channel within 1, depths within 1; GSVK-NEAR-P) or
+;;;; far (the rest: a texel or a pixel one over, as a quotient a float step
+;;;; under an integer gives), said with where it is;
 ;;;; then the device's
 ;;;; memory is set to the machine's, so each picture's differences are its
 ;;;; own.
@@ -200,15 +201,6 @@
 
 ;;; ---- the picture ---------------------------------------------------------------------------------------
 
-(defun gs-near-p (dev ref)
-  "are two words of local memory within the float bounds: each byte within 2 (HLE, the header)"
-  (declare (type u32 dev ref))
-  (let ((ok 1))
-    (dotimes (k 4)
-      (when (> (abs (- (ldb (byte 8 (* 8 k)) dev) (ldb (byte 8 (* 8 k)) ref))) 2)
-        (setq ok 0)))
-    (= ok 1)))
-
 (defun gs-check ()
   "--gs check: the device's memory against the machine's (near and far words), its picture's hash against
    the CPU's; then the device's memory is set to the machine's"
@@ -222,16 +214,25 @@
             (let ((d (gsvk:gsvk-word i)) (r (aref m i)))
               (unless (= d r)
                 (setq bad (+ bad 1))
-                (unless (gs-near-p d r)
+                (unless (gsvk:gsvk-near-p i d r)
                   (when (= far 0) (setq first i))
                   (setq far (+ far 1))))))
           (unless (= bad 0)
             (setq *gs-check-words* (+ *gs-check-words* bad) *gs-check-far* (+ *gs-check-far* far))
             (if (= far 0)
                 (say 1 "gs check picture " (udec *pictures*) ": " (udec bad) " words of local memory differ, all near")
-                (say 0 "gs check picture " (udec *pictures*) ": " (udec bad) " words of local memory differ, " (udec far)
-                     " far, the first far word " (hex first 5) " (page " (udec (ash first -11)) "): device "
-                     (hex (gsvk:gsvk-word first) 8) " machine " (hex (aref m first) 8))))))
+                (progn
+                  (host-write-string "gs check picture ") (host-write-udec *pictures*) (host-write-string ": ")
+                  (host-write-udec bad) (host-write-string " words of local memory differ, ") (host-write-udec far)
+                  (host-write-string " far, the first far word ") (host-write-hex first 5)
+                  (host-write-string " (page ") (host-write-udec (ash first -11))
+                  (case (gsvk:gsvk-page-kind (ash first -11))
+                    (1 (host-write-string ", last drawn there as 16-bit colours"))
+                    (2 (host-write-string ", last drawn there as 32- or 24-bit depths"))
+                    (3 (host-write-string ", last drawn there as 16-bit depths"))
+                    (t (host-write-string ", last drawn there as 32- or 24-bit colours, or never")))
+                  (host-write-string "): device ") (host-write-hex (gsvk:gsvk-word first) 8)
+                  (host-write-string " machine ") (host-write-hex (aref m first) 8) (host-newline))))))
     (unless (= hash *pic-hash*)
       (setq *gs-check-pictures* (+ *gs-check-pictures* 1))
       (say 1 "gs check picture " (udec *pictures*) ": the device's picture hashes " (hex hash 16)

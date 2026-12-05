@@ -28,6 +28,7 @@
   (:use :cl :core :isa.gs :present)
   (:export #:gsvk-open #:gsvk-open-p #:gsvk-upload-pages #:gsvk-draw #:gsvk-pages-of #:gsvk-drawn #:gsvk-declined
            #:gsvk-declined-sampling #:gsvk-declined-targets #:gsvk-declined-psm #:gsvk-pages-needed #:gsvk-bands
+           #:gsvk-near-p #:gsvk-near-kind-p #:gsvk-page-kind
            #:gsvk-drawn-x0 #:gsvk-drawn-y0 #:gsvk-drawn-x1 #:gsvk-drawn-y1 #:gsvk-drawn-fbp #:gsvk-drawn-fbw
            #:gsvk-drawn-fpsm #:gsvk-drawn-zbp #:gsvk-drawn-zpsm #:gsvk-drawn-z #:gsvk-xfer-begin #:gsvk-xfer-word #:gsvk-xfer-flush
            #:gsvk-xfer-active-p #:gsvk-picture #:gsvk-picture-hash #:gsvk-read #:gsvk-word
@@ -550,6 +551,10 @@
   (sh (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (256)))
   (shc (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (256)))
   (clut-on 0 :type u8) (banded 0 :type u8) (bands 0 :type u64)
+  ;; what the device last drew on each page: 0 32- or 24-bit colours, 1 16-bit colours, 2 32- or 24-bit depths,
+  ;; 3 16-bit depths (a check's near words are counted by it)
+  (page-kind (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (512)))
   (bp (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (512)))
   (bz (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (512)))
   (bt (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (512)))
@@ -805,6 +810,39 @@
 ;;; ---- drawing a primitive the abstract state holds ----------------------------------------------------
 
 (defun gsvk-drawn () (gv-drawn *gv*))
+
+(defun gsvk-page-kind (p)
+  "what the device last drew on page P: 0 32- or 24-bit colours, 1 16-bit colours, 2 and 3 depths (32/24, 16)"
+  (declare (type u32 p))
+  (aref (gv-page-kind *gv*) (logand p 511)))
+
+(defun absdiff (a b)
+  (declare (type u32 a b))
+  (if (> a b) (- a b) (- b a)))
+
+(defun gsvk-near-kind-p (kind dev ref)
+  "are the words DEV and REF of a page last drawn as KIND (GSVK-PAGE-KIND) a float step apart: 32- and 24-bit
+   colours each byte within 2, 16-bit colours each 5-bit channel within 1 (the alpha bit either way: an alpha at
+   128 may round over), depths within 1 (16-bit ones each half)"
+  (declare (type u32 kind dev ref))
+  (let ((ok 1))
+    (case kind
+      (1 (dotimes (h 2)
+           (let ((a (ldb (byte 16 (* 16 h)) dev)) (b (ldb (byte 16 (* 16 h)) ref)))
+             (dotimes (c 3)
+               (when (> (absdiff (ldb (byte 5 (* 5 c)) a) (ldb (byte 5 (* 5 c)) b)) 1) (setq ok 0))))))
+      (2 (when (> (absdiff dev ref) 1) (setq ok 0)))
+      (3 (dotimes (h 2)
+           (when (> (absdiff (ldb (byte 16 (* 16 h)) dev) (ldb (byte 16 (* 16 h)) ref)) 1) (setq ok 0))))
+      (t (dotimes (k 4)
+           (when (> (absdiff (ldb (byte 8 (* 8 k)) dev) (ldb (byte 8 (* 8 k)) ref)) 2) (setq ok 0)))))
+    (= ok 1)))
+
+(defun gsvk-near-p (word dev ref)
+  "are the device's word DEV and the reference's REF of local memory word WORD a float step apart (HLE's
+   expected difference), by what the device last drew on its page (GSVK-NEAR-KIND-P)"
+  (declare (type u32 word dev ref))
+  (gsvk-near-kind-p (gsvk-page-kind (ash word -11)) dev ref))
 (defun gsvk-bands () (gv-bands *gv*))
 (defun gsvk-declined-sampling () (gv-decl-tex *gv*))
 (defun gsvk-declined-targets () (gv-decl-fz *gv*))
@@ -1024,6 +1062,10 @@
             (host-write-udec (gv-tu1 v)) (host-write-string ",") (host-write-udec (gv-tv1 v))
             (host-write-string (if (= tme 1) "" " (not textured)")) (host-newline))
           (return-from gsvk-draw 0)))
+      (gsvk-pages-of (gv-page-kind v) fbp fbw fpsm px0 py0 px1 py1
+                     (case fpsm ((#x02 #x0A) 1) ((#x32 #x3A) 3) ((#x30 #x31) 2) (t 0)))
+      (when (= zw 1)
+        (gsvk-pages-of (gv-page-kind v) zbp fbw zpsm px0 py0 px1 py1 (if (or (= zpsm #x32) (= zpsm #x3A)) 3 2)))
       (gsvk-xfer-flush)
       (let* ((at 0) (indexed (if (= (gfx-ref g texture 0 clut-format) 0) 0 1))
              (dimx-lo 0) (dimx-hi 0))

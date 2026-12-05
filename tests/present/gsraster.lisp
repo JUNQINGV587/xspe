@@ -5,12 +5,13 @@
 ;; PABE, dithering, COLCLAMP, FBA, FBMSK, SCANMSK, into 32-, 24- and 16-bit frames with each depth format),
 ;; each drawn by both, through GS register writes. At each checkpoint the device's memory is read back and
 ;; compared word for word: the build's semantics are HLE's (floats on the device; docs/gfx.md), so a
-;; differing word is near (each byte within 2) or far; the far words must stay under a bound, and the
+;; differing word is near (a float step apart, GSVK-NEAR-P) or far; at most a few may be far, and the
 ;; device then starts again from the reference's memory. Primitives the device declines are drawn by the
 ;; reference alone and uploaded; a sprite or a triangle whose pages meet only between its bands of rows (a
 ;; frame running into the depth buffer's pages, a texture that is the frame buffer, a triangle copying rows it
-;; drew itself) is drawn by the device band after band. Lowered with the unix and vulkan resolutes and run on
-;; the real device (gpu.cmake); prints SKIP without one or without shaderInt64 and shaderFloat64.
+;; drew itself) is drawn by the device band after band; the near words' rule is checked by itself. Lowered
+;; with the unix and vulkan resolutes and run on the real device (gpu.cmake); prints SKIP without one or
+;; without shaderInt64 and shaderFloat64.
 
 (defpackage :present-gsraster-test
   (:use :cl :core :isa.gs :present :gsvk))
@@ -181,12 +182,24 @@
 
 ;;; ---- the check -----------------------------------------------------------------------------------------
 
-(defun near-p (d r)
-  (declare (type u32 d r))
-  (let ((ok 1))
-    (dotimes (k 4)
-      (when (> (abs (- (ldb (byte 8 (* 8 k)) d) (ldb (byte 8 (* 8 k)) r))) 2) (setq ok 0)))
-    (= ok 1)))
+(defun near-case (kind dev ref)
+  (declare (type u32 kind dev ref))
+  (host-write-string "  kind ") (host-write-udec kind) (host-write-string " ") (host-write-hex dev 8)
+  (host-write-string " against ") (host-write-hex ref 8)
+  (host-write-string (if (gsvk-near-kind-p kind dev ref) ": near" ": far")) (host-newline))
+
+(defun near-rule ()
+  "the check's near words by the page's kind: each a step inside the rule and one past it"
+  (host-write-string "near words:") (host-newline)
+  (near-case 0 #x80FF0102 #x82FD0300)          ; each byte within 2
+  (near-case 0 #x80FF0102 #x80FF0105)          ; one byte 3 apart
+  (near-case 1 #x9CA39882 #x98829CA3)          ; 16-bit: each 5-bit channel 1 apart, both halves
+  (near-case 1 #x98A29882 #xA0A39CA3)          ; a blue channel 2 apart (the bytes are within 8)
+  (near-case 1 #x00008000 #x00000000)          ; the alpha bit alone
+  (near-case 2 #x00FFFFFF #x01000000)          ; a depth 1 apart across a byte
+  (near-case 2 #x00010000 #x00010002)          ; 2 apart
+  (near-case 3 #x0001FFFF #x0002FFFE)          ; 16-bit depths: each half within 1
+  (near-case 3 #x00030000 #x00010000))         ; the upper half 2 apart
 
 (defun check (k)
   "the device's memory against the reference's: the near and far words; then the device starts again from
@@ -199,12 +212,13 @@
     (dotimes (i 1048576)
       (let ((d (gsvk-word i)) (r (aref m i)))
         (unless (= d r)
-          (if (near-p d r) (setq near (+ near 1)) (setq far (+ far 1))))))
+          (if (gsvk-near-p i d r) (setq near (+ near 1)) (setq far (+ far 1))))))
     (setq *near* (+ *near* near) *far* (+ *far* far))
     (dotimes (p 512) (setf (aref *newer* p) 1))
     (host-write-string "check ") (host-write-udec k)
-    ;; the bound: float steps one apart flip at most one texel at its edge in a few hundred covered pixels
-    (if (<= far 2000)
+    ;; RADV's divisions move a line's step or a texel pick one over now and then (2 far words in check 4 on
+    ;; 2026-12-05: a textured line a pixel apart); lavapipe's IEEE floats give none
+    (if (<= far 16)
         (host-write-string ": within the HLE bounds")
         (progn (host-write-string ": ") (host-write-udec near) (host-write-string " near, ")
                (host-write-udec far) (host-write-string " far words")))
@@ -237,8 +251,9 @@
        (spill-sprites)
        (feedback-triangles)
        (check (+ round 1)))
-     ;; the counts of words apart are the driver's (lavapipe's IEEE floats gave none, RADV's 1 near and 8 far
-     ;; on 2026-12-05), so only a check past the bound says them
+     ;; the counts of words apart are the driver's (lavapipe's IEEE floats gave none, RADV's 2 far on
+     ;; 2026-12-05), so only a check past the bound says them
+     (near-rule)
      (host-write-string "drawn there ") (host-write-udec (gsvk-drawn)) (host-write-string ", in bands ")
      (host-write-udec (gsvk-bands)) (host-write-string ", declined ") (host-write-udec (gsvk-declined)) (host-newline)
      (present-close))))
