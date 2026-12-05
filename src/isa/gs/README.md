@@ -81,7 +81,14 @@ wrote (each primitive's bounding box within the scissor, for FRAME and for
 ZBUF when depth is written; a local to local transfer's destination);
 `gs-transfer-begun`, a host to local transfer starts (BITBLTBUF, TRXPOS and
 TRXREG hold it); `gs-transfer-word`, its next 64 bits, before the reference
-stores them.
+stores them; `gs-reading`, the pixels the reference is about to read (a
+CLUT load, a local to host transfer, a copy's source and destination), so
+a presenter that has them newer gives them back first; `gs-drawn-elsewhere`,
+the primitive `gs-state` said is about to be drawn: 1 when the presenter
+drew it and the reference does not, 0 when the reference draws it, 2 when
+both do (a check). `gs-state` also says the CLUT buffer (the abstract
+state's `clut` group) when an indexed texture reads it and a load changed
+it.
 
 ## Tests
 

@@ -540,6 +540,10 @@
   ;; polygons after clipping.
   (immediate (:index 10 :count t :binding t)
     (x s32) (y s32) (z u32) (color u32) (u s32) (v s32) (s f32) (tt f32) (q f32 1.0) (fog u8 255) (w u32))
+  ;; a CLUT buffer: the colours indexed texels look up as the GPU holds them (the GS's 256 entries, loaded
+  ;; from local memory by TEX0's CLD; a 16-bit CLUT's in their low halves), TEXTURE 0 CLUT-FORMAT their format
+  (clut (:index 256 :binding t)
+    (value u32))
   ;; events
   (draw (:event t)
     (serial u32) (kind (enum draw-kind)) (count u32) (instances u32) (first u32) (vertex-offset s32)

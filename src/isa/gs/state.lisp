@@ -86,6 +86,8 @@
   (xfer-bits 0 :type (unsigned-byte 8))
   (clut (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (256)))
+  (clut-loads 0 :type (unsigned-byte 32)) ; CLUT loads made, and the count GS-STATE last said the CLUT at
+  (clut-said #xFFFFFFFF :type (unsigned-byte 32))
   (cbp0 0 :type (unsigned-byte 32))       ; the CLUT base pointers CLD 2..5 compare with
   (cbp1 0 :type (unsigned-byte 32))
   (gfx (make-gfx) :type gfx)
@@ -105,7 +107,21 @@
 ;;; A machine defines these again to keep a copy of local memory on a GPU (src/sys/ps2/show.lisp): what
 ;;; the reference wrote, and the words of a host to local transfer, each before the reference takes it.
 
-(declaim (notinline gs-written gs-transfer-begun gs-transfer-word))
+(declaim (notinline gs-written gs-transfer-begun gs-transfer-word gs-reading gs-drawn-elsewhere))
+
+(defun gs-reading (g bp bw psm x0 y0 x1 y1)
+  "the reference is about to read pixels X0..X1, Y0..Y1 of a buffer (a CLUT load, a local to host or local to
+   local transfer's source, a local to local transfer's destination it writes only part of a page of)"
+  (declare (type gsm g) (type (unsigned-byte 32) bp bw x0 y0 x1 y1) (type (unsigned-byte 8) psm)
+           (ignorable g bp bw psm x0 y0 x1 y1))
+  nil)
+
+(defun gs-drawn-elsewhere (g)
+  "the primitive the abstract state holds (GS-STATE) is about to be drawn -> 1 when a presenter drew it, and
+   the reference does not; 0 when the reference draws it (and says what it wrote, GS-WRITTEN); 2 when a
+   presenter drew it and the reference draws it too, to compare, saying nothing"
+  (declare (type gsm g) (ignorable g))
+  0)
 
 (defun gs-written (g bp bw psm x0 y0 x1 y1)
   "pixels X0..X1, Y0..Y1 (inclusive, each 0..2047) of the buffer at block BP, BW * 64 wide, of format PSM were
