@@ -59,7 +59,8 @@
   (apply-options)
   (setq sys.ps2::*video-told* 0)
   (unless (= sys.ps2::*gs-mode* 0)
-    (dotimes (p 512) (setf (aref sys.ps2::*gs-newer* p) 1 (aref sys.ps2::*gs-older* p) 0)))
+    (dotimes (p 512) (setf (aref sys.ps2::*gs-newer* p) 1 (aref sys.ps2::*gs-older* p) 0))
+    (setq sys.ps2::*gs-any-newer* 1))
   nil)
 
 (defun machine-before-save ()
@@ -162,7 +163,9 @@
          ", syscalls " (udec sys.ps2::*kern-syscalls*))
     (unless (= sys.ps2::*gs-mode* 0)
       (say 0 "run: gs on the GPU: " (udec (gsvk:gsvk-drawn)) " primitives drawn there, " (udec (gsvk:gsvk-declined))
-           " left to the CPU (they sample pages they write, or FRAME and ZBUF share a page), " (udec (gsvk:gsvk-dispatches))
+           " left to the CPU (" (udec (gsvk:gsvk-declined-sampling)) " sample pages they write, " (udec (gsvk:gsvk-declined-targets))
+           " write FRAME and ZBUF on a shared page, " (udec (gsvk:gsvk-declined-psm)) " name a PSM with no format), "
+           (udec (gsvk:gsvk-dispatches))
            " dispatches, " (udec (gsvk:gsvk-xfer-pixels)) " pixels transferred there, " (udec (gsvk:gsvk-xfer-declined))
            " transfers left to the CPU's copy (their pixels may share words), " (udec (gsvk:gsvk-uploaded-pages))
            " pages uploaded from it, " (udec sys.ps2::*gs-pulls*) " reads back")

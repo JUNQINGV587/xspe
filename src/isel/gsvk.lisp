@@ -27,6 +27,7 @@
 (defpackage :gsvk
   (:use :cl :core :isa.gs :present)
   (:export #:gsvk-open #:gsvk-open-p #:gsvk-upload-pages #:gsvk-draw #:gsvk-pages-of #:gsvk-drawn #:gsvk-declined
+           #:gsvk-declined-sampling #:gsvk-declined-targets #:gsvk-declined-psm #:gsvk-pages-needed
            #:gsvk-drawn-x0 #:gsvk-drawn-y0 #:gsvk-drawn-x1 #:gsvk-drawn-y1 #:gsvk-drawn-fbp #:gsvk-drawn-fbw
            #:gsvk-drawn-fpsm #:gsvk-drawn-zbp #:gsvk-drawn-zpsm #:gsvk-drawn-z #:gsvk-xfer-begin #:gsvk-xfer-word #:gsvk-xfer-flush
            #:gsvk-xfer-active-p #:gsvk-picture #:gsvk-picture-hash #:gsvk-read #:gsvk-word
@@ -541,6 +542,8 @@
   (dx0 0 :type u32) (dy0 0 :type u32) (dx1 0 :type u32) (dy1 0 :type u32)
   (fbp 0 :type u32) (fbw 0 :type u32) (fpsm 0 :type u8) (zbp 0 :type u32) (zpsm 0 :type u8) (zw 0 :type u8)
   (drawn 0 :type u64) (declined-draws 0 :type u64)
+  (decl-tex 0 :type u64) (decl-fz 0 :type u64) (decl-psm 0 :type u64)  ; declined: by sampling, FRAME/ZBUF, PSM
+  (tu0 0 :type u32) (tv0 0 :type u32) (tu1 0 :type u32) (tv1 0 :type u32)  ; the texels it may sample
   ;; the pages of the primitive's FRAME, ZBUF and texture, to find where they meet
   (pages (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (512)))
@@ -793,6 +796,65 @@
 ;;; ---- drawing a primitive the abstract state holds ----------------------------------------------------
 
 (defun gsvk-drawn () (gv-drawn *gv*))
+(defun gsvk-declined-sampling () (gv-decl-tex *gv*))
+(defun gsvk-declined-targets () (gv-decl-fz *gv*))
+(defun gsvk-declined-psm () (gv-decl-psm *gv*))
+
+(defun gsvk-pages-needed (want)
+  "mark in WANT (512) the pages the last primitive GSVK-DRAW looked at reads or writes: FRAME's, ZBUF's, its
+   texels'"
+  (declare (type (simple-array (unsigned-byte 8) (512)) want))
+  (let ((v *gv*))
+    (dotimes (p 512)
+      (when (or (= (aref (gv-pages v) p) 1) (= (aref (gv-zpages v) p) 1) (= (aref (gv-tpages v) p) 1))
+        (setf (aref want p) 1))))
+  nil)
+
+(defun clamp-texel (c size mode lo hi)
+  "a texel coordinate range's end C (whole texels) as CLAMP's MODE leaves it: -1 when it may wrap anywhere"
+  (declare (type s32 c) (type u32 size mode lo hi))
+  (case mode
+    (1 (max 0 (min c (- size 1))))
+    (2 (max lo (min c hi)))
+    (t (if (and (>= c 0) (< c size)) c -1))))
+
+(defun texel-rect (g n tw th)
+  "the texels the primitive of N immediate vertices may sample, into (TU0 TV0 TU1 TV1): its vertices'
+   coordinates' range a texel wider (a perspective coordinate's extremes are at the vertices), kept within
+   the texture by the wrap modes, or all of the texture when a repeat may take it anywhere"
+  (declare (type gfx g) (type u32 n tw th))
+  (let ((v *gv*) (fst (- 1 (gfx-ref g coordinates perspective))) (sprite (= n 2))
+        (u0 #x7FFFFFFF) (u1 (- #x7FFFFFFF)) (w0 #x7FFFFFFF) (w1 (- #x7FFFFFFF)))
+    (declare (type s32 u0 u1 w0 w1))
+    (dotimes (i n)
+      (let* ((qi (if (and sprite (= fst 0)) (gfx-ref g immediate 1 q) (gfx-ref g immediate i q)))
+             (q (if (= qi 0.0) 1.0e-30 qi))
+             (su (if (= fst 1) (ash (gfx-ref g immediate i u) -4)
+                     (let ((f (* (/ (gfx-ref g immediate i s) q) (float tw 1.0))))
+                       (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f)))))
+             (sv (if (= fst 1) (ash (gfx-ref g immediate i v) -4)
+                     (let ((f (* (/ (gfx-ref g immediate i tt) q) (float th 1.0))))
+                       (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f))))))
+        (setq u0 (min u0 su) u1 (max u1 su) w0 (min w0 sv) w1 (max w1 sv))
+        ;; a Q of no positive value: S / Q is not bounded by the vertices' values, so any texel may be read
+        (when (and (= fst 0) (<= qi 0.0))
+          (setq u0 -1000000 u1 1000000 w0 -1000000 w1 1000000))))
+    (let ((a (clamp-texel (- u0 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
+                          (gfx-ref g sampler 0 region-u1)))
+          (b (clamp-texel (+ u1 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
+                          (gfx-ref g sampler 0 region-u1)))
+          (c (clamp-texel (- w0 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
+                          (gfx-ref g sampler 0 region-v1)))
+          (d (clamp-texel (+ w1 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
+                          (gfx-ref g sampler 0 region-v1))))
+      ;; region repeat maps any coordinate inside the texture's region: all of it
+      (if (or (< a 0) (< b 0) (= (wrap-code (gfx-ref g sampler 0 address-u)) 3))
+          (setf (gv-tu0 v) 0 (gv-tu1 v) (- tw 1))
+          (setf (gv-tu0 v) (min a b) (gv-tu1 v) (max a b)))
+      (if (or (< c 0) (< d 0) (= (wrap-code (gfx-ref g sampler 0 address-v)) 3))
+          (setf (gv-tv0 v) 0 (gv-tv1 v) (- th 1))
+          (setf (gv-tv0 v) (min c d) (gv-tv1 v) (max c d)))))
+  nil)
 (defun gsvk-declined () (gv-declined-draws *gv*))
 (defun gsvk-drawn-x0 () (gv-dx0 *gv*)) (defun gsvk-drawn-y0 () (gv-dy0 *gv*))
 (defun gsvk-drawn-x1 () (gv-dx1 *gv*)) (defun gsvk-drawn-y1 () (gv-dy1 *gv*))
@@ -864,20 +926,45 @@
         (dotimes (p 512) (setf (aref pages p) 0 (aref zp p) 0 (aref tp p) 0))
         (gsvk-pages-of pages fbp fbw fpsm px0 py0 px1 py1 1)
         (when (= zw 1) (gsvk-pages-of zp zbp fbw zpsm px0 py0 px1 py1 1))
-        (when (= tme 1) (gsvk-pages-of tp tbp tbw tpsm 0 0 (- tw 1) (- th 1) 1))
+        (when (= tme 1)
+          (texel-rect g n tw th)
+          (gsvk-pages-of tp tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) 1))
         (dotimes (p 512)
-          (when (or (and (= (aref tp p) 1) (or (= (aref pages p) 1) (= (aref zp p) 1)))
-                    (and (= (aref pages p) 1) (= (aref zp p) 1)))
-            (setq clash 1)))
+          (when (and (= (aref tp p) 1) (or (= (aref pages p) 1) (= (aref zp p) 1)))
+            (setq clash 1))
+          (when (and (= clash 0) (= (aref pages p) 1) (= (aref zp p) 1))
+            (setq clash 2)))
         ;; a PSM the GS has no such format for: GS-STATE says it as d16 in the plain layout, which no Z
         ;; format has; the reference reads it as words, which the device does not know to do
         (when (or (and (= (gfx-ref g color-target 0 format) (texfmt-code d16))
                        (= (gfx-ref g attachment 0 layout) (gfx-code texture-layout gs-swizzle)))
                   (and (= zte 1) (= (gfx-ref g depth-target format) (texfmt-code d16))
                        (= (gfx-ref g depth-attachment layout) (gfx-code texture-layout gs-swizzle))))
-          (setq clash 1))
+          (setq clash 3))
         (unless (= clash 0)
           (setf (gv-declined-draws v) (+ (gv-declined-draws v) 1))
+          (case clash
+            (1 (setf (gv-decl-tex v) (+ (gv-decl-tex v) 1)))
+            (2 (setf (gv-decl-fz v) (+ (gv-decl-fz v) 1)))
+            (t (setf (gv-decl-psm v) (+ (gv-decl-psm v) 1))))
+          ;; the first of each reason said once, with what it named
+          (when (or (and (= clash 1) (= (gv-decl-tex v) 1)) (and (= clash 2) (= (gv-decl-fz v) 1))
+                    (and (= clash 3) (= (gv-decl-psm v) 1)))
+            (host-write-string (case clash (1 "gsvk: a primitive samples pages it writes")
+                                 (2 "gsvk: a primitive writes FRAME and ZBUF on a shared page")
+                                 (t "gsvk: a primitive names a PSM with no format")))
+            (host-write-string " (the reference draws such ones; this one said once): pixels ")
+            (host-write-udec px0) (host-write-string ",") (host-write-udec py0) (host-write-string " to ")
+            (host-write-udec px1) (host-write-string ",") (host-write-udec py1)
+            (host-write-string ", FRAME block ") (host-write-udec fbp) (host-write-string " width ") (host-write-udec fbw)
+            (host-write-string " psm ") (host-write-hex fpsm 2)
+            (host-write-string ", ZBUF block ") (host-write-udec zbp) (host-write-string " psm ") (host-write-hex zpsm 2)
+            (host-write-string " written ") (host-write-udec zw)
+            (host-write-string ", texture block ") (host-write-udec tbp) (host-write-string " width ") (host-write-udec tbw)
+            (host-write-string " psm ") (host-write-hex tpsm 2) (host-write-string " texels ")
+            (host-write-udec (gv-tu0 v)) (host-write-string ",") (host-write-udec (gv-tv0 v)) (host-write-string " to ")
+            (host-write-udec (gv-tu1 v)) (host-write-string ",") (host-write-udec (gv-tv1 v))
+            (host-write-string (if (= tme 1) "" " (not textured)")) (host-newline))
           (return-from gsvk-draw 0)))
       (gsvk-xfer-flush)
       (let* ((at (present-raster-block-data 1024)) (indexed (if (= (gfx-ref g texture 0 clut-format) 0) 0 1))

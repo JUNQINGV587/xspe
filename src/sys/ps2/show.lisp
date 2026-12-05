@@ -43,6 +43,8 @@
 (defvar *gs-newer* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *gs-older* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)) ; newer on the device
 (defvar *gs-want* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0))  ; pages a read needs
+(declaim (type u8 *gs-any-newer*))
+(defparameter *gs-any-newer* 1)           ; 0: no page is newer here (GS-SYNC has nothing to look for)
 (defparameter *gs-check-far* 0)           ; of the words that differed, those beyond the float bounds
 (defparameter *gs-pulls* 0)               ; reads back of pages newer on the device (a wait each)
 (defparameter *gs-image* 0)               ; the device's last picture
@@ -57,6 +59,7 @@
     (when (= r 0)
       ;; the device's memory starts as the machine's: all of it goes up before the first read
       (dotimes (p 512) (setf (aref *gs-newer* p) 1))
+      (setq *gs-any-newer* 1)
       (setq *pic-cpu* (if (= *gs-mode* 2) 1 0)))
     r))
 
@@ -83,12 +86,16 @@
         (loop for px from (floor x0 pw) to (floor x1 pw) do
           (let ((p (logand (+ base (* py across) px) 511)))
             (setf (aref *gs-newer* p) 1)
+            (setq *gs-any-newer* 1)
             ;; a buffer that starts within a page reaches into the next one
             (when two (setf (aref *gs-newer* (logand (+ p 1) 511)) 1)))))))
   nil)
 
 (defun gs-sync ()
   "the pages newer here onto the device, runs of them together"
+  (when (= *gs-any-newer* 0)
+    (return-from gs-sync nil))
+  (setq *gs-any-newer* 0)
   (let ((p 0))
     (declare (type u32 p))
     (loop while (< p 512) do
@@ -157,10 +164,11 @@
                     (gsvk:gsvk-pages-of *gs-older* (gsvk:gsvk-drawn-zbp) (gsvk:gsvk-drawn-fbw) (gsvk:gsvk-drawn-zpsm)
                                         x0 y0 x1 y1 1))))
               (if (= *gs-mode* 1) 1 2))
-            ;; declined: the reference draws it, over the device's newest pages
+            ;; declined: the reference draws it, over the device's newest pages of what it reads and writes
             (progn
               (when (= *gs-mode* 1)
-                (gs-want-all)
+                (dotimes (p 512) (setf (aref *gs-want* p) 0))
+                (gsvk:gsvk-pages-needed *gs-want*)
                 (gs-pull))
               0)))))
 
@@ -229,7 +237,8 @@
       (say 1 "gs check picture " (udec *pictures*) ": the device's picture hashes " (hex hash 16)
            ", the machine's " (hex *pic-hash* 16)))
     ;; each picture's differences its own: the device starts the next from the machine's memory
-    (dotimes (p 512) (setf (aref *gs-newer* p) 1)))
+    (dotimes (p 512) (setf (aref *gs-newer* p) 1))
+    (setq *gs-any-newer* 1))
   nil)
 
 ;; The console's output mode for the presenter (PRESENT-VIDEO-MODE), said again when SetGsCrt's mode or the
