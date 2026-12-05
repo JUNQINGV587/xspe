@@ -431,16 +431,16 @@
     (declare (type u32 at))
     (dotimes (i k at) (setq at (+ at (pv-texture-bytes n (ash w (- i)) (ash h (- i))))))))
 
-(defun pv-decode (p image address n w h level layer)
-  "LEVEL of the texture at ADDRESS (format N, level 0 W x H) decoded into IMAGE's LAYER -> 1, or 0 when there
-   is no room"
-  (declare (type present p) (type u32 image address n w h level layer))
+(defun pv-decode (p image address n w h level layer flip)
+  "LEVEL of the texture at ADDRESS (format N, level 0 W x H) decoded into IMAGE's LAYER (FLIP 1: its rows
+   bottom up) -> 1, or 0 when there is no room"
+  (declare (type present p) (type u32 image address n w h level layer flip))
   (let ((address (wrap 32 (+ address (pv-level-offset n w h level)))) (w (ash w (- level))) (h (ash h (- level))))
     (declare (type u32 address w h))
-    (pv-decode-at p image address n w h level layer)))
+    (pv-decode-at p image address n w h level layer flip)))
 
-(defun pv-decode-at (p image address n w h level layer)
-  (declare (type present p) (type u32 image address n w h level layer))
+(defun pv-decode-at (p image address n w h level layer flip)
+  (declare (type present p) (type u32 image address n w h level layer flip))
   (let ((bytes (* 4 w h)))
     (declare (type u32 bytes))
     (present-end-pass p)
@@ -450,7 +450,7 @@
       (when (> (+ at bytes) (pr-upload-size p)) (return-from pv-decode-at 0))
       (dotimes (y h)
         (dotimes (x w)
-          (host-vkp-put32 (+ at (* 4 (+ x (* y w)))) (isa.pica:pica-texel address w n x y))))
+          (host-vkp-put32 (+ at (* 4 (+ x (* (if (= flip 1) (- h 1 y) y) w)))) (isa.pica:pica-texel address w n x y))))
       (setf (pr-upload p) (+ at bytes))
       (host-vkp-texture-copy image level layer w h 1 at)
       (setq *pv-tex-decoded* (wrap 32 (+ *pv-tex-decoded* 1)))
@@ -458,13 +458,15 @@
 
 (defun pv-decode-levels (p g image address n w h levels layers)
   "LEVELS levels of the texture at ADDRESS (with LAYERS 6, a cube: G's other faces) into IMAGE, then sampled -> 1,
-   or 0 when one had no room"
+   or 0 when one had no room. A 2D texture's row k is memory's row k, sampled at (s, 1 - t): [SCARLETNX]
+   (raster.c texture_color) reads row h - 1 - t h. A cube face's rows are reversed: Vulkan's face coordinates
+   are ScarletNX's (raster.c cube), and Vulkan reads row t h of the face"
   (declare (type present p) (type gfx g) (type u32 image address n w h levels layers))
   (let ((ok 1))
     (declare (type u32 ok))
     (dotimes (f layers)
       (dotimes (k levels)
-        (when (= (pv-decode p image (pv-face g address f) n w h k f) 0) (setq ok 0))))
+        (when (= (pv-decode p image (pv-face g address f) n w h k f (if (= layers 6) 1 0)) 0) (setq ok 0))))
     (host-vkp-image-use image 1)
     ok))
 
@@ -657,8 +659,6 @@
                       (logior (ldb (byte 16 0) (gfx-ref g fog-lut i value))
                               (ash (ldb (byte 16 0) (gfx-ref g fog-lut i delta)) 16))))
     (host-vkp-put32 (+ at 36) (gfx-ref g lighting ambient))
-    (host-vkp-put32 (+ at 40) (gfx-ref g texture 0 width))
-    (host-vkp-put32 (+ at 44) (gfx-ref g texture 0 height))
     (host-vkp-put32 (+ at 48) (gfx-ref g shadow-texture bias))
     ;; the procedural texture's numbers and tables (envshade.lisp's word 6656 on)
     (when (= (gfx-ref g proctex enable) 1)

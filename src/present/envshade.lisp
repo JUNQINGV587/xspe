@@ -46,13 +46,12 @@
 
 (in-package :present)
 
-(declaim (type u32 *es-f32* *es-v2* *es-v3* *es-v4* *es-v2i* *es-u32* *es-i32* *es-bool* *es-glsl* *es-data* *es-p-u32*
+(declaim (type u32 *es-f32* *es-v2* *es-v3* *es-v4* *es-u32* *es-i32* *es-bool* *es-glsl* *es-data* *es-p-u32*
                *es-zero* *es-one* *es-half* *es-zero3* *es-one3* *es-half3*))
 (defparameter *es-f32* 0)
 (defparameter *es-v2* 0)
 (defparameter *es-v3* 0)
 (defparameter *es-v4* 0)
-(defparameter *es-v2i* 0)
 (defparameter *es-u32* 0)
 (defparameter *es-i32* 0)
 (defparameter *es-bool* 0)
@@ -375,64 +374,26 @@
   nil)
 
 ;;; ---- the shadow texture ------------------------------------------------------------------------
-;;; A 2D shadow texture (unit 0) holds in each RGBA8 texel a depth (r g b: 24 bits) and an intensity (a). The
-;;; fragment's depth is min(|w|, 1) in 24 bits less the bias (data word 12); each of the four texels around
-;;; (s, t) gives its intensity / 255 where its depth is larger, else 0 (a texel outside the texture: 0); the
-;;; four are mixed by the fractions, the result in every channel. Azahar's shadowTexture and CompareShadow
-;;; (the OpenGL renderer's fragment shader) [AZAHAR] *(unverified: from memory)*; the texture's width and
-;;; height are data words 10 and 11
+;;; A 2D shadow texture (unit 0) holds in each RGBA8 texel the word depth << 8 | strength (the depth in the
+;;; texel's r g b, the strength in its a). The texel at (s, t) (nearest: derive.lisp makes the sampler so)
+;;; gives its strength in every channel where its depth is not nearer than the fragment's, min(|w|, 1) in 24
+;;; bits less the bias (data word 12), else 0. [SCARLETNX] src/3ds/gpu/raster.c shadow_compare (Azahar's
+;;; DecodeD24S8Shadow)
 
-(defun es-shadow-texel (img ix iy w h z)
-  "the comparison at texel (IX, IY) (i32 ids) of IMG, W x H (i32 ids), against the depth Z (f32) -> an f32 id"
-  (declare (type u32 img ix iy w h z))
-  (let* ((m (es-m)) (zero (isa.spirv:spv-op m OpConstant *es-i32* :new 0)) (one (isa.spirv:spv-op m OpConstant *es-i32* :new 1))
-         (inside (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new
-                                   (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new
-                                                     (isa.spirv:spv-op m OpSGreaterThanEqual *es-bool* :new ix zero)
-                                                     (isa.spirv:spv-op m OpSLessThan *es-bool* :new ix w))
-                                   (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new
-                                                     (isa.spirv:spv-op m OpSGreaterThanEqual *es-bool* :new iy zero)
-                                                     (isa.spirv:spv-op m OpSLessThan *es-bool* :new iy h))))
-         (cx (isa.spirv:spv-op m OpExtInst *es-i32* :new *es-glsl* (isa.spirv::glsl-inst SClamp) ix zero
-                               (isa.spirv:spv-op m OpISub *es-i32* :new w one)))
-         (cy (isa.spirv:spv-op m OpExtInst *es-i32* :new *es-glsl* (isa.spirv::glsl-inst SClamp) iy zero
-                               (isa.spirv:spv-op m OpISub *es-i32* :new h one)))
-         (texel (isa.spirv:spv-op m OpImageFetch *es-v4* :new img
-                                  (isa.spirv:spv-op m OpCompositeConstruct *es-v2i* :new cx cy)
-                                  'Lod zero))
+(defun es-shadow (si sv tv w)
+  "the shadow texture SI at (SV, TV) (the image's coordinates) for the fragment's W -> a vec4 id"
+  (declare (type u32 si sv tv w))
+  (let* ((m (es-m))
+         (texel (isa.spirv:spv-op m OpImageSampleExplicitLod *es-v4* :new si
+                                  (isa.spirv:spv-op m OpCompositeConstruct *es-v2* :new sv tv) 'Lod *es-zero*))
+         (z (es-sub 0 (es-floor (es-mul 0 (es-min 0 (es-abs w) *es-one*) (es-fconst #x4B7FFFFF)))
+                    (es-u->f (es-word-at 12))))
          (k255 (es-fconst #x437F0000))
          (byte0 (es-floor (es-add 0 (es-mul 0 (es-chan texel 0) k255) *es-half*)))
          (byte1 (es-floor (es-add 0 (es-mul 0 (es-chan texel 1) k255) *es-half*)))
          (byte2 (es-floor (es-add 0 (es-mul 0 (es-chan texel 2) k255) *es-half*)))
          (depth (es-add 0 (es-mul 0 byte0 (es-fconst #x47800000)) (es-add 0 (es-mul 0 byte1 (es-fconst #x43800000)) byte2)))
-         (lit (isa.spirv:spv-op m OpFOrdGreaterThan *es-bool* :new depth z)))
-    (es-selectf (isa.spirv:spv-op m OpLogicalAnd *es-bool* :new inside lit) (es-chan texel 3) *es-zero*)))
-
-(defun es-shadow (image si sv tv w)
-  "the shadow texture SI (of image type IMAGE) at (SV, TV) (the image's coordinates) for the fragment's W -> a
-   vec4 id"
-  (declare (type u32 image si sv tv w))
-  (let* ((m (es-m))
-         (img (isa.spirv:spv-op m OpImage image :new si))
-         (wi (isa.spirv:spv-op m OpBitcast *es-i32* :new (es-word-at 10)))
-         (hi (isa.spirv:spv-op m OpBitcast *es-i32* :new (es-word-at 11)))
-         (z (es-max 0 (es-sub 0 (es-floor (es-mul 0 (es-min 0 (es-abs w) *es-one*) (es-fconst #x4B7FFFFF)))
-                              (es-u->f (es-word-at 12)))
-                    *es-zero*))
-         (x (es-sub 0 (es-mul 0 sv (es-u->f (es-word-at 10))) *es-half*))
-         (y (es-sub 0 (es-mul 0 tv (es-u->f (es-word-at 11))) *es-half*))
-         (fx (es-floor x)) (fy (es-floor y))
-         (ix (isa.spirv:spv-op m OpConvertFToS *es-i32* :new fx)) (iy (isa.spirv:spv-op m OpConvertFToS *es-i32* :new fy))
-         (one (isa.spirv:spv-op m OpConstant *es-i32* :new 1))
-         (ix1 (isa.spirv:spv-op m OpIAdd *es-i32* :new ix one)) (iy1 (isa.spirv:spv-op m OpIAdd *es-i32* :new iy one))
-         (ax (es-sub 0 x fx)) (ay (es-sub 0 y fy))
-         (s00 (es-shadow-texel img ix iy wi hi z)) (s10 (es-shadow-texel img ix1 iy wi hi z))
-         (s01 (es-shadow-texel img ix iy1 wi hi z)) (s11 (es-shadow-texel img ix1 iy1 wi hi z))
-         (mix (isa.spirv::glsl-inst FMix))
-         (r (isa.spirv:spv-op m OpExtInst *es-f32* :new *es-glsl* mix
-                              (isa.spirv:spv-op m OpExtInst *es-f32* :new *es-glsl* mix s00 s10 ax)
-                              (isa.spirv:spv-op m OpExtInst *es-f32* :new *es-glsl* mix s01 s11 ax)
-                              ay)))
+         (r (es-selectf (isa.spirv:spv-op m OpFOrdGreaterThanEqual *es-bool* :new depth z) (es-chan texel 3) *es-zero*)))
     (isa.spirv:spv-op m OpCompositeConstruct *es-v4* :new r r r r)))
 
 ;;; ---- the procedural texture --------------------------------------------------------------------
@@ -661,8 +622,7 @@
         *es-bool* (isa.spirv:spv-op m OpTypeBool :new))
   (setq *es-v2* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 2)
         *es-v3* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 3)
-        *es-v4* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 4)
-        *es-v2i* (isa.spirv:spv-op m OpTypeVector :new *es-i32* 2))
+        *es-v4* (isa.spirv:spv-op m OpTypeVector :new *es-f32* 4))
   nil)
 
 (defun present-env-vertex-shader (m)
@@ -808,12 +768,13 @@
                       tv (es-sub 0 *es-one* (isa.spirv:spv-op m OpFDiv *es-f32* :new tt w)))))
             (setf (aref textures u)
                   (cond ((and (= u 0) (= cube 1))
-                         ;; a cube at (s, t, w) [AZAHAR] *(unverified)*
+                         ;; a cube at the direction (s, t, w): the face and its coordinates as Vulkan's [SCARLETNX]
+                         ;; (raster.c cube, ConvertCubeCoord); its rows are decoded bottom up (picavk.lisp)
                          (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si
                                            (isa.spirv:spv-op m OpCompositeConstruct *es-v3* :new
                                                              (es-chan src 0) (es-chan src 1) w)))
                         ((and (= u 0) (= kind (gfx-code texture-kind d2-shadow)))
-                         (es-shadow image si sv tv w))
+                         (es-shadow si sv tv w))
                         (t (isa.spirv:spv-op m OpImageSampleImplicitLod *es-v4* :new si
                                              (isa.spirv:spv-op m OpCompositeConstruct *es-v2* :new sv tv))))))))
       ;; the procedural texture (unit 3)

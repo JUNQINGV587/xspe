@@ -5,7 +5,10 @@
 ;;;; Cube: six faces of 8 x 8 of one colour each (+x red, -x green, +y
 ;;;; blue, -y yellow, +z cyan, -z magenta), the five other faces' addresses
 ;;;; in #x86-#x8A; six squares, each with one direction (s, t, w) whose
-;;;; major axis is one face's, must show that face.
+;;;; major axis is one face's, must show that face. Then +x's rows 4-7
+;;;; (memory's) white and +z's columns 4-7 black: the direction (1, 0.5,
+;;;; 0.2) reads +x's row 5 and (1, -0.5, 0.2) its row 1; (0.5, 0.1, 1) +z's
+;;;; column 6 and (-0.5, 0.1, 1) its column 2 ([SCARLETNX] raster.c cube).
 ;;;; Projected: a 16 x 16 texture, its left half white and its right half
 ;;;; black, on a quad whose s runs from 0 to 2 with w 2: three eighths in,
 ;;;; s / w is 0.375 (white), where s alone would be 0.75 (black).
@@ -82,12 +85,12 @@
   (isa.pica:pica-pixel-decode 0 (isa.pica:pica-read32 (+ +fb+ (isa.pica:pica-tile8-offset x row 64 4)))))
 
 (defun fill-texture (address w h left right raw)
-  "a W x H RGBA8 texture at ADDRESS: LEFT in its left half, RIGHT in its right; RAW 1: the words as they are
-   in memory, else colours #xAABBGGRR"
+  "a W x H RGBA8 texture at ADDRESS: LEFT in its left half, RIGHT in its right (RAW 2: LEFT in its first rows,
+   RIGHT in its last); RAW 1: the words as they are in memory, else colours #xAABBGGRR"
   (declare (type u32 address w h left right raw))
   (dotimes (y h)
     (dotimes (x w)
-      (let ((c (if (< x (floor w 2)) left right)))
+      (let ((c (if (< (if (= raw 2) y x) (floor (if (= raw 2) h w) 2)) left right)))
         (declare (type u32 c))
         (isa.pica:pica-write32 (+ address (isa.pica:pica-tile8-offset x y w 4))
                                (if (= raw 1) c (isa.pica:pica-pixel-encode 0 c)))))))
@@ -154,6 +157,16 @@
           (quad 0 32 32 8 0.0 0.0 1.0 1.0 0.5)
           (reg isa.pica::+r-tex-shadow+ (logior 1 #xF00000))
           (quad 0 48 32 8 0.0 0.0 1.0 1.0 0.5)
+          ;; the cube's orientation
+          ;; (new +x and +z faces at #x3000 and #x3400: the texture cache looks at memory once a frame)
+          (fill-texture (+ +tex+ #x3000) 8 8 #xFF0000FF #xFFFFFFFF 2)
+          (fill-texture (+ +tex+ #x3400) 8 8 #xFFFFFF00 #xFF000000 0)
+          (reg (+ isa.pica::+r-tex-cube+ 3) (ldb (byte 22 0) (floor (+ +tex+ #x3400) 8)))
+          (unit0 (+ +tex+ #x3000) 8 8 1)
+          (quad 40 16 8 8 1.0 0.5 1.0 0.5 0.2)
+          (quad 50 16 8 8 1.0 -0.5 1.0 -0.5 0.2)
+          (quad 40 26 8 8 0.5 0.1 0.5 0.1 1.0)
+          (quad 50 26 8 8 -0.5 0.1 -0.5 0.1 1.0)
           (present-pica-sync 0 0)
           (count-line "draws" *pv-draws*)
           (count-line "skipped" *pv-skips*)
@@ -163,6 +176,10 @@
           (line "cube -y (34,4)" (colour-at 34 4))
           (line "cube +z (44,4)" (colour-at 44 4))
           (line "cube -z (54,4)" (colour-at 54 4))
+          (line "cube +x row 5, white (44,20)" (colour-at 44 20))
+          (line "cube +x row 1, red (54,20)" (colour-at 54 20))
+          (line "cube +z column 6, black (44,30)" (colour-at 44 30))
+          (line "cube +z column 2, cyan (54,30)" (colour-at 54 30))
           (line "projected, s/w 0.375 (12,20)" (colour-at 12 20))
           (line "projected, s/w 0.875 (28,20)" (colour-at 28 20))
           (line "shadow, nearer (10,36)" (colour-at 10 36))

@@ -1,4 +1,4 @@
-draws 9
+draws 13
 skipped 0
 cube +x (4,4) FF0000FF
 cube -x (14,4) FF00FF00
@@ -6,6 +6,10 @@ cube +y (24,4) FFFF0000
 cube -y (34,4) FF00FFFF
 cube +z (44,4) FFFFFF00
 cube -z (54,4) FFFF00FF
+cube +x row 5, white (44,20) FFFFFFFF
+cube +x row 1, red (54,20) FF0000FF
+cube +z column 6, black (44,30) FF000000
+cube +z column 2, cyan (54,30) FFFFFF00
 projected, s/w 0.375 (12,20) FFFFFFFF
 projected, s/w 0.875 (28,20) FF000000
 shadow, nearer (10,36) 00000000

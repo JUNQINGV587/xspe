@@ -195,8 +195,8 @@
          (type (if (= u 0) (ldb (byte 3 28) param) 0))
          (on (if (and (logbitp u (pg-reg g +r-tex-main+)) (/= address 0) (/= type 5)) 1 0))
          (mip (ldb (byte 1 24) param)))
-    ;; the kind: 0 2D, 1 cube, 2 shadow 2D, 3 projected 2D, 4 shadow cube, 5 off [AZAHAR] (TextureType)
-    ;; *(unverified)*; a shadow cube is not drawn as one yet
+    ;; the kind: 0 2D, 1 cube, 2 shadow 2D, 3 projected 2D, 4 shadow cube, 5 off [SCARLETNX] (raster.c
+    ;; texture_color); a shadow cube is not drawn as one yet
     (when (and (= on 1) (= type 4)) (pica-refuse g +gwhy-cube+))
     (setf (gs texture u enable) on
           (gs texture u kind) (case type
@@ -217,8 +217,9 @@
                                              2 0))
           (gs sampler u address-u) (pica-wrap (ldb (byte 3 12) param))
           (gs sampler u address-v) (pica-wrap (ldb (byte 3 8) param))
-          (gs sampler u mag-filter) (if (logbitp 1 param) (gfx-code filter linear) (gfx-code filter nearest))
-          (gs sampler u min-filter) (if (logbitp 2 param) (gfx-code filter linear) (gfx-code filter nearest))
+          ;; a shadow texture's texels are words, not colours: nearest ([SCARLETNX] raster.c samples it so)
+          (gs sampler u mag-filter) (if (and (logbitp 1 param) (/= type 2)) (gfx-code filter linear) (gfx-code filter nearest))
+          (gs sampler u min-filter) (if (and (logbitp 2 param) (/= type 2)) (gfx-code filter linear) (gfx-code filter nearest))
           (gs sampler u mipmap-mode) (if (= mip 1) (gfx-code mipmap-mode linear) (gfx-code mipmap-mode nearest))
           (gs sampler u min-lod) (float (ldb (byte 4 24) lod) 1.0)
           (gs sampler u max-lod) (float (ldb (byte 4 16) lod) 1.0)
@@ -230,8 +231,8 @@
           (gs sampler u border-b) (/ (float (ldb (byte 8 16) border) 1.0) 255.0)
           (gs sampler u border-a) (/ (float (ldb (byte 8 24) border) 1.0) 255.0))
     ;; unit 0's cube faces: +x at the unit's address, the others' bits 3-24 from #x86-#x8A and the rest from
-    ;; +x's [AZAHAR] (GetCubePhysicalAddress) *(unverified)*; the shadow bias, its register's bits 1-23
-    ;; shifted left by one [AZAHAR] *(unverified)*
+    ;; +x's; the shadow bias, its register's bits 1-23 shifted left by one [SCARLETNX] (raster.c cube,
+    ;; shadow_compare)
     (when (= u 0)
       (let ((main (ldb (byte 28 0) (pg-reg g (+ at 4)))))
         (declare (type u32 main))
