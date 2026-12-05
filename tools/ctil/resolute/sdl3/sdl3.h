@@ -23,6 +23,11 @@ int CTIL_N(sdl3_audio_open)(void);
 void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms);
 void CTIL_N(sdl3_audio_close)(void);
 
+/* The window's icon (built with CTIL_SDL3_ICON: dist/mascot.svg drawn when the binary is built, cmake/icon.cmake)
+ * as a new surface the caller destroys, or NULL with SDL_GetError() saying why; sdl3_open and sdl3_open_picture
+ * give it to their window */
+struct SDL_Surface *CTIL_N(sdl3_icon)(void);
+
 /* Input (CTIL_HAVE_SDL3: the unix resolute's pads ask here, unless
  * <PREFIX>_INPUT=none): pad 0 is the first gamepad and, with a window, the
  * keyboard (docs/run.md). DIGITAL gets CellPadData's digital1 | digital2

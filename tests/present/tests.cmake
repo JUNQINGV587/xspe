@@ -134,12 +134,15 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     # the device layer with the SDL3 window compiles; SDL3 audio out plays
     find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
     find_library(XSPE_SDL3_LIBRARY SDL3)
+    find_program(XSPE_RSVG_CONVERT rsvg-convert)
     if(XSPE_SDL3_INCLUDE AND XSPE_SDL3_LIBRARY)
         get_filename_component(sdl3_libdir ${XSPE_SDL3_LIBRARY} DIRECTORY)
         add_test(NAME present_sdl3
             COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
                 -DVKINC=${XSPE_VULKAN_INCLUDE} -DSDLINC=${XSPE_SDL3_INCLUDE} -DSDLLIB=${sdl3_libdir}
-                -DT=${present_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/sdl3.cmake)
+                -DT=${present_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -DRSVG=${XSPE_RSVG_CONVERT}
+                -DSVG=${PROJECT_SOURCE_DIR}/dist/mascot.svg -DICON=${PROJECT_SOURCE_DIR}/cmake/icon.cmake
+                -P ${present_t}/sdl3.cmake)
     endif()
 endif()
 # the Switch's 3D engine through the presenter (src/sys/nx/gpuvk.lisp): two clears, one of some channels, and a

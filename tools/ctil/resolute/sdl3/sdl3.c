@@ -18,6 +18,33 @@
 static SDL_Window *window;
 static int quit;
 
+#ifdef CTIL_SDL3_ICON
+/* dist/mascot.svg as PNG, drawn when the binary is built (cmake/icon.cmake) */
+#include "xspe_icon.h"
+
+SDL_Surface *CTIL_N(sdl3_icon)(void)
+{
+	SDL_IOStream *io = SDL_IOFromConstMem(xspe_icon_png, sizeof xspe_icon_png);
+	return io ? SDL_LoadPNG_IO(io, true) : NULL;
+}
+#endif
+
+/* the window's icon, in place of the desktop's default; a binary built without rsvg-convert has none
+   (cmake/window.cmake says so when it is configured) */
+static void set_icon(void)
+{
+#ifdef CTIL_SDL3_ICON
+	SDL_Surface *icon = CTIL_N(sdl3_icon)();
+	if (!icon) {
+		SDL_Log(CTIL_NAME ": the window's icon: %s", SDL_GetError());
+		return;
+	}
+	if (!SDL_SetWindowIcon(window, icon))
+		SDL_Log(CTIL_NAME ": SDL_SetWindowIcon: %s", SDL_GetError());
+	SDL_DestroySurface(icon);
+#endif
+}
+
 int CTIL_N(sdl3_available)(void)
 {
 	return getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL;
@@ -39,6 +66,7 @@ int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen)
 		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
 		return -1;
 	}
+	set_icon();
 	quit = 0;
 	return 0;
 }
@@ -248,6 +276,7 @@ int CTIL_N(sdl3_open_picture)(uint32_t width, uint32_t height)
 		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
 		return -1;
 	}
+	set_icon();
 	renderer = SDL_CreateRenderer(window, NULL);
 	if (!renderer) {
 		SDL_Log(CTIL_NAME ": SDL_CreateRenderer: %s", SDL_GetError());

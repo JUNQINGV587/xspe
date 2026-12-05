@@ -46,7 +46,11 @@ cmake -S . -B build -G Ninja && cmake --build build --target kit
 `XSPE_LISP` (every area, then `src/run`), plus the machine's entry
 (`XSPE_MAIN`: `src/sys/ps3/main.lisp`). It compiles the result with the
 unix and vulkan resolutes, and with the sdl3 resolute when SDL 3 is
-installed (`-DXSPE_WITH_SDL3=OFF` leaves it out). Lowering takes about 40 s
+installed (`-DXSPE_WITH_SDL3=OFF` leaves it out; ON without SDL 3 is a
+configure warning). The window's icon is `dist/mascot.svg`, drawn at 256 x
+256 by `rsvg-convert` (librsvg) when the binary is built
+(`cmake/icon.cmake`); without it the configure says so and the window has
+the desktop's default icon. Lowering takes about 40 s
 and the C compile another 20 s. Without Vulkan headers and a loader, the
 binary is not built.
 
