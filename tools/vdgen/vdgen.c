@@ -32,6 +32,14 @@ static void die(const char* m, const char* a) {
     exit(1);
 }
 
+/* a copy of S on the heap. strdup is POSIX, not C99. */
+static char* copy_line(const char* s) {
+    size_t n = strlen(s) + 1;
+    char* d = malloc(n);
+    if (!d) die("out of memory", NULL);
+    return memcpy(d, s, n);
+}
+
 static void read_lines(const char* path) {
     FILE* f = fopen(path, "r");
     if (!f) die("cannot read ", path);
@@ -46,7 +54,7 @@ static void read_lines(const char* path) {
             cap = cap ? cap * 2 : 4096;
             g_lines = realloc(g_lines, cap * sizeof *g_lines);
         }
-        g_lines[g_n++] = strdup(buf);
+        g_lines[g_n++] = copy_line(buf);
     }
     fclose(f);
 }
@@ -282,7 +290,7 @@ int main(int argc, char** argv) {
         else die("unknown argument ", argv[i]);
     }
     if (!text || !sha || !model || !dir) die("usage: vdgen --text SPEC.TXT --sha256 HEX --model sst1|voodoo2 -o DIR", NULL);
-    const char* doc;
+    const char* doc = NULL;
     if (!strcmp(model, "sst1"))
         doc = "3dfx Interactive, \"SST-1 (a.k.a. Voodoo Graphics) High Performance Graphics Engine for 3D Game\n"
               ";;;; Acceleration\", Revision 1.61, December 1, 1999 [SST1]";
