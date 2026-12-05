@@ -6,7 +6,8 @@
 ;;;; every format's page being a permutation of its bytes, round trips;
 ;;;; GIF PACKED, REGLIST and IMAGE packets; transfers each way; a sprite, two
 ;;;; triangles sharing an edge (each pixel drawn once, counted by additive
-;;;; blending), a CLUT texture, alpha and depth tests; the display picture.
+;;;; blending), a CLUT texture, alpha and depth tests, a flat strip of both
+;;;; windings; the display picture.
 
 (in-package :isa.gs)
 
@@ -217,4 +218,17 @@
 ;; of its bottom edge is not
 (check "the strip's rows: 8 its first, 16 not its own" (list (fb 2 7) (fb 2 8) (fb 57 8) (fb 2 15) (fb 57 15) (fb 2 16) (fb 58 8))
        (list #x80101010 #x80808080 #x80808080 #x80808080 #x80808080 #x80101010 #x80101010))
+;; a flat strip: each triangle in the colour of the vertex that kicked it, though its first triangle (vertices 0
+;; 1 2) and its second (1 2 3) are wound opposite ways (a game's globe of strips had every other triangle in a
+;; neighbour's colour when the winding chose the vertex)
+(clear-fb)
+(send-tag 10 1 0 1 #xE)
+(ad #x47 (ash 1 1))                                                 ; TEST_1: ATE 0, ZTE 0
+(ad #x00 4)                                                         ; PRIM: triangle strip, flat
+(ad #x01 #x80000010) (ad #x05 (logior (* 2 16) (ash (* 8 16) 16)))
+(ad #x01 #x80000020) (ad #x05 (logior (* 2 16) (ash (* 16 16) 16)))
+(ad #x01 #x80000030) (ad #x05 (logior (* 58 16) (ash (* 8 16) 16)))
+(ad #x01 #x80000040) (ad #x05 (logior (* 58 16) (ash (* 16 16) 16)))
+(check "a flat strip: each triangle its last vertex's colour, both windings" (list (fb 10 9) (fb 50 15))
+       (list #x80000030 #x80000040))
 (format t "draws ~D pixels ~D~%" (gsm-draws *g*) (gsm-pixels *g*))

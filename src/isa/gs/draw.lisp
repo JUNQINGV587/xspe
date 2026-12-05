@@ -4,7 +4,8 @@
 ;;;; [GSUM] "Drawing": a write to XYZ2/XYZF2 queues a vertex with the
 ;;;; current RGBAQ, ST, UV and FOG and kicks drawing when the primitive
 ;;;; has its vertices (1 point, 2 line or sprite, 3 triangle); XYZ3/XYZF3
-;;;; queue without a kick. Strips and fans keep their last vertices.
+;;;; queue without a kick. Strips and fans keep their last vertices. A
+;;;; flat-shaded primitive takes the colour of the vertex that kicked it.
 ;;;; PRIMs attributes (or PRMODE's when PRMODECONT.AC is 0) choose
 ;;;; Gouraud shading, texturing, fog, blending, ST or UV coordinates and
 ;;;; the drawing context (CTXT: the _1 or _2 registers).
@@ -534,7 +535,9 @@
            (by1 (min (gd-scy1 d) (ash (max y0 y1 y2) -4)))
            (tl0 (gs-top-left-p x1 y1 x2 y2)) (tl1 (gs-top-left-p x2 y2 x0 y0)) (tl2 (gs-top-left-p x0 y0 x1 y1))
            (fa (float area 1.0)) (fst (gd-fst d)) (gouraud (gd-iip d)) (tme (gd-tme d))
-           (c0 (aref (gsm-vc g) 0)) (c1 (aref (gsm-vc g) i1)) (c2 (aref (gsm-vc g) i2)))
+           (c0 (aref (gsm-vc g) 0)) (c1 (aref (gsm-vc g) i1)) (c2 (aref (gsm-vc g) i2))
+           ;; flat: the colour of the vertex that kicked, the last queued, however the triangle is wound
+           (cf (aref (gsm-vc g) 2)))
       (loop for py from by0 to by1 do
         (loop for px from bx0 to bx1 do
           (let* ((sx (the (signed-byte 32) (* px 16))) (sy (the (signed-byte 32) (* py 16)))
@@ -550,7 +553,7 @@
                                     (floor (+ z0 (/ (+ (* (float e1 1.0d0) (- (float (aref (gsm-vz g) i1) 1.0d0) z0))
                                                        (* (float e2 1.0d0) (- (float (aref (gsm-vz g) i2) 1.0d0) z0)))
                                                     (float area 1.0d0)))))))
-                     (color (if (= gouraud 1) (gs-lerp-color c0 c1 c2 w1 w2) c2))
+                     (color (if (= gouraud 1) (gs-lerp-color c0 c1 c2 w1 w2) cf))
                      (fog (satu 8 (floor (+ (* w0 (float (aref (gsm-vf g) 0) 1.0))
                                             (* w1 (float (aref (gsm-vf g) i1) 1.0))
                                             (* w2 (float (aref (gsm-vf g) i2) 1.0)))))))
