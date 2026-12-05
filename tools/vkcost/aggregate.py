@@ -18,7 +18,7 @@ device.txt: the first run's, its "run:" line replaced by a "joined:" line naming
             "measured:" line by the first and last run's, an ISO 8601 interval
 Then it says the folder of tools/vkcost/results the join goes in (results/README.md):
 <vendor>/<family>/<chip>/<product>/v<case set>/reference, the chip and family from
-src/isa/vk/gpus.lisp.
+src/isa/vk/gpus.lisp, the product a phone's model (device.txt's android: line) or the GPU's name.
 """
 import csv
 import os
@@ -95,7 +95,10 @@ def result_folder(keys, t):
     else:
         family, chip = "unknown", (f"{vendor:04x}-{device:04x}" if m else "unknown")
     vend = VENDORS.get(vendor, f"vendor-{vendor:04x}" if vendor is not None else "unknown")
-    return f"{vend}/{family}/{chip}/{product_of(name)}/v{case_set(keys)}"
+    # a phone is its product, not its GPU: the model Android names (device.txt's android: line)
+    phone = re.match(r"(.+?) \(ro\.product\.model\)", keys.get("android", ""))
+    product = re.sub(r"[^a-z0-9]", "", phone.group(1).lower()) if phone else product_of(name)
+    return f"{vend}/{family}/{chip}/{product}/v{case_set(keys)}"
 
 
 def device_lines(d):

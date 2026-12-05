@@ -8,7 +8,8 @@ Each card's results, by what was measured:
 - `family` and `chip`: `src/isa/vk/gpus.lisp`'s, in lower case (`rdna2/navi22`, `ada/ad102`); a chip the table lacks is
   `unknown/<vendorID>-<deviceID>`;
 - `product`: the card, from the name its driver gives it, the brand words and the driver's part left out, letters and
-  digits in lower case (`AMD Radeon RX 6700 XT (RADV NAVI22)`: `rx6700xt`);
+  digits in lower case (`AMD Radeon RX 6700 XT (RADV NAVI22)`: `rx6700xt`); a phone, by its model (`device.txt`'s
+  `android:` line, `POCO F8`: `pocof8`);
 - `v<case set>`: `device.txt`'s `vkcost: ... cases N` (../README.md, "Versions"). A new folder only for a new case
   set; runs again on the same case set and setup take the place of the old files, which git keeps;
 - `run`: `reference/` is the five runs a cost model takes; another name says what differs (`cold/`, the whole machine)

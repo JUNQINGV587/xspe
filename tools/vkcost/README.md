@@ -137,6 +137,29 @@ python tools\vkcost\aggregate.py results\joined results\seed1 results\seed2 resu
 python tools\vkcost\fit.py results\joined; python tools\vkcost\summarize.py results\joined
 ```
 
+Android (arm64), from a computer with the NDK and adb, the device on adb (USB or
+wireless debugging): build with the NDK's toolchain and its `glslc`, then
+`run-adb.py` pushes the binary to a folder of its own in `/data/local/tmp`, makes
+the five runs, samples the GPU's load (and its clock, where the shell may read it)
+from `/sys/class/kgsl`, pulls the runs, removes its folder from the device and
+joins them:
+
+```sh
+NDK=$HOME/Android/Sdk/ndk/30.0.16248370
+cmake -S tools/vkcost -B build-vkcost-android -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a \
+    -DANDROID_PLATFORM=android-30 -DVulkan_GLSLC_EXECUTABLE=$NDK/shader-tools/linux-x86_64/glslc
+cmake --build build-vkcost-android
+python3 tools/vkcost/run-adb.py SERIAL build-vkcost-android/vkcost results/phone
+```
+
+`SERIAL` is the device's in `adb devices`. On Android, `device.txt` also says the
+phone (`android:` its model, platform, SoC, Android version and build): a phone has
+no PCI revision, and that line, the vendorID and deviceID and the driver's build
+name it. The driver is the one Android's loader gives to a program of the shell,
+the system's: vkcost needs Vulkan 1.3 and its features, which an old driver may
+lack (vkCreateDevice says -8, VK_ERROR_FEATURE_NOT_PRESENT).
+
 `vkcost --list | head -1` says the version the runs will have. One run takes 7
 minutes on an RTX 4090 and 8.5 on an RX 6700 XT. While they run, close what uses
 the GPU (games, video, a browser playing video, emulators, other compute) and
@@ -161,10 +184,10 @@ A run writes one folder, plain text that can be zipped and sent as it is:
 
 | file | what |
 |---|---|
-| `device.txt` | `key: value` lines: `vkcost:` (the version and the case set, below), `measured:` (when the run began, ISO 8601 in UTC), `run:` (runs, the largest N, seed, `--only`, validation), `os:`, `device:` (the driver's name for it), `ids:` (vendorID, deviceID and the PCI revision in hex, where the system gives it, and the device type), `pci:` (the device's PCI address, with VK_EXT_pci_bus_info), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
+| `device.txt` | `key: value` lines, one each (a driver's value over several lines joined by `; `): `vkcost:` (the version and the case set, below), `measured:` (when the run began, ISO 8601 in UTC), `run:` (runs, the largest N, seed, `--only`, validation), `os:`, `android:` (on Android: the phone's model, platform, SoC, Android version and build), `device:` (the driver's name for it), `ids:` (vendorID, deviceID and the PCI revision in hex, where the system gives it, and the device type), `pci:` (the device's PCI address, with VK_EXT_pci_bus_info), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
 | `vkcost.csv` | one row per case, metric and N: `command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs,cases` (the metrics above; `p5_ns` and `p95_ns` are empty for `gpu_slope`; `cases` is the case set) |
 | `progress.txt`, `run.txt` | the run's own output and its exit status and seconds (`run.sh`, `run.ps1`) |
-| `clocks.csv` | the clocks every 250 ms, where the script can read them |
+| `clocks.csv` | the clocks every 250 ms, where the script can read them (`run-adb.py`: the GPU's busy and total time, and its clock where readable) |
 
 `aggregate.py OUT RUN...` writes a joined folder: `vkcost.csv` with `run_lo_ns`,
 `run_hi_ns` and `nruns` before `cases`, and `device.txt` with a `joined:` line

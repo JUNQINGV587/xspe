@@ -150,6 +150,11 @@ for keys, want in (
           "ids": "vendorID 0x1002, deviceID 0x7fff, revision 0xc1, discrete"}, "amd/rdna2/navi21/rx6800xt/v2"),
         ({"vkcost": "version 1, cases 1", "device": "NVIDIA GeForce RTX 4090 Laptop GPU",
           "ids": "vendorID 0x10de, deviceID 0x2757, revision unknown, discrete"}, "nvidia/ada/ad103/rtx4090laptopgpu/v1"),
+        ({"vkcost": "version 1, cases 1", "device": "Adreno (TM) 830",
+          "android": "POCO F8 (ro.product.model), platform sun (ro.board.platform), soc QTI SM8750 "
+                     "(ro.soc.manufacturer, ro.soc.model), Android 16, build X",
+          "ids": "vendorID 0x5143, deviceID 0x44050001, revision unknown (no PCI address), integrated"},
+         "qualcomm/adreno8/adreno830/pocof8/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Intel(R) UHD Graphics 630 (CFL GT2)",
           "ids": "vendorID 0x8086, deviceID 0x3e92, revision 0x02, integrated"}, "intel/unknown/8086-3e92/uhdgraphics630/v1")):
     got = aggregate.result_folder(keys, table)
