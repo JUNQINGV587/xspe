@@ -63,6 +63,18 @@ def ns(x):
     return f"{x:.0f} ns" if abs(x) >= 10 else f"{x:.1f} ns"
 
 
+def med(xs):
+    """the median of the numbers of XS that are not NaN; NaN for none"""
+    xs = [x for x in xs if x == x]
+    return statistics.median(xs) if xs else float("nan")
+
+
+def gpu(cmd, var, pipe):
+    """the GPU price of a case, NaN where the run has none (vkcost --only)"""
+    p = by.get((cmd, var, pipe))
+    return p["gpu_ns"] if p and "gpu_ns" in p else float("nan")
+
+
 out = []
 w = out.append
 
@@ -98,25 +110,30 @@ variants = sorted(OrderedDict.fromkeys(p["variant"] for p in draws),
                   key=lambda v: (int(v.split()[0]), "1px" not in v))
 pipes = sorted(OrderedDict.fromkeys(p["pipeline"] for p in draws),
                key=lambda q: (["trivial", "medium", "heavy"].index(q.split(",")[0]), q))
-w("| pipeline | " + " | ".join(variants) + " |")
-w("|---|" + "---|" * len(variants))
-for pp in pipes:
-    w(f"| {pp} | " + " | ".join(ns(by[("vkCmdDraw", v, pp)]["gpu_ns"]) for v in variants) + " |")
-w("| **median** | " + " | ".join(ns(statistics.median(by[("vkCmdDraw", v, pp)]["gpu_ns"] for pp in pipes))
-                                for v in variants) + " |")
-w(f"\nMedian over every draw case: {ns(statistics.median(p['gpu_ns'] for p in draws))}.")
+if draws:
+    w("| pipeline | " + " | ".join(variants) + " |")
+    w("|---|" + "---|" * len(variants))
+    for pp in pipes:
+        w(f"| {pp} | " + " | ".join(ns(gpu("vkCmdDraw", v, pp)) for v in variants) + " |")
+    w("| **median** | " + " | ".join(ns(med(gpu("vkCmdDraw", v, pp) for pp in pipes)) for v in variants) + " |")
+    w(f"\nMedian over every draw case: {ns(med(p['gpu_ns'] for p in draws))}.")
+else:
+    w("No draw case in these runs (vkcost --only).")
 
 w("\n## Compound: a dispatch with its pipeline (GPU ns per dispatch)\n")
 disp = [p for p in prices if p["command"] == "vkCmdDispatch" and p["pipeline"] in ("trivial", "medium", "heavy")
         and "alone" not in p["variant"]]
 dv = sorted(OrderedDict.fromkeys(p["variant"] for p in disp), key=lambda v: int(v.split()[0]))
-w("| pipeline | " + " | ".join(dv) + " |")
-w("|---|" + "---|" * len(dv))
-for pp in ("trivial", "medium", "heavy"):
-    w(f"| {pp} | " + " | ".join(ns(by[("vkCmdDispatch", v, pp)]["gpu_ns"]) for v in dv) + " |")
-w("| **median** | " + " | ".join(ns(statistics.median(by[("vkCmdDispatch", v, pp)]["gpu_ns"]
-                                                    for pp in ("trivial", "medium", "heavy"))) for v in dv) + " |")
-w(f"\nMedian over every dispatch case: {ns(statistics.median(p['gpu_ns'] for p in disp))}.")
+if disp:
+    w("| pipeline | " + " | ".join(dv) + " |")
+    w("|---|" + "---|" * len(dv))
+    for pp in ("trivial", "medium", "heavy"):
+        w(f"| {pp} | " + " | ".join(ns(gpu("vkCmdDispatch", v, pp)) for v in dv) + " |")
+    w("| **median** | " + " | ".join(ns(med(gpu("vkCmdDispatch", v, pp) for pp in ("trivial", "medium", "heavy")))
+                                    for v in dv) + " |")
+    w(f"\nMedian over every dispatch case: {ns(med(p['gpu_ns'] for p in disp))}.")
+else:
+    w("No dispatch case in these runs (vkcost --only).")
 
 table("Pairs, merges and reorders", is_pair)
 

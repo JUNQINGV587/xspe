@@ -157,7 +157,8 @@ change to the cases cannot keep the old number. The message gives the new
 fingerprint to record with the new number. The hash does not cover the shaders: a
 shader change is a new case set too, by hand. The test `vkcost_cases` runs
 `vkcost --list` (a build with `-DXSPE_BUILD_VKCOST=ON`, or this folder on its
-own); `vkcost_aggregate` checks `aggregate.py`'s refusals.
+own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
+`summarize.py` take a run of part of the cases.
 
 | cases | from | what changed |
 |---|---|---|

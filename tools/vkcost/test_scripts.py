@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""aggregate.py on small run folders: runs of one case set and device join; runs of different
-case sets, devices or drivers, a run from before versions among versioned ones, and a vkcost.csv
-of another case set than its device.txt are refused, with each value and its runs named and
-nothing written. usage: python test_aggregate.py (exit 0: every check passed)"""
+"""The scripts on small run folders. aggregate.py: runs of one case set and device join; runs of
+different case sets, devices or drivers, a run from before versions among versioned ones, and a
+vkcost.csv of another case set than its device.txt are refused, with each value and its runs named
+and nothing written. fit.py and summarize.py: a joined run of dispatches alone (vkcost --only).
+usage: python test_scripts.py (exit 0: every check passed)"""
 import csv
 import os
 import subprocess
@@ -20,7 +21,7 @@ def run_dir(root, name, cases=1, device="AMD Radeon RX 6700 XT (RADV NAVI22)", d
     os.makedirs(d)
     with open(os.path.join(d, "device.txt"), "w") as f:
         if cases is not None:
-            f.write(f"vkcost: version {cases}, cases {cases} (fingerprint 0123456789abcdef)\n")
+            f.write(f"vkcost: version {cases}, cases {cases} (fingerprint 7ccf5a95d58d91a6)\n")
             f.write(f"run: runs 30, n 1 to 4096, seed {seed}, only (every case), validation off\n")
         f.write(f"device: {device}\nids: {ids}\ndriver: {driver}\napi: 1.4.335\n")
     cols = ["command", "variant", "size", "pipeline", "metric", "n", "median_ns", "p5_ns", "p95_ns", "runs"]
@@ -35,10 +36,31 @@ def run_dir(root, name, cases=1, device="AMD Radeon RX 6700 XT (RADV NAVI22)", d
     return d
 
 
-def aggregate(out, *runs):
-    p = subprocess.run([sys.executable, os.path.join(HERE, "aggregate.py"), out, *runs], capture_output=True,
-                       text=True)
+def script(name, *args):
+    p = subprocess.run([sys.executable, os.path.join(HERE, name), *args], capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
+
+
+def aggregate(out, *runs):
+    return script("aggregate.py", out, *runs)
+
+
+def dispatch_run(root, name, seed):
+    """a run of vkcost --only "groups of 64": dispatches of three pipelines, no draw"""
+    d = run_dir(root, name, seed=seed)
+    with open(os.path.join(d, "vkcost.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["command", "variant", "size", "pipeline", "metric", "n", "median_ns", "p5_ns", "p95_ns", "runs",
+                    "cases"])
+        for g in (1, 64):
+            for pipe, base in (("trivial", 10), ("medium", 40), ("heavy", 1200)):
+                for n in (1, 4, 16):
+                    ns = base * g ** 0.5 + seed
+                    w.writerow(["vkCmdDispatch", f"{g} groups of 64", g, pipe, "gpu", n, f"{ns:.2f}",
+                                f"{ns * 0.9:.2f}", f"{ns * 1.1:.2f}", 3, 1])
+                    w.writerow(["vkCmdDispatch", f"{g} groups of 64", g, pipe, "cpu_record", n, "30.00", "28.00",
+                                "35.00", 3, 1])
+    return d
 
 
 def check(name, ok, detail=""):
@@ -95,5 +117,15 @@ with tempfile.TemporaryDirectory() as t:
 
     rc, msg = aggregate(os.path.join(t, "none"), os.path.join(t, "missing"))
     check("a run folder without device.txt refused", rc != 0 and "device.txt does not exist" in msg, msg)
+
+    joined = os.path.join(t, "disp")
+    rc, msg = aggregate(joined, *(dispatch_run(t, f"d{i}", i) for i in (1, 2, 3)))
+    rc_fit, msg_fit = script("fit.py", joined) if rc == 0 else (rc, msg)
+    rc_sum, msg_sum = script("summarize.py", joined) if rc == 0 else (rc, msg)
+    path = os.path.join(joined, "summary.md")
+    summary = open(path).read() if os.path.exists(path) else ""
+    check("fit.py and summarize.py take a run of dispatches alone",
+          rc == 0 and rc_fit == 0 and rc_sum == 0 and "No draw case in these runs" in summary
+          and "| heavy |" in summary, msg + msg_fit + msg_sum)
 
 sys.exit(1 if failed else 0)

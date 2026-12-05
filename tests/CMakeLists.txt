@@ -591,8 +591,9 @@ if(Python3_Interpreter_FOUND)
     # trees; then the build's own binary, each option and setting its --help lists
     add_test(NAME docs_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-docs.py)
     add_test(NAME ci_check_docs COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-docs.py)
-    # tools/vkcost/aggregate.py joins runs of one case set, device and driver, and refuses the rest
-    add_test(NAME vkcost_aggregate COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/vkcost/test_aggregate.py)
+    # tools/vkcost's scripts: aggregate.py joins runs of one case set, device and driver and refuses the rest;
+    # fit.py and summarize.py take a partial run
+    add_test(NAME vkcost_scripts COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/vkcost/test_scripts.py)
     if(TARGET ${XSPE_PREFIX} AND NOT XSPE_PLATFORM STREQUAL "dos")
         add_test(NAME kit_help_docs COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-docs.py
             --kit $<TARGET_FILE:${XSPE_PREFIX}> --machine ${XSPE_MACHINE})
