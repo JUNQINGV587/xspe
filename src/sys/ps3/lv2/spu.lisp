@@ -371,7 +371,9 @@
   "T when SLOT's SPU has code to run: it is running, and not blocked on a
    channel whose count is still 0, or blocked with an interrupt to take. A
    slot whose host thread runs it now is taken as runnable without a look
-   at its context, which is that thread's (the host mode)"
+   at its context, which is that thread's (the host mode). An SPU blocked
+   on SPU_RdEventStat has no turn in which to see that its reservation was
+   lost, so the look happens here: the event is what ends its wait"
   (declare (type (unsigned-byte 32) slot))
   (and (= (aref *spu-state* slot) spu-running)
        (or (= (aref *unit-running* slot) 1)
@@ -379,7 +381,7 @@
              (or (not (logtest (isa.spu:spu-status cpu) isa.spu:+spu-waiting+))
                  (progn
                    ;; a lost reservation is an event too, and may be the interrupt
-                   (when (= (isa.spu:spu-ie cpu) 1) (spu-line-lost cpu))
+                   (when (or (= (isa.spu:spu-wait-ch cpu) 0) (= (isa.spu:spu-ie cpu) 1)) (spu-line-lost cpu))
                    (or (/= (isa.spu::spu-chcnt cpu (isa.spu:spu-wait-ch cpu)) 0)
                        (isa.spu:spu-interrupt-pending cpu))))))))
 
