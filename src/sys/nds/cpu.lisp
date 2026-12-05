@@ -169,6 +169,8 @@
   (say 1 "run: IPC words sent " (udec *ipc-sent*) ", answered " (udec *ipc-replied*) ", unanswered "
        (udec *arm7-unanswered*) "; card commands " (udec *card-commands*) "; DMA units " (udec *dma-units*)
        "; unknown registers " (udec *io-unknown*))
+  (say 1 "run: IME " (hex *ime* 1) ", IE " (hex *ie* 8) ", IF " (hex *if* 8) ", halted " (udec *halted*)
+       ", cpsr " (hex (arm-cpsr *cpu*) 8) ", lr " (hex (gr 14) 8))
   nil)
 
 (defun watch-say (width a v)
