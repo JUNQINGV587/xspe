@@ -1,0 +1,12 @@
+mac 00 09 BF 78 73 70
+pc 02000034
+after the send: IPCFIFOCNT 8504, IF's IPC bits 00000000
+the ARM7 takes it in 510 cycles
+a cycle before: IPCFIFOCNT 8504, IF's IPC bits 00000000
+after it: IPCFIFOCNT 8405, IF's IPC bits 00060000
+answer 0004000C
+16 words: IPCFIFOCNT 8506, IF's IPC bits 00000000
+a 17th: IPCFIFOCNT C506, IF's IPC bits 00000000
+cleared: IPCFIFOCNT C501, IF's IPC bits 00000000
+error acknowledged: IPCFIFOCNT 8501, IF's IPC bits 00000000
+ipc sent 17, answered 1

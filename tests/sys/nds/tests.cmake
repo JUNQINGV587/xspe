@@ -21,3 +21,11 @@ set(nds_gpu_board ${XSPE_CORE} ${XSPE_NDSGX} ${XSPE_NDS2D} ${nds_t}/boardfix.lis
     ${PROJECT_SOURCE_DIR}/src/sys/nds/gpu.lisp ${nds_t}/gpuboard.lisp)
 xspe_eval_test(nds_gpu_board ${nds_gpu_board} ${nds_t}/runboard.lisp)
 xspe_lower_test(nds_gpu_board ${nds_gpu_board})
+# The board on a program of its own (boot.lisp, in a build of the DS: XSPE_MACHINE=nds), no card image:
+# the direct boot's MAC address, the IPC send FIFO's bits, its interrupt and the ARM7's latency.
+if(XSPE_MACHINE STREQUAL "nds")
+    set(nds_boot ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_NDS}
+        ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/boot.lisp)
+    xspe_eval_test(nds_boot ${nds_boot} ${nds_t}/runboot.lisp)
+    xspe_lower_test(nds_boot ${nds_boot})
+endif()
