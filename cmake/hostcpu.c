@@ -7,7 +7,10 @@
  * CPUID leaves and bits: [SDM] (docs/refs.md; Vol. 2, 325383-093US), the
  * CPUID page's feature tables. The OS saves the vector state when XCR0[2:1]
  * = 11b (read with XGETBV): VEX instructions raise #UD otherwise ([SDM],
- * chapter 2, the VEX exception tables).
+ * chapter 2, the VEX exception tables); the AVX-512 state (the opmasks and
+ * the upper ZMM halves and registers) when XCR0[7:5] = 111b too, without
+ * which EVEX instructions raise #UD ([SDM] Vol. 2A, 2.7.11.1, Table 2-39:
+ * 111xx111b).
  */
 #include <stdio.h>
 #include <string.h>
@@ -33,7 +36,7 @@ int main(void)
     unsigned r[4], max, maxx, l1[4], l7[4] = {0}, l71[4] = {0}, x1[4] = {0};
     char vendor[13];
     unsigned fam, model;
-    int ymm = 0;
+    int ymm = 0, zmm = 0;
 
     cpuid(0, 0, r);
     max = r[0];
@@ -58,7 +61,7 @@ int main(void)
     printf("vendor %s\nfamily %u\nmodel %u\n", vendor, fam, model);
 
     /* OSXSAVE and XCR0[2:1] = 11b: the OS saves the xmm and ymm state */
-    if (BIT(l1[2], 27)) ymm = (xgetbv0() & 6) == 6;
+    if (BIT(l1[2], 27)) ymm = (xgetbv0() & 6) == 6, zmm = ymm && (xgetbv0() & 0xE0) == 0xE0;
 
 #define F(cond, name) do { if (cond) printf("feature %s\n", name); } while (0)
     /* leaf 1, EDX and ECX */
@@ -82,6 +85,7 @@ int main(void)
     F(BIT(l7[1], 4), "hle");
     F(BIT(l7[1], 5) && ymm, "avx2");
     F(BIT(l7[1], 8), "bmi2");
+    F(BIT(l7[1], 16) && zmm, "avx512f");
     F(BIT(l7[1], 11), "rtm");
     F(BIT(l7[1], 18), "rdseed");
     F(BIT(l7[1], 19), "adx");

@@ -183,6 +183,8 @@ endif()
 # the tiles the build made once (tests/CMakeLists.txt) against the ones made here
 xspe_eval_test(isel_x86tiles ${isel_x86_tiles_in} ${CMAKE_CURRENT_LIST_DIR}/x86tiles1.lisp ${isel_x86_tiles}
     ${CMAKE_CURRENT_LIST_DIR}/x86tiles2.lisp)
+# the scalar float tiles, and that a build CPU without AVX-512F has none of an EVEX form
+xspe_eval_test(isel_x86scalar ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/x86scalar.lisp)
 # X86-ALL-TILES kept as one list (the indices of the tiles are kept per list), its tiles by operation
 xspe_eval_test(isel_x86alltiles ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/x86alltiles.lisp)
 # X86-COST's kept answers against those computed now, the tables, the model, the forms and the tiles changed

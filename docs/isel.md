@@ -536,6 +536,22 @@ to binary64 operands `double-facts` shows finite (`x86-finite-bind`: a pair
 of infinities is an invalid operation the bind of one operand cannot see),
 never to a whole register or a single lane (no facts of a single yet).
 
+**Scalar floats** (`x86-scalar-float-tiles`). A scalar float form (ADDSD,
+VFMADD213SS, CVTSD2SS, CVTSI2SD) computes its result's low lane from its
+sources' low lanes: its tile is of kind `:f64` or `:f32`, a float in an
+xmm register's low lane, from operands of those kinds (`:i64` for an
+integer source), the same reset form as the lanes' (conversions as `fcvt`
+and `int-to-f`), `:finite` where x86 makes another NaN. An EVEX form with
+embedded rounding (src/isa/x86/README.md, "EVEX") rounds in the mode it
+names: `vaddsd.xmm.xmm.xmm.rz-sae` is `(fadd :f64 :rtz src1 src2)`, the
+directed roundings a guest's FPSCR or FPCR asks for in one instruction.
+Its forms need AVX-512F, so they are tiles only where the build CPU has it
+(`x86-form-host-p`; `cmake/hostcpu.c` reads it with the OS's AVX-512
+state): `isel_x86scalar` lists the tiles under every feature, then under
+a CPU without AVX-512F, which has none of an EVEX form and the rest the
+same. No pair covers with them yet: the PPU's FPRs and FPSCR are the next
+user (an FPR held in an xmm register).
+
 A 32-bit lane map computed through binary64 (the SPU's singles: `spu-wide`,
 the operation, `spu-narrow`) is covered in 64-bit lanes
 (`x86-vec-widened-cover`): each operand's two halves zero-extended by a
