@@ -48,7 +48,8 @@
 ;; the flags a descriptor was opened with (CELL_FS_O_...)
 (defparameter *fs-fd-flags* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 ;; a descriptor of a file on the disc (*FS-FD-DISC* 1): its first sector,
-;; size and position; *FS-FD-HOST* then holds FS-DISC-HANDLE
+;; size and position; *FS-FD-HOST* then holds FS-DISC-HANDLE (an NPDRM data file,
+;; *FS-FD-DISC* 3, keeps its host handle)
 (defparameter *fs-fd-disc* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *fs-fd-lba* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *fs-fd-size* (make-array 64 :element-type '(unsigned-byte 64) :initial-element 0))
@@ -56,7 +57,7 @@
 (defconstant fs-disc-handle #x7FFFFFFF)
 
 (defun fs-reset ()
-  (setq *fs-path-norm* 0)
+  (setq *fs-path-norm* 0 *np-klic-count* 0 *edat-scratch* 0)
   (dotimes (i fs-fd-max)
     (setf (aref *fs-fd-host* i) -1 (aref *fs-fd-disc* i) 0)))
 
@@ -195,6 +196,48 @@
 ;; the descriptors of the HLE's own files: the disc's, and the flash codecs of codec.lisp
 (defconstant fs-fd-flash 2)
 
+;;; ---- NPDRM data files ---------------------------------------------------------------
+;;; An open whose ARG points at the u64 2 (EDATA) or #x18000000010 (SDATA), SIZE 8 (RPCS3's
+;;; lv2/sys_fs.cpp, [RPCS3]), of a file that begins "NPD\0", is read decrypted: the loader
+;;; redefines EDAT-OPEN and EDAT-READ (src/sys/ps3/loader/edat.lisp). The descriptor keeps its
+;;; host handle, the plain size and the position (*FS-FD-DISC* FS-FD-EDATA). A file without the
+;;; header is read as it is, as RPCS3 does.
+
+(declaim (notinline edat-open edat-read))
+(defconstant fs-fd-edata 3)
+(defconstant edat-not-npd -2)
+
+(defun edat-open (slot h sdata)
+  "descriptor SLOT, opened on host handle H, as an NPDRM data file (SDATA 1: SDATA, else EDATA) ->
+   its plain size; EDAT-NOT-NPD for a file without the header; -1 when it cannot be read (said)"
+  (declare (type (unsigned-byte 32) slot sdata) (type (signed-byte 32) h) (ignore slot h sdata))
+  (lib:say 0 "fs: an EDATA/SDATA file is opened in a build without the NPDRM loader: it is refused")
+  -1)
+
+(defun edat-read (slot pos n ea)
+  "N plain bytes at POS of descriptor SLOT's data file to EA -> the bytes read, or negative"
+  (declare (type (unsigned-byte 32) slot ea) (type (unsigned-byte 64) pos n) (ignore slot pos n ea))
+  -1)
+
+;; the klicensees sceNpDrmIsAvailable was given (np.lisp), the newest at (*NP-KLIC-COUNT* - 1) mod 16:
+;; an EDATA file of licence 3 is tried with each, the newest first, as RPCS3's loaded_npdrm_keys
+(declaim (type (simple-array (unsigned-byte 8) (256)) *np-klic*) (type (unsigned-byte 32) *np-klic-count*))
+(defparameter *np-klic* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *np-klic-count* 0)
+
+;; the loader's guest memory for a block being decrypted (hle-alloc'd on first use): forgotten with
+;; the rest of the HLE's memory at a reset
+(declaim (type (unsigned-byte 32) *edat-scratch*))
+(defparameter *edat-scratch* 0)
+
+(defun np-install-klicensee (ea)
+  "the 16 bytes at EA as the newest klicensee"
+  (declare (type (unsigned-byte 32) ea))
+  (let ((k (* 16 (mod *np-klic-count* 16))))
+    (dotimes (i 16) (setf (aref *np-klic* (+ k i)) (mem-read 8 (+ ea i)))))
+  (setq *np-klic-count* (wrap 32 (+ *np-klic-count* 1)))
+  nil)
+
 (defun fs-disc-fd-p (fd)
   "T for a descriptor of the disc or of a flash codec: read-only, its position and size kept here"
   (declare (type (unsigned-byte 32) fd))
@@ -225,7 +268,7 @@
 ;;;; SDK's libc (fopen, fwrite, ...) calls them directly.
 
 (deflv2 801 "sys_fs_open" ((path u32) (flags s32) (fd u32) (mode s32) (arg u32) (size u64))
-  ;; TODO: MODE (permissions of a new file), ARG/SIZE (SDATA and MSELF options)
+  ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option (EDATA and SDATA: edat-open)
   (when (or (= fd 0) (= path 0)) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     ;; a codec of the firmware's flash: our image (codec.lisp), read-only
@@ -257,9 +300,19 @@
                      (aref *fs-fd-pos* slot) 0)
                (mem-write 32 fd (+ fs-fd-base slot))
                (return-from hle cell_ok))))
-      (let ((h (host-fs-open path len (wrap 32 flags))))
+      (let ((h (host-fs-open path len (wrap 32 flags)))
+            (kind (if (and (= size 8) (/= arg 0))
+                      (case (mem-read 64 arg) (2 1) (#x18000000010 2) (otherwise 0))
+                      0)))
         (when (< h 0) (return-from hle (fs-host-error h)))
-        (setf (aref *fs-fd-host* slot) h (aref *fs-fd-flags* slot) (wrap 32 flags))
+        (setf (aref *fs-fd-host* slot) h (aref *fs-fd-flags* slot) (wrap 32 flags) (aref *fs-fd-disc* slot) 0)
+        (unless (= kind 0)
+          (let ((plain (edat-open slot h (if (= kind 2) 1 0))))
+            (cond ((= plain edat-not-npd) nil)
+                  ((< plain 0) (host-fs-close h) (setf (aref *fs-fd-host* slot) -1)
+                   (return-from hle cell_efsspecific))
+                  (t (setf (aref *fs-fd-disc* slot) fs-fd-edata (aref *fs-fd-size* slot) plain
+                           (aref *fs-fd-pos* slot) 0)))))
         (mem-write 32 fd (+ fs-fd-base slot))
         cell_ok))))
 
@@ -267,7 +320,7 @@
   (let ((h (fs-host fd)))
     (if (< h 0)
         cell_ebadf
-        (progn (unless (fs-disc-fd-p fd) (host-fs-close h))
+        (progn (unless (and (fs-disc-fd-p fd) (/= (aref *fs-fd-disc* (- fd fs-fd-base)) fs-fd-edata)) (host-fs-close h))
                (setf (aref *fs-fd-host* (- fd fs-fd-base)) -1 (aref *fs-fd-disc* (- fd fs-fd-base)) 0)
                cell_ok))))
 
@@ -278,6 +331,8 @@
           ((fs-disc-fd-p fd)
            (let* ((i (- fd fs-fd-base)) (pos (aref *fs-fd-pos* i))
                   (n (cond ((>= pos (aref *fs-fd-size* i)) 0)
+                           ((= (aref *fs-fd-disc* i) fs-fd-edata)
+                            (edat-read i pos (min nbytes (- (aref *fs-fd-size* i) pos)) buf))
                            ((= (aref *fs-fd-disc* i) fs-fd-flash)
                             (let ((k (min nbytes (- (aref *fs-fd-size* i) pos))))
                               (dotimes (j k) (mem-write 8 (+ buf j) (codec-image-byte (aref *fs-fd-lba* i) (+ pos j))))

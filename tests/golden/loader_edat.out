@@ -1,0 +1,16 @@
+ok sceNpDrmIsAvailable keeps the klicensee
+ok licence 3, flags 3C: opened
+ok read whole: 80 plain bytes
+ok 8 bytes across the block's end
+ok fstat: the plain size
+ok close
+ok flags 0, hashes first: opened
+ok read whole: 48 plain bytes
+ok SDATA: opened
+ok read whole: 65 plain bytes
+ok no NPD header: opened
+ok read as it is
+edat: block 0 of a data file has a hash that differs: the key does not fit
+edat: none of the 1 klicensees the game gave sceNpDrmIsAvailable decrypts UP0000-TEST00000_00-0000000000000001; the open fails
+ok a klicensee that does not fit
+[exit 0]

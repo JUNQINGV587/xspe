@@ -27,6 +27,8 @@
     #:cell_ok #:cell_enomem #:cell_prx_error_unsupported_prx_type #:cell_prx_error_unsupported_elf_type
     #:cell_prx_error_unsupported_relocation_type
     ;; the disc (/dev_bdvd), defined over the boot image by the loader
+    #:edat-open #:edat-read #:edat-not-npd #:*np-klic* #:*np-klic-count* #:*edat-scratch* #:host-fs-seek #:host-fs-read
+    #:hle-alloc #:guest-copy
     #:disc-lookup #:disc-read #:*disc-lba* #:*disc-size* #:*disc-dir* #:disc-none #:disc-not-found
     ;; the scheduler
     #:watch-start #:watch-check #:sched-usec #:time-start #:time-flip-line #:*time-log* #:*time-ppu* #:*time-spu* #:*time-plat* #:sched-run #:sched-current-cpu #:ppu-copy-state #:sched-report #:lv2-stall-report #:lv2-stall-pending #:*sched-until* #:*sched-profile* #:sched-profile-report #:hle-write-calls #:clock-now #:*sched-stop* #:*sched-insn* #:*sched-log* #:*sched-quantum* #:*clock-ipus* #:*thr-created*

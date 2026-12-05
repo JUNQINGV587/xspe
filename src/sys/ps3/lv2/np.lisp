@@ -119,6 +119,22 @@
                       " is not looked for (the kit reads no upgrade licence): the game runs as its trial"))
            sce_np_drm_error_license_not_found)))
 
+;; sceNpDrmIsAvailable(2) tells LV2 the klicensee of a game's NPDRM data files: kept for an EDATA
+;; open of a licence-3 file (fs.lisp), as RPCS3's Modules/sceNp.cpp installs it. TODO: RPCS3 also opens
+;; the file and checks its header and, for a licence that needs one, that the .rap is there; here a
+;; missing licence shows at the open, where the file is refused with its content id
+(defun np-drm-is-available (klicensee path)
+  (declare (type (unsigned-byte 32) klicensee path))
+  (cond ((= path 0) sce_np_drm_error_invalid_param)
+        (t (unless (= klicensee 0) (np-install-klicensee klicensee))
+           cell_ok)))
+
+(defhle "sceNp" "sceNpDrmIsAvailable" ((klicensee u32) (path u32))
+  (np-drm-is-available klicensee path))
+
+(defhle "sceNp" "sceNpDrmIsAvailable2" ((klicensee u32) (path u32))
+  (np-drm-is-available klicensee path))
+
 (defhle "sceNp" "sceNpDrmVerifyUpgradeLicense" ((content-id u32))
   (np-verify-upgrade content-id))
 
