@@ -100,7 +100,13 @@ only the cases whose command, variant or pipeline contain it; `--quick` runs N u
 to 16 and 3 runs; `--runs N` sets the runs
 of each N (1 to 63, 30 by default); `--seed N` shuffles the cases (0, the default,
 keeps their order); `--validate` turns on `VK_LAYER_KHRONOS_validation` (use it
-with `--quick`: the layer changes the CPU times). vkcost measures the first
+with `--quick`: the layer changes the CPU times); `--driver LIBRARY` (Linux and
+Android) loads that Vulkan driver library itself, through its
+`vk_icdGetInstanceProcAddr` (or `vkGetInstanceProcAddr`), instead of the system
+loader's driver: a Mesa driver of one's own, or Turnip on Android, whose loader
+gives a program of the shell only the system's driver. `device.txt` then says
+`driver-library:` with its path and SHA-256; a library that cannot be read, does
+not load or is no driver is refused, named, with why. vkcost measures the first
 discrete GPU, else the first GPU; `device.txt` names it. `vkcost --list` prints
 the version, the case set and every case in it, and needs no GPU.
 
@@ -156,9 +162,15 @@ python3 tools/vkcost/run-adb.py SERIAL build-vkcost-android/vkcost results/phone
 `SERIAL` is the device's in `adb devices`. On Android, `device.txt` also says the
 phone (`android:` the name it is sold under and its model, platform, SoC, Android version and build): a phone has
 no PCI revision, and that line, the vendorID and deviceID and the driver's build
-name it. The driver is the one Android's loader gives to a program of the shell,
-the system's: vkcost needs Vulkan 1.3 and its features, which an old driver may
-lack (vkCreateDevice says -8, VK_ERROR_FEATURE_NOT_PRESENT).
+name it. Android's loader gives a program of the shell the system's driver; vkcost needs
+Vulkan 1.3 and its features, which an old one may lack (vkCreateDevice says -8,
+VK_ERROR_FEATURE_NOT_PRESENT). Another driver, Turnip, is measured with
+`--driver LIBRARY`, a library on the computer that `run-adb.py` pushes beside
+vkcost:
+
+```sh
+python3 tools/vkcost/run-adb.py SERIAL build-vkcost-android/vkcost results/turnip --driver vulkan.turnip.so
+```
 
 `vkcost --list | head -1` says the version the runs will have. One run takes 7
 minutes on an RTX 4090 and 8.5 on an RX 6700 XT. While they run, close what uses

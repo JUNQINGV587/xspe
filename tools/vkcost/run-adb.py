@@ -9,6 +9,7 @@ removes its folder from the device whatever happens, and joins the runs as aggre
 and summarize.py do.
 
 usage: python run-adb.py SERIAL VKCOST_BINARY OUT_DIR [vkcost options...]
+       (--driver LIBRARY: a library on this computer, pushed beside vkcost)
        -> OUT_DIR/seed1 ... seed5 (device.txt, vkcost.csv, progress.txt, run.txt, clocks.csv), OUT_DIR/joined
 """
 import os
@@ -52,6 +53,15 @@ def main():
     for o in opts:
         if o in ("--out", "--seed", "--list"):
             sys.exit(f"run-adb.py: {o} is this script's to give (each run's folder and seed), not an option to pass")
+    # --driver LIBRARY names a file on the computer: it goes to the device beside vkcost
+    driver = None
+    if "--driver" in opts:
+        at = opts.index("--driver")
+        if at + 1 >= len(opts) or not os.path.isfile(opts[at + 1]):
+            sys.exit(f"run-adb.py: --driver wants a Vulkan driver library on this computer; "
+                     f"{opts[at + 1] if at + 1 < len(opts) else 'none'} is not a file")
+        driver = opts[at + 1]
+        opts[at + 1] = f"{REMOTE}/{os.path.basename(driver)}"
     if not os.path.isfile(binary):
         sys.exit(f"run-adb.py: {binary} is not a file: the vkcost built for Android (README.md, \"Android\")")
     state = adb(serial, "get-state", check=False)
@@ -65,6 +75,8 @@ def main():
         adb(serial, "shell", f"mkdir -p {REMOTE}")
         adb(serial, "push", binary, f"{REMOTE}/vkcost", timeout=300)
         adb(serial, "shell", f"chmod 755 {REMOTE}/vkcost")
+        if driver:
+            adb(serial, "push", driver, f"{REMOTE}/{os.path.basename(driver)}", timeout=300)
         for s in SEEDS:
             run = os.path.join(out, f"seed{s}")
             os.makedirs(run, exist_ok=True)
