@@ -21,21 +21,8 @@
 (defmacro not32 (x) `(wrap 32 (lognot ,x)))
 (defmacro umin (a b) `(if (< ,a ,b) ,a ,b))
 
-;; width bits of x from offset, sign extended to 32 bits (Sail BitsS); 1 <=
-;; width. The core's SEXT takes a constant width, so a run-time width
-;; subtracts the field's top bit's weight twice (a candidate, README.md).
-;; Sail's BitsU is the core's (bit-field x offset width).
-(defmacro bits-s (x offset width)
-  (let ((v (gensym "V")))
-    `(let ((,v (bit-field ,x ,offset ,width)))
-       (wrap 32 (- ,v (ash (bit-at ,v (- ,width 1)) ,width))))))
-
-;; base with width bits from offset made the low bits of insert (Sail
-;; BitsInsert): (dpb insert (byte width offset) base), which ctil lowers
-;; only with a constant width (a candidate, README.md)
-(defmacro bits-insert (base insert offset width)
-  `(wrap 32 (logior (logand ,base (not32 (ones ,width ,offset)))
-                    (ash (logand ,insert (ones ,width)) ,offset))))
+;; Sail's BitsS is (wrap 32 (sext width (bit-field x offset width))), BitsU (bit-field x offset width) and
+;; BitsInsert (wrap 32 (dpb insert (byte width offset) base)): the core takes their run-time widths.
 
 ;; a + b as IADD makes it (emit_int.c shader_integer_add): avg 1 negates b, 2
 ;; a, 3 adds one; x adds CC.C; cc writes CC. A negation is the NOT of the
@@ -272,7 +259,7 @@
           (offset (umin raw-offset 31))
           (width (umin (bit-field packed 8 8) (- 32 offset)))
           (v (cond ((or (= width 0) (and (= signed 0) (>= raw-offset 32))) 0)
-                   ((= signed 1) (bits-s src offset width))
+                   ((= signed 1) (wrap 32 (sext width (bit-field src offset width))))
                    (t (bit-field src offset width)))))
      (when (= cc 1) (cc-logic v 0))
      (set-reg gpr rd v)))
@@ -291,7 +278,7 @@
           (packed ,packed-form)
           (offset (bit-field packed 0 8))
           (width (if (< offset 32) (umin (bit-field packed 8 8) (- 32 offset)) 0))
-          (v (if (and (< offset 32) (/= width 0)) (bits-insert base (reg gpr ra) offset width) base)))
+          (v (if (and (< offset 32) (/= width 0)) (wrap 32 (dpb (reg gpr ra) (byte width offset) base)) base)))
      (when (= cc 1) (cc-logic v 0))
      (set-reg gpr rd v)))
 

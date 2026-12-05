@@ -18,14 +18,20 @@
 
 ;; the low n bits of x read as a two's complement signed integer (past 128
 ;; bits as the complement of the complement's field: v - 2^n would need a
-;; constant of n + 1 bits, more than a run-time value of 256 bits holds)
+;; constant of n + 1 bits, more than a run-time value of 256 bits holds).
+;; N may be a run-time width (a field's value, for example): then a width of
+;; 0 gives 0, and the width is at most 128
 (defmacro sext (n x)
   (let ((v (gensym "V")))
-    `(let ((,v (ldb (byte ,n 0) ,x)))
-       (the (signed-byte ,n)
-            (if (logbitp ,(1- n) ,v)
-                ,(if (> n 128) `(lognot (logxor ,v ,(1- (ash 1 n)))) `(- ,v ,(ash 1 n)))
-                ,v)))))
+    (if (integerp n)
+        `(let ((,v (ldb (byte ,n 0) ,x)))
+           (the (signed-byte ,n)
+                (if (logbitp ,(1- n) ,v)
+                    ,(if (> n 128) `(lognot (logxor ,v ,(1- (ash 1 n)))) `(- ,v ,(ash 1 n)))
+                    ,v)))
+        (let ((w (gensym "W")))
+          `(let* ((,w ,n) (,v (ldb (byte ,w 0) ,x)))
+             (if (and (> ,w 0) (logbitp (- ,w 1) ,v)) (- ,v (ash 1 ,w)) ,v))))))
 
 ;; bits [pos, pos+width) of x, LSB-0
 (defmacro bit-field (x pos width) `(ldb (byte ,width ,pos) ,x))

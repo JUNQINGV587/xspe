@@ -39,18 +39,17 @@ instructions, a branch from the next one), `defmem` (little-endian,
 64-bit addresses), and in the bodies `reg`, `set-reg`, `reg-field`,
 `set-reg-fields`, `mem`, `set-mem`, `raise`, `bitrev`, `bit-field`.
 
-Helpers with no core form yet, the candidates:
+Helpers with no core form yet, the candidates (a field of a run-time width, its insertion and an unsigned
+64-bit integer converted in a run-time mode were helpers too: the core's `sext`, `dpb` and `int-to-f` take
+them now, step 9's gap G12):
 
 | Helper | Meaning | Where |
 |---|---|---|
 | `not32` | the 32-bit complement, `(wrap 32 (lognot x))` | int.lisp |
 | `umin` | the smaller of two integers | int.lisp |
-| `bits-s` | a field of a run-time width, sign extended: `sext` takes a constant width | int.lisp |
-| `bits-insert` | `(dpb v (byte w p) x)` with a run-time width, which ctil lowers only with a constant one | int.lisp |
 | `subword-get`, `subword-put` | the byte or halfword of a word that a byte address picks | ldst.lisp |
 | `fsat` | a float clamped to [+0, 1.0], a NaN +0 (GPU saturation) | fpu.lisp |
 | `fmod-f`, `fmod32` | an operand's absolute value, then its negation | fpu.lisp |
-| `u-to-f` | an unsigned 64-bit integer to a float in a run-time mode, halved with a sticky bit at 2^63 and more: ctil does not lower `int-to-f` of an integer wider than 64 bits signed in such a mode. It goes when ctil does | fpu.lisp |
 
 What the core cannot express yet, so not written: MUFU (RCP, RSQ, SIN, COS,
 EX2, LG2, SQRT, and RCP64H, RSQ64H) gives approximations of a precision the

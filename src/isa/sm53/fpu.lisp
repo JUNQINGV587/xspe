@@ -290,28 +290,12 @@
           (rm (rm-of rnd)))
      (case dst-fmt
        (1 (set-reg gpr rd (canon :f16 (if (= signed 1) (int-to-f :f16 rm si)
-                                          (unsigned-flip :f16 flip (u-to-f :f16 urm raw ,width))))))
-       (3 (set-pair (if (= signed 1) (int-to-f :f64 rm si) (unsigned-flip :f64 flip (u-to-f :f64 urm raw ,width)))))
+                                          (unsigned-flip :f16 flip (int-to-f :f16 urm raw))))))
+       (3 (set-pair (if (= signed 1) (int-to-f :f64 rm si) (unsigned-flip :f64 flip (int-to-f :f64 urm raw)))))
        (t (set-reg gpr rd (if (= signed 1) (int-to-f :f32 rm si)
-                              (unsigned-flip :f32 flip (u-to-f :f32 urm raw ,width))))))))
+                              (unsigned-flip :f32 flip (int-to-f :f32 urm raw))))))))
 
 (defmacro unsigned-flip (fmt flip x) `(if ,flip (fneg ,fmt ,x) ,x))
-
-;; an unsigned integer of WIDTH bits in FMT. A 64-bit one of 2^63 or more is
-;; halved with its low bit kept as a sticky bit (round to odd), converted, and
-;; doubled exactly: the same result in every mode, since the halved value has
-;; 63 significant bits, two more than any format's precision. This keeps the
-;; primitive's integer within 64 bits signed, because ctil does not lower
-;; int-to-f of a wider integer from a mode known only at run time (README.md)
-(defmacro u-to-f (fmt rm u width)
-  (if (< width 64)
-      `(int-to-f ,fmt ,rm ,u)
-      (let ((n (gensym "U")))
-        `(let ((,n ,u))
-           (if (< ,n ,(ash 1 63))
-               (int-to-f ,fmt ,rm (wrap 63 ,n))
-               (fmul ,fmt ,rm (int-to-f ,fmt ,rm (logior (ash ,n -1) (logand ,n 1)))
-                     ,(ecase fmt (:f16 #x4000) (:f32 #x40000000) (:f64 #x4000000000000000))))))))
 
 (defmacro i2f-body (word dword)
   `(case src-fmt
