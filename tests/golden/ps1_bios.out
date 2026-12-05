@@ -57,5 +57,49 @@ and no IRQ5 yet                                              00000000
 after 15: at the target                                      0000000F
 IRQ5                                                         00000020
 after 16: back at 0                                          00000000
+fresh card: firstfile2("bu00:*")                             00000000
+open("bu00:BASCUS-00000TEST", 20202h): made, 2 blocks        00000002
+block 1: first of a file                                     00000051
+its size                                                     00004000
+its next block (index)                                       00000001
+its name's bytes 0-3 ("BASC")                                43534142
+its checksum                                                 00000001
+block 2: the last                                            00000053
+block 2's next: none                                         0000FFFF
+block 3: free                                                000000A0
+write(fd, buf, 180h)                                         00000180
+card frame 64 (the file's sector 0), byte 5                  0000000C
+card frame 66 (sector 2), byte 0                             00000007
+lseek(fd, 1F80h, 0)                                          00001F80
+write(fd, buf, 100h) across the blocks                       00000100
+card frame 127, byte 0                                       00000007
+card frame 128 (block 2's sector 0), byte 0                  00000087
+write at 4000h, the file's end                               FFFFFFFF
+_get_errno: 16h                                              00000016
+close(fd)                                                    00000002
+firstfile2("bu00:BASCUS*")                                   80041000
+the direntry's name bytes 0-3                                43534142
+its attribute                                                00000050
+its size                                                     00004000
+its first sector                                             00000040
+nextfile: no other                                           00000000
+the same name made again                                     FFFFFFFF
+_get_errno: 11h, it exists                                   00000011
+14 blocks with 13 free                                       FFFFFFFF
+_get_errno: 1Ch, no space                                    0000001C
+open("bu00:BASCUS-00000T??T", 8001h): asynchronous           00000002
+read(fd, buf, 80h) returns at once                           00000000
+the sector in buf, byte 5                                    0000000C
+asynchronous read: events raised                             00000002
+asynchronous read: event 0 class                             F4000001
+asynchronous read: event 0 spec                              00000004
+asynchronous read: event 1 class                             00000002
+asynchronous read: event 1 spec                              00000004
+erase("bu00:BASCUS-00000TEST")                               00000001
+block 1: deleted first                                       000000A1
+block 2: deleted last                                        000000A3
+then firstfile2("bu00:*")                                    00000000
+slot 2 without a card: open                                  FFFFFFFF
+_get_errno: 10h                                              00000010
 0 wrong
 [exit 0]

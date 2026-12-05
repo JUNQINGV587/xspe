@@ -5,4 +5,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/kernel.lisp
     ${CMAKE_CURRENT_LIST_DIR}/libc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/files.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/calls.lisp)

@@ -5,8 +5,8 @@
 ;;;; the "BIOS ... Functions" chapters and [XPS1EMU]'s hle.c. A function not
 ;;;; here returns 0 and is counted (*BIOS-UNKNOWN*; logged with --log 2).
 ;;;; Memory cards: the sector functions and _card_info work on the cards of
-;;;; card.lisp (--cards); the "bu00:" file system is not there yet (its
-;;;; files are not found). Each returns 0 (go on), 1 (blocked: WaitEvent on an event not ready,
+;;;; card.lisp (--cards), their files ("bu00:", "bu10:") through bu.lisp.
+;;;; Each returns 0 (go on), 1 (blocked: WaitEvent on an event not ready,
 ;;;; the machine idles until an interrupt) or 2 (the program ended).
 
 (in-package :sys.ps1.bios)
@@ -400,17 +400,20 @@
       (#x3E (ret 0))                                           ; gets
       (#x3F (tty-puts a0) (ret 0))                             ; puts
       (#x40 (ret 1))                                           ; cd
-      (#x41 (ret 0))                                           ; format
+      (#x41 (ret (bu-format a0)))                              ; format
       (#x42 (ret (f-firstfile a0 a1)))                         ; firstfile
-      (#x43 (ret 0))                                           ; nextfile
-      ((#x44 #x45 #x46) (ret 0))                               ; rename, erase, undelete
+      (#x43 (ret (bu-nextfile a0)))                            ; nextfile: the disc's names match one file
+      (#x44 (ret (bu-rename a0 a1)))                           ; rename
+      (#x45 (ret (bu-erase a0)))                               ; erase
+      (#x46 (ret 0))                                           ; undelete: fails
       ((#x47 #x48 #x49 #x4A #x4B #x4C) (ret 1))                ; AddDevice ..., InitCARD, StartCARD, StopCARD
       (#x4D (card-done a0) (ret 1))                            ; _card_info_subfunc
       (#x4E (ret (card-sector a0 a1 a2 1)))                    ; write_card_sector(port, sector, src)
       (#x4F (ret (card-sector a0 a1 a2 0)))                    ; read_card_sector(port, sector, dst)
       (#x50 (ret-void))                                        ; allow_new_card
       ((#x51 #x53) (ret #xFFFFFFFF))                           ; Krom2RawAdd, Krom2Offset
-      ((#x54 #x55) (ret 0))                                    ; GetLastError, GetLastFileError
+      (#x54 (ret *file-errno*))                                ; _get_errno
+      (#x55 (ret (if (or (>= a0 max-fds) (= (aref *fd-used* a0) 0)) #xFFFFFFFF (aref *fd-err* a0))))   ; _get_error(fd)
       (#x56 (ret k-table-c0))                                  ; GetC0Table
       (#x57 (ret k-table-b0))                                  ; GetB0Table
       ((#x58 #x59) (ret 0))                                    ; get_bu_callback_port, testdevice

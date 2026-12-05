@@ -1,4 +1,5 @@
-;;;; bios.lisp - the HLE BIOS's functions on hand-made calls: memory cards, boot_cnf, the control blocks, the timers.
+;;;; bios.lisp - the HLE BIOS's functions on hand-made calls: memory cards, boot_cnf, the control blocks, the timers,
+;;;; the cards' files.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each case sets the argument registers, calls the function of the B
@@ -28,6 +29,16 @@
 ;;;; the flags' bits: bit 0 clear the counter's own clock, which for timer 1
 ;;;; is the hblank ("Timers"), so a target of 15 with the IRQ raises IRQ5 at
 ;;;; the 15th hblank and restarts the count.
+;;;;
+;;;; The cards' files ([PSXSPX] "BIOS Memory Card Functions", "Memory Card
+;;;; Data Format"): a fresh card lists nothing; a file made with 2 blocks
+;;;; takes blocks 1 and 2 (states 51h and 53h, the size and name in the
+;;;; first, the next block's index, the checksum), its sectors go to frames
+;;;; 64 on, a write past 1F80h goes on in the second block; firstfile2 finds
+;;;; it by "*"; a second file of the name, or one larger than the free
+;;;; blocks, is refused with errors 11h and 1Ch; "?" matches in open; an
+;;;; asynchronous read raises F4000001h and the descriptor's class, spec 4;
+;;;; erase leaves the blocks deleted (A1h, A3h); a slot with no card, 10h.
 
 (in-package :sys.ps1.bios)
 
@@ -52,6 +63,23 @@
   (loop for p in pairs for i from 0
         do (want (format nil "~A: event ~D class" what i) (aref *async* (* 2 i)) (first p))
            (want (format nil "~A: event ~D spec" what i) (aref *async* (+ 1 (* 2 i))) (second p))))
+
+(defun put-str (addr text)
+  "TEXT and a 00h byte in guest memory at ADDR"
+  (dotimes (i (length text)) (wr8 (+ addr i) (char-code (char text i))))
+  (wr8 (+ addr (length text)) 0))
+
+(defun dir-u32 (i o)
+  "the little-endian word at O of slot 1's directory frame for block I+1"
+  (let ((b (* (+ i 1) 128)))
+    (logior (aref *card-data* (+ b o)) (ash (aref *card-data* (+ b o 1)) 8)
+            (ash (aref *card-data* (+ b o 2)) 16) (ash (aref *card-data* (+ b o 3)) 24))))
+
+(defun dir-sum-ok (i)
+  "1 when slot 1's directory frame for block I+1 holds its checksum"
+  (let ((b (* (+ i 1) 128)) (x 0))
+    (dotimes (k 127) (setq x (logxor x (aref *card-data* (+ b k)))))
+    (if (= x (aref *card-data* (+ b 127))) 1 0)))
 
 (defun bios-main ()
   (ps1-reset)
@@ -134,6 +162,64 @@
   (want "IRQ5" (logand (io-read32 #x1F801070) #x20) #x20)
   (setq *now* 34500) (sys.ps1::run-events)
   (want "after 16: back at 0" (io-read16 #x1F801110) 0)
+  ;; ---- the memory card's files: a fresh card reads empty and takes a save
+  (ps1-reset)
+  (sys.ps1::card-format 0)
+  (setf (aref *card-on* 0) 1 (aref *card-on* 1) 0)
+  (put-str #x80040000 "bu00:*")
+  (want "fresh card: firstfile2(\"bu00:*\")" (b-call #x42 #x80040000 #x80041000 0) 0)
+  (put-str #x80040000 "bu00:BASCUS-00000TEST")
+  (let ((fd (b-call #x32 #x80040000 (logior #x202 (ash 2 16)) 0)))
+    (want "open(\"bu00:BASCUS-00000TEST\", 20202h): made, 2 blocks" fd 2)
+    (want "block 1: first of a file" (dir-u32 0 0) #x51)
+    (want "its size" (dir-u32 0 4) #x4000)
+    (want "its next block (index)" (logand (dir-u32 0 8) #xFFFF) 1)
+    (want "its name's bytes 0-3 (\"BASC\")" (dir-u32 0 10) #x43534142)
+    (want "its checksum" (dir-sum-ok 0) 1)
+    (want "block 2: the last" (dir-u32 1 0) #x53)
+    (want "block 2's next: none" (logand (dir-u32 1 8) #xFFFF) #xFFFF)
+    (want "block 3: free" (dir-u32 2 0) #xA0)
+    (dotimes (i #x180) (wr8 (+ #x80030000 i) (logand (+ i 7) #xFF)))
+    (want "write(fd, buf, 180h)" (b-call #x35 fd #x80030000 #x180) #x180)
+    (want "card frame 64 (the file's sector 0), byte 5" (aref *card-data* (+ (* 64 128) 5)) 12)
+    (want "card frame 66 (sector 2), byte 0" (aref *card-data* (* 66 128)) (logand (+ #x100 7) #xFF))
+    (want "lseek(fd, 1F80h, 0)" (b-call #x33 fd #x1F80 0) #x1F80)
+    (want "write(fd, buf, 100h) across the blocks" (b-call #x35 fd #x80030000 #x100) #x100)
+    (want "card frame 127, byte 0" (aref *card-data* (* 127 128)) 7)
+    (want "card frame 128 (block 2's sector 0), byte 0" (aref *card-data* (* 128 128)) (logand (+ #x80 7) #xFF))
+    (b-call #x33 fd #x4000 0)
+    (want "write at 4000h, the file's end" (b-call #x35 fd #x80030000 #x80) #xFFFFFFFF)
+    (want "_get_errno: 16h" (b-call #x54 0 0 0) #x16)
+    (want "close(fd)" (b-call #x36 fd 0 0) fd))
+  (put-str #x80040000 "bu00:BASCUS*")
+  (want "firstfile2(\"bu00:BASCUS*\")" (b-call #x42 #x80040000 #x80041000 0) #x80041000)
+  (want "the direntry's name bytes 0-3" (rd32 #x80041000) #x43534142)
+  (want "its attribute" (rd32 #x80041014) #x50)
+  (want "its size" (rd32 #x80041018) #x4000)
+  (want "its first sector" (rd32 #x80041020) #x40)
+  (want "nextfile: no other" (b-call #x43 #x80041000 0 0) 0)
+  (put-str #x80040000 "bu00:BASCUS-00000TEST")
+  (want "the same name made again" (b-call #x32 #x80040000 (logior #x202 (ash 1 16)) 0) #xFFFFFFFF)
+  (want "_get_errno: 11h, it exists" (b-call #x54 0 0 0) #x11)
+  (put-str #x80040100 "bu00:BASCUS-00000BIG")
+  (want "14 blocks with 13 free" (b-call #x32 #x80040100 (logior #x202 (ash 14 16)) 0) #xFFFFFFFF)
+  (want "_get_errno: 1Ch, no space" (b-call #x54 0 0 0) #x1C)
+  (put-str #x80040000 "bu00:BASCUS-00000T??T")
+  (let ((fd (b-call #x32 #x80040000 #x8001 0)))
+    (want "open(\"bu00:BASCUS-00000T??T\", 8001h): asynchronous" fd 2)
+    (dotimes (i #x80) (wr8 (+ #x80032000 i) 0))
+    (want "read(fd, buf, 80h) returns at once" (b-call #x34 fd #x80032000 #x80) 0)
+    (want "the sector in buf, byte 5" (rd8 #x80032005) 12)
+    (want-events "asynchronous read" (list (list #xF4000001 4) (list fd 4)))
+    (b-call #x36 fd 0 0))
+  (want "erase(\"bu00:BASCUS-00000TEST\")" (b-call #x45 #x80040000 0 0) 1)
+  (want "block 1: deleted first" (dir-u32 0 0) #xA1)
+  (want "block 2: deleted last" (dir-u32 1 0) #xA3)
+  (put-str #x80040000 "bu00:*")
+  (want "then firstfile2(\"bu00:*\")" (b-call #x42 #x80040000 #x80041000 0) 0)
+  (put-str #x80040000 "bu10:BASCUS-00000TEST")
+  (want "slot 2 without a card: open" (b-call #x32 #x80040000 1 0) #xFFFFFFFF)
+  (want "_get_errno: 10h" (b-call #x54 0 0 0) #x10)
   (format t "~D wrong~%" *fails*)
   nil)
 

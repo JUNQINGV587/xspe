@@ -100,10 +100,11 @@ memory, numbers, heap, printf to the console), files on the disc's ISO
 open, enable, test, wait, deliver), threads (TCBs), root counters, the
 pads (InitPAD/StartPAD buffers at vblank), the GPU helpers, interrupt
 chains (SysEnqIntRP), SetCustomExitFromException, memory cards
-(_card_info and the sector functions on the cards of `--cards`; not the
-"bu00:" file system), and the exception handler (interrupts, syscalls
-1-3, breaks). `--bios FILE` runs a real BIOS image instead (untried: no
-image at hand).
+(_card_info and the sector functions on the cards of `--cards`, and their
+files on "bu00:" and "bu10:": open and make, read, write, lseek, close,
+firstfile2/nextfile, erase, rename, format, `bu.lisp`), and the exception
+handler (interrupts, syscalls 1-3, breaks). `--bios FILE` runs a real
+BIOS image instead (untried: no image at hand).
 
 Guest functions the BIOS calls (event callbacks, interrupt handlers,
 qsort's comparison) run on the machine as the real BIOS's do: the HLE sets
@@ -136,7 +137,7 @@ Missing or approximate: the CPU's timing (a fixed CPI), the GPU's drawing
 time and texture cache, timers' synchronisation modes but two, the
 CD-ROM's exact timings and the sound map, the XA decoder's interpolation
 (samples repeated, not the 7-tap filter), the SPU's reverb resampling and
-sweep phase, the "bu00:" memory card files of the HLE, lightguns, analog
+sweep phase, undelete on the memory card files of the HLE, lightguns, analog
 pads, multitaps, SIO1, the expansion port.
 
 ## Tests (`tests/sys/ps1`, in a ps1 build)

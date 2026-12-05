@@ -50,11 +50,12 @@
     (setf (aref *card-data* (+ b 127)) x))
   nil)
 
-(defun card-format (port)
-  "a blank card in slot PORT"
+(defun card-blank-dir (port)
+  "block 0 of card PORT blank: the header \"MC\", fifteen free directory frames, twenty broken-sector frames with
+   no sector, frame 63 as frame 0"
   (declare (type u8 port))
   (let ((b (* port card-bytes)))
-    (dotimes (i card-bytes) (setf (aref *card-data* (+ b i)) 0))
+    (dotimes (i #x2000) (setf (aref *card-data* (+ b i)) 0))
     (setf (aref *card-data* b) 77 (aref *card-data* (+ b 1)) 67)          ; "MC"
     (card-frame-checksum port 0)
     (loop for f from 1 to 15 do
@@ -68,6 +69,13 @@
         (card-frame-checksum port f)))
     (dotimes (i 128) (setf (aref *card-data* (+ b (* 63 128) i)) (aref *card-data* (+ b i)))))
   nil)
+
+(defun card-format (port)
+  "a blank card in slot PORT"
+  (declare (type u8 port))
+  (let ((b (* port card-bytes)))
+    (dotimes (i card-bytes) (setf (aref *card-data* (+ b i)) 0)))
+  (card-blank-dir port))
 
 (defun card-open (port)
   "insert card PORT from its file (made blank when there is none)"

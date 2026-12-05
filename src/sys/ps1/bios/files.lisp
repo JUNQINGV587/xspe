@@ -8,8 +8,8 @@
 ;;;; b_addr, b_size, s_addr, s_size; the text follows). Files are read
 ;;;; straight from the disc's ISO 9660 file system (src/lib/iso.lisp, through
 ;;;; disc.lisp), not through the CD-ROM controller: the real BIOS uses the
-;;;; controller, which only changes the timing. Memory cards are reported
-;;;; absent here (their events time out); other devices do not exist.
+;;;; controller, which only changes the timing. The memory cards' files are
+;;;; bu.lisp's; other devices do not exist (error 13h).
 
 (in-package :sys.ps1.bios)
 
@@ -55,27 +55,57 @@
 
 ;;; ---- file descriptors ---------------------------------------------------------------------------
 
-(defconstant max-fds 8)
-(declaim (type (simple-array (unsigned-byte 32) (8)) *fd-used* *fd-lba* *fd-size* *fd-pos*))
-(defparameter *fd-used* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *fd-lba* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *fd-size* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *fd-pos* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+;; [PSXSPX] "BIOS File Functions": 16 handles, 0 and 1 the TTY's. A file is the disc's (device 0) or a card's
+;; (1 slot 1, 2 slot 2: bu.lisp, LBA its first block's entry); MODE as open took it, ERR its last error (B(55h))
+(defconstant max-fds 16)
+(declaim (type (simple-array (unsigned-byte 32) (16)) *fd-used* *fd-lba* *fd-size* *fd-pos* *fd-dev* *fd-mode* *fd-err*))
+(defparameter *fd-used* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fd-lba* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fd-size* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fd-pos* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fd-dev* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fd-mode* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *fd-err* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+
+;; the error numbers ("File Error Numbers for B(54h) and B(55h)"), and the card files' search (bu.lisp)
+(defconstant ferr-notfound #x02)
+(defconstant ferr-badfd #x09)
+(defconstant ferr-general #x10)
+(defconstant ferr-exists #x11)
+(defconstant ferr-device #x13)
+(defconstant ferr-align #x16)
+(defconstant ferr-nofds #x18)
+(defconstant ferr-nospace #x1C)
+
+(declaim (type u32 *file-errno* *bu-find-slot* *bu-find-index*)
+         (type (simple-array (unsigned-byte 8) (21)) *bu-pattern*))
+(defparameter *file-errno* 0)          ; B(54h) _get_errno: the last file function's error
+(defparameter *bu-pattern* (make-array 21 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *bu-find-slot* 2)        ; the slot of the last firstfile2 on a card, 2: none
+(defparameter *bu-find-index* 0)       ; the directory entry it gave
+
+(defun file-fail (err)
+  "a failed file function: its error, for B(54h) _get_errno -> -1"
+  (declare (type u32 err))
+  (setq *file-errno* err)
+  #xFFFFFFFF)
 
 (defun f-open (name mode)
-  (declare (type u32 name mode) (ignore mode))
-  (unless (cdrom-path-p name) (return-from f-open #xFFFFFFFF))
+  (declare (type u32 name mode))
+  (when (< (bu-slot name) 3) (return-from f-open (bu-open name mode)))
+  (unless (cdrom-path-p name) (return-from f-open (file-fail ferr-device)))
   (loop for i from 2 below max-fds do
     (when (= (aref *fd-used* i) 0)
-      (unless (= (find-file name) 0) (return-from f-open #xFFFFFFFF))
+      (unless (= (find-file name) 0) (return-from f-open (file-fail ferr-notfound)))
       (setf (aref *fd-used* i) 1 (aref *fd-lba* i) *iso-file-lba* (aref *fd-size* i) *iso-file-size*
-            (aref *fd-pos* i) 0)
+            (aref *fd-pos* i) 0 (aref *fd-dev* i) 0 (aref *fd-mode* i) mode (aref *fd-err* i) 0)
       (return-from f-open i)))
-  #xFFFFFFFF)
+  (file-fail ferr-nofds))
 
 (defun f-read (fd dst len)
   (declare (type u32 fd dst len))
-  (when (or (>= fd max-fds) (= (aref *fd-used* fd) 0)) (return-from f-read #xFFFFFFFF))
+  (when (or (>= fd max-fds) (= (aref *fd-used* fd) 0)) (return-from f-read (file-fail ferr-badfd)))
+  (when (> (aref *fd-dev* fd) 0) (return-from f-read (bu-transfer fd dst len 0)))
   (let ((pos (aref *fd-pos* fd)) (size (aref *fd-size* fd)) (done 0))
     (declare (type u32 pos size done))
     (when (>= pos size) (return-from f-read 0))
@@ -89,10 +119,12 @@
     done))
 
 (defun f-write (fd src len)
+  "a file's write: the TTY's, a card's, 0 on the disc's (\"Writing to the cdrom returns 0\")"
   (declare (type u32 fd src len))
-  (if (< fd 2)
-      (progn (dotimes (i len) (tty-char (rd8 (+ src i)))) len)
-      #xFFFFFFFF))
+  (cond ((< fd 2) (dotimes (i len) (tty-char (rd8 (+ src i)))) len)
+        ((or (>= fd max-fds) (= (aref *fd-used* fd) 0)) (file-fail ferr-badfd))
+        ((> (aref *fd-dev* fd) 0) (bu-transfer fd src len 1))
+        (t 0)))
 
 (defun f-lseek (fd off whence)
   (declare (type u32 fd off whence))
@@ -111,8 +143,11 @@
       (progn (setf (aref *fd-used* fd) 0) fd)))
 
 (defun f-firstfile (pattern dirent)
-  "firstfile: the file PATTERN names exactly (wildcards are not matched) -> DIRENT or 0"
+  "firstfile: a card's first file matching PATTERN (bu.lisp), or the disc's file PATTERN names exactly (its
+   wildcards are not matched) -> DIRENT or 0"
   (declare (type u32 pattern dirent))
+  (when (< (bu-slot pattern) 3) (return-from f-firstfile (bu-firstfile pattern dirent)))
+  (setq *bu-find-slot* 2)
   (if (and (cdrom-path-p pattern) (= (find-file pattern) 0))
       (let ((n (iso-path pattern)) (k 0))
         (declare (type u32 k))
