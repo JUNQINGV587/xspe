@@ -670,15 +670,20 @@ they belong to.
   emitCAL, emitPCNT, emitPBK, emitSSY, emitPRET (a target at 20, 24 or 32
   bits; the constant buffer form's bit 5), emitCond5 (the condition code's
   test at 0), emitInsn (the guard at 16-19, none for SSY, PBK, PCNT, PRET,
-  CAL and JCAL), and emitBRA's move of a target off a scheduling word.
-  Checked by the test sm53_witness (XSPE_REGEN, XSPE_MESA_DIR).
+  CAL and JCAL), and emitBRA's move of a target off a scheduling word;
+  emitALD, emitAST, emitIPA (its modes' numbers, the IDX bit 38 when Ra is
+  not RZ), emitOUT, emitPIXLD and emitS2R with emitSYS (the system
+  registers' numbers), for src/isa/sm53/io.lisp. Checked by the test
+  sm53_witness (XSPE_REGEN, XSPE_MESA_DIR).
 - **[ENVYGM107]** envytools' GM107 disassembler, `envydis/gm107.c`, MIT
   (copyright 2014 Red Hat Inc.); commit
   `f102b82381f3f11cee113d16374c87091db039d9` (2023-10-26), file SHA-256
   `97195e120336becb52f4aeabce28fb8ee0ead4c3f30efed10879e309eae3d3e6`. Facts
   only: the same fields as a second reading of the word (btarg_bf at 20, 24
   bits; U32_20; S24_20; T(f0f8_0), the condition code's test at 0 and the
-  names of its 32 values; which flow instructions print a predicate).
+  names of its 32 values; which flow instructions print a predicate; the
+  "ld", "st", "ipa", "out", "pixld" and "mov" lines of the attribute and
+  system value instructions, sys_sr's names, tabefe8_0's PIXLD values).
   Checked by sm53_witness (XSPE_ENVYTOOLS_DIR).
 
 - **[LZ4BLOCK]** Y. Collet. *LZ4 Block Format Description*,

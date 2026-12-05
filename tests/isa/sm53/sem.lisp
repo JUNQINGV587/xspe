@@ -117,6 +117,36 @@
     (setr 18 (+ (ash 1 16) 8))
     (run1 cpu 'ldc :rd 17 :ra 18 :bank 2 :dyn 1 :offset 4 :size 4) (want "ldc.dyn c[2 + 1][8 + 4]" (r 17) #x8899AABB)
     (run1 cpu 'ldc :rd 17 :ra 255 :bank 3 :offset 15 :size 1) (want "ldc.s8 c[3][15]" (r 17) #xFFFFFF88)
+    ;; ALD.html, AST.html: words of the lane's attribute spaces at Ra + the byte offset (io.lisp)
+    ;; a[0x80] to a[0x8c]: 1.0, 2.0, 3.0, 4.0
+    (setf (aref (sm53-ain cpu) #x20) #x3F800000 (aref (sm53-ain cpu) #x21) #x40000000
+          (aref (sm53-ain cpu) #x22) #x40400000 (aref (sm53-ain cpu) #x23) #x40800000)
+    (run1 cpu 'ald :rd 20 :ra 255 :rc 255 :offset #x80 :size 3) (want "ald.128 a[0x80]: R23" (r 23) #x40800000)
+    (setr 19 #x80)
+    (run1 cpu 'ald :rd 24 :ra 19 :rc 255 :offset 4 :size 0) (want "ald a[R19 + 4]" (r 24) #x40000000)
+    (run1 cpu 'ast :rd 20 :ra 255 :rc 255 :offset #x70 :size 1)
+    (want "ast.64 a[0x70]: a[0x74]" (aref (sm53-aout cpu) #x1d) #x40000000)
+    (run1 cpu 'ald :rd 24 :ra 255 :rc 255 :offset #x70 :output 1 :size 0) (want "ald.o a[0x70]" (r 24) #x3F800000)
+    (run1 cpu 'ald :rd 24 :ra 255 :rc 1 :offset #x80 :size 0) (want "ald of a vertex: refused" (sm53-exc cpu) 3)
+    (run1 cpu 'ald :rd 24 :ra 255 :rc 255 :offset #x3FC :size 1) (want "ald past 0x3fc: refused" (sm53-exc cpu) 3)
+    ;; IPA.html: the space's word; multiply mode times Rb; .SAT; the IDX form at Ra + attr
+    (run1 cpu 'ipa :rd 25 :ra 255 :rb 255 :attr #x88 :mode 2 :pred-d 7) (want "ipa.constant a[0x88]" (r 25) #x40400000)
+    (setr 26 #x40000000)
+    (run1 cpu 'ipa :rd 25 :ra 255 :rb 26 :attr #x8C :mode 1 :pred-d 7) (want "ipa.multiply 4 x 2" (r 25) #x41000000)
+    (run1 cpu 'ipa :rd 25 :ra 255 :rb 255 :attr #x84 :sat 1 :pred-d 7) (want "ipa.sat 2" (r 25) #x3F800000)
+    (run1 cpu 'ipa :rd 25 :ra 19 :rb 255 :attr 8 :idx 1 :pred-d 7) (want "ipa.idx a[R19 + 8]" (r 25) #x40400000)
+    (run1 cpu 'ipa :rd 25 :ra 255 :rb 255 :attr #x80 :mode 3 :pred-d 7) (want "ipa.sc: refused" (sm53-exc cpu) 3)
+    (run1 cpu 'out-r :rd 25 :ra 255 :rb 255 :emit 1) (want "out.emit: refused" (sm53-exc cpu) 3)
+    ;; S2R.html: the lane's number and masks from the lane, the others from SV; PIXLD.html: PIX
+    (let ((c5 (make-sm53 :lane 5)))
+      (setf (aref (sm53-sv c5) #x21) 7 (aref (sm53-pix c5) 1) #xF (aref (sm53-pix c5) 5) 2)
+      (run1 c5 's2r :rd 1 :sr #x00) (want "s2r laneid" (aref (sm53-r c5) 1) 5)
+      (run1 c5 's2r :rd 1 :sr #x39) (want "s2r ltmask" (aref (sm53-r c5) 1) #x1F)
+      (run1 c5 's2r :rd 1 :sr #x3b) (want "s2r gtmask" (aref (sm53-r c5) 1) #xFFFFFFC0)
+      (run1 c5 's2r :rd 1 :sr #x21) (want "s2r tid.x" (aref (sm53-r c5) 1) 7)
+      (run1 c5 'pixld :rd 1 :ra 255 :mode 1 :pred-d 7) (want "pixld.covmask" (aref (sm53-r c5) 1) #xF)
+      (run1 c5 'pixld :rd 1 :ra 255 :mode 5 :pred-d 7) (want "pixld.my_index" (aref (sm53-r c5) 1) 2)
+      (run1 c5 'pixld :rd 1 :ra 255 :mode 6 :pred-d 7) (want "pixld 6: illegal" (sm53-exc c5) 1))
     ;; the warp: lane 1's registers apart; the mask and the guard
     (let* ((w (make-sm53-warp)) (l0 (aref (sm53-warp-lanes w) 0)) (l1 (aref (sm53-warp-lanes w) 1)))
       ;; the code at #x3000: its scheduling word, then the first instruction at #x3008

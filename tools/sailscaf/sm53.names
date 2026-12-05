@@ -248,3 +248,35 @@ BRX 20:24 target
 +RET 0:5 cc-test
 +EXIT 0:5 cc-test
 +KIL 0:5 cc-test
+# attributes and system values (sm53_io.sail, sm53_thread.sail): the fields as Mesa's GM107 emitter (emitALD, emitAST,
+# emitIPA, emitOUT, emitPIXLD, emitS2R) and envytools' gm107.c place them; sm53_witness checks each. ALD and AST: the
+# words less one at 47, the vertex register at 39, ALD's output bit at 32, the patch bit at 31, the byte offset at 20
+# (10 bits) from Ra. IPA: the mode at 54, the sample mode at 52, the predicate it writes at 47, the offset register at
+# 39 (the offset sample mode), the byte address at 28 (10 bits; the Sail reads its word address at 30). OUT: emit at
+# 39, cut at 40, the vertex handle Ra. PIXLD: the value at 31, the predicate it writes at 45, the address Ra plus a
+# signed byte at 20. S2R: the system register at 20
+ALD 47:2 size
+ALD 39:8 rc
+ALD 32:1 output
+ALD 31:1 patch
+ALD 20:10 offset
+AST 47:2 size
+AST 31:1 patch
+AST 20:10 offset
++AST 8:8 ra
++AST 39:8 rc
+IPA 54:2 mode
++IPA 52:2 sample
+IPA 51:1 sat
++IPA 47:3 pred-d
++IPA 39:8 rc
+IPA 38:1 idx
++IPA 28:10 attr
+OUT 39:1 emit
+OUT 40:1 cut
++OUT 8:8 ra
+PIXLD 31:3 mode
++PIXLD 45:3 pred-d
++PIXLD 8:8 ra
++PIXLD 20:8 offset
+S2R 20:8 sr

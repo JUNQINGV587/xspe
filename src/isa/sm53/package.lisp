@@ -8,6 +8,7 @@
     #:sm53 #:make-sm53 #:sm53-p #:copy-sm53 #:sm53-r #:sm53-pr #:sm53-cc #:sm53-local #:sm53-lane
     #:sm53-pc #:sm53-npc #:sm53-exc #:+exc-none+ #:+exc-illegal+ #:+exc-crs+ #:+exc-refused+ #:+warp+
     #:sm53-crs-kind #:sm53-crs-target #:sm53-crs-depth #:sm53-done #:sm53-killed #:sm53-code #:sm53-region
+    #:sm53-ain #:sm53-aout #:sm53-sv #:sm53-pix #:+attr-words+
     #:+crs-depth+ #:+crs-sync+ #:+crs-brk+ #:+crs-cont+ #:+crs-exit+ #:+crs-call+
     #:sm53-warp #:make-sm53-warp #:sm53-warp-lanes #:sm53-warp-mask #:sm53-warp-pc #:sm53-warp-exc
     #:*sm53-cb* #:*sm53-shared*

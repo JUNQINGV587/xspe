@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* sm53_witness: the places of the SM53 fields that ScarletNX's Sail does not read (tools/sailscaf/sm53.names, in
-   src/isa/sm53/gen/enc.lisp) against two independent sources, both MIT and read as facts only: Mesa's GM107 emitter
-   ([MESAGM107] nv50_ir_emit_gm107.cpp) and envytools' GM107 disassembler ([ENVYGM107] gm107.c). For each claim:
+/* sm53_witness: the places of the SM53 fields that tools/sailscaf/sm53.names names (in src/isa/sm53/gen/enc.lisp:
+   the flow's, which ScarletNX's Sail does not read, and the attribute and system value instructions') against two
+   independent sources, both MIT and read as facts only: Mesa's GM107 emitter ([MESAGM107] nv50_ir_emit_gm107.cpp)
+   and envytools' GM107 disassembler ([ENVYGM107] gm107.c). For each claim:
 
    - enc.lisp's encoding has the field at its bit and width;
    - Mesa's emitter function has each text (spaces ignored), for example "emitField(0x14,24," for a field of 24 bits
      at 20, or "emitInsn(0xe2900000,false)" for an opcode written with no guard;
    - envytools' table has a line of the mnemonic with each text, and with NOPRED, none with "T(pred)".
 
-   This checks the field positions, not the semantics. Usage: witness ENC.lisp MESA.cpp ENVY.c (the test's cmake
-   script passes the files of the checkouts that XSPE_MESA_DIR and XSPE_ENVYTOOLS_DIR name). */
+   This checks the field positions, not the semantics. (Mesa's emitCond5 writes 4 bits through emitCond4, envytools
+   masks 5: both put the test at 0.) Usage: witness ENC.lisp MESA.cpp ENVY.c (the test's cmake script passes the
+   files of the checkouts that XSPE_MESA_DIR and XSPE_ENVYTOOLS_DIR name). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,6 +65,39 @@ static const struct claim claims[] = {
     {"ret", "cc-test", 0, 5, "emitRET", {"emitInsn(0xe3200000)", COND5}, "ret", "T(f0f8_0)", 0},
     {"exit", "cc-test", 0, 5, "emitEXIT", {"emitInsn(0xe3000000)", COND5}, "exit", "T(f0f8_0)", 0},
     {"kil", "cc-test", 0, 5, "emitKIL", {"emitInsn(0xe3300000)", COND5}, "kil", "T(f0f8_0)", 0},
+    /* the attributes and system values (io.lisp). envytools names ALD "ld", AST "st" and S2R "mov" */
+    {"ald", "size", 47, 2, "emitALD", {"emitInsn(0xefd80000)", "emitField(0x2f,2,"},
+     "ld", "ON(32,o),ON(31,p),T(eff0_0)", 0},
+    {"ald", "rc", 39, 8, "emitALD", {"emitGPR(0x27,"}, "ld", "T(eff0_0),REG_00,AMEM,REG_39", 0},
+    {"ald", "output", 32, 1, "emitALD", {"emitO(0x20)"}, "ld", "ON(32,o)", 0},
+    {"ald", "patch", 31, 1, "emitALD", {"emitP(0x1f)"}, "ld", "ON(32,o),ON(31,p)", 0},
+    {"ald", "offset", 20, 10, "emitALD", {"emitADDR(0x08,20,10,0,"}, "ld", "T(eff0_0),REG_00,AMEM", 0},
+    {"ald", "ra", 8, 8, "emitALD", {"emitADDR(0x08,"}, "ld", "T(eff0_0),REG_00,AMEM", 0},
+    {"ast", "size", 47, 2, "emitAST", {"emitInsn(0xeff00000)", "emitField(0x2f,2,"},
+     "st", "ON(31,p),T(eff0_0),AMEM", 0},
+    {"ast", "rc", 39, 8, "emitAST", {"emitGPR(0x27,"}, "st", "AMEM,REG_00,REG_39", 0},
+    {"ast", "patch", 31, 1, "emitAST", {"emitP(0x1f)"}, "st", "ON(31,p),T(eff0_0)", 0},
+    {"ast", "offset", 20, 10, "emitAST", {"emitADDR(0x08,20,10,0,"}, "st", "T(eff0_0),AMEM", 0},
+    {"ast", "ra", 8, 8, "emitAST", {"emitADDR(0x08,"}, "st", "T(eff0_0),AMEM", 0},
+    {"ipa", "mode", 54, 2, "emitIPA", {"emitInsn(0xe0000000)", "emitField(0x36,2,ipam)"}, "ipa", "T(e000_0)", 0},
+    {"ipa", "sample", 52, 2, "emitIPA", {"emitField(0x34,2,ipas)"}, "ipa", "T(e000_1)", 0},
+    {"ipa", "sat", 51, 1, "emitIPA", {"emitSAT(0x33)"}, "ipa", "ON(51,sat)", 0},
+    {"ipa", "pred-d", 47, 3, "emitIPA", {"emitField(0x2f,3,7)"}, "ipa", "T(pred47)", 0},
+    {"ipa", "rc", 39, 8, "emitIPA", {"emitGPR(0x27"}, "ipa", "REG_39", 0},
+    /* IDX: Mesa sets bit 38 when Ra is not RZ (code[1] bit 6), envytools reads a second form there */
+    {"ipa", "idx", 38, 1, "emitIPA", {"code[1]|=0x00000040"}, "ipa", "N(\"idx\")", 0},
+    {"ipa", "attr", 28, 10, "emitIPA", {"emitADDR(0x08,0x1c,10,0,"}, "ipa", "AMEM28", 0},
+    {"out-r", "emit", 39, 1, "emitOUT", {"emitInsn(0xfbe00000)", "emitField(0x27,2,(cut<<1)|emit)"},
+     "out", "T(fbe0_0)", 0},
+    {"out-r", "cut", 40, 1, "emitOUT", {"emitField(0x27,2,(cut<<1)|emit)"}, "out", "T(fbe0_0)", 0},
+    {"out-r", "ra", 8, 8, "emitOUT", {"emitGPR(0x08,insn->src(0))"}, "out", "REG_00,REG_08", 0},
+    {"pixld", "mode", 31, 3, "emitPIXLD", {"emitInsn(0xefe80000)", "emitField(0x1f,3,insn->subOp)"},
+     "pixld", "T(efe8_0)", 0},
+    {"pixld", "pred-d", 45, 3, "emitPIXLD", {"emitPRED(0x2d)"}, "pixld", "PRED45", 0},
+    {"pixld", "ra", 8, 8, "emitPIXLD", {"emitGPR(0x08,insn->src(0))"}, "pixld", "PLDMEM", 0},
+    /* PIXLD's signed byte at 20: envytools only (pldmem_imm), Mesa writes none */
+    {"pixld", "offset", 20, 8, NULL, {NULL}, "pixld", "PLDMEM", 0},
+    {"s2r", "sr", 20, 8, "emitS2R", {"emitInsn(0xf0c80000)", "emitSYS(0x14,"}, "mov", "SYS_20", 0},
 };
 
 static char* slurp(const char* path) {

@@ -38,8 +38,14 @@
 ;;;; (DEFMEM: MEM and SET-MEM), at 64-bit addresses that the core takes
 ;;;; modulo 2^32. Shared memory is +SHARED-WORDS+ words (48 KiB), local
 ;;;; memory +LOCAL-WORDS+ words a lane (ScarletNX's LocalWords is the
-;;;; program's own size; 16 KiB here). Textures and attributes are not
-;;;; described yet.
+;;;; program's own size; 16 KiB here). Textures are not described yet.
+;;;;
+;;;; Attributes and system values (io.lisp): each lane has its input and
+;;;; output attribute spaces, AIN and AOUT, +ATTR-WORDS+ words of 4 bytes
+;;;; at Maxwell's attribute addresses (0x000-0x3FC, the word at address a
+;;;; is word a/4); its system registers SV (S2R's 8-bit number); and its
+;;;; pixel values PIX (PIXLD's 3-bit value). The draw that runs the lane
+;;;; fills AIN, SV and PIX and reads AOUT.
 
 (in-package :isa.sm53)
 
@@ -50,6 +56,7 @@
 (defconstant +cb-words+ 16384)          ; 64 KiB a bank, 32 banks (the bank field is 5 bits)
 (defconstant +shared-words+ 12288)      ; 48 KiB
 (defconstant +local-words+ 4096)        ; 16 KiB a lane
+(defconstant +attr-words+ 256)          ; an attribute space: addresses 0x000-0x3FC
 
 ;;; one lane
 (defstruct (sm53 (:conc-name sm53-))
@@ -71,6 +78,15 @@
   (crs-depth 0 :type (unsigned-byte 8))
   (done 0 :type (unsigned-byte 1))      ; 1 after EXIT or KIL: the lane runs no more
   (killed 0 :type (unsigned-byte 1))    ; 1 after KIL: the fragment is discarded
+  ;; the attribute and system value spaces (io.lisp)
+  (ain (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (aout (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (sv (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (pix (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8)))
   (code 0 :type (unsigned-byte 64))     ; the code's first word, a scheduling word (exec.lisp)
   (region 0 :type (unsigned-byte 64)))  ; the program region, the base of an absolute target
 

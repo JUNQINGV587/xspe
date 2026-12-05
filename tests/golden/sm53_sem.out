@@ -61,11 +61,30 @@ lds.s16 at 6                     FFFFABCD
 stl.64, ldl the high word        00000009
 ldc.dyn c[2 + 1][8 + 4]          8899AABB
 ldc.s8 c[3][15]                  FFFFFF88
+ald.128 a[0x80]: R23             40800000
+ald a[R19 + 4]                   40000000
+ast.64 a[0x70]: a[0x74]          40000000
+ald.o a[0x70]                    3F800000
+ald of a vertex: refused         00000003
+ald past 0x3fc: refused          00000003
+ipa.constant a[0x88]             40400000
+ipa.multiply 4 x 2               41000000
+ipa.sat 2                        3F800000
+ipa.idx a[R19 + 8]               40400000
+ipa.sc: refused                  00000003
+out.emit: refused                00000003
+s2r laneid                       00000005
+s2r ltmask                       0000001F
+s2r gtmask                       FFFFFFC0
+s2r tid.x                        00000007
+pixld.covmask                    0000000F
+pixld.my_index                   00000002
+pixld 6: illegal                 00000001
 @P0 lane 0 (P0 true) runs        00000001
 @P0 lane 1 (P0 false) does not   00000000
 step moves pc                    00003010
 mask: lane 0 inactive            00000001
 mask: lane 1 runs                00000002
-252 encodings, 109 with semantics
+252 encodings, 117 with semantics
 PASS
 [exit 0]

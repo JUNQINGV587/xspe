@@ -18,6 +18,7 @@ description is made.
 | `ldst.lisp` | LDG, STG, LDS, STS, LDL, STL, LDC |
 | `fpu.lisp` | FADD, FADD32I, FMUL, FMUL32I, FFMA, FFMA32I, FMNMX, FSETP, FSET, F2F, F2I, I2F on the core's IEEE primitives (docs/float.md), with Maxwell's rules around them: the rounding field, FTZ, FMZ, .SAT, the canonical NaN, FMUL's scale |
 | `flow.lisp` | BRA, BRX, JMP, JMX, CAL, JCAL, PRET, RET, SSY, SYNC, PBK, BRK, PCNT, CONT, PEXIT, EXIT, KIL, BPT: one lane's control flow on its own copy of the reconvergence (CRS) stack, the condition code's test, the encodings with no guard |
+| `io.lisp` | ALD, AST, IPA, OUT, S2R, PIXLD: the lane's attribute spaces (`ain`, `aout`, a word for each attribute address), its system registers (`sv`) and pixel values (`pix`); the vertex and patch forms, IPA's sc and offset modes and OUT refused |
 | `exec.lisp` | the executor, the decoder, one lane's step (the guard, the scheduling words skipped), one warp's step with the reconvergence (the live lanes at the lowest pc run), `sm53-warp-start`, `sm53-warp-run` |
 | `asm.lisp` | the assembler of test programs from gen/enc.lisp: a word with the default guard and test, a program's layout with its scheduling words and labels, a word listed back |
 
@@ -28,7 +29,8 @@ one bit, `f48w2` two bits from 48). A field the Sail does not read but the
 translator's C does is added by the names file (`+LDG 45:1 e`).
 
 The fields the Sail does not read (the flow's targets, the condition
-code's test, a constant buffer form's bit) are placed as Mesa's GM107
+code's test, a constant buffer form's bit, the attribute instructions'
+registers, IPA's sample mode and predicate, PIXLD's) are placed as Mesa's GM107
 emitter and envytools place them ([MESAGM107], [ENVYGM107]; the test
 `sm53_witness` with `XSPE_REGEN`).
 
