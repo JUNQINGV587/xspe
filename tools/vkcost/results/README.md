@@ -31,6 +31,7 @@ results being apart already.
 | amd | RDNA2 | NAVI22 | AMD Radeon RX 6700 XT | 1002:73df:c5 | 1 | 2026-12-05 | radv Mesa 26.2.6 | `amd/rdna2/navi22/73df-c5/radv/v1` | `reference`, `cold` | `navi22` |
 | amd | RDNA2 | NAVI22 | AMD Radeon RX 6700 XT | 1002:73df:c5 | 2 | 2026-12-05 | radv Mesa 26.2.6 | `amd/rdna2/navi22/73df-c5/radv/v2` | `dispatch-barrier` | |
 | nvidia | Ada | AD102 | NVIDIA GeForce RTX 4090 | 10de:2684:a1 | 1 | 2026-12-05 | NVIDIA 621.01 | `nvidia/ada/ad102/2684-a1/nvidia/v1` | `reference` | `ad102` |
+| qualcomm | Adreno6 | ADRENO610 | POCO M3 (Adreno 610) | 5143:6010000 | 1 | 2026-12-05 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno6/adreno610/sm6115/turnip/v1` | `reference` | |
 
 The test `vkcost_scripts` holds this table to the folders: a row for every `v<case set>` folder, its runs, and each
 run's `device.txt` (case set, deviceID, revision, date, driver) and folder by the rule above. A run's `device.txt`
