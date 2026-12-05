@@ -94,6 +94,18 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
             -DGOLDEN=${XSPE_GOLDEN_DIR}/maxwell_tex.out -P ${maxwell_t}/txref.cmake)
     set_tests_properties(maxwell_tex_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 endif()
+# the block linear detile shader (src/present/detile.lisp from mx-bl-offset, present_mxdetile on the device) against
+# ScarletNX's blocklinear.glsl run on the CPU through its glsl.hpp, for the same surfaces (with a checkout and clang++)
+if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
+    find_program(XSPE_CXX NAMES clang++)
+    if(XSPE_CXX)
+        add_test(NAME maxwell_detile_scarletnx
+            COMMAND ${CMAKE_COMMAND} -DCXX=${XSPE_CXX} -DSRC=${maxwell_t}/dtref.cpp -DSCARLETNX=${XSPE_SCARLETNX_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/dtref -DGOLDEN=${XSPE_GOLDEN_DIR}/present_mxdetile.out
+                -P ${maxwell_t}/dtref.cmake)
+        set_tests_properties(maxwell_detile_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+    endif()
+endif()
 # the committed class tables (src/isa/maxwell/gen/methods.lisp), formats (gen/formats.lisp) and QMD fields
 # (gen/qmd.lisp), texture header and sampler fields (gen/tex.lisp) against a fresh
 # run of tools/mxgen on the pinned open-gpu-doc (XSPE_REGEN)

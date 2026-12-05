@@ -38,6 +38,11 @@
 ;;;; of a page from the wide space, a host of the device layer, when the
 ;;;; open changes to src/present/hosts.lisp are in).
 ;;;;
+;;;; A block linear texture is laid out in rows on the GPU by the detile
+;;;; shader that src/present/detile.lisp writes from MX-BL-OFFSET itself
+;;;; (MX-BL-DETILE, below): its four words are the row's bytes, the rows,
+;;;; and the block's height and depth (log2 GOBs).
+;;;;
 ;;;; The guest memory behind a target is not read or written, as for the RSX
 ;;;; (src/present/README.md, "Images"): a target the CPU draws or reads
 ;;;; shows the presenter's image only. Nothing shows a target yet: the
@@ -76,6 +81,9 @@
                            do (present:host-vkp-put8 (+ at done k) (wmem-read 8 (+ a k))) (setq k (+ k 1)))))
                (setq done (+ done n)))))
   1)
+
+;; the block linear layout's detile shader: (x y z) and the layout's words WB H BH BD
+(present::define-detile mx-bl-detile mx-bl-offset 4)
 
 (defun mx-wrote (gva bytes)
   "an engine's write: the textures over it are invalid"

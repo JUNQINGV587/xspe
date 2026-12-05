@@ -31,6 +31,11 @@
 ;;;; ScarletNX's bl_x and bl_yz, so that the engines can work out a row's
 ;;;; base once and add each column's part.
 ;;;;
+;;;; The functions are lane functions (core DEFLANE): their bodies are kept
+;;;; as data, so the presenter's detile shader (src/present/detile.lisp) is
+;;;; written from MX-BL-OFFSET itself, with no second description of the
+;;;; layout.
+;;;;
 ;;;; The GOB here is the Switch's (the T210's GM20B). ScarletNX's other
 ;;;; GOB, with bits 5 and 6 swapped (a later SoC's), is not described.
 
@@ -42,37 +47,37 @@
 (defconstant +gob-block-log2-max+ 5)    ; a block is at most 32 GOBs high or deep
 
 (declaim (inline mx-gob-x mx-gob-y))
-(defun mx-gob-x (x)
+(deflane mx-gob-x (x)
   "where byte X of a GOB's row goes in the GOB (x's bits 0 to 5)"
   (declare (type (unsigned-byte 32) x))
   (logior (ash (logand x 32) 3) (ash (logand x 16) 1) (logand x 15)))
 
-(defun mx-gob-y (y)
+(deflane mx-gob-y (y)
   "where row Y of a GOB goes in the GOB (y's bits 0 to 2)"
   (declare (type (unsigned-byte 32) y))
   (logior (ash (ash (logand y 7) -1) 6) (ash (logand y 1) 4)))
 
-(defun mx-bl-gobs-x (wb)
+(deflane mx-bl-gobs-x (wb)
   "the GOBs across a row WB bytes wide"
   (declare (type (unsigned-byte 32) wb))
   (ash (+ wb (- +gob-size-x+ 1)) -6))
 
-(defun mx-bl-block-rows (h bh)
+(deflane mx-bl-block-rows (h bh)
   "the rows of blocks 2^BH GOBs high in a slice H rows high"
   (declare (type (unsigned-byte 32) h bh))
   (ash (+ (ash (+ h (- +gob-size-y+ 1)) -3) (- (ash 1 bh) 1)) (- bh)))
 
-(defun mx-bl-block-size (bh bd)
+(deflane mx-bl-block-size (bh bd)
   "the bytes of a block 2^BH GOBs high and 2^BD deep"
   (declare (type (unsigned-byte 32) bh bd))
   (ash +gob-size+ (+ bh bd)))
 
-(defun mx-bl-x (x bh bd)
+(deflane mx-bl-x (x bh bd)
   "the x part of byte X's offset: its block's column, and its place in its GOB's row"
   (declare (type (unsigned-byte 32) x bh bd))
   (+ (ash (ash x -6) (+ 9 bh bd)) (mx-gob-x x)))
 
-(defun mx-bl-yz (y z wb h bh bd)
+(deflane mx-bl-yz (y z wb h bh bd)
   "the (y, z) part of the offset of row Y of slice Z, in a surface WB bytes wide and H rows high: Z's slab, the row of
    blocks Y's GOB row falls in, the GOB's place in its block (slice Z mod 2^BD, then GOB row mod 2^BH) and the row's
    place in its GOB"
@@ -84,7 +89,7 @@
                    (mx-bl-block-size bh bd))
                 in-block (mx-gob-y y)))))
 
-(defun mx-bl-offset (x y z wb h bh bd)
+(deflane mx-bl-offset (x y z wb h bh bd)
   "the offset of byte X of row Y of slice Z of a block linear surface WB bytes wide and H rows high, in blocks of
    2^BH GOBs down and 2^BD slices deep"
   (declare (type (unsigned-byte 32) x y z wb h bh bd))

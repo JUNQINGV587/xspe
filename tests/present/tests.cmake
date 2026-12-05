@@ -189,4 +189,12 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             "-DINPUT=${present_mx_lisp};${present_t}/mxgpu.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_mxgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxgpu -DVALIDATE=ON -P ${present_t}/gpu.cmake)
     set_tests_properties(present_mxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # the block linear detile shader, written from mx-bl-offset, against the CPU walk of mx-bl-offset (mxdetile.lisp)
+    add_test(NAME present_mxdetile
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_mx_lisp};${present_t}/mxdetile.lisp"
+            -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_mxdetile.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxdetile -DVALIDATE=ON -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_mxdetile PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
