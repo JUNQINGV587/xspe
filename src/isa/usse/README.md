@@ -81,10 +81,13 @@ Choices *(unverified)*, which the maintainer can change:
 
 ## Not covered by the matcher
 
-`src/isel/ussespv.lisp` covers 27 of 56 operations with SPIR-V tiles:
+`src/isel/ussespv.lisp` covers 29 of 57 operations with SPIR-V tiles:
 VMAD, VMAD2, the NMAD multiply, add, FRC, MIN and MAX (F32 and F16),
-VCOMP's four, VMOV, VBW's AND, OR, XOR and shifts, I16MAD, I32MAD, I32MAD2
-and its pass-through. The shifts match the SPIR-V shifts through the
+VCOMP's four, VMOV, VBW's AND, OR, XOR, shifts and rotates, I16MAD,
+I32MAD, I32MAD2 and its pass-through. A rotate is described as two shifts
+whose right one is by `(32 - n) mod 32`, which needs no select at 0;
+VBW-ROL16 (the partial bit set) is an instruction of its own, so that each
+body is one lane map. The shifts match the SPIR-V shifts through the
 matcher's rule for a guarded host operation: a shift by `(logand b 31)` is
 provably below the width (src/isel/tile.lisp, `guard-false-p`).
 
@@ -95,7 +98,6 @@ The others are written in `src/isel/ussespvt.lisp`, each for a reason:
 | NMAD's dot product, VDP | a lane reads the other lanes; the cover is lane by lane |
 | NMAD's DSX and DSY | the SPIR-V side has no semantics of derivatives |
 | SMP | the SPIR-V side has no semantics of images |
-| VBW's rotate | SPIR-V has no rotate, and a pair of shifts is undefined for a rotate by 0 |
 | VMOVC, VTST, VTSTMSK | a field selects the comparison and its kind (float, signed, unsigned): a static choice in an instruction's cover, which the matcher has only for lane functions (rsxspv's DEFLANE) |
 | VPCK, SOP2 | conversions between integer and float lanes: spv.lisp has no conversion tiles yet |
 | VDUAL | two results from one word; each of its ALU operations is one that NMAD or VCOMP has |
@@ -104,6 +106,24 @@ The others are written in `src/isel/ussespvt.lisp`, each for a reason:
 
 Refused with a reason by the translator (the interpreter has them): SOP2M,
 SOP3, VLDST, the SMP gathers and queries. Refused by both: I8MAD, I8MAD2.
+
+## As a host (XSPE_GPU=sgx)
+
+The same semantics serve the USSE as a GPU host:
+
+- `src/isel/guest-usse.lisp` reads each operation's lane map, for both
+  roles.
+- `src/isel/usse.lisp`, the host layer: each operation that writes a lane
+  map is a tile; VCOMP, which reads one component, is a tile of one lane.
+  F32 lanes only. `usse-plan-words` makes a cover into words.
+- `enc.lisp`, `usse-encode`: the word whose decode gives the wanted
+  operands, found by running the instruction's own decode (no field named
+  by hand).
+- `cost.lisp`: the SGX543MP4+'s `:role :gpu` cost model; every figure
+  *(unverified)*, docs/refs.md [SGXGAPS].
+
+Not done as a host: integer lanes, constants (LIMM), the GXP writer, the
+reference executor and a presenter.
 
 ## The interface for sceGxm (branch `vita-gxm`)
 

@@ -17,6 +17,8 @@ presenter (`src/isel/gxmvk*.lisp`). Nothing here depends on the HLE.
 | `layout.lisp` | swizzled (`morton-yx`) and tiled (`tile32`) element indices, each one integer form: a Lisp function and the presenter's compute shader; mip levels' offsets, strides and spans; cube faces |
 | `texture.lisp` | SceGxmTexture's four control words |
 | `state.lisp` | the machine `sgx` (`*sgx*`): the scene's surfaces, the programs, vertex streams, textures, uniform buffers, the fixed-function state, the draw; `gxm-event`, the hook a consumer defines again |
+| `cmd.lisp` | SceGxm's calls as instructions (DEFGXM): each call's parameters, their domains from gxm.h, its body on the state; the HLE's setters run these bodies |
+| `plan.lisp` | the planner, loaded where the SGX is the GPU host: the calls that give wanted gfx places, found by running each command and deriving (probes, enumeration, affine solve); refused places named |
 | `derive.lisp` | a draw's abstract graphics state (docs/gfx.md): targets, programs, topology, viewport, region clip, depth, stencil faces, cull, polygon modes, blend, samples; a texture unit and its sampler |
 
 ## Sources
@@ -39,3 +41,4 @@ presenter (`src/isel/gxmvk*.lisp`). Nothing here depends on the HLE.
 | Test | What |
 |---|---|
 | `gxm_layout` | swizzled and tiled indices (each a permutation), level offsets, cube faces, format codes and swizzles, each checked by hand |
+| `gxm_plan` | ten wants planned into calls, the calls run again on a fresh state, each want checked |
