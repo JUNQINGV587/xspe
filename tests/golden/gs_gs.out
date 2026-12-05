@@ -53,5 +53,7 @@ ok vsync cleared
 ok a strip at the depth under it: its 448 pixels drawn, of its one colour; the depth kept in the 9 rows
 ok the strip's rows: 8 its first, 16 not its own
 ok a flat strip: each triangle its last vertex's colour, both windings
-draws 11 pixels 5408
+ok a sprite of ST past range (all exponent bits): clamped to texel (1, 0) at each pixel
+ok a sprite of Q past range: texel (0, 0)
+draws 13 pixels 5440
 [exit 0]

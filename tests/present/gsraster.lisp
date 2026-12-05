@@ -180,6 +180,26 @@
   (feedback-vertex 600 130 (+ (* 16 600) 8) (+ (* 16 (- 130 48)) 8))
   (feedback-vertex 300 400 (+ (* 16 300) 8) (+ (* 16 (- 400 48)) 8)))
 
+(defun st-past-range ()
+  "a sprite, a triangle and a line of ST coordinates of all exponent bits (numbers past the host's range on
+   the PS2): drawn the same by both, nothing stopped"
+  (gs-write *g* #x1A 1) (gs-write *g* #x18 (logior (ash 2048 4) (ash (ash 2048 4) 32)))
+  (gs-write *g* #x40 (logior 0 (ash 639 16) (ash 0 32) (ash 447 48)))
+  (gs-write *g* #x42 0) (gs-write *g* #x45 0) (gs-write *g* #x4A 0) (gs-write *g* #x22 0) (gs-write *g* #x49 0)
+  (gs-write *g* #x4C (logior 0 (ash 10 16) (ash #x00 24)))
+  (gs-write *g* #x4E (logior 140 (ash 1 24) (ash 1 32)))
+  (gs-write *g* #x47 (logior (ash 1 16) (ash 1 17)))
+  ;; the texture PSMCT32 at block 12000 (page 375), 256 x 256, modulated, clamped, nearest
+  (gs-write *g* #x06 (logior 12000 (ash 4 14) (ash #x00 20) (ash 8 26) (ash 8 30) (ash 1 34)))
+  (gs-write *g* #x14 0) (gs-write *g* #x08 (logior 1 (ash 1 2)))
+  (dotimes (k 3)
+    (gs-write *g* #x00 (logior (case k (0 6) (1 3) (t 1)) (ash 1 4)))
+    (dotimes (i (if (= k 1) 3 2))
+      (gs-write *g* #x02 (logior (if (= i 1) #x7F800000 #x7FC00000) (ash (if (= i 0) #x7F800000 #xFF800000) 32)))
+      ;; Q 1: a Q past range divides through RADV's reciprocal, which a denormal's flush takes to 0 (gs_gs has one)
+      (gs-write *g* #x01 (logior #x80808080 (ash #x3F800000 32)))
+      (gs-write *g* #x05 (logior (* 16 (+ 2048 (* 100 k) (* 40 i))) (ash (* 16 (+ 2048 300 (* 30 (logand i 1)))) 16))))))
+
 ;;; ---- the check -----------------------------------------------------------------------------------------
 
 (defun near-case (kind dev ref)
@@ -250,6 +270,7 @@
          (primitive))
        (spill-sprites)
        (feedback-triangles)
+       (st-past-range)
        (check (+ round 1)))
      ;; the counts of words apart are the driver's (lavapipe's IEEE floats gave none, RADV's 2 far on
      ;; 2026-12-05), so only a check past the bound says them

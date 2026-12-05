@@ -7,7 +7,7 @@
 ;;;; GIF PACKED, REGLIST and IMAGE packets; transfers each way; a sprite, two
 ;;;; triangles sharing an edge (each pixel drawn once, counted by additive
 ;;;; blending), a CLUT texture, alpha and depth tests, a flat strip of both
-;;;; windings; the display picture.
+;;;; windings, a sprite of ST past range; the display picture.
 
 (in-package :isa.gs)
 
@@ -231,4 +231,30 @@
 (ad #x01 #x80000040) (ad #x05 (logior (* 58 16) (ash (* 16 16) 16)))
 (check "a flat strip: each triangle its last vertex's colour, both windings" (list (fb 10 9) (fb 50 15))
        (list #x80000030 #x80000040))
+;; an ST of all exponent bits is a number on the PS2, past the texture's range: S's positive, T's negative,
+;; and CLAMP's clamp takes them to the last column and the first row
+(dotimes (y 2) (dotimes (x 2) (gs-write-pixel *g* +psmct32+ 512 1 x y (+ #x80112233 (* 16 x) (* 256 y)))))
+(clear-fb)
+(send-tag 9 1 0 1 #xE)
+(ad #x06 (logior 512 (ash 1 14) (ash +psmct32+ 20) (ash 1 26) (ash 1 30) (ash 1 34) (ash 1 35)))  ; TEX0_1: 2 x 2, decal
+(ad #x08 (logior 1 (ash 1 2)))                                      ; CLAMP_1: clamp both
+(ad #x00 (logior 6 (ash 1 4)))                                      ; PRIM: sprite, TME, STQ
+(ad #x01 (ash #x3F800000 32))                                       ; RGBAQ: Q 1
+(ad #x02 (logior #x7FC00000 (ash #xFF800000 32)))                   ; ST
+(ad #x05 0)
+(ad #x02 (logior #x7FC00000 (ash #xFF800000 32)))
+(ad #x05 (logior (* 4 16) (ash (* 4 16) 16)))
+(ad #x00 0)
+(check "a sprite of ST past range (all exponent bits): clamped to texel (1, 0) at each pixel" (list (fb 0 0) (fb 3 3))
+       (list #x80112243 #x80112243))
+;; and a Q of all exponent bits: S / Q next to 0, texel (0, 0)
+(clear-fb)
+(send-tag 6 1 0 1 #xE)
+(ad #x00 (logior 6 (ash 1 4)))
+(ad #x01 (ash #x7F800000 32))                                       ; RGBAQ: Q past range
+(ad #x02 (logior #x3F800000 (ash #x3F800000 32)))                   ; ST: 1, 1
+(ad #x05 0)
+(ad #x05 (logior (* 4 16) (ash (* 4 16) 16)))
+(ad #x00 0)
+(check "a sprite of Q past range: texel (0, 0)" (fb 2 2) #x80112233)
 (format t "draws ~D pixels ~D~%" (gsm-draws *g*) (gsm-pixels *g*))

@@ -17,7 +17,8 @@
 ;;;; two triangles drawn once (top-left rule); a sprite covers [x0, x1) x
 ;;;; [y0, y1) rounded up. Pipeline per pixel [GSUM] "Pixel Operation":
 ;;;; scissor and SCANMSK, texture (TEX0 format, CLAMP wrap, CLUT, TEXA,
-;;;; nearest or bilinear texel; TFX modulate, decal, highlight, highlight2), fog,
+;;;; nearest or bilinear texel, a coordinate past 2^30 sixteenths held there, ST and Q of all exponent bits
+;;;; the largest floats (regs.lisp); TFX modulate, decal, highlight, highlight2), fog,
 ;;;; alpha test with AFAIL, destination alpha test, depth test, blending
 ;;;; ((A - B) * C >> 7) + D with PABE, dithering (DIMX, 16-bit buffers),
 ;;;; COLCLAMP, FBA, FBMSK, the Z buffer write. Behaviour checked against
@@ -454,12 +455,21 @@
                      (ash (satu 8 (+ (ash (* fb tb) -7) fa)) 16)
                      (ash (if (= tcc 1) ta fa) 24)))))))
 
+(defun gs-texel-floor (tc)
+  "a texel coordinate TC (sixteenths) rounded down, past 2^30 either way held there, so CLAMP's mode decides
+   the texel as for any coordinate past the texture; a quotient no comparison orders (an infinity over an
+   infinity: past range both ways, no side to take) 0"
+  (declare (type single-float tc))
+  (cond ((< (abs tc) 1073741824.0) (floor tc))
+        ((> tc 0.0) 1073741824)
+        ((< tc 0.0) -1073741824)
+        (t 0)))
+
 (defun gs-texcoord (d s q size)
   "an ST coordinate S / Q as a texel coordinate (in sixteenths, as UV's) of a texture SIZE texels across"
   (declare (type gd d) (type single-float s q) (type (unsigned-byte 32) size))
   (declare (ignore d))
-  (let ((tc (if (= q 0.0) 0.0 (* (/ s q) (float (* 16 size) 1.0)))))
-    (if (> (abs tc) 1.0e9) 0 (floor tc))))
+  (gs-texel-floor (if (= q 0.0) 0.0 (* (/ s q) (float (* 16 size) 1.0)))))
 
 ;;; ---- primitives -------------------------------------------------------------------------------
 
@@ -502,8 +512,8 @@
           (loop for px from px0 below px1 do
             (let* ((fx (/ (float (the (signed-byte 32) (- (* px 16) x0)) 1.0) dx))
                    (tu (+ u0 (* (- u1 u0) fx)))
-                   (iu (if (= fst 1) (floor tu) (floor (* tu (float (* 16 (gd-tw d)) 1.0)))))
-                   (iv (if (= fst 1) (floor tv) (floor (* tv (float (* 16 (gd-th d)) 1.0))))))
+                   (iu (if (= fst 1) (floor tu) (gs-texel-floor (* tu (float (* 16 (gd-tw d)) 1.0)))))
+                   (iv (if (= fst 1) (floor tv) (gs-texel-floor (* tv (float (* 16 (gd-th d)) 1.0))))))
               (gs-pixel g d px py z (gs-shade g d c iu iv) f))))))))
 
 (defun gs-edge (ax ay bx by px py)

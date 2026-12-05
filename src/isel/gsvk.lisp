@@ -440,11 +440,17 @@
         (setq out (sx (logior out (shl (clamp (floor-i32 v) 0 255) sh))))))
     out))
 
+(defun gs-texel-floor (tc)
+  "a texel coordinate TC (sixteenths, an f32 id) rounded down, held at 2^30 either way past it, 0 when
+   unordered (GS-TEXEL-FLOOR)"
+  (declare (type u32 tc))
+  (sx (if (f< (fabs tc) (f32 1073741824.0)) (floor-i32 tc)
+          (if (f> tc (f32 0)) #x40000000 (if (f< tc (f32 0)) (- #x40000000) 0)))))
+
 (defun gs-texcoord (s q size16)
   "an ST coordinate S / Q as sixteenths of a texel, SIZE16 the texture's size times 16 as a float (GS-TEXCOORD)"
   (declare (type u32 s q size16))
-  (let ((tc (sx (if (f= q (f32 0)) (f32 0) (f* (f/ s q) size16)))))
-    (sx (if (f> (fabs tc) (f32 1.0e9)) 0 (floor-i32 tc)))))
+  (gs-texel-floor (sx (if (f= q (f32 0)) (f32 0) (f* (f/ s q) size16)))))
 
 (defun gs-sprite-shader ()
   "a sprite over its pixels from :GD-OX, :GD-OY: corners and coordinates sorted by the CPU (GS-SPRITE)"
@@ -456,8 +462,8 @@
          (fx (sx (f/ (f32 (- (* px 16) (pf :pv-x0))) (bits-f32 (pf :pv-fdx)))))
          (fu0 (sx (bits-f32 (pf :pv-fu0)))) (tu (sx (f+ fu0 (f* (f- (bits-f32 (pf :pv-fu1)) fu0) fx))))
          (fst (sx (= (pf :gd-fst) 1)))
-         (iu (sx (if fst (floor-i32 tu) (floor-i32 (f* tu (bits-f32 (pf :pv-tw16)))))))
-         (iv (sx (if fst (floor-i32 tv) (floor-i32 (f* tv (bits-f32 (pf :pv-th16)))))))
+         (iu (sx (if fst (floor-i32 tu) (sx (gs-texel-floor (sx (f* tu (bits-f32 (pf :pv-tw16)))))))))
+         (iv (sx (if fst (floor-i32 tv) (sx (gs-texel-floor (sx (f* tv (bits-f32 (pf :pv-th16)))))))))
          (color (gs-shade (pf :pv-c1) iu iv)))
     (gs-pixel-pipeline px py (pf :pv-z1) color (pf :pv-f1) inv))
   (sx-end))
@@ -878,10 +884,10 @@
   (let* ((qq (if (= q 0.0) 1.0e-30 q))
          (su (if (= fst 1) (ash (floor s) -4)
                  (let ((f (* (/ s qq) (float tw 1.0))))
-                   (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f)))))
+                   (if (< (abs f) 1.0e6) (floor f) (if (> f 0) 1000000 -1000000)))))
          (sv (if (= fst 1) (ash (floor tt) -4)
                  (let ((f (* (/ tt qq) (float th 1.0))))
-                   (if (> (abs f) 1.0e6) (if (> f 0) 1000000 -1000000) (floor f))))))
+                   (if (< (abs f) 1.0e6) (floor f) (if (> f 0) 1000000 -1000000))))))
     (declare (type s32 su sv))
     (setf (gv-ru0 v) (min (gv-ru0 v) su) (gv-ru1 v) (max (gv-ru1 v) su)
           (gv-rv0 v) (min (gv-rv0 v) sv) (gv-rv1 v) (max (gv-rv1 v) sv))
@@ -1222,7 +1228,14 @@
   "the texel row GS-SPRITE samples at pixel row PR"
   (declare (type s32 pr y0) (type single-float v0 v1 dy) (type u32 fst th))
   (let ((tv (+ v0 (* (- v1 v0) (/ (float (- (* pr 16) y0) 1.0) dy)))))
-    (if (= fst 1) (ash (floor tv) -4) (floor (* tv (float th 1.0))))))
+    ;; past 2^30 sixteenths held there, unordered 0 (GS-TEXEL-FLOOR)
+    (if (= fst 1)
+        (ash (floor tv) -4)
+        (let ((t16 (* tv (float (* 16 th) 1.0))))
+          (cond ((< (abs t16) 1073741824.0) (floor (* tv (float th 1.0))))
+                ((> t16 0.0) #x4000000)
+                ((< t16 0.0) #x-4000000)
+                (t 0))))))
 
 (defun sprite-band-texel-rows (g v v0 v1 y0 dy fst th r e)
   "the texel rows pixel rows R..E of a sprite sample (V0 V1 its coordinates at rows Y0 and Y0 + DY, 12.4),

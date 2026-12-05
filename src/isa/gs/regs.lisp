@@ -68,13 +68,19 @@
   "Drawing primitive setting: the type starts a new primitive (the queue is emptied)"
   (setf (gsm-vn g) 0 (gsm-vstrip g) 0))
 
+(defun gs-float (bits)
+  "the PS2 float of BITS as a host float: one of all exponent bits is a number there, past the host's range
+   [PS2TEK] \"IEEE 754 Differences\", so it is the host's largest of its sign"
+  (declare (type (unsigned-byte 32) bits))
+  (bits-f32 (if (= (ldb (byte 8 23) bits) 255) (logior (logand bits #x80000000) #x7F7FFFFF) bits)))
+
 (defgsreg RGBAQ #x01 ((r 0 8) (gg 8 8) (b 16 8) (a 24 8) (q 32 32))
   "Vertex colour and Q"
-  (setf (gsm-cur-c g) (ldb (byte 32 0) value) (gsm-cur-q g) (bits-f32 q)))
+  (setf (gsm-cur-c g) (ldb (byte 32 0) value) (gsm-cur-q g) (gs-float q)))
 
 (defgsreg ST #x02 ((s 0 32) (tt 32 32))
   "Vertex texture coordinates S, T (floats)"
-  (setf (gsm-cur-s g) (bits-f32 s) (gsm-cur-t g) (bits-f32 tt)))
+  (setf (gsm-cur-s g) (gs-float s) (gsm-cur-t g) (gs-float tt)))
 
 (defgsreg UV #x03 ((u 0 14) (v 16 14))
   "Vertex texel coordinates U, V (12.4 fixed point)"

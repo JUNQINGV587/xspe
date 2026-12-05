@@ -55,7 +55,7 @@
     (0 (gs-write g #x00 (ldb (byte 11 0) lo)))
     (1 (gs-write g #x01 (logior (ldb (byte 8 0) lo) (ash (ldb (byte 8 32) lo) 8) (ash (ldb (byte 8 0) hi) 16)
                                 (ash (ldb (byte 8 32) hi) 24) (ash (f32-bits (gsm-packed-q g)) 32))))
-    (2 (setf (gsm-packed-q g) (bits-f32 (ldb (byte 32 0) hi)))
+    (2 (setf (gsm-packed-q g) (gs-float (ldb (byte 32 0) hi)))
        (gs-write g #x02 lo))
     (3 (gs-write g #x03 (logior (ldb (byte 14 0) lo) (ash (ldb (byte 14 32) lo) 16))))
     ((4 12) (gs-write g (if (or (= reg 12) (logbitp 47 hi)) #x0C #x04)

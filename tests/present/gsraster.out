@@ -16,4 +16,4 @@ near words:
   kind 2 00010000 against 00010002: far
   kind 3 0001FFFF against 0002FFFE: near
   kind 3 00030000 against 00010000: far
-drawn there 858, in bands 198, declined 8
+drawn there 876, in bands 198, declined 8
