@@ -17,6 +17,6 @@
     #:a64-reset #:a64-warm-reset #:a64-warm-req #:a64-mpidr #:a64-rvbar #:a64-irq #:a64-fiq #:a64-serror #:a64-virq #:a64-vfiq
     #:a64-wait #:a64-event #:a64-send-event #:a64-timer-lines #:a64-el #:a64-sr #:a64-refused
     #:+exc-refused+ #:+refused-aarch32+ #:+refused-granule+ #:+refused-stage2+ #:+refused-bigend+
-    #:+sr-esr-el1+ #:+sr-elr-el1+ #:+sr-esr-el3+ #:+sr-elr-el3+
+    #:+sr-esr-el1+ #:+sr-elr-el1+ #:+sr-esr-el3+ #:+sr-elr-el3+ #:+sr-ttbr0-el1+
     #:a64-bus-read8 #:a64-bus-read16 #:a64-bus-read32 #:a64-bus-read64
     #:a64-bus-write8 #:a64-bus-write16 #:a64-bus-write32 #:a64-bus-write64 #:a64-excl-global))

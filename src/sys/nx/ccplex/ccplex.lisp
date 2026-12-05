@@ -56,6 +56,8 @@
 (defparameter *ccplex-lines* (make-array 4 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *ccplex-on* 0)            ; the cores running, a bit each
 (defparameter *ccplex-stopped* 0)       ; the cores stopped on a refusal, a bit each
+(declaim (type (simple-array (unsigned-byte 32) (256)) *ccplex-svcs*))
+(defparameter *ccplex-svcs* (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)) ; SVCs from EL0 by number
 
 ;;; ---- the bus ---------------------------------------------------------------------------------------
 
@@ -113,6 +115,7 @@
   "every core held, its GIC lines low"
   (setq *ccplex-on* 0 *ccplex-stopped* 0)
   (dotimes (n +ccplex-cores+) (setf (aref *ccplex-insns* n) 0 (aref *ccplex-lines* n) 0))
+  (dotimes (i 256) (setf (aref *ccplex-svcs* i) 0))
   nil)
 
 (defun ccplex-start (n)
@@ -159,6 +162,59 @@
   (setq *ccplex-stopped* (logior *ccplex-stopped* (ash 1 n)))
   nil)
 
+(defun ccplex-user-word (c va)
+  "the word at user VA of core C, read as its EL0 would (its fault state kept as it was)"
+  (declare (type a64 c) (type u64 va))
+  (let* ((exc (a64-exc c)) (v (isa.a64::a64-read c va 4)))
+    (setf (a64-exc c) exc)
+    v))
+
+(defun ccplex-say-ipc (n c)
+  "SendSyncRequest's message in the TLS of core N (C), with --log 2: its type, the CMIF command (when its
+   data starts with SFCI), the data's first words after the command, the TIPC body's first words"
+  (declare (type u32 n) (type a64 c))
+  (let* ((tls (a64-tpidrro c)) (w0 (ccplex-user-word c tls)) (w1 (ccplex-user-word c (+ tls 4)))
+         (off 8))
+    (declare (type u64 off))
+    (when (logbitp 31 w1)
+      (let ((sp (ccplex-user-word c (+ tls 8))))
+        (setq off (+ 12 (if (logbitp 0 sp) 8 0) (* 4 (+ (ldb (byte 4 1) sp) (ldb (byte 4 5) sp)))))))
+    (setq off (+ off (* 8 (ldb (byte 4 16) w0)) (* 12 (+ (ldb (byte 4 20) w0) (ldb (byte 4 24) w0) (ldb (byte 4 28) w0)))))
+    (let ((raw (+ tls (logand (+ off 15) (lognot 15)))))
+      (say 2 "nx ipc: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
+           " handle " (hex (aref (a64-x c) 0) 8) " type " (hex (logand w0 #xFFFF) 4)
+           " magic " (hex (ccplex-user-word c raw) 8) " cmd " (hex (ccplex-user-word c (+ raw 8)) 8)
+           " domain cmd " (hex (ccplex-user-word c (+ raw 24)) 8) " object " (hex (ccplex-user-word c (+ raw 4)) 8) " d " (hex (ccplex-user-word c (+ raw 16)) 8) (hex (ccplex-user-word c (+ raw 20)) 8)
+           " t " (hex (ccplex-user-word c (+ tls 8)) 8) (hex (ccplex-user-word c (+ tls 12)) 8))))
+  nil)
+
+(defun ccplex-note-entry (n c el)
+  "core N (C) just went up from EL to a higher level: an SVC from EL0 counted (and said with --log 2),
+   an SMC said with --log 2"
+  (declare (type u32 n el) (type a64 c))
+  (let ((now (a64-el c)))
+    (cond ((and (= el 0) (= now 1) (= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15))
+           (let ((imm (logand (aref (a64-sr c) +sr-esr-el1+) #xFF)))
+             (setf (aref *ccplex-svcs* imm) (+ (aref *ccplex-svcs* imm) 1))
+             (when (and (= imm #x21) (>= *fmt-verbose* 2)) (ccplex-say-ipc n c))
+             (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
+                  " svc " (hex imm 2) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
+                  " x0 " (hex (aref (a64-x c) 0) 16) " x1 " (hex (aref (a64-x c) 1) 16))
+             (when (and (= imm #x1F) (>= *fmt-verbose* 2))
+               (say 2 "nx ccplex: the port's name " (hex (ccplex-user-word c (aref (a64-x c) 1)) 8)
+                    (hex (ccplex-user-word c (+ (aref (a64-x c) 1) 4)) 8) " (little-endian words)"))))
+          ((and (= el 0) (= now 1) (/= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x15)
+                (/= (ash (aref (a64-sr c) +sr-esr-el1+) -26) 0))
+           ;; an exception from EL0 that is no SVC (an interrupt has EC 0 here: not said): an abort, say;
+           ;; Atmosphère's aborts store to a magic address with the Result in x0 ([AMS] diag_assertion_impl.cpp)
+           (say 2 "nx ccplex: core " (udec n) " asid " (hex (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)) 4)
+                " EL0 exception ESR " (hex (aref (a64-sr c) +sr-esr-el1+) 8) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
+                " x0 " (hex (aref (a64-x c) 0) 16) " x27 " (hex (aref (a64-x c) 27) 16) " lr " (hex (aref (a64-x c) 30) 10)))
+          ((and (= now 3) (= (ash (aref (a64-sr c) +sr-esr-el3+) -26) #x17))
+           (say 2 "nx ccplex: core " (udec n) " smc from EL" (udec el) " x0 " (hex (aref (a64-x c) 0) 8)
+                " x1 " (hex (aref (a64-x c) 1) 16) " x2 " (hex (aref (a64-x c) 2) 16)))))
+  nil)
+
 (defun ccplex-step ()
   "an instruction of each core the SoC lets run; a core released starts at its reset, one held stops"
   (dotimes (n +ccplex-cores+)
@@ -173,7 +229,9 @@
               (setq *soc-cpu* n)
               (ccplex-timer-ppis n (a64-timer-lines c))
               (setf (a64-irq c) (gic-irq *gic* n) (a64-fiq c) (gic-fiq *gic* n))
-              (a64-step c)
+              (let ((el (a64-el c)))
+                (a64-step c)
+                (unless (= (a64-el c) el) (when (> (a64-el c) el) (ccplex-note-entry n c el))))
               (setq *soc-cpu* 0)
               (setf (aref *ccplex-insns* n) (+ (aref *ccplex-insns* n) 1))
               (when (and (= (a64-warm-req c) 1) (/= (a64-wait c) 0))
@@ -186,4 +244,6 @@
 (defun ccplex-say-summary ()
   (dotimes (n +ccplex-cores+)
     (when (> (aref *ccplex-insns* n) 0) (ccplex-say-core n)))
+  (dotimes (i 256)
+    (when (> (aref *ccplex-svcs* i) 0) (say 1 "nx ccplex: svc " (hex i 2) " from EL0 " (udec (aref *ccplex-svcs* i)) " times")))
   nil)
