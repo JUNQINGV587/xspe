@@ -39,11 +39,14 @@
 (defparameter *opt-sd* arg-none)
 (declaim (type u32 *opt-keys*))
 (defparameter *opt-keys* arg-none)
+(declaim (type u32 *opt-emmc*))
+(defparameter *opt-emmc* arg-none)
 
 (build-case
   (:boot-direct
    (define-machine-options "IMAGE: a payload for the BPMP (as RCM loads one: Hekate's, say)"
      (:path "--sd" *opt-sd* "FILE" "the SD card's backing image, raw or Android sparse (img2simg), in SDMMC1's slot; writes last the run")
+     (:path "--emmc" *opt-emmc* "FILE|@SECTOR" "the eMMC in SDMMC4: an image laid out as an emuMMC (BOOT0, BOOT1, the user area; its writes refused), or @SECTOR: the SD card's image from that sector (an emuMMC there; writes as the card's)")
      (:path "--keys" *opt-keys* "FILE" "a keys file (name = hex): with tsec_key and tsec_root_key_0N the TSEC answers its keygen firmware (HLE, an open issue)")))
   (t (define-machine-options "IMAGE: a Switch program, an NRO or an ExeFS folder (main.npdm, main, subsdk*)")))
 
@@ -112,10 +115,11 @@
   (stage-reset)
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096))
          (sd (stage-alloc 4096)) (sdn (if (= *opt-sd* arg-none) 0 (host-arg *opt-sd* sd 4096)))
-         (ks (stage-alloc 4096)) (ksn (if (= *opt-keys* arg-none) 0 (host-arg *opt-keys* ks 4096))))
-    (declare (type (signed-byte 32) n sdn ksn))
+         (ks (stage-alloc 4096)) (ksn (if (= *opt-keys* arg-none) 0 (host-arg *opt-keys* ks 4096)))
+         (em (stage-alloc 4096)) (emn (if (= *opt-emmc* arg-none) 0 (host-arg *opt-emmc* em 4096))))
+    (declare (type (signed-byte 32) n sdn ksn emn))
     (cond ((<= n 0) fmt-e-io)
-          ((/= (nx-boot-direct p n sd (max sdn 0) ks (max ksn 0)) 0) fmt-e-io)
+          ((/= (nx-boot-direct p n sd (max sdn 0) ks (max ksn 0) em (max emn 0)) 0) fmt-e-io)
           (t (nx-cpu-direct-reset) fmt-ok))))
 
 (defun machine-boot ()

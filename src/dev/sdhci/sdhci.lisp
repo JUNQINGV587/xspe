@@ -71,9 +71,48 @@
   (stage 0 :type (unsigned-byte 32))       ; a flat 512-byte block buffer, from SDHCI-ATTACH
   (paused 0 :type (unsigned-byte 32))      ; 1: an SDMA transfer stopped at a boundary
   (left 0 :type (unsigned-byte 32))        ; its blocks still to move
-  (addr 0 :type (unsigned-byte 64)))       ; its next address
+  (addr 0 :type (unsigned-byte 64))        ; its next address
+  (client 0 :type (unsigned-byte 32))      ; the machine's name of it as a DMA client (SDHCI-IOVA), 0 none
+  (vpage 0 :type (unsigned-byte 64))       ; the last 4 KiB page translated, all ones none
+  (ppage 0 :type (unsigned-byte 64)))      ; its physical page
 
 (defmacro sdhci-r (h off) `(dev-reg ,h ,off))
+
+;;; ---- DMA addresses ------------------------------------------------------------------------
+;;; The addresses the controller puts on the bus are the machine's to
+;;; translate (an IOMMU: the T210's SMMU, src/sys/nx/soc). SDHCI-IOVA is
+;;; declared notinline so a machine defines it again: here an address is
+;;; physical. SDHCI-PA keeps the last page's translation for one transfer.
+
+(declaim (notinline sdhci-iova))
+
+(defun sdhci-iova (h a)
+  "the physical address of the controller's bus address A"
+  (declare (type sdhci h) (type u64 a) (ignore h))
+  a)
+
+(defun sdhci-pa (h a)
+  (declare (type sdhci h) (type u64 a))
+  (let ((vp (ash a -12)))
+    (when (/= vp (sdhci-vpage h))
+      (setf (sdhci-vpage h) vp (sdhci-ppage h) (ash (sdhci-iova h (ash vp 12)) -12)))
+    (logior (ash (sdhci-ppage h) 12) (logand a #xFFF))))
+
+(defun sdhci-new-transfer (h)
+  "a transfer starts: the translations taken again (the machine may have changed its tables)"
+  (declare (type sdhci h))
+  (setf (sdhci-vpage h) #xFFFFFFFFFFFFFFFF)
+  nil)
+
+(defun sdhci-to-flat (h a ea n)
+  (declare (type sdhci h) (type u64 a) (type u32 ea n))
+  (dotimes (i n) (mem-write 8 (+ ea i) (dev-dma-read8 (sdhci-pa h (+ a i)))))
+  nil)
+
+(defun sdhci-from-flat (h a ea n)
+  (declare (type sdhci h) (type u64 a) (type u32 ea n))
+  (dotimes (i n) (dev-dma-write8 (sdhci-pa h (+ a i)) (mem-read 8 (+ ea i))))
+  nil)
 
 (defun sdhci-attach (h)
   "the controller's block buffer: once, before its first command"
@@ -171,14 +210,15 @@
   (declare (type sdhci h))
   (let* ((card (sdhci-card h)) (bs (sdhci-blksize h))
          (boundary (ash 4096 (ldb (byte 3 12) (sdhci-r h #x04)))) (stop 0))
+    (sdhci-new-transfer h)
     (loop while (and (= stop 0) (> (sdhci-left h) 0)) do
       (if (= (if (sdhci-to-card-p h)
-                 (progn (dev-dma-to-flat (sdhci-addr h) (sdhci-stage h) bs) (sd-data-write card (sdhci-stage h)))
+                 (progn (sdhci-to-flat h (sdhci-addr h) (sdhci-stage h) bs) (sd-data-write card (sdhci-stage h)))
                  (sd-data-read card (sdhci-stage h)))
              0)
           (progn (sdhci-error h +err-data-timeout+) (setf (sdhci-left h) 0 (sdhci-paused h) 0) (setq stop 2))
           (progn
-            (unless (sdhci-to-card-p h) (dev-dma-from-flat (sdhci-addr h) (sdhci-stage h) bs))
+            (unless (sdhci-to-card-p h) (sdhci-from-flat h (sdhci-addr h) (sdhci-stage h) bs))
             (setf (sdhci-addr h) (+ (sdhci-addr h) bs) (sdhci-left h) (- (sdhci-left h) 1))
             (sdhci-count-down h)
             (when (and (> (sdhci-left h) 0) (= (mod (sdhci-addr h) boundary) 0))
@@ -196,9 +236,10 @@
   (let* ((card (sdhci-card h)) (wide (= (ldb (byte 2 3) (sdhci-r h #x28)) 3))
          (dsize (if wide (if (sdhci-v4-p h) 16 12) 8))
          (d (sdhci-dma-addr h)) (have 0) (used 0) (done 0) (steps 0))
+    (sdhci-new-transfer h)
     (loop while (= done 0) do
-      (let* ((attr (dev-dma-read32 d)) (len (ldb (byte 16 16) attr))
-             (a (logior (dev-dma-read32 (+ d 4)) (if wide (ash (dev-dma-read32 (+ d 8)) 32) 0)))
+      (let* ((attr (dev-dma-read32 (sdhci-pa h d))) (len (ldb (byte 16 16) attr))
+             (a (logior (dev-dma-read32 (sdhci-pa h (+ d 4))) (if wide (ash (dev-dma-read32 (sdhci-pa h (+ d 8))) 32) 0)))
              (act (ldb (byte 2 4) attr)) (n (if (= len 0) 65536 len)))
         (setq steps (+ steps 1))
         (cond ((or (not (logbitp 0 attr)) (> steps 65536))
@@ -208,7 +249,7 @@
                    (if (sdhci-to-card-p h)
                        ;; to the card: the bytes gathered, a block each 512
                        (dotimes (i n)
-                         (mem-write 8 (+ (sdhci-stage h) used) (dev-dma-read8 (+ a i)))
+                         (mem-write 8 (+ (sdhci-stage h) used) (dev-dma-read8 (sdhci-pa h (+ a i))))
                          (setq used (+ used 1))
                          (when (= used 512)
                            (when (= (sd-data-write card (sdhci-stage h)) 0) (setq have 1))
@@ -218,7 +259,7 @@
                            (setq have (sd-data-read card (sdhci-stage h)) used 0)
                            (when (= have 0) (setq have 1)              ; the card ran dry: zeros
                              (mem-write 8 (sdhci-stage h) 0)))
-                         (dev-dma-write8 (+ a i) (mem-read 8 (+ (sdhci-stage h) used)))
+                         (dev-dma-write8 (sdhci-pa h (+ a i)) (mem-read 8 (+ (sdhci-stage h) used)))
                          (setq used (+ used 1)))))
                  (when (logbitp 2 attr) (sdhci-raise h +int-dma+))
                  (if (logbitp 1 attr) (setq done 2) (setq d (+ d dsize)))))))

@@ -47,6 +47,29 @@ ok sparse: RAW, its second sector
 ok sparse: FILL
 ok sparse: DONT_CARE reads zeros
 ok sparse: the RAW after the CRC32 chunk
+ok emmc: the card's image
+ok emmc: a window past the card's end refused
+ok emmc: the window from sector 8
+ok emmc CMD1: OCR busy (ready), sector mode, the voltages
+ok emmc CMD3: the host's RCA taken
+ok emmc CMD9: CSD_STRUCTURE 3, SPEC_VERS 4
+ok emmc CMD8 by SDMA: transfer complete
+ok emmc EXT_CSD: SEC_COUNT the user area, rev 8, DEVICE_TYPE 17h, BOOT_SIZE_MULT 32
+ok emmc: the user area's block 0
+ok emmc CMD6 PARTITION_CONFIG 1: BOOT0's block 0
+ok emmc CMD6 PARTITION_CONFIG 2: BOOT1's block 0
+ok emmc CMD6 PARTITION_CONFIG 3 (RPMB): SWITCH_ERROR, still BOOT1
+ok emmc: BOOT1 is 8192 blocks: block 8192 out of range
+ok emmc CMD6 clear bits: the user area again
+ok smmu: PTB_DATA reads back ASID 5's
+ok smmu: ASID 6's is its own
+ok smmu: off, an address is physical
+ok smmu: a 4 KiB page (the second 4 GiB: byte 1's ASID 5)
+ok smmu: a 4 MiB page
+tegra mc: an SMMU fault: client A94 ASID 06 device address 080003010 (said once)
+ok smmu: the first 4 GiB (ASID 6, no directory): a fault, the address as it is
+ok smmu: an entry not in the table: a fault
+ok smmu: a client without bit 31 not translated
 ok dc: no picture before the activation request
 ok dc: the request taken at once
 ok dc: window A shown, 4 by 2

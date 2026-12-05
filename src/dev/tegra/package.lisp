@@ -11,13 +11,13 @@
     ;; SDMMC (sdmmc.lisp)
     #:tegra-sdmmc #:make-tegra-sdmmc #:tsdmmc-reset #:tsdmmc-read #:tsdmmc-write
     ;; MC and EMC (mc.lisp)
-    #:tegra-mc #:make-tegra-mc #:tmc-read #:tmc-write #:tmc-dram-mib
+    #:tegra-mc #:make-tegra-mc #:tmc-read #:tmc-write #:tmc-dram-mib #:tmc-translate #:tmc-ptb
     #:tegra-emc #:make-tegra-emc #:temc-read #:temc-write
     ;; DC (dc.lisp)
     #:tegra-dc #:make-tegra-dc #:tdc-read #:tdc-write #:tdc-frame
     ;; DSI (dsi.lisp)
     #:tegra-dsi #:make-tegra-dsi #:tdsi-read #:tdsi-write
     ;; SE (se.lisp)
-    #:tegra-se #:make-tegra-se #:tse-attach #:tse-read #:tse-write #:tse-keys
+    #:tegra-se #:make-tegra-se #:tse-attach #:tse-read #:tse-write #:tse-keys #:tse-iova
     ;; TSEC (tsec.lisp)
     #:tegra-tsec #:make-tegra-tsec #:ttsec-read #:ttsec-write #:ttsec-imem #:ttsec-dmem #:ttsec-answer #:ttsec-answered))

@@ -45,9 +45,33 @@
 ;;;; switch status) hold the model's own values, set out below: a 3.0
 ;;;; card, UHS-I up to SDR104, speed class 10, UHS grade 1.
 ;;;;
+;;;; The eMMC (SD-MMC 1): the same card speaking MMC (JEDEC eMMC 5.1,
+;;;; *unverified*: from memory of it, checked against [HEKATE]
+;;;; bdk/storage/mmc_def.h and emmc.c, and [AMS] libvapours sdmmc
+;;;; sdmmc_mmc_device_accessor.cpp, which is how Horizon's FS drives one).
+;;;; CMD1 (SEND_OP_COND, R3) answers ready at once: busy set, sector mode
+;;;; (30:29 = 2), 1.70-1.95 and 2.7-3.6 V; CMD2 the CID; CMD3 takes the RCA
+;;;; the host gives; CMD9 an MMC CSD (CSD_STRUCTURE 3, SPEC_VERS 4: the
+;;;; EXT_CSD holds the capacity); CMD8 (SEND_EXT_CSD) the 512-byte EXT_CSD;
+;;;; CMD6 (SWITCH, R1b) writes, sets or clears (access 1-3, 25:24) EXT_CSD
+;;;; byte 23:16 with 15:8: PARTITION_CONFIG (179) bits 2:0 choose the user
+;;;; area (0), BOOT0 (1) or BOOT1 (2) for the blocks, another (RPMB, GP)
+;;;; SWITCH_ERROR (bit 7) in the next status; CMD21 the HS200 tuning
+;;;; block (128 bytes); CMD35, 36 and 38 (erase) are taken, the blocks
+;;;; kept; the others as the SD card's. EXT_CSD: EXT_CSD_REV 8 (5.1),
+;;;; CSD_STRUCTURE 2, DEVICE_TYPE 17h (HS 26 and 52 MHz, DDR52, HS200 at
+;;;; 1.8 V; not HS400), SEC_COUNT the user area's blocks, BOOT_SIZE_MULT
+;;;; 32 (4 MiB), no RPMB.
+;;;; The eMMC's blocks are a window of a backing image laid out as an
+;;;; emuMMC is ([AMS] fusee_emummc.cpp): BOOT0 at the window's start, BOOT1
+;;;; 4 MiB after it, the user area 8 MiB after it, to the image's end. The
+;;;; window may be one of an SD card's image (SD-MMC-SHARE: the same
+;;;; backing image and overlay, so an emuMMC on the card and the eMMC are
+;;;; the same blocks) or a file of its own (SD-MMC-INSERT, window 0).
+;;;;
 ;;;; Data the card sends is pulled by the controller block by block
 ;;;; (SD-DATA-READ: the next block to the controller's buffer in the flat
-;;;; space): the card's data source is a register buffer of 8 or 64 bytes
+;;;; space): the card's data source is a register buffer of 8 to 512 bytes
 ;;;; or its blocks.
 
 (in-package :dev.sdcard)
@@ -100,8 +124,8 @@
   (resp (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (4)))
   (src 0 :type (unsigned-byte 32))
-  (buf (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (64)))
+  (buf (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (512)))
   (buflen 0 :type (unsigned-byte 32))
   (addr 0 :type (unsigned-byte 64))       ; the next block
   (left 0 :type (unsigned-byte 32))       ; blocks still to send, #xFFFFFFFF until CMD12
@@ -110,7 +134,12 @@
   (index 0 :type (unsigned-byte 32))      ; its chunks' index in the flat space, 32 bytes each
   (chunks 0 :type (unsigned-byte 32))     ; the chunks indexed
   (overlay 0 :type (unsigned-byte 64))    ; the write overlay's base in the wide space, 0 none
-  (written 0 :type (unsigned-byte 64)))   ; blocks written to the overlay
+  (written 0 :type (unsigned-byte 64))    ; blocks written to the overlay
+  (mmc 0 :type (unsigned-byte 32))        ; 1: an eMMC
+  (window 0 :type (unsigned-byte 64))     ; the eMMC's first block (BOOT0's) in the image
+  (part 0 :type (unsigned-byte 32))       ; the eMMC's partition: 0 the user area, 1 BOOT0, 2 BOOT1
+  (ext (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (512))))  ; the eMMC's EXT_CSD
 
 (defconstant +simg-magic+ #xED26FF3A)
 (defconstant +simg-raw+ #xCAC1)
@@ -204,10 +233,24 @@
         (+ ix (* 32 lo))
         0)))
 
-(defun sd-block-read (c blk ea)
-  "the card's block BLK (512 bytes) to the flat space at EA"
-  (declare (type sdcard c) (type u64 blk) (type u32 ea))
-  (let ((off (* blk 512)))
+(defconstant +mmc-boot-blocks+ 8192)     ; an eMMC boot partition: 4 MiB
+
+(defun sd-image-block (c blk)
+  "the image's block that is the card's block BLK: for an eMMC, of its partition in its window"
+  (declare (type sdcard c) (type u64 blk))
+  (if (= (sd-mmc c) 0)
+      blk
+      (+ (sd-window c) blk (case (sd-part c) (1 0) (2 +mmc-boot-blocks+) (t (* 2 +mmc-boot-blocks+))))))
+
+(defun sd-part-blocks (c)
+  "the blocks of the card, or of the eMMC's partition"
+  (declare (type sdcard c))
+  (if (and (= (sd-mmc c) 1) (/= (sd-part c) 0)) +mmc-boot-blocks+ (sd-blocks c)))
+
+(defun sd-block-read (c card-blk ea)
+  "the card's block CARD-BLK (512 bytes) to the flat space at EA"
+  (declare (type sdcard c) (type u64 card-blk) (type u32 ea))
+  (let* ((blk (sd-image-block c card-blk)) (off (* blk 512)))
     (cond ((sd-written-p c blk)
            (dotimes (i 512) (mem-write 8 (+ ea i) (wmem-read 8 (+ (sd-overlay c) off i)))))
           ((= (sd-sparse c) 1)
@@ -223,10 +266,10 @@
                (host-file-read (sd-file c) off ea (min 512 (- (sd-bytes c) off)))))))
   nil)
 
-(defun sd-block-write (c blk ea)
-  "512 bytes at flat EA to the card's block BLK, in the overlay"
-  (declare (type sdcard c) (type u64 blk) (type u32 ea))
-  (let ((base (sd-overlay c)) (off (* blk 512)))
+(defun sd-block-write (c card-blk ea)
+  "512 bytes at flat EA to the card's block CARD-BLK, in the overlay"
+  (declare (type sdcard c) (type u64 card-blk) (type u32 ea))
+  (let* ((blk (sd-image-block c card-blk)) (base (sd-overlay c)) (off (* blk 512)))
     (dotimes (i 512) (wmem-write 8 (+ base off i) (mem-read 8 (+ ea i))))
     (unless (sd-written-p c blk)
       (setf (sd-written c) (+ (sd-written c) 1))
@@ -290,7 +333,7 @@
 
 (defun sd-buf-clear (c n)
   (declare (type sdcard c) (type u32 n))
-  (dotimes (i 64) (setf (aref (sd-buf c) i) 0))
+  (dotimes (i 512) (setf (aref (sd-buf c) i) 0))
   (setf (sd-buflen c) n (sd-src c) +sd-src-buf+)
   nil)
 
@@ -359,7 +402,7 @@
 (defun sd-read-start (c arg n)
   "the blocks from ARG (a block address: the card is SDHC), N of them (#xFFFFFFFF until CMD12)"
   (declare (type sdcard c) (type u32 arg n))
-  (if (>= arg (sd-blocks c))
+  (if (>= arg (sd-part-blocks c))
       (progn (setf (sd-errors c) (logior (sd-errors c) +r1-out-of-range+)) (sd-r1 c))
       (let ((r (sd-r1 c)))
         (setf (sd-addr c) arg (sd-left c) n (sd-src c) +sd-src-blocks+ (sd-state c) +sd-data+)
@@ -377,7 +420,7 @@
             (let ((r (sd-acmd c cmd arg st)))
               (setf (sd-app c) 0)
               r)
-            (sd-cmd c cmd arg st)))))
+            (if (= (sd-mmc c) 1) (sd-mmc-cmd c cmd arg st) (sd-cmd c cmd arg st))))))
 
 (defun sd-acmd (c cmd arg st)
   (declare (type sdcard c) (type u32 cmd arg st))
@@ -463,7 +506,7 @@
                   (say 0 "sdcard: writes refused: the card has no write overlay"))
                 (setf (sd-errors c) (logior (sd-errors c) +r1-wp-violation+))
                 (sd-r1 c))
-               ((>= arg (sd-blocks c))
+               ((>= arg (sd-part-blocks c))
                 (setf (sd-errors c) (logior (sd-errors c) +r1-out-of-range+))
                 (sd-r1 c))
                (t (let ((r (sd-r1 c))
@@ -499,7 +542,7 @@
            (setf (sd-addr c) (+ (sd-addr c) 1))
            (when (/= (sd-left c) #xFFFFFFFF) (setf (sd-left c) (- (sd-left c) 1)))
            (when (= (sd-left c) 0) (setf (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
-           (when (and (/= (sd-left c) 0) (>= (sd-addr c) (sd-blocks c)))
+           (when (and (/= (sd-left c) 0) (>= (sd-addr c) (sd-part-blocks c)))
              (setf (sd-errors c) (logior (sd-errors c) +r1-out-of-range+)
                    (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
            512))
@@ -514,8 +557,113 @@
         (setf (sd-addr c) (+ (sd-addr c) 1))
         (when (/= (sd-left c) #xFFFFFFFF) (setf (sd-left c) (- (sd-left c) 1)))
         (when (= (sd-left c) 0) (setf (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
-        (when (and (/= (sd-left c) 0) (>= (sd-addr c) (sd-blocks c)))
+        (when (and (/= (sd-left c) 0) (>= (sd-addr c) (sd-part-blocks c)))
           (setf (sd-errors c) (logior (sd-errors c) +r1-out-of-range+)
                 (sd-src c) +sd-src-none+ (sd-state c) +sd-tran+))
         512)
       0))
+;;; ---- the eMMC ------------------------------------------------------------------------------------
+
+(defun sd-mmc-ext-csd (c)
+  "the EXT_CSD at power on (the header): SEC_COUNT the user area's blocks"
+  (declare (type sdcard c))
+  (let ((e (sd-ext c)))
+    (dotimes (i 512) (setf (aref e i) 0))
+    (dotimes (i 4) (setf (aref e (+ 212 i)) (ldb (byte 8 (* 8 i)) (sd-blocks c))))
+    (setf (aref e 192) 8            ; EXT_CSD_REV: 5.1
+          (aref e 194) 2            ; CSD_STRUCTURE
+          (aref e 196) #x17         ; DEVICE_TYPE: HS26, HS52, DDR52 1.8/3 V, HS200 1.8 V
+          (aref e 226) 32           ; BOOT_SIZE_MULT: 32 x 128 KiB
+          (aref e 160) 7            ; PARTITIONING_SUPPORT
+          (aref e 175) 1            ; ERASE_GROUP_DEF
+          (aref e 221) 1 (aref e 222) 1 (aref e 224) 1   ; HC_WP_GRP_SIZE, REL_WR_SEC_C, HC_ERASE_GRP_SIZE
+          (aref e 232) 1            ; TRIM_MULT
+          (aref e 267) 1 (aref e 268) 1 (aref e 269) 1   ; the life time estimates and PRE_EOL_INFO: new
+          (aref e 503) 1 (aref e 504) 1))                ; S_CMD_SET
+  nil)
+
+(defun sd-mmc-power-up (c)
+  (declare (type sdcard c))
+  (sd-power-up c)
+  (setf (sd-part c) 0)
+  (sd-mmc-ext-csd c)
+  nil)
+
+(defun sd-mmc-share (m c sector)
+  "eMMC M: the window at SECTOR of card C's image (its backing image and overlay shared), the user area to
+   the image's end -> 1, 0 when C has no image or the window does not fit"
+  (declare (type sdcard m c) (type u64 sector))
+  (if (or (not (sd-present-p c)) (> (+ sector (* 2 +mmc-boot-blocks+) 1) (floor (sd-bytes c) 512)))
+      0
+      (progn
+        (setf (sd-file m) (sd-file c) (sd-bytes m) (sd-bytes c) (sd-sparse m) (sd-sparse c) (sd-index m) (sd-index c)
+              (sd-chunks m) (sd-chunks c) (sd-overlay m) (sd-overlay c) (sd-mmc m) 1 (sd-window m) sector
+              (sd-blocks m) (- (floor (sd-bytes c) 512) sector (* 2 +mmc-boot-blocks+)))   ; the image's, not
+                                                                                       ; the card's CSD capacity
+        (sd-mmc-power-up m)
+        1)))
+
+(defun sd-mmc-insert (m path len)
+  "eMMC M: the host file named by the LEN bytes at flat PATH as its image (BOOT0, BOOT1, the user area) -> 1,
+   0 when it cannot be opened or is too small"
+  (declare (type sdcard m) (type u32 path len))
+  (if (= (sd-insert m path len) 0)
+      0
+      (if (<= (floor (sd-bytes m) 512) (* 2 +mmc-boot-blocks+))
+          (progn (host-file-close (sd-file m)) (setf (sd-file m) -1) 0)
+          (progn
+            (setf (sd-mmc m) 1 (sd-window m) 0 (sd-blocks m) (- (floor (sd-bytes m) 512) (* 2 +mmc-boot-blocks+)))
+            (sd-mmc-power-up m)
+            1))))
+
+(defun sd-mmc-csd (c)
+  "an MMC CSD: CSD_STRUCTURE 3, SPEC_VERS 4, TRAN_SPEED 32h, READ_BL_LEN 9, C_SIZE FFFh (the EXT_CSD's SEC_COUNT
+   holds the capacity), WRITE_BL_LEN 9"
+  (declare (type sdcard c))
+  (sd-set-r2 c (logior (ash 3 30) (ash 4 26) (ash #x0E 16) #x32)
+             (logior (ash #x8F5 20) (ash 9 16) #x3FF)       ; CCC, READ_BL_LEN, C_SIZE 11:2
+             (logior (ash 3 30) (ash 7 15) (ash #x1F 10))   ; C_SIZE 1:0, C_SIZE_MULT 7, ERASE_GRP_SIZE
+             (logior (ash 2 26) (ash 9 22) 1)))
+
+(defun sd-mmc-switch (c arg)
+  "CMD6's write to the EXT_CSD: ARG's access 25:24 (1 set bits, 2 clear, 3 write), byte 23:16, value 15:8"
+  (declare (type sdcard c) (type u32 arg))
+  (let* ((acc (ldb (byte 2 24) arg)) (i (ldb (byte 8 16) arg)) (v (ldb (byte 8 8) arg))
+         (old (aref (sd-ext c) i))
+         (new (case acc (1 (logior old v)) (2 (logand old (logxor v #xFF))) (3 v) (t old))))
+    (if (and (= i 179) (> (logand new 7) 2))
+        (setf (sd-errors c) (logior (sd-errors c) #x80))   ; SWITCH_ERROR: RPMB and GP are not there
+        (progn
+          (setf (aref (sd-ext c) i) new)
+          (when (= i 179) (setf (sd-part c) (logand new 7))))))
+  nil)
+
+(defun sd-mmc-cmd (c cmd arg st)
+  (declare (type sdcard c) (type u32 cmd arg st))
+  (cond ((= cmd 0) (sd-mmc-power-up c) +sd-rsp-none+)
+        ((= cmd 1) (if (or (= st +sd-idle+) (= st +sd-ready+))
+                       (progn (setf (sd-ocr c) (logior +sd-ocr-busy+ (ash 2 29) #x00FF8080) (sd-state c) +sd-ready+)
+                              (setf (aref (sd-resp c) 0) (sd-ocr c))
+                              +sd-rsp-48+)
+                       (sd-illegal c)))
+        ((= cmd 3) (if (or (= st +sd-ident+) (= st +sd-stby+))
+                       (progn (setf (sd-rca c) (ldb (byte 16 16) arg) (sd-state c) +sd-stby+) (sd-r1 c))
+                       (sd-illegal c)))
+        ;; R1b answers before the switch: its SWITCH_ERROR is in the next status (CMD13)
+        ((= cmd 6) (if (= st +sd-tran+) (let ((r (sd-r1 c))) (sd-mmc-switch c arg) r) (sd-illegal c)))
+        ((= cmd 8) (if (= st +sd-tran+)
+                       (let ((r (sd-r1 c)))
+                         (sd-buf-clear c 512)
+                         (dotimes (i 512) (setf (aref (sd-buf c) i) (aref (sd-ext c) i)))
+                         r)
+                       (sd-illegal c)))
+        ((= cmd 9) (if (and (= st +sd-stby+) (= (ldb (byte 16 16) arg) (sd-rca c)))
+                       (progn (sd-mmc-csd c) +sd-rsp-136+)
+                       (sd-illegal c)))
+        ((= cmd 11) (sd-illegal c))
+        ((= cmd 19) (sd-illegal c))
+        ((= cmd 21) (if (= st +sd-tran+) (let ((r (sd-r1 c))) (sd-buf-clear c 128) r) (sd-illegal c)))
+        ((= cmd 23) (if (= st +sd-tran+) (progn (setf (sd-count c) (ldb (byte 16 0) arg)) (sd-r1 c)) (sd-illegal c)))
+        ((or (= cmd 35) (= cmd 36) (= cmd 38)) (if (= st +sd-tran+) (sd-r1 c) (sd-illegal c)))
+        ((= cmd 55) (sd-illegal c))
+        (t (sd-cmd c cmd arg st))))

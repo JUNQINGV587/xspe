@@ -128,9 +128,10 @@
 (defparameter *ctr-base* 0)             ; SysCtr0's count at *CTR-US*
 (defparameter *ctr-us* 0)
 ;; the keys a TSEC keygen firmware leaves in the SE (an HLE answer, an open issue: dev/tegra/tsec.lisp):
-;; words 0-3 the TSEC key (slot 12), 4-7 the TSEC root key (slot 13), from --keys (soc/boot.lisp)
-(declaim (type (simple-array (unsigned-byte 32) (8)) *tsec-keys*))
-(defparameter *tsec-keys* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
+;; words 0-3 the TSEC key (slot 12), 4-7 the TSEC root key (slot 13), from --keys (soc/boot.lisp); words
+;; 8-11 the secure boot key (the fuses' SBK, which the boot ROM leaves in slot 14: SOC-SBK)
+(declaim (type (simple-array (unsigned-byte 32) (12)) *tsec-keys*))
+(defparameter *tsec-keys* (make-array 12 :element-type '(unsigned-byte 32) :initial-element 0))
 (declaim (type u64 *soc-last-read*))
 (defparameter *soc-last-read* 0)        ; the last device register read (where a driver waits)
 (defparameter *soc-us* 0)                 ; the machine's time in microseconds
@@ -149,10 +150,14 @@
   "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
    their buses, the time at 0"
   (soc-reset-devices)
+  (dotimes (i 128) (setf (aref (tmc-ptb *mc*) i) 0))
   (gic-reset *gic*)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
+  ;; their ASID registers in the MC ([AMS] tegra_mc.hpp MC_SMMU_SDMMC1A_ASID ..)
+  (setf (sdhci-client *sdmmc1*) #xA94 (sdhci-client *sdmmc2*) #xA98
+        (sdhci-client *sdmmc3*) #xA9C (sdhci-client *sdmmc4*) #xAA0)
   (tse-attach *se*)
   (let ((b1 (ti2c-bus *i2c1*)) (b5 (ti2c-bus *i2c5*)))
     (i2c-attach b1 #x6B +bq24193+)
@@ -185,6 +190,18 @@
       ;; the card's writes: an overlay in the wide space, sparse, for the run (src/dev/sdcard)
       (sd-set-overlay (sdhci-card *sdmmc1*) +sd-overlay-base+))
     r))
+
+(defun soc-share-emmc (sector)
+  "the eMMC on SDMMC4: the SD card's image from SECTOR, laid out as an emuMMC (src/dev/sdcard), its blocks and
+   writes the card's -> 1, 0 when the card has no image there"
+  (declare (type u64 sector))
+  (sd-mmc-share (sdhci-card *sdmmc4*) (sdhci-card *sdmmc1*) sector))
+
+(defun soc-insert-emmc (path len)
+  "the eMMC on SDMMC4: the host file named by the LEN bytes at flat PATH (BOOT0, BOOT1, the user area); no write
+   overlay (the wide space holds one card's): its writes refused -> 1, 0 when it cannot be opened"
+  (declare (type u32 path len))
+  (sd-mmc-insert (sdhci-card *sdmmc4*) path len))
 
 ;; The devices' interrupt lines on the GIC's shared ones (SPI n is interrupt 32 + n): SDMMC1-4 14, 15,
 ;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125 ([FREEBSDDT] tegra210.dtsi); the SE 58
@@ -431,6 +448,13 @@
           (aref (tse-keys *se*) (+ (* 16 13) i)) (aref *tsec-keys* (+ 4 i))))
   nil)
 
+(defun soc-sbk ()
+  "the SE's key slot 14 as the boot ROM leaves it: the SBK, *TSEC-KEYS* words 8-11 (zeros when --keys has no
+   secure_boot_key: a console of its own, whose device and BIS keys tools/emummc derives the same way)"
+  (dotimes (i 8) (setf (aref (tse-keys *se*) (+ (* 16 14) i)) 0))
+  (dotimes (i 4) (setf (aref (tse-keys *se*) (+ (* 16 14) i)) (aref *tsec-keys* (+ 8 i))))
+  nil)
+
 (defun soc-read32 (pa)
   "the aligned word at physical PA"
   (declare (type u64 pa))
@@ -540,6 +564,18 @@
           ((< o #x1100) (ti2c-write *i2c5* (logand o #xFF) v mask))
           (t (ti2c-write *i2c6* (logand o #xFF) v mask)))))
 
+(defun sdhci-iova (h a)
+  "an SDMMC controller's bus address through the MC's SMMU, by its ASID register (SDHCI-CLIENT)"
+  (declare (type sdhci h) (type u64 a))
+  (if (= (sdhci-client h) 0) a (tmc-translate *mc* (sdhci-client h) a)))
+
+(defun tse-iova (s a)
+  "the SE's bus address through the MC's SMMU (MC_SMMU_SE_ASID, ABCh: spl's device address space, its linked
+   lists from 8000_0000h, [AMS] spl_api_impl.cpp); an address below DRAM (IRAM, TZRAM: the secure monitor's own
+   buffers) as it is. A model's choice, *unverified*: the T210's SE reaching the secure memories past the SMMU"
+  (declare (type tegra-se s) (type u64 a) (ignore s))
+  (if (< a #x80000000) a (tmc-translate *mc* #xABC a)))
+
 (defun soc-sdmmc-read (w)
   (declare (type u64 w))
   (let ((o (logand w #x1FF)) (n (ldb (byte 2 9) w)))
@@ -550,7 +586,13 @@
   (declare (type u64 w) (type u32 v mask))
   (let ((o (logand w #x1FF)) (n (ldb (byte 2 9) w)))
     (cond ((= n 0) (tsdmmc-write *sdmmc1* o v mask)) ((= n 1) (tsdmmc-write *sdmmc2* o v mask))
-          ((= n 2) (tsdmmc-write *sdmmc3* o v mask)) (t (tsdmmc-write *sdmmc4* o v mask)))))
+          ((= n 2) (tsdmmc-write *sdmmc3* o v mask)) (t (tsdmmc-write *sdmmc4* o v mask)))
+    ;; with --log 2: each command, and the interrupt status it leaves
+    (when (and (= o #x0C) (logbitp 31 mask))
+      (let ((h (cond ((= n 0) *sdmmc1*) ((= n 1) *sdmmc2*) ((= n 2) *sdmmc3*) (t *sdmmc4*))))
+        (say 2 "nx sdmmc" (udec (+ n 1)) ": CMD" (udec (ldb (byte 6 24) v)) " arg " (hex (dev-read h 8) 8)
+             " status " (hex (dev-read h #x30) 8) " blocks " (hex (dev-read h 4) 8) " adma " (hex (dev-read h #x5C) 8)
+             (hex (dev-read h #x58) 8) " sdma " (hex (dev-read h 0) 8))))))
 
 ;;; ---- accesses of 8, 16 and 32 bits, as a CPU makes them ------------------------------------
 

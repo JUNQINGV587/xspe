@@ -85,14 +85,27 @@ the secure monitor says `OHAYO` on UART A (said as `nx uart:` lines: the
 UARTs transmit at once, never receive), makes the SE's secure reference
 key, checks its sticky bits, releases cores 1 to 3 and enters Horizon's
 kernel at EL1; it starts the system modules at EL0 (SVCs from EL0 are
-seen), and the cores then idle in WFI, taking interrupts. What happens
-next is not looked at yet. The end of a run says each core's pc, EL,
+seen; `--log 2` says each SVC, SMC, IPC request and abort from EL0, and
+each SD-MMC command). With `--emmc @SECTOR` the eMMC in SDMMC4 is the
+emuMMC that tools/emummc puts on the SD card (src/dev/sdcard: the card
+speaking MMC, its BOOT0, BOOT1 and user area a window of the card's
+image): FS brings it up and mounts SYSTEM. The MC's SMMU translates the
+SD-MMC controllers' and the SE's DMA addresses with the tables Horizon's
+kernel makes (src/dev/tegra/mc.lisp); the SE's addresses below DRAM (the
+secure monitor's IRAM and TZRAM) are not translated, a model's choice.
+Key slot 14 holds the SBK from `--keys`' `secure_boot_key`, zeros
+without one: the console is then one of its own, whose device and BIS
+keys differ from the keys file's, and tools/emummc encrypts SYSTEM and
+USER with the BIS key it derives the same way. Boot stops where boot
+asks FS for SystemVersion's data (fsp-srv 202) and gets TargetNotFound:
+the content meta database ncm builds does not hold it yet. The end of a
+run says each core's pc, EL,
 wait, instructions and ELR/ESR at EL3 and EL1. The fuses read as
 an Icosa in production (RESERVED_ODM4 204h).
 
     build-nxlle/kit --headless --shot --deterministic --frames 600 hekate.bin --sd ams.img --keys prod.keys
     build-nxlle/tools/emummc/emummc --fw FIRMWARE --keys prod.keys --sd ams.img -o sd.simg
-    build-nxlle/kit --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --keys prod.keys
+    build-nxlle/kit --headless --shot --deterministic --frames 1500 hekate.bin --sd sd.simg --emmc @0x200000 --keys prod.keys
 
     build-nxlle/kit --headless --shot --deterministic --frames 180 hekate.bin --sd sd.img
 
@@ -133,10 +146,11 @@ the machine's own.
 <!-- modes -->
 Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`).
 
-In `hle` and `mle` a build declares no option of its own; the two below are an `lle` build's.
+In `hle` and `mle` a build declares no option of its own; the three below are an `lle` build's.
 
 <!-- options -->
 | Option | Default | |
 |---|---|---|
 | `--sd FILE` | no card | only in an `lle` build: the SD card's backing image, raw or Android sparse (`img2simg`), in SDMMC1's slot; what the guest writes lasts for the run |
-| `--keys FILE` | none | only in an `lle` build: a keys file (`name = hex`); with `tsec_key` and `tsec_root_key_0N` the TSEC answers its keygen firmware as HLE |
+| `--emmc FILE\|@SECTOR` | no eMMC | only in an `lle` build: the eMMC in SDMMC4; a file laid out as an emuMMC (BOOT0, BOOT1, the user area; its writes refused), or `@SECTOR` (decimal, or hex after `0x`): the SD card's image from that sector, its writes the card's |
+| `--keys FILE` | none | only in an `lle` build: a keys file (`name = hex`); with `tsec_key` and `tsec_root_key_0N` the TSEC answers its keygen firmware as HLE; `secure_boot_key` is the SBK in key slot 14 (zeros without it: a console of its own) |

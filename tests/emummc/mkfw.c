@@ -6,9 +6,9 @@
                           IVFC offset), DIR/sd.img (an MBR and a FAT32 first partition, raw)
      mkfw check DIR OUT   OUT (emummc's sparse image of DIR/sd.img) read back on its own: emummc/emummc.ini on the
                           SD card's FAT32 and its sector; BOOT0's BCTs and package1, BOOT1's; the GPT (its CRCs, the
-                          backup, the names); BCPKG2-1 to -4; SYSTEM's FAT32 decrypted with bis_key_02, every NCA at
+                          backup, the names); BCPKG2-1 to -4; SYSTEM's FAT32 decrypted with the derived BIS key, every NCA at
                           Contents/registered/<XXXXXXXX>/<id>.nca, XXXXXXXX the first byte of the SHA-256 of the id,
-                          its bytes the firmware's; USER's boot sector with bis_key_03. Prints PASS, or what failed.
+                          its bytes the firmware's; USER's boot sector with it too. Prints PASS, or what failed.
 
    The ciphers are tools/emummc's; they are checked first against known answers: FIPS 197's appendix C.1, the
    SHA-256 of "abc" (FIPS 180-4's example), and an XTS sector pair (key 00..1Fh, sectors 5 and 6 of 200h bytes, the
@@ -244,11 +244,22 @@ static int make(const char *dir)
     key_of(2, b, 16);
     fprintf(k, "\nkey_area_key_system_00 = ");
     hex(k, b, 16);
+    /* bis_key_02 and _03 that are not the derived key: the sources come first */
     key_of(3, b, 32);
     fprintf(k, "\nbis_key_02 = ");
     hex(k, b, 32);
     key_of(5, b, 32);
     fprintf(k, "\nbis_key_03 = ");
+    hex(k, b, 32);
+    static const char *const src[] = {"tsec_key", "keyblob_key_source_00", "per_console_key_source",
+                                      "aes_kek_generation_source", "aes_key_generation_source", "bis_kek_source"};
+    for (int i = 0; i < 6; i++) {
+        key_of(6 + i, b, 16);
+        fprintf(k, "\n%s = ", src[i]);
+        hex(k, b, 16);
+    }
+    key_of(12, b, 32);
+    fprintf(k, "\nbis_key_source_02 = ");
     hex(k, b, 32);
     fprintf(k, "\n");
     fclose(k);
@@ -613,10 +624,14 @@ static int check(const char *dir, const char *out)
     }
 
     /* SYSTEM and USER */
-    const uint8_t *bis2 = keys_get(&k, "bis_key_02", 32), *bis3 = keys_get(&k, "bis_key_03", 32);
+    /* the BIS key of the made-up keys with a zero SBK, worked out apart from tools/emummc (pyca/cryptography's
+       AES-ECB, the chain of emummc.c's header) */
+    static const uint8_t bis[32] = {
+        0xE2, 0xC3, 0xC2, 0x68, 0x47, 0xF0, 0x4B, 0xBD, 0xF7, 0xFE, 0xBD, 0xE2, 0x5C, 0x77, 0x95, 0x4E,
+        0xCF, 0x27, 0xDD, 0xD4, 0xAF, 0xFD, 0x48, 0x2C, 0x74, 0x04, 0x21, 0x88, 0xC2, 0x44, 0x82, 0x65};
     vol sys, user;
-    CHECK(!vopen(&sys, U + poff[9], bis2), "SYSTEM's FAT32 with bis_key_02");
-    CHECK(!vopen(&user, U + poff[10], bis3), "USER's FAT32 with bis_key_03");
+    CHECK(!vopen(&sys, U + poff[9], bis), "SYSTEM's FAT32 with the derived BIS key");
+    CHECK(!vopen(&user, U + poff[10], bis), "USER's FAT32 with the derived BIS key");
     CHECK(vfat_ok(&sys), "SYSTEM's FAT: its copies, chains and free count");
     CHECK(vfat_ok(&user), "USER's FAT: its copies, chains and free count");
     int nnca = 0;

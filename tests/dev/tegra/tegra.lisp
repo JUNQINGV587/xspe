@@ -218,6 +218,94 @@
         (check "sparse: DONT_CARE reads zeros" (blk 25 4) '(0 0 0 0))
         (check "sparse: the RAW after the CRC32 chunk" (blk 33 4) (subseq raw4 512 516))))))
 
+;;; ---- the eMMC ------------------------------------------------------------------------------------
+
+(defun test-emmc ()
+  "an eMMC sharing a card's image from sector 8 (src/dev/sdcard): a sparse image of 4100 blocks of 4096 bytes
+   (32800 sectors), RAW blocks 1 (sector 8: BOOT0), 1025 (sector 8200: BOOT1) and 2049 (sector 16392: the user
+   area), 13h, 25h and 37h, the rest DONT_CARE; the user area 32800 - 8 - 16384 = 16408 blocks"
+  (let* ((card (make-tegra-sdmmc)) (s (make-tegra-sdmmc)) (name (stage-alloc 64))
+         (fill (lambda (v) (loop repeat 4096 collect v)))
+         (simg (append (le #xED26FF3A 4) (le 1 2) (le 0 2) (le 28 2) (le 12 2) (le 4096 4) (le 4100 4) (le 6 4) (le 0 4)
+                       (le #xCAC1 2) (le 0 2) (le 2 4) (le (+ 12 8192) 4) (funcall fill 0) (funcall fill #x13)
+                       (le #xCAC3 2) (le 0 2) (le 1023 4) (le 12 4)
+                       (le #xCAC1 2) (le 0 2) (le 1 4) (le (+ 12 4096) 4) (funcall fill #x25)
+                       (le #xCAC3 2) (le 0 2) (le 1023 4) (le 12 4)
+                       (le #xCAC1 2) (le 0 2) (le 1 4) (le (+ 12 4096) 4) (funcall fill #x37)
+                       (le #xCAC3 2) (le 0 2) (le 2050 4) (le 12 4))))
+    (ref-host-file-put "/test/emmc.simg" simg)
+    (loop for ch across "/test/emmc.simg" for k from 0 do (mem-write 8 (+ name k) (char-code ch)))
+    (check "emmc: the card's image" (sd-insert (sdhci-card card) name 15) 1)
+    (check "emmc: a window past the card's end refused" (sd-mmc-share (sdhci-card s) (sdhci-card card) 20000) 0)
+    (check "emmc: the window from sector 8" (sd-mmc-share (sdhci-card s) (sdhci-card card) 8) 1)
+    (tsdmmc-reset s)
+    (sdhci-attach s)
+    (tsdmmc-write s #x2C 5 +all+)
+    (tsdmmc-write s #x28 #x0F00 +all+)
+    (tsdmmc-write s #x34 +all+ +all+)
+    (sd-cmd s 0 0 0)
+    (sd-cmd s 1 #x40000080 2)
+    (check "emmc CMD1: OCR busy (ready), sector mode, the voltages" (tsdmmc-read s #x10) #xC0FF8080)
+    (sd-cmd s 2 0 1)
+    (sd-cmd s 3 (ash 2 16) 2)
+    (check "emmc CMD3: the host's RCA taken" (sd-rca (sdhci-card s)) 2)
+    (sd-cmd s 9 (ash 2 16) 1)
+    ;; RESP holds R2's bits 127:8: CSD_STRUCTURE (127:126) and SPEC_VERS (125:122) in 0x1C's 23:16
+    (check "emmc CMD9: CSD_STRUCTURE 3, SPEC_VERS 4" (ldb (byte 8 16) (tsdmmc-read s #x1C)) #xD0)
+    (sd-cmd s 7 (ash 2 16) 3)
+    (tsdmmc-write s #x04 512 +all+)
+    (tsdmmc-write s #x00 #x80001000 +all+)
+    (check "emmc CMD8 by SDMA: transfer complete" (logand (sd-cmd s 8 0 2 1 #x11) 2) 2)
+    (let ((e (get-phys #x80001000 512)))
+      (check "emmc EXT_CSD: SEC_COUNT the user area, rev 8, DEVICE_TYPE 17h, BOOT_SIZE_MULT 32"
+             (list (logior (nth 212 e) (ash (nth 213 e) 8) (ash (nth 214 e) 16) (ash (nth 215 e) 24))
+                   (nth 192 e) (nth 196 e) (nth 226 e))
+             '(16408 8 #x17 32)))
+    (flet ((blk0 (pa)
+             (tsdmmc-write s #x04 512 +all+)
+             (tsdmmc-write s #x00 pa +all+)
+             (sd-cmd s 17 0 2 1 #x11)
+             (get-phys pa 2)))
+      (check "emmc: the user area's block 0" (blk0 #x80002000) '(#x37 #x37))
+      (sd-cmd s 6 (logior (ash 3 24) (ash 179 16) (ash 1 8)) 3)
+      (check "emmc CMD6 PARTITION_CONFIG 1: BOOT0's block 0" (blk0 #x80002200) '(#x13 #x13))
+      (sd-cmd s 6 (logior (ash 3 24) (ash 179 16) (ash 2 8)) 3)
+      (check "emmc CMD6 PARTITION_CONFIG 2: BOOT1's block 0" (blk0 #x80002400) '(#x25 #x25))
+      (sd-cmd s 6 (logior (ash 3 24) (ash 179 16) (ash 3 8)) 3)
+      (check "emmc CMD6 PARTITION_CONFIG 3 (RPMB): SWITCH_ERROR, still BOOT1"
+             (list (logbitp 7 (progn (sd-cmd s 13 (ash 2 16) 2) (tsdmmc-read s #x10))) (sd-part (sdhci-card s)))
+             '(t 2))
+      (check "emmc: BOOT1 is 8192 blocks: block 8192 out of range"
+             (logbitp 31 (progn (sd-cmd s 17 8192 2 1 #x11) (tsdmmc-read s #x10))) t)
+      (sd-cmd s 6 (logior (ash 2 24) (ash 179 16) (ash 7 8)) 3)
+      (check "emmc CMD6 clear bits: the user area again" (blk0 #x80002600) '(#x37 #x37)))))
+
+;;; ---- the SMMU -------------------------------------------------------------------------------------
+
+(defun test-smmu ()
+  "Mesosphère's tables ([AMS] kern_k_device_page_table.cpp): ASID 5's directory at 8010_0000h; its entry 200h a
+   table at 8010_1000h whose entry 3 maps 8000_3000h to 8023_4000h; its entry 201h a 4 MiB page at 9000_0000h"
+  (let ((m (make-tegra-mc)))
+    (dev-dma-write32 (+ #x80100000 (* 4 #x200)) (logior #xF0000000 (ash #x80101000 -12)))
+    (dev-dma-write32 (+ #x80101000 (* 4 3)) (logior #xE0000000 (ash #x80234000 -12)))
+    (dev-dma-write32 (+ #x80100000 (* 4 #x201)) (logior #xE0000000 (ash #x90000000 -12)))
+    (tmc-write m #x1C 5 +all+)
+    (tmc-write m #x20 (logior #xE0000000 (ash #x80100000 -12)) +all+)
+    (check "smmu: PTB_DATA reads back ASID 5's" (tmc-read m #x20) (logior #xE0000000 (ash #x80100000 -12)))
+    (tmc-write m #x1C 6 +all+)
+    (check "smmu: ASID 6's is its own" (tmc-read m #x20) 0)
+    ;; SDMMC1A (A94h): an HS client, byte 0 ASID 6 (no tables), byte 1 ASID 5
+    (tmc-write m #xA94 (logior #x80000000 (ash 5 8) 6) +all+)
+    (check "smmu: off, an address is physical" (tmc-translate m #xA94 #x180003010) #x180003010)
+    (tmc-write m #x10 1 +all+)
+    (check "smmu: a 4 KiB page (the second 4 GiB: byte 1's ASID 5)" (tmc-translate m #xA94 #x180003010) #x80234010)
+    (check "smmu: a 4 MiB page" (tmc-translate m #xA94 #x180412345) #x90012345)
+    (check "smmu: the first 4 GiB (ASID 6, no directory): a fault, the address as it is"
+           (tmc-translate m #xA94 #x80003010) #x80003010)
+    (check "smmu: an entry not in the table: a fault" (tmc-translate m #xA94 #x180004000) #x180004000)
+    (tmc-write m #xA94 (ash 5 8) +all+)
+    (check "smmu: a client without bit 31 not translated" (tmc-translate m #xA94 #x180003010) #x180003010)))
+
 ;;; ---- DC -------------------------------------------------------------------------------------------
 
 (defun fnv1a (bytes)
@@ -400,7 +488,7 @@
 
 (defun tegra-main ()
   (host-wmem-reserve 39)
-  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-dc) (test-dsi) (test-se) (test-tsec)
+  (test-i2c) (test-gpio) (test-mc) (test-sdmmc) (test-sparse) (test-emmc) (test-smmu) (test-dc) (test-dsi) (test-se) (test-tsec)
   nil)
 
 (tegra-main)

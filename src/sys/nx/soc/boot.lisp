@@ -15,14 +15,36 @@
 
 (defconstant +payload+ #x40010000)
 
-(defun nx-boot-direct (p n sd sdn keys keysn)
+(defun nx-emmc (em emn)
+  "the eMMC as the EMN bytes at flat EM name it: @SECTOR (decimal, or hex after 0x) a window of the SD card's
+   image, else a file"
+  (declare (type u32 em emn))
+  (if (and (> emn 1) (= (mem-read 8 em) 64))
+      (let* ((base (if (and (> emn 3) (= (mem-read 8 (+ em 1)) 48) (= (logior (mem-read 8 (+ em 2)) 32) 120)) 16 10))
+             (v 0) (ok 1))
+        (declare (type u64 v) (type u32 ok base))
+        (loop for i from (if (= base 16) 3 1) below emn do
+          (let* ((ch (logior (mem-read 8 (+ em i)) 32))
+                 (d (cond ((and (>= ch 48) (<= ch 57)) (- ch 48)) ((and (= base 16) (>= ch 97) (<= ch 102)) (- ch 87)) (t 99))))
+            (if (= d 99) (setq ok 0) (setq v (+ (* v base) d)))))
+        (if (and (= ok 1) (= (soc-share-emmc v) 1))
+            (say 0 "nx: the eMMC is the SD card's image from sector " (hex v 8))
+            (say 0 "nx: --emmc @SECTOR: not a sector of the SD card's image: no eMMC")))
+      (if (= (soc-insert-emmc em emn) 1)
+          (say 0 "nx: the eMMC's image opened (its writes refused)")
+          (say 0 "nx: the eMMC's image cannot be opened: no eMMC")))
+  nil)
+
+(defun nx-boot-direct (p n sd sdn keys keysn em emn)
   "the payload named by the N bytes at flat P into IRAM at 4001_0000h, the SoC at reset, the SD card's image
-   named by the SDN bytes at flat SD (none when SDN is 0), the keys file named by the KEYSN bytes at KEYS (none
-   when 0: NX-LOAD-KEYS) -> 0, or -1 (said) when the payload cannot be read"
-  (declare (type u32 p n sd sdn keys keysn))
+   named by the SDN bytes at flat SD (none when SDN is 0), the eMMC as the EMN bytes at EM give it (NX-EMMC;
+   none when 0), the keys file named by the KEYSN bytes at KEYS (none when 0: NX-LOAD-KEYS) -> 0, or -1 (said)
+   when the payload cannot be read"
+  (declare (type u32 p n sd sdn keys keysn em emn))
   (soc-reset)
   (when (and (> sdn 0) (= (soc-insert-sd sd sdn) 0))
     (say 0 "nx: the SD card's image cannot be opened: no card in the slot"))
+  (when (> emn 0) (nx-emmc em emn))
   (when (> keysn 0) (nx-load-keys keys keysn))
   (let ((h (host-file-open p n)))
     (if (< h 0)
@@ -80,17 +102,20 @@
 (defun nx-load-keys (path len)
   "the TSEC key and TSEC root key from the keys file named by the LEN bytes at flat PATH (lines name = hex,
    as Lockpick_RCM writes them: tsec_key, and the newest of tsec_root_key_02, _01, _00) -> 1 when both are
-   there; the TSEC then answers STARTCPU (HLE, an open issue: dev/tegra/tsec.lisp)"
+   there; the TSEC then answers STARTCPU (HLE, an open issue: dev/tegra/tsec.lisp). A secure_boot_key line
+   gives key slot 14 (SOC-SBK), zeros without one"
   (declare (type u32 path len))
   (let ((h (host-file-open path len)))
     (if (< h 0)
         (progn (say 0 "nx: the keys file cannot be opened") 0)
         (let* ((size (min (host-file-size h) 65536)) (buf (stage-alloc 65600)) (end (+ buf size))
-               (tsec 0) (root 0) (p buf))
+               (tsec 0) (root 0) (sbk 0) (p buf))
           (host-file-read h 0 buf size)
           (host-file-close h)
           (loop while (< p end) do
-            (cond ((and (bytes-at-p p "tsec_key") (name-end-p (+ p 8)))
+            (cond ((and (bytes-at-p p "secure_boot_key") (name-end-p (+ p 15)))
+                   (setq sbk (keys-value (+ p 15) end 8)))
+                  ((and (bytes-at-p p "tsec_key") (name-end-p (+ p 8)))
                    (setq tsec (keys-value (+ p 8) end 0)))
                   ((and (< root 3) (bytes-at-p p "tsec_root_key_02") (name-end-p (+ p 16)))
                    (when (= (keys-value (+ p 16) end 4) 1) (setq root 3)))
@@ -101,6 +126,11 @@
             ;; the next line
             (loop while (and (< p end) (/= (mem-read 8 p) 10)) do (setq p (+ p 1)))
             (setq p (+ p 1)))
+          (unless (= sbk 1) (dotimes (i 4) (setf (aref *tsec-keys* (+ 8 i)) 0)))
+          (soc-sbk)
+          (if (= sbk 1)
+              (say 0 "nx: keys: the SBK from secure_boot_key in key slot 14")
+              (say 0 "nx: keys: no secure_boot_key: key slot 14 (the SBK) zeros, a console of its own"))
           (if (and (= tsec 1) (> root 0))
               (progn (setf (ttsec-answer *tsec*) 1)
                      (say 0 "nx: keys: the TSEC answers its keygen firmware (HLE, an open issue), root key "

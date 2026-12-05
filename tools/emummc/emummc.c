@@ -18,8 +18,8 @@
    - BOOT1: the safe mode package1 and its backup (0, 40000h).
    - The user area: a GPT (a protective MBR, the header and 128 entries, a backup at the end) with the eleven
      partitions; BCPKG2-1/-2 hold the normal package2 after an empty BootConfig (4000h), BCPKG2-3/-4 the safe mode
-     one; SYSTEM (BIS key 2) and USER (BIS key 3) are FAT32 volumes, AES-XTS with the keys file's bis_key_02 and
-     bis_key_03 (4000h-byte sectors, the Switch's tweak), clusters of 16 KiB; SYSTEM holds every NCA of the
+     one; SYSTEM (BIS key 2) and USER (BIS key 3, the same key) are FAT32 volumes, AES-XTS with the BIS key
+     (4000h-byte sectors, the Switch's tweak), clusters of 16 KiB; SYSTEM holds every NCA of the
      firmware at Contents/registered/<XXXXXXXX>/<content id>.nca, XXXXXXXX the first byte of the SHA-256 of the
      16-byte content id ([AMS] ncm_make_path.cpp, MakeSha256HierarchicalContentFilePath_ForFat16KCluster), and an
      empty Contents/placehld; no save data: Atmosphère's ncm builds the content meta database from the registered
@@ -27,6 +27,15 @@
      IsNeedRebuildSystemContentMetaDatabase).
    - Not made, each a named gap: PRODINFO and PRODINFOF (the console's calibration, unique to it), SAFE (64 MiB holds
      too few clusters of 16 KiB for FAT32), BCPKG2-5/-6 (repair), the keyblobs.
+
+   The BIS key is the one the console xspe models derives (bis_key()): fusee makes the device key from the TSEC key
+   and the SBK in the SE's key slot 14 ([AMS] fusee_key_derivation.cpp, DeriveKeysErista: keyblob key = AES-D(SBK,
+   AES-D(tsec_key, keyblob_key_source_00)), device key = AES-D(keyblob key, per_console_key_source)), and FS the BIS
+   key from the device key ([SWITCHBREW] "Cryptosystem": kek = AES-D(AES-D(device key, aes_kek_generation_source),
+   bis_kek_source), key = AES-D(AES-D(kek, aes_key_generation_source), bis_key_source_02), ECB). The SBK is the
+   keys file's secure_boot_key, zeros without one: then the image is for a console of its own, as xspe's --keys
+   with no secure_boot_key makes it (src/sys/nx/soc/boot.lisp), and differs from the file's bis_key_02. A keys
+   file without the sources gives bis_key_02 and bis_key_03 as they are.
 
    The firmware, the keys and the output are a console's content: they stay on this machine (CLAUDE.md). */
 #include "crypt.h"
@@ -46,10 +55,45 @@
 static const char *const usage =
     "usage: emummc --fw DIR --keys FILE -o OUT.simg [--sd SD.img] [--mariko] [--exfat]\n"
     "  DIR     a firmware's NCAs (a system update's files, \"stripped firmware\")\n"
-    "  FILE    a keys file (name = hex): header_key, key_area_key_system_NN, bis_key_02, bis_key_03\n"
+    "  FILE    a keys file (name = hex): header_key, key_area_key_system_NN; tsec_key, [secure_boot_key] and the\n"
+    "          BIS key sources (keyblob_key_source_00, per_console_key_source, aes_kek_generation_source,\n"
+    "          aes_key_generation_source, bis_kek_source, bis_key_source_02), or bis_key_02 and bis_key_03\n"
     "  --sd    an SD card image (MBR, FAT32 first partition) to put the emuMMC after, with emummc/emummc.ini\n"
     "  --mariko  package1 and the BCT for Mariko (a/), not Erista (nx/)\n"
     "  --exfat   the exFAT BootImagePackages (081B, 081C)\n";
+
+/* AES-128 ECB decryption of N bytes (whole blocks) of IN with KEY into OUT */
+static void ecb_dec(const uint8_t key[16], const uint8_t *in, uint8_t *out, size_t n)
+{
+    aes128 a;
+    aes128_init(&a, key);
+    for (size_t i = 0; i < n; i += 16) {
+        memcpy(out + i, in + i, 16);
+        aes128_dec(&a, out + i);
+    }
+}
+
+/* the BIS key of SYSTEM and USER as the modelled console derives it (the header's comment) into OUT -> 2 with the
+   file's secure_boot_key, 1 with a zero SBK, 0 when the file lacks tsec_key or a source */
+static int bis_key(const keyset *k, uint8_t out[32])
+{
+    static const uint8_t zero[16];
+    const uint8_t *tsec = keys_get(k, "tsec_key", 16), *sbk = keys_get(k, "secure_boot_key", 16),
+                  *kbs = keys_get(k, "keyblob_key_source_00", 16), *pcs = keys_get(k, "per_console_key_source", 16),
+                  *kgs = keys_get(k, "aes_kek_generation_source", 16), *ygs = keys_get(k, "aes_key_generation_source", 16),
+                  *bks = keys_get(k, "bis_kek_source", 16), *bs2 = keys_get(k, "bis_key_source_02", 32);
+    if (!tsec || !kbs || !pcs || !kgs || !ygs || !bks || !bs2)
+        return 0;
+    uint8_t t[16], kb[16], dk[16], kek[16], kg[16];
+    ecb_dec(tsec, kbs, t, 16);
+    ecb_dec(sbk ? sbk : zero, t, kb, 16);
+    ecb_dec(kb, pcs, dk, 16);
+    ecb_dec(dk, kgs, t, 16);
+    ecb_dec(t, bks, kek, 16);
+    ecb_dec(kek, ygs, kg, 16);
+    ecb_dec(kg, bs2, out, 32);
+    return sbk ? 2 : 1;
+}
 
 static void die(const char *fmt, const char *a)
 {
@@ -267,9 +311,22 @@ int main(int argc, char **argv)
     keyset k;
     if (keys_load(&k, keysf))
         die("cannot read the keys file %s", keysf);
-    const uint8_t *bis2 = keys_get(&k, "bis_key_02", 32), *bis3 = keys_get(&k, "bis_key_03", 32);
-    if (!bis2 || !bis3)
-        die("%s has no bis_key_02 or bis_key_03 (32 bytes each)", keysf);
+    uint8_t bisd[32];
+    const uint8_t *bis2, *bis3;
+    switch (bis_key(&k, bisd)) {
+    case 2:
+        printf("emummc: the BIS key derived from secure_boot_key and tsec_key (the console's own)\n");
+        bis2 = bis3 = bisd;
+        break;
+    case 1:
+        printf("emummc: the BIS key derived from tsec_key with no secure_boot_key (zeros): a console of its own\n");
+        bis2 = bis3 = bisd;
+        break;
+    default:
+        bis2 = keys_get(&k, "bis_key_02", 32), bis3 = keys_get(&k, "bis_key_03", 32);
+        if (!bis2 || !bis3)
+            die("%s has neither the BIS key sources nor bis_key_02 and bis_key_03 (32 bytes each)", keysf);
+    }
 
     /* the firmware's contents */
     DIR *d = opendir(fw);

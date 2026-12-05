@@ -5,4 +5,4 @@
   (:use :cl :core :lib :dev :dev.sdcard)
   (:export
     #:sdhci #:make-sdhci #:sdhci-card #:sdhci-attach #:sdhci-read #:sdhci-write #:sdhci-reset
-    #:sdhci-present #:sdhci-paused #:sdhci-p))
+    #:sdhci-present #:sdhci-paused #:sdhci-p #:sdhci-iova #:sdhci-client))

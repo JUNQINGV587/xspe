@@ -7,9 +7,15 @@
 ;;;; back (the carveouts, the video protect region, the arbitration), with
 ;;;; these that do something:
 ;;;;
-;;;;   10h SMMU_CONFIG: 1 turns on the SMMU's translation for the clients
-;;;;       that use it: refused (said once), the clients' addresses then
-;;;;       taken as physical
+;;;;   10h SMMU_CONFIG: 1 turns on the SMMU's translation (TMC-TRANSLATE)
+;;;;   1Ch SMMU_PTB_ASID, 20h SMMU_PTB_DATA: an ASID (6:0) chosen, then its
+;;;;       page directory's entry read or written
+;;;;   30h SMMU_TLB_FLUSH, 34h SMMU_PTC_FLUSH_0, 9B8h SMMU_PTC_FLUSH_1: kept
+;;;;       (the model keeps no TLB or PTC: each access walks the tables)
+;;;;   the clients' ASID registers (SDMMC1A at A94h, SDMMC2A A98h, SDMMC3A
+;;;;       A9Ch, SDMMC4A AA0h, ...): bit 31 translates the client; byte T
+;;;;       is the ASID of the device addresses T x 4 GiB on (only byte 0 for
+;;;;       a client with 32-bit addresses)
 ;;;;   50h EMEM_CFG: the DRAM's size in MiB, which the machine reads to place
 ;;;;       its memory (MC-DRAM-MIB)
 ;;;;   65Ch IRAM_BOM, 660h IRAM_TOM: the window of IRAM the AHB clients
@@ -32,18 +38,62 @@
 
 (in-package :dev.tegra)
 
-(defstruct (tegra-mc (:include dev) (:conc-name tmc-)))
+(defstruct (tegra-mc (:include dev) (:conc-name tmc-))
+  (ptb (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128))))   ; each ASID's page directory entry
 
 (defun tmc-read (m off)
   (declare (type tegra-mc m) (type u32 off))
-  (dev-read m off))
+  (if (= off #x20)
+      (aref (tmc-ptb m) (ldb (byte 7 0) (dev-reg m #x1C)))
+      (dev-read m off)))
 
 (defun tmc-write (m off v mask)
   (declare (type tegra-mc m) (type u32 off v mask))
-  (dev-store m off v mask)
-  (when (and (= off #x10) (logbitp 0 (dev-reg m #x10)))
-    (dev-refuse m 0 "tegra mc: the SMMU's translation is not described: clients' addresses are taken as physical"))
+  (if (= off #x20)
+      (let ((i (ldb (byte 7 0) (dev-reg m #x1C))))
+        (setf (aref (tmc-ptb m) i) (dev-merge (aref (tmc-ptb m) i) v mask)))
+      (dev-store m off v mask))
   nil)
+
+;;; ---- the SMMU ([AMS] libmesosphere kern_k_device_page_table.cpp, the way
+;;; Horizon's kernel builds its tables; the T210 TRM "SMMU" not read:
+;;; *unverified* beyond that use) -----------------------------------------
+;;; A device address has 34 bits. An entry is a word: bit 31 readable, 30
+;;; writable, 29 non-secure, 28 a table, 21:0 a physical page number (34-bit
+;;; physical addresses); valid when readable or writable. The ASID's entry
+;;; (SMMU_PTB_DATA) gives its page directory: 1024 entries by device address
+;;; bits 31:22, each a 4 MiB page, or a table of 1024 entries by bits 21:12,
+;;; each a 4 KiB page.
+
+(defmacro tmc-entry-valid (e) `(/= (ldb (byte 2 30) ,e) 0))
+(defmacro tmc-entry-base (e) `(ash (ldb (byte 22 0) ,e) 12))
+
+(defun tmc-translate (m client va)
+  "the physical address of client CLIENT's (its ASID register's offset) device address VA; VA itself when the
+   SMMU is off or does not translate the client; on a fault (said once) VA"
+  (declare (type tegra-mc m) (type u32 client) (type u64 va))
+  (let ((reg (dev-reg m client)))
+    (if (or (not (logbitp 0 (dev-reg m #x10))) (not (logbitp 31 reg)))
+        va
+        (let* ((asid (ldb (byte 7 (* 8 (ldb (byte 2 32) va))) reg))
+               (ptb (aref (tmc-ptb m) asid))
+               (pde (if (tmc-entry-valid ptb)
+                        (dev-dma-read32 (+ (tmc-entry-base ptb) (* 4 (ldb (byte 10 22) va))))
+                        0)))
+          (cond ((not (tmc-entry-valid pde))
+                 (dev-refuse m 1 "tegra mc: an SMMU fault: client " (hex client 3) " ASID " (hex asid 2)
+                             " device address " (hex va 9) " (said once)")
+                 va)
+                ((logbitp 28 pde)
+                 (let ((pte (dev-dma-read32 (+ (tmc-entry-base pde) (* 4 (ldb (byte 10 12) va))))))
+                   (if (tmc-entry-valid pte)
+                       (logior (tmc-entry-base pte) (ldb (byte 12 0) va))
+                       (progn
+                         (dev-refuse m 1 "tegra mc: an SMMU fault: client " (hex client 3) " ASID " (hex asid 2)
+                                     " device address " (hex va 9) " (said once)")
+                         va))))
+                (t (+ (tmc-entry-base pde) (ldb (byte 22 0) va))))))))
 
 (defun tmc-dram-mib (m)
   "the DRAM's size in MiB, as EMEM_CFG says"

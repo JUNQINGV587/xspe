@@ -92,8 +92,45 @@
   (soc-advance 1)
   (check "cleared: the level line low, not pending" (logbitp 26 (soc-read32 #x50041208)) nil))
 
+(defun test-smmu-clients ()
+  "the SE and SDMMC1 as the MC's SMMU clients (MC at 7001_9000h): ASID 5's directory at 8010_0000h, its entry 200h
+   a table at 8010_1000h whose entry 3 maps 8000_3000h to 8023_4000h; SE_ASID (ABCh) and SDMMC1A_ASID (A94h) ASID 5"
+  (soc-reset)
+  (dev-dma-write32 (+ #x80100000 (* 4 #x200)) (logior #xF0000000 (ash #x80101000 -12)))
+  (dev-dma-write32 (+ #x80101000 (* 4 3)) (logior #xE0000000 (ash #x80234000 -12)))
+  (w32 #x7001901C 5)
+  (w32 #x70019020 (logior #xE0000000 (ash #x80100000 -12)))
+  (w32 #x70019ABC (logior #x80000000 5))
+  (w32 #x70019A94 (logior #x80000000 #x05050505))
+  (check "smmu off: the SE's address physical" (dev.tegra:tse-iova *se* #x80003010) #x80003010)
+  (w32 #x70019010 1)
+  (check "the SE's linked list address translated (spl's device space)" (dev.tegra:tse-iova *se* #x80003010) #x80234010)
+  (check "the SE's address below DRAM (TZRAM) as it is" (dev.tegra:tse-iova *se* #x7C010040) #x7C010040)
+  (check "SDMMC1's DMA address translated" (sdhci-iova *sdmmc1* #x80003010) #x80234010)
+  (check "SDMMC2 (its ASID register clear) not translated" (sdhci-iova *sdmmc2* #x80003010) #x80003010))
+
+(defun keys-file (name text)
+  "the keys file TEXT as the host file NAME -> its name's flat address"
+  (let ((ea (stage-alloc 64)))
+    (ref-host-file-put name (map 'list #'char-code text))
+    (loop for ch across name for k from 0 do (mem-write 8 (+ ea k) (char-code ch)))
+    ea))
+
+(defun test-sbk ()
+  "key slot 14 (the SBK) from --keys' secure_boot_key, zeros without one"
+  (soc-reset)
+  (let ((nl (string #\Newline)))
+    (nx-load-keys (keys-file "/test/a.keys" (concatenate 'string "secure_boot_key = 000102030405060708090a0b0c0d0e0f" nl)) 12)
+    (check "secure_boot_key: slot 14's words" (loop for i below 4 collect (aref (tse-keys *se*) (+ (* 16 14) i)))
+           '(#x03020100 #x07060504 #x0B0A0908 #x0F0E0D0C))
+    (nx-load-keys (keys-file "/test/b.keys" (concatenate 'string "tsec_key = 000102030405060708090a0b0c0d0e0f" nl)) 12)
+    (check "no secure_boot_key: slot 14 zeros" (loop for i below 4 collect (aref (tse-keys *se*) (+ (* 16 14) i)))
+           '(0 0 0 0))))
+
 (test-cpu-start)
 (test-irq-lines)
+(test-smmu-clients)
+(test-sbk)
 (test-tzram)
 (test-sysctr)
 (test-gic-window)

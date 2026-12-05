@@ -8,4 +8,4 @@
     #:*mc* #:*emc0* #:*emc1* #:*dc* #:*dsi* #:*se* #:*tsec* #:*gpio* #:*i2c1* #:*i2c5* #:*sdmmc1*
     #:*car* #:*tmr* #:*rtc* #:*pmc* #:*misc* #:*gic* #:*flow* #:*sb* #:*sysctr* #:*soc-cpu* #:*soc-ns*
     #:soc-cpu-reset-vector #:soc-cpu-running #:soc-counter
-    #:soc-reset #:soc-insert-sd #:soc-advance #:soc-read32 #:soc-write32 #:soc-read #:soc-write))
+    #:soc-reset #:soc-insert-sd #:soc-insert-emmc #:soc-share-emmc #:soc-advance #:soc-read32 #:soc-write32 #:soc-read #:soc-write))

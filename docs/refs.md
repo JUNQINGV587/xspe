@@ -614,6 +614,12 @@ they belong to.
   section headers) and "Package1" (revision 15594: Erista's header, its
   build date at 10h; Mariko's at 170h). The facts were checked against a
   firmware's NCAs (every header decrypts to NCA3, its RomFS files read).
+  "Cryptosystem" *(unverified: not read here)*: the BIS keys from the
+  device key (kek = AES-D(AES-D(device key, aes_kek_generation_source),
+  bis_kek_source), key = AES-D(AES-D(kek, aes_key_generation_source),
+  bis_key_source_02), ECB, BIS key 3 the same as 2) as tools/emummc derives
+  them; the chain was checked instead against a console's keys file
+  (its device_key, keyblob_key_00 and bis_key_00/02 follow from it).
 
 ### PlayStation Vita (src/sys/vita)
 
@@ -1668,6 +1674,33 @@ code is never translated or copied. Cite the file and the commit.
   Exosphère maps: the GIC's distributor at 5004_1000h and CPU interface at
   5004_2000h, the flow controller at 6000_7000h, the exception vectors at
   6000_F000h, SysCtr0 at 700F_0000h).
+  For the eMMC, the SMMU and the keys, the same commit read 2026-12-05:
+  libraries/libmesosphere/source/board/nintendo/nx/kern_k_device_page_table.cpp
+  (the SMMU's tables: 34-bit device and physical addresses, an entry's
+  bits 31 readable, 30 writable, 29 non-secure, 28 a table; 4 MiB pages
+  in the directory by bits 31:22, 4 KiB pages in a table by bits 21:12;
+  SMMU_PTB_ASID and SMMU_PTB_DATA; a client's ASID register's bit 31 and
+  its ASID by byte per 4 GiB for the HS clients), libraries/libvapours
+  include/vapours/tegra/tegra_mc.hpp (the SMMU registers' offsets and each
+  client's ASID register: SDMMC1A-4A A94h-AA0h, SE ABCh),
+  libraries/libstratosphere/source/spl/impl/spl_api_impl.cpp (spl's
+  device address space for the SE, its work buffer from 8000_0000h),
+  exosphere/program/source/smc/secmon_smc_aes.cpp (ComputeAes takes
+  linked lists in that space; GenerateAesKek and GenerateSpecificAesKey
+  use the device key slot for generation 0 on Erista),
+  fusee/program/source/fusee_key_derivation.cpp (DeriveKeysErista: the
+  keyblob key from the TSEC key and the SBK in slot 14, the device key
+  from it; its sources are the keys file's keyblob_key_source_00 and
+  per_console_key_source), libraries/libstratosphere/source/diag
+  diag_assertion_impl.cpp (an abort stores to a magic address, x27, with
+  the Result in x0) and ams/ams_environment.os.horizon.cpp (a crashed
+  process waits for bpc:ams), stratosphere/ams_mitm bpc_ams_module.cpp
+  (ams_mitm's named port bpc:ams), and libvapours results/fs_results.hpp
+  (FS results: FatFileSystemCorrupted 4681-4699, TargetNotFound 1002).
+  libraries/libvapours/source/sdmmc/impl/sdmmc_mmc_device_accessor.cpp
+  (the order Horizon's FS brings an eMMC up in: CMD0, CMD1 until ready in
+  sector mode, CMD2, CMD3, CMD9 with SPEC_VERS 4 or more, CMD7, CMD16,
+  SWITCH for the bus width, EXT_CSD, HS200 tuning or HS).
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -1675,7 +1708,10 @@ code is never translated or copied. Cite the file and the commit.
   facts only: the T210's memory map (bdk/soc/t210.h), and the registers and
   the order in which its drivers write and wait on them: I2C (bdk/soc/i2c.c),
   GPIO (bdk/soc/gpio.c), MC and EMC (bdk/mem/mc.c, sdram.c), SDMMC and the SD
-  card (bdk/storage/sdmmc_driver.c, sdmmc_t210.h, sd.c, sd_def.h), the
+  card (bdk/storage/sdmmc_driver.c, sdmmc_t210.h, sd.c, sd_def.h), the eMMC
+  (bdk/storage/mmc_def.h: the MMC commands, R1's SWITCH_ERROR, the
+  EXT_CSD's byte offsets, SWITCH's access modes and PARTITION_CONFIG's
+  access field; emmc.c), the
   display controller and DSI with the panel ids (bdk/display/di.c, di.h),
   the SE (bdk/sec/se.c, se_t210.h), the TSEC (bdk/sec/tsec.c, tsec_t210.h),
   the board's I2C parts and their addresses (bdk/power, bdk/thermal), the
