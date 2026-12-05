@@ -1,0 +1,33 @@
+present: no Voodoo card: the reference Voodoo draws in memory, its front buffer read back
+ok   presenter open (offscreen): 0
+ok   raster open (1024 x 512 in the back buffer): 0
+present: Voodoo full: approx: a pixel stored as RGB 565: 6 bits of green, no mask bit (counted; said once)
+ok   flat rectangles: colours that differ: 0
+ok   flat rectangles: pixels only one covers: 0
+ok   flat rectangles: largest difference: 0
+ok   flat rectangles: drawn by the card: 20
+present: Voodoo full: approx: an edge pixel may differ: the guest's span steps (PS1: 16.16 from the top vertex) against the card's exact edge test at pixel centres (counted; said once)
+ok   flat triangles: pixels that differ within 1 in 200: 1
+ok   flat triangles: an edge approximation counted: 1
+present: Voodoo full: approx: Gouraud colours within one 5-bit step: the card's 12.12 gradients against the guest's own steps (counted; said once)
+ok   Gouraud: the colours within one step: 1
+ok   Gouraud: edge pixels within 1 in 200: 1
+ok   blends refused: 0
+ok   blend 0: passes from 1 to 3: 1
+ok   blend 1: passes from 1 to 3: 1
+ok   blend 2: passes from 1 to 3: 1
+ok   blend 3: passes from 1 to 3: 1
+present: Voodoo full: refused: textured: the texture download (CLUT expansion, the a1b5g5r5 texel repacked) is not described on the Voodoo (counted; said once)
+ok   textured refused: 1
+present: Voodoo full: refused: the mask bit: the card's 16-bit buffer is RGB 565 and has no mask bit (counted; said once)
+ok   mask refused: 1
+ok   FULL: the refused rectangle not drawn (the reference's white, the card's black): 16
+present: Voodoo: 1 frames shown, 0 LFB writes of pictures, 153600 LFB reads to the screen
+present: raster mapped: drawn by the card: 56
+present: raster refused: textured: the texture download (CLUT expansion, the a1b5g5r5 texel repacked) is not described on the Voodoo: 1
+present: raster refused: the mask bit: the card's 16-bit buffer is RGB 565 and has no mask bit: 1
+present: raster approx: an edge pixel may differ: the guest's span steps (PS1: 16.16 from the top vertex) against the card's exact edge test at pixel centres: 32
+present: raster approx: Gouraud colours within one 5-bit step: the card's 12.12 gradients against the guest's own steps: 12
+present: raster approx: a pixel stored as RGB 565: 6 bits of green, no mask bit: 56
+PASS
+[exit 0]

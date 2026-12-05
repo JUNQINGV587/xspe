@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The presenter: the abstract graphics state on Vulkan, whatever GPU wrote
-# it (src/present/README.md). Needs the Vulkan and SPIR-V areas only; a
-# GPU's own lowering is its pair with vk (src/isel/<gpu>vk*.lisp, loaded
-# after it: the RSX's).
-list(APPEND XSPE_LISP
+# The presenter: the abstract graphics state on the build's GPU host, whatever
+# GPU wrote it (src/present/README.md). On Vulkan (XSPE_GPU=vk) it needs the
+# Vulkan and SPIR-V areas only; a GPU's own lowering is its pair with vk
+# (src/isel/<gpu>vk*.lisp, loaded after it: the RSX's). On a 3dfx Voodoo
+# (XSPE_GPU=voodoo) the same interface, its operations planned onto the card
+# and the CPU host (vd*.lisp), loaded after src/isel.
+set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shader.lisp
@@ -12,3 +14,13 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/picture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp)
+set(XSPE_PRESENT_VD
+    ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdraster.lisp)
+if(XSPE_GPU STREQUAL "voodoo")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
+else()
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
+endif()

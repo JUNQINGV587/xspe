@@ -457,18 +457,30 @@
   nil)
 
 (defun present-raster-show (x y w h wide)
-  "show the memory's display area (X, Y, W x H pixels; WIDE 1: 24-bit) as the frame"
+  "show the memory's display area (X, Y, W x H pixels; WIDE 1: 24-bit) as the frame -> 0, or 1
+   when there is no memory to show it from (the caller shows its picture)"
   (declare (type u32 x y w h wide))
   (let ((r *raster*) (p *present*))
-    (when (= (rs-open r) 1)
-      (let ((image (host-vkp-raster-output w h)))
-        (if (= image 0)
-            (present-frame-end p 0)
-            (let ((at (raster-block)))
-              (rp at :ox x) (rp at :oy y) (rp at :flags (if (= wide 1) +rf-24bit+ 0))
-              (raster-dispatch (rs-show r) at w h)
-              (present-frame-end p image))))))
-  nil)
+    (if (= (rs-open r) 1)
+        (let ((image (host-vkp-raster-output w h)))
+          (if (= image 0)
+              (present-frame-end p 0)
+              (let ((at (raster-block)))
+                (rp at :ox x) (rp at :oy y) (rp at :flags (if (= wide 1) +rf-24bit+ 0))
+                (raster-dispatch (rs-show r) at w h)
+                (present-frame-end p image)))
+          0)
+        1)))
+
+;; the presenter interface every GPU host gives (src/present/vdraster.lisp on the Voodoo): the
+;; pixels of an upload, a read's pixels, and the rectangle a CPU side wants (never, on Vulkan:
+;; PRESENT-RASTER-DRAW answers 1 or 0, not 2)
+(defmacro present-raster-put16 (at v) `(host-vkp-put16 ,at ,v))
+(defmacro present-raster-get (at bytes) `(host-vkp-get ,at ,bytes))
+(defun present-raster-want-x () 0)
+(defun present-raster-want-y () 0)
+(defun present-raster-want-w () 0)
+(defun present-raster-want-h () 0)
 
 (defun present-raster-read (x y w h)
   "the memory's rectangle into the write-back buffer, rows packed, and wait for it -> 0, or -1;

@@ -22,4 +22,7 @@ set(XSPE_MACHINE_CPU ${XSPE_A32_MODEL})
 set(XSPE_MACHINE_AREAS sys/nds/bios sys/nds/arm7)
 set(XSPE_MACHINE_HLE_AREAS sys/nds/bios sys/nds/arm7)
 # the binary only: the entry
+# the GPU hosts it is described for: Vulkan, and the Voodoo (its pictures and draws through
+# the presenter's planner, src/present/vd*.lisp)
+set(XSPE_MACHINE_GPUS vk voodoo)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/gpushow.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

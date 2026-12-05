@@ -5,17 +5,23 @@
 # (appending to XSPE_LISP); core comes first.
 set(XSPE_MACHINE ps3 CACHE STRING "the machine: src/sys/<machine>")
 set(XSPE_HOST x86 CACHE STRING "the CPU host ISA: src/isa/<host>")
-set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan, shaders in SPIR-V)")
+set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan, shaders in SPIR-V) or voodoo (a 3dfx Voodoo: the card, or the reference Voodoo without one)")
+set_property(CACHE XSPE_GPU PROPERTY STRINGS vk voodoo)
 if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
     message(FATAL_ERROR "XSPE_MACHINE=${XSPE_MACHINE}: no src/sys/${XSPE_MACHINE}/machine.cmake")
 endif()
 if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/isa/${XSPE_HOST}/files.cmake)
     message(FATAL_ERROR "XSPE_HOST=${XSPE_HOST}: no src/isa/${XSPE_HOST}")
 endif()
-if(NOT XSPE_GPU STREQUAL "vk")
-    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: only vk is described")
+# the GPU host's ISAs: Vulkan with its shaders' SPIR-V, or the Voodoo (src/isa/voodoo), on which the
+# presenter plans its operations with the CPU host as an assist (src/present/README.md, "On a Voodoo")
+if(XSPE_GPU STREQUAL "vk")
+    set(XSPE_GPU_ISAS spirv vk)
+elseif(XSPE_GPU STREQUAL "voodoo")
+    set(XSPE_GPU_ISAS voodoo)
+else()
+    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: vk or voodoo")
 endif()
-set(XSPE_GPU_ISAS spirv vk)
 
 set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/package.lisp
@@ -61,7 +67,22 @@ set(XSPE_MACHINE_HLE_AREAS)
 set(XSPE_MACHINE_SERVICE_AREAS)
 set(XSPE_MACHINE_DEVICE_AREAS)
 set(XSPE_MACHINE_BASE)
+set(XSPE_MACHINE_GPUS)
 include(${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
+# the GPU hosts the machine is described for (XSPE_MACHINE_GPUS, default vk): a machine whose GPU
+# reaches the presenter through Vulkan pairs only (src/isel/<gpu>vk*.lisp) has no other
+if(NOT XSPE_MACHINE_GPUS)
+    set(XSPE_MACHINE_GPUS vk)
+endif()
+if(NOT XSPE_GPU IN_LIST XSPE_MACHINE_GPUS)
+    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: the machine ${XSPE_MACHINE} is described for ${XSPE_MACHINE_GPUS} only "
+        "(XSPE_MACHINE_GPUS in src/sys/${XSPE_MACHINE}/machine.cmake: its GPU reaches the presenter through Vulkan pairs)")
+endif()
+# with the Voodoo as the GPU host, a guest's pair with it (src/isel/rdpvd.lisp) is on unless the
+# user or the machine says otherwise (the voodoo switch)
+if(XSPE_GPU STREQUAL "voodoo" AND NOT DEFINED XSPE_VOODOO_GPU)
+    set(XSPE_VOODOO_GPU ON)
+endif()
 # the build's switches, decided now: each switch's variable ON or OFF, and
 # <build>/gen/build.lisp, the build as a model (docs/design.md, "Build switches")
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/switch.cmake)
@@ -70,6 +91,7 @@ list(APPEND XSPE_LISP ${XSPE_BUILD_LISP})
 # src/isel/rdpvd.lisp)
 if(XSPE_VOODOO_GPU)
     list(APPEND XSPE_GPU_ISAS voodoo)
+    list(REMOVE_DUPLICATES XSPE_GPU_ISAS)
 endif()
 
 # XSPE_<ISA>: every ISA's own files (src/isa/<isa>/files.cmake), whether or
@@ -127,7 +149,14 @@ if(XSPE_DEVICES)
 endif()
 # XSPE_MACHINE_BASE: areas a machine shares with others of its family, loaded
 # before the machine's own (src/sys/orbis for the PS4 and the PS5)
-list(APPEND xspe_areas present isel ${XSPE_MACHINE_BASE} ${xspe_device_shared} sys/${XSPE_MACHINE} ${xspe_machine_areas} rec run)
+# (on the Voodoo the presenter comes after isel: it plans with src/isel/vd.lisp's combine match,
+# and no pair of isel uses it)
+if(XSPE_GPU STREQUAL "voodoo")
+    set(xspe_present_isel isel present)
+else()
+    set(xspe_present_isel present isel)
+endif()
+list(APPEND xspe_areas ${xspe_present_isel} ${XSPE_MACHINE_BASE} ${xspe_device_shared} sys/${XSPE_MACHINE} ${xspe_machine_areas} rec run)
 foreach(area ${xspe_areas})
     get_filename_component(name ${area} NAME)
     string(TOUPPER ${name} AREA)
@@ -147,6 +176,10 @@ foreach(area ${xspe_areas})
         set(XSPE_${AREA} ${added})
     endif()
 endforeach()
+
+# XSPE_PRESENT: the Vulkan presenter's files, whatever the build's GPU host (the tests of
+# tests/present load it); XSPE_PRESENT_VD the Voodoo's (src/present/files.cmake)
+set(XSPE_PRESENT ${XSPE_PRESENT_VK})
 
 # What the CPU host lacks of what a build needs from it (docs/isa.md, "As
 # a host"): a host ISA may be described before it is complete. The build

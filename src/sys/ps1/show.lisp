@@ -12,6 +12,11 @@
 ;;;; CPU reads and the frame hashes are made of: --raster-check N compares
 ;;;; the two every N frames.
 ;;;;
+;;;; In a build whose GPU host is the Voodoo (src/present/vdraster.lisp) the
+;;;; copy is the card's back buffer: a primitive the card does not draw comes
+;;;; back as 2, and its rectangle is uploaded from the machine's VRAM (the
+;;;; hybrid's CPU side); a 24-bit display area is shown as a picture.
+;;;;
 ;;;; With *VK-RASTER* 0 the display area of the machine's VRAM (present.lisp)
 ;;;; becomes a picture of its size (src/present/picture.lisp). Either way
 ;;;; the frame is blitted to the window or, offscreen, to the image the
@@ -38,14 +43,17 @@
     (declare (type u32 o))
     (dotimes (j h)
       (dotimes (i w)
-        (present:host-vkp-put16 (+ at o) (vram-ref *gpu* (+ x i) (+ y j)))
+        (present:present-raster-put16 (+ at o) (vram-ref *gpu* (+ x i) (+ y j)))
         (setq o (+ o 2))))
     (present:present-raster-upload x y w h at))
   nil)
 
 (defun gpu-drawn (gpu)
-  (when (= *vk-raster* 1)
-    (present:present-raster-draw (gpu-gfx gpu)))
+  "the primitive the reference drew, to the presenter: 2 is its CPU side (a Voodoo build's
+   hybrid, src/present/vdraster.lisp): the rectangle it wants uploaded from VRAM"
+  (when (and (= *vk-raster* 1) (= (present:present-raster-draw (gpu-gfx gpu)) 2))
+    (gpu-written gpu (present:present-raster-want-x) (present:present-raster-want-y)
+                 (present:present-raster-want-w) (present:present-raster-want-h)))
   nil)
 
 (defun gpu-written (gpu x y w h)
@@ -68,13 +76,13 @@
       (let ((n 0) (first #xFFFFFFFF))
         (declare (type u32 n first))
         (dotimes (i 524288)
-          (unless (= (present:host-vkp-get (* 2 i) 2) (aref (gpu-vram *gpu*) i))
+          (unless (= (present:present-raster-get (* 2 i) 2) (aref (gpu-vram *gpu*) i))
             (when (= n 0) (setq first i))
             (setq n (+ n 1))))
         (if (= n 0)
             (say 0 "raster check frame " (udec *frames*) ": VRAM equal")
             (say 0 "raster check frame " (udec *frames*) ": " (udec n) " pixels differ, the first at "
-                 (udec (logand first 1023)) "," (udec (ash first -10)) " vk " (hex (present:host-vkp-get (* 2 first) 2) 4)
+                 (udec (logand first 1023)) "," (udec (ash first -10)) " vk " (hex (present:present-raster-get (* 2 first) 2) 4)
                  " ref " (hex (aref (gpu-vram *gpu*) first) 4)))
         n)))
 
@@ -85,11 +93,14 @@
   (let* ((s (if (= *show-vram* 1) (+ 1024 (* 65536 512)) (display-size))) (w (logand s #xFFFF)) (h (ash s -16)))
     (cond ((or (and (= *show-vram* 0) (not (gpu-display-enabled-p *gpu*))) (= w 0) (= h 0))
            (present:present-show-black))
-          ((= *vk-raster* 1)
-           (if (= *show-vram* 1)
-               (present:present-raster-show 0 0 1024 512 0)
-               (present:present-raster-show (gpu-disp-x *gpu*) (gpu-disp-y *gpu*) w h
-                                            (if (gpu-24bit-p *gpu*) 1 0))))
+          ;; 1: the presenter's memory cannot show it (24-bit on a Voodoo): the picture below
+          ((and (= *vk-raster* 1)
+                (= (if (= *show-vram* 1)
+                       (present:present-raster-show 0 0 1024 512 0)
+                       (present:present-raster-show (gpu-disp-x *gpu*) (gpu-disp-y *gpu*) w h
+                                                    (if (gpu-24bit-p *gpu*) 1 0)))
+                   0))
+           nil)
           ((= (present:present-picture w h) 1)
            (let ((i 0))
              (declare (type u32 i))

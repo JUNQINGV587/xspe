@@ -22,6 +22,8 @@
     ;; a rasterizer's primitives drawn exactly by compute shaders (raster.lisp, sx.lisp)
     #:present-flush #:present-raster-open #:present-raster-draw #:present-raster-upload-begin
     #:present-raster-upload #:present-raster-show #:present-raster-read #:*raster* #:rs-open #:rs-draws
+    #:present-raster-put16 #:present-raster-get #:present-raster-want-x #:present-raster-want-y
+    #:present-raster-want-w #:present-raster-want-h
     #:rs-skipped #:rs-dispatches
     ;; the device layer (hosts.lisp), declared once for every machine
     #:host-vkp-title #:host-vkp-title-fact #:*ref-title* #:host-vkp-open #:host-vkp-close #:host-vkp-device #:host-vkp-pipeline-layout #:host-vkp-format-features #:host-vkp-say #:*ref-missing-formats* #:host-vkp-say-depth-formats #:host-vkp-texture-pool #:host-vkp-texture-set-layout #:host-vkp-poll

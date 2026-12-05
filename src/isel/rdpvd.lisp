@@ -465,10 +465,38 @@
 (defconstant +rv-fill-kind+ 0) (defconstant +rv-triangle-kind+ 1) (defconstant +rv-tex-rect-kind+ 2)
 (defconstant +rv-rect-kind+ 3)
 
+(defmacro rv-say-refused-case (why)
+  `(case ,why
+     ,@(loop for (nil kind text) in *rv-reasons* for i from 0
+             when (eq kind :refused)
+               collect `(,i (host-write-string ,text)))
+     (t nil)))
+
+(defun rv-say-refused (why)
+  "a FULL build's refusal, said the first time"
+  (declare (type u8 why))
+  (host-write-string "rdpvd: Voodoo full: refused, not drawn: ")
+  (rv-say-refused-case why)
+  (host-write-string " (counted; said once)")
+  (host-newline)
+  nil)
+
 (defun rv-software (r kind why arg)
-  "the RDP's own rasteriser draws it, into RDRAM (the Voodoo's copies written back first)"
-  (declare (type isa.rdp::rdp r) (type u8 kind why) (type u64 arg))
+  "the RDP's own rasteriser draws it, into RDRAM (the Voodoo's copies written back first): the
+   CPU side of the hybrid. In a FULL build (XSPE_GPU=voodoo with the vd-hybrid switch off) only
+   the card draws: it is counted with its reason and not drawn"
+  (declare (type isa.rdp::rdp r) (type u8 kind why) (type u64 arg) (ignorable kind arg))
   (rv-count why)
+  (build-case
+    (:gpu-voodoo
+     (build-case
+       (:vd-hybrid (rv-software-draw r kind arg))
+       (t (when (= (aref *rv-count* why) 1) (rv-say-refused why)))))
+    (t (rv-software-draw r kind arg)))
+  nil)
+
+(defun rv-software-draw (r kind arg)
+  (declare (type isa.rdp::rdp r) (type u8 kind) (type u64 arg))
   (rv-flush r)
   (case kind
     (1 (isa.rdp::draw-triangle r arg))

@@ -31,7 +31,8 @@
 (defparameter *opt-bios* arg-none)
 (defparameter *opt-cards* 0)
 (defparameter *opt-vram* 0)
-(defparameter *opt-raster* 0)
+;; on the Voodoo (XSPE_GPU=voodoo) the primitives go to the presenter's planner by default
+(defparameter *opt-raster* (build-case (:gpu-voodoo 1) (t 0)))
 (defparameter *opt-raster-check* 0)
 
 (define-machine-options "IMAGE: a disc image (.cue with its .bin tracks, .bin, .iso), or a PS-X EXE with --exe"
@@ -41,7 +42,7 @@
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the displayed picture every N frames (default 0: never)")
   (:number "--present-every" *opt-every* "N" "show one frame in N (with --dump-frames: write one in N; default 1)" :range (1 nil))
   (:flag "--show-vram" *opt-vram* "show all of VRAM instead of the display area")
-  (:number "--raster" *opt-raster* "N" "1: the GPU's primitives drawn on Vulkan too (exact), VRAM shown from there (default 0: in software only)" :range (0 1))
+  (:number "--raster" *opt-raster* "N" "1: the GPU's primitives drawn on the GPU host too (Vulkan: exactly; the Voodoo: planned with the CPU), VRAM shown from there (default 0 on Vulkan, 1 on the Voodoo; 0: in software only)" :range (0 1))
   (:number "--raster-check" *opt-raster-check* "N" "with --raster 1: every N frames, Vulkan's VRAM against the reference's (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "CPU cycles an instruction takes, 1 to 64 (default 2)" :range (1 64))
   (:env "PS1_GPU_RECORD" "FILE" "write every GPU port word to FILE as a Lisp form (w PORT WORD), for a replay"))
@@ -75,7 +76,7 @@
          (option-error
            (host-write-string "--exe side-loads IMAGE with the HLE BIOS, and --bios puts a BIOS image in the ROM: give one"))
          -1)
-        ((and (= *opt-raster* 1) (= *opt-no-gpu* 1))
+        ((and (= *opt-raster* 1) (= *opt-no-gpu* 1) (build-case (:gpu-voodoo nil) (t t)))
          (option-error
            (host-write-string "--raster 1 draws the GPU's primitives on the presenter, and --no-gpu opens none"))
          -1)
@@ -109,7 +110,7 @@
   (when (= *opt-raster* 1)
     (let ((v (sys.ps1::ps1-raster-open)))
       (unless (= v 0)
-        (say 0 "run: no Vulkan rasterizer (" (dec v) "): VRAM is drawn in software only"))))
+        (say 0 "run: no rasterizer on the GPU host (" (dec v) "): VRAM is drawn in software only"))))
   0)
 
 (defun machine-run (until)

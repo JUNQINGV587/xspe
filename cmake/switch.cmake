@@ -191,6 +191,20 @@ xspe_switch(mme-alu-zero VAR XSPE_MME_ALU_ZERO HLE ON MLE OFF LLE OFF
     DOC "an MME ALU operation that does not exist gives the result 0, as ScarletNX does (src/isa/mme/insn.lisp); off, the word is skipped and counted")
 xspe_switch(voodoo VAR XSPE_VOODOO_GPU
     DOC "the N64 RDP's drawing goes to a 3dfx Voodoo2 (src/isel/rdpvd.lisp; the card, or the reference without one): the Voodoo in the build as a GPU host")
+# the GPU host (XSPE_GPU, src/files.cmake) as a switch, so that a description tells the builds apart
+# at build time; set from XSPE_GPU only
+if(DEFINED CACHE{XSPE_GPU_VOODOO})
+    message(FATAL_ERROR "XSPE_GPU_VOODOO follows XSPE_GPU: give -DXSPE_GPU=voodoo (or vk), not -DXSPE_GPU_VOODOO")
+endif()
+if(XSPE_GPU STREQUAL "voodoo")
+    set(XSPE_GPU_VOODOO ON)
+else()
+    set(XSPE_GPU_VOODOO OFF)
+endif()
+xspe_switch(gpu-voodoo VAR XSPE_GPU_VOODOO
+    DOC "the GPU host is a 3dfx Voodoo (XSPE_GPU=voodoo): the presenter on it (src/present/vd*.lisp)")
+xspe_switch(vd-hybrid VAR XSPE_VOODOO_HYBRID DEFAULT ON
+    DOC "on the Voodoo: what the card cannot do, or does at a higher cost, goes to the CPU host (HYBRID, docs/gfx.md); off: FULL, only the card draws, the rest refused by name and counted")
 xspe_switch(ps4-write-back VAR XSPE_PS4_WRITE_BACK
     DOC "the PS4's flipped GPU-drawn buffers are copied back to guest memory (re-tiled) at every flip: waits for the device")
 xspe_switch(isel-superopt VAR XSPE_ISEL_SUPEROPT DEFAULT ON
