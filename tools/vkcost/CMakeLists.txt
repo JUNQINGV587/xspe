@@ -29,3 +29,9 @@ target_link_libraries(vkcost PRIVATE Vulkan::Vulkan)
 if(NOT WIN32)
     target_link_libraries(vkcost PRIVATE m)
 endif()
+
+# the case set against its version (README.md, "Versions"): vkcost --list fails when they differ
+if(PROJECT_IS_TOP_LEVEL)
+    enable_testing()
+endif()
+add_test(NAME vkcost_cases COMMAND vkcost --list)

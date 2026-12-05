@@ -4,20 +4,26 @@
  * Method. A case records N copies of a body between two vkCmdWriteTimestamp2 (ALL_COMMANDS)
  * in one command buffer. An empty timestamp pair recorded just before it, in the same command
  * buffer and state, is the baseline. GPU time per command = ((t3 - t2) - (t1 - t0)) / N, in ns
- * (timestampPeriod). N sweeps 1, 4, 16 ... 4096; each N runs RUNS times after one warm-up run;
+ * (timestampPeriod). N sweeps 1, 4, 16 ... 4096; each N runs opt.runs times after one warm-up run;
  * a row gives the median, p5 and p95 over the runs. The CPU time of recording the N bodies is
  * the metric cpu_record. gpu_slope is the marginal cost from the two largest N.
  * CPU-only cases (submits, fences, semaphores) are the metric cpu.
  *
  * Build and run: README.md (CMake with -DXSPE_BUILD_VKCOST=ON, or this folder on its own).
- * Run:   vkcost --out DIR [--only SUBSTRING] [--quick] [--runs N] [--validate]
+ * Run:   vkcost --out DIR [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate]
+ *        vkcost --list      (the version, the case set and its fingerprint, with no device)
  * fit.py fits cost = A + B1*C1 + ... to the rows; summarize.py makes the tables.
+ *
+ * The measure (vkc_measure, vkc_list) takes its options in a VkcOptions and gives its results
+ * to a VkcSink; main() alone reads the command line and writes the files (README.md, "The
+ * result folder").
  */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include <vulkan/vulkan.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,11 +109,55 @@ static int has_eds3_blend, has_eds3_mask, has_pushdesc, has_descbuf;
 static VkPhysicalDeviceDescriptorBufferPropertiesEXT dbprops = {
     VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_PROPERTIES_EXT};
 
-static int RUNS = 30;
-static uint32_t NMAX = 4096;
-static const char *only;
-static unsigned seed; /* 0: the cases in their order; else a shuffle, so that no case always follows the same one */
-static FILE *csv;
+/* ---- the version (README.md, "Versions") ----
+ * VKCOST_CASES numbers the case set and the method: what each row measures and which rows a run
+ * writes. A case added, removed or changed, a new N, a new default of the runs, a new shader is a
+ * new case set; aggregate.py joins only runs of one case set. VKCOST_CASES_FINGERPRINT is
+ * case_set_fingerprint() of that set: vkcost refuses to run when the code's set differs from it,
+ * so a change to the cases cannot keep the old number. VKCOST_VERSION numbers the program: any
+ * change to what it writes or how it runs, the case set's included. */
+#define VKCOST_VERSION 1
+#define VKCOST_CASES 1
+#define VKCOST_CASES_FINGERPRINT 0x7ccf5a95d58d91a6ull
+
+/* the method's constants, in the fingerprint */
+#define VKC_RUNS_DEFAULT 30      /* timed runs of each N, after one warm-up run */
+#define VKC_RUNS_MAX 63          /* the arrays of one N's runs */
+#define VKC_NMAX 4096            /* the largest N of a sweep */
+#define VKC_WARMUP_NS 2e9        /* heavy dispatches before the first case, to bring the clocks up */
+#define VKC_SUBMIT_MAX_NS 300e6  /* a sweep stops before a submit would take longer (the Windows TDR is 2 s) */
+#define VKC_CPU_ITER 16          /* submits averaged in one run of a CPU case */
+#define VKC_CPU_BATCH 1000       /* calls that do not block, timed together */
+static const uint32_t vkc_ns[] = {1, 4, 16, 64, 256, 1024, 4096};
+
+/* what a run measures: main() fills it from the command line */
+typedef struct {
+    int runs;         /* timed runs of each N: 1 to VKC_RUNS_MAX */
+    uint32_t nmax;    /* the largest N of a sweep, one of vkc_ns */
+    const char *only; /* NULL, or only the cases whose command, variant or pipeline contain it */
+    unsigned seed;    /* 0: the cases in their order; else a shuffle, so that no case always follows the same one */
+    int validate;     /* VK_LAYER_KHRONOS_validation */
+} VkcOptions;
+
+/* one row of vkcost.csv: a statistic of a case at one N, in ns */
+typedef struct {
+    const char *cmd, *var, *pipe, *metric;
+    uint64_t size;
+    uint32_t n;
+    double median, p5, p95; /* p5 and p95 only where spread is 1 */
+    int spread, runs;
+} VkcRow;
+
+/* where the results go: main() writes device.txt and vkcost.csv from these */
+typedef struct {
+    void *ctx;
+    void (*device)(void *ctx, const char *line); /* a line of device.txt, without its newline */
+    void (*row)(void *ctx, const VkcRow *r);     /* a row of vkcost.csv */
+} VkcSink;
+
+static VkcOptions opt;  /* the measure's own copies, from vkc_measure() */
+static VkcSink out;
+static int listing;     /* vkc_list(): the CPU cases are named, not run */
 
 static double now_ns(void)
 {
@@ -832,9 +882,9 @@ static double pct(const double *s, int n, double p)
 static void row(const Case *c, const char *metric, uint32_t n, double *v, int nv)
 {
     qsort(v, (size_t)nv, sizeof *v, cmpd);
-    fprintf(csv, "\"%s\",\"%s\",%llu,\"%s\",%s,%u,%.2f,%.2f,%.2f,%d\n", c->cmd, c->var, (unsigned long long)c->size, c->pipe,
-            metric, n, pct(v, nv, 0.5), pct(v, nv, 0.05), pct(v, nv, 0.95), nv);
-    fflush(csv);
+    VkcRow r = {c->cmd, c->var, c->pipe, metric, c->size, n, pct(v, nv, 0.5), pct(v, nv, 0.05), pct(v, nv, 0.95),
+                1, nv};
+    out.row(out.ctx, &r);
 }
 
 static void submit_wait(VkCommandBuffer c)
@@ -855,14 +905,14 @@ static void begin_cb(void)
 
 static void measure(const Case *c)
 {
-    static const uint32_t ns[] = {1, 4, 16, 64, 256, 1024, 4096};
-    double gpu[64], cpu[64], tot[64], prev_tot = -1;
+    const uint32_t *ns = vkc_ns;
+    double gpu[VKC_RUNS_MAX], cpu[VKC_RUNS_MAX], tot[VKC_RUNS_MAX], prev_tot = -1;
     uint32_t prev_n = 0;
     fprintf(stderr, "%-34s %-48s %s\n", c->cmd, c->var, c->pipe);
-    for (size_t ni = 0; ni < COUNT(ns) && ns[ni] <= NMAX; ni++) {
+    for (size_t ni = 0; ni < COUNT(vkc_ns) && ns[ni] <= opt.nmax; ni++) {
         uint32_t n = ns[ni];
         int k = 0;
-        for (int r = 0; r <= RUNS; r++) {
+        for (int r = 0; r <= opt.runs; r++) {
             begin_cb();
             p_vkCmdResetQueryPool(cb, qp, 0, 4);
             c->setup(cb, c);
@@ -893,14 +943,14 @@ static void measure(const Case *c)
         qsort(tot, (size_t)k, sizeof *tot, cmpd);
         double med = pct(tot, k, 0.5);
         if (prev_tot >= 0) {
-            double s[1] = {(med - prev_tot) / (double)(n - prev_n)};
-            fprintf(csv, "\"%s\",\"%s\",%llu,\"%s\",gpu_slope,%u,%.2f,,,%d\n", c->cmd, c->var, (unsigned long long)c->size,
-                    c->pipe, n, s[0], k);
+            VkcRow sr = {c->cmd, c->var, c->pipe, "gpu_slope", c->size, n, (med - prev_tot) / (double)(n - prev_n),
+                         0, 0, 0, k};
+            out.row(out.ctx, &sr);
         }
         prev_tot = med;
         prev_n = n;
-        /* keep one submit under 300 ms (the Windows TDR is 2 s) */
-        if (ni + 1 < COUNT(ns) && med * ((double)ns[ni + 1] / n) > 300e6)
+        /* keep one submit under VKC_SUBMIT_MAX_NS */
+        if (ni + 1 < COUNT(vkc_ns) && med * ((double)ns[ni + 1] / n) > VKC_SUBMIT_MAX_NS)
             break;
     }
 }
@@ -917,15 +967,30 @@ static void cpu_row(const char *cmd, const char *var, uint32_t n, double *v, int
     snprintf(c.var, sizeof c.var, "%s", var);
     row(&c, "cpu", n, v, nv);
 }
+static uint64_t fnv_str(uint64_t h, const char *s);
+static uint64_t cpu_fingerprint;
+static void (*list_line)(void *ctx, const char *line);
+static void *list_ctx;
+
+/* run the CPU case CMD VAR? Under vkc_list() it is named (and fingerprinted), never run */
 static int want(const char *cmd, const char *var)
 {
-    return !only || strstr(cmd, only) || strstr(var, only);
+    if (listing) {
+        cpu_fingerprint = fnv_str(fnv_str(cpu_fingerprint, cmd), var);
+        if (list_line) {
+            char l[256];
+            snprintf(l, sizeof l, "cpu | %s | %s", cmd, var);
+            list_line(list_ctx, l);
+        }
+        return 0;
+    }
+    return !opt.only || strstr(cmd, opt.only) || strstr(var, opt.only);
 }
 
 static void cpu_cases(void)
 {
-    double v[64];
-    const int ITER = 16;
+    double v[VKC_RUNS_MAX];
+    const int ITER = VKC_CPU_ITER;
     static const uint32_t ks[] = {1, 2, 4, 8, 16, 32, 64};
     for (int sub2 = 0; sub2 < 2; sub2++)
         for (int fill = 0; fill < 2; fill++)
@@ -936,7 +1001,7 @@ static void cpu_cases(void)
                 if (!want(cmd, var))
                     continue;
                 fprintf(stderr, "%-34s %s\n", cmd, var);
-                for (int r = 0; r <= RUNS; r++) {
+                for (int r = 0; r <= opt.runs; r++) {
                     double sum = 0;
                     for (int it = 0; it < ITER; it++) {
                         VkCommandBufferSubmitInfo ci[64];
@@ -961,12 +1026,12 @@ static void cpu_cases(void)
                     if (r)
                         v[r - 1] = sum / ITER;
                 }
-                cpu_row(cmd, var, ks[ki], v, RUNS);
+                cpu_row(cmd, var, ks[ki], v, opt.runs);
             }
 
     /* a submit that signals a timeline semaphore */
     if (want("vkQueueSubmit2", "1 command buffer empty, timeline signal")) {
-        for (int r = 0; r <= RUNS; r++) {
+        for (int r = 0; r <= opt.runs; r++) {
             double sum = 0;
             for (int it = 0; it < ITER; it++) {
                 VkCommandBufferSubmitInfo ci = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
@@ -986,14 +1051,14 @@ static void cpu_cases(void)
             if (r)
                 v[r - 1] = sum / ITER;
         }
-        cpu_row("vkQueueSubmit2", "1 command buffer empty, timeline signal", 1, v, RUNS);
+        cpu_row("vkQueueSubmit2", "1 command buffer empty, timeline signal", 1, v, opt.runs);
     }
 
     /* fences and semaphores: calls that do not block, timed in batches of 1000 */
-    const int B = 1000;
+    const int B = VKC_CPU_BATCH;
 #define BATCH(cmd, var, call)                                                                                  \
     if (want(cmd, var)) {                                                                                      \
-        for (int r = 0; r <= RUNS; r++) {                                                                      \
+        for (int r = 0; r <= opt.runs; r++) {                                                                  \
             double t0 = now_ns();                                                                              \
             for (int it = 0; it < B; it++) {                                                                   \
                 call;                                                                                          \
@@ -1001,11 +1066,12 @@ static void cpu_cases(void)
             if (r)                                                                                             \
                 v[r - 1] = (now_ns() - t0) / B;                                                                \
         }                                                                                                      \
-        cpu_row(cmd, var, 1, v, RUNS);                                                                         \
+        cpu_row(cmd, var, 1, v, opt.runs);                                                                     \
     }
     VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
-    VkFence sf;
-    CK(vkCreateFence(dev, &fi, NULL, &sf));
+    VkFence sf = VK_NULL_HANDLE;
+    if (!listing)
+        CK(vkCreateFence(dev, &fi, NULL, &sf));
     BATCH("vkWaitForFences", "signaled fence", p_vkWaitForFences(dev, 1, &sf, VK_TRUE, UINT64_MAX));
     BATCH("vkGetFenceStatus", "signaled fence", p_vkGetFenceStatus(dev, sf));
     BATCH("vkResetFences", "unsignaled fence", p_vkResetFences(dev, 1, &fence));
@@ -1018,14 +1084,15 @@ static void cpu_cases(void)
         VkSemaphoreSignalInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO, .semaphore = tsem};
         BATCH("vkSignalSemaphore", "host signal", (si.value = ++tval, p_vkSignalSemaphore(dev, &si)));
     }
-    vkDestroyFence(dev, sf, NULL);
+    if (!listing)
+        vkDestroyFence(dev, sf, NULL);
 
     /* round trips: submit an empty command buffer, then wait for it on the CPU */
     for (int mode = 0; mode < 3; mode++) {
         static const char *cmd[3] = {"vkWaitForFences", "vkWaitSemaphores", "vkQueueWaitIdle"};
         if (!want(cmd[mode], "submit+wait round trip"))
             continue;
-        for (int r = 0; r <= RUNS; r++) {
+        for (int r = 0; r <= opt.runs; r++) {
             double sum = 0, wsum = 0;
             for (int it = 0; it < ITER; it++) {
                 VkCommandBufferSubmitInfo ci = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
@@ -1056,7 +1123,7 @@ static void cpu_cases(void)
                 v[r - 1] = sum / ITER;
             (void)wsum;
         }
-        cpu_row(cmd[mode], "submit+wait round trip", 1, v, RUNS);
+        cpu_row(cmd[mode], "submit+wait round trip", 1, v, opt.runs);
     }
 }
 
@@ -1206,10 +1273,36 @@ static void write_sets(VkDescriptorSet s)
     vkUpdateDescriptorSets(dev, 3, w, 0, NULL);
 }
 
-static FILE *devinfo;
-
-static void init(int validate)
+/* a line of device.txt */
+static void dev_line(const char *fmt, ...)
 {
+    char l[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(l, sizeof l, fmt, ap);
+    va_end(ap);
+    out.device(out.ctx, l);
+}
+
+static const char *devtype_name(VkPhysicalDeviceType t)
+{
+    switch (t) {
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+        return "integrated";
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+        return "discrete";
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:
+        return "virtual";
+    case VK_PHYSICAL_DEVICE_TYPE_CPU:
+        return "cpu";
+    default:
+        return "other";
+    }
+}
+
+static void init(void)
+{
+    const int validate = opt.validate;
     VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "vkcost",
                              .apiVersion = VK_API_VERSION_1_3};
     const char *layer = "VK_LAYER_KHRONOS_validation";
@@ -1274,29 +1367,31 @@ static void init(int validate)
     has_eds3_mask = e_eds3 && eds3.extendedDynamicState3ColorWriteMask;
     has_descbuf = e_db && dbf.descriptorBuffer;
 
-    fprintf(devinfo, "device: %s\n", props.deviceName);
-    fprintf(devinfo, "driver: %s %s (driverVersion 0x%08x)\n", drv.driverName, drv.driverInfo, props.driverVersion);
-    fprintf(devinfo, "api: %u.%u.%u\n", VK_API_VERSION_MAJOR(props.apiVersion),
+    dev_line("device: %s", props.deviceName);
+    dev_line("ids: vendorID 0x%04x, deviceID 0x%04x, %s", props.vendorID, props.deviceID,
+             devtype_name(props.deviceType));
+    dev_line("driver: %s %s (driverVersion 0x%08x)", drv.driverName, drv.driverInfo, props.driverVersion);
+    dev_line("api: %u.%u.%u", VK_API_VERSION_MAJOR(props.apiVersion),
             VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion));
-    fprintf(devinfo, "timestampPeriod: %g ns, timestampComputeAndGraphics %u\n", ts_period,
+    dev_line("timestampPeriod: %g ns, timestampComputeAndGraphics %u", ts_period,
             props.limits.timestampComputeAndGraphics);
-    fprintf(devinfo, "features: synchronization2 %u, dynamicRendering %u, extendedDynamicState (core 1.3) 1, "
-                     "extendedDynamicState2 %u, timelineSemaphore %u, bufferDeviceAddress %u\n",
+    dev_line("features: synchronization2 %u, dynamicRendering %u, extendedDynamicState (core 1.3) 1, "
+             "extendedDynamicState2 %u, timelineSemaphore %u, bufferDeviceAddress %u",
             f13.synchronization2, f13.dynamicRendering, eds2.extendedDynamicState2, f12.timelineSemaphore,
             f12.bufferDeviceAddress);
-    fprintf(devinfo, "VK_EXT_extended_dynamic_state3: %d (colorBlendEnable %u, colorWriteMask %u, "
-                     "colorBlendEquation %u, polygonMode %u, rasterizationSamples %u, depthClampEnable %u)\n",
+    dev_line("VK_EXT_extended_dynamic_state3: %d (colorBlendEnable %u, colorWriteMask %u, "
+             "colorBlendEquation %u, polygonMode %u, rasterizationSamples %u, depthClampEnable %u)",
             e_eds3, eds3.extendedDynamicState3ColorBlendEnable, eds3.extendedDynamicState3ColorWriteMask,
             eds3.extendedDynamicState3ColorBlendEquation, eds3.extendedDynamicState3PolygonMode,
             eds3.extendedDynamicState3RasterizationSamples, eds3.extendedDynamicState3DepthClampEnable);
-    fprintf(devinfo, "VK_EXT_descriptor_buffer: %d (descriptorBuffer %u, uniformBufferDescriptorSize %zu, "
-                     "descriptorBufferOffsetAlignment %llu)\n",
+    dev_line("VK_EXT_descriptor_buffer: %d (descriptorBuffer %u, uniformBufferDescriptorSize %zu, "
+             "descriptorBufferOffsetAlignment %llu)",
             e_db, dbf.descriptorBuffer, dbprops.uniformBufferDescriptorSize,
             (unsigned long long)dbprops.descriptorBufferOffsetAlignment);
-    fprintf(devinfo, "VK_KHR_push_descriptor: %d\n", has_pushdesc);
-    fprintf(devinfo, "extensions (%u):\n", ne);
+    dev_line("VK_KHR_push_descriptor: %d", has_pushdesc);
+    dev_line("extensions (%u):", ne);
     for (uint32_t i = 0; i < ne; i++)
-        fprintf(devinfo, "  %s %u\n", ext[i].extensionName, ext[i].specVersion);
+        dev_line("  %s %u", ext[i].extensionName, ext[i].specVersion);
 
     uint32_t nq = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, NULL);
@@ -1308,7 +1403,7 @@ static void init(int validate)
         if ((qfp[qfam].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) ==
             (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT))
             break;
-    fprintf(devinfo, "queue family %u, timestampValidBits %u\n", qfam, qfp[qfam].timestampValidBits);
+    dev_line("queue family %u, timestampValidBits %u", qfam, qfp[qfam].timestampValidBits);
 
     float prio = 1;
     VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = qfam,
@@ -2239,49 +2334,172 @@ static void build_cases(void)
     }
 }
 
-int main(int argc, char **argv)
+/* ---- the case set's fingerprint (README.md, "Versions") ---- */
+
+/* FNV-1a, 64 bits: an integer as its 8 bytes from the lowest, a string with its terminating 0 */
+static uint64_t fnv_u64(uint64_t h, uint64_t v)
 {
-    const char *out = "results";
-    int validate = 0;
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--out") && i + 1 < argc)
-            out = argv[++i];
-        else if (!strcmp(argv[i], "--only") && i + 1 < argc)
-            only = argv[++i];
-        else if (!strcmp(argv[i], "--quick")) {
-            RUNS = 3;
-            NMAX = 16;
-        } else if (!strcmp(argv[i], "--runs") && i + 1 < argc)
-            RUNS = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--seed") && i + 1 < argc)
-            seed = (unsigned)strtoul(argv[++i], NULL, 10);
-        else if (!strcmp(argv[i], "--validate"))
-            validate = 1;
-        else {
-            fprintf(stderr,
-                    "usage: vkcost [--out DIR] [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate]\n");
-            return 2;
+    for (int i = 0; i < 8; i++) {
+        h ^= (v >> (8 * i)) & 0xff;
+        h *= 0x100000001b3ull;
+    }
+    return h;
+}
+static uint64_t fnv_str(uint64_t h, const char *s)
+{
+    do {
+        h ^= (unsigned char)*s;
+        h *= 0x100000001b3ull;
+    } while (*s++);
+    return h;
+}
+
+/* a case's image or buffer by its place in these lists (their handles do not exist without a device) */
+static Img *const fp_imgs[] = {&rt[0], &rt[1], &rt[2], &rt[3], &ds, &tex, &big, &small, &bsi[0], &bsi[1],
+                               &bsi[2], &bdi[0], &bdi[1], &bdi[2], &dsclr};
+static Buf *const fp_bufs[] = {&bsrc, &bdst, &bhost, &bidx, &bindirect, &bubo, &bcomp, &bdesc};
+static uint64_t fp_img(const Img *p)
+{
+    for (size_t i = 0; i < COUNT(fp_imgs); i++)
+        if (fp_imgs[i] == p)
+            return i + 1;
+    return 0;
+}
+static uint64_t fp_buf(const Buf *p)
+{
+    for (size_t i = 0; i < COUNT(fp_bufs); i++)
+        if (fp_bufs[i] == p)
+            return i + 1;
+    return 0;
+}
+
+static uint64_t fp_barrier(uint64_t h, VkPipelineStageFlags2 ss, VkAccessFlags2 sa, VkPipelineStageFlags2 ds_,
+                           VkAccessFlags2 da)
+{
+    return fnv_u64(fnv_u64(fnv_u64(fnv_u64(h, ss), sa), ds_), da);
+}
+
+/* The fingerprint of the case set, with no device: the method's constants, every case build_cases() makes
+ * with every optional feature on (names, sizes, parameters, barriers, the resources each uses, sequences)
+ * and the CPU cases' names. With LINE, each case measured on its own is also given to it, as
+ * "gpu | command | variant | pipeline | size" or "cpu | command | variant". The shaders are not in it. */
+static uint64_t case_set_fingerprint(void (*line)(void *ctx, const char *line), void *ctx)
+{
+    const int had[4] = {has_eds3_blend, has_eds3_mask, has_pushdesc, has_descbuf};
+    has_eds3_blend = has_eds3_mask = has_pushdesc = has_descbuf = 1;
+    ncases = 0;
+    build_cases();
+    uint64_t h = 0xcbf29ce484222325ull;
+    h = fnv_u64(h, VKC_RUNS_DEFAULT);
+    h = fnv_u64(h, VKC_NMAX);
+    h = fnv_u64(h, (uint64_t)VKC_WARMUP_NS);
+    h = fnv_u64(h, (uint64_t)VKC_SUBMIT_MAX_NS);
+    h = fnv_u64(h, VKC_CPU_ITER);
+    h = fnv_u64(h, VKC_CPU_BATCH);
+    for (size_t i = 0; i < COUNT(vkc_ns); i++)
+        h = fnv_u64(h, vkc_ns[i]);
+    for (int i = 0; i < ncases; i++) {
+        const Case *c = &cases[i];
+        h = fnv_str(fnv_str(fnv_str(h, c->cmd), c->var), c->pipe);
+        h = fnv_u64(h, c->size);
+        for (int j = 0; j < 8; j++)
+            h = fnv_u64(h, (uint64_t)(int64_t)c->k[j]);
+        for (int j = 0; j < 4; j++)
+            h = fnv_u64(h, c->pc[j]);
+        const int64_t ints[] = {c->bp, c->nmb, c->nbb, c->nib, c->alt, c->legacy, c->nsub, c->dynstate, c->hidden,
+                                c->then, c->then_n};
+        for (size_t j = 0; j < COUNT(ints); j++)
+            h = fnv_u64(h, (uint64_t)ints[j]);
+        for (int j = 0; j < 2; j++)
+            h = fnv_u64(fnv_u64(h, fp_img(c->img[j])), fp_buf(c->buf[j]));
+        for (int j = 0; j < c->nmb; j++)
+            h = fp_barrier(h, c->mb[j].srcStageMask, c->mb[j].srcAccessMask, c->mb[j].dstStageMask,
+                           c->mb[j].dstAccessMask);
+        for (int j = 0; j < c->nbb; j++)
+            h = fnv_u64(fnv_u64(fp_barrier(h, c->bb[j].srcStageMask, c->bb[j].srcAccessMask, c->bb[j].dstStageMask,
+                                           c->bb[j].dstAccessMask),
+                                c->bb[j].offset),
+                        c->bb[j].size);
+        for (int j = 0; j < c->nib; j++) {
+            const VkImageMemoryBarrier2 *b = &c->ib[j];
+            h = fp_barrier(h, b->srcStageMask, b->srcAccessMask, b->dstStageMask, b->dstAccessMask);
+            h = fnv_u64(fnv_u64(h, (uint64_t)b->oldLayout), (uint64_t)b->newLayout);
+            h = fnv_u64(fnv_u64(h, b->subresourceRange.aspectMask), b->subresourceRange.levelCount);
+            h = fnv_u64(h, b->subresourceRange.layerCount);
+        }
+        for (int j = 0; j < c->nsub; j++)
+            h = fnv_u64(h, (uint64_t)(c->sub[j] - cases));
+        if (line && !c->hidden) {
+            char l[320];
+            snprintf(l, sizeof l, "gpu | %s | %s | %s | %llu", c->cmd, c->var, c->pipe, (unsigned long long)c->size);
+            line(ctx, l);
         }
     }
-    if (RUNS > 63)
-        RUNS = 63;
-    char path[512];
-    snprintf(path, sizeof path, "%s/device.txt", out);
-    devinfo = fopen(path, "w");
-    snprintf(path, sizeof path, "%s/vkcost.csv", out);
-    csv = fopen(path, "w");
-    if (!devinfo || !csv) {
-        fprintf(stderr, "cannot write to %s\n", out);
+    ncases = 0;
+    listing = 1;
+    list_line = line;
+    list_ctx = ctx;
+    cpu_fingerprint = h;
+    cpu_cases();
+    h = cpu_fingerprint;
+    listing = 0;
+    list_line = NULL;
+    has_eds3_blend = had[0];
+    has_eds3_mask = had[1];
+    has_pushdesc = had[2];
+    has_descbuf = had[3];
+    return h;
+}
+
+/* -> 1 if the code's case set is VKCOST_CASES's; else 0, with what to do said */
+static int case_set_current(uint64_t fp)
+{
+    if (fp == VKCOST_CASES_FINGERPRINT)
         return 1;
-    }
-    fprintf(csv, "command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs\n");
-    init(validate);
-    fclose(devinfo);
+    fprintf(stderr,
+            "vkcost: the case set's fingerprint is %016llx, not cases %d's %016llx: a case, an N or a constant of the "
+            "method changed. That is a new case set: in vkcost.c, add 1 to VKCOST_CASES and VKCOST_VERSION and set "
+            "VKCOST_CASES_FINGERPRINT to 0x%016llxull (README.md, \"Versions\")\n",
+            (unsigned long long)fp, VKCOST_CASES, (unsigned long long)VKCOST_CASES_FINGERPRINT,
+            (unsigned long long)fp);
+    return 0;
+}
+
+/* ---- the measure ---- */
+
+/* The version, the case set and every case of it, with no device -> 0, or 2 when the code's case set
+ * is not VKCOST_CASES's */
+static int vkc_list(void (*line)(void *ctx, const char *line), void *ctx)
+{
+    char l[160];
+    uint64_t fp = case_set_fingerprint(NULL, NULL);
+    snprintf(l, sizeof l, "vkcost: version %d, cases %d (fingerprint %016llx)", VKCOST_VERSION, VKCOST_CASES,
+             (unsigned long long)fp);
+    line(ctx, l);
+    case_set_fingerprint(line, ctx);
+    return case_set_current(fp) ? 0 : 2;
+}
+
+/* Measure the cases (O's only: those that match) on the first discrete GPU, else the first one, and give
+ * device.txt's lines and vkcost.csv's rows to S -> 0, or 2 when the code's case set is not VKCOST_CASES's
+ * (nothing measured) */
+static int vkc_measure(const VkcOptions *o, const VkcSink *s)
+{
+    opt = *o;
+    out = *s;
+    uint64_t fp = case_set_fingerprint(NULL, NULL);
+    if (!case_set_current(fp))
+        return 2;
+    dev_line("vkcost: version %d, cases %d (fingerprint %016llx)", VKCOST_VERSION, VKCOST_CASES,
+             (unsigned long long)fp);
+    dev_line("run: runs %d, n 1 to %u, seed %u, only %s, validation %s", opt.runs, opt.nmax, opt.seed,
+             opt.only ? opt.only : "(every case)", opt.validate ? "on" : "off");
+    init();
     build_cases();
 
-    /* warm the clocks: 2 s of heavy dispatches */
+    /* warm the clocks: heavy dispatches */
     double t0 = now_ns();
-    while (now_ns() - t0 < 2e9) {
+    while (now_ns() - t0 < VKC_WARMUP_NS) {
         begin_cb();
         p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, PL, 0, 1, &setA[0], 0, NULL);
         p_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, Cp[2]);
@@ -2294,8 +2512,8 @@ int main(int argc, char **argv)
     static int order[COUNT(cases)];
     for (int i = 0; i < ncases; i++)
         order[i] = i;
-    uint32_t r = seed;
-    for (int i = ncases - 1; seed && i > 0; i--) { /* Fisher-Yates with a 32-bit LCG (Numerical Recipes) */
+    uint32_t r = opt.seed;
+    for (int i = ncases - 1; opt.seed && i > 0; i--) { /* Fisher-Yates with a 32-bit LCG (Numerical Recipes) */
         r = r * 1664525u + 1013904223u;
         int j = (int)(((uint64_t)r * (uint64_t)(i + 1)) >> 32), t = order[i];
         order[i] = order[j];
@@ -2306,14 +2524,130 @@ int main(int argc, char **argv)
         const Case *c = &cases[order[oi]];
         if (c->hidden)
             continue;
-        if (only && !strstr(c->cmd, only) && !strstr(c->var, only) && !strstr(c->pipe, only))
+        if (opt.only && !strstr(c->cmd, opt.only) && !strstr(c->var, opt.only) && !strstr(c->pipe, opt.only))
             continue;
         measure(c);
         done++;
     }
     cpu_cases();
     fprintf(stderr, "%d GPU cases\n", done);
-    fclose(csv);
     vkDeviceWaitIdle(dev);
     return 0;
+}
+
+/* ---- the command line and the files ---- */
+
+typedef struct {
+    FILE *dev, *csv;
+} Files;
+
+static void file_device(void *ctx, const char *line)
+{
+    Files *f = ctx;
+    fprintf(f->dev, "%s\n", line);
+    fflush(f->dev);
+}
+
+/* a CSV text field: in double quotes, a quote doubled */
+static void csv_text(FILE *f, const char *s)
+{
+    fputc('"', f);
+    for (; *s; s++) {
+        if (*s == '"')
+            fputc('"', f);
+        fputc(*s, f);
+    }
+    fputc('"', f);
+}
+
+static void file_row(void *ctx, const VkcRow *r)
+{
+    Files *f = ctx;
+    csv_text(f->csv, r->cmd);
+    fputc(',', f->csv);
+    csv_text(f->csv, r->var);
+    fprintf(f->csv, ",%llu,", (unsigned long long)r->size);
+    csv_text(f->csv, r->pipe);
+    fprintf(f->csv, ",%s,%u,%.2f,", r->metric, r->n, r->median);
+    if (r->spread)
+        fprintf(f->csv, "%.2f,%.2f", r->p5, r->p95);
+    else
+        fputc(',', f->csv);
+    fprintf(f->csv, ",%d,%d\n", r->runs, VKCOST_CASES);
+    fflush(f->csv);
+}
+
+static void stdout_line(void *ctx, const char *line)
+{
+    (void)ctx;
+    printf("%s\n", line);
+}
+
+/* VALUE as a whole number from LO to HI into *V -> 1; else 0, with the option and the value said */
+static int arg_number(const char *name, const char *value, unsigned long lo, unsigned long hi, unsigned long *v)
+{
+    char *end;
+    unsigned long n = strtoul(value, &end, 10);
+    if (!*value || *end || value[0] == '-' || n < lo || n > hi) {
+        fprintf(stderr, "vkcost: %s %s is not a whole number from %lu to %lu\n", name, value, lo, hi);
+        return 0;
+    }
+    *v = n;
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+    static const char usage[] =
+        "usage: vkcost [--out DIR] [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate]\n"
+        "       vkcost --list\n";
+    const char *dir = "results";
+    VkcOptions o = {VKC_RUNS_DEFAULT, VKC_NMAX, NULL, 0, 0};
+    unsigned long n;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--list")) {
+            if (argc != 2) {
+                fprintf(stderr, "vkcost: --list takes no other option\n%s", usage);
+                return 2;
+            }
+            return vkc_list(stdout_line, NULL);
+        }
+        if (!strcmp(argv[i], "--out") && i + 1 < argc)
+            dir = argv[++i];
+        else if (!strcmp(argv[i], "--only") && i + 1 < argc)
+            o.only = argv[++i];
+        else if (!strcmp(argv[i], "--quick")) {
+            o.runs = 3;
+            o.nmax = 16;
+        } else if (!strcmp(argv[i], "--runs") && i + 1 < argc) {
+            if (!arg_number("--runs", argv[++i], 1, VKC_RUNS_MAX, &n))
+                return 2;
+            o.runs = (int)n;
+        } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
+            if (!arg_number("--seed", argv[++i], 0, 0xffffffffu, &n))
+                return 2;
+            o.seed = (unsigned)n;
+        } else if (!strcmp(argv[i], "--validate"))
+            o.validate = 1;
+        else {
+            fprintf(stderr, "vkcost: %s is not an option here\n%s", argv[i], usage);
+            return 2;
+        }
+    }
+    char path[512];
+    Files f;
+    snprintf(path, sizeof path, "%s/device.txt", dir);
+    f.dev = fopen(path, "w");
+    snprintf(path, sizeof path, "%s/vkcost.csv", dir);
+    f.csv = fopen(path, "w");
+    if (!f.dev || !f.csv) {
+        fprintf(stderr, "vkcost: cannot write device.txt and vkcost.csv in %s\n", dir);
+        return 1;
+    }
+    fprintf(f.csv, "command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs,cases\n");
+    VkcSink s = {&f, file_device, file_row};
+    int rc = vkc_measure(&o, &s);
+    fclose(f.dev);
+    fclose(f.csv);
+    return rc;
 }

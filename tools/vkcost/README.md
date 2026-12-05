@@ -94,9 +94,12 @@ tools\vkcost\run.ps1 -Bin build-vkcost\vkcost.exe -Out results\2026-12-05   # Wi
 
 The scripts sample the clocks with `nvidia-smi` every 250 ms (`clocks.csv`) when it
 exists. `vkcost --only SUBSTRING` runs only the cases whose command, variant or
-pipeline contain it; `--quick` runs N up to 16 and 3 runs; `--validate` turns on
-`VK_LAYER_KHRONOS_validation` (use it with `--quick`: the layer changes the CPU
-times).
+pipeline contain it; `--quick` runs N up to 16 and 3 runs; `--runs N` sets the runs
+of each N (1 to 63, 30 by default); `--seed N` shuffles the cases (0, the default,
+keeps their order); `--validate` turns on `VK_LAYER_KHRONOS_validation` (use it
+with `--quick`: the layer changes the CPU times). vkcost measures the first
+discrete GPU, else the first GPU; `device.txt` names it. `vkcost --list` prints
+the version, the case set and every case in it, and needs no GPU.
 
 For a price, run it 5 times with different seeds, and join the runs:
 
@@ -113,6 +116,52 @@ attachments, barriers in one call, sets, vertices, covered pixels, groups, comma
 buffers in a submit). The points are the medians at the largest N, weighted by
 1/y^2. Each coefficient has its standard error, and each group the worst relative
 residual.
+
+## The result folder
+
+A run writes one folder, plain text that can be zipped and sent as it is:
+
+| file | what |
+|---|---|
+| `device.txt` | `key: value` lines: `vkcost:` (the version and the case set, below), `run:` (runs, the largest N, seed, `--only`, validation), `device:` (the driver's name for it), `ids:` (vendorID and deviceID in hex, the device type), `driver:`, `api:`, `timestampPeriod:`, the features and extensions the cases depend on, and every extension |
+| `vkcost.csv` | one row per case, metric and N: `command,variant,size,pipeline,metric,n,median_ns,p5_ns,p95_ns,runs,cases` (the metrics above; `p5_ns` and `p95_ns` are empty for `gpu_slope`; `cases` is the case set) |
+| `progress.txt`, `run.txt` | the run's own output and its exit status and seconds (`run.sh`, `run.ps1`) |
+| `clocks.csv` | the clocks every 250 ms, where the script can read them |
+
+`aggregate.py OUT RUN...` writes a joined folder: `vkcost.csv` with `run_lo_ns`,
+`run_hi_ns` and `nruns` before `cases`, and `device.txt` with a `joined:` line
+naming each run in place of `run:`. `fit.py` adds `fits.csv` and `fits.md`,
+`summarize.py` `prices.csv` and `summary.md`.
+
+## Versions
+
+`device.txt`'s first line says what made the results:
+
+    vkcost: version 1, cases 1 (fingerprint 7ccf5a95d58d91a6)
+
+**cases** numbers the case set and the method: which rows a run writes and what
+each measures. A case added, removed or changed, a new N, a new default of the
+runs or a changed shader makes a new case set, and both numbers go up by one.
+`aggregate.py` joins only runs of one case set, and of one device and driver: it
+names each value it found and the runs that have it, and writes nothing. A run
+from before versions has no `vkcost:` line; its case set is `none`, and such runs
+join only each other. **version** numbers the program: any change to what it
+writes or how it runs.
+
+The fingerprint is an FNV-1a hash of the case set as the code builds it, with no
+device: the method's constants, every case with every optional feature on (its
+names, size, parameters, barriers, the resources it uses, the parts of a
+sequence) and the CPU cases. vkcost refuses to run, and `vkcost --list` fails,
+when the code's case set is not the one `VKCOST_CASES_FINGERPRINT` records: a
+change to the cases cannot keep the old number. The message gives the new
+fingerprint to record with the new number. The hash does not cover the shaders: a
+shader change is a new case set too, by hand. The test `vkcost_cases` runs
+`vkcost --list` (a build with `-DXSPE_BUILD_VKCOST=ON`, or this folder on its
+own); `vkcost_aggregate` checks `aggregate.py`'s refusals.
+
+| cases | from | what changed |
+|---|---|---|
+| 1 | vkcost's first version | the case set above |
 
 ## Into a cost model
 
