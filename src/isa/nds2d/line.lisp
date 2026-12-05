@@ -14,7 +14,8 @@
 ;;;;
 ;;;; Not described: the vertical window's state machine (the window is the
 ;;;; lines Y1 <= y < Y2, wrapping, compared each line); the VRAM display
-;;;; mode's and the capture's timing within the line.
+;;;; mode's and the capture's timing within the line, but for their order: a
+;;;; line is shown, then captured, so a bank both shows what it held.
 
 (in-package :isa.nds2d)
 
@@ -278,7 +279,6 @@
     (when (and (= (e2d-on e) 1) (or (= display 1) (= capturing 1)))
       (e2d-objects e line)
       (dotimes (x 256) (setf (aref (e2d-shown e) x) (graphics e x line))))
-    (when (and (= (e2d-on e) 1) (= capturing 1)) (e2d-capture-line e line))
     (dotimes (x 256)
       (setq c (cond ((= (e2d-on e) 0) (if (= (e2d-id e) 0) 0 #x3F3F3F))
                     ((= display 0) #x3F3F3F)
@@ -287,6 +287,9 @@
                     (t (e2d-rgb6 (aref (e2d-mmem e) (+ (* line 256) x))))))
       ;; the master brightness: toward white (1) or black (2)
       (setf (aref (e2d-out e) x) (cond ((= bm 1) (brighter c f 0)) ((= bm 2) (darker c f 0)) (t c))))
+    ;; the capture after the line is shown: display mode 2 reads a bank the capture may be writing, and shows
+    ;; what it held (the last frame's capture), as games that draw 3D on both screens need
+    (when (and (= (e2d-on e) 1) (= capturing 1)) (e2d-capture-line e line))
     ;; BG2's and BG3's points move by PB and PD
     (dotimes (k 2)
       (let ((at (+ #x20 (* 16 k))))
