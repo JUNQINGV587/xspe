@@ -97,6 +97,8 @@
   (dotimes (i (ash +flash-size+ -3)) (mem-write 64 (+ +flash-store+ (* 8 i)) #xFFFFFFFFFFFFFFFF :le))
   (mem-write 8 (+ +flash-store+ #x1D) #xFF)
   (mem-write 16 (+ +flash-store+ #x20) (ash #x3FE00 -3) :le)
+  ;; the Wi-Fi MAC address in the header at 36h, the one the boot left at 027FFCF4h (boot.lisp) *(unverified)*
+  (guest-move (+ +flash-store+ #x36) (main-at #x027FFCF4) 6)
   (dotimes (copy 2)
     (let ((s (+ +flash-store+ #x3FE00 (* copy #x100))))
       (guest-zero s #x100)
