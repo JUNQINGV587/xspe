@@ -29,6 +29,7 @@ CD-DA, report on: INT1 reports in 300 sectors, the count to the next (a byte): 1
 ReadN after Setloc 00:20:00: the sector it reads first: 5DC
 paused, ReadN without a Setloc: it starts at the sector delivered last: 3E7
 reading, ReadN again: it goes on (the head moved on, not back): 1
+both tables taken: the MDEC waits for no word, a quant entry, a scale entry: 0 2 5A82
 MDEC: output words (10 macroblocks); DMA0 still busy, its MADR (2 blocks on): 780 1 20100
 the next command: output words, MADR (2 more blocks): 780 20200
 read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28): 20200 0 0 0

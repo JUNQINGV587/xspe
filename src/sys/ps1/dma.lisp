@@ -258,7 +258,13 @@
         (case r
           (0 (setf (aref *dma-madr* ch) (logand v #xFFFFFF)))
           (4 (setf (aref *dma-bcr* ch) v))
-          (8 (setf (aref *dma-chcr* ch)
+          (8 (when (and (logbitp 24 v) (/= (aref *dma-done-at* ch) ev-never))
+               ;; started while its last transfer's end is pending: those words moved, and the program came to
+               ;; this store through loads, which wait for that end ([PSXSPX] "CPU Operation during DMA")
+               (setf (aref *dma-done-at* ch) ev-never)
+               (dma-finish ch)
+               (dma-schedule))
+             (setf (aref *dma-chcr* ch)
                    (if (= ch 6) (logior (logand v #x51000000) 2) (logand v #x717F0703)))
              (dma-kick ch)))))
   nil)

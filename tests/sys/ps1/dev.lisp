@@ -158,9 +158,19 @@
   ;; blocks (10000h) moves the command's parameters and stops there, busy, until the next command
   (mips-bus-write32 #x1F801824 #x80000000)
   (mips-bus-write32 #x1F801824 #x60000000)
+  ;; a channel started again before its last transfer's end event: libpress's DecDCTReset sends the quant table,
+  ;; then at once the scale table, each a block
+  (dotimes (i 32) (ram-write32 (+ #x21000 (* 4 i)) #x02020202) (ram-write32 (+ #x21080 (* 4 i)) #x5A825A82))
+  (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) 8))
+  (dolist (tbl '((#x40000001 #x80021000) (#x60000000 #x80021080)))
+    (mips-bus-write32 #x1F801820 (first tbl))
+    (mips-bus-write32 #x1F801080 (second tbl))
+    (mips-bus-write32 #x1F801084 #x00010020)
+    (mips-bus-write32 #x1F801088 #x01000201))
+  (say-hex "both tables taken: the MDEC waits for no word, a quant entry, a scale entry"
+           (list *mdec-need* (aref *mdec-iq* 5) (logand (aref *mdec-scale* 7) #xFFFF)))
   ;; each word a block: DC 0, then the end code FE00h; six a macroblock, 3Ch words ten of them
   (dotimes (i #x100) (ram-write32 (+ #x20000 (* 4 i)) #xFE000000))
-  (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) 8))
   (mips-bus-write32 #x1F801820 #x3000003C)      ; decode, 24 bits, 3Ch parameter words
   (mips-bus-write32 #x1F801080 #x80020000)
   (mips-bus-write32 #x1F801084 #x00000020)      ; 20h words a block, a count of 0
