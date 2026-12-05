@@ -68,6 +68,11 @@
     (:lock xadd cmpxchg)
     (:cvti2f cvtsi2ss cvtsi2sd)
     (:cvtf2i cvttss2si cvttsd2si cvtss2si cvtsd2si)
+    ;; waiting (monitorx and mwaitx, AMD's, have no form here: only the waits price :mwaitx)
+    (:pause pause)
+    (:rdtsc rdtsc)
+    (:rdtscp rdtscp)
+    (:lfence lfence)
     ;; vector integer
     (:valu paddb paddw paddd paddq psubb psubw psubd psubq pand pandn por pxor
      andps andpd andnps andnpd orps orpd xorps xorpd

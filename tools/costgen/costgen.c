@@ -173,6 +173,7 @@ static const char *const xc_enum[XC_N] = {
 	XCN(DIV32), XCN(DIV64), XCN(BITCNT), XCN(BMI), XCN(PDEP), XCN(CMOV), XCN(SETCC),
 	XCN(ADC), XCN(BR), XCN(LOAD), XCN(STORE), XCN(CRC32), XCN(LOCK), XCN(LIBM),
 	XCN(CVTI2F), XCN(CVTF2I), XCN(MOVX2G), XCN(MOVG2X),
+	XCN(PAUSE), XCN(RDTSC), XCN(RDTSCP), XCN(LFENCE), XCN(MWAITX),
 	XCN(VALU), XCN(VALU01), XCN(VSHIFT), XCN(VSHIFTX), XCN(VSHUF), XCN(VPERM),
 	XCN(VBLEND), XCN(VBLENDV), XCN(VMUL), XCN(VMULLD), XCN(VMULLQ), XCN(VSAD),
 	XCN(VPCMPQ), XCN(VMOVMSK), XCN(VTEST), XCN(VEXTR), XCN(VINSR), XCN(VPMOVX),
@@ -184,7 +185,7 @@ static const char *const xc_enum[XC_N] = {
 	XCN(VGF2P8), XCN(PCLMUL), XCN(AES), XCN(VCOMPRESS), XCN(KOP), XCN(KMOV),
 	XCN(VMPSAD), XCN(VLOAD), XCN(VSTORE), XCN(VMASKLD), XCN(VMASKST), XCN(VBCASTG),
 };
-static const char src_letters[] = "UAIDMEGVZ";
+static const char src_letters[] = "UAIDMEGVZH";
 static const char *const vw_key[3] = {":x", ":y", ":z"};
 
 /* the model's name in xspe: GCC's -march for AMD, ucas's own otherwise */
@@ -392,6 +393,10 @@ static const struct {
 	{"cvt-f2i", {XC_CVTF2I}},
 	{"mov-f2i", {XC_MOVX2G}},			/* bits from a float/vector register */
 	{"mov-i2f", {XC_MOVG2X}},			/* bits to one */
+	{"pause", {XC_PAUSE}},				/* one turn of a spin-wait loop */
+	{"timestamp", {XC_RDTSC, XC_RDTSCP}},		/* the time-stamp counter */
+	{"fence", {XC_LFENCE}},				/* what orders a read of it */
+	{"timedwait", {XC_MWAITX}},			/* the shortest timed wait */
 	{"fadd", {XC_VFADD}},
 	{"fmul", {XC_VFMUL}},
 	{"fma", {XC_VFMA}},
