@@ -266,6 +266,7 @@
       (#xA5 (dotimes (i a0)                                    ; CdReadSector(count, sector, buffer)
               (iso-read (+ a1 i) 2048 *file-buf*)
               (to-ram (+ a2 (* i 2048)) *file-buf* 2048))
+            (cd-bios-read (+ a1 150) a0)                       ; the drive as its reads leave it
             (ret a0))
       (#xA6 (ret 0))                                           ; CdGetStatus
       ((#xAB #xAC) (card-done a0) (ret 1))                     ; _card_info, _card_async_load_directory

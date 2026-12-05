@@ -303,6 +303,13 @@
   (setq *frame-limit* 0 *ps1-stop* 0)
   (want "the program's hook: HINTSTS's INT it read" (logand (rd32 #x80030000) 7) 3)
   (want "I_STAT bit 2" (logand (io-read32 #x1F801070) 4) 0)
+  ;; ---- A(A5h) CdReadSector leaves the drive as its reads do: mode 80h, paused after the last sector, its Setloc
+  ;; taken, so a program's own ReadN without a Setloc starts again at that last sector
+  (setq sys.ps1::*cd-setloc-new* 1)
+  (want "CdReadSector(1, 3B5h, buf) returns" (bios-call #xA #xA5 1 #x3B5 #x80030000) 1)
+  (want "the drive's mode" sys.ps1::*cd-mode* #x80)
+  (want "its head: past the sector read (absolute)" sys.ps1::*cd-lba* (+ #x3B5 1 150))
+  (want "its Setloc taken" sys.ps1::*cd-setloc-new* 0)
   (format t "~D wrong~%" *fails*)
   nil)
 

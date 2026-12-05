@@ -17,7 +17,7 @@
     #:disc-open #:disc-read-sector #:disc-read-user #:*disc-tracks* #:*disc-open* #:disc-track-start
     #:disc-track-type #:disc-end-lba #:disc-root
     ;; pads and cards (sio.lisp)
-    #:pad-buttons #:card-open #:*card-on* #:card-bytes #:*card-data* #:card-save-frame #:card-frame-checksum
+    #:cd-bios-read #:pad-buttons #:card-open #:*card-on* #:card-bytes #:*card-data* #:card-save-frame #:card-frame-checksum
     #:card-blank-dir
     ;; the picture (present.lisp)
     #:ps1-frame-hash #:ps1-show

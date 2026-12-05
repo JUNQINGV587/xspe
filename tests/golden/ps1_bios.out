@@ -140,5 +140,9 @@ the event F0000003h/200h: ready (TestEvent)                  00000001
 BIOS calls in those 2 frames, under 100                      00000001
 the program's hook: HINTSTS's INT it read                    00000003
 I_STAT bit 2                                                 00000000
+CdReadSector(1, 3B5h, buf) returns                           00000001
+the drive's mode                                             00000080
+its head: past the sector read (absolute)                    0000044C
+its Setloc taken                                             00000000
 0 wrong
 [exit 0]

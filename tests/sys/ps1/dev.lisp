@@ -132,6 +132,28 @@
       (when (and (> *cd-npend* 0) (= (aref *cd-pend-type* 0) 1)) (incf reports)))
     (say-hex "CD-DA, report on: INT1 reports in 300 sectors, the count to the next (a byte)" (list reports *cd-report-n*)))
   (setq *cd-mode* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0)
+  ;; ---- a read without a new Setloc ([PSXSPX] "Seek Commands"): paused, it starts again at the sector it delivered
+  ;; last; with a Setloc it seeks there; reading, it goes on
+  (setq *disc-open* 1 *cd-state* 0 *cd-mode* 0 *cd-npend* 0 *cd-if* 0)
+  (flet ((command (c &rest params)
+           (bus-store8 #x1F801800 1) (bus-store8 #x1F801803 #x1F)   ; acknowledge what came before
+           (bus-store8 #x1F801800 0)
+           (dolist (p params) (bus-store8 #x1F801802 p))
+           (bus-store8 #x1F801801 c)
+           (advance 60000)))
+    (command 2 #x00 #x20 #x00)                    ; Setloc 00:20:00, sector 1500
+    (command 6)                                   ; ReadN
+    (say-hex "ReadN after Setloc 00:20:00: the sector it reads first" *cd-lba*)
+    (command 9)                                   ; Pause
+    (advance 3000000)
+    (setq *cd-lba* 1000)                          ; the head: sector 999 delivered last
+    (command 6)
+    (say-hex "paused, ReadN without a Setloc: it starts at the sector delivered last" *cd-lba*)
+    (let ((at *cd-lba*))
+      (command 6)
+      (say-hex "reading, ReadN again: it goes on (the head moved on, not back)" (if (>= *cd-lba* at) 1 0))))
+  (setq *disc-open* 0 *cd-state* 0 *cd-next-sector* ev-never *cd-npend* 0 *cd-if* 0)
+  (sched-at ev-cdrom ev-never)
   ;; ---- SIO0: the pad's sequence 01h 42h 00h 00h 00h -> FFh 41h 5Ah switches
   (bus-store16 #x1F80104A #x40)            ; reset
   (bus-store16 #x1F80104E #x88)

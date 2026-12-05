@@ -11,6 +11,10 @@
 ;;;; delivered once the last is acknowledged (HCLRCTL). IRQ2 is (HINTMSK AND
 ;;;; HINTSTS) non-zero.
 ;;;;
+;;;; A Setloc is unprocessed until a read, a seek or a play takes it ("Seek
+;;;; Commands"); a read without one goes on if the drive is reading, or, paused,
+;;;; starts again at the sector it delivered last.
+;;;;
 ;;;; Delays, in CPU cycles: the first response 50401 (0C4E1h, GetStat's
 ;;;; average in "Command Summary"; Init 81102), a seek one sector period,
 ;;;; Pause and Stop's second response as measured there; a read's first
@@ -35,7 +39,7 @@
 
 (declaim (type u8 *cd-bank* *cd-ie* *cd-if* *cd-pcount* *cd-rcount* *cd-rpos* *cd-busy* *cd-cmd*
                *cd-mode* *cd-state* *cd-motor* *cd-bfrd* *cd-filter-file* *cd-filter-chan* *cd-mute*
-               *cd-shell* *cd-npend* *cd-report-n*)
+               *cd-shell* *cd-npend* *cd-report-n* *cd-setloc-new*)
          (type u32 *cd-lba* *cd-setloc* *cd-data-pos* *cd-data-size* *cd-sector* *cd-data*
                    *cd-ready* *cd-ready-n* *cd-data-n*)
          (type u64 *cd-ack-at* *cd-next-sector* *cd-ready-at*)
@@ -60,6 +64,7 @@
 (defparameter *cd-shell* 0)
 (defparameter *cd-lba* 150)            ; the head
 (defparameter *cd-setloc* 150)
+(defparameter *cd-setloc-new* 0)        ; 1: a Setloc no read, seek or play has taken yet
 (defparameter *cd-next-sector* #xFFFFFFFFFFFFFFFF)
 (defparameter *cd-bfrd* 0)
 (defparameter *cd-sector* 0)           ; the last sector delivered (raw, staging memory)
@@ -98,7 +103,7 @@
 
 (defun cdrom-init ()
   (setq *cd-sector* (stage-alloc 2352) *cd-data* (stage-alloc 2352) *cd-ready* (stage-alloc 2352)
-        *cd-lba* 150 *cd-setloc* 150 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-ie* 0
+        *cd-lba* 150 *cd-setloc* 150 *cd-setloc-new* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0 *cd-ie* 0
         *cd-ready-n* 0 *cd-data-n* 0 *cd-motor* (if (= *disc-open* 1) 1 0))
   nil)
 
@@ -206,9 +211,19 @@
 
 ;;; ---- commands -------------------------------------------------------------------------------
 
+(defun cd-bios-read (first count)
+  "the drive as the BIOS's CdReadSector leaves it ([PSXSPX] A(A5h): mode 80h): COUNT sectors read from absolute
+   sector FIRST, paused after the last, its Setloc taken"
+  (declare (type u32 first count))
+  (setq *cd-mode* #x80 *cd-setloc* first *cd-setloc-new* 0 *cd-lba* (+ first count) *cd-state* 0
+        *cd-next-sector* ev-never *cd-motor* 1)
+  (cd-schedule)
+  nil)
+
 (defun cd-start-read (state)
   "seek to the Setloc position, then read (STATE 1) or play (4)"
   (declare (type u8 state))
+  (setq *cd-setloc-new* 0)
   (let ((far (> (if (> *cd-setloc* *cd-lba*) (- *cd-setloc* *cd-lba*) (- *cd-lba* *cd-setloc*)) 16)))
     (setq *cd-lba* *cd-setloc* *cd-state* state *cd-report-n* 0
           *cd-next-sector* (+ *now* cd-ack-delay (cd-period) (if far (cd-period) 0)))))
@@ -226,7 +241,8 @@
     (case c
       (#x01 (cd-int-stat 3 0) (setq *cd-shell* 0))                        ; GetStat
       (#x02 (setq *cd-setloc* (+ (* (+ (* (from-bcd (aref *cd-param* 0)) 60) (from-bcd (aref *cd-param* 1))) 75)
-                                 (from-bcd (aref *cd-param* 2))))
+                                 (from-bcd (aref *cd-param* 2)))
+                  *cd-setloc-new* 1)
             (cd-int-stat 3 0))
       (#x03 (when (and (= np 1) (/= (aref *cd-param* 0) 0))               ; Play (track)
               (setq *cd-setloc* (disc-track-start (from-bcd (aref *cd-param* 0)))))
@@ -235,7 +251,9 @@
       ((#x04 #x05) (cd-int-stat 3 0))                                     ; Forward, Backward
       ((#x06 #x1B) (cd-int-stat 3 0)                                      ; ReadN, ReadS
        (setq *cd-motor* 1)
-       (unless (and (= *cd-state* 2) (= *cd-setloc* *cd-lba*)) (cd-start-read 1)))
+       (cond ((= *cd-setloc-new* 1) (cd-start-read 1))
+             ((or (= *cd-state* 1) (= *cd-state* 2)) nil)
+             (t (setq *cd-setloc* (if (> *cd-lba* 0) (- *cd-lba* 1) 0)) (cd-start-read 1))))
       (#x07 (setq *cd-motor* 1) (cd-int-stat 3 0) (cd-int-stat 2 cd-ack-delay)) ; MotorOn
       (#x08 (cd-int-stat 3 0)                                             ; Stop
             (setq *cd-state* 0 *cd-next-sector* ev-never *cd-motor* 0)
@@ -268,7 +286,7 @@
                    (lba (if (or (= tr 0) (> tr *disc-tracks*)) (disc-end-lba) (disc-track-start tr))))
               (cd-push s (cd-stat)) (cd-push s (bcd (floor lba 4500))) (cd-push s (bcd (mod (floor lba 75) 60)))))
       ((#x15 #x16) (cd-int-stat 3 0)                                      ; SeekL, SeekP
-       (setq *cd-lba* *cd-setloc* *cd-state* 0 *cd-next-sector* ev-never)
+       (setq *cd-lba* *cd-setloc* *cd-setloc-new* 0 *cd-state* 0 *cd-next-sector* ev-never)
        (cd-int-stat 2 (cd-period)))
       (#x19 (let ((s (cd-queue 3 0)))                                     ; Test
               (case (aref *cd-param* 0)
