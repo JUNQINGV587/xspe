@@ -22,10 +22,24 @@
 ;;;; DIV, SQRT and RSQRT truncate (src/isa/mips/vu0.lisp's header says
 ;;;; which of the FPU's rules the VUs have and on which source). The pair: both read their operands before either
 ;;;; writes; when both write the same register the upper's result stays
-;;;; [VUUM] "Micro Instruction Execution". Not modelled yet: the pipeline's
-;;;; latencies (an FMAC result, the MAC/status/clip flags, Q and P are
-;;;; seen at once here; on the hardware 4, 4, 7 and up to 54 cycles later),
-;;;; and the EFU's own approximations (host floats, then the EE's rules).
+;;;; [VUUM] "Micro Instruction Execution".
+;;;;
+;;;; The latencies, counted in pairs as a program that does not stall runs
+;;;; them (PCSX2's VU interpreter [PCSX2] pcsx2/VUops.cpp: the FMAC and
+;;;; FDIV pipes, _vuBackupVI): an FMAC's MAC, status and clip flags reach
+;;;; FMAND FMEQ FMOR, FSAND FSEQ FSOR and FCAND FCEQ FCOR FCGET 4 pairs after
+;;;; it (a pair's lower reads them as they were before its upper); DIV's and
+;;;; SQRT's result reaches Q 7 pairs after it, RSQRT's 13, WAITQ and the
+;;;; program's end take it at once, and an FDIV issued while one is on its
+;;;; way lands that one first; a branch in the pair after an integer op
+;;;; (IADD IADDI IADDIU IAND IOR ISUB ISUBIU MTIR, LQI LQD SQI SQD's step)
+;;;; reads that VI as it was before it, before a chain of them to it (a
+;;;; flag read or ILW written VI is read new). A game's VU1 culling reads
+;;;; its cross product's sign so, and projects with a Q a DIV left before.
+;;;; Not modelled yet: the stalls (a read of a VF an FMAC has not yet
+;;;; written waits for it, shifting the pairs above), an FMAC result's own
+;;;; 4 pairs, P's latency, and the EFU's own approximations (host floats,
+;;;; then the EE's rules).
 
 (in-package :isa.vu)
 
@@ -44,6 +58,16 @@
 (defmacro set-vacc (l v) `(set-reg acc ,l (wrap 32 ,v)))
 (defmacro vi (n) `(reg vi ,n))
 (defmacro set-vi (n v) `(set-reg vi ,n (wrap 16 ,v)))
+;; an integer op's write: a branch in the next pair reads the VI as it was before it, and before a chain of
+;; such writes to it (the header); VIB is a branch's read
+(defmacro set-vib (n v)
+  `(let ((r (logand ,n 15)))
+     (unless (and (> (vu-vi-bk-left cpu) 0) (= (vu-vi-bk-reg cpu) r))
+       (setf (vu-vi-bk-reg cpu) r (vu-vi-bk-old cpu) (reg vi ,n)))
+     (setf (vu-vi-bk-left cpu) 2)
+     (set-reg vi ,n (wrap 16 ,v))))
+(defmacro vib (n)
+  `(if (and (> (vu-vi-bk-left cpu) 0) (/= (vu-vi-bk-reg cpu) 0) (= (vu-vi-bk-reg cpu) ,n)) (vu-vi-bk-old cpu) (vi ,n)))
 (defmacro dest-p (l) `(= (ldb (byte 1 ,(- 3 l)) dest) 1))
 (defmacro lane-of (sel) `(ldb (byte 2 0) ,sel))
 
@@ -219,77 +243,84 @@
   (let ((q (wrap 16 (+ (vi is) (imm11)))))
     (dotimes (l 4) (when (= (ldb (byte 1 (- 3 l)) dest) 1) (set-dmem q l (vi it))))))
 (deflower iaddiu "0001000 ih:4 it:5 is:5 il:11" (:asm "iaddiu" it is il)
-  (set-vi it (+ (vi is) (logior (ash ih 11) il))))
+  (set-vib it (+ (vi is) (logior (ash ih 11) il))))
 (deflower isubiu "0001001 ih:4 it:5 is:5 il:11" (:asm "isubiu" it is il)
-  (set-vi it (- (vi is) (logior (ash ih 11) il))))
+  (set-vib it (- (vi is) (logior (ash ih 11) il))))
 ;; clip flags: vi1 <- CF = imm24, CF & imm24 /= 0, (CF | imm24) all ones; CF <- imm24
-(deflower fceq "0010000 . imm:24" (:asm "fceq" imm) (set-vi 1 (b2i (= (logand (reg clip) #xFFFFFF) imm))))
+(deflower fceq "0010000 . imm:24" (:asm "fceq" imm) (set-vi 1 (b2i (= (logand (vu-clip-seen cpu) #xFFFFFF) imm))))
 (deflower fcset "0010001 . imm:24" (:asm "fcset" imm) (set-reg clip imm))
-(deflower fcand "0010010 . imm:24" (:asm "fcand" imm) (set-vi 1 (b2i (/= (logand (reg clip) imm) 0))))
+(deflower fcand "0010010 . imm:24" (:asm "fcand" imm) (set-vi 1 (b2i (/= (logand (vu-clip-seen cpu) imm) 0))))
 (deflower fcor "0010011 . imm:24" (:asm "fcor" imm)
-  (set-vi 1 (b2i (= (logand (logior (reg clip) imm) #xFFFFFF) #xFFFFFF))))
+  (set-vi 1 (b2i (= (logand (logior (vu-clip-seen cpu) imm) #xFFFFFF) #xFFFFFF))))
 ;; status flags: imm12 is bit 21 above bits 10-0
 (deflower fseq "0010100 ... i1:1 it:5 ..... i0:11" (:asm "fseq" it i0)
-  (set-vi it (b2i (= (logand (reg status) #xFFF) (logior (ash i1 11) i0)))))
+  (set-vi it (b2i (= (logand (vu-status-seen cpu) #xFFF) (logior (ash i1 11) i0)))))
 (deflower fsset "0010101 ... i1:1 ..... ..... i0:11" (:asm "fsset" i0)
   (set-reg status (logior (logand (reg status) #x3F) (logand (logior (ash i1 11) i0) #xFC0))))
 (deflower fsand "0010110 ... i1:1 it:5 ..... i0:11" (:asm "fsand" it i0)
-  (set-vi it (logand (reg status) (logior (ash i1 11) i0))))
+  (set-vi it (logand (vu-status-seen cpu) (logior (ash i1 11) i0))))
 (deflower fsor "0010111 ... i1:1 it:5 ..... i0:11" (:asm "fsor" it i0)
-  (set-vi it (logior (logand (reg status) #xFFF) (logior (ash i1 11) i0))))
+  (set-vi it (logior (logand (vu-status-seen cpu) #xFFF) (logior (ash i1 11) i0))))
 (deflower fmeq "0011000 .... it:5 is:5 ..........." (:asm "fmeq" it is)
-  (set-vi it (b2i (= (logand (reg mac) #xFFFF) (vi is)))))
-(deflower fmand "0011010 .... it:5 is:5 ..........." (:asm "fmand" it is) (set-vi it (logand (reg mac) (vi is))))
-(deflower fmor "0011011 .... it:5 is:5 ..........." (:asm "fmor" it is) (set-vi it (logior (reg mac) (vi is))))
-(deflower fcget "0011100 .... it:5 ..... ..........." (:asm "fcget" it) (set-vi it (logand (reg clip) #xFFF)))
+  (set-vi it (b2i (= (logand (vu-mac-seen cpu) #xFFFF) (vi is)))))
+(deflower fmand "0011010 .... it:5 is:5 ..........." (:asm "fmand" it is) (set-vi it (logand (vu-mac-seen cpu) (vi is))))
+(deflower fmor "0011011 .... it:5 is:5 ..........." (:asm "fmor" it is) (set-vi it (logior (vu-mac-seen cpu) (vi is))))
+(deflower fcget "0011100 .... it:5 ..... ..........." (:asm "fcget" it) (set-vi it (logand (vu-clip-seen cpu) #xFFF)))
 ;; branches: the target is the next pair + imm11 pairs; BAL/JALR link the pair after the delay slot
 (deflower b "0100000 .... ..... ..... imm:11" (:asm "b" imm) (branch-to (branch-rel)))
 (deflower bal "0100001 .... it:5 ..... imm:11" (:asm "bal" it imm)
   (set-vi it (ash (link-address) -3)) (branch-to (branch-rel)))
-(deflower jr "0100100 .... ..... is:5 ..........." (:asm "jr" is) (branch-to (* 8 (vi is))))
+(deflower jr "0100100 .... ..... is:5 ..........." (:asm "jr" is) (branch-to (* 8 (vib is))))
 (deflower jalr "0100101 .... it:5 is:5 ..........." (:asm "jalr" it is)
-  (let ((target (* 8 (vi is)))) (set-vi it (ash (link-address) -3)) (branch-to target)))
-(deflower ibeq "0101000 .... it:5 is:5 imm:11" (:asm "ibeq" it is imm) (when (= (vi it) (vi is)) (branch-to (branch-rel))))
-(deflower ibne "0101001 .... it:5 is:5 imm:11" (:asm "ibne" it is imm) (when (/= (vi it) (vi is)) (branch-to (branch-rel))))
-(deflower ibltz "0101100 .... ..... is:5 imm:11" (:asm "ibltz" is imm) (when (< (sext 16 (vi is)) 0) (branch-to (branch-rel))))
-(deflower ibgtz "0101101 .... ..... is:5 imm:11" (:asm "ibgtz" is imm) (when (> (sext 16 (vi is)) 0) (branch-to (branch-rel))))
-(deflower iblez "0101110 .... ..... is:5 imm:11" (:asm "iblez" is imm) (when (<= (sext 16 (vi is)) 0) (branch-to (branch-rel))))
-(deflower ibgez "0101111 .... ..... is:5 imm:11" (:asm "ibgez" is imm) (when (>= (sext 16 (vi is)) 0) (branch-to (branch-rel))))
+  (let ((target (* 8 (vib is)))) (set-vi it (ash (link-address) -3)) (branch-to target)))
+(deflower ibeq "0101000 .... it:5 is:5 imm:11" (:asm "ibeq" it is imm) (when (= (vib it) (vib is)) (branch-to (branch-rel))))
+(deflower ibne "0101001 .... it:5 is:5 imm:11" (:asm "ibne" it is imm) (when (/= (vib it) (vib is)) (branch-to (branch-rel))))
+(deflower ibltz "0101100 .... ..... is:5 imm:11" (:asm "ibltz" is imm) (when (< (sext 16 (vib is)) 0) (branch-to (branch-rel))))
+(deflower ibgtz "0101101 .... ..... is:5 imm:11" (:asm "ibgtz" is imm) (when (> (sext 16 (vib is)) 0) (branch-to (branch-rel))))
+(deflower iblez "0101110 .... ..... is:5 imm:11" (:asm "iblez" is imm) (when (<= (sext 16 (vib is)) 0) (branch-to (branch-rel))))
+(deflower ibgez "0101111 .... ..... is:5 imm:11" (:asm "ibgez" is imm) (when (>= (sext 16 (vib is)) 0) (branch-to (branch-rel))))
 ;; integer ALU (opcode #x40)
-(deflower iadd "1000000 .... it:5 is:5 id:5 110000" (:asm "iadd" id is it) (set-vi id (+ (vi is) (vi it))))
-(deflower isub "1000000 .... it:5 is:5 id:5 110001" (:asm "isub" id is it) (set-vi id (- (vi is) (vi it))))
-(deflower iaddi "1000000 .... it:5 is:5 imm:5 110010" (:asm "iaddi" it is imm) (set-vi it (+ (vi is) (sext 5 imm))))
-(deflower iand "1000000 .... it:5 is:5 id:5 110100" (:asm "iand" id is it) (set-vi id (logand (vi is) (vi it))))
-(deflower ior "1000000 .... it:5 is:5 id:5 110101" (:asm "ior" id is it) (set-vi id (logior (vi is) (vi it))))
+(deflower iadd "1000000 .... it:5 is:5 id:5 110000" (:asm "iadd" id is it) (set-vib id (+ (vi is) (vi it))))
+(deflower isub "1000000 .... it:5 is:5 id:5 110001" (:asm "isub" id is it) (set-vib id (- (vi is) (vi it))))
+(deflower iaddi "1000000 .... it:5 is:5 imm:5 110010" (:asm "iaddi" it is imm) (set-vib it (+ (vi is) (sext 5 imm))))
+(deflower iand "1000000 .... it:5 is:5 id:5 110100" (:asm "iand" id is it) (set-vib id (logand (vi is) (vi it))))
+(deflower ior "1000000 .... it:5 is:5 id:5 110101" (:asm "ior" id is it) (set-vib id (logior (vi is) (vi it))))
 ;; type 3 (bits 10-6 and 1-0)
 (deflower move "1000000 dest:4 ft:5 fs:5 01100 111100" (:asm "move" dest ft fs) (vu-lanes ft (vf fs l)))
 (deflower mr32 "1000000 dest:4 ft:5 fs:5 01100 111101" (:asm "mr32" dest ft fs)
   (vu-lanes ft (vf fs (logand (+ l 1) 3))))
 (deflower lqi "1000000 dest:4 ft:5 is:5 01101 111100" (:asm "lqi" dest ft is)
-  (let ((q (vi is))) (vu-lanes ft (dmem q l)) (set-vi is (+ q 1))))
+  (let ((q (vi is))) (vu-lanes ft (dmem q l)) (set-vib is (+ q 1))))
 (deflower sqi "1000000 dest:4 it:5 fs:5 01101 111101" (:asm "sqi" dest fs it)
   (let ((q (vi it)))
     (dotimes (l 4) (when (= (ldb (byte 1 (- 3 l)) dest) 1) (set-dmem q l (vf fs l))))
-    (set-vi it (+ q 1))))
+    (set-vib it (+ q 1))))
 (deflower lqd "1000000 dest:4 ft:5 is:5 01101 111110" (:asm "lqd" dest ft is)
-  (let ((q (wrap 16 (- (vi is) 1)))) (set-vi is q) (vu-lanes ft (dmem q l))))
+  (let ((q (wrap 16 (- (vi is) 1)))) (set-vib is q) (vu-lanes ft (dmem q l))))
 (deflower sqd "1000000 dest:4 it:5 fs:5 01101 111111" (:asm "sqd" dest fs it)
   (let ((q (wrap 16 (- (vi it) 1))))
-    (set-vi it q)
+    (set-vib it q)
     (dotimes (l 4) (when (= (ldb (byte 1 (- 3 l)) dest) 1) (set-dmem q l (vf fs l))))))
+;; FDIV's result reaches Q CYCLES pairs after its issue; one still on its way lands first (the header)
+(defmacro vu-q-issue (value cycles)
+  `(progn
+     (when (= (vu-q-pending cpu) 1) (setf (vu-q cpu) (vu-q-next cpu)))
+     (setf (vu-q-next cpu) ,value (vu-q-ready cpu) (+ (vu-steps cpu) ,cycles) (vu-q-pending cpu) 1)))
+(defmacro vu-q-land ()
+  `(when (= (vu-q-pending cpu) 1) (setf (vu-q cpu) (vu-q-next cpu) (vu-q-pending cpu) 0)))
 ;; FDIV: Q <- fs.fsf / ft.ftf, sqrt ft.ftf, fs.fsf / sqrt ft.ftf
 (deflower div "1000000 ftf:2 fsf:2 ft:5 fs:5 01110 111100" (:asm "div" fs fsf ft ftf)
   (let ((r (isa.mips::ee-fdiv (vf fs fsf) (vf ft ftf))))
-    (set-reg q (wrap 32 r)) (vu-set-fdiv (ldb (byte 4 32) r))))
+    (vu-q-issue (wrap 32 r) 7) (vu-set-fdiv (ldb (byte 4 32) r))))
 (deflower sqrt "1000000 ftf:2 fsf:2 ft:5 fs:5 01110 111101" (:asm "sqrt" ft ftf)
   (let ((r (isa.mips::ee-fsqrt-pos (vf ft ftf))))
-    (set-reg q (wrap 32 r)) (vu-set-fdiv (ldb (byte 4 32) r))))
+    (vu-q-issue (wrap 32 r) 7) (vu-set-fdiv (ldb (byte 4 32) r))))
 (deflower rsqrt "1000000 ftf:2 fsf:2 ft:5 fs:5 01110 111110" (:asm "rsqrt" fs fsf ft ftf)
   (let ((r (isa.mips::ee-frsqrt (vf fs fsf) (vf ft ftf))))
-    (set-reg q (wrap 32 r)) (vu-set-fdiv (ldb (byte 4 32) r))))
-(deflower waitq "1000000 .... ..... ..... 01110 111111" (:asm "waitq"))
+    (vu-q-issue (wrap 32 r) 13) (vu-set-fdiv (ldb (byte 4 32) r))))
+(deflower waitq "1000000 .... ..... ..... 01110 111111" (:asm "waitq") (vu-q-land))
 (deflower mtir "1000000 . fsf:2 . it:5 fs:5 01111 111100" (:asm "mtir" it fs fsf)
-  (set-vi it (ldb (byte 16 0) (vf fs fsf))))
+  (set-vib it (ldb (byte 16 0) (vf fs fsf))))
 (deflower mfir "1000000 dest:4 ft:5 is:5 01111 111101" (:asm "mfir" dest ft is)
   (vu-lanes ft (wrap 32 (sext 16 (vi is)))))
 (deflower ilwr "1000000 dest:4 it:5 is:5 01111 111110" (:asm "ilwr" dest it is)
@@ -382,7 +413,13 @@
          (a (+ (vu-micro-base cpu) (logand pc (vu-micro-mask cpu))))
          (lower (with-isa (vu) (mem 32 a)))
          (upper (with-isa (vu) (mem 32 (+ a 4))))
-         (end 0))
+         (end 0) (k (logand (vu-steps cpu) 3)))
+    ;; what this pair's flag reads see, FDIV's result if its pairs have gone by, a branch's old VI's last pair
+    (setf (vu-mac-seen cpu) (aref (vu-mac-hist cpu) k) (vu-status-seen cpu) (aref (vu-status-hist cpu) k)
+          (vu-clip-seen cpu) (aref (vu-clip-hist cpu) k))
+    (when (and (= (vu-q-pending cpu) 1) (>= (vu-steps cpu) (vu-q-ready cpu)))
+      (setf (vu-q cpu) (vu-q-next cpu) (vu-q-pending cpu) 0))
+    (when (> (vu-vi-bk-left cpu) 0) (setf (vu-vi-bk-left cpu) (- (vu-vi-bk-left cpu) 1)))
     (with-isa (vu) (step-begin))
     ;; the upper's destination keeps its old value for the lower, and wins over it
     (let* ((special (= (ldb (byte 4 2) upper) 15))
@@ -399,6 +436,8 @@
             (vu-lower-execute cpu lower)
             (setf (aref (vu-vf cpu) (* 4 d)) n0 (aref (vu-vf cpu) (+ 1 (* 4 d))) n1
                   (aref (vu-vf cpu) (+ 2 (* 4 d))) n2 (aref (vu-vf cpu) (+ 3 (* 4 d))) n3))))
+    (setf (aref (vu-mac-hist cpu) k) (vu-mac cpu) (aref (vu-status-hist cpu) k) (vu-status cpu)
+          (aref (vu-clip-hist cpu) k) (vu-clip cpu))
     (setf (vu-steps cpu) (wrap 64 (+ (vu-steps cpu) 1)))
     ;; E: the next pair is the last; a branch taken here jumps after the next pair
     (when (= (vu-running cpu) 2) (setq end 1))
@@ -411,6 +450,11 @@
 (defun vu-run (cpu pc)
   "run the micro program at PC (bytes) to its end (at most 16M pairs)"
   (declare (type vu cpu) (type (unsigned-byte 32) pc))
+  ;; the pipeline ran out between programs: their flags are the registers', the branch rule's window gone
+  (dotimes (j 4)
+    (setf (aref (vu-mac-hist cpu) j) (vu-mac cpu) (aref (vu-status-hist cpu) j) (vu-status cpu)
+          (aref (vu-clip-hist cpu) j) (vu-clip cpu)))
+  (setf (vu-vi-bk-left cpu) 0)
   (setf (vu-tpc cpu) (logand pc (vu-micro-mask cpu)) (vu-running cpu) 1
         (vu-npc cpu) (wrap 32 (+ (vu-tpc cpu) 8)) (vu-programs cpu) (wrap 64 (+ (vu-programs cpu) 1)))
   (let ((n 0))
@@ -419,4 +463,6 @@
       (when (or (= (vu-step cpu) 1) (>= n #xFFFFFF)) (return))
       (setq n (+ n 1))))
   (setf (vu-running cpu) 0)
+  ;; an FDIV still on its way finishes while the unit idles
+  (vu-q-land)
   nil)

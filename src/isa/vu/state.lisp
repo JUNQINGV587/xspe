@@ -45,7 +45,17 @@
   (data-base 0 :type (unsigned-byte 32))
   (data-mask #xFFF :type (unsigned-byte 32))
   (steps 0 :type (unsigned-byte 64))
-  (programs 0 :type (unsigned-byte 64)))
+  (programs 0 :type (unsigned-byte 64))
+  ;; the latencies (micro.lisp's header): the MAC, status and clip flags after each of the last 4 pairs, and
+  ;; those 4 pairs back, which FM*, FS* and FC* read
+  (mac-hist (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
+  (status-hist (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
+  (clip-hist (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
+  (mac-seen 0 :type (unsigned-byte 32)) (status-seen 0 :type (unsigned-byte 32)) (clip-seen 0 :type (unsigned-byte 32))
+  ;; FDIV's result on its way to Q, and the step it lands at
+  (q-next 0 :type (unsigned-byte 32)) (q-ready 0 :type (unsigned-byte 64)) (q-pending 0 :type (unsigned-byte 8))
+  ;; the VI an integer op wrote, its value before, and the pairs a branch still reads that value
+  (vi-bk-reg 0 :type (unsigned-byte 8)) (vi-bk-old 0 :type (unsigned-byte 32)) (vi-bk-left 0 :type (unsigned-byte 8)))
 
 ;;; registers (docs/norm.md, topic 1): vf's lanes x y z w are vf r's 4 r .. 4 r + 3
 ;;; (vf0 reads 0 0 0 1.0: micro.lisp's VF); vi0 reads 0 and drops writes; MAC
@@ -72,7 +82,7 @@
   (declare (type vu u))
   (let ((a (vu-vf u))) (dotimes (i (length a)) (setf (aref a i) 0))) (let ((a (vu-vi u))) (dotimes (i (length a)) (setf (aref a i) 0))) (let ((a (vu-acc u))) (dotimes (i (length a)) (setf (aref a i) 0)))
   (setf (vu-q u) 0 (vu-i u) 0 (vu-r u) #x3F800000 (vu-mac u) 0 (vu-status u) 0 (vu-clip u) 0
-        (vu-tpc u) 0 (vu-running u) 0)
+        (vu-tpc u) 0 (vu-running u) 0 (vu-q-pending u) 0 (vu-vi-bk-left u) 0)
   nil)
 
 (defstruct (vif (:conc-name vif-))

@@ -6,7 +6,8 @@
 ;;;; _UPPER_OPCODE, _UPPER_FD_xx, _LOWER_OPCODE, LowerOP, LowerOP_T3_xx);
 ;;;; a micro program (FMAC with broadcast, flags, integer ops, load/store,
 ;;;; a branch and its delay slot, the E bit's delay slot, the I bit, the
-;;;; pair's read-before-write) on values worked by hand from [VUUM]; VIF
+;;;; pair's read-before-write) on values worked by hand from [VUUM]; the
+;;;; latencies: flags 4 pairs late, Q 7 and WAITQ, a branch's old VI; VIF
 ;;;; codes: STCYCL, STMASK, STROW, STCOL, MPG, UNPACK in several formats
 ;;;; (signed, unsigned, V4-5, masked, skipping and filling writes, MODE
 ;;;; 1 and 2), MSCAL running the program.
@@ -93,11 +94,12 @@
 (set-v *u* 2 0.5 0.5 0.5 2)
 (put-program
  (list
-  ;; 0: vf3 = vf1 + vf2.w (bc w)                     vi1 = 3 (the loop counter)
-  (list (lw-iaddiu 1 0 3) (uw :ft 2 :fs 1 :fd 3 :op #x03))
+  ;; 0: vf3 = vf1 + vf2.w (bc w)                     (vi1 = 3, the loop counter, set before)
+  (list +lnop+ (uw :ft 2 :fs 1 :fd 3 :op #x03))
   ;; 1: vf4 = vf4 + vf3 (accumulate)                 vi1 = vi1 - 1
   (list (lw-iaddi 1 1 -1) (uw :ft 3 :fs 4 :fd 4 :op #x28))
-  ;; 2: nop                                           loop to 1 while vi1 /= 0
+  ;; 2: nop                                           loop to 1 while vi1 /= 0, vi1 read as before the
+  ;;                                                  IADDI (the latencies): one pass more than its count
   (list (lw-ibne 1 0 -2) (uw))
   ;; 3: (the branch's delay slot) nop                 vi2 += 1 (counts the slot's runs)
   (list (lw-iaddi 2 2 1) (uw))
@@ -113,18 +115,18 @@
   ;; 8: not run
   (list (lw-iaddiu 3 0 99) (uw))))
 (set-v *u* 5 1.5 0 0 0)
-(setf (vu-i *u*) (f 5))
+(setf (vu-i *u*) (f 5) (aref (vu-vi *u*) 1) 3)
 (vu-run *u* 0)
 (check "vf3 = vf1 + vf2.w" (list (fv *u* 3 0) (fv *u* 3 1) (fv *u* 3 2) (fv *u* 3 3)) (list 3.0 4.0 5.0 6.0))
-(check "loop: vf4 = 3 vf3" (list (fv *u* 4 0) (fv *u* 4 3)) (list 9.0 18.0))
-(check "loop counter, delay slots" (list (aref (vu-vi *u*) 1) (aref (vu-vi *u*) 2)) (list 0 3))
+(check "loop: vf4 = 4 vf3" (list (fv *u* 4 0) (fv *u* 4 3)) (list 12.0 24.0))
+(check "loop counter, delay slots" (list (aref (vu-vi *u*) 1) (aref (vu-vi *u*) 2)) (list #xFFFF 4))
 (check "pair: lower reads the old vf5" (list (fv *u* 5 0) (fv *u* 6 0)) (list 3.0 1.5))
 (check "I and MULi.x" (list (bits-f32 (vu-i *u*)) (fv *u* 7 0) (fv *u* 7 1)) (list 10.0 5.0 0.0))
-(check "sq" (list (bits-f32 (dword 2 0)) (bits-f32 (dword 2 3))) (list 9.0 18.0))
+(check "sq" (list (bits-f32 (dword 2 0)) (bits-f32 (dword 2 3))) (list 12.0 24.0))
 (check "E delay slot ran: Q" (bits-f32 (vu-q *u*)) 8.0)
 (check "after E: not run" (aref (vu-vi *u*) 3) 0)
 (check "MAC flags of the last FMAC (MULi.x: x positive, nonzero)" (vu-mac *u*) 0)
-(check "steps" (vu-steps *u*) 14)
+(check "steps" (vu-steps *u*) 17)
 
 ;; flags: SUB giving zero and negative lanes: MAC Z x, S y; status Z S and sticky
 (set-v *u* 10 1 1 0 0)
@@ -167,6 +169,75 @@
 (put-program (list (list (lw-div 0 3 26 1) (uw :e 1)) (list +lnop+ (uw))))
 (vu-run *u* 0)
 (check "DIV 1 / 3 truncated" (vu-q *u*) #x3EAAAAAA)
+
+;;; ---- the latencies (micro.lisp's header) ------------------------------------------------------
+
+(defun lw-fmand (it is) (logior (lo #x1A) (ash it 16) (ash is 11)))
+(defun lw-fsand (it imm) (logior (lo #x16) (ash (ldb (byte 1 11) imm) 21) (ash it 16) (ldb (byte 11 0) imm)))
+(defun lw-fcget (it) (logior (lo #x1C) (ash it 16)))
+(defun lw-ibeq (it is imm) (logior (lo #x28) (ash it 16) (ash is 11) (ldb (byte 11 0) imm)))
+(defconstant +lwaitq+ (logior (ash #x40 25) (ash 14 6) #x3F))
+(defun uw-mulq (fd fs) (uw :fs fs :fd fd :op #x1C))
+(defun vis (&rest rs) (mapcar (lambda (r) (aref (vu-vi *u*) r)) rs))
+
+;; MAC: a SUB sets Z.x S.y (#x48); FMAND in its pair and the 3 after reads the MAC from before (2), the
+;; 4th its own, as a game's culling reads its cross product's sign 4 pairs on
+(set-v *u* 10 1 1 0 0)
+(set-v *u* 11 1 2 0 0)
+(setf (aref (vu-vi *u*) 3) #xFFFF (vu-mac *u*) 2)
+(put-program (list (list (lw-fmand 1 3) (uw :dest 12 :ft 11 :fs 10 :fd 12 :op #x2C)) (list (lw-fmand 2 3) (uw))
+                   (list +lnop+ (uw)) (list (lw-fmand 4 3) (uw)) (list (lw-fmand 5 3) (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "MAC 4 pairs late: FMAND in the SUB's pair, 1 and 3 after it, 4 after" (vis 1 2 4 5) '(2 2 2 #x48))
+;; status: the same SUB's Z S and their sticky copies (#xC3), FSAND 3 then 4 pairs after it
+(setf (vu-status *u*) 0)
+(put-program (list (list +lnop+ (uw :dest 12 :ft 11 :fs 10 :fd 12 :op #x2C)) (list +lnop+ (uw)) (list +lnop+ (uw))
+                   (list (lw-fsand 6 #xFFF) (uw)) (list (lw-fsand 7 #xFFF) (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "status 4 pairs late: FSAND 3, then 4 pairs after" (vis 6 7) '(0 #xC3))
+;; clip: CLIP of (2, -2, 0.5) against w 1 is +x, -y (9); FCGET 3 then 4 pairs after it
+(set-v *u* 20 2 -2 0.5 1)
+(setf (vu-clip *u*) 0)
+(put-program (list (list +lnop+ (uw :dest 14 :ft 20 :fs 20 :fd 7 :op #x3F)) (list +lnop+ (uw)) (list +lnop+ (uw))
+                   (list (lw-fcget 8) (uw)) (list (lw-fcget 9) (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "clip 4 pairs late: FCGET 3, then 4 pairs after" (vis 8 9) '(0 9))
+;; Q: DIV 4 / 0.5 reaches Q 7 pairs on: MULQ 1 and 6 pairs after it take the old Q (2), 7 after the new
+;; (8); DIV 1 / 2 then WAITQ: the next MULQ takes 0.5
+(set-v *u* 1 1 2 3 4)
+(set-v *u* 2 0.5 0.5 0.5 2)
+(setf (vu-q *u*) (f 2))
+(put-program (list (list (lw-div 1 3 2 0) (uw)) (list +lnop+ (uw-mulq 13 1)) (list +lnop+ (uw)) (list +lnop+ (uw))
+                   (list +lnop+ (uw)) (list +lnop+ (uw)) (list +lnop+ (uw-mulq 14 1)) (list +lnop+ (uw-mulq 15 1))
+                   (list (lw-div 1 0 2 3) (uw)) (list +lwaitq+ (uw)) (list +lnop+ (uw-mulq 16 1))
+                   (list +lnop+ (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "Q 7 pairs late: MULQ 1, 6 and 7 pairs after a DIV, and after WAITQ"
+       (list (fv *u* 13 0) (fv *u* 14 0) (fv *u* 15 0) (fv *u* 16 0)) '(2.0 2.0 8.0 0.5))
+;; a branch after IADDIU vi1 = 5 reads vi1 as before (0): taken, the pair after its slot not run
+(setf (aref (vu-vi *u*) 1) 0 (aref (vu-vi *u*) 2) 0)
+(put-program (list (list (lw-iaddiu 1 0 5) (uw)) (list (lw-ibeq 1 0 2) (uw)) (list +lnop+ (uw))
+                   (list (lw-iaddiu 2 0 1) (uw)) (list +lnop+ (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "branch the pair after IADDIU: the old VI" (vis 1 2) '(5 0))
+;; a pair between: the new value (vi1 = 0 from 5: taken)
+(setf (aref (vu-vi *u*) 1) 5 (aref (vu-vi *u*) 2) 0)
+(put-program (list (list (lw-iaddiu 1 0 0) (uw)) (list +lnop+ (uw)) (list (lw-ibeq 1 0 2) (uw)) (list +lnop+ (uw))
+                   (list (lw-iaddiu 2 0 1) (uw)) (list +lnop+ (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "branch two pairs after: the new VI" (vis 1 2) '(0 0))
+;; a chain of writes: the value from before it (0, taken)
+(setf (aref (vu-vi *u*) 1) 0 (aref (vu-vi *u*) 2) 0)
+(put-program (list (list (lw-iaddiu 1 0 5) (uw)) (list (lw-iaddiu 1 0 7) (uw)) (list (lw-ibeq 1 0 2) (uw))
+                   (list +lnop+ (uw)) (list (lw-iaddiu 2 0 1) (uw)) (list +lnop+ (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "branch after a chain of IADDIU: the VI from before the chain" (vis 1 2) '(7 0))
+;; a flag read's VI is read new: FMAND vi1 = 0 (from 5), the branch after it taken
+(setf (aref (vu-vi *u*) 1) 5 (aref (vu-vi *u*) 2) 0 (aref (vu-vi *u*) 3) #xFFFF (vu-mac *u*) 0)
+(put-program (list (list (lw-fmand 1 3) (uw)) (list (lw-ibeq 1 0 2) (uw)) (list +lnop+ (uw))
+                   (list (lw-iaddiu 2 0 1) (uw)) (list +lnop+ (uw :e 1)) (list +lnop+ (uw))))
+(vu-run *u* 0)
+(check "branch the pair after FMAND: the new VI" (vis 1 2) '(0 0))
 
 ;;; ---- the VIF -------------------------------------------------------------------------------
 

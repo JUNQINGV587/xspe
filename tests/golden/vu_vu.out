@@ -125,7 +125,7 @@ ok lower eexp
 ok lower op 2 illegal
 ok lower T3 17 illegal
 ok vf3 = vf1 + vf2.w
-ok loop: vf4 = 3 vf3
+ok loop: vf4 = 4 vf3
 ok loop counter, delay slots
 ok pair: lower reads the old vf5
 ok I and MULi.x
@@ -141,6 +141,14 @@ ok SUB by the adder
 ok MADDw: the sum by the adder
 ok SQRT -0 = +0, no I
 ok DIV 1 / 3 truncated
+ok MAC 4 pairs late: FMAND in the SUB's pair, 1 and 3 after it, 4 after
+ok status 4 pairs late: FSAND 3, then 4 pairs after
+ok clip 4 pairs late: FCGET 3, then 4 pairs after
+ok Q 7 pairs late: MULQ 1, 6 and 7 pairs after a DIV, and after WAITQ
+ok branch the pair after IADDIU: the old VI
+ok branch two pairs after: the new VI
+ok branch after a chain of IADDIU: the VI from before the chain
+ok branch the pair after FMAND: the new VI
 ok unpack v4-32
 ok unpack v2-16 signed
 ok unpack s-8 unsigned
