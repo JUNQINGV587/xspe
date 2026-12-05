@@ -193,10 +193,16 @@
               (progn (post-event evclass-swcard evspec-ioe) (post-event fd evspec-ioe) 0)
               (* 128 n))))))
 
+(declaim (notinline card-done))
+(defun card-done (port) (declare (type u32 port) (ignore port)) nil)   ; calls.lisp
+
 (defun bu-firstfile (name dirent)
-  "firstfile2 (B(42h)) on a card -> DIRENT filled with the first file matching NAME, or 0"
+  "firstfile2 (B(42h)) on a card -> DIRENT filled with the first file matching NAME, or 0. It reads the card's
+   directory, whose transfers end with the card events ([PSXSPX] \"Memory Card - Higher Level File/Device
+   Events\", \"Lower Level Hardware I/O Events\": F4000001h and F0000011h, spec 4 done, 100h without a card)"
   (declare (type u32 name dirent))
   (let ((p (bu-slot name)))
+    (when (< p 2) (card-done (* p #x10)))
     (setq *bu-find-slot* 2)
     (if (not (bu-ready-p p))
         0

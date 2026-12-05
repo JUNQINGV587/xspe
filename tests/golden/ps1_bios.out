@@ -78,6 +78,11 @@ write at 4000h, the file's end                               FFFFFFFF
 _get_errno: 16h                                              00000016
 close(fd)                                                    00000002
 firstfile2("bu00:BASCUS*")                                   80041000
+firstfile2 reads the card: events raised                     00000002
+firstfile2 reads the card: event 0 class                     F4000001
+firstfile2 reads the card: event 0 spec                      00000004
+firstfile2 reads the card: event 1 class                     F0000011
+firstfile2 reads the card: event 1 spec                      00000004
 the direntry's name bytes 0-3                                43534142
 its attribute                                                00000050
 its size                                                     00004000

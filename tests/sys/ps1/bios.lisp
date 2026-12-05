@@ -205,6 +205,7 @@
     (want "close(fd)" (b-call #x36 fd 0 0) fd))
   (put-str #x80040000 "bu00:BASCUS*")
   (want "firstfile2(\"bu00:BASCUS*\")" (b-call #x42 #x80040000 #x80041000 0) #x80041000)
+  (want-events "firstfile2 reads the card" '((#xF4000001 4) (#xF0000011 4)))
   (want "the direntry's name bytes 0-3" (rd32 #x80041000) #x43534142)
   (want "its attribute" (rd32 #x80041014) #x50)
   (want "its size" (rd32 #x80041018) #x4000)
