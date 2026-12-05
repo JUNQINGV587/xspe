@@ -24,7 +24,8 @@
  *   costgen reads them (gpu_models[]: gt1030 from the prelude; rtx4090,
  *   the RTX 4090's fitted block on the prelude's sm86, as ucas's
  *   tests/rtx4090/README.md says it goes in; ga104 and vangogh, the
- *   prelude's measured blocks on its sm86 and rdna2), the class names, dot groups
+ *   prelude's measured blocks on its sm86 and rdna2; navi22, a card ucas
+ *   did not measure, on vangogh's block), the class names, dot groups
  *   and parameter names out of src/model.c (the enum comes from ucas.h,
  *   compiled in), applies ucas's rules for inheritance and for what a model
  *   does not list (model_new() and parse.c's parse_model()), and writes
@@ -36,7 +37,7 @@
  *   write_generic_gpu()).
  *
  * Vulkan commands: a GPU model with measured command prices (gpu_models[]'s
- *   vk) gets them after its classes, from xspe's own tools/vkcost (its
+ *   vk: rtx4090, navi22) gets them after its classes, from xspe's own tools/vkcost (its
  *   README.md): --vkcost DIR/<vk>/fits.csv, the fit cost = A + B1*C1 + ...
  *   of each command and group, for the GPU time and the CPU time
  *   (write_vk_costs()).  One DEFVKCOST form for each command and group.
@@ -651,6 +652,16 @@ static const struct gpu_model gpu_models[] = {
 	    "measured on the device (RADV, Mesa 26.x) by ucas's tests/gt1030 corpus "
 	    "(tests/vangogh, the mean of two runs), on the prelude's rdna2 for what the fit "
 	    "does not give: issue cost per SPIR-V operation relative to fadd", NULL},
+	/* the RX 6700 XT: no ucas run measured it, so its shader rows are the
+	 * RDNA2 chip's that ucas measured (`model vangogh : rdna2`), and its
+	 * Vulkan command prices are its own */
+	{"navi22", NULL, "vangogh", NULL, "tests/vangogh/results/2026-11-16/2026-11-16.md",
+	    "SPIR-V cost model navi22, AMD Radeon RX 6700 XT",
+	    "AMD Radeon RX 6700 XT (NAVI22, gfx10.3 / RDNA2) through SPIR-V: the shader rows, "
+	    "latencies included, of vangogh, the RDNA2 chip ucas measured (the Steam Deck's "
+	    "VanGogh, the same gfx10.3 compute unit), as no ucas run measured this card; the "
+	    "Vulkan commands measured on the card (RADV, Mesa 26.2.6) by tools/vkcost",
+	    "navi22-2026-12-05"},
 	{"apple-m5", "tests/apple-m5/results/2026-12-04.model.ucas", "apple_m5_measured", NULL,
 	    "tests/apple-m5/results/2026-12-04.md",
 	    "SPIR-V cost model apple-m5, Apple M5 GPU",
@@ -1218,6 +1229,9 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		    ";;;; model parser). Latencies: %s,\n"
 		    ";;;; the primary tests of one operation (SM clocks a step in one warp).\n",
 		    commit, g->block, g->file, parent, g->results);
+	if (!g->file && strcmp(g->name, g->block))
+		fprintf(f, ";;;; Its shader rows, latencies included, are model %s's: no ucas run\n"
+		    ";;;; measured %s (the :doc below says why they fit).\n", g->block, g->name);
 	if (g->vk)
 		fprintf(f, ";;;; Vulkan commands: tools/vkcost/results/%s/fits.csv, xspe's own\n"
 		    ";;;; measurements on the card (tools/vkcost/README.md, report.md beside it).\n",

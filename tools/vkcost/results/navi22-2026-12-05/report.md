@@ -63,6 +63,11 @@ otherwise.
   cases that record, the median of this card's `cpu_record` over the RTX 4090's is
   1.05.
 
+The fits of a copy from host-visible memory follow their points poorly (the worst
+point 57% off for `vkCmdCopyBuffer`, 77% for `vkCmdCopyBufferToImage`; the RTX
+4090's are as poor): a byte costs less at 256 KiB than at 4 MiB, which one price a
+byte cannot give. `prices.csv` has each size's price.
+
 ## The cold run against this one
 
 Over the cases of at least 20 ns, the 3 cold runs' price over this folder's:

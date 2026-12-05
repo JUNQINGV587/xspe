@@ -2291,6 +2291,11 @@ code is never translated or copied. Cite the file and the commit.
   (VanGogh, gfx10.3 / RDNA2; RADV, Mesa 26.x) by ucas's GT 1030 corpus,
   2026-11-16, the mean of two runs: the vangogh cost model ([UCAS],
   `tests/vangogh`).
+- **[NAVI22]** Vulkan command prices measured on an AMD Radeon RX 6700 XT
+  (NAVI22, vendorID 0x1002, deviceID 0x73df; RADV, Mesa 26.2.6; Gentoo
+  Linux 6.18.60, Ryzen 5 7500F) by `tools/vkcost`, 2026-12-05, five runs:
+  the navi22 cost model's Vulkan rows (`tools/vkcost/results/navi22-2026-12-05`,
+  its `report.md`).
 - **[PS3CON]** Measured on a PS3 console, system software 4.92 with
   PS3HEN, 2026-12-04, by homebrew built with PSL1GHT (ps3dev's nightly of
   2026-11-16), each launched from the home menu. The main thread's stack

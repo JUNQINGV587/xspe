@@ -1,4 +1,4 @@
-;;;; vkcost.lisp - the Vulkan command prices of the rtx4090 model (DEFVKCOST, from tools/vkcost).
+;;;; vkcost.lisp - the Vulkan command prices of the rtx4090 and navi22 models (DEFVKCOST, from tools/vkcost).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isa.spirv)
@@ -42,3 +42,23 @@
           (format t "bad fit: ~s~%" e)))))
   ;; the models without measured commands have none
   (format t "ga104: ~a command fits~%" (length (costm-commands (find-cost-model 'ga104)))))
+
+;; navi22: its own command prices; its shader rows are vangogh's
+(let ((m (find-cost-model 'navi22)) (v (find-cost-model 'vangogh)))
+  (format t "navi22: ~a command fits, ~a groups of vkCmdDraw~%"
+          (length (costm-commands m)) (length (cost-command-groups m "vkCmdDraw")))
+  (vkcost-show "navi22 vkQueueSubmit 1 command buffer cpu"
+               (cost-command-price m "vkQueueSubmit" :group "empty" :counts '(:command-buffers 1) :metric :cpu))
+  (vkcost-show "navi22 vkQueueSubmit 64 command buffers cpu"
+               (cost-command-price m "vkQueueSubmit" :group "empty" :counts '(:command-buffers 64) :metric :cpu))
+  (vkcost-show "navi22 vkCmdCopyBuffer 4 MiB host-visible gpu"
+               (cost-command-price m "vkCmdCopyBuffer" :group "src host-visible" :counts '(:bytes 4194304)))
+  (vkcost-show "navi22 vkCmdDispatch 1024 groups trivial gpu"
+               (cost-command-price m "vkCmdDispatch" :group "trivial" :counts '(:groups-of-64 1024)))
+  (format t "navi22's shader rows are vangogh's: ~a~%"
+          (every (lambda (class)
+                   (let ((a (cost-class-entry m class)) (b (cost-class-entry v class)))
+                     (and a b (equal (cost-lat a) (cost-lat b)) (equal (cost-rtp a) (cost-rtp b))
+                          (eq (cost-src a) (cost-src b)))))
+                 (union (cost-model-classes m) (cost-model-classes v))))
+  (format t "vangogh: ~a command fits~%" (length (costm-commands v))))
