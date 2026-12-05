@@ -27,7 +27,7 @@ def run_dir(root, name, cases=1, device="AMD Radeon RX 6700 XT (RADV NAVI22)", d
             f.write(f"vkcost: version {cases}, cases {cases} (fingerprint 7ccf5a95d58d91a6)\n")
             f.write(f"measured: 2026-12-05T1{seed}:00:00Z\n")
             f.write(f"run: runs 30, n 1 to 4096, seed {seed}, only (every case), validation off\n")
-        f.write(f"device: {device}\nids: {ids}\ndriver: {driver}\napi: 1.4.335\n")
+        f.write(f"device: {device}\nids: {ids}\ndriver: {driver}\ndriver-id: radv (VkDriverId 3)\napi: 1.4.335\n")
     cols = ["command", "variant", "size", "pipeline", "metric", "n", "median_ns", "p5_ns", "p95_ns", "runs"]
     col_cases = cases if csv_cases is None else csv_cases
     with open(os.path.join(d, "vkcost.csv"), "w", newline="") as f:
@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as t:
     check("device.txt: measured: the first and the last run's",
           "\nmeasured: 2026-12-05T11:00:00Z/2026-12-05T13:00:00Z\n" in dev, dev)
     check("the join's folder in results/",
-          "its folder in tools/vkcost/results: amd/rdna2/navi22/rx6700xt/v1/reference" in msg, msg)
+          "its folder in tools/vkcost/results: amd/rdna2/navi22/rx6700xt/radv/v1/reference" in msg, msg)
 
     v2 = run_dir(t, "v2", cases=2)
     out = os.path.join(t, "mixed")
@@ -145,33 +145,38 @@ import aggregate  # noqa: E402
 table = aggregate.gpu_table()
 for keys, want in (
         ({"vkcost": "version 1, cases 1", "device": "AMD Radeon RX 6750 XT (RADV NAVI22)",
-          "ids": "vendorID 0x1002, deviceID 0x73df, revision 0xc0, discrete"}, "amd/rdna2/navi22/rx6750xt/v1"),
+          "ids": "vendorID 0x1002, deviceID 0x73df, revision 0xc0, discrete",
+          "driver-id": "amdvlk (VkDriverId 2)"}, "amd/rdna2/navi22/rx6750xt/amdvlk/v1"),
         ({"vkcost": "version 2, cases 2", "device": "AMD Radeon RX 6800 XT (RADV NAVI21)",
-          "ids": "vendorID 0x1002, deviceID 0x7fff, revision 0xc1, discrete"}, "amd/rdna2/navi21/rx6800xt/v2"),
+          "ids": "vendorID 0x1002, deviceID 0x7fff, revision 0xc1, discrete",
+          "driver-id": "radv (VkDriverId 3)"}, "amd/rdna2/navi21/rx6800xt/radv/v2"),
         ({"vkcost": "version 1, cases 1", "device": "NVIDIA GeForce RTX 4090 Laptop GPU",
-          "ids": "vendorID 0x10de, deviceID 0x2757, revision unknown, discrete"}, "nvidia/ada/ad103/rtx4090laptopgpu/v1"),
+          "ids": "vendorID 0x10de, deviceID 0x2757, revision unknown, discrete",
+          "driver-id": "nvk (VkDriverId 24)"}, "nvidia/ada/ad103/rtx4090laptopgpu/nvk/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Adreno (TM) 830",
           "android": "POCO F8 Pro (ro.product.marketname), model 2510DPC44G (ro.product.model), platform sun "
                      "(ro.board.platform), soc Qualcomm SM8750 (ro.soc.manufacturer, ro.soc.model), Android 16, build X",
-          "ids": "vendorID 0x5143, deviceID 0x44050001, revision unknown (no PCI address), integrated"},
-         "qualcomm/adreno8/adreno830/pocof8pro/v1"),
+          "ids": "vendorID 0x5143, deviceID 0x44050001, revision unknown (no PCI address), integrated",
+          "driver-id": "qualcomm (VkDriverId 8)"}, "qualcomm/adreno8/adreno830/pocof8pro/qualcomm/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Turnip Adreno (TM) 610",
           "android": "M2010J19CG (ro.product.model), platform bengal (ro.board.platform), soc Qualcomm SM6115 "
                      "(ro.soc.manufacturer, ro.soc.model), Android 17, build X",
-          "ids": "vendorID 0x5143, deviceID 0x6010000, revision unknown (no PCI address), integrated"},
-         "qualcomm/adreno6/adreno610/m2010j19cg/v1"),
+          "ids": "vendorID 0x5143, deviceID 0x6010000, revision unknown (no PCI address), integrated",
+          "driver-id": "turnip (VkDriverId 18)"}, "qualcomm/adreno6/adreno610/m2010j19cg/turnip/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Intel(R) UHD Graphics 630 (CFL GT2)",
-          "ids": "vendorID 0x8086, deviceID 0x3e92, revision 0x02, integrated"}, "intel/unknown/8086-3e92/uhdgraphics630/v1")):
+          "ids": "vendorID 0x8086, deviceID 0x3e92, revision 0x02, integrated"},
+         "intel/unknown/8086-3e92/uhdgraphics630/unknown/v1")):
     got = aggregate.result_folder(keys, table)
     check(f"folder of {keys['device']}", got == want, f"{got}, wanted {want}")
 
 # results/: every run where its device.txt says, and results/README.md's table as the folders and files say
 RES = os.path.join(HERE, "results")
-cells = [[c.strip().strip("`") for c in line.strip().strip("|").split("|")]
-         for line in open(os.path.join(RES, "README.md"), encoding="utf-8")
-         if line.startswith("| ") and not line.startswith("| vendor ")]
-rows = {c[8]: c for c in cells if len(c) == 11}
-versions = sorted(os.path.relpath(os.path.join(d), RES) for d, subdirs, files in os.walk(RES)
+index = [[c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+         for line in open(os.path.join(RES, "README.md"), encoding="utf-8") if line.startswith("| ")]
+head = index[0]
+col = {name: head.index(name) for name in ("deviceID:revision", "cases", "measured", "driver", "folder", "runs")}
+rows = {c[col["folder"]]: c for c in index[1:] if len(c) == len(head) and not c[0].startswith("---")}
+versions = sorted(os.path.relpath(d, RES) for d, subdirs, files in os.walk(RES)
                   if re.match(r"v\d+$", os.path.basename(d)))
 check("results/: folders by version", len(versions) >= 2, versions)
 for v in versions:
@@ -180,7 +185,7 @@ for v in versions:
     if not row:
         check(f"results/README.md has a row for {v}", False, "none")
         continue
-    listed = sorted(x.strip(" `") for x in row[9].split(","))
+    listed = sorted(x.strip(" `") for x in row[col["runs"]].split(","))
     check(f"{v}: its runs in the table", runs == listed, f"{runs} against {listed}")
     for r in runs:
         _, keys = aggregate.device_lines(os.path.join(RES, v, r))
@@ -190,8 +195,9 @@ for v in versions:
         got = aggregate.result_folder(keys, table)
         check(f"{v}/{r}: in the folder its device.txt names", got == v, got)
         check(f"{v}/{r}: the table's case set, deviceID, date and driver",
-              (aggregate.case_set(keys), ident, keys.get("measured", "")[:10]) == (row[5], row[4], row[6])
-              and keys.get("driver", "").startswith(row[7]),
+              (aggregate.case_set(keys), ident, keys.get("measured", "")[:10])
+              == (row[col["cases"]], row[col["deviceID:revision"]], row[col["measured"]])
+              and keys.get("driver", "").startswith(row[col["driver"]]),
               f"{aggregate.case_set(keys)} {ident} {keys.get('measured', '')[:10]} {keys.get('driver')} against {row}")
 check("results/README.md: no row without its folder", not rows, list(rows))
 

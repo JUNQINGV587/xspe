@@ -3,6 +3,7 @@ measured: 2026-12-05T09:51:47Z/2026-12-05T10:25:05Z (added: the 5 runs' starts i
 device: AMD Radeon RX 6700 XT (RADV NAVI22)
 ids: vendorID 0x1002, deviceID 0x73df, revision 0xc5, discrete (added: vulkaninfo and Linux's sysfs on the machine of the runs, the same card)
 driver: radv Mesa 26.2.6 (driverVersion 0x06802006)
+driver-id: radv (VkDriverId 3) (added: the runs predate the driver-id: line; their driver: line is radv's)
 api: 1.4.354
 timestampPeriod: 10 ns, timestampComputeAndGraphics 1
 features: synchronization2 1, dynamicRendering 1, extendedDynamicState (core 1.3) 1, extendedDynamicState2 1, timelineSemaphore 1, bufferDeviceAddress 1

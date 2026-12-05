@@ -1320,6 +1320,18 @@ static const char *devtype_name(VkPhysicalDeviceType t)
     }
 }
 
+/* the short name of a VkDriverId, for device.txt's driver-id: line and the results folder of a driver
+ * (results/README.md); by its number, so that an older header still names the newer ones */
+static const char *driver_short(int id)
+{
+    static const char *const names[] = {
+        NULL,          "amd",        "amdvlk",     "radv",         "nvidia",  "intel",       "anv",   "imagination",
+        "qualcomm",    "arm",        "swiftshader", "ggp",         "broadcom", "llvmpipe",   "moltenvk", "coreavi",
+        "juice",       "verisilicon", "turnip",    "v3dv",         "panvk",   "samsung",     "venus", "dozen",
+        "nvk",         "powervr",    "honeykrisp", "vulkansc-emu", "kosmickrisp", "gfxstream", "apesoft"};
+    return id > 0 && id < (int)COUNT(names) ? names[id] : NULL;
+}
+
 /* REV: the PCI revision of the device at ADDR (domain:bus:device.function, "" for unknown), as Linux's sysfs
  * gives it ("0xc5"); "unknown" and why elsewhere. Of one deviceID it tells the products apart (libdrm's
  * amdgpu.ids: 1002:73df is an RX 6750 XT at 0xc0, an RX 6700 XT at 0xc1 or 0xc5, an RX 6700 at 0xdf ...) */
@@ -1466,6 +1478,11 @@ static void init(void)
              devtype_name(props.deviceType));
     dev_line("pci: %s", e_pci ? addr : "unknown (no VK_EXT_pci_bus_info)");
     dev_line("driver: %s %s (driverVersion 0x%08x)", drv.driverName, drv.driverInfo, props.driverVersion);
+    if (driver_short(drv.driverID))
+        dev_line("driver-id: %s (VkDriverId %d)", driver_short(drv.driverID), (int)drv.driverID);
+    else
+        dev_line("driver-id: driver%d (VkDriverId %d, a number this vkcost has no name for)", (int)drv.driverID,
+                 (int)drv.driverID);
     dev_line("api: %u.%u.%u", VK_API_VERSION_MAJOR(props.apiVersion),
             VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion));
     dev_line("timestampPeriod: %g ns, timestampComputeAndGraphics %u", ts_period,

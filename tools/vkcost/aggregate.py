@@ -17,8 +17,9 @@ columns: those of vkcost.csv (median_ns the median of the run medians, p5_ns and
 device.txt: the first run's, its "run:" line replaced by a "joined:" line naming each run and its
             "measured:" line by the first and last run's, an ISO 8601 interval
 Then it says the folder of tools/vkcost/results the join goes in (results/README.md):
-<vendor>/<family>/<chip>/<product>/v<case set>/reference, the chip and family from
-src/isa/vk/gpus.lisp, the product a phone's model (device.txt's android: line) or the GPU's name.
+<vendor>/<family>/<chip>/<product>/<driver>/v<case set>/reference, the chip and family from
+src/isa/vk/gpus.lisp, the product a phone's name (device.txt's android: line) or the GPU's, the driver
+device.txt's driver-id: line.
 """
 import csv
 import os
@@ -84,7 +85,7 @@ def product_of(name):
 
 def result_folder(keys, t):
     """the folder of tools/vkcost/results a run of device.txt KEYS goes in, without its last part (reference,
-    cold ...): <vendor>/<family>/<chip>/<product>/v<case set>"""
+    cold ...): <vendor>/<family>/<chip>/<product>/<driver>/v<case set>, the driver its driver-id: line's"""
     m = re.search(r"vendorID 0x([0-9a-f]+), deviceID 0x([0-9a-f]+)", keys.get("ids", ""))
     vendor, device = (int(m.group(1), 16), int(m.group(2), 16)) if m else (None, None)
     name = keys.get("device", "")
@@ -98,7 +99,8 @@ def result_folder(keys, t):
     # a phone is its product, not its GPU: the name Android gives it (device.txt's android: line)
     phone = re.match(r"(.+?) \(ro\.product\.(?:marketname|model)\)", keys.get("android", ""))
     product = re.sub(r"[^a-z0-9]", "", phone.group(1).lower()) if phone else product_of(name)
-    return f"{vend}/{family}/{chip}/{product}/v{case_set(keys)}"
+    driver = (keys.get("driver-id", "").split() or ["unknown"])[0]
+    return f"{vend}/{family}/{chip}/{product}/{driver}/v{case_set(keys)}"
 
 
 def device_lines(d):
@@ -109,7 +111,7 @@ def device_lines(d):
     lines = open(path, encoding="utf-8").read().splitlines()
     keys = {}
     for line in lines:
-        m = re.match(r"([A-Za-z]+): (.*)$", line)
+        m = re.match(r"([A-Za-z][A-Za-z-]*): (.*)$", line)
         if m and m.group(1) not in keys:
             keys[m.group(1)] = m.group(2)
     return lines, keys

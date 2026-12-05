@@ -167,7 +167,7 @@ build nothing; an open desktop is fine. A laptop stays on its charger, in its
 performance mode.
 
 The results come in by a pull request that adds the folder `aggregate.py` names,
-`tools/vkcost/results/<vendor>/<family>/<chip>/<product>/v<case set>/reference/`
+`tools/vkcost/results/<vendor>/<family>/<chip>/<product>/<driver>/v<case set>/reference/`
 ([results/README.md](results/README.md) has the rule and the index): the files of
 `results/joined` (`device.txt`, `vkcost.csv`, `fits.csv`, `fits.md`, `prices.csv`,
 `summary.md`), each run's `clocks.csv` as `clocks-seed1.csv` to `clocks-seed5.csv`,
@@ -231,7 +231,7 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 ## Into a cost model
 
 The `reference/` of a result folder is what a GPU model uses
-(`nvidia/ada/ad102/rtx4090/v1/reference` for `ad102`, with `report.md` above
+(`nvidia/ada/ad102/rtx4090/nvidia/v1/reference` for `ad102`, with `report.md` above
 it). The `vk` field of the model's entry in `gpu_models[]`
 (`tools/costgen/costgen.c`) names it. A model goes by chip and results by product:
 another product of the chip (an RX 6750 XT beside the RX 6700 XT) adds a result
