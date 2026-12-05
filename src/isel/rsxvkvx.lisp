@@ -53,12 +53,18 @@
     (declare (type u32 count))
     (when (> (+ at (* count hbytes)) (pr-upload-size p))
       (return-from present-upload-vertices #xFFFFFFFF))
-    (if (and (= stride gbytes) (<= (gfx-ref g vertex-buffer i frequency) 1)
-             (/= (vk-format-transform code :vertex) 1))
-        (present-convert-vertex code address at count gbytes hbytes)          ; packed: one run
-        (dotimes (v count)
-          (present-convert-vertex code (wrap 32 (+ address (* stride (present-vertex-element g i v))))
-                                  (+ at (* v hbytes)) 1 gbytes hbytes)))
+    (cond ((and (= stride gbytes) (<= (gfx-ref g vertex-buffer i frequency) 1)
+                (/= (vk-format-transform code :vertex) 1))
+           (present-convert-vertex code address at count gbytes hbytes))       ; packed: one run
+          ((and (> stride gbytes) (<= (gfx-ref g vertex-buffer i frequency) 1)
+                (/= (vk-format-transform code :vertex) 1)
+                (<= (the (unsigned-byte 64) (+ address (* stride (- count 1)) gbytes)) #x100000000))
+           ;; interleaved: one call for the array, not one a vertex
+           (host-vkp-put-guest-strided at address count stride gbytes hbytes (vk-format-transform code :vertex)))
+          (t
+           (dotimes (v count)
+             (present-convert-vertex code (wrap 32 (+ address (* stride (present-vertex-element g i v))))
+                                     (+ at (* v hbytes)) 1 gbytes hbytes))))
     (setf (pr-upload p) (+ at (* count hbytes)))
     at))
 

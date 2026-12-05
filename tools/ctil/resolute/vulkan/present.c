@@ -1904,6 +1904,20 @@ void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, ui
 	swap_copy(q, CTIL_N(mem) + ea, bytes, swap);
 }
 
+/* COUNT elements of BYTES of guest memory, STRIDE apart from EA, into the upload buffer STEP apart from OFFSET,
+   every SWAP bytes reversed: an array of interleaved vertices, the loop over them here rather than a call each */
+void CTIL_N(host_vkp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,
+	uint32_t step, uint32_t swap)
+{
+	uint64_t span = count ? (uint64_t)(count - 1) * step + bytes : 0, from = count ? (uint64_t)(count - 1) * stride + bytes : 0;
+	uint8_t *q;
+	if (count == 0 || span > 0xFFFFFFFFull || (uint64_t)ea + from > 0x100000000ull)
+		return;
+	q = up_at(offset, (uint32_t)span);
+	if (q)
+		swap_copy_strided(q, CTIL_N(mem) + ea, count, bytes, stride, step, swap);
+}
+
 /* record a copy of WIDTH x HEIGHT texels of level 0, layer 0 of IMAGE (its depth aspect for a
    depth image) to the write-back buffer at OFFSET -> 0, or -1 when it does not fit */
 int32_t CTIL_N(host_vkp_read_image)(uint32_t image, uint32_t width, uint32_t height, uint32_t offset,

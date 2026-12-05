@@ -1,5 +1,8 @@
 /* swapcopy.c - the presenter's swap_copy against a byte-by-byte reference: every SWAP from 0 to 9, every size
  * from 0 to 67 and a large one, every source alignment from 0 to 3; bytes past the last whole group untouched.
+ * swap_copy_strided against the reference element by element: interleaved vertices (elements of 1 to 16 bytes, source
+ * strides from the element's size to 40, destination steps from the element's size to 20, 0 to 9 elements), the bytes
+ * between two destination elements untouched.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdint.h>
 #include <stdio.h>
@@ -42,6 +45,26 @@ int main(void)
 						return 1;
 					}
 			}
+	for (swap = 0; swap < 10; swap += (swap < 4 ? 1 : 4)) {
+		uint32_t bytes, stride, step, count, k;
+		for (bytes = 1; bytes <= 16; bytes++)
+			for (stride = bytes; stride <= 40; stride += 3)
+				for (step = bytes; step <= 20; step += 2)
+					for (count = 0; count < 10; count++) {
+						memset(want, 0xAA, sizeof want);
+						memset(got, 0xAA, sizeof got);
+						for (k = 0; k < count; k++)
+							reference(want + k * step, src + 1 + k * stride, bytes, swap);
+						swap_copy_strided(got, src + 1, count, bytes, stride, step, swap);
+						for (i = 0; i < CANVAS; i++)
+							if (want[i] != got[i]) {
+								printf("strided: swap %u, %u elements of %u bytes, stride %u, step %u: byte %u is "
+									"%02X, the reference %02X\n", swap, count, bytes, stride, step, i, got[i],
+									want[i]);
+								return 1;
+							}
+					}
+	}
 	printf("swap_copy ok\n");
 	return 0;
 }

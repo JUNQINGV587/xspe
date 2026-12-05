@@ -50,4 +50,14 @@ static inline void swap_copy(uint8_t *restrict to, const uint8_t *restrict from,
 	}
 }
 
+/* COUNT elements of BYTES each, FROM_STRIDE apart at FROM and TO_STRIDE apart at TO, each copied as swap_copy
+   copies it: an array of interleaved vertices in one call rather than one call a vertex */
+static inline void swap_copy_strided(uint8_t *restrict to, const uint8_t *restrict from, uint32_t count,
+	uint32_t bytes, uint32_t from_stride, uint32_t to_stride, uint32_t swap)
+{
+	uint32_t k;
+	for (k = 0; k < count; k++)
+		swap_copy(to + (size_t)k * to_stride, from + (size_t)k * from_stride, bytes, swap);
+}
+
 #endif

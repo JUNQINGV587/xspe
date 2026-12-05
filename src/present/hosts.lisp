@@ -178,6 +178,14 @@
   (present-ref-trace "put-guest" offset ea bytes swap)
   nil)
 
+;; COUNT elements of BYTES of guest memory, STRIDE apart from EA, into the upload
+;; buffer STEP apart from OFFSET, every SWAP bytes reversed: an array of
+;; interleaved vertices in one call
+(defhost host-vkp-put-guest-strided ((offset u32) (ea u32) (count u32) (stride u32) (bytes u32) (step u32) (swap u32))
+    nil
+  (present-ref-trace "put-guest-strided" offset ea count stride bytes step swap)
+  nil)
+
 ;; copy level 0 of IMAGE (WIDTH x HEIGHT texels of TEXEL-BYTES; a depth
 ;; image's depth aspect) to the write-back buffer at OFFSET -> 0, -1 if it
 ;; does not fit

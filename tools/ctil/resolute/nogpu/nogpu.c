@@ -486,6 +486,18 @@ void CTIL_N(host_vkp_put_guest)(uint32_t offset, uint32_t ea, uint32_t bytes, ui
 	(void)swap;
 }
 
+void CTIL_N(host_vkp_put_guest_strided)(uint32_t offset, uint32_t ea, uint32_t count, uint32_t stride, uint32_t bytes,
+	uint32_t step, uint32_t swap)
+{
+	(void)offset;
+	(void)ea;
+	(void)count;
+	(void)stride;
+	(void)bytes;
+	(void)step;
+	(void)swap;
+}
+
 int32_t CTIL_N(host_vkp_read_image)(uint32_t image, uint32_t width, uint32_t height, uint32_t offset, uint32_t texel_bytes)
 {
 	(void)image;
