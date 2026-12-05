@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as t:
     check("device.txt: measured: the first and the last run's",
           "\nmeasured: 2026-12-05T11:00:00Z/2026-12-05T13:00:00Z\n" in dev, dev)
     check("the join's folder in results/",
-          "its folder in tools/vkcost/results: amd/rdna2/navi22/rx6700xt/radv/v1/reference" in msg, msg)
+          "its folder in tools/vkcost/results: amd/rdna2/navi22/73df-c5/radv/v1/reference" in msg, msg)
 
     v2 = run_dir(t, "v2", cases=2)
     out = os.path.join(t, "mixed")
@@ -146,26 +146,26 @@ table = aggregate.gpu_table()
 for keys, want in (
         ({"vkcost": "version 1, cases 1", "device": "AMD Radeon RX 6750 XT (RADV NAVI22)",
           "ids": "vendorID 0x1002, deviceID 0x73df, revision 0xc0, discrete",
-          "driver-id": "amdvlk (VkDriverId 2)"}, "amd/rdna2/navi22/rx6750xt/amdvlk/v1"),
+          "driver-id": "amdvlk (VkDriverId 2)"}, "amd/rdna2/navi22/73df-c0/amdvlk/v1"),
         ({"vkcost": "version 2, cases 2", "device": "AMD Radeon RX 6800 XT (RADV NAVI21)",
           "ids": "vendorID 0x1002, deviceID 0x7fff, revision 0xc1, discrete",
-          "driver-id": "radv (VkDriverId 3)"}, "amd/rdna2/navi21/rx6800xt/radv/v2"),
+          "driver-id": "radv (VkDriverId 3)"}, "amd/rdna2/navi21/7fff-c1/radv/v2"),
         ({"vkcost": "version 1, cases 1", "device": "NVIDIA GeForce RTX 4090 Laptop GPU",
           "ids": "vendorID 0x10de, deviceID 0x2757, revision unknown, discrete",
-          "driver-id": "nvk (VkDriverId 24)"}, "nvidia/ada/ad103/rtx4090laptopgpu/nvk/v1"),
+          "driver-id": "nvk (VkDriverId 24)"}, "nvidia/ada/ad103/2757/nvk/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Adreno (TM) 830",
           "android": "POCO F8 Pro (ro.product.marketname), model 2510DPC44G (ro.product.model), platform sun "
                      "(ro.board.platform), soc Qualcomm SM8750 (ro.soc.manufacturer, ro.soc.model), Android 16, build X",
           "ids": "vendorID 0x5143, deviceID 0x44050001, revision unknown (no PCI address), integrated",
-          "driver-id": "qualcomm (VkDriverId 8)"}, "qualcomm/adreno8/adreno830/pocof8pro/qualcomm/v1"),
+          "driver-id": "qualcomm (VkDriverId 8)"}, "qualcomm/adreno8/adreno830/sm8750/qualcomm/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Turnip Adreno (TM) 610",
-          "android": "M2010J19CG (ro.product.model), platform bengal (ro.board.platform), soc Qualcomm SM6115 "
-                     "(ro.soc.manufacturer, ro.soc.model), Android 17, build X",
+          "android": "POCO M3 (ro.product.vendor.marketname), model M2010J19CG (ro.product.model), platform bengal "
+                     "(ro.board.platform), soc Qualcomm SM6115 (ro.soc.manufacturer, ro.soc.model), Android 17, build X",
           "ids": "vendorID 0x5143, deviceID 0x6010000, revision unknown (no PCI address), integrated",
-          "driver-id": "turnip (VkDriverId 18)"}, "qualcomm/adreno6/adreno610/m2010j19cg/turnip/v1"),
+          "driver-id": "turnip (VkDriverId 18)"}, "qualcomm/adreno6/adreno610/sm6115/turnip/v1"),
         ({"vkcost": "version 1, cases 1", "device": "Intel(R) UHD Graphics 630 (CFL GT2)",
           "ids": "vendorID 0x8086, deviceID 0x3e92, revision 0x02, integrated"},
-         "intel/unknown/8086-3e92/uhdgraphics630/unknown/v1")):
+         "intel/unknown/8086-3e92/3e92-02/unknown/v1")):
     got = aggregate.result_folder(keys, table)
     check(f"folder of {keys['device']}", got == want, f"{got}, wanted {want}")
 

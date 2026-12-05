@@ -34,7 +34,7 @@ or `ids:` line, and `aggregate.py` joined them as case set `none`. Each joined
 `device.txt` carries those lines now, each marked as added and with its source (the
 runs' log, vulkaninfo, sysfs), and names its runs. Each run took 500 s.
 
-## Main results, against the RTX 4090 (`nvidia/ada/ad102/rtx4090/nvidia/v1`)
+## Main results, against the RTX 4090 (`nvidia/ada/ad102/2684-a1/nvidia/v1`)
 
 GPU time per command at the largest N, the median of the 5 runs, unless a line says
 otherwise.

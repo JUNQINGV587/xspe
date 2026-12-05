@@ -160,7 +160,7 @@ python3 tools/vkcost/run-adb.py SERIAL build-vkcost-android/vkcost results/phone
 ```
 
 `SERIAL` is the device's in `adb devices`. On Android, `device.txt` also says the
-phone (`android:` the name it is sold under and its model, platform, SoC, Android version and build): a phone has
+phone (`android:` the name it is sold under, from `ro.product.marketname`, else `ro.product.vendor.marketname`, the property named, and its model, platform, SoC (`ro.soc.model`), Android version and build): a phone has
 no PCI revision, and that line, the vendorID and deviceID and the driver's build
 name it. Android's loader gives a program of the shell the system's driver; vkcost needs
 Vulkan 1.3 and its features, which an old one may lack (vkCreateDevice says -8,
@@ -179,7 +179,7 @@ build nothing; an open desktop is fine. A laptop stays on its charger, in its
 performance mode.
 
 The results come in by a pull request that adds the folder `aggregate.py` names,
-`tools/vkcost/results/<vendor>/<family>/<chip>/<product>/<driver>/v<case set>/reference/`
+`tools/vkcost/results/<vendor>/<family>/<chip>/<device>/<driver>/v<case set>/reference/`
 ([results/README.md](results/README.md) has the rule and the index): the files of
 `results/joined` (`device.txt`, `vkcost.csv`, `fits.csv`, `fits.md`, `prices.csv`,
 `summary.md`), each run's `clocks.csv` as `clocks-seed1.csv` to `clocks-seed5.csv`,
@@ -243,11 +243,11 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 ## Into a cost model
 
 The `reference/` of a result folder is what a GPU model uses
-(`nvidia/ada/ad102/rtx4090/nvidia/v1/reference` for `ad102`, with `report.md` above
+(`nvidia/ada/ad102/2684-a1/nvidia/v1/reference` for `ad102`, with `report.md` above
 it). The `vk` field of the model's entry in `gpu_models[]`
 (`tools/costgen/costgen.c`) names it. A model goes by chip and results by product:
-another product of the chip (an RX 6750 XT beside the RX 6700 XT) adds a result
-folder, and the chip's model takes the reference its maintainers choose. costgen reads its `fits.csv` and writes one `defvkcost` form for
+another device of the chip (an RX 6750 XT, `73df-c0`, beside the RX 6700 XT's
+`73df-c5`) adds a result folder, and the chip's model takes the reference its maintainers choose. costgen reads its `fits.csv` and writes one `defvkcost` form for
 each command and group into the model's file, with the GPU
 fit and the CPU fit (`cpu_record`, or `cpu` for a call that records nothing).
 `cost-command-price` in `src/core/cost.lisp` prices a command from them

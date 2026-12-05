@@ -655,7 +655,7 @@ static const struct gpu_model gpu_models[] = {
 	    "measured on the card (driver 621.01, Windows 11, SM clock 2775 MHz) by "
 	    "ucas's tests/gt1030 corpus (tests/rtx4090), on the prelude's sm86 for what "
 	    "the fit does not give: issue cost per SPIR-V operation relative to fadd",
-	    "nvidia/ada/ad102/rtx4090/nvidia/v1/reference", 0},
+	    "nvidia/ada/ad102/2684-a1/nvidia/v1/reference", 0},
 	/* the prelude's measured blocks on its estimates: `model ga104 : sm86`,
 	 * `model vangogh : rdna2` (ucas's tests/ga104, tests/vangogh) */
 	{"ga104", "nvidia/ampere", NULL, "ga104", NULL, "tests/ga104/results/2026-11-16/2026-11-16.md",
@@ -679,7 +679,7 @@ static const struct gpu_model gpu_models[] = {
 	    "latencies included, of vangogh, the RDNA2 chip ucas measured (the Steam Deck's "
 	    "VanGogh, the same gfx10.3 compute unit), as no ucas run measured this card; the "
 	    "Vulkan commands measured on the card (RADV, Mesa 26.2.6) by tools/vkcost",
-	    "amd/rdna2/navi22/rx6700xt/radv/v1/reference", 1},
+	    "amd/rdna2/navi22/73df-c5/radv/v1/reference", 1},
 	{"m5", "apple/apple10", "tests/apple-m5/results/2026-12-04.model.ucas", "apple_m5_measured", NULL,
 	    "tests/apple-m5/results/2026-12-04.md",
 	    "SPIR-V cost model m5, Apple M5 GPU",
