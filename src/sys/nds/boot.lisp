@@ -8,7 +8,8 @@
 ;;;; - the card's header (170h bytes) at 027FFE00h; the chip ID at 027FF800h,
 ;;;;   027FF804h, 027FFC00h and 027FFC04h; the header's and the secure area's
 ;;;;   CRC-16 at 027FF808h, 027FF80Ah, 027FFC08h, 027FFC0Ah; 5835h at 027FF850h
-;;;;   and 027FFC10h; FFFFh at 027FFC30h; 1 (booted from the card) at 027FFC40h
+;;;;   and 027FFC10h; FFFFh at 027FFC30h; 1 (booted from the card) at 027FFC40h;
+;;;;   the Wi-Fi MAC address 00:09:BF:78:73:70 at 027FFCF4h *(unverified)*
 ;;;; - the user's settings at 027FFC80h (GBATEK "DS Firmware User Settings"
 ;;;;   *(unverified)*): version 5, colour 2, the birthday January 1, the name
 ;;;;   "xspe", the touch screen's calibration that makes a sample its pixel
@@ -81,6 +82,10 @@
   (w16 #x027FFC30 #xFFFF)
   (w16 #x027FFC40 1)
   (user-settings)
+  ;; the Wi-Fi MAC address, from the firmware's header (36h), at 027FFCF4h *(unverified)*: never all zero on a
+  ;; DS; Golden Sun: Dark Dawn ends itself at its second frame when it is (its check at 021F7F1Ch)
+  ;; (Nintendo's OUI 0009BFh, then "xsp")
+  (w16 #x027FFCF4 #x0900) (w16 #x027FFCF6 #x78BF) (w16 #x027FFCF8 #x7073)
   ;; CP15 and the registers
   (nds-gpu-io-write 16 #x04000304 #x820F)
   ;; the ARM9: system mode, its stacks, at the entry
