@@ -113,6 +113,31 @@ static L getprop(L sym, const char *ind)
 
 static int sym_is(L x, const char *name) { return SYMBOLP(x) && !strcmp(SYM_NAME(x), name); }
 
+/* X (a function's body) assigns SYM: SETQ, PSETQ or SETF of it, INCF or DECF of it, or
+ * MULTIPLE-VALUE-SETQ into it, anywhere but quoted */
+static int body_assigns(L x, L sym)
+{
+	L p;
+	if (!CONSP(x) || sym_is(CAR(x), "QUOTE"))
+		return 0;
+	if (sym_is(CAR(x), "SETQ") || sym_is(CAR(x), "PSETQ") || sym_is(CAR(x), "SETF")) {
+		for (p = CDR(x); CONSP(p); p = CONSP(CDR(p)) ? CDR(CDR(p)) : NIL)
+			if (CAR(p) == sym)
+				return 1;
+	} else if (sym_is(CAR(x), "INCF") || sym_is(CAR(x), "DECF")) {
+		if (CONSP(CDR(x)) && CAR(CDR(x)) == sym)
+			return 1;
+	} else if (sym_is(CAR(x), "MULTIPLE-VALUE-SETQ") && CONSP(CDR(x))) {
+		for (p = CAR(CDR(x)); CONSP(p); p = CDR(p))
+			if (CAR(p) == sym)
+				return 1;
+	}
+	for (p = x; CONSP(p); p = CDR(p))
+		if (body_assigns(CAR(p), sym))
+			return 1;
+	return 0;
+}
+
 /* ---- types --------------------------------------------------------------------- */
 
 static lt *lt_new(int k)
@@ -2892,7 +2917,8 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 	plt = ctil_alloc(sizeof(lt *) * (size_t)(n ? n : 1));
 	{
 		/* constant arguments specialise the callee (partial evaluation),
-		 * up to CONST_SPECS specialisations per function */
+		 * up to CONST_SPECS specialisations per function; a parameter the
+		 * callee assigns is not: the constant holds only until the assignment */
 		int nconst = 0;
 		spec *q;
 		L a2 = argforms;
@@ -2913,7 +2939,8 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 					ctil_error(form, "argument %d of %s has no runtime value", i + 1, SYM_NAME(fsym));
 				plt[i] = lt_storage(lt_clamp(v[i].t->k == LT_NIL ? lt_k(LT_BOOL) : v[i].t));
 			}
-			if (plt[i] && plt[i]->k == LT_INT && nconst < 8 && const_int(c, CAR(a2), &k) && iv_fits_i64(k)) {
+			if (plt[i] && plt[i]->k == LT_INT && nconst < 8 && const_int(c, CAR(a2), &k) && iv_fits_i64(k) &&
+			    !body_assigns(FN_BODY(fn), CAR(p))) {
 				lt *ct = lt_int(plt[i]->sgn, plt[i]->bits);
 				ct->isconst = 1;
 				ct->cval = k;
