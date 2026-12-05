@@ -16,7 +16,10 @@ before it, in the same command buffer and state, is the baseline:
 
 N is 1, 4, 16 ... 4096. Each N runs 30 times after one warm-up run, and a row gives
 the median, p5 and p95 of the runs. A sweep stops before a submit would take more
-than 300 ms (the Windows TDR is 2 s). Before the first case, 2 s of heavy dispatches
+than 300 ms (the Windows TDR is 2 s), by the timestamps and by the CPU's clock
+around the submit and its wait. On a tiling GPU (a phone's), the timestamps around
+draws in a render pass leave out most of their time: those rows are not the
+draws' cost. Before the first case, 2 s of heavy dispatches
 bring the clocks up.
 
 One process's p5..p95 is tight, but a case's median moves between processes by more
@@ -245,7 +248,7 @@ own); `vkcost_scripts` checks `aggregate.py`'s refusals, and that `fit.py` and
 |---|---|---|
 | 1 | 1 | the first |
 | 2 | 2 | the dispatch and barrier pair |
-| 3 | 2 | `driver-id:`, `android:` and `driver-library:` in device.txt, `--driver`, the warm-up's submits kept short for a phone's GPU, the folder made |
+| 3 | 2 | `driver-id:`, `android:` and `driver-library:` in device.txt, `--driver`, the folder made; for a phone's GPU, the warm-up's submits kept short and a sweep's submit kept under 300 ms by the CPU's clock too |
 
 ## Into a cost model
 

@@ -942,6 +942,7 @@ static void measure(const Case *c)
     for (size_t ni = 0; ni < COUNT(vkc_ns) && ns[ni] <= opt.nmax; ni++) {
         uint32_t n = ns[ni];
         int k = 0;
+        double walls = 0; /* the longest submit and wait of this N, by the CPU's clock */
         for (int r = 0; r <= opt.runs; r++) {
             begin_cb();
             p_vkCmdResetQueryPool(cb, qp, 0, 4);
@@ -956,7 +957,11 @@ static void measure(const Case *c)
             p_vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, qp, 3);
             c->teardown(cb, c, n);
             CK(p_vkEndCommandBuffer(cb));
+            double w0 = now_ns();
             submit_wait(cb);
+            double wall = now_ns() - w0;
+            if (wall > walls)
+                walls = wall;
             uint64_t t[4];
             CK(p_vkGetQueryPoolResults(dev, qp, 0, 4, sizeof t, t, 8,
                                        VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
@@ -979,8 +984,11 @@ static void measure(const Case *c)
         }
         prev_tot = med;
         prev_n = n;
-        /* keep one submit under VKC_SUBMIT_MAX_NS */
-        if (ni + 1 < COUNT(vkc_ns) && med * ((double)ns[ni + 1] / n) > VKC_SUBMIT_MAX_NS)
+        /* keep one submit under VKC_SUBMIT_MAX_NS, by the timestamps and by the CPU's clock: on a tiling GPU (a
+         * phone's) the timestamps around draws in a render pass leave out most of their time, and a submit that
+         * outlives the GPU's watchdog loses the device */
+        double longest = med > walls ? med : walls;
+        if (ni + 1 < COUNT(vkc_ns) && longest * ((double)ns[ni + 1] / n) > VKC_SUBMIT_MAX_NS)
             break;
     }
 }
