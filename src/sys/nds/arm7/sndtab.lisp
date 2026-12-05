@@ -247,7 +247,7 @@
 (defparameter *snd-counter* 0)           ; the driver's random numbers
 (defparameter *master-pan* -1)
 (defparameter *surround-decay* 0)
-(defparameter *snd-version* 0)           ; 0 regular, 1 early (SM64DS's), 2 three short
+(defparameter *snd-version* 0)           ; 0 regular, 1 early (SM64DS's), 2 three short, 3 two short
 
 (defun snd-state-reset ()
   (dotimes (i 16)

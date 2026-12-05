@@ -27,7 +27,13 @@
 ;;;; SDK 2.0's early sound library numbers its commands another way (melonDS's
 ;;;; table cmd_trans_early), and its later builds three numbers short from 2
 ;;;; on: the program's SDK version (card.lisp) says which, as [SCARLETNX-NDS]
-;;;; reads it.
+;;;; reads it. Its last builds, from step 7532h, are two numbers short from 2
+;;;; on: the trace shows the shared block's command as 1Bh there (Castlevania
+;;;; DoS and Advance Wars DS at 7532h, Meteos at 7533h) and as 1Ah up to 7531h
+;;;; (Kirby Canvas Curse; WarioWare Touched! at 4EEBh) *(unverified: no
+;;;; reference has this split; a library build between 7531h and 7532h may lie
+;;;; elsewhere)*. Without it such a game never learns the shared block, counts
+;;;; no list, and hangs once its eight lists are in flight.
 
 (in-package :sys.nds)
 
@@ -230,6 +236,7 @@
                           (case *snd-version*
                             (1 (setq cmd (early-command cmd)))
                             (2 (when (>= cmd 2) (setq cmd (+ cmd 3))))
+                            (3 (when (>= cmd 2) (setq cmd (+ cmd 2))))
                             (t nil))
                           (say 2 "arm7 sound: command " (hex cmd 2) " " (hex (snd-rd32 (+ list 8)) 8) " "
                                (hex (snd-rd32 (+ list 12)) 8) " " (hex (snd-rd32 (+ list 16)) 8) " "
@@ -290,7 +297,8 @@
           (aref *alarm-on* i) 0))
   (nds-schedule +ev-arm7-alarm+ +ev-never+)
   (setq *snd-version* (if (and (/= *sdk-version* 0) (<= (ash *sdk-version* -16) #x0200))
-                          (if (< (logand *sdk-version* #xFFFF) #x4000) 1 2)
+                          (let ((step (logand *sdk-version* #xFFFF)))
+                            (cond ((< step #x4000) 1) ((< step #x7532) 2) (t 3)))
                           0))
   (dotimes (i 16) (setf (aref *c-flags* i) 0))
   (spu-write 16 #x04000500 #x807F)
