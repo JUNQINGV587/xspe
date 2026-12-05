@@ -24,5 +24,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../audio/out.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/dsp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/csnd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../service/y2r.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../service/misc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)

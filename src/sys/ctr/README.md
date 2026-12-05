@@ -68,7 +68,8 @@ service's file, as ScarletNX writes them in C.
 
 Services: `srv:`, `APT:U`/`APT:A`/`APT:S`, `fs:USER` (with the RomFS, SDMC and save data on the
 host below `KIT_FS_ROOT`), `hid:USER`/`hid:SPVR`, `ir:rst`, `gsp::Gpu`, `cfg:u`/`cfg:s`/`cfg:i`,
-`ptm:u`/`ptm:sysm`, `ndm:u`, `ac:u`, `csnd:SND`, and `dsp::DSP`. The DSP is a named gap: its
+`ptm:u`/`ptm:sysm`, `ndm:u`, `ac:u`, `csnd:SND`, `y2r:u` (the Y2R engine, `y2r.lisp`, converts
+on the CPU), and `dsp::DSP`. The DSP is a named gap: its
 firmware is not loaded and nothing plays. A service name that the kit does not have gets a
 stand-in session. That session answers each command with success, and says so once per name.
 

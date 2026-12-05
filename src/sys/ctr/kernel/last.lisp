@@ -12,7 +12,7 @@
 (define-ctr-dispatch)
 
 (defun services-reset ()
-  (srv-reset) (apt-reset) (font-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset) (audio-reset) (dsp-service-reset) (csnd-reset)
+  (srv-reset) (apt-reset) (font-reset) (fs-reset) (hid-reset) (gsp-reset) (misc-reset) (y2r-reset) (audio-reset) (dsp-service-reset) (csnd-reset)
   (setq *ipc-count* 0 *ipc-unknown-count* 0 *ipc-todo-count* 0 *said-count* 0 *svc-unknown* 0)
   nil)
 
@@ -24,10 +24,12 @@
         ((or (= (oa o) (iface-of "snx::ctr::file_wire")) (= (oa o) (iface-of "xspe::ctr::dir"))) (fs-gone o)))
   nil)
 
-;; the services' own timed events: the DSP's audio frames, CSND's frames and fades (HID samples at the
-;; vblank)
-(defun svc-next-event () (min (if (= *dsp-next* 0) #xFFFFFFFFFFFFFFFF *dsp-next*) (csnd-next-event)))
-(defun svc-tick (now) (declare (type u64 now)) (dsp-frames-due now) (csnd-due now) nil)
+;; the services' own timed events: the DSP's audio frames, CSND's frames and fades, a Y2R conversion's end
+;; (HID samples at the vblank)
+(defun svc-next-event ()
+  (min (if (= *dsp-next* 0) #xFFFFFFFFFFFFFFFF *dsp-next*) (csnd-next-event)
+       (if (= *y2r-done* 0) #xFFFFFFFFFFFFFFFF *y2r-done*)))
+(defun svc-tick (now) (declare (type u64 now)) (dsp-frames-due now) (csnd-due now) (y2r-due now) nil)
 
 (defun hle-vblank ()
   (shared-time-update)
