@@ -26,6 +26,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* 1 when S starts with the upper-case ASCII word P, in either case. strncasecmp is POSIX, not C99. */
+static int prefix_ci(const char* s, const char* p) {
+    for (; *p; s++, p++)
+        if (toupper((unsigned char)*s) != *p) return 0;
+    return 1;
+}
+
 enum { K_NONE, K_CONST, K_BITS, K_INT, K_BOOL };
 
 typedef struct {
@@ -1441,7 +1448,7 @@ static int target_store(Cx* c, unsigned t, V v, Store* st, int whole_only) {
             const char* bn = c->code->nodes[base].text;
             Local* tl = local(c, bn);
             long long hh, ll;
-            if ((!strncasecmp(bn, "TEMP", 4) || !strncmp(bn, "TMP", 3)) && const_of(h, &hh) && const_of(l, &ll)) {
+            if ((prefix_ci(bn, "TEMP") || !strncmp(bn, "TMP", 3)) && const_of(h, &hh) && const_of(l, &ll)) {
                 if (hh < ll) hh = ll;
                 if (!tl && operand_of(c, bn) < 0) {
                     tl = new_local(c, bn);
