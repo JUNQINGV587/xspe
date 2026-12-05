@@ -40,6 +40,10 @@
 ;;;; asynchronous read raises F4000001h and the descriptor's class, spec 4;
 ;;;; the file opened again takes a second save in place; erase leaves the
 ;;;; blocks deleted (A1h, A3h); a slot with no card, 10h.
+;;;;
+;;;; An exception with no handler at each of 1000 instructions: the first 16
+;;;; said in full, one line that the rest are counted, and at the end the
+;;;; count by code with the last one.
 
 (in-package :sys.ps1.bios)
 
@@ -231,6 +235,15 @@
   (put-str #x80040000 "bu10:BASCUS-00000TEST")
   (want "slot 2 without a card: open" (b-call #x32 #x80040000 1 0) #xFFFFFFFF)
   (want "_get_errno: 10h" (b-call #x54 0 0 0) #x10)
+  ;; ---- a program run into data: an exception with no handler at every instruction, 16 said, then counted
+  (kernel-setup 4 16)
+  (dotimes (i 1000)
+    (setf (cop0r 13) (ash (if (< i 990) 10 4) 2) (cop0r 14) (+ #x80100000 (* 4 i)) (cop0r 8) (* 4 i))
+    (hle-exception))
+  (exception-summary)
+  (want "unhandled exceptions counted" *exc-count* 1000)
+  (want "of them code 10 (RI)" (aref *exc-by-code* 10) 990)
+  (want "and code 4 (AdEL)" (aref *exc-by-code* 4) 10)
   (format t "~D wrong~%" *fails*)
   nil)
 

@@ -129,6 +129,16 @@
 (defparameter *bios-log* 1)            ; 0 quiet, 1 boot, 2 every call not done
 (defparameter *bios-unknown* 0)        ; calls of functions the HLE does not have
 (defparameter *bios-calls* 0)
+;; exceptions the kernel has no handler for, said in full up to +EXC-SAID+, then counted by code: a program that
+;; runs into data takes one an instruction, millions of lines a second
+(defconstant +exc-said+ 16)
+(declaim (type u64 *exc-count*) (type u32 *exc-last-code* *exc-last-epc* *exc-last-badv*)
+         (type (simple-array (unsigned-byte 64) (32)) *exc-by-code*))
+(defparameter *exc-count* 0)
+(defparameter *exc-by-code* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))
+(defparameter *exc-last-code* 0)
+(defparameter *exc-last-epc* 0)
+(defparameter *exc-last-badv* 0)
 
 ;;; ---- guest memory and registers ---------------------------------------------------------------
 
@@ -443,10 +453,45 @@
       (0 (set-reg r-sp (- k-stack-top #x20)) (handle-interrupt))
       (8 (handle-syscall tcb))
       (9 (wr32 (+ tcb #x88) (+ epc 4)) (return-from-exception))
-      (t (say 1 "bios: exception " (dec code) " at " (hex epc 8) " badvaddr " (hex (cop0r 8) 8)
-              " ra " (hex (reg r-ra) 8) " sp " (hex (reg r-sp) 8) " tcb " (hex tcb 8))
+      (t (unhandled-exception code epc tcb)
          (wr32 (+ tcb #x88) (+ epc 4))
          (return-from-exception))))
+  nil)
+
+(defun unhandled-exception (code epc tcb)
+  "an exception with no handler, said in full while fewer than +EXC-SAID+ came, then only counted"
+  (declare (type u32 code epc tcb))
+  (setq *exc-count* (+ *exc-count* 1) *exc-last-code* code *exc-last-epc* epc *exc-last-badv* (cop0r 8))
+  (setf (aref *exc-by-code* code) (+ (aref *exc-by-code* code) 1))
+  (cond ((<= *exc-count* +exc-said+)
+         (say 1 "bios: exception " (dec code) " at " (hex epc 8) " badvaddr " (hex (cop0r 8) 8)
+              " ra " (hex (reg r-ra) 8) " sp " (hex (reg r-sp) 8) " tcb " (hex tcb 8)))
+        ((= *exc-count* (+ +exc-said+ 1))
+         (say 1 "bios: exception " (dec code) " at " (hex epc 8) ": past " (udec +exc-said+)
+              " the exceptions are counted, not said; the count by code comes at the end")))
+  nil)
+
+(defun exception-summary ()
+  "the run's unhandled exceptions: their count by code and the last one, when there were any"
+  (unless (= *exc-count* 0)
+    (host-write-string "run: unhandled exceptions ")
+    (host-write-udec *exc-count*)
+    (host-write-string " (")
+    (host-write-udec (min *exc-count* +exc-said+))
+    (host-write-string " said):")
+    (dotimes (c 32)
+      (unless (= (aref *exc-by-code* c) 0)
+        (host-write-string " code ")
+        (host-write-dec c)
+        (host-write-string " x")
+        (host-write-udec (aref *exc-by-code* c))))
+    (host-write-string "; the last code ")
+    (host-write-dec *exc-last-code*)
+    (host-write-string " at ")
+    (host-write-hex *exc-last-epc* 8)
+    (host-write-string " badvaddr ")
+    (host-write-hex *exc-last-badv* 8)
+    (host-newline))
   nil)
 
 ;;; ---- dispatch -----------------------------------------------------------------------------------

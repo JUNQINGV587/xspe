@@ -7,4 +7,5 @@
   ;; register files (docs/norm.md): deprecated, to be converted
   (:shadow #:reg #:set-reg)
   (:export
-    #:bios-boot #:bios-boot-exe #:*boot-path* #:*boot-path-len* #:*bios-log* #:*bios-unknown* #:*bios-calls*))
+    #:bios-boot #:bios-boot-exe #:*boot-path* #:*boot-path-len* #:*bios-log* #:*bios-unknown* #:*bios-calls*
+    #:exception-summary))

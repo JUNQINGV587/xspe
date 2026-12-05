@@ -142,6 +142,7 @@
          ", pixels " (udec (gpu-pixels *gpu*)) ", flips " (udec (gpu-flips *gpu*)))
     (say 0 "run: bios calls " (udec *bios-calls*) ", unknown calls " (udec *bios-unknown*)
          ", pc " (hex (mips-pc *cpu*) 8))
+    (exception-summary)
     (host-write-string "run: virtual ")
     (say-hundredths (ratio100 virtual 1000000))
     (host-write-string " s, real ")
