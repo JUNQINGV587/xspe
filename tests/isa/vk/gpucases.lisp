@@ -53,5 +53,7 @@
 ;; phones: Qualcomm's own driver and Turnip give the same chip id
 (gpu-case #x5143 #x44050001 "Adreno (TM) 830" generic "deviceID 5143:44050001 -> chip ADRENO830 (no model) -> family Adreno8 (no model) -> generic")
 (gpu-case #x5143 #x6010000 "Turnip Adreno (TM) 610" generic "deviceID 5143:6010000 -> chip ADRENO610 (no model) -> family Adreno6 (no model) -> generic")
+(gpu-case #x8086 #x5916 "Intel(R) HD Graphics 620 (KBL GT2)" generic "deviceID 8086:5916 -> chip KBL_GT2 (no model) -> family Gen9 (no model) -> generic")
+(gpu-case #x8086 #x1616 "Intel(R) HD Graphics 5500 (BDW GT2)" generic "deviceID 8086:1616 -> chip BDW_GT2 (no model) -> family Gen8 (no model) -> generic")
 ;; no device (XSPE_VK_LIMITS=spec, no vulkaninfo)
 (gpu-case nil nil "" generic "no Vulkan device -> generic")

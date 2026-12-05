@@ -212,6 +212,10 @@ they belong to.
   `14f438da36d8804fdfa67d17a5b7e9e5cf2e06a5535b893bd2f2d4a720f8ee48`), NVK's
   `"%s (NVK %s)"` with the chipset's. The chips, families and drivers of
   src/isa/vk/gpus.lisp.
+- **[MESAPCI]** Mesa 26.2.6 (tag `mesa-26.2.6`): `include/pci_ids/iris_pci_ids.h`, Intel's GPUs by deviceID with
+  their codename and name (`CHIPSET(0x1616, bdw_gt2, "BDW GT2", "Intel(R) HD Graphics 5500")`,
+  `CHIPSET(0x5916, kbl_gt2, "KBL GT2", "Intel(R) HD Graphics 620")`), and `src/intel/dev/intel_device_info.c`, each
+  codename's graphics version (`.ver` 8 for BDW, 9 for KBL): src/isa/vk/gpus.lisp's Intel rows.
 - **[MESAFD]** Mesa 26.2.6 (tag `mesa-26.2.6`): `src/freedreno/common/freedreno_devices.py`, the Adreno GPUs by
   chip id and generation (the 610 as GPUId 610, CHIP.A6XX; the 830 as chip id 0x44050001 from KGSL, CHIP.A8XX), and
   `src/freedreno/vulkan/tu_device.cc`, Turnip's deviceID (the chip id) and its device name
