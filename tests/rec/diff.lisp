@@ -331,6 +331,28 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) " same" " DIFFER"))
     (host-newline)))
 
+;; The seeded program (the third written out): how its block translates each instruction (n natively,
+;; fcfid's behind its seed's test; i an interpreter call, the mtfsfi), and the three results, the middle
+;; one toward zero, the interpreter's
+(defun run-seeded (k)
+  (declare (type u32 k))
+  (let ((end (load-program k)) (n1 0) (n2 0) (mask 0) (len 0))
+    (declare (type u32 n1 n2 len) (type u64 mask))
+    (init *a* k)
+    (setq n1 (ppu-run *a* end 100000))
+    (init *b* k)
+    (rec-reset)
+    (setq n2 (rec-run *b* end 100000))
+    (setq len (aref *rec-len* (rec-slot +org+)) mask (aref *rec-mask* (rec-slot +org+)))
+    (host-write-string "prog ") (host-write-dec k) (host-write-string ", fcfid under FPSCR[RN] 0, 1, 0: its block ")
+    ;; the block goes on past the program's end, over what earlier programs left
+    (dotimes (i (min len (aref *lens* k))) (host-write-string (if (logbitp i mask) "n" "i")))
+    (host-write-string "; f2 ") (host-write-hex (aref (ppu-fpr *b*) 2) 16)
+    (host-write-string " f3 ") (host-write-hex (aref (ppu-fpr *b*) 3) 16)
+    (host-write-string " f4 ") (host-write-hex (aref (ppu-fpr *b*) 4) 16)
+    (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) " same" " DIFFER"))
+    (host-newline)))
+
 ;; Linked blocks (block.lisp, hosts.lisp). With no stop (all ones) a run goes on from a block's
 ;; normal end through its cell to the next block while the budget covers it. Each program is run
 ;; twice from the same state, the second time with the cells the first filled, against the
@@ -480,6 +502,7 @@
   (host-write-string "; instructions native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-newline)
+  (run-seeded 2)
   ;; linked blocks: no stop, so a run follows its exits' cells
   (dotimes (k +nprogs+) (run-linked k))
   (run-linked-budgets 80)
