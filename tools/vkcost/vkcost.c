@@ -29,10 +29,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <errno.h>
+#include <sys/stat.h>
 #ifdef _WIN32
+#include <direct.h>
 #include <windows.h>
 #else
 #include <sys/utsname.h>
+#endif
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
 #endif
 
 #define CK(x)                                                                                      \
@@ -1274,15 +1280,28 @@ static void write_sets(VkDescriptorSet s)
     vkUpdateDescriptorSets(dev, 3, w, 0, NULL);
 }
 
-/* a line of device.txt */
+/* a line of device.txt: a value that runs over lines (a driverInfo) is put on this one, its lines joined by "; " */
 static void dev_line(const char *fmt, ...)
 {
-    char l[1024];
+    char l[1024], one[1024];
+    size_t o = 0;
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(l, sizeof l, fmt, ap);
     va_end(ap);
-    out.device(out.ctx, l);
+    for (const char *c = l; *c && o + 3 < sizeof one; c++) {
+        if (*c == '\n' || *c == '\r') {
+            while (o && one[o - 1] == ' ')
+                o--;
+            if (o && one[o - 1] != ' ' && c[1] && c[1] != '\n' && c[1] != '\r') {
+                one[o++] = ';';
+                one[o++] = ' ';
+            }
+        } else
+            one[o++] = *c;
+    }
+    one[o] = 0;
+    out.device(out.ctx, one);
 }
 
 static const char *devtype_name(VkPhysicalDeviceType t)
@@ -1321,6 +1340,26 @@ static void pci_revision(const char *addr, char *rev, size_t n)
         fclose(f);
     } else if (*addr)
         snprintf(rev, n, "unknown (no %s)", path);
+#endif
+}
+
+/* the Android device: what names a phone where a PCI revision would name a card */
+static void android_words(char *w, size_t n)
+{
+#ifdef __ANDROID__
+    static const char *const keys[] = {"ro.product.model", "ro.board.platform", "ro.soc.manufacturer", "ro.soc.model",
+                                       "ro.build.version.release", "ro.build.id"};
+    char v[6][PROP_VALUE_MAX];
+    for (int i = 0; i < 6; i++)
+        if (__system_property_get(keys[i], v[i]) <= 0)
+            snprintf(v[i], sizeof v[i], "(none)");
+    snprintf(w, n,
+             "%s (ro.product.model), platform %s (ro.board.platform), soc %s %s (ro.soc.manufacturer, ro.soc.model), "
+             "Android %s, build %s",
+             v[0], v[1], v[2], v[3], v[4], v[5]);
+#else
+    (void)n;
+    *w = 0;
 #endif
 }
 
@@ -2572,6 +2611,10 @@ static int vkc_measure(const VkcOptions *o, const VkcSink *s)
     dev_line("run: runs %d, n 1 to %u, seed %u, only %s, validation %s", opt.runs, opt.nmax, opt.seed,
              opt.only ? opt.only : "(every case)", opt.validate ? "on" : "off");
     dev_line("os: %s", os);
+    char phone[512];
+    android_words(phone, sizeof phone);
+    if (*phone)
+        dev_line("android: %s", phone);
     init();
     build_cases();
 
@@ -2714,6 +2757,25 @@ int main(int argc, char **argv)
     }
     char path[512];
     Files f;
+    snprintf(path, sizeof path, "%s", dir);
+    for (char *c = path + 1;; c++) { /* DIR and the folders above it */
+        char was = *c;
+        if (was == '/' || was == 0) {
+            *c = 0;
+#ifdef _WIN32
+            int bad = _mkdir(path) && errno != EEXIST;
+#else
+            int bad = mkdir(path, 0777) && errno != EEXIST;
+#endif
+            if (bad) {
+                fprintf(stderr, "vkcost: cannot make the folder %s: %s\n", path, strerror(errno));
+                return 1;
+            }
+            *c = was;
+        }
+        if (!was)
+            break;
+    }
     snprintf(path, sizeof path, "%s/device.txt", dir);
     f.dev = fopen(path, "w");
     snprintf(path, sizeof path, "%s/vkcost.csv", dir);
