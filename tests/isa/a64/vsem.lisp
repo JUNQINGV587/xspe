@@ -159,4 +159,85 @@
 (setx 1 #xFFFFFFFE) (setx 2 3) (setx 3 10)
 (run-word #x9B228C20 'smsubl) (want "smsubl x0, w1, w2, x3: 10 - (-2 * 3)" (x 0) 16)
 
+;;; ---- FEAT_RDM and FEAT_DotProd (the a78c model): llvm-mc (LLVM 23.1.5) -mattr=+rdm,+dotprod ----
+;; The values from the Arm ARM's pseudocode (execute_..._mul_int_doubling_accum,
+;; _element_mul_acc_high, _mul_int_dotp, _element_dotp) worked out by a Python model
+;; of it apart from the description; each case also checked by hand where its
+;; label says why.
+(defconstant +v1h+ #x7FFF80001234FFFF0001400080007FFF)
+(defconstant +v2h+ #x80007FFF5678FFFFFFFF200080007FFF)
+(defconstant +v0h+ #x7FFF0001FEDC80000000010000007FFF)
+(defconstant +v1s+ #x40000000000000018000000080000000)
+(defconstant +v2s+ #xC0000000FFFFFFFF8000000080000000)
+(defconstant +v0s+ #x00000000000000007FFFFFFF80000000)
+(defconstant +v18+ #x7FFFFFFF22222222C000000011111111)
+;; sqrdmlah v0.8h: lane 0 7FFF + 7FFF x 7FFF saturates (QC); lane 2
+;; #x100 + 2 x #x4000 x #x2000 / 2^16 = #x1100
+(setv 0 +v0h+) (setv 1 +v1h+) (setv 2 +v2h+)
+(run-word #x6E428420 'sqrdmlah-advsimd-vec-accum-simd)
+(want "sqrdmlah v0.8h, v1.8h, v2.8h" (v 0) #x000080020B288000000011007FFF7FFF)
+(want "  fpsr" (fpsr) #x08000000)
+;; sqrdmlah v0.4s: lane 0 -2^63 + 2^63 = 0; lane 1 saturates; lane 2 -2 rounds
+;; to 0; lane 3 2^30 x -2^30 gives -2^29
+(setv 0 +v0s+) (setv 1 +v1s+) (setv 2 +v2s+)
+(run-word #x6E828420 'sqrdmlah-advsimd-vec-accum-simd)
+(want "sqrdmlah v0.4s, v1.4s, v2.4s" (v 0) #xE0000000000000007FFFFFFF00000000)
+(want "  fpsr" (fpsr) #x08000000)
+;; sqrdmlsh v0.4h: a 64-bit result clears the top half; no lane saturates
+(setv 0 +v0h+) (setv 1 +v1h+) (setv 2 +v2h+)
+(run-word #x2E428C20 'sqrdmlsh-advsimd-vec-accum-simd)
+(want "sqrdmlsh v0.4h, v1.4h, v2.4h" (v 0) #x00000000000000000000F10080000001)
+(want "  fpsr" (fpsr) 0)
+;; the scalar forms: element 0 only, the rest of the register cleared
+(setv 0 +v0h+)
+(run-word #x7E428420 'sqrdmlah-advsimd-vec) (want "sqrdmlah h0, h1, h2" (v 0) #x7FFF)
+(want "  fpsr" (fpsr) #x08000000)
+(setv 0 +v0s+) (setv 1 +v1s+) (setv 2 +v2s+)
+(run-word #x7E828C20 'sqrdmlsh-advsimd-vec) (want "sqrdmlsh s0, s1, s2" (v 0) #x80000000)
+(want "  fpsr" (fpsr) #x08000000)
+;; by element: Vm's element H:L:M (16 bits) or H:L with Rm M:Rm (32 bits)
+(setv 0 +v0h+) (setv 1 +v1h+) (setv 2 +v2h+)
+(run-word #x6F72D820 'sqrdmlah-advsimd-elt-high-simd)
+(want "sqrdmlah v0.8h, v1.8h, v2.h[7]" (v 0) #x00007FFFECA88001FFFFC1007FFF0000)
+(want "  fpsr" (fpsr) #x08000000)
+(setv 0 +v0s+) (setv 1 +v1s+) (setv 18 +v18+)
+(run-word #x2FB2F820 'sqrdmlsh-advsimd-elt-high-simd)
+(want "sqrdmlsh v0.2s, v1.2s, v18.s[3]" (v 0) #x00000000000000007FFFFFFFFFFFFFFF)
+(want "  fpsr" (fpsr) #x08000000)
+;; -2^63 + 2 x -2^31 x -2^30 = -2^62: -2^30
+(setv 0 +v0s+)
+(run-word #x7FB2D020 'sqrdmlah-advsimd-elt) (want "sqrdmlah s0, s1, v18.s[1]" (v 0) #xC0000000)
+(want "  fpsr" (fpsr) 0)
+(setv 0 +v0h+) (setv 1 +v1h+) (setv 15 #x00000000800000000000000000000000)
+(run-word #x7F5FF820 'sqrdmlsh-advsimd-elt) (want "sqrdmlsh h0, h1, v15.h[5]" (v 0) #x7FFF)
+(want "  fpsr" (fpsr) #x08000000)
+;; sizes 00 and 11 are undefined
+(setf (a64-exc *cpu*) 0)
+(a64-execute *cpu* (isa-encode 'a64 'sqrdmlah-advsimd-vec-accum-simd :q 1 :size 0 :rm 2 :rn 1 :rd 0))
+(want "sqrdmlah v0.16b: undefined" (a64-exc *cpu*) +exc-illegal+)
+(setf (a64-exc *cpu*) 0)
+(a64-execute *cpu* (isa-encode 'a64 'sqrdmlsh-advsimd-elt :size 3 :rn 1 :rd 0))
+(want "sqrdmlsh d0 (by element): undefined" (a64-exc *cpu*) +exc-illegal+)
+;; sdot, udot: four byte products added to each word, modulo 2^32; lane 0
+;; #x7FFFFFFF + 4 x 128 x 128 = #x8000FFFF signed (-128 squared) and unsigned
+(defconstant +b1+ #xFFFFFFFF04030201007F01FF80808080)
+(defconstant +b2+ #xFFFFFFFF08070605057FFFFF80808080)
+(defconstant +d+ #x00000000FFFFFFFF000000107FFFFFFF)
+(setv 0 +d+) (setv 1 +b1+) (setv 2 +b2+)
+(run-word #x4E829420 'sdot-advsimd-vec) (want "sdot v0.4s, v1.16b, v2.16b" (v 0) #x000000040000004500003F118000FFFF)
+(setv 0 +d+)
+(run-word #x2E829420 'udot-advsimd-vec) (want "udot v0.2s, v1.8b, v2.8b" (v 0) #x000000000000000000013E118000FFFF)
+(setv 0 +d+)
+(run-word #x4FB2E820 'sdot-advsimd-elt) (want "sdot v0.4s, v1.16b, v18.4b[3]" (v 0) #xFFFFFF84000001F5FFFFFF917FFFC1FF)
+(setv 0 +d+)
+(run-word #x6F82E020 'udot-advsimd-elt) (want "udot v0.4s, v1.16b, v2.4b[0]" (v 0) #x0001FE00000004FF0000BF908000FFFF)
+(want "  fpsr" (fpsr) 0)
+;; a size other than 10 is undefined
+(setf (a64-exc *cpu*) 0)
+(a64-execute *cpu* (isa-encode 'a64 'sdot-advsimd-vec :q 1 :size 1 :rm 2 :rn 1 :rd 0))
+(want "sdot with size 01: undefined" (a64-exc *cpu*) +exc-illegal+)
+(setf (a64-exc *cpu*) 0)
+(a64-execute *cpu* (isa-encode 'a64 'udot-advsimd-elt :q 1 :size 3 :rn 1 :rd 0))
+(want "udot (by element) with size 11: undefined" (a64-exc *cpu*) +exc-illegal+)
+
 (format t "~:[FAIL (~D)~;PASS~]~%" (= *fails* 0) *fails*)

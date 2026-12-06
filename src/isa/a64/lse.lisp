@@ -24,8 +24,8 @@
 ;;;; and X_set of 31 do.
 ;;;;
 ;;;; An instruction of the model feature :lse (ARMv8.1's FEAT_LSE): the
-;;;; el0 model has it, the a57 model not (ARMv8.0), so there they stay
-;;;; undefined.
+;;;; a78c model has it, the el0 and a57 models not (ARMv8.0), so there they
+;;;; stay undefined.
 
 (in-package :isa.a64)
 

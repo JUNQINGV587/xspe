@@ -53,3 +53,25 @@
 (defa64w ccmn-reg (w) (ccmp-body w nil (xreg rm w)))
 (defa64w ccmp-imm (w) (ccmp-body w t imm5))
 (defa64w ccmn-imm (w) (ccmp-body w nil imm5))
+
+;;; ---- the flag manipulation of FEAT_FlagM (ARMv8.4; model feature :flagm, the a78c model's) ----
+;; ([a64.sail] execute_aarch64_instrs_integer_flags_cfinv, _rmif, _setf.) The
+;; decode clauses make them UNDEFINED without the feature, and RMIF with sf 0
+;; and SETF with sf 1: the encodings fix sf, so another sf is a word no
+;; encoding decodes. CFINV inverts C. RMIF: bits lsb + 3 .. lsb of Xn rotated
+;; (Xn:Xn), each to the flag mask<i> selects (N 3, Z 2, C 1, V 0). SETF8,
+;; SETF16 (sz): N the top bit of the byte or halfword of Wn, Z that it is 0,
+;; V the top bit EOR the bit above it; C kept.
+(defa64 cfinv (:doc "cfinv") (:feature :flagm)
+  (set-reg-field nzcv c (- 1 (reg-field nzcv c))))
+
+(defa64 rmif (:doc "rmif") (:feature :flagm)
+  (let ((tmp (logand (rotr 64 (xreg rn 64) imm6) 15)))
+    (set-reg nzcv (logior (logand (reg nzcv) (logxor mask 15)) (logand tmp mask)))))
+
+(defa64 setf (:doc "setf8, setf16") (:feature :flagm)
+  (let* ((tmp (xreg rn 32)) (msb (if (= sz 1) 15 7)))
+    (set-reg-fields nzcv
+                    n (bit-at tmp msb)
+                    z (b2i (= (logand tmp (- (ash 1 (+ msb 1)) 1)) 0))
+                    v (logxor (bit-at tmp (+ msb 1)) (bit-at tmp msb)))))

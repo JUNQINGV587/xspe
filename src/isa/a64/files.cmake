@@ -5,13 +5,15 @@
 # gen/stubs.lisp is not loaded: it is the scaffold the semantics are copied from.
 #
 # XSPE_A64_MODEL: the CPU model the build loads (model/<name>.lisp, a core defmodel of the ISA a64): el0 (a
-# program at EL0 under an HLE system, Horizon's: the default) or a57 (the Switch's Cortex-A57 at EL0 to EL3,
-# with its MMU, its exceptions and interrupts, every physical access through the machine's bus); a machine
-# sets its default before this (src/sys/nx/machine.cmake: a57 in lle). sreg.lisp, el.lisp, mmu.lisp
+# Switch program at EL0 under an HLE system, Horizon's, with the Cortex-A57's instructions: the default), a78c
+# (a Switch 2 program at EL0 under an HLE system, with the Cortex-A78C's instructions) or a57 (the Switch's
+# Cortex-A57 at EL0 to EL3, with its MMU, its exceptions and interrupts, every physical access through the
+# machine's bus); a machine sets its default before this (src/sys/nx/machine.cmake: a57 in lle;
+# src/sys/ounce/machine.cmake: a78c). sreg.lisp, el.lisp, mmu.lisp
 # and bus.lisp are loaded for every model and define nothing without the a57 model's features.
 file(GLOB xspe_a64_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
 list(TRANSFORM xspe_a64_models REPLACE "\\.lisp$" "")
-set(XSPE_A64_MODEL el0 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a57)")
+set(XSPE_A64_MODEL el0 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57)")
 set_property(CACHE XSPE_A64_MODEL PROPERTY STRINGS ${xspe_a64_models})
 if(NOT XSPE_A64_MODEL IN_LIST xspe_a64_models)
     message(FATAL_ERROR "XSPE_A64_MODEL=${XSPE_A64_MODEL}: no such model (${xspe_a64_models})")
@@ -33,6 +35,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/branch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ldst.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lse.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pauth.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fpu.lisp

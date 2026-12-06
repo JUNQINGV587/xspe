@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # A64: AArch64 at EL0, and the privileged Cortex-A57
 
-The Switch 2's CPU runs A64 code at EL0; the Switch's Cortex-A57s run its
-firmware at EL3 and its kernel at EL1 (the a57 model, below). The description is made as
+A Switch program runs A64 code at EL0 on a Cortex-A57 (the el0 model), a
+Switch 2 program on a Cortex-A78C (the a78c model); the Switch's
+Cortex-A57s run its firmware at EL3 and its kernel at EL1 (the a57 model,
+below). The description is made as
 [docs/a64-from-sail.md](../../../docs/a64-from-sail.md) says: the encodings
 come from the decode clauses of ScarletNX's `a64.sail` ([SCARLETNX] in
 docs/refs.md: sail-arm's Armv9.4-A model, [SAILARM], BSD-3-Clause-Clear,
@@ -12,7 +14,8 @@ the semantics are written by hand in the normalized vocabulary
 
 | File | Contents |
 |---|---|
-| `model/el0.lisp` | the default model: EL0 only, SVC raises `:syscall` for the HLE system; the ordered accesses after ARMv8.0 (`:lor`, `:rcpc`, `:rcpc2`) and the atomics (`:lse`) |
+| `model/el0.lisp` | the default model, a Switch program: EL0 only, SVC raises `:syscall` for the HLE system; the Cortex-A57's instructions (ARMv8.0, crypto, CRC32), no feature after ARMv8.0 |
+| `model/a78c.lisp` | a Switch 2 program (src/sys/ounce): as el0, with the Cortex-A78C's features after ARMv8.0 ([SCARLETNX]'s a64.profile, target `ounce`): `:lor`, `:rcpc`, `:rcpc2`, `:lse`, `:rdm`, `:dotprod`, `:flagm`, `:ras`, `:pauth`; `:va-bits` 39 for XPAC |
 | `model/a57.lisp` | the Cortex-A57 (r1p1): features `:el2 :el3 :mmu`; MIDR, CTR, DCZID, CLIDR, CCSIDR, the AArch64 and AArch32 ID registers, the PA size, the SCTLR resets |
 | `sreg.lisp` | `*a57-sysregs*`: every system register of the a57 model, its encoding, access rule, kind and reset; `when-a64-has`; the slot indices `+sr-...+` |
 | `state.lisp` | `defisa a64`; `defregs` (`gpr`, 32 registers of 64 bits, 31 the SP; `nzcv`, a flags register; `vreg`, V0-V31 of 128 bits; `fpcr` with AHP, DN, FZ, RMode; `fpsr` with QC and the cumulative flags), `defexceptions`, `defcontrol`, `defmem` (little-endian); register 31 as ZR or SP (`xreg`, `xreg-sp`, `set-x`, `set-x-sp`); the flags of a sum and of a logical result |
@@ -20,22 +23,23 @@ the semantics are written by hand in the normalized vocabulary
 | `bus.lisp` | a57: `a64-bus-read8` .. `a64-bus-write64` (PA, NS) and `a64-excl-global`, notinline: the machine's |
 | `mmu.lisp` | a57: stage 1 translation of the 4 KiB granule (EL1&0, EL2, EL3), the TLB, the data accesses of the bodies (`a64-va-read8` ..), the fetch, AT, DC ZVA |
 | `defa.lisp` | `defa64enc` (a generated encoding), `defa64`, `defa64w` (the 32-bit and 64-bit encodings of one body) |
-| `gen/enc.lisp` | 821 encodings, one for each root decode clause of ScarletNX's `a64.roots` and of `tools/sailscaf/a64.roots` (B and BL; ERET, HVC, SMC, MSR (immediate), SYSL for the a57 model; UDF, and every ARMv8.0 FP, Advanced SIMD, crypto and CRC32 clause), two where `sf` is free (`-32`, `-64`), from `tools/sailscaf --a64`. A second decode function of one name gets a suffix: the scalar (sisd) form keeps the plain name (`add-advsimd`), the vector form is `-single-simd`, `-int-simd` ... |
+| `gen/enc.lisp` | 833 encodings, one for each root decode clause of ScarletNX's `a64.roots` and of `tools/sailscaf/a64.roots` (B and BL; ERET, HVC, SMC, MSR (immediate), SYSL for the a57 model; UDF, and every ARMv8.0 FP, Advanced SIMD, crypto and CRC32 clause; SQRDMLAH, SQRDMLSH, SDOT and UDOT for the a78c model), two where `sf` is free (`-32`, `-64`), from `tools/sailscaf --a64`. A second decode function of one name gets a suffix: the scalar (sisd) form keeps the plain name (`add-advsimd`), the vector form is `-single-simd`, `-int-simd` ... |
 | `gen/stubs.lisp` | not loaded: each encoding's decode and execute functions as comments, the Sail primitives they reach with their norm forms, and a `(todo)` body |
 | `int.lisp` | ADD, ADDS, SUB, SUBS (immediate, shifted register, extended register), ADC, ADCS, SBC, SBCS, AND, ANDS, ORR, EOR (immediate), AND, ANDS, ORR, EOR, EON, BIC, BICS, ORN (shifted register), LSLV, LSRV, ASRV, RORV, CLS, CLZ, RBIT, REV, REV16, REV32, UDF |
 | `move.lisp` | MOVZ, MOVN, MOVK; SBFM, BFM, UBFM (LSL, LSR, ASR, SBFX, UBFX, BFI, BFXIL, SXTB, UXTH ... are these); EXTR (ROR immediate) |
-| `cond.lisp` | CSEL, CSINC, CSINV, CSNEG (CSET, CSETM, CINC, CNEG ... are these); CCMP, CCMN (register, immediate); ConditionHolds |
+| `cond.lisp` | CSEL, CSINC, CSINV, CSNEG (CSET, CSETM, CINC, CNEG ... are these); CCMP, CCMN (register, immediate); ConditionHolds; CFINV, RMIF, SETF8, SETF16 (FEAT_FlagM, `:flagm`) |
 | `mul.lisp` | MADD, MSUB (MUL, MNEG), SMADDL, UMADDL, SMSUBL, UMSUBL, SMULH, UMULH (the core's `mulh`), SDIV, UDIV (a divisor of 0 gives 0, INT_MIN / -1 gives INT_MIN) |
 | `branch.lisp` | B, BL, BR, BLR, RET, B.cond, CBZ, CBNZ, TBZ, TBNZ (`branch-to`, `pc-rel`, `link-address`), ADR, ADRP |
 | `ldst.lisp` | the integer loads and stores in every addressing form (LDR, STR, LDRB, LDRH, LDRSB, LDRSH, LDRSW: post-indexed, pre-indexed, unsigned offset, unscaled LDUR/STUR, unprivileged LDTR/STTR, register offset; literal), the pairs (LDP, STP, LDPSW, LDNP, STNP), the prefetches (PRFM, PRFUM: nothing), the exclusives (LDXR, LDAXR, STXR, STLXR of each size, LDXP, LDAXP, STXP, STLXP, CLREX) on a value-based monitor, the ordered accesses (LDAR, STLR, LDLAR, STLLR, LDAPR, LDAPUR, STLUR, LDAPURS*), SVC, BRK and HLT. A field the decode clause fixes in part is fixed by `defa64x`, one instruction for each value |
 | `lse.lisp` | the atomics of FEAT_LSE (model feature `:lse`): LDADD, LDCLR, LDEOR, LDSET, LDSMAX, LDSMIN, LDUMAX, LDUMIN, SWP (and ST<op>, Rt XZR), CAS, CASP, of each size and each order (A, L, AL: one body each, sequentially consistent as nx.sail's MemAtomic is), on core's `rmw-mem`: with the `a64-cas` switch a host atomic in the stripe of its line, else the plain read and write. An odd Rs or Rt of CASP is undefined |
-| `sys.lisp` | MRS and MSR of the EL0 system registers (NZCV, FPCR, FPSR, TPIDR_EL0, TPIDRRO_EL0 read only, CTR_EL0, DCZID_EL0, CNTFRQ_EL0, CNTVCT_EL0 and CNTPCT_EL0 from `host-a64-counter`), SYS (DC ZVA; IC IVAU, DC CVAC, CVAU, CVAP, CIVAC do nothing), HINT (NOP, YIELD...), DMB, DSB, ISB; any other register or SYS is undefined at EL0 |
+| `pauth.lisp` | pointer authentication (FEAT_PAuth, `:pauth`) with the keys disabled, as ScarletNX runs it (HYPOTHESIS, Q4 (a) of the Switch 2's plan): PACIA .. PACDZB and AUTIA .. AUTDZB leave the pointer as it is, XPACI, XPACD, XPACLRI strip it (bits 63 .. 39 from bit 55), PACGA is ScarletNX's fixed mix, BRAA .. BLRABZ, RETAA, RETAB branch to the pointer, LDRAA, LDRAB load at it; PAC-ADD and PAC-AUTH hold the choice of the keys |
+| `sys.lisp` | MRS and MSR of the EL0 system registers (NZCV, FPCR, FPSR, TPIDR_EL0, TPIDRRO_EL0 read only, CTR_EL0, DCZID_EL0, CNTFRQ_EL0, CNTVCT_EL0 and CNTPCT_EL0 from `host-a64-counter`), SYS (DC ZVA; IC IVAU, DC CVAC, CVAU, CVAP, CIVAC do nothing), HINT (NOP, YIELD..., and the PAuth hints, NOPs with the keys disabled), ESB (FEAT_RAS, `:ras`: nothing at EL0), DMB, DSB, ISB; any other register or SYS is undefined at EL0 |
 | `fp.lisp` | the FP rules around the core's IEEE primitives, from [SAILARM]'s `v8_base.sail`: FPCR's modes (RMode, FZ with IDC and UFC, DN, AHP), NaN processing and order, tininess before rounding, FPSR's flags (only where the build has `:hle`'s flag tracking); FPMulAdd, FPMulX, FPCompare, FPRoundInt, FPMax/Min(Num), FPRecpX, FPToFixed, FixedToFP, FPConvert (single, double, half; round to odd), the reciprocal and square root estimates and steps, URECPE and URSQRTE |
 | `fpu.lisp` | the scalar FP: FMOV (register, immediate, general), FABS, FNEG, FSQRT, FADD, FSUB, FMUL, FNMUL, FDIV, FMAX, FMIN, FMAXNM, FMINNM, FMADD, FMSUB, FNMADD, FNMSUB, FCMP, FCMPE, FCCMP, FCCMPE, FCSEL, FCVT, FRINTN/A/P/M/Z/X/I, FCVT{N,A,P,M,Z}{S,U}, SCVTF, UCVTF (integer and fixed point) |
 | `vldst.lisp` | the loads and stores of V registers: LDR, STR (B, H, S, D, Q in every addressing form), LDP, STP, LDNP, STNP, LDR (literal), LD1-LD4 and ST1-ST4 (multiple and single structures, post-indexed), LD1R-LD4R |
 | `simd.lisp` | the Advanced SIMD vocabulary: `vsized`, `ssized`, `fsized` (one body per element size), `vmap` (a vector map over its 64-bit halves), `smap` (the scalar forms), `velems`, `part`, `set-narrow`, `satq` (with FPSR.QC), and the modified immediates' body (AdvSIMDExpandImm), which the shifts by immediate run for immh 0000 |
-| `vint.lisp` | three same (ADD, SUB, the halving adds, SQADD ... the compares, MAX, MIN, ABD, ABA, MLA, MLS, MUL, PMUL, SQDMULH, SQRDMULH, the logic, BSL, BIT, BIF), pairwise (ADDP, SMAXP ...), across lanes (ADDV, SADDLV, SMAXV ...), two-register misc (ABS, NEG, SQABS, SQNEG, SUQADD, USQADD, CLS, CLZ, CNT, NOT, RBIT, REV16/32/64, SADDLP, SADALP ..., URECPE, URSQRTE, the compares against zero) |
-| `vlong.lisp` | three different (SADDL ... SSUBW, ADDHN, RADDHN, SUBHN, RSUBHN, SABAL, SABDL, SMLAL, SMLSL, SMULL and the unsigned, SQDMULL, SQDMLAL, SQDMLSL, PMULL of 8 and 64 bits), by element (MUL, MLA, MLS, SMULL ..., SQDMULL ..., SQDMULH, SQRDMULH) |
+| `vint.lisp` | three same (ADD, SUB, the halving adds, SQADD ... the compares, MAX, MIN, ABD, ABA, MLA, MLS, MUL, PMUL, SQDMULH, SQRDMULH, SQRDMLAH and SQRDMLSH (FEAT_RDM, `:rdm`), SDOT and UDOT (FEAT_DotProd, `:dotprod`), the logic, BSL, BIT, BIF), pairwise (ADDP, SMAXP ...), across lanes (ADDV, SADDLV, SMAXV ...), two-register misc (ABS, NEG, SQABS, SQNEG, SUQADD, USQADD, CLS, CLZ, CNT, NOT, RBIT, REV16/32/64, SADDLP, SADALP ..., URECPE, URSQRTE, the compares against zero) |
+| `vlong.lisp` | three different (SADDL ... SSUBW, ADDHN, RADDHN, SUBHN, RSUBHN, SABAL, SABDL, SMLAL, SMLSL, SMULL and the unsigned, SQDMULL, SQDMLAL, SQDMLSL, PMULL of 8 and 64 bits), by element (MUL, MLA, MLS, SMULL ..., SQDMULL ..., SQDMULH, SQRDMULH, SQRDMLAH, SQRDMLSH, SDOT, UDOT) |
 | `vshift.lisp` | the shifts by immediate (SSHR ... URSRA, SHL, SLI, SRI, SQSHL, UQSHL, SQSHLU, SHRN ... SQRSHRUN, SSHLL, USHLL, SHLL, XTN, SQXTN, UQXTN, SQXTUN) and by register (SSHL ... UQRSHL) |
 | `vperm.lisp` | DUP, INS, SMOV, UMOV, ZIP1/2, UZP1/2, TRN1/2, EXT, TBL, TBX, MOVI, MVNI, ORR, BIC (immediate), FMOV (vector, immediate) |
 | `vfp.lisp` | the vector and scalar Advanced SIMD FP: three same (FADD ... FMLA, FMLS, FMULX, FABD, FRECPS, FRSQRTS, the compares), the compares against zero, FABS, FNEG, FSQRT, FRINT*, FRECPE, FRSQRTE, FRECPX, the conversions (FCVT* to integers, SCVTF, UCVTF, the fixed-point forms, FCVTL, FCVTN, FCVTXN), pairwise, across lanes (FMAXV ...), by element (FMUL, FMULX, FMLA, FMLS) |
@@ -77,30 +81,48 @@ of them, evaluated, lowered with the plain read and write
 (`lower_a64lse_cas`). `a64_lse_kernel` and `a64_lse_host`
 (tests/sys/horizon, `lse.s`) run four guest threads of them on Horizon's
 kernel, in the deterministic mode and on host threads: a count that an
-atomic loses comes out short. `a64_qemu_a78c` runs `qemu/body.s` and
-`qemu/lse.s` in qemu-aarch64 -cpu neoverse-v1, a CPU with FEAT_LSE (qemu
-has no Cortex-A78C).
+atomic loses comes out short. `a64_qemu_a78c` runs `qemu/body.s`,
+`qemu/lse.s` and `qemu/a78c.s` (RDM, DotProd, FlagM) on the a78c model and
+in qemu-aarch64 -cpu neoverse-v1, a CPU with those features (qemu has no
+Cortex-A78C; PAuth is left out, as Linux runs a program with its keys
+enabled).
+
+The A78C's other features: `a64_sem` has FlagM's and PAuth's cases
+(the keys disabled: a pointer signed, authenticated and branched to as it
+is; XPAC's strip at bit 55; PACGA's mix against ScarletNX's AddPACGA
+worked out apart), `a64_vsem` RDM's and DotProd's (the saturation and QC,
+the rounding of a negative sum, the 64-bit and scalar forms, each by
+element, the sizes that are undefined). Both run on the a78c model.
+`a64_undef_a78c` and `a64_undef_el0` (`undef.lisp`) run the same words in
+the two EL0 models: each A78C feature runs in a78c and is undefined in el0
+(its hints NOPs: XPACLRI strips X30 only in a78c); the features the A78C
+has not (JSCVT, FCMA, BF16, I8MM, SHA512, SHA3, SM3, FlagM2, FRINTTS, MSR
+and MRS SSBS, DIT) and MSR PAN and UAO at EL0 are undefined in both.
 
 ## Not implemented
 
-The encodings of features the Cortex-A57 does not have ([A57TRM]) have
-no semantics, so they are undefined (LSE and the ordered accesses after
-ARMv8.0 are the el0 model's, for the Switch 2: in the a57 model they are
-undefined too): FlagM (CFINV, RMIF, SETF8/16),
-pointer authentication beyond the hints (AUT*, PAC*, XPAC, BLRA*, BRA*,
-RETA*, LDRA*), BC.cond, BTI,
-CHKFEAT, CLRBHB, GCSB, ESB, DGH, CSDB, FRINT32X/Z, FRINT64X/Z, FJCVTZS
-and BFCVT. The roots leave out FEAT_FP16's half-precision arithmetic,
-BF16, the dot products, FCMLA, FCADD, FMLAL, SQRDMLAH, SHA512, SHA3, SM3
-and SM4 (tools/sailscaf/a64.roots names them).
+The encodings of features neither the Cortex-A57 ([A57TRM]) nor the
+Cortex-A78C has have no semantics, so they are undefined in every model:
+BC.cond, CHKFEAT, CLRBHB, GCSB, DGH, CSDB, FRINT32X/Z, FRINT64X/Z,
+FJCVTZS and BFCVT (BTI is a hint, a NOP). The A78C's features after
+ARMv8.0 (LSE, the ordered accesses, RDM, DotProd, FlagM, ESB, PAuth) are
+the a78c model's: in el0 and a57 they are undefined too, their hints
+NOPs. The roots leave out FEAT_FP16's half-precision arithmetic (the next
+step of the Switch 2's plan), BF16, FCMLA, FCADD, FMLAL, USDOT, SUDOT,
+SHA512, SHA3, SM3 and SM4 (tools/sailscaf/a64.roots names them).
 
 ## Models
 
-`XSPE_A64_MODEL` (src/isa/a64/files.cmake) is `el0` (the default) or
-`a57`; the nx machine's lle mode selects `a57` (src/sys/nx/machine.cmake).
-The choice is made when the description is built (`feature-case`,
-`when-a64-has`): the el0 model has none of the a57 model's slots, bodies
-or tests, and runs as before.
+`XSPE_A64_MODEL` (src/isa/a64/files.cmake) is `el0` (the default),
+`a78c` or `a57`; the nx machine's lle mode selects `a57`
+(src/sys/nx/machine.cmake), the ounce machine `a78c`
+(src/sys/ounce/machine.cmake). The choice is made when the description is
+built (`feature-case`, `when-a64-has`, an instruction's `:feature`): the
+el0 and a78c models have none of the a57 model's slots, bodies or tests,
+and el0 has none of a78c's instructions. A test names the model it is
+written for (`XSPE_A64_EL0`, `XSPE_A64_A78C`, `XSPE_A64_A57`,
+tests/CMakeLists.txt): one with an instruction after ARMv8.0 runs on
+a78c.
 
 The a57 model is a Cortex-A57 at EL0 to EL3, all AArch64, after
 [SAILARM]'s `v8_base.sail` (ARMv8.0: no PAN, no LSE, no hardware Access

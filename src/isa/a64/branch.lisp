@@ -4,8 +4,9 @@
 ;;;; As int.lisp: the Sail of gen/stubs.lisp (a64.sail) in the normalized
 ;;;; vocabulary: BRANCH-TO, PC-REL (from the branch's own address,
 ;;;; DEFCONTROL's :rel-base :pc) and LINK-ADDRESS (pc + 4). A branch ends a
-;;;; block. Pointer authentication (BRAA, RETAA ...) and BTI are not here:
-;;;; nx.sail disables them at EL0.
+;;;; block. Pointer authentication's branches (BRAA, RETAA ...) are in
+;;;; pauth.lisp (the a78c model); BTI is a hint, a NOP (nx.sail: Horizon maps
+;;;; no guarded page).
 
 (in-package :isa.a64)
 

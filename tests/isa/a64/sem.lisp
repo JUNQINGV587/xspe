@@ -383,5 +383,75 @@
 (run-word #x08237CC4 'casp-32) (want "casp, Rs 3: undefined" (a64-exc *cpu*) +exc-illegal+)
 (want "  memory" (m64 #x61D0) #x2222222211111111)
 
+;;; ---- the flag manipulation (FEAT_FlagM, cond.lisp): llvm-mc -mattr=+flagm ---------
+;; CFINV inverts C alone
+(flags #b0010) (run-word #xD500401F 'cfinv) (want "cfinv (C 1)" (a64-nzcv *cpu*) #b0000)
+(flags #b1101) (run-word #xD500401F 'cfinv) (want "cfinv (C 0)" (a64-nzcv *cpu*) #b1111)
+;; rmif x1, #63, #15: Xn rotated right by 63 is Xn rotated left by 1: bit 63 comes to bit 0
+(flags 0) (setx 1 #x8000000000000004)
+(run-word #xBA1F842F 'rmif) (want "rmif x1, #63, #15" (a64-nzcv *cpu*) #b1001)
+;; rmif x2, #4, #6: bits 7 .. 4 (1111) to Z and C only; N and V kept
+(flags #b1000) (setx 2 #xF0)
+(run-word #xBA020446 'rmif) (want "rmif x2, #4, #6" (a64-nzcv *cpu*) #b1110)
+;; setf8 w1: the byte #x80: N, not Z, V = bit 8 EOR bit 7 = 0; C kept
+(flags #b0010) (setx 1 #x180)
+(run-word #x3A00082D 'setf) (want "setf8 w1" (a64-nzcv *cpu*) #b1010)
+;; setf16 w3: the halfword 0: Z; V = bit 16 EOR bit 15 = 1; C kept (0)
+(flags 0) (setx 3 #x10000)
+(run-word #x3A00486D 'setf) (want "setf16 w3" (a64-nzcv *cpu*) #b0101)
+
+;;; ---- pointer authentication (FEAT_PAuth, pauth.lisp): llvm-mc -mattr=+pauth -----
+;; the keys disabled (Q4 (a)): a signed or authenticated pointer is the pointer
+(setx 31 #x7FFFF000) (setx 1 #x0000007F12345678)
+(run-word #xDAC103E1 'pacia) (want "pacia x1, sp" (x 1) #x0000007F12345678)
+(setx 2 #xFF00000000001000)
+(run-word #xDAC123E2 'pacia) (want "paciza x2" (x 2) #xFF00000000001000)
+(setx 3 #x00AB000000002000) (setx 4 5)
+(run-word #xDAC11C83 'autdb) (want "autdb x3, x4" (x 3) #x00AB000000002000)
+(setx 5 #x1234)
+(run-word #xDAC13FE5 'autdb) (want "autdzb x5" (x 5) #x1234)
+;; the Z forms with Rn not 31 are undefined
+(run1 'autia :z 1 :rn 2 :rd 3) (want "autiza with Rn 2: undefined" (a64-exc *cpu*) +exc-illegal+)
+(run1 'pacdb :z 1 :rn 0 :rd 3) (want "pacdzb with Rn 0: undefined" (a64-exc *cpu*) +exc-illegal+)
+;; XPAC: bits 63 .. 39 become bit 55 (Horizon's 39-bit addresses, no top-byte ignore)
+(setx 4 #x123456789ABCDEF0)
+(run-word #xDAC143E4 'xpac) (want "xpaci x4 (bit 55 0)" (x 4) #x000000789ABCDEF0)
+(setx 5 #xFFAA001234567890)
+(run-word #xDAC147E5 'xpac) (want "xpacd x5 (bit 55 1)" (x 5) #xFFFFFF9234567890)
+(setx 30 #x00FF000000401000)
+(run-word #xD50320FF 'xpac-strip-hint) (want "xpaclri" (x 30) #xFFFFFF8000401000)
+;; PACGA: ScarletNX's mix in the top half (values of nx.sail's AddPACGA worked
+;; out apart, in Python), the low half 0; Rm 31 is the SP
+(setx 2 #x0123456789ABCDEF) (setx 31 #x7FFFF000)
+(run-word #x9ADF3041 'pacga) (want "pacga x1, x2, sp" (x 1) #x032740B900000000)
+(setx 7 #xFFFFFFFFFFFFFFFF) (setx 8 #xFFFFFFFFFFFFFFFF)
+(run-word #x9AC830E6 'pacga) (want "pacga x6, x7, x8" (x 6) #x8958DE8400000000)
+(setx 7 0) (setx 8 0)
+(run-word #x9AC830E6 'pacga) (want "pacga x6, x7, x8 (0, 0)" (x 6) 0)
+;; the branches: to the authenticated Xn (X30 for RETAA, RETAB); BLRA* link
+(setx 1 #x12345678) (setx 2 99)
+(want "braa x1, x2" (step-at +p+ #xD71F0822 'bra) #x12345678)
+(setx 3 #x5000)
+(want "brabz x3" (step-at +p+ #xD61F0C7F 'bra) #x5000)
+(setx 4 #x6000)
+(want "blraa x4, sp" (step-at +p+ #xD73F089F 'blra) #x6000)
+(want "  x30" (x 30) (+ +p+ 4))
+(setx 30 #x7000)
+(want "blrabz x30: the old x30" (step-at +p+ #xD63F0FDF 'blra) #x7000)
+(want "  x30" (x 30) (+ +p+ 4))
+(setx 30 #x8000)
+(want "retaa" (step-at +p+ #xD65F0BFF 'reta) #x8000)
+(want "retab" (step-at +p+ #xD65F0FFF 'reta) #x8000)
+;; the Z 0 forms with Rm not 31 are undefined
+(run1 'bra :z 0 :m 0 :rn 1 :rm 2) (want "braaz with Rm 2: undefined" (a64-exc *cpu*) +exc-illegal+)
+(run1 'blra :z 0 :m 1 :rn 1 :rm 0) (want "blrabz with Rm 0: undefined" (a64-exc *cpu*) +exc-illegal+)
+;; LDRAA, LDRAB: S:imm9 * 8 (-4096 .. 4088), the write-back
+(sm64 #x9000 #x1122334455667788) (setx 2 #xA000)
+(run-word #xF8600C41 'ldra) (want "ldraa x1, [x2, #-4096]!" (x 1) #x1122334455667788)
+(want "  x2" (x 2) #x9000)
+(sm64 #x9108 #x99AABBCCDDEEFF00) (setx 31 #x9100)
+(run-word #xF8A017E3 'ldra) (want "ldrab x3, [sp, #8]" (x 3) #x99AABBCCDDEEFF00)
+(want "  sp" (x 31) #x9100)
+
 (format t "~D encodings, ~D with semantics~%" (length (a64-encodings)) (length (isa-insns (find-isa 'a64))))
 (format t "~:[FAIL~;PASS~]~%" (= *fails* 0))

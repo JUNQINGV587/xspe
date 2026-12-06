@@ -2,21 +2,28 @@
 # A64 (docs/a64-from-sail.md): the instruction groups on words
 # llvm-mc encoded, and a program evaluated and lowered to C.
 set(a64_t ${CMAKE_CURRENT_LIST_DIR})
-# each test names its model's files (XSPE_A64_EL0, XSPE_A64_A57: tests/CMakeLists.txt)
-xspe_eval_test(a64_sem ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/sem.lisp)
+# each test names its model's files (XSPE_A64_EL0, XSPE_A64_A78C, XSPE_A64_A57: tests/CMakeLists.txt). A test
+# with an instruction after ARMv8.0 (the atomics, the ordered accesses after LDAR, FlagM, PAuth, RDM, DotProd)
+# runs on a78c, which has every instruction of el0 and those
+xspe_eval_test(a64_sem ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/sem.lisp)
 # the SIMD and FP, crypto, CRC32 and the other integer instructions on hand-worked values
-xspe_eval_test(a64_vsem ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/vsem.lisp)
+xspe_eval_test(a64_vsem ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/vsem.lisp)
+# the encodings each EL0 model leaves undefined where its console does (Q3 of the Switch 2's plan): the
+# Cortex-A78C's features after ARMv8.0 run in a78c and are UNDEFINED in el0 (their hints NOPs); the features
+# the A78C has not are UNDEFINED in both
+xspe_eval_test(a64_undef_a78c ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/undef.lisp)
+xspe_eval_test(a64_undef_el0 ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/undef.lisp)
 xspe_eval_test(a64_prog ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/prog.lisp ${a64_t}/run.lisp)
 xspe_lower_test(a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/prog.lisp)
 # the same for a program of SIMD and FP instructions
 xspe_eval_test(a64_vprog ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/vprog.lisp ${a64_t}/run.lisp)
 xspe_lower_test(a64v ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/vprog.lisp)
 # the loads and stores, the exclusives, the ordered accesses, SVC and BRK
-xspe_eval_test(a64_ldst ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/ldst.lisp)
+xspe_eval_test(a64_ldst ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/ldst.lisp)
 # the store-exclusives as host compare-and-swaps (the a64-cas switch,
 # XSPE_THREADS_HOST): with one thread, the same results, evaluated and lowered
 ctil_golden(a64_ldst_cas --eval ${XSPE_GOLDEN_DIR}/a64_ldst.out
-    ${XSPE_CORE} ${xspe_tests}/core/casmode.lisp ${XSPE_A64_EL0} ${a64_t}/ldst.lisp)
+    ${XSPE_CORE} ${xspe_tests}/core/casmode.lisp ${XSPE_A64_A78C} ${a64_t}/ldst.lisp)
 add_test(NAME lower_a64_cas
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
@@ -27,13 +34,13 @@ set_tests_properties(lower_a64_cas PROPERTIES LABELS golden)
 # core's RMW-MEM), with the same results; a program of them evaluated, lowered with the plain read and write,
 # and lowered with the unix resolute's host atomics, all three with the same output
 ctil_golden(a64_sem_cas --eval ${XSPE_GOLDEN_DIR}/a64_sem.out
-    ${XSPE_CORE} ${xspe_tests}/core/casmode.lisp ${XSPE_A64_EL0} ${a64_t}/sem.lisp)
-xspe_eval_test(a64_lseprog ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/lseprog.lisp ${a64_t}/run.lisp)
-xspe_lower_test(a64lse ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/lseprog.lisp)
+    ${XSPE_CORE} ${xspe_tests}/core/casmode.lisp ${XSPE_A64_A78C} ${a64_t}/sem.lisp)
+xspe_eval_test(a64_lseprog ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/lseprog.lisp ${a64_t}/run.lisp)
+xspe_lower_test(a64lse ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/lseprog.lisp)
 add_test(NAME lower_a64lse_cas
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-        "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_EL0};${a64_t}/lseprog.lisp"
+        "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_A78C};${a64_t}/lseprog.lisp"
         -DNAME=a64lse_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64lse.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_a64lse_cas PROPERTIES LABELS golden)
 # the system instructions at EL0: MRS, MSR, DC ZVA, hints and barriers
@@ -47,16 +54,19 @@ find_program(XSPE_LD_LLD ld.lld)
 if(XSPE_QEMU_AARCH64 AND XSPE_LLVM_MC AND XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY)
     set(a64_qemu_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0})
     string(REPLACE ";" "\;" a64_qemu_lisp "${a64_qemu_lisp}")
+    set(a64_qemu_a78c_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_A78C})
+    string(REPLACE ";" "\;" a64_qemu_a78c_lisp "${a64_qemu_a78c_lisp}")
     add_test(NAME a64_qemu
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
             -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu -P ${a64_t}/qemu/qemu.cmake)
-    # the same routines and the atomics (qemu/lse.s: FEAT_LSE) in a CPU of qemu's that has every EL0
-    # feature of the Switch 2's Cortex-A78C (src/sys/ounce/README.md); qemu has no A78C of its own
+    # the same routines, the atomics (qemu/lse.s: FEAT_LSE) and RDM, DotProd and FlagM (qemu/a78c.s) on the
+    # a78c model, in a CPU of qemu's that has every EL0 feature of the Switch 2's Cortex-A78C
+    # (src/sys/ounce/README.md); qemu has no A78C of its own
     add_test(NAME a64_qemu_a78c
-        COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DCPU=neoverse-v1 -DBODIES=body,lse
+        COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DCPU=neoverse-v1 -DBODIES=body,lse,a78c
             -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil>
-            "-DLISP=${a64_qemu_lisp}" -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_a78c
+            "-DLISP=${a64_qemu_a78c_lisp}" -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_a78c
             -P ${a64_t}/qemu/qemu.cmake)
     # the SIMD and FP groups: a record after each checked instruction (qemu/simd.cmake)
     add_test(NAME a64_qemu_simd

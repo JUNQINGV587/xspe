@@ -101,14 +101,15 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set_tests_properties(lower_horizon_kernel_host PROPERTIES LABELS golden TIMEOUT 300 FIXTURES_REQUIRED horizon_fix)
     # A64's atomics (FEAT_LSE, src/isa/a64/lse.lisp) from four threads of lse.s, on the same kernel: in the
     # deterministic mode (evaluated), and in the host mode (lowered, a host thread for each guest thread, the
-    # atomics host atomics: the a64-cas switch), where an atomic that another thread splits loses a count
-    xspe_eval_test(a64_lse_kernel ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
+    # atomics host atomics: the a64-cas switch), where an atomic that another thread splits loses a count. On the
+    # a78c model, which has FEAT_LSE (el0, the Switch's, has not)
+    xspe_eval_test(a64_lse_kernel ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_A78C} ${hz_area_svc} ${hz_kernel}
         ${hz_out}/kpaths.lisp ${hz_t}/lsekern.lisp ${hz_t}/lserun.lisp)
     set_tests_properties(a64_lse_kernel PROPERTIES FIXTURES_REQUIRED horizon_fix)
     add_test(NAME a64_lse_host
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_BINARY_DIR}/tests/lower
-            "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/tests/sched/hostmode.lisp;${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_kernel};${hz_out}/kpaths.lisp;${hz_t}/lsekern.lisp;${hz_t}/lsehost.lisp"
+            "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/tests/sched/hostmode.lisp;${XSPE_LIB};${XSPE_A64_A78C};${hz_area_svc};${hz_kernel};${hz_out}/kpaths.lisp;${hz_t}/lsekern.lisp;${hz_t}/lsehost.lisp"
             -DNAME=a64_lse_host -DEXPECTED=${XSPE_GOLDEN_DIR}/a64_lse_host.out ${xspe_golden_args}
             -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(a64_lse_host PROPERTIES LABELS golden TIMEOUT 300 FIXTURES_REQUIRED horizon_fix)

@@ -107,6 +107,32 @@
 (defa64 sqrdmulh-advsimd-vec (:doc "sqrdmulh (scalar)") (s3 (1 2) (qdmulh esize (sext esize x) (sext esize y) t)))
 (defa64 sqrdmulh-advsimd-vec-doubling-simd (:doc "sqrdmulh (vector)") (v3 (1 2) (qdmulh esize (sext esize x) (sext esize y) t)))
 
+;; _mul_int_doubling_accum: SQRDMLAH, SQRDMLSH (FEAT_RDM, ARMv8.1; model
+;; feature :rdm, the a78c model's): Vd's element C as the high half, plus or
+;; minus 2 A B, then the high half rounded (+ 2^(esize - 1)) and saturated.
+;; Sizes 01 and 10 only. The sum is exact before the round, as the Sail's
+;; integers are: 2 esize + 2 bits
+(defmacro qrdmlah (esize a b c sub)
+  `(ssatq ,esize (ash (+ (,(if sub '- '+) (ash ,c ,esize) (* 2 ,a ,b)) ,(ash 1 (- esize 1))) ,(- esize))))
+(defa64 sqrdmlah-advsimd-vec (:doc "sqrdmlah (scalar)") (:feature :rdm)
+  (s3 (1 2) (qrdmlah esize (sext esize x) (sext esize y) (sext esize z) nil)))
+(defa64 sqrdmlah-advsimd-vec-accum-simd (:doc "sqrdmlah (vector)") (:feature :rdm)
+  (v3 (1 2) (qrdmlah esize (sext esize x) (sext esize y) (sext esize z) nil)))
+(defa64 sqrdmlsh-advsimd-vec (:doc "sqrdmlsh (scalar)") (:feature :rdm)
+  (s3 (1 2) (qrdmlah esize (sext esize x) (sext esize y) (sext esize z) t)))
+(defa64 sqrdmlsh-advsimd-vec-accum-simd (:doc "sqrdmlsh (vector)") (:feature :rdm)
+  (v3 (1 2) (qrdmlah esize (sext esize x) (sext esize y) (sext esize z) t)))
+
+;; _mul_int_dotp: SDOT, UDOT (FEAT_DotProd, ARMv8.2; model feature :dotprod,
+;; the a78c model's): each 32-bit element of Vd plus the four products of the
+;; bytes of the same element of Vn and Vm, signed (U 0) or unsigned (U 1),
+;; modulo 2^32. Size 10 only
+(defmacro dot4 (u x y z)
+  `(+ ,z ,@(loop for i below 4
+                 collect `(* (int-of 8 (bit-field ,x ,(* 8 i) 8) ,u) (int-of 8 (bit-field ,y ,(* 8 i) 8) ,u)))))
+(defa64 sdot-advsimd-vec (:doc "sdot (vector)") (:feature :dotprod) (v3 (2) (dot4 0 x y z)))
+(defa64 udot-advsimd-vec (:doc "udot (vector)") (:feature :dotprod) (v3 (2) (dot4 1 x y z)))
+
 ;;; ---- pairwise ---------------------------------------------------------------------------------
 ;; element K of the concatenation Vm:Vn at the datasize, A and B the values
 ;; of Vn and Vm, ELEMENTS their elements

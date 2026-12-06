@@ -13,8 +13,8 @@ facts here (docs/refs.md).
 The first two steps of the Switch 2's plan are done: the machine, its
 build and its loader, then the system's parameters (the regions and the
 memory that GetInfo gives, the 31.25 MHz counter). A Switch 2 program loads and runs on Horizon's
-kernel as a Switch program does on `nx`, with the Switch's CPU and GPU
-descriptions.
+kernel as a Switch program does on `nx`, with the Cortex-A78C's CPU
+model (below) and the Switch's GPU descriptions.
 
 ```sh
 cmake -S . -B build-ounce -G Ninja -DXSPE_MACHINE=ounce && cmake --build build-ounce
@@ -40,11 +40,17 @@ The modes (`XSPE_MODE`, docs/design.md "HLE, MLE and LLE"):
 There is no `lle` mode: xspe has no description of the T239 and no boot
 chain to run on it.
 
-**The guests and the CPU model are the Switch's for now:** `a64`, `sm53`,
-`mme` and `maxwell` (the mle and hle builds load the `el0` model, as
-`nx`'s do). A window's title names the CPU `a78c`, a name only
-(`XSPE_MACHINE_CPU`: `ounce-a78c-hle`). The Switch 2 has a
-Cortex-A78C and an Ampere GPU (GA10F) with SM86 shaders and Turing's macro
+**The CPU is the Cortex-A78C:** the mle and hle builds load the A64 model
+`a78c` (src/isa/a64/model/a78c.lisp), and `a78c` is the CPU's name in a
+window's title. It has the A78C's instructions at EL0 and no more: LSE, RDM,
+DotProd, FlagM, ESB, the ordered accesses after ARMv8.0 and pointer
+authentication with the keys disabled, as ScarletNX runs them; FP16 comes in
+the next step. A Switch build loads `el0`, the Cortex-A57's instructions, so
+that each build gives UNDEF where its console does (`a64_undef_a78c`,
+`a64_undef_el0`).
+
+**The GPU's guests are the Switch's for now:** `sm53`, `mme` and `maxwell`.
+The Switch 2 has an Ampere GPU (GA10F) with SM86 shaders and Turing's macro
 unit ([SCARLETNX]). Each of those descriptions comes in a later step and
 replaces the Switch's in `machine.cmake`. Until then the GPU's methods and
 programs are read as the Switch's, which a Switch 2 program does not write,
@@ -131,9 +137,9 @@ of this machine (`ouncebuild.lisp`), evaluated and lowered.
 
 ## Plan
 
-The Switch 2's plan, after this step: LSE (done: the el0 model's `:lse`,
-src/isa/a64/lse.lisp), the A78C's EL0
-model and its features, FP16, nvdrv and the Ampere GPU model, the T239's
+The Switch 2's plan, after this step: LSE (done: src/isa/a64/lse.lisp),
+the A78C's EL0 model and its features (done: the a78c model), FP16, nvdrv
+and the Ampere GPU model, the T239's
 GOB and GMMU, the Turing macros, the Switch 2's services (gsv), then SM86
 to SPIR-V and the NVN2 hooks.
 

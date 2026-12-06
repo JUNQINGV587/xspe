@@ -189,6 +189,38 @@ casp x30, xzr, x0, x1, [x2]          0000000000000077
   memory + 8                         0000000000000006
 casp, Rs 3: undefined                0000000000000001
   memory                             2222222211111111
-821 encodings, 901 with semantics
+cfinv (C 1)                          0000000000000000
+cfinv (C 0)                          000000000000000F
+rmif x1, #63, #15                    0000000000000009
+rmif x2, #4, #6                      000000000000000E
+setf8 w1                             000000000000000A
+setf16 w3                            0000000000000005
+pacia x1, sp                         0000007F12345678
+paciza x2                            FF00000000001000
+autdb x3, x4                         00AB000000002000
+autdzb x5                            0000000000001234
+autiza with Rn 2: undefined          0000000000000001
+pacdzb with Rn 0: undefined          0000000000000001
+xpaci x4 (bit 55 0)                  000000789ABCDEF0
+xpacd x5 (bit 55 1)                  FFFFFF9234567890
+xpaclri                              FFFFFF8000401000
+pacga x1, x2, sp                     032740B900000000
+pacga x6, x7, x8                     8958DE8400000000
+pacga x6, x7, x8 (0, 0)              0000000000000000
+braa x1, x2                          0000000012345678
+brabz x3                             0000000000005000
+blraa x4, sp                         0000000000006000
+  x30                                0000000010000004
+blrabz x30: the old x30              0000000000007000
+  x30                                0000000010000004
+retaa                                0000000000008000
+retab                                0000000000008000
+braaz with Rm 2: undefined           0000000000000001
+blrabz with Rm 0: undefined          0000000000000001
+ldraa x1, [x2, #-4096]!              1122334455667788
+  x2                                 0000000000009000
+ldrab x3, [sp, #8]                   99AABBCCDDEEFF00
+  sp                                 0000000000009100
+833 encodings, 932 with semantics
 PASS
 [exit 0]

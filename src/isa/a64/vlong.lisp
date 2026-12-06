@@ -167,3 +167,27 @@
 (defa64 sqdmulh-advsimd-elt-high-simd (:doc "sqdmulh (by element)") (qdmulh-elt-v nil))
 (defa64 sqrdmulh-advsimd-elt (:doc "sqrdmulh (scalar, by element)") (qdmulh-elt-s t))
 (defa64 sqrdmulh-advsimd-elt-high-simd (:doc "sqrdmulh (by element)") (qdmulh-elt-v t))
+
+;; _element_mul_acc_high: SQRDMLAH, SQRDMLSH (by element; FEAT_RDM, model
+;; feature :rdm): vint.lisp's QRDMLAH on Vm's element
+(defmacro qrdmlah-elt-v (sub)
+  `(vsized (1 2)
+     (with-elt esize
+       (vmap esize ((x rn) (z rd)) (qrdmlah esize (sext esize x) (sext esize sc) (sext esize z) ,sub)))))
+(defmacro qrdmlah-elt-s (sub)
+  `(ssized (1 2)
+     (with-elt esize
+       (set-v rd esize (qrdmlah esize (sext esize (el esize (vreg rn) 0)) (sext esize sc)
+                                (sext esize (el esize (vreg rd) 0)) ,sub)))))
+(defa64 sqrdmlah-advsimd-elt (:doc "sqrdmlah (scalar, by element)") (:feature :rdm) (qrdmlah-elt-s nil))
+(defa64 sqrdmlah-advsimd-elt-high-simd (:doc "sqrdmlah (by element)") (:feature :rdm) (qrdmlah-elt-v nil))
+(defa64 sqrdmlsh-advsimd-elt (:doc "sqrdmlsh (scalar, by element)") (:feature :rdm) (qrdmlah-elt-s t))
+(defa64 sqrdmlsh-advsimd-elt-high-simd (:doc "sqrdmlsh (by element)") (:feature :rdm) (qrdmlah-elt-v t))
+
+;; _element_dotp: SDOT, UDOT (by element; FEAT_DotProd, model feature
+;; :dotprod): vint.lisp's DOT4 with the 32-bit element H:L of Vm (M:Rm) for
+;; every element of Vn. Size 10 only
+(defmacro dot-elt (u)
+  `(vsized (2) (with-elt esize (vmap esize ((x rn) (z rd)) (dot4 ,u x sc z)))))
+(defa64 sdot-advsimd-elt (:doc "sdot (by element)") (:feature :dotprod) (dot-elt 0))
+(defa64 udot-advsimd-elt (:doc "udot (by element)") (:feature :dotprod) (dot-elt 1))

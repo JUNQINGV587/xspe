@@ -203,7 +203,7 @@
 ;;; ---- _immediate_signed_offset_lda_stl): plain accesses on the interpreter ---------
 ;; LDLAR, STLLR are ARMv8.1's (FEAT_LOR), LDAPR ARMv8.3's (FEAT_LRCPC), LDAPUR
 ;; and STLUR ARMv8.4's (FEAT_LRCPC2) [SAILARM]: an instruction of the model
-;; features :lor, :rcpc, :rcpc2 (el0 has them, a57 not: ARMv8.0)
+;; features :lor, :rcpc, :rcpc2 (a78c has them, el0 and a57 not: ARMv8.0)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun ord-feature (name)
     (flet ((pre (p) (let ((n (symbol-name name))) (and (>= (length n) (length p)) (string= p (subseq n 0 (length p)))))))

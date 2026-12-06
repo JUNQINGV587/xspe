@@ -434,6 +434,14 @@
          (4 (setf (a64-event cpu) 1) (a64-send-event cpu))
          (5 (setf (a64-event cpu) 1)))))
     (t nil)))
+;; ESB (FEAT_RAS, model feature :ras, the a78c model's): HINT #16, which
+;; ARMv8.0 leaves a NOP (the HINT body above, in el0 and a57). With RAS it
+;; synchronizes the errors and takes an SError that is pending and not
+;; masked ([a64.sail] execute_aarch64_instrs_system_hints, SystemHintOp_ESB);
+;; at EL0 under an HLE system none is ever pending, so it does nothing.
+;; The PAuth hints are HINT's too: with the keys disabled they leave every
+;; register as it is (pauth.lisp), except XPACLRI, which strips X30
+(defa64 esb (:doc "esb") (:feature :ras) nil)
 (defa64 dmb (:doc "dmb") nil)
 (defa64 dsb (:doc "dsb") nil)
 (defa64 isb (:doc "isb") nil)

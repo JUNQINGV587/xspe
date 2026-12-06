@@ -16,7 +16,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     set(oz_area ${XSPE_LISP})
     set(XSPE_LISP ${XSPE_LISP_SAVED})
     set(XSPE_HORIZON_PARAMS ${oz_params_build})
-    xspe_eval_test(ounce_load ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${oz_area} ${oz_fix}/paths.lisp
+    xspe_eval_test(ounce_load ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_A78C} ${oz_area} ${oz_fix}/paths.lisp
         ${oz_t}/load.lisp)
     set_tests_properties(ounce_load PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()

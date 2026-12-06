@@ -49,7 +49,7 @@ if(XSPE_MODE STREQUAL "lle")
     list(APPEND XSPE_MACHINE_DEVICE_AREAS sys/nx/ccplex sys/nx/bpmp)
     # the CCPLEX's four Cortex-A57s privileged, EL0 to EL3 (src/isa/a64, the model a57; mle and hle: el0)
     if(NOT DEFINED CACHE{XSPE_A64_MODEL})
-        set(XSPE_A64_MODEL a57 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a57)")
+        set(XSPE_A64_MODEL a57 CACHE STRING "AArch64 CPU model: src/isa/a64/model/<model>.lisp (el0, a78c, a57)")
     endif()
 endif()
 # the binary only: the entry

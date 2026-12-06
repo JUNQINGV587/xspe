@@ -12,9 +12,10 @@ root decode_mrs_aarch64_instrs_system_register_system
 root decode_msr_reg_aarch64_instrs_system_register_system
 root decode_sys_aarch64_instrs_system_sysops
 # ARMv8.0-A's floating point, Advanced SIMD, and the Cryptographic Extension (AES, SHA-1,
-# SHA-256, PMULL): what the Cortex-A57 has ([A57TRM]). Left out, which the A57 has not:
-# FEAT_FP16 (the _fp16 forms), FEAT_BF16, FEAT_DotProd, FEAT_FHM (FMLAL), FEAT_FCMA,
-# FEAT_RDM (SQRDMLAH), FEAT_SHA512, FEAT_SHA3, FEAT_SM3, FEAT_SM4, FEAT_I8MM,
+# SHA-256, PMULL): what the Cortex-A57 has ([A57TRM]); and, after the list, FEAT_RDM and
+# FEAT_DotProd, which the Switch 2's Cortex-A78C adds (its a78c model). Left out, which neither
+# has, or which comes in a later step: FEAT_FP16 (the _fp16 forms), FEAT_BF16, FEAT_FHM (FMLAL),
+# FEAT_FCMA, FEAT_SHA512, FEAT_SHA3, FEAT_SM3, FEAT_SM4, FEAT_I8MM (USDOT, SUDOT),
 # FEAT_FRINTTS's vector forms, FEAT_LRCPC3's SIMD&FP forms
 root decode_abs_advsimd_aarch64_instrs_vector_arithmetic_unary_diff_neg_int_sisd
 root decode_add_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_add_wrapping_single_sisd
@@ -413,6 +414,19 @@ root decode_uzp2_advsimd_aarch64_instrs_vector_transfer_vector_permute_unzip
 root decode_xtn_advsimd_aarch64_instrs_vector_arithmetic_unary_extract_nosat
 root decode_zip1_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip
 root decode_zip2_advsimd_aarch64_instrs_vector_transfer_vector_permute_zip
+# FEAT_RDM (SQRDMLAH, SQRDMLSH) and FEAT_DotProd (SDOT, UDOT): the a78c model's ([SCARLETNX]'s a64.profile, target ounce)
+root decode_sqrdmlah_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_high_simd
+root decode_sqrdmlah_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_high_sisd
+root decode_sqrdmlah_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_accum_simd
+root decode_sqrdmlah_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_accum_sisd
+root decode_sqrdmlsh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_high_simd
+root decode_sqrdmlsh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_high_sisd
+root decode_sqrdmlsh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_accum_simd
+root decode_sqrdmlsh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_accum_sisd
+root decode_sdot_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_dotp
+root decode_sdot_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_dotp
+root decode_udot_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_dotp
+root decode_udot_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_dotp
 # UDF: permanently undefined
 root decode_udf_perm_undef_aarch64_instrs_udf
 # the privileged instructions of a Cortex-A57 at EL1-EL3 (the a57 model, src/isa/a64/el.lisp):
