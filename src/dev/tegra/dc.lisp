@@ -2,8 +2,9 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A scanout (src/dev/fb) with Tegra's registers, as [HEKATE]
-;;;; bdk/display/di.h and di.c use them (the T210 TRM "Display Controller",
-;;;; not read here: *unverified* beyond that use). Registers are numbered
+;;;; bdk/display/di.h and di.c use them (the T210 TRM "Display Controller"
+;;;; was read only for its sync points, [T210TRM] 24.5.6 and 24.6: the rest
+;;;; *unverified* beyond that use). Registers are numbered
 ;;;; by word (byte offset / 4):
 ;;;;
 ;;;;   032h DISPLAY_COMMAND: the mode (6:5): stop, continuous (C_DISPLAY),
@@ -27,6 +28,23 @@
 ;;;; framebuffer's: *unverified* against the TRM); any other depth shows
 ;;;; nothing, refused once. The machine ends each frame (TDC-FRAME).
 ;;;;
+;;;; DC_CMD_GENERAL_INCR_SYNCPT (000h; [T210TRM] 24.6.1): INDX (7:0) is
+;;;; returned to host1x when COND (15:8) is met ([T210TRM] 24.5.6, the
+;;;; GENERAL client): 0 IMMEDIATE, 1 OP_DONE and 2 RD_DONE ("same as
+;;;; IMMEDIATE") at once; 3 REG_WR_SAFE when all earlier GENERAL
+;;;; activations have happened, and 4 HSPI when the HSPI registers are safe
+;;;; to program: here at once, because an activation completes at once
+;;;; and no HSPI transfer is described; 5 FRAME_DONE at the next frame's
+;;;; end; 7 FRAME_START at the next frame's start, which is the same time
+;;;; here (the machine's frame has no blanking: a model's choice,
+;;;; *(unverified)*); both wait while the display is stopped. 6 VPULSE3
+;;;; (the next V pulse 3 edge: the frame's line timing is not described)
+;;;; and 8-31 (COND_8 ... COND_31, no meaning given) are refused. The
+;;;; waiting increments are a FIFO ([T210TRM] 24.6.2: a full FIFO stalls
+;;;; the host interface, or with NO_STALL drops the method and sets
+;;;; INCR_SYNCPT_ERROR's bit); its depth is not in the TRM: past 16
+;;;; waiting increments a write is refused.
+;;;;
 ;;;; The DC is a client of the MC's SMMU (its ASID register MC_SMMU_DC_ASID,
 ;;;; 240h: [AMS] tegra_mc.hpp; Horizon's kernel attaches DeviceName_Dc to
 ;;;; it, kern_k_device_page_table.cpp): WINBUF_START_ADDR is a device
@@ -45,7 +63,10 @@
   (asm (make-array (* 4 #x200) :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (2048)))       ; each window's assembly registers
   (act (make-array (* 4 #x200) :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (2048))))      ; and its active ones
+   :type (simple-array (unsigned-byte 32) (2048)))       ; and its active ones
+  (spt (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (16)))         ; the GENERAL increments that wait for a frame: INDX
+  (spt-n 0 :type (unsigned-byte 32)))                    ; how many wait
 
 (defmacro tdc-r (d n) `(dev-reg ,d (* 4 ,n)))
 
@@ -126,6 +147,39 @@
     (setf (fb-frames d) (+ (fb-frames d) 1))
     (setf (tdc-r d #x37) (logior (tdc-r d #x37) #x6))
     (tdc-update-irq d))
+  nil)
+
+(defconstant +dc-no-syncpt+ #x100)
+
+(defun tdc-general-syncpt (d v)
+  "a write V of DC_CMD_GENERAL_INCR_SYNCPT: the sync point to increment now, or +DC-NO-SYNCPT+ when it waits for
+   a frame or its condition is refused"
+  (declare (type tegra-dc d) (type u32 v))
+  (let ((c (ldb (byte 8 8) v)) (i (ldb (byte 8 0) v)))
+    (cond ((<= c 4) i)
+          ((or (= c 5) (= c 7))
+           (if (< (tdc-spt-n d) 16)
+               (progn (setf (aref (tdc-spt d) (tdc-spt-n d)) i (tdc-spt-n d) (+ (tdc-spt-n d) 1)) +dc-no-syncpt+)
+               (progn (dev-refuse d 2 "tegra dc: more than 16 GENERAL_INCR_SYNCPT increments wait for a frame:"
+                                  " the FIFO's depth is not in the TRM (no increment)")
+                      +dc-no-syncpt+)))
+          ((= c 6)
+           (dev-refuse d 1 "tegra dc: GENERAL_INCR_SYNCPT condition VPULSE3 refused: the frame's line timing is"
+                       " not described (no increment)")
+           +dc-no-syncpt+)
+          (t (dev-refuse d 1 "tegra dc: GENERAL_INCR_SYNCPT condition " (udec c)
+                         " refused: the TRM gives it no meaning (no increment)")
+             +dc-no-syncpt+))))
+
+(defun tdc-frame-syncpt (d k)
+  "the Kth increment that waits for a frame (FRAME_DONE, FRAME_START); call it for K below TDC-SPT-N at a frame
+   while the display runs, then TDC-FRAME-SYNCPT-DONE"
+  (declare (type tegra-dc d) (type u32 k))
+  (aref (tdc-spt d) k))
+
+(defun tdc-frame-syncpt-done (d)
+  (declare (type tegra-dc d))
+  (setf (tdc-spt-n d) 0)
   nil)
 
 (defconstant +dc-asid-reg+ #x240)         ; MC_SMMU_DC_ASID

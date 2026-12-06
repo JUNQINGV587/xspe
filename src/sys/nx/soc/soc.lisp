@@ -166,6 +166,7 @@
   (dotimes (i 128) (setf (aref (tmc-ptb *mc*) i) 0))
   (gic-reset *gic*)
   (th1x-reset *host1x*)
+  (tdc-frame-syncpt-done *dc*)
   (tdfll-reset *dfll*)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
@@ -264,6 +265,10 @@
   (setq *soc-us* (+ *soc-us* us))
   (loop while (>= *soc-us* *soc-next-frame*) do
     (tdc-frame *dc*)
+    ;; the GENERAL increments that wait for this frame's end or the next one's start (FRAME_DONE, FRAME_START)
+    (when (/= (ldb (byte 2 5) (dev-reg *dc* (* 4 #x32))) 0)
+      (dotimes (k (tdc-spt-n *dc*)) (th1x-incr *host1x* (tdc-frame-syncpt *dc* k)))
+      (tdc-frame-syncpt-done *dc*))
     ;; the frame's sync point: DC_CMD_CONT_SYNCPT_VSYNC (28h) ENABLE (8), its index (7:0), while the display runs
     (let ((v (dev-reg *dc* (* 4 #x28))))
       (when (and (logbitp 8 v) (/= (ldb (byte 2 5) (dev-reg *dc* (* 4 #x32))) 0))
@@ -550,16 +555,10 @@
           ((and (>= w #x50042000) (< w #x50044000)) (gic-cpu-write *gic* *soc-cpu* *soc-ns* (logand w #x1FFF) v mask))
           ((and (>= w #x54200000) (< w #x54240000))
            (tdc-write *dc* (logand w #x3FFFF) v mask)
-           ;; DC_CMD_GENERAL_INCR_SYNCPT: INDX (7:0) is incremented when COND (15:8) is met ([HEKATE] di.h,
-           ;; [LINUXHOST1X] hw_host1x05_uclass.h). REG_WR_SAFE (3, [HEKATE]): the registers may be written,
-           ;; no activation request pending; the DC's requests complete at once (dc.lisp), so it is met at
-           ;; once. The other conditions (4 is an engine's idle in [LINUXHOST1X] channel_hw.c; 0-2 and 5-255
-           ;; have no name there) are refused: what the DC waits for is not in a public source
+           ;; DC_CMD_GENERAL_INCR_SYNCPT: its sync point now, or at a frame (dc.lisp, [T210TRM] 24.5.6)
            (when (and (= (logand w #x3FFFF) 0) (logbitp 0 mask))
-             (if (= (ldb (byte 8 8) v) 3)
-                 (th1x-incr *host1x* (ldb (byte 8 0) v))
-                 (dev-refuse *dc* 1 "tegra dc: GENERAL_INCR_SYNCPT condition " (udec (ldb (byte 8 8) v))
-                             " refused: what the DC waits for is not in a public source (no increment)"))))
+             (let ((i (tdc-general-syncpt *dc* v)))
+               (unless (= i +dc-no-syncpt+) (th1x-incr *host1x* i)))))
           ((and (>= w #x54300000) (< w #x54340000)) (tdsi-write *dsi* (logand w #x3FFFF) v mask))
           ((and (>= w #x54500000) (< w #x54540000))
            (let ((n (ttsec-answered *tsec*)))
