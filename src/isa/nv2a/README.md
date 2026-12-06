@@ -49,6 +49,7 @@ again** (the pattern of `rsx-event`, `src/isa/rsx/state.lisp`):
 | `(nv2a-ram-read32 address)` -> u32 | the little-endian word at the guest physical ADDRESS |
 | `(nv2a-ram-write32 address value)` | store a word at the guest physical ADDRESS |
 | `(nv2a-ram-size)` -> u32 | the RAM's size in bytes (64 MiB or 128 MiB) |
+| `(nv2a-clock-ns)` -> u64 | the guest time in nanoseconds; PTIMER counts from it at the NVPLL clock |
 | `(nv2a-event nv2a kind)` | an event after a clear, a draw or a flip (`+nv2a-event-...+`); a presenter defines it again |
 
 Addresses are physical. The GPU masks a DMA object's address with
@@ -62,6 +63,8 @@ hardware it is the top of video memory: *unverified*).
 | File | Role |
 |---|---|
 | `package.lisp` | the package and its exports |
+| `state.lisp` | the MMIO blocks and register names, the `nv2a` struct, the hooks |
+| `mmio.lisp` | the BAR: each block's reads and writes, interrupts, vblank, PRAMIN, USER, reset |
 
 ## What is refused
 
