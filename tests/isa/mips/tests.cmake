@@ -4,15 +4,19 @@
 # interpreters (ctil --eval, and lowered to C), and gen/ against a fresh
 # run of mipsgen.
 set(mips_t ${CMAKE_CURRENT_LIST_DIR})
-xspe_eval_test(mips_enc ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/enc.lisp)
-xspe_eval_test(mips_sem ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/sem.lisp)
-xspe_eval_test(mips_prog ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/prog.lisp ${mips_t}/run.lisp)
-xspe_lower_test(mips ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/prog.lisp)
+# The PS1's and the PS2's models (r3000a, r5900), a description of their own on the flat memory whatever
+# XSPE_MIPS_MODELS holds (an N64 build has vr4300 and rsp alone), as the RSP's and the VR4300's below:
+# the tests of those two models
+xspe_mips_files(mips_ps "r3000a;r5900" OFF)
+xspe_eval_test(mips_enc ${XSPE_CORE} ${mips_ps} ${mips_t}/enc.lisp)
+xspe_eval_test(mips_sem ${XSPE_CORE} ${mips_ps} ${mips_t}/sem.lisp)
+xspe_eval_test(mips_prog ${XSPE_CORE} ${mips_ps} ${mips_t}/prog.lisp ${mips_t}/run.lisp)
+xspe_lower_test(mips ${XSPE_CORE} ${mips_ps} ${mips_t}/prog.lisp)
 
 # the R5900's own: encodings against LLVM (MIPS III) and PCSX2's decode
 # tables (every instruction with semantics), semantics on sample values
-xspe_eval_test(mips_eeenc ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/pcsx2.lisp ${mips_t}/eeenc.lisp)
-xspe_eval_test(mips_ee ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/ee.lisp)
+xspe_eval_test(mips_eeenc ${XSPE_CORE} ${mips_ps} ${mips_t}/pcsx2.lisp ${mips_t}/eeenc.lisp)
+xspe_eval_test(mips_ee ${XSPE_CORE} ${mips_ps} ${mips_t}/ee.lisp)
 
 # the committed src/isa/mips/gen against a fresh run of the generator
 if(XSPE_REGEN AND TARGET mipsgen)
@@ -30,8 +34,8 @@ if(XSPE_REGEN AND TARGET vfpugen)
 endif()
 
 # the R3000A (the PS1's CPU): MIPS I complete, against LLVM and the manuals
-xspe_eval_test(mips_enc1 ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/enc1.lisp)
-xspe_eval_test(mips_sem1 ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/sem1.lisp)
+xspe_eval_test(mips_enc1 ${XSPE_CORE} ${mips_ps} ${mips_t}/enc1.lisp)
+xspe_eval_test(mips_sem1 ${XSPE_CORE} ${mips_ps} ${mips_t}/sem1.lisp)
 if(r3000a IN_LIST XSPE_MIPS_MODELS)
     # the load delay slot: evaluated and lowered
     xspe_eval_test(mips_delay ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/delay.lisp ${mips_t}/run.lisp)
@@ -71,21 +75,21 @@ if(r3000a IN_LIST XSPE_MIPS_MODELS AND EXISTS ${XSPE_XPS1EMU_DIR}/gte.c)
     endforeach()
 endif()
 
-xspe_eval_test(mips_mmi ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/mmi.lisp)
+xspe_eval_test(mips_mmi ${XSPE_CORE} ${mips_ps} ${mips_t}/mmi.lisp)
 # QFSRV for each byte count, evaluated and lowered: no value past 128 bits on the way
-xspe_eval_test(mips_qfsrv ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/qfsrv.lisp ${mips_t}/run.lisp)
-xspe_lower_test(mips_qfsrv ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/qfsrv.lisp)
-xspe_eval_test(mips_fpu ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/fpu.lisp)
+xspe_eval_test(mips_qfsrv ${XSPE_CORE} ${mips_ps} ${mips_t}/qfsrv.lisp ${mips_t}/run.lisp)
+xspe_lower_test(mips_qfsrv ${XSPE_CORE} ${mips_ps} ${mips_t}/qfsrv.lisp)
+xspe_eval_test(mips_fpu ${XSPE_CORE} ${mips_ps} ${mips_t}/fpu.lisp)
 # RSQRT.S's O and U: updated without a build model (the LLE side), left as
 # they were in an hle build (eehle.lisp: the hle switch on)
-xspe_eval_test(mips_rsqflag ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/rsqflag.lisp)
-xspe_eval_test(mips_rsqflag_hle ${XSPE_CORE} ${mips_t}/eehle.lisp ${XSPE_MIPS} ${mips_t}/rsqflag.lisp)
+xspe_eval_test(mips_rsqflag ${XSPE_CORE} ${mips_ps} ${mips_t}/rsqflag.lisp)
+xspe_eval_test(mips_rsqflag_hle ${XSPE_CORE} ${mips_t}/eehle.lisp ${mips_ps} ${mips_t}/rsqflag.lisp)
 # eefloat.lisp (primitives and rules) against the integer implementation it replaced
-xspe_eval_test(mips_eefloat ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/eeref.lisp)
-xspe_eval_test(mips_vu0 ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/vu0.lisp)
+xspe_eval_test(mips_eefloat ${XSPE_CORE} ${mips_ps} ${mips_t}/eeref.lisp)
+xspe_eval_test(mips_vu0 ${XSPE_CORE} ${mips_ps} ${mips_t}/vu0.lisp)
 # an R5900 program (MIPS III, MMI, FPU, VU0) evaluated and lowered to C
-xspe_eval_test(mips_eeprog ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/eeprog.lisp ${mips_t}/run.lisp)
-xspe_lower_test(mips_ee ${XSPE_CORE} ${XSPE_MIPS} ${mips_t}/eeprog.lisp)
+xspe_eval_test(mips_eeprog ${XSPE_CORE} ${mips_ps} ${mips_t}/eeprog.lisp ${mips_t}/run.lisp)
+xspe_lower_test(mips_ee ${XSPE_CORE} ${mips_ps} ${mips_t}/eeprog.lisp)
 
 # The N64's RSP (model rsp): its own build of the description with only
 # that model (XSPE_MIPS_RSP), whatever XSPE_MIPS_MODELS holds; the
