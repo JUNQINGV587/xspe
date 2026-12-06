@@ -1,0 +1,19 @@
+;;;; package.lisp - the SYS.GC package: the GameCube's hardware around its CPU, the Gekko.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :sys.gc
+  (:use :cl :core :lib :isa.ppc)
+  (:export
+    ;; the machine and its clock (sched.lisp, loop.lisp)
+    #:*cpu* #:*now* #:*insns* #:*frames* #:*cpi* #:*gc-stop* #:*frame-limit* #:*insn-limit* #:+cpu-hz+
+    #:gc-reset #:gc-run #:run-events
+    ;; interrupts (pi.lisp)
+    #:pi-set #:*pi-cause* #:*pi-mask*
+    ;; memory (bus.lisp)
+    #:+mem1-size+ #:gc-read32 #:gc-write32 #:gc-read16 #:gc-write16 #:*gc-unmapped*
+    ;; the boot (dol.lisp)
+    #:dol-load #:dol-boot #:*dol-entry*
+    ;; the picture (present.lisp)
+    #:gc-frame-hash #:gc-show #:*hash-every* #:*present-every* #:xfb-picture-size #:xfb-pixel
+    ;; the expansion interface's UART: the text a program writes to it (exi.lisp)
+    #:*uart-bytes*))

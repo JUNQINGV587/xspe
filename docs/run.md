@@ -22,6 +22,7 @@
 * [The PS2](#the-ps2)
 * [The PS1](#the-ps1)
 * [The N64](#the-n64)
+* [The GameCube](#the-gamecube)
 * [The Atari 2600](#the-atari-2600)
 * [MS-DOS](#ms-dos)
 * [The Vita](#the-vita)
@@ -571,8 +572,8 @@ current") finds the machine by its `src/sys/<machine>/main.lisp` and holds
 the page to it from that commit on.
 
 The sections further down ("The PS3", "The PS2", "The PS1", "The N64",
-"The Vita", "The JVM") say how those machines are built and run; their
-options are in their pages.
+"The GameCube", "The Vita", "The JVM") say how those machines are built and
+run; their options are in their pages.
 
 ## One machine interface
 
@@ -761,6 +762,42 @@ the hardware on hand-made cases), `n64_low` and `lower_n64_low` (a boot,
 DMA, frames and their hashes, evaluated and lowered to C), and with a ROM
 image (`XSPE_TEST_N64_ROM`) the game run `gamerun_n64_rom` (60 frames)
 (tests/sys/n64/tests.cmake).
+
+## The GameCube
+
+A build with `-DXSPE_MACHINE=gc` makes the Nintendo GameCube's binary
+(src/sys/gc/README.md): the Gekko interpreted (the `gekko` model of the
+PowerPC description, 32-bit, with paired singles), its accesses through
+the memory map behind its BATs, the VI's picture through Vulkan. The only
+mode is `hle`: the IPL is not run.
+
+```sh
+cmake -S . -B build-gc -G Ninja -DXSPE_MACHINE=gc && cmake --build build-gc --target kit
+build-gc/kit [options] IMAGE
+```
+
+`IMAGE` is a DOL (a program built with devkitPPC and libogc). It starts as
+the IPL leaves a program: MSR, the BATs, HID0-2 and low memory set
+(src/sys/gc/dol.lisp). Frames are the VI's fields (60 a second in NTSC).
+GX is not described yet: what a program writes to the graphics FIFO is
+counted and said once. The GameCube's own options are in its page,
+[src/sys/gc/README.md](../src/sys/gc/README.md#the-command-line).
+
+Time is the machine's clock, core cycles: a run is the same for the same
+DOL and input. Each instruction takes `--cpi` cycles (the 750's own cycle
+counts are not described). The summary:
+
+```
+run: instructions 968863415, frames 120, pc 8000BE40, unmapped accesses 0, UART bytes 0
+run: virtual 1.99 s, real 11.63 s; fps emulated 60.19, real 10.31; 83 M instructions/s
+```
+
+The exit status is 0 for a limit, 1 when the DOL did not load, 2 for a
+refused command line.
+
+Its tests (in a gc build): `gc_dev` (the devices on hand-made cases),
+`gc_low` and `lower_gc_low` (a DOL of ours boots, draws its XFB and takes
+interrupts, evaluated and lowered to C) (tests/sys/gc/tests.cmake).
 
 ## The Atari 2600
 

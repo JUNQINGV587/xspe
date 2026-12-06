@@ -1,0 +1,171 @@
+;;;; dsp.lisp - the DSP's interface: the mailboxes, the control register, ARAM and its DMA, the audio DMA's registers.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; From [DOLPHIN] Source/Core/Core/HW/DSP.cpp and .h and
+;;;; HW/DSPHLE/DSPHLE.cpp, UCodes/INIT.cpp. The registers at 0C005000h, 16
+;;;; bits each:
+;;;;
+;;;;   00, 02 the CPU's mailbox to the DSP (bit 15 of 00: not read yet)
+;;;;   04, 06 the DSP's mailbox to the CPU (bit 15 of 04: mail there); a
+;;;;          read of 06 takes the mail
+;;;;   0A     DSPCR: RES (0), PIINT (1), HALT (2), AIDINT (3) and its mask
+;;;;          (4), ARINT (5) and its mask (6), DSPINT (7) and its mask (8),
+;;;;          the ARAM DMA busy (9), DSPInitCode (10), DSPInit (11); an
+;;;;          interrupt bit written 1 is cleared
+;;;;   12, 16, 1A  ARAM's size, mode and refresh, kept as written
+;;;;   20/22, 24/26, 28/2A  an ARAM DMA's main memory address, ARAM address
+;;;;          and count (its bit 31 the direction, 1 from ARAM); the write
+;;;;          of 2A starts it
+;;;;   30/32, 36, 3A  the audio DMA's start, control and length (bit 15 its
+;;;;          enable), blocks left
+;;;;
+;;;; There is no DSP: its instructions (src/isa/gcdsp) are not run yet, so
+;;;; what the DSP's ROM and the IPL's init microcode do is described here
+;;;; at the level of the mailboxes, as [DOLPHIN]'s DSP HLE does: a reset
+;;;; (RES) is done at once; DSPInit going from 1 to 0 starts the init
+;;;; microcode, which sets DSPInitCode for 130 time base ticks and, once
+;;;; HALT is clear, sends the mail #x80544348 (INITUCode::Initialize). A
+;;;; mail the CPU sends is taken at once (its bit 15 cleared) and counted:
+;;;; no microcode reads it, said once. ARAM (16 MiB) is kept apart from
+;;;; the CPU's memory map; its addresses wrap at 16 MiB *(unverified)*. An
+;;;; ARAM DMA copies at once and ends (ARINT) a core cycle per byte later
+;;;; (its time is not described, a gap). The audio DMA is not described
+;;;; (no audio out): enabling it is said once, and nothing is read.
+
+(in-package :sys.gc)
+
+(defconstant +aram-base+ #x20000000)    ; ARAM in guest memory, apart from the CPU's map
+(defconstant +aram-size+ #x01000000)
+
+(declaim (type u32 *dsp-cpu-mail* *dsp-mail* *dsp-mails-sent* *dsp-said*)
+         (type u16 *dspcr* *ar-info* *ar-mode* *ar-refresh* *aid-control* *aid-left*)
+         (type u32 *ar-mm* *ar-ar* *ar-cnt* *aid-start*) (type u8 *dsp-mail-full* *dsp-init-mail*)
+         (type u64 *dsp-initcode-until*))
+(defparameter *dsp-cpu-mail* 0)        ; the CPU's mailbox
+(defparameter *dsp-mail* 0)            ; the DSP's mailbox
+(defparameter *dsp-mail-full* 0)
+(defparameter *dsp-init-mail* 0)       ; 1: the init microcode's mail waits for HALT clear
+(defparameter *dsp-mails-sent* 0)
+(defparameter *dsp-said* 0)
+(defparameter *dspcr* 0)
+(defparameter *dsp-initcode-until* 0)  ; the time base tick DSPInitCode clears at
+(defparameter *ar-info* 0)
+(defparameter *ar-mode* 0)
+(defparameter *ar-refresh* 0)
+(defparameter *ar-mm* 0)
+(defparameter *ar-ar* 0)
+(defparameter *ar-cnt* 0)
+(defparameter *aid-start* 0)
+(defparameter *aid-control* 0)
+(defparameter *aid-left* 0)
+
+(defun dsp-reset ()
+  "the interface after power on: the DSP halted, DSPInit set ([DOLPHIN] DSPHLE::Initialize)"
+  (setq *dsp-cpu-mail* 0 *dsp-mail* 0 *dsp-mail-full* 0 *dsp-init-mail* 0 *dsp-mails-sent* 0 *dsp-said* 0
+        *dspcr* (logior #x4 #x800) *dsp-initcode-until* 0 *ar-info* 0 *ar-mode* 0 *ar-refresh* 0
+        *ar-mm* 0 *ar-ar* 0 *ar-cnt* 0 *aid-start* 0 *aid-control* 0 *aid-left* 0)
+  nil)
+
+(defun dsp-update-interrupts ()
+  (let ((c *dspcr*))
+    (declare (type u16 c))
+    (pi-set +int-dsp+ (if (or (and (logbitp 3 c) (logbitp 4 c)) (and (logbitp 5 c) (logbitp 6 c))
+                              (and (logbitp 7 c) (logbitp 8 c)))
+                          1 0)))
+  nil)
+
+(defun dsp-deliver-init-mail ()
+  "the init microcode's mail, once the DSP runs (HALT clear)"
+  (when (and (= *dsp-init-mail* 1) (not (logbitp 2 *dspcr*)))
+    (setq *dsp-init-mail* 0 *dsp-mail* #x80544348 *dsp-mail-full* 1))
+  nil)
+
+(defun dsp-control-read ()
+  (when (and (logbitp 10 *dspcr*) (>= (ppu-timebase) *dsp-initcode-until*))
+    (setq *dspcr* (logandc2 *dspcr* #x400)))
+  *dspcr*)
+
+(defun dsp-control-write (v)
+  (declare (type u16 v))
+  (let ((old *dspcr*) (n 0))
+    (declare (type u16 old n))
+    ;; PIINT, HALT, DSPInitCode, DSPInit and the masks as written; RES done at once; the
+    ;; interrupts written 1 cleared; the DMA's busy bit the machine's
+    (setq n (logior (logand v (logior #x2 #x4 #x10 #x40 #x100 #x400 #x800))
+                    (logandc2 (logand old (logior #x8 #x20 #x80)) (logand v (logior #x8 #x20 #x80)))
+                    (logand old #x200)))
+    (when (logbitp 0 v) (setq *aid-control* 0))
+    (when (and (logbitp 11 old) (not (logbitp 11 v)))
+      (setq n (logior n #x400) *dsp-initcode-until* (+ (ppu-timebase) 130) *dsp-init-mail* 1))
+    (setq *dspcr* n)
+    (dsp-deliver-init-mail)
+    (dsp-update-interrupts))
+  nil)
+
+(defun aram-dma ()
+  "the DMA the count's write starts: at once, its end (ARINT) a cycle per byte later"
+  (let* ((n (logand *ar-cnt* #x03FFFFE0)) (to-mm (logbitp 31 *ar-cnt*))
+         (mm (logand *ar-mm* #x03FFFFE0)) (ar (logand *ar-ar* #x03FFFFE0)))
+    (declare (type u32 n mm ar))
+    (dotimes (i n)
+      (let ((a (+ +aram-base+ (logand (+ ar i) (- +aram-size+ 1)))))
+        (declare (type u32 a))
+        (if to-mm
+            (gc-write8 (+ mm i) (mem-read 8 a))
+            (mem-write 8 a (gc-read8 (+ mm i))))))
+    (setq *ar-cnt* (logand *ar-cnt* #x80000000) *dspcr* (logior *dspcr* #x200))
+    (sched-in ev-aram (max 1 n)))
+  nil)
+
+(defun aram-dma-event ()
+  (setq *dspcr* (logior (logandc2 *dspcr* #x200) #x20))
+  (dsp-update-interrupts)
+  nil)
+
+(defun dsp-read16 (off)
+  (declare (type u32 off))
+  (case off
+    (#x00 (ash *dsp-cpu-mail* -16))
+    (#x02 (logand *dsp-cpu-mail* #xFFFF))
+    (#x04 (logior (if (= *dsp-mail-full* 1) #x8000 0) (logand (ash *dsp-mail* -16) #x7FFF)))
+    (#x06 (setq *dsp-mail-full* 0) (logand *dsp-mail* #xFFFF))
+    (#x0A (dsp-control-read))
+    (#x12 *ar-info*) (#x16 *ar-mode*) (#x1A *ar-refresh*)
+    (#x20 (ash *ar-mm* -16)) (#x22 (logand *ar-mm* #xFFFF))
+    (#x24 (ash *ar-ar* -16)) (#x26 (logand *ar-ar* #xFFFF))
+    (#x28 (ash *ar-cnt* -16)) (#x2A (logand *ar-cnt* #xFFFF))
+    (#x30 (ash *aid-start* -16)) (#x32 (logand *aid-start* #xFFFF))
+    (#x36 *aid-control*) (#x3A *aid-left*)
+    (t (io-unknown +dev-dsp+ off 16 0 0) 0)))
+
+(defun dsp-write16 (off v)
+  (declare (type u32 off) (type u16 v))
+  (case off
+    (#x00 (setq *dsp-cpu-mail* (logior (ash v 16) (logand *dsp-cpu-mail* #xFFFF))))
+    (#x02
+     ;; the mail sent: no microcode takes it (none is run), so it is read at once
+     (setq *dsp-cpu-mail* (logand (logior (logandc2 *dsp-cpu-mail* #xFFFF) v) #x7FFFFFFF)
+           *dsp-mails-sent* (+ *dsp-mails-sent* 1))
+     (when (= (logand *dsp-said* 1) 0)
+       (setq *dsp-said* (logior *dsp-said* 1))
+       (say 1 "dsp: the mail " (hex *dsp-cpu-mail* 8)
+            " goes to no microcode (the DSP's are not run): taken at once, each counted")))
+    (#x0A (dsp-control-write v))
+    (#x12 (setq *ar-info* (logand v #x7F)))
+    (#x16 (setq *ar-mode* v))
+    (#x1A (setq *ar-refresh* (logand v #x7FF)))
+    (#x20 (setq *ar-mm* (logior (ash (logand v #x3FF) 16) (logand *ar-mm* #xFFFF))))
+    (#x22 (setq *ar-mm* (logior (logandc2 *ar-mm* #xFFFF) (logand v #xFFE0))))
+    (#x24 (setq *ar-ar* (logior (ash (logand v #x3FF) 16) (logand *ar-ar* #xFFFF))))
+    (#x26 (setq *ar-ar* (logior (logandc2 *ar-ar* #xFFFF) (logand v #xFFE0))))
+    (#x28 (setq *ar-cnt* (logior (ash (logand v #x83FF) 16) (logand *ar-cnt* #xFFFF))))
+    (#x2A (setq *ar-cnt* (logior (logandc2 *ar-cnt* #xFFFF) (logand v #xFFE0))) (aram-dma))
+    (#x30 (setq *aid-start* (logior (ash (logand v #x3FF) 16) (logand *aid-start* #xFFFF))))
+    (#x32 (setq *aid-start* (logior (logandc2 *aid-start* #xFFFF) (logand v #xFFE0))))
+    (#x36 (setq *aid-control* v)
+     (when (and (logbitp 15 v) (= (logand *dsp-said* 2) 0))
+       (setq *dsp-said* (logior *dsp-said* 2))
+       (say 1 "dsp: the audio DMA (" (udec (* 32 (logand v #x7FFF))) " bytes from " (hex *aid-start* 8)
+            ") is not described: no audio goes out and no block is read")))
+    (t (io-unknown +dev-dsp+ off 16 1 v)))
+  nil)

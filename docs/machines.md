@@ -19,6 +19,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Nintendo Switch | `nx` | `src/sys/nx` |
 | Nintendo Switch 2 (the machine and its loader; the Switch's CPU and GPU for now) | `ounce` | `src/sys/ounce` |
 | Nintendo 64 | `n64` | `src/sys/n64` |
+| Nintendo GameCube (a DOL as the IPL leaves one; GX not described yet) | `gc` | `src/sys/gc` |
 | Nintendo DS | `nds` | `src/sys/nds` |
 | Nintendo Game Boy Advance | `gba` | `src/sys/gba` |
 | Nintendo 3DS | `ctr` | `src/sys/ctr` |
@@ -34,7 +35,6 @@ checks that it does). Replace both when the machine's first area is written.
 | Nokia N-Gage | `ngage` | ARM | the ISA is in xspe, this CPU's model is not |
 | Generic Android arm64 phone | `android` | ARM | the CPU is in xspe |
 | Samsung Galaxy S20+ 5G (Snapdragon 865) | `s20p` | ARM | the CPU is in xspe |
-| Nintendo GameCube | `gc` | PowerPC | the ISA is in xspe, this CPU's model is not |
 | Nintendo Wii | `wii` | PowerPC | the ISA is in xspe, this CPU's model is not |
 | Nintendo Wii U | `wiiu` | PowerPC | the ISA is in xspe, this CPU's model is not |
 | Microsoft Xbox 360 | `x360` | PowerPC | the ISA is in xspe, this CPU's model is not |
@@ -64,7 +64,9 @@ Work that more than one skeleton waits on, so it is worth doing once:
 - **ARM models of `src/isa/a32`:** ARMv3 (3DO, the Dreamcast's AICA) is missing; the ARMv4T, ARMv5TE and
   ARMv6K models are there (`arm7tdmi`: the GBA, the DS's ARM7, the N-Gage; `arm946e`: the DS's and the 3DS's
   ARM9, the Wii's Starlet; `arm11`: the Zeebo, the 3DS's ARM11).
-- **A 32-bit PowerPC 750 model of `src/isa/ppc`** with paired singles: GameCube, Wii, Wii U.
+- **The 32-bit PowerPC 750 of `src/isa/ppc`** (model `gekko`, with paired singles and its operating
+  environment) runs the GameCube (`src/sys/gc`); Broadway (Wii) and Espresso (Wii U) are models of it to
+  come, and `src/sys/gc`'s devices the Wii's base.
 - **The x86's system level** (real mode, segments, paging, interrupts): FM Towns Marty, Q35, the Xbox's LLE.
 - **New ISAs** ([processors.md](processors.md) lists every processor and its public source): Z80 (Neo Geo)
   and SM83 (Game Boy, Color) are cousins; V810 (PC-FX); the Jaguar's RISC;

@@ -1,0 +1,8 @@
+parse dol: 4096 bytes, entry 80003000
+0
+frame 2 hash 28E04A58C7278B25 size 64x96
+frame 4 hash 28E04A58C7278B25 size 64x96
+stop 1, fields 4, pc 80003118, msr 0000A032, VI interrupts 1, decrementer interrupts 27
+pixels FFFFFFFF FF0000FF 00FF01FF 0000FFFF
+unknown accesses 0, unmapped 0
+[exit 0]

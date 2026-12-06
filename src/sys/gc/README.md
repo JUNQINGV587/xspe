@@ -1,51 +1,118 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/gc: Nintendo GameCube (a skeleton)
+# src/sys/gc: Nintendo GameCube
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=gc` stops at configure time (`machine.cmake`) and names what is missing.
+The GameCube machine (`-DXSPE_MACHINE=gc`): the Gekko (`src/isa/ppc`, model `gekko`) runs a DOL
+as the IPL leaves one, on the hardware around it. A program built with devkitPPC and libogc
+boots, writes its picture to the XFB, reads the controllers and takes the VI's, the
+decrementer's and the devices' interrupts. GX (the graphics processor's commands) is not
+described yet: the next piece (below).
 
-The facts below are from general knowledge and are not checked against a source yet; each
-becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
-"To check" marks the ones most in doubt.
-
-CPU status: the ISA is in xspe, this CPU's model is not.
+The facts are [DOLPHIN]'s (`docs/refs.md`: the files each device's header names) and the 32-bit
+PowerPC manual's ([PPC32PEM]); each file says which it takes and what it leaves out.
 
 ## The hardware
 
-- CPU: IBM Gekko (PowerPC 750CXe-derived) at 486 MHz, 32-bit, with paired singles
-- Memory: 24 MiB 1T-SRAM, 16 MiB ARAM (audio)
-- GPU: ATI Flipper (the GX pipeline, TEV), 3 MiB embedded
-- Audio: a custom 16-bit DSP (Macronix)
+- CPU: IBM Gekko (a PowerPC 750 with paired singles) at 486 MHz; its time base at 40.5 MHz
+- Memory: 24 MiB MEM1, 16 MiB ARAM (behind the DSP's DMA), 16 KiB of locked cache
+- GPU: ATI Flipper (GX, the TEV), the VI scanning out an XFB in Y'CbCr 4:2:2
+- Audio: a 16-bit DSP (its ISA is `src/isa/gcdsp`, not run here yet), the AI
 
-## What xspe has for it
+## Files
 
-- `src/isa/ppc`: 64-bit PowerPC with VMX, models `cell` and `ppc64le`
+| File | What |
+|---|---|
+| `machine.cmake` | the build: the guest `ppc` (model `gekko`), interpreted, its accesses through the memory map (`ppc-bus`), the mode `hle` |
+| `sched.lisp` | the clock (core cycles, `--cpi`), the devices' event slots (`src/lib/sched.lisp`), the time base (cycles / 12) and the decrementer's exception, the report of what no device describes |
+| `pi.lisp` | the processor interface: the interrupt causes and mask, the CPU's FIFO registers, the Flipper's revision |
+| `vi.lisp` | the video interface: its registers, the half-lines of each field, DI0-DI3, the beam's position, the XFB's address, width, stride and weave |
+| `exi.lisp` | the expansion interface: three channels, immediate and DMA transfers, the IPL device's RTC, SRAM and UART |
+| `si.lisp` | the serial interface: four channels, the poll, the communication buffer, a standard controller on each connected host pad |
+| `dsp.lisp` | the DSP's interface: the mailboxes, the control register, the init microcode's mail (no DSP runs), ARAM and its DMA, the audio DMA's registers |
+| `ai.lisp` | the audio interface: its control, the stream's sample counter and interrupt |
+| `di.lisp` | the disc interface with no disc: the cover open, a command refused |
+| `gx.lisp` | the CP's and PE's registers kept, the write-gather pipe counted (GX is not described yet) |
+| `bus.lisp` | the memory map behind the BATs: MEM1, the locked cache, the devices' registers by width; the CPU's accesses (`ppc-bus-*`) |
+| `dol.lisp` | the DOL loader, and the CPU and low memory as the IPL leaves them |
+| `present.lisp` | the picture: the XFB to RGB (BT.601), its hash (`src/lib/picture.lisp`), each field's end |
+| `loop.lisp` | the run loop: interrupts, the Gekko's steps, exceptions to their vectors, events |
+| `show.lisp`, `main.lisp` | the binary only: the picture through the presenter (`src/lib/picture.lisp`); the entry, its options and its summary (the run interface, `src/run/machine.lisp`) |
+
+## What it shares
+
+The Gekko is the PowerPC description's `gekko` model (`src/isa/ppc`, the PS3's Cell's instructions
+with a 32-bit width, the 750's operating environment and paired singles), its accesses through the
+`ppc-bus` switch as the MIPS and AArch32 machines' are. The event slots, the picture's hash, its
+showing and a frame's end are `src/lib`'s, which the N64 and the PS1 use too; the command line, the run loop, save
+states and the summary's line of times are the run interface's (`src/run`); the window, the pads and
+the picture are the presenter's (`src/present`). The DSP's instructions are `src/isa/gcdsp`
+(not run yet). What is the GameCube's own: its devices' registers and the DOL.
+
+## The command line
+
+`kit [options] IMAGE`. The options and settings of every machine, what the
+command line refuses and what a run says first are in
+[docs/run.md](../../../docs/run.md#options-of-every-machine). This page has
+the machine's own.
+
+<!-- modes -->
+Modes: `hle` (the only one; `-DXSPE_MODE`).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--frame-hash N` | 0: never | print `frame F hash H size WxH` every N frames: an FNV-1a hash of the VI's picture (needs no GPU) |
+| `--cpi N` | 1 | the core cycles (486 MHz) an instruction takes, 1 to 64 |
+
+`IMAGE` is a DOL. Frames are the VI's fields (60 a second in NTSC). The pad is controller 1 on
+SI channel 0 (any connected host pad is the controller on its channel): A is Cross, B Square, X
+Circle, Y Triangle, Start Start, L L2, R R2, Z R1, the d-pad the d-pad, the stick the left stick
+and the C stick the right one (`si.lisp`).
+
+## What runs and what does not
+
+- The IPL is not run (the only mode is `hle`): `dol.lisp` puts the CPU, its BATs, HID0-2 and
+  low memory where the IPL leaves them.
+- The 750's caches, pipeline and latencies are not described: each instruction takes `--cpi`
+  cycles, a cache instruction acts on memory directly.
+- The page table walk is not described: an address no BAT maps stops the run, said.
+- The DSP does not run: the interface answers the IPL's init microcode's mail (as [DOLPHIN]'s
+  DSP HLE does) and takes the CPU's mails unread (said once). ARAM and its DMA work; the audio
+  DMA and the AI's stream make no sound.
+- GX is not described: the CP's and PE's registers are kept, what goes into the graphics FIFO is
+  counted (said once). A program that waits for a drawing to finish waits for ever.
+- No disc: the cover reads open, a DI command stops the run (said). No memory cards, no IPL ROM
+  image (its bytes read 0, said once).
+- Any register or address no device describes is said once (64 places at most), counted, and
+  reads 0.
 
 ## What is missing, in order
 
-1. A 32-bit PowerPC 750 model of `src/isa/ppc`: the 32-bit mode, BATs and the segment registers, HID0-2
-2. Gekko's own: paired singles (ps_*), the quantized loads and stores (psq_l, psq_st) and their GQRs, the locked cache and its DMA, the write-gather pipe
-3. The memory map, the processor interface, the video interface, the DSP interface, EXI, SI
-4. Flipper's GX as a guest GPU (the command processor, XF, BP, the TEV stages)
-5. The DSP's ISA (a new ISA area), or audio HLE of its microcodes
+1. GX as a guest GPU (a new area, `src/isa/gx`): the command processor's FIFO and display lists,
+   the vertex loader, XF, BP, the TEV stages, the textures, a rasteriser into the EFB and its
+   copies to the XFB and to textures; then on the presenter's Vulkan path
+2. The recompiler: the ppcx86 pair for the 32-bit model and its paired singles
+3. The DSP: its microcodes run (`src/isa/gcdsp`, with a DSP ROM given locally) or in HLE; the
+   audio DMA and the AI's sound out
+4. The disc interface with a disc image (local only) and the apploader in HLE
+5. The page table walk; memory cards on EXI
 
 ## Quirks to keep in mind
 
-- Paired singles round to single precision on each operation; ps_ instructions see the FPR's two halves
-- Games write GX commands to the write-gather pipe at 0xCC008000
+- Paired singles round to single precision on each operation; ps_ instructions see the FPR's two
+  halves (`src/isa/ppc/ps.lisp`)
+- Programs write GX commands to the write-gather pipe at 0C008000h
 
 ## Inputs
 
-- The IPL only for an LLE boot (local only); game images (local only)
+- A DOL: a program built with devkitPPC and libogc (the tests use one of their own, assembled
+  from the description). The IPL, game images and DSP ROMs stay local.
 - No game, ROM, BIOS, firmware or key goes into git; tests take them through `xspe_test_input`
   (`tests/input.cmake`) or are left out (`docs/tests.md`).
 
-## Where to start
+## Tests
 
-- `docs/design.md`, "Guests, hosts and machines": what a machine area holds and how a build selects it
-- `src/sys/ps5`: a stub machine on an existing guest (machine.cmake, package.lisp, main.lisp, README.md)
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/tests.md`: tests take their inputs through `xspe_test_input`, or are left out
-- `CLAUDE.md`: describe, don't hack; refuse what is not described, by name; cite sources in `docs/refs.md`
-- `docs/machines.md`: every machine and its state
+In a gc build (`tests/sys/gc/tests.cmake`): `gc_dev` (the devices on hand-made cases: PI, VI's
+timing and interrupts, the XFB's pixels, EXI's SRAM, RTC and UART, SI's controller and poll, the
+DSP's init mail, an ARAM DMA both ways, AI, DI), and `gc_low` with `lower_gc_low` (a DOL of ours
+boots, draws its XFB and takes the VI's and the decrementer's interrupts; evaluated and lowered
+to C). The CPU's own are `tests/isa/ppc` (`ppu_g32`, `ppu_oea`, `ppu_ps`).

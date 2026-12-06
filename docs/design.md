@@ -275,7 +275,9 @@ src/sys/ps5       the PlayStation 5, a stub: x86-64 as a guest, what differs fro
 src/sys/jvm       the Java Virtual Machine as a machine: one class file loaded and linked around the
                   instructions of src/isa/jvm, resolution, the run loop; main.lisp
 src/sys/jvm/hle   its HLE: the few classes and natives of the Java SE library (System.out.println)
-src/sys/<other>   31 skeletons (3DO to Q35): a README each, future planning work, and a
+src/sys/gc        the Nintendo GameCube: the Gekko's memory map behind its BATs, PI, VI, EXI, SI, the DSP's
+                  interface and ARAM, AI, DI, the DOL boot, the XFB's picture; main.lisp
+src/sys/<other>   26 skeletons (3DO to Q35): a README each, future planning work, and a
                   machine.cmake that stops a build; docs/machines.md lists them
 src/dev/rcnt      root counters described once, a bank the PS1 and the PS2's IOP each make (their
                   XSPE_MACHINE_BASE); the clocks, events and lines stay the machine's

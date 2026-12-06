@@ -1,8 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Nintendo GameCube: a skeleton (README.md), future planning work. Nothing of the machine
-# is written yet, so a build of it stops here and names what is missing first. Replace
-# this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
-# is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
-message(FATAL_ERROR "XSPE_MACHINE=gc (Nintendo GameCube) is a skeleton, not buildable yet "
-    "(the ISA is in xspe, this CPU's model is not). First missing: A 32-bit PowerPC 750 model of `src/isa/ppc`. "
-    "See src/sys/gc/README.md.")
+# The Nintendo GameCube: the Gekko (src/isa/ppc, model gekko: a 32-bit PowerPC 750 with paired
+# singles) and the hardware around it (src/sys/gc/files.cmake, README.md). Its CPU runs in its
+# interpreter (the interp switch: the ppcx86 pair is the PS3's 64-bit PPU's so far); every
+# access goes through the GameCube's memory map behind the 750's BATs (the ppc-bus switch,
+# src/isa/ppc/bus.lisp); the presenter shows the VI's picture (present.lisp, show.lisp).
+set(XSPE_GUESTS ppc)
+# the CPU model, unless the user's -DXSPE_PPC_MODEL says otherwise
+if(NOT DEFINED CACHE{XSPE_PPC_MODEL})
+    set(XSPE_PPC_MODEL gekko CACHE STRING "PowerPC CPU model: src/isa/ppc/model/<model>.lisp")
+endif()
+# hle (the only mode so far): the IPL is not run; a DOL starts as the IPL leaves one (dol.lisp)
+set(XSPE_MACHINE_MODES hle)
+# the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
+set(XSPE_MACHINE_CPU ${XSPE_PPC_MODEL})
+set(XSPE_MACHINE_INTERP ON)
+set(XSPE_PPC_BUS ON)
+# the GPU host it is described for: Vulkan, through the presenter (the VI's picture)
+set(XSPE_MACHINE_GPUS vk)
+# the binary only: the picture shown through the presenter, the entry
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

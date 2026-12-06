@@ -65,6 +65,9 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `n64` | VR4300 | CPU | yes: `mips`, model `vr4300` | |
 | `n64` | RSP (scalar and vector) | vector coprocessor | yes: `mips`, model `rsp`, `rspvu.lisp` | |
 | `n64` | RDP | GPU | yes: `rdp` | |
+| `gc` | Gekko (PowerPC 750 with paired singles) | CPU | yes: `ppc`, model `gekko` | |
+| `gc` | Flipper: the GX (CP, XF, BP, TEV) | GPU commands | no (the machine keeps its registers and counts its FIFO) | libogc's `gx.h`, YAGCD (no licence, read); hand |
+| `gc` | the audio DSP | DSP | yes: `gcdsp` (the machine answers its init mail; its microcode does not run yet) | |
 | `nds` | ARM946E-S, ARM7TDMI | CPUs | yes: `a32`, models `arm946e`, `arm7tdmi` | |
 | `nds` | 2D engines, 3D engine | GPU | yes: `nds2d`, `ndsgx` | |
 | `ctr` | ARM11 MPCore, ARM946E-S, ARM7TDMI | CPUs | yes: `a32`, models `arm11`, `arm946e`, `arm7tdmi` | |
@@ -81,9 +84,9 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 |---|---|---|---|---|
 | `gb`, `gbc`, `gba` | SM83 | CPU (the GBA runs Game Boy software on one) | **no** | gbdev's `Opcodes.json` (gb-opcodes, CC0-1.0): every opcode's bytes, cycles, operands and flags, gen; SingleStepTests/sm83 (MIT) as test vectors |
 | `gba` | ARM7TDMI | CPU | yes: `a32`, model `arm7tdmi` (the DS's) | |
-| `gc`, `wii`, `wiiu` | Gekko, Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has no 32-bit 750 model nor paired singles | binutils' `ppc-opc.c` (pinned `binutils`): 65 `PPCPS` entries, gen |
-| `gc`, `wii` | Flipper, Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no | libogc's `gx.h`, YAGCD (no licence, read); hand |
-| `gc`, `wii`, `wiiu` | the audio DSP | DSP | **no** (in progress: `src/isa/gcdsp`, #350) | Duddie's *GameCube DSP User's Manual* (GFDL-1.2-or-later), whose LaTeX source is in Dolphin's repository (`docs/DSP/GameCube_DSP_Users_Manual/`): 156 opcodes and extended opcodes, each with its bit pattern, syntax, operation and flags, gen |
+| `wii`, `wiiu` | Broadway, Espresso (PowerPC 750) | CPU | model: `ppc` has the GameCube's `gekko`, not these | the `gekko` model's features; Espresso's three cores |
+| `wii` | Hollywood: the GX (CP, XF, BP, TEV) | GPU commands | no (the GameCube's, to come) | libogc's `gx.h`, YAGCD (no licence, read); hand |
+| `wii`, `wiiu` | the audio DSP | DSP | yes: `gcdsp` (the GameCube's) | |
 | `wii`, `wiiu` | Starlet, Starbuck (ARM926EJ-S) | security and I/O CPU | model: `a32` has no ARMv5TEJ model | ARM's ARM926EJ-S TRM; hand (a model) |
 | `wiiu` | Latte (GPU7): R7xx (TeraScale) shaders | shaders | **no** | AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a (392 pages): CF, ALU (VLIW5), vertex and texture fetch, memory and data-share formats (chapter 10) and every instruction (chapter 9), gen through `pdftotext`; Mesa's `r600_isa.h`/`r700_sq.h` (MIT) to check it |
 | `wiiu` | Latte's command processor | PM4 (R6xx/R7xx packets and registers) | model: `pm4` is gfx7's | Mesa's `r600d.h` (MIT), AMD's R6xx/R7xx 3D register guide; gen or hand |

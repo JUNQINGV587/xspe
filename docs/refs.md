@@ -1949,7 +1949,17 @@ code is never translated or copied. Cite the file and the commit.
   against) and Source/Core/Common/FloatUtils.cpp (the Gekko's fres and
   frsqrte tables, fres_expected and frsqrte_expected, and their
   interpolation, measured on the console). Facts only; the tables are
-  numbers, written again in Lisp.
+  numbers, written again in Lisp. The GameCube's hardware (src/sys/gc):
+  Source/Core/Core/HW/ProcessorInterface.cpp and .h, VideoInterface.cpp
+  and .h, EXI/EXI_Channel.cpp and .h, EXI/EXI.cpp, EXI/EXI_DeviceIPL.cpp
+  and .h, Sram.cpp and .h, SI/SI.cpp and .h, SI/SI_Device.cpp and .h,
+  SI/SI_DeviceGCController.cpp and .h, InputCommon/GCPadStatus.h, DSP.cpp
+  and .h, DSPHLE/DSPHLE.cpp, DSPHLE/UCodes/INIT.cpp, AudioInterface.cpp,
+  DVD/DVDInterface.cpp, Memmap.cpp, Boot/Boot.cpp, Boot/Boot_BS2Emu.cpp,
+  Boot/DolReader.cpp, VideoCommon/CommandProcessor.h and
+  VideoCommon/TextureDecoder_Common.cpp (the XFB's Y'CbCr to RGB): each
+  register's place and fields, what a write and a read do, the timings
+  derived from the registers, the IPL's state after a boot.
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):

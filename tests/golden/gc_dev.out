@@ -1,0 +1,18 @@
+pi: cause 00010000 mask 00000000 rev 246500B1, cause after a write of all ones 00010000
+vi: half-lines 525 + 525, 7722 cycles each, at 27 MHz 15444
+vi: after 10 half-lines the beam's line 6, half-line 10
+vi: DI1 90080001 at half-line 14, PI cause 00010100; cleared: DI1 10080001 PI cause 00010000
+vi: 1050 half-lines: 2 fields; picture 640 x 480, interlaced yes, XFB 00100000 and 00100500
+xfb: FFFFFFFF FFFFFFFF FF0000FF 00FF01FF 0000FFFF, line 1 FF0000FF
+exi: SRAM 002CFFD0, RTC 00000000, CSR 0000010C, PI cause 00010010
+exi uart: hi
+exi: after the UART, CSR 00000008, slot A's EXT 0, UART bytes 3
+si: type 09000000, CSR 80010300; channel 1: CSR A0010302 SR 00080000
+si: SR 20080000, INBUF 00808080 80800000, SR after the read 00080000
+dsp: control 0404, 131 ticks later 0004; mail 8054 4348, then 0054
+aram: control 0240, 64 cycles later 0060, PI cause 00010040; back: 01010101 02020202 10101010
+ai: control 0000000F after 0.1 s, count 48000 after 1 s
+di: cover 00000001
+gc: bus +C007000: a 32-bit read is not described, it gives 0 (pc 00000000)
+unknown: 00000000 00000000, unmapped 2
+[exit 0]
