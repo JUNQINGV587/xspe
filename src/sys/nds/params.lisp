@@ -55,6 +55,7 @@
 (defconstant +flash-size+ #x40000)
 (defconstant +save-store+ #x10300000)       ; the card's save memory, at most 1 MiB (arm7/pxi.lisp)
 (defconstant +save-max+ #x100000)
+(defconstant +debug-store+ #x10400000)      ; the line no$gba's debug port gathers, 4 KiB (io.lisp)
 (defconstant +card-base+ #x20000000)        ; the card image
 (defconstant +card-max+ #x20000000)         ; 512 MiB, the largest card *(unverified)*
 

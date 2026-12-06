@@ -19,6 +19,8 @@
 ;;;; - 16 words fill the send FIFO (bit 1), a 17th sets the error bit (14),
 ;;;;   the clear bit (3) empties it, and writing bit 14 acknowledges the error
 ;;;;   (GBATEK "DS Inter Process Communication" *(unverified)*).
+;;;; - no$gba's debug port (04FFFA1Ch): a character a write, the low byte of
+;;;;   a word's, said a line at a time at its line feed or at 4095 characters.
 ;;;;
 ;;;; The program, assembled by llvm-mc (LLVM 19.1.7, -triple=armv5te) at
 ;;;; 02000000h:
@@ -58,6 +60,9 @@
 
 (defun t-fifo () (bus-read 16 #x04000184))
 (defun t-ipc-if () (logand (bus-read 32 #x04000214) #x60000))
+
+(declaim (type (simple-array u8 (5)) *t-hello*))
+(defparameter *t-hello* (make-array 5 :element-type 'u8 :initial-contents '(104 101 108 108 111)))
 
 (defun t-say (name fifo irq)
   (declare (type u32 fifo irq))
@@ -119,4 +124,13 @@
   (host-write-string ", answered ")
   (host-write-udec *ipc-replied*)
   (host-newline)
+  ;; no$gba's debug port: "hello" a byte at a time, "x" as a word's low byte, the line feed; 300 characters, one
+  ;; line; then 4100, said as 4095 and 5
+  (dotimes (i 5) (bus-write 8 #x04FFFA1C (aref *t-hello* i)))
+  (bus-write 32 #x04FFFA1C #x12345678)
+  (bus-write 8 #x04FFFA1C 10)
+  (dotimes (i 300) (bus-write 8 #x04FFFA1C (+ 48 (mod i 10))))
+  (bus-write 8 #x04FFFA1C 10)
+  (dotimes (i 4100) (bus-write 8 #x04FFFA1C (+ 97 (mod i 26))))
+  (bus-write 8 #x04FFFA1C 10)
   0)

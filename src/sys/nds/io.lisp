@@ -368,6 +368,7 @@
   (declare (type u8 width) (type u32 a v))
   (let ((off (logand a #xFFFFFF)))
     (cond ((gpu-reg-p off) (nds-gpu-io-write width a v))
+          ((= off #xFFFA1C) (debug-char (logand v #xFF)))
           ((>= off #x2000) nil)
           ((= width 32)
            (case off
@@ -381,8 +382,28 @@
                (write16 (logand off #xFFFFFE) (ash (logand v #xFF) sh) (ash #xFF sh))))))
   nil)
 
+;;; ---- no$gba's debug port --------------------------------------------------------------------------------
+;;; A character a write at 04FFFA1Ch, its low byte (no$gba's "Char Out", GBATEK "Debug Messages"
+;;; *(unverified)*): homebrew's log (calico's and libnds' nocashWrite), which no$gba prints and a console
+;;; ignores. The board says it a line at a time, "nds: debug: " and the line, at its line feed or at 4095
+;;; characters (+DEBUG-STORE+ holds it): a report's line (Amberlith's longest, about 460) stays whole.
+
+(declaim (type u32 *debug-len*))
+(defparameter *debug-len* 0)
+
+(defun debug-char (c)
+  (declare (type u32 c))
+  (if (= c 10)
+      (progn (say 0 "nds: debug: " (text +debug-store+ *debug-len*)) (setq *debug-len* 0))
+      (progn (mem-write 8 (+ +debug-store+ *debug-len*) c)
+             (setq *debug-len* (+ *debug-len* 1))
+             (when (= *debug-len* 4095)
+               (say 0 "nds: debug: " (text +debug-store+ *debug-len*))
+               (setq *debug-len* 0))))
+  nil)
+
 (defun io-reset ()
   (setq *keyinput* #x3FF *keycnt* 0 *extkeyin* #x7F *touching* 0 *divcnt* 0 *sqrtcnt* 0 *div-numer* 0
-        *div-denom* 0 *div-quot* 0 *div-rem* 0 *sqrt-param* 0 *sqrt-result* 0 *ipcsync* 0 *ipcfifocnt* 0
+        *div-denom* 0 *div-quot* 0 *div-rem* 0 *sqrt-param* 0 *sqrt-result* 0 *debug-len* 0 *ipcsync* 0 *ipcfifocnt* 0
         *ipc-at* 0 *ipc-count* 0 *ipc-last* 0 *ipc-sq-at* 0 *ipc-sq-count* 0 *exmemcnt* #xE880 *postflg* 1 *ime* 0 *ie* 0 *if* 0 *wramcnt* 3)
   nil)
