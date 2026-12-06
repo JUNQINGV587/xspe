@@ -41,10 +41,14 @@
   nil)
 
 (defun shared-time-update ()
-  "the shared page's date and time, once a frame (the console's every second or so)"
-  (let ((a (+ +shared-page+ #x20)))
-    (wr64 a (+ (* 36524 86400000) (floor *ticks* 268112)))
-    (wr64 (+ a 8) *ticks*))
+  "the shared page's date and time, once a frame (the console's every second or so): the entry the
+   counter at the page's start does not select is written whole, then the counter moves on, so a reader
+   (libctru's osGetTimeRef: the entry of the counter's parity) switches to it [SCARLETNX
+   src/3ds/runtime/process.c, after Azahar's UpdateTimeCallback]"
+  (let ((n (rd32 +shared-page+)))
+    (declare (type u32 n))
+    (shared-time (+ +shared-page+ (if (logbitp 0 n) #x20 #x40)))
+    (wr32 +shared-page+ (wrap 32 (+ n 1))))
   nil)
 
 (defun hle-say-summary ()

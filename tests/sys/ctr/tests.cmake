@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -122,3 +122,10 @@ set(ctr_socket
 string(JOIN "[^\n]*\nctr: debug: socket: " ctr_socket_re ${ctr_socket})
 set_tests_properties(ctr_socket PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: debug: socket: ${ctr_socket_re}[^\n]*\nctr: the program exited\n.*soc calls 29, waits 2,")
+# The shared page's time reference (src/sys/ctr/loader/boot.lisp, kernel/last.lisp): timeref.s reads the entry the
+# counter selects, as libctru's osGetTimeRef does: its tick rate 268111856 Hz as an integer (0FFB0FF0h), which
+# osGetTime divides by, no drift, and after a sleep of 20 ms the counter moved on to a later entry.
+add_test(NAME ctr_timeref COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 60
+    ${ctr_out}/timeref.3dsx)
+set_tests_properties(ctr_timeref PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "timeref: the tick rate, low and high 0FFB0FF0 00000000 [^\n]*\nctr: debug: timeref: the drift, low and high 00000000 00000000 [^\n]*\nctr: debug: timeref: after 20 ms: the counter moved, the tick later, 16 ms or more 00000001 00000001 00000001\nctr: the program exited")

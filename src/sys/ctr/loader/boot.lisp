@@ -49,11 +49,13 @@
   nil)
 
 (defun shared-time (at)
-  "the shared page's date and time entry at AT, as of the tick now"
+  "the shared page's date and time entry at AT, as of the tick now: the milliseconds since 1900, the tick
+   they were taken at, the tick rate in Hz (an integer: libctru's osTimeRef_s.sysclock_hz, which its
+   osGetTime divides the ticks since by) and no drift [SCARLETNX src/3ds/runtime/process.c]"
   (declare (type u32 at))
   (wr64 at (+ +date-2000-ms+ (floor *ticks* (floor +cpu-hz+ 1000))))
   (wr64 (+ at 8) *ticks*)
-  (wr64 (+ at 16) #x41AFF61FE0000000)        ; 268111856.0, the tick rate (a double)
+  (wr64 (+ at 16) +cpu-hz+)
   (wr64 (+ at 24) 0)
   nil)
 

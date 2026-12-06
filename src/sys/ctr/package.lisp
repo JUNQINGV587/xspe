@@ -31,7 +31,7 @@
     ;; the loaded program (loader/)
     #:ctr-load-image #:ctr-boot #:*title-id* #:*code-name* #:*seg-addr* #:*seg-pages* #:*seg-size* #:*bss-size*
     #:*stack-size* #:*main-prio* #:*romfs-file* #:*romfs-lv3* #:*romfs-size* #:*image-kind* #:*title-ea*
-    #:*title-len* #:*kernel-version* #:*system-mode*
+    #:*title-len* #:*kernel-version* #:*system-mode* #:shared-time
     ;; the CPU (cpu.lisp)
     #:*cpu* #:*cpu-insns* #:*ticks* #:*cpu-stopped* #:*cpu-faulted* #:*cpu-idle* #:*exit-code* #:*vblanks*
     #:*next-vblank* #:*svc-count* #:+cpu-go+ #:+cpu-stop+ #:+cpu-idle+ #:cpu-run #:ctr-start #:cpu-stop
