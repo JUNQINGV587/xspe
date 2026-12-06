@@ -95,6 +95,13 @@ set(XSPE_COST_CPU znver4)
 set(XSPE_COST_GPU gp108)
 set(XSPE_HOST_CPU_LISP ${PROJECT_SOURCE_DIR}/src/isa/x86/hostall.lisp)
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
+# The PowerPC's shared tests are the Cell's (the PS3's model, its files without a bus): a build of
+# another model or with a machine's bus (the GameCube's gekko, src/sys/gc) runs them on the cell
+# files too, and its machine's own list is XSPE_PPC_MACHINE (tests/sys/gc)
+set(XSPE_PPC_MACHINE ${XSPE_PPC})
+if(NOT XSPE_PPC_MODEL STREQUAL "cell" OR XSPE_PPC_BUS)
+    xspe_ppc_files(XSPE_PPC cell OFF)
+endif()
 # The x86-64 tiles of that pinned selection, made once per build as the kit's are (cmake/kit.cmake)
 # and loaded by the tests that search with them, instead of each test sampling every flag pair again
 set(isel_x86_tiles ${CMAKE_CURRENT_BINARY_DIR}/x86tiles.lisp)

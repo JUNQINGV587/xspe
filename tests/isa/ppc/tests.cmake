@@ -28,7 +28,7 @@ xspe_eval_test(ppu_model ${XSPE_CORE} ${XSPE_PPC} ${PPU_T}/model.lisp)
 
 # the byte order is the model's: one program under cell and under ppc64le
 xspe_eval_test(ppu_bytes ${XSPE_CORE} ${XSPE_PPC} ${PPU_T}/harness.lisp ${PPU_T}/bytes.lisp)
-list(TRANSFORM XSPE_PPC REPLACE "/model/${XSPE_PPC_MODEL}\\.lisp$" "/model/ppc64le.lisp" OUTPUT_VARIABLE PPU_LE)
+xspe_ppc_files(PPU_LE ppc64le OFF)
 xspe_eval_test(ppu_bytes_le ${XSPE_CORE} ${PPU_LE} ${PPU_T}/harness.lisp ${PPU_T}/bytes.lisp)
 # the 32-bit model (gekko, the GameCube's 750): int.lisp's programs where 32-bit registers give
 # other values, and the 64-bit instructions, VMX and fsqrt absent
