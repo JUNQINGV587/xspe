@@ -65,6 +65,11 @@ hardware it is the top of video memory: *unverified*).
 | `package.lisp` | the package and its exports |
 | `state.lisp` | the MMIO blocks and register names, the `nv2a` struct, the hooks |
 | `mmio.lisp` | the BAR: each block's reads and writes, interrupts, vblank, PRAMIN, USER, reset |
+| `format.lisp` | the texture, vertex and surface formats as `deftexfmt` rows (codes `#x19000`-`#x193FF`) |
+| `defkel.lisp` | the Kelvin method table: `defmethod-kel`, `define-kel-registers`, `define-kel-unrun`, the enums |
+| `kelvin.lisp` | the Kelvin (NV097) methods as effects on the abstract graphics state |
+| `dispatch.lisp` | `kelvin-method`: a case generated from the table |
+| `pfifo.lisp` | the DMA pusher and puller, RAMHT, SET_OBJECT; `nv2a-assemble` for the tests |
 
 ## What is refused
 

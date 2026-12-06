@@ -1,0 +1,57 @@
+words taken (12): C
+DMA_GET = DMA_PUT: 1
+DMA_STATE error (0): 0
+subchannel 0 class (97): 97
+ZSTENCIL_CLEAR_VALUE (11223344): 11223344
+COLOR_CLEAR_VALUE, the next method (55667788): 55667788
+CLEAR_RECT_HORIZONTAL after a non-increasing run: the last (30004): 30004
+CLEAR_RECT_VERTICAL untouched (0): 0
+DMA_STATE error after a lone return (3): 3
+DMA_PUSH STATUS suspended (1): 1
+DMA_STATE error after a reserved header (4): 4
+a step of budget 1 takes (1): 1
+then (3): 3
+nv2a: Kelvin method 0x1FFC is not a method of the class: counted
+nv2a: NV097_SET_WINDOW_CLIP_TYPE (not described) is refused: counted
+DMA_STATE error (0): 0
+clears (1): 1
+draws: 2 arrays, 1 indexed, 1 inline, 1 immediate (5): 5
+draw events (5): 5
+colour format (19208 A8R8G8B8): 19208
+depth format (19302 Z24S8): 19302
+pass width (280 = 640): 280
+pass height (1E0 = 480): 1E0
+colour pitch (A00): A00
+colour address (DMA 0 + 40000): 40000
+depth address (DMA 0 + 80000): 80000
+depth test (1): 1
+depth compare (less-or-equal): 1
+blend enable (1): 1
+src factor src-alpha (1): 1
+dst factor one-minus-src-alpha (1): 1
+cull back (1): 1
+colour write mask R G B, not A (7): 7
+clear aspects colour depth stencil (7): 7
+clear red 0x33/255 (3E4CCCCD = 0.2): 3E4CCCCD
+clear alpha 0xFF/255 (3F800000): 3F800000
+clear depth (3F800000): 3F800000
+clear stencil (0): 0
+clear width (280): 280
+last draw: direct (0): 0
+last draw count: 3 immediate vertices (3): 3
+topology triangle-list (1): 1
+attribute 0 format (19123: f32 x3): 19123
+binding 0 stride (C): C
+buffer 0 address (20000): 20000
+inline words of the last draw: 64 a vertex (C0): C0
+vertex 1 x (3F800000): 3F800000
+vertex 1 colour green 1.0 (3F800000): 3F800000
+vertex 1 colour red 0 (0): 0
+refused: 1FFC and WINDOW_CLIP_TYPE (2): 2
+words left: DEPTH_MASK's header is taken, its data waits (1): 1
+words left after READ_3D + 1 (0): 0
+DEPTH_MASK (1): 1
+RAM at 30 (600DF00D): 600DF00D
+PGRAPH_INTR ERROR (100000): 100000
+words left: DEPTH_MASK's data waits (1): 1
+words left after the clear (0): 0

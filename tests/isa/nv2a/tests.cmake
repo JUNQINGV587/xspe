@@ -4,3 +4,5 @@
 set(nv2a_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(nv2a_mmio ${XSPE_CORE} ${XSPE_NV2A} ${nv2a_t}/mmio.lisp ${nv2a_t}/run.lisp)
 xspe_lower_test(nv2a_mmio ${XSPE_CORE} ${XSPE_NV2A} ${nv2a_t}/mmio.lisp)
+xspe_eval_test(nv2a_pusher ${XSPE_CORE} ${XSPE_NV2A} ${nv2a_t}/pusher.lisp ${nv2a_t}/run.lisp)
+xspe_lower_test(nv2a_pusher ${XSPE_CORE} ${XSPE_NV2A} ${nv2a_t}/pusher.lisp)

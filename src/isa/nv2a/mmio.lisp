@@ -319,7 +319,7 @@
      (nv2a-fill (nv2a-attr nv2a) 64 0)
      (setf (nv2a-begin nv2a) 0)
      (nv2a-fill8 (nv2a-said nv2a) 2048)
-     (nv2a-fill8 (nv2a-said-block nv2a) 16)
+     (nv2a-fill8 (nv2a-said-block nv2a) 32)
      (nv2a-fill8 (nv2a-said-class nv2a) 256)
      (setf (nv2a-inline-count nv2a) 0 (nv2a-elements nv2a) 0 (nv2a-element-mode nv2a) 0
            (nv2a-array-first nv2a) 0 (nv2a-array-count nv2a) 0
