@@ -941,12 +941,14 @@ cmake -S . -B build-dos-ps3 -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=do
 cmake --build build-dos-ps3 --target kit dosload
 ```
 
-The PS3 has no PPU recompiler onto IA-32 yet, so this build is the
-interpreted one (`XSPE_MACHINE_INTERP=ON`). With `XSPE_MACHINE_INTERP=OFF`
-the SPUs are recompiled (src/rec/spui386.lisp: a 128-bit register as four
-32-bit words, the local store's loads native; the stores and the floats
-interpreted) and the PPU is interpreted; `--spu-lockstep` checks each
-SPU block against the interpreter. On DOS:
+This build is the interpreted one (`XSPE_MACHINE_INTERP=ON`). With
+`XSPE_MACHINE_INTERP=OFF` the SPUs are recompiled (src/rec/spui386.lisp: a
+128-bit register as four 32-bit words, the local store's loads native; the
+stores and the floats interpreted) and the PPU is recompiled
+(src/rec/ppci386.lisp: a 64-bit register as two 32-bit halves, the integer
+core native, branches, the FPU and VMX interpreted; docs/rec.md, "The PPU
+on IA-32"); `--spu-lockstep` checks each SPU block against the
+interpreter. On DOS:
 
 ```
 XSPE KIT.ELF --deterministic --fs-root FS D:\BASIC.ELF

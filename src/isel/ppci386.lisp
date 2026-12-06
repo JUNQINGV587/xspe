@@ -28,7 +28,7 @@
 ;;;;    REC-X86-MEM on IA-32).
 ;;;;
 ;;;; PPU-I386-SPLIT gives the two halves of a 64-bit expression by exact
-;;;; identities of two's complement arithmetic on (hi * 2^32 + lo) [HACKER]
+;;;; identities of two's complement arithmetic on (hi * 2^32 + lo) [HD13]
 ;;;; (the carry of a sum is the unsigned compare of the low sum with an
 ;;;; addend, 2-16); a comparison of 64-bit values is one of their halves
 ;;;; (the high halves, then the low ones unsigned when they are equal). It

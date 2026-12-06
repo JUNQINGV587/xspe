@@ -17,6 +17,7 @@
 * [Speed](#speed)
 * [AArch32 (the PS Vita)](#aarch32-the-ps-vita)
 * [The VR4300 on IA-32 (the N64)](#the-vr4300-on-ia-32-the-n64)
+* [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [Next](#next)
 
 `src/rec` (package `REC`) turns guest code into x86-64 machine code at run
@@ -734,6 +735,34 @@ and how xspe describes them:
 | code tracking per 256-byte line | yes (`line_code`) | yes (`*code-lines*`) |
 | overflow traps, address errors | not modelled | modelled: those instructions stay in the interpreter |
 | x87 FPU | 53-bit control word | ctil's x87 lowering (one rounding); no FPU plans yet |
+
+## The PPU on IA-32 (the PS3 on MS-DOS)
+
+Status: not complete. The PS3's DOS build with `-DXSPE_MACHINE_INTERP=OFF`
+(docs/run.md, "The PS3 on MS-DOS") recompiles the PPU onto IA-32 (and the
+SPUs: "The SPU" above). The integer core is native; the rest runs in the
+interpreter, called from the block.
+
+| Part | Where |
+|---|---|
+| the pair: a register as two 32-bit halves, as the VR4300's (`(:reg g)`, `(:reg (+ 32 g))`, `(:gpr-then n)`); CR, XER, LR, CTR as 32-bit words; each variant proved with the halves put back together | `src/isel/ppci386.lisp` (`ppu-i386-split`, `prove-ppu-i386`) |
+| a one-bit field a write tests (CMP's L) given 0 and 1, a variant each | `ppu-i386-choices` |
+| the plans, searched once per build | `cmake/kit.cmake`, `gen/ppci386pl.lisp` |
+| EBP the state, ESI EDI hot halves, EAX ECX EDX EBX temporaries (the SPU's map shares them); 2^16 table slots | `src/rec/ppci386m.lisp` |
+| guest memory: `[address + host-mem-base]`, one displacement (DOS: 80000000h) | `emit.lisp`, `rec-x86-mem` |
+| blocks do not link (`:chain nil`): each returns to the run loop | `src/rec/ppci386.lisp` |
+
+Covered (73): add, addi, addis, subf, neg, the logical forms and their
+immediates, andi., andis., extsb, extsh, extsw, rlwinm, rlwnm, rlwimi,
+cmp, cmpi, cmpl, cmpli, crand, cror, crxor, mcrf, and the loads and
+stores of bytes, halfwords, words and doublewords (with update, indexed,
+byte-reversed). Not yet: branches (npc and LR, CTR are 64-bit slots whose
+high word a plan does not write yet), the record forms (Rc = 1) and XER's
+CA (carries, shifts right algebraic), multiplies and divides (a 64-bit
+product's high half), slw/srw (a shift count of 6 bits), mfspr/mtspr,
+mfcr/mtcrf, the FPU (the x87 tiles are not ones the isel matches yet) and
+VMX. In 86Box (`dos86.py --machine p2`), `cpu/basic` prints its
+`Hello World!` with 3422 of 6083 instructions in blocks native.
 
 ## Next
 
