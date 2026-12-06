@@ -57,7 +57,7 @@
 (def-th-array *ctx-fpr* (unsigned-byte 32) 2048)
 (def-th-array *ctx-vfr* (unsigned-byte 32) 8192)      ; 128 a thread
 (def-th-array *ctx-vfc* (unsigned-byte 32) 1024)      ; 16 a thread
-(def-th-array *ctx-misc* (unsigned-byte 64) 512)      ; hi lo pc npc fcr31 llbit, 8 a thread
+(def-th-array *ctx-misc* (unsigned-byte 64) 512)      ; hi lo pc npc fcr31 llbit slot, 8 a thread
 
 ;; the current time: the instructions run, at the CPU's clock, plus the waits skipped
 (declaim (type u64 *time-skipped*))
@@ -91,7 +91,9 @@
     (dotimes (k 16) (setf (aref *ctx-vfc* (+ (* i 16) k)) (aref (mips-vfc c) k)))
     (setf (aref *ctx-misc* (* i 8)) (mips-hi c) (aref *ctx-misc* (+ (* i 8) 1)) (mips-lo c)
           (aref *ctx-misc* (+ (* i 8) 2)) (mips-pc c) (aref *ctx-misc* (+ (* i 8) 3)) (mips-npc c)
-          (aref *ctx-misc* (+ (* i 8) 4)) (mips-fcr31 c) (aref *ctx-misc* (+ (* i 8) 5)) (mips-llbit c))
+          (aref *ctx-misc* (+ (* i 8) 4)) (mips-fcr31 c) (aref *ctx-misc* (+ (* i 8) 5)) (mips-llbit c)
+          ;; a switch between a taken branch and its delay slot keeps what the slot will do
+          (aref *ctx-misc* (+ (* i 8) 6)) (logior (ash (mips-slota c) 8) (mips-slotk c)))
     nil))
 
 (defun ctx-load (i)
@@ -104,6 +106,7 @@
     (setf (mips-hi c) (aref *ctx-misc* (* i 8)) (mips-lo c) (aref *ctx-misc* (+ (* i 8) 1))
           (mips-pc c) (wrap 32 (aref *ctx-misc* (+ (* i 8) 2))) (mips-npc c) (wrap 32 (aref *ctx-misc* (+ (* i 8) 3)))
           (mips-fcr31 c) (wrap 32 (aref *ctx-misc* (+ (* i 8) 4))) (mips-llbit c) (wrap 8 (aref *ctx-misc* (+ (* i 8) 5)))
+          (mips-slotk c) (wrap 8 (aref *ctx-misc* (+ (* i 8) 6))) (mips-slota c) (wrap 32 (ash (aref *ctx-misc* (+ (* i 8) 6)) -8))
           (mips-fcch c) 0
           (mips-nnpc c) (wrap 32 (+ (mips-npc c) 4)) (mips-bd c) 0 (mips-jmp c) 0 (mips-exc c) 0)
     nil))

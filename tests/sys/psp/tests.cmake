@@ -25,7 +25,6 @@ set(psp_auto_cpu
 # where it parts from the console's output, or stops:
 set(psp_auto_xfail
     cop0/eret                       # coprocessor 0 (EXL, EPC, ERET) is refused
-    delayslot/branch                # a jump in a jump's delay slot
     fpu/denormal                    # SQRT.S and CEIL.W.S of a denormal
     icache/icache                   # lines past the console's output
     lsu/cacheop                     # the cache operations

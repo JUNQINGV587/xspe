@@ -239,11 +239,70 @@
                                                    ,(if (logbitp 2 cond) '(flt :f32 a b) 0)))))))))
 (define-alx-compares)
 
+;;; ---- a branch or jump in the delay slot of another ([PSPAUTOTESTS] cpu/delayslot/branch) -----
+;;; MIPS leaves it unpredictable; the Allegrex, for an outer O and an inner I in its slot:
+;;;  - O a taken jump (J JAL JR JALR): a taken I goes to its own target at once, O's target not
+;;;    run; a link of I's, taken or not, is O's target.
+;;;  - O a taken conditional branch: a jump in I is no jump (its link stays I's address plus 8), O's
+;;;    target runs; a taken conditional I goes to its own target at once.
+;;;  - either: an I not taken leaves O's target to run, a likely one too.
+;;;  - O a likely branch not taken: I is annulled, but for a jump, which still jumps, its delay slot
+;;;    the instruction after it, and writes no link.
+;;; ALLEGREX-STEP-PRE keeps O's target (npc as I starts) while slotk says I is in a taken one's
+;;; slot (1 a jump's, 2 a conditional branch's); ALLEGREX-STEP-POST sets it after O and fixes the
+;;; flow after I.
+
+;; the branch kind of instruction word W: 0 none, 1 a jump, 2 a conditional branch; plus 4 when it is
+;; a likely one, 8 when it links
+(defun alx-bclass (w)
+  (declare (type (unsigned-byte 32) w))
+  (let ((op (ldb (byte 6 26) w)) (rs (ldb (byte 5 21) w)) (rt (ldb (byte 5 16) w)))
+    (case op
+      (0 (case (ldb (byte 6 0) w) (8 1) (9 9) (t 0)))                         ; JR JALR
+      (1 (if (or (< rt 4) (and (>= rt 16) (< rt 20)))                         ; BLTZ BGEZ ... BGEZALL
+             (logior 2 (if (logbitp 1 rt) 4 0) (if (logbitp 4 rt) 8 0))
+             0))
+      (2 1) (3 9)                                                               ; J JAL
+      ((4 5 6 7) 2) ((20 21 22 23) 6)                                           ; BEQ ... BGTZL
+      ((17 18) (if (= rs 8) (logior 2 (if (logbitp 17 w) 4 0)) 0))              ; BC1x, BVF BVT
+      (t 0))))
+
+(defun alx-slot-post (cpu insn)
+  (declare (type mips cpu) (type (unsigned-byte 32) insn))
+  (let ((k (mips-slotk cpu)))
+    (setf (mips-slotk cpu) 0)
+    (when (= (mips-exc cpu) 0)
+      (cond ((/= k 0)
+             (let ((c (alx-bclass insn)))
+               (when (/= c 0)
+                 (let ((a (mips-slota cpu)) (b (mips-nnpc cpu)))
+                   (if (and (= (mips-jmp cpu) 1) (or (= k 1) (= (logand c 3) 2)))
+                       (setf (mips-npc cpu) b (mips-nnpc cpu) (wrap 32 (+ b 4)))
+                       (setf (mips-npc cpu) a (mips-nnpc cpu) (wrap 32 (+ a 4))))
+                   (setf (mips-jmp cpu) 0)
+                   (when (and (= k 1) (logbitp 3 c))
+                     (setf (aref (mips-gpr cpu) (if (= (ldb (byte 6 26) insn) 0) (ldb (byte 5 11) insn) 31)) a))))))
+            ((= (mips-jmp cpu) 1)
+             (setf (mips-slotk cpu) (if (= (logand (alx-bclass insn) 3) 1) 1 2)))
+            ((/= (mips-npc cpu) (wrap 32 (+ (mips-pc cpu) 4)))
+             ;; a likely branch not taken skipped its slot: a jump there still jumps, unlinked
+             (let* ((slot (wrap 32 (+ (mips-pc cpu) 4))) (w (mips-fetch slot)))
+               (when (= (logand (alx-bclass w) 3) 1)
+                 (setf (mips-nnpc cpu) (if (= (ldb (byte 6 26) w) 0)
+                                           (logandc2 (wrap 32 (aref (mips-gpr cpu) (ldb (byte 5 21) w))) 3)
+                                           (logior (logand (mips-npc cpu) #xF0000000) (ash (ldb (byte 26 0) w) 2)))
+                       (mips-jmp cpu) 1))))))
+    nil))
+
 ;; BC1F, BC1T and their likely forms right after a compare see the condition as it was before it,
 ;; two instructions after it the compare's ([PSPAUTOTESTS] cpu/fpu/fpu_branch_hazard: the step after
 ;; a compare reads fcco while fcch is 1); after CTC1 at once, as CFC1 after a compare
 (defmacro alx-fcc () '(if (= (mips-fcch cpu) 1) (mips-fcco cpu) (reg-field fcr31 c)))
-(defmacro allegrex-step-post () '(when (/= (mips-fcch cpu) 0) (setf (mips-fcch cpu) (- (mips-fcch cpu) 1))))
+(defmacro allegrex-step-post ()
+  '(progn (when (/= (mips-fcch cpu) 0) (setf (mips-fcch cpu) (- (mips-fcch cpu) 1)))
+          (alx-slot-post cpu insn)))
+(defmacro allegrex-step-pre ()
+  '(when (/= (mips-slotk cpu) 0) (setf (mips-slota cpu) (mips-npc cpu))))
 (defmips bc1f (:only :allegrex) (:asm "bc1f" (b-rel offset)) (:doc "Branch on FP False")
   (when (= (alx-fcc) 0) (branch-to (branch-target offset))))
 (defmips bc1t (:only :allegrex) (:asm "bc1t" (b-rel offset)) (:doc "Branch on FP True")
