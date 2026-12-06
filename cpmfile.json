@@ -29,18 +29,6 @@
         "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/KR/NotoSansKR-Regular.otf",
         "version": "f8d157532fbfaeda587e826d4cd5b21a49186f7c"
     },
-    "openbios-font1": {
-        "hash": "571625833aad70cbe59e83afcf92f1694e8d85af95fdaaff31f45ee7e92e3bf7561e9c872f195be3a5a1296e231eb3786af20dd72c2e38e0319cce29e13d0bdc",
-        "package": "OpenBIOSFont",
-        "url": "https://raw.githubusercontent.com/pcsx-redux/nugget/525db01ba673c1e5825b433dfee4933c1923ab7e/openbios/charset/font1.raw",
-        "version": "525db01ba673c1e5825b433dfee4933c1923ab7e"
-    },
-    "openbios-font2": {
-        "hash": "e27bc2fa98826595d0cf270a16c4a44d22f803dd4ea5fb735fe92e281f3e7a9ae41c50576a6797618bc38ff5b6045bc49e5b177b7d0a7d427c36565b5630fc69",
-        "package": "OpenBIOSFont",
-        "url": "https://raw.githubusercontent.com/pcsx-redux/nugget/525db01ba673c1e5825b433dfee4933c1923ab7e/openbios/charset/font2.raw",
-        "version": "525db01ba673c1e5825b433dfee4933c1923ab7e"
-    },
     "amd-gcn-ci-isa": {
         "hash": "25901878594d84854d9456393410b81360771beb221b5b95b4373f940968bbc09e9374ca9edc5df17c4c1d8cd870efc7f1d247241ed4bf99435454c9eb128955",
         "package": "AMDGCNISA",
@@ -157,5 +145,17 @@
         "package": "FFmpeg",
         "url": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
         "version": "9.0.2"
+    },
+    "openbios-font1": {
+        "hash": "571625833aad70cbe59e83afcf92f1694e8d85af95fdaaff31f45ee7e92e3bf7561e9c872f195be3a5a1296e231eb3786af20dd72c2e38e0319cce29e13d0bdc",
+        "package": "OpenBIOSFont",
+        "url": "https://raw.githubusercontent.com/pcsx-redux/nugget/525db01ba673c1e5825b433dfee4933c1923ab7e/openbios/charset/font1.raw",
+        "version": "525db01ba673c1e5825b433dfee4933c1923ab7e"
+    },
+    "openbios-font2": {
+        "hash": "e27bc2fa98826595d0cf270a16c4a44d22f803dd4ea5fb735fe92e281f3e7a9ae41c50576a6797618bc38ff5b6045bc49e5b177b7d0a7d427c36565b5630fc69",
+        "package": "OpenBIOSFont",
+        "url": "https://raw.githubusercontent.com/pcsx-redux/nugget/525db01ba673c1e5825b433dfee4933c1923ab7e/openbios/charset/font2.raw",
+        "version": "525db01ba673c1e5825b433dfee4933c1923ab7e"
     }
 }
