@@ -198,6 +198,11 @@
   ;; them, and PLLU's ENABLE, are *(unverified)*
   (setf (dev-reg *car* #xC0) (logior (ash 1 30) (ash 1 16) (ash 25 8) 2)
         (dev-reg *car* #x480) (logior (ash 25 16) (ash 1 8)))
+  ;; the CPU clock's registers that pcv reads, at their reset values ([T210TRM] 5.2.99, 5.2.197, 5.2.207,
+  ;; 5.2.245, 5.2.246): DFLL_BASE (2F4h) DVFS_DFLL_RESET (0) asserted; PLLX_MISC_3 (518h) IDDQ (3) set;
+  ;; PLLX_HW_CTRL_CFG (548h) SWCTL (0) set; CLK_SOURCE_DVFS_REF and _SOC (62Ch, 630h) D000_0000h
+  (setf (dev-reg *car* #x2F4) 1 (dev-reg *car* #x518) 8 (dev-reg *car* #x548) 1
+        (dev-reg *car* #x62C) #xD0000000 (dev-reg *car* #x630) #xD0000000)
   (setf *soc-us* 0 *soc-next-frame* +frame-us+ *soc-unmapped* 0 *soc-last-unmapped* 0)
   (dotimes (i 6144) (setf (aref *soc-pages-said* i) 0))
   nil)
