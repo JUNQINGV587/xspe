@@ -171,23 +171,25 @@
   *ref-chain-last*)
 
 ;; A local table's blocks (lcode.lisp, :chain t) have a cell per instance, 32 bytes apart, and a
-;; cell holds the instance's epoch it was filled in: an exit follows it only when that epoch is
-;; still the instance's (emit.lisp, rec-emit-link). The run names its instance and the epoch now
-;; (host-code-chain-ctx: the chain record's u32 at 40 and u64 at 48), and fills a cell of its own
-;; instance, which no other host thread reads, whenever it changes (host-code-link-own).
-(declaim (type (simple-array u64 (1048576)) *ref-link-epoch*) (type u32 *ref-chain-inst*) (type u64 *ref-chain-epoch*))
+;; cell holds the instance's epoch it was filled in and the target block's two code pages
+;; (p0 | (p1 << 8)): an exit follows it while neither of those pages has been stamped later than
+;; that epoch (emit.lisp, rec-emit-link). The run names its instance and its stamp table
+;; (host-code-chain-ctx in lcode.lisp: the chain record's u32 at 40 and u64 pointer at 48), and
+;; fills a cell of its own instance, which no other host thread reads, whenever it changes
+;; (host-code-link-own).
+(declaim (type (simple-array u64 (1048576)) *ref-link-epoch*)
+         (type (simple-array u32 (1048576)) *ref-link-pages*)
+         (type u32 *ref-chain-inst*))
 (defparameter *ref-link-epoch* (make-array 1048576 :element-type '(unsigned-byte 64) :initial-element 0)
   "reference only: each cell's epoch")
+(defparameter *ref-link-pages* (make-array 1048576 :element-type '(unsigned-byte 32) :initial-element 0)
+  "reference only: each cell's target pages p0 | (p1 << 8)")
 (defparameter *ref-chain-inst* 0)
-(defparameter *ref-chain-epoch* 0)
 
-(defhost host-code-chain-ctx ((inst u32) (epoch u64)) nil
-  (setq *ref-chain-inst* inst *ref-chain-epoch* epoch)
-  nil)
-
-(defhost host-code-link-own ((cell u32) (entry u32) (pc u64) (len u32) (epoch u64)) nil
+(defhost host-code-link-own ((cell u32) (entry u32) (pc u64) (len u32) (epoch u64) (pages u32)) nil
   (setf (aref *ref-link-entry* cell) (if (= entry +code-full+) 0 (wrap 32 (+ entry 1)))
-        (aref *ref-link-pc* cell) pc (aref *ref-link-len* cell) len (aref *ref-link-epoch* cell) epoch)
+        (aref *ref-link-pc* cell) pc (aref *ref-link-len* cell) len
+        (aref *ref-link-epoch* cell) epoch (aref *ref-link-pages* cell) pages)
   nil)
 
 (defhost host-code-chain-native () u32

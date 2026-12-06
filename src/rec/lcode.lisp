@@ -30,7 +30,8 @@
 ;;;;     its block's pages are stamped no later than the entry's epoch), and
 ;;;;     found again unless the write changed its words; a block on the
 ;;;;     other pages keeps its entry. A write elsewhere costs nothing. Links
-;;;;     (hosts.lisp) hold for one epoch: every new one drops them.
+;;;;     (hosts.lisp) hold by the same rule: while their target block's
+;;;;     pages are stamped no later than the epoch the link was filled in.
 ;;;;
 ;;;; Writes are told with their range: (lcode-wrote instance addr nbytes)
 ;;;; by whoever writes outside a run (the HLE's loader of jobs), and
@@ -196,6 +197,10 @@
          (aref tags i))
        (defhost host-lcode-tag-set ((tags (simple-array u32 (,slots))) (i u32) (v u32)) nil
          (setf (aref tags i) v)
+         nil)
+       (defhost host-code-chain-ctx ((inst u32) (stamps (simple-array u64 (,(* instances 64))))) nil
+         (declare (ignore stamps))
+         (setq *ref-chain-inst* inst)
          nil)
 
        (defun lcode-bump-pages (inst pages)

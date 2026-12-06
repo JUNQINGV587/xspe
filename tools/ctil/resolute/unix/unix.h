@@ -117,8 +117,8 @@ uint32_t CTIL_N(host_rec_pending_cell)(void);
 uint64_t CTIL_N(host_rec_pending_pc)(void);
 uint32_t CTIL_N(host_rec_pending_gen)(void);
 uint32_t CTIL_N(host_code_last_cell)(void);
-void CTIL_N(host_code_chain_ctx)(uint32_t inst, uint64_t epoch);
-void CTIL_N(host_code_link_own)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len, uint64_t epoch);
+void CTIL_N(host_code_chain_ctx)(uint32_t inst, const uint64_t *stamps);
+void CTIL_N(host_code_link_own)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len, uint64_t epoch, uint32_t pages);
 uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t left);
 
 /* blocks run by several host threads (src/rec/hosts.lisp): one translation at a

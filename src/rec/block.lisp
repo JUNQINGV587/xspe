@@ -221,7 +221,7 @@
     (setq *rec-cells* (+ *rec-cells* (- +code-links+ (logand *rec-cells* (- +code-links+ 1))))))
   (let ((c (logand *rec-cells* (- +code-links+ 1))))
     (setq *rec-cells* (+ *rec-cells* n))
-    (dotimes (i n) (host-code-link-own (+ c i) +code-full+ 0 0 0))
+    (dotimes (i n) (host-code-link-own (+ c i) +code-full+ 0 0 0 0))
     c))
 
 (defconstant +rec-no-room+ #xFFFFFFFE "a translation's result when its block did not fit: dropped (rec-room)")

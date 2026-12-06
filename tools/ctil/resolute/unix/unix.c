@@ -1774,7 +1774,7 @@ struct code_link {
 	uint64_t entry; /* the next block's entry (an address in the region), 0 for none */
 	uint64_t pc;    /* its guest address */
 	uint32_t len;   /* its guest instructions */
-	uint32_t taken; /* 1: filled since it was emptied */
+	uint32_t taken; /* global table: 1 when filled; local table: target block's pages p0 | (p1 << 8) */
 	uint64_t epoch; /* a local table's: the instance's epoch it was filled in (src/rec/lcode.lisp) */
 };
 /* a block's cells, one per instance, are 32 bytes apart (emit.lisp, rec-emit-link) */
@@ -1797,7 +1797,7 @@ static __thread struct {
 	uint32_t unused;
 	uint32_t inst;   /* a local table's run: its instance, whose cell of a block its exit takes (at 40) */
 	uint32_t unused2;
-	uint64_t epoch;  /* and the instance's epoch, which that cell's must be (at 48) */
+	uint64_t stamps; /* &stamps[inst * 64]: this instance's 64 page-write epochs (at 48) */
 } code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0, 0, 0, 0, 0};
 
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
@@ -1867,24 +1867,25 @@ uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
 	return fn(cpu, CTIL_N(mem), &code_chain);
 }
 
-/* a local table's run (src/rec/spux86.lisp): the instance it runs and that instance's epoch now */
-void CTIL_N(host_code_chain_ctx)(uint32_t inst, uint64_t epoch)
+/* a local table's run (src/rec/spux86.lisp): the instance it runs and its 64 page-write epochs */
+void CTIL_N(host_code_chain_ctx)(uint32_t inst, const uint64_t *stamps)
 {
 	code_chain.inst = inst;
-	code_chain.epoch = epoch;
+	code_chain.stamps = (uint64_t)(uintptr_t)(stamps + (size_t)inst * 64);
 }
 
 /* cell CELL of a local table's block names the block at ENTRY for address PC, LEN instructions,
- * filled in EPOCH. The cell is one instance's, and only the host thread that runs that instance
- * reads or fills it, so it is filled again whenever it changes (no code_runners rule); the entry
- * goes last, after what it vouches for */
-void CTIL_N(host_code_link_own)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len, uint64_t epoch)
+ * filled in EPOCH on code pages PAGES (p0 | (p1 << 8)). The cell is one instance's, and only the
+ * host thread that runs that instance reads or fills it, so it is filled again whenever it changes
+ * (no code_runners rule); the entry goes last, after what it vouches for */
+void CTIL_N(host_code_link_own)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len, uint64_t epoch, uint32_t pages)
 {
 	struct code_link *l;
 	CTIL_CHECK(cell < CODE_LINKS, "link cell out of range", "CTIL_N(host_code_link_own)");
 	l = &code_links[cell];
 	REC_ATOMIC_STORE(&l->entry, 0, __ATOMIC_RELEASE);
 	REC_ATOMIC_STORE(&l->epoch, epoch, __ATOMIC_RELAXED);
+	REC_ATOMIC_STORE(&l->taken, pages, __ATOMIC_RELAXED);
 	REC_ATOMIC_STORE(&l->pc, pc, __ATOMIC_RELAXED);
 	REC_ATOMIC_STORE(&l->len, len, __ATOMIC_RELAXED);
 	if (entry != CODE_FULL)

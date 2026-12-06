@@ -160,8 +160,9 @@
   (spu-rec-reference-run entry cpu))
 
 ;; the blocks' links (hosts.lisp): the block at ENTRY and those its normal exits link to, within LEFT
-;; instructions, through the cells of the instance the run named (host-code-chain-ctx) whose epoch is
-;; still the instance's; the reference follows them as the exits' code does
+;; instructions, through the cells of the instance the run named (host-code-chain-ctx) whose target
+;; block's pages are stamped no later than the epoch the cell was filled in; the reference follows
+;; them as the exits' code does
 (defhost host-code-run-chain-spu ((entry u32) (cpu isa.spu:spu) (left u32)) u32
   (spu-rec-reference-chain entry cpu left))
 
@@ -195,8 +196,15 @@
         (setq *ref-chain-total* (+ *ref-chain-total* n) *ref-chain-left* (- *ref-chain-left* n)
               *ref-chain-native* (+ *ref-chain-native* native))
         (let* ((cell (+ (aref *lcode-cell* slot) *ref-chain-inst*)) (e (aref *ref-link-entry* cell))
-               (pc (isa.spu:spu-pc cpu)))
-          (if (and (/= e 0) (= (isa.spu:spu-ie cpu) 0) (= (aref *ref-link-epoch* cell) *ref-chain-epoch*)
+               (pc (isa.spu:spu-pc cpu))
+               (le (aref *ref-link-epoch* cell))
+               (pages (aref *ref-link-pages* cell))
+               (base (* *ref-chain-inst* 64))
+               (p0 (logand pages #xFF))
+               (p1 (ash pages -8)))
+          (if (and (/= e 0) (= (isa.spu:spu-ie cpu) 0)
+                   (<= (aref *lcode-stamp* (+ base p0)) le)
+                   (<= (aref *lcode-stamp* (+ base p1)) le)
                    (= (aref *ref-link-pc* cell) pc)
                    (<= (aref *ref-link-len* cell) *ref-chain-left*))
               (progn
@@ -215,7 +223,13 @@
   (let ((cell (host-rec-pending-cell)))
     (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*)
                (not (spu-hook-p (spu-rec-fetch ls pc))))
-      (host-code-link-own cell (aref *lcode-entry* slot) pc (aref *lcode-len* slot) (aref *lcode-epoch* inst))))
+      (let* ((len (aref *lcode-len* slot))
+             (end (+ pc (- (* +lcode-insn-bytes+ len) 1)))
+             (p0 (ash (logand pc +lcode-addr-mask+) (- +lcode-page-shift+)))
+             (p1 (ash (logand end +lcode-addr-mask+) (- +lcode-page-shift+))))
+        (declare (type u32 len end p0 p1))
+        (host-code-link-own cell (aref *lcode-entry* slot) pc len (aref *lcode-epoch* inst)
+                            (logior p0 (ash p1 8))))))
   (host-rec-pending-set +code-full+ 0 0)
   nil)
 
@@ -300,7 +314,7 @@
             (progn
               (when (= *spu-rec-lockstep* 1) (spu-mirror-copy *spu-rec-ref* cpu))
               (spu-rec-link-pending inst ls pc slot)
-              (host-code-chain-ctx inst (aref *lcode-epoch* inst))
+              (host-code-chain-ctx inst *lcode-stamp*)
               ;; the block and those its exits link to (hosts.lisp), counted as one entry
               ;; with the interrupts enabled no link is followed (the exits check the same byte): an
               ;; interrupt is taken between two blocks, here

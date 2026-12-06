@@ -125,6 +125,8 @@ xspe_eval_test(rec_lcodemach ${rec_lisp} ${rec_t}/lcodemach.lisp)
 # the SPU recompiled (spux86.lisp) against interpreted: every slot of the
 # state after each program, and each block in lockstep
 xspe_lower_run(rec_spudiff rec_spudiff ${rec_lisp} ${rec_t}/spudiff.lisp)
+# SPU block links survive writes to other pages and break on writes to either page of their target
+xspe_lower_run(rec_spupagelinks rec_spupagelinks ${rec_lisp} ${rec_t}/spupagelinks.lisp)
 # four SPUs' blocks run, translated and found by content on four host threads at once
 xspe_lower_run(rec_sputhreads rec_sputhreads ${rec_lisp} ${rec_t}/sputhreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
 
@@ -136,5 +138,5 @@ if(xspe_search_cache)
     set_tests_properties(rec_search PROPERTIES FIXTURES_SETUP rec_search PROCESSORS ${XSPE_CTIL_WORKERS}
         ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS})
     set_tests_properties(rec_diff rec_threads rec_regmapmix rec_regmapvec rec_bench rec_lcode rec_lcode_threads
-        rec_lcodemach rec_place rec_spudiff rec_sputhreads PROPERTIES FIXTURES_REQUIRED rec_search)
+        rec_lcodemach rec_place rec_spudiff rec_spupagelinks rec_sputhreads PROPERTIES FIXTURES_REQUIRED rec_search)
 endif()
