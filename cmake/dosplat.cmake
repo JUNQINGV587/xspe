@@ -30,7 +30,7 @@ function(dos_kit_target kit_c)
     target_compile_options(${XSPE_PREFIX} PRIVATE -m32 -march=${XSPE_I386_MARCH} -ffreestanding -fno-pic
         -fno-stack-protector -O2 -Wall -Wextra)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
-        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u)
+        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u CTIL_ONE_THREAD)
     target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
         -Wl,-e,_start -Wl,--image-base=0x400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)

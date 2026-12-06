@@ -668,7 +668,21 @@ void CTIL_N(host_line_unlock)(uint64_t ea);
 void CTIL_N(host_cas_unlock)(void);
 uint8_t CTIL_N(host_wmem_cas128)(uint64_t ea, uint64_t oldlo, uint64_t oldhi, uint64_t newlo, uint64_t newhi);
 
+/* CTIL_ONE_THREAD (the dos resolute: one thread, and no interrupt handler touches guest memory): a plain compare
+ * and store, which an i386 build's 8-byte words at 4-byte alignment would otherwise take to compiler-rt's locked
+ * __atomic_compare_exchange (a system's futex) */
+#ifdef CTIL_ONE_THREAD
+#define CTIL_CAS(p, o, n)                                                                                       \
+	__extension__({                                                                                         \
+		__typeof__(p) cas_p_ = (p);                                                                     \
+		uint8_t cas_r_ = *cas_p_ == (o);                                                                \
+		if (cas_r_)                                                                                     \
+			*cas_p_ = (n);                                                                          \
+		cas_r_;                                                                                         \
+	})
+#else
 #define CTIL_CAS(p, o, n) ((uint8_t)__atomic_compare_exchange_n((p), &(o), (n), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+#endif
 
 static inline uint8_t CTIL_N(host_mem_cas32)(uint32_t ea, uint32_t old, uint32_t new_)
 {

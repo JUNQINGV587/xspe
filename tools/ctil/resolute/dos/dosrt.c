@@ -223,3 +223,92 @@ float fmaf(float x, float y, float z)
 		a = bitsd(dbits(a) + 1);
 	return (float)a;
 }
+
+/* 7.12.9.2: the largest integral value not above x: truncated, less one for a negative x that had
+ * a fraction */
+float floorf(float x)
+{
+	float t = truncf(x);
+	return t > x ? t - 1.0f : t;
+}
+double floor(double x)
+{
+	double t = trunc(x);
+	return t > x ? t - 1.0 : t;
+}
+
+/* 7.12.4.6, 7.12.4.5: FSIN and FCOS [SDM] at 53 bits, for |x| < 2^63 (beyond, the x87 leaves the
+ * operand and sets C2: NaN then, as for an infinity) */
+static double x87_trig(double x, int cos)
+{
+	volatile double r;
+	unsigned short sw;
+	if (cos)
+		__asm__("fcos\n\tfnstsw %1" : "=t"(r), "=a"(sw) : "0"(x));
+	else
+		__asm__("fsin\n\tfnstsw %1" : "=t"(r), "=a"(sw) : "0"(x));
+	return sw & 0x400 ? bitsd(0x7FF8000000000000ull) : r;
+}
+float sinf(float x) { return (float)x87_trig((double)x, 0); }
+float cosf(float x) { return (float)x87_trig((double)x, 1); }
+
+/* 7.12.6.10: log2 x by FYL2X (y * log2 x, y = 1) [SDM]: -inf for 0, NaN below 0 */
+double log2(double x)
+{
+	volatile double r;
+	if (x == 0.0)
+		return bitsd(0xFFF0000000000000ull);
+	if (x < 0.0 || x != x)
+		return bitsd(0x7FF8000000000000ull);
+	__asm__("fld1\n\tfxch\n\tfyl2x" : "=t"(r) : "0"(x) : "st(1)");
+	return r;
+}
+float log2f(float x) { return (float)log2((double)x); }
+
+/* 2^t: the integer part n (rounded to nearest) by FSCALE, 2^f - 1 of the rest (|f| <= 0.5) by F2XM1 [SDM] */
+static double x87_exp2(double t)
+{
+	volatile double r;
+	double n, f;
+	if (t != t)
+		return t;
+	if (t > 2000.0)
+		return bitsd(0x7FF0000000000000ull);
+	if (t < -2000.0)
+		return 0.0;
+	n = floor(t + 0.5);
+	f = t - n;
+	__asm__("f2xm1\n\tfld1\n\tfaddp\n\tfscale\n\tfstp %%st(1)" : "=t"(r) : "0"(f), "u"(n) : "st(1)");
+	return r;
+}
+double exp2(double x) { return x87_exp2(x); }
+float exp2f(float x) { return (float)x87_exp2((double)x); }
+
+/* 7.12.7.4: x^y as 2^(y log2 |x|), the special cases of F.9.4.4 first: y 0 or x 1 -> 1; x 0 -> 0
+ * or an infinity by y's sign (the sign of x kept for an odd integer y); x below 0 -> NaN unless y
+ * is an integer, then the sign by y's parity */
+float powf(float x, float y)
+{
+	double ax, r;
+	int odd = 0;
+	if (y == 0.0f || x == 1.0f)
+		return 1.0f;
+	if (x != x || y != y)
+		return bitsf(0x7FC00000u);
+	if (x < 0.0f) {
+		if (truncf(y) != y)
+			return bitsf(0x7FC00000u);
+		odd = fabsf(y) < 16777216.0f && ((int32_t)y & 1);
+	}
+	if (x == 0.0f) {
+		odd = odd || (fabsf(y) < 16777216.0f && truncf(y) == y && ((int32_t)y & 1));
+		r = y < 0.0f ? bitsd(0x7FF0000000000000ull) : 0.0;
+		return (float)(odd ? copysign(r, (double)x) : r);
+	}
+	ax = fabs((double)x);
+	r = x87_exp2((double)y * log2(ax));
+	return (float)(odd ? -r : r);
+}
+
+/* bcmp: memcmp's equality, which compiler-generated comparisons may call */
+int bcmp(const void *x, const void *y, size_t n) { return memcmp(x, y, n); }
