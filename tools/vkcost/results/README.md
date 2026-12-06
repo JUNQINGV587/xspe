@@ -31,6 +31,7 @@ results being apart already.
 | amd | RDNA2 | NAVI22 | AMD Radeon RX 6700 XT | 1002:73df:c5 | 1 | 2026-12-05 | radv Mesa 26.2.6 | `amd/rdna2/navi22/73df-c5/radv/v1` | `reference`, `cold` | `navi22` |
 | amd | RDNA2 | NAVI22 | AMD Radeon RX 6700 XT | 1002:73df:c5 | 2 | 2026-12-05 | radv Mesa 26.2.6 | `amd/rdna2/navi22/73df-c5/radv/v2` | `dispatch-barrier` | |
 | amd | RDNA4 | GFX1201 | AMD Radeon RX 9070 XT | 1002:7550:c0 | 2 | 2026-12-05 | radv Mesa 26.3.1 | `amd/rdna4/gfx1201/7550-c0/radv/v2` | `reference` | |
+| amd | RDNA4 | GFX1200 | AMD Radeon RX 9060 XT | 1002:7590:c0 | 2 | 2026-12-06 | radv Mesa 26.3.1 | `amd/rdna4/gfx1200/7590-c0/radv/v2` | `reference` | |
 | nvidia | Ada | AD102 | NVIDIA GeForce RTX 4090 | 10de:2684:a1 | 1 | 2026-12-05 | NVIDIA 621.01 | `nvidia/ada/ad102/2684-a1/nvidia/v1` | `reference` | `ad102` |
 | qualcomm | Adreno6 | ADRENO610 | POCO M3 (Adreno 610) | 5143:6010000 | 1 | 2026-12-05 | PurpleVK public driver PurpleVK 26.3.0-devel | `qualcomm/adreno6/adreno610/sm6115/turnip/v1` | `reference` | |
 | qualcomm | Adreno8 | ADRENO830 | POCO F8 Pro (Adreno 830) | 5143:44050001 | 2 | 2026-12-05 | Qualcomm Technologies Inc. Adreno Vulkan Driver | `qualcomm/adreno8/adreno830/sm8750/qualcomm/v2` | `reference` | |
