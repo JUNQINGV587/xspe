@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Amberlith releases the amberlith_* tests boot (tests/amberlith/tests.cmake). The disc tests:
-# scarletnx/amberlith's prerelease nightly-2026-12-03-e72f522, version 1.2.0 at commit e72f522, which carries each image with
-# its .sha256. Each test holds the image it is given to these, a file's name then its sha256; the PS1's
-# release file is a zip of its CUE and its BIN, which the test takes unpacked.
-set(XSPE_AMBERLITH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/nightly-2026-12-03-e72f522")
-# amberlith-ps1-disc-1.2.0-e72f522.zip, 61af6fed1c267f248c527f08777cfec50ff250e79731b4dd61063f2e7cbced23
+# scarletnx/amberlith's v1.7.0, at commit a89fc02, which carries each image with its .sha256, its files
+# named by the version alone. Each test holds the image it is given to these, a file's name then its
+# sha256; the PS1's release file is a zip of its CUE and its BIN, which the test takes unpacked.
+set(XSPE_AMBERLITH_RELEASE "https://github.com/scarletnx/amberlith/releases/tag/v1.7.0")
+# amberlith-ps1-disc-1.7.0.zip, 6c37afbe7863524a5a1e70bb4839fd1858db00666941fd4b8a340c332d9c5878
 set(XSPE_AMBERLITH_PS1 "amberlith.cue=2addde44bee6857e768af3817500b27a5d247359c8a86cb1a15c68541833fd33"
-    "amberlith.bin=c6d914eb1c0913c2ee57124e37697e66d5bd6d214587fa6646b0d7757baa99d2")
-set(XSPE_AMBERLITH_PS2 "amberlith-ps2-1.2.0-e72f522.iso=9b6e37f4f721741dff447a2c903ae64d7a6bde97f424a4d1431850a628ba87c3")
-set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.2.0-e72f522.iso=8a2fc704ad7f98a881901975956e53188ac6b0475b5b04f41fadf66afe875149")
+    "amberlith.bin=7b0a60d67a702d7f09588cbaa1c017add6007f9df85aa4c87f8e701734295f7b")
+set(XSPE_AMBERLITH_PS2 "amberlith-ps2-1.7.0.iso=16733d6a46f1d74751b5874ce7de2c85575b9c7a76f2e7670ab99dc159f51459")
+set(XSPE_AMBERLITH_PS3 "amberlith-ps3-1.7.0.iso=8c5ccdfe56b45a79aa81826c776db17ec65497e9c0b8fa9d5d47ab43e00240e4")
 # Where amberlith_ps3_disc cuts the PS3's run: its 720th case, "wimsy: level 2 as asked passes near and far,
 # ...", one of the judge's Wimsy references, ends after 40 and before 50 billion instructions, and the 721st
 # is still running at 100 billion: at 60 billion, about three minutes, the run has reported the first 720.

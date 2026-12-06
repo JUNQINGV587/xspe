@@ -1,6 +1,28 @@
-summary: passed=64 failed=2 skipped=3 crashed=0
+summary: passed=139 failed=16 skipped=11 crashed=0
 skip selfcheck: nan never compares equal (unavailable)
 skip selfcheck: no budget is large enough to accept a nan (unavailable)
 skip selfcheck: absolute tolerance never accepts a nan (unavailable)
 fail support: there is a corner of the memory card to write in and read back
 fail libc: strtod and strtol read hex floats, overflow with ERANGE and take base 0's prefixes
+fail clocks: timer 0 at the bus clock moves 1 at a time
+skip clocks: GetTimerSystemTime moves by a step no document gives yet (unreferenced)
+fail clocks: the EE core's Count moves by a step no document gives yet
+skip clocks: clock_gettime(CLOCK_MONOTONIC) moves by a step no document gives yet (unreferenced)
+skip clocks: clock_gettime(CLOCK_REALTIME) moves by a step no document gives yet (unreferenced)
+fail clocks: GetTimerSystemTime counts 147456000 a second against the GS's VSINT
+fail clocks: GetTimerSystemTime agrees with timer 1 at a 256th of the bus clock over the stretch
+skip clocks: the EE core's Count counts at a rate no document gives yet against the GS's VSINT (unreferenced)
+skip clocks: the EE core's Count agrees with timer 1 at a 256th of the bus clock over the stretch (unreferenced)
+fail clocks: clock_gettime(CLOCK_MONOTONIC) counts 1000000000 a second against the GS's VSINT
+fail clocks: clock_gettime(CLOCK_MONOTONIC) agrees with timer 1 at a 256th of the bus clock over the stretch
+fail clocks: clock_gettime(CLOCK_REALTIME) counts 1000000000 a second against the GS's VSINT
+fail clocks: clock_gettime(CLOCK_REALTIME) agrees with timer 1 at a 256th of the bus clock over the stretch
+fail clocks: time() moves one second at a time, as timer 1 at a 256th of the bus clock's seconds go
+fail ps2autotests: cpu/ee_cop0/performance
+fail ps2autotests: cpu/ee_fpu/branchdelay
+fail ps2autotests: cpu/ee_fpu/muldiv
+fail ps2autotests: cpu/ee_fpu/sqrt
+fail ps2autotests: cpu/vu0_macro/transfer
+skip iop: sif.init: the whole of SMFLAG once the EE's RPC is up (unreferenced)
+skip iop: module.load_start: argv[0] of a module loaded from a buffer (unreferenced)
+skip iop: module.load_missing: the errors a missing module gives (unreferenced)

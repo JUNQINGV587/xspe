@@ -9,9 +9,11 @@
 # pass; without it every case reported, in order, which is what a run cut by INSNS gives. The log is
 # left in OUT/log.txt; TIMEOUT (seconds) bounds the run. With TTY=1 the guest's console goes to
 # OUT/tty.log (the PS3's --tty). MODE, when given, is the PS3 frontend's mode file, written where it
-# reads it: OUT/fs/dev_hdd0/game/AMBR00001/USRDIR/mode under the binary's --fs-root.
+# reads it: OUT/fs/dev_hdd0/game/AMBR00001/USRDIR/mode under the binary's --fs-root. With PIECES=1 the
+# program's lines come in pieces of 254 bytes and a shorter last one with no mark before them, as the
+# PS1's BIOS TTY gives them (Amberlith's ps1/platform_ps1.c): a piece of 254 joins the next.
 # cmake -DKIT=... -DIMAGE=... "-DFILES=name=sha256;..." -DEXPECTED=... -DOUT=... -DFRAMES=N
-#       -DTIMEOUT=S [-DINSNS=N] [-DSUMMARY=1] [-DTTY=1] [-DMODE=words] -P disc.cmake
+#       -DTIMEOUT=S [-DINSNS=N] [-DSUMMARY=1] [-DTTY=1] [-DMODE=words] [-DPIECES=1] -P disc.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 get_filename_component(dir "${IMAGE}" DIRECTORY)
 foreach(pair IN LISTS FILES)
@@ -58,12 +60,17 @@ endif()
 # sent in pieces of 254 bytes and a shorter last one (Amberlith's ps2/platform_ps2.c), so a piece of 254
 # joins the next. A semicolon is kept apart from CMake's lists while the lines are one.
 string(REPLACE ";" "<semicolon>" text "${text}")
-string(REGEX MATCHALL "[^\n]+" raw "${text}")
 set(program_lines "")
 set(held "")
 set(marked FALSE)
 if(text MATCHES "(^|\n)tty: ")
     set(marked TRUE)
+endif()
+if(PIECES AND NOT marked)
+    # every line, the empty ones too: a line of exactly 254 bytes goes out as that piece and an empty one
+    string(REPLACE "\n" ";" raw "${text}")
+else()
+    string(REGEX MATCHALL "[^\n]+" raw "${text}")
 endif()
 foreach(piece IN LISTS raw)
     if(marked)
@@ -75,7 +82,7 @@ foreach(piece IN LISTS raw)
     string(APPEND held "${piece}")
     string(REPLACE "<semicolon>" ";" bytes "${piece}")
     string(LENGTH "${bytes}" length)
-    if(NOT marked OR NOT length EQUAL 254)
+    if(NOT (marked OR PIECES) OR NOT length EQUAL 254)
         list(APPEND program_lines "${held}")
         set(held "")
     endif()

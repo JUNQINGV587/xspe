@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # tests/amberlith/disc.cmake's hold on the image, before any run: a file whose sha256 is not the one
 # pinned, and one that is not there, each stop it with an error naming the sha256 found and the one
-# pinned, or the file and the one pinned.
+# pinned, or the file and the one pinned. Then its reading of a run that gives its lines in pieces of
+# 254 bytes (PIECES=1, the PS1's): a line of over 254 bytes in two pieces, and one of exactly 254 in its
+# piece and an empty one, read back as the two cases they are, by a stand-in binary that prints them.
 # cmake -DSCRIPT=<disc.cmake> -DOUT=<dir> -P check.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
@@ -24,4 +26,27 @@ run("disc.bin=${pinned}")
 if(rc EQUAL 0 OR NOT text MATCHES "no ${OUT}/disc.bin: tests/amberlith/release.cmake pins it at sha256 ${pinned}")
     message(FATAL_ERROR "a missing file: rc ${rc}, no error naming it:\n${text}")
 endif()
-message("another image: refused naming both sha256; a missing file: refused naming it")
+# the stand-in binary: prints the file beside it, whatever it is given
+file(WRITE ${OUT}/pieces.txt "")
+string(REPEAT "x" 200 long)
+set(first "{\"type\":\"case\",\"suite\":\"s\",\"name\":\"a long line\",\"tier\":\"exact\",\"result\":\"fail\",\"detail\":\"${long}\"}")
+set(second_head "{\"type\":\"case\",\"suite\":\"s\",\"name\":\"")
+set(second_tail "\",\"tier\":\"none\",\"result\":\"pass\",\"detail\":\"\"}")
+string(LENGTH "${second_head}${second_tail}" around)
+math(EXPR fill "254 - ${around}")
+string(REPEAT "y" ${fill} name)
+set(second "${second_head}${name}${second_tail}")
+string(LENGTH "${first}" first_length)
+string(SUBSTRING "${first}" 0 254 first_a)
+string(SUBSTRING "${first}" 254 -1 first_b)
+file(WRITE ${OUT}/pieces.txt "${first_a}\n${first_b}\n${second}\n\n{\"type\":\"summary\",\"passed\":1,\"failed\":1,\"skipped\":0,\"crashed\":0}\n")
+file(WRITE ${OUT}/fakekit "#!/bin/sh\ncat '${OUT}/pieces.txt'\n")
+file(CHMOD ${OUT}/fakekit PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+file(WRITE ${OUT}/want.out "summary: passed=1 failed=1 skipped=0 crashed=0\nfail s: a long line\n")
+execute_process(COMMAND ${CMAKE_COMMAND} -DKIT=${OUT}/fakekit -DIMAGE=${OUT}/disc.iso "-DFILES=disc.iso=${found}"
+    -DEXPECTED=${OUT}/want.out -DOUT=${OUT}/pieces -DFRAMES=1 -DTIMEOUT=10 -DSUMMARY=1 -DPIECES=1 -P ${SCRIPT}
+    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT rc EQUAL 0 OR NOT first_length GREATER 254 OR NOT fill GREATER 0)
+    message(FATAL_ERROR "lines in pieces of 254 (one of ${first_length} bytes, one of 254): rc ${rc}\n${out}${err}")
+endif()
+message("another image: refused naming both sha256; a missing file: refused naming it; lines in pieces of 254: read whole")

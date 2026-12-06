@@ -5,7 +5,8 @@
 # tests/golden that names every case that did not pass (tests/amberlith/disc.cmake). An image is an
 # input (tests/input.cmake): not registered when its variable is empty.
 #  - amberlith_ps1_disc (XSPE_TEST_AMBERLITH_PS1_CUE, the release zip's amberlith.cue, unpacked beside its
-#    BIN): its run to the summary, the libc family Amberlith's PS1 build compiles in.
+#    BIN): its run to the summary. Amberlith's PS1 build writes its report on the BIOS's TTY in pieces of
+#    254 bytes, which the test joins.
 #  - amberlith_ps2_disc (XSPE_TEST_AMBERLITH_PS2_ISO): its run to the summary. Amberlith's PS2 build
 #    writes its report on the EE's serial port (the "tty:" lines), so no FILEIO write is needed.
 #  - amberlith_ps3_disc (XSPE_TEST_AMBERLITH_PS3_ISO): the judge's reference step runs in every mode and
@@ -47,7 +48,7 @@ if(XSPE_MACHINE STREQUAL "ps1")
         "Amberlith's PS1 disc, amberlith.cue from ${XSPE_AMBERLITH_RELEASE}'s zip, unpacked" amberlith_ps1_disc)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_AMBERLITH_PS1_CUE_GIVEN)
         amberlith_disc_test(amberlith_ps1_disc ${XSPE_TEST_AMBERLITH_PS1_CUE} "${XSPE_AMBERLITH_PS1}"
-            -DFRAMES=36000 -DTIMEOUT=600 -DSUMMARY=1)
+            -DFRAMES=36000 -DTIMEOUT=600 -DSUMMARY=1 -DPIECES=1)
         set_tests_properties(amberlith_ps1_disc PROPERTIES TIMEOUT 700 LABELS amberlith)
     endif()
 elseif(XSPE_MACHINE STREQUAL "ps2")
