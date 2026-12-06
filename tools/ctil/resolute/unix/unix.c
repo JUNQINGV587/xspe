@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <ftw.h>
 #include <inttypes.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -527,7 +528,8 @@ static void pad_script_apply(uint64_t frame)
    ends with "run: touched by hand: N presses". With KIT_PAD_ROUTE (the
    --pad-route option) the input as the guest got it, script and live merged,
    is written there as a pad script, so a route played by hand replays.
-   KIT_PAD_LIVE, a pad script read as live input, is the tests' hand. */
+   KIT_PAD_LIVE, a pad script read as live input, is the tests' hand; its line "close" is the window's close
+   button (host_hand_close). */
 static uint32_t live_digital, live_axes = 0x80808080u;   /* the hand's input this frame */
 static uint64_t live_touch[2];
 static uint32_t merged_digital, merged_axes = 0x80808080u; /* what pad 0 gives the guest */
@@ -537,6 +539,7 @@ static FILE *pad_route, *live_script;
 static char live_line[512];
 static int live_pending, live_tried, route_tried;
 static uint64_t live_line_frame;
+static int hand_closed;   /* the hand's "close" applied */
 
 static void pad_touched_say(void)
 {
@@ -571,7 +574,9 @@ static void live_script_apply(uint64_t frame)
 		}
 		if (live_line_frame > frame)
 			return;
-		if (pad_command_on(live_line, &live_digital, &live_axes, live_touch))
+		if (!strcmp(live_line, "close"))
+			hand_closed = 1;
+		else if (pad_command_on(live_line, &live_digital, &live_axes, live_touch))
 			fprintf(stderr, "pad live: not a pad command: %s\n", live_line);
 		live_pending = 0;
 	}
@@ -673,6 +678,33 @@ void CTIL_N(host_pad_script_step)(uint64_t frame)
    control_path), 8 trace ARG frames' draws */
 static uint64_t control_arg;
 static char control_path[4096]; /* the last save or load command's file */
+
+/* 1 once the next command can be read without waiting (a line, or the input's end or an error, which the read
+   says), 0 after USEC microseconds with none or on a signal (the caller looks at the stop). stdin is read
+   unbuffered from here on, so what poll says of its descriptor is all there is to read. The hand's lines due by
+   FRAME apply meanwhile, its close among them. */
+uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec)
+{
+	static int unbuffered;
+	struct pollfd in;
+	if (!unbuffered) {
+		setvbuf(stdin, NULL, _IONBF, 0);
+		unbuffered = 1;
+	}
+	pad_scripted = pad_scripted ? pad_scripted : 1;
+	live_script_apply(frame);
+	fflush(stdout);
+	in.fd = 0;
+	in.events = POLLIN;
+	in.revents = 0;
+	return poll(&in, 1, (int)(usec / 1000u)) > 0 ? 1u : 0u;
+}
+
+/* 1 once the tests' hand closed the window (KIT_PAD_LIVE's "close") */
+uint8_t CTIL_N(host_hand_close)(void)
+{
+	return (uint8_t)hand_closed;
+}
 
 uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {

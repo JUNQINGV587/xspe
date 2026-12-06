@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The control mode (control.lisp, with the unix and vulkan resolutes, no GPU used): an answer after the guest's
-# console text left without a newline starts on a line of its own.
+# console text left without a newline starts on a line of its own; a close of the window (the tests' hand,
+# KIT_PAD_LIVE's "close") while the mode waits for a command ends the run with a line that says so, the command
+# already waiting left unread; one during a run answers that run at the frame it came, then ends the run the same way.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P control.cmake
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
@@ -34,7 +36,19 @@ control("run 5\nstatus\nquit\n" "")
 if(NOT rc EQUAL 0 OR NOT out MATCHES "tty:\nok frame 5\nok\n")
     string(APPEND failed "\n  the answer after a partial line (exit ${rc}):\n${out}")
 endif()
+# a close while it waits: the run ends at frame 5, the second run never read
+control("run 5\nrun 5\nquit\n" "5 close\n")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "\nok frame 5\nrun: the window was asked to close while the control mode waited for a command: the run ends at frame 5\nrun: summary at frame 5\n"
+   OR out MATCHES "ok frame 10")
+    string(APPEND failed "\n  a close while waiting (exit ${rc}):\n${out}")
+endif()
+# a close during a run: that run answered at the frame it came, then the run ends
+control("run 10\nrun 5\nquit\n" "2 close\n")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "\nok frame 3\nrun: the window was asked to close while the control mode waited for a command: the run ends at frame 3\n"
+   OR out MATCHES "ok frame (8|10)")
+    string(APPEND failed "\n  a close during a run (exit ${rc}):\n${out}")
+endif()
 if(failed)
     message(FATAL_ERROR "the control mode:${failed}")
 endif()
-message("the control mode: its answers on lines of their own")
+message("the control mode: its answers on lines of their own, a close while waiting and during a run end the run")

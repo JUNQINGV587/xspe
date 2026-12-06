@@ -723,6 +723,14 @@ uint32_t CTIL_N(host_control_read)(uint64_t frame)
 	return 0;
 }
 uint64_t CTIL_N(host_control_arg)(void) { return 0; }
+/* no control mode: its read is ready at once, and says quit */
+uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec)
+{
+	(void)frame;
+	(void)usec;
+	return 1;
+}
+uint8_t CTIL_N(host_hand_close)(void) { return 0; }
 
 /* ---- save states: none ---- */
 

@@ -307,7 +307,7 @@ page ("Each machine's page").
 | `KIT_PRESENT_DUMP` | `--dump-frames` | the directory headless frames go to (default: none written) |
 | `KIT_PAD_SCRIPT` | `--pad-script` | a pad script ("Scripted input"; default: none) |
 | `KIT_PAD_ROUTE` | `--pad-route` | where a scripted run's input is written as a pad script ("Scripted input"; default: none written) |
-| `KIT_PAD_LIVE` |  | a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are: the tests' hand (default: none) |
+| `KIT_PAD_LIVE` |  | a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are, its line `close` the window's close button: the tests' hand (default: none) |
 | `KIT_CONTROL_LOG` | `--control-log` | a file the control mode's pad commands are logged to (default: none) |
 | `KIT_LOAD_STATE` | `--load-state` | a save state to start from (default: none) |
 | `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
@@ -431,7 +431,7 @@ cross at frame 412`) and the run ends with `run: touched by hand: N presses`.
 `--pad-route FILE` (setting `PAD_ROUTE`) writes the input as the guest got
 it, script and live presses merged, as a pad script: a route played by hand
 over a script replays from it. `KIT_PAD_LIVE FILE`, a pad script read as live
-input, is the tests' hand.
+input, is the tests' hand; its line `close` is the window's close button.
 
 **Pad scripts** (`--pad-script FILE`, setting `PAD_SCRIPT`): one command per
 line, after the number of flips at which it applies; `#` starts a comment.
@@ -451,7 +451,11 @@ happened (a slice is at most 2 million instructions, under a frame). With
 
 **The control mode** (`--control`) keeps the emulator waiting for commands
 on stdin, one per line, each answered by one line starting with `ok` or
-`error`, on a line of its own after text the guest left without a newline:
+`error`, on a line of its own after text the guest left without a newline.
+While it waits, the window keeps answering its window manager, and a close
+asked then ends the run (`run: the window was asked to close while the
+control mode waited for a command: the run ends at frame F`); one asked
+during `run` answers it at the frame it came, then ends the run so:
 
 | Command | |
 |---|---|

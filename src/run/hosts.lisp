@@ -104,6 +104,16 @@
 (defhost host-control-read ((frame u64)) u32
   0)
 
+;; the control mode waits for its next command: 1 once it can be read without waiting (or the input ended), 0
+;; after USEC microseconds with none, so that the caller tends the window in between; the tests' hand's lines due
+;; by FRAME (the setting PAD_LIVE) apply meanwhile. Reference: ready.
+(defhost host-control-wait ((frame u64) (usec u32)) u32
+  1)
+
+;; 1 once the tests' hand (the setting PAD_LIVE) closed the window, its line "close". Reference: never.
+(defhost host-hand-close () u8
+  0)
+
 ;; the argument of the last command (run: frames)
 (defhost host-control-arg () u64
   0)

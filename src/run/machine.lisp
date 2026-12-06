@@ -348,10 +348,15 @@
 
 ;;; ---- the run --------------------------------------------------------------------------------
 
+(defun window-closed-p ()
+  "T once the window was asked to close: by its close button (the presenter reads its events), or by the tests'
+   hand (the setting PAD_LIVE)"
+  (or (= (present:present-poll) 1) (= (host-hand-close) 1)))
+
 (defun limit-reached-p ()
   (or (and (/= *opt-frames* 0) (>= (machine-frames) *opt-frames*))
       (and (/= *opt-insns* 0) (>= (machine-insns) *opt-insns*))
-      (= (present:present-poll) 1)))
+      (window-closed-p)))
 
 ;;; ---- the watchdog --------------------------------------------------------------------------------
 ;;; A run that goes on with no new frame (its guest threads run, livelocked, and show nothing) says once, after
@@ -425,44 +430,55 @@
         (host-newline)
         t)))
 
+(defconstant +control-tend-usec+ 20000) ; how long the control mode waits for a command before it tends the window
+
 (defun control-loop ()
-  "commands from the platform until quit or the end of the run -> the last stop code. Each answer starts on a
-   line of its own, whatever the guest printed last"
+  "commands from the platform until quit or the end of the run -> the last stop code. While it waits for one the
+   window's events are read every +CONTROL-TEND-USEC+, so the window keeps answering its window manager (one that
+   does not is offered to be terminated, SIGABRT); a close asked meanwhile ends the run, as a close during a run
+   does. Each answer starts on a line of its own, whatever the guest printed last"
   (loop
     (when (/= (host-stop-requested) 0) (return +run-stopped+))
-    (let ((code (host-control-read (machine-frames))))
-      (unless (= code 1) (host-fresh-line))
-      (case code
-        (0 (return +run-go+))
-        (1 (setq *opt-frames* (+ (machine-frames) (host-control-arg)))
-           (let ((stop (run-loop)))
-             (host-fresh-line)
-             (unless (= stop +run-go+)
-               (when (= stop +run-exit+) (say 0 "ok the program ended"))
-               (return stop)))
-           (say 0 "ok frame " (udec (machine-frames))))
-        (2 (say 0 "ok"))
-        (3 (when (shot-or-say "error: ")
-             (say 0 "ok shot kit-shot.ppm frame " (udec (machine-frames)))))
-        (4 (machine-status))
-        (6 (unless (state-refused-p "error: save")
-             (let ((r (progn (machine-before-save) (host-state-save))))
-               (if (= r 0)
-                   (say 0 "ok saved frame " (udec (machine-frames)))
-                   (say 0 "error: the state was not saved (" (dec r) ")")))))
-        (7 (unless (state-refused-p "error: load")
-             (let ((r (load-state)))
-               (cond ((= r 0) (say 0 "ok loaded frame " (udec (machine-frames))))
-                     ((= r +state-refused+)
-                      (say 0 "error: the state was not loaded (" (dec r) "): it replaced the machine's globals, so the run stops")
-                      (return +run-fault+))
-                     (t (say 0 "error: the state was not loaded (" (dec r) ")"))))))
-        (8 (let ((r (machine-trace (+ (machine-frames) (host-control-arg)))))
-             (host-fresh-line)
-             (if (= r 0)
-                 (say 0 "ok trace to frame " (udec (+ (machine-frames) (host-control-arg))))
-                 (say 0 "error: no trace on this machine"))))
-        (otherwise (say 0 "error: not a command"))))))
+    (let ((ready (host-control-wait (machine-frames) +control-tend-usec+)))
+      (when (window-closed-p)
+        (host-fresh-line)
+        (say 0 "run: the window was asked to close while the control mode waited for a command: the run ends at frame "
+             (udec (machine-frames)))
+        (return +run-go+))
+      (when (= ready 1)
+        (let ((code (host-control-read (machine-frames))))
+          (unless (= code 1) (host-fresh-line))
+          (case code
+            (0 (return +run-go+))
+            (1 (setq *opt-frames* (+ (machine-frames) (host-control-arg)))
+               (let ((stop (run-loop)))
+                 (host-fresh-line)
+                 (unless (= stop +run-go+)
+                   (when (= stop +run-exit+) (say 0 "ok the program ended"))
+                   (return stop)))
+               (say 0 "ok frame " (udec (machine-frames))))
+            (2 (say 0 "ok"))
+            (3 (when (shot-or-say "error: ")
+                 (say 0 "ok shot kit-shot.ppm frame " (udec (machine-frames)))))
+            (4 (machine-status))
+            (6 (unless (state-refused-p "error: save")
+                 (let ((r (progn (machine-before-save) (host-state-save))))
+                   (if (= r 0)
+                       (say 0 "ok saved frame " (udec (machine-frames)))
+                       (say 0 "error: the state was not saved (" (dec r) ")")))))
+            (7 (unless (state-refused-p "error: load")
+                 (let ((r (load-state)))
+                   (cond ((= r 0) (say 0 "ok loaded frame " (udec (machine-frames))))
+                         ((= r +state-refused+)
+                          (say 0 "error: the state was not loaded (" (dec r) "): it replaced the machine's globals, so the run stops")
+                          (return +run-fault+))
+                         (t (say 0 "error: the state was not loaded (" (dec r) ")"))))))
+            (8 (let ((r (machine-trace (+ (machine-frames) (host-control-arg)))))
+                 (host-fresh-line)
+                 (if (= r 0)
+                     (say 0 "ok trace to frame " (udec (+ (machine-frames) (host-control-arg))))
+                     (say 0 "error: no trace on this machine"))))
+            (otherwise (say 0 "error: not a command"))))))))
 
 (defun shared-options-check ()
   "the shared options that are given for nothing -> 0, or -1 after saying which"
