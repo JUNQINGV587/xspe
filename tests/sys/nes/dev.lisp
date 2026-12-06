@@ -286,6 +286,16 @@
 (oam2-step)
 (check "... and with the flag up it stays at 0" (+ *oam2-addr* (* 64 *oam2-full*)) 64)
 
+;; a PPUMASK write takes effect 3 dots later [ACCURACYCOIN Frozen OAM2 Increment, Misaligned OAM2 Address]
+(fresh)
+(setq *ppu-ready* 1 *ppu-line* 100 *ppu-dot* 10)
+(ppu-write 1 #x1E)
+(ppu-dot)
+(ppu-dot)
+(check "PPUMASK: 2 dots after the write, still the old value" *ppu-mask* 0)
+(ppu-dot)
+(check "PPUMASK: the 3rd dot takes the written $1E" *ppu-mask* #x1E)
+
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 
 (fresh)

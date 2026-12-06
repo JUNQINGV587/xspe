@@ -43,6 +43,12 @@
 (defparameter *ppu-dot* 0)
 (defparameter *ppu-ctrl* 0)             ; PPUCTRL
 (defparameter *ppu-mask* 0)             ; PPUMASK
+;; a PPUMASK write takes effect this many dots later: 2 to 5 by the PPU and the CPU/PPU clock alignment
+;; [ACCURACYCOIN "BG Serial In"], 3 at the alignment this machine runs (Frozen OAM2 Increment passes at 3 alone)
+(defconstant +mask-delay+ 3)
+(declaim (type u8 *mask-next* *mask-in*))
+(defparameter *mask-next* 0)            ; the value written, waiting
+(defparameter *mask-in* 0)              ; the dots until it takes effect (0: none waits)
 (defparameter *vbl* 0)                  ; PPUSTATUS bit 7
 (defparameter *s0hit* 0)                ; bit 6
 (defparameter *ovf* 0)                  ; bit 5
@@ -166,7 +172,7 @@
     (0 (when (= *ppu-ready* 1)
          (setq *ppu-ctrl* v *t* (logior (logand *t* #x73FF) (ash (logand v 3) 10)))
          (nmi-update)))
-    (1 (when (= *ppu-ready* 1) (setq *ppu-mask* v)))
+    (1 (when (= *ppu-ready* 1) (setq *mask-next* v *mask-in* +mask-delay+)))
     (3 (setq *oam-addr* v))
     (4 (if (and (rendering-p) (or (< *ppu-line* 240) (= *ppu-line* 261)))
            ;; during rendering a write moves the address by 4 and writes nothing ("PPU OAM")
@@ -195,6 +201,7 @@
   "the PPU's next dot: VBlank's set and clear, the picture's work, then the dot after (an odd frame's skip)"
   (let ((line *ppu-line*) (dot *ppu-dot*))
     (declare (type u16 line dot))
+    (when (and (> *mask-in* 0) (= (setq *mask-in* (- *mask-in* 1)) 0)) (setq *ppu-mask* *mask-next*))
     (when (= dot 1)
       (cond ((= line 241)
              (if (= *vbl-suppress* 1)
@@ -218,7 +225,7 @@
   "the PPU at power on (RESET 0) or reset (1): PPUCTRL, PPUMASK, the toggle and the buffer cleared, the writes
    held until the first pre-render line; at power on also the flags, the addresses and the dot"
   (declare (type u8 reset))
-  (setq *ppu-ctrl* 0 *ppu-mask* 0 *w* 0 *rbuf* 0 *ppu-ready* 0 *nmi-line* 0 *vbl-suppress* 0)
+  (setq *ppu-ctrl* 0 *ppu-mask* 0 *mask-in* 0 *w* 0 *rbuf* 0 *ppu-ready* 0 *nmi-line* 0 *vbl-suppress* 0)
   (when (= reset 0)
     (setq *vbl* 0 *s0hit* 0 *ovf* 0 *oam-addr* 0 *oam2-addr* 0 *oam2-full* 0 *v* 0 *t* 0 *fine-x* 0 *latch* 0
           *ppu-line* 0 *ppu-dot* 0 *ppu-odd* 0)

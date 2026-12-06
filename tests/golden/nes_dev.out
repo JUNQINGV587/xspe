@@ -62,6 +62,8 @@ pre-render fetch: Y 0 is in range of line 5, its row 5: ok
 pre-render fetch: Y 200 is out of range, transparent: ok
 OAM2 address: 30, 31, then the wrap to 0 raises the flag: ok
 ... and with the flag up it stays at 0: ok
+PPUMASK: 2 dots after the write, still the old value: ok
+PPUMASK: the 3rd dot takes the written $1E: ok
 evaluation from OAMADDR 1: the first byte read is taken as Y, four bytes copied: ok
 ... and it is the line's sprite 0 [ACCURACYCOIN Misaligned OAM behavior, 1]: ok
 0 wrong
