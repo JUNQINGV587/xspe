@@ -302,7 +302,7 @@
      operands. A tile whose body is an operand's view matches more than its
      shape (the unify hook): those are kept with every head they can match"
     (let ((tiles (funcall *tile-source*)))
-      (unless (eq (car *tile-index*) tiles)
+      (unless (and *tile-index* (eq (car *tile-index*) tiles))
         (let ((table (make-hash-table :test 'equal)) (any nil))
           (dolist (tl (reverse tiles))
             (let ((k (tile-key (tile-defined-body tl))))
