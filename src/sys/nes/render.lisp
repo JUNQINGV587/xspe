@@ -38,7 +38,8 @@
 
 (in-package :sys.nes)
 
-(declaim (type u8 *nt-byte* *at-byte* *pt-lo* *pt-hi* *at-latch* *oam-buf* *oam2-addr* *eval-m*
+(declaim (type u8 *nt-byte* *at-byte* *pt-lo* *pt-hi* *at-latch* *oam-buf* *oam2-addr* *oam2-full* *eval-m*
+              *spr-y* *spr-tile* *spr-attr* *spr-x*
               *eval-found* *eval-state* *eval-sprite0* *line-sprite0* *nunits*)
          (type u16 *bg-lo* *bg-hi* *at-lo* *at-hi*)
          (type (simple-array u8 (8)) *unit-lo* *unit-hi* *unit-attr* *unit-x*))
@@ -52,7 +53,12 @@
 (defparameter *at-lo* 0)                ; the attribute shifters, 8 bits used each, as wide as the pattern's
 (defparameter *at-hi* 0)
 (defparameter *oam-buf* #xFF)           ; the value the evaluation moves; $2004 reads it during rendering
-(defparameter *oam2-addr* 0)
+(defparameter *oam2-addr* 0)             ; secondary OAM's address: 0 at dots 65 and 257, then on (OAM2-STEP)
+(defparameter *oam2-full* 0)             ; 1: it wrapped: it moves no more until dot 63, 255 or 339 clears it
+(defparameter *spr-y* 0)                 ; the slot being fetched: its bytes as read from secondary OAM
+(defparameter *spr-tile* 0)
+(defparameter *spr-attr* 0)
+(defparameter *spr-x* 0)
 (defparameter *eval-m* 0)               ; the byte of the sprite being copied
 (defparameter *eval-found* 0)           ; sprites copied this line
 (defparameter *eval-state* 0)           ; 0 Y, 1 copying the rest, 2 overflow search, 3 done (reads, no writes)
@@ -121,7 +127,20 @@
 ;;; ---- sprite evaluation -------------------------------------------------------------------------------
 
 (defun oam2 (i) (declare (type u8 i)) (mem-read 8 (+ +oam2+ (logand i 31))))
+
+(defun oam2-step ()
+  "secondary OAM's address on by one; its wrap past 31 raises the flag that stops it [ACCURACYCOIN \"Frozen OAM2
+   Increment\", \"Misaligned OAM2 Address\"]"
+  (when (= *oam2-full* 0)
+    (setq *oam2-addr* (logand (+ *oam2-addr* 1) 31))
+    (when (= *oam2-addr* 0) (setq *oam2-full* 1)))
+  nil)
 (defun oam2-write (i v) (declare (type u8 i v)) (mem-write 8 (+ +oam2+ (logand i 31)) v) nil)
+
+(defun oam2-clear-step ()
+  "the clearing's step (dots 2-64): the address on by one, its wrap at dot 64 the flag dot 63 cleared before"
+  (setq *oam2-addr* (logand (+ *oam2-addr* 1) 31))
+  nil)
 
 (defun in-range-p (y line)
   "sprite Y's rows hold LINE (the line it is evaluated on)"
@@ -141,11 +160,13 @@
                (progn
                  ;; the first sprite evaluated is the line's sprite 0, wherever OAMADDR started
                  (when (= dot 66) (setq *eval-sprite0* 1))
-                 (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* 1 *eval-state* 1)
+                 (oam2-step)
+                 (setq *eval-m* 1 *eval-state* 1)
                  (eval-on 1))
                (eval-on 4)))
         (1 (oam2-write *oam2-addr* *oam-buf*)
-           (setq *oam2-addr* (+ *oam2-addr* 1) *eval-m* (+ *eval-m* 1))
+           (oam2-step)
+           (setq *eval-m* (+ *eval-m* 1))
            (eval-on 1)
            (when (= *eval-m* 4)
              (setq *eval-found* (+ *eval-found* 1) *eval-m* 0)
@@ -170,12 +191,11 @@
 ;;; ---- the sprites' fetches and units ------------------------------------------------------------------
 
 (defun sprite-fetch (slot line)
-  "slot SLOT's pattern for LINE + 1, its unit loaded; an empty slot fetches tile $FF and loads transparent, and so
-   does a sprite out of range of LINE's low 8 bits: the pre-render line is line 5 here, so what secondary OAM still
-   holds can be drawn on line 0 [ACCURACYCOIN \"Sprites On Scanline 0\"]"
+  "slot SLOT's pattern for LINE + 1 from the bytes read from secondary OAM, its unit loaded; an empty slot fetches
+   tile $FF and loads transparent, and so does a sprite out of range of LINE's low 8 bits: the pre-render line is
+   line 5 here, so what secondary OAM still holds can be drawn on line 0 [ACCURACYCOIN \"Sprites On Scanline 0\"]"
   (declare (type u8 slot) (type u16 line))
-  (let* ((y (oam2 (* slot 4))) (tile (oam2 (+ (* slot 4) 1))) (attr (oam2 (+ (* slot 4) 2)))
-         (x (oam2 (+ (* slot 4) 3))) (top (- (sprite-height) 1))
+  (let* ((y *spr-y*) (tile *spr-tile*) (attr *spr-attr*) (x *spr-x*) (top (- (sprite-height) 1))
          (row (logand (- (+ line 256) y) top)) (row (if (logbitp 7 attr) (- top row) row))
          (addr (if (= (sprite-height) 16)
                    (+ (if (logbitp 0 tile) #x1000 0) (* (logand tile #xFE) 16) (if (>= row 8) 16 0) (logand row 7))
@@ -256,23 +276,38 @@
           (when (or (and (>= dot 1) (<= dot 256)) (and (>= dot 321) (<= dot 336))) (bg-fetch (logand dot 7)))
           (when (= dot 256) (inc-y))
           (when (= dot 257) (setq *v* (logior (logand *v* #x7BE0) (logand *t* #x041F))))
-          (when (and (= line 261) (>= dot 280) (<= dot 304)) (setq *v* (logior (logand *v* #x041F) (logand *t* #x7BE0))))
+          (when (and (= line 261) (>= dot 280) (<= dot 304))
+            (setq *v* (logior (logand *v* #x041F) (logand *t* #x7BE0))))
           (when (or (= dot 337) (= dot 339)) (setq *nt-byte* (ppu-mem-read (logior #x2000 (logand *v* #x0FFF)))))
           ;; the pixel, then the units' dot
           (when (and visible (>= dot 1) (<= dot 256))
             (put-pixel line (- dot 1)))
           (when (and visible (>= dot 1) (<= dot 256)) (units-step))
           ;; sprite evaluation (the visible lines), the fetches (also the pre-render line's)
+          ;; secondary OAM's address stops when it wraps until these dots clear the flag
+          (when (or (= dot 63) (= dot 255) (= dot 339)) (setq *oam2-full* 0))
           (cond ((and visible (>= dot 1) (<= dot 64))
                  (setq *oam-buf* #xFF)
-                 (when (= (logand dot 1) 0) (oam2-write (- (ash dot -1) 1) #xFF)))
+                 (when (= (logand dot 1) 0) (oam2-write *oam2-addr* #xFF) (oam2-clear-step)))
                 ((and visible (>= dot 65) (<= dot 256)) (eval-dot line dot))
                 ((and (>= dot 257) (<= dot 320))
                  (setq *oam-addr* 0)
                  ;; the pre-render line fetches what secondary OAM still holds from line 239, or from the last line
                  ;; evaluated before rendering went off, with that evaluation's sprite 0 flag
-                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* *eval-sprite0*))
-                 (setq *oam-buf* (oam2 (+ (* (ash (- dot 257) -3) 4) (min 3 (logand (- dot 257) 7)))))
-                 (when (= (logand (- dot 257) 7) 7) (sprite-fetch (ash (- dot 257) -3) line)))
+                 (when (= dot 257) (setq *nunits* *eval-found* *line-sprite0* *eval-sprite0* *oam2-addr* 0))
+                 ;; each slot's 8 dots read Y, the tile, the attributes and X four times, the address moving on after
+                 ;; the first three and the last
+                 (let ((d (logand (- dot 257) 7)))
+                   (declare (type u16 d))
+                   (setq *oam-buf* (oam2 *oam2-addr*))
+                   (case d
+                     (0 (setq *spr-y* *oam-buf*))
+                     (1 (setq *spr-tile* *oam-buf*))
+                     (2 (setq *spr-attr* *oam-buf*))
+                     (t (setq *spr-x* *oam-buf*)))
+                   (when (or (< d 3) (= d 7)) (oam2-step))
+                   (when (= d 7) (sprite-fetch (ash (- dot 257) -3) line))))
+                ;; then secondary OAM's byte at the address, index 0 when the fetches wrapped it
+                ((and (>= dot 321) (<= dot 340)) (setq *oam-buf* (oam2 *oam2-addr*)))
                 (t nil)))))
   nil)

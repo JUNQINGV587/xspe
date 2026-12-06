@@ -270,12 +270,21 @@
 ;; line 0, one out of range of line 5 gives nothing [ACCURACYCOIN Sprites On Scanline 0]
 (fresh)
 (mem-write 8 (+ +chr+ 16 5) #x80)       ; tile 1, row 5: its left pixel
-(let ((k 0)) (dolist (b '(0 1 0 40 200 1 0 80)) (oam2-write k b) (setq k (+ k 1))))
-(setq *nunits* 2)
+(setq *nunits* 2 *spr-y* 0 *spr-tile* 1 *spr-attr* 0 *spr-x* 40)
 (sprite-fetch 0 261)
+(setq *spr-y* 200)
 (sprite-fetch 1 261)
 (check "pre-render fetch: Y 0 is in range of line 5, its row 5" (aref *unit-lo* 0) #x80)
 (check "pre-render fetch: Y 200 is out of range, transparent" (aref *unit-lo* 1) 0)
+
+;; secondary OAM's address: its wrap past 31 raises the flag that holds it at 0 [ACCURACYCOIN Frozen OAM2 Increment]
+(fresh)
+(setq *oam2-addr* 30 *oam2-full* 0)
+(oam2-step)
+(oam2-step)
+(check "OAM2 address: 30, 31, then the wrap to 0 raises the flag" (+ *oam2-addr* (* 64 *oam2-full*)) 64)
+(oam2-step)
+(check "... and with the flag up it stays at 0" (+ *oam2-addr* (* 64 *oam2-full*)) 64)
 
 ;;; ---- sprite evaluation from a misaligned OAMADDR ----------------------------------------------------------
 

@@ -220,7 +220,7 @@
   (declare (type u8 reset))
   (setq *ppu-ctrl* 0 *ppu-mask* 0 *w* 0 *rbuf* 0 *ppu-ready* 0 *nmi-line* 0 *vbl-suppress* 0)
   (when (= reset 0)
-    (setq *vbl* 0 *s0hit* 0 *ovf* 0 *oam-addr* 0 *v* 0 *t* 0 *fine-x* 0 *latch* 0
+    (setq *vbl* 0 *s0hit* 0 *ovf* 0 *oam-addr* 0 *oam2-addr* 0 *oam2-full* 0 *v* 0 *t* 0 *fine-x* 0 *latch* 0
           *ppu-line* 0 *ppu-dot* 0 *ppu-odd* 0)
     (dotimes (b 8) (setf (aref *latch-at* b) 0)))
   nil)
