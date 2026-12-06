@@ -115,62 +115,7 @@
     (multiple-value-bind (writes refused) (vd-state-plan (make-vd) wants)
       (when refused
         (error "present (Voodoo): the state planner refuses ~S" refused))
-      (mapcar (lambda (w) (cons (string-upcase (string (car w))) (cdr w))) writes)))
-
-  (defun vp-reg-of (writes reg) (or (cdr (assoc reg writes :test #'string=)) 0))
-
-  (defun vp-var-at (var k)
-    "the want value of VAR (name place kind domain) for run-time value K"
-    (ecase (third var) (:enum (nth k (fourth var))) (:linear k)))
-
-  (defun vp-var-base (var)
-    (ecase (third var) (:enum 0) (:linear (first (fourth var)))))
-
-  (defun vp-wants (fixed vars ks)
-    (append fixed (mapcar (lambda (v k) (list (second v) (vp-var-at v k))) vars ks)))
-
-  (defun vp-bake (fixed vars)
-    "-> (registers base deltas): DELTAS per var, (:enum ((k d_reg ...) ...)) or (:linear (a_reg ...))"
-    (let* ((ks0 (mapcar #'vp-var-base vars))
-           (base (vp-plan (vp-wants fixed vars ks0)))
-           (regs (mapcar #'car base))
-           (deltas nil))
-      (loop for v in vars for i from 0
-            do (flet ((at (k) (let ((ks (copy-list ks0)))
-                                (setf (nth i ks) k)
-                                (let ((w (vp-plan (vp-wants fixed vars ks))))
-                                  (mapcar (lambda (r) (- (vp-reg-of w r) (vp-reg-of base r))) regs)))))
-                 (push (ecase (third v)
-                         (:enum (list :enum (loop for k below (length (fourth v)) collect (cons k (at k)))))
-                         (:linear (list :linear (at (+ (first (fourth v)) 1)))))
-                       deltas)))
-      (setq deltas (nreverse deltas))
-      ;; checked against the planner at the domains' other ends
-      (let ((ks (mapcar (lambda (v) (ecase (third v) (:enum (- (length (fourth v)) 1)) (:linear (car (last (fourth v))))))
-                        vars)))
-        (let ((w (vp-plan (vp-wants fixed vars ks))))
-          (loop for r in regs for j from 0
-                do (let ((v (+ (vp-reg-of base r)
-                               (loop for var in vars for d in deltas for k in ks
-                                     sum (ecase (first d)
-                                           (:enum (nth j (cdr (assoc k (second d)))))
-                                           (:linear (* (nth j (second d)) (- k (vp-var-base var)))))))))
-                     (unless (= (ldb (byte 32 0) v) (vp-reg-of w r))
-                       (error "present (Voodoo): ~A is not affine in ~S (~X planned, ~X baked)"
-                              r (mapcar #'first vars) (vp-reg-of w r) v))))))
-      (list regs (mapcar (lambda (r) (vp-reg-of base r)) regs) deltas))))
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun vp-delta-form (v d j)
-    "the run-time form of var V's change to register J (D its deltas)"
-    (ecase (first d)
-      (:enum `(case ,(first v)
-                ,@(loop for (k . ds) in (second d)
-                        unless (= (nth j ds) 0)
-                          collect (list k (nth j ds)))
-                (t 0)))
-      (:linear (let ((a (nth j (second d))))
-                 (if (= a 0) 0 `(* ,a (- ,(first v) ,(vp-var-base v)))))))))
+      (mapcar (lambda (w) (cons (string-upcase (string (car w))) (cdr w))) writes))))
 
 (defmacro define-vp-state (name fixed vars &rest post)
   "(NAME var ...): the registers giving FIXED ((place value) ...) and VARS ((var place :enum
@@ -183,12 +128,12 @@
                                      (list (first v) (second v) (third v) (eval (second (fourth v))))
                                      v))
                      vars))
-  (destructuring-bind (regs base deltas) (vp-bake fixed vars)
+  (destructuring-bind (regs base deltas) (present-bake #'vp-plan fixed vars)
     `(defun ,name ,(mapcar #'first vars)
        (declare (type s32 ,@(mapcar #'first vars)))
        ,@(loop for r in regs for b in base for j from 0
                collect (let ((form `(wrap 32 (+ ,b ,@(loop for v in vars for d in deltas
-                                                           collect (vp-delta-form v d j))))))
+                                                           collect (present-bake-form v d j))))))
                          (dolist (p post)
                            (when (string-equal (string (first p)) r)
                              (setq form `(vd-set-field ,(first p) ,(second p) ,form ,(third p)))))

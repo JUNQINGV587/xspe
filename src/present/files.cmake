@@ -4,7 +4,8 @@
 # Vulkan and SPIR-V areas only; a GPU's own lowering is its pair with vk
 # (src/isel/<gpu>vk*.lisp, loaded after it: the RSX's). On a 3dfx Voodoo
 # (XSPE_GPU=voodoo) the same interface, its operations planned onto the card
-# and the CPU host (vd*.lisp), loaded after src/isel. The texture cache
+# and the CPU host (vd*.lisp), loaded after src/isel; its planned state baked
+# by bake.lisp, as the PICA's is. The texture cache
 # (texcache.lisp) names no GPU and no host: both lists load it.
 set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
@@ -21,6 +22,7 @@ set(XSPE_PRESENT_VK
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bake.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp)

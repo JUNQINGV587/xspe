@@ -15,9 +15,9 @@
 ;;;; PLAN is a function: wants ((place value) ...) -> ((register . value) ...),
 ;;;; the build stopping on a refusal. A VAR is (name place kind domain):
 ;;;; :enum (value ...) whose index is the run-time value, or :linear (p0 p1 ...)
-;;;; whose run-time value is the place's value. src/present/vdraster.lisp's
-;;;; VP-BAKE is the same for the Voodoo (refs: the report's question on
-;;;; sharing it).
+;;;; whose run-time value is the place's value. One mechanism for every
+;;;; described GPU host: the Voodoo's DEFINE-VP-STATE (vdraster.lisp) and the
+;;;; PICA's DEFINE-PC-STATE (pcraster.lisp) both bake through it.
 
 (in-package :present)
 
