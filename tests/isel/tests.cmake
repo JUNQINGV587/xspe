@@ -359,6 +359,9 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -P ${CMAKE_CURRENT_LIST_DIR}/rsxgpu.cmake)
     set_tests_properties(isel_sm53spv_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# SM86's writes that are the same in each lane of a warp (the Switch 2 plan's H2): the generic front's
+# guest-uniform-value-p on the effects of the uniform datapath's forms, from the description alone
+xspe_eval_test(isel_sm86uni ${XSPE_CORE} ${XSPE_SM86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/sm86uni.lisp)
 # a pair's plan search past its limit stops, the pair and the limit said, where a build would seem
 # to hang (src/isel/front.lisp, pair-search)
 xspe_eval_test(isel_pairsearch ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86}
