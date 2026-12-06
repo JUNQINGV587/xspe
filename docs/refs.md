@@ -1993,6 +1993,15 @@ code is never translated or copied. Cite the file and the commit.
   of INCR_SYNCPT has a name in this tree, nor in drivers/gpu/drm/tegra
   dc.h or dc.c. Used by src/sys/nx/soc.
 
+- **[LINUXRTC]** The Linux kernel, tag v6.12 (GPL-2.0), read 2026-12-06
+  for facts only: drivers/rtc/rtc-max77686.c (the MAX77620's RTC at I2C
+  address 68h, UPDATE0's UDR bit 0 and RBUDR bit 4, the 16000 us that
+  the driver waits after an update request on the MAX77620) and
+  include/linux/mfd/max77686-private.h (the RTC registers 00h-0Dh of
+  the MAX77686, 05h reserved there). Used by src/dev/i2c (parts.lisp).
+  The MAX77620 datasheet (Maxim, now Analog Devices) is not read: its
+  pages refuse automated clients.
+
 - **[LINUXDFLL]** The Linux kernel, tag v6.12,
   drivers/clk/tegra/clk-dfll.c (GPL-2.0),
   https://github.com/torvalds/linux/blob/v6.12/drivers/clk/tegra/clk-dfll.c,
