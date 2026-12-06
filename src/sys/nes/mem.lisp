@@ -103,11 +103,14 @@
         (t (cart-read a *bus*))))
 
 (defun read-cycle (a)
+  "a read cycle at A; PPUSTATUS's sprite flags are the ones at the cycle's end (ppu.lisp)"
   (declare (type u16 a))
   (cycle-begin 5)
   (let ((v (nes-read a)))
     (declare (type u8 v))
     (cycle-end 7)
+    (when (and (>= a #x2000) (< a #x4000) (= (logand a 7) 2))
+      (setq v (logior (logand v #x9F) (ash *s0hit* 6) (ash *ovf* 5)) *bus* v))
     v))
 
 (defun write-cycle (a v)

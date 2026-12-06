@@ -9,7 +9,10 @@
 ;;;; the PPU makes next (PPU-DOT, at the master clock mem.lisp gives).
 ;;;;
 ;;;; - VBlank: the flag is set at line 241's dot 1 and cleared, with sprite 0
-;;;;   hit and the overflow, at line 261's dot 1. The NMI output is the flag
+;;;;   hit and the overflow, at line 261's dot 1. A PPUSTATUS read latches the
+;;;;   VBlank flag at its start but the sprite flags at its end, the CPU
+;;;;   cycle's end here (the 2A03G's M2 is high 7.5 master clocks [ACCURACYCOIN
+;;;;   "$2002 flag timing"]; mem.lisp's READ-CYCLE). The NMI output is the flag
 ;;;;   ANDed with PPUCTRL's bit 7 (*NMI-LINE*); the CPU samples it at the end of
 ;;;;   each of its cycles and takes a rising edge (mem.lisp), so an NMI enabled
 ;;;;   during the blank comes at once, and a PPUSTATUS read in the CPU cycle

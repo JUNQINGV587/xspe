@@ -21,6 +21,7 @@ VBlank: cleared at line 261, dot 1: ok
 $2002 read the dot before the set: clear: ok
 ... and the flag stays clear that frame [NESDEV NMI]: ok
 ... with no NMI: ok
+$2002 read across line 261's dot 1: VBlank read set, sprite 0 hit read clear: ok
 sprite DMA: 513 or 514 cycles, then the read: ok
 sprite DMA: OAM byte $7F: ok
 palette: $3F10 is $3F00: ok

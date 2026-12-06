@@ -107,6 +107,13 @@
 (check "... and the flag stays clear that frame [NESDEV NMI]" *vbl* 0)
 (check "... with no NMI" (m6502-nmi *cpu*) 0)
 
+;; PPUSTATUS: VBlank latched at the read's start, the sprite flags at its end [ACCURACYCOIN $2002 flag timing]
+(fresh)
+(to-dot 261 0)
+(setq *ppu-line* 261 *ppu-dot* 1 *ppu-next* (+ *master* 12) *vbl* 1 *s0hit* 1)   ; dot 1 in the read's second half
+(let ((v (rd #x2002)))
+  (check "$2002 read across line 261's dot 1: VBlank read set, sprite 0 hit read clear" (logand v #xC0) #x80))
+
 ;;; ---- the sprite DMA -------------------------------------------------------------------------------------
 
 (fresh)
