@@ -157,13 +157,8 @@
   (nds-gpu-show)
   nil)
 
-(defun nds-frame-hash ()
-  "a 64-bit FNV-1a hash of the frame (both screens, 6 bits a channel)"
-  (let ((h #xCBF29CE484222325))
-    (declare (type u64 h))
-    (dotimes (i 98304)
-      (setq h (wrap 64 (* (logxor h (aref *nds-frame* i)) #x100000001B3))))
-    h))
+;; the frame's hash (lib/picture.lisp): both screens, 256 x 384, 6 bits a channel
+(define-picture-hash nds-frame-hash (+ 256 (* 65536 384)) (x y) (aref *nds-frame* (+ x (* 256 y))))
 
 (defun nds-gpu-reset ()
   (isa.ndsgx:gx-reset *nds-gx*)

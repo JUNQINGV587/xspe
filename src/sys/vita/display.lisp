@@ -38,14 +38,12 @@
 (declaim (type u32 *dsp-hash*))
 (defparameter *dsp-hash* 0)        ; 1: each shown frame's hash said (--frame-hashes)
 
+;; the shown frame (offscreen) hashed by its pixels' R G B A (lib/picture.lisp)
+(define-picture-hash display-frame-hash (+ +dsp-width+ (* 65536 +dsp-height+)) (x y) (present:host-vkp-pixel x y))
+
 (defun display-say-hash ()
-  "the shown frame (offscreen) as a 64-bit FNV-1a hash of its pixels' R G B A, said"
-  (let ((h #xCBF29CE484222325))
-    (declare (type u64 h))
-    (dotimes (y +dsp-height+)
-      (dotimes (x +dsp-width+)
-        (setq h (wrap 64 (* (logxor h (present:host-vkp-pixel x y)) #x100000001B3)))))
-    (say 0 "frame " (udec *dsp-vblanks*) " shown " (udec *dsp-shown*) " hash " (hex h 16)))
+  "the shown frame's hash, said"
+  (say 0 "frame " (udec *dsp-vblanks*) " shown " (udec *dsp-shown*) " hash " (hex (display-frame-hash) 16))
   nil)
 
 (defun display-set (base pitch format width height)

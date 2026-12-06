@@ -90,13 +90,8 @@
   (gba-gpu-show)
   nil)
 
-(defun board-frame-hash ()
-  "a 64-bit FNV-1a hash of the frame (240 x 160, 6 bits a channel)"
-  (let ((h #xCBF29CE484222325))
-    (declare (type u64 h))
-    (dotimes (i 38400)
-      (setq h (wrap 64 (* (logxor h (aref *gba-frame* i)) #x100000001B3))))
-    h))
+;; the frame's hash (lib/picture.lisp): 240 x 160, 6 bits a channel
+(define-picture-hash board-frame-hash (+ 240 (* 65536 160)) (x y) (aref *gba-frame* (+ x (* 240 y))))
 
 (defun gba-gpu-reset ()
   (isa.nds2d:e2d-reset *gba-2d* 0)

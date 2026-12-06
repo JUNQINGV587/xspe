@@ -10,7 +10,7 @@
 ;;;; described yet" one time.
 
 (defpackage :sys.nds
-  (:use :cl :core)
+  (:use :cl :core :lib)
   (:export
     #:+vram-bga+ #:+vram-obja+ #:+vram-bgb+ #:+vram-objb+ #:+vram-lcdc+ #:+vram-tex+ #:+vram-texpal+
     #:+vram-bgexta+ #:+vram-objexta+ #:+vram-bgextb+ #:+vram-objextb+
