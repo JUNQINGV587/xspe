@@ -1,4 +1,4 @@
-;; A draw's inputs made ready while the draw is still refused (src/sys/nx/gpuvk.lisp MX-VK-TEXTURE and MX-VK-READY),
+;; A draw's textures made ready (src/sys/nx/gpuvk.lisp MX-VK-TEXTURE),
 ;; on the device. Guest memory: GPU #x100000..#x1FFFFF maps guest #x1000000000. The header pool at GPU #x100000 (2
 ;; entries), the sampler pool at #x101000 (1). Header 0: block linear A8B8G8R8, 64 x 40, blocks 4 GOBs high, at
 ;; #x140000; header 1: pitch R8, 50 x 20, pitch 64, at #x180000. Sampler 0: clamp to edge, linear (the words from
@@ -7,8 +7,8 @@
 ;;
 ;; Each step is a frame of its own. Units 0 and 1 are made (two uploads), read back and checked against the CPU walk (mx-bl-offset; the pitch rows);
 ;; unit 0 again is a hit of the texture cache; then an engine writes one word into texture 0 (MX-WRITE32) and unit 0
-;; is uploaded again, with the new byte in place. A draw then stages its buffers (a vertex stream and a constant
-;; buffer) and is refused. Lowered with the vulkan resolute (tests/present/gpu.cmake); mxreadytrace.lisp runs it on the
+;; is uploaded again, with the new byte in place. A draw with no program then is refused before it stages its
+;; buffers (step 9f: its programs come first, so no input is staged). Lowered with the vulkan resolute (tests/present/gpu.cmake); mxreadytrace.lisp runs it on the
 ;; reference device with no check of bytes.
 
 (in-package :isa.maxwell)

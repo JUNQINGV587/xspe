@@ -15,18 +15,26 @@
 ;;;;            src/isa/maxwell/fmtgfx.lisp's DEFTEXFMTs, their Vulkan formats
 ;;;;            the build's plans), then vkCmdClearAttachments, or a draw of
 ;;;;            the rectangle for a clear of some colour channels only
-;;;;   draw     not drawn: the GPU's programs are SM53 code, and their
-;;;;            translation to SPIR-V is step 9. The fixed shaders of the
-;;;;            presenter do not fit a draw of a programmable GPU (their vertex
-;;;;            input is the placeholder's arrays 0 and 3), so the draw is
-;;;;            refused: counted in *MX-VK-UNSHADED* and in the presenter's
-;;;;            skipped draws (reason 0, the programs), and said once
+;;;;   draw     the two programs translated (step 9f: MXSPV, below; slot 0,
+;;;;            VertexA, as the vertex stage's prefix, its header joined
+;;;;            with B's by MX-SPH-DUAL), cached by the program cache
+;;;;            (src/present/progs.lisp), the data block of the constant
+;;;;            banks bound, and the draw made by PRESENT-DRAW
+;;;;            (src/present/pdraw.lisp). A draw whose program is not
+;;;;            translated is refused: counted in *MX-VK-UNSHADED* by reason
+;;;;            (*MX-VK-WHY*) and in the presenter's skipped draws (reason
+;;;;            0), said once. A program with a branch is refused (control
+;;;;            flow is step 9d); so is an integer vertex attribute or
+;;;;            colour target (the modules read and write floats), and a
+;;;;            draw with no pixel program
 ;;;;   launch   a compute launch is not run (counted by compute.lisp)
 ;;;;
 ;;;; The GPU engines' writes to memory (MX-WROTE, puller.lisp) go to the
 ;;;; presenter's texture cache (src/present/texcache.lisp) by GPU address,
 ;;;; the address a texture header names: a texture they write over is
-;;;; uploaded again at its next use. The CPU's stores are not sent yet.
+;;;; uploaded again at its next use, and to the program cache through the
+;;;; same page buckets. The CPU's stores are not sent yet: the program cache
+;;;; checks a program's bytes at each use (progs.lisp).
 ;;;;
 ;;;; A draw's vertex buffers and constant buffers are named by GPU address
 ;;;; in the abstract state; the presenter's generic input (src/present/
@@ -43,10 +51,9 @@
 ;;;; (MX-BL-DETILE, below): its four words are the row's bytes, the rows,
 ;;;; and the block's height and depth (log2 GOBs).
 ;;;;
-;;;; What a draw reads is made ready, though the draw is still refused: at
-;;;; each draw the vertex and constant buffers are staged (MX-VK-READY), and
-;;;; a texture unit by a handle (MX-VK-TEXTURE: which handles a draw reads
-;;;; is its programs' to say, step 9; a caller gives them). A texture goes
+;;;; A texture unit is made by a handle (MX-VK-TEXTURE: which handles a
+;;;; draw reads is its programs' to say, a later step; a caller gives them).
+;;;; A texture goes
 ;;;; through the presenter's generic cache: when it is new or written over,
 ;;;; level 0 is put into the upload space page by page, laid out by
 ;;;; MX-BL-DETILE (block linear) or as it is (pitch, one put a row), and
@@ -65,17 +72,202 @@
 
 (in-package :isa.maxwell)
 
-(declaim (type (unsigned-byte 64) *mx-vk-unshaded*))
-(defparameter *mx-vk-unshaded* 0)        ; draws not drawn: no translated program (step 9)
+(declaim (type (unsigned-byte 64) *mx-vk-unshaded* *mx-vk-drawn*)
+         (type (simple-array (unsigned-byte 64) (8)) *mx-vk-why*))
+(defparameter *mx-vk-unshaded* 0)        ; draws not drawn: a program not translated (the reasons in *MX-VK-WHY*)
+(defparameter *mx-vk-drawn* 0)           ; draws drawn
+;; the programs refused, by reason: 0 the slot off, 1 the header (MX-SPH-IFACE), 2 the translator (its reason
+;; said: flow, a word with no place in the interface, ...), 3 the module, 4 a vertex attribute of an integer type,
+;; 5 the data block, 6 an integer colour target
+(defparameter *mx-vk-why* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
 
-(defun mx-vk-unshaded (p)
-  "a draw with no translated program: refused, counted, said once"
-  (declare (type present:present p))
+(defun mx-vk-unshaded (p why)
+  "a draw whose programs are not translated, or whose data is not made: refused, counted, said once"
+  (declare (type present:present p) (type (unsigned-byte 8) why))
   (setq *mx-vk-unshaded* (+ *mx-vk-unshaded* 1))
+  (setf (aref *mx-vk-why* why) (+ (aref *mx-vk-why* why) 1))
   (present:present-skip p 0)
   (when (mx-say-once 46)
-    (say 0 "maxwell: a draw is not drawn: its programs are not translated to SPIR-V yet (counted)"))
+    (say 0 "maxwell: a draw is not drawn: a program of it is not translated to SPIR-V (counted by reason)"))
   nil)
+
+;;; ---- the programs (step 9f) ----------------------------------------------------------------------------------
+;;; The translator of the build (src/isel/spvxl.lisp) on SM53: the attribute spaces as the stage's interface
+;;; (MX-SPH-IFACE fills it from the header), the constant banks through the draw's data block (set 1 binding 2:
+;;; entry 18 g + b of its table the bank b of bind group g, at words 2 e and 2 e + 1 its first word and its
+;;; size in words; a word past the size reads 0). The instructions are those step 9's tests cover (straight-line
+;;; integer and float code, the attribute words); a program with another is refused with the translator's
+;;; reason (a branch: flow, step 9d). The float policy is the build's mode's (step 9's Q4): mle's exact, hle's
+;;; any NaN.
+
+(defmacro mx-define-spv ()
+  `(isel:define-spv-translator mxspv :isa isa.sm53::sm53
+     :hosts ,(if (eq (build-value :mode :hle) :mle) '(:spv-float-flush :spv-float) '(:spv-float-flush-any :spv-float-any))
+     :decode isa.sm53::sm53-decode :guard isa.sm53::sm53-guard :skip isa.sm53::sm53-sched-p
+     :io (:in isa.sm53::ain :out isa.sm53::aout)
+     :arrays ((isa.sm53::*sm53-cb* :bank-words 16384 :set 1 :storage 2))
+     :names (isa.sm53::exit
+             isa.sm53::mov-r isa.sm53::mov-c isa.sm53::mov-i isa.sm53::mov32i
+             isa.sm53::iadd-r isa.sm53::iadd-c isa.sm53::iadd-i isa.sm53::iadd32i isa.sm53::iadd3-r
+             isa.sm53::lop-r isa.sm53::lop-c isa.sm53::lop32i
+             isa.sm53::sel-r isa.sm53::sel-c
+             isa.sm53::isetp-r isa.sm53::isetp-c isa.sm53::isetp-i isa.sm53::iset-r isa.sm53::imnmx-r
+             isa.sm53::shl-i isa.sm53::shr-i isa.sm53::shl-r
+             isa.sm53::iscadd-r isa.sm53::iscadd32i isa.sm53::popc-r
+             isa.sm53::imul-r isa.sm53::imad-r isa.sm53::xmad-r isa.sm53::lea-lr isa.sm53::shf-lr
+             isa.sm53::icmp-r isa.sm53::i2i-r
+             isa.sm53::pset isa.sm53::psetp
+             isa.sm53::bra
+             isa.sm53::fadd-r isa.sm53::fadd-c isa.sm53::fmul-r isa.sm53::ffma-r isa.sm53::fmnmx-r
+             isa.sm53::fsetp-r isa.sm53::fset-r isa.sm53::fcmp-r isa.sm53::rro-r isa.sm53::fchk-r isa.sm53::mufu
+             isa.sm53::ald isa.sm53::ast isa.sm53::ipa)))
+;; in ISEL's package, as the translator's own functions are: DEFSTRUCT interns its constructor and accessors in
+;; the package of its expansion
+(in-package :isel)
+(isa.maxwell::mx-define-spv)
+(in-package :isa.maxwell)
+
+(declaim (type isel::mxspv-xl *mx-xl*) (type (simple-array (unsigned-byte 32) (20)) *mx-sph-a* *mx-sph-b* *mx-sph*)
+         (type (simple-array (unsigned-byte 64) (2)) *mx-vk-mask*))
+(defvar *mx-xl* (isel::make-mxspv-xl))
+(defvar *mx-sph-a* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *mx-sph-b* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *mx-sph* (make-array 20 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mx-vk-mask* (make-array 2 :element-type '(unsigned-byte 64) :initial-element 0)) ; this draw's banks
+
+(defun mx-gpu-read32 (gva)
+  "the word at GPU address GVA, 0 where no page is"
+  (declare (type (unsigned-byte 64) gva))
+  (let ((cpu (gmmu-translate gva)))
+    (declare (type (unsigned-byte 64) cpu))
+    (if (= cpu 0) 0 (wmem-read 32 (ldb (byte 39 0) cpu)))))
+
+(defun mx-sph-read (gva out)
+  "OUT the program header at GPU address GVA"
+  (declare (type (unsigned-byte 64) gva) (type (simple-array (unsigned-byte 32) (20)) out))
+  (dotimes (i 20) (setf (aref out i) (mx-gpu-read32 (+ gva (* 4 i)))))
+  out)
+
+(defun mx-code-hash (h gva words)
+  "H with the WORDS 32-bit words at GPU address GVA (FNV-1a over the words)"
+  (declare (type (unsigned-byte 64) h gva) (type (unsigned-byte 32) words))
+  (dotimes (i words h)
+    (setq h (wrap 64 (* (logxor h (mx-gpu-read32 (+ gva (* 4 i)))) #x100000001B3)))))
+
+(defun mx-vk-hash (b wb a wa)
+  "the hash of the WB words at B and (A not 0) the WA words at A: what a translation read"
+  (declare (type (unsigned-byte 64) b a) (type (unsigned-byte 32) wb wa))
+  (mx-code-hash (mx-code-hash #xCBF29CE484222325 b wb) a (if (= a 0) 0 wa)))
+
+(defun mx-vk-key (ch stage)
+  "the hash of what the translation of STAGE reads besides its words: 0 (the attributes are floats, the targets
+   too: an integer one is refused, MX-VK-INTEGER)"
+  (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 8) stage) (ignorable ch stage))
+  0)
+
+(defun mx-vk-integer (ch)
+  "1 when an active vertex attribute is an integer (SINT, UINT): the modules read floats (MX-SPH-IFACE)"
+  (declare (type (unsigned-byte 32) ch))
+  (dotimes (i 16 0)
+    (let ((a (reg-3d ch set-vertex-attribute-a i)))
+      (declare (type (unsigned-byte 32) a))
+      (when (and (mx-is :3d set-vertex-attribute-a source active a)
+                 (or (mx-is :3d set-vertex-attribute-a numerical-type num-sint a)
+                     (mx-is :3d set-vertex-attribute-a numerical-type num-uint a)))
+        (return-from mx-vk-integer 1)))))
+
+(defmacro define-mx-color-integer ()
+  "MX-COLOR-INTEGER: 1 for the texel format of a colour format whose name says SINT or UINT (fmtgfx.lisp)"
+  `(defun mx-color-integer (c)
+     (declare (type (unsigned-byte 32) c))
+     (case c
+       (,(or (loop for f in (mx-gfx-formats) for code from +mx-texfmt-first+
+                   when (and (eq (second f) :color)
+                             (or (search "SINT" (string-upcase (first f))) (search "UINT" (string-upcase (first f)))))
+                     collect code)
+             '(-1))
+        1)
+       (otherwise 0))))
+(define-mx-color-integer)
+
+(defun mx-vk-translate (p stage a b)
+  "the module of STAGE's program at GPU address B (A its VertexA, 0 for none), translated -> its cache entry, its
+   handle 0 when it failed (*MX-XL*'s reason)"
+  (declare (type present:present p) (type (unsigned-byte 8) stage) (type (unsigned-byte 64) a b))
+  (let* ((x *mx-xl*) (half (if (= a 0) 4096 2048)) (h 0))
+    (declare (type (unsigned-byte 32) half) (type (unsigned-byte 64) h))
+    (mx-sph-read b *mx-sph-b*)
+    (if (= a 0)
+        (dotimes (i 20) (setf (aref *mx-sph* i) (aref *mx-sph-b* i)))
+        (mx-sph-dual (mx-sph-read a *mx-sph-a*) *mx-sph-b* *mx-sph*))
+    (setf (isel::mxspv-stage x) stage (isel::mxspv-array-base x) (if (= stage (gfx-code shade-stage vertex)) 0 72))
+    (if (= (mx-sph-iface *mx-sph* stage (isel::mxspv-iface x) (isel::mxspv-in-map x) (isel::mxspv-in-scale x) (isel::mxspv-out-word x)
+                         (isel::mxspv-out-reg x))
+           0)
+        (setf (isel::mxspv-why x) 255)
+        (let ((k 0))
+          (declare (type (unsigned-byte 32) k))
+          ;; the parts' words: VertexA's from word 0, the program's after it (or from word 0)
+          (unless (= a 0)
+            (dotimes (i half) (setf (aref (isel::mxspv-code x) i) (logior (mx-gpu-read32 (+ a 80 (* 8 i)))
+                                                                    (ash (mx-gpu-read32 (+ a 84 (* 8 i))) 32))))
+            (setf (aref (isel::mxspv-part-entry x) 0) 0 (aref (isel::mxspv-part-end x) 0) half)
+            (setq k 1))
+          (dotimes (i half) (setf (aref (isel::mxspv-code x) (+ (* k half) i))
+                                  (logior (mx-gpu-read32 (+ b 80 (* 8 i))) (ash (mx-gpu-read32 (+ b 84 (* 8 i))) 32))))
+          (setf (aref (isel::mxspv-part-entry x) k) (* k half) (aref (isel::mxspv-part-end x) k) (* (+ k 1) half)
+                (isel::mxspv-parts x) (+ k 1))
+          (let ((n (isel::mxspv-translate-parts x 0)))
+            (declare (type (unsigned-byte 32) n))
+            (unless (= n 0)
+              (let* ((ar present::*present-arena*) (code (isa.vk:vk-alloc ar "uint32_t" n)))
+                (if (= (isa.vk:vka-overflow ar) 1)
+                    (isa.vk:vka-reset ar)
+                    (progn
+                      (dotimes (i n) (isa.vk:vk-set ar "uint32_t" (isa.vk:vk-elt "uint32_t" code i) (aref (isel::mxspv-words x) i)))
+                      (setq h (isa.vk:vk-emit-shader-module ar (present:pr-device p) code (* 4 n)))
+                      (isa.vk:vka-reset ar))))
+              (when (= h 0) (setf (isel::mxspv-why x) 254))))))
+    ;; the bytes it read: the headers and each part to its last word
+    (let* ((wb (if (= (isel::mxspv-why x) 0) (+ 20 (* 2 (+ 1 (- (aref (isel::mxspv-part-last x) (- (isel::mxspv-parts x) 1))
+                                                          (aref (isel::mxspv-part-entry x) (- (isel::mxspv-parts x) 1))))))
+                   20))
+           (wa (if (or (= a 0) (/= (isel::mxspv-why x) 0)) 20 (+ 20 (* 2 (+ 1 (aref (isel::mxspv-part-last x) 0))))))
+           (hash (mx-vk-hash b wb a wa))
+           (lo (if (= a 0) b (min a b))) (hi (if (= a 0) (+ b (* 4 wb)) (max (+ a (* 4 wa)) (+ b (* 4 wb))))))
+      (declare (type (unsigned-byte 32) wb wa) (type (unsigned-byte 64) hash lo hi))
+      (let ((i (present::progs-store b a stage 0 hash lo (- hi lo) h (if (= h 0) 0 (isel::mxspv-bank-mask x))
+                                     (logior wb (ash wa 32)))))
+        (declare (type (unsigned-byte 32) i))
+        (unless (= present::*progs-evicted* 0)
+          (isa.vk:host-vk-destroy-shader-module (present:pr-device p) present::*progs-evicted* 0))
+        (when (and (= h 0) (>= lib:*fmt-verbose* 1))
+          (say 0 "maxwell: the program at 0x" (hex b 10) " (stage " (udec stage) ") is not translated: reason "
+               (udec (isel::mxspv-why x)) " at word " (udec (isel::mxspv-fail-pc x))))
+        i))))
+
+(defun mx-vk-program (p ch stage)
+  "the module of channel CH's program of STAGE in *MX-GFX* -> its handle, 0 when refused (counted by reason); its
+   banks in *MX-VK-MASK*"
+  (declare (type present:present p) (type (unsigned-byte 32) ch) (type (unsigned-byte 8) stage))
+  (let* ((gfx *mx-gfx*) (b (gs program stage identity)) (a (gs program stage prefix))
+         (key (mx-vk-key ch stage)) (i (present::progs-find b a stage key)))
+    (declare (type (unsigned-byte 64) b a key) (type (unsigned-byte 32) i))
+    (when (= b 0) (mx-vk-unshaded p 0) (return-from mx-vk-program 0))
+    ;; a hit: its bytes as they were
+    (unless (or (= i (present::+progs-entries+))
+                (= (present::progs-check i (mx-vk-hash b (ldb (byte 32 0) (present::progs-extra i))
+                                                       a (ldb (byte 32 32) (present::progs-extra i))))
+                   0))
+      (setf (aref *mx-vk-mask* (if (= stage (gfx-code shade-stage vertex)) 0 1)) (present::progs-mask i))
+      (when (= (present::progs-handle i) 0) (mx-vk-unshaded p 2))
+      (return-from mx-vk-program (present::progs-handle i)))
+    (let ((j (mx-vk-translate p stage a b)))
+      (declare (type (unsigned-byte 32) j))
+      (setf (aref *mx-vk-mask* (if (= stage (gfx-code shade-stage vertex)) 0 1)) (present::progs-mask j))
+      (when (= (present::progs-handle j) 0)
+        (mx-vk-unshaded p (case (isel::mxspv-why *mx-xl*) (255 1) (254 3) (otherwise 2))))
+      (present::progs-handle j))))
 
 ;; the upload space at AT := BYTES from GPU address GVA, a page at a time (the upload buffer zeroed where no page is)
 (defun present::present-guest-put (at gva bytes)
@@ -177,18 +369,74 @@
             (setq *mx-vk-tex-made* (+ *mx-vk-tex-made* 1))))
         (present::texcache-image i)))))
 
-(defun mx-vk-ready (p)
-  "what a draw of *MX-GFX* reads that is not a texture, made ready: its vertex and constant buffers staged"
+(defun mx-vk-data (p)
+  "the draw's data block: the table of the constant banks of *MX-GFX* (90 entries) and the banks the programs read
+   (*MX-VK-MASK*: the vertex stage's group 0, the fragment stage's group 4), staged and bound -> 1, 0 when there is
+   no room"
   (declare (type present:present p))
+  (let ((gfx *mx-gfx*) (bytes (* 16 1024 1024)))
+    (declare (type (unsigned-byte 32) bytes))
+    ;; the binding's range (present.c's GCN_DATA_BYTES, 16 MiB) lies in the chunk
+    (present::present-upload-room p (+ 256 bytes))
+    (let ((at (logand (+ (present:pr-upload p) 255) (lognot 255))) (next 180))
+      (declare (type (unsigned-byte 32) at next))
+      (when (> (+ at bytes) (present:pr-upload-size p)) (return-from mx-vk-data 0))
+      (dotimes (e 90)
+        (let* ((group (floor e 18)) (bank (mod e 18))
+               (mask (case group (0 (aref *mx-vk-mask* 0)) (4 (aref *mx-vk-mask* 1)) (otherwise 0)))
+               (size (min (gs constant-buffer e size) #x10000)) (address (gs constant-buffer e address)))
+          (declare (type (unsigned-byte 32) group bank size) (type (unsigned-byte 64) mask address))
+          (if (or (= (logand (ash mask (- bank)) 1) 0) (= size 0) (= address 0)
+                  (> (* 4 (+ next (ash size -2))) bytes))
+              (progn (present:host-vkp-put32 (+ at (* 8 e)) 0) (present:host-vkp-put32 (+ at (* 8 e) 4) 0))
+              (progn
+                (present::present-guest-put (+ at (* 4 next)) address size)
+                (present:host-vkp-put32 (+ at (* 8 e)) next)
+                (present:host-vkp-put32 (+ at (* 8 e) 4) (ash size -2))
+                (setq next (+ next (ash (+ size 3) -2)))))))
+      (setf (present:pr-upload p) (+ at (* 4 next)))
+      (present:host-vkp-bind-gcn at)
+      1)))
+
+(defun mx-vk-draw (p ch)
+  "the draw of *MX-GFX*: its two programs, its data block, then the presenter's draw (src/present/pdraw.lisp)"
+  (declare (type present:present p) (type (unsigned-byte 32) ch))
   (present:present-frame p)
-  (present::present-stage-inputs p *mx-gfx*)
+  (setf (aref *mx-vk-mask* 0) 0 (aref *mx-vk-mask* 1) 0)
+  (when (= (mx-vk-integer ch) 1) (return-from mx-vk-draw (mx-vk-unshaded p 4)))
+  (let ((gfx *mx-gfx*))
+    (dotimes (i (min 4 (gs color-target count)))
+      (when (= (mx-color-integer (gs color-target i format)) 1) (return-from mx-vk-draw (mx-vk-unshaded p 6)))))
+  (let ((vs (mx-vk-program p ch (gfx-code shade-stage vertex))))
+    (declare (type (unsigned-byte 64) vs))
+    (when (= vs 0) (return-from mx-vk-draw nil))
+    (let ((fs (mx-vk-program p ch (gfx-code shade-stage fragment))))
+      (declare (type (unsigned-byte 64) fs))
+      (when (= fs 0) (return-from mx-vk-draw nil))
+      (when (= (mx-vk-data p) 0) (return-from mx-vk-draw (mx-vk-unshaded p 5)))
+      (when (= (present::present-draw p *mx-gfx* vs fs) 1) (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1)))))
+  nil)
+
+(defun present::present-gpu-open (p)
+  "the program cache starts empty"
+  (declare (type present:present p) (ignorable p))
+  (present::progs-reset)
+  nil)
+
+(defun present::present-gpu-close (p)
+  "the program cache's modules destroyed"
+  (declare (type present:present p))
+  (dotimes (i (present::+progs-entries+))
+    (unless (= (present::progs-handle i) 0)
+      (isa.vk:host-vk-destroy-shader-module (present:pr-device p) (present::progs-handle i) 0)))
+  (present::progs-reset)
   nil)
 
 (defun mx-event (ch kind)
-  "the 3D engine's events while the presenter is open: a clear is recorded into the frame, a draw is refused"
-  (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 8) kind) (ignorable ch))
+  "the 3D engine's events while the presenter is open: a clear and a draw are recorded into the frame"
+  (declare (type (unsigned-byte 32) ch) (type (unsigned-byte 8) kind))
   (let ((p present:*present*))
     (when (= (present:pr-open p) 1)
       (cond ((= kind +mx-event-clear+) (present:present-clear p *mx-gfx*))
-            ((= kind +mx-event-draw+) (mx-vk-ready p) (mx-vk-unshaded p)))))
+            ((= kind +mx-event-draw+) (mx-vk-draw p ch)))))
   nil)

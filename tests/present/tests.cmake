@@ -235,9 +235,25 @@ endif()
 # the Switch's 3D engine through the presenter (src/sys/nx/gpuvk.lisp): two clears, one of some channels, and a
 # draw that is refused (mxgpu.lisp); in ctil --eval against the reference device and model (mxtrace.lisp), and on the
 # real device
-set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL_GM20B} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
+set(present_mx_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_MAXWELL_GM20B} ${XSPE_SM53} ${XSPE_SPIRV} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_SPV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
     ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk.lisp)
 xspe_eval_test(present_mxtrace ${present_mx_lisp} ${present_t}/mxgpu.lisp ${present_t}/mxtrace.lisp)
+# the first draws (step 9f): SM53 programs translated at run time, cached, drawn; a dual vertex program; a program
+# with a branch refused (mxdraw.lisp); in ctil --eval against the reference device and model (mxdrawt.lisp), and
+# on the real device
+xspe_eval_test(present_mxdrawt ${present_mx_lisp} ${present_t}/mxdraw.lisp ${present_t}/mxdrawt.lisp)
+# local only: the build's SM53 translator on a folder of ScarletNX corpus files, counts only (sm53corp.lisp); the
+# programs come from games, so the test runs only where XSPE_TEST_SM53_CORPUS names such a folder, and nothing of it
+# goes into git
+find_program(XSPE_SPIRV_VAL spirv-val)
+set(XSPE_TEST_SM53_CORPUS "" CACHE PATH "a folder of ScarletNX shader corpus files (*.snxs) for sm53spv_corpus")
+if(XSPE_TEST_SM53_CORPUS)
+    add_test(NAME sm53spv_corpus
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DVAL=${XSPE_SPIRV_VAL} -DCORPUS=${XSPE_TEST_SM53_CORPUS}
+            "-DINPUT=${present_mx_lisp};${present_t}/sm53corp.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sm53corp
+            -P ${present_t}/corpus.cmake)
+endif()
 # the generic texture cache: keys, hits, the GPU engines' writes over an entry, the bound (texcache.lisp)
 xspe_eval_test(present_texcache ${present_mx_lisp} ${present_t}/texcache.lisp)
 # a draw's vertex and constant buffers staged by GPU address, page by page (input.lisp, cbuf.lisp)
@@ -251,6 +267,12 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             "-DINPUT=${present_mx_lisp};${present_t}/mxgpu.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_mxgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxgpu -DVALIDATE=ON -P ${present_t}/gpu.cmake)
     set_tests_properties(present_mxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    add_test(NAME present_mxdraw
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_mx_lisp};${present_t}/mxdraw.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_mxdraw.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mxdraw -DVALIDATE=ON -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_mxdraw PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the block linear detile shader, written from mx-bl-offset, against the CPU walk of mx-bl-offset (mxdetile.lisp)
     add_test(NAME present_mxdetile
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

@@ -10,6 +10,7 @@
   * [The stage interface](#the-stage-interface)
   * [Keys and caches](#keys-and-caches)
 * [The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)](#the-ps-vitas-programs-isausse-ussespvlisp)
+* [The Switch's programs (`ISA.SM53`, `spvxl.lisp`)](#the-switchs-programs-isasm53-spvxllisp)
 * [Tests](#tests)
 * [Open](#open)
 
@@ -253,6 +254,24 @@ module's `usm-why` says which (`ussespv-say-why` names it).
 | `lower_ussespv`, `isel_ussespv_val` | the translator lowered to C, its modules through `spirv-val` |
 | `isel_ussespv_gpu` | three programs on 64 invocations: the interpreter against the device |
 
+## The Switch's programs (`ISA.SM53`, `spvxl.lisp`)
+
+The translator is generated from SM53's description (`define-spv-translator`,
+`src/isel/spvxl.lisp`); the build's instance is `MXSPV` in
+`src/sys/nx/gpuvk.lisp` (step 9f). What a draw gives it:
+
+| Part | Where |
+|---|---|
+| program group | the abstract state's `PROGRAM`, one element for each shade-stage: `IDENTITY` the program's GPU address (slot 1 or 5), `PREFIX` a program that runs first in the same stage (slot 0, NVN's VertexA) |
+| interface | `AIN` and `AOUT` are register files of 256 words (`src/isa/sm53/state.lisp`); `MX-SPH-IFACE` (`src/isa/maxwell/sph.lisp`) maps each word that the header names onto a `SHADE-IFACE` slot; a word with no slot is refused (reason 10) |
+| vertex inputs | generic vector v (0x80 + 16 v) is the attribute at location v, as the state's vertex attribute v |
+| vertex outputs | the position (0x70), the point size (0x6c), generic vector v as the varying at location v |
+| fragment inputs | FragCoord (0x70-0x7c, 1/w at 0x7c); generic vector v as the varying at location v, flat, smooth or noperspective; a smooth word is the value times FragCoord.w |
+| fragment outputs | registers at the end: four for each enabled colour target, then the sample mask, then the depth |
+| dual vertex program | one module, two parts (`PARTS`): VertexA's end goes on to VertexB; the header is B's with the union of the maps (`MX-SPH-DUAL`, unverified) |
+| constant banks | a storage buffer, set 1 binding 2 (the draw's data block, `host-vkp-bind-gcn`): entry 18 g + b (bind group g, bank b) at words 2 e (the bank's first word) and 2 e + 1 (its words); a word past them reads 0 |
+| cache | `src/present/progs.lisp`: by address, prefix, stage and key; good while no write over its pages (the texture cache's buckets) and its bytes hash the same |
+
 ## Tests
 
 | Test | What |
@@ -266,6 +285,9 @@ module's `usm-why` says which (`ussespv-say-why` names it).
 | `isel_rsxspv_gpu` | 52 random and structured programs, the interpreters against the device (compute harness, `tests/isel/gpurun.c`) |
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
 | `lower_recurse`, `lower_condmod` | the ctil fixes the translator needed |
+| `lower_sm53spv`, `isel_sm53spv_val` | SM53's translator: stage programs with their interfaces (`SM53IO`: ALD, AST, IPA, the colour from registers, a dual vertex program, an unmapped word), through `spirv-val` |
+| `present_mxdrawt`, `present_mxdraw` | the Switch's first draws: translated, cached, a dual vertex program, a branch refused |
+| `sm53spv_corpus` | local only: the build's translator on a ScarletNX shader corpus (`XSPE_TEST_SM53_CORPUS`), counts |
 
 ## Open
 

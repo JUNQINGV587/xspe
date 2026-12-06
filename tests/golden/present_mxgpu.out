@@ -1,7 +1,7 @@
 color format 00000025
 depth format 0000007C
 maxwell: a compare function 0x0000 is no value the class header names: it is taken as ScarletNX takes it
-maxwell: a draw is not drawn: its programs are not translated to SPIR-V yet (counted)
+maxwell: a draw is not drawn: a program of it is not translated to SPIR-V (counted by reason)
 clears 2
 skipped 1
 unshaded 1
