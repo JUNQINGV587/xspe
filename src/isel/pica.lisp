@@ -160,14 +160,14 @@
   (defun pica-blend-host (eq sf df kc ka sa)
     "a colour channel's stored result under the configuration: the blend of S8 over D5 as the buffer reads
      it, the destination alpha DM's, the source alpha SA; written back as 5 bits"
-    (isa.pica::pica-c8to5-form
-     (isa.pica::pica-blend-form eq sf df 's8 (isa.pica::pica-c5to8-form 'd5) sa (isa.pica::pica-c1to8-form 'dm) kc ka 0)))
+    (isa.pica:pica-c8to5-form
+     (isa.pica:pica-blend-form eq sf df 's8 (isa.pica:pica-c5to8-form 'd5) sa (isa.pica:pica-c1to8-form 'dm) kc ka 0)))
 
   (defun pica-blend-alpha-host (eq sf df ka sa)
     "the alpha channel's stored bit under the configuration: the blend of the source alpha SA over DM as the
      buffer reads it, written back as 1 bit (the constant's alpha KA its factors' constant)"
-    (let ((da (isa.pica::pica-c1to8-form 'dm)))
-      (isa.pica::pica-c8to1-form (isa.pica::pica-blend-form eq sf df sa da sa da ka ka 1))))
+    (let ((da (isa.pica:pica-c1to8-form 'dm)))
+      (isa.pica:pica-c8to1-form (isa.pica:pica-blend-form eq sf df sa da sa da ka ka 1))))
 
   (defun pica-blend-domain (flat)
     (let ((out nil))
@@ -248,7 +248,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(pica-tev-match))
 
-  (defun pica-tev-match (guest &key (encodings (list (isa.pica::pica-c5to8-form 't5))))
+  (defun pica-tev-match (guest &key (encodings (list (isa.pica:pica-c5to8-form 't5))))
     "the TEV stage and the primary colour table whose stored channel equals GUEST (an expression of T5 and
      C8) -> (:op :scale :enc :table) or nil"
     (let* ((gfn (eval `(function (lambda (t5 c8) (declare (ignorable t5 c8)) ,guest))))
@@ -264,7 +264,7 @@
                    (dolist (op '(1 0 8 9 2 3 4 5))
                      (dolist (scale '(1 2 4))
                        (flet ((host (t5 p) (isa.pica:pica-c8to5
-                                            (isa.pica::pica-tev-scale (isa.pica::pica-tev-op op (aref a8 t5) p p) scale))))
+                                            (isa.pica:pica-tev-scale (isa.pica:pica-tev-op op (aref a8 t5) p p) scale))))
                          ;; a configuration that can no longer beat the best one is left
                          (let* ((misses 0)
                                 (table (loop for c8 below 256

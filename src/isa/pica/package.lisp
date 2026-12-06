@@ -33,6 +33,10 @@
     #:pica-texture-format #:pica-color-format #:pica-fb-color-format #:pica-depth-format #:pica-pixel-bytes
     #:pica-depth-bytes #:pica-morton8 #:pica-tile8-offset #:pica-pixel-decode #:pica-pixel-encode #:pica-rgba
     #:pica-texel #:pica-etc1 #:pica-tile-bytes
+    ;; the colour conversions and the fragment arithmetic, as functions and as forms, that isel/pica.lisp's
+    ;; blend and TEV searches work from (format.lisp, frag.lisp)
+    #:pica-c8to5 #:pica-c8to5-form #:pica-c5to8-form #:pica-c1to8-form #:pica-c8to1-form #:pica-blend-form
+    #:pica-tev-op #:pica-tev-scale
     ;; the PICA as a GPU host: the reference, the planner, the costs, the list, the platform (raster.lisp,
     ;; splan.lisp, cost.lisp, list.lisp, host.lisp)
     #:pica-raster-batch #:pica-state-plan #:pica-cost-model
