@@ -9,7 +9,8 @@
 ;;;; linear change, checked against the planner at the domains' other ends
 ;;;; (a register that is not affine stops the build, named).
 ;;;;
-;;;;   (present-bake plan fixed vars)  -> (registers base deltas)
+;;;;   (present-bake plan fixed vars [:what name])  -> (registers base deltas), searched once (the
+;;;;                                    build's search cache keeps it under NAME: PRESENT-SEARCH)
 ;;;;   (present-bake-form v d j)        -> the run-time form of var V's change to register J
 ;;;;
 ;;;; PLAN is a function: wants ((place value) ...) -> ((register . value) ...),
@@ -42,8 +43,32 @@
 
   (defun bake-reg-of (writes reg) (or (cdr (assoc reg writes :test #'equal)) 0))
 
-  (defun present-bake (plan fixed vars)
-    "-> (registers base deltas): DELTAS per var, (:enum ((k d_reg ...) ...)) or (:linear (a_reg ...))"
+  (defun present-search (what search)
+    "SEARCH's result, kept in the build's search cache under WHAT and the digest of what ctil read so far
+     (docs/isel.md 'The search cache', as src/isel/front.lisp's PAIR-SEARCH keeps a pair's plans): a build
+     or a test that read the same takes it from there"
+    ;; the same files as PAIR-SEARCH's (written and read as there); without isel loaded (the presenter's
+    ;; own tests), so by ctil's primitives
+    (let* ((dir (%getenv "XSPE_SEARCH_CACHE"))
+           (file (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what))))
+           (kept (and file (%cache-read file))))
+      (if kept
+          (let ((*package* (find-package :keyword))) (read-from-string kept))
+          (let ((result (funcall search)))
+            (when file
+              (%cache-write file (let ((*package* (find-package :keyword)) (*print-pretty* nil)
+                                       (*print-circle* t) (*print-readably* t))
+                                   (prin1-to-string result))))
+            result))))
+
+  (defun present-bake (plan fixed vars &key what)
+    "-> (registers base deltas): DELTAS per var, (:enum ((k d_reg ...) ...)) or (:linear (a_reg ...)); WHAT
+     a name: the result kept in the search cache (PRESENT-SEARCH)"
+    (if what
+        (present-search (format nil "present-bake ~A" what) (lambda () (present-bake plan fixed vars)))
+        (present-bake-1 plan fixed vars)))
+
+  (defun present-bake-1 (plan fixed vars)
     (let* ((ks0 (mapcar #'bake-var-base vars))
            (base (funcall plan (bake-wants fixed vars ks0)))
            (regs (mapcar #'car base))

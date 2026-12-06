@@ -128,7 +128,7 @@
                                      (list (first v) (second v) (third v) (eval (second (fourth v))))
                                      v))
                      vars))
-  (destructuring-bind (regs base deltas) (present-bake #'vp-plan fixed vars)
+  (destructuring-bind (regs base deltas) (present-bake #'vp-plan fixed vars :what name)
     `(defun ,name ,(mapcar #'first vars)
        (declare (type s32 ,@(mapcar #'first vars)))
        ,@(loop for r in regs for b in base for j from 0

@@ -183,7 +183,7 @@
 (defmacro define-pc-open-state (name)
   "(NAME): the open state's registers, planned now, into the command list"
   `(defun ,name ()
-     ,@(mapcar (lambda (w) `(pica-list-put ,(car w) ,(cdr w))) (pc-plan (pc-open-wants)))
+     ,@(mapcar (lambda (w) `(pica-list-put ,(car w) ,(cdr w))) (present-search "pc-state-open" (lambda () (pc-plan (pc-open-wants)))))
      nil))
 
 (define-pc-open-state pc-state-open)
@@ -207,7 +207,7 @@
   (flet ((now (x) (if (and (consp x) (eq (first x) :eval)) (eval (second x)) x)))
     (setq fixed (mapcar (lambda (w) (list (first w) (now (second w)))) fixed)
           vars (mapcar (lambda (v) (list (first v) (second v) (third v) (now (fourth v)))) vars)))
-  (destructuring-bind (regs base deltas) (present-bake #'pc-plan fixed vars)
+  (destructuring-bind (regs base deltas) (present-bake #'pc-plan fixed vars :what name)
     `(defun ,name ,(mapcar #'first vars)
        (declare (type s32 ,@(mapcar #'first vars)))
        ,@(loop for r in regs for b in base for j from 0
@@ -245,7 +245,7 @@
      equal them (nil: none)"
     (or *pc-blend-plans*
         (setq *pc-blend-plans*
-              (loop for e in (cons nil *gfx-combines*)
+              (present-search "the PICA blend plans" (lambda () (loop for e in (cons nil *gfx-combines*)
                     when (or (null e) (= (third e) (gfx-code combine-alpha fixed)))
                       append
                       (loop for (flat test force) in '((1 0 0) (1 0 1) (1 1 0) (1 1 1) (0 0 0) (0 0 1) (0 1 0) (0 1 1))
@@ -262,7 +262,7 @@
                                               (isel:pica-blend-alpha-match aguest :sa (* 255 force)
                                                                            :ka (getf (second m) :ka)))))
                                 (list e flat test force
-                                      (and am (eq (first am) :exact) (list (second m) (second am))))))))))
+                                      (and am (eq (first am) :exact) (list (second m) (second am))))))))))))
 
   (defun pc-blend-configs ()
     "the distinct configurations found, in order: slot 1 up (slot 0 the blend off)"
@@ -383,7 +383,7 @@
      (none expected)"
     (or *pc-offset*
         (setq *pc-offset*
-              (destructuring-bind (exact inexact) (pc-offset-domains)
+              (present-search "the PICA vertex offset" (lambda () (destructuring-bind (exact inexact) (pc-offset-domains)
                 (let ((found nil) (found-inexact nil))
                   (dotimes (flip 2)
                     (dotimes (oy 16)
@@ -394,7 +394,7 @@
                     (error "present (PICA200): no flip and vertex offset give the PS1's spans on its exact triangles"))
                   (let ((best (first (sort (copy-list found) #'<
                                            :key (lambda (o) (+ (* 100 (first o)) (abs (- (second o) 8)) (abs (- (third o) 8))))))))
-                    (append best (list (nreverse found) (nreverse found-inexact)))))))))
+                    (append best (list (nreverse found) (nreverse found-inexact)))))))))))
 
   (defun pc-flip () (first (pc-offset)))
 
