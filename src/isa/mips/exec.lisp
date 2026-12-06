@@ -240,10 +240,7 @@
              (,step cpu)
              (setq n (+ n 1))))))))
 
-(defmacro define-mips-cpus ()
-  `(progn ,@(mapcar (lambda (m) `(define-mips-cpu ,m)) (mips-models))))
-
-(define-mips-cpus)
+(with-family-models (m mips) `(define-mips-cpu ,(intern (symbol-name m) :keyword)))
 
 (defun mips-reset (cpu pc)
   "start CPU at PC: npc and nnpc follow it, nothing pending (a VR4300's

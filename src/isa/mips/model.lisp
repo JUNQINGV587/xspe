@@ -38,6 +38,9 @@
 
 (in-package :isa.mips)
 
+;; the build's models of the family (src/core/model.lisp, cmake/models.cmake); each names its own ISA
+(define-model-family mips)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun mips-models ()
     "the build's MIPS models, as keywords, in load order"
@@ -45,7 +48,7 @@
 
   (defun mips-model-isa (m)
     "the ISA symbol of model M (:r3000a -> R3000A), as DEFISA names it"
-    (intern (symbol-name m) :isa.mips))
+    (model-isa-of m (intern (symbol-name m) :isa.mips)))
 
   (defun mips-model-prop (key m)
     "model M's property KEY (an error when it has none)"

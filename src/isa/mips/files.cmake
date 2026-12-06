@@ -5,25 +5,17 @@
 # needs r3000a only, the PS2 r5900 and r3000a, its IOP; the N64 vr4300; the
 # PSP allegrex).
 # Encodings from binutils (gen/, tools/mipsgen); the guest role (exec,
-# asm) and the host role's encoders (enc).
-file(GLOB xspe_mips_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
-list(TRANSFORM xspe_mips_models REPLACE "\\.lisp$" "")
-set(XSPE_MIPS_MODELS r3000a r5900 CACHE STRING "MIPS CPU models: src/isa/mips/model/<model>.lisp, a list")
-foreach(m ${XSPE_MIPS_MODELS})
-    if(NOT m IN_LIST xspe_mips_models)
-        message(FATAL_ERROR "XSPE_MIPS_MODELS: no model ${m} (${xspe_mips_models})")
-    endif()
-endforeach()
+# asm) and the host role's encoders (enc). The list is a build's models of
+# the family (cmake/models.cmake).
+xspe_isa_models(mips ${CMAKE_CURRENT_LIST_DIR} r3000a r5900)
 # xspe_mips_files(<var> <models> <bus>): the files of a description of
 # MODELS (a list of model names) in load order, with the machine's memory
 # map (bus.lisp) when BUS is true. The tests of one model call it for that
 # model alone (tests/isa/mips/tests.cmake: the VR4300's).
 function(xspe_mips_files var models bus)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
-    set(l ${d}/package.lisp ${d}/model.lisp ${d}/state.lisp)
-    foreach(m ${models})
-        list(APPEND l ${d}/model/${m}.lisp)
-    endforeach()
+    xspe_isa_model_files(model_files mips ${d} "${models}")
+    set(l ${d}/package.lisp ${d}/model.lisp ${d}/state.lisp ${model_files})
     # a machine with a memory map (devices, mirrors) sets XSPE_MIPS_BUS in
     # its machine.cmake: every load, store and fetch then goes through
     # functions it defines again (bus.lisp, after the models: their byte order)
