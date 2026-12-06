@@ -13,19 +13,6 @@ stepped: the TIA's three colour clocks a cycle and the RIOT's one. The machine
 has no firmware and no services, so hle, mle and lle are the same machine
 (`machine.cmake` lists the three modes with no areas for any of them).
 
-<!-- modes -->
-Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`).
-
-<!-- options -->
-| Option | Default | |
-|---|---|---|
-| `--tv N` | 1 | the TV standard: 1 NTSC, 2 PAL |
-| `--difficulty N` | 0 | the console's difficulty switches: bit 0 player 0, bit 1 player 1; a bit set is pro (A) |
-| `--bw` | off: colour | the colour / black and white switch at black and white |
-| `--p0 N` | 0 | the left port's controller: 0 joystick, 1 paddles |
-| `--p1 N` | 0 | the right port's controller: 0 joystick, 1 paddles |
-| `--mapper N` | 0: the image's own size | the cartridge board when the image's size does not name it: 1 CommaVid (a 2 KiB image at the window's upper half, with 1 KiB of RAM in the lower half) |
-
 ## The areas
 
 | File | What it holds |
@@ -135,9 +122,10 @@ and no services.
 <!-- options -->
 | Option | Default | |
 |---|---|---|
-| `--tv N` | 1 | the TV standard: 1 NTSC, 2 PAL |
+| `--mapper N` | 0: by the image's size | the cartridge board: 1 CommaVid, 2 F8, 3 F6, 4 F4, 5 FA, 6 E0, 7 3F, 8 E7, 9 FE |
+| `--tv N` | 1 | the TV standard: 1 NTSC, 2 PAL, 3 SECAM |
 | `--difficulty N` | 0 | the console's difficulty switches: bit 0 player 0, bit 1 player 1; a bit set is pro (A) |
-| `--bw` | off | the colour / black and white switch at black and white |
+| `--bw` | off: colour | the colour / black and white switch at black and white |
 | `--p0 N` | 0 | the left port's controller: 0 joystick, 1 paddles |
 | `--p1 N` | 0 | the right port's controller: 0 joystick, 1 paddles |
 
