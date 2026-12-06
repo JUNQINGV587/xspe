@@ -21,6 +21,12 @@
 ;;      rather than waiting on them, so that in the host mode the PPU's
 ;;      writes land while its code runs. Then the refusals: a thread that is
 ;;      not there, register 3, a configuration over 3.
+;;   K  a kernel image: S's SPU ELF imported with PROTECT, then its memory
+;;      cleared, so that the thread runs LV2's copy; the image's information
+;;      and segments (_sys_spu_image_get_information, _get_segments); one
+;;      thread of it sends three events and exits; the image closed, closed
+;;      again and given to sys_spu_thread_initialize once closed. Refused
+;;      first: an import of type 2, the information of a user image.
 (in-package :sys.ps3.lv2)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -106,6 +112,45 @@
       m-fail
       (stw 3 #x10C 30) (li 3 0) ,@(syscall 41)))
 
+  ;; K: r30 the data (prog-data + 0x800, as S's), r27 the events' sum, r29 the events left
+  (defparameter *ppuk-asm*
+    `(main-k
+      (lis 30 4) (addi 30 30 #x800)
+      (addi 3 30 0) (addi 4 30 #x200) (li 5 2) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
+      (stw 3 #x13C 30)
+      (addi 3 30 #x1C0) (addi 4 30 #x200) (li 5 1) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
+      (stw 3 #x140 30)
+      (addi 3 30 #x1C0) (addi 4 30 #x1D0) (addi 5 30 #x1D4) ,@(syscall 155) (stw 3 #x144 30)
+      (addi 3 30 0) (addi 4 30 #x200) (li 5 0) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
+      (stw 3 #x100 30)
+      ;; the ELF's memory cleared: what runs is LV2's copy
+      (li 9 0) (addi 10 30 #x200) (li 11 #x80)
+      k-clear
+      (stw 9 0 10) (addi 10 10 4) (addi 11 11 -1) (cmpwi 11 0) (bne k-clear)
+      (addi 3 30 0) (addi 4 30 #x148) (addi 5 30 #x14C) ,@(syscall 155) (stw 3 #x104 30)
+      (addi 3 30 0) (addi 4 30 #x160) (li 5 #x20) ,@(syscall 159) (stw 3 #x108 30)
+      (addi 3 30 #x10) (addi 4 30 #x18) (li 5 0) (li 6 64) ,@(syscall 128)
+      (addi 3 30 #x30) (li 4 1) (li 5 100) (addi 6 30 #x38) ,@(syscall 170)
+      (addi 3 30 #x50) (lwz 4 #x30 30) (li 5 0) (addi 6 30 0) (addi 7 30 #x60) (addi 8 30 #x80) ,@(syscall 172)
+      (stw 3 #x10C 30)
+      (lwz 3 #x50 30) (lwz 4 #x10 30) (li 5 1) (li 6 1) ,@(syscall 191)
+      (lwz 3 #x30 30) ,@(syscall 173) (stw 3 #x110 30)
+      (lwz 29 #xC0 30) (li 27 0)
+      k-recv
+      (lwz 3 #x10 30) (li 4 0) (li 5 0) ,@(syscall 130)
+      (cmpwi 3 0) (bne k-fail)
+      (add 27 27 7) (addi 29 29 -1) (cmpwi 29 0) (bne k-recv)
+      (std 27 #xE0 30)
+      (lwz 3 #x30 30) (addi 4 30 #xD0) (addi 5 30 #xD4) ,@(syscall 178) (stw 3 #x114 30)
+      (lwz 3 #x50 30) (addi 4 30 #xD8) ,@(syscall 165)
+      (addi 3 30 0) ,@(hcall-in "sysPrxForUser" "sys_spu_image_close") (stw 3 #x118 30)
+      (addi 3 30 0) ,@(hcall-in "sysPrxForUser" "sys_spu_image_close") (stw 3 #x11C 30)
+      (addi 3 30 #x54) (lwz 4 #x30 30) (li 5 1) (addi 6 30 0) (addi 7 30 #x60) (addi 8 30 #x80) ,@(syscall 172)
+      (stw 3 #x120 30)
+      (li 3 0) ,@(syscall 41)
+      k-fail
+      (stw 3 #x1FC 30) (li 3 0) ,@(syscall 41)))
+
   ;; r30 the data (prog-data + 0x800), r29 the events left, r27 the sum of the
   ;; threads' values, r26 the RUN events, r25 the thread events
   (defparameter *ppus-asm*
@@ -156,6 +201,12 @@
   `(define-words ,name ,(ppu-assemble *ppum-asm* ppum-org)))
 (define-ppum-program *ppum-prog*)
 (defmacro ppum-label (label) (asm-label *ppum-asm* label ppum-org))
+
+(defconstant ppuk-org #x2D000)
+(defmacro define-ppuk-program (name)
+  `(define-words ,name ,(ppu-assemble *ppuk-asm* ppuk-org)))
+(define-ppuk-program *ppuk-prog*)
+(defmacro ppuk-label (label) (asm-label *ppuk-asm* label ppuk-org))
 
 (defconstant spus-data (+ prog-data #x800))
 
@@ -249,3 +300,46 @@
     (show-word "sent back" (mem-read 32 (+ spus-data #x130 (* 4 i)))))
   (show-word "join cause" (mem-read 32 (+ spus-data #x1E0)))
   (show-word "exit status, the words' sum" (mem-read 32 (+ spus-data #x1E8))))
+
+(defun run-program-k (cpu max)
+  "program K run for at most MAX instructions -> the events' sum"
+  (declare (type ppu cpu) (type (unsigned-byte 64) max))
+  (sched-program cpu (ppuk-label main-k))
+  (dotimes (i (length *ppuk-prog*))
+    (mem-write 32 (+ ppuk-org (* 4 i)) (aref *ppuk-prog* i)))
+  (put-spus-elf (+ spus-data #x200))
+  (mem-write 32 (+ spus-data #x18) sys_sync_fifo)
+  (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
+  ;; the thread: 3 events from 500, status 0x33
+  (mem-write 64 (+ spus-data #x80) 3) (mem-write 64 (+ spus-data #x88) 500) (mem-write 64 (+ spus-data #x90) #x33)
+  (mem-write 32 (+ spus-data #xC0) 3)
+  (sched-run cpu max)
+  (mem-read 64 (+ spus-data #xE0)))
+
+(defun show-program-k ()
+  (show-word "import of type 2" (mem-read 32 (+ spus-data #x13C)))
+  (show-word "import DIRECT" (mem-read 32 (+ spus-data #x140)))
+  (show-word "its information" (mem-read 32 (+ spus-data #x144)))
+  (show-word "import PROTECT" (mem-read 32 (+ spus-data #x100)))
+  (dotimes (i 4) (show-word "image word" (mem-read 32 (+ spus-data (* 4 i)))))
+  (show-word "information" (mem-read 32 (+ spus-data #x104)))
+  (show-word "entry" (mem-read 32 (+ spus-data #x148)))
+  (show-word "segments" (mem-read 32 (+ spus-data #x14C)))
+  (show-word "get_segments" (mem-read 32 (+ spus-data #x108)))
+  (dotimes (i 3)
+    (let ((seg (+ spus-data #x160 (* 24 i))))
+      (show-word "segment type" (mem-read 32 seg))
+      (show-word "  LS" (mem-read 32 (+ seg 4)))
+      (show-word "  size" (mem-read 32 (+ seg 8)))
+      ;; a COPY reads LV2's copy, not the game's ELF (cleared): 1 when its source is outside the ELF
+      (when (= (mem-read 32 seg) 1)
+        (let ((src (mem-read 32 (+ seg 16))))
+          (show-word "  outside the ELF" (if (or (< src (+ spus-data #x200)) (>= src (+ spus-data #x400))) 1 0))))))
+  (show-word "initialize" (mem-read 32 (+ spus-data #x10C)))
+  (show-word "start" (mem-read 32 (+ spus-data #x110)))
+  (show-word "a receive that failed" (mem-read 32 (+ spus-data #x1FC)))
+  (show-word "join" (mem-read 32 (+ spus-data #x114)))
+  (show-word "exit status" (mem-read 32 (+ spus-data #xD8)))
+  (show-word "close" (mem-read 32 (+ spus-data #x118)))
+  (show-word "close again" (mem-read 32 (+ spus-data #x11C)))
+  (show-word "initialize with it closed" (mem-read 32 (+ spus-data #x120))))

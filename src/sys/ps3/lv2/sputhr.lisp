@@ -42,8 +42,8 @@
 ;;;; gets the cause and the status. The RUN event goes to its queue when the
 ;;;; group starts. Not modelled, each refused or logged with its value: the
 ;;;; receive events (stop 0x110, 0x111, bind_queue), suspend and resume, the
-;;;; priorities between groups, kernel images (sys_spu_image_open and the
-;;;; PROTECT import), the SPU memory a group takes from the memory container,
+;;;; priorities between groups, sys_spu_image_open (a kernel image from a
+;;;; file), the SPU memory a group takes from the memory container,
 ;;;; the EXCEPTION and SYSTEM_MODULE events (an SPU that halts is said and ends).
 
 (in-package :sys.ps3.lv2)
@@ -79,6 +79,7 @@
 (defconstant sys_spu_segment_type_fill 2)
 (defconstant sys_spu_segment_type_info 4)
 (defconstant sys_spu_image_type_user 0)
+(defconstant sys_spu_image_type_kernel 1)
 (defconstant sys_spu_image_protect 0)
 (defconstant sys_spu_image_direct 1)
 (defconstant sys_spu_thread_option_mask 3)  ; ASYNC_INTR_ENABLE | DEC_SYNC_TB_ENABLE
@@ -224,6 +225,15 @@
 
 ;;; ---- images ----------------------------------------------------------------------------------
 ;;;; sys_spu_image (16 bytes): type, entry point, segments, segment count.
+;;;; A user image (type 0) is the game's: its segments in its memory, the
+;;;; COPY ones reading its ELF where it is. sys_spu_image_import with
+;;;; PROTECT makes a kernel image (type 1): LV2 copies the ELF and makes the
+;;;; segments of the copy, in an object of id tag 0x22 (_sys_spu_image_import),
+;;;; and the image holds only that id, in its entry point's place, the rest 0
+;;;; (RPCS3's lv2/sys_spu.cpp, facts only): the game may reuse its ELF's
+;;;; memory at once. The object: A the entry point, B the segments (the copy
+;;;; after them, in one block), C their count. The copy is in guest memory
+;;;; the game could write; LV2's is not, which is not modelled.
 ;;;; sys_spu_segment (24 bytes): type, LS address, size, then at 16 (a union
 ;;;; with a u64, 8-aligned) the guest address of a COPY or the word of a FILL.
 
@@ -278,13 +288,19 @@
             (progn (spu-seg-put (+ segs (* n spu-segment-size)) sys_spu_segment_type_info 0 #x20 (wrap 32 (+ elf off #x14)))
                    (setq n (+ n 1))))))))
 
+(defun spu-elf-size (elf)
+  "the bytes of ELF its program headers reach: the largest offset + file size"
+  (declare (type (unsigned-byte 32) elf))
+  (let ((n 0))
+    (declare (type (unsigned-byte 32) n))
+    (dotimes (i (mem-read 16 (+ elf 44)) n)
+      (let ((ph (spu-elf-phdr elf i)))
+        (setq n (max n (wrap 32 (+ (mem-read 32 (+ ph 4)) (mem-read 32 (+ ph 16))))))))))
+
 (defhle "sysPrxForUser" "sys_spu_image_import" ((img u32) (src u32) (type u32))
   (cond ((and (/= type sys_spu_image_protect) (/= type sys_spu_image_direct)) cell_einval)
         ((/= (spu-elf-check src) cell_ok) cell_enoexec)
-        ((= type sys_spu_image_protect)
-         (lib:say 1 "spu: sys_spu_image_import of " (hex src 8) " as PROTECT (0): kernel images are not"
-                  " modelled, refused")
-         cell_enosys)
+        ((= type sys_spu_image_protect) (call-lv2 "_sys_spu_image_import" cpu img src (spu-elf-size src) 0))
         (t (let* ((n (spu-elf-nsegs src)) (segs (hle-alloc (* n spu-segment-size) 16)))
              (if (= segs 0)
                  cell_enomem
@@ -294,8 +310,49 @@
                         cell_ok))))))
 
 (defhle "sysPrxForUser" "sys_spu_image_close" ((img u32))
-  (cond ((/= (mem-read 32 img) sys_spu_image_type_user) cell_einval)
-        (t (arena-free *sys-arena* (mem-read 32 (+ img 8))) cell_ok)))
+  (cond ((= (mem-read 32 img) sys_spu_image_type_user) (arena-free *sys-arena* (mem-read 32 (+ img 8))) cell_ok)
+        ((= (mem-read 32 img) sys_spu_image_type_kernel) (call-lv2 "_sys_spu_image_close" cpu img))
+        (t cell_einval)))
+
+;; the kernel image IMG names: its object's slot, or OBJ-MAX (a user image, or an id that is gone)
+(defun spu-kimage (img)
+  (declare (type (unsigned-byte 32) img))
+  (if (= (mem-read 32 img) sys_spu_image_type_kernel) (obj-find (mem-read 32 (+ img 4)) obj-spu-image) obj-max))
+
+;; arg4: unused here (RPCS3 names it so)
+(deflv2 157 "_sys_spu_image_import" ((img u32) (src u32) (size u32) (arg4 u32))
+  (cond ((/= (spu-elf-check src) cell_ok) cell_enoexec)
+        (t (let* ((n (spu-elf-nsegs src)) (block (hle-alloc (+ (* n spu-segment-size) size) 16)))
+             (if (= block 0)
+                 cell_enomem
+                 (let ((slot (obj-new obj-spu-image 0)) (copy (+ block (* n spu-segment-size))))
+                   (if (= slot obj-max)
+                       (progn (arena-free *sys-arena* block) cell_eagain)
+                       (progn (guest-copy copy src size)
+                              (spu-elf-fill copy block)
+                              (setf (aref *obj-a* slot) (mem-read 32 (+ src 24)) (aref *obj-b* slot) block
+                                    (aref *obj-c* slot) n)
+                              (mem-write 32 img sys_spu_image_type_kernel) (mem-write 32 (+ img 4) (obj-id slot))
+                              (mem-write 32 (+ img 8) 0) (mem-write 32 (+ img 12) 0)
+                              cell_ok))))))))
+
+(deflv2 158 "_sys_spu_image_close" ((img u32))
+  (let ((k (spu-kimage img)))
+    (cond ((/= (mem-read 32 img) sys_spu_image_type_kernel) cell_einval)
+          ((= k obj-max) cell_esrch)
+          (t (arena-free *sys-arena* (aref *obj-b* k)) (obj-delete k) cell_ok))))
+
+(deflv2 155 "_sys_spu_image_get_information" ((img u32) (entry u32) (nsegs u32))
+  (let ((k (spu-kimage img)))
+    (cond ((/= (mem-read 32 img) sys_spu_image_type_kernel) cell_einval)
+          ((= k obj-max) cell_esrch)
+          (t (mem-write 32 entry (aref *obj-a* k)) (mem-write 32 nsegs (aref *obj-c* k)) cell_ok))))
+
+(deflv2 159 "_sys_spu_image_get_segments" ((img u32) (segs u32) (nseg s32))
+  (let ((k (spu-kimage img)))
+    (cond ((or (<= nseg 0) (> nseg #x20) (/= (mem-read 32 img) sys_spu_image_type_kernel)) cell_einval)
+          ((= k obj-max) cell_esrch)
+          (t (guest-copy segs (aref *obj-b* k) (* (min nseg (aref *obj-c* k)) spu-segment-size)) cell_ok))))
 
 (defhle "sysPrxForUser" "sys_spu_elf_get_information" ((elf u32) (entry u32) (nseg u32))
   (cond ((/= (spu-elf-check elf) cell_ok) cell_enoexec)
@@ -532,27 +589,36 @@
           ((= arg 0) cell_efault)
           ((/= (logand (mem-read 32 (+ attr 8)) (lognot sys_spu_thread_option_mask)) 0) cell_einval)
           ((= img 0) cell_efault)
-          ((/= (mem-read 32 img) sys_spu_image_type_user)
-           (lib:say 1 "spu: sys_spu_thread_initialize with an image of type " (hex (mem-read 32 img) 8)
-                    ": kernel images are not modelled, refused")
-           cell_einval)
+          ((= (mem-read 32 img) sys_spu_image_type_kernel)
+           (if (= (spu-kimage img) obj-max) cell_esrch (spt-initialize thread g spu-num img arg)))
+          ((/= (mem-read 32 img) sys_spu_image_type_user) cell_einval)
           ((or (> (mem-read 32 (+ img 4)) #x3FFFC) (< (sext 32 (mem-read 32 (+ img 12))) 1)
                (> (mem-read 32 (+ img 12)) #x20))
            cell_einval)
           ((/= (spu-segs-error (mem-read 32 (+ img 8)) (mem-read 32 (+ img 12))) cell_ok) cell_einval)
-          ((= g spug-max) cell_esrch)
+          (t (spt-initialize thread g spu-num img arg)))))
+
+(defun spt-initialize (thread g spu-num img arg)
+  "sys_spu_thread_initialize past its checks of the attribute, the arguments and image IMG (its kernel
+   image's segments taken as LV2 made them)"
+  (declare (type (unsigned-byte 32) thread g spu-num img arg))
+  (let* ((k (spu-kimage img))
+         (entry (if (= k obj-max) (mem-read 32 (+ img 4)) (aref *obj-a* k)))
+         (src (if (= k obj-max) (mem-read 32 (+ img 8)) (aref *obj-b* k)))
+         (n (if (= k obj-max) (mem-read 32 (+ img 12)) (aref *obj-c* k))))
+    (declare (type (unsigned-byte 32) entry src n))
+    (cond ((= g spug-max) cell_esrch)
           ((/= (aref *spug-state* g) spug-not-initialized) cell_ebusy)
           ((dotimes (i (aref *spug-init* g) nil)
              (when (= (aref *spt-spunum* (+ (* g spug-thr-max) i)) spu-num) (return t)))
            cell_ebusy)
-          (t (let* ((i (aref *spug-init* g)) (t1 (+ (* g spug-thr-max) i))
-                    (n (mem-read 32 (+ img 12))) (segs (hle-alloc (* n spu-segment-size) 16)))
+          (t (let* ((i (aref *spug-init* g)) (t1 (+ (* g spug-thr-max) i)) (segs (hle-alloc (* n spu-segment-size) 16)))
                (if (= segs 0)
                    cell_enomem
                    (progn
-                     (guest-copy segs (mem-read 32 (+ img 8)) (* n spu-segment-size))
+                     (guest-copy segs src (* n spu-segment-size))
                      (setf (aref *spt-state* t1) spt-ready (aref *spt-slot* t1) spu-max (aref *spt-spunum* t1) spu-num
-                           (aref *spt-entry* t1) (mem-read 32 (+ img 4)) (aref *spt-segs* t1) segs
+                           (aref *spt-entry* t1) entry (aref *spt-segs* t1) segs
                            (aref *spt-nsegs* t1) n (aref *spt-exit* t1) 0)
                      (dotimes (r 4) (setf (aref *spt-args* (+ (* t1 4) r)) (mem-read 64 (+ arg (* 8 r)))))
                      (setf (aref *spug-init* g) (+ i 1))
@@ -670,8 +736,7 @@
           (t (mem-write 64 value (aref *spt-snr-cfg* t1)) cell_ok))))
 
 (deflv2-todo
-  (155 "_sys_spu_image_get_information") (156 "sys_spu_image_open") (157 "_sys_spu_image_import")
-  (158 "_sys_spu_image_close") (159 "_sys_spu_image_get_segments") (166 "sys_spu_thread_set_argument")
+  (156 "sys_spu_image_open") (166 "sys_spu_thread_set_argument")
   (174 "sys_spu_thread_group_suspend") (175 "sys_spu_thread_group_resume") (176 "sys_spu_thread_group_yield")
   (179 "sys_spu_thread_group_set_priority") (180 "sys_spu_thread_group_get_priority")
   (181 "sys_spu_thread_write_ls") (182 "sys_spu_thread_read_ls") (193 "sys_spu_thread_bind_queue")

@@ -62,3 +62,8 @@
 (let ((n (run-program-m *cpu* 10000000)))
   (format t "the events sent back ~D, stop ~D~%" n *sched-stop*)
   (show-program-m))
+;; a kernel image (sputhrprg.lisp, K): S's ELF imported with PROTECT and cleared, one thread of LV2's copy
+;; sends 500, 501, 502 and exits with 0x33
+(let ((n (run-program-k *cpu* 10000000)))
+  (format t "the events' sum ~D, stop ~D~%" n *sched-stop*)
+  (show-program-k))

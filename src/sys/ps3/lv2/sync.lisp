@@ -38,7 +38,8 @@
 (defconstant obj-timer 10)
 (defconstant obj-mem 11)                ; an mmapper memory object (mmapper.lisp)
 (defconstant obj-mcont 12)              ; a memory container (mmapper.lisp)
-(defconstant obj-kinds 13)
+(defconstant obj-spu-image 13)          ; a kernel SPU image (sputhr.lisp)
+(defconstant obj-kinds 14)
 
 (declaim (type (simple-array (unsigned-byte 8) (8192)) *obj-kind*)
          (type (simple-array (unsigned-byte 32) (8192)) *obj-proto* *obj-attr*)
@@ -80,7 +81,8 @@
   (cond ((= kind obj-mutex) #x85) ((= kind obj-cond) #x86) ((= kind obj-rwlock) #x88)
         ((= kind obj-sema) #x96) ((= kind obj-lwmutex) #x95) ((= kind obj-lwcond) #x97)
         ((= kind obj-eflag) #x98) ((= kind obj-equeue) #x8D) ((= kind obj-eport) #x0E)
-        ((= kind obj-timer) #x11) ((= kind obj-mem) #x08) ((= kind obj-mcont) #x3F) (t 0)))
+        ((= kind obj-timer) #x11) ((= kind obj-mem) #x08) ((= kind obj-mcont) #x3F) ((= kind obj-spu-image) #x22)
+        (t 0)))
 
 (defun obj-id (slot)
   (declare (type (unsigned-byte 32) slot))
