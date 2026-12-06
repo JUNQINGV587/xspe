@@ -43,6 +43,10 @@ ents:
         .popsection
         .align 2
         imp s_printf, 0xFA26BC62        @ sceClibPrintf
+        imp s_mballoc, 0xB9D5EBDE       @ sceKernelAllocMemBlock
+        imp s_mbbase, 0xB8EF5818        @ sceKernelGetMemBlockBase
+        imp s_mbfind, 0xA33B99D1        @ sceKernelFindMemBlockByAddr
+        imp s_mbfree, 0xA91E15EE        @ sceKernelFreeMemBlock
         imp s_finit, 0xF24A298C         @ _sceFiberInitializeImpl
         imp s_frun, 0x7DF23243          @ sceFiberRun
         imp s_fret, 0x3B42921F          @ sceFiberReturnToThread
@@ -239,6 +243,14 @@ sa_far:     .byte 16, 2, 0x13, 0x88, 10, 0, 0, 1
         .align 2
 @ the calls: stub (1: read r0's word), r0-r3, the four stack words, the label
 calls:
+        @ SceSysmem, first: this image's .bss (big_bss) takes it past 0x82000000, so user memory starts on the next
+        @ MiB past it, and the first memory block is there, not over the .bss; found by its address and freed, so
+        @ that its UID is the next object's again
+        t mem.block, s_mballoc, fname, 0x0C20D060, 0x100000
+        t mem.base, s_mbbase, -1, mb_base
+        t mem.base.at, 1, mb_base
+        t mem.find, s_mbfind, 0x82100000
+        t mem.free, s_mbfree, -1
         @ SceFiber
         t fiber.init, s_finit, fiber, fname, fiber_entry, 0x10, fiber_ctx, 0x1000
         t fiber.run, s_frun, fiber, 0x20, fiber_out
@@ -514,3 +526,9 @@ ngs_pcm:    .rept 64
             .endr
         .align 3
 fiber_ctx:  .space 0x1000
+mb_base:    .word 0
+
+        .bss
+        .align 12
+@ 16 MiB of .bss: the image runs past 0x82000000, where user memory starts when the image ends below it
+big_bss:    .space 0x1000000

@@ -1,3 +1,8 @@
+vita_sys mem.block 40010003
+vita_sys mem.base 0
+vita_sys mem.base.at 82100000
+vita_sys mem.find 40010003
+vita_sys mem.free 0
 vita_sys fiber.init 0
 vita_sys fiber.run 0
 vita_sys fiber.out 30

@@ -83,6 +83,13 @@
 (defun module-reset ()
   (setq *mod-count* 0 *exp-count* 0 *rel-count* 0 *rel-error* 0 *load-hash* #x811C9DC5))
 
+(defun image-top ()
+  "the end of the highest segment of the modules loaded (the eboot's, above the others) -> its address"
+  (let ((top 0))
+    (declare (type u32 top))
+    (dotimes (m *mod-count*) (setq top (max top (aref *mod-end* m))))
+    top))
+
 (defun hash-range (ea n)
   "*LOAD-HASH* over the N bytes at EA (FNV-1a)"
   (declare (type u32 ea n))

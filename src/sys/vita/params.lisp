@@ -21,7 +21,9 @@
 ;;;;               variables the HLE exports, names; to #x80800000
 ;;;;   #x81000000  the eboot
 ;;;;   #x82000000  user memory, to #xA0000000: memory blocks (main memory),
-;;;;               thread stacks
+;;;;               thread stacks; past the eboot instead, on the next MiB,
+;;;;               when its segments reach that far (a large .bss)
+;;;;               [SCARLETNX src/vita/runtime/process.c]
 ;;;;   #xA0000000  CDRAM, 128 MiB: the memory blocks of type
 ;;;;               SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW (ScarletNX has it at
 ;;;;               0x60000000, where the staging area is here)

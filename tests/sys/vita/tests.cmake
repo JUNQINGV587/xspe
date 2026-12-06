@@ -83,7 +83,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         PASS_REGULAR_EXPRESSION "the upload buffer is 8 allocations of 32 MB.*frame 2 shown 1 hash CBA23C303AFD73C5\nframe 3 shown 2 hash 5DAB4A8023561CC5\nframe 4 shown 3 hash 14DD7CA721AE67C5\nframe 5 shown 4 hash 113A8FC35AD72AC5\n.*the program exited \\(0000006D\\)")
     # vita_sys: sys.s calls the HLE's functions from a table and prints each result (tests/sys/vita/sys.txt holds
     # the lines, in order; sys.pad the pad script, tropconf.sfm its trophy set; its memory card emptied by
-    # vita_fixtures): SceFiber, SceTouch, SceMotion, SceCtrl, SceNpTrophy, SceAppUtil, SceSysmodule, SceCommonDialog.
+    # vita_fixtures): SceSysmem (a memory block past its image's 16 MiB .bss: at 0x82100000, not over it), SceFiber, SceTouch, SceMotion, SceCtrl, SceNpTrophy, SceAppUtil, SceSysmodule, SceCommonDialog.
     # A line that ends in a space takes any value (audiodec.mp3: 0 with FFmpeg in the build, API_FAIL without)
     file(READ ${vt_t}/sys.txt vt_sys)
     string(STRIP "${vt_sys}" vt_sys)

@@ -5,6 +5,7 @@ SECTIONS {
     . = BASE;
     .text : { *(.text*) *(.rodata*) } :text
     . = ALIGN(0x1000);
-    .data : { *(.data*) *(.bss*) } :data
+    .data : { *(.data*) } :data
+    .bss (NOLOAD) : { *(.bss*) } :data
     /DISCARD/ : { *(.ARM.exidx*) *(.comment) }
 }

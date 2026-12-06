@@ -107,12 +107,19 @@
 ;; the main thread's stack is the top of user memory (cpu.lisp): blocks stay below it
 (defconstant +user-alloc-end+ (- +user-end+ +main-stack-max+))
 
+(defun user-base ()
+  "where user memory starts: +USER-BASE+, or past the image on the next MiB when the eboot's segments
+   reach that far (params.lisp)"
+  (let ((top (image-top)))
+    (declare (type u64 top))
+    (if (<= top +user-base+) +user-base+ (wrap 32 (logand (+ top #xFFFFF) #xFFF00000)))))
+
 (defun mem-alloc (cdram size align)
   "SIZE bytes (rounded up to ALIGN, at least a page) of CDRAM (CDRAM 1) or user memory, aligned,
    zero -> the address, 0 when there is no room"
   (declare (type u32 cdram size align))
   (let* ((align (max align #x1000)) (size (* align (ceiling (max size 1) align)))
-         (base (if (= cdram 1) +cdram-base+ +user-base+)) (end (if (= cdram 1) +cdram-end+ +user-alloc-end+))
+         (base (if (= cdram 1) +cdram-base+ (user-base))) (end (if (= cdram 1) +cdram-end+ +user-alloc-end+))
          (slot +max-allocs+) (at base) (moved 1))
     (declare (type u32 slot) (type u64 align size base end at moved))
     (dotimes (i +max-allocs+) (when (and (= slot +max-allocs+) (= (aref *al-size* i) 0)) (setq slot i)))
@@ -199,7 +206,7 @@
 
 ;; SceKernelFreeMemorySizeInfo: size, size_user, size_cdram, size_phycont
 (defvhle "sceKernelGetFreeMemorySize" (info)
-  (let ((user (- (- +user-alloc-end+ +user-base+) *user-used*)) (cdram (- (- +cdram-end+ +cdram-base+) *cdram-used*)))
+  (let ((user (- (- +user-alloc-end+ (user-base)) *user-used*)) (cdram (- (- +cdram-end+ +cdram-base+) *cdram-used*)))
     (mem-write 32 (+ info 4) user :le)
     (mem-write 32 (+ info 8) cdram :le)
     (mem-write 32 (+ info 12) #x1000000 :le)
