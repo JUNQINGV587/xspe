@@ -46,6 +46,7 @@
 (defconstant +wt-vblank+ 12)
 (defconstant +wt-mutex+ 13)
 (defconstant +wt-lwmutex+ 14)
+(defconstant +wt-tlspl+ 21)             ; PPSSPP's number, *unverified* on the console
 
 ;; the cycles a kernel call takes on the console beyond its instructions: time passes while its caller
 ;; runs, and a timed wait that ends meanwhile ends when the call returns ([PPSSPP] each call's

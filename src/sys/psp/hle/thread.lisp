@@ -125,6 +125,7 @@
         (aref *th-wake* i) 0 (aref *th-susp* i) 0 (aref *th-prio* i) (aref *th-iprio* i))
   (kcore-release-all +wt-threadend+ (aref *th-uid* i) status)
   (mutex-thread-end (aref *th-uid* i))
+  (tls-thread-end (aref *th-uid* i))
   nil)
 
 ;; the current thread ends with STATUS (FREE 1: deleted too), another scheduled

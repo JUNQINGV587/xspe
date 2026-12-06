@@ -86,11 +86,11 @@ list(APPEND psp_auto_xfail
     threads/threads/change threads/threads/create threads/threads/extend threads/threads/kernel/priority
     threads/threads/profiler threads/threads/refer threads/threads/stackfree threads/threads/start
     threads/threads/terminate threads/threads/termsuspended threads/threads/threadend
-    threads/threads/threadmanidlist threads/threads/threadmanidtype
-    # thread-local storage not described yet
-    threads/tls/allocate threads/tls/create threads/tls/delete threads/tls/free threads/tls/get
-    threads/tls/kernel/partition threads/tls/memory threads/tls/partition threads/tls/priority threads/tls/refer
-    threads/tls/timeout
+    threads/threads/threadmanidtype
+    # thread-local storage: allocate needs dispatch suspension (sceKernelSuspendDispatchThread); get finds a
+    # deleted pool's UID by its index bits, which the console's UIDs carry and ours do not; kernel/partition
+    # runs in kernel mode
+    threads/tls/allocate threads/tls/get threads/tls/kernel/partition
     # variable pools: allocate needs the kernel's callbacks; memory counts the pools the free memory
     # holds, which the suite's own note says "depends on how much of the user partition is free when
     # the test runs, which is a property of the setup that recorded the .expected, not of the API"

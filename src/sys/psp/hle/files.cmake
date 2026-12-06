@@ -14,5 +14,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/msgpipe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fpl.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vpl.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/tls.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kernel.lisp
     ${CMAKE_CURRENT_LIST_DIR}/last.lisp)
