@@ -13,6 +13,8 @@
 # -DMEMBERS=<regex> takes the lines it matches (threads' lines, in the order
 # a run took) out of the golden comparison: each must match MEMBERS_OK, and
 # there must be MEMBERS_COUNT of them.
+# -DSTDERR_DROP=<regex> takes the stderr lines it matches out of the comparison: what the resolute says about
+# the host it runs on (its time-stamp counter's rate, an instruction it lacks), which differs between hosts.
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})
@@ -87,6 +89,17 @@ if(MEMBERS)
         message(FATAL_ERROR "${count} lines match MEMBERS (${MEMBERS}), not ${MEMBERS_COUNT}")
     endif()
     set(c_out "${kept}${tail}")
+endif()
+if(STDERR_DROP)
+    set(kept "")
+    string(REGEX MATCHALL "[^\n]*\n" lines "${c_err}")
+    string(REGEX REPLACE ".*\n" "" tail "${c_err}")
+    foreach(line IN LISTS lines)
+        if(NOT line MATCHES "${STDERR_DROP}")
+            string(APPEND kept "${line}")
+        endif()
+    endforeach()
+    set(c_err "${kept}${tail}")
 endif()
 if(NOT ECL)
     golden_check("${c_out}${c_err}" "${EXPECTED}")

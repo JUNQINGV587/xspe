@@ -604,6 +604,17 @@ foreach(v "" host weak)
             -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(lower_${lwm_name} PROPERTIES LABELS golden TIMEOUT 300)
 endforeach()
+# a producer and a consumer hand items over under a mutex and a condition variable on host threads, the run in
+# short slices whose starts wake every thread (tests/sys/ps3/lv2/condwake.lisp), each timed wait planned as a
+# sleep then a spin (tests/sched/spinpriced.lisp): each still sees its own wake at once, not at its deadline
+add_test(NAME lower_condwake_host
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/sched/hostmode.lisp;${CMAKE_CURRENT_SOURCE_DIR}/sched/spinpriced.lisp;${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_RSX};${XSPE_LV2};${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/schedprg.lisp;${CMAKE_CURRENT_SOURCE_DIR}/sys/ps3/lv2/condwake.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/condwake.lisp"
+        -DNAME=condwake_host -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_condwake_host.out ${xspe_golden_args}
+        "-DSTDERR_DROP=the time-stamp counter runs at [0-9]+ MHz here|a wait priced MWAITX, which this core lacks"
+        -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(lower_condwake_host PROPERTIES LABELS golden TIMEOUT 300)
 # an SPU asleep until its reservation is lost wakes at the store that takes it (src/sys/ps3/lv2/spu.lisp,
 # line-stored): 2000 sleeps, each ended by a PPU thread's stwcx.
 add_test(NAME lower_lr_wake

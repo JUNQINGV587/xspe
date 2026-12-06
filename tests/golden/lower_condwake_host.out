@@ -1,0 +1,8 @@
+the run ended before one timeout 00000001
+stop 6 threads 2
+items taken 000000C8
+their sum 00004E84
+producer's errors 00000000
+producer's last error 00000000
+consumer's errors 00000000
+consumer's last error 00000000

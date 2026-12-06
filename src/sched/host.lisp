@@ -239,7 +239,8 @@
    woken or the deadline passes, by the way WAIT-PLAN prices cheapest: a
    sleep on its host thread (which a wake ends), or a spin with the lock let
    go, or both. Still waiting past its deadline, it ends its wait itself, as
-   sched-expire would"
+   sched-expire would; still waiting before it, it returns, and the
+   thread's loop calls it again"
   (declare (type (unsigned-byte 32) slot))
   (let ((d (aref *thr-deadline* slot)) (now (clock-now)))
     (declare (type (unsigned-byte 64) d now))
@@ -254,12 +255,17 @@
               ((or (= way wait-way-sleep-pause) (= way wait-way-sleep-mwaitx))
                (when (> ns (+ late 1000))
                  (host-sched-wait slot (floor (- ns late) 1000)))))
-        ;; the spin part: the lock let go, no machine state touched
+        ;; the spin part: the lock let go, no machine state touched, and no wake ends it, so it spins only
+        ;; what the plan gave it: a spin's whole wait, a sleep's tail (its lateness and the microsecond
+        ;; the sleep rounds off). A sleep that something else ended sooner (each run's start wakes every
+        ;; thread) leaves more: the thread's loop plans that anew, a sleep again, which its wake ends
         (when (and (/= way wait-way-sleep) (= (aref *thr-state* slot) thread-waiting)
                    (= *sched-stop* sched-stop-running) (= *sched-world-stop* 0))
           (let ((now2 (clock-now)))
             (declare (type (unsigned-byte 64) now2))
-            (when (> d now2)
+            (when (and (> d now2)
+                       (or (= way wait-way-spin-pause) (= way wait-way-spin-mwaitx)
+                           (<= (* 1000 (min (- d now2) #xFFFFFFFF)) (+ late 1000))))
               (host-sched-unlock)
               (host-wait-run (* 1000 (min (- d now2) #xFFFFFFFF))
                              (if (or (= way wait-way-spin-mwaitx) (= way wait-way-sleep-mwaitx))
