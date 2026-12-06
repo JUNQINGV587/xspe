@@ -4,6 +4,11 @@
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE  /* Darwin: mincore, MAP_ANON, mkdtemp, pthread_cond_timedwait_relative_np under -std=c99 */
 #endif
+#if defined(__FreeBSD__)
+/* FreeBSD: _XOPEN_SOURCE leaves __BSD_VISIBLE 0 (sys/_visible.h), which hides mincore, MAP_ANON,
+ * memfd_create and MFD_CLOEXEC; the program asks for the BSD environment as well */
+#define __BSD_VISIBLE 1
+#endif
 #define _XOPEN_SOURCE 700 /* glibc: nftw / FTW_DEPTH / FTW_PHYS under -std=c99 */
 #define _DEFAULT_SOURCE   /* glibc: mmap flags and clock_gettime under -std=c99 */
 #define _FILE_OFFSET_BITS 64
