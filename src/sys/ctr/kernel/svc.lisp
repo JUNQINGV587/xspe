@@ -98,6 +98,12 @@
     (unless (= o 0) (setf (oa o) va (ob o) size (oc o) phys (od o) other))
     o))
 
+(defun block-va (o)
+  "where block O is in the application's space for a service writing it: the application's own memory it was
+   made over, or the linear address of the system's pages it was made of"
+  (declare (type u32 o))
+  (if (/= (oa o) 0) (oa o) (fc-linear (ash (- (oc o) +fcram-phys+) -12))))
+
 (defun block-sys (size)
   "a block of SIZE bytes of the system's FCRAM, for a service, mapped where the application first maps it
    -> its slot, 0 when none is left. Its pages are zero: a service writes them from now on, at the address it

@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest;irtest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -200,3 +200,22 @@ set(ctr_mic
 string(JOIN "[^\n]*\nctr: debug: mic: " ctr_mic_re ${ctr_mic})
 set_tests_properties(ctr_mic PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "ctr: srv: mic:u\nctr: debug: mic: ${ctr_mic_re}[^\n]*\nctr: mic:u: the rate 4 is none of the console's \\(0 to 3\\): refused \\(E0E0AC01\\)\nctr: debug: mic: StartSampling rate 4 00000000 E0E0AC01 [^\n]*\nctr: the program exited")
+# ir:USER with no infrared accessory in range (src/sys/ctr/service/ir.lisp): irtest.s lends a block, whose header
+# InitializeIrNopShared writes (byte 14 1) and RequireConnection and Disconnect change (bytes 8, 9 and 12); the
+# connection status event never comes; nothing connected, no packet; a block others may only read is refused.
+add_test(NAME ctr_ir COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 120
+    ${ctr_out}/irtest.3dsx)
+set(ctr_ir
+    "ir:USER from srv:, a session 00000001 "
+    "InitializeIrNopShared 00000000 00000000 "
+    "the header's words 2 and 3, the queue's first 00000000 00010000 00000000"
+    "RequireConnection, the header's word 2 00000201 00000000 "
+    "the connection status event, a wait of 1 ms 09401BFE "
+    "SendIrNop 00000000 C8A10C0D "
+    "ReleaseReceivedData 1 00000000 C8810FEF "
+    "ReleaseReceivedData 0 00000000 00000000 "
+    "Disconnect, the header's word 2 00000200 00000000 "
+    "FinalizeIrNop 00000000 00000000 ")
+string(JOIN "[^\n]*\nctr: debug: ir: " ctr_ir_re ${ctr_ir})
+set_tests_properties(ctr_ir PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: srv: ir:USER\nctr: debug: ir: ${ctr_ir_re}[^\n]*\nctr: ir:USER: InitializeIrNopShared's block lets others no write \\(permission 1\\): refused \\(D900182E\\)\nctr: debug: ir: InitializeIrNopShared, others read only 00000000 D900182E [^\n]*\nctr: the program exited")

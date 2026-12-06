@@ -693,7 +693,7 @@ they belong to.
   `thread.c` (the SVCs, the objects, the scheduler and waits, read for
   behaviour, which follows Azahar's kernel); `src/3ds/ipc/ipc.c` and
   `src/3ds/services/*.c` (srv, apt, fs, file, hid, gsp, cfg, system, ac,
-  irrst, dsp, csnd, font, soc, am, frd, mic: what each command answers; ported from
+  irrst, dsp, csnd, font, soc, am, frd, mic, ir: what each command answers; ported from
   Azahar's services, GPL-2.0-or-later); `src/3ds/audio/dsp.c`, `source.c`,
   `mixers.c`, `mix.c`, `csnd.c` and `internal.h` (the DSP's firmware
   pipeline in high level, its shared memory and the CSND hardware, which
@@ -2142,7 +2142,10 @@ code is never translated or copied. Cite the file and the commit.
   for src/sys/ctr/service/frd.lisp and tests/sys/ctr/frdtest.s; mic:u,
   src/core/hle/service/mic/mic_u.cpp and mic_u.h (the commands, their
   replies and the settings kept; GPL-2.0-or-later), for
-  src/sys/ctr/service/mic.lisp and tests/sys/ctr/mictest.s.
+  src/sys/ctr/service/mic.lisp and tests/sys/ctr/mictest.s; ir:USER,
+  src/core/hle/service/ir/ir_user.cpp and ir_user.h (the shared block's
+  header, the events, the answers with nothing connected; GPL-2.0-or-later),
+  for src/sys/ctr/service/ir.lisp and tests/sys/ctr/irtest.s.
 - **[NIHSTRO]** nihstro, Tony Wasserka, https://github.com/neobrain/nihstro,
   BSD-3-Clause: include/nihstro/shader_bytecode.h, the PICA200 shader's
   opcodes, instruction formats and operand descriptors, as [SCARLETNX]'s

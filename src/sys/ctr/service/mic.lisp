@@ -57,16 +57,11 @@
 (defun mic-hz () (case (logand *mic-rate* 3) (0 32728) (1 16364) (2 10909) (t 8182)))
 (defun mic-unit-ticks () (floor (* +mic-unit+ +cpu-hz+) (mic-hz)))
 
-(defun mic-block-va ()
-  "where the lent block is in the application's space: its own memory's address, or the linear address of
-   the system's pages it was made of"
-  (if (/= (oa *mic-block*) 0) (oa *mic-block*) (fc-linear (ash (- (oc *mic-block*) +fcram-phys+) -12))))
-
 (defun mic-write (units)
   "UNITS units of silence at the part's next place; the offset word; the event when the part filled"
   (declare (type u32 units))
   (when (and (/= *mic-block* 0) (>= *mic-shared-size* 4) (<= *mic-start* (- *mic-shared-size* 4)))
-    (let* ((va (mic-block-va)) (room (min *mic-size* (- *mic-shared-size* 4 *mic-start*)))
+    (let* ((va (block-va *mic-block*)) (room (min *mic-size* (- *mic-shared-size* 4 *mic-start*)))
            (wide (logand *mic-encoding* 1)) (signed (logand *mic-encoding* 2))
            (bytes (* units +mic-unit+ (+ wide 1))) (full nil))
       (declare (type u32 va room wide signed bytes))
