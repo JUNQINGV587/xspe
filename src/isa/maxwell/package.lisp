@@ -31,4 +31,5 @@
     #:mx-3d-method #:mx-compute-method #:mx-i2m-method #:mx-2d-method #:mx-dma-method #:mx-i2m-launch
     #:mx-i2m-data #:*mx-macros* #:*mx-dma-copies*
     ;; the shader program header (sph.lisp, gen/sph.lisp)
-    #:mxs #:mxsv #:+sph-words+ #:+sph-type-vtg+ #:+sph-type-ps+ #:mx-sph-input #:mx-sph-output #:mx-sph-dual))
+    #:mxs #:mxsv #:+sph-words+ #:+sph-type-vtg+ #:+sph-type-ps+ #:mx-sph-input #:mx-sph-output #:mx-sph-dual
+    #:+sph4-words+ #:mx-sph4-input #:mx-sph4-output))

@@ -40,5 +40,33 @@ dual word 13                             0FF0F000
 dual output a[0xa0] (A's generic 2)      00000001
 dual output a[0x90] (B's generic 1)      00000001
 dual input a[0x2fc] (B's vertex id)      00000001
+vs4 sph-type                             00000001
+vs4 version                              00000004
+vs4 shader-type (vertex 1)               00000001
+vs4 generic-imap-x(0)                    00000001
+vs4 imap-vertex-id                       00000001
+vs4 omap-position-w                      00000001
+vs4 vmap-position-w (word 20)            00000001
+vs4 vmap-position-z                      00000000
+vs4 input a[0x80]                        00000001
+vs4 input a[0x90]                        00000000
+vs4 input a[0x2fc]                       00000001
+vs4 output a[0x7c]                       00000001
+vs4 output a[0x80]                       00000000
+vs4 output a[0x9c]                       00000001
+ps4 sph-type                             00000002
+ps4 version                              00000004
+ps4 shader-type (pixel 5)                00000005
+ps4 mrt-enable                           00000001
+ps4 kills-pixels                         00000000
+ps4 generic-imap-w(0) (perspective 2)    00000002
+ps4 omap-alpha(0)                        00000001
+ps4 omap-depth                           00000001
+ps4 input a[0x7c]                        00000001
+ps4 input a[0x80]                        00000002
+ps4 input a[0x90]                        00000001
+ps4 input a[0x94]                        00000000
+ps4 input a[0x2c0]                       00000001
+ps4 output a[0x70] (none)                00000000
 PASS
 [exit 0]

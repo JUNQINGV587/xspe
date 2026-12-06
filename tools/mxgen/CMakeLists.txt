@@ -38,9 +38,10 @@ set(XSPE_MXGEN_TEX_ARGS --root ${XSPE_OPEN_GPU_DOC_DIR} --version ${XSPE_OPEN_GP
     tic-bl=classes/3d/clb197tex.h:NVB197_TEXHEAD_BL_ tic-pitch=classes/3d/clb197tex.h:NVB197_TEXHEAD_PITCH_
     tic-1d=classes/3d/clb197tex.h:NVB197_TEXHEAD_1D_ tsc=classes/3d/clb197tex.h:NVB197_TEXSAMP CACHE INTERNAL "")
 # the shader program header: type 1 (the vertex, tessellation and geometry programs') and type 2 (the pixel
-# programs'), as KIND=HEADER:PREFIX
+# programs'), as KIND=HEADER:PREFIX, of version 3 (Maxwell) and of version 4 (SM73 and later: vtg4, ps4)
 set(XSPE_MXGEN_SPH_ARGS --root ${XSPE_OPEN_GPU_DOC_DIR} --version ${XSPE_OPEN_GPU_DOC_VERSION}
-    vtg=classes/3d/cla097sph.h:NVA097_SPHV3T1_ ps=classes/3d/cla097sph.h:NVA097_SPHV3T2_ CACHE INTERNAL "")
+    vtg=classes/3d/cla097sph.h:NVA097_SPHV3T1_ ps=classes/3d/cla097sph.h:NVA097_SPHV3T2_
+    vtg4=classes/3d/clc797sph.h:NVC797_SPHV4T1_ ps4=classes/3d/clc797sph.h:NVC797_SPHV4T2_ CACHE INTERNAL "")
 # the GMMU's page directory and page table entries of the Switch's GPU, as CHIP=HEADER
 set(XSPE_MXGEN_GMMU_ARGS --root ${XSPE_NVGPU_DIR} --version ${XSPE_NVGPU_VERSION}
     gm20b=drivers/gpu/nvgpu/include/nvgpu/hw/gm20b/hw_gmmu_gm20b.h CACHE INTERNAL "")

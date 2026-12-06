@@ -283,8 +283,8 @@
     (second v)))
 
 ;; the fields of the shader program header (SPH), as tools/mxgen --sph writes them (gen/sph.lisp): KIND (:vtg the
-;; vertex, tessellation and geometry programs' type 1, :ps the pixel programs' type 2) and NAME -> (hi lo (stride...)
-;; (value n)...), bits of the header's 20 words
+;; vertex, tessellation and geometry programs' type 1, :ps the pixel programs' type 2, of version 3; :vtg4 and :ps4
+;; of version 4) and NAME -> (hi lo (stride...) (value n)...), bits of the header's words (20 in version 3, 32 in 4)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *mx-sph-fields* (make-hash-table :test 'equal))
   (defun mx-sph-find (kind name)
@@ -299,7 +299,8 @@
      (dolist (f ',fields) (setf (gethash (list ,(symbol-name kind) (symbol-name (first f))) *mx-sph-fields*) (rest f)))))
 
 (defmacro mxs (kind words name &rest idx)
-  "field NAME (of element IDX of an array field) of a header of KIND in WORDS, a (simple-array (unsigned-byte 32) (20))"
+  "field NAME (of element IDX of an array field) of a header of KIND in WORDS, a (simple-array (unsigned-byte 32) (N)),
+   N the header's words"
   (destructuring-bind (hi lo strides &rest values) (mx-sph-find kind name)
     (declare (ignore values))
     (let ((w (+ 1 (- hi lo))))

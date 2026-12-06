@@ -9,6 +9,19 @@
 ;;;; (mxs :ps words generic-imap-x 3). SPH_TYPE, at the same bits in both,
 ;;;; says which.
 ;;;;
+;;;; Version 4 (SM73 and later: the Switch 2's SM86) is a header of
+;;;; +SPH4-WORDS+ (32) words, 128 bytes ([NAK] sph.rs:
+;;;; SPHV4_SHADER_HEADER_SIZE, and version 4 where sm >= 73; [SCARLETNX]
+;;;; ounce.md: a graphics program starts with a 128-byte header of version
+;;;; 4). Its fields are clc797sph.h's (SPHV4T1_, SPHV4T2_: the kinds :vtg4
+;;;; and :ps4). Its maps are where version 3 has them, the same bits for the
+;;;; same words (gen/sph.lisp; DEFINE-SPH-READERS takes each start from the
+;;;; version's own fields): MX-SPH4-INPUT and MX-SPH4-OUTPUT read them.
+;;;; Version 4 has no tessellation level bits (IMAP_TESSELLATION_*), and its
+;;;; new words (the VMAP, the barycentrics, the viewport masks and the _EXT
+;;;; maps of type 2) are fields only: no attribute word of SM86's spaces
+;;;; (src/isa/sm86/io.lisp) is read through them yet.
+;;;;
 ;;;; The maps. IMAP says which input attribute words a program reads, OMAP
 ;;;; which output words it writes ([OPENGPUDOC] Shader-Program-Header.html,
 ;;;; Tables 8 on). In type 1 each is one bit for each 4-byte attribute word,
@@ -93,42 +106,52 @@
 (in-package :isa.maxwell)
 
 (defconstant +sph-words+ 20)
+(defconstant +sph4-words+ 32)
 (defconstant +sph-type-vtg+ (mxsv :vtg sph-type type-01-vtg))
 (defconstant +sph-type-ps+ (mxsv :vtg sph-type type-02-ps))
 
-;;; where the maps start: generic vector 0's bit less its word's number (0x80 / 4)
+;; the W bits of WORDS at bit B (they do not cross a word)
+(defmacro mx-sph-bits (words b w)
+  `(logand (ash (aref ,words (ash ,b -5)) (- (logand ,b 31))) ,(- (ash 1 w) 1)))
+
+;;; INPUT and OUTPUT, the readers of the maps of a header of N words whose
+;;; kinds are VTG (type 1) and PS (type 2): each region's first bit from the
+;;; version's own fields (see the header), as numbers in the code
+(defmacro define-sph-readers ((vtg ps n) input output)
+  (let ((imap (- (mx-sph-lo vtg 'generic-imap-x) (/ #x80 4)))
+        (omap (- (mx-sph-lo vtg 'generic-omap-x) (/ #x80 4)))
+        (generic (mx-sph-lo ps 'generic-imap-x))
+        (color (mx-sph-lo ps 'imap-color-diffuse-red))
+        (clip (mx-sph-lo ps 'imap-clip-distance0))
+        (tex (mx-sph-lo ps 'tex-imap-s)))
+    `(progn
+       (defun ,input (words a)
+         "what the header WORDS says of the input attribute word at byte address A (see the header)"
+         (declare (type (simple-array (unsigned-byte 32) (,n)) words) (type (unsigned-byte 32) a))
+         (let ((n (ash a -2)))
+           (cond ((>= a #x400) 0)
+                 ((/= (mxs ,vtg words sph-type) (mxsv ,vtg sph-type type-02-ps)) (mx-sph-bits words (+ ,imap n) 1))
+                 ((< a #x80) (mx-sph-bits words (+ ,imap n) 1))
+                 ((< a #x280) (mx-sph-bits words (+ ,generic (* 2 (- n #x20))) 2))
+                 ((< a #x2a0) (mx-sph-bits words (+ ,color (* 2 (- n #xa0))) 2))
+                 ((< a #x2c0) 0)
+                 ((< a #x300) (mx-sph-bits words (+ ,clip (- n #xb0)) 1))
+                 ((< a #x3a0) (mx-sph-bits words (+ ,tex (* 2 (- n #xc0))) 2))
+                 (t 0))))
+       (defun ,output (words a)
+         "1 if the type 1 header WORDS says its program writes the output attribute word at byte address A"
+         (declare (type (simple-array (unsigned-byte 32) (,n)) words) (type (unsigned-byte 32) a))
+         (if (or (>= a #x400) (>= (+ ,omap (ash a -2)) (* 32 ,n))
+                 (/= (mxs ,vtg words sph-type) (mxsv ,vtg sph-type type-01-vtg)))
+             0
+             (mx-sph-bits words (+ ,omap (ash a -2)) 1))))))
+
+(define-sph-readers (:vtg :ps 20) mx-sph-input mx-sph-output)
+(define-sph-readers (:vtg4 :ps4 32) mx-sph4-input mx-sph4-output)
+
+;;; where version 3's maps start (MX-SPH-DUAL, MX-SPH-IFACE): generic vector 0's bit less its word's number (0x80 / 4)
 (defconstant +sph-imap-bit+ (- (mx-sph-lo :vtg 'generic-imap-x) (/ #x80 4)))
 (defconstant +sph-omap-bit+ (- (mx-sph-lo :vtg 'generic-omap-x) (/ #x80 4)))
-(defconstant +sph-ps-generic-bit+ (mx-sph-lo :ps 'generic-imap-x))
-(defconstant +sph-ps-color-bit+ (mx-sph-lo :ps 'imap-color-diffuse-red))
-(defconstant +sph-ps-clip-bit+ (mx-sph-lo :ps 'imap-clip-distance0))
-(defconstant +sph-ps-tex-bit+ (mx-sph-lo :ps 'tex-imap-s))
-
-;; the W bits (1 or 2) of WORDS at bit B (they do not cross a word)
-(defun mx-sph-bits (words b w)
-  (declare (type (simple-array (unsigned-byte 32) (20)) words) (type (unsigned-byte 16) b) (type (unsigned-byte 2) w))
-  (logand (ash (aref words (ash b -5)) (- (logand b 31))) (if (= w 1) 1 3)))
-
-(defun mx-sph-input (words a)
-  "what the header WORDS says of the input attribute word at byte address A (see the header)"
-  (declare (type (simple-array (unsigned-byte 32) (20)) words) (type (unsigned-byte 32) a))
-  (let ((n (ash a -2)))
-    (cond ((>= a #x400) 0)
-          ((/= (mxs :vtg words sph-type) +sph-type-ps+) (mx-sph-bits words (+ +sph-imap-bit+ n) 1))
-          ((< a #x80) (mx-sph-bits words (+ +sph-imap-bit+ n) 1))
-          ((< a #x280) (mx-sph-bits words (+ +sph-ps-generic-bit+ (* 2 (- n #x20))) 2))
-          ((< a #x2a0) (mx-sph-bits words (+ +sph-ps-color-bit+ (* 2 (- n #xa0))) 2))
-          ((< a #x2c0) 0)
-          ((< a #x300) (mx-sph-bits words (+ +sph-ps-clip-bit+ (- n #xb0)) 1))
-          ((< a #x3a0) (mx-sph-bits words (+ +sph-ps-tex-bit+ (* 2 (- n #xc0))) 2))
-          (t 0))))
-
-(defun mx-sph-output (words a)
-  "1 if the type 1 header WORDS says its program writes the output attribute word at byte address A"
-  (declare (type (simple-array (unsigned-byte 32) (20)) words) (type (unsigned-byte 32) a))
-  (if (or (>= a #x400) (>= (+ +sph-omap-bit+ (ash a -2)) (* 32 +sph-words+)) (/= (mxs :vtg words sph-type) +sph-type-vtg+))
-      0
-      (mx-sph-bits words (+ +sph-omap-bit+ (ash a -2)) 1)))
 
 (defun mx-sph-dual (a b out)
   "OUT the header of the dual vertex program of A and B: B's, its maps A's and B's (UNVERIFIED, see the header)"

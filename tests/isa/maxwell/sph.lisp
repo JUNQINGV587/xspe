@@ -1,9 +1,9 @@
-;; The shader program header (src/isa/maxwell/sph.lisp, gen/sph.lisp): our own headers, built by hand from the
-;; fields' bits (no header of a game). Each line prints a field by name or what the maps say of an attribute word,
-;; and the value the bits give, worked out in the comments. The same words in Mesa's form (nvc0_program.c,
-;; [MESANVC0]) are the checks: hdr[0] = 0x20061 | (1 << 10) for a vertex program, 0x20062 | (5 << 10) for a pixel
-;; program; the vertex id an input at hdr[10] bit 31; a pixel program's position w at hdr[5] bit 31, its first
-;; target's components hdr[18] bits 0-3, the depth hdr[19] bit 1.
+;; The shader program header (src/isa/maxwell/sph.lisp, gen/sph.lisp), versions 3 and 4: our own headers, built by
+;; hand from the fields' bits (no header of a game). Each line prints a field by name or what the maps say of an
+;; attribute word, and the value the bits give, worked out in the comments. The same words in Mesa's form
+;; (nvc0_program.c, [MESANVC0]) are the checks: hdr[0] = 0x20061 | (1 << 10) for a vertex program,
+;; 0x20062 | (5 << 10) for a pixel program; the vertex id an input at hdr[10] bit 31; a pixel program's position w at
+;; hdr[5] bit 31, its first target's components hdr[18] bits 0-3, the depth hdr[19] bit 1.
 (in-package :isa.maxwell)
 
 (defvar *fails* 0)
@@ -80,5 +80,50 @@
 (want "dual output a[0xa0] (A's generic 2)" (mx-sph-output *dual* #xa0) 1)
 (want "dual output a[0x90] (B's generic 1)" (mx-sph-output *dual* #x90) 1)
 (want "dual input a[0x2fc] (B's vertex id)" (mx-sph-input *dual* #x2fc) 1)
+
+;; Version 4 (clc797sph.h, :vtg4 and :ps4): 32 words. Word 0 of each is the one [SCARLETNX] ounce.md gives for an
+;; SM86 program: 0x020c0481 a vertex program (type 1, version 4 at bits 5-9, shader type 1 at 10-13), 0x000c5482 a
+;; pixel program (type 2, version 4, shader type 5, MRT enable at 14). The other words are ours, the maps of the
+;; version 3 programs above: their bits are the same in version 4.
+(defun sph4 (&rest pairs)
+  "a version 4 header: word i is the value after i in PAIRS, the others 0"
+  (let ((w (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)))
+    (loop for (i v) on pairs by #'cddr do (setf (aref w i) v))
+    w))
+
+;; the vertex program: generic 0 read, the vertex id read, the position and generic 1 written (as *VS*); VMAP's
+;; position w (bit 671: word 20 bit 31), a word past version 3's header
+(defparameter *vs4* (sph4 0 #x020c0481 6 #xF 10 #x80000000 13 #x00F0F000 20 #x80000000))
+(want "vs4 sph-type" (mxs :vtg4 *vs4* sph-type) +sph-type-vtg+)
+(want "vs4 version" (mxs :vtg4 *vs4* version) 4)
+(want "vs4 shader-type (vertex 1)" (mxs :vtg4 *vs4* shader-type) (mxsv :vtg4 shader-type vertex))
+(want "vs4 generic-imap-x(0)" (mxs :vtg4 *vs4* generic-imap-x 0) 1)
+(want "vs4 imap-vertex-id" (mxs :vtg4 *vs4* imap-vertex-id) 1)
+(want "vs4 omap-position-w" (mxs :vtg4 *vs4* omap-position-w) 1)
+(want "vs4 vmap-position-w (word 20)" (mxs :vtg4 *vs4* vmap-position-w) 1)
+(want "vs4 vmap-position-z" (mxs :vtg4 *vs4* vmap-position-z) 0)
+(want "vs4 input a[0x80]" (mx-sph4-input *vs4* #x80) 1)
+(want "vs4 input a[0x90]" (mx-sph4-input *vs4* #x90) 0)
+(want "vs4 input a[0x2fc]" (mx-sph4-input *vs4* #x2fc) 1)
+(want "vs4 output a[0x7c]" (mx-sph4-output *vs4* #x7c) 1)
+(want "vs4 output a[0x80]" (mx-sph4-output *vs4* #x80) 0)
+(want "vs4 output a[0x9c]" (mx-sph4-output *vs4* #x9c) 1)
+
+;; the pixel program: the maps of *PS*
+(defparameter *ps4* (sph4 0 #x000c5482 5 #x80000000 6 #x1AA 14 #x10000 18 #xF 19 2))
+(want "ps4 sph-type" (mxs :ps4 *ps4* sph-type) +sph-type-ps+)
+(want "ps4 version" (mxs :ps4 *ps4* version) 4)
+(want "ps4 shader-type (pixel 5)" (mxs :ps4 *ps4* shader-type) (mxsv :ps4 shader-type pixel))
+(want "ps4 mrt-enable" (mxs :ps4 *ps4* mrt-enable) 1)
+(want "ps4 kills-pixels" (mxs :ps4 *ps4* kills-pixels) 0)
+(want "ps4 generic-imap-w(0) (perspective 2)" (mxs :ps4 *ps4* generic-imap-w 0) (mxsv :ps4 generic-imap-w perspective))
+(want "ps4 omap-alpha(0)" (mxs :ps4 *ps4* omap-alpha 0) 1)
+(want "ps4 omap-depth" (mxs :ps4 *ps4* omap-depth) 1)
+(want "ps4 input a[0x7c]" (mx-sph4-input *ps4* #x7c) 1)
+(want "ps4 input a[0x80]" (mx-sph4-input *ps4* #x80) 2)
+(want "ps4 input a[0x90]" (mx-sph4-input *ps4* #x90) 1)
+(want "ps4 input a[0x94]" (mx-sph4-input *ps4* #x94) 0)
+(want "ps4 input a[0x2c0]" (mx-sph4-input *ps4* #x2c0) 1)
+(want "ps4 output a[0x70] (none)" (mx-sph4-output *ps4* #x70) 0)
 
 (format t "~:[FAIL~;PASS~]~%" (= *fails* 0))

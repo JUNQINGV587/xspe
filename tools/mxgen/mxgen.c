@@ -48,11 +48,11 @@
    A header's fields are MW(HI:LO) as above. A sampler's are PREFIX<W>_<FIELD> HI:LO, bits of its word W (0 to 7):
    bit 32 W + HI and LO here.
    With --sph it writes the shader program header's fields in the same form (src/isa/maxwell/gen/sph.lisp; sph.lisp
-   reads them), from NVIDIA's cla097sph.h, one form for each type of header (1 the vertex, tessellation and geometry
-   programs', 2 the pixel programs'):
+   reads them), from NVIDIA's cla097sph.h (version 3) and clc797sph.h (version 4), one form for each type of header
+   (1 the vertex, tessellation and geometry programs', 2 the pixel programs') of each version:
      (define-mx-sph KIND "HEADER" "PREFIX"
        (FIELD HI LO (STRIDE...) (VALUE #xN) ...) ...)
-   each define PREFIX<FIELD> MW(HI:LO) or MW((HI+(i)*S):(LO+(i)*S)), bits of the header's twenty words.
+   each define PREFIX<FIELD> MW(HI:LO) or MW((HI+(i)*S):(LO+(i)*S)), bits of the header's words (20 or 32).
    With --gmmu it writes the fields of the GMMU's page directory and page table entries instead
    (src/isa/maxwell/gen/gmmu.lisp; mmu.lisp reads them), from nvgpu's hw_gmmu_<chip>.h ([NVGPU], MIT):
      (defptentry CHIP-pde (FIELD HI LO [:values ((:VALUE N) ...)]) ...)
