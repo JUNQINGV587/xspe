@@ -1239,6 +1239,77 @@
                                            (mapcar (lambda (p) (if (eq p (second gt)) oplan (list :leaf ctl)))
                                                    (getf tl :params)))))))))))))
 
+  (defvar *x86-gather-byte-cache* (make-hash-table :test 'equal)
+    "(tile-op k byte-val) -> source byte 0..15, :zero, or :other")
+
+  (defun x86-gather-byte-gives (gt k byte-val want)
+    "does gather tile GT, with control byte BYTE-VAL in lane K, produce WANT
+     (a source byte index 0..15, or nil for zero)?"
+    (let* ((op (getf (first gt) :op))
+           (key (list op k byte-val))
+           (got (multiple-value-bind (v hit) (gethash key *x86-gather-byte-cache*)
+                  (if hit
+                      v
+                      (let* ((f (isa.x86:find-x86-form op))
+                             (b (nth k (x86-form-bytes f (list (cons (third gt) (ash byte-val (* 8 k)))) k)))
+                             (res (cond ((eql b 0) :zero)
+                                        ((and (consp b) (eq (car b) 'bit-field) (eq (second b) (second gt))
+                                              (integerp (third b)) (= (mod (third b) 8) 0) (eql (fourth b) 8))
+                                         (floor (third b) 8))
+                                        (t :other))))
+                        (setf (gethash key *x86-gather-byte-cache*) res))))))
+      (if want (eql got want) (eq got :zero))))
+
+  (defun x86-gather-dyn-count (expr)
+    "the one dynamic subexpression of EXPR (not static, not EXPR itself) whose
+     value lies in 0..31 (a register byte-shift or byte-rotate count), or nil"
+    (let ((found nil))
+      (labels ((walk (x)
+                 (cond ((or (atom x) (eq (car x) 'quote)) nil)
+                       ((and (not (eq x expr)) (not (static-p x))
+                             (multiple-value-bind (lo hi) (const-range x)
+                               (and lo (>= lo 0) (<= hi 31))))
+                        (pushnew x found :test #'equal))
+                       (t (mapc #'walk (cdr x))))))
+        (walk expr))
+      (and (= (length found) 1) (first found))))
+
+  (defun x86-vec-gather-dyn-plan (maps n operand leaves memo)
+    "-> cost and plan of OPERAND through the cheapest gather tile whose
+     dynamic control vector (derived from N via byte arithmetic on an iota
+     vector and verified against the tile's ISA semantics for every value in
+     MAPS) reproduces MAPS; nil when none"
+    (multiple-value-bind (oc oplan) (cover operand :v128 leaves memo)
+      (when oc
+        (let* ((iota #x0F0E0D0C0B0A09080706050403020100)
+               (iota70 #x7F7E7D7C7B7A79787776757473727170)
+               (candidates
+                 (list
+                  ;; rotate left by n bytes: ctrl[k] = (k - n) & 15
+                  (cons (lambda (k v) (logand (- k v) 15))
+                        `(vmap 8 (lambda (i s) (logand (wrap 8 (- i s)) 15)) ,iota (vsplat 8 ,n)))
+                  ;; shift left by n bytes: ctrl[k] = wrap8(k - n) (bit 7 set when k < n)
+                  (cons (lambda (k v) (logand (- k v) 255))
+                        `(vmap 8 (lambda (i s) (wrap 8 (- i s))) ,iota (vsplat 8 ,n)))
+                  ;; shift right by n bytes: ctrl[k] = wrap8(0x70 + k + n) (bit 7 set when k + n >= 16)
+                  (cons (lambda (k v) (logand (+ #x70 k v) 255))
+                        `(vmap 8 (lambda (i s) (wrap 8 (+ i s))) ,iota70 (vsplat 8 ,n)))))
+               (best nil) (best-plan nil))
+          (dolist (gt (x86-gather-tiles) (values best best-plan))
+            (dolist (cand candidates)
+              (when (loop for (v . m) in maps
+                          always (loop for k below 16 for want in m
+                                       always (x86-gather-byte-gives gt k (funcall (car cand) k v) want)))
+                (multiple-value-bind (cc cplan) (cover (cdr cand) :v128 leaves memo)
+                  (when cc
+                    (let* ((tl (first gt))
+                           (c (+ oc cc (funcall *tile-cost* (getf tl :op) :v128))))
+                      (when (or (null best) (< c best))
+                        (setq best c
+                              best-plan (list* :op (getf tl :op) :v128 '(:v128 :v128)
+                                               (mapcar (lambda (p) (if (eq p (second gt)) oplan cplan))
+                                                       (getf tl :params)))))))))))))))
+
   (defun x86-vec-gather-cover (expr kind leaves memo)
     "-> cost and plan of EXPR, a byte gather of one value by a known map, as
      a gather tile on that value with a constant control; nil otherwise"
@@ -1257,6 +1328,18 @@
                   (when (every #'identity maps)
                     (return-from x86-vec-gather-cover
                       (x86-vec-gather-plan maps n operand leaves memo))))))))
+        ;; a dynamic byte count in 0..31 (register rotate/shift by bytes)
+        (when (and (or (null map) (equal map '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)))
+                   (x86-gather-dyn-count expr))
+          (setq map nil operand nil)
+          (let ((n (x86-gather-dyn-count expr)))
+            (multiple-value-bind (lo hi) (const-range n)
+              (let ((maps (loop for v from lo to hi
+                                collect (multiple-value-bind (m o) (x86-gather-map (simp (subst v n expr :test #'equal)))
+                                          (and m (or (null operand) (equal o operand)) (setq operand o) (cons v m))))))
+                (when (and operand (every #'identity maps))
+                  (return-from x86-vec-gather-cover
+                    (x86-vec-gather-dyn-plan maps n operand leaves memo)))))))
         (when (and map (not (equal map '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15))))
           (multiple-value-bind (oc oplan) (cover operand :v128 leaves memo)
             (when oc
