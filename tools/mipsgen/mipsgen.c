@@ -24,8 +24,10 @@
      target is an ISA level (1 = MIPS I ... 5) and optionally a CPU flag
      (INSN_5900 for the R5900): an entry is in it if a membership ISA level
      is at most the target's, or it names the target's CPU flag, and no
-     exclusion does the same. Entries of an ASE, macros (INSN_MACRO) and
-     aliases (INSN2_ALIAS) are left out.
+     exclusion does the same. An entry's ASE column is another way in (an
+     ASE the targets never enable), not a way out: "ror d,w,<" is the
+     Allegrex's as well as SmartMIPS'. Macros (INSN_MACRO) and aliases
+     (INSN2_ALIAS) are left out.
 
    One encoding per instruction and target: of the entries a target keeps
    under one name, a special case of another (its mask a superset, its
@@ -519,8 +521,6 @@ static int matches_target(const struct toks *t, int tg)
 static int member(const struct entry *e, int tg)
 {
 	if (has_tok(&e->pinfo, "INSN_MACRO") || has_tok(&e->pinfo2, "INSN2_ALIAS"))
-		return 0;
-	if (e->ase.n)
 		return 0;
 	return matches_target(&e->member, tg) && !matches_target(&e->excl, tg);
 }
