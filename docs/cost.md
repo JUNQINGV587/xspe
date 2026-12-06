@@ -156,10 +156,10 @@ operation**, not one ISA's classes, so that any CPU host can use it:
 | `div32`, `div64` | DIV32, DIV64 | `frcp` `fround` `fminmax` `fcmp` | VRCP, VROUND, VFMINMAX, VFCMP |
 | `select`, `setcc`, `carry` | CMOV, SETCC, ADC | `fcvt` (float widths) | VCVTW |
 | `bitcnt`, `bitmanip`, `bitdeposit` | BITCNT, BMI, PDEP | `valu`, `vcmp` | VALU; VALU01, VPCMPQ |
-| `load`, `store`, `atomic` | LOAD, STORE, LOCK | `vshift`, `vmul`, `vmul32` | VSHIFT, VSHIFTX; VMUL; VMULLD |
+| `load`, `store`, `atomic` | LOAD, STORE, LOCK | `vshift`, `vmul`, `vmul32`, `vmul64` | VSHIFT, VSHIFTX; VMUL; VMULLD; VMULLQ |
 | `branch` | BR | `vshuf`, `vperm`, `vblend`, `vselect` | VSHUF, VPERM, VBLEND, VBLENDV |
 | `crc` | CRC32 | `vextract`, `vinsert`, `vmovmsk`, `vtest` | VEXTR, VINSR, VMOVMSK, VTEST |
-| `libm` (a call to a sequence) | LIBM | `vwiden`, `vhadd`, `vsad`, `vcvt` | VPMOVX, VHADD, VSAD, VCVT |
+| `libm` (a call to a sequence) | LIBM | `vwiden`, `vhadd`, `vsad`, `vcvt`, `vbitcnt` | VPMOVX, VHADD, VSAD, VCVT; VPOPCNT, VLZCNT |
 | `cvt-i2f`, `cvt-f2i` | CVTI2F, CVTF2I | `vload`, `vstore`, `vmaskload`, `vmaskstore` | VLOAD, VSTORE, VMASKLD, VMASKST |
 | `mov-f2i`, `mov-i2f` | MOVX2G, MOVG2X | `clmul`, `crypto`, `gf2p8`, `mpsad` | PCLMUL, AES, VGF2P8, VMPSAD |
 

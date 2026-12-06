@@ -433,6 +433,7 @@ static const struct {
 	{"vshift", {XC_VSHIFT, XC_VSHIFTX}},
 	{"vmul", {XC_VMUL}},				/* 16-bit lane products */
 	{"vmul32", {XC_VMULLD}},			/* 32-bit lane products */
+	{"vmul64", {XC_VMULLQ}},			/* 64-bit lane products */
 	{"vshuf", {XC_VSHUF}},				/* within 128-bit lanes */
 	{"vperm", {XC_VPERM}},				/* across them, broadcasts */
 	{"vblend", {XC_VBLEND}},			/* by a constant mask */
@@ -445,6 +446,7 @@ static const struct {
 	{"vhadd", {XC_VHADD}},				/* horizontal add */
 	{"vsad", {XC_VSAD}},				/* sum of absolute differences */
 	{"vcvt", {XC_VCVT}},				/* lanes between int and float */
+	{"vbitcnt", {XC_VPOPCNT, XC_VLZCNT}},		/* lane population count, leading zeros */
 	{"vload", {XC_VLOAD}},
 	{"vstore", {XC_VSTORE}},
 	{"vmaskload", {XC_VMASKLD}},
