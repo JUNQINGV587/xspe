@@ -53,7 +53,9 @@
 ;;;;              presenter's images, one per address; a scene without force
 ;;;;              load starts with depth and stencil at its background values,
 ;;;;              as the GPU's on-chip depth does; a display buffer that is a
-;;;;              target is shown from its image (PRESENT-VITA-TARGET-IMAGE)
+;;;;              target is shown from its image (PRESENT-VITA-TARGET-IMAGE); the
+;;;;              colour surface is loaded from guest memory at a scene's start
+;;;;              and written back at its end
 ;;;;   state      viewport, scissor, cull,
 ;;;;              depth, stencil (both faces), blend; polygon modes other than
 ;;;;              fill are drawn filled, counted (*VITA-FILLED*: the feature
@@ -113,7 +115,7 @@
 
 (defun present-gpu-open (p)
   (declare (type present p) (ignorable p))
-  (setq *vita-mod-count* 0 *vita-mod-next* 0)
+  (setq *vita-mod-count* 0 *vita-mod-next* 0 *vita-write-backs-said* 0)
   (vita-textures-reset)
   nil)
 
@@ -383,13 +385,93 @@
     (if (= (logand used (lognot fed)) 0) 0 1)))
 
 ;;; ---- scenes --------------------------------------------------------------------------------------------------
+;;; A scene's colour surface is its memory at the scene's start and goes back to memory at its end, as the console's
+;;; GPU loads and stores each tile [SCARLETNX src/vita/gpu/render.c: "a scene's color surface is an image loaded
+;;; from its memory when the scene begins and stored back when it ends"]. Linear rows are STRIDE pixels apart; a
+;;; 32-bit tiled surface is in 32 x 32 tiles, a 32-bit swizzled one with sides that are powers of two in Z order
+;;; (layout.lisp, as ScarletNX lays them out); each pixel in the host bytes the plan gives the guest's format
+;;; (VK-FORMAT-TRANSFORM: as they are, or every n swapped). Neither load nor store, counted and said once each: a
+;;; format whose host bytes are not the guest's, a multisampled target (drawn at one sample), a surface past the
+;;; write-back buffer (16 MiB) or the upload buffer.
+
+(declaim (type u32 *vita-write-backs* *vita-write-backs-refused* *vita-write-backs-said* *vita-loads*))
+(defparameter *vita-write-backs* 0)
+(defparameter *vita-write-backs-refused* 0)
+(defparameter *vita-write-backs-said* 0)   ; a bit for each reason said
+(defparameter *vita-loads* 0)
+
+(defun vita-write-back-refused (why address)
+  (declare (type u32 why address))
+  (setq *vita-write-backs-refused* (+ *vita-write-backs-refused* 1))
+  (unless (logbitp why *vita-write-backs-said*)
+    (setq *vita-write-backs-said* (logior *vita-write-backs-said* (ash 1 why)))
+    (case why
+      (0 (lib:say 0 "gxmvk: the colour surface at " (hex address 8) " is not loaded from or written back to guest"
+                  " memory (its format's host bytes are not the guest's)"))
+      (1 (lib:say 0 "gxmvk: the colour surface at " (hex address 8) " is not loaded from or written back to guest"
+                  " memory (it is multisampled, drawn at one sample)"))
+      (t (lib:say 0 "gxmvk: the colour surface at " (hex address 8) " is not loaded from or written back to guest"
+                  " memory (it is larger than the write-back or the upload buffer, 16 MiB)"))))
+  nil)
+
+(defmacro vita-surface-layout (g w h bytes)
+  "the colour surface's layout as stored: 0 linear rows, 1 tiled, 2 swizzled"
+  `(let ((type (sgx-color-type ,g)))
+     (cond ((/= ,bytes 4) 0)
+           ((= type #x04000000) 1)
+           ((and (= type #x08000000) (= (logand ,w (- ,w 1)) 0) (= (logand ,h (- ,h 1)) 0)) 2)
+           (t 0))))
+
+(defmacro vita-pixel-at (layout address stride x y w h)
+  "the guest address of 32-bit pixel (X, Y) of a tiled (LAYOUT 1) or swizzled (2) surface"
+  `(wrap 32 (+ ,address (* 4 (if (= ,layout 1) (gxm-tiled-index ,x ,y ,w) (gxm-swizzle-index ,x ,y ,w ,h))))))
+
+(defun vita-surface-refusal (g code w h)
+  "why the colour surface of format CODE, W x H, is neither loaded nor stored (0-2), or 255"
+  (declare (type sgx g) (type u32 code w h))
+  (cond ((or (= (vk-format-transform code :color) 1) (= (texfmt-texel-bytes code) 0)) 0)
+        ((/= (sgx-target-msaa g) 0) 1)
+        ((> (* w h (texfmt-texel-bytes code)) (* 16 1024 1024)) 2)
+        (t 255)))
+
+(defun vita-load-color (p g)
+  "the scene's colour surface: its memory into the presenter's image of it"
+  (declare (type present p) (type sgx g))
+  (let* ((gfx (sgx-gfx g)) (address (sgx-color-data g)) (code (gfx-ref gfx color-target 0 format))
+         (w (gfx-ref gfx pass width)) (h (gfx-ref gfx pass height)))
+    (declare (type u32 address code w h))
+    (when (or (= address 0) (= code 0) (= w 0) (= h 0)) (return-from vita-load-color nil))
+    (let ((why (vita-surface-refusal g code w h)))
+      (unless (= why 255) (return-from vita-load-color (vita-write-back-refused why address))))
+    (let* ((image (present-target p address w h code)) (bytes (texfmt-texel-bytes code))
+           (swap (vk-format-transform code :color)) (stride (* (max (sgx-color-stride g) w) bytes))
+           (layout (vita-surface-layout g w h bytes)) (size (* w h bytes)))
+      (declare (type u32 image bytes swap stride layout size))
+      (when (= image 0) (return-from vita-load-color nil))
+      (present-end-pass p)
+      (present-upload-room p (+ size 16))
+      (let ((at (present-align p)))
+        (declare (type u32 at))
+        (when (> (+ at size) (pr-upload-size p)) (return-from vita-load-color (vita-write-back-refused 2 address)))
+        (if (= layout 0)
+            (dotimes (y h) (host-vkp-put-guest (+ at (* y w bytes)) (wrap 32 (+ address (* y stride))) (* w bytes) swap))
+            (dotimes (y h)
+              (dotimes (x w)
+                (host-vkp-put-guest (+ at (* 4 (+ x (* y w)))) (vita-pixel-at layout address stride x y w h) 4 swap))))
+        (setf (pr-upload p) (+ at size))
+        (host-vkp-texture-copy image 0 0 w h 1 at)
+        (setq *vita-loads* (+ *vita-loads* 1)))))
+  nil)
+
 
 (defun present-vita-scene-begin (g)
-  "a scene: its targets; depth and stencil at the background values unless the scene loads them"
+  "a scene: its targets, the colour surface loaded from memory; depth and stencil at the background values unless
+   the scene loads them"
   (declare (type sgx g))
   (let ((p *present*))
     (when (= (pr-open p) 0) (return-from present-vita-scene-begin nil))
     (present-frame p)
+    (vita-load-color p g)
     (let ((gfx (sgx-gfx g)) (pg *present-gfx*))
       (when (and (= (present-pass p gfx) 1) (/= (pr-pass-depth p) 0) (= (sgx-depth-load g) 0))
         (let ((aspects (logior 2 (if (= (gfx-ref gfx depth-target stencil-format) 0) 0 4))))
@@ -401,7 +483,37 @@
   nil)
 
 (defun present-vita-scene-end (g)
-  (declare (type sgx g) (ignorable g))
+  "the scene's colour surface: the presenter's image of it into its memory, waited for"
+  (declare (type sgx g))
+  (let ((p *present*) (address (sgx-color-data g)))
+    (when (or (= (pr-open p) 0) (= address 0)) (return-from present-vita-scene-end nil))
+    (dotimes (i (pr-target-count p))
+      (when (and (= (aref (pr-target-address p) i) address)
+                 (not (vk-depth-format-p (present-surface-vk-format (aref (pr-target-format p) i)))))
+        (let* ((code (aref (pr-target-format p) i)) (image (aref (pr-target-image p) i))
+               (w (aref (pr-target-width p) i)) (h (aref (pr-target-height p) i))
+               (bytes (texfmt-texel-bytes code)) (swap (vk-format-transform code :color))
+               (stride (* (max (sgx-color-stride g) w) bytes)) (layout (vita-surface-layout g w h bytes))
+               (why (vita-surface-refusal g code w h)))
+          (declare (type u32 code image w h bytes swap stride layout why))
+          (cond ((/= why 255) (vita-write-back-refused why address))
+                (t
+                 (present-end-pass p)
+                 (present-frame p)
+                 (if (/= (host-vkp-read-image image w h 0 bytes) 0)
+                     (vita-write-back-refused 2 address)
+                     (progn
+                       (present-flush p)
+                       (host-vkp-wait)
+                       (setq *vita-write-backs* (+ *vita-write-backs* 1))
+                       (if (= layout 0)
+                           (dotimes (y h)
+                             (host-vkp-get-guest (wrap 32 (+ address (* y stride))) (* y w bytes) (* w bytes) swap))
+                           (dotimes (y h)
+                             (dotimes (x w)
+                               (host-vkp-get-guest (vita-pixel-at layout address stride x y w h) (* 4 (+ x (* y w))) 4
+                                                   swap))))))))
+          (return-from present-vita-scene-end nil)))))
   nil)
 
 ;;; ---- draws --------------------------------------------------------------------------------------------------
@@ -519,6 +631,8 @@
            (udec (aref *vita-why-count* 3)) ", pass " (udec (aref *vita-why-count* 4)) ", pipeline "
            (udec (aref *vita-why-count* 5)) ", viewport " (udec (aref *vita-why-count* 6)) ", indices "
            (udec (aref *vita-why-count* 7)) ", descriptors " (udec (aref *vita-why-count* 8)) "), modules " (udec *vita-made* ) " made " (udec *vita-failed*)
-           " failed, filled " (udec *vita-filled*) ", one-sample " (udec *vita-msaa*))
+           " failed, filled " (udec *vita-filled*) ", one-sample " (udec *vita-msaa*) ", surfaces loaded "
+           (udec *vita-loads*) ", written back " (udec *vita-write-backs*) " (not: " (udec *vita-write-backs-refused*)
+           ")")
   (vita-textures-say)
   nil)
