@@ -45,7 +45,7 @@ endif()
 set(ctr_out ${CMAKE_CURRENT_BINARY_DIR}/ctr)
 add_test(NAME ctr_programs
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${ctr_t} -DOUT=${ctr_out}
-        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown" -P ${ctr_t}/mk3dsx.cmake)
+        "-DPROGS=svcinfo;socket;timeref;amtest;frdtest;unknown;mictest" -P ${ctr_t}/mk3dsx.cmake)
 set_tests_properties(ctr_programs PROPERTIES FIXTURES_SETUP ctr_prog)
 add_test(NAME ctr_svc_info COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 30
     ${ctr_out}/svcinfo.3dsx)
@@ -178,3 +178,25 @@ add_test(NAME ctr_unknown COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-
     ${ctr_out}/unknown.3dsx)
 set_tests_properties(ctr_unknown PROPERTIES FIXTURES_REQUIRED ctr_prog
     PASS_REGULAR_EXPRESSION "is not described: answered success, its other words 0 \\(once\\)\nctr: debug: unknown: am:app 1002, not described 00000000 00000000 00000000\n.*is not described: answered success, its other words 0 \\(once\\)\nctr: debug: unknown: a stand-in's command 1 00000000 00000000 00000000\nctr: the program exited")
+# mic:u sampling silence (src/sys/ctr/service/mic.lisp): mictest.s lends a block and samples a part of 100h bytes in
+# PCM8 at 8182 Hz, not looping: the buffer full event after 31.3 ms (18 units of 15 samples), the part silence (80h)
+# and the word before it untouched, the block's last word the offset 100h; the settings kept; a rate of 4 refused.
+add_test(NAME ctr_mic COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 120
+    ${ctr_out}/mictest.3dsx)
+set(ctr_mic
+    "mic:u from srv:, a session 00000001 "
+    "CreateMemoryBlock 00000000 "
+    "MapSharedMem 00000000 00000000 "
+    "GetBufferFullEvent 00000000 00000000 "
+    "StartSampling 00000000 00000000 "
+    "IsSampling 00000000 00000000 00000001"
+    "the buffer full event, a wait of 1 s 00000000 "
+    "the part took 31.3 ms or more, less than 37.3 ms 00000000 00000001 00000001"
+    "the part's first and last words, the word before 80808080 80808080 00000000"
+    "the offset word, the word after the part 00000100 00000000 "
+    "StopSampling 00000000 00000000 "
+    "IsSampling after 00000000 00000000 00000000"
+    "GetGain after SetGain 2B 00000000 00000000 0000002B")
+string(JOIN "[^\n]*\nctr: debug: mic: " ctr_mic_re ${ctr_mic})
+set_tests_properties(ctr_mic PROPERTIES FIXTURES_REQUIRED ctr_prog
+    PASS_REGULAR_EXPRESSION "ctr: srv: mic:u\nctr: debug: mic: ${ctr_mic_re}[^\n]*\nctr: mic:u: the rate 4 is none of the console's \\(0 to 3\\): refused \\(E0E0AC01\\)\nctr: debug: mic: StartSampling rate 4 00000000 E0E0AC01 [^\n]*\nctr: the program exited")
