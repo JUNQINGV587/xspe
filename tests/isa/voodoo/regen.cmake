@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Regenerate src/isa/voodoo/gen into the build tree and require identical files.
-# cmake -DVDGEN=... -DTEXTS=sst1.txt;v2.txt -DSHAS=...;... -DOUT=... -DREF=... -P regen.cmake
+# cmake -DVDGEN=... -DPDFTOTEXT=... -DPDFS=sst1.pdf;v2.pdf -DSHAS=...;... -DOUT=... -DREF=... -P regen.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 set(models sst1 voodoo2)
 foreach(i 0 1)
-    list(GET TEXTS ${i} text)
+    list(GET PDFS ${i} pdf)
     list(GET SHAS ${i} sha)
     list(GET models ${i} model)
+    set(text ${OUT}/${model}.txt)
+    execute_process(COMMAND ${PDFTOTEXT} -layout ${pdf} ${text} RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "pdftotext of the ${model} specification failed (${rc})")
+    endif()
     execute_process(COMMAND ${VDGEN} --text ${text} --sha256 ${sha} --model ${model} -o ${OUT} RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "vdgen ${model} failed (${rc})")

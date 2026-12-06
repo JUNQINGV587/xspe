@@ -27,7 +27,8 @@ endif()
 xspe_lower_test(voodoo_lower ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/lower.lisp)
 if(XSPE_REGEN AND TARGET vdgen)
     add_test(NAME voodoo_regen
-        COMMAND ${CMAKE_COMMAND} -DVDGEN=$<TARGET_FILE:vdgen> "-DTEXTS=${XSPE_VD_SST1_TEXT};${XSPE_VD_V2_TEXT}"
+        COMMAND ${CMAKE_COMMAND} -DVDGEN=$<TARGET_FILE:vdgen> -DPDFTOTEXT=${XSPE_PDFTOTEXT}
+            "-DPDFS=${XSPE_VD_SST1_PDF};${XSPE_VD_V2_PDF}"
             "-DSHAS=${XSPE_VD_SST1_SHA256};${XSPE_VD_V2_SHA256}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/voodoo_regen
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/voodoo/gen -P ${voodoo_t}/regen.cmake)
 endif()
