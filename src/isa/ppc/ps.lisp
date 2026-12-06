@@ -19,8 +19,11 @@
 ;;;; single-precision fmuls and fmadds do (fpu.lisp's MUL-C); moves (ps_mr,
 ;;;; the merges, ps_neg, ps_abs, ps_nabs, ps_sel) copy bits and leave the
 ;;;; FPSCR alone. Every instruction here but dcbz_l is an FP instruction
-;;;; (DEFFP's guard: FP unavailable while MSR[FP] is clear). HID2[PSE] is
-;;;; not checked, as [DOLPHIN] does not.
+;;;; (DEFFP's guard: FP unavailable while MSR[FP] is clear), and every one
+;;;; but dcbz_l is no instruction (:illegal) while HID2[PSE] (bit 2, MSB-0)
+;;;; is clear, before that guard ([750CL] table 2-7 and each instruction's
+;;;; pseudocode: "if HID2[PSE] = 0 then invoke the illegal instruction error
+;;;; handler").
 ;;;;
 ;;;; Quantized loads and stores (psq_l, psq_lu, psq_lx, psq_lux and the
 ;;;; stores): GQR i gives the type and scale, the load's in bits 16-18 and
@@ -43,13 +46,17 @@
 (in-package :isa.ppc)
 
 ;; (defps name options-and-body...): the paired-single instruction NAME with
-;; its generated encoding and assembler operands, an FP instruction
+;; its generated encoding and assembler operands, an FP instruction, no
+;; instruction while HID2[PSE] is clear
 (defmacro defps (name &rest options-and-body)
-  (let ((e (ppc-encoding name)))
+  (let* ((e (ppc-encoding name))
+         (guarded (fp-guarded options-and-body))
+         (options (loop while (and (consp (car guarded)) (keywordp (caar guarded))) collect (pop guarded))))
     (unless e (error "DEFPS ~S: no such encoding in gen/ps.lisp" name))
     `(definsn ppu ,name ,(second e) (:asm ,(string-downcase (symbol-name name)) ,@(third e))
        (:feature :paired-singles)
-       ,@(fp-guarded options-and-body))))
+       ,@options
+       (if (= (ldb (byte 1 29) (aref (ppu-spr cpu) 920)) 0) (raise :illegal) (progn ,@guarded)))))
 
 ;;; the halves
 

@@ -157,6 +157,12 @@
                      (setf (aref (ppu-spr cpu) 915) #x00000004 (aref (ppu-spr cpu) 916) #x00000007)))))
   (show-gprs cpu 5 6 7 8))
 
+;; HID2 with LSQE alone (PSE clear): ps_add and psq_lx are illegal instructions ([750CL] table
+;; 2-7), each stopped at its own address with :illegal
+(format t "HID2[PSE] clear~%")
+(run-ps '((ps_add 1 2 3)) (lambda (cpu) (setf (aref (ppu-spr cpu) 920) #x80000000)))
+(run-ps '((lis 3 2) (psq_lx 1 3 0 0 0)) (lambda (cpu) (setf (aref (ppu-spr cpu) 920) #x80000000)))
+
 (format t "a reserved type, HID2[LSQE] clear, dcbz_l's checks~%")
 (let ((cpu (run-ps '((lis 3 2) (psq_l 1 0 3 0 3)) (lambda (cpu) (setf (aref (ppu-spr cpu) 915) #x00010000)))))
   (declare (ignore cpu)))
